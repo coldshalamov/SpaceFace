@@ -1,9 +1,10 @@
 // These LOD0 siblings are static, identically tagged pieces of the same hull. Group only
 // same-material leaves; the original semantic nodes, all other LODs and mounts remain.
+// The main skin now uses normalized UNSIGNED_SHORT UVs. Keep that stream
+// on its own carrier and join the FLOAT repair plates to each other.
 const GROUPS = Object.freeze([
   Object.freeze({ material: 'Material_Hull', names: Object.freeze([
-    'LOD0_HULL_MULTIROLE_MAIN', 'LOD0_DET_field_repair',
-    'LOD0_DET_mismatched_panel', 'LOD0_DET_salvage_patch',
+    'LOD0_DET_field_repair', 'LOD0_DET_mismatched_panel', 'LOD0_DET_salvage_patch',
   ]) }),
   Object.freeze({ material: 'Material_Mechanical', names: Object.freeze([
     'LOD0_DET_antenna_jury', 'LOD0_DET_cargo_rig',

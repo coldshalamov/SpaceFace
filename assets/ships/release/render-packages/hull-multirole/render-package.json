@@ -99,183 +99,58 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "7cd13e2ee842b20f49bc500dd95a5695594e436bbfa48273c73cdb6dc2ed6db1",
+  "contentHash": "59c41fb89007634b7fcf12548f83eb2c05837e38586e8c93aa6283c1855fbf91",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          -0.792217991656553,
-          1.5419999361038208,
-          0.4450117239454179
-        ],
-        "min": [
-          -1.279480018311251,
-          0.9371999502182007,
-          0.26698822884770346
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "46f3b1deab8de3ba770b729b7a9e00038fef2147500945b7793831e0aa4c40d3",
-      "id": "sf.render.hull-multirole.mesh.lod0-det-antenna-jury.primitive.0",
-      "indexCount": 324,
-      "indexed": true,
-      "materialHash": "1d9c3942a5e4822d166907cf927408714052e858efc648667f0d586c821b817e",
-      "materialPipelineKey": "opaque",
-      "meshName": "Cube.006",
-      "nodeId": "sf.render.hull-multirole.mesh.lod0-det-antenna-jury",
-      "primitiveIndex": 0,
-      "vertexCount": 143
-    },
-    {
-      "bounds": {
-        "max": [
-          1.1569068431854248,
-          -0.46146359539928405,
-          -1.0680234349017343
+          4.446040153503418,
+          1.5420549038193807,
+          1.3015360459237386
         ],
         "min": [
           -1.5231280326843262,
-          -0.839336489668465,
-          -1.4239764296765127
+          -0.8394550207398519,
+          -1.4239110573678304
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3d87483902bd0fdcd69100cd01a3cee7a115bbd8dc022e38b17075e20fd02243",
-      "id": "sf.render.hull-multirole.mesh.lod0-det-cargo-rig.primitive.0",
-      "indexCount": 324,
+      "geometryHash": "63497d13b97687006bddc5962b4a2c0f553ecadc88d88d0196a3788be3573de3",
+      "id": "sf.render.hull-multirole.mesh.lod0-det-antenna-jury.primitive.0",
+      "indexCount": 1296,
       "indexed": true,
       "materialHash": "1d9c3942a5e4822d166907cf927408714052e858efc648667f0d586c821b817e",
       "materialPipelineKey": "opaque",
-      "meshName": "Cube.003",
-      "nodeId": "sf.render.hull-multirole.mesh.lod0-det-cargo-rig",
+      "meshName": "render:sf.render.hull-multirole.Material_Mechanical",
+      "nodeId": "sf.render.hull-multirole.mesh.lod0-det-antenna-jury",
       "primitiveIndex": 0,
-      "vertexCount": 143
-    },
-    {
-      "bounds": {
-        "max": [
-          -2.741325616836548,
-          0.20009049365738818,
-          -0.3783003025034995
-        ],
-        "min": [
-          -4.203162670135498,
-          0.011109453044138476,
-          -0.689699656488505
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "d151d2093ecf5f3f08b1b420b2b16739dfe215358fcb22864bed697fd255c0ca",
-      "id": "sf.render.hull-multirole.mesh.lod0-det-field-repair.primitive.0",
-      "indexCount": 324,
-      "indexed": true,
-      "materialHash": "7b3123135e0a01abb799ecb1f85b2009358d5cd252fda665c9c6dee5cb19df88",
-      "materialPipelineKey": "opaque",
-      "meshName": "Cube.007",
-      "nodeId": "sf.render.hull-multirole.mesh.lod0-det-field-repair",
-      "primitiveIndex": 0,
-      "vertexCount": 135
-    },
-    {
-      "bounds": {
-        "max": [
-          3.5323922634124756,
-          0.10547045398668733,
-          1.3016919435847794
-        ],
-        "min": [
-          -0.731299638748169,
-          -0.04547051120714632,
-          1.1903079209934677
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "948cc5b87f75d8d621ef433d2e51a5a7e35ddf35dd76fd88823a2f66eb0d8930",
-      "id": "sf.render.hull-multirole.mesh.lod0-det-jury-weld.primitive.0",
-      "indexCount": 324,
-      "indexed": true,
-      "materialHash": "1d9c3942a5e4822d166907cf927408714052e858efc648667f0d586c821b817e",
-      "materialPipelineKey": "opaque",
-      "meshName": "Cube.001",
-      "nodeId": "sf.render.hull-multirole.mesh.lod0-det-jury-weld",
-      "primitiveIndex": 0,
-      "vertexCount": 143
+      "vertexCount": 572
     },
     {
       "bounds": {
         "max": [
           3.7151217460632324,
-          0.6915202166329306,
-          0.5785385041507625
+          0.6915491272552937,
+          1.0677798107599767
         ],
         "min": [
-          2.0096449851989746,
-          0.5024796698798257,
-          -0.13353851130331978
+          -4.203162670135498,
+          0.011050793077138077,
+          -0.6895298078989537
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9f4b977f62e40983b442634c50030ad1124bcdaa50c6379ef33432ff980edaa2",
-      "id": "sf.render.hull-multirole.mesh.lod0-det-mismatched-panel.primitive.0",
-      "indexCount": 324,
+      "geometryHash": "5b2bb0c121097bfc1b3810e017c721a0030841449e8a93e71a43078d6bad9ec8",
+      "id": "sf.render.hull-multirole.mesh.lod0-det-field-repair.primitive.0",
+      "indexCount": 972,
       "indexed": true,
       "materialHash": "7b3123135e0a01abb799ecb1f85b2009358d5cd252fda665c9c6dee5cb19df88",
       "materialPipelineKey": "opaque",
-      "meshName": "Cube.004",
-      "nodeId": "sf.render.hull-multirole.mesh.lod0-det-mismatched-panel",
+      "meshName": "render:sf.render.hull-multirole.Material_Hull",
+      "nodeId": "sf.render.hull-multirole.mesh.lod0-det-field-repair",
       "primitiveIndex": 0,
-      "vertexCount": 143
-    },
-    {
-      "bounds": {
-        "max": [
-          -1.1576688289642334,
-          0.37023835084784634,
-          1.0680092854190142
-        ],
-        "min": [
-          -3.3504245281219482,
-          0.06776159801136844,
-          0.5339905934643476
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "d7741309e4182410f73740bb7363a321081f4a826b1250dcd15b88420b4ec0b6",
-      "id": "sf.render.hull-multirole.mesh.lod0-det-salvage-patch.primitive.0",
-      "indexCount": 324,
-      "indexed": true,
-      "materialHash": "7b3123135e0a01abb799ecb1f85b2009358d5cd252fda665c9c6dee5cb19df88",
-      "materialPipelineKey": "opaque",
-      "meshName": "Cube",
-      "nodeId": "sf.render.hull-multirole.mesh.lod0-det-salvage-patch",
-      "primitiveIndex": 0,
-      "vertexCount": 143
-    },
-    {
-      "bounds": {
-        "max": [
-          4.446040153503418,
-          -0.31020843794425385,
-          0.08901083947526828
-        ],
-        "min": [
-          3.2278428077697754,
-          -0.5369915981046354,
-          -0.5340108323227108
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "85736d1863b7ad15200605b9cfc2779165c587d5cdd3cfa48bad49949226397d",
-      "id": "sf.render.hull-multirole.mesh.lod0-det-smuggler-hatch.primitive.0",
-      "indexCount": 324,
-      "indexed": true,
-      "materialHash": "1d9c3942a5e4822d166907cf927408714052e858efc648667f0d586c821b817e",
-      "materialPipelineKey": "opaque",
-      "meshName": "Cube.002",
-      "nodeId": "sf.render.hull-multirole.mesh.lod0-det-smuggler-hatch",
-      "primitiveIndex": 0,
-      "vertexCount": 143
+      "vertexCount": 421
     },
     {
       "bounds": {
@@ -483,25 +358,25 @@
     {
       "id": "sf.render.hull-multirole.mesh.lod0-det-antenna-jury",
       "localTransform": [
-        0.30239999294281006,
+        2.984584093093872,
         0,
         0,
         0,
         0,
-        0.30239999294281006,
+        2.984584093093872,
         0,
         0,
         0,
         0,
-        0.30239999294281006,
+        2.984584093093872,
         0,
-        -1.035849004983902,
-        1.2395999431610107,
-        0.35599997639656067,
+        1.461456060409546,
+        0.3512999415397644,
+        -0.0611875057220459,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_DET_antenna_jury",
+      "mergeBoundary": "hull-multirole-lod0-Material_Mechanical",
       "nodeName": "LOD0_DET_antenna_jury",
       "nodePath": [
         0,
@@ -511,46 +386,46 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-multirole.body",
       "worldTransform": [
-        0.30239999294281006,
+        2.984584093093872,
         0,
         0,
         0,
         0,
-        0.30239999294281006,
+        2.984584093093872,
         0,
         0,
         0,
         0,
-        0.30239999294281006,
+        2.984584093093872,
         0,
-        -1.035849004983902,
-        1.2395999431610107,
-        0.35599997639656067,
+        1.461456060409546,
+        0.3512999415397644,
+        -0.0611875057220459,
         1
       ]
     },
     {
       "id": "sf.render.hull-multirole.mesh.lod0-det-cargo-rig",
       "localTransform": [
-        1.3400174379348755,
+        1,
         0,
         0,
         0,
         0,
-        1.3400174379348755,
+        1,
         0,
         0,
         0,
         0,
-        1.3400174379348755,
+        1,
         0,
-        -0.18311059474945068,
-        -0.6504000425338745,
-        -1.2459999322891235,
+        0,
+        0,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_DET_cargo_rig",
+      "mergeBoundary": "hull-multirole-lod0-Material_Mechanical",
       "nodeName": "LOD0_DET_cargo_rig",
       "nodePath": [
         0,
@@ -560,46 +435,46 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-multirole.body",
       "worldTransform": [
-        1.3400174379348755,
+        1,
         0,
         0,
         0,
         0,
-        1.3400174379348755,
+        1,
         0,
         0,
         0,
         0,
-        1.3400174379348755,
+        1,
         0,
-        -0.18311059474945068,
-        -0.6504000425338745,
-        -1.2459999322891235,
+        0,
+        0,
+        0,
         1
       ]
     },
     {
       "id": "sf.render.hull-multirole.mesh.lod0-det-field-repair",
       "localTransform": [
-        0.7309185266494751,
+        3.9591422080993652,
         0,
         0,
         0,
         0,
-        0.7309185266494751,
+        3.9591422080993652,
         0,
         0,
         0,
         0,
-        0.7309185266494751,
+        3.9591422080993652,
         0,
-        -3.472244143486023,
-        0.10559997335076332,
-        -0.5339999794960022,
+        -0.2440204620361328,
+        0.3512999601662159,
+        0.18912500143051147,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_DET_field_repair",
+      "mergeBoundary": "hull-multirole-lod0-Material_Hull",
       "nodeName": "LOD0_DET_field_repair",
       "nodePath": [
         0,
@@ -609,46 +484,46 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-multirole.body",
       "worldTransform": [
-        0.7309185266494751,
+        3.9591422080993652,
         0,
         0,
         0,
         0,
-        0.7309185266494751,
+        3.9591422080993652,
         0,
         0,
         0,
         0,
-        0.7309185266494751,
+        3.9591422080993652,
         0,
-        -3.472244143486023,
-        0.10559997335076332,
-        -0.5339999794960022,
+        -0.2440204620361328,
+        0.3512999601662159,
+        0.18912500143051147,
         1
       ]
     },
     {
       "id": "sf.render.hull-multirole.mesh.lod0-det-jury-weld",
       "localTransform": [
-        2.1318459510803223,
+        1,
         0,
         0,
         0,
         0,
-        2.1318459510803223,
+        1,
         0,
         0,
         0,
         0,
-        2.1318459510803223,
+        1,
         0,
-        1.4005463123321533,
-        0.029999971389770508,
-        1.2459999322891235,
+        0,
+        0,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_DET_jury_weld",
+      "mergeBoundary": "hull-multirole-lod0-Material_Mechanical",
       "nodeName": "LOD0_DET_jury_weld",
       "nodePath": [
         0,
@@ -658,46 +533,46 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-multirole.body",
       "worldTransform": [
-        2.1318459510803223,
+        1,
         0,
         0,
         0,
         0,
-        2.1318459510803223,
+        1,
         0,
         0,
         0,
         0,
-        2.1318459510803223,
+        1,
         0,
-        1.4005463123321533,
-        0.029999971389770508,
-        1.2459999322891235,
+        0,
+        0,
+        0,
         1
       ]
     },
     {
       "id": "sf.render.hull-multirole.mesh.lod0-det-mismatched-panel",
       "localTransform": [
-        0.8527383804321289,
+        1,
         0,
         0,
         0,
         0,
-        0.8527383804321289,
+        1,
         0,
         0,
         0,
         0,
-        0.8527383804321289,
+        1,
         0,
-        2.8623833656311035,
-        0.5969999432563782,
-        0.2224999964237213,
+        0,
+        0,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_DET_mismatched_panel",
+      "mergeBoundary": "hull-multirole-lod0-Material_Hull",
       "nodeName": "LOD0_DET_mismatched_panel",
       "nodePath": [
         0,
@@ -707,46 +582,46 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-multirole.body",
       "worldTransform": [
-        0.8527383804321289,
+        1,
         0,
         0,
         0,
         0,
-        0.8527383804321289,
+        1,
         0,
         0,
         0,
         0,
-        0.8527383804321289,
+        1,
         0,
-        2.8623833656311035,
-        0.5969999432563782,
-        0.2224999964237213,
+        0,
+        0,
+        0,
         1
       ]
     },
     {
       "id": "sf.render.hull-multirole.mesh.lod0-det-salvage-patch",
       "localTransform": [
-        1.0963778495788574,
+        1,
         0,
         0,
         0,
         0,
-        1.0963778495788574,
+        1,
         0,
         0,
         0,
         0,
-        1.0963778495788574,
+        1,
         0,
-        -2.254046678543091,
-        0.2189999744296074,
-        0.8009999394416809,
+        0,
+        0,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_DET_salvage_patch",
+      "mergeBoundary": "hull-multirole-lod0-Material_Hull",
       "nodeName": "LOD0_DET_salvage_patch",
       "nodePath": [
         0,
@@ -756,46 +631,46 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-multirole.body",
       "worldTransform": [
-        1.0963778495788574,
+        1,
         0,
         0,
         0,
         0,
-        1.0963778495788574,
+        1,
         0,
         0,
         0,
         0,
-        1.0963778495788574,
+        1,
         0,
-        -2.254046678543091,
-        0.2189999744296074,
-        0.8009999394416809,
+        0,
+        0,
+        0,
         1
       ]
     },
     {
       "id": "sf.render.hull-multirole.mesh.lod0-det-smuggler-hatch",
       "localTransform": [
-        0.6090986728668213,
+        1,
         0,
         0,
         0,
         0,
-        0.6090986728668213,
+        1,
         0,
         0,
         0,
         0,
-        0.6090986728668213,
+        1,
         0,
-        3.8369414806365967,
-        -0.4236000180244446,
-        -0.2224999964237213,
+        0,
+        0,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_DET_smuggler_hatch",
+      "mergeBoundary": "hull-multirole-lod0-Material_Mechanical",
       "nodeName": "LOD0_DET_smuggler_hatch",
       "nodePath": [
         0,
@@ -805,21 +680,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-multirole.body",
       "worldTransform": [
-        0.6090986728668213,
+        1,
         0,
         0,
         0,
         0,
-        0.6090986728668213,
+        1,
         0,
         0,
         0,
         0,
-        0.6090986728668213,
+        1,
         0,
-        3.8369414806365967,
-        -0.4236000180244446,
-        -0.2224999964237213,
+        0,
+        0,
+        0,
         1
       ]
     },
@@ -1070,7 +945,7 @@
   ],
   "provenance": {
     "semantics": {
-      "sha256": "2ba62fc80c77a8915742dcc484f0e674a1042c5c1b30112174fd1632e6e6b57d"
+      "sha256": "d51966aa65a6f0a8066ee4cf7b5ddfd9315648b6ca956cc7740d65c84627e8ad"
     },
     "sourceGlb": {
       "bytes": 1004232,
@@ -1078,13 +953,13 @@
       "uri": "hull_multirole.glb"
     },
     "sourceManifest": {
-      "bytes": 8541,
-      "sha256": "4cc0ba974360bffece005180827216a2e01b5030c66234abc6e758e4cab1d600",
+      "bytes": 9320,
+      "sha256": "4e016d31305f7cfeb1b02359394eada85e70ccb03e14d0c8e09453bd15e8e172",
       "uri": "assets/ships/render-packages/inputs/hull-multirole.json"
     }
   },
   "render": {
-    "bytes": 989204,
+    "bytes": 990708,
     "resources": [
       {
         "bytes": 20967,
@@ -1093,7 +968,7 @@
         "uri": "../_shared/images/e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5.ktx2"
       }
     ],
-    "sha256": "21e4a7e708aa73e566e304aa9cbe71ef35e3e6da8335f0a182f4b05089b240d4",
+    "sha256": "9aae6f16dcd5ed6648e659d15db1d050eb335c6574aedcd3369c2689392e751f",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1356,8 +1231,8 @@
     ],
     "materialProfileRoles": {
       "accent": 1,
-      "hull": 6,
-      "mechanical": 4
+      "hull": 4,
+      "mechanical": 1
     },
     "materialProfiles": [
       {
@@ -1367,33 +1242,8 @@
       },
       {
         "allowTextures": true,
-        "planIndex": 3,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
         "planIndex": 4,
         "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 5,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 6,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 7,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 8,
-        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -1421,21 +1271,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.30239999294281006,
+          2.984584093093872,
           0,
           0,
           0,
           0,
-          0.30239999294281006,
+          2.984584093093872,
           0,
           0,
           0,
           0,
-          0.30239999294281006,
+          2.984584093093872,
           0,
-          -1.035849004983902,
-          1.2395999431610107,
-          0.35599997639656067,
+          1.461456060409546,
+          0.3512999415397644,
+          -0.0611875057220459,
           1
         ],
         "name": "LOD0_DET_antenna_jury",
@@ -1450,170 +1300,25 @@
       {
         "canopy": false,
         "matrix": [
-          1.3400174379348755,
+          3.9591422080993652,
           0,
           0,
           0,
           0,
-          1.3400174379348755,
+          3.9591422080993652,
           0,
           0,
           0,
           0,
-          1.3400174379348755,
+          3.9591422080993652,
           0,
-          -0.18311059474945068,
-          -0.6504000425338745,
-          -1.2459999322891235,
-          1
-        ],
-        "name": "LOD0_DET_cargo_rig",
-        "planIndex": 3,
-        "tags": {
-          "canopy": false,
-          "chamfered": true,
-          "lod": "lod0",
-          "tint": "hull"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.7309185266494751,
-          0,
-          0,
-          0,
-          0,
-          0.7309185266494751,
-          0,
-          0,
-          0,
-          0,
-          0.7309185266494751,
-          0,
-          -3.472244143486023,
-          0.10559997335076332,
-          -0.5339999794960022,
+          -0.2440204620361328,
+          0.3512999601662159,
+          0.18912500143051147,
           1
         ],
         "name": "LOD0_DET_field_repair",
         "planIndex": 4,
-        "tags": {
-          "canopy": false,
-          "chamfered": true,
-          "lod": "lod0",
-          "tint": "hull"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          2.1318459510803223,
-          0,
-          0,
-          0,
-          0,
-          2.1318459510803223,
-          0,
-          0,
-          0,
-          0,
-          2.1318459510803223,
-          0,
-          1.4005463123321533,
-          0.029999971389770508,
-          1.2459999322891235,
-          1
-        ],
-        "name": "LOD0_DET_jury_weld",
-        "planIndex": 5,
-        "tags": {
-          "canopy": false,
-          "chamfered": true,
-          "lod": "lod0",
-          "tint": "hull"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.8527383804321289,
-          0,
-          0,
-          0,
-          0,
-          0.8527383804321289,
-          0,
-          0,
-          0,
-          0,
-          0.8527383804321289,
-          0,
-          2.8623833656311035,
-          0.5969999432563782,
-          0.2224999964237213,
-          1
-        ],
-        "name": "LOD0_DET_mismatched_panel",
-        "planIndex": 6,
-        "tags": {
-          "canopy": false,
-          "chamfered": true,
-          "lod": "lod0",
-          "tint": "hull"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          1.0963778495788574,
-          0,
-          0,
-          0,
-          0,
-          1.0963778495788574,
-          0,
-          0,
-          0,
-          0,
-          1.0963778495788574,
-          0,
-          -2.254046678543091,
-          0.2189999744296074,
-          0.8009999394416809,
-          1
-        ],
-        "name": "LOD0_DET_salvage_patch",
-        "planIndex": 7,
-        "tags": {
-          "canopy": false,
-          "chamfered": true,
-          "lod": "lod0",
-          "tint": "hull"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.6090986728668213,
-          0,
-          0,
-          0,
-          0,
-          0.6090986728668213,
-          0,
-          0,
-          0,
-          0,
-          0.6090986728668213,
-          0,
-          3.8369414806365967,
-          -0.4236000180244446,
-          -0.2224999964237213,
-          1
-        ],
-        "name": "LOD0_DET_smuggler_hatch",
-        "planIndex": 8,
         "tags": {
           "canopy": false,
           "chamfered": true,
@@ -1742,7 +1447,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/hulls/hull_multirole.glb"
   },
-  "runtimeHash": "9f917a76547cb5ef0502f12c255c73422bbfb498824b40c47ccddfb1eea0fd26",
+  "runtimeHash": "7b131f2f3b442bfac9c0471bd0fd4fe853192bb2b6e2c840fad4f4c286e6a940",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

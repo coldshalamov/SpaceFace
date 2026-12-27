@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "5b973f514c41883e246725387446f852ebf87d3d5fb53ab70aca833aedee863b",
+  "contentHash": "8198cf442fcd33e54b7af162677530f8f2b8e423adc7c283a04c0fe8c016aded",
   "dynamicGroups": [
     {
       "id": "sf.render.ranger-verge-surveyor.mesh.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -1429,25 +1429,25 @@
         "max": [
           9.350556373596191,
           2.640476405404109,
-          3.685367880201676
+          3.6822641947105943
         ],
         "min": [
           -7.59918737411499,
           -0.649430215142268,
-          -3.685367880201676
+          -3.6822641947105943
         ]
       },
       "drawMode": 4,
-      "geometryHash": "99632d547fd5718d6f9c2ea53dec446456653c5a8a1b69c6835f8fb27875ddcd",
+      "geometryHash": "c42c2aa1d52db91d3f7961ccc3a7db96866dd70103d9aee1f4e703d3e5798c19",
       "id": "sf.render.ranger-verge-surveyor.mesh.lod2-motion-hull-core-hull.primitive.0",
-      "indexCount": 8388,
+      "indexCount": 7794,
       "indexed": true,
       "materialHash": "44d3fce5c75e3853dcde8ea680b868055c1cbe14b24b410afd40ba164ce3b4c6",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.ranger-verge-surveyor.mesh.lod2-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 2986
+      "vertexCount": 2812
     },
     {
       "bounds": {
@@ -1513,16 +1513,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a837ffdc9338b5fdfb04a9a9da16afc8463d8444c1d90b73c31b551bac839cad",
+      "geometryHash": "8bbe5d534ed8017966f1a0d814badc4e77a969c3cb9876b5176fcb378552b048",
       "id": "sf.render.ranger-verge-surveyor.mesh.lod2-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 4107,
+      "indexCount": 3819,
       "indexed": true,
       "materialHash": "71b323f900bd4cef77a95b2f2ed704c53a04725668f42059bc6bc85a1a801b82",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.ranger-verge-surveyor.mesh.lod2-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 1548
+      "vertexCount": 1455
     }
   ],
   "hlods": [],
@@ -3536,7 +3536,7 @@
     }
   },
   "render": {
-    "bytes": 773012,
+    "bytes": 769048,
     "resources": [
       {
         "bytes": 5381,
@@ -3575,7 +3575,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "b59423b348043c583b831dab4cfca758fecbc93827490535f15a4c25366e5763",
+    "sha256": "e7f03a49b90d280f3a9d56425f0e33f6201ff89a8d15a041f46550549c6ff95d",
     "uri": "render.glb"
   },
   "runtime": {
@@ -6084,10 +6084,947 @@
       }
     ],
     "schema": "spaceface.renderPackageRuntime.v1",
+    "shipTiers": {
+      "complete": true,
+      "levels": [
+        "lod0",
+        "lod1",
+        "lod2"
+      ],
+      "motionBounds": {
+        "max": [
+          9.410038948059082,
+          2.7464526294434073,
+          3.770680450114703
+        ],
+        "min": [
+          -8.420000076293945,
+          -0.6498381907389394,
+          -3.770610355052447
+        ]
+      },
+      "schema": "spaceface.shipTierContract.v1",
+      "sockets": [
+        {
+          "id": "sf.render.ranger-verge-surveyor.anchor.socket-camera-focus",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1.9634000062942505,
+            1.046576738357544,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Camera_Focus",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1.9634000062942505,
+            1.046576738357544,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ranger-verge-surveyor.anchor.socket-cargo-ventral",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.5450000762939453,
+            -0.5999999642372131,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Cargo_Ventral",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.5450000762939453,
+            -0.5999999642372131,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ranger-verge-surveyor.anchor.socket-engine-main",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -8.050000190734863,
+            0,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_Main",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -8.050000190734863,
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ranger-verge-surveyor.anchor.socket-mining-front",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            5.300000190734863,
+            -0.20000000298023224,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Mining_Front",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            5.300000190734863,
+            -0.20000000298023224,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ranger-verge-surveyor.anchor.socket-rcs-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.5450000762939453,
+            1.046576738357544,
+            -2.262239933013916,
+            1
+          ],
+          "nodeName": "SOCKET_RCS_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.5450000762939453,
+            1.046576738357544,
+            -2.262239933013916,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ranger-verge-surveyor.anchor.socket-rcs-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.5450000762939453,
+            1.046576738357544,
+            2.262239933013916,
+            1
+          ],
+          "nodeName": "SOCKET_RCS_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.5450000762939453,
+            1.046576738357544,
+            2.262239933013916,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ranger-verge-surveyor.anchor.socket-tether-massline",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -3.355599880218506,
+            1.3715766668319702,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Tether_Massline",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -3.355599880218506,
+            1.3715766668319702,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ranger-verge-surveyor.anchor.socket-trail-main",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -8.420000076293945,
+            0,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Main",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -8.420000076293945,
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ranger-verge-surveyor.anchor.socket-trail-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -8.420000076293945,
+            0,
+            -0.9426000118255615,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -8.420000076293945,
+            0,
+            -0.9426000118255615,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ranger-verge-surveyor.anchor.socket-trail-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -8.420000076293945,
+            0,
+            0.9426000118255615,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -8.420000076293945,
+            0,
+            0.9426000118255615,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ranger-verge-surveyor.anchor.socket-utility-dorsal",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.5450000762939453,
+            2.6931533813476562,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Utility_Dorsal",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.5450000762939453,
+            2.6931533813476562,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ranger-verge-surveyor.anchor.socket-weapon-front",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            5.400000095367432,
+            -0.05000000074505806,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Weapon_Front",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            5.400000095367432,
+            -0.05000000074505806,
+            0,
+            1
+          ]
+        }
+      ],
+      "tiers": {
+        "lod0": {
+          "drivenParts": [
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.ranger-verge-surveyor.mesh.lod0-motion-hull-core-hook-drive-core",
+              "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.ranger-verge-surveyor.mesh.lod0-motion-hull-core-hook-nav-port",
+              "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.ranger-verge-surveyor.mesh.lod0-motion-hull-core-hook-nav-starboard",
+              "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_NAV_STARBOARD"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.ranger-verge-surveyor.mesh.lod0-motion-hull-core-hook-secondary-tank-hull",
+              "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TANK_Hull"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.ranger-verge-surveyor.mesh.lod0-motion-hull-core-hook-secondary-tank-mechanical",
+              "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TANK_Mechanical"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.ranger-verge-surveyor.mesh.lod0-motion-hull-core-hook-sensor-dish-lights-cyan",
+              "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_DISH_Lights_Cyan"
+            }
+          ],
+          "indexCount": 94119,
+          "level": "lod0",
+          "materials": [
+            {
+              "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+              "indexCount": 1428,
+              "name": "Material_Canopy",
+              "pipelineKey": "blend",
+              "primitives": 1,
+              "triangleCount": 476,
+              "vertexCount": 332
+            },
+            {
+              "hash": "3c7bd7285dcf81ab62e86da6b5c6d2ea77a741164de4d5dcfab579ada30841f2",
+              "indexCount": 3408,
+              "name": "Material_BrushedMetal",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 1136,
+              "vertexCount": 1046
+            },
+            {
+              "hash": "44d3fce5c75e3853dcde8ea680b868055c1cbe14b24b410afd40ba164ce3b4c6",
+              "indexCount": 46302,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 15434,
+              "vertexCount": 14466
+            },
+            {
+              "hash": "51fbb0fa1fa9e27a0c3862ce9089752cc7e8a8c6c17602ff9e4c8de89f662d5a",
+              "indexCount": 36,
+              "name": "Material_Emissive_Amber_beacon",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "71036c1741711ab7c4034929ef815d151f82757f4fa365e4ac4d228def5f09d0",
+              "indexCount": 1863,
+              "name": "Material_Emissive_Cyan",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 621,
+              "vertexCount": 873
+            },
+            {
+              "hash": "71b323f900bd4cef77a95b2f2ed704c53a04725668f42059bc6bc85a1a801b82",
+              "indexCount": 40740,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 13580,
+              "vertexCount": 16453
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
+              "indexCount": 270,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 90,
+              "vertexCount": 96
+            }
+          ],
+          "nodeIds": [
+            "sf.render.ranger-verge-surveyor.mesh.lod0-brushedmetal",
+            "sf.render.ranger-verge-surveyor.mesh.lod0-motion-hull-core-canopy",
+            "sf.render.ranger-verge-surveyor.mesh.lod0-motion-hull-core-hook-drive-core",
+            "sf.render.ranger-verge-surveyor.mesh.lod0-motion-hull-core-hook-nav-port",
+            "sf.render.ranger-verge-surveyor.mesh.lod0-motion-hull-core-hook-nav-starboard",
+            "sf.render.ranger-verge-surveyor.mesh.lod0-motion-hull-core-hook-secondary-tank-hull",
+            "sf.render.ranger-verge-surveyor.mesh.lod0-motion-hull-core-hook-secondary-tank-mechanical",
+            "sf.render.ranger-verge-surveyor.mesh.lod0-motion-hull-core-hook-sensor-dish-lights-cyan",
+            "sf.render.ranger-verge-surveyor.mesh.lod0-motion-hull-core-hull",
+            "sf.render.ranger-verge-surveyor.mesh.lod0-motion-hull-core-lights-amber-beacon",
+            "sf.render.ranger-verge-surveyor.mesh.lod0-motion-hull-core-lights-cyan",
+            "sf.render.ranger-verge-surveyor.mesh.lod0-motion-hull-core-mechanical"
+          ],
+          "primitiveCount": 12,
+          "range": {
+            "max": [
+              9.40999984741211,
+              2.74315569551186,
+              3.770125886615182
+            ],
+            "min": [
+              -8.319999694824219,
+              -0.6498381907389394,
+              -3.770125886615182
+            ]
+          },
+          "triangleCount": 31373,
+          "vertexCount": 33338
+        },
+        "lod1": {
+          "drivenParts": [
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.ranger-verge-surveyor.mesh.lod1-motion-hull-core-hook-drive-core",
+              "nodeName": "LOD1_MOTION_HULL_CORE_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.ranger-verge-surveyor.mesh.lod1-motion-hull-core-hook-nav-port",
+              "nodeName": "LOD1_MOTION_HULL_CORE_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.ranger-verge-surveyor.mesh.lod1-motion-hull-core-hook-nav-starboard",
+              "nodeName": "LOD1_MOTION_HULL_CORE_HOOK_NAV_STARBOARD"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.ranger-verge-surveyor.mesh.lod1-motion-hull-core-hook-secondary-tank-hull",
+              "nodeName": "LOD1_MOTION_HULL_CORE_HOOK_SECONDARY_TANK_Hull"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.ranger-verge-surveyor.mesh.lod1-motion-hull-core-hook-secondary-tank-mechanical",
+              "nodeName": "LOD1_MOTION_HULL_CORE_HOOK_SECONDARY_TANK_Mechanical"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.ranger-verge-surveyor.mesh.lod1-motion-hull-core-hook-sensor-dish-lights-cyan",
+              "nodeName": "LOD1_MOTION_HULL_CORE_HOOK_SENSOR_DISH_Lights_Cyan"
+            }
+          ],
+          "indexCount": 34263,
+          "level": "lod1",
+          "materials": [
+            {
+              "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+              "indexCount": 894,
+              "name": "Material_Canopy",
+              "pipelineKey": "blend",
+              "primitives": 1,
+              "triangleCount": 298,
+              "vertexCount": 217
+            },
+            {
+              "hash": "3c7bd7285dcf81ab62e86da6b5c6d2ea77a741164de4d5dcfab579ada30841f2",
+              "indexCount": 1362,
+              "name": "Material_BrushedMetal",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 454,
+              "vertexCount": 434
+            },
+            {
+              "hash": "44d3fce5c75e3853dcde8ea680b868055c1cbe14b24b410afd40ba164ce3b4c6",
+              "indexCount": 17493,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 5831,
+              "vertexCount": 5125
+            },
+            {
+              "hash": "51fbb0fa1fa9e27a0c3862ce9089752cc7e8a8c6c17602ff9e4c8de89f662d5a",
+              "indexCount": 36,
+              "name": "Material_Emissive_Amber_beacon",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "71036c1741711ab7c4034929ef815d151f82757f4fa365e4ac4d228def5f09d0",
+              "indexCount": 1200,
+              "name": "Material_Emissive_Cyan",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 400,
+              "vertexCount": 584
+            },
+            {
+              "hash": "71b323f900bd4cef77a95b2f2ed704c53a04725668f42059bc6bc85a1a801b82",
+              "indexCount": 12954,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 4318,
+              "vertexCount": 4401
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
+              "indexCount": 252,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 84,
+              "vertexCount": 90
+            }
+          ],
+          "nodeIds": [
+            "sf.render.ranger-verge-surveyor.mesh.lod1-brushedmetal",
+            "sf.render.ranger-verge-surveyor.mesh.lod1-motion-hull-core-canopy",
+            "sf.render.ranger-verge-surveyor.mesh.lod1-motion-hull-core-hook-drive-core",
+            "sf.render.ranger-verge-surveyor.mesh.lod1-motion-hull-core-hook-nav-port",
+            "sf.render.ranger-verge-surveyor.mesh.lod1-motion-hull-core-hook-nav-starboard",
+            "sf.render.ranger-verge-surveyor.mesh.lod1-motion-hull-core-hook-secondary-tank-hull",
+            "sf.render.ranger-verge-surveyor.mesh.lod1-motion-hull-core-hook-secondary-tank-mechanical",
+            "sf.render.ranger-verge-surveyor.mesh.lod1-motion-hull-core-hook-sensor-dish-lights-cyan",
+            "sf.render.ranger-verge-surveyor.mesh.lod1-motion-hull-core-hull",
+            "sf.render.ranger-verge-surveyor.mesh.lod1-motion-hull-core-lights-amber-beacon",
+            "sf.render.ranger-verge-surveyor.mesh.lod1-motion-hull-core-lights-cyan",
+            "sf.render.ranger-verge-surveyor.mesh.lod1-motion-hull-core-mechanical"
+          ],
+          "primitiveCount": 12,
+          "range": {
+            "max": [
+              9.40999984741211,
+              2.74315569551186,
+              3.770012775462704
+            ],
+            "min": [
+              -8.319999694824219,
+              -0.6498007967635646,
+              -3.770012775462704
+            ]
+          },
+          "triangleCount": 11421,
+          "vertexCount": 10923
+        },
+        "lod2": {
+          "drivenParts": [
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.ranger-verge-surveyor.mesh.lod2-motion-hull-core-hook-drive-core",
+              "nodeName": "LOD2_MOTION_HULL_CORE_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.ranger-verge-surveyor.mesh.lod2-motion-hull-core-hook-nav-port",
+              "nodeName": "LOD2_MOTION_HULL_CORE_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.ranger-verge-surveyor.mesh.lod2-motion-hull-core-hook-nav-starboard",
+              "nodeName": "LOD2_MOTION_HULL_CORE_HOOK_NAV_STARBOARD"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.ranger-verge-surveyor.mesh.lod2-motion-hull-core-hook-sensor-dish-lights-cyan",
+              "nodeName": "LOD2_MOTION_HULL_CORE_HOOK_SENSOR_DISH_Lights_Cyan"
+            }
+          ],
+          "indexCount": 13317,
+          "level": "lod2",
+          "materials": [
+            {
+              "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+              "indexCount": 420,
+              "name": "Material_Canopy",
+              "pipelineKey": "blend",
+              "primitives": 1,
+              "triangleCount": 140,
+              "vertexCount": 121
+            },
+            {
+              "hash": "3c7bd7285dcf81ab62e86da6b5c6d2ea77a741164de4d5dcfab579ada30841f2",
+              "indexCount": 612,
+              "name": "Material_BrushedMetal",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 204,
+              "vertexCount": 247
+            },
+            {
+              "hash": "44d3fce5c75e3853dcde8ea680b868055c1cbe14b24b410afd40ba164ce3b4c6",
+              "indexCount": 7794,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 2598,
+              "vertexCount": 2812
+            },
+            {
+              "hash": "51fbb0fa1fa9e27a0c3862ce9089752cc7e8a8c6c17602ff9e4c8de89f662d5a",
+              "indexCount": 36,
+              "name": "Material_Emissive_Amber_beacon",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "71036c1741711ab7c4034929ef815d151f82757f4fa365e4ac4d228def5f09d0",
+              "indexCount": 471,
+              "name": "Material_Emissive_Cyan",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 157,
+              "vertexCount": 256
+            },
+            {
+              "hash": "71b323f900bd4cef77a95b2f2ed704c53a04725668f42059bc6bc85a1a801b82",
+              "indexCount": 3819,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 1273,
+              "vertexCount": 1455
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
+              "indexCount": 93,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 31,
+              "vertexCount": 37
+            }
+          ],
+          "nodeIds": [
+            "sf.render.ranger-verge-surveyor.mesh.lod2-brushedmetal",
+            "sf.render.ranger-verge-surveyor.mesh.lod2-motion-hull-core-canopy",
+            "sf.render.ranger-verge-surveyor.mesh.lod2-motion-hull-core-hook-drive-core",
+            "sf.render.ranger-verge-surveyor.mesh.lod2-motion-hull-core-hook-nav-port",
+            "sf.render.ranger-verge-surveyor.mesh.lod2-motion-hull-core-hook-nav-starboard",
+            "sf.render.ranger-verge-surveyor.mesh.lod2-motion-hull-core-hook-sensor-dish-lights-cyan",
+            "sf.render.ranger-verge-surveyor.mesh.lod2-motion-hull-core-hull",
+            "sf.render.ranger-verge-surveyor.mesh.lod2-motion-hull-core-lights-amber-beacon",
+            "sf.render.ranger-verge-surveyor.mesh.lod2-motion-hull-core-lights-cyan",
+            "sf.render.ranger-verge-surveyor.mesh.lod2-motion-hull-core-mechanical"
+          ],
+          "primitiveCount": 10,
+          "range": {
+            "max": [
+              9.40999984741211,
+              2.74315569551186,
+              3.75
+            ],
+            "min": [
+              -8.320536613464355,
+              -0.649430215142268,
+              -3.75
+            ]
+          },
+          "triangleCount": 4439,
+          "vertexCount": 5000
+        }
+      }
+    },
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ranger_verge_surveyor.glb"
   },
-  "runtimeHash": "f6818a7cf51249d64e335266cfddbaa1b9333a3dcb3b1619745f8fd239e6feda",
+  "runtimeHash": "72631a6c3e73d397113c9e9ee01b9b1ecc05a0130f3a8b16de05f8deb573c6b2",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

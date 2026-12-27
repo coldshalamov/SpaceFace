@@ -80,14 +80,32 @@
     "hlods": [],
     "kind": "part",
     "lods": [],
-    "mergeGroups": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.hull-multirole.Material_Hull",
+        "nodeIds": [
+          "sf.render.hull-multirole.mesh.lod0-det-field-repair",
+          "sf.render.hull-multirole.mesh.lod0-det-mismatched-panel",
+          "sf.render.hull-multirole.mesh.lod0-det-salvage-patch"
+        ]
+      },
+      {
+        "id": "sf.render.hull-multirole.Material_Mechanical",
+        "nodeIds": [
+          "sf.render.hull-multirole.mesh.lod0-det-antenna-jury",
+          "sf.render.hull-multirole.mesh.lod0-det-cargo-rig",
+          "sf.render.hull-multirole.mesh.lod0-det-jury-weld",
+          "sf.render.hull-multirole.mesh.lod0-det-smuggler-hatch"
+        ]
+      }
+    ],
     "schema": "spaceface.renderPackageSource.v1",
     "semanticNodes": [
       {
         "cullingGroup": "asset",
         "id": "sf.render.hull-multirole.mesh.lod0-det-antenna-jury",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD0_DET_antenna_jury",
+        "mergeBoundary": "hull-multirole-lod0-Material_Mechanical",
         "node": "LOD0_DET_antenna_jury",
         "parentId": "sf.render.hull-multirole.root",
         "pipelineKey": "opaque",
@@ -99,7 +117,7 @@
         "cullingGroup": "asset",
         "id": "sf.render.hull-multirole.mesh.lod0-det-cargo-rig",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD0_DET_cargo_rig",
+        "mergeBoundary": "hull-multirole-lod0-Material_Mechanical",
         "node": "LOD0_DET_cargo_rig",
         "parentId": "sf.render.hull-multirole.root",
         "pipelineKey": "opaque",
@@ -111,7 +129,7 @@
         "cullingGroup": "asset",
         "id": "sf.render.hull-multirole.mesh.lod0-det-field-repair",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD0_DET_field_repair",
+        "mergeBoundary": "hull-multirole-lod0-Material_Hull",
         "node": "LOD0_DET_field_repair",
         "parentId": "sf.render.hull-multirole.root",
         "pipelineKey": "opaque",
@@ -123,7 +141,7 @@
         "cullingGroup": "asset",
         "id": "sf.render.hull-multirole.mesh.lod0-det-jury-weld",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD0_DET_jury_weld",
+        "mergeBoundary": "hull-multirole-lod0-Material_Mechanical",
         "node": "LOD0_DET_jury_weld",
         "parentId": "sf.render.hull-multirole.root",
         "pipelineKey": "opaque",
@@ -135,7 +153,7 @@
         "cullingGroup": "asset",
         "id": "sf.render.hull-multirole.mesh.lod0-det-mismatched-panel",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD0_DET_mismatched_panel",
+        "mergeBoundary": "hull-multirole-lod0-Material_Hull",
         "node": "LOD0_DET_mismatched_panel",
         "parentId": "sf.render.hull-multirole.root",
         "pipelineKey": "opaque",
@@ -147,7 +165,7 @@
         "cullingGroup": "asset",
         "id": "sf.render.hull-multirole.mesh.lod0-det-salvage-patch",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD0_DET_salvage_patch",
+        "mergeBoundary": "hull-multirole-lod0-Material_Hull",
         "node": "LOD0_DET_salvage_patch",
         "parentId": "sf.render.hull-multirole.root",
         "pipelineKey": "opaque",
@@ -159,7 +177,7 @@
         "cullingGroup": "asset",
         "id": "sf.render.hull-multirole.mesh.lod0-det-smuggler-hatch",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD0_DET_smuggler_hatch",
+        "mergeBoundary": "hull-multirole-lod0-Material_Mechanical",
         "node": "LOD0_DET_smuggler_hatch",
         "parentId": "sf.render.hull-multirole.root",
         "pipelineKey": "opaque",

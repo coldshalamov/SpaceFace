@@ -232,6 +232,27 @@ test('shipped hull tiers do not regress beyond the asset cost ratchet', async ()
   assert.deepEqual(checkShipLodRatchet(), []);
 });
 
+test('cost follows the visible drive, navigation and breakaway tier through anonymous mesh carriers', async () => {
+  const { measurePackage } = await import('../scripts/engine/asset-cost.mjs');
+  const { pilots } = JSON.parse(readFileSync('assets/ships/render-packages/pilots.json', 'utf8'));
+  for (const key of ['ashline-choir-bell', 'ashline-dart', 'ashline-rig', 'stormshift-collector']) {
+    const pilot = pilots.find(p => p.key === key);
+    const { runtime, geometry } = JSON.parse(readFileSync(pilot.metadataUrl, 'utf8'));
+    const tris = { lod0: 0, lod1: 0, lod2: 0 }, draws = { ...tris };
+    for (const mesh of geometry) {
+      if (!mesh.materialHash) continue;
+      const part = runtime.primitives.find(p => p.name === mesh.meshName || p.name === mesh.meshName + '_1');
+      assert.ok(part?.tags.lod, mesh.meshName);
+      tris[part.tags.lod] += mesh.indexCount / 3;
+      draws[part.tags.lod]++;
+    }
+    const price = measurePackage(pilot);
+    assert.deepEqual(price.tris, tris, key);
+    assert.deepEqual(price.draws, draws, key);
+    assert.ok(tris.lod1 <= .30 * tris.lod0 && tris.lod2 <= .15 * tris.lod0, key);
+  }
+});
+
 test('complete in-file packages drop external siblings while partial packages keep them', () => {
   const swarmHull = { type: 'ship', isPlayer: false, data: { lootTableId: 'wasp_swarmer' } };
   const swarmVisual = wholeShipVisualForEntity(swarmHull, { requiredWholeShip: true });

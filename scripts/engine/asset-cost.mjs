@@ -183,7 +183,11 @@ export function measurePackage(pilot) {
     }
     // A split-file LOD sibling (atlas_lod1: spacefaceAsset.lod = lod1) names its own meshes LOD0_*, so
     // only a lod0 package can hold several tiers; every other package is one tier, its own.
-    const nested = packageLod === 'lod0' ? node.name?.match(/LOD([012])/i)?.[1] : null;
+    // The compiler keeps animated hooks (drive, lamps, breakaways) on a
+    // named pivot, with one anonymous child for the meshopt decode frame.
+    // Charge its triangles to the tier that actually shows the parent.
+    const tierName = node.name || json.nodes[parentOf.get(nodeIndex)]?.name;
+    const nested = packageLod === 'lod0' ? tierName?.match(/LOD([012])/i)?.[1] : null;
     const nodeExtrasLod = nested == null && packageLod === 'lod0' ? extras.spacefaceLod ?? extras.spaceface?.lod ?? extras.lod : null;
     const resolvedTier = nested != null ? `lod${nested}` : (/^lod[012]$/.test(String(nodeExtrasLod)) ? String(nodeExtrasLod).toLowerCase() : packageLod);
     const t = tiers[resolvedTier] || tiers[packageLod];

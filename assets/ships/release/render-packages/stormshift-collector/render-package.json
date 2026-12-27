@@ -933,7 +933,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "559d12defc56c5d696ecbdab170dc1fa3c17f54733121313b38c75455d007122",
+  "contentHash": "f2b7c837504b8074bf67286aa7978ffc5b88409a2d9b479c12f8ef6e78ccbbed",
   "dynamicGroups": [
     {
       "id": "sf.render.stormshift-collector.node.lod0-hook-drive-core.dynamic",
@@ -2131,26 +2131,26 @@
       "bounds": {
         "max": [
           2.9943933486938477,
-          -0.09873657723621071,
+          -0.09900176456105952,
           3.854427489656792
         ],
         "min": [
           -5.694751739501953,
-          -0.7998718539838439,
+          -0.7905905700670457,
           -3.854613217729912
         ]
       },
       "drawMode": 4,
-      "geometryHash": "02b7186b47234c207faf82f9f1d5c1d3ef42500ae7943e1d3fdb15b1b6dd4178",
+      "geometryHash": "47a1a6b7c2955eab78b77e694c4796ff5be031a74190e5249de6684970781194",
       "id": "sf.render.stormshift-collector.node.lod1-ceramic.primitive.0",
-      "indexCount": 321,
+      "indexCount": 165,
       "indexed": true,
       "materialHash": "6c1075b07c8f2d46bf245ab0af07a3f8ae3159e42b87ac60e5f8f9bb7c5b7b94",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Ceramic",
       "nodeId": "sf.render.stormshift-collector.node.lod1-ceramic",
       "primitiveIndex": 0,
-      "vertexCount": 79
+      "vertexCount": 53
     },
     {
       "bounds": {
@@ -2380,27 +2380,27 @@
     {
       "bounds": {
         "max": [
-          2.9993739128112793,
-          1.8412649345246241,
-          3.9003554148971897
+          2.9941561222076416,
+          1.840728081437409,
+          3.9002233190532425
         ],
         "min": [
-          -6.498819828033447,
-          -0.6982924055901454,
-          -3.9003554148971897
+          -6.482586860656738,
+          -0.6826821338856817,
+          -3.9002233190532425
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ed3f5e4e9c6b923fb518b69fbdbca07e1c9a34da662f9893596127e5dfcbbad2",
+      "geometryHash": "7a1ceb8da9d9c7594299c76a47c2e013795ab0bf45016fe496f317b459a6610a",
       "id": "sf.render.stormshift-collector.node.lod1-hull.primitive.0",
-      "indexCount": 3603,
+      "indexCount": 1275,
       "indexed": true,
       "materialHash": "5493ad749bc981d43ae76dc8b2c6953c0feffbde6fb1e15ff520b633dfecfcbe",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Hull",
       "nodeId": "sf.render.stormshift-collector.node.lod1-hull",
       "primitiveIndex": 0,
-      "vertexCount": 1074
+      "vertexCount": 513
     },
     {
       "bounds": {
@@ -2431,51 +2431,51 @@
       "bounds": {
         "max": [
           1.7272216081619263,
-          1.9541415734679917,
+          1.9533754750050742,
           4.147350070748807
         ],
         "min": [
           -6.639999866485596,
-          -0.7876064343841294,
+          -0.7607941790379722,
           -4.147350547585965
         ]
       },
       "drawMode": 4,
-      "geometryHash": "eeed9c13b19fc39970601c501154f99b202b356fc809f08a260cc899d87f3d17",
+      "geometryHash": "9efb08f0d256e8594bb3ecc5ae96bc8888c1325595822995f84893f4f7980e74",
       "id": "sf.render.stormshift-collector.node.lod1-mechanical.primitive.0",
-      "indexCount": 5022,
+      "indexCount": 1992,
       "indexed": true,
       "materialHash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Mechanical",
       "nodeId": "sf.render.stormshift-collector.node.lod1-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 1946
+      "vertexCount": 1072
     },
     {
       "bounds": {
         "max": [
           1.6313315629959106,
           1.3966601541070922,
-          3.247621524887671
+          3.2456020952347933
         ],
         "min": [
           -6.639999866485596,
           -0.7401488473443969,
-          -3.247621524887671
+          -3.2456020952347933
         ]
       },
       "drawMode": 4,
-      "geometryHash": "339c3f4e973291a3f6a66c7a484e939120225cf796ded28e42bcbe51a4dd03a5",
+      "geometryHash": "0c83a94f5181964f33098b991a84c592d63446833944ea4d1be552f9aa6d9e6c",
       "id": "sf.render.stormshift-collector.node.lod1-mechanicaldark.primitive.0",
-      "indexCount": 1524,
+      "indexCount": 720,
       "indexed": true,
       "materialHash": "be05a75f6364bf5672ea650343a77f801ba6d5341ae96a6a3777198c903e5642",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MechanicalDark",
       "nodeId": "sf.render.stormshift-collector.node.lod1-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 572
+      "vertexCount": 345
     },
     {
       "bounds": {
@@ -3106,26 +3106,26 @@
       "bounds": {
         "max": [
           2.9964680671691895,
-          -0.06386793997655688,
+          -0.06386794146271657,
           3.8544353090905834
         ],
         "min": [
           -5.696282863616943,
-          -0.7981901109539431,
+          -0.740887515282908,
           -3.8546210371637035
         ]
       },
       "drawMode": 4,
-      "geometryHash": "27c353058b0cb7c43911c80b6309dbd1c08296e46dcf6ab84db0b6362b8130b3",
+      "geometryHash": "8d3463b15b430e21af1a23a4c97ecd61d869361ab2a95ed5b7de7f6f30a060c8",
       "id": "sf.render.stormshift-collector.node.lod2-ceramic.primitive.0",
-      "indexCount": 174,
+      "indexCount": 108,
       "indexed": true,
       "materialHash": "6c1075b07c8f2d46bf245ab0af07a3f8ae3159e42b87ac60e5f8f9bb7c5b7b94",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Ceramic",
       "nodeId": "sf.render.stormshift-collector.node.lod2-ceramic",
       "primitiveIndex": 0,
-      "vertexCount": 47
+      "vertexCount": 36
     },
     {
       "bounds": {
@@ -3356,26 +3356,26 @@
       "bounds": {
         "max": [
           2.9964680671691895,
-          1.8283966024914364,
-          3.9003665322012053
+          1.8286098026676683,
+          3.900707724307801
         ],
         "min": [
-          -6.494699001312256,
-          -0.6942198713818173,
-          -3.9003665322012053
+          -6.494119644165039,
+          -0.6764743709011583,
+          -3.900707724307801
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5336216e67d01bd5c77fdf4b064f5ad2acf3384464a274539efd9bfc1af6991f",
+      "geometryHash": "32f1112d7a00c030b96c1d4c878997641546eec235e9419ff11d24ec2baf2e9f",
       "id": "sf.render.stormshift-collector.node.lod2-hull.primitive.0",
-      "indexCount": 1638,
+      "indexCount": 990,
       "indexed": true,
       "materialHash": "5493ad749bc981d43ae76dc8b2c6953c0feffbde6fb1e15ff520b633dfecfcbe",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull",
       "nodeId": "sf.render.stormshift-collector.node.lod2-hull",
       "primitiveIndex": 0,
-      "vertexCount": 593
+      "vertexCount": 391
     },
     {
       "bounds": {
@@ -3416,16 +3416,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "564f69f3de3965ce7de87c1a61f254f4d412e05520934e370bd2195d28e0c173",
+      "geometryHash": "48f1ec0583d3710f1c26b6de4a07d1fba1bec51d1619bb8eecb35eca9e12a18a",
       "id": "sf.render.stormshift-collector.node.lod2-mechanical.primitive.0",
-      "indexCount": 2430,
+      "indexCount": 1428,
       "indexed": true,
       "materialHash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Mechanical",
       "nodeId": "sf.render.stormshift-collector.node.lod2-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 1062
+      "vertexCount": 752
     },
     {
       "bounds": {
@@ -3441,16 +3441,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a161556dd5c243d81b9746273a20d01bcc825177cd1c414fe740d2f16cba4e73",
+      "geometryHash": "caafdd1d2d3bce141756e6fcd979bebac4593b721fbfa6756cb06dda244b0675",
       "id": "sf.render.stormshift-collector.node.lod2-mechanicaldark.primitive.0",
-      "indexCount": 453,
+      "indexCount": 417,
       "indexed": true,
       "materialHash": "be05a75f6364bf5672ea650343a77f801ba6d5341ae96a6a3777198c903e5642",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MechanicalDark",
       "nodeId": "sf.render.stormshift-collector.node.lod2-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 235
+      "vertexCount": 223
     },
     {
       "bounds": {
@@ -6271,7 +6271,7 @@
         4.3445725440979,
         0,
         -1.3501791954040527,
-        -0.4493042156100273,
+        -0.4447961673140526,
         -0.0000928640365600586,
         1
       ],
@@ -6299,7 +6299,7 @@
         4.3445725440979,
         0,
         -1.3501791954040527,
-        -0.4493042156100273,
+        -0.4447961673140526,
         -0.0000928640365600586,
         1
       ]
@@ -6748,20 +6748,20 @@
     {
       "id": "sf.render.stormshift-collector.node.lod1-hull",
       "localTransform": [
-        4.749096870422363,
+        4.73837149143219,
         0,
         0,
         0,
         0,
-        4.749096870422363,
+        4.73837149143219,
         0,
         0,
         0,
         0,
-        4.749096870422363,
+        4.73837149143219,
         0,
-        -1.749722957611084,
-        0.5714862644672394,
+        -1.7442153692245483,
+        0.5790229737758636,
         0,
         1
       ],
@@ -6776,20 +6776,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.stormshift-collector.body",
       "worldTransform": [
-        4.749096870422363,
+        4.73837149143219,
         0,
         0,
         0,
         0,
-        4.749096870422363,
+        4.73837149143219,
         0,
         0,
         0,
         0,
-        4.749096870422363,
+        4.73837149143219,
         0,
-        -1.749722957611084,
-        0.5714862644672394,
+        -1.7442153692245483,
+        0.5790229737758636,
         0,
         1
       ]
@@ -6859,7 +6859,7 @@
         4.183610737323761,
         0,
         -2.4563891291618347,
-        0.5832675695419312,
+        0.596290647983551,
         -2.384185791015625e-7,
         1
       ],
@@ -6887,7 +6887,7 @@
         4.183610737323761,
         0,
         -2.4563891291618347,
-        0.5832675695419312,
+        0.596290647983551,
         -2.384185791015625e-7,
         1
       ]
@@ -8206,7 +8206,7 @@
         4.346375465393066,
         0,
         -1.349907398223877,
-        -0.43102902546525,
+        -0.40237772837281227,
         -0.0000928640365600586,
         1
       ],
@@ -8234,7 +8234,7 @@
         4.346375465393066,
         0,
         -1.349907398223877,
-        -0.43102902546525,
+        -0.40237772837281227,
         -0.0000928640365600586,
         1
       ]
@@ -8683,20 +8683,20 @@
     {
       "id": "sf.render.stormshift-collector.node.lod2-hull",
       "localTransform": [
-        4.745583534240723,
+        4.745293855667114,
         0,
         0,
         0,
         0,
-        4.745583534240723,
+        4.745293855667114,
         0,
         0,
         0,
         0,
-        4.745583534240723,
+        4.745293855667114,
         0,
-        -1.7491154670715332,
-        0.5670883655548096,
+        -1.7488257884979248,
+        0.576067715883255,
         0,
         1
       ],
@@ -8711,20 +8711,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.stormshift-collector.body",
       "worldTransform": [
-        4.745583534240723,
+        4.745293855667114,
         0,
         0,
         0,
         0,
-        4.745583534240723,
+        4.745293855667114,
         0,
         0,
         0,
         0,
-        4.745583534240723,
+        4.745293855667114,
         0,
-        -1.7491154670715332,
-        0.5670883655548096,
+        -1.7488257884979248,
+        0.576067715883255,
         0,
         1
       ]
@@ -11513,7 +11513,7 @@
     }
   },
   "render": {
-    "bytes": 787120,
+    "bytes": 751760,
     "resources": [
       {
         "bytes": 5381,
@@ -11552,7 +11552,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "8304e37c3296a10c3398dfb04c41c1df114c625a9c7ca07f6aebd2d81c500e3b",
+    "sha256": "c3ffeb04c5626e600f0a057fd418064192892c38db91166e81449f651d0695ef",
     "uri": "render.glb"
   },
   "runtime": {
@@ -17398,20 +17398,20 @@
       {
         "canopy": false,
         "matrix": [
-          4.749096870422363,
+          4.73837149143219,
           0,
           0,
           0,
           0,
-          4.749096870422363,
+          4.73837149143219,
           0,
           0,
           0,
           0,
-          4.749096870422363,
+          4.73837149143219,
           0,
-          -1.749722957611084,
-          0.5714862644672394,
+          -1.7442153692245483,
+          0.5790229737758636,
           0,
           1
         ],
@@ -17492,7 +17492,7 @@
           4.3445725440979,
           0,
           -1.3501791954040527,
-          -0.4493042156100273,
+          -0.4447961673140526,
           -0.0000928640365600586,
           1
         ],
@@ -17789,7 +17789,7 @@
           4.183610737323761,
           0,
           -2.4563891291618347,
-          0.5832675695419312,
+          0.596290647983551,
           -2.384185791015625e-7,
           1
         ],
@@ -17830,20 +17830,20 @@
       {
         "canopy": false,
         "matrix": [
-          4.745583534240723,
+          4.745293855667114,
           0,
           0,
           0,
           0,
-          4.745583534240723,
+          4.745293855667114,
           0,
           0,
           0,
           0,
-          4.745583534240723,
+          4.745293855667114,
           0,
-          -1.7491154670715332,
-          0.5670883655548096,
+          -1.7488257884979248,
+          0.576067715883255,
           0,
           1
         ],
@@ -17924,7 +17924,7 @@
           4.346375465393066,
           0,
           -1.349907398223877,
-          -0.43102902546525,
+          -0.40237772837281227,
           -0.0000928640365600586,
           1
         ],
@@ -18261,10 +18261,1435 @@
       }
     ],
     "schema": "spaceface.renderPackageRuntime.v1",
+    "shipTiers": {
+      "complete": true,
+      "levels": [
+        "lod0",
+        "lod1",
+        "lod2"
+      ],
+      "motionBounds": {
+        "max": [
+          8.895714044570923,
+          2.0472984577317073,
+          8.740845441818237
+        ],
+        "min": [
+          -9.195877075195312,
+          -0.8000573911452442,
+          -8.740227460861206
+        ]
+      },
+      "schema": "spaceface.shipTierContract.v1",
+      "sockets": [
+        {
+          "id": "sf.render.stormshift-collector.anchor.socket-camera-focus",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1.2972661256790161,
+            0.621999979019165,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Camera_Focus",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1.2972661256790161,
+            0.621999979019165,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.stormshift-collector.anchor.socket-cargo-ventral",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.14986467361450195,
+            -0.75,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Cargo_Ventral",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.14986467361450195,
+            -0.75,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.stormshift-collector.anchor.socket-collector",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            5.800000190734863,
+            0,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Collector",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            5.800000190734863,
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.stormshift-collector.anchor.socket-engine-main",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -6.650000095367432,
+            0,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_Main",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -6.650000095367432,
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.stormshift-collector.anchor.socket-load-0",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -2.4000000953674316,
+            1.2699999809265137,
+            -2.5999999046325684,
+            1
+          ],
+          "nodeName": "SOCKET_Load_0",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -2.4000000953674316,
+            1.2699999809265137,
+            -2.5999999046325684,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.stormshift-collector.anchor.socket-load-1",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.10000000149011612,
+            1.2699999809265137,
+            -2.5999999046325684,
+            1
+          ],
+          "nodeName": "SOCKET_Load_1",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.10000000149011612,
+            1.2699999809265137,
+            -2.5999999046325684,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.stormshift-collector.anchor.socket-load-2",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -2.4000000953674316,
+            1.2699999809265137,
+            2.5999999046325684,
+            1
+          ],
+          "nodeName": "SOCKET_Load_2",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -2.4000000953674316,
+            1.2699999809265137,
+            2.5999999046325684,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.stormshift-collector.anchor.socket-load-3",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.10000000149011612,
+            1.2699999809265137,
+            2.5999999046325684,
+            1
+          ],
+          "nodeName": "SOCKET_Load_3",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.10000000149011612,
+            1.2699999809265137,
+            2.5999999046325684,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.stormshift-collector.anchor.socket-mining-front",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            8.394702911376953,
+            0.4719999432563782,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Mining_Front",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            8.394702911376953,
+            0.4719999432563782,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.stormshift-collector.anchor.socket-nozzle-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -6.650000095367432,
+            0,
+            -1.649999976158142,
+            1
+          ],
+          "nodeName": "SOCKET_Nozzle_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -6.650000095367432,
+            0,
+            -1.649999976158142,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.stormshift-collector.anchor.socket-nozzle-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -6.650000095367432,
+            0,
+            1.649999976158142,
+            1
+          ],
+          "nodeName": "SOCKET_Nozzle_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -6.650000095367432,
+            0,
+            1.649999976158142,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.stormshift-collector.anchor.socket-rcs-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.14986467361450195,
+            0.621999979019165,
+            -5.243158340454102,
+            1
+          ],
+          "nodeName": "SOCKET_RCS_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.14986467361450195,
+            0.621999979019165,
+            -5.243158340454102,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.stormshift-collector.anchor.socket-rcs-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.14986467361450195,
+            0.621999979019165,
+            5.243158340454102,
+            1
+          ],
+          "nodeName": "SOCKET_RCS_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.14986467361450195,
+            0.621999979019165,
+            5.243158340454102,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.stormshift-collector.anchor.socket-tether-massline",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -4.129474639892578,
+            1.0219999551773071,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Tether_Massline",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -4.129474639892578,
+            1.0219999551773071,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.stormshift-collector.anchor.socket-trail-main",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -6.75,
+            0,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Main",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -6.75,
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.stormshift-collector.anchor.socket-trail-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -6.75,
+            0,
+            -1.649999976158142,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -6.75,
+            0,
+            -1.649999976158142,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.stormshift-collector.anchor.socket-trail-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -6.75,
+            0,
+            1.649999976158142,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -6.75,
+            0,
+            1.649999976158142,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.stormshift-collector.anchor.socket-transfer",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -3.5,
+            1.0299999713897705,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Transfer",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -3.5,
+            1.0299999713897705,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.stormshift-collector.anchor.socket-utility-dorsal",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.14986467361450195,
+            1.99399995803833,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Utility_Dorsal",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.14986467361450195,
+            1.99399995803833,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.stormshift-collector.anchor.socket-weapon-front",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            8.49470329284668,
+            0.621999979019165,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Weapon_Front",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            8.49470329284668,
+            0.621999979019165,
+            0,
+            1
+          ]
+        }
+      ],
+      "tiers": {
+        "lod0": {
+          "drivenParts": [
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.stormshift-collector.node.lod0-hook-drive-core",
+              "nodeName": "LOD0_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-0-hull",
+              "nodeName": "LOD0_HOOK_SECONDARY_CANISTER_0_Hull"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-0-mechanical",
+              "nodeName": "LOD0_HOOK_SECONDARY_CANISTER_0_Mechanical"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-1-hull",
+              "nodeName": "LOD0_HOOK_SECONDARY_CANISTER_1_Hull"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-1-mechanical",
+              "nodeName": "LOD0_HOOK_SECONDARY_CANISTER_1_Mechanical"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-2-hull",
+              "nodeName": "LOD0_HOOK_SECONDARY_CANISTER_2_Hull"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-2-mechanical",
+              "nodeName": "LOD0_HOOK_SECONDARY_CANISTER_2_Mechanical"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-3-hull",
+              "nodeName": "LOD0_HOOK_SECONDARY_CANISTER_3_Hull"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-3-mechanical",
+              "nodeName": "LOD0_HOOK_SECONDARY_CANISTER_3_Mechanical"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.stormshift-collector.node.lod0-motion-stormshift-cheek-port-hook-nav-port",
+              "nodeName": "LOD0_MOTION_STORMSHIFT_CHEEK_PORT_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.stormshift-collector.node.lod0-motion-stormshift-cheek-starboard-hook-nav-starboard",
+              "nodeName": "LOD0_MOTION_STORMSHIFT_CHEEK_STARBOARD_HOOK_NAV_STARBOARD"
+            }
+          ],
+          "indexCount": 61278,
+          "level": "lod0",
+          "materials": [
+            {
+              "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+              "indexCount": 1428,
+              "name": "Material_Canopy",
+              "pipelineKey": "blend",
+              "primitives": 1,
+              "triangleCount": 476,
+              "vertexCount": 328
+            },
+            {
+              "hash": "35c00bfb4e1adf84176a4a79f152cfd9f3b3bbcfd7bf7cdcd53715b747fb9bae",
+              "indexCount": 1788,
+              "name": "Material_Emissive_Amber",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 596,
+              "vertexCount": 536
+            },
+            {
+              "hash": "5493ad749bc981d43ae76dc8b2c6953c0feffbde6fb1e15ff520b633dfecfcbe",
+              "indexCount": 15129,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 7,
+              "triangleCount": 5043,
+              "vertexCount": 4963
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "6c1075b07c8f2d46bf245ab0af07a3f8ae3159e42b87ac60e5f8f9bb7c5b7b94",
+              "indexCount": 12441,
+              "name": "Material_Ceramic",
+              "pipelineKey": "opaque",
+              "primitives": 9,
+              "triangleCount": 4147,
+              "vertexCount": 3928
+            },
+            {
+              "hash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
+              "indexCount": 25716,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 13,
+              "triangleCount": 8572,
+              "vertexCount": 9192
+            },
+            {
+              "hash": "be05a75f6364bf5672ea650343a77f801ba6d5341ae96a6a3777198c903e5642",
+              "indexCount": 4572,
+              "name": "Material_MechanicalDark",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 1524,
+              "vertexCount": 1536
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
+              "indexCount": 132,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 44,
+              "vertexCount": 48
+            }
+          ],
+          "nodeIds": [
+            "sf.render.stormshift-collector.node.lod0-canopy",
+            "sf.render.stormshift-collector.node.lod0-ceramic",
+            "sf.render.stormshift-collector.node.lod0-hook-drive-core",
+            "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-0-hull",
+            "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-0-mechanical",
+            "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-1-hull",
+            "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-1-mechanical",
+            "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-2-hull",
+            "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-2-mechanical",
+            "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-3-hull",
+            "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-3-mechanical",
+            "sf.render.stormshift-collector.node.lod0-hull",
+            "sf.render.stormshift-collector.node.lod0-lights-amber",
+            "sf.render.stormshift-collector.node.lod0-mechanical",
+            "sf.render.stormshift-collector.node.lod0-mechanicaldark",
+            "sf.render.stormshift-collector.node.lod0-motion-stormshift-cheek-port-ceramic",
+            "sf.render.stormshift-collector.node.lod0-motion-stormshift-cheek-port-hook-nav-port",
+            "sf.render.stormshift-collector.node.lod0-motion-stormshift-cheek-port-hull",
+            "sf.render.stormshift-collector.node.lod0-motion-stormshift-cheek-port-lights-amber",
+            "sf.render.stormshift-collector.node.lod0-motion-stormshift-cheek-port-mechanical",
+            "sf.render.stormshift-collector.node.lod0-motion-stormshift-cheek-port-mechanicaldark",
+            "sf.render.stormshift-collector.node.lod0-motion-stormshift-cheek-starboard-ceramic",
+            "sf.render.stormshift-collector.node.lod0-motion-stormshift-cheek-starboard-hook-nav-starboard",
+            "sf.render.stormshift-collector.node.lod0-motion-stormshift-cheek-starboard-hull",
+            "sf.render.stormshift-collector.node.lod0-motion-stormshift-cheek-starboard-lights-amber",
+            "sf.render.stormshift-collector.node.lod0-motion-stormshift-cheek-starboard-mechanical",
+            "sf.render.stormshift-collector.node.lod0-motion-stormshift-cheek-starboard-mechanicaldark",
+            "sf.render.stormshift-collector.node.lod0-motion-stormshift-fan-port-0-ceramic",
+            "sf.render.stormshift-collector.node.lod0-motion-stormshift-fan-port-0-mechanical",
+            "sf.render.stormshift-collector.node.lod0-motion-stormshift-fan-port-1-ceramic",
+            "sf.render.stormshift-collector.node.lod0-motion-stormshift-fan-port-1-mechanical",
+            "sf.render.stormshift-collector.node.lod0-motion-stormshift-fan-port-2-ceramic",
+            "sf.render.stormshift-collector.node.lod0-motion-stormshift-fan-port-2-mechanical",
+            "sf.render.stormshift-collector.node.lod0-motion-stormshift-fan-starboard-0-ceramic",
+            "sf.render.stormshift-collector.node.lod0-motion-stormshift-fan-starboard-0-mechanical",
+            "sf.render.stormshift-collector.node.lod0-motion-stormshift-fan-starboard-1-ceramic",
+            "sf.render.stormshift-collector.node.lod0-motion-stormshift-fan-starboard-1-mechanical",
+            "sf.render.stormshift-collector.node.lod0-motion-stormshift-fan-starboard-2-ceramic",
+            "sf.render.stormshift-collector.node.lod0-motion-stormshift-fan-starboard-2-mechanical"
+          ],
+          "primitiveCount": 39,
+          "range": {
+            "max": [
+              8.894703149795532,
+              2.0439990041773797,
+              8.738596677780151
+            ],
+            "min": [
+              -9.194432258605957,
+              -0.7997740245311856,
+              -8.738596677780151
+            ]
+          },
+          "triangleCount": 20426,
+          "vertexCount": 20579
+        },
+        "lod1": {
+          "drivenParts": [
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.stormshift-collector.node.lod1-hook-drive-core",
+              "nodeName": "LOD1_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-0-hull",
+              "nodeName": "LOD1_HOOK_SECONDARY_CANISTER_0_Hull"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-0-mechanical",
+              "nodeName": "LOD1_HOOK_SECONDARY_CANISTER_0_Mechanical"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-1-hull",
+              "nodeName": "LOD1_HOOK_SECONDARY_CANISTER_1_Hull"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-1-mechanical",
+              "nodeName": "LOD1_HOOK_SECONDARY_CANISTER_1_Mechanical"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-2-hull",
+              "nodeName": "LOD1_HOOK_SECONDARY_CANISTER_2_Hull"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-2-mechanical",
+              "nodeName": "LOD1_HOOK_SECONDARY_CANISTER_2_Mechanical"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-3-hull",
+              "nodeName": "LOD1_HOOK_SECONDARY_CANISTER_3_Hull"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-3-mechanical",
+              "nodeName": "LOD1_HOOK_SECONDARY_CANISTER_3_Mechanical"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.stormshift-collector.node.lod1-motion-stormshift-cheek-port-hook-nav-port",
+              "nodeName": "LOD1_MOTION_STORMSHIFT_CHEEK_PORT_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.stormshift-collector.node.lod1-motion-stormshift-cheek-starboard-hook-nav-starboard",
+              "nodeName": "LOD1_MOTION_STORMSHIFT_CHEEK_STARBOARD_HOOK_NAV_STARBOARD"
+            }
+          ],
+          "indexCount": 18216,
+          "level": "lod1",
+          "materials": [
+            {
+              "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+              "indexCount": 600,
+              "name": "Material_Canopy",
+              "pipelineKey": "blend",
+              "primitives": 1,
+              "triangleCount": 200,
+              "vertexCount": 157
+            },
+            {
+              "hash": "35c00bfb4e1adf84176a4a79f152cfd9f3b3bbcfd7bf7cdcd53715b747fb9bae",
+              "indexCount": 294,
+              "name": "Material_Emissive_Amber",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 98,
+              "vertexCount": 128
+            },
+            {
+              "hash": "5493ad749bc981d43ae76dc8b2c6953c0feffbde6fb1e15ff520b633dfecfcbe",
+              "indexCount": 2943,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 7,
+              "triangleCount": 981,
+              "vertexCount": 1193
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "6c1075b07c8f2d46bf245ab0af07a3f8ae3159e42b87ac60e5f8f9bb7c5b7b94",
+              "indexCount": 3609,
+              "name": "Material_Ceramic",
+              "pipelineKey": "opaque",
+              "primitives": 9,
+              "triangleCount": 1203,
+              "vertexCount": 1260
+            },
+            {
+              "hash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
+              "indexCount": 9510,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 13,
+              "triangleCount": 3170,
+              "vertexCount": 4524
+            },
+            {
+              "hash": "be05a75f6364bf5672ea650343a77f801ba6d5341ae96a6a3777198c903e5642",
+              "indexCount": 1056,
+              "name": "Material_MechanicalDark",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 352,
+              "vertexCount": 543
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
+              "indexCount": 132,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 44,
+              "vertexCount": 48
+            }
+          ],
+          "nodeIds": [
+            "sf.render.stormshift-collector.node.lod1-canopy",
+            "sf.render.stormshift-collector.node.lod1-ceramic",
+            "sf.render.stormshift-collector.node.lod1-hook-drive-core",
+            "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-0-hull",
+            "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-0-mechanical",
+            "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-1-hull",
+            "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-1-mechanical",
+            "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-2-hull",
+            "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-2-mechanical",
+            "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-3-hull",
+            "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-3-mechanical",
+            "sf.render.stormshift-collector.node.lod1-hull",
+            "sf.render.stormshift-collector.node.lod1-lights-amber",
+            "sf.render.stormshift-collector.node.lod1-mechanical",
+            "sf.render.stormshift-collector.node.lod1-mechanicaldark",
+            "sf.render.stormshift-collector.node.lod1-motion-stormshift-cheek-port-ceramic",
+            "sf.render.stormshift-collector.node.lod1-motion-stormshift-cheek-port-hook-nav-port",
+            "sf.render.stormshift-collector.node.lod1-motion-stormshift-cheek-port-hull",
+            "sf.render.stormshift-collector.node.lod1-motion-stormshift-cheek-port-lights-amber",
+            "sf.render.stormshift-collector.node.lod1-motion-stormshift-cheek-port-mechanical",
+            "sf.render.stormshift-collector.node.lod1-motion-stormshift-cheek-port-mechanicaldark",
+            "sf.render.stormshift-collector.node.lod1-motion-stormshift-cheek-starboard-ceramic",
+            "sf.render.stormshift-collector.node.lod1-motion-stormshift-cheek-starboard-hook-nav-starboard",
+            "sf.render.stormshift-collector.node.lod1-motion-stormshift-cheek-starboard-hull",
+            "sf.render.stormshift-collector.node.lod1-motion-stormshift-cheek-starboard-lights-amber",
+            "sf.render.stormshift-collector.node.lod1-motion-stormshift-cheek-starboard-mechanical",
+            "sf.render.stormshift-collector.node.lod1-motion-stormshift-cheek-starboard-mechanicaldark",
+            "sf.render.stormshift-collector.node.lod1-motion-stormshift-fan-port-0-ceramic",
+            "sf.render.stormshift-collector.node.lod1-motion-stormshift-fan-port-0-mechanical",
+            "sf.render.stormshift-collector.node.lod1-motion-stormshift-fan-port-1-ceramic",
+            "sf.render.stormshift-collector.node.lod1-motion-stormshift-fan-port-1-mechanical",
+            "sf.render.stormshift-collector.node.lod1-motion-stormshift-fan-port-2-ceramic",
+            "sf.render.stormshift-collector.node.lod1-motion-stormshift-fan-port-2-mechanical",
+            "sf.render.stormshift-collector.node.lod1-motion-stormshift-fan-starboard-0-ceramic",
+            "sf.render.stormshift-collector.node.lod1-motion-stormshift-fan-starboard-0-mechanical",
+            "sf.render.stormshift-collector.node.lod1-motion-stormshift-fan-starboard-1-ceramic",
+            "sf.render.stormshift-collector.node.lod1-motion-stormshift-fan-starboard-1-mechanical",
+            "sf.render.stormshift-collector.node.lod1-motion-stormshift-fan-starboard-2-ceramic",
+            "sf.render.stormshift-collector.node.lod1-motion-stormshift-fan-starboard-2-mechanical"
+          ],
+          "primitiveCount": 39,
+          "range": {
+            "max": [
+              8.895714044570923,
+              2.0429962234992285,
+              8.738503217697144
+            ],
+            "min": [
+              -9.194894790649414,
+              -0.7905905700670457,
+              -8.738435506820679
+            ]
+          },
+          "triangleCount": 6072,
+          "vertexCount": 7901
+        },
+        "lod2": {
+          "drivenParts": [
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.stormshift-collector.node.lod2-hook-drive-core",
+              "nodeName": "LOD2_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-0-hull",
+              "nodeName": "LOD2_HOOK_SECONDARY_CANISTER_0_Hull"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-0-mechanical",
+              "nodeName": "LOD2_HOOK_SECONDARY_CANISTER_0_Mechanical"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-1-hull",
+              "nodeName": "LOD2_HOOK_SECONDARY_CANISTER_1_Hull"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-1-mechanical",
+              "nodeName": "LOD2_HOOK_SECONDARY_CANISTER_1_Mechanical"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-2-hull",
+              "nodeName": "LOD2_HOOK_SECONDARY_CANISTER_2_Hull"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-2-mechanical",
+              "nodeName": "LOD2_HOOK_SECONDARY_CANISTER_2_Mechanical"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-3-hull",
+              "nodeName": "LOD2_HOOK_SECONDARY_CANISTER_3_Hull"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-3-mechanical",
+              "nodeName": "LOD2_HOOK_SECONDARY_CANISTER_3_Mechanical"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.stormshift-collector.node.lod2-motion-stormshift-cheek-port-hook-nav-port",
+              "nodeName": "LOD2_MOTION_STORMSHIFT_CHEEK_PORT_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.stormshift-collector.node.lod2-motion-stormshift-cheek-starboard-hook-nav-starboard",
+              "nodeName": "LOD2_MOTION_STORMSHIFT_CHEEK_STARBOARD_HOOK_NAV_STARBOARD"
+            }
+          ],
+          "indexCount": 9066,
+          "level": "lod2",
+          "materials": [
+            {
+              "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+              "indexCount": 246,
+              "name": "Material_Canopy",
+              "pipelineKey": "blend",
+              "primitives": 1,
+              "triangleCount": 82,
+              "vertexCount": 86
+            },
+            {
+              "hash": "35c00bfb4e1adf84176a4a79f152cfd9f3b3bbcfd7bf7cdcd53715b747fb9bae",
+              "indexCount": 168,
+              "name": "Material_Emissive_Amber",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 56,
+              "vertexCount": 96
+            },
+            {
+              "hash": "5493ad749bc981d43ae76dc8b2c6953c0feffbde6fb1e15ff520b633dfecfcbe",
+              "indexCount": 1704,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 7,
+              "triangleCount": 568,
+              "vertexCount": 755
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 12,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 4,
+              "vertexCount": 8
+            },
+            {
+              "hash": "6c1075b07c8f2d46bf245ab0af07a3f8ae3159e42b87ac60e5f8f9bb7c5b7b94",
+              "indexCount": 1416,
+              "name": "Material_Ceramic",
+              "pipelineKey": "opaque",
+              "primitives": 9,
+              "triangleCount": 472,
+              "vertexCount": 644
+            },
+            {
+              "hash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
+              "indexCount": 4710,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 13,
+              "triangleCount": 1570,
+              "vertexCount": 3038
+            },
+            {
+              "hash": "be05a75f6364bf5672ea650343a77f801ba6d5341ae96a6a3777198c903e5642",
+              "indexCount": 753,
+              "name": "Material_MechanicalDark",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 251,
+              "vertexCount": 421
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 12,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 4,
+              "vertexCount": 8
+            },
+            {
+              "hash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
+              "indexCount": 45,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 15,
+              "vertexCount": 19
+            }
+          ],
+          "nodeIds": [
+            "sf.render.stormshift-collector.node.lod2-canopy",
+            "sf.render.stormshift-collector.node.lod2-ceramic",
+            "sf.render.stormshift-collector.node.lod2-hook-drive-core",
+            "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-0-hull",
+            "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-0-mechanical",
+            "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-1-hull",
+            "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-1-mechanical",
+            "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-2-hull",
+            "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-2-mechanical",
+            "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-3-hull",
+            "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-3-mechanical",
+            "sf.render.stormshift-collector.node.lod2-hull",
+            "sf.render.stormshift-collector.node.lod2-lights-amber",
+            "sf.render.stormshift-collector.node.lod2-mechanical",
+            "sf.render.stormshift-collector.node.lod2-mechanicaldark",
+            "sf.render.stormshift-collector.node.lod2-motion-stormshift-cheek-port-ceramic",
+            "sf.render.stormshift-collector.node.lod2-motion-stormshift-cheek-port-hook-nav-port",
+            "sf.render.stormshift-collector.node.lod2-motion-stormshift-cheek-port-hull",
+            "sf.render.stormshift-collector.node.lod2-motion-stormshift-cheek-port-lights-amber",
+            "sf.render.stormshift-collector.node.lod2-motion-stormshift-cheek-port-mechanical",
+            "sf.render.stormshift-collector.node.lod2-motion-stormshift-cheek-port-mechanicaldark",
+            "sf.render.stormshift-collector.node.lod2-motion-stormshift-cheek-starboard-ceramic",
+            "sf.render.stormshift-collector.node.lod2-motion-stormshift-cheek-starboard-hook-nav-starboard",
+            "sf.render.stormshift-collector.node.lod2-motion-stormshift-cheek-starboard-hull",
+            "sf.render.stormshift-collector.node.lod2-motion-stormshift-cheek-starboard-lights-amber",
+            "sf.render.stormshift-collector.node.lod2-motion-stormshift-cheek-starboard-mechanical",
+            "sf.render.stormshift-collector.node.lod2-motion-stormshift-cheek-starboard-mechanicaldark",
+            "sf.render.stormshift-collector.node.lod2-motion-stormshift-fan-port-0-ceramic",
+            "sf.render.stormshift-collector.node.lod2-motion-stormshift-fan-port-0-mechanical",
+            "sf.render.stormshift-collector.node.lod2-motion-stormshift-fan-port-1-ceramic",
+            "sf.render.stormshift-collector.node.lod2-motion-stormshift-fan-port-1-mechanical",
+            "sf.render.stormshift-collector.node.lod2-motion-stormshift-fan-port-2-ceramic",
+            "sf.render.stormshift-collector.node.lod2-motion-stormshift-fan-port-2-mechanical",
+            "sf.render.stormshift-collector.node.lod2-motion-stormshift-fan-starboard-0-ceramic",
+            "sf.render.stormshift-collector.node.lod2-motion-stormshift-fan-starboard-0-mechanical",
+            "sf.render.stormshift-collector.node.lod2-motion-stormshift-fan-starboard-1-ceramic",
+            "sf.render.stormshift-collector.node.lod2-motion-stormshift-fan-starboard-1-mechanical",
+            "sf.render.stormshift-collector.node.lod2-motion-stormshift-fan-starboard-2-ceramic",
+            "sf.render.stormshift-collector.node.lod2-motion-stormshift-fan-starboard-2-mechanical"
+          ],
+          "primitiveCount": 39,
+          "range": {
+            "max": [
+              8.895219087600708,
+              2.0472984577317073,
+              8.740845441818237
+            ],
+            "min": [
+              -9.195877075195312,
+              -0.7845968243280272,
+              -8.740227460861206
+            ]
+          },
+          "triangleCount": 3022,
+          "vertexCount": 5075
+        }
+      }
+    },
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ship_stormshift_collector_v01.glb"
   },
-  "runtimeHash": "aa2b0fedecb54ab4b2fce48c0412d67d8fb5866da5d5b02ac81334f93adb8b78",
+  "runtimeHash": "3cac62cc23caca3a63b8a3e010eb0252a593024a54d3306641c9142d49534793",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

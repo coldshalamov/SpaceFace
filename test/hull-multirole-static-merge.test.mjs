@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { NodeIO } from '@gltf-transform/core';
+import { Accessor, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { derivePilotSemanticManifest } from '../scripts/build-render-package-pilots.mjs';
@@ -18,11 +18,20 @@ test('the current hull groups only same-material LOD0 leaves and keeps mounts an
   const manifest = await derivePilotSemanticManifest(pilot, pilot.sourceUrl);
   assert.equal(manifest.mergeGroups.length, 2);
   const groups = manifest.mergeGroups.map(group => group.nodeIds.map(id => manifest.semanticNodes.find(node => node.id === id).node));
-  assert.deepEqual(groups[0], ['LOD0_HULL_MULTIROLE_MAIN', 'LOD0_DET_field_repair', 'LOD0_DET_mismatched_panel', 'LOD0_DET_salvage_patch']);
+  assert.deepEqual(groups[0], ['LOD0_DET_field_repair', 'LOD0_DET_mismatched_panel', 'LOD0_DET_salvage_patch']);
   assert.deepEqual(groups[1], ['LOD0_DET_antenna_jury', 'LOD0_DET_cargo_rig', 'LOD0_DET_jury_weld', 'LOD0_DET_smuggler_hatch']);
+  const uv = name => nodes.find(n => n.getName() === name).getMesh().listPrimitives()[0].getAttribute('TEXCOORD_0');
+  const main = 'LOD0_HULL_MULTIROLE_MAIN';
+  assert.equal(uv(main).getComponentType(), Accessor.ComponentType.UNSIGNED_SHORT);
+  assert.equal(uv(main).getNormalized(), true);
+  for (const name of groups.flat()) assert.equal(uv(name).getComponentType(), Accessor.ComponentType.FLOAT);
+  for (const name of [main, 'LOD0_DET_violet_stripe']) {
+    assert.equal(manifest.semanticNodes.find(n => n.node === name).mergeBoundary, name);
+  }
   assert.ok(manifest.semanticNodes.some(node => node.node === 'LOD1_HULL_MULTIROLE_SILHOUETTE'));
   assert.ok(manifest.semanticNodes.some(node => node.node === 'LOD2_HULL_MULTIROLE_SILHOUETTE'));
   assert.ok(manifest.anchors.some(node => node.node === 'SOCKET_Weapon_Front'));
+  assert.ok(manifest.anchors.some(node => node.node === 'SOCKET_Trail_Main'));
 });
 
 test('changed semantics or another asset leaves every merge boundary untouched', async () => {
