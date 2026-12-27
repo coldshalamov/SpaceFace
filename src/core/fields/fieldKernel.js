@@ -512,15 +512,7 @@ export function fieldsRelevantAlongCorridor(fields, a, b, profile) {
 
 const _rawScratch = { ax: 0, az: 0 };
 const _fieldOrder = [];
-const _fieldIdStrings = new WeakMap();
-function fieldIdString(field) {
-  if (!field || field.id == null) return '';
-  const cached = _fieldIdStrings.get(field);
-  if (cached && cached.id === field.id) return cached.str;
-  const str = String(field.id);
-  _fieldIdStrings.set(field, { id: field.id, str });
-  return str;
-}
+const fieldIdString = (field) => (field && field.id != null ? String(field.id) : '');
 
 // Id order, stable for equal ids. Already-sorted lists (kernel.list()) keep their
 // index sequence, so the float sum stays bit-identical to the previous convention.
