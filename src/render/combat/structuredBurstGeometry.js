@@ -110,7 +110,7 @@ function plateJitter(i, j, channel) {
 
 function createStructuralPlateGeometry() {
   const NX = 6;
-  const NZ = 4;
+  const NZ = 8;
   const positions = [];
   const uvs = [];
   const sections = [];
@@ -128,20 +128,20 @@ function createStructuralPlateGeometry() {
       // something that was ripped out of a bigger surface rather than cut to size.
       const tearDepth = u > 0.68 ? (u - 0.68) / 0.32 : 0;
       const tear = tearDepth * tearDepth * (0.16 + 0.12 * plateJitter(i, j, 0));
-      const x = -0.5 + u - tear;
-      const z = -0.5 + v + plateJitter(i, j, 1) * 0.012;
+      const x = -0.5 + u - tear - .13 * u * Math.abs(v - .24);
+      const z = (v - .5) * (1 - u * .37) + plateJitter(i, j, 1) * (.012 + u * .049);
       // A shallow dish across the panel plus a spine rib: the rib is why a plate catches a
       // highlight as a line instead of as a flat wash.
-      const dish = 0.10 * (1 - 4 * (v - 0.5) * (v - 0.5));
-      const rib = 0.16 * Math.exp(-36 * (v - 0.5) * (v - 0.5));
-      const buckle = 0.05 * plateJitter(i, j, 2) * u;
-      const half = 0.5 * (0.34 + dish + rib) + buckle;
+      const lip = (j === 0 || j === NZ) ? .21 : 0;
+      const rib = j === 3 ? .26 : j === 5 ? .09 : 0;
+      const buckle = (.25 - .59 * v) * u + .10 * plateJitter(i, j, 2) * u;
+      const half = .17 + .09 * (1 - 4 * (v - .5) * (v - .5));
       topIndex[i].push(positions.length / 3);
-      positions.push(x, half, z);
+      positions.push(x, half + rib + lip + buckle, z);
       uvs.push(u, v);
       sections.push(u, 1);
       bottomIndex[i].push(positions.length / 3);
-      positions.push(x, -half * 0.55, z);
+      positions.push(x, -half * .55 + .56 * (lip + rib) + buckle, z);
       uvs.push(u, v);
       sections.push(u, -1);
     }

@@ -166,6 +166,26 @@ test('breakup panels are pieces of the hull rather than overlapping copies of it
   }
 });
 
+test('armour and capital plate banks leave a clear channel to see the hot wreck in flight', () => {
+  for (const radius of [5.8, 8, 20, 40]) {
+    const fx = new ArcadeStructuralFx(null);
+    const strike = record({ materialId: 'armor', eventClass: 'breakup', axisSigned: false,
+      severity: .95, radiusWU: radius, rot: 0, serial: 353 });
+    fx.emitImpact(strike, { ...VIEW, hero: true });
+    const sheets = fx.plates.slots.filter(slot => slot.alive);
+    assert.ok(sheets.length >= 8);
+    let area = 0;
+    for (const sheet of sheets) {
+      area += sheet.length0 * sheet.width0;
+      assert.ok(Math.abs(sheet.z) > sheet.width0 * .5, 'the separation starts off the centreline');
+      assert.ok(sheet.z * sheet.vz > 0, 'the plate peels away from the wreck');
+      assert.ok(sheet.width0 < 2.6, 'a heavy kill cannot turn into a wall of bare plates');
+    }
+    assert.ok(area < radius * radius, 'the combined footprint leaves room for the damaged body');
+    fx.dispose();
+  }
+});
+
 // --------------------------------------------------------------------------------------------
 // 2. E2 — an unsigned collision axis is never a signed force
 // --------------------------------------------------------------------------------------------

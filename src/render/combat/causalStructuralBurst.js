@@ -447,7 +447,7 @@ export function spawnImpactStructuralBeats({
       const ctx = {
         row, k, n: row.count, radius, serial, beatIndex: b,
         nx, nz, tx, tz, normalAngle, outAngle, bodyAngle, reduced,
-        carryVx, carryVz,
+        carryVx, carryVz, forcedColors,
         // Last line of defence for E2. The grammar already substitutes symmetric layouts for an
         // unsigned axis; the pose code refuses to aim one even if a caller hands it a sheet that
         // slipped through, because this is the step that actually writes a direction.
@@ -646,15 +646,16 @@ function poseSolid(spec, ctx) {
   const j1 = explosionPattern01(serial, 'debris', k, beatIndex + 51);
   const j2 = explosionPatternSigned(serial, 'breakup', k, beatIndex + 52);
   const size = Math.max(0.04, radius * row.size * (0.7 + j1 * 0.6) * (row.spall || 1));
-  const speed = row.speed * (0.7 + j1 * 0.6);
+  let speed = row.speed * (0.7 + j1 * 0.6);
   let angle = outAngle + j0 * row.spread;
 
-  // A breakup's radius describes the whole hull. Its eight departing panels are pieces of that
-  // hull, not eight near-hull-sized sheets stacked over the ignition and hot interior.
+  // Several banks of sheets coexist over a real wreck. A heavy armour
+  // spall multiplier used to give each one almost the entire beam of
+  // the victim. Limit the footprint of the whole fan, including capitals.
   const hullPanel = row.primitive === 'plate' && layout === 'plate-separation';
-  spec.length0 = size * (row.primitive === 'plate' ? (hullPanel ? 1.35 : 2.6) : 1);
+  spec.length0 = hullPanel ? Math.min(radius * .50, size * .39, 5.4) : size * (row.primitive === 'plate' ? 2.6 : 1);
   spec.length1 = spec.length0;
-  spec.width0 = size * (row.primitive === 'plate' ? (hullPanel ? 0.7 : 2.0) : 0.55);
+  spec.width0 = hullPanel ? spec.length0 * (.27 + j1 * .20) : size * (row.primitive === 'plate' ? 2.0 : .55);
   spec.width1 = spec.width0;
   spec.gravity = 0;
   spec.angularVelocity = j2 * (row.primitive === 'plate' ? 2.2 : 8.5);
@@ -703,17 +704,28 @@ function poseSolid(spec, ctx) {
       // the hull opens into readable sections with lit gaps between them.
       const span = n > 1 ? (k - (n - 1) * 0.5) / Math.max(1, (n - 1) * 0.5) : 0;
       const along = span * radius * (0.35 + j1 * 0.4);
-      const side = (k & 1) ? 1 : -1;
+      const side = ((k + beatIndex) & 1) ? 1 : -1;
       const across = bodyAngle + side * (Math.PI / 2) + j0 * row.spread * 0.4;
-      spec.x += Math.cos(bodyAngle) * along + Math.cos(across) * radius * 0.16;
-      spec.z += Math.sin(bodyAngle) * along + Math.sin(across) * radius * 0.16;
+      const seam = radius * (hullPanel ? .38 + .10 * j1 : .16);
+      spec.x += Math.cos(bodyAngle) * along + Math.cos(across) * seam;
+      spec.z += Math.sin(bodyAngle) * along + Math.sin(across) * seam;
       spec.y += j2 * radius * 0.12;
       angle = across;
-      // Plates keep their span and hold their heading; they part, they do not scatter.
       spec.drag = row.drag * 0.6;
       spec.angularVelocity = j2 * 1.1;
-      spec.pitch *= 0.14;
-      spec.roll *= 0.18;
+      if (hullPanel) {
+        // Peel away from the seam on the weak axis. A strip of scorched
+        // steel catches a moving highlight as it turns edge-on to the key.
+        spec.pitch = side * (.18 + .55 * j1);
+        spec.roll = j2 * .32;
+        spec.pitchVelocity = side * (.9 + 2.4 * j1) * (reduced ? .28 : 1);
+        spec.rollVelocity *= reduced ? .22 : .7;
+        speed *= 1.48;
+        if (!ctx.forcedColors) spec.intensity = .29 + .34 * j1;
+      } else {
+        spec.pitch *= .14;
+        spec.roll *= .18;
+      }
       break;
     }
     case 'reflected-cone':
