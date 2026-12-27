@@ -1,0 +1,64 @@
+name: Combined runtime review
+on:
+  push:
+    branches: [qa/combined-245]
+permissions:
+  contents: read
+jobs:
+  replay:
+    name: ${{ matrix.batch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - batch: Foundation integration
+            before: 38480b170d35f0c0cb4f2cdcd991223c330bc1a5
+            after: 9a9bc599b679d15a43cc19669b6ff6f79f31f50e
+          - batch: After last intended simulation change
+            before: 015611f005e82361630821a93ea30cb59d386cb0
+            after: 4e658a627aa011a2269cbcd71592ee4ec95277a3
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      CASES: swarm-tether-throw,swarm-restart,boss-the_anvil,adv-sector-traffic
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.before }}
+          path: previous
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: &source |
+            /*
+            !/*/
+            /src/
+            /scripts/
+            /test/
+            /vendor/
+            /design/program/engine/replays/
+            /plans/first-hour/fh2-jobs.json
+            /assets/cooked/archetypes.index.json
+            /assets/wreck-court/variants.json
+            /assets/ui/generated/achievements/manifest.json
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.after }}
+          path: integrated
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: *source
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check unchanged replay harness and contract
+        run: |
+          cmp previous/scripts/engine/behaviour-lock.mjs integrated/scripts/engine/behaviour-lock.mjs
+          cmp previous/design/program/engine/replays/manifest.json integrated/design/program/engine/replays/manifest.json
+      - name: Run both revisions against identical input, event floors, persistence and reload checks
+        run: |
+          cd previous
+          npm ci --ignore-scripts --no-audit --no-fund
+          node scripts/engine/behaviour-lock.mjs record --jobs=1 --only="$CASES" --candidate="$(git rev-parse HEAD)" --dir="$RUNNER_TEMP/expected"
+          cd ../integrated
+          npm ci --ignore-scripts --no-audit --no-fund
+          node scripts/engine/behaviour-lock.mjs check --jobs=1 --only="$CASES" --candidate="$(git rev-parse HEAD)" --dir="$RUNNER_TEMP/expected"
