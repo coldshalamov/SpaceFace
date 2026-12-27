@@ -49,7 +49,7 @@ export function readHullSeam(entity, rec, now, a11y, out) {
   const load = rec ? hullLoadLevel(rec.lineLean) * (a11y.reducedFlash ? 0.5 : 1) : 0;
   const tick = woundTickLevel(bodyDamageTier(entity.hull, entity.hullMax), now, entity.id, a11y.reducedFlash);
   out.level = Math.min(1, Math.max(strain, load) + tick);
-  out.torn = strain > 0 || tick > 0;
+  out.torn = strain > 0.02 || tick > 0;
   out.charge = rec ? rec.windupCharge || 0 : 0;
   if (!(out.level > 0.02) && !(out.charge > 0)) return null;
   out.dim = a11y.reducedFlash === true;
@@ -107,16 +107,27 @@ export const SEAM_FRAGMENT = `
       bool aft = dot(p,p) > dot(q,q) * 1.7;
       if (aft) p = q * vec2(-1.30, 1.30);
       vec3 chips = abs(fract(p.xxx * vec3(3.7, 10.3, 24.2) + vec3(.44,.12,.38)) - .5);
-      float fold = p.y + p.x * .41 + dot(chips - .25, vec3(.21,.12,.068));
-      float ash = length(vec2(p.x * .89, fold * 1.64)) + .12 * chips.z;
-      float openWidth = .019 + .081 * chips.x + .048 * chips.z;
+      float fold = p.y + p.x * .41 + dot(chips - .25, vec3(.16,.096,.053));
+      // Torn ribs shade the core. The smaller pits merge at flight distance.
+      vec2 cell = floor(vec2(p.x, fold) * vec2(21.0, 36.0) + chips.yz);
+      vec3 bits = fract(cell.xyx * vec3(.1031,.1030,.0973));
+      bits += dot(bits, bits.yzx + 33.33);
+      float grain = fract((bits.x + bits.y) * bits.z);
+      grain = mix(grain, .54, smoothstep(.014, .07, seamPx));
+      fold += .032 * (grain - .5);
+      float ash = length(vec2(p.x * .91, fold * 1.73)) + .13 * grain;
+      float openWidth = .009 + .038 * chips.x + .034 * grain;
       float aa = min(.09, max(.006, seamPx * .64));
       float split = 1.0 - smoothstep(openWidth - aa, openWidth + aa, abs(fold));
-      float fork = 1.0 - smoothstep(.006, .024 + aa, abs(fold - p.x * .54 + .09));
-      float vent = 1.0 - smoothstep(.09, .52, ash);
-      float hot = (split + .54 * fork) * vent * (.64 + 1.7 * chips.y);
-      seamHeat = seamLevel * (hot * (aft ? 1.85 : 3.65) + vent * .24);
-      seamShade = (1.0 - smoothstep(.08, .58, ash)) * min(.96, 1.82 * seamLevel);
+      float fork = 1.0 - smoothstep(.003, .014 + aa, abs(fold - p.x * .54 + .09));
+      float vent = 1.0 - smoothstep(.12, .55, ash);
+      float hot = (split + .57 * fork) * vent * (.08 + 1.85 * grain);
+      seamHeat = seamLevel * (hot * (aft ? 2.25 : 4.2) + vent * .12 * grain);
+      seamShade = (1.0 - smoothstep(.19, .64, ash)) * min(.985, 2.13 * seamLevel);
+      #ifdef STANDARD
+        roughnessFactor = mix(roughnessFactor, .97, seamShade);
+        metalnessFactor *= 1.0 - .86 * seamShade;
+      #endif
     }
     // The four-step attack cue remains independent of the damaged skin.
     diffuseColor.rgb *= 1.0 - max(seamShade, seamCut * seamLit);
