@@ -14,6 +14,7 @@ import { isCeresWorkfleetPropulsion } from '../ceresWorkfleetVisuals.js';
 import { TABLE_TRAIL_TIER } from '../tabletopPolicy.js';
 import { resolvePropulsionProfile } from '../../core/flight/propulsionCatalog.js';
 import { projectHullSocket } from '../instanceLayer/poseOffsets.js';
+import { readPresentedPose } from '../presentedFrameRecord.js';
 import {
   BODY_SOCKET_ROLES,
   LEGACY_RCS_SOCKET_KEY,
@@ -39,6 +40,27 @@ function newPose() {
 }
 
 const presentedRow = {
+  // Resolve only when a fitted nozzle needs the drawn body instead of a mounted socket.
+  get fittedBody() {
+    const body = this._fittedBody ??= { x: 0, y: 0, z: 0, rot: 0 };
+    if (body.seen !== this.seen) {
+      readPresentedPose(this.entity, this.host.state, body);
+      body.seen = this.seen;
+    }
+    return body;
+  },
+  liftOverDeck(seat, height) {
+    const { entity } = this;
+    const tilt = entity.presentation?.tumble || entity;
+    const local = fittedMotion(entity);
+    const yaw = this.fittedBody.rot;
+    // Difference cancels the local loft already included in the seated origin.
+    projectHullSocket(corner, 0, 0, yaw, tilt, local);
+    projectHullSocket(reach, 0, 0, yaw, tilt, local, height);
+    seat.x += reach.x - corner.x;
+    seat.y += reach.y - corner.y;
+    seat.z += reach.z - corner.z;
+  },
   get plume() {
     return this.plumeFrame === this.seen ? this._plume : this.refreshPlume();
   },
@@ -238,16 +260,17 @@ function readPlumeSockets(host, row, entity) {
       out.ay = -pose.forwardY;
       out.az = -pose.forwardZ;
     } else {
-      projectHullSocket(out, 1, 0, source.rot || 0, source.presentation?.tumble || source);
+      const body = row.fittedBody;
+      projectHullSocket(out, 1, 0, body.rot, source.presentation?.tumble || source);
       const back = (source.radius || 4) * 0.85;
-      const gx = (source.pos?.x || 0) - out.x * back;
-      const gz = (source.pos?.z || 0) - out.z * back;
+      const gx = body.x - out.x * back;
+      const gz = body.z - out.z * back;
       localXZ(host, gx, gz, local);
       out.ax = out.x;
       out.ay = out.y;
       out.az = out.z;
       out.x = local.x;
-      out.y = (source.pos?.y || 0) - out.ay * back;
+      out.y = body.y - out.ay * back;
       out.z = local.z;
     }
   }
@@ -305,6 +328,11 @@ function readWakeSocket(host, row, entity) {
 
 const corner = {}, reach = {};
 
+function fittedMotion(entity) {
+  const motion = globalShipMicroMotion.peekRecord(entity.id);
+  return motion && motion.generation === entity.occupantGeneration ? motion.localPose : null;
+}
+
 /** How far out the measured hull reaches at `x`, on the side of `z` (both in hull radii). */
 function hullEdgeAt(entity, x, z) {
   const outline = modelTruthSkinPolygon(modelTruthRowForEntity(entity));
@@ -327,15 +355,14 @@ function seatFittedCorner(row, role, pose) {
   const r = entity.radius || 6, tilt = entity.presentation?.tumble || entity;
   // The layout is a rough box. Where the plate is slimmer, the jet sits in the plate.
   const side = Math.sign(jet.z) * Math.min(Math.abs(jet.z), hullEdgeAt(entity, jet.x, jet.z) * SEATED);
-  const motion = globalShipMicroMotion.peekRecord(entity.id);
-  const local = motion && motion.generation === entity.occupantGeneration ? motion.localPose : null;
-  projectHullSocket(corner, jet.x * r, side * r, entity.rot || 0, tilt, local, jet.y * r);
-  projectHullSocket(reach, jet.x * r + jet.ex, side * r + jet.ez, entity.rot || 0, tilt, local, jet.y * r + jet.ey);
+  const body = row.fittedBody, local = fittedMotion(entity);
+  projectHullSocket(corner, jet.x * r, side * r, body.rot, tilt, local, jet.y * r);
+  projectHullSocket(reach, jet.x * r + jet.ex, side * r + jet.ez, body.rot, tilt, local, jet.y * r + jet.ey);
   // A brake socket names the push, a corner socket its exhaust.
   const sign = role === BODY_SOCKET_ROLES.RETRO_PORT || role === BODY_SOCKET_ROLES.RETRO_STARBOARD ? -1 : 1;
   pose.ax = (reach.x - corner.x) * sign; pose.ay = (reach.y - corner.y) * sign; pose.az = (reach.z - corner.z) * sign;
-  localXZ(host, entity.pos.x + corner.x, entity.pos.z + corner.z, pose);
-  pose.y = (entity.pos.y || 0) + corner.y;
+  localXZ(host, body.x + corner.x, body.z + corner.z, pose);
+  pose.y = body.y + corner.y;
   pose.present = true;
 }
 

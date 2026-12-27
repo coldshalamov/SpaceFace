@@ -8,7 +8,8 @@ import * as THREE from 'three';
 import { createBus } from '../src/core/eventBus.js';
 import { vfx } from '../src/render/vfx.js';
 import { FLIPBOOK_SHEETS } from '../src/render/combat/flipbookSprites.js';
-import { createPresentedSockets } from '../src/render/vfx/presentedSockets.js';
+import { buildPresentedSockets, createPresentedSockets } from '../src/render/vfx/presentedSockets.js';
+import { createSideJets } from '../src/render/vfx/sideJets.js';
 import { createShipMicroMotionTracker } from '../src/render/shipMicroMotion.js';
 import { projectHullSocket } from '../src/render/instanceLayer/poseOffsets.js';
 
@@ -243,6 +244,40 @@ test('a hull with no side nozzles burns from its own drawn flank, up, down and b
     const banked = o.system._buildPresentedSockets(0).rowFor(o.player.id).controlPose('rcs-bow-port');
     assert.ok(Math.abs(banked.y - level.y) > 0.4 && Math.abs(banked.ay) > 0.3, 'and leans with it');
   } finally { o.system.destroy(); }
+});
+
+test('held side jets, brake corners and fallback drive follow the drawn deck between flight samples', () => {
+  const player = makeShip(124);
+  player._chaseFlight = true;
+  const state = { playerId: player.id, entities: new Map([[player.id, player]]), render: {} };
+  const host = { state, _engineDriveFor: () => ({ drive: 1 }) };
+  const table = createPresentedSockets();
+  const jets = createSideJets(THREE, new THREE.Scene());
+  function sample() {
+    const row = buildPresentedSockets(table, host, state).rowFor(player.id);
+    jets.stepSide(player, row, { lateral: 18 }, 18, 1, 'engine_ion_small', null, DT, {});
+    return [jets._nozzles[0], jets._nozzles[1], row.controlPose('retro-port'), row.plume.poses[0]]
+      .map(p => new THREE.Vector3(p.x, p.y, p.z));
+  }
+  try {
+    const level = sample();
+    assert.equal(level[1].y, player.radius * 0.2, 'the stern plume clears the wing');
+    Object.assign(player, { bank: 0.7, pitch: 0.6, prevRot: 0, rot: 1,
+      prevPos: { x: 0, y: -6, z: 0 }, pos: { x: 10, y: 6, z: 4 } });
+    const root = new THREE.Group(), deck = new THREE.Group();
+    root.add(deck);
+    deck.rotation.set(player.bank, 0, player.pitch, 'ZYX');
+    for (const alpha of [0.25, 0.5, 1]) {
+      state.render.frameRecord = { fallbackAlpha: alpha };
+      root.position.set(10 * alpha, -6 + 12 * alpha, 4 * alpha);
+      root.rotation.y = -alpha;
+      root.updateMatrixWorld();
+      sample().forEach((actual, i) => {
+        const expected = level[i].clone().applyMatrix4(deck.matrixWorld);
+        assert.ok(expected.distanceTo(actual) < 1e-9, `mount ${i} at alpha ${alpha}`);
+      });
+    }
+  } finally { jets.dispose(); }
 });
 
 test('a spawned ship resolves its engine profile once and refreshes on life/loadout change', () => {

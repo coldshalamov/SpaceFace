@@ -54,7 +54,8 @@ export function createSideJets(THREE, scene) {
     for (let i = 0; i < 2; i++) {
       // A corner socket points along its exhaust; this jet wants the push.
       const seat = seats[i], pose = row.controlPose(roles[i]);
-      seat.x = pose.x; seat.y = pose.y + i * DECK * positive(player.radius, 6); seat.z = pose.z;
+      seat.x = pose.x; seat.y = pose.y; seat.z = pose.z;
+      if (i) row.liftOverDeck(seat, DECK * positive(player.radius, 6));
       seat.ax = -pose.ax; seat.ay = -pose.ay; seat.az = -pose.az;
     }
     if (camera) jets.setCamera(camera);
