@@ -124,6 +124,13 @@ test('a taut Monofilament swing cuts a crossing NPC tow in one pass', () => {
   assert.equal(npcLine.ok, true);
   assert.equal(npcLine.attachment.state, 'active');
 
+  tug.pos.y = 28;
+  load.pos.y = 0;
+  system.update(DT, state);
+  assert.equal(cuts.length, 0, 'two cables overlapping in plan still miss at different heights');
+  assert.equal(npcLine.attachment.state, 'active');
+  // The endpoints are still far apart vertically, but the lines now intersect.
+  load.pos.y = -28;
   system.update(DT, state);
 
   assert.equal(state.combat.attachments.byId[npcLine.attachment.id].state, 'broken',

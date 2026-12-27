@@ -15,7 +15,7 @@ import { MODULES } from '../src/data/modules.js';
 import { SHIPS } from '../src/data/ships.js';
 import { TECH_NODES } from '../src/data/tech.js';
 import { masslineImpactDamage } from '../src/systems/masslineImpactDamage.js';
-import { masslineImpacts } from '../src/systems/masslineImpacts.js';
+import { lineSweepContact, masslineImpacts } from '../src/systems/masslineImpacts.js';
 import { presentationOrchestrator } from '../src/systems/presentationOrchestrator.js';
 import { buildSlotList, fittingsFromDefaultModules, fits, getDerivedStats } from '../src/systems/ships.js';
 import { statSnippet } from '../src/ui/station/outfittingGuidance.js';
@@ -175,6 +175,31 @@ test('Filament stun chains under the hitstun law instead of refreshing in full',
     'the extension is chain-decayed, not a fresh full stun');
   assert.ok(second.data.until <= startedAt + HITSTUN_CHAIN_LAW.maxChainDurationS,
     'continuous helm loss stays under the chain cap');
+});
+
+test('a banked line misses underpasses and hits at the true height of the crossing', () => {
+  const h = createSweepHarness();
+  h.player.pos.y = 40;
+  h.system.update(DT, h.state);
+  assert.equal(h.sweeps.length, 0);
+  h.victim.pos.y = 20;
+  h.system.update(DT, h.state);
+  assert.equal(h.sweeps.length, 1);
+  assert.equal(h.sweeps[0].pos.y, 20);
+});
+
+test('vertical and horizontal sweep overlap must happen at the same time', () => {
+  const { player, target, victim } = createSweepHarness({ ownerVel: { z: 0 }, targetVel: { z: 0 } });
+  // Cross the line at mid-step in both axes, well clear at either endpoint.
+  victim.vel.z = 1200;
+  victim.vel.y = 1200;
+  victim.pos.z = 10;
+  victim.pos.y = 10;
+  const contact = lineSweepContact(player, target, victim, DT, true);
+  assert.ok(contact?.crossed);
+  // Descent reaches the line's height only after the hull is well past it.
+  victim.pos.y = 0;
+  assert.equal(lineSweepContact(player, target, victim, DT, true), null);
 });
 
 test('a loaded Monofilament line cuts each crossed hostile once per latch without steering bodies', () => {

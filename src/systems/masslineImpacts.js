@@ -137,7 +137,7 @@ export const masslineImpacts = {
       massGeneration: generation, slung: !held,
       victimGeneration: first ? hit.bGeneration : hit.aGeneration,
       geometry: {
-        pos: { x: hit.pos.x, z: hit.pos.z }, axisSigned: true,
+        pos: { ...hit.pos }, axisSigned: true,
         normal: { x: sign * hit.normal.x, z: sign * hit.normal.z },
         vel: { x: vx, z: vz }, approach: len > 1e-6 ? { x: vx / len, z: vz / len } : null,
       },
@@ -531,11 +531,13 @@ function contactClosing(mass, e, rvx, rvz, dt) {
   const rx = finiteOr(e.pos.x, 0) - finiteOr(mass.pos.x, 0);
   const rz = finiteOr(e.pos.z, 0) - finiteOr(mass.pos.z, 0);
   const R = whipContactRadius(e) + whipContactRadius(mass);
-  const rr = rx * rx + rz * rz;
+  const ry = finiteOr(e.pos.y, 0) - finiteOr(mass.pos.y, 0);
+  const rvy = finiteOr(mass.vel.y, 0) - finiteOr(e.vel?.y, 0);
+  const rr = rx * rx + rz * rz + ry * ry;
   const Rpad = R + WHIP_CONTACT_PAD;
-  const rw = rx * rvx + rz * rvz;
-  if (rr <= Rpad * Rpad) return rr > 1e-9 ? Math.max(0, rw / Math.sqrt(rr)) : Math.hypot(rvx, rvz);
-  const ww = rvx * rvx + rvz * rvz;
+  const rw = rx * rvx + rz * rvz + ry * rvy;
+  if (rr <= Rpad * Rpad) return rr > 1e-9 ? Math.max(0, rw / Math.sqrt(rr)) : Math.hypot(rvx, rvz, rvy);
+  const ww = rvx * rvx + rvz * rvz + rvy * rvy;
   if (ww < 1e-9 || rw <= 0 || !(R > 0)) return -1;
   const disc = rw * rw - ww * (rr - R * R);
   if (disc <= 0) return -1;
@@ -567,7 +569,9 @@ function lineSweepContact(owner, target, victim, dt, filament = false) {
   const length = Math.sqrt(lengthSq);
   const rx = finiteOr(victim.pos.x, 0) - ax;
   const rz = finiteOr(victim.pos.z, 0) - az;
-  const t = (rx * dx + rz * dz) / lengthSq;
+  const ay = finiteOr(owner.pos.y, 0), dy = finiteOr(target.pos.y, 0) - ay;
+  const ry = finiteOr(victim.pos.y, 0) - ay;
+  const t = (rx * dx + rz * dz + ry * dy) / (lengthSq + dy * dy);
   if (t <= SWEEP_ENDPOINT_MARGIN || t >= 1 - SWEEP_ENDPOINT_MARGIN) return null;
 
   const nx = -dz / length;
@@ -579,23 +583,37 @@ function lineSweepContact(owner, target, victim, dt, filament = false) {
     + (finiteOr(target.vel.z, 0) - finiteOr(owner.vel.z, 0)) * t;
   const signedTransverseSpeed = (finiteOr(victim.vel.x, 0) - lineVx) * nx
     + (finiteOr(victim.vel.z, 0) - lineVz) * nz;
-  const transverseSpeed = Math.abs(signedTransverseSpeed);
-  if (!filament && transverseSpeed < WHIP_IMPACT_MIN_SPEED) return null;
-
   const step = Number.isFinite(dt) ? Math.max(0, dt) : 0;
   const previousSignedDistance = signedDistance - signedTransverseSpeed * step;
   const radius = Math.max(0, finiteOr(victim.radius, 0)) + SWEEP_CONTACT_PAD;
   if (Math.min(signedDistance, previousSignedDistance) > radius
     || Math.max(signedDistance, previousSignedDistance) < -radius) return null;
 
+  let transverseSpeed = Math.abs(signedTransverseSpeed);
+  let crossed = previousSignedDistance !== 0 && previousSignedDistance * signedDistance <= 0;
+  const relativeY = finiteOr(victim.vel.y, 0) - finiteOr(owner.vel.y, 0) * (1 - t) - finiteOr(target.vel.y, 0) * t;
+  // The second normal is perpendicular to the rope and the horizontal
+  // normal. Measure both distances at the SAME instant. A craft that has
+  // already flown past the rope when it descends cannot take a cut.
+  if (dy || ry || relativeY) {
+    const length3 = Math.sqrt(lengthSq + dy * dy);
+    const height = (ry - dy * t) * length3 / length;
+    const along = (finiteOr(victim.vel.x, 0) - lineVx) * dx + (finiteOr(victim.vel.z, 0) - lineVz) * dz;
+    const climb = (relativeY * length - along * dy / length) / length3;
+    const speedSq = signedTransverseSpeed ** 2 + climb ** 2;
+    const rewind = speedSq ? (signedDistance * signedTransverseSpeed + height * climb) / speedSq : 0;
+    const when = Math.max(0, Math.min(step, rewind));
+    const side = signedDistance - when * signedTransverseSpeed;
+    const up = height - when * climb;
+    if (side * side + up * up > radius * radius) return null;
+    transverseSpeed = Math.sqrt(speedSq);
+    crossed = speedSq > 0 && rewind >= 0 && rewind < step;
+  }
+  if (!filament && transverseSpeed < WHIP_IMPACT_MIN_SPEED) return null;
   const sign = signedTransverseSpeed < 0 ? -1 : 1;
-  return {
-    transverseSpeed,
-    crossed: previousSignedDistance !== 0 && previousSignedDistance * signedDistance <= 0,
-    pos: { x: ax + dx * t, z: az + dz * t },
-    dirX: nx * sign,
-    dirZ: nz * sign,
-  };
+  const pos = { x: ax + dx * t, z: az + dz * t };
+  if (ay || dy) pos.y = ay + dy * t;
+  return { transverseSpeed, crossed, pos, dirX: nx * sign, dirZ: nz * sign };
 }
 
 function twoBodyReducedMass(a, b) {
@@ -687,8 +705,17 @@ function whipContactGeometry(mass, victim) {
   const victimRadius = whipContactRadius(victim);
   const speed = Math.hypot(rvx, rvz);
   const approach = speed > 1e-6 ? { x: rvx / speed, z: rvz / speed } : null;
+  const pos = { x: vvx + nx * victimRadius, z: vvz + nz * victimRadius };
+  const vy = finiteOr(victim.pos?.y, 0), my = finiteOr(mass.pos?.y, 0);
+  if (vy || my) {
+    const distance = Math.hypot(mvx - vvx, mvz - vvz, my - vy);
+    const ratio = distance > 1e-6 ? victimRadius / distance : 0;
+    pos.x = vvx + (mvx - vvx) * ratio;
+    pos.y = vy + (my - vy) * ratio;
+    pos.z = vvz + (mvz - vvz) * ratio;
+  }
   return {
-    pos: { x: vvx + nx * victimRadius, z: vvz + nz * victimRadius },
+    pos,
     normal: { x: nx, z: nz },
     axisSigned: true,
     vel: { x: rvx, z: rvz },

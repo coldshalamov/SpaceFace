@@ -2156,13 +2156,12 @@ export const tetherGameplay = {
       const source = state.entities.get(other.ownerId);
       const target = state.entities.get(other.targetId);
       if (!source || !source.pos || !target || !target.pos) continue;
-      if (!segmentsProperlyCross(player.pos, mass.pos, source.pos, target.pos)) continue;
+      const contact = segmentIntersection(player.pos, mass.pos, source.pos, target.pos, true);
+      if (!contact) continue;
       if (typeof attachments.breakAttachment !== 'function') continue;
       this._monofilamentCutIds.add(other.id);
       const result = attachments.breakAttachment(other, 'monofilament_sweep', player.id);
       if (result && result.ok) {
-        const contact = segmentIntersection(player.pos, mass.pos, source.pos, target.pos)
-          || { x: (source.pos.x + target.pos.x) * 0.5, z: (source.pos.z + target.pos.z) * 0.5 };
         impartMonofilamentMomentum(this.bus, state, source, player, mass, contact, this._monofilamentKickIds);
         impartMonofilamentMomentum(this.bus, state, target, player, mass, contact, this._monofilamentKickIds);
         const bladeLoad = loadMonofilamentBlade(attachments, blade);
@@ -2251,7 +2250,7 @@ export const tetherGameplay = {
         if (!line.source || !line.target) continue;
         // The published read mirrors the observer, which knows nothing about
         // _hostileSweepCutIds — evaluate the crossing before the cut-side skip.
-        if (!segmentsProperlyCross(row.owner.pos, row.mass.pos, line.source.pos, line.target.pos)) continue;
+        if (!segmentIntersection(row.owner.pos, row.mass.pos, line.source.pos, line.target.pos)) continue;
         if (read.cutterId == null) {
           read.cutterId = row.owner.id;
           read.bladeId = row.blade.id;
@@ -3846,21 +3845,22 @@ function finitePoint(point) {
     : null;
 }
 
-function segmentsProperlyCross(a, b, c, d) {
-  const o1 = orient2d(a, b, c);
-  const o2 = orient2d(a, b, d);
-  const o3 = orient2d(c, d, a);
-  const o4 = orient2d(c, d, b);
-  return o1 * o2 < 0 && o3 * o4 < 0;
-}
-
-function segmentIntersection(a, b, c, d) {
+// The two filament envelopes are .75 wu each. A projected crossing
+// on a different deck neither cuts a live line nor advertises a cut.
+const CUT_SEPARATION = 1.5;
+const segmentHeight = (a, b, t) => finite(a.y) * (1 - t) + finite(b.y) * t;
+function segmentIntersection(a, b, c, d, point = false) {
   const den = (a.x - b.x) * (c.z - d.z) - (a.z - b.z) * (c.x - d.x);
   if (!(Math.abs(den) > 1e-12)) return null;
   const t = ((a.x - c.x) * (c.z - d.z) - (a.z - c.z) * (c.x - d.x)) / den;
   const u = ((a.x - c.x) * (a.z - b.z) - (a.z - c.z) * (a.x - b.x)) / den;
   if (!(t > 0) || !(t < 1) || !(u > 0) || !(u < 1)) return null;
-  return { x: a.x + t * (b.x - a.x), z: a.z + t * (b.z - a.z), t };
+  const y = segmentHeight(a, b, t);
+  if (Math.abs(y - segmentHeight(c, d, u)) > CUT_SEPARATION) return null;
+  if (!point) return true;
+  const contact = { x: a.x + t * (b.x - a.x), z: a.z + t * (b.z - a.z), t };
+  if (y) contact.y = y;
+  return contact;
 }
 
 function twoBodyReducedMass(a, b) {
@@ -4109,7 +4109,7 @@ export function readTautHostileSweepCrossing(state, player, out) {
       if (other.id === row.blade.id) continue;
       const crossing = line.justCut
         || (line.source && line.target
-          && segmentsProperlyCross(row.owner.pos, row.mass.pos, line.source.pos, line.target.pos));
+          && segmentIntersection(row.owner.pos, row.mass.pos, line.source.pos, line.target.pos));
       if (!crossing) continue;
       result.cutterId = row.owner.id;
       result.bladeId = row.blade.id;
@@ -4188,12 +4188,8 @@ function computeSweepCommit(blades, lines, out) {
       const other = line.attachment;
       if (!other || other.id === row.blade.id || line.justCut) continue;
       if (!line.source || !line.target || !line.source.pos || !line.target.pos) continue;
-      if (segmentsProperlyCross(row.owner.pos, row.mass.pos, line.source.pos, line.target.pos)) {
-        continue;
-      }
-      const hit = closestSegmentPoints(
-        row.owner.pos, row.mass.pos, line.source.pos, line.target.pos, p);
-      if (!hit) continue;
+      const a = row.owner.pos, b = row.mass.pos, c = line.source.pos, d = line.target.pos;
+      if (segmentIntersection(a, b, c, d) || !closestSegmentPoints(a, b, c, d, p)) continue;
       const gx = p.cx - p.ax;
       const gz = p.cz - p.az;
       const dist = Math.hypot(gx, gz);
@@ -4212,6 +4208,8 @@ function computeSweepCommit(blades, lines, out) {
       if (closing < SWEEP_COMMIT_MIN_CLOSING_WU_S) continue;
       const etaS = dist / closing;
       if (!(etaS <= SWEEP_COMMIT_WINDOW_S) || etaS >= out.etaS) continue;
+      if (Math.abs(projectedLineY(row.owner, row.mass, p.s, etaS)
+          - projectedLineY(line.source, line.target, p.t, etaS)) > CUT_SEPARATION) continue;
       out.active = true;
       out.cutterId = row.owner.id;
       out.bladeId = row.blade.id;
@@ -4266,8 +4264,8 @@ export function readHostileSweepCommit(state, player, out) {
   return result;
 }
 
-function orient2d(a, b, p) {
-  return (b.x - a.x) * (p.z - a.z) - (b.z - a.z) * (p.x - a.x);
+function projectedLineY(a, b, t, eta) {
+  return segmentHeight(a.pos, b.pos, t) + (finite(a.vel?.y) * (1 - t) + finite(b.vel?.y) * t) * eta;
 }
 
 // Closest point on segment (a→b) to p, 2D XZ. Returns {x, z, t}; a degenerate span returns a.
