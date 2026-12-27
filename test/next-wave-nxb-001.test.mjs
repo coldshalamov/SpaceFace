@@ -242,13 +242,26 @@ test('NXB-001 aim and a stuck trigger do not compete with the helm', () => {
     assert.equal(state.input.turnIntent, yaw);
 
     host._keys.Space = true;
-    for (let i = 0; i < 20; i++) step(host, state);
-    assert.equal(state.input.actions.massline.lineControl, true);
-    assert.ok(Math.abs(state.input.actions.massline.orbitDirection) > 0.5);
+    step(host, state);
+    assert.equal(state.input.breakLeft, true, 'Space rolls toward the keyboard turn, independent of aim');
+    for (let i = 1; i < 20; i++) {
+      step(host, state);
+      assert.ok(!state.input.breakLeft && !state.input.breakRight, 'holding Space does not repeat the roll');
+      assert.equal(state.input.turnIntent, yaw);
+      assert.equal(state.input.actions.massline.phase, 'latched');
+      assert.equal(state.input.actions.massline.lineControl, false);
+      assert.equal(state.input.actions.massline.orbitDirection, 0);
+    }
 
     pads[1].axes[1] = -0.9;
     step(host, state);
+    assert.equal(host.movementSource, 'keyboard', 'a held movement key keeps the helm');
+    assert.equal(state.input.turnIntent, yaw);
+    assert.equal(state.input.fire, false);
+    host._keys.KeyA = false;
+    step(host, state);
     assert.equal(host.movementSource, 'gamepad');
+    assert.ok(state.input.moveZ > 0.5);
     assert.equal(state.input.fire, false, 'the trigger that was already down is not a shot');
     assert.equal(state.input.turnIntent, 0, 'keyboard yaw does not keep turning under the stick');
     assert.equal(state.input.actions.massline.orbitDirection, 0, 'keyboard yaw does not keep orbiting the rope');

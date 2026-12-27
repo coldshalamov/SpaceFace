@@ -179,18 +179,34 @@ test('overhead right-stick aim retains its existing world-axis contract', () => 
   } finally { f.dispose(); }
 });
 
-test('twin-stick drive and aim share the chase basis without changing overhead steering', () => {
-  for (const view of ['racing', 'overhead']) {
-    const f = padFixture(0, view);
+test('twin-stick chase banks and pitches independently of aim, then restores overhead drive', () => {
+  for (const yaw of [0, .77]) {
+    const f = padFixture(yaw, 'racing');
     try {
       f.state.settings.controls.gamepad.scheme = 'twinstick';
       f.state.input.autoFire = false;
-      f.pad.axes[0] = 0; f.pad.axes[1] = -1;
-      const inp = f.aim(0, -1), p = f.state.entities.get(1);
-      const worldX = inp.moveZ * Math.cos(p.rot) - inp.moveX * Math.sin(p.rot);
-      const worldZ = inp.moveZ * Math.sin(p.rot) + inp.moveX * Math.cos(p.rot);
-      near(worldX, view === 'racing' ? 1 : 0, 'drive vector x');
-      near(worldZ, view === 'racing' ? 0 : 1, 'drive vector z');
+      const p = f.state.entities.get(1);
+      const axes = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+      for (const [x, y] of axes) {
+        f.pad.axes[0] = x; f.pad.axes[1] = y;
+        for (const [rightX, rightY, angle] of [[0, -1, yaw], [1, 0, yaw + Math.PI / 2]]) {
+          const inp = f.aim(rightX, rightY);
+          near(inp.aimAngle, angle, 'right stick follows camera');
+          near(inp.pitchIntent, y, 'push dives, pull climbs');
+          near(inp.turnIntent, x, 'left stick alone turns');
+          near(inp.moveX, 0, 'bank does not strafe');
+          near(inp.moveZ, 0, 'pitch does not reverse or thrust');
+          assert.equal(inp.brake, false);
+        }
+      }
+      f.state.settings.gameplay.steeringView = 'overhead';
+      for (const [x, y] of axes) {
+        f.pad.axes[0] = x; f.pad.axes[1] = y;
+        const inp = f.aim(0, -1);
+        assert.equal(inp.pitchIntent, undefined);
+        near(inp.moveZ * Math.cos(p.rot) - inp.moveX * Math.sin(p.rot), x, 'overhead drive x');
+        near(inp.moveZ * Math.sin(p.rot) + inp.moveX * Math.cos(p.rot), -y, 'overhead drive z');
+      }
     } finally { f.dispose(); }
   }
 });

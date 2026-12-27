@@ -31,10 +31,11 @@ test('live prompts follow the physical layout, remapped pad, and phone gestures'
   setPromptDevice('gamepad');
   assert.equal(controlPrompt('telekinesis'), 'LB');
   assert.equal(controlPrompt('rope'), 'LT');
+  assert.match(controlPrompt('combat'), /^Hold RT to fire\b/);
   setGamepadPromptBindings({ ...GAMEPAD_DEFAULT_BINDINGS, telekinesis: ['r1+action'], fire: ['l2'] });
   assert.equal(swarmLessonLine(state, swarmRoundLesson(2), 'lines', 'gamepad'), 'Tap RB + X — box them.');
   assert.match(swarmLessonLine(state, swarmRoundLesson(2), 'then', 'gamepad'), /^Hold LT, aim, let go/);
-  assert.match(controlPrompt('combat'), /LT fire/);
+  assert.match(controlPrompt('combat'), /^Hold LT to fire\b/);
   setPromptDevice('touch');
   for (const action of ['telekinesis','tether','cycleTarget','cycleObject','throw','fire','boost','brake','chart','pause']) {
     const touch = controlPrompt(action);

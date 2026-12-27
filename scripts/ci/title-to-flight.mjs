@@ -12,6 +12,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 import { loadPlaywright } from '../lib/load-playwright.mjs';
+import { takeFirstSwarmPerk } from '../lib/titleRoute.mjs';
 import { consumePageConditionValue, installCspSafePlaywrightPolling, installFrameKeepalive } from '../lib/playwrightCspPolling.mjs';
 // The server that answers the save route as the launchers do. A bare static server does not: the title
 // then cannot list saves, and Adventure asks which campaign instead of opening the ship picker.
@@ -77,10 +78,19 @@ const MODES = {
   },
 };
 
-function readFlight(swarm) {
+function readFlight({ swarm, from, moving }) {
   const failure = document.querySelector('#boot-overlay:not(.hidden) [data-startup-failure="true"]');
   if (failure) return { failed: failure.getAttribute('data-startup-diagnostic') || failure.textContent.trim().slice(0, 300) };
   const state = window.SF?.state;
+  // Round one can end between any two observations on a slow runner. Taking the
+  // first perk launches round two. A stamped hand is waiting for its receipt.
+  if (swarm && state?.run?.ruleset === 'swarm' && state.run.wave === 1 && state.run.phase === 'draft') {
+    const hand = document.querySelector('#screens [data-screen="pilotCards"]');
+    if (hand?.getClientRects().length && getComputedStyle(hand).visibility === 'visible') {
+      if (hand.querySelector('[data-chosen]')) return false;
+      return { pick: true };
+    }
+  }
   const player = state?.entities?.get(state.playerId);
   if (state?.mode !== 'flight' || !player?.alive || !(player.hull > 0)) return false;
   if (document.getElementById('screens')?.getAttribute('aria-hidden') !== 'true') return false;
@@ -89,28 +99,37 @@ function readFlight(swarm) {
   // Swarm is combat: a live round with somebody else's ship in it.
   if (swarm && !(state.run?.ruleset === 'swarm' && state.run.phase === 'active'
     && [...state.entities.values()].some((e) => e !== player && e.alive && e.type === 'ship'))) return false;
+  if (moving) return Math.max(state.input?.moveZ || 0, state.input?.throttle || 0) > 0.05
+    && Math.hypot(player.pos.x - from.x, player.pos.z - from.z) > 1;
+  if (from) return state.simTime > from.simTime + 1;
   return { simTime: state.simTime, x: player.pos.x, z: player.pos.z };
 }
 
 async function fly(page, mode) {
   const swarm = mode === 'swarm';
-  const wait = (predicate, argument) => page.waitForFunction(predicate, argument, { timeout: SLOW })
-    .then(consumePageConditionValue);
-  const reached = await page.waitForFunction(readFlight, swarm, { timeout: 2 * SLOW }).then(consumePageConditionValue);
-  assert.ok(!reached.failed, `startup failed: ${reached.failed}`);
-  // The world runs, and W moves the ship.
-  await wait((from) => window.SF.state.simTime > from + 1, reached.simTime);
-  await page.keyboard.down('KeyW');
-  try {
-    await wait((from) => {
-      const state = window.SF.state;
-      const pos = state.entities.get(state.playerId)?.pos;
-      return Math.max(state.input?.moveZ || 0, state.input?.throttle || 0) > 0.05
-        && !!pos && Math.hypot(pos.x - from.x, pos.z - from.z) > 1;
-    }, reached);
-  } finally {
-    await page.keyboard.up('KeyW');
+  async function wait(from, moving = false, deadline = Date.now() + (from ? SLOW : 2 * SLOW)) {
+    for (;;) {
+      const timeout = deadline - Date.now();
+      assert.ok(timeout > 0, 'flight wait expired during the first Swarm draft');
+      if (moving) await page.keyboard.down('KeyW');
+      let result;
+      try {
+        result = await page.waitForFunction(readFlight, { swarm, from, moving }, { timeout })
+          .then(consumePageConditionValue);
+      } finally {
+        if (moving) await page.keyboard.up('KeyW');
+      }
+      assert.ok(!result.failed, `startup failed: ${result.failed}`);
+      if (!result.pick) return result;
+      await takeFirstSwarmPerk(page, deadline);
+      // The modal owns the keys. Resume from an uncovered ship before pressing W again.
+      if (moving) from = await wait(null, false, deadline);
+    }
   }
+  const reached = await wait();
+  // The world runs, and W moves the ship.
+  await wait(reached);
+  await wait(reached, true);
 }
 
 // three may be told not to report shader failures (shaderLinkReporter.js), and a shader that failed to

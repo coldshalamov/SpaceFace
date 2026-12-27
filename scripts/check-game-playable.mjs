@@ -37,8 +37,7 @@
 // Deliberate non-goals: no screenshots, no pixel comparison, no golden files, no performance
 // budget. Those belong to other checks. This checks basic route liveness, not every gameplay
 // workflow, fun, appearance, or performance; choose an affected route for those claims.
-import { pressNewGame } from './lib/titleRoute.mjs';
-import { pressTitleAction } from './lib/titleRoute.mjs';
+import { pressNewGame, pressTitleAction, takeFirstSwarmPerk } from './lib/titleRoute.mjs';
 import { spawn } from 'node:child_process';
 import { createServer as createNetServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
@@ -416,6 +415,7 @@ async function launchSwarmFromMenu(page) {
     const snap = await page.evaluate(() => {
       const st = window.SF?.state;
       const overlay = document.getElementById('boot-overlay');
+      const hand = document.querySelector('#screens [data-screen="pilotCards"]');
       const pane = overlay && overlay.querySelector('[data-startup-failure="true"]');
       const paneVisible = !!(overlay && pane && getComputedStyle(overlay).display !== 'none'
         && getComputedStyle(pane).display !== 'none' && pane.getClientRects().length > 0);
@@ -426,6 +426,8 @@ async function launchSwarmFromMenu(page) {
         wave: st?.run?.wave ?? null,
         arenaId: st?.run?.arenaId || null,
         topScreen: window.SF?.ctx?.screenManager?.top?.() || null,
+        firstHand: st?.run?.ruleset === 'swarm' && st.run.wave === 1 && st.run.phase === 'draft'
+          && hand?.getClientRects().length && getComputedStyle(hand).visibility === 'visible' && !hand.querySelector('[data-chosen]'),
         startError: window.__playableStart?.error || null,
         paneError: paneVisible ? {
           stage: pane.getAttribute('data-startup-stage') || null,
@@ -437,7 +439,9 @@ async function launchSwarmFromMenu(page) {
     if (snap.startError || snap.paneError) {
       throw new Error(`Swarm startup failed: ${JSON.stringify(snap.startError || snap.paneError)}`);
     }
-    if (snap.topScreen === 'crucibleDraft') {
+    if (snap.topScreen === 'pilotCards' && snap.firstHand) {
+      await takeFirstSwarmPerk(page, deadline);
+    } else if (snap.topScreen === 'crucibleDraft') {
       await clickButton(page, 'Launch round 1')
         || await clickButton(page, 'Keep current loadout')
         || await clickButton(page, 'Continue');

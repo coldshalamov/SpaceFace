@@ -7,6 +7,17 @@
  *  DOM with their own click handlers, so tooling reaches them through the same button. */
 const LAB_ACTIONS = new Set(['swarmSetup', 'crucible', 'archive', 'circuits', 'sandbox']);
 
+// The first Swarm break has no Later button. Only click a live hand, never its
+// stamped receipt or a card illustration elsewhere on the screen.
+export async function takeFirstSwarmPerk(page, deadline) {
+  const hand = page.locator('#screens [data-screen="pilotCards"]:visible');
+  const card = hand.locator('button.pc__card[data-index="0"]:not([data-chosen])');
+  if (!await card.count()) throw new Error('pilotCards opened without a first perk');
+  const timeout = deadline - Date.now();
+  if (timeout <= 0) throw new Error('Flight wait expired during the first Swarm draft');
+  await card.click({ timeout });
+}
+
 /** Press a title action by its data-action hook. A hidden lab verb is pressed through its own handler. */
 export async function pressTitleAction(page, action, { timeout = 60000 } = {}) {
   const sel = `[data-screen="mainMenu"] [data-action="${action}"]`;
