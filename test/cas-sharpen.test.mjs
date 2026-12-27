@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { LinearFilter, NearestFilter } from 'three';
 
 
 import {
@@ -8,6 +9,7 @@ import {
   CAS_SHARPNESS,
   applyCasSetup,
   createCasUniforms,
+  drawCas,
   resolveCasSharpenActive,
 } from '../src/render/cas.js';
 import { FFX_A_H, FFX_CAS_H } from '../src/render/casHeaders.generated.js';
@@ -18,6 +20,21 @@ const _f32 = new Float32Array(_bits);
 const _u32 = new Uint32Array(_bits);
 function f2u(f) { _f32[0] = f; return _u32[0]; }
 function u2f(u) { _u32[0] = u; return _f32[0]; }
+
+test('only near-native, linearly filtered targets use the compact reconstruction', () => {
+  const uniforms = createCasUniforms();
+  const pass = { render: () => uniforms.uCubic.value && !uniforms.uNoScaling.value };
+  const frame = { minFilter: LinearFilter, magFilter: LinearFilter };
+  const draw = w => drawCas(null, pass, { uniforms }, frame, w, w * 9 / 16, 1920, 1080, null);
+  assert.equal(draw(1600), true);
+  frame.magFilter = NearestFilter;
+  assert.equal(draw(1600), false);
+  frame.magFilter = LinearFilter;
+  assert.equal(draw(1280), true);
+  assert.equal(draw(960), false);
+  assert.equal(draw(1920), false);
+  assert.equal(uniforms.tSrc.value, null);
+});
 
 function rendererHarness() {
   const events = [];
