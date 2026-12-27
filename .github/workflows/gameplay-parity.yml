@@ -9,11 +9,9 @@ permissions:
   contents: read
 
 # Each line keeps its pre-optimization checkpoint across pushes. A rolling parent
-# comparison would turn green again on the push after a regression. Shared master
-# includes deliberate flight, breakable wall and weapon changes. Runs 52105848333
-# and 52110298326 isolate the foundation import and the post-weapon comparison.
-env:
-  BASE: ${{ (github.ref_name == 'master' || github.ref_name == 'foundation/integration') && '35c9760800f1e1d88142bea4855b4c4e562618c4' || (github.ref_name == 'foundation/repair-26' || github.ref_name == 'qa/repair-26') && '95e53603e38b84682b2e0c4085b45438a66d2558' || '4f4c27974e4741c98ff504e82ae2a4f976eba84b' }}
+# comparison would turn green again on the push after a regression. Run 52110298326
+# isolates the weapon update. Run 52112129727 brackets the Swarm-only column
+# physics change. Keep Adventure on its independent save and traffic reference.
 
 jobs:
   replay:
@@ -26,10 +24,13 @@ jobs:
         include:
           - mode: Swarm
             cases: swarm-tether-throw,swarm-restart,boss-the_anvil
+            shared: 292344aa70b9ebffcb330883ca0705866c68c298
           - mode: Adventure
             cases: adv-sector-traffic
+            shared: 35c9760800f1e1d88142bea4855b4c4e562618c4
     env:
       CASES: ${{ matrix.cases }}
+      BASE: ${{ (github.ref_name == 'master' || github.ref_name == 'foundation/integration') && matrix.shared || (github.ref_name == 'foundation/repair-26' || github.ref_name == 'qa/repair-26') && '95e53603e38b84682b2e0c4085b45438a66d2558' || '4f4c27974e4741c98ff504e82ae2a4f976eba84b' }}
     steps:
       - uses: actions/checkout@v4
         with:
