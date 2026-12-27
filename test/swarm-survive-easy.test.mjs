@@ -296,7 +296,8 @@ test('two boosted wall hits cost ≤ 25 % hull each and leave the pilot flying',
   });
 
   const hullMax = player.hullMax;
-  for (let tick = 0; tick < 24 * 60; tick++) {
+  // The steel nearest the pocket gives way to the first ram, so the walls behind it are a longer run.
+  for (let tick = 0; tick < 44 * 60 && slams.length < 2; tick++) {
     if (player.alive === false) break;
     const leg = Math.floor((tick * DT) / 5);
     // Odd legs coast back to the start pocket (boost released, so it recharges) and every even

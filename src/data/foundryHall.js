@@ -662,10 +662,22 @@ export function foundryHallContains(hall, x, z, radius = 0, margin = 0) {
   return Math.abs(x - hall.at.x) <= HX - r && Math.abs(z - hall.at.z) <= HZ - r;
 }
 
-/** Where a pilot at `pos` flying `vel` will be in `seconds`, no further than the hall's walls. */
+/** Where a pilot at `pos` flying `vel` will be in `seconds`: through what breaks, up to the first thing that does not. */
 export function foundryHallAhead(hall, pos, vel, seconds) {
-  const x = pos.x + (Number(vel?.x) || 0) * seconds;
-  const z = pos.z + (Number(vel?.z) || 0) * seconds;
+  const dx = (Number(vel?.x) || 0) * seconds, dz = (Number(vel?.z) || 0) * seconds;
+  let run = 1;
+  for (const s of hall.solids || []) {
+    if (s.breach) continue;
+    let enter = 0, leave = run;
+    for (const [from, d, at, half] of [[pos.x, dx, s.pos.x, s.halfX], [pos.z, dz, s.pos.z, s.halfZ]]) {
+      if (d === 0) { if (Math.abs(from - at) > half) leave = -1; continue; }
+      const a = (at - half - from) / d, b = (at + half - from) / d;
+      enter = Math.max(enter, Math.min(a, b));
+      leave = Math.min(leave, Math.max(a, b));
+    }
+    if (enter < leave) run = enter;
+  }
+  const x = pos.x + dx * run, z = pos.z + dz * run;
   return {
     x: hall.at.x + Math.max(-HX, Math.min(HX, x - hall.at.x)),
     z: hall.at.z + Math.max(-HZ, Math.min(HZ, z - hall.at.z)),

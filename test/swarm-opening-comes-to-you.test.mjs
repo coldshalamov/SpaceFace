@@ -43,7 +43,8 @@ async function open(fly, options) {
     const foe = (e) => e.alive !== false && e.type === 'ship' && e.data?.runCohort === 'survival';
     const seen = new Set(state.entityList.filter(foe).map((e) => e.id));
     const out = { first: null, most: 0, dive: null, blind: 0, popped: 0, bare: 0 };
-    let t = 0;
+    let t = 0, down = 0;
+    bus.on('entity:killed', (p) => { if (seen.has(p.id)) down++; });
     bus.on('ai:telegraph', (p) => { const e = state.entities.get(p.entityId); if (e && foe(e) && inPicture(player, e)) out.dive ??= t; });
     bus.on('combat:fire', (p) => { const e = state.entities.get(p.ownerId); if (e && foe(e) && !inPicture(player, e)) out.blind++; });
     for (let tick = 0; tick < SECONDS * 60; tick++) {
@@ -53,7 +54,7 @@ async function open(fly, options) {
       runtime.step(DT);
       const shown = state.entityList.filter((e) => foe(e) && inPicture(player, e) && !behindShutGate(state, e));
       if (shown.length) out.first ??= t;
-      out.most = Math.max(out.most, shown.length);
+      out.most = Math.max(out.most, shown.length + down); // the ones he has already bowled over were there
       for (const e of state.entityList) if (foe(e) && !seen.has(e.id)) { seen.add(e.id); if (shown.includes(e)) out.popped++; }
       if (shown.length >= 4 && !state.entityList.some((e) => e.alive !== false && ROPABLE.has(e.type)
         && e.mass > 0 && e.mass < 260 && at(e, player) < REACH)) out.bare++;

@@ -350,6 +350,8 @@ export const FOUNDRY_CAPITAL_ARRIVAL_RADIUS = 40;
 export const FOUNDRY_CAPITAL_GATE_REACH_WU = 900;
 /** Doors are ranked from where the pilot is heading, this far ahead (s). */
 const FOUNDRY_DOOR_LEAD_S = 1.2;
+/** The hall's cargo gives way to a ship on its boost, so it too crosses the room: count on this speed (WU/s). */
+const FOUNDRY_BOOST_LEAD_WU_S = 700;
 const DOOR_SEAT_SAMPLES = 96;
 
 /**
@@ -364,7 +366,9 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
   const player = state?.entities?.get?.(state.playerId);
   const pilot = player && player.alive !== false && player.pos ? player.pos : null;
   // The nearest door is the one nearest where he will be, by his real course: the hall's walls turn a push early.
-  const from = pilot ? foundryHallAhead(hall, pilot, player.vel, FOUNDRY_DOOR_LEAD_S) : hall.at;
+  const speed = pilot ? Math.hypot(finite(player.vel?.x), finite(player.vel?.z)) : 0;
+  const run = player?.flags?.boosting === true && speed > 60 ? Math.max(1, FOUNDRY_BOOST_LEAD_WU_S / speed) : 1;
+  const from = pilot ? foundryHallAhead(hall, pilot, player.vel, FOUNDRY_DOOR_LEAD_S * run) : hall.at;
   const predicate = typeof options.require === 'function' ? options.require : null;
   const pilotFloor = SWARM_MIN_ARRIVAL_WU + 1e-6;
   const r = Math.max(0, finite(radius));
