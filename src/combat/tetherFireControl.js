@@ -51,18 +51,25 @@ export const SOLUTION_TOL_MAX_RAD = 12 * Math.PI / 180;
  * Keeping this beside the lead solver prevents the solver and spawn path from silently using
  * different ballistic models.
  */
-export function aimTrueProjectileVelocity(angle, projSpeed, shooterVel = null) {
+export function aimTrueProjectileVelocity(angle, projSpeed, shooterVel = null, pitch = null) {
   const cf = Math.cos(angle), sf = Math.sin(angle);
+  if (pitch != null) {
+    const horizontal = Math.cos(pitch), y = Math.sin(pitch);
+    const x = cf * horizontal, z = sf * horizontal;
+    const speed = aimTrueProjectileWorldSpeed(x, z, projSpeed, shooterVel, y);
+    return { x: x * speed, y: y * speed, z: z * speed };
+  }
   const worldSpeed = aimTrueProjectileWorldSpeed(cf, sf, projSpeed, shooterVel);
   return { x: cf * worldSpeed, z: sf * worldSpeed };
 }
 
-function aimTrueProjectileWorldSpeed(cf, sf, projSpeed, shooterVel) {
+function aimTrueProjectileWorldSpeed(cf, sf, projSpeed, shooterVel, up = null) {
   const speed = Math.max(1, finite(projSpeed, 1));
   const sx = finite(shooterVel && shooterVel.x);
   const sz = finite(shooterVel && shooterVel.z);
-  const along = sx * cf + sz * sf;
-  const shooterSpeed2 = sx * sx + sz * sz;
+  const sy = up == null ? 0 : finite(shooterVel && shooterVel.y);
+  const along = sx * cf + sz * sf + sy * (up || 0);
+  const shooterSpeed2 = sx * sx + sz * sz + sy * sy;
   const lateral2 = Math.max(0, shooterSpeed2 - along * along);
   const launch2 = speed * speed;
   if (!(launch2 > lateral2)) return speed;

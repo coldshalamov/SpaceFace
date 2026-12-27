@@ -16,6 +16,7 @@
 // and the render side imports this module's PROJECTILE_DRAW_PAD_WU. Off-frame rounds stay
 // in the sim and are not submitted.
 
+import { queueProjectileContinuation } from '../core/physicsAuthority.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { POOL_CAPS, registerPool } from '../core/poolCaps.js';
 
@@ -71,11 +72,79 @@ export function projectileTravelLimit(data) {
   return maxDistance > 0 ? maxDistance : 0;
 }
 
-function unspentTravel(data, x, z) {
+// One angular budget for the whole turn, including steep dives. A seeker
+// outside its capture cone returns null and remains on its ballistic line.
+export function turnProjectileToward(velocity, from, to, cone, maxTurn, range = Infinity) {
+  const dx = to.x - from.x, dy = (to.y || 0) - (from.y || 0), dz = to.z - from.z;
+  const distance = Math.hypot(dx, dy, dz);
+  if (!(distance > 0 && distance <= range)) return null;
+  const speed = Math.hypot(velocity.x, velocity.y || 0, velocity.z);
+  const tx = dx / distance, ty = dy / distance, tz = dz / distance;
+  if (!speed) return { x: tx, y: ty, z: tz };
+  const vx = velocity.x / speed, vy = (velocity.y || 0) / speed, vz = velocity.z / speed;
+  const dot = Math.max(-1, Math.min(1, vx * tx + vy * ty + vz * tz));
+  const angle = Math.acos(dot);
+  if (angle > cone) return null;
+  if (angle <= maxTurn) return { x: tx, y: ty, z: tz };
+  const sin = Math.sin(angle);
+  if (sin < 1e-9) return { x: vx, y: vy, z: vz };
+  const a = Math.sin(angle - maxTurn) / sin, b = Math.sin(maxTurn) / sin;
+  return { x: a * vx + b * tx, y: a * vy + b * ty, z: a * vz + b * tz };
+}
+
+export function projectileDisplacement(pos, origin) {
+  return Math.hypot(pos.x - origin.x, pos.z - origin.z,
+    origin.y == null ? 0 : (pos.y || 0) - origin.y);
+}
+
+// Redirect once through the owner's sampled position. The bolt cannot
+// steer to follow a dodging owner after it starts the return leg.
+export function stepReturnArc(p, arc, owner, tick) {
+  if (arc.phase === 'out') {
+    const spawnPos = p.data.spawnPos;
+    const leg = Number(arc.legRange) || 0;
+    const flown = spawnPos ? projectileDisplacement(p.pos, spawnPos) : 0;
+    if (flown >= leg) {
+      const dx = owner.pos.x - p.pos.x, dz = owner.pos.z - p.pos.z;
+      const spatial = spawnPos?.y != null || p.vel.y || owner._chaseFlight || owner.pos.y;
+      const dy = spatial ? (owner.pos.y || 0) - (p.pos.y || 0) : 0;
+      const dist = Math.hypot(dx, dz, dy) || 1;
+      const speed = Math.hypot(p.vel.x, p.vel.z, p.vel.y || 0) || 1;
+      // Bounce and return redirects use the same physics command.
+      const velocity = { x: dx / dist * speed, z: dz / dist * speed };
+      if (spatial) velocity.y = dy / dist * speed;
+      queueProjectileContinuation(p, {
+        velocity,
+        yaw: Math.atan2(dz, dx),
+        tick: Number.isInteger(tick) ? tick : 0,
+      });
+      arc.phase = 'return';
+      arc.passX = owner.pos.x;
+      arc.passZ = owner.pos.z;
+      arc.dirX = dx / dist;
+      arc.dirZ = dz / dist;
+      if (spatial) {
+        arc.passY = owner.pos.y || 0;
+        arc.dirY = dy / dist;
+      }
+    }
+  } else if (arc.phase === 'return') {
+    const along = (p.pos.x - arc.passX) * arc.dirX + (p.pos.z - arc.passZ) * arc.dirZ
+      + (arc.dirY ? ((p.pos.y || 0) - arc.passY) * arc.dirY : 0);
+    if (along > (owner.radius || 0) + (p.radius || 0) + 1) {
+      // The arc is spent exactly once it has crossed back through the thrower: the bolt
+      // expires there — no lingering shot outlives its return.
+      arc.phase = 'done';
+      p.alive = false;
+    }
+  }
+}
+
+function unspentTravel(data, pos) {
   const limit = projectileTravelLimit(data);
   const origin = data?.spawnPos;
   return limit > 0 && Number.isFinite(origin?.x) && Number.isFinite(origin.z)
-    ? Math.max(0, limit - Math.hypot(x - origin.x, z - origin.z)) : limit;
+    ? Math.max(0, limit - projectileDisplacement(pos, origin)) : limit;
 }
 
 /**
@@ -89,12 +158,14 @@ export function projectileContinuationPlan(parentData, pos, worldSpeed) {
   const fresh = projectileFlightPlan(0, speed);
   const px = Number(pos && pos.x) || 0;
   const pz = Number(pos && pos.z) || 0;
-  const remaining = unspentTravel(parentData, px, pz);
+  const spawnPos = { x: px, z: pz };
+  if (parentData?.spawnPos?.y != null || pos?.y) spawnPos.y = pos?.y || 0;
+  const remaining = unspentTravel(parentData, spawnPos);
   const flightDistance = Math.min(fresh.flightDistance, Math.max(remaining, speed * 4));
   return {
     flightDistance,
     ttl: flightDistance / speed,
-    spawnPos: { x: px, z: pz },
+    spawnPos,
   };
 }
 
@@ -112,19 +183,22 @@ export function refreshFlightAfterBounce(projectile, returnTo) {
   const speed = finiteSpeed(Math.hypot(
     Number(projectile.vel && projectile.vel.x) || 0,
     Number(projectile.vel && projectile.vel.z) || 0,
+    Number(projectile.vel && projectile.vel.y) || 0,
   ));
   const px = Number(projectile.pos.x) || 0;
   const pz = Number(projectile.pos.z) || 0;
+  const spawnPos = { x: px, z: pz };
+  if (data.spawnPos?.y != null || projectile.vel?.y) spawnPos.y = projectile.pos.y || 0;
   const back = returnTo && Number.isFinite(returnTo.x) && Number.isFinite(returnTo.z)
-    ? Math.hypot(px - returnTo.x, pz - returnTo.z)
+    ? projectileDisplacement(returnTo, spawnPos)
     : 0;
   const seconds = Math.min(
     PROJECTILE_BOUNCE_REFRESH_SECONDS,
     Math.max(4, back / speed + 1.5),
   );
   data.bounceRefreshes = refreshes + 1;
-  data.flightDistance = Math.max(unspentTravel(data, px, pz), speed * seconds, back + speed * 1.5);
-  data.spawnPos = { x: px, z: pz };
+  data.flightDistance = Math.max(unspentTravel(data, spawnPos), speed * seconds, back + speed * 1.5);
+  data.spawnPos = spawnPos;
   projectile.ttl = Math.max(Number(projectile.ttl) || 0, seconds);
   return true;
 }

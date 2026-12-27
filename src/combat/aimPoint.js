@@ -9,7 +9,7 @@
 // state.player.targetId. The one write is `publishAimLead` below: the sim's lead, offered to the
 // readers that live off the sim thread (the HUD, the radar, the reticle) as a mirrored offset.
 import { finite } from '../core/math.js';
-import { playerAimLeadSpeed, primaryProjectileMount, solveMountLead } from './aimAssist.js';
+import { flightSocket, playerAimLeadSpeed, primaryProjectileMount, solveMountLead } from './aimAssist.js';
 import { modelTruthShotOrigin } from '../data/modelTruth.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { concealedFromPlayer, selectionIsRecycled } from './targetIdentity.js';
@@ -76,6 +76,8 @@ export function resolveAimPoint(state, out = null) {
   const dest = out || { x: 0, z: 0, targetId: null, targetGeneration: null, kind: null, lead: false };
   const player = playerOf(state);
   const body = lockedBody(state);
+  const spatial = !!(player?._chaseFlight || player?.pos?.y || body?._chaseFlight || body?.pos?.y);
+  if (!spatial && dest.y != null) delete dest.y;
   if (body && player && player.pos) {
     const kind = lockedKind(state, body);
     dest.targetId = body.id;
@@ -84,13 +86,15 @@ export function resolveAimPoint(state, out = null) {
     dest.lead = false;
     dest.x = body.pos.x;
     dest.z = body.pos.z;
+    if (spatial) dest.y = body.pos.y || 0;
     if (kind === 'hostile') {
       const mount = primaryProjectileMount(state);
-      const origin = mount && modelTruthShotOrigin(player, mount) || player.pos;
-      const solution = solveMountLead(origin, player.vel, body, playerAimLeadSpeed(state), true);
+      const origin = flightSocket(player, mount && modelTruthShotOrigin(player, mount));
+      const solution = solveMountLead(origin, player.vel, body, playerAimLeadSpeed(state), true, spatial);
       if (solution.valid && solution.aimPoint) {
         dest.x = solution.aimPoint.x;
         dest.z = solution.aimPoint.z;
+        if (spatial) dest.y = solution.aimPoint.y;
         dest.lead = true;
       }
     }
@@ -101,6 +105,7 @@ export function resolveAimPoint(state, out = null) {
   dest.kind = null;
   dest.lead = false;
   pointerPoint(state, player, dest);
+  if (spatial) dest.y = state.input?.aimWorld?.y ?? player?.pos?.y ?? 0;
   return dest;
 }
 
@@ -137,6 +142,7 @@ export function resetAimLead(state) {
   rec.targetZ = null;
   rec.aimX = 0;
   rec.aimZ = 0;
+  if (rec.aimY != null) delete rec.aimY;
   rec.dx = 0;
   rec.dz = 0;
   rec.valid = false;
@@ -158,6 +164,8 @@ export function publishAimLead(state) {
   const body = lockedBody(state);
   rec.aimX = aim.x;
   rec.aimZ = aim.z;
+  if (aim.y != null) rec.aimY = aim.y;
+  else if (rec.aimY != null) delete rec.aimY;
   if (body) {
     rec.targetId = body.id;
     rec.targetGeneration = occupantGenerationOf(body) ?? null;

@@ -361,6 +361,16 @@ export function flyProjectiles(list, ctx) {
     }
     const command = inputs ? ctx.consumeCommand(e, inputs) : ctx.consumeCommand(e);
     const cont = inputs ? inputs.continuation : ctx.consumeContinuation(e);
+    // The x/z kernel is common to both views. Integrate the extra component
+    // only for moving shots, using the identical native f32 substep cadence.
+    const vy = cont?.velocity?.y ?? vel.y;
+    if (vy || vel.y) {
+      vel.y = fr(vy);
+      let y = fr(pos.y || 0);
+      const dy = fr(vel.y * h);
+      for (let i = steps * substeps; i > 0; i--) y = fr(y + dy);
+      pos.y = y;
+    }
     if (cont) {
       store.x[slot] = fr(lx); store.z[slot] = fr(lz);
       store.vx[slot] = fr(+cont.velocity.x || 0); store.vz[slot] = fr(+cont.velocity.z || 0);

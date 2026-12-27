@@ -11,7 +11,6 @@ import {
   SURFACE_RESPONSE,
   isSurfaceContactReceipt,
   quantizeSurface,
-  reflectVelocity,
   surfaceResponseFor,
 } from '../core/surfaceContact.js';
 import { isHostileForAI } from '../ai/hostility.js';
@@ -20,7 +19,7 @@ import { entityKey } from './runtime.js';
 import { canAct } from './attackLineage.js';
 import { tryPierce, tryChain, trySplit } from './attackPropagation.js';
 import { resolvePayload } from './attackPayload.js';
-import { resolveRicochet } from './surfaceReflection.js';
+import { reflectShot, resolveRicochet } from './surfaceReflection.js';
 import { bossSurfaceAuthoringOf, resolveBossSurfaceContact } from './bossSurface.js';
 import { refreshFlightAfterBounce } from './projectileFlight.js';
 
@@ -121,14 +120,17 @@ export function tryGunnerRicochet(state, payload) {
       x: (receipt.velocity ? receipt.velocity.x : 0) - surfaceVelocity.x,
       z: (receipt.velocity ? receipt.velocity.z : 0) - surfaceVelocity.z,
     };
-  if (!(Math.hypot(relative.x, relative.z) > 0)) return false;
-  const reflected = reflectVelocity(relative, receipt.normal);
+  const vy = (receipt.velocity?.y ?? projectile.vel?.y ?? 0) - (surfaceVelocity.y || 0);
+  if (!(Math.hypot(relative.x, relative.z, vy) > 0)) return false;
+  const normal = payload.normal?.y != null ? payload.normal : receipt.normal;
+  const reflected = reflectShot(vy ? { ...relative, y: vy } : relative, normal);
   // 80 % of the incoming speed in the surface's frame, then ride the surface —
   // a fixed wall's surface velocity is zero, so the round leaves at 0.8|v|.
   const outgoing = {
     x: quantizeSurface(reflected.x * 0.8 + surfaceVelocity.x),
     z: quantizeSurface(reflected.z * 0.8 + surfaceVelocity.z),
   };
+  if (reflected.y != null) outgoing.y = quantizeSurface(reflected.y * 0.8 + (surfaceVelocity.y || 0));
   data.gunnerRicochetSpent = true;
   armAttackContinue(projectile);
   requestAttackContinue(projectile);
@@ -246,6 +248,8 @@ export function resolveLiveAttackHit(input = {}) {
       }
     }
     const bounced = resolveRicochet(runtime, spec, receipt, projectile, {
+      normal: payload.normal,
+      point: payload.pos,
       hostiles: input.hostiles,
       state: input.state,
       surface: target,

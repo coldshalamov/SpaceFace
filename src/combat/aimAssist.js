@@ -44,7 +44,16 @@ export function playerAimLeadSpeed(state) {
 // A boosted ship can outrun lateral launch compensation. Refine against
 // the speed the round actually gets, from the same socket for pip and gun.
 // Only the pip needs the full intercept record.
-export function solveMountLead(origin, shooterVel, target, speed, withPoint = false) {
+export function solveMountLead(origin, shooterVel, target, speed, withPoint = false, spatial = false) {
+  if (spatial || target?._chaseFlight) {
+    // Relative intercept gives the exact flight time for aim-true launch.
+    // If boost outruns the mount's compensation, launch falls back to world speed.
+    let solution = solveLeadSolution({ pos: origin, vel: shooterVel }, target, speed, { spatial: true });
+    if (!solution.valid && shooterVel) {
+      solution = solveLeadSolution({ pos: origin }, target, speed, { spatial: true });
+    }
+    return withPoint ? solution : solution.angle;
+  }
   let angle = solveLeadAngle({ pos: origin, vel: shooterVel }, target, speed);
   const world = { pos: origin, vel: { x: 0, z: 0 } };
   for (let i = 0; i < 4; i++) {
@@ -57,8 +66,48 @@ export function solveMountLead(origin, shooterVel, target, speed, withPoint = fa
   return angle;
 }
 
+// Model mounts arrive already yawed, with y relative to the hull. Rotate
+// the socket about the hull centre before applying world altitude.
+export function flightSocket(ship, socket) {
+  if (!socket) return { x: ship.pos.x, y: ship.pos.y || 0, z: ship.pos.z };
+  if (!ship._chaseFlight && !ship.pos.y) return socket;
+  const c = Math.cos(ship.rot || 0), s = Math.sin(ship.rot || 0);
+  const x = socket.x - ship.pos.x, z = socket.z - ship.pos.z;
+  const forward = x * c + z * s, right = z * c - x * s;
+  const cb = Math.cos(ship.bank || 0), sb = Math.sin(ship.bank || 0);
+  const cp = Math.cos(ship.pitch || 0), sp = Math.sin(ship.pitch || 0);
+  const up = (socket.y || 0) * cb - right * sb;
+  const rolled = right * cb + (socket.y || 0) * sb;
+  const ahead = forward * cp - up * sp;
+  return {
+    x: ship.pos.x + c * ahead - s * rolled,
+    y: (ship.pos.y || 0) + forward * sp + up * cp,
+    z: ship.pos.z + s * ahead + c * rolled,
+  };
+}
+
+export function isAirborne(ship) {
+  return !!(ship?._chaseFlight || ship?.pos?.y);
+}
+
+// Sample a bullet's elevation exactly once. A dodge after discharge must
+// leave the incoming segment unaltered. Yaw still belongs to the mount
+// (including its stops, spread and the fan of a multi-shot volley).
+export function launchPitch(ship, muzzle, target, pointer, speed, missile) {
+  if (!isAirborne(ship) && !isAirborne(target)) return null;
+  const aim = target?.pos
+    ? missile ? target.pos : solveMountLead(muzzle, ship.vel, target, speed, true, true).aimPoint
+    : Number.isFinite(pointer?.y) ? pointer : null;
+  if (!aim) return ship.pitch || 0;
+  return Math.atan2((aim.y || 0) - (muzzle.y || 0), Math.hypot(aim.x - muzzle.x, aim.z - muzzle.z));
+}
+
 export function solveAimLeadPoint(player, target, projSpeed) {
   if (!player || !player.pos || !target || !target.pos) return null;
+  if (player._chaseFlight || target._chaseFlight || player.pos.y || target.pos.y) {
+    const lead = solveMountLead(player.pos, player.vel, target, projSpeed, true, true);
+    return { ...lead.aimPoint, angle: lead.angle };
+  }
   const angle = solveLeadAngle(
     { pos: player.pos, vel: player.vel || { x: 0, z: 0 }, mass: player.mass },
     { pos: target.pos, vel: target.vel || { x: 0, z: 0 }, mass: target.mass },

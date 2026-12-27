@@ -1,5 +1,5 @@
 import { solveLeadAngle } from '../combat/leadAngle.js';
-import { solveMountLead } from '../combat/aimAssist.js';
+import { flightSocket, isAirborne, launchPitch, solveMountLead } from '../combat/aimAssist.js';
 import { lockedBody } from '../combat/aimPoint.js';
 import { tetheredGunTarget } from '../combat/autoTargetMode.js';
 import { entityIndexFresh, registerEntityTag } from '../core/entityQuery.js';
@@ -9,10 +9,9 @@ import {
 } from '../core/entityIndexRead.js';
 export { solveLeadAngle } from '../combat/leadAngle.js';
 import { addEnvironmentHeat } from './environmentMaterials.js';
-import { steerAfterBounce } from '../combat/surfaceReflection.js';
+import { reflectShot, steerAfterBounce } from '../combat/surfaceReflection.js';
 import {
   applyReflectedVelocity,
-  reflectVelocity,
 } from '../core/surfaceContact.js';
 // Weapons system (ARCHITECTURE §2.3 step 4 — runs after ai/flight, before physics.integrate).
 // Per tick: cool down + dissipate heat on every weapon instance, steer in-flight homing
@@ -135,7 +134,10 @@ import { observeProjectileEmission, observeProjectileRedirect, prepareProjectile
   observeProjectileDamage, observeProjectileDeath, sampleProjectileEvidence } from '../combat/stuntProjectileEvidence.js';
 import {
   projectileContinuationPlan,
+  projectileDisplacement,
+  stepReturnArc,
   projectileFlightPlan,
+  turnProjectileToward,
   refreshFlightAfterBounce,
   reserveProjectileCapacity,
 } from '../combat/projectileFlight.js';
@@ -1154,7 +1156,8 @@ export const weapons = {
         const range = w.range != null ? w.range : def.range;
         if (tgt && Number.isFinite(range)) {
           const dx = tgt.pos.x - e.pos.x, dz = tgt.pos.z - e.pos.z;
-          if (range < 0 || dx * dx + dz * dz > range * range) continue;
+          const dy = (tgt.pos.y || 0) - (e.pos.y || 0);
+          if (range < 0 || dx * dx + dz * dz + dy * dy > range * range) continue;
         }
         needsLock = true;
         const lt = w.lockTimeS != null ? w.lockTimeS : def.lockTimeS;
@@ -1284,6 +1287,7 @@ export const weapons = {
         if (fade >= 1) {
           d.diverted = true;
           d.divertPos = { x: tgt.pos.x, z: tgt.pos.z };
+          if (tgt.pos.y) d.divertPos.y = tgt.pos.y;
           d.turnRate = (d._cloakTurnRate || 0) * CLOAK_SEEKER_RESIDUAL;
         }
       } else if (!lureDecoy && !decoy && d._cloakSeekerLoss > 0) {
@@ -1295,8 +1299,11 @@ export const weapons = {
       if (jammer) d.turnRate *= Math.max(0, Math.min(1, jammer.turnRateMult ?? 0));
       const aim = lureDecoy || decoy || (tgt && tgt.pos);
       const turnRate = d.turnRate || 0;
-      const speedMax = d.projSpeed || Math.hypot(p.vel.x, p.vel.z) || 1;
+      const spatial = d.spawnPos?.y != null || p.vel.y || aim?.y || tgt?._chaseFlight;
+      const speed = Math.hypot(p.vel.x, p.vel.z, p.vel.y || 0);
+      const speedMax = d.projSpeed || speed || 1;
       let cur = Math.atan2(p.vel.z, p.vel.x);
+      let direction = null;
 
       // Base guidance: a live target, or a chaff decoy point written by countermeasures. The decoy
       // is not a real entity — looking it up used to drop guidance and fly the round straight into
@@ -1306,7 +1313,11 @@ export const weapons = {
       d.fuelS = (d.fuelS || 0) + dt;
       const motorOn = d.fuelS < MISSILE_FUEL_S;
       if (!motorOn) guiding = false;
-      if (guiding) {
+      if (guiding && spatial) {
+        direction = turnProjectileToward(p.vel, p.pos, aim, MISSILE_SEEKER_CONE,
+          turnRate * dt, MISSILE_SEEKER_RANGE);
+        guiding = !!direction;
+      } else if (guiding) {
         // Seeker line-of-sight: hold the solution only while the target stays in the forward cone
         // and within seeker range. Break line of sight (juke behind it) and it flies straight.
         const dx = aim.x - p.pos.x, dz = aim.z - p.pos.z;
@@ -1339,7 +1350,7 @@ export const weapons = {
       }
       // ramp speed up to the weapon's max projectile speed while the motor burns; after burnout
       // bleed speed gently so the coast reads as a spent, ballistic round.
-      let sp = Math.hypot(p.vel.x, p.vel.z);
+      let sp = speed;
       if (!motorOn) {
         sp = Math.max(0, sp - MISSILE_COAST_DRAG * dt);
       } else {
@@ -1347,8 +1358,20 @@ export const weapons = {
         if (accel > 0) sp = Math.min(speedMax, sp + accel * dt);
         else sp = speedMax;
       }
-      p.vel.x = Math.cos(cur) * sp;
-      p.vel.z = Math.sin(cur) * sp;
+      if (direction) {
+        p.vel.x = direction.x * sp;
+        p.vel.y = direction.y * sp;
+        p.vel.z = direction.z * sp;
+        cur = Math.atan2(direction.z, direction.x);
+      } else if (spatial && speed > 0) {
+        const coast = sp / speed;
+        p.vel.x *= coast;
+        p.vel.y = (p.vel.y || 0) * coast;
+        p.vel.z *= coast;
+      } else {
+        p.vel.x = Math.cos(cur) * sp;
+        p.vel.z = Math.sin(cur) * sp;
+      }
       p.rot = cur;
     }
     return specials;
@@ -1874,7 +1897,8 @@ export const weapons = {
       const range = w.range != null ? w.range : def.range;
       if (Number.isFinite(range)) {
         const dx = tgt.pos.x - e.pos.x, dz = tgt.pos.z - e.pos.z;
-        if (range < 0 || dx * dx + dz * dz > range * range) return capLeft;
+        const dy = (tgt.pos.y || 0) - (e.pos.y || 0);
+        if (range < 0 || dx * dx + dz * dz + dy * dy > range * range) return capLeft;
       }
       if (shortOfCharge) {
         this._noteCapacitorEmpty();
@@ -1916,8 +1940,9 @@ export const weapons = {
       // OVH-01c3 gunner_steady_hands — the player's barrel spread collapses while the
       // ship is actually moving (> 20 % of governed cruise). One read feeds the withhold
       // gate, the gimbal cone and the pilot scheme so gate and round can never disagree.
-      const spreadDeg = gunnerSpreadDeg(e, def, isPlayer, state,
-        isPlayer ? null : (arcadeTarget || this._resolveTarget(e)));
+      const opponent = isPlayer ? null : (arcadeTarget || this._resolveTarget(e));
+      const spreadDeg = gunnerSpreadDeg(e, def, isPlayer, state, opponent);
+      if (opponent && (isAirborne(opponent) || isAirborne(e))) tgt = opponent;
       if (mountGate && !arcadeAim && !pilotAim && !(isPlayer && state.input?.fire && !state.input?.autoFire)) {
         const spreadRad = spreadDeg * RAD;
         const gateTol = Math.max(mountGate.tolRad, spreadRad + 0.5 * RAD);
@@ -1933,6 +1958,9 @@ export const weapons = {
         // muzzle + launch-model solve for NPC shots so hardpoint offsets do not move the physical
         // line off an intercept. Player-directed fixed fire still follows its manual aim below.
         fixedAim = this._arcadeMountAngle(e, w, forceTarget, mountProjSpeed);
+      } else if (tgt) {
+        fixedAim = this._arcadeMountAngle(e, w, tgt,
+          effectiveProjectileSpeed(state, e, w, def, { fallback: 1 }));
       } else if (pointer) {
         // The ship-centre bearing is parallel to the cursor ray only for a
         // centred mount. Converge each socket on the actual combat-plane point.
@@ -1981,7 +2009,7 @@ export const weapons = {
     if (weaponShotMisfires(state, misfireChance)) return capLeft;
 
     if (def.coneHalfAngleDeg > 0) this._emitWeaponCone(e, w, def, dir, state);
-    else this._emitProjectileVolley(e, w, def, dir, tgt, isMissile, state, spec);
+    else this._emitProjectileVolley(e, w, def, dir, arcadeTarget || (tgt?.id != null ? tgt : null), isMissile, state, spec);
 
     // Gunner's Drum (`gunner_drum`) is emitted inside _emitProjectileVolley, beside the echo
     // precedent: exactly one extra central projectile per fifth discharge from this mount —
@@ -2304,14 +2332,20 @@ export const weapons = {
     }
     // Bullets compensate lateral shooter velocity so the aimed line remains the collision line.
     // Missiles keep full inertial launch; their guidance owns the post-launch correction.
-    const vel = isMissile
-      ? { x: cf * launchSpeed + e.vel.x, z: sf * launchSpeed + e.vel.z }
-      : launchVelocity(dir, launchSpeed, e.vel);
+    const seekTarget = isMissile && opts?.seekTargetId != null
+      ? state?.entities?.get?.(opts.seekTargetId) : null;
+    const pitch = launchPitch(e, muzzle, seekTarget || tgt, playerShot && freeAimPoint(state.input), launchSpeed, isMissile);
+    let vel;
+    if (isMissile) {
+      const horizontal = pitch == null ? launchSpeed : launchSpeed * Math.cos(pitch);
+      vel = { x: cf * horizontal + e.vel.x, z: sf * horizontal + e.vel.z };
+      if (pitch != null) vel.y = Math.sin(pitch) * launchSpeed + (e.vel.y || 0);
+    } else vel = aimTrueProjectileVelocity(dir, launchSpeed, e.vel, pitch);
 
     // Engagement range stays on maxDistance for AI, locks, and the targeting computer.
     // The body itself keeps a long flight budget so a shot can leave the frame, hit,
     // or bounce, and come back. The clock and the live cap are what retire it.
-    const worldSpeed = Math.hypot(vel.x, vel.z);
+    const worldSpeed = Math.hypot(vel.x, vel.z, vel.y || 0);
     const flight = projectileFlightPlan(range, worldSpeed);
     const ttl = flight.ttl;
 
@@ -2323,7 +2357,7 @@ export const weapons = {
       ownerId: e.id,
       weaponId: w.defId,
       kind: isMissile ? 'missile' : 'bullet',
-      spawnPos: { x: muzzle.x, z: muzzle.z },
+      spawnPos: pitch == null ? { x: muzzle.x, z: muzzle.z } : { x: muzzle.x, y: muzzle.y || 0, z: muzzle.z },
       maxDistance: range,
       flightDistance: flight.flightDistance,
     };
@@ -2351,9 +2385,6 @@ export const weapons = {
     }
     if (opts?.spec) appendProjectileStatuses(opts.spec, data.damagePacket.statuses);
     if (isMissile) {
-      const seekTarget = opts && opts.seekTargetId != null && state && state.entities
-        && typeof state.entities.get === 'function'
-        ? state.entities.get(opts.seekTargetId) : null;
       data.targetId = seekTarget ? seekTarget.id : (tgt ? tgt.id : null);
       data.targetGeneration = seekTarget
         ? targetIdentityGeneration(seekTarget)
@@ -2535,8 +2566,9 @@ export const weapons = {
         // readback. Queue the outgoing leg through the same continuation membrane a surface
         // ricochet uses — the entity mirror updates now, the real body turns next step.
         const outgoing = back ? { x: -incoming.x, z: -incoming.z }
-          : steerAfterBounce(reflectVelocity(incoming, normal), point, live.spec,
+          : steerAfterBounce(reflectShot(incoming, normal), point, live.spec,
             steer ? near(point) : null, live.runtime.visitedTargets);
+        if (back && incoming.y) outgoing.y = -incoming.y;
         queueProjectileContinuation(projectile, {
           velocity: outgoing,
           yaw: Math.atan2(outgoing.z, outgoing.x),
@@ -2670,6 +2702,7 @@ export const weapons = {
     const dir = (e.rot || 0) + Math.PI;
     const standoff = (e.radius || 6) + 6;
     const pos = { x: e.pos.x + Math.cos(dir) * standoff, z: e.pos.z + Math.sin(dir) * standoff };
+    if (e.pos.y) pos.y = e.pos.y;
     const now = state.simTime || 0;
     const isWell = def.deployKind === 'gravity_well';
     const mine = this.helpers.spawnEntity({
@@ -2873,7 +2906,7 @@ export const weapons = {
         const dead = !p || p.alive === false;
         const spawnPos = p && p.data && p.data.spawnPos ? p.data.spawnPos : null;
         const maxDist = p && p.data && Number.isFinite(p.data.maxDistance) ? p.data.maxDistance : Infinity;
-        const flown = p && spawnPos ? Math.hypot(p.pos.x - spawnPos.x, p.pos.z - spawnPos.z) : 0;
+        const flown = p && spawnPos ? projectileDisplacement(p.pos, spawnPos) : 0;
         if (dead || flown >= maxDist) {
           this._mortarLand(rec, state, now);
           // Range is the mortar's authored landing seam. Stop the shell here so physics cannot
@@ -3132,39 +3165,7 @@ export const weapons = {
       if (p.alive === false) { arc.phase = 'done'; continue; }
       const owner = this._entityGetter(p.ownerId != null ? p.ownerId : p.data.ownerId);
       if (!owner || owner.alive === false || !owner.pos) { arc.phase = 'done'; continue; }
-      if (arc.phase === 'out') {
-        const spawnPos = p.data.spawnPos;
-        const leg = Number(arc.legRange) || 0;
-        const flown = spawnPos ? Math.hypot(p.pos.x - spawnPos.x, p.pos.z - spawnPos.z) : 0;
-        if (flown >= leg) {
-          const dx = owner.pos.x - p.pos.x, dz = owner.pos.z - p.pos.z;
-          const dist = Math.hypot(dx, dz) || 1;
-          const speed = Math.hypot(p.vel.x, p.vel.z) || 1;
-          // The bolt is a Rapier-owned dynamic body and `bullet` kind gets no guided-velocity
-          // mirror, so a direct vel write dies in the next post-step readback — the return leg
-          // would never fly. Queue the redirect through the projectile continuation membrane
-          // the ricochet path uses: the entity mirror updates now, the real body turns at the
-          // start of the next physics step.
-          queueProjectileContinuation(p, {
-            velocity: { x: dx / dist * speed, z: dz / dist * speed },
-            yaw: Math.atan2(dz, dx),
-            tick: Number.isInteger(state.tick) ? state.tick : 0,
-          });
-          arc.phase = 'return';
-          arc.passX = owner.pos.x;
-          arc.passZ = owner.pos.z;
-          arc.dirX = dx / dist;
-          arc.dirZ = dz / dist;
-        }
-      } else if (arc.phase === 'return') {
-        const along = (p.pos.x - arc.passX) * arc.dirX + (p.pos.z - arc.passZ) * arc.dirZ;
-        if (along > (owner.radius || 0) + (p.radius || 0) + 1) {
-          // The arc is spent exactly once it has crossed back through the thrower: the bolt
-          // expires there — no lingering shot outlives its return.
-          arc.phase = 'done';
-          p.alive = false;
-        }
-      }
+      stepReturnArc(p, arc, owner, state.tick);
     }
   },
 
@@ -3200,7 +3201,8 @@ export const weapons = {
   // The socket moves with the hull, independent of gun bearing.
   _arcadeMountAngle(e, w, target, speed) {
     const origin = this._muzzle(e, w, e.rot);
-    return speed > 0 ? solveMountLead(origin, e.vel, target, speed) : bearingFrom(origin, target.pos, e.rot);
+    return speed > 0 ? solveMountLead(origin, e.vel, target, speed, false, isAirborne(e) || isAirborne(target))
+      : bearingFrom(origin, target.pos, e.rot);
   },
 
   // Approx gaussian spread (sum of two uniforms) in radians, from our own deterministic stream.
@@ -3277,19 +3279,15 @@ export const weapons = {
 
   // The round leaves the weapon socket. Aim, spread, and lead change the heading only.
   _muzzle(e, w, dir) {
-    if (w?.intrinsic) return discEmitter(e.pos, e.radius, Number.isFinite(dir) ? dir : e.rot || 0, w.slotIndex);
-    const origin = modelTruthShotOrigin(e, w);
-    if (origin) return { x: origin.x, z: origin.z, y: origin.y || 0 };
-    return {
-      x: e.pos.x,
-      z: e.pos.z,
-      y: 0,
-    };
+    const socket = w?.intrinsic
+      ? discEmitter(e.pos, e.radius, Number.isFinite(dir) ? dir : e.rot || 0, w.slotIndex)
+      : modelTruthShotOrigin(e, w);
+    return flightSocket(e, socket);
   },
 
   flashOrigin(e, w) {
-    const origin = modelTruthFlashOrigin(e, w) || this._muzzle(e, w, e.rot || 0);
-    return { x: origin.x, z: origin.z, y: origin.y };
+    const socket = modelTruthFlashOrigin(e, w);
+    return socket ? flightSocket(e, socket) : this._muzzle(e, w, e.rot || 0);
   },
 
   // Representative projectile speed of the player's primary weapon. Massline tether fire control
@@ -3892,11 +3890,12 @@ function splitFanRad(index, count) {
 
 function nudgeSpawnedAlongVelocity(body) {
   if (!body || !body.pos || !body.vel) return;
-  const speed = Math.hypot(body.vel.x || 0, body.vel.z || 0);
+  const speed = Math.hypot(body.vel.x || 0, body.vel.z || 0, body.vel.y || 0);
   if (!(speed > 0)) return;
   const pad = (body.radius || 0.7) + 0.05;
   body.pos.x += (body.vel.x / speed) * pad;
   body.pos.z += (body.vel.z / speed) * pad;
+  if (body.vel.y) body.pos.y = (body.pos.y || 0) + (body.vel.y / speed) * pad;
 }
 
 /** How far apart the two rounds of a RICOCHET leave the wall. */
@@ -3909,7 +3908,9 @@ function spawnSplitChildren(host, parent, spec, children, payload, turn = 0) {
   if (!helpers || typeof helpers.spawnEntity !== 'function' || !Array.isArray(children)) return;
   const vx = parent.vel && parent.vel.x || 0;
   const vz = parent.vel && parent.vel.z || 0;
-  const speed = Math.hypot(vx, vz) || 1;
+  const vy = parent.vel?.y || 0;
+  const speed = Math.hypot(vx, vz, vy) || 1;
+  const horizontal = vy ? Math.hypot(vx, vz) : speed;
   const heading = Math.atan2(vz, vx);
   const count = children.length;
   const pos = (payload && payload.pos) || parent.pos || { x: 0, z: 0 };
@@ -3921,7 +3922,8 @@ function spawnSplitChildren(host, parent, spec, children, payload, turn = 0) {
     const child = children[i];
     const scale = Number.isFinite(child.payloadScale) ? child.payloadScale : 0.55;
     const dir = heading + (turn || splitFanRad(i, count));
-    const vel = { x: Math.cos(dir) * speed, z: Math.sin(dir) * speed };
+    const vel = { x: Math.cos(dir) * horizontal, z: Math.sin(dir) * horizontal };
+    if (vy) vel.y = vy;
     const continued = projectileContinuationPlan(parent.data, pos, speed);
     const data = cloneProjectileDataScaled(parent.data, scale);
     data.spawnPos = continued.spawnPos;
@@ -3929,7 +3931,7 @@ function spawnSplitChildren(host, parent, spec, children, payload, turn = 0) {
     reserveProjectileCapacity(host.state, 1, parent);
     const spawned = helpers.spawnEntity({
       type: 'projectile',
-      pos: { x: pos.x, z: pos.z },
+      pos: { ...continued.spawnPos },
       vel,
       rot: dir,
       radius: parent.radius || 0.7,

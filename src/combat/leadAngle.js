@@ -6,10 +6,10 @@
 // With `inheritShooterVelocity` the shot carries the shooter's velocity: the intercept is solved in
 // the shooter's frame and the aim line points along the relative path (this replaces the old
 // two-pass distance iteration in enemy fire control).
-function leadTime(px, pz, rvx, rvz, ps) {
-  const a = rvx * rvx + rvz * rvz - ps * ps;
-  const b = 2 * (px * rvx + pz * rvz);
-  const c = px * px + pz * pz;
+function leadTime(px, pz, rvx, rvz, ps, py, rvy) {
+  const a = rvx * rvx + rvz * rvz + rvy * rvy - ps * ps;
+  const b = 2 * (px * rvx + pz * rvz + py * rvy);
+  const c = px * px + pz * pz + py * py;
   let t = 0;
   if (c > 1e-9) {
     if (Math.abs(a) < 1e-9) {
@@ -36,12 +36,18 @@ function solve(shooter, tgt, projSpeed, opts, out) {
   const tp = (tgt && tgt.pos) || { x: 0, z: 0 };
   const tv = (tgt && tgt.vel) || { x: 0, z: 0 };
   const px = tp.x - sp.x, pz = tp.z - sp.z;
+  // Socket offsets alone are cosmetic in overhead. A chase participant
+  // (or a mount explicitly solving in space) opts into the vertical axis.
+  const spatial = opts?.spatial || shooter?._chaseFlight || tgt?._chaseFlight;
   if (!Number.isFinite(projSpeed)) {
     if (out) { out.valid = false; out.timeS = 0; out.aimPoint = { x: tp.x, z: tp.z }; out.angle = Math.atan2(pz, px); }
+    if (out && spatial) out.aimPoint.y = tp.y || 0;
     return Math.atan2(pz, px);
   }
   const rvx = (tv.x || 0) - (sv.x || 0), rvz = (tv.z || 0) - (sv.z || 0);
-  const t = leadTime(px, pz, rvx, rvz, Math.max(1, projSpeed));
+  const py = spatial ? (tp.y || 0) - (sp.y || 0) : 0;
+  const rvy = spatial ? (tv.y || 0) - (sv.y || 0) : 0;
+  const t = leadTime(px, pz, rvx, rvz, Math.max(1, projSpeed), py, rvy);
   const maxTimeS = opts && Number.isFinite(opts.maxTimeS) ? opts.maxTimeS : Infinity;
   const valid = t > 0 && t <= maxTimeS;
   const useT = valid ? t : 0;
@@ -50,6 +56,7 @@ function solve(shooter, tgt, projSpeed, opts, out) {
   const aimz = pz + (inherit ? rvz : tv.z) * useT;
   const angle = Math.atan2(aimz, aimx);
   if (out) { out.valid = valid; out.timeS = useT; out.aimPoint = { x: sp.x + aimx, z: sp.z + aimz }; out.angle = angle; }
+  if (out && spatial) out.aimPoint.y = (tp.y || 0) + (inherit ? rvy : tv.y || 0) * useT;
   return angle;
 }
 

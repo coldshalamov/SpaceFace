@@ -12,10 +12,27 @@ import {
 import { queueProjectileContinuation } from '../core/physicsAuthority.js';
 import { selectTargets } from './attackTargeting.js';
 import { tryBounce } from './attackPropagation.js';
+import { turnProjectileToward } from './projectileFlight.js';
 import { observeProjectileReflection } from './stuntProjectileEvidence.js';
 import { wrapAngleAtan2 } from '../core/math.js';
 
 const DEG = Math.PI / 180;
+
+export function reflectShot(velocity, normal) {
+  if (!normal?.y) {
+    const result = reflectVelocity(velocity, normal);
+    if (velocity.y) result.y = velocity.y;
+    return result;
+  }
+  const { x, y, z } = normal;
+  const vy = velocity.y || 0;
+  const twice = 2 * (velocity.x * x + vy * y + velocity.z * z) / (x * x + y * y + z * z);
+  return {
+    x: quantizeSurface(velocity.x - twice * x),
+    y: quantizeSurface(vy - twice * y),
+    z: quantizeSurface(velocity.z - twice * z),
+  };
+}
 
 function headingOf(velocity) {
   return Math.atan2(velocity.z, velocity.x);
@@ -42,7 +59,8 @@ function inCone(origin, heading, candidate, halfConeRad) {
 export function steerAfterBounce(velocity, point, spec, hostiles, visited) {
   const steer = spec && spec.trajectory && spec.trajectory.afterBounceSteer;
   if (!steer || !(steer.coneDeg > 0) || !(steer.maxTurnDeg > 0)) return velocity;
-  const speed = speedOf(velocity);
+  const spatial = velocity.y != null;
+  const speed = spatial ? Math.hypot(velocity.x, velocity.y, velocity.z) : speedOf(velocity);
   if (!(speed > 0)) return velocity;
   const heading = headingOf(velocity);
   const halfCone = (steer.coneDeg * DEG) / 2;
@@ -51,7 +69,8 @@ export function steerAfterBounce(velocity, point, spec, hostiles, visited) {
   const inFront = [];
   for (let i = 0; i < list.length; i++) {
     const candidate = list[i];
-    if (inCone(origin, heading, candidate, halfCone)) inFront.push(candidate);
+    if (spatial ? candidate?.pos && turnProjectileToward(velocity, point, candidate.pos, halfCone, halfCone)
+      : inCone(origin, heading, candidate, halfCone)) inFront.push(candidate);
   }
   const chosen = selectTargets(inFront, {
     count: 1,
@@ -59,6 +78,10 @@ export function steerAfterBounce(velocity, point, spec, hostiles, visited) {
     visited,
   })[0];
   if (!chosen || !chosen.pos) return velocity;
+  if (spatial) {
+    const next = turnProjectileToward(velocity, point, chosen.pos, halfCone, steer.maxTurnDeg * DEG);
+    return { x: quantizeSurface(next.x * speed), y: quantizeSurface(next.y * speed), z: quantizeSurface(next.z * speed) };
+  }
   const desired = Math.atan2(chosen.pos.z - origin.z, chosen.pos.x - origin.x);
   let delta = wrapAngleAtan2(desired - heading);
   const maxTurn = steer.maxTurnDeg * DEG;
@@ -113,14 +136,19 @@ export function resolveRicochet(runtime, spec, receipt, body, options = {}) {
     x: receipt.velocity.x - surfaceVelocity.x,
     z: receipt.velocity.z - surfaceVelocity.z,
   };
-  const reflected = reflectVelocity(relative, receipt.normal);
+  const normal = options.normal?.y != null ? options.normal : receipt.normal;
+  if (body?.vel?.y || normal.y || receipt.velocity.y) {
+    relative.y = (receipt.velocity.y ?? body?.vel?.y ?? 0) - (surfaceVelocity.y || 0);
+  }
+  const reflected = reflectShot(relative, normal);
   const preSteer = {
     x: quantizeSurface(reflected.x + surfaceVelocity.x),
     z: quantizeSurface(reflected.z + surfaceVelocity.z),
   };
+  if (reflected.y != null) preSteer.y = quantizeSurface(reflected.y + (surfaceVelocity.y || 0));
   const outgoing = steerAfterBounce(
     preSteer,
-    receipt.point,
+    options.point?.y != null ? options.point : receipt.point,
     spec,
     // Resolve the live neighborhood only after a valid reflection spends its bounce.
     typeof options.hostiles === 'function' ? options.hostiles(body.pos) : options.hostiles,
