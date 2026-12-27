@@ -45,7 +45,7 @@
 import { clamp01, finite } from './math.js';
 
 export const RENDER_TABLE_MAGIC = 0x52544232; // 'RTB2'
-export const RENDER_TABLE_VERSION = 11;
+export const RENDER_TABLE_VERSION = 12;
 export const RENDER_TABLE_SLOTS = 8;
 const HISTORY_TICKS = 4;
 // Doors open with a few hundred actors. The live overflow handshake grows rows
@@ -230,9 +230,12 @@ const S_ACQUISITION_REV = S_ACQUISITION_LENGTH + 1;
 const S_ACQUISITION_SRC = S_ACQUISITION_REV + 1;
 const S_RATE = S_ACQUISITION_SRC + 1;
 const S_DEADLINE_MS = S_RATE + 1;
-const S_BYTES = S_DEADLINE_MS + 1;
+const S_EFFECT_LENGTH = S_DEADLINE_MS + 1;
+const S_BYTES = S_EFFECT_LENGTH + 1;
+export const RENDER_EFFECT_CAPACITY = 3584; // 1660 Brood, 1683 ordnance, 43 scores, 4 ram and flags
 const BLOB_BYTES = 4096;
-const SLOT_HEADER_F64 = S_BYTES + BLOB_BYTES * 2 / 8;
+const EFFECT_BASE = S_BYTES + BLOB_BYTES * 2 / 8;
+const SLOT_HEADER_F64 = EFFECT_BASE + RENDER_EFFECT_CAPACITY;
 
 const BEAMS_F64 = RENDER_BEAM_CAPACITY * RENDER_BEAM_STRIDE;
 const TETHER_F64 = RENDER_TETHER_CAPACITY * RENDER_TETHER_STRIDE;
@@ -411,6 +414,7 @@ export function createRenderTableWriter(descriptor, options = {}) {
     groupViews.push({
       recipe: new Uint8Array(table.buffer, offset, BLOB_BYTES),
       acquisition: new Uint8Array(table.buffer, offset + BLOB_BYTES, BLOB_BYTES),
+      effects: slots.subarray(s * stride + EFFECT_BASE, s * stride + SLOT_HEADER_F64),
       beams: { beams: slots.subarray(at, at + table.beamsF64), beamCapacity: table.beamCapacity },
       tether: {
         attachments: slots.subarray(at + table.beamsF64, at + table.beamsF64 + table.tetherF64),
@@ -728,6 +732,7 @@ export function createRenderTableWriter(descriptor, options = {}) {
         const views = groupViews[slot];
         const recipe = actors.playerRecipe();
         const acquisition = options.acquisition?.(state, views);
+        slots[base + S_EFFECT_LENGTH] = options.effects?.(state, views.effects) || 0;
         for (let k = 0; k < COMBAT_FIELDS.length; k++) slots[base + S_COMBAT + k] = combat[COMBAT_FIELDS[k]];
         slots[base + S_RECIPE_KEY] = recipe?.playerRecipeKey ?? 0;
         slots[base + S_RECIPE_LENGTH] = recipe?.playerRecipeBytes.length ?? 0;
@@ -863,6 +868,7 @@ function createSlotCopy() {
     player: {}, unacked: 0, omittedCount: 0, requiredDurableSequence: 0, ringSeq: 0,
     combat: null, frame: { layout: ACTOR_ROW, adventureSceneRevision: 0 },
     acquisition: new Uint8Array(BLOB_BYTES),
+    effects: new Float64Array(0),
     rows: new Float64Array(64 * RENDER_ROW_STRIDE),
     beamCount: 0,
     tetherCount: 0,
@@ -1017,6 +1023,8 @@ export function createRenderTableReader(descriptor, options = {}) {
       if (size) {
         frame.acquisitionBytes.set(new Uint8Array(slots.buffer, bytes + BLOB_BYTES, size));
       }
+      frame.effectCount = Math.min(RENDER_EFFECT_CAPACITY, Math.max(0, slots[base + S_EFFECT_LENGTH] | 0));
+      frame.effects = entry.effects = copyGroup(entry.effects, slots, base + EFFECT_BASE, frame.effectCount);
       frame.acquisitionRevision = slots[base + S_ACQUISITION_REV];
       frame.acquisitionSourceGeneration = slots[base + S_ACQUISITION_SRC];
       entry.combat = frame;
