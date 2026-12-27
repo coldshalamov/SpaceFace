@@ -15940,7 +15940,10 @@ function compileHullBindings(record, entries, flightLayout) {
     }
     const row = {
       name, isMesh: mesh, tags, socket, destinations: [],
-      lod: mesh && tags.lod || null, mount: tags.mount || null,
+      // A quantized drive, shield or gate can have a tagged transform
+      // parent as well as a tagged mesh. Both start hidden on lower tiers
+      // and must switch together. Flat plans have no such parent.
+      lod: (mesh || (!direct && source.children?.length)) && tags.lod || null, mount: tags.mount || null,
       visible: !tags.lod || tags.lod === 'lod0',
       dedicated: mesh && requiresPerShipMesh({ material, tags }),
       pool: !direct && canPoolRenderPackageShipMesh(source, tags, false),
@@ -16969,7 +16972,10 @@ function registerBinding(object, tags, bindings) {
   if (tags.decal && object.isMesh) bindings.decals.push(object);
   if (tags.motionGroup) bindings.motionGroups.push(object);
   if (tags.mount && bindings.mounts[tags.mount]) bindings.mounts[tags.mount].push(object);
-  if (renderable && tags.lod && bindings.lod[tags.lod]) bindings.lod[tags.lod].push(object);
+  // Match compileHullBindings for uncached package trees. Register the
+  // parent only for visibility, never as a second lamp or damage part.
+  const tierParent = object.userData?.spacefaceRenderPackageDirect && object.children?.length;
+  if ((renderable || tierParent) && tags.lod && bindings.lod[tags.lod]) bindings.lod[tags.lod].push(object);
   if (renderable && isLodDynamicDetail(tags)) bindings.lodDynamicDetails.push(object);
 }
 
