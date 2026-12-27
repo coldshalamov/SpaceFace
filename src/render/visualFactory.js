@@ -2789,6 +2789,9 @@ function buildAsteroid(e, ownedRockSurface) {
       ? opticCellBodyMaterial(opticKind, variantIdx)
       : astMaterial(typeId, def, tint, variantIdx, substance, envMaterial, ownedRockSurface, isChunk));
   mesh.scale.setScalar(R);
+  // The two matching pairs turn opposite faces to the pilot. Flip about
+  // the radial shaft so both ground cheeks still meet their neighbours.
+  if (millstone >= 0 && (e.data.millHalf === 3 || e.data.millHalf === 4)) mesh.rotation.x = Math.PI;
   // GR-2: large asteroids are shadow receivers (and casters).
   mesh.castShadow = true;
   mesh.receiveShadow = true;

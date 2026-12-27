@@ -1,105 +1,140 @@
 import * as THREE from 'three';
-import { ROCK_SURFACE_TEXTURE_REPEAT } from './rockSurfaceLibrary.js';
 
-// Six pieces of a rotating mill. The chipped crowns keep their original
-// bedding. Only the nip, abraded by the neighbouring stone, has worn true.
-// Local +X faces away from the hub. Slots five and zero flank the open cut.
+// The open cut lies between 5 and 0. The two centre pairs are mounted
+// opposite ways up, exposing the other face of each split. Local +X is
+// outboard. The contact normal to the next wheel is (-.471, 0, ±.882).
 const order = [0, 1, 2, 1, 2, 3];
 export function millstoneFor(data) {
   return data?.millId === 'ceres_the_mill' && Number.isInteger(data.millHalf)
     ? order[data.millHalf] ?? -1 : -1;
 }
 
-// Linear scan multipliers followed by the rock shader's packed vertex
-// channels (occlusion, roughness, metalness, normal strength).
-const graphite = [.43,.51,.62, .84,.85,.04,1.17];
-const silt = [.86,.67,.51, .94,.96,.02,.85];
-const basalt = [.67,.72,.79, .96,.87,.02,1.12];
-const chalk = [1.47,1.38,1.18, 1,.84,.01,.74];
-const cut = [.22,.19,.17, .52,.97,.03,1.36];
-const iron = [1.36,1.17,.99, .99,.41,.55,.38];
-const polish = [1.74,1.76,1.81, 1,.32,.44,.26];
-const ochre = [1.48,.62,.23, .92,.66,.26,.71];
-const witness = [2.35,2.21,1.68, 1,.72,.03,.52];
-const crowns = [
-  // Height, fall along X/Z, buried ledge, exposed matrix.
-  [.84, .29, -.09, graphite, chalk],
-  [.48, -.08, .13, silt, graphite],
-  [.93, -.24, -.18, basalt, silt],
-  [.62, .03, .25, chalk, basalt],
+// Ridge height, keel depth, dip, direction of the main break, height of the
+// displaced bed and which cheek is exposed at the entrance. The weight of a
+// slab and the direction of its layers needn't follow the axis of the mill.
+const stones = [
+  { high:.82, low:.59, dip:.51, axis: .85, bed:-.23, entry:-1, color:[1.02,.90,.72] }, // split limestone
+  { high:.54, low:.88, dip:-.37, axis:2.51, bed:.14, entry:0, color:[.52,.57,.64] }, // slate wedge
+  { high:.91, low:.46, dip:.24, axis:-.61, bed:-.09, entry:0, color:[1.16,.74,.48] }, // ironstone
+  { high:.61, low:.75, dip:-.65, axis:1.72, bed:.21, entry:1, color:[.76,.74,.65] }, // sheared chalk
 ];
-
-// Radius, height, exposed surface running UP to this course. The ground
-// lips are the two one-radius courses. Keep the ash below the bright edge.
-const courses = [
-  [.26,-.63], [.58,-.53,graphite], [.82,-.37,basalt], [.92,-.21,0],
-  [.91,-.134,cut], [.975,-.104,ochre], [1,-.068,iron], [1,-.045,polish],
-  [.974,-.025,cut], [.976,.036,graphite], [1,.055,iron], [1,.091,polish],
-  [.952,.116,ochre], [.91,.173,cut], [.88,.33,0], [.73,.41,1],
-  [.68,.49,0], [.42,.588,1], [.17,.64,1],
-];
-const N = 18;
+const N = 24;
+const levels = [-.95,-.79,-.61,-.435,-.26,-.14,-.056,0,.079,.18,.36,.54,.72,.92];
+const clip = value => Math.max(0, Math.min(1, value));
+const mix = (a, b, t) => a + (b - a) * t;
 
 export function buildMillstone(shape) {
-  const [height, fallX, fallZ, lower, upper] = crowns[shape];
-  const side = shape === 0 ? -1 : shape === 3 ? 1 : 0;
+  const { high, low, dip, axis, bed, entry, color } = stones[shape];
+  const ca = Math.cos(axis), sa = Math.sin(axis);
+  const points = [];
+  function sample(i, level, j) {
+    // Stagger the vertices of the two broken caps. Preserve one complete
+    // outline at radius 1 so the native 85 m disc matches even a torn cheek.
+    const t = (i + (j % 2) * .43) * Math.PI * 2 / N;
+    const c = Math.cos(t), s = Math.sin(t);
+    const pressure = -.471*c + .882*Math.abs(s);
+    const nip = entry*s > 0 ? 0 : clip((pressure - .37) * 2.1);
+    const rake = .067*Math.sin(t*4 + axis) + .04*Math.cos(t*7 - axis);
+    const chip = Math.sin(i*7.23 + axis*5.34 + j*2.74) * Math.cos(t*3 - j*1.25);
+    const up = level > 0;
+    const distance = Math.abs(level);
+    const free = clip(distance*3);
+    const r = Math.sqrt(1 - level*level);
+    const along = r * (c*ca + s*sa);
+    const across = r * (s*ca - c*sa);
+    // A ragged slip cuts the crown in two. On the underside a different
+    // fracture takes a whole corner with it, leaving a projecting heel.
+    const split = along + (up ? .26 : -.24) + .16*across + .05*chip;
+    const gap = clip(1 - Math.abs(split)*6);
+    const shear = clip(split * 5 + .5);
+    const tear = clip(((up ? across : -along) + .21*level - .27)*2.7);
+    const lobe = up ? .32*tear + .17*gap : .24*tear + .11*gap;
+    const edge = clip(1 - distance * 6) * nip;
+    const broken = r * (1 + free*(rake + .063*chip - lobe));
+    const nick = nip * clip(.55 + .8*chip + .31*Math.cos(5*t + axis));
+    const gouge = distance > 0 && distance < .1 ? .049*nick : 0;
+    const radius = Math.min(1, mix(broken, 1 - .06*distance, edge)) - gouge;
+    const lean = distance*distance * (up ? .24 : -.31);
+    const x = radius*c + lean*ca, z = radius*s + lean*sa;
+    const limit = Math.max(1, Math.hypot(x,z));
+    const strike = (up ? across : -along) * .32 + (shear - .5)*.22;
+    const thickness = (up ? high : low) + strike - .25*gap - .16*tear + .075*chip;
+    // A crushed seam only at a neighbour, not a metal belt around a rock.
+    const roll = (.14*along + .10*across + rake + .03*chip) * (1 - .82*nip) * r;
+    const h = level * Math.max(.30, thickness) + roll;
+    const abrasion = nip * clip((.18 - distance + .089*chip)*10);
+    const polished = abrasion * clip((.038 - Math.abs(level - .053*chip))*23 + .48);
+    const rust = (abrasion - polished) * clip(.55 + .9*chip + .5*s);
+    // Rejoin the dipping bed with a deliberate offset across the slip.
+    // The pale quartz line frays into dark powder in the crevice.
+    const strata = h + dip*across - bed + .23*(shear - .5) + .043*chip;
+    const shelf = clip(.5 - strata*4);
+    const quartz = clip(1 - Math.abs(strata)*7.5) * (1 - .60*gap);
+    const vein = clip(1 - Math.abs(strata + .16)*8);
+    const fault = gap * (.58 + .42*free);
+    const shadow = (1 - .74*fault) * (1 - .60*vein) * (1 + .19*chip) * (1 - 12*gouge);
+    const mark = entry*s > .50 && c < -.10 && level > .08 && level < .5 ? 1 : 0;
+    const pale = 1.28*quartz + mark*clip(.95 - .65*chip) + 1.09*polished;
+    const rock = (1 - .46*shelf) * (1 - .64*abrasion);
+    points.push({
+      x:x/limit, y:h, z:z/limit,
+      color: [
+        (color[0]*rock + 1.34*pale + 1.69*rust)*shadow,
+        (color[1]*rock + 1.24*pale + .64*rust)*shadow,
+        (color[2]*rock + 1.06*pale + .24*rust)*shadow,
+      ],
+      pbr: [.98 - .49*fault - .19*vein, .91 - .59*polished - .095*quartz,
+        .02 + .56*polished + .22*rust, 1.13 + .34*fault - .69*polished - .34*quartz],
+    });
+  }
+  for (let j = 0; j < levels.length; j++) {
+    for (let i = 0; i < N; i++) sample(i, levels[j], j);
+  }
+  const base = points.length;
+  sample(0, -1, 0);
+  sample(0, 1, 0);
+
+  // Project the rock scan on the dominant plane of each facet. Split the
+  // index at real changes of projection, never stretch one strip over a
+  // pole. The six sets of indices also give hard lips to the steep breaks.
   const positions = [], uv = [], colors = [], pbr = [], indices = [];
-  // Displace the cap as a single split slab, preserving a continuous rim at
-  // the equator. One deep shear runs across the top and out through the flank.
-  function point(i, ring) {
-    const [r, y] = courses[ring];
-    const t = i * Math.PI * 2 / N;
-    const x = Math.cos(t), z = Math.sin(t), phase = shape * 1.67;
-    const distance = Math.abs((x * Math.cos(phase) + z * Math.sin(phase)) * r + .14);
-    const breakage = Math.max(0, 1 - distance * 4.8);
-    const crag = .083 * Math.sin(3*t + phase) + .064 * Math.sin(7*t + phase * 3);
-    const natural = Math.min(1, Math.max(0, (Math.abs(y) - .115) * 5));
-    const radius = Math.min(1, r * (1 + natural * (crag - .22 * breakage)));
-    const slope = y > 0 ? height - .64 + r * (fallX*x + fallZ*z) : .07 * z;
-    const h = y + natural * Math.abs(y) / .64 * (slope + crag - .19 * breakage * Math.sign(y));
-    return { x: radius*x, z: radius*z, h, shade: 1 + natural * (crag - .72*breakage) };
-  }
-  function corner(p, u, v, coat) {
-    positions.push(p.x, p.h, p.z);
-    uv.push(u, v);
-    colors.push(coat[0]*p.shade, coat[1]*p.shade, coat[2]*p.shade);
-    pbr.push(coat[3], coat[4], coat[5], coat[6]);
-  }
-  const rings = courses.map((_, j) => Array.from({length:N}, (_, i) => point(i, j)));
-  // Duplicate only the lips between courses. Unroll each belt once with
-  // five full repeats so the two ends meet on the same scan texel.
-  let v = 0;
-  for (let j = 1; j < rings.length; j++) {
-    const offset = positions.length / 3;
-    const [r, y, stock] = courses[j];
-    const [lastR, lastY] = courses[j-1];
-    const nextV = v + .64 * Math.hypot(r - lastR, y - lastY);
-    for (let i = 0; i <= N; i++) {
-      const a = rings[j-1][i%N], b = rings[j][i%N];
-      const u = 5 * i / (N * ROCK_SURFACE_TEXTURE_REPEAT);
-      // The safe cheeks were lime-washed across the upper shelf. Leave a
-      // broken ochre witness under the pale fleck, absent on grinding faces.
-      const entry = side * b.z > .33 && b.x < 0 && j >= 14 && j <= 16;
-      const coat = entry ? j === 14 ? ochre : witness : stock === 0 ? lower : stock === 1 ? upper : stock;
-      corner(a, u, v, coat);
-      corner(b, u, nextV, coat);
-      if (i < N) {
-        const k = offset + i * 2;
-        indices.push(k,k+1,k+2, k+2,k+1,k+3);
-      }
+  const used = new Uint16Array(points.length * 6);
+  function corner(id, plane) {
+    const k = 6*id + plane;
+    if (!used[k]) {
+      const p = points[id];
+      positions.push(p.x, p.y, p.z);
+      colors.push(...p.color);
+      pbr.push(...p.pbr);
+      const u = plane < 2 ? -p.z : p.x;
+      const v = plane === 2 || plane === 3 ? -p.z : p.y;
+      uv.push((plane % 2 ? -u : u)*.96 + axis, v*.96 + bed);
+      used[k] = positions.length / 3;
     }
-    v = nextV;
+    indices.push(used[k] - 1);
   }
-  for (const top of [false, true]) {
-    const ring = top ? rings.at(-1) : rings[0];
-    const first = positions.length / 3;
-    const coat = top ? upper : graphite;
-    corner({x:0, h:top ? height - .09 : -.61, z:0, shade:.58}, .5,.5,coat);
-    for (let i = 0; i < N; i++) {
-      const p = ring[i];
-      corner(p, .5 + p.x*.65, .5 + p.z*.65, coat);
-      const a = first + 1 + i, b = first + 1 + (i+1)%N;
-      indices.push(first, top ? b : a, top ? a : b);
+  function facet(a, b, c) {
+    const p = points[a], q = points[b], r = points[c];
+    const ux = q.x-p.x, uy = q.y-p.y, uz = q.z-p.z;
+    const vx = r.x-p.x, vy = r.y-p.y, vz = r.z-p.z;
+    const x = uy*vz - uz*vy, y = uz*vx - ux*vz, z = ux*vy - uy*vx;
+    const plane = Math.abs(y) > Math.max(Math.abs(x),Math.abs(z)) ? y > 0 ? 2 : 3
+      : Math.abs(x) > Math.abs(z) ? x > 0 ? 0 : 1 : z > 0 ? 4 : 5;
+    corner(a, plane); corner(b, plane); corner(c, plane);
+  }
+  for (let i = 0; i < N; i++) {
+    const next = (i + 1) % N;
+    facet(base, i, next);
+    facet(base + 1, base - N + next, base - N + i);
+    for (let j = 0; j < levels.length - 1; j++) {
+      const a = j*N+i, b = j*N+next;
+      if (j % 2) {
+        facet(a, a+N, b+N);
+        facet(a, b+N, b);
+      } else {
+        facet(a, a+N, b);
+        facet(b, a+N, b+N);
+      }
     }
   }
   const geometry = new THREE.BufferGeometry();

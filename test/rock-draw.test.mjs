@@ -43,8 +43,9 @@ test('Ceres millstones stay seated on the rotating pinch rim and reuse the rock 
     assert.equal(mesh.material.map, ordinary.map);
     assert.equal(mesh.material.normalMap, ordinary.normalMap);
     assert.equal(mesh.material.roughnessMap, ordinary.roughnessMap);
-    assert.ok(g.index.count / 3 <= 720);
+    assert.ok(g.index.count / 3 <= 684);
     const { position, sfGeologyPbr } = g.attributes;
+    assert.ok(position.count <= 722);
     const rim = [], crown = [];
     for (let v = 0; v < position.count; v++) {
       const radius = Math.hypot(position.getX(v), position.getZ(v));
@@ -53,6 +54,8 @@ test('Ceres millstones stay seated on the rotating pinch rim and reuse the rock 
       if (position.getY(v) > .34) crown.push(sfGeologyPbr.getY(v));
     }
     assert.ok(rim.length && crown.length && Math.min(...rim) < Math.min(...crown));
+    assert.ok(Math.max(...rim) - Math.min(...rim) > .4, 'only contact faces are ground smooth');
+    assert.equal(mesh.rotation.x, i === 3 || i === 4 ? Math.PI : 0, 'each repeated core exposes its opposite face');
   }
   assert.equal(new Set(bodies).size, 4);
   assert.notEqual(bodies[0], bodies.at(-1));
