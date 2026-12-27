@@ -52,6 +52,7 @@ import { hash32 } from '../core/rng.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { isPlainObject } from '../core/jsonTree.js';
 import { numberOr } from '../core/math.js';
+import { fallbackKillPose } from '../combat/combatEventPosition.js';
 
 const intOr = (v, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n | 0 : d; };
 const str = (v, d = '') => (typeof v === 'string' && v ? v : d);
@@ -954,7 +955,10 @@ export function createTallyho() {
       quarry.alive = false; // core-less fixtures have no entity:kill listener
       this.bus?.emit('entity:killed', {
         id: quarry.id, killerId: gun.id, type: quarry.type,
-        pos: { x: numberOr(quarry.pos && quarry.pos.x), z: numberOr(quarry.pos && quarry.pos.z) },
+        ...fallbackKillPose({
+          pos: { x: numberOr(quarry.pos?.x), y: quarry.pos?.y, z: numberOr(quarry.pos?.z) },
+          vel: quarry.vel,
+        }),
         factionId: quarry.factionId ?? null,
         victimClass: quarry.data?.shipClass || quarry.type,
         targetHostileToPlayer: true,

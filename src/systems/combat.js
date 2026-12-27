@@ -3,6 +3,7 @@
 // player respawn, and enemy spawn builders. Consumes projectile:hit from physics (ARCHITECTURE §2.3
 // step 8, §4.4). Single source of health mutation for ships/stations/drones.
 import { HAUL_BALL_TAG, HAUL_THROW_TAG, KillCause, KillSurface } from '../combat/killCausality.js';
+import { combatEventPosition } from '../combat/combatEventPosition.js';
 import { removeCargo } from './cargo.js';
 import { STATION_PART_DEFS } from '../data/stationLife.js';
 import { sellableCargoQuantity } from './cargoReservations.js';
@@ -106,12 +107,6 @@ function chargeCellData(entity) {
     || !Number.isFinite(cell.collectAfter) || cell.collectAfter < 0
     || !Number.isFinite(entity.data.despawnAt) || entity.data.despawnAt < 0) return null;
   return cell;
-}
-
-function combatEventPosition(pos) {
-  return Number.isFinite(pos.y) && pos.y !== 0
-    ? { x: pos.x, y: pos.y, z: pos.z }
-    : { x: pos.x, z: pos.z };
 }
 
 function chargeCellDropPos(state, player, pos) {
@@ -245,7 +240,7 @@ export function buildKillPresentationReceipt(state, target, killerId, lethal = {
     ? (collision.slingshot ? KillCause.BODY_COLLISION : collisionCause(surface))
     : weaponKillCause(lethal, packet);
   const position = freezeKillPoint(
-    collision && collision.position || hit && hit.pos || target && target.pos,
+    collision && collision.position || lethal?.hitPos || hit && hit.pos || target && target.pos,
     target?.pos?.y,
   );
   const direction = freezeKillDirection(

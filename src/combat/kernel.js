@@ -1,6 +1,7 @@
 import { createActionService } from './actions.js';
 import { attachmentBindsOccupant, createAttachmentService } from './attachments.js';
 import { createDamageRouter } from './damage.js';
+import { combatEventPosition, fallbackKillPose } from './combatEventPosition.js';
 import { cloneData, combatantRuntimeForEntity, createCombatCatalog, ensureCombatant, ensureCombatState, entityKey, markCombatEnvironment, removeCombatantRuntime, resolveCombatProfile, syncCombatantBounds } from './runtime.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { isSimStepProfilerEnabled } from '../core/simStepProfiler.js';
@@ -119,7 +120,7 @@ export function createCombatKernel(ctx, options = {}) {
         target.alive = false;
         // Same law-relevant shape as combat.kill's emit: the collision partner is the impactor
         // law must never let occlude the kill it caused.
-        if (bus) bus.emit('entity:killed', { id: target.id, killerId, type: target.type, pos: { x: target.pos.x, z: target.pos.z },
+        if (bus) bus.emit('entity:killed', { id: target.id, killerId, type: target.type, ...fallbackKillPose(target, lethal?.hitPos),
           ...(lethal?.hitTick == null ? null : { tick: lethal.hitTick, simTime: lethal.hitSimTime }),
           ...(lethal?.shattered === true ? { shattered: true } : {}),
           impactorId: lethal?.packet?.source?.collisionPresentation?.otherId ?? null });
@@ -421,7 +422,9 @@ export function createCombatKernel(ctx, options = {}) {
 
   function presentHeldHit(target, payload, contactTick) {
     if (!bus) return false;
-    const position = payload.packet?.hit?.pos || { x: target.pos.x, z: target.pos.z };
+    const hit = payload.packet?.hit?.pos;
+    const position = hit && (Number.isFinite(hit.y) || !target.pos.y)
+      ? hit : combatEventPosition(hit || target.pos, target.pos.y);
     const id = 'combat.impact.generic';
     bus.emit('presentation:vfxCue', { id, position, sourceId: payload.attackerId, targetId: target.id,
       tick: contactTick, material: 'metal', particles: 4, lights: 1 });

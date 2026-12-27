@@ -1,4 +1,5 @@
 import { clamp01, clamp } from '../core/math.js';
+import { fallbackKillPose } from './combatEventPosition.js';
 import { isCeresWorkfleetHardware } from '../data/ceresWorkfleetIdentity.js';
 import { haulTakesNoDamage } from '../data/haul.js';
 import { heldBodyGripFactor } from './heldBodyGrip.js';
@@ -885,9 +886,13 @@ export function createDamageRouter(context, statusService, options = {}) {
     }
 
     if (before.hull > 0 && target.hull <= 0) {
+      // The normalized packet stays planar. Only retain a separate witness
+      // when the breach or the dying hull is off the gameplay plane.
+      const breach = Number.isFinite(hitPos?.y) && (hitPos.y !== 0 || target.pos?.y) ? hitPos : null;
       if (onKill) onKill(target, result.attackerId, {
         origin,
         packet,
+        ...(breach ? { hitPos: breach } : null),
         result,
         factionLawful,
         targetHostileToPlayer,
@@ -897,7 +902,7 @@ export function createDamageRouter(context, statusService, options = {}) {
         // so presentation can draw the ice burst without the warm ship-death explosion.
         shattered: packet?.source?.shattered === true,
       });
-      else fallbackKill(target, result.attackerId, packet);
+      else fallbackKill(target, result.attackerId, packet, breach);
     }
     return result;
   }
@@ -1017,13 +1022,13 @@ export function createDamageRouter(context, statusService, options = {}) {
     }
   }
 
-  function fallbackKill(target, killerId, packet) {
+  function fallbackKill(target, killerId, packet, hitPos) {
     target.alive = false;
     if (bus) bus.emit('entity:killed', {
       id: target.id,
       killerId,
       type: target.type,
-      pos: { x: target.pos.x, z: target.pos.z },
+      ...fallbackKillPose(target, hitPos),
       factionId: target.factionId || null,
       victimClass: target.data && target.data.shipClass || target.type,
       ...(packet?.source?.shattered === true ? { shattered: true } : {}),
