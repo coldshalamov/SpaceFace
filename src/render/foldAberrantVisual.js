@@ -976,6 +976,19 @@ const EDGE_TABLE = buildEdgeTable();
 function layoutFold(view, entity) {
   const fold = entity.data && entity.data.foldAberrant;
   const phase = fold && Number.isFinite(fold.phase) ? fold.phase : 0;
+  const tel = fold && fold.telegraph;
+  const recover = !!tel?.recover;
+  // Held poses can still change their warnings. Only the cage depends solely
+  // on phase and recovery, so keep its instance buffers clean between changes.
+  if (view.phase !== phase || view.recover !== recover) {
+    layoutCage(view, phase, recover);
+    view.phase = phase;
+    view.recover = recover;
+  }
+  layoutWarnings(view, entity, tel);
+}
+
+function layoutCage(view, phase, recover) {
   const scale = view.scar ? SCAR_VIS : VIS;
   const tScale = view.scar ? SCAR_THICK_SCALE : 1;
   const buf = view.buf;
@@ -998,7 +1011,6 @@ function layoutFold(view, entity) {
   }
   const mean = radiusSum / 16;
   const crossing = (radii[0] - radii[8]) * (radii[0] - radii[8]) < 1e-8;
-  const recover = !!(fold && fold.telegraph && fold.telegraph.recover);
 
   // Mid-bright cyan-teal outer cage (clearly above space, subordinate to white inner square),
   // with strong albedo + emissive value step separating active/Scar from dimmed Recover.
@@ -1245,8 +1257,15 @@ function layoutFold(view, entity) {
     view.corePedestal.visible = false;
   }
 
-  // Telegraphs & scar dial
-  const tel = fold && fold.telegraph;
+  view.heading.visible = !view.scar && !recover;
+  if (view.heading.visible) {
+    const hScale = Math.min(1, Math.max(0.6, (minHalf - 2.9) / 12.6));
+    view.heading.position.set(0, Math.max(0.95, coreY - 0.45), 0);
+    view.heading.scale.setScalar(hScale);
+  }
+}
+
+function layoutWarnings(view, entity, tel) {
   const ox = entity.pos ? entity.pos.x : 0;
   const oz = entity.pos ? entity.pos.z : 0;
 
@@ -1273,11 +1292,7 @@ function layoutFold(view, entity) {
   if (view.scar) view.scarRing.position.set(0, 0.20, 0);
 
   const heading = tel && Number.isFinite(tel.heading) ? tel.heading : 0;
-  view.heading.visible = !view.scar && !recover;
   if (view.heading.visible) {
-    const hScale = Math.min(1, Math.max(0.6, (minHalf - 2.9) / 12.6));
-    view.heading.position.set(0, Math.max(0.95, coreY - 0.45), 0);
-    view.heading.scale.setScalar(hScale);
     // Three's rotation.y sends local +X to (cos a, 0, -sin a), so -heading aligns to (cos h, 0, sin h).
     view.heading.rotation.set(0, -heading, 0);
   }
@@ -1460,6 +1475,7 @@ export function buildFoldAberrantVisual(entity) {
 
   // Beveled telegraph chord with end anchor caps & escapement ticks
   const chord = new THREE.Group();
+  chord.name = 'SF_FoldChord';
   const chordCoreMat = metalMat(0xe7e2d6, 0xf4f0e6, 0.60, 0.36, 0.40);
   const chordTrimMat = metalMat(OBSIDIAN, AMBER, 0.10, 0.38, 0.74);
   const chordCore = new THREE.Mesh(kit.chordCore, chordCoreMat);
@@ -1590,9 +1606,10 @@ export function buildFoldAberrantVisual(entity) {
     gimbalOuterMat,
     gimbalInnerMat,
   };
-  // Three only fires onBeforeRender for render-list meshes, not groups.
-  core.onBeforeRender = () => layoutFold(view, entity);
-  layoutFold(view, entity);
+  // The entity visit precedes world matrices, render-list visibility and instance uploads.
+  // A core draw hook would only change the next frame's chord and cage.
+  root.userData.updateRuntimeState = live => layoutFold(view, live);
+  root.userData.updateRuntimeState(entity);
   return root;
 }
 

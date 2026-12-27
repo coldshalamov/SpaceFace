@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { Raycaster, Vector3 } from 'three';
 import { buildSwarmFortifyVisual } from '../src/render/swarmFortifyVisuals.js';
 import { SWARM_FLOOR_WALL_GUN_RISE_S } from '../src/data/swarmFloor.js';
 import { applyKineticTurretShotPresentation } from '../src/core/simLaneMain.js';
@@ -45,6 +46,43 @@ test('each Fortify device has physical hardware inside its collision footprint',
     }
   }
   assert.equal(buildSwarmFortifyVisual(structure('missing-device')), null);
+});
+
+test('Fortify outriggers leave daylight between both forks and both teeth at lower cost', () => {
+  for (const [id, legs, offset, oldTriangles] of [
+    ['gravity_beacon', 3, 0, 3304], ['repulsor_pylon', 4, 0, 3988],
+    ['tesla_pair', 4, Math.PI / 4, 6492], ['kinetic_turret', 4, Math.PI / 4, 3196],
+  ]) {
+    const model = buildSwarmFortifyVisual(structure(id));
+    model.scale.setScalar(1);
+    model.updateMatrixWorld(true);
+    assert.equal(model.children.length, 3);
+    let triangles = 0, bytes = 0;
+    for (const { geometry: g } of model.children) {
+      triangles += (g.index?.count ?? g.attributes.position.count) / 3;
+      bytes += g.index?.array.byteLength ?? 0;
+      for (const a of Object.values(g.attributes)) bytes += a.array.byteLength;
+    }
+    assert.ok(triangles < oldTriangles && bytes < oldTriangles * 3 * 32, id);
+    // Start below the working head. The pin crosses the slot, and the two
+    // teeth land on opposite sides of a second gap at the end of the foot.
+    const ray = new Raycaster(new Vector3(), new Vector3(0, -1, 0), 0, .4);
+    for (let i = 0; i < legs; i++) {
+      const a = offset + i * 2 * Math.PI / legs;
+      const c = Math.cos(a), s = Math.sin(a);
+      const height = (x, z) => {
+        ray.ray.origin.set(c * x - s * z, .16, s * x + c * z);
+        return ray.intersectObjects(model.children)[0]?.point.y;
+      };
+      assert.equal(height(.56, 0), undefined, id);
+      assert.ok(height(.76, 0) > 0, id);
+      assert.equal(height(.926, 0), undefined, id);
+      for (const side of [-1, 1]) {
+        assert.ok(height(.56, .14 * side) > .1, id);
+        assert.ok(height(.926, .09 * side) < -.09, id);
+      }
+    }
+  }
 });
 
 test('turret hardware faces the canonical shot heading without turning its physical body', () => {

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { mergeCompatibleGeometries } from './geometryMerge.js';
+import { mergeCompatibleGeometries, prepareRigidPartIndices } from './geometryMerge.js';
+import { addPedestal } from './fortifyPedestal.js';
 import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from './sharedMaterialRoles.js';
 import { FOUNDRY_FLOOR_TOP_Y } from '../data/foundryHall.js';
 import { SWARM_FLOOR_WALL_GUN_RISE_S } from '../data/swarmFloor.js';
@@ -165,33 +166,6 @@ function hollowRing(innerR, outerR, depth, { segments = 20, bevel = 0.012 } = {}
   }).rotateX(-Math.PI / 2).translate(0, -(depth - b * 2) / 2, 0);
 }
 
-function addPedestal(add, legCount, { angleOffset = 0, legReach = 0.81, collarTeeth = 12, collarOuter = 0.44, collarFamily = 1, seatRadius = 0.33 } = {}) {
-  // Stepped armored octagonal base, recessed bearing waist, toothed clockwork slewing ring.
-  add(0, plate(0.55, 0.14, 8, 0.022), { y: 0.01 });
-  add(0, new THREE.CylinderGeometry(0.32, 0.39, 0.15, 12), { y: 0.135 });
-  add(collarFamily, gearRing(0.30, collarOuter, collarTeeth, 0.068, { bevel: 0.01 }), { y: 0.195 });
-  add(collarFamily, plate(seatRadius, 0.056, 12, 0.014), { y: 0.255 });
-  add(0, plate(0.28, 0.04, 8, 0.01), { y: 0.285 });
-
-  // Splayed load-bearing legs tying the collar down into chamfered anchor footpads (bottom y = -0.175).
-  const legProfile = [
-    [0.24, 0.18], [0.40, 0.18], [legReach - 0.04, -0.05], [legReach + 0.02, -0.09],
-    [legReach - 0.04, -0.125], [0.50, -0.09], [0.24, -0.06],
-  ];
-  const strapProfile = [
-    [0.32, 0.205], [0.44, 0.19], [legReach - 0.02, -0.03], [legReach - 0.07, -0.065],
-    [0.39, 0.145], [0.32, 0.155],
-  ];
-  for (let i = 0; i < legCount; i++) {
-    const a = angleOffset + i * Math.PI * 2 / legCount;
-    const ry = -a;
-    add(0, extrudeProfile(legProfile, 0.165, { bevel: 0.016 }), { ry });
-    add(1, extrudeProfile(strapProfile, 0.065, { bevel: 0.008 }), { ry });
-    add(1, plate(0.145, 0.055, 8, 0.016), { x: Math.cos(a) * legReach, y: -0.131, z: Math.sin(a) * legReach, ry });
-    add(0, plate(0.068, 0.036, 6, 0.008), { x: Math.cos(a) * legReach, y: -0.086, z: Math.sin(a) * legReach, ry });
-  }
-}
-
 function makeHardware(deviceId) {
   const groups = [[], [], []];
   const add = (family, geometry, opts = {}) => {
@@ -199,9 +173,7 @@ function makeHardware(deviceId) {
     if (opts.rz) geometry.rotateZ(opts.rz);
     if (opts.ry) geometry.rotateY(opts.ry);
     geometry.translate(opts.x || 0, opts.y || 0, opts.z || 0);
-    const part = geometry.index ? geometry.toNonIndexed() : geometry;
-    groups[family].push(part);
-    if (part !== geometry) geometry.dispose();
+    groups[family].push(geometry);
   };
 
   if (deviceId === 'reflector_fin') {
@@ -520,7 +492,7 @@ function makeHardware(deviceId) {
   }
 
   const geometries = groups.map(parts => {
-    const geometry = mergeCompatibleGeometries(parts);
+    const geometry = mergeCompatibleGeometries(prepareRigidPartIndices(parts));
     for (const part of parts) part.dispose();
     return shared(geometry);
   });

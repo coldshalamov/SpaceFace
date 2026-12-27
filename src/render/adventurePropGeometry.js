@@ -10,13 +10,90 @@ export const RUBY = [2.64, .16, .08], BLUE = [.12, .8, 2.95], JADE = [.1, 1.69, 
 export const MOSS = [.62, .83, .32], WINE = [1.18, .12, .17], ASH = [.4, .28, .23];
 const UP = new THREE.Vector3(0, 1, 0);
 
+// The eight cut corners always triangulate in this order. Keep the cap,
+// bevel and side vertices separate at the hard edges.
+const CAP = [0, 7, 6, 2, 1, 0, 4, 3, 2, 6, 5, 4, 2, 0, 6, 6, 4, 2];
+const edge = new THREE.Vector3(), first = new THREE.Vector3(), second = new THREE.Vector3();
+const round = Math.fround;
+
+// Match BufferGeometry.computeVertexNormals on the original flat triangles:
+// the cross product passes through a Float32 attribute before normalization.
+function faceNormal(out, p, a, b, c) {
+  const x = p[b], y = p[b + 1], z = p[b + 2];
+  out.set(p[c] - x, p[c + 1] - y, p[c + 2] - z);
+  out.cross(edge.set(p[a] - x, p[a + 1] - y, p[a + 2] - z));
+  out.set(round(out.x), round(out.y), round(out.z)).normalize();
+  out.set(round(out.x), round(out.y), round(out.z));
+}
+
+function cutPlate(a, b, c, depth, lip) {
+  // Four rings: cap, expanded shoulder, expanded shoulder, cap.
+  const rings = new Float32Array(4 * 8 * 3);
+  for (let i = 0; i < 4; i++) {
+    const offset = i === 1 || i === 2 ? lip : 0;
+    const x = a + offset, y = b + offset;
+    const u = a - c + offset * (Math.SQRT2 - 1), v = b - c + offset * (Math.SQRT2 - 1);
+    const z = i === 0 ? -lip : i === 1 ? 0 : i === 2 ? depth : depth + lip;
+    rings.set([-u, -y, z, u, -y, z, x, -v, z, x, v, z,
+      u, y, z, -u, y, z, -x, v, z, -x, -v, z], i * 24);
+  }
+  // Up to six rows per bevel quad, four per wall and eight per cap.
+  const positions = new Float32Array(144 * 3), normals = new Float32Array(144 * 3);
+  const indices = new Uint16Array(180);
+  positions.set(rings.subarray(0, 24));
+  positions.set(rings.subarray(72), 24);
+  for (let i = 0; i < 16; i++) normals[i * 3 + 2] = i < 8 ? -1 : 1;
+  indices.set(CAP);
+  for (let i = 0; i < CAP.length; i += 3) {
+    indices[i + 18] = 8 + CAP[i + 2];
+    indices[i + 19] = 8 + CAP[i + 1];
+    indices[i + 20] = 8 + CAP[i];
+  }
+  let rows = 16, at = 36;
+  function vertex(p, n) {
+    const i = rows * 3;
+    positions[i] = rings[p]; positions[i + 1] = rings[p + 1]; positions[i + 2] = rings[p + 2];
+    n.toArray(normals, i);
+    return rows++;
+  }
+  for (let side = 0; side < 8; side++) {
+    for (let band = 0; band < 3; band++) {
+      const p = band * 24 + side * 3, q = band * 24 + ((side + 1) % 8) * 3;
+      faceNormal(first, rings, p, q, p + 24);
+      faceNormal(second, rings, q, q + 24, p + 24);
+      // Rounding can make the two bevel triangles very slightly non-coplanar.
+      const share = first.equals(second);
+      indices[at++] = vertex(p, first);
+      const right = indices[at++] = vertex(q, first);
+      const above = indices[at++] = vertex(p + 24, first);
+      indices[at++] = share ? right : vertex(q, second);
+      indices[at++] = vertex(q + 24, second);
+      indices[at++] = share ? above : vertex(p + 24, second);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setIndex(new THREE.BufferAttribute(indices, 1));
+  g.setAttribute('position', new THREE.BufferAttribute(positions.subarray(0, rows * 3), 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(normals.subarray(0, rows * 3), 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(rows * 2), 2));
+  g.addGroup(0, 36, 0);
+  g.addGroup(36, 144, 1);
+  return g;
+}
+
 // Coordinates are in units of the physical radius. +Y is the face seen
 // from overhead. No canvas, private texture or per-object material.
 class Fittings {
   constructor() { this.parts = []; }
 
   add(g, tint, x, y, z) {
-    if (!g.index) g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i));
+    // Some flat-shaded mineral fittings arrive without an index. Adventure
+    // expects indexed meshes even when a fitting is the entire draw.
+    if (!g.index) {
+      const order = new Uint16Array(g.attributes.position.count);
+      for (let i = 0; i < order.length; i++) order[i] = i;
+      g.setIndex(new THREE.BufferAttribute(order, 1));
+    }
     const uv = g.attributes.uv;
     const colors = new Float32Array(uv.count * 3);
     // Between the rivets and the three witness cuts on the lower panel.
@@ -39,14 +116,8 @@ class Fittings {
   // paint stays in the same panel strip on the bevel and the cut ends.
   plate(tint, x, y, z, w, h, d, cut = .1, angle = 0) {
     const a = w / 2, b = d / 2, c = Math.min(cut, a * .89, b * .89);
-    const shape = new THREE.Shape();
-    shape.moveTo(-a + c, -b);
-    for (const [u, v] of [[a - c, -b], [a, -b + c], [a, b - c], [a - c, b],
-      [-a + c, b], [-a, b - c], [-a, -b + c]]) shape.lineTo(u, v);
     const lip = Math.min(.023, h * .22, c * .4);
-    const g = new THREE.ExtrudeGeometry(shape, {
-      depth: h - 2 * lip, bevelThickness: lip, bevelSize: lip, bevelSegments: 1,
-    });
+    const g = cutPlate(a, b, c, h - 2 * lip, lip);
     const { uv, position, normal } = g.attributes;
     for (let i = 0; i < uv.count; i++) {
       const face = Math.abs(normal.getZ(i)) > .65;
