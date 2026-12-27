@@ -21,4 +21,18 @@ $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -Repetiti
 $settings = New-ScheduledTaskSettingsSet -Hidden -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 12)
 $principal = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
 Register-ScheduledTask -TaskName $task -Action $action -Principal $principal -Trigger $trigger -Settings $settings -Force | Out-Null
+# Surface holds to builders at the next path commit, without a network call or a blocking hook.
+$hook = Join-Path (Split-Path -Parent $state) 'hooks/post-commit'
+if (!(Test-Path -LiteralPath $hook) -and !(git config --get core.hooksPath)) {
+  $notice = @'
+#!/bin/sh
+s="$(git rev-parse --git-common-dir)/integration/status.txt"
+if test -f "$s" && grep -Eq ' (Held:|hold \||Previous batch:)|^Previous batch:' "$s"; then
+  echo 'SpaceFace integration needs attention. Fix any failures you own.' >&2
+  head -n 6 "$s" >&2
+fi
+exit 0
+'@
+  [IO.File]::WriteAllText($hook, $notice.Replace("`r", '') + "`n")
+}
 Get-ScheduledTaskInfo -TaskName $task | Select-Object NextRunTime

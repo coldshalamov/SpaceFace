@@ -1,4 +1,4 @@
-// Test one immutable, committed master prefix at a time. Only --tick writes remote refs.
+// Test one immutable, committed master prefix at a time. Only --tick can advance master.
 // The installed copy runs outside the worktree. A checkout edit cannot change a running gate.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -211,16 +211,20 @@ function permittedRange(from, to, folder) {
 }
 
 function main(args) {
-  assert(args.length === 1 && ['--tick', '--status', '--check'].includes(args[0]), 'Use --status, --check or --tick');
+  const replace = args[0] === '--stage' && args.length === 2 && /^[a-f0-9]{40}$/.test(args[1]);
+  assert(replace || (args.length === 1 && ['--tick', '--status', '--check'].includes(args[0])),
+    'Use --status, --check, --tick or --stage <full commit> to supersede a known broken candidate');
   const state = resolve(git('rev-parse', '--git-common-dir'), 'integration');
   const summary = join(state, 'status.txt');
-  const local = git('rev-parse', masterRef);
+  const head = git('rev-parse', masterRef);
+  const local = replace ? args[1] : head;
+  if (replace) git('merge-base', '--is-ancestor', local, head);
   if (args[0] === '--status') {
     console.log('Local master', local);
     console.log(existsSync(summary) ? readFileSync(summary, 'utf8').trim() : 'No completed integration check yet.');
     return;
   }
-  const write = args[0] === '--tick';
+  const write = replace || args[0] === '--tick';
   mkdirSync(state, { recursive: true });
   const publish = value => {
     console.log(value);
@@ -233,16 +237,20 @@ function main(args) {
     git('merge-base', '--is-ancestor', master, local);
     if (staged) git('merge-base', '--is-ancestor', staged, local);
     let status = 'pending', issues = [];
-    if (staged && staged !== master && !isAncestor(staged, master)) {
+    if (replace && staged === local) return publish('Already testing ' + staged);
+    if (!replace && staged && staged !== master && !isAncestor(staged, master)) {
       git('merge-base', '--is-ancestor', master, staged);
       const checks = runs(branch, staged);
       if (checks.every(c => c.status === 'completed')) {
-        issues = inspect(state, runs('master', master), checks);
+        // A failed standalone job or missing artifact must block promotion, but a
+        // later commit can repair it. Keep the path to staging that fix open.
+        try { issues = inspect(state, runs('master', master), checks); }
+        catch (error) { issues = ['Could not verify ' + staged + ': ' + error.message.split('\n')[0].slice(0, 220)]; }
         status = issues.length ? 'blocked' : 'clean';
       } else issues = checks.filter(c => c.status !== 'completed' || c.conclusion !== 'success')
         .map(c => c.workflowName + ' ' + (c.conclusion || c.status) + ' ' + (c.databaseId || ''));
     }
-    const action = nextAction({ local, master, staged: staged && isAncestor(staged, master) ? master : staged, status });
+    const action = replace ? 'stage' : nextAction({ local, master, staged: staged && isAncestor(staged, master) ? master : staged, status });
     const line = action + ' | master ' + master + ' | candidate ' + (staged || '-') + ' | local ' + local;
     if (action === 'wait' || action === 'hold') return publish([line, ...issues].join('\n'));
     const promote = action === 'promote';
