@@ -660,6 +660,7 @@ test('residencyOptionsForBoundary marks an on-glass boundary urgent on compile a
     mode: 'flight',
     entities: new Map([[glassEntity.id, glassEntity], [ambientEntity.id, ambientEntity]]),
     render: {
+      yieldToNextPresent: async owner => owner,
       compileObjectPipelines: (root, options) => {
         compileCalls.push({ root, options });
         return Promise.resolve({ skipped: false });
@@ -698,6 +699,10 @@ test('residencyOptionsForBoundary marks an on-glass boundary urgent on compile a
     await ambientOptions.prepareAuthoredGpuResidency(ambientBoundary, { isResidencyOwnerActive: () => true });
     assert.equal(residencyCalls.at(-1).options.unSliced, false,
       'an off-glass boundary keeps the sliced ambient residency chain');
+    const current = { ...ambientEntity };
+    runtimeState.entities.set(current.id, current);
+    assert.equal(await ambientOptions.yieldToNextPresent(), current,
+      'the queue sees the live owner at publication, even after the detached compile ends');
     runtimeState.render = {};
     assert.equal(ambientCompileOptions.isActive(ambientBoundary), false,
       'the lifetime guard answers false once its captured render owner is stale');

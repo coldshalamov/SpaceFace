@@ -216,7 +216,7 @@ import {
   parkFoundryFlightBoundary, releaseClaimedFoundryFlightBoundary, releaseParkedFlightStockTextures,
   clearFoundryFlightBoundaries, clearStaleFlightStockReserve, hasMenuWarmFlightStock,
   disposeRejectedFoundryFlightBoundary, shipPoolWarmSubjects,
-  residentAuthoredRecordForFile, residentWholeShipStandInRecord, resolvePlaceFileForEntity,
+  authoredCompileOwner, residentAuthoredRecordForFile, residentWholeShipStandInRecord, resolvePlaceFileForEntity,
   PQ_193_05_GATE_PACKAGED_FILE, PART_LIBRARY_CONTRACT, queuePacedDetachedTeardown,
   bindAuthoredPartsRuntime, exactTargetSkipBackedByInstancePool, rebindAuthoredDraws, suppressPackageHelperDraw,
 } from './partsLibrary.js';
@@ -7155,7 +7155,14 @@ export const render = {
     this._rendererLifecycle = lifecycle;
     const onBus = (event, callback, opts) => lifecycle.onBus(event, callback, opts);
     const scheduleTimeout = (callback, delay) => lifecycle.setTimeout(callback, delay);
-    const yieldToNextPresent = () => yieldAfterPresent({ signal: ctx.state.render?.loadSession?.signal });
+    // The selected destination gets first pick on reserved turns. Oldest-ticket turns remain intact.
+    const onCourse = owner => ctx.state.mode === 'flight' && isAutopilotStructure(owner, ctx.state);
+    const admissionPaceYield = (visible = false, course = false) => yieldAfterPresent({
+      signal: ctx.state.render?.loadSession?.signal, priority: visible === true ? (course === true ? 3 : 2) : 1,
+      maxWaitMs: 24, reserved: visible === true,
+    });
+    const yieldToNextPresent = owner => onCourse(owner) ? admissionPaceYield(true, true)
+      : yieldAfterPresent({ signal: ctx.state.render?.loadSession?.signal });
     this.state = ctx.state;
     ensureLoadSession(this, ctx.state);
     this.bus = ctx.bus;
@@ -8954,12 +8961,6 @@ export const render = {
       }
       return result;
     };
-    // Live uploads already hold a package lease. Give their continuations the same
-    // reserved turns as visible decodes. Ambient traffic still takes every other turn.
-    const admissionPaceYield = (visible = false) => yieldAfterPresent({
-      signal: state.render?.loadSession?.signal, priority: visible === true ? 2 : 1,
-      maxWaitMs: 24, reserved: visible === true,
-    });
     const mintTouchDrawableSession = (targetScene, drawables) => {
       if (!drawables) return null;
       const generation = this._liveSectorCookGeneration || 0;
@@ -9164,7 +9165,7 @@ export const render = {
       const unSliced = !menuSliced && admissionOptions.unSliced === true;
       const yieldSlice = createSlicedYield(async () => {
         if (menuSliced || (state.mode === 'flight' && Number.isFinite(state.render && getLoadSession(state).paint.firstPlayableFrameAt))) {
-          await admissionPaceYield(unSliced);
+          await admissionPaceYield(unSliced, unSliced && onCourse(authoredCompileOwner(subject)));
         } else {
           await yieldToBrowser();
         }
