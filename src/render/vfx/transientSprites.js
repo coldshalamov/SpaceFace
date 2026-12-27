@@ -27,7 +27,7 @@ export function createTransientSpriteMethods({
       for (let i = 0; i < SPRITE_CAP; i++) {
         this._spr.push({
           alive: false, kind: SPR_FLASH, age: 0, life: 1, size0: 1, size1: 1,
-          op0: 1, op1: 0, x: 0, y: 0, z: 0, vx: 0, vz: 0, roll: 0, aspect: 1, seed: 0, axis: 0,
+          op0: 1, op1: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, roll: 0, aspect: 1, seed: 0, axis: 0,
           admissionPriority: DEFAULT_VFX_ADMISSION_PRIORITY, admissionSerial: -1,
           ceresJobActionOwner: false,
           r: 1, g: 1, b: 1,
@@ -171,7 +171,7 @@ export function createTransientSpriteMethods({
       return receipt;
     },
 
-    _spawnLeanPuff(x, y, z, life, size0, size1, op0, op1, color, vx, vz, aspect, roll, admissionPriority) {
+    _spawnLeanPuff(x, y, z, life, size0, size1, op0, op1, color, vx, vz, aspect, roll, admissionPriority, vy = 0) {
       const priority = normalizeVfxAdmissionPriority(admissionPriority, this._spawnAdmissionPriority);
       const local = this._toLocalXZ(x, z, this._spawnLocalXZ);
       const serial = this._admissionSerial++;
@@ -181,7 +181,7 @@ export function createTransientSpriteMethods({
       const slot = this._leanEffects.spawnPuff(
         local.x, y || 0, local.z, vx || 0, vz || 0, life, size0, size1, op0, op1,
         this._ctmp.r, this._ctmp.g, this._ctmp.b, spin, seed,
-        Math.max(0.35, Math.min(3.5, Number(aspect) || 1)), priority,
+        Math.max(0.35, Math.min(3.5, Number(aspect) || 1)), priority, vy,
       );
       if (slot < 0) return null;
       if (this._tier1Spawn) this._tier1Spawn.countVfxEmissions(1, 'sprite');
@@ -313,7 +313,7 @@ export function createTransientSpriteMethods({
 
     _spawnSprite(
       kind, x, y, z, life, size0, size1, op0, op1, color, vx, vz, aspect = 1, roll = null,
-      admissionPriority,
+      admissionPriority, vy = 0,
     ) {
       if (getLoadSession(this.state?.render)?.holds.vfxFrozen === true) return null;
       if (!this._scene) return null;
@@ -344,7 +344,7 @@ export function createTransientSpriteMethods({
       }
       if (kind === SPR_PUFF && this._leanEffects && this._leanEffects.hasPuffFamily()) {
         return this._spawnLeanPuff(x, y, z, life, size0, size1, op0, op1, color, vx, vz, aspect, roll,
-          admissionPriority);
+          admissionPriority, vy);
       }
       const priority = normalizeVfxAdmissionPriority(admissionPriority, this._spawnAdmissionPriority);
       let i;
@@ -363,7 +363,7 @@ export function createTransientSpriteMethods({
       st.admissionPriority = priority;
       st.admissionSerial = this._admissionSerial++;
       st.size0 = size0; st.size1 = size1; st.op0 = op0; st.op1 = op1;
-      st.x = local.x; st.y = y || 0; st.z = local.z; st.vx = vx || 0; st.vz = vz || 0;
+      st.x = local.x; st.y = y || 0; st.z = local.z; st.vx = vx || 0; st.vy = vy; st.vz = vz || 0;
       st.roll = Number.isFinite(roll) ? roll : random() * Math.PI * 2;
       // Preserve an explicit force direction. Isotropic calls retain a stable per-event heading;
       // neither camera motion nor changing alpha rotates an existing event.
@@ -485,7 +485,7 @@ export function createTransientSpriteMethods({
           if (op < 0) op = 0;
         } else if (s.kind === SPR_PUFF) {
           // Normal blending requires back-to-front writes. Defer growth and opacity until then.
-          s.x += s.vx * dt; s.z += s.vz * dt;
+          s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
           if (!smoke) smoke = this._smokeOrder = new PuffOrder(SPRITE_CAP);
           smoke.add(smokeCount++, i, s.x - camX, s.y - camY, s.z - camZ);
           cursor++;

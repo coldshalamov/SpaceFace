@@ -940,7 +940,7 @@ export class GpuParticlePool {
     const h = GPU_PARTICLE_REFERENCE_STEP;
     const x = d[o] + h * (d[o + 4] * s + d[o + 8] * h * ss) + this.shiftX;
     const z = d[o + 2] + h * (d[o + 6] * s + d[o + 10] * h * ss) + this.shiftZ;
-    const y = family.id === 'streak' ? d[o + 1] + age * d[o + 5] : d[o + 1];
+    const y = family.id === 'streak' || family.id === 'puff' ? d[o + 1] + age * d[o + 5] : d[o + 1];
     this._projectCover(family.id, x, y, z, d[o + 4], d[o + 5], d[o + 6],
       d[o + 12], d[o + 13], d[o + 14], d[o + 15]);
   }
@@ -1197,12 +1197,12 @@ export class GpuParticlePool {
   }
 
   /** One flipbook smoke puff (legacy SPR_PUFF sprite record). */
-  spawnPuff(x, y, z, vx, vz, life, size0, size1, op0, op1, r, g, b, roll, seed, aspect, priority) {
-    if (!this.families.puff || this._coverFactor('puff', x, y, z, vx, 0, vz, size0, size1, 0, 0, priority) < 0) return -1;
+  spawnPuff(x, y, z, vx, vz, life, size0, size1, op0, op1, r, g, b, roll, seed, aspect, priority, vy = 0) {
+    if (!this.families.puff || this._coverFactor('puff', x, y, z, vx, vy, vz, size0, size1, 0, 0, priority) < 0) return -1;
     const family = this.families.puff;
     const slot = this._claim(family, priority);
     if (slot < 0) { this._queueSpawn('spawnPuff', family, arguments, life, priority); return -1; }
-    this._write(family, slot, x, y, z, vx, 0, vz, 0, 0, 0, 0, life,
+    this._write(family, slot, x, y, z, vx, vy, vz, 0, 0, 0, 0, life,
       size0, size1, roll, 0, r, g, b, op0, r, g, b, op1, seed, aspect);
     return slot;
   }

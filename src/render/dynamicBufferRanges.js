@@ -147,7 +147,7 @@ export function createDynamicStream(geometry, capacity, layout, instanced = true
 export function publishDynamicPrefix(stream, count) {
   if (!count) return;
   const range = stream.sfPrefix ??= { start: 0, count: 0 };
-  range.count = count * stream.stride;
+  range.count = count * (stream.stride ?? stream.itemSize);
   stream.updateRanges[0] = range;
   stream.needsUpdate = true;
 }

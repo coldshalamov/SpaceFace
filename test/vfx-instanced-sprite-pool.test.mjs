@@ -160,6 +160,20 @@ test('batched sprite shaders preserve Three output color and tone mapping', () =
   }
 });
 
+test('sheetless smoke follows vertical drift and clears it on slot reuse', t => {
+  const { system } = makeHarness();
+  t.after(() => system.destroy());
+  const positions = system._spriteBatches.smoke.mesh.geometry.getAttribute('aSpritePosition');
+  const puff = system._spawnSprite(2, 1, 45, 0, .25, 2, 4, .5, 0, '#39302c', 0, 0, 1, 0, undefined, 8);
+  system._integrateSprites(.125);
+  assert.equal(positions.getY(0), 46);
+  system._integrateSprites(.125);
+  const next = system._spawnSprite(2, 1, 3, 0, 1, 2, 4, .5, 0, '#39302c', 0, 0);
+  assert.equal(next, puff);
+  system._integrateSprites(.125);
+  assert.equal(positions.getY(0), 3);
+});
+
 test('smoke participates in performance isolation and writes far-to-near', () => {
   const { scene, system } = makeHarness();
   const smoke = scene.children.find((object) => object.userData?.spriteBucket === 'smoke');

@@ -2,6 +2,10 @@ import { readFrameOrigin } from './frameCoordinates.js';
 import { resolveMasslineScreenWidthScale } from './masslinePresentation.js';
 import { worldSizeForPixels } from './weapons/pixelFloor.js';
 import { lineClassForIndex } from '../data/lineProgression.js';
+import { activePilotRecord } from '../data/pilotRecord.js';
+import { effectivePilotRank } from '../data/pilotAdventure.js';
+import { SWARM_CHEESE_WIRE_ID, SWARM_RANK_LONG_REEL_ID } from '../data/swarmRanks.js';
+import { liveSwarmRunInProgress } from '../core/runState.js';
 
 // Row 500 — the rim mark shows on the hull part. A fitted §7.1 head's tier mark
 // tints the head hardware's rim emissive; the cable keeps the class colour.
@@ -107,4 +111,17 @@ export function applyLineClassCableProfile(profile, line) {
   // the class width so the floor measures what is actually drawn.
   profile.coreHalfWidth *= resolveMasslineScreenWidthScale(profile, line);
   return profile;
+}
+
+// Read only for the pilot's own held rope. As in tetherReachScale, a legacy Adventure
+// Long Reel is a floor on the fitted rank. Cheese Wire belongs to Swarm's sweep, not
+// to the strain warning. The committed line can change phase before the player mirror.
+export function readRopeBuild(state, phase, out) {
+  const pilot = activePilotRecord(state);
+  const nodes = Array.isArray(pilot?.nodes) ? pilot.nodes : null;
+  out.reelRank = pilot ? effectivePilotRank(pilot, SWARM_RANK_LONG_REEL_ID) : 0;
+  out.crane = !!nodes?.includes('rigger_crane');
+  out.hummingbird = !!nodes?.includes('rigger_hummingbird');
+  out.wire = !!liveSwarmRunInProgress(state) && !!nodes?.includes(SWARM_CHEESE_WIRE_ID);
+  out.cutting = out.wire && phase !== 'slack';
 }

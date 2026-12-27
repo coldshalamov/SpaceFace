@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { bodyDrawn } from '../entityMeshVisibility.js';
-import { presentedAnchorXZ, presentedAnchorRot } from '../presentedAnchor.js';
-import { presentedAlpha } from '../presentedFrameRecord.js';
+import { presentedAlpha, readPresentedLinePose } from '../presentedFrameRecord.js';
 import { MASSLINE_CABLE_BLUE, MASSLINE_CABLE_AMBER, resolveMasslineCableProfile, resolveMasslineScreenWidthScale } from '../masslinePresentation.js';
 import { createMasslineCenterline, writeMasslineCenterline } from '../masslineCableSurface.js';
 import {
@@ -59,8 +58,8 @@ export class NpcCableFx {
     this.eye = new THREE.Matrix4();
     this.eyeAt = new THREE.Vector3();
     this.bounds = new THREE.Sphere();
-    this.a = { x: 0, z: 0 };
-    this.b = { x: 0, z: 0 };
+    this.a = { x: 0, y: 0, z: 0, rot: 0, misses: 3 };
+    this.b = { x: 0, y: 0, z: 0, rot: 0, misses: 3 };
     this.stress = new THREE.Color(MASSLINE_CABLE_AMBER);
     this.profileInput = { load: 0, bowMagnitude: 0 };
     this.profile = {};
@@ -75,24 +74,30 @@ export class NpcCableFx {
   _endpoints(state, link, alpha) {
     const owner = state.entities.get(link.ownerId), target = state.entities.get(link.targetId);
     if (!owner?.alive || !target?.alive || !owner.pos || !target.pos) return false;
-    presentedAnchorXZ(owner, alpha, this.a, -1, state);
-    presentedAnchorXZ(target, alpha, this.b, -1, state);
+    // Shared scratch cannot bridge a missing display row with another tow's last pose.
+    this.a.misses = this.b.misses = 3;
+    readPresentedLinePose(owner, alpha, state, this.a);
+    readPresentedLinePose(target, alpha, state, this.b);
+    const ay = this.a.y + ROPE_Y, by = this.b.y + ROPE_Y;
     const sourceAnchor = link.sourceAnchorLocal, targetAnchor = link.targetAnchorLocal;
     if (sourceAnchor) {
-      const rot = presentedAnchorRot(owner, alpha, -1, state), cos = Math.cos(rot), sin = Math.sin(rot);
+      const rot = this.a.rot, cos = Math.cos(rot), sin = Math.sin(rot);
       this.a.x += sourceAnchor.x * cos - sourceAnchor.z * sin;
       this.a.z += sourceAnchor.x * sin + sourceAnchor.z * cos;
     }
     if (targetAnchor) {
-      const rot = presentedAnchorRot(target, alpha, -1, state), cos = Math.cos(rot), sin = Math.sin(rot);
+      const rot = this.b.rot, cos = Math.cos(rot), sin = Math.sin(rot);
       this.b.x += targetAnchor.x * cos - targetAnchor.z * sin;
       this.b.z += targetAnchor.x * sin + targetAnchor.z * cos;
     }
     this.localize(this.a.x, this.a.z, this.a);
     this.localize(this.b.x, this.b.z, this.b);
+    this.a.y = ay;
+    this.b.y = by;
     return Number.isFinite(this.a.x) && Number.isFinite(this.a.z)
       && Number.isFinite(this.b.x) && Number.isFinite(this.b.z)
-      && Math.hypot(this.b.x - this.a.x, this.b.z - this.a.z) > 1e-6;
+      && Number.isFinite(ay) && Number.isFinite(by)
+      && Math.hypot(this.b.x - this.a.x, by - ay, this.b.z - this.a.z) > 1e-6;
   }
 
   update(state) {
@@ -118,8 +123,8 @@ export class NpcCableFx {
       if (hasCamera && link.of == null && !bodyDrawn(link.ownerId) && !bodyDrawn(link.targetId)) continue;
       if (!this._endpoints(state, link, alpha)) continue;
       if (hasCamera) {
-        const span = Math.hypot(this.b.x - this.a.x, this.b.z - this.a.z);
-        this.bounds.center.set((this.a.x + this.b.x) * 0.5, ROPE_Y, (this.a.z + this.b.z) * 0.5);
+        const span = Math.hypot(this.b.x - this.a.x, this.b.y - this.a.y, this.b.z - this.a.z);
+        this.bounds.center.set((this.a.x + this.b.x) * 0.5, (this.a.y + this.b.y) * 0.5, (this.a.z + this.b.z) * 0.5);
         // Enclose the whole span plus its deepest arc and its thorns.
         this.bounds.radius = span * 0.66 + 4;
         if (!this.frustum.intersectsSphere(this.bounds)) continue;
@@ -152,6 +157,7 @@ export class NpcCableFx {
   _lay(index, link, state, alpha, accessibility, hasCamera) {
     this._endpoints(state, link, alpha);
     const dx = this.b.x - this.a.x, dz = this.b.z - this.a.z;
+    // The winch measures slack in XZ even when the displayed span climbs.
     const chord = Math.hypot(dx, dz);
     const telemetry = link.masslineTelemetry;
     const ceiling = link.tetherPolicy?.break?.maxTension;
@@ -172,13 +178,14 @@ export class NpcCableFx {
     if (hasCamera) {
       const eye = this.eyeAt;
       this.view.worldPerPixel = worldSizeForPixels(
-        Math.hypot(eye.x - (this.a.x + this.b.x) / 2, eye.y - ROPE_Y, eye.z - (this.a.z + this.b.z) / 2), 1,
+        Math.hypot(eye.x - (this.a.x + this.b.x) / 2, eye.y - (this.a.y + this.b.y) / 2, eye.z - (this.a.z + this.b.z) / 2), 1,
         state.render.camera.fov || 50, drawnWorldHeight(state.render));
     } else this.view.worldPerPixel = 0;
 
     const curve = this.curve;
     curve.ax = this.a.x; curve.az = this.a.z; curve.dx = dx; curve.dz = dz;
-    curve.px = -dz / chord; curve.pz = dx / chord; curve.segments = profile.segments;
+    curve.ay = this.a.y; curve.by = this.b.y;
+    curve.px = chord ? -dz / chord : 0; curve.pz = chord ? dx / chord : 1; curve.segments = profile.segments;
     curve.slackBow = bow;
     writeMasslineCenterline(this.centerline, curve);
 
@@ -198,7 +205,7 @@ export class NpcCableFx {
     u.uRopeLight.value[index] = (look.light + 0.2 * load) * accessibility.radianceScale;
     u.uRopeCover.value[index] = accessibility.opacityScale;
     u.uRopePull.value[index] = load;
-    u.uRopeSpan.value[index] = this.centerline.length;
+    u.uRopeSpan.value[index] = Math.hypot(this.centerline.length, this.centerline.dy);
     u.uRopeOf.value[index] = of;
   }
 

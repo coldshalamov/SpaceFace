@@ -428,6 +428,25 @@ test('G18-04: lighting the engine from rest emits one fading 0.4 s dark cough be
   assert.equal(spawned.length, 2, 'killing and relighting the engine coughs again');
 });
 
+test('chase ignition and the outboard vent drift away from their tilted sockets', () => {
+  const { state } = flightState();
+  const player = enginePlayer(state);
+  player.isPlayer = true;
+  player.pos.y = 39;
+  player.pitch = Math.PI / 6;
+  player.bank = Math.PI / 4;
+  const { host, spawned } = vfxHost(state);
+  host._updateEngineFeelPuffs(DT);
+  player._flightFrame.throttle = 1;
+  player.angVel = .91 * resolvePropulsionProfile(player, state).maxYawRate;
+  host._updateEngineFeelPuffs(DT);
+  assert.equal(spawned.length, 2);
+  const [cough, turn] = spawned;
+  assert.ok(cough[2] < player.pos.y && Math.abs(cough[15] + 2.5) < 1e-5);
+  assert.ok(turn[2] > player.pos.y && turn[15] > 3);
+  assert.ok(Math.abs(Math.hypot(turn[10], turn[11], turn[15]) - 6) < 1e-5);
+});
+
 test('G18-04: lighting the engine while already rolling stays silent', () => {
   const { state } = flightState();
   const player = enginePlayer(state);

@@ -7,6 +7,39 @@ import { BufferAttribute } from 'three';
 import { createBufferPublisher } from '../src/render/dynamicBufferRanges.js';
 import { WeaponRibbonPool, RIBBON_PROFILE } from '../src/render/weapons/ribbonPool.js';
 
+test('sparse ribbon order survives budget hiding, detached tails and slot reuse across 32-slot boundaries', (t) => {
+  const pool = new WeaponRibbonPool(null, { capacity: 67, segments: 8 });
+  t.after(() => pool.dispose());
+  const spawn = (entityId, worldEpoch = 1) => pool.spawn({ entityId, worldEpoch, x: 0, y: 1, z: entityId, linger: 0.2 });
+  for (let i = 0; i < pool.capacity; i++) spawn(i);
+  pool.setBudgetActive(true);
+  pool.update(0);
+  assert.equal(pool.drawSlots[66], -1, 'the last history starts outside the admission budget');
+  const survivors = [1, 31, 32, 63, 66];
+  for (let i = 66; i >= 0; i--) if (!survivors.includes(i)) pool.release(i);
+  pool.update(0.21);
+  assert.equal(pool.live, survivors.length);
+  assert.deepEqual(survivors.map(i => pool.drawSlots[i]), [0, 1, 2, 3, 4]);
+
+  spawn(66, 2); // wrapped cursor, new epoch, old tail no longer in byEntity
+  pool.update(0.05);
+  assert.equal(pool.byEntity.get(66), 0);
+  assert.equal(pool.drawSlots[0], 0);
+  assert.equal(pool.drawSlots[66], 5);
+  for (const id of survivors) pool.release(id);
+  pool.update(0.21);
+  assert.equal(pool.live, 0);
+  assert.equal(pool.mesh.visible, false);
+  spawn(90);
+  pool.update(0);
+  assert.equal(pool.live, 1);
+  pool.clear();
+  spawn(91);
+  pool.update(0);
+  assert.equal(pool.live, 1);
+  assert.equal(pool.drawSlots[0], 0);
+});
+
 const views = [
   { name: 'near', camera: { x: 3, y: 4, z: -5 }, fov: 50, height: 1000 },
   { name: 'far-wide', camera: { x: -8000, y: 3000, z: 9000 }, fov: 113, height: 317 },

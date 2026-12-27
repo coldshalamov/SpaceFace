@@ -209,6 +209,7 @@ export class WeaponRibbonPool {
     this.colHead = new Float32Array(this.capacity * 3);
     this.colTail = new Float32Array(this.capacity * 3);
     this.alive = new Uint8Array(this.capacity);
+    this._occupied = new Uint32Array(Math.ceil(this.capacity / 32));
     this.entityIds = new Int32Array(this.capacity);
     this.entityIds.fill(-1);
     this.occupantGenerations = new Float64Array(this.capacity);
@@ -269,7 +270,10 @@ export class WeaponRibbonPool {
     // raise it here because update only recounts on frames that run.
     const wasAlive = !!this.alive[slot];
     this.alive[slot] = 1;
-    if (!wasAlive) this.live += 1;
+    if (!wasAlive) {
+      this._occupied[slot >>> 5] |= 1 << (slot & 31);
+      this.live += 1;
+    }
     this.entityIds[slot] = entityId == null ? -1 : entityId;
     this.occupantGenerations[slot] = occupantGeneration;
     this.worldEpochs[slot] = worldEpoch;
@@ -384,8 +388,11 @@ export class WeaponRibbonPool {
     const floorTan = tanHalfFov(this._fovDeg);
     let live = 0;
     let runStart = -1, runEnd = 0;
-    for (let i = 0; i < this.capacity; i++) {
-      if (!this.alive[i]) { this.drawSlots[i] = -1; continue; }
+    // Detached tails no longer have an entity key. Walk occupied history
+    // slots in ascending order to preserve draw packing and budget priority.
+    const occupied = this._occupied;
+    for (let word = 0; word < occupied.length; word++) for (let bits = occupied[word] | 0; bits; bits &= bits - 1) {
+      const i = word * 32 + 31 - Math.clz32(bits & -bits);
       // Age before admission: even a budget-hidden wake must retire on time.
       const base = i * seg;
       const lifetime = Math.max(.12, this.linger[i]);
@@ -403,6 +410,7 @@ export class WeaponRibbonPool {
           const id = this.entityIds[i];
           if (id >= 0) this.byEntity.delete(id);
           this.alive[i] = 0;
+          occupied[word] &= ~(1 << (i & 31));
           this.entityIds[i] = this.drawSlots[i] = -1;
           continue;
         }
@@ -554,6 +562,7 @@ export class WeaponRibbonPool {
 
   clear() {
     this.alive.fill(0);
+    this._occupied.fill(0);
     this.histLen.fill(0);
     this.entityIds.fill(-1);
     this.drawSlots.fill(-1);
@@ -571,6 +580,7 @@ export class WeaponRibbonPool {
     this.material.dispose();
     this.live = 0;
     this.alive.fill(0);
+    this._occupied.fill(0);
     this.byEntity.clear();
   }
 }

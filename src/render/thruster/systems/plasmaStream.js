@@ -15,6 +15,7 @@
  * streams out of it. Nothing here is a texture sliding along a static mesh.
  */
 import * as THREE from 'three';
+import { MODULE_BY_ID } from '../../../data/modules.js';
 import { getEngineProfileBase } from '../../vfxProfiles.js';
 import { createPathSampler } from './pathSampler.js';
 import { PlasmaRibbonPlume, STATION_COUNT } from '../ribbon/plasmaRibbons.js';
@@ -30,7 +31,7 @@ import {
   resolveJetHandoff,
 } from '../ribbon/driveEnvelope.js';
 import { createPlumeSlug, resetPlumeSlug, stepPlumeSlug } from '../ribbon/plumeSlug.js';
-import { BOOST_EXHAUST, PLAYER_PLASMA_STREAM_RECIPE } from '../recipes/plasmaStreamRecipe.js';
+import { BOOST_EXHAUST, FITTED_BURN, PLAYER_PLASMA_STREAM_RECIPE, smoothstep } from '../recipes/plasmaStreamRecipe.js';
 import { resolveThrusterRecipes } from '../recipes/registry.js';
 import { sustainedDriveLoad } from './throttleResponse.js';
 import { resolveDyingDrive } from './dyingDrive.js';
@@ -259,6 +260,9 @@ export class PlasmaStreamSystem {
     this._filamentScale = rib.filamentScale ?? 1;
     this._ribbons = new PlasmaRibbonPlume(this.THREE, { ...rib, maxNozzles: THROAT_COUNT });
     this._fittedDrive = null;
+    this._driveFittings = null;
+    this._motor = null;
+    this._burner = 0;
     this._driveCore = new this.THREE.Color();
     this._driveEdge = new this.THREE.Color();
     // Feed the history handoff the fitted drive colours, too. A warm hauler
@@ -287,7 +291,7 @@ export class PlasmaStreamSystem {
     // recipe below so look stays authored in one place).
     this._shock = { amplitude: 0, freqPerWU: 0, decayPerWU: 0, boostGain: 0 };
     // Sustained event-light source, refreshed every update (the hull light the bell casts).
-    this._lightSource = { x: 0, y: 0, z: 0, drive: 0, boost: 0, on: false, ramp: 1 };
+    this._lightSource = { x: 0, y: 0, z: 0, drive: 0, boost: 0, on: false, ramp: 1, plumeCore: null };
 
     const shockCfg = (this.recipe.jet || {}).shock || {};
     this._shock.amplitude = shockCfg.pinch != null ? shockCfg.pinch : 0;
@@ -462,6 +466,27 @@ export class PlasmaStreamSystem {
     this.group = null;
   }
 
+  // The ship fit and worker picture both publish a replacement fittings
+  // array on refit. Read the same equipment that lights the static nacelle.
+  _readFittings(owner) {
+    const fittings = owner?.data?.fittings ?? null;
+    if (fittings === this._driveFittings) return;
+    this._driveFittings = fittings;
+    let motor = null, burner = 0;
+    for (let i = 0; i < (fittings?.length ?? 0); i++) {
+      const def = MODULE_BY_ID.get(fittings[i]);
+      if (def?.slotType === 'engine' && FITTED_BURN[def.id]) motor = def;
+      // Burst, its ram evolution, and the Reach Splitburner all buy
+      // additional compression. Never expand the jet beyond its hull.
+      if (def?.mods?.boostTopSpeedPct > burner) burner = def.mods.boostTopSpeedPct;
+    }
+    if (motor === this._motor && burner === this._burner) return;
+    this._motor = motor;
+    this._burner = burner;
+    this._lightSource.plumeCore = motor?.visuals.glow ?? null;
+    this._fittedDrive = this._idleProfile = null;
+  }
+
   update(dt, sockets, driveInfo, a11y = null, owner = null, simTime = 0, profileId = null, driveSubsystem = null) {
     if (this._disposed || !this.group) return { live: 0, pathPoints: 0, continuous: true };
     // All bells, throat lamps and contrails share this draw owner, including
@@ -530,6 +555,7 @@ export class PlasmaStreamSystem {
       - frameDt * (ignCfg.decayPerS != null ? ignCfg.decayPerS : 3.6));
     const ignition = this._ignition;
     if (profileId) {
+      this._readFittings(owner);
       // Only a changed fitting needs a recipe walk. The live stream, rim
       // and throat share the same heat envelope and existing materials.
       const jet = this._ribbons.material.uniforms;
@@ -539,22 +565,30 @@ export class PlasmaStreamSystem {
         this._fittedDrive = profileId;
         const profile = getEngineProfileBase(profileId);
         const pressure = BOOST_EXHAUST[profile.id] || BOOST_EXHAUST.engine_ion_small;
-        jet.uPressure.value.set(0, pressure.spread, pressure.twist, pressure.cells);
-        jet.uPressureColor.value.set(pressure.edge);
+        const motor = this._motor && FITTED_BURN[this._motor.id];
+        const burn = motor || pressure;
+        jet.uPressure.value.set(0, pressure.spread * (motor?.width ?? 1),
+          Math.min(6.28, burn.twist + 3 * this._burner), Math.min(5, burn.cells + 2.5 * this._burner));
+        jet.uPressureColor.value.set(burn.edge);
         // Keep the pressure-dependent hot sheath from the engine recipe. The
         // luminous gas and its cooling filaments match the light on the hull.
-        for (const layer of resolveThrusterRecipes(profileId).main.layers) {
-          if (layer.role === 'core') this._driveCore.set(layer.colorHex);
-          if (layer.role === 'sheath') this._driveEdge.set(layer.colorHex);
+        if (motor) {
+          this._driveCore.set(this._motor.visuals.glow);
+          this._driveEdge.set(motor.edge);
+        } else {
+          for (const layer of resolveThrusterRecipes(profileId).main.layers) {
+            if (layer.role === 'core') this._driveCore.set(layer.colorHex);
+            if (layer.role === 'sheath') this._driveEdge.set(layer.colorHex);
+          }
         }
-        jet.uMidColor.value.set(profile.plumeCore);
+        jet.uMidColor.value.set(this._lightSource.plumeCore ?? profile.plumeCore);
         jet.uMidColor.value.toArray(this._fittedRecipe.volume.midColor);
         rim.uEdgeColor.value.copy(jet.uMidColor.value);
         throat.uColor.value.copy(jet.uMidColor.value);
         for (const trail of this._trails) {
           const ink = trail.material.uniforms;
           ink.uMidColor.value.copy(jet.uMidColor.value);
-          ink.uEdgeColor.value.set(profile.plumeHalo).lerp(jet.uMidColor.value, 0.35);
+          ink.uEdgeColor.value.set(motor?.edge ?? profile.plumeHalo).lerp(jet.uMidColor.value, 0.35);
         }
       }
       const load = sustainedDriveLoad(activeDrive, boostSm, ignition);
@@ -720,8 +754,13 @@ export class PlasmaStreamSystem {
     // The pressure front follows the paid thrust, including the brief dash.
     // A cold bell and the idle/retro rigs never receive a second ignition.
     const pressure = this._ribbons.material.uniforms.uPressure.value;
+    // The outer folds draw inward as the capacitor empties. Keep the
+    // already-paid dash impulse, hot centre and release envelope intact.
+    const tank = owner?.boost;
+    const reserve = tank?.max > 0 && Number.isFinite(tank.energy)
+      ? 0.62 + 0.38 * smoothstep(0, 0.30, tank.energy / tank.max) : 1;
     pressure.x = profileId && slug.live && !driveInfo?.retroOnly
-      ? Math.min(1, Math.max(this._env.dash, boostSm)) * (a11y?.reducedMotion ? 0.58 : 1)
+      ? Math.min(1, Math.max(this._env.dash, boostSm * reserve)) * (a11y?.reducedMotion ? 0.58 : 1)
         * (1 + ignition * 0.42) * Math.min(1, jetLen / 7) : 0;
     pShape.opacity = rShape.opacity;
     // The shock-cell diamonds are standing waves AT THE LIP; a detached slug has left the lip.
@@ -919,10 +958,11 @@ export class PlasmaStreamSystem {
     if (!this._pilotOnly || changed || !this._throat.visible) this._poseChannels(count);
     const u = this._throat.material.uniforms;
     seatDischarge(u, row.entity, row.drive?.driveSubsystem);
+    this._readFittings(row.entity);
     if (!this._pilotOnly || this._idleProfile !== row.profileId) {
       this._idleProfile = row.profileId;
       const profile = row.profileId && getEngineProfileBase(row.profileId);
-      if (profile) u.uColor.value.set(profile.plumeCore);
+      if (profile) u.uColor.value.set(this._lightSource.plumeCore ?? profile.plumeCore);
       u.uDrive.value = u.uBoost.value = 0;
       u.uOpacity.value = this.recipe.throat?.opacity ?? .9;
       u.uRadiance.value = this.recipe.throat?.radiance ?? 2.4;

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { arcWireWidthScale, WEB_DEF_ID, WEB_LIMITS } from '../../combat/tetherWebs.js';
+import { createRowPublisher } from '../dynamicBufferRanges.js';
 import { resolveMasslineWebStrandProfile } from '../masslinePresentation.js';
+import { presentedAlpha, readPresentedLinePose } from '../presentedFrameRecord.js';
 import { worldNowFor } from '../worldFrame.js';
 
 const SEGMENTS = 10;
@@ -41,6 +43,7 @@ export class TetherWebFx {
     this.mesh.name = 'SF_SnarlBraidedCables';
     this.mesh.frustumCulled = false;
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.matrices = createRowPublisher(this.mesh.instanceMatrix);
     this.mesh.count = 0;
     this.mesh.userData.spacefaceTetherWeb = true;
     this.pose = new THREE.Object3D();
@@ -52,9 +55,9 @@ export class TetherWebFx {
     this.basisY = new THREE.Vector3();
     this.basisZ = new THREE.Vector3();
     this.basis = new THREE.Matrix4();
-    this.lay = resolveMasslineWebStrandProfile({ slack: 0, maxSlack: MAX_SLACK_WU });
-    this.a = { x: 0, z: 0 };
-    this.b = { x: 0, z: 0 };
+    this.lay = { slack: 0, maxSlack: MAX_SLACK_WU };
+    this.a = { x: 0, y: 0, z: 0, rot: 0, misses: 3 };
+    this.b = { x: 0, y: 0, z: 0, rot: 0, misses: 3 };
     // Match the sibling ArcadeStructuralFx contract: vfx.js is constructed against stub scenes in
     // several harnesses, and an unguarded add() there aborts the whole VFX init.
     // (Pre-existing since d588e4888; teardown already tolerates it via mesh.removeFromParent().)
@@ -66,6 +69,7 @@ export class TetherWebFx {
     const attachments = state.combat?.attachments?.byId;
     const cap = WEB_LIMITS.activeLinks * INSTANCES_PER_LINK;
     const motionReduce = !!state.settings?.video?.motionReduce;
+    const alpha = presentedAlpha(state);
     for (const id in attachments) {
       const link = attachments[id];
       // Bound BEFORE the strand loops: a partially written link would leave the tail of the batch
@@ -75,24 +79,33 @@ export class TetherWebFx {
       const a = state.entities.get(link.ownerId);
       const b = state.entities.get(link.targetId);
       if (!a?.alive || !b?.alive) continue;
-      this.localize(a.pos.x, a.pos.z, this.a);
-      this.localize(b.pos.x, b.pos.z, this.b);
+      // Scratch is shared across links. A missing display row must never borrow the last cable.
+      this.a.misses = this.b.misses = 3;
+      readPresentedLinePose(a, alpha, state, this.a);
+      readPresentedLinePose(b, alpha, state, this.b);
+      const ay = this.a.y, cdy = this.b.y - ay;
+      this.localize(this.a.x, this.a.z, this.a);
+      this.localize(this.b.x, this.b.z, this.b);
       const cdx = this.b.x - this.a.x, cdz = this.b.z - this.a.z;
-      const distance = Math.hypot(cdx, cdz);
+      const distance = Math.hypot(cdx, cdy, cdz);
       if (distance < 1) continue;
-      // Slack is the PHYSICAL quantity the attachment carries: rest length against the body-to-body
-      // gap. The drawn span is separately seated on the two hull surfaces, so the strand bites the
-      // hulls instead of vanishing into their centres.
+      // Attachment rest length and Arc Wire charge are planar. Seat only the drawn span in 3D.
+      const gap = Math.hypot(b.pos.x - a.pos.x, b.pos.z - a.pos.z);
       const slack = Math.max(0, Math.min(MAX_SLACK_WU,
-        (Number(link.restLength) || distance) - distance));
-      const ux = cdx / distance, uz = cdz / distance;
+        (Number(link.restLength) || gap) - gap));
+      const ux = cdx / distance, uy = cdy / distance, uz = cdz / distance;
       const insetA = Math.min(webVisualRadius(a) * 0.88, distance * 0.35);
       const insetB = Math.min(webVisualRadius(b) * 0.88, distance * 0.35);
       const startX = this.a.x + ux * insetA, startZ = this.a.z + uz * insetA;
+      const startY = STRAND_Y + ay + uy * insetA;
       const dx = cdx - ux * (insetA + insetB), dz = cdz - uz * (insetA + insetB);
-      const span = Math.hypot(dx, dz);
+      const dy = cdy - uy * (insetA + insetB);
+      const horizontal = Math.hypot(dx, dz);
+      const span = dy === 0 ? horizontal : Math.hypot(horizontal, dy);
       if (span < 0.5) continue;
-      const nx = -dz / span, nz = dx / span;
+      // The second braid axis is lateral × chord. A vertical link uses +Z as its lateral.
+      const nx = horizontal ? -dz / horizontal : 0, nz = horizontal ? dx / horizontal : 1;
+      const liftX = -nz * uy, liftY = horizontal / span, liftZ = nx * uy;
       // A fresh catch briefly gains substance without moving the physical load curve.
       // A charged chord thickens on top of that, peaking where the energizing shot landed.
       const baseWidth = 0.48 * (1 + 0.3 * tetherWebFormationAccent(link, worldNowFor(state), motionReduce));
@@ -100,11 +113,12 @@ export class TetherWebFx {
       // how it was laid; what a pull changes is how far the strands stand off the axis. So the two
       // physical strands collapse toward one taut line as the line is worked and bloom back out as
       // it goes slack — a load read you can see with the colour removed entirely.
-      const lay = resolveMasslineWebStrandProfile({ slack, maxSlack: MAX_SLACK_WU }, this.lay);
+      this.lay.slack = slack;
+      const lay = resolveMasslineWebStrandProfile(this.lay, this.lay);
       const turn = Math.PI * 2 * lay.braidTurns;
       for (let strand = 0; strand < STRANDS; strand++) {
         const phase = strand * Math.PI;
-        let px = startX, pz = startZ, py = STRAND_Y;
+        let px = startX, pz = startZ, py = startY;
         for (let i = 1; i <= SEGMENTS; i++) {
           const t = i / SEGMENTS;
           const width = baseWidth * arcWireWidthScale(
@@ -113,9 +127,10 @@ export class TetherWebFx {
           const envelope = Math.sin(Math.PI * t);
           const braid = Math.sin(t * turn + phase) * lay.braidAmplitude * envelope;
           const bend = slack * envelope + braid;
-          const x = startX + dx * t + nx * bend;
-          const z = startZ + dz * t + nz * bend;
-          const y = STRAND_Y + Math.cos(t * turn + phase) * lay.liftAmplitude * envelope;
+          const lift = Math.cos(t * turn + phase) * lay.liftAmplitude * envelope;
+          const x = startX + dx * t + nx * bend + liftX * lift;
+          const z = startZ + dz * t + nz * bend + liftZ * lift;
+          const y = startY + dy * t + liftY * lift;
           this.axis.set(x - px, y - py, z - pz);
           const length = this.axis.length();
           this.pose.position.set((x + px) * 0.5, (y + py) * 0.5, (z + pz) * 0.5);
@@ -137,7 +152,11 @@ export class TetherWebFx {
         }
       }
     }
-    if (count || this.mesh.count) this.mesh.instanceMatrix.needsUpdate = true;
+    // Valid links always pack from slot zero. The draw count alone hides retired segments.
+    if (count) {
+      this.matrices.mark(0, count);
+      this.matrices.flush();
+    }
     this.mesh.count = count;
     this.mesh.visible = count > 0;
   }

@@ -72,11 +72,11 @@ function legacyStreak(r, steps, dt = H) {
 
 /** vfx._integrateSprites SPR_PUFF path + the flipbook smoke write (scale x1.3, VFX-02 cap). */
 function legacyPuff(r, steps, hulls, dt = H) {
-  let x = r.x, z = r.z, age = 0;
+  let x = r.x, y = r.y, z = r.z, age = 0;
   for (let k = 0; k < steps; k++) {
     age += dt;
     if (age / r.life >= 1) return null;
-    x += r.vx * dt; z += r.vz * dt;
+    x += r.vx * dt; y += r.vy * dt; z += r.vz * dt;
   }
   if (steps === 0) return null;
   const t = age / r.life;
@@ -88,7 +88,7 @@ function legacyPuff(r, steps, hulls, dt = H) {
     const k = Math.max(0, Math.min(1, overlap / Math.max(8, bodyRadius * 2.4)));
     cap = Math.min(cap, 0.12 + 0.88 * k);
   }
-  return { x, z, scale, drawScale: scale * 1.3, opacity: (r.op0 + (r.op1 - r.op0) * t) * cap * (1 - legacySmooth(Math.max(0, Math.min(1, (t - 0.9) / 0.1)))) };
+  return { x, y, z, scale, drawScale: scale * 1.3, opacity: (r.op0 + (r.op1 - r.op0) * t) * cap * (1 - legacySmooth(Math.max(0, Math.min(1, (t - 0.9) / 0.1)))) };
 }
 
 // Authored recipes, values copied from the emitters they stand for.
@@ -160,7 +160,7 @@ test('trail streak and smoke puff age maths equal the legacy integrators at 10 a
   }
 
   const sheet = new THREE.DataTexture(new Uint8Array(4), 1, 1);
-  const puff = { x: 2, y: 0.05, z: 1, vx: -5, vz: 2, life: 0.45, size0: 0.5, size1: 1.9, op0: 0.45, op1: 0, seed: 0.618 };
+  const puff = { x: 2, y: 45, z: 1, vx: -5, vy: -7, vz: 2, life: 0.45, size0: 0.5, size1: 1.9, op0: 0.45, op1: 0, seed: 0.618 };
   const hulls = [{ pos: { x: 0, z: 0 }, radius: 6 }];
   const hullArray = new Float32Array([0, 0, 6, 0]);
   for (const n of sampleSteps(puff.life)) {
@@ -168,13 +168,14 @@ test('trail streak and smoke puff age maths equal the legacy integrators at 10 a
       shardCapacity: 1, streakCapacity: 1, puffCapacity: 2, smokeSheet: sheet,
     });
     const slot = pool.spawnPuff(puff.x, puff.y, puff.z, puff.vx, puff.vz, puff.life, puff.size0,
-      puff.size1, puff.op0, puff.op1, 0.3, 0.3, 0.3, 0.7, puff.seed, 1.3, 0);
+      puff.size1, puff.op0, puff.op1, 0.3, 0.3, 0.3, 0.7, puff.seed, 1.3, 0, puff.vy);
     for (let k = 0; k < n; k++) pool.advance(H);
     const family = pool.families.puff;
     const gpu = evaluateGpuRecord('puff', family.data, slot, pool.clock - pool.epoch, 0, 0, {}, hullArray, 1);
     const cpu = legacyPuff(puff, n, hulls);
     if (cpu === null) { assert.equal(gpu, null); continue; }
     close(gpu.x, cpu.x, 1e-4, `puff x @${n}`);
+    close(gpu.y, cpu.y, 1e-4, `puff y @${n}`);
     close(gpu.size, cpu.scale, 1e-5, `puff scale @${n}`);
     close(gpu.drawScale, cpu.drawScale, 1e-5, `puff draw scale @${n}`);
     close(gpu.opacity, cpu.opacity, 1e-5, `puff opacity (hull-capped) @${n}`);

@@ -79,6 +79,48 @@ test('a real NPC tow is one thin rope of the same width at every distance', t =>
   assert.ok(Math.max(...widths) < Math.min(...widths) * 1.25, `one line at any distance: ${widths}`);
 });
 
+test('NPC tow follows displayed hull heights without changing its planar slack', t => {
+  const { draw, state, owner, link } = tow(t);
+  const target = state.entities.get(link.targetId);
+  const fx = draw(150);
+  link.masslineTelemetry = { slack: 8, tensionFraction: 0 };
+  fx.update(state);
+  const bow = fx.curve.slackBow;
+  assert.ok(bow > 0);
+  state.render.frameRecord = { frame: 1, fallbackAlpha: .5 };
+  owner.prevPos = { ...owner.pos, y: -10 };
+  owner.pos.y = 10;
+  target.prevPos = { ...target.pos, y: 10 };
+  target.pos.y = 40;
+  fx.update(state);
+  assert.equal(fx.count, 1);
+  assert.equal(fx.curve.slackBow, bow);
+  const y = i => (fx.surface.positions[i * 6 + 1] + fx.surface.positions[i * 6 + 4]) / 2;
+  assert.ok(Math.abs(y(0) - 1.5) < 1e-5);
+  assert.ok(Math.abs(y(fx.centerline.segments) - 26.5) < 1e-5);
+  assert.ok(fx.mesh.material.uniforms.uRopeSpan.value[0] > fx.centerline.length);
+});
+
+test('a vertical NPC line stays in the elevated Chase view and retires at zero span', t => {
+  const { draw, state, owner, link } = tow(t);
+  const target = state.entities.get(link.targetId);
+  const fx = draw(150);
+  const { camera } = state.render;
+  camera.position.set(0, 40, 30);
+  camera.lookAt(0, 40, 0);
+  camera.updateMatrixWorld();
+  owner.pos = { x: 0, y: 30, z: 0 };
+  target.pos = { x: 0, y: 50, z: 0 };
+  fx.update(state);
+  assert.equal(fx.count, 1);
+  assert.equal(fx.mesh.material.uniforms.uRopeSpan.value[0], 20);
+  assert.ok(fx.surface.positions.subarray(0, fx.surface.vertexCount * 3).every(Number.isFinite));
+  assert.notEqual(fx.surface.positions[0], fx.surface.positions[3], 'the strip faces the camera');
+  target.pos.y = owner.pos.y;
+  fx.update(state);
+  assert.equal(fx.mesh.visible, false);
+});
+
 test('whose line it is shows in its shape: only an enemy has thorns', t => {
   const { draw, state, owner } = tow(t);
   const look = () => {

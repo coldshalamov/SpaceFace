@@ -28,6 +28,18 @@ export const BOOST_EXHAUST = freezeDeep({
   engine_field_sprint: { edge: '#0dff84', spread: 4.00, twist: 3.80, cells: 3.7 },
 });
 
+// A stock Ion leaves the ship's original exhaust intact. A replacement
+// motor colours the discharge with its actual nacelle glow (modules.js).
+// Only the cooler outer gas has its own ink. Keep the hull's bell spacing
+// and width limit even when fitting the fastest drive to a small twin.
+export const FITTED_BURN = freezeDeep({
+  mod_engine_fusion_m:         { edge: '#ff4108', width: 1.00, twist: 1.12, cells: 1.7 },
+  mod_engine_sprint_m:         { edge: '#ff174f', width: 0.68, twist: 0.15, cells: 4.0 },
+  mod_engine_endurance_m:      { edge: '#02bc97', width: 0.84, twist: 2.40, cells: 1.2 },
+  mod_engine_warp_l:           { edge: '#7836ff', width: 0.96, twist: 5.85, cells: 2.5 },
+  unique_pale_coil_warp_drive: { edge: '#5faaff', width: 0.87, twist: 6.28, cells: 3.6 },
+});
+
 export function smoothstep(edge0, edge1, x) {
   if (!(edge1 > edge0)) return x >= edge1 ? 1 : 0;
   const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));

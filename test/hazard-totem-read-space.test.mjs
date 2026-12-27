@@ -7,7 +7,9 @@ import * as THREE from 'three';
 
 import { installHazardTotemVisuals, updateHazardTotemVisuals } from '../src/render/vfx/hazardArcVfx.js';
 import { installVisualOverrides } from '../src/render/visualOverrides.js';
-import { GRAVITY_DUST_MAX, createGravityHazardPrewarmGroup } from '../src/render/vfx/hazardGravityVfx.js';
+import {
+  GRAVITY_DUST_MAX, attachGravityFx, createGravityHazardPrewarmGroup, disposeGravityFx, tickGravityFx,
+} from '../src/render/vfx/hazardGravityVfx.js';
 import { createHeatHazardPrewarmGroup } from '../src/render/vfx/hazardHeatVfx.js';
 import { createSpaceArenaPrecompileGroup } from '../src/render/arenaSets/spaceArenaKit.js';
 import { GRAVITY_CORE, HEAT_CORE } from '../src/data/hazardTotems.js';
@@ -41,7 +43,8 @@ test('gravity core: dust falls inward and the pull tightens when charged', () =>
   const dust = child(g.root, 'hazard-gravity-dust');
   const lens = child(g.root, 'hazard-gravity-lens');
   assert.ok(dust && lens, 'dust and lens mount under the core');
-  assert.equal(dust.count, GRAVITY_DUST_MAX);
+  assert.equal(dust.instanceMatrix.count, GRAVITY_DUST_MAX);
+  assert.equal(dust.count, 80, 'only the lit rows are submitted');
   const visible = () => { let n = 0; const m = new THREE.Matrix4(); const p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
     for (let i = 0; i < dust.count; i++) { dust.getMatrixAt(i, m); m.decompose(p, q, s); if (s.y > 0.1) n++; } return n; };
   const dormantVisible = visible();
@@ -56,6 +59,51 @@ test('gravity core: dust falls inward and the pull tightens when charged', () =>
   let inside = 0;
   for (let i = 0; i < dust.count; i++) { dust.getMatrixAt(i, m); m.decompose(p, q, s); if (Math.hypot(p.x, p.z) <= GRAVITY_CORE.charged.reachWu + 1) inside++; }
   assert.equal(inside, dust.count, 'no dust outside the pulled volume');
+});
+
+test('gravity dust replaces culled uploads and resumes every mote in seed order', t => {
+  const root = new THREE.Group();
+  const fx = attachGravityFx(root, { id: 9103, radius: GRAVITY_CORE.radius });
+  t.after(() => disposeGravityFx(fx));
+  const { dust } = fx;
+  const matrix = dust.instanceMatrix, color = dust.instanceColor;
+  const prefix = () => {
+    assert.deepEqual(matrix.updateRanges, [{ start: 0, count: dust.count * 16 }]);
+    assert.deepEqual(color.updateRanges, [{ start: 0, count: dust.count * 3 }]);
+  };
+  const charged = { mode: 'charged', reachWu: GRAVITY_CORE.charged.reachWu };
+  const tail = fx.motes.at(-1);
+  const r = tail.r;
+  tickGravityFx(root, fx, null, 0, false);
+  tickGravityFx(root, fx, null, 0.05, false);
+  assert.notEqual(tail.r, r, 'undrawn tail still falls');
+  prefix();
+  const range = matrix.updateRanges[0];
+  matrix.clearUpdateRanges();
+  color.clearUpdateRanges();
+  const versions = [matrix.version, color.version];
+  tickGravityFx(root, fx, null, 0.15, true);
+  tickGravityFx(root, fx, null, 0.15, false);
+  assert.deepEqual([matrix.version, color.version], versions, 'held motion and pause publish nothing');
+  tickGravityFx(root, fx, charged, 0.19, true);
+  const partial = dust.count;
+  assert.ok(partial > 80 && partial < GRAVITY_DUST_MAX);
+  prefix();
+  // No draw between these steps. A stale short prefix cannot limit a full wake.
+  tickGravityFx(root, fx, charged, 0.23, false);
+  assert.ok(dust.count > partial);
+  assert.equal(matrix.updateRanges[0], range);
+  prefix();
+  tickGravityFx(root, fx, charged, 0.3, false);
+  assert.equal(dust.count, GRAVITY_DUST_MAX);
+  assert.deepEqual(matrix.updateRanges, []);
+  assert.deepEqual(color.updateRanges, []);
+  assert.ok(color.array.at(-1) > 0, 'last mote is lit on its first visible frame');
+  tickGravityFx(root, fx, null, 0.4, false);
+  assert.ok(dust.count < GRAVITY_DUST_MAX);
+  prefix();
+  tickGravityFx(root, fx, null, 0.5, false);
+  prefix();
 });
 
 test('heat core: glow and shimmer ease out to the sim reach', () => {

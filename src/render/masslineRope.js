@@ -240,9 +240,13 @@ function grain(line, u, out, half, kind) {
 // Walk the cable once. Store the opposite helix one strip farther on so
 // both can share the sampled tangent and phase. Only the alien moves;
 // the cord, first hook and last hook stay on the physical line.
-function windings(line, halfWidth, load, travel) {
-  const turns = Math.min(2.6, 1.05 + line.length / 135);
-  const radius = Math.min(line.length * 0.065, halfWidth * (3.45 - 1.76 * load));
+function windings(line, frame) {
+  const { halfWidth, load, travel, reelRank = 0, crane } = frame;
+  // More turns of thicker stock as the reel grows. Even at rank three the
+  // tightest lay has six samples per turn. Leave room to see between the runs.
+  const turns = Math.min(2.6, 1.05 + line.length / 135) + 0.4 * reelRank;
+  const radius = halfWidth * (3.45 - 1.76 * load + 0.26 * reelRank);
+  const gauge = 1 + 0.32 * reelRank;
   const slope = line.dy / Math.max(1e-6, line.length);
   const normalise = 1 / Math.sqrt(1 + slope * slope);
   const other = (FILAMENT_STEPS + 1) * 2;
@@ -255,19 +259,52 @@ function windings(line, halfWidth, load, travel) {
     // N is the screen-wide normal. N cross T is the near side of the
     // circular section, including on the rising run out from the keel.
     const near = Math.cos(phase);
-    const across = Math.sin(phase) * radius * envelope;
-    const depth = near * radius * envelope * normalise;
+    // Crane builds a stout eye at the load end. It takes up more bots as
+    // the weight comes on, then closes all the way down to the real hook.
+    const eyelet = crane ? Math.max(0, 1 - Math.abs(u - 0.79) * 5) * (0.65 + load) : 0;
+    const r = Math.min(line.length * 0.065, radius + halfWidth * eyelet) * envelope;
+    const across = Math.sin(phase) * r;
+    const depth = near * r * normalise;
     const { x, y, z, tx, tz, nx, ny, nz } = at;
     const dx = nx * across + (ny * tz - nz * slope) * depth;
     const dy = ny * across + (nz * tx - nx * tz) * depth;
     const dz = nz * across + (nx * slope - ny * tx) * depth;
-    const width = halfWidth * envelope;
+    const width = halfWidth * envelope * (gauge + 1.6 * eyelet);
     // A slimmer back half lets the pale central cord occlude the return
     // even though all three spans are in the same transparent draw.
     stationAt(vertex + other, x + dx, y + dy, z + dz, width * (0.25 + 0.15 * near), 10 + u);
     station(x - dx, y - dy, z - dz, width * (0.25 - 0.15 * near), 10 + u);
   }
   vertex += other;
+}
+
+// Four loose grains assemble into two pairs of swept wings. They swim back
+// towards the winch against the outgoing lay. Cheese Wire opens the flanks
+// into blades when the rope is working. Same four stations per grain, with
+// the filament's light, so the charge can run straight through them.
+function returnWings(line, frame, midReach) {
+  const { halfWidth, drift, travel, cutting } = frame;
+  const slope = line.dy / Math.max(1e-6, line.length);
+  const length = Math.hypot(line.length, line.dy);
+  const unit = 1 / Math.sqrt(1 + slope * slope);
+  for (let i = 0; i < GRAINS / 2; i++) {
+    const u = 1 - ((0.25 + i * 0.5 + drift * 0.17 + travel * 1.6) % 1);
+    pointOnLine(line, u);
+    const { x, y, z, tx, tz, nx, ny, nz } = at;
+    const reach = eye ? Math.hypot(eye[12] - x, eye[13] - y, eye[14] - z) : 1;
+    const scale = Math.max(0.3, Math.min(3, (reach / Math.max(1e-6, midReach)) ** 0.8));
+    const w = Math.min(halfWidth * scale, length * 0.025) * Math.min(1, Math.min(u, 1 - u) * 7);
+    const step = unit * w, dx = tx * step, dy = slope * step, dz = tz * step;
+    const along = 10 + u;
+    for (let side = -1; side <= 1; side += 2) {
+      const wing = side * w * (cutting ? 3.3 : 1.95);
+      const tip = cutting ? wing * 1.27 : 0;
+      station(x - dx * 2, y - dy * 2, z - dz * 2, 0, along);
+      station(x - dx + nx * wing * 0.66, y - dy + ny * wing * 0.66, z - dz + nz * wing * 0.66, w, along);
+      station(x + dx + nx * wing, y + dy + ny * wing, z + dz + nz * wing, w * 0.76, along);
+      station(x + dx * 3 + nx * tip, y + dy * 3 + ny * tip, z + dz * 3 + nz * tip, 0, along);
+    }
+  }
 }
 
 /** Thorns down both sides, swept back from the catch. They keep their places as the line pays out. */
@@ -343,9 +380,12 @@ export function addRope(line, frame, index = 0) {
   station(line.x[segments], line.ay + line.dy, line.z[segments], 0, 1);
 
   // Loose stuff wanders wide of a slack rope. Load draws it in against the cord and along to the catch.
-  if (of === ROPE_OF.PILOT && !plain) windings(line, halfWidth, load, travel);
+  const bonded = of === ROPE_OF.PILOT && !plain;
+  if (bonded) windings(line, frame);
+  const paired = bonded && (frame.reelRank || frame.hummingbird || frame.wire);
+  if (paired) returnWings(line, frame, midReach);
   const wide = 5.2 - 4.4 * Math.min(1, load * 1.6);
-  for (let i = 0; of === ROPE_OF.PILOT && !plain && i < GRAINS; i++) {
+  for (let i = 0; bonded && !paired && i < GRAINS; i++) {
     const a = scatter(i, 1), b = scatter(i, 2);
     const u = (a + travel * (0.6 + b * 0.8)) % 1;
     const sway = Math.sin(drift * (0.5 + b) + a * 40);

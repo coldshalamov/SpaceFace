@@ -3,9 +3,10 @@
 // through the bodies and motes that move inside it. One module per totem kind, registered by
 // hazardArcVfx.js; the hazard owner (src/systems/hazardTotems.js) supplies the mode by event only.
 //
-// Cost: one instanced draw (150 streaks, 30 Hz matrix writes) and one soft quad per core. Both
+// Cost: one instanced draw (80–150 streaks, 30 Hz matrix writes) and one soft quad per core. Both
 // materials are prewarmed (createGravityHazardPrewarmGroup) so no compile lands in flight (R27).
 import * as THREE from 'three';
+import { publishDynamicPrefix } from '../dynamicBufferRanges.js';
 import { retainGravityBend, releaseGravityBend } from '../forceLanguage/flowEnvironment.js';
 import { GRAVITY_CORE } from '../../data/hazardTotems.js';
 
@@ -143,6 +144,7 @@ function stepDust(fx, dt, reduced) {
   const pace = reduced ? 0 : 1;
   const live = fx.charge > 0.5 ? GRAVITY_DUST_MAX : Math.round(DUST_DORMANT + (GRAVITY_DUST_MAX - DUST_DORMANT) * fx.charge * 2);
   const glowGain = 0.16 + 0.5 * fx.charge;
+  fx.dustCharge = fx.charge;
   for (let i = 0; i < GRAVITY_DUST_MAX; i++) {
     const m = motes[i];
     if (m.r > reach) m.r = throat + (reach - throat) * (0.6 + rand() * 0.4);
@@ -150,12 +152,13 @@ function stepDust(fx, dt, reduced) {
     m.r -= v * dt * pace;
     m.a += (m.swirl * 70 / Math.max(m.r, throat)) * dt * pace;
     if (m.r < throat) { m.r = reach * (0.8 + rand() * 0.2); m.a = rand() * TAU; }
+    // Even the dark tail falls and respawns in seed order. Only the front
+    // of the stream needs a pose, and every returning row gets a fresh one.
+    if (i >= live) continue;
     const speed = gravityDustSpeed(m.r, reach, fx.charge);
 
     pose.rotation.set(0, -(m.a + Math.PI) - 0.5 * m.swirl, 0);
-    // Hidden motes collapse to nothing; live ones stretch with their own speed.
-    const show = i < live ? 1 : 0;
-    pose.scale.set(Math.max(0.001, show * m.len * (0.45 + speed / 220)), show * 0.5 + 0.001, show * 0.5 + 0.001);
+    pose.scale.set(Math.max(0.001, m.len * (0.45 + speed / 220)), 0.501, 0.501);
     // Keep the whole streak, including the box corners, inside the pull.
     const center = Math.min(m.r, reach - .5 * (pose.scale.x + pose.scale.z));
     pose.position.set(Math.cos(m.a) * center, DUST_Y + m.y, Math.sin(m.a) * center);
@@ -163,11 +166,20 @@ function stepDust(fx, dt, reduced) {
     dust.setMatrixAt(i, pose.matrix);
     const near = Math.max(0, 1 - m.r / (reach * 0.7));
     const edge = Math.min(1, (reach - m.r) / (reach * 0.35));
-    const k = show * edge * (0.05 + near * near * 0.42) * glowGain * (0.7 + 0.5 * fx.charge);
+    const k = edge * (0.05 + near * near * 0.42) * glowGain * (0.7 + 0.5 * fx.charge);
     dust.setColorAt(i, tint.setRGB(k * (0.25 + near * 0.45), k * (0.6 + near * 0.2), k));
   }
-  dust.instanceMatrix.needsUpdate = true;
-  dust.instanceColor.needsUpdate = true;
+  dust.count = live;
+  if (live === GRAVITY_DUST_MAX) {
+    // Overwrite any pending partial upload, even if the last draw was culled.
+    dust.instanceMatrix.clearUpdateRanges();
+    dust.instanceColor.clearUpdateRanges();
+    dust.instanceMatrix.needsUpdate = true;
+    dust.instanceColor.needsUpdate = true;
+  } else {
+    publishDynamicPrefix(dust.instanceMatrix, live);
+    publishDynamicPrefix(dust.instanceColor, live);
+  }
 }
 
 /**
@@ -197,7 +209,14 @@ export function tickGravityFx(root, fx, mode, now, reduced) {
   fx.lensMat.uniforms.uCharge.value = fx.charge;
   fx.lensMat.uniforms.uStrength.value = 0.13 + 0.26 * fx.charge;
   fx.acc += dt;
-  if (resized || fx.acc >= 1 / 30) { stepDust(fx, fx.acc, reduced); fx.acc = 0; }
+  if (resized || fx.acc >= 1 / 30) {
+    // Consume elapsed time even while motion is held. An unusually short
+    // reach can still put a respawn inside the throat, requiring another step.
+    if (!reduced || resized || fx.dustCharge !== fx.charge || fx.throat > fx.reach * 0.8) {
+      stepDust(fx, fx.acc, reduced);
+    }
+    fx.acc = 0;
+  }
 }
 
 /** Warm both gravity programs before the player meets a core. */
