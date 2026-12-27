@@ -20972,7 +20972,7 @@ export const render = {
       : tryPresentedCall(this, 'shadow-cast-radius', tailShadowCastRadius, SHADOW_ORTHO_EXTENT);
     this._frameShadowCastRadius = shadowRadius;
     tryPresentedCall(this, 'foundry-run-reconcile', tailFoundryRunReconcile);
-    syncStandInBatches(this.scene);
+    syncStandInBatches(this.scene, live ? this.cam?.obj : null);
     // Apply room material changes before either draw path sees this frame's source leaves.
     this._advanceFoundrySet(worldDt);
     const pose = this._flightPose;

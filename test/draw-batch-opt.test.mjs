@@ -14,7 +14,7 @@ import {
   syncHostileRetroIdleHotPool,
   syncAuthoredInstancePools,
 } from '../src/render/partsLibrary.js';
-import { joinStandInBatch, leaveStandInBatch, syncStandInBatches } from '../src/render/standInBatch.js';
+import { joinStandInBatch, leaveStandInBatch, standInRowDrawn, syncStandInBatches } from '../src/render/standInBatch.js';
 import { createFoundrySet } from '../src/render/arenaSets/foundrySet.js';
 
 function rendererWith(programs) {
@@ -159,6 +159,56 @@ test('every waiting ship of a kind is drawn in one shared batch from its first f
   syncStandInBatches(scene);
   assert.equal(drawn().length, 2);
   assert.ok(drawn().every((mesh) => mesh.count === 58));
+});
+
+test('a waiting hull submits both surfaces at the edge and only its own row earns a colour stamp', () => {
+  const scene = new THREE.Scene();
+  // The painted wing protrudes well beyond the picture and the owner's pivot.
+  const part = (x, map) => ({ geometry: new THREE.BoxGeometry(2, 1, 1),
+    matrix: new THREE.Matrix4().makeTranslation(x, 0, 0),
+    material: new THREE.MeshStandardMaterial({ map }), tags: { lod: 'lod2' } });
+  const record = { assetId: 'SF_TEST_WING', bounds: { size: [10, 1, 1] },
+    primitives: [part(0, new THREE.Texture()), part(8, null)] };
+  const ship = (x) => {
+    const owner = new THREE.Group();
+    owner.position.x = x;
+    const marker = lodStandInFor({ type: 'ship' }, record, { x: 10 });
+    owner.add(marker);
+    scene.add(owner);
+    assert.ok(joinStandInBatch(scene, owner, marker));
+    return owner;
+  };
+  const far = ship(100), wing = ship(-26), near = ship(0);
+  wing.scale.set(2, 1, 1);
+  const camera = new THREE.OrthographicCamera(-10, 10, 10, -10, 1, 100);
+  camera.position.set(0, 20, 0);
+  camera.up.set(0, 0, -1);
+  camera.lookAt(0, 0, 0);
+  const batches = scene.children.filter(o => o.isInstancedMesh);
+  assert.equal(batches.length, 2);
+  assert.equal(syncStandInBatches(scene, camera), 2);
+  const pose = new THREE.Matrix4();
+  for (const mesh of batches) {
+    assert.equal(mesh.count, 2);
+    mesh.getMatrixAt(0, pose);
+    assert.equal(pose.elements[12], -26, 'the partly visible wing survives compaction');
+    mesh.__sfColourFrame = 11;
+  }
+  assert.ok(standInRowDrawn(wing, 11) && standInRowDrawn(near, 11));
+  assert.equal(standInRowDrawn(far, 11), false);
+  assert.equal(standInRowDrawn(near, 12), false);
+
+  // Change the camera and its pose without a separate matrix pass.
+  const chase = new THREE.PerspectiveCamera(60, 1.6, 0.1, 100);
+  chase.position.set(100, 0, 10);
+  assert.equal(syncStandInBatches(scene, chase), 1);
+  batches[0].__sfColourFrame = 12;
+  assert.ok(standInRowDrawn(far, 12));
+  assert.equal(standInRowDrawn(near, 12), false);
+  far.visible = false;
+  assert.equal(syncStandInBatches(scene, chase), 0);
+  assert.ok(batches.every(m => !m.visible && m.count === 0));
+  assert.equal(syncStandInBatches(scene), 2, 'opening keeps all eligible rows without a live camera');
 });
 
 test('poolStaticPropLeaves instances repeated owners and unpools cleanly', () => {

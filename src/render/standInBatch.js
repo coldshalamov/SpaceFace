@@ -5,10 +5,25 @@
 // These rows wait for nothing. The surfaces share the programs linked at the loading screen, so
 // there is no candidate, no chunk admission and no compile between a ship appearing and its
 // silhouette joining the batch.
-import { DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh } from 'three';
+import { Box3, DynamicDrawUsage, Frustum, InstancedBufferAttribute, InstancedMesh, Matrix4 } from 'three';
 
 const FIRST_CAPACITY = 32;
 const BATCHES = new WeakMap(); // scene -> Map(first shared geometry of the kind -> batch)
+const frustum = new Frustum();
+const clip = new Matrix4();
+const rowBounds = new Box3();
+
+// The merged surfaces already have bounds with their local part transforms baked in. A wing
+// can be the only thing on screen, so take the whole set and keep unknown extents drawable.
+function mergedBounds(leaves) {
+  const bounds = new Box3();
+  for (const leaf of leaves) {
+    const box = leaf.geometry.boundingBox;
+    if (!box || box.isEmpty()) return null;
+    bounds.union(box);
+  }
+  return bounds;
+}
 
 function build(scene, batch, capacity) {
   const matrix = new InstancedBufferAttribute(new Float32Array(capacity * 16), 16).setUsage(DynamicDrawUsage);
@@ -46,7 +61,7 @@ export function joinStandInBatch(scene, owner, marker) {
   let batch = batches.get(kind);
   if (!batch) {
     batch = { parts: leaves.map(({ geometry, material }) => ({ geometry, material })),
-      meshes: [], rows: new Set(), matrix: null, capacity: 0 };
+      meshes: [], rows: new Set(), bounds: mergedBounds(leaves), matrix: null, capacity: 0 };
     build(scene, batch, FIRST_CAPACITY);
     batches.set(kind, batch);
   }
@@ -97,9 +112,10 @@ function shown(node, scene) {
 }
 
 /** Once per frame, after poses and culling are settled: one row for each waiting ship in view. */
-export function syncStandInBatches(scene) {
+export function syncStandInBatches(scene, camera = null) {
   const batches = BATCHES.get(scene);
   if (!batches) return 0;
+  let view = null;
   let drawn = 0;
   for (const batch of batches.values()) {
     if (batch.rows.size > batch.capacity) build(scene, batch, Math.max(batch.rows.size, batch.capacity * 2));
@@ -111,6 +127,23 @@ export function syncStandInBatches(scene) {
       if (visible === null) leaveStandInBatch(row.marker);
       if (!visible) continue;
       group.updateWorldMatrix(true, false);
+      if (camera?.isCamera && !camera.isArrayCamera && batch.bounds) {
+        // The contact band and loading skirt keep a ship posed well beyond the lens. Only
+        // compact this colour draw, never the owner's visibility or admission eligibility.
+        if (!view) {
+          camera.updateWorldMatrix(true, false);
+          clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(scene.matrixWorld);
+          view = frustum.setFromProjectionMatrix(clip, camera.coordinateSystem, camera.reversedDepth);
+        }
+        // Keep the contact envelope at the edge too, so the colour pass need not recover
+        // an almost-visible owner through its direct submission path.
+        const margin = Math.max(1, row.marker.parent?.userData?.admissionEntity?.radius || 0);
+        rowBounds.copy(batch.bounds).applyMatrix4(group.matrixWorld).expandByScalar(margin);
+        if (!view.intersectsBox(rowBounds)) {
+          row.drawn = false;
+          continue;
+        }
+      }
       group.matrixWorld.toArray(batch.matrix.array, count++ * 16);
     }
     if (count) {
