@@ -9497,7 +9497,7 @@ export const render = {
                   const { fresh, drawn, omitted } = await rebindAuthoredDraws(scene, life, missing, prepare, beforeExactDraw => {
                     beginLeg('exact-target');
                     return touch(beforeExactDraw);
-                  });
+                  }, { subject, gpuPass });
                   exactTargetReady = !omitted && gpuPass.attachSubject(subject, life, fresh, null, openingDraws);
                   if (!exactTargetReady) {
                     const draw = omitted || missing.find(leaf => drawn.has(leaf.uuid) && !gpuPass.ready(leaf)) || missing[0];

@@ -7289,7 +7289,7 @@ export function exactTargetSkipBackedByInstancePool(root) {
 // A second hull can transfer a direct draw to its instance pool during
 // the first hull's paced rebind. Require the exact, published slot. A
 // stale proxy stamp, a pending chunk or a detached leaf still owes a draw.
-export async function rebindAuthoredDraws(scene, life, missing, prepare, redraw) {
+export async function rebindAuthoredDraws(scene, life, missing, prepare, redraw, { subject, gpuPass } = {}) {
   const transferred = draw => {
     const data = draw.userData;
     if (draw.isMesh !== false || !data?.spacefaceRenderPackagePooled
@@ -7302,9 +7302,14 @@ export async function rebindAuthoredDraws(scene, life, missing, prepare, redraw)
       return slot?.proxy === draw && !slot.released && !slot.admission;
     }) === true;
   };
-  const direct = missing.filter(draw => !transferred(draw));
+  // Another lamp on this same hull can still be pooled when the first
+  // receipt arrives. It was absent from that receipt, hence from missing.
+  // Keep the actual published owners, never the proxy stamps alone.
+  const pooled = new Set();
+  if (subject && gpuPass) subject.traverse(draw => { if (transferred(draw)) pooled.add(draw); });
+  const direct = missing.filter(draw => !pooled.has(draw) && !transferred(draw));
   let pooledAtDraw;
-  const bind = async (leaves, beforeExactDraw) => {
+  const bind = async (leaves, beforeExactDraw, required = missing) => {
     // A second copy can refill a detached wreck and invalidate its
     // buffers mid-turn. Retain its exact bytes through the retry draw.
     const lease = leaves.length
@@ -7320,15 +7325,20 @@ export async function rebindAuthoredDraws(scene, life, missing, prepare, redraw)
       }
       const fresh = await redraw(beforeExactDraw);
       const drawn = new Set(fresh?.drawnLeafIds);
-      const omitted = missing.find(draw => !drawn.has(draw.uuid) && !transferred(draw));
-      // The last peer can leave between the queued submission and its result.
-      // Only a published slot observed at submission can explain an absent
-      // leaf becoming direct again. Keep the other bytes through its new draw.
-      if (beforeExactDraw && omitted && pooledAtDraw?.includes(omitted) && drawn.size
-          && !fresh.skipped && !fresh.contextLost && !fresh.incomplete) {
-        const returned = missing.filter(draw => !drawn.has(draw.uuid) && !transferred(draw));
-        if (returned.every(draw => draw.isMesh && life.current(draw) && pooledAtDraw.includes(draw))) {
-          return await bind(returned);
+      const omitted = required.find(draw => !drawn.has(draw.uuid) && !transferred(draw));
+      if (beforeExactDraw && drawn.size && !fresh.skipped && !fresh.contextLost && !fresh.incomplete) {
+        // A peer leaving after submission explains an absent leaf only if a
+        // published slot owned it at submission. Never retry a direct omission.
+        const returned = omitted ? missing.filter(draw => !drawn.has(draw.uuid) && !transferred(draw)) : [];
+        if (returned.every(draw => draw.isMesh && life.current(draw) && pooledAtDraw?.includes(draw))) {
+          // A peer leaving *before* submission gives the sibling a real draw,
+          // but its direct material was never selected for preparation. Only
+          // recover proven transfers missing that proof, once. They now owe
+          // a fresh draw of their own, just like the original missing leaves.
+          for (const draw of pooled) {
+            if (drawn.has(draw.uuid) && draw.isMesh && life.current(draw) && !gpuPass.ready(draw)) returned.push(draw);
+          }
+          if (returned.length) return await bind(returned, null, [...new Set([...missing, ...returned])]);
         }
       }
       return { fresh, drawn, omitted };

@@ -310,6 +310,20 @@ test('a pooled Wasp part can move during rebind, but an omitted direct draw stil
     'a retired slot no longer covers the same node');
 });
 
+function poolWaspLamp(scene, owner, object) {
+  const candidate = { owner, object, geometry: object.geometry, material: object.material, label: 'nav' };
+  const handle = authoredInstancePoolProbeSeam.allocateInstance(
+    scene, owner, object, object.geometry, object.material, candidate.label, {
+      packageCandidate: candidate,
+      activateProxy() {
+        object.isMesh = false;
+        object.userData.spacefaceRenderPackagePooled = object.userData.spacefaceInstanceProxy = true;
+      },
+    });
+  candidate.key = handle.slot.chunk.pool.key;
+  return handle;
+}
+
 test('a pooled Wasp lamp returned to its hull during a queued redraw needs its own new draw', async () => {
   const { scene, draw, pass, link, upload, renderer } = gpuFixture();
   const root = new THREE.Group(), peer = new THREE.Group();
@@ -325,22 +339,9 @@ test('a pooled Wasp lamp returned to its hull during a queued redraw needs its o
   assert.equal(color.attachSubject(root, life, { drawnLeafIds: [draw.uuid, lamp.uuid] }, missing), false);
   assert.deepEqual(missing, [lamp]);
 
-  const pool = (owner, object) => {
-    const candidate = { owner, object, geometry: object.geometry, material: object.material, label: 'nav' };
-    const handle = authoredInstancePoolProbeSeam.allocateInstance(
-      scene, owner, object, object.geometry, object.material, candidate.label, {
-        packageCandidate: candidate,
-        activateProxy() {
-          object.isMesh = false;
-          object.userData.spacefaceRenderPackagePooled = object.userData.spacefaceInstanceProxy = true;
-        },
-      });
-    candidate.key = handle.slot.chunk.pool.key;
-    return handle;
-  };
   const other = lamp.clone();
   peer.add(other);
-  const here = pool(root, lamp), there = pool(peer, other);
+  const here = poolWaspLamp(scene, root, lamp), there = poolWaspLamp(scene, peer, other);
   const touches = [], prepared = [];
   const submit = createExactSubjectSubmitter(renderer, {
     revealSubjectWithAncestors: () => () => {},
@@ -370,6 +371,59 @@ test('a pooled Wasp lamp returned to its hull during a queued redraw needs its o
   assert.equal(color.attachSubject(root, life, result.fresh), true);
   assert.equal(color.attached(lamp), true);
 });
+
+for (const omitReturn of [false, true]) {
+  test(`a second Wasp lamp returning before queued submission ${omitReturn ? 'still owes its own draw' : 'gets its direct upload'}`, async () => {
+    const { scene, draw, pass, link, upload } = gpuFixture();
+    const root = new THREE.Group(), peer = new THREE.Group();
+    root.add(draw);
+    scene.add(root, peer);
+    const color = pass(), life = color.life(root);
+    await link(color);
+    await upload(color);
+    const lamp = side => {
+      const object = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+      object.name = 'LOD0_MOTION_HULL_CORE_HOOK_NAV_' + side + '_1';
+      root.add(object);
+      return object;
+    };
+    const pair = object => {
+      const other = object.clone();
+      peer.add(other);
+      poolWaspLamp(scene, root, object);
+      const remote = poolWaspLamp(scene, peer, other);
+      return () => { remote.release(); other.removeFromParent(); };
+    };
+    const port = lamp('PORT'), starboard = lamp('STARBOARD');
+    const retirePeer = pair(starboard);
+    const opening = [draw, port], missing = [];
+    assert.equal(color.attachSubject(root, life, { drawnLeafIds: opening.map(d => d.uuid) }, missing, opening), false);
+    assert.deepEqual(missing, [port], 'the shared starboard lamp was never in the opening selection');
+    pair(port); // The original failed leaf has since transferred to a published slot.
+    const prepared = [];
+    let submissions = 0;
+    const result = await rebindAuthoredDraws(scene, life, missing, async leaves => {
+      prepared.push(leaves.map(node => node.uuid));
+      await link(color);
+      await upload(color);
+    }, async beforeExactDraw => {
+      if (++submissions === 1) {
+        retirePeer(); // While queued, before the submitter observes its live owners.
+        assert.equal(starboard.isMesh, true);
+        assert.equal(color.ready(starboard), false);
+      }
+      beforeExactDraw?.();
+      return { drawnLeafIds: omitReturn && submissions === 2 ? [draw.uuid] : [draw.uuid, starboard.uuid] };
+    }, { subject: root, gpuPass: color });
+    assert.deepEqual(prepared, [[starboard.uuid]]);
+    assert.equal(submissions, 2);
+    assert.equal(result.omitted, omitReturn ? starboard : undefined);
+    if (!omitReturn) {
+      assert.equal(color.attachSubject(root, life, result.fresh, null, opening), true);
+      assert.equal(color.attached(starboard), true);
+    }
+  });
+}
 
 test('opening selection can age out when an instance returns to direct drawing', async () => {
   const { scene, draw, pass, link, upload } = gpuFixture();
