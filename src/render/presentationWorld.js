@@ -4,6 +4,7 @@
 import { projectileSkipsVisualFactoryMesh } from './weapons/recipes.js';
 import { POSE_OMITTED_STRIDE, POSE_ROW, POSE_ROW_STRIDE } from '../core/simPoseTable.js';
 import { finite } from '../core/math.js';
+import { PRESENTATION_JOURNAL_KINDS } from '../core/presentationJournal.js';
 
 export const PRESENTATION_DIRTY = Object.freeze({
   NONE: 0,
@@ -125,6 +126,10 @@ export function createPresentationWorld(options = {}) {
   );
 
   const byId = new Map();
+  // The combat picture and the structural journal can cross at a death.
+  // If another packet occupies the drawable in the meantime, retain only
+  // its displaced journal identity, never a mesh, facade or obsolete pose.
+  const displaced = new Map();
   const gridColumns = new Map();
   const typeCodesByName = new Map([['', 0]]);
   const typeNames = [''];
@@ -620,7 +625,15 @@ export function createPresentationWorld(options = {}) {
     ensureAlive();
     const entityId = sourceEntityId(record);
     if (entityId === 0) throw new TypeError('PresentationWorld allocation requires a positive entity ID');
-    if (byId.has(entityId)) {
+    const existing = byId.get(entityId);
+    if (existing !== undefined || (!live && displaced.has(entityId))) {
+      // A packet can display the old hull after DESTROY, or a new hull
+      // before SPAWN. Only a local, unjournaled slot can be superseded.
+      if (!live && existing !== undefined && world.sourceGenerations[existing] === 0
+          && world.occupantGenerations[existing] > 0 && !displaced.has(entityId)
+          && record.kind === PRESENTATION_JOURNAL_KINDS.SPAWN && sourceGeneration(record) > 0) {
+        return rebuildRecord(record, entity);
+      }
       diagnostics.duplicateIdRejects++;
       throw new Error(`PresentationWorld entity ${entityId} is already active`);
     }
@@ -683,6 +696,12 @@ export function createPresentationWorld(options = {}) {
 
   function allocateEntity(entity, generation = 0) {
     if (!entity || entity.alive === false) return null;
+    const prior = !generation && displaced.get(entity.id);
+    if (prior && prior.occupant > 0 && prior.occupant === entity.occupantGeneration) {
+      const handle = allocateRecord(prior, entity, true);
+      displaced.delete(entity.id);
+      return handle;
+    }
     return allocateRecord({
       entityId: entity.id, generation, visualRevision: entity.presentationVisualRevision,
     }, entity, true);
@@ -734,8 +753,27 @@ export function createPresentationWorld(options = {}) {
     if (wasAsteroid) asteroidDirty = true;
   }
 
+  function releaseDisplay(entityId) {
+    ensureAlive();
+    const slot = byId.get(entityId);
+    if (slot === undefined) return false;
+    const generation = world.sourceGenerations[slot];
+    if (generation > 0) {
+      displaced.set(entityId, {
+        entityId, generation, occupant: world.occupantGenerations[slot],
+        sequence: world.spawnSequences[slot], revision: world.revisions[slot],
+        visualRevision: world.visualRevisions[slot],
+      });
+    }
+    retireSlot(slot);
+    return true;
+  }
+
   function retire(entityId, generation = null) {
     ensureAlive();
+    if (generation != null && displaced.get(entityId)?.generation === generation) {
+      return displaced.delete(entityId);
+    }
     const slot = byId.get(entityId);
     if (slot === undefined) return false;
     if (generation !== null && world.sourceGenerations[slot] !== (generation >>> 0)) return false;
@@ -758,6 +796,14 @@ export function createPresentationWorld(options = {}) {
 
   function applyTransform(record, entity = null) {
     ensureAlive();
+    const prior = displaced.size && displaced.get(record.entityId);
+    if (prior && prior.generation === record.generation) {
+      const revision = sourceRevision(record);
+      if (revision < prior.revision) throw new Error(`PresentationWorld record revision moved backwards for entity ${record.entityId}`);
+      prior.revision = revision;
+      if (Number.isSafeInteger(record.visualRevision)) prior.visualRevision = record.visualRevision;
+      return INVALID_INDEX;
+    }
     const slot = assertRecordSlot(record);
     const changed = writePoseValues(slot, record);
     refreshMetadata(slot, entity);
@@ -878,6 +924,7 @@ export function createPresentationWorld(options = {}) {
 
   function applyVisual(record, entity = null) {
     const slot = applyTransform(record, entity);
+    if (slot === INVALID_INDEX) return slot;
     world.visualRevisions[slot] = Number.isSafeInteger(record && record.visualRevision)
       ? record.visualRevision >>> 0
       : world.visualRevisions[slot];
@@ -896,6 +943,7 @@ export function createPresentationWorld(options = {}) {
   }
 
   function rebuildRecord(record, entity) {
+    displaced.delete(record.entityId);
     const slot = byId.get(sourceEntityId(record));
     if (slot !== undefined && canRetainOccupant(entity)) {
       world.sourceGenerations[slot] = sourceGeneration(record);
@@ -914,6 +962,7 @@ export function createPresentationWorld(options = {}) {
   }
 
   function retireUnpublishedRecords(publishedIds) {
+    displaced.clear();
     for (const [entityId, slot] of byId) {
       if (!publishedIds.has(entityId)) retireSlot(slot);
     }
@@ -987,6 +1036,7 @@ export function createPresentationWorld(options = {}) {
 
   function clear() {
     ensureAlive();
+    displaced.clear();
     maxRadius = 0;
     world.nextOccupantGeneration = 1;
     while (activeCount > 0) retireSlot(world.activeSlots[activeCount - 1]);
@@ -1008,6 +1058,7 @@ export function createPresentationWorld(options = {}) {
   // suspended, so retiring by ID alone could kill the replacement occupant.
   function* clearSteps(sliceEvery = 256) {
     ensureAlive();
+    displaced.clear();
     const pendingRows = new Array(activeCount);
     for (let index = 0; index < activeCount; index++) {
       const slot = world.activeSlots[index];
@@ -1103,6 +1154,7 @@ export function createPresentationWorld(options = {}) {
     ensureAlive();
     if (!Array.isArray(entities)) throw new TypeError('PresentationWorld update requires an entity array');
     const retireSuppressed = options && options.retire === false;
+    if (!retireSuppressed) displaced.clear();
     updateSeq = (updateSeq + 1) >>> 0;
     if (updateSeq === 0) {
       updateSeq = 1;
@@ -1381,6 +1433,7 @@ export function createPresentationWorld(options = {}) {
   return Object.assign(world, {
     allocateRecord,
     allocateEntity,
+    releaseDisplay,
     retire,
     applyTransform,
     applyVisual,

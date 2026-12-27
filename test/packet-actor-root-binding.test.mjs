@@ -107,6 +107,69 @@ test('player exhaust follows the drawn packet hull after Continue leaves a parke
   assert.ok(bell.getWorldPosition(new Vector3()).distanceTo(last[0]) < 0.001, 'wake starts at the drawn bell');
 });
 
+test('a displayed ship and a later wreck can cross twice without a scene rebuild', () => {
+  const { id, source, state, world, owner, packetActor } = packetFixture();
+  const journal = createPresentationJournal(32);
+  const publisher = createPresentationPublisher(world, state, { journal });
+  const commit = () => {
+    const result = publisher.consume(null, { atomic: true });
+    assert.equal(result.valid, true, result.error);
+    assert.equal(journal.needsRebuild(), false);
+  };
+  state.entities.set(id, source);
+  journal.recordSpawn(1, source);
+  commit();
+  journal.recordDestroy(2, source);
+  state.entities.delete(id);
+  commit();
+  syncRepresentativeCombatActors(state, owner); // still showing the pre-impact packet
+  const held = world.handleForEntityId(id);
+  assert.equal(held.sourceGeneration, 0);
+  const wreck = { ...source, type: 'wreck', occupantGeneration: 713 };
+  state.entities.set(id, wreck);
+  journal.recordSpawn(3, wreck);
+  commit();
+  assert.equal(world.isHandleValid(held), false);
+  assert.equal(world.entityRefs[world.getSlotForEntityId(id)], wreck);
+  const generation = journal.getActiveGeneration(id);
+
+  // The drawn frame can still be one tick behind this structural birth.
+  syncRepresentativeCombatActors(state, owner);
+  const before = world.handleForEntityId(id);
+  assert.equal(world.entityRefs[before.slot], packetActor);
+  assert.equal(world.retire(id, generation + 1), false, 'unrelated generations are still rejected');
+  journal.recordVisual(4, wreck);
+  commit();
+  assert.equal(world.entityRefs[before.slot], packetActor, 'late wreck metadata cannot recolor the hull');
+  assert.equal(world.releaseDisplay(id), true);
+  const after = world.allocateEntity(wreck);
+  assert.equal(after.sourceGeneration, generation);
+  assert.ok(world.revisions[after.slot] > 1);
+  journal.recordDestroy(5, wreck);
+  state.entities.delete(id);
+  commit();
+  assert.equal(world.handleForEntityId(id), null);
+  assert.equal(publisher.getDiagnostics().fallbackRebuilds, 0);
+});
+
+test('a late retirement consumes only its displaced life, even after numeric id reuse', () => {
+  const { id, source, world } = packetFixture();
+  world.allocateEntity(source, 7);
+  world.releaseDisplay(id);
+  const other = { ...source, occupantGeneration: 2 };
+  const slot = world.allocateEntity(other);
+  assert.equal(world.retire(id, 8), false);
+  assert.equal(world.retire(id, 7), true);
+  assert.equal(world.retire(id, 7), false);
+  assert.equal(world.isHandleValid(slot), true);
+  assert.equal(world.entityRefs[slot.slot], other);
+  world.retire(id);
+  world.allocateEntity(other, 9);
+  world.releaseDisplay(id);
+  world.clear();
+  assert.equal(world.retire(id, 9), false);
+});
+
 test('packet-first hull keeps its exact binding through delayed SPAWN and remap until handback', () => {
   const { id, native, source, state, mesh, world, owner, view, packetActor, publishPacket } = packetFixture();
   const journal = createPresentationJournal(32);
@@ -124,10 +187,13 @@ test('packet-first hull keeps its exact binding through delayed SPAWN and remap 
   state.entities.set(id, structural);
   state.entityList.push(structural);
   journal.recordSpawn(1, structural);
-  publisher.consume(null, { atomic: true });
+  assert.equal(publisher.consume(null, { atomic: true }).valid, true);
+  assert.equal(journal.needsRebuild(), false);
   assert.equal(publisher.getLastAppliedSequence(), journal.getWriteSequence());
   syncRepresentativeCombatActors(state, owner);
-  assert.deepEqual(world.handleForEntityId(id), initialSlot);
+  assert.deepEqual(world.handleForEntityId(id), {
+    ...initialSlot, sourceGeneration: journal.getActiveGeneration(id),
+  }, 'the existing slot acquires journal coverage without being remounted');
 
   journal.rebuildFrom([structural], 2);
   const frame = {

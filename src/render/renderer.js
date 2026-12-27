@@ -16095,7 +16095,7 @@ export const render = {
     }
     let handle = world.handleForEntityId(actor.id, this._presentationHandleScratch);
     if (handle && world.occupantGenerations[handle.slot] !== actor.occupantGeneration) {
-      world.retire(actor.id);
+      world.releaseDisplay(actor.id);
       handle = null;
     }
     if (!handle) handle = world.allocateEntity(actor);
@@ -16183,7 +16183,7 @@ export const render = {
     // same-sector recook can never claim its prepared stock and silently rebuilds every hull.
     let handle = world?.handleForEntityId(entity.id, this._presentationHandleScratch);
     if (handle && world.occupantGenerations[handle.slot] !== entity.occupantGeneration) {
-      world.retire(entity.id);
+      world.releaseDisplay(entity.id);
       handle = null;
     }
     if (!handle) handle = world?.allocateEntity(entity);
@@ -16249,7 +16249,7 @@ export const render = {
       clearEntityMeshReference(actor, mesh);
       clearEntityMeshReference(this.state.entities?.get(actor.id), mesh);
     }
-    if (handle && world.occupantGenerations[handle.slot] === actor.occupantGeneration) world.retire(actor.id);
+    if (handle && world.occupantGenerations[handle.slot] === actor.occupantGeneration) world.releaseDisplay(actor.id);
     // The structural birth may already have passed through the journal while
     // the older packet occupant still owned its displayed slot.
     const replacement = resolveStructuralPresentationEntity(this.state, actor.id);
