@@ -7651,7 +7651,7 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
     retainGpuOwnershipUntilSettled: !!(liveState && liveState.mode === 'loading'),
     yieldBetweenGpuStages: !!(liveState && liveState.mode === 'flight'),
     yieldToNextPresent: present
-      ? async () => present.call()
+      ? async () => present.call(boundaryLiveEntity(boundary, entity))
       : null,
   };
   return boundaryOptions;
