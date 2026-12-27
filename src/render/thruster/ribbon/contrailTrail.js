@@ -79,6 +79,10 @@ const CURVE_EXIT_LIMIT = Math.PI / 8;
 export const YANK_TURN = Math.PI / 2;
 const YANK_MIN_STEP_WU = 1.5;
 export const YANK_TAPER_WU = 14;
+/** Flown line this far over the hull, in WU, leaves the jet nothing to follow: it blows straight aft. */
+const JET_STRAIGHT_WU = 2;
+/** So does a line crumpled into this share of its own length. A hairpin holds about 0.65. */
+const JET_CRUMPLED = 0.35;
 /** Heat of a stroke `wu` away from the yank that ended or opened it. */
 const yankHeat = (wu) => Math.min(1, Math.max(0, wu / YANK_TAPER_WU)) ** 2;
 
@@ -184,6 +188,9 @@ const TRAIL_VERT = /* glsl */`
   uniform float uCurve;
   uniform float uMinPxWidth;
   uniform vec3  uCamPos;
+  // The live bell and the way it blows. w is 0 until a bell with an axis has been seen.
+  uniform vec4  uBell;
+  uniform vec3  uBellAft;
 
   // E5 seam. uSeamAge is the normalized age at which the overlap with the live jet has fully
   // handed over; zero disables the whole seam and the recorder draws its own mouth.
@@ -403,6 +410,13 @@ const TRAIL_VERT = /* glsl */`
     radius = min(radius, bendReach);
     halfWidth *= 1.0 + 0.32 * sheath * (1.0 - isCore);
     float coverage = mix(sheath, 1.0, isCore);
+    // A ship the Rope drags backward slides over its own track. Gas is blown clear of the hull it
+    // left, so the track ahead of the bell closes up out to the wing tips.
+    vec3 fromBell = p - uBell.xyz;
+    float overHull = -dot(fromBell, uBellAft);
+    float beside = length(fromBell + uBellAft * overHull);
+    coverage *= 1.0 - uBell.w * smoothstep(-0.25, 1.5, overHull) * (1.0 - smoothstep(26.0, 38.0, overHull))
+      * (1.0 - smoothstep(24.0, 34.0, beside));
     float edgeCoverage = segmentEdge * runout * coverage;
     radius *= edgeCoverage;
     halfWidth *= edgeCoverage;
@@ -645,6 +659,8 @@ export function createContrailMaterial(T, opts = {}) {
       uGrazeGain: { value: 5.2 },
       uGrazeFloor: { value: 0.22 },
       uCamPos: { value: new T.Vector3() },
+      uBell: { value: new T.Vector4() },
+      uBellAft: { value: new T.Vector3() },
       uMinPxWidth: { value: MIN_PROJECTED_HALF_WIDTH },
 
       // E5 seam, all resolved from the jet lane's own handoff record. uSeamAge 0 means "no jet is
@@ -938,6 +954,7 @@ export class ContrailTrail {
     // Gas leaves a fitted bell along its axis, even in a sideways skid.
     // Rejoin the flown line within four radii, before the hot/cool handoff.
     const throat = Math.min(length * 0.62, (bell.bellRadiusWU || 0) * 4, 8);
+    let bent = 0;
     for (let i = 0; i < count; i++) {
       const d = offset + length * i / (count - 1);
       while (d > end && row < this._live) {
@@ -957,13 +974,22 @@ export class ContrailTrail {
       out[k] = x + dx * along + bell.aftX * aft;
       out[k + 1] = y + dy * along + bell.aftY * aft;
       out[k + 2] = z + dz * along + bell.aftZ * aft;
-      if (d > 0 && d < throat) {
-        const u = d / throat;
-        const seat = 1 - u * u * (3 - 2 * u);
-        out[k] += (bell.x + d * bell.aftX - out[k]) * seat;
-        out[k + 1] += (bell.y + d * bell.aftY - out[k + 1]) * seat;
-        out[k + 2] += (bell.z + d * bell.aftZ - out[k + 2]) * seat;
-      }
+      // Dragged tail first, or thrusting against its way, a ship has its flown line lying forward over
+      // the hull. Bucking on the Rope, it crumples the line where it is.
+      const ox = out[k] - bell.x, oy = out[k + 1] - bell.y, oz = out[k + 2] - bell.z;
+      bent = Math.max(bent, -(ox * bell.aftX + oy * bell.aftY + oz * bell.aftZ) / JET_STRAIGHT_WU,
+        d > 6 ? (0.6 - Math.hypot(ox, oy, oz) / d) / (0.6 - JET_CRUMPLED) : 0);
+    }
+    // The gas still leaves aft, so then the jet stands straight out of the bell. One answer for its
+    // whole length: a line that points forward and then turns back flips every sheet hung on it.
+    const b = Math.min(1, bent), straight = b * b * (3 - 2 * b);
+    for (let i = 0; i < count; i++) {
+      const d = offset + length * i / (count - 1), k = (first + i) * 4;
+      const u = d > 0 && d < throat ? d / throat : 1;
+      const seat = Math.max(straight, 1 - u * u * (3 - 2 * u));
+      out[k] += (bell.x + d * bell.aftX - out[k]) * seat;
+      out[k + 1] += (bell.y + d * bell.aftY - out[k + 1]) * seat;
+      out[k + 2] += (bell.z + d * bell.aftZ - out[k + 2]) * seat;
     }
   }
 
@@ -1191,6 +1217,11 @@ export class ContrailTrail {
       }
     }
 
+    if (nozzle && Number.isFinite(nozzle.aftX) && Number.isFinite(nozzle.aftZ)) {
+      const u = this.material.uniforms;
+      u.uBell.value.set(nozzle.x, nozzle.y || 0, nozzle.z, 1);
+      u.uBellAft.value.set(nozzle.aftX, nozzle.aftY || 0, nozzle.aftZ);
+    }
     this._trimTail(d, env);
     this._publish(env);
   }

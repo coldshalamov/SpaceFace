@@ -59,6 +59,34 @@ test('the ring never moves a recorded fact: reading order is a cursor, not a cop
   trail.dispose();
 });
 
+test('a ship the Rope drags backward keeps its jet straight behind the bell, and an ordinary turn still bends it', () => {
+  const stations = (move) => {
+    const trail = new ContrailTrail(THREE, {});
+    const nozzle = { x: 0, y: 0, z: 0, aftX: -1, aftY: 0, aftZ: 0 };
+    let i = 0;
+    for (const [steps, vx, vz] of move) for (let n = 0; n < steps; n++, i++) {
+      nozzle.x += vx; nozzle.z += vz;
+      trail.update(1 / 60, nozzle, BURN);
+    }
+    const out = new Float32Array(16 * 4);
+    trail.writeSpine(out, 0, 16, { ...nozzle, bellRadiusWU: 1 }, 0, 30);
+    trail.dispose();
+    return Array.from({ length: 16 }, (_, k) => ({ aft: nozzle.x - out[k * 4], side: out[k * 4 + 2] - nozzle.z, d: 2 * k }));
+  };
+  // Flies out along +X, then is hauled back down its own track a little to one side.
+  for (const s of stations([[30, 2, 0], [12, -1.5, 0.4]])) {
+    assert.ok(s.aft >= -0.6, `nothing over the hull: ${JSON.stringify(s)}`);
+    if (s.d > 12) assert.ok(Math.abs(s.aft - s.d) < 0.01 && Math.abs(s.side) < 0.01, `straight out of the bell: ${JSON.stringify(s)}`);
+  }
+  // Bucks on the spot: its track is a knot, and the jet does not follow it into one.
+  const knot = Array.from({ length: 8 }, (_, i) => [5, i % 2 ? 0.9 : -0.9, i % 4 < 2 ? 0.8 : -0.8]);
+  for (const s of stations([[30, 2, 0], ...knot])) assert.ok(s.d < 16 || s.aft > s.d * 0.9, `not in a knot: ${JSON.stringify(s)}`);
+  const hairpin = stations([...Array.from({ length: 40 }, (_, i) => [1, 2 * Math.cos((i - 39) / 6), 2 * Math.sin((i - 39) / 6)])]);
+  assert.ok(Math.abs(hairpin.at(-1).side) > 8, 'the tightest turn still curls it');
+  const skid = stations([[30, 2, 0], [20, 1.4, 1.4]]);
+  assert.ok(skid.at(-1).side < -10, 'a ship sliding aside still drags its jet along the way it came');
+});
+
 test('a rebased render frame carries the wake with it instead of stranding it', () => {
   // The render frame is re-pegged every 8192 WU. Without this the whole player wake was left
   // behind at the old origin and the ship flew out of its own history.
