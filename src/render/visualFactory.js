@@ -43,7 +43,7 @@ import { resolveTetherCableView } from './masslinePresentation.js';
 //   Asteroids use a small pool of seeded displacement variants per type (deterministic, bounded)
 //   rather than a unique geometry per rock.
 import * as THREE from 'three';
-import { STEEL, layBoxOnSheet } from './arenaSets/foundrySteelSheet.js';
+import { spillCrateSteel, spillCratePaint } from './foundrySpillCrate.js';
 import { addWorkLamp, foundryThreeValuePost, machinedBoxGeometry, arenaMaterials } from './arenaFinish.js';
 import { linkObjectProgramsWhileHidden } from './shaderLinkReporter.js';
 import { buildMorrowVisual } from './characters/morrowModel.js';
@@ -2832,15 +2832,7 @@ function buildAsteroid(e, ownedRockSurface) {
 export function buildFoundrySpillCrate(e) {
   const R = Math.max(6, Number(e.radius) || 18);
   const g = new THREE.Group();
-  // Bolted plate with ochre corner castings, all off the hall's worn-steel sheet in one draw.
-  const body = new THREE.Mesh(getGeometry('foundry:spill-crate:' + R, () => {
-    const casting = (x, z) => layBoxOnSheet(new THREE.BoxGeometry(0.26 * R, 1.22 * R, 0.26 * R), STEEL.toothOchre)
-      .translate(x * 0.69 * R, 0, z * 0.69 * R);
-    return mergeCompatibleGeometries([
-      layBoxOnSheet(new THREE.BoxGeometry(1.6 * R, 1.2 * R, 1.6 * R), STEEL.tooth),
-      casting(1, 1), casting(1, -1), casting(-1, 1), casting(-1, -1),
-    ]);
-  }), foundryFreightMaterial());
+  const body = new THREE.Mesh(getGeometry('foundry:spill-crate:' + R, () => spillCrateSteel(R)), foundryFreightMaterial());
   body.castShadow = true;
   body.receiveShadow = true;
   g.add(body);
@@ -2850,22 +2842,11 @@ export function buildFoundrySpillCrate(e) {
     return stampSharedMaterialRole(new THREE.MeshStandardMaterial({
       map: tex, alphaTest: 0.5, roughness: 0.8,
       emissive: 0x5a0f4c, emissiveMap: tex, emissiveIntensity: 0.6,
-      // The paint rides 0.01R off the plate; pull it forward so it never flickers at full zoom-out.
+      // Pull the stencil forward so it never flickers at full zoom-out.
       polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
     }), SHARED_MATERIAL_ROLE.STATION);
   });
-  const lid = new THREE.Mesh(getGeometry('foundry:spill-crate-lid:' + R,
-    () => new THREE.PlaneGeometry(1.4 * R, 1.4 * R)), decal);
-  // Hall +X is screen left and +Z is up the screen: turned to be read from the pilot's side.
-  lid.rotation.set(-Math.PI / 2, 0, Math.PI);
-  lid.position.y = 0.62 * R;
-  const side = getGeometry('foundry:spill-crate-side:' + R, () => new THREE.PlaneGeometry(1.4 * R, R));
-  const front = new THREE.Mesh(side, decal);
-  front.position.z = 0.81 * R;
-  const back = new THREE.Mesh(side, decal);
-  back.position.z = -0.81 * R;
-  back.rotation.y = Math.PI;
-  g.add(lid, front, back);
+  g.add(new THREE.Mesh(getGeometry('foundry:spill-crate-paint:' + R, () => spillCratePaint(R)), decal));
   g.userData.kind = 'prop';
   g.userData.roomToy = 'spill_crate';
   return g;
@@ -2937,9 +2918,9 @@ function buildSpillCrateDecal() {
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#e9e2cf';
   ctx.font = 'bold 26px sans-serif';
-  ctx.fillText('KILN & DAUGHTERS', 128, 64, 236);
+  ctx.fillText('KILN & DAUGHTERS', 128, 96, 236);
   ctx.font = 'bold 24px sans-serif';
-  ctx.fillText('THIS SIDE UP', 128, 104, 236);
+  ctx.fillText('THIS SIDE UP', 128, 133, 236);
 
   const w = ctx.measureText('THIS SIDE UP').width;
   const u = ctx.measureText('UP').width;
@@ -2948,8 +2929,8 @@ function buildSpillCrateDecal() {
   function sprayTag() {
     ctx.lineWidth = 6;
     ctx.beginPath();
-    ctx.moveTo(x1, 110);
-    ctx.lineTo(x2, 98);
+    ctx.moveTo(x1, 139);
+    ctx.lineTo(x2, 127);
     ctx.stroke();
     ctx.lineWidth = 5;
     ctx.beginPath();

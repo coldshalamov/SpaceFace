@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { SRGBColorSpace, Texture } from 'three';
+import { SRGBColorSpace, Texture, Vector3, Raycaster } from 'three';
 import { planFoundryFurniture } from '../src/data/foundryArenaPlan.js';
 import { foundryHallFieldSpot, planFoundryHall } from '../src/data/foundryHall.js';
 import { SHIPS } from '../src/data/ships.js';
@@ -17,15 +17,15 @@ globalThis.document = {
 const { buildFoundryBillet, buildFoundrySpillCrate, createVisualFactory } =
   await import('../src/render/visualFactory.js');
 
-test('Kiln freight wears the Foundry worn-steel sheet in one draw and shares three faces of paint across crates', () => {
+test('Kiln freight shares one lifting cage and one paint draw across crates', () => {
   const crate = buildFoundrySpillCrate({ radius: 18 });
   const other = buildFoundrySpillCrate({ radius: 18 });
   assert.ok(crate.isGroup);
   assert.equal(crate.userData.kind, 'prop');
   assert.equal(crate.userData.roomToy, 'spill_crate');
-  assert.equal(crate.children.length, 4);
+  assert.equal(crate.children.length, 2);
   assert.ok(crate.children.every(child => child.isMesh));
-  const [body, lid, front, back] = crate.children;
+  const [body, paint] = crate.children;
   assert.ok(body.castShadow && body.receiveShadow);
   assert.ok(body.geometry === other.children[0].geometry, 'plate geometry should be shared');
   assert.ok(body.material === other.children[0].material, 'plate material should be shared');
@@ -41,20 +41,30 @@ test('Kiln freight wears the Foundry worn-steel sheet in one draw and shares thr
     return u >= left - 1e-6 && u <= right + 1e-6 && v >= bottom - 1e-6 && v <= top + 1e-6;
   };
   const uv = body.geometry.attributes.uv;
-  const on = { tooth: 0, toothOchre: 0 };
+  const on = new Set();
+  const islands = ['tooth', 'toothOchre', 'column', 'rail', 'flange', 'strap', 'foot', 'spoke', 'shutter'];
   for (let i = 0; i < uv.count; i++) {
-    const island = ['tooth', 'toothOchre'].find(name => inside(STEEL[name], uv.getX(i), uv.getY(i)));
+    const island = islands.find(name => inside(STEEL[name], uv.getX(i), uv.getY(i)));
     assert.ok(island, 'every corner lands inside a painted plate');
-    on[island] += 1;
+    on.add(island);
   }
-  assert.ok(on.tooth && on.toothOchre, 'bolted steel plate with worn ochre corners');
-  assert.ok([lid, front, back].every(face => face.geometry.type === 'PlaneGeometry'));
-  assert.ok(front.geometry === back.geometry, 'sides should share one plane');
-  assert.ok([front, back, other.children[1]].every(face => face.material === lid.material),
-    'all faces and crates should share one decal material');
-  assert.ok(lid.material.map === lid.material.emissiveMap, 'one texture supplies paint and emission');
-  assert.equal(lid.material.map.colorSpace, SRGBColorSpace);
-  assert.equal(lid.material.alphaTest, 0.5);
+  assert.deepEqual(on, new Set(islands));
+  assert.ok(paint.geometry === other.children[1].geometry && paint.material === other.children[1].material);
+  assert.ok(paint.material.map === paint.material.emissiveMap, 'one texture supplies paint and emission');
+  assert.equal(paint.material.map.colorSpace, SRGBColorSpace);
+  assert.equal(paint.material.alphaTest, 0.5);
+  body.geometry.computeBoundingBox();
+  assert.ok(body.geometry.boundingBox.max.distanceTo(new Vector3(.82, .61, .82).multiplyScalar(18)) < 1e-5);
+  assert.ok(body.geometry.boundingBox.min.distanceTo(new Vector3(-.82, -.61, -.82).multiplyScalar(18)) < 1e-5);
+  for (const axis of [[0,1,0], [0,0,1], [0,0,-1], [1,0,0], [-1,0,0]]) {
+    const direction = new Vector3(...axis);
+    const start = direction.clone().multiplyScalar(36);
+    if (axis[0]) start.y = .084 * 18;
+    const ray = new Raycaster(start, direction.negate());
+    const steel = ray.intersectObject(body)[0], ink = ray.intersectObject(paint)[0];
+    assert.ok(steel && ink, 'the stencil and its stamped panel face the pilot');
+    assert.ok(Math.abs(steel.distance - ink.distance - .004 * 18) < 1e-5);
+  }
 
   const billet = buildFoundryBillet({ radius: 40 });
   assert.equal(billet.userData.roomToy, 'billet');
