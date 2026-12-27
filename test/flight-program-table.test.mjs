@@ -190,7 +190,7 @@ const { captureGpuResidencyPass, stampGeometryGpuResident } = await import('../s
 const { bindResidencyDevice } = await import('../src/render/contextResourceLifecycle.js');
 const { createResidencyPlanTable } = await import('../src/render/residency/planTable.js');
 const { preloadRockSurfaceLibrary } = await import('../src/render/rockSurfaceLibrary.js');
-const { createVisualFactory } = await import('../src/render/visualFactory.js');
+const { asteroidLeafResources, createVisualFactory } = await import('../src/render/visualFactory.js');
 const { opticCellBodyMaterial } = await import('../src/render/opticCellPresentation.js');
 const { makeGpuQueuePacer } = await import('../src/render/gpuQueuePace.js');
 const { createFlightCook } = await import('../src/render/flightCook.js');
@@ -692,7 +692,7 @@ test('a declared program that cannot link leaves the table and the gate releases
   assert.ok(!getLoadSession(render).veil.hardGateFailure);
 });
 
-function foldedFragment(material, table = false) {
+function foldedProgram(material, table = false) {
   // Three gives Standard and Physical materials the one 'physical' program.
   const shader = THREE.ShaderLib.physical;
   const p = { ...shader, uniforms: THREE.UniformsUtils.clone(shader.uniforms),
@@ -702,11 +702,18 @@ function foldedFragment(material, table = false) {
     aoMap: !!material.aoMap, aoMapUv: material.aoMap && 'uv', roughnessMap: !!material.roughnessMap,
     roughnessMapUv: material.roughnessMap && 'uv', metalnessMap: !!material.metalnessMap,
     metalnessMapUv: material.metalnessMap && 'uv', vertexColors: material.vertexColors,
+    emissiveMap: !!material.emissiveMap, emissiveMapUv: material.emissiveMap && 'uv',
+    premultipliedAlpha: material.premultipliedAlpha,
     opaque: !material.transparent, fog: true, useFog: material.fog,
     customProgramCacheKey: material.customProgramCacheKey() };
   flightProgramFactory.select(p);
   material.onBeforeCompile(p);
   flightProgramFactory.bind(p, null, table ? spacefaceProgramSourceKey : undefined);
+  return p;
+}
+
+function foldedFragment(material, table = false) {
+  const p = foldedProgram(material, table);
   if (table) {
     assert.ok(p.flightSurface, 'the decoded geology hook is part of a baked family');
     assert.ok(p.fragmentShader.includes('sfViewDfg = texture2D('), 'live rock shading shares the view sample');
@@ -752,6 +759,38 @@ test('rock materials that carry their own normal map chunk fold into programs th
     assert.deepEqual(tbnScopeErrors(foldedFragment(material, true)), [], material.name);
   }
   assert.deepEqual(tbnScopeErrors(foldedFragment(new THREE.MeshStandardMaterial({ normalMap: new THREE.Texture() }))), []);
+});
+
+test('geological rocks share one ORM lookup across every UV variant until a slot gets its own transform', async () => {
+  const { orm } = await preloadRockSurfaceLibrary({ initTexture() {} }, { loadTexture: async () => new THREE.Texture() });
+  const chunk = createVisualFactory().build({ id: 17, type: 'asteroid', radius: 12,
+    data: { typeId: 'ast_common_rock', isChunk: true } });
+  const materials = [chunk.userData.asteroidInstanceBody.material];
+  for (let i = 0; i < 5; i++) {
+    materials.push(asteroidLeafResources('ast_common_rock', i).material, opticCellBodyMaterial('stone', i));
+  }
+  for (const material of materials) {
+    for (const key of ['roughnessMap', 'metalnessMap', 'aoMap']) assert.equal(material[key], orm);
+    const p = foldedProgram(material, true);
+    const data = new Float32Array(64);
+    const block = { data, ints: new Int32Array(data.buffer) };
+    const write = m => flightProgramFactory.writeMaterialBlock(block, m, p.uniforms);
+    write(material);
+    assert.deepEqual(Array.from(data.slice(6, 9)), [1, 1, 1]);
+    assert.deepEqual(Array.from(data.slice(16, 18)), [1, 1], 'one sample and the geological normal gain');
+    assert.equal(write(material), false);
+    // The same pixels can be bound with a different UV transform without a
+    // material version change. Reusing roughness UVs then would move the AO.
+    const separate = Object.create(material);
+    separate.aoMap = orm.clone();
+    separate.aoMap.offset.x += 0.25;
+    separate.aoMap.updateMatrix();
+    assert.equal(separate.aoMap.source, orm.source);
+    assert.equal(write(separate), true);
+    assert.equal(data[16], 0);
+    assert.equal(write(material), true);
+    assert.equal(data[16], 1);
+  }
 });
 
 test('a shared program that fails under live draws switches their materials to Three\'s own program', () => {

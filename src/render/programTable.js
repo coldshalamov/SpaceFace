@@ -596,7 +596,7 @@ function writeVector(data, index, uniform) {
 
 // Shadowing, roughness and metalness are one packed picture on every shipped surface (the asset loader refuses
 // anything else), so the shared shaders bind it once. Three names for it once took a ship past the 16 pictures a
-// graphics chip can hold. Each lookup keeps its own coordinates.
+// graphics chip can hold. Separate UV transforms still need separate lookups.
 const realMap = texture => texture && !texture.isSpacefaceNeutralMap ? texture : null;
 const samePicture = (a, b) => a === b || (!!a.source && a.source === b.source);
 let splitOrmReported = false;
@@ -620,18 +620,25 @@ function writeMaterialBlock(block, material, u) {
   const map = material.map?.isSpacefaceNeutralMap ? 0 : maps[0];
   const emission = material.emissiveMap?.isSpacefaceNeutralMap ? 0 : maps[1];
   let roughness = maps[2], metalness = maps[3], ao = detail[0];
+  const features = u.sfMaterialFeatures?.value;
+  let singleOrm = features?.[0] || 0;
   if (u.sfOrmMap) {
     const orm = realMap(material.roughnessMap) || realMap(material.metalnessMap) || realMap(material.aoMap);
     u.sfOrmMap.value = orm || white;
     roughness = packedOrm(material, 'roughnessMap', orm, roughness);
     metalness = packedOrm(material, 'metalnessMap', orm, metalness);
     ao = packedOrm(material, 'aoMap', orm, ao);
+    // Geology variants rotate and offset the geometry's UVs. When the three
+    // slots are the same Texture they also share its channel and transform,
+    // so the roughness lookup already contains the other two channels.
+    if (features?.[1] && roughness && metalness && ao && orm
+        && material.roughnessMap === orm && material.metalnessMap === orm && material.aoMap === orm) singleOrm = 1;
   } else if (material.aoMap?.isSpacefaceNeutralMap) ao = 0;
   const normal = material.normalMap?.isSpacefaceNeutralMap ? 0 : detail[1];
   const changed = block.version !== material.version || data[13] !== +!!material.toneMapped
     || data[4] !== map || data[5] !== emission || data[6] !== roughness || data[7] !== metalness
     || data[8] !== ao || data[9] !== normal
-    || data[14] !== pass[2] || data[15] !== pass[3]
+    || data[14] !== pass[2] || data[15] !== pass[3] || data[16] !== singleOrm
     || !sameRow(data, output) || data[10] !== detail[2] || data[11] !== detail[3];
   if (changed) {
     block.version = material.version;
@@ -647,8 +654,8 @@ function writeMaterialBlock(block, material, u) {
     data[13] = +!!material.toneMapped;
     data[14] = pass[2];
     data[15] = pass[3];
-    data[16] = u.sfMaterialFeatures?.value[0] || 0;
-    data[17] = u.sfMaterialFeatures?.value[1] || 0;
+    data[16] = singleOrm;
+    data[17] = features?.[1] || 0;
     block.ints[18] = u.sfSurfaceMode?.value || 0;
     writeVector(data, 20, u.sfPaintPigment);
     data[23] = u.sfPaintStrength?.value || 0;
