@@ -295,21 +295,36 @@ export function releaseBodyTable(root) {
   root.matrixWorldNeedsUpdate = true;
 }
 
-// One pass per roster, including inactive LOD handling in the vendored
-// traversal. A hidden root always owes its latest world pose on re-entry.
-export function updatePresentedObjectMatrices(roots, force) {
+// Cameras, lights and bones have consumers outside the visible draw list.
+// These are Three class markers, stable for a root's entire scene membership.
+export function needsHiddenWorldMatrix(root) {
+  return !!(root.isCamera || root.isLight || root.isBone);
+}
+
+function presentRoot(root, parent, needsHidden, force) {
+  if ((root.visible === false || parent?.visible === false) && !needsHidden) {
+    // Keep the debt through hidden frames, even if an explicit world query
+    // consumed the flag in between. Re-entry propagates it down the branch.
+    if (!root.matrixWorldNeedsUpdate) root.matrixWorldNeedsUpdate = true;
+    return;
+  }
+  const body = root.sfBody;
+  if (body) updateBodyTable(body, force);
+  else root.updateMatrixWorld(force);
+}
+
+// Map.forEach preserves mount order through grafts and removals. Its receiver
+// is the common scene parent, so no per-frame entry pairs or closures.
+function presentMember(needsHidden, root) { presentRoot(root, this, needsHidden, false); }
+function forceMember(needsHidden, root) { presentRoot(root, this, needsHidden, true); }
+
+// Standalone callers can also supply an iterable of roots with mixed parents.
+export function updatePresentedObjectMatrices(roots, force, scene = null) {
   const previous = THREE.Object3D._sfPresentedMatrixPass;
   THREE.Object3D._sfPresentedMatrixPass = true;
   try {
-    for (const root of roots) {
-      if ((root.visible === false || root.parent?.visible === false)
-          && !root.isCamera && !root.isLight && !root.isBone) {
-        root.matrixWorldNeedsUpdate = true;
-        continue;
-      }
-      if (root.sfBody) updateBodyTable(root.sfBody, force);
-      else root.updateMatrixWorld(force);
-    }
+    if (scene) roots.forEach(force ? forceMember : presentMember, scene);
+    else for (const root of roots) presentRoot(root, root.parent, needsHiddenWorldMatrix(root), force);
   } finally {
     THREE.Object3D._sfPresentedMatrixPass = previous;
   }

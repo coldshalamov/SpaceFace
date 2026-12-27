@@ -1,5 +1,5 @@
 import { invalidateVisualBounds } from './visualCullRadius.js';
-import { bodyPass, isStaticPlacement, updatePresentedObjectMatrices } from './staticChildMatrices.js';
+import { bodyPass, isStaticPlacement, needsHiddenWorldMatrix, updatePresentedObjectMatrices } from './staticChildMatrices.js';
 import { shadowCasterBand } from './shadowCasterPolicy.js';
 
 // Watch only the handful of objects that aimed lights depend on. Adding a
@@ -70,7 +70,7 @@ function wakePlacement(node, live, removed = null) {
   roster.casterChanged ||= placementCasts(roster, root);
   releasePlacement(roster, root);
   root.matrixWorldNeedsUpdate = true;
-  roster.moving.add(root);
+  roster.moving.set(root, needsHiddenWorldMatrix(root));
 }
 
 function parkPlacement(roster, root) {
@@ -153,7 +153,7 @@ function onGraft({ target }) {
   if (!roster?.fixed.has(target)) return;
   if (target.children.length) {
     target.matrixWorldNeedsUpdate = true;
-    roster.grafts.add(target);
+    roster.grafts.set(target, needsHiddenWorldMatrix(target));
   } else roster.grafts.delete(target);
 }
 
@@ -166,19 +166,19 @@ function mount(roster, root) {
     (root.isInstancedMesh && (data.spacefaceInstancePool || data.asteroidInstancePool))
     || ((root.isInstancedMesh || root.isBatchedMesh) && data.instanceLayerKey != null));
   if (!carrier) {
-    if (!parkPlacement(roster, root)) roster.moving.add(root);
+    if (!parkPlacement(roster, root)) roster.moving.set(root, needsHiddenWorldMatrix(root));
     return;
   }
   roster.fixed.add(root);
   root.updateMatrixWorld(true);
   root.addEventListener('childadded', onGraft);
   root.addEventListener('childremoved', onGraft);
-  if (root.children.length) roster.grafts.add(root);
+  if (root.children.length) roster.grafts.set(root, needsHiddenWorldMatrix(root));
 }
 
 function createRoster(scene) {
   const roster = {
-    moving: new Set(), lights: new Set(), fixed: new Set(), grafts: new Set(),
+    moving: new Map(), lights: new Set(), fixed: new Set(), grafts: new Map(),
     placed: new Map(), dirty: new Map(), deferred: new Map(), casterChanged: false,
     unbind(node) {
       roster.dirty.delete(node);
@@ -192,7 +192,7 @@ function createRoster(scene) {
     if (roster.fixed.has(child)) return;
     releasePlacement(roster, child);
     if (parkPlacement(roster, child)) roster.moving.delete(child);
-    else roster.moving.add(child);
+    else roster.moving.set(child, needsHiddenWorldMatrix(child));
   };
   roster.removed = ({ child }) => {
     if (roster.lights.delete(child)) forgetTargetPath(child);
@@ -238,8 +238,8 @@ export function updatePresentedSceneMatrices(scene) {
   scene.matrixWorldNeedsUpdate = false;
   const roster = rosters.get(scene) || createRoster(scene);
   if (force) for (const root of roster.fixed) root.updateMatrixWorld(true);
-  else if (roster.grafts.size) updatePresentedObjectMatrices(roster.grafts, false);
-  updatePresentedObjectMatrices(roster.moving, force);
+  else if (roster.grafts.size) updatePresentedObjectMatrices(roster.grafts, false, scene);
+  updatePresentedObjectMatrices(roster.moving, force, scene);
   flushPlacements(scene, roster, force);
 
   // Native lighting and shadows read target.matrixWorld directly, regardless of

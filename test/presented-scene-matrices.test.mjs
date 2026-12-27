@@ -236,6 +236,45 @@ test('presented matrix refresh skips culled branches and refreshes their latest 
   assert.deepEqual(new THREE.Vector3().setFromMatrixPosition(plate.matrixWorld).toArray(), [24, 0, 37]);
 });
 
+test('hidden roots keep one pending update until a query consumes it, then resume in mount order', () => {
+  const world = scene(), hull = new THREE.Group(), plate = new THREE.Mesh();
+  const first = new THREE.Group(), last = new THREE.Group();
+  hull.add(plate);
+  world.add(first, hull, last);
+  const order = [];
+  for (const node of [first, hull, last]) {
+    const update = node.updateMatrixWorld;
+    node.updateMatrixWorld = function (force) { order.push(node); update.call(this, force); };
+  }
+  let dirty = false, writes = 0, classReads = 0;
+  Object.defineProperty(hull, 'matrixWorldNeedsUpdate', {
+    get() { return dirty; },
+    set(value) { dirty = value; if (value) writes++; },
+  });
+  Object.defineProperty(hull, 'isCamera', { get() { classReads++; return false; } });
+  hull.visible = false;
+  updatePresentedSceneMatrices(world);
+  const mountReads = classReads;
+  for (let i = 0; i < 20; i++) updatePresentedSceneMatrices(world);
+  assert.equal(writes, 1);
+  assert.equal(classReads, mountReads);
+  assert.equal(order.includes(hull), false);
+
+  hull.updateMatrixWorld(true);
+  assert.equal(dirty, false);
+  const beforeHide = writes;
+  hull.position.x = 14;
+  plate.position.z = 8;
+  updatePresentedSceneMatrices(world);
+  updatePresentedSceneMatrices(world);
+  assert.equal(writes, beforeHide + 1);
+  order.length = 0;
+  hull.visible = true;
+  updatePresentedSceneMatrices(world);
+  assert.deepEqual(order, [first, hull, last]);
+  assert.deepEqual(new THREE.Vector3().setFromMatrixPosition(plate.matrixWorld).toArray(), [14, 0, 8]);
+});
+
 test('hidden static instance chunks do not dirty the presentation matrix walk', () => {
   const root = scene();
   const geometry = new THREE.BoxGeometry(1, 1, 1);
