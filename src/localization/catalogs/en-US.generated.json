@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "cca16aa992769482d06ef4c5e58d08a3d77c8870a1734768c5f11821eaea9c63",
+  "inventoryDigest": "25f6cc778b982d08839d3d6b3b2ce8a86b5325004e7d5995aadcd904dedd3a08",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.attr.aria.label.fd0cfe721c8b": "Loading",
@@ -13678,10 +13678,10 @@
     "loc.src.systems.sablevenn.field.name.f871ebe10d75": "sableVenn",
     "loc.src.systems.sablevenn.field.text.3a49654199ab": "Sable Venn · Bring that fit to Ceres Refinery. I fix the part between what a ship promises and what it does.",
     "loc.src.systems.salvage.field.name.b302dd402b5c": "salvage",
-    "loc.src.systems.salvage.field.text.5aca740dd37a": "Delivery short: {spokenUnits_lost} scored. That is {repairEstimateCr} cr of core repair you are eating.",
     "loc.src.systems.salvage.field.text.61586b0df3e8": "A dead communicator drifts silent in the wreckage.",
     "loc.src.systems.salvage.field.text.6f36820afab7": "Signal recovered — {mission_giver}: \"{truncate_mission_log_80}\"",
     "loc.src.systems.salvage.field.text.709bff133256": "CLAMP SHEARED — the drive core is loose. Cradle marks the drop.",
+    "loc.src.systems.salvage.field.text.8c5bfb0388dc": "Delivery short: {counted_lost_unit} scored. That is {repairEstimateCr} cr of core repair you are eating.",
     "loc.src.systems.salvage.field.text.db6d4c5074a0": "Core scored by debris — integrity {Math_round_pocket_integrity_100}%.",
     "loc.src.systems.salvageactions.field.name.4a767d86dda1": "salvageActions",
     "loc.src.systems.salvageactions.field.text.05be0d48e428": "The vented core is going critical — scoop it or clear the blast.",

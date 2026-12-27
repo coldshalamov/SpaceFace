@@ -247,12 +247,12 @@
 | `careerContract:consequence` | `systems/careerContracts.js` | — | unlisted |
 | `cargo:breakwaterFreightAccepted` | `systems/cargo.js` | — | unlisted |
 | `cargo:caughtByNet` | `systems/lootShards.js` | `systems/world.js` | unlisted |
-| `cargo:changed` | `features/salvageTender/physical.js`, `systems/cargo.js`, `systems/mining.js` | `audio/audioSystem.js`, `systems/cargo.js`, `systems/livingPoiBehaviors.js`, `systems/moistureLoss.js`, `systems/onboarding.js`, `systems/ships.js`, `ui/cargoBag.js`, `ui/cargoConscience.js`, `ui/hud.js` ×3, `ui/hudMeta.js` | unlisted |
+| `cargo:changed` | `features/salvageTender/physical.js`, `systems/cargo.js`, `systems/mining.js` ×2 | `audio/audioSystem.js`, `systems/cargo.js`, `systems/livingPoiBehaviors.js`, `systems/moistureLoss.js`, `systems/onboarding.js`, `systems/ships.js`, `ui/cargoBag.js`, `ui/cargoConscience.js`, `ui/hud.js` ×3, `ui/hudMeta.js` | unlisted |
 | `cargo:cinderglassReceived` | `features/cinderglassJob/ownerSeams.js` | — | unlisted |
 | `cargo:delivered` | `systems/asteroidSites.js`, `systems/missions.js` ×4 | `systems/economy.js`, `systems/kesslerScale.js`, `ui/hud.js` ×2, `world/adventureXp.js` | unlisted |
 | `cargo:fragileLost` | `systems/fragileCargo.js` | `careers/ladders/haulerLadderFsm.js`, `systems/survivalResults.js` | unlisted |
 | `cargo:freightLocationChanged` | `systems/cargo.js` ×2 | `systems/missions.js` | unlisted |
-| `cargo:full` | `systems/cargo.js` ×2, `systems/mining.js` ×2 | `audio/audioSystem.js`, `careers/origins/careerOrigins.js`, `systems/onboarding.js`, `systems/presentationOrchestrator.js`, `ui/alerts.js`, `ui/floatingText.js`, `ui/hud.js` | unlisted |
+| `cargo:full` | `systems/cargo.js` ×2, `systems/mining.js` | `audio/audioSystem.js`, `careers/origins/careerOrigins.js`, `systems/onboarding.js`, `systems/presentationOrchestrator.js`, `ui/alerts.js`, `ui/floatingText.js`, `ui/hud.js` | unlisted |
 | `cargo:hotDockSpill` | `systems/cargo.js` | — | unlisted |
 | `cargo:jettisonSealed` | `systems/cargo.js` | `ui/cargoBag.js` | unlisted |
 | `cargo:jettisonStack` | `ui/cargoBag.js` ×2 | `systems/cargo.js` | forwarded |
