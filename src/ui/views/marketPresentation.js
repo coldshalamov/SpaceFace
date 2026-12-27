@@ -450,7 +450,7 @@ export function saleLineHtml({ sell, saleQty, saleQuote }) {
     }
     return `<p class="k-sentence sx-mkt-sale" data-sale-line data-sale-qty="${q}" data-sale-credits="${gross}">If sold: ${fmt(q)} × ${fmt(avg)} cr = ${fmt(gross)} cr${partial}</p>`;
   }
-  const unit = Number(sell);
+  const unit = sell == null ? NaN : Number(sell); // Number(null) is 0, and nobody pays 0
   if (!Number.isFinite(unit)) return '';
   const credits = Math.round(unit * qty);
   return `<p class="k-sentence sx-mkt-sale" data-sale-line data-sale-qty="${qty}" data-sale-credits="${credits}">If sold: ${fmt(qty)} × ${fmt(unit)} cr = ${fmt(credits)} cr</p>`;
