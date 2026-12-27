@@ -448,6 +448,7 @@ export function createTargetReticle({
     if (!state || !state.player) {
       if (mesh.visible) mesh.visible = false;
       F.mark.on = F.grip.on = false; F.hands.n = 0; F.glyph.on = false; F.tick.alpha = 0;
+      F.cast.clear();
       swarm.settle(); freeNow();
       live = false; unseen = true;
       if (render && render.worldPointerLive) render.worldPointerLive = false;
@@ -582,6 +583,7 @@ export function createTargetReticle({
     s.on = mode === 'locked' && !!sub && !toolAim && !F.asleep && pull > 0.35 * cursor.wpp;
     if (s.on) { s.x = F.glyph.x; s.z = F.glyph.z; s.dx = leanX; s.dz = leanZ; s.load = Math.min(1, pull / (6 * cursor.wpp + 1e-6)); }
 
+    F.cast.pose(opts?.preview?.blocked ? null : opts?.preview?.power, F);
     swarm.draw(F);
     return mesh.visible;
   }
@@ -590,6 +592,10 @@ export function createTargetReticle({
   return {
     group, mesh, swarm,
     update, noteDamage, noteKilled,
+    notePower(receipt) {
+      if (receipt.accepted) F.cast.answer(receipt.power);
+      else F.cast.clear();
+    },
     /** What stands under the target this frame. */
     mark: {
       inspect() {

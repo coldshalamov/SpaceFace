@@ -8,6 +8,7 @@
 //   GRIP    a small claw on the Rope just short of what it holds. Nothing is ever drawn over the ball, and
 //           nothing counts it: the ball is the thing to look at.
 //   BRACE   paired spines backing up that claw when the pilot takes on something heavy.
+//   CAST    a gesture around the input pixel while aiming or using a power.
 //   CHASER  five that run after what was just let go, lap it once where it slows, and come home.
 //   VISIT   a few that go and pass round your own hull.
 //   STRAND  the taut thread out of the aim point while the leash is pulled.
@@ -20,11 +21,13 @@
 import * as THREE from 'three';
 import { MASSLINE_CABLE_BLUE, MASSLINE_CABLE_AMBER } from './masslinePresentation.js';
 import { clamp01 } from '../core/math.js';
+import { CAST_GRAINS, createCompanionGesture } from './companionGestures.js';
 
 export const GRAINS = 160;
 const LOOSE = 0, MARK = 1, HAND = 2, GRIP = 3, CHASER = 4, VISIT = 5, STRAND = 6, POUR = 7, BRACE = 8;
-const ROLES = 9;
-export const POINTER_ROLE = Object.freeze({ LOOSE, MARK, HAND, GRIP, CHASER, VISIT, STRAND, POUR, BRACE });
+const CAST = 9;
+const ROLES = 10;
+export const POINTER_ROLE = Object.freeze({ LOOSE, MARK, HAND, GRIP, CHASER, VISIT, STRAND, POUR, BRACE, CAST });
 
 export const LIVING_POINTER = Object.freeze({
   radiusPx: 18,       // radius within which the pointer notices its own ship
@@ -310,6 +313,7 @@ export function createPointerFrame() {
     // The camera's axes: right, up, and into the picture. The default looks straight down.
     right: { x: -1, y: 0, z: 0 }, up: { x: 0, y: 0, z: 1 }, into: { x: 0, y: -1, z: 0 },
     core: { on: false, nx: 0, ny: 0, x: 0, z: 0, wpp: 0.5 },
+    cast: createCompanionGesture(),
     ship: { on: false, x: 0, z: 0, gx: 0, gz: 0, r: 8, stowing: false, nx: 0, ny: 0 },
     mark: { on: false, id: null, x: 0, z: 0, r: 6, radius: 12, klass: 'hostile', out: false, letter: false, hail: false,
       ready: false, scout: false, fromX: 0, fromZ: 0, r0: 1, g0: 0, b0: 0, wpp: 0.5 },
@@ -498,6 +502,17 @@ export function createLivingPointer() {
       A *= 1 - smooth((home - 0.72) / 0.28);
     }
     X = c.x + (r.x * DX + u.x * DY) * c.wpp; Y = (r.y * DX + u.y * DY) * c.wpp; Z = c.z + (r.z * DX + u.z * DY) * c.wpp;
+  }
+
+  function castStroke(j) {
+    const a = F.cast, p = a.pattern, i = j * 4, c = F.core;
+    DX = p[i] * a.scale * a.c - p[i + 1] * a.height * a.s;
+    DY = p[i] * a.scale * a.s + p[i + 1] * a.height * a.c + a.lift;
+    HX = p[i + 2] * a.scale * a.c - p[i + 3] * a.height * a.s;
+    HY = p[i + 2] * a.scale * a.s + p[i + 3] * a.height * a.c;
+    HZ = 0; W = j & 1 ? 1.14 : 0.92; INK = 7;
+    plane(c.x, 0, c.z, DX * c.wpp, DY * c.wpp, 0);
+    tint(F.pilotView > 0.5 ? GREY : hues[j & 1], a.alpha, 0.64);
   }
 
   const LEAN = 0.57;
@@ -841,7 +856,7 @@ export function createLivingPointer() {
     const was = role[i];
     owner[was][slot[i]] = -1;
     role[i] = LOOSE;
-    set(i, was === VISIT || was === STRAND || was === POUR ? 0 : P.homeS, odd[i] * 0.09, (shoal[i] ? -1 : 1) * 0.16);
+    set(i, was === VISIT || was === STRAND || was === POUR || was === CAST ? 0 : P.homeS, odd[i] * 0.09, (shoal[i] ? -1 : 1) * 0.16);
     if (was === HAND && F.hands.thrown && !F.reduced) {
       // Thrown: the hands go forward with it before they turn back.
       push[i * 2] = F.hands.ux * (16 + 14 * odd[i]); push[i * 2 + 1] = F.hands.uz * (16 + 14 * odd[i]);
@@ -864,7 +879,7 @@ export function createLivingPointer() {
     for (let i = 0; i < P.looseMin; i++) if (role[i] === LOOSE) return i;
     return -1;
   }
-  const HOW_LONG = [0, P.markS, 0.13, 0.17, 0.22, 0, 0.06, 0, 0.23];
+  const HOW_LONG = [0, P.markS, 0.13, 0.17, 0.22, 0, 0.06, 0, 0.23, 0];
 
   function assign() {
     const m = F.mark, h = F.hands, g = F.grip;
@@ -885,6 +900,7 @@ export function createLivingPointer() {
     if (pourT >= 0 && pourT < P.pourS) { free += P.looseMin; take(POUR, POURING); }
     else if (pourT < 0 && F.nest.on) take(POUR, 40);
     if (visitT >= 0) take(VISIT, P.visitors);
+    if (F.cast.pattern && free >= CAST_GRAINS && pourT < 0) take(CAST, CAST_GRAINS);
     // The number of places per thing changes what each place means.
     seat[HAND] = perHand;
 
@@ -968,6 +984,12 @@ export function createLivingPointer() {
     for (let i = 0; i < GRAINS; i++) {
       const o = i * 3;
       const free = role[i] === LOOSE;
+      if (role[i] === CAST) {
+        castStroke(slot[i]);
+        here[o] = X; here[o + 1] = Y; here[o + 2] = Z;
+        record(i, 2, c.nx + DX * 2 / F.width, c.ny + DY * 2 / F.height, ON_GLASS);
+        continue;
+      }
       if (run[i] < 1) run[i] = F.pilotView === 1 && role[i] === MARK ? 1 : Math.min(1, run[i] + dt * pace[i]);
       if (free && run[i] >= 1) {
         if (!looseShown) {

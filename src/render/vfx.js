@@ -2984,7 +2984,10 @@ export const vfx = {
     add('swarm:callinStrike', (p) => this._onCallinStrike('strike', p));
     add('fields:contacts', p => showFieldContacts(this._powerFx, this.state, p));
     // The powers drawn with the VFX kit (vfx/kit/powerFx.js): light fronts, sparks, true edges.
-    add('presentation:powerOutcome', (p) => this._ensurePowerFx()?.onOutcome(p, this.state));
+    add('presentation:powerOutcome', (p) => {
+      this._ensurePowerFx()?.onOutcome(p, this.state);
+      if (p?.ownerId === this.state?.playerId) this._targetReticle?.notePower(p);
+    });
     add('fields:deployed', (p) => this._ensurePowerFx()?.onFieldDeployed(p, this.state));
     add('fields:pullMarked', (p) => this._powerFx?.pullMarked(p, this.state));
     add('massSeed:deployed', (p) => this._ensurePowerFx()?.pinFired(p, this.state));
@@ -7491,14 +7494,12 @@ export const vfx = {
     opts.rate = clk.rate;
     if (this._telekinesisVfx) this._telekinesisVfx.update(this.state, this._telekinesisLocalize, opts);
     opts.held = this._telekinesisVfx?.held() || null;
+    opts.preview = this._powerPreviewPlan;
     opts.cable = this._tetherCable;
     if (this._targetReticle) this._targetReticle.update(this.state, this._telekinesisLocalize, opts);
   },
 
-  // Row 493: hold a power's key and every body letting go will move shows an outline and its
-  // predicted path in that power's tint. The plan is the deterministic, read-only data seam,
-  // re-planned at VFX_POWER_PREVIEW_HZ (and at once when the held power changes); this only
-  // draws it. No key held costs one WeakMap read.
+  // Replan at VFX_POWER_PREVIEW_HZ or immediately when the aimed power changes.
   _updatePowerPreview(dt) {
     const pv = this._powerPreview;
     if (!pv) return false;
@@ -7512,11 +7513,8 @@ export const vfx = {
     return pv.update(this._powerPreviewPlan, this._powerPreviewLocalize, state);
   },
 
-  // No power key down: a faint dotted path shows where the thing in hand flies if you let go now, and it is
-  // the only dashed line on the picture (the pilot's own heading is not drawn: two were taken for one), and
-  // the ship at the end of it lights up when this throw would break it. Wall time throughout, since a
-  // Telekinesis aim all but stops the world's. The plan is remade at VFX_POWER_PREVIEW_HZ; between plans
-  // the path rides the ball and turns with it. Its length eases, as things cross it all the time.
+  // Between plans the dotted throw follows the ball on wall time, even in Telekinesis slow motion.
+  // Light the ship at the end only when this throw would break it.
   _updateHeldThrow(pv, state) {
     const seat = this._throwSeat;
     const dt = frameClock().wallDt;

@@ -88,6 +88,51 @@ test('specks in front of the centre are drawn after those behind it', () => {
   reticle.dispose();
 });
 
+test('casts take twelve grains and read by different outlines even in a monochrome pilot sight', () => {
+  flight = true;
+  const { reticle, state, move, run } = rig();
+  state.camera = { viewMix: 1 };
+  move(760, 260);
+  run(0.25);
+  const at = centre(reticle), shapes = new Set();
+  const outlines = () => drawn(reticle, 0).map(p => {
+    const run = reticle.mesh.geometry.attributes.aRun;
+    const x = (p.nx - at.nx) * 500, y = (p.ny - at.ny) * 400;
+    const dx = run.getX(p.i), dy = run.getY(p.i);
+    const t = Math.max(-1, Math.min(1, -(x * dx + y * dy) / (dx * dx + dy * dy)));
+    assert.ok(Math.hypot(x + dx * t, y + dy * t) > 3, 'open centre for the aim pip');
+    return [x, y, dx, dy].map(Math.round);
+  });
+  for (const power of ['pull', 'shove', 'pin', 'bomb', 'rig']) {
+    reticle.notePower({ power, accepted: true });
+    run(STEP);
+    assert.equal(reticle.swarm.count(POINTER_ROLE.CAST), 12);
+    const start = outlines();
+    assert.equal(start.length, 12);
+    shapes.add(JSON.stringify(start));
+    run(0.21);
+    assert.notDeepEqual(outlines(), start);
+    assert.equal(centre(reticle).nx, at.nx);
+    assert.equal(centre(reticle).ny, at.ny);
+    run(0.3);
+    assert.equal(reticle.mesh.geometry.instanceCount, 1, 'recover to the bare sight');
+  }
+  assert.equal(shapes.size, 5);
+  run(STEP, { preview: { power: 'pull', blocked: 'empty' } });
+  assert.equal(reticle.swarm.count(POINTER_ROLE.CAST), 0);
+  run(STEP, { preview: { power: 'pull' } });
+  assert.equal(reticle.swarm.count(POINTER_ROLE.CAST), 12);
+  reticle.notePower({ power: 'pull', accepted: false });
+  run(STEP);
+  assert.equal(reticle.swarm.count(POINTER_ROLE.CAST), 0);
+  reticle.notePower({ power: 'bomb', accepted: true });
+  run(STEP, { reduced: true });
+  const quiet = outlines();
+  run(0.25, { reduced: true });
+  assert.deepEqual(outlines(), quiet);
+  reticle.dispose();
+});
+
 test('the displayed camera retracts the companion into a pilot sight without moving aim or hiding a power', () => {
   flight = true;
   const { reticle, state, move, run, lock } = rig();
