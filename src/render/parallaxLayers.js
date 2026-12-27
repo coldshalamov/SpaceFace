@@ -66,6 +66,34 @@ function wrapTileForZoom(authored, y, zoomCap) {
 function freezeWrapTile(authored, y) {
   return wrapTileForZoom(authored, y, PARALLAX_WRAP_ZOOM_CAP);
 }
+
+// The wrap cell can be 18 km across while the overhead picture is only a
+// few hundred metres wide. Walk back to the last possible on-screen chip.
+// Trimming only the tail preserves the immutable instance buffers, shader
+// phase, palette and draw order. Most overhead views miss whole bands.
+function chipDrawCount(layer, planes, x, z, worldX, worldZ) {
+  const { mesh, tile, factor, reach } = layer;
+  const positions = mesh.instanceMatrix.array;
+  const dx = Math.fround(Math.fround(worldX) * Math.fround(factor));
+  const dz = Math.fround(Math.fround(worldZ) * Math.fround(factor));
+  // Include rounding of the GLSL wrap and projection. At the seam the
+  // shader has already shrunk the chip to zero on both sides.
+  const pad = reach + 0.1 + (Math.abs(dx) + Math.abs(dz)) * 1e-6;
+  const period = 1 / tile;
+  outer: for (let i = mesh.instanceMatrix.count - 1; i >= 0; --i) {
+    const j = i * 16 + 12;
+    const u = positions[j] - dx, v = positions[j + 2] - dz;
+    const cx = x + u - Math.floor(u * period + 0.5) * tile;
+    const cz = z + v - Math.floor(v * period + 0.5) * tile;
+    const cy = positions[j + 1];
+    for (let p = 0; p < 6; ++p) {
+      const plane = planes[p], n = plane.normal;
+      if (cx * n.x + cy * n.y + cz * n.z + plane.constant < -pad) continue outer;
+    }
+    return i + 1;
+  }
+  return 0;
+}
 // The chip populations were authored at the 330 WU ceiling. A larger manual ceiling enlarges the
 // frozen wrap cell, so scale each band's count with cell area to keep the on-screen density the
 // same as before at the default chase view.
@@ -179,6 +207,7 @@ class ParallaxLayers {
     this._finishCurrent = { ...this._finishTarget };
 
     this._matrix = new THREE.Matrix4();
+    this._chipFrustum = new THREE.Frustum();
     this._pos = new THREE.Vector3();
     this._quat = new THREE.Quaternion();
     this._scale = new THREE.Vector3();
@@ -257,11 +286,24 @@ class ParallaxLayers {
     const worldX = localX + (Number.isFinite(origin.x) ? origin.x : 0);
     const worldZ = localZ + (Number.isFinite(origin.z) ? origin.z : 0);
 
+    const eye = camera.obj;
+    let planes = null;
+    if (eye?.isCamera) {
+      eye.updateWorldMatrix(true, false);
+      this._matrix.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse);
+      planes = this._chipFrustum.setFromProjectionMatrix(this._matrix, eye.coordinateSystem, eye.reversedDepth).planes;
+    }
     for (let i = 0; i < this._layers.length; i++) {
       const layer = this._layers[i];
       layer.group.position.x = localX;
       layer.group.position.z = localZ;
       layer.motionUniforms.worldFocus.value.set(worldX, worldZ);
+      // The wind sheet has additional per-grain travel and streaks.
+      if (layer.reach) {
+        const mesh = layer.mesh;
+        mesh.count = planes ? chipDrawCount(layer, planes, localX, localZ, worldX, worldZ) : mesh.instanceMatrix.count;
+        mesh.visible = mesh.count !== 0;
+      }
     }
 
     this._updatePalette(frameDt);
@@ -461,7 +503,9 @@ class ParallaxLayers {
 
     this.scene.add(group);
     this.groups.push(group);
-    this._layers.push({ group, factor: spec.factor, tile: spec.tile, y: spec.y, effTile: spec.tile, motionUniforms });
+    // The greater of the two maximum axis scales bounds every rotation.
+    const reach = windUniforms ? 0 : geometry.boundingSphere.radius * spec.radius1 * 1.55;
+    this._layers.push({ group, mesh, reach, factor: spec.factor, tile: spec.tile, y: spec.y, effTile: spec.tile, motionUniforms });
     this._bandMaterials.push({ material, colorMul });
     return { group, mesh, motionUniforms };
   }
@@ -627,9 +671,9 @@ class ParallaxLayers {
   _updateDebris(dt) {
     const uniforms = this._debrisSpinUniforms;
     if (!uniforms || dt <= 0 || this._motionReduce) return;
-    const midCount = this._debrisMesh ? this._debrisMesh.count : 0;
-    if (midCount > 0 || (this._nearMesh && this._nearMesh.count > 0)) uniforms.primaryTime.value += dt;
-    if (midCount > MID_LOW_COUNT) uniforms.tailTime.value += dt;
+    // The draw prefix may be empty. Even a hidden chip keeps spinning.
+    uniforms.primaryTime.value += dt;
+    uniforms.tailTime.value += dt;
   }
 }
 

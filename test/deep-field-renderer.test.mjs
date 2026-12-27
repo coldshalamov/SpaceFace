@@ -137,6 +137,48 @@ test('movement, rebase, and regional finish changes upload no instance matrices 
   assert.equal(scene.children.length, 0);
 });
 
+test('flight submits a static debris prefix containing every wrapped stone in the lens', () => {
+  const state = fixtureState();
+  const camera = state.camera.obj = new THREE.PerspectiveCamera(50, 16 / 9, 1, 15000);
+  const stack = parallax.init(new THREE.Scene(), state);
+  const bands = stack.groups.slice(0, 3).map(g => g.children[0]);
+  const clocks = bands[1].material.userData.spacefaceParallaxMidDebrisGpuSpin.uniforms;
+  const versions = bands.map(mesh => mesh.instanceMatrix.version);
+  let inView = 0;
+  try {
+    for (const [x, z, rebase, height, setback] of [
+      [1400, -520, 0, 144, 80], [1400, -520, 0, 25, 65],
+      [1400, -520, 8192, 25, 65], [-50500, 74200, -49152, 700, 320],
+    ]) {
+      state.camera.focus.set(x - rebase, 0, z);
+      state.world.frameOrigin.x = rebase;
+      camera.position.set(x - rebase, height, z - setback);
+      camera.lookAt(state.camera.focus);
+      parallax.update(0.01);
+      if (height === 144) assert.ok(bands.every(mesh => !mesh.visible && mesh.count === 0));
+      for (const mesh of bands) {
+        const { tile, factor } = mesh.material.userData.spacefaceParallaxInstanceWrap.uniforms;
+        const matrix = new THREE.Matrix4();
+        const point = new THREE.Vector3();
+        for (let i = 0; i < mesh.instanceMatrix.count; ++i) {
+          mesh.getMatrixAt(i, matrix);
+          point.setFromMatrixPosition(matrix);
+          point.x = parallax.wrapParallaxCoordinate(point.x, x, factor.value, tile.value);
+          point.z = parallax.wrapParallaxCoordinate(point.z, z, factor.value, tile.value);
+          point.add(state.camera.focus).project(camera);
+          if (Math.max(Math.abs(point.x), Math.abs(point.y), Math.abs(point.z)) > 1) continue;
+          ++inView;
+          assert.ok(mesh.visible && i < mesh.count, 'camera-visible instance must survive trimming');
+        }
+      }
+    }
+    assert.ok(inView > 0);
+    assert.equal(clocks.primaryTime.value, 0.04);
+    assert.equal(clocks.tailTime.value, 0.04);
+    assert.deepEqual(bands.map(mesh => mesh.instanceMatrix.version), versions);
+  } finally { parallax.dispose(); }
+});
+
 test('factory upgrade is idempotent, keeps camera matrix references, and retires replaced geometry', () => {
   class Fixture {
     _resolveTier() { this.bakeSizes = { L0_void: 2048, L1_nebula: 2048, L2_wisps: 2048 }; }
