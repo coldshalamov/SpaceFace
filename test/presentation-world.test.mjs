@@ -14,6 +14,7 @@ import {
   PRESENTATION_DIRTY,
   PRESENTATION_FLAGS,
 } from '../src/render/presentationWorld.js';
+import './helpers/f07-frame-preparation.mjs';
 
 function entity(id, {
   type = 'ship',

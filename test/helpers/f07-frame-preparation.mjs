@@ -2,15 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 
-import { createPresentationJournal } from '../src/core/presentationJournal.js';
-import { createRenderTable, createRenderTableReader, createRenderTableWriter } from '../src/core/renderTable.js';
-import { runRenderUpdatePhase } from '../src/core/renderUpdatePhase.js';
-import { setActivePoseFeed } from '../src/core/simPoseTable.js';
-import { createPresentationPublisher } from '../src/render/presentationPublisher.js';
-import { createPresentationWorld, PRESENTATION_DIRTY } from '../src/render/presentationWorld.js';
-import { createDisplaySample } from '../src/render/snapshotFence.js';
-import { render } from '../src/render/renderer.js';
-import { beginWorldFrame, resetWorldFrame } from '../src/render/worldFrame.js';
+import { createPresentationJournal } from '../../src/core/presentationJournal.js';
+import { createRenderTable, createRenderTableReader, createRenderTableWriter } from '../../src/core/renderTable.js';
+import { runRenderUpdatePhase } from '../../src/core/renderUpdatePhase.js';
+import { setActivePoseFeed } from '../../src/core/simPoseTable.js';
+import { createPresentationPublisher } from '../../src/render/presentationPublisher.js';
+import { createPresentationWorld, PRESENTATION_DIRTY } from '../../src/render/presentationWorld.js';
+import { createDisplaySample } from '../../src/render/snapshotFence.js';
+import { render } from '../../src/render/renderer.js';
+import { beginWorldFrame, resetWorldFrame } from '../../src/render/worldFrame.js';
 
 const DT = 1 / 60;
 

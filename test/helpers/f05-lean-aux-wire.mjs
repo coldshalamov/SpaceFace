@@ -4,17 +4,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
-import { insertAsteroidFieldRock } from '../src/world/asteroidField.js';
-import { refreshAsteroidFieldRow, removeFieldRecord } from '../src/world/asteroidFieldRows.js';
+import { createSimHost } from '../../scripts/lib/simWorkerHost.mjs';
+import { insertAsteroidFieldRock } from '../../src/world/asteroidField.js';
+import { refreshAsteroidFieldRow, removeFieldRecord } from '../../src/world/asteroidFieldRows.js';
 import {
   dropDressingRow, insertDressingRow, markDressingRowPoseDirty,
-} from '../src/world/dressingTable.js';
+} from '../../src/world/dressingTable.js';
 import {
   insertFarActor, removeFarRecord, restoreFarActorTable, serializeFarActorTable,
-} from '../src/world/farActorTable.js';
-import { markAuxRowDirty } from '../src/world/auxRowJournal.js';
-import SCENARIO from '../src/data/scenarios/47a.scenario.json' with { type: 'json' };
+} from '../../src/world/farActorTable.js';
+import { markAuxRowDirty } from '../../src/world/auxRowJournal.js';
+import SCENARIO from '../../src/data/scenarios/47a.scenario.json' with { type: 'json' };
 const BOOT = [{ t: 'rpc', seq: 1, p: { id: 'f05-boot', op: 'newGameBoot', payload: { opts: { seed: 4242 }, newGamePlus: null } } }];
 const FLIGHT = [{ t: 'mode', seq: 2, p: { mode: 'flight' } }];
 

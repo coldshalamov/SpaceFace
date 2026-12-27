@@ -3,24 +3,23 @@
 // entity map and raw dressing rows directly.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { resolvePhysicsBodySpec, physicsBodyNativeReady } from '../src/core/physicsAuthority.js';
-import { PHYSICS_MATERIALS } from '../src/data/physicsMaterials.js';
-import { buildStepSpatialQuery, syncStepSpatialQuery } from '../src/core/spatialQuery.js';
+import { resolvePhysicsBodySpec, physicsBodyNativeReady } from '../../src/core/physicsAuthority.js';
+import { PHYSICS_MATERIALS } from '../../src/data/physicsMaterials.js';
+import { buildStepSpatialQuery, syncStepSpatialQuery } from '../../src/core/spatialQuery.js';
 import {
   currentSolidDressingRows, physicalObstacleRadius, queryNearbyPhysicalObstacles,
-} from '../src/core/physicalObstacleQuery.js';
-import { witnessLineOfSight, segmentHitsProxy } from '../src/combat/lineOfSight.js';
-import { flightV3 } from '../src/systems/flightV3.js';
+} from '../../src/core/physicalObstacleQuery.js';
+import { witnessLineOfSight, segmentHitsProxy } from '../../src/combat/lineOfSight.js';
+import { flightV3 } from '../../src/systems/flightV3.js';
 import {
   insertDressingRow, dropDressingRow, markDressingRowPoseDirty,
-} from '../src/world/dressingTable.js';
+} from '../../src/world/dressingTable.js';
 import {
   resolveCollisionProxyManifest,
-} from '../src/data/collisionProxyManifests.js';
+} from '../../src/data/collisionProxyManifests.js';
+import fixture from '../fixtures/forge-approach-dressing.json' with { type: 'json' };
 
 const SECTOR = 'sector_test';
-const fixture = JSON.parse(readFileSync(new URL('./fixtures/forge-approach-dressing.json', import.meta.url)));
 
 function makeState(entities = []) {
   const list = [...entities];

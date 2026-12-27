@@ -17,6 +17,7 @@ import {
 import { POSE_ROW_STRIDE } from '../src/core/simPoseTable.js';
 import { buildSimInitParts } from '../src/runtime/simWorkerChannel.js';
 import { applyFacadePose, applyRenderTableRow } from '../src/sim/runtime/simFacade.js';
+import './helpers/f05-lean-aux-wire.mjs';
 
 const SCENARIO = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
 const WORKER = new URL('../src/core/wholeSimBrowserWorker.js', import.meta.url);
