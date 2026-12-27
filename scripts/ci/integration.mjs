@@ -93,6 +93,7 @@ export function routeCases(log, step) {
 export function assessJobs(workflow, jobs, getLog) {
   const extra = [];
   for (const j of jobs) {
+    let log;
     if (j.conclusion === 'skipped' && j.name === 'focused' && workflow === 'all-tests') continue;
     if (j.conclusion === 'success') continue;
     const failed = j.steps.filter(s => s.conclusion === 'failure');
@@ -101,9 +102,11 @@ export function assessJobs(workflow, jobs, getLog) {
       if (workflow === 'all-tests' && /^(Run shard \d+ of 14|Name every unfinished shard and failing file)$/.test(s.name)) continue;
       if (workflow === 'check' && /^(Run .* check group|Require every check group)/.test(s.name)) continue;
       if (workflow === 'endurance' && s.name.startsWith('Run node scripts/check-ci-report.mjs ')) continue;
-      // Orchard runs separately from the check reports, in a step with multiple test cases.
-      assert(workflow === 'check' && s.name === 'Validate Orchard worker Continue', 'Unexpected failing step ' + s.name);
-      for (const name of routeCases(getLog(j.databaseId), s)) extra.push([workflow, j.name, s.name, name]);
+      // These Continue suites run outside the check reports, in separate steps of the same job.
+      assert(workflow === 'check' && ['Validate Orchard worker Continue',
+        'Validate Ceres physical workfleet and Continue'].includes(s.name), 'Unexpected failing step ' + s.name);
+      log ??= getLog(j.databaseId);
+      for (const name of routeCases(log, s)) extra.push([workflow, j.name, s.name, name]);
     }
   }
   return extra;
@@ -153,7 +156,7 @@ export function statusText(value, previous = '') {
   return value;
 }
 
-function inspect(folder, reference, candidate) {
+export function inspect(folder, reference, candidate, read = evidence) {
   const blocked = [];
   for (const row of candidate) {
     const name = row.workflowName;
@@ -162,20 +165,23 @@ function inspect(folder, reference, candidate) {
       blocked.push(name + ' ' + (row.conclusion || row.status));
     } else if (core.includes(name)) {
       if (row.conclusion !== 'success') blocked.push(name + ' failed ' + id);
-    } else {
+    } else try {
       const before = reference.find(r => r.workflowName === name);
-      const now = evidence(folder, row);
+      const now = read(folder, row);
       if (!now.cases.length && !now.extra.length) continue;
       assert(before.status === 'completed' && ['failure', 'success'].includes(before.conclusion),
         'Missing previous ' + name + ' result');
-      const prior = evidence(folder, before);
+      const prior = read(folder, before);
       const delta = compare(prior, now);
       console.log(name, id, prior.cases.length, '->', now.cases.length, 'failures, new or different:', delta.length);
       if (delta.length) {
-        const locations = new Set(delta.map(x => x[0]?.startsWith('test/') ? x[0] : x.slice(0, 2).join(' ')));
+        const locations = new Set(delta.map(x => x[0] === 'check' ? x.slice(2).join(' — ') :
+          x[0]?.startsWith('test/') ? x[0] : x.slice(0, 2).join(' ')));
         blocked.push(name + ' ' + id + ': ' + delta.length + ' differences\n' +
           [...locations].join('\n'));
       }
+    } catch (error) {
+      blocked.push('Could not verify ' + name + ' ' + id + ': ' + error.message.split('\n')[0].slice(0, 220));
     }
   }
   return blocked;
@@ -225,8 +231,9 @@ function permittedRange(from, to, folder) {
 
 function main(args) {
   const replace = args[0] === '--stage' && args.length === 2 && /^[a-f0-9]{40}$/.test(args[1]);
-  assert(replace || (args.length === 1 && ['--tick', '--status', '--check'].includes(args[0])),
-    'Use --status, --check, --tick or --stage <full commit> to supersede a known broken candidate');
+  const review = args[0] === '--review' && args.length === 2 && /^[a-f0-9]{40}$/.test(args[1]);
+  assert(replace || review || (args.length === 1 && ['--tick', '--status', '--check'].includes(args[0])),
+    'Use --status, --check, --tick, --review <full commit> or --stage <full commit>');
   const state = resolve(git('rev-parse', '--git-common-dir'), 'integration');
   const summary = join(state, 'status.txt');
   const head = git('rev-parse', masterRef);
@@ -249,6 +256,11 @@ function main(args) {
   try {
     assert(git('remote', 'get-url', '--push', '--all', 'origin') === 'https://github.com/' + repo + '.git', 'Unexpected push destination');
     const { master, staged } = remote();
+    if (review) {
+      const issues = inspect(state, runs('master', master), runs(branch, args[1]));
+      if (issues.length) process.exitCode = 1;
+      return publish(issues.join('\n') || 'Passed ' + args[1]);
+    }
     if (local === master) return publish('Current ' + master);
     git('merge-base', '--is-ancestor', master, local);
     if (staged) git('merge-base', '--is-ancestor', staged, local);

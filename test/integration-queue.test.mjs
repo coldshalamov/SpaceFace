@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { assessJobs, compare, failures, nextAction, selectRuns, statusText, verifyCensus } from '../scripts/ci/integration.mjs';
+import { assessJobs, compare, failures, inspect, nextAction, selectRuns, statusText, verifyCensus } from '../scripts/ci/integration.mjs';
 import { createHash } from 'node:crypto';
 
 test('verify exact committed model bytes, including the final line ending', () => {
@@ -56,6 +56,28 @@ test('changed reasons, duplicate occurrences and new failed steps stay visible e
   assert.throws(() => assessJobs('check', [{ ...job, steps: [{ name: 'Install', conclusion: 'failure' }] }]), /Unexpected/);
   assert.deepEqual(compare(before, { cases: before.cases.slice(0,1), extra: [] }), []);
   assert.throws(() => assessJobs('endurance', [{ ...job, conclusion: 'cancelled' }]), /Incomplete/);
+});
+
+test('Ceres and Orchard use distinct test windows in one job log', () => {
+  const steps = ['Validate Ceres physical workfleet and Continue', 'Validate Orchard worker Continue']
+    .map((name, i) => ({ name, conclusion: 'failure', startedAt: `2026-01-01T10:0${i}:00Z`,
+      completedAt: `2026-01-01T10:0${i}:02Z` }));
+  const log = steps.flatMap((s, i) => ['not ok 1 - route ' + i, '# fail 1', '# cancelled 0']
+    .map(line => s.startedAt + ' ' + line)).join('\n');
+  let reads = 0;
+  const result = assessJobs('check', [{ name: 'static', conclusion: 'failure', steps }], () => { reads++; return log; });
+  assert.equal(reads, 1);
+  assert.deepEqual(result, steps.map((s, i) => ['check', 'static', s.name, 'route ' + i]));
+});
+
+test('missing evidence holds publication and still directs builders to the other failures', () => {
+  const rows = ['check', 'all-tests'].map((workflowName, databaseId) =>
+    ({ workflowName, databaseId, status: 'completed', conclusion: 'failure' }));
+  const issues = inspect('', rows.map(r => ({ ...r, baseline: true })), rows, (_, row) => {
+    if (row.workflowName === 'check') throw Error('missing report');
+    return { cases: row.baseline ? [] : [['test/flight.mjs', 'case', 'wrong']], extra: [] };
+  });
+  assert.deepEqual(issues, ['Could not verify check 0: missing report', 'all-tests 1: 1 differences\ntest/flight.mjs']);
 });
 
 test('a lost or truncated shard cannot turn an incomplete run green', t => {
