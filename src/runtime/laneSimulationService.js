@@ -885,12 +885,6 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     return null;
   }
 
-  function holdPublicationForNewGamePrelude(turn = activeTurn) {
-    return host.journal?.needsRebuild()
-      && deferredNewGamePrelude !== null
-      && isDeferredGameNewRebuild(turn);
-  }
-
   function makeCompletedTick(journalStart, journalEnd) {
     host.completedSequence++;
     const state = host.state;
@@ -1054,6 +1048,12 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
           // journal rebuild first so its table rows carry the rebuilt generations.
           deferredNewGamePrelude = null;
           flushTurnJournalRebuild(activeTurn, { force: true });
+          if (host.journal?.needsRebuild()) {
+            // No coherent roster to stage. Settle this admission through the normal
+            // error channel so a later Continue can open a fresh admission.
+            host.bus.emit('save:error', { slot: payload.slot, reason: 'restore_roster_failed' });
+            return null;
+          }
           return onRestorePicture(state, identity, host.journal);
         });
       }
@@ -2226,7 +2226,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
         onBoundary: () => saveSystem?.finishSaveStep?.(),
         beforePublish: () => {
           flushTurnJournalRebuild(activeTurn);
-          return !holdPublicationForNewGamePrelude(activeTurn);
+          return !host.journal?.needsRebuild();
         },
         publish: (watermarks) => onFlightCommit(state, watermarks),
       });

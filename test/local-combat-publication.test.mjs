@@ -55,6 +55,27 @@ test('worker keepalive steps publish their input snapshot but advance no gamepla
   } finally { host.dispose(); }
 });
 
+test('a failed rebuild withholds the flight picture until a successful retry', async () => {
+  let publishes = 0;
+  const host = await bootCombatHost(() => ++publishes);
+  try {
+    const journal = host.host.journal;
+    const rebuild = journal.rebuildFrom;
+    journal.requestRebuild('test-recovery');
+    journal.rebuildFrom = () => rebuild(null, 0);
+    const before = publishes;
+    const held = await host.send(1);
+    assert.equal(held.stepsExecuted, 1);
+    assert.equal(held.journalStart, held.journalEnd);
+    assert.equal(publishes, before, 'no picture from uncommitted generations');
+    journal.rebuildFrom = rebuild;
+    const recovered = await host.send(1);
+    assert.equal(recovered.journalFullRebuild, true);
+    assert.equal(journal.needsRebuild(), false);
+    assert.ok(publishes > before);
+  } finally { host.dispose(); }
+});
+
 test('Continue restore rebuilds the journal before staging the restored table picture', async () => {
   let restored = null;
   const host = await bootCombatHost(() => 1, {
@@ -92,6 +113,34 @@ test('Continue restore rebuilds the journal before staging the restored table pi
       assert.ok(reply.journalStart < reply.journalEnd);
       assert.equal(reply.journalEnd, host.host.journal.getWriteSequence());
     } finally { host.onDirective = null; }
+  } finally { host.dispose(); }
+});
+
+test('Continue reports a failed roster rebuild without staging a mismatched picture', async () => {
+  let pictures = 0;
+  const host = await bootCombatHost(() => 1, { bridgeAll: true, onRestorePicture: () => ++pictures });
+  try {
+    const journal = host.host.journal;
+    const rebuild = journal.rebuildFrom;
+    journal.rebuildFrom = () => rebuild(null, 0);
+    const save = host.registry.get('save');
+    save._restoreSequence = 0;
+    save.load = async slot => {
+      save._restoreSequence++;
+      host.bus.emit('save:loaded', { slot });
+      host.bus.emit('save:restoreCommitted', { slot, restoredMotion: { tick: host.state.tick } });
+      return true;
+    };
+    host.onDirective = directive => { directive.admissionGeneration = 7; };
+    await host.send(0, { kind: 'rpc', id: 'failure', op: 'saveLoad',
+      args: { slot: 'latest', continueAdmission: 7 } });
+    assert.equal(pictures, 0);
+    assert.equal(host.lane.inspectContinueAdmission({ admission: 7 }, 7), 'restore-failed');
+    journal.rebuildFrom = rebuild;
+    host.onDirective = directive => { directive.admissionGeneration = 8; };
+    await host.send(0, { kind: 'rpc', id: 'retry', op: 'saveLoad',
+      args: { slot: 'latest', continueAdmission: 8 } });
+    assert.equal(pictures, 1, 'retry publishes the recovered roster');
   } finally { host.dispose(); }
 });
 

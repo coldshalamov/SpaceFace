@@ -16,7 +16,7 @@ import {
 } from '../src/core/renderTable.js';
 import { POSE_ROW_STRIDE } from '../src/core/simPoseTable.js';
 import { buildSimInitParts } from '../src/runtime/simWorkerChannel.js';
-import { applyRenderTableRow } from '../src/sim/runtime/simFacade.js';
+import { applyFacadePose, applyRenderTableRow } from '../src/sim/runtime/simFacade.js';
 
 const SCENARIO = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
 const WORKER = new URL('../src/core/wholeSimBrowserWorker.js', import.meta.url);
@@ -773,6 +773,12 @@ test('the live row routine writes exact pose, motion, vertical velocity, throttl
   assert.equal(row.presentationThrottle, 0.4);
   assert.deepStrictEqual([row.hull, row.hullMax, row.shield, row.shieldMax], [37, 120, 9, 40]);
 
+  applyFacadePose(null, row.id, { bank: 0.7, pitch: -0.5, prevBank: 0, prevPitch: 0.3 }, row);
+  assert.deepEqual([row.prevBank, row.prevPitch], [0, 0.3], 'journal fallback carries explicit history');
+  const beforeTruncation = structuredClone(row);
+  assert.equal(applyRenderTableRow(row, accepted.rows.subarray(0, 9), 0), false);
+  assert.deepEqual(row, beforeTruncation, 'a truncated full row cannot partly overwrite a pose');
+
   const short = new Float64Array(POSE_ROW_STRIDE * 4);
   short[RENDER_ROW.ID] = 8;
   short[RENDER_ROW.GENERATION] = 4;
@@ -894,6 +900,7 @@ test('a live table row owns pose, motion history, vertical velocity, throttle an
   assert.deepStrictEqual([row.prevPos.x, row.prevPos.y, row.prevPos.z], [1, 2, 3], 'previous pose kept');
   assert.equal(row.rot, 0.75);
   assert.equal(row.prevRot, 0.1, 'previous rotation kept');
+  assert.deepEqual([row.prevBank, row.prevPitch], [0, 0], 'a level attitude is valid history');
   assert.deepStrictEqual([row.bank, row.pitch, row.angVel], [0.1, -0.2, 0.4]);
   assert.deepStrictEqual([row.vel.x, row.vel.y, row.vel.z], [2, 3, -1]);
   assert.equal(row.presentationThrottle, 0.65);
@@ -911,14 +918,16 @@ test('a live table row owns pose, motion history, vertical velocity, throttle an
   assert.deepStrictEqual([row.hull, row.shield], [91, 7], 'a late vital update applies exactly');
   assert.equal(row.pos.x, 10, 'late vitals do not rewrite the pose');
 
+  h.publish(2, [ship({ bank: -0.6, pitch: 0.4, hull: 91, shield: 7 })]);
+  assert.deepEqual([row.prevBank, row.prevPitch], [0.1, -0.2], 'the last displayed angles feed the journal');
   // Same entity id, new occupant: the old row cannot overwrite the new occupant.
   row.occupantGeneration = 6;
-  h.publish(2, [ship({ pos: { x: 99, y: 0, z: 0 }, hull: 50, shield: 3 })]);
+  h.publish(3, [ship({ pos: { x: 99, y: 0, z: 0 }, hull: 50, shield: 3 })]);
   assert.deepStrictEqual([row.pos.x, row.pos.y, row.pos.z], [10, 4, -6], 'stale occupant row ignored');
   assert.deepStrictEqual([row.hull, row.shield], [91, 7], 'stale occupant vitals ignored');
 
   // The accepted row for the new occupant applies and keeps the displayed pose as history.
-  h.publish(3, [ship({
+  h.publish(4, [ship({
     occupantGeneration: 6, pos: { x: 20, y: 5, z: -7 }, rot: 1.1, angVel: 0.9,
     hull: 60, shield: 5, _flightFrame: { throttle: 0.2 },
   })]);
@@ -929,7 +938,7 @@ test('a live table row owns pose, motion history, vertical velocity, throttle an
   assert.deepStrictEqual([row.hull, row.hullMax, row.shield, row.shieldMax], [60, 100, 5, 30]);
 
   // A stale generation row after the new occupant stays out too.
-  h.publish(4, [ship({ pos: { x: 123, y: 0, z: 0 }, hull: 1, shield: 1 })]);
+  h.publish(5, [ship({ pos: { x: 123, y: 0, z: 0 }, hull: 1, shield: 1 })]);
   assert.deepStrictEqual([row.pos.x, row.pos.y, row.pos.z], [20, 5, -7]);
   assert.deepStrictEqual([row.hull, row.shield], [60, 5]);
 });

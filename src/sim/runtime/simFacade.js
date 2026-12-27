@@ -598,8 +598,14 @@ export function applyFacadePose(readModel, entityId, pose, knownRow = null) {
   if (Number.isFinite(pose.prevY)) row.prevPos.y = pose.prevY;
   if (Number.isFinite(pose.prevZ)) row.prevPos.z = pose.prevZ;
   if (Number.isFinite(pose.prevRot)) row.prevRot = pose.prevRot;
-  if (Number.isFinite(pose.bank)) row.bank = pose.bank;
-  if (Number.isFinite(pose.pitch)) row.pitch = pose.pitch;
+  if (Number.isFinite(pose.bank)) {
+    row.prevBank = Number.isFinite(pose.prevBank) ? pose.prevBank : row.bank;
+    row.bank = pose.bank;
+  }
+  if (Number.isFinite(pose.pitch)) {
+    row.prevPitch = Number.isFinite(pose.prevPitch) ? pose.prevPitch : row.pitch;
+    row.pitch = pose.pitch;
+  }
 }
 
 /**
@@ -610,7 +616,8 @@ export function applyFacadePose(readModel, entityId, pose, knownRow = null) {
  */
 export function applyRenderTableRow(row, rows, o, stride = RENDER_ROW_STRIDE) {
   if (!row || !row.pos || row.alive === false || !rows) return false;
-  const fullRow = stride >= RENDER_ROW.VITALS + 1 && o + stride <= rows.length;
+  if (stride <= RENDER_ROW.QW || o < 0 || o + stride > rows.length) return false;
+  const fullRow = stride >= RENDER_ROW_STRIDE;
   if (fullRow) {
     if (!applyRenderVitals(row, rows, o)) return false;
     if (row.vel) row.vel.y = rows[o + RENDER_ROW.VY];
@@ -643,8 +650,8 @@ function applyFacadeHotFields(row, x, y, z, rot, bank, pitch, vx, vz, angVel, th
     changed = true;
   }
   if (row.rot !== rot) { row.prevRot = row.rot; row.rot = rot; changed = true; }
-  if (row.bank !== bank) { row.bank = bank; changed = true; }
-  if (row.pitch !== pitch) { row.pitch = pitch; changed = true; }
+  if (row.bank !== bank) { row.prevBank = row.bank; row.bank = bank; changed = true; }
+  if (row.pitch !== pitch) { row.prevPitch = row.pitch; row.pitch = pitch; changed = true; }
   const vel = row.vel;
   if (vel && typeof vel === 'object') {
     if (vel.x !== vx) { vel.x = vx; changed = true; }
