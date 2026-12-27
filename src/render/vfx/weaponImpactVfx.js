@@ -481,6 +481,13 @@ export function createWeaponImpactVfxMethods({
     if (bounce) hit.result = 'bounce';
     const { nx, nz } = hit;
     const flash = resolveVfxAccessibilityProfile(this.state?.settings).flashOpacityScale;
+    // Rock and a raised shield have no plate to hurt, yet the blast shoves everything
+    // around them. The charge burns there too; a damaged plate lights it further down.
+    if (profile.family === 'missile' && hit.axisSigned && hit.result !== 'bounce' && hit.result !== 'pierce'
+      && (hit.materialId === 'shield' || (hit.hasSplit && !hit.solidDamage))) {
+      this._emitWarheadBurst(pos.x, pos.z, nx, nz, profile.variant === 'torpedo', contactPriority, pos.y || 0);
+      if (hit.materialId !== 'shield') return;
+    }
     if (!hit.axisSigned || (!hit.hasVelocity && hit.result !== 'bounce') || (hit.result !== 'bounce' && (hit.hasSplit
       ? !hit.solidDamage && !hit.shieldDamage : !(p.damage > 0)))) {
       this._spawnSprite(SPR_FLASH, pos.x, .22, pos.z, .08, .4, .85, .52 * flash, 0,

@@ -256,6 +256,18 @@ for (const attached of [true, false]) {
   });
 }
 
+for (const [stopper, options] of [['rock', {}], ['raised shield', { shield: 900 }], ['bare hull', {}]]) {
+  test(`a missile bursts once on ${stopper}`, t => {
+    const w = contactWorld(t, 'wpn_missile_rack_m'), target = w.receiver(options);
+    if (stopper === 'rock') target.type = 'asteroid';
+    const bursts = recordCalls(w.system, '_emitWarheadBurst');
+    const hit = w.strike(target);
+    if (stopper !== 'bare hull') assert.equal(hit.hullDamage + hit.armorDamage, 0, 'the surface itself lost nothing');
+    assert.equal(bursts.length, 1);
+    assert.ok(Math.abs(bursts[0][0] - hit.pos.x) < target.radius, 'the burst sits where the missile stopped');
+  });
+}
+
 test('piercing fire draws the moving far face and reprojects both ends on committed delivery', t => {
   const w = contactWorld(t, 'wpn_pulse_laser_s'), target = w.receiver();
   target.vel.x = 160;

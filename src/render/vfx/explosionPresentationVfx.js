@@ -117,7 +117,7 @@ export function createExplosionPresentationMethods({ SPR_COMBUSTION, SPR_FLASH, 
     _emitWarheadBurst(x, z, nx, nz, torpedo, priority) {
       if (!this._explosions || getLoadSession(this.state?.render)?.holds.vfxFrozen === true
           || this._tableVfxCulled(x, z)) return;
-      const radius = torpedo ? 41 : 13;
+      const radius = torpedo ? 41 : 18;
       const recoil = torpedo ? 9 : 13;
       this._explosions.start({
         x, z, radius, classId: torpedo ? 'ordinary' : 'small',
