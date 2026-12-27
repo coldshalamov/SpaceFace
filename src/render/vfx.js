@@ -418,6 +418,7 @@ import {
   DOCKING_CRADLE_HOT_TINT,
   createDockingCradle,
   createDockingCradleGeometry,
+  liveDockingReadout,
   releaseDockingCradle,
   resetDockingCradle,
   updateDockingCradle,
@@ -7920,29 +7921,8 @@ export const vfx = {
     const dc = this._dockingCradle;
     if (!dc) return false;
     const state = this.state;
-    const hasProjection = !!state && Object.prototype.hasOwnProperty.call(state, 'dockingPresentation');
-    const projection = hasProjection ? state.dockingPresentation : null;
-    const sameSector = !hasProjection || !!projection && (projection.sectorId == null
-      || projection.sectorId === state.world?.currentSectorId);
-    let readout = sameSector ? (hasProjection ? projection?.readout : state?.dockingCorridor) : null;
-    const rows = sameSector ? (hasProjection ? projection?.rows : state?.physicsRuntime?.collisionProxies) : null;
-    let proxy = null;
-    if (readout && Array.isArray(rows)) {
-      for (let i = 0; i < rows.length; i++) {
-        const row = rows[i];
-        if (!row || (readout.stationId != null ? row.stationId !== readout.stationId : row.proxyId !== readout.proxyId)) continue;
-        // Liveness/generation gating applies only to rows that NAME their station entity — the
-        // same guard shape the capture/berthed readers use. An anonymous diagnostics row must
-        // still bind its pad: a proxy-less readout silently nulls the whole cradle engagement.
-        const station = row.entityId != null ? state.entities?.get?.(row.entityId) : null;
-        if (row.entityId != null && (!station || station.alive === false
-          || (row.generation != null && station.occupantGeneration !== row.generation))) continue;
-        proxy = row;
-        break;
-      }
-    }
-    // No live matching station means the saved/mirrored engagement is no longer current.
-    if (!proxy) readout = null;
+    const readout = liveDockingReadout(state, dc);
+    const proxy = dc.proxy;
     // Quiet settled flight: cradle still paid proxy scan + updateDockingCradle +
     // writeDockingCradleGeometry + a11y resolve every tick after fade-out. Latch
     // when fully faded; cheap phase/berth wake. Soft-GPU fps not claimed.
@@ -8367,7 +8347,7 @@ export const vfx = {
     gain ??= accessibility.flashOpacityScale;
     const scratchLocal = this._berthLocalScratch || (this._berthLocalScratch = { x: 0, z: 0 });
     const pl = this._toLocalXZ(pp.x, pp.z, scratchLocal);
-    layer.guideApproach(this.state.dockingCorridor, pp, pl, dt);
+    layer.guideApproach(liveDockingReadout(this.state), pp, pl, dt);
     const selected = layer.nearestFixtures(pl.x, pl.z);
     let arrivalAge = Infinity;
     const arrival = this.state.render?.heliosArrival;

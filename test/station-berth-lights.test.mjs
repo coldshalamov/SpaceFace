@@ -343,14 +343,18 @@ test('the pier opens its existing flood for capture and eases it back after depa
   for (let i = 0; i < 6; ++i) host._syncStationBerthLights(1 + i*.1, 1);
   const lamp = host._fixtureLights.get('berth-flood:station_helios:2');
   const idle = lamp.intensity;
-  host.state.dockingCorridor = { stationId:'station_helios', phase:'corridor', berth:{x:-55, z:23} };
+  const readout = { stationId:'station_helios', phase:'corridor', berth:{x:-55, z:23} };
+  host.state.world = { currentSectorId:'sector_helios_prime' };
+  host.state.dockingPresentation = { readout, sectorId:host.state.world.currentSectorId,
+    rows:[{ stationId:readout.stationId, entityId:station.id }] };
   for (let i = 0; i < 4; ++i) host._syncStationBerthLights(2 + i*.1, 1);
   const lane = lamp.intensity;
-  host.state.dockingCorridor.phase = 'capture';
+  readout.phase = 'capture';
   for (let i = 0; i < 4; ++i) host._syncStationBerthLights(3 + i*.1, 1);
   assert.ok(lamp.intensity > lane && lane > idle);
   assert.equal(lamp.intensity, EVENT_LIGHT_GAIN * berthFloodPreset().peak);
-  host.state.dockingCorridor.phase = 'none';
+  host.state.dockingCorridor = readout;
+  host.state.dockingPresentation = null;
   for (let i = 0; i < 6; ++i) host._syncStationBerthLights(4 + i*.1, 1);
   assert.equal(lamp.intensity, idle);
   assert.equal(host._fixtureLights.size, 2);

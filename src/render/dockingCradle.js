@@ -27,6 +27,31 @@ export const DOCKING_CRADLE_HOT_TINT = 0.55;
 /** Chevron march is retired with the inbound lane; release arrows fade statically. */
 const CHEVRON_COUNT = 3;
 
+// Worker flight mirrors a bounded view. The cradle and the real berth
+// floods must agree on the same living station. A cleared projection is
+// authoritative, even if a previous local corridor still exists.
+export function liveDockingReadout(state, owner) {
+  if (owner) owner.proxy = null;
+  if (!state) return null;
+  const mirrored = Object.prototype.hasOwnProperty.call(state, 'dockingPresentation');
+  const view = mirrored ? state.dockingPresentation : null;
+  if (mirrored && (!view || (view.sectorId != null && view.sectorId !== state.world?.currentSectorId))) return null;
+  const readout = mirrored ? view.readout : state.dockingCorridor;
+  const rows = mirrored ? view.rows : state.physicsRuntime?.collisionProxies;
+  if (!readout || !Array.isArray(rows)) return null;
+  for (const row of rows) {
+    if (!row || (readout.stationId != null ? row.stationId !== readout.stationId : row.proxyId !== readout.proxyId)) continue;
+    if (row.entityId != null) {
+      const station = state.entities?.get?.(row.entityId);
+      if (!station || station.alive === false
+          || (row.generation != null && station.occupantGeneration !== row.generation)) continue;
+    }
+    if (owner) owner.proxy = row;
+    return readout;
+  }
+  return null;
+}
+
 /** Allocate once at VFX init. Never call from the frame update. */
 export function createDockingCradle() {
   return {
