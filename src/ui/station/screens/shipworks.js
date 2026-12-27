@@ -137,7 +137,7 @@ import { counted, pluralWord } from '../../numberFormat.js';
 import { createFittedPilotCard, injectPilotCardsCss, pilotCardFace } from '../../pilotCards.js';
 import { adventureRigQuote, attackModifiersFromFit } from '../../../combat/adventureAttackReaders.js';
 import { effectivePilotRank, normalizeAdventureFitted, resolveAdventureRankRoute } from '../../../data/pilotAdventure.js';
-import { STARTER_JOBS, starterJobStepsDone } from '../../../data/starterJobs.js';
+import { starterTicketSettled } from '../../../data/starterJobs.js';
 import { adventureRigLead, swarmRigLedger } from '../../../data/swarmCrossover.js';
 import { openGalaxyMap, MAP_FOCUS } from '../../mapAuthority.js';
 import { swarmRankCardIds, SWARM_RANK_TRAITS } from '../../../data/swarmRanks.js';
@@ -785,7 +785,7 @@ export function fittedRanksModel(state, ship) {
       clearedEpisodeIds: Object.entries((state.missions && state.missions.episodes) || {})
         .filter(([, receipt]) => receipt && receipt.clearedAt != null)
         .map(([episodeId]) => episodeId),
-      starterTicketDone: STARTER_JOBS.some(({ id }) => starterJobStepsDone(state, id) > 0),
+      starterTicketDone: starterTicketSettled(state),
       researched: (state.player && (state.player.researchedNodes || state.player.researched)) || [],
       crossoverEarnedIds: Object.keys(ledger.earned),
       stationId: state.ui && state.ui.docked === true ? state.ui.dockedStationId : null,

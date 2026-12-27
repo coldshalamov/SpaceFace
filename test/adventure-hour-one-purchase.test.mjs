@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { compileFittedAttackSpec } from '../src/combat/adventureAttackReaders.js';
+import { createDockIntent } from '../src/core/dockIntent.js';
 import { createSimulation } from '../src/core/sim.js';
 import { MODULES } from '../src/data/modules.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
 import { SHIPS } from '../src/data/ships.js';
-import { cargo } from '../src/systems/cargo.js';
+import { CONTRACT_47A_B0_TAG, CONTRACT_47A_SAMPLE_ID } from '../src/systems/missionShared.js';
+import { addCargo, cargo } from '../src/systems/cargo.js';
 import { economy } from '../src/systems/economy.js';
 import { missions } from '../src/systems/missions.js';
 import { buildSlotList, makeShipEntitySpec, ships } from '../src/systems/ships.js';
@@ -67,7 +69,7 @@ function openShipworks(t) {
     });
   }
 
-  return { state, ship, owned, utilitySlot, settleFirstTicket, quote, buyAndFit };
+  return { state, bus, missions: registry.get('missions'), ship, owned, utilitySlot, settleFirstTicket, quote, buyAndFit };
 }
 
 test('the Hitch iron ticket pays for both a Coupler and one extra shot at Helios', (t) => {
@@ -94,7 +96,55 @@ test('the Hitch iron ticket pays for both a Coupler and one extra shot at Helios
   assert.deepEqual(state.player.researchedNodes, []);
 });
 
-test('the paid ticket opens rank-one Bank Shot for 1,500 credits', (t) => {
+test('47-A opens Bank Shot on the same Helios turn-in, before any hull job', t => {
+  const { state, bus, missions, ship, quote, buyAndFit } = openShipworks(t);
+  missions._installContract47aColdStart();
+  const ticket = state.missions.active.find(row => row.storyTag === CONTRACT_47A_B0_TAG);
+  assert.ok(ticket);
+  state.ui.docked = false;
+  ticket.params.sampleRecovered = true;
+  assert.equal(addCargo(state, CONTRACT_47A_SAMPLE_ID, 1), 1);
+  assert.equal(quote(BANK_SHOT).unlocked, false, 'carrying the sample is too early');
+  bus.emit('dock:docked', createDockIntent(state, { stationId: HELIOS }, ship));
+  state.ui.docked = true;
+  assert.equal(ticket.status, 'completed');
+  assert.equal(state.story.flags.contract_47a_b0_delivered, true);
+  assert.equal(state.missions.starterJobStep?.starter_hitch || 0, 0);
+  const bank = quote(BANK_SHOT);
+  assert.equal(bank.unlocked, true);
+  assert.equal(bank.price, 1500);
+  const balance = state.player.credits;
+  buyAndFit(BANK_SHOT, bank.price);
+  assert.equal(state.player.credits, balance - bank.price);
+  assert.equal(compileFittedAttackSpec(state, ship, 'wpn_pulse_laser_s').spec.trajectory.bounces, 1);
+});
+
+test('Piercing Core needs both research steps, then a separately paid Utility fit', t => {
+  const { state, bus, ship, owned, utilitySlot, quote, buyAndFit } = openShipworks(t);
+  const rig = 'mod_piercing_core';
+  const research = id => bus.emit('ui:unlockTech', { nodeId: id });
+  state.player.credits = 20000;
+  state.player.researchPoints = 6;
+  research('tech_attack_topology');
+  assert.deepEqual(state.player.researchedNodes, []);
+  assert.equal(quote(rig).unlocked, false);
+  research('tech_combat_basics');
+  assert.equal(quote(rig).unlocked, false);
+  research('tech_attack_topology');
+  assert.equal(state.player.researchPoints, 0);
+  assert.equal(state.player.credits, 20000 - 1200 - 3333);
+  assert.equal(quote(rig).unlocked, true);
+  assert.equal(quote(rig).price, 14000);
+  assert.ok(!owned.fittings.includes(rig));
+  buyAndFit(rig, 14000);
+  assert.equal(state.player.credits, 20000 - 1200 - 3333 - 14000);
+  assert.equal(owned.fittings[utilitySlot], rig);
+  const attack = compileFittedAttackSpec(state, ship, 'wpn_pulse_laser_s');
+  assert.equal(attack.ok, true, JSON.stringify(attack.issues));
+  assert.equal(attack.spec.propagation.pierce, 1);
+});
+
+test('the legacy hull ticket also opens rank-one Bank Shot for 1,500 credits', (t) => {
   const { state, ship, owned, utilitySlot, settleFirstTicket, quote, buyAndFit } = openShipworks(t);
   assert.equal(quote(BANK_SHOT).unlocked, false);
   buyAndFit(BANK_SHOT, 1_500);

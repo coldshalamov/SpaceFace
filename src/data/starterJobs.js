@@ -91,6 +91,12 @@ export function openingTicketSettled(state) {
     || flags.contract_47a_b0_delivered === true;
 }
 
+// The Helios rig shelf follows 47-A. A pilot already paid on an older hull
+// chain keeps access even if the save predates the shared opener.
+export function starterTicketSettled(state) {
+  return openingTicketSettled(state) || STARTER_JOBS.some(({ id }) => starterJobStepsDone(state, id) > 0);
+}
+
 export function nextStarterStep(state, shipId) {
   const job = starterJobForShip(shipId);
   if (!job) return null;

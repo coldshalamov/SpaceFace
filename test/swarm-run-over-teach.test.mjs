@@ -271,6 +271,53 @@ const clearRoundTen = () => settleCrucibleRun({
 // stack, so the tests place its record (as inherit-route does).
 const settleFirstTicket = state => { state.missions.starterJobStep = { starter_hitch: 1 }; };
 
+for (const [id, event, name, guide] of [
+  [BOUNCE, 'projectile:bounced', 'Bounce', 'Bank Shot · 1,500 cr · after ticket 47-A · Helios Shipworks → Utility'],
+  [PIERCE, 'projectile:pierced', 'Pierce', 'Piercing Core · 14,000 cr · Research Combat Basics → Attack angles · Shipworks → Utility'],
+]) {
+  test(`a first-run ${name} hit shows the permanent route and pins the actual rig without granting it`, t => {
+    resetCrucibleMetaForTests();
+    t.after(resetCrucibleMetaForTests);
+    const game = pit(t, 1);
+    const { state, bus } = game;
+    const enter = nextPhase => bus.emit('run:transitionRequested', {
+      expectedPhase: state.run.phase, nextPhase, reason: 'test', tick: state.tick,
+    });
+    enter('draft');
+    state.run.pilot.banked = 1;
+    state.run.pilot.offer = { cards: [id, SHOT, FLAME], rerolls: 0 };
+    bus.emit('run:pilotCardRequested', { index: 0 });
+    assert.ok(state.run.pilot.nodes.includes(id), 'the real draft owner accepted this pick');
+    enter('wave_intro');
+    enter('active');
+    bus.emit(event, { ownerId: state.playerId, projectileId: 91, targetId: 4 });
+    const result = game.die();
+    assert.equal(result.witnessedRank, id);
+    assert.equal(loadCrucibleMeta().records.lifetime.runs, 1);
+    const root = game.mount();
+    assert.equal(root.querySelector('.sf-runover__row--build'), null, 'no extra bookkeeping');
+    assert.equal(root.querySelector('.sf-runover__answer').textContent, result.teach.killerAnswer);
+    assert.equal(root.querySelector('.sf-runover__rig-lead').textContent, guide);
+    const pin = root.querySelector('.sf-runover__bridge');
+    assert.equal(pin.textContent, 'Pin ' + name + ' for Adventure');
+    pin.click();
+    assert.equal(loadCrucibleMeta().crossover.wantedRank, id);
+    const pilot = adventure(game);
+    const lead = pilot.lead();
+    assert.equal(lead.name, 'Pinned from Swarm');
+    assert.equal(lead.rows[0].id, id);
+    assert.equal(lead.rows[0].buy, null, 'the actual gate still applies');
+    assert.equal(state.player.credits, 5000);
+    assert.ok(!state.player.moduleInventory.some(item => item.defId === lead.rows[0].defId));
+    if (id === PIERCE) assert.match(lead.rows[0].route, /Research Attack angles/);
+    else {
+      state.story.flags.contract_47a_b0_delivered = true;
+      assert.equal(pilot.lead().rows[0].buy.defId, 'mod_bank_shot');
+      assert.equal(pilot.lead().rows[0].price, SHELF_PRICE);
+    }
+  });
+}
+
 test('a loss names the real seller under the pin, and one click pins or unpins', t => {
   const game = bouncePit(t);
   assert.equal(game.die().witnessedRank, BOUNCE);
@@ -278,7 +325,7 @@ test('a loss names the real seller under the pin, and one click pins or unpins',
   const screen = Object.create(crucibleResultsScreen);
   const root = game.mount(screen);
   const line = root.querySelector('.sf-runover__rig-lead');
-  assert.equal(line.textContent, 'Bank Shot at Helios Shipworks · 1,500 cr · after your first ticket');
+  assert.equal(line.textContent, 'Bank Shot · 1,500 cr · after ticket 47-A · Helios Shipworks → Utility');
   assert.doesNotMatch(root.textContent, /stocked now/, 'no milestone was earned');
   const pin = root.querySelector('.sf-runover__bridge');
   assert.equal(pin.tagName, 'BUTTON');
@@ -320,7 +367,7 @@ test('a proven Round 10 says the shelf is stocked', t => {
   clearRoundTen();
   game.die();
   assert.equal(game.mount().querySelector('.sf-runover__rig-lead').textContent,
-    'Bank Shot at Helios Shipworks · 1,500 cr · stocked now for clearing Round 10');
+    'Bank Shot · 1,500 cr · stocked now for clearing Round 10 · Helios Shipworks → Utility');
 });
 
 test('each rank leads to the part its shelf sells; a Swarm-only rank leads nowhere', () => {
@@ -396,7 +443,7 @@ test('the earned shelf sells once at the offer price, then the lead reads Owned 
 
   const owned = pilot.lead();
   assert.match(owned.rows[0].status, /^Owned/);
-  assert.equal(owned.rows[0].buy.text, 'Fit Bank Shot from your hold');
+  assert.equal(owned.rows[0].buy.text, 'Fit Bank Shot free');
   assert.deepEqual([owned.rows[0].price, owned.rows[0].route, owned.chart], [null, null, null]);
   pilot.dock('station_ceres');
   assert.equal(pilot.lead().chart, null, 'an owned part needs no seller');

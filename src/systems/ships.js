@@ -8,7 +8,7 @@ import { SAUCER_ID, saucerFittingRefusal } from '../data/saucer.js';
 import { buildSlotList, fits, sizeFits, mountClassOf, hardpointClassOf, mountRefusal } from '../data/rigShelves.js';
 import { TECH_NODES, techDisplayName } from '../data/tech.js';
 import { NEW_GAME } from '../data/newGameDefaults.js';
-import { STARTER_JOBS, starterJobStepsDone } from '../data/starterJobs.js';
+import { starterTicketSettled } from '../data/starterJobs.js';
 import { slotCountForCargoCap } from '../data/cargoSlots.js';
 import { counted, pluralWord } from '../core/numberFormat.js';
 import { slotsNeededForHold } from './cargoHold.js';
@@ -114,8 +114,7 @@ export function stationShopOffer(def, stationId, state = null) {
   // (for a fitting with no standing offer there) at its catalog price. The Adventure
   // routes (first ticket, research) are untouched; this only adds the earlier shelf.
   const milestoneStocked = !!def && !!stationId && swarmMilestoneFittingStocked(def.id, stationId);
-  if (offer?.afterStarterTicket && !milestoneStocked
-    && !STARTER_JOBS.some(({ id }) => starterJobStepsDone(state, id) > 0)) {
+  if (offer?.afterStarterTicket && !milestoneStocked && !starterTicketSettled(state)) {
     return null;
   }
   const price = offer && Number(offer.price);

@@ -79,7 +79,7 @@ import { saucerFlightAvailable, SWARM_CROSSOVER_CATALOG, adventureRigLead, swarm
 import { resolveAdventureRankRoute } from '../../data/pilotAdventure.js';
 import { MODULES } from '../../data/modules.js';
 import { STATION_BY_ID } from '../../data/sectors.js';
-import { techDisplayName } from '../../data/tech.js';
+import { TECH_NODES, techDisplayName } from '../../data/tech.js';
 import { SURVIVAL_UNLOCK_CATALOG, SURVIVAL_FIRST_EIGHT_UNLOCKS } from '../../data/survivalUnlocks.js';
 import { createStationRow } from '../orrery/stopDial.js';
 import { createCruciblePreparation, createSwarmPlayFront } from '../orrery/cruciblePreparation.js';
@@ -4788,9 +4788,7 @@ export const crucibleResultsScreen = {
     // How wide the verdict reads, in stencil ems: "Cashed out" steps down to stay whole where "Run over" stands tall.
     title.style.setProperty?.('--ro-em', (title.textContent.replace(/\s/g, '').length * 0.83 + 0.32).toFixed(2));
     headCopy.appendChild(title);
-    // First, Kiln's verdict in eight words or fewer (barks.js runOverLine). The receipt
-    // rows below name the killer, the best moment and the build, in that order
-    // (FND-PLAY-BETWEEN-RUNS); the best moment left this line for its own row.
+    // Kiln's verdict leads. Killer, best moment and build follow in the receipt.
     let profile = null;
     try { profile = loadCrucibleMeta(); } catch { profile = null; }
     const newPilot = runOverIsNewPilot(profile);
@@ -4860,10 +4858,7 @@ export const crucibleResultsScreen = {
     const ship = Array.isArray(player?.ownedShips) ? player.ownedShips[player.activeShipIndex || 0] : null;
     const hullId = result.swarmBuild?.hullId || result.openingEquipment?.hullId || ship?.defId || lastCrucibleSetup()?.hullId || null;
     const hullName = (SHIP_BY_ID.get(hullId) || {}).name || null;
-    // The build, as ONE sentence (fh2-x-title-and-run-over): the ranked commitment's name,
-    // when one is held, ahead of the hull, its gun and the branches — each said once. It is
-    // a sentence to read, not a button (FND-PLAY-BETWEEN-RUNS deleted the read-only tree
-    // opener). Under it, quiet: the feats this run earned.
+    // Name the hull, gun and ranked build once, then list any feats.
     const gunId = runOverFinalGunId(result, ship);
     const buildText = runOverBuildLine(pilot, hullName, gunId ? weaponDisplayName(gunId) : null);
     const panelModel = runOverBuildPanelModel({
@@ -4883,17 +4878,21 @@ export const crucibleResultsScreen = {
     }
     const rigLead = result.witnessedRank && profile?.crossover?.seenRanks?.includes(result.witnessedRank)
       ? heldRankEntries(lastHand).find(row => row.id === result.witnessedRank) : null;
-    // This state is the Swarm run's, not the Adventure save: only the shared ledger is known here,
-    // so a ticket or research gate reads as a condition, never as this pilot's progress.
+    // The shared profile knows Swarm milestones, not the Adventure save's progress.
     const sold = rigLead ? adventureRigLead(resolveAdventureRankRoute(rigLead.id, {
       crossoverEarnedIds: Object.keys(profile.crossover.earned),
-    }), { modules: MODULES, stations: STATION_BY_ID, techName: techDisplayName }) : null;
+    }), { modules: MODULES, stations: STATION_BY_ID, techName: id => {
+      const prereqs = TECH_NODES.find(node => node.id === id)?.prereqs;
+      return prereqs?.length === 1 ? techDisplayName(prereqs[0]) + ' → ' + techDisplayName(id) : techDisplayName(id);
+    } }) : null;
     if (sold) {
+      // First runs show only the witnessed trick in the spare column.
+      const leadBody = newPilot ? el('div', 'sf-runover__row sf-runover__body') : buildBody;
       const pin = el('button', 'sf-runover__detail sf-runover__bridge k-word fh-key fh-key--small');
       pin.type = 'button';
       const paint = pinned => {
         pin.setAttribute('aria-pressed', String(pinned));
-        pin.textContent = (pinned ? 'Unpin ' : 'Pin ') + rigLead.label + ' · Adventure Rig';
+        pin.textContent = (pinned ? 'Unpin ' : 'Pin ') + rigLead.label + ' for Adventure';
       };
       paint(profile.crossover.wantedRank === rigLead.id);
       pin.addEventListener('click', () => {
@@ -4902,22 +4901,20 @@ export const crucibleResultsScreen = {
         else pin.textContent = 'Couldn’t save · Try again';
       });
       const seller = el('p', 'sf-runover__detail sf-runover__rig-lead', [
-        sold.rig.name + (sold.seller ? ' at ' + sold.seller : ''),
-        sold.price.toLocaleString('en-US') + ' cr', sold.gate].filter(Boolean).join(' · '));
+        sold.rig.name, sold.price.toLocaleString('en-US') + ' cr', sold.gate,
+        (sold.seller || 'Shipworks') + ' → Utility'].filter(Boolean).join(' · '));
       seller.id = 'sf-runover-rig-lead';
       pin.setAttribute('aria-describedby', seller.id);
-      buildBody.appendChild(pin);
-      buildBody.appendChild(seller);
+      leadBody.appendChild(pin);
+      leadBody.appendChild(seller);
+      if (newPilot) loadout.appendChild(leadBody);
     }
     buildRow.appendChild(buildBody);
     if (!newPilot) loadout.appendChild(buildRow);
     if (result.clean?.length) row('Clean', result.clean.join(' '));
-    // fh2-u-endless-twists — past round 30 Run Over reads the beaten-twist ledger back:
-    // every named twist the run cleared, in order. After the build sentence, never
-    // between the killer and the build. No ledger, no row.
+    // List beaten twists after the build, never between the killer and the build.
     const twistsLine = runOverTwistsLine(result);
     if (twistsLine) row('Twists beaten', twistsLine.main, twistsLine.detail);
-    // The figures stand here, after the build sentence (see the profile read above).
     const figs = keepInk(el('div', 'sf-runover__figures'));
     const deltas = runOverFigureDeltas(result, profile);
     // A best beaten is told out loud, once: this card can be drawn again for the same run.

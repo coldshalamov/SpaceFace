@@ -394,7 +394,7 @@ export function adventureRigLead(route, { modules, stations, techName }) {
   const station = stationId ? stations.get(stationId) : null;
   const research = route.routes.find((row) => row.kind === 'research');
   const gate = milestone?.earned ? `stocked now for clearing Round ${milestone.round}`
-    : hourOne ? (hourOne.open ? 'on the shelf now' : 'after your first ticket')
+    : hourOne ? (hourOne.open ? 'on the shelf now' : 'after ticket 47-A')
       : research ? `Research ${techName(research.techId)}` : null;
   return {
     rig,
