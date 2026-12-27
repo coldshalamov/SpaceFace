@@ -457,6 +457,7 @@ export class SpaceRenderGraph {
     this.bloomUpsampleMaterial.transparent = true;
     this.compositeMaterial = shaderMaterial(COMPOSITE_FRAG, {
       uSceneUvRect: new THREE.Vector4(0, 0, 1, 1),
+      uScenePixelMatched: false,
       tScene:null, tAo:null, tBloom0:null,
       tDistortion: this.blackBloomTexture, uDistortion: 0,
       uDistortionRect: new THREE.Vector4(0, 0, 1, 1),
@@ -1223,6 +1224,13 @@ export class SpaceRenderGraph {
       u.tNocturneSceneDepth.value = this.blackBloomTexture;
     }
     u.tScene.value = this.sceneTarget.texture;
+    // Flight normally resolves the scene into a same-sized target before
+    // reconstruction. Board viewports and oversize stretches keep their
+    // continuous UVs, including any nonzero viewport origin.
+    const viewport = outputTarget?.viewport;
+    u.uScenePixelMatched.value = !scoped && !viewport?.x && !viewport?.y
+      && (viewport?.z ?? outputTarget?.width ?? this.width) === this.sceneTarget.width
+      && (viewport?.w ?? outputTarget?.height ?? this.height) === this.sceneTarget.height;
     u.tAo.value = !scoped && this.options.ao ? this.aoTarget.texture : this.neutralAoTexture;
     const bloomActive = this._bloomActive();
     u.tBloom0.value = bloomActive ? this.bloomTargets[0].texture : this.blackBloomTexture;

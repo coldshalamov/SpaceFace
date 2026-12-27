@@ -223,19 +223,34 @@ export const SPACE_POST_PRESENTATION_GLSL = /* glsl */`
   uniform float uLookVibrance;      // extra saturation for muted colours only
   uniform float uLookInk;           // painted-edge deposit and value steps (0 = clean)
   uniform float uLookToneNeutral;   // 0 = ACES fit, 1 = Khronos PBR Neutral (LOOK-04)
+  uniform bool uScenePixelMatched;
   ${SLOW_TIME_POST_GLSL}
 
   // The single-sample flight path resolves edges at scene resolution.
   // Both this and the optional ink finish reuse the four diagonal taps.
 
   vec3 sampleSpaceIllustratedSceneBounded(sampler2D sceneTexture, vec2 uv, out float outEdgeDetail) {
-    // The scene fills its allocation. CLAMP_TO_EDGE handles the four fixed
-    // and two adaptive taps, even when the lens bends the centre UV.
-    vec3 c = texture2D(sceneTexture, uv).rgb;
-    vec3 rgbNW = textureOffset(sceneTexture, uv, ivec2(-1, 1)).rgb;
-    vec3 rgbNE = textureOffset(sceneTexture, uv, ivec2( 1, 1)).rgb;
-    vec3 rgbSW = textureOffset(sceneTexture, uv, ivec2(-1,-1)).rgb;
-    vec3 rgbSE = textureOffset(sceneTexture, uv, ivec2( 1,-1)).rgb;
+    // Five of the seven taps are exactly on the HDR pixel grid. Fetch
+    // those values once without bilinear filtering. Only the two
+    // subpixel AA taps, a bent lens or an actual resize need filtering.
+    ivec2 size = textureSize(sceneTexture, 0);
+    vec3 c, rgbNW, rgbNE, rgbSW, rgbSE;
+    if (uScenePixelMatched && all(equal(uv, vUv))) {
+      ivec2 pixel = ivec2(gl_FragCoord.xy);
+      ivec2 lo = max(pixel - 1, ivec2(0));
+      ivec2 hi = min(pixel + 1, size - 1);
+      c = texelFetch(sceneTexture, pixel, 0).rgb;
+      rgbNW = texelFetch(sceneTexture, ivec2(lo.x, hi.y), 0).rgb;
+      rgbNE = texelFetch(sceneTexture, hi, 0).rgb;
+      rgbSW = texelFetch(sceneTexture, lo, 0).rgb;
+      rgbSE = texelFetch(sceneTexture, ivec2(hi.x, lo.y), 0).rgb;
+    } else {
+      c = textureLod(sceneTexture, uv, 0.0).rgb;
+      rgbNW = textureLodOffset(sceneTexture, uv, 0.0, ivec2(-1, 1)).rgb;
+      rgbNE = textureLodOffset(sceneTexture, uv, 0.0, ivec2( 1, 1)).rgb;
+      rgbSW = textureLodOffset(sceneTexture, uv, 0.0, ivec2(-1,-1)).rgb;
+      rgbSE = textureLodOffset(sceneTexture, uv, 0.0, ivec2( 1,-1)).rgb;
+    }
     float lumaNW = dot(rgbNW, vec3(0.2126, 0.7152, 0.0722));
     float lumaNE = dot(rgbNE, vec3(0.2126, 0.7152, 0.0722));
     float lumaSW = dot(rgbSW, vec3(0.2126, 0.7152, 0.0722));
@@ -257,7 +272,7 @@ export const SPACE_POST_PRESENTATION_GLSL = /* glsl */`
       float sector = max(abs(tangent.x), abs(tangent.y));
       float confidence = smoothstep(.53, 1.19, sector / contrast);
       if (confidence > .025) {
-        vec2 stepUv = tangent * (.84 / sector) / vec2(textureSize(sceneTexture, 0));
+        vec2 stepUv = tangent * (.84 / sector) / vec2(size);
         vec3 along = .5 * (textureLod(sceneTexture, uv + stepUv, 0.0).rgb +
                            textureLod(sceneTexture, uv - stepUv, 0.0).rgb);
         float lumaA = dot(along, vec3(.2126, .7152, .0722));
@@ -371,21 +386,23 @@ export const SPACE_POST_PRESENTATION_GLSL = /* glsl */`
       // Split tone: the mood's shadow hue under its highlight hue. gradeAmount is how hard the
       // sector wears it.
       float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      vec3 graded = c * mix(uLookShadowTint, uLookHighlightTint, smoothstep(0.10, 0.60, luma));
-      c = mix(c, graded, gradeAmount);
+      vec3 shadow = mix(vec3(1.0), uLookShadowTint, gradeAmount);
+      vec3 light = mix(vec3(1.0), uLookHighlightTint, gradeAmount);
+      c *= mix(shadow, light, smoothstep(0.10, 0.60, luma));
       // Contrast: a sigmoid in perceptual value that pins black and white, applied as a luma
       // ratio so hue survives. The clamp is load-bearing: bloom can push luma past 1, and
       // pow() of the negative (1 - value) is NaN.
       float y = dot(c, vec3(0.2126, 0.7152, 0.0722));
       float value = sqrt(clamp(y, 0.0, 1.0));
       float shapedSquared = spaceContrastShapedSquared(value);
-      c *= (y > 0.00001 ? min(shapedSquared / y, 4.0) : 1.0);
+      float gain = y > 0.00001 ? min(shapedSquared / y, 4.0) : 1.0;
+      c *= gain;
       // Saturation, plus vibrance that lifts muted colours more than ones already at full chroma.
-      // Luma is recomputed after the contrast step and the result clamped: a dark saturated
+      // Contrast scales luma by the same gain. Clamp the result: a dark saturated
       // pixel pushed negative would poison the sRGB encode.
       float peak = max(c.r, max(c.g, c.b));
       float chroma = peak > 0.00001 ? (peak - min(c.r, min(c.g, c.b))) / peak : 0.0;
-      float satY = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      float satY = y * gain;
       c = max(mix(vec3(satY), c, uLookSaturation * (1.0 + uLookVibrance * (1.0 - chroma))), vec3(0.0));
     }
     if (toeAmount > 0.0001) {

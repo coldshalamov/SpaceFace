@@ -546,3 +546,25 @@ test('photo grading and authored sharpness follow the same composite across a CA
     assert.equal(graph.casTarget, null);
   } finally { graph.dispose(); }
 });
+
+test('only pixel-matched flight composites may fetch unfiltered HDR texels', () => {
+  const graph = new SpaceRenderGraph({
+    isWebGLRenderer: true, capabilities: { isWebGL2: true },
+    setRenderTarget() {}, renderQuadPass() {},
+  }, { ao: false, bloom: false, packedHdr: 'off' });
+  const matched = (target, scoped = false) => {
+    graph._renderComposite(target, null, scoped);
+    return graph.compositeMaterial.uniforms.uScenePixelMatched.value;
+  };
+  try {
+    graph.setSize(1920, 1080);
+    assert.equal(matched(null), true);
+    assert.equal(matched(null, true), false);
+    assert.equal(matched({ viewport: { x: 1, y: 0, z: 1920, w: 1080 } }), false);
+    graph.setSize(1920, 1080, { renderScale: 900 / 1080 });
+    assert.equal(matched(graph._ensureCasTarget()), true);
+    assert.equal(matched(null), false);
+    graph.setSize(1920, 1080, { renderScale: 0.375 });
+    assert.equal(matched(graph._ensureCasTarget()), false);
+  } finally { graph.dispose(); }
+});
