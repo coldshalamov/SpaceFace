@@ -1,5 +1,6 @@
 import { createCombatBeamDrawView } from './combatBeamFrames.js';
 import { createCombatLineAcquisitionView, createCommittedLineView } from './combatLineFrames.js';
+import { createCombatEffectView } from './combatEffectFrames.js';
 import { createProjectileDrawView } from './projectileDrawFrames.js';
 import { isAdventurePlayerRecipeKey, readAdventurePlayerRecipe } from './adventurePlayerPictureRecipe.js';
 import {
@@ -22,6 +23,7 @@ const DRAWN_CLOCK_STEP_MAX_MS = 50;
 /** Retain the covered picture and its observation across all presentation adapters. */
 export function createCommittedCombatFrameView() {
   const projectiles = createProjectileDrawView();
+  const effects = createCombatEffectView();
   const actors = createRepresentativeCombatActorView();
   const beams = createCombatBeamDrawView();
   const line = createCommittedLineView();
@@ -94,6 +96,7 @@ export function createCommittedCombatFrameView() {
     }
     projectileProjectionPending = false;
     acquisition.apply(frame, admissionGeneration);
+    effects.accept(frame);
     if (shown && (frame.epoch !== observation.epoch || frame.lifecycleGeneration !== observation.lifecycleGeneration)) {
       resetSampleClock();
     }
@@ -123,7 +126,7 @@ export function createCommittedCombatFrameView() {
   }
 
   return {
-    projectiles, actors, beams, line, applyAccepted,
+    projectiles, actors, beams, line, effects, applyAccepted,
     get observation() { return shown ? observation : null; },
     get acquisition() { return shown ? acquisition.at(presentedSimTime) : null; },
     get presentedTimeS() { return shown ? presentedSimTime : NaN; },
@@ -227,7 +230,8 @@ export function createCommittedCombatFrameView() {
       } else projectileProjectionPending = true;
       actors.presentAt(presentedSimTime);
     },
-    clear() {
+    clear(state) {
+      effects.clear(state);
       projectiles.clear();
       actors.clear();
       beams.clear();

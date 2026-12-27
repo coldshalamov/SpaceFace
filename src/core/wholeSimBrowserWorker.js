@@ -28,6 +28,7 @@ import { SimEventRingProducer, MAX_UNREAD_EVENT_RECORDS } from './simEventRing.j
 import { createInputRing } from './inputRing.js';
 import { createLeanTurnPublisher } from './leanTurnPublish.js';
 import { COMBAT_DRAW_PACKET_SCHEMA } from '../runtime/combatDrawPacket.js';
+import { writeCombatEffects } from '../runtime/combatEffectFrames.js';
 import { createProjectileDrawWriter } from '../runtime/projectileDrawFrames.js';
 import { createRepresentativeCombatActorWriter } from '../runtime/representativeCombatActors.js';
 import { createCombatLineAcquisitionWriter, fillCommittedLine } from '../runtime/combatLineFrames.js';
@@ -339,7 +340,7 @@ function configureLeanTransport(msg) {
   if (localClock.enabled && (msg.renderTable || combatDrawTransport)) {
     try {
       renderTableWriterOptions = {
-        actors: appendCombatActorRows, acquisition: fillCombatLineAcquisition, vitals: simulation.host.tableVitals,
+        actors: appendCombatActorRows, acquisition: fillCombatLineAcquisition, effects: writeCombatEffects, vitals: simulation.host.tableVitals,
         include: needsRoomPose, archetypeOf: renderTableArchetypeOf,
         // Beams, the tether line and projectiles are written from the same state, in the same
         // seqlock window, as the poses they connect (the committed frame's own fillers).

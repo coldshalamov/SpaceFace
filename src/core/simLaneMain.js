@@ -471,7 +471,7 @@ function buildLane({
   // including batches retained across a graphics transition.
   function acceptsDomain(root, u, generation) {
     if (root === 'input') return (u.inputGeneration ?? generation) === lifecycleGeneration;
-    return !(combatDrawEnabled && root === 'masslineAcquisition');
+    return !(combatDrawEnabled && (root === 'masslineAcquisition' || root === 'emergent' || root === 'hullBurst'));
   }
 
   function applyDomainUpdates(updates, replyGeneration) {
@@ -975,7 +975,7 @@ function buildLane({
       expansionPreviousReader = null;
       expansionLastActivatedGeneration = -1;
       expansionReverts++;
-      combatFrameView?.clear();
+      combatFrameView?.clear(state);
       poseFacadePending = true;
       renderTableFloor = { epoch: 0, publish: -1 };
       acceptedPair.epoch = 0;
@@ -1019,7 +1019,7 @@ function buildLane({
     // A fresh candidate descriptor restarts its epoch/publish numbering, which
     // the beam/projectile views key on monotonically: clear them so the first
     // candidate slot is adopted instead of rejected as a stale publish.
-    combatFrameView?.clear();
+    combatFrameView?.clear(state);
     poseFacadePending = true;
     pendingExpansionCandidate = null;
     expansionActivations++;
@@ -1061,7 +1061,7 @@ function buildLane({
     combatDrawRetiredEpoch = Math.max(combatDrawRetiredEpoch, combatDrawObservation?.epoch ?? 0);
     if (combatDrawRetiredEpoch > 0) requiredOutcomes.reset(combatDrawRetiredEpoch + 1);
     combatDrawObservation = null;
-    combatFrameView.clear();
+    combatFrameView.clear(state);
     renderTableFloor.epoch = acceptedPair.epoch;
     renderTableFloor.publish = acceptedPair.publish;
     dirtyActorAngleIds.clear();
@@ -1223,6 +1223,7 @@ function buildLane({
       const moment = frame.bracket.b != null && frame.lifecycleGeneration === lifecycleGeneration
         ? frame.gameT : combatDrawObservation.simTime;
       const projected = combatFrameView.presentOnClock(moment);
+      combatFrameView.effects.present(state, projected ? moment : combatDrawObservation.simTime);
       // The submitted Line mark becomes the next press's target. Move it with
       // the drawn actors, even on a frame without a new worker publication.
       const mark = projected ? combatFrameView.acquisition : null;
@@ -3746,7 +3747,7 @@ function buildLane({
     pendingRestore = null;
     poseFeed.active = false;
     if (!retired) setActivePoseFeed(null);
-    combatFrameView?.clear();
+    combatFrameView?.clear(retired ? undefined : state);
     if (state.render?.combatActors === combatActors) delete state.render.combatActors;
     if (state.render?.combatLine === combatLine) delete state.render.combatLine;
     if (state.render?.combatBeams === combatBeams) delete state.render.combatBeams;

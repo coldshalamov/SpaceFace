@@ -20,6 +20,7 @@ import { finite, clamp01, clamp } from '../core/math.js';
 import { runtimeAssetUrl } from '../core/runtimeAssetUrl.js';
 import * as THREE from 'three';
 import { createRowPublisher } from './dynamicBufferRanges.js';
+import { createBroodContactPass } from './broodPresentation.js';
 import { haulBurstMet } from './vfx/combatContactVfx.js';
 import { blowStrength } from './vfx/crushRead.js';
 import { POOL_CAPS, registerPool, unregisterPool } from '../core/poolCaps.js';
@@ -2447,7 +2448,7 @@ export function createFloorMarksSystem(scene, options = {}) {
     return bucket.ready && !bucket.failed ? bucket : null;
   }
 
-  function poolBucketFor(poolBucket) {
+  function poolBucketFor(poolBucket, kind = 'pool') {
     const geometry = poolBucket.geometry;
     if (!geometry) return null;
     let box = poolBoxes.get(geometry);
@@ -2456,7 +2457,7 @@ export function createFloorMarksSystem(scene, options = {}) {
       poolBoxes.set(geometry, box);
     }
     if (!box) return null;
-    const key = `pool#${box.fingerprint}`;
+    const key = `${kind}#${box.fingerprint}`;
     let bucket = buckets.get(key);
     if (bucket === undefined) {
       bucket = makeBucket(key, box);
@@ -3276,7 +3277,14 @@ export function createFloorMarksSystem(scene, options = {}) {
     lightSamples += 1;
   }
 
-  function syncShadows(entityFrame, asteroidPool) {
+  const mirrorBrood = createBroodContactPass(scene, poolBucketFor, (bucket, matrices, at, strength) => {
+    _light.shear = 0;
+    _light.strength = strength;
+    trackLight();
+    pushShadow(bucket, matrices, at, 0, 0);
+  }, SHIP_CONTACT_STRENGTH, SHADOW_MIN_STRENGTH, SHADOW_Y_OFFSET);
+
+  function syncShadows(entityFrame, asteroidPool, camera) {
     frameStamp += 1;
     shadowCount = 0;
     stats.shadowBodies = 0;
@@ -3305,8 +3313,8 @@ export function createFloorMarksSystem(scene, options = {}) {
         if (record.asteroidInstance && asteroidPool && asteroidPool.byEntity.has(entity.id)) continue;
         // Ships carry tumble pitch/roll and bank on mesh.userData.hull; free bodies carry their pose on the mesh.
         const poseNode = (mesh.userData && mesh.userData.hull) || mesh;
-        if (!(poseNode.matrixWorld.elements[13] > floorY - 8)) continue;
         poseNode.updateWorldMatrix(true, false);
+        if (!(poseNode.matrixWorld.elements[13] > floorY - 8)) continue;
         const bucket = bucketFor(entity, poseNode);
         if (!bucket) continue;
         const m = poseNode.matrixWorld.elements;
@@ -3320,6 +3328,7 @@ export function createFloorMarksSystem(scene, options = {}) {
       }
     }
 
+    if (camera?.isCamera) mirrorBrood(camera, floorY);
     shadowMesh.count = shadowCount;
     shadowMesh.visible = shadowCount > 0;
     publishShadow.flush();
@@ -3432,7 +3441,7 @@ export function createFloorMarksSystem(scene, options = {}) {
     // A new frame origin moved every mark relative to it: every instance is rewritten once.
     if (rebased) ring.dirty = true;
     if (ring.step(stepDt) || ring._dirty) syncMarks();
-    syncShadows(context.entityFrame, context.asteroidPool);
+    syncShadows(context.entityFrame, context.asteroidPool, state?.render?.camera);
 
     if (started > 0) {
       const elapsed = performance.now() - started; // one-clock: update-cost telemetry

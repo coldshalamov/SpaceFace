@@ -2099,7 +2099,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     host.crashAt = Number.isSafeInteger(msg.crashAt) ? msg.crashAt : null;
     configureDomainMirroring(msg.domainMirroring || {});
     host.domainDiffer = createDomainDiffer({ probe: false,
-      omitRoot: msg.combatDrawTransport ? 'masslineAcquisition' : undefined });
+      combatDrawTransport: !!msg.combatDrawTransport });
 
     const journalCapacity = Number.isSafeInteger(msg.journalCapacity) && msg.journalCapacity > 0
       ? msg.journalCapacity

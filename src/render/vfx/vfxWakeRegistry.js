@@ -117,9 +117,10 @@ export function hazardsProbe(state) {
 }
 
 export function broodProbe(state) {
-  // The last body's acid still flies and still burns after it is dead.
+  // Fired beams and acid outlive the last body.
   const view = state && state.swarmBrood;
-  return !!view && (view.aliveCount > 0 || view.lobCount > 0 || view.poolCount > 0 || view.segAliveCount > 0);
+  return !!view && (view.aliveCount > 0 || view.lobCount > 0 || view.poolCount > 0
+    || view.segAliveCount > 0 || view.beams?.length > 0);
 }
 
 export function statusSeqProbe(state) {

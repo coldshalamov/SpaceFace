@@ -55,6 +55,7 @@ import {
   sampleLightDirectionField,
   shadowBoxForGeometry,
 } from '../src/render/floorMarks.js';
+import { createBroodPresentation } from '../src/render/broodPresentation.js';
 import { FOUNDRY_FLOOR_TOP_Y } from '../src/data/foundryHall.js';
 import { createFoundryStoredLightDirection } from '../src/render/arenaSets/foundryStoredLightDirection.js';
 import {
@@ -1603,6 +1604,71 @@ test('event wiring lays real marks at real positions and clears on run start', (
   bus.emit('run:started', {});
   assert.equal(fm.ring.activeCount, 0);
   fm.dispose();
+});
+
+test('a hull returning above the deck casts from its current pose before a scene draw', (t) => {
+  const scene = new THREE.Scene();
+  const fm = createFloorMarksSystem(scene, { footprintBaker: makeStubBaker() });
+  t.after(() => fm.dispose());
+  const mesh = makeShipMesh('wasp');
+  scene.add(mesh);
+  mesh.position.y = FOUNDRY_FLOOR_TOP_Y - 20;
+  scene.updateMatrixWorld(true);
+  const entity = { id: 1, alive: true, type: 'ship', shipId: 'wasp', pos: mesh.position };
+  const ctx = { active: true, entityFrame: { records: [{ visible: true, entity, mesh }] } };
+  mesh.position.y = 0;
+  fm.update(0, ctx);
+  fm.flushPendingFootprints();
+  fm.update(0.1, ctx);
+  assert.equal(fm.shadowMesh.count, 2);
+  mesh.position.y = FOUNDRY_FLOOR_TOP_Y - 20;
+  fm.update(0, ctx);
+  assert.equal(fm.shadowMesh.count, 0);
+});
+
+test('brood shadows follow visible body poses, fade with a climbing host and retire with the batch', (t) => {
+  const scene = new THREE.Scene();
+  const camera = new THREE.OrthographicCamera(-100, 100, 100, -100, 1, 500);
+  camera.position.y = 150;
+  camera.up.set(0, 0, -1);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  const fm = createFloorMarksSystem(scene, { footprintBaker: makeStubBaker() });
+  t.after(() => fm.dispose());
+  const brood = createBroodPresentation(scene, 2);
+  const view = { cap: 2, aliveCount: 2, alive: [1, 1], family: [0, 0], phase: [0, 0],
+    px: [20, 10000], pz: [5, 0], heading: [0, 0], seedPhase: [0, 0] };
+  const ctx = { active: true, state: { render: { camera } }, entityFrame: { records: [] } };
+  brood.update(view, 0);
+  fm.update(0, ctx);
+  fm.flushPendingFootprints();
+  fm.update(0.1, ctx);
+  fm.update(0.1, ctx);
+  assert.equal(fm.shadowMesh.count, 1, 'only the in-view patch receives a single contact');
+  assert.equal(fm.stats.shadowDraws, 1);
+  const rows = fm.shadowMesh.instanceMatrix;
+  const x = rows.array[12], strength = rows.array[11], version = rows.version;
+  fm.update(0, ctx);
+  assert.equal(rows.version, version, 'a stationary batch does not upload again');
+  view.px[0] += 15;
+  view.phase[0] = 4;
+  view.victimY = 12;
+  brood.update(view, 0);
+  fm.update(0, ctx);
+  assert.equal(fm.shadowMesh.count, 1);
+  assert.ok(Math.abs(rows.array[12] - x - 15) < 1e-4);
+  assert.ok(rows.array[11] < strength);
+  view.victimY = 10000;
+  brood.update(view, 0);
+  fm.update(0, ctx);
+  assert.equal(fm.shadowMesh.count, 0);
+  view.victimY = 0;
+  brood.update(view, 0);
+  fm.update(0, ctx);
+  assert.equal(fm.shadowMesh.count, 1);
+  brood.dispose();
+  fm.update(0, ctx);
+  assert.equal(fm.shadowMesh.count, 0);
 });
 
 test('40 shadow casters and 512 marks reuse their buffers through a sustained workload', (t) => {

@@ -408,6 +408,36 @@ test('the whole family set stays deterministic: same seed, identical 10 seconds'
   }
 });
 
+test('the spitter and charger light up with their own tell, then recover their strain paint', (t) => {
+  const pres = createBroodPresentation({ add() {}, remove() {} }, 3);
+  t.after(() => pres.dispose());
+  const view = {
+    cap: 3, alive: [1, 1, 1], aliveCount: 3, px: [0, 0, 0], pz: [0, 40, 80], heading: [0, 0, 0],
+    family: ['spitter', 'charger', 'spore_drift'].map(id => SWARM_BROOD_FAMILIES.findIndex(f => f.id === id)),
+    phase: [0, 0, 0], affix: [1, 1, 0], seedPhase: [0, 0, 0],
+    teleX: [120, 120, 0], teleZ: [0, 40, 0], timer: [0.3, 0.3, 0],
+  };
+  pres.update(view, DT, { reducedMotion: true });
+  const paint = pres.mesh.instanceColor;
+  const idle = paint.array.slice();
+  const poses = pres.mesh.instanceMatrix.array;
+  assert.ok(poses[10] / poses[0] > poses[42] / poses[32], 'the spitter has broader shoulders than a drifting spore');
+  view.phase[0] = view.phase[1] = BROOD_PHASE_WINDUP;
+  pres.update(view, DT, { reducedMotion: true });
+  assert.equal(pres.rings.count, 1);
+  assert.equal(pres.lanes.count, 1);
+  assert.ok(paint.array[1] > idle[1] && paint.array[1] > paint.array[0], 'acid');
+  assert.ok(paint.array[3] > idle[3] && paint.array[3] > paint.array[4], 'amber');
+  assert.deepEqual(paint.array.slice(6), idle.slice(6));
+  const version = paint.version;
+  view.timer.fill(0.1);
+  pres.update(view, DT, { simTime: 0.2 });
+  assert.equal(paint.version, version, 'a continuing tell needs no further color uploads');
+  view.phase.fill(BROOD_PHASE_RECOVER);
+  pres.update(view, DT);
+  assert.deepEqual(paint.array, idle);
+});
+
 test('the renderer speaks the attack language: markers, lines, pools, lobs, families', () => {
   const h = boot({ wave: 12 });
   const damage = [];
