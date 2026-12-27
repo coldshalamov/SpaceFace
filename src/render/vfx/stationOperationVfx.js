@@ -1,6 +1,7 @@
 // Receipted station work and validated Ceres job completions. Admission, trajectories,
 // and operation lifetimes remain with the native owners; this only composes their matter.
 import * as THREE from 'three';
+import { ReceiptBounds } from './receiptBounds.js';
 import { SweptSurfaceBatch } from '../forceLanguage/sweptSurfaceBatch.js';
 import { ForceParticleFlow } from './forceParticleFlow.js';
 import { ActionPrimitiveComposer } from './actionPrimitives.js';
@@ -36,15 +37,16 @@ export class StationOperationVfx {
     this.mesh=this.batch.mesh;this.particles=new ForceParticleFlow(this.mesh,{capacity:128});
     this.composer=new ActionPrimitiveComposer(this.batch,this.particles,toLocal);
     this.slots=Array.from({length:STATIONS+JOBS},slot);this.time=0;this.live=0;this.disposed=false;
-    this.box=new THREE.Box3();this.center=new THREE.Vector3();this.origin={x:0,z:0};
+    this.box=new ReceiptBounds();this.center=new THREE.Vector3();this.origin={x:0,z:0};
     this.a={x:0,z:0,y:0,angle:0};this.b={x:0,z:0,y:0,angle:0};this.look={x:0,z:0};
     this.particleOptions={reducedMotion:false,reducedFlash:false,deferUpload:true};
   }
-  _measure(body,out,state){
+  _measure(body,out,state,needsSurface=true){
     out.body=body||null;out.generation=body?.occupantGeneration;out.x=finite(body?.pos?.x);out.z=finite(body?.pos?.z);out.rot=finite(body?.rot);
     out.cx=out.cz=0;out.hx=out.hz=Math.max(1,finite(body?.radius,3));out.y=0;out.measured=false;
+    if(!needsSurface)return;
     const root=body?.view?.root;if(!root)return;
-    root.updateWorldMatrix(true,true);this.box.setFromObject(root,true);if(this.box.isEmpty())return;
+    this.box.setFromObject(root,true);if(this.box.isEmpty())return;
     readFrameOrigin(state,this.origin);this.box.getCenter(this.center);
     out.cx=this.center.x+this.origin.x-out.x;out.cz=this.center.z+this.origin.z-out.z;
     out.hx=Math.max(.1,(this.box.max.x-this.box.min.x)*.5);
@@ -82,13 +84,17 @@ export class StationOperationVfx {
     s.profile=native.profile;s.born=finite(worldNowFor(state))-native.age;s.last=s.born;
     s.recipe.life=native.duration;s.recipe.continuous=true;s.recipe.color.setHex(COLORS[native.kind]);
     s.sector=state.world?.currentSectorId;s.enterSerial=state.world?.enterSerial;
-    this._measure(station,s.station,state);
+    // Capture identity for retirement in every case. Patrol exhaust sits on
+    // the mover alone; dock and work strokes instead use the station face.
+    const endpoint=Number.isFinite(native.toX)&&Number.isFinite(native.toZ);
+    const exhaust=native.kind==='patrol_launch'&&mover!=null;
+    this._measure(station,s.station,state,endpoint&&!exhaust);
     if(!station){
       s.station.x=native.centerX;s.station.z=native.centerZ;
       s.station.hx=s.station.hz=0;
     }
-    s.hasTarget=Number.isFinite(native.toX)&&Number.isFinite(native.toZ)&&point(s.station);
-    this._measure(mover,s.source,state);
+    s.hasTarget=endpoint&&point(s.station);
+    this._measure(mover,s.source,state,!s.hasTarget||exhaust);
     s.radius=clamp(finite(mover?.radius,4),3,9);return true;
   }
   acceptJob(native,receipt,state){
@@ -104,7 +110,7 @@ export class StationOperationVfx {
     s.sector=state.world?.currentSectorId;s.enterSerial=state.world?.enterSerial;s.actorId=receipt.actorId;
     s.hasTarget=(point(target?.pos)||(Number.isFinite(native.targetX)&&Number.isFinite(native.targetZ)))
       &&(profile.id!=='transfer'||receipt.effectApplied===true);
-    this._measure(actor,s.source,state);this._measure(target,s.target,state);
+    this._measure(actor,s.source,state);this._measure(target,s.target,state,s.hasTarget);
     // The validator's detached coordinates are the authority. Entity bounds merely move
     // an actor/receiver centre to the visible face while the synchronous receipt is live.
     s.sx=native.sourceX;s.sz=native.sourceZ;s.x=s.hasTarget?finite(native.targetX,target?.pos.x):s.sx;

@@ -1,5 +1,6 @@
 // Received contacts and subsystem transitions. This pool owns no forces, damage or bodies.
 import * as THREE from 'three';
+import { ReceiptBounds } from './receiptBounds.js';
 import { modelTruthRowForEntity, modelTruthHitVolume } from '../../data/modelTruth.js';
 import { mountDrawScale } from '../../data/modelTruthMounts.js';
 import { readPresentedPose } from '../presentedFrameRecord.js';
@@ -280,7 +281,7 @@ export class CombatContactVfx {
     this.composer=new ActionPrimitiveComposer(this.batch,null,toLocal);
     this.slots=Array.from({length:this.capacity},()=>({alive:false}));
     this.pose={x:0,y:0,z:0,rot:0};this.time=0;this.live=0;this.dirty=false;this.disposed=false;
-    this.boundsBox=new THREE.Box3();this.boundsCache=new WeakMap();
+    this.boundsBox=new ReceiptBounds();this.boundsCache=new WeakMap();
   }
   _surfaceTop(root,row,scale,radius,animatedAsteroid=false,local=false){
     const hull=root?.userData?.hull,bounds=hull?.userData?.visualBounds||root?.userData?.visualBounds;
@@ -294,7 +295,7 @@ export class CombatContactVfx {
       if(motionBody?.matrixAutoUpdate)motionBody.updateMatrix();
       if(!cached||cached.hull!==hull||cached.sy!==sy||cached.children!==children
         ||cached.motionBody!==motionBody||(motionBody&&!cached.motionMatrix?.equals(motionBody.matrix))){
-        root.updateWorldMatrix(true,true);this.boundsBox.setFromObject(root);
+        this.boundsBox.setFromObject(root);
         cached={hull,sy,children,motionBody,motionMatrix:motionBody?.matrix.clone(),
           top:this.boundsBox.isEmpty()?radius*.4:this.boundsBox.max.y-root.position.y};
         this.boundsCache.set(root,cached);

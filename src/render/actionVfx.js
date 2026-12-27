@@ -1,6 +1,7 @@
 // Receipted action responses share one bounded surface batch and transported mesh matter.
 // Source/contact ownership lives here; reusable physical constructions live in actionPrimitives.
 import * as THREE from 'three';
+import { ReceiptBounds } from './vfx/receiptBounds.js';
 import { SweptSurfaceBatch } from './forceLanguage/sweptSurfaceBatch.js';
 import { ForceParticleFlow } from './vfx/forceParticleFlow.js';
 import { ActionPrimitiveComposer, actionPrimitiveForVerb } from './vfx/actionPrimitives.js';
@@ -148,7 +149,7 @@ export class ActionVfx {
     this.particleOptions={reducedMotion:false,reducedFlash:false,deferUpload:true};
     this.composer=new ActionPrimitiveComposer(this.batch,this.particles,toLocal);
     this.anchor={x:0,y:0,z:0,rot:0,misses:3};this.origin={x:0,z:0};this.socketWorld=new THREE.Vector3();
-    this.bodyBounds=new THREE.Box3();this.bodyCenter=new THREE.Vector3();
+    this.bodyBounds=new ReceiptBounds();this.bodyCenter=new THREE.Vector3();
     this.time=0;this.serial=0;this.live=0;this.disposed=false;
     // CW-TELLS: reused lane-admission scratch — filled only when the wedge count is over the cap.
     this._laneScratch=[];
@@ -249,7 +250,7 @@ export class ActionVfx {
         ?Math.atan2(source.pos.z-target.pos.z,source.pos.x-target.pos.x):finite(target.rot);
       if(!contact||p.bodySurface){
         const dx=Math.cos(a),dz=Math.sin(a),root=target.view?.root;
-        if(root){root.updateWorldMatrix(true,true);this.bodyBounds.setFromObject(root,true);}
+        if(root)this.bodyBounds.setFromObject(root,true);
         if(root&&!this.bodyBounds.isEmpty()){
           // Bounds are measured from the drawn receiver once per receipt. Retain the resulting
           // body-local face contact so later movement/rotation requires no mesh traversal.

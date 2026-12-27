@@ -34,6 +34,32 @@ test('native station operations retain bounded distinct geometry, measured faces
   }finally{h.close();}
 });
 
+test('station work measures only the drawn endpoint and retains both retirement identities',()=>{
+  const h=setup(),shipRoot=new THREE.Mesh(new THREE.BoxGeometry(3,6,4),new THREE.MeshBasicMaterial());
+  h.ship.view={root:shipRoot};shipRoot.position.set(45,12,0);
+  const measured=[],original=h.owner.box.setFromObject;
+  h.owner.box.setFromObject=function(root,precise){measured.push(root);return original.call(this,root,precise);};
+  try{
+    for(const [kind,targeted,expected] of [['patrol_launch',true,shipRoot],
+      ['hauler_dock',true,h.station.view.root],['repair_drone',false,shipRoot]]){
+      h.owner.clear();measured.length=0;
+      const n={...native(kind),entityId:1};
+      if(!targeted)delete n.toX;
+      assert.ok(h.owner.acceptStation(n,h.state));
+      assert.deepEqual(measured,[expected]);
+      h.state.simTime+=.25;h.owner.update(h.state);
+      const slot=h.owner.slots[0];
+      assert.equal(slot.source.body,h.ship);
+      assert.equal(slot.station.body,h.station);
+      assert.equal(slot.y,expected===shipRoot?9+6*.68:Math.max(1,-4+8*.68));
+      const other=expected===shipRoot?h.station:h.ship;
+      other.occupantGeneration=(other.occupantGeneration||0)+1;
+      h.owner.update(h.state);
+      assert.equal(h.owner.live,0,'even the unmeasured owner can retire a receipt');
+    }
+  }finally{h.close();shipRoot.material.dispose();shipRoot.geometry.dispose();}
+});
+
 test('station motion is continuous between native cadence ticks, pauses, and clears on rewind',()=>{
   const h=setup();try{
     const n=native('hauler_dock');h.owner.acceptStation(n,h.state);
