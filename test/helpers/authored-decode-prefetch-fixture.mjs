@@ -9,7 +9,7 @@ const source = readFileSync(process.env.ENTRY_PARTS_SOURCE
   || new URL('../../src/render/partsLibrary.js', import.meta.url), 'utf8');
 const names = new Set([
   'upgradeBoundary', 'preloadAuthoredAssetsForEntity', 'ensureEntityLibrary',
-  'admitEntityPlan', 'pumpEntityPlanLane', 'loadPlanIntoLibrary',
+  'admitEntityPlan', 'pumpEntityPlanLane', 'loadPlanIntoLibrary', 'packageResidencyFields',
   'assertAuthoredVisualPreparationActive', 'assertQueuedAuthoredAdmissionActive',
   'waitForAuthoredAdmission', 'libraryHasPreloadPlan', 'recordUrlEndsWith', 'recordIsResident',
 ]);
@@ -95,7 +95,10 @@ const entity = { id: 'fixture-mule', type: 'ship', alive: true, data: { defId: '
 // Speculative promises belong to the real queue, not upgradeBoundary. The public
 // queue's late success/rejection lifetime is covered by authored-entity-plan-budget.
 const running = upgrade(boundary, { userData: {} }, entity, {}, {}, options, noop);
-await started.promise;
+// An early admission error must surface here instead of stranding the decode latch.
+await Promise.race([started.promise, running.then(() => {
+  throw new Error(`Upgrade ended before decode started: ${JSON.stringify(errors)}`);
+})]);
 const beforeDecodeCompositions = compositions;
 if (scenario === 'owner-departed' || scenario === 'cancel-current-plan') ownerActive = false;
 if (scenario === 'cancel-current-plan') {
