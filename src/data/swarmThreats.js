@@ -56,7 +56,7 @@ export const SWARM_AFFIXES = Object.freeze([
   Object.freeze({ id: 'shielded', name: 'Shielded', blurb: 'A bubble eats the first hits — pop it.', answer: 'Shielded: frost answers it. Pop it, or leave it and shoot what is behind it.' }),
   Object.freeze({ id: 'splitter', name: 'Splitter', blurb: 'Bursts into two wasps on death.' }),
   Object.freeze({ id: 'volatile', name: 'Volatile', blurb: 'Explodes on death — chain fuel, rewards throwing.', answer: 'Volatile: it is a bomb that flies. Keep distance, or pop it from far off.' }),
-  Object.freeze({ id: 'magnetic', name: 'Magnetic', blurb: 'Drags your credit chips off the field.' }),
+  Object.freeze({ id: 'magnetic', name: 'Magnetic', blurb: 'Steals nearby repair cells.' }),
   Object.freeze({ id: 'commander', name: 'Commander', blurb: 'Hardens the hulls flying near it.' }),
   Object.freeze({ id: 'hasted', name: 'Hasted', blurb: 'Runs a third faster than its kin.' }),
   Object.freeze({ id: 'cover', name: 'Coverseek', blurb: 'Swings until a rock sits between it and you — flank it to flush.' }),

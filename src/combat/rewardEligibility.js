@@ -52,6 +52,12 @@ export function runOwnsReward(entity) {
   return data.runCohort === 'survival';
 }
 
+// Wrecks, loose shards, charge cells and other physical props keep their run stamp
+// for cleanup and Massline. Breaking them cannot mint another combat kill.
+export function isRunCombatant(entity) {
+  return isShardVictimType(entity?.type) && runOwnsReward(entity);
+}
+
 /**
  * One authoritative death per body (INF-034). Reward consumers each listen to terminal
  * death events, and one physical kill can reach them as several observations — the damage

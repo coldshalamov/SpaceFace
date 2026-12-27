@@ -354,7 +354,13 @@ test('a paid sweep survives interrupted admission while a collected drop gives u
   const firstRoot = owner._meshes.get(first.id);
   const tracker = createPickupMotionTracker();
   tracker.updatePickupMotion(first, firstRoot, 3, 1 / 60, null, { reducedMotion: true });
-  for (const x of [40, 80]) bus.emit('swarm:bonusChip', { credits: 10, pos: { x, z: 8 } });
+  // Restore the two outstanding chips of a legacy run for this admission handoff.
+  for (const x of [40, 80]) {
+    const entitlementId = 'old:' + x;
+    sim.state.stunts.rewards.entitlements[entitlementId] = { credits: 10, settled: false, wave: sim.state.run.wave };
+    bus.emit('loot:drop', { source: 'kill_burst', pos: { x, z: 8 },
+      items: [{ kind: 'credit_chip', credits: 10, wallet: 'run', entitlementId }] });
+  }
   assert.equal(draw().parts.length, 10, 'two cartridges and two four-part chips');
   const chip = [...owner._meshes.values()].find(root => root.userData.pickupVisual === 'credit_chip');
   assert.ok(crowd.hasAdmittedChip(chip));

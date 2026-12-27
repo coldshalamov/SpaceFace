@@ -35,7 +35,7 @@
 
 import { mulberry32 } from '../core/rng.js';
 import { liveSwarmRun } from '../core/runState.js';
-import { runOwnsReward, createRewardDeathLedger } from '../combat/rewardEligibility.js';
+import { isRunCombatant, createRewardDeathLedger } from '../combat/rewardEligibility.js';
 import { addCargo } from './cargo.js';
 import { REPAIR_CANISTER_MASS } from '../core/pickupKind.js';
 
@@ -188,7 +188,7 @@ export const swarmSupply = {
       : null;
     // Same gate the run economy uses: the cohort mark on the body, never a global "is a run live?"
     // question that would also catch ambient traffic.
-    if (!runOwnsReward(victim) || !this._deathLedger.claim(victim)) return;
+    if (!isRunCombatant(victim) || !this._deathLedger.claim(victim)) return;
 
     this._advanceSupply(run, 1, victim, payload);
   },

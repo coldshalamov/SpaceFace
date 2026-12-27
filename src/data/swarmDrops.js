@@ -1,13 +1,10 @@
-// Swarm enemy drops data (EC-A01-03)
-// Things that fall out of enemies in the Pit (design/game/12_SWARM_THE_PIT.md).
+// Earned Swarm bonuses activate on the kill. The Black Friday course can also place
+// these same effects on its floor as optional merchandise.
 
 export const SWARM_DROP_KIND = 'swarm_drop';
 
-/** At most one drop per 12 kills */
+/** One automatic bonus for every 12 credited kills. */
 export const SWARM_DROP_INTERVAL = 12;
-
-/** Never more than 2 drops alive at once on the board */
-export const SWARM_DROP_MAX_LIVE = 2;
 
 /** TTL in seconds before an unclaimed drop despawns */
 export const SWARM_DROP_TTL_S = 12;
@@ -19,6 +16,7 @@ export const SWARM_DROP_DOUBLE_SCRAP_S = 30;
 export const SWARM_DROP_LOOSE_CANNON_S = 60;
 /** How long the Magnet's vacuum window stays open. */
 export const SWARM_DROP_MAGNET_S = 5;
+export const SWARM_MAGNET_KILL_MULT = 1.5;
 /** Big Bang's Shove radius: the Pit floor reaches about this far from the middle. */
 export const SWARM_DROP_ARENA_RADIUS = 1200;
 /** Dead Weight: a heavy keeps this fraction of its max hull taken off per touch (spec: 60 %). */
@@ -38,7 +36,7 @@ export const SWARM_DROP_DEFS = Object.freeze([
   Object.freeze({
     id: 'full_rack',
     name: 'Full Rack',
-    effect: 'every gun and power refills at once',
+    effect: 'Guns and powers ready again',
     line: 'Reload, darling.',
     weight: 1.0,
     durationS: 0,
@@ -62,10 +60,10 @@ export const SWARM_DROP_DEFS = Object.freeze([
   Object.freeze({
     id: 'magnet',
     name: 'Magnet',
-    effect: 'every Scrap pickup on the floor flies to you',
+    effect: '5s of field pull and +50% kill Scrap',
     line: 'Tidy.',
     weight: 1.0,
-    durationS: 0,
+    durationS: SWARM_DROP_MAGNET_S,
   }),
   Object.freeze({
     id: 'big_bang',

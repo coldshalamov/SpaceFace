@@ -74,6 +74,7 @@ test('Foundry from launch through the Maw to round six uses the earned hand, rea
   const starts = watch('run:waveStarted'), clears = watch('run:waveCleared');
   const awards = watch('run:awarded'), choices = watch('run:pilotCardChosen');
   const sweeps = watch('swarm:scrapSwept');
+  const payouts = watch('combat:rewardPaid');
   const changes = watch('capitalBoss:actChanged'), downs = watch('swarm:bossDown');
   const warnings = watch('capitalBoss:telegraph'), cancels = watch('capitalBoss:telegraphEnd');
   const phases = watch('ai:doctrinePhase'), results = watch('run:resultsReady');
@@ -141,13 +142,11 @@ test('Foundry from launch through the Maw to round six uses the earned hand, rea
   assert.deepEqual(clears.map(p => p.wave), ROUNDS);
   assert.equal(choices[0].nodeId, SWARM_RANK_SHOT_ID);
   assert.equal(starts[1].firstUpgradeId, choices[0].nodeId);
-  assert.ok(sweeps.length > 0);
-  for (const sweep of sweeps) {
-    assert.equal(sweep.runToken, state.run.retireToken);
-    const paid = awards.filter(p => p.wave === sweep.wave && p.reason === 'sweep:' + sweep.reason);
-    assert.equal(sweep.credits, paid.reduce((sum, p) => sum + p.credits, 0));
-    assert.ok(sweep.chips.every(chip => chip.credits > 0));
-  }
+  assert.deepEqual(sweeps, [], 'current kills leave no deferred entitlement at clear');
+  assert.ok(payouts.length > 0 && payouts.every(p => p.wallet === 'run'));
+  const paidKills = awards.filter(p => p.reason === 'kill' || p.reason === 'brood');
+  assert.equal(payouts.reduce((sum, p) => sum + p.credits, 0),
+    paidKills.reduce((sum, p) => sum + p.credits, 0));
   assert.equal(awards.filter(p => p.reason === 'wave_cleared').length, 5);
   assert.ok(changes.length >= 2, 'ordinary hits change the Maw act');
   assert.ok(cancels.some(p => p.castId === warnings[0].castId), 'act change closes its warning');

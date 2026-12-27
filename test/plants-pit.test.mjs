@@ -432,6 +432,8 @@ test('PL-164 negatives: no gate, active round', () => {
 test('PL-188: lining a Reaver into the gate mouth spills the haul', () => {
   const env = makeEnv({ run: swarmRun({ seed: 3, wave: 6, phase: 'active' }) });
   gateSolid(env, 'survival-room-w6-foundry_gate_a', { x: 100, z: 100 });
+  const returns = [];
+  env.bus.on('swarm:bonusChip', p => returns.push(p));
 
   // far from any gate: nothing
   env.emit('entity:killed', {
@@ -456,10 +458,12 @@ test('PL-188: lining a Reaver into the gate mouth spills the haul', () => {
   assert.equal(env.voice[0].text, REVERSED_ROBBERY_KILN_LINE);
   const spill = env.receipts.get(PLANTS_REVERSED_ROBBERY_EVENT)[0];
   assert.equal(spill.kind, 'haul_spilled');
-  assert.equal(spill.spawnedPickups, 3, 'yours and two other pilots');
-  const pickups = env.spawned.filter((e) => e.type === 'pickup');
-  assert.equal(pickups.length, 3);
-  assert.ok(pickups.every((p) => p.data.wallet === 'run' && p.data.credits > 0));
+  assert.equal(spill.shares, 3);
+  assert.equal(spill.credits, 105);
+  assert.equal(env.spawned.some(e => e.type === 'pickup'), false);
+  assert.deepEqual(returns, [{
+    victimId: 812, credits: 105, pos: { x: 130, z: 90 }, reason: 'swarm:reversedRobbery', wave: 6,
+  }]);
 
   // once per run
   env.emit('entity:killed', {
@@ -467,6 +471,7 @@ test('PL-188: lining a Reaver into the gate mouth spills the haul', () => {
     pos: { x: 120, z: 100 }, lootTableId: 'reaver_pirate', presentation: {},
   });
   assert.equal(env.receipts.get(PLANTS_REVERSED_ROBBERY_EVENT).length, 1);
+  assert.equal(returns.length, 1);
 });
 
 test('PL-188 pure helpers', () => {

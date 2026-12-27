@@ -218,11 +218,10 @@ test('ship and Brood kills pay the chain built by this simulation', t => {
   assert.notEqual(chain, table.get('swarmChain'));
   const player = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 }, hull: 100, hullMax: 100 });
   state.playerId = player.id;
-  const xp = [], chips = [];
+  const xp = [], scrap = [];
   let broodCount = 0, broodXp = 0;
-  bus.on('loot:drop', p => chips.push(p.items[0].credits));
   bus.on('run:awardRequested', p => {
-    if (p.reason === 'kill') xp.push(p.xp);
+    if (p.reason === 'kill') { xp.push(p.xp); scrap.push(p.credits); }
     if (p.reason === 'brood') broodXp += p.xp;
   });
   bus.on('swarm:broodKills', p => { broodCount += p.count; });
@@ -237,8 +236,8 @@ test('ship and Brood kills pay the chain built by this simulation', t => {
   assert.equal(chain.chainState().chain, 11);
   assert.equal(xp[0], 3);
   assert.equal(xp[10], 6);
-  assert.ok(chips[0] > 0);
-  assert.equal(chips[10], 2 * chips[0]);
+  assert.ok(scrap[0] > 0);
+  assert.equal(scrap[10], 2 * scrap[0]);
   bus.emit('bombs:detonated', { ownerId: player.id, pos: player.pos, radius: 5000 });
   assert.ok(broodCount > 0);
   assert.equal(broodXp, Math.round(broodCount * SWARM_BROOD_KILL_XP * chain.livePayMultiplier()));

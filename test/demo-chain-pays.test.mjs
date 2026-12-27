@@ -142,51 +142,59 @@ test('a kill at the ×3 tier pays 3× base Scrap and XP; ×1 and a lapsed chain 
     else if (chain > 0) holdChain(chain, harness.state.simTime);
     const mark = harness.emitted.length;
     const xpBefore = harness.state.run.xp;
+    const wallet = harness.state.run.credits;
     killIt(harness, spawnFodder(harness, champion ? { boss: { kind: 'swarm', wave: 0 } } : {}), {
       provenance: room ? { tag: 'massline_throw' } : null,
     });
-    const chip = chipOf(harness, mark);
-    return { chip: chip.credits, xp: harness.state.run.xp - xpBefore, chain: swarmChain.chainState().chain };
+    const receipts = harness.emitted.slice(mark).filter(e => e.event === 'combat:rewardPaid');
+    assert.equal(receipts.length, 1);
+    const { credits, xp, tier, wallet: paidWallet } = receipts[0].payload;
+    assert.equal(paidWallet, 'run');
+    assert.equal(harness.state.run.credits - wallet, credits);
+    assert.equal(harness.state.run.xp - xpBefore, xp);
+    if (champion) assert.equal(tier, 4);
+    assert.equal(harness.emitted.slice(mark).some(e => e.event === 'loot:drop'), false);
+    return { scrap: credits, xp, chain: swarmChain.chainState().chain };
   };
 
   const base = at(0);
-  assert.equal(base.chip, 10);
+  assert.equal(base.scrap, 10);
   assert.equal(base.xp, killXpFor(1));
 
   const tier1 = at(4);
-  assert.equal(tier1.chip, base.chip, 'chain 4 is still ×1 on the meter');
+  assert.equal(tier1.scrap, base.scrap, 'chain 4 is still ×1 on the meter');
   assert.equal(tier1.xp, base.xp);
 
   const tier3 = at(25);
-  assert.equal(tier3.chip, base.chip * 3);
+  assert.equal(tier3.scrap, base.scrap * 3);
   assert.equal(tier3.xp, base.xp * 3);
 
   const crossing = at(24);
-  assert.equal(crossing.chip, base.chip * 2, 'the kill pays the tier already showing, not the one it climbs into');
+  assert.equal(crossing.scrap, base.scrap * 2, 'the kill pays the tier already showing, not the one it climbs into');
   assert.ok(crossing.chain >= 25);
 
   const half = at(5);
-  assert.equal(half.chip, 15);
+  assert.equal(half.scrap, 15);
   assert.equal(half.xp, 5);
 
   const lapsed = at(25, { lapse: true });
-  assert.equal(lapsed.chip, base.chip, 'a chain whose window has closed pays ×1');
+  assert.equal(lapsed.scrap, base.scrap, 'a chain whose window has closed pays ×1');
   assert.equal(lapsed.xp, base.xp);
 
   const roomLow = at(10, { room: true });
-  assert.equal(roomLow.chip, 50, 'room ×2.5 and chain ×2 is ×5, under the cap');
+  assert.equal(roomLow.scrap, 50, 'room ×2.5 and chain ×2 is ×5, under the cap');
   assert.equal(roomLow.xp, 15);
 
   const roomHigh = at(25, { room: true });
-  assert.equal(roomHigh.chip, 60, 'room ×2.5 and chain ×3 cap at ×6, not ×7.5');
+  assert.equal(roomHigh.scrap, 60, 'room ×2.5 and chain ×3 cap at ×6, not ×7.5');
   assert.equal(roomHigh.xp, 18);
 
   const roomTop = at(200, { room: true });
-  assert.equal(roomTop.chip, 60);
+  assert.equal(roomTop.scrap, 60);
   assert.equal(roomTop.xp, 18);
 
   const boss = at(25, { champion: true });
-  assert.equal(boss.chip, 150, 'the boss 5× sits outside the ×6 room-and-chain cap');
+  assert.equal(boss.scrap, 150, 'the boss 5× sits outside the ×6 room-and-chain cap');
   assert.equal(boss.xp, killXpFor(1) * 3 + 100);
 });
 

@@ -1,7 +1,9 @@
-// Survival score and salvage are separate entitlements. RunSession owns the wallet.
+// Swarm pays each earned kill in one transaction. Older scored rooms and saved pickups
+// still settle their historical entitlements through the same run wallet.
+import { killRewardOrigin } from '../combat/killPayout.js';
 import { isPlayerCreditedKill, readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { haulKillTag } from '../combat/killCausality.js';
-import { runOwnsReward } from '../combat/rewardEligibility.js';
+import { isRunCombatant } from '../combat/rewardEligibility.js';
 import { admitStuntThreat, threatReward } from '../combat/stuntScoring.js';
 import { WEAPONS } from '../data/weapons.js';
 import { MODULES } from '../data/modules.js';
@@ -14,13 +16,7 @@ import { bankActive, resetRound, settleCrash } from './stuntCombo.js';
 import { circuitRoundFor } from './survivalCircuit.js';
 import { swarmKillPayMultiplier } from './swarmChain.js';
 import { isSwarmRuleset } from './survivalSwarm.js';
-import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
-import {
-  SWARM_MULTI_WINDOW_S, SWARM_PHYSICAL_CAUSE_WORDS, SWARM_PHYSICAL_WEAPON_CAUSES, SWARM_ROOM_KILL_PAY,
-} from '../data/swarmJuice.js';
-import { foundryHallContains, foundryHallOnPartition } from '../data/foundryHall.js';
-import { activeFoundryHall } from './foundryHallRuntime.js';
-import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
+import { SWARM_PHYSICAL_CAUSE_WORDS, SWARM_PHYSICAL_WEAPON_CAUSES, SWARM_ROOM_KILL_PAY } from '../data/swarmJuice.js';
 
 export const KILL_XP_BASE = 2;
 export const WAVE_CLEAR_SCORE = 0;
@@ -31,33 +27,6 @@ export const chipValueForPlan = () => 10; // cohort lives use the threat table, 
 const SWARM_CLEAR_SCRAP_PER_ROUND = 50;
 const SWARM_SWEEP_CUE_LIMIT = 40;
 
-// A triple sends the chips that already fell along the last victim's flight
-// path. Let the normal pickup physics and magnet take them from here.
-// Probe only the next three places on the ray. Stop before a wall or rim.
-function castScrapWake(state, rewards, drops, pos, vel) {
-  const speed = Math.hypot(vel.x, vel.z);
-  if (!(speed > 1)) return;
-  const hall = activeFoundryHall(state);
-  const level = hall || activeSwarmSpaceLevel(state);
-  const stepX = 40 * vel.x / speed, stepZ = 40 * vel.z / speed;
-  for (let i = 0; i < drops.length; i++) {
-    const x = pos.x + stepX * (i + 1), z = pos.z + stepZ * (i + 1);
-    if (hall) {
-      if (!foundryHallContains(hall, x, z, 12) || foundryHallOnPartition(hall, x, z, 12)) break;
-    } else if (level && Math.hypot((x - level.at.x) / (level.halfX - 12),
-      (z - level.at.z) / (level.halfZ - 12)) >= 1) break;
-    const { id, lifeId } = drops[i];
-    if (rewards.chips[id] !== lifeId || rewards.entitlements[lifeId]?.settled) continue;
-    const chip = state.entities.get(id);
-    if (!chip?.alive || chip.data?.entitlementId !== lifeId || !(chip.mass > 0)) continue;
-    const dx = x - chip.pos.x, dz = z - chip.pos.z;
-    // A distant kill across the room should never snatch Scrap away from a pilot.
-    if (dx * dx + dz * dz > 240 * 240) continue;
-    queuePhysicsImpulse(chip, {
-      x: (dx - chip.vel.x) * chip.mass, z: (dz - chip.vel.z) * chip.mass,
-    });
-  }
-}
 export function estimateBoardScore({ gunKills = 0, physicsKills = 0, stuntPoints = 0, playerPhysics = true, threatClass = 'fodder' } = {}) {
   return (Math.max(0, Math.trunc(gunKills)) + (playerPhysics ? Math.max(0, Math.trunc(physicsKills)) : 0)) * threatReward(threatClass).baseScore + Math.max(0, Math.floor(stuntPoints));
 }
@@ -170,7 +139,6 @@ export const survivalRewards = {
     this.destroy(); this.state = ctx.state; this.bus = ctx.bus; this.helpers = ctx.helpers;
     this.registry = ctx.registry;
     this._unsubs = []; this._plan = null; this._planWave = 0;
-    this._recentChips = [];
     this._ensure();
     const handlers = {
       'run:wavePlanned': p => this._onWavePlanned(p),
@@ -193,7 +161,7 @@ export const survivalRewards = {
     for (const [event, fn] of Object.entries(handlers)) if (this.bus?.on) this._unsubs.push(this.bus.on(event, fn));
     // Rehydrated actors retain their original immutable admission; missing old-save metadata is
     // admitted conservatively, without claiming that old money or provenance has been recovered.
-    for (const entity of this.state?.entities?.values?.() || []) if (entity.alive && runOwnsReward(entity)) this._admit(entity);
+    for (const entity of this.state?.entities?.values?.() || []) if (entity.alive && isRunCombatant(entity)) this._admit(entity);
   },
   destroy() { for (const off of this._unsubs || []) if (typeof off === 'function') off(); this._unsubs = []; },
   newGame() { this._reset(); },
@@ -205,12 +173,10 @@ export const survivalRewards = {
   _reset() {
     // A dead run's wave plan must never pay into a new run — drop it with the ledgers.
     this._plan = null; this._planWave = 0;
-    this._recentChips.length = 0;
     if (this.state) { this.state.stunts ||= {}; this.state.stunts.rewards = freshRewards(); }
   },
   serialize() { return JSON.parse(JSON.stringify(this._ensure())); },
   deserialize(data) {
-    this._recentChips.length = 0;
     if (data?.version === 2 && data.deaths && data.entitlements && data.chips) this.state.stunts.rewards = JSON.parse(JSON.stringify(data));
     else this._reset();
   },
@@ -230,7 +196,6 @@ export const survivalRewards = {
     this._trick = rule ? { rule, earned: false, bonus: 0 } : null;
     const r = this._ensure();
     if (r.wave !== this._planWave) {
-      this._recentChips.length = 0;
       r.wave = this._planWave; r.baseCash = 0; r.roundStyle = 0; r.stipendPaid = 0;
       r.plateKeptWave = 0;
       r.waveTotalKills = 0; r.waveCreditedKills = 0; r.waveSelfKills = 0;
@@ -258,9 +223,11 @@ export const survivalRewards = {
     if (!run) return;
     const id = payload?.id ?? payload?.targetId ?? payload?.victimId;
     const victim = this._entity(id);
-    if (!runOwnsReward(victim) || victim.alive !== false) return;
+    if (!isRunCombatant(victim) || victim.alive !== false) return;
     const threat = victim.data?.stuntThreat || this._admit(victim);
     if (!threat) return;
+    // Delayed duplicate receipts must not reopen payment after the wave ledger rolls over.
+    if (isSwarmRuleset(run.ruleset) && victim.data?.runWave != null && run.wave > 0 && victim.data.runWave < run.wave) return;
     // A body worth no Scrap (a brood spawn) still pays its experience in Swarm.
     if (!threat.credits && (!isSwarmRuleset(run.ruleset) || victim.type !== 'ship')) return;
     const r = this._ensure();
@@ -278,7 +245,7 @@ export const survivalRewards = {
     if (selfKill) r.waveSelfKills = (r.waveSelfKills || 0) + 1;
     else r.waveTotalKills = (r.waveTotalKills || 0) + 1;
     if (playerOwned) r.waveCreditedKills = (r.waveCreditedKills || 0) + 1;
-    // SWARM-TRUTH-1: in Swarm, pay XP, Scrap, chips, drops and chain ONLY when the root is the
+    // SWARM-TRUTH-1: in Swarm, pay XP, Scrap, bonuses and chain ONLY when the root is the
     // player (deliberate verb or assist chain within 3 hops / 4 s + 2 s tumbling).
     if (swarm && !playerOwned) return;
     // Only player-caused room kills earn the 2.5x room-pay bonus and chain multiplier;
@@ -295,53 +262,35 @@ export const survivalRewards = {
     const payMult = swarmKillPayMultiplier(chainMult, roomPay);
     const xp = Math.round(killXpFor(victim.data?.level) * payMult) + (bossKill ? SWARM_BOSS_KILL_XP : 0);
     const score = playerOwned ? threat.baseScore : 0;
-    if (xp > 0 || score > 0) {
-      this._emit('run:awardRequested', {
-        xp,
-        score,
-        reason: 'kill',
-        wave: run.wave,
-        ...(causePhrase ? { causePhrase } : {}),
-        // Show the room factor. The overall chain cap still applies to the combined payout.
-        ...(swarm ? { roomPay } : {}),
-      });
-    }
     const bossPart = bossKill ? SWARM_BOSS_SCRAP_MULT : 1;
     const credits = Math.max(0, Math.round((threat.credits || 0) * this._creditScale(run) * payMult * bossPart));
-    if (credits <= 0) { this._payStipend(); return; }
     r.baseCash += credits;
-    r.entitlements[lifeId] = { credits, settled: false, wave: run.wave };
-    this._dropRunChip(victim, payload, threat, credits);
+    if (xp > 0 || score > 0 || (swarm && credits > 0)) {
+      this._emit('run:awardRequested', {
+        xp, score, reason: 'kill', wave: run.wave,
+        ...(causePhrase ? { causePhrase } : {}),
+        ...(swarm ? {
+          roomPay, credits,
+          killReward: killRewardOrigin(victim, victim.pos || payload.pos, 1, bossKill ? 4 : null),
+        } : {}),
+      });
+    }
+    if (!swarm && credits > 0) {
+      r.entitlements[lifeId] = { credits, settled: false, wave: run.wave };
+      this._dropRunChip(victim, payload, threat, credits);
+    }
     this._payStipend();
   },
   _dropRunChip(victim, payload, threat, credits) {
     const pos = victim.pos || payload.pos;
     if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return; // entitlement remains collectible at clear
     const vel = victim.vel || {};
-    this._droppedChipId = null;
     this._emit('loot:drop', { pos: { x: pos.x, z: pos.z }, vel: { x: Number(vel.x) || 0, z: Number(vel.z) || 0 }, source: 'kill_burst', items: [{
       kind: CREDIT_CHIP_KIND, credits, amount: credits, wallet: RUN_WALLET,
       entitlementId: threat.lifeId, grantReason: `crucible:wave${this._planWave}:chip`,
     }] });
-    // loot:drop creates the pickup synchronously. Never include a bonus, a
-    // refused spawn or a stale id, and never postpone the original entitlement.
-    const id = this._droppedChipId;
-    if (id == null || !isSwarmRuleset(this.state.run?.ruleset)) return;
-    const rewards = this._ensure();
-    if (rewards.chips[id] !== threat.lifeId) return;
-    const recent = this._recentChips;
-    const now = this.state.simTime;
-    while (recent.length && now - recent[0].at > SWARM_MULTI_WINDOW_S) recent.shift();
-    recent.push({ id, lifeId: threat.lifeId, at: now });
-    if (recent.length === 3) {
-      castScrapWake(this.state, rewards, recent, pos, vel);
-      recent.length = 0;
-    }
   },
-  // The stake's earn multiplier rides every credit the run pays — chips, sweeps and the stipend
-  // cap all derive from these entitlements, so scaling the admission is scaling the contract.
-  // An elite or challenge Circuit stage multiplies that same purse. The plan's reward figure
-  // is not what the player picks up. An unstaked or non-swarm run reads 1.
+  // Stake and Circuit scaling both precede automatic payment and the style stipend.
   _creditScale(run) {
     const stake = run && isSwarmRuleset(run.ruleset)
       ? swarmStakeFor(run.telemetry && run.telemetry.swarmStake).earn
@@ -354,7 +303,7 @@ export const survivalRewards = {
   _onEntitySpawned(payload) {
     const entity = payload?.entity ?? this._entity(payload?.id);
     if (!entity) return;
-    if (entity.alive && runOwnsReward(entity)) this._admit(entity);
+    if (entity.alive && isRunCombatant(entity)) this._admit(entity);
     if (entity.type !== 'pickup' || entity.data?.wallet !== RUN_WALLET) return;
     const r = this._ensure();
     let entitlementId = entity.data.entitlementId;
@@ -370,7 +319,6 @@ export const survivalRewards = {
     if (isSwarmRuleset(this.state?.run?.ruleset)) entity.data.playerCollectOnly = true;
     if (r.entitlements[entitlementId]?.settled) { entity.data.creditGranted = true; return; }
     r.chips[String(entity.id)] = entitlementId;
-    this._droppedChipId = entity.id;
   },
   _settleEntitlement(entitlementId, reason) {
     const r = this._ensure();
@@ -395,31 +343,16 @@ export const survivalRewards = {
     if (isSwarmRuleset(this.state?.run?.ruleset) && payload.collectorId !== this.state.playerId) return;
     this._settleChip(payload.pickupId, 'chip_scooped');
   },
-  /**
-   * A course twist mints a chip outside a kill. As with a cohort chip, mint the
-   * entitlement first (the spawned pickup binds it in _onEntitySpawned), then drop the body.
-   * It sweeps at round clear like any earned chip — a bonus is honest pay, not a rounding path.
-   */
+  // Recovery and stunt bonuses arrive once from their own per-life or per-run ledgers.
   _onBonusChip(payload) {
     const run = liveRun(this.state);
-    if (!run || !isSwarmRuleset(run.ruleset)) return;
-    const credits = Math.max(0, Math.round(Number(payload?.credits) || 0));
-    const pos = payload?.pos;
-    if (!(credits > 0) || !pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return;
-    const r = this._ensure();
-    const lifeId = `bonus:${run.seed ?? 0}:${run.wave ?? 0}:${++r.admissionCounter}`;
-    r.baseCash += credits;
-    r.entitlements[lifeId] = { credits, settled: false, wave: run.wave };
-    this._emit('loot:drop', {
-      pos: { x: pos.x, z: pos.z },
-      vel: { x: 0, z: 0 },
-      source: 'kill_burst',
-      items: [{
-        kind: CREDIT_CHIP_KIND, credits, amount: credits, wallet: RUN_WALLET,
-        entitlementId: lifeId, grantReason: typeof payload?.reason === 'string' ? payload.reason : `swarm:bonus:${this._planWave}`,
-      }],
+    if (!run || !isSwarmRuleset(run.ruleset) || (payload?.wave != null && payload.wave !== run.wave)) return;
+    const credits = Math.round(payload?.credits);
+    if (!Number.isSafeInteger(credits) || credits <= 0) return;
+    this._emit('run:awardRequested', {
+      credits, reason: payload.reason || 'swarm:recovered', wave: run.wave, runOnly: payload.runOnly,
+      killReward: killRewardOrigin(this._entity(payload.victimId), payload.pos, 1, 2),
     });
-    this._payStipend();
   },
   /**
    * SWARM-06 — a magnet elite ate the chip. Void its entitlement so the round-clear sweep can
@@ -472,7 +405,6 @@ export const survivalRewards = {
   _closeRound() {
     this._plan = null;
     this._planWave = 0;
-    this._recentChips.length = 0;
     const r = this._ensure();
     for (const row of Object.values(r.entitlements)) row.settled = true;
     for (const entity of this.state?.entities?.values?.() || []) if (entity.type === 'pickup' && entity.data?.wallet === RUN_WALLET) {

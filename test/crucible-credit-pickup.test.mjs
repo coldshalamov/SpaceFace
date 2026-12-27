@@ -264,8 +264,7 @@ test('ending a run discards uncollected chips — only scooped earnings survive 
   assert.equal(harness.state.run.credits, 0);
 });
 
-test('the real Swarm chip stays with the pilot and pays the run wallet once', () => {
-  // Not a stand-in: this drives mining's own loot:drop handler and its own credit-chip collector.
+test('live Swarm payments leave neither a physical chip nor an entitlement for mining', () => {
   const harness = boot();
   const spawned = [];
   harness.ctx.helpers.spawnEntity = (spec) => {
@@ -283,25 +282,13 @@ test('the real Swarm chip stays with the pilot and pays the run wallet once', ()
   harness.bus.emit('run:wavePlanned', { wave: 1, plan: planFor(1) });
   killCohortBody(harness);
 
-  // mining also drops a salvage wreck on a ship death; the chip is the pickup among them.
-  const chips = spawned.filter((e) => e.type === 'pickup');
-  assert.equal(chips.length, 1, 'mining materialized exactly one chip body');
-  const chip = chips[0];
-  assert.equal(chip.data.kind, CREDIT_CHIP_KIND);
-  assert.equal(chip.data.wallet, RUN_WALLET, 'the wallet stamp survived mining\'s spawn path');
-  assert.equal(chip.data.credits, CHIP_VALUE);
-  assert.equal(chip.data.playerCollectOnly, true);
-
-  const receipt = {
-    pickupId: chip.id, collectorId: harness.state.playerId, kind: CREDIT_CHIP_KIND,
-    amount: chip.data.credits, credits: chip.data.credits, wallet: chip.data.wallet,
-    pos: { x: chip.pos.x, z: chip.pos.z },
-  };
-  harness.bus.emit('pickup:collected', { ...receipt, collectorId: 999 });
-  assert.equal(harness.state.run.credits, openingCredits);
-  harness.bus.emit('pickup:collected', { ...receipt });
-  harness.bus.emit('pickup:collected', { ...receipt });
-
+  assert.equal(spawned.some(e => e.type === 'pickup'), false);
+  assert.deepEqual(named(harness.emitted, 'loot:drop'), []);
+  const [payment] = named(harness.emitted, 'combat:rewardPaid');
+  assert.equal(payment.payload.wallet, RUN_WALLET);
+  assert.equal(payment.payload.credits, CHIP_VALUE);
+  assert.deepEqual(harness.state.stunts.rewards.entitlements, {});
+  harness.bus.emit('pickup:collected', { pickupId: payment.payload.victimId, collectorId: harness.state.playerId });
   assert.equal(harness.state.run.credits, openingCredits + CHIP_VALUE);
   assert.equal(harness.state.player.credits, 1000);
   assert.ok(!harness.emitted.some((e) => e.event === 'economy:grantCredits'),

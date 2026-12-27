@@ -1,17 +1,6 @@
-// PL-188 Reversed robbery — "A Reaver makes the gates with your Scrap. Line it in the gate mouth
-// and it all falls out — yours, and two other pilots'. Kiln: *'Sponsors love a chase.'*
-// Chase; or let it go and hear Kiln enjoy it."
-//
-// A thrown-body kill (the Line) on a Reaver that dies in a gate mouth spills the haul: three
-// scrap pickups at the gate (yours and two other pilots'), Kiln's line, once per run.
-//
-// Invariants:
-// - Deterministic: state.simTime only; no Math.random/Date.now.
-// - Observes via bus events + polling; zero edits to swarm files; never writes state.run.
-// - The spill is real floor pickups (the documented swarm pickup shape, wallet 'run'), so the
-//   run wallet stays the only purse writer (collection pays, death does not).
-// - Bounded Maps (memoryCap); one spill per run; the gate mouth is a real gate solid's position.
-
+// PL-188 Reversed robbery. A Reaver thrown into a gate pays three shares directly.
+// The ordinary theft refund is separate and can only return what the thief stole.
+import { isPlayerCreditedKill } from '../../combat/impulseKernel.js';
 import * as encounter from '../plantSupport.js';
 import { isSwarmRuleset } from '../survivalSwarm.js';
 import { killCauseFromPayload, KillCause } from '../../combat/killCausality.js';
@@ -25,10 +14,8 @@ export const REVERSED_ROBBERY_TUNING = Object.freeze({
   reaverArchetypeId: 'reaver_pirate',
   thrownCauses: Object.freeze([KillCause.SHIP_COLLISION, KillCause.TERRAIN_COLLISION]),
   gateMouthRadiusWu: 260,      // the gate mouth the Reaver is lined into
-  spillPickups: 3,             // yours, and two other pilots'
-  scrapCredits: 35,            // per pickup, wallet 'run'
-  pickupTtlS: 20,
-  ejectSpeedWuS: 26,
+  shares: 3,
+  scrapCredits: 35,
   memoryCap: 8,
 });
 
@@ -123,40 +110,12 @@ export const reversedRobberyPlant = {
     return gates;
   },
 
-  _spawnSpill(at) {
-    const spawnEntity = this.helpers && this.helpers.spawnEntity;
-    if (typeof spawnEntity !== 'function') return 0;
-    const now = this._now();
-    let spawnedCount = 0;
-    for (let i = 0; i < REVERSED_ROBBERY_TUNING.spillPickups; i += 1) {
-      const angle = (i / REVERSED_ROBBERY_TUNING.spillPickups) * Math.PI * 2;
-      const spawned = spawnEntity({
-        type: 'pickup',
-        pos: { x: at.x + Math.cos(angle) * 8, z: at.z + Math.sin(angle) * 8 },
-        vel: { x: Math.cos(angle) * REVERSED_ROBBERY_TUNING.ejectSpeedWuS, z: Math.sin(angle) * REVERSED_ROBBERY_TUNING.ejectSpeedWuS },
-        radius: 5,
-        mass: 0.1,
-        collides: true,
-        data: {
-          kind: 'scrap',
-          amount: 1,
-          credits: REVERSED_ROBBERY_TUNING.scrapCredits,
-          wallet: 'run',
-          despawnAt: now + REVERSED_ROBBERY_TUNING.pickupTtlS,
-          plants: { [REVERSED_ROBBERY_TUNING.plId]: { role: 'spilled_haul', pilot: i === 0 ? 'yours' : `pilot_${i}` } },
-        },
-      });
-      const id = spawned && typeof spawned === 'object' ? spawned.id : spawned;
-      if (id != null) spawnedCount += 1;
-    }
-    return spawnedCount;
-  },
-
   _onKilled(payload) {
     const run = this._liveRun();
     if (!run || !payload) return;
     if (!isReaverKill(payload, REVERSED_ROBBERY_TUNING)) return;
     if (!isThrownIntoGateKill(payload, REVERSED_ROBBERY_TUNING)) return;
+    if (!isPlayerCreditedKill(this.state, payload, this.state.entities.get(payload.id))) return;
     const key = `${run.seed}`;
     if (this._spilledRuns.has(key)) return; // once per run
     const pos = payload.pos && Number.isFinite(payload.pos.x) ? payload.pos : null;
@@ -167,7 +126,10 @@ export const reversedRobberyPlant = {
     while (this._spilledRuns.size >= REVERSED_ROBBERY_TUNING.memoryCap) {
       this._spilledRuns.delete(this._spilledRuns.keys().next().value);
     }
-    const spawnedCount = this._spawnSpill({ x: gate.pos.x, z: gate.pos.z });
+    const credits = REVERSED_ROBBERY_TUNING.shares * REVERSED_ROBBERY_TUNING.scrapCredits;
+    this.bus.emit('swarm:bonusChip', {
+      victimId: payload.id, credits, pos, reason: 'swarm:reversedRobbery', wave: run.wave,
+    });
     if (!this._kilnSaidThisRun) {
       this._kilnSaidThisRun = true;
       this.bus.emit('voice:say', {
@@ -179,8 +141,7 @@ export const reversedRobberyPlant = {
       kind: 'haul_spilled',
       reaverId: payload.id,
       gateId: gate.id,
-      spawnedPickups: spawnedCount,
-      scrapCreditsEach: REVERSED_ROBBERY_TUNING.scrapCredits,
+      credits, shares: REVERSED_ROBBERY_TUNING.shares,
       t: this._now(), wave: run.wave,
     });
   },

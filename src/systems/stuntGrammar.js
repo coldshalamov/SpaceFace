@@ -2,7 +2,7 @@
 import { createStuntDetector } from '../combat/stuntRecognition.js';
 import { bindStuntEvidence, unbindStuntEvidence, resetStuntEvidence, bodyLife, noteBodyDeath, journalFor, pruneEvidence, closeFieldIntervals, observeReleaseGrade, serializeStuntEvidence, restoreStuntEvidence, observeTwinBridle, closeTwinBridle, updateTwinBridles } from '../combat/stuntEvidence.js';
 import { admitStuntThreat } from '../combat/stuntScoring.js';
-import { runOwnsReward } from '../combat/rewardEligibility.js';
+import { isRunCombatant } from '../combat/rewardEligibility.js';
 import { StuntFlightObserver } from '../combat/stuntFlightEvidence.js';
 import { isHostileForAI } from '../ai/hostility.js';
 import { remapStuntReferences } from '../combat/stuntSaveReferences.js';
@@ -166,7 +166,7 @@ export const stuntGrammar={
   _admit(entity) {
     if(!entity)return;
     const life=bodyLife(entity,this.state);
-    if(entity.data?.runCohort==='survival') {
+    if(isRunCombatant(entity)) {
       entity.data.bodyLifeId=life.id;
       admitStuntThreat(entity,`${this.state.run?.seed??0}:${this.state.run?.wave??0}`);
     }
@@ -262,7 +262,7 @@ export const stuntGrammar={
       const entity=s.entities?.get?.(p.id??p.targetId??p.victimId);if(!entity)return;
       const life=noteBodyDeath(entity,s);
       if((p.killerId??p.provenance?.actorId)===s.playerId&&isCivilianEntity(entity))noteContractHarm(st,{tick,targetId:entity.id,killed:true});
-      if(survival&&runOwnsReward(entity)) {
+      if(survival&&isRunCombatant(entity)) {
         const threat=admitStuntThreat(entity);
         recordKill(st.combo,{lifeId:threat.lifeId??life.id,threatClass:threat.threatClass,playerOwned:(p.killerId??p.provenance?.actorId)===s.playerId,weaponId:p.weaponId,tick});
       }

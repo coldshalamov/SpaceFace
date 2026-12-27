@@ -1,12 +1,11 @@
 import * as lifecycle from '../plantLifecycle.js';
 import { eventOnly } from '../plantSupport.js';
 import { styleCauseFromKill } from '../survivalStyle.js';
+import { isRunCombatant } from '../../combat/rewardEligibility.js';
+import { isPlayerCreditedKill } from '../../combat/impulseKernel.js';
 
-// PL-63 Crowd-pleaser — three player-caused collision kills inside two seconds and the house
-// lights flash while bonus Scrap rains on the floor.
-// Invariants: deterministic (state.simTime); bonus scrap through 'loot:drop', never a write;
-// cooldown-bounded, rolling window ledger on `this`.
-
+// PL-63 Crowd-pleaser. Three credited collision kills in two seconds light the house
+// and earn the entire six-chip purse, with no floor bodies to chase.
 export const PL63_EVENT = 'plants:pl63:crowdPleaser';
 
 export const PL63_TUNING = Object.freeze({
@@ -16,7 +15,6 @@ export const PL63_TUNING = Object.freeze({
   cooldownS: 15,
   scrapChips: 6,
   chipAmount: 4,
-  rainRadiusWu: 220,
   memoryCap: 12,
 });
 
@@ -30,6 +28,7 @@ export const pl63CrowdPleaser = {
     this.bus = ctx.bus || null;
     this._unsubs = [];
     this._kills = []; // simTimes, ascending
+    this._claimed = new WeakSet();
     this._lastFlashAt = -Infinity;
     if (!this.bus || typeof this.bus.on !== 'function') return;
     const on = lifecycle.listen(this);
@@ -50,7 +49,7 @@ export const pl63CrowdPleaser = {
 
   _noteKill(pos) {
     const s = this.state;
-    if (!s || !this.bus) return;
+    if (!s || !this.bus || s.run?.ruleset !== 'swarm' || s.run.phase !== 'active') return;
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;
     this._kills.push(now);
     while (this._kills.length && now - this._kills[0] > PL63_TUNING.windowS) this._kills.shift();
@@ -60,15 +59,10 @@ export const pl63CrowdPleaser = {
     this._lastFlashAt = now;
     this._kills.length = 0;
     const center = pos || { x: 0, z: 0 };
-    for (let i = 0; i < PL63_TUNING.scrapChips; i++) {
-      const ang = (i / PL63_TUNING.scrapChips) * Math.PI * 2;
-      const r = PL63_TUNING.rainRadiusWu * (0.4 + 0.6 * ((i * 37 % 10) / 10));
-      this.bus.emit('loot:drop', {
-        kind: 'scrap', amount: PL63_TUNING.chipAmount, wallet: 'run',
-        pos: { x: center.x + Math.cos(ang) * r, z: center.z + Math.sin(ang) * r },
-        cause: 'plants:pl63:crowdPleaser', t: now,
-      });
-    }
+    this.bus.emit('swarm:bonusChip', {
+      credits: PL63_TUNING.scrapChips * PL63_TUNING.chipAmount, pos: center,
+      reason: 'swarm:crowdPleaser', wave: s.run.wave,
+    });
     this.bus.emit(PL63_EVENT, { kills: PL63_TUNING.killsForFlash, chips: PL63_TUNING.scrapChips, t: now });
     this.bus.emit('audio:cue', { id: 'confirm', position: center, gain: 0.9, rate: 1.2 });
   },
@@ -76,18 +70,19 @@ export const pl63CrowdPleaser = {
   _onKilled(p) {
     const s = this.state;
     if (!s || !p) return;
-    if (p.killerId !== s.playerId && p.attributorId !== s.playerId && p.ownerId !== s.playerId) return;
     const style = styleCauseFromKill(p);
     const cause = String(p.cause || p.styleCause || '');
     if (style !== 'collision' && style !== 'terrain' && !/collision|impact|throw/.test(cause)) return;
     const victim = s.entities && s.entities.get(p.id != null ? p.id : p.victimId);
-    this._noteKill((victim && victim.pos) || p.pos || null);
+    if (!isRunCombatant(victim) || this._claimed.has(victim) || !isPlayerCreditedKill(s, p, victim)) return;
+    this._claimed.add(victim);
+    this._noteKill(victim.pos || p.pos || null);
   },
 
   _onBroodKills(p) {
     const s = this.state;
     if (!s || !p) return;
-    if (!(p.count > 0)) return;
+    if (!(p.count > 0) || p.wave !== s.run?.wave) return;
     if (!/collision|impact/.test(String(p.cause || ''))) return;
     for (let i = 0; i < Math.min(p.count, PL63_TUNING.killsForFlash); i++) this._noteKill(p.pos || null);
   },

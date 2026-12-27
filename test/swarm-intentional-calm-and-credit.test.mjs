@@ -423,7 +423,7 @@ test('Swarm rewards & power-up drops pay zero XP/Scrap/chips/drops on unowned de
     assert.equal(drops.length, 0, 'SWARM-TRUTH-1: unowned Swarm death must drop zero Scrap chips');
     assert.equal(swarmDrops.killsSinceDrop(), 0, 'unowned Swarm death must not advance power-up drop counter');
 
-    // 2) Player-owned turret kill -> full XP, 1x base Scrap chip, +1 drop progress.
+    // 2) Player-owned turret kill -> full XP, 1x base Scrap, +1 drop progress.
     const turret = helpers.spawnEntity({
       type: 'drone', team: 0, ownerId: player.id, pos: { x: 40, z: 0 },
       data: { swarmDropTurret: true, ownerId: player.id },
@@ -435,11 +435,23 @@ test('Swarm rewards & power-up drops pay zero XP/Scrap/chips/drops on unowned de
     shotByTurret.alive = false;
     bus.emit('entity:killed', { id: shotByTurret.id, killerId: turret.id, cause: 'weapon' });
     assert.ok(awards.at(-1).xp > 0, 'player-owned turret kill awards XP');
-    const baseChipCredits = drops.at(-1)?.items?.[0]?.credits || 0;
-    assert.ok(baseChipCredits > 0, 'player-owned turret kill drops 1x base Scrap chip');
+    const baseScrap = awards.at(-1).credits;
+    assert.ok(baseScrap > 0, 'a player-owned turret pays base Scrap along with XP');
+    assert.equal(awards.at(-1).killReward.victimId, shotByTurret.id);
     assert.equal(swarmDrops.killsSinceDrop(), 1, 'player-owned turret kill advances drop counter');
 
-    // 3) Player-thrown hazard death (player assist chain on victim + arena killer) -> full XP, 2.5x room pay chip, +1 drop progress.
+    // The next occupant of the dead Wasp's ID can be its own shattered hull.
+    // These carry run ownership for cleanup and tethering, even under player force.
+    for (const type of ['wreck', 'debris', 'payload', 'pickup']) {
+      const prop = { id: shotByTurret.id, type, alive: false, pos: { x: 95, z: 9 },
+        data: { runCohort: SURVIVAL_COHORT_TAG, runWave: 1 } };
+      state.entities.set(prop.id, prop);
+      bus.emit('entity:killed', { id: prop.id, type, killerId: player.id, cause: 'explosive' });
+      assert.equal(awards.length, 1, type + ' cannot pay Scrap or XP');
+      assert.equal(swarmDrops.killsSinceDrop(), 1, type + ' cannot earn another power-up');
+    }
+
+    // 3) Player-thrown hazard death (player assist chain on victim + arena killer) -> full XP, 2.5x room pay, +1 drop progress.
     const thrown = helpers.spawnEntity({
       type: 'ship', team: 1, pos: { x: 120, z: 0 },
       data: { runCohort: SURVIVAL_COHORT_TAG, runWave: 1, lootTableId: 'wasp_swarmer' },
@@ -449,8 +461,8 @@ test('Swarm rewards & power-up drops pay zero XP/Scrap/chips/drops on unowned de
     bus.emit('entity:killed', { id: thrown.id, killerId: 'survival-arena', cause: 'terrain_collision' });
     const thrownAward = awards.at(-1);
     assert.ok(thrownAward && thrownAward.xp > 0, 'player-thrown hazard kill must award XP');
-    const thrownChipCredits = drops.at(-1)?.items?.[0]?.credits || 0;
-    assert.equal(thrownChipCredits, Math.round(baseChipCredits * SWARM_ROOM_KILL_PAY), 'player-thrown hazard kill earns 2.5x Swarm room pay');
+    assert.equal(drops.length, 0);
+    assert.equal(thrownAward.credits, Math.round(baseScrap * SWARM_ROOM_KILL_PAY), 'player-thrown hazard kill earns 2.5x Swarm room pay');
     assert.equal(swarmDrops.killsSinceDrop(), 2, 'player-thrown hazard kill advances power-up drop counter');
 
     // 4) A kamikaze dart that spent itself on its own fuse names itself as killer: it pays nothing

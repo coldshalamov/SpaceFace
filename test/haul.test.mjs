@@ -117,15 +117,16 @@ async function boot(t, spawn, { ruleset = 'swarm', hall = ruleset === 'swarm', w
   });
   bus.on('run:awardRequested', p => { if (p.reason === 'kill') pays.push(p); });
   const met = (a, b) => hits.find(h => (h.a === a.id && h.b === b.id) || (h.a === b.id && h.b === a.id));
-  const press = body => {
+  const press = (body, picked) => {
     const point = { ...body.pos, active: true, screenX: 750, screenY: 320 };
+    if (picked) Object.assign(point, { pickId: body.id, pickGeneration: body.occupantGeneration });
     send({ type: 'cursorProjection', ...point, tetherPointer: point });
     send(flightKeyDownDescriptor(state, { code: 'KeyF' }, () => point));
   };
   // One touch of the reel with it: a catch left alone winds itself in (test/rope-swing-length.test.mjs),
   // and these swings are aimed along the line at the length it was caught at.
-  const tap = body => {
-    press(body);
+  const tap = (body, picked = false) => {
+    press(body, picked);
     step();
     send(flightKeyUpDescriptor({ code: 'KeyF' }));
     send(flightKeyDownDescriptor(state, { code: 'BracketRight' }, () => null));
@@ -1563,6 +1564,13 @@ test('a ship of the burst that comes back at the pilot breaks on him and costs h
   const h = await load(t, 3);
   const ships = letGo(h, 0, 0);
   const { tick } = burst(h);
+  // Line up a real return. The burst bearing varies with the loose wrecks left by prior kills.
+  const incoming = ships.reduce((a, b) => a.vel.x < b.vel.x ? a : b);
+  const ahead = 90 / speed(incoming);
+  for (const pos of [h.pilot.pos, h.pilot.prevPos]) {
+    pos.x = incoming.pos.x + incoming.vel.x * ahead;
+    pos.z = incoming.pos.z + incoming.vel.z * ahead;
+  }
   const whole = h.pilot.hull + h.pilot.shield;
   let low = whole;
   h.run(200, () => { low = Math.min(low, h.pilot.hull + h.pilot.shield); });
@@ -1572,12 +1580,12 @@ test('a ship of the burst that comes back at the pilot breaks on him and costs h
   assert.equal(low, whole);
 });
 
-test('a throw flies on through what a broken ship dropped', async t => {
+test('a throw flies on through a repair pickup after a kill', async t => {
   const h = await load(t, 3, { hall: false }, ({ enemy }) => ({ mark: enemy('wasp_swarmer', 230, 70) }));
   h.shootDead(h.mark);
+  const drop = h.spawn({ type: 'pickup', pos: { ...h.mark.pos }, vel: { x: 0, z: 0 },
+    radius: 2.2, mass: 0.1, collides: true, data: { kind: 'repair', swarmRepair: true, amount: 1 } });
   h.run(3);
-  const drop = h.state.entityList.find(e => e.alive && e.type === 'pickup' && Math.hypot(e.pos.x - h.mark.pos.x, e.pos.z - h.mark.pos.z) < 60);
-  assert.ok(drop, 'it left a pickup');
   driveAt(h, drop, 200);
   h.step();
   h.tap(h.core);
@@ -1652,7 +1660,8 @@ test('caught in flight, everyone is still aboard and swings on', async t => {
   const ships = letGo(h, 60, 60), was = h.core.mass;
   h.run(5);
   assert.equal(h.caught.length, 0);
-  h.tap(h.core);
+  // A loose shard may overlap the flying crate. Send the view's selected body as a real F press does.
+  h.tap(h.core, true);
   assert.equal(h.state.player.tether.targetId, h.core.id, 'F catches it');
   assert.deepEqual(h.caught.map(p => [p.count, p.coreId]), [[3, h.core.id]]);
   assert.deepEqual([h.state.haulFlying, h.state.haul.coreId], [null, h.core.id]);
@@ -1999,9 +2008,12 @@ test('the ships of a burst come through the wreckage the lump was flying in', as
 
 test('a ship of a burst still breaks on wreckage its own haul did not leave', async t => {
   const h = await load(t, 3, { hall: false });
-  const [ship] = letGo(h, 20, 0);
+  const ships = letGo(h, 20, 0);
   burst(h);
   h.run(HAUL.partTicks);
+  // Some headings can cross the old debris during separation. Aim the new wreck at a clear flight.
+  const ship = ships.find(lies);
+  assert.ok(ship, 'a burst member reaches open space');
   const v = speed(ship), at = { x: ship.pos.x + 60 * ship.vel.x / v, z: ship.pos.z + 60 * ship.vel.z / v };
   const scrap = h.spawn({ type: 'wreck', pos: at, vel: { x: 0, z: 0 }, radius: 10, mass: 16, hull: 1, hullMax: 1,
     physicsBody: { shape: 'capsule', mass: 16 }, data: { kind: 'wreck' } });

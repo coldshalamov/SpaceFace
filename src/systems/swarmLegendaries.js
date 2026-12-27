@@ -29,7 +29,7 @@
 
 import { deliverPhysicalImpulse, queryPhysicalBodies } from '../combat/physicalEffects.js';
 import { schedulePhysicalBlast } from '../combat/physicalEffects.js';
-import { createRewardDeathLedger, runOwnsReward } from '../combat/rewardEligibility.js';
+import { createRewardDeathLedger, isRunCombatant } from '../combat/rewardEligibility.js';
 import { resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { validateRunStateForTick } from '../core/runState.js';
 import { captureHitFact, defineAbilityModifier } from '../data/runModifiers.js';
@@ -280,7 +280,7 @@ export function createSwarmLegendaryDirector(ctx) {
       const victim = state.entities && typeof state.entities.get === 'function'
         ? state.entities.get(id)
         : null;
-      if (!runOwnsReward(victim)) return;
+      if (!isRunCombatant(victim)) return;
       const actor = payload.killerId ?? payload.provenance?.actorId;
       if (actor !== state.playerId) return;
       // One shove per body: a second terminal observation of the same hull is a duplicate. A

@@ -253,6 +253,15 @@ test('duplicate observation of one body pays once per owner; a new body under th
   assert.equal(swarmChain.chainState().chain, 1, 'no second step for the same body');
   assert.equal(swarmSupply.killsSinceDrop(), 1, 'no second tally for the same body');
   assert.equal(chainAwards(h).length, 1);
+  // A shattered hull still belongs to the run, but breaking it is not a second enemy.
+  for (const type of ['wreck', 'debris', 'payload']) {
+    h.state.entities.set(v.id, { id: v.id, alive: false, type, pos: { ...v.pos },
+      data: { runCohort: SURVIVAL_COHORT_TAG } });
+    h.bus.emit('entity:killed', { id: v.id, killerId: h.state.playerId, type, pos: { ...v.pos } });
+  }
+  assert.equal(swarmChain.chainState().chain, 1, 'props cannot extend the chain');
+  assert.equal(swarmSupply.killsSinceDrop(), 1, 'props cannot mint repair supplies');
+  assert.equal(chainAwards(h).length, 1);
   // A NEW body object under the same entity id is a new life (swarmChain.js:293-295).
   const reborn = {
     id: v.id, alive: true, type: 'ship', pos: { x: 12, z: 12 }, vel: { x: 0, z: 0 },

@@ -233,7 +233,7 @@ test('a legacy Swarm start earns clear XP only for the active planned round with
   assert.equal(named(harness.emitted, 'run:awarded').length, 1, 'an unplanned round earns nothing');
 });
 
-test('a Swarm clear sends the nearest paid live chip poses across the worker bridge', () => {
+test('a Swarm clear still settles a previous save’s live chip poses across the worker bridge', () => {
   const h = boot();
   const { state, bus } = h;
   const run = beginSurvival(h, 'active', { ruleset: 'swarm', zeroScrapOpening: false });
@@ -242,13 +242,12 @@ test('a Swarm clear sends the nearest paid live chip poses across the worker bri
   const plan = planWave({ seed: SEED, arenaId: ARENA, ruleset: 'swarm', wave });
   bus.emit('run:wavePlanned', { wave, plan });
   const mintChip = (x) => {
-    const victim = spawnCohortEnemy(h, { wave });
-    victim.pos.x = x;
-    killIt(h, victim);
-    const { pos, items: [item] } = named(h.emitted, 'loot:drop').at(-1).payload;
+    // Saved v2 run ledgers can contain unsettled chips. No new Swarm kill mints one.
     const id = state.nextEntityId++;
+    const entitlementId = 'legacy:' + id;
+    state.stunts.rewards.entitlements[entitlementId] = { credits: 10, settled: false, wave };
     const chip = { id, occupantGeneration: id + 100, alive: true, type: 'pickup', radius: 2.2,
-      pos, data: { ...item } };
+      pos: { x, z: 0 }, data: { kind: 'credit_chip', credits: 10, amount: 10, wallet: 'run', entitlementId } };
     state.entities.set(id, chip);
     bus.emit('entity:spawned', { id, entity: chip });
     return chip;
@@ -294,7 +293,8 @@ test('a new Easy Swarm that only shoots can afford the named wall gun after thre
     bus.emit('run:wavePlanned', { wave, plan });
     const count = plan.swarm.killTarget;
     for (let i = 0; i < count; i++) killIt(harness, spawnCohortEnemy(harness, { wave }));
-    assert.ok(state.run.credits < gunPrice, `Round ${wave} lives short of the wall-gun quote until its clear`);
+    assert.equal(state.run.credits, cash - clearScrap, 'kill earnings are liquid before the clear');
+    assert.equal(state.run.credits >= gunPrice, wave === 3, 'the first wall gun becomes affordable during round three');
     const clear = { wave, runWave: wave, completionKind: 'cohort', requested: count, admitted: count, killed: count, starved: false };
     bus.emit('run:waveCleared', clear);
     assert.equal(state.run.credits, cash, `Round ${wave} pays the sweep plus its completion reward`
@@ -310,8 +310,7 @@ test('a new Easy Swarm that only shoots can afford the named wall gun after thre
     assert.equal(state.run.credits, cash, 'an unplanned next-round receipt cannot pay or consume its award');
   }
   // The approved round budgets field fewer bodies, so a pilot who only shoots banks 490 Scrap
-  // after three clean rounds — over the 300-Scrap Foundry wall-gun quote. The round-4 chips still
-  // pay into the same run wallet; the quote is committed after they are scooped.
+  // after three clean rounds. The two round-four kills settle before any floor interaction.
   assert.equal(state.run.credits, 490, 'three clean rounds pay the approved 118/273/490 budget');
   assert.ok(state.run.credits >= gunPrice, `three clean rounds cover the ${gunPrice}-Scrap wall-gun quote`);
   state.run.wave = 4;
@@ -320,19 +319,16 @@ test('a new Easy Swarm that only shoots can afford the named wall gun after thre
   for (let i = 0; i < 2; i++) {
     const mark = harness.emitted.length;
     killIt(harness, spawnCohortEnemy(harness, { wave: 4 }));
-    const drop = harness.emitted.slice(mark).find((entry) => entry.event === 'loot:drop');
-    assert.ok(drop, 'a gun kill drops its Scrap chip where the body died');
-    const [item] = drop.payload.items;
-    const chip = {
-      id: state.nextEntityId++, alive: true, type: 'pickup', pos: { ...drop.payload.pos },
-      data: { kind: item.kind, wallet: item.wallet, credits: item.credits, entitlementId: item.entitlementId },
-    };
-    state.entities.set(chip.id, chip);
-    state.entityList.push(chip);
-    bus.emit('entity:spawned', { id: chip.id, type: 'pickup', entity: chip });
-    bus.emit('pickup:collected', { pickupId: chip.id, collectorId: state.playerId, kind: item.kind, amount: 1 });
+    const events = harness.emitted.slice(mark);
+    assert.equal(events.some(e => e.event === 'loot:drop'), false);
+    const [event] = named(events, 'combat:rewardPaid');
+    assert.equal(event.payload.credits, 8);
+    assert.equal(event.payload.wallet, 'run');
+    const bridge = projectBridgeEvent(event.event, event.payload);
+    assert.equal(bridge.dropped, false);
+    assert.deepEqual(bridge.flat, event.payload, 'the display receives the complete paid origin');
   }
-  assert.equal(state.run.credits, 506, 'two scooped round-4 chips pay into the run wallet');
+  assert.equal(state.run.credits, 506, 'the two kills are already spendable');
   bus.emit('run:spendRequested', { credits: gunPrice, reason: 'swarm_floor_pad' });
   assert.equal(state.run.credits, 506 - gunPrice, 'the wallet can commit the full wall-gun quote');
   bus.emit('game:exitToMenu', { source: 'retry' });

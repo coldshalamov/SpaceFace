@@ -35,6 +35,8 @@ import {
   SWARM_QUIET_HOLD_TICKS,
 } from '../data/swarmTwists.js';
 import { isSwarmRuleset } from './survivalSwarm.js';
+import { isRunCombatant } from '../combat/rewardEligibility.js';
+import { nonBankableRunCredits } from './survivalExtraction.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { SWARM_DROP_DEFS } from '../data/swarmDrops.js';
@@ -411,9 +413,7 @@ function createChoirModule(host) {
  * the first one that touches the pilot lifts 15% of the run purse through the purse
  * owner's debit seam (`run:spendRequested`, reason `swarm:theft` — the wallet's
  * negative award) and runs the authored forceFlee egress for the nearest gate.
- * Killed before it exits, the thief drops exactly what it took through the
- * `swarm:bonusChip` reward pipeline, so the loot is an ordinary chip you can scoop.
- * The course suppresses any dealt card on the round — the robbery IS the event.
+ * Killed before it exits, the thief returns exactly what it took to the run wallet.
  */
 function createHighwayRobberyModule(host) {
   const thieves = new Set(); // thief ids stamped this round
@@ -442,12 +442,18 @@ function createHighwayRobberyModule(host) {
     const run = liveSwarmRun(host.state);
     const purse = run && Number.isFinite(run.credits) ? Math.max(0, Math.floor(run.credits)) : 0;
     const stolen = Math.floor(purse * SWARM_THEFT_FRACTION);
-    t.stolen = stolen;
     if (stolen > 0 && host.bus && typeof host.bus.emit === 'function') {
+      const restricted = nonBankableRunCredits(run);
       host.bus.emit('run:spendRequested', {
         credits: stolen, reason: 'swarm:theft', wave: host.wave,
         pos: { x: finite(thiefEntity.pos && thiefEntity.pos.x), z: finite(thiefEntity.pos && thiefEntity.pos.z) },
       });
+      // Only a committed debit can be recovered. Keep the original extraction limits.
+      const after = liveSwarmRun(host.state);
+      if (after) {
+        t.stolen = Math.max(0, Math.min(stolen, purse - after.credits));
+        t.runOnly = Math.max(0, Math.min(t.stolen, restricted - nonBankableRunCredits(after)));
+      }
     }
     // Out through the nearest gate — the authored egress resolves the body as 'fled',
     // so a successful robber leaves the fight and still lets the round clear.
@@ -488,11 +494,10 @@ function createHighwayRobberyModule(host) {
       const t = body && body.data && body.data.swarmThief;
       if (t && t.stolen > 0 && !t.dropped && body.pos) {
         t.dropped = true;
-        // The reward owner mints an entitled chip at the corpse — the same pipeline an
-        // earned kill chip rides, so the recovered purse is loot, not a ledger line.
+        // Claim before emitting. Kill multipliers cannot increase the returned purse.
         if (host.bus && typeof host.bus.emit === 'function') {
           host.bus.emit('swarm:bonusChip', {
-            credits: t.stolen, pos: { x: finite(body.pos.x), z: finite(body.pos.z) },
+            victimId: id, credits: t.stolen, runOnly: t.runOnly, pos: { x: finite(body.pos.x), z: finite(body.pos.z) },
             reason: 'swarm:theft', wave: host.wave,
           });
         }
@@ -996,7 +1001,7 @@ export const swarmCourseTwists = {
     if (!ledger || !payload) return;
     const victim = payload.id != null && this.state && this.state.entities
       && typeof this.state.entities.get === 'function' ? this.state.entities.get(payload.id) : null;
-    if (!victim || !victim.data || victim.data.runCohort !== 'survival' || !payload.targetHostileToPlayer) return;
+    if (!isRunCombatant(victim) || !payload.targetHostileToPlayer) return;
     const cls = swarmKillClass(payload, victim, this.state);
     if (ledger.onKilled(payload, victim, cls, this.state)) this._afterKillTurnCheck();
   },

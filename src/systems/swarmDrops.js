@@ -1,20 +1,15 @@
-// Swarm enemy drops system (EC-A01-03)
-// Things that fall out of enemies in the Pit (design/game/12_SWARM_THE_PIT.md).
-//
-// Drops are rare (at most 1 per 12 kills), at most 2 alive at once on the board, TTL 12 s, chosen
-// from the run seed (equal weights, free_forge at 1/4 weight). Built on the same seam as the
-// swarmSupply repair cell: an ordinary `type:'pickup'`, claimed on `pickup:collected` BY ID from
-// this system's own ledger.
+// Every twelfth credited kill immediately activates its seeded bonus. Only authored
+// floor offers (Black Friday) and old saves need the pickup ledger and collection path.
 //
 // Every effect goes through the owner of the thing it changes:
 //   full_rack     weapons' own mount fields (_cooldown/_heat/vent latch); fields/massSeed/bombs own
-//                 their cooldown clocks, cargo owns the charges (topped up to the rack ceiling)
+//                 their cooldown clocks. Limited charges stay finite.
 //   heavy_hands   the mount's `impulsePerHit` override, which buildWeaponDamagePacket reads
 //   dead_weight   the Massline's own impact receipts (tether:whipImpact / physics:impact), then the
 //                 combat kernel's routeCombatDamage (never a direct hull write)
-//   magnet        mining's vacuum: this system only opens a window on state.swarmDropMagnetUntil
+//   magnet        mining's field vacuum and an earnings multiplier for fresh kills
 //   big_bang      fields.deployOneOffShove (the Shove deploy at a one-off radius)
-//   double_scrap  an extra run:awardRequested, so runSession.award stays the only purse writer
+//   double_scrap  runSession prices kills in place, other earnings use a supplemental award
 //   loose_cannon  a tetherable body that fires through the weapons owner's _spawnProjectile
 //   free_forge    run.telemetry.freeForge (run keys are closed: an unknown key invalidates the run)
 
@@ -23,13 +18,13 @@ import { WEAPON_BY_ID } from '../data/weapons.js';
 import { liveSwarmRun } from '../core/runState.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { HEAVY_AS_TERRAIN_MASS, isPlayerCreditedKill } from '../combat/impulseKernel.js';
-import { runOwnsReward, createRewardDeathLedger } from '../combat/rewardEligibility.js';
+import { isRunCombatant, createRewardDeathLedger } from '../combat/rewardEligibility.js';
 import { isHostileToPlayer } from './scanner.js';
-import { addCargo } from './cargo.js';
+import { SWARM_BROOD_MAX } from '../data/swarmBrood.js';
 import {
   SWARM_DROP_KIND,
   SWARM_DROP_INTERVAL,
-  SWARM_DROP_MAX_LIVE,
+  SWARM_MAGNET_KILL_MULT,
   SWARM_DROP_TTL_S,
   SWARM_DROP_BY_ID,
   SWARM_DROP_HEAVY_HANDS_S,
@@ -46,7 +41,6 @@ import {
 
 const THROWN_WINDOW_S = 8;
 const CONTACT_REPEAT_S = 1;
-const RACK_CHARGE_CEILING = 6;
 const _kernelFlags = Object.freeze({ allowAnyTarget: true, ignoreFriendlyFire: true });
 
 function restoreHeavyHands(w) {
@@ -148,6 +142,12 @@ export const swarmDrops = {
     return Boolean(this._doubleScrapActive && simNow(this.state) < this._doubleScrapUntil);
   },
 
+  killScrap(base) {
+    const magnet = simNow(this.state) < this.state.swarmDropMagnetUntil;
+    const rate = (magnet ? SWARM_MAGNET_KILL_MULT : 1) * (this.isDoubleScrapActive() ? 2 : 1);
+    return Math.round(base * rate);
+  },
+
   activeTurretCount() {
     return this._turrets.size;
   },
@@ -199,7 +199,7 @@ export const swarmDrops = {
     const victim = this.state.entities && typeof this.state.entities.get === 'function'
       ? this.state.entities.get(id)
       : null;
-    if (!runOwnsReward(victim) || !this._deathLedger.claim(victim)) return;
+    if (victim?.alive !== false || !isRunCombatant(victim) || !this._deathLedger.claim(victim)) return;
     // SWARM-TRUTH-1: drops only accrue when the kill's assist-chain root is the player
     // (deliberate verb within 3 hops / 4 s + 2 s tumbling, or player-owned turret/mine).
     if (!isPlayerCreditedKill(this.state, payload, victim)) return;
@@ -212,61 +212,28 @@ export const swarmDrops = {
     if (!run || run.phase !== 'active' || this.state.mode !== 'flight' || !payload) return;
     if (payload.wave !== run.wave) return;
     const count = Number(payload.count);
-    if (!Number.isFinite(count) || count < 1) return;
-    this._advanceDrops(run, Math.trunc(count), null, payload);
+    if (!Number.isInteger(count) || count < 1 || count > SWARM_BROOD_MAX) return;
+    this._advanceDrops(run, count, null, payload);
   },
 
   _advanceDrops(run, count, victim, payload) {
-    const pos = victim?.pos || payload?.pos;
-    if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return;
-
     const tally = this._sinceDrop + count;
     const earned = Math.floor(tally / SWARM_DROP_INTERVAL);
     this._sinceDrop = tally % SWARM_DROP_INTERVAL;
-    if (earned <= 0) return;
+    if (!earned) return;
 
-    // Despawn/collection usually retire these ids through receipts; prune the dead as well so a
-    // missed receipt cannot close the drop budget forever.
-    for (const id of this._live) {
-      const cell = this.state.entities?.get(id);
-      if (!cell || cell.alive === false) {
-        this._live.delete(id);
-        this._liveDrops.delete(id);
-      }
+    const player = this._player();
+    if (!player || player.alive === false) return;
+    const pos = victim?.pos || payload?.pos || player.pos;
+    for (let i = 0; i < earned; i++) {
+      // Match the former seed and ordinal without ejecting or waiting for a pickup.
+      const index = this._dropIndex++;
+      const rng = mulberry32((((run.seed >>> 0) ^ Math.imul(index + 1, 0x9e3779b9) ^ 0x5d0b5) >>> 0) || 1);
+      this._applyDrop(selectSwarmDrop(rng), player, null, run, pos);
     }
-
-    const budget = Math.max(0, SWARM_DROP_MAX_LIVE - this._live.size);
-    const drops = Math.min(earned, budget);
-    for (let i = 0; i < drops; i++) this._drop(run, victim, payload);
   },
 
-  _drop(run, victim, payload) {
-    const helpers = this.helpers;
-    if (!helpers || typeof helpers.spawnEntity !== 'function') return;
-    const pos = (victim && victim.pos) || (payload && payload.pos);
-    if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return;
-    // Seeded from the run seed and the drop's ordinal alone (the swarmSupply shape), so the same
-    // seed always deals the same sequence of drops and the draw never perturbs the shared stream.
-    // The ordinal peeks ahead of the shared spawn lane's own increment.
-    const index = this._dropIndex;
-    const rng = mulberry32((((run.seed >>> 0) ^ Math.imul(index + 1, 0x9e3779b9) ^ 0x5d0b5) >>> 0) || 1);
-    const dropDef = selectSwarmDrop(rng);
-    const angle = rng() * Math.PI * 2;
-    const eject = 12 + rng() * 14;
-    this._spawnDrop(run, dropDef, pos, {
-      vel: {
-        x: (victim && victim.vel && Number.isFinite(victim.vel.x) ? victim.vel.x * 0.25 : 0)
-          + Math.cos(angle) * eject,
-        z: (victim && victim.vel && Number.isFinite(victim.vel.z) ? victim.vel.z * 0.25 : 0)
-          + Math.sin(angle) * eject,
-      },
-    });
-  },
-
-  /**
-   * The single spawn lane every drop rides — earned kill-drops and twist-requested
-   * ones alike — so the ledger, the live set and the receipts can never disagree.
-   */
+  // Physical offers are an authored part of the course, separate from kill rewards.
   _spawnDrop(run, dropDef, pos, { vel = null, reason = null } = {}) {
     const helpers = this.helpers;
     if (!helpers || typeof helpers.spawnEntity !== 'function') return;
@@ -380,7 +347,7 @@ export const swarmDrops = {
     this._applyDrop(dropDef, player, entity, run);
   },
 
-  _applyDrop(dropDef, player, entity, run) {
+  _applyDrop(dropDef, player, entity, run, pos = entity?.pos) {
     switch (dropDef.id) {
       case 'full_rack': this._applyFullRack(player); break;
       case 'heavy_hands': this._applyHeavyHands(player); break;
@@ -394,12 +361,20 @@ export const swarmDrops = {
     }
 
     this._emit('swarm:dropCollected', {
-      id: entity?.id,
+      id: entity?.id ?? null,
+      automatic: !entity,
+      durationS: dropDef.durationS,
+      pos: pos && { x: pos.x, z: pos.z },
       dropId: dropDef.id,
       name: dropDef.name,
       wave: run.wave,
     });
-    this._emit('toast', { text: dropDef.line, kind: 'good', quip: true, ttl: 2.5 });
+    if (entity) {
+      this._emit('toast', { text: dropDef.line, kind: 'good', quip: true, ttl: 2.5 });
+    } else {
+      this._emit('toast', { text: dropDef.name + ' · ' + dropDef.effect, kind: 'good', ttl: 3 });
+      this._emit('audio:cue', { id: 'sfx_vent_chime', gain: 0.35, rate: 1.1 });
+    }
   },
 
   // ---- Full Rack --------------------------------------------------------------------------
@@ -430,13 +405,6 @@ export const swarmDrops = {
       if (bombs.cooldowns && typeof bombs.cooldowns === 'object') {
         for (const k of Object.keys(bombs.cooldowns)) bombs.cooldowns[k] = 0;
       }
-    }
-    // Impulse charges are the Pit's ammunition: top up to the rack ceiling swarmSupply uses.
-    const cargo = state.player && state.player.cargo;
-    if (cargo) {
-      const held = (cargo.items && cargo.items.cmdty_impulse_charge) || 0;
-      const amount = Math.max(0, RACK_CHARGE_CEILING - held);
-      if (amount > 0) addCargo(state, 'cmdty_impulse_charge', amount);
     }
   },
 
@@ -576,7 +544,8 @@ export const swarmDrops = {
   // Earnings only (scrap chips, round sweeps, brood pay, stipend, mill ore). The extra award goes
   // through the same event, so runSession.award stays the one writer of the purse.
   _onAwardRequested(payload) {
-    if (!this.isDoubleScrapActive() || !payload) return;
+    // Direct kills were already priced by killScrap before runSession's commit.
+    if (!this.isDoubleScrapActive() || !payload || payload.killReward) return;
     const credits = Number(payload.credits);
     if (!Number.isFinite(credits) || credits <= 0) return;
     const reason = payload.reason;

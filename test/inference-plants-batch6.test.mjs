@@ -293,31 +293,35 @@ test('PL-62: the janitor sweeps scrap in the breath and spills it when bumped', 
   inst.destroy();
 });
 
-test('PL-63: three collision kills in two seconds flash the lights and rain scrap once', () => {
+test('PL-63: three collision kills in two seconds flash the lights and award Scrap once', () => {
   const run = { kind: 'survival', ruleset: 'swarm', arenaId: 'helios_core', phase: 'active', wave: 2 };
   const { state, bus, helpers, inst } = boot(pl63CrowdPleaser, { mode: 'flight', run });
   for (let i = 0; i < 3; i++) {
-    const v = helpers.spawnEntity({ type: 'ship', team: 2, pos: { x: i * 10, z: 0 } });
+    const v = helpers.spawnEntity({ type: 'ship', team: 2, data: { runCohort: 'survival' }, pos: { x: i * 10, z: 0 } });
     bus.emit('entity:killed', { id: v.id, killerId: 1, cause: 'collision', pos: v.pos });
     state.simTime += 0.5;
   }
   const flashes = bus.find(PL63_EVENT);
   assert.equal(flashes.length, 1, 'one flash per crowd-pleaser');
-  assert.ok(bus.find('loot:drop').length >= 6, 'bonus scrap rains');
+  assert.equal(bus.find('loot:drop').length, 0);
+  const bonuses = bus.find('swarm:bonusChip');
+  assert.equal(bonuses.length, 1);
+  assert.equal(bonuses[0].payload.credits, 24);
   // cooldown: another trio inside 15 s cannot reflash
   for (let i = 0; i < 3; i++) {
-    const v = helpers.spawnEntity({ type: 'ship', team: 2, pos: { x: 0, z: 0 } });
+    const v = helpers.spawnEntity({ type: 'ship', team: 2, data: { runCohort: 'survival' }, pos: { x: 0, z: 0 } });
     bus.emit('entity:killed', { id: v.id, killerId: 1, cause: 'collision', pos: v.pos });
     state.simTime += 0.3;
   }
   assert.equal(bus.find(PL63_EVENT).length, 1, 'cooldown holds');
+  assert.equal(bus.find('swarm:bonusChip').length, 1);
   inst.destroy();
 });
 
 test('PL-63: live combat massline_whip and presentation collision kills trigger, kinetic guns do not', () => {
   const run = { kind: 'survival', ruleset: 'swarm', arenaId: 'helios_core', phase: 'active', wave: 2 };
   const { state, bus, helpers, inst } = boot(pl63CrowdPleaser, { mode: 'flight', run });
-  const gunVictim = helpers.spawnEntity({ type: 'ship', team: 2, pos: { x: 0, z: 0 } });
+  const gunVictim = helpers.spawnEntity({ type: 'ship', team: 2, data: { runCohort: 'survival' }, pos: { x: 0, z: 0 } });
   for (let i = 0; i < 3; i++) {
     bus.emit('entity:killed', { id: gunVictim.id, killerId: 1, presentation: { cause: 'kinetic' }, pos: gunVictim.pos });
   }
@@ -328,7 +332,7 @@ test('PL-63: live combat massline_whip and presentation collision kills trigger,
     { presentation: { cause: 'terrain_collision' } },
   ];
   for (const r of receipts) {
-    const v = helpers.spawnEntity({ type: 'ship', team: 2, pos: { x: 20, z: 0 } });
+    const v = helpers.spawnEntity({ type: 'ship', team: 2, data: { runCohort: 'survival' }, pos: { x: 20, z: 0 } });
     bus.emit('entity:killed', { id: v.id, killerId: 1, pos: v.pos, ...r });
     state.simTime += 0.4;
   }

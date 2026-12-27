@@ -97,7 +97,7 @@ function boot({ seed = SEED, registryStub = {} } = {}) {
   state.playerId = player.id;
   state.simTime = 100;
   state.tick = 6000;
-  const registry = { get: (id) => registryStub[id] || null };
+  const registry = { get: (id) => id === 'swarmDrops' ? swarmDrops : registryStub[id] || null };
   const ctx = { state, bus: wrapped, helpers, registry };
   runSession.init(ctx);
   swarmDrops.init(ctx);
@@ -120,6 +120,7 @@ function body(h, { team = 3, mass = 20, hull = 50, pos = { x: 40, z: 0 } } = {})
 function kill(h, n = 1) {
   for (let i = 0; i < n; i++) {
     const v = body(h);
+    v.alive = false;
     h.bus.emit('entity:killed', { id: v.id, killerId: h.state.playerId, type: 'ship', pos: { ...v.pos }, victim: v });
   }
 }
@@ -163,26 +164,40 @@ test('swarmDrops is in the production manifest, clocked, and initialised through
 
 // ---- cadence, caps, TTL, determinism ---------------------------------------------------------
 
-test('at most one drop per 12 kills, never more than 2 alive, TTL 12 s', () => {
+const earned = h => h.emitted.filter(e => e.event === 'swarm:dropCollected' && e.payload.automatic);
+
+test('one immediate bonus per 12 kills, no missed streaks or floor pickups', () => {
   const h = boot();
   kill(h, SWARM_DROP_INTERVAL - 1);
-  assert.equal(liveDrops(h).length, 0);
-  kill(h, 1);
-  assert.equal(liveDrops(h).length, 1);
+  assert.equal(earned(h).length, 0);
+  kill(h);
+  assert.equal(earned(h).length, 1);
+  const bonus = earned(h)[0].payload;
+  assert.equal(bonus.durationS, SWARM_DROP_BY_ID.get(bonus.dropId).durationS);
+  assert.deepEqual(bonus.pos, { x: 40, z: 0 });
+  assert.ok(h.emitted.some(e => e.event === 'toast' && e.payload.text.includes(bonus.name)));
   kill(h, SWARM_DROP_INTERVAL * 5);
-  assert.equal(liveDrops(h).length, 2, 'capped at two alive');
-  const d = liveDrops(h)[0];
-  assert.equal(d.data.despawnAt, 100 + SWARM_DROP_TTL_S);
+  assert.equal(earned(h).length, 6, 'a hot streak cannot exhaust physical pickup slots');
+  assert.equal(liveDrops(h).length, 0);
+  assert.equal(h.emitted.some(e => e.event === 'swarm:dropDropped'), false);
+});
+
+test('a Black Friday offer remains an optional floor item with its original TTL', () => {
+  const h = boot();
+  h.bus.emit('swarm:dropRequested', { dropId: 'magnet', pos: { x: 20, z: 0 } });
+  const [offer] = liveDrops(h);
+  assert.equal(offer.data.despawnAt, 100 + SWARM_DROP_TTL_S);
   h.state.simTime = 100 + SWARM_DROP_TTL_S + 0.1;
   swarmDrops.update(1 / 60);
-  assert.equal(liveDrops(h).length, 0, 'unclaimed drops despawn');
+  assert.equal(liveDrops(h).length, 0);
 });
 
 test('the same run seed deals the same drops; weights are equal with free_forge at a quarter', () => {
   const run = (seed) => {
     const h = boot({ seed });
     kill(h, SWARM_DROP_INTERVAL * 2);
-    const ids = liveDrops(h).map((e) => e.data.dropId);
+    const ids = earned(h).map((e) => e.payload.dropId);
+    assert.equal(ids.length, 2);
     return ids;
   };
   assert.deepEqual(run(777), run(777));
@@ -201,6 +216,7 @@ test('ambient traffic (no run cohort mark) never drops', () => {
     h.bus.emit('entity:killed', { id: v.id, killerId: h.state.playerId, victim: v, pos: { ...v.pos } });
   }
   assert.equal(liveDrops(h).length, 0);
+  assert.equal(earned(h).length, 0);
 });
 
 test('the eight toast lines are exactly the spec, 2.5 s', () => {
@@ -319,6 +335,7 @@ test('Full Rack refills guns and every power through their owners', () => {
   assert.equal(h.state.player.massSeed.cooldownUntil, 0);
   assert.equal(h.state.bombs.cooldownUntil, 0);
   assert.equal(h.state.bombs.cooldowns.frag, 0);
+  assert.deepEqual(h.state.player.cargo.items, { cmdty_impulse_charge: 2 });
 });
 
 // ---- Dead Weight ------------------------------------------------------------------------------
@@ -378,6 +395,29 @@ test('Magnet opens mining’s vacuum window for ordinary pickups and closes it',
 });
 
 // ---- Big Bang ---------------------------------------------------------------------------------
+
+test('Magnet and Double Scrap price direct kills once, expire in sim time and never inflate a returned purse', () => {
+  const h = boot();
+  const pay = (reason, expected) => {
+    const before = h.state.run.credits;
+    const killReward = { pos: { x: 1, y: 0, z: 0 }, vel: { x: 0, z: 0 }, count: 1, tier: 1, victimId: 3 };
+    const mark = h.emitted.length;
+    h.bus.emit('run:awardRequested', { credits: 10, reason, killReward });
+    assert.equal(h.state.run.credits - before, expected);
+    const payments = h.emitted.slice(mark).filter(e => e.event === 'combat:rewardPaid');
+    assert.equal(payments.length, 1);
+    assert.equal(payments[0].payload.credits, expected);
+  };
+  scoop(h, forceDrop(h, 'magnet', 101));
+  pay('kill', 15);
+  scoop(h, forceDrop(h, 'double_scrap', 102));
+  pay('brood', 30);
+  pay('swarm:theft', 10);
+  h.state.simTime += 5;
+  pay('kill', 20);
+  h.state.simTime += 25;
+  pay('kill', 10);
+});
 
 test('Big Bang asks the fields owner for one Shove of arena radius', () => {
   const calls = [];

@@ -46,6 +46,7 @@
 // sample scratch and the kill receipt scratch are all retained; a step allocates nothing. The
 // renderer consumes the same retained buffers through the published view.
 
+import { killRewardOrigin } from '../combat/killPayout.js';
 import { finite, finiteXZ } from '../core/math.js';
 import { mulberry32 } from '../core/rng.js';
 import { broodPowerPass } from './powerVerbs.js';
@@ -426,6 +427,11 @@ export function createBroodEngine(deps = {}) {
   }
 
   function noteCreditedDeath(c, familyId, key, x, z) {
+    // Prefer an earned kill as the source, even after an ambient death of the same cause.
+    if (creditedCount[c] === 0) {
+      killPosX[c] = finite(x);
+      killPosZ[c] = finite(z);
+    }
     creditedCount[c]++;
     const pay = killPayFor(familyId);
     killCredits[c] += pay.credits;
@@ -4387,7 +4393,10 @@ export function createBroodEngine(deps = {}) {
       const chainMult = chain?.state === state ? chain.livePayMultiplier() : 1;
       const xp = Math.round(creditedCount[c] * SWARM_BROOD_KILL_XP * swarmKillPayMultiplier(chainMult));
       if (credits > 0 || score > 0 || xp > 0) {
-        bus.emit('run:awardRequested', { credits, score, xp, reason: 'brood', wave });
+        bus.emit('run:awardRequested', {
+          credits, score, xp, reason: 'brood', wave,
+          killReward: killRewardOrigin(null, { x: killPosX[c], z: killPosZ[c] }, creditedCount[c], 1),
+        });
       }
     }
     // One batch, in kill order, on the same payable gate as the receipts above: these are the

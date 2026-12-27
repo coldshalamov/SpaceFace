@@ -385,10 +385,11 @@ test('Highway Robbery: a touching Reaver takes 15% of the purse through the debi
   } finally { h.destroy(); }
 });
 
-test('Highway Robbery: killing a loaded thief drops exactly the take through the chip pipeline', () => {
+test('Highway Robbery: killing a loaded thief automatically restores exactly the missing Scrap', () => {
   const h = boot(18);
   try {
     h.state.run.credits = 1000;
+    h.state.run.telemetry.nonBankableCredits = 90;
     h.tickUntil(3);
     const thief = h.entities().find((e) => e.data && e.data.lootTableId === 'reaver_pirate');
     h.bus.emit('physics:impact', {
@@ -396,17 +397,23 @@ test('Highway Robbery: killing a loaded thief drops exactly the take through the
       pos: { x: thief.pos.x, z: thief.pos.z }, normal: { x: 1, z: 0 }, tick: h.state.tick,
     });
     assert.equal(h.state.run.credits, 850);
-    // Kill the fleeing robber — the corpse drops what it took as a real entitled chip.
+    assert.equal(h.state.run.telemetry.nonBankableCredits, 0);
+    // The defeated robber returns the stolen purse even at a distance.
     h.bus.emit('entity:killed', { id: thief.id, tick: h.state.tick, cause: 'player_gun' });
     const bonus = h.emitted.filter((e) => e.event === 'swarm:bonusChip');
     assert.equal(bonus.length, 1);
     assert.equal(bonus[0].payload.credits, 150);
     assert.equal(bonus[0].payload.reason, 'swarm:theft');
     const drops = h.emitted.filter((e) => e.event === 'loot:drop');
-    assert.equal(drops.length, 1, 'the reward owner minted the recovery chip at the corpse');
-    const item = drops[0].payload.items && drops[0].payload.items[0];
-    assert.equal(item.credits, 150);
-    assert.equal(item.grantReason, 'swarm:theft');
+    assert.deepEqual(drops, []);
+    assert.equal(h.state.run.credits, 1000);
+    assert.equal(h.state.run.telemetry.nonBankableCredits, 90, 'the recovered stake stays run-only');
+    const payouts = h.emitted.filter(e => e.event === 'combat:rewardPaid');
+    assert.equal(payouts.length, 1);
+    assert.equal(payouts[0].payload.credits, 150);
+    assert.equal(payouts[0].payload.pos.x, thief.pos.x);
+    h.bus.emit('entity:killed', { id: thief.id, tick: h.state.tick, cause: 'player_gun' });
+    assert.equal(h.state.run.credits, 1000, 'death replay cannot return the purse twice');
   } finally { h.destroy(); }
 });
 

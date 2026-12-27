@@ -8,6 +8,7 @@
 // the credits).
 // Golden-safety: every handler is a strict no-op when state.run is absent or malformed.
 
+import { confirmKillReward } from '../combat/killPayout.js';
 import { ADVENTURE_EPISODES } from '../data/adventureEpisodes.js';
 import { pluralWord } from '../core/numberFormat.js';
 import {
@@ -557,9 +558,15 @@ export const runSession = {
   award(request) {
     const run = this._writableRun(request);
     if (!run || run.telemetry?.saucerFlight) return false;
-    const credits = toNonNegativeInt(request && request.credits);
+    let credits = toNonNegativeInt(request && request.credits);
     const xp = toNonNegativeInt(request && request.xp);
     const reason = toReason(request && request.reason);
+    // Apply timed earnings before committing this single payment. A returned stolen purse
+    // is a refund, so even an active multiplier leaves it intact.
+    if (credits && request.killReward && (reason === 'kill' || reason === 'brood') && isSwarmRuleset(run.ruleset)) {
+      const drops = this.registry?.get?.('swarmDrops');
+      if (drops?.state === this.state) credits = drops.killScrap?.(credits) ?? credits;
+    }
     // A quiet Crucible wave has not been played. Seed 4242 idle paid +202 at sim
     // 41.1, in the same sample gap as the second pre-input death's resolve,
     // before any flight input. Credits and XP still settle; the score line
@@ -578,6 +585,7 @@ export const runSession = {
       const reversingDebit = debit?.amount === credits && debit.tick === this.state.tick;
       if (reversingDebit) refunds.delete(reason);
       const restricted = reversingDebit ? debit.restricted
+        : reason === 'swarm:theft' ? Math.min(credits, toNonNegativeInt(request.runOnly))
         : (runOnlyAward(reason) || REFUND_REASONS.has(reason) ? credits : 0);
       if (restricted > 0) {
         next.telemetry ??= {};
@@ -615,6 +623,9 @@ export const runSession = {
       causePhrase: toCausePhrase(request && request.causePhrase),
       ...(Number.isFinite(request?.roomPay) && request.roomPay >= 1 ? { roomPay: request.roomPay } : {}),
     }, ['telemetry', 'pilot']);
+    if (committed && request.killReward) {
+      confirmKillReward(this.bus, this.state.playerId, request.killReward, 'run', credits, xp);
+    }
     if (committed && picksBanked > 0) {
       this._emit('run:levelUp', { level: next.level, previousLevel, xp: next.xp, banked: next.pilot.banked });
       // One level-up beat for both doors (the effects lead draws it on the ship).

@@ -9,7 +9,7 @@
 import { deathCauseText, telegraphWord } from './swarmDeathText.js';
 export { TELEGRAPH_WORDS, telegraphWord, closingSpeedPhrase, deathCauseText } from './swarmDeathText.js';
 import { COLLISION_CONSEQUENCE_LIMITS } from '../combat/impulseKernel.js';
-import { runOwnsReward } from '../combat/rewardEligibility.js';
+import { isRunCombatant } from '../combat/rewardEligibility.js';
 import { attackerLabel, physicalWeaponLabelFromDamage, weaponLabel } from '../combat/playerDefeat.js';
 import { HAUL_BALL_TAG, HAUL_THROW_TAG, haulKillTag } from '../combat/killCausality.js';
 import { liveSurvivalRun } from '../core/runState.js';
@@ -939,7 +939,7 @@ export const survivalResults = {
     const victim = this.state.entities && typeof this.state.entities.get === 'function'
       ? this.state.entities.get(payload.id)
       : null;
-    if (!runOwnsReward(victim)) return;
+    if (!isRunCombatant(victim)) return;
     this._kills += 1;
     if (this._runStartSimTime == null) this._runStartSimTime = this._simNow();
     if (this._firstKillSimTime == null) this._firstKillSimTime = this._simNow();

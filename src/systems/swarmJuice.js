@@ -42,7 +42,7 @@
 
 import { isPlayerCreditedKill } from '../combat/impulseKernel.js';
 import { haulKillTag, playerThrowKind } from '../combat/killCausality.js';
-import { createRewardDeathLedger, runOwnsReward } from '../combat/rewardEligibility.js';
+import { createRewardDeathLedger, isRunCombatant } from '../combat/rewardEligibility.js';
 import { liveSwarmRunUntilEnded as liveSwarmRun, WAVE_CLEARED_SEAM } from '../core/runState.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { entityIndexFresh } from '../core/entityQuery.js';
@@ -325,7 +325,7 @@ export const swarmJuice = {
     const victim = st.entities && typeof st.entities.get === 'function'
       ? st.entities.get(payload.id)
       : null;
-    if (!runOwnsReward(victim)) return;
+    if (!isRunCombatant(victim)) return;
     if (this._deathLedger && !this._deathLedger.claim(victim)) return;
 
     const now = simTimeOf(st);
@@ -335,7 +335,7 @@ export const swarmJuice = {
     const killer = killerId != null && st.entities && typeof st.entities.get === 'function'
       ? st.entities.get(killerId)
       : null;
-    const friendlyFire = !playerKill && runOwnsReward(killer);
+    const friendlyFire = !playerKill && isRunCombatant(killer);
     const cause = styleCauseFromKill(payload);
     const surface = payload.presentation && payload.presentation.surface || null;
     // The emitter's own end label (combat.killEndLabelFor — 'wasted' for a DoT end) speaks the

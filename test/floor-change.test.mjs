@@ -6,7 +6,10 @@ function shortByOne(t) {
   const room = floorRoom(t);
   const { state, bus, pad, arm, fund } = room;
   const tap = pad('foundry-tap-east');
-  bus.emit('swarm:bonusChip', { credits: 1, pos: tap.pos });
+  // Old saves may still contain an outstanding physical chip on the Tap.
+  state.stunts.rewards.entitlements.old = { credits: 1, settled: false, wave: state.run.wave };
+  bus.emit('loot:drop', { source: 'kill_burst', pos: tap.pos,
+    items: [{ kind: 'credit_chip', credits: 1, wallet: 'run', entitlementId: 'old' }] });
   const chip = [...state.entities.values()].find(row => row.data?.wallet === 'run' && row.data.credits === 1);
   assert.ok(chip);
   fund(tap.data.swarmFloorPad.price - state.run.credits - 1);
