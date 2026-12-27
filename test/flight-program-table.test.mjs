@@ -1419,6 +1419,24 @@ function assertLiveRuntimeSelection(label, material, declared) {
   return p.flightSurface || p.flightEffect.name;
 }
 
+test('glass links match the fitted cockpit and the refracting optic cell', async t => {
+  const { prepareGlassCopy } = await import('../src/render/materials/registry.js');
+  const source = new THREE.MeshPhysicalMaterial({ name: 'Material_Glass', transmission: 0.6 });
+  const cockpit = prepareGlassCopy(source, { canopy: true });
+  const diamond = opticCellBodyMaterial('diamond', 2);
+  t.after(() => { source.dispose(); cockpit.dispose(); });
+  assert.equal(cockpit.transmission, 0);
+  assert.ok(diamond.transmission > 0);
+  for (const profile of ['desktop', 'phone']) {
+    const rows = flightProgramFactory.declaredPrograms(profile);
+    for (const [name, material] of [['cockpit', cockpit], ['diamond', diamond]]) {
+      const family = assertLiveRuntimeSelection(name, material, rows);
+      const links = rows.filter(row => row.surface === family);
+      assert.deepEqual(links.map(row => !!row.transmission), [material.transmission > 0], profile + ' ' + name);
+    }
+  }
+});
+
 test('live Wasp refit, boss and salvage materials match declared programs; shadow depth and both output formats are in the table', async () => {
   const { makeShipEntitySpec, fittingsFromDefaultModules } = await import('../src/systems/ships.js');
   const { NEW_GAME } = await import('../src/data/newGameDefaults.js');

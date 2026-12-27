@@ -1345,7 +1345,11 @@ async function collectAuthoredScenarios(THREE, repoRoot, { places = null, foundr
     for (const [index, record] of materials.entries()) {
       if (!record) continue;
       const flags = flagsByMaterial.get(index) || { color: false, colorSize: 3, tangent: false, uv: false };
-      const signature = gltfMaterialRecipeKey(record, flags, token);
+      // The package carries physical transmission on cockpit glass. The
+      // composer draws its reflective alpha copy. Keep the two inputs
+      // distinct if a non-cockpit part uses the same raw glTF material.
+      const canopy = slot === 'cockpit' && record.extensions?.KHR_materials_transmission?.transmissionFactor > 0;
+      const signature = gltfMaterialRecipeKey(record, flags, canopy ? token + ':canopy' : token);
       // The fitted disc keeps the underlying PBR maps but receives its own coating
       // after assembly. Keep both the ordinary paint and the coated variant admitted.
       const disc = key === 'saucer-production-v1' && record.name === 'Material_Hull';
@@ -1368,7 +1372,8 @@ async function collectAuthoredScenarios(THREE, repoRoot, { places = null, foundr
       try { canonicalizeObjectSurfaceProgramKeys(root); } catch { /* optional */ }
       if (disc) installSaucerLens(material);
       scenarios.push({
-        material, geometry, label: `authored:${key}:${record.name || index}`,
+        material: canopy ? prepareGlassCopy(material, { canopy: true }) : material,
+        geometry, label: `authored:${key}:${record.name || index}`,
         sourceKind: placePackages.has(key) ? 'place' : 'fitted', kind: 'mesh', pass: 'world',
       });
     }
