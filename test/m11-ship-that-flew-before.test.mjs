@@ -225,7 +225,7 @@ test('seed 4242: destroying the remembered hull leaves its bearings and recorder
   } finally { h.sim.dispose(); }
 });
 
-test('seed 4242: observe, follow both bearings, align and physically recover once; full hold can retry', () => {
+test('seed 4242: observe, follow both bearings, align and recover once with a full hold; freight can retry', () => {
   const h = boot();
   try {
     const loss = lose(h);
@@ -251,14 +251,25 @@ test('seed 4242: observe, follow both bearings, align and physically recover onc
     const ore = hold.addCargo('cmdty_ore_iron', 10000);
     assert.ok(ore > 0);
     assert.equal(h.state.player.cargo.slots.length, h.state.player.cargo.slotCount);
+    // A recorder travels in ship stores. Ordinary freight at the same location must
+    // still wait for a free slot and remain collectible after the hold is emptied.
+    const freight = h.sim.spawn({ type: 'pickup', pos: { x: pod.pos.x, z: pod.pos.z }, radius: pod.radius,
+      data: { kind: 'cargo', commodityId: 'cmdty_ore_copper', amount: 1 } });
     const physicsOwner = Object.create(physics);
     physicsOwner.init({ state: h.state, bus: h.bus, helpers: h.sim.helpers });
     physicsOwner.collectPickups(h.state);
-    assert.equal(loss.echo.recovered, false);
-    assert.equal(pod.alive, true, 'refused cargo remains scoopable');
+    assert.equal(loss.echo.recovered, true);
+    assert.equal(pod.alive, false);
+    assert.equal(h.state.player.cargo.items.cmdty_dmc_black_box, 1);
+    assert.equal(h.state.player.cargo.items.cmdty_ore_iron, ore);
+    assert.equal(freight.alive, true, 'refused cargo remains scoopable');
+    assert.equal(freight.data.pickupAcceptanceRetryCollectorId, h.player.id);
+    assert.equal(h.state.player.cargo.items.cmdty_ore_copper ?? 0, 0);
     assert.equal(hold.removeCargo('cmdty_ore_iron', ore), ore);
-    h.state.simTime += 1;
+    h.state.simTime = freight.data.pickupAcceptanceRetryAt;
     physicsOwner.collectPickups(h.state);
+    assert.equal(freight.alive, false);
+    assert.equal(h.state.player.cargo.items.cmdty_ore_copper, 1);
     assert.equal(loss.echo.recovered, true);
     assert.equal(h.state.player.cargo.items.cmdty_dmc_black_box, 1);
     tick(h);
