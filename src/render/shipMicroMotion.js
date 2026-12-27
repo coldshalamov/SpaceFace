@@ -94,6 +94,7 @@ import {
 } from './thruster/hullBanking.js';
 import { createHullRock, hullRockAtRest, resetHullRock, stepHullRock } from './hullRock.js';
 import { hasWholeHulkGeometry, isPhysicsBoundWholeHulk } from '../data/wholeShipVisualIdentity.js';
+import { swarmCharacterFor } from '../data/swarmCharacter.js';
 import { hullClassForMass } from '../data/hullFractureSeams.js';
 import { WINDUP_POSES, WINDUP_TAIL_S, windupCharge, windupPose } from './windupPose.js';
 import { SEAT_LEVEL_S, wreckIsSeated } from './haulPresentation.js';
@@ -1221,6 +1222,8 @@ export function createShipMicroMotionTracker() {
         // ships/drones get on spawn. Hidden roots never start it — a cold GLB decode can't burn
         // the ramp (or the death spiral) off-screen.
         wreckPresented: false,
+        flownScale: 0,
+        fitStarted: 0,
         afterStill: false, // the last picture still held the ship this wreck was
         wreckScaleBaseX: 1,
         wreckScaleBaseY: 1,
@@ -1934,6 +1937,8 @@ export function createShipMicroMotionTracker() {
       slot.rx = seen ? seen.rx : null;
       slot.ry = seen ? seen.ry : null;
       slot.rz = seen ? seen.rz : null;
+      slot.swarmScale = seen?.swarmScale;
+      slot.swarmId = seen?.swarmId;
       slot.used = true;
       killCursor = (killCursor + 1) % RECENT_KILL_SLOTS;
     }
@@ -2450,6 +2455,9 @@ export function createShipMicroMotionTracker() {
     rec.presented = true;
     rec.pace = hullSettlePace(entity.mass);
     rec.frameSim = simTime;
+    // The last visible fit belongs to this pose, so a restored wreck never replays the handoff.
+    motion.swarmScale = entity.data?.swarmCharacter?.scale;
+    motion.swarmId = motion.swarmScale ? entity.data.lootTableId : null;
     const isPlayer = options.playerId != null ? entity.id === options.playerId : entity.isPlayer === true;
     const piloted = isPlayer && options.chase;
     // Local roll is about the pitched fuselage. Keep all the attachments
@@ -3479,7 +3487,24 @@ export function createShipMicroMotionTracker() {
     rec.afterStill = rec.heldWreck === mesh;
     if (rec.afterStill) showHeldWreck(rec);
     if (entity.data?.fracturePiece && visual?.sourceId != null) {
-      // Keep the solver's yaw, centre and scale. Only the local child carries
+      if (!rec.wreckPresented && wreckMeshPresenting(mesh)) {
+        noteWreckPresented(rec, mesh);
+        if (visual.sourceGeneration != null && entity.data.fractureVictimRadius > 0
+            && simTime - entity.data.killedAt < TAKEOVER_S) {
+          beginWreckFit(rec, mesh, visual, lastSeen(visual.sourceId, visual.sourceGeneration,
+            entity.data.killedAt), simTime);
+        }
+      }
+      if (rec.flownScale) {
+        // The root carries the fit while the child below coasts in the last
+        // bank. In particular, never overwrite the free body's quaternion.
+        const f = remainingWreckFit(rec, simTime, seated || a11y.reducedMotion || a11y.motionReduce);
+        mesh.scale.x = rec.wreckScaleBaseX * f;
+        mesh.scale.y = rec.wreckScaleBaseY * f;
+        mesh.scale.z = rec.wreckScaleBaseZ * f;
+        if (mesh.matrixAutoUpdate === false) mesh.updateMatrix();
+      }
+      // Keep the solver's yaw and centre. Only the local child carries
       // the parent's last visible tilt. A native free body owns all three axes.
       const hull = mesh.userData?.hull || mesh.children?.[0];
       if (!hull?.rotation || hull === mesh || free) {
@@ -3603,7 +3628,8 @@ export function createShipMicroMotionTracker() {
     const before = shipBefore(entity, rec, simTime);
     if (rec.wreckPresented !== true) {
       if (wreckMeshPresenting(mesh)) noteWreckPresented(rec, mesh);
-    } else if (rec.materializeT0 >= 0) setWreckScale(rec, motion, 1);
+    } else if (rec.materializeT0 >= 0 || rec.flownScale) setWreckScale(rec, motion, 1);
+    rec.flownScale = 0;
     rec.materializeT0 = -1;
     if (rec.seatedAt === null && !startLanding(rec, rec.poseYaw, simTime)) {
       if (before) rec.drawnTurn = hullTurn(rec.drawnTurn, before);
@@ -3641,6 +3667,29 @@ export function createShipMicroMotionTracker() {
     motion.sz = rec.wreckScaleBaseZ * share;
   }
 
+  // The wreck and each sawn half already fit their physical bodies.
+  // Carry the dying ship’s visual multiplier across the cut once.
+  function beginWreckFit(rec, mesh, visual, before, simTime) {
+    const scale = before?.swarmScale;
+    if (!mesh.scale || !Number.isFinite(scale) || scale === 1
+        || !before.swarmId || before.swarmId !== visual?.lootTableId
+        || swarmCharacterFor(before.swarmId)?.scale !== scale
+        || !(mesh.userData?.hull?.userData?.hulkDeadBody
+          || mesh.userData?.resolvingMarker?.userData?.admissionStandInHull)) return;
+    rec.flownScale = scale;
+    rec.fitStarted = simTime;
+  }
+
+  function remainingWreckFit(rec, simTime, stop) {
+    const t = (simTime - rec.fitStarted) / MATERIALIZE_S;
+    if (stop || !(t >= 0 && t < 1)) {
+      rec.flownScale = 0;
+      return 1;
+    }
+    // Ease into the physical fit.
+    return 1 + (rec.flownScale - 1) * (1 - t * t * (3 - 2 * t));
+  }
+
   function advanceSpiral(entity, mesh, simTime, dt, a11y, rec, motion) {
     const presenting = wreckMeshPresenting(mesh);
     const boundHulk = isPhysicsBoundWholeHulk(entity);
@@ -3663,8 +3712,13 @@ export function createShipMicroMotionTracker() {
     const before = presenting ? shipBefore(entity, rec, simTime) : null;
     if (presenting && rec.wreckPresented !== true) {
       noteWreckPresented(rec, mesh);
-      if (before) rec.materializeT0 = -1;
-      else if (!boundHulk && rec.materializeT0 < 0) rec.materializeT0 = simTime;
+      if (before) {
+        rec.materializeT0 = -1;
+        if (!boundHulk) beginWreckFit(rec, mesh, entity.data.hulkVisual, before, simTime);
+      } else if (!boundHulk && rec.materializeT0 < 0) rec.materializeT0 = simTime;
+    }
+    if (rec.flownScale) {
+      setWreckScale(rec, motion, remainingWreckFit(rec, simTime, boundHulk || a11y.reducedMotion || a11y.motionReduce));
     }
     if (mesh.scale && rec.materializeT0 >= 0 && (!boundHulk || rec.wreckPresented)) {
       const k = (simTime - rec.materializeT0) / MATERIALIZE_S;
