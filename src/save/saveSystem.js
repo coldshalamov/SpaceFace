@@ -47,6 +47,7 @@ import { haulOwnBody } from '../combat/haulState.js';
 import { pendingStuntBodyIds } from '../combat/stuntEvidence.js';
 import { pendingProjectileBodyIds } from '../combat/stuntProjectileEvidence.js';
 import { stationLifeSaveProjection } from '../systems/stationContactLoadBoundary.js';
+import { isLaneInfrastructureBody } from '../systems/travelLanes.js';
 import { fittingsFromDefaultModules, makeShipEntitySpec } from '../systems/ships.js';
 import { createTimeEffects } from '../core/timeEffects.js';
 import { laneCommandSink } from '../core/simLaneCommands.js';
@@ -1125,13 +1126,17 @@ export const save = {
       // A torn plate is finite physical salvage. Save its current body, not a fresh
       // recipe from the score's attached:false receipt; keep sector retirement intact.
       const capitalPlate = isDetachedCapitalPlate(e);
+      // The Helios–Tethys chain's beacons and haulers are live lane furniture the sector
+      // rebuild never regenerates, and their owner only runs on the calendar clock. Without a
+      // row they vanish on Continue and return one beacon per 30-tick run under new ids.
+      const laneBody = !isPlayer && isLaneInfrastructureBody(e);
       // Even an untouched belt rock must return with its planted charge. The
       // ordinary persistent row supplies the saved-id bridge on load.
       // A half-crushed rock must resume its accumulated time in the Mill.
       const deltaActor = !isPlayer && (e.id === links?.drillAsteroidId
         || (e.type === 'asteroid' && Number(e.data?.millPinchS) > 0)
         || adventureDeltaEntityPersistent(state, e));
-      if (!isPlayer && !liveProjectile && !gyreBall && !capitalPlate && !deltaActor && !(e.flags && e.flags.persistent) && !stuntBodies.has(e.id) && !ceresHostileOwners.has(e.id)) continue;
+      if (!isPlayer && !liveProjectile && !gyreBall && !capitalPlate && !laneBody && !deltaActor && !(e.flags && e.flags.persistent) && !stuntBodies.has(e.id) && !ceresHostileOwners.has(e.id)) continue;
       // Validation metadata for dependent saved cognition, never authority to reuse a live life.
       const row = plainEntity(e, isPlayer, keepHeight);
       row.occupantGeneration = e.occupantGeneration ?? null;
@@ -4990,10 +4995,13 @@ export const save = {
       // sector regen wipe) relies on live bodies never carrying flags.persistent.
       const isGyreBall = !!(spec.data && spec.data.gyreLaunched);
       const isCapitalPlate = isDetachedCapitalPlate(spec);
+      // A saved lane beacon or hauler is live lane furniture, not a durable actor.
+      const isLaneBody = isLaneInfrastructureBody(spec);
       if (!isProjectile && !isGyreBall && (!Number.isFinite(spec.ttl) || spec.ttl <= 0)) spec.ttl = Infinity;
-      // A restored round stays transient: it must not survive sector regeneration outlive its
-      // clock, and a repeat save re-admits it through the same live-projectile clause.
-      spec.flags = Object.assign({}, spec.flags, { persistent: !isProjectile && !isGyreBall && !isCapitalPlate, noInterp: true });
+      // A restored round, gyre ball, plate or lane body stays transient: it must not survive
+      // sector regeneration outlive its clock, and a repeat save re-admits it through the same
+      // live clause.
+      spec.flags = Object.assign({}, spec.flags, { persistent: !isProjectile && !isGyreBall && !isCapitalPlate && !isLaneBody, noInterp: true });
       // A saved hostile constraint owner is included by its live attachment, not promoted to a durable actor.
       if(batch?.transientCeresOwners?.has(String(saved.id))&&saved.flags?.persistent!==true)delete spec.flags.persistent;
       if (isProjectile && entityIdRemap) {

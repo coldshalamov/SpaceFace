@@ -52,7 +52,7 @@ Trace assetLoader, textureBank, residencyManager and renderer disposal for dupli
 
 Follow opening submission, pipeline readiness and precompile through both doors. Merge duplicate preparation and keep first-use work out of flight without moving it beyond a fake ready flag. Reassess the inherited shader concurrency change against memory pressure and actual outstanding programs. Prefer the established safe bound absent evidence for more. Test cancellation, failed resource, retry and first shot/impact. Count duplicate starts and peak outstanding work. Use C0 and a shared boot. Keep honest ready state and recovery.
 
-## F11 [ ] Save, restore and deterministic continuation
+## F11 [x] Save, restore and deterministic continuation
 
 Follow saveSystem, save worker, workerContinueTransition and lane restore ownership. Verify current and old saves, failed write/retry, interrupted load and a second Continue in one session. Exercise seed, cargo, controls, pending events and first restored tick. Use bounded-autosave and gameplay parity. The known uninterrupted/reload split at tick 451 is separate from repeatability. Check the existing continuation builder's work first. Coordinate integration of a checked fix or leave the unresolved dependency explicit. Never copy another branch wholesale or bless drift.
 
