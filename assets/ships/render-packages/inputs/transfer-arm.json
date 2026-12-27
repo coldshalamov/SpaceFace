@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/transfer-arm/render-package.json",
     "outputDir": "assets/ships/release/render-packages/transfer-arm",
     "releaseAssetId": "place_transfer_arm",
-    "releaseBytes": 357984,
-    "releaseSha256": "c420b58972a63e3544173a346e99b616e8df68dda3f144ec5267539c7b145e61",
+    "releaseBytes": 338528,
+    "releaseSha256": "23110cd6fc7c9bf843ad4b541b654d0aed54dfb2268f26d03a55207383f1fb8c",
     "rootNode": "SF_PLACE_TRANSFER_ARM_ROOT",
     "runtimeAssetId": "place_transfer_arm",
     "sharedKtx2Hashes": [
@@ -59,13 +59,13 @@
     "id": "place_transfer_arm",
     "kind": "part:places",
     "ktx2Textures": 6,
-    "meshoptBufferViews": 102,
+    "meshoptBufferViews": 100,
     "release": "assets/ships/release/parts/places/place_transfer_arm.glb",
-    "releaseBytes": 357984,
-    "releaseSha256": "c420b58972a63e3544173a346e99b616e8df68dda3f144ec5267539c7b145e61",
+    "releaseBytes": 338528,
+    "releaseSha256": "23110cd6fc7c9bf843ad4b541b654d0aed54dfb2268f26d03a55207383f1fb8c",
     "source": "assets/ships/parts/places/place_transfer_arm.glb",
-    "sourceBytes": 880300,
-    "sourceSha256": "db6cae6ac34fe9383682f6be50b555bdeaa9e9c250b9fe7791aa139594c45c2e",
+    "sourceBytes": 841616,
+    "sourceSha256": "348f91253aeb318180f59d4d204f797eeb20be2e4aca15daf0cd53307ee1391f",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -465,8 +465,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 357984,
-    "sha256": "c420b58972a63e3544173a346e99b616e8df68dda3f144ec5267539c7b145e61",
+    "bytes": 338528,
+    "sha256": "23110cd6fc7c9bf843ad4b541b654d0aed54dfb2268f26d03a55207383f1fb8c",
     "uri": "assets/ships/release/parts/places/place_transfer_arm.glb"
   }
 }

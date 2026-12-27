@@ -2,7 +2,7 @@
 // Far-LOD decimation for the props the Swarm Foundry draws by the hundreds (CX-001: the hall is
 // half the frame's triangles). Rewrites each prop's LOD2 body in its SOURCE GLB (parts/places) so
 // the release build, render packages and the census follow through `tools/blender/forge/publish.mjs
-// <id> --skip-blender`. Names, materials, sockets, LOD0 and LOD1 are never touched.
+// <id> --skip-blender`. Individual kit finishes run after the far cut.
 //
 //   node scripts/engine/decimate-place-lods.mjs [--out=<dir>] [--only=place_container_rack,...]
 //
@@ -19,6 +19,9 @@ import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { applyCargoPodLivery, removeLivery } from './cargo-pod-livery.mjs';
+import { formConveyorTruss } from './form-conveyor-truss.mjs';
+import { formContainerRack } from './form-container-rack.mjs';
+import { formTransferArm } from './form-transfer-arm.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PX_PER_WU = 5; // 720p over the 144 WU gameplay framing
@@ -29,9 +32,10 @@ const VERSION = 3;
 // Foundry placements (foundrySet.js / foundryLevelArchitecture.js) fit each prop to this many WU
 // on its longest axis; the per-prop budget is for the decimatable (non-protected) LOD2 triangles.
 export const FAR_LOD_PLAN = Object.freeze({
-  place_container_rack: { fitWu: 90, minPx: 4, maxPx: 9, targetTris: 800 },
+  place_container_rack: { fitWu: 90, minPx: 4, maxPx: 9, targetTris: 800, finishNear: formContainerRack },
+  place_transfer_arm: { preserveFar: true, finishNear: formTransferArm },
   place_maintenance_gantry: { fitWu: 94, minPx: 4, maxPx: 9, targetTris: 500 },
-  place_conveyor_truss: { fitWu: 83, minPx: 4, maxPx: 9, targetTris: 200 },
+  place_conveyor_truss: { fitWu: 83, minPx: 4, maxPx: 9, targetTris: 200, finishNear: formConveyorTruss },
   place_cargo_pod_standard: { fitWu: 13, minPx: 3, maxPx: 8, targetTris: 300, livery: 'standard' },
 });
 
@@ -121,6 +125,12 @@ export async function decimateFile(file, plan, outPath) {
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
   const doc = await io.read(file);
   const stamp = doc.getRoot().getExtras()[STAMP];
+  // A new finish on a previously cut source must never decimate its far tier twice.
+  if ((stamp || plan.preserveFar) && plan.finishNear) {
+    plan.finishNear(doc);
+    await io.write(outPath || file, doc);
+    return { lod2: 'preserved', finish: plan.finishNear.name };
+  }
   if (stamp && stamp.version === VERSION && !outPath) return { skipped: true };
   removeLivery(doc); // the livery is re-authored below; bbox and decimation never see it
   const scale = plan.fitWu / bboxOf(doc);
@@ -167,6 +177,7 @@ export async function decimateFile(file, plan, outPath) {
   }
   // The cargo pod's hazard band, lot patch and cage lamp: authored after the cut so LOD2 keeps them whole.
   if (plan.livery) applyCargoPodLivery(doc, plan.livery, ['LOD0_', 'LOD1_', 'LOD2_']);
+  plan.finishNear?.(doc);
   doc.getRoot().setExtras({ ...doc.getRoot().getExtras(), [STAMP]: { version: VERSION, minPx: px, lod2Tris: [before, total], lod1Tris: lod1 } });
   await io.write(outPath || file, doc);
   return { before, after: total, minPx: px, scale, lod1 };

@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/container-rack/render-package.json",
     "outputDir": "assets/ships/release/render-packages/container-rack",
     "releaseAssetId": "place_container_rack",
-    "releaseBytes": 680580,
-    "releaseSha256": "34028a0c6e898dd8a8b81563984bfb1e993360fd5cc8a0c81ecf398766feb77b",
+    "releaseBytes": 622876,
+    "releaseSha256": "b2c7901f717da5759326f85f38440f69e202e92b89632b3fdbc69e6bc2af77c9",
     "rootNode": "SF_PLACE_CONTAINER_RACK_ROOT",
     "runtimeAssetId": "place_container_rack",
     "sharedKtx2Hashes": [
@@ -61,11 +61,11 @@
     "ktx2Textures": 6,
     "meshoptBufferViews": 144,
     "release": "assets/ships/release/parts/places/place_container_rack.glb",
-    "releaseBytes": 680580,
-    "releaseSha256": "34028a0c6e898dd8a8b81563984bfb1e993360fd5cc8a0c81ecf398766feb77b",
+    "releaseBytes": 622876,
+    "releaseSha256": "b2c7901f717da5759326f85f38440f69e202e92b89632b3fdbc69e6bc2af77c9",
     "source": "assets/ships/parts/places/place_container_rack.glb",
-    "sourceBytes": 2303012,
-    "sourceSha256": "facf9603e892616d77a1121bb05505c872b2502d6cfa4827e8fa6dea8c19b588",
+    "sourceBytes": 2120744,
+    "sourceSha256": "e09e1f8fa2ae2880dddf3eb21cb14fdbaad961bf203e1bacb820f9e52f43df08",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -585,8 +585,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 680580,
-    "sha256": "34028a0c6e898dd8a8b81563984bfb1e993360fd5cc8a0c81ecf398766feb77b",
+    "bytes": 622876,
+    "sha256": "b2c7901f717da5759326f85f38440f69e202e92b89632b3fdbc69e6bc2af77c9",
     "uri": "assets/ships/release/parts/places/place_container_rack.glb"
   }
 }

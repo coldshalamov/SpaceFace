@@ -1,7 +1,7 @@
 {
   "counts": {
-    "green": 50,
-    "red": 254,
+    "green": 54,
+    "red": 250,
     "rows": 304
   },
   "generatedBy": "scripts/model-truth-census.mjs",
@@ -37210,48 +37210,2060 @@
       ]
     },
     {
+      "bounds": {
+        "center": [
+          0,
+          0.9,
+          7.8375
+        ],
+        "max": [
+          90,
+          14,
+          49.5
+        ],
+        "min": [
+          -90,
+          -12.2,
+          -33.825001
+        ],
+        "size": [
+          180,
+          26.2,
+          83.325001
+        ]
+      },
+      "bytes": 2894544,
+      "collider": {
+        "coverageWu": 0,
+        "gapWu": 0,
+        "id": null,
+        "kind": "world-site-bodies",
+        "outline": [
+          178.318162,
+          189.578023,
+          63.682978,
+          79.771997,
+          72.022773,
+          69.412504,
+          69.635672,
+          72.022773,
+          79.760543,
+          63.682978,
+          189.576884,
+          182.723,
+          182.721126,
+          200.669001,
+          184.544474,
+          79.771997,
+          108.345464,
+          60.295935,
+          60.085924,
+          108.324841,
+          79.757541,
+          184.585206,
+          200.620562,
+          178.318162
+        ],
+        "overTolerance": false,
+        "stickWu": null,
+        "throatSealed": false,
+        "toleranceWu": 0.05,
+        "worldSiteEvidence": {
+          "artifacts": [
+            {
+              "clearVolumeIntersections": 0,
+              "coverageMetric": "all visible triangle vertices to native XZ body union; one-way distance only",
+              "coverageWu": 0,
+              "gapWu": 0,
+              "kind": "source",
+              "maxOutsideTriangleAreaWu2": 0,
+              "outsideTriangles": 0,
+              "overTolerance": false,
+              "path": "assets/ships/parts/places/place_ceres_second_measure.glb",
+              "reverseMetric": "1 WU grid cell centers in native XZ union vs each LOD full-Y triangle projection; outside per-body projected convex hull is exterior; within may be enclosed hollow or open topology; diagnostic only, not volumetric or bidirectional surface equivalence",
+              "reverseProjectionSamples": [
+                {
+                  "lod": 0,
+                  "nativeSamples": 35126,
+                  "triangles": 88190,
+                  "uncoveredOutsidePerBodyProjectedHull": 1134,
+                  "uncoveredSamples": 8315,
+                  "uncoveredWithinPerBodyProjectedHull": 7181
+                },
+                {
+                  "lod": 1,
+                  "nativeSamples": 35126,
+                  "triangles": 35276,
+                  "uncoveredOutsidePerBodyProjectedHull": 1136,
+                  "uncoveredSamples": 8479,
+                  "uncoveredWithinPerBodyProjectedHull": 7343
+                },
+                {
+                  "lod": 2,
+                  "nativeSamples": 35126,
+                  "triangles": 15162,
+                  "uncoveredOutsidePerBodyProjectedHull": 1136,
+                  "uncoveredSamples": 8650,
+                  "uncoveredWithinPerBodyProjectedHull": 7514
+                }
+              ],
+              "sha256": "d121fb264943c4ff271f66c423f1c06914758fcd7d8fd58e350c65fa24ac4c66",
+              "stickWu": null,
+              "toleranceWu": 0.05,
+              "triangleMetric": "every visible projected triangle area and edges vs native box union expanded by 0.05 WU per axis",
+              "triangles": 138628
+            },
+            {
+              "clearVolumeIntersections": 0,
+              "coverageMetric": "all visible triangle vertices to native XZ body union; one-way distance only",
+              "coverageWu": 0,
+              "gapWu": 0,
+              "kind": "release",
+              "maxOutsideTriangleAreaWu2": 0,
+              "outsideTriangles": 0,
+              "overTolerance": false,
+              "path": "assets/ships/release/parts/places/place_ceres_second_measure.glb",
+              "reverseMetric": "1 WU grid cell centers in native XZ union vs each LOD full-Y triangle projection; outside per-body projected convex hull is exterior; within may be enclosed hollow or open topology; diagnostic only, not volumetric or bidirectional surface equivalence",
+              "reverseProjectionSamples": [
+                {
+                  "lod": 0,
+                  "nativeSamples": 35126,
+                  "triangles": 88190,
+                  "uncoveredOutsidePerBodyProjectedHull": 1134,
+                  "uncoveredSamples": 8315,
+                  "uncoveredWithinPerBodyProjectedHull": 7181
+                },
+                {
+                  "lod": 1,
+                  "nativeSamples": 35126,
+                  "triangles": 35276,
+                  "uncoveredOutsidePerBodyProjectedHull": 1136,
+                  "uncoveredSamples": 8479,
+                  "uncoveredWithinPerBodyProjectedHull": 7343
+                },
+                {
+                  "lod": 2,
+                  "nativeSamples": 35126,
+                  "triangles": 15162,
+                  "uncoveredOutsidePerBodyProjectedHull": 1136,
+                  "uncoveredSamples": 8650,
+                  "uncoveredWithinPerBodyProjectedHull": 7514
+                }
+              ],
+              "sha256": "009c76381c60544613b95f0deb3276cb9a377eee86507e8e800b4c9e09cd31f9",
+              "stickWu": null,
+              "toleranceWu": 0.05,
+              "triangleMetric": "every visible projected triangle area and edges vs native box union expanded by 0.05 WU per axis",
+              "triangles": 138628
+            },
+            {
+              "clearVolumeIntersections": 0,
+              "coverageMetric": "all visible triangle vertices to native XZ body union; one-way distance only",
+              "coverageWu": 0,
+              "gapWu": 0,
+              "kind": "package",
+              "maxOutsideTriangleAreaWu2": 0,
+              "outsideTriangles": 0,
+              "overTolerance": false,
+              "path": "assets/ships/release/render-packages/ceres-second-measure/render.glb",
+              "reverseMetric": "1 WU grid cell centers in native XZ union vs each LOD full-Y triangle projection; outside per-body projected convex hull is exterior; within may be enclosed hollow or open topology; diagnostic only, not volumetric or bidirectional surface equivalence",
+              "reverseProjectionSamples": [
+                {
+                  "lod": 0,
+                  "nativeSamples": 35126,
+                  "triangles": 88186,
+                  "uncoveredOutsidePerBodyProjectedHull": 1134,
+                  "uncoveredSamples": 8315,
+                  "uncoveredWithinPerBodyProjectedHull": 7181
+                },
+                {
+                  "lod": 1,
+                  "nativeSamples": 35126,
+                  "triangles": 35276,
+                  "uncoveredOutsidePerBodyProjectedHull": 1136,
+                  "uncoveredSamples": 8479,
+                  "uncoveredWithinPerBodyProjectedHull": 7343
+                },
+                {
+                  "lod": 2,
+                  "nativeSamples": 35126,
+                  "triangles": 15162,
+                  "uncoveredOutsidePerBodyProjectedHull": 1136,
+                  "uncoveredSamples": 8650,
+                  "uncoveredWithinPerBodyProjectedHull": 7514
+                }
+              ],
+              "sha256": "b81ef885571a84d6ae468a5c1fecd91184c6743847fe046017ba449fa29b15ed",
+              "stickWu": null,
+              "toleranceWu": 0.05,
+              "triangleMetric": "every visible projected triangle area and edges vs native box union expanded by 0.05 WU per axis",
+              "triangles": 138624
+            }
+          ],
+          "authoredClearVolumesPreserved": true,
+          "clearVolumeIntersections": 0,
+          "collisionAuthority": {
+            "bodies": [
+              {
+                "colliderId": "world-site-proxy:world_site_ceres_second_measure/collision/aft_island",
+                "dynamic": false,
+                "primitives": [
+                  {
+                    "hx": 33,
+                    "hz": 84.5,
+                    "id": "shell",
+                    "kind": "obb",
+                    "rot": 0,
+                    "x": -147,
+                    "z": 14.5
+                  }
+                ],
+                "worldRecordId": "world_site_ceres_second_measure/collision/aft_island"
+              },
+              {
+                "colliderId": "world-site-proxy:world_site_ceres_second_measure/collision/center_island",
+                "dynamic": false,
+                "primitives": [
+                  {
+                    "hx": 46,
+                    "hz": 65,
+                    "id": "shell",
+                    "kind": "obb",
+                    "rot": 0,
+                    "x": 0,
+                    "z": -5
+                  }
+                ],
+                "worldRecordId": "world_site_ceres_second_measure/collision/center_island"
+              },
+              {
+                "colliderId": "world-site-proxy:world_site_ceres_second_measure/collision/fore_island",
+                "dynamic": false,
+                "primitives": [
+                  {
+                    "hx": 33,
+                    "hz": 84.5,
+                    "id": "shell",
+                    "kind": "obb",
+                    "rot": 0,
+                    "x": 147,
+                    "z": 14.5
+                  }
+                ],
+                "worldRecordId": "world_site_ceres_second_measure/collision/fore_island"
+              },
+              {
+                "colliderId": "world-site-proxy:world_site_ceres_second_measure/collision/keel_port_shoulder",
+                "dynamic": false,
+                "primitives": [
+                  {
+                    "hx": 5.5,
+                    "hz": 19.5,
+                    "id": "shell",
+                    "kind": "obb",
+                    "rot": 0,
+                    "x": -40.5,
+                    "z": 79.5
+                  }
+                ],
+                "worldRecordId": "world_site_ceres_second_measure/collision/keel_port_shoulder"
+              },
+              {
+                "colliderId": "world-site-proxy:world_site_ceres_second_measure/collision/keel_starboard_shoulder",
+                "dynamic": false,
+                "primitives": [
+                  {
+                    "hx": 5.5,
+                    "hz": 19.5,
+                    "id": "shell",
+                    "kind": "obb",
+                    "rot": 0,
+                    "x": 40.5,
+                    "z": 79.5
+                  }
+                ],
+                "worldRecordId": "world_site_ceres_second_measure/collision/keel_starboard_shoulder"
+              }
+            ],
+            "certificatePart": "shell",
+            "geometrySpace": "asset-local-XZ-WU",
+            "manifestId": "world_site_ceres_second_measure",
+            "origin": [
+              0,
+              0,
+              0
+            ],
+            "placeId": "place_ceres_second_measure",
+            "referenceState": "stripped-shell",
+            "scale": 2,
+            "stateScope": "five separate fixed collision bodies; visual root has no collider"
+          },
+          "coverageMetric": "all visible triangle vertices to native XZ body union; one-way distance only",
+          "coverageWu": 0,
+          "gapWu": 0,
+          "kind": "release",
+          "maxOutsideTriangleAreaWu2": 0,
+          "outsideTriangles": 0,
+          "overTolerance": false,
+          "path": "assets/ships/release/parts/places/place_ceres_second_measure.glb",
+          "provenance": [
+            {
+              "path": "tools/blender/forge/ceres_second_measure_kit.py",
+              "sha256": "f75874253ca0d1fcfb83fd46b3086359c5911a70e33e2cf4a81f70930ace580d"
+            },
+            {
+              "path": "src/data/ceresShipbreak.js",
+              "sha256": "229f93ef7a3144ff70f14e2fde640b4834ddee530c4fd6b39e0a2736edb4d626"
+            },
+            {
+              "path": "src/data/ceresShipbreakCollision.js",
+              "sha256": "c0e2ca84cc18b64d4b309ae82ef77a342daeae744e96261f309587fe63c9d0c2"
+            },
+            {
+              "path": "src/data/worldSiteAssetBindings.js",
+              "sha256": "4a43f349d7d6bcb972f22e473b2b8fdc49dfa6e7460bf0b4d082f3e92de659d7"
+            },
+            {
+              "path": "src/systems/worldSiteKernel.js",
+              "sha256": "ceae4271cf462aefaaf0d49330a4f0e2c35235acb222d4b578498ab18e88889f"
+            },
+            {
+              "path": "src/systems/worldSiteRuntime.js",
+              "sha256": "748bb3310f6da309b6d9d0beea0971663f283a58ada4c02fa587a86ceb236d11"
+            },
+            {
+              "path": "scripts/model-truth-census.mjs",
+              "sha256": "6624f0fb24f5fb44ee36a57a038cbcff6498660e5959316842d5195b457a6c78"
+            },
+            {
+              "path": "scripts/lib/modelTruthWorldSite.mjs",
+              "sha256": "1a9cf74e6eb8189f5bfdc157c7c0636c24a3fbb82c86a49abfff378daedec1ab"
+            },
+            {
+              "path": "scripts/lib/modelTruthAuthoredCompound.mjs",
+              "sha256": "257127621098edf324bd5b4971142e6b140ae70698a2ab0a0bccd35a7a416c21"
+            },
+            {
+              "path": "src/render/ceresShipbreakVisuals.js",
+              "sha256": "db070754d8bd0b48e6d0e9937bcc2631f2d5b99a56bde97852843db6e5325d22"
+            },
+            {
+              "path": "src/render/partsLibrary.js",
+              "sha256": "d0ada836c6e7b616eeda2622d92d5c45cb4c185fa848e3ef9c8bd4e44b4d0799"
+            },
+            {
+              "path": "assets/ships/parts/parts_manifest.json",
+              "sha256": "e129a95de8355522a4dcd1128a6e9dc004e12b0d31f7f67f22cf8c9963c2c8f2"
+            },
+            {
+              "path": "assets/ships/release/release_manifest.json",
+              "sha256": "ea5d0dc2320113ae2210b8047ee104faeab7ba4c96067026b737254f2b721c1b"
+            },
+            {
+              "path": "assets/ships/render-packages/pilots.json",
+              "sha256": "6f66962fa94856b74af7b555e68dc6c5576cf7be5e3614bdb7e27725c41f28ce"
+            },
+            {
+              "path": "assets/ships/release/render-packages/ceres-second-measure/render-package.json",
+              "sha256": "ad4189cf4bb6ff3e1d8d8e17bf6104b8d43a81f113362c2f8791f8f79a8f0703"
+            }
+          ],
+          "reverseMetric": "1 WU grid cell centers in native XZ union vs each LOD full-Y triangle projection; outside per-body projected convex hull is exterior; within may be enclosed hollow or open topology; diagnostic only, not volumetric or bidirectional surface equivalence",
+          "reverseProjectionSamples": [
+            {
+              "lod": 0,
+              "nativeSamples": 35126,
+              "triangles": 88190,
+              "uncoveredOutsidePerBodyProjectedHull": 1134,
+              "uncoveredSamples": 8315,
+              "uncoveredWithinPerBodyProjectedHull": 7181
+            },
+            {
+              "lod": 1,
+              "nativeSamples": 35126,
+              "triangles": 35276,
+              "uncoveredOutsidePerBodyProjectedHull": 1136,
+              "uncoveredSamples": 8479,
+              "uncoveredWithinPerBodyProjectedHull": 7343
+            },
+            {
+              "lod": 2,
+              "nativeSamples": 35126,
+              "triangles": 15162,
+              "uncoveredOutsidePerBodyProjectedHull": 1136,
+              "uncoveredSamples": 8650,
+              "uncoveredWithinPerBodyProjectedHull": 7514
+            }
+          ],
+          "scope": "Only this source/release/package chain was freshly measured. No full-corpus or GPU acceptance claim.",
+          "sha256": "009c76381c60544613b95f0deb3276cb9a377eee86507e8e800b4c9e09cd31f9",
+          "sourceCertificateSha256": "885192acd509b47b75a98f315f05cdc9b5fee285f52b7473131e8b3c26989616",
+          "sourceCompoundParity": true,
+          "stickWu": null,
+          "toleranceWu": 0.05,
+          "triangleMetric": "every visible projected triangle area and edges vs native box union expanded by 0.05 WU per axis",
+          "triangles": 138628
+        },
+        "worstSize": null
+      },
+      "drawOffset": [
+        0,
+        0,
+        0
+      ],
+      "drawScale": 2,
       "family": "place",
+      "forwardAxis": "+X",
+      "frozenMesh": false,
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": null,
+        "colliderKind": "world-site-bodies",
+        "dockRadius": null,
+        "entityRadius": 12,
+        "proportions": null,
+        "sizes": null
+      },
       "id": "place_ceres_second_measure",
-      "note": "place_ceres_second_measure: stale or wrong world-site source/release binding provenance",
-      "reasons": [
-        "measure-failed"
+      "lod": {
+        "lod0": true,
+        "lod1": true,
+        "lod2": true,
+        "outlineDeltaWu": {},
+        "overTolerance": false,
+        "toleranceWu": 16.05352
+      },
+      "materials": [
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_Accent",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_Armor",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_BrushedMetal",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": false,
+          "doubleSided": false,
+          "name": "Material_Emissive_Amber",
+          "role": "emissive"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_Hull",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_Mechanical",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_MechanicalDark",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_Warning",
+          "role": "opaqueHull"
+        }
       ],
-      "status": "red",
+      "measuredProportions": null,
+      "meshHash": null,
+      "meshes": 24,
+      "nodes": 32,
+      "note": "Existing world-site body ownership and forward triangle coverage measured. Reverse projected samples are diagnostic; no filled-volume or bidirectional surface-equivalence claim.",
+      "opening": null,
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "proposedSkin": null,
+      "reasons": [],
+      "shell": {
+        "boundaryEdges": 80,
+        "inwardFaceFraction": 0.461,
+        "silhouetteRadius": 200.669001,
+        "sliceY": 0
+      },
+      "sockets": [
+        {
+          "name": "SOCKET_Section_Crossbeam",
+          "position": [
+            40,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "SOCKET_Section_Keel",
+          "position": [
+            0,
+            0,
+            35
+          ]
+        },
+        {
+          "name": "SOCKET_Section_LongPlate",
+          "position": [
+            -40,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "SOCKET_Structure_Core",
+          "position": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "SOCKET_Support_A",
+          "position": [
+            -59,
+            0,
+            -27.5
+          ]
+        },
+        {
+          "name": "SOCKET_Support_B",
+          "position": [
+            59,
+            0,
+            -27.5
+          ]
+        },
+        {
+          "name": "SOCKET_Support_C",
+          "position": [
+            20.25,
+            0,
+            47.5
+          ]
+        }
+      ],
+      "solid": true,
+      "source": "glb",
+      "status": "green",
       "tasteBudget": null,
-      "url": "places/place_ceres_second_measure.glb"
+      "triangles": 138628,
+      "unmeasuredHitVolumes": [],
+      "url": "assets/ships/release/parts/places/place_ceres_second_measure.glb",
+      "worldSize": [
+        360,
+        52.4,
+        166.650002
+      ]
     },
     {
+      "bounds": {
+        "center": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          17.00171,
+          3.00119,
+          27.5
+        ],
+        "min": [
+          -17.00171,
+          -3.00119,
+          -27.5
+        ],
+        "size": [
+          34.00342,
+          6.00238,
+          55
+        ]
+      },
+      "bytes": 337436,
+      "collider": {
+        "coverageWu": 0.00342,
+        "gapWu": 0.00342,
+        "id": null,
+        "kind": "world-site-bodies",
+        "outline": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          54.011381,
+          54.011381,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          54.011381,
+          54.011381,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "overTolerance": false,
+        "stickWu": null,
+        "throatSealed": false,
+        "toleranceWu": 0.05,
+        "worldSiteEvidence": {
+          "artifacts": [
+            {
+              "clearVolumeIntersections": 0,
+              "coverageMetric": "all visible triangle vertices to native XZ body union; one-way distance only",
+              "coverageWu": 0,
+              "gapWu": 0,
+              "kind": "source",
+              "maxOutsideTriangleAreaWu2": 0,
+              "outsideTriangles": 0,
+              "overTolerance": false,
+              "path": "assets/ships/parts/places/place_ceres_second_measure_crossbeam.glb",
+              "reverseMetric": "1 WU grid cell centers in native XZ union vs each LOD full-Y triangle projection; outside per-body projected convex hull is exterior; within may be enclosed hollow or open topology; diagnostic only, not volumetric or bidirectional surface equivalence",
+              "reverseProjectionSamples": [
+                {
+                  "lod": 0,
+                  "nativeSamples": 2780,
+                  "triangles": 7400,
+                  "uncoveredOutsidePerBodyProjectedHull": 0,
+                  "uncoveredSamples": 0,
+                  "uncoveredWithinPerBodyProjectedHull": 0
+                },
+                {
+                  "lod": 1,
+                  "nativeSamples": 2780,
+                  "triangles": 2960,
+                  "uncoveredOutsidePerBodyProjectedHull": 0,
+                  "uncoveredSamples": 0,
+                  "uncoveredWithinPerBodyProjectedHull": 0
+                },
+                {
+                  "lod": 2,
+                  "nativeSamples": 2780,
+                  "triangles": 1332,
+                  "uncoveredOutsidePerBodyProjectedHull": 0,
+                  "uncoveredSamples": 36,
+                  "uncoveredWithinPerBodyProjectedHull": 36
+                }
+              ],
+              "sha256": "1fd5fc140df471865ef713d6d34211d4473412caec60ca59271bb03820b9e16c",
+              "stickWu": null,
+              "toleranceWu": 0.05,
+              "triangleMetric": "every visible projected triangle area and edges vs native box union expanded by 0.05 WU per axis",
+              "triangles": 11692
+            },
+            {
+              "clearVolumeIntersections": 0,
+              "coverageMetric": "all visible triangle vertices to native XZ body union; one-way distance only",
+              "coverageWu": 0.00342,
+              "gapWu": 0.00342,
+              "kind": "release",
+              "maxOutsideTriangleAreaWu2": 0,
+              "outsideTriangles": 0,
+              "overTolerance": false,
+              "path": "assets/ships/release/parts/places/place_ceres_second_measure_crossbeam.glb",
+              "reverseMetric": "1 WU grid cell centers in native XZ union vs each LOD full-Y triangle projection; outside per-body projected convex hull is exterior; within may be enclosed hollow or open topology; diagnostic only, not volumetric or bidirectional surface equivalence",
+              "reverseProjectionSamples": [
+                {
+                  "lod": 0,
+                  "nativeSamples": 2780,
+                  "triangles": 7400,
+                  "uncoveredOutsidePerBodyProjectedHull": 0,
+                  "uncoveredSamples": 0,
+                  "uncoveredWithinPerBodyProjectedHull": 0
+                },
+                {
+                  "lod": 1,
+                  "nativeSamples": 2780,
+                  "triangles": 2960,
+                  "uncoveredOutsidePerBodyProjectedHull": 0,
+                  "uncoveredSamples": 0,
+                  "uncoveredWithinPerBodyProjectedHull": 0
+                },
+                {
+                  "lod": 2,
+                  "nativeSamples": 2780,
+                  "triangles": 1332,
+                  "uncoveredOutsidePerBodyProjectedHull": 0,
+                  "uncoveredSamples": 36,
+                  "uncoveredWithinPerBodyProjectedHull": 36
+                }
+              ],
+              "sha256": "985bac61950a8ec8c1754ad444627e8aa7ffa8a083cee3dedb4cf0a5fbc24187",
+              "stickWu": null,
+              "toleranceWu": 0.05,
+              "triangleMetric": "every visible projected triangle area and edges vs native box union expanded by 0.05 WU per axis",
+              "triangles": 11692
+            },
+            {
+              "clearVolumeIntersections": 0,
+              "coverageMetric": "all visible triangle vertices to native XZ body union; one-way distance only",
+              "coverageWu": 0.00342,
+              "gapWu": 0.00342,
+              "kind": "package",
+              "maxOutsideTriangleAreaWu2": 0,
+              "outsideTriangles": 0,
+              "overTolerance": false,
+              "path": "assets/ships/release/render-packages/ceres-second-measure-crossbeam/render.glb",
+              "reverseMetric": "1 WU grid cell centers in native XZ union vs each LOD full-Y triangle projection; outside per-body projected convex hull is exterior; within may be enclosed hollow or open topology; diagnostic only, not volumetric or bidirectional surface equivalence",
+              "reverseProjectionSamples": [
+                {
+                  "lod": 0,
+                  "nativeSamples": 2780,
+                  "triangles": 7400,
+                  "uncoveredOutsidePerBodyProjectedHull": 0,
+                  "uncoveredSamples": 0,
+                  "uncoveredWithinPerBodyProjectedHull": 0
+                },
+                {
+                  "lod": 1,
+                  "nativeSamples": 2780,
+                  "triangles": 2960,
+                  "uncoveredOutsidePerBodyProjectedHull": 0,
+                  "uncoveredSamples": 0,
+                  "uncoveredWithinPerBodyProjectedHull": 0
+                },
+                {
+                  "lod": 2,
+                  "nativeSamples": 2780,
+                  "triangles": 1332,
+                  "uncoveredOutsidePerBodyProjectedHull": 0,
+                  "uncoveredSamples": 36,
+                  "uncoveredWithinPerBodyProjectedHull": 36
+                }
+              ],
+              "sha256": "0960d1057db25b50849533abe815207bc5ed8d688a1f4dbbb5b2850a2c5c26a2",
+              "stickWu": null,
+              "toleranceWu": 0.05,
+              "triangleMetric": "every visible projected triangle area and edges vs native box union expanded by 0.05 WU per axis",
+              "triangles": 11692
+            }
+          ],
+          "authoredClearVolumesPreserved": true,
+          "clearVolumeIntersections": 0,
+          "collisionAuthority": {
+            "bodies": [
+              {
+                "colliderId": "world-site-structure:world_site_ceres_second_measure/payload/crossbeam",
+                "dynamic": true,
+                "primitives": [
+                  {
+                    "hx": 9,
+                    "hz": 55,
+                    "id": "matched-section-0",
+                    "kind": "obb",
+                    "rot": 0,
+                    "x": 0,
+                    "z": 0
+                  },
+                  {
+                    "hx": 12.5,
+                    "hz": 4,
+                    "id": "matched-section-1",
+                    "kind": "obb",
+                    "rot": 0,
+                    "x": -21.5,
+                    "z": -48
+                  },
+                  {
+                    "hx": 12.5,
+                    "hz": 4,
+                    "id": "matched-section-2",
+                    "kind": "obb",
+                    "rot": 0,
+                    "x": -21.5,
+                    "z": 48
+                  },
+                  {
+                    "hx": 12.5,
+                    "hz": 4,
+                    "id": "matched-section-3",
+                    "kind": "obb",
+                    "rot": 0,
+                    "x": 21.5,
+                    "z": -48
+                  },
+                  {
+                    "hx": 12.5,
+                    "hz": 4,
+                    "id": "matched-section-4",
+                    "kind": "obb",
+                    "rot": 0,
+                    "x": 21.5,
+                    "z": 48
+                  }
+                ],
+                "worldRecordId": "world_site_ceres_second_measure/payload/crossbeam"
+              }
+            ],
+            "certificatePart": "crossbeam",
+            "geometrySpace": "asset-local-XZ-WU",
+            "manifestId": "world_site_ceres_second_measure",
+            "origin": [
+              0,
+              0,
+              0
+            ],
+            "placeId": "place_ceres_second_measure_crossbeam",
+            "referenceState": "released",
+            "scale": 2,
+            "stateScope": "one independently owned section; mounted/supported is fixed, released unsupported is dynamic; local geometry unchanged"
+          },
+          "coverageMetric": "all visible triangle vertices to native XZ body union; one-way distance only",
+          "coverageWu": 0.00342,
+          "gapWu": 0.00342,
+          "kind": "release",
+          "maxOutsideTriangleAreaWu2": 0,
+          "outsideTriangles": 0,
+          "overTolerance": false,
+          "path": "assets/ships/release/parts/places/place_ceres_second_measure_crossbeam.glb",
+          "provenance": [
+            {
+              "path": "tools/blender/forge/ceres_second_measure_kit.py",
+              "sha256": "f75874253ca0d1fcfb83fd46b3086359c5911a70e33e2cf4a81f70930ace580d"
+            },
+            {
+              "path": "src/data/ceresShipbreak.js",
+              "sha256": "229f93ef7a3144ff70f14e2fde640b4834ddee530c4fd6b39e0a2736edb4d626"
+            },
+            {
+              "path": "src/data/ceresShipbreakCollision.js",
+              "sha256": "c0e2ca84cc18b64d4b309ae82ef77a342daeae744e96261f309587fe63c9d0c2"
+            },
+            {
+              "path": "src/data/worldSiteAssetBindings.js",
+              "sha256": "4a43f349d7d6bcb972f22e473b2b8fdc49dfa6e7460bf0b4d082f3e92de659d7"
+            },
+            {
+              "path": "src/systems/worldSiteKernel.js",
+              "sha256": "ceae4271cf462aefaaf0d49330a4f0e2c35235acb222d4b578498ab18e88889f"
+            },
+            {
+              "path": "src/systems/worldSiteRuntime.js",
+              "sha256": "748bb3310f6da309b6d9d0beea0971663f283a58ada4c02fa587a86ceb236d11"
+            },
+            {
+              "path": "scripts/model-truth-census.mjs",
+              "sha256": "6624f0fb24f5fb44ee36a57a038cbcff6498660e5959316842d5195b457a6c78"
+            },
+            {
+              "path": "scripts/lib/modelTruthWorldSite.mjs",
+              "sha256": "1a9cf74e6eb8189f5bfdc157c7c0636c24a3fbb82c86a49abfff378daedec1ab"
+            },
+            {
+              "path": "scripts/lib/modelTruthAuthoredCompound.mjs",
+              "sha256": "257127621098edf324bd5b4971142e6b140ae70698a2ab0a0bccd35a7a416c21"
+            },
+            {
+              "path": "src/render/ceresShipbreakVisuals.js",
+              "sha256": "db070754d8bd0b48e6d0e9937bcc2631f2d5b99a56bde97852843db6e5325d22"
+            },
+            {
+              "path": "src/render/partsLibrary.js",
+              "sha256": "d0ada836c6e7b616eeda2622d92d5c45cb4c185fa848e3ef9c8bd4e44b4d0799"
+            },
+            {
+              "path": "assets/ships/parts/parts_manifest.json",
+              "sha256": "e129a95de8355522a4dcd1128a6e9dc004e12b0d31f7f67f22cf8c9963c2c8f2"
+            },
+            {
+              "path": "assets/ships/release/release_manifest.json",
+              "sha256": "ea5d0dc2320113ae2210b8047ee104faeab7ba4c96067026b737254f2b721c1b"
+            },
+            {
+              "path": "assets/ships/render-packages/pilots.json",
+              "sha256": "6f66962fa94856b74af7b555e68dc6c5576cf7be5e3614bdb7e27725c41f28ce"
+            },
+            {
+              "path": "assets/ships/release/render-packages/ceres-second-measure-crossbeam/render-package.json",
+              "sha256": "f9ae5eda197894e92d07853211b23054e8429aaf1634b514d5fb646e277e7561"
+            }
+          ],
+          "reverseMetric": "1 WU grid cell centers in native XZ union vs each LOD full-Y triangle projection; outside per-body projected convex hull is exterior; within may be enclosed hollow or open topology; diagnostic only, not volumetric or bidirectional surface equivalence",
+          "reverseProjectionSamples": [
+            {
+              "lod": 0,
+              "nativeSamples": 2780,
+              "triangles": 7400,
+              "uncoveredOutsidePerBodyProjectedHull": 0,
+              "uncoveredSamples": 0,
+              "uncoveredWithinPerBodyProjectedHull": 0
+            },
+            {
+              "lod": 1,
+              "nativeSamples": 2780,
+              "triangles": 2960,
+              "uncoveredOutsidePerBodyProjectedHull": 0,
+              "uncoveredSamples": 0,
+              "uncoveredWithinPerBodyProjectedHull": 0
+            },
+            {
+              "lod": 2,
+              "nativeSamples": 2780,
+              "triangles": 1332,
+              "uncoveredOutsidePerBodyProjectedHull": 0,
+              "uncoveredSamples": 36,
+              "uncoveredWithinPerBodyProjectedHull": 36
+            }
+          ],
+          "scope": "Only this source/release/package chain was freshly measured. No full-corpus or GPU acceptance claim.",
+          "sha256": "985bac61950a8ec8c1754ad444627e8aa7ffa8a083cee3dedb4cf0a5fbc24187",
+          "sourceCertificateSha256": "efac4c72c4f2a4651ad953ac63cbfc962d6c584d9a385d86d1416d075c1e12ee",
+          "sourceCompoundParity": true,
+          "stickWu": null,
+          "toleranceWu": 0.05,
+          "triangleMetric": "every visible projected triangle area and edges vs native box union expanded by 0.05 WU per axis",
+          "triangles": 11692
+        },
+        "worstSize": null
+      },
+      "drawOffset": [
+        0,
+        0,
+        0
+      ],
+      "drawScale": 2,
       "family": "place",
+      "forwardAxis": "+X",
+      "frozenMesh": false,
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": null,
+        "colliderKind": "world-site-bodies",
+        "dockRadius": null,
+        "entityRadius": 12,
+        "proportions": null,
+        "sizes": null
+      },
       "id": "place_ceres_second_measure_crossbeam",
-      "note": "place_ceres_second_measure_crossbeam: stale or wrong world-site source/release binding provenance",
-      "reasons": [
-        "measure-failed"
+      "lod": {
+        "lod0": true,
+        "lod1": true,
+        "lod2": true,
+        "outlineDeltaWu": {},
+        "overTolerance": false,
+        "toleranceWu": 4.32091
+      },
+      "materials": [
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_Accent",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_Armor",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_BrushedMetal",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_Hull",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_Mechanical",
+          "role": "opaqueHull"
+        }
       ],
-      "status": "red",
+      "measuredProportions": null,
+      "meshHash": null,
+      "meshes": 15,
+      "nodes": 20,
+      "note": "Existing world-site body ownership and forward triangle coverage measured. Reverse projected samples are diagnostic; no filled-volume or bidirectional surface-equivalence claim.",
+      "opening": null,
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "proposedSkin": null,
+      "reasons": [],
+      "shell": {
+        "boundaryEdges": 96,
+        "inwardFaceFraction": 0.34375,
+        "silhouetteRadius": 54.011381,
+        "sliceY": 0
+      },
+      "sockets": [
+        {
+          "name": "SOCKET_Cut_A",
+          "position": [
+            0,
+            0,
+            -27.5
+          ]
+        },
+        {
+          "name": "SOCKET_Cut_B",
+          "position": [
+            0,
+            0,
+            27.5
+          ]
+        },
+        {
+          "name": "SOCKET_Recovery",
+          "position": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "SOCKET_Tow",
+          "position": [
+            0,
+            3,
+            0
+          ]
+        }
+      ],
+      "solid": true,
+      "source": "glb",
+      "status": "green",
       "tasteBudget": null,
-      "url": "places/place_ceres_second_measure_crossbeam.glb"
+      "triangles": 11692,
+      "unmeasuredHitVolumes": [],
+      "url": "assets/ships/release/parts/places/place_ceres_second_measure_crossbeam.glb",
+      "worldSize": [
+        68.006839,
+        12.004761,
+        110
+      ]
     },
     {
+      "bounds": {
+        "center": [
+          0,
+          0.00023,
+          0
+        ],
+        "max": [
+          17.5,
+          2.999818,
+          4.999642
+        ],
+        "min": [
+          -17.5,
+          -2.999359,
+          -4.999642
+        ],
+        "size": [
+          35,
+          5.999177,
+          9.999283
+        ]
+      },
+      "bytes": 229808,
+      "collider": {
+        "coverageWu": 0,
+        "gapWu": 0,
+        "id": null,
+        "kind": "world-site-bodies",
+        "outline": [
+          35.267942,
+          36.38387,
+          0,
+          0,
+          10.34328,
+          9.036643,
+          9.036643,
+          10.34328,
+          0,
+          0,
+          36.38387,
+          35.267942,
+          35.267942,
+          36.384089,
+          0,
+          0,
+          10.34328,
+          9.036643,
+          9.036643,
+          10.34328,
+          0,
+          0,
+          36.384089,
+          35.267942
+        ],
+        "overTolerance": false,
+        "stickWu": null,
+        "throatSealed": false,
+        "toleranceWu": 0.05,
+        "worldSiteEvidence": {
+          "artifacts": [
+            {
+              "clearVolumeIntersections": 0,
+              "coverageMetric": "all visible triangle vertices to native XZ body union; one-way distance only",
+              "coverageWu": 0,
+              "gapWu": 0,
+              "kind": "source",
+              "maxOutsideTriangleAreaWu2": 0,
+              "outsideTriangles": 0,
+              "overTolerance": false,
+              "path": "assets/ships/parts/places/place_ceres_second_measure_keel.glb",
+              "reverseMetric": "1 WU grid cell centers in native XZ union vs each LOD full-Y triangle projection; outside per-body projected convex hull is exterior; within may be enclosed hollow or open topology; diagnostic only, not volumetric or bidirectional surface equivalence",
+              "reverseProjectionSamples": [
+                {
+                  "lod": 0,
+                  "nativeSamples": 1400,
+                  "triangles": 3008,
+                  "uncoveredOutsidePerBodyProjectedHull": 0,
+                  "uncoveredSamples": 0,
+                  "uncoveredWithinPerBodyProjectedHull": 0
+                },
+                {
+                  "lod": 1,
+                  "nativeSamples": 1400,
+                  "triangles": 1202,
+                  "uncoveredOutsidePerBodyProjectedHull": 0,
+                  "uncoveredSamples": 40,
+                  "uncoveredWithinPerBodyProjectedHull": 40
+                },
+                {
+                  "lod": 2,
+                  "nativeSamples": 1400,
+                  "triangles": 540,
+                  "uncoveredOutsidePerBodyProjectedHull": 0,
+                  "uncoveredSamples": 40,
+                  "uncoveredWithinPerBodyProjectedHull": 40
+                }
+              ],
+              "sha256": "9f6c01bfbccd1d3122f7e1b2ced65abf69d662849cfdb1f9bee9a9f948f0c06c",
+              "stickWu": null,
+              "toleranceWu": 0.05,
+              "triangleMetric": "every visible projected triangle area and edges vs native box union expanded by 0.05 WU per axis",
+              "triangles": 4750
+            },
+            {
+              "clearVolumeIntersections": 0,
+              "coverageMetric": "all visible triangle vertices to native XZ body union; one-way distance only",
+              "coverageWu": 0,
+              "gapWu": 0,
+              "kind": "release",
+              "maxOutsideTriangleAreaWu2": 0,
+              "outsideTriangles": 0,
+              "overTolerance": false,
+              "path": "assets/ships/release/parts/places/place_ceres_second_measure_keel.glb",
+              "reverseMetric": "1 WU grid cell centers in native XZ union vs each LOD full-Y triangle projection; outside per-body projected convex hull is exterior; within may be enclosed hollow or open topology; diagnostic only, not volumetric or bidirectional surface equivalence",
+              "reverseProjectionSamples": [
+                {
+                  "lod": 0,
+                  "nativeSamples": 1400,
+                  "triangles": 3008,
+                  "uncoveredOutsidePerBodyProjectedHull": 0,
+                  "uncoveredSamples": 0,
+                  "uncoveredWithinPerBodyProjectedHull": 0
+                },
+                {
+                  "lod": 1,
+                  "nativeSamples": 1400,
+                  "triangles": 1202,
+                  "uncoveredOutsidePerBodyProjectedHull": 0,
+                  "uncoveredSamples": 40,
+                  "uncoveredWithinPerBodyProjectedHull": 40
+                },
+                {
+                  "lod": 2,
+                  "nativeSamples": 1400,
+                  "triangles": 540,
+                  "uncoveredOutsidePerBodyProjectedHull": 0,
+                  "uncoveredSamples": 40,
+                  "uncoveredWithinPerBodyProjectedHull": 40
+                }
+              ],
+              "sha256": "3de8d7312943ee9294d89847637283fb3fab25e6cefd084f9ea75ac564d486b5",
+              "stickWu": null,
+              "toleranceWu": 0.05,
+              "triangleMetric": "every visible projected triangle area and edges vs native box union expanded by 0.05 WU per axis",
+              "triangles": 4750
+            },
+            {
+              "clearVolumeIntersections": 0,
+              "coverageMetric": "all visible triangle vertices to native XZ body union; one-way distance only",
+              "coverageWu": 0,
+              "gapWu": 0,
+              "kind": "package",
+              "maxOutsideTriangleAreaWu2": 0,
+              "outsideTriangles": 0,
+              "overTolerance": false,
+              "path": "assets/ships/release/render-packages/ceres-second-measure-keel/render.glb",
+              "reverseMetric": "1 WU grid cell centers in native XZ union vs each LOD full-Y triangle projection; outside per-body projected convex hull is exterior; within may be enclosed hollow or open topology; diagnostic only, not volumetric or bidirectional surface equivalence",
+              "reverseProjectionSamples": [
+                {
+                  "lod": 0,
+                  "nativeSamples": 1400,
+                  "triangles": 3008,
+                  "uncoveredOutsidePerBodyProjectedHull": 0,
+                  "uncoveredSamples": 0,
+                  "uncoveredWithinPerBodyProjectedHull": 0
+                },
+                {
+                  "lod": 1,
+                  "nativeSamples": 1400,
+                  "triangles": 1202,
+                  "uncoveredOutsidePerBodyProjectedHull": 0,
+                  "uncoveredSamples": 40,
+                  "uncoveredWithinPerBodyProjectedHull": 40
+                },
+                {
+                  "lod": 2,
+                  "nativeSamples": 1400,
+                  "triangles": 540,
+                  "uncoveredOutsidePerBodyProjectedHull": 0,
+                  "uncoveredSamples": 40,
+                  "uncoveredWithinPerBodyProjectedHull": 40
+                }
+              ],
+              "sha256": "f2219d6dd46c6cab31a2307317bc2784cd8f55d7a858e2280e9d53d439b00e36",
+              "stickWu": null,
+              "toleranceWu": 0.05,
+              "triangleMetric": "every visible projected triangle area and edges vs native box union expanded by 0.05 WU per axis",
+              "triangles": 4750
+            }
+          ],
+          "authoredClearVolumesPreserved": true,
+          "clearVolumeIntersections": 0,
+          "collisionAuthority": {
+            "bodies": [
+              {
+                "colliderId": "world-site-structure:world_site_ceres_second_measure/payload/keel",
+                "dynamic": true,
+                "primitives": [
+                  {
+                    "hx": 35,
+                    "hz": 10,
+                    "id": "matched-section-0",
+                    "kind": "obb",
+                    "rot": 0,
+                    "x": 0,
+                    "z": 0
+                  }
+                ],
+                "worldRecordId": "world_site_ceres_second_measure/payload/keel"
+              }
+            ],
+            "certificatePart": "keel",
+            "geometrySpace": "asset-local-XZ-WU",
+            "manifestId": "world_site_ceres_second_measure",
+            "origin": [
+              0,
+              0,
+              0
+            ],
+            "placeId": "place_ceres_second_measure_keel",
+            "referenceState": "released",
+            "scale": 2,
+            "stateScope": "one independently owned section; mounted/supported is fixed, released unsupported is dynamic; local geometry unchanged"
+          },
+          "coverageMetric": "all visible triangle vertices to native XZ body union; one-way distance only",
+          "coverageWu": 0,
+          "gapWu": 0,
+          "kind": "release",
+          "maxOutsideTriangleAreaWu2": 0,
+          "outsideTriangles": 0,
+          "overTolerance": false,
+          "path": "assets/ships/release/parts/places/place_ceres_second_measure_keel.glb",
+          "provenance": [
+            {
+              "path": "tools/blender/forge/ceres_second_measure_kit.py",
+              "sha256": "f75874253ca0d1fcfb83fd46b3086359c5911a70e33e2cf4a81f70930ace580d"
+            },
+            {
+              "path": "src/data/ceresShipbreak.js",
+              "sha256": "229f93ef7a3144ff70f14e2fde640b4834ddee530c4fd6b39e0a2736edb4d626"
+            },
+            {
+              "path": "src/data/ceresShipbreakCollision.js",
+              "sha256": "c0e2ca84cc18b64d4b309ae82ef77a342daeae744e96261f309587fe63c9d0c2"
+            },
+            {
+              "path": "src/data/worldSiteAssetBindings.js",
+              "sha256": "4a43f349d7d6bcb972f22e473b2b8fdc49dfa6e7460bf0b4d082f3e92de659d7"
+            },
+            {
+              "path": "src/systems/worldSiteKernel.js",
+              "sha256": "ceae4271cf462aefaaf0d49330a4f0e2c35235acb222d4b578498ab18e88889f"
+            },
+            {
+              "path": "src/systems/worldSiteRuntime.js",
+              "sha256": "748bb3310f6da309b6d9d0beea0971663f283a58ada4c02fa587a86ceb236d11"
+            },
+            {
+              "path": "scripts/model-truth-census.mjs",
+              "sha256": "6624f0fb24f5fb44ee36a57a038cbcff6498660e5959316842d5195b457a6c78"
+            },
+            {
+              "path": "scripts/lib/modelTruthWorldSite.mjs",
+              "sha256": "1a9cf74e6eb8189f5bfdc157c7c0636c24a3fbb82c86a49abfff378daedec1ab"
+            },
+            {
+              "path": "scripts/lib/modelTruthAuthoredCompound.mjs",
+              "sha256": "257127621098edf324bd5b4971142e6b140ae70698a2ab0a0bccd35a7a416c21"
+            },
+            {
+              "path": "src/render/ceresShipbreakVisuals.js",
+              "sha256": "db070754d8bd0b48e6d0e9937bcc2631f2d5b99a56bde97852843db6e5325d22"
+            },
+            {
+              "path": "src/render/partsLibrary.js",
+              "sha256": "d0ada836c6e7b616eeda2622d92d5c45cb4c185fa848e3ef9c8bd4e44b4d0799"
+            },
+            {
+              "path": "assets/ships/parts/parts_manifest.json",
+              "sha256": "e129a95de8355522a4dcd1128a6e9dc004e12b0d31f7f67f22cf8c9963c2c8f2"
+            },
+            {
+              "path": "assets/ships/release/release_manifest.json",
+              "sha256": "ea5d0dc2320113ae2210b8047ee104faeab7ba4c96067026b737254f2b721c1b"
+            },
+            {
+              "path": "assets/ships/render-packages/pilots.json",
+              "sha256": "6f66962fa94856b74af7b555e68dc6c5576cf7be5e3614bdb7e27725c41f28ce"
+            },
+            {
+              "path": "assets/ships/release/render-packages/ceres-second-measure-keel/render-package.json",
+              "sha256": "2ad1158660e123fbd20dd0a25e45c1ec2f958fbf011a4e377426ca4306cd1222"
+            }
+          ],
+          "reverseMetric": "1 WU grid cell centers in native XZ union vs each LOD full-Y triangle projection; outside per-body projected convex hull is exterior; within may be enclosed hollow or open topology; diagnostic only, not volumetric or bidirectional surface equivalence",
+          "reverseProjectionSamples": [
+            {
+              "lod": 0,
+              "nativeSamples": 1400,
+              "triangles": 3008,
+              "uncoveredOutsidePerBodyProjectedHull": 0,
+              "uncoveredSamples": 0,
+              "uncoveredWithinPerBodyProjectedHull": 0
+            },
+            {
+              "lod": 1,
+              "nativeSamples": 1400,
+              "triangles": 1202,
+              "uncoveredOutsidePerBodyProjectedHull": 0,
+              "uncoveredSamples": 40,
+              "uncoveredWithinPerBodyProjectedHull": 40
+            },
+            {
+              "lod": 2,
+              "nativeSamples": 1400,
+              "triangles": 540,
+              "uncoveredOutsidePerBodyProjectedHull": 0,
+              "uncoveredSamples": 40,
+              "uncoveredWithinPerBodyProjectedHull": 40
+            }
+          ],
+          "scope": "Only this source/release/package chain was freshly measured. No full-corpus or GPU acceptance claim.",
+          "sha256": "3de8d7312943ee9294d89847637283fb3fab25e6cefd084f9ea75ac564d486b5",
+          "sourceCertificateSha256": "1517bd9539b25bcd8dabc3ecb1022e8608d4d2de708572b13fc2af8c466c08bf",
+          "sourceCompoundParity": true,
+          "stickWu": null,
+          "toleranceWu": 0.05,
+          "triangleMetric": "every visible projected triangle area and edges vs native box union expanded by 0.05 WU per axis",
+          "triangles": 4750
+        },
+        "worstSize": null
+      },
+      "drawOffset": [
+        0,
+        0,
+        0
+      ],
+      "drawScale": 2,
       "family": "place",
+      "forwardAxis": "+X",
+      "frozenMesh": false,
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": null,
+        "colliderKind": "world-site-bodies",
+        "dockRadius": null,
+        "entityRadius": 12,
+        "proportions": null,
+        "sizes": null
+      },
       "id": "place_ceres_second_measure_keel",
-      "note": "place_ceres_second_measure_keel: stale or wrong world-site source/release binding provenance",
-      "reasons": [
-        "measure-failed"
+      "lod": {
+        "lod0": true,
+        "lod1": true,
+        "lod2": true,
+        "outlineDeltaWu": {},
+        "overTolerance": false,
+        "toleranceWu": 4
+      },
+      "materials": [
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_Accent",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_Armor",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_BrushedMetal",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_Hull",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_Mechanical",
+          "role": "opaqueHull"
+        }
       ],
-      "status": "red",
+      "measuredProportions": null,
+      "meshHash": null,
+      "meshes": 15,
+      "nodes": 20,
+      "note": "Existing world-site body ownership and forward triangle coverage measured. Reverse projected samples are diagnostic; no filled-volume or bidirectional surface-equivalence claim.",
+      "opening": null,
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "proposedSkin": null,
+      "reasons": [],
+      "shell": {
+        "boundaryEdges": 0,
+        "inwardFaceFraction": 0.15675,
+        "silhouetteRadius": 36.384089,
+        "sliceY": 0
+      },
+      "sockets": [
+        {
+          "name": "SOCKET_Cut_A",
+          "position": [
+            -17.5,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "SOCKET_Cut_B",
+          "position": [
+            17.5,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "SOCKET_Recovery",
+          "position": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "SOCKET_Tow",
+          "position": [
+            0,
+            3,
+            0
+          ]
+        }
+      ],
+      "solid": true,
+      "source": "glb",
+      "status": "green",
       "tasteBudget": null,
-      "url": "places/place_ceres_second_measure_keel.glb"
+      "triangles": 4750,
+      "unmeasuredHitVolumes": [],
+      "url": "assets/ships/release/parts/places/place_ceres_second_measure_keel.glb",
+      "worldSize": [
+        70,
+        11.998355,
+        19.998566
+      ]
     },
     {
-      "family": "place",
-      "id": "place_ceres_second_measure_long_plate",
-      "note": "place_ceres_second_measure_long_plate: stale or wrong world-site source/release binding provenance",
-      "reasons": [
-        "measure-failed"
+      "bounds": {
+        "center": [
+          0,
+          -0.000226,
+          0
+        ],
+        "max": [
+          17.00171,
+          2.500793,
+          27.5
+        ],
+        "min": [
+          -17.00171,
+          -2.501246,
+          -27.5
+        ],
+        "size": [
+          34.00342,
+          5.00204,
+          55
+        ]
+      },
+      "bytes": 366992,
+      "collider": {
+        "coverageWu": 0.00342,
+        "gapWu": 0.00342,
+        "id": null,
+        "kind": "world-site-bodies",
+        "outline": [
+          7.261839,
+          9.52831,
+          0,
+          0,
+          33.558534,
+          55.716968,
+          55.716968,
+          33.558534,
+          0,
+          0,
+          9.52831,
+          7.261839,
+          7.261839,
+          9.52831,
+          0,
+          0,
+          33.558534,
+          55.716968,
+          55.716968,
+          33.558534,
+          0,
+          0,
+          9.52831,
+          7.261839
+        ],
+        "overTolerance": false,
+        "stickWu": null,
+        "throatSealed": false,
+        "toleranceWu": 0.05,
+        "worldSiteEvidence": {
+          "artifacts": [
+            {
+              "clearVolumeIntersections": 0,
+              "coverageMetric": "all visible triangle vertices to native XZ body union; one-way distance only",
+              "coverageWu": 0,
+              "gapWu": 0,
+              "kind": "source",
+              "maxOutsideTriangleAreaWu2": 0,
+              "outsideTriangles": 0,
+              "overTolerance": false,
+              "path": "assets/ships/parts/places/place_ceres_second_measure_long_plate.glb",
+              "reverseMetric": "1 WU grid cell centers in native XZ union vs each LOD full-Y triangle projection; outside per-body projected convex hull is exterior; within may be enclosed hollow or open topology; diagnostic only, not volumetric or bidirectional surface equivalence",
+              "reverseProjectionSamples": [
+                {
+                  "lod": 0,
+                  "nativeSamples": 2780,
+                  "triangles": 8716,
+                  "uncoveredOutsidePerBodyProjectedHull": 0,
+                  "uncoveredSamples": 0,
+                  "uncoveredWithinPerBodyProjectedHull": 0
+                },
+                {
+                  "lod": 1,
+                  "nativeSamples": 2780,
+                  "triangles": 3486,
+                  "uncoveredOutsidePerBodyProjectedHull": 0,
+                  "uncoveredSamples": 0,
+                  "uncoveredWithinPerBodyProjectedHull": 0
+                },
+                {
+                  "lod": 2,
+                  "nativeSamples": 2780,
+                  "triangles": 1568,
+                  "uncoveredOutsidePerBodyProjectedHull": 0,
+                  "uncoveredSamples": 36,
+                  "uncoveredWithinPerBodyProjectedHull": 36
+                }
+              ],
+              "sha256": "bd4fa5b24f23e60d125d6e6d2631b6e46dfa66726d496831e7e97d3d88183771",
+              "stickWu": null,
+              "toleranceWu": 0.05,
+              "triangleMetric": "every visible projected triangle area and edges vs native box union expanded by 0.05 WU per axis",
+              "triangles": 13770
+            },
+            {
+              "clearVolumeIntersections": 0,
+              "coverageMetric": "all visible triangle vertices to native XZ body union; one-way distance only",
+              "coverageWu": 0.00342,
+              "gapWu": 0.00342,
+              "kind": "release",
+              "maxOutsideTriangleAreaWu2": 0,
+              "outsideTriangles": 0,
+              "overTolerance": false,
+              "path": "assets/ships/release/parts/places/place_ceres_second_measure_long_plate.glb",
+              "reverseMetric": "1 WU grid cell centers in native XZ union vs each LOD full-Y triangle projection; outside per-body projected convex hull is exterior; within may be enclosed hollow or open topology; diagnostic only, not volumetric or bidirectional surface equivalence",
+              "reverseProjectionSamples": [
+                {
+                  "lod": 0,
+                  "nativeSamples": 2780,
+                  "triangles": 8716,
+                  "uncoveredOutsidePerBodyProjectedHull": 0,
+                  "uncoveredSamples": 0,
+                  "uncoveredWithinPerBodyProjectedHull": 0
+                },
+                {
+                  "lod": 1,
+                  "nativeSamples": 2780,
+                  "triangles": 3486,
+                  "uncoveredOutsidePerBodyProjectedHull": 0,
+                  "uncoveredSamples": 0,
+                  "uncoveredWithinPerBodyProjectedHull": 0
+                },
+                {
+                  "lod": 2,
+                  "nativeSamples": 2780,
+                  "triangles": 1568,
+                  "uncoveredOutsidePerBodyProjectedHull": 0,
+                  "uncoveredSamples": 36,
+                  "uncoveredWithinPerBodyProjectedHull": 36
+                }
+              ],
+              "sha256": "29625dac9588d3d9e44f8b88c46cd2fb679d0e3cb492ddafd4d3199562ebc61b",
+              "stickWu": null,
+              "toleranceWu": 0.05,
+              "triangleMetric": "every visible projected triangle area and edges vs native box union expanded by 0.05 WU per axis",
+              "triangles": 13770
+            },
+            {
+              "clearVolumeIntersections": 0,
+              "coverageMetric": "all visible triangle vertices to native XZ body union; one-way distance only",
+              "coverageWu": 0.00342,
+              "gapWu": 0.00342,
+              "kind": "package",
+              "maxOutsideTriangleAreaWu2": 0,
+              "outsideTriangles": 0,
+              "overTolerance": false,
+              "path": "assets/ships/release/render-packages/ceres-second-measure-long-plate/render.glb",
+              "reverseMetric": "1 WU grid cell centers in native XZ union vs each LOD full-Y triangle projection; outside per-body projected convex hull is exterior; within may be enclosed hollow or open topology; diagnostic only, not volumetric or bidirectional surface equivalence",
+              "reverseProjectionSamples": [
+                {
+                  "lod": 0,
+                  "nativeSamples": 2780,
+                  "triangles": 8716,
+                  "uncoveredOutsidePerBodyProjectedHull": 0,
+                  "uncoveredSamples": 0,
+                  "uncoveredWithinPerBodyProjectedHull": 0
+                },
+                {
+                  "lod": 1,
+                  "nativeSamples": 2780,
+                  "triangles": 3486,
+                  "uncoveredOutsidePerBodyProjectedHull": 0,
+                  "uncoveredSamples": 0,
+                  "uncoveredWithinPerBodyProjectedHull": 0
+                },
+                {
+                  "lod": 2,
+                  "nativeSamples": 2780,
+                  "triangles": 1568,
+                  "uncoveredOutsidePerBodyProjectedHull": 0,
+                  "uncoveredSamples": 36,
+                  "uncoveredWithinPerBodyProjectedHull": 36
+                }
+              ],
+              "sha256": "72e56bd334b11bae5a3dabb8b8d4b1f08d4117ede1498f764172f033c6be1e74",
+              "stickWu": null,
+              "toleranceWu": 0.05,
+              "triangleMetric": "every visible projected triangle area and edges vs native box union expanded by 0.05 WU per axis",
+              "triangles": 13770
+            }
+          ],
+          "authoredClearVolumesPreserved": true,
+          "clearVolumeIntersections": 0,
+          "collisionAuthority": {
+            "bodies": [
+              {
+                "colliderId": "world-site-structure:world_site_ceres_second_measure/payload/long_plate",
+                "dynamic": true,
+                "primitives": [
+                  {
+                    "hx": 9,
+                    "hz": 55,
+                    "id": "matched-section-0",
+                    "kind": "obb",
+                    "rot": 0,
+                    "x": 0,
+                    "z": 0
+                  },
+                  {
+                    "hx": 12.5,
+                    "hz": 4,
+                    "id": "matched-section-1",
+                    "kind": "obb",
+                    "rot": 0,
+                    "x": -21.5,
+                    "z": -48
+                  },
+                  {
+                    "hx": 12.5,
+                    "hz": 4,
+                    "id": "matched-section-2",
+                    "kind": "obb",
+                    "rot": 0,
+                    "x": -21.5,
+                    "z": 48
+                  },
+                  {
+                    "hx": 12.5,
+                    "hz": 4,
+                    "id": "matched-section-3",
+                    "kind": "obb",
+                    "rot": 0,
+                    "x": 21.5,
+                    "z": -48
+                  },
+                  {
+                    "hx": 12.5,
+                    "hz": 4,
+                    "id": "matched-section-4",
+                    "kind": "obb",
+                    "rot": 0,
+                    "x": 21.5,
+                    "z": 48
+                  }
+                ],
+                "worldRecordId": "world_site_ceres_second_measure/payload/long_plate"
+              }
+            ],
+            "certificatePart": "long_plate",
+            "geometrySpace": "asset-local-XZ-WU",
+            "manifestId": "world_site_ceres_second_measure",
+            "origin": [
+              0,
+              0,
+              0
+            ],
+            "placeId": "place_ceres_second_measure_long_plate",
+            "referenceState": "released",
+            "scale": 2,
+            "stateScope": "one independently owned section; mounted/supported is fixed, released unsupported is dynamic; local geometry unchanged"
+          },
+          "coverageMetric": "all visible triangle vertices to native XZ body union; one-way distance only",
+          "coverageWu": 0.00342,
+          "gapWu": 0.00342,
+          "kind": "release",
+          "maxOutsideTriangleAreaWu2": 0,
+          "outsideTriangles": 0,
+          "overTolerance": false,
+          "path": "assets/ships/release/parts/places/place_ceres_second_measure_long_plate.glb",
+          "provenance": [
+            {
+              "path": "tools/blender/forge/ceres_second_measure_kit.py",
+              "sha256": "f75874253ca0d1fcfb83fd46b3086359c5911a70e33e2cf4a81f70930ace580d"
+            },
+            {
+              "path": "src/data/ceresShipbreak.js",
+              "sha256": "229f93ef7a3144ff70f14e2fde640b4834ddee530c4fd6b39e0a2736edb4d626"
+            },
+            {
+              "path": "src/data/ceresShipbreakCollision.js",
+              "sha256": "c0e2ca84cc18b64d4b309ae82ef77a342daeae744e96261f309587fe63c9d0c2"
+            },
+            {
+              "path": "src/data/worldSiteAssetBindings.js",
+              "sha256": "4a43f349d7d6bcb972f22e473b2b8fdc49dfa6e7460bf0b4d082f3e92de659d7"
+            },
+            {
+              "path": "src/systems/worldSiteKernel.js",
+              "sha256": "ceae4271cf462aefaaf0d49330a4f0e2c35235acb222d4b578498ab18e88889f"
+            },
+            {
+              "path": "src/systems/worldSiteRuntime.js",
+              "sha256": "748bb3310f6da309b6d9d0beea0971663f283a58ada4c02fa587a86ceb236d11"
+            },
+            {
+              "path": "scripts/model-truth-census.mjs",
+              "sha256": "6624f0fb24f5fb44ee36a57a038cbcff6498660e5959316842d5195b457a6c78"
+            },
+            {
+              "path": "scripts/lib/modelTruthWorldSite.mjs",
+              "sha256": "1a9cf74e6eb8189f5bfdc157c7c0636c24a3fbb82c86a49abfff378daedec1ab"
+            },
+            {
+              "path": "scripts/lib/modelTruthAuthoredCompound.mjs",
+              "sha256": "257127621098edf324bd5b4971142e6b140ae70698a2ab0a0bccd35a7a416c21"
+            },
+            {
+              "path": "src/render/ceresShipbreakVisuals.js",
+              "sha256": "db070754d8bd0b48e6d0e9937bcc2631f2d5b99a56bde97852843db6e5325d22"
+            },
+            {
+              "path": "src/render/partsLibrary.js",
+              "sha256": "d0ada836c6e7b616eeda2622d92d5c45cb4c185fa848e3ef9c8bd4e44b4d0799"
+            },
+            {
+              "path": "assets/ships/parts/parts_manifest.json",
+              "sha256": "e129a95de8355522a4dcd1128a6e9dc004e12b0d31f7f67f22cf8c9963c2c8f2"
+            },
+            {
+              "path": "assets/ships/release/release_manifest.json",
+              "sha256": "ea5d0dc2320113ae2210b8047ee104faeab7ba4c96067026b737254f2b721c1b"
+            },
+            {
+              "path": "assets/ships/render-packages/pilots.json",
+              "sha256": "6f66962fa94856b74af7b555e68dc6c5576cf7be5e3614bdb7e27725c41f28ce"
+            },
+            {
+              "path": "assets/ships/release/render-packages/ceres-second-measure-long-plate/render-package.json",
+              "sha256": "f264014627ac9eb3f962286a379355e4f07d01d42f741f2f2217f64ccd97a940"
+            }
+          ],
+          "reverseMetric": "1 WU grid cell centers in native XZ union vs each LOD full-Y triangle projection; outside per-body projected convex hull is exterior; within may be enclosed hollow or open topology; diagnostic only, not volumetric or bidirectional surface equivalence",
+          "reverseProjectionSamples": [
+            {
+              "lod": 0,
+              "nativeSamples": 2780,
+              "triangles": 8716,
+              "uncoveredOutsidePerBodyProjectedHull": 0,
+              "uncoveredSamples": 0,
+              "uncoveredWithinPerBodyProjectedHull": 0
+            },
+            {
+              "lod": 1,
+              "nativeSamples": 2780,
+              "triangles": 3486,
+              "uncoveredOutsidePerBodyProjectedHull": 0,
+              "uncoveredSamples": 0,
+              "uncoveredWithinPerBodyProjectedHull": 0
+            },
+            {
+              "lod": 2,
+              "nativeSamples": 2780,
+              "triangles": 1568,
+              "uncoveredOutsidePerBodyProjectedHull": 0,
+              "uncoveredSamples": 36,
+              "uncoveredWithinPerBodyProjectedHull": 36
+            }
+          ],
+          "scope": "Only this source/release/package chain was freshly measured. No full-corpus or GPU acceptance claim.",
+          "sha256": "29625dac9588d3d9e44f8b88c46cd2fb679d0e3cb492ddafd4d3199562ebc61b",
+          "sourceCertificateSha256": "d8404a8d37c715612ba65229b4647b5917f572da513ff836c64fc36f014a0c3d",
+          "sourceCompoundParity": true,
+          "stickWu": null,
+          "toleranceWu": 0.05,
+          "triangleMetric": "every visible projected triangle area and edges vs native box union expanded by 0.05 WU per axis",
+          "triangles": 13770
+        },
+        "worstSize": null
+      },
+      "drawOffset": [
+        0,
+        0,
+        0
       ],
-      "status": "red",
+      "drawScale": 2,
+      "family": "place",
+      "forwardAxis": "+X",
+      "frozenMesh": false,
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": null,
+        "colliderKind": "world-site-bodies",
+        "dockRadius": null,
+        "entityRadius": 12,
+        "proportions": null,
+        "sizes": null
+      },
+      "id": "place_ceres_second_measure_long_plate",
+      "lod": {
+        "lod0": true,
+        "lod1": true,
+        "lod2": true,
+        "outlineDeltaWu": {},
+        "overTolerance": false,
+        "toleranceWu": 4.457357
+      },
+      "materials": [
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_Accent",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_Armor",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_BrushedMetal",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_Hull",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_Mechanical",
+          "role": "opaqueHull"
+        }
+      ],
+      "measuredProportions": null,
+      "meshHash": null,
+      "meshes": 15,
+      "nodes": 20,
+      "note": "Existing world-site body ownership and forward triangle coverage measured. Reverse projected samples are diagnostic; no filled-volume or bidirectional surface-equivalence claim.",
+      "opening": null,
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "proposedSkin": null,
+      "reasons": [],
+      "shell": {
+        "boundaryEdges": 96,
+        "inwardFaceFraction": 0.35,
+        "silhouetteRadius": 55.716968,
+        "sliceY": 0
+      },
+      "sockets": [
+        {
+          "name": "SOCKET_Cut_A",
+          "position": [
+            0,
+            0,
+            -27.5
+          ]
+        },
+        {
+          "name": "SOCKET_Cut_B",
+          "position": [
+            0,
+            0,
+            27.5
+          ]
+        },
+        {
+          "name": "SOCKET_Recovery",
+          "position": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "SOCKET_Tow",
+          "position": [
+            0,
+            2.5,
+            0
+          ]
+        }
+      ],
+      "solid": true,
+      "source": "glb",
+      "status": "green",
       "tasteBudget": null,
-      "url": "places/place_ceres_second_measure_long_plate.glb"
+      "triangles": 13770,
+      "unmeasuredHitVolumes": [],
+      "url": "assets/ships/release/parts/places/place_ceres_second_measure_long_plate.glb",
+      "worldSize": [
+        68.006839,
+        10.00408,
+        110
+      ]
     },
     {
       "bounds": {
@@ -41885,26 +43897,26 @@
       "bounds": {
         "center": [
           0.275,
-          3.777362,
+          3.777409,
           0
         ],
         "max": [
           14.35,
           7.505396,
-          4.200002
+          4.200199
         ],
         "min": [
           -13.8,
-          0.049328,
-          -4.200002
+          0.049422,
+          -4.200199
         ],
         "size": [
           28.150001,
-          7.456069,
-          8.400003
+          7.455974,
+          8.400398
         ]
       },
-      "bytes": 300984,
+      "bytes": 265844,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -41912,28 +43924,28 @@
         "kind": "proxy",
         "outline": [
           14.189716,
-          7.114533,
-          7.611586,
-          5.301824,
+          7.037298,
+          7.632797,
+          5.375138,
           0,
-          1.678621,
+          1.758135,
           0,
           0,
-          5.110324,
-          7.157457,
-          6.488556,
+          5.119302,
+          7.178733,
+          6.542032,
           14.109529,
           14.109529,
-          6.488556,
-          7.157457,
-          5.110324,
+          6.542032,
+          7.178733,
+          5.119302,
           0,
           0,
-          1.716124,
+          1.758135,
           0,
-          5.301824,
-          7.611586,
-          7.114533,
+          5.375138,
+          7.632797,
+          7.113741,
           14.189716
         ],
         "overTolerance": false,
@@ -42035,7 +44047,7 @@
       "opening": null,
       "pivot": [
         0.275,
-        3.777362,
+        3.777409,
         0
       ],
       "proposedSkin": {
@@ -42058,8 +44070,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.31941,
-            "bz": -0.132304,
+            "bx": -0.315842,
+            "bz": -0.130826,
             "id": "arm-1",
             "kind": "capsule",
             "r": 0.0225
@@ -42067,8 +44079,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.294,
-            "bz": -0.225594,
+            "bx": -0.294842,
+            "bz": -0.22624,
             "id": "arm-2",
             "kind": "capsule",
             "r": 0.0225
@@ -42076,8 +44088,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.15529,
-            "bz": -0.202377,
+            "bx": -0.157521,
+            "bz": -0.205286,
             "id": "arm-3",
             "kind": "capsule",
             "r": 0.0225
@@ -42085,8 +44097,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.00965,
-            "bz": -0.073299,
+            "bx": -0.010169,
+            "bz": -0.07724,
             "id": "arm-5",
             "kind": "capsule",
             "r": 0.0225
@@ -42094,8 +44106,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.149461,
-            "bz": -0.194781,
+            "bx": 0.149734,
+            "bz": -0.195137,
             "id": "arm-8",
             "kind": "capsule",
             "r": 0.0225
@@ -42103,8 +44115,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.275986,
-            "bz": -0.211772,
+            "bx": 0.27683,
+            "bz": -0.212419,
             "id": "arm-9",
             "kind": "capsule",
             "r": 0.0225
@@ -42112,8 +44124,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.290493,
-            "bz": -0.120326,
+            "bx": 0.292964,
+            "bz": -0.12135,
             "id": "arm-10",
             "kind": "capsule",
             "r": 0.0225
@@ -42139,8 +44151,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.290493,
-            "bz": 0.120326,
+            "bx": 0.292964,
+            "bz": 0.12135,
             "id": "arm-13",
             "kind": "capsule",
             "r": 0.0225
@@ -42148,8 +44160,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.275986,
-            "bz": 0.211772,
+            "bx": 0.27683,
+            "bz": 0.212419,
             "id": "arm-14",
             "kind": "capsule",
             "r": 0.0225
@@ -42157,8 +44169,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.149461,
-            "bz": 0.194781,
+            "bx": 0.149734,
+            "bz": 0.195137,
             "id": "arm-15",
             "kind": "capsule",
             "r": 0.0225
@@ -42166,8 +44178,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.009895,
-            "bz": 0.075158,
+            "bx": -0.010169,
+            "bz": 0.07724,
             "id": "arm-18",
             "kind": "capsule",
             "r": 0.0225
@@ -42175,8 +44187,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.15529,
-            "bz": 0.202377,
+            "bx": -0.157521,
+            "bz": 0.205286,
             "id": "arm-20",
             "kind": "capsule",
             "r": 0.0225
@@ -42184,8 +44196,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.294,
-            "bz": 0.225594,
+            "bx": -0.294842,
+            "bz": 0.22624,
             "id": "arm-21",
             "kind": "capsule",
             "r": 0.0225
@@ -42193,8 +44205,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.31941,
-            "bz": 0.132304,
+            "bx": -0.319373,
+            "bz": 0.132289,
             "id": "arm-22",
             "kind": "capsule",
             "r": 0.0225
@@ -42216,10 +44228,10 @@
         "legacy-texture-role"
       ],
       "shell": {
-        "boundaryEdges": 225,
-        "inwardFaceFraction": 0.3965,
+        "boundaryEdges": 1609,
+        "inwardFaceFraction": 0.366,
         "silhouetteRadius": 14.189716,
-        "sliceY": 0.049328
+        "sliceY": 0.049422
       },
       "sockets": [
         {
@@ -42243,13 +44255,13 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 7793,
+      "triangles": 4799,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_conveyor_truss.glb",
       "worldSize": [
         28.150001,
-        7.456069,
-        8.400003
+        7.455974,
+        8.400398
       ]
     },
     {
@@ -57122,15 +59134,15 @@
           4.595002
         ]
       },
-      "bytes": 357984,
+      "bytes": 338528,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
         "id": "skin:place_transfer_arm",
         "kind": "proxy",
         "outline": [
-          10.821187,
-          7.265224,
+          10.830487,
+          7.803156,
           0,
           0,
           0,
@@ -57151,8 +59163,8 @@
           0,
           0,
           0,
-          7.265224,
-          10.821187
+          7.803156,
+          10.830486
         ],
         "overTolerance": false,
         "stickWu": 0,
@@ -57291,50 +59303,50 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.598507,
-            "bz": -0.078795,
+            "bx": -0.599008,
+            "bz": -0.078861,
             "id": "arm-0",
             "kind": "capsule",
-            "r": 0.088278
+            "r": 0.088354
           },
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.37919,
-            "bz": -0.157066,
+            "bx": -0.406197,
+            "bz": -0.168252,
             "id": "arm-1",
             "kind": "capsule",
-            "r": 0.059269
+            "r": 0.063657
           },
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.37919,
-            "bz": 0.157066,
+            "bx": -0.406197,
+            "bz": 0.168252,
             "id": "arm-22",
             "kind": "capsule",
-            "r": 0.059269
+            "r": 0.063657
           },
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.598507,
-            "bz": 0.078795,
+            "bx": -0.599008,
+            "bz": 0.078861,
             "id": "arm-23",
             "kind": "capsule",
-            "r": 0.088278
+            "r": 0.088354
           }
         ],
-        "silhouetteRadius": 10.821187,
+        "silhouetteRadius": 10.830487,
         "toleranceWu": 2
       },
       "reasons": [
         "legacy-texture-role"
       ],
       "shell": {
-        "boundaryEdges": 282,
-        "inwardFaceFraction": 0.423,
-        "silhouetteRadius": 10.821187,
+        "boundaryEdges": 778,
+        "inwardFaceFraction": 0.43,
+        "silhouetteRadius": 10.830487,
         "sliceY": 0
       },
       "sockets": [
@@ -57359,7 +59371,7 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 9446,
+      "triangles": 7398,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_transfer_arm.glb",
       "worldSize": [
@@ -76015,50 +78027,50 @@
         "max": [
           6.675,
           7.996285,
-          3.650273
+          3.650413
         ],
         "min": [
           -6.675,
           -4.220424,
-          -3.650273
+          -3.650413
         ],
         "size": [
           13.35,
           12.216709,
-          7.300547
+          7.300825
         ]
       },
-      "bytes": 680580,
+      "bytes": 622876,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
         "id": "skin:place_container_rack",
         "kind": "proxy",
         "outline": [
-          6.688211,
-          6.527377,
-          6.671658,
-          4.274983,
-          3.72165,
+          6.689811,
+          6.564536,
+          6.757734,
+          4.917124,
+          4.037322,
           3.540717,
           3.540717,
-          3.72165,
-          4.274983,
-          6.671658,
-          6.527377,
-          6.688211,
-          6.688197,
-          6.527377,
-          6.671658,
-          4.274983,
-          3.72165,
-          3.124848,
-          3.124848,
-          3.72165,
-          4.274983,
-          6.671658,
-          6.527377,
-          6.688197
+          4.037322,
+          4.917124,
+          6.757734,
+          6.564536,
+          6.689811,
+          6.68983,
+          6.564536,
+          6.757734,
+          4.342294,
+          4.037322,
+          3.239322,
+          3.239322,
+          4.037322,
+          4.274793,
+          6.757734,
+          6.564536,
+          6.68983
         ],
         "overTolerance": false,
         "stickWu": 0,
@@ -76221,8 +78233,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.402044,
-            "bz": -0.05293,
+            "bx": -0.402143,
+            "bz": -0.052943,
             "id": "arm-0",
             "kind": "capsule",
             "r": 0.028125
@@ -76230,8 +78242,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.365358,
-            "bz": -0.151336,
+            "bx": -0.367504,
+            "bz": -0.152225,
             "id": "arm-1",
             "kind": "capsule",
             "r": 0.028125
@@ -76239,8 +78251,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.320894,
-            "bz": -0.246231,
+            "bx": -0.325163,
+            "bz": -0.249506,
             "id": "arm-2",
             "kind": "capsule",
             "r": 0.028125
@@ -76248,8 +78260,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.155043,
-            "bz": -0.202056,
+            "bx": -0.179475,
+            "bz": -0.233897,
             "id": "arm-3",
             "kind": "capsule",
             "r": 0.028125
@@ -76257,8 +78269,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.08423,
-            "bz": -0.203349,
+            "bx": -0.09178,
+            "bz": -0.221576,
             "id": "arm-4",
             "kind": "capsule",
             "r": 0.028125
@@ -76284,8 +78296,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.08423,
-            "bz": -0.203349,
+            "bx": 0.09178,
+            "bz": -0.221576,
             "id": "arm-7",
             "kind": "capsule",
             "r": 0.028125
@@ -76293,8 +78305,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.155043,
-            "bz": -0.202056,
+            "bx": 0.179475,
+            "bz": -0.233897,
             "id": "arm-8",
             "kind": "capsule",
             "r": 0.028125
@@ -76302,8 +78314,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.320894,
-            "bz": -0.246231,
+            "bx": 0.325163,
+            "bz": -0.249506,
             "id": "arm-9",
             "kind": "capsule",
             "r": 0.028125
@@ -76311,8 +78323,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.365358,
-            "bz": -0.151336,
+            "bx": 0.367504,
+            "bz": -0.152225,
             "id": "arm-10",
             "kind": "capsule",
             "r": 0.028125
@@ -76320,8 +78332,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.402044,
-            "bz": -0.05293,
+            "bx": 0.402143,
+            "bz": -0.052943,
             "id": "arm-11",
             "kind": "capsule",
             "r": 0.028125
@@ -76329,8 +78341,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.402043,
-            "bz": 0.05293,
+            "bx": 0.402144,
+            "bz": 0.052943,
             "id": "arm-12",
             "kind": "capsule",
             "r": 0.028125
@@ -76338,8 +78350,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.365358,
-            "bz": 0.151336,
+            "bx": 0.367504,
+            "bz": 0.152225,
             "id": "arm-13",
             "kind": "capsule",
             "r": 0.028125
@@ -76347,8 +78359,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.320894,
-            "bz": 0.246231,
+            "bx": 0.325163,
+            "bz": 0.249506,
             "id": "arm-14",
             "kind": "capsule",
             "r": 0.028125
@@ -76356,8 +78368,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.155043,
-            "bz": 0.202056,
+            "bx": 0.157604,
+            "bz": 0.205394,
             "id": "arm-15",
             "kind": "capsule",
             "r": 0.028125
@@ -76365,8 +78377,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.08423,
-            "bz": 0.203349,
+            "bx": 0.09178,
+            "bz": 0.221576,
             "id": "arm-16",
             "kind": "capsule",
             "r": 0.028125
@@ -76374,8 +78386,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.023861,
-            "bz": 0.181239,
+            "bx": 0.024794,
+            "bz": 0.188332,
             "id": "arm-17",
             "kind": "capsule",
             "r": 0.028125
@@ -76383,8 +78395,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.023861,
-            "bz": 0.181239,
+            "bx": -0.024794,
+            "bz": 0.188332,
             "id": "arm-18",
             "kind": "capsule",
             "r": 0.028125
@@ -76392,8 +78404,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.08423,
-            "bz": 0.203349,
+            "bx": -0.09178,
+            "bz": 0.221576,
             "id": "arm-19",
             "kind": "capsule",
             "r": 0.028125
@@ -76401,8 +78413,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.155043,
-            "bz": 0.202056,
+            "bx": -0.155036,
+            "bz": 0.202047,
             "id": "arm-20",
             "kind": "capsule",
             "r": 0.028125
@@ -76410,8 +78422,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.320894,
-            "bz": 0.246231,
+            "bx": -0.325163,
+            "bz": 0.249506,
             "id": "arm-21",
             "kind": "capsule",
             "r": 0.028125
@@ -76419,8 +78431,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.365358,
-            "bz": 0.151336,
+            "bx": -0.367504,
+            "bz": 0.152225,
             "id": "arm-22",
             "kind": "capsule",
             "r": 0.028125
@@ -76428,23 +78440,23 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.402043,
-            "bz": 0.05293,
+            "bx": -0.402144,
+            "bz": 0.052943,
             "id": "arm-23",
             "kind": "capsule",
             "r": 0.028125
           }
         ],
-        "silhouetteRadius": 6.688211,
+        "silhouetteRadius": 6.757734,
         "toleranceWu": 2
       },
       "reasons": [
         "legacy-texture-role"
       ],
       "shell": {
-        "boundaryEdges": 1111,
-        "inwardFaceFraction": 0.2595,
-        "silhouetteRadius": 6.688211,
+        "boundaryEdges": 1423,
+        "inwardFaceFraction": 0.40325,
+        "silhouetteRadius": 6.757734,
         "sliceY": 0
       },
       "sockets": [
@@ -76469,13 +78481,13 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 25658,
+      "triangles": 21968,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_container_rack.glb",
       "worldSize": [
         13.35,
         12.216709,
-        7.300547
+        7.300825
       ]
     },
     {
