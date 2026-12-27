@@ -126,8 +126,8 @@ ${P} .sf-runover__quiet:is(:hover,:focus-visible) { color:#ffcf5c; }
 }
 /* The lift already shows where the last hit landed. */
 @media (max-height:640px) and (min-width:761px) {
-  ${P} .sf-runover__row:first-child .sf-runover__detail:not(.sf-runover__answer) { display:none !important; }
-  ${P}:has(> .sf-runover__flight) .sf-runover__row:nth-child(n+2) { display:none; }
+  ${P} .sf-runover__rows:first-child > .sf-runover__row:first-child .sf-runover__detail:not(.sf-runover__answer) { display:none !important; }
+  ${P}:has(> .sf-runover__flight) .sf-runover__rows:first-child > .sf-runover__row:nth-child(n+2) { display:none; }
 }
 @media (max-width:760px) {
   ${P} { --sheet:92vw; left:4vw; text-shadow:0 1px 4px black; }
