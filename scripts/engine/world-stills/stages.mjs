@@ -15,6 +15,7 @@ import { makeEnemySpawnSpec } from '../../../src/systems/enemySpawnSpec.js';
 import { queuePhysicsImpulse } from '../../../src/core/physicsAuthority.js';
 import { stampPlayerThrow } from '../../../src/systems/collisionConsequences.js';
 import { STRANGE_KINDS } from '../../../src/data/strangeCargo.js';
+import { MOTION_STAGES } from './motionStages.mjs';
 
 const dist2 = (a, b) => (a.pos.x - b.pos.x) ** 2 + (a.pos.z - b.pos.z) ** 2;
 
@@ -991,6 +992,7 @@ function callin(events, holdFrames) {
 }
 
 export const STAGES = Object.freeze({
+  ...MOTION_STAGES,
   'callin-bomb': callin(['swarm:smartBomb'], 9),
   'callin-lance-paint': callin(['swarm:callinTelegraph'], 24),
   'callin-lance': callin(['swarm:callinStrike'], 6),

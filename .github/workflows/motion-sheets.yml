@@ -1,0 +1,57 @@
+# Draws the motion scenes (scripts/engine/world-stills/motionStages.mjs), nine pictures to a sheet, one runner each,
+# so movement can be looked at in both views without a graphics card or a laptop with room to spare.
+#   git push origin <commit>:refs/heads/motion-sheets/<name>      (or: gh workflow run motion-sheets.yml -f commit=<commit>)
+#   gh run download <run> --dir <folder>
+# It judges nothing. Somebody has to look.
+name: motion sheets
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Commit to draw
+        required: true
+  push:
+    branches: ['motion-sheets/**']
+
+permissions:
+  contents: read
+
+jobs:
+  draw:
+    strategy:
+      fail-fast: false
+      matrix:
+        scene: [column-topple, column-topple-chase, strafe, strafe-chase, minigun, minigun-chase, to-chase, to-overhead]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            playwright-${{ runner.os }}-
+      - run: npx playwright install --with-deps chromium
+      - name: Draw the sheet
+        timeout-minutes: 30
+        env:
+          WS_SOFTWARE: '1'
+          WS_SETTLE_CAP_MS: '600000'
+        run: node scripts/engine/world-stills.mjs show "motion-${{ matrix.scene }}" --resolution=720
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: motion-${{ matrix.scene }}
+          path: .devshots/world-stills/motion-*.png
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7

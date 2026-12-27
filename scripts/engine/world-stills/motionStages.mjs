@@ -1,0 +1,76 @@
+// Motion stages: the pilot is driven by real keys and the result is tiled as a strip, so a change to how the game
+// moves can be looked at in both views without booting the whole game. Nothing here is posed: the simulation runs on
+// through the pictures.
+import { activeFoundryHall } from '../../../src/systems/foundryHallRuntime.js';
+import { queryRoomSolid } from '../../../src/core/entityQuery.js';
+import { makeEnemySpawnSpec } from '../../../src/systems/enemySpawnSpec.js';
+import { noteSwarmPilotAction } from '../../../src/systems/swarmSafety.js';
+
+const keys = (...codes) => new Set(codes);
+/** The pilot alone in the hall, (x, z) from the start court, nose along `rot`, at rest. */
+function clearDeck({ state }, x, z, rot = -Math.PI / 2) {
+  const pl = state.entities.get(state.playerId), hall = activeFoundryHall(state);
+  for (const e of state.entityList) if (e.type === 'ship' && e.id !== pl.id) e.alive = false;
+  const at = { x: hall.start.x + x, z: hall.start.z + z };
+  Object.assign(pl.pos, at);
+  if (pl.prevPos) Object.assign(pl.prevPos, at);
+  Object.assign(pl.vel, { x: 0, z: 0 });
+  pl.rot = pl.prevRot = rot;
+  noteSwarmPilotAction(state);
+  return { pl, hall };
+}
+const aimAhead = (pl, d = 300) => ({ x: pl.pos.x + Math.cos(pl.rot) * d, z: pl.pos.z + Math.sin(pl.rot) * d });
+
+/** A Bomb goes off against a mined column and its top drum comes down on the ships behind it. */
+function columnTopple(c) {
+  const { state, system, spawn, step, pilot } = c;
+  const column = activeFoundryHall(state).solids.find((s) => s.id === 'foundry_obstacle_87');
+  const { pl } = clearDeck(c, 0, 0);
+  Object.assign(pl.pos, { x: column.pos.x - 20, z: column.pos.z + 95 });
+  const foes = [[0, -62], [30, -100], [-34, -120]].map(([x, z]) => spawn({
+    ...makeEnemySpawnSpec('wasp_swarmer', 1, { x: column.pos.x + x, z: column.pos.z + z }), rot: Math.PI / 2 }));
+  step(1);
+  pilot((tick) => {
+    if (tick === 4) {
+      const panel = queryRoomSolid(state, 'survival-room-w0-' + column.id);
+      system('survivalArena').breakCover(panel, pl.id, { hit: { pos: { x: column.pos.x, z: column.pos.z + 26 } },
+        source: { kind: 'impulse_charge' }, channels: { kinetic: 80 } });
+    }
+    return { keys: keys(), aim: { x: column.pos.x, z: column.pos.z - 60 } };
+  });
+  return { events: [], holdFrames: 90, strip: 9, foes: foes.length, focus: { x: column.pos.x, z: column.pos.z - 30 } };
+}
+
+/** Flat out, then a hard strafe one way and back the other. */
+function strafe(c) {
+  const { pl } = clearDeck(c, 0, 60);
+  // In the chase view W pitches the nose down, and the ship cruises by itself once it is moving.
+  const on = c.state.settings.gameplay.steeringView === 'racing' ? 'ShiftLeft' : 'KeyW';
+  c.pilot((tick) => ({ aim: aimAhead(pl), keys: tick < 40 ? keys(on) : keys(on, tick < 90 ? 'Period' : 'Comma') }));
+  c.step(40);
+  return { events: [], holdFrames: 90, strip: 9 };
+}
+
+/** The Minigun from cold: the wind-up, then the stream into three hulls. */
+function minigun(c) {
+  const { pl } = clearDeck(c, 0, 60);
+  for (let i = -1; i < 2; i++) c.spawn({ ...makeEnemySpawnSpec('bruiser_brawler', 1, { x: pl.pos.x + i * 45, z: pl.pos.z - 190 }), rot: Math.PI / 2 });
+  c.pilot(() => ({ keys: keys(), aim: { x: pl.pos.x, z: pl.pos.z - 190 }, fire: true }));
+  return { events: [], holdFrames: 108, strip: 9 };
+}
+
+/** The view key pressed in mid flight, forward held throughout: `to` is the view it changes to. */
+const viewSwing = (to) => (c) => {
+  const { pl } = clearDeck(c, 0, 60, -Math.PI / 2);
+  const { gameplay } = c.state.settings;
+  c.pilot((tick) => {
+    if (tick === 52) Object.assign(gameplay, { steeringView: to, steeringViewChosen: true });
+    return { keys: keys(gameplay.steeringView === 'racing' ? 'ShiftLeft' : 'KeyW'), aim: aimAhead(pl) };
+  });
+  c.step(40);
+  return { events: [], holdFrames: 72, strip: 9 };
+};
+
+export const MOTION_STAGES = {
+  'column-topple': columnTopple, strafe, minigun, 'to-chase': viewSwing('racing'), 'to-overhead': viewSwing('overhead'),
+};

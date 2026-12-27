@@ -99,6 +99,13 @@ export const STILLS = [
   { id: 'trick-ironback', replay: 'swarm-r1', hull: { hullId: 'ship_ironback', loadout: [] }, tick: 1, stage: 'ship-trick', covers: 'Ironback anchor: four flukes bitten in round the hull' },
   { id: 'trick-atlas', replay: 'swarm-r1', hull: { hullId: 'ship_atlas', loadout: [] }, tick: 1, stage: 'ship-trick', covers: 'Atlas broadside: the fan blown out behind the guns' },
   { id: 'trick-ranger', replay: 'swarm-r1', hull: { hullId: 'ship_ranger', loadout: [] }, tick: 1, stage: 'ship-trick', covers: 'Ranger mark: cut corners on the ship it points at' },
+  // Movement, tiled nine pictures to a sheet, in both views (scripts/engine/world-stills/motionStages.mjs).
+  ...[['column-topple', 'A bombed column comes down on the ships behind it'], ['strafe', 'Full speed, then a hard strafe each way: side jets and lean'],
+    ['minigun', 'The Minigun from cold: wind-up, then the stream', [{ slotIndex: 0, defId: 'wpn_bank_stream_m' }]]].flatMap(([stage, covers, loadout]) =>
+    ['', '-chase'].map((view) => ({ id: `motion-${stage}${view}`, replay: 'swarm-r1', hull: loadout ? { hullId: 'ship_hornet', loadout } : {}, tick: 60, stage,
+      ...(view ? { look: { steeringView: 'racing' } } : {}), covers }))),
+  { id: 'motion-to-chase', replay: 'swarm-r1', hull: {}, tick: 60, stage: 'to-chase', covers: 'The view key in mid flight: overhead to chase' },
+  { id: 'motion-to-overhead', replay: 'swarm-r1', hull: {}, tick: 60, stage: 'to-overhead', look: { steeringView: 'racing' }, covers: 'The view key in mid flight: chase to overhead' },
   { id: 'ships-read-hornet', replay: 'swarm-r1', hull: {}, tick: 1, stage: 'ship-lineup', covers: 'Hornet, Wasp, Reaver and Bruiser at fight distance' },
   { id: 'enemy-tells', replay: 'swarm-r1', hull: {}, tick: 1, stage: 'enemy-tells', covers: 'Ten kinds of enemy, each two thirds through its own wind-up' },
   { id: 'wasp-guns', replay: 'swarm-r1', hull: {}, tick: 1, stage: 'wasp-guns', covers: 'Twelve Wasps firing in mid turn: side jets and gun light, no pods' },

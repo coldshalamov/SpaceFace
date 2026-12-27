@@ -259,6 +259,19 @@ function posePress() {
   const elapsed = pose === 'warning' ? warnAt + 0.75 * toy.cycle.warningS : warnAt + toy.cycle.warningS + 0.4 * toy.cycle.surgeS;
   set.startMachines(S.rt.state.simTime - elapsed);
 }
+/** Tiles `count` pictures of the canvas, three across, at half its size. */
+function stripSheet(source, count) {
+  const w = Math.round(source.width / 2), h = Math.round(source.height / 2), across = Math.min(3, count);
+  const canvas = Object.assign(document.createElement('canvas'), { width: w * across, height: h * Math.ceil(count / across) });
+  const g = canvas.getContext('2d');
+  let n = 0;
+  return { canvas, add() {
+    if (n >= count) return;
+    g.drawImage(source, (n % across) * w, Math.floor(n / across) * h, w, h);
+    n++;
+  } };
+}
+
 function present(options = {}) {
   const { draw = true, beforeDraw, wallDt = DT } = options;
   const { state } = S.rt;
@@ -433,7 +446,8 @@ export const api = {
     const state = rt.state;
     while (S.step < tick) {
       const i = S.step;
-      let intent = null;
+      // A motion stage drives the pilot itself: it returns the keys, aim and trigger for this step.
+      let intent = S.pilot ? S.pilot(i - S.pilotFrom) : null;
       if (spec.driver.kind === 'tape') {
         for (const cmd of tape.get(i) || []) if (cmd.kind === 'domEvent') input.ingestLaneDomEvent(cmd.d);
       } else if (spec.driver.kind !== 'idle') {
@@ -460,6 +474,7 @@ export const api = {
       consts: { scale: TELEKINESIS_SCALE, timeSource: TELEKINESIS_TIME_SOURCE, weaponId: 'wpn_autocannon_m' },
       system: (id) => rt.getSystem(id),
       step: (ticks = 1) => api.stepTo(S.step + ticks),
+      pilot: (fn) => { S.pilot = fn; S.pilotFrom = S.step; S.spec = { ...S.spec, driver: { ...S.spec.driver, kind: 'idle' } }; },
       handsOff: () => { S.spec = { ...S.spec, driver: { ...S.spec.driver, kind: 'idle' } }; },
     });
     S.stageName = name;
@@ -467,6 +482,8 @@ export const api = {
     S.stageHoldFrames = out.holdFrames ?? 0;
     // Ticks between two held pictures: 4 is what a laptop drawing 15 a second shows.
     S.stageTicksPerPicture = Math.max(1, out.ticksPerPicture | 0);
+    // `strip` pictures out of the hold, tiled in one image: how a movement reads, for one page load.
+    S.stageStrip = Math.max(1, out.strip | 0);
     S.stageFocus = out.focus || null;
     S.stageFocusAbsolute = out.focusAbsolute === true;
     S.stageCamPush = Number.isFinite(out.camPush) && out.camPush > 0 ? out.camPush : null;
@@ -771,12 +788,15 @@ export const api = {
       }
       const hold = Math.max(1, S.stageHoldFrames | 0);
       const before = r.worldSubmittedFrames | 0;
+      const strip = S.stageStrip || 1, every = Math.max(1, Math.floor(hold / strip));
+      const sheet = strip > 1 ? stripSheet(r.renderer.domElement, strip) : null;
       for (let k = 0; k < hold; k++) {
+        const drawn = k === hold - 1 || (sheet && (k + 1) % every === 0);
         // Step the sim with the frame, as the live loop does: the presented moment only advances when
         // new packs land, and every pool keyed on it (contact seats, structural bursts, sprite ages)
         // would otherwise stay frozen at age zero in the photograph.
         api.stepTo(S.step + S.stageTicksPerPicture);
-        present({ wallDt: DT * S.stageTicksPerPicture, draw: k === hold - 1, beforeDraw() {
+        present({ wallDt: DT * S.stageTicksPerPicture, draw: drawn, beforeDraw() {
           if (S.stageName === 'slowtime') SLOW_TIME_POST_UNIFORMS.uSlowTime.value = SLOW_TIME_GREY;
           for (const [event, payload] of deferred) {
             try { S.rt.bus.emit(event, payload); } catch (e) { console.log('[ws] staged event ' + event + ' failed ' + String(e).slice(0, 200)); }
@@ -784,9 +804,10 @@ export const api = {
           render._shadowMapDirty = true; // the depth map must come from the finished scene, not whatever it last cached while loading
           info.autoReset = false; info.reset();
         } });
+        if (sheet && drawn) sheet.add();
       }
       const submittedFrame = (r.worldSubmittedFrames | 0) > before;
-      const png = r.renderer.domElement.toDataURL('image/png');
+      const png = (sheet?.canvas || r.renderer.domElement).toDataURL('image/png');
       info.autoReset = wasAuto;
       const lights = [];
       r.scene.traverse((o) => { if (o.isLight && o.visible) lights.push(o.type); });
