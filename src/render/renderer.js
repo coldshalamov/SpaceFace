@@ -8954,8 +8954,11 @@ export const render = {
       }
       return result;
     };
-    const admissionPaceYield = () => yieldAfterPresent({
-      signal: state.render?.loadSession?.signal, priority: 1, maxWaitMs: 24,
+    // Live uploads already hold a package lease. Give their continuations the same
+    // reserved turns as visible decodes. Ambient traffic still takes every other turn.
+    const admissionPaceYield = (visible = false) => yieldAfterPresent({
+      signal: state.render?.loadSession?.signal, priority: visible === true ? 2 : 1,
+      maxWaitMs: 24, reserved: visible === true,
     });
     const mintTouchDrawableSession = (targetScene, drawables) => {
       if (!drawables) return null;
@@ -9161,17 +9164,12 @@ export const render = {
       const unSliced = !menuSliced && admissionOptions.unSliced === true;
       const yieldSlice = createSlicedYield(async () => {
         if (menuSliced || (state.mode === 'flight' && Number.isFinite(state.render && getLoadSession(state).paint.firstPlayableFrameAt))) {
-          await admissionPaceYield();
+          await admissionPaceYield(unSliced);
         } else {
           await yieldToBrowser();
         }
       }, {
-        // The urgent lane used to run yield-free end to end: a mass on-glass
-        // burst serialized every upload into one between-presents task sized
-        // by burst length. Ledger-gating keeps the one-turn fast path while the
-        // frame's wallet is fresh, and once it is spent the tail yields between
-        // presents — pending roots stay latched/hidden during the wait either
-        // way, so a big burst trades tail latency for a guaranteed hitch.
+        // An on-screen burst still shares the frame budget with other uploads.
         sliceMs: unSliced ? Number.POSITIVE_INFINITY : ADMISSION_SLICE_TARGET_MS,
         // A fight spends the paced wallet every frame, so an on-glass body used to give up a whole
         // frame for each picture it only had to look at. It may work for a moment first; twice the
@@ -9186,14 +9184,16 @@ export const render = {
       });
       const prepare = () => prepareStartupGpuResidency(renderer, admissionOptions.openingDraws || subject, {
         leavesOnly: !!admissionOptions.openingDraws,
-        // Loading owns a veil. A required actor can share a bounded serial GL
-        // submission across its maps, even when it bypasses the ambient queue.
-        ...(unSliced ? {} : { textureBatchCount: 4, textureBatchBytes: 4 * 1024 * 1024 }),
+        // Share the CPU scan across maps. Flight still pays per texture, and
+        // direct mesh batches get at most half a turn in bytes.
+        ...(!unSliced || state.mode === 'flight' ? { textureBatchCount: 4, textureBatchBytes: 4 * 1024 * 1024 } : {}),
         ...(state.mode === 'loading' ? openingLoadPolicy({
           shouldAwaitGpuCook: shouldAwaitOpeningGpuCook({ gpu: state.render?.gpu, renderer }),
           mode: state.mode,
         }).textureBatch : null),
         includeGeometry: true,
+        ...(unSliced && state.mode === 'flight' && renderer.initGeometryBuffers
+          ? { geometryBatchDrawables: 16, geometryBatchBytes: 1024 * 1024 } : {}),
         ...(admissionOptions.gpuPass ? { gpuPass: admissionOptions.gpuPass } : {}),
         // Late-admitted roots carry dormant pools (plume/RCS layers sit at count 0 until
         // thrust). Skipping them leaves the full-capacity instance buffers unuploaded, so the
