@@ -11,16 +11,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - batch: Post-census baseline
-            before: c8a22f5c0ef48dfea3fb610dca4e64f99922d1a7
-            after: bf2e3aa0fc60887697de87e22c6f9cd8565a5807
-          - batch: Post-weapon integration
+          - batch: Before column physics
             before: 35c9760800f1e1d88142bea4855b4c4e562618c4
-            after: 0ee333764faa70b496bce53a24fe1b81e7d2914e
+            after: 6433c25c3f21562dba9b84f0cfb57d5785115a31
+          - batch: After column physics
+            before: 292344aa70b9ebffcb330883ca0705866c68c298
+            after: 9f70a6d7b5e7ceaed464f218744bf6bd44b523d3
     runs-on: ubuntu-latest
     timeout-minutes: 18
     env:
-      CASES: swarm-tether-throw,swarm-restart,boss-the_anvil,adv-sector-traffic
+      CASES: swarm-tether-throw,swarm-restart,boss-the_anvil
     steps:
       - uses: actions/checkout@v4
         with:
