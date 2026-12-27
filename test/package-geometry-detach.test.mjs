@@ -16,6 +16,8 @@ import {
   stableJsonStringify,
 } from '../src/contracts/renderPackage.js';
 import { createAssetResidencyRegistry } from '../src/render/residencyManager.js';
+import { geometryGpuResident, stampGeometryGpuResident } from '../src/render/gpuResidency.js';
+import { rebindAuthoredDraws } from '../src/render/partsLibrary.js';
 import {
   assertRenderResourceBindings,
   createRenderPackageLoader,
@@ -207,6 +209,34 @@ test('detach empties released buffers once, keeps position and index, rejects cl
   assert.equal(isPackageGeometryDetached(clone), false);
   assert.equal(detachPackageGeometry(clone, renderer), false);
   loader.dispose();
+});
+
+test('binding another wreck cannot retire or refill shared geometry between retry upload and draw', async () => {
+  const decoded = decodedFixture();
+  let decodes = 0;
+  const loader = freshLoader(async () => ++decodes === 1 ? decoded : decodedFixture());
+  await loader.load(packageMetadata(), { baseUrl: 'https://fixtures.test/' });
+  const geometry = decoded.geometry, draw = decoded.scene.children[0], renderer = stubRenderer();
+  try {
+    assert.ok(detachPackageGeometry(geometry, renderer));
+    const bind = () => rebindAuthoredDraws(decoded.scene, {}, [draw], async leaves => {
+      assert.deepEqual(leaves, [draw]);
+      assert.ok(decoded.sharedBuffer.array.byteLength > 0);
+      stampGeometryGpuResident(geometry);
+      assert.equal(detachPackageGeometry(geometry, renderer), false);
+    }, async () => {
+      const sibling = await preparePackageGeometryForBinding([geometry]);
+      assert.equal(sibling.refilled, false);
+      sibling.release();
+      assert.equal(geometryGpuResident(geometry), true);
+      return { drawnLeafIds: [draw.uuid] };
+    });
+    assert.equal((await bind()).omitted, undefined);
+    assert.ok(detachPackageGeometry(geometry, renderer), 'successful retry released the bytes');
+    await assert.rejects(rebindAuthoredDraws(decoded.scene, {}, [draw],
+      async () => { throw new Error('link failed'); }, async () => {}), /link failed/);
+    assert.ok(detachPackageGeometry(geometry, renderer), 'a failed retry also releases the bytes');
+  } finally { loader.dispose(); }
 });
 
 test('the pending gate covers version bumps, dead records, and un-uploaded renderers', async () => {

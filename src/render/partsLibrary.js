@@ -7311,18 +7311,25 @@ export async function rebindAuthoredDraws(scene, life, missing, prepare, redraw)
     }) === true;
   };
   const direct = missing.filter(draw => !transferred(draw));
-  if (direct.length) {
-    try { await prepare(direct); }
-    catch (error) {
-      // Three selected the view while the parts were Meshes but visited
-      // only proxies. A failed link or even one remaining mesh is fatal.
-      if (error?.message !== 'No flight program selected' || !direct.every(transferred)) throw error;
+  // The first draw lost its upload. Keep its exact package bytes from
+  // retiring again until the retry draws. Otherwise binding another copy
+  // of the same wreck can refill them and invalidate this upload mid-turn.
+  const lease = direct.length
+    ? await preparePackageGeometryForBinding(direct.map(draw => draw.geometry)) : null;
+  try {
+    if (direct.length) {
+      try { await prepare(direct); }
+      catch (error) {
+        // Three selected the view while the parts were Meshes but visited
+        // only proxies. A failed link or even one remaining mesh is fatal.
+        if (error?.message !== 'No flight program selected' || !direct.every(transferred)) throw error;
+      }
     }
-  }
-  const fresh = await redraw();
-  const drawn = new Set(fresh?.drawnLeafIds);
-  const omitted = missing.find(draw => !drawn.has(draw.uuid) && !transferred(draw));
-  return { fresh, drawn, omitted };
+    const fresh = await redraw();
+    const drawn = new Set(fresh?.drawnLeafIds);
+    const omitted = missing.find(draw => !drawn.has(draw.uuid) && !transferred(draw));
+    return { fresh, drawn, omitted };
+  } finally { lease?.release(); }
 }
 
 // During admission a packaged body has no scene parent. Keep the live

@@ -219,14 +219,16 @@ test('cockpit package texture survives competing detach while startup residency 
   const loader = freshLoader(decode);
   const loaded = await loader.load(metadata, { baseUrl: 'https://fixtures.test/' });
   assert.ok(transcodes > 0, 'the real verified shared KTX2 bytes reached the transcoder');
-  const texture = loaded.resources.find(value => value.isCompressedTexture && value.name === 'forge_machinery_albedo');
-  assert.ok(texture, 'the actual cockpit package exposes its machinery albedo');
+  const root = loaded.createInstance().root;
+  const texture = root.getObjectByName('aft_cockpit_section_rupture')?.material?.map;
+  assert.ok(texture?.isCompressedTexture && loaded.resources.includes(texture),
+    'the actual cockpit shell samples the packaged base color');
   let retired = false, uploads = 0;
   const renderer = { initTexture(value) {
     if (value === texture) { uploads++; assert.ok(value.mipmaps.length > 0); }
   } };
   try {
-    await prepareStartupGpuResidency(renderer, loaded.createInstance().root, {
+    await prepareStartupGpuResidency(renderer, root, {
       includeGeometry: false,
       yieldToMain: async () => { if (!retired) { retired = true; detachPackageTexture(texture); } },
     });
