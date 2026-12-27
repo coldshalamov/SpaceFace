@@ -24,6 +24,8 @@ import { fittingName } from '../data/survivalDraft.js';
 import { swarmCourseFor } from '../data/swarmCourse.js';
 import { kilnWagerRow } from '../data/swarmCourseCast.js';
 import { swarmFloorOpen } from '../data/swarmFloor.js';
+import { handFittings } from '../combat/swarmGunPick.js';
+import { swarmPickReading } from './swarmPickReading.js';
 import { getPromptDeck } from './promptDeck.js';
 import { cue, stack, row, grid } from './kit/index.js';
 import { onUiFrame } from './uiFrameClock.js';
@@ -151,13 +153,14 @@ export function pilotCardFace(state, id) {
   const look = evolution ? EVOLUTION_LOOK : (BRANCH_LOOK[card.branch] || BRANCH_LOOK.gunner);
   // A ranked primitive prints the NEXT rank's one line and how far along the ladder it stands:
   // held ranks fill, the rank this pick buys is outlined. "Rank 2 of 3" is the card's tag. The
-  // max is the card's own cap (Shot stops at its smaller number), never a global 3.
+  // max is the card's own cap (Wide Mind stops at two), never a global 3.
   const ranked = !evolution && !legendary && isSwarmRankCardId(card.id) && card.maxRank > 1;
   const shot = card.id === SWARM_RANK_SHOT_ID;
   const held = shot ? swarmShotRank(state) : pilotRankIn(record, card.id);
   const rank = ranked
     ? { held: Math.min(card.maxRank - 1, held), max: card.maxRank }
     : null;
+  const effect = rank && swarmPickReading(state, card.id, rank.held);
   // The composes line (job 01's partner pairs): the first partner this card pairs with that the
   // player already holds in the record, said in the pair's own plain line. Null when none held.
   const partner = legendary ? null : partnersOf(card.id).find((row) => pilotRankIn(record, row.id) > 0);
@@ -170,6 +173,7 @@ export function pilotCardFace(state, id) {
     text: rank ? swarmRankStep(card.id, rank.held + 1) || card.text : card.text,
     rank,
     volley: shot ? { before: 1 + held, after: 1 + Math.min(card.maxRank, held + 1) } : null,
+    ...effect,
     composes,
     prospect: !composes && !legendary && !evolution ? opensEvolution(record, card, pilotDoorForRun(state?.run)) : null,
     kind: legendary ? 'legendary' : evolution ? 'evolution' : 'node',
@@ -191,10 +195,14 @@ export function readPilotHand(state, previous = null) {
   const pilot = run && run.pilot;
   const offer = pilot && pilot.offer;
   if (!offer || !Array.isArray(offer.cards) || !(pilot.banked > 0)) return null;
-  const faces = offer.cards.map((id) => pilotCardFace(state, id)).filter(Boolean);
+  // The wallet can update every frame. Re-read the cards only on a deal,
+  // rank change or refit. The run modifier ledger is append-only.
+  const signature = `${offer.cards.join('|')}#${offer.rerolls || 0}#${pilot.banked}`
+    + `#${pilot.nodes?.join(',') || ''}#${handFittings(state)?.join(',') || ''}#${run.modifiers?.length || 0}`;
+  const sameHand = previous?.signature === signature;
+  const faces = sameHand ? previous.faces : offer.cards.map((id) => pilotCardFace(state, id)).filter(Boolean);
   if (!faces.length) return null;
-  const signature = `${faces.map(face => face.id).join('|')}#${offer.rerolls || 0}#${pilot.banked}`;
-  const exhausted = previous?.signature === signature ? previous.exhausted : pilotRedrawPool(state).length === 0;
+  const exhausted = sameHand ? previous.exhausted : pilotRedrawPool(state).length === 0;
   const credits = Number.isFinite(run.credits) ? Math.max(0, Math.floor(run.credits)) : 0;
   return {
     faces,
@@ -568,11 +576,20 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     const takeEl = make(doc, 'span', 'pc__take', 'Take');
     foot.append(key, takeEl);
     if (face.volley) foot.appendChild(volleyChange(doc, face.volley));
+    else if (face.change) {
+      // Narrow cards can wrap the label above the figures. Keep the two
+      // numbers together so the arrow never points into empty space.
+      const split = face.change.indexOf(' ') + 1;
+      const reading = make(doc, 'span', 'pc__change', face.change.slice(0, split));
+      reading.appendChild(make(doc, 'span', '', face.change.slice(split)));
+      foot.appendChild(reading);
+    }
     const plate = make(doc, 'span', 'pc__plate');
     plate.append(top, art, body, foot);
     card.appendChild(plate);
     const rank = face.rank ? ` ${face.tag}.` : '';
-    card.setAttribute('aria-label', `${index + 1}. ${face.name}.${rank} ${face.branchLine}. ${face.text} ${join}`.trim());
+    const change = face.change ? ' ' + face.change.replace('→', 'to') + '.' : '';
+    card.setAttribute('aria-label', `${index + 1}. ${face.name}.${rank} ${face.branchLine}. ${face.text}${change} ${join}`.trim());
 
     // Touch browsers can deliver a click to the original card even after
     // dragging outside it (implicit capture). A keyboard/pad click has detail 0.

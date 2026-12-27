@@ -57,15 +57,17 @@ test('the first earned upgrade is derived, earned, and inside the honest band', 
 });
 
 test('the one-time pools are derived from the live reward sources, not written down', () => {
-  // The RP pool IS the B0 field-sample grant plus the first anomaly triangulation and the
-  // first signal investigation — if any of those retune, the model moves with them.
-  const storyRp = Number(STORY_BEATS[0].reward.rp) || 0;
+  // The settlement now pays a part. The two discovery firsts fund early research.
+  const settlement = STORY_BEATS[0].reward;
+  const storyRp = Number(settlement.rp) || 0;
   const anomalyRp = RESEARCH_GRANTS['anomaly:triangulated'].rp;
   const signalRp = RESEARCH_GRANTS['signal:investigated'].rp;
-  assert.ok(storyRp > 0 && anomalyRp > 0 && signalRp > 0,
-    'the model\'s early RP comes from live reward rows that must exist');
+  assert.ok(settlement.credits > 0 && settlement.part, 'B0 still pays both credits and gear');
+  assert.ok(anomalyRp > 0 && signalRp > 0, 'both discovery firsts still pay research');
   assert.equal(EARLY_RP_POOL.rp, storyRp + anomalyRp + signalRp);
-  assert.equal(EARLY_CREDITS_POOL.credits, Number(STORY_BEATS[0].reward.credits) || 0);
+  assert.ok(EARLY_RP_POOL.rp + (NEW_GAME.researchPoints || 0) >= firstEarnedRow().gate.pathRp,
+    'the early pool still funds the entire first unlock path');
+  assert.equal(EARLY_CREDITS_POOL.credits, settlement.credits);
   // The pool is bounded: needs inside it land proportionally inside its collection window —
   // it is earned income with a duration, never a free grant.
   assert.ok(EARLY_RP_POOL.hours > 0 && EARLY_CREDITS_POOL.hours > 0);

@@ -1,7 +1,7 @@
 // PQ-155.00 — committed hour → verb → cost → gate table for TECH_NODES.
 //
 // Hours are honest, not the §15.1 wish. The follow-on faucet work landed:
-// first-contact RP (story field sample + discovery firsts + honored clauses)
+// first-contact RP (discovery firsts + honored clauses)
 // plus a recon/salvage retune bring the first upgrade to ~15–25 min. The
 // band below is DERIVED from live data, not written down — see EARLY_RP_POOL
 // and VERB_LADDER_RATES; do not retune the constants to hide a regression.
@@ -17,9 +17,9 @@ import { STORY_BEATS } from './missions.js';
 import { RESEARCH_GRANTS } from './researchGrants.js';
 
 /**
- * One-time early RP the live game pays inside the tutorial window: the B0
- * field-sample grant plus the first anomaly triangulation and first signal
- * investigation a scanning pilot collects. Derived from live reward data so
+ * The first anomaly triangulation and first signal investigation pay early
+ * RP. Count any RP in the B0 settlement too, though it currently awards
+ * credits and a part. Derived from live reward data so
  * the pool can never drift from the grants it models. `hours` is the honest
  * collection time (~21 min of B0 settlement + first fieldwork); the pool is
  * counted once against a node's whole path — it is earned once and spends

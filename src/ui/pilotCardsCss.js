@@ -85,11 +85,14 @@ button.pc__card { position:relative; min-width:0; min-height:0; padding:0; borde
 .pc__pair { font-weight:850; color:#fff4ce; letter-spacing:.035em; }
 .pc__foot { background:#1b2027; font:400 19px/1 var(--dp-face-stencil); text-transform:uppercase;
   box-shadow:inset 0 1px #e3e8ee42, inset 0 -3px #04070a4d; }
-.pc__foot:not(:has(.pc__volley))::after {
+.pc__foot:not(:has(.pc__volley, .pc__change))::after {
   content:""; width:35px; height:17px; margin-left:auto; transform:skewX(-27deg);
   background:repeating-linear-gradient(90deg,currentColor 0 6px,transparent 6px 10px); opacity:.4;
 }
 .pc__volley { display:inline-flex; gap:8px; align-items:center; margin-left:auto; }
+.pc__change { margin-left:auto; text-align:right; text-transform:none;
+  font:700 clamp(12px, 5cqi, 16px)/1 var(--dp-face-display, "Archivo", sans-serif); font-variant-numeric:tabular-nums; }
+.pc__change > span { white-space:nowrap; }
 .pc__bank { display:inline-flex; gap:3px; }
 .pc__bank:first-child { opacity:.62; }
 .pc__bank:last-child { order:2; }
@@ -112,6 +115,7 @@ html:not(.sf-reduce-motion, .sf-reduce-flash) .pc__hand .pc__card:is(:hover,:foc
 }
 @container (max-width:230px) {
   .pc__stamp { display:none; }
+  .pc__foot:has(.pc__change) { gap:5px; }
   .pc__dart { height:16px; width:4px; }
   .pc__volley { gap:5px; }
 }

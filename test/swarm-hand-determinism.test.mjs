@@ -11,6 +11,8 @@ import { test } from 'node:test';
 
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
+import { mulberry32 } from '../src/core/rng.js';
+import { runPilotCardPool } from '../src/data/pilotTree.js';
 import { swarmParXpForRound, swarmParXpThroughRound } from '../src/data/swarmCourseCast.js';
 import { ownedSwarmLegendaryIds, SWARM_ROOM_LEGENDARIES } from '../src/data/swarmDraft.js';
 import {
@@ -25,6 +27,56 @@ const clone = (value) => JSON.parse(JSON.stringify(value));
 const legendaryOfferIds = new Set(SWARM_ROOM_LEGENDARIES.map((row) => row.offerId));
 const SEED = 73311;
 const ROUNDS = 30;
+
+// Drive the actual dealer without a round transition. A restricted pool
+// stands in for a paid redraw that has already excluded the previous offer.
+function fittedDeal(fittings, nodes = [], wave = 1, pool = null) {
+  const rng = mulberry32(47);
+  const pilot = { nodes, points: { gunner: nodes.length }, offer: pool ? { cards: [] } : null };
+  const run = { kind: 'survival', ruleset: 'swarm', phase: 'draft', wave, pilot, modifiers: [] };
+  const state = { run, rng, playerId: 1, player: { activeShipIndex: 0, ownedShips: [{ fittings }] } };
+  const dealer = Object.create(runSession);
+  dealer.state = state;
+  dealer._bossLegendaryPending = wave === 5;
+  const redraw = pool && runPilotCardPool(state, run).filter(card => pool.includes(card.id));
+  const cards = dealer._drawPilotCards(state, run, !pool, redraw);
+  return { cards, next: rng() };
+}
+
+test('a fixed fan or beam gets a useful gun pick without spending another draw or disturbing the opener', () => {
+  const base = fittedDeal(['wpn_pulse_laser_s']);
+  assert.equal(base.cards[0], 'gunner_plus_shot');
+  assert.equal(base.cards[1], 'rigger_long_reel_rank');
+  for (const gun of ['wpn_plasma_cone_s', 'wpn_beam_laser_m', 'wpn_flamethrower_s']) {
+    const alternate = fittedDeal([gun]);
+    assert.equal(alternate.cards[0], 'gunner_rapid_fire');
+    assert.deepEqual(alternate.cards.slice(1), base.cards.slice(1));
+    assert.equal(alternate.next, base.next);
+    assert.deepEqual(fittedDeal([gun, 'wpn_pulse_laser_s']), base);
+    assert.deepEqual(fittedDeal(['wpn_pulse_laser_s', gun]), base);
+  }
+});
+
+test('native caps respect the third-card burst, new pair, trophy and restricted redraw slots', () => {
+  const pierce = 'gunner_pierce';
+  const rail = ['wpn_railgun_m'];
+  const boss = fittedDeal(rail, [pierce], 5);
+  const ordinary = fittedDeal(['wpn_pulse_laser_s'], [pierce], 5);
+  assert.equal(ordinary.cards[0], pierce);
+  assert.equal(boss.cards[0], 'gunner_rapid_fire');
+  assert.deepEqual(boss.cards.slice(1), ordinary.cards.slice(1));
+  assert.ok(legendaryOfferIds.has(boss.cards[2]));
+  assert.equal(boss.next, ordinary.next);
+  assert.equal(fittedDeal(rail, [pierce, pierce], 3).cards[0], pierce, 'third card adds a burst');
+  assert.equal(fittedDeal(['wpn_disc_launcher_m'], ['gunner_bounce'], 2).cards[0], 'gunner_rapid_fire');
+  assert.equal(fittedDeal(['wpn_disc_launcher_m'], ['gunner_plus_shot'], 2).cards[1], 'gunner_bounce', 'Ricochet');
+  const pool = [pierce, 'conjurer_strong_mind', 'rigger_long_reel_rank', 'juggernaut_plating'];
+  const redraw = fittedDeal(rail, [pierce], 2, pool);
+  assert.equal(redraw.cards[0], pierce, 'preserve the reserved branch if no live Gunner replacement remains');
+  assert.equal(new Set(redraw.cards).size, 3);
+  assert.ok(redraw.cards.every(id => pool.includes(id)));
+  assert.deepEqual(fittedDeal(rail, [pierce], 2, []).cards, []);
+});
 
 function boot(seed) {
   const state = createGameState(seed);

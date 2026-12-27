@@ -61,7 +61,8 @@ import { SWARM_BOSS_FIRST, SWARM_WAVE_MAX } from '../data/swarmMode.js';
 import { nonBankableRunCredits } from './survivalExtraction.js';
 import { swarmPilotHasActed } from './swarmSafety.js';
 import { SWARM_RANK_TRAITS, swarmRankCapFor, isSwarmRankCardId, pilotRankIn, swarmRankTotal, swarmRankCardIds, partnersOf,
-  SWARM_RANK_SHOT_ID, SWARM_RANK_MIND_ID, SWARM_RANK_LONG_REEL_ID, SWARM_RANK_WIDE_ID } from '../data/swarmRanks.js';
+  SWARM_RANK_SHOT_ID, SWARM_RANK_RAPID_ID, SWARM_RANK_MIND_ID, SWARM_RANK_LONG_REEL_ID, SWARM_RANK_WIDE_ID } from '../data/swarmRanks.js';
+import { swarmGunPick } from '../combat/swarmGunPick.js';
 import {
   SWARM_LEGENDARY_RECORD_KIND,
   SWARM_ROOM_LEGENDARIES,
@@ -180,6 +181,34 @@ function livePilotFittings(state) {
     if (typeof id === 'string' && id) out.push(id);
   }
   return out;
+}
+
+// Settle after the seeded draw. Keep every paid roll, pair, sponsored card
+// and reserved branch. A dormant rank stays legal for a future gun, including
+// when a redraw has exhausted the alternatives.
+function preferLiveGuns(state, run, picks, eligible, wildStart) {
+  if (!isSwarmRuleset(run.ruleset)) return picks;
+  const pilot = run.pilot;
+  for (let i = 0; i < picks.length; i++) {
+    const id = picks[i];
+    if (swarmGunPick(state, run, id)?.active !== false) continue;
+    const held = pilotRankIn(pilot, id);
+    if (!held && partnersOf(id).some(pair => pilotRankIn(pilot, pair.id))) continue;
+    // Only use the pool the dealer was given, never the full tree. Keep
+    // rank-ups where possible. Rapid Fire also works on fixed fans and beams.
+    const open = card => !card.wildOnly && !picks.includes(card.id);
+    const live = card => card.branch === 'gunner' && open(card)
+      && (card.id === SWARM_RANK_RAPID_ID || swarmGunPick(state, run, card.id)?.active);
+    let other = held && eligible.find(card => pilotRankIn(pilot, card.id) && live(card));
+    other ||= eligible.find(card => card.id === SWARM_RANK_RAPID_ID && open(card)) || eligible.find(live);
+    // A free wild slot can pivot to another family. Keep the fourth
+    // Gunner point when it could open an evolution.
+    if (!other && i >= wildStart && pilot.points?.gunner !== PILOT_EVOLUTION_BRANCH_POINTS - 1) {
+      other = eligible.find(card => card.branch !== 'gunner' && isSwarmRankCardId(card.id) && open(card));
+    }
+    if (other) picks[i] = other.id;
+  }
+  return picks;
 }
 
 function debitCredits(run, amount) {
@@ -1251,8 +1280,8 @@ export const runSession = {
 
     // Swarm's rank-up slot (owner ruling 12-08): one card of every hand takes something the pilot
     // already holds one rank further (+1 Shot, Bounce, Pierce, Flame, Knockback, Plating, Strong
-    // Mind stack to rank 3). The very first hand always carries +1 Shot, so a run opens on the
-    // card the rest of the build stacks around. Strong Mind is a ranked card now, so telekinesis
+    // Mind stack to rank 3). The first gun slot goes to +1 Shot on compatible guns.
+    // Strong Mind is a ranked card now, so telekinesis
     // no longer holds a slot of its own: Wide Mind rides the wild slot.
     if (isSwarmRuleset(run.ruleset)) {
       const heldRanked = eligible.filter((card) => isSwarmRankCardId(card.id) && pilotRankIn(pilot, card.id) > 0);
@@ -1270,7 +1299,7 @@ export const runSession = {
         if (reel && mind.length) {
           pickedIds.push(shot.id, reel.id);
           drawFrom(mind);
-          return pickedIds;
+          return preferLiveGuns(state, run, pickedIds, regularEligible, pickedIds.length);
         }
       }
       if (firstHand && shot) pickedIds.push(shot.id);
@@ -1404,6 +1433,7 @@ export const runSession = {
         drawFrom(both.length ? both : bridges);
       }
     }
+    const wildStart = pickedIds.length;
     while (pickedIds.length < pilotCardsWanted) {
       const rest = eligible.filter((card) => !pickedIds.includes(card.id));
       if (rest.length === 0) break;
@@ -1424,7 +1454,7 @@ export const runSession = {
       }
     }
     if (wildOfferId && pickedIds.length < 3) pickedIds.push(wildOfferId);
-    return pickedIds;
+    return preferLiveGuns(state, run, pickedIds, eligible, wildStart);
   },
 
   /**

@@ -1,4 +1,4 @@
-// fh2-feel-swarm-curve-05 — the hand card face: rank pips read the card's own cap (Shot stops
+// fh2-feel-swarm-curve-05 — the hand card face: rank pips read the card's own cap (Wide Mind stops
 // below the rest, and a deeper ladder later needs no screen change), the delta line is the NEXT
 // rank's, a composes line names the partner already held, and a legendary wears the rare frame.
 // The view runs on the same small hand-written DOM as ovh-01b (no jsdom in this repo).
@@ -8,7 +8,7 @@ import test from 'node:test';
 import { createGameState } from '../src/core/gameState.js';
 import { getPilotCard } from '../src/data/pilotTree.js';
 import { swarmRankCardIds } from '../src/data/swarmRanks.js';
-import { createPilotCardsView, pilotCardFace } from '../src/ui/pilotCards.js';
+import { createPilotCardsView, pilotCardFace, readPilotHand } from '../src/ui/pilotCards.js';
 import { PILOT_CARDS_CSS } from '../src/ui/pilotCardsCss.js';
 
 class FakeEl {
@@ -89,7 +89,7 @@ function runState({ nodes = [], cards = ['gunner_plus_shot', 'gunner_bounce', 'l
 }
 
 test('rank pips read the cap from the card, and the composes line names the held partner', () => {
-  // Shot and Wide Mind stop below the shared cap; every ranked card reads its own maxRank. Nothing
+  // Wide Mind stops below the shared cap; every ranked card reads its own maxRank. Nothing
   // on the face hard-codes a number, so a cap change changes no screen code.
   for (const id of swarmRankCardIds()) {
     const face = pilotCardFace(runState({ nodes: times(id, 1) }), id);
@@ -134,6 +134,44 @@ test('a legendary resolves by offer id or bare id into the rare frame, once per 
     assert.match(face.text, /shove nearby ships apart/);
   }
   assert.equal(pilotCardFace(runState(), 'legendary_no_such_room'), null, 'an unknown id deals no face');
+});
+
+test('the hand prices the next shot against the active gun and refreshes on an in-place refit', () => {
+  const state = runState({ cards: ['gunner_plus_shot', 'gunner_bounce', 'gunner_pierce'] });
+  const fittings = ['wpn_bank_stream_m'];
+  state.player.ownedShips = [{ fittings: ['wpn_pulse_laser_s'] }, { fittings }];
+  state.player.activeShipIndex = 1;
+  const first = readPilotHand(state);
+  assert.equal(first.faces[1].change, 'Bounces 1 → 2');
+  assert.doesNotMatch(first.faces[1].text, /bounce once/);
+  state.run.credits += 10;
+  const same = readPilotHand(state, first);
+  assert.equal(same.faces, first.faces, 'wallet-only changes do not recompile the guns');
+  assert.equal(same.credits, first.credits + 10);
+  fittings[0] = 'wpn_disc_launcher_m';
+  const capped = readPilotHand(state, same);
+  assert.match(capped.faces[1].text, /bounce limit/);
+  assert.equal(capped.faces[1].change, 'Bounces 3 → 3');
+  fittings[0] = 'wpn_railgun_m';
+  const rail = readPilotHand(state, capped);
+  assert.equal(rail.faces[2].change, 'Passes 2 → 3');
+  assert.doesNotMatch(rail.faces[2].text, /burst/, 'native pierce is not the third card perk');
+  fittings[0] = 'wpn_plasma_cone_s';
+  assert.equal(readPilotHand(state, rail).faces[0].volley, null, 'a fixed fan does not add another bolt');
+  assert.deepEqual(state.run.pilot.nodes, [], 'no preview grants a rank');
+});
+
+test('the hand shows the cumulative Rope reach and Rapid Fire gain next to Take', () => {
+  const cards = ['rigger_long_reel_rank', 'gunner_rapid_fire', 'gunner_pierce'];
+  const state = runState({ cards, nodes: [cards[0], cards[0], cards[1]] });
+  const doc = fakeDoc();
+  const view = createPilotCardsView({ state, bus: fakeBus(), host: doc.createElement('div'), doc });
+  try {
+    const change = card => card.all(n => n.className === 'pc__change')[0].textContent;
+    assert.equal(change(view.cards[0]), 'Reach 150% → 175%');
+    assert.equal(change(view.cards[1]), 'Output 112% → 124%');
+    assert.match(view.cards[0].getAttribute('aria-label'), /Reach 150% to 175%/);
+  } finally { view.destroy(); }
 });
 
 test('the dealt hand prints pips to each cap, one composes line, and the legendary frame', () => {
