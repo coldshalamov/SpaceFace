@@ -49,7 +49,7 @@ function watch(node) {
 const POSE_NUMBERS = 12;
 
 function poseSource(node, first = 0, end = 0, sealed = false) {
-  return { node, s: node.scale, p: node.position, q: node.quaternion, first, end, sealed, manual: false };
+  return { node, s: node.scale, p: node.position, q: node.quaternion, first, end, sealed };
 }
 
 function sameComponents({ s, p, q }, a, k) {
@@ -66,8 +66,7 @@ function sameMatrix(a, k, m) {
 }
 
 function writePose(row, a, k) {
-  row.manual = !row.node.matrixAutoUpdate;
-  if (row.manual) {
+  if (!row.node.matrixAutoUpdate) {
     const m = row.node.matrix.elements;
     a[k] = m[0]; a[k + 1] = m[1]; a[k + 2] = m[2];
     a[k + 3] = m[4]; a[k + 4] = m[5]; a[k + 5] = m[6];
@@ -81,35 +80,68 @@ function writePose(row, a, k) {
   }
 }
 
+// Matrix-driven parts form a dense prefix. Crossing its boundary only
+// swaps two pose snapshots. Part indices and fitting order stay put.
+function movePose({ rows, poses }, from, to) {
+  const row = rows[from];
+  if (from !== to) {
+    rows[from] = rows[to];
+    rows[to] = row;
+    writePose(rows[from], poses, 3 + from * POSE_NUMBERS);
+  }
+  writePose(row, poses, 3 + to * POSE_NUMBERS);
+}
+
+function changedPose(state, index, wasManual) {
+  const { matrixNodes, rows, poses } = state;
+  const row = rows[index], at = 3 + index * POSE_NUMBERS;
+  if (wasManual !== !row.node.matrixAutoUpdate) {
+    // Hiding and restoring a subtree can change the source of a pose.
+    // Switching sources alone must not unseal a stationary package.
+    const local = _step.compose(row.p, row.q, row.s);
+    const same = wasManual ? sameMatrix(poses, at, local.elements)
+      : sameComponents(row, poses, at) && local.equals(row.node.matrix);
+    if (wasManual) {
+      const last = matrixNodes.length - 1;
+      movePose(state, index, last);
+      matrixNodes[index] = matrixNodes[last];
+      matrixNodes.pop();
+    } else {
+      movePose(state, index, matrixNodes.length);
+      matrixNodes.push(row.node);
+    }
+    if (same) return false;
+  } else writePose(row, poses, at);
+  // Unseal every moved package before collecting. A sibling can change
+  // on the same update and would otherwise be stamped at the new pose
+  // while retaining its old package box.
+  if (row.sealed) invalidateVisualBounds(row.node.parent);
+  else {
+    // A parent moving leaves every child's parent-space box intact.
+    for (let j = row.first; j < row.end; j++) fitPart(state, j);
+  }
+  return true;
+}
+
 function partsMoved(state) {
-  const { rows, poses, root } = state;
+  const { rows, poses, root, matrixNodes } = state;
   // Bounds are kept about the root. Its rigid world pose never touches them.
   const s = root.scale;
   let moved = poses[0] !== s.x || poses[1] !== s.y || poses[2] !== s.z;
   if (moved) { poses[0] = s.x; poses[1] = s.y; poses[2] = s.z; }
-  for (let i = 0, at = 3; i < rows.length; i++, at += POSE_NUMBERS) {
+  // Scan outward from the original boundary. A source switch exchanges
+  // the current row with one already checked, never an unseen sibling.
+  // Frozen parts read their live matrix without loading a component row.
+  const firstLive = matrixNodes.length;
+  for (let i = firstLive - 1, at = 3 + i * POSE_NUMBERS; i >= 0; i--, at -= POSE_NUMBERS) {
+    const node = matrixNodes[i];
+    if (!node.matrixAutoUpdate && sameMatrix(poses, at, node.matrix.elements)) continue;
+    if (changedPose(state, i, true)) moved = true;
+  }
+  for (let i = firstLive, at = 3 + i * POSE_NUMBERS; i < rows.length; i++, at += POSE_NUMBERS) {
     const row = rows[i];
-    if (row.manual === !row.node.matrixAutoUpdate) {
-      if (row.manual ? sameMatrix(poses, at, row.node.matrix.elements) : sameComponents(row, poses, at)) continue;
-    } else {
-      // Hiding and restoring a subtree can change the source of a pose.
-      // Switching sources alone must not unseal a stationary package.
-      const local = _step.compose(row.p, row.q, row.s);
-      const same = row.manual ? sameMatrix(poses, at, local.elements)
-        : sameComponents(row, poses, at) && local.equals(row.node.matrix);
-      if (same) { writePose(row, poses, at); continue; }
-    }
-    moved = true;
-    // Unseal every moved package before collecting. A sibling can change
-    // on the same update and would otherwise be stamped at the new pose
-    // while retaining its old package box.
-    if (row.sealed) {
-      invalidateVisualBounds(row.node.parent);
-      continue;
-    }
-    writePose(row, poses, at);
-    // A parent moving leaves every child's parent-space box intact.
-    for (let j = row.first; j < row.end; j++) fitPart(state, j);
+    if (row.node.matrixAutoUpdate && sameComponents(row, poses, at)) continue;
+    if (changedPose(state, i, false)) moved = true;
   }
   return moved;
 }
@@ -217,9 +249,16 @@ function collectEnvelope(root, tier, procedural, incoming = null) {
   }
   const poses = new Float64Array(3 + rows.length * POSE_NUMBERS);
   root.scale.toArray(poses);
-  for (let i = 0; i < rows.length; i++) writePose(rows[i], poses, 3 + i * POSE_NUMBERS);
   const axes = new Float64Array(parts.length * 12);
-  const state = { root, parts, axes, specs, rows, poses, live, procedural, tier, dirty: false };
+  const state = { root, parts, axes, specs, rows, poses, matrixNodes: [], live, procedural, tier, dirty: false };
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    if (row.node.matrixAutoUpdate) writePose(row, poses, 3 + i * POSE_NUMBERS);
+    else {
+      movePose(state, i, state.matrixNodes.length);
+      state.matrixNodes.push(row.node);
+    }
+  }
   // The incoming model may still belong to a preview scene. Stop at its
   // current parent so preview transforms never enter the destination fit.
   refitEnvelope(state, true, incoming ? incoming.parent : root);

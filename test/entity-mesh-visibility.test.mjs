@@ -331,6 +331,43 @@ test('manual parent and leaf matrices refit immediately, including a switch back
   assert.equal(visualBoundsCollectCount(), count);
 });
 
+test('a mixed fit tracks opposite pose switches and later edits on both sides in the same frame', () => {
+  const root = new THREE.Group();
+  const [left, top, right, back] = [-11, 0, 9, 1].map(x => {
+    const part = new THREE.Mesh(new THREE.BoxGeometry(4, 3, 6));
+    part.position.x = x;
+    part.updateMatrix();
+    root.add(part);
+    return part;
+  });
+  top.matrixAutoUpdate = back.matrixAutoUpdate = false;
+  assert.ok(installVisualBounds(root, true));
+  const count = visualBoundsCollectCount();
+  function checkFit() {
+    entityVisualCullRadius({ type: 'ship', radius: 1 }, root);
+    const box = new THREE.Box3().setFromObject(root);
+    const { center, size } = root.userData.visualBounds;
+    assert.deepEqual(center, box.getCenter(new THREE.Vector3()).toArray());
+    assert.deepEqual(size, box.getSize(new THREE.Vector3()).toArray());
+  }
+  left.matrixAutoUpdate = false;
+  left.matrix.makeTranslation(-52, 0, 0);
+  top.matrixAutoUpdate = true;
+  top.position.y = 20;
+  right.position.x = 50;
+  back.matrix.elements[14] = 36;
+  checkFit();
+  left.matrix = new THREE.Matrix4().makeScale(-2, 1, 1).setPosition(-67, 0, 0);
+  top.scale.y = 4;
+  right.position.x = 75;
+  back.matrix.elements[14] = 48;
+  checkFit();
+  left.matrixAutoUpdate = true;
+  top.matrixAutoUpdate = false;
+  checkFit();
+  assert.equal(visualBoundsCollectCount(), count);
+});
+
 test('cull freezing leaves packages sealed and the first live read sees simultaneous interior changes', () => {
   const root = new THREE.Group();
   const offsets = [-12, 90];
