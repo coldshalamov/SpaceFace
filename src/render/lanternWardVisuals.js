@@ -4,6 +4,8 @@
 // No light, particle loop, inventory, physics or simulation clock lives here.
 import * as THREE from 'three';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
+import { wardStamping, stampWardBatch, plate } from './lanternWardStamping.js';
+import { computePlainFloat32Bounds } from './packageCpuDetach.js';
 import {
   LANTERN_WARD_ID, LANTERN_WARD_ASSET_VERSION, LANTERN_WARD_BODY_CONTRACTS,
 } from '../data/lanternWardLayout.js';
@@ -79,27 +81,14 @@ function palette(whiteSide = false, quiet = false) {
 
 function markGeometry(g, name) {
   g.name = `LanternWard_${name}`;
-  g.computeBoundingSphere();
+  if (!computePlainFloat32Bounds(g)) g.computeBoundingSphere();
   g.setAttribute('sfHullPosition', g.attributes.position.clone());
   return g;
 }
 
-// Chamfered plate: silhouette facets and broad clean faces, no random grime.
-function plate(length, height, width, bevel = 0.16) {
-  const r = Math.min(bevel, height * 0.24, width * 0.15, length * 0.15);
-  const x = length / 2 - r, z = width / 2 - r;
-  const s = new THREE.Shape();
-  s.moveTo(-x, -z + r); s.lineTo(-x + r, -z); s.lineTo(x - r, -z);
-  s.lineTo(x, -z + r); s.lineTo(x, z - r); s.lineTo(x - r, z);
-  s.lineTo(-x + r, z); s.lineTo(-x, z - r); s.closePath();
-  const g = new THREE.ExtrudeGeometry(s, { depth: height - 2 * r,
-    bevelEnabled: true, bevelSize: r, bevelThickness: r, bevelSegments: 1, steps: 1, curveSegments: 1 });
-  g.rotateX(-Math.PI / 2); g.translate(0, -(height - 2 * r) / 2, 0);
-  return g;
-}
-
 function batch(root, materials, prefix) {
-  const bins = new Map(), transform = new THREE.Matrix4();
+  const { bins, take, die } = wardStamping();
+  const transform = new THREE.Matrix4();
   const silhouette = wardSilhouette(prefix, materials);
   const position = new THREE.Vector3(), rotation = new THREE.Euler(), quaternion = new THREE.Quaternion();
   const scale = new THREE.Vector3(1, 1, 1);
@@ -107,30 +96,27 @@ function batch(root, materials, prefix) {
     position.set(x, y, z); rotation.set(rx, ry, rz); quaternion.setFromEuler(rotation);
     transform.compose(position, quaternion, scale);
     silhouette?.take(g, finish, transform, length, height, width);
-    g.applyMatrix4(transform);
-    const flat = g.index ? g.toNonIndexed() : g;
-    if (flat !== g) g.dispose();
-    let list = bins.get(finish); if (!list) { list = []; bins.set(finish, list); }
-    list.push(flat);
-    return flat;
+    take(finish, g, transform);
   }
   return {
     add,
     box(finish, x, y, z, length, height, width, ry = 0, bevel = 0.16) {
-      add(plate(length, height, width, bevel), finish, x, y, z, 0, ry, 0, length, height, width);
+      const g = die(`p/${length}/${height}/${width}/${bevel}`, () => plate(length, height, width, bevel));
+      add(g, finish, x, y, z, 0, ry, 0, length, height, width);
     },
     cylinder(finish, x, y, z, radiusTop, radiusBottom, height, rz = 0, segments = 12) {
-      add(new THREE.CylinderGeometry(radiusTop, radiusBottom, height, segments), finish, x, y, z, 0, 0, rz);
+      const g = die(`c/${radiusTop}/${radiusBottom}/${height}/${segments}`,
+        () => new THREE.CylinderGeometry(radiusTop, radiusBottom, height, segments));
+      add(g, finish, x, y, z, 0, 0, rz);
     },
     ring(finish, x, y, z, radius, tube, rx = Math.PI / 2, ry = 0, arc = TAU) {
-      add(new THREE.TorusGeometry(radius, tube, 5, 28, arc), finish, x, y, z, rx, ry, 0);
+      const g = die(`t/${radius}/${tube}/${arc}`, () => new THREE.TorusGeometry(radius, tube, 5, 28, arc));
+      add(g, finish, x, y, z, rx, ry, 0);
     },
     flush() {
       const far = silhouette?.finish();
       for (const [finish, parts] of bins) {
-        const g = parts.length === 1 ? parts[0] : mergeCompatibleGeometries(parts);
-        if (!g) throw new Error(`Lantern Ward cannot merge ${prefix}/${finish}`);
-        if (parts.length > 1) for (const part of parts) part.dispose();
+        const g = stampWardBatch(parts);
         markGeometry(g, `${prefix}_${finish}`);
         const mesh = new THREE.Mesh(g, materials[finish]);
         mesh.name = `${prefix}_${finish}`;
