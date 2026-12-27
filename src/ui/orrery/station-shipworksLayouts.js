@@ -74,10 +74,10 @@ ${W} .sx-rig-fit__complete { font-size:12px; color:rgb(${BONE} / .62); margin:0;
 ${WX}:not(.is-choosing) .sx-sw-circuit > :is(.sx-sw-circuit__identity,.sx-sw-circuit__legend,.sx-sw-circuit__flows,.sx-sw-circuit__core) { display:none !important; }
 ${WX} .sx-sw-stats-fold summary { padding:12px 0; min-height:44px; font-weight:700; cursor:pointer; }
 @layer base {
-${KEY(`${WX}:not(.is-choosing) .sx-rig-fit__open:first-child`)}
-${QUIET(`${WX}.is-choosing .sx-rig-fit__open:first-child`)}
-${WX} .sx-rig-fit__open { margin-bottom:10px !important; width:100% !important; min-height:44px !important; }
-${WX}:not(.is-choosing) .sx-rig-fit__open:first-child { min-height:50px !important; color:#110f0a !important; font:400 18px/1.1 var(--dp-face-stencil) !important; text-transform:uppercase !important; }
+${KEY(`${WX}:not(.is-choosing) .sx-rig-fit > .sx-rig-fit__open:first-child`)}
+${QUIET(`${WX}.is-choosing .sx-rig-fit > .sx-rig-fit__open:first-child`)}
+${WX} .sx-rig-fit__open { margin-bottom:10px !important; width:100% !important; min-height:44px !important; white-space:normal !important; }
+${WX}:not(.is-choosing) .sx-rig-fit > .sx-rig-fit__open:first-child { min-height:50px !important; color:#110f0a !important; font:400 18px/1.1 var(--dp-face-stencil) !important; text-transform:uppercase !important; }
 ${QUIET(`${WX} .sx-sw-preset--save`)}
 ${WX} .sx-sw-preset--save::before { display:none !important; }
 ${WX} .sx-sw-preset--save > span { color:inherit !important; }
