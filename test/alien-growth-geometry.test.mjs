@@ -3,8 +3,20 @@ import assert from 'node:assert/strict';
 import { Box3 } from 'three';
 import { ALIEN_SITES } from '../src/data/alienEcology.js';
 import { buildAlienGrowthProp } from '../src/render/faunaVisuals.js';
+import { buildFallbackPlaceProp } from '../src/render/proceduralPlaces.js';
 
 const growth = (id, radius = 10) => buildAlienGrowthProp('alien_growth_' + id, radius);
+
+test('neighbouring roots face different bearings without changing geometry on a revisit', () => {
+  const place = id => buildFallbackPlaceProp({ id, radius:10, data:{placeId:'alien_growth_nerve_lace'} }).children[0];
+  const a = place(273), b = place(274), revisit = place(273), seam = place();
+  assert.notEqual(a.rotation.y, b.rotation.y);
+  assert.equal(a.rotation.y, revisit.rotation.y);
+  assert.equal(a.scale.y, revisit.scale.y);
+  assert.equal(seam.rotation.y, 0);
+  assert.equal(seam.scale.y, 1);
+  for (const root of [a, b, revisit, seam]) for (const part of root.children) part.material.dispose();
+});
 
 test('the living dock shares the shaped skin across scales and keeps each growth within two draws', () => {
   const modules = new Set(Object.values(ALIEN_SITES).flatMap(site => site.morphologyMix || []));

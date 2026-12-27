@@ -1,5 +1,6 @@
 // Procedural place geometry. Colliders and gameplay identity stay with the source entity.
 import * as THREE from 'three';
+import { hash32 } from '../core/rng.js';
 import { resolveSectorWreckLandmark } from '../data/sectorVisualProfiles.js';
 import { HABITATION_KIT_MODEL_BY_ID, ROCK_INTERIOR_KIT_MODEL_BY_ID } from '../data/everydaySpaceKitDressing.js';
 import { NEST_BAFFLE_COLLIDER_ID, NEST_BAFFLE_PLACE_ID } from '../data/nestVisit.js';
@@ -705,10 +706,16 @@ export function buildFallbackPlaceProp(entity, placeFile = '') {
     assetBoundary: 'GLTFKit v1 â€” authored world-place prop fallback',
     gracefulFallback: true,
   };
-  // Alien Ecology program (doc 03): the infestation kit is procedural-only for the slice â€”
-  // `alien_growth_<module>` placeIds resolve to organic geometry instead of an empty group.
   if (placeId.startsWith('alien_growth_')) {
-    group.add(buildAlienGrowthProp(placeId, radius));
+    const growth = buildAlienGrowthProp(placeId, radius);
+    // Adjacent roots grow at different angles from the same slip. Keep
+    // hand-placed deck seams (no entity id) in their authored orientation.
+    if (entity?.id != null) {
+      const seed = hash32('growth', entity.id, placeId);
+      growth.rotation.y = (seed & 255) * Math.PI / 128;
+      growth.scale.y = .7 + .3 * ((seed >>> 8) & 255) / 255;
+    }
+    group.add(growth);
   }
   // Verge-Layer machine layer (doc 07): `machine_<prop>` placeIds resolve to pale-metal
   // machine geometry â€” procedurally distinct from the organic kit on purpose.
