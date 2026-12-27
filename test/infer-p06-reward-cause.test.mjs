@@ -14,6 +14,7 @@ import { earnLine } from '../src/ui/survivalHud.js';
 function victim(id, lifeId) {
   return {
     id,
+    type: 'ship',
     alive: false,
     pos: { x: 4, z: 8 },
     vel: { x: 0, z: 0 },
@@ -72,6 +73,10 @@ test('two kills name their own receipt causes and not the weapon riding along', 
     };
     bus.emit('entity:killed', { id: ram.id, ...misleading });
     bus.emit('entity:killed', { id: rock.id, ...misleading });
+    // A detached piece keeps the cohort stamp but cannot earn a second bounty.
+    const wreck = { ...victim(23, 'scrap'), type: 'wreck' };
+    state.entities.set(wreck.id, wreck);
+    bus.emit('entity:killed', { id: wreck.id, ...misleading });
 
     assert.equal(lines.length, 2);
     assert.match(lines[0], /Ram/);

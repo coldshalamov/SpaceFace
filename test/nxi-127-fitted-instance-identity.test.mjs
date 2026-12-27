@@ -1,4 +1,4 @@
-// NXI-127 — the same recovered instance shows in Shipworks detail. The chooser's hold rows key
+// NXI-127 — the same recovered instance shows in Shipworks detail. The chooser's locker rows key
 // on instance identity (a recovered unit never collapses into pristine duplicates) and the
 // equipped row reads the slot's fittedInstances record so the selected unit names its
 // provenance/condition rather than a generic pristine catalog description — after fitting AND
@@ -13,6 +13,9 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { ships as shipsProto, buildSlotList } from '../src/systems/ships.js';
 import { formatInstanceProvenance, instanceIdentityText } from '../src/systems/shipLedger.js';
+import { collectionHandle } from '../src/systems/stationGear.js';
+import { groupedLockerRows, lockerIdentity, shipworksLocker } from '../src/ui/station/shipworksLocker.js';
+import { FITTING_BY_ID } from '../src/data/fittings.js';
 import { SHIPS } from '../src/data/ships.js';
 
 const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
@@ -51,7 +54,7 @@ test('instance identity words: provenance + condition render, pristine stays sil
     'the NXI-126 neutral fallback is preserved');
 });
 
-test('the record Shipworks reads survives fit and unfit: hold → slot → hold keeps provenance', () => {
+test('the record Shipworks reads survives fit and unfit: locker → slot → locker keeps provenance', () => {
   const { state, ships } = boot();
   state.player.moduleInventory.push({
     instanceId: 'mi_recovered_1', defId: UTILITY_DEF,
@@ -66,9 +69,9 @@ test('the record Shipworks reads survives fit and unfit: hold → slot → hold 
 
   assert.equal(ships.unfitModule({ shipIndex: 0, slotIndex: KESTREL_UTILITY_SLOT }), true);
   const held = state.player.moduleInventory.find((m) => m.instanceId === 'mi_recovered_1');
-  assert.ok(held, 'the same instance lands back in the hold');
+  assert.ok(held, 'the same instance lands back in the locker');
   assert.equal(instanceIdentityText(held), 'recovered from wreck · 62% condition',
-    'the hold row names it after removal — not a fresh pristine mint');
+    'the locker row names the same unit after removal');
 
   // Neighbor: a pristine unit still mints an identity with nothing recorded — no line.
   assert.equal(ships.fitModule({ shipIndex: 0, slotIndex: KESTREL_UTILITY_SLOT, instanceId: 'mi_recovered_1' }), true);
@@ -77,15 +80,35 @@ test('the record Shipworks reads survives fit and unfit: hold → slot → hold 
   assert.equal(instanceIdentityText(pristine), '');
 });
 
-test('the screen consumes the records: hold rows key on identity; the equipped row reads fittedInstances', () => {
+test('the chooser separates a free mount, a pristine spare and a recovered unit of the same model', () => {
+  const { state, ships } = boot();
+  const p = state.player;
+  p.credits = 10000;
+  assert.equal(ships.buyModule({ defId: UTILITY_DEF }), true);
+  p.moduleInventory.push({ instanceId: 'spare', defId: UTILITY_DEF },
+    { instanceId: 'recovered', defId: UTILITY_DEF, provenance: 'recovered from wreck', condition: 0.62 });
+  const rows = () => [...groupedLockerRows(state, shipworksLocker(p).map(item => ({
+    item, d: FITTING_BY_ID.get(item.defId), accepted: true,
+  }))).holdByDef.values()];
+  const choices = rows();
+  const recovered = choices.find(row => row.instanceId === 'recovered');
+  assert.equal(choices.length, 3);
+  assert.ok(choices.every(row => row.count === 1));
+  assert.ok(choices.some(row => row.collection && row.instanceId === collectionHandle(UTILITY_DEF)));
+  assert.equal(choices.find(row => row.instanceId === 'spare').instText, '');
+  assert.equal(recovered.instText, 'recovered from wreck · 62% condition');
+  assert.ok(ships.fitModule({ shipIndex: 0, slotIndex: KESTREL_UTILITY_SLOT, instanceId: recovered.instanceId }));
+  const installed = p.ownedShips[0].fittedInstances[KESTREL_UTILITY_SLOT];
+  assert.equal(installed.instanceId, recovered.instanceId);
+  assert.equal(lockerIdentity(state, installed), recovered.instText);
+  assert.deepEqual(rows().map(row => row.instanceId).sort(), [collectionHandle(UTILITY_DEF), 'spare'].sort());
+});
+
+test('the screen displays locker and installed instance identity', () => {
   const src = readFileSync(join(HERE, '../src/ui/station/screens/shipworks.js'), 'utf8');
-  assert.ok(/instanceIdentityText\(item\)/.test(src),
-    'hold rows read each inventory item’s identity');
-  assert.ok(/d\.id \+ '\|' \+ instText/.test(src),
-    'hold rows group by catalog id AND instance identity — tagged units keep their own row');
-  assert.ok(/sx-modrow__instance.*This unit:/.test(src),
-    'a tagged hold unit names itself in the row');
-  assert.ok(/instanceIdentityText\(\(s\.fittedInstances \|\| \{\}\)\[slotIndex\]\)/.test(src),
+  assert.match(src, /groupedLockerRows\(ctx\.state, held\)/);
+  assert.match(src, /instText \? `This unit: \$\{instText\}/);
+  assert.ok(/lockerIdentity\(ctx\.state, s\.fittedInstances\?\.\[slotIndex\]\)/.test(src),
     'the equipped row reads the slot’s fittedInstances record');
   assert.ok(/equippedInstText \? `<span class="sx-modrow__instance">This unit:/.test(src),
     'a tagged fitted unit names itself instead of only the pristine catalog sentence');

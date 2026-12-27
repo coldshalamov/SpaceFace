@@ -1,4 +1,4 @@
-// SEED-SW-31 — a stage offer can open a two-answer derelict card on the same draft. Seed 4242.
+// SEED-SW-31 — a stage offer can open a two-answer derelict card at refit. Seed 4242.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -15,8 +15,12 @@ function armHull(h) {
   ships.init({ state: h.state, bus: h.bus, helpers: {} });
   assert.equal(ships.buyShip({ defId: 'ship_kestrel', setActive: true, grant: true }), true);
   survivalDraft.init({ state: h.state, bus: h.bus, helpers: {}, registry });
-  // Init resets the armory to "already resolved". The route draft is already open, so say so.
-  h.bus.emit('run:transitioned', { phase: 'draft', wave: h.state.run.wave });
+  const offerId = circuitChoicesFor(h.state.run).find(entry => entry.kind === 'event').id;
+  assert.equal(h.state.run.phase, 'draft');
+  assert.equal(survivalDraft.resolvePick({ offerId }), false, 'the pilot hand cannot open a derelict');
+  assert.equal(named(h, 'run:draftPickRejected').at(-1).payload.reason, 'circuit_stale');
+  assert.equal(circuitFor(h.state.run).card, undefined);
+  assert.ok(tickUntil(h, () => h.state.run.phase === 'refit', 800));
 }
 
 function pick(h, offerId) {
@@ -39,7 +43,7 @@ test('seed 4242: salvaging the derelict pays, fits a part, and the stage still f
   armHull(h);
   const opened = pick(h, event.id);
   assert.equal(opened.accepted, true, opened.reason);
-  assert.equal(h.state.run.phase, 'draft', 'the card stays on the draft');
+  assert.equal(h.state.run.phase, 'refit', 'the card stays open at the bench');
   const card = circuitFor(h.state.run);
   assert.equal(card.status, 'route');
   assert.equal(card.card.id, 'derelict');
@@ -58,7 +62,7 @@ test('seed 4242: salvaging the derelict pays, fits a part, and the stage still f
   assert.ok(offer && offer.defId, 'the hull has a legal salvage fitting');
   const shieldBefore = Number(h.player.shield) || 0;
   const endsBefore = named(h, 'run:endRequested').length;
-  const resolvedBefore = named(h, 'run:draftResolved').length;
+  const resolvedBefore = named(h, 'run:refitClosed').length;
   const paid = pick(h, circuitChoicesFor(h.state.run).find((entry) => entry.kind === 'salvage').id);
   assert.equal(paid.accepted, true, paid.reason);
   assert.equal(h.state.run.credits, 70);
@@ -74,11 +78,12 @@ test('seed 4242: salvaging the derelict pays, fits a part, and the stage still f
   assert.equal(running.card, undefined);
   assert.equal(h.state.run.arenaId, STAGE_ROOM);
   assert.equal(running.route[1].arenaId, STAGE_ROOM);
-  assert.equal(h.state.run.phase, 'draft');
-  assert.equal(named(h, 'run:draftResolved').length, resolvedBefore, 'answering does not auto-launch');
+  assert.equal(h.state.run.phase, 'refit');
+  assert.equal(h.state.player.moduleInventory.length, 0, 'the part is fitted directly');
+  assert.equal(named(h, 'run:refitClosed').length, resolvedBefore, 'answering does not auto-launch');
   assert.equal(named(h, 'run:endRequested').length, endsBefore);
 
-  h.bus.emit('run:draftResolved', {});
+  assert.ok(survivalDraft.closeRefit());
   assert.ok(tickUntil(h, () => h.state.run.phase === 'wave_intro', 800), 'the stage fight plans');
   assert.equal(h.state.run.arenaId, STAGE_ROOM);
   assert.equal(circuitRoundFor(h.state.run, 5).stage, 2);
@@ -105,9 +110,9 @@ test('seed 4242: leaving the derelict pays nothing and still installs the stage'
   assert.equal(running.status, 'running');
   assert.equal(running.card, undefined);
   assert.equal(h.state.run.arenaId, STAGE_ROOM);
-  assert.equal(h.state.run.phase, 'draft');
+  assert.equal(h.state.run.phase, 'refit');
   assert.equal(named(h, 'run:endRequested').length, endsBefore);
-  h.bus.emit('run:draftResolved', {});
+  assert.ok(survivalDraft.closeRefit());
   assert.ok(tickUntil(h, () => h.state.run.phase === 'wave_intro', 800), 'the stage fight plans');
   assert.equal(circuitRoundFor(h.state.run, 5).stage, 2);
 });

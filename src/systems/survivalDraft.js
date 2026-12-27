@@ -638,6 +638,11 @@ export const survivalDraft = {
     // Older Circuit commands can still start a journey on the loadout transition.
     if (isSwarmRuleset(run.ruleset)) {
       if (circuitStateError(run)) { this._notice = circuitStateError(run); return false; }
+      // Post-wave choices can spend Scrap and fit a part. The pilot hand has no open bench.
+      if (run.wave > 0 && parseCircuitChoiceId(request?.offerId)) {
+        this._emit('run:draftPickRejected', { wave: run.wave, offerId: request.offerId, reason: 'circuit_stale' });
+        return false;
+      }
       if (request?.offerId && circuitChoicesFor(run).some(c => c.id === request.offerId)) {
         this._emit('run:circuitChoiceRequested', { offerId: request.offerId });
         return true;

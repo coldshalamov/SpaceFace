@@ -98,7 +98,6 @@ function boot() {
   }));
   state.playerId = player.id;
   const gun = player.data.weapons.find((mount) => mount.defId === GUN);
-  gun.heatMax = 1e6;
 
   const ctx = { state, bus, helpers };
   runSession.init(ctx);
@@ -152,7 +151,6 @@ function tape(h) {
   h.state.simTime += DT;
   h.gun._cooldown = 0;
   h.gun._heat = 0;
-  h.gun.heatMax = 1e6;
   h.player.cap = 100000;
   if (h.player.data) {
     h.player.data.weaponVentUntil = 0;
@@ -205,8 +203,10 @@ test('a full chain opens one overdrive window and fitted guns fire about three t
       hot.shots / cold.shots >= 2.5,
       `inside the window the gun fired ${hot.shots} times against ${cold.shots} outside`,
     );
-    assert.equal(hot.capSpent / hot.shots, cold.capSpent / cold.shots, 'capacitor cost per shot is unchanged');
-    assert.ok(hot.heat > cold.heat, 'heat is still charged for every extra shot');
+    for (const volley of [cold, below, hot]) {
+      assert.equal(volley.capSpent, 0, 'the primary leaves the capacitor for powers');
+      assert.equal(volley.heat, 0, 'even the extra overdrive shots build no heat');
+    }
 
     raise(h, 10);
     assert.equal(overdriveOpens(h).length, 1, 'climbing further does not open a second window');

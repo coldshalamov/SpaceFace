@@ -8,11 +8,30 @@ import test from 'node:test';
 import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
 import { foundryMachinePhase } from '../src/data/foundryMachineCycle.js';
 import { WEAPONS } from '../src/data/weapons.js';
+import { runSession } from '../src/systems/runSession.js';
 import { killXpFor } from '../src/systems/survivalRewards.js';
 import { DT, boot, wasp, enterSurge, stepIntoSurge } from './helpers/foundrySurge.mjs';
 
+// Scrap is paid straight to the run. Only the presentation flies home.
+function watchPayout(t, state, bus) {
+  const session = Object.create(runSession);
+  session.init({ state, bus, helpers: {} });
+  t.after(() => session.destroy());
+  const receipts = [];
+  bus.on('combat:rewardPaid', receipt => receipts.push(receipt));
+  return (target, rewards, chips) => {
+    const expected = Math.round(target.data.stuntThreat.credits * rewards._creditScale(state.run) * 2.5);
+    assert.deepEqual(chips, [], 'no cargo or spendable duplicate chip on the deck');
+    assert.equal(state.run.credits, expected, '2.5x Scrap reaches the run wallet');
+    assert.deepEqual(receipts.map(r => [r.wallet, r.victimId, r.credits, r.xp]),
+      [['run', target.id, expected, Math.round(killXpFor(1) * 2.5)]]);
+  };
+}
+
 test('a Wasp thrown into the start press on a surge dies, the pilot keeps 55% hull, and the room pays 2.5x', (t) => {
   const { hall, state, bus, pilot, room, ram, awards, chips, kills, rewards } = boot();
+  t.after(() => rewards.destroy());
+  const checkPayout = watchPayout(t, state, bus);
   // The ram is the press's own law, not a machine-rect stamp: the numbers are the plan's.
   assert.equal(ram.kind, 'crusher');
   // 46 WU: the start press's trap stroke (FOUNDRY_PRESS_TRAP.anvilRadius, 58c9e1c5159, R13-6) is the whole bed, on purpose.
@@ -45,13 +64,10 @@ test('a Wasp thrown into the start press on a surge dies, the pilot keeps 55% hu
 
   assert.deepEqual(awards.map(row => row.xp), [Math.round(killXpFor(1) * 2.5)],
     'the room kill pays 2.5x experience');
-  assert.deepEqual(chips.map(row => row.credits),
-    [Math.round(thrown.data.stuntThreat.credits * rewards._creditScale(state.run) * 2.5)],
-    'the room kill pays 2.5x Scrap');
+  checkPayout(thrown, rewards, chips);
   t.diagnostic(`pilot hull ${pilot.hull.toFixed(2)}/${pilot.hullMax} (${(100 * pilot.hull / pilot.hullMax).toFixed(1)}%); `
     + `Wasp crush ${bites.find(row => row.entityId === thrown.id)?.damage.toFixed(2)}; `
-    + `paid XP ${awards[0]?.xp}, Scrap ${chips[0]?.credits}`);
-  rewards.destroy();
+    + `paid XP ${awards[0]?.xp}, Scrap ${state.run.credits}`);
 });
 
 test('the ram bites by anvilRadius, not by the press machine rectangle', () => {
@@ -68,7 +84,8 @@ test('the ram bites by anvilRadius, not by the press machine rectangle', () => {
 });
 
 test('the start press pays the room bounty for a cannon-assisted Wasp kill', (t) => {
-  const { state, pilot, room, ram, awards, chips, kills, rewards } = boot();
+  const { state, bus, pilot, room, ram, awards, chips, kills, rewards } = boot();
+  const checkPayout = watchPayout(t, state, bus);
   t.after(() => rewards.destroy());
   const target = wasp(state, 5, ram.anvil);
   const cannon = WEAPONS.find(weapon => weapon.id === 'wpn_concussion_cannon_s');
@@ -85,8 +102,7 @@ test('the start press pays the room bounty for a cannon-assisted Wasp kill', (t)
   assert.equal(kills[0]?.presentation.surface, null);
   assert.equal(awards[0]?.causePhrase, 'The arena');
   assert.deepEqual(awards.map(row => row.xp), [Math.round(killXpFor(1) * 2.5)]);
-  assert.deepEqual(chips.map(row => row.credits),
-    [Math.round(target.data.stuntThreat.credits * rewards._creditScale(state.run) * 2.5)]);
+  checkPayout(target, rewards, chips);
 });
 
 test('the start press bite uses current center and fixed ram speed for edge and parallel motion', () => {

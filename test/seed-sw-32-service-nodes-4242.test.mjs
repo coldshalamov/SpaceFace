@@ -14,7 +14,9 @@ function armHull(h) {
   ships.init({ state: h.state, bus: h.bus, helpers: {} });
   assert.equal(ships.buyShip({ defId: 'ship_kestrel', setActive: true, grant: true }), true);
   survivalDraft.init({ state: h.state, bus: h.bus, helpers: {}, registry });
-  h.bus.emit('run:transitioned', { phase: 'draft', wave: h.state.run.wave });
+  // The pilot hand owns draft. The Circuit shop opens in the following refit.
+  assert.deepEqual(survivalDraft.currentOffers(), []);
+  assert.ok(tickUntil(h, () => h.state.run.phase === 'refit', 800), 'the first bench opens');
 }
 
 function pick(h, offerId) {
@@ -40,7 +42,7 @@ function skipped(h, serviceId) {
   assert.equal(circuit.route[1].nodeId, serviceId);
   assert.equal(h.state.run.wave, 8, 'the skipped stage is not fought');
   assert.equal(h.state.run.arenaId, ARENA, 'a service stop does not install a fight room');
-  assert.equal(h.state.run.phase, 'draft');
+  assert.equal(h.state.run.phase, 'refit');
 }
 
 test('seed 4242: the armory opens the bench, and leaving it skips the stage', () => {
@@ -57,24 +59,27 @@ test('seed 4242: the armory opens the bench, and leaving it skips the stage', ()
   assert.equal(repair.cost, SWARM_WELD_PRICE, 'repair charges the same purse as a weld');
 
   armHull(h);
+  const shelves = named(h, 'run:refitOffered').length;
   const planned = named(h, 'run:wavePlanned').length;
   const ends = named(h, 'run:endRequested').length;
   const credits = h.state.run.credits;
   const opened = pick(h, serviceChoice(h.state.run, 'armory').id);
   assert.equal(opened.accepted, true, opened.reason);
-  assert.equal(h.state.run.phase, 'draft');
+  assert.equal(h.state.run.phase, 'refit');
   assert.equal(circuitFor(h.state.run).service.id, 'armory');
   assert.equal(h.state.run.credits, credits, 'opening the bench is free');
   assert.equal(named(h, 'run:wavePlanned').length, planned);
   const bench = circuitChoicesFor(h.state.run);
   assert.deepEqual(bench.map((entry) => entry.kind), ['service_done']);
-  const stock = named(h, 'run:draftOffered').at(-1).payload;
-  assert.equal(stock.notice, 'Bench stop.');
+  assert.equal(named(h, 'run:refitOffered').length, shelves + 1, 'the service publishes fresh stock');
+  const stock = named(h, 'run:refitOffered').at(-1).payload;
+  assert.equal(survivalDraft.lastNotice(), 'Bench stop.');
   assert.ok(Array.isArray(stock.offers) && stock.offers.length > 0, 'the bench still has rows to buy');
 
   const left = pick(h, bench[0].id);
   assert.equal(left.accepted, true, left.reason);
-  assert.equal(named(h, 'run:draftOffered').at(-1).payload.notice, 'Bench closed. Choose the next stage.');
+  assert.equal(survivalDraft.lastNotice(), 'Stage skipped.');
+  assert.equal(named(h, 'run:refitOffered').length, shelves + 2, 'leaving returns the pilot to the route choices');
   skipped(h, 'armory');
   assert.equal(named(h, 'run:wavePlanned').length, planned, 'leaving the bench does not start a wave');
   assert.equal(named(h, 'run:endRequested').length, ends);
@@ -87,7 +92,7 @@ test('seed 4242: the armory opens the bench, and leaving it skips the stage', ()
   assert.equal(running.route.length, 3);
   assert.equal(running.clearedStages, 2);
   assert.equal(h.state.run.arenaId, next.arenaId);
-  h.bus.emit('run:draftResolved', {});
+  assert.ok(survivalDraft.closeRefit());
   assert.ok(tickUntil(h, () => h.state.run.phase === 'wave_intro', 800), 'the following stage plans');
   assert.equal(h.state.run.wave, 9);
   assert.equal(circuitRoundFor(h.state.run, h.state.run.wave).stage, 3);
@@ -121,7 +126,7 @@ test('seed 4242: repair tops a damaged hull for run credits and skips the stage'
     && entry.payload.reason === 'circuit_repair').length, 1);
   assert.equal(named(h, 'run:awarded').filter((entry) => entry.payload
     && entry.payload.reason === 'circuit_repair_refund').length, 0);
-  assert.equal(named(h, 'run:draftOffered').at(-1).payload.notice, 'Hull restored.');
+  assert.equal(survivalDraft.lastNotice(), 'Hull restored.');
   skipped(h, 'repair');
   assert.equal(named(h, 'run:wavePlanned').length, planned);
 });
@@ -151,7 +156,7 @@ test('seed 4242: treasure sells one seeded legendary for its own purse and skips
     && entry.payload.reason === 'circuit_treasure' && entry.payload.credits === expected.price).length, 1);
   assert.equal(named(h, 'run:awarded').filter((entry) => entry.payload
     && entry.payload.reason === 'circuit_treasure_refund').length, 0, 'a kept legendary is not refunded');
-  assert.match(named(h, 'run:draftOffered').at(-1).payload.notice, new RegExp(expected.name));
+  assert.match(survivalDraft.lastNotice(), new RegExp(expected.name));
   skipped(h, 'treasure');
   assert.equal(named(h, 'run:wavePlanned').length, planned);
 });
