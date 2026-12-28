@@ -422,12 +422,14 @@ export function restLevelMult(def, eq, baseEq) {
 // Authored starter isolation (Helios iron at 0.09 equilibrium): bound only the
 // opening regime run from below so the taught first sale clears its floor.
 // Later regimes, imposed event runs and ordinary listings are untouched; the
-// 0.82 floor projects >= 74.64 CR for the taught lot before settlement.
+// 0.82 floor projects >= 74.64 CR for the taught lot before settlement. The
+// gate sits at 0.2 so ordinary consume-role listings (ratio ~0.463) can never
+// qualify — only the authored 0.09 isolation does.
 function openingStarterRegime(ctx, t, regime, imposed) {
   if (imposed) return regime;
   const eq = Math.max(1, Number(ctx.eq) || 1);
   const baseEq = Math.max(1, Number(ctx.baseEq) || 1);
-  if (eq / baseEq >= 0.5) return regime;
+  if (eq / baseEq >= 0.2) return regime;
   if (governingRegime(ctx.seed, ctx.stationId, ctx.goodId, t).epoch !== 0) return regime;
   return Math.max(regime, 0.82);
 }
