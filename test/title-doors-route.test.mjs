@@ -333,21 +333,113 @@ test('quick Swarm launches the visible round and takes the wager when present be
   }
 });
 
-test('a held W against the gatehouse must back clear and drive toward it again', () => {
+function withSwarmFlight(check) {
   const prevWindow = globalThis.window, prevDocument = globalThis.document;
   const pos = { x: -2318.368408203125, z: -2194.946044921875 };
-  const pilot = { alive: true, hull: 408, pos, type: 'ship' };
+  const pilot = { alive: true, hull: 408, pos, rot: Math.PI, type: 'ship' };
   const state = {
     playerId: 1, simTime: 11.48, mode: 'flight', input: { moveZ: 1 },
     entities: new Map([[1, pilot], [2, { type: 'ship', alive: true }]]),
     run: { ruleset: 'swarm', phase: 'active', wave: 2 },
   };
   try {
-    globalThis.window = { SF: { state } };
+    const keys = {}, frames = [];
+    globalThis.window = {
+      SF: { state },
+      addEventListener: (name, fn) => { keys[name] = fn; },
+      requestAnimationFrame: fn => frames.push(fn),
+    };
     globalThis.document = {
       querySelector() { return null; },
       getElementById: (id) => id === 'screens' ? { getAttribute: () => 'true' } : null,
     };
+    check({ state, pos, keys, frame: () => frames.splice(0).forEach(fn => fn()) });
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window; else globalThis.window = prevWindow;
+    if (prevDocument === undefined) delete globalThis.document; else globalThis.document = prevDocument;
+  }
+}
+
+test('Swarm retains actual W travel between driver polls in overhead and chase', () => {
+  for (const chase of [false, true]) withSwarmFlight(({ state, pos, keys, frame }) => {
+    readTitleFlight({ swarm: true, watchKeys: true });
+    const held = () => window.__sfTitleKey.result;
+    pos.x -= 80; // drift before the driver sends W
+    keys.keydown({ code: 'KeyW' });
+    state.input = chase ? { pitchIntent: -1, moveZ: 0 } : { moveZ: 1 };
+    state.simTime += 0.5;
+    pos.x -= 10;
+    frame();
+    assert.equal(held(), false, 'still requires a full simulation second');
+    state.simTime += 1;
+    pos.x += 15;
+    pos.z += 20;
+    frame();
+    assert.equal(held(), false, 'motion before W and sideways or reverse drift cannot pass');
+    pos.x -= 20;
+    state.input = chase ? { pitchIntent: 0, throttle: 1 } : { moveZ: 1, autoFire: true };
+    frame();
+    assert.equal(held(), false, 'idle cruise or automatic steering cannot pass');
+    state.input = chase ? { pitchIntent: -1, moveZ: 0 } : { moveZ: 1 };
+    state.simTime += 1.5;
+    frame();
+    assert.equal(held(), false, 'a late command cannot claim the earlier assisted movement');
+    pos.x -= 10;
+    frame();
+    state.run.phase = 'draft';
+    frame();
+    assert.equal(held(), true, 'the driver can read evidence after the live frame');
+    keys.keyup({ code: 'KeyW' });
+    assert.equal(window.__sfTitleKey.released, true);
+  });
+});
+
+test('Swarm cannot reuse a released key or wait out a finished run', () => {
+  withSwarmFlight(({ state, pos, keys, frame }) => {
+    readTitleFlight({ swarm: true, watchKeys: true });
+    keys.keydown({ code: 'KeyW' });
+    keys.keyup({ code: 'KeyW' });
+    state.simTime += 2;
+    pos.x -= 40;
+    frame();
+    assert.equal(window.__sfTitleKey.result, false);
+    keys.keydown({ code: 'KeyW' });
+    state.run.phase = 'ended';
+    frame();
+    assert.match(window.__sfTitleKey.result.failed, /ended.*wave 2/);
+  });
+});
+
+test('the browser keeps the gatehouse stop through real W, S and W edges', () => {
+  withSwarmFlight(({ state, pos, keys, frame }) => {
+    readTitleFlight({ swarm: true, watchKeys: true });
+    keys.keydown({ code: 'KeyW' });
+    state.simTime += 3;
+    frame();
+    assert.equal(window.__sfTitleKey.result.backAway, true);
+    keys.keyup({ code: 'KeyW' });
+    keys.keydown({ code: 'KeyS' });
+    state.input.moveZ = -1;
+    state.simTime += 2;
+    pos.x += 40;
+    frame();
+    assert.equal(window.__sfTitleKey.result.stop.distance, 40);
+    keys.keyup({ code: 'KeyS' });
+    pos.x += 1492; // the slow driver's first S release can be far from the wall
+    keys.keydown({ code: 'KeyW' });
+    state.input.moveZ = 1;
+    state.simTime += 2;
+    pos.x += 10;
+    frame();
+    assert.equal(window.__sfTitleKey.result, false, 'still coasting away from the stop');
+    pos.x -= 20;
+    frame();
+    assert.equal(window.__sfTitleKey.result, true);
+  });
+});
+
+test('a held W against the gatehouse must back clear and drive toward it again', () => {
+  withSwarmFlight(({ state, pos }) => {
     const start = readTitleFlight({ swarm: true });
     const fly = (from, backing = false) => readTitleFlight({ swarm: true, moving: true, from, backing });
     assert.equal(fly(start), false);
@@ -365,12 +457,12 @@ test('a held W against the gatehouse must back clear and drive toward it again',
     assert.equal(away.stop.distance, 40);
     assert.equal(fly(away), false, 'reverse does not pass the forward test');
     state.input.moveZ = 1;
+    pos.x -= 4;
+    assert.equal(fly({ ...away, x: pos.x }), false, 'drift before the new W cannot pass');
+    pos.x += 4;
     pos.x += 5;
     assert.equal(fly(away), false, 'coasting backward with W held');
     pos.x -= 10;
     assert.equal(fly(away), true);
-  } finally {
-    if (prevWindow === undefined) delete globalThis.window; else globalThis.window = prevWindow;
-    if (prevDocument === undefined) delete globalThis.document; else globalThis.document = prevDocument;
-  }
+  });
 });

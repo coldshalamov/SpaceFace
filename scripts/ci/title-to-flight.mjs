@@ -89,8 +89,14 @@ async function fly(page, mode) {
       if (moving) await page.keyboard.down(key);
       let result;
       try {
-        result = await page.waitForFunction(readTitleFlight, { swarm, from, moving, backing }, { timeout })
-          .then(consumePageConditionValue);
+        const proof = swarm && moving
+          ? page.waitForFunction((code) => {
+            const held = window.__sfTitleKey;
+            return held?.code === code && !held.released && held.result;
+          }, key, { timeout })
+          : page.waitForFunction(readTitleFlight, { swarm, from, moving, backing }, { timeout });
+        result = await proof.then(consumePageConditionValue);
+        assert.ok(!result.failed, `flight check failed: ${result.failed}`);
       } catch (error) {
         // Collect the actual held command before finally releasing the key.
         const flight = await page.evaluate(() => {
@@ -100,7 +106,7 @@ async function fly(page, mode) {
             screensHidden: document.getElementById('screens')?.getAttribute('aria-hidden'),
             ships: [...(s?.entities?.values() ?? [])].filter(e => e !== pilot && e.alive && e.type === 'ship').length,
             hull: pilot?.hull, x: pilot?.pos?.x, z: pilot?.pos?.z, moveZ: s?.input?.moveZ,
-            throttle: s?.input?.throttle, pitch: s?.input?.pitchIntent };
+            throttle: s?.input?.throttle, pitch: s?.input?.pitchIntent, held: window.__sfTitleKey };
         }).catch(() => null);
         const stage = backing ? 'reversing clear' : moving ? 'W movement' : from ? 'simulation advance' : 'uncovered flight';
         console.error(`  waiting for ${stage}: ${JSON.stringify({ from, flight })}`);
@@ -108,7 +114,6 @@ async function fly(page, mode) {
       } finally {
         if (moving) await page.keyboard.up(key);
       }
-      assert.ok(!result.failed, `startup failed: ${result.failed}`);
       if (result.backAway || result.stop) {
         backing = !!result.backAway;
         from = result;
@@ -122,8 +127,9 @@ async function fly(page, mode) {
     }
   }
   const reached = await wait();
-  // The world runs, and W moves the ship.
-  const advanced = await wait(reached);
+  // Start flying Swarm immediately. Its held-key witness also requires a
+  // full simulation second in open combat, starting at the actual keydown.
+  const advanced = swarm ? reached : await wait(reached);
   await wait(advanced, true);
 }
 
@@ -272,6 +278,7 @@ try {
       await installFrameKeepalive(page);
       await page.addInitScript(() => { try { sessionStorage.setItem('sf.cinematicSeen', '1'); } catch (_) {} });
       await page.addInitScript(watchWebGl);
+      if (mode === 'swarm') await page.addInitScript(readTitleFlight, { swarm: true, watchKeys: true });
       await page.goto(server.baseUrl, { waitUntil: 'domcontentloaded', timeout: SLOW });
       await page.waitForFunction(() => !!(window.SF?.state && window.SF?.ctx), null, { timeout: SLOW });
       // A door that reloads hands in its shader verdicts first: the page forgets them.
