@@ -1803,11 +1803,13 @@ export const tetherGameplay = {
     return true;
   },
 
-  _resetCadenceRuntime(state) {
+  _resetCadenceRuntime(state, consumePrime = true) {
     if (!state) return;
     state.masslineCadence = { version: 1, attachmentId: null, winch: createCadenceWinch(), phase: 'coast' };
-    this._cadenceLastPhase = typeof this._cadencePrimePhase === 'string' ? this._cadencePrimePhase : null;
-    this._cadencePrimePhase = null;
+    if (consumePrime) {
+      this._cadenceLastPhase = typeof this._cadencePrimePhase === 'string' ? this._cadencePrimePhase : null;
+      this._cadencePrimePhase = null;
+    }
   },
 
   _ensureCadenceRuntime(state, attachmentId) {
@@ -1992,6 +1994,11 @@ export const tetherGameplay = {
       this._lastStrainT = now;
       this.bus.emit('tether:strain', { ratio: strain });
     }
+    // Stamp after the emit check: the mirror runs before it in this publish,
+    // so stamping there would persist the previous emit time and re-fire the
+    // strain edge one tick after Continue.
+    const t0 = state.player?.tether;
+    if (t0) t0.strainStampT = Number.isFinite(this._lastStrainT) ? this._lastStrainT : null;
   },
 
   _phaseFor(state, attachment, dt, strain, telemetry) {
@@ -2044,6 +2051,7 @@ export const tetherGameplay = {
   //             line and its tension smoother ride across.
   //   gesture - flight left (docked, dead, not in flight): only the denial echoes clear.
   _resetRuntime(scope, reason) {
+    if (scope !== 'load') this._cadencePrimePhase = null;
     this._pendingCast = null;
     const state = this.state;
     const initial = scope === 'init';
@@ -2104,7 +2112,7 @@ export const tetherGameplay = {
     // A held break receipt belongs to the pre-reset run; the restored line speaks for itself.
     this._deferredLineEcho = null;
     this._pendingLatchThrow = false;
-    this._resetCadenceRuntime(state);
+    this._resetCadenceRuntime(state, false);
     if (!initial) this._cancelDrillApproach(reason);
     if (!initial && scope !== 'sector') {
       this._npcBridleCutTicks.clear();
@@ -3050,7 +3058,6 @@ export const tetherGameplay = {
     // SFQ-B026 — the smoothed display read of real constraint load vs break threshold. A gone line
     // clears it with the rest of its mirror; consumers degrade to strain when the field is absent.
     t.tensionEstimate = t.active ? Math.min(2, Math.max(0, finite(this._tensionEstimate, 0))) : 0;
-    t.strainStampT = Number.isFinite(this._lastStrainT) ? this._lastStrainT : null;
     if (!t.active) this._tensionEstimate = 0;
     t.attachmentId = this._active ? this._active.attachmentId : null;
     // THROW-01: when this line began, for the grip-grace window (heldBodyGrip.js).
