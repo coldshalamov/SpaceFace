@@ -666,6 +666,9 @@ function stepAttackRun(run, record, tick, self, target, distance, dispatched = f
       record.closestDistance = distance;
       if (run === BRAWLER) record.flightPoint = committedChargePoint(self, target, distance);
       enter(record, run.attack, tick, null);
+      // Release itself is a firing tick. Waiting for the next decision gives
+      // an already close ship extra time, or misses band entry on a flyby.
+      if (run.band) record.strikeBandTick = distance <= run.band ? tick : null;
     }
   } else if (phase === run.attack) {
     record.closestDistance = Math.min(record.closestDistance, distance);

@@ -63,6 +63,11 @@ export function createCombatEffects(hooks) {
 
   function decide(decision, entity, state, tick, liveStack, ctxRef) {
     const doctrine = corsairWingCue(decision && decision.combatDoctrine, entity, tick);
+    // Staggered pilots can publish the same decision on consecutive ticks.
+    // Its transition flags belong to the original tick. A held warning can
+    // still be delivered later through pendingCue.
+    const phaseChanged = doctrine?.phaseChanged && doctrine.phaseStartedTick === tick;
+    const cueStarted = doctrine?.telegraphStarted && doctrine.telegraph?.startedTick === tick;
     announcePressureBreak(ctxRef, entity, doctrine, pressureBreakAnnounced, tick);
     const priorLane = entity && committedLaneCues.get(entity);
     const aim = doctrine?.aimCommit;
@@ -76,7 +81,7 @@ export function createCombatEffects(hooks) {
     if (priorLane && !sameLane) {
       // Only this lane's own changed phase carries its generation below. A forgotten
       // or replaced doctrine needs one cancellation through the existing receipt.
-      const phaseWillCancel = doctrine?.phaseChanged && doctrine.doctrineId === priorLane.doctrineId
+      const phaseWillCancel = phaseChanged && doctrine.doctrineId === priorLane.doctrineId
         && entity.occupantGeneration === priorLane.sourceGeneration;
       if (!phaseWillCancel && ctxRef.bus && typeof ctxRef.bus.emit === 'function') {
         ctxRef.bus.emit('ai:doctrinePhase', { entityId: decision.entityId, targetId: null,
@@ -98,15 +103,15 @@ export function createCombatEffects(hooks) {
     const pendingCue = entity && remaining > 0 && heldLaneTelegraphs.get(entity) === cue ? cue : null;
     if (entity && !pendingCue && heldLaneTelegraphs.has(entity)) heldLaneTelegraphs.delete(entity);
     const committedCue = !!(doctrine && doctrine.telegraph && doctrine.aimCommit && doctrine.attackLine);
-    const laneHeld = committedCue && (doctrine.telegraphStarted || pendingCue)
+    const laneHeld = committedCue && (cueStarted || pendingCue)
       ? hooks.committedLaneFireHeld(entity, decision, state, liveStack)
       : null;
     if (laneHeld != null && entity) heldLaneTelegraphs.set(entity, doctrine.telegraph);
     else if (entity && pendingCue) heldLaneTelegraphs.delete(entity);
-    const stockCues = doctrine && (doctrine.telegraphStarted || pendingCue || doctrine.phaseChanged)
+    const stockCues = doctrine && (cueStarted || pendingCue || phaseChanged)
       && !capitalScoreControls(state, decision.entityId) && typeof ctxRef.bus?.emit === 'function';
     if (stockCues
-        && (doctrine.telegraphStarted || pendingCue) && laneHeld == null) {
+        && (cueStarted || pendingCue) && laneHeld == null) {
       ctxRef.bus.emit('ai:telegraph', {
         entityId: decision.entityId,
         targetId: doctrine.targetId,
@@ -128,7 +133,7 @@ export function createCombatEffects(hooks) {
           untilTick: aim.untilTick, bearing: aim.bearing });
       }
     }
-    if (stockCues && doctrine.phaseChanged) {
+    if (stockCues && phaseChanged) {
       ctxRef.bus.emit('ai:doctrinePhase', {
         entityId: decision.entityId,
         targetId: doctrine.targetId,

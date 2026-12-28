@@ -68,6 +68,13 @@ const interceptor = runLiveCase({
   targetX: 190,
 });
 assert.equal(interceptor.telegraphs.length, 1, 'interceptor emits one actual live telegraph event');
+assert.equal(interceptor.telegraphs[0].tick, 0, 'the initial warning survives a staggered refresh');
+assert.deepEqual(interceptor.phases.filter((entry) => entry.phase === 'engine_flare').map((entry) => entry.tick),
+  [0], 'a cached pilot cannot repeat the phase transition');
+const strike = interceptor.phases.find((entry) => entry.phase === 'strike');
+assert.ok(strike && strike.tick >= DOCTRINE_TELEGRAPH_TICKS);
+assert.deepEqual(strike.aimCommit, interceptor.telegraphs[0].aimCommit,
+  'the strike keeps the bearing and deadline shown on the first tick');
 assert.equal(interceptor.telegraphs[0].kind, 'engine_flare');
 assert.equal(interceptor.telegraphs[0].durationTicks, DOCTRINE_TELEGRAPH_TICKS);
 assert(interceptor.firstFireTick >= interceptor.telegraphs[0].tick + DOCTRINE_TELEGRAPH_TICKS,
@@ -95,7 +102,6 @@ const tetherRaider = runLiveCase({
   combatDoctrineId: CombatDoctrineId.TETHER_CONTROL_RAIDER,
   ticks: 52,
   targetX: 120,
-  tetherAfterTick: 31,
 });
 assert.equal(tetherRaider.telegraphs.length, 1, 'tether raider emits one spool cue');
 assert.equal(tetherRaider.telegraphs[0].kind, 'attach_spool');
@@ -190,13 +196,15 @@ function runProductionDefaultBatchCase() {
   };
 }
 
-function runLiveCase({ name, activityKind, roe, wanted, combatDoctrineId = null, ticks = 4, targetX = 360, tetherAfterTick = null }) {
-  const state = makeState({ activityKind, roe, wanted, combatDoctrineId, targetX, tetherAfterTick });
+function runLiveCase({ name, activityKind, roe, wanted, combatDoctrineId = null, ticks = 4, targetX = 360 }) {
+  const state = makeState({ activityKind, roe, wanted, combatDoctrineId, targetX });
   const maneuverRequests = [];
   const actionStarts = [];
   const telegraphs = [];
+  const phases = [];
   const bus = createBus();
   bus.on('ai:telegraph', (payload) => telegraphs.push(payload));
+  bus.on('ai:doctrinePhase', (payload) => phases.push(payload));
   const tacticalAI = createTacticalAISystem({
     seed: 0x06110600,
     sensors: { frameFor: (_entityId, tick) => sensorFrame(state, tick) },
@@ -234,6 +242,7 @@ function runLiveCase({ name, activityKind, roe, wanted, combatDoctrineId = null,
     actionStarts: actionStarts.length,
     starts: actionStarts,
     telegraphs,
+    phases,
     firstFireTick,
     hostileAcquisitions,
     firstHostileAcquisitionTick,
@@ -241,7 +250,7 @@ function runLiveCase({ name, activityKind, roe, wanted, combatDoctrineId = null,
   };
 }
 
-function makeState({ activityKind, roe, wanted, combatDoctrineId, targetX, tetherAfterTick }) {
+function makeState({ activityKind, roe, wanted, combatDoctrineId, targetX }) {
   const player = {
     id: 1,
     type: 'ship',
@@ -298,7 +307,7 @@ function makeState({ activityKind, roe, wanted, combatDoctrineId, targetX, tethe
     player: { heat: wanted ? 0.3 : 0 },
     entities: new Map([[1, player], [2, npc]]),
     combat: { trace: { events: [] } },
-    fixture: { tetherAfterTick },
+    fixture: { tetherAfterTick: null },
   };
 }
 
@@ -476,6 +485,8 @@ function actionPort(starts, state) {
     canStart() { return { ok: true, reason: 'fixture_ok' }; },
     start(entityId, actionId, request) {
       starts.push({ entityId, actionId, targetId: request.targetId, tick: request.tick });
+      // Only a real attach request can put the rope on the next sensor frame.
+      if (actionId === 'action_attach') state.fixture.tetherAfterTick = request.tick + 1;
       return { entityId, actionId, startedTick: request.tick };
     },
     status(_entityId, handle) { return state.tick - (handle?.startedTick ?? state.tick) >= 2 ? 'completed' : 'running'; },

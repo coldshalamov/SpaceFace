@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { CombatDoctrineId, CombatDoctrineRuntime } from '../src/ai/combatDoctrine.js';
+import { CombatDoctrineId, CombatDoctrineRuntime, DOCTRINE_TELEGRAPH_TICKS } from '../src/ai/combatDoctrine.js';
 import { ContactKind, ManeuverKind, ObjectiveKind } from '../src/ai/contracts.js';
 import { ActivityKind, RulesOfEngagement } from '../src/ai/doctrine.js';
 import { ManeuverPlanner } from '../src/ai/maneuver.js';
@@ -79,12 +79,21 @@ test('a strike that has not closed into its band keeps closing instead of timing
   assert.ok(tick - strikeTick > 120,
     `a pass still 290 WU out has not happened yet; the 44-tick clock must not end it (ended after ${tick - strikeTick})`);
   assert.ok(tick - strikeTick <= 241, `a pass that never closes still ends at the cap, ended after ${tick - strikeTick}`);
+});
 
-  // Inside the band the original 44-tick window still applies from band entry.
-  const inBand = new CombatDoctrineRuntime({ seed: 47 });
-  const near = { x: 150, z: 0 };
-  const { tick: extendTick } = runPassToExtend(inBand, { x: 0, z: 0, vx: 0, vz: 0 }, near);
-  assert.ok(extendTick <= 30 + 1 + 44 + 2, `an in-band strike keeps its short window, extended at ${extendTick}`);
+test('the full warning precedes exactly 44 strike ticks from first band contact', () => {
+  for (const distance of [40, 150, 180, 181]) {
+    const runtime = new CombatDoctrineRuntime({ seed: 47 });
+    const entry = DOCTRINE_TELEGRAPH_TICKS + (distance > 180 ? 12 : 0);
+    for (let tick = 0; tick <= entry + 44; tick++) {
+      const target = { x: tick < entry ? distance : Math.min(distance, 180) };
+      const result = step(runtime, tick, {}, target);
+      const expected = tick < DOCTRINE_TELEGRAPH_TICKS ? 'engine_flare'
+        : tick < entry + 44 ? 'strike' : 'extend';
+      assert.equal(result.phase, expected, `${distance} WU, tick ${tick}`);
+      assert.equal(result.fireWindow, expected === 'strike');
+    }
+  }
 });
 
 test('a committed egress point is re-aimed when the live target moves across it', () => {
