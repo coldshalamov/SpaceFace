@@ -71,6 +71,7 @@ class FakeEl {
     return c;
   }
   remove() { if (this.parentNode) this.parentNode.removeChild(this); }
+  animate() { this.plays = 1; return { play: () => { this.plays++; }, cancel: () => {} }; }
   setAttribute(k, v) { this.attrs[k] = String(v); }
   getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
   removeAttribute(k) { delete this.attrs[k]; }
@@ -243,7 +244,7 @@ test('Item 1: top-edge XP bar uses scaleX, LV N left, centre clear, +1 pick puls
     assert.equal(d.picks.hidden, false);
     assert.equal(d.picks.textContent, '+1 pick');
     assert.equal(d.picks.dataset.fresh, '1');
-    assert.ok(d.xpFlash.dataset.flash === 'a' || d.xpFlash.dataset.flash === 'b');
+    assert.equal(d.xpFlash.plays, 1);
 
     // After ~1.2 s, banked picks settle to a small quiet count.
     state.run.pilot.banked = 2;
@@ -513,7 +514,7 @@ test('Item 10 & 11: no per-frame layout reads / querySelector in swarmHudLayer; 
   const updateBody = src.slice(src.indexOf('function update('));
   assert.doesNotMatch(updateBody, /getBoundingClientRect|offsetWidth|offsetHeight|clientWidth|querySelector/,
     'update() performs zero layout reads and zero querySelector calls');
-  assert.match(SWARM_HUD_LAYER_CSS, /html\.sf-reduce-motion \.sf-swhud__xp-flash/);
+  assert.match(SWARM_HUD_LAYER_CSS, /html\.sf-reduce-motion \.sf-swhud__picks/);
   assert.equal(formatSwarmRoundKicker({ wave: 6 }), 'ROUND 6');
   assert.equal(formatSwarmRoundKicker({ wave: 31, telemetry: { deepContinued: true } }), 'ROUND 31 · DEEP');
   assert.equal(formatSwarmRoundName({ wave: 6 }), 'The Charge');
@@ -536,9 +537,9 @@ test('Item 10 & 11: no per-frame layout reads / querySelector in swarmHudLayer; 
     present(state);
 
     assert.equal(d.root.dataset.reduced, '1');
-    assert.equal(d.xpFlash.dataset.flash, undefined, 'no XP bar flash under reduced motion');
+    assert.equal(d.xpFlash.plays, undefined, 'no XP bar flash under reduced motion');
     assert.equal(d.picks.dataset.pulse, undefined, 'no pick chip pulse under reduced motion');
-    assert.equal(d.roomMult.dataset.flash, undefined, 'no room-kill flash animation under reduced motion');
+    assert.equal(d.roomMult.plays, undefined, 'no room-kill flash animation under reduced motion');
     // Words STILL change cleanly under reduced motion:
     assert.equal(d.lvN.textContent, '5');
     assert.equal(d.lvN.textContent, '5');
@@ -739,14 +740,13 @@ test('an earned Scrap receipt seats one notch beside a total that is already fin
     frame();
     assert.equal(d.scrapNum.textContent, '425', 'the total is final on the first frame');
     assert.equal(d.award.textContent, '+5');
-    const notch = d.award.dataset.notch;
-    assert.ok(notch, 'the notch is travelling');
+    assert.equal(d.award.plays, 1, 'the notch is travelling');
 
     state.simTime += AWARD_JOIN_S / 2;
     pay(7);
     frame();
     assert.equal(d.award.textContent, '+12', 'a gain landing with it joins it');
-    assert.equal(d.award.dataset.notch, notch, 'joining never restarts the travel');
+    assert.equal(d.award.plays, 1, 'joining never restarts the travel');
 
     state.simTime += AWARD_JOIN_S;
     pay(3);
@@ -757,7 +757,7 @@ test('an earned Scrap receipt seats one notch beside a total that is already fin
     state.simTime += SWARM_AWARD_NOTCH_S;
     frame();
     assert.equal(d.award.textContent, '+3');
-    assert.notEqual(d.award.dataset.notch, notch, 'the next receipt plays its own notch');
+    assert.equal(d.award.plays, 2, 'the next receipt plays its own notch');
 
     state.simTime += SWARM_AWARD_NOTCH_S + 0.01;
     frame();
@@ -801,8 +801,7 @@ test('reduced motion keeps the earned words and drops the travel', () => {
     frame();
     const d = route.swarmRunHud.dom;
     assert.equal(d.award.textContent, '+4');
-    assert.equal(d.award.dataset.notch, undefined);
-    assert.match(SWARM_HUD_LAYER_CSS, /html\.sf-reduce-flash \.sf-swhud__award/);
+    assert.equal(d.award.plays, undefined);
   });
 });
 

@@ -108,6 +108,28 @@ function quantScale(value) {
   return Math.round(bounded * 1000) / 1000;
 }
 
+// The flashes a fight sets off several times a second. Each element keeps one animation for good and rewinds it:
+// restarting a CSS animation by swapping its name makes a new one every time, and a minute into a big fight one
+// restart cost the page 13 ms.
+const popFlash = (duration, easing) => [[{ transform: 'scale(1.22)', easing }, { transform: 'scale(1)' }], { duration, fill: 'both' }];
+const FLASH = {
+  xp: [[{ opacity: 0.92, easing: 'ease-out' }, { opacity: 0 }], { duration: 550, fill: 'both' }],
+  bump: popFlash(200, 'cubic-bezier(.2, .9, .3, 1)'),
+  room: popFlash(350, 'ease-out'),
+  notch: [[
+    { transform: 'translateX(-9px)', opacity: 0 },
+    { transform: 'translateX(3px)', opacity: 1, offset: 0.07 },
+    { transform: 'none', opacity: 1, offset: 0.12 },
+    { transform: 'none', opacity: 1, offset: 0.58, easing: 'cubic-bezier(.6, 0, .9, .5)' },
+    { transform: 'translateX(84px)', opacity: 0 },
+  ], { duration: SWARM_AWARD_NOTCH_S * 1000, fill: 'both' }],
+};
+function playFlash(node, [frames, timing]) {
+  if (!node._swFlash) { node._swFlash = node.animate?.(frames, timing); return; }
+  node._swFlash.currentTime = 0;
+  node._swFlash.play();
+}
+
 const SCRAP_CHIP_SVG = '<svg class="sf-swhud__chip-svg" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">'
   + '<polygon points="5,1.8 15,1.8 18.2,5.6 18.2,14.4 15,18.2 5,18.2 1.8,14.4 1.8,5.6" fill="#ff6a2b" stroke="#ffd98c" stroke-width="1.2"/>'
   + '<polygon points="6.6,4.8 13.4,4.8 15.2,7.2 15.2,12.8 13.4,15.2 6.6,15.2 4.8,12.8 4.8,7.2" fill="none" stroke="#18100a" stroke-width="1.2"/>'
@@ -173,26 +195,18 @@ export function createSwarmHudLayer(onNextShip = null) {
     return i;
   });
   let lastChainBump = 0;
-  let chainBumpPhase = '';
   let lastPickPulseAt = -Infinity;
   let pickPulsePhase = '';
   let lastRoomFlashAt = -Infinity;
-  let roomFlashPhase = '';
   let lastXpFlashAt = -Infinity;
-  let xpFlashPhase = '';
   let lastAwardAt = -Infinity;
-  let awardPhase = '';
   function resetCache() {
     lastChainBump = 0;
-    chainBumpPhase = '';
     lastPickPulseAt = -Infinity;
     pickPulsePhase = '';
     lastRoomFlashAt = -Infinity;
-    roomFlashPhase = '';
     lastXpFlashAt = -Infinity;
-    xpFlashPhase = '';
     lastAwardAt = -Infinity;
-    awardPhase = '';
   }
 
   // Crossfade + subtle vertical slide when round/boss/chain copy changes after initial seat.
@@ -546,11 +560,10 @@ export function createSwarmHudLayer(onNextShip = null) {
     if (view.xpFlashing && !view.reduced) {
       if (view.xpFlashAt !== lastXpFlashAt) {
         lastXpFlashAt = view.xpFlashAt;
-        xpFlashPhase = xpFlashPhase === 'a' ? 'b' : 'a';
+        playFlash(d.xpFlash, FLASH.xp);
       }
-      setData(d.xpFlash, 'flash', xpFlashPhase);
     } else {
-      setData(d.xpFlash, 'flash', '');
+      d.xpFlash._swFlash?.cancel();
     }
 
     if (view.look !== d.look) {
@@ -653,10 +666,9 @@ export function createSwarmHudLayer(onNextShip = null) {
       setData(d.chain, 'overdrive', view.chainOverdrive ? '1' : '');
       setData(d.chain, 'urgency', view.chainUrgency || '');
       if (!view.reduced && view.chainCount > lastChainBump && lastChainBump > 0) {
-        chainBumpPhase = chainBumpPhase === 'a' ? 'b' : 'a';
-        setData(d.chainMult, 'bump', chainBumpPhase);
+        playFlash(d.chainMult, FLASH.bump);
       } else if (view.reduced) {
-        setData(d.chainMult, 'bump', '');
+        d.chainMult._swFlash?.cancel();
       }
       lastChainBump = view.chainCount;
       const aria = pays && view.chainAria
@@ -676,9 +688,9 @@ export function createSwarmHudLayer(onNextShip = null) {
       setText(d.award, view.awardText);
       if (view.awardAt !== lastAwardAt) {
         lastAwardAt = view.awardAt;
-        awardPhase = awardPhase === 'a' ? 'b' : 'a';
+        if (!view.reduced) playFlash(d.award, FLASH.notch);
       }
-      setData(d.award, 'notch', view.reduced ? '' : awardPhase);
+      if (view.reduced) d.award._swFlash?.cancel();
     }
     const showRoomMult = !!view.roomMultText;
     setHidden(d.roomMult, !showRoomMult);
@@ -687,11 +699,10 @@ export function createSwarmHudLayer(onNextShip = null) {
       if (!view.reduced) {
         if (view.roomFlashAt !== lastRoomFlashAt) {
           lastRoomFlashAt = view.roomFlashAt;
-          roomFlashPhase = roomFlashPhase === 'a' ? 'b' : 'a';
+          playFlash(d.roomMult, FLASH.room);
         }
-        setData(d.roomMult, 'flash', roomFlashPhase);
       } else {
-        setData(d.roomMult, 'flash', '');
+        d.roomMult._swFlash?.cancel();
       }
     }
 
@@ -897,10 +908,6 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__ship-st
   opacity: 0;
   background: linear-gradient(90deg, var(--fh-hazard, #ff6a2b) 0%, #fff4dc 50%, var(--fh-hazard, #ff6a2b) 100%);
 }
-.sf-swhud__xp-flash[data-flash="a"] { animation: sf-swhud-xpflash-a .55s ease-out 1 both; }
-.sf-swhud__xp-flash[data-flash="b"] { animation: sf-swhud-xpflash-b .55s ease-out 1 both; }
-@keyframes sf-swhud-xpflash-a { 0% { opacity: .92; } 100% { opacity: 0; } }
-@keyframes sf-swhud-xpflash-b { 0% { opacity: .92; } 100% { opacity: 0; } }
 
 /* ── XP bar flanks: LV N left,  +1 pick / N picks right ── */
 .sf-swhud__xp-flanks {
@@ -1323,10 +1330,6 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__boss-ti
 .sf-swhud__chain[data-tier="4"] .sf-swhud__chain-mult { color: var(--fh-hazard, #ff6a2b); font-size: 24px; }
 .sf-swhud__chain[data-tier="5"] .sf-swhud__chain-mult { color: #fff2d4; font-size: 25px; }
 .sf-swhud__chain[data-urgency="final"] .sf-swhud__chain-mult { color: var(--dp-danger-hot, #ff8a70); }
-.sf-swhud__chain-mult[data-bump="a"] { animation: sf-swhud-bump-a .20s cubic-bezier(.2, .9, .3, 1) 1 both; }
-.sf-swhud__chain-mult[data-bump="b"] { animation: sf-swhud-bump-b .20s cubic-bezier(.2, .9, .3, 1) 1 both; }
-@keyframes sf-swhud-bump-a { 0% { transform: scale(1.22); } 100% { transform: scale(1); } }
-@keyframes sf-swhud-bump-b { 0% { transform: scale(1.22); } 100% { transform: scale(1); } }
 .sf-swhud__chain-pay {
   font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-weight: 600;
@@ -1403,10 +1406,6 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__boss-ti
   border-bottom: 1px solid var(--fh-hazard, #ff6a2b);
 }
 .sf-swhud__room-mult[hidden] { display: none; }
-.sf-swhud__room-mult[data-flash="a"] { animation: sf-swhud-room-a .35s ease-out 1 both; }
-.sf-swhud__room-mult[data-flash="b"] { animation: sf-swhud-room-b .35s ease-out 1 both; }
-@keyframes sf-swhud-room-a { 0% { transform: scale(1.22); } 100% { transform: scale(1); } }
-@keyframes sf-swhud-room-b { 0% { transform: scale(1.22); } 100% { transform: scale(1); } }
 /* An earned Scrap receipt: a cut tooth that seats beside the purse, then travels into the total.
    It sits out of the row's flow, so the numeral never shifts. */
 .sf-swhud__award {
@@ -1425,22 +1424,6 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__boss-ti
   clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 50%, calc(100% - 6px) 100%, 0 100%);
 }
 .sf-swhud__award[hidden] { display: none; }
-.sf-swhud__award[data-notch="a"] { animation: sf-swhud-notch-a .9s linear 1 both; }
-.sf-swhud__award[data-notch="b"] { animation: sf-swhud-notch-b .9s linear 1 both; }
-@keyframes sf-swhud-notch-a {
-  0% { transform: translateX(-9px); opacity: 0; }
-  7% { transform: translateX(3px); opacity: 1; }
-  12% { transform: none; opacity: 1; }
-  58% { transform: none; opacity: 1; animation-timing-function: cubic-bezier(.6, 0, .9, .5); }
-  100% { transform: translateX(84px); opacity: 0; }
-}
-@keyframes sf-swhud-notch-b {
-  0% { transform: translateX(-9px); opacity: 0; }
-  7% { transform: translateX(3px); opacity: 1; }
-  12% { transform: none; opacity: 1; }
-  58% { transform: none; opacity: 1; animation-timing-function: cubic-bezier(.6, 0, .9, .5); }
-  100% { transform: translateX(84px); opacity: 0; }
-}
 .sf-swhud__chip-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .sf-swhud__chip-svg { display: block; width: 18px; height: 18px; }
 .sf-swhud__scrap-num {
@@ -1587,22 +1570,11 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__boss-ti
 }
 
 /* ── 11. Reduced motion / reduced flash: no flash, pulse, pop or transition; words still change ── */
-.sf-swhud[data-reduced="1"] .sf-swhud__xp-flash,
 .sf-swhud[data-reduced="1"] .sf-swhud__picks,
-.sf-swhud[data-reduced="1"] .sf-swhud__chain-mult,
-.sf-swhud[data-reduced="1"] .sf-swhud__room-mult,
-.sf-swhud[data-reduced="1"] .sf-swhud__award,
 .sf-swhud[data-reduced="1"] [data-swap],
-html.sf-reduce-motion .sf-swhud__award,
-html.sf-reduce-flash .sf-swhud__award,
-html.sf-reduce-motion .sf-swhud__xp-flash,
 html.sf-reduce-motion .sf-swhud__picks,
-html.sf-reduce-motion .sf-swhud__chain-mult,
-html.sf-reduce-motion .sf-swhud__room-mult,
 html.sf-reduce-motion .sf-swhud [data-swap],
-html.sf-reduce-flash .sf-swhud__xp-flash,
-html.sf-reduce-flash .sf-swhud__picks,
-html.sf-reduce-flash .sf-swhud__room-mult {
+html.sf-reduce-flash .sf-swhud__picks {
   animation: none !important;
 }
 .sf-swhud[data-reduced="1"] .sf-swhud__xp-fill,
@@ -1616,7 +1588,7 @@ html.sf-reduce-motion .sf-swhud__boss-fill {
   transition: none !important;
 }
 
-  html.sf-reduce-motion .sf-swhud__xp-flash, html.sf-reduce-motion .sf-swhud__picks, html.sf-reduce-motion .sf-swhud__chain-mult, html.sf-reduce-motion .sf-swhud__room-mult, html.sf-reduce-motion .sf-swhud [data-swap] { animation: none !important; }
+  html.sf-reduce-motion .sf-swhud__picks, html.sf-reduce-motion .sf-swhud [data-swap] { animation: none !important; }
   html.sf-reduce-motion .sf-swhud__xp-fill, html.sf-reduce-motion .sf-swhud__xp-tip-rail, html.sf-reduce-motion .sf-swhud__boss-burn, html.sf-reduce-motion .sf-swhud__boss-fill { transition: none !important; }
 
 
