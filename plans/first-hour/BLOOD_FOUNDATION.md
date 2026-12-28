@@ -2,6 +2,8 @@
 
 Prepare one playable candidate that keeps existing Adventure saves and ordinary Swarm working while Blood scales combat. This assignment replaces the old renderer sprint for these two agents. Use only the [Continue evidence](render-port/GOAL.md#continue-handoff-on-shared-master) from that brief. Keep the pinned gameplay references. Reuse the Blood team's reviews and correct their outstanding findings.
 
+For Blood, resume from `../SpaceFace-battle-race/plan/PROGRESS.md` and follow `PLAN-3.md` for order and measurement. Keep `BRIEF.md` safeguards and all 47 `systems.json` IDs. A job absorbed by a larger change needs the implementing commit and evidence for the original obligation. An unfinished dependency stays open. Use focused proofs during construction. Reserve full fights and tuning for the joined pieces.
+
 ## Two owners, one rehearsal
 
 | Owner | Work from | Deliver |
@@ -11,7 +13,7 @@ Prepare one playable candidate that keeps existing Adventure saves and ordinary 
 
 Muse owns changes to the shared save format and migrations. Claude owns conversion between Blood's temporary rows and durable game facts. Test observable outcomes through the production entry points. Prefer existing encounter and reward records. Agree on the smallest missing field before adding a second representation. An optional field needs an old-save test too. Claude handles conflicts in the combined checkout. Neither agent edits the other's checkout.
 
-Use **one** local handoff directory in the main SpaceFace checkout, even from a linked worktree. Create `.devshots/blood-foundation/` there if absent. Each agent replaces only their own short note, `muse.md` or `claude.md`. Read the sibling note at start, before a shared change and at a verified checkpoint. Write on the first useful result, interface change and finish. Include full tested SHAs, owned paths, a reproducer or test command, outcome, unresolved dependency and next action. Claude includes candidate path, branch, both parents' input SHAs and CI links. Never wait for a note. If an interface is unsettled, write the failing example and continue independent work.
+Read the two notes in the main checkout's `.devshots/blood-foundation/` before shared changes and at checkpoints. Muse writes `muse.md`. Claude's only exception to read-only main, when authorized by the owner, is the ignored `claude.md` there. Otherwise leave the update in the Blood plan's `PROGRESS.md`. Keep notes short with tested SHAs, paths, test command, result and next action. Claude includes the candidate path, branch and both input SHAs. If an interface is unsettled, share the smallest failing example and continue independent work.
 
 ## Muse's order of work
 
@@ -39,22 +41,13 @@ node scripts/fleet/game-lock.mjs run -- node scripts/engine/behaviour-lock.mjs c
 | Reload twice, then finish the encounter | No repeated pay, XP, loot, kills or standing. No dead enemy returns for credit. A held target is restored by stable identity or safely released under an explicit rule. No dangling rope or duplicated body. |
 | Interrupt or fail a restore, then start another world | Old events and late worker replies cannot affect the new run. Reclaim battle memory, rows and handles. Reused slots cannot inherit targets or credit. |
 | Enter ordinary Swarm and a real large round, choose a perk, fly, throw a body, die and restart | Correct enemies, cues, hits, rewards and effects. First fresh keyboard and pointer input moves the pilot after the perk. No old wave or battle state leaks into Adventure. |
+| Clear a Swarm round, quit at the break, reopen Swarm, resume and lose | Resume the correct round with earned progress. Defeat retires the slot. Adventure stays intact. See `test/save-swarm-resume.test.mjs` and `test/swarm-resume.test.mjs`. |
 
 Separate what was tested from what was inferred. If an encounter is deliberately reconstructed, verify its conservation rules and document any visible difference. Do not silently disable saving or change game rules to simplify a test.
 
 ## Claude's integration rehearsal
 
-At the inspected commits `a012486a89` and `a067e466fd`, 80 files overlapped and Git reported 25 conflicts. Recompute against current **local** heads. Include committed work only. At a clean Blood checkpoint, start a separate local candidate from pinned master. Use a fresh path and branch on the first run only.
-
-```powershell
-$M = git rev-parse refs/heads/master
-$B = git rev-parse refs/heads/blood-core
-$name = "blood-check-$($M.Substring(0,10))-$($B.Substring(0,10))"
-$dir = Join-Path (Split-Path (git rev-parse --show-toplevel) -Parent) $name
-git worktree add -b "review/$name" $dir $M
-if ($LASTEXITCODE -ne 0) { throw 'Check the existing candidate before proceeding' }
-git -C $dir merge --no-ff --no-commit $B
-```
+Keep one production landing branch, `blood-core`. Resume the existing rehearsal in `../blood-check-8c512c6e90-21a057511a` on `review/blood-check-8c512c6e90-21a057511a`. Set `$dir` to that checkout's absolute path. Inspect HEAD, MERGE_HEAD and staged paths before acting. Preserve the existing resolutions and restored tests. Never recursively remove the directory with its shared dependency junction. Refresh master in the rehearsal only, so the two trees never merge each other in a loop.
 
 Resolve in that checkout only. Inspect conflicts with `git -C $dir diff --name-only --diff-filter=U`. Review automatically combined files too, especially saves, worker boot, projectile ownership, scheduling, combat awards, entity vitals and rendering. Rebuild affected generated files from resolved sources. Reconcile removed tests against their replacements. Preserve gameplay assertions. Check staged paths, `git diff --cached --check` and unmerged entries before committing the rehearsal merge. Keep reusable Blood fixes on `blood-core` and master fixes with Muse. Fold each new verified tip into the existing rehearsal in a separate merge. Never copy an entire side over a conflict.
 
@@ -70,7 +63,7 @@ node ../SpaceFace/scripts/fleet/game-lock.mjs run -- node scripts/engine/crowd-t
 node ../SpaceFace/scripts/fleet/game-lock.mjs run -- node scripts/engine/crowd-draw.mjs --arms=20:500 --seconds=30
 ```
 
-Match seed, effective population, active weapons, pilot movement, encounter mix, machine, camera and quality. Compare ordinary gameplay against pinned master and large battles against a capable earlier Blood checkpoint. If there is no comparable baseline, report capacity and cost only. Keep individual run timings, slow frames, input misses, world pace and memory. Per-step minima, headless speed or a held crowd alone cannot demonstrate smoother play. Watch for saturation, missing effects and growing queues.
+Compare behavior with pinned parents. Time only joined Blood builds. Match seed, effective population, active weapons, pilot movement, encounter mix, machine, camera and quality. For the target of 500 light enemies plus 20 full ships, report the fraction of actual simulation steps and the fraction of displayed frame intervals under 16.7 ms separately. Each needs at least 95% with combat and effects active. Verify browser delivery and a real round alongside simulation cost. Keep individual run timings, input misses, world pace and memory. Exclude no slow samples from a valid window. Per-step minima and headless timings are diagnostic. If hardware limits the result, show the highest verified passing load, the failing load and bottleneck. Report the target as missed. An invalid or overloaded run leaves capacity unknown.
 
 ## Finish independently
 
