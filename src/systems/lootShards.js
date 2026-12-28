@@ -675,6 +675,10 @@ export const lootShards = {
   name: 'lootShards',
 
   init(ctx) {
+    // Detach the old bus before its callbacks can see the next world's IDs.
+    // A listener refresh in the same world must not reopen paid corpses.
+    this.destroy();
+    if (this.state !== ctx.state || !this._paidHulls) this._paidHulls = new WeakSet();
     this.state = ctx.state;
     this.bus = ctx.bus;
     this.helpers = ctx.helpers;
@@ -682,7 +686,6 @@ export const lootShards = {
     this._catchNetsQuiet = null;
     this._fuseQuiet = null;
     this._breakingRacks = new WeakSet();
-    this._paidHulls = new WeakSet();
     this._unsubs = [];
     if (this.bus && typeof this.bus.on === 'function') {
       this._unsubs.push(this.bus.on('entity:killed', (p) => this._onKilled(p || {})));

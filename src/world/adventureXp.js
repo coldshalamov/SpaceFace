@@ -43,10 +43,16 @@ function adventureLive(state) {
   return true;
 }
 
+// The same world can reinstall its listeners while a dead hull awaits sweep.
+// Keep the claim with that world and body, without retaining either after removal.
+const creditedShips = new WeakMap();
+
 export function installAdventureXp(owner) {
   const state = owner.state;
   const bus = owner.bus;
   if (!state || !bus || typeof bus.on !== 'function') return [];
+  let paid = creditedShips.get(state);
+  if (!paid) creditedShips.set(state, paid = new WeakSet());
   let mineUnits = 0;
   // W4: the per-sector scan cap persists on the save — the store lives in
   // state.world.discovery.poiXpBySector so a reload remembers a swept sector. Bare unit-test
@@ -82,10 +88,11 @@ export function installAdventureXp(owner) {
   };
   const unsubs = [];
   unsubs.push(bus.on('entity:killed', (p) => {
-    if (!p || p.killerId == null || p.killerId !== state.playerId) return;
+    if (!p || p.killerId == null || p.killerId !== state.playerId || !adventureLive(state)) return;
     const e = state.entities && state.entities.get(p.id);
-    if (!e || e.id === state.playerId || e.type !== 'ship') return;
+    if (!e || e.alive !== false || e.id === state.playerId || e.type !== 'ship' || paid.has(e)) return;
     if (e.team === 0 && !(e.data && e.data.ai && e.data.ai.hostile)) return; // no XP for killing your own side
+    paid.add(e);
     const d = e.data || {};
     if (d.boss) return earn(XP.bossKill, 'kill', `Destroyed ${d.name || e.name || 'the boss'}`);
     const hull = Number(e.hullMax) || 150;
