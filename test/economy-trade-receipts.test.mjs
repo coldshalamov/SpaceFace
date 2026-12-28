@@ -207,6 +207,19 @@ test('C4: the committed-intents journal stays at cap after direct writes at 511/
   } finally { sim.dispose(); }
 });
 
+test('E3: a long lot queue keeps its partially consumed head after one front trim', () => {
+  const state = makeState();
+  const system = makeEconomy(state);
+  const lots = { cmdty_ore_iron: Array.from({ length: 5000 }, () => ({ qty: 1, unit: 10 })) };
+  lots.cmdty_ore_iron.push({ qty: 4, unit: 30 });
+  const basis = system.consumeTradeLots(lots, 'cmdty_ore_iron', 5002, { basePrice: 20 });
+  assert.equal(Math.round(basis * 5002), 5000 * 10 + 2 * 30, 'FIFO cost over the long queue');
+  assert.deepEqual(lots.cmdty_ore_iron, [{ qty: 2, unit: 30 }], 'the partial head lot survives the trim');
+  const again = system.consumeTradeLots(lots, 'cmdty_ore_iron', 10, { basePrice: 20 });
+  assert.equal(again, (2 * 30 + 8 * 20) / 10, 'fallback covers units past the lots');
+  assert.deepEqual(lots.cmdty_ore_iron, []);
+});
+
 test('C3: reload between buy and sell settles the split sale identically', () => {
   const direct = makeState(0x47a);
   const directEmitted = [];

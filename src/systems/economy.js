@@ -2762,16 +2762,20 @@ export const economy = {
     let remaining = Math.max(0, Math.floor(Number(qty) || 0));
     let cost = 0;
     let covered = 0;
-    while (remaining > 0 && queue.length) {
-      const lot = queue[0];
+    // Advance a front index and trim the exhausted prefix once: per-lot
+    // shift() memmoves the whole tail every step (quadratic on long queues).
+    let head = 0;
+    while (remaining > 0 && head < queue.length) {
+      const lot = queue[head];
       const take = Math.min(remaining, Math.max(0, Math.floor(Number(lot.qty) || 0)));
-      if (take <= 0) { queue.shift(); continue; }
+      if (take <= 0) { head++; continue; }
       cost += take * (Number(lot.unit) || 0);
       covered += take;
       remaining -= take;
       lot.qty -= take;
-      if (lot.qty <= 0) queue.shift();
+      if (lot.qty <= 0) head++;
     }
+    if (head > 0) queue.splice(0, head);
     if (remaining > 0) {
       const fallback = def && Number(def.basePrice) || 0;
       cost += remaining * fallback;
