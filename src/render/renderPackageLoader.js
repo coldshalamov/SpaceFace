@@ -379,7 +379,7 @@ export function createRenderPackageLoader(options = {}) {
           if (!isLive()) return abandonDecode(decoded);
           noteStage('compile:start');
           return preparePackageTail(decoded);
-        }, entry.decodeClass, entry.promise);
+        }, entry.decodeClass, entry.parseToken);
       });
 
     function abandonDecode(decoded, resources) {
@@ -649,7 +649,7 @@ export function createRenderPackageLoader(options = {}) {
     entry.decodeClass = joinClass;
     const worker = prepasser?.promote?.(entry.parseToken, joinClass);
     const parse = regradeGltfParse(entry.parseToken, joinClass);
-    const compile = regradeGltfCompile(entry.parseToken, joinClass) || regradeGltfCompile(entry.promise, joinClass);
+    const compile = regradeGltfCompile(entry.parseToken, joinClass);
     return worker || parse || compile;
   }
 
@@ -1996,7 +1996,7 @@ export async function decodeGlbBuffer(bytes, options = {}) {
   const gltf = await scheduleGltfParse(() => {
     trace?.('parse:start');
     return loader.parseAsync(options.cookedJson || buffer, options.baseUrl || '');
-  }, options.parseToken || null, options.request?.isLive, options.request?.decodeClass);
+  }, options.parseToken || null, options.request?.isLive, options.request?.decodeClass, options.request?.signal);
   if (!gltf) return null;
   if (keptPositions) gltf.keptPositions = keptPositions;
   trace?.('parse:complete');

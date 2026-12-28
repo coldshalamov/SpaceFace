@@ -5,7 +5,9 @@ import {
   createFrameTaskScheduler, notePacedFrameSpend, pacedFrameSpend, PACED_FRAME_BUDGET_MS,
   yieldForLoadWork,
 } from '../src/core/pacedSlice.js';
-import { scheduleGltfCompile, scheduleGltfParse, regradeGltfParse } from '../src/render/decodeTasks.js';
+import { createDecodeTaskBudget, scheduleGltfCompile, scheduleGltfParse, regradeGltfParse } from '../src/render/decodeTasks.js';
+import { AUTHORED_ASYNC_DEADLINE_MS } from '../src/render/asyncAdmission.js';
+import { createResourceGovernor } from '../src/render/resourceGovernor.js';
 
 function host(t) {
   let now = 0;
@@ -260,6 +262,88 @@ test('queue diagnostics distinguish a delayed parse from visible mesh starts', a
   await frame();
   await Promise.all([parse, mesh]);
   assert.equal(afterPresentStats().oldestReserved, null);
+});
+
+test('a visible package clears both stages under a stalled renderer with a full mesh backlog', async t => {
+  const { spend } = host(t);
+  const controller = new AbortController();
+  const starts = [];
+  const run = name => { starts.push(name); spend(4); };
+  const cook = () => afterPresent({ required: true, signal: controller.signal, run() {
+    run('cook');
+    cook();
+  } });
+  cook();
+  // One outstanding cook, 22 earlier mesh requests and 38 reserved starts.
+  // The preview still needs a compile turn after parsing. A stream of cooks
+  // and the older mesh requests must both make progress while it waits.
+  const meshes = Array.from({ length: 22 }, () => afterPresent({
+    priority: 2, run: () => run('mesh'),
+  }));
+  const decodes = Array.from({ length: 37 }, () =>
+    scheduleGltfCompile(() => run('decode'), 'visible'));
+  const token = {};
+  let parsedAt, readyAt;
+  const preview = scheduleGltfParse(() => {
+    run('parse');
+    parsedAt = performance.now();
+  }, token, null, 'visible').then(() => scheduleGltfCompile(() => {
+    run('compile');
+    readyAt = performance.now();
+    controller.abort();
+  }, 'visible', token));
+  for (let frame = 0; frame < 80 && afterPresentStats().pending; frame++) {
+    const before = starts.length;
+    beginPacedFrame();
+    spend(2118);
+    t.mock.timers.tick(0);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.ok(starts.length - before <= 2, 'every stale slice still has only eight ms');
+  }
+  controller.abort();
+  t.diagnostic(`simulated stalled renderer parsed at ${parsedAt}ms and compiled at ${readyAt}ms`);
+  assert.ok(readyAt < AUTHORED_ASYNC_DEADLINE_MS);
+  assert.ok(starts.slice(0, 8).includes('mesh'));
+  assert.ok(starts.slice(0, 8).includes('cook'));
+  assert.equal(afterPresentStats().pending, 0);
+  await Promise.all([...meshes, ...decodes, preview]);
+});
+
+test('an overdue compile keeps the original reservation on priority turns only', async t => {
+  const { frame } = host(t);
+  const starts = [];
+  const token = {};
+  const parse = scheduleGltfParse(() => starts.push('parse'), token, null, 'visible');
+  await frame({ cost: 14, elapsed: 500 });
+  await parse;
+  const jobs = [
+    afterPresent({ run: () => starts.push('oldest') }),
+    scheduleGltfParse(() => starts.push('newer'), {}, null, 'visible'),
+    scheduleGltfCompile(() => starts.push('compile'), 'visible', token),
+  ];
+  for (let i = 0; i < 3; i++) await frame({ cost: 14, elapsed: 500 });
+  await Promise.all(jobs);
+  assert.deepEqual(starts, ['parse', 'compile', 'oldest', 'newer']);
+});
+
+test('a cancelled queued parse releases its prepass bytes without another frame', async t => {
+  host(t);
+  const governor = createResourceGovernor({ maxDecodeBytes: 8 });
+  const budget = createDecodeTaskBudget(1, governor);
+  const release = await budget.acquire({ peakBytes: 8 });
+  release.workerDone();
+  const next = budget.acquire({ peakBytes: 8 });
+  const controller = new AbortController();
+  const parse = scheduleGltfParse(() => assert.fail('cancelled parse ran'),
+    {}, null, 'visible', controller.signal).finally(release);
+  assert.equal(budget.queued, 1);
+  assert.equal(afterPresentStats().reserved, 1);
+  controller.abort();
+  assert.equal(afterPresentStats().reserved, 0);
+  assert.equal(await parse, null);
+  const done = await next;
+  done();
+  assert.equal(governor.reservedDecodeBytes, 0);
 });
 
 for (const waiter of ['visible parse', 'required cook']) {

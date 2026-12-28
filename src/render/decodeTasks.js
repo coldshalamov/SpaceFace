@@ -239,16 +239,18 @@ export async function withRecoveryDecodeClass(fn) {
 const parseKeys = new WeakMap();
 const compileKeys = new WeakMap();
 
-function scheduleDecodeStart(keys, token, run, decodeClass, isCurrent) {
+function scheduleDecodeStart(keys, token, run, decodeClass, isCurrent, signal) {
   const key = token ? {} : null;
   if (key) keys.set(token, key);
   const priority = DECODE_CLASS_RANK[decodeClass] || 0;
-  return afterPresent({ run, isCurrent, key, reserved: true, priority, estimateMs: 2,
-    maxWaitMs: priority ? 48 : 160 });
+  // A new parse mints a new key. Its dedupe and compile stages share the
+  // original place among overdue peers, even when replies arrive in waves.
+  return afterPresent({ run, isCurrent, signal, key, reserved: true, reservation: parseKeys.get(token),
+    priority, estimateMs: 2, maxWaitMs: priority ? 48 : 160 });
 }
 
-export function scheduleGltfParse(fn, token = null, isLive = null, decodeClass = activeDecodeClass()) {
-  return scheduleDecodeStart(parseKeys, token, fn, decodeClass, isLive);
+export function scheduleGltfParse(fn, token = null, isLive = null, decodeClass = activeDecodeClass(), signal = null) {
+  return scheduleDecodeStart(parseKeys, token, fn, decodeClass, isLive, signal);
 }
 
 export function regradeGltfParse(token, decodeClass) {

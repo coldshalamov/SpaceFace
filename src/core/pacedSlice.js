@@ -80,6 +80,7 @@ const MAX_PENDING = 512;
 const MAX_STARTS = 4;
 const STALLED_FRAME_MS = 48;
 const pending = [];
+const reservationOrder = new WeakMap();
 let nextTicket = 0;
 let through = 0;
 let posted = false;
@@ -88,6 +89,8 @@ let frameDeadline = 0;
 let preferRequired = true;
 let preferPriority = true;
 let partialTurn = false;
+let reservationOwed = false;
+let underPressure = false;
 let expectingFrame = typeof globalThis.requestAnimationFrame === 'function';
 
 // Read on demand so the queue can be diagnosed without a per-frame log.
@@ -102,7 +105,7 @@ export function afterPresentStats() {
     if (!oldestReserved || task.ticket < oldestReserved.ticket) oldestReserved = task;
   }
   return { frame: paceFrameEpoch, posted, wake: wake !== null, pending: pending.length,
-    queued: nextTicket, through, required, priority, reserved, preferRequired, preferPriority,
+    queued: nextTicket, through, required, priority, reserved, preferRequired, preferPriority, reservationOwed,
     oldestReserved: oldestReserved && { ticket: oldestReserved.ticket, priority: oldestReserved.priority,
       overdueMs: Math.max(0, Math.round(now - oldestReserved.due)) },
     frameAgeMs: Math.round(now - frameOpenedAt) };
@@ -141,6 +144,7 @@ function removeTask(index) {
     cancelWake();
     preferRequired = true;
     preferPriority = true;
+    reservationOwed = false;
   }
   return task;
 }
@@ -161,7 +165,8 @@ function pruneRetiredTasks() {
  * Never await a returned promise in the drain: it may need another queued job.
  */
 export function afterPresent({ run, signal, isCurrent, required = false, priority = 0,
-  estimateMs = 0.5, maxWaitMs = required ? STALLED_FRAME_MS : 160, key = null, reserved = false, continuation = false } = {}) {
+  estimateMs = 0.5, maxWaitMs = required ? STALLED_FRAME_MS : 160, key = null,
+  reserved = false, reservation = null, continuation = false } = {}) {
   if (signal?.aborted) return Promise.resolve(null);
   // Leave room for the opening, restore and boot owners even at peak decode.
   const cap = required ? MAX_PENDING : MAX_PENDING - MAX_STARTS;
@@ -170,7 +175,12 @@ export function afterPresent({ run, signal, isCurrent, required = false, priorit
     return Promise.reject(new RangeError('After-present queue full'));
   }
   return new Promise((resolve, reject) => {
-    const task = { ticket: ++nextTicket, run, resolve, reject, signal, isCurrent, key,
+    // Carry only a number between stages. Each new stage still needs a
+    // fresh ticket for the paint barrier and the oldest-ticket turn.
+    const ticket = ++nextTicket;
+    const order = reservationOrder.get(reservation) ?? ticket;
+    if (reservation && order === ticket) reservationOrder.set(reservation, ticket);
+    const task = { ticket, order, run, resolve, reject, signal, isCurrent, key,
       required, reserved, priority, estimateMs, continuation, due: paceNow() + maxWaitMs };
     if (signal) {
       task.cancel = () => {
@@ -232,12 +242,13 @@ function earlierPriorityTurn(task, other) {
   if (!other) return true;
   if (task.reserved !== other.reserved) return task.reserved;
   if (task.priority !== other.priority) return task.priority > other.priority;
-  return task.ticket < other.ticket;
+  return task.order < other.order;
 }
 
 function pickTask(now, remaining, allowOverrun) {
   let best = -1, background = -1, required = -1, urgent = -1;
   partialTurn = false;
+  underPressure = false;
   for (let i = 0; i < pending.length; i++) {
     const task = pending[i];
     if (task.ticket > through && !task.continuation) continue;
@@ -264,6 +275,17 @@ function pickTask(now, remaining, allowOverrun) {
       ? task.required : task.priority > pending[best].priority)) best = i;
   }
   if (background < 0 && required < 0) return best;
+  // A recurring cook can take half the starts while older mesh requests
+  // take another quarter. When a reservation has already waited a stale
+  // frame past its due time, give it every other full start. Alternate
+  // cooks and oldest tickets in between. If oldest and urgent coincide,
+  // the ordinary rotation already gives reservations half the starts.
+  underPressure = (required >= 0 || reservationOwed) && urgent >= 0 && urgent !== background
+    && pending[urgent].reserved && now - pending[urgent].due >= PACE_STALE_MS;
+  if (underPressure) {
+    if (reservationOwed) return urgent;
+    return preferRequired ? required : background;
+  }
   // In a GPU-bound frame everything may already be overdue. Reserve alternating
   // background turns for the highest priority and oldest ticket respectively.
   if (background < 0 || (preferRequired && required >= 0)) return required;
@@ -295,8 +317,13 @@ async function runAfterPresent() {
         started++;
         ran = true;
         if (!partialTurn && task.due <= now && pending.length) {
-          preferRequired = !task.required;
-          if (!task.required) preferPriority = !preferPriority;
+          if (underPressure && reservationOwed) {
+            reservationOwed = false;
+          } else {
+            reservationOwed = underPressure;
+            preferRequired = !task.required;
+            if (!task.required) preferPriority = !preferPriority;
+          }
         }
         const deadline = now + (forced ? task.estimateMs : remaining);
         task.resolve(task.run ? task.run(deadline) : deadline);
