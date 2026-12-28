@@ -31,9 +31,7 @@ test('the production attract tape is a real round-one Foundry fight', () => {
     for (const p of frame.projectiles) totals.projectiles.add(p.id);
   }
   assert.ok(totals.ships.size >= 10, `expected arriving ship lives, got ${totals.ships.size}`);
-  // SWARM-TRUTH-1 (15878844ed) rebuilt the Brood into 12-body opening packs that grow one body
-  // a round to the 40 ceiling — the old 100-mite pile-up is not this game's room. This clip is a
-  // real round-one/two fight: a full opening pack, its deaths, and a later pack arriving.
+  // Round one admits its twelve Brood in two groups through the blast doors.
   assert.ok(totals.brood.size >= 12, `expected the opening Brood pack, got ${totals.brood.size}`);
   assert.ok(totals.props.size >= 12, `expected physical props in the pile-up, got ${totals.props.size}`);
   assert.ok(totals.projectiles.size >= 8, `expected projectile lives, got ${totals.projectiles.size}`);
@@ -53,6 +51,19 @@ test('the production attract tape is a real round-one Foundry fight', () => {
   const first = tape.frames[0].player;
   assert.equal(Math.round(first.x - anchor.x), 0);
   assert.equal(Math.round(first.z - anchor.z), 260);
+});
+
+test('the cabinet keeps both Brood groups, the ships and the counterattack in view together', () => {
+  // drawCabinetFrame centers the pilot and fits 1100 world units into the 480x270 canvas height.
+  const halfHeight = 550, halfWidth = halfHeight * 480 / 270;
+  let consecutive = 0, longest = 0;
+  for (const { player, ships, brood, projectiles } of tape.frames) {
+    const visible = p => Math.abs(p.x - player.x) < halfWidth && Math.abs(p.z - player.z) < halfHeight;
+    const fighting = ships.some(visible) && brood.filter(visible).length >= 12 && projectiles.some(visible);
+    consecutive = fighting ? consecutive + 1 : 0;
+    longest = Math.max(longest, consecutive);
+  }
+  assert.ok(longest >= 2 * tape.sampleHz, 'hold the full fight inside the preview for at least two seconds');
 });
 
 test('cabinet tape playback interpolates the quantized frames without mutating them', () => {

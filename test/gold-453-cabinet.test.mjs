@@ -50,8 +50,20 @@ export async function captureCabinetTape() {
   fixture();
   const frames = [];
   let activeTicks = 0, pending = [];
-  await simulateCrucibleSwarm({ arenaId:'helios_core', loadoutId:'physics_toolkit', seed:4242,
-    waveCount:3, tickCap:1800, pilot:'bench', openingLesson:false,
+  await simulateCrucibleSwarm({ arenaId:'helios_core', loadoutId:'ricochet_runner', seed:4242,
+    waveCount:3, tickCap:1800, openingLesson:false,
+    // Strafe across the gate, then turn back into the pack. Let both groups
+    // enter the picture before banking the starter's stream through the room.
+    pilot({ state, aim, hostiles }) {
+      if (state.run?.phase !== 'active' || !hostiles.length) return [];
+      aim.x = hostiles[0].pos.x;
+      aim.z = hostiles[0].pos.z;
+      const acts = [];
+      if (activeTicks < 170) acts.push('strafeRight');
+      if (activeTicks > 180) acts.push('forward', 'yawLeft');
+      if (activeTicks > 330) acts.push('fire');
+      return acts;
+    },
     onTick({state, events}) {
       if (state.run?.phase !== 'active' || frames.length >= 120) return;
       pending.push(...events.filter(e => /^(combat:|projectile:hit|swarm:.*(?:hit|kill|damage))/.test(e.ev)).map(e=>e.ev));

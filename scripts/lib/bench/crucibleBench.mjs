@@ -231,7 +231,8 @@ export async function simulateCrucibleSwarm({
   // Fresh-profile door flag. Default off so existing bench hashes stay put.
   // Player-truth seed 4242 is a first run and does pass this.
   openingLesson = false,
-  // 'bench' is the close-range crucible pilot. 'idle' holds every key up.
+  // 'bench' closes to fight. 'idle' holds every key up. A recorded demonstration
+  // can supply its own aim and bindings through the same simulated input device.
   pilot = 'bench',
 } = {}) {
   if (!Number.isFinite(seed)) {
@@ -428,13 +429,18 @@ export async function simulateCrucibleSwarm({
       rememberCohortIds(state, cohortSeen);
       const headingBefore = player && Number.isFinite(player.rot) ? player.rot : null;
       const kinBefore = samplePlayerKinematics(player);
-      if (pilot === 'idle') {
-        // A quiet stick. Clearing here matches drivePilot's first lines so a
-        // previous beat cannot leak a held key into the idle window.
+      if (pilot === 'idle' || typeof pilot === 'function') {
+        // Clear the previous beat before applying this tick's key presses.
         inputSys._keys = inputSys._keys || Object.create(null);
         for (const k of Object.keys(inputSys._keys)) inputSys._keys[k] = false;
         inputSys._m0 = false;
-        inputTape.push({ tick: t, acts: [] });
+        const acts = typeof pilot === 'function'
+          ? pilot({ state, player, aim, hostiles: liveCohortHostiles(state) }) : [];
+        for (const action of acts) {
+          if (action === 'fire') inputSys._m0 = true;
+          else press(inputSys, BIND[action]);
+        }
+        inputTape.push({ tick: t, acts });
       } else {
         drivePilot({
           tick: t,
