@@ -565,6 +565,22 @@ ${RO} .sf-runover__arc-svg { position:absolute; left:50%; top:50%; transform:tra
     left:calc(76% - 170 * var(--lift-s)); top:calc(46% - 305 * var(--lift-s));
     width:calc(340 * var(--lift-s)); height:calc(610 * var(--lift-s)); }
 }
+/* The returned saucer has no scorecard. Keep the loan in the service lift,
+   and move the whole lift inboard as far as the covered steel permits. */
+@media (max-width:760px) {
+  ${RO}[data-plate="reading"]:has(> .sf-runover__impact) {
+    --slide:clamp(0px, calc(460 * var(--lift-s) - 24vw), 26vw);
+    background-image:linear-gradient(180deg, rgb(3 11 18 / .9), rgb(3 11 18 / .68) 9%, transparent 22%, transparent 78%,
+      rgb(3 11 18 / .72) 93%, rgb(3 11 18 / .84)), url("${RUN_OVER_LIFT_SRC}") !important;
+    background-size:100% 100%, cover !important;
+    background-position:0 0, calc(76% - var(--slide)) 46% !important;
+  }
+  ${RO}[data-plate="reading"] > .sf-runover__impact {
+    position:absolute; left:calc(76% - var(--slide, 0px)); top:46%; transform:translate(-50%, -50%);
+    width:min(94vw, calc(360 * var(--lift-s))); aspect-ratio:1; grid-template:"stage" minmax(0,1fr) / minmax(0,1fr);
+  }
+  ${RO}[data-plate="reading"] .sf-runover__impact-stage { --hull:100cqw; }
+}
 ${RO} .sf-runover__summary-rounds { grid-area:rounds; display:grid; grid-template-columns:1fr auto; align-items:baseline; gap:6px 12px; }
 ${RO} .sf-runover__summary-label { margin:0; color:#e9e2cf; text-shadow:0 1px 3px #000; font-size:13px; font-weight:600; ${SECTION_TYPE} }
 ${RO} .sf-runover__summary-pips { grid-column:1 / -1; display:grid; grid-template-columns:repeat(30, minmax(0, 1fr));
