@@ -43,6 +43,27 @@ test('a single committed mount switches from a planar seat to a climbing beam an
   assert.deepEqual([p.getY(0), p.getY(2)], [Math.fround(.35), Math.fround(.35)]);
 });
 
+test('the committed beam carries the shortened barrel and Sunlance width without leaving either on the next shot', t => {
+  const ray = { ownerId: 7, sourceLife: 8, beamBurst: 12, weaponId: 'wpn_beam_laser_m', beamKey: '7:2',
+    from: { x: 0, y: 3, z: 2 }, to: { x: 1, y: 4, z: 2 } };
+  const state = { combat: { beams: [ray] } };
+  const table = createCombatTable(), view = createCombatBeamDrawView();
+  const pool = new PersistentCombatBeamPool(THREE, { maxBeams: 1 });
+  t.after(() => pool.dispose());
+  for (const [tick, fraction, width] of [[1, 0, 1.35], [3, 0.48, 1.35], [5, undefined, undefined]]) {
+    Object.assign(ray, { muzzleFraction: fraction, beamWidthMult: width });
+    state.tick = tick;
+    assert(view.applyTable(table.publish(state)));
+    const beam = view.beams[0];
+    assert.equal(beam.hardpointIdx, 2);
+    assert.equal(beam.muzzleFraction, fraction ?? 1);
+    assert.equal(beam.beamWidthMult, width ?? 1);
+    pool.applyCombatFrame({ active: true, epoch: view.epoch, sequence: view.sequence,
+      tick: view.tick, beams: view.beams }, tick / 60, () => ({ sizeMul: 1 }));
+    assert.equal(pool._byKey.get('7:2').widthMul, width ?? 1);
+  }
+});
+
 test('the committed beam moves and cools without compatibility updates, preserving its exact life and clipped endpoint', () => {
   const nativeBeam = { ownerId: 4, sourceLife: 11, beamBurst: 6, weaponId: 'wpn_beam_laser_m', beamKey: '4:0',
     from: { x: 8, z: 10 }, to: { x: 27, z: 10 } };

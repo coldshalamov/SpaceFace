@@ -60,6 +60,10 @@ export function fillCombatBeamRows(state, { beams, beamCapacity }) {
     beams[offset + BEAM.TO_Z] = beam.to.z;
     beams[offset + BEAM.DIR] = tag || (spatial ? SPATIAL_RAY : Math.atan2(beam.to.z - beam.from.z, beam.to.x - beam.from.x));
     beams[offset + BEAM.BURST] = beam.beamBurst;
+    // A held beam can clear a wall or be reforged between coalesced replies.
+    // Each sample must stand alone even when the begin event arrives later.
+    beams[offset + BEAM.MUZZLE_FRACTION] = beam.muzzleFraction ?? 1;
+    beams[offset + BEAM.WIDTH_MULT] = beam.beamWidthMult ?? 1;
   }
   return requested;
 }
@@ -105,6 +109,8 @@ export function createCombatBeamDrawView() {
       beam.ownerId = ownerId;
       beam.ownerGeneration = rows[at + BEAM.OWNER_GENERATION];
       beam.beamBurst = rows[at + BEAM.BURST];
+      beam.muzzleFraction = rows[at + BEAM.MUZZLE_FRACTION];
+      beam.beamWidthMult = rows[at + BEAM.WIDTH_MULT];
       beam.weaponId = weaponIds[rows[at + BEAM.WEAPON_KEY] - 1];
       beam.hardpointIdx = hardpointIdx;
       const dir = rows[at + BEAM.DIR];

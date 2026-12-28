@@ -1729,6 +1729,33 @@ export const physics = {
     }
   },
 
+  // The fitted barrel can overhang the collision skin. Keep its launch on
+  // the pilot's side of scenery, even if the tip is beyond a thin plate.
+  // Use the published step grid once per discharge, without refitting it or
+  // touching other craft (an overlapping hostile still takes the shot).
+  clipWeaponMuzzle(state, owner, muzzle, radius) {
+    const start = owner.pos;
+    const near = queryProxySweepCandidates(state, start, muzzle, radius, this._projectileHullPadding || 0,
+      this._laneCandidates ||= []);
+    let count = 0;
+    for (const body of near) {
+      if (body.type === 'ship' || body.type === 'drone') continue;
+      if (body.type === 'station' || body.fixedBody || body.physicsBody?.dynamic === false) near[count++] = body;
+    }
+    near.length = count;
+    if (!count) return;
+    const shot = this._laneShot ||= { type: 'projectile', collisionMask: DEFAULT_MASK.projectile };
+    shot.team = owner.team;
+    if (!this._bestProjectileTarget(shot, start, muzzle, near, null, false, -1, null, radius, owner.id)) return;
+    // Back off from the radius-expanded surface so f32 integration cannot
+    // round the first flight segment back onto a t=0 contact.
+    const t = this._bestSegmentHitScratch.t * 0.99;
+    muzzle.x = start.x + (muzzle.x - start.x) * t;
+    muzzle.z = start.z + (muzzle.z - start.z) * t;
+    if (muzzle.y != null) muzzle.y = (start.y || 0) + (muzzle.y - (start.y || 0)) * t;
+    return t;
+  },
+
   // All parallel roots lie on two rays from the muzzle. One neighbourhood
   // and one sweep per side clip the whole row, at the same radius, shields
   // and measured hulls the forward flight will meet.

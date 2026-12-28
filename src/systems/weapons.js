@@ -121,6 +121,7 @@ import {
   takeAttackContinuation,
 } from '../combat/attackHit.js';
 import {
+  OPTIC_RAY_RADIUS,
   collectOpticSpentIds,
   opticBeamBolt,
   opticBookFor,
@@ -707,23 +708,37 @@ function armFirePayloadSnapshot(bus) {
 function createFireGunPayload() {
   return {
     ownerId: null, ownerGeneration: null, tick: null, weaponId: null,
-    hardpointIdx: null, origin: null, dir: null, volleyLayers: 0,
+    hardpointIdx: null, origin: null, dir: null, volleyLayers: 0, muzzleFraction: 1,
   };
 }
 function createFireBeamPayload() {
   return {
     ownerId: null, ownerGeneration: null, tick: null, weaponId: null, hardpointIdx: null, origin: null, from: null,
     to: null, dir: null, range: 0, damageType: null, beamKey: null,
-    continuous: false, phase: null, beamBurst: null,
+    continuous: false, phase: null, beamBurst: null, muzzleFraction: 1, forgedStyle: null, beamWidthMult: 1,
   };
 }
 const _fireGunEmitPool = [createFireGunPayload()];
 let _fireGunEmitDepth = 0;
-function acquireFireGunEmitPayload() {
+function emitGunFire(bus, state, e, w, origin, dir, muzzleFraction = 1, layers = 0) {
+  armFirePayloadSnapshot(bus);
   if (_fireGunEmitDepth >= _fireGunEmitPool.length) _fireGunEmitPool.push(createFireGunPayload());
-  const p = _fireGunEmitPool[_fireGunEmitDepth];
+  const fp = _fireGunEmitPool[_fireGunEmitDepth];
   _fireGunEmitDepth += 1;
-  return p;
+  fp.ownerId = e.id;
+  fp.ownerGeneration = occupantGenerationOf(e);
+  fp.tick = state?.tick;
+  fp.weaponId = w.defId;
+  fp.hardpointIdx = w.slotIndex;
+  fp.origin = origin;
+  fp.dir = dir;
+  fp.muzzleFraction = muzzleFraction;
+  fp.volleyLayers = layers;
+  try {
+    bus.emit('combat:fire', fp);
+  } finally {
+    _fireGunEmitDepth -= 1;
+  }
 }
 const _fireBeamEmitPool = [createFireBeamPayload()];
 let _fireBeamEmitDepth = 0;
@@ -1553,20 +1568,7 @@ export const weapons = {
     if (weaponShotMisfires(state, misfireChance)) return capLeft;
     launchEmergent(state, e, def, aim);
     const origin = this._muzzle ? this._muzzle(e, w, aim) : { x: e.pos.x, z: e.pos.z };
-    armFirePayloadSnapshot(this.bus);
-    const fp = acquireFireGunEmitPayload();
-    fp.ownerId = e.id;
-    fp.ownerGeneration = occupantGenerationOf(e);
-    fp.tick = state?.tick;
-    fp.weaponId = w.defId;
-    fp.hardpointIdx = w.slotIndex;
-    fp.origin = origin;
-    fp.dir = aim;
-    try {
-      this.bus.emit('combat:fire', fp);
-    } finally {
-      _fireGunEmitDepth -= 1;
-    }
+    emitGunFire(this.bus, state, e, w, origin, aim);
     return capLeft;
   },
 
@@ -1591,6 +1593,11 @@ export const weapons = {
     // Hitscan meets the current position, even in a mixed battery.
     const point = arcadeTarget?.pos || (e.id === state.playerId && freeAimPoint(state.input));
     const origin = this._muzzle(e, w, w.intrinsic && point ? bearingFrom(e.pos, point, aimAngle) : aimAngle);
+    const twinThermal = def.id === 'wpn_incinerator_m';
+    const physics = isPlayerBeam ? this.ctx?.registry?.get('physics') : null;
+    // A socket can protrude through cover. Aim from the reachable muzzle,
+    // clipping the incinerator's two offset apertures independently below.
+    const muzzleFraction = twinThermal ? 1 : (physics?.clipWeaponMuzzle?.(state, e, origin, OPTIC_RAY_RADIUS) ?? 1);
     // The disc's pair runs parallel, one ray each side of the pointer.
     if (point) beamAim = bearingFrom(w.intrinsic ? e.pos : origin, point, aimAngle);
     if (fireGate?.target?.pos && !(isPlayerBeam && state.input?.fire && !state.input?.autoFire)) {
@@ -1622,7 +1629,6 @@ export const weapons = {
     if (weaponShotMisfires(state, misfireChance)) return capLeft;
 
     // A continuous beam still originates from its hardpoint facing and gimbal-assists toward aim.
-    const twinThermal = def.id === 'wpn_incinerator_m';
     const dir = twinThermal ? (Number.isFinite(e.rot) ? e.rot : 0) : (arcadeAim || pilotAim ? beamAim : this._hardpointDir(e, w, beamAim != null ? beamAim : e.rot, 0));
     const opponent = arcadeTarget || (!twinThermal && !isPlayerBeam && this._resolveTarget(e));
     const pitch = twinThermal ? (isAirborne(e) ? e.pitch || 0 : null) : beamPitch(e, origin, opponent, point);
@@ -1685,13 +1691,15 @@ export const weapons = {
           twinMeta.beamBurst = this._beamBurstSequence = (this._beamBurstSequence || 0) + 1;
         }
         const from = flightSocket(e, origins[side]);
+        const rayRadius = 0.45;
+        physics?.clipWeaponMuzzle?.(state, e, from, rayRadius);
         const endpoint = beamTip(from, dir, range, pitch);
         if (state.combat && Array.isArray(state.combat.beams)) state.combat.beams.push({
           ownerId: e.id, sourceLife: ownerGeneration, sourceTeam: e.team, factionId: e.factionId,
           weaponId: w.defId, from, to: endpoint, dmgType: damageType, dpsThisTick: damage / 2,
           damagePacket: beamDamagePacket(wForPacket, def, damage / 2, damageType, dt),
           beamKey: key, beamBurst: twinMeta.beamBurst, twinThermal: true, hardpointIdx: w.slotIndex, dir, range, phase,
-          rayRadius: 0.45,
+          rayRadius,
           ...(pitch == null ? null : { sourceLocalY: from.y - (e.pos.y || 0) }),
           sourceLocalForward: (from.x - e.pos.x) * Math.cos(dir) + (from.z - e.pos.z) * Math.sin(dir),
           sourceLocalSide: -(from.x - e.pos.x) * Math.sin(dir) + (from.z - e.pos.z) * Math.cos(dir),
@@ -1742,7 +1750,7 @@ export const weapons = {
         dmgType: damageType,
         dpsThisTick: damage,
         damagePacket: beamPacket,
-        beamKey, beamBurst: beamMeta.beamBurst,
+        beamKey, beamBurst: beamMeta.beamBurst, hardpointIdx: w.slotIndex, muzzleFraction,
         opticFamilyId: beamMeta.opticFamilyId,
         ...(beamForgeTraits && beamForgeTraits.forgedStyle ? {
           forgedStyle: beamForgeTraits.forgedStyle,
@@ -1768,10 +1776,9 @@ export const weapons = {
     bp.beamKey = beamKey;
     bp.beamBurst = beamMeta.beamBurst;
     bp.continuous = true;
-    if (beamForgeTraits && beamForgeTraits.forgedStyle) {
-      bp.forgedStyle = beamForgeTraits.forgedStyle;
-      if (beamForgeTraits.beamWidthMult !== 1) bp.beamWidthMult = beamForgeTraits.beamWidthMult;
-    }
+    bp.muzzleFraction = muzzleFraction;
+    bp.forgedStyle = beamForgeTraits?.forgedStyle ?? null;
+    bp.beamWidthMult = beamForgeTraits?.beamWidthMult ?? 1;
     bp.phase = phase;
     try {
       this.bus.emit('combat:fire', bp);
@@ -1886,10 +1893,17 @@ export const weapons = {
     // orbit; a second hull-centre prediction was discarded before firing.
     const mountGate = !isMissile && fireGate?.target ? fireGate : null;
     const pointer = isPlayer && !isMissile && !forceTarget && !mountGate && freeAimPoint(state.input);
+    // Fitted guns have a fixed socket independent of aim. Resolve its clearance
+    // once, before convergence, and share that origin with every root and the flash.
+    const fitted = isPlayer && !isMissile && !w.intrinsic && !(def.coneHalfAngleDeg > 0)
+      ? this._muzzle(e, w, aimAngle) : null;
+    const muzzleFraction = fitted
+      ? this.ctx?.registry?.get('physics')?.clipWeaponMuzzle?.(state, e, fitted, modelTruthBoltRadius(e)) ?? 1
+      : 1;
     const needsLead = mountGate || (!isMissile && !pointer && !npcTurret && (isTurret || forceTarget));
     const mountProjSpeed = needsLead ? effectiveProjectileSpeed(state, e, w, def, { fallback: 1 }) : 0;
     const muzzleAngle = mountGate && solveTetherLeadSolution(
-      { pos: this._muzzle(e, w, 0), vel: e.vel }, mountGate.target, mountProjSpeed,
+      { pos: fitted || this._muzzle(e, w, 0), vel: e.vel }, mountGate.target, mountProjSpeed,
       { taut: !!mountGate.constrained },
     ).angle;
     if (!npcTurret && (isMissile || isTurret) && !pointer) tgt = forceTarget || this._resolveTarget(e);
@@ -1927,8 +1941,8 @@ export const weapons = {
       // when the turret is engaging the tethered hostile — one solver everywhere it matters.
       const aim = (mountGate && tgt && tgt.id != null && String(tgt.id) === String(mountGate.targetId))
         ? muzzleAngle
-        : pointer ? bearingFrom(w.intrinsic ? e.pos : this._muzzle(e, w, aimAngle), pointer, aimAngle)
-          : turretSolution ?? this._arcadeMountAngle(e, w, tgt, mountProjSpeed);
+        : pointer ? bearingFrom(w.intrinsic ? e.pos : fitted || this._muzzle(e, w, aimAngle), pointer, aimAngle)
+          : turretSolution ?? this._arcadeMountAngle(e, w, tgt, mountProjSpeed, fitted);
       const arc = w.gimbalArc != null ? w.gimbalArc : (def.turretArcDeg ? def.turretArcDeg * RAD : Math.PI);
       // turret arc is measured about the hull centre; outside it the mount can't bear.
       const outsideArc = !arcadeAim && Math.abs(wrapAngle(aim - e.rot)) > arc / 2;
@@ -1973,14 +1987,14 @@ export const weapons = {
         // A target-bound round leaves the real muzzle, not the hull centre. Use the same bounded
         // muzzle + launch-model solve for NPC shots so hardpoint offsets do not move the physical
         // line off an intercept. Player-directed fixed fire still follows its manual aim below.
-        fixedAim = this._arcadeMountAngle(e, w, forceTarget, mountProjSpeed);
+        fixedAim = this._arcadeMountAngle(e, w, forceTarget, mountProjSpeed, fitted);
       } else if (tgt) {
         fixedAim = this._arcadeMountAngle(e, w, tgt,
-          effectiveProjectileSpeed(state, e, w, def, { fallback: 1 }));
+          effectiveProjectileSpeed(state, e, w, def, { fallback: 1 }), fitted);
       } else if (pointer) {
         // The ship-centre bearing is parallel to the cursor ray only for a
         // centred mount. Converge each socket on the actual combat-plane point.
-        fixedAim = bearingFrom(this._muzzle(e, w, fixedAim), pointer, fixedAim);
+        fixedAim = bearingFrom(fitted || this._muzzle(e, w, fixedAim), pointer, fixedAim);
       }
       // G trades manual barrel alignment for independent dodging. Use the same physical shot
       // model, but no cone clamp or random aim error on this explicit hostile solution.
@@ -2025,7 +2039,7 @@ export const weapons = {
     if (weaponShotMisfires(state, misfireChance)) return capLeft;
 
     if (def.coneHalfAngleDeg > 0) this._emitWeaponCone(e, w, def, dir, state);
-    else this._emitProjectileVolley(e, w, def, dir, arcadeTarget || (tgt?.id != null ? tgt : null), isMissile, state, spec);
+    else this._emitProjectileVolley(e, w, def, dir, arcadeTarget || (tgt?.id != null ? tgt : null), isMissile, state, spec, fitted);
 
     // Gunner's Drum (`gunner_drum`) is emitted inside _emitProjectileVolley, beside the echo
     // precedent: exactly one extra central projectile per fifth discharge from this mount —
@@ -2044,24 +2058,11 @@ export const weapons = {
         { scaleEnvironment: false });
     }
 
-    const origin = this._muzzle(e, w, dir);
-    armFirePayloadSnapshot(this.bus);
-    const fp = acquireFireGunEmitPayload();
-    fp.ownerId = e.id;
-    fp.ownerGeneration = occupantGenerationOf(e);
-    fp.tick = state.tick;
-    fp.weaponId = w.defId;
-    fp.hardpointIdx = w.slotIndex;
-    fp.origin = origin;
-    fp.dir = dir;
+    const origin = fitted || this._muzzle(e, w, dir);
     const extraBolts = def.coneHalfAngleDeg > 0 ? 0 : (spec?.emitter?.rootCount || 1) - 1;
-    fp.volleyLayers = isPlayer && extraBolts > 0 && state.run?.ruleset === 'swarm'
+    const layers = isPlayer && extraBolts > 0 && state.run?.ruleset === 'swarm'
       ? Math.min(extraBolts, swarmRunRank(state.run, SWARM_RANK_SHOT_ID)) : 0;
-    try {
-      this.bus.emit('combat:fire', fp);
-    } finally {
-      _fireGunEmitDepth -= 1;
-    }
+    emitGunFire(this.bus, state, e, w, origin, dir, muzzleFraction, layers);
     return capLeft;
   },
 
@@ -2186,7 +2187,7 @@ export const weapons = {
     return armoryVolleySpecView(compiled, def);
   },
 
-  _emitProjectileVolley(e, w, def, dir, tgt, isMissile, state, spec) {
+  _emitProjectileVolley(e, w, def, dir, tgt, isMissile, state, spec, fitted = null) {
     // Gunner's Drum (pilot node `gunner_drum`, id unchanged for saves; the old double-heat-bar
     // died with player heat): every fifth successful discharge from this mount emits ONE
     // additional projectile duplicating the central root — never the whole volley again.
@@ -2196,7 +2197,7 @@ export const weapons = {
       && !playerProjectilePaysEnergyCost(def, w, isMissile)
       && !def.retiredInto && !def.emergentPrimitive && !isDirectedUtility(def);
     if (!spec || !attackSpecNeedsRuntime(spec)) {
-      const spawnOpts = spec && attackSpecHasLiveHit(spec) ? { spec } : undefined;
+      const spawnOpts = spec && attackSpecHasLiveHit(spec) ? { spec, muzzle: fitted } : fitted ? { muzzle: fitted } : undefined;
       this._spawnProjectile(e, w, def, dir, tgt, isMissile, state, spawnOpts);
       if (drumOwned) {
         w._drumShots = (w._drumShots || 0) + 1;
@@ -2215,7 +2216,7 @@ export const weapons = {
     const roots = emitProjectileRoots(spec, lineage);
     const suppressed = lineage.budget.suppressed;
     const parallel = spec.emitter?.laneWu > 0 && roots.length > 1;
-    const muzzle = parallel ? this._muzzle(e, w, dir) : null;
+    const muzzle = fitted || (parallel ? this._muzzle(e, w, dir) : null);
     if (parallel) {
       const count = roots.length;
       this.ctx?.registry?.get('physics')?.clipParallelVolley?.(
@@ -3224,8 +3225,8 @@ export const weapons = {
   },
 
   // The socket moves with the hull, independent of gun bearing.
-  _arcadeMountAngle(e, w, target, speed) {
-    const origin = this._muzzle(e, w, e.rot);
+  _arcadeMountAngle(e, w, target, speed, fitted = null) {
+    const origin = fitted || this._muzzle(e, w, e.rot);
     return speed > 0 ? solveMountLead(origin, e.vel, target, speed, false, isAirborne(e) || isAirborne(target))
       : bearingFrom(origin, target.pos, e.rot);
   },

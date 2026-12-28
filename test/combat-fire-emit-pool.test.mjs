@@ -58,8 +58,12 @@ test('sequential combat:fire emits reuse one pooled record', () => {
   const w = { defId: DEF_GUN.id, slotIndex: 0, _cooldown: 0 };
   system._serviceEmergent(SHIP_A, w, DEF_GUN, true, 0, state, 0.5);
   w._cooldown = 0;
+  // Reuse the same cell as a prior upgraded shot that was pressed against cover.
+  Object.assign(emitted[0].p, { muzzleFraction: 0.3, volleyLayers: 3 });
   system._serviceEmergent(SHIP_A, w, DEF_GUN, true, 0, state, 0.5);
   assert.equal(emitted.length, 2);
+  assert.equal(emitted[1].p.muzzleFraction, 1);
+  assert.equal(emitted[1].p.volleyLayers, 0);
   assert.strictEqual(emitted[0].p, emitted[1].p);
   assert.equal(emitted[1].p.ownerId, 'ship-a');
   assert.equal(emitted[1].p.weaponId, DEF_GUN.id);

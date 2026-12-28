@@ -36,7 +36,7 @@ test('a committed projectile volley owns its muzzle after the pooled receipt and
   assert.equal(first.required, true);
   assert.deepEqual(first.snapshot, {
     ownerId: 1, ownerGeneration: 3, tick: 20, weaponId: 'wpn_autocannon_s',
-    hardpointIdx: 0, origin: { x: 10, y: 2, z: 50 }, dir: 0, volleyLayers: 0,
+    hardpointIdx: 0, origin: { x: 10, y: 2, z: 50 }, dir: 0, volleyLayers: 0, muzzleFraction: 1,
   });
   assert.equal(second.snapshot.ownerGeneration, 4);
   assert.deepEqual(second.snapshot.origin, { x: 90, y: 2, z: 2 });
@@ -50,6 +50,8 @@ test('beam endpoints and exact mount lifetimes survive pooling while updates sta
   );
   fire(shooter);
   const original = observed[0].snapshot;
+  // A held beam can follow a previous forged beam in the same pooled record.
+  Object.assign(observed[0].payload, { muzzleFraction: 0.125, forgedStyle: 'sunlance', beamWidthMult: 1.35 });
   assert.equal(original.origin, original.from);
   state.combat.beams[0].to.x = -100;
   assert.equal(original.to.x, 110);
@@ -73,6 +75,8 @@ test('beam endpoints and exact mount lifetimes survive pooling while updates sta
   assert.ok(observed.every(({ snapshot }) => snapshot.beamKey === original.beamKey));
   assert.deepEqual(observed.map(({ snapshot }) => snapshot.beamBurst), [1, 1, 1, 2, 2]);
   assert.deepEqual(state.combat.beams.map(({ beamBurst }) => beamBurst), [1, 1, 2]);
+  const next = observed[1].snapshot;
+  assert.deepEqual([next.muzzleFraction, next.forgedStyle, next.beamWidthMult], [1, null, 1]);
   assert.equal(host._opticBeamSeq, 1, 'presentation lifetime changes do not advance the optic family');
 });
 

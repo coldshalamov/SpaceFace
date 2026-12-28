@@ -109,7 +109,7 @@ const _settleDrawnBody = { pos: { x: 0, z: 0 } };
 const _trailDrawnBody = { pos: { x: 0, z: 0 } };
 import { tetherVisualRadius, visualLineMount } from '../runtime/combatLineFrames.js';
 import { discEmitter, SAUCER_ID, SAUCER_WEAPON_SLOTS } from '../data/saucer.js';
-import { fittedGunSocketName } from '../data/playerGunMounts.js';
+import { fittedMuzzlePose } from './weapons/clearedSocket.js';
 import { ACTIVE_COMBAT_BEAM_CAPACITY } from '../runtime/combatBeamFrames.js';
 import { weaponReceiptOwner } from '../runtime/requiredWeaponOutcomes.js';
 import { lockCueGain, lockCueRecipe } from '../audio/combatVerbCues.js';
@@ -3812,7 +3812,8 @@ export const vfx = {
         return beamPose;
       }
       const fitted = entry.ownerId === this.state.playerId && Number.isInteger(entry.slotIdx)
-        && helpers.socketWorldPose(entry.ownerId, fittedGunSocketName(entry.slotIdx));
+        && fittedMuzzlePose(this.state, helpers, entry.ownerId, entry.slotIdx, entry.muzzleFraction, beamPose);
+      if (entry.muzzleFraction < 1) return fitted || null;
       return fitted || helpers.socketWorldPose(entry.ownerId, WEAPON_SOCKET_NAME);
     };
     this._packetBeamProfile = (beam) => {

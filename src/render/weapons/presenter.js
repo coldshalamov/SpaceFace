@@ -10,7 +10,7 @@ import { resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
 import { EnergyBoltPool, boltRankWidthScale } from './energyBoltPool.js';
 import { boltInk, createPlayerWakeReader } from './flightInk.js';
 import { swarmRankTotal } from '../../data/swarmRanks.js';
-import { fittedGunSocketName } from '../../data/playerGunMounts.js';
+import { fittedMuzzlePose } from './clearedSocket.js';
 import { HeavyImpactVfx } from './heavyImpactVfx.js';
 import { WeaponRibbonPool } from './ribbonPool.js';
 import { DistortionField, DISTORTION_MODE, POWER_LENS_MAX_PIXELS } from './distortionField.js';
@@ -323,6 +323,7 @@ export class WeaponVfxPresenter {
     // Sustained-fire accounting: hulls under sustained fire keep their last marks (scarHistory.js).
     this._scarHistory = createScarHistory();
     this._socketScratch = { x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0 };
+    this._muzzleScratch = { x: 0, y: 0, z: 0, rot: 0 };
     this._targetScratch = { x: 0, y: 0, z: 0, nx: 1, ny: 0, nz: 0, attached: false, boundKey: null };
     this._targetWorldScratch = { x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0, nx: 1, ny: 0, nz: 0 };
     this._surfacePoseScratch = { x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0 };
@@ -425,8 +426,10 @@ export class WeaponVfxPresenter {
     const tip = ownerId != null && ownerId === this.state?.playerId && !payload.deploy && !payload.twinThermal
       && Number.isInteger(payload.hardpointIdx)
       && (generation == null || this._mesh(ownerId)?.userData?.presentationOccupantGeneration === generation)
-      && this.helpers?.socketWorldPose?.(ownerId, fittedGunSocketName(payload.hardpointIdx));
-    if (tip) useLiveSocket = false;
+      && fittedMuzzlePose(this.state, this.helpers, ownerId, payload.hardpointIdx,
+        payload.muzzleFraction, this._muzzleScratch);
+    // A missing fitted model must not replace a cleared shot with the generic nose.
+    if (tip || (payload?.muzzleFraction ?? 1) < 1) useLiveSocket = false;
     const pose = this._socketPose(useLiveSocket ? ownerId : null, tip || origin, angle);
     if (tip) pose.y = finiteOr(tip.y, pose.y);
     const muzzle = recipe.muzzle;

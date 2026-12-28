@@ -8,8 +8,10 @@
 // pass with no optic contact on it, when it rekindles to live crystal.
 
 import { occupantGenerationOf } from '../core/entity.js';
+import { sweepCollisionProxyInto } from '../core/collisionProxySweep.js';
 import { heightSweep } from '../core/physics/projectileSweep.js';
 import { isFloorLawBody } from '../data/arenaFloorLaw.js';
+import { resolveCollisionProxyManifest } from '../data/collisionProxyManifests.js';
 import { applyReflectedVelocity } from '../core/surfaceContact.js';
 import { reflectShot } from './surfaceReflection.js';
 import { armAttackContinue, requestAttackContinue } from './attackHit.js';
@@ -588,11 +590,21 @@ export function opticBeamHit(beam, target, physics) {
     }
     return { t: hit.t, pos: { x: hit.x, z: hit.z }, normal: { x: hit.nx, z: hit.nz } };
   }
+  // A wall's admission circle can cover the entire firing lane. Use the same
+  // solid as bolts for scenery. Shields and optic receivers keep their skins.
+  const cover = target.type === 'station' || target.fixedBody || target.physicsBody?.dynamic === false;
+  const manifest = cover && !(target.shield > 0) && !opticMaterialOf(target)
+    ? resolveCollisionProxyManifest(target) : null;
   if (beam.to.y != null || target.pos.y) {
     const hit = beamSweep;
     const reach = (Number(target.radius) || 0) + rayRadius;
-    if (!heightSweep(hit, target, null, beam.from, beam.to, rayRadius, reach, false)) return null;
+    if (!heightSweep(hit, target, manifest, beam.from, beam.to, rayRadius, reach, false)) return null;
     return beamHit3d(hit);
+  }
+  if (manifest) {
+    const hit = beamSweep;
+    if (!sweepCollisionProxyInto(hit, target, manifest, beam.from, beam.to, rayRadius)) return null;
+    return { t: hit.t, pos: { x: hit.x, z: hit.z }, normal: { x: hit.nx, z: hit.nz } };
   }
   const fx = Number(beam.from.x) || 0;
   const fz = Number(beam.from.z) || 0;

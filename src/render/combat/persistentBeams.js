@@ -296,7 +296,7 @@ export class PersistentCombatBeamPool {
       weaponId: null,
       sourceLife: null, sourceLocalForward: null, sourceLocalSide: null, sourceLocalY: null,
       blocked: false, contactId: null, contactLife: null, contactLocalX: null, contactLocalZ: null, contactLocalY: null,
-      thermalClass: 0, radiance: 1, slotIdx: 0, bearing: 0,
+      thermalClass: 0, radiance: 1, slotIdx: 0, bearing: 0, muzzleFraction: 1,
       thermalSeat: { x: 0, y: 0, z: 0, toX: 0, toY: 0, toZ: 0 },
       fromX: 0,
       fromZ: 0,
@@ -415,6 +415,7 @@ export class PersistentCombatBeamPool {
     // The receipt's own line. The drawn origin moves between receipts; its bearing does not.
     entry.bearing = Math.atan2(entry.toZ - entry.fromZ, entry.toX - entry.fromX);
     entry.slotIdx = payload.hardpointIdx ?? entry.slotIdx;
+    entry.muzzleFraction = payload.muzzleFraction ?? 1;
     entry.y = finiteOr(from.y, finiteOr(payload.y, 0.35));
     entry.toY = finiteOr(to.y, entry.y);
     // A legacy muzzle may have its own lift. Only a measured end makes a spatial ray.

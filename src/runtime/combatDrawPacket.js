@@ -21,9 +21,9 @@ export const COMBAT_DRAW_ATTACHMENT = columns([
 ]);
 export const COMBAT_DRAW_BEAM = columns([
   'OWNER_ID', 'OWNER_GENERATION', 'MOUNT_SLOT', 'WEAPON_KEY',
-  'FROM_X', 'FROM_Y', 'FROM_Z', 'TO_X', 'TO_Y', 'TO_Z', 'DIR', 'BURST',
+  'FROM_X', 'FROM_Y', 'FROM_Z', 'TO_X', 'TO_Y', 'TO_Z', 'DIR', 'BURST', 'MUZZLE_FRACTION', 'WIDTH_MULT',
 ]);
 
-export const COMBAT_DRAW_PACKET_SCHEMA = 8;
+export const COMBAT_DRAW_PACKET_SCHEMA = 9;
 export const COMBAT_DRAW_ACQUISITION_CAPACITY = 4096;
 export const COMBAT_DRAW_PLAYER_RECIPE_CAPACITY = 4096;

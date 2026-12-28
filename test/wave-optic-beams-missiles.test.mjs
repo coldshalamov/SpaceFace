@@ -13,11 +13,13 @@ import { SIM_DT } from '../src/core/sim.js';
 import {
   OPTIC_MATERIALS,
   OPTIC_RAY_COUNT,
+  opticBeamHit,
   opticMaterialOf,
   opticSpendLedger,
   recordOpticSpend,
 } from '../src/combat/opticField.js';
 import { BEAMS } from '../src/data/mining.js';
+import { foundryHallDefinition } from '../src/data/foundryHall.js';
 
 // build_map §24 "Beams and missiles" — the optic lattice answers three responses; until this
 // row only energy bolts carried it. Now a continuous weapon beam is a "shot" whose family is
@@ -120,6 +122,58 @@ function beamTick(env, firing = true) {
   env.state.simTime += SIM_DT;
   env.state.tick += 1;
 }
+
+function gateWall() {
+  const { radius, collisionProxyManifest } = foundryHallDefinition().solids.find(s => s.id === 'foundry_gatehouse_back');
+  return {
+    type: 'station', pos: { x: -2335, z: -2137.14 }, radius, collides: true,
+    hull: 10000, hullMax: 10000, team: 0,
+    physicsBody: { dynamic: false, radius, collisionProxyManifest },
+    data: { roomOwner: 'survival-arena', roomKind: 'block', foundryHallPiece: 'gatehouse' },
+  };
+}
+
+test('a socket behind the gatehouse wall fires into its own bay but cannot shoot through the wall', () => {
+  for (const direction of [1, -1]) {
+    const env = bootWorld();
+    const ship = beamShip(env, -2318.37, -2137.14);
+    ship.rot = Math.PI;
+    const wall = env.helpers.spawnEntity(gateWall());
+    const enemy = env.helpers.spawnEntity({
+      type: 'ship', pos: { x: ship.pos.x + direction * 45, z: ship.pos.z }, radius: 6,
+      team: 2, hull: 500, hullMax: 500, collides: true, data: {},
+    });
+    env.weaponsHost.ctx.registry.get = name => name === 'physics' ? env.physicsHost : null;
+    env.weaponsHost._muzzle = () => ({ x: -2341, z: ship.pos.z });
+    Object.assign(env.state.input, { aimIntentActive: true, aimWorld: enemy.pos });
+    let fraction;
+    env.bus.on('combat:fire', p => { fraction = p.muzzleFraction; });
+    beamTick(env);
+    const beam = env.state.combat.beams[0];
+    assert.ok(fraction > 0 && fraction < 1);
+    assert.equal(fraction, beam.muzzleFraction);
+    assert.equal(beam.from.x, ship.pos.x + (-2341 - ship.pos.x) * fraction);
+    assert.ok(beam.from.x > -2327.8, 'the aperture stays on the pilot side of the expanded wall');
+    assert.equal(beam.contactId, direction > 0 ? enemy.id : wall.id);
+    assert.equal(enemy.hull < 500, direction > 0);
+    if (direction < 0) assert.ok(Math.abs(beam.to.x + 2327.8) < 1e-6);
+  }
+});
+
+test('rotated cover uses the aperture radius and altitude while a shield keeps its round skin', () => {
+  const wall = gateWall();
+  wall.pos = { x: 0, z: 0 };
+  wall.rot = Math.PI / 2;
+  const beam = { from: { x: 30, y: 1, z: 20 }, to: { x: 30, y: 1, z: -20 }, rayRadius: 0.45 };
+  const hit = opticBeamHit(beam, wall);
+  assert.ok(Math.abs(hit.pos.z - 5.45) < 1e-6);
+  assert.ok(hit.normal.z > 0.999);
+  wall.shield = 10;
+  assert.equal(opticBeamHit(beam, wall).t, 0);
+  wall.shield = 0;
+  beam.from.y = beam.to.y = 100;
+  assert.equal(opticBeamHit(beam, wall), null);
+});
 
 test('an energy beam held on a diamond throws exactly one ring — not one per tick', () => {
   const env = bootWorld();
