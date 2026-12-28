@@ -430,8 +430,6 @@ export function foldBroodLatePlan(plan, wave, bossId = swarmBroodBossFor(wave)) 
   return copy.filter((part) => part.count > 0);
 }
 
-
-
 // ── The late reserve: a specialist group held back for a mid-wave drop ─────────
 //
 // The last base/early-late family gate is wave 23 and the population ceiling arrives
@@ -644,12 +642,6 @@ export function swarmBroodStrainDebutFor(wave) {
     if (strain.fromWave === w) return strain;
   }
   return null;
-}
-
-/** The mark byte a strain writes into the per-slot affix buffer (1-based; 0 = unmarked). */
-export function swarmBroodStrainMark(id) {
-  const idx = SWARM_BROOD_STRAINS.findIndex((strain) => strain.id === id);
-  return idx < 0 ? 0 : idx + 1;
 }
 
 /** Authoring check for the late table. Empty when honest. Does not touch the base table. */

@@ -1457,7 +1457,7 @@ export const physics = {
     const weapons = this.registry?.get?.('weapons');
     const visited = this._projectileVisited;
     const swarmArena = this.registry?.get?.('swarmArena');
-    // The one door to light enemies, in every mode; without it, the Brood's own.
+    // The one door to light enemies, in every mode.
     const pack = this.helpers?.pack;
     const swarmRoundIsLive = state?.mode === 'flight' && state.run?.kind === 'survival'
       && state.run.phase === 'active' && state.run.ruleset === 'swarm';

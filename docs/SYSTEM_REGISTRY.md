@@ -9,25 +9,25 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 |---|---|---|---:|---|---:|---:|
 | core | [core/coreSystem.js](../src/core/coreSystem.js) | worker | — | — | 4 | 12 |
 | runSession | [systems/runSession.js](../src/systems/runSession.js) | worker | — | — | 40 | 22 |
-| survivalWave | [systems/survivalWave.js](../src/systems/survivalWave.js) | worker | 189 | table | 26 | 9 |
-| survivalRewards | [systems/survivalRewards.js](../src/systems/survivalRewards.js) | worker | — | — | 10 | 0 |
+| survivalWave | [systems/survivalWave.js](../src/systems/survivalWave.js) | worker | 190 | table | 27 | 10 |
+| survivalRewards | [systems/survivalRewards.js](../src/systems/survivalRewards.js) | worker | — | — | 11 | 0 |
 | survivalDraft | [systems/survivalDraft.js](../src/systems/survivalDraft.js) | worker | — | — | 42 | 13 |
-| survivalResults | [systems/survivalResults.js](../src/systems/survivalResults.js) | worker | 196 | table | 4 | 30 |
-| killReplay | [systems/killReplay.js](../src/systems/killReplay.js) | worker | 194 | table | 0 | 5 |
+| survivalResults | [systems/survivalResults.js](../src/systems/survivalResults.js) | worker | 197 | table | 4 | 31 |
+| killReplay | [systems/killReplay.js](../src/systems/killReplay.js) | worker | 195 | table | 0 | 5 |
 | chainKills | [combat/chainKills.js](../src/combat/chainKills.js) | worker | — | — | 2 | 6 |
-| killcamRecorder | [sim/killcamTape.js](../src/sim/killcamTape.js) | worker | 195 | table | 0 | 6 |
+| killcamRecorder | [sim/killcamTape.js](../src/sim/killcamTape.js) | worker | 196 | table | 0 | 6 |
 | survivalAnnounce | [systems/survivalAnnounce.js](../src/systems/survivalAnnounce.js) | worker | — | — | 10 | 24 |
 | survivalArena | [systems/survivalArena.js](../src/systems/survivalArena.js) | worker | 50 | table | 30 | 13 |
-| swarmArena | [systems/swarmArena.js](../src/systems/swarmArena.js) | worker | 188 | table | 21 | 12 |
+| swarmArena | [systems/swarmArena.js](../src/systems/swarmArena.js) | worker | 189 | table | 21 | 12 |
 | swarmFortify | [systems/swarmFortify.js](../src/systems/swarmFortify.js) | worker | 51 | table | 0 | 9 |
-| swarmSupply | [systems/swarmSupply.js](../src/systems/swarmSupply.js) | worker | — | — | 3 | 11 |
-| swarmDrops | [systems/swarmDrops.js](../src/systems/swarmDrops.js) | worker | 199 | table | 6 | 13 |
-| swarmChain | [systems/swarmChain.js](../src/systems/swarmChain.js) | worker | 193 | table | 10 | 5 |
-| swarmJuice | [systems/swarmJuice.js](../src/systems/swarmJuice.js) | worker | 197 | table | 35 | 20 |
-| swarmElites | [systems/swarmElites.js](../src/systems/swarmElites.js) | worker | 198 | table | 5 | 8 |
-| swarmCourseTwists | [systems/swarmCourseTwists.js](../src/systems/swarmCourseTwists.js) | worker | 190 | table | 11 | 25 |
-| survivalRun | [systems/survivalRun.js](../src/systems/survivalRun.js) | worker | 191 | table | 63 | 20 |
-| voiceArbiter | [ui/voiceArbiter.js](../src/ui/voiceArbiter.js) | worker | 229 | glass | 7 | 10 |
+| swarmSupply | [systems/swarmSupply.js](../src/systems/swarmSupply.js) | worker | — | — | 3 | 12 |
+| swarmDrops | [systems/swarmDrops.js](../src/systems/swarmDrops.js) | worker | 200 | table | 6 | 15 |
+| swarmChain | [systems/swarmChain.js](../src/systems/swarmChain.js) | worker | 194 | table | 10 | 6 |
+| swarmJuice | [systems/swarmJuice.js](../src/systems/swarmJuice.js) | worker | 198 | table | 35 | 21 |
+| swarmElites | [systems/swarmElites.js](../src/systems/swarmElites.js) | worker | 199 | table | 5 | 9 |
+| swarmCourseTwists | [systems/swarmCourseTwists.js](../src/systems/swarmCourseTwists.js) | worker | 191 | table | 11 | 25 |
+| survivalRun | [systems/survivalRun.js](../src/systems/survivalRun.js) | worker | 192 | table | 63 | 20 |
+| voiceArbiter | [ui/voiceArbiter.js](../src/ui/voiceArbiter.js) | worker | 230 | glass | 7 | 10 |
 | input | [systems/input.js](../src/systems/input.js) | worker | 1 | table | 1 | 6 |
 | autoTargetAssist | [systems/autoTargetAssist.js](../src/systems/autoTargetAssist.js) | worker | 2 | table | 1 | 4 |
 | flybyFocus | [systems/flybyFocus.js](../src/systems/flybyFocus.js) | worker | 3 | near | 4 | 7 |
@@ -51,7 +51,7 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | reactiveMatter | [systems/reactiveMatter.js](../src/systems/reactiveMatter.js) | worker | 74 | table | 1 | 3 |
 | tumbleStates | [systems/tumbleStates.js](../src/systems/tumbleStates.js) | worker | 35 | table | 11 | 9 |
 | collisionConsequences | [systems/collisionConsequences.js](../src/systems/collisionConsequences.js) | worker | 36 | table | 10 | 13 |
-| stuntGrammar | [systems/stuntGrammar.js](../src/systems/stuntGrammar.js) | worker | 37 | table | 8 | 21 |
+| stuntGrammar | [systems/stuntGrammar.js](../src/systems/stuntGrammar.js) | worker | 37 | table | 8 | 22 |
 | aiEncounter | [systems/aiEncounter.js](../src/systems/aiEncounter.js) | worker | 25 | table / 6 | 0 | 4 |
 | actions | [systems/actions.js](../src/systems/actions.js) | worker | 26 | table | 0 | 0 |
 | heroManeuvers | [systems/heroManeuvers.js](../src/systems/heroManeuvers.js) | worker | 29 | table | 4 | 8 |
@@ -74,84 +74,84 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | heldShield | [systems/heldShield.js](../src/systems/heldShield.js) | worker | 56 | table | 0 | 6 |
 | environmentalMachinery | [systems/environmentalMachinery.js](../src/systems/environmentalMachinery.js) | worker | 49 | table | 17 | 10 |
 | planetRuntime | [systems/planetRuntime.js](../src/systems/planetRuntime.js) | worker | 57 | table | 12 | 3 |
-| combat | [systems/combat.js](../src/systems/combat.js) | worker | 76 | table | 20 | 29 |
-| combatOutcome | [systems/combatOutcome.js](../src/systems/combatOutcome.js) | worker | 77 | near / 6 | 6 | 22 |
-| aftermathWrecks | [systems/aftermathWrecks.js](../src/systems/aftermathWrecks.js) | worker | 78 | calendar / 30 | 27 | 29 |
-| dyingHull | [systems/dyingHull.js](../src/systems/dyingHull.js) | worker | 79 | table | 4 | 8 |
+| combat | [systems/combat.js](../src/systems/combat.js) | worker | 77 | table | 20 | 29 |
+| combatOutcome | [systems/combatOutcome.js](../src/systems/combatOutcome.js) | worker | 78 | near / 6 | 6 | 22 |
+| aftermathWrecks | [systems/aftermathWrecks.js](../src/systems/aftermathWrecks.js) | worker | 79 | calendar / 30 | 27 | 29 |
+| dyingHull | [systems/dyingHull.js](../src/systems/dyingHull.js) | worker | 80 | table | 4 | 8 |
 | capitalBossEncounters | [systems/capitalBossRuntime.js](../src/systems/capitalBossRuntime.js) | worker | 18 | table | 6 | 6 |
-| swarmBossTricks | [systems/swarmBossTricks.js](../src/systems/swarmBossTricks.js) | worker | 192 | table | 18 | 14 |
+| swarmBossTricks | [systems/swarmBossTricks.js](../src/systems/swarmBossTricks.js) | worker | 193 | table | 18 | 14 |
 | uniqueWrecks | [systems/uniqueWrecks.js](../src/systems/uniqueWrecks.js) | worker | — | — | 39 | 27 |
-| titles | [systems/titles.js](../src/systems/titles.js) | worker | 80 | near / 15 | 0 | 14 |
-| wingMorale | [systems/wingMorale.js](../src/systems/wingMorale.js) | worker | 81 | calendar / 30 | 5 | 3 |
-| tetherGameplay | [systems/tetherGameplay.js](../src/systems/tetherGameplay.js) | worker | 82 | table | 47 | 17 |
+| titles | [systems/titles.js](../src/systems/titles.js) | worker | 81 | near / 15 | 0 | 14 |
+| wingMorale | [systems/wingMorale.js](../src/systems/wingMorale.js) | worker | 82 | calendar / 30 | 5 | 3 |
+| tetherGameplay | [systems/tetherGameplay.js](../src/systems/tetherGameplay.js) | worker | 83 | table | 48 | 17 |
 | heroBeat | [systems/heroBeat.js](../src/systems/heroBeat.js) | worker | — | — | 0 | 8 |
-| surrenderRecovery | [systems/surrenderRecovery.js](../src/systems/surrenderRecovery.js) | worker | 84 | table | 24 | 16 |
-| shipjack | [systems/shipjack.js](../src/systems/shipjack.js) | worker | 85 | table | 15 | 16 |
-| custodyConsequences | [systems/custodyConsequences.js](../src/systems/custodyConsequences.js) | worker | 86 | table | 10 | 5 |
-| mercyService | [response/mercyService/live.js](../src/response/mercyService/live.js) | worker | 87 | table | 8 | 7 |
-| wreckCourt | [systems/wreckCourt.js](../src/systems/wreckCourt.js) | worker | 88 | table | 8 | 8 |
-| masslineTelemetry | [systems/masslineTelemetry.js](../src/systems/masslineTelemetry.js) | worker | 89 | near | 3 | 9 |
-| masslineThreats | [systems/masslineThreats.js](../src/systems/masslineThreats.js) | worker | 90 | table | 1 | 0 |
-| masslineImpacts | [systems/masslineImpacts.js](../src/systems/masslineImpacts.js) | worker | 91 | table | 3 | 8 |
-| masslineSnares | [systems/masslineSnares.js](../src/systems/masslineSnares.js) | worker | 92 | table | 8 | 5 |
-| masslineThrow | [systems/masslineThrow.js](../src/systems/masslineThrow.js) | worker | 93 | table | 6 | 6 |
-| masslineImpactDamage | [systems/masslineImpactDamage.js](../src/systems/masslineImpactDamage.js) | worker | 94 | calendar / 30 | 0 | 3 |
-| lootShards | [systems/lootShards.js](../src/systems/lootShards.js) | worker | 95 | table | 8 | 10 |
-| understoryGardens | [systems/faction_understory.js](../src/systems/faction_understory.js) | worker | 163 | near / 6 | 16 | 9 |
-| fulfillmentRoutes | [systems/faction_fulfillment.js](../src/systems/faction_fulfillment.js) | worker | 164 | near / 6 | 17 | 0 |
-| pitbornCull | [systems/faction_pitborn.js](../src/systems/faction_pitborn.js) | worker | 165 | table | 5 | 4 |
-| vaelLiens | [systems/faction_vael.js](../src/systems/faction_vael.js) | worker | 166 | table | 48 | 2 |
-| archiveRedaction | [systems/faction_archive.js](../src/systems/faction_archive.js) | worker | 167 | table | 45 | 3 |
-| choirResonance | [systems/faction_choir.js](../src/systems/faction_choir.js) | worker | 168 | near / 6 | 46 | 1 |
-| vergeCourt | [systems/faction_verge.js](../src/systems/faction_verge.js) | worker | 169 | near / 6 | 18 | 6 |
-| frontierHomesteads | [systems/faction_frontier.js](../src/systems/faction_frontier.js) | worker | 170 | near / 6 | 48 | 8 |
-| terrainAnchors | [systems/terrainAnchors.js](../src/systems/terrainAnchors.js) | worker | 96 | calendar / 30 | 1 | 6 |
-| jettisonImpulse | [systems/jettisonImpulse.js](../src/systems/jettisonImpulse.js) | worker | 97 | calendar / 30 | 1 | 1 |
-| volatileExposure | [systems/volatileExposure.js](../src/systems/volatileExposure.js) | worker | 99 | table / 15 | 7 | 4 |
-| mining | [systems/mining.js](../src/systems/mining.js) | worker | 100 | table | 57 | 15 |
-| fieldDepletion | [systems/fieldDepletion.js](../src/systems/fieldDepletion.js) | worker | 101 | table | 3 | 3 |
-| cargo | [systems/cargo.js](../src/systems/cargo.js) | worker | 102 | near | 21 | 20 |
-| fragileCargo | [systems/fragileCargo.js](../src/systems/fragileCargo.js) | worker | 103 | table | 2 | 2 |
-| moistureLoss | [systems/moistureLoss.js](../src/systems/moistureLoss.js) | worker | 104 | calendar / 30 | 2 | 3 |
-| economy | [systems/economy.js](../src/systems/economy.js) | worker | 110 | calendar / 30 | 58 | 40 |
-| automation | [systems/automation.js](../src/systems/automation.js) | worker | 105 | calendar / 30 | 63 | 10 |
-| asteroidSites | [systems/asteroidSites.js](../src/systems/asteroidSites.js) | worker | 106 | calendar / 30 | 56 | 32 |
+| surrenderRecovery | [systems/surrenderRecovery.js](../src/systems/surrenderRecovery.js) | worker | 85 | table | 24 | 16 |
+| shipjack | [systems/shipjack.js](../src/systems/shipjack.js) | worker | 86 | table | 15 | 16 |
+| custodyConsequences | [systems/custodyConsequences.js](../src/systems/custodyConsequences.js) | worker | 87 | table | 10 | 5 |
+| mercyService | [response/mercyService/live.js](../src/response/mercyService/live.js) | worker | 88 | table | 8 | 7 |
+| wreckCourt | [systems/wreckCourt.js](../src/systems/wreckCourt.js) | worker | 89 | table | 8 | 8 |
+| masslineTelemetry | [systems/masslineTelemetry.js](../src/systems/masslineTelemetry.js) | worker | 90 | near | 3 | 9 |
+| masslineThreats | [systems/masslineThreats.js](../src/systems/masslineThreats.js) | worker | 91 | table | 1 | 0 |
+| masslineImpacts | [systems/masslineImpacts.js](../src/systems/masslineImpacts.js) | worker | 92 | table | 3 | 8 |
+| masslineSnares | [systems/masslineSnares.js](../src/systems/masslineSnares.js) | worker | 93 | table | 8 | 5 |
+| masslineThrow | [systems/masslineThrow.js](../src/systems/masslineThrow.js) | worker | 94 | table | 6 | 6 |
+| masslineImpactDamage | [systems/masslineImpactDamage.js](../src/systems/masslineImpactDamage.js) | worker | 95 | calendar / 30 | 0 | 3 |
+| lootShards | [systems/lootShards.js](../src/systems/lootShards.js) | worker | 96 | table | 9 | 11 |
+| understoryGardens | [systems/faction_understory.js](../src/systems/faction_understory.js) | worker | 164 | near / 6 | 16 | 9 |
+| fulfillmentRoutes | [systems/faction_fulfillment.js](../src/systems/faction_fulfillment.js) | worker | 165 | near / 6 | 17 | 0 |
+| pitbornCull | [systems/faction_pitborn.js](../src/systems/faction_pitborn.js) | worker | 166 | table | 5 | 4 |
+| vaelLiens | [systems/faction_vael.js](../src/systems/faction_vael.js) | worker | 167 | table | 48 | 2 |
+| archiveRedaction | [systems/faction_archive.js](../src/systems/faction_archive.js) | worker | 168 | table | 45 | 3 |
+| choirResonance | [systems/faction_choir.js](../src/systems/faction_choir.js) | worker | 169 | near / 6 | 46 | 1 |
+| vergeCourt | [systems/faction_verge.js](../src/systems/faction_verge.js) | worker | 170 | near / 6 | 18 | 6 |
+| frontierHomesteads | [systems/faction_frontier.js](../src/systems/faction_frontier.js) | worker | 171 | near / 6 | 48 | 8 |
+| terrainAnchors | [systems/terrainAnchors.js](../src/systems/terrainAnchors.js) | worker | 97 | calendar / 30 | 1 | 6 |
+| jettisonImpulse | [systems/jettisonImpulse.js](../src/systems/jettisonImpulse.js) | worker | 98 | calendar / 30 | 1 | 1 |
+| volatileExposure | [systems/volatileExposure.js](../src/systems/volatileExposure.js) | worker | 100 | table / 15 | 7 | 4 |
+| mining | [systems/mining.js](../src/systems/mining.js) | worker | 101 | table | 57 | 15 |
+| fieldDepletion | [systems/fieldDepletion.js](../src/systems/fieldDepletion.js) | worker | 102 | table | 3 | 3 |
+| cargo | [systems/cargo.js](../src/systems/cargo.js) | worker | 103 | near | 21 | 20 |
+| fragileCargo | [systems/fragileCargo.js](../src/systems/fragileCargo.js) | worker | 104 | table | 2 | 2 |
+| moistureLoss | [systems/moistureLoss.js](../src/systems/moistureLoss.js) | worker | 105 | calendar / 30 | 2 | 3 |
+| economy | [systems/economy.js](../src/systems/economy.js) | worker | 111 | calendar / 30 | 58 | 40 |
+| automation | [systems/automation.js](../src/systems/automation.js) | worker | 106 | calendar / 30 | 63 | 10 |
+| asteroidSites | [systems/asteroidSites.js](../src/systems/asteroidSites.js) | worker | 107 | calendar / 30 | 56 | 32 |
 | industrialDisasters | [features/industrialDisasters/runtime.js](../src/features/industrialDisasters/runtime.js) | worker | 67 | table | 11 | 9 |
-| asteroidFormations | [systems/asteroidFormations.js](../src/systems/asteroidFormations.js) | worker | 107 | calendar / 30 | 1 | 5 |
-| wingmen | [systems/wingmen.js](../src/systems/wingmen.js) | worker | 108 | near / 6 | 6 | 10 |
-| intervention | [systems/intervention.js](../src/systems/intervention.js) | worker | 111 | calendar / 30 | 4 | 2 |
+| asteroidFormations | [systems/asteroidFormations.js](../src/systems/asteroidFormations.js) | worker | 108 | calendar / 30 | 1 | 5 |
+| wingmen | [systems/wingmen.js](../src/systems/wingmen.js) | worker | 109 | near / 6 | 6 | 10 |
+| intervention | [systems/intervention.js](../src/systems/intervention.js) | worker | 112 | calendar / 30 | 4 | 2 |
 | lossLedger | [systems/lossLedger.js](../src/systems/lossLedger.js) | worker | — | — | 5 | 9 |
 | provenanceLedger | [systems/provenanceLedger.js](../src/systems/provenanceLedger.js) | worker | — | — | 0 | 26 |
-| chronicler | [systems/chronicler.js](../src/systems/chronicler.js) | worker | 204 | table | 5 | 8 |
+| chronicler | [systems/chronicler.js](../src/systems/chronicler.js) | worker | 205 | table | 5 | 8 |
 | factionPresence | [systems/factionPresence.js](../src/systems/factionPresence.js) | worker | 15 | calendar / 30 | 25 | 19 |
 | spawnBudget | [systems/spawnBudget.js](../src/systems/spawnBudget.js) | worker | — | — | 0 | 3 |
-| world | [systems/world.js](../src/systems/world.js) | worker | 112 | table | 85 | 65 |
-| heistFacilities | [systems/heistFacilities.js](../src/systems/heistFacilities.js) | worker | 113 | calendar / 30 | 23 | 8 |
-| regionalEcology | [systems/regionalEcology.js](../src/systems/regionalEcology.js) | worker | 114 | calendar / 30 | 6 | 6 |
-| tensionDirector | [systems/tensionDirector.js](../src/systems/tensionDirector.js) | worker | 115 | calendar / 30 | 0 | 14 |
+| world | [systems/world.js](../src/systems/world.js) | worker | 113 | table | 85 | 65 |
+| heistFacilities | [systems/heistFacilities.js](../src/systems/heistFacilities.js) | worker | 114 | calendar / 30 | 23 | 8 |
+| regionalEcology | [systems/regionalEcology.js](../src/systems/regionalEcology.js) | worker | 115 | calendar / 30 | 6 | 6 |
+| tensionDirector | [systems/tensionDirector.js](../src/systems/tensionDirector.js) | worker | 116 | calendar / 30 | 0 | 14 |
 | derelictExpedition | [features/derelictExpedition/runtime.js](../src/features/derelictExpedition/runtime.js) | worker | 71 | table | 2 | 6 |
-| encounterDirector | [systems/encounterDirector.js](../src/systems/encounterDirector.js) | worker | 116 | calendar / 30 | 34 | 48 |
+| encounterDirector | [systems/encounterDirector.js](../src/systems/encounterDirector.js) | worker | 117 | calendar / 30 | 34 | 48 |
 | convoyRaid | [features/convoyRaid/production.js](../src/features/convoyRaid/production.js) | worker | 69 | table | 0 | 0 |
 | towjaw | [features/towjaw/index.js](../src/features/towjaw/index.js) | worker | 70 | table | 0 | 0 |
 | kineticCatalysts | [features/kineticCatalysts/runtime.js](../src/features/kineticCatalysts/runtime.js) | worker | 72 | table | 0 | 18 |
-| rockCore | [systems/rockCore.js](../src/systems/rockCore.js) | worker | 117 | table | 0 | 2 |
-| scissorwake | [systems/scissorwake.js](../src/systems/scissorwake.js) | worker | 118 | table | 0 | 3 |
+| rockCore | [systems/rockCore.js](../src/systems/rockCore.js) | worker | 118 | table | 0 | 2 |
+| scissorwake | [systems/scissorwake.js](../src/systems/scissorwake.js) | worker | 119 | table | 0 | 3 |
 | nemesis | [systems/nemesis.js](../src/systems/nemesis.js) | worker | 16 | table | 17 | 18 |
 | nemesisEncounter | [systems/nemesisEncounter.js](../src/systems/nemesisEncounter.js) | worker | 17 | table | 0 | 0 |
 | nemesisSignals | [systems/nemesisSignals.js](../src/systems/nemesisSignals.js) | worker | — | — | 1 | 4 |
-| routeFollower | [systems/routeFollower.js](../src/systems/routeFollower.js) | worker | 119 | calendar / 30 | 18 | 11 |
+| routeFollower | [systems/routeFollower.js](../src/systems/routeFollower.js) | worker | 120 | calendar / 30 | 18 | 11 |
 | travelLanes | [systems/travelLanes.js](../src/systems/travelLanes.js) | worker | 28 | calendar / 30 | 7 | 3 |
-| livingPoiBehaviors | [systems/livingPoiBehaviors.js](../src/systems/livingPoiBehaviors.js) | worker | 120 | calendar / 30 | 12 | 15 |
-| pirateRumor | [systems/pirateRumor.js](../src/systems/pirateRumor.js) | worker | 121 | calendar / 30 | 0 | 4 |
-| ambushSignatures | [systems/ambushSignatures.js](../src/systems/ambushSignatures.js) | worker | 122 | calendar / 30 | 0 | 2 |
-| bountyHunt | [systems/bountyHunt.js](../src/systems/bountyHunt.js) | worker | 123 | calendar / 30 | 0 | 3 |
-| stationSideEventDirector | [systems/stationSideEventDirector.js](../src/systems/stationSideEventDirector.js) | worker | 124 | calendar / 30 | 1 | 4 |
+| livingPoiBehaviors | [systems/livingPoiBehaviors.js](../src/systems/livingPoiBehaviors.js) | worker | 121 | calendar / 30 | 12 | 15 |
+| pirateRumor | [systems/pirateRumor.js](../src/systems/pirateRumor.js) | worker | 122 | calendar / 30 | 0 | 4 |
+| ambushSignatures | [systems/ambushSignatures.js](../src/systems/ambushSignatures.js) | worker | 123 | calendar / 30 | 0 | 2 |
+| bountyHunt | [systems/bountyHunt.js](../src/systems/bountyHunt.js) | worker | 124 | calendar / 30 | 0 | 3 |
+| stationSideEventDirector | [systems/stationSideEventDirector.js](../src/systems/stationSideEventDirector.js) | worker | 125 | calendar / 30 | 1 | 4 |
 | stationContacts | [systems/stationContacts.js](../src/systems/stationContacts.js) | worker | — | — | 12 | 29 |
 | stationContactLoadBoundary | [systems/stationContactLoadBoundary.js](../src/systems/stationContactLoadBoundary.js) | worker | — | — | 0 | 2 |
-| stationServices | [systems/stationServices.js](../src/systems/stationServices.js) | worker | 125 | near / 6 | 17 | 6 |
-| stationParts | [systems/stationParts.js](../src/systems/stationParts.js) | worker | 126 | calendar / 30 | 4 | 5 |
-| difficultyDirector | [systems/difficultyDirector.js](../src/systems/difficultyDirector.js) | worker | 127 | calendar / 30 | 2 | 5 |
-| gateControlDirector | [systems/gateControlDirector.js](../src/systems/gateControlDirector.js) | worker | 128 | calendar / 30 | 2 | 8 |
+| stationServices | [systems/stationServices.js](../src/systems/stationServices.js) | worker | 126 | near / 6 | 17 | 6 |
+| stationParts | [systems/stationParts.js](../src/systems/stationParts.js) | worker | 127 | calendar / 30 | 4 | 5 |
+| difficultyDirector | [systems/difficultyDirector.js](../src/systems/difficultyDirector.js) | worker | 128 | calendar / 30 | 2 | 5 |
+| gateControlDirector | [systems/gateControlDirector.js](../src/systems/gateControlDirector.js) | worker | 129 | calendar / 30 | 2 | 8 |
 | morrow | [systems/morrow.js](../src/systems/morrow.js) | worker | 58 | table | 5 | 0 |
 | vesper | [systems/vesper.js](../src/systems/vesper.js) | worker | 59 | table | 8 | 9 |
 | bracket | [systems/bracket.js](../src/systems/bracket.js) | worker | 60 | table | 7 | 10 |
@@ -162,13 +162,13 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | ruud | [systems/ruud.js](../src/systems/ruud.js) | worker | 65 | table | 7 | 8 |
 | docket | [systems/docket.js](../src/systems/docket.js) | worker | 66 | table | 7 | 0 |
 | wexTicket | [systems/wexTicket.js](../src/systems/wexTicket.js) | worker | — | — | 2 | 4 |
-| salvage | [systems/salvage.js](../src/systems/salvage.js) | worker | 129 | calendar / 30 | 16 | 7 |
-| tallyThree | [systems/tallyThree.js](../src/systems/tallyThree.js) | worker | 130 | calendar / 30 | 1 | 10 |
-| lastShift | [systems/lastShift.js](../src/systems/lastShift.js) | worker | 131 | calendar / 30 | 5 | 15 |
+| salvage | [systems/salvage.js](../src/systems/salvage.js) | worker | 130 | calendar / 30 | 16 | 7 |
+| tallyThree | [systems/tallyThree.js](../src/systems/tallyThree.js) | worker | 131 | calendar / 30 | 1 | 10 |
+| lastShift | [systems/lastShift.js](../src/systems/lastShift.js) | worker | 132 | calendar / 30 | 5 | 15 |
 | lastShiftPrompt | [ui/lastShiftPrompt.js](../src/ui/lastShiftPrompt.js) | presentation | — | — | 8 | 9 |
 | redKite | [systems/redKite.js](../src/systems/redKite.js) | worker | 32 | table | 5 | 11 |
 | redKitePrompt | [ui/redKitePrompt.js](../src/ui/redKitePrompt.js) | presentation | — | — | 2 | 6 |
-| sableVenn | [systems/sableVenn.js](../src/systems/sableVenn.js) | worker | 132 | calendar / 30 | 0 | 7 |
+| sableVenn | [systems/sableVenn.js](../src/systems/sableVenn.js) | worker | 133 | calendar / 30 | 0 | 7 |
 | ilexArk | [systems/ilexArk.js](../src/systems/ilexArk.js) | worker | 33 | table | 6 | 15 |
 | ilexArkPrompt | [ui/ilexArkPrompt.js](../src/ui/ilexArkPrompt.js) | presentation | — | — | 0 | 8 |
 | kilnback | [systems/kilnback.js](../src/systems/kilnback.js) | worker | 19 | table | 4 | 7 |
@@ -177,98 +177,98 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | palletJack | [systems/palletJack.js](../src/systems/palletJack.js) | worker | 21 | table | 5 | 11 |
 | palletJackPrompt | [ui/palletJackPrompt.js](../src/ui/palletJackPrompt.js) | presentation | — | — | 2 | 6 |
 | secondRinse | [systems/secondRinse.js](../src/systems/secondRinse.js) | worker | 22 | near / 6 | 1 | 8 |
-| lossInvestigation | [systems/lossInvestigation.js](../src/systems/lossInvestigation.js) | worker | 133 | calendar / 30 | 3 | 7 |
-| salvageActions | [systems/salvageActions.js](../src/systems/salvageActions.js) | worker | 134 | calendar / 30 | 13 | 8 |
-| survivorPod | [systems/survivorPod.js](../src/systems/survivorPod.js) | worker | 135 | calendar / 30 | 19 | 16 |
-| rookBooth | [systems/rookBooth.js](../src/systems/rookBooth.js) | worker | 136 | calendar / 30 | 11 | 3 |
-| kesslerScale | [systems/kesslerScale.js](../src/systems/kesslerScale.js) | worker | 137 | calendar / 30 | 4 | 5 |
-| furnaceIntake | [systems/furnaceIntake.js](../src/systems/furnaceIntake.js) | worker | 138 | calendar / 30 | 3 | 9 |
-| gateThreeWeir | [systems/gateThreeWeir.js](../src/systems/gateThreeWeir.js) | worker | 139 | calendar / 30 | 25 | 3 |
-| slateColumn | [systems/slateColumn.js](../src/systems/slateColumn.js) | worker | 140 | calendar / 30 | 5 | 4 |
-| bouncer | [systems/bouncer.js](../src/systems/bouncer.js) | worker | 141 | calendar / 30 | 18 | 5 |
-| receipt | [systems/receipt.js](../src/systems/receipt.js) | worker | 142 | calendar / 30 | 3 | 4 |
-| mop | [systems/mop.js](../src/systems/mop.js) | worker | 143 | calendar / 30 | 1 | 3 |
-| tallyho | [systems/tallyho.js](../src/systems/tallyho.js) | worker | 144 | calendar / 30 | 30 | 5 |
-| tare | [systems/tare.js](../src/systems/tare.js) | worker | 145 | calendar / 30 | 1 | 4 |
-| lamplighter | [systems/lamplighter.js](../src/systems/lamplighter.js) | worker | 146 | calendar / 30 | 5 | 4 |
-| shepherd12 | [systems/shepherd12.js](../src/systems/shepherd12.js) | worker | 147 | calendar / 30 | 1 | 4 |
-| quill | [systems/quill.js](../src/systems/quill.js) | worker | 148 | calendar / 30 | 21 | 4 |
-| holdfast | [systems/holdfast.js](../src/systems/holdfast.js) | worker | 149 | calendar / 30 | 1 | 4 |
-| bellhop | [systems/bellhop.js](../src/systems/bellhop.js) | worker | 150 | calendar / 30 | 3 | 5 |
-| practiceYard | [systems/practiceYard.js](../src/systems/practiceYard.js) | worker | 151 | table | 3 | 8 |
-| pointerBond | [systems/pointerBond.js](../src/systems/pointerBond.js) | worker | 152 | table | 1 | 6 |
-| strangeCargo | [systems/strangeCargo.js](../src/systems/strangeCargo.js) | worker | 153 | table | 4 | 4 |
-| castNotices | [systems/castNotices.js](../src/systems/castNotices.js) | worker | 154 | calendar / 30 | 3 | 13 |
-| gravedigger | [systems/gravedigger.js](../src/systems/gravedigger.js) | worker | 155 | calendar / 30 | 27 | 5 |
-| recoveryEncounter | [systems/recoveryEncounter.js](../src/systems/recoveryEncounter.js) | worker | 156 | calendar / 30 | 18 | 13 |
-| factions | [systems/factions.js](../src/systems/factions.js) | worker | 157 | calendar / 30 | 14 | 21 |
-| massSignature | [systems/massSignature.js](../src/systems/massSignature.js) | worker | 158 | near / 6 | 12 | 4 |
-| faction_concord | [systems/faction_concord.js](../src/systems/faction_concord.js) | worker | 159 | near / 6 | 5 | 0 |
-| faction_meridian | [systems/faction_meridian.js](../src/systems/faction_meridian.js) | worker | 160 | table | 8 | 3 |
-| faction_helix | [systems/faction_helix.js](../src/systems/faction_helix.js) | worker | 161 | table | 12 | 6 |
-| faction_drift | [systems/faction_drift.js](../src/systems/faction_drift.js) | worker | 162 | near / 6 | 3 | 0 |
-| lineHeads | [systems/lineHeads.js](../src/systems/lineHeads.js) | worker | 98 | table | 5 | 2 |
-| sectorSim | [systems/sectorSim.js](../src/systems/sectorSim.js) | worker | 171 | calendar / 30 | 10 | 17 |
-| towlineTable | [systems/towlineTable.js](../src/systems/towlineTable.js) | worker | 172 | near | 6 | 13 |
+| lossInvestigation | [systems/lossInvestigation.js](../src/systems/lossInvestigation.js) | worker | 134 | calendar / 30 | 3 | 7 |
+| salvageActions | [systems/salvageActions.js](../src/systems/salvageActions.js) | worker | 135 | calendar / 30 | 13 | 8 |
+| survivorPod | [systems/survivorPod.js](../src/systems/survivorPod.js) | worker | 136 | calendar / 30 | 19 | 16 |
+| rookBooth | [systems/rookBooth.js](../src/systems/rookBooth.js) | worker | 137 | calendar / 30 | 11 | 3 |
+| kesslerScale | [systems/kesslerScale.js](../src/systems/kesslerScale.js) | worker | 138 | calendar / 30 | 4 | 5 |
+| furnaceIntake | [systems/furnaceIntake.js](../src/systems/furnaceIntake.js) | worker | 139 | calendar / 30 | 3 | 9 |
+| gateThreeWeir | [systems/gateThreeWeir.js](../src/systems/gateThreeWeir.js) | worker | 140 | calendar / 30 | 25 | 3 |
+| slateColumn | [systems/slateColumn.js](../src/systems/slateColumn.js) | worker | 141 | calendar / 30 | 5 | 4 |
+| bouncer | [systems/bouncer.js](../src/systems/bouncer.js) | worker | 142 | calendar / 30 | 18 | 5 |
+| receipt | [systems/receipt.js](../src/systems/receipt.js) | worker | 143 | calendar / 30 | 3 | 4 |
+| mop | [systems/mop.js](../src/systems/mop.js) | worker | 144 | calendar / 30 | 1 | 3 |
+| tallyho | [systems/tallyho.js](../src/systems/tallyho.js) | worker | 145 | calendar / 30 | 30 | 5 |
+| tare | [systems/tare.js](../src/systems/tare.js) | worker | 146 | calendar / 30 | 1 | 4 |
+| lamplighter | [systems/lamplighter.js](../src/systems/lamplighter.js) | worker | 147 | calendar / 30 | 5 | 4 |
+| shepherd12 | [systems/shepherd12.js](../src/systems/shepherd12.js) | worker | 148 | calendar / 30 | 1 | 4 |
+| quill | [systems/quill.js](../src/systems/quill.js) | worker | 149 | calendar / 30 | 21 | 4 |
+| holdfast | [systems/holdfast.js](../src/systems/holdfast.js) | worker | 150 | calendar / 30 | 1 | 4 |
+| bellhop | [systems/bellhop.js](../src/systems/bellhop.js) | worker | 151 | calendar / 30 | 3 | 5 |
+| practiceYard | [systems/practiceYard.js](../src/systems/practiceYard.js) | worker | 152 | table | 3 | 8 |
+| pointerBond | [systems/pointerBond.js](../src/systems/pointerBond.js) | worker | 153 | table | 1 | 6 |
+| strangeCargo | [systems/strangeCargo.js](../src/systems/strangeCargo.js) | worker | 154 | table | 4 | 4 |
+| castNotices | [systems/castNotices.js](../src/systems/castNotices.js) | worker | 155 | calendar / 30 | 3 | 13 |
+| gravedigger | [systems/gravedigger.js](../src/systems/gravedigger.js) | worker | 156 | calendar / 30 | 27 | 5 |
+| recoveryEncounter | [systems/recoveryEncounter.js](../src/systems/recoveryEncounter.js) | worker | 157 | calendar / 30 | 18 | 13 |
+| factions | [systems/factions.js](../src/systems/factions.js) | worker | 158 | calendar / 30 | 14 | 22 |
+| massSignature | [systems/massSignature.js](../src/systems/massSignature.js) | worker | 159 | near / 6 | 12 | 4 |
+| faction_concord | [systems/faction_concord.js](../src/systems/faction_concord.js) | worker | 160 | near / 6 | 5 | 0 |
+| faction_meridian | [systems/faction_meridian.js](../src/systems/faction_meridian.js) | worker | 161 | table | 8 | 3 |
+| faction_helix | [systems/faction_helix.js](../src/systems/faction_helix.js) | worker | 162 | table | 12 | 6 |
+| faction_drift | [systems/faction_drift.js](../src/systems/faction_drift.js) | worker | 163 | near / 6 | 3 | 0 |
+| lineHeads | [systems/lineHeads.js](../src/systems/lineHeads.js) | worker | 99 | table | 5 | 2 |
+| sectorSim | [systems/sectorSim.js](../src/systems/sectorSim.js) | worker | 172 | calendar / 30 | 10 | 17 |
+| towlineTable | [systems/towlineTable.js](../src/systems/towlineTable.js) | worker | 173 | near | 6 | 13 |
 | towlineTablePrompt | [ui/towlineTablePrompt.js](../src/ui/towlineTablePrompt.js) | presentation | — | — | 0 | 8 |
-| shipbreakingYard | [features/shipbreakingYard/integration.js](../src/features/shipbreakingYard/integration.js) | worker | 173 | table | 0 | 0 |
+| shipbreakingYard | [features/shipbreakingYard/integration.js](../src/features/shipbreakingYard/integration.js) | worker | 174 | table | 0 | 0 |
 | shipbreakingYardBrowser | [features/shipbreakingYard/browser.js](../src/features/shipbreakingYard/browser.js) | presentation | — | — | 0 | 6 |
-| rigWorkshop | [features/rigWorkshop/integration.js](../src/features/rigWorkshop/integration.js) | worker | 174 | table | 0 | 0 |
+| rigWorkshop | [features/rigWorkshop/integration.js](../src/features/rigWorkshop/integration.js) | worker | 175 | table | 0 | 0 |
 | salvageTender | [features/salvageTender/runtime.js](../src/features/salvageTender/runtime.js) | worker | 68 | table | 7 | 11 |
 | salvageTenderPrompt | [features/salvageTender/prompts.js](../src/features/salvageTender/prompts.js) | presentation | — | — | 1 | 5 |
-| cinderglassJob | [features/cinderglassJob/runtime.js](../src/features/cinderglassJob/runtime.js) | worker | 181 | table | 10 | 14 |
+| cinderglassJob | [features/cinderglassJob/runtime.js](../src/features/cinderglassJob/runtime.js) | worker | 182 | table | 10 | 14 |
 | cinderglassJobPrompt | [features/cinderglassJob/presentation.js](../src/features/cinderglassJob/presentation.js) | presentation | — | — | 2 | 15 |
-| counterweightCircuit | [features/counterweightCircuit/runtime.js](../src/features/counterweightCircuit/runtime.js) | worker | 175 | table | 5 | 12 |
+| counterweightCircuit | [features/counterweightCircuit/runtime.js](../src/features/counterweightCircuit/runtime.js) | worker | 176 | table | 5 | 12 |
 | counterweightCircuitPrompt | [features/counterweightCircuit/prompts.js](../src/features/counterweightCircuit/prompts.js) | presentation | — | — | 1 | 5 |
-| breakwaterSpur | [features/breakwaterSpur/runtime.js](../src/features/breakwaterSpur/runtime.js) | worker | 176 | table | 21 | 15 |
+| breakwaterSpur | [features/breakwaterSpur/runtime.js](../src/features/breakwaterSpur/runtime.js) | worker | 177 | table | 21 | 15 |
 | breakwaterSpurPrompt | [features/breakwaterSpur/presentation.js](../src/features/breakwaterSpur/presentation.js) | presentation | — | — | 3 | 9 |
-| borrowedSun | [systems/borrowedSun.js](../src/systems/borrowedSun.js) | worker | 178 | near / 6 | 9 | 13 |
+| borrowedSun | [systems/borrowedSun.js](../src/systems/borrowedSun.js) | worker | 179 | near / 6 | 9 | 13 |
 | borrowedSunPrompt | [ui/borrowedSunPrompt.js](../src/ui/borrowedSunPrompt.js) | presentation | — | — | 4 | 6 |
-| borrowedVoice | [systems/borrowedVoice.js](../src/systems/borrowedVoice.js) | worker | 177 | near | 3 | 9 |
+| borrowedVoice | [systems/borrowedVoice.js](../src/systems/borrowedVoice.js) | worker | 178 | near | 3 | 9 |
 | borrowedVoicePrompt | [ui/borrowedVoicePrompt.js](../src/ui/borrowedVoicePrompt.js) | presentation | — | — | 1 | 4 |
-| salvageOutfits | [features/salvageOutfits/index.js](../src/features/salvageOutfits/index.js) | worker | 179 | near / 6 | 11 | 13 |
+| salvageOutfits | [features/salvageOutfits/index.js](../src/features/salvageOutfits/index.js) | worker | 180 | near / 6 | 11 | 13 |
 | salvageOutfitsPrompt | [features/salvageOutfits/integration.js](../src/features/salvageOutfits/integration.js) | presentation | — | — | 0 | 3 |
-| npcJobsRuntime | [systems/npcJobsRuntime.js](../src/systems/npcJobsRuntime.js) | worker | 180 | near / 6 | 27 | 21 |
-| careerOrigins | [careers/origins/careerOrigins.js](../src/careers/origins/careerOrigins.js) | worker | 183 | calendar / 30 | 0 | 17 |
-| careerLadders | [careers/ladders/careerLadders.js](../src/careers/ladders/careerLadders.js) | worker | 184 | calendar / 30 | 0 | 0 |
-| liveCareerLadderBranches | [careers/ladders/liveCareerLadderBranches.js](../src/careers/ladders/liveCareerLadderBranches.js) | worker | 185 | calendar / 30 | 0 | 0 |
-| missions | [systems/missions.js](../src/systems/missions.js) | worker | 182 | calendar / 30 | 94 | 135 |
+| npcJobsRuntime | [systems/npcJobsRuntime.js](../src/systems/npcJobsRuntime.js) | worker | 181 | near / 6 | 27 | 21 |
+| careerOrigins | [careers/origins/careerOrigins.js](../src/careers/origins/careerOrigins.js) | worker | 184 | calendar / 30 | 0 | 17 |
+| careerLadders | [careers/ladders/careerLadders.js](../src/careers/ladders/careerLadders.js) | worker | 185 | calendar / 30 | 0 | 0 |
+| liveCareerLadderBranches | [careers/ladders/liveCareerLadderBranches.js](../src/careers/ladders/liveCareerLadderBranches.js) | worker | 186 | calendar / 30 | 0 | 0 |
+| missions | [systems/missions.js](../src/systems/missions.js) | worker | 183 | calendar / 30 | 94 | 135 |
 | careerContracts | [systems/careerContracts.js](../src/systems/careerContracts.js) | worker | — | — | 7 | 8 |
 | economyContracts | [systems/economyContracts.js](../src/systems/economyContracts.js) | worker | — | — | 4 | 11 |
 | postEndingReplay | [systems/postEndingReplay.js](../src/systems/postEndingReplay.js) | worker | — | — | 7 | 8 |
-| story | [systems/story.js](../src/systems/story.js) | worker | 186 | calendar / 30 | 52 | 68 |
-| scenarioRuntime | [systems/scenarioRuntime.js](../src/systems/scenarioRuntime.js) | worker | 187 | calendar / 30 | 9 | 7 |
+| story | [systems/story.js](../src/systems/story.js) | worker | 187 | calendar / 30 | 52 | 68 |
+| scenarioRuntime | [systems/scenarioRuntime.js](../src/systems/scenarioRuntime.js) | worker | 188 | calendar / 30 | 9 | 7 |
 | presentationOrchestrator | [systems/presentationOrchestrator.js](../src/systems/presentationOrchestrator.js) | worker | — | — | 7 | 85 |
 | presentationAdapters | [systems/presentationAdapters.js](../src/systems/presentationAdapters.js) | worker | — | — | 10 | 7 |
 | ships | [systems/ships.js](../src/systems/ships.js) | worker | — | — | 52 | 32 |
-| crafting | [systems/crafting.js](../src/systems/crafting.js) | worker | 109 | calendar / 30 | 10 | 0 |
-| heat | [systems/heat.js](../src/systems/heat.js) | worker | 200 | table | 8 | 19 |
-| traffic | [systems/traffic.js](../src/systems/traffic.js) | worker | 201 | near / 6 | 5 | 60 |
+| crafting | [systems/crafting.js](../src/systems/crafting.js) | worker | 110 | calendar / 30 | 10 | 0 |
+| heat | [systems/heat.js](../src/systems/heat.js) | worker | 201 | table | 8 | 19 |
+| traffic | [systems/traffic.js](../src/systems/traffic.js) | worker | 202 | near / 6 | 5 | 60 |
 | varianceAdjustmentBerth | [systems/varianceAdjustmentBerth.js](../src/systems/varianceAdjustmentBerth.js) | worker | — | — | 1 | 8 |
-| drill | [systems/drill.js](../src/systems/drill.js) | worker | 202 | calendar / 30 | 43 | 0 |
-| claims | [systems/claims.js](../src/systems/claims.js) | worker | 203 | calendar / 30 | 51 | 15 |
+| drill | [systems/drill.js](../src/systems/drill.js) | worker | 203 | calendar / 30 | 43 | 0 |
+| claims | [systems/claims.js](../src/systems/claims.js) | worker | 204 | calendar / 30 | 51 | 15 |
 | beacons | [systems/beacons.js](../src/systems/beacons.js) | worker | 27 | calendar / 30 | 5 | 3 |
-| bandRadio | [systems/bandRadio.js](../src/systems/bandRadio.js) | worker | 207 | calendar / 30 | 10 | 67 |
-| plants | [systems/plants/plantsRuntime.js](../src/systems/plants/plantsRuntime.js) | worker | 208 | table | 0 | 0 |
+| bandRadio | [systems/bandRadio.js](../src/systems/bandRadio.js) | worker | 208 | calendar / 30 | 10 | 67 |
+| plants | [systems/plants/plantsRuntime.js](../src/systems/plants/plantsRuntime.js) | worker | 209 | table | 0 | 0 |
 | v2FlavorRuntime (v2Flavor) | [systems/v2FlavorRuntime.js](../src/systems/v2FlavorRuntime.js) | worker | — | — | 2 | 6 |
-| longBerth | [systems/longBerth.js](../src/systems/longBerth.js) | worker | 205 | calendar / 30 | 5 | 4 |
-| crew | [systems/crew.js](../src/systems/crew.js) | worker | 206 | calendar / 30 | 36 | 10 |
-| onboarding | [systems/onboarding.js](../src/systems/onboarding.js) | worker | 209 | calendar / 30 | 21 | 86 |
-| masslineHud | [ui/masslineHud.js](../src/ui/masslineHud.js) | presentation | 210 | glass | 0 | 15 |
-| massSeedHud | [ui/massSeedHud.js](../src/ui/massSeedHud.js) | presentation | 211 | glass | 0 | 0 |
-| fieldHud | [ui/fieldHud.js](../src/ui/fieldHud.js) | presentation | 212 | glass | 0 | 0 |
-| pylonHud | [ui/pylonHud.js](../src/ui/pylonHud.js) | presentation | 213 | glass | 0 | 0 |
-| planetHud | [ui/planetHud.js](../src/ui/planetHud.js) | presentation | 214 | glass | 0 | 0 |
-| miningHud | [ui/miningHud.js](../src/ui/miningHud.js) | presentation | 215 | glass | 0 | 13 |
-| survivalHud | [ui/survivalHud.js](../src/ui/survivalHud.js) | presentation | 216 | glass | 3 | 16 |
-| swarmJuiceHud | [ui/swarmJuiceHud.js](../src/ui/swarmJuiceHud.js) | presentation | 217 | glass | 1 | 28 |
-| crucibleFocus | [ui/crucibleFocus.js](../src/ui/crucibleFocus.js) | presentation | 218 | glass | 0 | 0 |
+| longBerth | [systems/longBerth.js](../src/systems/longBerth.js) | worker | 206 | calendar / 30 | 5 | 4 |
+| crew | [systems/crew.js](../src/systems/crew.js) | worker | 207 | calendar / 30 | 36 | 10 |
+| onboarding | [systems/onboarding.js](../src/systems/onboarding.js) | worker | 210 | calendar / 30 | 21 | 86 |
+| masslineHud | [ui/masslineHud.js](../src/ui/masslineHud.js) | presentation | 211 | glass | 0 | 15 |
+| massSeedHud | [ui/massSeedHud.js](../src/ui/massSeedHud.js) | presentation | 212 | glass | 0 | 0 |
+| fieldHud | [ui/fieldHud.js](../src/ui/fieldHud.js) | presentation | 213 | glass | 0 | 0 |
+| pylonHud | [ui/pylonHud.js](../src/ui/pylonHud.js) | presentation | 214 | glass | 0 | 0 |
+| planetHud | [ui/planetHud.js](../src/ui/planetHud.js) | presentation | 215 | glass | 0 | 0 |
+| miningHud | [ui/miningHud.js](../src/ui/miningHud.js) | presentation | 216 | glass | 0 | 13 |
+| survivalHud | [ui/survivalHud.js](../src/ui/survivalHud.js) | presentation | 217 | glass | 3 | 16 |
+| swarmJuiceHud | [ui/swarmJuiceHud.js](../src/ui/swarmJuiceHud.js) | presentation | 218 | glass | 1 | 28 |
+| crucibleFocus | [ui/crucibleFocus.js](../src/ui/crucibleFocus.js) | presentation | 219 | glass | 0 | 0 |
 | sectorPostcard | [ui/sectorPostcard.js](../src/ui/sectorPostcard.js) | presentation | — | — | 0 | 3 |
 | sectorArrivalPlate | [ui/sectorArrivalPlate.js](../src/ui/sectorArrivalPlate.js) | presentation | — | — | 0 | 1 |
 | dockDenyBanner | [ui/dockDenyBanner.js](../src/ui/dockDenyBanner.js) | presentation | — | — | 1 | 2 |
 | stationBroadcast | [systems/stationBroadcast.js](../src/systems/stationBroadcast.js) | worker | — | — | 1 | 9 |
 | hazardHints | [data/hazardLanguage.js](../src/data/hazardLanguage.js) | worker | — | — | 0 | 6 |
-| noFireAdvisory | [data/stationBubbles.js](../src/data/stationBubbles.js) | worker | 219 | calendar / 30 | 0 | 1 |
+| noFireAdvisory | [data/stationBubbles.js](../src/data/stationBubbles.js) | worker | 220 | calendar / 30 | 0 | 1 |
 | bulkHaulTag | [ui/prompts/bulkHaulTag.js](../src/ui/prompts/bulkHaulTag.js) | worker | — | — | 2 | 8 |
 | causeLedger | [ui/causeLedger.js](../src/ui/causeLedger.js) | presentation | — | — | 0 | 2 |
 | customsPrompt | [ui/customsPrompt.js](../src/ui/customsPrompt.js) | worker | — | — | 0 | 4 |
@@ -283,29 +283,30 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | securityReadoutSystem | [ui/securityReadout.js](../src/ui/securityReadout.js) | presentation | — | — | 0 | 2 |
 | priceForecastSystem | [ui/priceForecast.js](../src/ui/priceForecast.js) | presentation | — | — | 0 | 2 |
 | contractClausesSystem (contractClauses) | [systems/contractClauses.js](../src/systems/contractClauses.js) | worker | — | — | 10 | 11 |
-| moralTrapSystem (moralTrap) | [systems/moralTrap.js](../src/systems/moralTrap.js) | worker | 220 | calendar / 30 | 5 | 5 |
-| moralMemory | [systems/moralMemory.js](../src/systems/moralMemory.js) | worker | 221 | calendar / 30 | 0 | 7 |
-| special500 | [systems/special500Director.js](../src/systems/special500Director.js) | worker | 222 | calendar / 30 | 4 | 0 |
-| special500Spectacle | [systems/special500Spectacle.js](../src/systems/special500Spectacle.js) | worker | 223 | calendar / 30 | 4 | 3 |
-| special500Question | [systems/special500Question.js](../src/systems/special500Question.js) | worker | 224 | calendar / 30 | 2 | 2 |
-| special500Invoice | [systems/special500Invoice.js](../src/systems/special500Invoice.js) | worker | 225 | calendar / 30 | 12 | 2 |
-| special500PortraitBuoys | [systems/special500PortraitBuoys.js](../src/systems/special500PortraitBuoys.js) | worker | 226 | calendar / 30 | 4 | 1 |
-| special500Sommelier | [systems/special500Sommelier.js](../src/systems/special500Sommelier.js) | worker | 227 | calendar / 30 | 7 | 2 |
+| moralTrapSystem (moralTrap) | [systems/moralTrap.js](../src/systems/moralTrap.js) | worker | 221 | calendar / 30 | 5 | 5 |
+| moralMemory | [systems/moralMemory.js](../src/systems/moralMemory.js) | worker | 222 | calendar / 30 | 0 | 7 |
+| special500 | [systems/special500Director.js](../src/systems/special500Director.js) | worker | 223 | calendar / 30 | 4 | 0 |
+| special500Spectacle | [systems/special500Spectacle.js](../src/systems/special500Spectacle.js) | worker | 224 | calendar / 30 | 4 | 3 |
+| special500Question | [systems/special500Question.js](../src/systems/special500Question.js) | worker | 225 | calendar / 30 | 2 | 2 |
+| special500Invoice | [systems/special500Invoice.js](../src/systems/special500Invoice.js) | worker | 226 | calendar / 30 | 12 | 2 |
+| special500PortraitBuoys | [systems/special500PortraitBuoys.js](../src/systems/special500PortraitBuoys.js) | worker | 227 | calendar / 30 | 4 | 1 |
+| special500Sommelier | [systems/special500Sommelier.js](../src/systems/special500Sommelier.js) | worker | 228 | calendar / 30 | 7 | 2 |
 | special500DockLedger | [systems/special500DockLedger.js](../src/systems/special500DockLedger.js) | worker | — | — | 7 | 1 |
 | special500HullLog | [systems/special500HullLog.js](../src/systems/special500HullLog.js) | worker | — | — | 2 | 2 |
 | special500ReadEverything | [systems/special500ReadEverything.js](../src/systems/special500ReadEverything.js) | worker | — | — | 1 | 1 |
-| special500CollectiveHours | [systems/special500CollectiveHours.js](../src/systems/special500CollectiveHours.js) | worker | 228 | calendar / 30 | 1 | 1 |
+| special500CollectiveHours | [systems/special500CollectiveHours.js](../src/systems/special500CollectiveHours.js) | worker | 229 | calendar / 30 | 1 | 1 |
 | special500Confessional | [systems/special500Confessional.js](../src/systems/special500Confessional.js) | worker | — | — | 7 | 4 |
 | special500DeathBell | [systems/special500DeathBell.js](../src/systems/special500DeathBell.js) | worker | — | — | 3 | 1 |
 | special500ForgeKaraoke | [systems/special500ForgeKaraoke.js](../src/systems/special500ForgeKaraoke.js) | worker | — | — | 4 | 1 |
-| mail | [systems/mail.js](../src/systems/mail.js) | worker | 230 | calendar / 30 | 2 | 0 |
-| worldClock | [systems/worldClock.js](../src/systems/worldClock.js) | worker | 231 | calendar / 30 | 9 | 0 |
-| worldPressure | [systems/worldPressure.js](../src/systems/worldPressure.js) | worker | 232 | calendar / 30 | 13 | 2 |
-| lineProgression | [systems/lineProgression.js](../src/systems/lineProgression.js) | worker | 233 | near / 15 | 3 | 4 |
+| mail | [systems/mail.js](../src/systems/mail.js) | worker | 231 | calendar / 30 | 2 | 0 |
+| worldClock | [systems/worldClock.js](../src/systems/worldClock.js) | worker | 232 | calendar / 30 | 9 | 0 |
+| worldPressure | [systems/worldPressure.js](../src/systems/worldPressure.js) | worker | 233 | calendar / 30 | 13 | 2 |
+| lineProgression | [systems/lineProgression.js](../src/systems/lineProgression.js) | worker | 234 | near / 15 | 3 | 4 |
 | render | [render/renderer.js](../src/render/renderer.js) | presentation | — | — | 1 | 77 |
-| vfx | [render/vfx.js](../src/render/vfx.js) | presentation | — | — | 10 | 214 |
+| vfx | [render/vfx.js](../src/render/vfx.js) | presentation | — | — | 10 | 216 |
 | feel | [render/feel.js](../src/render/feel.js) | presentation | — | — | 2 | 29 |
-| audio | [audio/audioSystem.js](../src/audio/audioSystem.js) | presentation | — | — | 3 | 185 |
+| audio | [audio/audioSystem.js](../src/audio/audioSystem.js) | presentation | — | — | 3 | 186 |
 | ui | [ui/uiRoot.js](../src/ui/uiRoot.js) | presentation | — | — | 8 | 56 |
-| save | [save/saveSystem.js](../src/save/saveSystem.js) | worker | 234 | calendar / 30 | 52 | 39 |
-| haul | [systems/haul.js](../src/systems/haul.js) | worker | 83 | table | 12 | 14 |
+| save | [save/saveSystem.js](../src/save/saveSystem.js) | worker | 235 | calendar / 30 | 52 | 39 |
+| haul | [systems/haul.js](../src/systems/haul.js) | worker | 84 | table | 12 | 14 |
+| battle | [systems/battle.js](../src/systems/battle.js) | worker | 76 | table | 14 | 1 |

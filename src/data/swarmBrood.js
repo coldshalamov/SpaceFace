@@ -5,7 +5,7 @@
 // withdrawn full-horde target is not coming back). This file is the pure data + pure plan layer,
 // exactly like swarmMode.js is for ships: no bus, no state, no registry, no DOM, no RNG source but
 // the stream it is handed. Same (seed, wave) always yields the same cohort. The engine lives in
-// src/systems/swarmBrood.js; the renderer in src/render/broodPresentation.js.
+// engine/battle/brood.blood; the renderer in src/render/lightSwarm.js.
 //
 // LAWS
 //   * Pressure is still concurrency of SHIPS. Brood are never counted by swarmConcurrent,
@@ -581,10 +581,6 @@ export const SWARM_BROOD_KILL_CAUSES = Object.freeze(['terrain', 'collision', 'e
 const HIVE_ARENA_ID = 'the_hive';
 /** Fraction of a Hive wave's cohort the sacs hold back to birth on their own clock. */
 export const SWARM_HIVE_SAC_FRACTION = 0.3;
-/** Sacs birth the base fodder — the hive's tide is mites, specialists ride the gates. */
-export const SWARM_HIVE_SAC_FAMILY = 'mite';
-/** A hive sac's acid drip outlives a spitter splash — the room's own hazard stays longer. */
-export const HIVE_POOL_TTL_S = 4;
 
 /**
  * The bodies a Hive wave holds in reserve for its sacs. Pure: `total` is the planned
@@ -597,18 +593,10 @@ export function swarmBroodSacReserve(total, arenaId) {
   return Math.min(t - 1, Math.round(t * SWARM_HIVE_SAC_FRACTION));
 }
 
-/** Per-brood pay for a cause. Pure; one credit + family score, explosion kills nothing extra. */
-export function swarmBroodKillPay(familyId) {
-  const family = swarmBroodFamily(familyId);
-  if (!family) return { credits: 0, score: 0 };
-  return { credits: family.credits, score: family.score };
-}
-
 // --- Behaviour tuning shared by the engine (kept beside the families that feel them) -------
 
 /** Flocking radii (wu). Separation is a hard push; cohesion/alignment a soft steer. */
 export const BROOD_SEP_RADIUS = 7;
-export const BROOD_LINK_RADIUS = 16;
 /** Hard speed clamp so no impulse pile-up can fling a body faster than the swarm reads. */
 export const BROOD_MAX_SPEED = 120;
 /** Velocity damping per second while outside every field — the swarm settles, never drifts. */
@@ -647,8 +635,6 @@ export const BROOD_SPITTER_SPLASH_DAMAGE = 12;
 export const BROOD_SPITTER_POOL_TTL_S = 2.5;
 export const BROOD_SPITTER_POOL_DPS = 7;
 export const BROOD_SPITTER_POOL_RADIUS = 18;
-export const BROOD_LOB_MAX = 24;
-export const BROOD_POOL_MAX = 12;
 
 /** Charger: the telegraphed committed pass. */
 export const BROOD_CHARGER_WINDUP_S = 0.7;
@@ -660,8 +646,6 @@ export const BROOD_CHARGER_RANGE = 260;
 /** The shove a landed charger pass applies to the hull, in wu/s of Δv at the player's mass. */
 export const BROOD_CHARGER_SHOVE_DV = 46;
 
-/** Leecher: latch, brake, and the shed verb. */
-export const BROOD_LEECHER_LATCH_RANGE = 11;
 /** Braking acceleration applied to a latched host, wu/s². */
 export const BROOD_LEECHER_BRAKE_ACCEL = 46;
 /** A wall scrape at least this fast sheds every latched leecher. */
@@ -680,7 +664,6 @@ export const BROOD_PLASMA_TYPE = 'thermal';
 
 /** Entity `data.lootTableId` the Tendril head carries (the enemy catalog id verbatim). */
 export const TENDRIL_HEAD_LOOT_ID = 'brood_tendril';
-export const TENDRIL_SEG_MAX = 48;
 /** Segments trailing the head when the worm lands. */
 export const TENDRIL_SEG_PER_WORM = 14;
 /** Follow-the-leader spacing between segment centres (wu). */
@@ -688,15 +671,6 @@ export const TENDRIL_SEG_SPACING = 9;
 /** Segment body. Bigger than a mite, lighter than the head — a link, not a ship. */
 export const TENDRIL_SEG_RADIUS = 4.2;
 export const TENDRIL_SEG_HULL = 30;
-/** Free-chain lead speed: a split body still hunts, at a fraction of the head's weave. */
-export const TENDRIL_SEG_SPEED = 62;
-/** The serpentine wiggle a free lead carries while it hunts (rad/s, blend fraction). */
-export const TENDRIL_SEG_WIGGLE_RAD_S = 3.1;
-export const TENDRIL_SEG_WIGGLE_BLEND = 0.45;
-/** Hull contact with a live segment: light damage plus a shove, at most this often per chain. */
-export const TENDRIL_SEG_CONTACT_DAMAGE = 8;
-export const TENDRIL_SEG_CONTACT_COOLDOWN_S = 0.9;
-export const TENDRIL_SEG_CONTACT_SHOVE_DV = 30;
 /** Kill pay for one segment — brood fodder rates, keyed off the mite's family row. */
 export const TENDRIL_SEG_PAY_FAMILY = 'mite';
 
@@ -753,12 +727,6 @@ export const BROOD_GRIEF_S = BLOOM_GRIEF_S;
 export const BROOD_GRIEF_RING = BLOOM_GRIEF_RING;
 export const BROOD_GRIEF_ACCEL = 140;
 
-/** Cascade kinds (published on the view; the renderer flushes the filaments on them). */
-export const BROOD_CASCADE_NONE = 0;
-export const BROOD_CASCADE_PANIC = 1;
-export const BROOD_CASCADE_AGGRESSION = 2;
-export const BROOD_CASCADE_GRIEF = 3;
-
 // --- W-PATHOLOGY pain loop (row 504): a cut long body thrashes a fixed arc ---------------
 //
 // Killing a middle Tendril link frees the chain behind it; the freed lead is the stump and
@@ -776,6 +744,3 @@ export const TENDRIL_THRASH_SWEEP = BLOOM_THRASH_SWEEP;
 
 // --- W-BLOOM-LOW family tuning (row 507), kept beside the families that feel them ---------
 
-
-/** The state subtree the engine publishes its live buffers under (never saved, never snapshotted). */
-export const SWARM_BROOD_STATE_KEY = 'swarmBrood';

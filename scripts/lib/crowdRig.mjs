@@ -176,7 +176,7 @@ export function createCrowdRig(host, deps, { full = 0, light = 0, keepBrood = fa
       playerShots: 0, enemyShots: 0, pieces: 0, wrecks: 0, burningFull: 0,
       lightInReach: null, lightWarning: null, lightStriking: null,
       burningLight: null, lightPieces: null, lightShots: null,
-      brood: broodArena?.census?.().alive ?? 0 };
+      brood: helpers.broodRows?.count?.() ?? 0 };
     // The light side lives in the battle table, not in entityList.
     const L = deps.layout, world = L && helpers.lightTable?.()?.world;
     if (world) {
