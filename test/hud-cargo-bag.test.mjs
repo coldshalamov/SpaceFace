@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bagModel, bagItemName, BAG_TABS, createCargoBag } from '../src/ui/cargoBag.js';
 import { installDom } from './helpers/hud-fake-dom.mjs';
+import { resolveEntity } from '../src/ui/entityResolver.js';
 
 function stateWith(slots, slotCount = 8, extra = {}) {
   const items = {};
@@ -14,6 +15,15 @@ function stateWith(slots, slotCount = 8, extra = {}) {
     entities: new Map(),
   };
 }
+
+test('the commodity dossier agrees with the manifest about what occupies a cargo slot', () => {
+  const facts = id => resolveEntity(null, 'commodity:' + id).facts;
+  for (const item of ['cmdty_impulse_charge', 'cmdty_munitions', 'cmdty_dmc_black_box', 'cmdty_filament_sample']) {
+    assert.ok(facts(item).some(({ k, v }) => k === 'Ship stores' && v === 'No cargo space needed'), item);
+    assert.ok(!facts(item).some(({ k }) => k === 'Hold cost'), item);
+  }
+  assert.match(facts('cmdty_ore_iron').find(({ k }) => k === 'Hold cost').v, /vol .* mass per unit/);
+});
 
 test('ship stores and spares are separate from removable freight', () => {
   assert.deepEqual(BAG_TABS.map((t) => t.label), ['Cargo', 'Stores', 'Spares', 'Salvage']);

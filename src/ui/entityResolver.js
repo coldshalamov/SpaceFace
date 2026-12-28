@@ -21,6 +21,7 @@ import { FACTION_META, FACTION_BY_ID } from '../data/factions.js';
 import { FACTION_DOCTRINES } from '../data/factionDoctrines.js';
 import { conductFor, conductLine, deriveConductStance } from '../data/factionConduct.js';
 import { COMMODITIES, COMMODITY_FLAVOR , COMMODITY_BY_ID } from '../data/commodities.js';
+import { inShipStores } from '../systems/shipStores.js';
 import { SECTORS, STATION_BY_ID, STATION_SECTOR_BY_ID, SECTOR_BY_ID } from '../data/sectors.js';
 import { stationServiceOutage } from '../systems/economyReadModel.js';
 import { SHIPS } from '../data/ships.js';
@@ -204,7 +205,9 @@ function commodityDossier(state, id) {
   const facts = [
     { k: 'Base price', v: creditText(c.basePrice), tone: 'calm', num: true },
     { k: 'Legality', v: String(c.legality || 'legal'), tone: c.legality === 'contraband' ? 'foe' : c.legality === 'restricted' ? 'goal' : 'calm' },
-    { k: 'Hold cost', v: `${c.volPerU} vol · ${c.massPerU} mass per unit`, tone: 'calm', num: true },
+    inShipStores(id)
+      ? { k: 'Ship stores', v: 'No cargo space needed', tone: 'calm' }
+      : { k: 'Hold cost', v: `${c.volPerU} vol · ${c.massPerU} mass per unit`, tone: 'calm', num: true },
   ];
   const lines = [];
   const flavor = COMMODITY_FLAVOR && COMMODITY_FLAVOR[id];

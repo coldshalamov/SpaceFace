@@ -21,6 +21,7 @@ import { menuBackLabel } from '../orrery/menuPrint.js';
 import { isTextEntryTarget } from '../../input/textEntry.js';
 import { SHIPS, SHIP_BY_ID } from '../../data/ships.js';
 import { COMMODITIES , COMMODITY_BY_ID } from '../../data/commodities.js';
+import { inShipStores, storeCapacity } from '../../systems/shipStores.js';
 import { ORES, ASTEROIDS } from '../../data/mining.js';
 import { FACTION_META, FACTION_BY_ID } from '../../data/factions.js';
 import { createListControls } from '../listControls.js';
@@ -1297,6 +1298,7 @@ export const helpScreen = {
     const paint = (swing) => {
       const c = COMMODITY_BY_ID.get(this._good);
       if (!c) return;
+      const rackLimit = storeCapacity(c.id);
       reading.innerHTML = '';
       const legalRole = legalityRole(c.legality);
       const name = el('h2', 'orr-help-reading__name', c.name);
@@ -1307,7 +1309,13 @@ export const helpScreen = {
       const legal = el('span', 'orr-help-legal' + (legalRole === 'calm' ? '' : ' is-' + legalRole), c.legality);
       reading.appendChild(termLedger([
         ['Base price', c.basePrice + ' cr'], ['Swing', `±${Math.round((c.volatility || 0) * 100)}%`],
-        ['Volume', c.volPerU != null ? c.volPerU.toFixed(1) + ' per unit' : '-'], ['Mass', c.massPerU != null ? c.massPerU.toFixed(1) + ' t per unit' : ''],
+        ...(inShipStores(c.id) ? [
+          ['Ship stores', Number.isFinite(rackLimit) ? rackLimit + ' max' : 'No rack limit'],
+          ['Hold space', 'None'],
+        ] : [
+          ['Volume', c.volPerU != null ? c.volPerU.toFixed(1) + ' per unit' : '-'],
+          ['Mass', c.massPerU != null ? c.massPerU.toFixed(1) + ' t per unit' : ''],
+        ]),
         ['Made by', (c.producedBy || []).join(', ').replace(/_/g, ' ')], ['Bought by', (c.consumedBy || []).join(', ').replace(/_/g, ' ')],
       ]));
       const legalRow = el('p', 'orr-help-reading__legal');
