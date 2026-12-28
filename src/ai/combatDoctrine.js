@@ -633,7 +633,11 @@ function runReach(record, self, target, pair) {
 function runMayStart(record, self, target, distance, rangeWu) {
   // A Swarm PD ship announces its battery from inside the gun line,
   // even if the wave has ordered it to charge instead of guarding.
-  const reach = runReach(record, self, target, self?.swarmPdScreen ? SWARM_FIGHT_PAIRS.fire : SWARM_FIGHT_PAIRS.dive);
+  // A Jackal also needs that margin. Its first placement mark follows
+  // the wake flare after a full warning while it sweeps across the flank.
+  const gunLine = self?.swarmPdScreen || (record.doctrineId === CombatDoctrineId.MINE_LAYER_WAKE
+    && self?.swarmSpecialistKind === 'jackal');
+  const reach = runReach(record, self, target, gunLine ? SWARM_FIGHT_PAIRS.fire : SWARM_FIGHT_PAIRS.dive);
   return reach == null ? distance <= rangeWu : reach <= 1;
 }
 

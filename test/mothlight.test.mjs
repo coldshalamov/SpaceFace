@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
+import { ENEMY_MIND_TUNING } from '../src/data/enemyMindTuning.js';
 import { MOTHLIGHT as C, MOTH_ENEMY as E, mothlightAllowsFire, mothlightStock,
   mothlightActiveLampIds, mothlightPointPose } from '../src/data/mothlight.js';
 import { mothlightPhysicalBody, mothlightLampSocket } from '../src/data/mothlightBody.js';
@@ -251,23 +252,49 @@ async function productionRoute(pursue) {
       if (p.sourceKey === row.key && p.phase === 'true_charge') warnings.set(p.attack, { ...p });
     });
     runtime.bus.on('combat:fire', p => { if (p.ownerId === tender.id) shots.push({ ...p }); });
-    count = 0; while (count++ < (pursue ? 3600 : 600) && !row.acceptedAttack && s.mode === 'flight') {
-      flyTicks(1);
-      if (row.nextAttackTick === s.tick) fireWindows.push({ phase: row.phase, tick: s.tick, ready: owner._nativeSolved(tender),
+    const readWindow = () => ({ phase: row.phase, tick: s.tick, ready: owner._nativeSolved(tender),
         allowed: owner.allowsFire(tender), targetId: row.targetId, targetLife: row.targetLife,
         target: owner._target(tender)?.id, range: Math.hypot(player.pos.x - tender.pos.x, player.pos.z - tender.pos.z),
         rot: tender.rot, intent: { ...tender.data.intent }, cap: tender.cap,
         mind: structuredClone(runtime.getSystem('tacticalAI').brain.lastResult.decisions.find(d => d.entityId === tender.id)?.enemyMind),
         contact: structuredClone(runtime.getSystem('tacticalAI').brain.memory.snapshot(tender.id).contacts.find(c => c.id === player.id)) });
+    count = 0; while (count++ < (pursue ? 3600 : 600) && !row.acceptedAttack && s.mode === 'flight') {
+      flyTicks(1);
+      if (row.nextAttackTick === s.tick) fireWindows.push(readWindow());
     }
     if (!pursue) {
       assert.ok(fireWindows.length >= 1);
       assert.equal(row.acceptedAttack, null); assert.equal(shots.length, 0);
-      for (const window of fireWindows) {
-        assert.equal(window.intent.fireBlockReason, 'enemy_mind_hold');
+      function assertMindHold(window) {
+        assert.ok(window.contact.confidence < ENEMY_MIND_TUNING.minConfidence, JSON.stringify(window));
+        assert.equal(window.intent.fireBlockReason, 'enemy_mind_hold', JSON.stringify(window));
         assert.equal(window.mind.reason, 'contact_not_current');
-        assert.ok(window.contact.confidence < .45);
+        assert.equal(window.mind.fireAllowed, false);
       }
+      // The ordinary idle pass can now close to 875 WU (confidence .453).
+      // No trigger is allowed, but only a weak contact owes a mind veto.
+      for (const window of fireWindows) {
+        assert.equal(window.intent.fire, false, JSON.stringify(window));
+        assert.equal(window.allowed, false);
+        if (window.contact.confidence < ENEMY_MIND_TUNING.minConfidence) assertMindHold(window);
+      }
+      // Stage the next warning just inside the real gun's range, outside
+      // reliable sensor contact. Let the live sensor and mind sample it.
+      count = 0;
+      while (count++ < 600 && row.phase !== 'true_charge' && s.mode === 'flight') flyTicks(1);
+      assert.equal(row.phase, 'true_charge');
+      const dx = player.pos.x - tender.pos.x, dz = player.pos.z - tender.pos.z;
+      const scale = 1000 / Math.hypot(dx, dz);
+      assert.ok(world.relocatePlayerInSector({ x: tender.pos.x + dx * scale, z: tender.pos.z + dz * scale,
+        heading: player.rot }, { reason: 'mothlight-weak-contact-fixture' }));
+      const due = row.nextAttackTick;
+      flyTicks(due - s.tick);
+      const weak = readWindow();
+      assert.equal(weak.tick, due);
+      assert.equal(weak.target, player.id);
+      assert.ok(weak.range <= C.range);
+      assertMindHold(weak);
+      assert.equal(row.acceptedAttack, null); assert.equal(shots.length, 0);
       return;
     }
     assert.ok(row.acceptedAttack, `normal AI accepted gun action: ${JSON.stringify({ fireWindows, phase: row.phase,

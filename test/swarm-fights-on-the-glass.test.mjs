@@ -152,7 +152,13 @@ for (const [round, kind, runs, shotsAtLeast, seed = 4242] of [[6, 'bruiser_brawl
     const reach = (at, pair) => pairReach(at.x - player.pos.x, at.z - player.pos.z, pair);
     const lit = [], shots = [], strangers = [];
     const one = (id) => { const e = state.entities.get(id); return e?.data?.runCohort === 'survival' && kindOf(e) === kind ? e : null; };
-    bus.on('ai:telegraph', (p) => { const e = one(p.entityId); if (e && p.phase !== 'incoming_mass') { lit.push(reach(e.pos, dive)); if (p.targetId != null && p.targetId !== player.id) strangers.push(p.targetId); } });
+    bus.on('ai:telegraph', (p) => {
+      const e = one(p.entityId);
+      if (!e || p.phase === 'incoming_mass') return;
+      lit.push({ reach: reach(e.pos, dive), tick: state.tick, id: e.id, phase: p.phase,
+        mine: p.mineId, x: e.pos.x - player.pos.x, z: e.pos.z - player.pos.z });
+      if (p.targetId != null && p.targetId !== player.id) strangers.push(p.targetId);
+    });
     bus.on('combat:fire', (p) => { const e = one(p.ownerId); if (e) shots.push(reach(p.origin || p.pos || e.pos, fire)); });
     noteSwarmPilotAction(state);
     let linked = false;
@@ -164,7 +170,15 @@ for (const [round, kind, runs, shotsAtLeast, seed = 4242] of [[6, 'bruiser_brawl
     assert.equal(linked, kind === 'warden_escort', 'a Warden on the pack brain still throws its guard link over a packmate');
     assert.ok(lit.length >= runs && shots.length >= shotsAtLeast, `they wind up and fire (${lit.length} runs, ${shots.length} shots)`);
     assert.deepEqual(strangers, [], 'every attack is aimed at the pilot');
-    assert.ok(Math.max(...lit) <= 1.1, `lit at ${Math.max(...lit).toFixed(2)}`);
+    const outside = lit.find(cue => !(cue.reach <= 1.1));
+    if (outside) assert.fail(`lit at ${outside.reach.toFixed(2)} ${JSON.stringify(lit.filter(c => c.id === outside.id))}`);
+    if (kind === 'mine_layer_jackal') {
+      // The placement mark also emits ai:telegraph. It must never stand in for a real windup.
+      const flares = lit.filter(cue => cue.phase === 'wake_cue');
+      assert.ok(flares.length >= runs, `only ${flares.length} wake flares`);
+      for (const cue of flares) assert.ok(pairReach(cue.x, cue.z, fire) <= 1, `wake flare outside the gun line ${JSON.stringify(cue)}`);
+      assert.ok(lit.some(cue => cue.mine != null), 'at least one forecast became a real mine');
+    }
     // A Jackal's gun shuts at the line; its muzzle can still sit a few units past it as the hull sweeps out.
     const off = shots.filter((r) => r > 1.05).length;
     assert.ok(off <= (kind === 'mine_layer_jackal' ? shots.length * 0.15 : 0), `${off} of ${shots.length} from outside`);
