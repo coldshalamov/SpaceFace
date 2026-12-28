@@ -230,9 +230,17 @@ test('8: full ordnance fits alongside a full Brood picture in the render table',
   assert.ok(RENDER_BEAM_CAPACITY >= 8, 'eight live sweeps fit');
 });
 
-test('7: the live sweep shows its physical width and stops at cover', { todo: 'Blood: damage clips at stone but the drawn lane still runs the full 130 aim to TELEX' }, () => {
+test('7: the live sweep shows its physical width and stops at cover', () => {
   const r = newRoom('beam_turret', { at: [[80, 0]], rocks: [[40, 0, 14]] });
   r.until(() => r.phase() === L.STRIKE, 12);
+  // The sweep starts half an arc (0.85 rad) off aim, where the beam passes beside the stone
+  // (perp. 30 > 14+5; main starts its sweep the same way, master-b swarmBrood.js:2736,2785),
+  // so sample where the heading actually crosses the stone: there the drawn lane must end
+  // where the damage ended, at the published TELE.
+  const i0 = r.slots[0];
+  const tele = () => Math.hypot(r.w.body.TELEX[i0] - r.w.body.X[i0], r.w.body.TELEZ[i0] - r.w.body.Z[i0]);
+  assert.ok(r.until(() => tele() < 60, 4) < 4, 'the sweep crosses the stone during the strike');
+  const clipped = tele();
   r.w.call.publish();
   const i = r.slots[0];
   let row = null;
@@ -246,6 +254,7 @@ test('7: the live sweep shows its physical width and stops at cover', { todo: 'B
   const column = (c) => [lane.matrices[c * 4], lane.matrices[c * 4 + 1], lane.matrices[c * 4 + 2]];
   const length = Math.hypot(...column(0)), width = Math.hypot(...column(2));
   assert.ok(Math.abs(width - 22) < 1e-3, `burn width ${width}`);
-  assert.ok(Math.abs(length - 26) < 1, `lane stops at the stone surface, drew ${length}`);
+  assert.ok(clipped < 60, `the damage end is clipped by the stone: ${clipped}`);
+  assert.ok(Math.abs(length - clipped) < 1, `lane stops at the clipped end the damage used, drew ${length} vs ${clipped}`);
   swarm.dispose();
 });

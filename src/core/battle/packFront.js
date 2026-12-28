@@ -27,6 +27,8 @@ const causeOf = (cause) => cause === 'explosive' ? L.C_BLAST : cause === 'collis
  * @param {Function} io.queued    how many wait to be born
  * @param {Function} [io.held]    enemies a full body is playing (roped or lifted)
  * @param {Function} [io.broodCount] how many of them are Brood, alive or queued
+ * @param {Function} [io.paused]  true while a Swarm round is paused: a blast then neither removes nor reports
+ * @param {Function} [io.blastKill] (slot, gen, pos) told when a blast kills a row, with the blast centre
  */
 export function createPackFront(io) {
   const struckBy = new WeakMap();
@@ -74,6 +76,7 @@ export function createPackFront(io) {
   function strikeRows(t, { pos, radius, damage = 0, dv = 0, flingS = 0, edge = 1, cause = 'direct', dir = null,
     halfAngleDeg = 0, maxHits = Infinity, ownerId, anyone = false, tangent = 0, statuses = null, fullRadius = 0 } = {}) {
     if (!finiteXZ(pos) || !(radius > 0)) return NO_STRIKE;
+    if (io.paused?.()) return NO_STRIKE;
     const credited = io.credited(ownerId);
     if (!credited && !anyone) return NO_STRIKE;
     const blast = cause === 'explosive';
@@ -111,7 +114,7 @@ export function createPackFront(io) {
         // Full damage out to fullRadius, then the same line down to the rim (impulse charges; the push keeps falling).
         const share = fullRadius > 0 && radius > fullRadius ? Math.min(1, hit.share * radius / (radius - fullRadius)) : hit.share;
         t.hit(hit.i, damage * share, causeOf(cause), credited);
-        if (t.dead(hit.i)) killed++;
+        if (t.dead(hit.i)) { killed++; if (blast) io.blastKill?.(hit.i, t.world.mark.GEN[hit.i], { x: pos.x, z: pos.z }); }
       }
     }
     return { hits: found.length, killed };

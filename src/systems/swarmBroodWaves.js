@@ -9,11 +9,11 @@ import { SWARM_COURSE } from '../data/swarmCourse.js';
 import { SWARM_MIN_ARRIVAL_WU } from '../data/swarmMode.js';
 import { runBossFor } from './survivalCircuit.js';
 import { planSwarmBank, swarmBankEligible } from './swarmBank.js';
-import { BROOD_FAMILIES } from '../data/broodKinds.js';
+import { BROOD_AGGRESSION, BROOD_FAMILIES } from '../data/broodKinds.js';
 import {
   BROOD_COMPOSED_MAX_WAVE, BROOD_DRAG_PER_S, BROOD_PACK_CADENCE_S, BROOD_PACK_SIZE, BROOD_SPAWN_JITTER_WU, BROOD_SPAWN_RING_WU,
   BROOD_SPAWN_ROCK_CLEARANCE, BROOD_SPECIALIST_PACK_MAX, BROOD_CHARGER_RANGE, BROOD_SPITTER_LOB_RANGE,
-  SWARM_BROOD_MAX, SWARM_BROOD_QUEEN_ID, SWARM_BROOD_TENDRIL_ID, TENDRIL_HEAD_LOOT_ID, TENDRIL_SEG_PER_WORM, TENDRIL_SEG_SPACING, swarmBroodDebutFor, swarmBroodPlan,
+  BROOD_QUEEN_LOOT_ID, SWARM_BROOD_MAX, SWARM_BROOD_QUEEN_ID, SWARM_BROOD_TENDRIL_ID, TENDRIL_HEAD_LOOT_ID, TENDRIL_SEG_PER_WORM, TENDRIL_SEG_SPACING, swarmBroodDebutFor, swarmBroodPlan,
   swarmBroodSacReserve,
 } from '../data/swarmBrood.js';
 import { SWARM_BROOD_RESERVE_DELAY_S, foldBroodLatePlan, swarmBroodLateReserve, swarmBroodStrainFor } from '../data/swarmBroodLate.js';
@@ -500,13 +500,21 @@ export function createBroodWaves(io) {
     spawnWave,
     step,
     clear,
-    /** The Queen or the Tendril's head was struck: the flock in reach turns on whoever did it. */
-    relayHit({ x, z } = {}) { if (Number.isFinite(x) && Number.isFinite(z)) io.anger(x, z); },
+    /** The Queen or the Tendril's head was struck: the flock in reach turns on whoever did it, and the hit receipts (row 24). */
+    relayHit({ relayLootId, x, z } = {}) {
+      if (!Number.isFinite(x) || !Number.isFinite(z)) return;
+      io.anger(x, z);
+      if (relayLootId !== BROOD_QUEEN_LOOT_ID && relayLootId !== TENDRIL_HEAD_LOOT_ID) return;
+      const members = io.live().filter((b) => Math.hypot(b.pos.x - x, b.pos.z - z) <= BROOD_AGGRESSION.radius).length;
+      if (members) io.emit('swarm:broodAggression', { wave: liveWave, relayLootId, members,
+        window: BROOD_AGGRESSION.seconds, pos: { x, z } });
+    },
     canPrepareBank: (state) => !bankPlayed && !spawnRequestedBankAttempted && !!pendingPlan
       && swarmBankEligible(state?.run, liveWave, pendingPlan),
     planBank: (state, candidate) => (pendingPlan ? planSwarmBank(state, state?.run, liveWave, pendingPlan, candidate) : null),
-    /** What is still to come, for tests and receipts. */
-    owed: () => ({ pending: pendingPlan, reserveBudget, reserveFamily, splitterReserve, motherReserve, machineReserve,
+    /** What is still to come, for tests and receipts. The held debut share is still owed (row 136). */
+    owed: () => ({ pending: debut?.held > 0 ? [...(pendingPlan || []), { id: debut.familyId, count: debut.held }] : pendingPlan,
+      reserveBudget, reserveFamily, splitterReserve, motherReserve, machineReserve,
       sacBudget, immediateQuota, tendrilMode, hiveMode, wave: liveWave, spawnRequested }),
   };
 }

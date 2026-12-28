@@ -1,8 +1,9 @@
-// Lost attack-cap and fortify rules (audit rows 186, 187, 219): the kinetic turret and
-// Tesla pay one receipt per real Brood life, and wave arrivals keep the master's grace,
-// spacing and shared attack cap. Master numbers: swarm-fortify-effects.test.mjs (186, 187)
-// and swarm-runtime-brood-maturity.test.mjs (219: arrival 1.25s, tell gap 0.45s, cap
-// min(4, 2+floor((wave-1)/10)) = 2 at wave 3). Fortify targeting in tree runs through
+// Lost fortify rules (audit rows 186, 187, 219): the kinetic turret and Tesla pay one
+// receipt per real Brood life. Row 219 is decided the owner's way, not main's: no attack
+// caps and no attack queue — arrivals keep their 1.25s grace and nobody is refused an
+// attack (main's tell gap and shared cap are deliberately not built). Master numbers:
+// swarm-fortify-effects.test.mjs (186, 187) and swarm-runtime-brood-maturity.test.mjs
+// (219 grace 1.25s). Fortify targeting in tree runs through
 // helpers.pack (packFront.js); rock occlusion of the shot itself is the physics sweep's
 // hit-time order (core/physics.js:1554) and is not exercised at this rig (see REPORT).
 import test from 'node:test';
@@ -88,7 +89,7 @@ test('187 Tesla and projectile contacts damage real Brood lives and pay one rece
   assert.equal(r.said('run:awardRequested').length, 2, 'each kill generates its own award');
 });
 
-test('219 wave 3: arrivals get grace, tells are spaced, and in-flight attacks share the cap', { todo: 'Blood: tells bunch on one tick and committed attacks exceed the cap; only arrival grace holds' }, () => {
+test('219 wave 3: arrivals get their grace and nobody is refused an attack', () => {
   const at = Array.from({ length: 48 }, (_, i) => { const a = i * Math.PI * 2 / 48; return [Math.cos(a) * 115, Math.sin(a) * 115]; });
   const r = newRoom('spitter', { at, seed: 4242 });
   const kind = kindOf('spitter'); let maxCommitted = 0;
@@ -102,10 +103,8 @@ test('219 wave 3: arrivals get grace, tells are spaced, and in-flight attacks sh
   }
   const times = r.said(L.E_TELL).map((e) => e.t).sort((x, y) => x - y);
   assert.ok(times.length >= 1 && times[0] >= 1.25, `no tell before the 1.25s arrival grace (first ${times[0]})`);
-  assert.ok(times.length >= 5, `the cap paces attacks, it does not disable them (starts ${times.length})`);
+  assert.ok(times.length >= 5, `attacks keep coming, nobody is refused one (starts ${times.length})`);
   assert.ok(r.hurts().length > 0, 'standing in repeated marked attacks still hurts');
-  let minGap = Infinity;
-  for (let i = 1; i < times.length; i++) minGap = Math.min(minGap, times[i] - times[i - 1]);
-  assert.ok(minGap >= 0.45 - 1e-8, `consecutive tells spaced >= 0.45s (min gap ${minGap.toFixed(3)}s)`);
-  assert.ok(maxCommitted <= 2, `committed attacks share the wave-3 cap of 2 (peak ${maxCommitted})`);
+  // The owner's rule: no attack caps, no queue. Committed attacks may bunch past any cap.
+  assert.ok(maxCommitted > 2, `no shared cap holds attacks back (peak ${maxCommitted})`);
 });

@@ -12,7 +12,7 @@ import * as BL from '../../src/core/battle/battleLayout.js';
 
 const setY = (w, i, y) => { if (w.out.O_Y) w.out.O_Y[i] = y; };
 const setBox = (w, i, x, z, hx, hz, cos = 1, sin = 0, kind = 4) => {
-  w.out.O_X[i] = x; w.out.O_Z[i] = z; w.out.O_R[i] = Math.hypot(hx, hz);
+  w.out.O_X[i] = x; w.out.O_Z[i] = z; w.out.O_R[i] = Math.hypot(hx, hz); w.out.O_BEAM[i] = 1; // a steel wall stops beams
   w.out.O_VX[i] = 0; w.out.O_VZ[i] = 0; w.out.O_INVM[i] = 0; w.out.O_KIND[i] = kind; w.out.O_TEAM[i] = 0;
   if (w.out.O_HX) { w.out.O_HX[i] = hx; w.out.O_HZ[i] = hz; w.out.O_COS[i] = cos; w.out.O_SIN[i] = sin; }
   setY(w, i, 0);

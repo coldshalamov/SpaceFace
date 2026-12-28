@@ -127,7 +127,7 @@ test('260: the remain pool caps at 16 evicting the oldest, clears at run end, ig
   assert.equal(payloads.filter((e) => e.alive).length, 0, 'run end clears the pool');
 });
 
-test('40: a linked node dying flinches its partner outward the moment it dies', { todo: 'Blood: flinch lands in the step deaths pass (~24.9 after one step), not instantly at 26' }, () => {
+test('40: a linked node dying flinches its partner outward the moment it dies', () => {
   const r = newRoom('shield_linker', { at: [[150, 0]] });
   const mite = r.spawn('mite', 200, 0);
   r.step(0.1);

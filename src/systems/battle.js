@@ -36,7 +36,7 @@ import { DOCTRINE_TIMINGS } from '../ai/combatDoctrine.js';
 import { playerTowedLure } from '../ai/towedLure.js';
 import { playerOwnsBody } from '../combat/playerOwnsBody.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
-import { isDynamicPhysicsBodyEntity, queuePhysicsImpulse } from '../core/physicsAuthority.js';
+import { isDynamicPhysicsBodyEntity, physicsBodyMaterial, physicsBodyNativeReady, queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { resolveArenaFloorLaw } from '../core/physics.js';
 import { couplingScale, fieldAffectsBody, sampleFieldAcceleration } from '../core/fields/fieldKernel.js';
 import { FIELD_COUPLING, FIELD_KINDS, FIELD_MAX_ACCEL } from '../data/fields.js';
@@ -102,6 +102,8 @@ export const battle = {
     this._unsubs = [];
     /** How a body grabbed out of the table died, for the kill row told at the next reap. */
     this._how = new Map();
+    /** Blast centre by slot:gen for rows a pack blast killed this step, so their receipt samples the blast (row 53). */
+    this._blastKills = new Map();
     /** Rows the Rope or telekinesis hold as full bodies. */
     this.bodies = createLightBodies(this);
     bindLightGrab(ctx.state, this.bodies);
@@ -111,6 +113,10 @@ export const battle = {
       table: () => this._table,
       broodCount: () => this._broodCount(),
       now: () => this.state.simTime || 0,
+      // A paused Swarm round takes no blast: neither removal nor receipts (row 227). Adventure has no phase.
+      paused: () => { const run = this.state?.run;
+        return run?.kind === 'survival' && isSwarmRuleset(run.ruleset) && run.phase !== 'active'; },
+      blastKill: (slot, gen, pos) => this._blastKills.set(`${slot}:${gen}`, pos),
       credited: (ownerId) => this._credited(ownerId),
       getEntity: (id) => this.state.entities?.get?.(id) || null,
       spawn: (request) => this._enqueue(request),
@@ -169,6 +175,7 @@ export const battle = {
     this.bodies?.reset();
     this.packs?.reset();
     this._how?.clear();
+    this._blastKills?.clear();
     this._table?.reset(this._seed());
     if (this.state?.battle) this._publish();
   },
@@ -557,7 +564,13 @@ export const battle = {
       out.O_Y[i] = heightOf(e);
       out.O_VX[i] = e.vel?.x || 0;
       out.O_VZ[i] = e.vel?.z || 0;
-      out.O_R[i] = shape?.r ?? e.radius ?? 6;
+      // The native body's radius where it has one: the table's one radius for every reader (row 106).
+      const body = e.physicsBody && typeof e.physicsBody === 'object' ? e.physicsBody : null;
+      const bodyR = body && Number.isFinite(body.radius) && body.radius > 0 ? body.radius : null;
+      out.O_R[i] = shape?.r ?? bodyR ?? e.radius ?? 6;
+      // Only stone and Foundry steel stop a light body's beam (row 115); JavaScript decides, Blood reads.
+      out.O_BEAM[i] = (e.type === 'asteroid' || !!e.data?.foundryHallBox)
+        && physicsBodyMaterial(e) !== 'sensor' && physicsBodyMaterial(e) !== 'massline_sensor' ? 1 : 0;
       out.O_HX[i] = shape?.hx || 0;
       out.O_HZ[i] = shape?.hz || 0;
       out.O_COS[i] = shape?.cos ?? 1;
@@ -583,7 +596,9 @@ export const battle = {
       out.O_GLUE[i] = remain?.glueS > 0 ? remain.glueS : 0;
       list.push(e);
     };
+    // A body whose native replacement failed this life is not written at all: no ghost cover (row 117).
     const near = (e) => e && e !== signature && e.alive !== false && e.collides !== false && e.pos
+      && physicsBodyNativeReady(e)
       && Math.abs(e.pos.x - signature.pos.x) < WINDOW && Math.abs(e.pos.z - signature.pos.z) < WINDOW;
     // Index 0 is the pilot's mark: the hull, or the hot lure the swarm has been fooled by.
     add(signature, 1, false);
@@ -764,7 +779,7 @@ export const battle = {
           if (a === L.C_CRASH && struck && Math.hypot(struck.vel?.x || 0, struck.vel?.z || 0) >= LIGHT_LAW.bowl) cause = 'collision';
           if (!SWARM_BROOD_KILL_CAUSES.includes(cause)) cause = 'direct';
           broodDead.push({ id: died.id.split(':')[0], cause, credited: b > 0, x: wx, z: wz, threat: died.threat,
-            key: `light:${slot}:${gen}`, vel: { x: dx, z: dz } });
+            key: `light:${slot}:${gen}`, vel: { x: dx, z: dz }, blast: this._blastKills?.get(`${slot}:${gen}`) || null });
         } else if (a !== L.C_CLEAR && died && died.role !== 'none') {
           dead.push({ kind: died.id, cause: CAUSE_NAMES[a] || 'direct', credited: b > 0, x: wx, z: wz,
             how: b > 0 && a === L.C_CRASH ? how.get(`${slot}:${gen}`) || this._how.get(`${slot}:${gen}`) || null : null,
@@ -779,6 +794,7 @@ export const battle = {
     this._how.clear();
     if (dead.length && this._epoch === epoch) this._tellKills(dead);
     if (broodDead.length && this._epoch === epoch) this._tellBrood(broodDead);
+    this._blastKills?.clear();
   },
 
   /** The step's Brood dead, in the receipts the old engine sent: kills by cause, pay, fall places, wrecks. */
@@ -792,8 +808,11 @@ export const battle = {
       const paid = canPay ? batch.filter((r) => r.credited) : [];
       const credits = paid.reduce((n, r) => n + r.threat.credits, 0);
       const score = paid.reduce((n, r) => n + r.threat.baseScore, 0);
+      // A blast's dead sample the blast centre (row 53); a chain of ordinary deaths keeps the first death's place.
+      const blast = batch.find((r) => r.blast)?.blast;
       this.bus?.emit('swarm:broodKills', { count: paid.length, removedCount: batch.length,
-        environmentalCount: batch.filter((r) => !r.credited).length, cause, pos: { x: batch[0].x, z: batch[0].z },
+        environmentalCount: batch.filter((r) => !r.credited).length, cause,
+        pos: blast ? { x: blast.x, z: blast.z } : { x: batch[0].x, z: batch[0].z },
         positions: batch.map((r) => ({ x: r.x, z: r.z })), credits, score, wave });
       // Read after the kills: the chain has already counted them.
       const mult = this.registry?.get?.('swarmChain')?.livePayMultiplier?.() ?? 1;

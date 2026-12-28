@@ -175,7 +175,7 @@ const unput = (r, e) => { r.state.entities.delete(e.id);
   r.state.entityList.splice(r.state.entityList.indexOf(e), 1);
   for (const lane of ['asteroids', 'wrecks', 'payloads', 'stations', 'shipLike']) { const a = r.state.entityIndex[lane]; const i = a.indexOf(e); if (i >= 0) a.splice(i, 1); } };
 
-test('106 cover uses the native body radius rather than the display or padded flock radius', { todo: 'Blood: clips at display radius 12 (reach 23), not native radius 18' }, () => {
+test('106 cover uses the native body radius rather than the display or padded flock radius', () => {
   const r = rig(), t = r.add('beam_turret', 80, 0);
   r.put(rockAt(40, 0, 12, { physicsBody: { schemaVersion: 1, dynamic: true, radius: 18, mass: 50, material: 'rock' } }));
   const s = rigSweep(r, t);
@@ -199,7 +199,7 @@ test('114 a reused native identity cannot leave invisible cover at the retired p
   assert.ok(r.hurts.length > 0, 'no ghost cover where the stone retired');
 });
 
-test('115 an unready type index fallback filters ordinary non-stone objects', { todo: 'Blood: a payload clips the beam like stone; no stone-only filter in the cover pass' }, () => {
+test('115 an unready type index fallback filters ordinary non-stone objects', () => {
   const r = rig(), t = r.add('beam_turret', 80, 0);
   r.put({ type: 'payload', pos: { x: 40, z: 0 }, radius: 20, mass: 200, collides: true,
     physicsBody: { schemaVersion: 1, dynamic: true, radius: 20, mass: 200, material: 'rock' } });
@@ -207,7 +207,7 @@ test('115 an unready type index fallback filters ordinary non-stone objects', { 
   assert.ok(r.hurts.length > 0, 'a payload in the lane is not stone cover');
 });
 
-test('117 a current-life failed native replacement cannot make ghost cover', { todo: 'Blood: the failed body is still written outside and clips; the pilot is not burned' }, () => {
+test('117 a current-life failed native replacement cannot make ghost cover', () => {
   const r = rig(), t = r.add('beam_turret', 80, 0), rock = r.put(rockAt(40, 0, 14));
   resolvePhysicsBodySpec(rock); markPhysicsBodyNativeFailure(rock, 'test-native-owner');
   assert.equal(physicsBodyNativeReady(rock), false, 'precondition: replacement failed this life');

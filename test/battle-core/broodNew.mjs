@@ -32,7 +32,7 @@ export function newRoom(id, { at = [[200, 0]], rocks = [], seed = 4242, pilotMas
   let n = 1;
   for (const [x, z, r, vx = 0, vz = 0] of rocks) {
     w.out.O_X[n] = x; w.out.O_Z[n] = z; w.out.O_R[n] = r; w.out.O_VX[n] = vx; w.out.O_VZ[n] = vz;
-    w.out.O_INVM[n] = 0; w.out.O_KIND[n] = 4; w.out.O_PLOUGH[n] = vx || vz ? 26 : 0; w.out.O_PLOUGHHULL[n] = 20; n++;
+    w.out.O_INVM[n] = 0; w.out.O_KIND[n] = 4; w.out.O_BEAM[n] = 1; w.out.O_PLOUGH[n] = vx || vz ? 26 : 0; w.out.O_PLOUGHHULL[n] = 20; n++;
   }
   w.h[L.H_ON] = n;
   const pilot = { x: 0, z: 0, vx: 0, vz: 0 };

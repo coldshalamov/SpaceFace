@@ -318,7 +318,8 @@ pub const O_HX: u64 = 15       // box half size along its turn; 0 = a disc of ra
 pub const O_HZ: u64 = 16
 pub const O_COS: u64 = 17      // the box's turn: local x axis in the world is (O_COS, O_SIN)
 pub const O_SIN: u64 = 18
-pub const O_COLS: u64 = 19
+pub const O_BEAM: u64 = 19      // 1 = this body stops a light body's beam (stone, Foundry steel); JavaScript decides, Blood only reads
+pub const O_COLS: u64 = 20
 pub const BIG_R: f32 = 24.0     // larger outside bodies skip the grid and sit in the big list
 
 // ---- q: shots, dense
@@ -478,7 +479,7 @@ pub fn mood_top(n: u64, b: [f32], k: [f32], kr: u64, i: u64) -> f32 {
 }
 
 /// Every wound goes through here, whatever caused it. Returns the hull lost. Death is only marked; reap buries.
-pub fn hurt(mut h: [u32], mut b: [f32], mut u: [u32], mut e: [f32], i: u64, amount: f32, cause: u32, credited: bool) -> f32 {
+pub fn hurt(mut h: [u32], mut b: [f32], mut u: [u32], mut e: [f32], k: [f32], i: u64, amount: f32, cause: u32, credited: bool) -> f32 {
     let n = h[H_BCAP].to_u64()
     let class = u[CLASS * n + i]
     if class == 0 || class == HELD || (u[WARD * n + i] & (1 << cause)) != 0 || (u[FLAGS * n + i] & FLAG_DEAD) != 0 || !(amount > 0.0) { 0.0 }
@@ -502,6 +503,21 @@ pub fn hurt(mut h: [u32], mut b: [f32], mut u: [u32], mut e: [f32], i: u64, amou
                 tell(mut h, mut e, E_TELL, i.to_f32(), u[GEN * n + i].to_f32(), b[i], b[n + i], TELL_SWELL, b[FUSE * n + i], u[KIND * n + i].to_f32())
             } else {
                 u[FLAGS * n + i] = u[FLAGS * n + i] | FLAG_DEAD
+                // A dying linker's charge flinches away the moment it dies (data: BROOD_FILAMENT_FLINCH_DV, in K_PUSH).
+                let kr = u[KIND * n + i].to_u64() * K_W
+                if k[kr + K_LINK] > 0.0 && u[LINK * n + i] != 0 {
+                    let j = u[LINK * n + i].to_u64() - 1
+                    if u[LINK * n + j] == i.to_u32() + 1 && (u[PHASE * n + j] == IDLE || u[PHASE * n + j] == RECOVER) {
+                        let dx = b[X * n + j] - b[X * n + i]
+                        let dz = b[Z * n + j] - b[Z * n + i]
+                        let d2 = dx * dx + dz * dz
+                        if d2 > 0.000000000001 {
+                            let d = d2.sqrt()
+                            b[VX * n + j] += dx / d * k[kr + K_PUSH]
+                            b[VZ * n + j] += dz / d * k[kr + K_PUSH]
+                        }
+                    }
+                }
             }
         }
         tell_all(mut h, mut e, E_HURT, i.to_f32(), u[GEN * n + i].to_f32(), b[i], b[n + i], lost, cause.to_f32(), if soaked > 0.0 { 1.0 } else { 0.0 },

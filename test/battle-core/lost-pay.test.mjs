@@ -177,13 +177,13 @@ test('19: only relay loot ids arm the rush; a stranger hit arms nothing', () => 
   ]);
 });
 
-test('24: a relay hit arms the rush and receipts its loot id', { todo: 'Blood: the rush arms but relayHit drops the loot id and emits no swarm:broodAggression receipt' }, () => {
+test('24: a relay hit arms the rush and receipts its loot id', () => {
   const state = createGameState(7);
   state.run = Object.assign(createRunState({ kind: 'survival', ruleset: 'swarm', seed: 7 }), { wave: 5, phase: 'active', arenaId: 'crucible_probe', arenaMutators: [] });
-  const angered = [], events = [];
+  const angered = [], events = []; let flock = [{ pos: { x: 12, z: 20 } }];
   const waves = createBroodWaves({ state: () => state, emit: (name, p) => events.push({ name, p }), clear: () => {},
     spawn: () => null, phase: () => 0, pos: () => null, holdFire: () => {}, aim: () => {}, steady: () => {},
-    anger: (x, z) => angered.push({ x, z }), live: () => [] });
+    anger: (x, z) => angered.push({ x, z }), live: () => flock });
   const arena = Object.create(swarmArena);
   arena._brood = waves;
   const queen = { id: 41, alive: true, data: { lootTableId: BROOD_QUEEN_LOOT_ID }, pos: { x: 10, z: 20 } };
@@ -193,4 +193,8 @@ test('24: a relay hit arms the rush and receipts its loot id', { todo: 'Blood: t
   const receipts = events.filter((e) => e.name === 'swarm:broodAggression');
   assert.equal(receipts.length, 1, 'one receipt');
   assert.equal(receipts[0].p.relayLootId, BROOD_QUEEN_LOOT_ID);
+  assert.equal(receipts[0].p.members, 1);
+  flock = [];
+  arena._onBroodRelayHit({ targetId: 41 });
+  assert.equal(events.filter((e) => e.name === 'swarm:broodAggression').length, 1, 'nobody in reach, nothing to announce');
 });

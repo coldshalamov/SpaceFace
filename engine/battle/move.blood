@@ -13,11 +13,11 @@ fn solid(b: [f32], u: [u32], n: u64, i: u64) -> bool {
 }
 
 /// One body came out of a hard hit. `over` is closing speed past its threshold, `weight` how much of that it takes.
-fn crash(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], mut e: [f32], i: u64, closing: f32, over: f32, hurts: f32, weight: f32, caused: bool, credited: bool, against: f32) {
+fn crash(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32], i: u64, closing: f32, over: f32, hurts: f32, weight: f32, caused: bool, credited: bool, against: f32) {
     let n = h[H_BCAP].to_u64()
     // A bump nobody caused may wound a little and never kills, or a chasing crowd would wear itself out.
     let amount = if caused { over * hurts * weight } else { (over * hurts * weight).min(f[F_UNCAUSEDMAX] * b[HULLMAX * n + i]).min((b[HULL * n + i] - 1.0).max(0.0)) }
-    let lost = hurt(mut h, mut b, mut u, mut e, i, amount, C_CRASH, credited)
+    let lost = hurt(mut h, mut b, mut u, mut e, k, i, amount, C_CRASH, credited)
     if caused { b[TUMBLE * n + i] = b[TUMBLE * n + i].max(f[F_TUMBLE]) }
     // hurt() claims the body only if it took the wound; a warded or shielded one still flies on as the player's ball.
     if credited { b[CREDIT * n + i] = b[CREDIT * n + i].max(5.0) }
@@ -55,11 +55,11 @@ fn cut(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32
         b[MIRE * n + j] = b[MIRE * n + j].max(glue)
         b[VX * n + j] = 0.0
         b[VZ * n + j] = 0.0
-        lethal(mut h, mut b, mut u, mut e, i, C_CRASH, credited)
+        lethal(mut h, mut b, mut u, mut e, k, i, C_CRASH, credited)
     } else if saw || (k[u[KIND * n + j].to_u64() * K_W + K_BITS].to_u32() & B_BRITTLE) != 0 {
-        lethal(mut h, mut b, mut u, mut e, j, C_CRASH, if saw { b[CREDIT * n + j] > 0.0 } else { credited })
+        lethal(mut h, mut b, mut u, mut e, k, j, C_CRASH, if saw { b[CREDIT * n + j] > 0.0 } else { credited })
         // A remain that splashes is used up by the blow; its death does the splashing.
-        if remain && k[ki + K_SHARD] > 0.0 { lethal(mut h, mut b, mut u, mut e, i, C_CRASH, credited) }
+        if remain && k[ki + K_SHARD] > 0.0 { lethal(mut h, mut b, mut u, mut e, k, i, C_CRASH, credited) }
     }
 }
 
@@ -139,10 +139,10 @@ fn pair(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f3
                 }
                 // weight: 1 between equals, up to 2 against something much heavier, near 0 against a feather.
                 if hiti {
-                    crash(mut h, f, mut b, mut u, mut e, i, closing, closing - (if ballj { bowl } else { ci }), k[ki + K_CRASHHURT], share * 2.0 * wi / sum, caused, credited, -1.0)
+                    crash(mut h, f, mut b, mut u, k, mut e, i, closing, closing - (if ballj { bowl } else { ci }), k[ki + K_CRASHHURT], share * 2.0 * wi / sum, caused, credited, -1.0)
                 }
                 if hitj {
-                    crash(mut h, f, mut b, mut u, mut e, j, closing, closing - (if balli { bowl } else { cj }), k[kj + K_CRASHHURT], share * 2.0 * wj / sum, caused, credited, -1.0)
+                    crash(mut h, f, mut b, mut u, k, mut e, j, closing, closing - (if balli { bowl } else { cj }), k[kj + K_CRASHHURT], share * 2.0 * wj / sum, caused, credited, -1.0)
                 }
             }
         }
@@ -228,7 +228,7 @@ fn pair(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f3
                     let ploughed = touching && plough > 0.0 && u[CLASS * n + i] == ENEMY && (brittle || b[HULL * n + i] < o[O_PLOUGHHULL * m + w]) && ux * ux + uz * uz >= plough * plough
                         && (ux - b[VX * n + i]) * (ux - b[VX * n + i]) + (uz - b[VZ * n + i]) * (uz - b[VZ * n + i]) >= plough * plough
                     if ploughed {
-                        let lost = hurt(mut h, mut b, mut u, mut e, i, b[HULL * n + i] + b[SHIELD * n + i], C_CRASH, owned || b[CREDIT * n + i] > 0.0)
+                        let lost = hurt(mut h, mut b, mut u, mut e, k, i, b[HULL * n + i] + b[SHIELD * n + i], C_CRASH, owned || b[CREDIT * n + i] > 0.0)
                         // A linker's shield or a ward refused it: the bounce below still applies.
                         if (u[FLAGS * n + i] & FLAG_DEAD) != 0 {
                             tell(mut h, mut e, E_CRASH, i.to_f32(), u[GEN * n + i].to_f32(), b[i], b[n + i], w.to_f32(), (ux * ux + uz * uz).sqrt(), lost)
@@ -245,7 +245,8 @@ fn pair(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f3
                         // Meeting stone or hull this hard is death for a brood body, whoever set it moving.
                         let slam = k[u[KIND * n + i].to_u64() * K_W + K_SLAM]
                         if slam > 0.0 && closing >= slam && kind >= 3.0 {
-                            lethal(mut h, mut b, mut u, mut e, i, C_CRASH, b[CREDIT * n + i] > 0.0)
+                            // Main's rock credit: the rock is the pilot's (O_CREDIT) or the body carries a claim (row 85).
+                            lethal(mut h, mut b, mut u, mut e, k, i, C_CRASH, owned || b[CREDIT * n + i] > 0.0)
                             if (u[FLAGS * n + i] & FLAG_DEAD) != 0 {
                                 tell(mut h, mut e, E_CRASH, i.to_f32(), u[GEN * n + i].to_f32(), b[i], b[n + i], w.to_f32(), closing, b[HULL * n + i])
                                 continue
@@ -283,7 +284,7 @@ fn pair(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f3
                             let limit = if moving { bowl } else { k[kr + K_CRASHSPEED] }
                             if share > 0.0 && limit > 0.0 && closing > limit {
                                 let credited = (moving && owned) || own
-                                crash(mut h, f, mut b, mut u, mut e, i, closing, closing - limit, k[kr + K_CRASHHURT], share * (if moving { ram } else { 1.0 }) * 2.0 * wi / (wi + wo), moving || loose, credited, w.to_f32())
+                                crash(mut h, f, mut b, mut u, k, mut e, i, closing, closing - limit, k[kr + K_CRASHHURT], share * (if moving { ram } else { 1.0 }) * 2.0 * wi / (wi + wo), moving || loose, credited, w.to_f32())
                             }
                         }
                     }
@@ -420,7 +421,7 @@ fn pair(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f3
                     } else {
                         let slam = k[r + K_SLAM]
                         if slam > 0.0 && hit_into >= slam {
-                            lethal(mut h, mut b, mut u, mut e, i, C_CRASH, b[CREDIT * n + i] > 0.0)
+                            lethal(mut h, mut b, mut u, mut e, k, i, C_CRASH, o[O_CREDIT * m + sj] > 0.0 || b[CREDIT * n + i] > 0.0)
                             if (u[FLAGS * n + i] & FLAG_DEAD) != 0 {
                                 tell(mut h, mut e, E_CRASH, i.to_f32(), u[GEN * n + i].to_f32(), cx, cz, sj.to_f32(), hit_into, b[HULL * n + i])
                             }
@@ -488,7 +489,7 @@ fn pair(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f3
             let thrown = flung > 0.0 || tumble > 0.0
             let share: f32 = if thrown { 1.0 } else { f[F_UNCAUSED] }
             if share > 0.0 && limit > 0.0 && into > limit {
-                crash(mut h, f, mut b, mut u, mut e, i, into, into - limit, k[r + K_CRASHHURT], share * 2.0, thrown, b[CREDIT * n + i] > 0.0, -1.0)
+                crash(mut h, f, mut b, mut u, k, mut e, i, into, into - limit, k[r + K_CRASHHURT], share * 2.0, thrown, b[CREDIT * n + i] > 0.0, -1.0)
             }
         }
     }

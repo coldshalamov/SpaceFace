@@ -69,7 +69,7 @@ test('135: same seed, same room, same wave seats the debut identically', () => {
   assert.deepEqual(run(), run());
 });
 
-test('136: the held debut share never leaves the population law', { todo: 'Blood: owed() omits the held share (30 of 31 counted until the debut releases)' }, () => {
+test('136: the held debut share never leaves the population law', () => {
   const r = room(11);
   stone(r, 90, 0, 12, 600);
   const planned = r.waves.owed().pending.find((p) => p.id === 'leecher').count;
@@ -178,7 +178,7 @@ test('93: the Bank refuses hive, reef, boss wave and absent roster; ordinary arr
   assert.equal(r.born[0]?.kind, 'spitter', 'the ordinary opening stands');
 });
 
-test('85: a same-seed retry picks the fresh stone and inherits no reserve', { todo: 'Blood: no selected-cover credit split (fresh pick and reserve reset pass; contact pays the same either way)' }, () => {
+test('85: a same-seed retry picks the fresh stone and inherits no reserve', () => {
   const { wave } = bankable();
   const r = room(wave, { arenaId: 'helios_core' });
   const freshReserve = r.waves.owed().reserveBudget;
@@ -188,9 +188,35 @@ test('85: a same-seed retry picks the fresh stone and inherits no reserve', { to
   a.alive = false;
   assert.equal(r.waves.planBank(r.state).rockId, 9102, 'the fresh stone, not the retired seat');
   assert.equal(room(wave, { arenaId: 'helios_core' }).waves.owed().reserveBudget, freshReserve, 'no inherited reserve');
+  // Main has no selected/ordinary credit split: the selected stone is seated with playerOwnsBody(cover)
+  // exactly like ordinary rocks (master-b swarmBrood.js:1407 vs 1355), and an untouched stone's kill is
+  // environmental (master-b swarmBrood.js:2067). So ordinary cover is unpaid here too — the earlier
+  // b==1 expectation contradicted both main and test 83's same geometry (b==0).
   const prior = newRoom('charger', { at: [[200, 0]], rocks: [[120, 0, 14]] });
   prior.until(() => !prior.alive(), 15);
-  assert.equal(prior.said(L.E_DIED)[0].b, 1, 'contact with ordinary cover pays one');
+  assert.equal(prior.said(L.E_DIED)[0].b, 0, 'contact with an untouched ordinary stone is environmental');
+  // The Bank-selected stone itself: a charger spent on it in the real rig pays nothing for the dodge.
+  battle.destroy();
+  const bus = createBus();
+  const player = { id: 1, type: 'ship', alive: true, team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: 8, mass: 400, flags: {}, data: {} };
+  const run = Object.assign(createRunState({ kind: 'survival', ruleset: 'swarm', seed: 5 }), { phase: 'active', wave });
+  const state = { mode: 'flight', simTime: 1, tick: 60, playerId: 1, player: {}, meta: { seed: 7 }, run,
+    entities: new Map([[1, player]]), entityList: [player], settings: { gameplay: {} },
+    entityIndex: { __spacefaceEntityIndexV1: true, ready: true, shipLike: [player], asteroids: [], wrecks: [], payloads: [], stations: [] } };
+  const helpers = { routeCombatDamage: () => {} };
+  battle.init({ state, bus, helpers, registry: { get: (n) => (n === 'swarmChain' ? { livePayMultiplier: () => 1 } : null) } });
+  const heard = [];
+  bus.on('swarm:broodKills', (p) => heard.push(p));
+  const step = (n = 1) => { for (let i = 0; i < n; i++) { state.tick++; state.simTime += 1 / 60; battle.update(1 / 60, state); } };
+  const selected = { id: 9201, type: 'asteroid', alive: true, team: 1, pos: { x: 120, z: 0 }, vel: { x: 0, z: 0 }, radius: 14, mass: 50,
+    data: { bankOpportunity: true },
+    physicsBody: { schemaVersion: 1, dynamic: true, radius: 14, mass: 50, material: 'rock' } };
+  state.entities.set(selected.id, selected); state.entityList.push(selected); state.entityIndex.asteroids.push(selected);
+  const t = helpers.broodRows.spawn('charger', 200, 0); step();
+  for (let n = 0; n < 900 && helpers.broodRows.pos(t); n++) step();
+  assert.equal(helpers.broodRows.pos(t), null, 'the selected stone spends the charger');
+  assert.ok(heard.length >= 1 && heard.every((k) => k.count === 0), `the selected-stone kill is environmental, receipts ${JSON.stringify(heard)}`);
+  assert.equal(heard.reduce((n, k) => n + (k.environmentalCount || 0), 0), 1, 'one environmental removal, paid to nobody');
 });
 
 test('84: selected cover stays physical after the Bank sequencing expires', () => {
@@ -255,7 +281,7 @@ test('90: the Hive pool burns player-side ships and spares its own and enemy shi
   assert.equal(r.said(L.E_DIED).filter((e) => e.slot === brood).length, 0, 'no rewards minted from the pool');
 });
 
-test('227: late blast receipts cannot remove or reward a paused wave', { todo: 'Blood: a draft-phase blast still removes the body and emits receipts (pay is gated, removal is not)' }, () => {
+test('227: late blast receipts cannot remove or reward a paused wave', () => {
   battle.destroy();
   const bus = createBus();
   const player = { id: 1, type: 'ship', alive: true, team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: 8, mass: 400, flags: {}, data: {} };

@@ -120,7 +120,7 @@ test('239 charger: the lane is as wide as the pass that hurts, and exactly that 
   assert.equal(outside.r.hurts().length, 0, 'one wu outside it misses');
 });
 const near2 = (a, b, slack) => Math.abs(a - b) <= slack;
-test('53 native Brood explosion kills open the ordinary scoopable recovery opportunity', { todo: 'Blood: cells spawn at the first-death place, not the blast place' }, () => {
+test('53 native Brood explosion kills open the ordinary scoopable recovery opportunity', () => {
   const r = rig();
   r.player.hull = 40; r.player.hullMax = 200;
   const spawned = [];

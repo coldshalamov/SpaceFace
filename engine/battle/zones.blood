@@ -227,7 +227,7 @@ priv fn z1_one(mut h: [u32], mut f: [f32], mut b: [f32], mut u: [u32], k: [f32],
             } else if !(pain > 0.0) || std.u32.wrapping_add(h[H_TICK], i.to_u32()) % every == 0 || due >= b[HULL * n + i] + b[SHIELD * n + i] {
                 // Told on the beat, on leaving, or at once when it kills. CREDIT was set above: bt_reap reads it.
                 b[SORE * n + i] = 0.0
-                let _ = hurt(mut h, mut b, mut u, mut e, i, due, C_ZONE, false)
+                let _ = hurt(mut h, mut b, mut u, mut e, k, i, due, C_ZONE, false)
             } else {
                 b[SORE * n + i] = due
             }

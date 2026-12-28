@@ -27,7 +27,7 @@ pub fn ignite(mut h: [u32], f: [f32], mut b: [f32], u: [u32], k: [f32], mut e: [
 }
 
 /// One burning body spends a step. Damage is told on a beat of its own age, so a body makes a few rows a second.
-priv fn h2_burn(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], mut e: [f32], i: u64) {
+priv fn h2_burn(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32], i: u64) {
     let n = h[H_BCAP].to_u64()
     let dt = f[F_DT]
     let burn = b[BURN * n + i]
@@ -50,7 +50,7 @@ priv fn h2_burn(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], mut e: [f32]
         if out { seconds += (age - after * beat).max(0.0) }
         let amount = b[HEAT * n + i] * seconds
         // Not credited: hurt() would renew CREDIT every beat and the claim would never run out. bt_reap reads it.
-        if amount > 0.0001 { let _ = hurt(mut h, mut b, mut u, mut e, i, amount, C_FIRE, false) }
+        if amount > 0.0001 { let _ = hurt(mut h, mut b, mut u, mut e, k, i, amount, C_FIRE, false) }
         if (u[FLAGS * n + i] & FLAG_DEAD) != 0 {
             // Died this step: still alight, so that the pass below passes it on.
             b[BURN * n + i] = dt
@@ -109,7 +109,7 @@ priv fn h2_around(mut h: [u32], f: [f32], mut b: [f32], u: [u32], k: [f32], mut 
         let class = u[CLASS * n + i]
         if class == 0 || class == HELD || (u[FLAGS * n + i] & FLAG_DEAD) != 0 { continue }
         if b[BURN * n + i] > 0.0 {
-            h2_burn(mut h, f, mut b, mut u, mut e, i)
+            h2_burn(mut h, f, mut b, mut u, k, mut e, i)
         } else if b[FIREAGE * n + i] < 0.0 {
             b[FIREAGE * n + i] = (b[FIREAGE * n + i] + dt).min(0.0)
         }

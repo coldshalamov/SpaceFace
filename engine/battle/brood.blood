@@ -7,9 +7,9 @@ namespace battle
 //   brood_acid    from bt_shots: what lies on the floor bites
 
 /// Kill through the one damage door, so wards, shields and swells still answer.
-pub fn lethal(mut h: [u32], mut b: [f32], mut u: [u32], mut e: [f32], i: u64, cause: u32, credited: bool) {
+pub fn lethal(mut h: [u32], mut b: [f32], mut u: [u32], mut e: [f32], k: [f32], i: u64, cause: u32, credited: bool) {
     let n = h[H_BCAP].to_u64()
-    let _ = hurt(mut h, mut b, mut u, mut e, i, b[HULL * n + i] + b[SHIELD * n + i], cause, credited)
+    let _ = hurt(mut h, mut b, mut u, mut e, k, i, b[HULL * n + i] + b[SHIELD * n + i], cause, credited)
 }
 
 priv fn br_unit(x: f32, z: f32) -> (f32, f32, f32) {
@@ -140,6 +140,17 @@ priv fn br_emerge(h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o: [
     u[PHASE * n + i] = IDLE
 }
 
+/// How far along its range a beam flies before a beam-stopping body: 0..1, 1 = clear. JavaScript flags the stoppers.
+priv fn br_cover(h: [u32], o: [f32], x: f32, y: f32, hx: f32, hz: f32, range: f32, width: f32) -> f32 {
+    let m = h[H_OCAP].to_u64()
+    let cover: f32 = 1.0
+    for j in 1..h[H_ON].to_u64() {
+        if o[O_BEAM * m + j] == 0.0 { continue }
+        cover = cover.min(solid_entry(o, m, j, x, y, hx * range, hz * range, width))
+    }
+    cover
+}
+
 /// A planted turret: tracks through its warning, then drags a beam across the room. Stone stops it; bodies do not.
 priv fn br_beam(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o: [f32], mut e: [f32], g: [u32], i: u64, r: u64) {
     let n = h[H_BCAP].to_u64()
@@ -180,6 +191,10 @@ priv fn br_beam(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o:
             u[PHASE * n + i] = STRIKE
             b[CLOCK * n + i] = k[r + K_STRIKE]
             b[PLAN * n + i] = k[r + K_STRIKE]
+            // The first strike picture already shows the clipped end the damage will use (row 7).
+            let cover = br_cover(h, o, x, y, sx, sz, range, k[r + K_BLAST])
+            b[TELEX * n + i] = x + sx * range * cover
+            b[TELEZ * n + i] = y + sz * range * cover
         }
     } else if phase == STRIKE {
         b[CLOCK * n + i] -= dt
@@ -187,11 +202,7 @@ priv fn br_beam(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o:
         b[HX * n + i] = hx
         b[HZ * n + i] = hz
         let width = k[r + K_BLAST]
-        let cover: f32 = 1.0
-        for j in 1..h[H_ON].to_u64() {
-            if o[O_KIND * m + j] < 3.0 { continue }
-            cover = cover.min(solid_entry(o, m, j, x, y, hx * range, hz * range, width))
-        }
+        let cover = br_cover(h, o, x, y, hx, hz, range, width)
         let dx = hx * range * cover
         let dz = hz * range * cover
         b[TELEX * n + i] = x + dx
@@ -215,7 +226,7 @@ priv fn br_beam(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o:
                 let j = item.to_u64()
                 if j == i || u[CLASS * n + j] != ENEMY || u[PHASE * n + j] == BURIED { continue }
                 if circle_t(x, y, dx, dz, b[X * n + j], b[Z * n + j], width + b[RAD * n + j]) <= 1.0 {
-                    lethal(mut h, mut b, mut u, mut e, j, C_CRASH, b[CREDIT * n + j] > 0.0)
+                    lethal(mut h, mut b, mut u, mut e, k, j, C_CRASH, b[CREDIT * n + j] > 0.0)
                 }
             }
         }
@@ -505,7 +516,7 @@ pub fn brood_step(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], 
                     // Its own fuse pays the pilot, as today.
                     b[CREDIT * n + i] = b[CREDIT * n + i].max(5.0)
                     b[SWELL * n + i] = 0.0
-                    lethal(mut h, mut b, mut u, mut e, i, C_BLAST, true)
+                    lethal(mut h, mut b, mut u, mut e, k, i, C_BLAST, true)
                     continue
                 }
             }
@@ -630,13 +641,8 @@ priv fn br_death(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o
     if u[LINK * n + i] != 0 {
         let j = u[LINK * n + i].to_u64() - 1
         if u[LINK * n + j] == i.to_u32() + 1 {
+            // The partner's flinch already landed when the death was marked, in hurt().
             br_unlink(h, mut u, i, j)
-            // A dying linker's charge flinches away (data: BROOD_FILAMENT_FLINCH_DV, in K_PUSH).
-            if k[r + K_LINK] > 0.0 && (u[PHASE * n + j] == IDLE || u[PHASE * n + j] == RECOVER) {
-                let (ux, uz, _) = br_unit(b[X * n + j] - x, b[Z * n + j] - y)
-                b[VX * n + j] += ux * k[r + K_PUSH]
-                b[VZ * n + j] += uz * k[r + K_PUSH]
-            }
         }
     }
     let burst = k[r + K_BURSTR]
@@ -667,7 +673,7 @@ priv fn br_death(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o
                     b[VZ * n + j] += uz * give
                 }
                 if class == ENEMY && shard > 0.0 && dd <= shard * shard {
-                    lethal(mut h, mut b, mut u, mut e, j, C_BLAST, owned)
+                    lethal(mut h, mut b, mut u, mut e, k, j, C_BLAST, owned)
                     if (u[FLAGS * n + j] & FLAG_DEAD) != 0 { u[FLAGS * n + j] = u[FLAGS * n + j] | FLAG_NOSHARD }
                 }
             }

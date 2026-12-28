@@ -121,7 +121,7 @@ priv fn a2_blow(mut h: [u32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32]
         tell_all(mut h, mut e, E_BLAST, i.to_f32(), u[GEN * n + i].to_f32(), b[X * n + i], b[Z * n + i], k[r + K_BLAST], k[r + K_DAMAGE], k[r + K_PUSH],
             u[KIND * n + i].to_f32(), 0.0, 0.0, u[TEAM * n + i].to_f32())
     }
-    let _ = hurt(mut h, mut b, mut u, mut e, i, b[HULL * n + i] + b[SHIELD * n + i], C_SELF, false)
+    let _ = hurt(mut h, mut b, mut u, mut e, k, i, b[HULL * n + i] + b[SHIELD * n + i], C_SELF, false)
     // A linker's shield or a ward must not keep a body alive that has already gone off.
     if (u[FLAGS * n + i] & FLAG_DEAD) == 0 {
         u[FLAGS * n + i] = u[FLAGS * n + i] | FLAG_DEAD
@@ -264,7 +264,7 @@ priv fn a2_blow(mut h: [u32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32]
                 b[CLOCK * n + i] -= dt
                 let dash = k[r + K_DASHSPEED]
                 if scraping && k[r + K_SCRAPE] > 0.0 && pspeed >= k[r + K_SCRAPE] {
-                    lethal(mut h, mut b, mut u, mut e, i, C_CRASH, true)
+                    lethal(mut h, mut b, mut u, mut e, k, i, C_CRASH, true)
                 } else if !there || b[CLOCK * n + i] <= 0.0 || (dash > 0.0 && pspeed >= dash) {
                     tell(mut h, mut e, E_LATCH, i.to_f32(), gen, x, y, 0.0, 0.0, 0.0)
                     a2_recover(mut h, mut b, mut u, k, i)
@@ -492,7 +492,7 @@ priv fn a2_stops(u: [u32], n: u64, i: u64, team: u32) -> bool {
 priv fn a2_strike(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32], i: u64, damage: f32, cause: u32, credited: bool, dx: f32, dz: f32, push: f32, fire: f32, heat: f32) {
     let n = h[H_BCAP].to_u64()
     let shielded = (u[FLAGS * n + i] & FLAG_SHIELDED) != 0
-    let _ = hurt(mut h, mut b, mut u, mut e, i, damage, cause, credited)
+    let _ = hurt(mut h, mut b, mut u, mut e, k, i, damage, cause, credited)
     if !shielded {
         if b[INVM * n + i] > 0.0 {
             b[VX * n + i] += dx * push
@@ -734,6 +734,6 @@ priv fn a2_out(h: [u32], o: [f32], j: u64, team: u32, fresh: bool, x: f32, y: f3
             && (u[WARD * n + i] & (1 << cause)) == 0 && amount > 0.0 {
             tell(mut h, mut e, E_WARDED, i.to_f32(), u[GEN * n + i].to_f32(), b[i], b[n + i], amount, cause.to_f32(), u[KIND * n + i].to_f32())
         }
-        hurt(mut h, mut b, mut u, mut e, i, amount, cause, credited != 0)
+        hurt(mut h, mut b, mut u, mut e, k, i, amount, cause, credited != 0)
     }
 }

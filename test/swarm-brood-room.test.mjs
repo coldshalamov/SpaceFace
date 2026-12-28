@@ -71,7 +71,9 @@ test('a paused round pays nothing and its Brood hurts nobody', () => {
   r.add('mite', 100, 0);
   blast(r, { ownerId: 1 });
   r.step(2);
-  assert.deepEqual([gone(r), paid(r), awards(r, 'xp')], [1, 0, 0]);
+  // Row 227 as decided, as main does: a paused round's strike is refused outright
+  // (master-b swarmBrood.js:3611) — no removal and no receipt, not merely no pay.
+  assert.deepEqual([gone(r), paid(r), awards(r, 'xp')], [0, 0, 0]);
   r.add('charger', 120, 0);
   r.step(600);
   assert.equal(r.hurts.length, 0);
