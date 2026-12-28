@@ -317,14 +317,15 @@ export const SWARM_COURSE_CAST = Object.freeze([
     P('quiet_ghost', 3, { gateIndex: 6, atTick: 252 }),
     P('quiet_ghost', 3, { gateIndex: 1, atTick: 264 }),
   ]),
-  // 14 — Anchor Controllers: fodder and a Corsair escort open, the first anchor stages
-  // alone on the debut beat, then the pinning detail behind it.
+  // 14 — Pinned Down. Near the Foundry start the bearings share one door.
+  // Let the Corsairs lead, then the lone Anchor and its line. The two Wasp
+  // flights chase the pin instead of filling the bay ahead of it.
   castRound(14, [W('field_anchor_controller', 6), W('wasp_swarmer', 3), W('corsair_raider', 2)], [
     P('field_anchor_controller', 1, { debut: true, role: 'elite' }),
-    P('wasp_swarmer', 4, { gateIndex: 0, atTick: 0 }),
-    P('wasp_swarmer', 4, { gateIndex: 2, atTick: 12 }),
-    P('corsair_raider', 4, { gateIndex: 4, atTick: 24, role: 'pressure' }), // canonical elite hull, but the debut Anchor below carries the round trick
-    P('field_anchor_controller', 4, { gateIndex: 6, atTick: 252 }),
+    P('wasp_swarmer', 4, { gateIndex: 0, atTick: 540 }),
+    P('wasp_swarmer', 4, { gateIndex: 2, atTick: 660 }),
+    P('corsair_raider', 4, { gateIndex: 4, atTick: 0, role: 'pressure' }),
+    P('field_anchor_controller', 4, { gateIndex: 6, atTick: 420 }),
   ]),
   // 15 — Mirrorjaw Foreman (boss). "Hit it with a rock" wants nothing special from the
   // chaff — light bodies to throw or hide behind.

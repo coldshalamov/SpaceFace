@@ -20,7 +20,7 @@ import { test } from 'node:test';
 
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
-import { foundryPressApproachPoint } from '../src/systems/foundryGate.js';
+import { FOUNDRY_GATE_OPEN_S, foundryPressApproachPoint } from '../src/systems/foundryGate.js';
 import {
   SWARM_COURSE_CAST,
   swarmCastFor,
@@ -214,6 +214,21 @@ test('the materialization path fields exactly the cast — scheduled and stream 
       assert.ok(allowed.has(id), `round ${w} stream fielded '${id}' outside the cast`);
     }
   }
+});
+
+test('Pinned Down gives the Anchor line a clear turn at the door before the Wasps', () => {
+  const plan = planWave({ seed: SEED, arenaId: ARENA, wave: 14, ruleset: 'swarm' });
+  const opening = plan.schedule.filter((row) => !row.chaffSurge);
+  assert.deepEqual(opening.map(({ enemyId, count }) => [enemyId, count]), [
+    ['corsair_raider', 4],
+    ['field_anchor_controller', 1], ['field_anchor_controller', 4],
+    ['wasp_swarmer', 4], ['wasp_swarmer', 4],
+  ]);
+  assert.equal(opening[1].debut, true);
+  assert.equal(opening[1].atTick, SWARM_DEBUT_TICKS);
+  assert.ok(opening[2].atTick - opening[1].atTick > FOUNDRY_GATE_OPEN_S * 60,
+    'let the solo Anchor open the door before its line enters the bay');
+  assert.ok(windows(opening).every(({ bodies }) => bodies <= 4), 'one flight at a time through the shared bay');
 });
 
 test('the named formations resolve through the gate seam', () => {
@@ -546,7 +561,7 @@ function selfDetonation(round, packages, row, course) {
 // and an unlisted one must pass: fixing a round removes it here in the same change. `CEILING`
 // is each list's length today, so a list can shrink but never grow.
 const PENDING = Object.freeze({
-  wallOfBodies: Object.freeze([10, 11, 12, 14, 15, 16, 17, 18, 21, 22, 23, 24, 26, 27, 28, 29]),
+  wallOfBodies: Object.freeze([10, 11, 12, 15, 16, 17, 18, 21, 22, 23, 24, 26, 27, 28, 29]),
   surround: Object.freeze([16, 23, 24, 28, 29]),
   newKindsAtOnce: Object.freeze([19]),
   teachesNothing: Object.freeze([26]),
@@ -554,7 +569,7 @@ const PENDING = Object.freeze({
   selfDetonation: Object.freeze([8, 28]),
 });
 const CEILING = Object.freeze({
-  wallOfBodies: 16,
+  wallOfBodies: 15,
   surround: 5,
   newKindsAtOnce: 1,
   teachesNothing: 1,
