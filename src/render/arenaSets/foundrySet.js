@@ -45,7 +45,7 @@ import { createFoundryStoredLightDirection } from './foundryStoredLightDirection
 import { createFoundryEscapementGeometry } from './foundryEscapementGeometry.js';
 import { createFoundryHeatGeometry, heatBox, heatCrust, heatFan, heatLane, heatTears } from './foundryHeatGeometry.js';
 import { fitFoundryGantry } from './foundryGantrySteel.js';
-import { FOUNDRY_NIGHT_STEEL_TEXTURE, STEEL, publishSteelSheet, withSteelIslands } from './foundrySteelSheet.js';
+import { FOUNDRY_NIGHT_STEEL_TEXTURE, STEEL, fitFoundryRack, publishSteelSheet, withSteelIslands } from './foundrySteelSheet.js';
 import { forEachFoundryPlate, writeFoundryUnderfloor } from './foundryUnderfloor.js';
 import { createFoundryStoredLight, makeFoundryBodyLightMaterial, makeFoundryStoredLightMaterial } from './foundryStoredLightMaterial.js';
 import { createFoundryBreaches } from './foundryBreach.js';
@@ -81,6 +81,9 @@ export const FOUNDRY_DECK_LIGHT_RESPONSE = 1.9;
 export const FOUNDRY_DECK_ALBEDO_LINEAR = 0.12;
 /** Extra irradiance on standing structure, over the hemisphere fill and its third of the pools. */
 export const FOUNDRY_STRUCTURE_FILL = 0.62;
+// The freight aisles sit one stop below the press and the moving steel.
+const PROP_FILL = FOUNDRY_STRUCTURE_FILL * 0.5;
+const PROP_LAMP_GAIN = 0.12;
 export const FOUNDRY_GRATING_ALBEDO_LINEAR = 0.06;
 /** The deck plate map: ONE scuffed plate per tile, gasket on all four edges (the plate UVs run 0..1). */
 export const FOUNDRY_DECK_TEXTURE = 'assets/background/foundry-hatch.webp';
@@ -972,6 +975,7 @@ function mountPart(root, record, placements, name, batches, own, staticChunks = 
   const mountedRecord = recordAtPreferredLod(record, preferredLod);
   instantiatePackagedPrimitives(mountedRecord, model);
   if (!root && staticChunks && record.assetId === 'place_maintenance_gantry') fitFoundryGantry(model);
+  if (!root && staticChunks && record.assetId === 'place_container_rack') fitFoundryRack(model);
   const moving = name === 'Foundry cargo';
   const poses = assembleDeckProps(model, placements, moving ? null : staticChunks, FOUNDRY_DECK_Y);
   if (!poses.length || !model.children.length) return false;
@@ -1015,7 +1019,7 @@ export function foundryStaticKey(files) {
     if (!hash) return '';
     hashes.push(hash);
   }
-  return 'foundry-props-v2|' + hashes.join('|');
+  return 'foundry-props-v4|' + hashes.join('|');
 }
 
 export function foundryProductKey(key, jobs) {
@@ -1038,6 +1042,18 @@ export async function packFoundryStatics(loaded, active) {
     const { sectors, fallback } = partitionFoundryStaticChunks(chunks);
     const ordered = !fallback.length;
     const input = ordered ? sectors.flatMap(sector => sector.chunks) : chunks;
+    // A static lens is a separate primitive. Store its radiance as negative RGB in
+    // the existing float paint stream. No triangle spans both steel and a lens,
+    // so interpolation never mixes the two. Leave the shared kit untouched.
+    const lenses = new Map();
+    for (const chunk of input) {
+      const source = chunk.material;
+      if (!source.emissive || source.emissiveIntensity <= 0 || source.emissive.getHex() === 0) continue;
+      if (!lenses.has(source)) lenses.set(source, {
+        color: source.emissive.clone().multiplyScalar(-PROP_LAMP_GAIN * source.emissiveIntensity),
+      });
+      chunk.material = lenses.get(source);
+    }
     const geometry = input.length && mergeStaticChunkGeometries(input, true, true);
     if (geometry && ordered) geometry.userData.foundrySectors = foundryStaticSectorRanges(sectors);
     return geometry || null;
@@ -1886,7 +1902,16 @@ function* createFoundrySetSteps(scene, {
         && !Array.isArray(object.material)) {
         let next = propMaterials.get(object.material);
         if (!next) {
-          next = own(makeFoundryStoredLightMaterial(object.material, storedLight, { wornSteel: structureSteel, lambert: cheapMat }));
+          // Belt pods carry their own UV-bound panel paint. Projecting the hall
+          // sheet over it a second time made scrapes slide along a moving pod.
+          const wornSteel = object.name === 'Foundry cargo' ? null : structureSteel;
+          next = own(makeFoundryStoredLightMaterial(object.material, storedLight,
+            { wornSteel, lambert: cheapMat, fill: PROP_FILL }));
+          // The moving line still has its own materials, unlike the packed room.
+          if (object.material.emissive) {
+            next.emissive.copy(object.material.emissive);
+            next.emissiveIntensity = object.material.emissiveIntensity * PROP_LAMP_GAIN;
+          }
           propMaterials.set(object.material, next);
         }
         object.material = next;

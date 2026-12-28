@@ -23,7 +23,7 @@ async function load(file) {
   const bytes = fileBytes(pilot.releaseGlb);
   if (createHash('sha256').update(bytes).digest('hex') !== meta.render.sha256) throw Error('Stale ' + file);
   const parser = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  // The projected steel shader uses linear base tint and vertex colours, never the source maps.
+  // The projected steel shader needs the linear paint and lamp colours, never the source maps.
   parser.register(({ json }) => ({
     name: 'steel',
     loadMaterial(index) {
@@ -31,6 +31,10 @@ async function load(file) {
       const material = new MeshStandardMaterial();
       const tint = surface.pbrMetallicRoughness?.baseColorFactor;
       if (tint) { material.color.fromArray(tint); material.opacity = tint[3]; }
+      if (surface.emissiveFactor) {
+        material.emissive.fromArray(surface.emissiveFactor);
+        material.emissiveIntensity = surface.extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1;
+      }
       material.name = surface.name || '';
       return Promise.resolve(material);
     },

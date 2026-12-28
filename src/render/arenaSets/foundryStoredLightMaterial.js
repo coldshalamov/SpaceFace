@@ -1,5 +1,5 @@
 import {
-  ROLLED_STEEL_PERIOD_WU, rolledSteelAlbedo, steelSheetAlbedo, steelSheetFragmentPars, steelSheetVertex, steelSheetVertexPars,
+  ROLLED_STEEL_PERIOD_WU, freightSteelAlbedo, freightSteelVertex, steelSheetAlbedo, steelSheetFragmentPars, steelSheetVertex, steelSheetVertexPars,
 } from './foundrySteelSheet.js';
 import { underfloorFragmentPars, underfloorVertex, underfloorVertexPars } from './foundryUnderfloor.js';
 import * as THREE from 'three';
@@ -548,11 +548,10 @@ ${tintVarying}${instanceTint ? steelSheetVertexPars : ''}${shader.vertexShader}`
               foundryInstanceTint = instanceColor;
             #else
               foundryInstanceTint = vec3(1.0);
-            #endif` : ''}
+            #endif` : wornSteel ? freightSteelVertex : ''}
         `);
       shader.uniforms.foundrySteel = { value: wornSteel };
-      // Every structure material declares the cell, so the hall's architecture and its props share
-      // one program; only the architecture asks for any.
+      // Structure and freight share the fill uniform at different strengths.
       shader.uniforms.foundryStructureFill = { value: fill };
       shader.fragmentShader = `${hallLightsOnly}${transformUniform}
 uniform float foundryStructureFill;
@@ -570,12 +569,20 @@ ${shader.fragmentShader}`
         // Three defines USE_COLOR for any InstancedMesh with instanceColor and its own color_fragment multiplies
         // vColor, so a tint lane gated on !USE_COLOR compiled out. An instance-tint structure takes over that
         // chunk: the instance colour (vColor carries only it here) multiplies the diffuse exactly once.
-        .replace('#include <color_fragment>', `${instanceTint ? 'diffuseColor.rgb *= foundryInstanceTint;' : '#include <color_fragment>'}
-          ${!wornSteel ? '' : instanceTint ? steelSheetAlbedo : rolledSteelAlbedo}
+        .replace('#include <color_fragment>', instanceTint ? `diffuseColor.rgb *= foundryInstanceTint;
+          ${wornSteel ? steelSheetAlbedo : ''}
           ${rolledEdge}
           // Cold steel is grey here. The display's toe multiplies what blue a dark colour has, so slate drew as navy.
           float slate = smoothstep(0.0, 0.35, 1.0 - diffuseColor.r / max(diffuseColor.b, 0.0001));
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), 0.8 * slate);
+        ` : `#include <color_fragment>
+          // Freight carries blue and teal paint. Keep its colour, splitting off
+          // the packed lenses before applying the rolled surface to the metal.
+          #ifdef USE_COLOR
+            totalEmissiveRadiance += max(-diffuseColor.rgb, vec3(0.0));
+            diffuseColor.rgb = max(diffuseColor.rgb, vec3(0.0));
+          #endif
+          ${wornSteel ? freightSteelAlbedo : ''}
         `)
         .replace('#include <lights_fragment_begin>', ownLightsBegin)
         // No environment: the scene's IBL (deep-space map) is not part of a closed hall.

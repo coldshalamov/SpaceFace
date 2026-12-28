@@ -23,7 +23,8 @@ import { asteroidColliderRadius } from '../src/data/asteroidColliders.js';
 import { FOUNDRY_LEVEL_PLAN, LEVEL_COLORS, buildFoundryLevelRows } from '../src/render/arenaSets/foundryLevelArchitecture.js';
 import { FOUNDRY_BOSS_LANE_PLATE_CLEAR_WU, FOUNDRY_SPAWN_PLATE_CLEAR_WU, planFoundryFurniture } from '../src/data/foundryArenaPlan.js';
 import { foundryPlateShape } from '../src/data/foundryPlate.js';
-import { createFoundrySet, demoteStaticMaterialForIntegrated } from '../src/render/arenaSets/foundrySet.js';
+import { createFoundrySet, demoteStaticMaterialForIntegrated, FOUNDRY_STRUCTURE_FILL } from '../src/render/arenaSets/foundrySet.js';
+import { fitFoundryRack, STEEL, steelSheetUv } from '../src/render/arenaSets/foundrySteelSheet.js';
 import { FOUNDRY_LIGHT_BAKE_MANIFEST_URL, FOUNDRY_LIGHT_BAKE_URL } from '../src/render/arenaSets/foundryLightBakeClient.js';
 import { SHIPS } from '../src/data/ships.js';
 import { FOUNDRY_ARENA_ID, roomSolidId } from '../src/data/swarmArenaLayout.js';
@@ -391,6 +392,36 @@ function serveHallLight(t) {
   });
 }
 
+test('the rack cook keeps a full patch of worn metal on vertical posts and container doors', () => {
+  for (const post of [true, false]) {
+    const source = new THREE.PlaneGeometry(post ? 2.4 : 22, post ? 45 : 12);
+    // The exported corners point mostly up, even on the vertical walls.
+    for (let i = 0; i < 4; i++) source.attributes.normal.setXYZ(i, 0.44, 0.78, 0.44);
+    const paint = new THREE.MeshStandardMaterial({ color: post ? 0xb88a21 : 0x16314c });
+    paint.name = post ? 'Material_Warning' : 'Material_Hull_blue';
+    const mesh = new THREE.Mesh(source, paint);
+    fitFoundryRack({ children: [mesh] });
+    assert.equal(mesh.geometry.index, source.index);
+    assert.equal(mesh.geometry.attributes.position, source.attributes.position);
+    assert.equal(source.attributes.color, undefined);
+    assert.ok(source.attributes.normal.getY(0) > 0.75);
+    const { color, normal } = mesh.geometry.attributes;
+    const island = post ? STEEL.flange : STEEL.shutter;
+    const [left, top] = steelSheetUv(island, 0, 0);
+    const [right, bottom] = steelSheetUv(island, 1, 1);
+    const points = new Set();
+    for (let i = 0; i < 4; i++) {
+      assert.equal(normal.getZ(i), 1);
+      const r = color.getX(i), g = color.getY(i);
+      const u = (Math.floor(r) - 2) / 4096, v = (Math.floor(g) - 2) / 4096;
+      assert.ok(u >= left && u <= right && v >= bottom && v <= top);
+      assert.ok(Math.abs((r % 1) - paint.color.r) < 0.00025 && Math.abs((g % 1) - paint.color.g) < 0.00025);
+      points.add([u, v].join('/'));
+    }
+    assert.equal(points.size, 4, 'a side wall must not collapse to a scanline');
+  }
+});
+
 test('the cooked static geometry contains one cargo body at each authored conveyor seat', async t => {
   serveHallLight(t);
   const record = {
@@ -464,26 +495,53 @@ test('the integrated tier lights the cooked steel and the independently moving c
   const map = texture('base');
   const normalMap = texture('normal');
   const aoMap = texture('orm-ao');
+  const beacon = new THREE.MeshStandardMaterial({ emissive: 0xffa930, emissiveIntensity: 2 });
   const record = {
     primitives: [{
       name: 'LOD0_Hull', tags: { lod: 'lod0' },
       geometry: new THREE.BoxGeometry(1, 0.6, 0.5),
       material: new THREE.MeshStandardMaterial({ map, normalMap, aoMap, roughness: 0.5, metalness: 0.4 }),
+    }, {
+      name: 'LOD0_Beacon_Amber', tags: { lod: 'lod0' },
+      geometry: new THREE.BoxGeometry(0.1, 0.1, 0.1).translate(0, 0.35, 0),
+      material: beacon,
     }],
   };
   const scene = new THREE.Scene();
   const set = createFoundrySet(scene, {
     renderer: {}, loadPart: async () => record, requireAuthoredProps: true, gpu: { tier: 'integrated' },
+    loadDeckTexture: async path => texture(path),
   });
   await set.ready;
   const steel = set.root.getObjectByName('Foundry static props');
   assert.equal(steel.material.isMeshLambertMaterial, true);
   assert.ok(steel.geometry.attributes.normal && steel.geometry.attributes.color);
   assert.equal(set.lightBakeStats.source, 'shipped');
-  const cargo = set.root.getObjectByName('Foundry cargo');
+  const line = set.root.children.filter(mesh => mesh.name === 'Foundry cargo');
+  const cargo = line.find(mesh => mesh.material.map === map);
   assert.ok(cargo?.isInstancedMesh && cargo.geometry.attributes.uv);
   assert.equal(cargo.material.isMeshLambertMaterial, true, 'the cheaper tier still draws Lambert');
   assert.equal(cargo.material.map, map, 'the base texture survives the demotion');
+  const lamp = line.find(mesh => mesh.material.emissive.r > 0)?.material;
+  assert.ok(lamp && lamp.emissive.equals(beacon.emissive), 'the moving pod keeps its amber lens');
+  assert.ok(lamp.emissiveIntensity > 0 && lamp.emissiveIntensity < 1);
+  assert.equal(beacon.emissiveIntensity, 2, 'the room leaves the shared source alone');
+  const colors = steel.geometry.attributes.color;
+  const lens = colors.array.findIndex(value => value < 0) / 3;
+  assert.ok(lens >= 0 && Number.isInteger(lens));
+  const radiance = new THREE.Color().fromBufferAttribute(colors, lens).multiplyScalar(-1);
+  const moving = lamp.emissive.clone().multiplyScalar(lamp.emissiveIntensity);
+  assert.ok(['r', 'g', 'b'].every(k => Math.abs(radiance[k] - moving[k]) < 1e-6),
+    'the packed lens and its moving counterpart carry the same light');
+  assert.ok(colors.array.includes(1), 'the hull remains ordinary paint');
+  for (const mesh of [steel, cargo]) {
+    const shader = { ...THREE.ShaderLib.lambert, uniforms: {} };
+    mesh.material.onBeforeCompile(shader);
+    const fill = shader.uniforms.foundryStructureFill.value;
+    assert.ok(fill > 0 && fill < FOUNDRY_STRUCTURE_FILL, 'the aisles sit below the machinery');
+    assert.equal(!!shader.uniforms.foundrySteel.value, mesh === steel, 'the projected trim stays off the moving belt');
+    assert.equal(shader.fragmentShader.match(/textureGrad\(foundrySteel,/g)?.length ?? 0, mesh === steel ? 1 : 0);
+  }
   set.dispose();
   assert.equal(scene.children.length, 0);
 });

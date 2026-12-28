@@ -167,11 +167,91 @@ export const steelSheetAlbedo = /* glsl */`
   diffuseColor.rgb = mix(diffuseColor.rgb * ${ROLLED}, foundryTexel * foundryTrim.y, foundryTrim.x);
 `;
 
-/** The same rolled plate for the hall's props and roof, which wear no islands. */
-export const rolledSteelAlbedo = /* glsl */`
-  const vec4 foundryRolledRect = ${vec(insetRect(ISLANDS[0]))};
-  vec3 foundryTexel = ${texel('foundrySteelUv', 'foundryRolledRect')};
-  diffuseColor.rgb *= ${ROLLED};
+// Decimated rack corners share a bevel normal across three faces. On the
+// tall posts even the side normals point mostly up, collapsing an entire
+// wall to one scanline of an XZ projection. The source still has separate
+// UV seams. Keep those hard edges in the room without changing the kit.
+export function fitFoundryRack(model) {
+  for (const mesh of model.children) {
+    const { material, geometry } = mesh;
+    const { position, uv, color } = geometry.attributes;
+    if (!geometry.index || !uv || color || material.emissive?.getHex()) continue;
+    const view = new THREE.BufferGeometry().setIndex(geometry.index).setAttribute('position', position);
+    view.computeVertexNormals();
+    // The decimator leaves a minute slope on flat plates. Give the two
+    // halves the same light response and keep their normals compressible.
+    const normal = view.attributes.normal;
+    for (let i = 0; i < normal.count; i++) {
+      if (Math.abs(normal.getX(i)) > 0.998) normal.setXYZ(i, Math.sign(normal.getX(i)), 0, 0);
+      else if (Math.abs(normal.getY(i)) > 0.998) normal.setXYZ(i, 0, Math.sign(normal.getY(i)), 0);
+      else if (Math.abs(normal.getZ(i)) > 0.998) normal.setXYZ(i, 0, 0, Math.sign(normal.getZ(i)));
+    }
+    mesh.geometry = view;
+    const post = material.name === 'Material_Warning';
+    if (!post && !material.name.startsWith('Material_Hull_')) continue;
+
+    // Fit whole isolated quads only. Bevels and joined details keep the
+    // ordinary steel projection, including when a later LOD changes topology.
+    const indices = geometry.index.array;
+    const uses = new Uint32Array(position.count);
+    for (const id of indices) uses[id]++;
+    const paint = new THREE.BufferAttribute(new Float32Array(position.count * 3), 3);
+    for (let i = 0; i < position.count; i++) material.color.toArray(paint.array, 3 * i);
+    const bounds = new THREE.Box2(), point = new THREE.Vector2(), ids = new Set();
+    for (let i = 0; i + 5 < indices.length; i += 3) {
+      ids.clear();
+      for (let j = i; j < i + 6; j++) ids.add(indices[j]);
+      if (ids.size !== 4) continue;
+      let references = 0;
+      bounds.makeEmpty();
+      for (const id of ids) {
+        references += uses[id];
+        bounds.expandByPoint(point.fromBufferAttribute(uv, id));
+      }
+      const { min, max } = bounds;
+      if (references !== 6 || max.x === min.x || max.y === min.y) continue;
+      const lid = Math.abs(view.attributes.normal.getY(indices[i])) > 0.9;
+      for (const id of ids) {
+        const u = (uv.getX(id) - min.x) / (max.x - min.x);
+        const down = (uv.getY(id) - min.y) / (max.y - min.y);
+        const [s, t] = post
+          ? steelSheetUv(STEEL.flange, down, 0.25 + 0.27 * u)
+          : steelSheetUv(STEEL.shutter, u, lid ? 0.26 + 0.28 * down : 0.55 * down);
+        // No extra attribute on the merged hall. Paint is below 1, lenses
+        // are negative, so store half-texel coordinates above the paint.
+        paint.setXY(id, 2 + Math.round(s * 4096) + material.color.r, 2 + Math.round(t * 4096) + material.color.g);
+      }
+      i += 3;
+    }
+    view.setAttribute('color', paint);
+    mesh.material = { color: new THREE.Color(1, 1, 1) };
+  }
+}
+
+// One worn return per shelf. Decode fitted paint before interpolation.
+// The whole hall fits inside 64 rail lengths on either side of the origin.
+export const freightSteelVertex = /* glsl */`
+  foundrySteelUv = foundrySteelUv * vec2(${f(ROLLED_STEEL_PERIOD_WU / 46)}, ${f(ROLLED_STEEL_PERIOD_WU / 14.75)})
+    + vec2(0.0, ${f(24.5 / 14.75)});
+  #ifdef USE_COLOR
+    if (vColor.r >= 2.0) {
+      foundrySteelUv = vec2(65.0, 0.0) + (floor(vColor.rg) - 2.0) / 4096.0;
+      vColor.rg = fract(vColor.rg);
+    }
+  #endif
+`;
+
+export const freightSteelAlbedo = /* glsl */`
+  const vec4 freightRail = ${vec(insetRect(ISLANDS[STEEL.rail]))};
+  bool fitted = foundrySteelUv.x > 64.0;
+  vec4 freightRect = fitted ? vec4(0.0, 0.0, 1.0, 1.0) : freightRail;
+  vec3 rail = ${texel('foundrySteelUv', 'freightRect')};
+  // The median steel texel is 0.045 linear. Keep the paint dark, letting
+  // scoured edges show some bare metal even on black enamel.
+  // The shutter occupies the lighter, right half of the sheet.
+  diffuseColor.rgb = foundrySteelUv.x > 65.5
+    ? diffuseColor.rgb * 0.18 + rail * (6.1 * diffuseColor.rgb + 0.09)
+    : diffuseColor.rgb * 0.52 + rail * (5.0 * diffuseColor.rgb + 0.22);
 `;
 
 /**
