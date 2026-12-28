@@ -71,10 +71,7 @@ import { indexedWorldRecordEntity } from '../world/livingWorldViews.js';
 import { RESTORED_ROCK_LIFE_BASE } from '../core/runIdentity.js';
 import { dropAsteroidFieldStableKeys } from '../world/asteroidField.js';
 import { stableEntityKeyOf, legacyStableEntityKeyOf } from '../core/stableEntityIdentity.js';
-import {
-  createCatalogStationRestore, restoredCatalogStation,
-  isRestoredCatalogStation, bindRestoredCatalogStation,
-} from './catalogStationRestore.js';
+import { createCatalogStationRestore, restoredCatalogStation, isRestoredCatalogStation, bindRestoredCatalogStation, stampCatalogWitness, hasCatalogWitness } from './catalogStationRestore.js';
 import {
   buildNewGamePlusCandidate,
   buildNewGamePlusOverlay,
@@ -5066,7 +5063,7 @@ export const save = {
         for (const e of state.entityList) {
           if (!e || e.id === state.playerId || e.isPlayer) continue;
           if (isRestoredCatalogStation(state, e)) continue;
-          const persistent = (e.flags && e.flags.persistent) || (e.data && e.data.persistent);
+          const persistent = (e.flags && e.flags.persistent) || (e.data && e.data.persistent) || hasCatalogWitness(e);
           const recordId = e.data && e.data.worldRecordId;
           const stableKey = stableEntityKeyOf(e);
           // The saved row is the truth for anything the player could have moved, damaged or
@@ -5098,6 +5095,11 @@ export const save = {
       const restoredStation = restoredCatalogStation(state, saved);
       if (restoredStation) {
         this._stampSavedRuntimeKeys?.(restoredStation, saved);
+        // The restore stamp is load scaffolding: the saved row wins for the flag too.
+        if (!restoredStation.flags || typeof restoredStation.flags !== 'object') restoredStation.flags = {};
+        if (saved.flags?.persistent === true) restoredStation.flags.persistent = true;
+        else if (saved.flags?.persistent === false) restoredStation.flags.persistent = false;
+        else delete restoredStation.flags.persistent; stampCatalogWitness(restoredStation);
         if (entityIdRemap && saved.id != null) entityIdRemap.set(String(saved.id), restoredStation.id);
         continue;
       }

@@ -77,7 +77,7 @@ import {
   orrinWitnessRecordId,
   orrinWitnessSource,
 } from '../data/orrinWitnessCase.js';
-import { spawnRestoredCatalogStation } from '../save/catalogStationRestore.js';
+import { spawnRestoredCatalogStation, hasCatalogWitness } from '../save/catalogStationRestore.js';
 import { effectiveSectorFor } from './sectorSim.js';   // V2 §33 — live (drifted) hazard for spawn sizing
 import { regionalEcologyReadout, regionalResourceYieldMultiplier } from './regionalEcology.js';
 import { isPlayerWanted } from './heat.js';            // WANTED threshold is heat-owned — never restate it
@@ -3002,7 +3002,7 @@ export const world = {
     if (!e) return true;
     if (e.id === state.playerId) return true;
     if (e.isPlayer) return true;
-    if (e.flags && (e.flags.persistent || e.flags.missionPinned)) return true;
+    if ((e.flags && (e.flags.persistent || e.flags.missionPinned)) || hasCatalogWitness(e)) return true;
     // missionTag is the live mission spawn marker (missions.js); treat as pinned identity.
     if (e.data && (e.data.persistent || e.data.missionPinned || e.data.missionId || e.data.missionTag)) return true;
     return false;

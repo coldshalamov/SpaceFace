@@ -11,6 +11,7 @@ import {
   createCatalogStationRestore, spawnRestoredCatalogStation, restoredCatalogStation,
   isRestoredCatalogStation, restoredCatalogStationAnchor,
 } from '../src/save/catalogStationRestore.js';
+import { hasCatalogWitness } from '../src/save/catalogStationRestore.js';
 
 const sectorId = 'sector_ceres_belt', stationId = 'station_ceres';
 const anchor = { x: -13388, z: 8812 };
@@ -48,6 +49,22 @@ test('catalog materialization and the persistent pass share the complete saved s
   assert.equal(f.state.entities.get(carried.id), carried, 'generic stale clear cannot remove the adopted life');
   assert.equal(remap.get('603'), carried.id);
   assert.equal(f.state.entityList.filter(e => e.alive && e.data?.stationId === stationId).length, 1);
+});
+
+test('a saved catalog station without the persistent flag does not gain it on restore', t => {
+  // Straight-play catalog stations carry no persistent flag; the restore stamp is
+  // scaffolding for the load itself and must not leak into the restored state.
+  const row = station();
+  delete row.flags.persistent;
+  const f = fixture(t, [row]);
+  const carried = spawnRestoredCatalogStation(f.state, f.helpers, stationId, sectorId, anchor);
+  assert.equal(carried.flags.persistent, true, 'restore scaffolding marks the envelope witness');
+  save._spawnPersistentEntities.call(f.saver, [row], new Map());
+  assert.equal(f.state.entities.get(carried.id), carried);
+  assert.equal(carried.flags.persistent, undefined, 'saved row wins: no invented persistent flag');
+  assert.equal(hasCatalogWitness(carried), true, 'retention binds to the witness stamp, not the flag');
+  assert.equal(Reflect.ownKeys(carried).includes('_catalogWitnessGeneration'), true);
+  assert.equal(Object.getOwnPropertyDescriptor(carried, '_catalogWitnessGeneration').enumerable, false);
 });
 
 test('identical saved aliases remap to one station, but conflicting snapshots fail closed', t => {

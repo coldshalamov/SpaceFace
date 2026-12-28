@@ -97,6 +97,27 @@ function liveCarrier(state, entry) {
     && stationKey(entity) === stationKey(entry.saved) ? entity : null;
 }
 
+// A restored catalog station must survive residency demotion so a later sector
+// return rebinds the envelope witness instead of minting a fresh catalog body.
+// Straight-play catalog stations need no such retention. The durable flag that
+// used to carry this (flags.persistent) is restore scaffolding: the saved row
+// wins for it at adoption, so retention binds to this non-enumerable witness
+// stamp instead — invisible to snapshots and saves, like the activity stamp.
+const WITNESS_KEY = '_catalogWitnessGeneration';
+
+export function stampCatalogWitness(entity) {
+  const generation = occupantGenerationOf(entity);
+  if (!entity || generation == null) return;
+  Object.defineProperty(entity, WITNESS_KEY, {
+    value: generation, writable: true, configurable: true, enumerable: false,
+  });
+}
+
+export function hasCatalogWitness(entity) {
+  return !!entity && entity[WITNESS_KEY] != null
+    && entity[WITNESS_KEY] === occupantGenerationOf(entity);
+}
+
 export function restoredCatalogStation(state, saved) {
   return liveCarrier(state, state.restoreEnvelopeStations?.get(stationKey(saved)));
 }
@@ -130,7 +151,7 @@ export function spawnRestoredCatalogStation(state, helpers, stationId, sectorId,
     // Residency deliberately retains persistent actors when their sector demotes. Returning
     // later must bind the existing station into the new bag, not mint a second catalog body.
     const residents = (state.entityList || []).filter(entity =>
-      stationKey(entity) === stationId && entity.flags?.persistent === true
+      stationKey(entity) === stationId && (entity.flags?.persistent === true || hasCatalogWitness(entity))
       && occupantGenerationOf(entity) != null && state.entities?.get(entity.id) === entity);
     if (residents.length > 1) throw new Error('ambiguous_live_catalog_station:' + stationId);
     return residents[0] || null;
@@ -159,6 +180,7 @@ export function spawnRestoredCatalogStation(state, helpers, stationId, sectorId,
   // A caller without a finite slot keeps the entry's authored/saved rest instead of throwing.
   if (Number.isFinite(anchor?.x) && Number.isFinite(anchor?.z)) entry.anchor = { x: anchor.x, z: anchor.z };
   bindRestoredCatalogStation(state, entry.saved, entity);
+  stampCatalogWitness(entity);
   if (entry.saved.id != null) state.sessionEntityIdRemap?.set(String(entry.saved.id), entity.id);
   return entity;
 }
