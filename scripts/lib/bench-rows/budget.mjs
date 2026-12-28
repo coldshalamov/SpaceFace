@@ -92,10 +92,10 @@ export async function collect({ argv, scene, host, profiler, profile, state }) {
   // Thinks come from the AI owners' stats; hits ride the bus. Allocation windows start from a
   // full collection, and negative windows (which saw another collection) are dropped.
   const budget = { thinks: 0, hits: 0, windows: [], h0: 0, measuring: false, walks0: 0 };
-  const packStep = AICoreBrain.prototype.step;
+  const packPlan = AICoreBrain.prototype.planFighters; // the game calls this; step() is only a wrapper round it
   const mindStep = EnemyMindRuntime.prototype.step;
-  AICoreBrain.prototype.step = function budgetPackStep(...a) {
-    const r = packStep.apply(this, a);
+  AICoreBrain.prototype.planFighters = function budgetPackPlan(...a) {
+    const r = packPlan.apply(this, a);
     if (budget.measuring && this.lastStats) budget.thinks += this.lastStats.thinks | 0;
     return r;
   };
@@ -153,7 +153,7 @@ export async function collect({ argv, scene, host, profiler, profile, state }) {
     },
     dispose() {
       trace?.dispose();
-      AICoreBrain.prototype.step = packStep;
+      AICoreBrain.prototype.planFighters = packPlan;
       EnemyMindRuntime.prototype.step = mindStep;
       offHit();
     },
