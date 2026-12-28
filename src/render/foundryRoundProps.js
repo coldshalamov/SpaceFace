@@ -67,10 +67,9 @@ function cut(parts, tint, bottom, top, y0, y1, segments, faceScale = .107) {
 // including the safety band. Leave no second wall under the crimp.
 function pressureHead() {
   const half = [], sides = 16;
-  let radius = .619, height = 0;
+  let radius = .64, height = .445;
   function band(tint, r, y, foot, edge) {
-    // Keep the wrap on the red shell and the warning bands. Only the
-    // upright inside and outside walls of the bung need a separate strip.
+    // The upright walls of the bung need a separate strip.
     const socket = height > .65 && Math.abs(y - height) > Math.abs(r - radius);
     const { position, color, uv } = (socket ? cut : rawBand)(half, tint, radius, r, height, y, sides).attributes;
     for (let i = 0; i < position.count; i++) {
@@ -83,25 +82,22 @@ function pressureHead() {
       // Continuous scuffed stock across the dish and into the socket.
       if (socket) continue;
       if (height > .65) uv.setXY(i, .45 + x * .14, .25 + z * .14);
-      else uv.setXY(i, (i % (sides + 1)) / sides, .17 + h * .24);
+      else uv.setXY(i, (i % (sides + 1)) / sides, .19 + (h - .445) * .42);
     }
     radius = r;
     height = y;
   }
-  band(OXIDE, .619, .297, 1.13, .57);
-  band(OCHRE, .634, .371, .76, 1.08);
-  band(LACQUER, .64, .445, .94, .42);
-  band(IRON, .678, .479, .36, 1);
-  band(WEAR, .678, .526, .65, 1.13);
-  band(IRON, .638, .568, 1, .35);
-  band(LACQUER, .567, .666, .47, 1.06);
-  band(WEAR, .524, .702, .71, 1.14);
+  band(SOCKET, .678, .479, .36, 1);
+  band(IRON, .678, .545, .52, 1.75);
+  band(OXIDE, .567, .666, .16, .81);
+  band(WEAR, .524, .702, .37, .72);
   band(IRON, .482, .679, 1, .3);
   band(OXIDE, .292, .709, .97, .39);
   band(IRON, .253, .806, .29, 1.24);
   band(WEAR, .211, .815, .96, .64);
   band(IRON, .186, .744, .77, .16);
-  band(IRON, 0, .741, .15, .23);
+  half.push(fitting(new THREE.CircleGeometry(.186, sides), SOCKET, .4, .19, .1, .1)
+    .rotateX(-Math.PI / 2).translate(0, .744, 0));
   return half;
 }
 
@@ -118,13 +114,24 @@ function drumHardware() {
       if (i > 1) indices.push(start, start + i - 1, start + i);
     }
   }
+  // The black and amber cuts share a diagonal on each flat. Keep them
+  // flush so the stripe survives distance and a missing texture alike.
+  for (let i = 0; i < 16; i++) {
+    function point(t, r, y) {
+      const a = i * Math.PI / 8, b = a + Math.PI / 8;
+      return [r * ((1-t)*Math.sin(a) + t*Math.sin(b)), y, r * ((1-t)*Math.cos(a) + t*Math.cos(b))];
+    }
+    const lo = t => point(t, .619, .323), hi = t => point(t, .64, .445);
+    face([lo(0), lo(.27), hi(.73), hi(0)], i % 2 ? OCHRE : SOCKET, [.87, .91, .51, .44]);
+    face([lo(.27), lo(1), hi(1), hi(.73)], i % 2 ? SOCKET : OCHRE, [.91, .87, .44, .51]);
+  }
   for (let i = 0; i < 4; i++) {
     const a = (i + .5) * Math.PI / 2;
     const rail = x => [[.41, .618], [.47, .708], [.54, .708], [.61, .588]].map(([y, z]) =>
       [x * Math.cos(a) + z * Math.sin(a), y, z * Math.cos(a) - x * Math.sin(a)]);
     const l = rail(-.076), r = rail(.076);
     face([l[0], r[0], r[1], l[1]], IRON, [.18, .18, 1, 1]);
-    face([l[1], r[1], r[2], l[2]], i % 2 ? BURNISHED : OCHRE, [.85, 1.13, 1, .81]);
+    face([l[1], r[1], r[2], l[2]], i % 2 ? BURNISHED : WEAR, [.55, .81, .72, .48]);
     face([l[2], r[2], r[3], l[3]], IRON, [1, 1, .16, .16]);
     face(l, IRON, [.24, 1, 1, .21]);
     face(r.reverse(), IRON, [.21, 1, 1, .24]);
@@ -132,28 +139,38 @@ function drumHardware() {
   // Two raised halves leave a real key slot below the protective rim.
   for (const s of [-1, 1]) {
     const crown = [], base = [], light = [];
-    for (let i = 0; i < 7; i++) {
-      const a = (i - 3) * .45, x = s * Math.cos(a), z = -s * Math.sin(a);
+    for (let i = 0; i < 5; i++) {
+      const a = (i - 2) * .675, x = s * Math.cos(a), z = -s * Math.sin(a);
       crown.push([x * .163, .791, z * .163]);
       base.push([x * .177, .738, z * .177]);
       light.push(.76 + .39 * Math.cos(a));
     }
     face(crown, OCHRE, light, true);
-    for (let i = 0; i < 7; ++i) {
-      const j = (i + 1) % 7;
-      face([base[i], base[j], crown[j], crown[i]], i === 6 ? IRON : BRASS, [.2, .2, 1, 1]);
+    for (let i = 0; i < crown.length; ++i) {
+      const j = (i + 1) % crown.length;
+      face([base[i], base[j], crown[j], crown[i]], j === 0 ? IRON : BRASS, [.2, .2, 1, 1]);
     }
   }
   // Fold the warning diamond over the two facets meeting on the spine.
   const mark = (x, y, lift) => [x, y, .619 + lift - Math.abs(x) * Math.tan(Math.PI / 16)];
-  for (const [w, lift, tint] of [[.234, .003, IRON], [.208, .007, OCHRE]]) {
+  for (const [w, lift, tint] of [[.237, .004, SOCKET], [.209, .009, [2.75, 1.65, .36]]]) {
     const bottom = mark(0, -w, lift), top = mark(0, w, lift);
     face([bottom, mark(w, 0, lift), top], tint, [.84, 1, 1]);
     face([bottom, top, mark(-w, 0, lift)], tint, [.84, 1, .91]);
   }
-  for (const [lo, hi] of [[-.131, -.068], [-.038, .121]]) {
-    face([mark(-.032, lo, .016), mark(.032, lo, .016), mark(.032, hi, .016), mark(-.032, hi, .016)],
-      IRON, [.17, .17, .24, .24]);
+  // A split flame stencil follows the crease instead of sinking through it.
+  for (const side of [-1, 1]) {
+    const flame = [[0,-.109],[.071,-.076],[.103,-.017],[.081,side > 0 ? .061 : .034],[.033,.018],[.047,.085],[0,.145]];
+    if (side < 0) flame.reverse();
+    const points = flame.map(([x,y]) => mark(side*x, y, .016));
+    const center = mark(0, -.024, .016);
+    const start = positions.length / 3;
+    for (const [i, p] of [center, ...points].entries()) {
+      positions.push(...p);
+      colors.push(.012, .016, .019);
+      uv.push(.45 + .3*p[0], .25 + .3*p[1]);
+      if (i > 1) indices.push(start, start + i - 1, start + i);
+    }
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -165,7 +182,17 @@ function drumHardware() {
 }
 
 function pressureDrum() {
-  const half = mergeCompatibleGeometries([...pressureHead(), drumHardware()]);
+  // Wrap the battered lower row twice. The riveted plates sit behind the
+  // placards and their three inspection cuts stay clear of the stencil.
+  const shell = new THREE.CylinderGeometry(.619, .619, .646, 8, 1, true, -Math.PI/2, Math.PI);
+  fitting(shell, OXIDE, 0, 1 - 442/512, 1, 122/512);
+  const { color } = shell.attributes;
+  const wear = [.38, .63, .69, .97, .71, .85, .6, .52, .38];
+  for (let i = 0; i < color.count; ++i) {
+    const k = wear[i % 9];
+    color.setXYZ(i, k * OXIDE[0], k * OXIDE[1], k * OXIDE[2]);
+  }
+  const half = mergeCompatibleGeometries([shell, ...pressureHead(), drumHardware()]);
   return mergeCompatibleGeometries([half, half.clone().rotateX(Math.PI)]).rotateX(-Math.PI / 2);
 }
 
