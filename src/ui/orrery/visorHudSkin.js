@@ -143,12 +143,12 @@ ${S} #hud .sf-rightdock.is-ship-under:is(:hover,:focus-within) :is(.sf-flight-ch
 @media (max-height:${HUD_COMPACT_MAX_HEIGHT}px), (max-width:959px) {
   ${S} #hud .sf-rightdock .sf-overview,
   ${S} #hud .sf-flight-chart__footer { display:none !important; }
-  ${S} #hud .sf-radar-wrap--chart .sf-flight-chart__plate { clip-path:circle(49%) !important; filter:none; }
+  ${S} #hud .sf-radar-wrap--chart .sf-flight-chart__plate { filter:none; }
   :root:not([data-sf-mobile-flight="1"]) ${S} #hud[data-hud-cluster="visor"] .orr-hud-cluster {
     left:calc(10px + var(--sf-safe-left,0px)); bottom:calc(10px + var(--sf-safe-bottom,0px));
   }
   :root:not([data-sf-mobile-flight="1"]) ${S} #hud[data-hud-cluster="visor"] .sf-rightdock:has(.sf-radar-wrap--chart) {
-    --visor-chart-width:clamp(84px,24vh,112px); --visor-chart-height:var(--visor-chart-width);
+    --visor-chart-width:min(30vw, 36vh); --visor-chart-height:clamp(84px,21vh,124px);
     right:calc(10px + var(--sf-safe-right,0px)); bottom:calc(10px + var(--sf-safe-bottom,0px));
   }
   :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-rightdock .sf-target {

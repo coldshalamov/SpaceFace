@@ -3,7 +3,7 @@
 //     read from src/data/enemyJobs.js; kinds the table does not list classify from their own data
 //   - labels fit whole or become a role word, never clipped, never an ellipsis
 //   - breathing range (tightens in fight, eases wider with speed, tactical/survey toggle in both modes)
-//   - live gun range and Line reach rings
+//   - live gun range and Line reach calculations
 //   - human m/km units only (no 'u')
 //   - collision-free label solver (drops lower-priority label instead of overlapping)
 //   - chamfered rim intersection for off-edge pins & objective bearing notch
@@ -138,10 +138,10 @@ test('minimap breathing range tightens in fight, widens with speed, and toggles 
   assert.ok(advFightFast > advFightSlow, 'fight range still breathes wider with speed');
   assert.ok(advSurvey > advCalmFast, 'survey toggle widens past standard range');
 
-  // A fight is read at the ship's own gun range: the gun ring lands just inside the scope ring.
+  // Approaching threats and cover stay visible beyond gun range.
   for (const gunRange of [420, 650]) {
     const fight = resolveMinimapTargetRange(advState, { attention: 'fight', speed: 0, gunRange });
-    assert.ok(gunRange / fight > 0.85 && gunRange / fight <= 1, `gun ring sits near the scope edge (gun ${gunRange}, range ${fight})`);
+    assert.ok(fight >= gunRange * 1.5 && fight < advCalmSlow, `approach space beyond ${gunRange} m guns at ${fight} m`);
   }
 
   const swarmState = { ui: { radarRange: 4000 }, run: { kind: 'survival', ruleset: 'swarm', phase: 'active' } };
@@ -149,8 +149,7 @@ test('minimap breathing range tightens in fight, widens with speed, and toggles 
   const swarmFast = resolveMinimapTargetRange(swarmState, { attention: 'fight', expanded: false, speed: 180, maxSpeed: 180, gunRange: 420 });
   const swarmSurvey = resolveMinimapTargetRange(swarmState, { attention: 'fight', expanded: true, speed: 0, maxSpeed: 180 });
 
-  // Swarm is always a fight: its tactical range is the gun range, so a 420 m gun reads under 600 m.
-  assert.ok(swarmTactical <= 600, `Swarm tactical follows the gun range (${swarmTactical})`);
+  assert.ok(swarmTactical >= 630 && swarmTactical < swarmSurvey, `Swarm keeps cover beyond gun range (${swarmTactical})`);
   assert.ok(swarmFast > swarmTactical, 'Swarm range eases wider with speed');
   assert.ok(swarmSurvey >= swarmTactical * 1.8, 'Swarm survey toggle expands cleanly');
 });
@@ -282,7 +281,7 @@ test('flightMinimap caches static and room offscreen layers across steady draws 
   mm.paint({ ...basePayload, nowMs: 1100, player: { ...basePayload.player, pos: { x: 40, z: 25 } } });
   let stats = mm.getStats();
   assert.equal(stats.drawCalls, 3);
-  assert.equal(stats.staticRebuilds, 1, 'static frame+rings layer stays cached across consecutive 20 Hz draws');
+  assert.equal(stats.staticRebuilds, 1, 'static map labels stays cached across consecutive 20 Hz draws');
   assert.equal(stats.roomRebuilds, 1, 'oversized scrolling room cache avoids rebuilding during normal flight drift');
 
   // Changing range rebuilds static & room layers once

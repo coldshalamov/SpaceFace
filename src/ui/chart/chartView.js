@@ -127,6 +127,9 @@ function defaultCreateCanvas() {
 
 export class ChartView {
   constructor(options = {}) {
+    // Flight already paints the real rocks. The sector disc and representative
+    // rock scatter belong to the atlas, where individual bodies are unresolved.
+    this._flight = !!options.flight;
     this._createCanvas = options.createCanvas || defaultCreateCanvas();
     this._tiles = new Map(); // key -> {canvas, band, tx, tz}
     this._groundCache = null;
@@ -436,7 +439,7 @@ export class ChartView {
     const bothCharted = (a, b) => charted(a) && charted(b);
 
     // Sector basins: the holder's hue pools behind its disc, rim lit.
-    for (const f of byKind('sector')) {
+    if (!this._flight) for (const f of byKind('sector')) {
       const p = project(f.x, f.z);
       const r = Math.max(0, (Number(f.radius) || 0) * scale);
       if (!(r > 1)) continue;
@@ -465,7 +468,7 @@ export class ChartView {
 
     // Rock fields as scattered rock shapes (mid band upward).
     if (band !== 'system') {
-      for (const f of byKind('rockfield')) {
+      if (!this._flight) for (const f of byKind('rockfield')) {
         if (!charted(f)) continue;
         for (const rock of scatterRockfieldPoints(f)) {
           const p = project(rock.x, rock.z);
@@ -573,7 +576,7 @@ export class ChartView {
     }
 
     // Individual rocks, baked at the local band (they are the local terrain).
-    if (band === 'local') {
+    if (!this._flight && band === 'local') {
       for (const f of byKind('rock')) {
         const p = project(f.x, f.z);
         const rr = clampNumber(Math.max(1.4, (Number(f.radius) || 0) * scale), 1.4, 90);

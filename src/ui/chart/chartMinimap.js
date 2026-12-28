@@ -119,7 +119,22 @@ import { chartContactRead, radarBoardBlind, nebulaVeilActive, nebulaVeilBand, VE
 import { MAP_FOCUS, openGalaxyMap } from '../mapAuthority.js';
 import { contextUiAllowed } from '../../data/inputContexts.js';
 import { BINDINGS, gamepadGlyphForAction, getPromptDevice } from '../bindings.js';
-import { lineReachForEntity } from '../line/model.js';
+import { hullPosterUrl } from '../hullPosters.js';
+import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
+
+// One small, offline top projection per place. Columns match tools/art/minimap-places.mjs.
+const PLACE_COLUMN = new Map([
+  'place_station_trade_hub', 'place_station_military', 'place_station_blackmarket',
+  'place_station_fab', 'place_station_mining', 'place_station_refinery',
+  'place_station_research', 'place_gate_jump_ring',
+].map((id, i) => [id, i]));
+function loadSurveyArt(url) {
+  if (!url || typeof Image !== 'function') return null;
+  const image = new Image();
+  image.decoding = 'async';
+  image.src = url;
+  return image;
+}
 
 const TAU = Math.PI * 2;
 export const COLOR_WALL_STROKE = 'rgba(196, 236, 248, 0.90)';
@@ -229,8 +244,7 @@ const COUNT_SEATS = Object.freeze([
   { side: 1, px: -7, rows: -1 }, { side: -1, px: -7, rows: -1 },
   { side: 1, px: 7, rows: 1 }, { side: -1, px: 7, rows: 1 },
 ]);
-// Sensor ping: a thin ring leaves the ship every PING_PERIOD_MS, crosses the scope in the first
-// PING_TRAVEL_FRAC of the period, then rests. Contacts brighten as it passes and settle back.
+// Stagger contact highlights by distance without painting a sweep over the map.
 export const PING_PERIOD_MS = 3800;
 const PING_TRAVEL_FRAC = 0.62;
 const PING_DECAY_MS = 760;
@@ -247,8 +261,6 @@ const VELOCITY_MIN_SPEED = 8;
 const COLOR_FRAME_INK = '#d6ecf2';
 const COLOR_ICE = '#a9edf4';
 const COLOR_COURSE = TACTICAL_MAP_PALETTE.objective;
-const COLOR_GUN_RING = 'rgba(246, 206, 122, 0.36)';
-const COLOR_LINE_RING = 'rgba(154, 236, 248, 0.42)';
 
 // The lock colour key is available on demand from Survey, off the contact layer.
 export const MINIMAP_SIGIL_LEGEND = Object.freeze([
@@ -485,7 +497,7 @@ function hexToRgb(hex) {
   return hit;
 }
 
-function drawPlayerShip(ctx, x, y, screenAngle, velX, velY, size = 1) {
+function drawPlayerShip(ctx, x, y, screenAngle, velX, velY, size, hull) {
   // Subtle player velocity leader when drifting/flying
   const vLen = Math.hypot(velX, velY);
   if (vLen > 4) {
@@ -506,6 +518,19 @@ function drawPlayerShip(ctx, x, y, screenAngle, velX, velY, size = 1) {
   ctx.translate(x, y);
   ctx.rotate(screenAngle);
   ctx.scale(size, size);
+  if (hull?.naturalWidth) {
+    // HUD hulls face left. The nose light remains unambiguous on round ships.
+    ctx.rotate(Math.PI / 2);
+    const k = 23 / Math.max(hull.naturalWidth, hull.naturalHeight);
+    const w = hull.naturalWidth * k, h = hull.naturalHeight * k;
+    ctx.drawImage(hull, -w / 2, -h / 2, w, h);
+    ctx.fillStyle = '#7ff5ff';
+    ctx.beginPath();
+    ctx.moveTo(-15, 0); ctx.lineTo(-11, -3); ctx.lineTo(-11, 3);
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
   ctx.lineJoin = 'round';
   ctx.beginPath();
   ctx.moveTo(0, -8.0);
@@ -721,7 +746,7 @@ const ROOM_SCROLL_PAD = 48;
 
 /**
  * Unified tactical flight minimap for both Adventure and Swarm.
- * Separate resize-only well and live map canvases + cached offscreen layers (range-keyed rings,
+ * Separate resize-only well and live map canvases + cached offscreen layers (range labels,
  * and an oversized world-anchored scrolling room cache); contacts draw at 20 Hz with zero
  * layout reads and zero per-frame DOM writes.
  */
@@ -755,7 +780,9 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
   let projection = null;
   let pickedCourses = [];
   const chartModel = new ChartWorldModel();
-  const chartView = new ChartView();
+  const chartView = new ChartView({ flight: true });
+  const places = loadSurveyArt(runtimeAssetUrl('assets/ui/renders/minimap-places.png', import.meta.url));
+  let hullId = null, hull = null;
   const chartMinimap = createChartGroundViewport({ model: chartModel, view: chartView });
   const groundStationsScratch = [];
   const groundSnapshotScratch = {
@@ -829,7 +856,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
   const textWidthMemo = new Map();
   // The one size every word on this canvas is drawn at: it renders at the HUD text floor (14 px) or more at
   // the size the chart is shown (hudCanvasTextPx). A box under RADAR_NAMES_MIN_BOX_PX wide (the phone's)
-  // shows icons and rings only: the objective's name and distance live in the mission strip there.
+  // shows shapes only: the objective's name and distance live in the mission strip there.
   let textPx = hudCanvasTextPx(1);
   let showNames = true;
   let textScaleKey = '';
@@ -986,13 +1013,9 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
   let hoverX = -999;
   let hoverY = -999;
 
-  const paintWellAndSweepSprites = () => {
+  const paintMapBackdrop = () => {
     const cut = chamferSize(width);
-    const cx = width * 0.5;
-    const cy = height * 0.5;
-    const scopeR = Math.min(width, height) * 0.43;
-
-    // 1. Resize-only sensor well + crosshair + fine dotted rings + N/E/S/W ticks (zero per-range gradients)
+    // A quiet rectangular field keeps the full width usable over bright scenery.
     if (wellCtx) {
       const g = wellCtx;
       g.clearRect(0, 0, width, height);
@@ -1000,87 +1023,10 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       defineChamferPath(g, width, height, 0.5, cut);
       g.clip();
       // A dark sensor well holds the glyph contrast over a sunlit berth.
-      const shade = g.createRadialGradient?.(cx, cy, 0, cx, cy, width * .56);
-      if (shade?.addColorStop) {
-        shade.addColorStop(0, 'rgba(5, 13, 17, .96)');
-        shade.addColorStop(.58, 'rgba(6, 15, 19, .85)');
-        shade.addColorStop(1, 'rgba(6, 15, 19, 0)');
-      }
-      g.fillStyle = shade || 'rgba(5, 13, 17, .86)';
+      g.fillStyle = 'rgba(5, 14, 21, .88)';
       g.fillRect(0, 0, width, height);
-
-      const innerGap = 15;
-      const crossOuter = Math.max(innerGap + 6, scopeR - 6);
-      g.strokeStyle = 'rgba(168, 208, 224, 0.08)';
       g.lineWidth = 1;
-      g.beginPath();
-      g.moveTo(cx, cy - crossOuter); g.lineTo(cx, cy - innerGap);
-      g.moveTo(cx, cy + innerGap); g.lineTo(cx, cy + crossOuter);
-      g.moveTo(cx - crossOuter, cy); g.lineTo(cx - innerGap, cy);
-      g.moveTo(cx + innerGap, cy); g.lineTo(cx + crossOuter, cy);
-      g.stroke();
-
-      // A compass rose, drawn just once per resize. Short breaks leave
-      // the cardinal directions clear. Only real weapon ranges use dots.
-      g.strokeStyle = 'rgba(200, 231, 221, .39)';
-      g.lineWidth = 1;
-      g.beginPath();
-      for (let i = 0; i < 4; i++) {
-        const a = TAU * i / 4;
-        g.moveTo(cx + scopeR * Math.cos(a + .12), cy + scopeR * Math.sin(a + .12));
-        g.arc(cx, cy, scopeR, a + .12, a + TAU / 4 - .12);
-      }
-      g.stroke();
-      g.strokeStyle = 'rgba(213, 239, 226, .45)';
-      g.beginPath();
-      for (let i = 0; i < 72; i++) {
-        if (i % 18 === 0) continue;
-        const a = TAU * i / 72;
-        const x = Math.cos(a), y = Math.sin(a);
-        const len = i % 6 === 0 ? 5 : 2;
-        g.moveTo(cx + x * (scopeR - 2), cy + y * (scopeR - 2));
-        g.lineTo(cx + x * (scopeR - 2 - len), cy + y * (scopeR - 2 - len));
-      }
-      g.stroke();
-
-      // Crisp N/E/S/W cardinal ticks (inward on N/S so top/bottom frame stays clear) + 45 deg ticks
-      g.strokeStyle = 'rgba(214, 236, 244, 0.52)';
-      g.lineWidth = 1.25;
-      g.beginPath();
-      for (let i = 0; i < 4; i += 1) {
-        const a = (TAU * i) / 4;
-        const vertical = i === 1 || i === 3;
-        const r0 = scopeR - 5.5;
-        const r1 = vertical ? scopeR + 0.5 : scopeR + 2.0;
-        g.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
-        g.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
-      }
-      g.stroke();
-
-      g.strokeStyle = 'rgba(176, 216, 232, 0.24)';
-      g.lineWidth = 0.9;
-      g.beginPath();
-      for (let i = 0; i < 4; i += 1) {
-        const a = (TAU * i) / 4 + Math.PI * 0.25;
-        const r0 = scopeR - 3.0;
-        const r1 = scopeR + 0.5;
-        g.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
-        g.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
-      }
-      g.stroke();
-
-      const northX = width * 0.5;
-      g.fillStyle = 'rgba(220, 240, 246, 0.84)';
-      g.font = canvasFont(520, textPx, 'read');
-      g.textAlign = 'center';
-      g.textBaseline = 'top';
-      if (showNames) g.fillText('N', northX, 4);
-      g.strokeStyle = 'rgba(169, 237, 244, 0.68)';
-      g.lineWidth = 1.1;
-      g.beginPath();
-      g.moveTo(northX - 3, 23);
-      g.lineTo(northX, 20);
-      g.lineTo(northX + 3, 23);
+      g.strokeStyle = 'rgba(158, 207, 224, .32)';
       g.stroke();
       g.restore();
     }
@@ -1115,7 +1061,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       roomCanvas.height = rh;
       roomCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
-    paintWellAndSweepSprites();
+    paintMapBackdrop();
     staticKey = '';
     roomBaseKey = '';
     chartSector = null;
@@ -1218,7 +1164,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
   observer?.observe(canvas);
 
   function paintStaticLayer({
-    cx, cy, scale, range, gunRange, lineReach, blind, cut, showRangeLabel = true,
+    range, blind, cut, showRangeLabel = true,
   }) {
     const g = staticCtx;
     if (!g) return;
@@ -1226,48 +1172,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     g.save();
     defineChamferPath(g, width, height, 0.5, cut);
     g.clip();
-    const maxR = Math.hypot(width * 0.55, height * 0.55);
-
-    // Meaningful ring 1: Gun range (warm fine dotted ring)
-    const gunR = gunRange > 0 ? gunRange * scale : 0;
-    if (gunR >= 10 && gunR <= maxR) {
-      g.save();
-      g.strokeStyle = COLOR_GUN_RING;
-      g.lineWidth = 1.05;
-      g.lineCap = 'round';
-      g.setLineDash([1.5, 4.0]);
-      g.beginPath();
-      g.arc(cx, cy, gunR, 0, TAU);
-      g.stroke();
-      g.setLineDash([]);
-      g.restore();
-    }
-
-    // Meaningful ring 2: Line reach (crisp fine cyan dotted ring + 4 intercardinal notches)
-    const lineR = lineReach > 0 ? lineReach * scale : 0;
-    if (lineR >= 8 && lineR <= maxR) {
-      g.save();
-      g.strokeStyle = COLOR_LINE_RING;
-      g.lineWidth = 1.0;
-      g.lineCap = 'round';
-      g.setLineDash([1.3, 3.6]);
-      g.beginPath();
-      g.arc(cx, cy, lineR, 0, TAU);
-      g.stroke();
-      g.setLineDash([]);
-      // Distinct 45-deg Line notches so gun ring and Line ring read apart without colour
-      g.strokeStyle = 'rgba(169, 237, 244, 0.44)';
-      g.lineWidth = 1.1;
-      g.beginPath();
-      for (const a of [Math.PI * 0.25, Math.PI * 0.75, -Math.PI * 0.75, -Math.PI * 0.25]) {
-        g.moveTo(cx + Math.cos(a) * (lineR - 2.5), cy + Math.sin(a) * (lineR - 2.5));
-        g.lineTo(cx + Math.cos(a) * (lineR + 2.5), cy + Math.sin(a) * (lineR + 2.5));
-      }
-      g.stroke();
-      g.restore();
-    }
-
-    // The pocket scope announces range instead of covering contacts with text.
+    // Small maps announce range instead of covering contacts with text.
     const rangeLabel = formatMinimapDistance(range);
     if (rangeLabel && showNames && showRangeLabel) {
       g.font = canvasFont(600, textPx, 'data');
@@ -1356,8 +1261,24 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     if (!picks.length) return;
     if (picks.length > MAX_ROCK_MARKS) picks.sort((a, b) => a.d2 - b.d2);
     const n = Math.min(picks.length, MAX_ROCK_MARKS);
-    // Monoliths (cover): outlined polygons.
     ctx.save();
+    // Keep the wider field at its real coordinates. Batch distant chips without
+    // a second, resampled copy under each of the near rock silhouettes.
+    if (n < picks.length) {
+      ctx.fillStyle = 'rgba(194, 168, 131, .86)';
+      ctx.beginPath();
+      for (let i = n; i < picks.length; i++) {
+        const p = picks[i];
+        const r = clamp(p.rock.radius * scale || 1, 1, 4);
+        ctx.moveTo(p.x - r, p.y);
+        ctx.lineTo(p.x + r * .35, p.y - r);
+        ctx.lineTo(p.x + r, p.y + r * .5);
+        ctx.lineTo(p.x - r * .5, p.y + r);
+        ctx.closePath();
+      }
+      ctx.fill();
+    }
+    // Monoliths (cover): outlined polygons.
     ctx.fillStyle = COLOR_ROCK_MONOLITH_FILL;
     ctx.strokeStyle = COLOR_ROCK_MONOLITH_STROKE;
     ctx.lineWidth = 1.1;
@@ -1368,7 +1289,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       const r = Number(p.rock.radius) || 12;
       if (!p.monolith) continue;
       any = true;
-      drawDeterministicRockPolygon(ctx, p.x, p.y, clamp(r * scale, 3.4, 13), p.rock.id, 6);
+      drawDeterministicRockPolygon(ctx, p.x, p.y, clamp(r * scale, 4.2, 16), p.rock.id, 6);
     }
     if (any) { ctx.fill(); ctx.stroke(); }
     // Throwable rocks: small bright chips.
@@ -1381,7 +1302,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       const p = picks[i];
       if (p.monolith) continue;
       any = true;
-      drawDeterministicRockPolygon(ctx, p.x, p.y, clamp((Number(p.rock.radius) || 12) * scale, 1.9, 3.6), p.rock.id, 5);
+      drawDeterministicRockPolygon(ctx, p.x, p.y, clamp((Number(p.rock.radius) || 12) * scale, 2.3, 4.2), p.rock.id, 5);
     }
     if (any) { ctx.fill(); ctx.stroke(); }
     // A rock in flight (thrown, shoved, towed) carries a tail so the throw reads.
@@ -1506,7 +1427,6 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     state = null,
     range,
     gunRange = 0,
-    lineReach = 0,
     objective = null,
     infrastructure = [],
     neutral = [],
@@ -1564,13 +1484,13 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     };
     projection = project;
 
-    // 1. Static Layer (well + rings + N + range) — quantized to displayed resolution (100m at km scale, 25m below)
+    // 1. Static Layer (blind warning and range) — quantized to displayed resolution (100m at km scale, 25m below)
     const rangeStep = range >= 1000 ? 100 : 25;
     const rangeKey = Math.max(100, Math.round(range / rangeStep) * rangeStep);
     const fight = isSwarm || fightGlassOn(state, doc?.body);
-    const nextStaticKey = `${width}|${height}|${dpr}|${rangeKey}|${Math.round(gunRange / 10)}|${Math.round(lineReach / 10)}|${blind ? 1 : 0}|${isSwarm ? 1 : 0}|${expanded ? 1 : 0}|${textPx.toFixed(2)}|${fight ? 1 : 0}`;
+    const nextStaticKey = `${width}|${height}|${dpr}|${rangeKey}|${blind ? 1 : 0}|${isSwarm ? 1 : 0}|${expanded ? 1 : 0}|${textPx.toFixed(2)}|${fight ? 1 : 0}`;
     if (nextStaticKey !== staticKey) {
-      paintStaticLayer({ cx, cy, scale, range: rangeKey, gunRange, lineReach, blind, cut, showRangeLabel: !fight });
+      paintStaticLayer({ range: rangeKey, blind, cut, showRangeLabel: !fight });
       staticKey = nextStaticKey;
       staticRebuilds += 1;
     }
@@ -1613,10 +1533,9 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     ctx.save();
     defineChamferPath(ctx, width, height, 1.5, cut);
     ctx.clip();
-    ctx.globalAlpha = .25;
     chartMinimap.draw(ctx, { pose: player, sizePx: { width, height }, spanWU: Math.min(width, height) / scale, state, pixelRatio: dpr });
     ctx.restore();
-    // The cached range rings and labels sit above the chart ground.
+    // Keep the chart at full opacity. Only the scale and sensor warning sit above it.
     if (staticCtx) {
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1756,31 +1675,9 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       }
     }
 
-    // 4. Sensor ping: one thin ring leaves the ship, crosses the scope, then the scope rests. Each
-    // contact brightens as the ring reaches it and settles back. Off under reduced motion: contacts
-    // simply update at a steady brightness.
+    // Fresh contacts brighten locally without sweeping a ring over the terrain.
     const pingMaxR = Math.hypot(width * 0.5, height * 0.5);
     const pingPhase = reducedMotion ? 0 : (((nowMs % PING_PERIOD_MS) + PING_PERIOD_MS) % PING_PERIOD_MS) / PING_PERIOD_MS;
-    if (!reducedMotion && pingPhase < PING_TRAVEL_FRAC) {
-      const t = pingPhase / PING_TRAVEL_FRAC;
-      const r = 6 + t * (pingMaxR - 6);
-      const fade = (1 - t) * (1 - t);
-      ctx.save();
-      ctx.strokeStyle = `rgba(150, 232, 246, ${(0.34 * fade + 0.04).toFixed(3)})`;
-      ctx.lineWidth = 1.1;
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, TAU);
-      ctx.stroke();
-      if (r > 14) {
-        ctx.strokeStyle = `rgba(150, 232, 246, ${(0.07 * fade).toFixed(3)})`;
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.arc(cx, cy, r - 3, 0, TAU);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-
     const sweepFreshness = (x, y) => {
       if (reducedMotion) return 0;
       const reachFrac = (Math.hypot(x - cx, y - cy) / pingMaxR) * PING_TRAVEL_FRAC;
@@ -1905,6 +1802,16 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       const at = project(entity.pos.x, entity.pos.z);
       const distW = Math.sqrt(mark.distanceSq || 0);
       if (pointInsideChamfer(at.x, at.y, width, height, 11, cut)) {
+        const column = PLACE_COLUMN.get(entity.data?.archetypeGlb);
+        if (column != null && places?.naturalWidth) {
+          const span = clamp((entity.data.dockRadius || entity.radius || 0) * 2 * scale,
+            mark.gate ? 14 : 21, 44) * markScale;
+          ctx.save();
+          ctx.translate(at.x, at.y);
+          ctx.rotate(entity.rot || 0);
+          ctx.drawImage(places, column * 64, 0, 64, 64, -span / 2, -span / 2, span, span);
+          ctx.restore();
+        }
         registerHoverable(entity, role, at.x, at.y, color, distW);
         if (!namedPort && entity !== objective?.station) namedPort = entity.data?.name || entity.name || (mark.gate ? 'Gate' : 'Station');
         if (entity.data?.services?.includes('trade')) market = true;
@@ -2146,7 +2053,12 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     const pTailPx = pSpeed >= VELOCITY_MIN_SPEED ? clamp(pSpeed * scale * 0.85, 6, 16) : 0;
     const pVelX = pTailPx ? -(pVel.x / pSpeed) * pTailPx : 0;
     const pVelY = pTailPx ? -(pVel.z / pSpeed) * pTailPx : 0;
-    drawPlayerShip(ctx, cx, cy, (Number(player.rot) || 0) - Math.PI / 2 + rotation, pVelX, pVelY, (width > 335 ? 1.1 : 0.96) * markScale);
+    const nextHull = player.data?.defId || null;
+    if (nextHull !== hullId) {
+      hullId = nextHull;
+      hull = loadSurveyArt(hullPosterUrl(hullId, 'hud'));
+    }
+    drawPlayerShip(ctx, cx, cy, (Number(player.rot) || 0) - Math.PI / 2 + rotation, pVelX, pVelY, (width > 335 ? 1.1 : 0.96) * markScale, hull);
 
     // 11. Rim pins (sized by how close they are) + Objective bearing notch
     // Off-edge infrastructure pins
@@ -2348,11 +2260,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
 
     // 13. Words ONLY where needed: Objective + one Hovered/Selected contact (min 12px, collision-solved!)
     occupiedRects.length = 0;
-    // Reserve: center player hull, top-center North mark, bottom-right range numeral, top-left blind banner
-    occupiedRects.push(
-      { x: cx - HULL_CLEAR_PX, y: cy - HULL_CLEAR_PX, w: HULL_CLEAR_PX * 2, h: HULL_CLEAR_PX * 2 },
-      { x: width * 0.5 - 16, y: 2, w: 32, h: 24 },
-    );
+    occupiedRects.push({ x: cx - HULL_CLEAR_PX, y: cy - HULL_CLEAR_PX, w: HULL_CLEAR_PX * 2, h: HULL_CLEAR_PX * 2 });
     if (showNames) occupiedRects.push({ x: width - 78, y: height - 26, w: 72, h: 22 });
     if (blind) occupiedRects.push({ x: 10, y: 6, w: 124, h: 20 });
     for (let i = 0; i < countRectN; i += 1) occupiedRects.push(countRects[i]);
@@ -2683,7 +2591,7 @@ function contactColor(entity, stance, colorblindMode) {
   return trafficColor(entity);
 }
 
-/** Live weapon or mining-beam range in world units for the minimap gun ring. */
+/** Live weapon or mining-beam range in world units for combat framing and threat priority. */
 export function gunRangeForEntity(entity) {
   const data = entity && entity.data;
   let maxRange = 0;
@@ -2714,13 +2622,11 @@ export function resolveMinimapTargetRange(state, {
   const sensorRange = state?.ui?.radarRange;
   const shipRange = Number.isFinite(sensorRange) && sensorRange > 0 ? sensorRange : 4000;
   const speedRatio = Math.max(0, Math.min(1, (Number(speed) || 0) / Math.max(80, Number(maxSpeed) || 180)));
-  // A fight is read at the ship's own gun range: the gun ring sits near the scope's edge, so the
-  // cast spreads across the instrument instead of clumping on the ship, and a Reach enemy beyond
-  // the guns still shows in the frame's wide flanks or pins to the rim.
+  // Keep approaching ships and cover beyond weapon reach in view during combat.
   const gun = Number(gunRange) > 0 ? Number(gunRange) : DEFAULT_GUN_RANGE_WU;
-  const fightRange = Math.max(340, Math.min(760, gun * 1.06));
+  const fightRange = Math.max(680, Math.min(1120, gun * 1.52));
   if (isSwarmGlass(state)) {
-    if (expanded) return Math.round(Math.min(shipRange, 1120 + speedRatio * 240));
+    if (expanded) return Math.round(Math.min(shipRange, 1800 + speedRatio * 320));
     return Math.round(Math.min(shipRange, fightRange + speedRatio * 120));
   }
   if (expanded) {
@@ -2729,8 +2635,8 @@ export function resolveMinimapTargetRange(state, {
   if (attention === 'fight') {
     return Math.round(Math.min(shipRange, fightRange + speedRatio * 160));
   }
-  const calmFloor = Math.min(shipRange, 1450);
-  const calmCeil = Math.min(shipRange, 3400);
+  const calmFloor = Math.min(shipRange, 1850);
+  const calmCeil = Math.min(shipRange, 3800);
   return Math.round(calmFloor + speedRatio * Math.max(0, calmCeil - calmFloor));
 }
 
@@ -3380,7 +3286,6 @@ export function createFlightMinimap(ctx, readGuidance = null) {
       state,
       range,
       gunRange,
-      lineReach: lineReachForEntity(state, player),
       objective,
       infrastructure: census.infrastructure,
       neutral: census.neutral,

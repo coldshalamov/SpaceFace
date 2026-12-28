@@ -280,6 +280,9 @@ test('a steady minimap tick reuses cached name sprites and composed chart bands;
 
     minimap.draw(true);
     let stats = minimap.getStats();
+    const backdrop = minimap.el.querySelector('.sf-flight-chart__plate');
+    assert.ok(backdrop && !backdrop._log.some(([op]) => op === 'arc' || op === 'fillText'),
+      'the map backdrop has no compass dial or cardinal lettering');
     assert.ok(bandBakeCalls > 0, 'the first paint draws its chart bands');
     assert.ok(stats.chartBandRefreshes >= 1, 'the first paint refreshes the chart bands');
     assert.equal(stats.captionWordLayouts, 0, 'no hover, no contact caption work');
@@ -420,7 +423,7 @@ test('crowded contact numbers never overlap: the nearest attacker seats first an
   const dom = installDom();
   try {
     const run = bootFlight();
-    run.player.data = { ...run.player.data, weapons: [{ range: 900 }] };
+    run.player.data = { ...run.player.data, weapons: [{ range: 500 }] };
     const ship = (dx, dz, ai) => run.helpers.spawnEntity({
       type: 'ship', team: 3, pos: { x: run.player.pos.x + dx, z: run.player.pos.z + dz },
       radius: 4, mass: 10, hull: 50, hullMax: 50, data: ai ? { ai } : {},
@@ -508,8 +511,8 @@ test('a boss and the selected target stay uncovered beside counted clusters, and
   const dom = installDom();
   try {
     const run = bootFlight();
-    run.player.data = { ...run.player.data, weapons: [{ range: 900 }] };
-    // Ships are placed by scope pixel. A 900 gun fights at the 760 range cap; the drawn glyphs below
+    run.player.data = { ...run.player.data, weapons: [{ range: 500 }] };
+    // Ships are placed by scope pixel. A 500 gun keeps the 760 m layout fixture; the drawn glyphs below
     // prove the scale. +X reads left and +Z reads up.
     const scale = (204 * 0.43) / 760;
     const shipAt = ([px, py], data = {}) => run.helpers.spawnEntity({
@@ -638,7 +641,7 @@ test('moving and retiring a rock updates its mark from the retained indexed view
     minimap.draw(true);
     assert.equal(drawnRockPolygons(screen).length, 0, 'an in-place retired rock disappears immediately');
 
-    // A dormant field rock lives in static ground until retired/woken; retiring it refreshes ground immediately.
+    // The terrain index tracks dormant rocks, but only the live map draws their shapes.
     const dormantRock = {
       id: 'field-rock-1',
       type: 'asteroid',
@@ -656,6 +659,8 @@ test('moving and retiring a rock updates its mark from the retained indexed view
     minimap.draw(true);
     assert.ok(minimap.getStats().chartBandRefreshes > bandsBeforeDormant,
       'adding a dormant field rock updates the chart ground');
+    assert.ok(drawnRockPolygons(screen).length, 'the field rock is shown at its actual position');
+    assert.equal(bakedGroundRockFills(dom.canvases), 0, 'no blurred second rock in the tile layer');
     dom.clearLogs();
     const bandsBeforeDormantRetire = minimap.getStats().chartBandRefreshes;
     dormantRock.alive = false;
@@ -664,6 +669,7 @@ test('moving and retiring a rock updates its mark from the retained indexed view
     minimap.draw(true);
     assert.ok(minimap.getStats().chartBandRefreshes > bandsBeforeDormantRetire,
       'retiring a dormant field rock refreshes the chart ground immediately');
+    assert.equal(drawnRockPolygons(screen).length, 0, 'retired field rocks leave no ghosts');
 
     // Moving arena shutters beyond index 0 still invalidate the cached room wall layer immediately.
     const staticWall = run.helpers.spawnEntity({
