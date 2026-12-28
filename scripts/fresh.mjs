@@ -90,6 +90,8 @@ export const products = [
         'vendor/three.module.js', 'src/render/assetIndex.json',
         'src/data/sectors.js', 'src/data/combatLabSetups.js', 'src/data/enemies.js', 'src/data/ships.js',
         'src/data/weapons.js', 'src/data/swarmArenaLadder.js', 'src/render/bodyAdmissionFamilies.js',
+        // Procedural mode rows change the cooked name table even without a new package or shader.
+        'src/render/contentManifest.js', 'src/render/survivorPodVisual.js',
         'src/data/wholeShipVisualIdentity.js',
         'src/render/vfx/fragmentFamilies.js', 'assets/ships/parts/parts_manifest.json',
         'assets/ships/render-packages/pilots.json'],

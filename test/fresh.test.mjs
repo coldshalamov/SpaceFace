@@ -70,6 +70,7 @@ test('the loading shader table goes stale when a shader or a material changes, a
   const owners = products.filter(row => row.outputs.includes('src/render/flightPrograms.generated.js'));
   assert.deepEqual(owners.map(row => row.id), ['archetypes'], 'one generator writes the table');
   assert.ok(owners[0].generator && owners[0].shaders.includes('src/render/**/*.js'));
+  assert.ok(owners[0].inputs.includes('src/render/contentManifest.js'), 'procedural admissions also change the name table');
   const pad = Array.from({ length: 12 }, (_, i) => `const n${i} = ${i};`).join('\n');
   const source = `${pad}\nconst FRAG = 'void main(){\\n' +\nuniform vec3 uTint;\n  k += 0.3;\n${pad}\nconst m = new THREE.MeshBasicMaterial({ color: 1 });\n`;
   const base = shaderText(source);

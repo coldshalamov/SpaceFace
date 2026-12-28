@@ -53,6 +53,27 @@ test('combat payload drops match their warm bodies and each Brood silhouette sta
   }
 });
 
+test('Swarm memorials and Adventure survivors share one warmed lifeboat model', () => {
+  const specs = combatSpawnableExemplarSpecs().filter(spec => spec.data.payloadType === 'survivor_pod');
+  assert.equal(specs.length, 1);
+  const [warm] = specs;
+  const factory = createVisualFactory();
+  const key = bodyAdmissionFamilyKey(warm);
+  assert.equal(factory.build(warm).userData.visualLanguage, 'ejection-lifeboat');
+  for (const mode of ['swarm', 'adventure']) {
+    const rows = manifestTierRows('mode', { mode }).filter(row => row.family === 'payload' && row.id === 'survivor_pod');
+    assert.deepEqual(rows.map(row => row.files), [[]]);
+    const live = { ...warm, id: mode, data: {
+      kind: 'payload', payloadType: 'survivor_pod', tetherRole: 'survivor_pod',
+      ...(mode === 'swarm' ? { playerWreck: true } : { survivorPodCausal: { ejectedAt: 1 } }),
+    } };
+    assert.equal(bodyAdmissionFamilyKey(live), key);
+    assert.equal(noteUnmanifestedFamily(key, live), false);
+    assert.equal(packagedPropSpec(live), null);
+    assert.equal(factory.build(live).userData.visualLanguage, 'ejection-lifeboat');
+  }
+});
+
 test('stock Adventure cargo admits the package each live body actually selects', () => {
   const cache = HELIOS_ROPE_CACHE;
   const sector = SECTORS.find(row => row.id === cache.sectorId);

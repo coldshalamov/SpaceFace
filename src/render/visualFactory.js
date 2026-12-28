@@ -109,7 +109,7 @@ import { castYardSlag } from './yardSlagPuck.js';
 import { nacelleShellGeometry, nacelleHardwareGeometry, nacelleGlowGeometry, nacelleFanGeometry } from './engineNacelle.js';
 import { createDriveSpool } from './ships/driveSpool.js';
 import { buildPickupGeometry, pickupShapeForCommodity } from './pickupShapes.js';
-import { isSurvivorPodEntity, MAYDAY_LAMP_COLOR, MAYDAY_LAMP_CORE_COLOR } from './survivorPodVisual.js';
+import { SURVIVOR_POD_PAYLOAD_TYPE, isSurvivorPodEntity, MAYDAY_LAMP_COLOR, MAYDAY_LAMP_CORE_COLOR } from './survivorPodVisual.js';
 import { worthTierFor, worthReadFor } from './pickupWorthRead.js';
 import {
   PICKUP_KIND,
@@ -4524,6 +4524,8 @@ export function combatSpawnableExemplarSpecs(idPrefix = 'survival-roster-prewarm
     { ...base(), id: `${prefix}drone`, type: 'drone', radius: 8, team: 1,
       factionId: 'faction_scn', data: {} },
     { ...base(), id: `${prefix}payload`, type: 'payload', radius: 8, data: {} },
+    { ...base(), id: `${prefix}payload:${SURVIVOR_POD_PAYLOAD_TYPE}`, type: 'payload', radius: 5,
+      data: { kind: 'payload', payloadType: SURVIVOR_POD_PAYLOAD_TYPE } },
     { ...base(), id: `${prefix}payload:charge_cell`, type: 'payload', radius: 3,
       data: { payloadType: 'charge_cell', chargeCell: { version: 1, charge: 50, collectAfter: 0, createdTick: 0 } } },
     { ...base(), id: `${prefix}payload:rescue`, type: 'payload', radius: 8,

@@ -204,6 +204,7 @@ export const ARCHETYPE_NAMES = Object.freeze([
   "payload|jettisoned_cargo:place:places/place_cargo_pod_standard.glb",
   "payload|jettisoned_cargo:tow",
   "payload|jettisoned_cargo:volatile",
+  "payload|survivor_pod",
   "payload|yard_freight:place:places/place_cargo_pod_hazmat.glb",
   "payload|yard_freight:place:places/place_cargo_pod_standard.glb",
   "payload|yard_freight:place:places/place_scrap_cage.glb",

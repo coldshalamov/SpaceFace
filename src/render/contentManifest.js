@@ -39,6 +39,7 @@ import { swarmCastIdsFor } from '../data/swarmCourseCast.js';
 import { SWARM_BROOD_FAMILIES } from '../data/swarmBrood.js';
 import { SWARM_BROOD_LATE_FAMILIES } from '../data/swarmBroodLate.js';
 import { SWARM_MACHINE_FAMILIES } from '../data/swarmMachine.js';
+import { isSurvivorPodEntity, SURVIVOR_POD_PAYLOAD_TYPE } from './survivorPodVisual.js';
 import { cargoPayloadVisualId, combatPayloadVisualId } from './bodyAdmissionFamilies.js';
 import { HELIOS_ROPE_CACHE } from '../data/worldOneOffs.js';
 import { registerManifestSource, manifestSourceKinds, manifestSourceRows } from '../core/manifestRegistry.js';
@@ -317,6 +318,11 @@ registerManifestSource('swarm.payloads', () => [
     .filter(family => family.remains?.kind)
     .map(family => makeRow({ family: 'payload', id: `brood_remains:${family.remains.kind}`, level: LEVEL_MODE_SWARM })),
 ]);
+
+// Both modes eject a player memorial on death. Adventure crew use the same lifeboat.
+registerManifestSource('shared.lifeboat', () => [LEVEL_MODE_SWARM, LEVEL_MODE_ADVENTURE].map(
+  level => makeRow({ family: 'payload', id: SURVIVOR_POD_PAYLOAD_TYPE, level }),
+));
 
 registerManifestSource('swarm.arenas', () => {
   const rows = [];
@@ -719,9 +725,10 @@ const BODY_ID_FIELDS = ['lootTableId', 'enemyId', 'defId', 'dropId', 'kind', 'ty
 export function manifestCoversBody(entity) {
   const data = entity && entity.data;
   if (!data) return true;
-  const payload = entity.type === 'payload' && (combatPayloadVisualId(data) || cargoPayloadVisualId(data));
+  const payload = entity.type === 'payload' && (combatPayloadVisualId(data) || cargoPayloadVisualId(data)
+    || (data.kind === 'payload' && isSurvivorPodEntity(entity) && data.payloadType));
   if (payload) {
-    payloadIds ??= new Set(['swarm.payloads', 'adventure.cargo'].flatMap(kind =>
+    payloadIds ??= new Set(['swarm.payloads', 'shared.lifeboat', 'adventure.cargo'].flatMap(kind =>
       manifestSourceRows(kind, sourceContext()).map(row => row.id)));
     return payloadIds.has(payload);
   }
