@@ -345,7 +345,8 @@ function familyAppearance(drawn, index) {
   }
   // Match the committed source to its acid jaws or amber lane, retaining
   // the strain beneath. Cache the two states so a held tell never pulses.
-  const heat = drawn?.id === 'spitter' ? new THREE.Color(0.38, 1.55, 0.29)
+  const heat = drawn?.repairs || drawn?.assembles ? new THREE.Color(.18, .8, 1.55)
+    : drawn?.id === 'spitter' ? new THREE.Color(0.38, 1.55, 0.29)
     : drawn?.id === 'charger' || drawn?.formation ? new THREE.Color(1.65, 0.59, 0.06) : null;
   const windup = heat && colors.map(baseColor => baseColor.clone().multiplyScalar(0.64).add(heat));
   return { drawn, sx: base * x, sy: base * y, sz: base * z, colors, windup };
@@ -456,7 +457,9 @@ export function createBroodPresentation(scene, capacity = SWARM_BROOD_MAX) {
     emissive: new THREE.Color(0.22, 0.05, 0.02), emissiveIntensity: 0.25, side: THREE.DoubleSide,
   }), capacity, 2, true);
   const jawGeo = buildJawGeometry();
-  const jaws = createBatch(scene, 'brood-marks', jawGeo, markMaterial(0x6cff9a, 0.95), RING_CAP, 6);
+  const jaws = createBatch(scene, 'brood-marks', jawGeo, markMaterial(0xffffff, 0.95), RING_CAP, 6, true);
+  const acidTint = new THREE.Color(0x6cff9a), weldTint = new THREE.Color(0x6ae2ff);
+  const weldSlots = new Uint16Array(RING_CAP);
   const acid = createBatch(scene, 'brood-pools', buildPoolGeometry(), markMaterial(0xffffff, 1), POOL_CAP, 5);
   const dash = createBatch(scene, 'brood-lanes', buildLaneGeometry(), markMaterial(0xff7a2e, 0.9), LINE_CAP, 5);
   const lobs = createBatch(scene, 'brood-lobs', buildLobGeometry(), new THREE.MeshStandardMaterial({
@@ -489,6 +492,7 @@ export function createBroodPresentation(scene, capacity = SWARM_BROOD_MAX) {
   function writeRing(index, x, z, radius) {
     const r = Math.max(0.5, radius);
     jaws.place(index, x, 0.25, z, 0, r, 1, r);
+    jaws.tint(index, acidTint);
   }
 
   function writeBeam(index, beam, angle, y, width) {
@@ -500,7 +504,7 @@ export function createBroodPresentation(scene, capacity = SWARM_BROOD_MAX) {
     const simTime = Number.isFinite(opts.simTime) ? opts.simTime : 0;
     const reduced = opts.reducedMotion === true;
     const splash = spitterFootprintRadius(view);
-    let written = 0, ringN = 0, laneN = 0;
+    let written = 0, ringN = 0, laneN = 0, weldN = 0;
     if (view?.alive && view.aliveCount > 0) {
       const count = Math.min(view.cap, capacity);
       const victimY = Number.isFinite(view.victimY) ? view.victimY : 0;
@@ -535,11 +539,7 @@ export function createBroodPresentation(scene, capacity = SWARM_BROOD_MAX) {
         if (drawn.id === 'spitter') {
           const grow = 1 + 0.4 * clamp01(timer[i] / BROOD_SPITTER_WINDUP_S);
           writeRing(ringN++, teleX[i], teleZ[i], splash * grow);
-        } else if (drawn.repairs || drawn.assembles) {
-          const channel = drawn.repairs ? drawn.repairS : drawn.assembleS;
-          const grow = 1 + 0.8 * clamp01(timer[i] / (channel > 0 ? channel : 3));
-          writeRing(ringN++, teleX[i], teleZ[i], 7 * grow);
-        }
+        } else if ((drawn.repairs || drawn.assembles) && weldN < RING_CAP) weldSlots[weldN++] = i;
       }
     }
     body.publish(written);
@@ -558,6 +558,18 @@ export function createBroodPresentation(scene, capacity = SWARM_BROOD_MAX) {
         const height = Math.sin(Math.PI * progress) * 22;
         lobs.place(lobN++, view.lobX[i], 0.8 + height, view.lobZ[i], progress * Math.PI * 2, 1, 1, 1);
       }
+    }
+    // Give every acid landing first claim. Close two pairs of cyan teeth
+    // along the actual welder-to-wreck span, never a damage radius on scrap.
+    for (let j = 0; j < weldN && ringN < RING_CAP; j++) {
+      const i = weldSlots[j], def = DRAW_FAMILIES[view.family[i]];
+      const dx = view.teleX[i] - view.px[i], dz = view.teleZ[i] - view.pz[i];
+      const reach = Math.hypot(dx, dz);
+      const open = clamp01(view.timer[i] / (def.repairS || def.assembleS));
+      // The four teeth sit at 45 degrees. Their centres straddle each end.
+      jaws.place(ringN, view.px[i] + dx * .5, .38, view.pz[i] + dz * .5,
+        reach > .1 ? -Math.atan2(dz, dx) : -view.heading[i], Math.max(7, reach * Math.SQRT1_2), 1, 2 + 3 * open);
+      jaws.tint(ringN++, weldTint);
     }
     jaws.publish(ringN);
     lobs.publish(lobN);
