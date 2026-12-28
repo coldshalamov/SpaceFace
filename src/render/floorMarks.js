@@ -19,10 +19,13 @@
 import { finite, clamp01, clamp } from '../core/math.js';
 import { runtimeAssetUrl } from '../core/runtimeAssetUrl.js';
 import * as THREE from 'three';
+import { collectShadowLeaves, shadowBoxForGeometry, SHADOW_FOOTPRINT_PAD } from './floorFootprints.js';
+export { collectShadowLeaves, shadowBoxForGeometry } from './floorFootprints.js';
 import { createRowPublisher } from './dynamicBufferRanges.js';
 import { createBroodContactPass } from './broodPresentation.js';
 import { haulBurstMet } from './vfx/combatContactVfx.js';
 import { blowStrength } from './vfx/crushRead.js';
+import { bodyDamageTier } from './vfx/bodyHitRead.js';
 import { POOL_CAPS, registerPool, unregisterPool } from '../core/poolCaps.js';
 import { ANISOTROPY_MAX } from './canvasTextureStore.js';
 import {
@@ -136,7 +139,6 @@ export const SHADOW_FOOTPRINT_PX = 112;
 export const SHADOW_FOOTPRINT_SLOT_PX = 128;
 export const SHADOW_FOOTPRINT_ATLAS_PX = 1024;
 const SHADOW_FOOTPRINT_GUARD_PX = (SHADOW_FOOTPRINT_SLOT_PX - SHADOW_FOOTPRINT_PX) / 2;
-const SHADOW_FOOTPRINT_PAD = 0.05;
 const SHADOW_MAX_BUCKETS = 60;
 const INITIAL_SHADOW_CAPACITY = 512;
 // The mip footprint stays inside each tile's 8-pixel blank surround.
@@ -155,13 +157,17 @@ const SHADOW_SLICE_MS = 4;
 // ...and before it has used up the frame's idle time: a slice that is still busy when the next
 // frame is due makes that frame late.
 const SHADOW_BAKE_KEEP_IDLE_MS = 1;
-// Between frames a big model is drawn one leaf at a time, and the slice stops at its budget: what
+// Between frames a big model binds one new geometry at a time, and the slice stops at its budget: what
 // binding a geometry to the bake program for the first time costs is not known before it is done
 // (a quarter of a millisecond for most of a ship's parts, a few for one of its big ones), so no
-// group of leaves can be promised cheap. A ship's first bake then costs no frame more than the
-// budget and its heaviest leaf, whatever its parts weigh.
+// group of new bindings can be promised cheap. Repeated mounts share the
+// same binding, with a small limit on the number of proxies per pass.
+const SHADOW_MOUNTS_PER_PASS = 4;
 // ...but never for longer than this. A kind that finds no quiet frame is baked anyway, once.
 const SHADOW_BAKE_MAX_WAIT_MS = 300;
+// An attachment can become drawable without replacing its group. Only empty
+// measurements need another look, and only while the pose is still on screen.
+const SHADOW_EMPTY_RETRY_FRAMES = 12;
 
 // A kind's shadows fade in over this long once its footprint is published. A hull is drawn before
 // its kind is measured, so its shadow arrives a few frames later: a fade is a shadow settling, a
@@ -1377,152 +1383,6 @@ export function isShadowCasterEntity(entity) {
   return true;
 }
 
-/**
- * An opaque leaf: a plain mesh that writes colour. Glass, glow, sprites and lines are not.
- * A leaf that a shared instanced pool draws in its place still counts: the pool only clears the
- * mesh flag and leaves the geometry and the transform here, which is all a footprint needs.
- */
-function isSolidLeaf(node) {
-  if (node.isInstancedMesh || node.isBatchedMesh || node.isSkinnedMesh
-    || node.isLine || node.isPoints || node.isSprite) return false;
-  const userData = node.userData;
-  if (!node.isMesh && !(userData && (userData.spacefaceInstanceProxy === true
-    || userData.spacefaceStaticBatchProxy === true))) return false;
-  const geometry = node.geometry;
-  if (!geometry || !geometry.isBufferGeometry) return false;
-  const materials = Array.isArray(node.material) ? node.material : [node.material];
-  for (let i = 0; i < materials.length; i++) {
-    const mat = materials[i];
-    if (!mat || mat.visible === false || mat.blending === THREE.AdditiveBlending) continue;
-    if (!mat.transparent || mat.alphaTest > 0) return true;
-  }
-  return false;
-}
-
-function geometryBox(geometry) {
-  if (!geometry.boundingBox) {
-    // Only geometry that still holds its positions can be measured; the rest was released after
-    // upload, and asking it to measure throws. Its culling sphere stands in below.
-    const position = geometry.getAttribute && geometry.getAttribute('position');
-    if (position && position.array && position.array.length > 0 && typeof geometry.computeBoundingBox === 'function') {
-      try { geometry.computeBoundingBox(); } catch (_) { /* leave it to the sphere */ }
-    }
-  }
-  const box = geometry.boundingBox;
-  if (box && Number.isFinite(box.min.x) && Number.isFinite(box.max.x)) return box;
-  const sphere = geometry.boundingSphere;
-  if (sphere && Number.isFinite(sphere.radius)) {
-    const r = sphere.radius;
-    const cx = sphere.center.x;
-    const cy = sphere.center.y;
-    const cz = sphere.center.z;
-    return { min: { x: cx - r, y: cy - r, z: cz - r }, max: { x: cx + r, y: cy + r, z: cz + r } };
-  }
-  return null;
-}
-
-/**
- * A kind's box in its pose node's frame: its solid leaves (geometry and pose-local matrix) inside
- * one square plan box. `span` is that box's side in WU, (cx, cz) its centre, `minY` the lowest point.
- * Reads bounding boxes only, so it also works for geometry whose CPU arrays were released.
- */
-function boxFromLeaves(leaves) {
-  const min = { x: Infinity, y: Infinity, z: Infinity };
-  const max = { x: -Infinity, y: -Infinity, z: -Infinity };
-  const p = { x: 0, y: 0, z: 0 };
-  const e = [1, 1, 1, 1, 1, 1, 1, 1];
-  for (let i = 0; i < leaves.length; i++) {
-    const matrix = leaves[i].matrix.elements;
-    const box = leaves[i].box;
-    for (let c = 0; c < 8; c++) {
-      p.x = c & 1 ? box.max.x : box.min.x;
-      p.y = c & 2 ? box.max.y : box.min.y;
-      p.z = c & 4 ? box.max.z : box.min.z;
-      for (let k = 0; k < 3; k++) {
-        e[k] = matrix[k] * p.x + matrix[4 + k] * p.y + matrix[8 + k] * p.z + matrix[12 + k];
-      }
-      if (e[0] < min.x) min.x = e[0];
-      if (e[1] < min.y) min.y = e[1];
-      if (e[2] < min.z) min.z = e[2];
-      if (e[0] > max.x) max.x = e[0];
-      if (e[1] > max.y) max.y = e[1];
-      if (e[2] > max.z) max.z = e[2];
-    }
-  }
-  return {
-    span: Math.max(2, max.x - min.x, max.z - min.z) * (1 + 2 * SHADOW_FOOTPRINT_PAD),
-    cx: (min.x + max.x) * 0.5,
-    cz: (min.z + max.z) * 0.5,
-    minY: min.y,
-    height: max.y - min.y,
-  };
-}
-
-/**
- * A geometry as the footprint bake draws it: its positions and index and nothing else, sharing the
- * game's own buffers (nothing is copied or uploaded twice). Every kind's bake then presents one
- * and the same program key (no normals, no morphs, no fog), so the warm-up links the one program
- * and no bake ever links another while the game is running. A first use of a new program blocks
- * the main thread until it is linked, which on a busy frame cost up to 160 ms.
- */
-const _shadowViews = new WeakMap();
-function shadowViewOf(geometry) {
-  if (!geometry || typeof geometry.getAttribute !== 'function') return null;
-  let view = _shadowViews.get(geometry);
-  if (view) return view;
-  const position = geometry.getAttribute('position');
-  if (!position) return null;
-  view = new THREE.BufferGeometry();
-  view.setAttribute('position', position);
-  const index = geometry.getIndex();
-  if (index) view.setIndex(index);
-  view.setDrawRange(geometry.drawRange.start, geometry.drawRange.count);
-  view.name = 'sf-footprint-view';
-  _shadowViews.set(geometry, view);
-  return view;
-}
-
-/**
- * The solid leaves of `poseNode`'s model in the pose node's frame, with their box.
- * A stable `fingerprint` identifies the model (its solid leaves' geometries), so every body that
- * shares a model shares one footprint.
- */
-export function collectShadowLeaves(poseNode) {
-  poseNode.updateWorldMatrix(true, true);
-  const inverse = new THREE.Matrix4().copy(poseNode.matrixWorld).invert();
-  const leaves = [];
-  let hash = 0x811c9dc5;
-  const walk = (node) => {
-    if (node !== poseNode && node.visible === false && !(node.userData && node.userData.poolLeafVisible === true)) return;
-    if (isSolidLeaf(node)) {
-      const box = geometryBox(node.geometry);
-      const view = box ? shadowViewOf(node.geometry) : null;
-      if (box && view) {
-        leaves.push({ geometry: view, box, matrix: new THREE.Matrix4().multiplyMatrices(inverse, node.matrixWorld) });
-        hash = Math.imul(hash ^ node.geometry.id, 16777619);
-        hash = Math.imul(hash ^ leaves.length, 16777619);
-      }
-    }
-    for (let i = 0; i < node.children.length; i++) walk(node.children[i]);
-  };
-  walk(poseNode);
-  if (leaves.length === 0) return null;
-  const box = boxFromLeaves(leaves);
-  box.fingerprint = (hash >>> 0).toString(36);
-  return { leaves, ...box };
-}
-
-/** The same box for one instanced pool geometry, drawn at the identity. */
-export function shadowBoxForGeometry(geometry) {
-  const box = geometryBox(geometry);
-  const view = box ? shadowViewOf(geometry) : null;
-  if (!box || !view) return null;
-  const leaves = [{ geometry: view, box, matrix: new THREE.Matrix4() }];
-  const out = boxFromLeaves(leaves);
-  out.fingerprint = `g${geometry.id}`;
-  return { leaves, ...out };
-}
-
 // ---- Laid shadows: the footprint bake (between frames, never on a presented one) ----------------
 
 const _bakeColor = new THREE.Color();
@@ -1649,8 +1509,7 @@ export function createFootprintBaker(renderer) {
     const prepareStarted = clockNow();
     const end = Math.min(box.leaves.length, first + count);
     for (let i = first; i < end; i++) {
-      // Slices draw one leaf. Reuse the warmed proxy instead of making every
-      // partial draw walk a growing scene of hidden previous leaves.
+      // Reuse the warmed proxies rather than walking every previous leaf.
       let proxy = proxies[i - first];
       if (!proxy) {
         proxy = new THREE.Mesh(box.leaves[i].geometry, material);
@@ -1787,6 +1646,10 @@ export function computeShadowInstance(m, box, vx, vz, light, floorY, out, base =
 
   const bodyLen = Math.max(4, span * Math.max(fullX, fullZ));
   const hover = Math.max(0, m[sourceOffset + 13] + minY * scaleY - floorY);
+  // A grounded load still intercepts side light above its foot. Project
+  // from mid-height, bounding the lateral shift by the footprint radius
+  // so the one silhouette stays in contact even beside a low fire.
+  const halfHeight = box.solidDepth ? 0.5 * box.height * scaleY : 0;
   let throwX = 0;
   let throwZ = 0;
   let stretch = 0;
@@ -1810,11 +1673,12 @@ export function computeShadowInstance(m, box, vx, vz, light, floorY, out, base =
   const layers = contactStrength > 0 ? 2 : 1;
   for (let contact = 0; contact < layers; contact++, base += 16) {
     const shear = contact ? SHIP_CONTACT_SHEAR : light.shear;
-    const reach = Math.min(hover * shear, bodyLen * FLOOR_MARK_SHADOW_MAX_LEN_MULT);
+    const side = halfHeight ? Math.min(halfHeight, bodyLen * .45) * shear / Math.sqrt(1 + shear * shear) : 0;
+    const reach = Math.min(hover * shear + side, bodyLen * FLOOR_MARK_SHADOW_MAX_LEN_MULT);
     // The short, soft shadow is lost skylight under the hull. The longer,
     // sharper one is the cut made in the nearest work light. Both sharpen
     // as the keel approaches the plate.
-    const penumbra = FLOOR_MARK_SHADOW_EDGE_NEAR_WU + hover * (shear < 1 ? 0.18 : 0.062) + reach * 0.013;
+    const penumbra = FLOOR_MARK_SHADOW_EDGE_NEAR_WU + (hover + halfHeight) * (shear < 1 ? 0.18 : 0.062) + reach * 0.013;
     out[base] = ux * span;
     out[base + 1] = throwZ;
     out[base + 2] = uz * span;
@@ -2025,6 +1889,8 @@ export function createFloorMarksSystem(scene, options = {}) {
   const deathScorch = new Map();
   let deathScorchFrame = -1;
   const poolBoxes = new WeakMap();
+  // Oldest at the end. A burst of fragments must not repeatedly overtake
+  // the first hull or interrupt a partially painted tile.
   const pendingBakes = [];
   // Kinds seen for the first time and not yet measured (pose-key records).
   const pendingMeasure = [];
@@ -2251,12 +2117,17 @@ export function createFloorMarksSystem(scene, options = {}) {
     if (!whole && leaves > 1) {
       while (bucket.bound < leaves) {
         const drawStarted = clockNow();
-        if (!baker.bake(bucket.box, bucket.slot, bucket.bound, 1)) return giveUp();
-        bucket.bound += 1;
+        const first = bucket.bound;
+        const parts = bucket.box.leaves;
+        let count = 1;
+        while (count < SHADOW_MOUNTS_PER_PASS && first + count < leaves
+          && parts[first + count].geometry === parts[first].geometry) count++;
+        if (!baker.bake(bucket.box, bucket.slot, first, count)) return giveUp();
+        bucket.bound += count;
         stats.lastDrawMs = clockNow() - drawStarted;
         if (stats.lastDrawMs > stats.maxDrawMs) {
           stats.maxDrawMs = stats.lastDrawMs;
-          stats.maxDrawKey = `${bucket.key}#${bucket.bound - 1}`;
+          stats.maxDrawKey = `${bucket.key}#${first}`;
         }
         // Out of this slice's time: the rest waits for the next one.
         if (bucket.bound < leaves && sliceOutOfTime(sliceStarted, deadline)) return false;
@@ -2362,14 +2233,17 @@ export function createFloorMarksSystem(scene, options = {}) {
       }
       cached.box = box;
       cached.key = box ? `${cached.prefix}#${box.fingerprint}` : null;
-      if (!cached.key) continue;
+      if (!cached.key) {
+        cached.retryAt = frameStamp + SHADOW_EMPTY_RETRY_FRAMES;
+        continue;
+      }
       let bucket = buckets.get(cached.key);
       if (bucket === undefined) {
         evictIfNeeded();
         bucket = makeBucket(cached.key, box);
         buckets.set(cached.key, bucket);
         bucket.queuedAt = clockNow();
-        pendingBakes.push(bucket);
+        pendingBakes.unshift(bucket);
       }
       bucket.used = cached.asked;
     }
@@ -2380,7 +2254,7 @@ export function createFloorMarksSystem(scene, options = {}) {
     if (!baker) { bucket.failed = true; return; }
     evictIfNeeded();
     bucket.queuedAt = clockNow();
-    pendingBakes.push(bucket);
+    pendingBakes.unshift(bucket);
     stats.shadowPending = pendingBakes.length + pendingMeasure.length;
     scheduleSlice();
   }
@@ -2421,18 +2295,34 @@ export function createFloorMarksSystem(scene, options = {}) {
     if (!baker) return null;
     const data = entity.data || NO_DATA;
     const shipId = entity.shipId || data.shipId || data.role || data.kind || '';
+    const children = poseNode.children;
+    const tail = children[children.length - 1];
+    // A damaged Wasp swaps carriage geometry without replacing the hull.
+    // Check discrete changes, never the per-frame stroke, bank or animation.
+    const tier = entity.type === 'ship' ? bodyDamageTier(entity.hull, entity.hullMax) : 0;
     let cached = poseKeys.get(poseNode);
-    if (!cached || cached.type !== entity.type || cached.shipId !== shipId) {
+    if (!cached || cached.type !== entity.type || cached.shipId !== shipId
+      || cached.parts !== children.length || cached.tail !== tail || cached.geometry !== poseNode.geometry
+      || cached.tier !== tier || frameStamp >= cached.retryAt) {
       const prefix = entity.type === 'ship' || entity.type === 'drone' || entity.type === 'freighter'
         ? `ship:${shipId}` : entity.type;
-      cached = { type: entity.type, shipId, prefix, key: null, box: null, node: poseNode, asked: frameStamp };
+      // A rapid series of hits can replace the new tile before its bake finishes.
+      const previous = cached?.prefix !== prefix ? null
+        : cached.previous?.ready ? cached.previous : buckets.get(cached.key);
+      cached = { type: entity.type, shipId, prefix, key: null, box: null, node: poseNode, asked: frameStamp,
+        parts: children.length, tail, geometry: poseNode.geometry, tier, retryAt: Infinity,
+        previous: previous?.ready ? previous : null };
       poseKeys.set(poseNode, cached);
       pendingMeasure.push(cached);
       stats.shadowPending = pendingBakes.length + pendingMeasure.length;
       scheduleSlice();
     }
     cached.asked = frameStamp;
-    if (!cached.key) return null;
+    if (!cached.key) {
+      if (!cached.previous?.ready || cached.retryAt !== Infinity) return null;
+      cached.previous.used = frameStamp;
+      return cached.previous;
+    }
     let bucket = buckets.get(cached.key);
     if (bucket === undefined) {
       bucket = makeBucket(cached.key, cached.box);
@@ -2440,6 +2330,15 @@ export function createFloorMarksSystem(scene, options = {}) {
       requestBake(bucket);
     }
     bucket.used = frameStamp;
+    // A plate coming off does not make the whole ship fade through empty
+    // space. Hold its old tile until the replacement reaches full strength.
+    if (cached.previous) {
+      if (cached.previous.ready && (!bucket.ready || runClockS - bucket.appearedAt < SHADOW_APPEAR_S)) {
+        cached.previous.used = frameStamp;
+        return cached.previous;
+      }
+      cached.previous = null;
+    }
     return bucket.ready && !bucket.failed ? bucket : null;
   }
 
@@ -3260,10 +3159,9 @@ export function createFloorMarksSystem(scene, options = {}) {
   function mirrorPoolBucket(poolBucket) {
     const mesh = poolBucket && poolBucket.mesh;
     if (!mesh || mesh.visible === false || !(mesh.count > 0)) return;
-    const bucket = poolBucketFor(poolBucket);
-    if (!bucket) return;
     const source = mesh.instanceMatrix.array;
     const records = poolBucket.submittedRecords;
+    let bucket;
     for (let i = 0; i < mesh.count; i++) {
       const record = records && records[i];
       // Detail leaves (veins, shards, optics) are decoration on a body that already casts.
@@ -3272,6 +3170,12 @@ export function createFloorMarksSystem(scene, options = {}) {
       if (entity && !isShadowCasterEntity(entity)) continue;
       const offset = i * 16;
       if (!(source[offset + 13] > floorY - 8)) continue;
+      // A decoration-only batch has no body to project. Don't allocate a
+      // tile or delay a hull behind the bake of a never-submitted detail.
+      if (!bucket) {
+        bucket = poolBucketFor(poolBucket);
+        if (!bucket) return;
+      }
       lightAt(source[offset + 12] + originX, source[offset + 14] + originZ);
       trackLight();
       pushShadow(bucket, source, offset, finite(entity?.vel?.x, 0), finite(entity?.vel?.z, 0));
@@ -3318,8 +3222,11 @@ export function createFloorMarksSystem(scene, options = {}) {
         if (!mesh || !isShadowCasterEntity(entity)) continue;
         // A rock already drawn through the instanced pool casts from there.
         if (record.asteroidInstance && asteroidPool && asteroidPool.byEntity.has(entity.id)) continue;
-        // Ships carry tumble pitch/roll and bank on mesh.userData.hull; free bodies carry their pose on the mesh.
-        const poseNode = (mesh.userData && mesh.userData.hull) || mesh;
+        // While admission is pending the visible marker carries its own
+        // scale and bank, even when its meshes have joined the shared batch.
+        const marker = mesh.userData?.resolvingMarker;
+        const poseNode = marker?.visible && marker.userData.admissionStandInHull
+          ? marker : mesh.userData?.hull || mesh;
         poseNode.updateWorldMatrix(true, false);
         if (!(poseNode.matrixWorld.elements[13] > floorY - 8)) continue;
         const bucket = bucketFor(entity, poseNode);
