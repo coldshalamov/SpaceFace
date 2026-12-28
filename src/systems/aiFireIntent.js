@@ -23,7 +23,12 @@ import { collidesFlipEpoch } from '../world/livingWorldViews.js';
 import { entityIndexLane, entityIndexMarked } from '../core/entityIndexRead.js';
 import { queryEntities } from '../core/coreQuery.js';
 import { solveLeadAngle } from '../combat/leadAngle.js';
-import { witnessLineOfSight } from '../combat/lineOfSight.js';
+import { pitchedVolleyLineOfSight, witnessLineOfSight } from '../combat/lineOfSight.js';
+import { flightSocket, isAirborne, solveMountLead } from '../combat/aimAssist.js';
+import { effectiveProjectileSpeed } from '../combat/tetherFireControl.js';
+import { PROJECTILE_FLIGHT_SECONDS } from '../combat/projectileFlight.js';
+import { modelTruthBoltRadius, modelTruthShotOrigin } from '../data/modelTruth.js';
+import { WEAPON_BY_ID } from '../data/weapons.js';
 import { recentlyDamagedBy } from '../combat/trace.js';
 
 const FIRE_WINDOW_ADMISSION = new WeakMap();
@@ -280,7 +285,10 @@ export function applyAIFiringIntent(decision, state) {
       x: e.pos.x + Math.cos(aimAngle) * travel,
       z: e.pos.z + Math.sin(aimAngle) * travel,
     };
-    if (!witnessLineOfSight(state, e, aimPoint, [target.id])) {
+    const volley = (isAirborne(e) || isAirborne(target)) && pitchedVolley(state, e, target);
+    const clear = volley ? pitchedVolleyLineOfSight(state, e, aimPoint, [target.id], volley)
+      : witnessLineOfSight(state, e, aimPoint, [target.id]);
+    if (!clear) {
       clearFire(intent, 'line_of_sight_blocked');
       intent.aimAngle = aimAngle;
       combat.opticBankId = null;
@@ -301,6 +309,32 @@ export function applyAIFiringIntent(decision, state) {
     targetRef: target,
     targetGeneration: targetIdentityGeneration(target),
   });
+}
+
+// The trigger releases the entire battery. Only replace the planar cover test
+// when every mount fires a predictable straight bolt. Spread belongs to discharge.
+function pitchedVolley(state, shooter, target) {
+  const mounts = shooter.data.weapons;
+  if (!mounts?.length) return null;
+  const volley = [];
+  const radius = modelTruthBoltRadius(shooter);
+  for (const w of mounts) {
+    const def = WEAPON_BY_ID.get(w?.defId);
+    if (!def || !mountFollowsAimAngle(w) || w.intrinsic || (w.continuous ?? def.continuous)
+      || (w.tracking || def.tracking) !== 'fixed' || def.coneHalfAngleDeg > 0
+      || def.emergentPrimitive || def.mortarShell || def.returnArc) return null;
+    const from = flightSocket(shooter, modelTruthShotOrigin(shooter, w));
+    const speed = effectiveProjectileSpeed(state, shooter, w, def);
+    // The spatial solution supplies both _arcadeMountAngle and launchPitch.
+    // Stay on the existing lane when the barrel cannot bear or the lead is unreachable.
+    const lead = solveMountLead(from, shooter.vel, target, speed, true, true);
+    const bore = (shooter.rot || 0) + (w.facingAngle || 0);
+    if (!lead.valid || lead.timeS > PROJECTILE_FLIGHT_SECONDS
+      || Math.abs(wrapAngle(lead.angle - bore)) > (w.gimbalArc || 0) + 1e-9
+      || (from.y || 0) === lead.aimPoint.y) return null;
+    volley.push({ from, to: lead.aimPoint, radius });
+  }
+  return volley;
 }
 
 /** Clear one entity's firing bit (mutating a frozen intent through one copy). */

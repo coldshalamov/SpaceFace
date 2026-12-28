@@ -9,6 +9,8 @@ import { modelTruthProxyRowForEntity } from '../data/modelTruth.js';
 import { isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { collidesFlipEpoch, entityIndexVersion } from '../world/livingWorldViews.js';
 import { sweepCompactHullInto } from '../core/collisionProxySweep.js';
+import { heightSweep } from '../core/physics/projectileSweep.js';
+import { isFloorLawBody } from '../data/arenaFloorLaw.js';
 import { finiteXZ } from '../core/math.js';
 // Scalar, allocation-free geometry (ENGINE spikes): these run thousands of times per tick under
 // the law/witness and AI line-of-sight queries; the old object/closure/array forms were the
@@ -282,22 +284,44 @@ function witnessOccluderPlan(state) {
   return plan;
 }
 
-// One row's full accept chain — shared by both lanes so the verdict chain stays verbatim.
-// Every surface point sits within reach of its origin: a center outside the segment's
-// enclosing ball cannot intersect — identical verdict, no segment math (law twin).
-function witnessRowBlocks(rec, observer, ignored, observerPos, destination, mx, mz, halfLen) {
+// The shot can start off-axis and end ahead of the target. Check each socket
+// against loose rock only. Floor bodies have their own physical sweep.
+const coverHit = {};
+function volleyHitsRock(rec, volley) {
+  const rock = rec.occ;
+  if (!physicsBodyNativeReady(rock)) return false;
+  for (const shot of volley) {
+    const reach = Math.max(rec.reach, rock.radius || 0) + shot.radius;
+    if (pointSegmentDistance(rock.pos, shot.from, shot.to) > reach) continue;
+    if (heightSweep(coverHit, rock, resolveCollisionProxyManifest(rock), shot.from, shot.to,
+      shot.radius, reach, false)) return true;
+  }
+  return false;
+}
+
+function witnessRowBlocks(rec, observer, ignored, observerPos, destination, mx, mz, halfLen, volley = null) {
   const entity = rec.occ;
   if(!entity?.alive||!entity.collides||entity.id===observer.id||ignored.includes(entity.id)||!finiteXZ(entity.pos))return false;
   if (ceresWorkfleetSlideRole(entity)) rec.reach = occluderBodyView(entity).reach;
   const dxm = entity.pos.x - mx, dzm = entity.pos.z - mz;
   const bound = halfLen + rec.reach;
   if (dxm * dxm + dzm * dzm > bound * bound) return false;
+  if (volley && entity.type === 'asteroid' && !isFloorLawBody(entity) && !entity.data?.sensorBlocking
+    && !entity.data?.opticStructureId && isDynamicPhysicsBodyEntity(entity)) return volleyHitsRock(rec, volley);
   if (pointSegmentDistance(entity.pos, observerPos, destination) > rec.reach) return false;
   return segmentHitsProxy(entity, observerPos, destination);
 }
 
 /** Uses the same station primitives as physics, preserving real gaps through compound geometry. */
 export function witnessLineOfSight(state, observer, destination, ignored = []) {
+  return clearSegment(state, observer, destination, ignored, null);
+}
+
+export function pitchedVolleyLineOfSight(state, observer, destination, ignored, volley) {
+  return clearSegment(state, observer, destination, ignored, volley);
+}
+
+function clearSegment(state, observer, destination, ignored, volley) {
   if (!finiteXZ(observer?.pos)||!finiteXZ(destination))return false;
   const ax = observer.pos.x, az = observer.pos.z, bx = destination.x, bz = destination.z;
   const mx = (ax + bx) * 0.5, mz = (az + bz) * 0.5;
@@ -316,8 +340,15 @@ export function witnessLineOfSight(state, observer, destination, ignored = []) {
     if (segmentHitsProxy(row, observer.pos, destination)) return false;
   }
   const plan = witnessOccluderPlan(state);
+  // Only dynamic rocks need the envelope of the actual airborne volley.
+  // Keep the original witness span for the static grid and dressing.
+  let dynamicHalf = halfLen;
+  if (volley) for (const { from, to, radius } of volley) {
+    dynamicHalf = Math.max(dynamicHalf, Math.hypot(from.x - mx, from.z - mz) + radius,
+      Math.hypot(to.x - mx, to.z - mz) + radius);
+  }
   for (const rec of plan.dynamic) {
-    if (witnessRowBlocks(rec, observer, ignored, observer.pos, destination, mx, mz, halfLen)) return false;
+    if (witnessRowBlocks(rec, observer, ignored, observer.pos, destination, mx, mz, dynamicHalf, volley)) return false;
   }
   // Cells overlapped by the segment ball dilated by the cell size: a grid row's bucket span
   // covers pos±reach with reach <= cell, so any possible blocker has its own center inside
