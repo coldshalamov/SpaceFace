@@ -400,7 +400,7 @@ export class ChartView {
 
     // Machined dark plate with a quiet grid, one plate per tile.
     ctx.save();
-    ctx.fillStyle = rgbaStr(CHART_STYLE.plate, CHART_STYLE.plateAlpha);
+    ctx.fillStyle = rgbaStr(CHART_STYLE.plate, this._flight ? .12 : CHART_STYLE.plateAlpha);
     ctx.fillRect(0, 0, TILE_CANVAS_PX, TILE_CANVAS_PX);
     ctx.strokeStyle = rgbaStr(CHART_STYLE.plateLine, 0.055);
     ctx.lineWidth = 1;
@@ -552,7 +552,7 @@ export class ChartView {
     // Stations and gates as small baked marks under the screen's token art,
     // sourced from the stations layer (chartLayers.js) over this tile's slice.
     const stationLayer = chartLayerById('stations');
-    const stationMarks = stationLayer ? stationLayer.marksFor(null, band, null, { features }) : [];
+    const stationMarks = !this._flight && stationLayer ? stationLayer.marksFor(null, band, null, { features }) : [];
     for (const f of stationMarks) {
       if (!charted(f)) continue;
       const p = project(f.x, f.z);

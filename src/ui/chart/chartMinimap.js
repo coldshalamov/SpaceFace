@@ -78,14 +78,15 @@ export function createChartGroundViewport({ model, view }) {
   };
 }
 
-import { resolveCollisionProxyManifest, proxyWorldPrimitives } from '../../data/collisionProxyManifests.js';
+import { resolveCollisionProxyManifest, proxyWorldPrimitives, resolveDockAnchor } from '../../data/collisionProxyManifests.js';
 import { canvasFont } from '../canvasFonts.js';
 import { flightHudSize, hudCanvasTextPx, RADAR_NAMES_MIN_BOX_PX } from '../hudSize.js';
 import { travelFromPose } from '../units.js';
 import { fightGlassOn } from '../fightGlass.js';
 import { projectFlightGuidance } from '../berthOffer.js';
 import { ENEMY_KIND_WORD_BY_ID } from '../../data/enemies.js';
-import { isRockRecord } from '../map/rockFieldRegion.js';
+import { tradeHubPlan, drawTradeHubPlan } from '../map/harborPlan.js';
+import { createRockFieldPainter, isRockRecord } from '../map/rockFieldRegion.js';
 import { ChartWorldModel } from './chartWorldModel.js';
 import { ChartView } from './chartView.js';
 import {
@@ -521,12 +522,12 @@ function drawPlayerShip(ctx, x, y, screenAngle, velX, velY, size, hull) {
   if (hull?.naturalWidth) {
     // HUD hulls face left. The nose light remains unambiguous on round ships.
     ctx.rotate(Math.PI / 2);
-    const k = 23 / Math.max(hull.naturalWidth, hull.naturalHeight);
+    const k = 29 / Math.max(hull.naturalWidth, hull.naturalHeight);
     const w = hull.naturalWidth * k, h = hull.naturalHeight * k;
     ctx.drawImage(hull, -w / 2, -h / 2, w, h);
     ctx.fillStyle = '#7ff5ff';
     ctx.beginPath();
-    ctx.moveTo(-15, 0); ctx.lineTo(-11, -3); ctx.lineTo(-11, 3);
+    ctx.moveTo(-18, 0); ctx.lineTo(-14, -3); ctx.lineTo(-14, 3);
     ctx.fill();
     ctx.restore();
     return;
@@ -779,6 +780,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
   let height = 204;
   let projection = null;
   let pickedCourses = [];
+  const fieldPainter = createRockFieldPainter(doc);
   const chartModel = new ChartWorldModel();
   const chartView = new ChartView({ flight: true });
   const places = loadSurveyArt(runtimeAssetUrl('assets/ui/renders/minimap-places.png', import.meta.url));
@@ -1023,7 +1025,10 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       defineChamferPath(g, width, height, 0.5, cut);
       g.clip();
       // A dark sensor well holds the glyph contrast over a sunlit berth.
-      g.fillStyle = 'rgba(5, 14, 21, .88)';
+      const bed = g.createLinearGradient?.(0, 0, 0, height);
+      bed?.addColorStop(0, 'rgba(13, 38, 54, .96)');
+      bed?.addColorStop(1, 'rgba(5, 18, 29, .95)');
+      g.fillStyle = bed || 'rgba(7, 24, 35, .94)';
       g.fillRect(0, 0, width, height);
       g.lineWidth = 1;
       g.strokeStyle = 'rgba(158, 207, 224, .32)';
@@ -1173,13 +1178,23 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     defineChamferPath(g, width, height, 0.5, cut);
     g.clip();
     // Small maps announce range instead of covering contacts with text.
-    const rangeLabel = formatMinimapDistance(range);
+    // A scale bar measures real map distance instead of labelling the sensor radius.
+    const pxPerUnit = Math.min(width, height) * .43 / range;
+    const units = [2000, 1000, 500, 200, 100, 50, 20, 10].find(u => u * pxPerUnit <= 57) || 10;
+    const rangeLabel = formatMinimapDistance(units);
     if (rangeLabel && showNames && showRangeLabel) {
       g.font = canvasFont(600, textPx, 'data');
       g.textAlign = 'right';
       g.textBaseline = 'bottom';
       g.fillStyle = 'rgba(196, 228, 238, 0.88)';
-      g.fillText(rangeLabel, width - 14, height - 8);
+      g.fillText(rangeLabel, width - 14, height - 12);
+      const right = width - 14.5, left = right - Math.round(units * pxPerUnit);
+      g.strokeStyle = 'rgba(179, 221, 236, .8)';
+      g.lineWidth = 1;
+      g.beginPath();
+      g.moveTo(left, height - 11); g.lineTo(left, height - 7.5);
+      g.lineTo(right, height - 7.5); g.lineTo(right, height - 11);
+      g.stroke();
     }
 
 
@@ -1358,13 +1373,31 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     return changed;
   }
 
-  function paintRoomLayer({ project, scale, rotation }) {
+  function paintRoomLayer({ project, scale, rotation, rocks, infrastructure }) {
     const g = roomCtx;
     if (!g) return;
     const rw = width + ROOM_SCROLL_PAD * 2;
     const rh = height + ROOM_SCROLL_PAD * 2;
     g.clearRect(0, 0, rw, rh);
     g.save();
+
+    // Restore the surveyed contours and station plans to the scrolling layer.
+    // Moving ammunition is still projected independently each paint.
+    fieldPainter.paint(g, rocks, project, scale, rw, rh, {
+      dpr, minPx: 7, maxPx: 21, fill: 'rgba(58, 156, 183, .16)', contour: 'rgba(114, 198, 224, .28)',
+    });
+    for (const { entity, gate } of infrastructure) {
+      if (!entity?.pos || gate || entity.data?.roomOwner) continue;
+      const at = project(entity.pos.x, entity.pos.z);
+      if (at.x < -120 || at.y < -120 || at.x > rw + 120 || at.y > rh + 120) continue;
+      const plan = tradeHubPlan(entity);
+      if (plan && plan.radius * scale >= 11) {
+        drawTradeHubPlan(g, plan, project(plan.center.x, plan.center.z), scale, rotation);
+      } else if (!PLACE_COLUMN.has(entity.data?.archetypeGlb) && entity.radius * scale >= 6) {
+        const manifest = resolveCollisionProxyManifest(entity);
+        if (manifest) traceFootprint(g, proxyWorldPrimitives(entity, manifest), project, scale, rotation);
+      }
+    }
 
     // Solid arena walls / reflective bank plates / gates (crisp architectural lines).
     // Moving rocks draw live in drawLiveRocks so the cached room layer stays static.
@@ -1485,7 +1518,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     projection = project;
 
     // 1. Static Layer (blind warning and range) — quantized to displayed resolution (100m at km scale, 25m below)
-    const rangeStep = range >= 1000 ? 100 : 25;
+    const rangeStep = range >= 1000 ? 25 : 5;
     const rangeKey = Math.max(100, Math.round(range / rangeStep) * rangeStep);
     const fight = isSwarm || fightGlassOn(state, doc?.body);
     const nextStaticKey = `${width}|${height}|${dpr}|${rangeKey}|${blind ? 1 : 0}|${isSwarm ? 1 : 0}|${expanded ? 1 : 0}|${textPx.toFixed(2)}|${fight ? 1 : 0}`;
@@ -1497,9 +1530,9 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
 
     // 2. Oversized world-anchored scrolling & softly-scalable Room Layer (arena walls and shutters).
     // Rebuilt on sector/wall/shutter motion, >10% zoom shift, or flying past the ±42px scroll pad.
-    // Moving and retiring rocks never invalidate this cached wall layer.
+    // Field membership changes rebake its outline. Moving ammunition stays independent.
     const wallsChanged = sampleRoomWalls(roomWalls);
-    const nextRoomBaseKey = `${width}|${height}|${dpr}|${sectorId}|${roomWalls.length}|${staticHazardCount}`;
+    const nextRoomBaseKey = `${width}|${height}|${dpr}|${sectorId}|${roomWalls.length}|${staticHazardCount}|${infrastructure.length}|${asteroidVersion}`;
     const zoomRatio = Number.isFinite(roomScale) && roomScale > 0 ? scale / roomScale : Infinity;
     const driftPx = Number.isFinite(roomAnchorX) ? Math.abs((originX - roomAnchorX) * scale) : Infinity;
     const driftPy = Number.isFinite(roomAnchorZ) ? Math.abs((originZ - roomAnchorZ) * scale) : Infinity;
@@ -1514,7 +1547,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
         x: roomCx - (x - roomAnchorX) * roomScale,
         y: roomCy - (z - roomAnchorZ) * roomScale,
       });
-      paintRoomLayer({ project: roomProject, scale: roomScale, rotation });
+      paintRoomLayer({ project: roomProject, scale: roomScale, rotation, rocks, infrastructure });
       roomBaseKey = nextRoomBaseKey;
       roomRebuilds += 1;
     }
@@ -1786,6 +1819,8 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     }
 
     // 6. Stations & Gates (in-range glyphs + proximity-sized rim pins for off-edge)
+    let portLabel = null;
+    let gateLabel = null;
     let namedPort = '';
     let market = false;
     const offEdgeInfra = [];
@@ -1803,14 +1838,26 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       const distW = Math.sqrt(mark.distanceSq || 0);
       if (pointInsideChamfer(at.x, at.y, width, height, 11, cut)) {
         const column = PLACE_COLUMN.get(entity.data?.archetypeGlb);
-        if (column != null && places?.naturalWidth) {
+        const plan = column === 0 || entity.data?.collisionProxy === 'station_ring_hub'
+          ? tradeHubPlan(entity) : null;
+        const deckVisible = plan && plan.radius * roomScale >= 11;
+        if (mark.gate && !isSwarm && !fight && showNames && !blind && (!gateLabel || distW < gateLabel.distW)) {
+          gateLabel = { at, entity, distW };
+        }
+        if (!mark.gate && !isSwarm && !fight && showNames && (!portLabel || distW < portLabel.distW)) {
+          portLabel = { at, entity, distW, radius: deckVisible ? plan.radius * scale : 11 };
+        }
+        if (!deckVisible && column != null && places?.naturalWidth) {
           const span = clamp((entity.data.dockRadius || entity.radius || 0) * 2 * scale,
-            mark.gate ? 14 : 21, 44) * markScale;
+            mark.gate ? 18 : expanded ? 17 : 29, 80) * markScale;
           ctx.save();
           ctx.translate(at.x, at.y);
+          if (expanded && distW * scale < HULL_CLEAR_PX) ctx.globalAlpha = .26;
           ctx.rotate(entity.rot || 0);
           ctx.drawImage(places, column * 64, 0, 64, 64, -span / 2, -span / 2, span, span);
           ctx.restore();
+        } else if (!deckVisible) {
+          drawRoleGlyph(ctx, role, 'infra', at.x, at.y, 0, { color, scale: markScale });
         }
         registerHoverable(entity, role, at.x, at.y, color, distW);
         if (!namedPort && entity !== objective?.station) namedPort = entity.data?.name || entity.name || (mark.gate ? 'Gate' : 'Station');
@@ -1870,8 +1917,16 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
         continue;
       }
       const nearbyOnly = role === 'loot' || role === 'wreck' || role === 'machine';
-      if (!selected && nearbyOnly
-        && Math.hypot(at.x - cx, at.y - cy) > nearLootPx) continue;
+      if (!selected && nearbyOnly) {
+        const separation = Math.hypot(at.x - cx, at.y - cy);
+        if (separation > nearLootPx) continue;
+        // Survey resolves ports and routes. Individual salvage inside the
+        // ship's silhouette remains on the local map and in the spoken readout.
+        if (expanded && !isSwarm && separation < HULL_CLEAR_PX) {
+          if (role === 'wreck' && !firstWreck) firstWreck = mark;
+          continue;
+        }
+      }
       const cell = `${Math.floor(at.x / NEUTRAL_CLUSTER_CELL_PX)}:${Math.floor(at.y / NEUTRAL_CLUSTER_CELL_PX)}`;
       const held = neutralCells.get(cell);
       if (held && !selected) { held.count += 1; continue; }
@@ -2317,6 +2372,38 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       drawSmartLabel(objectiveText, '', objectiveAnchor, COLOR_COURSE, { tagged: true, markRadius: 11 });
     }
 
+    if (portLabel && !hoverActive && !objective?.station && !blind) {
+      const { entity, at, radius } = portLabel;
+      const name = entity.data?.name || entity.name;
+      if (name) drawSmartLabel(name, '', at, '#c4eafa', { markRadius: radius + 4 });
+      occupiedRects.push({ x: at.x - radius, y: at.y - radius, w: 2 * radius, h: 2 * radius });
+      const manifest = radius > 16 && resolveCollisionProxyManifest(entity);
+      const dock = manifest && resolveDockAnchor(entity, manifest, player);
+      if (dock) {
+        const berth = project(dock.x, dock.z);
+        const heading = Math.atan2(berth.y - at.y, berth.x - at.x);
+        if (pointInsideChamfer(berth.x, berth.y, width, height, 9, cut)
+          && Math.hypot(berth.x - cx, berth.y - cy) > 20) {
+          ctx.save();
+          ctx.translate(berth.x, berth.y);
+          ctx.rotate(heading);
+          ctx.lineWidth = 1.6;
+          ctx.strokeStyle = '#7cffe2';
+          ctx.beginPath();
+          ctx.moveTo(7, -4); ctx.lineTo(-3, -4); ctx.lineTo(-3, 4); ctx.lineTo(7, 4);
+          ctx.stroke();
+          ctx.restore();
+          drawSmartLabel(dock.kind === 'mooring' ? 'Mooring' : 'Berth', '', berth, '#8affdf', { markRadius: 9 });
+        }
+      }
+    }
+
+    if (gateLabel && !hoverActive && !objective?.station && width >= 275
+      && (!expanded || gateLabel.distW * scale > 52)) {
+      const name = gateLabel.entity.data?.name || gateLabel.entity.name;
+      if (name) drawSmartLabel(name.replace(/^Gate → /, ''), '', gateLabel.at, '#bcb8ff', { markRadius: 10 });
+    }
+
     // The roster and target panel own names. Inspect other blips on hover only.
     let hoverContact = null;
     if (hoverActive) {
@@ -2635,7 +2722,7 @@ export function resolveMinimapTargetRange(state, {
   if (attention === 'fight') {
     return Math.round(Math.min(shipRange, fightRange + speedRatio * 160));
   }
-  const calmFloor = Math.min(shipRange, 1850);
+  const calmFloor = Math.min(shipRange, 1450);
   const calmCeil = Math.min(shipRange, 3800);
   return Math.round(calmFloor + speedRatio * Math.max(0, calmCeil - calmFloor));
 }
@@ -3195,13 +3282,31 @@ export function createFlightMinimap(ctx, readGuidance = null) {
 
     // The breathing range eases toward its target (fight, speed, survey) on game time.
     const gunRange = gunRangeForEntity(player);
-    const targetRange = resolveMinimapTargetRange(state, {
-      attention: resolveHudAttention(state, { lastPlayerHullHitAt }),
+    const attention = resolveHudAttention(state, { lastPlayerHullHitAt });
+    let targetRange = resolveMinimapTargetRange(state, {
+      attention,
       expanded: survey,
       speed: player.vel ? Math.hypot(player.vel.x || 0, player.vel.z || 0) : 0,
       maxSpeed: Number(player.maxSpeed) || 180,
       gunRange,
     });
+    // Recover the close harbour view without moving the ship off centre.
+    // Survey, combat and sustained high speed always retain their wider framing.
+    const index = indexedContacts();
+    if (!index) refreshContacts(player);
+    if (!survey && !isSwarmGlass(state) && attention !== 'fight') {
+      const ports = index?.stations || index?.radarContacts || contactList;
+      const speed = Math.hypot(player.vel?.x || 0, player.vel?.z || 0);
+      for (const port of ports) {
+        if (!port || port.type !== 'station' || !port.pos || port.alive === false || port.data?.isGate
+          || port.data?.roomOwner || !port.data?.stationId) continue;
+        const distance = Math.hypot(port.pos.x - playerX, port.pos.z - playerZ);
+        if (distance >= 680) continue;
+        const weight = clamp((680 - distance) / 360, 0, 1) * clamp(1 - speed / 260, 0, 1);
+        const local = Math.max(166, distance * .92 + 42);
+        targetRange = Math.min(targetRange, targetRange + (local - targetRange) * weight);
+      }
+    }
     const simS = Number.isFinite(state.simTime) ? state.simTime : 0;
     const dtS = lastRangeStepSimS != null ? simS - lastRangeStepSimS : 0;
     lastRangeStepSimS = simS;
@@ -3216,8 +3321,6 @@ export function createFlightMinimap(ctx, readGuidance = null) {
 
     const censusRange = Math.round(range * CENSUS_RANGE_FACTOR);
     const censusBucket = Math.round(censusRange / 25);
-    const index = indexedContacts();
-    if (!index) refreshContacts(player);
     stanceMemo.clear();
     const reuseCensus = lastCensusSimS != null && simS >= lastCensusSimS && simS - lastCensusSimS < CENSUS_REUSE_S
       && lastCensusTarget === targetId && lastCensusBucket === censusBucket;

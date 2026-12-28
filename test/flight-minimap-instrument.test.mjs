@@ -169,6 +169,28 @@ function rangeOf(canvas) {
   return Number(match[1]) * (match[2] === 'km' ? 1000 : 1);
 }
 
+test('a nearby trade hub opens its deck plan and berth while Survey keeps the whole area', () => {
+  const fx = mount();
+  try {
+    fx.canvas.resize(318, 187);
+    fx.helpers.spawnEntity({
+      type: 'station', pos: { x: 0, z: 60 }, radius: 42, mass: 1000,
+      data: { name: 'Helios Station', stationId: 'station_helios', dockRadius: 90,
+        archetypeGlb: 'place_station_trade_hub', collisionProxy: 'skin:place_station_trade_hub' },
+    });
+    fx.minimap.draw(true);
+    const local = rangeOf(fx.canvas);
+    assert.ok(local < 250, 'the opening port needs room to show its decks');
+    assert.match(document.draws.words.join(' '), /Helios Station/);
+    assert.match(document.draws.words.join(' '), /Berth|Mooring/);
+    fx.dial.dispatch('click', { clientX: 4, clientY: 4 });
+    assert.ok(rangeOf(fx.canvas) > 2000, 'survey is never constrained by harbour zoom');
+  } finally {
+    fx.minimap.destroy();
+    fx.restore();
+  }
+});
+
 test('Incoming has its own row, leaving the scope and its tap target intact', () => {
   for (const [width, height] of [[210, 120], [96, 96], [84, 84]]) {
     const fx = mount({ touch: width === 96 });
