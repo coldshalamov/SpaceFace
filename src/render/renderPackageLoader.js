@@ -1918,7 +1918,7 @@ export function startMeshoptWorkerPool(MeshoptDecoder, options = {}) {
 // No typed-array constructor or byte copy runs here, even for interleaved data.
 function installCookedAccessors(parser, attributes, keptPositions) {
   const interleaved = new Map();
-  for (const { index, array, itemSize, normalized, stride, offset, keptPosition } of attributes) {
+  for (const { index, array, itemSize, normalized, stride, offset, keptPosition, bounds } of attributes) {
     let attribute;
     if (stride) {
       let data = interleaved.get(array);
@@ -1927,7 +1927,7 @@ function installCookedAccessors(parser, attributes, keptPositions) {
         interleaved.set(array, data);
       }
       attribute = new THREE.InterleavedBufferAttribute(data, itemSize, offset, normalized);
-      if (keptPosition) keptPositions.set(attribute, keptPosition);
+      if (keptPosition) keptPositions.set(attribute, { array: keptPosition, bounds });
     } else {
       attribute = new THREE.BufferAttribute(array, itemSize, normalized);
     }

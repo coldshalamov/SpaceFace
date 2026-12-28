@@ -358,7 +358,7 @@ function decodedFixture(disposals = null) {
   return { scene: root, geometry, material, texture };
 }
 
-function trianglePackage({ interleaved = false, unsupported = false } = {}) {
+function trianglePackage({ interleaved = false, unsupported = false, quantized = false } = {}) {
   // An actual binary GLTF triangle, with the same semantic owners as packageMetadata().
   // No GPU or texture decoder is stubbed; this exercises the production decoder's CPU path.
   const bin = Buffer.alloc(80);
@@ -399,6 +399,13 @@ function trianglePackage({ interleaved = false, unsupported = false } = {}) {
     Object.assign(json.accessors[1], { bufferView: 0, byteOffset: 12 });
     Object.assign(json.accessors[2], { bufferView: 1, byteOffset: 2 });
     bin.copy(bin, 74, 72, 78);
+  }
+  if (quantized) {
+    json.extensionsUsed = ['KHR_mesh_quantization'];
+    Object.assign(json.bufferViews[0], { byteStride: 8, byteLength: 24 });
+    Object.assign(json.accessors[0], { componentType: 5122, normalized: true,
+      min: [-32768, -57, 0], max: [32767, 101, 0] });
+    [-32768, 101, 0, 0, 32767, 91, 0, 0, -1, -57, 0, 0].forEach((v, i) => bin.writeInt16LE(v, i * 2));
   }
   if (unsupported) json.meshes[0].primitives[0].mode = 1; // authored lines
   const jsonChunk = glbJson(json);
@@ -510,6 +517,37 @@ test('two consumers share one transfer and instances adopt the exact worker view
   loaded.release();
   loaded.release();
   assert.equal(loaded.released, true, 'the canceled creator left no extra package lease');
+});
+
+test('packed worker bounds follow the original local accessor and yield to geometry edits', async t => {
+  for (const edit of [false, true]) {
+    const f = workerPackage(t, { quantized: true, prepareDecoded({ scene }) {
+      const hull = scene.getObjectByName('Hull');
+      const g = hull.geometry;
+      hull.position.set(13, -7, 9);
+      hull.scale.set(2, 5, 0.25);
+      g.setAttribute('sfHullPosition', g.attributes.position);
+      if (edit) {
+        g.attributes.position.setX(0, 0.5);
+        g.attributes.position.needsUpdate = true;
+      }
+    } });
+    const loaded = await f.loader.load(f.metadata);
+    const instance = loaded.createInstance();
+    const geometry = instance.nodes.get('fixture.body').geometry;
+    const cooked = f.replies[0].attributes.find(a => a.index === 0);
+    assert.equal(cooked.bounds.length, 7);
+    assert.equal(geometry.attributes.position.array === cooked.keptPosition, !edit);
+    assert.strictEqual(geometry.attributes.sfHullPosition, geometry.attributes.position);
+    assert.equal(geometry.boundingBox.min.x, edit ? -1 / 32767 : -1);
+    const ref = geometry.clone();
+    ref.computeBoundingBox();
+    ref.computeBoundingSphere();
+    assert.deepEqual(geometry.boundingBox, ref.boundingBox);
+    assert.deepEqual(geometry.boundingSphere, ref.boundingSphere);
+    instance.dispose();
+    loaded.release();
+  }
 });
 
 test('last cancellation in transfer retires only that generation and ignores a late reply', async t => {

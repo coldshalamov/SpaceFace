@@ -52,6 +52,7 @@ import {
   resetBankManifestState,
 } from './textureBank.js';
 import { withRecoveryDecodeClass } from './decodeTasks.js';
+import { quantizedPositionBounds } from './quantizedBounds.js';
 
 // The detach serial lives in the leaf module so imageSourceDedupe's own shared-source releases
 // bump the same counter a restore consult watches — one serial covers the whole covered-release
@@ -201,7 +202,7 @@ function geometryDetachEligible(geometry) {
 
 // Stride-copy kept coordinates into standalone attributes before their shared interleaved
 // buffer is retired. Raycast keeps position+index; CPU composition also keeps hull shading layout.
-function deinterleaveKeptAttribute(geometry, name, keptPositions) {
+function deinterleaveKeptAttribute(geometry, name, packed) {
   const position = geometry.getAttribute && geometry.getAttribute(name);
   if (!position || position.isInterleavedBufferAttribute !== true) return;
   const interleaved = position.data;
@@ -209,7 +210,7 @@ function deinterleaveKeptAttribute(geometry, name, keptPositions) {
   const itemSize = position.itemSize;
   // A cooked package already packed this exact accessor on the worker.
   // Keep the original interleaved fingerprint above for restore donors.
-  let standalone = keptPositions?.get(position);
+  let standalone = packed?.array;
   if (!standalone) {
     standalone = new source.constructor(position.count * itemSize);
     const stride = interleaved.stride;
@@ -533,14 +534,21 @@ export function createPackageDetachManifest(loaded, options = {}) {
     // the first upload then builds the position VBO from the standalone array, and every later
     // bounds query (asteroidInstancePool culls, raycast early-outs) hits the cached fields once
     // the sibling buffers' arrays are released.
+    const source = geometry.attributes.position;
+    // Only an untouched accessor from this decode owns its worker-packed
+    // coordinates. Clones and edited buffers take the ordinary CPU path.
+    const packed = source?.data?.version === 0 ? options.keptPositions?.get(source) : null;
     for (const name of GEOMETRY_CPU_KEEP_ATTRIBUTES) {
-      const kept = deinterleaveKeptAttribute(geometry, name, options.keptPositions);
+      const kept = deinterleaveKeptAttribute(geometry, name, name === 'position' ? packed : null);
       if (kept && name === 'position') {
         entry.uploadPositionShape = { ...entry.fingerprint.bufferShapes.position,
           length: kept.array.length, byteLength: kept.array.byteLength, stride: null, offset: null };
       }
     }
-    if (!computePlainFloat32Bounds(geometry)) {
+    if (packed?.bounds && geometry.attributes.position.array === packed.array
+        && geometry.attributes.position.normalized) {
+      applyQuantizedBounds(geometry, packed.bounds);
+    } else if (!computePlainFloat32Bounds(geometry)) {
       try { geometry.computeBoundingSphere(); } catch (_) {}
       try { geometry.computeBoundingBox(); } catch (_) {}
     }
@@ -563,43 +571,37 @@ export function createPackageDetachManifest(loaded, options = {}) {
   return manifest;
 }
 
+function applyQuantizedBounds(geometry, bounds) {
+  const box = geometry.boundingBox ??= new Box3();
+  const sphere = geometry.boundingSphere ??= new Sphere();
+  box.min.fromArray(bounds);
+  box.max.fromArray(bounds, 3);
+  box.getCenter(sphere.center);
+  sphere.radius = bounds[6];
+}
+
 /**
- * Bounds straight off a de-interleaved Float32 position array. Identical results to three's
+ * Bounds straight off dense Float32 or normalized integer positions. Identical results to three's
  * computeBoundingBox/computeBoundingSphere (same min/max, sphere centered on the box, radius =
  * max vertex distance) without a getX/getY/getZ call per vertex. Those generic accessors were
  * ~350 ms of main-thread JS across the swarm arena's package admissions (two full passes for
  * the sphere plus one for the box). Returns false — caller falls back to three — for anything
- * outside the plain case (morph targets, interleaved/normalized/non-Float32, itemSize ≠ 3).
+ * outside the supported cases (morph targets, interleaved, unsupported encodings, itemSize ≠ 3).
  * One deliberate difference: an empty position array yields an empty box with a (0,0,0)/0
  * sphere instead of three's NaN-centered sphere, so downstream cull/raycast math stays finite.
  */
 export function computePlainFloat32Bounds(geometry) {
   const position = geometry && geometry.attributes && geometry.attributes.position;
   if (!position || position.isInterleavedBufferAttribute || position.itemSize !== 3) return false;
-  // Quantized (KHR_mesh_quantization) normalized integer positions are the common release case;
-  // three's generic path pays getX/getY/getZ + denormalize per vertex. Dequantize into a scratch
-  // Float32Array once (same math as MathUtils.denormalize) and reuse the plain loops below.
-  let a = position.array;
-  if (!(a instanceof Float32Array)) {
-    let div = 0;
-    let lo = -Infinity;
-    if (position.normalized) {
-      if (a instanceof Uint16Array) { div = 65535; lo = 0; }
-      else if (a instanceof Int16Array) { div = 32767; lo = -1; }
-      else if (a instanceof Uint8Array) { div = 255; lo = 0; }
-      else if (a instanceof Int8Array) { div = 127; lo = -1; }
-    }
-    if (!div) return false;
-    const src = a;
-    a = new Float64Array(position.count * 3);
-    if (position.count * 3 > src.length) return false;
-    for (let i = 0, m = a.length; i < m; i++) {
-      const v = src[i] / div;
-      a[i] = v < lo ? lo : v;
-    }
-  } else if (position.normalized) return false;
   if (geometry.morphAttributes && geometry.morphAttributes.position
     && geometry.morphAttributes.position.length) return false;
+  const a = position.array;
+  if (position.normalized) {
+    const bounds = quantizedPositionBounds(a, position.count);
+    if (!bounds) return false;
+    applyQuantizedBounds(geometry, bounds);
+    return true;
+  } else if (!(a instanceof Float32Array)) return false;
   const n = position.count * 3;
   if (n > a.length) return false;
   if (!geometry.boundingBox) geometry.boundingBox = new Box3();

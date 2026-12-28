@@ -1,6 +1,7 @@
 // One verified GLB in, one transferable reply. Geometry accessors share their
 // bufferView storage. Image slices are private to the texture decoder.
 import { MeshoptDecoder } from '../../vendor/addons/libs/meshopt_decoder.module.js';
+import { quantizedPositionBounds } from './quantizedBounds.js';
 
 const GLB_MAGIC = 0x46546c67;
 const GLB_JSON_CHUNK = 0x4e4f534a;
@@ -59,15 +60,22 @@ function primitiveAccessors(json, decoded, readPlain, keepPositions) {
     }
     // The detach owner keeps a dense raycast position after it fingerprints
     // the original layout. Restore donors only need the original layout.
-    let keptPosition;
+    let keptPosition, bounds;
     if (!packed && positions.has(index)) {
       keptPosition = new Type(def.count * itemSize);
-      for (let i = 0, src = offset / width, dst = 0; i < def.count; i++, src += stride / width) {
-        for (let j = 0; j < itemSize; j++) keptPosition[dst++] = array[src + j];
+      if (itemSize === 3 && def.normalized === true) {
+        bounds = quantizedPositionBounds(array, def.count, stride / width, offset / width, keptPosition);
+      }
+      if (!bounds) {
+        for (let i = 0, src = offset / width, dst = 0; i < def.count; i++, src += stride / width) {
+          for (let j = 0; j < itemSize; j++) keptPosition[dst++] = array[src + j];
+        }
       }
     }
-    attributes.push({ index, array, keptPosition, itemSize, normalized: def.normalized === true,
-      stride: packed ? 0 : stride / width, offset: offset / width });
+    const attribute = { index, array, keptPosition, itemSize, normalized: def.normalized === true,
+      stride: packed ? 0 : stride / width, offset: offset / width };
+    if (bounds) attribute.bounds = bounds;
+    attributes.push(attribute);
   }
   return attributes;
 }
