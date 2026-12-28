@@ -136,23 +136,32 @@ test('cut and calm, the body becomes its row again with its present life, and no
   assert.equal(awards.length, paid);
 });
 
-test('a second taker in one step gets the same body; a full budget refuses softly', async () => {
+test('a second taker in one step gets the same body; a full round cannot refuse an enemy that already exists', async () => {
   clearRows();
   const slot = await freshRow(200, 0);
   const id = idOf(slot);
   const budget = h.runtime.getHelpers().spawnBudget;
-  const room = budget.available();
-  const filled = budget.request(room, 'survival-wave:test-fill');
-  assert.equal(grab.take(id), null);
-  assert.equal(table().world.mark.CLASS[slot], L.ENEMY, 'the row flies on');
-  assert.equal(filled, room);
-  budget.release('survival-wave:test-fill');
+  const used0 = budget.current();
+  const filled = budget.request(budget.available(), 'survival-wave:test-fill');
+  const full = budget.current();
   const first = grab.take(id), second = grab.take(id);
-  assert.ok(first);
+  assert.ok(first, 'taken at a full budget');
   assert.equal(first, second);
   assert.equal(fullShips().length, 1);
+  assert.equal(budget.current(), full + 1, 'the body is counted');
+  assert.equal(budget.request(1, 'survival-wave:test-more'), 0, 'and nothing new gets in over the cap');
   for (let i = 0; i < 900 && fullShips().length; i++) await step(1);
   assert.equal(fullShips().length, 0);
+  await step(2);
+  assert.equal(budget.current(), full, 'settled: its slot came back');
+  // Dying as a body gives the slot back too.
+  const again = grab.take(idOf(slot));
+  assert.ok(again);
+  h.registry.get('combat').kill(again, state.playerId, { origin: { kind: 'collision' } });
+  await step(3);
+  assert.equal(budget.current(), full, 'dead: its slot came back');
+  assert.equal(budget.release('survival-wave:test-fill'), filled);
+  assert.equal(budget.current(), used0);
 });
 
 test('a thrown body bowls through rows, and every death is paid and counted once', async () => {

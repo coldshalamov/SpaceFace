@@ -203,8 +203,8 @@ priv fn br_beam(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o:
         // EXTRA: the pilot is bitten once a sweep.
         if h[H_ON] > 0 && b[EXTRA * n + i] == 0.0 && circle_t(x, y, dx, dz, o[O_X * m], o[O_Z * m], width + o[O_R * m]) <= 1.0 {
             b[EXTRA * n + i] = 1.0
-            tell(mut h, mut e, E_STRIKE, i.to_f32(), gen, x, y, 0.0, k[r + K_DAMAGE], 0.0)
-            tell_more(h, mut e, u[KIND * n + i].to_f32(), hx, hz, u[TEAM * n + i].to_f32())
+            tell_all(mut h, mut e, E_STRIKE, i.to_f32(), gen, x, y, 0.0, k[r + K_DAMAGE], 0.0,
+                u[KIND * n + i].to_f32(), hx, hz, u[TEAM * n + i].to_f32())
         }
         let cols = h[H_COLS].to_i32()
         let items = g_items(h)
@@ -429,8 +429,8 @@ priv fn br_chain(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], o: [f32], m
         if dx * dx + dz * dz <= reach * reach {
             let (ux, uz, _) = br_unit(dx, dz)
             b[COOL * n + i] = 0.9
-            tell(mut h, mut e, E_STRIKE, i.to_f32(), u[GEN * n + i].to_f32(), x, y, 0.0, 8.0, 30.0)
-            tell_more(h, mut e, u[KIND * n + i].to_f32(), ux, uz, u[TEAM * n + i].to_f32())
+            tell_all(mut h, mut e, E_STRIKE, i.to_f32(), u[GEN * n + i].to_f32(), x, y, 0.0, 8.0, 30.0,
+                u[KIND * n + i].to_f32(), ux, uz, u[TEAM * n + i].to_f32())
         }
     }
 }
@@ -456,8 +456,8 @@ priv fn br_saw(mut h: [u32], f: [f32], mut b: [f32], u: [u32], k: [f32], o: [f32
         }
         // A step and a half of slack: the collision pass has already pushed it back to the skin.
         if f[F_HUNT] != 0.0 && b[COOL * n + i] <= 0.0 && d <= b[RAD * n + i] + o[O_R * m] + 1.5 {
-            tell(mut h, mut e, E_STRIKE, i.to_f32(), u[GEN * n + i].to_f32(), x, y, 0.0, k[r + K_DAMAGE], 0.0)
-            tell_more(h, mut e, u[KIND * n + i].to_f32(), tx, tz, u[TEAM * n + i].to_f32())
+            tell_all(mut h, mut e, E_STRIKE, i.to_f32(), u[GEN * n + i].to_f32(), x, y, 0.0, k[r + K_DAMAGE], 0.0,
+                u[KIND * n + i].to_f32(), tx, tz, u[TEAM * n + i].to_f32())
             b[COOL * n + i] = k[r + K_COOLDOWN]
             vx = -tx * cruise
             vz = -tz * cruise
@@ -550,7 +550,9 @@ pub fn brood_step(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], 
             let dz = if there { o[O_Z * m] - y } else { 0.0 }
             if there && dx * dx + dz * dz <= k[r + K_SLOWR] * k[r + K_SLOWR] {
                 drag += k[r + K_SLOW] * dt
-                if b[TOLD * n + i] == 0.0 {
+                // The haze has nothing to cling to on a pilot who is not moving.
+                let moving = o[O_VX * m] * o[O_VX * m] + o[O_VZ * m] * o[O_VZ * m] > 0.000001
+                if b[TOLD * n + i] == 0.0 && moving {
                     b[TOLD * n + i] = 1.0
                     tell(mut h, mut e, E_TELL, i.to_f32(), u[GEN * n + i].to_f32(), x, y, 0.0, 0.0, u[KIND * n + i].to_f32())
                 }
@@ -676,8 +678,8 @@ priv fn br_death(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o
     }
     if burst > 0.0 {
         // For the picture and the sound; it hurts and pushes nobody through JavaScript.
-        tell(mut h, mut e, E_BLAST, i.to_f32(), gen, x, y, burst, 0.0, 0.0)
-        tell_more(h, mut e, kind, 0.0, 0.0, u[TEAM * n + i].to_f32())
+        tell_all(mut h, mut e, E_BLAST, i.to_f32(), gen, x, y, burst, 0.0, 0.0,
+            kind, 0.0, 0.0, u[TEAM * n + i].to_f32())
         if h[H_ON] > 0 {
             let (ux, uz, d) = br_unit(o[O_X * m] - x, o[O_Z * m] - y)
             if d <= burst {
@@ -687,8 +689,8 @@ priv fn br_death(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o
                     tell(mut h, mut e, E_SHOVE, 0.0, 0.0, o[O_X * m], o[O_Z * m], 0.0, ux * impulse, uz * impulse)
                 }
                 if k[r + K_DEATHDMG] > 0.0 {
-                    tell(mut h, mut e, E_STRIKE, i.to_f32(), gen, x, y, 0.0, k[r + K_DEATHDMG], 0.0)
-                    tell_more(h, mut e, kind, ux, uz, u[TEAM * n + i].to_f32())
+                    tell_all(mut h, mut e, E_STRIKE, i.to_f32(), gen, x, y, 0.0, k[r + K_DEATHDMG], 0.0,
+                        kind, ux, uz, u[TEAM * n + i].to_f32())
                 }
             }
         }
@@ -792,8 +794,8 @@ pub fn brood_acid(mut h: [u32], f: [f32], k: [f32], o: [f32], q: [f32], mut e: [
         h[H_ACID] += 1
         if h[H_ACID] >= every {
             h[H_ACID] = 0
-            tell(mut h, mut e, E_STRIKE, -1.0, 0.0, x, y, 0.0, bite, 0.0)
-            tell_more(h, mut e, kind, 0.0, 0.0, 1.0)
+            tell_all(mut h, mut e, E_STRIKE, -1.0, 0.0, x, y, 0.0, bite, 0.0,
+                kind, 0.0, 0.0, 1.0)
         }
     } else {
         h[H_ACID] = 0
@@ -801,8 +803,8 @@ pub fn brood_acid(mut h: [u32], f: [f32], k: [f32], o: [f32], q: [f32], mut e: [
     if h[H_TICK] % every == 0 {
         for j in 1..h[H_ON].to_u64() {
             if o[O_KIND * om + j] == 2.0 && o[O_TEAM * om + j] == o[O_TEAM * om] && br_pooled(h, q, o[O_X * om + j], o[O_Z * om + j], 0.0) {
-                tell(mut h, mut e, E_STRIKE, -1.0, 0.0, o[O_X * om + j], o[O_Z * om + j], j.to_f32(), bite, 0.0)
-                tell_more(h, mut e, kind, 0.0, 0.0, 1.0)
+                tell_all(mut h, mut e, E_STRIKE, -1.0, 0.0, o[O_X * om + j], o[O_Z * om + j], j.to_f32(), bite, 0.0,
+                    kind, 0.0, 0.0, 1.0)
             }
         }
     }

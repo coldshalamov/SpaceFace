@@ -107,7 +107,9 @@ priv fn a2_warn(mut h: [u32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32]
     b[CLOCK * n + i] = time
     b[PLAN * n + i] = time
     b[EXTRA * n + i] = 0.0
-    tell(mut h, mut e, E_TELL, i.to_f32(), u[GEN * n + i].to_f32(), b[X * n + i], b[n + i], pattern.to_f32(), time, kind.to_f32())
+    if time > 0.0 {
+        tell(mut h, mut e, E_TELL, i.to_f32(), u[GEN * n + i].to_f32(), b[X * n + i], b[n + i], pattern.to_f32(), time, kind.to_f32())
+    }
 }
 
 /// The body's own blast: tell JavaScript, then die. The phase has already moved on, so it can never blast twice.
@@ -116,8 +118,8 @@ priv fn a2_blow(mut h: [u32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32]
     let r = u[KIND * n + i].to_u64() * K_W
     u[PHASE * n + i] = STRIKE
     if k[r + K_BLAST] > 0.0 {
-        tell(mut h, mut e, E_BLAST, i.to_f32(), u[GEN * n + i].to_f32(), b[X * n + i], b[Z * n + i], k[r + K_BLAST], k[r + K_DAMAGE], k[r + K_PUSH])
-        tell_more(h, mut e, u[KIND * n + i].to_f32(), 0.0, 0.0, u[TEAM * n + i].to_f32())
+        tell_all(mut h, mut e, E_BLAST, i.to_f32(), u[GEN * n + i].to_f32(), b[X * n + i], b[Z * n + i], k[r + K_BLAST], k[r + K_DAMAGE], k[r + K_PUSH],
+            u[KIND * n + i].to_f32(), 0.0, 0.0, u[TEAM * n + i].to_f32())
     }
     let _ = hurt(mut h, mut b, mut u, mut e, i, b[HULL * n + i] + b[SHIELD * n + i], C_SELF, false)
     // A linker's shield or a ward must not keep a body alive that has already gone off.
@@ -381,8 +383,8 @@ priv fn a2_blow(mut h: [u32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32]
                         // Contact ends the dash, so one dash hits once.
                         let hit = t != -1.0
                         if hit {
-                            tell(mut h, mut e, E_STRIKE, i.to_f32(), gen, x, y, 0.0, k[r + K_DAMAGE], k[r + K_PUSH])
-                            tell_more(h, mut e, kind.to_f32(), hx, hz, u[TEAM * n + i].to_f32())
+                            tell_all(mut h, mut e, E_STRIKE, i.to_f32(), gen, x, y, 0.0, k[r + K_DAMAGE], k[r + K_PUSH],
+                                kind.to_f32(), hx, hz, u[TEAM * n + i].to_f32())
                         }
                         if hit || done {
                             b[VX * n + i] = hx * k[r + K_SPEED]
@@ -402,6 +404,9 @@ priv fn a2_blow(mut h: [u32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32]
                             b[HX * n + i] = hx
                             b[HZ * n + i] = hz
                             tell(mut h, mut e, E_LATCH, i.to_f32(), gen, x, y, 0.0, 1.0, 0.0)
+                            if !(k[r + K_WINDUP] > 0.0) {
+                                tell(mut h, mut e, E_TELL, i.to_f32(), gen, x, y, P_LATCH.to_f32(), 0.0, kind.to_f32())
+                            }
                         } else if done {
                             a2_recover(mut h, mut b, mut u, k, i)
                         } else {
@@ -488,8 +493,8 @@ priv fn a2_burst(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], q
     let push = q[Q_PUSH * m + at]
     let team = q[Q_TEAM * m + at].to_u32()
     // No body of its own: slot -1.
-    tell(mut h, mut e, E_BLAST, -1.0, 0.0, x, y, radius, damage, push)
-    tell_more(h, mut e, q[Q_KIND * m + at], 0.0, 0.0, q[Q_TEAM * m + at])
+    tell_all(mut h, mut e, E_BLAST, -1.0, 0.0, x, y, radius, damage, push,
+        q[Q_KIND * m + at], 0.0, 0.0, q[Q_TEAM * m + at])
     let reach = radius + MAX_R + 24.0
     let c0 = cell_of(x - reach, f[F_GX], cols)
     let c1 = cell_of(x + reach, f[F_GX], cols)
@@ -651,8 +656,8 @@ priv fn a2_out(h: [u32], o: [f32], j: u64, team: u32, fresh: bool, x: f32, y: f3
                     let push = q[Q_PUSH * m + at]
                     let (dx, dz, _) = a2_unit(vx, vz, 1.0, 0.0)
                     if outside {
-                        tell(mut h, mut e, E_SHOTHIT, -1.0, 0.0, hx, hy, hit.to_f32(), damage, push)
-                        tell_more(h, mut e, q[Q_KIND * m + at], dx, dz, q[Q_TEAM * m + at])
+                        tell_all(mut h, mut e, E_SHOTHIT, -1.0, 0.0, hx, hy, hit.to_f32(), damage, push,
+                            q[Q_KIND * m + at], dx, dz, q[Q_TEAM * m + at])
                         gone = true
                     } else {
                         let rock = u[CLASS * n + hit] == ROCK
@@ -691,5 +696,14 @@ priv fn a2_out(h: [u32], o: [f32], j: u64, team: u32, fresh: bool, x: f32, y: f3
 @export("bt_hit") pub fn hit(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], mut e: [f32], g: [u32], c: [f32], p: [f32], slot: u32, gen: u32, amount: f32, cause: u32, credited: u32) -> f32 {
     let n = h[H_BCAP].to_u64()
     if slot >= h[H_BHIGH] || u[GEN * n + slot.to_u64()] != gen || cause > C_CLEAR { 0.0 }
-    else { hurt(mut h, mut b, mut u, mut e, slot.to_u64(), amount, cause, credited != 0) }
+    else {
+        let i = slot.to_u64()
+        // A weapon striking a linker's shield is news; the core's own crashes, fire and zones refuse quietly.
+        let class = u[CLASS * n + i]
+        if class != 0 && class != HELD && (u[FLAGS * n + i] & (FLAG_SHIELDED | FLAG_DEAD)) == FLAG_SHIELDED && cause != C_CLEAR
+            && (u[WARD * n + i] & (1 << cause)) == 0 && amount > 0.0 {
+            tell(mut h, mut e, E_WARDED, i.to_f32(), u[GEN * n + i].to_f32(), b[i], b[n + i], amount, cause.to_f32(), u[KIND * n + i].to_f32())
+        }
+        hurt(mut h, mut b, mut u, mut e, i, amount, cause, credited != 0)
+    }
 }

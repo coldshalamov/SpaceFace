@@ -5,8 +5,9 @@ import { ensureLightSwarm, warmLightSwarmBehindShell } from '../src/render/light
 import * as THREE from 'three';
 import { createLightSwarm, LIGHT_SKIN_CAPACITY, SNIPE_LOCK } from '../src/render/lightSwarm.js';
 import { createLightHulls, ensureLightHullBytes, lightHullBytes } from '../src/render/lightHulls.js';
-import { RENDER_LIGHT_STRIDE as S, RENDER_LIGHT_SHOT_STRIDE as SS } from '../src/core/renderTable.js';
+import { RENDER_LIGHT_STRIDE as S, RENDER_LIGHT_SHOT_STRIDE as SS, RENDER_LIGHT_CAPACITY } from '../src/core/renderTable.js';
 import { LIGHT_SKIN, LIGHT_SKIN_NAMES, LIGHT_SKIN_BY_ENEMY } from '../src/data/lightSkins.js';
+import * as L from '../src/core/battle/battleLayout.js';
 
 const bytes = await ensureLightHullBytes();
 const body = ({ slot = 0, gen = 0, x = 0, z = 0, hx = 1, hz = 0, skin = 1, kind = 1, phase = 0, pattern = 0, flags = 0,
@@ -130,6 +131,18 @@ test('skins: three lumps share the piece number, an unknown number is counted, a
   assert.equal(of(swarm, 'wasp').count, LIGHT_SKIN_CAPACITY);
   assert.equal(swarm.stats.droppedBodies, 3);
   swarm.dispose();
+});
+
+test('a picture full of any one enemy draws every one of them and every warning', () => {
+  // The most the table publishes, all of one Brood body, each with the dearest warning its pattern has.
+  for (const [pattern, phase] of [[L.P_RAM, L.WINDUP], [L.P_MINES, L.WINDUP], [L.P_SNIPE, L.WINDUP], [L.P_LATCH, L.LATCHED]]) {
+    const swarm = still(make(), Array.from({ length: RENDER_LIGHT_CAPACITY }, (_, slot) => body({ slot,
+      skin: LIGHT_SKIN['brood:charger'], pattern, phase, warn: 1, burn: 1, x: slot % 64, z: slot >> 6 })));
+    assert.equal(of(swarm, 'brood:charger').count, RENDER_LIGHT_CAPACITY, `pattern ${pattern}`);
+    assert.equal(swarm.stats.droppedBodies, 0);
+    assert.equal(swarm.stats.droppedMarks, 0, `pattern ${pattern}`);
+    swarm.dispose();
+  }
 });
 
 test('a hull faces its heading and banks into the turn', () => {

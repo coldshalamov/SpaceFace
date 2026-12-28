@@ -16,9 +16,8 @@ import { createLightHulls, createLightHullMaterial } from './lightHulls.js';
 import { BOLT_HUE_WARM, BOLT_HUE_COOL } from './weapons/boltHue.js';
 import { shapeBuilder, buildJawGeometry, buildLaneGeometry, buildBladeGeometry, buildLobGeometry } from './floorWarningShapes.js';
 
-export const LIGHT_SKIN_CAPACITY = 2048;
-/** A round brings tens of any one Brood body, so their meshes are smaller. */
-export const LIGHT_BROOD_CAPACITY = 256;
+/** Any one hull can be every row the table publishes: an enemy that can hurt must be seen. */
+export const LIGHT_SKIN_CAPACITY = RENDER_LIGHT_CAPACITY;
 export const LIGHT_SNAP_DISTANCE = 40;   // a longer jump in one tick is a teleport or a reused row, not motion
 export const LIGHT_FLASH_SECONDS = 0.12;
 // Hulls take shadows but cast none, as the Brood's do. Casting draws every hull twice, and nothing marks the
@@ -259,18 +258,21 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
 
   const mark = (name, geometry, capacity) => batchOf(`sf-light-mark-${name}`, keep(geometry), markMaterial, capacity, { order: 1 });
   // Fills first, so rims and lines are drawn over them.
+  // Capacities are the worst case a full picture can ask for, so no warning is ever left out. B bodies, Q shots.
+  const B = RENDER_LIGHT_CAPACITY, Q = RENDER_LIGHT_SHOT_CAPACITY;
   const marks = {
-    disc: mark('disc', discGeometry(), 4096),
-    lane: mark('lane', buildLaneGeometry(), 4096),
-    jaws: mark('jaws', buildJawGeometry(), 2048),
-    ring: mark('ring', ringGeometry(), 2048),
-    blade: mark('blade', buildBladeGeometry(), 4096),
+    disc: mark('disc', discGeometry(), 3 * B + Q),     // three dropping mines; a pool or a landing mark
+    lane: mark('lane', buildLaneGeometry(), 2 * B),    // a ram's frame and fill; a beam's two edges
+    jaws: mark('jaws', buildJawGeometry(), 2 * B + Q), // an aura and a clamp; a landing mark
+    ring: mark('ring', ringGeometry(), B + Q),         // an aim or a blast; a pool
+    blade: mark('blade', buildBladeGeometry(), 2 * B), // a link and an aim line
   };
-  const glow = batchOf('sf-light-glow', keep(glowGeometry()), glowMaterial, 8192, { order: 4 });
+  // A plume, a fire, a shield link and a muzzle.
+  const glow = batchOf('sf-light-glow', keep(glowGeometry()), glowMaterial, 4 * B, { order: 4 });
   const trails = batchOf('sf-light-trails', keep(trailGeometry()), glowMaterial, RENDER_LIGHT_CAPACITY, { order: 4 });
   const bolts = [BOLT_HUE_COOL, BOLT_HUE_WARM].map((hue, team) => batchOf(`sf-light-bolts-${team ? 'warm' : 'cool'}`,
     keep(boltGeometry(hue)), glowMaterial, RENDER_LIGHT_SHOT_CAPACITY, { order: 5 }));
-  const lobs = batchOf('sf-light-lobs', keep(buildLobGeometry()), lobMaterial, 1024, { colored: false, order: 3 });
+  const lobs = batchOf('sf-light-lobs', keep(buildLobGeometry()), lobMaterial, Q, { colored: false, order: 3 });
 
   let hulls = null;
   const bodies = new Array(LIGHT_SKIN_NAMES.length).fill(null); // by skin number; 0 is never used
@@ -304,7 +306,7 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
     if (batch) return batch;
     const hull = hulls?.get(LIGHT_SKIN_NAMES[skin]);
     const brood = hull ? null : broodHullGeometry(LIGHT_SKIN_NAMES[skin]);
-    const capacity = brood ? LIGHT_BROOD_CAPACITY : LIGHT_SKIN_CAPACITY;
+    const capacity = LIGHT_SKIN_CAPACITY;
     const geometry = hull ? hull.geometry : keep(brood || dart.clone());
     const life = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(THREE.DynamicDrawUsage);
     const shield = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(THREE.DynamicDrawUsage);

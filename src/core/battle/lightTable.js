@@ -94,6 +94,10 @@ export function createLightTable({ kinds, seed = 1 } = {}) {
     /** Returns the hull lost. Death is only marked; `dead` says so. */
     hit: (slot, amount, cause, credited) => world.call.hit(slot, mark.GEN[slot], amount, cause, credited ? 1 : 0),
     dead: (slot) => (mark.FLAGS[slot] & L.FLAG_DEAD) !== 0,
+    /** The game's own law ending a row (a thrown line, a wall of the disc), not a weapon: a shield ignores it in silence. */
+    crush(slot, amount, cause, credited) {
+      if (!(mark.FLAGS[slot] & L.FLAG_SHIELDED)) this.hit(slot, amount, cause, credited);
+    },
     /** A hit that sets fire. The status pass starts the fire's own clock; ice, shields and wards refuse it. */
     burn(slot, seconds, heat) {
       const flags = mark.FLAGS[slot];

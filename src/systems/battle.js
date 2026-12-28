@@ -94,6 +94,8 @@ export const battle = {
     this._outside = [];
     this._hurt = new Map();
     this._hurtAt = 0;
+    this._lost = null;
+    this._outsideLost = this._unseen = 0;
     this._unsubs = [];
     /** How a body grabbed out of the table died, for the kill row told at the next reap. */
     this._how = new Map();
@@ -122,6 +124,7 @@ export const battle = {
     this.helpers.lightTable = () => this._table;
     if (typeof this.bus?.on !== 'function') return;
     // Flying across a sector line is no new place: nothing on screen may vanish for it.
+    this._unsubs.push(this.bus.on('combat:damage', (p) => this.bodies.struck(p?.targetId, p?.attackerId)));
     for (const name of RESETS) this._unsubs.push(this.bus.on(name, (p) => { if (!p?.continuous && !p?.noTeleport) this.reset(); }));
   },
 
@@ -138,6 +141,8 @@ export const battle = {
     this._outside.length = 0;
     this._hurt.clear();
     this._hurtAt = 0;
+    this._lost = null;
+    this._outsideLost = this._unseen = 0;
     this._epoch = (this._epoch || 0) + 1;
     releaseRowLock(this.state);
     this.bodies?.reset();
@@ -175,7 +180,23 @@ export const battle = {
     this._drain(table);
     this._fieldReport(table, state, dt);
     this._tellHurt(state);
+    this._countLost(table);
     this._publish();
+  },
+
+  /**
+   * Nothing may vanish quietly: events, births or shots a full list refused, and solid bodies past the outside
+   * list. The capacities are sized so this stays zero; tests assert it on state.battle.lost.
+   */
+  _countLost(table) {
+    const h = table.world.h;
+    this._outsideLost += this._unseen;
+    const events = h[L.H_EDROP], births = h[L.H_REFUSED], shots = h[L.H_QDROP], outside = this._outsideLost;
+    const total = events + births + shots + outside;
+    if (total > (this._lost?.total || 0)) {
+      if (!this._lost) console.warn(`battle: the table lost things (events ${events}, births ${births}, shots ${shots}, outside ${outside})`);
+      this._lost = { total, events, births, shots, outside };
+    }
   },
 
   /** The rope's own line, swung fast: it bats the Brood it crosses, and faster it kills them. */
@@ -194,7 +215,7 @@ export const battle = {
       const x = table.x(i), z = table.z(i);
       const at = Math.max(0, Math.min(1, ((x - ax) * sx + (z - az) * sz) / len2));
       if (Math.hypot(x - ax - sx * at, z - az - sz * at) > half + table.world.body.RAD[i]) return;
-      if (speed >= BROOD_WHIP_KILL_SPEED) table.hit(i, 2 * table.world.body.HULL[i], L.C_ROPE, true);
+      if (speed >= BROOD_WHIP_KILL_SPEED) table.crush(i, 2 * table.world.body.HULL[i], L.C_ROPE, true);
       else table.push(i, load.vel.x * 0.55, load.vel.z * 0.55, 0, true);
     });
   },
@@ -230,6 +251,9 @@ export const battle = {
     const out = this.state.battle ||= { enemies: 0, queued: 0, origin: { x: 0, z: 0 } };
     out.enemies = (t?.enemies() || 0) + (this.bodies?.heldEnemies() || 0);
     out.queued = this._queue.length;
+    // Absent unless something was lost, so a healthy fight's state is unchanged.
+    if (this._lost) out.lost = this._lost;
+    else delete out.lost;
     out.origin.x = t?.origin.x || 0;
     out.origin.z = t?.origin.z || 0;
     // The picture's filler (renderTable) reads the table through these three.
@@ -346,14 +370,14 @@ export const battle = {
       },
       kill: (ticket) => {
         const i = row(ticket);
-        if (i >= 0) this._table.hit(i, 2 * this._table.world.body.HULL[i], L.C_SHOT, true);
+        if (i >= 0) this._table.crush(i, 2 * this._table.world.body.HULL[i], L.C_SHOT, true);
         else if (ticket) ticket.gone = true;
       },
       /** The saucer's pack: every body eases toward `speed` at the disc, past its own top speed. */
       disc: (x, z, speed, share, wall) => this._eachBrood((i, t) => {
         const dx = x - t.x(i), dz = z - t.z(i);
         const d = Math.hypot(dx, dz);
-        if (wall > 0 && d < wall) t.hit(i, 2 * t.world.body.HULL[i], L.C_BLAST, true);
+        if (wall > 0 && d < wall) t.crush(i, 2 * t.world.body.HULL[i], L.C_BLAST, true);
         else if (d > 24) t.push(i, (dx / d * speed - t.world.body.VX[i]) * share, (dz / d * speed - t.world.body.VZ[i]) * share, 0.1, false);
       }),
       anger: (x, z) => this._table?.anger(x, z, BROOD_AGGRESSION.radius, BROOD_AGGRESSION.seconds),
@@ -492,9 +516,10 @@ export const battle = {
     const { out, h, caps } = table.world;
     const o = table.origin, list = this._outside;
     list.length = 0;
+    this._unseen = 0;
     const add = (e, kind, fixed) => {
       const i = list.length;
-      if (i >= caps.outside) return;
+      if (i >= caps.outside) { this._unseen++; return; }
       const mass = Number(e.mass) > 0 ? e.mass : 1;
       out.O_X[i] = e.pos.x - o.x;
       out.O_Z[i] = e.pos.z - o.z;
@@ -627,7 +652,9 @@ export const battle = {
       // The old Brood only ran while a round was live: its rows hurt nobody between rounds.
       const brood = (type === L.E_STRIKE || type === L.E_BLAST) && kind >= first;
       if (brood && !inRound) return;
-      const family = kind >= first ? meta[kind]?.id.split(':')[0] : null;
+      // Warnings and shield refusals name their kind in c; hurt rows carry it after the three numbers.
+      const teller = type === L.E_TELL || type === L.E_WARDED ? c : kind;
+      const family = teller >= first ? meta[teller]?.id.split(':')[0] : null;
       if (type === L.E_STRIKE) {
         const target = list[a];
         if (target && !spares(target) && !own(target, team)) {
@@ -675,10 +702,11 @@ export const battle = {
       } else if (type === L.E_TELL) {
         const def = family ? FAMILY.get(family) : null;
         const tell = def?.telegraph;
-        if (tell?.line && inRound) this.bus?.emit('swarm:broodTelegraph', { familyId: family, bark: tell.bark, line: tell.line,
+        // A burrower's warning was the rock cracking open; its swelling afterwards says nothing new.
+        if (tell?.line && inRound && !(a === L.TELL_SWELL && def.burrows)) this.bus?.emit('swarm:broodTelegraph', { familyId: family, bark: tell.bark, line: tell.line,
           cue: tell.cue, pos: { x: wx, z: wz } });
       } else if (type === L.E_WARDED) {
-        if (slot >= 0 && kind >= first) this.bus?.emit('swarm:broodShielded', { wave: run?.wave || 0, targetId: `light:${slot}:${gen}`, pos: { x: wx, z: wz } });
+        if (family) this.bus?.emit('swarm:broodShielded', { wave: run?.wave || 0, targetId: `light:${slot}:${gen}`, pos: { x: wx, z: wz } });
       } else if (type === L.E_SPENT) {
         this.bus?.emit('swarm:broodRemainsSpent', { entityId: a });
       } else if (type === L.E_DIED) {
@@ -691,9 +719,8 @@ export const battle = {
           // Ploughed or hit by something moving is a collision; flung into something still is the terrain.
           if (a === L.C_CRASH && struck && Math.hypot(struck.vel?.x || 0, struck.vel?.z || 0) >= LIGHT_LAW.bowl) cause = 'collision';
           if (!SWARM_BROOD_KILL_CAUSES.includes(cause)) cause = 'direct';
-          const same = world.mark.GEN[slot] === gen;
           broodDead.push({ id: died.id.split(':')[0], cause, credited: b > 0, x: wx, z: wz, threat: died.threat,
-            key: `light:${slot}:${gen}`, vel: same ? { x: world.body.VX[slot], z: world.body.VZ[slot] } : { x: 0, z: 0 } });
+            key: `light:${slot}:${gen}`, vel: { x: dx, z: dz } });
         } else if (a !== L.C_CLEAR && died && died.role !== 'none') {
           dead.push({ kind: died.id, cause: CAUSE_NAMES[a] || 'direct', credited: b > 0, x: wx, z: wz,
             how: b > 0 && a === L.C_CRASH ? how.get(`${slot}:${gen}`) || this._how.get(`${slot}:${gen}`) || null : null,
@@ -753,7 +780,7 @@ export const battle = {
     spent.add(wreck.id);
     const credited = playerOwnsBody(this.state, wreck);
     for (const i of table.disc(wreck.pos.x, wreck.pos.z, remain.splashRadius)) {
-      if (!table.dead(i)) table.hit(i, 2 * (table.world.body.HULL[i] + table.world.body.SHIELD[i]), L.C_BLAST, credited);
+      if (!table.dead(i)) table.crush(i, 2 * (table.world.body.HULL[i] + table.world.body.SHIELD[i]), L.C_BLAST, credited);
     }
     this.bus?.emit('swarm:broodRemainsSpent', { entityId: wreck.id });
   },

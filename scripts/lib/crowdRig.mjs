@@ -64,6 +64,8 @@ export function nearestLight(pack, pos, range = 1500) {
 
 export function isFullEnemy(state, e) {
   if (!e || e.alive === false || e.type !== 'ship' || e.id === state.playerId) return false;
+  // A grabbed light enemy wears a ship body for a while: it is still one of the light ones.
+  if (e.data?.lightRow) return false;
   const player = state.entities.get(state.playerId);
   return !player || e.team !== player.team;
 }
@@ -159,6 +161,9 @@ export function createCrowdRig(host, deps, { full = 0, light = 0, keepBrood = fa
   }
 
   function hold() {
+    // An arm that loses events or bodies is measuring a different fight: stop it.
+    const lost = state.battle?.lost;
+    if (lost) throw new Error(`crowd rig: the battle lost things ${JSON.stringify(lost)}`);
     protectPlayer();
     const f = holdFull();
     const l = holdLight();

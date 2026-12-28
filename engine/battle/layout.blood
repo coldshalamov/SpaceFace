@@ -367,10 +367,10 @@ pub const SHAPE_PLANE: u32 = 3  // a disc that stops speed into its face (PLANE)
 // With a cone set, the force runs along the axis (the kernel's CONE): negative Z_PULL pushes toward +CONE.
 
 // ---- e: events, E_W numbers each, in the order they happened. JavaScript reads them once per step.
-pub const E_W: u64 = 12         // type, slot, gen, x, z, a, b, c, then kind, dx, dz, team (tell_more; 0 when not given)
+pub const E_W: u64 = 12         // type, slot, gen, x, z, a, b, c, then kind, dx, dz, team (0 when not given)
 pub const E_BORN: f32 = 1.0     // a class, b kind
-pub const E_DIED: f32 = 2.0     // a cause, b credited 0/1, c kind
-pub const E_TELL: f32 = 3.0     // a pattern, b warning seconds, c kind
+pub const E_DIED: f32 = 2.0     // a cause, b credited 0/1, c kind | 0, velocity x, velocity z, 0 (the row is gone when this is read)
+pub const E_TELL: f32 = 3.0     // a pattern (or TELL_SWELL), b warning seconds, c kind
 pub const E_STRIKE: f32 = 4.0   // light body hurt an outside body: a outside index, b damage, c push speed | kind, direction, team
 pub const E_CRASH: f32 = 5.0    // light body met something hard: a outside index or -1, b closing speed, c hull lost
 pub const E_SHOTHIT: f32 = 6.0  // light shot hit an outside body: slot -1, gen 0, a outside index, b damage, c push speed | kind that fired it, direction, team
@@ -380,8 +380,9 @@ pub const E_LATCH: f32 = 9.0    // a outside index, b 1 on / 0 off
 pub const E_FIRE: f32 = 10.0    // caught fire: a from slot + 1 or 0
 pub const E_HURT: f32 = 11.0    // a hull lost, b cause, c 1 if shield took it | kind hurt, 1 if the pilot owns it, 0, its team
 pub const E_FIRED: f32 = 12.0   // shot left the muzzle: a dir x, b dir z, c kind
-pub const E_WARDED: f32 = 13.0  // hit refused by a linker's shield
+pub const E_WARDED: f32 = 13.0  // a weapon's hit refused by a linker's shield: a amount, b cause, c kind
 pub const E_SPENT: f32 = 14.0   // a welder used up an outside wreck: a entity id
+pub const TELL_SWELL: f32 = 99.0 // E_TELL a: a body armed by the hit that should have killed it, not an attack starting
 
 // ---- g and c: grid, rebuilt by bt_grid. Nobody else writes them.
 // g: [0 .. cells+1] start of each cell | [items] body slot, or IS_OUT + outside index | [cell of item] | [big list] | [query answers]
@@ -430,8 +431,9 @@ pub fn rnd(mut h: [u32]) -> f32 {
     (s >> 8).to_f32() / 16777216.0
 }
 
-/// One thing that happened. Order of calls is the order JavaScript sees.
-pub fn tell(mut h: [u32], mut e: [f32], kind: f32, slot: f32, gen: f32, x: f32, z: f32, a: f32, b: f32, c: f32) {
+/// One thing that happened, the whole row at once. Order of calls is the order JavaScript sees.
+/// One writer, so a full list loses whole rows and a later step's rows are never left half written.
+pub fn tell_all(mut h: [u32], mut e: [f32], kind: f32, slot: f32, gen: f32, x: f32, z: f32, a: f32, b: f32, c: f32, who: f32, dx: f32, dz: f32, team: f32) {
     if h[H_EN] < h[H_ECAP] {
         let at = h[H_EN].to_u64() * E_W
         e[at] = kind
@@ -442,22 +444,19 @@ pub fn tell(mut h: [u32], mut e: [f32], kind: f32, slot: f32, gen: f32, x: f32, 
         e[at + 5] = a
         e[at + 6] = b
         e[at + 7] = c
-        for i in 8..E_W { e[at + i] = 0.0 }
+        e[at + 8] = who
+        e[at + 9] = dx
+        e[at + 10] = dz
+        e[at + 11] = team
         h[H_EN] += 1
     } else {
         h[H_EDROP] = std.u32.wrapping_add(h[H_EDROP], 1)
     }
 }
 
-/// The rest of the row just told: who did it (kind row, direction, team). Call straight after tell.
-pub fn tell_more(h: [u32], mut e: [f32], kind: f32, dx: f32, dz: f32, team: f32) {
-    if h[H_EN] > 0 && h[H_EDROP] == 0 {
-        let at = (h[H_EN].to_u64() - 1) * E_W
-        e[at + 8] = kind
-        e[at + 9] = dx
-        e[at + 10] = dz
-        e[at + 11] = team
-    }
+/// A row that says nothing about who did it.
+pub fn tell(mut h: [u32], mut e: [f32], kind: f32, slot: f32, gen: f32, x: f32, z: f32, a: f32, b: f32, c: f32) {
+    tell_all(mut h, mut e, kind, slot, gen, x, z, a, b, c, 0.0, 0.0, 0.0, 0.0)
 }
 
 /// Grid column (or row) of a position; positions outside the window land in the edge cells.
@@ -478,10 +477,8 @@ pub fn hurt(mut h: [u32], mut b: [f32], mut u: [u32], mut e: [f32], i: u64, amou
     let n = h[H_BCAP].to_u64()
     let class = u[CLASS * n + i]
     if class == 0 || class == HELD || (u[WARD * n + i] & (1 << cause)) != 0 || (u[FLAGS * n + i] & FLAG_DEAD) != 0 || !(amount > 0.0) { 0.0 }
-    else if (u[FLAGS * n + i] & FLAG_SHIELDED) != 0 && cause != C_CLEAR {
-        tell(mut h, mut e, E_WARDED, i.to_f32(), u[GEN * n + i].to_f32(), b[i], b[n + i], amount, cause.to_f32(), 0.0)
-        0.0
-    } else {
+    else if (u[FLAGS * n + i] & FLAG_SHIELDED) != 0 && cause != C_CLEAR { 0.0 }
+    else {
         if credited { b[CREDIT * n + i] = b[CREDIT * n + i].max(5.0) }
         let sh = b[SHIELD * n + i]
         let soaked = sh.min(amount)
@@ -497,13 +494,13 @@ pub fn hurt(mut h: [u32], mut b: [f32], mut u: [u32], mut e: [f32], i: u64, amou
                 b[HULL * n + i] = 1.0
                 b[FUSE * n + i] = b[SWELL * n + i]
                 b[SWELL * n + i] = 0.0
-                tell(mut h, mut e, E_TELL, i.to_f32(), u[GEN * n + i].to_f32(), b[i], b[n + i], 0.0, b[FUSE * n + i], u[KIND * n + i].to_f32())
+                tell(mut h, mut e, E_TELL, i.to_f32(), u[GEN * n + i].to_f32(), b[i], b[n + i], TELL_SWELL, b[FUSE * n + i], u[KIND * n + i].to_f32())
             } else {
                 u[FLAGS * n + i] = u[FLAGS * n + i] | FLAG_DEAD
             }
         }
-        tell(mut h, mut e, E_HURT, i.to_f32(), u[GEN * n + i].to_f32(), b[i], b[n + i], lost, cause.to_f32(), if soaked > 0.0 { 1.0 } else { 0.0 })
-        tell_more(h, mut e, u[KIND * n + i].to_f32(), if b[CREDIT * n + i] > 0.0 { 1.0 } else { 0.0 }, 0.0, u[TEAM * n + i].to_f32())
+        tell_all(mut h, mut e, E_HURT, i.to_f32(), u[GEN * n + i].to_f32(), b[i], b[n + i], lost, cause.to_f32(), if soaked > 0.0 { 1.0 } else { 0.0 },
+            u[KIND * n + i].to_f32(), if b[CREDIT * n + i] > 0.0 { 1.0 } else { 0.0 }, 0.0, u[TEAM * n + i].to_f32())
         lost
     }
 }

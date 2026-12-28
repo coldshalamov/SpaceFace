@@ -8,9 +8,10 @@ import { applySwarmFeelSpec } from './waveMaterialization.js';
 import { SWARM_FEEL_PROFILE } from '../data/swarmFeelProfile.js';
 import { swarmCharacterFor } from '../data/swarmCharacter.js';
 import { playerOwnsBody } from '../combat/playerOwnsBody.js';
-import { isRecovering, isTumbling } from '../combat/tumbleStatus.js';
+import { isRecovering, isTumbling, TUMBLE_STATUS_ID, WEAPON_TUMBLE_KIND } from '../combat/tumbleStatus.js';
 import { ensureCombatant } from '../combat/runtime.js';
 import { noteActivityEntityDied } from '../world/activityJournal.js';
+import { slowOf } from '../core/battle/packFront.js';
 import { lightSkinFacts } from '../data/lightSkins.js';
 import { moveLock } from '../combat/targetSelect.js';
 
@@ -24,6 +25,8 @@ const POINT_SLACK_WU = 16;
 const TOP = 1.8;
 const ID = /^light:(\d+):(\d+)$/;
 const BURNING_ID = 'status_burning';
+/** Seconds a wound stays the pilot's: the claim hurt() gives a row (engine/battle layout.blood). */
+const CREDIT_S = 5;
 
 export function createLightBodies(battle) {
   /** body id -> { body, slot, gen, cls, calm } */
@@ -225,13 +228,14 @@ export function createLightBodies(battle) {
     const enemy = mark.CLASS[slot] === L.ENEMY;
     const budget = enemy ? battle.helpers.spawnBudget : null;
     const requester = `survival-wave:light-grab:${slot}:${gen}`;
-    if (budget && budget.request(1, requester) < 1) return null;
     const spec = enemy ? enemySpec(slot, { ...found.pos }) : pieceSpec(slot, { ...found.pos });
     spec.vel = { x: body.VX[slot], z: body.VZ[slot] };
     spec.rot = found.rot;
     spec.angVel = body.TUMBLE[slot] > 0 ? body.SPIN[slot] * Math.PI * 2 : 0;
     spec.data = { ...spec.data, lightRow: { slot, gen }, swarmThreatStamped: true };
     const cls = mark.CLASS[slot];
+    // The enemy already exists and only changes shape, so a full round cannot refuse it.
+    budget?.adopt(requester);
     // Held before the spawn is told, or a listener would see the enemy twice.
     t.hold(slot);
     let made = null;
@@ -241,7 +245,7 @@ export function createLightBodies(battle) {
       if (!made) {
         t.release(slot, { x: found.pos.x, z: found.pos.z, vx: body.VX[slot], vz: body.VZ[slot],
           hx: body.HX[slot], hz: body.HZ[slot], hull: body.HULL[slot] });
-        budget?.release(requester);
+        budget?.releaseSome(requester, 1);
       }
     }
     if (!made) return null;
@@ -249,6 +253,7 @@ export function createLightBodies(battle) {
     held.set(made.id, { body: made, slot, gen, cls, calm: 0 });
     records.delete(id);
     carryFire(made, slot);
+    carryTumble(made, slot);
     moveLock(state(), id, made);
     return made;
   }
@@ -264,6 +269,41 @@ export function createLightBodies(battle) {
     k.statuses.schedule(made, ensureCombatant(state(), made, k.catalog),
       { id: BURNING_ID, stacks: 1, durationTicks: Math.round(body.BURN[slot] * 60) },
       { attackerId: body.CREDIT[slot] > 0 ? state().playerId : null, sustainedBurn: true });
+  }
+
+  /** A row thrown off balance is just as far off balance as a body. */
+  function carryTumble(made, slot) {
+    const k = kernel(), { body } = table().world;
+    if (!k || !(body.TUMBLE[slot] > 0) || made.type !== 'ship') return;
+    const seconds = body.TUMBLE[slot], now = state().simTime || 0;
+    // tumbleStates ends a tumble at data.until; with no pose in the data the hull keeps its angles.
+    k.statuses.schedule(made, ensureCombatant(state(), made, k.catalog),
+      { id: TUMBLE_STATUS_ID, stacks: 1, durationTicks: Math.ceil(seconds * 60),
+        data: { kind: WEAPON_TUMBLE_KIND, startedAt: now, until: now + seconds } },
+      { attackerId: body.CREDIT[slot] > 0 ? state().playerId : null });
+  }
+
+  /** What the body still has on it, applied or due next tick, goes back onto the row. */
+  function carryBack(e, i) {
+    const k = kernel(), { body } = table().world;
+    if (!k || e.type !== 'ship') return;
+    const runtime = state().combat?.entities?.[e.id];
+    const active = runtime?.statuses?.[BURNING_ID];
+    const due = runtime?.pendingStatuses?.find((row) => row.id === BURNING_ID);
+    body.BURN[i] = Math.max(0, active ? active.expiresTick - state().tick : 0, due ? due.durationTicks : 0) / 60;
+    if (body.BURN[i] > 0) {
+      if (!(body.HEAT[i] > 0)) body.HEAT[i] = table().F[L.F_FIREHEAT];
+      if ((active || due).attackerId === state().playerId) claim(i);
+    }
+    for (const id in runtime?.statuses) {
+      if (id !== BURNING_ID && id !== TUMBLE_STATUS_ID) table().mire(i, slowOf(id));
+    }
+  }
+
+  /** The pilot's work on this enemy is his for as long as a row would have remembered it. */
+  function claim(i) {
+    const { body } = table().world;
+    body.CREDIT[i] = Math.max(body.CREDIT[i], CREDIT_S);
   }
 
   /** Lines, grips and throws still on it, or still flying faster than its kind can. */
@@ -297,13 +337,8 @@ export function createLightBodies(battle) {
     putBack(entry, Math.min(body.HULLMAX[i], e.hull + (e.armorHp || 0)));
     body.SHIELD[i] = e.shield || 0;
     body.TUMBLE[i] = body.SPIN[i] = body.FLUNG[i] = 0;
-    if (playerOwnsBody(state(), e)) body.CREDIT[i] = Math.max(body.CREDIT[i], 5);
-    const k = kernel();
-    if (k && e.type === 'ship') {
-      const fire = state().combat?.entities?.[e.id]?.statuses?.[BURNING_ID];
-      body.BURN[i] = fire ? Math.max(0, fire.expiresTick - state().tick) / 60 : 0;
-      if (body.BURN[i] > 0 && !(body.HEAT[i] > 0)) body.HEAT[i] = table().F[L.F_FIREHEAT];
-    }
+    if (playerOwnsBody(state(), e)) claim(i);
+    carryBack(e, i);
     // The lock and the missiles on the body follow it back into the row.
     const row = entry.cls === L.ENEMY ? aim(`light:${i}:${entry.gen}`) : null;
     if (row) moveLock(state(), e.id, row);
@@ -332,7 +367,7 @@ export function createLightBodies(battle) {
     putBack(entry, 0);
     mark.FLAGS[i] |= L.FLAG_DEAD;
     mark.CAUSE[i] = cause;
-    body.CREDIT[i] = credited ? 5 : 0;
+    body.CREDIT[i] = credited ? CREDIT_S : 0;
   }
 
   return {
@@ -344,6 +379,12 @@ export function createLightBodies(battle) {
     hostiles,
     nearestHostile,
     inCone,
+
+    /** Damage on a held body: a hit of the pilot's still counts for him once it is a row again. */
+    struck(targetId, attackerId) {
+      const entry = held.get(targetId);
+      if (entry && table() && sameRow(entry) && battle._credited(attackerId)) claim(entry.slot);
+    },
 
     /** A take that came to nothing: back into the row at once. */
     giveBack(id) {

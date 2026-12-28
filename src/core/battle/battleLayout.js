@@ -344,6 +344,7 @@ export const E_HURT = 11;
 export const E_FIRED = 12;
 export const E_WARDED = 13;
 export const E_SPENT = 14;
+export const TELL_SWELL = 99;
 export const IS_OUT = 1073741824;
 export const CELL = 48;
 export const MAX_R = 24;

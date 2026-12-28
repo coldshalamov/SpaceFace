@@ -162,7 +162,7 @@ priv fn z1_one(mut h: [u32], mut f: [f32], mut b: [f32], mut u: [u32], k: [f32],
             if class == PICKUP { continue }
             // The strength and the seconds left at once; bt_move wears it off.
             if slow > 0.0 { b[MIRE * n + i] = b[MIRE * n + i].max(slow.min(1.0)) }
-            // A shielded body is skipped here, not refused by hurt(), or it would tell E_WARDED every step.
+            // A shielded body is skipped here, not refused by hurt().
             if pain > 0.0 && (flags & FLAG_SHIELDED) == 0 && (u[WARD * n + i] & (1 << C_ZONE)) == 0 {
                 b[ZHURT * n + i] += pain * f[F_DT]
             }

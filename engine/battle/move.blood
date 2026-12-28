@@ -495,7 +495,8 @@ fn pair(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f3
             let y = b[n + i]
             let_go(mut h, b, mut u, mut e, i)
             let paid = b[CREDIT * n + i] > 0.0 && cause != C_CLEAR && (u[FLAGS * n + i] & FLAG_NOPAY) == 0
-            tell(mut h, mut e, E_DIED, i.to_f32(), u[GEN * n + i].to_f32(), x, y, cause.to_f32(), if paid { 1.0 } else { 0.0 }, kind.to_f32())
+            tell_all(mut h, mut e, E_DIED, i.to_f32(), u[GEN * n + i].to_f32(), x, y, cause.to_f32(), if paid { 1.0 } else { 0.0 }, kind.to_f32(),
+                0.0, b[VX * n + i], b[VZ * n + i], 0.0)
             if cause != C_NONE && cause != C_CLEAR {
                 for piece in 0..k[r + K_PIECES].to_u32() {
                     // Pieces are dressing: a full table gets fewer of them, not a refused spawn.
