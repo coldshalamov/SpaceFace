@@ -231,6 +231,19 @@ test('Pinned Down gives the Anchor line a clear turn at the door before the Wasp
   assert.ok(windows(opening).every(({ bodies }) => bodies <= 4), 'one flight at a time through the shared bay');
 });
 
+test('No Small Change sends the Wasp flight between the first screen and the battery', () => {
+  const plan = planWave({ seed: SEED, arenaId: ARENA, wave: 17, ruleset: 'swarm' });
+  const screens = plan.schedule.filter((row) => row.enemyId === 'pd_screen_escort' && !row.chaffSurge);
+  const wasps = plan.schedule.filter((row) => row.enemyId === 'wasp_swarmer' && !row.chaffSurge);
+  assert.deepEqual(screens.map((row) => row.count), [1, 4]);
+  assert.equal(screens[0].debut, true);
+  assert.equal(wasps.reduce((sum, row) => sum + row.count, 0), 8);
+  for (const flight of wasps) {
+    assert.ok(flight.atTick - screens[0].atTick > FOUNDRY_GATE_OPEN_S * 60);
+    assert.ok(screens[1].atTick - flight.atTick > FOUNDRY_GATE_OPEN_S * 60);
+  }
+});
+
 test('the named formations resolve through the gate seam', () => {
   const gatesFor = (wave, enemyId) => {
     const plan = planWave({ seed: SEED, arenaId: ARENA, wave, ruleset: 'swarm' });
@@ -561,7 +574,7 @@ function selfDetonation(round, packages, row, course) {
 // and an unlisted one must pass: fixing a round removes it here in the same change. `CEILING`
 // is each list's length today, so a list can shrink but never grow.
 const PENDING = Object.freeze({
-  wallOfBodies: Object.freeze([10, 11, 12, 15, 16, 17, 18, 21, 22, 23, 24, 26, 27, 28, 29]),
+  wallOfBodies: Object.freeze([10, 11, 12, 15, 16, 18, 21, 22, 23, 24, 26, 27, 28, 29]),
   surround: Object.freeze([16, 23, 24, 28, 29]),
   newKindsAtOnce: Object.freeze([19]),
   teachesNothing: Object.freeze([26]),
@@ -569,7 +582,7 @@ const PENDING = Object.freeze({
   selfDetonation: Object.freeze([8, 28]),
 });
 const CEILING = Object.freeze({
-  wallOfBodies: 15,
+  wallOfBodies: 14,
   surround: 5,
   newKindsAtOnce: 1,
   teachesNothing: 1,

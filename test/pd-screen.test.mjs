@@ -279,6 +279,38 @@ test('PD accepts hostile-owner projectiles and rejects ownerless or neutral team
   assert.equal(neutral.pd.data.intent.fire, false, 'raw neutral team mismatch cannot broaden hostility');
 });
 
+test('Swarm PD limits ship fire to one burst per warning but still intercepts during cover', () => {
+  const { pd, state, sim, threat } = livePdFixture();
+  const ai = pd.data.ai;
+  ai.swarmTellFloor = true;
+  const apply = (tick, phase = 'screen_hold', phaseStartedTick = 100) => {
+    state.tick = tick;
+    const decision = pdDecision(pd.id, threat.id);
+    const doctrineId = phase === 'commit' ? 'brawler_commit' : 'escort_screen';
+    ai.combatDoctrineId = doctrineId;
+    decision.directive.objective.reason = `combat_doctrine:${doctrineId}:${phase}`;
+    decision.combatDoctrine = { doctrineId, fireWindow: true, phase, phaseStartedTick };
+    applyAIFiringIntent(decision, state);
+    return pd.data.intent.fire;
+  };
+  for (let t = 100; t <= 145; t++) assert.equal(apply(t), t < 145, `ship fire at tick ${t}`);
+  assert.equal(apply(151, 'shield_dart', 151), false, 'a breach cannot restart the guns');
+  assert.equal(apply(244, 'commit', 200), true, 'a last-stand charge gets its own burst');
+  assert.equal(apply(245, 'commit', 200), false);
+  assert.equal(apply(300, 'screen_hold', 300), true, 'the next hold opens a new burst');
+  ai.swarmTellFloor = false;
+  assert.equal(apply(345, 'screen_hold', 300), true, 'ordinary Adventure fire stays open');
+  ai.swarmTellFloor = true;
+  const projectile = sim.spawn({
+    type: 'projectile', team: threat.team, ownerId: threat.id,
+    pos: { x: 60, z: 0 }, vel: { x: -200, z: 0 }, radius: 2, data: {},
+  });
+  assert.equal(apply(346, 'screen_hold', 300), true);
+  assert.equal(pd.data.combat.targetId, projectile.id, 'the guard can intercept after the burst');
+  assert.equal(apply(347, 'shield_dart', 347), true);
+  assert.equal(pd.data.combat.targetId, projectile.id);
+});
+
 test('authorized live PD runs are byte-identical under fixed ticks', () => {
   const run = () => {
     const h = livePdFixture();

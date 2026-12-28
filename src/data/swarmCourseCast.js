@@ -343,15 +343,15 @@ export const SWARM_COURSE_CAST = Object.freeze([
     P('corsair_raider', 3, { gate: 'ne', atTick: 48, distance: 430 }),
     P('detonator_dart', 3, { gate: 'sw', atTick: 48, distance: 430 }),
   ]),
-  // 17 — Point-Defense Screens: the screens shoot down anything small, so the same
-  // room fields the big answers — Bruisers and Anchors open as the something-big,
-  // the first screen stages alone on the debut beat, its battery line behind it.
+  // 17 — Bruisers and Anchors give the pilot something big to throw.
+  // Give one screen the door before the Wasps fill the bay. Its battery
+  // follows behind the Wasp flight.
   castRound(17, [W('pd_screen_escort', 5), W('bruiser_brawler', 4), W('field_anchor_controller', 3), W('wasp_swarmer', 2)], [
     P('pd_screen_escort', 1, { debut: true, role: 'elite' }),
     P('bruiser_brawler', 3, { gate: 'nw', atTick: 0 }),
     P('field_anchor_controller', 3, { gate: 'ne', atTick: 12 }),
-    P('wasp_swarmer', 8, { gate: 'rear', atTick: 24 }),
-    P('pd_screen_escort', 4, { gate: 'front', atTick: 252 }),
+    P('wasp_swarmer', 8, { gate: 'rear', atTick: 420 }),
+    P('pd_screen_escort', 4, { gate: 'front', atTick: 600 }),
   ]),
   // 18 — Reavers: the pack that steals your Scrap, with Wasps to scatter when a
   // caller dies.

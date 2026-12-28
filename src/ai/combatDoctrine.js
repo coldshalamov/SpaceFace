@@ -336,7 +336,7 @@ function escortWardFromRows(rows) {
 // It reads perception only. The caller publishes the resulting order to the hull's current pilot.
 //
 // `perception.self` fields read here (the core's frameFor must fill exactly these): id, team, pos,
-// rot, vel, radius, hullFraction, heatFraction, roe, activity { kind, reason, targetId,
+// rot, vel, radius, hullFraction, heatFraction, roe, swarmPdScreen, activity { kind, reason, targetId,
 // startedTick }, factionBehavior, ramAuthorized, swarmTellFloor, swarmHunt, swarmLastStand,
 // swarmWardTargetId, swarmSpecialistKind, operationalMassBand, noFireResponseWindowS, woundedFallbackSpent,
 // subsystemFractions, turretPhaseEdges, turretsLost, aimProjectileSpeed, mothlightGunCadence, and
@@ -631,7 +631,9 @@ function runReach(record, self, target, pair) {
 }
 
 function runMayStart(record, self, target, distance, rangeWu) {
-  const reach = runReach(record, self, target, SWARM_FIGHT_PAIRS.dive);
+  // A Swarm PD ship announces its battery from inside the gun line,
+  // even if the wave has ordered it to charge instead of guarding.
+  const reach = runReach(record, self, target, self?.swarmPdScreen ? SWARM_FIGHT_PAIRS.fire : SWARM_FIGHT_PAIRS.dive);
   return reach == null ? distance <= rangeWu : reach <= 1;
 }
 

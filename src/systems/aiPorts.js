@@ -1,6 +1,7 @@
 import { finite, clamp, positive } from '../core/math.js';
 import { isSwarmSpecialistRun, swarmSpecialistKind } from '../data/swarmSpecialists.js';
 import { SensorRows, sensorRow } from '../ai/core/worldView.js';
+import { isPdScreenActor } from '../ai/pdScreen.js';
 import { swarmWardCandidateId } from '../ai/swarmSpecialistRuntime.js';
 import { currentSolidDressingRows, physicalObstacleRadius } from '../core/physicalObstacleQuery.js';
 import { entityIndexLane, entityIndexMarked } from '../core/entityIndexRead.js';
@@ -1266,6 +1267,9 @@ function sensorSelf(state, entity, runtime, capabilities, attachmentIndex, freez
     swarmTellFloor: ai.swarmTellFloor === true,
     ...bands,
   };
+  if (ai.swarmTellFloor && isPdScreenActor(entity)) {
+    self.swarmPdScreen = true;
+  }
   // The id allocator recycles numbers. Copy the occupant token the spawn just
   // stamped; omit it when the body has none so a tokenless self stays tokenless.
   const cadence = mothlightGunCadence(state, entity);

@@ -31,6 +31,8 @@ import { modelTruthBoltRadius, modelTruthShotOrigin } from '../data/modelTruth.j
 import { WEAPON_BY_ID } from '../data/weapons.js';
 import { recentlyDamagedBy } from '../combat/trace.js';
 
+// Three autocannon cycles at 60 Hz. Both flak turrets run alongside it.
+const SWARM_PD_BURST_TICKS = 45;
 const FIRE_WINDOW_ADMISSION = new WeakMap();
 // The last authorised firing decision per shooter, rechecked at the port flush on live state.
 const STAGED_FIRE = new WeakMap();
@@ -144,6 +146,16 @@ export function applyAIFiringIntent(decision, state) {
   const target = state.entities.get(targetId);
   if (!target || !target.alive) {
     clearFire(intent);
+    return;
+  }
+  // Only the opening burst of a screen hold or a last-stand charge attacks
+  // a ship. A defensive lunge doesn't buy a second volley. Projectiles
+  // remain eligible for interception throughout the ordinary fire window.
+  if (pdActor && data.ai?.swarmTellFloor && target.type !== 'projectile'
+      && (combatDoctrine?.doctrineId === 'escort_screen' || combatDoctrine?.doctrineId === 'brawler_commit')
+      && !((combatDoctrine.phase === 'screen_hold' || combatDoctrine.phase === 'commit')
+        && state.tick - combatDoctrine.phaseStartedTick < SWARM_PD_BURST_TICKS)) {
+    clearFire(intent, 'screen_cover');
     return;
   }
   const engagementTarget = pdActor ? pdEngagementTarget(state, target) : target;

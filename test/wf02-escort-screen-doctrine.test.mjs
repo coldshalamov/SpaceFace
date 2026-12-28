@@ -116,6 +116,32 @@ test('a convoy escort takes the screen station on its spawn orders without relea
   assert.equal(decide(guard, CombatDoctrineId.INTERCEPTOR_FLYBY), null);
 });
 
+test('a Swarm PD screen waits for gun range, then gives the full warning even on a hunt order', () => {
+  for (const [doctrineId, waiting, cue, attack] of [
+    [ESCORT, 'screen_approach', 'screen_deploy', 'screen_hold'],
+    ['brawler_commit', 'ingress', 'engine_flare', 'commit'],
+  ]) {
+    for (const axis of ['x', 'z']) {
+      const runtime = new CombatDoctrineRuntime({ seed: SEED });
+      const activity = doctrineId === ESCORT ? ActivityKind.SCREEN : ActivityKind.ATTACK_RUN;
+      const target = contact(1, { x: 0, z: 0 });
+      const view = perception({ x: 0, z: 0 }, [target], activity);
+      view.self.swarmPdScreen = true;
+      view.self.swarmTellFloor = true;
+      const step = (tick) => runtime.update({ tick, entityId: 2, doctrineId, perception: view, directive: directive() });
+      target.pos[axis] = axis === 'x' ? 151 : 81;
+      assert.equal(step(0).phase, waiting);
+      assert.equal(step(70).phase, waiting, 'the approach timeout still respects gun range');
+      target.pos[axis] -= 2;
+      const warning = step(71);
+      assert.equal(warning.phase, cue);
+      assert.equal(warning.telegraph.durationTicks, 36);
+      assert.equal(step(106).phase, cue);
+      assert.equal(step(107).phase, attack);
+    }
+  }
+});
+
 test('the escort prefers the hostile pressing its ward over a richer hostile far from it', () => {
   const runtime = new CombatDoctrineRuntime({ seed: SEED });
   const snap = runtime.update({
