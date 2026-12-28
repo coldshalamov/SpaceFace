@@ -29,8 +29,10 @@ function environmentError(quote) {
 /**
  * The terminal startup surface's own cause, when the game has already stopped trying.
  *
- * Two owners present a terminal startup failure, and both must be read or the route keeps polling
+ * Three owners present a terminal failure, and all must be read or the route keeps polling
  * for its whole timeout and reports a generic timeout over a cause the player can see:
+ *  - runtimeFailurePresenter stops play and mounts an alertdialog over the boot surface.
+ *    The temporary #runtime-reconnecting dialog is separate and may still recover.
  *  - `failGameStart` / loadingPresenter retire the opening paint hold and put a public Retry /
  *    Back to menu pane inside #boot-overlay, marked `data-startup-failure="true"` on the pane.
  *  - the boot shell's failed import marks #boot-overlay itself `data-startup-failure="failed"`
@@ -45,7 +47,8 @@ export async function readStartupFailure(page) {
   const facts = await page.evaluate(() => {
     const overlay = document.getElementById('boot-overlay');
     if (!overlay) return { found: false };
-    const pane = overlay.querySelector('[data-startup-failure="true"]');
+    const runtime = overlay.querySelector('.sf-launch-failed[role="alertdialog"][aria-labelledby="runtime-failure-headline"]');
+    const pane = runtime || overlay.querySelector('[data-startup-failure="true"]');
     const bootShell = !pane && overlay.getAttribute('data-startup-failure') === 'failed';
     if (!pane && !bootShell) return { found: false };
     const overlayStyle = getComputedStyle(overlay);
@@ -58,6 +61,9 @@ export async function readStartupFailure(page) {
       return {
         found: true,
         overlayVisible,
+        runtime: !!runtime,
+        message: runtime?.getAttribute('data-failure-message'),
+        fills: line('.sf-state__fills'),
         paneVisible: nodeStyle.display !== 'none' && nodeStyle.visibility !== 'hidden'
           && node.getClientRects().length > 0,
         stage: String(pane.getAttribute('data-startup-stage') || ''),
@@ -87,6 +93,10 @@ export function startupFailureQuote(facts = {}) {
   if (!facts || facts.found !== true || facts.overlayVisible !== true || facts.paneVisible !== true) return null;
   const stage = norm(facts.stage) || 'startup';
   const code = norm(facts.code);
+  if (facts.runtime) {
+    const cause = [facts.fills, facts.detail, facts.message].map(norm).filter(Boolean);
+    return `${norm(facts.headline) || 'Runtime failure'}${code ? ` (${code})` : ''}: ${cause.join(' ') || norm(facts.text)}`;
+  }
   const reported = norm(facts.detail) || norm(facts.text) || norm(facts.headline) || 'the launch stopped';
   return `startup failed during ${stage}${code ? ` (${code})` : ''}: ${reported}`;
 }
@@ -99,6 +109,37 @@ function startupFailureError(quote) {
   return err;
 }
 
+async function checkLaunchFailure(page) {
+  const quote = await readLoadError(page);
+  const failure = await readStartupFailure(page);
+  if (failure) throw startupFailureError(failure);
+  if (quote) throw environmentError(quote);
+}
+
+// Recheck the terminal surface only when a long launch wait stalls. Keep the
+// original deadline and native polling, with no competing poll left on the page.
+export async function waitForLaunchCondition(page, predicate, argument, { timeout }) {
+  const deadline = Date.now() + timeout;
+  let remaining = timeout;
+  for (;;) {
+    const slice = Math.min(remaining, 2000);
+    try {
+      return await page.waitForFunction(predicate, argument, { timeout: slice });
+    } catch (error) {
+      if (error?.name !== 'TimeoutError') throw error;
+      const failure = await readStartupFailure(page);
+      if (failure) throw startupFailureError(failure);
+      remaining = Math.min(remaining - slice, deadline - Date.now());
+      if (remaining <= 0) {
+        if (slice === timeout) throw error;
+        const expired = new Error(`Launch condition timed out after ${timeout}ms. Last poll: ${error.message}`, { cause: error });
+        expired.name = 'TimeoutError';
+        throw expired;
+      }
+    }
+  }
+}
+
 export async function bootToMenu(page, baseUrl, step) {
   // The module entrypoint can keep DOMContentLoaded pending while the game initializes. Commit
   // is enough to begin polling the public startup surface; the readiness loop below owns the
@@ -107,10 +148,7 @@ export async function bootToMenu(page, baseUrl, step) {
   const budgetMs = T(180000);
   const deadline = Date.now() + budgetMs;
   while (Date.now() < deadline) {
-    const quote = await readLoadError(page);
-    if (quote) throw environmentError(quote);
-    const failure = await readStartupFailure(page);
-    if (failure) throw startupFailureError(failure);
+    await checkLaunchFailure(page);
     const ready = await page.evaluate(() => {
       const el = document.querySelector('[data-screen="mainMenu"]');
       return !!(window.SF && window.SF.state && window.SF.bus && el && getComputedStyle(el).display !== 'none');
@@ -122,10 +160,7 @@ export async function bootToMenu(page, baseUrl, step) {
     }
     await page.waitForTimeout(400);
   }
-  const quote = await readLoadError(page);
-  if (quote) throw environmentError(quote);
-  const failure = await readStartupFailure(page);
-  if (failure) throw startupFailureError(failure);
+  await checkLaunchFailure(page);
   throw new Error(`main menu did not appear within ${Math.round(budgetMs / 1000)}s`);
 }
 
@@ -210,10 +245,7 @@ export async function dismissCinematicIntro(page, step = () => {}, { timeout = 1
 export async function waitUntilFlight(page, { timeout = 600000, active = false } = {}) {
   const deadline = Date.now() + T(timeout);
   while (Date.now() < deadline) {
-    const quote = await readLoadError(page);
-    if (quote) throw environmentError(quote);
-    const failure = await readStartupFailure(page);
-    if (failure) throw startupFailureError(failure);
+    await checkLaunchFailure(page);
     const flight = await page.evaluate((needActive) => {
       const st = window.SF && window.SF.state;
       if (!st || st.mode !== 'flight') return false;
@@ -223,16 +255,13 @@ export async function waitUntilFlight(page, { timeout = 600000, active = false }
     if (flight) return;
     await page.waitForTimeout(400);
   }
-  const quote = await readLoadError(page);
-  if (quote) throw environmentError(quote);
-  const failure = await readStartupFailure(page);
-  if (failure) throw startupFailureError(failure);
+  await checkLaunchFailure(page);
   throw new Error(active ? 'flight did not become active before the timeout' : 'flight did not start before the timeout');
 }
 
 /** Click a visible, enabled button in #screens whose text contains `text`. */
 export async function clickText(page, text, { timeout = 240000, exact = false } = {}) {
-  await page.waitForFunction(([t, ex]) => {
+  await waitForLaunchCondition(page, ([t, ex]) => {
     const n = (s) => String(s || '').replace(/\s+/g, ' ').trim();
     const b = [...document.querySelectorAll('#screens button')].find((x) => x.offsetParent && (ex ? n(x.textContent) === t : n(x.textContent).includes(t)));
     return !!b && !b.disabled;
@@ -242,7 +271,7 @@ export async function clickText(page, text, { timeout = 240000, exact = false } 
 }
 
 export async function waitBootOverlayGone(page, timeout = 300000) {
-  await page.waitForFunction(() => {
+  await waitForLaunchCondition(page, () => {
     const o = document.getElementById('boot-overlay'); if (!o) return true;
     const cs = getComputedStyle(o); return cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) < 0.05 || o.hidden;
   }, null, { timeout: T(timeout) });
@@ -260,6 +289,21 @@ export async function listHulls(page) {
     .map((b) => ({ id: b.dataset.starterId, face: b.textContent.replace(/\s+/g, ' ').trim().slice(0, 40), locked: b.dataset.locked === '1' || !!b.disabled })));
 }
 
+/** The way a player starts Swarm: the title's Swarm door, Launch round 1, then the wager card's Fly key. */
+async function launchPlayerSwarm(page, step) {
+  await page.locator('[data-screen="mainMenu"] [data-action="swarm"]').first().click({ timeout: T(60000) });
+  await page.getByRole('button', { name: 'Launch round 1', exact: true }).click({ timeout: T(60000) });
+  const fly = '#sf-confirm-root.sf-confirm--in .sf-confirm__ok';
+  await waitForLaunchCondition(page, (ok) => !!document.querySelector(ok) || !!(window.SF?.state?.mode && window.SF.state.mode !== 'menu'),
+    fly, { timeout: T(120000) });
+  const card = page.locator(fly);
+  if (await card.isVisible()) await card.click({ timeout: T(60000) });
+  await waitForLaunchCondition(page, () => window.SF?.state?.run?.kind === 'survival' && window.SF.state.run.phase !== 'inactive',
+    null, { timeout: T(300000) });
+  step('mode select', true, 'Swarm door · Launch round 1');
+  return { arenas: null, seedSet: false, seed: null, runSeed: await readLaunchedRunSeed(page), hull: null, hulls: null, doorPrep: null };
+}
+
 export async function launchCrucible(page, { ruleset, arena, seed, hull: wantHull = null }, step, hooks = {}) {
   // The Swarm door itself launches round 1 in one press now; the setup screen is its
   // "Customize Swarm" key. Older builds without that key still open the door from Swarm.
@@ -269,6 +313,7 @@ export async function launchCrucible(page, { ruleset, arena, seed, hull: wantHul
     : page.locator('[data-screen="mainMenu"] [data-action="swarm"]').first();
   // TITLE-02: "Customize Swarm" is a lab verb, hidden on a player's title; press it through its own handler.
   if (await modeAction.isVisible()) await modeAction.click({ timeout: T(60000) });
+  else if (!arena && !wantHull && ['swarm', 'scored'].includes(ruleset)) return launchPlayerSwarm(page, step);
   else await modeAction.evaluate((b) => b.click());
   await page.waitForFunction(() => window.SF.ctx.screenManager.top() === 'crucible', null, { timeout: T(60000) });
   if (ruleset === 'scored') ruleset = 'swarm';
@@ -339,7 +384,7 @@ export async function launchCrucible(page, { ruleset, arena, seed, hull: wantHul
   const doorPrep = await readDoorPreparation(page);
   if (hooks && typeof hooks.onShip === 'function') await hooks.onShip(doorPrep);
   await clickText(page, 'Launch Swarm');
-  await page.waitForFunction(() => {
+  await waitForLaunchCondition(page, () => {
     const state = window.SF?.state;
     if (state?.mode === 'flight' && state.run?.kind === 'adventure') {
       throw new Error('Swarm launched into Adventure');
@@ -459,7 +504,14 @@ export async function adventureToFlight(page, step, { seed = null } = {}) {
   step('mode select', true, `New Game (Adventure) · tutorial hints ${tutorials}`);
   if (seed != null) {
     if (!Number.isSafeInteger(seed) || seed <= 0 || seed > 0xffffffff) throw new Error('Invalid universe seed');
-    await page.locator('#sf-ng-seed').fill(String(seed));
+    // The seed row folds away on a player's screen; open whatever holds it first.
+    const row = page.locator('#sf-ng-seed');
+    await row.evaluate((el) => { for (let n = el.closest('details'); n; n = n.parentElement?.closest('details')) n.open = true; });
+    if (await row.isVisible()) await row.fill(String(seed));
+    else {
+      step('seed', true, 'the seed row is not on a player\'s screen; flying the seed it dealt');
+      seed = null;
+    }
   }
   await clickText(page, 'Launch', { exact: true });
   await waitUntilFlight(page, { timeout: T(600000) });
