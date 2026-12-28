@@ -12,7 +12,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "f3c222ae9a439f751899163bfecc2083aef8a16ffa218de06269806966f161f9",
+  "contentHash": "919845cf87beeb69dd2a13418d1a32f3da4dacbaa8021e828ba4071b598a9174",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -179,9 +179,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d1e1343fb2403a40a3e5c095135e50f39a921290f3628faaa86b626c1d538158",
+      "geometryHash": "d3d35ca3a17f88e5d2b84a5d505ebb5bd1c3bbeb46cb028b5745aac7bde4e7fc",
       "id": "sf.render.var-station-trade-hub-free-overlay-v01.mesh.lod0-lights-cyan-free.primitive.0",
-      "indexCount": 2676,
+      "indexCount": 2352,
       "indexed": true,
       "materialHash": "f9f518be8bbb7b317828737565dea69a17b13007639110c76cdba1583e8019df",
       "materialPipelineKey": "opaque",
@@ -454,9 +454,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f189b898064f99ef5b6331d17dc39e7cd46647964df5723645a27551c97c6b3c",
+      "geometryHash": "65e4ae4aada59b6d479533e5b9cfe042257c09584f32dce44b14a710e97fcaf0",
       "id": "sf.render.var-station-trade-hub-free-overlay-v01.mesh.lod1-lights-cyan-free.primitive.0",
-      "indexCount": 1386,
+      "indexCount": 1062,
       "indexed": true,
       "materialHash": "f9f518be8bbb7b317828737565dea69a17b13007639110c76cdba1583e8019df",
       "materialPipelineKey": "opaque",
@@ -704,9 +704,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "52856d26528f062b5a615e291f774eb2b67f85b9ccd450795a4eb696f17262c6",
+      "geometryHash": "37a89ce82575e294cf09e35b3170b98f947c07380d2583d906fa929310d3b1a3",
       "id": "sf.render.var-station-trade-hub-free-overlay-v01.mesh.lod2-lights-cyan-free.primitive.0",
-      "indexCount": 552,
+      "indexCount": 444,
       "indexed": true,
       "materialHash": "f9f518be8bbb7b317828737565dea69a17b13007639110c76cdba1583e8019df",
       "materialPipelineKey": "opaque",
@@ -2806,7 +2806,7 @@
     }
   },
   "render": {
-    "bytes": 491580,
+    "bytes": 490956,
     "resources": [
       {
         "bytes": 10835,
@@ -2845,7 +2845,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "22c77afc16717e6288f31afc546673449de471691683288ba91db84d6680695b",
+    "sha256": "3bf51e46ac2fadca3521e097e0d0dab678560129ba260d195f29412adbb520c0",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3921,7 +3921,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/var_station_trade_hub_free_overlay_v01.glb"
   },
-  "runtimeHash": "3d87000e6f15438053cd1b96d5ba0e2f6a260862c86d817bc46543f8d6ae9538",
+  "runtimeHash": "6086371a7ac07803597573daaa258c623c795caad1fbcbce33cf1bbde09fc076",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

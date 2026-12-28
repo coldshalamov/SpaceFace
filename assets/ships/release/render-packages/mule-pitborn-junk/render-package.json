@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "4b7f04c4ea8ce8b224c949594efc5e9483f5fec10be73009d602163c18e3db41",
+  "contentHash": "7039fdf47c7c5307f234b347a44e5b922d4f81ef2033a6562c270b4f2be89ae7",
   "dynamicGroups": [
     {
       "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-armor-bumper-mechanical.dynamic",
@@ -1218,9 +1218,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "be971e5633f6732c176e21592674cff5ef965d08cc7f24db2b129bd319ab1149",
+      "geometryHash": "1cd40d3cd944915569e226879d3217421d538e7ddc27f9d82525f824f4b90b17",
       "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 33894,
+      "indexCount": 33606,
       "indexed": true,
       "materialHash": "75ea4e8f34abde459a333501dee9b160b1d0d36a7fca8fc2afd33ae6ed50bedb",
       "materialPipelineKey": "opaque",
@@ -5600,7 +5600,7 @@
     }
   },
   "render": {
-    "bytes": 779064,
+    "bytes": 778824,
     "resources": [
       {
         "bytes": 5381,
@@ -5639,7 +5639,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "9c0b56a185eafc88348ec008d60e1e288d94b011e182e6a5364f7c69cbe673ca",
+    "sha256": "4049d911fd355b4f592acc8482fda7e0db69d0161b3dea6c54feb36ddf36179c",
     "uri": "render.glb"
   },
   "runtime": {
@@ -9780,7 +9780,7 @@
               "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_DOME_Lights_Cyan"
             }
           ],
-          "indexCount": 85227,
+          "indexCount": 84939,
           "level": "lod0",
           "materials": [
             {
@@ -9839,11 +9839,11 @@
             },
             {
               "hash": "75ea4e8f34abde459a333501dee9b160b1d0d36a7fca8fc2afd33ae6ed50bedb",
-              "indexCount": 41766,
+              "indexCount": 41478,
               "name": "Material_Mechanical",
               "pipelineKey": "opaque",
               "primitives": 5,
-              "triangleCount": 13922,
+              "triangleCount": 13826,
               "vertexCount": 15210
             },
             {
@@ -9930,7 +9930,7 @@
               -3.4622856932308954
             ]
           },
-          "triangleCount": 28409,
+          "triangleCount": 28313,
           "vertexCount": 28628
         },
         "lod1": {
@@ -10292,7 +10292,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/mule_pitborn_junk.glb"
   },
-  "runtimeHash": "216f56afa68d3116d9b5f24ded5a98cbe3b0b647c063a9cce55dd68f8b86d351",
+  "runtimeHash": "cf708154ccf58fc831be530abc340e88e195263d27bff9834a3141ff4107d85e",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

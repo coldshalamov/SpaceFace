@@ -122,7 +122,7 @@ export function validateShipPackageAgainstDefinition(metadata, definition) {
   return true;
 }
 
-function omitZeroAreaStaticTriangles(document) {
+export function omitRedundantStaticTriangles(document) {
   for (const mesh of document.getRoot().listMeshes()) {
     for (const primitive of mesh.listPrimitives()) {
       if (primitive.getMode() !== Primitive.Mode.TRIANGLES || primitive.listTargets().length
@@ -133,6 +133,14 @@ function omitZeroAreaStaticTriangles(document) {
       if (!source || !positions) continue;
 
       const kept = new source.constructor(source.length);
+      // At this point a shared index means *every* attribute agrees. Compare
+      // cyclic permutations within one opaque primitive only, never mirror
+      // faces, neighbouring components, independently moving parts or layers.
+      const material = primitive.getMaterial();
+      const stride = positions.length / 3;
+      const seen = (!material || (material.getAlphaMode() === 'OPAQUE'
+        && !material.getExtension('KHR_materials_transmission')))
+        && stride <= 208063 ? new Set() : null; // exact integer key below 2^53
       let count = 0;
       for (let i = 0; i < source.length; i += 3) {
         const a = source[i] * 3;
@@ -145,6 +153,13 @@ function omitZeroAreaStaticTriangles(document) {
         const acY = positions[c + 1] - positions[a + 1];
         const acZ = positions[c + 2] - positions[a + 2];
         if (abY * acZ === abZ * acY && abZ * acX === abX * acZ && abX * acY === abY * acX) continue;
+        if (seen) {
+          const x = source[i], y = source[i + 1], z = source[i + 2];
+          const key = x < y && x < z ? (x * stride + y) * stride + z
+            : y < z ? (y * stride + z) * stride + x : (z * stride + x) * stride + y;
+          if (seen.has(key)) continue;
+          seen.add(key);
+        }
         kept[count++] = source[i];
         kept[count++] = source[i + 1];
         kept[count++] = source[i + 2];
@@ -275,8 +290,8 @@ export async function compileRenderPackage(options = {}) {
     );
   }
   // Welding and quantization can collapse faces on any rigid part. Run after
-  // both so only exact zero-area faces in the final streams are removed.
-  omitZeroAreaStaticTriangles(document);
+  // both to catch collapsed faces and repeated same-winding indices.
+  omitRedundantStaticTriangles(document);
   for (const [node, { marker }] of dynamicMeshCarriers) {
     node.removeChild(marker);
     marker.dispose();

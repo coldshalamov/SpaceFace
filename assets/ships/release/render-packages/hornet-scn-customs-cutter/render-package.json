@@ -703,7 +703,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "fb96b0540d8a5cb5dcca38e0f683b184adbfbfbe24784778145bbfa26581591a",
+  "contentHash": "a8ccc5667e66c448a4e654f7f59e90e8183fa3965329d35e667c0e3cfbfe2ca0",
   "dynamicGroups": [
     {
       "id": "sf.render.hornet-scn-customs-cutter.node.lod0-hook-drive-core.dynamic",
@@ -1036,9 +1036,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9ed5f31812ceb6ba704beadb859139e82b5bf1e8ceee9da61e3dc2353ae8a12e",
+      "geometryHash": "d678d50d1edac091e2f89f14d570c049593cf24e9ec44e5ca1e663b8c4f17641",
       "id": "sf.render.hornet-scn-customs-cutter.node.lod0-mechanical.primitive.0",
-      "indexCount": 22203,
+      "indexCount": 22155,
       "indexed": true,
       "materialHash": "fe1bbaac08d7b76d9aeea245a0c426bf95323bfdac57fc2b5abaab6e788fb2a5",
       "materialPipelineKey": "opaque",
@@ -4298,7 +4298,7 @@
     }
   },
   "render": {
-    "bytes": 445640,
+    "bytes": 445600,
     "resources": [
       {
         "bytes": 5381,
@@ -4337,7 +4337,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "2fc6139333c0d83bc80ba03cf3b85447da80074b3eac41fb8448fcdb8981ab62",
+    "sha256": "e0f31989faf5425494420e4fbc7769dc8bc9c6bc2ff63862d617b1537057e7d6",
     "uri": "render.glb"
   },
   "runtime": {
@@ -7919,7 +7919,7 @@
               "nodeName": "LOD0_MOTION_HORNET_TIPPOD_P_HOOK_SECONDARY_TIPPOD_Armor"
             }
           ],
-          "indexCount": 50082,
+          "indexCount": 50034,
           "level": "lod0",
           "materials": [
             {
@@ -7987,11 +7987,11 @@
             },
             {
               "hash": "fe1bbaac08d7b76d9aeea245a0c426bf95323bfdac57fc2b5abaab6e788fb2a5",
-              "indexCount": 23535,
+              "indexCount": 23487,
               "name": "Material_Mechanical",
               "pipelineKey": "opaque",
               "primitives": 2,
-              "triangleCount": 7845,
+              "triangleCount": 7829,
               "vertexCount": 9405
             }
           ],
@@ -8021,7 +8021,7 @@
               -4.400000095367432
             ]
           },
-          "triangleCount": 16694,
+          "triangleCount": 16678,
           "vertexCount": 17318
         },
         "lod1": {
@@ -8297,7 +8297,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/hornet_scn_customs_cutter.glb"
   },
-  "runtimeHash": "2b213160c888b50113e073a39c7152e348c3e1e53b607d50c8582a0b76139bb5",
+  "runtimeHash": "d4e61b8c33322b38443d78fa8a7eb314087113e34e59d015fd47a9673b2d21df",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

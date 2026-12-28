@@ -22,8 +22,30 @@ import {
 } from '../src/contracts/renderPackage.js';
 import {
   compileRenderPackage,
+  omitRedundantStaticTriangles,
   normalizeSemanticManifest,
 } from '../scripts/lib/renderPackageCompiler.mjs';
+
+test('rigid face cleanup respects winding, vertex seams and blended layers', () => {
+  const doc = new Document(), mesh = doc.createMesh(), buffer = doc.createBuffer();
+  const build = alpha => {
+    const p = doc.createPrimitive().setMaterial(doc.createMaterial().setAlphaMode(alpha));
+    mesh.addPrimitive(p);
+    const position = doc.createAccessor().setType('VEC3').setBuffer(buffer)
+      .setArray(new Float32Array([0,0,0, 1,0,0, 0,1,0, 0,1,0]));
+    const uv = doc.createAccessor().setType('VEC2').setBuffer(buffer)
+      .setArray(new Float32Array([0,0, 1,0, 0,1, 1,1]));
+    p.setAttribute('POSITION', position).setAttribute('TEXCOORD_0', uv);
+    return p.setIndices(doc.createAccessor().setType('SCALAR').setBuffer(buffer)
+      .setArray(new Uint16Array([0,1,2, 1,2,0, 2,0,1, 0,2,1, 0,1,3, 0,0,1])));
+  };
+  const solid = build('OPAQUE'), glass = build('BLEND'), fence = build('MASK');
+  for (let round = 0; round < 2; round++) {
+    omitRedundantStaticTriangles(doc);
+    assert.deepEqual([...solid.getIndices().getArray()], [0,1,2, 0,2,1, 0,1,3]);
+    for (const p of [glass, fence]) assert.equal(p.getIndices().getCount(), 15);
+  }
+});
 import {
   compareRenderPackageDirectories,
   compareRenderPackageToSource,

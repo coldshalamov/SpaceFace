@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "16770ab4e2af717184527281aa0064b22be65619852391caab9e9bd5bf0c8d70",
+  "contentHash": "159f93e4b58627550aaee5badd7fa8decf3d6639738aa2be808c887fdc430d07",
   "dynamicGroups": [
     {
       "id": "sf.render.dock-interior-military.mesh.lod0-hook-nav-port.dynamic",
@@ -81,9 +81,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c524609d5429003130a5eb97e5d40de9245df62c07b7d58157b815e3233367b0",
+      "geometryHash": "884c7872c91e51247eb7bb14a6443d209af111a88714ee67a66a0250ce2a9b14",
       "id": "sf.render.dock-interior-military.mesh.lod0-armor.primitive.0",
-      "indexCount": 10716,
+      "indexCount": 10692,
       "indexed": true,
       "materialHash": "ef8cb3c0b94be246c035c3529b914571a98821ff97552c4ac6c3a3bcadafec43",
       "materialPipelineKey": "opaque",
@@ -2201,7 +2201,7 @@
     }
   },
   "render": {
-    "bytes": 254448,
+    "bytes": 254420,
     "resources": [
       {
         "bytes": 10835,
@@ -2240,7 +2240,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "d90ea50ad5ae8e28780414578dbb669db6d94d393839be3d3c2b58f8821f19c7",
+    "sha256": "8fe9cc4a8fa65e6983cd07ab99e4d6500376e28770e609b903343b0e58f5aab1",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3275,7 +3275,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_dock_interior_military.glb"
   },
-  "runtimeHash": "7c32b8199a733d242727752f4db51a795cf18ed4f502e29fbbe5863a06232c6f",
+  "runtimeHash": "6dae8d7536f58131a40752729a57e31f0d2d2c86080905857e747527d53d647e",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

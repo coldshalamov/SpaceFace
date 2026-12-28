@@ -611,7 +611,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "8b1c4346c0549c969bd8df98f03144639aa618a9d0dd378459134ba5860d2487",
+  "contentHash": "2e169960ded3772fafc782a05fada5cbbb9a3cea686f844a83cf36b18b142617",
   "dynamicGroups": [
     {
       "id": "sf.render.hornet-production-v1.node.lod0-hook-drive-core.dynamic",
@@ -889,9 +889,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "cadb77ef93aa3cac25e1955cb4d04f241c292390643b4b729a6e6d038e6a3ab5",
+      "geometryHash": "34dbe2a2b22fad3aed0b8e4357a15e7b6f8f9912324114a6f9fc09d39903be7f",
       "id": "sf.render.hornet-production-v1.node.lod0-mechanical.primitive.0",
-      "indexCount": 21675,
+      "indexCount": 21627,
       "indexed": true,
       "materialHash": "98dd4b65e62046a150320478bc4e172e200f6290897bff25d883eab48f5fdf0d",
       "materialPipelineKey": "opaque",
@@ -2647,7 +2647,7 @@
     }
   },
   "render": {
-    "bytes": 272592,
+    "bytes": 272548,
     "resources": [
       {
         "bytes": 5381,
@@ -2686,7 +2686,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "75b95f6156abc63cf06a2e295400bdb83c233f902cf4bf59603255a03d11a02f",
+    "sha256": "584c74707b026c4059e82d5d4fa0918a388e229c56d35ace1e26096928c0c6b1",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4436,10 +4436,720 @@
       }
     ],
     "schema": "spaceface.renderPackageRuntime.v1",
+    "shipTiers": {
+      "complete": false,
+      "levels": [
+        "lod0",
+        "lod1",
+        "lod2"
+      ],
+      "motionBounds": {
+        "max": [
+          4.619999885559082,
+          0.9654422998473822,
+          4.400000095367432
+        ],
+        "min": [
+          -5.449999809265137,
+          -0.49043720961071835,
+          -4.400000095367432
+        ]
+      },
+      "schema": "spaceface.shipTierContract.v1",
+      "sockets": [
+        {
+          "id": "sf.render.hornet-production-v1.anchor.socket-camera-focus",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.4872000217437744,
+            0.2376793920993805,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Camera_Focus",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.4872000217437744,
+            0.2376793920993805,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.hornet-production-v1.anchor.socket-cargo-ventral",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.2999999523162842,
+            -0.4399999976158142,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Cargo_Ventral",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.2999999523162842,
+            -0.4399999976158142,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.hornet-production-v1.anchor.socket-engine-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -5.199999809265137,
+            0.03999999910593033,
+            -0.5,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -5.199999809265137,
+            0.03999999910593033,
+            -0.5,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.hornet-production-v1.anchor.socket-engine-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -5.199999809265137,
+            0.03999999910593033,
+            0.5,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -5.199999809265137,
+            0.03999999910593033,
+            0.5,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.hornet-production-v1.anchor.socket-mining-front",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            4.119999885559082,
+            0.08767939358949661,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Mining_Front",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            4.119999885559082,
+            0.08767939358949661,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.hornet-production-v1.anchor.socket-rcs-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.2999999523162842,
+            0.2376793920993805,
+            -2.640000104904175,
+            1
+          ],
+          "nodeName": "SOCKET_RCS_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.2999999523162842,
+            0.2376793920993805,
+            -2.640000104904175,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.hornet-production-v1.anchor.socket-rcs-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.2999999523162842,
+            0.2376793920993805,
+            2.640000104904175,
+            1
+          ],
+          "nodeName": "SOCKET_RCS_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.2999999523162842,
+            0.2376793920993805,
+            2.640000104904175,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.hornet-production-v1.anchor.socket-tether-massline",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -2.4647998809814453,
+            0.4826793968677521,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Tether_Massline",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -2.4647998809814453,
+            0.4826793968677521,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.hornet-production-v1.anchor.socket-trail-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -5.449999809265137,
+            0.03999999910593033,
+            -0.5,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -5.449999809265137,
+            0.03999999910593033,
+            -0.5,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.hornet-production-v1.anchor.socket-trail-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -5.449999809265137,
+            0.03999999910593033,
+            0.5,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -5.449999809265137,
+            0.03999999910593033,
+            0.5,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.hornet-production-v1.anchor.socket-utility-dorsal",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.2999999523162842,
+            0.9153587818145752,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Utility_Dorsal",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.2999999523162842,
+            0.9153587818145752,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.hornet-production-v1.anchor.socket-weapon-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -1.0499999523162842,
+            0,
+            -4.150000095367432,
+            1
+          ],
+          "nodeName": "SOCKET_Weapon_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -1.0499999523162842,
+            0,
+            -4.150000095367432,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.hornet-production-v1.anchor.socket-weapon-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -1.0499999523162842,
+            0,
+            4.150000095367432,
+            1
+          ],
+          "nodeName": "SOCKET_Weapon_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -1.0499999523162842,
+            0,
+            4.150000095367432,
+            1
+          ]
+        }
+      ],
+      "tiers": {
+        "lod0": {
+          "drivenParts": [
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.hornet-production-v1.node.lod0-hook-drive-core",
+              "nodeName": "LOD0_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.hornet-production-v1.node.lod0-hook-nav-port",
+              "nodeName": "LOD0_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.hornet-production-v1.node.lod0-hook-nav-starboard",
+              "nodeName": "LOD0_HOOK_NAV_STARBOARD"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.hornet-production-v1.node.lod0-hook-secondary-tippod-mechanical",
+              "nodeName": "LOD0_HOOK_SECONDARY_TIPPOD_Mechanical"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.hornet-production-v1.node.lod0-hook-sensor-beacon-beacon-amber-beacon",
+              "nodeName": "LOD0_HOOK_SENSOR_BEACON_Beacon_Amber_beacon"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.hornet-production-v1.node.lod0-motion-hornet-flap-p-hook-armor-flap-armor",
+              "nodeName": "LOD0_MOTION_HORNET_FLAP_P_HOOK_ARMOR_FLAP_Armor"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.hornet-production-v1.node.lod0-motion-hornet-tippod-p-hook-secondary-tippod-armor",
+              "nodeName": "LOD0_MOTION_HORNET_TIPPOD_P_HOOK_SECONDARY_TIPPOD_Armor"
+            }
+          ],
+          "indexCount": 46794,
+          "level": "lod0",
+          "materials": [
+            {
+              "hash": "128154c4f90a769d3872f1564fbf708e29d287a51b551b45ee32a47917d267d2",
+              "indexCount": 1827,
+              "name": "Material_Emissive_Cyan_jacket",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 609,
+              "vertexCount": 659
+            },
+            {
+              "hash": "16564286e97aa95590d4d5ecfb274bd36657b089a6d1c4a84d934ae2ea6ff6d5",
+              "indexCount": 36,
+              "name": "Material_Emissive_Amber_beacon",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+              "indexCount": 1428,
+              "name": "Material_Canopy",
+              "pipelineKey": "blend",
+              "primitives": 1,
+              "triangleCount": 476,
+              "vertexCount": 336
+            },
+            {
+              "hash": "2a4d87df9a986b91abbf14c71348b8c47d5e37a94e37cd19486248f2124996f2",
+              "indexCount": 20256,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 6752,
+              "vertexCount": 6087
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "98dd4b65e62046a150320478bc4e172e200f6290897bff25d883eab48f5fdf0d",
+              "indexCount": 22959,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 7653,
+              "vertexCount": 9215
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
+              "indexCount": 216,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 72,
+              "vertexCount": 88
+            }
+          ],
+          "nodeIds": [
+            "sf.render.hornet-production-v1.node.lod0-canopy",
+            "sf.render.hornet-production-v1.node.lod0-hook-drive-core",
+            "sf.render.hornet-production-v1.node.lod0-hook-nav-port",
+            "sf.render.hornet-production-v1.node.lod0-hook-nav-starboard",
+            "sf.render.hornet-production-v1.node.lod0-hook-secondary-tippod-mechanical",
+            "sf.render.hornet-production-v1.node.lod0-hook-sensor-beacon-beacon-amber-beacon",
+            "sf.render.hornet-production-v1.node.lod0-hull",
+            "sf.render.hornet-production-v1.node.lod0-lights-cyan-jacket",
+            "sf.render.hornet-production-v1.node.lod0-mechanical",
+            "sf.render.hornet-production-v1.node.lod0-motion-hornet-flap-p-hook-armor-flap-armor",
+            "sf.render.hornet-production-v1.node.lod0-motion-hornet-tippod-p-hook-secondary-tippod-armor"
+          ],
+          "primitiveCount": 11,
+          "range": {
+            "max": [
+              4.619999885559082,
+              0.965412917608406,
+              4.400000095367432
+            ],
+            "min": [
+              -5.21999979019165,
+              -0.48976215243359544,
+              -4.400000095367432
+            ]
+          },
+          "triangleCount": 15598,
+          "vertexCount": 16457
+        },
+        "lod1": {
+          "drivenParts": [],
+          "indexCount": 0,
+          "level": "lod1",
+          "materials": [],
+          "nodeIds": [],
+          "primitiveCount": 0,
+          "range": null,
+          "triangleCount": 0,
+          "vertexCount": 0
+        },
+        "lod2": {
+          "drivenParts": [],
+          "indexCount": 0,
+          "level": "lod2",
+          "materials": [],
+          "nodeIds": [],
+          "primitiveCount": 0,
+          "range": null,
+          "triangleCount": 0,
+          "vertexCount": 0
+        }
+      }
+    },
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/hornet_production_v1.glb"
   },
-  "runtimeHash": "f8fd49c7d10f56d78558d6e8517462a46ae660f8d51fd1b0891de2a7e061dda3",
+  "runtimeHash": "91127a8223e20285845707015d10153cc13de57aabaa062cb80501ad1ea1d2a9",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
