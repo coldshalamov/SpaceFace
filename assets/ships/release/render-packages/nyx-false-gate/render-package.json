@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "6eb4f88e6bfb19a6587a9fc54b2b529d28e9ba4015772078041c5ab82c0058c7",
+  "contentHash": "09f752d4b74d26a21b167bcf330262fc99bbdfe566627d30aa7dc059f4b3c369",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,16 +23,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7d4fc26cb0ffe38e8d11db17e4bcb5fc99f179dfe548013fde27b4a3883ddd90",
+      "geometryHash": "75155750a331500b47fb5f0324c93e828022c4e0614514af328dcfbec2468dfb",
       "id": "sf.render.nyx-false-gate.mesh.falsegatering.primitive.0",
-      "indexCount": 768,
+      "indexCount": 5118,
       "indexed": true,
-      "materialHash": "c9cb009b9e584152a6e504198106683f902635153e58e8d12888183c8e8d14b0",
+      "materialHash": "417a90eb53e75793932b493829627cf558ad414a6232526cb6ed27243987c266",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.nyx-false-gate.static-opaque-lane.1",
       "nodeId": "sf.render.nyx-false-gate.mesh.falsegatering",
       "primitiveIndex": 0,
-      "vertexCount": 264
+      "vertexCount": 2555
     },
     {
       "bounds": {
@@ -48,16 +48,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "57f127bdc1834a2d446618b3163c714040f332ba3832bfea7248dc98f2b1b15a",
+      "geometryHash": "5f8048ef00d7b9e59ebe164ae6d2c8be5e201e7897068bd93c1f4f7a5f351847",
       "id": "sf.render.nyx-false-gate.mesh.falsegatering.primitive.1",
-      "indexCount": 108,
+      "indexCount": 756,
       "indexed": true,
-      "materialHash": "75bcc54ae37d72fe920614c863036500fee999ea72470166674c9efa9846ebff",
+      "materialHash": "644deae1378132fa5207a4e503560cc7981be5c10a9de4613b1929a96329ebc8",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.nyx-false-gate.static-opaque-lane.1",
       "nodeId": "sf.render.nyx-false-gate.mesh.falsegatering",
       "primitiveIndex": 1,
-      "vertexCount": 56
+      "vertexCount": 464
     }
   ],
   "hlods": [],
@@ -65,15 +65,8 @@
   "lods": [],
   "materials": [
     {
-      "hash": "75bcc54ae37d72fe920614c863036500fee999ea72470166674c9efa9846ebff",
-      "id": "material:75bcc54ae37d72fe920614c8",
-      "name": "WeldBar",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "c9cb009b9e584152a6e504198106683f902635153e58e8d12888183c8e8d14b0",
-      "id": "material:c9cb009b9e584152a6e50419",
+      "hash": "417a90eb53e75793932b493829627cf558ad414a6232526cb6ed27243987c266",
+      "id": "material:417a90eb53e75793932b4938",
       "name": "GateRing",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -90,6 +83,13 @@
           "uri": null
         }
       ]
+    },
+    {
+      "hash": "644deae1378132fa5207a4e503560cc7981be5c10a9de4613b1929a96329ebc8",
+      "id": "material:644deae1378132fa5207a4e5",
+      "name": "WeldBar",
+      "pipelineKey": "opaque:front",
+      "textures": []
     }
   ],
   "nodes": [
@@ -245,18 +245,18 @@
       "sha256": "a2895c717fa9ec86d43a0790a692993d9dbac21982e7cc577e4414e5285c6383"
     },
     "sourceGlb": {
-      "bytes": 223056,
-      "sha256": "63fc8a9e98b85050c30c925a2c73112f8dcced22723e61cb733f2aad99083707",
+      "bytes": 265252,
+      "sha256": "cd22fc8ef217d1329815de7524493a9ea5530e0bc80bbf34c6850568674fa662",
       "uri": "place_nyx_false_gate.glb"
     },
     "sourceManifest": {
       "bytes": 4511,
-      "sha256": "aa97c029fa323218bab3ddead33dc5d34092d1850a2c6de991a4073c33bd77ba",
+      "sha256": "8f231205dcab136b775bfd3095ee91515a14d424890876181c555fd49f18d79a",
       "uri": "assets/ships/render-packages/inputs/nyx-false-gate.json"
     }
   },
   "render": {
-    "bytes": 165940,
+    "bytes": 201992,
     "resources": [
       {
         "bytes": 52019,
@@ -265,7 +265,7 @@
         "uri": "../_shared/images/0d665c61b51e5745d8df296201689f0531e1326168cf1a273093b1b481e9b9f6.ktx2"
       }
     ],
-    "sha256": "22900dc40e3afccd2f881961b76364f1e2eef232aa32d1da8a34226cb8f0ae44",
+    "sha256": "db86fa5a6d6127ba4f34320ff81b557c655a1becc13682a2a9bb5bda67dd90cd",
     "uri": "render.glb"
   },
   "runtime": {
@@ -370,7 +370,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_nyx_false_gate.glb"
   },
-  "runtimeHash": "90942b3d8e22db75537648d4aa314d8d727328ec32b19749d226ccddd09a693f",
+  "runtimeHash": "6bdb8351a0ba887a60002a16ca1e39753ab0dcd7f43e09f104e1bf37c106641f",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

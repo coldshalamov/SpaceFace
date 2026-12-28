@@ -703,7 +703,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "4223ba4e3f9b25f0bbb8a63252670132d111a82d3a285561befda893977f5afd",
+  "contentHash": "fb96b0540d8a5cb5dcca38e0f683b184adbfbfbe24784778145bbfa26581591a",
   "dynamicGroups": [
     {
       "id": "sf.render.hornet-scn-customs-cutter.node.lod0-hook-drive-core.dynamic",
@@ -1261,7 +1261,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f8fc87cfce11258ecfb62658618413c0b433b3214cf9bfe1e8119bf2a8a2591b",
+      "geometryHash": "71155a92d95434f81f96a0e4fe726f6ef873dbe620d9c070acb95b2850335a9e",
       "id": "sf.render.hornet-scn-customs-cutter.node.lod1-hull.primitive.0",
       "indexCount": 6816,
       "indexed": true,
@@ -1511,7 +1511,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0a8a85706f58ee44180287c210b7c7de3abb685799b1bd514f2cfccbc67ad49c",
+      "geometryHash": "8cf34360130ed00d6311a41d15a5d222bf5023d47a053c8d22ec9ccc6c988f46",
       "id": "sf.render.hornet-scn-customs-cutter.node.lod2-hull.primitive.0",
       "indexCount": 2625,
       "indexed": true,
@@ -4287,18 +4287,18 @@
       "sha256": "813a0fa37b2b2cc9d938d753f888b021627dc36b201c75852dd0906875151e0b"
     },
     "sourceGlb": {
-      "bytes": 730604,
-      "sha256": "ba34635dfacae16edaa9eb121fa5c67e6cccb5ffd6c9ded50ad9cc16de00046d",
+      "bytes": 730728,
+      "sha256": "be263b61d69b60dcf6fe55a47cbe84d1ca1972b28a3ae298170c18e11c26d873",
       "uri": "hornet_scn_customs_cutter.glb"
     },
     "sourceManifest": {
       "bytes": 40270,
-      "sha256": "a9bba8da141ef53f843c7284e0a6c4c219d7199fd5fdd5abf2d0ea6356177e2c",
+      "sha256": "5150596ae73f38fc9526d1a1c08a8abeefec776c686bfd973c796968b94bca93",
       "uri": "assets/ships/render-packages/inputs/hornet-scn-customs-cutter.json"
     }
   },
   "render": {
-    "bytes": 445492,
+    "bytes": 445640,
     "resources": [
       {
         "bytes": 5381,
@@ -4337,7 +4337,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "c2f22cca1ef34d21ff73f5454f9f0b85867957832842bfdf2d681d9e272772c0",
+    "sha256": "2fc6139333c0d83bc80ba03cf3b85447da80074b3eac41fb8448fcdb8981ab62",
     "uri": "render.glb"
   },
   "runtime": {
@@ -7258,10 +7258,1046 @@
       }
     ],
     "schema": "spaceface.renderPackageRuntime.v1",
+    "shipTiers": {
+      "complete": true,
+      "levels": [
+        "lod0",
+        "lod1",
+        "lod2"
+      ],
+      "motionBounds": {
+        "max": [
+          4.619999885559082,
+          0.9654422998473822,
+          4.400000095367432
+        ],
+        "min": [
+          -5.449999809265137,
+          -0.49043720961071835,
+          -4.400000095367432
+        ]
+      },
+      "schema": "spaceface.shipTierContract.v1",
+      "sockets": [
+        {
+          "id": "sf.render.hornet-scn-customs-cutter.anchor.socket-camera-focus",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.4872000217437744,
+            0.2376793920993805,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Camera_Focus",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.4872000217437744,
+            0.2376793920993805,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.hornet-scn-customs-cutter.anchor.socket-cargo-ventral",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.2999999523162842,
+            -0.4399999976158142,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Cargo_Ventral",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.2999999523162842,
+            -0.4399999976158142,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.hornet-scn-customs-cutter.anchor.socket-engine-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -5.199999809265137,
+            0.03999999910593033,
+            -0.5,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -5.199999809265137,
+            0.03999999910593033,
+            -0.5,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.hornet-scn-customs-cutter.anchor.socket-engine-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -5.199999809265137,
+            0.03999999910593033,
+            0.5,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -5.199999809265137,
+            0.03999999910593033,
+            0.5,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.hornet-scn-customs-cutter.anchor.socket-mining-front",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            4.119999885559082,
+            0.08767939358949661,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Mining_Front",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            4.119999885559082,
+            0.08767939358949661,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.hornet-scn-customs-cutter.anchor.socket-rcs-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.2999999523162842,
+            0.2376793920993805,
+            -2.640000104904175,
+            1
+          ],
+          "nodeName": "SOCKET_RCS_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.2999999523162842,
+            0.2376793920993805,
+            -2.640000104904175,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.hornet-scn-customs-cutter.anchor.socket-rcs-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.2999999523162842,
+            0.2376793920993805,
+            2.640000104904175,
+            1
+          ],
+          "nodeName": "SOCKET_RCS_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.2999999523162842,
+            0.2376793920993805,
+            2.640000104904175,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.hornet-scn-customs-cutter.anchor.socket-retro-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            2.6109346925652606,
+            -0.028604650220205603,
+            -0.7120049679089065,
+            1
+          ],
+          "nodeName": "SOCKET_Retro_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            2.6109346925652606,
+            -0.028604650220205603,
+            -0.7120049679089065,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.hornet-scn-customs-cutter.anchor.socket-retro-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            2.6109346925652606,
+            -0.028604650220205603,
+            0.7120054794818329,
+            1
+          ],
+          "nodeName": "SOCKET_Retro_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            2.6109346925652606,
+            -0.028604650220205603,
+            0.7120054794818329,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.hornet-scn-customs-cutter.anchor.socket-tether-massline",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -2.4647998809814453,
+            0.4826793968677521,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Tether_Massline",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -2.4647998809814453,
+            0.4826793968677521,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.hornet-scn-customs-cutter.anchor.socket-trail-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -5.449999809265137,
+            0.03999999910593033,
+            -0.5,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -5.449999809265137,
+            0.03999999910593033,
+            -0.5,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.hornet-scn-customs-cutter.anchor.socket-trail-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -5.449999809265137,
+            0.03999999910593033,
+            0.5,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -5.449999809265137,
+            0.03999999910593033,
+            0.5,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.hornet-scn-customs-cutter.anchor.socket-utility-dorsal",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.2999999523162842,
+            0.9153587818145752,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Utility_Dorsal",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.2999999523162842,
+            0.9153587818145752,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.hornet-scn-customs-cutter.anchor.socket-weapon-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -1.0499999523162842,
+            0,
+            -4.150000095367432,
+            1
+          ],
+          "nodeName": "SOCKET_Weapon_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -1.0499999523162842,
+            0,
+            -4.150000095367432,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.hornet-scn-customs-cutter.anchor.socket-weapon-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -1.0499999523162842,
+            0,
+            4.150000095367432,
+            1
+          ],
+          "nodeName": "SOCKET_Weapon_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -1.0499999523162842,
+            0,
+            4.150000095367432,
+            1
+          ]
+        }
+      ],
+      "tiers": {
+        "lod0": {
+          "drivenParts": [
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.hornet-scn-customs-cutter.node.lod0-hook-drive-core",
+              "nodeName": "LOD0_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.hornet-scn-customs-cutter.node.lod0-hook-nav-port",
+              "nodeName": "LOD0_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.hornet-scn-customs-cutter.node.lod0-hook-nav-starboard",
+              "nodeName": "LOD0_HOOK_NAV_STARBOARD"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.hornet-scn-customs-cutter.node.lod0-hook-secondary-tippod-mechanical",
+              "nodeName": "LOD0_HOOK_SECONDARY_TIPPOD_Mechanical"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.hornet-scn-customs-cutter.node.lod0-hook-sensor-beacon-beacon-amber-beacon",
+              "nodeName": "LOD0_HOOK_SENSOR_BEACON_Beacon_Amber_beacon"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.hornet-scn-customs-cutter.node.lod0-motion-hornet-flap-p-hook-armor-flap-armor",
+              "nodeName": "LOD0_MOTION_HORNET_FLAP_P_HOOK_ARMOR_FLAP_Armor"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.hornet-scn-customs-cutter.node.lod0-motion-hornet-tippod-p-hook-secondary-tippod-armor",
+              "nodeName": "LOD0_MOTION_HORNET_TIPPOD_P_HOOK_SECONDARY_TIPPOD_Armor"
+            }
+          ],
+          "indexCount": 50082,
+          "level": "lod0",
+          "materials": [
+            {
+              "hash": "10aca5c8aa82190686321c6eab686bb5aa44ed0bd0d9a23d54ae253fc7f0cc1f",
+              "indexCount": 2403,
+              "name": "Material_Emissive_Cyan_jacket",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 801,
+              "vertexCount": 832
+            },
+            {
+              "hash": "16564286e97aa95590d4d5ecfb274bd36657b089a6d1c4a84d934ae2ea6ff6d5",
+              "indexCount": 36,
+              "name": "Material_Emissive_Amber_beacon",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+              "indexCount": 1428,
+              "name": "Material_Canopy",
+              "pipelineKey": "blend",
+              "primitives": 1,
+              "triangleCount": 476,
+              "vertexCount": 336
+            },
+            {
+              "hash": "20b36f364da9ef75d381e3163847c566f668cad311c0be502a7aa150997ee422",
+              "indexCount": 22392,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 7464,
+              "vertexCount": 6585
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
+              "indexCount": 216,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 72,
+              "vertexCount": 88
+            },
+            {
+              "hash": "fe1bbaac08d7b76d9aeea245a0c426bf95323bfdac57fc2b5abaab6e788fb2a5",
+              "indexCount": 23535,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 7845,
+              "vertexCount": 9405
+            }
+          ],
+          "nodeIds": [
+            "sf.render.hornet-scn-customs-cutter.node.lod0-canopy",
+            "sf.render.hornet-scn-customs-cutter.node.lod0-hook-drive-core",
+            "sf.render.hornet-scn-customs-cutter.node.lod0-hook-nav-port",
+            "sf.render.hornet-scn-customs-cutter.node.lod0-hook-nav-starboard",
+            "sf.render.hornet-scn-customs-cutter.node.lod0-hook-secondary-tippod-mechanical",
+            "sf.render.hornet-scn-customs-cutter.node.lod0-hook-sensor-beacon-beacon-amber-beacon",
+            "sf.render.hornet-scn-customs-cutter.node.lod0-hull",
+            "sf.render.hornet-scn-customs-cutter.node.lod0-lights-cyan-jacket",
+            "sf.render.hornet-scn-customs-cutter.node.lod0-mechanical",
+            "sf.render.hornet-scn-customs-cutter.node.lod0-motion-hornet-flap-p-hook-armor-flap-armor",
+            "sf.render.hornet-scn-customs-cutter.node.lod0-motion-hornet-tippod-p-hook-secondary-tippod-armor"
+          ],
+          "primitiveCount": 11,
+          "range": {
+            "max": [
+              4.619999885559082,
+              0.965412917608406,
+              4.400000095367432
+            ],
+            "min": [
+              -5.21999979019165,
+              -0.48976215243359544,
+              -4.400000095367432
+            ]
+          },
+          "triangleCount": 16694,
+          "vertexCount": 17318
+        },
+        "lod1": {
+          "drivenParts": [
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.hornet-scn-customs-cutter.node.lod1-hook-drive-core",
+              "nodeName": "LOD1_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.hornet-scn-customs-cutter.node.lod1-hook-nav-port",
+              "nodeName": "LOD1_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.hornet-scn-customs-cutter.node.lod1-hook-nav-starboard",
+              "nodeName": "LOD1_HOOK_NAV_STARBOARD"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.hornet-scn-customs-cutter.node.lod1-hook-secondary-tippod-mechanical",
+              "nodeName": "LOD1_HOOK_SECONDARY_TIPPOD_Mechanical"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.hornet-scn-customs-cutter.node.lod1-hook-sensor-beacon-beacon-amber-beacon",
+              "nodeName": "LOD1_HOOK_SENSOR_BEACON_Beacon_Amber_beacon"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.hornet-scn-customs-cutter.node.lod1-motion-hornet-flap-p-hook-armor-flap-armor",
+              "nodeName": "LOD1_MOTION_HORNET_FLAP_P_HOOK_ARMOR_FLAP_Armor"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.hornet-scn-customs-cutter.node.lod1-motion-hornet-tippod-p-hook-secondary-tippod-armor",
+              "nodeName": "LOD1_MOTION_HORNET_TIPPOD_P_HOOK_SECONDARY_TIPPOD_Armor"
+            }
+          ],
+          "indexCount": 17394,
+          "level": "lod1",
+          "materials": [
+            {
+              "hash": "10aca5c8aa82190686321c6eab686bb5aa44ed0bd0d9a23d54ae253fc7f0cc1f",
+              "indexCount": 240,
+              "name": "Material_Emissive_Cyan_jacket",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 80,
+              "vertexCount": 126
+            },
+            {
+              "hash": "16564286e97aa95590d4d5ecfb274bd36657b089a6d1c4a84d934ae2ea6ff6d5",
+              "indexCount": 12,
+              "name": "Material_Emissive_Amber_beacon",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 4,
+              "vertexCount": 8
+            },
+            {
+              "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+              "indexCount": 930,
+              "name": "Material_Canopy",
+              "pipelineKey": "blend",
+              "primitives": 1,
+              "triangleCount": 310,
+              "vertexCount": 223
+            },
+            {
+              "hash": "20b36f364da9ef75d381e3163847c566f668cad311c0be502a7aa150997ee422",
+              "indexCount": 7818,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 2606,
+              "vertexCount": 2406
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
+              "indexCount": 216,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 72,
+              "vertexCount": 88
+            },
+            {
+              "hash": "fe1bbaac08d7b76d9aeea245a0c426bf95323bfdac57fc2b5abaab6e788fb2a5",
+              "indexCount": 8106,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 2702,
+              "vertexCount": 2642
+            }
+          ],
+          "nodeIds": [
+            "sf.render.hornet-scn-customs-cutter.node.lod1-canopy",
+            "sf.render.hornet-scn-customs-cutter.node.lod1-hook-drive-core",
+            "sf.render.hornet-scn-customs-cutter.node.lod1-hook-nav-port",
+            "sf.render.hornet-scn-customs-cutter.node.lod1-hook-nav-starboard",
+            "sf.render.hornet-scn-customs-cutter.node.lod1-hook-secondary-tippod-mechanical",
+            "sf.render.hornet-scn-customs-cutter.node.lod1-hook-sensor-beacon-beacon-amber-beacon",
+            "sf.render.hornet-scn-customs-cutter.node.lod1-hull",
+            "sf.render.hornet-scn-customs-cutter.node.lod1-lights-cyan-jacket",
+            "sf.render.hornet-scn-customs-cutter.node.lod1-mechanical",
+            "sf.render.hornet-scn-customs-cutter.node.lod1-motion-hornet-flap-p-hook-armor-flap-armor",
+            "sf.render.hornet-scn-customs-cutter.node.lod1-motion-hornet-tippod-p-hook-secondary-tippod-armor"
+          ],
+          "primitiveCount": 11,
+          "range": {
+            "max": [
+              4.619999885559082,
+              0.9370956412685449,
+              4.400000095367432
+            ],
+            "min": [
+              -5.21999979019165,
+              -0.4897839542262653,
+              -4.400000095367432
+            ]
+          },
+          "triangleCount": 5798,
+          "vertexCount": 5541
+        },
+        "lod2": {
+          "drivenParts": [
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.hornet-scn-customs-cutter.node.lod2-hook-drive-core",
+              "nodeName": "LOD2_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.hornet-scn-customs-cutter.node.lod2-hook-nav-port",
+              "nodeName": "LOD2_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.hornet-scn-customs-cutter.node.lod2-hook-nav-starboard",
+              "nodeName": "LOD2_HOOK_NAV_STARBOARD"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.hornet-scn-customs-cutter.node.lod2-hook-sensor-beacon-beacon-amber-beacon",
+              "nodeName": "LOD2_HOOK_SENSOR_BEACON_Beacon_Amber_beacon"
+            }
+          ],
+          "indexCount": 5871,
+          "level": "lod2",
+          "materials": [
+            {
+              "hash": "10aca5c8aa82190686321c6eab686bb5aa44ed0bd0d9a23d54ae253fc7f0cc1f",
+              "indexCount": 156,
+              "name": "Material_Emissive_Cyan_jacket",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 52,
+              "vertexCount": 68
+            },
+            {
+              "hash": "16564286e97aa95590d4d5ecfb274bd36657b089a6d1c4a84d934ae2ea6ff6d5",
+              "indexCount": 3,
+              "name": "Material_Emissive_Amber_beacon",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 1,
+              "vertexCount": 3
+            },
+            {
+              "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+              "indexCount": 522,
+              "name": "Material_Canopy",
+              "pipelineKey": "blend",
+              "primitives": 1,
+              "triangleCount": 174,
+              "vertexCount": 138
+            },
+            {
+              "hash": "20b36f364da9ef75d381e3163847c566f668cad311c0be502a7aa150997ee422",
+              "indexCount": 2625,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 875,
+              "vertexCount": 1373
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
+              "indexCount": 60,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 20,
+              "vertexCount": 24
+            },
+            {
+              "hash": "fe1bbaac08d7b76d9aeea245a0c426bf95323bfdac57fc2b5abaab6e788fb2a5",
+              "indexCount": 2433,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 811,
+              "vertexCount": 1025
+            }
+          ],
+          "nodeIds": [
+            "sf.render.hornet-scn-customs-cutter.node.lod2-canopy",
+            "sf.render.hornet-scn-customs-cutter.node.lod2-hook-drive-core",
+            "sf.render.hornet-scn-customs-cutter.node.lod2-hook-nav-port",
+            "sf.render.hornet-scn-customs-cutter.node.lod2-hook-nav-starboard",
+            "sf.render.hornet-scn-customs-cutter.node.lod2-hook-sensor-beacon-beacon-amber-beacon",
+            "sf.render.hornet-scn-customs-cutter.node.lod2-hull",
+            "sf.render.hornet-scn-customs-cutter.node.lod2-lights-cyan-jacket",
+            "sf.render.hornet-scn-customs-cutter.node.lod2-mechanical"
+          ],
+          "primitiveCount": 8,
+          "range": {
+            "max": [
+              4.619999885559082,
+              0.937189331543956,
+              4.400000095367432
+            ],
+            "min": [
+              -5.220991134643555,
+              -0.4897863201324739,
+              -4.400000095367432
+            ]
+          },
+          "triangleCount": 1957,
+          "vertexCount": 2679
+        }
+      }
+    },
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/hornet_scn_customs_cutter.glb"
   },
-  "runtimeHash": "c0f134834296b16f3320507a03fdda47aceb0dc224d3be67524a37e313ad64f6",
+  "runtimeHash": "2b213160c888b50113e073a39c7152e348c3e1e53b607d50c8582a0b76139bb5",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

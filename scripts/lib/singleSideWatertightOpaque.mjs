@@ -1,25 +1,7 @@
-// Single-side opaque materials whose geometry is watertight.
-//
-// Three decisions stack up to make a body pay twice for nothing:
-//   * an author exports every material `doubleSided` because "double-sided is safe";
-//   * the geometry underneath is a closed shell, so a back face is never visible;
-//   * three.js then rasterises every triangle twice and compiles a separate DOUBLESIDED program.
-//
-// The 2026-10-27 asset sweep found this is not rare. 79 of 414 render packages have *every*
-// material double-sided, covering 11.6% of all packaged triangles; the Wreck Cathedral - the single
-// most expensive drawn body in the game at 166,944 LOD0 triangles - is 8-for-8 double-sided while
-// `Material_Mechanical_Exposed` (80,516 tris), `Material_Armor_Scorched` (48,232) and
-// `Material_Hull_ConcordGray` (29,924) are watertight shells with zero boundary edges. The Helios
-// trade hub, which reads correctly, ships the same convention the other way round: every opaque
-// material single-sided, only the canopy double-sided.
-//
-// The rule is a proof, not a guess: flip a material to single-sided only when every primitive using
-// it is opaque and *closed* - every mesh edge shared by exactly two triangles. A plate, decal,
-// blade of grass, or open hull section has boundary edges and is left exactly as authored, which is
-// why this is safe to run over the whole tree instead of a hand-maintained allowlist.
-//
-// Boundary edges are counted on positions welded to 1e-4, so an exporter that split vertices for
-// normals or UVs cannot fake an open surface.
+import { solidShells } from './solidShells.mjs';
+
+// The legacy edge count is used by the material audit to identify
+// exposed sheets. It cannot establish a shell's orientation.
 const WELD_DECIMALS = 4;
 
 function weldKey(x, y, z) {
@@ -73,12 +55,21 @@ export function primitiveBoundaryEdges(primitive) {
 
 const NON_OPAQUE_NAME = /glass|canopy|windscreen|window|visor|lens|hologram|decal|flag|pennant|bunting|blade|frond|leaf|foliage|smoke|plume|flame|trail|ribbon/i;
 
-/**
- * glTF-Transform transform: set `doubleSided = false` on opaque materials whose geometry is a
- * closed shell. Returns a report so a build can print what it changed.
- */
+function frontSideOnly(primitive, sourceAssetId, name) {
+  if (primitive.getMode() !== 4 || primitive.getAttribute('JOINTS_0') || primitive.listTargets().length) return false;
+  // These two render contracts intentionally show only the authored front.
+  // The Hush is a void seen from within. The Massline core's atlas includes
+  // one-sided trim on the fixed frame and spindle, meeting at T-junctions.
+  if (sourceAssetId === 'place_hush_gap' && name === 'HushVoidDisc') return true;
+  if (sourceAssetId === 'place_works_massline_core' && /^Material_Atlas_LOD[01]$/.test(name)) return true;
+  const shells = solidShells(primitive);
+  return shells.length > 0 && shells.every(shell => shell.closed && !shell.flip.length);
+}
+
+// A positive total volume can hide a small inverted shell. Require
+// opposite edge directions and outward volume on each component.
 export function singleSideWatertightOpaque(options = {}) {
-  const { dryRun = false } = options;
+  const { dryRun = false, sourceAssetId } = options;
   return (document) => {
     const root = document.getRoot();
     const perMaterial = new Map();
@@ -86,7 +77,7 @@ export function singleSideWatertightOpaque(options = {}) {
     for (const mesh of root.listMeshes()) {
       for (const primitive of mesh.listPrimitives()) {
         const material = primitive.getMaterial();
-        if (!material) continue;
+        if (!material?.getDoubleSided()) continue;
         const record = perMaterial.get(material) || { closed: true, triangles: 0, primitives: 0 };
         record.primitives += 1;
         const indices = primitive.getIndices();
@@ -94,7 +85,7 @@ export function singleSideWatertightOpaque(options = {}) {
         record.triangles += indices
           ? Math.round(indices.getCount() / 3)
           : Math.round((position ? position.getCount() : 0) / 3);
-        if (record.closed && primitiveBoundaryEdges(primitive) > 0) record.closed = false;
+        if (record.closed) record.closed = frontSideOnly(primitive, sourceAssetId, material.getName());
         perMaterial.set(material, record);
       }
     }
@@ -102,18 +93,17 @@ export function singleSideWatertightOpaque(options = {}) {
     const flipped = [];
     const skipped = [];
     for (const [material, record] of perMaterial) {
-      if (!material.getDoubleSided()) continue;
       const name = material.getName() || '(unnamed)';
       if (material.getAlphaMode() !== 'OPAQUE') {
         skipped.push({ name, reason: `alphaMode=${material.getAlphaMode()}`, triangles: record.triangles });
         continue;
       }
-      if (NON_OPAQUE_NAME.test(name)) {
+      if (NON_OPAQUE_NAME.test(name) || material.getExtension('KHR_materials_transmission')) {
         skipped.push({ name, reason: 'name reads as a thin surface', triangles: record.triangles });
         continue;
       }
       if (!record.closed) {
-        skipped.push({ name, reason: 'open shell', triangles: record.triangles });
+        skipped.push({ name, reason: 'unproven outward shell', triangles: record.triangles });
         continue;
       }
       if (!dryRun) {

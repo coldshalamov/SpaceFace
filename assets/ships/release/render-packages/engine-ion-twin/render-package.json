@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "3469f252e54a189b7436dee012159cebb41f0789b88b0e64cf1c4f69b2ab52cf",
+  "contentHash": "06ad75dbcc62827c527f26fd38ded49c8d31f3977e2b1e5ee5a9b475cba9d652",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -98,7 +98,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2cd4a49fe9a0b0f225690184a33409c8ec1e742eb1de934c753df0ee57e34bdb",
+      "geometryHash": "7a3b808d35c251cd1f1c5a5c4ce47682f240a1c109f13d55c7cc1f09d9b6f670",
       "id": "sf.render.engine-ion-twin.node.hook-drive-core-p.primitive.0",
       "indexCount": 672,
       "indexed": true,
@@ -123,7 +123,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "653196a5c1787c99b967bea98bad19efed49747af04db12043ccd33391588ca8",
+      "geometryHash": "a77e4c07b6c534e7fda93915ff6603339b85ea641f9705477d4d19cfa5b1d0aa",
       "id": "sf.render.engine-ion-twin.node.hook-drive-core-s.primitive.0",
       "indexCount": 672,
       "indexed": true,
@@ -148,7 +148,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e99121525c5692ab4d7c2a3201645a6670503037a259255526b87ba27b8b5eca",
+      "geometryHash": "fb070e976081d47747975e6882f8cc50ffed43d3f9f1e32c2c6d27bc78886dc3",
       "id": "sf.render.engine-ion-twin.node.hook-drive-fan-p.primitive.0",
       "indexCount": 1824,
       "indexed": true,
@@ -173,7 +173,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9c5eccd4ce3417a6968c8d5f4085b7c0714943d2b0887a6d4fda5e3824e82e3c",
+      "geometryHash": "38e3afda300c2a468ed78923cce45887b583e3ac060c349885ea2e92d8fb67f0",
       "id": "sf.render.engine-ion-twin.node.hook-drive-fan-s.primitive.0",
       "indexCount": 1824,
       "indexed": true,
@@ -198,7 +198,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "454df76ebdffaebb8b790c5caf8625c53a4c3630f1961a86debe27046f0a23ec",
+      "geometryHash": "c8e8153806a150cd0b549718ba759d80f3fd38f9a79074263d96f964b5b000cc",
       "id": "sf.render.engine-ion-twin.node.hook-drive-plume-p.primitive.0",
       "indexCount": 576,
       "indexed": true,
@@ -223,7 +223,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1976a33789f0925a04b0d0928fca20b0aa5b0b202232e9fb932207de09b27800",
+      "geometryHash": "acdafc12cd75f48a7dbd3b743a8d84547fd4c066f1070439e42dacc86cf1309a",
       "id": "sf.render.engine-ion-twin.node.hook-drive-plume-s.primitive.0",
       "indexCount": 576,
       "indexed": true,
@@ -248,7 +248,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a7b7107e69835288a1471c28ccb13f6990ff97bcb8dc69dda1ecd07c69d68473",
+      "geometryHash": "7c30241d7933a99b0afd20f7f21deb989a3d06a781948ec8514667904d9e83cb",
       "id": "sf.render.engine-ion-twin.node.lod0-engine-ion-twin-main.primitive.0",
       "indexCount": 576,
       "indexed": true,
@@ -273,7 +273,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d04e40c65f2db7bb9842621303566d4e2d1d08db2287af397b14eed58811f0c2",
+      "geometryHash": "e9e90b57a1fd0b89dc0ddeda234097d8e3e4cb12f1a362d9460ae3aec181d371",
       "id": "sf.render.engine-ion-twin.node.static-hull-merged.primitive.0",
       "indexCount": 2496,
       "indexed": true,
@@ -1637,8 +1637,8 @@
     }
   },
   "render": {
-    "bytes": 231528,
-    "sha256": "ed0d7ad60941c94cf8a9e80dac9e7892b78d5ca382e9b82696cd07d993036e11",
+    "bytes": 231328,
+    "sha256": "8468e95ff2b2e3ce0403679ae228c18aa421f79950634c9dd455756579493f7e",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2219,7 +2219,7 @@
     "slot": "engine",
     "url": "assets/ships/release/parts/engines/engine_ion_twin.glb"
   },
-  "runtimeHash": "92085cfc591797f22ff5b6fdd52a5ce7d35df06e7ce7e9d579e251424ed1ac8e",
+  "runtimeHash": "ab169e6f2cdffacea54455d2b4b72d21920aa5687ff4e4d24f8a404a4a0314b7",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -13,6 +13,7 @@ import { yard, V, CENTER_X, CENTER_Z } from './yard.mjs';
 import { paintWreck } from './skin.mjs';
 import { cruiser } from './cruiser.mjs';
 import { nave } from './nave.mjs';
+import { sealedInteriors } from '../aftermath/structure.mjs';
 
 const id = 'place_landmark_wreck_cathedral';
 const source = fileURLToPath(new URL('../../../assets/ships/parts/places/'+id+'.glb',import.meta.url));
@@ -46,9 +47,13 @@ const groups = root.listMaterials();
 const tri = new Triangle();
 
 for (const lod of [0,1,2]) {
-  const geometry = yard(lod);
+  // One full 14-bit position cell across the 608 m hull, diagonally,
+  // allows both surfaces to round towards each other in the release mesh.
+  const cover = sealedInteriors(.07);
+  const geometry = yard(lod, {onClosedBeam:cover.onClosedBeam});
   nave(geometry,frame);
   cruiser(geometry);
+  cover.trim(geometry.sections);
   const bb = new Box3();
   let count = 0;
   for (const node of root.listNodes()) {

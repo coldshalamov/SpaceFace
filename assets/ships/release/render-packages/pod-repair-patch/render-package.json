@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "57957790dc11ddfe93950bf49145e88d904b9602eaf1fb73efe35bad235c5432",
+  "contentHash": "759ce4f02baef1b2bb1fbc1cd4a818414455a868038dd157be35ba604c857d33",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,7 +23,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1a1ac95727f185292ef9eafbbf878d17b396f2b8d41dd3c5cda62ba00c5b8803",
+      "geometryHash": "be7c57a2e6a4f454f78f00a9f49b3c9114cdb91a5c1d7e9672791fbe8a16ff7c",
       "id": "sf.render.pod-repair-patch.mesh.pod-repair-patch-material-accent-merged.primitive.0",
       "indexCount": 4800,
       "indexed": true,
@@ -48,7 +48,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "46d36d2e5c880f85b8ebe27d1b44caf496b4673cab53161f5148dff56db6ca0f",
+      "geometryHash": "6701c9718c25131a19ab2987264c8dd401369bceac17e9be94aee059f8ee1d14",
       "id": "sf.render.pod-repair-patch.mesh.pod-repair-patch-material-mechanical-merged.primitive.0",
       "indexCount": 20304,
       "indexed": true,
@@ -73,7 +73,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b7b2fde69621bc33dea763f3c849868e07df69d26212c621511c6391a06ff7eb",
+      "geometryHash": "062f426fb09b2536fd64c70bfe6cb0f2407720574a71d555201b3f0d799ed9f4",
       "id": "sf.render.pod-repair-patch.mesh.repair-patch.primitive.0",
       "indexCount": 1044,
       "indexed": true,
@@ -368,7 +368,7 @@
     }
   },
   "render": {
-    "bytes": 296252,
+    "bytes": 296380,
     "resources": [
       {
         "bytes": 5381,
@@ -389,7 +389,7 @@
         "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
       }
     ],
-    "sha256": "9c3490066962fb64aab5ab60eb6404fb47de3f91949d4fe3b19a80d6be3c34ce",
+    "sha256": "c1cb8f759f6cdf4a97e470aceaf143bbccd1d119dae5e597e759f3d08d523291",
     "uri": "render.glb"
   },
   "runtime": {
@@ -525,7 +525,7 @@
     "slot": "pod",
     "url": "assets/ships/release/parts/pods/pod_repair_patch.glb"
   },
-  "runtimeHash": "169c2420c49f0555cbd4ea3838bea4f877c26f906d81cfd0b895d13e47cbf9af",
+  "runtimeHash": "924dd23592b6b09d4d6aff04d829688fc76a79f71729dda94016de1de21ae211",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

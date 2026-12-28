@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "7ae8144ac8a1cd543ec0871dee6552003199804f3dcefeec35066378a734e214",
+  "contentHash": "33389b1284eb6b2283ae77635f4a40bf692915356f5d128f5d5ba8b55ba7bda3",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,7 +23,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "46ce2e043fec55b516b0391c1f83c41c8a5b8740df5fb962dada0564262b3fe1",
+      "geometryHash": "4601ba15466363e49d4c0d323f724e8a9e4543fd3c051e18ae9e84d177cbb9dd",
       "id": "sf.render.works-fabricator.mesh.lod0-fabricator.primitive.0",
       "indexCount": 19524,
       "indexed": true,
@@ -98,7 +98,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c25d4e1ee9c9275f55579b812e7359c3b84ca7cb9d2613b16585787b72021809",
+      "geometryHash": "18041c2b037d1a80119ed20cb60f4548804b2ea7800206ec1c3864967f7dc5aa",
       "id": "sf.render.works-fabricator.mesh.lod1-fabricator.primitive.0",
       "indexCount": 1548,
       "indexed": true,
@@ -593,8 +593,8 @@
     }
   },
   "render": {
-    "bytes": 567636,
-    "sha256": "ec3ff2ccf9e50660710175d1aa282120ef35ede9f516bec0cb611c4dd3c3d0be",
+    "bytes": 567036,
+    "sha256": "8765db2cec66f5e23c9abf73ebc230d633a467c02e0c2ddfcfd4b745cb2a4847",
     "uri": "render.glb"
   },
   "runtime": {
@@ -926,7 +926,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/works/place_works_fabricator.glb"
   },
-  "runtimeHash": "3f63c2a196904bad81423d034b5418651a2cdac820e21625514e5367e8051d9b",
+  "runtimeHash": "1fd9bb5c69a17c4b5241f07427a31cd366dd2f8dbd73ee71a5fc03f81e243ef9",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -54,7 +54,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "13073dbccf67af643228e9b85c5fcf311792f3a6d33f7103395fefb669c4a48b",
+  "contentHash": "5a8ac329e9bd044f9638e057464d00a7b384f483d8877aab90559cf5fe2b4ade",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -121,7 +121,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "fc03b490106dc2965c1e22914b1f33c8e694f67276971ed5300340ae330241ab",
+      "geometryHash": "8b26ac413b29e182d4ca63189aa1d8b11ca16c8a762914b1a515271f2dfd2f12",
       "id": "sf.render.weapon-turret-dual.node.turret-barrel-0-62-2.primitive.0",
       "indexCount": 288,
       "indexed": true,
@@ -146,7 +146,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "fc03b490106dc2965c1e22914b1f33c8e694f67276971ed5300340ae330241ab",
+      "geometryHash": "8b26ac413b29e182d4ca63189aa1d8b11ca16c8a762914b1a515271f2dfd2f12",
       "id": "sf.render.weapon-turret-dual.node.turret-barrel-0-62.primitive.0",
       "indexCount": 288,
       "indexed": true,
@@ -171,7 +171,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "cc622362977d8e80ecb56f0e181a1ec55ed87270fe7aef148b49c6e6817ad9ac",
+      "geometryHash": "f549fd8ea41ed4971355ec67fb05ece367e6e77868ee65576367255ed5ab1f12",
       "id": "sf.render.weapon-turret-dual.node.turret-base.primitive.0",
       "indexCount": 288,
       "indexed": true,
@@ -196,7 +196,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "52627938ed603715b186b08f6366a7a9b63683672a6045b57717038a52cb4ca1",
+      "geometryHash": "378986fac62f039170d130e68cd9e7045e945223be7f07e9063fe302f930859f",
       "id": "sf.render.weapon-turret-dual.node.turret-charge-block.primitive.0",
       "indexCount": 144,
       "indexed": true,
@@ -296,7 +296,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6640ed53b54fb4ac5944a952b0aebed8363184ec646d8cbfc0d64c0bc9d5fd5b",
+      "geometryHash": "7ee98cfc16512d99b391752bc9eaf360a5395fa99b9f2730fa728778ee98a82d",
       "id": "sf.render.weapon-turret-dual.node.weapon-turret-dual-material-mechanical-merged.primitive.0",
       "indexCount": 2880,
       "indexed": true,
@@ -1765,7 +1765,7 @@
     }
   },
   "render": {
-    "bytes": 61952,
+    "bytes": 62240,
     "resources": [
       {
         "bytes": 40386,
@@ -1846,7 +1846,7 @@
         "uri": "../_shared/images/fd59cd2066802b5411ae722f5b6992168175ffae9b06ebdbb360cd035a0ae28b.ktx2"
       }
     ],
-    "sha256": "39025950d839f419d39139ab068654d95fa4465cd375c2cec6c76f7f90164a97",
+    "sha256": "6b66f0c1b05636cea98a4be0a7d61465f40b9163928540a854d9ddb789d6a095",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2326,7 +2326,7 @@
     "slot": "weapon",
     "url": "assets/ships/release/parts/weapons/weapon_turret_dual.glb"
   },
-  "runtimeHash": "3ebf97a52a2e90cc443c4951e1aad249305df2f208871a293b6e606062ab87d8",
+  "runtimeHash": "0e77ee9c9a488020f716f2e6ca0558a162bdcdaa7179ce2cf647cf57dca286fa",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

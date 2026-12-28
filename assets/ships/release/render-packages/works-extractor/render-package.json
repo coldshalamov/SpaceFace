@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "dbc7c640d85f400aa83b68de5a26dfd8e8486d1da86024a110bd647731b90d71",
+  "contentHash": "d4bd4b8dc9bdb3d3de6e270293792d08de213ee8649de9113f5dce80748c89e9",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,7 +23,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "81b00b43d076a731817dd89413b13048ffc114babe372cc2223d62e008c999a6",
+      "geometryHash": "7e8a720b04eeb73a6e4fba01010d0b5cade69d3152d7588482f70e2fb3f36426",
       "id": "sf.render.works-extractor.mesh.lod0-belt.primitive.0",
       "indexCount": 1740,
       "indexed": true,
@@ -48,7 +48,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "60410ca42928e6546679d2db679a528eb85dfaf0adf51596eb155f4361f77584",
+      "geometryHash": "48de8e50cdcd1f821ddd0686de5f261927a35a2b5fdc45de150b48de445162ae",
       "id": "sf.render.works-extractor.mesh.lod0-extractor.primitive.0",
       "indexCount": 3132,
       "indexed": true,
@@ -73,7 +73,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "722ff83c87bcad38bb45efb109d69de752e7fc9a481c7f596419ca2985d35774",
+      "geometryHash": "9d62a66a4103a5080a3becf842328985c69b25ee8aa963fd7cead06d6c8ab172",
       "id": "sf.render.works-extractor.mesh.lod0-head.primitive.0",
       "indexCount": 3600,
       "indexed": true,
@@ -148,7 +148,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "90d95fbe5e0906b869e09863e21ba8fdcd43a6497c6d3b546c0b7ac1e4e035f5",
+      "geometryHash": "8cfedc8d049909a77506a139a40d1133cfdc02c29abc7f17d49d6c1b80287cc5",
       "id": "sf.render.works-extractor.mesh.lod1-belt.primitive.0",
       "indexCount": 756,
       "indexed": true,
@@ -173,7 +173,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "712df07f8f63d98f66991f7efd5eafa7480225007aaf794aa64ace5d069e506b",
+      "geometryHash": "6422e7c6af82daa6714f9ce4e22e7f6df4c996e0b040b120466d9f1652138d93",
       "id": "sf.render.works-extractor.mesh.lod1-extractor.primitive.0",
       "indexCount": 900,
       "indexed": true,
@@ -198,7 +198,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "191e161379ba6b0806413ffb989760dd3c26d2b0a5512f7d105376495da74af0",
+      "geometryHash": "2d1c730d80cc41a669b495ea2ba1ddb03dd06cc94d4e78a4f2df69cadede55fd",
       "id": "sf.render.works-extractor.mesh.lod1-head.primitive.0",
       "indexCount": 828,
       "indexed": true,
@@ -945,8 +945,8 @@
     }
   },
   "render": {
-    "bytes": 2094896,
-    "sha256": "dbb209b5602276aad171238f41fbe6aadf4f2a8b2dc430650cd9389c7fb41ffe",
+    "bytes": 2094004,
+    "sha256": "6d4c5c0fbf2c9697484e60be5adc6a13f65e33065b7ac50bea5fcb4b072c6f1c",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1417,7 +1417,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/works/place_works_extractor.glb"
   },
-  "runtimeHash": "d011ed4a653b0620fe290ac26c8355e56a88d562c7031ced10f5c9c5e417439f",
+  "runtimeHash": "985fc365a1734f68e845063e44dced2295323178ecd0fc00e1ef4fc828fe7f2d",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

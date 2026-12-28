@@ -3,7 +3,7 @@ import { Box3, Plane, Vector3 } from 'three';
 // Only closed, opaque beams built in the same local frame can hide a face.
 // All three corners must lie well inside the SAME convex member. Leave
 // coplanar joints and anything close enough for compression to expose.
-export function sealedInteriors() {
+export function sealedInteriors(clearance = .025) {
   const solids = [];
   function onClosedBeam(left, right) {
     const points = left.concat(right);
@@ -32,8 +32,8 @@ export function sealedInteriors() {
   function buried(a, b, c) {
     return solids.some(({ bounds, planes }) =>
       bounds.containsPoint(a) && bounds.containsPoint(b) && bounds.containsPoint(c)
-      && planes.every(p => p.distanceToPoint(a) < -.025
-        && p.distanceToPoint(b) < -.025 && p.distanceToPoint(c) < -.025));
+      && planes.every(p => p.distanceToPoint(a) < -clearance
+        && p.distanceToPoint(b) < -clearance && p.distanceToPoint(c) < -clearance));
   }
 
   function trim(sections) {

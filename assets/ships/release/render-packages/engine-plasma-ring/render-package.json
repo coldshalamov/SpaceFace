@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "12f10c94928b9bd6774df4e70ac54dd79f538cb790efc5111a81107c240d8ff9",
+  "contentHash": "158a26fd9199d639343b1b958b58abc424e6b99143386c97ea9f9aa50693075f",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -48,7 +48,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c9f57dbe451e8804f686978111e6f89a1fb5f9838aa59b796237cb55c3aa2694",
+      "geometryHash": "4522ce767082d6c7b33f88179ecfdf6cec83ca192fe631c73bcd2818ccf89c11",
       "id": "sf.render.engine-plasma-ring.mesh.engine-plasma-ring-material-mechanical-merged.primitive.0",
       "indexCount": 2400,
       "indexed": true,
@@ -73,7 +73,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "37899d652945dca35bad4ccb36520f677620ddbd46953a18c323564549cb0462",
+      "geometryHash": "81d9362557c01bfaef9924ba4797666c61f24a1215c73c7309a290f89e9b677c",
       "id": "sf.render.engine-plasma-ring.mesh.hook-drive-core.primitive.0",
       "indexCount": 588,
       "indexed": true,
@@ -123,7 +123,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9853339b3ace7ae0c03c70f54418876db2342be5990978b8545be763bbc72338",
+      "geometryHash": "9a5863666e0c07e559b8c360a545c297c942d8b0aa1f957191f1a11ee3114ccc",
       "id": "sf.render.engine-plasma-ring.mesh.hook-drive-plume.primitive.0",
       "indexCount": 144,
       "indexed": true,
@@ -148,7 +148,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6948ef39c1ded0ef74d1d40cff4fdf093ce809ad17b315b5b28e1fda625f54a6",
+      "geometryHash": "f047b9d46bb3bf8f856f477f858a546750229a99ad3f9595ec18c185ca18a489",
       "id": "sf.render.engine-plasma-ring.mesh.lod0-engine-plasma-ring-main.primitive.0",
       "indexCount": 960,
       "indexed": true,
@@ -737,8 +737,8 @@
     }
   },
   "render": {
-    "bytes": 914292,
-    "sha256": "6b7eb5944e3484fcad1f8cd5928de0bbc2482f1d8ef275a79f72ad13ed6359a5",
+    "bytes": 914228,
+    "sha256": "6e0e74b8a36182bc177f9ba67a8d82f34d1e47f5e4e218ab0eb8a081595e003a",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1057,7 +1057,7 @@
     "slot": "engine",
     "url": "assets/ships/release/parts/engines/engine_plasma_ring.glb"
   },
-  "runtimeHash": "f8617c5d03efc841f12a439010aa4d16eace1b8769b93bae6f1ef412ae77940e",
+  "runtimeHash": "11ce172319f54e53332d7f4cb39b63c3fb662580bce3ef962022d2bd6820baa7",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

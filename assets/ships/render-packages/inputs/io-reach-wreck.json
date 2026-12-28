@@ -26,8 +26,8 @@
     "metadataUrl": "assets/ships/release/render-packages/io-reach-wreck/render-package.json",
     "outputDir": "assets/ships/release/render-packages/io-reach-wreck",
     "releaseAssetId": "place_io_reach_wreck",
-    "releaseBytes": 136220,
-    "releaseSha256": "ba262945a2cfb41a0bc8528622aa213250acfc6f4d555bd6ed53bc0b0e09e68f",
+    "releaseBytes": 181600,
+    "releaseSha256": "4dfe0b21fe7737007f3d3843db166f20e592172e92f9d57e27de4c9b86da3f60",
     "rootNode": "place_io_reach_wreck",
     "runtimeAssetId": "place_io_reach_wreck",
     "slot": "place",
@@ -38,13 +38,13 @@
     "id": "place_io_reach_wreck",
     "kind": "part:places",
     "ktx2Textures": 2,
-    "meshoptBufferViews": 6,
+    "meshoptBufferViews": 9,
     "release": "assets/ships/release/parts/places/place_io_reach_wreck.glb",
-    "releaseBytes": 136220,
-    "releaseSha256": "ba262945a2cfb41a0bc8528622aa213250acfc6f4d555bd6ed53bc0b0e09e68f",
+    "releaseBytes": 181600,
+    "releaseSha256": "4dfe0b21fe7737007f3d3843db166f20e592172e92f9d57e27de4c9b86da3f60",
     "source": "assets/ships/parts/places/place_io_reach_wreck.glb",
-    "sourceBytes": 246548,
-    "sourceSha256": "44e97d4a3b1e5bdbd100b7da74f5350a19fd454149cf6a01c4a9c143650411cd",
+    "sourceBytes": 388300,
+    "sourceSha256": "cf5b3eca859a09076e4ab52d10bad190286534361a8238e7db8e38a3694c8772",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -117,8 +117,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 136220,
-    "sha256": "ba262945a2cfb41a0bc8528622aa213250acfc6f4d555bd6ed53bc0b0e09e68f",
+    "bytes": 181600,
+    "sha256": "4dfe0b21fe7737007f3d3843db166f20e592172e92f9d57e27de4c9b86da3f60",
     "uri": "assets/ships/release/parts/places/place_io_reach_wreck.glb"
   }
 }

@@ -1,7 +1,7 @@
 {
   "counts": {
-    "green": 57,
-    "red": 249,
+    "green": 58,
+    "red": 248,
     "rows": 306
   },
   "generatedBy": "scripts/model-truth-census.mjs",
@@ -9961,7 +9961,7 @@
           8.8
         ]
       },
-      "bytes": 730604,
+      "bytes": 730728,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -39176,7 +39176,7 @@
             },
             {
               "path": "src/data/worldSiteAssetBindings.js",
-              "sha256": "4a43f349d7d6bcb972f22e473b2b8fdc49dfa6e7460bf0b4d082f3e92de659d7"
+              "sha256": "4464a0e0acd8534eadda0cb9d7e25d26ad224aab83e38ab9acb806a59d8b7c1c"
             },
             {
               "path": "src/systems/worldSiteKernel.js",
@@ -39188,7 +39188,7 @@
             },
             {
               "path": "scripts/model-truth-census.mjs",
-              "sha256": "695f4a672d7f3160d840c44f081ddfb51981ca9ed40ff59594dda26a44fdd76a"
+              "sha256": "2eb9d4e146bcf55b9f9099cc09d852775a500ff3585d40fe1488ba059d1f1817"
             },
             {
               "path": "scripts/lib/modelTruthWorldSite.mjs",
@@ -39208,15 +39208,15 @@
             },
             {
               "path": "assets/ships/parts/parts_manifest.json",
-              "sha256": "e2b93f64f98fdbd645c7138c6b520e36240ef3a7171a61bc891c56b72a9f2c4f"
+              "sha256": "68888083db0d1ecd07e1a226c11cfac479e4301a49133299b9f92acaed112158"
             },
             {
               "path": "assets/ships/release/release_manifest.json",
-              "sha256": "a5cf3f0ebf1144e626f23ca6eea443fb0d23584b59184ad7b5468b2debf5635b"
+              "sha256": "09bc04043efb0169b53456014afc57f64a97c8800db16b34c1499dc561726085"
             },
             {
               "path": "assets/ships/render-packages/pilots.json",
-              "sha256": "9900fd093141c2692887506ed6b26183d235013934a1a100ef8fba5be52473e9"
+              "sha256": "0801adacc71e6f65d1f86ad92369395f88057cceafe083f2beb83de8feca64ca"
             },
             {
               "path": "assets/ships/release/render-packages/ceres-second-measure/render-package.json",
@@ -39728,7 +39728,7 @@
             },
             {
               "path": "src/data/worldSiteAssetBindings.js",
-              "sha256": "4a43f349d7d6bcb972f22e473b2b8fdc49dfa6e7460bf0b4d082f3e92de659d7"
+              "sha256": "4464a0e0acd8534eadda0cb9d7e25d26ad224aab83e38ab9acb806a59d8b7c1c"
             },
             {
               "path": "src/systems/worldSiteKernel.js",
@@ -39740,7 +39740,7 @@
             },
             {
               "path": "scripts/model-truth-census.mjs",
-              "sha256": "695f4a672d7f3160d840c44f081ddfb51981ca9ed40ff59594dda26a44fdd76a"
+              "sha256": "2eb9d4e146bcf55b9f9099cc09d852775a500ff3585d40fe1488ba059d1f1817"
             },
             {
               "path": "scripts/lib/modelTruthWorldSite.mjs",
@@ -39760,15 +39760,15 @@
             },
             {
               "path": "assets/ships/parts/parts_manifest.json",
-              "sha256": "e2b93f64f98fdbd645c7138c6b520e36240ef3a7171a61bc891c56b72a9f2c4f"
+              "sha256": "68888083db0d1ecd07e1a226c11cfac479e4301a49133299b9f92acaed112158"
             },
             {
               "path": "assets/ships/release/release_manifest.json",
-              "sha256": "a5cf3f0ebf1144e626f23ca6eea443fb0d23584b59184ad7b5468b2debf5635b"
+              "sha256": "09bc04043efb0169b53456014afc57f64a97c8800db16b34c1499dc561726085"
             },
             {
               "path": "assets/ships/render-packages/pilots.json",
-              "sha256": "9900fd093141c2692887506ed6b26183d235013934a1a100ef8fba5be52473e9"
+              "sha256": "0801adacc71e6f65d1f86ad92369395f88057cceafe083f2beb83de8feca64ca"
             },
             {
               "path": "assets/ships/release/render-packages/ceres-second-measure-crossbeam/render-package.json",
@@ -40196,7 +40196,7 @@
             },
             {
               "path": "src/data/worldSiteAssetBindings.js",
-              "sha256": "4a43f349d7d6bcb972f22e473b2b8fdc49dfa6e7460bf0b4d082f3e92de659d7"
+              "sha256": "4464a0e0acd8534eadda0cb9d7e25d26ad224aab83e38ab9acb806a59d8b7c1c"
             },
             {
               "path": "src/systems/worldSiteKernel.js",
@@ -40208,7 +40208,7 @@
             },
             {
               "path": "scripts/model-truth-census.mjs",
-              "sha256": "695f4a672d7f3160d840c44f081ddfb51981ca9ed40ff59594dda26a44fdd76a"
+              "sha256": "2eb9d4e146bcf55b9f9099cc09d852775a500ff3585d40fe1488ba059d1f1817"
             },
             {
               "path": "scripts/lib/modelTruthWorldSite.mjs",
@@ -40228,15 +40228,15 @@
             },
             {
               "path": "assets/ships/parts/parts_manifest.json",
-              "sha256": "e2b93f64f98fdbd645c7138c6b520e36240ef3a7171a61bc891c56b72a9f2c4f"
+              "sha256": "68888083db0d1ecd07e1a226c11cfac479e4301a49133299b9f92acaed112158"
             },
             {
               "path": "assets/ships/release/release_manifest.json",
-              "sha256": "a5cf3f0ebf1144e626f23ca6eea443fb0d23584b59184ad7b5468b2debf5635b"
+              "sha256": "09bc04043efb0169b53456014afc57f64a97c8800db16b34c1499dc561726085"
             },
             {
               "path": "assets/ships/render-packages/pilots.json",
-              "sha256": "9900fd093141c2692887506ed6b26183d235013934a1a100ef8fba5be52473e9"
+              "sha256": "0801adacc71e6f65d1f86ad92369395f88057cceafe083f2beb83de8feca64ca"
             },
             {
               "path": "assets/ships/release/render-packages/ceres-second-measure-keel/render-package.json",
@@ -40700,7 +40700,7 @@
             },
             {
               "path": "src/data/worldSiteAssetBindings.js",
-              "sha256": "4a43f349d7d6bcb972f22e473b2b8fdc49dfa6e7460bf0b4d082f3e92de659d7"
+              "sha256": "4464a0e0acd8534eadda0cb9d7e25d26ad224aab83e38ab9acb806a59d8b7c1c"
             },
             {
               "path": "src/systems/worldSiteKernel.js",
@@ -40712,7 +40712,7 @@
             },
             {
               "path": "scripts/model-truth-census.mjs",
-              "sha256": "695f4a672d7f3160d840c44f081ddfb51981ca9ed40ff59594dda26a44fdd76a"
+              "sha256": "2eb9d4e146bcf55b9f9099cc09d852775a500ff3585d40fe1488ba059d1f1817"
             },
             {
               "path": "scripts/lib/modelTruthWorldSite.mjs",
@@ -40732,15 +40732,15 @@
             },
             {
               "path": "assets/ships/parts/parts_manifest.json",
-              "sha256": "e2b93f64f98fdbd645c7138c6b520e36240ef3a7171a61bc891c56b72a9f2c4f"
+              "sha256": "68888083db0d1ecd07e1a226c11cfac479e4301a49133299b9f92acaed112158"
             },
             {
               "path": "assets/ships/release/release_manifest.json",
-              "sha256": "a5cf3f0ebf1144e626f23ca6eea443fb0d23584b59184ad7b5468b2debf5635b"
+              "sha256": "09bc04043efb0169b53456014afc57f64a97c8800db16b34c1499dc561726085"
             },
             {
               "path": "assets/ships/render-packages/pilots.json",
-              "sha256": "9900fd093141c2692887506ed6b26183d235013934a1a100ef8fba5be52473e9"
+              "sha256": "0801adacc71e6f65d1f86ad92369395f88057cceafe083f2beb83de8feca64ca"
             },
             {
               "path": "assets/ships/release/render-packages/ceres-second-measure-long-plate/render-package.json",
@@ -101425,7 +101425,7 @@
           2
         ]
       },
-      "bytes": 223056,
+      "bytes": 265252,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -101461,6 +101461,32 @@
         "stickWu": 0,
         "throatSealed": false,
         "toleranceWu": 10.807288,
+        "visibleOutline": [
+          82.567994,
+          82.570225,
+          82.576199,
+          82.569632,
+          79.598939,
+          82.567994,
+          82.568805,
+          82.570225,
+          82.576199,
+          82.576199,
+          82.570225,
+          82.567994,
+          82.568805,
+          82.570225,
+          82.576199,
+          82.569632,
+          82.570225,
+          82.567994,
+          82.568805,
+          82.570225,
+          82.576199,
+          82.576199,
+          82.570225,
+          82.568805
+        ],
         "worstSize": "L"
       },
       "drawOffset": [
@@ -101504,7 +101530,7 @@
         "lod2": false,
         "outlineDeltaWu": {},
         "overTolerance": false,
-        "toleranceWu": 7.204859
+        "toleranceWu": 6.606096
       },
       "materials": [
         {
@@ -101747,8 +101773,8 @@
         "legacy-texture-role"
       ],
       "shell": {
-        "boundaryEdges": 64,
-        "inwardFaceFraction": 0.232877,
+        "boundaryEdges": 0,
+        "inwardFaceFraction": 0.331461,
         "silhouetteRadius": 90.060736,
         "sliceY": 0
       },
@@ -101757,7 +101783,7 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 292,
+      "triangles": 1958,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_nyx_false_gate.glb",
       "worldSize": [
@@ -116956,7 +116982,7 @@
           14.963161
         ]
       },
-      "bytes": 342696,
+      "bytes": 338188,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -117276,8 +117302,8 @@
       },
       "reasons": [],
       "shell": {
-        "boundaryEdges": 240,
-        "inwardFaceFraction": 0.31958,
+        "boundaryEdges": 451,
+        "inwardFaceFraction": 0.316376,
         "silhouetteRadius": 8.905608,
         "sliceY": 0
       },
@@ -117295,7 +117321,7 @@
       "source": "glb",
       "status": "green",
       "tasteBudget": null,
-      "triangles": 2860,
+      "triangles": 2693,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_aftermath_aft_cargo_module.glb",
       "worldSize": [
@@ -117327,7 +117353,7 @@
           15.62871
         ]
       },
-      "bytes": 319932,
+      "bytes": 313192,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -117629,8 +117655,8 @@
       },
       "reasons": [],
       "shell": {
-        "boundaryEdges": 212,
-        "inwardFaceFraction": 0.405839,
+        "boundaryEdges": 664,
+        "inwardFaceFraction": 0.356379,
         "silhouetteRadius": 8.786246,
         "sliceY": 0
       },
@@ -117656,7 +117682,7 @@
       "source": "glb",
       "status": "green",
       "tasteBudget": null,
-      "triangles": 2740,
+      "triangles": 2430,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_aftermath_aft_cockpit_section.glb",
       "worldSize": [
@@ -117925,7 +117951,7 @@
           25
         ]
       },
-      "bytes": 316732,
+      "bytes": 314804,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -118200,8 +118226,8 @@
       },
       "reasons": [],
       "shell": {
-        "boundaryEdges": 240,
-        "inwardFaceFraction": 0.389752,
+        "boundaryEdges": 381,
+        "inwardFaceFraction": 0.373038,
         "silhouetteRadius": 13.382633,
         "sliceY": 0
       },
@@ -118227,7 +118253,7 @@
       "source": "glb",
       "status": "green",
       "tasteBudget": null,
-      "triangles": 2576,
+      "triangles": 2485,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_aftermath_aft_engine_section.glb",
       "worldSize": [
@@ -118494,29 +118520,29 @@
       "bounds": {
         "center": [
           0,
-          0.000023,
+          0,
           0
         ],
         "max": [
           12.000001,
-          0.570536,
-          2.229508
+          0.569842,
+          2.22956
         ],
         "min": [
           -12.000001,
-          -0.57049,
-          -2.229508
+          -0.569842,
+          -2.22956
         ],
         "size": [
           24.000002,
-          1.141025,
-          4.459017
+          1.139683,
+          4.459121
         ]
       },
-      "bytes": 180896,
+      "bytes": 283556,
       "collider": {
-        "coverageWu": 0,
-        "gapWu": 0,
+        "coverageWu": 2.088262,
+        "gapWu": 2.088262,
         "id": "skin:place_aftermath_aft_radiator_panel",
         "kind": "proxy",
         "outline": [
@@ -118549,6 +118575,32 @@
         "stickWu": 0,
         "throatSealed": false,
         "toleranceWu": 2,
+        "visibleOutline": [
+          12.192718,
+          7.038678,
+          3.640635,
+          2.965706,
+          2.085967,
+          1.903474,
+          1.954614,
+          2.177822,
+          2.812199,
+          3.444593,
+          7.253385,
+          12.192718,
+          11.478339,
+          7.1834,
+          3.82693,
+          2.812199,
+          2.203292,
+          1.982953,
+          1.932563,
+          2.112545,
+          2.965706,
+          3.655928,
+          7.408114,
+          12.192718
+        ],
         "worstSize": null
       },
       "drawOffset": [
@@ -118583,35 +118635,27 @@
           "additive": false,
           "alphaMode": "OPAQUE",
           "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_ore_barge_bare",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_ore_barge_gunmetal",
+          "doubleSided": false,
+          "name": "Flotsam_13_Orphans",
           "role": "opaqueHull"
         }
       ],
       "measuredProportions": null,
       "meshHash": null,
-      "meshes": 22,
-      "nodes": 24,
+      "meshes": 1,
+      "nodes": 3,
       "note": null,
       "opening": null,
       "pivot": [
         0,
-        0.000023,
+        0,
         0
       ],
       "proposedSkin": {
         "adopted": true,
         "capped": false,
         "cellWu": 2,
-        "gapWu": 0,
+        "gapWu": 2.088262,
         "mouthBearingDeg": null,
         "primitiveCount": 10,
         "primitives": [
@@ -118709,12 +118753,10 @@
         "silhouetteRadius": 12.169192,
         "toleranceWu": 2
       },
-      "reasons": [
-        "legacy-texture-role"
-      ],
+      "reasons": [],
       "shell": {
-        "boundaryEdges": 0,
-        "inwardFaceFraction": 0.424242,
+        "boundaryEdges": 559,
+        "inwardFaceFraction": 0.338052,
         "silhouetteRadius": 12.169192,
         "sliceY": 0
       },
@@ -118730,15 +118772,15 @@
       ],
       "solid": true,
       "source": "glb",
-      "status": "red",
-      "tasteBudget": "legacy-texture-role",
-      "triangles": 2376,
+      "status": "green",
+      "tasteBudget": null,
+      "triangles": 1201,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_aftermath_aft_radiator_panel.glb",
       "worldSize": [
         24.000002,
-        1.141025,
-        4.459017
+        1.139683,
+        4.459121
       ]
     },
     {
@@ -118764,7 +118806,7 @@
           5.325358
         ]
       },
-      "bytes": 306200,
+      "bytes": 303612,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -118958,8 +119000,8 @@
       },
       "reasons": [],
       "shell": {
-        "boundaryEdges": 272,
-        "inwardFaceFraction": 0.438368,
+        "boundaryEdges": 497,
+        "inwardFaceFraction": 0.434842,
         "silhouetteRadius": 14.014974,
         "sliceY": 0
       },
@@ -118977,7 +119019,7 @@
       "source": "glb",
       "status": "green",
       "tasteBudget": null,
-      "triangles": 2304,
+      "triangles": 2187,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_aftermath_aft_weapon_spar.glb",
       "worldSize": [
@@ -124488,7 +124530,7 @@
           7.303445
         ]
       },
-      "bytes": 311296,
+      "bytes": 310688,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -124745,8 +124787,8 @@
       },
       "reasons": [],
       "shell": {
-        "boundaryEdges": 560,
-        "inwardFaceFraction": 0.462036,
+        "boundaryEdges": 609,
+        "inwardFaceFraction": 0.458078,
         "silhouetteRadius": 8.183086,
         "sliceY": 0
       },
@@ -124764,7 +124806,7 @@
       "source": "glb",
       "status": "green",
       "tasteBudget": null,
-      "triangles": 2476,
+      "triangles": 2445,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_aftermath_wreck_corvette_turret.glb",
       "worldSize": [
@@ -131357,7 +131399,7 @@
           252.014982
         ]
       },
-      "bytes": 3386244,
+      "bytes": 3259708,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -131393,6 +131435,32 @@
         "stickWu": 0,
         "throatSealed": false,
         "toleranceWu": 38.822107,
+        "visibleOutline": [
+          0,
+          283.806014,
+          243.435445,
+          173.948906,
+          137.786492,
+          119.217256,
+          130.007876,
+          137.884133,
+          165.527561,
+          244.810286,
+          323.517557,
+          0,
+          310.768199,
+          308.132053,
+          238.297001,
+          168.415094,
+          143.665767,
+          130.040246,
+          36.865976,
+          135.874137,
+          171.319292,
+          248.218215,
+          322.263285,
+          314.606829
+        ],
         "worstSize": null
       },
       "drawOffset": [
@@ -131711,8 +131779,8 @@
       },
       "reasons": [],
       "shell": {
-        "boundaryEdges": 19576,
-        "inwardFaceFraction": 0.39225,
+        "boundaryEdges": 19490,
+        "inwardFaceFraction": 0.403,
         "silhouetteRadius": 323.517557,
         "sliceY": 0
       },
@@ -131746,7 +131814,7 @@
       "source": "glb",
       "status": "green",
       "tasteBudget": null,
-      "triangles": 54278,
+      "triangles": 49563,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_landmark_wreck_cathedral.glb",
       "worldSize": [

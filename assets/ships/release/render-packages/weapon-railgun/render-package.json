@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "b019c68ad02debbc13da56297559e40aa371a8ec5142ea5be560b6a5fe085ae3",
+  "contentHash": "8f40bfcfe2a3c67c502b2ba9b4983e9420d7ab0cd44f4adbe09aed0d161df19b",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -70,7 +70,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "afea97c57ccef554275802951bfe646fa93b1dc215285cf0a93d95534e91aa5c",
+      "geometryHash": "55144ad121495b8c0fa1a7fb4ca17bf6cc2b406a3ffaf862547a8fa690e2bfad",
       "id": "sf.render.weapon-railgun.node.rail-accent-slit.primitive.0",
       "indexCount": 144,
       "indexed": true,
@@ -220,7 +220,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "76812bb0f0156d7bf7af8bc4d71345ff01c90656fc94061345829f97c7faf54c",
+      "geometryHash": "03a8df5f737c4fa29d9b62b163ff518e52c716ca85a8618c670625a86757e6ce",
       "id": "sf.render.weapon-railgun.node.weapon-railgun-material-mechanical-merged.primitive.0",
       "indexCount": 1764,
       "indexed": true,
@@ -1459,7 +1459,7 @@
     }
   },
   "render": {
-    "bytes": 58844,
+    "bytes": 59008,
     "resources": [
       {
         "bytes": 577,
@@ -1522,7 +1522,7 @@
         "uri": "../_shared/images/fd59cd2066802b5411ae722f5b6992168175ffae9b06ebdbb360cd035a0ae28b.ktx2"
       }
     ],
-    "sha256": "86c4ff96a84a8a5fb4a139a8cfc9c4a4d11edfc92bbf1ef37f751299790b9cca",
+    "sha256": "86f9fc1eb796532c2e0d28ad30b9f3c4f435b7341d0c8248e04db280ceb0d3d2",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1873,7 +1873,7 @@
     "slot": "weapon",
     "url": "assets/ships/release/parts/weapons/weapon_railgun.glb"
   },
-  "runtimeHash": "190fcc6e340d1846bcbcc944f7b0b6eb4d0159b3cb9f09a13ab1b61cfe0263b1",
+  "runtimeHash": "45d92af2913a8aa58dd7785885635736a1669a6d1a59b02faff5f6e6037d2791",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

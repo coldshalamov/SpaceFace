@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "8eba31824ba51b2f205bf089931be8a6c250a4ba85e99a2abfbbaf47691c346a",
+  "contentHash": "caf7dc547d2944fbc6026750537bdcaae286a4d1f9c535ae7d1a45ab9ed42fe3",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,7 +23,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e319621f212f549ce7f890786a2be8ffbcd4ff214621d183fbca0ca6510566c7",
+      "geometryHash": "f9a6a14614441aa13a0b06806805decd4a756a43aa73d11bfe4a157618016aa4",
       "id": "sf.render.fin-crystalline.mesh.crystal-plane.primitive.0",
       "indexCount": 132,
       "indexed": true,
@@ -48,7 +48,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "64ee4fac8ac77dc71f5de60b58e9c67f0393959e6a7ded669076e152e01c19ce",
+      "geometryHash": "9e86b5213d0e87bd2fe1ccdea38a7aeadea6331c6b5872cdb2caccee1e8eb747",
       "id": "sf.render.fin-crystalline.mesh.fin-crystalline-material-accent-merged-2.primitive.0",
       "indexCount": 288,
       "indexed": true,
@@ -73,7 +73,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "bd44c8c7861c16120054fa910b0a63a2d210713b5062e46c05784d30648f318d",
+      "geometryHash": "287551ba40856b6b048d7b2971598c51992529462a1767961afc5df785444042",
       "id": "sf.render.fin-crystalline.mesh.fin-crystalline-material-accent-merged.primitive.0",
       "indexCount": 1200,
       "indexed": true,
@@ -342,7 +342,7 @@
     }
   },
   "render": {
-    "bytes": 14672,
+    "bytes": 14556,
     "resources": [
       {
         "bytes": 36615,
@@ -363,7 +363,7 @@
         "uri": "../_shared/images/a0ebada40614db1ede3279ffd0f6a6f326aaaddf4e067c41841aa98d8024d71e.ktx2"
       }
     ],
-    "sha256": "e388544a7448e83726c9f819ac5bde2cf44afb6d810ef485ef3484a4d077bdec",
+    "sha256": "f96a78a45648ca2bf4a95cd9268572cc592b459438cd2891238a3eaf5a9ba390",
     "uri": "render.glb"
   },
   "runtime": {
@@ -526,7 +526,7 @@
     "slot": "fin",
     "url": "assets/ships/release/parts/fins/fin_crystalline.glb"
   },
-  "runtimeHash": "e8ef2f23efb94bfc1c5c373877ad2d0322e91e433905e0ececd9cee3b47c1449",
+  "runtimeHash": "bc104f485af63592b9d20eb9f11d66e4e2c2c2b71e89ecbc798693ddfcd53115",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

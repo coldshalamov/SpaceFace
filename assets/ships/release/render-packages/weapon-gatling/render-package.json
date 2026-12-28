@@ -54,7 +54,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "76bc1ec18064ab3dbbf86ca8153dd3608b5efbce3bf36a9891a704d1be38c4a9",
+  "contentHash": "e4dcfd57c92b84dda7b0b1c9931bda461eaeb1fecc3ab3609da0ecd6f1e4739c",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -146,7 +146,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0a9aa03753ad3ec9e0bacba208d31b7e986189ce3545d0d732fd114c55e993c9",
+      "geometryHash": "020e4b473f2400e76e50f351ea9af0a5d49e55457877438a92048c09edb8c0a0",
       "id": "sf.render.weapon-gatling.node.gatling-barrel-cluster.primitive.0",
       "indexCount": 756,
       "indexed": true,
@@ -1470,7 +1470,7 @@
     }
   },
   "render": {
-    "bytes": 882008,
+    "bytes": 882048,
     "resources": [
       {
         "bytes": 577,
@@ -1515,7 +1515,7 @@
         "uri": "../_shared/images/fd59cd2066802b5411ae722f5b6992168175ffae9b06ebdbb360cd035a0ae28b.ktx2"
       }
     ],
-    "sha256": "2eb889d4c531623ffb676f3534818acf9323e516e858131979c297deead89dc8",
+    "sha256": "16134f05486e57ff34d98bd476113842c32dd1316a9e093ae941bca2adb3d91e",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1936,7 +1936,7 @@
     "slot": "weapon",
     "url": "assets/ships/release/parts/weapons/weapon_gatling.glb"
   },
-  "runtimeHash": "6bf4c870ccdde63c60a81d58cd677c2789af2b91f68cc011a6c1d8ef3250f71e",
+  "runtimeHash": "6b54bb589d614d589009afaa88cb3a8e515e8e218f300d76b2a35179bb5ce338",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -95,7 +95,11 @@ export function yard(lod, { originX = CENTER_X, originZ = CENTER_Z, slots = 8, f
         left[j].clone().add(left[k]).addScaledVector(a,-2));
     }
     if (opts.open) return;
-    onClosedBeam?.(left, right);
+    // Match the emitted vertices' local frame without moving the cap UVs.
+    if (onClosedBeam) {
+      const local = p => V(p.x + originX, p.y, p.z + originZ);
+      onClosedBeam(left.map(local), right.map(local));
+    }
     for (const [points, p, q] of [[left,a,b],[right,b,a]]) {
       const normal = p.clone().sub(q);
       for (let j = 1; j < points.length - 2; j += 2) {

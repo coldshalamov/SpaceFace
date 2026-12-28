@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "01c80917fda3ba0816d7ff1ab4aecd06e94f28600d56ab84ff0dbcee291301f9",
+  "contentHash": "1170c197784ef8734ec7cfebfc6d75778605114721ac8323c952b9195bf41e8b",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -145,7 +145,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f61633918f6bcd65dbb5e2afc29538527b66eff78a6e1bf02b244ca9c7da3b95",
+      "geometryHash": "bd129738ffb7b675bc89737fcaf204a146ff2eb63ef45bbf1799014ca32b0ff4",
       "id": "sf.render.weapon-lance.node.weapon-lance-material-accent-merged.primitive.0",
       "indexCount": 1704,
       "indexed": true,
@@ -170,7 +170,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6ffa30fc41d9ad67d5859732ae889079cbd238a8c184222b95dfc7966411f058",
+      "geometryHash": "70cc5927eb08f24bd0e61400f5b24dd1a5eb038a6af99ac9d80096df5dd2dc04",
       "id": "sf.render.weapon-lance.node.weapon-lance-material-hull-merged.primitive.0",
       "indexCount": 120,
       "indexed": true,
@@ -220,7 +220,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "01ed01843b713e3e31e387101dc97129fe54f2a48d2cdc45a202ec7158a00104",
+      "geometryHash": "90189cc81c2b51e165be97869e1c22589648712bb17a9d3ad70917c49db69878",
       "id": "sf.render.weapon-lance.node.weapon-lance-material-mechanical-merged.primitive.0",
       "indexCount": 864,
       "indexed": true,
@@ -1446,7 +1446,7 @@
     }
   },
   "render": {
-    "bytes": 49968,
+    "bytes": 50028,
     "resources": [
       {
         "bytes": 40386,
@@ -1527,7 +1527,7 @@
         "uri": "../_shared/images/fd59cd2066802b5411ae722f5b6992168175ffae9b06ebdbb360cd035a0ae28b.ktx2"
       }
     ],
-    "sha256": "2ed2700d763d8a2ed66f83d5303ec1772012b7f860dcf8c86119077b7575d2d4",
+    "sha256": "f93c577ad2174b1ba699ad42926148589ae613c406211f957e503957e00d82e9",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1878,7 +1878,7 @@
     "slot": "weapon",
     "url": "assets/ships/release/parts/weapons/weapon_lance.glb"
   },
-  "runtimeHash": "b256d4c9ffe556b5acb73b46e857f2300ec9f549c272e33b13b67dc5f94930a4",
+  "runtimeHash": "1de2f280b725b041fb135eaf16c959bcecf767a1ac05a55326fcb48ec694ddf8",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

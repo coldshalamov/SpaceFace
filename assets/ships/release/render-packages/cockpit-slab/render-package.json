@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "f50528a2c7bc575be8fc9cd5913cf1c7454a084d0605bff606ae8a4bbf84e97b",
+  "contentHash": "c0b2d2f72679def192934ed7cbb7b5c86a576b17df4827b38ec1fd202144d249",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -48,7 +48,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "998432a58d9004fe2479555b7a60570b7b15f99f6c0ed1a1f6f2ee52adcc7231",
+      "geometryHash": "84cf5dd4c422118c054b6a08ca58c1108f1b96caa30ca053dfe17d00a0814d22",
       "id": "sf.render.cockpit-slab.node.cockpit-slab-material-mechanical-merged.primitive.0",
       "indexCount": 2820,
       "indexed": true,
@@ -148,7 +148,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3fa230b0229df43d1d5f5a791b612746aef36b4379a4e901cb6575ffa081033b",
+      "geometryHash": "a4358d6ee9641f00821a8f35d1f1f0610f70f4b54509dcbc5875f9345ef957f5",
       "id": "sf.render.cockpit-slab.node.slab-bridge-block.primitive.0",
       "indexCount": 576,
       "indexed": true,
@@ -1676,7 +1676,7 @@
     }
   },
   "render": {
-    "bytes": 132004,
+    "bytes": 133100,
     "resources": [
       {
         "bytes": 68002,
@@ -1691,7 +1691,7 @@
         "uri": "../_shared/images/8b526d14e8f342a4b28ab14d10616e9457e81acc1bee3bcbc204628782674963.ktx2"
       }
     ],
-    "sha256": "b2c7263c1e262d1ca6ed160970b5bdeb95bb1b1fb2ad6d33cb4caa71428d4af9",
+    "sha256": "5eade459c0f27f4cb24fb0709cf54889412b5242bc7af018b2370002d53f6551",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1956,7 +1956,7 @@
     "slot": "cockpit",
     "url": "assets/ships/release/parts/cockpits/cockpit_slab.glb"
   },
-  "runtimeHash": "4ced19a52efe7108faf072201688ad38a9fc45c75f05c47aa1592bbf5a172f48",
+  "runtimeHash": "0750918759cfda783042b1cbf760a67e41d98e48f8eb9a0ea340fdd0aeee9861",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

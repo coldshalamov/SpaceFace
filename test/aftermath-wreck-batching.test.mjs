@@ -79,6 +79,23 @@ test('wreck packing keeps seams, open bays and faces bridging two solids', async
   assert.deepEqual(batch.t, seq(60).slice(12, 48));
 });
 
+test('Cathedral beams hide faces in their offset frame only, with clearance for a 608 m hull', async () => {
+  const { yard, V } = await import('../tools/art/cathedral/yard.mjs');
+  const { sealedInteriors } = await import('../tools/art/aftermath/structure.mjs');
+  const cover = sealedInteriors(.07);
+  const geo = yard(0, { onClosedBeam: cover.onClosedBeam });
+  geo.plate(0, [0, 0, 0], 2, 2, 2);
+  for (const y of [.5, .95]) {
+    geo.facet(1, V(0, y, 0), V(.1, y, 0), V(0, y, .1));
+  }
+  const detail = geo.sections[1];
+  const seam = detail.p.slice(9);
+  cover.trim(geo.sections);
+  assert.deepEqual(detail.p, seam);
+  assert.deepEqual(detail.ix, [0, 1, 2]);
+  assert.equal(geo.sections[0].ix.length, 36);
+});
+
 test('the stranded bridge remains the same physical target across opening id changes', async () => {
   const { wreckPackagedFile } = await import('../src/render/visualFactory.js');
   for (const id of [2, 334, 501, 749]) {

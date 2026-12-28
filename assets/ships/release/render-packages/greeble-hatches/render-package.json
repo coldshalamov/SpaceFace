@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "f569f4e35282ac4ef4edec585bac858755d40deb85f68ae65ef52949143a6516",
+  "contentHash": "a0088ea938b9bb21ae47de8c8b36a0d54e72a6255239b433adff8df189d665f4",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,7 +23,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "fa30b272daa6cd3bcefac91871381289626bec5875a549fe158a345ba486c7da",
+      "geometryHash": "89259a781e7b11b1affcf55981046fcd0c671b1c490135bd70aca2e2b35d6067",
       "id": "sf.render.greeble-hatches.mesh.greeble-hatches-material-hull-merged.primitive.0",
       "indexCount": 972,
       "indexed": true,
@@ -48,7 +48,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "48e2ceee4e082d8bdac77aed44265028fce5df4200b95463711dcd118bb67b83",
+      "geometryHash": "2806dbbaceeef2d35b716955dc6fe02dc86170c4c9fc074882a403f885df0404",
       "id": "sf.render.greeble-hatches.mesh.greeble-hatches-material-mechanical-merged.primitive.0",
       "indexCount": 3312,
       "indexed": true,
@@ -368,7 +368,7 @@
     }
   },
   "render": {
-    "bytes": 39356,
+    "bytes": 39936,
     "resources": [
       {
         "bytes": 3198,
@@ -407,7 +407,7 @@
         "uri": "../_shared/images/f76508f0aa08a8934ffcd5d5c37aef759652d5e35f429ee369461ac369dfd8ac.ktx2"
       }
     ],
-    "sha256": "845c36cc5c2f2847ab612ed18cb2857c81dbd6924ae1fd0ee525cbaee8b4f76a",
+    "sha256": "f591191adbaa32174e6726be7bfceb2979862a1fce649d4d5bc6418b5e7663c0",
     "uri": "render.glb"
   },
   "runtime": {
@@ -543,7 +543,7 @@
     "slot": "greeble",
     "url": "assets/ships/release/parts/greebles/greeble_hatches.glb"
   },
-  "runtimeHash": "4c994493405aa92f6130c92ab3ff8ec3bf6b8fcfd79b9ab4c506c9f403510a70",
+  "runtimeHash": "4a5fb407b75ca391074fc472be8c6358b1b04efd73457dc8ee33b9443d358b83",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

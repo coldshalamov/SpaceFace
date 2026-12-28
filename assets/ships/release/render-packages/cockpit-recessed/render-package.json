@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "06a9e7ad9548d49eeecf315f0c921411bade06e8a1ab8facecd59c3eef8dbda7",
+  "contentHash": "63bc4a332932365dd0a37632e3c82dbbac7fbb58b80e8761b24d5e482ba84a48",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,7 +23,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "693c7750843c1284e4897eaac4cf3ec87b7c6d201880424af62e7068b5d612d0",
+      "geometryHash": "cab0e3c491d89d0b857e3a296b83d60fd579d879e020617e404dfc5191018f08",
       "id": "sf.render.cockpit-recessed.node.cockpit-recessed-material-accent-merged.primitive.0",
       "indexCount": 720,
       "indexed": true,
@@ -48,7 +48,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d7fb71f815d9670c62dd34f4cbd419e8c0f31cec65e7219236b2d597c9930924",
+      "geometryHash": "b940226893b018a017ebc9fb8d6bb930379554ef92e131b03b7745a5cd19143b",
       "id": "sf.render.cockpit-recessed.node.cockpit-recessed-material-hull-merged.primitive.0",
       "indexCount": 2052,
       "indexed": true,
@@ -73,7 +73,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f2f3d925ee6c6ac93a8d8bf4720b90a288d746edc23941a3eec218d4935c08bc",
+      "geometryHash": "b06eadb5330c6936c5b3826cec99cb551eeb78ffde974b50912a886628f8dce0",
       "id": "sf.render.cockpit-recessed.node.cockpit-recessed-material-mechanical-merged.primitive.0",
       "indexCount": 900,
       "indexed": true,
@@ -1296,7 +1296,7 @@
     }
   },
   "render": {
-    "bytes": 80768,
+    "bytes": 80892,
     "resources": [
       {
         "bytes": 35770,
@@ -1305,7 +1305,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "ccfc76b349b8c801aa1639fd2f4f67a489a22c277c5630c980af30a4b14d396a",
+    "sha256": "27aa8689a9163499c31657a9ae530e519caeb01bf06265aaf0e8d97aa91844ec",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1570,7 +1570,7 @@
     "slot": "cockpit",
     "url": "assets/ships/release/parts/cockpits/cockpit_recessed.glb"
   },
-  "runtimeHash": "d84e768ac094a80b5cf903e4377e678003aa98ebb4f7ea8c2362f83dbd441eed",
+  "runtimeHash": "628197968821c29a322dc695b53a766c5a1910c08d3b4b36f8892296493d7804",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

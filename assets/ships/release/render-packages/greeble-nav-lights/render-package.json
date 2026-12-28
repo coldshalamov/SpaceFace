@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "04c84812a320dbd32c5cf7cde47aec47e2714f939a42b1705f2f352bc9dac68e",
+  "contentHash": "92010754a0773378b3e5423d5fed5dad80e5f916338cab15bcef849eb5e2e20a",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,7 +23,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "cac967572c720cb1f4a4b18cfcfa3e6813edd9cc9677fcc5cc8aafef92567af2",
+      "geometryHash": "dbf5b001f2bf0acb1371a2bc75a9d1992a8480da94edc4a40ed1711b86170429",
       "id": "sf.render.greeble-nav-lights.mesh.greeble-nav-lights-material-accent-merged.primitive.0",
       "indexCount": 432,
       "indexed": true,
@@ -48,7 +48,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1a9c24d6ed1ca8d783308bfb3bfb38b41997c2d7a3534a029c050563fd79b0ca",
+      "geometryHash": "3156f8dcd08dff87bfe03769a8669dcf45370c6fc37a39cf1dbb69c45d899440",
       "id": "sf.render.greeble-nav-lights.mesh.greeble-nav-lights-material-mechanical-merged.primitive.0",
       "indexCount": 4800,
       "indexed": true,
@@ -73,7 +73,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2de12674da7eb02a10abfb8942c6b60b2c670f28c5a19a0d51cbed00dce80a6c",
+      "geometryHash": "b2fe92f8db20651f469aa21b41243ee3c37bf01b7a5fe7e1ee985da59a69bea8",
       "id": "sf.render.greeble-nav-lights.mesh.nav-base.primitive.0",
       "indexCount": 324,
       "indexed": true,
@@ -368,7 +368,7 @@
     }
   },
   "render": {
-    "bytes": 30340,
+    "bytes": 30384,
     "resources": [
       {
         "bytes": 2939,
@@ -407,7 +407,7 @@
         "uri": "../_shared/images/f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151.ktx2"
       }
     ],
-    "sha256": "20ee089d0b564578f148bdc04aae2dfcb99e2b4f1aa1dcc5eb28b36bad5069f2",
+    "sha256": "c6edcaf55fc465458522664f936c1abfa07eebb73123f76703b25b861e99d0be",
     "uri": "render.glb"
   },
   "runtime": {
@@ -571,7 +571,7 @@
     "slot": "greeble",
     "url": "assets/ships/release/parts/greebles/greeble_nav_lights.glb"
   },
-  "runtimeHash": "d769867ae515dd483d52867fea166e00b4cd125a36cbf4608212b194f57841f8",
+  "runtimeHash": "bbfe60ade917ce163f3557a7c4cbad4f9fadd05424354e0e446a3b1f449e92fe",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

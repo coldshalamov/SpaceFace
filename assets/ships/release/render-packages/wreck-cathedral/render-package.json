@@ -145,7 +145,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "140e9912c0a3a90f7d60d4790424f27024e5ce092b91a2e3b78924e68d9300cd",
+  "contentHash": "5ccbd87c90064e21752453bb3ba9b7edfb773e9e73871c6d843da756b2830334",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -162,16 +162,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c065f146f6528969b1a48ea59d68a8b43e8dce6b389152a065def97e9750dfee",
+      "geometryHash": "bd5e33d7645616a82e21cea956f2e5d3e32fd62d1d95146c1ac5b09af07839e3",
       "id": "sf.render.wreck-cathedral.mesh.lod0-accentconcordblueburned.primitive.0",
-      "indexCount": 16122,
+      "indexCount": 15018,
       "indexed": true,
       "materialHash": "21aa777405bc14f8cebf29cd8dae9c9c24dce372e3e8cd3f19cb846bc17ad89e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_AccentConcordBlueBurned_Mesh",
       "nodeId": "sf.render.wreck-cathedral.mesh.lod0-accentconcordblueburned",
       "primitiveIndex": 0,
-      "vertexCount": 8952
+      "vertexCount": 8369
     },
     {
       "bounds": {
@@ -187,16 +187,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "63ab6447920ec036c5ad691bcc01f14d5873465f04fda9d6f7bcf55154c7db9e",
+      "geometryHash": "421951ab8a9cb2365c5c7d8126469916ce7d2512cfcf59e1d9df64b098e9e330",
       "id": "sf.render.wreck-cathedral.mesh.lod0-armorscorched.primitive.0",
-      "indexCount": 30690,
+      "indexCount": 27468,
       "indexed": true,
       "materialHash": "ea9a7ae284990d6bdb5507fab6f7e17fbf2fb3e72b07178ea1db5a91e4b2fa81",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_ArmorScorched_Mesh",
       "nodeId": "sf.render.wreck-cathedral.mesh.lod0-armorscorched",
       "primitiveIndex": 0,
-      "vertexCount": 20076
+      "vertexCount": 18074
     },
     {
       "bounds": {
@@ -212,16 +212,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "bca884b746183c35d69fd37b1793f99db5744fd01385e965b2894137290854de",
+      "geometryHash": "e183a4d36c67b7f739145bc1fba7705f3d6f193e7557443b3a1e5a55e2fa3304",
       "id": "sf.render.wreck-cathedral.mesh.lod0-conduitcopper.primitive.0",
-      "indexCount": 6702,
+      "indexCount": 6255,
       "indexed": true,
       "materialHash": "7512423cc07d1e467b09f873d2d1ed2df339b610530bfbc1b01746e73ac15f51",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_ConduitCopper_Mesh",
       "nodeId": "sf.render.wreck-cathedral.mesh.lod0-conduitcopper",
       "primitiveIndex": 0,
-      "vertexCount": 4468
+      "vertexCount": 4175
     },
     {
       "bounds": {
@@ -237,16 +237,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f435b1c3f0b7749a8179882426602ca2de2a71c16c3ccdd2833edb6dd663ab2c",
+      "geometryHash": "71f152404794f290a7aea400e7b3bbfeab67d094e46445b485ecf847c6578824",
       "id": "sf.render.wreck-cathedral.mesh.lod0-emissivecoldemergency.primitive.0",
-      "indexCount": 3708,
+      "indexCount": 3456,
       "indexed": true,
       "materialHash": "71157303661045b7d51504c853141b8013181b9569c5b4611c3488e475c4357e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_EmissiveColdEmergency_Mesh",
       "nodeId": "sf.render.wreck-cathedral.mesh.lod0-emissivecoldemergency",
       "primitiveIndex": 0,
-      "vertexCount": 2472
+      "vertexCount": 2306
     },
     {
       "bounds": {
@@ -262,16 +262,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "89d9494169229b6c7fea3725dc99455f4b8106872aa83bb0efa6469063930d7a",
+      "geometryHash": "937c19bf5a29b5408d022c0ffedff0b795a73af2df922ac653a621bb904f1420",
       "id": "sf.render.wreck-cathedral.mesh.lod0-emissivemarkeramber.primitive.0",
-      "indexCount": 1908,
+      "indexCount": 1881,
       "indexed": true,
       "materialHash": "2f770a1cde320ec0abc839171cbe6d3bdbcd81f023daa1bd90e9ead6bd887326",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_EmissiveMarkerAmber_Mesh",
       "nodeId": "sf.render.wreck-cathedral.mesh.lod0-emissivemarkeramber",
       "primitiveIndex": 0,
-      "vertexCount": 1272
+      "vertexCount": 1255
     },
     {
       "bounds": {
@@ -287,16 +287,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7970eeeb816749f3da02b227c0db1bb8adb626eb7c907880a357762d0f4d31ce",
+      "geometryHash": "54cdb194eef7303b11c5387efd3f7ca9de4e76e6f0f5915c442484ab9c8c11ac",
       "id": "sf.render.wreck-cathedral.mesh.lod0-hull.primitive.0",
-      "indexCount": 7296,
+      "indexCount": 6597,
       "indexed": true,
       "materialHash": "283fbb8a1da7f4fd5b00cdf9c03f2b405cdc81b984f2e582e8fdafeeb552d6de",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull_Mesh",
       "nodeId": "sf.render.wreck-cathedral.mesh.lod0-hull",
       "primitiveIndex": 0,
-      "vertexCount": 3972
+      "vertexCount": 3701
     },
     {
       "bounds": {
@@ -312,16 +312,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4bd2edc9f4a6d081392148ea80678ebb412eb8561f75074a9d032465a50e1af1",
+      "geometryHash": "d9e22f7e36c6a27563394522ad8d2616501d4c302b71c6c75638580fbcec5995",
       "id": "sf.render.wreck-cathedral.mesh.lod0-interiorexposedalloy.primitive.0",
-      "indexCount": 2196,
+      "indexCount": 1680,
       "indexed": true,
       "materialHash": "61ae74be1a87a2ed1c31a39cab727604993f942bf440feb904c86c4ac2b08a49",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_InteriorExposedAlloy_Mesh",
       "nodeId": "sf.render.wreck-cathedral.mesh.lod0-interiorexposedalloy",
       "primitiveIndex": 0,
-      "vertexCount": 1448
+      "vertexCount": 1116
     },
     {
       "bounds": {
@@ -337,16 +337,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "bd5a08e778f4dc877d7e1149b3c699cc9fce156b25f32285291301bdf7b484f1",
+      "geometryHash": "4a85f72e33272c0d0f959cc759daa00dd94b3727dca30d78ad74359b7f9fbb0a",
       "id": "sf.render.wreck-cathedral.mesh.lod0-mechanicalexposed.primitive.0",
-      "indexCount": 31542,
+      "indexCount": 28665,
       "indexed": true,
       "materialHash": "94515c6f2a60d31c1d212921a35d67643634b492a94bcf0aae8de8399425f35d",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MechanicalExposed_Mesh",
       "nodeId": "sf.render.wreck-cathedral.mesh.lod0-mechanicalexposed",
       "primitiveIndex": 0,
-      "vertexCount": 20212
+      "vertexCount": 18451
     },
     {
       "bounds": {
@@ -362,16 +362,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1383f8145559088976d4c53b5af0fa549c27a61dc61a52ae44ea97288bde48d1",
+      "geometryHash": "3c80525a1752d175629846dbf44fc326afc6242338b44d513372b05f2d258265",
       "id": "sf.render.wreck-cathedral.mesh.lod1-accentconcordblueburned.primitive.0",
-      "indexCount": 9876,
+      "indexCount": 9192,
       "indexed": true,
       "materialHash": "21aa777405bc14f8cebf29cd8dae9c9c24dce372e3e8cd3f19cb846bc17ad89e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_AccentConcordBlueBurned_Mesh",
       "nodeId": "sf.render.wreck-cathedral.mesh.lod1-accentconcordblueburned",
       "primitiveIndex": 0,
-      "vertexCount": 4932
+      "vertexCount": 4625
     },
     {
       "bounds": {
@@ -387,16 +387,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1b6fd15fddb3b042ffbcc6393cf98815f37bd35d2d0c9fb195ca32bdff75c9fe",
+      "geometryHash": "07c3cc9095577e8c276cbd29537f629a654cd435f8f474a4c4a8d5978c5cc612",
       "id": "sf.render.wreck-cathedral.mesh.lod1-armorscorched.primitive.0",
-      "indexCount": 18552,
+      "indexCount": 16329,
       "indexed": true,
       "materialHash": "ea9a7ae284990d6bdb5507fab6f7e17fbf2fb3e72b07178ea1db5a91e4b2fa81",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_ArmorScorched_Mesh",
       "nodeId": "sf.render.wreck-cathedral.mesh.lod1-armorscorched",
       "primitiveIndex": 0,
-      "vertexCount": 12128
+      "vertexCount": 10775
     },
     {
       "bounds": {
@@ -412,16 +412,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6bae16b68c48876179419dfc7c0a11b9f3b5c953652752936a1b534c0a318e92",
+      "geometryHash": "86fb4c71d7a03064f8470712eeba1fe724be389f1fd62a4ebda5d3232d878df1",
       "id": "sf.render.wreck-cathedral.mesh.lod1-conduitcopper.primitive.0",
-      "indexCount": 1128,
+      "indexCount": 1122,
       "indexed": true,
       "materialHash": "7512423cc07d1e467b09f873d2d1ed2df339b610530bfbc1b01746e73ac15f51",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_ConduitCopper_Mesh",
       "nodeId": "sf.render.wreck-cathedral.mesh.lod1-conduitcopper",
       "primitiveIndex": 0,
-      "vertexCount": 752
+      "vertexCount": 750
     },
     {
       "bounds": {
@@ -437,16 +437,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "df9c574c735c2e0da915ea9cceeaa6c2f6083201f2de198011b97d6d5024a2bb",
+      "geometryHash": "95813c8add488eca761cce5b318c41ee3b77a17c039544fe078b64eeed84951b",
       "id": "sf.render.wreck-cathedral.mesh.lod1-emissivecoldemergency.primitive.0",
-      "indexCount": 3006,
+      "indexCount": 2868,
       "indexed": true,
       "materialHash": "71157303661045b7d51504c853141b8013181b9569c5b4611c3488e475c4357e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_EmissiveColdEmergency_Mesh",
       "nodeId": "sf.render.wreck-cathedral.mesh.lod1-emissivecoldemergency",
       "primitiveIndex": 0,
-      "vertexCount": 2004
+      "vertexCount": 1914
     },
     {
       "bounds": {
@@ -462,16 +462,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b8b48ca97bf8c7f262b175ddaf4a5cc76fb582f9b7a8254ef09ce82a8e0eb9af",
+      "geometryHash": "124ef42dfdfc97b763f80d9e65c7415e632e186ce83a4cbfee1ccc2a72bdbe50",
       "id": "sf.render.wreck-cathedral.mesh.lod1-emissivemarkeramber.primitive.0",
-      "indexCount": 1170,
+      "indexCount": 1161,
       "indexed": true,
       "materialHash": "2f770a1cde320ec0abc839171cbe6d3bdbcd81f023daa1bd90e9ead6bd887326",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_EmissiveMarkerAmber_Mesh",
       "nodeId": "sf.render.wreck-cathedral.mesh.lod1-emissivemarkeramber",
       "primitiveIndex": 0,
-      "vertexCount": 780
+      "vertexCount": 775
     },
     {
       "bounds": {
@@ -487,16 +487,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a5113207a7e540bc57f8a5f7bb804ec422f011c87bcfbdce489c7b5433a66fa1",
+      "geometryHash": "9fc62d2499b80dc5ae63da1e5e9cb3d59f557a25598dc75019232584babbb140",
       "id": "sf.render.wreck-cathedral.mesh.lod1-hull.primitive.0",
-      "indexCount": 5700,
+      "indexCount": 5073,
       "indexed": true,
       "materialHash": "283fbb8a1da7f4fd5b00cdf9c03f2b405cdc81b984f2e582e8fdafeeb552d6de",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Hull_Mesh",
       "nodeId": "sf.render.wreck-cathedral.mesh.lod1-hull",
       "primitiveIndex": 0,
-      "vertexCount": 2924
+      "vertexCount": 2701
     },
     {
       "bounds": {
@@ -512,16 +512,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1878fd43b33ebc8914ecc636cff48735714c8f4a8035b945953e99fb23643297",
+      "geometryHash": "9cd6325843a56bc48c80e32a02673de962b020ed916a352103e80f2825fb4e83",
       "id": "sf.render.wreck-cathedral.mesh.lod1-interiorexposedalloy.primitive.0",
-      "indexCount": 204,
+      "indexCount": 198,
       "indexed": true,
       "materialHash": "61ae74be1a87a2ed1c31a39cab727604993f942bf440feb904c86c4ac2b08a49",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_InteriorExposedAlloy_Mesh",
       "nodeId": "sf.render.wreck-cathedral.mesh.lod1-interiorexposedalloy",
       "primitiveIndex": 0,
-      "vertexCount": 120
+      "vertexCount": 118
     },
     {
       "bounds": {
@@ -537,16 +537,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a0fed02059402aef3b07c08a0711b3948c5d5d7db5d872ec918ef43921e066c0",
+      "geometryHash": "393c942c1baf644ad11bc322d659c7080eafda49d07be522eb5820a47897b0d3",
       "id": "sf.render.wreck-cathedral.mesh.lod1-mechanicalexposed.primitive.0",
-      "indexCount": 11226,
+      "indexCount": 10566,
       "indexed": true,
       "materialHash": "94515c6f2a60d31c1d212921a35d67643634b492a94bcf0aae8de8399425f35d",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MechanicalExposed_Mesh",
       "nodeId": "sf.render.wreck-cathedral.mesh.lod1-mechanicalexposed",
       "primitiveIndex": 0,
-      "vertexCount": 6892
+      "vertexCount": 6540
     },
     {
       "bounds": {
@@ -562,16 +562,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "64bf07469bcc5e872e3b5945d257583b2117c9e8a1737e64bcbb673cbc76eef7",
+      "geometryHash": "aa70cdddbaaf30f354e07a221b8355a6e604138bf3337afb5daaca240d174b78",
       "id": "sf.render.wreck-cathedral.mesh.lod2-accentconcordblueburned.primitive.0",
-      "indexCount": 2400,
+      "indexCount": 2358,
       "indexed": true,
       "materialHash": "21aa777405bc14f8cebf29cd8dae9c9c24dce372e3e8cd3f19cb846bc17ad89e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_AccentConcordBlueBurned_Mesh",
       "nodeId": "sf.render.wreck-cathedral.mesh.lod2-accentconcordblueburned",
       "primitiveIndex": 0,
-      "vertexCount": 1544
+      "vertexCount": 1522
     },
     {
       "bounds": {
@@ -587,16 +587,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8c66ebcaf4cf23b64ca91606886e934e862f35f709edd52a65b76accccd9f9e4",
+      "geometryHash": "2eac6ef944a4a1b4064e153f26872dd990f862a2c1f04239cf136657cf69fd02",
       "id": "sf.render.wreck-cathedral.mesh.lod2-armorscorched.primitive.0",
-      "indexCount": 4158,
+      "indexCount": 3774,
       "indexed": true,
       "materialHash": "ea9a7ae284990d6bdb5507fab6f7e17fbf2fb3e72b07178ea1db5a91e4b2fa81",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_ArmorScorched_Mesh",
       "nodeId": "sf.render.wreck-cathedral.mesh.lod2-armorscorched",
       "primitiveIndex": 0,
-      "vertexCount": 2692
+      "vertexCount": 2460
     },
     {
       "bounds": {
@@ -612,16 +612,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5e410b3d1247369d4ab803e691e3aa0110291ee7a7afd0dc81d6dca51f64810d",
+      "geometryHash": "37f04fc4b07fef3a2ade175ad80f0fa95a07735ba562f86d3809b98e208ddb1d",
       "id": "sf.render.wreck-cathedral.mesh.lod2-conduitcopper.primitive.0",
-      "indexCount": 144,
+      "indexCount": 138,
       "indexed": true,
       "materialHash": "7512423cc07d1e467b09f873d2d1ed2df339b610530bfbc1b01746e73ac15f51",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_ConduitCopper_Mesh",
       "nodeId": "sf.render.wreck-cathedral.mesh.lod2-conduitcopper",
       "primitiveIndex": 0,
-      "vertexCount": 96
+      "vertexCount": 94
     },
     {
       "bounds": {
@@ -687,16 +687,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "15e21cc4cb30ba20fe2bf929947b458f29889816076faf77fccc8fefe22af9d9",
+      "geometryHash": "50697f5c3718f14f99a9d22d3e32c82ba59efc9c8e257a8b4c98911df41d2656",
       "id": "sf.render.wreck-cathedral.mesh.lod2-hull.primitive.0",
-      "indexCount": 1206,
+      "indexCount": 1122,
       "indexed": true,
       "materialHash": "283fbb8a1da7f4fd5b00cdf9c03f2b405cdc81b984f2e582e8fdafeeb552d6de",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull_Mesh",
       "nodeId": "sf.render.wreck-cathedral.mesh.lod2-hull",
       "primitiveIndex": 0,
-      "vertexCount": 796
+      "vertexCount": 744
     },
     {
       "bounds": {
@@ -737,16 +737,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3b195c2a503a1625b0880cb5953d13c3f264eda7eb0ed1214a7c2b05193a62ac",
+      "geometryHash": "4008648d85273914a8e7824ff4292849862ad7191b711f56375814ea5da7009a",
       "id": "sf.render.wreck-cathedral.mesh.lod2-mechanicalexposed.primitive.0",
-      "indexCount": 3396,
+      "indexCount": 3264,
       "indexed": true,
       "materialHash": "94515c6f2a60d31c1d212921a35d67643634b492a94bcf0aae8de8399425f35d",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MechanicalExposed_Mesh",
       "nodeId": "sf.render.wreck-cathedral.mesh.lod2-mechanicalexposed",
       "primitiveIndex": 0,
-      "vertexCount": 1992
+      "vertexCount": 1928
     }
   ],
   "hlods": [],
@@ -2277,19 +2277,19 @@
       "sha256": "f3c2bcb3b4bae3e82eb201d665bf41e64fadea066a7bd44f86de4cb6f8146d5b"
     },
     "sourceGlb": {
-      "bytes": 3386244,
-      "sha256": "677f7751c16382871715288524834bed4161cce3a377df9c3c9899bfd828f1fe",
+      "bytes": 3259708,
+      "sha256": "d9443531bb672cf47aef05ff1b61bbc9e1c03eb470516a976ebcf29d26b79dab",
       "uri": "place_landmark_wreck_cathedral.glb"
     },
     "sourceManifest": {
       "bytes": 15097,
-      "sha256": "7dc00f37510535cf52387d388cad1d81178de5fa28f726533dc7aa062d7e35c7",
+      "sha256": "e4a6f6d32b7a63af3ebe764de1abc4f98896ce59bd84e013024404ecd7ec907d",
       "uri": "assets/ships/render-packages/inputs/wreck-cathedral.json"
     }
   },
   "render": {
-    "bytes": 3203168,
-    "sha256": "5f7141a31d89f5274952fe7fc78f903ba236eaa4890b5a507fe771a891239038",
+    "bytes": 3099036,
+    "sha256": "06e130a4901581e0b70a0af56acb642dac2fc808be7194bb4093771f0126f264",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3253,7 +3253,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_landmark_wreck_cathedral.glb"
   },
-  "runtimeHash": "aa4ad453caee2f755642bdb6e8dbfe80f7b42e5463a725380e95ffe0696d7613",
+  "runtimeHash": "fc6886b028dc35734dc98d2c290fbfd4ae03e5187576b09129110a6edc751f3d",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

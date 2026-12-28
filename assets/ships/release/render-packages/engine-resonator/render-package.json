@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "12daae817fdc248209049c8cdf1c17a90ef9999999510db03ab6f85bf411e556",
+  "contentHash": "a5ce8680331c1c237f152552c4320285dd284d07e232b7b2eb63233aad06ac4e",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -48,7 +48,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f749add67d5774bfe0f01dae96ad30d0199a076be697607a39e2ebc980cdc638",
+      "geometryHash": "18598217aa8ea6a89cf68061359dfefebe5f9f14e4e2694d20b90d1df7875e34",
       "id": "sf.render.engine-resonator.mesh.engine-resonator-material-mechanical-merged.primitive.0",
       "indexCount": 4824,
       "indexed": true,
@@ -73,7 +73,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "954ebef10c7d3f6c6dd31d39549e7733c8782a8ee9aaee556180e27677902741",
+      "geometryHash": "a6f73fd03a428bece12083c26abcda779ec220da7bdbcd147da7f9b0eaf4c7a0",
       "id": "sf.render.engine-resonator.mesh.hook-drive-core.primitive.0",
       "indexCount": 864,
       "indexed": true,
@@ -123,7 +123,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a7c72ba567e1752089327774507e002c45e66a7eea82961809d2ba816c860d2a",
+      "geometryHash": "0b0ba4e04bb38c72f30154decd883cd2e5b63babf59334c011f66600734fa942",
       "id": "sf.render.engine-resonator.mesh.hook-drive-plume.primitive.0",
       "indexCount": 588,
       "indexed": true,
@@ -148,7 +148,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1b9309f6dbce7375608195fa30019318ab52fa28e2bfdf89230af1e5fef8370d",
+      "geometryHash": "08d479f66e368acdf917c66f8ca515abe1f6758e4e921600ad1aecfd7ee5b6c4",
       "id": "sf.render.engine-resonator.mesh.lod0-engine-resonator-main.primitive.0",
       "indexCount": 936,
       "indexed": true,
@@ -977,8 +977,8 @@
     }
   },
   "render": {
-    "bytes": 1005804,
-    "sha256": "b7e78be15583288460a9f3f139b18e36166bcfacb7f6d1eea6f1ebfe1da92265",
+    "bytes": 1005592,
+    "sha256": "d460bc786022212740e3aa323baeb549707be1d3f5bed6e5c7b62cf2f65c2cdf",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1267,7 +1267,7 @@
     "slot": "engine",
     "url": "assets/ships/release/parts/engines/engine_resonator.glb"
   },
-  "runtimeHash": "c91300347b0b0d3fae2094c706ea036407d445f24e6ecfd771c90ed87d0ee6a0",
+  "runtimeHash": "1f07c84d3f9f82357ce979bbedc940f1a15a2feb5e32e9dd6953584e1f3c615b",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

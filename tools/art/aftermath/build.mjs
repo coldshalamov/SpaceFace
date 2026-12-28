@@ -13,11 +13,13 @@ import { faceMap, paint, coat } from './paint.mjs';
 import { battery, truss } from './bastion.mjs';
 import { engine, pilotHouse, hopper } from './barge.mjs';
 import { tank } from './bottle.mjs';
+import { radiator } from './radiator.mjs';
 import { corvetteDrive } from './corvetteDrive.mjs';
 import { corvetteBow } from './corvetteBow.mjs';
 import { sealedInteriors } from './structure.mjs';
 
 const types={
+  aft_radiator_panel:radiator,
   wreck_corvette_engine:corvetteDrive, wreck_corvette_forward:corvetteBow,
   wreck_corvette_turret:battery, aft_weapon_spar:truss, aft_cargo_module:hopper,
   aft_engine_section:engine, aft_cockpit_section:pilotHouse, aft_pressure_tank:tank,
@@ -55,10 +57,10 @@ for(const id of ids) {
         .setRotation(node.getWorldRotation()).setScale(node.getWorldScale()));
     }
   }
-  const cover = fixed ? sealedInteriors() : null;
-  const geo=yard(0,{originX:0,originZ:0,slots:16,faceMap,onClosedBeam:cover?.onClosedBeam});
+  const cover = sealedInteriors();
+  const geo=yard(0,{originX:0,originZ:0,slots:16,faceMap,onClosedBeam:cover.onClosedBeam});
   types[id](geo);
-  cover?.trim(geo.sections);
+  cover.trim(geo.sections);
   const box=new Box3(), p=[], n=[], t=[], uv=[], ix=[];
   for(const part of geo.sections) {
     const base=p.length/3;

@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "0e61dfd7fa49023557a23291b4caa49cbf37570cf3815b53dafeb19b4c76da16",
+  "contentHash": "6a16546be99c541398a09cc134eb1d03a5cb305467595c7c6b45e91862008a28",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -116,16 +116,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f8ebf0d5362900d8e2d7e6c51a468b735a4d0deac5e3b8ec07d370c45aa36e20",
+      "geometryHash": "fc97f2153c1fd08650fd7b38603b89c67edc225af1309e88c934ec101c7d9f5d",
       "id": "sf.render.aftermath-aft-engine-section.node.aft-engine-section-rupture.primitive.0",
-      "indexCount": 7728,
+      "indexCount": 7455,
       "indexed": true,
       "materialHash": "5a23537c59c742aaab2091f1ea14a82075122af4bf66850981939c9fc4bbe9da",
       "materialPipelineKey": "flight-static:opaque:lodalways",
       "meshName": "Section_13",
       "nodeId": "sf.render.aftermath-aft-engine-section.node.aft-engine-section-rupture",
       "primitiveIndex": 0,
-      "vertexCount": 5152
+      "vertexCount": 4975
     }
   ],
   "hlods": [],
@@ -373,18 +373,18 @@
       "sha256": "ab0a2018e8f51f9dc779fa27a3de2c1d50e622847885b6c5d4eaa6ac82e1f1ab"
     },
     "sourceGlb": {
-      "bytes": 316732,
-      "sha256": "0cf52e6eb412238991f3c5da6c02c349b9f9ac0f6e6936981cd9d85f2e23f174",
+      "bytes": 314804,
+      "sha256": "721be8e6cc1cd48ecf0aeecc319547392e3a5531cad5d46070f9277ce31485ad",
       "uri": "place_aftermath_aft_engine_section.glb"
     },
     "sourceManifest": {
       "bytes": 6191,
-      "sha256": "c678791594aada7f0940ec610e70c4a5dc6c08bfa4b556f53f13fd135af3e2da",
+      "sha256": "43ceef18fd64893a3a4b657311bda7a387c58e0b8d72dd4d59ee74482b9da1d6",
       "uri": "assets/ships/render-packages/inputs/aftermath-aft-engine-section.json"
     }
   },
   "render": {
-    "bytes": 65832,
+    "bytes": 63908,
     "resources": [
       {
         "bytes": 99614,
@@ -411,7 +411,7 @@
         "uri": "../_shared/images/e0696f5e101ba58c23f7e5d5fbf4fcb9b267103f148d390b0f836e9a123c6e41.ktx2"
       }
     ],
-    "sha256": "c92a2896279f729880ecbc855b2afeea1e0f1b32eb7eae3db0ec5aa1143c1bc9",
+    "sha256": "0e0eee5e46c72503f69a74925d5228cd0f2a442d313af588e4496239e267c556",
     "uri": "render.glb"
   },
   "runtime": {
@@ -561,7 +561,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_aft_engine_section.glb"
   },
-  "runtimeHash": "76f344380e96d0ce34d02daf20f07962afd21adcfb069ef96adcb0c2f239b2b7",
+  "runtimeHash": "1a70a55e902ef185524c4e4b2228e56c5d21a4c1fb05dc81dbc820701336cce7",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

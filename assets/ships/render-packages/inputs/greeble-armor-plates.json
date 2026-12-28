@@ -33,8 +33,8 @@
     "metadataUrl": "assets/ships/release/render-packages/greeble-armor-plates/render-package.json",
     "outputDir": "assets/ships/release/render-packages/greeble-armor-plates",
     "releaseAssetId": "greeble_armor_plates",
-    "releaseBytes": 130352,
-    "releaseSha256": "70748fa9cadd400fa928a4ba152bfb0fe943704e3756bdf64ebf623f7eaceb97",
+    "releaseBytes": 137264,
+    "releaseSha256": "b8843319fbf9a6ce9a34bb87a3defc619d513082e164a1f8745708ac993ae253",
     "rootNode": "greeble_armor_plates",
     "runtimeAssetId": "SF_GREEBLE_ARMOR_PLATES",
     "sharedKtx2Hashes": [
@@ -53,13 +53,13 @@
     "id": "greeble_armor_plates",
     "kind": "part:greebles",
     "ktx2Textures": 6,
-    "meshoptBufferViews": 8,
+    "meshoptBufferViews": 9,
     "release": "assets/ships/release/parts/greebles/greeble_armor_plates.glb",
-    "releaseBytes": 130352,
-    "releaseSha256": "70748fa9cadd400fa928a4ba152bfb0fe943704e3756bdf64ebf623f7eaceb97",
+    "releaseBytes": 137264,
+    "releaseSha256": "b8843319fbf9a6ce9a34bb87a3defc619d513082e164a1f8745708ac993ae253",
     "source": "assets/ships/parts/greebles/greeble_armor_plates.glb",
-    "sourceBytes": 399800,
-    "sourceSha256": "387ff3ed510b4dbc57e35dfc433648e7c2f00db1f518799e9050cb81c28976fe",
+    "sourceBytes": 439756,
+    "sourceSha256": "ee0a51d4927a0f9cf4e9d4133b46fd0790bb6daaa86bb08e2a005e0a75be6929",
     "textures": 6
   },
   "runtime": {
@@ -119,8 +119,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 130352,
-    "sha256": "70748fa9cadd400fa928a4ba152bfb0fe943704e3756bdf64ebf623f7eaceb97",
+    "bytes": 137264,
+    "sha256": "b8843319fbf9a6ce9a34bb87a3defc619d513082e164a1f8745708ac993ae253",
     "uri": "assets/ships/release/parts/greebles/greeble_armor_plates.glb"
   }
 }

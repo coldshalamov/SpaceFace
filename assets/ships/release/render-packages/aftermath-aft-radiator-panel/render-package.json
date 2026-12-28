@@ -24,7 +24,7 @@
       "nodeName": "SOCKET_Salvage_Radiator",
       "nodePath": [
         0,
-        22
+        0
       ],
       "parentNodeId": "sf.render.aftermath-aft-radiator-panel.node.aft-radiator-panel",
       "worldTransform": [
@@ -53,58 +53,33 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "90300753deca46e9b9a7933bfadf1c13293a4d36ba4f60d5cb24cfc041f50332",
+  "contentHash": "3f521a382b07aabae832670c95b2f0b04eae50380b0656216708e5f106cb3f59",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          10.098575588170087,
-          0.3076497563705106,
+          12.000000953674316,
+          0.5698416542227619,
           2.229560405467978
         ],
         "min": [
-          -11.494614396587291,
-          -0.5698184978182667,
+          -12.000000953674316,
+          -0.5698416542227619,
           -2.229560405467978
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c155760e87e08fcf0d1cf906a81f62039c6acf5098c07a28b0bf25c4549dfc4a",
-      "id": "sf.render.aftermath-aft-radiator-panel.node.pipeclamp-100.primitive.0",
-      "indexCount": 4872,
+      "geometryHash": "c7b3a83d9d64ccc151e727f8a6fcf1d781e4f2f02d91f3fb0b5c5947d5b8c616",
+      "id": "sf.render.aftermath-aft-radiator-panel.node.aft-radiator-panel-rupture.primitive.0",
+      "indexCount": 3603,
       "indexed": true,
-      "materialHash": "1ebadaa97cbcbe08a1b9931ff2ff1db227b4c22b6a6a4ff6977fd8d9b23c97b1",
+      "materialHash": "5a23537c59c742aaab2091f1ea14a82075122af4bf66850981939c9fc4bbe9da",
       "materialPipelineKey": "flight-static:opaque:lodalways",
-      "meshName": "render:sf.render.aftermath-aft-radiator-panel.flight-static-lane.1",
-      "nodeId": "sf.render.aftermath-aft-radiator-panel.node.pipeclamp-100",
+      "meshName": "Section_13",
+      "nodeId": "sf.render.aftermath-aft-radiator-panel.node.aft-radiator-panel-rupture",
       "primitiveIndex": 0,
-      "vertexCount": 1712
-    },
-    {
-      "bounds": {
-        "max": [
-          12.000000953674316,
-          0.5698648106272571,
-          2.033265336918235
-        ],
-        "min": [
-          -12.000000953674316,
-          -0.50536340068253,
-          -2.033265336918235
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "1e29207ebe80f00879baf85ffb778f809d846182fcbbc30eda0b25b9f97ed52a",
-      "id": "sf.render.aftermath-aft-radiator-panel.node.pipeclamp-100.primitive.1",
-      "indexCount": 2256,
-      "indexed": true,
-      "materialHash": "a92d7ae74be94ed70437b5a94c6e2f3dae178cac650c210d68155d460b95f060",
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "meshName": "render:sf.render.aftermath-aft-radiator-panel.flight-static-lane.1",
-      "nodeId": "sf.render.aftermath-aft-radiator-panel.node.pipeclamp-100",
-      "primitiveIndex": 1,
-      "vertexCount": 720
+      "vertexCount": 2403
     }
   ],
   "hlods": [],
@@ -112,64 +87,38 @@
   "lods": [],
   "materials": [
     {
-      "hash": "1ebadaa97cbcbe08a1b9931ff2ff1db227b4c22b6a6a4ff6977fd8d9b23c97b1",
-      "id": "material:1ebadaa97cbcbe08a1b9931f",
-      "name": "Forge_ore_barge_gunmetal",
+      "hash": "5a23537c59c742aaab2091f1ea14a82075122af4bf66850981939c9fc4bbe9da",
+      "id": "material:5a23537c59c742aaab2091f1",
+      "name": "Flotsam_13_Orphans",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "forge_machinery_albedo",
+          "name": "Flotsam_Skin",
           "slot": "baseColor",
           "uri": null
         },
         {
+          "colorSpace": "srgb",
+          "name": "Flotsam_Live",
+          "slot": "emissive",
+          "uri": null
+        },
+        {
           "colorSpace": "linear",
-          "name": "forge_machinery_orm",
+          "name": "Flotsam_Alloy",
           "slot": "metallicRoughness",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "forge_machinery_normal",
+          "name": "Flotsam_Dent",
           "slot": "normal",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "a92d7ae74be94ed70437b5a94c6e2f3dae178cac650c210d68155d460b95f060",
-      "id": "material:a92d7ae74be94ed70437b5a9",
-      "name": "Forge_ore_barge_bare",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
+          "name": "Flotsam_Alloy",
           "slot": "occlusion",
           "uri": null
         }
@@ -226,7 +175,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-aft-radiator-panel.node.pipeclamp-100",
+      "id": "sf.render.aftermath-aft-radiator-panel.node.aft-radiator-panel-rupture",
       "localTransform": [
         12.000000953674316,
         0,
@@ -241,16 +190,16 @@
         12.000000953674316,
         0,
         0,
-        0.000023156404495239258,
+        0,
         0,
         1
       ],
       "materialPipelineKey": "flight-static:opaque:lodalways",
       "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "PipeClamp-100",
+      "nodeName": "aft_radiator_panel_rupture",
       "nodePath": [
         0,
-        0
+        1
       ],
       "parentId": "sf.render.aftermath-aft-radiator-panel.node.aft-radiator-panel",
       "role": "immutable",
@@ -267,1035 +216,6 @@
         0,
         0,
         12.000000953674316,
-        0,
-        0,
-        0.000023156404495239258,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-aft-radiator-panel.node.pipeclamp-100-m",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "PipeClamp-100_M",
-      "nodePath": [
-        0,
-        1
-      ],
-      "parentId": "sf.render.aftermath-aft-radiator-panel.node.aft-radiator-panel",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-aft-radiator-panel.node.pipeclamp-20",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "PipeClamp-20",
-      "nodePath": [
-        0,
-        2
-      ],
-      "parentId": "sf.render.aftermath-aft-radiator-panel.node.aft-radiator-panel",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-aft-radiator-panel.node.pipeclamp-20-m",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "PipeClamp-20_M",
-      "nodePath": [
-        0,
-        3
-      ],
-      "parentId": "sf.render.aftermath-aft-radiator-panel.node.aft-radiator-panel",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-aft-radiator-panel.node.pipeclamp120",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "PipeClamp120",
-      "nodePath": [
-        0,
-        4
-      ],
-      "parentId": "sf.render.aftermath-aft-radiator-panel.node.aft-radiator-panel",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-aft-radiator-panel.node.pipeclamp120-m",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "PipeClamp120_M",
-      "nodePath": [
-        0,
-        5
-      ],
-      "parentId": "sf.render.aftermath-aft-radiator-panel.node.aft-radiator-panel",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-aft-radiator-panel.node.pipeclamp50",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "PipeClamp50",
-      "nodePath": [
-        0,
-        6
-      ],
-      "parentId": "sf.render.aftermath-aft-radiator-panel.node.aft-radiator-panel",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-aft-radiator-panel.node.pipeclamp50-m",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "PipeClamp50_M",
-      "nodePath": [
-        0,
-        7
-      ],
-      "parentId": "sf.render.aftermath-aft-radiator-panel.node.aft-radiator-panel",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-aft-radiator-panel.node.piperun",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "PipeRun",
-      "nodePath": [
-        0,
-        8
-      ],
-      "parentId": "sf.render.aftermath-aft-radiator-panel.node.aft-radiator-panel",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-aft-radiator-panel.node.piperun-m",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "PipeRun_M",
-      "nodePath": [
-        0,
-        9
-      ],
-      "parentId": "sf.render.aftermath-aft-radiator-panel.node.aft-radiator-panel",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-aft-radiator-panel.node.radiator-0",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "Radiator_0",
-      "nodePath": [
-        0,
-        10
-      ],
-      "parentId": "sf.render.aftermath-aft-radiator-panel.node.aft-radiator-panel",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-aft-radiator-panel.node.radiator-0-m",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "Radiator_0_M",
-      "nodePath": [
-        0,
-        11
-      ],
-      "parentId": "sf.render.aftermath-aft-radiator-panel.node.aft-radiator-panel",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-aft-radiator-panel.node.radiator-1",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "Radiator_1",
-      "nodePath": [
-        0,
-        12
-      ],
-      "parentId": "sf.render.aftermath-aft-radiator-panel.node.aft-radiator-panel",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-aft-radiator-panel.node.radiator-1-m",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "Radiator_1_M",
-      "nodePath": [
-        0,
-        13
-      ],
-      "parentId": "sf.render.aftermath-aft-radiator-panel.node.aft-radiator-panel",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-aft-radiator-panel.node.radiator-2",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "Radiator_2",
-      "nodePath": [
-        0,
-        14
-      ],
-      "parentId": "sf.render.aftermath-aft-radiator-panel.node.aft-radiator-panel",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-aft-radiator-panel.node.radiator-2-m",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "Radiator_2_M",
-      "nodePath": [
-        0,
-        15
-      ],
-      "parentId": "sf.render.aftermath-aft-radiator-panel.node.aft-radiator-panel",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-aft-radiator-panel.node.radiator-3",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "Radiator_3",
-      "nodePath": [
-        0,
-        16
-      ],
-      "parentId": "sf.render.aftermath-aft-radiator-panel.node.aft-radiator-panel",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-aft-radiator-panel.node.radiator-3-m",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "Radiator_3_M",
-      "nodePath": [
-        0,
-        17
-      ],
-      "parentId": "sf.render.aftermath-aft-radiator-panel.node.aft-radiator-panel",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-aft-radiator-panel.node.radiator-4",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "Radiator_4",
-      "nodePath": [
-        0,
-        18
-      ],
-      "parentId": "sf.render.aftermath-aft-radiator-panel.node.aft-radiator-panel",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-aft-radiator-panel.node.radiator-4-m",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "Radiator_4_M",
-      "nodePath": [
-        0,
-        19
-      ],
-      "parentId": "sf.render.aftermath-aft-radiator-panel.node.aft-radiator-panel",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-aft-radiator-panel.node.radiatorpanel",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "RadiatorPanel",
-      "nodePath": [
-        0,
-        20
-      ],
-      "parentId": "sf.render.aftermath-aft-radiator-panel.node.aft-radiator-panel",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-aft-radiator-panel.node.radiatorpanel-m",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "RadiatorPanel_M",
-      "nodePath": [
-        0,
-        21
-      ],
-      "parentId": "sf.render.aftermath-aft-radiator-panel.node.aft-radiator-panel",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
         0,
         0,
         0,
@@ -1328,7 +248,7 @@
       "nodeName": "SOCKET_Salvage_Radiator",
       "nodePath": [
         0,
-        22
+        0
       ],
       "parentId": "sf.render.aftermath-aft-radiator-panel.node.aft-radiator-panel",
       "role": "immutable",
@@ -1355,77 +275,65 @@
   ],
   "provenance": {
     "semantics": {
-      "sha256": "a5cc175be08785f3194314c13af8db96ae29554a332bb72783710b4c1adcfb73"
+      "sha256": "46ab3ac4c0461e3e01358077120f3a039c62726d11e3dd9d3949700fcf9a4815"
     },
     "sourceGlb": {
-      "bytes": 180896,
-      "sha256": "31f1457ee542eb9de0ab815bb2b1c16dba50bb51cb5151f7a82e1c8ae6b020ae",
+      "bytes": 283556,
+      "sha256": "1cdd311949b30196261fb2375b6e69cae26e83b82e15b7dcea3d7bd9b95ab414",
       "uri": "place_aftermath_aft_radiator_panel.glb"
     },
     "sourceManifest": {
-      "bytes": 18558,
-      "sha256": "f022d45d98b37a6d2da5b3617039ac0e3138142a9684a9efe9e9f2e66cb3c897",
+      "bytes": 5447,
+      "sha256": "02036ab3b1a0bbff47db99fb4796dd64072160b858df48791ec57de3cc336f54",
       "uri": "assets/ships/render-packages/inputs/aftermath-aft-radiator-panel.json"
     }
   },
   "render": {
-    "bytes": 44892,
+    "bytes": 32400,
     "resources": [
       {
-        "bytes": 10835,
+        "bytes": 99614,
         "mimeType": "image/ktx2",
-        "sha256": "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
-        "uri": "../_shared/images/26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9.ktx2"
+        "sha256": "5e200fab560c586a0ef7f80a18814caec26f37bf832f79bc3612d0bb38f3d2cb",
+        "uri": "../_shared/images/5e200fab560c586a0ef7f80a18814caec26f37bf832f79bc3612d0bb38f3d2cb.ktx2"
       },
       {
-        "bytes": 5381,
+        "bytes": 25225,
         "mimeType": "image/ktx2",
-        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+        "sha256": "a3cf5d3d4368d7b4d212a6fbc731202235ae15a9e0612d866ff5d60e7693590d",
+        "uri": "../_shared/images/a3cf5d3d4368d7b4d212a6fbc731202235ae15a9e0612d866ff5d60e7693590d.ktx2"
       },
       {
-        "bytes": 13407,
+        "bytes": 126058,
         "mimeType": "image/ktx2",
-        "sha256": "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
-        "uri": "../_shared/images/622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0.ktx2"
+        "sha256": "b9d8ec58e89dde5fe36132c996874e9820dbfd9c1dafd39e6000553f19c21869",
+        "uri": "../_shared/images/b9d8ec58e89dde5fe36132c996874e9820dbfd9c1dafd39e6000553f19c21869.ktx2"
       },
       {
-        "bytes": 23880,
+        "bytes": 1065,
         "mimeType": "image/ktx2",
-        "sha256": "81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161",
-        "uri": "../_shared/images/81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161.ktx2"
-      },
-      {
-        "bytes": 29743,
-        "mimeType": "image/ktx2",
-        "sha256": "b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a",
-        "uri": "../_shared/images/b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a.ktx2"
-      },
-      {
-        "bytes": 35770,
-        "mimeType": "image/ktx2",
-        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
-        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+        "sha256": "e0696f5e101ba58c23f7e5d5fbf4fcb9b267103f148d390b0f836e9a123c6e41",
+        "uri": "../_shared/images/e0696f5e101ba58c23f7e5d5fbf4fcb9b267103f148d390b0f836e9a123c6e41.ktx2"
       }
     ],
-    "sha256": "1e789872f57442cfe0d3f319af064e62ed39e61f4f29180105c222e9e9eb37e6",
+    "sha256": "1bf43ca412e8f5933a0bd36d1948cd189f863390315f59887f3fa90f82c1c2ac",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         0,
-        0.000023156404495239258,
+        0,
         0
       ],
       "max": [
         12.000000953674316,
-        0.5698648106272571,
+        0.5698416542227619,
         2.229560405467978
       ],
       "min": [
         -12.000000953674316,
-        -0.5698184978182667,
+        -0.5698416542227619,
         -2.229560405467978
       ],
       "size": [
@@ -1457,7 +365,7 @@
           1
         ],
         "name": "SOCKET_Salvage_Radiator",
-        "planIndex": 26,
+        "planIndex": 2,
         "tags": {
           "lod": "lod0",
           "socket": true,
@@ -1477,21 +385,16 @@
       }
     ],
     "materialProfileRoles": {
-      "mechanical": 2
+      "mechanical": 1
     },
     "materialProfiles": [
       {
         "allowTextures": true,
         "planIndex": 3,
         "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 4,
-        "role": "mechanical"
       }
     ],
-    "nodeCount": 27,
+    "nodeCount": 4,
     "primitives": [
       {
         "canopy": false,
@@ -1509,39 +412,12 @@
           12.000000953674316,
           0,
           0,
-          0.000023156404495239258,
+          0,
           0,
           1
         ],
-        "name": "rendersfrenderaftermath-aft-radiator-panelflight-static-lane1",
+        "name": "aft_radiator_panel_rupture",
         "planIndex": 3,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          12.000000953674316,
-          0,
-          0,
-          0,
-          0,
-          12.000000953674316,
-          0,
-          0,
-          0,
-          0,
-          12.000000953674316,
-          0,
-          0,
-          0.000023156404495239258,
-          0,
-          1
-        ],
-        "name": "rendersfrenderaftermath-aft-radiator-panelflight-static-lane1_1",
-        "planIndex": 4,
         "tags": {
           "canopy": false,
           "lod": "lod0"
@@ -1552,47 +428,26 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_aft_radiator_panel.glb"
   },
-  "runtimeHash": "d8eee3e2eec5173fe34319fd197c96743e191cae87943fb6ffd41ab1378b3bae",
+  "runtimeHash": "8a30b53430605e92105e97e1a5da578f15c0bf593f4b39f7e4b14bd3983f95bc",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           12.000000953674316,
-          0.5698648106272571,
+          0.5698416542227619,
           2.229560405467978
         ],
         "min": [
           -12.000000953674316,
-          -0.5698184978182667,
+          -0.5698416542227619,
           -2.229560405467978
         ]
       },
       "id": "sf.render.aftermath-aft-radiator-panel.body",
       "nodeIds": [
         "sf.render.aftermath-aft-radiator-panel.node.aft-radiator-panel",
-        "sf.render.aftermath-aft-radiator-panel.node.pipeclamp-100",
-        "sf.render.aftermath-aft-radiator-panel.node.pipeclamp-100-m",
-        "sf.render.aftermath-aft-radiator-panel.node.pipeclamp-20",
-        "sf.render.aftermath-aft-radiator-panel.node.pipeclamp-20-m",
-        "sf.render.aftermath-aft-radiator-panel.node.pipeclamp120",
-        "sf.render.aftermath-aft-radiator-panel.node.pipeclamp120-m",
-        "sf.render.aftermath-aft-radiator-panel.node.pipeclamp50",
-        "sf.render.aftermath-aft-radiator-panel.node.pipeclamp50-m",
-        "sf.render.aftermath-aft-radiator-panel.node.piperun",
-        "sf.render.aftermath-aft-radiator-panel.node.piperun-m",
-        "sf.render.aftermath-aft-radiator-panel.node.radiator-0",
-        "sf.render.aftermath-aft-radiator-panel.node.radiator-0-m",
-        "sf.render.aftermath-aft-radiator-panel.node.radiator-1",
-        "sf.render.aftermath-aft-radiator-panel.node.radiator-1-m",
-        "sf.render.aftermath-aft-radiator-panel.node.radiator-2",
-        "sf.render.aftermath-aft-radiator-panel.node.radiator-2-m",
-        "sf.render.aftermath-aft-radiator-panel.node.radiator-3",
-        "sf.render.aftermath-aft-radiator-panel.node.radiator-3-m",
-        "sf.render.aftermath-aft-radiator-panel.node.radiator-4",
-        "sf.render.aftermath-aft-radiator-panel.node.radiator-4-m",
-        "sf.render.aftermath-aft-radiator-panel.node.radiatorpanel",
-        "sf.render.aftermath-aft-radiator-panel.node.radiatorpanel-m",
+        "sf.render.aftermath-aft-radiator-panel.node.aft-radiator-panel-rupture",
         "sf.render.aftermath-aft-radiator-panel.node.socket-salvage-radiator"
       ]
     }

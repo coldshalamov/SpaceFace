@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "7fb958215b499c7592058eb3c6b6b8cd92aa01645a4b4597cb3c0db1d24f0bd8",
+  "contentHash": "98f2caf9c8902494f366d3beb288f3a5401ab5b719499902c2b9263cb950f3d9",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,7 +23,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "386076498a06fe28731007ef3dacce2b765d874a66647b7628fc493acd6b34d7",
+      "geometryHash": "ec77dcc98ff7267363ff665e9f24a244d268d2a853d78a6b9b7c698131fabc79",
       "id": "sf.render.fin-radiator-grid.mesh.fin-radiator-grid-material-hull-merged.primitive.0",
       "indexCount": 1296,
       "indexed": true,
@@ -48,7 +48,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3feb977c255f67a2caab56206c92bd321dd3fdbb729d47d02419e70b8a277061",
+      "geometryHash": "c9400e2e42b1c495b1cfe9823de7ed322e0c1e81faf2f5b718aa7165165d36c4",
       "id": "sf.render.fin-radiator-grid.mesh.fin-radiator-grid-material-mechanical-merged.primitive.0",
       "indexCount": 516,
       "indexed": true,
@@ -73,7 +73,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "21efced9d31632780da64c0c4c58ba4762147dc33068f77662bb1acfb51e2406",
+      "geometryHash": "cf4da43ee65cff22574ab120ee9364b205512f34b19ec3af0865641b6d41f48a",
       "id": "sf.render.fin-radiator-grid.mesh.radiator-status.primitive.0",
       "indexCount": 144,
       "indexed": true,
@@ -369,7 +369,7 @@
     }
   },
   "render": {
-    "bytes": 20628,
+    "bytes": 20612,
     "resources": [
       {
         "bytes": 36615,
@@ -408,7 +408,7 @@
         "uri": "../_shared/images/f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151.ktx2"
       }
     ],
-    "sha256": "c3d3c2063edd224cb11d1342ab9c492c78d15a1572b68398c632b3dac1b1ba04",
+    "sha256": "91427d0a14f83a5c47f786d4021b8eeb38b687f7c7eb1bdd7b76c35063ac7e4c",
     "uri": "render.glb"
   },
   "runtime": {
@@ -572,7 +572,7 @@
     "slot": "fin",
     "url": "assets/ships/release/parts/fins/fin_radiator_grid.glb"
   },
-  "runtimeHash": "2ddb18c6f72cc08c58ea127f8aa304e7c550273c3fa18618fd8c2035408f9099",
+  "runtimeHash": "eff855a8c6e0ba2e55c5c161a7e6adf4f19342ebc9549b3abe78460844ca4b25",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

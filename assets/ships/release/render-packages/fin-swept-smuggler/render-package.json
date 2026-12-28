@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "c89a943723dd9bf28fe8d3c0e976f47aa545071fbfc23026d6dae959b265aa1b",
+  "contentHash": "3d3cc6cbbbf2c2a62e35d038c7f095f56e9a5d50943ade420b9c06e3d139d1b1",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,7 +23,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f103f1001bc018751f831df34bcbb8f0f1c0b0b5135176a943644b5bea21b1ab",
+      "geometryHash": "822eeefa2a39738badd182321f3d38e854d825e44d58df7a97ba3bf41c629842",
       "id": "sf.render.fin-swept-smuggler.mesh.fin-swept-smuggler-material-mechanical-merged.primitive.0",
       "indexCount": 1524,
       "indexed": true,
@@ -48,7 +48,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a21acab07bed33d383fccb4bc72f7e784ea84bf9d7901d834d3b3f1026b25b21",
+      "geometryHash": "1bbee879c78ea7ea487069dcd41fbbfa8988bd1c49a775dce10f6b3148f0e80e",
       "id": "sf.render.fin-swept-smuggler.mesh.swept-blade.primitive.0",
       "indexCount": 108,
       "indexed": true,
@@ -73,7 +73,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a67d7ab2d38f0ecc2c2824c7a9cf810edc1006285e14c88eaa3b0fefae2f5d55",
+      "geometryHash": "ad4de3d66376eaa79a162d1487a2ea1605af1df05dc8077f39b1528e52dc28a7",
       "id": "sf.render.fin-swept-smuggler.mesh.swept-edge.primitive.0",
       "indexCount": 96,
       "indexed": true,
@@ -369,7 +369,7 @@
     }
   },
   "render": {
-    "bytes": 20632,
+    "bytes": 20916,
     "resources": [
       {
         "bytes": 36615,
@@ -408,7 +408,7 @@
         "uri": "../_shared/images/f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151.ktx2"
       }
     ],
-    "sha256": "48ac613a1821b2cf77602754792dfc33f23a8c05aa1941aed4accd0bdcbc9132",
+    "sha256": "ceeec2488ad5e7201f3c9273ef4cc38bbef6a39b347c60a252e9f908bce73634",
     "uri": "render.glb"
   },
   "runtime": {
@@ -572,7 +572,7 @@
     "slot": "fin",
     "url": "assets/ships/release/parts/fins/fin_swept_smuggler.glb"
   },
-  "runtimeHash": "f8910b844c4cfc7b7f6c2fa865ee73dce0d8604863bdeba771cf242f2d0cf20f",
+  "runtimeHash": "dabe0b1e10961c0ed35ea828f7435e3950f5740d2c04dd0e61131a9a0a9adf65",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -31,8 +31,8 @@
     "metadataUrl": "assets/ships/release/render-packages/aftermath-aft-weapon-spar/render-package.json",
     "outputDir": "assets/ships/release/render-packages/aftermath-aft-weapon-spar",
     "releaseAssetId": "place_aftermath_aft_weapon_spar",
-    "releaseBytes": 306200,
-    "releaseSha256": "21a13758c7a3821aeaba16479b7f1696a2c3c5518112e4cc5fa72725b85b79ce",
+    "releaseBytes": 303612,
+    "releaseSha256": "f5ecb957e5ce650fb27cd8eab4cc6bb6b4110cc3b3819bb08756f384d9e0b551",
     "runtimeAssetId": "place_aftermath_aft_weapon_spar",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -51,11 +51,11 @@
     "ktx2Textures": 4,
     "meshoptBufferViews": 5,
     "release": "assets/ships/release/parts/places/place_aftermath_aft_weapon_spar.glb",
-    "releaseBytes": 306200,
-    "releaseSha256": "21a13758c7a3821aeaba16479b7f1696a2c3c5518112e4cc5fa72725b85b79ce",
+    "releaseBytes": 303612,
+    "releaseSha256": "f5ecb957e5ce650fb27cd8eab4cc6bb6b4110cc3b3819bb08756f384d9e0b551",
     "source": "assets/incubator/wreck_aftermath_pack/source/aft_weapon_spar.glb",
-    "sourceBytes": 1454164,
-    "sourceSha256": "bbeb7395a8bf131598db253a0c0d9038a0c40c85f472ee422282073534dd3763",
+    "sourceBytes": 1442276,
+    "sourceSha256": "5d94df39f0e78e7ecfb17f560db912b11740b0592fc3abe5d48a938bc09a1eb2",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -127,8 +127,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 306200,
-    "sha256": "21a13758c7a3821aeaba16479b7f1696a2c3c5518112e4cc5fa72725b85b79ce",
+    "bytes": 303612,
+    "sha256": "f5ecb957e5ce650fb27cd8eab4cc6bb6b4110cc3b3819bb08756f384d9e0b551",
     "uri": "assets/ships/release/parts/places/place_aftermath_aft_weapon_spar.glb"
   }
 }

@@ -30,8 +30,8 @@
     "metadataUrl": "assets/ships/release/render-packages/orcus-signal-plinth/render-package.json",
     "outputDir": "assets/ships/release/render-packages/orcus-signal-plinth",
     "releaseAssetId": "place_orcus_signal_plinth",
-    "releaseBytes": 424980,
-    "releaseSha256": "2caff1284565ef9aae97e35adc7faf4fe374d7a5504f42dbcb97fb3e4f60b206",
+    "releaseBytes": 457164,
+    "releaseSha256": "d27942983aada73905990d8cb5ae17560df833bc8852fc80d72ea5c2645ca43f",
     "rootNode": "place_orcus_signal_plinth",
     "runtimeAssetId": "place_orcus_signal_plinth",
     "sharedKtx2Hashes": [
@@ -47,13 +47,13 @@
     "id": "place_orcus_signal_plinth",
     "kind": "part:places",
     "ktx2Textures": 3,
-    "meshoptBufferViews": 5,
+    "meshoptBufferViews": 8,
     "release": "assets/ships/release/parts/places/place_orcus_signal_plinth.glb",
-    "releaseBytes": 424980,
-    "releaseSha256": "2caff1284565ef9aae97e35adc7faf4fe374d7a5504f42dbcb97fb3e4f60b206",
+    "releaseBytes": 457164,
+    "releaseSha256": "d27942983aada73905990d8cb5ae17560df833bc8852fc80d72ea5c2645ca43f",
     "source": "assets/ships/parts/places/place_orcus_signal_plinth.glb",
-    "sourceBytes": 4158896,
-    "sourceSha256": "3dbaccf99eedaea7e656d3596c68728671d3a97e8e998489d4e1434987189719",
+    "sourceBytes": 4256940,
+    "sourceSha256": "aaa18b7d40913f458c4d4829395e8192a44523caf63a04b15dfb4a3a3caae1a1",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -126,8 +126,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 424980,
-    "sha256": "2caff1284565ef9aae97e35adc7faf4fe374d7a5504f42dbcb97fb3e4f60b206",
+    "bytes": 457164,
+    "sha256": "d27942983aada73905990d8cb5ae17560df833bc8852fc80d72ea5c2645ca43f",
     "uri": "assets/ships/release/parts/places/place_orcus_signal_plinth.glb"
   }
 }

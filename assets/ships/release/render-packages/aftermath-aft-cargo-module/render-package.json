@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "42beb06c94c63f38eeefde01b100380890d074dd62e632b8324448539d4a9147",
+  "contentHash": "21b6b8ce2daa177052b33b6e4c1ee8acc0e13fb605531687212b50b2d4abd1ae",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -70,16 +70,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "44e0d85cbcc88783d054e5cff51a1a1a9b74840f148ae815ad970d8e90841067",
+      "geometryHash": "673e5527d4da4499399d51978e29d5a0a12e058ece8a7ce827c69cda06916c2e",
       "id": "sf.render.aftermath-aft-cargo-module.node.aft-cargo-module-rupture.primitive.0",
-      "indexCount": 8580,
+      "indexCount": 8079,
       "indexed": true,
       "materialHash": "5a23537c59c742aaab2091f1ea14a82075122af4bf66850981939c9fc4bbe9da",
       "materialPipelineKey": "flight-static:opaque:lodalways",
       "meshName": "Section_13",
       "nodeId": "sf.render.aftermath-aft-cargo-module.node.aft-cargo-module-rupture",
       "primitiveIndex": 0,
-      "vertexCount": 6875
+      "vertexCount": 6486
     }
   ],
   "hlods": [],
@@ -278,18 +278,18 @@
       "sha256": "4658b45fa863bd5843aa462efac31bce102fecb593861819f0d889390c566f24"
     },
     "sourceGlb": {
-      "bytes": 342696,
-      "sha256": "4771e65832a094611140573f5c4d6ecdcc21c2ae516073e7fed9d9d60bffa904",
+      "bytes": 338188,
+      "sha256": "e79d787c0542fd276578452a0a7a69b47c4ef62aed420b47380bc133b13b453a",
       "uri": "place_aftermath_aft_cargo_module.glb"
     },
     "sourceManifest": {
       "bytes": 5366,
-      "sha256": "49732a3792c4141106daa1839c67a9dab1a5a7c90a8a1cc0d2823a2f108fcecb",
+      "sha256": "b19d019cca719e7dff5f8b436c790e6389049ea4530889f5c4d1e084b97d0a92",
       "uri": "assets/ships/render-packages/inputs/aftermath-aft-cargo-module.json"
     }
   },
   "render": {
-    "bytes": 88632,
+    "bytes": 84260,
     "resources": [
       {
         "bytes": 99614,
@@ -316,7 +316,7 @@
         "uri": "../_shared/images/e0696f5e101ba58c23f7e5d5fbf4fcb9b267103f148d390b0f836e9a123c6e41.ktx2"
       }
     ],
-    "sha256": "1b2870917593ad9847688398164741cd3dd0f5f9526cb7a413a8887161936f87",
+    "sha256": "f185c7f76b5fe370031c5c3b46345f837c97134f9a1f05041517343d93aedbbd",
     "uri": "render.glb"
   },
   "runtime": {
@@ -428,7 +428,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_aft_cargo_module.glb"
   },
-  "runtimeHash": "602a8de73aaded6aed407d6ce74c0fcc8e24305a7304656215c263a5dc464a6e",
+  "runtimeHash": "dcdbe1b4ed60c56904fa2a1d58c819a0fa1298ceef6c21258b6e4d4837bf0bc1",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "8611a20bd28f7b16cae365b38bdb3629a1c1742dce5beef44027c121309bbf8d",
+  "contentHash": "46dbf5f138715a20d5767e1e925ca865931bc61c222009e84dfd842e17de9ca2",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,7 +23,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "50f23c6f3bb8ae4570cee99536e5c855c9fc0574f5ed3a6f3c9c4de0aee5da81",
+      "geometryHash": "dd66cb164f0c6ac14db896b9f1b27b74c74dea3ebdcd0629a8b70212ca3dd3b7",
       "id": "sf.render.works-derrick.mesh.lod0-cable.primitive.0",
       "indexCount": 768,
       "indexed": true,
@@ -48,7 +48,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "396cdb348464cb29c8de20e64b713c20a12571c0f18bc741a48fdac0db39e0f1",
+      "geometryHash": "abeb833819b8c02fcf579cfa57a18f11d6781fc7ac5552e348550aac34261af7",
       "id": "sf.render.works-derrick.mesh.lod0-derrick.primitive.0",
       "indexCount": 16116,
       "indexed": true,
@@ -123,7 +123,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "71457bb552a945236ad5ed7ab650d9122cf3c531b62949ec06b74467eb2ca4af",
+      "geometryHash": "615bb4ad297621aded006ebef1c619a2162b2b77663a3c2194cbba8f598c7506",
       "id": "sf.render.works-derrick.mesh.lod0-lamp-l.primitive.0",
       "indexCount": 984,
       "indexed": true,
@@ -173,7 +173,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6067defc547329a11f7a2d96b3080dd592b19323a5135cf7d592395b793e830c",
+      "geometryHash": "01bdf95d432a24c8502cc0114888a1288998cf284456eee4f053fa433abb7721",
       "id": "sf.render.works-derrick.mesh.lod0-lamp-r.primitive.0",
       "indexCount": 984,
       "indexed": true,
@@ -198,7 +198,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7c11e24921da6460e219ba5befd9fb01b77c34a9c612097ec0415839ec64adb9",
+      "geometryHash": "93df233e581e4b5248c6491eab7264912bd33bfa4f3f564a8e96deeec240b8d9",
       "id": "sf.render.works-derrick.mesh.lod1-cable.primitive.0",
       "indexCount": 312,
       "indexed": true,
@@ -223,7 +223,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "faa31df7d9cbec4ac12e7fd83c3a2e25f187bcb12b2cc5e46c4840e8df2bc421",
+      "geometryHash": "179a993bda322348639f3dad86253759b1c64007152875bf0c83ba7f24ed9c3d",
       "id": "sf.render.works-derrick.mesh.lod1-derrick.primitive.0",
       "indexCount": 2088,
       "indexed": true,
@@ -298,7 +298,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "99c7cc88e90506a6524aa2ff83b5a67740a3f592de082ce49294fb3505d513e1",
+      "geometryHash": "8cb5d910d7b746d323984f9a6fb03e8564aecae14dbcc51cb42b221fa255cf80",
       "id": "sf.render.works-derrick.mesh.lod1-lamp-l.primitive.0",
       "indexCount": 312,
       "indexed": true,
@@ -348,7 +348,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e8379a1d8b221656adf46c2e9ee4c68c4724e84589bfea3e7ba78262124e7f4e",
+      "geometryHash": "1e07872beb68bafbd6ec02e56c09a42883b6da4dddb1705f4c16dc5c0c848a85",
       "id": "sf.render.works-derrick.mesh.lod1-lamp-r.primitive.0",
       "indexCount": 312,
       "indexed": true,
@@ -1245,8 +1245,8 @@
     }
   },
   "render": {
-    "bytes": 707576,
-    "sha256": "de20cfa5b3c1ed2bfd59ef40297d79aed6dbedb139bf642da5258c6576fb5234",
+    "bytes": 707376,
+    "sha256": "1fb6c43f90621673e0aa6df511cf9b4b58aa512c8f019cb21664d15c8d7750f8",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1881,7 +1881,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/works/place_works_derrick.glb"
   },
-  "runtimeHash": "4b812d9061ecdfeea5927300126e16a08b8615bbfa57445f9eae6132a85e11f2",
+  "runtimeHash": "48006841ec669bddece706319a1133058355c89dd743737473d77496bd20d0aa",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

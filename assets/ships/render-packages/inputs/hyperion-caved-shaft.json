@@ -30,8 +30,8 @@
     "metadataUrl": "assets/ships/release/render-packages/hyperion-caved-shaft/render-package.json",
     "outputDir": "assets/ships/release/render-packages/hyperion-caved-shaft",
     "releaseAssetId": "place_hyperion_caved_shaft",
-    "releaseBytes": 722848,
-    "releaseSha256": "19971dd92314ef7e337a2d877392957ecea9af0aabab334f8dad508492259fd2",
+    "releaseBytes": 768272,
+    "releaseSha256": "3e4f3a8e4b06aa65c7e1ad83a66ccbabd26a50decf235371e338a8cabecf5c7e",
     "rootNode": "place_hyperion_caved_shaft",
     "runtimeAssetId": "place_hyperion_caved_shaft",
     "sharedKtx2Hashes": [
@@ -47,13 +47,13 @@
     "id": "place_hyperion_caved_shaft",
     "kind": "part:places",
     "ktx2Textures": 5,
-    "meshoptBufferViews": 7,
+    "meshoptBufferViews": 9,
     "release": "assets/ships/release/parts/places/place_hyperion_caved_shaft.glb",
-    "releaseBytes": 722848,
-    "releaseSha256": "19971dd92314ef7e337a2d877392957ecea9af0aabab334f8dad508492259fd2",
+    "releaseBytes": 768272,
+    "releaseSha256": "3e4f3a8e4b06aa65c7e1ad83a66ccbabd26a50decf235371e338a8cabecf5c7e",
     "source": "assets/ships/parts/places/place_hyperion_caved_shaft.glb",
-    "sourceBytes": 1078692,
-    "sourceSha256": "ee199c6d00f673fd512f1d6c5e38ba1a9211978bfdcce5b62dcc37eb1db8b0c2",
+    "sourceBytes": 1210184,
+    "sourceSha256": "c1fef1a34726d8393dd49827aed149941339f420bfa17cbf45252b1a7349e600",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -126,8 +126,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 722848,
-    "sha256": "19971dd92314ef7e337a2d877392957ecea9af0aabab334f8dad508492259fd2",
+    "bytes": 768272,
+    "sha256": "3e4f3a8e4b06aa65c7e1ad83a66ccbabd26a50decf235371e338a8cabecf5c7e",
     "uri": "assets/ships/release/parts/places/place_hyperion_caved_shaft.glb"
   }
 }

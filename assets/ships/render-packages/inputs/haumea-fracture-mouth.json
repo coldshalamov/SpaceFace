@@ -26,8 +26,8 @@
     "metadataUrl": "assets/ships/release/render-packages/haumea-fracture-mouth/render-package.json",
     "outputDir": "assets/ships/release/render-packages/haumea-fracture-mouth",
     "releaseAssetId": "place_haumea_fracture_mouth",
-    "releaseBytes": 375564,
-    "releaseSha256": "95c55e7195121f6c16045ef68ce2c0403086de261dff0768b562fcb71869b860",
+    "releaseBytes": 432460,
+    "releaseSha256": "0f4477b6bb3536e7a7fd145da49df42b341014335fe9d0d5126e9563e48cfa6e",
     "rootNode": "place_haumea_fracture_mouth",
     "runtimeAssetId": "place_haumea_fracture_mouth",
     "slot": "place",
@@ -38,13 +38,13 @@
     "id": "place_haumea_fracture_mouth",
     "kind": "part:places",
     "ktx2Textures": 2,
-    "meshoptBufferViews": 5,
+    "meshoptBufferViews": 8,
     "release": "assets/ships/release/parts/places/place_haumea_fracture_mouth.glb",
-    "releaseBytes": 375564,
-    "releaseSha256": "95c55e7195121f6c16045ef68ce2c0403086de261dff0768b562fcb71869b860",
+    "releaseBytes": 432460,
+    "releaseSha256": "0f4477b6bb3536e7a7fd145da49df42b341014335fe9d0d5126e9563e48cfa6e",
     "source": "assets/ships/parts/places/place_haumea_fracture_mouth.glb",
-    "sourceBytes": 394772,
-    "sourceSha256": "ff4f3849e72b9a2343fff5149ec7b1700b4f7c3d0799e101763a6fd7a2acb17e",
+    "sourceBytes": 561532,
+    "sourceSha256": "de46812a8aa955d4cd2860ffb27d749f5d0b985d820d9c348c6c697f62f7da23",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -117,8 +117,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 375564,
-    "sha256": "95c55e7195121f6c16045ef68ce2c0403086de261dff0768b562fcb71869b860",
+    "bytes": 432460,
+    "sha256": "0f4477b6bb3536e7a7fd145da49df42b341014335fe9d0d5126e9563e48cfa6e",
     "uri": "assets/ships/release/parts/places/place_haumea_fracture_mouth.glb"
   }
 }

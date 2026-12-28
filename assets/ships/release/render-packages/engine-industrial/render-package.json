@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "dcde23bc7ad36a29d4daeda5a4838e4d21672ff8b4909726aac8341b108ee341",
+  "contentHash": "3d23d82206071458d0a2e9397ac2b64dc8ad4f160b7f478b0418a19276af5722",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,7 +23,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "610d529641ad524beea11685507aaae8f2ecfa1f769c3e3ad53861ae2e81226b",
+      "geometryHash": "0dcac111b6388e6078e4be5a87c98dcc9244d356e4f0b2215be590159c2ebb89",
       "id": "sf.render.engine-industrial.node.engine-industrial-material-hull-merged.primitive.0",
       "indexCount": 2160,
       "indexed": true,
@@ -48,7 +48,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "673614007a8105b2e1c6192cc8179bea732dc547e05fb3669fb961c53da9c483",
+      "geometryHash": "92ab96b320787b60a55347fe6518449df5638616d3a6b48327e54cc7eb3c3083",
       "id": "sf.render.engine-industrial.node.engine-industrial-material-mechanical-merged.primitive.0",
       "indexCount": 20784,
       "indexed": true,
@@ -73,7 +73,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "22be9242441c16b75b99a773aa8304c5ee1a38cefb1847caf3743004f8f0f979",
+      "geometryHash": "24a9aeb8cdf8c33c10ea8bca1d9428b60c0c676a638488ce9270bd4daa79a2bb",
       "id": "sf.render.engine-industrial.node.hook-drive-core.primitive.0",
       "indexCount": 792,
       "indexed": true,
@@ -98,7 +98,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d64547affed02095fdc0fc3b0cad9b97aec63756d41b7c0fc2a02ea10825215f",
+      "geometryHash": "da6825b4866bbec99e701cee853bd8ee4fc9607a2dfbe2d10c55a23254fe805f",
       "id": "sf.render.engine-industrial.node.hook-drive-fan.primitive.0",
       "indexCount": 3792,
       "indexed": true,
@@ -123,7 +123,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "bf729503be44ad5d7a3a13182907d97eb3113c7df36275bb98973ca266fd17d7",
+      "geometryHash": "f894c3d1a946816e8a9202d71580e9220b7cef971bb63b8dc5676e3f4f2ced62",
       "id": "sf.render.engine-industrial.node.hook-drive-plume.primitive.0",
       "indexCount": 336,
       "indexed": true,
@@ -148,7 +148,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "cab102120da80f649aa0d0b39c1d7cde09a9f340af96cb71f34ada6b2fe5a567",
+      "geometryHash": "4c78bad8665af35da9894768cf50c8ac6e5384350af0cc48a542a013585cb46b",
       "id": "sf.render.engine-industrial.node.lod0-engine-industrial-main.primitive.0",
       "indexCount": 1296,
       "indexed": true,
@@ -2243,8 +2243,8 @@
     }
   },
   "render": {
-    "bytes": 283404,
-    "sha256": "2adb56629d8b2feee737797831199deaffc31ded598cc98fd7172c7aa510bdd9",
+    "bytes": 282916,
+    "sha256": "cc9dbc62354ff8f9f12a77e9b272c4de2cdb002076d2642979ad3c3ba97f6a9f",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2626,7 +2626,7 @@
     "slot": "engine",
     "url": "assets/ships/release/parts/engines/engine_industrial.glb"
   },
-  "runtimeHash": "8fa859604923da3764f6cdf16dca98b6b5cc3cd8213f46054d0448db4b7fb325",
+  "runtimeHash": "f523b345b77fc09c705e916d3fa3eadc1c18a9233086a994b30d723441fb501a",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

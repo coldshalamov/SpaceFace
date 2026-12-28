@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "64eaa6ed785d1763640716550113d2c48df90f3064257ca6bd18bacdb2541c3f",
+  "contentHash": "30bd870462a3b28853ae51af21cb1a0c9d595438b9150fea217915d239c4edd7",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -48,7 +48,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5acd5c4beeef833a35bc39e8533a60c5f476e38a93e24eeab4ea0ea6e54d158a",
+      "geometryHash": "e91228470f440ce41cd297acbfeedc17fc8a92237239a2185c419c4708d6d88a",
       "id": "sf.render.skid-quad.mesh.skid-quad-material-hull-merged.primitive.0",
       "indexCount": 1140,
       "indexed": true,
@@ -73,7 +73,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "012db9a93f45fd85e7ab71b2271fd8f30d7988e67f88defbb34e160b621f4b30",
+      "geometryHash": "0714065253eee565de94d6c77c04e7c8781e3e4bd71ce0f2dd7c93daf4f27006",
       "id": "sf.render.skid-quad.mesh.skid-quad-material-mechanical-merged.primitive.0",
       "indexCount": 900,
       "indexed": true,
@@ -368,7 +368,7 @@
     }
   },
   "render": {
-    "bytes": 34488,
+    "bytes": 34396,
     "resources": [
       {
         "bytes": 38001,
@@ -395,7 +395,7 @@
         "uri": "../_shared/images/f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151.ktx2"
       }
     ],
-    "sha256": "376224de8c230d206b5bed4906a17e412d98d13105e83631fb5ddedffda4b606",
+    "sha256": "5d5752266f434e8c2ecc299b0cbd06918273110e67759bd0772669f655b3765a",
     "uri": "render.glb"
   },
   "runtime": {
@@ -531,7 +531,7 @@
     "slot": "gear",
     "url": "assets/ships/release/parts/gear/skid_quad.glb"
   },
-  "runtimeHash": "7d25744b0aa16ed3d9b9ad3762c23e5613ceb8e99aa61c6282f563497748aa1b",
+  "runtimeHash": "8904acee4abdf176edb7e3e7b96981667a3f8069ba11fa151d868ed19801b425",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "0a9d387916a7ae1da88c82a24b0d8ac7f305841941f50a6265206164de222201",
+  "contentHash": "2baac8e9d982485b52aaa498373f3fbaeb007dfaa5795f8dbb17e35b412bc246",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,7 +23,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "85dd403f6b7f18bdd8e28869682de4690a8459af297b30953b922103425baac4",
+      "geometryHash": "96f4ea7e8309602ecac9d96f413182fdadbc8a91eab8a25dae0d0ed1c8bb527b",
       "id": "sf.render.fin-stabilator.mesh.fin-stabilator-material-accent-merged.primitive.0",
       "indexCount": 288,
       "indexed": true,
@@ -48,7 +48,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5573942a719203b6436dd8b34ff3cbb8598a2609670aaee605cbed3944bbccd9",
+      "geometryHash": "ed4f2c9d6d554b865adc8105f3df0b0d29008ea40689861da19c86557e9f2620",
       "id": "sf.render.fin-stabilator.mesh.fin-stabilator-material-hull-merged.primitive.0",
       "indexCount": 408,
       "indexed": true,
@@ -73,7 +73,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ca7d8c46e6404335e45ddc71e52f4f82d7fec9712d4f7219a59226949c645769",
+      "geometryHash": "470ad943caa5f6736fdb484475fb7c32a802d3478ec91efc875f546c5eac2c7d",
       "id": "sf.render.fin-stabilator.mesh.fin-stabilator-material-mechanical-merged.primitive.0",
       "indexCount": 864,
       "indexed": true,
@@ -368,7 +368,7 @@
     }
   },
   "render": {
-    "bytes": 20704,
+    "bytes": 20952,
     "resources": [
       {
         "bytes": 36615,
@@ -407,7 +407,7 @@
         "uri": "../_shared/images/f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151.ktx2"
       }
     ],
-    "sha256": "a91bb09279f5f97ee7947f81de2cd825dedda8756312f736b6aecf1781ccca53",
+    "sha256": "817faee9257289d9671932092199d67a5b4b12d1614610f3c7c6b0a7a4c7ad78",
     "uri": "render.glb"
   },
   "runtime": {
@@ -571,7 +571,7 @@
     "slot": "fin",
     "url": "assets/ships/release/parts/fins/fin_stabilator.glb"
   },
-  "runtimeHash": "2ae5b61bf4e596a28f88d6bc26d192e5c1c16a57657845f5e22a0cdfc4d249f6",
+  "runtimeHash": "1f5203749b692be8cdd0860a3af72b8070d956154c39928db8a2fa1d77694713",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

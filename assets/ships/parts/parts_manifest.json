@@ -888,14 +888,14 @@
       "category": "greebles",
       "priority": "P1",
       "file": "greebles/greeble_antennas.glb",
-      "tris": 2734,
-      "bytes": 347112,
+      "tris": 2902,
+      "bytes": 370960,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
         "accent": "Material_Accent"
       },
-      "note": "PRO revamp 2026-07-05 — bevel + WN + advanced techniques (full 3 passes pattern). 1214 tris.",
+      "note": "PRO revamp 2026-07-05 — bevel + WN + advanced techniques (full 3 passes pattern). 2902 tris.",
       "factionAccentVariants": {
         "core": {
           "accent": "#39d0ff",
@@ -942,14 +942,14 @@
       "category": "greebles",
       "priority": "P1",
       "file": "greebles/greeble_armor_plates.glb",
-      "tris": 3492,
-      "bytes": 399800,
+      "tris": 3744,
+      "bytes": 439756,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
         "accent": "Material_Accent"
       },
-      "note": "PRO revamp 2026-07-05 — bevel + WN + advanced techniques (full 3 passes pattern). 852 tris.",
+      "note": "PRO revamp 2026-07-05 — bevel + WN + advanced techniques (full 3 passes pattern). 3744 tris.",
       "factionAccentVariants": {
         "core": {
           "accent": "#39d0ff",
@@ -1100,14 +1100,14 @@
       "category": "greebles",
       "priority": "P1",
       "file": "greebles/greeble_pipes.glb",
-      "tris": 1180,
-      "bytes": 303796,
+      "tris": 1408,
+      "bytes": 326476,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
         "accent": "Material_Accent"
       },
-      "note": "PRO revamp 2026-07-05 — bevel (segs=2) + WN via MCP for greeble pipes. Character: piping greeble with bends, industrial wear. 1180 tris.",
+      "note": "PRO revamp 2026-07-05 — bevel (segs=2) + WN via MCP for greeble pipes. Character: piping greeble with bends, industrial wear. 1408 tris.",
       "factionAccentVariants": {
         "core": {
           "accent": "#39d0ff",
@@ -3493,8 +3493,8 @@
       "budgetClass": "landmark",
       "textureSize": 512,
       "mount": "origin",
-      "tris": 54278,
-      "bytes": 12143020,
+      "tris": 49563,
+      "bytes": 11627784,
       "hooks": [],
       "sockets": [
         "SOCKET_Flythrough_Entry",
@@ -3518,7 +3518,7 @@
           252
         ]
       },
-      "note": "PQ-018 Wreck Cathedral. Concord cruiser rebuilt with nine pierced vaults, a fractured hangar, five dead nozzles and a nine-hour relay clock. Source tools/art/cathedral/build.mjs, LOD0/1/2 at 33388/16954/3936 triangles, eight draw groups per level, 26 PBR maps. Preserves the flight, bridge, salvage and interaction sockets and the 108 by 74 metre clear passage."
+      "note": "PQ-018 Wreck Cathedral. Concord cruiser rebuilt with nine pierced vaults, a fractured hangar, five dead nozzles and a nine-hour relay clock. Source tools/art/cathedral/build.mjs, LOD0/1/2 at 30340/15503/3720 triangles, eight draw groups per level, 26 PBR maps. Preserves the flight, bridge, salvage and interaction sockets and the 108 by 74 metre clear passage."
     },
     {
       "id": "place_lane_beacon",
@@ -7510,14 +7510,14 @@
       "category": "pods",
       "priority": "P2",
       "file": "pods/pod_utility.glb",
-      "tris": 2552,
-      "bytes": 362368,
+      "tris": 2236,
+      "bytes": 439832,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
         "accent": "Material_Accent"
       },
-      "note": "PRO revamp 2026-07-05 — bevel + WN + advanced techniques (full 3 passes pattern). 952 tris.",
+      "note": "PRO revamp 2026-07-05 — bevel + WN + advanced techniques (full 3 passes pattern). 2236 tris.",
       "factionAccentVariants": {
         "core": {
           "accent": "#39d0ff",
@@ -12943,8 +12943,8 @@
       "priority": "P1",
       "file": "places/place_haumea_fracture_mouth.glb",
       "mount": "origin",
-      "bytes": 394772,
-      "tris": 36,
+      "bytes": 561532,
+      "tris": 1936,
       "sockets": [],
       "bounds": {
         "min": [
@@ -12997,8 +12997,8 @@
       "priority": "P1",
       "file": "places/place_hyperion_caved_shaft.glb",
       "mount": "origin",
-      "bytes": 1078692,
-      "tris": 260,
+      "bytes": 1210184,
+      "tris": 1904,
       "bounds": {
         "min": [
           -1,
@@ -13024,8 +13024,8 @@
       "priority": "P1",
       "file": "places/place_io_reach_wreck.glb",
       "mount": "origin",
-      "bytes": 246548,
-      "tris": 72,
+      "bytes": 388300,
+      "tris": 1932,
       "bounds": {
         "min": [
           -0.7599999904632568,
@@ -13051,8 +13051,8 @@
       "priority": "P1",
       "file": "places/place_nyx_false_gate.glb",
       "mount": "origin",
-      "bytes": 429500,
-      "tris": 292,
+      "bytes": 545696,
+      "tris": 1958,
       "bounds": {
         "min": [
           -1.090000033378601,
@@ -13078,8 +13078,8 @@
       "priority": "P1",
       "file": "places/place_orcus_signal_plinth.glb",
       "mount": "origin",
-      "bytes": 4158896,
-      "tris": 36,
+      "bytes": 4256940,
+      "tris": 1412,
       "bounds": {
         "min": [
           -0.41999998688697815,

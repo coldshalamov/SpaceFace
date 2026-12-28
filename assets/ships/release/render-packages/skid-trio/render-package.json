@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "9a38115d11b98377efe8624b08b86ada968e67f6d2e63e443c65cfd89aee51b6",
+  "contentHash": "33ccba33b39141a0dd0585b506f799edacccd353754dd0851cf053ed677c60a8",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,7 +23,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3c9c8ca4b349f7c4511e42303dd48d51b35e6019db2ab984f67ae1b643086f23",
+      "geometryHash": "7e1157d786e1daee943a6357fe436a8b9fa49fad3fe19e6ea194c14adda26a93",
       "id": "sf.render.skid-trio.mesh.skid-replacement-foot.primitive.0",
       "indexCount": 282,
       "indexed": true,
@@ -48,7 +48,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "049e50007293425e142231fdeb5662a072388c3ce3f867d25fb35595c8490e7c",
+      "geometryHash": "1652ebadd11abbbc2090e00eaf647e1f60da70115a177d648fd347ace39a4b58",
       "id": "sf.render.skid-trio.mesh.skid-trio-material-hull-merged.primitive.0",
       "indexCount": 1494,
       "indexed": true,
@@ -73,7 +73,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "60995bc9dd3aba5a238ccf8f4f673639bfc393dd48f1c7bea05b6ffdf4822542",
+      "geometryHash": "b645f1212eb44b06e65e41ab563fe58f13f184f83b218b50119673079f49bbb0",
       "id": "sf.render.skid-trio.mesh.skid-trio-material-mechanical-merged.primitive.0",
       "indexCount": 2304,
       "indexed": true,
@@ -368,7 +368,7 @@
     }
   },
   "render": {
-    "bytes": 29128,
+    "bytes": 29120,
     "resources": [
       {
         "bytes": 38001,
@@ -395,7 +395,7 @@
         "uri": "../_shared/images/f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151.ktx2"
       }
     ],
-    "sha256": "f096ba7309158246b7864ee2852b5428d89067da68a7c16f6b9a45d787b4b1d2",
+    "sha256": "6c4c69f582682c5a63623b48fba746af759548e8fb29bd0642c4a7527cbcfca9",
     "uri": "render.glb"
   },
   "runtime": {
@@ -531,7 +531,7 @@
     "slot": "gear",
     "url": "assets/ships/release/parts/gear/skid_trio.glb"
   },
-  "runtimeHash": "052fded33bf92e8db406ea749ee36d29b32bd3c198082cfae15a05600016ff8f",
+  "runtimeHash": "d236643246195637466970630be628eaa64b2c652e36dce5cf54aee53fa5913f",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "9a6e3507a6dc5533afff7b3837e8cd3db449b86ad0b92da322e4b74f31a12b4f",
+  "contentHash": "558b5dac2ce57c14836c3d89e23464403d57787633a765dd91283e5e198ce4c2",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -70,7 +70,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9b94afb4df714e39d0260ce5ce63857cef473832cd37098ed102a4bb2d9360d8",
+      "geometryHash": "9c1f6c859271c6a9afffffd5f00d5734727e9d2c8fd0e79b42b630ab82e8fa5f",
       "id": "sf.render.weapon-pulse-cannon.node.pulse-muzzle-glow.primitive.0",
       "indexCount": 192,
       "indexed": true,
@@ -220,7 +220,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7b52efa081334ae0dc333e373c7416c373da125c8d7840d368cd79e8bd549281",
+      "geometryHash": "d843e6c3d7ff5e0a5c48366b04ae2496dabafb2a3d33454d40aa817deeeffc77",
       "id": "sf.render.weapon-pulse-cannon.node.weapon-pulse-cannon-material-mechanical-merged.primitive.0",
       "indexCount": 3120,
       "indexed": true,
@@ -1687,7 +1687,7 @@
     }
   },
   "render": {
-    "bytes": 73360,
+    "bytes": 73476,
     "resources": [
       {
         "bytes": 40386,
@@ -1768,7 +1768,7 @@
         "uri": "../_shared/images/fd59cd2066802b5411ae722f5b6992168175ffae9b06ebdbb360cd035a0ae28b.ktx2"
       }
     ],
-    "sha256": "1556021e236f3e48e918fbbe6c85cffce50a74161e40cab511586dfea07fef30",
+    "sha256": "9a1b90afce9a80209739af721df9e43790a4d575b7aba4b7e8f7e8fe3749c608",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2119,7 +2119,7 @@
     "slot": "weapon",
     "url": "assets/ships/release/parts/weapons/weapon_pulse_cannon.glb"
   },
-  "runtimeHash": "8c8cb32b4455e7964dec921f5c3f773b831c4d7174369e3fb1978579efe443d5",
+  "runtimeHash": "4e23559fa44c36834227a66c90237f448c90d6eea2caae0741d72e5b7f61288d",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

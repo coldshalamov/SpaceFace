@@ -33,8 +33,8 @@
     "metadataUrl": "assets/ships/release/render-packages/greeble-antennas/render-package.json",
     "outputDir": "assets/ships/release/render-packages/greeble-antennas",
     "releaseAssetId": "greeble_antennas",
-    "releaseBytes": 130796,
-    "releaseSha256": "bd3f6fbd9caab05feb3e178bd9e1d21815a4712d7760f71d29efaddff952514a",
+    "releaseBytes": 128944,
+    "releaseSha256": "58e6b993b755eee3e46d6c3fa823b2d7f12a7ff54f1abfa666dd084e64d1a845",
     "rootNode": "greeble_antennas",
     "runtimeAssetId": "SF_GREEBLE_ANTENNAS",
     "sharedKtx2Hashes": [
@@ -55,11 +55,11 @@
     "ktx2Textures": 6,
     "meshoptBufferViews": 15,
     "release": "assets/ships/release/parts/greebles/greeble_antennas.glb",
-    "releaseBytes": 130796,
-    "releaseSha256": "bd3f6fbd9caab05feb3e178bd9e1d21815a4712d7760f71d29efaddff952514a",
+    "releaseBytes": 128944,
+    "releaseSha256": "58e6b993b755eee3e46d6c3fa823b2d7f12a7ff54f1abfa666dd084e64d1a845",
     "source": "assets/ships/parts/greebles/greeble_antennas.glb",
-    "sourceBytes": 347112,
-    "sourceSha256": "bbdeeac3ca00ad30530b28ff6f399307995b75c9df5262078e8de4a17428d64a",
+    "sourceBytes": 370960,
+    "sourceSha256": "8a347bffa28a98a5738ff8a948f306e301c01da0cb93bd64d266fbe142216414",
     "textures": 6
   },
   "runtime": {
@@ -143,8 +143,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 130796,
-    "sha256": "bd3f6fbd9caab05feb3e178bd9e1d21815a4712d7760f71d29efaddff952514a",
+    "bytes": 128944,
+    "sha256": "58e6b993b755eee3e46d6c3fa823b2d7f12a7ff54f1abfa666dd084e64d1a845",
     "uri": "assets/ships/release/parts/greebles/greeble_antennas.glb"
   }
 }

@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "d5ae6fd36d3b4e2377416eb4b9dd202257e74f341ca4a5ec1cbdf8ce7504bae4",
+  "contentHash": "fd6a47600cfa6fb71ae1cbd9c57dfac55058abafc851b3dce943e533fa6234d1",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -70,16 +70,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "98a58d1564e1beafa35739a7d1d4d9d15146b304214a50829c933e1c91789278",
+      "geometryHash": "51ebb366af074fda1c0c5aeff581d619595a651fff99a61c9b247eae24132055",
       "id": "sf.render.aftermath-wreck-corvette-turret.node.wreck-corvette-turret-rupture.primitive.0",
-      "indexCount": 7428,
+      "indexCount": 7335,
       "indexed": true,
       "materialHash": "5a23537c59c742aaab2091f1ea14a82075122af4bf66850981939c9fc4bbe9da",
       "materialPipelineKey": "flight-static:opaque:lodalways",
       "meshName": "Section_13",
       "nodeId": "sf.render.aftermath-wreck-corvette-turret.node.wreck-corvette-turret-rupture",
       "primitiveIndex": 0,
-      "vertexCount": 4952
+      "vertexCount": 4893
     }
   ],
   "hlods": [],
@@ -278,18 +278,18 @@
       "sha256": "f9bbaef8952d05a7f28de3d356a6119b873d861f891cc333158cff1b5ba7ffd1"
     },
     "sourceGlb": {
-      "bytes": 311296,
-      "sha256": "f4bf612607a84eddfdbf9677000af39670dbaf6f8703cc8e3587f78b192be271",
+      "bytes": 310688,
+      "sha256": "7198361fa6561eea160c708678bfb3dadc295b407dab1b39380e605cef1311bc",
       "uri": "place_aftermath_wreck_corvette_turret.glb"
     },
     "sourceManifest": {
       "bytes": 5536,
-      "sha256": "62149265b15c5d21b6e032d8ecae0cadbfcef7f2eaae96564863c0270af4f19a",
+      "sha256": "07f5be531bc637f2404179a88c887651296cae571b471a852373d7f8696384d8",
       "uri": "assets/ships/render-packages/inputs/aftermath-wreck-corvette-turret.json"
     }
   },
   "render": {
-    "bytes": 60148,
+    "bytes": 59540,
     "resources": [
       {
         "bytes": 99614,
@@ -316,7 +316,7 @@
         "uri": "../_shared/images/e0696f5e101ba58c23f7e5d5fbf4fcb9b267103f148d390b0f836e9a123c6e41.ktx2"
       }
     ],
-    "sha256": "45463d3fc98fee237009853ba78009a418597f95e5bf123fae0ca4f2db342f78",
+    "sha256": "17998accc14a1b8059e7d242331b143e674653ae24869c84d99d26d3a6d1a4e4",
     "uri": "render.glb"
   },
   "runtime": {
@@ -428,7 +428,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_wreck_corvette_turret.glb"
   },
-  "runtimeHash": "eb5af89d61e928078fb998ffc7e446832ec33ef252fed6340f2d7724192c1457",
+  "runtimeHash": "71e91a5b4d4d65ada338d82b58f3c42c5b1039f8ba51dea85d80d5e690866910",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

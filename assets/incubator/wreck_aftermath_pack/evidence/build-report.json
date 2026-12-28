@@ -445,10 +445,10 @@
       "was": "A whole corvette turret, torn from the deck ring.",
       "reads": "Gun house with both barrels still on it — firepower drifting loose is the detail that says the fight was violent, not slow.",
       "file": "assets/incubator/wreck_aftermath_pack/source/wreck_corvette_turret.glb",
-      "sha256": "04303b3582229364640ed6c74c908a3f887e7c29cd77e012b7fa12f2bec155f1",
-      "bytes": 1471756,
+      "sha256": "7646e89028dff2cc0a2abd131ac7260a6248e0e9b7b0bb1698292b85031d647b",
+      "bytes": 1468740,
       "generator": "glTF-Transform v4.5.0",
-      "tris": 2476,
+      "tris": 2445,
       "sizeM": [
         16,
         7.3,
@@ -496,7 +496,7 @@
         ]
       },
       "previousSha256": "fd4d03e849f3",
-      "sourceChangeNote": "Rebuilt in tools/art/aftermath/build.mjs with one shared, distressed PBR surface. Original frame, envelope and salvage sockets."
+      "sourceChangeNote": "Shared distressed plate, alloy, dent and lamp maps. Trimmed only faces sealed inside opaque beams. Original frame, envelope and salvage sockets."
     },
     {
       "id": "deb_corvette_armor_belt",
@@ -857,10 +857,10 @@
       "was": "An ore barge drive block and radiator farm, cut off the hull.",
       "reads": "Bells + fins — the silhouette of \"engine\" at debris scale.",
       "file": "assets/incubator/wreck_aftermath_pack/source/aft_engine_section.glb",
-      "sha256": "44c94df60bc9e7944fae6c2b41065a7a431a9390ef37c42f616b5b1d1473e177",
-      "bytes": 1482020,
+      "sha256": "d9873b717f26a00f2633dfe383027124e86897c529f9ac9409b4dff75a57b390",
+      "bytes": 1472980,
       "generator": "glTF-Transform v4.5.0",
-      "tris": 2576,
+      "tris": 2485,
       "sizeM": [
         19.19,
         25,
@@ -895,7 +895,7 @@
         ]
       },
       "previousSha256": "e4eae28d9a66",
-      "sourceChangeNote": "Rebuilt in tools/art/aftermath/build.mjs with one shared, distressed PBR surface. Original frame, envelope and salvage sockets."
+      "sourceChangeNote": "Shared distressed plate, alloy, dent and lamp maps. Trimmed only faces sealed inside opaque beams. Original frame, envelope and salvage sockets."
     },
     {
       "id": "aft_weapon_spar",
@@ -905,10 +905,10 @@
       "was": "A corvette turret still bolted to a snapped mounting spar.",
       "reads": "A gun that came off with a piece of the ship — the break reads two ways at once.",
       "file": "assets/incubator/wreck_aftermath_pack/source/aft_weapon_spar.glb",
-      "sha256": "bbeb7395a8bf131598db253a0c0d9038a0c40c85f472ee422282073534dd3763",
-      "bytes": 1454164,
+      "sha256": "5d94df39f0e78e7ecfb17f560db912b11740b0592fc3abe5d48a938bc09a1eb2",
+      "bytes": 1442276,
       "generator": "glTF-Transform v4.5.0",
-      "tris": 2304,
+      "tris": 2187,
       "sizeM": [
         28,
         5.33,
@@ -942,7 +942,7 @@
         ]
       },
       "previousSha256": "0d023332fca8",
-      "sourceChangeNote": "Rebuilt in tools/art/aftermath/build.mjs with one shared, distressed PBR surface. Original frame, envelope and salvage sockets."
+      "sourceChangeNote": "Shared distressed plate, alloy, dent and lamp maps. Trimmed only faces sealed inside opaque beams. Original frame, envelope and salvage sockets."
     },
     {
       "id": "aft_cargo_module",
@@ -952,10 +952,10 @@
       "was": "One hopper section of an ore barge, ore still in the well.",
       "reads": "A hold with its cargo — salvage crews read this as \"worth boarding\".",
       "file": "assets/incubator/wreck_aftermath_pack/source/aft_cargo_module.glb",
-      "sha256": "18c65ae6071436678609f21b84aff543615ba7af18fe81cc288c1bbe6598b514",
-      "bytes": 1578124,
+      "sha256": "9d610b3c44aab125983d6a85fe52268b39b99dc5711321aca72c45a9520e5dc1",
+      "bytes": 1557876,
       "generator": "glTF-Transform v4.5.0",
-      "tris": 2860,
+      "tris": 2693,
       "sizeM": [
         11.08,
         14.96,
@@ -989,7 +989,7 @@
         ]
       },
       "previousSha256": "f672111a10ee",
-      "sourceChangeNote": "Rebuilt in tools/art/aftermath/build.mjs with one shared, distressed PBR surface. Original frame, envelope and salvage sockets."
+      "sourceChangeNote": "Shared distressed plate, alloy, dent and lamp maps. Trimmed only faces sealed inside opaque beams. Original frame, envelope and salvage sockets."
     },
     {
       "id": "aft_cockpit_section",
@@ -999,10 +999,10 @@
       "was": "The command tower of an ore barge, torn off at its deck.",
       "reads": "Bridge glazing and dead flood lamps on a broken footing — the room the crew watched it happen from.",
       "file": "assets/incubator/wreck_aftermath_pack/source/aft_cockpit_section.glb",
-      "sha256": "6a1e3613e8bfb9fff66fec007bfc23f47ec1763e294dd404258dd5e3605d6c5c",
-      "bytes": 1498792,
+      "sha256": "07630c82917a171ca30ae849482706d8b3e5b6fa07110b69a8e7034ebccde9ff",
+      "bytes": 1467456,
       "generator": "glTF-Transform v4.5.0",
-      "tris": 2740,
+      "tris": 2430,
       "sizeM": [
         12.5,
         15.63,
@@ -1037,7 +1037,7 @@
         ]
       },
       "previousSha256": "36e6110750df",
-      "sourceChangeNote": "Rebuilt in tools/art/aftermath/build.mjs with one shared, distressed PBR surface. Original frame, envelope and salvage sockets."
+      "sourceChangeNote": "Shared distressed plate, alloy, dent and lamp maps. Trimmed only faces sealed inside opaque beams. Original frame, envelope and salvage sockets."
     },
     {
       "id": "aft_radiator_panel",
@@ -1047,10 +1047,10 @@
       "was": "A radiator fin array off the ore barge stern.",
       "reads": "A comb of dark fins — reads as cooling surface from any angle.",
       "file": "assets/incubator/wreck_aftermath_pack/source/aft_radiator_panel.glb",
-      "sha256": "5ff8a3bedd14938bc10e562061d804273022fbaa9257d872448dec00e8e62a30",
-      "bytes": 331840,
+      "sha256": "5d75ab4720b6608b0c508c9c7d75db3ff1100edd689dd267b680b78bc47a1293",
+      "bytes": 1341768,
       "generator": "Khronos glTF Blender I/O v5.1.20",
-      "tris": 2376,
+      "tris": 1201,
       "sizeM": [
         24,
         4.46,
@@ -1082,7 +1082,8 @@
           4.46,
           1.14
         ]
-      }
+      },
+      "sourceChangeNote": "Shed radiator with broken fin bank, salvage flange and exposed feed tubes. Original frame, envelope and salvage sockets."
     },
     {
       "id": "aft_pressure_tank",

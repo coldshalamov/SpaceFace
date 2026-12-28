@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "a5c6a7ad9b149e49221f89e39c3c9b4e03d2027014ba218a4b66cce8cc8e7f99",
+  "contentHash": "acbd8260bd6fdfe1ab14d194d80426db49ce00cd26575f9f3aa96b38576af697",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -148,7 +148,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ab8600629e7d7270084054e411898dc7b9af2f54134a82a58ce08db177f64af7",
+      "geometryHash": "7ed60ac42c3e6c9509297e8b61004d76aaf6d847b6747a3f7f833bb1bbcf23b2",
       "id": "sf.render.fin-wedge.node.wedge-main.primitive.0",
       "indexCount": 1332,
       "indexed": true,
@@ -1079,7 +1079,7 @@
     }
   },
   "render": {
-    "bytes": 688072,
+    "bytes": 688064,
     "resources": [
       {
         "bytes": 5381,
@@ -1088,7 +1088,7 @@
         "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
       }
     ],
-    "sha256": "f922c7c41cfc184b1418cc9bf296d19a41e7fcbd7021bb526cf337ccb9175d99",
+    "sha256": "de814e33d02aef64d6a76ea9bd4eef03e666cef84eda4f402ce91749836991d4",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1352,7 +1352,7 @@
     "slot": "fin",
     "url": "assets/ships/release/parts/fins/fin_wedge.glb"
   },
-  "runtimeHash": "d94faf2266cbc85d9e9e90ff2a84825eebb2f40262d858e264d0c49efa6b0c8f",
+  "runtimeHash": "441397a7b4499188433b278cc6a4cc523aba293c33596d76d529a594f52afc27",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

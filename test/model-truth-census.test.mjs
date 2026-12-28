@@ -74,7 +74,10 @@ for (const [id, reference, reach] of [['ship_mule', 18, 16.365483], ['ship_wasp'
   if (hull?.gameplay?.entityRadius !== reference || hull?.shell?.silhouetteRadius !== reach
       || !hull?.proposedSkin?.adopted) fail(`${id} lost its flight-plane reference`);
 }
-for (const [id, count] of [['place_gate_jump_ring', 4], ['ast_common_rock', 20]]) {
+for (const [id, count] of [
+  ['place_gate_jump_ring', 4], ['ast_common_rock', 20], ['place_nyx_false_gate', 22],
+  ['place_aftermath_aft_radiator_panel', 10], ['place_landmark_wreck_cathedral', 22],
+]) {
   const row = byId.get(id);
   if (!row?.proposedSkin?.adopted || row?.proposedSkin?.primitives?.length !== count
       || row?.collider?.visibleOutline?.length !== 24 || row?.collider?.outline?.length !== 24

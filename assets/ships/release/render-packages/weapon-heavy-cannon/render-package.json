@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "4706fbf34302c8a6a334cb052b653cee95d1693d5831c2c4c02ecf0e2fdc450d",
+  "contentHash": "ce95c073b6ec07af3ee0a282a771f13ecdf0ae2735e614db4a132aabe2b0992e",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -70,7 +70,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9916f74ab5a84277a642667df92257a8308833d8de32ddf5a568dc666cc6b186",
+      "geometryHash": "054f798f7f893241b20f7a1447501be6fd4a9179ec73a9e538462111b23a4b45",
       "id": "sf.render.weapon-heavy-cannon.node.heavy-muzzle-glow.primitive.0",
       "indexCount": 216,
       "indexed": true,
@@ -195,7 +195,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b6a69fa0f8b8c5d3c09f820cc9db496ea922e07c1db4f7da333b56f9fbc44c2d",
+      "geometryHash": "dc4292d0831ae489f37d4fd5df186c75a4702852009b2d37f0c55d21a77d4b53",
       "id": "sf.render.weapon-heavy-cannon.node.weapon-heavy-cannon-material-mechanical-merged.primitive.0",
       "indexCount": 2736,
       "indexed": true,
@@ -1565,7 +1565,7 @@
     }
   },
   "render": {
-    "bytes": 70404,
+    "bytes": 71636,
     "resources": [
       {
         "bytes": 40386,
@@ -1646,7 +1646,7 @@
         "uri": "../_shared/images/fd59cd2066802b5411ae722f5b6992168175ffae9b06ebdbb360cd035a0ae28b.ktx2"
       }
     ],
-    "sha256": "e551d878d7461f58f59e4316d66804fcdbb02b16d67c1a99750e01bce3d45c14",
+    "sha256": "a970c9abcbaf9160a637384b28e60f6ab7213b26a682b0aec8a6f20562224131",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1964,7 +1964,7 @@
     "slot": "weapon",
     "url": "assets/ships/release/parts/weapons/weapon_heavy_cannon.glb"
   },
-  "runtimeHash": "0d1a329ef32b38cdd53aea78544f974b12ec42b18df90d9bfcf11253a4eb7fbd",
+  "runtimeHash": "e5904ab46a0d19af0d7e79349de33618bb3f2534f6b0b799996c240878e0e726",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

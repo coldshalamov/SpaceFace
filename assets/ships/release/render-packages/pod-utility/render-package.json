@@ -6,108 +6,108 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "ee14c8ccae48ade5cb8646544476c9a008866d19cee54fd147be39e8be0278f4",
+  "contentHash": "442ec38f26f4189f30207ae7ead66bbc485c3552ff78b3be94709f112c84ec84",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          3.725017500974386,
-          1.1799938607707752,
-          0.8100000023841858
+          3.709973451855978,
+          1.1550175112738914,
+          0.8299999833106995
         ],
         "min": [
-          3.374982403658182,
-          1.020006067703651,
-          -0.8100000023841858
+          3.530026557680765,
+          1.0449824172005349,
+          -0.8299999833106995
         ]
       },
       "drawMode": 4,
-      "geometryHash": "32e81da1e25648273ca1266b7e46bc61710106147371de871391cb4eec22e864",
+      "geometryHash": "dc326b6b683a4a05d85981c23c56d616a831076601534fe0bbbc503ae8e6e701",
       "id": "sf.render.pod-utility.mesh.pod-utility-material-accent-merged.primitive.0",
-      "indexCount": 432,
+      "indexCount": 108,
       "indexed": true,
       "materialHash": "26ac8e79234691141b934c6ced6b37752f56635f18eac9b324d16107985edd6e",
       "materialPipelineKey": "opaque",
       "meshName": "pod_utility_Material_Accent_Merged",
       "nodeId": "sf.render.pod-utility.mesh.pod-utility-material-accent-merged",
       "primitiveIndex": 0,
-      "vertexCount": 198
+      "vertexCount": 72
     },
     {
       "bounds": {
         "max": [
-          3.6011931896209717,
-          1.6600318311677227,
-          0.6998970222494245
+          3.690000057220459,
+          1.630104827403633,
+          1.035028856041543
         ],
         "min": [
-          -0.3011930584907532,
-          1.4999681354536762,
-          -1.1685846161863447
+          0,
+          0.48989514756241626,
+          -1.035028856041543
         ]
       },
       "drawMode": 4,
-      "geometryHash": "734b28783bc643637f217b6dfddb79218cd5cded7753d5f3bd6923e6587def64",
+      "geometryHash": "5a5491917d40f80c89fbc222b9fa79cb056a1ff3dcce92a82df7931d483c9392",
       "id": "sf.render.pod-utility.mesh.pod-utility-material-mechanical-merged.primitive.0",
-      "indexCount": 6324,
+      "indexCount": 1536,
       "indexed": true,
-      "materialHash": "dfba3bc2bac7c33bf0a6c6062c959f9a1bc35f83b27532fefdf4a47e52fe693a",
+      "materialHash": "a8d2fef8dd9d18b7d012e1191a046b0930095956354e198f5c542cb01f2fb8bf",
       "materialPipelineKey": "opaque",
       "meshName": "pod_utility_Material_Mechanical_Merged",
       "nodeId": "sf.render.pod-utility.mesh.pod-utility-material-mechanical-merged",
       "primitiveIndex": 0,
-      "vertexCount": 1506
+      "vertexCount": 578
     },
     {
       "bounds": {
         "max": [
-          2.8899155161431485,
-          1.6550669887660479,
-          1.340000033378601
+          2.8149922174279167,
+          1.3800158431820537,
+          0.4399999976158142
         ],
         "min": [
-          2.510084579224283,
-          -0.09506703108534564,
-          -1.340000033378601
+          2.6850077825720833,
+          1.2999841043658589,
+          -0.4399999976158142
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6a851f409c1cc9d4e5c3ad639d1aa4e5aecceb052df3bebd7bbda3ca31451130",
+      "geometryHash": "4887c4538605b7c305480c28e1d40bb696a043da67092750effd1075072e5183",
       "id": "sf.render.pod-utility.mesh.utility-band.primitive.0",
-      "indexCount": 324,
+      "indexCount": 36,
       "indexed": true,
       "materialHash": "26ac8e79234691141b934c6ced6b37752f56635f18eac9b324d16107985edd6e",
       "materialPipelineKey": "opaque",
       "meshName": "Utility_Band",
       "nodeId": "sf.render.pod-utility.mesh.utility-band",
       "primitiveIndex": 0,
-      "vertexCount": 104
+      "vertexCount": 24
     },
     {
       "bounds": {
         "max": [
           3.75,
-          1.5498931697320892,
-          1.2501174749721085
+          1.6600688831234303,
+          1.3400982467787752
         ],
         "min": [
           -0.44999992847442627,
-          -0.049893173457379425,
-          -1.2501174749721085
+          -0.09506887805703546,
+          -1.3400982467787752
         ]
       },
       "drawMode": 4,
-      "geometryHash": "adddea74db04652537decb8412af2a8aeebb4615d248ea5d02ffaf20c9bd3de2",
+      "geometryHash": "41b3b2cc7af017e03c0f50ad893ca28bd311913fe9ba5eb33e5633b3360cf01e",
       "id": "sf.render.pod-utility.mesh.utility-shell.primitive.0",
-      "indexCount": 576,
+      "indexCount": 5028,
       "indexed": true,
-      "materialHash": "41756d73679628e0615d3e4a5a0fdd85a6224b6596ad6a46127cb477812260cf",
+      "materialHash": "eefdd1fd3c4e72a3325fa0b493a8611d0b1acebe3d9da74b72a9bcefd6a2830a",
       "materialPipelineKey": "opaque",
       "meshName": "Utility_Shell",
       "nodeId": "sf.render.pod-utility.mesh.utility-shell",
       "primitiveIndex": 0,
-      "vertexCount": 166
+      "vertexCount": 2470
     }
   ],
   "hlods": [],
@@ -122,8 +122,34 @@
       "textures": []
     },
     {
-      "hash": "41756d73679628e0615d3e4a5a0fdd85a6224b6596ad6a46127cb477812260cf",
-      "id": "material:41756d73679628e0615d3e4a",
+      "hash": "a8d2fef8dd9d18b7d012e1191a046b0930095956354e198f5c542cb01f2fb8bf",
+      "id": "material:a8d2fef8dd9d18b7d012e119",
+      "name": "Material_Mechanical",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_machinery_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "eefdd1fd3c4e72a3325fa0b493a8611d0b1acebe3d9da74b72a9bcefd6a2830a",
+      "id": "material:eefdd1fd3c4e72a3325fa0b4",
       "name": "Material_Hull",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -152,51 +178,25 @@
           "uri": null
         }
       ]
-    },
-    {
-      "hash": "dfba3bc2bac7c33bf0a6c6062c959f9a1bc35f83b27532fefdf4a47e52fe693a",
-      "id": "material:dfba3bc2bac7c33bf0a6c606",
-      "name": "Material_Mechanical",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_machinery_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_normal",
-          "slot": "normal",
-          "uri": null
-        }
-      ]
     }
   ],
   "nodes": [
     {
       "id": "sf.render.pod-utility.mesh.pod-utility-material-accent-merged",
       "localTransform": [
-        0.8100000023841858,
+        0.8299999833106995,
         0,
         0,
         0,
         0,
-        0.8100000023841858,
+        0.8299999833106995,
         0,
         0,
         0,
         0,
-        0.8100000023841858,
+        0.8299999833106995,
         0,
-        3.549999952316284,
+        3.6200000047683716,
         1.0999999642372131,
         0,
         1
@@ -212,19 +212,19 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.pod-utility.body",
       "worldTransform": [
-        0.8100000023841858,
+        0.8299999833106995,
         0,
         0,
         0,
         0,
-        0.8100000023841858,
+        0.8299999833106995,
         0,
         0,
         0,
         0,
-        0.8100000023841858,
+        0.8299999833106995,
         0,
-        3.549999952316284,
+        3.6200000047683716,
         1.0999999642372131,
         0,
         1
@@ -233,21 +233,21 @@
     {
       "id": "sf.render.pod-utility.mesh.pod-utility-material-mechanical-merged",
       "localTransform": [
-        1.9511931240558624,
+        1.8450000286102295,
         0,
         0,
         0,
         0,
-        1.9511931240558624,
+        1.8450000286102295,
         0,
         0,
         0,
         0,
-        1.9511931240558624,
+        1.8450000286102295,
         0,
-        1.6500000655651093,
-        1.5799999833106995,
-        -0.23434379696846008,
+        1.8450000286102295,
+        1.0599999874830246,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -261,41 +261,41 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.pod-utility.body",
       "worldTransform": [
-        1.9511931240558624,
+        1.8450000286102295,
         0,
         0,
         0,
         0,
-        1.9511931240558624,
+        1.8450000286102295,
         0,
         0,
         0,
         0,
-        1.9511931240558624,
+        1.8450000286102295,
         0,
-        1.6500000655651093,
-        1.5799999833106995,
-        -0.23434379696846008,
+        1.8450000286102295,
+        1.0599999874830246,
+        0,
         1
       ]
     },
     {
       "id": "sf.render.pod-utility.mesh.utility-band",
       "localTransform": [
-        1.340000033378601,
+        0.4399999976158142,
         0,
         0,
         0,
         0,
-        1.340000033378601,
+        0.4399999976158142,
         0,
         0,
         0,
         0,
-        1.340000033378601,
+        0.4399999976158142,
         0,
-        2.700000047683716,
-        0.7799999788403511,
+        2.75,
+        1.3399999737739563,
         0,
         1
       ],
@@ -310,20 +310,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.pod-utility.body",
       "worldTransform": [
-        1.340000033378601,
+        0.4399999976158142,
         0,
         0,
         0,
         0,
-        1.340000033378601,
+        0.4399999976158142,
         0,
         0,
         0,
         0,
-        1.340000033378601,
+        0.4399999976158142,
         0,
-        2.700000047683716,
-        0.7799999788403511,
+        2.75,
+        1.3399999737739563,
         0,
         1
       ]
@@ -344,7 +344,7 @@
         2.099999964237213,
         0,
         1.6500000357627869,
-        0.7499999981373549,
+        0.7825000025331974,
         0,
         1
       ],
@@ -372,7 +372,7 @@
         2.099999964237213,
         0,
         1.6500000357627869,
-        0.7499999981373549,
+        0.7825000025331974,
         0,
         1
       ]
@@ -431,18 +431,18 @@
       "sha256": "65c61126a1431906582f9d12890bfc50cd206da9420a1122393d2964f8c63a0b"
     },
     "sourceGlb": {
-      "bytes": 321000,
-      "sha256": "0ae58425704ba6b4fc49af557215a306a7402620fcb3775a706e193bd73d9fbd",
+      "bytes": 332380,
+      "sha256": "42089f5c2157878e212932e42f1784c506cf85424dbdbef309cd24d4e047ffa9",
       "uri": "pod_utility.glb"
     },
     "sourceManifest": {
       "bytes": 5078,
-      "sha256": "ff15bea6a218ebb3fd8e9530477621060da2465cfce92c3993842b14b97c6bb6",
+      "sha256": "7ce2bad42d28b36c66199ecf52488fa9582411e5df0dfd892db08fae5beb0c29",
       "uri": "assets/ships/render-packages/inputs/pod-utility.json"
     }
   },
   "render": {
-    "bytes": 243968,
+    "bytes": 257408,
     "resources": [
       {
         "bytes": 5381,
@@ -463,30 +463,30 @@
         "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
       }
     ],
-    "sha256": "e2c5a074dcc9c6bac1d16c681898b82e2b719122bbdfbf6c2dc3ca181d276863",
+    "sha256": "6cfdc4c54b640de9b3f097dd7abe6e429f90fb4650910ad97000d98a8807b109",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         1.6500000357627869,
-        0.7824824000411885,
+        0.7825000025331974,
         0
       ],
       "max": [
         3.75,
-        1.6600318311677227,
-        1.340000033378601
+        1.6600688831234303,
+        1.3400982467787752
       ],
       "min": [
         -0.44999992847442627,
-        -0.09506703108534564,
-        -1.340000033378601
+        -0.09506887805703546,
+        -1.3400982467787752
       ],
       "size": [
         4.199999928474426,
-        1.7550988622530683,
-        2.680000066757202
+        1.7551377611804657,
+        2.6801964935575504
       ]
     },
     "hidden": [],
@@ -593,19 +593,19 @@
       {
         "canopy": false,
         "matrix": [
-          0.8100000023841858,
+          0.8299999833106995,
           0,
           0,
           0,
           0,
-          0.8100000023841858,
+          0.8299999833106995,
           0,
           0,
           0,
           0,
-          0.8100000023841858,
+          0.8299999833106995,
           0,
-          3.549999952316284,
+          3.6200000047683716,
           1.0999999642372131,
           0,
           1
@@ -619,21 +619,21 @@
       {
         "canopy": false,
         "matrix": [
-          1.9511931240558624,
+          1.8450000286102295,
           0,
           0,
           0,
           0,
-          1.9511931240558624,
+          1.8450000286102295,
           0,
           0,
           0,
           0,
-          1.9511931240558624,
+          1.8450000286102295,
           0,
-          1.6500000655651093,
-          1.5799999833106995,
-          -0.23434379696846008,
+          1.8450000286102295,
+          1.0599999874830246,
+          0,
           1
         ],
         "name": "pod_utility_Material_Mechanical_Merged",
@@ -645,20 +645,20 @@
       {
         "canopy": false,
         "matrix": [
-          1.340000033378601,
+          0.4399999976158142,
           0,
           0,
           0,
           0,
-          1.340000033378601,
+          0.4399999976158142,
           0,
           0,
           0,
           0,
-          1.340000033378601,
+          0.4399999976158142,
           0,
-          2.700000047683716,
-          0.7799999788403511,
+          2.75,
+          1.3399999737739563,
           0,
           1
         ],
@@ -684,7 +684,7 @@
           2.099999964237213,
           0,
           1.6500000357627869,
-          0.7499999981373549,
+          0.7825000025331974,
           0,
           1
         ],
@@ -699,20 +699,20 @@
     "slot": "pod",
     "url": "assets/ships/release/parts/pods/pod_utility.glb"
   },
-  "runtimeHash": "56876b4c50e95c2936ae741ac1c846ce5de777a6ee49cc0293110a7fdd36b830",
+  "runtimeHash": "1eae7556e7290b0e71e7c2091b528cc25e33db936fc5fa321e1aabd595126ed9",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           3.75,
-          1.6600318311677227,
-          1.340000033378601
+          1.6600688831234303,
+          1.3400982467787752
         ],
         "min": [
           -0.44999992847442627,
-          -0.09506703108534564,
-          -1.340000033378601
+          -0.09506887805703546,
+          -1.3400982467787752
         ]
       },
       "id": "sf.render.pod-utility.body",

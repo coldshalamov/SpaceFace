@@ -31,8 +31,8 @@
     "metadataUrl": "assets/ships/release/render-packages/aftermath-wreck-corvette-turret/render-package.json",
     "outputDir": "assets/ships/release/render-packages/aftermath-wreck-corvette-turret",
     "releaseAssetId": "place_aftermath_wreck_corvette_turret",
-    "releaseBytes": 311296,
-    "releaseSha256": "f4bf612607a84eddfdbf9677000af39670dbaf6f8703cc8e3587f78b192be271",
+    "releaseBytes": 310688,
+    "releaseSha256": "7198361fa6561eea160c708678bfb3dadc295b407dab1b39380e605cef1311bc",
     "runtimeAssetId": "place_aftermath_wreck_corvette_turret",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -51,11 +51,11 @@
     "ktx2Textures": 4,
     "meshoptBufferViews": 5,
     "release": "assets/ships/release/parts/places/place_aftermath_wreck_corvette_turret.glb",
-    "releaseBytes": 311296,
-    "releaseSha256": "f4bf612607a84eddfdbf9677000af39670dbaf6f8703cc8e3587f78b192be271",
+    "releaseBytes": 310688,
+    "releaseSha256": "7198361fa6561eea160c708678bfb3dadc295b407dab1b39380e605cef1311bc",
     "source": "assets/incubator/wreck_aftermath_pack/source/wreck_corvette_turret.glb",
-    "sourceBytes": 1471756,
-    "sourceSha256": "04303b3582229364640ed6c74c908a3f887e7c29cd77e012b7fa12f2bec155f1",
+    "sourceBytes": 1468740,
+    "sourceSha256": "7646e89028dff2cc0a2abd131ac7260a6248e0e9b7b0bb1698292b85031d647b",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -127,8 +127,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 311296,
-    "sha256": "f4bf612607a84eddfdbf9677000af39670dbaf6f8703cc8e3587f78b192be271",
+    "bytes": 310688,
+    "sha256": "7198361fa6561eea160c708678bfb3dadc295b407dab1b39380e605cef1311bc",
     "uri": "assets/ships/release/parts/places/place_aftermath_wreck_corvette_turret.glb"
   }
 }

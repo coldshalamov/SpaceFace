@@ -30,8 +30,8 @@
     "metadataUrl": "assets/ships/release/render-packages/pod-utility/render-package.json",
     "outputDir": "assets/ships/release/render-packages/pod-utility",
     "releaseAssetId": "pod_utility",
-    "releaseBytes": 321000,
-    "releaseSha256": "0ae58425704ba6b4fc49af557215a306a7402620fcb3775a706e193bd73d9fbd",
+    "releaseBytes": 332380,
+    "releaseSha256": "42089f5c2157878e212932e42f1784c506cf85424dbdbef309cd24d4e047ffa9",
     "rootNode": "pod_utility",
     "runtimeAssetId": "SF_POD_UTILITY",
     "sharedKtx2Hashes": [
@@ -47,13 +47,13 @@
     "id": "pod_utility",
     "kind": "part:pods",
     "ktx2Textures": 6,
-    "meshoptBufferViews": 16,
+    "meshoptBufferViews": 19,
     "release": "assets/ships/release/parts/pods/pod_utility.glb",
-    "releaseBytes": 321000,
-    "releaseSha256": "0ae58425704ba6b4fc49af557215a306a7402620fcb3775a706e193bd73d9fbd",
+    "releaseBytes": 332380,
+    "releaseSha256": "42089f5c2157878e212932e42f1784c506cf85424dbdbef309cd24d4e047ffa9",
     "source": "assets/ships/parts/pods/pod_utility.glb",
-    "sourceBytes": 362368,
-    "sourceSha256": "6b25ef6f555e63d97200b16b27fa4f08442ff44d2a172d592a3b91b00bf45f8a",
+    "sourceBytes": 439832,
+    "sourceSha256": "540b130d94ac22cf3a0561132b78cad062e6e5a632cb8196f395d349db81a390",
     "textures": 6
   },
   "runtime": {
@@ -137,8 +137,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 321000,
-    "sha256": "0ae58425704ba6b4fc49af557215a306a7402620fcb3775a706e193bd73d9fbd",
+    "bytes": 332380,
+    "sha256": "42089f5c2157878e212932e42f1784c506cf85424dbdbef309cd24d4e047ffa9",
     "uri": "assets/ships/release/parts/pods/pod_utility.glb"
   }
 }

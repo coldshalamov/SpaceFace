@@ -28,8 +28,8 @@
     "metadataUrl": "assets/ships/release/render-packages/nyx-false-gate/render-package.json",
     "outputDir": "assets/ships/release/render-packages/nyx-false-gate",
     "releaseAssetId": "place_nyx_false_gate",
-    "releaseBytes": 223056,
-    "releaseSha256": "63fc8a9e98b85050c30c925a2c73112f8dcced22723e61cb733f2aad99083707",
+    "releaseBytes": 265252,
+    "releaseSha256": "cd22fc8ef217d1329815de7524493a9ea5530e0bc80bbf34c6850568674fa662",
     "rootNode": "place_nyx_false_gate",
     "runtimeAssetId": "place_nyx_false_gate",
     "sharedKtx2Hashes": [
@@ -43,13 +43,13 @@
     "id": "place_nyx_false_gate",
     "kind": "part:places",
     "ktx2Textures": 2,
-    "meshoptBufferViews": 6,
+    "meshoptBufferViews": 8,
     "release": "assets/ships/release/parts/places/place_nyx_false_gate.glb",
-    "releaseBytes": 223056,
-    "releaseSha256": "63fc8a9e98b85050c30c925a2c73112f8dcced22723e61cb733f2aad99083707",
+    "releaseBytes": 265252,
+    "releaseSha256": "cd22fc8ef217d1329815de7524493a9ea5530e0bc80bbf34c6850568674fa662",
     "source": "assets/ships/parts/places/place_nyx_false_gate.glb",
-    "sourceBytes": 429500,
-    "sourceSha256": "b8149ff166e11523a64233d9c902b1878f56f820853925258291d207ad21d32a",
+    "sourceBytes": 545696,
+    "sourceSha256": "ed59cdd8ce4cc431a55c59bb164e5d935996e3ca769e9dbd79b38bb45c529739",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -122,8 +122,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 223056,
-    "sha256": "63fc8a9e98b85050c30c925a2c73112f8dcced22723e61cb733f2aad99083707",
+    "bytes": 265252,
+    "sha256": "cd22fc8ef217d1329815de7524493a9ea5530e0bc80bbf34c6850568674fa662",
     "uri": "assets/ships/release/parts/places/place_nyx_false_gate.glb"
   }
 }

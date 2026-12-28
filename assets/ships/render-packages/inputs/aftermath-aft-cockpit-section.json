@@ -31,8 +31,8 @@
     "metadataUrl": "assets/ships/release/render-packages/aftermath-aft-cockpit-section/render-package.json",
     "outputDir": "assets/ships/release/render-packages/aftermath-aft-cockpit-section",
     "releaseAssetId": "place_aftermath_aft_cockpit_section",
-    "releaseBytes": 319932,
-    "releaseSha256": "1ed04bcd7aabc138dd7cb5f32493fae35b13869bdbbb3e943843cdce28ca7d39",
+    "releaseBytes": 313192,
+    "releaseSha256": "dcdb859312b9870c5795fbbf7c38835112d751eae5c8a798a6e2ee758cdfb330",
     "runtimeAssetId": "place_aftermath_aft_cockpit_section",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -51,11 +51,11 @@
     "ktx2Textures": 4,
     "meshoptBufferViews": 5,
     "release": "assets/ships/release/parts/places/place_aftermath_aft_cockpit_section.glb",
-    "releaseBytes": 319932,
-    "releaseSha256": "1ed04bcd7aabc138dd7cb5f32493fae35b13869bdbbb3e943843cdce28ca7d39",
+    "releaseBytes": 313192,
+    "releaseSha256": "dcdb859312b9870c5795fbbf7c38835112d751eae5c8a798a6e2ee758cdfb330",
     "source": "assets/incubator/wreck_aftermath_pack/source/aft_cockpit_section.glb",
-    "sourceBytes": 1498792,
-    "sourceSha256": "6a1e3613e8bfb9fff66fec007bfc23f47ec1763e294dd404258dd5e3605d6c5c",
+    "sourceBytes": 1467456,
+    "sourceSha256": "07630c82917a171ca30ae849482706d8b3e5b6fa07110b69a8e7034ebccde9ff",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -145,8 +145,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 319932,
-    "sha256": "1ed04bcd7aabc138dd7cb5f32493fae35b13869bdbbb3e943843cdce28ca7d39",
+    "bytes": 313192,
+    "sha256": "dcdb859312b9870c5795fbbf7c38835112d751eae5c8a798a6e2ee758cdfb330",
     "uri": "assets/ships/release/parts/places/place_aftermath_aft_cockpit_section.glb"
   }
 }

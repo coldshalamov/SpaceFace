@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "0cd2d0da25659192eff31b49f90ae36e6aefdbb12db0a7011b5c2466e26d5fb9",
+  "contentHash": "af6e6f7d33d92b2759d8c20cd13ab29239ee307007201c452144cbfd0799ed12",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -70,16 +70,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "16dc4f5d93e39df1e253a7df49856469c9b20dcea4578b66333653f64b8a3363",
+      "geometryHash": "b1fe5319368cc4d0fb83682e3ed0c4593b021c2e6de2ea6557da3476d8d3db63",
       "id": "sf.render.aftermath-aft-weapon-spar.node.aft-weapon-spar-rupture.primitive.0",
-      "indexCount": 6912,
+      "indexCount": 6561,
       "indexed": true,
       "materialHash": "5a23537c59c742aaab2091f1ea14a82075122af4bf66850981939c9fc4bbe9da",
       "materialPipelineKey": "flight-static:opaque:lodalways",
       "meshName": "Section_13",
       "nodeId": "sf.render.aftermath-aft-weapon-spar.node.aft-weapon-spar-rupture",
       "primitiveIndex": 0,
-      "vertexCount": 4608
+      "vertexCount": 4375
     }
   ],
   "hlods": [],
@@ -278,18 +278,18 @@
       "sha256": "93cb6f0ca7a73099b17667079890290962182ec56c04c61c1c7120c63a2a0e0b"
     },
     "sourceGlb": {
-      "bytes": 306200,
-      "sha256": "21a13758c7a3821aeaba16479b7f1696a2c3c5518112e4cc5fa72725b85b79ce",
+      "bytes": 303612,
+      "sha256": "f5ecb957e5ce650fb27cd8eab4cc6bb6b4110cc3b3819bb08756f384d9e0b551",
       "uri": "place_aftermath_aft_weapon_spar.glb"
     },
     "sourceManifest": {
       "bytes": 5338,
-      "sha256": "4a58b197ff8cc37c79af446f68919b487536147b78caff01d4f3ecdb422be921",
+      "sha256": "142fe695e3b5e282d49a7e2333831de753283ab8968fa7c6838758bb95f4c3f8",
       "uri": "assets/ships/render-packages/inputs/aftermath-aft-weapon-spar.json"
     }
   },
   "render": {
-    "bytes": 55016,
+    "bytes": 52424,
     "resources": [
       {
         "bytes": 99614,
@@ -316,7 +316,7 @@
         "uri": "../_shared/images/e0696f5e101ba58c23f7e5d5fbf4fcb9b267103f148d390b0f836e9a123c6e41.ktx2"
       }
     ],
-    "sha256": "4a7520106d903a7dd7ed6d5234ccb933f0e4b2367151666cfdbc7bc91ade483f",
+    "sha256": "5ea5af816bc721c32c1684c11fab8705aa04763e2b2837f10b6694eb97fef03f",
     "uri": "render.glb"
   },
   "runtime": {
@@ -428,7 +428,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_aft_weapon_spar.glb"
   },
-  "runtimeHash": "df4b76b8269676b74b670f970637ccea1159108cd18c6e7dc103804a15b92e17",
+  "runtimeHash": "330de6e2ec5c5aef8cebb2d884e32a9e9d0b1c57cd0034675a73b14e4d732399",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

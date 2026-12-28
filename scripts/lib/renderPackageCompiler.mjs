@@ -22,6 +22,7 @@ import { bakePlacePanels, refitPlacePanels } from './refitPlacePanels.mjs';
 import { RELEASE_MESHOPT_OPTIONS } from './releaseMeshoptProfile.mjs';
 import { releasePlaceGeometryCompression } from './releaseStrictClearancePrecision.mjs';
 import { SINGLE_SIDE_REPORT_SCHEMA, singleSideWatertightOpaque } from './singleSideWatertightOpaque.mjs';
+import { repairPartWinding, needsPartWindingRepair } from './repairPartWinding.mjs';
 import { compactUniformNormalTextures } from './compactUniformNormal.mjs';
 import { compactUniformOrmTextures } from './compactUniformOrm.mjs';
 import { compactUniformWhiteAlbedoTextures } from './compactUniformWhiteAlbedo.mjs';
@@ -216,12 +217,15 @@ export async function compileRenderPackage(options = {}) {
     dynamicMeshCarriers.set(node, { marker, mesh: node.getMesh() });
     node.addChild(marker);
   }
-  // A render package is a *render* artifact: it may narrow a material to what the geometry can
-  // actually show. Double-sided opaque materials over watertight shells rasterise every triangle's
-  // back face for a face the camera can never reach, and compile their own DOUBLESIDED program.
-  // The rule only fires on a closed shell, so open wreck shells, plates, decals and thin surfaces
-  // keep the authored setting and the picture is unchanged.
-  const singleSide = singleSideWatertightOpaque()(document);
+  // Establish the same shared corners as the original build before correcting
+  // the shading frame. Repairing split corners first would inflate the vertex
+  // count at almost every cylinder cap. Unrelated assets retain their pipeline.
+  const repairWinding = needsPartWindingRepair(options.sourceAssetId);
+  if (repairWinding) {
+    await document.transform(weld({ overwrite: true }));
+    repairPartWinding(document, options.sourceAssetId);
+  }
+  const singleSide = singleSideWatertightOpaque({ sourceAssetId: options.sourceAssetId })(document);
   if (singleSide.flipped.length) {
     document.getRoot().setExtras({
       ...(document.getRoot().getExtras() || {}),
@@ -257,7 +261,7 @@ export async function compileRenderPackage(options = {}) {
       throw new Error(`Unknown render package position precision policy ${options.positionPrecisionPolicy}`);
     }
     await document.transform(
-      weld({ overwrite: true }),
+      ...(repairWinding ? [] : [weld({ overwrite: true })]),
       quantize({
         quantizePosition: RELEASE_MESHOPT_OPTIONS.quantizePosition,
         quantizeNormal: RELEASE_MESHOPT_OPTIONS.quantizeNormal,

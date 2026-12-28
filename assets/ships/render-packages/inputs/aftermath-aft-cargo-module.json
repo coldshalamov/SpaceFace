@@ -31,8 +31,8 @@
     "metadataUrl": "assets/ships/release/render-packages/aftermath-aft-cargo-module/render-package.json",
     "outputDir": "assets/ships/release/render-packages/aftermath-aft-cargo-module",
     "releaseAssetId": "place_aftermath_aft_cargo_module",
-    "releaseBytes": 342696,
-    "releaseSha256": "4771e65832a094611140573f5c4d6ecdcc21c2ae516073e7fed9d9d60bffa904",
+    "releaseBytes": 338188,
+    "releaseSha256": "e79d787c0542fd276578452a0a7a69b47c4ef62aed420b47380bc133b13b453a",
     "runtimeAssetId": "place_aftermath_aft_cargo_module",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -51,11 +51,11 @@
     "ktx2Textures": 4,
     "meshoptBufferViews": 5,
     "release": "assets/ships/release/parts/places/place_aftermath_aft_cargo_module.glb",
-    "releaseBytes": 342696,
-    "releaseSha256": "4771e65832a094611140573f5c4d6ecdcc21c2ae516073e7fed9d9d60bffa904",
+    "releaseBytes": 338188,
+    "releaseSha256": "e79d787c0542fd276578452a0a7a69b47c4ef62aed420b47380bc133b13b453a",
     "source": "assets/incubator/wreck_aftermath_pack/source/aft_cargo_module.glb",
-    "sourceBytes": 1578124,
-    "sourceSha256": "18c65ae6071436678609f21b84aff543615ba7af18fe81cc288c1bbe6598b514",
+    "sourceBytes": 1557876,
+    "sourceSha256": "9d610b3c44aab125983d6a85fe52268b39b99dc5711321aca72c45a9520e5dc1",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -127,8 +127,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 342696,
-    "sha256": "4771e65832a094611140573f5c4d6ecdcc21c2ae516073e7fed9d9d60bffa904",
+    "bytes": 338188,
+    "sha256": "e79d787c0542fd276578452a0a7a69b47c4ef62aed420b47380bc133b13b453a",
     "uri": "assets/ships/release/parts/places/place_aftermath_aft_cargo_module.glb"
   }
 }

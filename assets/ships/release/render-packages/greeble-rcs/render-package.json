@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "1a00660cd5e5930191202b4bcd7eb5fc900b2ccb7cd841441e8cfa1430b6e63d",
+  "contentHash": "a8cd87eed679ccd15332b807198dd542fd788ede36cbffaa3a5a1e4b6b92431b",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -48,7 +48,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ac7c4761e1ea562c00705b9856484db32116fd69a9addc333e0090f06c498535",
+      "geometryHash": "3ccf05188f8e3b7e4c05b016edea3776a46e478d2c48cf7922b808ce2108b9fe",
       "id": "sf.render.greeble-rcs.mesh.greeble-rcs-material-mechanical-merged.primitive.0",
       "indexCount": 1968,
       "indexed": true,
@@ -73,7 +73,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8aa0e7b5771fcd0cf967f76162f7502e6ea33af29386f4948aab30c90466feeb",
+      "geometryHash": "763e3cb9a635b19136ca91f8959f2872e99bb90129e625255e43eb1fc839929e",
       "id": "sf.render.greeble-rcs.mesh.rcs-base.primitive.0",
       "indexCount": 576,
       "indexed": true,
@@ -368,7 +368,7 @@
     }
   },
   "render": {
-    "bytes": 22208,
+    "bytes": 22396,
     "resources": [
       {
         "bytes": 3198,
@@ -407,7 +407,7 @@
         "uri": "../_shared/images/f76508f0aa08a8934ffcd5d5c37aef759652d5e35f429ee369461ac369dfd8ac.ktx2"
       }
     ],
-    "sha256": "b0ad45432db356398c1e93751966cc9d17f7289e4b02e6e337557dba0d7b80e7",
+    "sha256": "6087c6d5afc4f3a8afe04bd11e4d7f4cced1f6db26bc588ddffa0e11cdee5123",
     "uri": "render.glb"
   },
   "runtime": {
@@ -571,7 +571,7 @@
     "slot": "greeble",
     "url": "assets/ships/release/parts/greebles/greeble_rcs.glb"
   },
-  "runtimeHash": "5ae9b4ab65f44ce3eb195b25b473aafc51d044598e9b4fb546100c21dab32ccf",
+  "runtimeHash": "06d56e5c258f7a7e60567886b1cee5388f4a42c4ce1e7de63c12087d24b7e85f",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

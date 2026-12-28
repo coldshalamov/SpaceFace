@@ -26,8 +26,8 @@
     "metadataUrl": "assets/ships/release/render-packages/wreck-cathedral/render-package.json",
     "outputDir": "assets/ships/release/render-packages/wreck-cathedral",
     "releaseAssetId": "place_landmark_wreck_cathedral",
-    "releaseBytes": 3386244,
-    "releaseSha256": "677f7751c16382871715288524834bed4161cce3a377df9c3c9899bfd828f1fe",
+    "releaseBytes": 3259708,
+    "releaseSha256": "d9443531bb672cf47aef05ff1b61bbc9e1c03eb470516a976ebcf29d26b79dab",
     "rootNode": "SF_PLACE_LANDMARK_WRECK_CATHEDRAL_ROOT",
     "runtimeAssetId": "SF_LANDMARK_PLACE_LANDMARK_WRECK_CATHEDRAL",
     "slot": "place",
@@ -40,11 +40,11 @@
     "ktx2Textures": 26,
     "meshoptBufferViews": 97,
     "release": "assets/ships/release/parts/places/place_landmark_wreck_cathedral.glb",
-    "releaseBytes": 3386244,
-    "releaseSha256": "677f7751c16382871715288524834bed4161cce3a377df9c3c9899bfd828f1fe",
+    "releaseBytes": 3259708,
+    "releaseSha256": "d9443531bb672cf47aef05ff1b61bbc9e1c03eb470516a976ebcf29d26b79dab",
     "source": "assets/ships/parts/places/place_landmark_wreck_cathedral.glb",
-    "sourceBytes": 12143020,
-    "sourceSha256": "0badb3a2f38def2a159088c0806dbe68c7b5a6e8e4a0c9c6f620f2a0de84db7e",
+    "sourceBytes": 11627784,
+    "sourceSha256": "c8f7a02ea140fa607debcaaba6dc653947751a0c3884edb7fc2e2cab0e3cf72b",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -392,8 +392,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 3386244,
-    "sha256": "677f7751c16382871715288524834bed4161cce3a377df9c3c9899bfd828f1fe",
+    "bytes": 3259708,
+    "sha256": "d9443531bb672cf47aef05ff1b61bbc9e1c03eb470516a976ebcf29d26b79dab",
     "uri": "assets/ships/release/parts/places/place_landmark_wreck_cathedral.glb"
   }
 }

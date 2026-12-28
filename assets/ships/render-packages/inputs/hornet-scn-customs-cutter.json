@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/hornet-scn-customs-cutter/render-package.json",
     "outputDir": "assets/ships/release/render-packages/hornet-scn-customs-cutter",
     "releaseAssetId": "wholeship_hornet_scn_customs_cutter",
-    "releaseBytes": 730604,
-    "releaseSha256": "ba34635dfacae16edaa9eb121fa5c67e6cccb5ffd6c9ded50ad9cc16de00046d",
+    "releaseBytes": 730728,
+    "releaseSha256": "be263b61d69b60dcf6fe55a47cbe84d1ca1972b28a3ae298170c18e11c26d873",
     "runtimeAssetId": "SF_HORNET_SCN_CUSTOMS_CUTTER",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -61,11 +61,11 @@
     "ktx2Textures": 6,
     "meshoptBufferViews": 110,
     "release": "assets/ships/release/parts/wholeships/hornet_scn_customs_cutter.glb",
-    "releaseBytes": 730604,
-    "releaseSha256": "ba34635dfacae16edaa9eb121fa5c67e6cccb5ffd6c9ded50ad9cc16de00046d",
+    "releaseBytes": 730728,
+    "releaseSha256": "be263b61d69b60dcf6fe55a47cbe84d1ca1972b28a3ae298170c18e11c26d873",
     "source": "assets/ships/parts/wholeships/hornet_scn_customs_cutter.glb",
     "sourceBytes": 1917316,
-    "sourceSha256": "7585a2b8c33ad792488a962845b31f1b51404175843254f23356dc6fc172413b",
+    "sourceSha256": "ca0b98a710d65209f0102b663733ef209758f3ecd8ce04376b552f1758ef252e",
     "textures": 6
   },
   "runtime": {
@@ -918,8 +918,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 730604,
-    "sha256": "ba34635dfacae16edaa9eb121fa5c67e6cccb5ffd6c9ded50ad9cc16de00046d",
+    "bytes": 730728,
+    "sha256": "be263b61d69b60dcf6fe55a47cbe84d1ca1972b28a3ae298170c18e11c26d873",
     "uri": "assets/ships/release/parts/wholeships/hornet_scn_customs_cutter.glb"
   }
 }

@@ -23,13 +23,13 @@ const CATHEDRAL_ASSET_ID = 'SF_LANDMARK_PLACE_LANDMARK_WRECK_CATHEDRAL';
 const CATHEDRAL_CONTRACT = Object.freeze({
   source: Object.freeze({
     path: 'assets/ships/parts/places/place_landmark_wreck_cathedral.glb',
-    sha256: '0badb3a2f38def2a159088c0806dbe68c7b5a6e8e4a0c9c6f620f2a0de84db7e',
-    bytes: 12143020,
+    sha256: 'c8f7a02ea140fa607debcaaba6dc653947751a0c3884edb7fc2e2cab0e3cf72b',
+    bytes: 11627784,
   }),
   release: Object.freeze({
     path: 'assets/ships/release/parts/places/place_landmark_wreck_cathedral.glb',
-    sha256: '677f7751c16382871715288524834bed4161cce3a377df9c3c9899bfd828f1fe',
-    bytes: 3386244,
+    sha256: 'd9443531bb672cf47aef05ff1b61bbc9e1c03eb470516a976ebcf29d26b79dab',
+    bytes: 3259708,
   }),
 });
 const CATHEDRAL_SEMANTIC_NODES = Object.freeze({
