@@ -79,6 +79,31 @@ test('vertical movement survives origin shifts and a reused camera query cannot 
   assert.equal(entityOnLiveCamera(e, state), false);
 });
 
+test('chained handoffs preserve the widest and tallest candidates until the replacement is fitted', () => {
+  const e = dressing(null, 1);
+  const root = new THREE.Group();
+  const camera = new Float64Array(1);
+  const wide = new THREE.Group(), tall = new THREE.Group();
+  wide.userData.packageBounds = { center: [55, 0, 0], size: [2, 2, 2] };
+  tall.userData.packageBounds = { center: [0, 90, 0], size: [2, 2, 2] };
+  const read = () => {
+    const flat = entityVisualCullRadius(e, root, camera);
+    assert.equal(visualCameraRadius(root, flat), Math.max(flat, camera[0]));
+    return [flat, camera[0]];
+  };
+  for (let i = 0; i < 2; i++) {
+    // First without a fitted body, then with the last replacement installed.
+    beginVisualHandoff(root, wide, 'lod1');
+    beginVisualHandoff(root, tall, 'lod2');
+    const [flat, reach] = read();
+    assert.ok(flat >= 56 && flat < 57 && reach >= 91);
+    root.clear();
+    root.add(new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2)));
+    assert.ok(installVisualBounds(root, true));
+    assert.deepEqual(read(), [Math.hypot(1, 1), Math.sqrt(3)]);
+  }
+});
+
 test('handovers, moving parts, nonuniform scale and live cables never pay a second fit for the camera', () => {
   const e = dressing(null, 3);
   const root = new THREE.Group();

@@ -17,7 +17,9 @@ import {
 // Bounds are expressed about the entity origin, after fitting but before its
 // rigid world pose. Keep live node references out of serializable userData.
 const installed = new WeakMap();
-const handoffs = new WeakMap();
+// Installed bodies carry their own handoff. Only a first mount can have
+// a pending package without an outgoing fit.
+const firstHandoffs = new WeakMap();
 const modifiedPackages = new WeakSet();
 const watched = new WeakSet();
 
@@ -250,7 +252,7 @@ function collectEnvelope(root, tier, procedural, incoming = null) {
   const poses = new Float64Array(3 + rows.length * POSE_NUMBERS);
   root.scale.toArray(poses);
   const axes = new Float64Array(parts.length * 12);
-  const state = { root, parts, axes, specs, rows, poses, matrixNodes: [], live, procedural, tier, dirty: false };
+  const state = { root, parts, axes, specs, rows, poses, matrixNodes: [], live, procedural, tier, dirty: false, handoff: null };
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
     if (row.node.matrixAutoUpdate) writePose(row, poses, 3 + i * POSE_NUMBERS);
@@ -316,16 +318,29 @@ function halfExtent(a, k, x, y, z) {
 function refitEnvelope(state, first = false, stop = state.root) {
   const { root, parts, axes: a } = state;
   const { min, max } = _box.makeEmpty();
-  let parent = null, m = null;
+  let parent = null, m = null, aligned = false;
   for (let i = 0, k = 0; i < parts.length; i++, k += 12) {
     const part = parts[i];
     const owner = part.node === root ? root : part.node.parent;
-    if (owner !== parent || !m) m = fittedMatrix(root, parent = owner, stop).elements;
+    if (owner !== parent || !m) {
+      m = fittedMatrix(root, parent = owner, stop).elements;
+      aligned = m[1] === 0 && m[2] === 0 && m[4] === 0 && m[6] === 0 && m[8] === 0 && m[9] === 0;
+    }
     if (first) fitPart(state, i);
     const x = a[k + 9], y = a[k + 10], z = a[k + 11];
-    const cx = m[0] * x + m[4] * y + m[8] * z + m[12], hx = halfExtent(a, k, m[0], m[4], m[8]);
-    const cy = m[1] * x + m[5] * y + m[9] * z + m[13], hy = halfExtent(a, k, m[1], m[5], m[9]);
-    const cz = m[2] * x + m[6] * y + m[10] * z + m[14], hz = halfExtent(a, k, m[2], m[6], m[10]);
+    let cx, cy, cz, hx, hy, hz;
+    if (aligned) {
+      // A translated or scaled parent leaves the child's three half-axes
+      // independent. Scale each term before summing, even for mirrored fits.
+      cx = m[0] * x + m[12]; cy = m[5] * y + m[13]; cz = m[10] * z + m[14];
+      hx = Math.abs(a[k] * m[0]) + Math.abs(a[k + 3] * m[0]) + Math.abs(a[k + 6] * m[0]);
+      hy = Math.abs(a[k + 1] * m[5]) + Math.abs(a[k + 4] * m[5]) + Math.abs(a[k + 7] * m[5]);
+      hz = Math.abs(a[k + 2] * m[10]) + Math.abs(a[k + 5] * m[10]) + Math.abs(a[k + 8] * m[10]);
+    } else {
+      cx = m[0] * x + m[4] * y + m[8] * z + m[12]; hx = halfExtent(a, k, m[0], m[4], m[8]);
+      cy = m[1] * x + m[5] * y + m[9] * z + m[13]; hy = halfExtent(a, k, m[1], m[5], m[9]);
+      cz = m[2] * x + m[6] * y + m[10] * z + m[14]; hz = halfExtent(a, k, m[2], m[6], m[10]);
+    }
     if (cx - hx < min.x) min.x = cx - hx;
     if (cx + hx > max.x) max.x = cx + hx;
     if (cy - hy < min.y) min.y = cy - hy;
@@ -359,18 +374,20 @@ export function beginVisualHandoff(root, next, tier) {
   const old = currentEnvelope(root);
   const incoming = collectEnvelope(root, tier, false, next);
   if (!old && !incoming) return;
-  const last = handoffs.get(root);
-  handoffs.set(root, {
+  const last = old ? old.handoff : firstHandoffs.get(root);
+  const handoff = {
     radius: Math.max(last?.radius || 0, old ? liveRadius(root, old) : 0, incoming ? liveRadius(root, incoming) : 0),
     cameraRadius: Math.max(last?.cameraRadius || 0, old?.cameraRadius || 0, incoming?.cameraRadius || 0),
-  });
+  };
+  if (old) old.handoff = handoff;
+  else firstHandoffs.set(root, handoff);
 }
 
 export function installVisualBounds(root, procedural = false, tier = root.userData.wholeShipLodActiveLevel || 'lod0') {
   const data = root.userData;
   const previous = installed.get(root);
   const state = collectEnvelope(root, tier, procedural);
-  handoffs.delete(root);
+  firstHandoffs.delete(root);
   if (!state) {
     if (previous) {
       installed.delete(root);
@@ -396,14 +413,14 @@ export function installVisualBounds(root, procedural = false, tier = root.userDa
   return true;
 }
 
-function currentEnvelope(root, handingOff = handoffs.has(root)) {
+function currentEnvelope(root) {
   const state = installed.get(root);
-  if (!state || handingOff) return state;
-  const tier = root.userData.wholeShipLodActiveLevel || state.tier;
+  if (!state || state.handoff) return state;
   const moved = !state.dirty && partsMoved(state);
-  if (state.dirty || root.userData.wholeShipLodActiveLevel !== state.familyLevel
-      || root.userData.convertedBounds !== state.mark) {
-    installVisualBounds(root, state.procedural, tier);
+  const data = root.userData;
+  if (state.dirty || data.wholeShipLodActiveLevel !== state.familyLevel
+      || data.convertedBounds !== state.mark) {
+    installVisualBounds(root, state.procedural, data.wholeShipLodActiveLevel || state.tier);
     return installed.get(root);
   } else if (moved) refitEnvelope(state);
   return state;
@@ -731,9 +748,9 @@ function unmountedReach(entity, footprint) {
 export function visualCameraRadius(mesh, footprint, entity = null) {
   const data = mesh?.userData;
   if (!data) return unmountedReach(entity, footprint);
-  const handoff = handoffs.get(mesh);
-  if (handoff) return Math.max(footprint, handoff.cameraRadius);
   const state = installed.get(mesh);
+  const handoff = state ? state.handoff : firstHandoffs.get(mesh);
+  if (handoff) return Math.max(footprint, handoff.cameraRadius);
   if (state) return Math.max(footprint, state.cameraRadius);
   const box = data.hull?.userData?.visualBounds || data.visualBounds;
   const size = box?.size;
@@ -753,15 +770,16 @@ export function visualCameraRadius(mesh, footprint, entity = null) {
 // A synchronous sweep can reuse both dimensions of a fit. The contact band
 // takes the planar radius, while a pitched camera also needs vertical reach.
 export function entityVisualCullRadius(entity, mesh = null, camera = null, slot = 0) {
-  const handoff = handoffs.get(mesh);
-  const presence = Math.max(entityPresenceRadius(entity), handoff?.radius || 0);
-  const data = mesh && mesh.userData;
-  const state = currentEnvelope(mesh, handoff !== undefined);
+  let presence = entityPresenceRadius(entity);
+  const state = currentEnvelope(mesh);
   if (state) {
     const radius = Math.max(presence, liveRadius(mesh, state));
-    if (camera) camera[slot] = handoff?.cameraRadius ?? state.cameraRadius;
-    return radius;
+    if (camera) camera[slot] = state.handoff?.cameraRadius ?? state.cameraRadius;
+    return state.handoff ? Math.max(radius, state.handoff.radius) : radius;
   }
+  const data = mesh && mesh.userData;
+  const handoff = firstHandoffs.get(mesh);
+  if (handoff) presence = Math.max(presence, handoff.radius);
   if (camera) camera[slot] = handoff?.cameraRadius || 0;
   const pad = motionTravelPadFor(mesh);
   const hull = data && data.hull;
