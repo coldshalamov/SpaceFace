@@ -120,6 +120,7 @@ export const COVER_EXPIRY_BUCKET_S = 0.1;
 const RECT = 5; // x0 y0 x1 y1 density
 const EPSILON = 1e-9;
 const VIEW_SCALE_DRIFT = 0.06;
+const VIEW_AXIS_DOT = Math.cos(1 / COVER_COLUMNS); // roughly half a cell at the edge
 
 /** Cover that is redrawn every frame. Restarting it is one epoch step, never a sweep. */
 class FrameCover {
@@ -151,6 +152,8 @@ export class CoverLedger {
     this.m = new Float64Array(16); // world to clip, column-major
     this.n0 = this.n1 = this.n3 = 0; // clip row lengths: x, y, w
     this.focus = new Float64Array(5); // x y z, then x and y scale when reservations were placed
+    this.axes = new Float64Array(6); // camera right and up at the last placement
+    this.rasterHeight = 0;
     this.held = new Float64Array(COVER_CELLS);
     this.heldTotal = 0;
     this.heldCount = 0;
@@ -209,8 +212,8 @@ export class CoverLedger {
       && Number.isFinite(this.n0 + this.n1 + this.n3 + m[12] + m[13] + m[15]);
   }
 
-  // The point the view is centred on, at the player's depth. Watching that one point catches pans,
-  // turns, zooms and resizes without touching a held record.
+  // Seat the focus at player depth. An orbit can keep that point and both scales fixed,
+  // so remember the camera axes too. Pixel-width cables also depend on raster height.
   _seatView(ppwu, pixels) {
     const m = this.m, at = this.camera.matrixWorld.elements, f = this.focus;
     const height = Math.sqrt(pixels * this.n0 / this.n1);
@@ -218,6 +221,10 @@ export class CoverLedger {
     f[0] = at[12] + m[3] * depth; f[1] = at[13] + m[7] * depth; f[2] = at[14] + m[11] * depth;
     const w = this._w(f[0], f[1], f[2]);
     f[3] = this.n0 / w; f[4] = this.n1 / w;
+    const axes = this.axes;
+    axes[0] = at[0]; axes[1] = at[1]; axes[2] = at[2];
+    axes[3] = at[4]; axes[4] = at[5]; axes[5] = at[6];
+    this.rasterHeight = this.raster.w;
   }
 
   _viewMoved() {
@@ -225,10 +232,14 @@ export class CoverLedger {
     if (!(w > 0)) return true;
     const x = (m[0] * f[0] + m[4] * f[1] + m[8] * f[2] + m[12]) / w;
     const y = (m[1] * f[0] + m[5] * f[1] + m[9] * f[2] + m[13]) / w;
+    const a = this.axes, at = this.camera.matrixWorld.elements;
     // Half a cell of drift, or a visible change of scale. Written so NaN counts as moved.
     return !(Math.abs(x) <= 1 / COVER_COLUMNS && Math.abs(y) <= 1 / COVER_ROWS
       && Math.abs(this.n0 / w / f[3] - 1) <= VIEW_SCALE_DRIFT
-      && Math.abs(this.n1 / w / f[4] - 1) <= VIEW_SCALE_DRIFT);
+      && Math.abs(this.n1 / w / f[4] - 1) <= VIEW_SCALE_DRIFT
+      && Math.abs(this.raster.w - this.rasterHeight) <= this.rasterHeight * VIEW_SCALE_DRIFT
+      && a[0] * at[0] + a[1] * at[1] + a[2] * at[2] >= VIEW_AXIS_DOT
+      && a[3] * at[4] + a[4] * at[5] + a[5] * at[6] >= VIEW_AXIS_DOT);
   }
 
   _w(x, y, z) { const m = this.m; return m[3] * x + m[7] * y + m[11] * z + m[15]; }

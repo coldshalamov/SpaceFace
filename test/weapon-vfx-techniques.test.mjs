@@ -291,6 +291,31 @@ test('presenter clears stale depth and carries recipe pixel floors per bolt', ()
   pool.dispose();
 });
 
+test('the first shot after quiet flight uses the new camera and drops retired depth without waking the pools', () => {
+  const presenter = new WeaponVfxPresenter({ scene: new THREE.Scene() });
+  const state = { entityList: [], entities: new Map(), settings: {}, render: { meshes: new Map() } };
+  const overhead = new THREE.PerspectiveCamera(60);
+  overhead.position.set(0, 240, 0);
+  const chase = new THREE.PerspectiveCamera(60);
+  chase.position.set(0, 0, 60);
+  const depth = new THREE.Texture();
+  presenter.update(1/60, { state, camera: overhead, viewportHeight: 720 });
+  const overheadPixel = presenter._pixelWorldAt(0, 0, 0);
+  assert.ok(overheadPixel > 0);
+  presenter.update(1/60, { state, camera: chase, viewportHeight: 360, depthTexture: depth, depthWidth: 640, depthHeight: 360 });
+  assert.ok(Math.abs(presenter._pixelWorldAt(0, 0, 0) - overheadPixel / 2) < 1e-6);
+  const uniforms = presenter.bolts.material.uniforms;
+  assert.equal(uniforms.uSceneDepth.value, depth);
+  presenter.update(1/60, { state, camera: chase, viewportHeight: 360, depthTexture: depth, depthWidth: 480, depthHeight: 270 });
+  assert.deepEqual(uniforms.uResolution.value.toArray(), [480, 270]);
+  assert.equal(presenter._presenterQuietEmpty, true);
+  presenter.resetTransientMatter();
+  assert.equal(uniforms.uSceneDepth.value, null);
+  assert.equal(uniforms.uDepthEnabled.value, 0);
+  presenter.dispose();
+  depth.dispose();
+});
+
 function sortableBolt(entityId, currentX, previousX, lateralZ = 10) {
   return {
     entityId, x: currentX, y: 0, z: lateralZ, prevX: previousX, prevY: 0, prevZ: lateralZ,

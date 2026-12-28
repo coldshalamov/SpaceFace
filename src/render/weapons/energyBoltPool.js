@@ -567,9 +567,13 @@ export class EnergyBoltPool {
 
   setDepthTexture(texture, width, height) {
     const u = this.material.uniforms;
-    u.uSceneDepth.value = texture || null;
-    u.uDepthEnabled.value = texture ? 1 : 0;
-    u.uResolution.value.set(Math.max(1, width || 1), Math.max(1, height || 1));
+    const depth = texture || null;
+    const w = Math.max(1, width || 1), h = Math.max(1, height || 1);
+    const size = u.uResolution.value;
+    if (u.uSceneDepth.value === depth && size.x === w && size.y === h) return;
+    u.uSceneDepth.value = depth;
+    u.uDepthEnabled.value = depth ? 1 : 0;
+    size.set(w, h);
   }
 
   beginFrame(dt = 0, accessibilityProfile = null) {

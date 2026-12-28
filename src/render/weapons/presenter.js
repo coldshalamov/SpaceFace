@@ -734,6 +734,7 @@ export class WeaponVfxPresenter {
     // Rebuild active field distortion from simulation on the next update instead of retaining
     // an old lens over reused scene coordinates. No simulation fields or damage history change.
     if (this.state?.render) this.state.render.projectilePressure = false;
+    this.bolts.setDepthTexture(null);
     this.bolts.beginFrame();
     this._publishProjectileSample(0);
     this.projectileSample.bodies?.clear();
@@ -789,6 +790,13 @@ export class WeaponVfxPresenter {
       dt = Number.isFinite(this._worldSample) ? now - this._worldSample : 0;
       this._worldSample = now;
     }
+    // A camera cut or target resize can happen before the next shot wakes the
+    // pools. Keep its pixel floor and the depth binding on the displayed view.
+    const camera = context.camera;
+    const viewportHeight = context.viewportHeight || 1000;
+    this._pxCamera = camera || this._pxCamera;
+    this._pxViewportHeight = viewportHeight;
+    this.bolts.setDepthTexture(context.depthTexture, context.depthWidth, context.depthHeight);
     // Composite quiet latch: skip residual when every weapon surface is idle.
     // Soft-GPU fps not claimed.
     if (this._presenterQuietEmpty && !context.heldShots?.length && !this._presenterQuietMaybeAwake()) {
@@ -796,11 +804,7 @@ export class WeaponVfxPresenter {
       return;
     }
     this._presenterQuietEmpty = false;
-    const camera = context.camera;
     const alpha = Number.isFinite(context.interpolationAlpha) ? context.interpolationAlpha : 1;
-    const viewportHeight = context.viewportHeight || 1000;
-    this._pxCamera = camera || this._pxCamera;
-    this._pxViewportHeight = viewportHeight;
     const index = this.state && this.state.entityIndex;
     const entities = Array.isArray(this.state && this.state.weaponVfxProjectiles)
       ? this.state.weaponVfxProjectiles
@@ -813,11 +817,6 @@ export class WeaponVfxPresenter {
     this.heavyImpacts.update(Number.isFinite(now) ? now
       : this.heavyImpacts.time + Math.max(0, dt), this._dischargePoseResolver, accessibilityProfile);
     this.bolts.setCamera(camera, viewportHeight);
-    this.bolts.setDepthTexture(
-      context.depthTexture || null,
-      context.depthWidth,
-      context.depthHeight,
-    );
     this._syncBolts(entities, alpha, camera, dt, accessibilityProfile, context.heldShots, context.tableDrawWu);
     this.scorches.update(dt, this._scorchPoseCallback);
     this._syncWellDistortion(accessibilityProfile);

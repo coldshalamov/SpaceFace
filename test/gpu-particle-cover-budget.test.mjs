@@ -282,6 +282,47 @@ test('cover is clipped to the view: edge births cost less and offscreen births c
   view.dispose();
 });
 
+test('held cover follows a same-range overhead to chase cut but ignores small orbit jitter', () => {
+  const view = makeView(6);
+  const { pool, camera, renderer } = view;
+  view.smoke(75, 75, { life: 5, size: 4 });
+  const before = pool.ledger.viewSerial;
+  assert.ok(pool.coverTotal() > 0);
+  const orbit = (angle) => {
+    camera.position.set(0, 100 * Math.cos(angle), 100 * Math.sin(angle));
+    camera.up.set(0, Math.sin(angle), -Math.cos(angle));
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld(true);
+    pool.families.shard.mesh.onBeforeRender(renderer, pool.scene, camera);
+    pool.setCoverFrame(4, 1600 * 800);
+  };
+  for (const angle of [0.01, -0.01, 0.02]) orbit(angle);
+  assert.equal(pool.ledger.viewSerial, before);
+  orbit(Math.PI / 2);
+  assert.equal(pool.ledger.viewSerial, before + 1);
+  close(pool.coverTotal(), 0, 1e-12); // now outside the right edge
+  orbit(Math.PI / 2 - 0.01);
+  assert.equal(pool.ledger.viewSerial, before + 1);
+  view.frame();
+  assert.ok(pool.coverTotal() > 0);
+  assert.equal(pool.cover.count, 1);
+  view.dispose();
+});
+
+test('a same-aspect raster change refreshes pixel-width cover once', () => {
+  const view = makeView(6);
+  const { ledger } = view.pool;
+  const before = ledger.viewSerial, pixel = ledger.pixelSize(0, 0, 0);
+  view.size.width /= 2;
+  view.size.height /= 2;
+  view.frame();
+  close(ledger.pixelSize(0, 0, 0), 2 * pixel, 1e-12);
+  assert.equal(ledger.viewSerial, before + 1);
+  view.frame();
+  assert.equal(ledger.viewSerial, before + 1);
+  view.dispose();
+});
+
 test('held cover follows zoom, pan, resize and rebase once, and only when the view moved', () => {
   const view = makeView(6);
   const { pool } = view;
