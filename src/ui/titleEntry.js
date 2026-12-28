@@ -54,6 +54,7 @@ globalThis.__SF_TITLE_HANDOFF__ = true;
 // capture across adoption so a held door press cannot also activate its target.
 export function createTitleInput({ document: doc, window: win = doc.defaultView, ctx = {} }) {
   const capture = pageGamepads(ctx);
+  const stopWatchingPads = capture.watchConnections(win);
   let stopped = false;
   let previous = null;
   let direction = null;
@@ -124,6 +125,7 @@ export function createTitleInput({ document: doc, window: win = doc.defaultView,
     if (stopped) return;
     stopped = true;
     detach();
+    stopWatchingPads?.();
     previous = direction = null;
     capture.handoff();
   }

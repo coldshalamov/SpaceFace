@@ -41,18 +41,28 @@ export function createGamepadCapture(ctx) {
   function watchConnections(win = globalThis.window) {
     if (!win?.navigator || !win.addEventListener || !win.removeEventListener
         || !('ongamepadconnected' in win) || !('ongamepaddisconnected' in win)) return;
-    const source = hardware = { nav: win.navigator, connected: new Set() };
-    empty = false;
-    function change({ type, gamepad }) {
+    // The UI mounts before the title releases its frame. Preserve a connection
+    // announced in that gap even if the browser hasn't published the slot yet.
+    let source = hardware;
+    if (!source || source.win !== win || source.nav !== win.navigator) {
+      source = hardware = { win, nav: win.navigator, connected: new Set(), owners: 0, change };
       empty = false;
+      win.addEventListener('gamepadconnected', change);
+      win.addEventListener('gamepaddisconnected', change);
+    }
+    function change({ type, gamepad }) {
+      if (hardware === source) empty = false;
       if (type === 'gamepadconnected') source.connected.add(gamepad?.index);
       else source.connected.delete(gamepad?.index);
     }
-    win.addEventListener('gamepadconnected', change);
-    win.addEventListener('gamepaddisconnected', change);
+    source.owners++;
+    let released = false;
     return () => {
-      win.removeEventListener('gamepadconnected', change);
-      win.removeEventListener('gamepaddisconnected', change);
+      if (released) return;
+      released = true;
+      if (--source.owners) return;
+      win.removeEventListener('gamepadconnected', source.change);
+      win.removeEventListener('gamepaddisconnected', source.change);
       if (hardware === source) hardware = null;
     };
   }

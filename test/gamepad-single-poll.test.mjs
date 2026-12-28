@@ -123,6 +123,90 @@ test('focus and screen handoff refresh dormant pads, and a synthetic override ne
   assert.equal(ctx.gamepadCapture.current.pads[0].id, pad.id);
 });
 
+test('the idle title wakes on the first pad press and releases only its own listeners on adoption', t => {
+  const { ctx, doc, win, pad, devices, adopt, reads } = page(t, true);
+  devices[0] = null;
+  let clicks = 0;
+  doc.activeElement = { matches: () => true, click() { clicks++; } };
+  const title = createTitleInput({ document: doc, window: win, ctx });
+  t.after(title.stop);
+  for (let i = 0; i < 120; i++) title.poll(i * 16);
+  assert.equal(reads(), 1);
+  const plug = type => win.dispatchEvent(Object.assign(new Event(type), { gamepad: pad }));
+  pad.buttons[0].pressed = true;
+  devices[0] = pad;
+  plug('gamepadconnected');
+  assert.equal(reads(), 1);
+  title.poll(1920);
+  assert.equal(clicks, 1);
+  assert.equal(reads(), 2);
+  const ui = adopt();
+  title.stop();
+  ui.tick(1 / 60);
+  assert.equal(ctx.gamepad.actions.accept.held, false);
+  assert.equal(reads(), 3);
+  devices[0] = null;
+  plug('gamepaddisconnected');
+  ui.tick(1 / 60);
+  ui.tick(1 / 60);
+  assert.equal(reads(), 4);
+  ui.dispose();
+  for (const type of ['gamepadconnected', 'gamepaddisconnected']) {
+    assert.equal(getEventListeners(win, type).length, 0);
+  }
+});
+
+for (const departing of ['title', 'UI']) {
+  test(`a late controller slot survives the ${departing} releasing an overlapping listener`, t => {
+    const { ctx, doc, win, pad, devices, adopt, reads } = page(t, true);
+    devices.length = 0;
+    const title = createTitleInput({ document: doc, window: win, ctx });
+    t.after(title.stop);
+    title.poll(0);
+    const plug = type => win.dispatchEvent(Object.assign(new Event(type), { gamepad: pad }));
+    plug('gamepadconnected');
+    title.poll(16);
+    const ui = adopt();
+    assert.equal(getEventListeners(win, 'gamepadconnected').length, 1);
+    if (departing === 'title') title.stop();
+    else ui.dispose();
+    const tick = now => departing === 'title' ? ui.tick(1 / 60) : title.poll(now);
+    tick(32);
+    pad.buttons[7].value = .73;
+    devices[0] = pad;
+    tick(48);
+    assert.equal(ctx.gamepadCapture.current.pads[0]?.buttons[7].value, .73);
+    assert.equal(reads(), 4);
+    devices.length = 0;
+    plug('gamepaddisconnected');
+    tick(64);
+    tick(80);
+    assert.equal(reads(), 5);
+    title.stop();
+    ui.dispose();
+    for (const type of ['gamepadconnected', 'gamepaddisconnected']) {
+      assert.equal(getEventListeners(win, type).length, 0);
+    }
+  });
+}
+
+test('the title keeps sampling native slots without connection notifications', t => {
+  const { ctx, doc, win, pad, devices, reads } = page(t, true);
+  delete win.ongamepadconnected;
+  devices.length = 0;
+  let clicks = 0;
+  doc.activeElement = { matches: () => true, click() { clicks++; } };
+  const title = createTitleInput({ document: doc, window: win, ctx });
+  t.after(title.stop);
+  title.poll(0);
+  title.poll(16);
+  pad.buttons[0].pressed = true;
+  devices.push(pad);
+  title.poll(32);
+  assert.equal(reads(), 3);
+  assert.equal(clicks, 1);
+});
+
 test('the title hands a held A and Start to the UI without another click, pause or poll', t => {
   const { ctx, doc, win, pad, adopt, reads } = page(t);
   let next, clicks = 0;
