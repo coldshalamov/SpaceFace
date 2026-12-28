@@ -21,7 +21,7 @@ import { telekinesisOwned } from '../../data/telekinesis.js';
 import { emptyOrdnanceHint } from '../../data/impulseChargeReadModel.js';
 import { ALL_SLOTS, BOMB_SLOT_INDEX, FLIGHT_POWER_COPY, TK_SLOT_INDEX, readRailModel, RAIL_SLOTS, railSlotTip, telekinesisFill, telekinesisOrbitPlates, resolveSlotKeys, resolveSlotLabels, slotDescription } from '../powerRail.js';
 import { gamepadGlyphForAction, getPromptDevice } from '../bindings.js';
-import { controlPrompt, telekinesisPrompt } from '../controlPrompts.js';
+import { chaseIntro, controlPrompt, telekinesisPrompt } from '../controlPrompts.js';
 import { arsenalUnboundHint, travelWords } from '../../data/arsenalWords.js';
 import { masslineEnvelopeReading, masslineInstrumentVisible, masslineInstrumentLoad } from '../hudAttention.js';
 import { LINE_ENVELOPE } from '../../core/constraints/masslineController.js';
@@ -420,14 +420,6 @@ function readPayload(model, state, p, tether) {
 
 // The mounted cluster reuses its own record. Never retain sim-owned rows in a
 // snapshot cache: the worker mirror can update any of these inputs in place.
-function chaseIntro(state) {
-  const device = state?.input?.promptDevice || getPromptDevice();
-  if (device === 'touch') return 'Left stick flies · Pull back to climb · Back brakes';
-  if (device === 'gamepad') return 'Left stick rolls and pitches · Pull back to climb';
-  const key = action => formatBindingCode(resolveActionCodes(state, action)?.[0]) || '–';
-  return `${key('yawLeft')}/${key('yawRight')} roll · ${key('forward')} dive · ${key('reverse')} climb · ${key('brake')} stop`;
-}
-
 function fillCluster(model, state, p, ordnance, tether, full) {
   model.altitude = null;
   if (p?.pos && isChaseFlight(state)) {
@@ -925,7 +917,7 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
       if (model.altitude != null && !shownChase && !activeCaption && !liveState.input?.blocked
           && liveState.mode === 'flight' && !liveState.ui?.screenStack?.length && !liveState.ui?.docked) {
         shownChase = true;
-        showPowerCaption({ chase: true, name: 'Chase', text: chaseIntro(liveState) }, 5200);
+        showPowerCaption({ chase: true, name: 'Chase', text: chaseIntro(liveState, liveState.input?.promptDevice) }, 5200);
       }
       model.speed = fightGlassOn(liveState, root) ? null : Math.hypot(finite(p.vel?.x), finite(p.vel?.z), finite(p.vel?.y));
       model.moreKey = moreKey(liveState);

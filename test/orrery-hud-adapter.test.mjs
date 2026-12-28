@@ -67,7 +67,7 @@ test('chase uses the visor for deck clearance and one key reminder, keeping clea
     const hint = root.querySelector('.orr-visor__caption');
     assert.equal(meter.hidden, false);
     assert.equal(meter.getAttribute('data-limit'), 'ceiling');
-    assert.match(root.querySelector('.orr-visor__caption-text').textContent, /roll.*dive.*climb.*stop/);
+    assert.match(root.querySelector('.orr-visor__caption-text').textContent, /A\/D bank to turn.*W dive.*S climb.*X brake.*Mouse aims/);
     assert.equal(root.querySelector('.orr-visor__velocity').textContent, '50 m/s');
     state.camera.zoomView = 'overhead';
     mounted.update(state, player, false);
@@ -79,6 +79,30 @@ test('chase uses the visor for deck clearance and one key reminder, keeping clea
     assert.equal(meter.getAttribute('data-limit'), 'floor');
     assert.equal(hint.hidden, true, 'the live hint does not repeat on every switch');
   } finally { mounted?.dispose(); restore(); }
+});
+
+test('the first Chase reminder follows remaps, the active device and the flying thumb', () => {
+  const bindings = { yawLeft: ['KeyJ'], yawRight: ['KeyL'], forward: ['KeyI'], reverse: ['KeyK'], brake: ['KeyZ'] };
+  for (const [promptDevice, layout, expected] of [
+    ['kbm', null, /J\/L bank to turn.*I dive.*K climb.*Z brake/],
+    ['gamepad', null, /Left stick turns.*Push to dive, pull to climb.*→ brakes.*Right stick aims/],
+    ['touch', 'lefty', /Drag right side to turn.*Push to dive, pull to climb.*Back brakes.*Aim on the left/],
+    ['touch', 'standard', /Drag left side to turn.*Push to dive, pull to climb.*Back brakes.*Aim on the right/],
+  ]) {
+    const { document: doc, restore } = installDom();
+    const { state, player } = fakeState({
+      mode: 'flight', camera: { zoomView: 'racing' }, input: { promptDevice },
+      settings: { controls: { bindings, touch: { layout } } },
+    });
+    player.pos = { x: 0, y: 0, z: 0 };
+    const root = doc.createElement('div');
+    let mounted;
+    try {
+      mounted = mountOrreryCluster(root, state);
+      mounted.update(state, player, false);
+      assert.match(root.querySelector('.orr-visor__caption-text').textContent, expected);
+    } finally { mounted?.dispose(); restore(); }
+  }
 });
 
 test('the mounted cluster shows actual speed under the hull, including coasting and rest', () => {

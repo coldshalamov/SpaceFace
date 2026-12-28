@@ -257,6 +257,29 @@ export function telekinesisStage(state) {
   return Array.isArray(tk.boxes) && tk.boxes.length ? 'holding' : 'drawing';
 }
 
+function touchLayout(state) {
+  return state?.settings?.controls?.touch?.layout === 'lefty' ? leftyTouch : standardTouch;
+}
+
+// The visor has room for a brief reminder when Chase first appears.
+export function chaseIntro(state, device = getPromptDevice()) {
+  if (device === 'touch' || device === 'gamepad') {
+    const pad = device === 'gamepad';
+    const { stick, aim } = touchLayout(state);
+    const turn = pad ? 'Left stick turns' : `Drag ${stick} side to turn`;
+    const brake = pad ? padGlyph('brake') : 'Back';
+    const target = pad ? 'Right stick aims' : `Aim on the ${aim}`;
+    return [turn, 'Push to dive, pull to climb', brake && `${brake} brakes`, target].filter(Boolean).join(' · ');
+  }
+  const banks = ['yawLeft', 'yawRight'].map(action => firstKey(state, action)).filter(Boolean);
+  const parts = banks.length ? [`${banks.join('/')} bank to turn`] : [];
+  for (const [action, verb] of [['forward', 'dive'], ['reverse', 'climb'], ['brake', 'brake']]) {
+    const key = firstKey(state, action);
+    if (key) parts.push(`${key} ${verb}`);
+  }
+  return [...parts, 'Mouse aims'].join(' · ');
+}
+
 function chaseHelm(state, device, tutorial, touch) {
   const lead = tutorial ? 'GOAL arrow: red means brake. ' : '';
   if (device === 'gamepad' || device === 'touch') {
@@ -283,7 +306,7 @@ export function controlPrompt(key, modality = getPromptDevice(), state = null) {
     return actionKey(state || _promptState || defaultPromptState(_kbmScheme), key, modality);
   }
   const live = state || _promptState;
-  const touch = modality === 'touch' && live?.settings?.controls?.touch?.layout === 'lefty' ? leftyTouch : standardTouch;
+  const touch = touchLayout(live);
   if (live && (key === 'tutorialFlight' || key === 'firstFlight' || key === 'flight') && isChaseFlight(live)) {
     const helm = chaseHelm(live, modality, key === 'tutorialFlight', touch);
     if (key !== 'flight') return helm;
