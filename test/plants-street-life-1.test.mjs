@@ -793,6 +793,21 @@ function flyLap(h, { radius, omega }) {
   return h.state.simTime;
 }
 
+test('PL-180 adopts its saved board on load and releases that board on sector exit', () => {
+  const { h } = pl180Harness();
+  pl180ChalkThief.init({ state: h.state, bus: h.bus, helpers: h.helpers });
+  advance(h.state, pl180ChalkThief, 1.5);
+  const board = ownedOf(h.helpers, 'plantsPl180Board')[0];
+  pl180ChalkThief._boardId = null;
+  h.bus.emit('save:loaded', {});
+  advance(h.state, pl180ChalkThief, 1.5);
+  assert.equal(pl180ChalkThief._boardId, board.id);
+  assert.equal(ownedOf(h.helpers, 'plantsPl180Board').length, 1);
+  h.bus.emit('sector:exit', {});
+  assert.ok(!h.state.entities.has(board.id) || board.alive === false);
+  pl180ChalkThief.destroy();
+});
+
 test('PL-180: fly a swing, chalk it; overnight Old Hob beats it by the same hair', () => {
   const { h } = pl180Harness();
   pl180ChalkThief.init({ state: h.state, bus: h.bus, helpers: h.helpers });

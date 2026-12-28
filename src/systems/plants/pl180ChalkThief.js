@@ -66,6 +66,15 @@ export function createPl180ChalkThief() {
       this._holder = null;
       this._lastDayIndex = -1;
       const on = encounter.listenIfPresent(this);
+      on('save:loaded', () => {
+        this._boardId = null;
+        for (const e of this.state.entities.values()) {
+          if (e.alive !== false && e.data?.plantsPl180Board === true) {
+            this._boardId = e.id;
+            break;
+          }
+        }
+      });
       on('sector:exit', () => this._resetSession());
     },
 
@@ -73,12 +82,10 @@ export function createPl180ChalkThief() {
 
     _resetSession() {
       this._anchor = null;
-      const restored = (this.state?.entityList || []).find((e) => e?.alive !== false && e.data?.plantsPl180Board === true);
-      if (restored) this._boardId = restored.id;
-      else if (this._boardId != null && this._get(this._boardId)?.data?.plantsPl180Board && this.helpers && typeof this.helpers.removeEntity === 'function') {
+      if (this._boardId != null && this._get(this._boardId)?.data?.plantsPl180Board && this.helpers && typeof this.helpers.removeEntity === 'function') {
         this.helpers.removeEntity(this._boardId);
       }
-      if (!restored) this._boardId = null;
+      this._boardId = null;
       this._orbit = { acc: 0, startAt: null, inside: false, lastAng: null };
     },
 

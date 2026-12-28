@@ -68,6 +68,21 @@ function victim(id, identity = {}) {
   };
 }
 
+test('rebuilding a wreck leaves its identity alone even when another hull died before the save', () => {
+  const state = makeState();
+  state.entities.set(41, victim(41));
+  const { bus } = makeSystem(state);
+  bus.emit('entity:killed', { id: 41, killerId: 1, type: 'ship', factionId: 'faction_reach', bountyCr: 120 });
+  const wreck = { id: 220, type: 'wreck', data: { wreckClass: 'yard_tug' } };
+  state.restoreInProgress = true;
+  bus.emit('entity:spawned', { ...wreck, entity: wreck });
+  assert.deepEqual(wreck.data, { wreckClass: 'yard_tug' });
+  delete state.restoreInProgress;
+  const fresh = { id: 221, type: 'wreck', data: {} };
+  bus.emit('entity:spawned', { ...fresh, entity: fresh });
+  assert.equal(fresh.data.provenance.lossId, latestLossFor(state, 'sector_helios_prime').lossId);
+});
+
 test('entity:killed records and saves deterministic player-kill provenance', () => {
   const state = makeState();
   state.entities.set(41, victim(41));

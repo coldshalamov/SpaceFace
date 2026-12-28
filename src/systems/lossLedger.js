@@ -684,6 +684,9 @@ export const lossLedger = {
   _tagWreck(p) {
     const state = this._state;
     if (!state || !p || p.type !== 'wreck') return;
+    // Rebuilding a sector republishes spawns after the ledger has been restored.
+    // A wreck which predates the latest loss must not acquire that ship's history.
+    if (state.restoreInProgress === true) return;
     const e = p.entity;
     if (!e || !e.data) return;
     // Authored site structure may use wreck physics, but it is not a lost ship.
