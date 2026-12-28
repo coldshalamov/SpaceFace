@@ -5023,15 +5023,20 @@ export const save = {
     if (entity.type !== 'station' && Number.isSafeInteger(saved.occupantGeneration)) entity.occupantGeneration = saved.occupantGeneration;
   },
 
-  // A worldRecordId the serialize projection invented for the carrier copy is
-  // not live state: straight play never stamps it on the entity. Re-align the
-  // live field (and its record-index registration) to the pre-projection value
-  // the marker carries, so the restored body matches uninterrupted play.
+  // The serialize projection assigns a worldRecordId to the carrier copy when
+  // the live entity has none (or a different authored one). The projected id
+  // is the record's identity for outcome propagation (world.js kill path
+  // reads the live field; kill-time re-minting is sequence-dependent and
+  // cannot reproduce it), so a projected id stays on the restored body. Only
+  // an authored pre-projection id is re-aligned: the projection must not
+  // overwrite the identity straight play actually minted.
   _restoreProjectedWorldRecordId(entity, saved) {
     if (!saved || !('projectedWorldRecordId' in saved) || !entity?.data) return;
-    const prior = saved.projectedWorldRecordId === true ? null : saved.projectedWorldRecordId;
-    if (prior == null) delete entity.data.worldRecordId; else entity.data.worldRecordId = prior;
-    registerEntityWorldRecordId(this.state?.entityIndex, entity);
+    const prior = saved.projectedWorldRecordId;
+    if (typeof prior === 'string' && prior) {
+      entity.data.worldRecordId = prior;
+      registerEntityWorldRecordId(this.state?.entityIndex, entity);
+    }
   },
 
   _spawnPersistentEntities(savedList, entityIdRemap = null, batch = null) {

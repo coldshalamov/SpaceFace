@@ -1225,7 +1225,7 @@
         "src/render/spaceBackground.js": 4416,
         "src/render/vfx.js": 15709,
         "src/render/visualFactory.js": 8413,
-        "src/save/saveSystem.js": 6700,
+        "src/save/saveSystem.js": 6705,
         "src/systems/aftermathWrecks.js": 4050,
         "src/systems/alienEcology.js": 4354,
         "src/systems/asteroidSites.js": 5653,
@@ -3371,5 +3371,5 @@
       }
     }
   },
-  "changeReason": "Restore-boundary primes: save-load emit caches (cargo mass, mining heat, hail signature, tether strain stamp written after the emit and kept through line adoption, cadence phase primed once for the first post-load publish) and the pl107 served-shift story flag so Continue emits match uninterrupted play."
+  "changeReason": "Restore-boundary primes and projected-record identity: save-load emit caches (cargo mass, mining heat, hail signature, tether strain stamp and cadence phase, pl107 served shift) plus keeping the serialize-projected worldRecordId as the restored identity for kill/outcome propagation, re-aligning only an authored pre-projection id."
 }
