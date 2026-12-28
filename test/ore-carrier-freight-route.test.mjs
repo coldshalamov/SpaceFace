@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { CERES_ACTIVITY_POCKETS } from '../src/data/sectorActivityPockets.js';
 import { fieldDepletion } from '../src/systems/fieldDepletion.js';
+import { appendDent, shelfUnitsAt } from '../src/economy/marketModel.js';
 import { economy } from '../src/systems/economy.js';
 import { traffic, TRAFFIC_ROLES } from '../src/systems/traffic.js';
 import { freightLogBus as eventBus } from './helpers/eventBuses.mjs';
@@ -85,6 +86,10 @@ function fixture() {
       appliedMinerWorkIds: [],
     },
   };
+  const row = state.economy.markets.station_ceres.cmdty_ore_iron;
+  const t = state.simTime || 0;
+  appendDent(row, 'cmdty_ore_iron', t, -60);
+  assert.equal(shelfUnitsAt(row, 'cmdty_ore_iron', t), 100);
   return { state, helpers, assigned, refinery, asteroid, barge, player, rec };
 }
 

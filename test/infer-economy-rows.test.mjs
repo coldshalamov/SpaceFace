@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { cargo, reservedCargoQuantity, sellableCargoQuantity } from '../src/systems/cargo.js';
+import { addCargo, cargo, reservedCargoQuantity, sellableCargoQuantity } from '../src/systems/cargo.js';
 import {
   compareDockedFreight,
   compareTwoStopFreight,
@@ -164,10 +164,14 @@ test('accepted, delivered, and removed units reconcile across resume', () => {
   assert.equal(mission.params.sealedDelivered, 0);
   assert.equal(sellableCargoQuantity(state, CHIPS), 0);
 
-  state.player.cargo.items[CHIPS] += 3;
+  const accepted = mission.params.qty;
+  assert.equal(addCargo(state, CHIPS, 3), 3);
+  const bought = state.player.cargo.items[CHIPS] - accepted;
   const seller = tradeOwner(state);
-  assert.equal(seller.execute('station_test', CHIPS, 'sell', 3).qty, 3);
-  assert.equal(owner.deliverSealedPortion(mission.id, 2).remaining, 2);
+  const sale = seller.execute('station_test', CHIPS, 'sell', 3);
+  assert.equal(sale.qty, 3);
+  const firstDelivery = owner.deliverSealedPortion(mission.id, 2);
+  assert.equal(firstDelivery.remaining, 2);
 
   const saved = JSON.parse(JSON.stringify({
     items: state.player.cargo.items,
@@ -185,12 +189,9 @@ test('accepted, delivered, and removed units reconcile across resume', () => {
   assert.equal(resumedOwner.deliverSealedPortion(saved.active[0].id, 2).ok, false, 'a repeated confirmation does not deliver the same units twice');
   assert.equal(resumed.player.cargo.items[CHIPS] || 0, 0);
 
-  const held = 0;
-  const bought = 3;
-  const accepted = 4;
-  const sold = 3;
-  const delivered = 4;
-  assert.equal(held + sold + delivered, accepted + bought);
+  const held = resumed.player.cargo.items[CHIPS] || 0;
+  const delivered = firstDelivery.removed + rest.removed;
+  assert.equal(held + sale.qty + delivered, accepted + bought);
 });
 
 test('an old save with a known quantity does not invent delivery, and a missing quantity stays fully sealed', () => {
