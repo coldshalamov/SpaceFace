@@ -4,6 +4,18 @@
 
 export const CROWD_MIX = ['wasp_swarmer', 'wasp_swarmer', 'reaver_pirate', 'wasp_swarmer',
   'mine_layer_jackal', 'choir_zealot', 'detonator_dart', 'lancer_sniper'];
+/** The game's own mix: a roster's weights as a repeating list, each kind spread through it. */
+export function mixOf(roster) {
+  const total = roster.reduce((sum, e) => sum + e.weight, 0);
+  const owed = roster.map(() => 0);
+  return Array.from({ length: total }, () => {
+    roster.forEach((e, i) => { owed[i] += e.weight; });
+    const next = owed.indexOf(Math.max(...owed));
+    owed[next] -= total;
+    return roster[next].enemyId;
+  });
+}
+
 const GATES = ['nw', 'ne', 'se', 'sw'];
 // The wave owner's prefix: spawnBudget refuses anyone else during a survival run.
 export const HOLD_OWNER = 'survival-wave:crowd-test';
@@ -60,7 +72,7 @@ export function isFullEnemy(state, e) {
  * host: { state, registry, bus }. deps: { helpers, materializeWaveBatch, activeFoundryHall,
  * rankFoundryDoors }. Nothing in the game is edited: owners are quietened on the live instances.
  */
-export function createCrowdRig(host, deps, { full = 0, light = 0, keepBrood = false } = {}) {
+export function createCrowdRig(host, deps, { full = 0, light = 0, keepBrood = false, fullMix = CROWD_MIX, lightMix = CROWD_MIX } = {}) {
   const { state, registry } = host;
   const { helpers } = deps;
   const pack = () => helpers.pack;
@@ -113,7 +125,7 @@ export function createCrowdRig(host, deps, { full = 0, light = 0, keepBrood = fa
       // This is the bench's own way past spawnBudget's 40; no game constant changes.
       budget.max = (budget.used || 0) + (full - alive);
       deps.materializeWaveBatch(ctx, {
-        swarm: true, enemyId: CROWD_MIX[batch % CROWD_MIX.length], count: Math.min(4, full - alive),
+        swarm: true, enemyId: fullMix[batch % fullMix.length], count: Math.min(4, full - alive),
         wave: state.run.wave, seed: 73311, gateGroup: GATES[batch % GATES.length],
         foundryDoorId: attempt && doors.length ? doors[(attempt - 1) % doors.length].id : undefined,
         ownerId: HOLD_OWNER, packageIndex: 90, batchIndex: batch,
@@ -133,7 +145,7 @@ export function createCrowdRig(host, deps, { full = 0, light = 0, keepBrood = fa
       // Golden-angle ring: repeatable, spread out, and no random source.
       const k = lightSpawned++;
       const a = k * 2.399963229728653, d = 260 + (k * 97) % 640;
-      if (spawnLight(pack(), CROWD_MIX[k % CROWD_MIX.length], p.x + Math.cos(a) * d, p.z + Math.sin(a) * d) !== false) made++;
+      if (spawnLight(pack(), lightMix[k % lightMix.length], p.x + Math.cos(a) * d, p.z + Math.sin(a) * d) !== false) made++;
     }
     return lightCount(pack());
   }
@@ -157,17 +169,23 @@ export function createCrowdRig(host, deps, { full = 0, light = 0, keepBrood = fa
   function census() {
     const c = { full: 0, light: lightSupport(pack()) ? lightCount(pack()) : 0,
       playerShots: 0, enemyShots: 0, pieces: 0, wrecks: 0, burningFull: 0,
+      lightInReach: null, lightWarning: null, lightStriking: null,
       burningLight: null, lightPieces: null, lightShots: null,
       brood: broodArena?.census?.().alive ?? 0 };
     // The light side lives in the battle table, not in entityList.
     const L = deps.layout, world = L && helpers.lightTable?.()?.world;
     if (world) {
-      c.burningLight = c.lightPieces = 0;
+      c.burningLight = c.lightPieces = c.lightInReach = c.lightWarning = c.lightStriking = 0;
+      const p = state.entities.get(state.playerId)?.pos, o = helpers.lightTable().origin;
       c.lightShots = world.h[L.H_QN];
-      const { CLASS, FLAGS } = world.mark;
+      const { CLASS, FLAGS, PHASE } = world.mark;
       for (let i = 0; i < world.h[L.H_BHIGH]; i++) {
         if (!CLASS[i] || FLAGS[i] & L.FLAG_DEAD) continue;
         if (CLASS[i] === L.PIECE) c.lightPieces++;
+        else if (CLASS[i] === L.ENEMY) {
+          if (p && Math.hypot(world.body.X[i] + o.x - p.x, world.body.Z[i] + o.z - p.z) < 160) c.lightInReach++;
+          if (PHASE[i] === L.WINDUP) c.lightWarning++; else if (PHASE[i] === L.STRIKE) c.lightStriking++;
+        }
         if (world.body.BURN[i] > 0) c.burningLight++;
       }
     }
@@ -199,7 +217,7 @@ export function createCrowdRig(host, deps, { full = 0, light = 0, keepBrood = fa
     return best;
   }
 
-  return { prepare, hold, holdLight, census, aimPoint, isKnownEnemy: (id) => ids.has(id) };
+  return { prepare, protectPlayer, hold, holdLight, census, aimPoint, isKnownEnemy: (id) => ids.has(id) };
 }
 
 /**

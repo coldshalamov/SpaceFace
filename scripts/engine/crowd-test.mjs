@@ -5,7 +5,9 @@
 //
 //   node scripts/engine/crowd-test.mjs                       the gate set, 1200 measured steps an arm
 //   node scripts/engine/crowd-test.mjs --full=20 --light=500     one arm (lists give every pairing)
-//   --arms=0:500,20:500   --steps=1200 --warm=600 --profile-steps=300 (0 = no per-system table)   --round=12
+//   --arms=0:500,20:500   --steps=1200 --warm=600 --profile-steps=300 (0 = no per-system table)   --round=20
+//   --real         no held crowd: the round as the game plays it, big swarm on (arms are ignored)
+//   --mix=pile     the old mix of small hulls, one in eight a detonator: a pile-up, for stress
 //   --repeat=3     the same fight again: each step's best time is its own cost, without the laptop's
 //   --arena=helios_core   --keep-brood   --max-p95=16.7   --min-free-gb=6   --out=<file>   --root=<worktree>
 //
@@ -17,7 +19,7 @@ import os from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
-  armProblems, createCrowdRig, intArg, joinRuns, FRAME_MS, lightSupport, parseArgs, parseArms, summary,
+  armProblems, createCrowdRig, mixOf, intArg, joinRuns, FRAME_MS, lightSupport, parseArgs, parseArms, summary,
 } from '../lib/crowdRig.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
@@ -41,7 +43,7 @@ async function runArm(argv, root, target) {
   const steps = intArg(argv, 'steps', 1200, 1);
   const warm = intArg(argv, 'warm', 600);
   const profileSteps = intArg(argv, 'profile-steps', 300);
-  const round = intArg(argv, 'round', 12, 1);
+  const round = intArg(argv, 'round', 20, 1);
   process.env.SPACEFACE_PLAYER_STORE_DIR = '';
   const load = (p) => import(pathToFileURL(join(root, p)).href);
   const controlBefore = controlMs();
@@ -49,12 +51,14 @@ async function runArm(argv, root, target) {
   const { bootSimHost } = await load('scripts/test-kit/simHost.mjs');
   const { createDomainMirroringProfile } = await load('src/sim/runtime/simReadModel.js');
   const { createBus } = await load('src/core/eventBus.js');
-  const { SWARM_RULESET } = await load('src/data/swarmMode.js');
+  const { SWARM_RULESET, swarmRosterFor } = await load('src/data/swarmMode.js');
   const launch = await load('src/ui/crucibleLaunch.js');
   const { swarmArcadeSeedFor, swarmStartAtRound } = await load('src/data/swarmLadder.js');
   const { createRenderTable, createRenderTableWriter } = await load('src/core/renderTable.js');
   const { needsRoomPose } = await load('src/core/entityQuery.js');
   const { materializeWaveBatch } = await load('src/systems/waveMaterialization.js');
+  const { LIGHT_KIND_IDS } = await load('src/data/lightKinds.js');
+  const { readRecentImpulseProvenance } = await load('src/combat/impulseKernel.js');
   const layout = await load('src/core/battle/battleLayout.js');
   const { circuitChoicesFor } = await load('src/systems/survivalCircuit.js');
   const { activeFoundryHall } = await load('src/systems/foundryHallRuntime.js');
@@ -81,6 +85,7 @@ async function runArm(argv, root, target) {
     hostOptions: { onFlightCommit() { publish?.(); return true; }, poseTableOwnsTransforms: () => true },
   });
   const { state, bus, registry } = h;
+  if (argv.real) state.settings.gameplay.bigSwarmLaunch = true;
   const writer = createRenderTableWriter(createRenderTable({ shared: false }),
     { vitals: h.host.tableVitals, include: needsRoomPose });
   publish = () => writer.writeTick(state, state.tick, state.simTime, performance.now(), h.host.journal);
@@ -108,18 +113,22 @@ async function runArm(argv, root, target) {
   if (state.run?.phase !== 'active') throw new Error(`no active round (phase ${state.run?.phase})`);
 
   const helpers = h.runtime.getHelpers();
+  const real = argv.real === true;
+  const roster = swarmRosterFor(round), isLight = (e) => LIGHT_KIND_IDS.includes(e.enemyId);
+  const mix = argv.mix === 'pile' ? {} : { lightMix: mixOf(roster.filter(isLight)), fullMix: mixOf(roster.filter((e) => !isLight(e))) };
   if (target.light > 0 && !lightSupport(helpers.pack)) {
     return { target, status: 'not built yet', reason: 'helpers.pack.spawn / helpers.pack.count are absent' };
   }
   const rig = createCrowdRig(h, { helpers, materializeWaveBatch, activeFoundryHall, rankFoundryDoors, layout },
-    { ...target, keepBrood: argv['keep-brood'] === true });
-  rig.prepare();
+    { ...target, ...mix, keepBrood: argv['keep-brood'] === true });
+  if (!real) rig.prepare();
 
   let measuring = false, kills = 0, events = 0, playerShotsFired = 0;
   const byEvent = new Map(), killedBy = new Map(); // what ended each full ship: a churn of dying ships is its own cost
-  bus.on('entity:killed', (k) => { if (measuring && k?.type === 'ship' && rig.isKnownEnemy(k.id)) {
+  bus.on('entity:killed', (k) => { if (measuring && k?.type === 'ship' && (real ? k.id !== state.playerId : rig.isKnownEnemy(k.id))) {
     kills++;
-    const by = `${k.killerId === state.playerId ? 'pilot' : 'other'}:${k.cause || [k.provenance?.kind, k.provenance?.id].filter(Boolean).join("-") || "?"}`;
+    const e = state.entities.get(k.id), last = e && readRecentImpulseProvenance(e, state.tick, undefined, true);
+    const by = `${k.killerId === state.playerId ? 'pilot' : 'other'}:${k.cause || [k.provenance?.kind, k.provenance?.weaponId || k.provenance?.id].filter((v) => typeof v === 'string').join('-') || '?'} pushed by ${last?.tag || last?.kind || 'nothing'}`;
     killedBy.set(by, (killedBy.get(by) || 0) + 1);
   } });
   bus.on('entity:spawned', ({ entity: e } = {}) => {
@@ -152,7 +161,7 @@ async function runArm(argv, root, target) {
   let lightKills = 0, lightBefore = null;
   const oneStep = async (rows) => {
     const t0 = performance.now();
-    const held = rig.hold();                       // top-up is outside the timed step
+    const held = real ? (rig.protectPlayer(), { full: 0, light: 0 }) : rig.hold();                       // top-up is outside the timed step
     const topUp = performance.now() - t0;
     const commands = hand();
     const tick = state.tick;
@@ -180,7 +189,7 @@ async function runArm(argv, root, target) {
   measuring = false;
 
   // Per-system cost comes from a further span, so the profiler's own clocks are not in the gate numbers.
-  let systems = null, slowest = null;
+  let systemsTotalMs = null, systems = null, slowest = null;
   if (profileSteps > 0) {
     const profiler = getSimStepProfiler();
     profiler.setEnabled(true);
@@ -201,6 +210,8 @@ async function runArm(argv, root, target) {
       const s = summary(list);
       return { id, meanMsPerStep: Math.round(s.mean * s.n / profileSteps * 1000) / 1000, p95WhenRun: s.p95, calls: s.n };
     }).sort((a, b) => b.meanMsPerStep - a.meanMsPerStep).slice(0, 25);
+    // Rows with a dot are parts of a system already counted.
+    systemsTotalMs = [...byId].filter(([id]) => !id.includes('.')).reduce((sum, [, list]) => sum + list.reduce((a, b) => a + b, 0), 0) / profileSteps;
     // The gate is the 95th step, so what fills the slowest twentieth matters more than the average.
     const slow = ticks.sort((a, b) => b.ms - a.ms).slice(0, Math.max(1, Math.round(ticks.length / 20)));
     const sums = new Map();
@@ -224,11 +235,11 @@ async function runArm(argv, root, target) {
     events: { total: events, perStep: events / steps,
       top: [...byEvent].sort((a, b) => b[1] - a[1]).slice(0, 12) },
     stepMs: rows.ms.map((ms) => Math.round(ms * 1000) / 1000),
-    systems, slowest, killedBy: Object.fromEntries(killedBy),
+    systemsTotalMs, systems, slowest, killedBy: Object.fromEntries(killedBy),
     controlMs: { before: controlBefore, after: controlMs() },
   };
   result.machineDrifted = Math.abs(result.controlMs.after / result.controlMs.before - 1) > 0.25;
-  result.problems = armProblems(result);
+  result.problems = real ? [] : armProblems(result);
   if (result.problems.length) result.status = 'invalid';
   h.dispose();
   return result;
@@ -243,7 +254,7 @@ async function main() {
     process.stdout.write(`\n${SENTINEL}${JSON.stringify(result)}\n`);
     process.exit(0); // the sim host leaves timers behind
   }
-  const arms = parseArms(argv);
+  const arms = argv.real ? [{ full: 0, light: 0 }] : parseArms(argv);
   const steps = intArg(argv, 'steps', 1200, 1);
   intArg(argv, 'warm', 600); intArg(argv, 'profile-steps', 300);
   const repeat = intArg(argv, 'repeat', 1, 1);
