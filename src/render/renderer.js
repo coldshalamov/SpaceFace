@@ -4956,6 +4956,25 @@ function promoteMeshBuilds(owner, queue, priority) {
   return promoted;
 }
 
+// In a fresh Swarm pack the cable can precede its hull. Reorder nearby work within the slice.
+export function promoteFocusedHullBuild(owner, scan) {
+  const player = owner.state.player, rope = player?.tether;
+  const id = rope?.active ? rope.targetId : player?.targetId;
+  const queue = owner._meshBuildQueue, head = owner._meshBuildQueueHead | 0;
+  if (id == null || queue[head] === id || !owner._meshBuildQueuedIds?.has(id) || owner._meshes?.has(id)) return false;
+  const e = resolveWorldPresentationEntity(owner.state, id);
+  const source = rope?.active ? rope : player.aimLead;
+  if (e?.type !== 'ship' || e.alive === false || e._noMesh
+      || (source?.targetId === id && source.targetGeneration != null && source.targetGeneration !== e.occupantGeneration)
+      || !entityWithinPlayerRadiusScan(e, owner.state, scan.prefetchRadius, scan)
+      || !entityIsOnInFrameGlassScan(e, owner.state, scan)) return false;
+  const at = queue.indexOf(id, head);
+  if (at <= head) return false;
+  queue.copyWithin(head + 1, head, at);
+  queue[head] = id;
+  return true;
+}
+
 // A scan can pause across a queue reorder, a concurrent drain or a world
 // transition. Memoize by id and commit only against the current live tail.
 export function* hoistDeadlineGlassMeshBuildsSteps(owner, verdictMemo, rowsPerSlice = 256, inFrameOnly = false) {
@@ -17550,12 +17569,7 @@ export const render = {
     }
   },
 
-  // Stepped twin: one yield per examined queue row so the outer generators'
-  // slice consults fire between composite builds instead of after the whole
-  // tail — the drain's prologue (gate + drainScan mint + newcomer census) is
-  // split into its own segments too, since the census is O(entityList) every
-  // drain while the latches arm. Identical row order, budgets, hoists, and
-  // verdicts to the sync drain.
+  // Yield between composite builds and during the newcomer census.
   *_drainMeshBuildQueueSteps(buildBudget, { protectedOnly = false, skipSweptDiscovery = false, openingQueue = null } = {}) {
     let built = 0;
     // Rows dequeued this call (builds + skips): the skip verdict is the work the
@@ -17683,9 +17697,7 @@ export const render = {
       const newcomerOpts = { bypassShellGates: true, scan: drainScan };
       let newcomersSeen = 0;
       const newcomerList = this.state.entityList || [];
-      // Iterate a snapshot: a despawn swap-pop mid-census lands a never-visited
-      // tail member at an already-scanned index — live iteration misses it,
-      // the snapshot still visits it at its own slot.
+      // A despawn can swap an unseen tail member into a visited slot.
       const newcomerSnapshot = newcomerList.slice();
       const newcomerBaseLen = newcomerList.length;
       const admitNewcomer = (entity) => {
@@ -17717,14 +17729,7 @@ export const render = {
         }
       }
     }
-    // Swept-on-glass discovery, one rotating slice per drain call: this drain
-    // already runs several times per presented frame against a fresh scan
-    // context — the helper's poll-dodging walk is documented at its definition.
-    // Anything it enqueues gets hoisted to the front so the budgeted loop below
-    // builds it this call instead of next poll.
-    // Guarded: the call site landed ahead of the helper — an undefined call inside
-    // this drain generator silently kills the build queue and wedges the
-    // authored-visuals gate. No-op until the definition lands.
+    // Discover swept bodies before spending the current slice.
     if (!skipSweptDiscovery && typeof runGlassSweptMeshDiscovery === 'function'
         && runGlassSweptMeshDiscovery(this, drainScan) > 0) yield* driveHoist(this);
     let openingHead = 0;
@@ -17744,15 +17749,9 @@ export const render = {
         drainScan = makeHoldExemptScanContext(this.state);
         drainScanOpts.scan = drainScan;
         glassVerdictMemo.clear();
-        // Re-mint the whole-call clock on a resume like every other term here —
-        // a suspended drain otherwise consults the slice budget against its
-        // mint-time wall clock and abandons the tail on its first post-resume
-        // consult instead of finishing the remainder under this resume's slice.
+        // Restart the slice clock after suspension.
         startedAtMs = now();
-        // The refused-start verdict minted at drain entry goes stale across a
-        // suspension the same way: a resume under a recovered frame must stop
-        // refusing ambient rows, and a resume under a now-late frame must stop
-        // building them.
+        // Recheck admission against the resumed frame.
         if (buildBudget !== Infinity && this._initialMeshReconcileComplete && !loadingDrain) {
           const resumedLastDt = this.state && this.state.render && this.state.render.lastPresentDtMs;
           const resumedBaseline = this.state && this.state.render && this.state.render.presentDtBaselineMs;
@@ -17776,6 +17775,7 @@ export const render = {
         }
       }
       if (!openingQueue && this._meshBuildQueueHead >= this._meshBuildQueue.length) break;
+      if (!openingQueue && !protectedOnly && !loadingDrain && this.state.run?.kind === 'survival') promoteFocusedHullBuild(this, drainScan);
       const peek = resolveWorldPresentationEntity(
         this.state,
         openingQueue ? openingQueue[openingHead] : this._meshBuildQueue[this._meshBuildQueueHead],
