@@ -5,6 +5,7 @@ import { economy, TRADE_LEDGER_MAX } from '../src/systems/economy.js';
 import { createSimulation } from '../src/core/sim.js';
 import { appendDent } from '../src/economy/marketModel.js';
 import { COMMITTED_INTENTS_CAP } from '../src/systems/cargoCustody.js';
+import { TALLY_THREE } from '../src/data/tallyThree.js';
 import { save } from '../src/save/saveSystem.js';
 
 function makeState(seed = 0x47a) {
@@ -218,6 +219,53 @@ test('E3: a long lot queue keeps its partially consumed head after one front tri
   const again = system.consumeTradeLots(lots, 'cmdty_ore_iron', 10, { basePrice: 20 });
   assert.equal(again, (2 * 30 + 8 * 20) / 10, 'fallback covers units past the lots');
   assert.deepEqual(lots.cmdty_ore_iron, []);
+});
+
+test('C4b: the single-key settlement writers also trim the journal at cap', () => {
+  const fill = (state) => {
+    state.economy = { markets: {} };
+    state.economy.committedIntents = {};
+    for (let i = 1; i <= COMMITTED_INTENTS_CAP; i++) state.economy.committedIntents[`c4-fill-${i}`] = { result: { ok: true } };
+  };
+  // Breakwater first-award settlement against a stubbed feature owner.
+  {
+    const state = makeState();
+    state.player.credits = 0;
+    state.player.stats = {};
+    fill(state);
+    const system = makeEconomy(state);
+    system.registryGet = () => ({
+      payoutAuthorization: (kind, sourceId) => ({ key: `breakwater:first:${kind}`, amount: 90, sourceId }),
+      acceptPayout: () => true,
+      payoutAlreadyAccepted: () => true,
+    });
+    const r = system.settleBreakwaterReceipt('scrap', 'src-1');
+    assert.equal(r.ok, true, 'breakwater settlement lands');
+    const keys = Object.keys(state.economy.committedIntents);
+    assert.equal(keys.length, COMMITTED_INTENTS_CAP, 'journal stays at cap after the breakwater write');
+    assert.ok(keys.includes('breakwater:first:scrap'), 'the new receipt survives');
+    assert.ok(!keys.includes('c4-fill-1'), 'the oldest receipt sheds');
+  }
+  // Tally-three delivery settlement against the canonical source delivery.
+  {
+    const state = makeState();
+    state.player.credits = 0;
+    state.player.stats = {};
+    fill(state);
+    const receipt = {
+      receiptId: 'tally-three:' + TALLY_THREE.worldRecordId,
+      worldRecordId: TALLY_THREE.worldRecordId,
+      stationId: 'station_ceres', commodityId: 'cmdty_ore_iron', qty: 2, quoteCr: 40,
+    };
+    state.salvage = { sources: { [TALLY_THREE.sourceKey]: { delivery: receipt } } };
+    const system = makeEconomy(state);
+    const r = system.settleTallyThreeDelivery(JSON.parse(JSON.stringify(receipt)));
+    assert.equal(r.ok, true, 'tally-three settlement lands');
+    const keys = Object.keys(state.economy.committedIntents);
+    assert.equal(keys.length, COMMITTED_INTENTS_CAP, 'journal stays at cap after the tally write');
+    assert.ok(keys.includes(receipt.receiptId), 'the tally receipt survives');
+    assert.ok(!keys.includes('c4-fill-1'), 'the oldest receipt sheds');
+  }
 });
 
 test('C3: reload between buy and sell settles the split sale identically', () => {

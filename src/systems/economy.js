@@ -3425,6 +3425,7 @@ export const economy = {
     const result={receiptId:receipt.receiptId,qty:receipt.qty,creditedCr,stationId:receipt.stationId};
     // Reserve before any credit/stock event can recursively replay this same accepted crate.
     intents[key]={receipt:{...receipt},result};
+    boundCommittedIntents(intents);
     this.grantCredits(receipt.quoteCr,'salvage:tally-three-return');
     this.applyStockPressure(receipt.stationId,receipt.commodityId,'sell',receipt.qty);
     this.bus.emit('cargo:tallyThreeDelivered',{...result,worldRecordId:receipt.worldRecordId});
@@ -3458,6 +3459,7 @@ export const economy = {
     // All three owner writes precede any outward event or reentrant save.
     player.credits=before+amount;
     intents[key]={result};
+    boundCommittedIntents(intents);
     recordEconomyCash(this.state.economy,this.state.simTime,amount,key);
     if (player.stats) player.stats.creditsEarned=(player.stats.creditsEarned||0)+amount;
     this.bus.emit('credits:changed',{delta:amount,reason:key,total:player.credits});
