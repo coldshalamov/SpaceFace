@@ -1551,7 +1551,12 @@ export const settingsScreen = {
           this._render(ctx);
         });
       const steering = STEERING_SCHEMES.find((x) => x.id === (s.gameplay.controlScheme || 'pilot')) || STEERING_SCHEMES[0];
-      build.note(steering.line);
+      const primary = action => formatBindingCode(resolveActionCodes(ctx.state, action)[0]) || 'Not set';
+      const pitch = primary('forward') + '/' + primary('reverse');
+      const turn = primary('yawLeft') + '/' + primary('yawRight');
+      build.note(steering.name + ' overhead: ' + pitch + ' forward/reverse, ' + turn + ' turn. In 3D chase: '
+        + pitch + ' dive/climb, ' + turn + ' bank to turn. Mouse aims independently.');
+      build.note('Rebind flight keys here. Fixed shortcuts are listed below.');
       // NXI-003: which family actually owns the flight controls right now — the input owner's
       // accepted source, displayed once per deliberate switch. refresh() retexts this row in
       // place; it is not a control and carries no write path.
@@ -1593,7 +1598,8 @@ export const settingsScreen = {
     // CONTROLLER-1: flight assists own the scheme choice and the aim aid — everything here
     // shapes what the sticks mean, not what the buttons do.
     build.header('Flight assists');
-    build.select('Flight scheme', () => gp().scheme ?? 'independent',
+    build.note('In 3D chase, bank with the left stick to turn. Push to dive and pull to climb. The right stick aims independently.');
+    build.select('Overhead flight scheme', () => gp().scheme ?? 'independent',
       [['independent', 'Independent — left flies, right aims'],
        ['twinstick', 'Linked — turn toward the sight'],
        ['drive', 'Drive — left stick steers and throttles']],
@@ -1635,7 +1641,6 @@ export const settingsScreen = {
       (v, persist) => this._set(ctx, 'controls', 'mouse', { ...mo(), sensitivity: v }, persist));
     build.toggle('Invert mouse Y (combat stick)', () => !!mo().invertY,
       (v) => this._set(ctx, 'controls', 'mouse', { ...mo(), invertY: v }));
-    build.note('In 3D chase, the left stick banks left or right. Push to dive and pull to climb. The right stick aims independently in every scheme.');
 
     // PQ-164.01 pad remap: capture-on-press rows, same grammar as the flight keys above — press
     // a word, then press the pad button. Conflict detection honours the designed context shares
@@ -1717,6 +1722,7 @@ export const settingsScreen = {
     build.break();
     const header = build.header('Ship and system shortcuts');
     header.parentElement.classList.add('sf-controls-fixed-shortcuts');
+    build.note('These shortcuts are fixed. Rebind flight keys above.');
     CONTROL_SHORTCUTS.forEach((shortcut) => {
       build.shortcut(shortcut.label, shortcut.key, typeof shortcut.note === 'function' ? shortcut.note(settings) : shortcut.note);
     });
@@ -1732,13 +1738,9 @@ export const settingsScreen = {
     const { base, live } = mergedBindingsFor(s);
 
     build.break();
-    // The reverse key pays the Line out on a hold; the unbound reel rows name the live one.
-    const reverseKey = formatBindingCode((live.reverse || [])[0]) || '';
     REBINDABLE.forEach((action) => {
       const codes = live[action] || [];
-      // An unbound reel key reads 'Not set' (the Pad sheet's word) in its key word; the hold that
-      // reels without one is said once, under the 'Reel the Line in' row, across the row's width.
-      const hold = reelRebindText(action, codes, reverseKey);
+      const hold = reelRebindText(action, codes);
       const keyText = hold ? 'Not set'
         : (codes.map((code) => formatBindingCode(code) || '—').join(' / ') || '—');
       // `.sf-bind-btn--digit` marks a bare digit key (a hook kept from the legacy chip styling).

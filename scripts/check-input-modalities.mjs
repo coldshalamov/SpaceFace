@@ -737,8 +737,8 @@ const FLIGHT_MATRIX = [
     read: (st) => Math.abs(st.input.turnIntent) > 0.5,
     serves: {
       keyboard: keyAction('yawRight', 'pilot'),
-      // Twin-stick: the right stick aims and the helm chase turns the nose onto it.
-      gamepad: { down: (d, p) => { p.axes[3] = -0.9; }, up: (d, p) => { p.axes[3] = 0; } },
+      // Default independent steering follows the left stick, here across the nose.
+      gamepad: { down: (d, p) => { p.axes[1] = -0.9; }, up: (d, p) => { p.axes[1] = 0; } },
       // a push straight up the screen is 90 degrees off the nose: the hull swings to it
       touch: { down: (d) => d.stickDrag(0, -90), up: (d) => d.stickRelease() },
     },
@@ -1076,13 +1076,59 @@ const REQUIRED_PAD_ACTIONS = [
   s.tick();
 }
 
+// The same live pad changes jobs when the player switches views. Linked is
+// opt-in overhead and must never take the helm away from chase banking.
+for (const scheme of ['independent', 'twinstick', 'drive']) {
+  const s = newSession();
+  const pad = makeFakePad();
+  s.state.settings.controls.gamepad = { scheme, enabled: true, deadzone: 0.2, deadzoneRight: 0.35 };
+  const view = s.state.settings.gameplay;
+  view.steeringViewChosen = true;
+  view.steeringView = 'overhead';
+  s.dom.setPads([pad]);
+  s.tick();
+  const input = s.state.input;
+  pad.axes[3] = 0.3;
+  s.tick();
+  check(!input.aimFromStick && !input.turnIntent, scheme + ' overhead respects the wider aim deadzone');
+  const idleAim = input.aimAngle;
+  pad.axes[3] = -0.9;
+  s.tick();
+  check(input.aimAngle !== idleAim, scheme + ' overhead right stick aims');
+  check(scheme === 'twinstick' ? Math.abs(input.turnIntent) > 0.5 : !input.turnIntent,
+    scheme + ' overhead only Linked turns toward the sight');
+  view.steeringView = 'racing';
+  pad.axes[0] = 0.09;
+  pad.axes[1] = -0.09;
+  s.tick();
+  check(!input.turnIntent && input.pitchIntent === 0 && !input.turnIntentFromAim,
+    scheme + ' chase ignores drift and leaves the sight independent');
+  pad.axes[3] = 0.3;
+  s.tick();
+  check(!input.aimFromStick, scheme + ' chase respects the wider aim deadzone');
+  for (const sign of [1, -1]) {
+    pad.axes[0] = sign * 0.7;
+    pad.axes[1] = -sign * 0.7;
+    pad.axes[3] = sign * 0.9;
+    const priorAim = input.aimAngle;
+    s.tick();
+    check(input.turnIntent * sign > 0.3 && input.pitchIntent * sign < -0.3 && !input.moveZ,
+      scheme + ' chase banks and pitches without throttle');
+    check(input.aimAngle !== priorAim && !input.turnIntentFromAim, scheme + ' chase aims while banking');
+  }
+  view.steeringView = 'overhead';
+  s.tick();
+  check(input.pitchIntent === undefined && Math.abs(input.moveZ) > 0.3,
+    scheme + ' restores overhead thrust without residual pitch');
+}
+
 // The Settings gamepad toggle is not decoration: disabling it must actually silence the pad.
 {
   const s = newSession();
   const pad = makeFakePad();
   s.dom.setPads([pad]);
   s.tick();
-  pad.axes[3] = -0.9; // twin-stick: the right stick aims off-nose and the helm chase turns
+  pad.axes[1] = -0.9; // left stick across the nose
   s.tick();
   check(Math.abs(s.state.input.turnIntent) > 0.5, 'gamepad steers while enabled');
   s.state.settings.controls = s.state.settings.controls || {};

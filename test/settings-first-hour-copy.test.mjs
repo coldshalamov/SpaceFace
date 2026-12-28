@@ -64,11 +64,18 @@ test('Controls: one sentence says which steering scheme is active, and follows t
   const { dom, ctx, root } = mount('Controls');
   t.after(() => dom.restore());
   const read = () => root.querySelector('#sf-settings-pane').querySelectorAll('p')
-    .map((n) => String(n.textContent || '').trim()).filter((x) => /A and D/.test(x));
-  assert.deepEqual(read(), ['A and D turn the ship; the mouse aims the guns.']);
+    .map((n) => String(n.textContent || '').trim()).filter((x) => /overhead:/.test(x));
+  const description = name => [name + ' overhead: W/S forward/reverse, A/D turn. In 3D chase: W/S dive/climb, A/D bank to turn. Mouse aims independently.'];
+  assert.deepEqual(read(), description('Pilot'));
+  const pane = root.querySelector('#sf-settings-pane');
+  assert.match(pane.textContent, /Fixed shortcuts are listed below/);
+  assert.ok(pane.querySelector('.sf-controls-fixed-shortcuts'));
+  assert.match(pane.textContent, /Push to dive and pull to climb/);
   settingsScreen._set(ctx, 'gameplay', 'controlScheme', 'classic');
   settingsScreen._render(ctx);
-  assert.deepEqual(read(), ['W and S thrust forward and back; A and D turn the ship.']);
+  assert.deepEqual(read(), description('Classic Throttle'));
+  settingsScreen._commitBind(ctx, 'forward', 'KeyI', {});
+  assert.deepEqual(read(), description('Classic Throttle').map(line => line.replaceAll('W/S', 'I/S')));
 });
 
 test('Audio has no instrument: the preview panel hides and the screen is marked for the wide list', (t) => {

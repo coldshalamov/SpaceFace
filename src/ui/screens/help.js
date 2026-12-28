@@ -262,6 +262,9 @@ function cloakFitted(state) {
   return readCloakState(state).state !== 'unavailable';
 }
 
+const FREE_STICK = 'Fly and turn toward the stick';
+const LINKED_STICK = 'Thrust in any direction';
+const LINKED_AIM = 'Aim and turn toward the sight';
 const CHASE_STICK = 'Bank left or right · push to dive · pull to climb';
 const CHASE_VERBS = { forward: 'Pitch down', reverse: 'Pitch up', yawLeft: 'Bank left', yawRight: 'Bank right' };
 
@@ -314,7 +317,12 @@ export function controlSections(state) {
   // gamepadControlRows stays the pure projection (its stock callers pin every row, Cloak included);
   // the Help section drops the Cloak row for an unfitted pilot, same gate as the Flight list below.
   const padRows = gamepadControlRows(resolveGamepadBindings(state && state.settings));
-  if (chase) padRows[0] = [CHASE_STICK, null, 'Left stick'];
+  const scheme = state?.settings?.controls?.gamepad?.scheme;
+  if (chase) padRows[0] = [CHASE_STICK, null, 'Left stick', 'The right stick aims independently.'];
+  else if (scheme === 'twinstick') {
+    padRows[0][0] = LINKED_STICK;
+    padRows[1][0] = LINKED_AIM;
+  } else if (scheme !== 'drive') padRows[0][0] = FREE_STICK;
   const helpPadRows = cloakFitted(state) ? padRows : padRows.filter(([label]) => label !== 'Cloak');
   const sections = [
     // The one flight list (lead, FH1-HELP-SETTINGS-WORDS-1): every flight key once, the verbs a pilot
@@ -333,7 +341,7 @@ export function controlSections(state) {
       ['Hold to fire. Keep shooting as you steer or use the Rope.', 'fire'],
       // What is actually fitted, and what its fitted modifiers change (the compiled result, in plain words).
       ...arsenal.weapons.slice(0, 4).map((w) => [`${w.name} — ${[w.sentence, ...w.changes].join(' ')}`, 'fire']),
-      ['Rope: tap to rope under aim (or Shift-Tab object), tap again to let go and launch yourself', 'tether'],
+      ['Rope: tap to rope under aim (or Shift-Tab object). Steer to orbit. Tap again to let go and launch yourself.', 'tether'],
       ...(bound('reelIn') ? [['Reel the Rope in', 'reelIn']] : []),
       ...(bound('reelOut') ? [['Reel the Rope out', 'reelOut']] : []),
       // Right mouse is telekinesis (owner 2026-12-07): the world slows, drag boxes round what you want
@@ -498,7 +506,8 @@ function fixedRowCodes(state) {
 }
 // Pad rows that follow a stick rather than a button.
 const FLY_AXES = ['up', 'down', 'left', 'right'];
-const PAD_STATIC_AXES = new Map([['Fly (yaw + throttle)', FLY_AXES], [CHASE_STICK, FLY_AXES], ['Aim weapons', ['aim']]]);
+const PAD_STATIC_AXES = new Map([['Fly (yaw + throttle)', FLY_AXES], [CHASE_STICK, FLY_AXES],
+  [FREE_STICK, FLY_AXES], [LINKED_STICK, FLY_AXES], [LINKED_AIM, ['aim']], ['Aim weapons', ['aim']]]);
 const PAD_ROW_ACTION = new Map(GAMEPAD_ROW_ACTIONS.map(([label, action]) => [label, action]));
 PAD_ROW_ACTION.set('Open mission log', 'pause');
 
