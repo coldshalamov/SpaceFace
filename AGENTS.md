@@ -22,6 +22,11 @@ For layout, [UI bench](docs/UI_VISUAL_ITERATION.md) shows a screen at play size.
 Game feel is easier to judge in motion. A short note on what changed and what
 you could verify is usually enough.
 
+If several plausible settings would take repeated boots to compare, the
+[GitHub measurement board](docs/AGENT_FAST_LOOP.md#parallel-measurements)
+can try them on a published build while you keep working. Start small,
+confirm the shortlist and skip the board for routine edits.
+
 This laptop can crash under parallel boots or the full suite. GitHub runs the suite.
 Game and browser runs share `node scripts/fleet/game-lock.mjs run -- <command>`.
 Keep tests away from player saves. `server.js` uses temporary saves by default.

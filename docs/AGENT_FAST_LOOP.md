@@ -9,6 +9,7 @@ Find the first file to open before running anything. The lookup uses the current
 | Compare Swarm and Adventure flight against a commit | `npm run flight -- HEAD` measures 20 seconds under fire in each opening, with both sources frozen. Check frame gaps and simulation pace beside draws per second. |
 | Run selected Node tests on GitHub while the laptop is busy | After pushing your checked commit, run `gh workflow run all-tests.yml --ref <branch> -f tests="test/entity-column-transforms.test.mjs test/ci-failures-report.test.mjs"`. Add `-f source_only=true` when only src, scripts, test, styles, vendor and the workflows are needed. Push checks still run the full suite. |
 | Compare worker cost on GitHub | After pushing, run `gh workflow run fight.yml --ref master -f before=<commit>`. Each scene gets a runner with both revisions. The summary withholds ratios if the game state or populations differ. |
+| Try several worker settings or implementations | [Parallel measurements](#parallel-measurements) compare up to 20 pairs per request. Reuse existing tests. |
 | Compare the same worker fight against a commit | `npm run fight -- --source-baseline=HEAD` with local edits, or add `--scene=adventure` |
 | Check a shared scenario fixture | `npm test -- test/helpers/salvageTenderFixture.mjs` |
 | Pick a few direct tests from the live imports | `npm test -- flight` or `npm test -- src/render/compilePresentSlice.js` |
@@ -58,4 +59,34 @@ node scripts/agent-loop.mjs compare .devshots/agent-loop/BEFORE/001-handling.jso
 - Each run reports the code it executed. Concurrent commits do not cancel the run. Use an isolated build for release measurements.
 - For a new control question, add a scenario in `src/testing/scenarios/`; for a missing screen, add a fixture to the bench.
 
-For focused tests use the [shared test command](../AGENTS.md#protect-the-checkout-and-laptop) with `test/agent-loop.test.mjs` and `test/agent-loop-cli.test.mjs`.
+For focused tests use the [shared test command](../AGENTS.md#what-would-show-it-worked) with `test/agent-loop.test.mjs` and `test/agent-loop-cli.test.mjs`.
+
+## Parallel measurements
+
+Use this when a game system works and two or more settings could plausibly improve worker cost. Skip it when a small deterministic check answers the question. No new test or workflow is required. Ordinary commits launch zero board jobs.
+
+From the repository root with Node 22.15+ and authenticated Git and GitHub CLI, try a short sweep. Substitute a **published** commit or branch for `master`. Include the current setting as a control. The value after `=` must match the original source. Append `--preview` to check the request without sending it.
+
+```sh
+node scripts/ci/measure.mjs tune master src/core/spatialQuery.js:MAX_RELOCATED_ROWS=8 2,4,6,8,10,12,16,20,24,32 wave12-ships20 --tests=test/spatial-hash-coherence.test.mjs
+node scripts/ci/measure.mjs read
+node scripts/ci/measure.mjs read 52310136263
+node scripts/ci/measure.mjs refine 52310136263 4,6,8 wave12-ships20,adventure --mode=confirm
+```
+
+The last two commands show a real example. Use your own run ID. `read` also accepts the request SHA printed at submission. Continue working during the run. `refine` reuses the pinned game revision, file, constant and tests, even if the branch has advanced. Give it the best few settings, nearby values and the control. For an expired artifact, submit a new request with the original commit.
+
+For different implementations, supply a base and one or more comma-separated candidate commits. Each job checks out both revisions on the **same runner**. Use the same benchmark driver on both. Examples follow.
+
+```sh
+node scripts/ci/measure.mjs compare master foundation/integration quick --preview
+node scripts/ci/measure.mjs compare master master adventure,wave12-ships20 --mode=profile
+node scripts/ci/measure.mjs list
+```
+
+- **Workloads.** One job per setting or commit per scene, up to 20 total, 12 concurrently per request. `quick` checks Adventure and two Swarm loads. `replies` varies the detail sent to the page. `sweep` covers 20 combinations of scenes, crowds and reply policies. `blood` requires published Blood support on both sides. Use only scenes that exercise the change. GitHub may queue jobs.
+- **Scope.** Tuning changes one unambiguous nonnegative numeric `const` in a disposable `src/*.js` checkout. For other designs compare existing commits. Optional `--tests=` takes up to eight comma-separated existing Node test files. Choose focused tests that work without browser or art assets. Only the QA request is pushed. Local edits and unpublished branches stay local. Respect each project's push restrictions.
+- **Read the board.** Negative deltas are cheaper. Compare paired deltas, never absolute speeds across machines. `scan` uses one pair and suggests at most three leads per scene beyond the larger of 5% or the control swing, with CPU also down. `profile` adds instrumentation to locate expensive systems. `confirm` alternates order across three pairs. Look for consistent p95 improvement, lower CPU, stable p99 and no regression in other important scenes. A fast run with missing evidence, changed behavior or different populations cannot win.
+- **Finish.** Treat suggestions as leads. Choose the simplest robust setting and rerun affected gameplay checks on the actual committed code. The board measures worker turns and reply costs. It cannot prove rendered frame rate, player feel, persistence or a global optimum. Use the real device for graphics acceptance. No board result changes game defaults or promotes code.
+
+The [QA branch](https://github.com/coldshalamov/SpaceFace/actions/workflows/measurement-board.yml) runs a read-only workflow on explicit request commits. Detailed artifacts last seven days, summaries fourteen. The deployed workflow comes from `scripts/ci/board/measure.yml`. Keep the host and local model aligned. Only reviewed tooling changes need deployment. Race on a non-fast-forward request push? Reissue against the same pinned inputs. Never force push.

@@ -1,0 +1,121 @@
+name: SpaceFace measurement board
+run-name: Measurements · ${{ github.event.head_commit.message }}
+on:
+  push:
+    branches: [qa/measurement-board]
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs:
+      jobs: ${{ steps.plan.outputs.jobs }}
+    steps:
+      - uses: actions/checkout@v4
+        with: &control
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/ci/board/
+            /measurement.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - id: plan
+        run: node scripts/ci/board/run.mjs matrix
+
+  measure:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 32
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix: ${{ fromJSON(needs.plan.outputs.jobs) }}
+    name: ${{ matrix.key }}
+    steps:
+      - uses: actions/checkout@v4
+        with: *control
+      - uses: actions/checkout@v4
+        with:
+          path: base
+          ref: ${{ matrix.base }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: &runtime |
+            /*
+            !/*/
+            /src/
+            /scripts/
+            /test/
+            /vendor/
+            /design/program/engine/
+            /plans/first-hour/
+            /assets/cooked/archetypes.index.json
+            /assets/wreck-court/variants.json
+            /assets/ui/generated/achievements/manifest.json
+      - uses: actions/checkout@v4
+        if: matrix.base != matrix.candidate
+        with:
+          path: candidate
+          ref: ${{ matrix.candidate }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: *runtime
+      - name: Reuse identical source without sharing writable files
+        if: matrix.base == matrix.candidate
+        run: cp -a --reflink=auto base candidate
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            base/package-lock.json
+            candidate/package-lock.json
+      - name: Install the dependencies pinned by each revision
+        run: |
+          npm ci --prefix base --ignore-scripts --no-audit --no-fund
+          if cmp -s base/package-lock.json candidate/package-lock.json && cmp -s base/package.json candidate/package.json; then
+            ln -s "$PWD/base/node_modules" candidate/node_modules
+          else
+            npm ci --prefix candidate --ignore-scripts --no-audit --no-fund
+          fi
+      - name: Compare on this machine
+        env:
+          CASE_KEY: ${{ matrix.key }}
+        run: node scripts/ci/board/run.mjs run "$CASE_KEY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.key }}
+          path: result.json
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
+  board:
+    needs: [plan, measure]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: *control
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          path: results
+          pattern: v*-*
+      - name: Include failures and missing rows
+        if: always()
+        run: node scripts/ci/board/run.mjs report
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: board
+          path: board.json
+          retention-days: 14
+          overwrite: true
