@@ -12,6 +12,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { economy } from '../src/systems/economy.js';
 import { claims } from '../src/systems/claims.js';
 import { createGamepad } from '../src/systems/gamepad.js';
+import { factions } from '../src/systems/factions.js';
 
 function boot() {
   const bus = createBus();
@@ -71,6 +72,33 @@ test('claims re-init keeps each handler bound once (two sector:enter rows, never
   } finally {
     claims.destroy();
     assert.equal(listenerCount(bus, 'claim:convoyDocked'), 0);
+  }
+});
+
+test('factions: a single standing award stays single across re-init, destroy and stale-bus events (L1)', () => {
+  const { bus, state, ctx } = boot();
+  const rep = () => state.factions?.faction_scn?.rep || 0;
+  try {
+    factions.init(ctx);
+    factions.init(ctx);
+    factions.init(ctx);
+    assert.equal(listenerCount(bus, 'faction:repDelta'), 1, 'one repDelta binding after three inits');
+    let foreign = 0;
+    bus.on('faction:repDelta', () => { foreign += 1; });
+    bus.emit('faction:repDelta', { factionId: 'faction_scn', delta: 2, reason: 'l1-probe' });
+    const afterFirst = rep();
+    bus.emit('faction:repDelta', { factionId: 'faction_scn', delta: 2, reason: 'l1-probe' });
+    assert.equal(rep() - afterFirst, 2, 'each +2 award lands exactly once');
+    factions.destroy();
+    assert.equal(listenerCount(bus, 'faction:repDelta'), 1, 'only the foreign subscriber remains');
+    const settled = rep();
+    bus.emit('faction:repDelta', { factionId: 'faction_scn', delta: 2, reason: 'l1-probe' });
+    assert.equal(rep(), settled, 'no standing moves after destroy');
+    assert.equal(foreign, 3, 'the foreign subscriber was preserved through the drain');
+    factions.destroy();
+    assert.equal(listenerCount(bus, 'faction:repDelta'), 1, 'a second destroy is a no-op for other subscribers');
+  } finally {
+    factions.destroy();
   }
 });
 

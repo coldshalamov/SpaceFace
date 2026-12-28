@@ -1,12 +1,12 @@
-// Factions & reputation system (ARCHITECTURE §0.6 single-writer, §0.9 scale, §3.10 state,
-// §4.4 master event table; design/specs/06-factions-reputation.md formulas).
+﻿// Factions & reputation system (ARCHITECTURE Â§0.6 single-writer, Â§0.9 scale, Â§3.10 state,
+// Â§4.4 master event table; design/specs/06-factions-reputation.md formulas).
 //
-// SOLE WRITER of state.factions[id].rep — every change funnels through applyRep(), which clamps,
+// SOLE WRITER of state.factions[id].rep â€” every change funnels through applyRep(), which clamps,
 // applies diminishing returns near the caps, recomputes tier + aggro flag, fires faction:repChanged,
 // and runs (non-recursive) cross-faction spillover via the FACTION_META relations matrix.
 //
 // Also owns state.conflicts[pairKey] (dynamic inter-faction war) and writes
-// state.world.sectors[id].owner on war resolution (§0.6). Pure-data deps only (no 'three').
+// state.world.sectors[id].owner on war resolution (Â§0.6). Pure-data deps only (no 'three').
 import { isRunSealed } from '../core/runSeal.js';
 import { entityIndexObject } from '../core/entityIndexRead.js';
 import { FACTION_META, FACTION_BY_ID } from '../data/factions.js';
@@ -20,7 +20,7 @@ import { NINER_BASTION } from '../data/sectorVisualProfiles.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { makeEnemySpawnSpec } from './enemySpawnSpec.js';
 
-// ── Tiers (§0.9 / spec): 9 named bands across -1000..+1000, evaluated high→low. ──────────────
+// â”€â”€ Tiers (Â§0.9 / spec): 9 named bands across -1000..+1000, evaluated highâ†’low. â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const TIERS = [
   { name: 'Hero',        min: 700 },
   { name: 'Allied',      min: 400 },
@@ -33,8 +33,8 @@ const TIERS = [
   { name: 'Sworn Enemy', min: -1000 },
 ];
 
-const AGGRO_THRESHOLD = -150; // rep <= this → attack-on-sight + dock lockout (spec)
-const WITNESS_RANGE = 1200;   // wu — hostile acts only count rep if a faction unit is within range
+const AGGRO_THRESHOLD = -150; // rep <= this â†’ attack-on-sight + dock lockout (spec)
+const WITNESS_RANGE = 1200;   // wu â€” hostile acts only count rep if a faction unit is within range
 const SPILL_CAP = 8;          // per-event spillover magnitude clamp (spec)
 const KILL_BASE = -25;        // base rep for killing a faction ship (spec REP_ACTIONS)
 const KILL_CLASS_MULT = { scout: 0.6, fighter: 1.0, gunship: 1.5, frigate: 2.0, capital: 2.5 };
@@ -47,25 +47,25 @@ function isCollisionKillCause(cause) { return COLLISION_KILL_CAUSES.has(cause); 
 const LAW_TRUTH_CAP = 32;          // bounded per-tick adjudication receipts (victimId -> truth)
 const DISCOVERY_REP_LEDGER_CAP = 64; // reportIds already answered with a rep hit
 const KILL_STANDING_CAP = 64; // victim ids whose direct hit and rival bonus already fired once
-// WF-09 — the register keeps the deeds. Bounded per-faction ring of standing receipts the
-// Standing & Relations tab reads back ("distress rescue · +20 · 2 h ago"). The clock never
+// WF-09 â€” the register keeps the deeds. Bounded per-faction ring of standing receipts the
+// Standing & Relations tab reads back ("distress rescue Â· +20 Â· 2 h ago"). The clock never
 // enters it: decay and baseline seeding move the number without being something the player did.
 const REP_HISTORY_CAP = 6;
 // One open standing loss per law cause. Paying that restitution returns this stored delta
 // and no other. Cap keeps a long campaign from growing the record without bound.
 const CAUSE_LOSS_CAP = 32;
 
-// Conflict / war tuning (spec Formulas) — kept simple but present.
-const WAR_THRESHOLD = 75;     // tension >= this → 'war'
-const TENSE_THRESHOLD = 40;   // tension >= this → 'tense'
+// Conflict / war tuning (spec Formulas) â€” kept simple but present.
+const WAR_THRESHOLD = 75;     // tension >= this â†’ 'war'
+const TENSE_THRESHOLD = 40;   // tension >= this â†’ 'tense'
 const FLIP_THRESHOLD = 100;   // |cumulative momentum| beyond this flips the contested sector
 const PLAYER_WEIGHT = 25;     // playerLean contribution to war momentum
-// V2 §24: faction power imbalance contributes to war momentum too, so NPC-vs-NPC wars can resolve
+// V2 Â§24: faction power imbalance contributes to war momentum too, so NPC-vs-NPC wars can resolve
 // without the player. Weighted lower than the player's direct lean (the player should still feel
 // impactful) but high enough that a real power gap flips a sector over a few days of grinding.
 const POWER_WEIGHT = 0.9;
 
-// PQ-170.00 — fronts you can tilt. A kill ON the contested sector of a warring pair is a front
+// PQ-170.00 â€” fronts you can tilt. A kill ON the contested sector of a warring pair is a front
 // action, not background noise: it leans harder than a remote gank and banks real momentum that
 // resolves on the next war tick (or immediately, while the front is already hot). Blockade kills
 // strangle a lane's logistics hulls; siege kills break bastion-class hulls; a thrown mass or a
@@ -76,10 +76,10 @@ const FRONT_KILL_MOMENTUM = 6;    // base momentum banked per contested-sector k
 const BLOCKADE_MOMENTUM = 4;      // extra momentum for killing the lane's logistics hulls
 const SIEGE_MOMENTUM = 10;        // extra momentum for breaking a bastion/heavy hull
 const WRECKING_BALL_MOMENTUM = 5; // extra momentum when the kill was thrown mass / a caused slam
-// PQ-170.01 — station growth and depot dependency. A station the player's freight physically grew
+// PQ-170.01 â€” station growth and depot dependency. A station the player's freight physically grew
 // is more of its faction's base (the authored rung's powerBonus feeds war power), and a stocked
 // depot provisioning a Concord rotation is Concord reach the player is paying for. Both earn a
-// little standing — through applyRep, the only rep writer — because they were earned with freight.
+// little standing â€” through applyRep, the only rep writer â€” because they were earned with freight.
 const STATION_GROWTH_REP = 8;        // per module a station gains on the player's throughput
 const DEPOT_PROVISIONING_REP = 2;    // per completed Concord rotation the player's depot fed
 const DEPOT_SUPPORT_POWER = 3;       // Concord power per depot currently provisioning a rotation
@@ -89,7 +89,7 @@ const SIEGE_CLASSES = new Set(['capital', 'guardian', 'frigate']);
 const SIEGE_HULLS = new Set(['ship_bastion', 'ship_warden', 'ship_colossus', 'ship_leviathan']);
 const LOGISTICS_ARCHETYPES = new Set(['passive', 'fleeing_trader']);
 
-// Contested sectors flippable in war: pairKey → sectorId (spec CONTESTED SECTORS, sector_ ids).
+// Contested sectors flippable in war: pairKey â†’ sectorId (spec CONTESTED SECTORS, sector_ ids).
 const CONTESTED = CONTESTED_SECTOR_BY_PAIR;
 
 // Keep eligible fronts in pair-key order so equal distances always favor the same pair.
@@ -102,7 +102,7 @@ for (const key of Object.keys(CONTESTED).sort()) {
   (KILL_FRONTS_BY_FACTION[b] ??= []).push({ key, sectorId, lean: -1 });
 }
 
-// ── Static lookups derived from FACTION_META once at module load ────────────────────────────
+// â”€â”€ Static lookups derived from FACTION_META once at module load â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const FACTION_IDS = FACTION_META.map((f) => f.id);
 
 const SECTOR_NAME_BY_ID = Object.create(null);
@@ -117,7 +117,7 @@ function factionLabel(id) {
   return String((meta && (meta.short || meta.name)) || id || 'unknown').toUpperCase();
 }
 
-/** Authored display name in its own case — the chronicler's war facts speak these verbatim. */
+/** Authored display name in its own case â€” the chronicler's war facts speak these verbatim. */
 function factionName(id) {
   const meta = FACTION_BY_ID.get(id);
   return String((meta && (meta.short || meta.name)) || id || 'unknown');
@@ -147,13 +147,13 @@ export function relationWeightFor(state, a, b) {
   return treaty ? treaty.weight : spilloverWeight(a, b);
 }
 
-/** First tier (high→low) whose `min` threshold is satisfied by `rep`. */
+/** First tier (highâ†’low) whose `min` threshold is satisfied by `rep`. */
 function tierOf(rep) {
   for (const t of TIERS) if (rep >= t.min) return t.name;
   return TIERS[TIERS.length - 1].name;
 }
 
-// FB-044 — four named steps cut from the existing nine tiers. Step 1 is Neutral (-29),
+// FB-044 â€” four named steps cut from the existing nine tiers. Step 1 is Neutral (-29),
 // step 2 is Trusted (150), step 3 is Hero (700). The rep number stays the only standing.
 const RANK_FLOORS = Object.freeze([
   Object.freeze({ step: 3, min: 700 }),
@@ -216,12 +216,12 @@ export function rankServiceDiscount(state, factionId) {
 }
 
 /** Diminishing returns near the caps (spec applyDiminish): gains above +150 and losses below
- *  -150 taper to 0.4× near ±1000, so the last stretch is grindy and intentional. */
+ *  -150 taper to 0.4Ã— near Â±1000, so the last stretch is grindy and intentional. */
 function applyDiminish(raw, delta) {
   let factor = 1;
   if (delta > 0 && raw >= 150) factor = 1 - ((raw - 150) / (1000 - 150)) * 0.6;
   else if (delta < 0 && raw <= -150) factor = 1 - ((-150 - raw) / (1000 - 150)) * 0.6;
-  if (factor < 0.4) factor = 0.4; // never below the 0.4× floor
+  if (factor < 0.4) factor = 0.4; // never below the 0.4Ã— floor
   return Math.round(delta * factor);
 }
 
@@ -274,11 +274,11 @@ function normalizeCauseLosses(raw) {
   return out;
 }
 
-// ── Niner Bastion pool (fh2-u-niner-bastion) ─────────────────────────────────────────────────
+// â”€â”€ Niner Bastion pool (fh2-u-niner-bastion) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // A FINITE standing picket, not a spawner: `maxStrength` named slots live on the owning
 // faction's record (so the pool serializes with factions and an old save backfills at full
-// strength). A killed picket's slot stays dead until the reinforcement timer revives it —
-// one slot per game hour — and the replacement body materializes at the sector gate, the
+// strength). A killed picket's slot stays dead until the reinforcement timer revives it â€”
+// one slot per game hour â€” and the replacement body materializes at the sector gate, the
 // ordinary patrol spawn path (makeEnemySpawnSpec 'patrol_lawman'), never behind the player.
 function freshBastionPool() {
   return {
@@ -342,7 +342,7 @@ function defaultFactionRecord(id) {
     causeLosses: [],
     knownContrabandStrikes: 0,
     discoveredHostileBy: 0,
-    // V2 §28b/§24 — faction power drives war momentum independent of the player. Derived
+    // V2 Â§28b/Â§24 â€” faction power drives war momentum independent of the player. Derived
     // periodically from sector ownership + visible economic/military activity. See
     // _recomputeFactionPower. Starts at a small neutral baseline so wars can grind without us.
     power: 10,
@@ -393,10 +393,18 @@ export const factions = {
   name: 'factions',
 
   init(ctx) {
+    // Release the previous binding before replacing state/bus: a re-init
+    // (campaign switch, harness rebind) must not stack duplicate handlers
+    // on either bus. Standing itself is never reset by a rebind.
+    this._releaseListeners();
     this.state = ctx.state;
     this.bus = ctx.bus;
     this.helpers = ctx.helpers;
     _state = ctx.state;
+    const listen = (event, fn) => {
+      const off = ctx.bus.on(event, fn);
+      if (typeof off === 'function') (this._offs ||= []).push(off);
+    };
     this._lastDecayDay = 0;
     this._warAccumDays = 0; // sim-days accumulated toward the next WAR_TICK
     // One-witness-truth cache: lawSecurity (init order: before factions) publishes
@@ -405,23 +413,23 @@ export const factions = {
     this._lawKillTruth = new Map();
     this._appliedDiscoveryReports = new Set();
     this._appliedKillStanding = new Set();
-    // Live bastion bodies by slot id (transient seam only — the pool on the faction record
+    // Live bastion bodies by slot id (transient seam only â€” the pool on the faction record
     // is the durable truth; this map just stops the tick re-minting a body that exists).
     this._bastionLive = new Map();
 
     const state = this.state, bus = this.bus;
 
-    // New game → seed reputations + conflicts from data defaults (idempotent: skip if a load
+    // New game â†’ seed reputations + conflicts from data defaults (idempotent: skip if a load
     // already populated state.factions).
-    bus.on('game:started', () => this.newGame());
+    listen('game:started', () => this.newGame());
 
-    // Sole rep-mutation entry point for every other system (§0.6).
-    bus.on('faction:repDelta', ({ factionId, delta, reason }) => {
+    // Sole rep-mutation entry point for every other system (Â§0.6).
+    listen('faction:repDelta', ({ factionId, delta, reason }) => {
       this.applyRep(factionId, delta, reason || 'event');
     });
     // A recovered treaty's unlock flag changes the pair's spillover (relationWeightFor). Say so
     // once, at the moment it starts counting, so the player knows why the rivalry stopped biting.
-    bus.on('uniqueWreck:storyRewardGranted', (p) => {
+    listen('uniqueWreck:storyRewardGranted', (p) => {
       const treaty = p && typeof p.unlockFlag === 'string' ? treatyForFlag(p.unlockFlag) : null;
       if (!treaty) return;
       this.bus.emit('news:publish', {
@@ -436,7 +444,7 @@ export const factions = {
     });
     // Narrative trade posture (E1 first-contact consequences: open_early / cautious / grudge).
     // The record is the durable faction-owned truth; story flags mirror it for narrative reads.
-    bus.on('faction:tradePosture', (p) => {
+    listen('faction:tradePosture', (p) => {
       if (!p || typeof p.factionId !== 'string' || !p.factionId || typeof p.posture !== 'string') return;
       const rec = ensureFaction(state, p.factionId);
       if (!p.permanent && rec.tradePostureLocked) return; // a locked posture outranks later soft sets
@@ -444,16 +452,16 @@ export const factions = {
       rec.tradePostureAt = state.simTime || 0;
       if (p.permanent) rec.tradePostureLocked = true;
     });
-    bus.on('faction:bribe', (p) => {
+    listen('faction:bribe', (p) => {
       const payload = (p && typeof p === 'object') ? p : {};
       payload.result = this.bribeStanding(payload);
     });
 
-    // THE LAW'S WITNESS TRUTH — one verdict, two consumers. lawSecurity adjudicates every
+    // THE LAW'S WITNESS TRUTH â€” one verdict, two consumers. lawSecurity adjudicates every
     // player-caused kill and publishes `law:killedAdjudicated` (witnessed + canonical cause)
     // inside the same dispatch; this listener stores it so the rep handler below reads the law's
     // answer instead of running a second, divergent witness query.
-    bus.on('law:killedAdjudicated', (p) => {
+    listen('law:killedAdjudicated', (p) => {
       if (!p || p.victimEntityId == null || isRunSealed(state)) return;
       const map = this._lawKillTruth;
       map.set(p.victimEntityId, p);
@@ -461,13 +469,13 @@ export const factions = {
     });
     // A paid restitution returns only the standing its own cause took. Warrants, tolls,
     // and a still-open partial do not reach this door.
-    bus.on('law:obligationPaid', (p) => this.settleRestitutionStanding(p));
+    listen('law:obligationPaid', (p) => this.settleRestitutionStanding(p));
 
     // Killing a ship: lower rep with the victim's faction only when the law's witness truth
     // is a direct observation with a real eye. A lawful network and a relay do not accuse.
     // Rivals still hear that an enemy died. Only the player's own kills move standing.
     // Unscoped dispatch must also skip the war feed and kill dedupe before either writes.
-    bus.on('entity:killed', (p) => {
+    listen('entity:killed', (p) => {
       if (!p || p.type !== 'ship' || !p.factionId || isRunSealed(state)) return;
       if (p.killerId !== state.playerId) return; // NPC-on-NPC kills don't touch player rep
       const victim = p.factionId;
@@ -480,7 +488,7 @@ export const factions = {
       if (truth && truth.outcome === 'accident') return;
       // With law present, its adjudicated verdict is the only witness truth. Without it (focused
       // sims, compatibility payloads) a publisher's explicit flag still counts; a missing flag and
-      // no spatial query fail CLOSED — unseen blood does not move standing.
+      // no spatial query fail CLOSED â€” unseen blood does not move standing.
       const witnessed = truth ? truth.witnessed === true
         : (p.witnessed != null ? p.witnessed === true : this._witnessed(p.pos, victim));
       // A stamped class is direct only when the law named eyes and a charge. An older truth
@@ -518,7 +526,7 @@ export const factions = {
         }
         // Pirate/law kills feed inter-faction tension around contested space.
         this._feedTensionForKill(victim);
-        // PQ-170.00: the same kill ON a contested front is a physical tilt of the war — blockade
+        // PQ-170.00: the same kill ON a contested front is a physical tilt of the war â€” blockade
         // lanes, siege kills and wrecking-ball throws bank momentum toward the flip.
         this._feedFrontForKill(victim, p);
         if (standingKey != null) {
@@ -530,9 +538,9 @@ export const factions = {
 
     // Wrecking-ball clause: a thrown mass or a caused slam can kill with no conventional
     // killerId (missionConditions documents the slung-rock case), so the rep-gated listener
-    // above never sees it. The compact causality receipt still says the player caused it —
+    // above never sees it. The compact causality receipt still says the player caused it â€”
     // honor the front tilt (and front tension) without touching reputation.
-    bus.on('entity:killed', (p) => {
+    listen('entity:killed', (p) => {
       if (!p || p.type !== 'ship' || !p.factionId || isRunSealed(state)) return;
       if (p.killerId === state.playerId) return; // handled by the rep listener above
       const causality = compactKillCausality(p, state.playerId);
@@ -542,16 +550,16 @@ export const factions = {
     });
 
     // Niner Bastion: a tagged picket's death is a permanent subtraction from the finite
-    // pool, whoever fired — the slot stays empty until the hourly relief comes through
+    // pool, whoever fired â€” the slot stays empty until the hourly relief comes through
     // the gate. Registered apart from the rep listeners above so a killing the law never
     // sees still wears the garrison down, and a sealed arena run never touches it.
-    bus.on('entity:killed', (p) => this._onBastionShipKilled(p));
+    listen('entity:killed', (p) => this._onBastionShipKilled(p));
 
-    // Discovered crime → delayed standing answer. When an unseen kill comes back through wreck
+    // Discovered crime â†’ delayed standing answer. When an unseen kill comes back through wreck
     // provenance, the receipt keeps the discovered class even if a later relay claims eyes.
     // The price matches the scene, including a lawful-network victim, and the reason stays
     // kill_discovered. `reportId` dedupe makes scan+salvage cost standing exactly once.
-    bus.on('law:reportIncidentReceipt', (p) => {
+    listen('law:reportIncidentReceipt', (p) => {
       if (!p || p.accepted !== true) return;
       // A relay that adds witnessed:true or the player's id does not upgrade hearsay.
       const discovered = p.discovery === true
@@ -577,7 +585,7 @@ export const factions = {
     });
 
     // Trade at a faction station: small standing gain scaled by net trade value, capped per docking.
-    bus.on('economy:tradeCompleted', (p) => {
+    listen('economy:tradeCompleted', (p) => {
       if (!p || !p.factionId) return;
       const value = Math.abs(p.total != null ? p.total : (p.unitAvg || 0) * (p.qty || 0));
       if (value <= 0) return;
@@ -586,7 +594,7 @@ export const factions = {
     });
 
     // Mission outcomes (missions system owns repMult / factionId).
-    bus.on('mission:completed', (p) => {
+    listen('mission:completed', (p) => {
       if (!p || !p.factionId) return;
       const mult = p.repMult != null ? p.repMult : 1;
       this.applyRep(p.factionId, 15 * mult, 'complete_faction_mission');
@@ -594,14 +602,14 @@ export const factions = {
     const onMissionLost = (p) => {
       if (p && p.factionId) this.applyRep(p.factionId, -12, 'fail_faction_mission');
     };
-    bus.on('mission:failed', onMissionLost);
-    bus.on('mission:expired', onMissionLost);
+    listen('mission:failed', onMissionLost);
+    listen('mission:expired', onMissionLost);
 
-    // Customs / patrol contraband scan: heavy rep hit + escalating strike counter (§4.4).
-    // A body surrendered to the gate is not a bust — it is the legal way out, and
+    // Customs / patrol contraband scan: heavy rep hit + escalating strike counter (Â§4.4).
+    // A body surrendered to the gate is not a bust â€” it is the legal way out, and
     // leaving it off the strike ledger is what makes dumping cargo at the weir honest.
     // A body on someone else's line files its strike against them, not the player.
-    bus.on('contraband:scanned', (p) => {
+    listen('contraband:scanned', (p) => {
       if (!p || !p.found || !p.factionId || p.surrendered === true) return;
       if (p.evidenceOwnerId != null && p.evidenceOwnerId !== state.playerId) return;
       const rec = ensureFaction(state, p.factionId);
@@ -610,34 +618,47 @@ export const factions = {
       // handler only owns the strike ledger so repeats escalate the next scan.
     });
 
-    // Rescuing a faction distress call → standing gain (spec +20). Credits handled by economy.
-    bus.on('distress:rescued', (p) => {
+    // Rescuing a faction distress call â†’ standing gain (spec +20). Credits handled by economy.
+    listen('distress:rescued', (p) => {
       if (p && p.factionId) this.applyRep(p.factionId, 20, 'rescue_faction_distress');
     });
 
     // PQ-170.01: a station module the player's throughput built, and a Concord rotation the
     // player's depot provisioned, are standing earned with freight. claims emits the facts; this
     // is the only place they touch rep.
-    bus.on('station:moduleGained', (p) => {
+    listen('station:moduleGained', (p) => {
       if (p && p.factionId) this.applyRep(p.factionId, STATION_GROWTH_REP, 'station_growth');
     });
-    bus.on('claim:depotPatrolCompleted', (p) => {
+    listen('claim:depotPatrolCompleted', (p) => {
       if (p && p.factionId) this.applyRep(p.factionId, DEPOT_PROVISIONING_REP, 'depot_provisioning');
     });
-    bus.on('endgame:pullCompleted', (p) => {
+    listen('endgame:pullCompleted', (p) => {
       if (p && p.victimFactionId) {
         this.applyRep(p.victimFactionId, ENDGAME_PULL_VICTIM_REP, 'endgame_pull_victim');
       }
     });
 
     // Day boundary (core/time): decay extreme rep toward neutral + advance war resolution.
-    // core emits { days:absoluteDay, elapsed:delta }; the §4.4 table documents { days } as the
+    // core emits { days:absoluteDay, elapsed:delta }; the Â§4.4 table documents { days } as the
     // delta. Prefer `elapsed`; otherwise treat `days` as the delta. Always >= 1 day.
-    bus.on('day:tick', (p) => {
+    listen('day:tick', (p) => {
       const d = (p && typeof p.elapsed === 'number') ? p.elapsed
         : (p && typeof p.days === 'number' ? p.days : 1);
       this._onDayTick(Math.max(1, d));
     });
+  },
+
+  // Drain only this owner's collected unsubscribes. Idempotent: a second
+  // call (double destroy, destroy after rebind) finds an empty list.
+  _releaseListeners() {
+    const offs = this._offs || [];
+    this._offs = [];
+    for (const off of offs) { try { off(); } catch (_) {} }
+  },
+
+  destroy() {
+    this._releaseListeners();
+    if (_state === this.state) _state = null;
   },
 
   // Per-tick work is cheap/event-driven; the day-gated decay/war ticks run off day:tick. The
@@ -647,7 +668,7 @@ export const factions = {
     this._tickBastion(state || _state);
   },
 
-  // ── Niner Bastion ─────────────────────────────────────────────────────────────────────────
+  // â”€â”€ Niner Bastion â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
   _ensureBastion(state) {
     const rec = ensureFaction(state, NINER_BASTION.factionId);
@@ -687,7 +708,7 @@ export const factions = {
     }
     if (this.bus) {
       this.bus.emit('toast', {
-        text: `Niner Bastion picket down — ${pool.strength} of ${NINER_BASTION.maxStrength} ships left`,
+        text: `Niner Bastion picket down â€” ${pool.strength} of ${NINER_BASTION.maxStrength} ships left`,
         kind: 'warn',
         ttl: 5,
       });
@@ -695,12 +716,12 @@ export const factions = {
   },
 
   /** One relief cycle: when the hourly timer lapses, the oldest dead slot is owed a relief.
-   *  The slot revives ONLY when a body actually spawns — in sector that spawn is through the
+   *  The slot revives ONLY when a body actually spawns â€” in sector that spawn is through the
    *  Tethys gate (a visible, interceptable approach), and the toast rides that same success.
    *  Away from the sector the clock keeps running but the slot stays dead and owed: on return
    *  the owed relief takes the same gate path, never a silent berth pop (the dead slot is
    *  skipped by the garrison sync). A denied spawn leaves the slot dead and the timer due,
-   *  so the next tick retries — strength and toast never claim a ship that does not exist. */
+   *  so the next tick retries â€” strength and toast never claim a ship that does not exist. */
   _tickBastionReinforcement(state, pool) {
     if (pool.strength >= NINER_BASTION.maxStrength) {
       pool.nextReinforcementAt = null;
@@ -723,7 +744,7 @@ export const factions = {
       ? now + NINER_BASTION.reinforcementIntervalS : null;
     if (this.bus) {
       this.bus.emit('toast', {
-        text: `A relief picket is coming through the Tethys gate — Niner Bastion back to ${pool.strength} ships`,
+        text: `A relief picket is coming through the Tethys gate â€” Niner Bastion back to ${pool.strength} ships`,
         kind: 'info',
         ttl: 6,
       });
@@ -757,7 +778,7 @@ export const factions = {
     spec.data = spec.data || {};
     spec.data.bastion = { bastionId: NINER_BASTION.id, slotId: slot.id,mode };
     spec.data.callsign = `NINER BASTION PICKET ${slotIndex + 1}`;
-    spec.data.scanLabel = `NINER BASTION PICKET ${slotIndex + 1} — Concord`;
+    spec.data.scanLabel = `NINER BASTION PICKET ${slotIndex + 1} â€” Concord`;
     spec.data.ai = spec.data.ai || {};
     spec.data.ai.spawnContext = 'niner_bastion';
     spec.data.ai.bastionId = NINER_BASTION.id;
@@ -781,7 +802,7 @@ export const factions = {
 
   /** Keep live bodies exactly matching the alive slots while the player is in the sector.
    *  A body that vanished without a kill (sector unload, load) frees its slot's budget and
-   *  is re-minted at its berth — the pool's strength is untouched either way. */
+   *  is re-minted at its berth â€” the pool's strength is untouched either way. */
   _syncBastionGarrison(state, pool) {
     if (!this._bastionLive) this._bastionLive = new Map();
     const entities = state.entities;
@@ -812,15 +833,15 @@ export const factions = {
     if (this._bastionInSector(state)) this._syncBastionGarrison(state, pool);
   },
 
-  // ── Reputation core ───────────────────────────────────────────────────────────────────────
+  // â”€â”€ Reputation core â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-  /** Single mutation point for rep (§0.6). Clamps, diminishes near caps, recomputes tier+flags,
+  /** Single mutation point for rep (Â§0.6). Clamps, diminishes near caps, recomputes tier+flags,
    *  emits faction:repChanged, then runs one (non-recursive) round of cross-faction spillover. */
   applyRep(factionId, delta, reason, causeId) {
     const state = this.state || _state;
     if (!state || !FACTION_BY_ID.get(factionId) || !delta) return 0;
     // THE RUN SEAL (PQ-135). A Crucible run promises on its own door that nothing you earn there
-    // follows you home, and this is the sole writer of player standing — so this is the one place
+    // follows you home, and this is the sole writer of player standing â€” so this is the one place
     // that promise can be kept for every path at once (kills, contraband, claims, encounters).
     // Without it, five waves of Crucible moved eight factions' standing, one of them by twenty-five
     // points, for fights that happened in a sealed arena the campaign never sees.
@@ -903,7 +924,7 @@ export const factions = {
   },
 
   /** One round of cross-faction spillover (never recurses). Allies of a helped faction gain a
-   *  fraction; rivals lose a fraction; capped ±SPILL_CAP per event (spec applySpillover). */
+   *  fraction; rivals lose a fraction; capped Â±SPILL_CAP per event (spec applySpillover). */
   _applySpillover(srcId, delta, reason) {
     const state = this.state || _state;
     for (const other of FACTION_IDS) {
@@ -934,7 +955,7 @@ export const factions = {
 
   /**
    * Consume the law's adjudication truth for a victim entity id. The receipt is only valid for
-   * the kill event of its own tick — entity ids recycle, and a stale verdict must never bless a
+   * the kill event of its own tick â€” entity ids recycle, and a stale verdict must never bless a
    * stranger's corpse.
    */
   _takeLawKillTruth(victimEntityId) {
@@ -950,7 +971,7 @@ export const factions = {
 
   /** True if any ship/station of `faction` is within WITNESS_RANGE of `pos` (spec witnessed()).
    *  FAILS CLOSED: when there is no spatial query to answer with, the honest verdict is "nobody
-   *  provably saw it" — a fabricated witness would dock standing for a kill nobody observed. */
+   *  provably saw it" â€” a fabricated witness would dock standing for a kill nobody observed. */
   _witnessed(pos, faction) {
     const state = this.state || _state;
     if (!pos || !state || !this.helpers || !this.helpers.queryRadius) return false;
@@ -963,7 +984,7 @@ export const factions = {
     return false;
   },
 
-  // ── Conflict / war layer (kept simple but present) ──────────────────────────────────────────
+  // â”€â”€ Conflict / war layer (kept simple but present) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
   _ensureConflict(key) {
     const state = this.state || _state;
@@ -1001,7 +1022,7 @@ export const factions = {
     this._refreshConflictState(nearest.key, c);
   },
 
-  // PQ-170.00 — the front is a physical situation. A kill that happens inside the pair's
+  // PQ-170.00 â€” the front is a physical situation. A kill that happens inside the pair's
   // contested sector banks momentum immediately (it resolves on the next war tick, and
   // immediately while the front is already at war): ordinary line kills count, hauler/logistics
   // kills read as a lane blockade, bastion/heavy hulls read as siege, and a kill the player
@@ -1073,10 +1094,10 @@ export const factions = {
     return /hauler|freight|convoy|trader|miner/.test(String(payload && payload.victimClass || '').toLowerCase());
   },
 
-  // Offscreen tension injection (ADR-0002 / V2 §33). sectorSim owns no conflict state; it calls this
-  // sanctioned method so factions remains the sole writer of state.conflicts (§0.6). The offscreen
+  // Offscreen tension injection (ADR-0002 / V2 Â§33). sectorSim owns no conflict state; it calls this
+  // sanctioned method so factions remains the sole writer of state.conflicts (Â§0.6). The offscreen
   // engine feeds NPC-vs-NPC tension from danger + faction-power imbalance, which the existing war-
-  // resolution loop (momentum → conflict:flip) then resolves into real territory shifts. Unlike
+  // resolution loop (momentum â†’ conflict:flip) then resolves into real territory shifts. Unlike
   // _feedTensionForKill, this does NOT touch playerLean (offscreen wars don't credit the player).
   addOffscreenTension(pairKey, delta, reason) {
     if (!pairKey || !delta) return;
@@ -1096,7 +1117,7 @@ export const factions = {
     if (c.state === 'war' && prev !== 'war' && this.bus) {
       const sides = key.split(':');
       // inf-war-digest: the archive that cites the week's biggest fact hears the declaration
-      // with authored names and the contested ground — ids dedupe, names speak.
+      // with authored names and the contested ground â€” ids dedupe, names speak.
       const sectorId = CONTESTED[key] || null;
       this.bus.emit('conflict:warDeclared', {
         pairKey: key,
@@ -1136,7 +1157,7 @@ export const factions = {
         const pb = (state.factions[b] && state.factions[b].power) || 0;
         // Momentum = player's direct lean + the NPC power imbalance. Positive (favoring B) when
         // either the player leaned toward B OR B is simply stronger. This replaces the "symmetric
-        // baseStrength → momentum is player-driven" placeholder (audit #24).
+        // baseStrength â†’ momentum is player-driven" placeholder (audit #24).
         c.momentum = (c.momentum || 0) + c.playerLean * PLAYER_WEIGHT + (pb - pa) * POWER_WEIGHT;
         this._resolveFlip(key, c);
       }
@@ -1163,7 +1184,7 @@ export const factions = {
       c.lastFlip = { pairKey: key, sectorId, previousOwner, newOwner: winner,
         t: Number(state.simTime) || 0, flipId: `front:${key}:${c.flipSequence}`,
         playerLeanMag: Math.abs(Number(c.playerLean) || 0) };
-      state.world.sectors[sectorId].owner = winner; // §0.6: factions writes sector owner
+      state.world.sectors[sectorId].owner = winner; // Â§0.6: factions writes sector owner
       if (this.bus) {
         this.bus.emit('conflict:flip', {
           ...c.lastFlip,
@@ -1172,7 +1193,7 @@ export const factions = {
           sectorName: SECTOR_NAME_BY_ID[sectorId] || null,
         });
         this.bus.emit('toast', {
-          text: `${sectorLabel(sectorId)} changes hands — ${factionLabel(winner)} takes it from ${factionLabel(loser)}`,
+          text: `${sectorLabel(sectorId)} changes hands â€” ${factionLabel(winner)} takes it from ${factionLabel(loser)}`,
           kind: 'warn',
           ttl: 7,
         });
@@ -1308,7 +1329,7 @@ export const factions = {
     return restored;
   },
 
-  /** WF-09 — one standing receipt on the register's deed ring. The clock (decay, baseline
+  /** WF-09 â€” one standing receipt on the register's deed ring. The clock (decay, baseline
    *  seeding) moves standing without being something the player did, so it never files here. */
   _pushRepHistory(rec, value, reason, causeId) {
     const text = String(reason == null ? '' : reason);
@@ -1343,7 +1364,7 @@ export const factions = {
     }
   },
 
-  // ── newGame / save (§4.5: factions + conflicts serialize; factionMeta re-hydrated) ──────────
+  // â”€â”€ newGame / save (Â§4.5: factions + conflicts serialize; factionMeta re-hydrated) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
   newGame() {
     const state = this.state || _state;
@@ -1375,7 +1396,7 @@ export const factions = {
     if (this._appliedDiscoveryReports) this._appliedDiscoveryReports.clear();
     if (this._lawKillTruth) this._lawKillTruth.clear();
     // Migration (inf-war-ledger-page): lastFlip.playerLeanMag is a flip-time stamp a save written
-    // before it simply lacks — that stays absent, and a corrupted value heals to absent, so a
+    // before it simply lacks â€” that stays absent, and a corrupted value heals to absent, so a
     // war page is never filed from a lean nobody witnessed.
     for (const record of Object.values(state.conflicts)) {
       if (record && record.lastFlip
@@ -1388,7 +1409,7 @@ export const factions = {
   },
 };
 
-// ── Public read API (consumed by economy / ai / missions / ui; never mutates state) ───────────
+// â”€â”€ Public read API (consumed by economy / ai / missions / ui; never mutates state) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 /** Choice A's commission removes station markups, but never creates a discount by itself. */
 export function stationSurchargeWaiverActive(state = _state) {
@@ -1410,13 +1431,13 @@ export function priceModForState(state, factionId) {
 
 // OUTLAW-HOUR: the dead dockAccess/missionAvailable gates are deleted. The live dock gate
 // is dockDenyReason (via core/dockAccess resolveDockDeny), and the mission board replicates
-// the standing gate itself — missionBoardOps filters offers by missionOfferMinRep and the
-// accept path in missions.js checks both that floor and the authored rank step — so no
+// the standing gate itself â€” missionBoardOps filters offers by missionOfferMinRep and the
+// accept path in missions.js checks both that floor and the authored rank step â€” so no
 // second implementation of either rule remains.
 
 /**
  * The chart's read of the Niner Bastion pool: ships left of the authored strength, the
- * sector it anchors, and when the next relief is due (sim-seconds). Pure read — the pool
+ * sector it anchors, and when the next relief is due (sim-seconds). Pure read â€” the pool
  * is normalized on the faction record, never rebuilt here. Null for any other sector,
  * and for a state with no Concord record yet (an unstarted world reads "full" only
  * through ensureFaction on its first write, so a missing record is reported honestly).
@@ -1450,8 +1471,8 @@ export function ninerBastionReadout(state, sectorId) {
 export function bribeCost(factionId, state = _state) {
   const rec = state && state.factions ? state.factions[factionId] : null;
   if (!rec) return 0;
-  if (rec.rep > -30) return 0;            // not hostile → n/a
-  if (rec.rep <= -400) return Infinity;   // Hated tier or worse → unbribeable
+  if (rec.rep > -30) return 0;            // not hostile â†’ n/a
+  if (rec.rep <= -400) return Infinity;   // Hated tier or worse â†’ unbribeable
   const bribeCount = rec.bribesPaid > 0 ? 1 : 0; // escalation scales with prior bribes
   return Math.round((Math.abs(rec.rep) - 29) * 8 * (1 + 0.5 * bribeCount));
 }
