@@ -10,12 +10,14 @@ function fixture() {
     pos: { x: 10, y: 0, z: 0 }, activity: { presentationTier: PRESENTATION_TIER.R0_GLASS },
     data: { defId: 'ship_wasp', enemyTypeId: 'wasp_swarmer' },
   });
-  const player = { ...ship(1), isPlayer: true, targetId: 346, tether: { active: true, targetId: 341 } };
+  const pilotHull = { ...ship(1), isPlayer: true };
+  const player = { targetId: 346, aimLead: { targetId: 346, targetGeneration: 346 },
+    tether: { active: true, targetId: 341, targetGeneration: 442 } };
   const focus = ship(341, 442);
-  const entities = new Map([player, ship(330), ship(346), focus, ship(347)].map(e => [e.id, e]));
+  const entities = new Map([pilotHull, ship(330), ship(346), focus, ship(347)].map(e => [e.id, e]));
   const queue = [300, 330, 346, 341, 347];
   const owner = {
-    state: { mode: 'flight', playerId: 1, entities }, _meshes: new Map(),
+    state: { mode: 'flight', playerId: 1, player, entities }, _meshes: new Map(),
     _meshBuildQueue: queue, _meshBuildQueueHead: 1, _meshBuildQueuedIds: new Set(queue.slice(1)),
   };
   return { owner, player, focus };
@@ -45,13 +47,23 @@ test('a selected ship outside the camera cannot claim a visible build slot from 
   const { owner, player, focus } = fixture();
   player.tether = null;
   player.targetId = focus.id;
+  player.aimLead = { targetId: focus.id, targetGeneration: focus.occupantGeneration };
   focus.pos.x = 1e6;
   focus.activity.presentationTier = PRESENTATION_TIER.R3_UNLOADED;
   assert.deepEqual(promote(owner), [300, 330, 346, 341, 347]);
 });
 
+test('a stale aim lead cannot promote a new occupant of the same id', () => {
+  const { owner, player } = fixture();
+  player.tether = null;
+  player.targetId = 341;
+  player.aimLead = { targetId: 341, targetGeneration: 341 };
+  assert.deepEqual(promote(owner), [300, 330, 346, 341, 347]);
+});
+
 test('focus cannot resurrect stale work or promote a distant or mounted hull', () => {
   for (const change of [
+    ({ player }) => { player.tether.targetGeneration = 341; },
     ({ owner }) => owner._meshBuildQueuedIds.delete(341),
     ({ owner }) => owner.state.entities.delete(341),
     ({ focus }) => { focus.alive = false; },
