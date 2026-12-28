@@ -315,6 +315,15 @@ test('tiny bodies get bounded forgiveness but never off-cursor lock', () => {
   assert.equal(near.entity.id, mote.id);
   const far = picker.pick(VP.width / 2 + 60, VP.height / 2);
   assert.equal(far, null, 'forgiveness is bounded — no off-cursor lock');
+
+  const surfaces = createWorldObjectPicker({
+    state: { entities }, getMeshes: () => meshes, getCamera: makeCamera, getViewport: () => VP,
+    surfaceOnly: true,
+  });
+  const projected = new WeakMap([[root, collectPresentedBodyLeaves(root)]]);
+  assert.equal(surfaces.pick(VP.width / 2, VP.height / 2, projected)?.entity.id, mote.id);
+  assert.equal(surfaces.pick(VP.width / 2 + 3, VP.height / 2, projected), null,
+    'the Line owns its own edge forgiveness after a surface miss');
 });
 
 test('the same screen point re-picks when the subject moves', () => {

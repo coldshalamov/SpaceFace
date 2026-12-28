@@ -3,6 +3,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import { createGameState } from '../src/core/gameState.js';
+import { installVisualBounds } from '../src/render/visualCullRadius.js';
 import { input } from '../src/systems/input.js';
 import { mining, isBeamTargetEligible } from '../src/systems/mining.js';
 import { masslineThrow } from '../src/systems/masslineThrow.js';
@@ -822,6 +823,52 @@ test('canvas pointermove and the worker mousemove share a ray for one CSS pixel'
     woi.pointerPick(501, 400);
     assert.equal(woi.diagnostics().picks, 2, 'the adjacent pixel still picks immediately');
   }, { pointerEvents: true });
+});
+
+test('a ray inside the body skips the fit but still picks a moving extension beyond it', () => {
+  withWorldObjectHarness(({ state, woi, rock }) => {
+    const { meshes, scene, camera } = state.render;
+    const root = meshes.get(rock.id);
+    assert.ok(installVisualBounds(root, true));
+    let fits = 0, boltReads = 0;
+    Object.defineProperty(rock.data, 'visualRadius', { get() { fits++; return 0; } });
+    const bolt = { id: 90, type: 'projectile', alive: true, get data() { boltReads++; return {}; } };
+    state.entities.set(bolt.id, bolt);
+    meshes.set(bolt.id, bodyRootAt(0, 0, 20));
+    scene.add(meshes.get(bolt.id));
+    state.render.worldSubmittedFrames = 1;
+    assert.equal(woi.pointerPick(500, 400).pickId, rock.id);
+    assert.equal(fits, 0, 'the centred ray only needs live surfaces');
+    assert.equal(boltReads, 0, 'projectiles never need selection flags');
+    root.children[0].position.x = 32;
+    scene.updateMatrixWorld(true);
+    state.render.worldSubmittedFrames++;
+    const pt = screenPosFor(32, 0, camera);
+    assert.equal(woi.pointerPick(pt.x, pt.y).pickId, rock.id);
+    assert.ok(fits > 0, 'outlying surfaces still use the current fit');
+    assert.equal(woi.pointerPick(500, 400).pickId, null, 'the inner disc itself is not a hit');
+  });
+});
+
+test('a raised boom remains selectable outside its small deck footprint in chase', () => {
+  withWorldObjectHarness(({ state, woi, hostile, rock }) => {
+    const { camera, scene, meshes } = state.render;
+    camera.position.set(0, 18, 100);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(0, 0, 0);
+    meshes.get(hostile.id).visible = false;
+    const root = meshes.get(rock.id);
+    const arm = root.children[0];
+    arm.position.y = 33;
+    assert.ok(installVisualBounds(root, true));
+    scene.updateMatrixWorld(true);
+    const point = arm.getWorldPosition(new THREE.Vector3()).project(camera);
+    const x = (point.x + 1) * VP.width / 2, y = (1 - point.y) * VP.height / 2;
+    state.render.worldSubmittedFrames = 1;
+    assert.ok(y > 0 && y < 180);
+    assert.equal(woi.pointerPick(x, y).pickId, rock.id);
+    assert.equal(woi.pointerPick(500, 400).pickId, null, 'only the live boom can be hit');
+  });
 });
 
 test('a stationary chase ray releases a rising load and sees it again on descent', () => {

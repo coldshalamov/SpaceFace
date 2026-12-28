@@ -42,13 +42,15 @@ export function matchesPresentedOwner(root, entity) {
 
 export function isSelectableWorldObject(entity) {
   if (!entity || entity.id == null || entity.alive === false) return false;
-  if (entity.pending === true || (entity.data && entity.data.pending === true)) return false;
-  if (entity.selectable === false || (entity.data && entity.data.selectable === false)) return false;
   const type = entity.type;
   if (typeof type !== 'string' || !type) return false;
   if (NON_SELECTABLE_TYPES.has(type)) return false;
+  // A sweep through live fire never needs the payload of a bolt or trail.
+  if (entity.pending === true || entity.selectable === false) return false;
+  const data = entity.data;
+  if (data?.pending === true || data?.selectable === false) return false;
   if (type === 'fx') {
-    const d = entity.data || {};
+    const d = data || {};
     return !!(d.poi || d.placeId || d.landmarkGlb || d.archetypeGlb
       || d.claimSpecId || d.claimOwned || d.worldSiteTargetable === true);
   }
@@ -216,6 +218,7 @@ function fixtureTarget(state, rootEntity, leaf) {
 
 export function createWorldObjectPicker(env) {
   const state = env.state;
+  const surfaceOnly = env.surfaceOnly === true;
   const getCamera = env.getCamera || (() => state && state.render && state.render.camera);
   const getMeshes = env.getMeshes || (() => state && state.render && state.render.meshes);
   const getScene = env.getScene || (() => state && state.render && state.render.scene);
@@ -457,9 +460,12 @@ export function createWorldObjectPicker(env) {
     const t = toCenter.dot(raycaster.ray.direction);
     if (t < -r) return;
     const missSq = toCenter.lengthSq() - t * t;
-    const overhang = missSq > 0 ? Math.sqrt(missSq) - r : -r;
-    const radiusPx = projectRadiusPx(r, Math.max(0.001, t), camera, vp);
-    const tiny = radiusPx * 2 <= TINY_BODY_PX;
+    // The Line has its own projected-edge fallback. Don't project every
+    // plate again or enqueue near misses for a result it can't use.
+    if (surfaceOnly && missSq > r * r) return;
+    const overhang = !surfaceOnly && missSq > 0 ? Math.sqrt(missSq) - r : -r;
+    const radiusPx = surfaceOnly ? 0 : projectRadiusPx(r, Math.max(0.001, t), camera, vp);
+    const tiny = !surfaceOnly && radiusPx * 2 <= TINY_BODY_PX;
     if (overhang > 0 && (!tiny || overhang * radiusPx > FORGIVE_PX * r)) return;
     if (member) {
       entity ??= resolveWorldPresentationEntity(state, id);
@@ -608,6 +614,7 @@ export function createWorldObjectPicker(env) {
       return result;
     }
 
+    if (surfaceOnly) return null;
     let bestApprox = null;
     for (let i = 0; i < candCount; i++) {
       const c = candidates[i];

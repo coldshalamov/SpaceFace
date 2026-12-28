@@ -9,7 +9,7 @@ import { isLocalGate } from '../presentation/gateIdentity.js';
 import { calloutVoiceLive } from './calloutVoice.js';
 import { collectPresentedBodyLeaves, createWorldObjectPicker, isSelectableWorldObject, matchesPresentedOwner } from '../render/worldObjectPicking.js';
 import { readAsteroidDraw } from '../render/instanceLayer/instanceLayer.js';
-import { entityVisualCullRadius } from '../render/visualCullRadius.js';
+import { entityVisualCullRadius, visualCameraRadius } from '../render/visualCullRadius.js';
 import { createWorldObjectHoverPresentation, readPresentedWorldPosition } from '../render/objectHoverFeedback.js';
 import { frameViewOf, presentedCamera } from '../render/frameView.js';
 import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
@@ -46,6 +46,7 @@ import { displayedPlayerLine } from '../core/inputCapture.js';
 function createPointerPicker(state, viewport) {
   const nearby = new Map();
   const poses = new WeakMap();
+  const reach = [0];
   const tracks = new WeakMap();
   let crossingUntil = 0;
   // Match a fast crossing against its recent positions on the glass. This
@@ -69,6 +70,7 @@ function createPointerPicker(state, viewport) {
   }
   const ray = createWorldObjectPicker({
     state,
+    surfaceOnly: true,
     getViewport: () => viewport,
     getMeshes: () => nearby,
     // Pick against the picture on the glass, not a camera prepared for a newer frame.
@@ -136,7 +138,9 @@ function createPointerPicker(state, viewport) {
       point.setFromMatrixPosition(matrix);
       if (prev && point.distanceToSquared(prev) * pxPerUnit * pxPerUnit < slop * slop) continue;
       point.applyMatrix4(view);
-      const radius = LINE_EDGE_PX + (e.radius || 0) * pxPerUnit;
+      const reach = root.userData?.visualBounds || root.userData?.drawnCullRadius
+        ? visualCameraRadius(root, e.radius || 0, e) : e.radius || 0;
+      const radius = LINE_EDGE_PX + reach * pxPerUnit;
       // Only a crossing can invalidate the miss. Leave the live selection
       // flags alone for everything else, especially offscreen movers.
       if (Math.abs((1 + point.x) * viewport.width / 2 - x) <= radius
@@ -160,6 +164,8 @@ function createPointerPicker(state, viewport) {
     point ||= camera.position.clone();
     view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     const focal = Math.max(width * camera.projectionMatrix.elements[0], height * camera.projectionMatrix.elements[5]) / 2;
+    const ortho = camera.isOrthographicCamera;
+    const inv = camera.matrixWorldInverse.elements;
     nearby.clear();
     const now = performance.now();
     const team = state.entities?.get(state.playerId)?.team;
@@ -174,23 +180,35 @@ function createPointerPicker(state, viewport) {
       if (!matchesPresentedOwner(root, entity)
         || (member?.generation != null && member.generation !== entity.occupantGeneration)) continue;
       const matrix = member ? draw : root.matrixWorld;
-      point.setFromMatrixPosition(matrix).applyMatrix4(camera.matrixWorldInverse);
-      const depth = -point.z;
-      const radius = Math.max(entityVisualCullRadius(entity, root),
-        (body || root).geometry?.boundingSphere?.radius * matrix.getMaxScaleOnAxis() || 0);
-      if (depth + radius < camera.near || depth - radius > camera.far) continue;
-      point.applyMatrix4(camera.projectionMatrix);
+      // The same view-projection as the leaf tests below gives screen
+      // position in one transform. Depth still belongs to the view matrix.
+      const world = matrix.elements;
+      const depth = -(inv[2] * world[12] + inv[6] * world[13] + inv[10] * world[14] + inv[14]);
+      point.setFromMatrixPosition(matrix).applyMatrix4(view);
+      const sx = (1 + point.x) * width / 2, sy = (1 - point.y) * height / 2;
+      // Invert the projected span once. If the centre and the collision
+      // disc already admit the ray, the larger fitted envelope will too.
+      const edge = Math.max(Math.abs(sx - x), Math.abs(sy - y)) - LINE_EDGE_PX;
+      const least = edge <= 0 ? 0 : ortho ? Math.min(depth, edge / focal)
+        : depth * edge / (edge + focal * (1 + Math.max(Math.abs(point.x), Math.abs(point.y))));
+      const r = entity.radius;
+      let near = r > 0 && depth + r >= camera.near && depth - r <= camera.far && r >= least;
+      if (!near) {
+        // The flight-plane footprint misses masts and raised tools in
+        // chase. Take both dimensions from the same moving fit.
+        const footprint = entityVisualCullRadius(entity, root, reach);
+        const fitted = reach[0] || (root.userData?.drawnCullRadius && visualCameraRadius(root, footprint, entity));
+        const radius = Math.max(footprint, fitted || 0,
+          (body || root).geometry?.boundingSphere?.radius * matrix.getMaxScaleOnAxis() || 0);
+        if (depth + radius < camera.near || depth - radius > camera.far) continue;
+        near = !(radius > 0 && radius < least);
+      }
       if ((entity.type === 'ship' || entity.type === 'drone') && Math.abs(point.x) <= 1 && Math.abs(point.y) <= 1
           && isHostileToPlayer(entity, team, state)) {
-        const d = crossingDistance(root, entity, x, y, (1 + point.x) * width / 2, (1 - point.y) * height / 2, now);
+        const d = crossingDistance(root, entity, x, y, sx, sy, now);
         if (d < miss) { crossing = entity; expiry = tracks.get(root).start + 190; miss = d; }
       }
-      if (radius > 0 && depth > radius) {
-        const scale = camera.isOrthographicCamera ? 1 : (1 + Math.max(Math.abs(point.x), Math.abs(point.y))) / (depth - radius);
-        const span = LINE_EDGE_PX + radius * focal * scale;
-        if (Math.abs((1 + point.x) * width / 2 - x) > span
-          || Math.abs((1 - point.y) * height / 2 - y) > span) continue;
-      }
+      if (!near) continue;
       nearby.set(id, root);
       let leaves = projectedLeaves.get(root);
       if (!leaves) projectedLeaves.set(root, leaves = []);
@@ -201,7 +219,7 @@ function createPointerPicker(state, viewport) {
     }
     // The renderer's leaf picker resolves the nearest visible surface in depth order.
     const hit = ray.pick(x, y, projectedLeaves);
-    if (hit && !hit.approx) {
+    if (hit) {
       if (hit.point && hit.entity.id !== state.playerId) {
         const origin = frameViewOf(state)?.origin;
         surface.id = hit.entity.id;
