@@ -54,7 +54,7 @@ export function createLightBodies(battle) {
     record = { id, lightRow: true, type: enemy ? 'ship' : 'wreck', alive: true, collides: true,
       team: enemy ? mark.TEAM[i] : 0, pos: { x: t.x(i), z: t.z(i) }, vel: { x: body.VX[i], z: body.VZ[i] },
       rot: Math.atan2(body.HZ[i], body.HX[i]), radius: body.RAD[i], mass: kindValue(i, L.K_MASS),
-      hull: body.HULL[i], hullMax: body.HULLMAX[i], factionId: meta(i).factionId || null,
+      hull: body.HULL[i], hullMax: body.HULLMAX[i], factionId: battle.packs.tagAt(i, gen)?.factionId || meta(i).factionId || null,
       occupantGeneration: gen, data: {}, flags: {} };
     records.set(id, record);
     return record;
@@ -116,6 +116,8 @@ export function createLightBodies(battle) {
     spec.shieldMax = Math.max(body.SHIELD[i], kindValue(i, L.K_SHIELD));
     spec.shieldRegenRate = 0;
     spec.team = table().world.mark.TEAM[i];
+    const tag = battle.packs.tagAt(i, table().world.mark.GEN[i]);
+    if (tag) spec.factionId = tag.factionId;
     return spec;
   }
 

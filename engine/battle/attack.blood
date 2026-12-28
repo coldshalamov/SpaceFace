@@ -157,6 +157,14 @@ priv fn a2_blow(mut h: [u32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32]
         } else if class == ENEMY || class == MINE {
             let kind = u[KIND * n + i]
             let r = kind.to_u64() * K_W
+            // A gunner told to hunt another side (OWNERID: outside index + 1) aims at that body instead.
+            let prey = u[OWNERID * n + i].to_u64()
+            let other = prey > 0 && prey <= h[H_ON].to_u64()
+            let at = if other { prey - 1 } else { 0 }
+            let ax = if other { o[O_X * m + at] } else { f[F_AIMX] }
+            let az = if other { o[O_Z * m + at] } else { f[F_AIMZ] }
+            let avx = if other { o[O_VX * m + at] } else { f[F_AIMVX] }
+            let avz = if other { o[O_VZ * m + at] } else { f[F_AIMVZ] }
             let pattern = if class == MINE { P_MINES } else { k[r + K_PATTERN].to_u32() }
             let phase = u[PHASE * n + i]
             let out = b[TUMBLE * n + i] > 0.0 || b[FLUNG * n + i] > 0.0 || (u[FLAGS * n + i] & (FLAG_DEAD | FLAG_NOSTEER)) != 0

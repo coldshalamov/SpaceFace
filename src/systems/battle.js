@@ -7,6 +7,8 @@ import * as L from '../core/battle/battleLayout.js';
 import { bindLightGrab } from '../core/battle/lightGrab.js';
 import { releaseRowLock } from '../combat/targetSelect.js';
 import { createLightBodies } from './lightBodies.js';
+import { createLightPacks } from './lightPacks.js';
+import { LIGHT_PACK } from '../data/lightPacks.js';
 import { buildLightKinds } from '../data/lightKinds.js';
 import { BROOD_LEECHER_BRAKE_ACCEL, BROOD_PLASMA_TYPE, BROOD_PLAYER_RAM_SPEED,
   BROOD_PLOW_MIN_MASS, BROOD_PLOW_MIN_SPEED, BROOD_CHARGER_SHOVE_DV, BROOD_CHARGER_SLAM_DAMAGE,
@@ -110,12 +112,16 @@ export const battle = {
       held: () => this.bodies.heldEnemies(),
     });
     this.helpers.pack = this.pack;
+    this.packs = createLightPacks(this);
+    this.pack.takesShot = (ownerId) => this.packs.takesShot(ownerId);
+    this.pack.defendAim = (e) => this.packs.defendAim(e);
     /** Lasting areas on the rows: each owner sets one source, asked every step that rows are alive. */
     this.helpers.lightAreas ||= new Map();
     /** For the picture: the table (world.* views, origin), or null while empty. */
     this.helpers.lightTable = () => this._table;
     if (typeof this.bus?.on !== 'function') return;
-    for (const name of RESETS) this._unsubs.push(this.bus.on(name, () => this.reset()));
+    // Flying across a sector line is no new place: nothing on screen may vanish for it.
+    for (const name of RESETS) this._unsubs.push(this.bus.on(name, (p) => { if (!p?.continuous && !p?.noTeleport) this.reset(); }));
   },
 
   destroy() {
@@ -134,6 +140,7 @@ export const battle = {
     this._epoch = (this._epoch || 0) + 1;
     releaseRowLock(this.state);
     this.bodies?.reset();
+    this.packs?.reset();
     this._how?.clear();
     this._table?.reset(this._seed());
     if (this.state?.battle) this._publish();
@@ -142,6 +149,7 @@ export const battle = {
   update(dt, state = this.state) {
     // The casting tick's report is closed this step, whether or not there is a row to add to it.
     if (!this._table || this._table.idle()) broodPowerPass.get(state)?.finish();
+    this.packs.update();
     if (!this._queue.length && (!this._table || this._table.idle())) {
       if (state.battle && (state.battle.enemies || state.battle.queued)) this._publish();
       // The last kills of a wave still owe their number.
@@ -160,6 +168,7 @@ export const battle = {
     this._writeOutside(table, state, player, signature);
     this._writeZones(table, state);
     this._birth(table, signature);
+    this.packs.steer(table, this._outside);
     this._whip(table, state);
     table.run();
     this._drain(table);
@@ -255,11 +264,16 @@ export const battle = {
     return this._table ||= createLightTable({ kinds: this.kinds(), seed: this._seed() });
   },
 
-  _enqueue({ enemyId, x, z, vx = 0, vz = 0, hx = 0, hz = 0, swarm = isSwarmRuleset(this.state?.run?.ruleset) } = {}) {
+  _enqueue({ enemyId, x, z, vx = 0, vz = 0, hx = 0, hz = 0, swarm = isSwarmRuleset(this.state?.run?.ruleset), tag = null } = {}) {
     const kind = this.kinds().indexOf(enemyId, swarm);
     if (!kind || !Number.isFinite(x) || !Number.isFinite(z)) return false;
-    this._queue.push({ kind, x, z, vx, vz, hx, hz });
+    this._queue.push({ kind, x, z, vx, vz, hx, hz, tag });
     return true;
+  },
+
+  /** Take back the births a pack has not had yet. */
+  dropQueued(tag) {
+    for (let i = this._queue.length - 1; i >= 0; i--) if (this._queue[i].tag === tag) this._queue.splice(i, 1);
   },
 
   /** What the wave planner holds of the Brood's rows. A ticket learns its row when the body is born. */
@@ -398,6 +412,7 @@ export const battle = {
         hz = (signature.pos.z - s.z) / d;
       }
       const slot = table.spawn(s.kind, L.ENEMY, s.x, s.z, s.vx, s.vz, hx, hz);
+      if (s.tag && slot >= 0) this.packs.born(slot, table.world.mark.GEN[slot], s.tag);
       if (s.ticket) {
         if (slot < 0) s.ticket.gone = true;
         else { s.ticket.slot = slot; s.ticket.gen = table.world.mark.GEN[slot]; }
@@ -572,6 +587,10 @@ export const battle = {
     const broodDead = [];
     const epoch = this._epoch;
     const pilot = state.entities?.get?.(state.playerId);
+    // Adventure's rows are a raid's own: their blasts and bites pass its ships by, and land softer on the pilot.
+    const raid = this.packs.adventure();
+    const own = (target, team) => raid && target !== pilot && target.team === team;
+    const toPilot = (target) => (raid && target === pilot ? LIGHT_PACK.damageToPilot : 1);
     world.drain((type, slot, gen, x, z, a, b, c, kind, dx, dz, team) => {
       const wx = x + origin.x, wz = z + origin.z;
       // A listener ended the run while the list was being read: the rest belongs to a table that is gone.
@@ -585,18 +604,18 @@ export const battle = {
       const family = kind >= first ? meta[kind]?.id.split(':')[0] : null;
       if (type === L.E_STRIKE) {
         const target = list[a];
-        if (target && !spares(target)) {
+        if (target && !spares(target) && !own(target, team)) {
           const ram = pattern === 'RAM' || pattern === 'SAW';
           let source = ram ? RAM_ORIGIN : `light_${pattern.toLowerCase()}`;
           // A pool's bite carries no row of its own (slot -1).
           if (family) source = slot < 0 ? 'brood_acid_pool' : BROOD_SOURCE[family] || `brood_${family}`;
-          this._hurtOutside(target, ram ? b * swarmRamTakenScale(state) : b, wx, wz, source);
+          this._hurtOutside(target, (ram ? b * swarmRamTakenScale(state) : b) * toPilot(target), wx, wz, source);
           this._shove(target, { x: dx, z: dz }, c);
         }
       } else if (type === L.E_SHOTHIT) {
         const target = list[a];
         if (target && !spares(target)) {
-          this._hurtOutside(target, b, wx, wz, 'light_shot');
+          this._hurtOutside(target, b * toPilot(target), wx, wz, 'light_shot');
           this._shove(target, { x: dx, z: dz }, c);
         }
       } else if (type === L.E_CRASH) {
@@ -614,11 +633,11 @@ export const battle = {
         if (list[a]) queuePhysicsImpulse(list[a], { x: b, z: c }, { tick: state.tick });
       } else if (type === L.E_BLAST) {
         for (const e of list) {
-          if ((e.type !== 'ship' && e.type !== 'drone') || spares(e)) continue;
+          if ((e.type !== 'ship' && e.type !== 'drone') || spares(e) || own(e, team)) continue;
           // A lobbed splash (no body of its own) is aimed at the pilot and takes nobody else.
           if (family && slot < 0 && e !== pilot) continue;
           if (Math.hypot(e.pos.x - wx, e.pos.z - wz) > a + (e.radius || 6)) continue;
-          this._hurtOutside(e, b, wx, wz, family ? BROOD_SOURCE[family] || `brood_${family}` : 'light_blast');
+          this._hurtOutside(e, b * toPilot(e), wx, wz, family ? BROOD_SOURCE[family] || `brood_${family}` : 'light_blast');
           this._shove(e, away(wx, wz, e.pos), c);
         }
         if (!family) this.bus?.emit('light:blast', { pos: { x: wx, z: wz }, radius: a });
@@ -637,6 +656,7 @@ export const battle = {
       } else if (type === L.E_DIED) {
         // The row may already be reborn: take everything from the event.
         const died = meta[c];
+        const tag = this.packs.died(slot, gen);
         if (a !== L.C_CLEAR && died?.role === 'brood') {
           const struck = met.get(`${slot}:${gen}`);
           let cause = a === L.C_ROPE ? 'collision' : CAUSE_NAMES[a] || 'direct';
@@ -650,7 +670,9 @@ export const battle = {
           dead.push({ kind: died.id, cause: CAUSE_NAMES[a] || 'direct', credited: b > 0, x: wx, z: wz,
             how: b > 0 && a === L.C_CRASH ? how.get(`${slot}:${gen}`) || this._how.get(`${slot}:${gen}`) || null : null,
             key: `light:${slot}:${gen}`, level: died.level, threat: died.threat, role: died.role,
-            factionId: died.factionId, bountyCr: died.bountyCr, shipClass: died.shipClass, mass: died.mass });
+            factionId: died.factionId, bountyCr: died.bountyCr, shipClass: died.shipClass, mass: died.mass,
+            // A pack row stands for its encounter's fighters: their faction, and a share of what they are worth.
+            ...(tag ? { factionId: tag.factionId, share: tag.share, xp: tag.xp, cleared: tag.cleared } : null) });
         }
       }
     });
@@ -774,6 +796,8 @@ export const battle = {
     const state = this.state;
     if (ownerId == null) return false;
     if (ownerId === state.playerId) return true;
+    // Adventure pays and judges the pilot's own kills only, as for full ships.
+    if (this.packs.adventure()) return this.registry?.get?.('swarmArena')?.creditsBroodHit?.(ownerId) === true;
     const owner = state.entities?.get?.(ownerId);
     if ((owner?.type === 'ship' || owner?.type === 'drone') && owner.alive !== false) {
       const team = state.entities.get(state.playerId)?.team;

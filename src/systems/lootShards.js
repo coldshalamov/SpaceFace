@@ -1298,8 +1298,16 @@ export const lootShards = {
       if (!row.credited) continue;
       const victim = { id: row.key, type: 'ship', data: { shipClass: row.shipClass }, pos: { x: row.x, z: row.z } };
       const recipe = killRewardRecipeFor(victim);
+      let amount = rollHullRecoveryCredits(createVictimRewardRng(state.meta?.seed, victim, SHARD_REWARD_SALT), recipe);
+      // A row worth a share of a fighter: fractions are carried until they make whole coins.
+      if (row.share != null) {
+        this._lightOwed = (this._lightOwed || 0) + amount * row.share;
+        amount = Math.floor(this._lightOwed);
+        this._lightOwed -= amount;
+        if (!amount) continue;
+      }
       this.bus.emit('economy:grantCredits', {
-        amount: rollHullRecoveryCredits(createVictimRewardRng(state.meta?.seed, victim, SHARD_REWARD_SALT), recipe),
+        amount,
         reason: 'kill:recovery',
         killReward: killRewardOrigin(victim, victim.pos, 1, recipe.tier),
       });

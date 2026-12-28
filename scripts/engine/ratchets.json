@@ -1246,7 +1246,7 @@
         "src/systems/onboarding.js": 4546,
         "src/systems/tetherGameplay.js": 4306,
         "src/systems/traffic.js": 5114,
-        "src/systems/weapons.js": 4619,
+        "src/systems/weapons.js": 4621,
         "src/systems/world.js": 9310,
         "src/ui/asteroid/asteroidRenderer3d.js": 8856,
         "src/ui/asteroid/asteroidScreen.js": 3728,
@@ -3371,5 +3371,5 @@
       }
     }
   },
-  "changeReason": "Aim, locks, homing missiles, turrets, Tab and the pointer reach swarm rows, and room walls, props and heat act on them. No existing limit raised."
+  "changeReason": "Adventure raids bring a light swarm beside their ships when Big swarm is on (one planner, one tuning file). weapons.js grows by two lines so allied ships can shoot it."
 }

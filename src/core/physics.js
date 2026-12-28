@@ -1512,7 +1512,7 @@ export const physics = {
         let broodCandidate = null;
         if ((swarmRoundIsLive || pack?.any()) && (!bestTarget || this._bestSegmentHitScratch.t > 0)
           && pack
-          && (proj.ownerId === state.playerId || swarmArena?.creditsBroodHit?.(proj.ownerId))) {
+          && (proj.ownerId === state.playerId || swarmArena?.creditsBroodHit?.(proj.ownerId) || pack.takesShot?.(proj.ownerId))) {
           const request = this._broodSweepRequestScratch;
           request.radius = radius;
           request.projectile = proj;

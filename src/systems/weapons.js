@@ -953,13 +953,15 @@ export const weapons = {
       // window closes. The field only ever exists after a player kick stamped it.
       const staggered = !!(e.data && Number.isFinite(e.data.kickStaggerUntil)
         && e.data.kickStaggerUntil > (Number.isFinite(state.simTime) ? state.simTime : 0));
-      const firing = !!(intent && intent.fire)
+      let firing = !!(intent && intent.fire)
         && !staggered
         && presentationAllowsPlayerFacingAction(e, state)
         && mothlightAllowsFire(state, e);
+      const atSwarm = firing || staggered || !presentationAllowsPlayerFacingAction(e, state) || !mothlightAllowsFire(state, e) ? null : this.helpers.pack?.defendAim?.(e); // allies shoot a raid's rows
+      firing ||= atSwarm != null;
       if (e.physicsSleeping === true && !firing) continue;
       // NPC aim = its intent aimAngle (already a lead/intercept angle from ai.js). fall back to nose.
-      const aim = intent?.aimAngle ?? (firing ? e.rot : null);
+      const aim = atSwarm ?? intent?.aimAngle ?? (firing ? e.rot : null);
       this._serviceShip(e, firing, false, dt, state, aim, null);
     }
   },

@@ -123,6 +123,15 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
         // Still over its top speed after a throw or a blast: it flies on and bt_move eases it down. Thrust here (many
         // times K_ACCEL when squeezed or near rock) would stop it dead.
         if vx * vx + vz * vz > top * top * 1.02 { continue }
+        // Told to hunt another side (OWNERID: outside index + 1), it treats that body as it would the pilot.
+        let prey = u[OWNERID * n + i].to_u64()
+        let other = prey > 0 && prey <= h[H_ON].to_u64()
+        let at = if other { prey - 1 } else { 0 }
+        let aimx = if other { o[O_X * m + at] } else { px }
+        let aimz = if other { o[O_Z * m + at] } else { pz }
+        let aimvx = if other { o[O_VX * m + at] } else { f[F_AIMVX] }
+        let aimvz = if other { o[O_VZ * m + at] } else { f[F_AIMVZ] }
+        let aimr = if other { o[O_R * m + at] } else { f[F_AIMR] }
         let seed = b[SEED * n + i]
         let side: f32 = if seed < 0.5 { -1.0 } else { 1.0 }
         // A group of eight born together shares its beat, so rushes and arrivals read as squads.
@@ -132,8 +141,8 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
 
         // Those that ride the wake aim astern of the pilot.
         let astern: f32 = if (bits & B_TRAILS) != 0 { 0.9 } else { 0.0 }
-        let dx = px - f[F_AIMVX] * astern - x
-        let dz = pz - f[F_AIMVZ] * astern - z0
+        let dx = aimx - aimvx * astern - x
+        let dz = aimz - aimvz * astern - z0
         let d = (dx * dx + dz * dz).sqrt() + 0.001
 
         // The place it holds. The bigger the crowd the deeper the ranks, filled evenly by area (hence the sqrt).
@@ -147,14 +156,14 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
         // Ready = its wait is down to where bt_attack holds it while it is out of reach (0.65 x cooldown x SEED).
         // Behind a pilot who outpaces it, a body only chases: stopping to set up or falling back would lose him. The ones
         // that must touch still go for him.
-        let run2 = f[F_AIMVX] * f[F_AIMVX] + f[F_AIMVZ] * f[F_AIMVZ]
+        let run2 = aimvx * aimvx + aimvz * aimvz
         let chasing = run2 > base * base * 1.44
         let ready = (!chasing || closer) && f[F_HUNT] > 0.0 && b[COOL * n + i] <= k[kr + K_COOLDOWN] * 0.65 * seed + 0.02
         if ready {
             if closer {
                 // A latcher waits where its lunge reaches, or a slow one would park just outside it and never warn.
                 let hold = (a2_reach(k[kr + K_SPEED], k[kr + K_WINDUP], k[kr + K_STRIKE]) * 0.8).min(24.0)
-                ring = if dive { k[kr + K_RING] } else if pattern == P_LATCH { f[F_AIMR] + r + hold } else { k[kr + K_RANGE] * 0.6 }
+                ring = if dive { k[kr + K_RING] } else if pattern == P_LATCH { aimr + r + hold } else { k[kr + K_RANGE] * 0.6 }
             } else {
                 ring = ring.min((k[kr + K_RANGE] * (0.5 + 0.4 * fract(seed * 7.31))).max(MELEE))
             }
@@ -177,8 +186,8 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
 
         // Toward the aim; while arriving, toward where it will be by the time we get there.
         let lead = if astern > 0.0 { 0.0 } else { (d / speed).min(1.5) * far }
-        let tx = dx + f[F_AIMVX] * lead
-        let tz = dz + f[F_AIMVZ] * lead
+        let tx = dx + aimvx * lead
+        let tz = dz + aimvz * lead
         let tl = (tx * tx + tz * tz).sqrt() + 0.001
         let ux = tx / tl
         let uz = tz / tl
@@ -194,14 +203,14 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
         let pace = speed * (1.0 + FAR_SPEED * far)
 
         // Ride along with the aim's own motion, but never faster than a body could chase.
-        let avx = f[F_AIMVX]
-        let avz = f[F_AIMVZ]
+        let avx = aimvx
+        let avz = aimvz
         let al = (avx * avx + avz * avz).sqrt()
         let carry: f32 = if al > base * 1.5 { base * 1.5 / al } else { 1.0 }
         let wx = sx * pace + avx * carry
         let wz = sz * pace + avz * carry
         // Never sit inside the hunted thing.
-        if d < f[F_AIMR] + r + 4.0 && !press {
+        if d < aimr + r + 4.0 && !press {
             wx -= dx / d * base
             wz -= dz / d * base
         }
@@ -283,8 +292,8 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
         // (A body that has to touch does not give way: it shoulders through.)
         let give: f32 = if press { 1.0 } else { 1.0 / (1.0 + sl * 2.0) }
         if press { squeeze *= 0.35 }
-        wx = (wx - f[F_AIMVX] * carry) * give + f[F_AIMVX] * carry + sepx * squeeze * base * 3.0 - hz * slip * base * 0.5
-        wz = (wz - f[F_AIMVZ] * carry) * give + f[F_AIMVZ] * carry + sepz * squeeze * base * 3.0 + hx * slip * base * 0.5
+        wx = (wx - aimvx * carry) * give + aimvx * carry + sepx * squeeze * base * 3.0 - hz * slip * base * 0.5
+        wz = (wz - aimvz * carry) * give + aimvz * carry + sepz * squeeze * base * 3.0 + hx * slip * base * 0.5
 
         // What a brood body knows besides the hunt: its squad's anchor, its charge, its salvage, its mood.
         let gx0: f32 = 0.0
