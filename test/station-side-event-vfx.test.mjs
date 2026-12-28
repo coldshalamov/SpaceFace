@@ -205,21 +205,31 @@ test('station:sideEvent drives bounded volumetric compositions and lifecycle cle
   assert.equal(lifecycle.system.inspect().stationSideEvents.active, 0,
     'sector boundaries clear cosmetic movers without touching sim entities');
 
-  const culled = makeHarness();
-  let offscreenSpawns = 0;
-  culled.system._spawnProjectileTrailStreak = () => { offscreenSpawns++; return {}; };
-  culled.system._spawnSprite = () => { offscreenSpawns++; return {}; };
-  culled.player.pos.x = 2000;
-  culled.player.pos.z = 0;
-  culled.bus.emit('station:sideEvent', payload('hauler_dock', { eventId: 'offscreen' }));
-  culled.system.update(0.1);
-  assert.equal(offscreenSpawns, 0, 'ambient station work is LOD-culled after the player leaves');
+  lifecycle.system.destroy();
+});
+
+test('station operations cull and return with the rebased camera while the event stays live', () => {
+  const { state, player, bus, system } = makeHarness();
+  player.pos.x = 2000;
+  player.pos.z = 0;
+  state.world = { frameOrigin: { x: 2000, z: 0 } };
+  state.camera = { focus: { x: 0, z: 0 }, liveZoom: 144 };
+  bus.emit('station:sideEvent', payload('hauler_dock'));
+  const surfacesAt = (focusX) => {
+    state.camera.focus.x = focusX;
+    state.simTime += .1;
+    system.update(.1);
+    assert.equal(system.inspect().stationSideEvents.active, 1);
+    return system._stationOperationVfx.batch.count;
+  };
+  assert.equal(surfacesAt(0), 0, 'no pieces when the view is near the distant player');
+  assert.ok(surfacesAt(-2000) > 0, 'moving the view over the station reveals the same operation');
+  assert.equal(surfacesAt(0), 0, 'moving away clears the previous batch');
+  system.destroy();
 });
 
 test('a bound patrol retires when its real entity disappears instead of becoming a VFX ghost', () => {
   const harness = makeHarness({ patrol: true });
-  let spawns = 0;
-  harness.system._spawnProjectileTrailStreak = () => { spawns++; return {}; };
   harness.bus.emit('station:sideEvent', payload('patrol_launch', {
     eventId: 'live-patrol',
     entityIds: [harness.patrolEntity.id],
@@ -231,12 +241,11 @@ test('a bound patrol retires when its real entity disappears instead of becoming
 
   harness.patrolEntity.alive = false;
   harness.state.entities.delete(harness.patrolEntity.id);
-  const beforeRemoval = spawns;
   harness.state.simTime += .1;
   harness.system.update(0.1);
   assert.equal(harness.system.inspect().stationSideEvents.active, 0,
     'a removed sim patrol must retire its bound cosmetic record immediately');
-  assert.equal(spawns, beforeRemoval,
+  assert.equal(harness.system._stationOperationVfx.batch.count, 0,
     'the renderer must not continue the from-to path as a synthetic patrol after removal');
 });
 

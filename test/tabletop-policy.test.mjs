@@ -587,21 +587,27 @@ test('cosmetic VFX follow the live table, not a 1500 WU horizon', () => {
     'sim cadence uses a conservative 48:9 table, not the render camera');
 });
 
-test('VFX station-side and seam ranges use the table helper', async () => {
+test('VFX owners use the live table for station work, seams, jobs and loot wakes', async () => {
   const { readFile } = await import('node:fs/promises');
-  const source = await readFile(new URL('../src/render/vfx.js', import.meta.url), 'utf8');
-  assert.match(source, /tableVfxDrawWuFromState/);
-  assert.match(source, /shouldDrawTableVfx/);
-  assert.match(source, /tableLookAtDelta/);
-  assert.match(source, /_updateNpcJobSignatures/);
-  assert.match(source, /_updateLootMagnet/);
-  assert.match(source, /shouldDrawLootMagnetTrail/);
-  assert.match(source, /lootMagnetFocusDelta/);
-  assert.doesNotMatch(source, /frame\.x - player\.pos\.x/);
-  assert.doesNotMatch(source, /NPC_JOB_SIGNATURE_DRAW_RANGE \* NPC_JOB_SIGNATURE_DRAW_RANGE/);
-  assert.doesNotMatch(source, /LOOT_MAGNET_DRAW_RANGE \* LOOT_MAGNET_DRAW_RANGE/);
-  assert.doesNotMatch(source, /Math\.min\(\s*this\._tableVfxDrawWu/);
-  assert.doesNotMatch(source, /VFX_STATION_SIDE_EVENT_DRAW_RANGE = 1500/);
+  const [host, station, jobs, loot] = await Promise.all([
+    'vfx.js', 'vfx/stationOperationVfx.js', 'vfx/npcJobSignatureMethods.js', 'vfx/lootWake.js',
+  ].map(path => readFile(new URL(`../src/render/${path}`, import.meta.url), 'utf8')));
+  const seams = host.slice(host.indexOf('_updateSeamMarkers(dt) {'), host.indexOf('const seamLocked'));
+  assert.match(seams, /tableVfxDrawWuFromState\(/);
+  assert.match(seams, /tableLookAtOrigin\(/);
+  assert.match(seams, /shouldDrawTableVfx\(/);
+  for (const owner of [station, jobs]) {
+    assert.match(owner, /tableLookAtDelta\(/);
+    assert.match(owner, /shouldDrawTableVfx\(/);
+    assert.doesNotMatch(owner, /frame\.x - player\.pos\.x/);
+  }
+  assert.doesNotMatch(station, /VFX_STATION_SIDE_EVENT_DRAW_RANGE = 1500/);
+  assert.doesNotMatch(jobs, /NPC_JOB_SIGNATURE_DRAW_RANGE \* NPC_JOB_SIGNATURE_DRAW_RANGE/);
+  assert.match(host, /drawLootWake\(this,/);
+  assert.match(loot, /shouldDrawLootMagnetTrail\(/);
+  assert.match(loot, /lootMagnetFocusDelta\(/);
+  assert.doesNotMatch(loot, /LOOT_MAGNET_DRAW_RANGE \* LOOT_MAGNET_DRAW_RANGE/);
+  assert.doesNotMatch(host, /Math\.min\(\s*this\._tableVfxDrawWu/);
 });
 
 test('instance far cull follows the table, not a 9000 WU horizon', async () => {

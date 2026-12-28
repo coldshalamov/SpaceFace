@@ -200,10 +200,8 @@ import { readCustomsWeir } from '../presentation/customsWeir.js';
 import { routeRibbon, ROUTE_RIBBON_BRIGHTNESS, setPieceRibbons } from '../presentation/routeRibbon.js';
 import {
   broadcastDishBeatRecord,
-  createStationSideEventVfxFrameScratch,
   resolveStationSideEventVfxProfile,
   STATION_SIDE_EVENT_VFX_CAPACITY,
-  writeStationSideEventVfxFrame,
 } from './stationSideEventVfx.js';
 import {
   createNpcJobSignatureFrameScratch,
@@ -1271,7 +1269,7 @@ function emptyVfxSubsystemDiag() {
     eventLights: 0,
     fieldFlow: 0,       // PQ-012 continuous field flow particles emitted this frame (pool share)
     lootMagnet: 0,      // magnet-pulled drops drawn as incoming light this frame
-    stationSideEvents: 0, // seeded station operations drawn on pooled sprite/trail substrates
+    stationSideEvents: 0, // native event slots, drawn by StationOperationVfx
     npcJobSignatures: 0,  // "The Working Light" — live NPC jobs showing their working state
     ceresJobActions: 0,   // R6B receipt-bound punctuation; detached from sim authority after intake
     lawHeatTelegraph: 0,  // WF-12 scan-sweep / suspicion / WANTED-flip via shared event-light pool
@@ -1696,8 +1694,6 @@ export const vfx = {
         toZ: 0,
         centerX: 0,
         centerZ: 0,
-        lastEmitStep: -1,
-        frame: createStationSideEventVfxFrameScratch(),
       });
     }
     this._stationSideEventCursor = 0;
@@ -6178,10 +6174,8 @@ export const vfx = {
   },
 
   // -------------------------------------------------------------------------
-  // Seeded station-side operations. The simulation director owns occurrence, path, and lifetime;
-  // VFX owns a fixed six-record pool that samples those paths onto the existing instanced trail and
-  // sprite substrates. No ambient event creates a sim entity here, and duplicate event ids are a
-  // no-op. Each family has a silhouette + trajectory read, not merely a different tint.
+  // Seeded station-side operations. The fixed pool tracks event identity, live anchors
+  // and expiry. StationOperationVfx poses and culls each operation before drawing it.
   // -------------------------------------------------------------------------
   _onStationSideEvent(p) {
     this._wakeVfx('stationSideEvents', 'stationOperation');
@@ -6244,7 +6238,6 @@ export const vfx = {
     slot.toZ = to.z;
     slot.centerX = station && station.pos ? station.pos.x : (from.x + to.x) * 0.5;
     slot.centerZ = station && station.pos ? station.pos.z : (from.z + to.z) * 0.5;
-    slot.lastEmitStep = -1;
 
     this._stationSideEventStarts++;
     this._lastStationSideEventKind = profile.id;
@@ -6260,7 +6253,6 @@ export const vfx = {
     slot.entityId = null;
     slot.kind = null;
     slot.profile = null;
-    slot.lastEmitStep = -1;
     this._stationSideEventActive = Math.max(0, this._stationSideEventActive - 1);
   },
 
@@ -6280,12 +6272,6 @@ export const vfx = {
   _updateStationSideEvents(step) {
     const slots = this._stationSideEventSlots;
     if (!slots || !slots.length) return 0;
-    const reducedMotion = motionReducedFromSettings(this.state?.settings);
-    const player = this.helpers && this.helpers.player
-      ? this.helpers.player()
-      : this._ent(this.state.playerId);
-    const drawWu = this._tableVfxDrawWu || tableVfxDrawWuFromState(this.state);
-    let emitted = 0;
 
     for (let i = 0; i < slots.length; i++) {
       const slot = slots[i];
@@ -6306,56 +6292,13 @@ export const vfx = {
         this._retireStationSideEvent(slot);
         continue;
       }
-      const frame = writeStationSideEventVfxFrame(
-        slot.profile,
-        slot.age,
-        slot.duration,
-        slot.fromX,
-        slot.fromZ,
-        slot.toX,
-        slot.toZ,
-        slot.centerX,
-        slot.centerZ,
-        slot.bearing,
-        reducedMotion,
-        slot.frame,
-      );
-
-      // A budgeted patrol has a real sim ship. Decorate its live pose rather than drawing a second
-      // fake mover; the pure from→to path remains the fallback if spawning degraded to cosmetics.
-      const entity = slot.entityId != null ? this._ent(slot.entityId) : null;
-      if (slot.kind === 'patrol_launch' && slot.entityId != null
-        && (!entity || entity.alive === false || !entity.pos)) {
-        this._retireStationSideEvent(slot);
-        continue;
+      // A bound patrol ends with its real ship. Unbound cosmetic launches run to expiry.
+      if (slot.kind === 'patrol_launch' && slot.entityId != null) {
+        const entity = this._ent(slot.entityId);
+        if (!entity || entity.alive === false || !entity.pos) this._retireStationSideEvent(slot);
       }
-      if (entity && entity.alive !== false && entity.pos) {
-        frame.x = entity.pos.x;
-        frame.z = entity.pos.z;
-        let dx = entity.vel && Number(entity.vel.x) || 0;
-        let dz = entity.vel && Number(entity.vel.z) || 0;
-        const speed = Math.hypot(dx, dz);
-        if (speed <= 1e-5) {
-          const heading = Number.isFinite(entity.rot) ? entity.rot : slot.bearing;
-          dx = Math.cos(heading);
-          dz = Math.sin(heading);
-        }
-        const length = Math.hypot(dx, dz) || 1;
-        frame.dirX = dx / length;
-        frame.dirZ = dz / length;
-        frame.normalX = -frame.dirZ;
-        frame.normalZ = frame.dirX;
-      }
-      if (player && player.pos) {
-        const look = tableLookAtDelta(this.state, player.pos, frame, _tableLookAtScratch);
-        if (!shouldDrawTableVfx(look.x, look.z, drawWu)) continue;
-      }
-
-      if (frame.emitStep === slot.lastEmitStep) continue;
-      slot.lastEmitStep = frame.emitStep;
-      emitted += this._emitStationSideEventAccent(slot, reducedMotion);
     }
-    return emitted;
+    return 0; // This lifecycle pass emits no sprites or trails.
   },
 
   _getStationOperationVfx() {
@@ -6412,12 +6355,6 @@ export const vfx = {
   _beaconLampLifeDispose() {
     this._beaconLampLife?.dispose();
     this._beaconLampLife = null;
-  },
-
-  _emitStationSideEventAccent() {
-    // Native cadence still owns operation timing; the retained matter owner renders
-    // continuous paths each frame instead of respawning tiny strokes at each beat.
-    return 0;
   },
 
   _spawnStationSideEventStreak(
