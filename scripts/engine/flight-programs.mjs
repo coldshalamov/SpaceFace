@@ -73,10 +73,37 @@ function effectFamily({ vertexShader: v, fragmentShader: f, uniforms: u }) {
 const withoutComments = code => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')
   .replace(/^[ \t]+|[ \t]+$/gm, '').replace(/\n{2,}/g, '\n').trim();
 
+// Both shield layouts run the same shell response. Select the inputs once
+// so the driver doesn't inline the entire contact and panel code twice.
+// Require the complete helpers and entry point to match after substitution.
+function sharedShieldFragment(modes, bodies, declarations) {
+  if (modes.length !== 2 || bodies.size !== 2) return;
+  const pooled = modes.map(m => m.lanes.has('vInstanceColor'));
+  if (pooled[0] === pooled[1]) return;
+  const fields = ['Flash', 'Base', 'Hit0', 'Hit1', 'Hit2', 'Hit3'];
+  const inputs = modes.map(({ lanes }, i) => pooled[i]
+    ? ['vObjDir', 'vInstanceColor', ...fields.map(k => 'v' + k)].map(k => lanes.get(k))
+    : [lanes.get('vObjDir'), 'uColor', ...fields.map(k => 'u' + k)]);
+  const pairs = new Map(inputs[0].map((key, i) => [key, inputs[1][i]]));
+  const type = id => /^(?:uniform|varying) (float|vec[234]) \w+;$/.exec(declarations.get(id))?.[1];
+  for (const [a, b] of pairs) if (!type(a) || type(a) !== type(b)) return;
+  const [first, second] = [...bodies.values()].map(body => body.text);
+  const start = first.indexOf('void sf0_main() {');
+  if (start < 0) return;
+  const prefix = first.slice(0, start), entry = first.slice(start);
+  if (/^#(?!undef )/m.test(entry)) return;
+  const rewrite = select => prefix + entry.replace(/\b\w+\b/g, (id, i) =>
+    entry[i - 1] !== '.' && pairs.has(id) ? select(id, pairs.get(id)) : id);
+  const normalize = code => code.replace(/\n{2,}/g, '\n');
+  if (normalize(rewrite((a, b) => b)) !== normalize(second.replace(/\bsf1_/g, 'sf0_'))) return;
+  return rewrite((a, b) => a === b ? a : '(sfEffectMode == 0 ? ' + a + ' : ' + b + ')')
+    .replace('void sf0_main() {', 'void main() {');
+}
+
 // One coherent uniform branch per draw. Share identical stages, uniforms and
 // attribute locations. Varyings can share lanes across modes since exactly one
 // entry point writes the interpolator and its matching fragment reads it.
-function compose(modes, stage) {
+function compose(modes, stage, family) {
   const declarations = new Map(), bodies = new Map(), calls = [];
   // Ribbons upload a flat prefix of vec4s. lagCenter clamps both reads to
   // uCenterCount, so one array can serve all authored spine lengths.
@@ -89,7 +116,16 @@ function compose(modes, stage) {
       // varying escapes this step its name leaks into the next material.
       .replace(/\b((?:flat\s+)?(?:attribute|varying|uniform)\s+(?:(?:lowp|highp|mediump)\s+)?\w+)\s+([^;\n]*,[^;\n]*);/g,
         (_, head, list) => list.split(',').map(k => head+' '+k.trim()+';').join('\n'));
-    const key = JSON.stringify([mode.defines, code]);
+    // uCenters is declared once at the largest capacity below. If that's the
+    // only use of the define, all lengths can call the same body. Retain the
+    // mode keys, and never combine different vertex-to-fragment assignments.
+    const sharedSpine = family === 'ribbon' && spineCapacity > 0 && mode.defines?.SF_SPINE_STATIONS > 0
+      && Object.keys(mode.defines).length === 1
+      && !/\bSF_SPINE_STATIONS\b|#\s*include\b/.test(
+        code.replace(/\buniform highp vec4 uCenters\[SF_SPINE_STATIONS\];/, ''));
+    const key = sharedSpine
+      ? JSON.stringify(['uCenters', code, stage === 'fragmentShader' ? [...mode.lanes] : null])
+      : JSON.stringify([mode.defines, code]);
     if (!bodies.has(key)) {
       const tag = 'sf' + bodies.size + '_';
       const lanes = {}, names = new Map();
@@ -137,10 +173,14 @@ function compose(modes, stage) {
     if (stage === 'vertexShader') mode.lanes = bodies.get(key).lanes;
     calls.push(bodies.get(key).call);
   }
-  const dispatch = calls.map((call, i) => (i === calls.length - 1 ? '' : 'if (sfEffectMode == ' + i + ') ') + call).join('\nelse ');
+  // One call site, too. Repeating a shared call under each mode still
+  // duplicates its inlined code on ANGLE/D3D11.
+  const dispatch = bodies.size === 1 ? calls[0] : calls.map((call, i) =>
+    (i === calls.length - 1 ? '' : 'if (sfEffectMode == ' + i + ') ') + call).join('\nelse ');
   const output = stage === 'fragmentShader' ? 'uniform vec2 sfEffectOutput;' : '';
-  return [output, 'uniform int sfEffectMode;', ...declarations.values(), ...[...bodies.values()].map(b => b.text),
-    'void main() {', dispatch, '}'].join('\n')
+  const shared = family === 'shield' && stage === 'fragmentShader' && sharedShieldFragment(modes, bodies, declarations);
+  const code = shared || Array.from(bodies.values(), b => b.text).concat('void main() {', dispatch, '}').join('\n');
+  return [output, 'uniform int sfEffectMode;', ...declarations.values(), code].join('\n')
     .replace(/#include <colorspace_fragment>/g, 'if (sfEffectOutput.x > 0.5) {\n#include <colorspace_fragment>\n}')
     .replace(/#include <tonemapping_fragment>/g, 'if (sfEffectOutput.y > 0.5) {\n#include <tonemapping_fragment>\n}');
 }
@@ -165,8 +205,8 @@ export function buildEffects(recipes) {
     const keys = [...entries.keys()].sort();
     const modes = keys.map(k => ({ ...entries.get(k), lanes: new Map() }));
     try {
-      const vertexShader = compose(modes, 'vertexShader');
-      const fragmentShader = compose(modes, 'fragmentShader');
+      const vertexShader = compose(modes, 'vertexShader', name);
+      const fragmentShader = compose(modes, 'fragmentShader', name);
       effects.push({ name, keys, vertexShader, fragmentShader });
     } catch (e) { throw new Error(name + ': ' + e.message); }
   }

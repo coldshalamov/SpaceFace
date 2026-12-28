@@ -207,17 +207,86 @@ test('the direct pilot shares each hull program without duplicating the hall lig
   }
 });
 
-test('plasma trails share a declared array sized for the longest authored spine', async () => {
+test('plasma trails share one shader body and the longest array without losing any spine selection', async t => {
   const { createPlasmaRibbonMaterial, STATION_COUNT } = await import('../src/render/thruster/ribbon/plasmaRibbons.js');
-  const { buildEffects } = await import('../scripts/engine/flight-programs.mjs');
-  const materials = [40, STATION_COUNT].map(stations => createPlasmaRibbonMaterial(THREE, { stations }));
+  const { buildEffects, effectKey, createHeadlessContext } = await import('../scripts/engine/flight-programs.mjs');
+  const materials = [16, 40, STATION_COUNT].map(stations => createPlasmaRibbonMaterial(THREE, { stations }));
+  t.after(() => materials.forEach(material => material.dispose()));
   const recipes = materials.map(({ uniforms, vertexShader, fragmentShader, defines }) =>
     ({ uniforms: Object.keys(uniforms), vertexShader, fragmentShader, defines }));
   const [ribbon] = buildEffects(recipes);
-  assert.equal(ribbon.keys.length, 2);
+  assert.deepEqual(ribbon.keys, recipes.map(p => effectKey(p.vertexShader, p.fragmentShader, p.defines)).sort());
   assert.ok(ribbon.vertexShader.includes('uniform highp vec4 uCenters[' + STATION_COUNT + '];'));
   assert.ok(!ribbon.vertexShader.includes('uCenters[SF_SPINE_STATIONS]'));
-  for (const material of materials) material.dispose();
+  for (const stage of ['vertexShader', 'fragmentShader']) {
+    assert.equal(ribbon[stage].match(/void sf\d+_main\(/g)?.length, 1);
+    assert.deepEqual(ribbon[stage].match(/sf\d+_main\(\);/g), ['sf0_main();']);
+    assert.doesNotMatch(ribbon[stage], /sfEffectMode ==/);
+    // A future body that actually computes with the authored length cannot share.
+    const [specialized] = buildEffects(recipes.map(p => ({
+      ...p, [stage]: 'const float stations = float(SF_SPINE_STATIONS);\n' + p[stage],
+    })));
+    assert.equal(specialized[stage].match(/void sf\d+_main\(/g)?.length, 3);
+  }
+  // A reordered vertex interface needs its matching fragment inputs even
+  // when the fragment sources are identical.
+  const [reordered] = buildEffects(recipes.map((p, i) => i ? p : {
+    ...p, vertexShader: p.vertexShader.replace(/varying float (vAxial|vLife);/g,
+      (_, id) => id === 'vAxial' ? 'varying float vLife;' : 'varying float vAxial;'),
+  }));
+  assert.equal(reordered.fragmentShader.match(/void sf\d+_main\(/g)?.length, 2);
+
+  // Simulate a driver that drops the unused sfEffectMode. Three must still
+  // upload live center and station counts for every material on the one link.
+  const { canvas, gl } = createHeadlessContext(FLIGHT_CAPABILITY_PROFILES.desktop);
+  const counts = {}, draws = [];
+  gl.getActiveUniform = (_, i) => ({ name: ['uStationCount', 'uCenterCount'][i], type: 0x1406, size: 1 });
+  gl.uniform1f = (key, value) => { counts[key] = value; };
+  gl.drawElements = () => draws.push([counts.uStationCount, counts.uCenterCount]);
+  const renderer = new THREE.WebGLRenderer({ canvas, context: gl });
+  renderer.spacefaceProgramFactory = createFlightProgramFactory({ effects: [ribbon] });
+  const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera();
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(), materials[0]);
+  t.after(() => { mesh.geometry.dispose(); renderer.dispose(); });
+  mesh.frustumCulled = false;
+  scene.add(mesh);
+  for (const material of materials) {
+    mesh.material = material;
+    material.uniforms.uStationCount.value = material.defines.SF_SPINE_STATIONS;
+    material.uniforms.uCenterCount.value = material.uniforms.uStationCount.value - 1;
+    renderer.render(scene, camera);
+  }
+  assert.deepEqual(draws, [[16, 15], [40, 39], [STATION_COUNT, STATION_COUNT - 1]]);
+  assert.equal(renderer.info.programs.length, 1);
+});
+
+test('direct and pooled shields select their own inputs for one shared shell response', async t => {
+  const { buildEffects, effectKey } = await import('../scripts/engine/flight-programs.mjs');
+  const { createShieldBubble } = await import('../src/render/ships/shipKit.js');
+  const { createShipAuxPool } = await import('../src/render/shipEffectPools.js');
+  const direct = createShieldBubble().material, pool = createShipAuxPool(new THREE.Scene());
+  t.after(() => {
+    direct.dispose();
+    pool.shield.mesh.geometry.dispose();
+    for (const batch of [pool.shield, pool.nav]) { batch.mesh.dispose(); batch.material.dispose(); }
+  });
+  const recipes = [direct, pool.shield.material].map(({ uniforms, vertexShader, fragmentShader, defines }) =>
+    ({ uniforms: Object.keys(uniforms), vertexShader, fragmentShader, defines }));
+  const [shield] = buildEffects(recipes);
+  const keys = recipes.map(p => effectKey(p.vertexShader, p.fragmentShader, p.defines));
+  assert.deepEqual(shield.keys, [...keys].sort());
+  assert.match(shield.vertexShader, /if \(sfEffectMode == 0\) sf0_main\(\);/);
+  assert.equal(shield.fragmentShader.match(/vec4 sf\d+_sfShieldShellResponse\(/g)?.length, 1);
+  const pick = (a, b) => '(sfEffectMode == 0 ? ' + (keys[0] === shield.keys[0] ? a + ' : ' + b : b + ' : ' + a) + ')';
+  for (const [a, b] of [['uColor', 'sfV_vec3_2'], ['sfV_vec3_2', 'sfV_vec3_3'],
+    ['uFlash', 'sfV_float_0'], ['uBase', 'sfV_float_1'], ...[0, 1, 2, 3].map(i => ['uHit' + i, 'sfV_vec4_' + i])]) {
+    assert.ok(shield.fragmentShader.includes(pick(a, b)), a);
+  }
+  // Even a single different contact term must retain both authored paths.
+  const [changed] = buildEffects([recipes[0], { ...recipes[1],
+    fragmentShader: recipes[1].fragmentShader.replace('sfShieldContact(N, vHit0)', 'sfShieldContact(N, vHit1)'),
+  }]);
+  assert.equal(changed.fragmentShader.match(/vec4 sf\d+_sfShieldShellResponse\(/g)?.length, 2);
 });
 
 const {
