@@ -1067,7 +1067,7 @@ export class AICoreBrain {
       for (const member of squad.members) {
         if (liveEntities.has(member.id)) throw new Error(`AI entity ${member.id} appears in more than one squad`);
         liveEntities.add(member.id);
-        this.entitySquad.set(member.id, squad.id);
+        if (this.entitySquad.get(member.id) !== squad.id) this.entitySquad.set(member.id, squad.id);
         ordered.push(member);
       }
     }

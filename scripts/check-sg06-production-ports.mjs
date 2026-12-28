@@ -5,7 +5,7 @@ import { AICoreBrain } from '../src/ai/core/brain.js';
 import { AI_CONTRACT_VERSION } from '../src/ai/contracts.js';
 import { core } from '../src/core/coreSystem.js';
 import { createGameState } from '../src/core/gameState.js';
-import { readPhysicsTelemetry } from '../src/core/physicsAuthority.js';
+import { readPhysicsTelemetry, requestPhysicsTelemetry } from '../src/core/physicsAuthority.js';
 import { physics } from '../src/core/physics.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
 import { makeEnemySpawnSpec } from '../src/systems/combat.js';
@@ -59,6 +59,8 @@ helpers.spawnEntity(makeShipSpec({
 }));
 state.playerId = player.id;
 harness.kernel = getCombatKernel(harness.ctx);
+// Combatants are created lazily. Give the disable probe a live weapon and sensor runtime.
+harness.kernel.capabilities(wingA.id);
 harness.publishStepQuery();
 poisonHiddenState(state, wingA);
 
@@ -93,14 +95,17 @@ assert.equal(livePlayerContactRepeat && livePlayerContactRepeat.tags, livePlayer
   'same-tick live sensor contacts should reuse cached tag arrays instead of rebuilding Sets per AI member');
 assert.equal(liveFrameBRepeat.self.subsystemFractions, liveSubsystemFractions,
   'same-tick live sensor self frames should reuse cached subsystem fraction views');
-const singletonFramesA = helpers.aiSensors.liveFramesFor([wingA.id], 7);
+// Production decision batches borrow scratch. Public two-argument reads must stay durable.
+const durableFrame = helpers.aiSensors.liveFramesFor([wingA.id], 7).get(wingA.id);
+const batchOptions = { ephemeral: true };
+const singletonFramesA = helpers.aiSensors.liveFramesFor([wingA.id], 7, batchOptions);
 const singletonFrameA = singletonFramesA.get(wingA.id);
 const singletonContactsA = singletonFrameA.contacts;
 const singletonPlayerX = singletonContactsA.find((contact) => contact.id === player.id)?.pos?.x;
 const singletonStateTick = state.tick;
 player.pos.x += 1;
 state.tick = 8;
-const singletonFramesB = helpers.aiSensors.liveFramesFor([wingA.id], 8);
+const singletonFramesB = helpers.aiSensors.liveFramesFor([wingA.id], 8, batchOptions);
 const singletonFrameB = singletonFramesB.get(wingA.id);
 assert.equal(singletonFramesB, singletonFramesA,
   'one-member production batches should reuse their frames Map');
@@ -111,8 +116,10 @@ assert.equal(singletonFrameB.contacts, singletonContactsA,
 assert.equal(singletonFrameB.contacts.find((contact) => contact.id === player.id)?.pos?.x,
   singletonPlayerX + 1,
   'reused one-member sensor frames must still refresh live contact positions');
+assert.equal(durableFrame.tick, 7);
+assert.equal(durableFrame.contacts.find((contact) => contact.id === player.id)?.pos?.x, singletonPlayerX);
 player.pos.x -= 1;
-const multiFrames = helpers.aiSensors.liveFramesFor([wingA.id, wingB.id], 8);
+const multiFrames = helpers.aiSensors.liveFramesFor([wingA.id, wingB.id], 8, batchOptions);
 assert.notEqual(multiFrames.get(wingA.id), multiFrames.get(wingB.id),
   'real multi-member batches must retain distinct per-member frame objects');
 state.tick = singletonStateTick;
@@ -134,8 +141,8 @@ try {
   const indexedFrame = helpers.aiSensors.liveFrameFor(wingA.id, 7);
   assert(indexedFrame.contacts.some((contact) => contact.id === player.id),
     'small-field live sensor path should still report indexed hostile contacts');
-  assert.equal(sensorGrid.counts.queries, beforeSensorQueries,
-    'small-field live sensor path should avoid a broad step-grid query');
+  assert.equal(sensorGrid.counts.queries, beforeSensorQueries + 1,
+    'a lone full-contact observer should take exactly one indexed radius sample');
 } finally {
   state.entityList.pop();
 }
@@ -218,8 +225,8 @@ assert.notEqual(JSON.stringify(rosterC), JSON.stringify(rosterA), 'roster signat
 assert(rosterC[0].members.some((member) => member.id === wingC.id), 'new tactical member should enter the roster');
 const mutationsBeforeWingC = countedEntitySquads.mutations;
 stack.update(10, authoredEnvelope());
-assert(countedEntitySquads.mutations > mutationsBeforeWingC,
-  'changed production membership must fall through to the full roster sync');
+assert.equal(countedEntitySquads.mutations - mutationsBeforeWingC, 1,
+  'joining a wing should write only the new member');
 assert.equal(stack.entitySquad.get(wingC.id), 'sg06_port_wing',
   'the full roster sync must bind a newly joined tactical member');
 
@@ -228,8 +235,16 @@ countedEntitySquads.resetMutations();
 stack.update(11, authoredEnvelope());
 assert.equal(stack.entitySquad.has(999_991), false,
   'a stale entity map entry must defeat the fast path and be forgotten');
-assert(countedEntitySquads.mutations > 0,
-  'stale membership cleanup must execute the full roster sync');
+assert.equal(countedEntitySquads.mutations, 1,
+  'stale membership cleanup should delete only the departed member');
+
+const restoredMembership = new MutationCountingMap(stack.entitySquad);
+Map.prototype.set.call(restoredMembership, wingB.id, 'previous_wing');
+stack.entitySquad = restoredMembership;
+stack.update(12, authoredEnvelope());
+assert.equal(restoredMembership.get(wingB.id), 'sg06_port_wing');
+assert.equal(restoredMembership.mutations, 1, 'only the reassigned pilot needs a new binding after restore');
+assert.deepEqual([...restoredMembership.keys()], [...countedEntitySquads.keys()]);
 
 assert.throws(() => {
   const duplicateStack = new AICoreBrain({
@@ -244,6 +259,8 @@ assert.throws(() => {
   duplicateStack.update(0, authoredEnvelope());
 }, /appears in more than one squad/, 'SG-06 brain should reject duplicate roster membership');
 
+// Only measured craft publish a post-solve thruster receipt.
+requestPhysicsTelemetry(wingA);
 await ensureSg02Ready(harness);
 const grid = harness.publishStepQuery();
 const beforeRefits = grid.counts.refits;
@@ -419,11 +436,13 @@ function assertFrameWhitelist(frame) {
   // combat/turretSubsystems.js, contracts.js normalizes both, and combatDoctrine's mount-loss
   // phase planner reads exactly these to shift doctrine phases as turrets die.
   assertExactKeys(frame.self, [
-    'activity', 'aimProjectileSpeed', 'arenaPursuit', 'capabilities', 'cargoBand', 'combatDoctrineId', 'disabled', 'energyFraction',
+    'activity', 'aimProjectileSpeed', 'arenaPursuit', 'bodyDodge', 'bodyDodgeTier', 'capabilities', 'cargoBand', 'combatDoctrineId', 'disabled', 'energyFraction',
     'factionBehavior', 'heatFraction', 'hullFraction', 'id', 'mobilityBand', 'moraleImmune', 'occupantGeneration', 'operationalMassBand', 'pos', 'radius',
     'ramAuthorized', 'recovering', 'roe', 'rot', 'subsystemFractions', 'swarmSpecialistKind', 'swarmWardTargetId', 'team', 'tetherabilityBand', 'tethered', 'tumbling', 'turretPhaseEdges', 'turretsLost', 'vel',
     'woundedFallbackSpent',
   ], 'SensorFrame.self');
+  assert.ok(['fodder', 'light', 'medium', 'heavy', 'capital'].includes(frame.self.bodyDodgeTier));
+  assert.equal(frame.self.bodyDodge, ['light', 'medium'].includes(frame.self.bodyDodgeTier));
   // A bounded timing hint for three Swarm cohort specialists, never an entity/data reference.
   assert.ok([null, 'warden', 'jackal', 'anchor'].includes(frame.self.swarmSpecialistKind));
   assert.ok(frame.self.swarmWardTargetId === null || Number.isSafeInteger(frame.self.swarmWardTargetId));
