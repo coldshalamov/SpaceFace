@@ -5,6 +5,7 @@
 // leave-and-return.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { Box3, Triangle, Vector3 } from 'three';
 
 import { createSimulation } from '../src/core/sim.js';
 import {
@@ -45,6 +46,51 @@ test('twelve procedural parts, each with a collider id and a collision radius', 
   }
 });
 
+// A mesh is a finish shared by many fittings. Check the signature pieces in
+// each design so a generic lit panel can't pass for a working berth.
+const features = {
+  bunk_row: { slab: 6, mattress: 6, pillow: 6, window: 3 },
+  window_strip: { window: 6, blind: 5, quarantine: 1 },
+  gantry: { hoist: 1, cable: 1, hook: 1 },
+  guard_post: { visor: 1, side_window: 2 },
+  drying_line: { cloth: 4, peg: 4 },
+  cargo_cage: { crate: 3, manifest: 3 },
+  lamp_mast: { socket: 1, arm: 1, bulb: 1 },
+  hatch_door: { wheel: 1, spoke: 3 },
+  hammock_net: { net: 8, tie: 2 },
+  stair_gantry: { step: 6, handrail: 1 },
+  notice_board: { slip: 4, pin: 4 },
+  heater_grille: { slit: 5, stack: 1 },
+};
+
+function inspectBody(root, model) {
+  const names = [];
+  const triangle = new Triangle();
+  let lit = false;
+  root.traverse(({ isMesh, geometry, material }) => {
+    if (!isMesh) return;
+    const { index, attributes: { position } } = geometry;
+    assert.ok(position.count > 0, `${model.id} empty geometry`);
+    let end = 0;
+    for (const { name, start, count } of geometry.userData.parts) {
+      assert.equal(start, end, name);
+      assert.ok(count >= 3 && count % 3 === 0, name);
+      end += count;
+      for (let i = start; i < end; i += 3) {
+        triangle.setFromAttributeAndIndices(position, index.getX(i), index.getX(i + 1), index.getX(i + 2));
+        assert.ok(triangle.getArea() > 0, `${name} collapsed triangle at ${i}`);
+      }
+      names.push(name);
+    }
+    assert.equal(end, index.count, model.id);
+    if (end && material.emissiveIntensity > 1 && material.emissive.getHex()) lit = true;
+  });
+  assert.ok(lit, `${model.id} missing lights`);
+  const size = new Box3().setFromObject(root, true).getSize(new Vector3());
+  assert.ok(size.x >= .65 * model.radius && size.x <= 2 * model.radius, `${model.id} width ${size.x}`);
+  return names;
+}
+
 test('every part builds a lit procedural body through the real place path, with its collider id stamped', () => {
   for (const model of HABITATION_KIT_MODELS) {
     const entity = {
@@ -58,17 +104,15 @@ test('every part builds a lit procedural body through the real place path, with 
     assert.ok(root, `${model.id} must build through buildAuthoredPlaceProp`);
     assert.equal(root.userData.habitationKit, model.id);
     assert.equal(root.userData.colliderId, model.colliderId);
-    const names = [];
-    let meshes = 0;
-    root.traverse((obj) => {
-      if (obj.isMesh) { meshes += 1; names.push(obj.name); }
-      if (obj.isMesh) assert.equal(obj.geometry.attributes.position.count > 0, true, `${model.id} empty geometry`);
-    });
-    assert.ok(meshes >= 5, `${model.id} built only ${meshes} meshes`);
-    // The built span matches the row radius the collider is sized from.
-    const again = buildAuthoredPlaceProp(entity);
-    const namesAgain = [];
-    again.traverse((obj) => { if (obj.isMesh) namesAgain.push(obj.name); });
+    const names = inspectBody(root, model);
+    const stem = model.id.slice('place_hab_'.length);
+    for (const [feature, count] of Object.entries(features[stem])) {
+      const prefix = `hab_${stem}_${feature}`;
+      const matches = names.filter(name => name === prefix || name.startsWith(prefix + '_'));
+      assert.equal(matches.length, count, prefix);
+      assert.equal(new Set(matches).size, count, prefix);
+    }
+    const namesAgain = inspectBody(buildAuthoredPlaceProp(entity), model);
     assert.deepEqual(namesAgain, names, `${model.id} build is not deterministic`);
   }
 });
