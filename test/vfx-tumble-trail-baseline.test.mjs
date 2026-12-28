@@ -238,6 +238,13 @@ test('vfx-tumble-trail-baseline: real production path characterization (rapier-d
     'straight case must report applied physics thrust, not only a coasting speed glow');
   assert.equal(straight.recoveryTimeS, null, 'straight case has no tumble recovery to observe');
 
+  const heavy = metrics.cases.heavy_tumble;
+  assert.equal(heavy.deltaV, 120);
+  assert.ok(heavy.entrySpin > 3.5 && heavy.entrySpin < 4.5,
+    `120 WU/s throw should spin the heavier Ironback at about 4 rad/s (observed ${heavy.entrySpin})`);
+  assert.ok(heavy.peakMaxCrossTrackWU > 2 && heavy.lateralReversals > 0,
+    'the uncapped throw must still produce a visible weaving wake');
+
   const saturated = metrics.cases.saturated_tumble;
   assert.equal(saturated.tumbledReceiptReceived, true, 'tumble receipt must be emitted and recorded');
   assert.equal(saturated.socketSamplerUsed, true, 'saturated case must use the marked production socket sampler');
@@ -246,7 +253,9 @@ test('vfx-tumble-trail-baseline: real production path characterization (rapier-d
   assert.ok(saturated.historyCount > 0, 'saturated case must accumulate ribbon history');
   assert.ok(saturated.peakAppliedThrust > 0,
     'saturated case must report applied physics thrust');
-  assert.ok(saturated.entrySpin > 5.0, 'saturated tumble must reach clamped spinMax ~6 rad/s');
+  assert.equal(saturated.receiptSpin, 6, 'the saturated throw must command the full yaw kick');
+  assert.ok(saturated.entrySpin > 5.0 && saturated.entrySpin <= 6.01,
+    `Rapier must carry the clamped spin into motion (observed ${saturated.entrySpin} rad/s)`);
 
   // The historical 0 / 0.25 WU baseline is refuted: the real path produced ~2.1-4.7 WU peak cross-track
   // departure while the tumble fought its own spin with a full counter-torque from tick one. With
@@ -256,7 +265,8 @@ test('vfx-tumble-trail-baseline: real production path characterization (rapier-d
   assert.ok(saturated.peakMaxCrossTrackWU > 8.0 && saturated.peakMaxCrossTrackWU < 25.0,
     `real production dynamic impulse produces ${saturated.peakMaxCrossTrackWU.toFixed(3)} WU peak cross-track departure`);
 
-  assert.ok(saturated.yawTurns >= 1, `a saturated tumble must actually tumble: at least a full turn (${saturated.yawTurns.toFixed(2)})`);
+  assert.ok(saturated.tumbleYawTurns >= 1,
+    `a saturated tumble must turn the hull fully before recovery (${saturated.tumbleYawTurns.toFixed(2)} turns)`);
   assert.ok(saturated.lateralReversals > 0, 'the presented wake has alternating projected departure');
 
   // Missing recovery stays null; residual is reported separately and must be finite.

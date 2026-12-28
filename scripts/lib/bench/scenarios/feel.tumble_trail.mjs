@@ -43,16 +43,19 @@ export const scenario = {
     const eventTrace = [];
     const straight = await runTumbleCase({ seed, caseName: 'matched_straight', deltaV: 0, eventTrace });
     const moderate = await runTumbleCase({ seed, caseName: 'moderate_tumble', deltaV: 50, eventTrace });
-    const saturated = await runTumbleCase({ seed, caseName: 'saturated_tumble', deltaV: 120, eventTrace });
+    // The physical Drifter (48) throwing the Ironback (90, cruise 185) needs
+    // ~162.1 WU/s to cap yaw. Keep the original 120 throw as a heavy, uncapped hit.
+    const heavy = await runTumbleCase({ seed, caseName: 'heavy_tumble', deltaV: 120, eventTrace });
+    const saturated = await runTumbleCase({ seed, caseName: 'saturated_tumble', deltaV: 180, eventTrace });
 
     const bars = [
       finiteBar(
         'PQ-139.04-turns',
         'actual yaw turns during tumble (physics context, not a full-turn requirement)',
-        saturated.yawTurns,
+        saturated.tumbleYawTurns,
         'turns',
         (value) => value > 0,
-        (value) => `${value.toFixed(3)} actual yaw turns / ${fmtFinite(saturated.totalYawRad)} rad; the active outcome judges the presented wake, not a minimum full physics rotation`,
+        (value) => `${value.toFixed(3)} net turns before recovery / ${fmtFinite(saturated.totalYawRad)} rad whole-run travel; the active outcome judges the presented wake, not a minimum full physics rotation`,
       ),
       finiteBar(
         'PQ-139.04-crosstrack',
@@ -91,6 +94,7 @@ export const scenario = {
         cases: {
           matched_straight: straight,
           moderate_tumble: moderate,
+          heavy_tumble: heavy,
           saturated_tumble: saturated,
         },
         bars,
@@ -165,6 +169,7 @@ export async function runTumbleCase({ seed, caseName, deltaV = 0, eventTrace = [
   let lastYaw = victim.rot || 0;
   let unwrappedYaw = lastYaw;
   let totalYawTravel = 0;
+  let tumbleYawRad = 0;
   let entrySpin = 0;
   let peakSpin = 0;
   let endSpin = 0;
@@ -328,8 +333,11 @@ export async function runTumbleCase({ seed, caseName, deltaV = 0, eventTrace = [
       }
     }
 
-      if (tumbleReceipt && tumbleEndedTick == null && tick > SETTLE_TICKS) {
-        if (readControlLossPresentation(host.state, victim).mode !== 'tumbling') tumbleEndedTick = tick;
+      if (tumbleReceipt && tumbleEndedTick == null) {
+        // Only net rotation while out of control counts. Recovery turns and
+        // back-and-forth corrections can inflate the whole-run travel metric.
+        if (readControlLossPresentation(host.state, victim).mode === 'tumbling') tumbleYawRad += dYaw;
+        else if (tick > SETTLE_TICKS) tumbleEndedTick = tick;
       }
       if (tumbleEndedTick != null && recoveryTimeS == null && tick > tumbleEndedTick) {
         if (Number.isFinite(frameMaxDev) && frameMaxDev < 0.05) {
@@ -386,6 +394,8 @@ export async function runTumbleCase({ seed, caseName, deltaV = 0, eventTrace = [
     totalYawRad: totalYawTravel,
     unwrappedYawRad: unwrappedYaw,
     yawTurns: totalYawTravel / (2 * Math.PI),
+    tumbleYawTurns: Math.abs(tumbleYawRad) / (2 * Math.PI),
+    receiptSpin: tumbleReceipt?.spin ?? null,
     entrySpin,
     peakSpin,
     endSpin,
