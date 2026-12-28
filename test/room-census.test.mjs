@@ -132,7 +132,8 @@ test('the real round-6 Foundry census matches the recorded budget', async () => 
       `${name}: census ${census.totals[name]} vs recorded ${foundry[name].now} — run --write to lower, never raise`);
     assert.equal(census.totals[name], foundry[name].keys.length, `${name} keys match its recorded number`);
   }
-  assert.deepEqual(census.enemyIds, ['bruiser_brawler', 'wasp_swarmer', 'choir_zealot']);
+  // Keep all three round-six hulls under the budget, independent of launch order.
+  assert.deepEqual([...census.enemyIds].sort(), ['bruiser_brawler', 'choir_zealot', 'wasp_swarmer']);
   for (const group of ['hall', 'hulls', 'pilot', 'rocks']) {
     assert.ok(census.groups[group].scenarios > 0, `${group} contributed scenarios`);
     assert.ok(census.groups[group].programs > 0, `${group} contributed programs`);
