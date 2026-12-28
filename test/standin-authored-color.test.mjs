@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { installVisualOverrides, lodStandInFor } from '../src/render/visualOverrides.js';
 import { intactCarriageGeometry } from '../src/render/ships/hostileFittings.js';
+import { canonicalizeAuthoredProgramState } from '../src/render/programCanon.js';
 import { joinStandInBatch } from '../src/render/standInBatch.js';
 
 test('waiting Swarmers keep their swept enamel wings in the three existing hull draws', () => {
@@ -86,4 +87,41 @@ test('mirrored ship stand-ins keep decoded package UVs on their original corners
     }
     assert.equal(geometry.attributes.uv.getX(1), 1, 'source buffers stay intact');
   }
+});
+
+test('wreck and ship stand-ins never spread a masked white light across the base paint', () => {
+  const map = new THREE.Texture();
+  const mask = new THREE.Texture();
+  const hull = new THREE.MeshStandardMaterial({
+    color: 0x364452, map, emissive: 0xffffff, emissiveMap: mask, emissiveIntensity: 3.4,
+  });
+  const record = { bounds: { size: [2, 1, 1] }, primitives: [
+    { name: 'aft_engine_section_rupture', geometry: new THREE.BoxGeometry(2, 1, 1), material: hull },
+  ] };
+  const wreck = lodStandInFor({ type: 'wreck' }, record);
+  assert.equal(wreck.children.length, 1);
+  const proxy = wreck.children[0].material;
+  assert.equal(proxy.map, map);
+  assert.equal(proxy.emissive.getHex(), 0);
+  assert.equal(proxy.emissiveMap, null);
+  const ship = lodStandInFor({ type: 'ship' }, record);
+  const [merged] = ship.userData.standInMergedGroup.children;
+  assert.equal(merged.material.map, map);
+  assert.ok(Math.abs(merged.geometry.attributes.color.getX(0) - hull.color.r) < 1e-6);
+  assert.equal(hull.emissiveMap, mask);
+  assert.equal(hull.emissiveIntensity, 3.4);
+});
+
+test('whole-part lamps keep their glow through program normalization and honor power-off', () => {
+  const lamp = new THREE.MeshStandardMaterial({ emissive: 0x22aacc });
+  const record = { bounds: { size: [1, 1, 1] }, primitives: [
+    { name: 'Beacon', geometry: new THREE.BoxGeometry(), material: lamp },
+  ] };
+  const glow = () => lodStandInFor({ type: 'wreck' }, record).children[0].material.emissive.getHex();
+  assert.equal(glow(), 0x22aacc);
+  canonicalizeAuthoredProgramState(lamp);
+  assert.equal(lamp.emissiveMap.isSpacefaceNeutralMap, true);
+  assert.equal(glow(), 0x22aacc);
+  lamp.emissiveIntensity = 0;
+  assert.equal(glow(), 0);
 });

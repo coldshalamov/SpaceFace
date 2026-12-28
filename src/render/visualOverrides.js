@@ -297,7 +297,12 @@ function standInSurface(primitiveMaterial) {
     && authoredStandIn.every((value) => Number.isFinite(value) && value >= 0 && value <= 1)
     ? new THREE.Color().setRGB(...authoredStandIn).getHex()
     : primitiveMaterial && primitiveMaterial.color ? primitiveMaterial.color.getHex() : 0x6a7688;
-  const emissive = primitiveMaterial && primitiveMaterial.emissive
+  // A textured glow's factor (often white) scales only the lights in its mask.
+  // The proxy keeps just the base map. Leave masked lights to the full surface,
+  // and keep whole-part lamps even when admission supplied a neutral white map.
+  const mask = primitiveMaterial?.emissiveMap;
+  const emissive = primitiveMaterial?.emissive && (primitiveMaterial.emissiveIntensity ?? 1) > 0
+    && (!mask || mask.isSpacefaceNeutralMap === true)
     ? primitiveMaterial.emissive.getHex() : 0;
   // TEXTURE-LATE-1: the stand-in replaces a body the player is watching. A flat color factor
   // is that authored hull's raw paint, not its surface — under the sector light it reads as a
