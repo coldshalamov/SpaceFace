@@ -422,6 +422,7 @@ export class ChartWorldModel {
 export function rankTradeRoutes({
   beacons,
   cargoCapacity,
+  loadCapacityFor,
   currentStationId = null,
   travelEstimator,
   riskEstimator,
@@ -471,9 +472,12 @@ export function rankTradeRoutes({
         if (!destQuote || !Number.isFinite(sourceQuote.buy) || !Number.isFinite(destQuote.sell)) continue;
         const unitProfit = destQuote.sell - sourceQuote.buy;
         if (!(unitProfit > 0)) continue;
-        const stockLimit = Number.isFinite(sourceQuote.stock) ? sourceQuote.stock : cargoCapacity;
-        const demandLimit = Number.isFinite(destQuote.demand) ? destQuote.demand : cargoCapacity;
-        const units = Math.max(0, Math.min(cargoCapacity, stockLimit, demandLimit));
+        // Selling what is aboard requires no free space. Only new loads must fit.
+        const capacity = origin.synthetic ? sourceQuote.stock
+          : loadCapacityFor ? loadCapacityFor(commodityId) : cargoCapacity;
+        const stockLimit = Number.isFinite(sourceQuote.stock) ? sourceQuote.stock : capacity;
+        const demandLimit = Number.isFinite(destQuote.demand) ? destQuote.demand : capacity;
+        const units = Math.max(0, Math.min(capacity, stockLimit, demandLimit));
         if (!(units > 0)) continue;
         const travel = typeof travelEstimator === 'function' ? travelEstimator(origin.stationId, destination.stationId) : { timeS: 1, fuel: 0 };
         const risk = typeof riskEstimator === 'function' ? clampNumber(riskEstimator(origin.stationId, destination.stationId), 0, 1) : 0;

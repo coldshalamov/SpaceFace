@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { __cargoDeckInternals } from '../src/ui/navigation/cargoDeck.js';
+import { __cargoDeckInternals, buildTradeLanesModel } from '../src/ui/navigation/cargoDeck.js';
 
 const { heldCargoLots } = __cargoDeckInternals;
 
@@ -14,6 +14,42 @@ function stateWith(items, tradeLots) {
     },
   };
 }
+
+function tradeState(iron) {
+  const snapshot = (buy, sell) => Object.fromEntries(['cmdty_ore_iron', 'cmdty_munitions'].map(id =>
+    [id, { buy, sell, stock: 100, role: 'consume' }]));
+  const state = stateWith({ cmdty_munitions: 20, cmdty_dmc_black_box: 1, cmdty_ore_iron: iron }, {});
+  state.economy = { marketIntel: { mine: { snapshot: snapshot(2, 1) }, yard: { snapshot: snapshot(20, 15) } } };
+  state.player.cargo.slotCount = 1;
+  state.player.cargo.slots = iron ? [{ commodityId: 'cmdty_ore_iron', qty: iron }] : [];
+  return state;
+}
+
+test('stores alone leave freight lanes open without recommending ammunition sales or purchases', () => {
+  const state = tradeState(0);
+  assert.deepEqual(heldCargoLots(state), []);
+  const routes = buildTradeLanesModel(state);
+  assert.deepEqual(routes.map(r => [r.originId, r.destinationId, r.commodityId, r.units]),
+    [['mine', 'yard', 'cmdty_ore_iron', 20]]);
+});
+
+test('new freight respects stack room while a full hold can still sell its load', () => {
+  const purchases = { includeHeldCargo: false };
+  assert.deepEqual(buildTradeLanesModel(tradeState(19), 5, purchases).map(r => r.units), [1]);
+  const full = tradeState(20);
+  assert.deepEqual(buildTradeLanesModel(full, 5, purchases), []);
+  const sales = buildTradeLanesModel(full);
+  assert.ok(sales.some(r => r.originId === 'HERE' && r.commodityId === 'cmdty_ore_iron' && r.units === 20));
+  assert.ok(sales.every(r => r.commodityId === 'cmdty_ore_iron'));
+});
+
+test('a sealed contract load leaves only the unreserved freight for sale', () => {
+  const state = tradeState(20);
+  state.missions = { active: [{
+    status: 'active', preloadedCargo: true, params: { cmdtyId: 'cmdty_ore_iron', qty: 17 },
+  }] };
+  assert.deepEqual(heldCargoLots(state).map(lot => [lot.commodityId, lot.units]), [['cmdty_ore_iron', 3]]);
+});
 
 test('cost basis is the FIFO average of surviving buy lots', () => {
   // Two buys at different prices: 10u@100 + 10u@200 → basis 150.
@@ -55,7 +91,6 @@ test('the trade lanes name and place authored stations and a claimed Long Berth'
   const { LONG_BERTH_STATION_ID } = await import('../src/data/longBerth.js');
   const { SECTORS } = await import('../src/data/sectors.js');
   const { STATION_INFO } = await import('../src/systems/missionShared.js');
-  const { buildTradeLanesModel } = await import('../src/ui/navigation/cargoDeck.js');
   const { stationSectorIdById, stationPositionById, stationNameById } = __cargoDeckInternals;
   const authored = SECTORS.find((s) => (s.stations || []).some((st) => st.id === 'station_helios'));
   const helios = authored.stations.find((st) => st.id === 'station_helios');

@@ -12,6 +12,9 @@ import { shipworksStationAccess } from '../../systems/shipworksAccess.js';
 import { SHIP_BY_ID as SHIP_DEF_BY_ID } from '../../data/ships.js';
 import { stationInfoFor } from '../../systems/missionShared.js';
 import { rankTradeRoutes } from '../chart/chartWorldModel.js';
+import { slotFitFor } from '../../systems/cargoHold.js';
+import { sellableCargoQuantity } from '../../systems/cargoReservations.js';
+import { inShipStores } from '../../systems/shipStores.js';
 
 const DEFAULT_RISK = 0.18;
 
@@ -223,8 +226,9 @@ function heldCargoLots(state) {
   if (!items || typeof items !== 'object') return [];
   const tradeLots = (state.player && state.player.tradeLots) || {};
   const lots = [];
-  for (const [commodityId, qtyRaw] of Object.entries(items)) {
-    const qty = Math.max(0, Math.floor(Number(qtyRaw) || 0));
+  for (const commodityId of Object.keys(items)) {
+    if (inShipStores(commodityId)) continue;
+    const qty = sellableCargoQuantity(state, commodityId);
     if (!(qty > 0)) continue;
     // FB-048: cost basis is the FIFO average of the surviving buy lots — the number the hold
     // actually cost, not a hardcoded zero that made every lot read as free money.
@@ -304,11 +308,20 @@ export function buildTradeLanesModel(state, limit = 5, options = {}) {
     lots: heldLots,
   } : null;
 
+  // All candidate buyers share the same hold. Check each stack once per chart refresh.
+  const room = new Map();
+  function loadCapacityFor(id) {
+    if (inShipStores(id)) return 0;
+    if (!cargoState) return cargoCapacity;
+    if (!room.has(id)) room.set(id, slotFitFor(state, id));
+    return room.get(id);
+  }
   let routes = [];
   try {
     routes = rankTradeRoutes({
       beacons,
       cargoCapacity,
+      loadCapacityFor,
       currentStationId: currentStation,
       travelEstimator,
       riskEstimator: createRiskEstimator(state),
