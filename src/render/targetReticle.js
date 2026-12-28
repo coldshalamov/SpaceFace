@@ -283,7 +283,7 @@ export function createTargetReticle({
   }
 
   // ---- the grip and the five that chase what was let go ----
-  let chaseId = null, chaseLife = null;
+  let chaseId = null, chaseLife = null, gripLife = null, atLatch = null, awaitingFling = 0;
   function follow(id) {
     const e = stateRef?.entities?.get?.(id);
     if (!e || e.alive === false || !e.pos || F.reduced || F.asleep) return;
@@ -356,11 +356,26 @@ export function createTargetReticle({
       g.hot = Math.max(0, Math.min(1, cable.overloadMix || 0));
       const mass = Number(body.mass) || 0;
       g.heavy = mass / (mass + 60);
-      if (id !== was) swarm.reseatGrip();
+      if (id !== was || gripLife !== (body.occupantGeneration ?? null)) {
+        swarm.reseatGrip();
+        gripLife = body.occupantGeneration ?? null;
+        atLatch = state.massline2?.throw?.lastThrow?.releaseId;
+      }
       g.id = id;
+      awaitingFling = 0;
+      if (id === chaseId) chaseId = null;
+    } else if (was != null || awaitingFling > 0) {
+      // A hidden or severed line and a quiet drop have no fling receipt.
+      // The worker mirror can deliver the receipt after the cable retires.
+      awaitingFling = was != null ? .12 : awaitingFling - F.dt;
+      const fling = state.massline2?.throw?.lastThrow;
+      if (fling?.releaseId && fling.releaseId !== atLatch && fling.payloadId === g.id
+        && (fling.payloadGeneration === undefined || fling.payloadGeneration === gripLife)
+        && (state.entities?.get?.(g.id)?.occupantGeneration ?? null) === gripLife) {
+        follow(g.id);
+        awaitingFling = 0;
+      }
     }
-    // Let go of something that still flies: after it.
-    if (was != null && !(g.on && g.id === was)) follow(was);
     const c = F.chase, prey = chaseId != null && swarm.chasing ? state.entities?.get?.(chaseId) : null;
     c.on = !!(prey && prey.alive !== false && (prey.occupantGeneration ?? null) === chaseLife && presentedXZ(state, prey, at)
       && Math.hypot(at.x - F.ship.gx, at.z - F.ship.gz) < 1100);
@@ -451,6 +466,7 @@ export function createTargetReticle({
     if (!state || !state.player) {
       if (mesh.visible) mesh.visible = false;
       F.mark.on = F.grip.on = false; F.hands.n = 0; F.glyph.on = false; F.tick.alpha = 0;
+      awaitingFling = 0;
       F.cast.clear();
       swarm.settle(); freeNow();
       live = false; unseen = true;

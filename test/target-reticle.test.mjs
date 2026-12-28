@@ -112,6 +112,14 @@ test('casts take twelve grains and read by different outlines even in a monochro
     shapes.add(JSON.stringify(start));
     run(0.21);
     assert.notDeepEqual(outlines(), start);
+    if (power === 'shove') {
+      const end = outlines();
+      for (const [i, [x, y]] of end.entries()) {
+        assert.ok(Math.hypot(x, y) > Math.hypot(...start[i].slice(0, 2)) + 4);
+      }
+      for (const axis of [0, 1]) assert.ok(Math.abs(end.reduce((s, p) => s + p[axis], 0)) <= 6,
+        'the radial pressure fronts stay centred on the sight');
+    }
     assert.equal(centre(reticle).nx, at.nx);
     assert.equal(centre(reticle).ny, at.ny);
     run(0.3);
@@ -224,6 +232,45 @@ test('the companion returns to the drawn ship above the arena and grips the stee
   assert.ok(Math.abs(grip.reach - 52) < 1e-5);
   assert.equal(centre(reticle).nx, point.nx);
   assert.equal(centre(reticle).ny, point.ny);
+});
+
+test('five follow a real fling once, never a hidden cable, re-grip, quiet drop or recycled slot', t => {
+  flight = true;
+  const { reticle, state, move, run } = rig();
+  t.after(() => reticle.dispose());
+  state.playerId = 1;
+  state.entities.set(1, { id: 1, alive: true, pos: { x: -30, z: 0 } });
+  const plate = { id: 2, alive: true, occupantGeneration: 6, pos: { x: 35, z: 8 }, vel: { x: 100, z: 0 } };
+  state.entities.set(2, plate);
+  const cable = { wasActive: true, lastTargetId: 2, lastTargetGeneration: 6, sourcePose: { x: -30, z: 0 } };
+  const runtime = (state.massline2 = { throw: {} }).throw;
+  const frame = reticle._debug.frame;
+  move(781, 302);
+  run(.25, { cable });
+  assert.ok(frame.grip.on);
+  run(STEP, { cable: { ...cable, mesh: { visible: false } } });
+  assert.equal(frame.chase.on, false);
+  run(STEP, { cable });
+  runtime.lastThrow = { releaseId: 'massline:throw:20:2', payloadId: 2, payloadGeneration: 6 };
+  run(STEP);
+  assert.equal(frame.chase.on, true);
+  assert.equal(reticle.swarm.count(POINTER_ROLE.CHASER), 5);
+  run(STEP, { cable });
+  assert.equal(frame.chase.on, false);
+  run(STEP);
+  assert.equal(frame.chase.on, false, 'old fling cannot author a quiet release');
+  run(STEP, { cable });
+  runtime.lastThrow = { ...runtime.lastThrow, releaseId: 'massline:throw:24:2' };
+  plate.occupantGeneration++;
+  run(STEP);
+  assert.equal(frame.chase.on, false);
+  cable.lastTargetGeneration++;
+  run(STEP, { cable });
+  run(STEP);
+  assert.equal(frame.chase.on, false);
+  runtime.lastThrow = { releaseId: 'massline:throw:28:2', payloadId: 2, tick: 28 };
+  run(STEP);
+  assert.equal(frame.chase.on, true, 'compact worker receipt may arrive a frame behind the line');
 });
 
 test('on a stick it is where the player points; at rest it waits off the bow, never at a parked mouse', () => {

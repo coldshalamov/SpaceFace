@@ -3,15 +3,15 @@
 export const CAST_GRAINS = 12;
 const TURN = Math.PI * 2;
 
-function cut(points, repeats, lift = 0, mirror = false) {
+function cut(points, repeats, mirror = false) {
   const pattern = new Float32Array(CAST_GRAINS * 4);
   for (let k = 0, i = 0; k < repeats; k++) {
-    const angle = lift || mirror ? 0 : k * TURN / repeats;
+    const angle = mirror ? 0 : k * TURN / repeats;
     const c = Math.cos(angle), s = Math.sin(angle);
     const sign = mirror && k ? -1 : 1;
     for (let j = 2; j < points.length; j += 2) {
-      const x = points[j - 2] * sign, y = points[j - 1] + k * lift;
-      const u = points[j] * sign, v = points[j + 1] + k * lift;
+      const x = points[j - 2] * sign, y = points[j - 1];
+      const u = points[j] * sign, v = points[j + 1];
       // Centre and half-vector of the stroke, already rotated.
       pattern[i++] = (c * (x + u) - s * (y + v)) * 0.5;
       pattern[i++] = (s * (x + u) + c * (y + v)) * 0.5;
@@ -23,10 +23,10 @@ function cut(points, repeats, lift = 0, mirror = false) {
 }
 
 const PULL = cut([29,-8, 25,7, 16,14, 7,10, 7,6], 3);
-const SHOVE = cut([-18,4, -6,12, 0,14, 6,12, 18,4], 3, 8);
+const SHOVE = cut([-15,12, -8,18, 0,21, 8,18, 15,12], 3);
 const PIN = cut([18,-5, 18,5, 10,5, 10,1], 4);
 const BOMB = cut([12,-4, 24,0, 12,4], 6);
-const PLOW = cut([6,-10, 20,-5, 23,9, 20,24, 14,16, 12,5, 6,3], 2, 0, true);
+const PLOW = cut([6,-10, 20,-5, 23,9, 20,24, 14,16, 12,5, 6,3], 2, true);
 const patternFor = power => {
   switch (power) {
     case 'pull': return PULL;
@@ -64,7 +64,7 @@ export function createCompanionGesture() {
       if (shape === PIN) size = 1.44 - 0.57 * Math.min(1, push * 1.8);
       if (shape === BOMB) { size = 0.72 + 0.71 * push; angle = -0.3 * push; }
       if (shape === PLOW) size = 0.67 + 0.52 * push;
-      this.lift = shape === SHOVE ? extent * push * 10 : 0;
+      if (shape === SHOVE) size = .61 + .92 * push;
       this.scale = size * extent;
       this.height = shape === PLOW ? extent : this.scale;
       this.c = Math.cos(angle); this.s = Math.sin(angle);

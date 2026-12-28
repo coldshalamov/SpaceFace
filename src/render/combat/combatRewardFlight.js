@@ -108,6 +108,7 @@ export class CombatRewardFlight {
     this.landed = landed;
     this.flecks = Array.from({ length: REWARD_FLECK_LIMIT }, fleck);
     this.count = 0;
+    this.pilotId = this.pilotLife = null;
     this.serial = 0;
     this.target = { x: 0, y: 0, z: 0, rot: 0 };
     this.frustum = new THREE.Frustum();
@@ -134,6 +135,10 @@ export class CombatRewardFlight {
     if (!p || p.playerId !== state?.playerId || !(p.credits > 0 || p.xp > 0)) return;
     const source = p.pos;
     if (!Number.isFinite(source?.x) || !Number.isFinite(source?.z)) return;
+    const life = state.entities?.get?.(p.playerId)?.occupantGeneration;
+    if (this.count && (this.pilotId !== p.playerId || this.pilotLife !== life)) this.clear();
+    this.pilotId = p.playerId;
+    this.pilotLife = life;
     const calm = motionReducedFromSettings(state.settings);
     const tier = Math.min(4, Math.max(1, p.tier | 0));
     // Leave room for the next kill in the same burst. Once the air is
@@ -183,7 +188,8 @@ export class CombatRewardFlight {
   update(dt, state) {
     if (!this.count) return;
     const player = state.entities?.get?.(state.playerId);
-    if (!player?.pos || player.alive === false) { this.clear(); return; }
+    if (!player?.pos || player.alive === false || this.pilotId !== state.playerId
+      || this.pilotLife !== player.occupantGeneration) { this.clear(); return; }
     const { target, head, trail, origin } = this;
     // Read all three axes from the same displayed pose. The newest simulation
     // height can already be above or below the hull during a climb or dive.
@@ -229,16 +235,15 @@ export class CombatRewardFlight {
       const radius = Math.min(13 * pixel, Math.max(6.15 * pixel, 1.8)) * (f.lead ? 1.45 : 1) * (.35 + .65 * flash);
       // Keep the coin dominant even on a long catch. A straight bright wake
       // several coin lengths behind it reads as a shot aimed at the pilot.
-      const ceiling = calm ? 0 : Math.min(radius * 3.8, pixel * (f.lead ? 46 : 32));
+      const ceiling = calm ? 0 : f.lead ? Math.min(radius * 3.8, pixel * 46) : Math.min(radius * 2, pixel * 18);
       // Skip the expensive facet and wake writes only once even the far tip
       // is outside. Offscreen receipts keep exactly the same arrival time.
       if (clip && !clip.intersectsSphere(this.extent.set(head, ceiling + 1.4 * radius))) continue;
       const energy = intensity * flash * (f.lead ? 1.28 : .9) * (this.count > 32 ? .72 : 1);
       const offset = visible++ * VERTICES * 6;
       const spin = f.phase + (calm ? 0 : f.age * 7.5);
-      // The front token turns its open face towards the pilot just before
-      // the catch. The smaller pieces keep tumbling all the way into the hull.
-      const seat = f.lead && !calm && v ? ease(clamp01((.22 - until) / .13)) : 0;
+      // Turn the whole fan rim-out on approach. Only the lead fully seats.
+      const seat = !calm && v ? ease(clamp01((.27 - until) / .16)) * (f.lead ? 1 : .77) : 0;
       const tilt = bearing + (1 - seat) * (.97 - .54 * chase) * Math.sin(spin);
       const pitch = .38 + .63 * chase + (.56 - .33 * chase) * Math.sin(spin * 1.4);
       writeHead(vertices, offset, head.x, head.y, head.z, radius, tilt,
@@ -258,7 +263,7 @@ export class CombatRewardFlight {
           if (shrink < 1) trail.lerp(head, 1 - shrink);
         } else trail.copy(head);
         const thickness = (calm ? 0 : radius * .42) * (1 - t);
-        const k = energy * .72 * (1 - t) * (1 - t);
+        const k = energy * (f.lead ? .72 : .42) * (1 - t) * (1 - t);
         for (let h = 0; h < 3; h++) {
           const at = offset + (WAKE + 3 * j + h) * 6;
           vertices[at] = trail.x + thickness * (h === 0 ? 1 : -.5);

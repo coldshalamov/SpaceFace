@@ -71,8 +71,33 @@ test('long catches keep a short wake behind distinct run and credit rims in both
       const diameter = vertex(base + 1).distanceTo(vertex(base + 4));
       const tip = vertex(base + stride - 1);
       assert.ok(tip.distanceTo(centre) <= 2 * diameter, 'wake stays within two rim diameters');
+      if (i !== 0 && i !== firstCredit) assert.ok(tip.distanceTo(centre) <= diameter, 'short trace on small change');
       assert.equal(color.getY(base) > color.getX(base), i < firstCredit);
     }
+    fx.update(.085, state);
+    const view = camera.getWorldDirection(new Vector3());
+    for (let i = 0; i < fx.count; i++) {
+      const base = i * stride;
+      const edge = k => vertex(base + k).sub(vertex(base));
+      assert.ok(Math.abs(edge(1).cross(edge(2)).normalize().dot(view)) > .7, 'every incoming rim opens to the eye');
+    }
+  }
+});
+
+test('a recycled pilot slot cannot attract the previous life’s cash or announce its arrival', t => {
+  for (const immediate of [false, true]) {
+    const { fx, state, player, receipts } = rig();
+    t.after(() => fx.dispose());
+    player.occupantGeneration = 3;
+    fx.burst(paid, state);
+    fx.update(.24, state);
+    player.occupantGeneration++;
+    const next = { ...paid, victimId: 104 };
+    if (immediate) fx.burst(next, state);
+    fx.update(1, state);
+    assert.deepEqual(receipts, immediate ? [next] : []);
+    assert.equal(fx.count, 0);
+    assert.equal(fx.mesh.visible, false);
   }
 });
 
