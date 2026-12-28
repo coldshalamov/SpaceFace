@@ -1,6 +1,6 @@
 // The Helios freight line: the working yard that runs below the flight plane from the open lane, under
 // a new pilot's first seat, up to the station. The gate trusses and the moving iron use two draws
-// and share one sun projection. Static structure casts onto every passing train and barge.
+// and share one sun projection. The high viaduct adds one batch when looking up the lane.
 // Render only: no collision, no pick targets, no world records.
 import * as THREE from 'three';
 
@@ -24,7 +24,7 @@ const SODIUM = 0xffa63a, WARM = 0xffc27a, CYAN = 0x72f4dc, RED = 0xff4632;
 const YARD = Object.freeze({
   x: 120, z: -140, // from the station: just below the opening seat on screen, so the ship starts over open sky
   slope: 0.29,     // the line climbs the screen toward the station
-  deck: -215,
+  deck: -245,
   reach: 620,      // half length, ending in a dock hall at either end
 });
 const BLOCK = 26;
@@ -288,6 +288,74 @@ function gear(cut, radius, teeth, width, height, paint) {
 
 const onWheel = (s, margin = 0) => Math.abs(s - WHEEL.s) < WHEEL.radius + 12 + margin;
 
+/** The remains of the old transfer wheel hang off the station side of the
+ * tracks. Its tilted rim drops away from the working railway into the dark.
+ * Leave the missing quarter open and expose a few sheared-off stringers. */
+function cutBrokenWheel({ beam, box }) {
+  const rim = (i, r) => {
+    const a = i * Math.PI / 10;
+    const fall = 192 - r * Math.cos(a);
+    return [70 + r * Math.sin(a), -64 - fall * .81, -42 - fall * .59];
+  };
+  for (let i = -8; i < 7; ++i) {
+    const outer = rim(i, 192), inner = rim(i, 154);
+    beam(...outer, ...rim(i + 1, 192), 16, STEEL);
+    beam(...inner, ...rim(i + 1, 154), 10, OCHRE, LATTICE);
+    beam(...inner, ...outer, 8, GRAPHITE);
+    beam(...inner, ...rim(i + 1, 192), 5, OXIDE);
+    if (i % 3 === 0) {
+      box(...outer, 23, 23, 23, BONE, HAZARD);
+      box(outer[0], outer[1] + 12, outer[2], 12, 2, 4, SODIUM, PLATE, 1.4);
+    }
+  }
+  for (const side of [-1, 1]) {
+    const s = 70 + side * 54;
+    beam(s, -10, -27, ...rim(side, 192), 12, GRAPHITE, LATTICE);
+    beam(s, -10, 11, ...rim(side, 192), 7, STEEL);
+    for (let k = 0; k < 3; ++k) {
+      const [x, y, z] = rim(side < 0 ? -8 : 7, 159 + 15 * k);
+      beam(x, y, z, x - side * (19 + k * 9), y - 19 + k * 4, z - 6, 4, OXIDE);
+    }
+  }
+}
+
+// Suspended transfer viaduct in station coordinates. The two staggered
+// girders sweep across the opening heading, with a clear sky slot between
+// them. Its lowest berth sits above even the upper flight limit.
+function cutHighLine({ beam, box }) {
+  const node = (i, side, rise = 0) => [
+    120 + 520 * i - 72 * i * Math.abs(i) + side * 24,
+    413 - 2.9 * i * i + rise,
+    -100 + 288 * i,
+  ];
+  for (let i = -8; i <= 8; ++i) {
+    const [x, y, z] = node(i, 0);
+    box(x, y, z, 68, 16, 17, STEEL, LATTICE);
+    if (i % 4 === 0) {
+      const end = Math.abs(i) === 8;
+      box(x, y + 20, z, 84, end ? 80 : 52, end ? 104 : 46, GRAPHITE, WINDOWS);
+      box(x, y - (end ? 21 : 7), z, 88, 7, end ? 110 : 50, OCHRE, HAZARD);
+      box(x, y - (end ? 26 : 12), z, 7, 3, end ? 68 : 28, end ? SODIUM : CYAN, PLATE, 1.6);
+    }
+    if (i === 8) break;
+    for (const side of [-1, 1]) {
+      const a = node(i, side), b = node(i + 1, side);
+      // Seat the web on the straight chord, not the curved centreline.
+      const along = (u, rise) => [
+        a[0] + (b[0] - a[0]) * u,
+        a[1] + (b[1] - a[1]) * u + rise,
+        a[2] + (b[2] - a[2]) * u,
+      ];
+      const peak = along(.5, 43);
+      beam(...a, ...b, 15, BONE);
+      beam(...node(i, side, 43), ...node(i + 1, side, 43), 10, STEEL);
+      beam(...a, ...peak, 7, OCHRE);
+      beam(...peak, ...b, 7, OCHRE);
+      beam(...along(.1, -8), ...along(.8, -8), 2.6, WARM, PLATE, .95);
+    }
+  }
+}
+
 function cutStanding(cut) {
   const { box } = cut;
   const length = YARD.reach * 2;
@@ -550,6 +618,18 @@ function packRailBlocks(pieces) {
 // crane travel and the highest barge beacon. Movement is clock-driven.
 const trafficBounds = new THREE.Box3(new THREE.Vector3(-810, -18, -108), new THREE.Vector3(810, 120, 108));
 
+// A kilometre-long bounding box can touch both sides of a down-facing
+// frustum even though every ray heads away from the high line. Test the
+// highest corner ray in camera space, including bank, before submitting it.
+function seesSky(camera) {
+  if (!camera?.isCamera) return false;
+  const eye = camera.matrixWorld.elements;
+  if (!camera.isPerspectiveCamera) return eye[9] < 0;
+  const p = camera.projectionMatrix.elements;
+  return (Math.abs(eye[1]) + eye[1] * p[8]) / p[0]
+    + (Math.abs(eye[5]) + eye[5] * p[9]) / p[5] > eye[9];
+}
+
 function visibleRailCount(handle, camera) {
   const { blocks, matrix, group, frame, frustum } = handle;
   if (!camera?.isCamera) return blocks[blocks.length - 1].end;
@@ -572,6 +652,10 @@ export function buildHarbourUnderlay(sectorId, options = {}) {
   const standing = cutter(), moving = cutter();
   cutStanding(standing);
   const sun = railSun(standing.pieces);
+  // These structures sit outside the railway's local shadow atlas.
+  cutBrokenWheel(standing);
+  const upper = cutter();
+  cutHighLine(upper);
   const approach = new THREE.Vector2();
   const pilot = new THREE.Vector2();
   const lifts = CRANES.map(() => new THREE.Vector4());
@@ -583,6 +667,13 @@ export function buildHarbourUnderlay(sectorId, options = {}) {
   const blocks = packRailBlocks(standing.pieces);
   const still = instanced(box, material, standing.pieces, 'Helios_Freight_Line');
   const live = instanced(box, material, moving.pieces, 'Helios_Freight_Traffic');
+  const viaduct = instanced(box, material, upper.pieces, 'Helios_High_Line');
+  upper.pieces.forEach((piece, i) => viaduct.setMatrixAt(i, piece.local));
+  viaduct.computeBoundingBox();
+  viaduct.computeBoundingSphere();
+  // visibleRailCount extracts its frustum in the railway's local frame.
+  const highBounds = viaduct.boundingBox.clone().applyMatrix4(frame.clone().invert());
+  viaduct.visible = false;
   box.dispose();
   const matrix = new THREE.Matrix4();
   standing.pieces.forEach((piece, i) => still.setMatrixAt(i, matrix.multiplyMatrices(frame, piece.local)));
@@ -592,9 +683,9 @@ export function buildHarbourUnderlay(sectorId, options = {}) {
   group.name = `HarbourUnderlay_${sectorId}`;
   group.userData = { harbourUnderlay: true, sectorId };
   group.visible = options.state?.run?.kind !== 'survival';
-  group.add(still, live);
+  group.add(still, live, viaduct);
   const handle = {
-    sectorId, centre, group, still, live, bodies, disposed: false, elapsed: NaN,
+    sectorId, centre, group, still, live, viaduct, highBounds, bodies, disposed: false, elapsed: NaN,
     state: options.state, pilot, lifts, engines, blocks, frustum: new THREE.Frustum(),
     trafficRows: createRowPublisher(live.instanceMatrix),
     pieces: moving.pieces, sun, approach, frame, matrix, pose: new THREE.Matrix4(), origin: { x: NaN, z: NaN }, local: { x: 0, z: 0 },
@@ -728,6 +819,11 @@ export function updateHarbourUnderlay(handle, time, frameOrigin, camera = null) 
   if (!handle || handle.disposed) return;
   placeInFrame(handle, frameOrigin);
   const count = visibleRailCount(handle, camera);
+  // Cut away the roof from above. A pulled-back tactical view must never
+  // put solid steel between the pilot and the flight volume.
+  const bridge = handle.viaduct;
+  bridge.visible = seesSky(camera) && camera.matrixWorld.elements[13] < bridge.boundingBox.min.y
+    && handle.frustum.intersectsBox(handle.highBounds);
   handle.still.count = count;
   handle.still.visible = count > 0;
   // The train and crane uniforms also light static iron. Keep them ticking
@@ -763,7 +859,7 @@ export function disposeHarbourUnderlay(handle) {
   handle.disposed = true;
   handle.state = null;
   handle.group.removeFromParent();
-  for (const mesh of [handle.still, handle.live]) {
+  for (const mesh of [handle.still, handle.live, handle.viaduct]) {
     mesh.geometry.dispose();
     mesh.dispose();
   }

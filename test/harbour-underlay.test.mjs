@@ -8,6 +8,7 @@ import {
   buildHarbourUnderlay, disposeHarbourUnderlay, harbourWheelTeeth, syncHarbourUnderlay, updateHarbourUnderlay,
 } from '../src/render/harbourUnderlay.js';
 import { railSun } from '../src/render/harbourSun.js';
+import { RACING_RIG_DEFAULT } from '../src/systems/racingSteer.js';
 import { countScene } from './helpers/sceneCost.mjs';
 
 test('only Helios has the freight line, and it is two draws well under the flight plane', t => {
@@ -32,7 +33,8 @@ test('only Helios has the freight line, and it is two draws well under the fligh
     assert.ok(matrix.elements.every(Number.isFinite));
     box.union(piece.clone().applyMatrix4(matrix));
   }
-  assert.ok(box.max.y < -60, `the tallest crane stops at ${box.max.y}, clear of ships and the station`);
+  assert.ok(box.min.y < -570, 'the ruined rim extends below the working tracks');
+  assert.ok(box.max.y < -100, `the tallest crane stops at ${box.max.y}, clear of ships and the station`);
   assert.equal(syncHarbourUnderlay(scene, 'sector_helios_prime', { previous: yard }), yard, 'the same visit keeps its yard');
   assert.equal(syncHarbourUnderlay(scene, 'sector_ceres_belt', { previous: yard }), null);
   assert.equal(yard.disposed, true);
@@ -217,4 +219,49 @@ test('a gantry casts behind its projected edge and leaves the sunward side open'
   assert.equal(data[rail],0);
   assert.equal(data[rail+11],0);
   field.dispose();
+});
+
+test('Helios high line clears both flight and tactical sightlines but frames the opening heading', t => {
+  const scene = new THREE.Scene();
+  const yard = syncHarbourUnderlay(scene, 'sector_helios_prime');
+  t.after(() => disposeHarbourUnderlay(yard));
+  const bridge = yard.viaduct;
+  assert.equal(bridge.material, yard.still.material);
+  assert.ok(bridge.boundingBox.min.y > 195 && bridge.boundingBox.max.y > 450);
+  assert.ok(bridge.count <= 200);
+  const camera = new THREE.PerspectiveCamera(50, 16 / 9, 1, 14000);
+  camera.position.set(1400, 144, -600);
+  camera.lookAt(1400, 0, -520);
+  updateHarbourUnderlay(yard, 1, null, camera);
+  assert.equal(bridge.visible, false);
+  assert.equal(countScene(scene).drawCalls, 2);
+
+  // Sight along the opening seat's +Z heading. Count individual segments
+  // in view, since the span's bounding sphere alone also encloses the eye.
+  const { distance, height, lookAhead } = RACING_RIG_DEFAULT;
+  camera.position.set(1400, height, -520 - distance);
+  camera.lookAt(1400, 0, -520 + lookAhead);
+  updateHarbourUnderlay(yard, 2, null, camera);
+  assert.equal(bridge.visible, true);
+  assert.equal(countScene(scene).drawCalls, 3);
+  const view = new THREE.Frustum().setFromProjectionMatrix(
+    new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  const matrix = new THREE.Matrix4(), point = new THREE.Vector3();
+  let visible = 0;
+  const projection = new THREE.Box3();
+  for (let i = 0; i < bridge.count; i++) {
+    bridge.getMatrixAt(i, matrix);
+    point.setFromMatrixPosition(matrix).applyMatrix4(yard.group.matrix);
+    if (view.containsPoint(point)) {
+      visible++;
+      projection.expandByPoint(point.project(camera));
+    }
+  }
+  assert.ok(visible >= 5, 'visible segment centres: ' + visible);
+  assert.ok(projection.max.x - projection.min.x > .5, 'span covers a quarter of the frame');
+  assert.ok(projection.min.y > .5, 'upper silhouette stays above the steering line');
+  camera.position.set(1380, 600, -520);
+  camera.lookAt(2400, 0, -520);
+  updateHarbourUnderlay(yard, 3, null, camera);
+  assert.equal(bridge.visible, false);
 });
