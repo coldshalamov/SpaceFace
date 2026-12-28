@@ -332,11 +332,36 @@ test('the first burn has the fitted discharge channel, collar and swept jet in t
   const stream = new PlasmaStreamSystem(THREE);
   stream.attach(new THREE.Scene());
   t.after(() => stream.dispose());
-  for (const mesh of [stream._throat, stream._forge.mesh, stream._ribbons.mesh]) {
+  const { createCaptureRenderer, lightingScene } = await import('../scripts/engine/flight-programs.mjs');
+  const draws = [
+    [stream._throat, 'effect'], [stream._forge.mesh, 'effect'],
+    [stream._ribbons.mesh, 'inline'], [stream._contrail.mesh, 'inline'],
+  ];
+  for (const [mesh, kind] of draws) {
     const { vertexShader, fragmentShader, defines } = mesh.material;
-    const entry = flightProgramLookup({ vertexShader, fragmentShader, defines, instancing: true }, spacefaceProgramSourceKey);
-    assert.equal(entry?.kind, 'effect');
+    const entry = flightProgramLookup({ vertexShader, fragmentShader, defines,
+      instancing: !!mesh.isInstancedMesh, outputColorSpace: THREE.LinearSRGBColorSpace }, spacefaceProgramSourceKey);
+    assert.equal(entry?.kind, kind);
     assert.ok(!entry.missing, (mesh.name || 'drive shader') + ' missing on first thrust');
+  }
+  // A lookup alone can miss a layout mismatch. Count actual GL links when
+  // Three sees the live mesh with its instance attributes and history block.
+  for (const name of ['desktop', 'phone']) {
+    const profile = resolveFlightCapabilityProfile(name);
+    const { renderer, state } = createCaptureRenderer(THREE, profile, flightProgramFactory);
+    const target = new THREE.WebGLRenderTarget(4, 4);
+    t.after(() => { target.dispose(); renderer.dispose(); });
+    renderer.compileFlightPrograms(flightProgramFactory.declaredPrograms(profile));
+    const { scene, camera } = lightingScene(THREE, profile);
+    renderer.setRenderTarget(target);
+    const linked = state.links;
+    assert.ok(linked > 0);
+    for (const [mesh] of draws) {
+      mesh.visible = true;
+      scene.add(mesh);
+    }
+    renderer.compile(scene, camera);
+    assert.equal(state.links, linked, name + ' linked an exhaust program during play');
   }
 });
 

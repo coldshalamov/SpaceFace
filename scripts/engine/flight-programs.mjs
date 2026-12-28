@@ -31,6 +31,9 @@ function effectFamily({ vertexShader: v, fragmentShader: f, uniforms: u }) {
   // attributes. Their union needs 14 locations (WebGL2 guarantees 16).
   if (v.includes('aBoltTopology')) return 'cable';
   if (has('uTanHalfFov')) return null;
+  // Branching between the pilot's sampled fissures and the procedural jets
+  // inside one program raised combined jet and wake GPU time on D3D11.
+  if (has('uStationCount') && has('uFissures')) return null;
   if (has('uPathTex') || has('uStationCount')) return 'ribbon';
   if (has('uGpTime')) return 'ballistic';
   if (has('uShellTime')) return 'shield';
@@ -1766,6 +1769,12 @@ async function collectProceduralScenarios(THREE, repoRoot, { backgroundRenderer 
     const { DriveForge } = await R('thruster/ribbon/driveForge.js');
     const forge = new DriveForge(THREE, { count: 1 });
     return forge.mesh || forge.material;
+  });
+  await use('pilotPlasmaRibbon', async () => {
+    const { PlasmaRibbonPlume } = await R('thruster/ribbon/plasmaRibbons.js');
+    const pilot = new PlasmaRibbonPlume(THREE, { pilot: true });
+    disposables.push(() => pilot.dispose());
+    return pilot.mesh;
   });
   await use('plasmaRibbon', async () => {
     const m = await R('thruster/ribbon/plasmaRibbons.js');
