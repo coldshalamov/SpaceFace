@@ -2,6 +2,7 @@
 // objects attached to verified GLB sockets; it never writes simulation state or authored materials.
 
 import * as THREE from 'three';
+import { SECTOR_WONDER_BY_ID } from '../data/sectorWonders.js';
 import { recordMountedRootForUnreadyScan } from './pipelineReadiness.js';
 import { impairedDutyCycle, worldSiteConditionForStatus } from '../presentation/worldSiteDamageStates.js';
 
@@ -29,7 +30,9 @@ export function installWorldSitePresentation(root, entity, { THREE_NS = THREE } 
       if (missingSockets.length < 12) missingSockets.push(spec.socketId);
       continue;
     }
-    const geometry = fixtureGeometry(spec, THREE_NS);
+    const wonder = spec.id === 'wonder_status' && SECTOR_WONDER_BY_ID[entity.data.worldSiteId];
+    const dial = wonder ? wonderBeacon(wonder, spec.radius, THREE_NS) : null;
+    const geometry = dial?.geometry ?? fixtureGeometry(spec, THREE_NS);
     if (!geometry) continue;
     const material = new THREE_NS.MeshBasicMaterial({
       color: spec.color,
@@ -68,6 +71,7 @@ export function installWorldSitePresentation(root, entity, { THREE_NS = THREE } 
       id: spec.id,
       componentId: spec.componentId,
       spec,
+      dial,
       socket,
       mount,
       mesh,
@@ -106,12 +110,14 @@ export function installWorldSitePresentation(root, entity, { THREE_NS = THREE } 
         // component, so it was vacuous and every fixture rendered identically no matter what had
         // failed. Condition is carried by opacity and scale (both survive greyscale and
         // forced-colors) so damage is never a colour-only signal.
+        const secured = fixture.dial && projection.stageId === 'secured';
+        if (fixture.dial) fixture.dial.show(statuses, projection, fixture.mesh);
         const status = fixture.componentId && statuses ? statuses[fixture.componentId] : null;
         const condition = worldSiteConditionForStatus(status);
         fixture.mount.visible = true;
         // A damaged fixture must not also idle-pulse as if healthy.
         const impaired = condition.stutter > 0;
-        const pulse = !impaired && !reducedMotion && !reducedFlash && fixture.pulseRate > 0
+        const pulse = !secured && !impaired && !reducedMotion && !reducedFlash && fixture.pulseRate > 0
           ? Math.sin(time * fixture.pulseRate * TAU) * fixture.pulseAmplitude
           : 0;
         const duty = impairedDutyCycle(time, condition.stutter, reducedMotion || reducedFlash);
@@ -151,6 +157,59 @@ export function installWorldSitePresentation(root, entity, { THREE_NS = THREE } 
   root.userData.disposeWorldSitePresentation = () => controller.dispose();
   controller.update(entity, 0, FULL_A11Y);
   return controller;
+}
+
+// The six wonders have a single beacon socket, including sites with
+// coincident work anchors. Close a segmented collar around that lens in
+// operation order. One index range, one draw, no invented work locations.
+function wonderBeacon(wonder, radius, T) {
+  const operations = wonder.operations;
+  const lens = new T.SphereGeometry(radius * .55, 8, 4);
+  const points = Array.from(lens.attributes.position.array);
+  const indices = Array.from(lens.index.array);
+  const hub = indices.length;
+  lens.dispose();
+  const pitch = TAU / operations.length;
+  for (let i = 0; i < operations.length; i++) {
+    const start = points.length / 3;
+    for (const fraction of [.045, .5, .955]) {
+      const angle = (i + fraction) * pitch;
+      const x = Math.sin(angle) * radius, z = Math.cos(angle) * radius;
+      for (const [r, y] of [[.73, -.24], [1, -.16], [1, .16], [.73, .24]]) {
+        points.push(r * x, y * radius, r * z);
+      }
+    }
+    for (let j = 0; j < 8; j++) {
+      const a = start + j, b = j % 4 === 3 ? a - 3 : a + 1;
+      indices.push(a, a + 4, b, b, a + 4, b + 4);
+    }
+    const end = start + 8;
+    indices.push(start, start + 1, start + 2, start, start + 2, start + 3,
+      end, end + 2, end + 1, end, end + 3, end + 2);
+  }
+  const stride = (indices.length - hub) / operations.length;
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute('position', new T.Float32BufferAttribute(points, 3));
+  geometry.setIndex(indices);
+  let lastColor;
+  return {
+    geometry,
+    show(statuses, projection, mesh) {
+      let count = 0;
+      while (count < operations.length) {
+        const op = operations[count];
+        if (statuses?.[op.componentId] !== op.to) break;
+        count++;
+      }
+      const length = hub + stride * count;
+      if (geometry.drawRange.count !== length) geometry.setDrawRange(0, length);
+      const color = projection.fixtures?.[0]?.color;
+      if (color != null && color !== lastColor) {
+        mesh.material.color.setHex(color);
+        lastColor = color;
+      }
+    },
+  };
 }
 
 function fixtureGeometry(spec, THREE_NS) {

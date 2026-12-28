@@ -3,6 +3,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import { worldSiteManifestById } from '../src/data/worldSiteManifests.js';
+import { SECTOR_WONDER_MANIFESTS } from '../src/data/sectorWonders.js';
 import { createWorldSiteRecord, planWorldSiteMaterialization } from '../src/systems/worldSiteKernel.js';
 import { installWorldSitePresentation } from '../src/render/worldSitePresentation.js';
 
@@ -18,6 +19,47 @@ function socketRoot(names) {
   }
   return root;
 }
+
+test('each wonder closes a single beacon collar as work lands, including a steady secured pose and rollback', () => {
+  for (const manifest of SECTOR_WONDER_MANIFESTS) {
+    const projection = planWorldSiteMaterialization(manifest, createWorldSiteRecord(manifest, { tick: 0 })).root.presentation;
+    const entity = { data: { worldSiteId: manifest.id, worldSitePresentation: projection } };
+    const root = socketRoot(['SOCKET_Emissive']);
+    const controller = installWorldSitePresentation(root, entity);
+    const mesh = root.getObjectByName('WorldSiteFixture_wonder_status');
+    const geometry = mesh.geometry;
+    const lens = geometry.drawRange.count;
+    const quiet = { reducedMotion: true, reducedFlash: true };
+    assert.equal(controller.diagnostics().installed, 1);
+    assert.ok(geometry.index.count <= 168 * 3, 'within the previous sphere budget');
+    const ray = new THREE.Raycaster();
+    const hits = () => {
+      root.updateMatrixWorld(true);
+      return ray.intersectObject(mesh).length > 0;
+    };
+    for (const [i, op] of manifest.operations.entries()) {
+      const theta = (i + .5) * Math.PI * 2 / manifest.operations.length;
+      ray.set(new THREE.Vector3(1.7 * Math.sin(theta), 8, 1.7 * Math.cos(theta)), new THREE.Vector3(0, -1, 0));
+      assert.equal(hits(), false, op.id);
+      projection.componentStatuses[op.componentId] = op.to;
+      controller.update(entity, 10 + i, quiet);
+      assert.ok(hits(), op.id);
+    }
+    assert.equal(geometry.drawRange.count, geometry.index.count);
+    projection.stageId = 'secured';
+    projection.fixtures = manifest.stages[1].presentation.fixtures;
+    controller.update(entity, 4);
+    assert.equal(mesh.material.color.getHex(), projection.fixtures[0].color);
+    assert.equal(mesh.parent.scale.x, 1);
+    projection.stageId = 'working';
+    projection.fixtures = manifest.stages[0].presentation.fixtures;
+    projection.componentStatuses[manifest.operations[0].componentId] = 'failed';
+    controller.update(entity, 6);
+    assert.equal(mesh.geometry.drawRange.count, lens);
+    assert.equal(mesh.material.color.getHex(), projection.fixtures[0].color);
+    controller.dispose();
+  }
+});
 
 test('every authored stage projects bounded visible fixtures and animation bindings', () => {
   const manifest = worldSiteManifestById(SITE_ID);
