@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { Group, PerspectiveCamera } from 'three';
 
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
 import { shouldAutoTriggerAuthoredUpgrade } from '../src/render/partsLibrary.js';
 import {
+  entityIsOnReadableGlass,
   holdFirstFlightStreaming,
   isHoldExemptMeshBuild,
   isEntityAuthoredUpgradeRelevant,
@@ -14,6 +16,7 @@ import {
   serviceRenderMeshResidency,
 } from '../src/render/renderer.js';
 import { worldSiteManifestById } from '../src/data/worldSiteManifests.js';
+import { survivalDefersArenaDressingJob } from '../src/render/authoredUpgradePolicy.js';
 import { autopilotStructureId, isAutopilotStructure, willEntityEnterAuthoredUpgradeRunway } from '../src/render/authoredAdmissionPolicy.js';
 import {
   admissionAnchorPos,
@@ -65,6 +68,32 @@ test('evict stays farther than admit so a lip oscillation does not thrash', () =
   assert.ok(TABLE_RESIDENCY_EVICT_SECONDS > TABLE_RESIDENCY_PREFETCH_SECONDS);
   assert.ok(residencyEvictRadius() > residencyPrefetchRadius());
   assert.equal(authoredPrefetchRadius(), TABLE_AUTHORED_DECODE_SECONDS * TABLE_REFERENCE_SPEED_WU);
+});
+
+test('Lagrange chase admits a distant visible rock while the same rock behind the camera stays parked', () => {
+  const { state, player } = boot(73311);
+  // The west side of the well looking across the launch cove. The rock is
+  // 1,505 WU away, outside both the overhead frame and the decode radius.
+  Object.assign(player.pos, { x: -1950, z: 340 });
+  state.run = { kind: 'survival', arenaId: 'lagrange_crucible', phase: 'active' };
+  state.world.frameOrigin = { x: 0, z: 0 };
+  state.camera = { liveZoom: 380, focus: { x: -1950, z: 340 }, fov: 50, aspect: 16 / 9, tilt: 60 };
+  const camera = new PerspectiveCamera(50, 16 / 9, 1, 14000);
+  camera.position.set(-1950, 20, 340);
+  camera.lookAt(-590, 0, 985);
+  state.render = stageLoadSession({ camera });
+  const rock = { id: 42, occupantGeneration: 42, alive: true, type: 'asteroid',
+    radius: 11, pos: { x: -590, y: 0, z: 985 }, mesh: new Group(),
+    data: { placeId: 'place_rock_silicate_pebble', authoredGeologySkin: true, swarmArenaDebris: true } };
+  rock.mesh.userData = { authoredAssetState: 'awaiting-authored-admission', requestAuthoredUpgrade() {} };
+  assert.equal(survivalDefersArenaDressingJob(rock, state), true, 'ordinary arena dressing is deferred');
+  assert.equal(isEntityAuthoredUpgradeRelevant(rock, state), false, 'the camera has not painted yet');
+  state.render.loadSession.paint.firstPlayableFrameAt = 1;
+  assert.equal(entityIsOnReadableGlass(rock, state), true);
+  assert.equal(isEntityAuthoredUpgradeRelevant(rock, state), true, 'the visible request must reach the queue');
+  camera.rotateY(Math.PI);
+  assert.equal(entityIsOnReadableGlass(rock, state), false);
+  assert.equal(isEntityAuthoredUpgradeRelevant(rock, state), false, 'a queued recheck respects a turn away');
 });
 
 test('the Wreck Cathedral starts at course selection, far outside its safe stopping point', () => {

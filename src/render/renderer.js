@@ -2091,11 +2091,16 @@ export function isEntityAuthoredUpgradeRelevant(entity, state, radius = null, ru
   // focus and the authored radii still apply — now with a live horizon so the
   // closing-speed clause is real instead of dead code under horizonSeconds: 0.
   if (inFlightLead(entity, state, null) || isInboundDecodeHull(entity, state, radius, runwayCtx && runwayCtx.env)) return true;
-  return willEntityEnterAuthoredUpgradeRunway(entity, state, {
+  if (willEntityEnterAuthoredUpgradeRunway(entity, state, {
     radius,
     horizonSeconds: TABLE_PROMOTE_HORIZON_SECONDS,
     ctx: runwayCtx,
-  });
+  })) return true;
+  // The low chase camera can already be drawing a mounted stand-in well beyond
+  // the table's decode radius. Let that boundary reach the ordinary visible
+  // queue (and its post-yield recheck) without warming the rest of the arena.
+  return state?.mode === 'flight' && canUpgradeBoundary(entity.mesh)
+    && entityOnLiveCamera(entity, state);
 }
 
 /**
