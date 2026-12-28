@@ -61,6 +61,7 @@ import {
   markAuthoredBoundaryForReadmission,
   prepareAuthoredVisualPipelines,
   releaseBoundaryResidency,
+  resolvePlaceFileForEntity,
   staleAuthoredRunVerdict,
   requiresProductionWholeShipForEntity,
   residencyOptionsForBoundary,
@@ -136,8 +137,13 @@ function isWorldPlaceProp(entity) {
 }
 
 function hasStationArchetype(entity) {
-  return !!entity && entity.type === 'station' && entity.data
-    && typeof entity.data.archetypeGlb === 'string' && entity.data.archetypeGlb.length > 0;
+  if (entity?.type !== 'station' || !entity.data) return false;
+  const data = entity.data;
+  if (typeof data.archetypeGlb === 'string' && data.archetypeGlb.length > 0) return true;
+  // Follow the preload resolver for an untagged port or gate. Shader probes and
+  // station-shaped arena furniture have their own builders and never claim a berth.
+  return data.precompileProbe !== true && !!(data.stationId || data.stationTypeId || data.isGate || data.isWormhole)
+    && !!resolvePlaceFileForEntity(entity);
 }
 
 export { isReleaseAssetMode };

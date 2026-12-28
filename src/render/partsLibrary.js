@@ -119,6 +119,7 @@ import { representativeCombatActorRecipe, representativeCombatRecipeForEntity } 
 import { FIRST_ADVENTURE_TRAFFIC_KEY } from '../runtime/adventureTrafficRecipes.js';
 import { HELIOS_ACTIVITY_SECTOR_ID } from '../data/openingTrafficSlots.js';
 import { resolveSectorWreckLandmark } from '../data/sectorVisualProfiles.js';
+import { STATION_BY_ID } from '../data/sectors.js';
 import { noteSharedTextureConsumer, releaseSharedTextureConsumer } from './pooledPresentationMarks.js';
 import { authoredBoundaryPreparationSignature } from './runtime/residencyAdmissionQueries.js';
 import { EVERYDAY_SPACE_KIT_PLACE_FILE_BY_ID } from '../data/everydaySpaceKitDressing.js';
@@ -5826,6 +5827,12 @@ function placeFileForEntity(entity) {
     if (data.isGate === true || data.isWormhole === true) {
       if (id) warnUnresolvedStationPlaceId(entity, id, 'the authored jump ring');
       return 'places/place_gate_jump_ring.glb';
+    }
+    // A saved carrier can identify a port without its model tag. Recover its exact
+    // anchor before the family default (Nyx's false gate and Nereid's claim differ).
+    if (!id && data.stationId) {
+      const catalogId = STATION_BY_ID.get(data.stationId)?.archetypeGlb;
+      if (catalogId && PLACE_FILE_BY_ID[catalogId]) return PLACE_FILE_BY_ID[catalogId];
     }
     const typeId = String(data.stationTypeId || '');
     if (typeId && PLACE_FILE_BY_ID[`place_station_${typeId}`]) {
