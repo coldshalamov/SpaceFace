@@ -183,6 +183,54 @@ test('a fresh flight key after a perk reaches the worker after the card closes, 
     [1, 'Enter', 'KeyF', 0, 'Tab', 'KeyW']);
 });
 
+test('the first combat stick displacement belongs to flight once the card is gone', t => {
+  const f = liveTransportLane(t);
+  f.state.input.autoFire = true;
+  f.state.ui.screenStack.push('pilotCards');
+  f.lane.runner.prepareWithoutAdvance();
+  const first = f.commands()[0];
+  f.state.ui.screenStack.pop();
+  const slide = (movementX, neutralize) => laneDomEvent({
+    type: 'mousemove', overFlightCanvas: !neutralize, neutralize,
+    clientX: 800, clientY: 450, movementX, movementY: 0,
+  });
+  slide(13, true);
+  slide(80, false);
+  slide(10, false);
+  f.lane.runner.prepareWithoutAdvance();
+  f.worker.publish({
+    commandSequence: first.commandSequence, stateTick: 0, simTime: 0, lifecycleGeneration: 0,
+    clockDiagnostics: { appliedCommandSequence: first.commandSequence, steps: 0 },
+  }, { deliver: f.receive });
+  const wire = f.commands().flatMap(msg => msg.commands);
+  const events = wire.filter(env => env.t === 'ui' || env.p?.d?.type === 'mousemove');
+  assert.deepEqual(events.map(env => env.t === 'ui' ? env.p.screenStackLen : env.p.d.movementX),
+    [1, 13, 0, 90]);
+});
+
+for (const press of [
+  { type: 'mousedown', button: 2, overFlightCanvas: true },
+  { type: 'touchThrow', select: true, x: 20, z: 30 },
+  { type: 'touchThrow', box: { x: 20, z: 30, w: 40, h: 50 } },
+]) {
+  test(`the worker sees the closed card before a new ${press.box ? 'box' : press.select ? 'touch pick' : 'right click'}`, t => {
+    const f = liveTransportLane(t);
+    f.state.ui.screenStack.push('pilotCards');
+    f.lane.runner.prepareWithoutAdvance();
+    const first = f.commands()[0];
+    f.worker.publish({
+      commandSequence: first.commandSequence, stateTick: 0, simTime: 0, lifecycleGeneration: 0,
+      clockDiagnostics: { appliedCommandSequence: first.commandSequence, steps: 0 },
+    }, { deliver: f.receive });
+    f.state.ui.screenStack.pop();
+    laneDomEvent(press);
+    const wire = f.commands().flatMap(msg => msg.commands);
+    const events = wire.filter(env => env.t === 'ui' || env.p?.d?.type === press.type);
+    assert.deepEqual(events.map(env => env.t === 'ui' ? env.p.screenStackLen : env.p.d.type),
+      [1, 0, press.type]);
+  });
+}
+
 test('a pad tap between two draws survives a pending worker reply', t => {
   const before = Object.getOwnPropertyDescriptor(navigator, 'getGamepads');
   const buttons = Array.from({ length: 17 }, () => ({ value: 0, pressed: false }));

@@ -1924,12 +1924,16 @@ function buildLane({
       lastEdgeWorld = { ...sample.cursorWorld, screenX: sample.clientX, screenY: sample.clientY,
         frame: presentedFrameId(state) };
     }
-    // A fresh press can beat the frame that tells the worker a modal closed.
-    // Send the close before this edge in the same batch. Never re-arm a carried press.
-    if ((lastModalActive || lastScreenStackLen > 0)
-        && ((type === 'mousedown' && sample.button === 0 && sample.overFlightCanvas && !sample.uiCommand)
-          || (type === 'keydown' && !sample.blocked && !sample.repeat))) {
-      sampleLaneUiFold(envelopeRing);
+    // A fresh press or mouse-stick displacement can beat the picture that
+    // tells the worker the card closed. Queue that close before the input.
+    // Leave repeats, UI motion and held presses on their usual path.
+    if (lastModalActive || lastScreenStackLen > 0) {
+      const fresh = (type === 'mousedown' && sample.overFlightCanvas && !sample.uiCommand)
+        || (type === 'keydown' && !sample.blocked && !sample.repeat)
+        || (type === 'mousemove' && !sample.uiCommand && !sample.neutralize
+          && (sample.movementX || sample.movementY))
+        || type === 'touchThrow';
+      if (fresh) sampleLaneUiFold(envelopeRing);
     }
     const queued = envelopeRing.pushControl(sample);
     if (motion) coalescedPointerEvents++;
