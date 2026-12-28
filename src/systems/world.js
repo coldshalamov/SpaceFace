@@ -2974,6 +2974,10 @@ export const world = {
       indices.push(i);
     }
     this._destroyEntitiesAtIndices(indices);
+    // Owners with per-sector remainders keyed to the culled bodies (salvage
+    // point ledger) drop them here: a demoted sector replans authored-fresh
+    // on return, unlike resident-return and Continue, which keep remainders.
+    this.bus.emit('sector:demoted', { sectorId });
     // The far table reseeds its candidates from the post-despawn lanes next tick.
     resetFarActorCandidates(this.state);
   },

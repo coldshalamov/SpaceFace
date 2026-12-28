@@ -1242,13 +1242,13 @@
         "src/systems/missionObjectiveOps.js": 3856,
         "src/systems/missionStoryOps.js": 3799,
         "src/systems/missions.js": 6704,
-        "src/systems/npcJobsRuntime.js": 7470,
+        "src/systems/npcJobsRuntime.js": 7471,
         "src/systems/onboarding.js": 4571,
         "src/systems/swarmBrood.js": 4741,
         "src/systems/tetherGameplay.js": 4300,
         "src/systems/traffic.js": 5114,
         "src/systems/weapons.js": 4619,
-        "src/systems/world.js": 9325,
+        "src/systems/world.js": 9329,
         "src/ui/asteroid/asteroidRenderer3d.js": 8856,
         "src/ui/asteroid/asteroidScreen.js": 3728,
         "src/ui/chart/chartMarks.js": 4313,
@@ -3371,5 +3371,5 @@
       }
     }
   },
-  "changeReason": "Sealed installment freight receipts keyed by prior sealed progress (legacy first key preserved) so split deliveries stock every portion exactly once."
+  "changeReason": "Sector demotion announces sector:demoted so salvage drops culled-sector ledger remainders for an authored reroll; null-entry guard in the tug/salvor target selector."
 }

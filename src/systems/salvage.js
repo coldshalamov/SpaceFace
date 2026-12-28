@@ -151,6 +151,18 @@ export const salvage = {
       this._planForSector(p && p.sectorId);
     });
 
+    // True demotion culled this sector's wrecks without durable markers:
+    // their ledger remainders die with them so the next plan re-rolls the
+    // authored pool. Resident return and Continue keep the ledger intact.
+    this.bus.on('sector:demoted', (p) => {
+      const sectorId = p && p.sectorId;
+      const ledger = state.salvage && state.salvage.pointLedger;
+      if (!sectorId || !ledger || typeof ledger !== 'object') return;
+      const prefix = `${sectorId}|`;
+      for (const key of Object.keys(ledger)) {
+        if (key.startsWith(prefix)) delete ledger[key];
+      }
+    });
     this.bus.on('aftermathWreck:recorded', (p) => this._onPlayerWreckMarker(p));
     this.bus.on('aftermathWreck:spawned', (p) => this._onPlayerWreckSpawned(p));
     // Scanning a communicator is an alternate trigger to reaching it (scan:completed carries a target).

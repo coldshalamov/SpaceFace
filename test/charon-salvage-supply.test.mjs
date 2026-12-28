@@ -633,12 +633,27 @@ test('actual canonical cargo cap eviction records finite loss after map removal'
   assert.equal(charonSupplyFacts(f.state).lost, 6);
 });
 test('existing salvor selector excludes the genuine managed air lot, not ordinary nearby salvage', () => {
-  const f = enterSector('sector_charon_expanse'),
+  // The plain new-crew fixture leaves the salvor jobless by design (it waits
+  // before its first commission); use the preexisting-cast setup so the
+  // selector runs against a genuine assigned job, never an absent one.
+  const f = enterSector('sector_charon_expanse', (sim, owner) => {
+    const original = owner._materializeAuthoredActivityCast;
+    owner._materializeAuthoredActivityCast = function (...args) {
+      const result = original.apply(this, args);
+      const prior = {
+        entities: new Set(sim.state.entityList),
+        records: new Set(Object.keys(sim.state.world?.records?.byId || {}))
+      };
+      assert.equal(materializeCharonSupply(this, prior), true);
+      return result;
+    };
+  }),
     p = source(f),
     r = f.bySlot.get('charon_colony_salvor').entity,
     j = f.owner.helpers.npcJobs.get(r.data.jobId),
     runtime = f.sim.registry.get('npcJobsRuntime');
   assert.equal(p.data.lotId, p.data.richLotSource.lotId);
+  assert.ok(r.data.jobId && j?.job, 'the salvor holds a genuine assigned job');
   assert.notEqual(runtime._findSalvorTractorTarget(j, r), p);
   delete p.data.lotId;
   assert.equal(runtime._findSalvorTractorTarget(j, r), p);

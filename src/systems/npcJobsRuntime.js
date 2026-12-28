@@ -2714,6 +2714,7 @@ export const npcJobsRuntime = {
   },
 
   _findTugTowTarget(entry, entity, tractor = false) {
+    if (!entry) return null;
     const accept = tractor ? isSalvorTractorTarget : isTowableCargoTarget;
     const id = bookedTowId(entity, entry.job, tractor);
     if (id == null) return this._findNearestOccupationalTarget(entry, entity, accept);
