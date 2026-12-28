@@ -2018,7 +2018,7 @@ export const onboarding = {
   // ── The single tutorial-voice chokepoint (spec2/03 §5.2 one-voice audit) ──────────────────
   // EVERY first-hour tutorial line passes through here so the check can audit text overlap at one
   // place. Emits on the 'tutorial' tier (toast kind 'info'). Updates the silence-gate clock.
-  _sayTutorial(text, { visual = true } = {}) {
+  _sayTutorial(text, { visual = true, valid } = {}) {
     if (!text || this.state.physicsVenueSession === true || isRacingCorridorSession(this.state)) return;
     this._lastTextAtS = this.state.simTime || 0;
     // Record for the one-voice audit: { atS, text } appended to a session log on state.onboarding.
@@ -2028,22 +2028,15 @@ export const onboarding = {
       ob.tutorialLog.push({ atS: this._lastTextAtS, text });
     }
     this.bus.emit('tutorial:say', { text, atS: this._lastTextAtS });
-    // A matching onboarding waypoint already exposes this command through the persistent,
-    // accessible HUD objective. Keep the canonical tutorial event (audio/audit/story cadence) but
-    // do not repeat the exact imperative on the transient top-center visual floor.
+    // Keep audio and audit events even when the tracker already shows the instruction.
     if (!visual) return;
-    // One instruction at a time: when the live tracker objective already says this exact line,
-    // the banner stays quiet (tracker if a step is live, else banner, never both).
     const liveObjective = this.state.nav && this.state.nav.waypoint;
     if (liveObjective && liveObjective.onboarding === true
       && String(liveObjective.reason || '').trim() === String(text).trim()) return;
-    // Route the tutorial voice through the one-voice arbiter (channel 'tutorial'): it preempts
-    // objective nudges + chatter but yields to danger and story. A stable id means a beat's followup
-    // lines replace the beat line in place (one tutorial voice at a time). Fall back to a toast only
-    // when the arbiter helper is unavailable (headless/unit contexts).
+    // The stable id lets a followup replace the current lesson in place.
     const voice = this.helpers && this.helpers.voice;
     const said = voice && typeof voice.say === 'function'
-      && voice.say({ channel: 'tutorial', text, kind: 'info', ttl: 6, id: 'tutorial:beat' });
+      && voice.say({ channel: 'tutorial', text, kind: 'info', ttl: 6, id: 'tutorial:beat', valid });
     if (!said) this.bus.emit('toast', { text, kind: 'info', ttl: 6 });
   },
 
@@ -2334,9 +2327,7 @@ export const onboarding = {
       if (payload.targetId !== this._derelictId) return;
       if (!this._liveTrainingDerelict()) return;
     }
-    // Followup barks (fire once per beat). The loose-rock latch now speaks
-    // '[key] again — let go.' inside the beat itself: the swing folded into
-    // the rope beat, so the latch no longer hands off to a second rail.
+    // Each followup speaks once per beat, including the loose-rock release instruction.
     const rockTableau = beat.key === 'rope' && practiceRock(this, this._liveTrainingDerelict());
     const spent = rockTableau && ob.beatDoneAt[beat.key] != null;
     const raidLatch = eventName === 'raid:latched'; // the wing's withdrawal is the line on completion
@@ -2346,7 +2337,16 @@ export const onboarding = {
       if (ob.firedFollowups[fkey]) continue;
       ob.firedFollowups[fkey] = true;
       ob.beatAction = taughtVerbLine(this.state, fkey, fu.line);
-      this._sayTutorial(ob.beatAction);
+      // The latch publishes its mirror before this event. Keep the release instruction
+      // eligible only for that grip, even when it waits behind a higher-priority line.
+      // The predicate stays in the local voice queue. Only scalar captions cross to the HUD.
+      const grip = fkey === 'rope:tether:latched' ? payload.attachmentId : null;
+      this._sayTutorial(ob.beatAction, grip == null ? undefined : {
+        valid: () => {
+          const line = this.state.player?.tether;
+          return line?.active === true && line.attachmentId === grip;
+        },
+      });
     }
     this._resolveBeatDone(beat, eventName, payload);
     this._refreshBeatPanel();
