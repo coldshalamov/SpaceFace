@@ -6,6 +6,43 @@ import * as THREE from 'three';
 import { createVisualFactory, invalidateVisualFactoryCaches } from '../src/render/visualFactory.js';
 import { getReadyVolatileSurface, preloadVolatileSurface, VOLATILE_SURFACE_URL } from '../src/render/volatileSurfaceLibrary.js';
 
+function assertBottleHardware(shell, cage, expected) {
+  assert.ok(shell.geometry.index.count + cage.geometry.index.count <= 1020 * 3,
+    'the indexed pressure vessel and all fittings fit the original triangle budget');
+  assert.equal(cage.material.vertexColors, true);
+  const { position, color } = cage.geometry.attributes;
+  const wanted = new THREE.Color(expected);
+  const radius = shell.geometry.boundingSphere.radius;
+  assert.ok(radius > 0.85, 'the pressure shell fills the cage');
+  const straps = [new Set(), new Set(), new Set()];
+  const poles = new Set();
+  const valve = new Set();
+  // Only count indexed vertices proud of the shell. Inspect the diagonal
+  // runs away from the strap crossings so the pole caps cannot stand in for a band.
+  const indexed = new Set(cage.geometry.index.array);
+  for (let i = 0; i < position.count; i++) {
+    const p = [position.getX(i), position.getY(i), position.getZ(i)];
+    const r = Math.hypot(...p);
+    assert.ok(r <= 1 + 1e-6, 'containment geometry stays inside the entity collision envelope');
+    if (r <= radius || !indexed.has(i)) continue;
+    const painted = Math.abs(color.getX(i) - wanted.r) < 1e-6
+      && Math.abs(color.getY(i) - wanted.g) < 1e-6
+      && Math.abs(color.getZ(i) - wanted.b) < 1e-6;
+    if (painted && p[0] > 0.93 && Math.abs(p[1]) > 0.12) valve.add(Math.sign(p[1]));
+    for (let axis = 0; axis < 3; axis++) {
+      if (!painted && Math.abs(p[axis]) > 0.92) poles.add(Math.sign(p[axis]) * (axis + 1));
+      const u = p[(axis + 1) % 3], v = p[(axis + 2) % 3];
+      if (Math.abs(p[axis]) < 0.08 && Math.min(Math.abs(u), Math.abs(v)) > 0.6) {
+        assert.equal(painted, axis === 1, 'only the equatorial strap carries the warning paint');
+        straps[axis].add(Math.sign(u) * 2 + Math.sign(v));
+      }
+    }
+  }
+  assert.deepEqual(straps.map(quadrants => quadrants.size), [4, 4, 4], 'three raised bands wrap the bottle');
+  assert.equal(poles.size, 6, 'collars and pads reinforce all six crossings');
+  assert.equal(valve.size, 2, 'both ends of the valve handle carry the class color');
+}
+
 test('volatile surface bounds and shares retries, then upgrades existing bottles without a new shader', async () => {
   let disposed = 0;
   const failedTexture = new THREE.Texture();
@@ -101,29 +138,19 @@ test('volatile surface bounds and shares retries, then upgrades existing bottles
       assert.equal(cage.parent, shell);
       assert.equal(shell.material.map, loaded, 'classes share one surface texture');
       assert.equal(shell.material, bottle.material, 'all hazard classes share one shell material');
-      const colors = cage.geometry.getAttribute('color');
-      const wanted = new THREE.Color(expected);
-      assert.ok(Array.from({ length: colors.count }, (_, i) => i).some(i =>
-        Math.abs(colors.getX(i) - wanted.r) < 1e-6
-        && Math.abs(colors.getY(i) - wanted.g) < 1e-6
-        && Math.abs(colors.getZ(i) - wanted.b) < 1e-6), `${klass} keeps its physical warning color`);
       assert.equal(JSON.stringify(data), before, 'render construction does not mutate simulation data');
       shell.geometry.computeBoundingSphere();
       cage.geometry.computeBoundingSphere();
       assert.ok(cage.geometry.boundingSphere.radius <= 1);
       assert.ok(shell.geometry.boundingSphere.radius <= 1);
-      const positions = cage.geometry.getAttribute('position');
-      for (let i = 0; i < positions.count; i++) {
-        assert.ok(Math.hypot(positions.getX(i), positions.getY(i), positions.getZ(i)) <= 1 + 1e-6,
-          'containment geometry stays inside the entity collision envelope');
-      }
+      assertBottleHardware(shell, cage, expected);
       cages.push(cage);
     }
   }
   assert.equal(cages[0].geometry.getAttribute('position'), cages[2].geometry.getAttribute('position'),
     'class variants share the same geometry buffers');
   assert.notEqual(cages[0].geometry.getAttribute('color'), cages[2].geometry.getAttribute('color'));
-  assert.equal(cages[0].geometry.index.count / 3 + bottle.geometry.index.count / 3, 1020);
+  assert.equal(cages[0].geometry.index, cages[2].geometry.index, 'classes share the same topology');
   invalidateVisualFactoryCaches();
 });
 
