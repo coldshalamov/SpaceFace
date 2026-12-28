@@ -147,6 +147,29 @@ function bindingsVisible(record) {
   return true;
 }
 
+// Lighting runs before the scene matrix pass. Resolve the live parent chain once
+// for sibling lamps, still using Three's explicit query for frozen/static nodes.
+function prepareLampMatrix(node, batch) {
+  if (batch.seen.get(node) === batch.serial) return true;
+  const native = Object3D.prototype;
+  if (node.updateWorldMatrix !== native.updateWorldMatrix || node.updateMatrix !== native.updateMatrix
+    || node.sfQueryLocalClean !== native.sfQueryLocalClean) return false;
+  if (node.parent && !prepareLampMatrix(node.parent, batch)) return false;
+  node.updateWorldMatrix(false, false);
+  batch.seen.set(node, batch.serial);
+  return true;
+}
+
+function lampToWorld(node, point, batch) {
+  if (batch && node.localToWorld === Object3D.prototype.localToWorld && prepareLampMatrix(node, batch)) {
+    point.applyMatrix4(node.matrixWorld);
+  } else {
+    // An overridden query can animate even a previously visited ancestor.
+    if (batch) batch.serial++;
+    node.localToWorld(point);
+  }
+}
+
 function emissiveMaterial(node) {
   const materials = Array.isArray(node.material) ? node.material : node.material ? [node.material] : null;
   if (!materials) return null;
@@ -281,6 +304,7 @@ export class NocturneContent {
     this._radii = new Vector3();
     this._sourcePosition = new Vector3();
     this._sourceTarget = new Vector3();
+    this._lampMatrices = { seen: new WeakMap(), serial: 0 };
     this.probes = new NocturneProbes();
     this.media = [];
     this._mediaPool = Array.from({ length: Math.min(LIMIT.maxMedia, options.maxMedia || LIMIT.maxMedia) }, (_, i) => ({
@@ -482,24 +506,28 @@ export class NocturneContent {
     return clamp01Number(finite(data.lightPower, finite(data.powerLevel, 1)));
   }
 
-  _pose(record, entry, membrane) {
+  _pose(record, entry, membrane, batch = null) {
     const { source, definition, socket, emitter } = entry;
     const root = record.root;
+    const origin = socket || root;
+    if (origin && origin.localToWorld !== Object3D.prototype.localToWorld) {
+      if (batch) batch.serial++;
+      batch = null;
+      origin.updateWorldMatrix?.(true, false);
+    }
     if (socket) {
-      if (socket.localToWorld !== Object3D.prototype.localToWorld) socket.updateWorldMatrix?.(true, false);
       if (emitter) this._sourcePosition.copy(emitter.center);
       else if (entry.explicit && definition.offset) this._sourcePosition.fromArray(definition.offset);
       else this._sourcePosition.set(0, 0, 0);
-      if (socket.localToWorld) socket.localToWorld(this._sourcePosition);
+      if (socket.localToWorld) lampToWorld(socket, this._sourcePosition, batch);
       else this._sourcePosition.copy(socket.position);
     } else {
       const offset = definition.offset || ZERO3;
       if (root) {
-        if (root.localToWorld !== Object3D.prototype.localToWorld) root.updateWorldMatrix?.(true, false);
         this._sourcePosition.fromArray(offset);
         // Automatic layouts give fractions of the physical radius in the root's yaw frame (not model units).
         if (entry.fallbackMast) this._sourcePosition.multiplyScalar(record.mastRadius || record.radius).applyQuaternion(root.quaternion).add(root.position);
-        else root.localToWorld(this._sourcePosition);
+        else lampToWorld(root, this._sourcePosition, batch);
       } else {
         atBody(this._sourcePosition, record.entity.pos, membrane, this._local, offset);
       }
@@ -509,7 +537,7 @@ export class NocturneContent {
     if (aim && root) {
       // Automatic layouts use physical-radius aims in the root's yaw frame. Authored aims use
       // model-local WU and the complete transform so scale/animation is respected.
-      if (entry.explicit) { this._sourceTarget.fromArray(aim); root.localToWorld(this._sourceTarget); }
+      if (entry.explicit) { this._sourceTarget.fromArray(aim); lampToWorld(root, this._sourceTarget, batch); }
       else {
         this._sourceTarget.fromArray(aim).multiplyScalar(record.mastRadius || record.radius).applyQuaternion(root.quaternion).add(root.position);
       }
@@ -558,11 +586,13 @@ export class NocturneContent {
       if (record.shade) record.shade.update(record.root.position, visible && this.probes.enabled !== false);
       if (record.wreck) record.wreck.restored =
         data.worldSitePresentation?.componentStatuses?.emergency_relay_clock === 'synchronized';
+      const batch = record.lights.length > 1 ? this._lampMatrices : null;
+      if (batch) batch.serial++;
       for (const entry of record.lights) {
         const source = entry.source;
         const definition = entry.definition;
         const profile = entry.profile;
-        this._pose(record, entry, membrane);
+        this._pose(record, entry, membrane, batch);
         let active = visible && power > 0 && definition.enabled !== false;
         if (entry.socket && !attachmentVisible(entry.socket, record.root)) active = false;
         if (definition.condition === 'emergency') active &&= data.emergencyLight === true || data.lightFixture === 'warning'
