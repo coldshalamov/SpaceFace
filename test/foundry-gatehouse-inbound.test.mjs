@@ -59,6 +59,35 @@ test('a clear line, a shared bay, an exit and a different room keep their existi
   assert.deepEqual(out, at(60, -25));
 });
 
+// Round two. The pilot flew away from the shed and left two Wasps behind
+// its back wall. A shot and a hull come clear at different angles.
+const across = { x: -1570, z: -2130 };
+const rear = [
+  { x: -2373, z: -2219, vx: 54, vz: 16 },
+  { x: -2368, z: -2193, vx: -67, vz: -126 },
+];
+
+test('an outside pursuit rounds either end without crossing steel or calling for relocation', () => {
+  for (const [start, target] of [
+    [rear[0], across], [rear[1], across], [across, rear[0]],
+    [at(-56, -155), at(-110, 165)], [at(-250, 0), at(-60, -150)],
+    [at(69, 20), at(-605, -128)],
+  ]) for (const radius of [12, 18]) for (const shot of [false, true]) {
+    assert.ok(blocked(start, target, 0));
+    const goal = {};
+    assert.equal(foundryHallRoute(hall, start.x, start.z, target.x, target.z, goal), false);
+    let p = start;
+    for (let i = 0; i < 120; i++) {
+      if (!foundryGateApproach(hall, p.x, p.z, target.x, target.z, goal, radius, shot)) break;
+      const step = Math.min(1, 8 / Math.hypot(goal.x - p.x, goal.z - p.z));
+      const next = { x: p.x + step * (goal.x - p.x), z: p.z + step * (goal.z - p.z) };
+      assert.ok(!blocked(p, next, radius));
+      p = next;
+    }
+    assert.ok(!blocked(p, target, shot ? 0 : radius), 'release to the normal attack on a clear line');
+  }
+});
+
 function gateFight(t, kind, start, target) {
   const sim = createSimulation({ seed: 47, systems: [createTacticalAISystem(), aiPorts] });
   t.after(() => sim.dispose());
@@ -74,6 +103,39 @@ function gateFight(t, kind, start, target) {
   ship.data.swarmFeel = true;
   ship.data.runCohort = 'survival';
   return { sim, player, ship, ai: sim.registry.get('tacticalAI') };
+}
+
+for (const [kind, doctrine, start] of [
+  ['wasp_swarmer', null, rear[0]],
+  ['wasp_swarmer', 'brawler_commit', rear[1]],
+  ['corsair_raider', 'pack_pursuit', rear[1]],
+]) {
+  test(`${kind} (${doctrine || 'pack'}) turns off the back wall and rejoins the fight`, t => {
+    const { sim, player, ship, ai } = gateFight(t, kind, { x: start.x, z: start.z }, across);
+    Object.assign(ship.vel, { x: start.vx, z: start.vz });
+    if (doctrine) Object.assign(ship.data.ai, {
+      combatDoctrineId: doctrine, swarmLastStand: true, swarmHunt: true,
+      activity: { kind: 'attack_run', reason: 'swarm_hunt:2', targetId: player.id },
+    });
+    for (const piece of hall.solids) if (piece.hallPiece === 'gatehouse') {
+      sim.spawn({ type: 'station', pos: { ...piece.pos }, radius: piece.radius, collides: true, fixedBody: true,
+        data: { foundryHallPiece: piece.hallPiece, foundryHallBox: { hx: piece.halfX, hz: piece.halfZ } } });
+    }
+    // AI-only steps at fixed poses. Check the actual helm in both planners.
+    const helm = () => ai.brain.records.get(ship.id)?.req || ai.brain.maneuver.inspect(ship.id)?.lastRequest;
+    for (let i = 0; i < 60; i++) sim.step();
+    assert.ok(Math.sin(helm().targetHeading) * Math.sign(start.z - door.z) > 0.6);
+    Object.assign(ship.pos, at(500, 70));
+    Object.assign(ship.vel, { x: 0, z: 0 });
+    const phases = new Set();
+    for (let i = 0; i < 95; i++) {
+      sim.step();
+      phases.add(ai.brain.records.get(ship.id)?.phase ?? helm().kind);
+    }
+    if (kind === 'wasp_swarmer') {
+      assert.ok(phases.has(PACK_PHASE.WINDUP) && phases.has(PACK_PHASE.STRIKE));
+    } else assert.ok(phases.has('orbit'));
+  });
 }
 
 test('a Wasp steers around the back wall and can wind up and strike from the doorway', t => {

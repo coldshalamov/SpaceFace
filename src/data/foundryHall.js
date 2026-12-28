@@ -795,16 +795,49 @@ function routeRoom(lx) {
   return lx < -PX ? -1 : lx > PX ? 1 : 0;
 }
 
-// A pilot can fly into the spent spawn bay. Approach its only opening around the
-// nearer side of the shed. This is steering only: a detour must never count as
-// grounds for the wave director to relocate a straggler.
-export function foundryGateApproach(hall, fromX, fromZ, toX, toZ, out, radius = 10, forShot = false) {
+// Both ships are outside. The shed has only one opening, so a straight pass
+// across its footprint always hits steel. Test the two box axes and the
+// segment normal, then aim around one corner at a time. No search over props.
+function aroundGatehouse(g, cx, cz, x, z, tx, tz, out, pad, forShot) {
+  const ax = Math.abs(x) - g.hx, az = Math.abs(z) - g.hz;
+  const bx = Math.abs(tx) - g.hx, bz = Math.abs(tz) - g.hz;
+  // A ship in the throat is still leaving the bay. Let it finish.
+  if (Math.max(ax, az) < 0 || Math.max(bx, bz) < 0) return false;
+  // A ship touching a face can still fly along it or away from it.
+  const clearance = forShot ? 0 : Math.min(pad, Math.max(ax, az), Math.max(bx, bz));
+  const hx = g.hx + clearance, hz = g.hz + clearance;
+  if ((x >= hx && tx >= hx) || (x <= -hx && tx <= -hx)
+      || (z >= hz && tz >= hz) || (z <= -hz && tz <= -hz)
+      || Math.abs(x * tz - z * tx) >= hx * Math.abs(tz - z) + hz * Math.abs(tx - x)) return false;
+
+  // Stay on the nearer flank until past the corner. If the target is
+  // off an adjacent face, take their shared corner even from the far end.
+  let sx = Math.sign(x || tx) || 1, sz = Math.sign(z || tz) || 1;
+  if (ax >= pad && az >= pad) {
+    if (bx > bz) sx = Math.sign(tx);
+    else sz = Math.sign(tz);
+  } else if (ax > az) {
+    if (bz >= 0) sz = Math.sign(tz);
+  } else if (bx >= 0) sx = Math.sign(tx);
+  out.x = cx + sx * (g.hx + pad + 24);
+  out.z = cz + sz * (g.hz + pad + 24);
+  return true;
+}
+
+// A pilot can fly into the spent spawn bay or leave the shed between the
+// two ships. Both detours are steering only, never grounds for relocation.
+export function foundryGateApproach(hall, fromX, fromZ, toX, toZ, out, radius = 10, forShot = false, exterior = true) {
   const door = hall?.gateDoor;
-  if (!door || !foundryGatehouseBay(hall, toX, toZ)
-      || foundryGatehouseBay(hall, fromX, fromZ)
+  if (!door || foundryGatehouseBay(hall, fromX, fromZ)
       || routeRoom(fromX - hall.at.x) !== 0 || Math.abs(fromZ - hall.at.z) > HZ) return false;
 
   const g = FOUNDRY_GATEHOUSE;
+  const pad = Math.max(8, radius + 3);
+  if (!foundryGatehouseBay(hall, toX, toZ)) {
+    if (!exterior || routeRoom(toX - hall.at.x) !== 0 || Math.abs(toZ - hall.at.z) > HZ) return false;
+    const cx = hall.at.x + g.x, cz = hall.at.z + g.z;
+    return aroundGatehouse(g, cx, cz, fromX - cx, fromZ - cz, toX - cx, toZ - cz, out, pad, forShot);
+  }
   // Door coordinates: positive x is out on the apron, negative x inside the shed.
   const x = (fromX - door.pos.x) * door.normal.x;
   const z = fromZ - door.pos.z;
@@ -817,7 +850,6 @@ export function foundryGateApproach(hall, fromX, fromZ, toX, toZ, out, radius = 
         && Math.abs(z + slope * (x + g.wall)) < door.halfWidth) return false;
   }
   const side = z < 0 ? -1 : 1;
-  const pad = Math.max(8, radius + 3);
   const throat = door.halfWidth - pad;
   if (!(throat > 0)) return false;
   const back = -2 * g.hx;

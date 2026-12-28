@@ -434,7 +434,8 @@ export function createTacticalAISystem({
       }
     }
     if (!hall) return false;
-    if (actor && !searching && foundryGateApproach(hall, fromX, fromZ, toX, toZ, out, actor.radius)) return true;
+    if (actor && !searching && foundryGateApproach(hall, fromX, fromZ, toX, toZ, out,
+      actor.radius, false, live.run?.wave > 1)) return true;
     return foundryHallRoute(hall, fromX, fromZ, toX, toZ, out);
   }
   // A closed level's fixed piece by id: its axis-aligned footprint (shared scratch, read at once).
@@ -467,7 +468,7 @@ export function createTacticalAISystem({
     // A pilot tight against the back wall can have no valid parking stands.
     // Keep the dive in approach until the same route used by steering opens up.
     return foundryGateApproach(activeFoundryHall(live), entity.pos.x, entity.pos.z,
-      pilot.pos.x, pilot.pos.z, out, entity.radius)
+      pilot.pos.x, pilot.pos.z, out, entity.radius, false, live.run?.wave > 1)
       || foundryParkingLine(live, entity, pilot, ready, out);
   }
   let brain = null;
