@@ -1,21 +1,14 @@
-import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import {createHash} from 'node:crypto';import * as THREE from 'three';
-import{prepareRenderPackageBlueprint,assembleRenderPackageRecord}from'../src/render/assetLoader.js';import{loadMotionBank}from'../src/render/authoredMotion.js';
-import{GLTFLoader}from'../vendor/addons/loaders/GLTFLoader.js';import{MeshoptDecoder}from'../vendor/addons/libs/meshopt_decoder.module.js';import{registerEmbeddedKtx2Textures}from'../src/render/embeddedKtx2Textures.js';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { loadPackagedForgePlace } from './helpers/packagedPlace.mjs';
+import fs from 'node:fs';
 import{createSimulation}from'../src/core/sim.js';import{createSg02DynamicBodyOwner}from'../src/core/sg02DynamicBodyOwner.js';import{latchBodySpec,LATCH_RADIUS}from'../src/data/latchNineBody.js';import{bindLatchNative,readLatchNative,requestLatchPaddles}from'../src/core/latchNineNative.js';import{stepLatchPropulsion}from'../src/systems/latchNinePropulsion.js';
 import{ContinuousPlumeSystem}from'../src/render/thruster/systems/continuousPlume.js';import{resolveThrusterRecipes}from'../src/render/thruster/recipes/registry.js';
-import{createLatchNineVisualDriver,createLatchNinePlumeBatch}from'../src/render/latchNineVisuals.js';import{createRenderPackageLoader}from'../src/render/renderPackageLoader.js';import{computeRenderPackageContentHash,computeRenderPackageRuntimeHash}from'../src/contracts/renderPackage.js';
-// GLTFLoader.loadImageSource reads the browser worker global `self` (vendor GLTFLoader.js:3412);
-// Node has no `self`, so alias it before any parse. Texture pixels stay on the KTX2 stub below.
-globalThis.self ??= globalThis;
-const hash=b=>createHash('sha256').update(b).digest('hex'),read=p=>JSON.parse(fs.readFileSync(p));
-async function packageFixture(){
- const p=read('assets/ships/render-packages/pilots.json').pilots.find(p=>p.key==='latch-nine'),release=read('assets/ships/release/release_manifest.json').assets.find(r=>r.id==='place_latch_nine');assert(p);assert.equal(release.sourceSha256,hash(fs.readFileSync('assets/ships/parts/places/place_latch_nine.glb')));assert.equal(p.releaseSha256,hash(fs.readFileSync(release.release)));
- const m=read(p.metadataUrl);assert.equal(m.contentHash,await computeRenderPackageContentHash(m,{digest:hash}));assert.equal(m.runtimeHash,await computeRenderPackageRuntimeHash(m,{digest:hash}));assert.equal(m.render.sha256,hash(fs.readFileSync(`${p.outputDir}/render.glb`)));
- // Decode the compiled bytes through the same GLTFLoader graph and Meshopt path as production.
- // Texture pixels alone use the existing CPU-only KTX2 stub; no scene nodes or geometry are invented.
- const gltf=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);gltf.setKTX2Loader({parse(_bytes,onLoad){onLoad(new THREE.CompressedTexture([],4,4));}});gltf.register(registerEmbeddedKtx2Textures);const bytes=fs.readFileSync(`${p.outputDir}/render.glb`);const decoded=await gltf.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
- const loader=createRenderPackageLoader({loadGlb:async()=>decoded,prepareDecoded:async(decoded,metadata,url,plan)=>{const prepared=prepareRenderPackageBlueprint(p,decoded,metadata,{plan});const motionBank=await loadMotionBank(metadata.runtime.motionBank,async uri=>{const b=fs.readFileSync(uri);return{ok:true,arrayBuffer:async()=>b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength)};});return{...prepared,motionBank};}}),loaded=await loader.load(m,{expectedContentHash:m.contentHash,expectedRuntimeHash:m.runtimeHash});return{loader,loaded,record:assembleRenderPackageRecord(loaded,p.sourceUrl,p.assetId)};
-}
+import{createLatchNineVisualDriver,createLatchNinePlumeBatch}from'../src/render/latchNineVisuals.js';
+const read = path => JSON.parse(fs.readFileSync(path));
+const packageFixture = () => loadPackagedForgePlace('latch-nine', 'place_latch_nine');
+
 test('canonical compiled Latch package presents only exact consumed native actuation and withdraws on scene loss',async()=>{
  const pkg=await packageFixture(),instance=pkg.loaded.createInstance(),other=pkg.loaded.createInstance();assert.notEqual(instance.root,other.root);
  const sim=createSimulation({seed:9,systems:[]}),s=sim.state;s.mode='flight';s.world.currentSectorId='sector_tethys_junction';s.render={scene:new THREE.Scene()};
