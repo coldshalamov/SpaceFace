@@ -1,62 +1,163 @@
 # Muse assignment — Adventure cargo, trade and station services
 
-Make an Adventure pilot's earnings, freight and purchases trustworthy through partial work, failure, station changes and Continue. Fix the broken paths first. Leave fewer competing rules for future agents to get wrong.
+Make earnings, freight and purchases reliable through partial work, failure, dock changes and Continue. This replaces the renderer sprint. Work in the main SpaceFace checkout on local `master`. Keep the [shared queue and handoff rules](BLOOD_FOUNDATION.md#github-checks-and-optional-tuning). Read the latest `.devshots/blood-foundation/{muse,claude}.md` updates. Check current edits before writing.
 
 ## Start here
 
-Work in the main SpaceFace checkout on local `master`. This is a new assignment. Keep the [shared handoff and queue rules](BLOOD_FOUNDATION.md#github-checks-and-optional-tuning). Read the newest items in `.devshots/blood-foundation/{muse,claude}.md` and check current owners. The old renderer sprint, old worktree and its review counters are retired.
+**Fix A2 first.** A helper can handle A1 and B1 together in two test files. Then C1, the rest of A–D and the mixed route in E. If already underway, keep verified work and pick the first open item. One lander commits checked owned paths. Helpers work on disjoint files. Use an authorized independent reviewer for each connected group of changes to behavior or saves. No paid launches.
 
-Own the headless Adventure rules below, their narrow persistence hooks and tests. Leave visuals, 3D, UI, audio, input, physics, AI, combat, Swarm, workers, Blood, its adapter and the combined checkout to their owners. In shared modules edit only the named behavior. Use existing command and event interfaces. Hand a cross-owner failure back with the exact inputs and first wrong result, then continue.
-
-**First action** — run the three small files below in the repository root. Fix A1 first. A second authorized builder can work B1 in tests and freight code, leaving `economy.js` to the lead. A reviewer can check the observed failure and CI evidence. One writer per file, one committer. No paid launches. Work alone if helpers are unavailable.
+- Headless Adventure logic only. Leave UI, 3D, audio, input, physics, AI, combat, workers, Swarm, Blood and the combined build alone. If the first incorrect write lies there, send the reproduction to its owner and continue. Keep master runnable alone.
+- Each job gives the first experiment, a likely implementation and its stopping condition. A passing existing test that proves all the requested facts closes that case. Only change production when you can demonstrate the fault or remove duplicated work safely. A mismatch in a synthetic setup calls for a real control. Preserve assertions, references, save compatibility and authored gameplay.
+- Read one job at a time with `rg -A 5 '^### A2 ' plans/first-hour/ADVENTURE_ECONOMY.md` (substitute ID). Test names below omit `test/` and `.test.mjs`. Start with the first named file or one case. Use the remaining tests when landing related work.
 
 ```powershell
+node --import ./scripts/test-kit/register.mjs --test --test-concurrency=1 --test-name-pattern="same eight cells" test/first-trade-decant-custody.test.mjs
 node --import ./scripts/test-kit/register.mjs --test --test-concurrency=1 test/infer-economy-rows.test.mjs test/ore-carrier-freight-route.test.mjs test/first-hour-economy-floor.test.mjs
 ```
 
-[GitHub run 52326273681](https://github.com/coldshalamov/SpaceFace/actions/runs/52326273681) at `3ab66b481a` and a local probe starting at `df71ad7f91` agreed on the three failures below. Local result was 11/14 passing in 16.3 s. The shared tree moves. Recheck at your revision. Local evidence lives under `.devshots/blood-foundation/ci-52326273681/` in `local-probe.txt` and `all.jsonl`. Skip the full logs.
-
-The other cases below are questions to settle. Reuse strong passing proofs. Fix real defects, collapse duplicate logic when you can prove equivalence and move on if already covered. No quota of commits, new tests, lines or speedups.
+The first command needs the [A2 test below](#a2-regression). Verify four cases ran. The second originally passed 11/14 locally at `df71ad7f91` and reproduced the three failures in [CI 52326273681](https://github.com/coldshalamov/SpaceFace/actions/runs/52326273681) at `3ab66b481a`. Recheck current sources. Local investigation files are under `.devshots/blood-foundation/ci-52326273681/`. They are disposable, never stage them.
 
 ## A. Sealed cargo and mission delivery
 
-Start in `src/systems/{missions,cargo,cargoReservations,cargoCustody,economy}.js`. Test names throughout omit `test/` and `.test.mjs`.
+### A1 — Fix the split between slots and totals in the test
 
-1. **A1 — Partial delivery.** `infer-economy-rows:170` returns four remaining instead of two **before** serialization. Trace acceptance of four sealed chips, acquisition and sale of three free chips, then delivery of two. Inspect the refusal reason, slots, items, claims, cap and actual removal. The fixture writes directly to `items`. Repeat with real acquisition and trade before deciding whether the fixture or game is wrong. Restore, deliver the last two, refuse a further delivery and reconcile actual quantities.
-2. **A2 — Distinguish a new installment from a retry.** Connect `deliverSealedPortion` through the real event bus to `applyFreightDelivery` at a valid destination. Partial events carry a mission ID. A direct handler probe with the same mission and quantities 2, 2, 1 returned accepted, duplicate, conflict. Prove which requests can reach production. Test two equal portions, unequal portions, a repeat of the same event, final completion and reload between them. Each real portion must move stock once. Preserve retries for missed observers and existing full-delivery callers. Reuse stable mission progress if identity is missing.
-3. **A3 — Competing claims.** Two active missions plus free units of one commodity. Vary accept order, partial unload, ordinary sale, abort or expiration and reload. A sibling's seal stays intact. Check carried versus dropped and recovered units through the cargo owner. Ambiguous old claims cannot create spendable stock. Reuse `mission-cargo-loading-probe`, `mission-dock-cargo-readiness` and `freight-cargo-custody`.
-4. **A4 — Money and completion.** Exercise collateral and final reward through production mission settlement. Partial delivery cannot award full completion. Retry and reload around the last portion or abandonment. Check actual wallet delta, held goods, active/closed mission, stock and progression event counts. Keep legitimate failure penalties. Inspect `src/missions/contractSettlement.js` and `mission-economy-state-machine-regressions`.
+- In `infer-economy-rows`, import `addCargo` from the existing cargo import. Inside “accepted, delivered, and removed” replace `state.player.cargo.items[CHIPS] += 3` with `assert.equal(addCargo(state, CHIPS, 3), 3)`. The old fixture changes a summary while the four-unit sealed stack still occupies the slots. The failure at line 170 precedes serialization.
+- This exact experiment passed all nine cases in a scratch copy. Keep the 4 → 7 → 4 → 2 → reload → 0 checks and refusal of another delivery. Replace the final arithmetic on hardcoded numbers with quantities read from the acquisition, sale, two removals and actual final hold. Leave production slot authority intact.
+
+### A2 — Stock every legitimate installment exactly once
+
+- Add the [regression](#a2-regression) to `first-trade-decant-custody`. Real owners and event bus, seed 4242, Tethys. Single delivery adds 8. Two 4s add only 4. Delivering 2 then 3 then docking adds only 2. All pay 760 once. This uses the mission API directly. It does not establish which player controls expose that API.
+- `missions.js` emits `cargo:delivered`. Without `receiptId`, `economy.applyFreightDelivery` reuses the mission key. Give subsequent sealed portions an explicit stable receipt using mission ID and the sealed progress **before** this removal. For example, keep the legacy first key and use `mission-delivery:<id>:from:<prior>` for positive prior progress. Reuse existing saved progress. A retry must carry the identical ID. No random ID, tick, amount-only key or new ledger.
+- Cover both `deliverSealedPortion` and the final dock remainder. Review all four emit sites and `_drawSealedUnits` callers. A loss also calls that function. Never turn a loss into a delivery. Preserve full-load receipts used by `economyContracts._onShortageRepairFreight` and `clinicFreightReadout.js`. Keep observer replay and conflicting-quantity rejection. Test a reload after a partial with the legacy first receipt, unequal amounts, identical retries and a changed quantity under one ID. Controls in `m15-shortage-at-the-gate`, `nxi-108-shortage-relief`, `nyx-clinic-freight-readout`.
+
+### A3 — Keep identical goods under different claims separate
+
+- In `infer-economy-rows` start with sealed claims A=4, B=3, plus 2 free from `addCargo`. Sell 2, deliver 1 from A, cancel B. Expect A=3, B=0, held=3, free=0. Reverse acceptance order. For a dropped unit, count it aboard or in the pod exactly once through partial recovery and reload. A missing legacy quantity remains ambiguous.
+- Trace `cargoReservations.js` from `preloadedClaim` and `outboardUnits` to `releasableContractUnits`, `markDroppedFreight` and `recoverDroppedFreight`. Resolve discrepancies in the claim owner. Keep a sibling's claim out of cancellation and expiry. Reuse `nxi-109-110-145-157-mission-settlement`, `first-trade-decant-custody`, `mission-dock-cargo-readiness`.
+
+### A4 — Pay once under the agreed terms
+
+- Use the fixture in `nxi-109-110-145-157-mission-settlement`. Compare delivery, abandoned load and short delivery, with and without reload. Record credits before acceptance, after collateral, after settlement and after another dock. Preserve accepted terms after prices move. Verify one close, correct refund or penalty and no duplicate progression credit.
+- Separate an open installment from a terminal short delivery. `partialDeliverySettlement` in `src/missions/contractSettlement.js` can close a short job at reduced pay. Keep terminal decisions in `missions.js`. Check `src/world/adventureXp.js` because it listens to each delivery. Distinguish legitimate portions from replaying one receipt. Do not add a second XP or credit writer.
 
 ## B. Physical freight and world supply
 
-5. **B1 — Ceres ore.** `ore-carrier-freight-route:159` observed 168 vs 108 for an eight-unit arrival. Compare raw stock, equilibrium (160), materialized shelf and pressure immediately before and after unload at one simulation time. Pair it with a no-delivery control. Locate where the extra 60 enters. Respect the closed-form market model. Prove +8 relative to the actual baseline, one arrival, one exhausted manifest and untouched player assets. If the synthetic listing is obsolete, fix its setup and retain the exact delta. Never just replace 108 with 168.
-6. **B2 — One fate per lot.** Replay work, unload, loss and Continue around the same manifest through the existing traffic settlement events. Delivery then loss and loss then late delivery must each leave one economic outcome. Preserve valid later trips by the same carrier. Use `npc-job-freight-arrival`, `economy-freight-causality` and `ore-carrier-freight-route`. Avoid changes to steering, fights or movement.
-7. **B3 — Opening commodity.** CI `starter-world-opening-raid-real-path:86` expects silicate and found iron at seed 4242. Trace the authored cargo, actual manifest and reported commodity on the same ship. Resolve stale expectations only with independent production evidence. Preserve the tutorial's intended route and check a second normal load. No forced seed outcome or raid edits.
-8. **B4 — Finite salvage.** CI `salvage-point-wreck-single` found unexpected iron after Io demotion. Compare resident return, genuine demotion/replan and Continue. Preserve the designed distinction between a drained survivor and a fresh point. One valid owner per lot. In `charon-salvage-supply` isolate the null-job case with a managed lot and ordinary salvage together. Fix cargo eligibility or ownership only. Forward NPC selection or geometry defects to the relevant owner.
+### B1 — Make the Ceres fixture represent 100 units
+
+- In `ore-carrier-freight-route` import `appendDent, shelfUnitsAt` from `../src/economy/marketModel.js`. In `fixture()` before returning, set `const row = state.economy.markets.station_ceres.cmdty_ore_iron`, `const t = state.simTime || 0`, then `appendDent(row, 'cmdty_ore_iron', t, -60)`. Assert `shelfUnitsAt(row, 'cmdty_ore_iron', t) === 100` before unloading.
+- The shelf is equilibrium 160 plus decaying signed adjustments. Raw `stock: 100` alone leaves the live shelf at 160. This setup passed all three scratch cases with the original expected 108 intact. Compare the live shelf too at matched time. On destruction check no positive arrival and preserve any designed loss pressure. No runtime repricing.
+
+### B2 — One economic outcome per lot
+
+- Extend `ore-carrier-freight-route` with unload → repeated unload during the first callback → Continue → late loss. Pair with loss → Continue → late unload. Assert one outcome, same lot ID, exhausted manifest, correct station delta and unchanged player wallet. A real second trip by that hull must still settle.
+- Follow `trafficEscortOps._emitArrival`, its pending IDs and `appliedArrivalIds` alongside loss handling in `trafficCausalChainOps.js` and `trafficRecoveryOps.js`. If the opposite outcome slips through, test the existing manifest's remaining custody before publication. Preserve trip-specific identity. Controls in `npc-job-freight-arrival`, `economy-freight-causality` and `freight-cargo-custody`.
+
+### B3 — Explain the seed 4242 iron versus silicate disagreement
+
+- `starter-world-opening-raid-real-path` expected silicate and reported iron. Compare authored seam output, pre-interception working manifest, adopted manifest and reported commodity on one carrier. Identify the first disagreement. Use actual line IDs and quantities, including the documented primary-line choice for mixed holds.
+- Preserve the Ironback, provenance, original manifest ID, positive quantity and pre-tally interception. If the contract intentionally follows the working cargo, assert against independently captured **pre-adoption** goods and a second control manifest. Never substitute a new literal solely to pass. Hand raid selection or behavior to Claude.
+
+### B4 — Separate persistent wrecks from fresh salvage
+
+- In `salvage-point-wreck-single` compare the recorded pool before drain, after drain, resident return, far promotion and true demotion. A surviving body retains the drained pool and one sorting pocket. For a fresh body compare with a control created from the same point and generation inputs. Diagnose extra iron at the first creation or merge. Preserve any authored reroll.
+- In `charon-salvage-supply` isolate “existing salvor selector”. Check the salvor's slot, job ID and job lookup before selection. Use the test's genuine managed pod and ordinary control. Preserve the two target assertions. A missing assigned job belongs to the job owner unless the fixture omitted real setup. No fallback that accepts an absent job.
 
 ## C. Markets and the pilot's wallet
 
-9. **C1 — Opening income.** `first-hour-economy-floor:45` measured 70 CR at seed 205 against a 74 CR minimum. Trace raw base, station role, seeded stock, active price modifiers, rounding and actual sale. Honor the authored three-unit 1.75× rule across the existing sweep. Check a normal consuming station and the buy-back spread. No seed patches, free credits, global inflation or reduced floor. Use `economy-closed-form-market` and `trade-settlement-invariants`.
-10. **C2 — Quote to execution.** Compare the production quote and commit for exact funds, scarce stock, fractional hold volume, sealed goods and changed availability between quote and commit. Enforce the existing re-quote/refusal policy without half a transaction. Cover one repeated intent and two valid identical trades in one tick. Use `economy-trade-refusal`, `economy-trade-receipts` and `economy-credits-safe-integer`.
-11. **C3 — Cost basis.** Buy the same good at two prices, mix in recovered or mission stock, sell part, save and sell again. Trace the actual lot policy through `recordTradeLedger` and `consumeTradeLots`. Receipts, realized profit and stats must agree with the carried lots and wallet. Preserve free finds and prior-save semantics. No second accounting system.
-12. **C4 — Bounded history.** Follow `COMMITTED_INTENTS_CAP` (512 at inspection), trade receipts, price histories and save compaction across the boundary. Test recently committed retries, still-active durable obligations, distinct later sales, and old saves. Use existing durable facts when older transient dedupe entries expire. Avoid unbounded histories or promises of permanent dedupe for anonymous events. Reuse `economy-save-history-compaction` and `economy-trade-receipts`.
+### C1 — Restore the opening iron price without inflating the galaxy
+
+- `first-hour-economy-floor` failed for 6 of 512 seeds. At seed 205 Helios iron has base 14, base equilibrium 364, shelf 32.76, demand 1, rest multiplier 2.29245, market regime 0.770934, average mid 24.36747 and net 23.39160 per unit. Three sell for 70, below `ceil(14 × 3 × 1.75) = 74`. Three cost 77 to buy. Seed 47 sells for 91. Preserve the authored 0.09 equilibrium and normal price curve.
+- First experiment in `src/economy/marketModel.js` — bound only the **opening downward regime** for this authored starter listing. A 0.82 lower bound on that factor projects a minimum 74.64 before settlement, changing 7 of 512 initial quotes in the estimate. This is a hypothesis. Verify with real quotes and sales. Apply consistently to both sides, spot and integrated prices, via one shared factor. Respect later regimes, the existing transition blend and imposed events. No time-zero discontinuity, payout patch, seed branches, blanket price floor or changes to commodity data.
+- Verify the 512 seeds, buy then sell, split versus bulk, unchanged ordinary prices and later regime transitions. Check an actual three-unit sale with free cargo at seed 205, unrelated Helios fuel, Ceres iron and Tethys. Reuse `economy-closed-form-market` and `trade-settlement-invariants`. If the proposed guard breaks another authored rule, retain the reproducer and isolate the conflict before changing that rule.
+
+### C2 — Settle what was quoted or refuse safely
+
+- Start in `trade-settlement-invariants` and `economy-trade-refusal`. Read `first-trade-decant-custody` for a real command with `expectedTotal`, `requireFullQuantity` and `intentId`. Quote two, let stock or funds drop to one, submit. A full-only request refuses with no mutation. Test a legal partial separately and charge exactly the accepted quantity.
+- Compare credits, slots, units, shelf and completed receipts. Same ID and payload once more returns the same result without new effects. Changed side or amount under that ID must conflict. Distinct IDs in one tick must both work. Inspect `economy.execute` before its first write and `_sealTradeIntent` after it. Preserve fractional-volume and safe-integer cases in `economy-credits-safe-integer`.
+
+### C3 — Verify carried cost, including a split sale
+
+- In `economy-trade-receipts` use two units bought at 10, three at 16, then sell three. FIFO cost is 36, unit basis 12, remainder two at 16. Compare a reload between sales and one uninterrupted sequence. Add recovered units last and check the existing base-price fallback for units without a purchased lot.
+- Compare the wallet, event, ledger, realized profit and stats. `recordTradeLedger` and `consumeTradeLots` should consume once and pass that result along. Avoid recalculating from the depleted queue. If repeated front removal is demonstrably costly, advance an index and trim the exhausted prefix once. Keep partially consumed head lots.
+
+### C4 — Bound receipts without erasing live obligations
+
+- In `economy-save-history-compaction` and `economy-trade-receipts` check 511, 512, 513 and 1,024 distinct prefixed IDs immediately after writes, after saving and after load. Retry the newest and continue an older still-open mission. Verify receipt order, monotonic next occurrence and fresh trade acceptance.
+- `cargoCustody.ensureCommittedIntents` bounds on access. Inspect the journal **directly** before another access can hide an excess entry. If a writer goes over cap, trim after successful insertion through the existing bound logic. Keep recent retries and durable mission facts distinct. Do not add a permanent ID set or scan all history on every quote. Check other writers before claiming a global bound.
 
 ## D. Crafting, fuel, repairs and recovery
 
-13. **D1 — Instant build.** Trace `crafting.js` from `build` through input removal and `_grantProduct`. Try exact-fit swaps, insufficient free inputs beside sealed goods, a full hold and consumption of a fitted capacity module. Show any loss with a reachable case before changing production. Refusal preserves items, module, slots and capacity. Keep near-success cases working. Reuse `crafting-cargo-full-grant`.
-14. **D2 — Timed build.** Exercise a busy queue, another station, completion with a full hold, freeing space, save/load while blocked, cancel and repeated completion. Preserve intentional forfeiture on scrap. No second product or resurrected job. Apply `crafting-queue-release` to the simulation path only.
-15. **D3 — Station services.** In `stationServices.js` and the service handlers of `economy.js`, follow repair and refuel from charge through partial delivery. Check early undock, sector exit, hull switch, repeated abort and reload. Verify the charged amount equals delivered cost plus any still-held payment using the real rounding policy. Refund once to the right owner. Use `station-services`, `station-service-dock-gate` and `yard-abort-refund`.
-16. **D4 — Fuel and outstanding debts.** Test fuel-cell decant near capacity with a pending pump, sealed cells and two quick requests. Then follow a real outstanding tow or service obligation across docking, payment and Continue. Repeated payment cannot debit twice or clear a different debt. Respect existing rescue rules. Use `first-trade-decant-custody`, `inference26-services-decant-departure`, `fb-debt-instrument` and `custody-settles-debt`.
+### D1 — Make an instant build safe at the last free slot
+
+- Extend `crafting-cargo-full-grant` with two controls. Consuming a full input stack frees the last slot. Consuming part leaves it occupied. Include sealed inputs, a ship-store output at capacity and a fitted capacity module beside a loose copy. Record inputs, slots, equipped modules and output before refusal.
+- Compare `crafting.js` helpers `cargoCanFitBlueprintSwap`, `fittedSourcePick`, `fittedSourceOverflowText`, `consumeOneModule` and `_grantProduct`. If preview and commitment differ, use the same source choice and post-consumption packing rules before any debit. A reachable refusal costs nothing. Avoid copying the whole player or adding compensating grants.
+
+### D2 — Deliver a finished product once
+
+- In `crafting-queue-release` start a timed job at station A. A second timed job there refuses. B remains available. Fill the hold before completion, advance simulation time past completion, save, restore and free space. Expect one product and one completion across two more updates. In a second arm cancel the blocked job before freeing space.
+- Use `normalizeQueues`, `committedProduct` and `crafting.update`. Retain the committed product until grant succeeds. Cancel frees only its own station and intentionally forfeits committed material. Test simulation cases only. Preserve instant work while timed work is busy.
+
+### D3 — Refund only work the yard did not deliver
+
+- Reuse `yard-abort-refund` and `station-services`. Prepay, stop near one third, inspect the actual job, then undock twice. Repeat with a queued job, hull change, sector exit, save mid-pump and a completed repair. For a positive total, expected refund is `round(paid × (total − delivered) / total)`. Example 101 credits, 3 of 10 delivered, 71 refunded. Keep the matching debt-release path separate.
+- In `stationServices.js` compare `jobDeliveredUnits`, `_abortJobs`, `_abortForeignHullJobs`, `_applyJobDelta` and `_settleUndelivered`. If two paths pay, remove the settled job from live ownership before notifications. Use actual delivered units after caps. Never refund hardship fuel as cash. Check `station-service-dock-gate`.
+
+### D4 — Protect sealed fuel and debt balances
+
+- `first-trade-decant-custody` has eight sealed cells plus two free. With room, two free cells give 48 fuel. While a pump reserves space, only whole cells fitting the unreserved room may be used. A second request sees the first debit. Recheck after Continue and during departure with `inference26-services-decant-departure`.
+- Compare `pendingRefuelUnits`, `decantQuote` and `decantFuelCells`. Share free-quantity and room calculations, rechecking live state at commit. Trace one real note through `_fileDebt`, partial release, reload and payoff with `fb-debt-instrument` and `custody-settles-debt`. A repeated payoff cannot consume another debt or alter credits twice.
 
 ## E. Simplify and prove the joined behavior
 
-17. **E1 — Remove duplicated decisions.** At each repaired boundary identify who owns quantity, stock, credits and transaction identity. Consolidate duplicate calculation or mutation paths found during A–D into their existing owner. For example, compare how trade and crafting determine available units. Remove the superseded branch and check callers. Avoid a generic transaction manager, second event journal, whole-state rollback, file-size target or unrelated economy rewrite.
-18. **E2 — Run the mixed route.** Reuse a small real headless setup. Accept freight, acquire and sell free goods, hand in part, save, reload, finish delivery, buy a service and leave. Compare uninterrupted play with two independent restores and a second save. Check actual cargo, mission progress, credits, stock at matched simulation time, completed services and single rewards. Include a pre-change save where format is affected. Keep this fast path separate from the long soak.
-19. **E3 — Control growth and cost.** Count rows visited, allocations or full-market rebuilds on that route. Check many unrelated listings and capped history. Remove demonstrated repeated work without changing pricing, sim time or RNG order. `save-growth-dock-trade-flat` previously passed all 52 cycles locally in 1,107 s and timed out under the 180 s CI limit. Use a small real round-trip to investigate and reuse the full result when applicable. Only rerun the whole soak if relevant persistence changes invalidate it. Keep the original tail window and assertions. A timeout alone proves neither growth nor success.
+### E1 — Delete a competing calculation where the evidence supports it
+
+- During A–D collect concrete examples of a second calculation disagreeing with the owner. Prefer one existing owner plus callers. Candidates include free quantity in sale/crafting, price estimation versus commitment, and yard settlement after abort versus completion. Keep policy differences explicit.
+- Remove obsolete branches and exercise both callers with the same edge input. Preserve refusal reasons and event order. Skip consolidation if no duplicate survives. Avoid a generic transaction framework, new journal, global cache or unrelated file split.
+
+### E2 — One mixed route through real save and load
+
+- Extend the tiny `boot(tc)` in `first-trade-decant-custody` (missions, economy, station services, save). Keep its isolated store and cleanup. Accept eight cells, buy two, sell one free unit, turn in two sealed units at Tethys through the mission API. Run uninterrupted and two independent restore arms at the same checkpoint. Reacquire state and rows after load. The fixture's `reload()` returns to Helios. Restore the intended destination explicitly before final docking.
+- Finish the other six by docking. Expect one completion, stock +8 at the destination and one free cell. Book a real available service, leave and save again. Compare wallet as starting credits minus purchases plus sale and reward minus net service cost, actual slots, mission progress, matching-time shelves and reward counts. If the berth lacks that service use the real yard fixture. Keep a pre-change file when a format changes. No browser needed.
+
+### E3 — Remove a measured source of work
+
+- Use the mixed route to count inspected rows, claim scans, queue shifts or repeated materialization with 1 and 100 unrelated listings. Good first candidate is `beginCargoClaims()` reused within **one read-only pass** of several commodities. It caches outboard units. Discard at any change in holds, claims or pods. Verify identical outputs, event order and RNG state. Keep a win demonstrated by reduced work. Avoid timing-driven churn.
+- Compare stable record counts and bytes before and after matched round trips. `save-growth-dock-trade-flat` passed 52 cycles locally in 1,107 s but hit GitHub's 180 s file timeout. Do not rerun it per change or via the same short limit. If persistence changed materially, use the full existing soak once under the shared game lock on a quiet machine. Keep its tail window and assertions. Report missing evidence honestly.
 
 ## Landing and finish
 
-- Run the smallest real test per edit. Commit checked owned paths as each coherent fix lands. Share larger checks and one independent review per connected group, especially economic behavior or persistence changes. If a failure is hard to place, split the case and locate the first wrong write. No speculative reverts based on noisy clocks.
-- Reuse queue results on `foundation/integration`. For missing coverage on published code use `gh workflow run all-tests.yml --ref foundation/integration -f "tests=$paths"` with space-separated paths. Confirm the run SHA contains your fix. Run groups concurrently when useful. Keep the laptop free of the full suite, parallel boots and repeated long soaks. Use the main game lock for any game launch and temporary saves only.
-- Keep a short entry in `.devshots/blood-foundation/muse.md` per batch with completed IDs, tested SHA, evidence, open issue and next owner. Give Claude the small shared test paths and expected outcomes immediately at a save, event or receipt boundary. Claude owns combined verification. Do not wait for it or change Claude's branch.
-- Finish all independent work. Account for A1–E3 with a fix and test, existing passing evidence, or a specific external dependency and reproducer. Give the final pass/fail/untested count, remaining integration risk and actual code removed. An unresolved in-scope defect stays open. Preserve gameplay references, migration support, existing difficulty and quality. No direct pushes, Play, release or CI policy changes.
+- Commit checked owned paths in coherent batches. Reuse exact-SHA runs on `foundation/integration`. For missing coverage on published changes, `gh workflow run all-tests.yml --ref foundation/integration -f "tests=$paths"` takes space-separated paths. Check which SHA ran. Reuse failures by case and cause. Keep working during CI or review. No full local suite, direct push, baseline or CI policy change, Play or release.
+- In `.devshots/blood-foundation/muse.md` give completed IDs, tested SHA, checks, outstanding issue and owner per batch. Share new save/event tests with Claude immediately. Claude owns combined verification. Finish independent work without waiting. Account for all 19 IDs as fixed and verified, already proved, or open with a reproducer and next owner. Record actual code removed and untested cases.
+
+## A2 regression
+
+Add this block to `test/first-trade-decant-custody.test.mjs`, moving the import beside the others. A scratch run of this block against the existing fixture passed the control and failed the other three. Test a receipt retry through the economy handler. Re-emitting an entire delivery would also invoke unrelated gameplay listeners.
+
+```js
+import { shelfUnitsAt } from '../src/economy/marketModel.js';
+
+for (const parts of [[], [4], [4, 4], [2, 3]]) {
+  test('same eight cells reach the shelf via ' + (parts.join('+') || 'dock'), () => {
+    const t = boot();
+    try {
+      const m = t.accept(), dest = m.destStationId;
+      const econ = t.sim.registry.get('economy');
+      econ.ensureMarket(dest);
+      const shelf = () => shelfUnitsAt(t.state.economy.markets[dest][CELL], CELL, t.state.simTime);
+      const before = shelf(), delivered = [];
+      t.bus.on('cargo:delivered', p => delivered.push({ ...p }));
+      t.state.world.currentSectorId = FIRST_TRADE_CONTRACT_DEST_SECTOR_ID;
+      t.state.ui.dockedStationId = dest;
+      for (const n of parts) assert.equal(t.m.deliverSealedPortion(m.id, n).removed, n);
+      t.deliver();
+      assert.equal(t.completed.length, 1);
+      assert.equal(t.state.player.credits, 20760);
+      assert.equal(t.state.player.cargo.items[CELL] ?? 0, 0);
+      assert.equal(delivered.reduce((sum, p) => sum + p.qty, 0), 8);
+      assert.equal(shelf() - before, 8);
+      for (const p of delivered) assert.equal(econ.applyFreightDelivery(p).duplicate, true);
+      assert.equal(shelf() - before, 8);
+    } finally { t.close(); }
+  });
+}
+```
