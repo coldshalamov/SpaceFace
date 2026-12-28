@@ -287,7 +287,7 @@ export function createPackFront(io) {
 
     /** Anything a bolt or blast could meet, dropped mines included. */
     any: () => !!active(),
-    /** Queue a light enemy: {enemyId, x, z, vx?, vz?, hx?, hz?, swarm?}. Born at the next step. */
+    /** Queue a light enemy: {enemyId, x, z, vx?, vz?, hx?, hz?, swarm?, hull?, shield?, burn?, credit?, tag?}. Born at the next step. */
     spawn: (request) => io.spawn(request),
     /** Light ships alive, grabbed or waiting to be born. The Brood is counted apart (helpers.broodRows). */
     count: () => (io.table()?.enemies() || 0) + io.queued() + (io.held?.() || 0) - (io.broodCount?.() || 0),

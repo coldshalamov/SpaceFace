@@ -283,19 +283,26 @@ export function createLightBodies(battle) {
       { attackerId: body.CREDIT[slot] > 0 ? state().playerId : null });
   }
 
+  /** Seconds of burn on a held body, applied or due next tick. Read-only: never disturbs the hold. */
+  function burnSeconds(e) {
+    const runtime = state().combat?.entities?.[e.id];
+    const active = runtime?.statuses?.[BURNING_ID];
+    const due = runtime?.pendingStatuses?.find((row) => row.id === BURNING_ID);
+    return { seconds: Math.max(0, active ? active.expiresTick - state().tick : 0, due ? due.durationTicks : 0) / 60,
+      source: active || due || null, runtime };
+  }
+
   /** What the body still has on it, applied or due next tick, goes back onto the row. */
   function carryBack(e, i) {
     const k = kernel(), { body } = table().world;
     if (!k || e.type !== 'ship') return;
-    const runtime = state().combat?.entities?.[e.id];
-    const active = runtime?.statuses?.[BURNING_ID];
-    const due = runtime?.pendingStatuses?.find((row) => row.id === BURNING_ID);
-    body.BURN[i] = Math.max(0, active ? active.expiresTick - state().tick : 0, due ? due.durationTicks : 0) / 60;
+    const burn = burnSeconds(e);
+    body.BURN[i] = burn.seconds;
     if (body.BURN[i] > 0) {
       if (!(body.HEAT[i] > 0)) body.HEAT[i] = table().F[L.F_FIREHEAT];
-      if ((active || due).attackerId === state().playerId) claim(i);
+      if (burn.source?.attackerId === state().playerId) claim(i);
     }
-    for (const id in runtime?.statuses) {
+    for (const id in burn.runtime?.statuses) {
       if (id !== BURNING_ID && id !== TUMBLE_STATUS_ID) table().mire(i, slowOf(id));
     }
   }
@@ -435,6 +442,23 @@ export function createLightBodies(battle) {
       return n;
     },
     isHeld: (id) => held.has(id),
+
+    /** A held row as its BODY now stands (for the save): position, speed, heading, hull, shield, fire. Pure read. */
+    bodyFacts(slot, gen) {
+      const t = table();
+      if (!t) return null;
+      for (const entry of held.values()) {
+        if (entry.slot !== slot || entry.gen !== gen || entry.cls !== L.ENEMY) continue;
+        const e = entry.body;
+        if (state().entities.get(e.id) !== e) return null;
+        const rot = e.rot || 0;
+        return { x: e.pos.x, z: e.pos.z, vx: e.vel?.x || 0, vz: e.vel?.z || 0,
+          hx: Math.cos(rot), hz: Math.sin(rot),
+          hull: Math.min(t.world.body.HULLMAX[slot], (e.hull || 0) + (e.armorHp || 0)),
+          shield: e.shield || 0, burn: burnSeconds(e).seconds };
+      }
+      return null;
+    },
 
     /** The table is about to be emptied: every body made from it goes with it. */
     reset() {

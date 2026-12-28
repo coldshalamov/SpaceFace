@@ -459,6 +459,11 @@ export function registerBaseSaveSections({ clonePlain }) {
   def('onboarding', 'serialize:onboarding', (save, state) => save._callSerialize('onboarding'));
   def('encounterDirector', 'serialize:encounterDirector', (save, state) => save._serializeEncounterDirector(),
     (save, value) => { save.state.encounterDirector = value ?? null; });
+  // Adventure light packs still in the fight at capture (battle-owned). The encounter itself stays
+  // dropped: packs restore encounter-less. Absent (undefined) when nothing is left, so old saves and
+  // pack-less saves stay byte-identical; deserialize validates and stashes for save:loaded.
+  def('lightPacks', 'serialize:lightPacks', (save, state) => save._callSerialize('battle') || undefined,
+    (save, value) => save._callDeserialize('battle', value));
   // FND-LIFE-64: pirate rumour heat + counter-intel receipts beside the encounter
   // director they feed. Restored in the ledger tail (saveSystem) before save:loaded.
   def('pirateRumor', 'serialize:pirateRumor', (save, state) => save._callSerialize('pirateRumor') || { schemaVersion: 1, zones: {}, lastRouteFeedbackPlanKey: null, counterIntelReceipts: [], counterIntelProfileZones: {} },

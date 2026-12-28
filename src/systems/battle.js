@@ -1,6 +1,6 @@
 // The light swarm. One table of rows in Blood memory, one pass per job, one list of what happened; this system
-// feeds it the outside world and hands each event to the owner that exists today. Nothing here is saved or
-// put in the replay snapshot, and with no row and nothing queued it does nothing at all.
+// feeds it the outside world and hands each event to the owner that exists today. Only Adventure light packs
+// still in the fight ride the save (the lightPacks section, below); with no row and nothing queued it does nothing.
 import { isTumbling } from '../combat/tumbleStatus.js';
 import { createLightTable } from '../core/battle/lightTable.js';
 import { createPackFront } from '../core/battle/packFront.js';
@@ -91,6 +91,8 @@ export const battle = {
     this._kinds = null;
     this._table = null;
     this._queue = [];
+    /** Validated saved packs waiting for the save:loaded reset to pass; consumed exactly once. */
+    this._pendingPacks = null;
     this._outside = [];
     this._hurt = new Map();
     this._hurtAt = 0;
@@ -125,7 +127,12 @@ export const battle = {
     if (typeof this.bus?.on !== 'function') return;
     // Flying across a sector line is no new place: nothing on screen may vanish for it.
     this._unsubs.push(this.bus.on('combat:damage', (p) => this.bodies.struck(p?.targetId, p?.attackerId)));
-    for (const name of RESETS) this._unsubs.push(this.bus.on(name, (p) => { if (!p?.continuous && !p?.noTeleport) this.reset(); }));
+    for (const name of RESETS) this._unsubs.push(this.bus.on(name, (p) => {
+      if (p?.continuous || p?.noTeleport) return;
+      // save:loaded resets first (it would clear the stash); the rows are placed right after, in this same handler.
+      if (name === 'save:loaded') { const pending = this._pendingPacks; this.reset(); this._pendingPacks = pending; this.placePacks(); }
+      else this.reset();
+    }));
   },
 
   destroy() {
@@ -136,7 +143,20 @@ export const battle = {
 
   newGame() { this.reset(); },
 
+  /** The lightPacks save section (absent when no pack has anything left). */
+  serialize() { return this.packs?.serialize(); },
+
+  /** Validate and stash: battle resets again on save:loaded, so rows are placed only after that reset. */
+  deserialize(value) { this._pendingPacks = this.packs?.restoreData(value) || null; },
+
+  placePacks() {
+    const pending = this._pendingPacks;
+    this._pendingPacks = null;
+    if (pending?.length) this.packs.install(pending);
+  },
+
   reset() {
+    this._pendingPacks = null;
     this._queue.length = 0;
     this._outside.length = 0;
     this._hurt.clear();
@@ -287,10 +307,11 @@ export const battle = {
     return this._table ||= createLightTable({ kinds: this.kinds(), seed: this._seed() });
   },
 
-  _enqueue({ enemyId, x, z, vx = 0, vz = 0, hx = 0, hz = 0, swarm = isSwarmRuleset(this.state?.run?.ruleset), tag = null } = {}) {
+  _enqueue({ enemyId, x, z, vx = 0, vz = 0, hx = 0, hz = 0, swarm = isSwarmRuleset(this.state?.run?.ruleset), tag = null,
+    hull, shield, burn, credit } = {}) {
     const kind = this.kinds().indexOf(enemyId, swarm);
     if (!kind || !Number.isFinite(x) || !Number.isFinite(z)) return false;
-    this._queue.push({ kind, x, z, vx, vz, hx, hz, tag });
+    this._queue.push({ kind, x, z, vx, vz, hx, hz, tag, hull, shield, burn, credit });
     return true;
   },
 
@@ -449,6 +470,13 @@ export const battle = {
         hz = (signature.pos.z - s.z) / d;
       }
       const slot = table.spawn(s.kind, L.ENEMY, s.x, s.z, s.vx, s.vz, hx, hz);
+      if (slot >= 0 && (s.hull !== undefined || s.shield !== undefined || s.burn || s.credit)) {
+        const body = table.world.body;
+        if (Number.isFinite(s.hull)) body.HULL[slot] = Math.min(body.HULLMAX[slot], Math.max(0, s.hull));
+        if (Number.isFinite(s.shield)) body.SHIELD[slot] = Math.max(0, s.shield);
+        if (s.burn > 0) { body.BURN[slot] = s.burn; if (!(body.HEAT[slot] > 0)) body.HEAT[slot] = table.F[L.F_FIREHEAT]; }
+        if (s.credit > 0) body.CREDIT[slot] = Math.max(body.CREDIT[slot] || 0, s.credit);
+      }
       if (s.tag && slot >= 0) this.packs.born(slot, table.world.mark.GEN[slot], s.tag);
       if (slot >= 0 && s.member != null) table.world.mark.SQUAD[slot] = s.member + 1;
       if (s.ticket) {

@@ -3820,6 +3820,8 @@ export const save = {
       // durable-merge it (named captains persist; transients rebuild). Absent in old saves → null
       // → the director starts fresh (migration-safe absence handling).
       restore('encounterDirector');
+      // Validates and stashes saved light packs; battle places the rows after its save:loaded reset.
+      restore('lightPacks');
       restore('tensionDirector');
       // Nemesis packet: restore both slices through their owners BEFORE the save:loaded emission
       // so the owners' reconcile handlers run against the restored entity/world state. Unknown

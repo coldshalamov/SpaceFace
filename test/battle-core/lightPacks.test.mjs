@@ -190,7 +190,7 @@ test('an ally shoots the swarm and the swarm shoots back; a finished raid leaves
   assert.ok(prey > 0, 'gunner rows are given other targets');
   assert.ok(ally.shield + ally.hull < shield, 'rows hurt it');
 
-  // A row in the Rope's hands is a real ship: saving then must not keep it.
+  // A row in the Rope's hands is a real ship: saving writes it from its body, never as an entity.
   const bodies = h.registry.get('battle').bodies, t = helpers.lightTable();
   const held = bodies.take(`light:${slots()[0]}:${t.world.mark.GEN[slots()[0]]}`);
   assert.ok(held && held.factionId === 'faction_reach', 'a held row is its encounter faction');
@@ -206,7 +206,7 @@ test('an ally shoots the swarm and the swarm shoots back; a finished raid leaves
   assert.equal(rows(), 0);
   assert.equal((await h.reload(envelope)).ok, true);
   await h.step(120);
-  assert.equal(rows(), 0);
-  assert.equal(s.entityList.filter((e) => e.data?.lightRow).length, 0);
+  assert.ok(rows() > 0, 'pack rows restored free after the load');
+  assert.equal(s.entityList.filter((e) => e.data?.lightRow).length, 0, 'rows come back free, not held bodies');
   h.dispose();
 });
