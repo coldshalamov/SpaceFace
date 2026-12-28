@@ -126,6 +126,90 @@ test('a queued job that never started refunds in full when the yard releases it'
     'every credited cr returns for a job the yard never touched');
 });
 
+function midPump() {
+  const ctx = dockedSim({ fuel: { current: 20, max: 100 } });
+  ctx.econ.handleService({ type: 'refuel' });
+  const paid = 10_000 - ctx.state.player.credits;
+  for (let i = 0; i < 60 * 20 && ctx.state.fuel.current < 45; i += 1) ctx.sim.step();
+  const job = ctx.state.stationServices.player && ctx.state.stationServices.player.jobs[0];
+  assert.ok(job && job.applied > 0 && job.applied < job.total, 'fixture sits mid-pump');
+  return { ...ctx, paid, job };
+}
+function expectedRefundFor(paid, job) {
+  const delivered = Math.min(job.total, Number(job.deliveredFuel) || 0);
+  return Math.round(paid * Math.max(0, job.total - delivered) / job.total);
+}
+
+test('D3: undocking twice refunds the undelivered share exactly once', () => {
+  const { sim, state, player, paid, job } = midPump();
+  const expected = expectedRefundFor(paid, job);
+  let aborted = 0;
+  sim.bus.on('service:aborted', () => { aborted += 1; });
+  abortByUndock(sim, state, player);
+  assert.equal(state.player.credits, 10_000 - paid + expected);
+  abortByUndock(sim, state, player);
+  assert.equal(state.player.credits, 10_000 - paid + expected, 'the second undock pays nothing again');
+  assert.equal(aborted, 1, 'one abort receipt for the pair');
+});
+
+test('D3: sector exit mid-pump refunds the undelivered share once', () => {
+  const { sim, state, paid, job } = midPump();
+  const expected = expectedRefundFor(paid, job);
+  sim.bus.emit('sector:exit', {});
+  assert.equal(state.stationServices.player, null, 'sector exit releases the yard record');
+  assert.equal(state.player.credits, 10_000 - paid + expected);
+  sim.bus.emit('sector:exit', {});
+  assert.equal(state.player.credits, 10_000 - paid + expected, 'a second exit settles nothing');
+});
+
+test('D3: hull change aborts only the foreign hull job and refunds its undelivered share', () => {
+  const { sim, state, paid, job } = midPump();
+  const expected = expectedRefundFor(paid, job);
+  state.player.ownedShips = [{ defId: 'ship_kestrel' }, { defId: 'ship_kestrel' }];
+  state.player.activeShipIndex = 0;
+  job.hullIndex = 0;
+  delete job._ownedHull;
+  state.player.activeShipIndex = 1;
+  sim.bus.emit('ship:statsChanged', {});
+  assert.equal(state.stationServices.player.jobs.length, 0, 'the foreign job left the queue');
+  assert.equal(state.player.credits, 10_000 - paid + expected, 'undelivered share returned on hull change');
+  sim.bus.emit('ship:statsChanged', {});
+  assert.equal(state.player.credits, 10_000 - paid + expected, 'a repeat hull-change signal pays nothing again');
+});
+
+test('D3: save mid-pump then Continue then abort refunds the undelivered share once', () => {
+  const { sim, state, paid, job } = midPump();
+  const expected = expectedRefundFor(paid, job);
+  const yard = sim.registry.get('stationServices');
+  const saved = JSON.parse(JSON.stringify(yard.serialize()));
+  const creditsAtSave = state.player.credits;
+  const fuelAtSave = { ...state.fuel };
+  const restored = dockedSim({ fuel: { current: 20, max: 100 } });
+  restored.state.player.credits = creditsAtSave;
+  restored.state.fuel = fuelAtSave;
+  restored.sim.registry.get('stationServices').deserialize(saved);
+  const restoredJob = restored.state.stationServices.player.jobs[0];
+  assert.ok(restoredJob, 'the paid job restored onto the yard line');
+  assert.equal(restoredJob.total, job.total);
+  abortByUndock(restored.sim, restored.state, restored.player);
+  assert.equal(restored.state.player.credits, creditsAtSave + expected,
+    'the restored yard refunds the same undelivered share');
+  abortByUndock(restored.sim, restored.state, restored.player);
+  assert.equal(restored.state.player.credits, creditsAtSave + expected, 'and never twice');
+});
+
+test('D3: a completed repair keeps its price and a later undock refunds nothing', () => {
+  const { sim, state, econ, player } = dockedSim({ hull: 50, hullMax: 100 });
+  econ.handleService({ type: 'repair' });
+  const paid = 10_000 - state.player.credits;
+  assert.ok(paid > 0);
+  for (let i = 0; i < 60 * 120 && player.hull < player.hullMax - 1e-6; i += 1) sim.step();
+  assert.ok(player.hull >= player.hullMax - 1e-6, 'fixture completes the repair');
+  assert.equal(state.player.credits, 10_000 - paid, 'delivered repair keeps its full price');
+  abortByUndock(sim, state, player);
+  assert.equal(state.player.credits, 10_000 - paid, 'undock after completion settles nothing more');
+});
+
 test('a fully delivered job refunds nothing when a later job aborts', () => {
   const { sim, state, econ, player } = dockedSim({ fuel: { current: 20, max: 100 } });
   econ.handleService({ type: 'refuel' });
