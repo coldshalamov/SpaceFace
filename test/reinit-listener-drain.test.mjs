@@ -20,6 +20,7 @@ import { survivorPod } from '../src/systems/survivorPod.js';
 import { missions } from '../src/systems/missions.js';
 import { economyContracts } from '../src/systems/economyContracts.js';
 import { traffic } from '../src/systems/traffic.js';
+import { world } from '../src/systems/world.js';
 
 function boot() {
   const bus = createBus();
@@ -290,6 +291,49 @@ test('traffic: nested child installers drain with the host generation (L5)', () 
     assert.equal(listenerCount(first.bus, 'freight:cargoSpilled'), 0);
     assert.equal(listenerCount(first.bus, 'law:fineAssessed'), 0, 'plant registrations drain too');
   } finally { host.destroy(); }
+});
+
+test('world: the control owner stays single across re-init and destroy (L6)', () => {
+  const first = boot();
+  const host = Object.create(world);
+  try {
+    host.init(first.ctx);
+    const enters = listenerCount(first.bus, 'player:death');
+    assert.ok(enters > 0, 'fixture registers world listeners');
+    host.init(first.ctx);
+    host.init(first.ctx);
+    assert.equal(listenerCount(first.bus, 'player:death'), enters, 'no stacked player:death handlers');
+    let foreign = 0;
+    const offForeign = first.bus.on('player:death', () => { foreign += 1; });
+    host.destroy();
+    assert.equal(listenerCount(first.bus, 'player:death'), 1, 'only the foreign subscriber remains');
+    host.destroy();
+    assert.equal(listenerCount(first.bus, 'player:death'), 1, 'a second dispose changes nothing for others');
+    offForeign();
+  } finally { host.destroy(); }
+});
+
+test('factions: Continue restore and New Game each apply standing once (L6 paths)', async () => {
+  const first = boot();
+  const resumed = boot();
+  try {
+    factions.init(first.ctx);
+    first.bus.emit('game:started', {});
+    const seeded = first.state.factions.faction_scn?.rep ?? 0;
+    first.bus.emit('faction:repDelta', { factionId: 'faction_scn', delta: 5, reason: 'l6' });
+    assert.equal(first.state.factions.faction_scn.rep, seeded + 5);
+    // Continue path: serialize -> fresh state -> deserialize -> one binding.
+    const saved = JSON.parse(JSON.stringify(factions.serialize()));
+    factions.init(resumed.ctx);
+    factions.deserialize(saved);
+    resumed.bus.emit('faction:repDelta', { factionId: 'faction_scn', delta: 5, reason: 'l6' });
+    assert.equal(resumed.state.factions.faction_scn.rep, seeded + 10, 'restored standing advances exactly once');
+    // New Game path: game:started reseeds to the same default, never stacks.
+    resumed.bus.emit('game:started', {});
+    assert.equal(resumed.state.factions.faction_scn.rep, seeded, 'New Game reseeds once');
+    resumed.bus.emit('game:started', {});
+    assert.equal(resumed.state.factions.faction_scn.rep, seeded, 'a second New Game emit reseeds to the same default');
+  } finally { factions.destroy(); }
 });
 
 test('gamepad.destroy() drains the bus listeners createGamepad registered', () => {
