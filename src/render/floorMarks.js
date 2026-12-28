@@ -20,6 +20,7 @@ import { finite, clamp01, clamp } from '../core/math.js';
 import { runtimeAssetUrl } from '../core/runtimeAssetUrl.js';
 import * as THREE from 'three';
 import { createRowPublisher } from './dynamicBufferRanges.js';
+import { broodCastersForScene } from './lightSwarm.js';
 import { haulBurstMet } from './vfx/combatContactVfx.js';
 import { blowStrength } from './vfx/crushRead.js';
 import { POOL_CAPS, registerPool, unregisterPool } from '../core/poolCaps.js';
@@ -3285,7 +3286,54 @@ export function createFloorMarksSystem(scene, options = {}) {
     lightSamples += 1;
   }
 
-  function syncShadows(entityFrame, asteroidPool) {
+  // The Brood are rows, not entities: each drawn body lays a contact only, right beneath it, closing off
+  // skylight with no second projected layer and no work-light lookup an insect. Warnings never cast.
+  const broodClip = new THREE.Matrix4();
+  const broodFrustum = new THREE.Frustum();
+  const broodPatch = new THREE.Sphere();
+  const broodPose = new Float32Array(16);
+  function mirrorBrood(camera) {
+    const casters = broodCastersForScene(scene);
+    if (!casters) return;
+    let bucket = null;
+    for (let n = 0; n < casters.batches.length; n++) {
+      const { mesh, matrices: m, stretch } = casters.batches[n];
+      if (!mesh.visible || mesh.parent !== scene || !mesh.count) continue;
+      if (!bucket) {
+        bucket = poolBucketFor(casters);
+        if (!bucket) return;
+        broodClip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+        broodFrustum.setFromProjectionMatrix(broodClip, camera.coordinateSystem, camera.reversedDepth);
+      }
+      const { span, minY } = bucket.box;
+      for (let at = 0; at < mesh.count * 16; at += 16) {
+        const y = m[at + 13];
+        if (!(y > floorY - 8)) continue;
+        for (let k = 0; k < 3; k++) {
+          broodPose[k] = m[at + k] * stretch[0];
+          broodPose[4 + k] = m[at + 4 + k] * stretch[1];
+          broodPose[8 + k] = m[at + 8 + k] * stretch[2];
+          broodPose[12 + k] = m[at + 12 + k];
+        }
+        const sx2 = broodPose[0] ** 2 + broodPose[2] ** 2;
+        const sz2 = broodPose[8] ** 2 + broodPose[10] ** 2;
+        const span2 = span * span * Math.max(sx2, sz2);
+        // A latched body rises with its host above the normal flight plane.
+        const lift = Math.max(0, y + minY * Math.hypot(broodPose[4], broodPose[5], broodPose[6]));
+        const strength = SHIP_CONTACT_STRENGTH * span2 / (span2 + lift * lift);
+        if (!(strength > SHADOW_MIN_STRENGTH)) continue;
+        broodPatch.center.set(m[at + 12], floorY + SHADOW_Y_OFFSET, m[at + 14]);
+        broodPatch.radius = Math.sqrt(span2);
+        if (!broodFrustum.intersectsSphere(broodPatch)) continue;
+        _light.shear = 0;
+        _light.strength = strength;
+        trackLight();
+        pushShadow(bucket, broodPose, 0, 0, 0);
+      }
+    }
+  }
+
+  function syncShadows(entityFrame, asteroidPool, camera) {
     frameStamp += 1;
     shadowCount = 0;
     stats.shadowBodies = 0;
@@ -3314,8 +3362,8 @@ export function createFloorMarksSystem(scene, options = {}) {
         if (record.asteroidInstance && asteroidPool && asteroidPool.byEntity.has(entity.id)) continue;
         // Ships carry tumble pitch/roll and bank on mesh.userData.hull; free bodies carry their pose on the mesh.
         const poseNode = (mesh.userData && mesh.userData.hull) || mesh;
-        if (!(poseNode.matrixWorld.elements[13] > floorY - 8)) continue;
         poseNode.updateWorldMatrix(true, false);
+        if (!(poseNode.matrixWorld.elements[13] > floorY - 8)) continue;
         const bucket = bucketFor(entity, poseNode);
         if (!bucket) continue;
         const m = poseNode.matrixWorld.elements;
@@ -3329,6 +3377,7 @@ export function createFloorMarksSystem(scene, options = {}) {
       }
     }
 
+    if (camera?.isCamera) mirrorBrood(camera);
     shadowMesh.count = shadowCount;
     shadowMesh.visible = shadowCount > 0;
     publishShadow.flush();
@@ -3441,7 +3490,7 @@ export function createFloorMarksSystem(scene, options = {}) {
     // A new frame origin moved every mark relative to it: every instance is rewritten once.
     if (rebased) ring.dirty = true;
     if (ring.step(stepDt) || ring._dirty) syncMarks();
-    syncShadows(context.entityFrame, context.asteroidPool);
+    syncShadows(context.entityFrame, context.asteroidPool, state?.render?.camera);
 
     if (started > 0) {
       const elapsed = performance.now() - started; // one-clock: update-cost telemetry

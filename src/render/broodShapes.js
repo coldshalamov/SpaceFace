@@ -9,11 +9,12 @@ import { SWARM_MACHINE_FAMILIES } from '../data/swarmMachine.js';
 import { shapeBuilder } from './floorWarningShapes.js';
 
 // Silhouettes for the families whose data names none, in the first families' order.
-const STRETCH = [[1, 1, 1], [1.05, 1.35, 1.1], [0.9, 1.25, 0.9], [1.55, 0.85, 0.85], [1.15, 1.45, 1.15],
+const STRETCH = [[1, 1, 1], [0.93, 1.35, 1.24], [0.9, 1.25, 0.9], [1.55, 0.85, 0.85], [1.15, 1.45, 1.15],
   [0.8, 0.75, 1.35], [1.25, 0.7, 1.5], [1.9, 0.55, 0.65], [0.95, 1.5, 1.35]];
 const MACHINES = new Set(SWARM_MACHINE_FAMILIES.map((def) => def.id));
 
-function dart() {
+/** The shared body every Brood silhouette stretches. */
+export function broodDartGeometry() {
   const { tri, build } = shapeBuilder(false);
   const plate = (front, ridge, wing) => {
     for (const side of [-1, 1]) {
@@ -22,14 +23,16 @@ function dart() {
       tri(ridge, [ridge[0] + 0.1, ridge[1] - 0.45, 0, 0.05], tip); // the lip, in its own shadow
     }
   };
-  plate([3.1, 0, 0, 1.5], [0.7, 1.15, 0, 0.5], [0.2, 0.2, 1.15, 0.3]);
-  plate([1.3, 0.55, 0, 1.3], [-0.7, 1.05, 0, 0.42], [-1.1, 0.1, 2.3, 0.75]);
-  plate([-0.2, 0.6, 0, 1.1], [-2.0, 0.3, 0, 0.35], [-1.9, 0, 1.05, 0.3]);
+  // A dark brow separates the paired hot blades from the broad family paint
+  // on the shoulders. The trailing shell stays quiet even during a windup.
+  plate([3.1, 0, 0, 0.82], [0.7, 1.15, 0, 0.14], [0.2, 0.2, 1.15, 0.12]);
+  plate([1.3, 0.55, 0, 1.55], [-0.7, 1.05, 0, 0.34], [-1.1, 0.1, 2.3, 0.95]);
+  plate([-0.2, 0.6, 0, 0.74], [-2.0, 0.3, 0, 0.22], [-1.9, 0, 1.05, 0.14]);
   for (const side of [-1, 1]) {
     const wing = [-1.1, 0.1, side * 2.3, 0.2];
     tri([3.1, 0, 0, 0.3], wing, [-0.4, -0.75, 0, 0.12]);
     tri([-2.0, 0, 0, 0.12], [-0.4, -0.75, 0, 0.12], wing);
-    tri([2.15, 0.52, side * 0.12, 4.5], [1.35, 0.92, side * 0.16, 3], [1.35, 0.62, side * 0.52, 3.6]);
+    tri([2.52, 0.22, side * 0.10, 4.1], [0.95, 0.94, side * 0.13, 2.3], [0.94, 0.28, side * 0.77, 3.2]);
   }
   return build();
 }
@@ -41,19 +44,27 @@ const parse = (name) => {
   return { at, id, def: BROOD_FAMILIES[at] || null, strain: SWARM_BROOD_STRAINS.find((s) => s.id === strainId) || null };
 };
 
+function scaleOf({ at, id, def }) {
+  const [x, y, z] = def?.stretch || STRETCH[at] || STRETCH[0];
+  const base = (swarmBroodCharacterFor(id)?.drawScale || 1) / 2.4;
+  return [base * x, base * y, base * z];
+}
+
 /** Geometry for a skin name 'brood:<family>[:<strain>]'; null for any other. */
 export function broodHullGeometry(name) {
   const skin = parse(name);
-  if (!skin) return null;
-  const { at, id, def } = skin;
-  const [x, y, z] = def?.stretch || STRETCH[at] || STRETCH[0];
-  const base = (swarmBroodCharacterFor(id)?.drawScale || 1) / 2.4;
-  return dart().scale(base * x, base * y, base * z);
+  return skin && broodDartGeometry().scale(...scaleOf(skin));
+}
+
+/** The dart's stretch for a skin that lays a contact shadow; null for any other. The Tendril's links lay none. */
+export function broodShadowStretch(name) {
+  const skin = parse(name);
+  return skin && skin.id !== 'tendril' ? scaleOf(skin) : null;
 }
 
 /**
  * A Brood skin's paint (linear rgb), the radius of the ring it stands in (commander's rally, linker's reach, magnet's
- * catch; 0 = none) and its beam's arc in radians. Null for any other skin.
+ * catch; 0 = none), its beam's arc in radians and its wind-up paint (null = none). Null for any other skin.
  */
 export function broodLook(name) {
   const skin = parse(name);
@@ -64,7 +75,10 @@ export function broodLook(name) {
     tint.lerp(new THREE.Color().setRGB(...def.bodyEmissive), def.births ? 0.55 : 0.45);
   }
   if (strain) tint.lerp(new THREE.Color().setRGB(...strain.tint), 0.72);
-  return { rgb: tint.toArray(), aura: strain?.commandRadius || def?.linkRange || def?.magnetRadius || 0, arc: def?.beamArc || 0 };
+  // A spitter lights as its acid jaws do, a charger as its amber lane, over whatever strain it wears.
+  const heat = def?.id === 'spitter' ? [0.38, 1.55, 0.29] : def?.id === 'charger' || def?.formation ? [1.65, 0.59, 0.06] : null;
+  const windup = heat && tint.toArray().map((value, c) => value * 0.64 + heat[c]);
+  return { rgb: tint.toArray(), windup, aura: strain?.commandRadius || def?.linkRange || def?.magnetRadius || 0, arc: def?.beamArc || 0 };
 }
 
 // The flock's moods, read by the whole pack at once: panic flares pale acid green, anger runs hot red, grief cools to

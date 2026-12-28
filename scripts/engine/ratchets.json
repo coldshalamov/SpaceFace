@@ -1217,7 +1217,7 @@
         "src/core/sg02DynamicBodyOwner.js": 3699,
         "src/core/simLaneMain.js": 3795,
         "src/data/audioRecipes.js": 5615,
-        "src/render/floorMarks.js": 3532,
+        "src/render/floorMarks.js": 3571,
         "src/render/partsLibrary.js": 19451,
         "src/render/pipelineReadiness.js": 4704,
         "src/render/renderer.js": 23411,
@@ -3369,5 +3369,5 @@
       }
     }
   },
-  "changeReason": "The doctrine reads test takes its phase names from the doctrine source, so a new phase is tested without a hand-kept list."
+  "changeReason": "The Blood Brood casts the same contact shadows as main's Brood, drawn by the owner of floor marks"
 }

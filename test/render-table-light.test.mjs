@@ -42,7 +42,7 @@ function check(reader, slot, rows, shots, tick) {
 }
 
 test('version moved, and the default table is the size the writer and reader both compute', () => {
-  assert.equal(RENDER_TABLE_VERSION, 12);
+  assert.equal(RENDER_TABLE_VERSION, 13);
   const table = createRenderTable({ shared: false });
   assert.equal(table.buffer.byteLength, renderTableByteLength());
   assert.equal(table.buffer.byteLength, renderTableByteLength(table.capacity, table.slotCount, table));

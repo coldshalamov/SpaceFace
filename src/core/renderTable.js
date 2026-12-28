@@ -24,7 +24,7 @@
 //       tether      TETHER_CAPACITY x RENDER_TETHER_STRIDE    (combatLineFrames fillCommittedLine)
 //       projectiles PROJECTILE_CAPACITY x RENDER_PROJECTILE_STRIDE (projectileDrawFrames writer)
 //     and last, the light swarm's picture as packed Float32 (not f64), with its origin x/z and two counts
-//     in the slot header. It is sized for the whole battle table, never expands and never holds a frame.
+//     in the slot header, with the height latched riders are drawn at. It is sized for the whole battle table, never expands and never holds a frame.
 //     Essential overflow (a partial roster, a dropped beam/tether group, or projectiles past the
 //     cap) HOLDS the accepted frame: the slot is stamped invalid and never released as newest, the
 //     drop is counted, and the writer's saved maxima size a private expansion candidate. A sealed
@@ -48,7 +48,7 @@
 import { clamp01, finite } from './math.js';
 
 export const RENDER_TABLE_MAGIC = 0x52544232; // 'RTB2'
-export const RENDER_TABLE_VERSION = 12;
+export const RENDER_TABLE_VERSION = 13;
 export const RENDER_TABLE_SLOTS = 8;
 const HISTORY_TICKS = 4;
 // Doors open with a few hundred actors. The live overflow handshake grows rows
@@ -250,7 +250,8 @@ const S_LIGHT_ROWS = S_DEADLINE_MS + 1;
 const S_LIGHT_SHOTS = S_LIGHT_ROWS + 1;
 const S_LIGHT_X = S_LIGHT_SHOTS + 1;
 const S_LIGHT_Z = S_LIGHT_X + 1;
-const S_BYTES = S_LIGHT_Z + 1;
+const S_LIGHT_HOSTY = S_LIGHT_Z + 1;
+const S_BYTES = S_LIGHT_HOSTY + 1;
 const BLOB_BYTES = 4096;
 const SLOT_HEADER_F64 = S_BYTES + BLOB_BYTES * 2 / 8;
 
@@ -427,7 +428,7 @@ function defaultIsDying(state, e) {
 /**
  * The light group's filler: run bt_publish, then copy each block of the picture with one set. It runs where
  * the table is written (not inside the battle system) so a body grabbed later in the step is not drawn twice.
- * Reads `state.battle = { world, origin: { x, z } }`, world being battleCore.js's; without it the slot holds zero rows.
+ * Reads `state.battle = { world, origin: { x, z }, hostY }`, world being battleCore.js's; without it the slot holds zero rows.
  */
 export function fillLightPicture(state, out) {
   const battle = state.battle;
@@ -444,6 +445,7 @@ export function fillLightPicture(state, out) {
   // systems/battle.js keeps the origin as { origin: { x, z } }.
   out.originX = battle.origin?.x ?? battle.originX ?? 0;
   out.originZ = battle.origin?.z ?? battle.originZ ?? 0;
+  out.hostY = battle.hostY ?? 0;
   // Counts past the view are reported as they are (the writer counts the drop) but never copied past it.
   const rows = Math.min(out.rowCount * RENDER_LIGHT_STRIDE, out.rows.length);
   const shots = Math.min(out.shotCount * RENDER_LIGHT_SHOT_STRIDE, out.shots.length);
@@ -573,7 +575,7 @@ export function createRenderTableWriter(descriptor, options = {}) {
   // decision (the page refuses any combat slot with a bit set), and it catches its own errors.
   function writeLight(state, slot, base) {
     const view = table.light[slot];
-    view.rowCount = view.shotCount = view.originX = view.originZ = 0;
+    view.rowCount = view.shotCount = view.originX = view.originZ = view.hostY = 0;
     let failed = false;
     if (groupFill?.light) {
       try {
@@ -595,6 +597,7 @@ export function createRenderTableWriter(descriptor, options = {}) {
     slots[base + S_LIGHT_SHOTS] = stats.lightShots = shots;
     slots[base + S_LIGHT_X] = finite(view.originX);
     slots[base + S_LIGHT_Z] = finite(view.originZ);
+    slots[base + S_LIGHT_HOSTY] = finite(view.hostY);
   }
 
   function bumpEpoch() {
@@ -991,7 +994,7 @@ function createSlotCopy() {
     beams: new Float64Array(0),
     tether: new Float64Array(0),
     projectiles: new Float64Array(0),
-    lightCount: 0, lightShotCount: 0, lightOriginX: 0, lightOriginZ: 0,
+    lightCount: 0, lightShotCount: 0, lightOriginX: 0, lightOriginZ: 0, lightHostY: 0,
     light: new Float32Array(0),
     lightShots: new Float32Array(0),
     index: null,
@@ -1124,6 +1127,7 @@ export function createRenderTableReader(descriptor, options = {}) {
     entry.lightShotCount = Math.max(0, Math.min(slots[base + S_LIGHT_SHOTS] | 0, table.lightShotCapacity));
     entry.lightOriginX = slots[base + S_LIGHT_X];
     entry.lightOriginZ = slots[base + S_LIGHT_Z];
+    entry.lightHostY = slots[base + S_LIGHT_HOSTY];
     entry.light = copyLight(entry.light, table.light[s].rows, entry.lightCount * RENDER_LIGHT_STRIDE);
     entry.lightShots = copyLight(entry.lightShots, table.light[s].shots, entry.lightShotCount * RENDER_LIGHT_SHOT_STRIDE);
     entry.combat = null;
@@ -1517,6 +1521,7 @@ export function createRenderTableReader(descriptor, options = {}) {
       out.shots = slot ? slot.lightShots : null;
       out.originX = ok ? slot.lightOriginX : 0;
       out.originZ = ok ? slot.lightOriginZ : 0;
+      out.hostY = ok ? slot.lightHostY : 0;
       out.stride = RENDER_LIGHT_STRIDE;
       out.shotStride = RENDER_LIGHT_SHOT_STRIDE;
       return out;

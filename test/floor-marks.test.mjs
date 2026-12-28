@@ -55,6 +55,10 @@ import {
   sampleLightDirectionField,
   shadowBoxForGeometry,
 } from '../src/render/floorMarks.js';
+import { createLightSwarm } from '../src/render/lightSwarm.js';
+import { LIGHT_SKIN } from '../src/data/lightSkins.js';
+import { BROOD_FAMILIES } from '../src/data/broodKinds.js';
+import { lightBody, drawRows } from './helpers/lightRows.mjs';
 import { FOUNDRY_FLOOR_TOP_Y } from '../src/data/foundryHall.js';
 import { createFoundryStoredLightDirection } from '../src/render/arenaSets/foundryStoredLightDirection.js';
 import {
@@ -503,6 +507,30 @@ test('light seam: the stored field decides direction and strength, a low fire de
   floodVisits = 0;
   sampleLightDirectionField(null, 120, 0, KEY_LIGHT, light, countedLamps);
   assert.equal(floodVisits, FOUNDRY_FLOOR_LAMPS.length - fireCount, 'with no field the floods decide again');
+});
+
+test('indexed Foundry lighting matches a live full scan across deck seams, overlaps and dark space', () => {
+  const live = FOUNDRY_FLOOR_LAMPS.slice();
+  const stored = { sample(x, z, o) { o.awayX = 3; o.awayZ = -4; o.strength = .5; o.shear = 0; } };
+  const indexed = { lamp: 0 }, scanned = { lamp: 0 };
+  function compare(x, z) {
+    for (const field of [null, stored]) {
+      sampleLightDirectionField(field, x, z, KEY_LIGHT, indexed, FOUNDRY_FLOOR_LAMPS);
+      sampleLightDirectionField(field, x, z, KEY_LIGHT, scanned, live);
+      assert.deepEqual(indexed, scanned, `deck (${x}, ${z}), stored=${!!field}`);
+    }
+  }
+  for (let i = 0; i < live.length; i += 13) {
+    const { x, z, radius } = live[i];
+    compare(x, z);
+    compare(x + radius * .6, z - radius * .3);
+    compare(x - radius + 1e-6, z);
+  }
+  for (let i = -20; i <= 20; i++) {
+    compare(i * 128, 0);
+    compare(i * 128 - 1e-7, -128);
+  }
+  compare(1e6, -1e6);
 });
 
 test('footprint bakes preserve canvas and offscreen rectangles at fractional DPR, including a failed draw', () => {
@@ -1603,6 +1631,98 @@ test('event wiring lays real marks at real positions and clears on run start', (
   bus.emit('run:started', {});
   assert.equal(fm.ring.activeCount, 0);
   fm.dispose();
+});
+
+test('a hull returning above the deck casts from its current pose before a scene draw', (t) => {
+  const scene = new THREE.Scene();
+  const fm = createFloorMarksSystem(scene, { footprintBaker: makeStubBaker() });
+  t.after(() => fm.dispose());
+  const mesh = makeShipMesh('wasp');
+  scene.add(mesh);
+  mesh.position.y = FOUNDRY_FLOOR_TOP_Y - 20;
+  scene.updateMatrixWorld(true);
+  const entity = { id: 1, alive: true, type: 'ship', shipId: 'wasp', pos: mesh.position };
+  const ctx = { active: true, entityFrame: { records: [{ visible: true, entity, mesh }] } };
+  mesh.position.y = 0;
+  fm.update(0, ctx);
+  fm.flushPendingFootprints();
+  fm.update(0.1, ctx);
+  assert.equal(fm.shadowMesh.count, 2);
+  mesh.position.y = FOUNDRY_FLOOR_TOP_Y - 20;
+  fm.update(0, ctx);
+  assert.equal(fm.shadowMesh.count, 0);
+});
+
+test('brood shadows follow visible body poses, fade with a climbing host and retire with the batch', (t) => {
+  const scene = new THREE.Scene();
+  const camera = new THREE.OrthographicCamera(-100, 100, 100, -100, 1, 500);
+  camera.position.y = 150;
+  camera.up.set(0, 0, -1);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  const fm = createFloorMarksSystem(scene, { footprintBaker: makeStubBaker() });
+  t.after(() => fm.dispose());
+  const brood = createLightSwarm(scene);
+  const radius = BROOD_FAMILIES[0].radius;
+  const draw = () => drawRows(brood, view.px.map((x, slot) => lightBody({ slot, x, z: view.pz[slot], radius,
+    skin: LIGHT_SKIN['brood:mite'], phase: view.phase[slot], pattern: view.phase[slot] === 4 ? 4 : 0 })),
+    1, { lightHostY: view.victimY });
+  const view = { phase: [0, 0], px: [20, 10000], pz: [5, 0], victimY: 0 };
+  const ctx = { active: true, state: { render: { camera } }, entityFrame: { records: [] } };
+  draw();
+  fm.update(0, ctx);
+  fm.flushPendingFootprints();
+  fm.update(0.1, ctx);
+  fm.update(0.1, ctx);
+  assert.equal(fm.shadowMesh.count, 1, 'only the in-view patch receives a single contact');
+  assert.equal(fm.stats.shadowDraws, 1);
+  const rows = fm.shadowMesh.instanceMatrix;
+  const x = rows.array[12], strength = rows.array[11], version = rows.version;
+  fm.update(0, ctx);
+  assert.equal(rows.version, version, 'a stationary batch does not upload again');
+  view.px[0] += 15;
+  view.phase[0] = 4;
+  view.victimY = 12;
+  draw();
+  fm.update(0, ctx);
+  assert.equal(fm.shadowMesh.count, 1);
+  assert.ok(Math.abs(rows.array[12] - x - 15) < 1e-4);
+  assert.ok(rows.array[11] < strength);
+  view.victimY = 10000;
+  draw();
+  fm.update(0, ctx);
+  assert.equal(fm.shadowMesh.count, 0);
+  view.victimY = 0;
+  draw();
+  fm.update(0, ctx);
+  assert.equal(fm.shadowMesh.count, 1);
+  brood.dispose();
+  fm.update(0, ctx);
+  assert.equal(fm.shadowMesh.count, 0);
+});
+
+test('brood warnings lay no shadow, and a body far below the deck lays none', (t) => {
+  const scene = new THREE.Scene();
+  const camera = new THREE.OrthographicCamera(-100, 100, 100, -100, 1, 500);
+  camera.position.y = 150;
+  camera.up.set(0, 0, -1);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  const fm = createFloorMarksSystem(scene, { footprintBaker: makeStubBaker() });
+  const brood = createLightSwarm(scene);
+  t.after(() => { fm.dispose(); brood.dispose(); });
+  const ctx = { active: true, state: { render: { camera } }, entityFrame: { records: [] } };
+  const spitter = lightBody({ skin: LIGHT_SKIN['brood:spitter'], pattern: 3, phase: 1, warn: 0.5, tx: 30, tz: 0, reach: 12 });
+  drawRows(brood, [spitter]);
+  assert.ok(brood.stats.marks > 0);
+  fm.update(0, ctx);
+  fm.flushPendingFootprints();
+  fm.update(0.1, ctx);
+  fm.update(0.1, ctx);
+  assert.equal(fm.shadowMesh.count, 1, 'the body casts, its jaws and pool do not');
+  fm.setFloorY(100);
+  fm.update(0, ctx);
+  assert.equal(fm.shadowMesh.count, 0);
 });
 
 test('40 shadow casters and 512 marks reuse their buffers through a sustained workload', (t) => {

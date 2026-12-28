@@ -9,7 +9,8 @@
 
 import * as THREE from 'three';
 import { RENDER_LIGHT_STRIDE, RENDER_LIGHT_SHOT_STRIDE, RENDER_LIGHT_CAPACITY, RENDER_LIGHT_SHOT_CAPACITY } from '../core/renderTable.js';
-import { broodHullGeometry, broodLook, broodFlushWeight, BROOD_FLUSH_RGB } from './broodShapes.js';
+import { broodHullGeometry, broodDartGeometry, broodShadowStretch, broodLook, broodFlushWeight, BROOD_FLUSH_RGB } from './broodShapes.js';
+import { createRowPublisher } from './dynamicBufferRanges.js';
 import { LIGHT_SKIN_NAMES, LIGHT_SKIN, LIGHT_SKIN_BY_ENEMY } from '../data/lightSkins.js';
 import { swarmCharacterFor } from '../data/swarmCharacter.js';
 import { createLightHulls, createLightHullMaterial } from './lightHulls.js';
@@ -62,6 +63,11 @@ const WHITE = [1, 1, 1];
 // body grabbed into a full one keeps its size. Draw only: what is hit stays the row's radius.
 const SWARM_DRAW_SCALE = LIGHT_SKIN_NAMES.map(() => 1);
 for (const [enemy, skin] of Object.entries(LIGHT_SKIN_BY_ENEMY)) SWARM_DRAW_SCALE[skin] = swarmCharacterFor(enemy)?.scale || 1;
+
+// What floorMarks lays contact shadows under: the Brood's drawn body batches, each with its stretch of the one
+// dart, so one footprint serves them all.
+const castersByScene = new WeakMap();
+export const broodCastersForScene = (scene) => castersByScene.get(scene);
 
 // ---- geometry the hulls share ------------------------------------------------------------------------------
 
@@ -160,9 +166,10 @@ vShield = aShield;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <color_pars_fragment>', `#include <color_pars_fragment>\n${LIFE_FRAGMENT}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.45, 0.72, 0.9), vLife.w * 0.65);
+float lightTell = step(1.5, vShield.z); // a wind-up's glow is neither frozen nor charred out
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.45, 0.72, 0.9), vLife.w * 0.65 * (1.0 - lightTell));
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.2, 0.75), max(vShield.x * 0.45, vShield.y * 0.75));
-diffuseColor.rgb *= 1.0 - 0.5 * vLife.z;`)
+diffuseColor.rgb *= 1.0 - 0.5 * vLife.z * (1.0 - lightTell);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 float lightRim = 1.0 - abs(dot(normal, normalize(vViewPosition)));
 lightRim *= lightRim;
@@ -173,7 +180,7 @@ totalEmissiveRadiance += (vShield.x * 0.6 + vShield.y) * vec3(0.04, 0.3, 1.1) * 
 totalEmissiveRadiance += vLife.y * vec3(1.0, 0.86, 0.72) * (0.3 + 1.2 * lightRim);`);
   };
   const key = material.customProgramCacheKey?.() ?? '';
-  material.customProgramCacheKey = () => `${key}|sf-light-life-2`;
+  material.customProgramCacheKey = () => `${key}|sf-light-life-3`;
   return material;
 }
 
@@ -193,19 +200,35 @@ function makeBatch(scene, name, geometry, material, capacity, { colored = true, 
   mesh.count = 0;
   mesh.visible = false;
   scene.add(mesh);
-  return { mesh, count: 0, capacity, matrices: mesh.instanceMatrix.array, colors: mesh.instanceColor?.array ?? null, extra: [] };
+  return { mesh, count: 0, capacity, matrices: mesh.instanceMatrix.array, colors: mesh.instanceColor?.array ?? null,
+    poses: createRowPublisher(mesh.instanceMatrix), tints: colored ? createRowPublisher(mesh.instanceColor) : null, extra: [] };
+}
+
+// One instance's cells, gathered here and compared with what the batch holds: only a changed row is sent again,
+// and it stays queued until the driver takes it.
+const cells = new Float32Array(16);
+function put(publisher, array, i, size) {
+  const at = i * size;
+  for (let k = 0; k < size; k++) {
+    if (array[at + k] === cells[k]) continue;
+    for (; k < size; k++) array[at + k] = cells[k];
+    publisher.mark(i);
+  }
+}
+function putColor(batch, i, r, g, b) {
+  cells[0] = r; cells[1] = g; cells[2] = b;
+  put(batch.tints, batch.colors, i, 3);
 }
 
 /** Write one instance flat on the floor: position, unit facing (ux,uz), length along it, width across it. */
 function flat(batch, x, y, z, ux, uz, length, width, rgb, stats) {
   if (batch.count >= batch.capacity) { stats.droppedMarks++; return; }
-  const m = batch.matrices, at = batch.count * 16;
-  m[at] = ux * length; m[at + 1] = 0; m[at + 2] = uz * length; m[at + 3] = 0;
-  m[at + 4] = 0; m[at + 5] = 1; m[at + 6] = 0; m[at + 7] = 0;
-  m[at + 8] = -uz * width; m[at + 9] = 0; m[at + 10] = ux * width; m[at + 11] = 0;
-  m[at + 12] = x; m[at + 13] = y; m[at + 14] = z; m[at + 15] = 1;
-  const c = batch.colors, i = batch.count * 3;
-  c[i] = rgb[0]; c[i + 1] = rgb[1]; c[i + 2] = rgb[2];
+  cells[0] = ux * length; cells[1] = 0; cells[2] = uz * length; cells[3] = 0;
+  cells[4] = 0; cells[5] = 1; cells[6] = 0; cells[7] = 0;
+  cells[8] = -uz * width; cells[9] = 0; cells[10] = ux * width; cells[11] = 0;
+  cells[12] = x; cells[13] = y; cells[14] = z; cells[15] = 1;
+  put(batch.poses, batch.matrices, batch.count, 16);
+  putColor(batch, batch.count, rgb[0], rgb[1], rgb[2]);
   batch.count++;
 }
 
@@ -218,23 +241,13 @@ function strip(batch, x, z, tx, tz, y, width, rgb, stats) {
   flat(batch, x + ux * length * 0.5, y, z + uz * length * 0.5, ux, uz, length, width, rgb, stats);
 }
 
-function sendRange(attribute, length) {
-  // One range object an attribute for life: addUpdateRange would make a new one every frame.
-  const range = attribute.sfRange || (attribute.sfRange = { start: 0, count: 0 });
-  range.count = length;
-  attribute.updateRanges[0] = range;
-  attribute.updateRanges.length = 1;
-  attribute.needsUpdate = true;
-}
-
 function upload(batch) {
   const { mesh, count } = batch;
   mesh.count = count;
   mesh.visible = count > 0;
-  if (!count) return;
-  sendRange(mesh.instanceMatrix, count * 16);
-  if (mesh.instanceColor) sendRange(mesh.instanceColor, count * 3);
-  for (let i = 0; i < batch.extra.length; i++) sendRange(batch.extra[i], count * batch.extra[i].itemSize);
+  batch.poses.flush();
+  batch.tints?.flush();
+  for (let i = 0; i < batch.extra.length; i++) batch.extra[i].flush();
 }
 
 /**
@@ -251,7 +264,8 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
   const dartMaterial = keep(new THREE.MeshStandardMaterial({ color: 0xc2603c, roughness: 0.62, metalness: 0.18, vertexColors: true, side: THREE.DoubleSide }));
   const broodMaterial = keep(dressLightHullMaterial(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, metalness: 0.18,
     vertexColors: true, emissive: new THREE.Color(0.22, 0.05, 0.02), emissiveIntensity: 0.25, side: THREE.DoubleSide }), time));
-  const markMaterial = keep(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+  // Chase can dive below the attack plane. Each mark is a single sheet.
+  const markMaterial = keep(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true }));
   // Drawn over, never added: in a crowd a hundred plumes and fires overlap, and added light burns to white.
   const glowMaterial = keep(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
   const lobMaterial = keep(new THREE.MeshStandardMaterial({ color: 0x8affb0, emissive: new THREE.Color(0.15, 0.5, 0.2), emissiveIntensity: 0.9, vertexColors: true, roughness: 0.35 }));
@@ -273,6 +287,9 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
   const bolts = [BOLT_HUE_COOL, BOLT_HUE_WARM].map((hue, team) => batchOf(`sf-light-bolts-${team ? 'warm' : 'cool'}`,
     keep(boltGeometry(hue)), glowMaterial, RENDER_LIGHT_SHOT_CAPACITY, { order: 5 }));
   const lobs = batchOf('sf-light-lobs', keep(buildLobGeometry()), lobMaterial, Q, { colored: false, order: 3 });
+
+  const casters = { geometry: keep(broodDartGeometry()), batches: [] };
+  castersByScene.set(scene, casters);
 
   let hulls = null;
   const bodies = new Array(LIGHT_SKIN_NAMES.length).fill(null); // by skin number; 0 is never used
@@ -315,15 +332,18 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
     batch = batchOf(`sf-light-${LIGHT_SKIN_NAMES[skin]}`, geometry, hull ? hull.material : brood ? broodMaterial : dartMaterial, capacity, { order: 2 });
     batch.mesh.castShadow = HULL_CASTS_SHADOW;
     batch.mesh.receiveShadow = true;
-    batch.extra = [life, shield];
+    batch.extra = [createRowPublisher(life), createRowPublisher(shield)];
     batch.life = life.array;
     batch.shield = shield.array;
     batch.look = broodLook(LIGHT_SKIN_NAMES[skin]);
+    batch.stretch = hull ? null : broodShadowStretch(LIGHT_SKIN_NAMES[skin]);
+    if (batch.stretch) casters.batches.push(batch);
     prepare?.(batch.mesh);
     return (bodies[skin] = batch);
   }
 
   function clearBodies() {
+    casters.batches.length = 0;
     for (let skin = 0; skin < bodies.length; skin++) if (bodies[skin]) { remove(bodies[skin]); bodies[skin] = null; }
   }
 
@@ -347,6 +367,7 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
     const all = meshes();
     for (const mesh of all) {
       mesh.instanceMatrix.array.set([1e-6, 0, 0, 0, 0, 1e-6, 0, 0, 0, 0, 1e-6, 0, 0, -1e7, 0, 1], 0);
+      mesh.instanceMatrix.updateRanges.length = 0; // the far-off instance goes up with the whole buffer
       mesh.instanceMatrix.needsUpdate = true;
       mesh.count = 1;
       mesh.visible = true;
@@ -384,7 +405,9 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
       lastTime = now;
       time.value = now % 1000;
       const ox = origin?.x || 0, oz = origin?.z || 0;
-      drawBodies(a, b, paired, alpha, tick, now, frame, ox, oz);
+      // The height latched riders are drawn at moves with their host, which is posed between the same ticks.
+      const hostB = b.lightHostY || 0, hostA = paired ? a.lightHostY || 0 : hostB;
+      drawBodies(a, b, paired, alpha, tick, now, frame, ox, oz, hostA + (hostB - hostA) * alpha);
       // Shots have no lasting row (the list is compacted), so they are run back along their own velocity.
       drawShots(b, tick * (1 - alpha), ox, oz);
     }
@@ -404,7 +427,7 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
     return stats.bodies + stats.shots + stats.marks + stats.glows + stats.trails > 0;
   }
 
-  function drawBodies(a, b, paired, alpha, tick, now, frame, ox, oz) {
+  function drawBodies(a, b, paired, alpha, tick, now, frame, ox, oz, hostY) {
     const rows = b.light, prior = paired ? a.light : null;
     const priorEnd = paired ? a.lightCount * RENDER_LIGHT_STRIDE : 0;
     const bx0 = b.lightOriginX - ox, bz0 = b.lightOriginZ - oz;
@@ -532,35 +555,40 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
         ux = ux * cp - wx * sp; uy = uy * cp; uz = uz * cp - wz * sp;
         wx = nx; wy = ny; wz = nz;
       }
-      const i = batch.count++, m = batch.matrices, o = i * 16;
+      const i = batch.count++;
+      const y = kind === CLASS_ENEMY && phase === PHASE_LATCHED ? BODY_Y + hostY : BODY_Y;
       const size = scales ? radius * SWARM_DRAW_SCALE[skin] : radius;
-      m[o] = wx * size; m[o + 1] = wy * size; m[o + 2] = wz * size; m[o + 3] = 0;
-      m[o + 4] = ux * size; m[o + 5] = uy * size; m[o + 6] = uz * size; m[o + 7] = 0;
-      m[o + 8] = rx * size; m[o + 9] = ry * size; m[o + 10] = rz * size; m[o + 11] = 0;
-      m[o + 12] = x; m[o + 13] = BODY_Y; m[o + 14] = z; m[o + 15] = 1;
-      // Instance colour is paint only: a hurt hull goes dull, its lamps stay lit.
-      const wound = 0.55 + 0.45 * hull, paint = batch.colors;
+      cells[0] = wx * size; cells[1] = wy * size; cells[2] = wz * size; cells[3] = 0;
+      cells[4] = ux * size; cells[5] = uy * size; cells[6] = uz * size; cells[7] = 0;
+      cells[8] = rx * size; cells[9] = ry * size; cells[10] = rz * size; cells[11] = 0;
+      cells[12] = x; cells[13] = y; cells[14] = z; cells[15] = 1;
+      put(batch.poses, batch.matrices, i, 16);
+      // Instance colour is paint only: a hurt hull goes dull, its lamps stay lit. A wind-up glows at full.
+      const tell = kind === CLASS_ENEMY && phase === PHASE_WINDUP ? look?.windup : null;
+      const wound = tell ? 1 : 0.55 + 0.45 * hull;
       if (look) {
-        const flush = BROOD_FLUSH_RGB[mood];
+        const base = tell || look.rgb, flush = BROOD_FLUSH_RGB[mood];
         const w = flush ? broodFlushWeight(mood, now, (slot * 0.6180339887) % 1, calm) : 0;
-        for (let c = 0; c < 3; c++) paint[i * 3 + c] = (flush ? look.rgb[c] + (flush[c] - look.rgb[c]) * w : look.rgb[c]) * wound;
-      } else {
-        paint[i * 3] = wound; paint[i * 3 + 1] = wound; paint[i * 3 + 2] = wound;
-      }
+        putColor(batch, i, (flush ? base[0] + (flush[0] - base[0]) * w : base[0]) * wound,
+          (flush ? base[1] + (flush[1] - base[1]) * w : base[1]) * wound,
+          (flush ? base[2] + (flush[2] - base[2]) * w : base[2]) * wound);
+      } else putColor(batch, i, wound, wound, wound);
       const linked = (state & STATE_LINKED) !== 0;
       const life = batch.life, sh = batch.shield;
-      life[i * 4] = engine[slot];
-      life[i * 4 + 1] = flash;
-      life[i * 4 + 2] = burn;
-      life[i * 4 + 3] = (state & STATE_COLD) ? Math.max(0.35, cold) : 0;
-      sh[i * 3] = shield;
-      sh[i * 3 + 1] = linked ? 1 : 0;
-      sh[i * 3 + 2] = (slot * 0.6180339887) % 1;
+      cells[0] = engine[slot];
+      cells[1] = flash;
+      cells[2] = burn;
+      cells[3] = (state & STATE_COLD) ? Math.max(0.35, cold) : 0;
+      put(batch.extra[0], life, i, 4);
+      cells[0] = shield;
+      cells[1] = linked ? 1 : 0;
+      cells[2] = (slot * 0.6180339887) % 1 + (tell ? 2 : 0); // flicker phase; 2 on top says "winding up"
+      put(batch.extra[1], sh, i, 3);
 
       if (engine[slot] > 0.06) {
         const long = radius * (0.3 + 0.9 * engine[slot]);
         const back = radius * 0.8 + long * 0.6;
-        flat(glow, x - fx * back, BODY_Y, z - fz * back, fx, fz, long, radius * 0.3, PLUME_RGB, stats);
+        flat(glow, x - fx * back, y, z - fz * back, fx, fz, long, radius * 0.3, PLUME_RGB, stats);
       }
       // Only a body driving itself leaves a wake, and it lies along where the body has really been.
       if (engine[slot] > 0.06) {
@@ -568,12 +596,12 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
         if (speed > LIGHT_TRAIL_MIN_SPEED) {
           const long = Math.min(speed * LIGHT_TRAIL_SECONDS, radius * TRAIL_MAX_RADII);
           const back = radius * 0.8 + long * 0.5, ux = vx / speed, uz = vz / speed;
-          flat(trails, x - ux * back, BODY_Y, z - uz * back, ux, uz, long, radius * 0.22, TRAIL_RGB, stats);
+          flat(trails, x - ux * back, y, z - uz * back, ux, uz, long, radius * 0.22, TRAIL_RGB, stats);
         }
       }
       if (burn > 0) {
         const size = radius * burn * (0.75 + 0.12 * Math.sin(now * 19 + slot));
-        flat(glow, x - fx * radius * 0.2, BODY_Y, z - fz * radius * 0.2, fx, fz, size, size * 0.8, FIRE_RGB, stats);
+        flat(glow, x - fx * radius * 0.2, y, z - fz * radius * 0.2, fx, fz, size, size * 0.8, FIRE_RGB, stats);
       }
       if (linked) flat(glow, x, FILL_Y, z, fx, fz, radius * 2, radius * 2, LINK_RGB, stats);
     }
@@ -678,11 +706,11 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
         if (lobs.count >= lobs.capacity) { stats.droppedMarks++; continue; }
         const size = Math.max(1.5, radius * 0.8);
         const c = Math.cos(along * Math.PI * 2) * size, s = Math.sin(along * Math.PI * 2) * size;
-        const m = lobs.matrices, o = lobs.count++ * 16;
-        m[o] = c; m[o + 1] = 0; m[o + 2] = s; m[o + 3] = 0;
-        m[o + 4] = 0; m[o + 5] = size; m[o + 6] = 0; m[o + 7] = 0;
-        m[o + 8] = -s; m[o + 9] = 0; m[o + 10] = c; m[o + 11] = 0;
-        m[o + 12] = x; m[o + 13] = BODY_Y + Math.sin(Math.PI * along) * 22; m[o + 14] = z; m[o + 15] = 1;
+        cells[0] = c; cells[1] = 0; cells[2] = s; cells[3] = 0;
+        cells[4] = 0; cells[5] = size; cells[6] = 0; cells[7] = 0;
+        cells[8] = -s; cells[9] = 0; cells[10] = c; cells[11] = 0;
+        cells[12] = x; cells[13] = BODY_Y + Math.sin(Math.PI * along) * 22; cells[14] = z; cells[15] = 1;
+        put(lobs.poses, lobs.matrices, lobs.count++, 16);
       } else {
         const length = Math.max(radius * 5, speed * 0.045);
         flat(bolts[rows[at + 4] === 0 ? 0 : 1], x - ux * length * 0.3, BODY_Y, z - uz * length * 0.3,
@@ -692,6 +720,7 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
   }
 
   function dispose() {
+    if (castersByScene.get(scene) === casters) castersByScene.delete(scene);
     clearBodies();
     for (const batch of shared) remove(batch);
     for (const thing of own) thing.dispose();
