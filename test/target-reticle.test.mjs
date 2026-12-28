@@ -45,6 +45,47 @@ function drawn(reticle, shape) {
 const centre = (reticle) => drawn(reticle, 1)[0];
 const hostile = (id = 7, x = 40, z = -20) => ({ id, x, z, radius: 10, klass: SIGIL_CLASS.HOSTILE });
 
+test('Swarm holds aim and the cable while the selected Wasp waits for its own visible hull', () => {
+  const { state, move, lock, run, reticle } = rig();
+  const ship = { id: 393, type: 'ship', occupantGeneration: 489, alive: true,
+    pos: { x: 40, z: -20 }, presentationAdmission: 'pending' };
+  state.run = { kind: 'survival', ruleset: 'swarm', phase: 'active', wave: 2 };
+  state.entities.set(ship.id, ship);
+  state.render.meshes = new Map();
+  const cable = { wasActive: true, lastTargetId: ship.id, lastTargetGeneration: 489, mesh: { visible: true } };
+  move(750, 350);
+  lock(hostile(ship.id));
+  run(0.3, { cable });
+  const d = reticle._debug;
+  assert.equal(d.frame.mark.on, false);
+  assert.equal(d.frame.grip.on, false);
+  assert.equal(d.lockId, ship.id);
+  assert.equal(d.frame.glyph.on, true);
+  assert.equal(d.pointerVisible, true);
+  assert.equal(cable.mesh.visible, true);
+  const root = { visible: true, userData: { presentationEntityId: ship.id, presentationOccupantGeneration: 488 },
+    __sfStandInRow: { drawn: true } };
+  state.render.meshes.set(ship.id, root);
+  run(STEP, { cable });
+  assert.equal(d.frame.mark.on, false, 'the previous occupant cannot admit the new mark');
+  root.userData.presentationOccupantGeneration = 489;
+  run(STEP, { cable });
+  assert.equal(d.frame.mark.on, true, 'a visible stand-in is enough');
+  assert.equal(d.frame.grip.on, true);
+  root.__sfStandInRow.drawn = false;
+  run(STEP, { cable });
+  assert.equal(d.frame.mark.on, false, 'a pending container alone is empty');
+  state.render.combatActors = { active: true, entities: new Map([[ship.id, { ...ship, presentationAdmission: 'ready' }]]) };
+  run(STEP, { cable });
+  assert.equal(d.frame.mark.on, true, 'the actor may be ready while the mirror is pending');
+  root.visible = false;
+  run(STEP, { cable });
+  assert.equal(d.frame.mark.on, false);
+  assert.equal(d.frame.grip.on, false);
+  assert.equal(d.lockId, ship.id);
+  reticle.dispose();
+});
+
 test('free: the centre is on the mouse the same frame, the swarm is round it, platform cursor handed over', () => {
   flight = true;
   const { reticle, state, move, run } = rig();

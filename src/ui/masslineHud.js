@@ -69,6 +69,7 @@ import { inSwarmRun, isSwarmGlass } from './swarmGlass.js';
 import { verbChip, verbChipKey } from './controlPrompts.js';
 import { throwActionCue } from './throwCue.js';
 import { lineRelationWord, lineBodyMassT, lineHandlingAdvice } from './lineRelation.js';
+import { canMarkSwarmBody } from '../presentation/shipMarker.js';
 import { isAdventureFlight } from './attentionGlass.js';
 import { loadCrucibleMeta } from '../systems/survivalRecords.js';
 import { liveTeachVerb } from './powerRail.js';
@@ -1333,7 +1334,7 @@ export const masslineHud = {
       // the next pick, including a move back onto a body during this message.
       if (receipt?.presentedPointer && receipt.selected && !higherWorldPromptActive()) {
         const picked = acquisitionDisplayTarget(state, receipt.selected);
-        if (!picked) return;
+        if (!picked || !canMarkSwarmBody(state, picked)) return;
         const pose = readPresentedWorldPosition(state, picked, this._pointerWorld ||= {});
         const screen = projectWorld(w2s, pose.x, pose.z, pose.y);
         if (finiteProjection(screen) && screen.onScreen
@@ -1398,6 +1399,7 @@ export const masslineHud = {
     const offscreen = !targetScreen.onScreen
       || targetScreen.x < 0 || targetScreen.x > viewportWidth
       || targetScreen.y < 0 || targetScreen.y > viewportHeight;
+    if (!offscreen && !canMarkSwarmBody(state, target)) return this._hideAcquisitionPreview(dom);
     const pinned = offscreen ? pinToCueRing(targetScreen.x, targetScreen.y, viewportWidth, viewportHeight) : null;
     const cueX = pinned ? pinned.x : targetScreen.x;
     const cueY = pinned ? pinned.y : targetScreen.y;

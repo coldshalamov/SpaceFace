@@ -18,6 +18,7 @@ import { clamp01 } from '../core/math.js';
 import { drawnBodyForId } from './line/model.js';
 import { LINE_ENVELOPE } from '../core/constraints/masslineController.js';
 import { lineBodyMassT, lineRelationWord } from './lineRelation.js';
+import { canMarkSwarmBody } from '../presentation/shipMarker.js';
 import { adventureSenseFor, mirrorAdventureSense } from '../ai/adventureSenses.js';
 import { doctrineDangerTellEnds, doctrineTellPresentationTick, isDoctrineDangerTellEnd, isRequiredDoctrineDangerTell, resolveDoctrineDangerTellSource } from '../runtime/requiredCombatOutcomes.js';
 import { createFlightMinimap } from './chart/chartMinimap.js';
@@ -4529,10 +4530,9 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       lockDiamond._sfOkAt = 0;
     }
     const tgt = frameContact.selection;
-    const tgtAnchor = selectionAnchor;
-    // A known selected contact may outlive its rendered mesh. Only an offscreen cue can
-    // fall back to its live position; never draw a bracket over an unpresented onscreen hull.
-    const cueAnchor = tgtAnchor || (tgt && tgt.pos);
+    // A selected contact with no visible hull still owns its offscreen arrow.
+    const canMark = canMarkSwarmBody(state, tgt);
+    const cueAnchor = selectionAnchor || (tgt && tgt.pos);
     // The locked sigil's mass tag, captured here (the projection scratch is reused below) and
     // painted after the GUNS tag so the two never seat on the same side of the hull.
     let lockMassTagText = '';
@@ -4562,7 +4562,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
         // The framed target's screen point as a plain attribute (the selection circle is drawn in
         // the world, not the DOM), so play checks on the player build can aim at a held lock.
         setAttr(root, 'data-target-xy', proj.onScreen ? `${Math.round(proj.x)},${Math.round(proj.y)}` : '');
-        if (lockedMass && proj.onScreen) {
+        if (canMark && lockedMass && proj.onScreen) {
           lockMassTagText = lockedMass;
           lockMassX = proj.x; lockMassY = proj.y;
           lockMassHullPx = Math.max(16, targetPixelRadius(cueAnchor, Number(tgt.radius) || 8, proj, tgt)) + 8;
@@ -4614,7 +4614,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
 
     const gunsTagSeat = updateGunTags(p, truth, overlayTick);
     if (!lockMassTagText || !seatAimTag(lockMassTag, lockMassTagText, lockMassX, lockMassY, lockMassHullPx, gunsTagSeat)) {
-      setClass(lockMassTag, 'visible', markStillLive(lockMassTag));
+      setClass(lockMassTag, 'visible', canMark && markStillLive(lockMassTag));
     }
     // Project on every displayed frame. An urgent change bypasses the scheduled ranking pass.
     const reranked = threatHalo.update(p, state, helpers.worldToScreen, getFlightTextObstacles(),

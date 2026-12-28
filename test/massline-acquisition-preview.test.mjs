@@ -373,6 +373,40 @@ function submittedHudDraws(hud, state) {
   };
 }
 
+test('a Swarm acquisition mark waits for the matching visible ship without clearing the live pick', t => {
+  allowConsecutiveSubmittedHudDraws(t);
+  const doc = fakeDocument();
+  const previousDocument = globalThis.document, previousWindow = globalThis.window;
+  globalThis.document = doc;
+  globalThis.window = { innerWidth: 1440, innerHeight: 900 };
+  const pilot = player();
+  const ship = { ...target(393, 'ship', 100, 25), occupantGeneration: 489, presentationAdmission: 'pending' };
+  const selected = { targetId: ship.id, occupantGeneration: 489, status: 'ready' };
+  const state = { mode: 'flight', timeScale: 1, simTime: 1, playerId: pilot.id, player: {},
+    run: { kind: 'survival', ruleset: 'swarm', phase: 'active', wave: 2 },
+    entities: new Map([[pilot.id, pilot], [ship.id, ship]]), render: { meshes: new Map() },
+    masslineAcquisition: { id: 'ready', validUntil: 2, selected } };
+  const hud = { ...masslineHud };
+  t.after(() => {
+    hud.destroy();
+    if (previousDocument === undefined) delete globalThis.document; else globalThis.document = previousDocument;
+    if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow;
+  });
+  hud.init({ state, bus: createBus(), helpers: { worldToScreen: () => ({ x: 400, y: 225, onScreen: true }) } });
+  const draw = submittedHudDraws(hud, state);
+  draw();
+  const glyph = findByClass(doc.getElementById('sf-ml2'), 'ml2-preview-mark');
+  assert.notEqual(glyph.style.display, 'block');
+  state.render.meshes.set(ship.id, { visible: true, userData: { presentationOccupantGeneration: 489 },
+    __sfStandInRow: { drawn: true } });
+  draw();
+  assert.equal(glyph.style.display, 'block');
+  state.render.meshes.clear();
+  draw();
+  assert.notEqual(glyph.style.display, 'block');
+  assert.equal(state.masslineAcquisition.selected, selected);
+});
+
 test('an admitted Line press briefly marks the exact ready glyph without painting a cable', t => {
   let now = 300;
   t.mock.method(performance, 'now', () => now);

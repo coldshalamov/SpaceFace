@@ -31,6 +31,7 @@ import { createMarksFade } from './frameMarks.js';
 import { wreckIsSeated } from './haulPresentation.js';
 import { createLivingPointer, createPointerFrame, POINTER_ROLE } from './livingPointer.js';
 import { pilotViewMix, pointerAsleep } from '../presentation/flightOptics.js';
+import { canMarkSwarmBody } from '../presentation/shipMarker.js';
 export { pointerAsleep };
 import {
   PALETTE, REACH_IN, REACH_OUT, SIGIL_CLASS, SIGIL_OBJECT_SCALE, SIGIL_RADIUS_SCALE, resolveSelectionSigil,
@@ -327,6 +328,7 @@ export function createTargetReticle({
     const body = id != null ? state.entities?.get?.(id) : null;
     g.on = !!(body && body.alive !== false
       && (cable.lastTargetGeneration == null || body.occupantGeneration === cable.lastTargetGeneration)
+      && canMarkSwarmBody(state, body)
       && presentedXZ(state, body, at));
     if (g.on) {
       toLocal(at.x, at.z, tl);
@@ -583,6 +585,7 @@ export function createTargetReticle({
       swarm.projectLaunch(F, root, camera);
     }
     scout(state, camera, step);
+    if (F.mark.on && !canMarkSwarmBody(state, state.entities?.get?.(F.mark.id))) F.mark.on = false;
 
     // The hard lead glyph is there at full strength on the first frame of a lock and never moves with the
     // leash, because the guns do not. Hit ticks ride the same point, or the free pointer.
