@@ -128,10 +128,10 @@ test('rows of a fighter that could not be lawfully killed cost their share of st
   await h.enterFlight({ steps: 5 });
   const factions = h.registry.get('factions'), s = h.state;
   factions._witnessed = () => true;
-  const moved = { own: 0, rival: 0 };
+  const moved = { own: 0, rival: 0 }, rivals = new Set();
   h.bus.on('faction:repChanged', (p) => {
     if (p.reason === 'kill_faction_ship' && p.factionId === 'faction_reach') moved.own += p.delta;
-    if (p.reason === 'kill_faction_enemy_ship') moved.rival += p.delta;
+    if (p.reason === 'kill_faction_enemy_ship') { moved.rival += p.delta; rivals.add(p.factionId); }
   });
   // One full fighter first, told the same way, to set the measure.
   let told = 0;
@@ -146,7 +146,7 @@ test('rows of a fighter that could not be lawfully killed cost their share of st
   console.log('four fighters', JSON.stringify(full), 'four fighters of rows', JSON.stringify(moved));
   assert.ok(full.own < 0 && full.rival > 0);
   assert.ok(Math.abs(moved.own - full.own) <= 1, 'own standing');
-  assert.ok(moved.rival > 0 && moved.rival <= full.rival);
+  assert.ok(Math.abs(moved.rival - full.rival) <= rivals.size, 'a point either way with each rival');
   h.dispose();
 });
 

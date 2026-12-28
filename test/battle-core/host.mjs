@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { createBattleCore } from '../../src/core/battle/battleCore.js';
 import * as L from '../../src/core/battle/battleLayout.js';
 export { L };
-export const load = (file, caps) => createBattleCore(new WebAssembly.Module(readFileSync(file)), caps);
+export const compiled = (file) => new WebAssembly.Module(readFileSync(file));
+export const load = (file, caps) => createBattleCore(compiled(file), caps);
 export const rng = (s) => () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
 /** Everything that can differ between two runs, as one string. */
 export const digest = async (w) => { const { createHash } = await import('node:crypto'); const d = createHash('sha256');
