@@ -402,6 +402,27 @@ export function createLivingPointer() {
   let F = null;
   const hues = [BLUE, CYAN];
 
+  // The two shoals leave opposite shoulders. Measure the posed hull in CSS pixels
+  // once per opening frame, so a tilted view, held camera or stick at the screen
+  // edge still brings them to the actual sight. The root's +X is the bow.
+  const launchOrigin = new THREE.Vector3(), launchCentre = new THREE.Vector3(), launchBow = new THREE.Vector3();
+  let launchWpp = 0;
+  function projectLaunch(frame, root, camera) {
+    launchWpp = 0;
+    if (!frame.ship.on || !frame.core.on || !root?.position || !root.quaternion || root.visible === false
+      || !camera?.matrixWorldInverse || !(camera.projectionMatrix?.elements[5] > 0)) return;
+    launchCentre.copy(root.position).applyMatrix4(camera.matrixWorldInverse);
+    if (!(launchCentre.z < -frame.ship.r)) return;
+    const depth = camera.isOrthographicCamera ? 1 : -launchCentre.z;
+    launchWpp = 2 * depth / (camera.projectionMatrix.elements[5] * frame.height);
+    launchCentre.applyMatrix4(camera.projectionMatrix);
+    launchBow.set(frame.ship.r, 0, 0).applyQuaternion(root.quaternion).add(root.position).project(camera);
+    launchBow.sub(launchCentre);
+    launchBow.x *= frame.width * 0.5;
+    launchBow.y *= frame.height * 0.5;
+    launchOrigin.copy(root.position);
+  }
+
   // ---- one grain's place, worked out live -------------------------------------------------------------
   let X = 0, Y = 0, Z = 0, HX = 0, HY = 0, HZ = 0, W = 1, R = 0, G = 0, B = 0, A = 0, HEAT = 0, INK = 5, DEEP = true;
   let DX = 0, DY = 0, SX = 0, SY = 0, NEAR = 0; // on the glass, px, y up
@@ -412,6 +433,32 @@ export function createLivingPointer() {
     Y = cy + r.y * a + u.y * b + f.y * c;
     Z = cz + r.z * a + u.z * b + f.z * c;
   };
+
+  function leaveHull(i, e, bow) {
+    const c = F.core;
+    const dx = (c.nx - launchCentre.x) * F.width * 0.5 + DX;
+    const dy = (c.ny - launchCentre.y) * F.height * 0.5 + DY;
+    const reach = Math.hypot(dx, dy), left = 1 - e;
+    const ux = reach > 0.01 ? dx / reach : 1, uy = reach > 0.01 ? dy / reach : 0;
+    const side = shoal[i] ? 1 : -1;
+    const radius = F.ship.r / launchWpp;
+    // Project a capsule along the bow. Leave room for the whole bright stroke,
+    // then peel forward off the shoulder so neither tail sits on the exhaust.
+    const across = launchBow.y * ux - launchBow.x * uy;
+    const length = Math.min((1.4 + 3 * odd[i]) / launchWpp, reach * left * 0.12 + 0.4);
+    const edge = radius * 0.57 + Math.abs(across) * 0.53 + length + 2;
+    const seat = radius * (0.28 + 0.34 * odd[i]);
+    const span = Math.max(reach, radius * 1.6);
+    const along = reach * e + seat * left;
+    // World XZ runs clockwise on the glass, so the screen-space curl changes sign.
+    const out = side * edge * left - bow * span;
+    plane(launchOrigin.x, launchOrigin.y, launchOrigin.z,
+      (ux * along - uy * out) * launchWpp, (uy * along + ux * out) * launchWpp, 0);
+    // Each bright head follows the turn, with its tail tangent to the arc.
+    const forward = reach - seat, bend = -side * edge - Math.PI * Math.cos(e * Math.PI) * curl[i] * span;
+    const half = length * launchWpp / Math.max(0.01, Math.hypot(forward, bend));
+    lay((ux * forward - uy * bend) * half, (uy * forward + ux * bend) * half, 0);
+  }
   const lay = (a, b, c) => {
     const { right: r, up: u, into: f } = F;
     HX = r.x * a + u.x * b + f.x * c; HY = r.y * a + u.y * b + f.y * c; HZ = r.z * a + u.z * b + f.z * c;
@@ -1006,15 +1053,19 @@ export function createLivingPointer() {
       if (free) looseInWorld(i); else place(i);
       if (run[i] < 1) {
         const k = Math.max(0, run[i]), e = easeOut(k);
-        let fx = from[o], fz = from[o + 2]; const fy = from[o + 1];
-        if (fromShip[i]) { fx += s.x; fz += s.z; }
-        const dx = X - fx, dy = Y - fy, dz = Z - fz;
-        const left = 1 - e, bow = Math.sin(e * Math.PI) * curl[i], shove = Math.sin(Math.min(1, k * 1.25) * Math.PI);
-        const vx = X, vz = Z;
-        X = fx + dx * e - dz * bow + push[i * 2] * shove; Y = fy + dy * e; Z = fz + dz * e + dx * bow + push[i * 2 + 1] * shove;
+        const left = 1 - e, bow = Math.sin(e * Math.PI) * curl[i];
+        if (fromShip[i] && launchWpp) leaveHull(i, e, bow);
+        else {
+          let fx = from[o], fz = from[o + 2]; const fy = from[o + 1];
+          if (fromShip[i]) { fx += s.x; fz += s.z; }
+          const dx = X - fx, dy = Y - fy, dz = Z - fz;
+          const shove = Math.sin(Math.min(1, k * 1.25) * Math.PI);
+          const vx = X, vz = Z;
+          X = fx + dx * e - dz * bow + push[i * 2] * shove; Y = fy + dy * e; Z = fz + dz * e + dx * bow + push[i * 2 + 1] * shove;
+          const reach = Math.hypot(vx - X, vz - Z), size = Math.min(1.4 + 3 * odd[i], reach * 0.12 + 0.4) / (reach || 1);
+          HX = (vx - X) * size; HY = 0; HZ = (vz - Z) * size;
+        }
         // In flight it is a streak of its own light, turning the colour of the job as it lands.
-        const reach = Math.hypot(vx - X, vz - Z), size = Math.min(1.4 + 3 * odd[i], reach * 0.12 + 0.4) / (reach || 1);
-        HX = (vx - X) * size; HY = 0; HZ = (vz - Z) * size;
         const hue = hues[shoal[i]];
         R = hue[0] * left + R * e; G = hue[1] * left + G * e; B = hue[2] * left + B * e;
         A = Math.max(0.85 * left, A) * (k > 0 || !fromShip[i] ? 1 : 0); HEAT = Math.max(HEAT, 0.7 * left);
@@ -1078,13 +1129,13 @@ export function createLivingPointer() {
   function settle() { for (let i = 0; i < GRAINS; i++) { run[i] = 1; if (role[i] !== LOOSE) { owner[role[i]][slot[i]] = -1; role[i] = LOOSE; } } moved = false; visitT = -1; chaseOn = false; }
 
   return {
-    mesh, geometry, material, uniforms, draw, settle, visit,
+    mesh, geometry, material, uniforms, draw, settle, visit, projectLaunch,
     /** The layout under the mark has changed (a new target, another kind of thing): everyone closes again. */
     reseatMark() { seat[MARK]++; },
     reseatGrip() { seated[GRIP] = seated[BRACE] = -1; },
     /** A run opens: out of the hull and on to the cursor, spiralling, in about a second. */
     open(frame) {
-      F = frame; settle(); openT = 0;
+      F = frame; settle(); openT = 0; launchWpp = 0;
       if (F.reduced || F.asleep || !F.ship.on) return;
       for (let i = 0; i < GRAINS; i++) {
         const a = i * 2.399, r = F.ship.r * (0.25 + 0.7 * odd[i]);

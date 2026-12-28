@@ -2,6 +2,7 @@
 // they turn into. The live route from the game to it is covered in target-reticle.test.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { Group, Line3, PerspectiveCamera, Vector3 } from 'three';
 import { createLivingPointer, createPointerFrame, GRAINS, LIVING_POINTER, POINTER_ROLE as ROLE } from '../src/render/livingPointer.js';
 
 const STEP = 1 / 60;
@@ -27,6 +28,60 @@ test('a run opens with it leaving the hull and settling on the cursor in about a
   run(LIVING_POINTER.openS);
   for (let i = 0; i < GRAINS; i++) { const g = p.grain(i); assert.ok(Math.hypot(g.x - 80, g.z) < 40, `grain ${i} is with the hand`); }
   p.dispose();
+});
+
+test('both launch streams clear the projected nose and shoulders without losing grains or moving the sight', () => {
+  // A 33px-wide ship in the Foundry, a low rotated portrait view, and overhead.
+  for (const [width, height, x, y, z, yaw] of [
+    [1280, 720, 0, 296, 457, 0], [480, 900, 325, 180, 255, -0.8], [1280, 720, 0, 486, 0, Math.PI / 2],
+  ]) {
+    const camera = new PerspectiveCamera(50, width / height, 0.3, 2700);
+    camera.position.set(x, y, z); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
+    const root = new Group();
+    root.position.set(-38, 2, -124); root.rotation.y = yaw;
+    const radius = 14;
+    const halfScreen = new Vector3(width / 2, height / 2, 0);
+    const screen = (v) => v.project(camera).multiply(halfScreen);
+    const wpp = (v) => -2 * v.clone().applyMatrix4(camera.matrixWorldInverse).z / (camera.projectionMatrix.elements[5] * height);
+    const fore = (t) => screen(new Vector3(radius * t, 0, 0).applyQuaternion(root.quaternion).add(root.position));
+    const spine = new Line3(fore(-0.6), fore(0.55)), clearance = 0.55 * radius / wpp(root.position) + 1.5;
+    const aim = new Vector3(130, 0, 110), sight = aim.clone().project(camera);
+    const point = new Vector3(), closest = new Vector3(), stroke = new Vector3();
+    function flight(mesh) {
+      const { p, F, run } = rig();
+      Object.assign(F, { width, height });
+      for (const [j, key] of ['right', 'up', 'into'].entries()) {
+        Object.assign(F[key], new Vector3().setFromMatrixColumn(camera.matrixWorld, j).multiplyScalar(j === 2 ? -1 : 1));
+      }
+      Object.assign(F.ship, { x: root.position.x, z: root.position.z, r: radius });
+      Object.assign(F.core, { x: aim.x, z: aim.z, nx: sight.x, ny: sight.y, wpp: wpp(aim) });
+      const { aAt, aGlass, aRun } = p.geometry.attributes;
+      let hits = 0, peak = 0, total = 0;
+      p.open(F);
+      for (let frame = 0; frame < 60; frame++) {
+        p.projectLaunch(F, mesh, camera);
+        run(STEP);
+        const tip = p.geometry.instanceCount - 1;
+        assert.ok(Math.abs(aGlass.getX(tip) - sight.x) < 1e-6 && Math.abs(aGlass.getY(tip) - sight.y) < 1e-6);
+        let n = 0;
+        for (let i = 0; i < tip; i++) {
+          if (aGlass.getZ(i) !== 1) continue;
+          n++;
+          stroke.fromBufferAttribute(aRun, i);
+          for (let end = -1; end <= 1; end++) {
+            screen(point.fromBufferAttribute(aAt, i).addScaledVector(stroke, end));
+            if (spine.closestPointToPoint(point, true, closest).distanceTo(point) < clearance) hits++;
+          }
+        }
+        total += n; peak = Math.max(peak, n);
+      }
+      p.dispose();
+      return { hits, total, peak };
+    }
+    const fallback = flight(null);
+    assert.ok(fallback.hits > 0, 'the unprojected fallback reproduces the overlap');
+    assert.deepEqual(flight(root), { hits: 0, total: fallback.total, peak: GRAINS });
+  }
 });
 
 test('everything it does at once is the same crew: the hand always keeps some, and nothing is drawn twice', () => {

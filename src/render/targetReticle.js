@@ -555,6 +555,10 @@ export function createTargetReticle({
     F.crowd = near >= RETICLE.crowd;
     setMark(sub, camera);
     readLife(state, marks);
+    if (swarm.opening) {
+      const root = pilot?.view?.root || pilot?.mesh || render?.meshes?.get?.(state.playerId);
+      swarm.projectLaunch(F, root, camera);
+    }
     scout(state, camera, step);
 
     // The hard lead glyph is there at full strength on the first frame of a lock and never moves with the
