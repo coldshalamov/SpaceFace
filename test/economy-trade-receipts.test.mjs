@@ -123,3 +123,64 @@ test('player save round-trip preserves receipt identity and deterministic next o
   assert.equal(restoredNext.receiptId, controlNext.receiptId);
   assert.notEqual(restoredNext.receiptId, state.player.tradeLedger[0].receiptId);
 });
+
+// C3 — carried cost across a split sale: two units bought at 10 and three at
+// 16, then three sold. FIFO cost is 36 (unit basis 12), the remainder keeps
+// two units at 16, and a reload between the sales settles identically.
+function buys(system, state) {
+  system.afterTrade(state, 'station_helios', 'cmdty_ore_iron', 'buy', 2, 10, 20, 0, { basePrice: 20 }, null);
+  system.afterTrade(state, 'station_helios', 'cmdty_ore_iron', 'buy', 3, 16, 48, 0, { basePrice: 20 }, null);
+}
+function sellThree(system, state, emitted) {
+  return system.afterTrade(state, 'station_helios', 'cmdty_ore_iron', 'sell', 3, 20, 60, 0, { basePrice: 20, legality: 'legal' }, null);
+}
+
+test('C3: split sale consumes FIFO cost once and keeps the partially consumed head lot', () => {
+  const state = makeState();
+  const emitted = [];
+  const system = makeEconomy(state, emitted);
+  buys(system, state);
+  const receipt = sellThree(system, state, emitted);
+  assert.equal(receipt.buyUnit, 12, 'unit basis is the 36 CR FIFO cost over 3 units');
+  assert.equal(receipt.profit, 24, '60 proceeds minus 36 carried cost');
+  assert.equal(receipt.marginPerUnit, 8);
+  assert.deepEqual(state.player.tradeLots.cmdty_ore_iron, [{ qty: 2, unit: 16 }], 'remainder keeps two units at 16');
+  assert.equal(state.player.stats.lifetimeProfit, 24);
+  assert.equal(state.player.stats.tradesCount, 3);
+  const completed = emitted.filter((entry) => entry.name === 'economy:tradeCompleted').at(-1);
+  assert.equal(completed.payload.profit, 24, 'the event carries the same consumed-once profit');
+  assert.equal(completed.payload.receiptId, receipt.receiptId);
+  // Recovered (lot-less) units settle last at the base-price fallback:
+  // selling three more covers 2 x 16 from lots and 1 x 20 fallback = 52.
+  const second = sellThree(system, state, emitted);
+  assert.equal(second.profit, 8, 'fallback basis for the uncovered recovered unit');
+  assert.equal(second.buyUnit, 17);
+  assert.deepEqual(state.player.tradeLots.cmdty_ore_iron, []);
+  assert.equal(state.player.stats.lifetimeProfit, 32);
+});
+
+test('C3: reload between buy and sell settles the split sale identically', () => {
+  const direct = makeState(0x47a);
+  const directEmitted = [];
+  const directSystem = makeEconomy(direct, directEmitted);
+  buys(directSystem, direct);
+  const directReceipt = sellThree(directSystem, direct, directEmitted);
+
+  const armed = makeState(0x47a);
+  const armedSystem = makeEconomy(armed);
+  buys(armedSystem, armed);
+  const payload = JSON.parse(JSON.stringify({ ...save, state: armed }._serializePlayer()));
+  const resumed = makeState(0x47a);
+  ({ ...save, state: resumed })._restorePlayer(payload);
+  const resumedEmitted = [];
+  const resumedSystem = makeEconomy(resumed, resumedEmitted);
+  const resumedReceipt = sellThree(resumedSystem, resumed, resumedEmitted);
+
+  assert.deepEqual(resumedReceipt, directReceipt, 'same receipt after reload');
+  assert.deepEqual(resumed.player.tradeLots, direct.player.tradeLots, 'same carried remainder after reload');
+  assert.deepEqual(resumed.player.tradeLedger, direct.player.tradeLedger, 'same ledger after reload');
+  assert.deepEqual(
+    resumedEmitted.filter((entry) => entry.name === 'economy:tradeCompleted').at(-1)?.payload,
+    directEmitted.filter((entry) => entry.name === 'economy:tradeCompleted').at(-1)?.payload,
+    'same completion event after reload');
+});
