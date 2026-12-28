@@ -79,6 +79,36 @@ export const LIGHT_LAW = Object.freeze({
 });
 const BURNING = STATUS_DEFS.find((d) => d.id === 'status_burning');
 
+/** Settings that never change after boot, written once when the table is made: bt_reset clears h and g, never f,
+ *  and the Blood passes only read these slots (engine/battle/table.blood reset; zones/move/status/brood reads). */
+function writeConstantSettings(f, broodFirst) {
+  for (const [name, value] of Object.entries(BROOD_SETTINGS)) f[L[`F_${name}`]] = value;
+  f[L.F_BOWL] = LIGHT_LAW.bowl;
+  f[L.F_TUMBLE] = LIGHT_LAW.tumble;
+  f[L.F_SHOVE] = LIGHT_LAW.shove;
+  f[L.F_SPREAD] = LIGHT_LAW.spread;
+  f[L.F_BLEED] = LIGHT_LAW.bleed;
+  f[L.F_UNCAUSEDMAX] = LIGHT_LAW.uncausedMax;
+  f[L.F_FIELDREF] = FIELD_COUPLING.refMass;
+  f[L.F_FIELDMIN] = FIELD_COUPLING.minShipCouple;
+  f[L.F_FIELDMAX] = FIELD_MAX_ACCEL;
+  f[L.F_ENVRADIUS] = 16;
+  f[L.F_ENVMIN] = 0.55;
+  f[L.F_ENVMAX] = 1.25;
+  f[L.F_PICKCOUPLE] = FIELD_COUPLING.pickupCouple;
+  f[L.F_ZONETICK] = 0.25;
+  f[L.F_REPORTKIND] = broodFirst;
+  f[L.F_FIRESECONDS] = BURNING.durationTicks / 60;
+  f[L.F_FIRETICK] = BURNING.periodic.everyTicks / 60;
+  f[L.F_FIREHEAT] = BURNING.periodic.packet.channels.thermal / f[L.F_FIRETICK];
+  f[L.F_FIREEDGE] = BURNING_SPREAD.hullEdgeWu;
+  f[L.F_FIREBEAT] = BURNING_SPREAD.everyTicks / 60;
+  f[L.F_FIREWAIT] = LIGHT_LAW.fireWait;
+  f[L.F_FIREASH] = LIGHT_LAW.fireAsh;
+  // Only the pilot's fire spreads, or detonators going off by themselves would eat his kills.
+  f[L.F_FIRECHANCE] = 0;
+}
+
 export const battle = {
   name: 'battle',
 
@@ -314,7 +344,10 @@ export const battle = {
   },
 
   _ensureTable() {
-    return this._table ||= createLightTable({ kinds: this.kinds(), seed: this._seed() });
+    if (this._table) return this._table;
+    const table = createLightTable({ kinds: this.kinds(), seed: this._seed() });
+    writeConstantSettings(table.F, this.kinds().broodFirst);
+    return this._table = table;
   },
 
   _enqueue({ enemyId, x, z, vx = 0, vz = 0, hx = 0, hz = 0, swarm = isSwarmRuleset(this.state?.run?.ruleset), tag = null,
@@ -512,34 +545,8 @@ export const battle = {
     f[L.F_HUNT] = state.mode === 'flight' && player.alive !== false ? 1 : 0;
     // In Swarm a bump nobody caused is free; elsewhere it wounds a little and never kills (impulseKernel's law).
     const swarm = state.run?.kind === 'survival' && isSwarmRuleset(state.run.ruleset);
-    for (const [name, value] of Object.entries(BROOD_SETTINGS)) f[L[`F_${name}`]] = value;
-    f[L.F_BOWL] = LIGHT_LAW.bowl;
-    f[L.F_TUMBLE] = LIGHT_LAW.tumble;
-    f[L.F_SHOVE] = LIGHT_LAW.shove;
-    f[L.F_SPREAD] = LIGHT_LAW.spread;
-    f[L.F_BLEED] = LIGHT_LAW.bleed;
     f[L.F_UNCAUSED] = swarm ? 0 : 1;
-    f[L.F_UNCAUSEDMAX] = LIGHT_LAW.uncausedMax;
-    // Fields: the kernel's own coupling numbers. Fire: the ship burn's own beat, heat and reach.
-    f[L.F_FIELDREF] = FIELD_COUPLING.refMass;
-    f[L.F_FIELDMIN] = FIELD_COUPLING.minShipCouple;
-    f[L.F_FIELDMAX] = FIELD_MAX_ACCEL;
-    f[L.F_ENVRADIUS] = 16;
-    f[L.F_ENVMIN] = 0.55;
-    f[L.F_ENVMAX] = 1.25;
-    f[L.F_PICKCOUPLE] = FIELD_COUPLING.pickupCouple;
-    f[L.F_ZONETICK] = 0.25;
-    f[L.F_REPORTKIND] = this.kinds().broodFirst;
-    f[L.F_FIRESECONDS] = BURNING.durationTicks / 60;
-    f[L.F_FIRETICK] = BURNING.periodic.everyTicks / 60;
-    f[L.F_FIREHEAT] = BURNING.periodic.packet.channels.thermal / f[L.F_FIRETICK];
-    f[L.F_FIREEDGE] = BURNING_SPREAD.hullEdgeWu;
-    f[L.F_FIREBEAT] = BURNING_SPREAD.everyTicks / 60;
-    f[L.F_FIREWAIT] = LIGHT_LAW.fireWait;
-    f[L.F_FIREASH] = LIGHT_LAW.fireAsh;
-    // Only the pilot's fire spreads, or detonators going off by themselves would eat his kills. Flame's ranks keep
-    // their meaning: rank 1 lights only what it hits.
-    f[L.F_FIRECHANCE] = 0;
+    // Flame's ranks keep their meaning: rank 1 lights only what it hits.
     const flame = swarmRunRank(state.run, SWARM_RANK_FLAME_ID);
     f[L.F_FIREMINE] = flame === 1 ? 0 : flame >= FLAME_RANK.spreadRank ? LIGHT_LAW.fireChanceFlame : LIGHT_LAW.fireChance;
     const room = roomOf(state);
@@ -555,68 +562,79 @@ export const battle = {
     const o = table.origin, list = this._outside;
     list.length = 0;
     this._unseen = 0;
-    const add = (e, kind, fixed, shape = null) => {
+    // Every row goes through here. `s` is one solid shape of a wall, or null for a disc; a split wall's `first` row alone
+    // carries what the entity is counted or spent for.
+    const put = (e, kind, invMass, s, first, credit, ram, plough, ploughHull) => {
       const i = list.length;
       if (i >= caps.outside) { this._unseen++; return; }
-      const mass = Number(e.mass) > 0 ? e.mass : 1;
-      out.O_X[i] = (shape?.x ?? e.pos.x) - o.x;
-      out.O_Z[i] = (shape?.z ?? e.pos.z) - o.z;
+      const body = e.physicsBody;
+      out.O_X[i] = (s ? s.x : e.pos.x) - o.x;
+      out.O_Z[i] = (s ? s.z : e.pos.z) - o.z;
       out.O_Y[i] = heightOf(e);
       out.O_VX[i] = e.vel?.x || 0;
       out.O_VZ[i] = e.vel?.z || 0;
       // The native body's radius where it has one: the table's one radius for every reader (row 106).
-      const body = e.physicsBody && typeof e.physicsBody === 'object' ? e.physicsBody : null;
-      const bodyR = body && Number.isFinite(body.radius) && body.radius > 0 ? body.radius : null;
-      out.O_R[i] = shape?.r ?? bodyR ?? e.radius ?? 6;
+      out.O_R[i] = s ? s.r : body && Number.isFinite(body.radius) && body.radius > 0 ? body.radius : e.radius ?? 6;
       // Only stone and Foundry steel stop a light body's beam (row 115); JavaScript decides, Blood reads.
-      out.O_BEAM[i] = (e.type === 'asteroid' || !!e.data?.foundryHallBox)
-        && physicsBodyMaterial(e) !== 'sensor' && physicsBodyMaterial(e) !== 'massline_sensor' ? 1 : 0;
-      out.O_HX[i] = shape?.hx || 0;
-      out.O_HZ[i] = shape?.hz || 0;
-      out.O_COS[i] = shape?.cos ?? 1;
-      out.O_SIN[i] = shape?.sin ?? 0;
-      out.O_INVM[i] = fixed ? 0 : 1 / mass;
+      let beam = 0;
+      if (e.type === 'asteroid' || e.data?.foundryHallBox) {
+        const material = physicsBodyMaterial(e);
+        beam = material === 'sensor' || material === 'massline_sensor' ? 0 : 1;
+      }
+      out.O_BEAM[i] = beam;
+      out.O_HX[i] = s ? s.hx : 0;
+      out.O_HZ[i] = s ? s.hz : 0;
+      out.O_COS[i] = s ? s.cos : 1;
+      out.O_SIN[i] = s ? s.sin : 0;
+      out.O_INVM[i] = invMass;
       out.O_KIND[i] = kind;
       out.O_TEAM[i] = e.team || 0;
-      // An ally the pilot brushed against is still flying itself: only out of control, or on his line, is it his ball.
-      const owned = playerOwnsBody(state, e) && (e === player || !friendlyShip(e, player.team)
-        || state.player?.tether?.targetId === e.id || isTumbling(state, e));
-      out.O_CREDIT[i] = owned ? 1 : 0;
-      // Cruising through a crowd only shoves it aside; the ram is a hull boosting or fitted for it, as it is for pay.
-      const cruising = e === player && !owned;
-      // Nor does an enemy ship under its own power run down the swarm it flies with; one the pilot threw does.
-      out.O_RAM[i] = cruising || (!owned && enemyShip(e, player.team)) ? 0 : 1;
-      // A cruising pilot still pops what is brittle (the Brood), unpaid; no hull is low enough to count.
-      out.O_PLOUGH[i] = cruising ? LIGHT_LAW.ploughPlayer : ploughSpeed(e, owned, state.playerId, player.team);
-      out.O_PLOUGHHULL[i] = cruising ? 0 : LIGHT_LAW.ploughHull;
-      // Only the first row of a split wall carries these, so the entity is counted and spent once.
-      const remain = e.type === 'payload' && !shape?.afterFirst ? e.data?.broodRemain : null;
+      out.O_CREDIT[i] = credit;
+      out.O_RAM[i] = ram;
+      out.O_PLOUGH[i] = plough;
+      out.O_PLOUGHHULL[i] = ploughHull;
+      const remain = first && e.type === 'payload' ? e.data?.broodRemain : null;
       out.O_SALVAGE[i] = remain ? e.id : 0;
       // Set only while it is one of ours to spend; the table pins the first body it flies into.
       out.O_GLUE[i] = remain?.glueS > 0 ? remain.glueS : 0;
       list.push(e);
+    };
+    const add = (e, kind) => {
+      // An ally the pilot brushed against is still flying itself: only out of control, or on his line, is it his ball.
+      const owned = playerOwnsBody(state, e) && (e === player || !friendlyShip(e, player.team)
+        || state.player?.tether?.targetId === e.id || isTumbling(state, e));
+      // Cruising through a crowd only shoves it aside; the ram is a hull boosting or fitted for it, as it is for pay.
+      const cruising = e === player && !owned;
+      // Nor does an enemy ship under its own power run down the swarm it flies with; one the pilot threw does.
+      const ram = cruising || (!owned && enemyShip(e, player.team)) ? 0 : 1;
+      // A cruising pilot still pops what is brittle (the Brood), unpaid; no hull is low enough to count.
+      put(e, kind, 1 / (Number(e.mass) > 0 ? e.mass : 1), null, true, owned ? 1 : 0, ram,
+        cruising ? LIGHT_LAW.ploughPlayer : ploughSpeed(e, owned, state.playerId, player.team), cruising ? 0 : LIGHT_LAW.ploughHull);
     };
     // A body whose native replacement failed this life is not written at all: no ghost cover (row 117).
     const near = (e) => e && e !== signature && e.alive !== false && e.collides !== false && e.pos
       && physicsBodyNativeReady(e)
       && Math.abs(e.pos.x - signature.pos.x) < WINDOW && Math.abs(e.pos.z - signature.pos.z) < WINDOW;
     // Index 0 is the pilot's mark: the hull, or the hot lure the swarm has been fooled by.
-    add(signature, 1, false);
-    if (signature !== player && player?.pos) add(player, 1, false);
+    add(signature, 1);
+    if (signature !== player && player?.pos) add(player, 1);
     for (const e of indexedShipLikeScan(state)) {
-      if (e !== player && (e?.type === 'ship' || e?.type === 'drone') && near(e)) add(e, 2, false);
+      if (e !== player && (e?.type === 'ship' || e?.type === 'drone') && near(e)) add(e, 2);
     }
-    // A fixed wall enters as one row per solid primitive (a doorway stays open); everything else as one disc.
+    // A fixed wall enters as one row per solid primitive (a doorway stays open); everything else as one disc. No lane
+    // holds the pilot or a ship, so of add()'s questions only "is it his" is open, asked once for the whole wall.
     const addFixed = (e) => {
-      const shapes = wallShapes(e);
-      if (!shapes.length) { add(e, 4, true); return; }
-      shapes.forEach((shape, n) => add(e, 4, true, { ...shape, afterFirst: n > 0 }));
+      const owned = playerOwnsBody(state, e);
+      const plough = ploughSpeed(e, owned, state.playerId, player.team);
+      const shapes = wallShapes(e), credit = owned ? 1 : 0;
+      if (!shapes.length) put(e, 4, 0, null, true, credit, 1, plough, LIGHT_LAW.ploughHull);
+      for (let n = 0; n < shapes.length; n++) put(e, 4, 0, shapes[n], n === 0, credit, 1, plough, LIGHT_LAW.ploughHull);
     };
     for (const [bucket, type] of LANES) {
       for (const e of indexedTypeScan(state, bucket)) {
         if (e?.type !== type || !near(e)) continue;
         const fixed = type === 'station' || !isDynamicPhysicsBodyEntity(e);
-        if (fixed) addFixed(e); else add(e, 3, false);
+        if (fixed) addFixed(e); else add(e, 3);
       }
     }
     // The room's loose props (billet, crate, core) have no index lane of their own.
@@ -624,7 +642,7 @@ export const battle = {
       // A billet on the crane hangs over the fight and touches nothing on the floor.
       if (e.data?.craneHeld || !near(e)) continue;
       const fixed = !isDynamicPhysicsBodyEntity(e);
-      if (fixed) addFixed(e); else add(e, 3, false);
+      if (fixed) addFixed(e); else add(e, 3);
     }
     h[L.H_ON] = list.length;
   },
