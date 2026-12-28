@@ -46,7 +46,8 @@ import {
   SWARM_DEFAULT_HULL_ID,
 } from '../crucibleLaunch.js';
 import { hullPosterUrl } from '../hullPosters.js';
-import { SWARM_ARENA_ART, swarmArenaArtUrl } from '../swarmArenaArt.js';
+import { arenaPosterLayers, swarmArenaArtUrl } from '../swarmArenaArt.js';
+import { setDoorThumbnail } from '../swarmDoorThumbnails.js';
 import {
   SWARM_STAKES,
   normalizeSwarmStake,
@@ -304,7 +305,7 @@ function choiceTile(label, className, artSrc, iconName) {
     if (markup && typeof art.insertAdjacentHTML === 'function') art.insertAdjacentHTML('beforeend', markup);
   } else if (artSrc) {
     const img = el('img');
-    img.src = artSrc;
+    setDoorThumbnail(img, artSrc);
     img.alt = '';
     if (typeof img.setAttribute === 'function') img.setAttribute('aria-hidden', 'true');
     pin(img, { width: 'calc(48px * var(--k-s, 1))', height: 'calc(48px * var(--k-s, 1))', 'object-fit': 'contain' });
@@ -889,6 +890,7 @@ export const crucibleScreen = {
     // r2: the arena row is an Orbit Carousel — Left/Right orbit through the three rooms (wrapping),
     // and each change cross-fades the key art plus its caption with a ~300ms settle.
     let paintHero = () => {};
+    let preparePoster = () => {};
     if (typeof document !== 'undefined' && typeof document.createElementNS === 'function') {
       const hero = el('div', 'orr-door-hero');
       hero.setAttribute('aria-hidden', 'true');
@@ -900,20 +902,17 @@ export const crucibleScreen = {
       heroWords.append(heroName, heroLine);
       hero.appendChild(heroWords);
       rootEl.appendChild(hero);
-      // Every room's art loads with the door, so orbiting never cross-fades to an empty frame.
-      if (typeof Image === 'function') {
-        for (const key of Object.keys(SWARM_ARENA_ART)) {
-          const preload = new Image();
-          preload.decoding = 'async';
-          preload.src = swarmArenaArtUrl(key);
-        }
-      }
-      let front = 0;
+      const posters = this._arenaPosters = arenaPosterLayers(layers);
+      const posterUrl = id => swarmArenaArtUrl(id)
+        || kitUrl((MODE_TILE[ruleset] || MODE_TILE.swarm).replace(/\.png$/, '@2x.png'));
+      preparePoster = () => posters.show(posterUrl(arenaId));
       let shown = null;
       let heroTurn = 0;
       paintHero = (id, name, line) => {
-        const src = swarmArenaArtUrl(id)
-          || kitUrl((MODE_TILE[ruleset] || MODE_TILE.swarm).replace(/\.png$/, '@2x.png'));
+        const src = posterUrl(id);
+        // The screen is often pre-mounted off-screen. Focus or hover on More
+        // starts its first decode. The ordinary Play door never needs it.
+        if (door._embarkSpecActive && door._doorView === 'more') posters.show(src);
         const reduce = document.documentElement
           && document.documentElement.classList.contains('sf-reduce-motion');
         if (shown === src) {
@@ -922,19 +921,15 @@ export const crucibleScreen = {
           return;
         }
         shown = src;
-        const next = layers[1 - front];
-        next.src = src;
-        next.classList.add('is-on');
-        layers[front].classList.remove('is-on');
-        front = 1 - front;
         // The caption dips and returns on the new words inside the art's settle; reduced motion
         // swaps the words with no dip. A fast orbit never lands a stale caption (turn token).
-        if (reduce) {
+        const turn = ++heroTurn;
+        if (reduce || door._doorView !== 'more') {
+          heroWords.classList.remove('is-turning');
           heroName.textContent = name || '';
           heroLine.textContent = line || '';
           return;
         }
-        const turn = ++heroTurn;
         heroWords.classList.add('is-turning');
         setTimeout(() => {
           if (turn !== heroTurn) return;
@@ -2679,6 +2674,7 @@ export const crucibleScreen = {
         ],
         onPlay: () => playSwarm(),
         onPractice: () => playSwarm(true),
+        onMoreIntent: preparePoster,
         onMore: () => { cue('open'); door._showMore?.(); },
         onBack: () => { cue('close'); ctx.bus.emit('ui:popScreen', {}); },
         resume: resumeOffer(),
@@ -2725,6 +2721,7 @@ export const crucibleScreen = {
           front.focus(repair);
         };
         this._showMore = () => {
+          preparePoster();
           setView('more');
           preparation.show(0);
           preparation.focus();
@@ -2815,6 +2812,7 @@ export const crucibleScreen = {
     // chosen tile (the tiles keep their art, their words, aria-pressed and their handlers).
     if (!preparation) this._stations = [modes, hulls, arenas].map((row) => createStationRow({ row }));
     this._regions = { title, stage, foot, enter };
+    if (!this._front) preparePoster();
     // The manager owns readiness for both the authored bay and the fallback stage.
     if (this._front) this._front.focus();
     else if (preparation) preparation.focus();
@@ -2842,6 +2840,7 @@ export const crucibleScreen = {
   },
 
   onShow() {
+    clearTimeout(this._pictureRelease);
     this._embarkSpecActive = true;
     this._refreshDaily?.(false);
     this._cabinetDoc?.addEventListener?.('visibilitychange', this._dailyVisibility);
@@ -2872,6 +2871,13 @@ export const crucibleScreen = {
   onHide() {
     this._embarkSpecActive = false;
     this._front?.setActive?.(false);
+    // Keep the outgoing frame and launch photograph through the fade. The
+    // manager caches this screen through flight, so let go of its big images.
+    clearTimeout(this._pictureRelease);
+    this._pictureRelease = setTimeout(() => {
+      this._front?.releasePictures();
+      this._arenaPosters?.release();
+    }, 500);
     this._wall?.dispose();
     this._wall = null;
     this._cabinetAttract?.stop();
@@ -2881,6 +2887,9 @@ export const crucibleScreen = {
 
   dispose() {
     this._embarkSpecActive = false;
+    clearTimeout(this._pictureRelease);
+    this._arenaPosters?.release();
+    this._arenaPosters = null;
     this._wall?.dispose();
     this._wall = null;
     this._armEmbarkSpec = null;

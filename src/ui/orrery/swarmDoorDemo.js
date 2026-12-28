@@ -33,8 +33,7 @@ function pose(track, t) {
   return [lerp(a[1], b[1], k), lerp(a[2], b[2], k), lerp(a[3], b[3], k)];
 }
 
-const pictures = new Map();
-function picture(doc, hull, gun) {
+function picture(pictures, doc, hull, gun) {
   const url = swarmHullPoster(hull, gun, 'top');
   let img = pictures.get(url);
   if (!img) {
@@ -125,7 +124,7 @@ export function doorSounds(move) {
   return rows.sort((a, b) => a[0] - b[0]);
 }
 
-function hangMove(yard, hull, move, gun) {
+function hangMove(yard, hull, move, gun, pictures) {
   const doc = yard.ownerDocument;
   const canvas = doc.createElement('canvas');
   canvas.className = 'sf-play-ship__move';
@@ -136,7 +135,7 @@ function hangMove(yard, hull, move, gun) {
   try { ctx = canvas.getContext('2d'); } catch { /* the poster stands */ }
   const hero = yard.querySelector('.sf-play-ship__hero');
   const flash = doc.documentElement.classList.contains('sf-reduce-flash') ? .3 : 1;
-  const images = [picture(doc, hull, gun), picture(doc, 'ship_wasp')];
+  const images = [picture(pictures, doc, hull, gun), picture(pictures, doc, 'ship_wasp')];
   const impacts = contacts(move);
   const side = move.side || 1; // which way the pack comes from
   let scale = 0, at = null, sprites = {};
@@ -374,6 +373,7 @@ function hangMove(yard, hull, move, gun) {
 
 export function createDoorDemo(yard) {
   const doc = yard.ownerDocument;
+  const pictures = new Map();
   let active = false, id, gun, off, scene;
   function stop() {
     off?.();
@@ -385,14 +385,14 @@ export function createDoorDemo(yard) {
     stop();
     const move = DOOR_MOVES[id];
     if (!active || !move || doc.hidden || reducedMotion()) return;
-    picture(doc, id, gun); picture(doc, 'ship_wasp');
+    picture(pictures, doc, id, gun); picture(pictures, doc, 'ship_wasp');
     let elapsed = 0, heard = 0;
     const sounds = doorSounds(move);
     off = onUiAnimation((_, dt) => {
       if (reducedMotion() || doc.hidden) { stop(); return false; }
       elapsed += dt;
       if (elapsed < REST) return;
-      scene ??= hangMove(yard, id, move, gun);
+      scene ??= hangMove(yard, id, move, gun, pictures);
       scene.draw(elapsed - REST);
       // Under the door music, and quieter each time round, so it never nags whoever is reading the hulls.
       const loop = Math.floor((elapsed - REST) / (MOVE + STAND)), phase = (elapsed - REST) % (MOVE + STAND);
@@ -420,9 +420,10 @@ export function createDoorDemo(yard) {
     },
     freeze(seconds) {
       stop();
-      scene = hangMove(yard, id, DOOR_MOVES[id], gun);
+      scene = hangMove(yard, id, DOOR_MOVES[id], gun, pictures);
       scene.draw(seconds);
     },
-    dispose() { active = false; doc.removeEventListener?.('visibilitychange', restart); stop(); },
+    releasePictures() { if (!active) pictures.clear(); },
+    dispose() { active = false; doc.removeEventListener?.('visibilitychange', restart); stop(); pictures.clear(); },
   };
 }

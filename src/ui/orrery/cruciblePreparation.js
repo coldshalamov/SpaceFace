@@ -11,6 +11,7 @@ import { applyWeaponsColdLoadout } from '../../systems/survivalMutators.js';
 import { buildSlotList } from '../../data/rigShelves.js';
 import { hullPosterUrl } from '../hullPosters.js';
 import { swarmHullPoster } from '../swarmHullPoster.js';
+import { setDoorThumbnail } from '../swarmDoorThumbnails.js';
 import { equipmentSvg } from './equipmentGlyphs.js';
 import { itemThumbElement } from '../icons/itemThumbnails.js';
 import { BUILD_SIGILS, STAKE_MARKS, sigilSvg } from './buildSigils.js';
@@ -447,7 +448,7 @@ function createSwarmShipStage({ doc, spec } = {}) {
     b.setAttribute('aria-pressed', 'false');
     const picture = make('img');
     picture.alt = '';
-    picture.src = starter.art || hullPosterUrl(starter.shipId, 'hero');
+    setDoorThumbnail(picture, starter.art || hullPosterUrl(starter.shipId, 'hero'));
     b.append(picture, make('span', 'k-word__label', starter.name));
     b.addEventListener('click', () => {
       if (spec.chosen && spec.chosen() === starter.starterId) { spec.rechoose?.(starter.starterId); return; }
@@ -489,8 +490,11 @@ function createSwarmShipStage({ doc, spec } = {}) {
     for (const b of buttons) {
       const selected = b.dataset.starterId === chosen.starterId;
       b.setAttribute('aria-pressed', String(selected));
-      const thumbnail = selected && b.firstElementChild;
-      if (thumbnail && src && thumbnail.src !== src) thumbnail.src = src;
+      const thumbnail = b.firstElementChild;
+      if (thumbnail && (selected || thumbnail.dataset.parked)) {
+        setDoorThumbnail(thumbnail, selected ? src : thumbnail.dataset.parked);
+        delete thumbnail.dataset.parked;
+      }
     }
     const liveSheet = typeof spec.sheetFor === 'function' ? spec.sheetFor(chosen.starterId) : chosen.sheet;
     // TRAITS-UI-1 continue #2: the rack compares hulls, so every offered sheet is read at the
@@ -528,6 +532,18 @@ function createSwarmShipStage({ doc, spec } = {}) {
     update,
     paintExotic,
     setActive: demo.setActive,
+    releasePictures() {
+      demo.releasePictures();
+      // The cached door refreshes the profile and repaints this poster on entry.
+      poster.removeAttribute('src');
+      for (const button of buttons) {
+        const img = button.firstElementChild;
+        if (img?.src && !img.srcset) { // large one-gun photograph
+          img.dataset.parked = img.src;
+          img.removeAttribute('src');
+        }
+      }
+    },
     freezeDemo: demo.freeze,
     chosenButton() { return buttons.find((b) => b.getAttribute('aria-pressed') === 'true') || buttons[0] || null; },
     dispose() {
@@ -555,7 +571,7 @@ function createSwarmShipStage({ doc, spec } = {}) {
  */
 export function createSwarmPlayFront({
   root, picks = [], pitch = '', onPlay = () => {}, onPractice = null, onMore = () => {}, onBack = () => {},
-  resume = null, ship = null, first = () => false, onChooseShip = null,
+  resume = null, ship = null, first = () => false, onChooseShip = null, onMoreIntent = null,
 } = {}) {
   const doc = root?.ownerDocument;
   if (!doc?.createElementNS || !root.querySelector) return null;
@@ -662,6 +678,10 @@ export function createSwarmPlayFront({
   const more = make('button', 'sf-play__quiet sf-play__more');
   more.appendChild(make('span', 'sf-play__quiet-word', 'More'));
   more.setAttribute('aria-label', 'More: Foundry Block, Daily, challenges, seeds and records');
+  if (onMoreIntent) {
+    more.addEventListener('pointerenter', onMoreIntent);
+    more.addEventListener('focus', onMoreIntent);
+  }
   more.addEventListener('click', () => onMore());
   alt.appendChild(more);
   const afterFirstRun = [list, more];
@@ -840,6 +860,7 @@ export function createSwarmPlayFront({
       (target || go).focus?.({ preventScroll: !target });
     },
     freezeDemo(seconds) { shipStage?.freezeDemo(seconds); },
+    releasePictures() { shipStage?.releasePictures(); },
     setLaunching(value) { shipStage?.setActive(active && !rig && !value); },
     get rigOpen() { return !!rig; },
     closeRig,
