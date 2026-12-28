@@ -791,7 +791,9 @@ export const save = {
       }
       const [key, read, phase] = row;
       const before = timings ? workNowMs() : 0;
-      data[key] = read();
+      const value = read();
+      // An absent section has no key, here as in the written file.
+      if (value !== undefined) data[key] = value;
       if (timings) timings.push({ key, ms: workNowMs() - before });
       if (phases && phase) phases.push(...[].concat(phase));
     }

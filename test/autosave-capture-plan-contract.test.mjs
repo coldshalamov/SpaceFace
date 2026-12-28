@@ -54,7 +54,7 @@ function fixture() {
 
 test('production Counterweight adapter keeps the complete canonical autosave capture', () => {
   const f = fixture();
-  const canonicalKeys = f.owner._saveCapturePlan().map(([key]) => key);
+  const canonicalKeys = f.owner._saveCapturePlan().map(([key]) => key).filter((key) => key !== 'lightPacks'); // absent without a pack
   const dispose = installCounterweightCircuitSaveAdapter(f.owner, null);
   try {
     assert.equal(Array.isArray(f.owner._saveCapturePlan()), true);
