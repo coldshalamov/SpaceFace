@@ -159,6 +159,11 @@ export function castProjectileBall(R, collider, x, y, z, dx, dz, radius, out, dy
   }
   cast.start.x = x; cast.start.y = y; cast.start.z = z;
   cast.delta.x = dx; cast.delta.y = dy; cast.delta.z = dz;
+  // A cast that goes nowhere never reports a hit, even from inside: ask whether the ball touches instead.
+  if (dx === 0 && dy === 0 && dz === 0) {
+    out.t = out.nx = out.ny = out.nz = 0;
+    return collider.colliderSet.raw.coIntersectsShape(collider.handle, cast.ball, cast.start, cast.identity);
+  }
   const hit = collider.colliderSet.raw.coCastShape(collider.handle, cast.still, cast.ball,
     cast.start, cast.identity, cast.delta, 0, 1, true);
   if (!hit) return false;
