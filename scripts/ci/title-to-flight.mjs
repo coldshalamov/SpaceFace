@@ -12,6 +12,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 import { loadPlaywright } from '../lib/load-playwright.mjs';
+import { readTitleFlight, takeFirstSwarmPerk } from '../lib/titleRoute.mjs';
 import { consumePageConditionValue, installCspSafePlaywrightPolling, installFrameKeepalive } from '../lib/playwrightCspPolling.mjs';
 // The server that answers the save route as the launchers do. A bare static server does not: the title
 // then cannot list saves, and Adventure asks which campaign instead of opening the ship picker.
@@ -77,40 +78,59 @@ const MODES = {
   },
 };
 
-function readFlight(swarm) {
-  const failure = document.querySelector('#boot-overlay:not(.hidden) [data-startup-failure="true"]');
-  if (failure) return { failed: failure.getAttribute('data-startup-diagnostic') || failure.textContent.trim().slice(0, 300) };
-  const state = window.SF?.state;
-  const player = state?.entities?.get(state.playerId);
-  if (state?.mode !== 'flight' || !player?.alive || !(player.hull > 0)) return false;
-  if (document.getElementById('screens')?.getAttribute('aria-hidden') !== 'true') return false;
-  const veil = document.getElementById('boot-overlay');
-  if (veil && !veil.classList.contains('hidden') && getComputedStyle(veil).display !== 'none') return false;
-  // Swarm is combat: a live round with somebody else's ship in it.
-  if (swarm && !(state.run?.ruleset === 'swarm' && state.run.phase === 'active'
-    && [...state.entities.values()].some((e) => e !== player && e.alive && e.type === 'ship'))) return false;
-  return { simTime: state.simTime, x: player.pos.x, z: player.pos.z };
-}
-
 async function fly(page, mode) {
   const swarm = mode === 'swarm';
-  const wait = (predicate, argument) => page.waitForFunction(predicate, argument, { timeout: SLOW })
-    .then(consumePageConditionValue);
-  const reached = await page.waitForFunction(readFlight, swarm, { timeout: 2 * SLOW }).then(consumePageConditionValue);
-  assert.ok(!reached.failed, `startup failed: ${reached.failed}`);
-  // The world runs, and W moves the ship.
-  await wait((from) => window.SF.state.simTime > from + 1, reached.simTime);
-  await page.keyboard.down('KeyW');
-  try {
-    await wait((from) => {
-      const state = window.SF.state;
-      const pos = state.entities.get(state.playerId)?.pos;
-      return Math.max(state.input?.moveZ || 0, state.input?.throttle || 0) > 0.05
-        && !!pos && Math.hypot(pos.x - from.x, pos.z - from.z) > 1;
-    }, reached);
-  } finally {
-    await page.keyboard.up('KeyW');
+  async function wait(from, moving = false, deadline = Date.now() + (from ? SLOW : 2 * SLOW)) {
+    let backing = false;
+    for (;;) {
+      const timeout = deadline - Date.now();
+      assert.ok(timeout > 0, 'flight wait expired during the first Swarm draft');
+      const key = backing ? 'KeyS' : 'KeyW';
+      if (moving) await page.keyboard.down(key);
+      let result;
+      try {
+        const proof = swarm && moving
+          ? page.waitForFunction((code) => {
+            const held = window.__sfTitleKey;
+            return held?.code === code && !held.released && held.result;
+          }, key, { timeout })
+          : page.waitForFunction(readTitleFlight, { swarm, from, moving, backing }, { timeout });
+        result = await proof.then(consumePageConditionValue);
+        assert.ok(!result.failed, `flight check failed: ${result.failed}`);
+      } catch (error) {
+        // Collect the actual held command before finally releasing the key.
+        const flight = await page.evaluate(() => {
+          const s = window.SF?.state;
+          const pilot = s?.entities?.get(s.playerId);
+          return { tick: s?.tick, time: s?.simTime, wave: s?.run?.wave, phase: s?.run?.phase,
+            screensHidden: document.getElementById('screens')?.getAttribute('aria-hidden'),
+            ships: [...(s?.entities?.values() ?? [])].filter(e => e !== pilot && e.alive && e.type === 'ship').length,
+            hull: pilot?.hull, x: pilot?.pos?.x, z: pilot?.pos?.z, moveZ: s?.input?.moveZ,
+            throttle: s?.input?.throttle, pitch: s?.input?.pitchIntent, held: window.__sfTitleKey };
+        }).catch(() => null);
+        const stage = backing ? 'reversing clear' : moving ? 'W movement' : from ? 'simulation advance' : 'uncovered flight';
+        console.error(`  waiting for ${stage}: ${JSON.stringify({ from, flight })}`);
+        throw error;
+      } finally {
+        if (moving) await page.keyboard.up(key);
+      }
+      if (result.backAway || result.stop) {
+        backing = !!result.backAway;
+        from = result;
+        continue;
+      }
+      if (!result.pick) return result;
+      backing = false;
+      await takeFirstSwarmPerk(page, deadline);
+      // The modal owns the keys. Resume from an uncovered ship before pressing W again.
+      if (moving) from = await wait(null, false, deadline);
+    }
   }
+  const reached = await wait();
+  // Start flying Swarm immediately. Its held-key witness also requires a
+  // full simulation second in open combat, starting at the actual keydown.
+  const advanced = swarm ? reached : await wait(reached);
+  await wait(advanced, true);
 }
 
 // three may be told not to report shader failures (shaderLinkReporter.js), and a shader that failed to
@@ -258,6 +278,7 @@ try {
       await installFrameKeepalive(page);
       await page.addInitScript(() => { try { sessionStorage.setItem('sf.cinematicSeen', '1'); } catch (_) {} });
       await page.addInitScript(watchWebGl);
+      if (mode === 'swarm') await page.addInitScript(readTitleFlight, { swarm: true, watchKeys: true });
       await page.goto(server.baseUrl, { waitUntil: 'domcontentloaded', timeout: SLOW });
       await page.waitForFunction(() => !!(window.SF?.state && window.SF?.ctx), null, { timeout: SLOW });
       // A door that reloads hands in its shader verdicts first: the page forgets them.

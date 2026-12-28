@@ -7,6 +7,107 @@
  *  DOM with their own click handlers, so tooling reaches them through the same button. */
 const LAB_ACTIONS = new Set(['swarmSetup', 'crucible', 'archive', 'circuits', 'sandbox']);
 
+// Executed in the browser by the keyboard route. Keep this function self-contained.
+export function readTitleFlight({ swarm, from, moving, backing, watchKeys, held }) {
+  // The worker can fly an entire round between two Playwright calls. Start at
+  // the real key edge (not the last poll) and retain the first qualifying frame
+  // while that key is still down. Only observe the game, never drive its clock.
+  if (watchKeys) {
+    window.addEventListener('keydown', (event) => {
+      if (event.repeat || !['KeyW', 'KeyS'].includes(event.code)) return;
+      const reverse = event.code === 'KeyS';
+      const stop = window.__sfTitleKey?.result?.stop;
+      const key = window.__sfTitleKey = { code: event.code, result: false };
+      function sample() {
+        if (window.__sfTitleKey !== key || key.released) return;
+        if (!key.start) {
+          const pose = readTitleFlight({ swarm });
+          if (pose?.pick || pose?.failed) key.result = pose;
+          else if (pose) key.start = { ...pose, stop };
+        } else {
+          key.result = readTitleFlight({ swarm, from: key.start, moving: true, backing: reverse, held: key });
+        }
+        if (!key.result) window.requestAnimationFrame(sample);
+      }
+      sample();
+    }, true);
+    window.addEventListener('keyup', (event) => {
+      const held = window.__sfTitleKey;
+      if (held?.code === event.code) held.released = true;
+    }, true);
+    return;
+  }
+  const failure = document.querySelector('#boot-overlay:not(.hidden) [data-startup-failure="true"]');
+  if (failure) return { failed: failure.getAttribute('data-startup-diagnostic') || failure.textContent.trim().slice(0, 300) };
+  const state = window.SF?.state;
+  if (swarm && state?.run?.ruleset === 'swarm' && state.run.phase === 'ended') {
+    return { failed: `Swarm ended before flight proof in wave ${state.run.wave} at ${state.simTime}s` };
+  }
+  // Round one can end between any two observations on a slow runner. Taking the
+  // first perk launches round two. A stamped hand is waiting for its receipt.
+  if (swarm && state?.run?.ruleset === 'swarm' && state.run.wave === 1 && state.run.phase === 'draft') {
+    const hand = document.querySelector('#screens [data-screen="pilotCards"]');
+    if (hand?.getClientRects().length && getComputedStyle(hand).visibility === 'visible') {
+      if (hand.querySelector('[data-chosen]')) return false;
+      return { pick: true };
+    }
+  }
+  const player = state?.entities?.get(state.playerId);
+  if (state?.mode !== 'flight' || !player?.alive || !(player.hull > 0)) return false;
+  if (document.getElementById('screens')?.getAttribute('aria-hidden') !== 'true') return false;
+  const veil = document.getElementById('boot-overlay');
+  if (veil && !veil.classList.contains('hidden') && getComputedStyle(veil).display !== 'none') return false;
+  // Swarm is combat: a live round with somebody else's ship in it.
+  if (swarm && !(state.run?.ruleset === 'swarm' && state.run.phase === 'active'
+    && [...state.entities.values()].some((e) => e !== player && e.alive && e.type === 'ship'))) return false;
+  const { x, z } = player.pos;
+  const simTime = state.simTime;
+  if (!moving) return !from || simTime > from.simTime + 1 ? { simTime, x, z, rot: player.rot } : false;
+  const dz = state.input?.moveZ || 0;
+  const throttle = state.input?.throttle || 0;
+  // Chase maps W to pitch down and starts cruise, leaving moveZ at zero.
+  const pitch = state.input?.pitchIntent;
+  const chase = Number.isFinite(pitch);
+  const commanded = backing ? Math.min(dz, throttle) < -0.05
+    : chase ? pitch < -0.05 : Math.max(dz, throttle) > 0.05;
+  if (!commanded || state.input?.blocked || (state.input?.autoFire && !state.input.manualFlightInput)) {
+    // Do not bank coasting or assisted motion while the key is still in transit.
+    if (held) held.start = { simTime, x, z, rot: player.rot, stop: from.stop };
+    return false;
+  }
+  const distance = Math.hypot(x - from.x, z - from.z);
+  if (backing) {
+    return distance > 32 ? { simTime, x, z, stop: { x: from.x, z: from.z, distance } } : false;
+  }
+  if (swarm && !from.stop && simTime <= from.simTime + 1) return false;
+  // A held W can reach the gatehouse wall while a slow browser presents the
+  // first perk. Reverse once, then require W to actually drive back toward
+  // the stop. A key alone, a stationary ship or residual reverse drift fails.
+  if (from.stop) {
+    // S can remain held well past the first clear frame. Require the actual
+    // W leg to close on the wall, measured from that leg's own starting pose.
+    const atPress = Math.hypot(from.x - from.stop.x, from.z - from.stop.z);
+    return Math.hypot(x - from.stop.x, z - from.stop.z) < atPress - 1;
+  }
+  const forward = (x - from.x) * Math.cos(from.rot) + (z - from.z) * Math.sin(from.rot);
+  if (swarm ? forward > 1 : distance > 1) return true;
+  if (swarm && !chase && distance <= 1 && simTime > from.simTime + 2 && dz > 0.05) {
+    return { backAway: true, simTime, x, z };
+  }
+  return false;
+}
+
+// The first Swarm break has no Later button. Only click a live hand, never its
+// stamped receipt or a card illustration elsewhere on the screen.
+export async function takeFirstSwarmPerk(page, deadline) {
+  const hand = page.locator('#screens [data-screen="pilotCards"]:visible');
+  const card = hand.locator('button.pc__card[data-index="0"]:not([data-chosen])');
+  if (!await card.count()) throw new Error('pilotCards opened without a first perk');
+  const timeout = deadline - Date.now();
+  if (timeout <= 0) throw new Error('Flight wait expired during the first Swarm draft');
+  await card.click({ timeout });
+}
+
 /** Press a title action by its data-action hook. A hidden lab verb is pressed through its own handler. */
 export async function pressTitleAction(page, action, { timeout = 60000 } = {}) {
   const sel = `[data-screen="mainMenu"] [data-action="${action}"]`;
