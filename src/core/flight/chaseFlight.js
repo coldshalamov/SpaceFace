@@ -1,4 +1,4 @@
-import { clampNumber, damp, finite } from '../math.js';
+import { clampNumber, damp, finite, smoothstep } from '../math.js';
 import { resolveCraftProportions } from '../craftProportions.js';
 import { arenaFloorLawFor } from '../../data/arenaFloorLaw.js';
 import { isPlayerSaucer } from '../../data/saucer.js';
@@ -14,7 +14,9 @@ export function isChaseFlight(state) {
   return !isPlayerSaucer(state.entities?.get?.(state.playerId));
 }
 
-const OPEN_SKY = Object.freeze({ floorY: -45, ceilingY: 45 });
+// Keep the belly clear of the non-colliding freight traffic below Helios.
+// The upper lane has room for a longer climb and a dive back through the Line.
+const OPEN_SKY = Object.freeze({ floorY: -72, ceilingY: 144 });
 
 export function chaseBounds(state, entity) {
   const deck = arenaFloorLawFor(state?.run?.arenaId);
@@ -47,14 +49,21 @@ export function stepChaseFlight(entity, state, input, pitchIntent, dt, authority
   // Feed the stick through immediately while the wings catch up. The existing
   // drive kernel still limits yaw with the hull's own torque and turn authority.
   input.turn = turn * (0.65 + 0.35 * Math.max(0, Math.sign(turn) * bank / 0.98));
-  const target = pitch * 0.54 * clampNumber(room / 12, 0, 1);
+  // Roll off only the outward command. Ease back inside the limit even if
+  // the stick stays pinned after a contact. Small deck clearances still
+  // need the full stroke near the Line.
+  const span = pitch > 0 ? ceilingY : -floorY;
+  const cushion = Math.min(36, span * 0.7);
+  const edge = cushion > 0 ? smoothstep(1 - room / cushion) : 1;
+  const target = pitch * 0.54 * (1 - edge);
   entity.pitch = damp(finite(entity.pitch), target, pitch ? 10 : 13, dt);
   if (Math.abs(entity.pitch) < 0.0005) entity.pitch = 0;
   const heading = finite(entity.rot);
   const forward = finite(entity.vel.x) * Math.cos(heading) + finite(entity.vel.z) * Math.sin(heading);
   const climb = Math.sin(entity.pitch) * clampNumber(forward + 36, 36, 116);
-  const recenter = clampNumber(-y * 1.3, -27, 27);
-  const desired = pitch ? climb : recenter;
+  const recenter = clampNumber(-y * 1.3, -54, 54);
+  const push = Math.max(0, cushion * 0.08 - room) * 3;
+  const desired = pitch ? climb - Math.sign(pitch) * push : recenter;
   entity.vel.y = clampNumber(damp(finite(entity.vel.y), desired, 13, dt),
     Math.min(0, floorY - y) * 7, Math.max(0, ceilingY - y) * 7);
   entity._chaseFlight = true;
@@ -78,7 +87,12 @@ export function levelChaseFlight(entity, dt) {
   entity._chaseThrottle = 0;
   entity.pitch = damp(finite(entity.pitch), 0, 12, dt);
   const y = finite(entity.pos.y);
-  entity.vel.y = clampNumber(-y * 8, -66, 66);
+  // Bleed into the overhead return without reversing the whole climb in a
+  // single tick. Keep the last approach monotonic at low simulation rates.
+  const toward = -Math.sign(y);
+  const speed = Math.max(0, toward * finite(entity.vel.y));
+  const distance = Math.abs(y);
+  entity.vel.y = toward * Math.min(distance * 8, damp(speed, Math.min(distance * 8, 108), 20, dt));
   if (Math.abs(y) < 0.025 && Math.abs(entity.pitch) < 0.001) {
     entity.vel.y = entity.pitch = 0;
     entity._chaseFlight = false;

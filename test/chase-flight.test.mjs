@@ -127,10 +127,10 @@ test('chase bounds, level release and overhead return work across simulation rat
     for (let i = 0; i < hz / 2; i++) step(1);
     heights.push(ship.pos.y);
     assert.ok(ship.pos.y > 15 && ship.bank > 0.85);
-    for (let i = 0; i < 3 * hz; i++) step(1);
-    assert.ok(ship.pos.y > 43 && ship.pos.y <= 45 && ship.pitch < 0.01);
+    for (let i = 0; i < 4 * hz; i++) step(1);
+    assert.ok(ship.pos.y > 140 && ship.pos.y < 144 && ship.pitch < 0.01);
     for (let i = 0; i < hz; i++) step(0);
-    assert.ok(ship.pos.y < 25 && ship.bank === 0 && ship.pitch === 0);
+    assert.ok(ship.pos.y < 95 && ship.bank === 0 && ship.pitch === 0);
     for (let i = 0; i < 2 * hz; i++) {
       levelChaseFlight(ship, 1 / hz);
       ship.pos.y += ship.vel.y / hz;
@@ -143,6 +143,39 @@ test('chase bounds, level release and overhead return work across simulation rat
     assert.ok(ship.pos.y >= -17 && ship.pos.y < -16);
   }
   assert.ok(Math.max(...heights) - Math.min(...heights) < 2);
+});
+
+test('a sustained dive crosses the old limit and eases into an inward cushion on both edges', () => {
+  for (const hz of [15, 30, 60, 120]) for (const sign of [-1, 1]) {
+    const { ship, state } = rig();
+    const limit = sign < 0 ? 72 : 144;
+    ship.vel.x = 100;
+    const step = () => {
+      stepChaseFlight(ship, state, { turn: 0, throttle: 0 }, sign, 1 / hz, 1);
+      ship.pos.y += ship.vel.y / hz;
+      assert.ok(ship.pos.y * sign < limit, 'no hard collision required to stop');
+    };
+    for (let i = 0; i < hz; i++) step();
+    assert.ok(ship.pos.y * sign > 45 && ship.vel.y * sign > 45);
+    for (let i = 0; i < 4 * hz; i++) step();
+    assert.ok(ship.pos.y * sign > limit - 4 && Math.abs(ship.vel.y) < 0.1);
+    ship.pos.y = sign * limit;
+    step();
+    assert.ok(ship.vel.y * sign < 0, 'holding outward at the wall gently returns the hull');
+    const y = ship.pos.y;
+    levelChaseFlight(ship, 1 / hz);
+    assert.equal(ship.pos.y, y, 'only physics moves the hull on a camera switch');
+    assert.ok(ship.vel.y * sign < 0 && Math.abs(ship.vel.y) < 90);
+  }
+});
+
+test('authored depth boxes still narrow the chase lane on each side independently', () => {
+  const { ship, state } = rig();
+  state.depthBoxes = [{ at: { x: 0, z: 0 }, halfX: 10, halfZ: 10, floorY: -18, ceilingY: 0 }];
+  assert.deepEqual(chaseBounds(state, ship), { floorY: -18, ceilingY: 0 });
+  stepChaseFlight(ship, state, { turn: 0 }, 1, dt, 1);
+  assert.equal(ship.pitch, 0);
+  assert.equal(ship.vel.y, 0);
 });
 
 test('an empty capacitor cannot start chase cruise', () => {
