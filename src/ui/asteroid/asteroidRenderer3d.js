@@ -64,6 +64,7 @@ import {
   centeredWorksConduitPorts,
   createWorksPartLoader,
   resolveWorksConduitPiece,
+  WorksConduitLayer,
   WORKS_CONDUIT_TEMPLATE_IDS,
   INCLUSION_KIT_ID,
 } from './worksPartLoader.js';
@@ -2946,7 +2947,9 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   const oreRoot = new THREE.Group();        // instanced material inclusions + the MK lock plate
   const gasRoot = new THREE.Group();        // per-cell gas pocket groups
   const siteRoot = new THREE.Group();       // machines
-  const overlayRoot = new THREE.Group();    // merged conduit meshes
+  const overlayRoot = new THREE.Group();    // conduit seats and moving flow dots
+  const conduitSeats = new WorksConduitLayer();
+  overlayRoot.add(conduitSeats);
   const fxRoot = new THREE.Group();         // particles / rings / cursor / scan / crack decal
   scene.add(rockGroup, oreRoot, gasRoot, siteRoot, overlayRoot, fxRoot);
 
@@ -5798,10 +5801,10 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
       releaseScope: (scope) => scope?.dispose?.(),
       prepare: prepareAuthoredOverlay,
       mount(record) {
-        overlayRoot.add(record.seat);
+        conduitSeats.add(record.seat);
       },
       unmount(record) {
-        overlayRoot.remove(record.seat);
+        conduitSeats.remove(record.seat);
       },
       release(source) {
         const group = source?.source || source;

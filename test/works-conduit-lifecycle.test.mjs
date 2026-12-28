@@ -10,7 +10,82 @@ import {
   isolateWorksConduitMaterials,
   worksConduitRegisterSemantics,
 } from '../src/ui/asteroid/asteroidRenderer3d.js';
-import { centeredWorksConduitPorts, createWorksPartLoader } from '../src/ui/asteroid/worksPartLoader.js';
+import { centeredWorksConduitPorts, createWorksPartLoader, WorksConduitLayer } from '../src/ui/asteroid/worksPartLoader.js';
+
+test('fixed conduit seats skip frame transforms across zoom, but follow the board and remounts', async () => {
+  const geometry = new THREE.BoxGeometry();
+  const material = new THREE.MeshStandardMaterial();
+  const blueprint = {
+    primitives: ['lod0', 'lod1'].map((lod, i) => ({
+      geometry, material, matrix: new THREE.Matrix4().makeTranslation(0, i + 1, 0),
+      name: `LOD${i}_flow_mesh`, tags: { lod },
+    })),
+    markers: [],
+  };
+  const loader = createWorksPartLoader({
+    renderer: {},
+    lease: { load: async () => blueprint, release() {}, isActive: () => true },
+  });
+  const id = 'place_works_conduit_lane_corner';
+  const templates = await loader.acquireWorksConduitTemplates([id]);
+  const board = new THREE.Group();
+  const layer = new WorksConduitLayer();
+  const dot = new THREE.Object3D();
+  board.add(layer, dot);
+  board.position.set(2, 4, 7);
+  board.rotation.z = 0.43;
+  const mount = (x) => {
+    const seat = new THREE.Group();
+    seat.position.set(x, -3.3, 0.14);
+    seat.rotation.z = Math.PI / 2;
+    const source = templates.instantiate(id);
+    source.rotation.x = Math.PI / 2;
+    seat.add(source);
+    layer.add(seat);
+    return { seat, source };
+  };
+  const checkPose = ({ seat, source }) => {
+    const base = board.matrixWorld.clone().multiply(layer.matrix).multiply(seat.matrix).multiply(source.matrix);
+    for (const mesh of source.children) {
+      assert.deepEqual(mesh.matrixWorld.elements, base.clone().multiply(mesh.matrix).elements);
+    }
+  };
+  const first = mount(1.1);
+  let visits = 0;
+  const update = first.seat.updateMatrixWorld;
+  first.seat.updateMatrixWorld = function (force) { visits++; update.call(this, force); };
+  board.updateMatrixWorld(true);
+  checkPose(first);
+  loader.setRegister('site');
+  dot.position.x = 5;
+  board.updateMatrixWorld(true);
+  assert.equal(visits, 1, 'the forced scene walk stops before the fixed seat');
+  assert.deepEqual(first.source.children.map(mesh => mesh.visible), [false, true]);
+  assert.deepEqual(dot.matrixWorld.elements, board.matrixWorld.clone().multiply(dot.matrix).elements);
+  board.scale.setScalar(0.7);
+  board.updateMatrixWorld();
+  checkPose(first);
+  assert.equal(visits, 2);
+  // A bounds query can see an interim parent transform even if the next
+  // rendered frame returns to exactly the previous board position.
+  board.position.x = 11;
+  const observed = first.source.children[1].getWorldPosition(new THREE.Vector3());
+  board.position.x = 2;
+  board.updateMatrixWorld(true);
+  checkPose(first);
+  assert.equal(visits, 3);
+  const restored = new THREE.Vector3().setFromMatrixPosition(first.source.children[1].matrixWorld);
+  assert.ok(Math.abs(observed.x - restored.x - 9) < 1e-6);
+  const next = mount(-6.6);
+  layer.remove(first.seat);
+  loader.releaseWorksPart(first.source);
+  board.updateMatrixWorld();
+  checkPose(next);
+  assert.ok(next.seat.matrixWorld.equals(board.matrixWorld.clone().multiply(next.seat.matrix)));
+  loader.releaseWorksPart(next.source);
+  templates.release();
+  loader.dispose();
+});
 
 test('shared conduit mouths meet centered ports and reuse fitted geometry on remount', async () => {
   const cols = 5;

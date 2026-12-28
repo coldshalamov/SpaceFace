@@ -165,6 +165,33 @@ export function extractWorksInclusionKit(blueprint) {
   });
 }
 
+// A topology transaction replaces entire seats. Between mounts only materials and
+// LOD visibility change. Three forces a world update from the scene every frame,
+// including both LODs of every tile. Propagate that walk only when the board moved
+// or a new seat needs positioning. Flow dots remain an independently updated sibling.
+export class WorksConduitLayer extends THREE.Group {
+  constructor() {
+    super();
+    this.seatedWorld = new THREE.Matrix4();
+    this.seatsDirty = false;
+    this.addEventListener('childadded', () => { this.seatsDirty = true; });
+  }
+
+  updateMatrixWorld(force) {
+    super.updateWorldMatrix(false, false, force);
+    if (!this.seatsDirty && this.seatedWorld.equals(this.matrixWorld)) return;
+    this.seatedWorld.copy(this.matrixWorld);
+    this.seatsDirty = false;
+    for (const seat of this.children) seat.updateMatrixWorld(true);
+  }
+
+  updateWorldMatrix(updateParents, updateChildren, force) {
+    super.updateWorldMatrix(updateParents, updateChildren, force);
+    // An explicit world-space query can update just one branch between renders.
+    if (!this.seatedWorld.equals(this.matrixWorld)) this.seatsDirty = true;
+  }
+}
+
 const CONDUIT_KINDS = Object.freeze(['straight', 'corner', 't', 'cross', 'end', 'junction']);
 // Mask direction in the flat Works board. World Y increases as the grid row decreases.
 const CONDUIT_PORTS = [[1, 0, 1], [2, 1, 0], [4, 0, -1], [8, -1, 0]];
