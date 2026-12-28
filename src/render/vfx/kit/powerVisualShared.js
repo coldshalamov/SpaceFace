@@ -81,11 +81,19 @@ export function showFieldContacts(fx, state, packet) {
     const speed = fx.reduced.motion ? 0 : Math.min(280, width * 20 + 38 * Math.log1p(dv));
     const gain = fx.reduced.flash ? recipe.reducedGain : 1;
     const { hot, cool } = recipe;
+    // On real loose metal, contract the existing pair to the turning edge.
+    // Keep the flight lane clear after the strike, especially for a fast
+    // Shove volley. No extra sparks or guessed trajectories on a miss.
+    const metal = !pull && (body.source.data?.collisionTearOff || body.source.data?.fracturePiece === 'seam');
+    const facet = metal && !fx.reduced.motion && Number.isFinite(body.rot)
+      ? Math.cos(body.rot) * uz - Math.sin(body.rot) * ux : 0;
+    const life = metal ? 0.095 : 0.18;
+    const stroke = metal ? Math.min(width, Math.max(1, radius * 0.42)) : width;
     for (let side = -1; side <= 1; side += 2) {
-      const lateral = side * Math.min(width * 0.55, radius * 0.25);
+      const lateral = side * Math.min(stroke * 0.55, radius * 0.25) + facet * radius * 0.42;
       const support = Math.sign(edge) * Math.sqrt(radius * radius - lateral * lateral);
       fx._spark(x + ux * support - uz * lateral, y, z + uz * support + ux * lateral, ux * speed, 0, uz * speed,
-        fx.time, 0.18, width, 0.4, 0, 0.12,
+        fx.time, life, stroke, 0.4, 0, 0.12,
         hot[0] * gain, hot[1] * gain, hot[2] * gain, cool[0], cool[1], cool[2],
         SPARK_SHAPE.STREAK, SPARK_ADD);
     }

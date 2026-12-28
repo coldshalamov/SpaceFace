@@ -4148,6 +4148,21 @@ function hulkPackagedFileForEntity(e) {
   return wholeHulkVisualForEntity(e, wholeShipVisualForEntity)?.file || null;
 }
 
+// A cut on a hull without a dedicated bow/stern pair still sheds the
+// component that broke. Mirrored joints share the same unpowered part.
+const SEAM_PARTS = Object.freeze({
+  light_forward_canopy: WRECK_PART_FILES.place_aftermath_aft_cockpit_section,
+  light_port_spar: WRECK_PART_FILES.place_aftermath_aft_weapon_spar,
+  light_starboard_spar: WRECK_PART_FILES.place_aftermath_aft_weapon_spar,
+  medium_forward_prow: WRECK_PART_FILES.place_aftermath_aft_cockpit_section,
+  medium_port_outrigger: WRECK_PART_FILES.place_aftermath_aft_weapon_spar,
+  medium_starboard_outrigger: WRECK_PART_FILES.place_aftermath_aft_weapon_spar,
+  heavy_prow_cleave: WRECK_PART_FILES.place_aftermath_aft_armor_slab,
+  heavy_port_sponson: WRECK_PART_FILES.place_aftermath_wreck_corvette_turret,
+  heavy_starboard_sponson: WRECK_PART_FILES.place_aftermath_wreck_corvette_turret,
+  heavy_aft_engines: WRECK_PART_FILES.place_aftermath_aft_engine_section,
+});
+
 // Mission evidence has a persistent semantic identity. Runtime entity IDs are reallocated
 // on Continue and must never choose which physical source the player is investigating.
 
@@ -4165,6 +4180,10 @@ export function wreckPackagedFile(e) {
   const hulkFile = hulkPackagedFileForEntity(e);
   if (hulkFile) return hulkFile;
   const data = e && e.data || {};
+  if (data.collisionTearOff || data.hullPlate) return WRECK_PART_FILES.place_aftermath_aft_armor_slab;
+  if (data.fracturePiece === 'seam' && Object.hasOwn(SEAM_PARTS, data.fractureSeamId)) {
+    return SEAM_PARTS[data.fractureSeamId];
+  }
   // The stranded bridge is where the opening rock lands. Keep its
   // silhouette when a Continue or different traffic gives it a new id.
   if (data.rescueRole === 'derelict') return WRECK_PART_FILES.place_aftermath_aft_cockpit_section;

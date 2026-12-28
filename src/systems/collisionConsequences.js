@@ -516,6 +516,8 @@ export const collisionConsequences = {
     if (!(hullMax > 0) || !(rawBlow > 0) || !Number.isFinite(hullBefore)) return;
     noteLethalBlow(this.state, payload.targetId, {
       targetGeneration: payload.targetGeneration,
+      contact: payload.pos,
+      hullAfter: payload.after?.hull,
       hullBefore,
       hullMax,
       rawBlow,

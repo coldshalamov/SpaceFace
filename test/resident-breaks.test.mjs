@@ -128,23 +128,23 @@ test('a split hull from the production factory has every lamp out, on its cold l
   assert.equal(owners.size, 0);
 });
 
-// The seam piece the real split spawns, for an entity id that draws the engine section.
+// Strike the drive joint. The detached component now follows the failed
+// seam, independently of which free runtime id the offcut happens to get.
 function seamPieceDrawingTheEngineSection() {
-  for (let filler = 0; filler < 40; filler++) {
-    const { state, helpers } = createSimulation({ seed: 7 });
-    for (let i = 0; i < filler; i++) {
-      helpers.spawnEntity({ type: 'asteroid', pos: { x: 500 + i * 40, z: 500 }, radius: 4, data: {} });
-    }
+  const sim = createSimulation({ seed: 7 });
+  try {
+    const { state, helpers } = sim;
     const victim = helpers.spawnEntity({ type: 'ship', pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
       mass: 900, radius: 14, flags: {}, data: { defId: 'ship_bastion' } });
     const note = { victimId: victim.id, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, angVel: 0,
-      mass: 900, radius: 14, closingSpeed: 40 };
+      mass: 900, radius: 14, closingSpeed: 40, impactLocal: { x: -14, z: 0 } };
     const split = spawnFracturePieces({ state, helpers, bus: null }, note,
       { victimVisual: victimVisualFor(victim.data) });
     const seam = split.pieces.find(piece => piece.data.fracturePiece === 'seam');
-    if (wreckPackagedFile(seam).endsWith('aft_engine_section.glb')) return seam;
-  }
-  assert.fail('no seam piece drew the engine section');
+    assert.equal(seam.data.fractureSeamId, 'heavy_aft_engines');
+    assert.ok(wreckPackagedFile(seam).endsWith('aft_engine_section.glb'));
+    return seam;
+  } finally { sim.dispose(); }
 }
 
 test('a split piece drawing generic debris has its lamps out; plain debris of the same model keeps them', async () => {

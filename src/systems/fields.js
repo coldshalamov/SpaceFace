@@ -2520,9 +2520,11 @@ export const fields = {
       if (elapsed + dt < (r / field.radius) * p.punchS) continue;
       const hits = this._pressureHits || (this._pressureHits = new Map());
       let seen = hits.get(field.id);
-      if (!seen) { seen = new Set(); hits.set(field.id, seen); }
-      if (seen.has(entity.id)) continue;
-      seen.add(entity.id);
+      if (!seen) { seen = new Map(); hits.set(field.id, seen); }
+      // A chip may retire on contact while this front is still travelling.
+      // Its replacement in the same slot has not received that impulse.
+      const generation = entity.occupantGeneration ?? 0;
+      if (seen.get(entity.id) === generation) continue;
       // Δv the front delivers: pressure x punch duration, growing toward the rim (r/R)^power.
       const gate = Math.pow(Math.min(1, r / field.radius), Number.isFinite(p.pressurePower) ? p.pressurePower : 1);
       const mass = positive(entity.physicsBody && entity.physicsBody.mass, positive(entity.mass, 1));
@@ -2536,6 +2538,7 @@ export const fields = {
         { scaleEnvironment: false, continuous: false, dt },
       );
       if (!delivered.accepted || !(delivered.deltaV > 0)) continue;
+      seen.set(entity.id, generation);
       if (contacts && contacts.length < (entity.id === state.player?.targetId ? 52 : 48)) {
         contacts.push({ fieldId: field.id, kind: field.kind, targetId: entity.id,
           generation: entity.occupantGeneration, dx: ux * delivered.deltaV, dz: uz * delivered.deltaV });

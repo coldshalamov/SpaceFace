@@ -441,6 +441,7 @@ export const dyingHull = {
       pieceCap = count;
     }
     if (count > 0 && now - rec.ruptureAt <= LATE_RUPTURE_S) {
+      const run = state.run;
       const spawned = spawnCollisionTearOff({ state, helpers: this.helpers, bus: this.bus }, {
         victimId: wreck.id,
         pos,
@@ -457,20 +458,12 @@ export const dyingHull = {
         sectorId: (state.world && state.world.currentSectorId) || null,
         dyingHullRupture: true,
         killedAt: rec.killedAt,
+        ...(feel ? {
+          runCohort: 'survival',
+          runWave: Number.isInteger(run?.wave) ? run.wave : (Number.isInteger(run?.waveIndex) ? run.waveIndex : 0),
+        } : null),
       });
-      if (spawned) {
-        pieceIds = spawned.map((piece) => piece.id);
-        if (feel) {
-          const run = state.run || {};
-          for (const piece of spawned) {
-            if (!piece || !piece.data) continue;
-            // VERB-12: a wreck made in this swarm round can be roped before the shop —
-            // the stamp is what the latch reads.
-            piece.data.runCohort = 'survival';
-            piece.data.runWave = Number.isInteger(run.wave) ? run.wave : (Number.isInteger(run.waveIndex) ? run.waveIndex : 0);
-          }
-        }
-      }
+      if (spawned) pieceIds = spawned.map((piece) => piece.id);
     }
     // S8: the heavy rupture lands with weight — a radial shockwave through the impulse
     // membrane shoves every dynamic body in ~1 screen. One flat impulse, so fodder flies,

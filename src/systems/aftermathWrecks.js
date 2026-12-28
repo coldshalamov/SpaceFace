@@ -18,8 +18,9 @@ import { entityIndexObject } from '../core/entityIndexRead.js';
 import { syncEntitySectorMembership } from '../core/entityIndex.js';
 import { liveSurvivalRun } from '../core/runState.js';
 import { salvagePoolFromManifest, spawnJettisonedCargoPod } from './lootShards.js';
+import { queueKillWreck, spawnQueuedPair } from './deferredKillWreck.js';
 import { breakupConsumed, peekPendingSlam, IMPACT_TEAROFF_LAW, reserveFracture, spawnCollisionTearOff,
-  heldBreakupBody, keepBreakupBody, shedArenaShard } from './hullFracture.js';
+  heldBreakupBody, keepBreakupBody, planDeferredFracture, shedArenaShard } from './hullFracture.js';
 import { isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { SURVIVAL_COHORT_TAG } from './waveMaterialization.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
@@ -1427,14 +1428,7 @@ export const aftermathWrecks = {
             continue;
           }
           const facts = this._pendingKillWreckFacts ? this._pendingKillWreckFacts.get(markerId) : null;
-          this.helpers.deferEntitySpawnJob(() => {
-            if (this._pendingKillWrecks) this._pendingKillWrecks.delete(markerId);
-            if (this._pendingKillWreckFacts) this._pendingKillWreckFacts.delete(markerId);
-            this._materializeArenaKillWreck(marker,
-              facts && facts.run ? { wave: facts.runWave } : null,
-              facts ? facts.runWave : null,
-              facts && facts.settled ? clonePlain(facts.settled) : null);
-          });
+          queueKillWreck(this, marker, facts);
         }
       }
       this._spawnForSector(sectorId);
@@ -2064,12 +2058,8 @@ export const aftermathWrecks = {
   // and binds the remainder to this marker, so a whole wreck here would draw two bodies for one
   // death; skipIfFracture suppresses the shard too.
   //
-  // The mint itself is deferred onto helpers.deferEntitySpawnJob when the host provides one
-  // (production core does): the dedupe/capacity/slam decisions stay synchronous inside the
-  // kill emit — they are the contract mining reads through immediateWreckPlan — while the
-  // construction drains inside lifetimeSweep's bounded lane. A slam-pending kill is NOT
-  // deferred: mining must still see its fresh note inside this same emit and mint the seam
-  // pieces synchronously, exactly as it always has.
+  // Keep admission synchronous. A held socket or fresh slam needs the body
+  // in this kill emit. Free overkill upgrades the existing deferred job.
   _spawnArenaKillWreck(marker, payload, { skipIfFracture = true } = {}) {
     if (!marker || !this.helpers || typeof this.helpers.spawnEntity !== 'function') return null;
     // A duplicate kill receipt must not mint a second body on the same marker.
@@ -2093,27 +2083,38 @@ export const aftermathWrecks = {
       if (!this._pendingKillWrecks) this._pendingKillWrecks = new Set();
       if (!this._pendingKillWreckFacts) this._pendingKillWreckFacts = new Map();
       this._pendingKillWrecks.add(marker.markerId);
-      this._pendingKillWreckFacts.set(marker.markerId, {
-        run: !!run, runWave, settled: settled ? clonePlain(settled) : null,
-      });
-      deferJob(() => {
-        if (this._pendingKillWrecks) this._pendingKillWrecks.delete(marker.markerId);
-        if (this._pendingKillWreckFacts) this._pendingKillWreckFacts.delete(marker.markerId);
-        this._materializeArenaKillWreck(marker, run, runWave, settled);
-      });
+      const facts = { run: !!run, runWave, settled: settled ? clonePlain(settled) : null };
+      this._pendingKillWreckFacts.set(marker.markerId, facts);
+      queueKillWreck(this, marker, facts);
       return null;
     }
     return this._materializeArenaKillWreck(marker, run, runWave, settled);
   },
 
+  // The death listener runs after this marker was queued, while the donor
+  // and borrowed damage receipt still describe the same life. A capacity
+  // refusal also returns a deferred plan, but has no job to upgrade.
+  deferFracture(markerId, victim, note) {
+    const facts = this._pendingKillWreckFacts?.get(markerId);
+    if (!facts || facts.fracture || facts.settled?.victimId !== victim.id) return;
+    const marker = this._markerById(markerId);
+    if (!marker || isProtectedMarker(marker)) return;
+    facts.fracture = planDeferredFracture(this.state, victim, note, marker.victimVisual,
+      hash32(seedOf(this.state), markerId, 'seam') / 4294967296);
+  },
+
   // The body mint, whether called inside the kill emit (no defer lane on the host) or from
   // the deferred queue at sweep time. run/runWave are the enqueue-time cohort snapshot, and
   // `settled` what the dead ship left (settleFacts).
-  _materializeArenaKillWreck(marker, run, runWave, settled = null) {
+  _materializeArenaKillWreck(marker, run, runWave, settled = null, fracture = null) {
     if (!marker || !this.helpers || typeof this.helpers.spawnEntity !== 'function') return null;
     const bound = this._resolveBoundWreck(marker.markerId);
     if (bound && bound.alive !== false) return bound;
     if (this._bodyDeferred(marker, true)) return null;
+    if (fracture && this._markerById(marker.markerId) === marker) {
+      const main = spawnQueuedPair(this, marker, fracture, run, runWave, settled, poolForMarker(marker));
+      if (main) return main;
+    }
     const entity = this.helpers.spawnEntity(this._specForMarker(marker, { atKill: true }));
     if (!entity) return null;
     if (run && entity.data) {
@@ -3422,6 +3423,7 @@ export const aftermathWrecks = {
             markerId, run: !!(f && f.run),
             runWave: f && Number.isInteger(f.runWave) ? f.runWave : null,
             settled: f && f.settled ? clonePlain(f.settled) : null,
+            ...(f?.fracture ? { fracture: clonePlain(f.fracture) } : null),
           })) } : {}),
       causes: trimCauses(own.causes),
       ecology: serializeEcology(own.ecology),
@@ -3456,6 +3458,9 @@ export const aftermathWrecks = {
           run: f.run === true,
           runWave: Number.isInteger(f.runWave) ? f.runWave : null,
           settled: f.settled && typeof f.settled === 'object' ? clonePlain(f.settled) : null,
+          // Older pending jobs carry no fracture and keep their original whole wreck.
+          ...(f.fracture?.note?.overkill === true && f.fracture.note.victimId === f.settled?.victimId
+            ? { fracture: clonePlain(f.fracture) } : null),
         }]));
     // The ambient-news throttle is session-transient; a rewind to an earlier save must not
     // inherit the outgoing session's timestamp (it would suppress publishes until simTime

@@ -2144,23 +2144,24 @@ export const mining = {
   // The wreck itself stays put; hold mining beam on it to strip the remaining salvagePool.
   _onShipDestroyed(p) {
     if (!p) return;
-    const isShip = p.type === 'ship' || p.victimClass === 'ship';
-    if (!isShip || p.shattered || p.swarmBreak?.chunks.length) return;
+    if ((p.type !== 'ship' && p.victimClass !== 'ship') || p.shattered || p.swarmBreak?.chunks.length) return;
     const pos = p.pos || { x: 0, z: 0 };
-    const aftermathOwner = this.registry && typeof this.registry.get === 'function'
-      ? this.registry.get('aftermathWrecks')
-      : null;
-    const aftermathPlan = aftermathOwner && typeof aftermathOwner.immediateWreckPlan === 'function'
-      ? aftermathOwner.immediateWreckPlan(p)
-      : null;
+    const aftermathOwner = this.registry?.get?.('aftermathWrecks');
+    const aftermathPlan = aftermathOwner?.immediateWreckPlan?.(p);
     // Spend both notes during the synchronous kill. A fresh slam wins.
     const killTick = this.state.tick;
     const slamNote = consumePendingSlamIfFresh(this.state, p.id, killTick);
     const blow = consumeLethalBlow(this.state, p.id, killTick);
-    if (aftermathPlan?.deferred === true) return null;
-    const line = heldBreakupBody(this.state, p.id) ? this.registry?.get?.('tetherGameplay') : null;
     const victim = this.state.entities?.get(p.id);
     const ownMass = (victim && ownMassOf(this.state, victim)) ?? p.mass;
+    if (aftermathPlan?.deferred === true) {
+      if (blow && !slamNote && !p.swarmBreak && !victim?.data?.boss && !victim?.data?.cargoManifest) {
+        const note = overkillNoteForKill({ victim, blow, mass: ownMass });
+        if (noteParts(note)) aftermathOwner?.deferFracture?.(aftermathPlan.markerId, victim, note);
+      }
+      return null;
+    }
+    const line = heldBreakupBody(this.state, p.id) ? this.registry?.get?.('tetherGameplay') : null;
     const rackOwner = victim?.data?.cargoManifest ? this.registry?.get?.('lootShards') : null;
     // Reuse the live marker's wreck on a duplicate notification.
     if (aftermathPlan && aftermathPlan.entityId != null) {
@@ -2177,18 +2178,16 @@ export const mining = {
 
     // A refused capital group leaves one wreck and cannot retry as a seam or plates.
     if (!p.swarmBreak && note && this.helpers && typeof this.helpers.spawnEntity === 'function') {
-      const salvagePool = aftermathPlan && aftermathPlan.spec && aftermathPlan.spec.data
-        && aftermathPlan.spec.data.salvagePool
-        || this._lootToPool();
+      const salvagePool = aftermathPlan?.spec?.data?.salvagePool || this._lootToPool();
       const fractured = spawnFracturePieces(this, note, {
         carrySocket: !!line,
+        runCohort: victim?.data?.runCohort, runWave: victim?.data?.runWave,
         markerId: aftermathPlan && aftermathPlan.markerId,
         // Both fragments inherit the hull's appearance. Only the spine owns the marker.
         victimVisual: victimVisualFor(victim && victim.data, victim?.team),
         victimRadius: victim && Number.isFinite(victim.radius) ? victim.radius : null,
         salvagePool,
-        bindAftermath: aftermathPlan && aftermathOwner
-          && typeof aftermathOwner.bindImmediateWreck === 'function'
+        bindAftermath: aftermathPlan && typeof aftermathOwner?.bindImmediateWreck === 'function'
           ? (entity) => aftermathOwner.bindImmediateWreck(aftermathPlan.markerId, entity)
           : null,
       });

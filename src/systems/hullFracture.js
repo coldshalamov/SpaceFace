@@ -594,6 +594,13 @@ export function noteLethalBlow(state, targetId, blow = {}) {
   const generation = state.entities?.get(targetId)?.occupantGeneration;
   if (blow.targetGeneration != null && blow.targetGeneration !== generation) return false;
   const { blows } = fractureLedger(state);
+  // A survivable hit cannot lend its raw (pre-shield) damage to a later death.
+  if (blow.hullAfter > 0) {
+    blows.delete(lifeKey(targetId, generation));
+    return false;
+  }
+  const contact = blow.contact;
+  const target = state.entities?.get(targetId);
   if (blows.size >= LETHAL_BLOW_KEY_CAP) {
     const oldest = blows.keys().next();
     if (oldest && !oldest.done) blows.delete(oldest.value);
@@ -601,6 +608,8 @@ export function noteLethalBlow(state, targetId, blow = {}) {
   blows.set(lifeKey(targetId, generation), {
     victimGeneration: generation,
     victimId: targetId,
+    impactLocal: target?.pos && Number.isFinite(contact?.x) && Number.isFinite(contact.z)
+      ? worldPointToEntityLocal(target, contact) : null,
     hullBefore,
     hullMax,
     rawBlow,
@@ -641,6 +650,7 @@ export function overkillNoteForKill({ victim, blow, mass = victim?.mass } = {}) 
     rot: finite(victim.rot),
     closingSpeed: NaN,
     overkill: true,
+    impactLocal: blow.impactLocal,
     originKind: blow.originKind,
     blow: blow.rawBlow,
     tick: Math.max(0, Math.trunc(finite(blow.tick))),
@@ -788,31 +798,71 @@ function fractureSeat(state, note, pieces, impulses, capsuleReach) {
     reach: note.radius + radius, reserved });
 }
 
+function fractureVisual(state, note, victim, identity) {
+  // Cosmetic provenance only. The solver still owns the yaw, velocity and
+  // collider of each piece. Never retain a live status or appearance object.
+  const tumble = readTumbleStatus(state, note.victimId)?.data
+    || victim?.data?.tumbleRecover;
+  const hue = victim?.data?.swarmCharacter?.hue;
+  const accent = victim?.data?.appearance?.accentColor;
+  return {
+    ...identity,
+    sourceId: note.victimId,
+    sourceGeneration: note.victimGeneration,
+    factionId: victim?.factionId, team: victim?.team,
+    stripe: Number.isFinite(hue) ? '#' + (hue & 0xffffff).toString(16).padStart(6, '0')
+      : /^#[0-9a-f]{6}$/i.test(accent) ? accent : null,
+    bank: finite(tumble?.rollAngle, finite(victim?.bank)),
+    pitch: finite(tumble?.pitchAngle, finite(victim?.pitch)),
+    rollVel: finite(tumble?.rollVel), pitchVel: finite(tumble?.pitchVel),
+  };
+}
+
+// Snapshot only the dead life. The sweep may recycle its slot before this
+// marker gets a turn, including across a save while the queue is backed up.
+export function planDeferredFracture(state, victim, note, identity, fallbackRoll) {
+  if (!victim || victim.occupantGeneration !== note.victimGeneration || breakupConsumed(victim)) return null;
+  const visual = fractureVisual(state, note, victim, identity);
+  // Only a real throw may travel with the pieces. An unrelated earlier
+  // weapon hit does not turn every new shard into a second credited shot.
+  const chain = readAssistChain(victim, state, { observeOnly: true });
+  const cause = chain?.rootVerb === 'tether_throw'
+    ? readRecentImpulseProvenance(victim, state.tick, undefined, true) : null;
+  return {
+    note: { ...note, closingSpeed: null }, visual, fallbackRoll,
+    killedAt: state.simTime, inertiaY: ownBodyOf(state, victim)?.inertiaY,
+    ...(cause && cause.actorId === chain.rootActorId ? { cause, chain } : null),
+  };
+}
+
 export function spawnFracturePieces(ctx, note, options = {}) {
   const state = ctx && ctx.state;
   const helpers = ctx && ctx.helpers;
   if (!state || !helpers || typeof helpers.spawnEntityBatch !== 'function' || !note) return null;
   if (typeof state.rng !== 'function') return null;
-  const victim = state.entities?.get(note.victimId);
-  if (breakupConsumed(victim)
-      || (note.victimGeneration != null && note.victimGeneration !== victim?.occupantGeneration)) return null;
+  const deferred = options.deferred;
+  const victim = deferred ? null : state.entities?.get(note.victimId);
+  if (!deferred && (breakupConsumed(victim)
+      || (note.victimGeneration != null && note.victimGeneration !== victim?.occupantGeneration))) return null;
 
   if (!livePiecesFit(state, 2)) return null;
   const classId = hullClassForMass(note.mass);
   // Keep one seeded draw even for a direct strike so moving an impact from
   // port to starboard cannot reroll subsequent drops or formation choices.
-  const fallback = seamFor(classId, state.rng);
+  // Deferred kills already have a stable marker roll. Consuming another
+  // gameplay draw here would change later loot according to queue pressure.
+  const fallback = seamFor(classId, deferred ? deferred.fallbackRoll : state.rng);
   // A ship built with a cut parts there, wherever it was struck: bow one way, stern the other.
-  const visual = { ...options.victimVisual, factionId: victim?.factionId };
+  const victimVisual = deferred?.visual ?? fractureVisual(state, note, victim, options.victimVisual);
   const halved = Object.hasOwn(HULL_HALVES,
-    wholeHulkVisualForEntity({ data: { hulkVisual: visual, hulkFactionId: visual.factionId } })?.file);
+    wholeHulkVisualForEntity({ data: { hulkVisual: victimVisual, hulkFactionId: victimVisual.factionId } })?.file);
   const struck = halved ? forwardSeam(classId) : seamAtContact(classId, note.impactLocal);
   const seam = struck || fallback;
   if (!seam) return null;
 
   const markerId = options.markerId != null ? options.markerId
     : note.markerId != null ? note.markerId : null;
-  const dir = struck ? seamDirection(seam, note.rot) : unitDir(seam.impulseDir);
+  const dir = struck || deferred ? seamDirection(seam, note.rot) : unitDir(seam.impulseDir);
   // Two native bodies must fit the mass floor or the ordinary single wreck wins.
   const hullMass = finite(note.mass);
   if (hullMass < 0.2) return null;
@@ -836,8 +886,9 @@ export function spawnFracturePieces(ctx, note, options = {}) {
   // endpoints move apart. Both pieces keep their spin, so only the change
   // in intrinsic inertia is available for orbital motion about the socket.
   let tangent = finite(note.angVel) * gap * reducedMass;
-  if (options.carrySocket) {
-    const original = finite(victim && ownBodyOf(state, victim)?.inertiaY, 0.5 * hullMass * note.radius ** 2);
+  if (options.carrySocket || note.overkill) {
+    const original = finite(deferred?.inertiaY ?? (victim && ownBodyOf(state, victim)?.inertiaY),
+      0.5 * hullMass * note.radius ** 2);
     const intrinsic = 0.5 * (seamMass * seamRadius ** 2 + remMass * remRadius ** 2);
     tangent = finite(note.angVel) * (original - intrinsic) / gap;
   }
@@ -850,23 +901,6 @@ export function spawnFracturePieces(ctx, note, options = {}) {
   // FIGHT-13: only a capital victim's fragments run hot. Piece count is untouched.
   const capitalHot = Number(note.mass) >= CAPITAL_HOT_DEBRIS_LAW.victimMass;
 
-  // Cosmetic provenance only. The solver still owns the yaw, velocity and
-  // collider of each piece. Never retain a live status or appearance object.
-  const tumble = readTumbleStatus(state, note.victimId)?.data
-    || victim?.data?.tumbleRecover;
-  const hue = victim?.data?.swarmCharacter?.hue;
-  const accent = victim?.data?.appearance?.accentColor;
-  const victimVisual = {
-    ...options.victimVisual,
-    sourceId: note.victimId,
-    sourceGeneration: note.victimGeneration,
-    factionId: victim?.factionId, team: victim?.team,
-    stripe: Number.isFinite(hue) ? '#' + (hue & 0xffffff).toString(16).padStart(6, '0')
-      : /^#[0-9a-f]{6}$/i.test(accent) ? accent : null,
-    bank: finite(tumble?.rollAngle, finite(victim?.bank)),
-    pitch: finite(tumble?.pitchAngle, finite(victim?.pitch)),
-    rollVel: finite(tumble?.rollVel), pitchVel: finite(tumble?.pitchVel),
-  };
   const seamSpec = pieceSpec({
     note,
     mass: seamMass,
@@ -879,7 +913,7 @@ export function spawnFracturePieces(ctx, note, options = {}) {
     markerId,
     victimVisual,
     victimRadius: options.victimRadius,
-    killedAt: Number(state.simTime) || 0,
+    killedAt: deferred?.killedAt ?? finite(state.simTime),
     capitalHot,
   });
   const remSpec = pieceSpec({
@@ -894,18 +928,22 @@ export function spawnFracturePieces(ctx, note, options = {}) {
     markerId,
     victimVisual,
     victimRadius: options.victimRadius,
-    killedAt: Number(state.simTime) || 0,
+    killedAt: deferred?.killedAt ?? finite(state.simTime),
     capitalHot,
   });
   // The offcut belongs to nobody's ledger, so it leaves on the tear-off clock unless it is on a Rope.
   seamSpec.ttl = PHYSICAL_BREAKUP_LAW.tearOffLifetimeS;
   const specs = [seamSpec, remSpec];
+  if (options.runCohort) for (const spec of specs) {
+    spec.data.runCohort = options.runCohort;
+    if (options.runWave != null) spec.data.runWave = options.runWave;
+  }
   const seat = fractureSeat(state, note, specs, impulses, capsuleReach);
   if (!seat) return null;
   if (seat !== note.pos) {
     // A pilot-clear relocation would drag a held socket through the player.
     // Keep the full body at the old socket instead of teleporting the pair.
-    if (heldBreakupBody(state, note.victimId)) return null;
+    if (!deferred && heldBreakupBody(state, note.victimId)) return null;
     const x = seat.x - note.pos.x;
     const z = seat.z - note.pos.z;
     for (const spec of specs) {
@@ -925,7 +963,18 @@ export function spawnFracturePieces(ctx, note, options = {}) {
   const admission = reserveFracture(state, 2, { removals: 1, primary: markerId != null });
   if (!admission) return null;
   const pair = admission.commit(helpers, [remSpec, seamSpec], ([main, offcut]) => {
-    if (options.carrySocket) inheritFractureCredit(state, victim, [main, offcut]);
+    if (deferred) {
+      for (const piece of [main, offcut]) {
+        if (deferred.cause) {
+          recordImpulseProvenance(piece, deferred.cause);
+          const until = deferred.cause.holdUntilTick;
+          if (until != null) holdImpulseProvenance(piece, until, state.tick);
+        }
+        if (deferred.chain) stampAssistChain(piece, deferred.chain);
+      }
+    } else if (options.carrySocket || victim?.data?.lastThrowerId != null) {
+      inheritFractureCredit(state, victim, [main, offcut]);
+    }
     consumeBreakup(victim);
     queuePhysicsImpulse(offcut, impulses[0]);
     queuePhysicsImpulse(main, impulses[1]);
@@ -952,7 +1001,7 @@ export function spawnFracturePieces(ctx, note, options = {}) {
       },
       seamId: seam.id,
       hullClass: classId,
-      closingSpeed: note.closingSpeed,
+      closingSpeed: note.closingSpeed ?? NaN,
       overkill: note.overkill === true,
       originKind: typeof note.originKind === 'string' ? note.originKind : null,
       pieceIds: pieces.map((piece) => piece.id),
@@ -1320,6 +1369,12 @@ export function spawnCollisionTearOff(ctx, note, reserved = null) {
       note: spawnNote, dir, speed: fling * flingScale, mass, radius, sectorId,
     });
     if (note.pressOutlet) chipSpec.data.salvagePool = {};
+    // Every sibling belongs to the round that fractured its parent, even if
+    // the spawn ledger cannot publish them all until after the shop opens.
+    if (note.runCohort) {
+      chipSpec.data.runCohort = note.runCohort;
+      chipSpec.data.runWave = note.runWave;
+    }
     chipSpecs.push(chipSpec);
     extraX += mass * (chipSpec.vel.x - spawnNote.vel.x);
     extraZ += mass * (chipSpec.vel.z - spawnNote.vel.z);
