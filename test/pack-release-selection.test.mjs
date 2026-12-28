@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
+import { resolveSelectedPlaceAssets } from '../scripts/build-place-release-assets.mjs';
+import { packReleaseForPlace } from '../scripts/lib/packReleaseCatalog.mjs';
+import { publishStagedPlace } from '../scripts/patch-single-release-place.mjs';
+import { inspectReleaseAssetPair } from '../src/contracts/assetReleaseValidation.js';
 import {
   PACK_RELEASE_ASSETS,
   buildPackReleaseAssets,
@@ -12,6 +19,58 @@ import {
 } from '../scripts/build-pack-release-assets.mjs';
 
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
+const repoBytes = (path) => readFileSync(new URL('../' + path, import.meta.url));
+
+test('registered pack bodies retain their authored maps and cannot be overwritten by a dev copy', async () => {
+  const manifest = JSON.parse(repoBytes('assets/ships/parts/parts_manifest.json'));
+  const slots = {
+    place_comms_array: 8, place_customs_pylon: 6, place_drill_platform_cold: 12,
+    place_pirate_sensor_mast: 14, place_aftermath_wreck_liner_bow_authored_down: 20,
+  };
+  for (const [id, expected] of Object.entries(slots)) {
+    const part = manifest.parts.find((row) => row.id === id);
+    const release = 'assets/ships/release/parts/' + part.file;
+    const pack = packReleaseForPlace(id, release);
+    assert.equal(pack, selectPackReleaseAssets([id])[0]);
+    assert.match(pack.source, /^assets\/incubator\//);
+    const pair = inspectReleaseAssetPair(pack.source, release);
+    assert.ok(pair.ok, id + ' ' + JSON.stringify(pair.issues));
+    assert.equal(pair.release.metrics.materialTextureSlotCount, expected, id);
+    assert.throws(() => resolveSelectedPlaceAssets(manifest, ['place_lane_pin', id]), /build-pack-release-assets/);
+    await assert.rejects(publishStagedPlace(id, 'no-staging-expected'), /build-pack-release-assets/);
+    assert.throws(() => packReleaseForPlace('place_alias', release), /id\/path conflict/);
+    assert.throws(() => packReleaseForPlace(id, 'other.glb'), /id\/path conflict/);
+  }
+  assert.equal(resolveSelectedPlaceAssets(manifest, ['place_lane_pin'])[0].source,
+    'assets/ships/parts/places/place_lane_pin.glb');
+});
+
+test('single-place promotion leaves live bytes and manifest alone on a mismatched body', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'sf-ordinary-place-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const put = (path, bytes) => {
+    const file = join(root, path);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, bytes);
+    return file;
+  };
+  const source = 'assets/ships/parts/places/place_lane_pin.glb';
+  const release = 'assets/ships/release/parts/places/place_lane_pin.glb';
+  const staged = release.replace('/release/', '/release.__building/');
+  put(source, repoBytes(source));
+  const live = put(release, 'previous');
+  const ledger = put('assets/ships/release/release_manifest.json', '{"assets":[]}');
+  put(staged, repoBytes('assets/ships/release/parts/places/place_pirate_sensor_mast.glb'));
+  await assert.rejects(publishStagedPlace('place_lane_pin', root), /release\.primitiveTopology/);
+  assert.equal(readFileSync(live, 'utf8'), 'previous');
+  assert.equal(readFileSync(ledger, 'utf8'), '{"assets":[]}');
+  const valid = repoBytes(release);
+  put(staged, valid);
+  await publishStagedPlace('place_lane_pin', root);
+  assert.equal(hash(readFileSync(live)), hash(valid));
+  assert.equal(JSON.parse(readFileSync(ledger)).assets[0].releaseSha256, hash(valid));
+});
+
 function builtEntry(asset) {
   const sourcePayload = Buffer.from(`source:${asset.id}`);
   const releasePayload = Buffer.from(`release:${asset.id}`);

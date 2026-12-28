@@ -230,11 +230,19 @@ def validate_gltf_document(
     min_hull_tris = spec.get('min_hull_tris', KIND_BUDGETS.get(kind, {}).get('min_hull_tris', 0))
 
     extras = (gltf.get('asset') or {}).get('extras') or {}
-    sf = extras.get('spacefaceAsset') or {}
+    # Blender stamps the scene. Mirror the runtime's default scene selection,
+    # including glTF's implicit scene zero, before consulting file metadata.
+    scenes = gltf.get('scenes') or []
+    index = gltf.get('scene', 0)
+    scene = scenes[index] if isinstance(index, int) and 0 <= index < len(scenes) else {}
+    root_sf = extras.get('spacefaceAsset') or {}
+    sf = (scene.get('extras') or {}).get('spacefaceAsset', root_sf)
     if not sf:
         errors.append(f'{asset_id}: missing spacefaceAsset extras')
-    elif asset_id and sf.get('assetId') and sf.get('assetId') != spec.get('assetId') and spec.get('assetId'):
+    elif spec.get('assetId') and sf.get('assetId') != spec['assetId']:
         errors.append(f'{asset_id}: spacefaceAsset.assetId mismatch')
+    if sf and root_sf and sf.get('assetId') != root_sf.get('assetId'):
+        errors.append(f'{asset_id}: conflicting scene and asset identities')
 
     images = gltf.get('images') or []
     materials = gltf.get('materials') or []

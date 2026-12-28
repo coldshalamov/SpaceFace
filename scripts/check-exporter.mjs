@@ -108,13 +108,21 @@ function validateGltfDocument(gltf, spec, diagnostics = []) {
   const skipMaps = spec.skipMaps === true;
 
   const extras = gltf.asset?.extras || {};
-  const sf = extras.spacefaceAsset;
+  // Blender stamps the scene. Like readAssetMetadata in assetLoader, inspect only
+  // the selected scene before the file-level copy, never an unrelated scene.
+  const scene = gltf.scenes?.[gltf.scene ?? 0];
+  const sf = scene?.extras?.spacefaceAsset ?? extras.spacefaceAsset;
   const legacyMeta = typeof extras.assetId === 'string'
     && extras.forwardAxis === '+X'
     && extras.upAxis === '+Y'
     && (extras.unit === 'metre' || extras.unit === 'meter');
   if (!sf && !legacyMeta && !spec.allowMissingMetadata) {
     errors.push(`${assetId}: missing spacefaceAsset extras`);
+  } else if (spec.assetId && (sf ? sf.assetId : extras.assetId) !== spec.assetId) {
+    errors.push(`${assetId}: spacefaceAsset.assetId mismatch`);
+  }
+  if (sf && extras.spacefaceAsset && sf.assetId !== extras.spacefaceAsset.assetId) {
+    errors.push(`${assetId}: conflicting scene and asset identities`);
   }
 
   const images = gltf.images || [];
@@ -217,6 +225,11 @@ function buildBrokenFixture(kind) {
   };
   if (kind === 'metadata') {
     gltf.asset.extras = {};
+  } else if (kind === 'wrong-scene') {
+    gltf.asset.extras = { spacefaceAsset: { assetId: 'SF_FIXTURE' } };
+    gltf.scenes[0].extras = gltf.asset.extras;
+    gltf.scenes.push({ nodes: [0], extras: { spacefaceAsset: { assetId: 'SF_OTHER' } } });
+    gltf.scene = 1;
   } else if (kind === 'chamfer') {
     gltf.nodes[0].extras.spaceface.chamfered = false;
   } else if (kind === 'tris') {
@@ -262,6 +275,7 @@ function runPythonValidate(path, spec) {
 // --- golden part round-trip (Blender-authored place archetype + legacy modular part) ---
 const goldenAuthoredPath = resolve(ROOT, 'assets/ships/parts/places/place_station_trade_hub.glb');
 const goldenLegacyPath = resolve(ROOT, 'assets/ships/parts/fins/fin_wedge.glb');
+const finSpec = { kind: 'part', id: 'fin_wedge', assetId: 'SF_FIN_WEDGE', skipChamfer: true };
 check('golden authored part exists', existsSync(goldenAuthoredPath), goldenAuthoredPath);
 check('golden legacy part exists', existsSync(goldenLegacyPath), goldenLegacyPath);
 if (existsSync(goldenAuthoredPath)) {
@@ -274,11 +288,7 @@ if (existsSync(goldenAuthoredPath)) {
   check('golden authored part passes exporter contract', goldenErrors.length === 0, goldenErrors.join('; '));
 }
 if (existsSync(goldenLegacyPath)) {
-  const legacyErrors = validateGltfDocument(parseGlb(readFileSync(goldenLegacyPath)), {
-    kind: 'part',
-    id: 'fin_wedge',
-    skipChamfer: true,
-  });
+  const legacyErrors = validateGltfDocument(parseGlb(readFileSync(goldenLegacyPath)), finSpec);
   check('golden legacy part passes exporter contract', legacyErrors.length === 0, legacyErrors.join('; '));
 }
 const goldenPath = goldenAuthoredPath;
@@ -293,6 +303,20 @@ try {
   });
   check('broken fixture fails missing spacefaceAsset', metaErrors.some((e) => e.includes('missing spacefaceAsset extras')),
     metaErrors.join('; '));
+
+  const wrongScene = join(tmp, 'wrong-scene.glb');
+  writeFileSync(wrongScene, buildBrokenFixture('wrong-scene'));
+  const sceneSpec = { kind: 'fixture', id: 'wrong-scene', assetId: 'SF_FIXTURE', skipMaps: true };
+  const sceneErrors = validateGltfDocument(parseGlb(readFileSync(wrongScene)), sceneSpec);
+  check('inactive scene and root cannot mask a wrong active identity',
+    sceneErrors.some((e) => e.includes('spacefaceAsset.assetId mismatch')), sceneErrors.join('; '));
+  if (existsSync(EXPORTER_PY)) {
+    const py = runPythonValidate(wrongScene, sceneSpec);
+    if (py.status !== 127 && !/not found/i.test(py.stderr)) {
+      check('python exporter rejects wrong active identity',
+        py.status !== 0 && /spacefaceAsset\.assetId mismatch/.test(py.stderr + py.stdout), py.stderr || py.stdout);
+    }
+  }
 
   const brokenChamfer = join(tmp, 'broken-chamfer.glb');
   writeFileSync(brokenChamfer, buildBrokenFixture('chamfer'));
@@ -360,7 +384,7 @@ if (existsSync(kestrelPath)) {
   const kestrelErrors = validateGltfDocument(parseGlb(readFileSync(kestrelPath)), {
     kind: 'wholeship',
     id: 'kestrel',
-    assetId: 'SF_WHOLESHIP_KESTREL',
+    assetId: 'SF_K0_KESTREL_BORROWED_TIME_V4',
     skipChamfer: true,
   });
   check('production kestrel passes whole-ship exporter diagnosis', kestrelErrors.length === 0,
@@ -375,6 +399,8 @@ if (existsSync(EXPORTER_PY)) {
     check('python exporter parity (skipped — python unavailable)', true);
   } else {
     check('python exporter validates golden part', pyOk, py.stderr || py.stdout);
+    const fin = runPythonValidate(goldenLegacyPath, finSpec);
+    check('python exporter validates the scene-stamped fin', fin.status === 0, fin.stderr || fin.stdout);
   }
 
   const stateRestore = spawn(PYTHON, [EXPORT_STATE_TEST_PY], { cwd: ROOT, encoding: 'utf8', env: PYTHON_ENV });

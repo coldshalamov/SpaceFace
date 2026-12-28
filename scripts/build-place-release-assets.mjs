@@ -27,6 +27,7 @@ import {
 import { publishFileSetTransaction } from '../tools/art/lib/multiFileTransaction.mjs';
 import { parseStrictEmbeddedGlb } from '../tools/art/lib/strictGlbValidation.mjs';
 import { releasePlaceGeometryCompression } from './lib/releaseStrictClearancePrecision.mjs';
+import { assertOrdinaryPlaceRelease } from './lib/packReleaseCatalog.mjs';
 import { EXACT_ANATOMY_PART_IDS, repairDocumentShading, shadingRepair } from './lib/glbShadingRepair.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -236,12 +237,9 @@ export function resolveSelectedPlaceAssets(partManifest, selectedIds) {
     if (!/^(?:places|works)\/[a-z0-9_/-]+\.glb$/.test(file) || file.includes('..')) {
       throw new Error(`invalid place source path for ${id}: ${part.file || '<missing>'}`);
     }
-    return {
-      id,
-      kind: 'part:places',
-      source: `assets/ships/parts/${file}`,
-      release: `assets/ships/release/parts/${file}`,
-    };
+    const release = `assets/ships/release/parts/${file}`;
+    assertOrdinaryPlaceRelease(id, release);
+    return { id, kind: 'part:places', source: `assets/ships/parts/${file}`, release };
   });
 }
 

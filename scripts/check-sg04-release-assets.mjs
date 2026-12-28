@@ -10,6 +10,7 @@ import {
   validateReleaseAssetSet,
 } from '../src/contracts/assetReleaseValidation.js';
 import { PART_LIBRARY_CONTRACT } from '../src/render/partsLibrary.js';
+import { packReleaseForPlace } from './lib/packReleaseCatalog.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PART_MANIFEST = resolve(ROOT, 'assets/ships/parts/parts_manifest.json');
@@ -64,9 +65,18 @@ const releaseAssetPaths = [
   ...[...manifestLodSiblingFiles].map((file) => `assets/ships/release/parts/${file}`),
   ...unmanagedWholeShipFiles.map((file) => `assets/ships/release/parts/${file}`),
 ];
-const assetPairs = devAssetPaths.map((source, index) => ({
-  source,
-  release: releaseAssetPaths[index],
+// A registered dev model may be the original untextured body. Keep auditing
+// that file above, but compare the release to the pack publisher's textured
+// donor. Resolve independently of the release manifest whose paths we check.
+const packSources = new Map();
+for (const part of partManifest.parts) {
+  if (part.status === 'blocked' || part.category !== 'places') continue;
+  const pack = packReleaseForPlace(part.id, `assets/ships/release/parts/${part.file}`);
+  if (pack) packSources.set(pack.release, pack.source);
+}
+const assetPairs = releaseAssetPaths.map((release, index) => ({
+  source: packSources.get(release) || devAssetPaths[index],
+  release,
 }));
 
 const SCENARIO_47A_ASSET_COVERAGE = Object.freeze({
@@ -197,7 +207,7 @@ assert.equal(devResult.ok, true, 'SG-04 dev audit should parse every current GLB
 assert.equal(
   releasePairResult.ok,
   true,
-  `SG-04 release assets must be built, compressed, and semantically paired: ${releasePairResult.issues.map((issue) => issue.detail || issue.message).join('; ')}`,
+  `SG-04 release assets must be built, compressed, and semantically paired: ${releasePairResult.issues.map((issue) => `${issue.path} ${issue.rule} ${issue.detail || issue.message}`).join('; ')}`,
 );
 assert.equal(
   releaseManifestCoverage.ok,

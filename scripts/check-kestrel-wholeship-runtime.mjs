@@ -9,6 +9,12 @@ import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { Matrix4, Vector3 } from 'three';
 import { MeshoptDecoder } from 'meshoptimizer';
+import { loadGltfDocument } from '../src/render/assetLoader.js';
+import { assertRenderResourceBindings, fetchVerifiedRenderBytes, lookupAsset } from '../src/render/renderPackageLoader.js';
+import {
+  authoredBootstrapPreloadPlan, shouldBuildReadabilitySafetyCore,
+  wholeShipLodFileForEntity, wholeShipVisualForEntity,
+} from '../src/render/partsLibrary.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const LIVE_ASSET_ID = 'SF_K0_KESTREL_BORROWED_TIME_V4';
@@ -124,7 +130,9 @@ for (const member of FAMILY) {
       `${member.lod} release textures must use KTX2/BasisU`);
     assert.ok(images.every((image) => image.mimeType === 'image/ktx2'),
       `${member.lod} release images must all be KTX2`);
-    const mipLevelCounts = readKtx2MipLevelCounts(releaseBytes);
+    const ktx2 = readKtx2Images(releaseBytes);
+    const mipLevelCounts = ktx2.map((image) => image.readUInt32LE(40));
+    release.finish = boundFinishes(releaseJson, ktx2.map(sha256));
     assert.equal(mipLevelCounts.length, images.length,
       `${member.lod} must expose a readable KTX2 mip header for every release image`);
     assert.ok(mipLevelCounts.every((count) => count >= 2),
@@ -153,48 +161,65 @@ for (const member of FAMILY) {
 }
 
 const partsLibrary = readFileSync(resolve(ROOT, 'src/render/partsLibrary.js'), 'utf8');
-const assetLoader = readFileSync(resolve(ROOT, 'src/render/assetLoader.js'), 'utf8');
 const renderPackageLoader = readFileSync(resolve(ROOT, 'src/render/renderPackageLoader.js'), 'utf8');
-assert.match(partsLibrary, /'ship_kestrel'\s*:\s*'wholeships\/kestrel\.glb'/,
+const player = { type: 'ship', isPlayer: true, data: { defId: 'ship_kestrel' } };
+const selection = wholeShipVisualForEntity(player);
+assert.equal(selection?.file, 'wholeships/kestrel.glb',
   'default starter must map to V4 LOD0 through the canonical player whole-ship path');
-assert.match(partsLibrary, /'ship_kestrel'\s*:\s*'SF_K0_KESTREL_BORROWED_TIME_V4'/,
+assert.equal(selection.assetId, LIVE_ASSET_ID,
   'the player route must require the V4 asset identity');
-for (const member of FAMILY) {
-  assert.ok(partsLibrary.includes(`'wholeships/${member.file}'`),
-    `${member.lod} must remain in the explicit V4 LOD family catalog`);
+for (const [index, member] of FAMILY.entries()) {
+  const file = 'wholeships/' + member.file;
+  assert.equal(selection.lodFamily[member.lod], file, member.lod + ' V4 catalog');
+  assert.equal(wholeShipLodFileForEntity(player, member.lod), file, member.lod + ' live selection');
+  const row = lookupAsset(file);
+  assert.equal(row?.runtimeAssetId, LIVE_ASSET_ID, member.lod + ' runtime package identity');
+  assert.equal(row.sourceSha256.toUpperCase(), releaseFamily[index].sha256, member.lod + ' package source');
+  verifyPackagedFinish(row, releaseFamily[index]);
 }
-assert.match(partsLibrary, /AUTHORED_BOOTSTRAP_PLAN\s*=\s*Object\.freeze\(\{\s*hull:\s*Object\.freeze\(\['wholeships\/kestrel\.glb'\]\),?\s*\}\)/,
+assert.deepEqual(authoredBootstrapPreloadPlan(), { hull: [selection.file] },
   'bootstrap residency must decode only the exact Kestrel identity before control');
 assert.match(partsLibrary, /shouldBuildReadabilitySafetyCore\s*\(\s*\{[\s\S]*?wholeShip,[\s\S]*?authoredHullLevelCount:/,
   'whole-ship composition must route readability-shell ownership through the shared safety-core contract');
-assert.match(partsLibrary, /function\s+shouldBuildReadabilitySafetyCore[\s\S]*?return\s+!wholeShip\s*&&\s*Number\(authoredHullLevelCount\)\s*<=\s*0/,
-  'a validated whole ship must disable the readability safety shell');
+assert.equal(shouldBuildReadabilitySafetyCore({ wholeShip: true }), false);
+assert.equal(shouldBuildReadabilitySafetyCore({ authoredHullLevelCount: 1 }), false);
+assert.equal(shouldBuildReadabilitySafetyCore({ authoredHullLevelCount: 0 }), true);
 assert.match(partsLibrary, /authored\.wholeShip\s*===\s*true/,
   'the production whole ship must replace, not retain, procedural/modular fallback');
-assert.doesNotMatch(assetLoader, /fetch\(url,\s*\{\s*cache:\s*['"]force-cache['"]\s*\}\)/,
-  'whole-ship validation must not pin stale GLBs on Electron stable origins');
-assert.match(assetLoader,
-  /loadGltfDocument\(url,\s*loader,\s*fetchImpl\s*=\s*globalThis\.fetch[,\s)]/,
-  'whole-ship validation must retain a production fetch default and an injectable test seam');
-assert.match(assetLoader, /fetchImpl\(url,\s*\{\s*cache:\s*['"]no-cache['"]\s*\}\)/,
-  'whole-ship validation must revalidate current on-disk GLBs through the injected fetch seam');
-// Dated 2026-08-23: the loader now passes cache mode as resolveMetadata's 4th argument
-// (`'no-cache'` / `'reload'`) rather than a `cache:` object literal. Still forbid force-cache.
-// Dated 2026-12-06: first-party packages verify at build time (the asset index pins every
-// contentHash), so the loader checks the declared byte length only; a short or stale cached
-// body still re-reads with 'reload'.
-assert.match(renderPackageLoader, /byteLength\s*!==\s*metadata\.render\.bytes\)\s*\{\s*bytes\s*=\s*await\s+read\('reload'\)/,
-  'Hitch production packages must verify a cached body length and re-read a stale one');
-assert.match(renderPackageLoader, /['"]no-cache['"]/,
+const hitch = lookupAsset(LIVE_ASSET_ID);
+assert.equal(hitch.sourceUrl, 'assets/ships/release/parts/' + selection.file);
+const body = Uint8Array.from(readFileSync(resolve(ROOT, hitch.sourceUrl))).buffer;
+const fetchModes = [];
+const parsed = {};
+const loader = { async parseAsync(buffer) { assert.equal(buffer, body); return parsed; } };
+assert.match(loadGltfDocument.toString(), /fetchImpl\s*=\s*globalThis\.fetch/,
+  'whole-ship validation must retain a production fetch default');
+assert.equal(await loadGltfDocument(hitch.sourceUrl, loader, async (url, options) => {
+  assert.equal(url, hitch.sourceUrl);
+  fetchModes.push(options.cache);
+  return { ok: true, arrayBuffer: async () => body };
+}), parsed);
+assert.deepEqual(fetchModes, ['no-cache'], 'whole-ship validation must revalidate once and parse the same response');
+const retryModes = [];
+const metadata = JSON.parse(readFileSync(resolve(ROOT, hitch.metadataUrl), 'utf8'));
+const expected = Uint8Array.from(readFileSync(resolve(ROOT, hitch.releaseGlb)));
+const verified = await fetchVerifiedRenderBytes(async (url, options) => {
+  assert.equal(url, hitch.releaseGlb);
+  retryModes.push(options.cache);
+  return { ok: true, arrayBuffer: async () => options.cache === 'reload' ? expected.buffer : new ArrayBuffer(1) };
+}, hitch.releaseGlb, metadata);
+assert.deepEqual(retryModes, ['force-cache', 'reload'], 'a short cached package must be reloaded');
+assert.deepEqual(verified, expected);
+assert.match(renderPackageLoader, /resolveMetadata\(metadataOrUrl, admission\.signal, fetchImpl, 'no-cache'\)/,
   'Hitch production packages must revalidate the current on-disk render package');
-assert.match(renderPackageLoader, /['"]reload['"]/,
+assert.match(renderPackageLoader, /resolveMetadata\(metadataOrUrl, admission\.signal, fetchImpl, 'reload'\)/,
   'Hitch production packages must bypass a poisoned immutable cache after a hash mismatch');
 
 console.log('Kestrel Borrowed Time V4 live whole-ship family: PASS');
 console.log(JSON.stringify({
   assetId: LIVE_ASSET_ID,
   runtimeLod: 'lod0',
-  decodedAtBoot: 'opening-shot Kestrel and Helios trade hub authored assets',
+  bootstrapPlan: authoredBootstrapPreloadPlan(),
   source: sourceFamily.map(summary),
   release: releaseFamily.map(summary),
 }, null, 2));
@@ -350,7 +375,7 @@ function readGlbJson(buffer) {
   return JSON.parse(buffer.subarray(20, 20 + jsonLength).toString('utf8').trim());
 }
 
-function readKtx2MipLevelCounts(buffer) {
+function readKtx2Images(buffer) {
   const json = readGlbJson(buffer);
   let offset = 12;
   let binOffset = -1;
@@ -370,8 +395,49 @@ function readKtx2MipLevelCounts(buffer) {
     const imageOffset = binOffset + (view.byteOffset || 0);
     assert.equal(buffer.subarray(imageOffset, imageOffset + 12).toString('hex'),
       'ab4b5458203230bb0d0a1a0a', 'KTX2 image identifier');
-    return buffer.readUInt32LE(imageOffset + 40);
+    return buffer.subarray(imageOffset, imageOffset + view.byteLength);
   });
+}
+
+// Texture indices can change when the package moves images to the shared store.
+// Compare each visible finish by the actual KTX2 bytes bound to each PBR role.
+function boundFinishes(json, imageHashes) {
+  const used = new Set(json.nodes.filter((node) => node.mesh != null && node.name !== 'COLLISION_HULL')
+    .flatMap((node) => json.meshes[node.mesh].primitives.map((primitive) => primitive.material)));
+  const finishes = {};
+  for (const index of used) {
+    const material = structuredClone(json.materials[index]);
+    const pbr = material.pbrMetallicRoughness || {};
+    const slots = [];
+    for (const [role, info] of Object.entries({ ...pbr, ...material })) {
+      if (!role.endsWith('Texture')) continue;
+      const image = json.textures[info.index].extensions.KHR_texture_basisu.source;
+      assert.ok(imageHashes[image], material.name + ' missing ' + role);
+      slots.push(role);
+      // Preserve factors, normal scale, AO strength and UV selections. Only
+      // replace the arbitrary texture table index with its image identity.
+      info.index = imageHashes[image];
+    }
+    if (!FACTOR_ONLY_MATERIALS.includes(material.name)) {
+      assert.deepEqual(slots.sort(),
+        ['baseColorTexture', 'metallicRoughnessTexture', 'normalTexture', 'occlusionTexture'],
+        material.name + ' must retain its painted or metallic surface maps');
+    }
+    assert.ok(!Object.hasOwn(finishes, material.name), 'duplicate finish ' + material.name);
+    finishes[material.name] = material;
+  }
+  return finishes;
+}
+
+function verifyPackagedFinish(row, release) {
+  const metadata = JSON.parse(readFileSync(resolve(ROOT, row.metadataUrl), 'utf8'));
+  const bytes = readFileSync(resolve(ROOT, row.releaseGlb));
+  assert.equal(metadata.contentHash, row.hash, row.key + ' package identity');
+  assert.equal(sha256(bytes), metadata.render.sha256.toUpperCase(), row.key + ' package bytes');
+  assertRenderResourceBindings(bytes, metadata);
+  const json = readGlbJson(bytes);
+  const hashes = json.images.map((image) => sha256(readFileSync(resolve(ROOT, dirname(row.releaseGlb), image.uri))));
+  assert.deepEqual(boundFinishes(json, hashes), release.finish, row.key + ' live material bindings');
 }
 
 function sha256(bytes) {
