@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createSimulation } from '../src/core/sim.js';
 import { render, disposeRendererOwnedResources } from '../src/render/renderer.js';
+import { presentationAllowsTargetLock } from '../src/core/presentationAdmission.js';
 
 const flush = async () => { for (let i = 0; i < 100; i++) await Promise.resolve(); };
 const deferred = () => {
@@ -51,6 +52,31 @@ function fixture() {
   return { sim, state, entity, scene, owner, initial, candidates, makeRoot,
     async close() { disposeRendererOwnedResources(owner); await flush(); sim.dispose(); } };
 }
+
+test('a prepared hull cannot copy the construction snapshot’s pending lock over its published identity', async () => {
+  const t = fixture();
+  const original = t.owner.vf.build;
+  t.entity.presentationAdmission = 'pending';
+  t.owner.vf.build = snapshot => {
+    const m = original(snapshot);
+    m.userData.authoredAssetState = 'loading';
+    m.userData.requestAuthoredUpgrade = async () => {
+      m.userData.authoredAssetState = 'authored-prepared';
+      m.userData.__publishPreparedAuthoredBoundary = () => {
+        // The mounted boundary resolves the current owner, not the construction copy.
+        t.entity.presentationAdmission = 'ready';
+        m.userData.authoredAssetState = 'authored';
+        return true;
+      };
+    };
+    return m;
+  };
+  try {
+    assert.equal(presentationAllowsTargetLock(t.entity, t.state), false);
+    assert.equal((await t.owner.rebuildShipMesh(t.entity.id)).status, 'committed');
+    assert.equal(presentationAllowsTargetLock(t.entity, t.state), true);
+  } finally { await t.close(); }
+});
 
 test('same-definition refit retains the complete admitted player until exact GPU publication', async () => {
   const t = fixture(); const gate = deferred(); let admissionOptions;

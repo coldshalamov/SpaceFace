@@ -18528,7 +18528,16 @@ export const render = {
         e.mesh = m; e.view = { root: m };
         this._meshes.set(id, m);
         if (this._bindPresentationMesh(e, m) === false) throw new Error('Appearance binding declined');
-        if (snapshot.presentationAdmission !== undefined) e.presentationAdmission = snapshot.presentationAdmission;
+        // A mounted upgrade can resolve its live owner at publication. In that case
+        // only the detached factory snapshot still says pending. Keep the actual
+        // verdict after the bind, without promoting an unadmitted or failed hull.
+        const publishedLive = authored && e.type === 'ship'
+          && m.userData.authoredAssetState === 'authored'
+          && snapshot.presentationAdmission === PRESENTATION_ADMISSION.pending
+          && e.presentationAdmission === PRESENTATION_ADMISSION.ready;
+        if (!publishedLive && snapshot.presentationAdmission !== undefined) {
+          e.presentationAdmission = snapshot.presentationAdmission;
+        }
         for (const node of motionActivations) {
           const activated = node.userData.activateAuthoredMotionRegistration(e);
           // A permanently declined activation must remain visible in lane diagnostics.
