@@ -3,7 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { addCargo, cargo, reservedCargoQuantity, sellableCargoQuantity } from '../src/systems/cargo.js';
+import { addCargo, cargo, removeCargo, reservedCargoQuantity, sellableCargoQuantity } from '../src/systems/cargo.js';
+import { markDroppedFreight, recoverDroppedFreight, restoreDroppedFreight } from '../src/systems/cargoReservations.js';
 import {
   compareDockedFreight,
   compareTwoStopFreight,
@@ -140,6 +141,57 @@ test('two contracts reserve and release only their own units', () => {
   assert.equal(owner.abandonMission('b'), true);
   assert.equal(state.player.cargo.items[CHIPS], 2);
   assert.equal(sellableCargoQuantity(state, CHIPS), 2);
+});
+
+for (const order of [['a', 'b'], ['b', 'a']]) test(`A3: identical goods under different claims stay separate (${order.join(' then ')})`, () => {
+  const state = hold({});
+  state.missions.active.push(...order.map((id) => preloaded(id, id === 'a' ? 4 : 3)));
+  assert.equal(addCargo(state, CHIPS, 9), 9, 'A=4 and B=3 sealed plus 2 free');
+  const seller = tradeOwner(state);
+  assert.equal(seller.execute('station_test', CHIPS, 'sell', 2).ok, true);
+  assert.equal(state.player.cargo.items[CHIPS], 7);
+  const owner = missionOwner(state);
+  assert.equal(owner.deliverSealedPortion('a', 1).ok, true);
+  assert.equal(state.player.cargo.items[CHIPS], 6);
+  assert.equal(owner.abandonMission('b'), true, 'cancelling the sibling releases only its claim');
+  assert.equal(state.player.cargo.items[CHIPS], 3);
+  const a = state.missions.active.find((row) => row.id === 'a');
+  assert.equal(a.params.sealedRemaining, 3, 'A keeps its own remaining claim');
+  assert.equal(reservedCargoQuantity(state, CHIPS), 3);
+  assert.equal(sellableCargoQuantity(state, CHIPS), 0);
+});
+
+test('A3: a dropped sealed unit is counted aboard or in the pod exactly once', () => {
+  const state = hold({ [CHIPS]: 7 });
+  state.missions.active.push(preloaded('a', 4), preloaded('b', 3));
+  const pod = { id: 'pod-a3', type: 'payload', alive: true, ownerId: 1, data: { jettisonedCargo: true, kind: 'cargo', amount: 1, commodityId: CHIPS, ownerId: 1, playerJettisonOrigin: { version: 1, ownerId: 1 } } };
+  state.entities = new Map([[pod.id, pod]]);
+  state.entityList = [pod];
+  state.sessionEntityIdRemap = new Map([[pod.id, pod.id]]);
+  assert.equal(removeCargo(state, CHIPS, 1), 1, 'jettison takes the unit out of the hold');
+  markDroppedFreight(state, pod, 1);
+  assert.deepEqual(pod.data.contractSeals, [{ missionId: 'b', qty: 1 }], 'the newest claim carries the dropped unit');
+  assert.equal(reservedCargoQuantity(state, CHIPS), 6, 'aboard reservation excludes the outboard unit');
+  assert.equal(sellableCargoQuantity(state, CHIPS), 0);
+  assert.equal(recoverDroppedFreight(state, pod, CHIPS, 1), true);
+  assert.deepEqual(pod.data.contractSeals, []);
+  assert.equal(addCargo(state, CHIPS, 1), 1, 'recovery returns the unit aboard');
+  assert.equal(reservedCargoQuantity(state, CHIPS), 7);
+  assert.equal(recoverDroppedFreight(state, pod, CHIPS, 1), false, 'a recovery retry cannot count it twice');
+  assert.equal(reservedCargoQuantity(state, CHIPS), 7);
+  assert.equal(removeCargo(state, CHIPS, 1), 1);
+  markDroppedFreight(state, pod, 1);
+  const saved = JSON.parse(JSON.stringify({ items: state.player.cargo.items, active: state.missions.active, seals: pod.data.contractSeals }));
+  const resumed = hold(saved.items);
+  resumed.missions.active = saved.active;
+  const pod2 = { ...pod, data: { ...pod.data, contractSeals: saved.seals } };
+  resumed.entities = new Map([[pod2.id, pod2]]);
+  resumed.entityList = [pod2];
+  resumed.sessionEntityIdRemap = new Map([[pod2.id, pod2.id]]);
+  restoreDroppedFreight(resumed);
+  assert.deepEqual(pod2.data.contractSeals, saved.seals, 'the seal rebinds once after reload');
+  assert.equal(reservedCargoQuantity(resumed, CHIPS), 6);
+  assert.equal(sellableCargoQuantity(resumed, CHIPS), 0);
 });
 
 test('accepted, delivered, and removed units reconcile across resume', () => {
