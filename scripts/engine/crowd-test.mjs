@@ -6,6 +6,7 @@
 //   node scripts/engine/crowd-test.mjs                       the gate set, 1200 measured steps an arm
 //   node scripts/engine/crowd-test.mjs --full=20 --light=500     one arm (lists give every pairing)
 //   --arms=0:500,20:500   --steps=1200 --warm=600 --profile-steps=300 (0 = no per-system table)   --round=12
+//   --repeat=3     the same fight again: each step's best time is its own cost, without the laptop's
 //   --arena=helios_core   --keep-brood   --max-p95=16.7   --min-free-gb=6   --out=<file>   --root=<worktree>
 //
 // Exit: 0 all arms valid and within --max-p95; 1 an arm is invalid or over; 3 something was not run
@@ -16,12 +17,11 @@ import os from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
-  armProblems, createCrowdRig, intArg, lightSupport, parseArgs, parseArms, summary,
+  armProblems, createCrowdRig, intArg, joinRuns, FRAME_MS, lightSupport, parseArgs, parseArms, summary,
 } from '../lib/crowdRig.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const SENTINEL = 'CROWD_ARM_JSON ';
-const FRAME_MS = 16.7;
 
 // A fixed lump of arithmetic. If it moves between before and after an arm, the laptop moved.
 let sink = 0;
@@ -223,6 +223,7 @@ async function runArm(argv, root, target) {
       perSimSecond: (kills + lightKills) / (steps / 60) },
     events: { total: events, perStep: events / steps,
       top: [...byEvent].sort((a, b) => b[1] - a[1]).slice(0, 12) },
+    stepMs: rows.ms.map((ms) => Math.round(ms * 1000) / 1000),
     systems, slowest, killedBy: Object.fromEntries(killedBy),
     controlMs: { before: controlBefore, after: controlMs() },
   };
@@ -245,6 +246,7 @@ async function main() {
   const arms = parseArms(argv);
   const steps = intArg(argv, 'steps', 1200, 1);
   intArg(argv, 'warm', 600); intArg(argv, 'profile-steps', 300);
+  const repeat = intArg(argv, 'repeat', 1, 1);
   const maxP95 = Number(argv['max-p95'] ?? FRAME_MS);
   const minFree = Number(argv['min-free-gb'] ?? 6);
   if (argv['dry-run']) { console.log(JSON.stringify({ root, steps, maxP95, arms })); return; }
@@ -252,8 +254,10 @@ async function main() {
   const report = { schema: 'spaceface.crowdTest.v1', root, maxP95Ms: maxP95, cpus: os.cpus().length, arms: [] };
   const pass = process.argv.slice(2).filter((a) => !/^--(arms|full|light|out|root)=/.test(a));
   for (const arm of arms) {
-    const freeGb = os.freemem() / 2 ** 30;
+    const runs = [];
     let result;
+    for (let n = 0; n < repeat; n++) {
+      const freeGb = os.freemem() / 2 ** 30;
     if (freeGb < minFree) {
       result = { target: arm, status: 'not run', reason: `only ${freeGb.toFixed(1)} GB free` };
     } else {
@@ -263,11 +267,16 @@ async function main() {
       result = line ? JSON.parse(line.slice(SENTINEL.length))
         : { target: arm, status: 'invalid', problems: [`arm process failed (${child.status ?? child.signal}): ${String(child.stderr || '').slice(-1500)}`] };
     }
+    runs.push(result);
+    if (result.status !== 'measured') break;
+    }
+    result = joinRuns(runs);
     if (result.status === 'measured') result.withinP95 = result.step.p95 <= maxP95;
     report.arms.push(result);
     const s = result.step;
     console.error(`full=${arm.full} light=${arm.light}: ${result.status}`
       + (s ? ` p50=${s.p50} p95=${s.p95} p99=${s.p99} worst=${s.worst} ms, under16.7=${(result.under16_7 * 100).toFixed(1)}%` : '')
+      + (s && result.runs?.length > 1 ? `; own cost p50=${result.ownCost.p50} p95=${result.ownCost.p95}` : '')
       + (result.reason ? ` (${result.reason})` : '') + (result.problems?.length ? ` ${result.problems.join('; ')}` : '')
       + (result.machineDrifted ? ' [control loop drifted: repeat this arm]' : ''));
   }

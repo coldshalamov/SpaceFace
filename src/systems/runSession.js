@@ -1552,7 +1552,7 @@ export const runSession = {
     RUN_LIFETIMES.set(next, event === 'run:started' ? {} : runLifetime(previous) || {});
     this.state.run = next;
     const verdict = Array.isArray(copiedKeys)
-      ? validateRunDelta(next, copiedKeys)
+      ? validateRunDelta(next, copiedKeys, previous, this.state.tick)
       : validateRunState(next);
     if (!verdict.ok) {
       this.state.run = previous;

@@ -226,6 +226,25 @@ export function armProblems(a) {
   return out;
 }
 
+export const FRAME_MS = 16.7;
+
+/**
+ * One arm run several times. The fight is the same tick for tick, so a step that was slow in one run and
+ * quick in another was slowed by the laptop. The gate stays on real times: the middle run by p95.
+ */
+export function joinRuns(runs) {
+  const bad = runs.find((r) => r.status !== 'measured');
+  if (bad) return bad;
+  for (const r of runs) if (r.killedBy && JSON.stringify(r.kills) !== JSON.stringify(runs[0].kills)) {
+    return { ...r, status: 'invalid', problems: ['the repeated fights were not the same fight'] };
+  }
+  const best = runs[0].stepMs.map((_, i) => Math.min(...runs.map((r) => r.stepMs[i])));
+  const middle = [...runs].sort((a, b) => a.step.p95 - b.step.p95)[runs.length >> 1];
+  const { stepMs, ...rest } = middle;
+  return { ...rest, runs: runs.map((r) => ({ step: r.step, under16_7: r.under16_7, controlMs: r.controlMs })),
+    ownCost: { ...summary(best), under16_7: best.filter((ms) => ms < FRAME_MS).length / best.length } };
+}
+
 /** "f:l,f:l" from --arms, or the cross of --full and --light, or the default gate set. */
 export function parseArms({ arms, full, light } = {}) {
   const num = (s) => {

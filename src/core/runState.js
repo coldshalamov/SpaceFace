@@ -361,8 +361,15 @@ export function validateRunState(run) {
 
 // Forks replace only their named copies. The unchanged records share the
 // preceding commit's JSON validation, never its mutable envelope checks.
-export function validateRunDelta(run, copiedKeys) {
-  return validateRun(run, Array.isArray(copiedKeys) ? copiedKeys : [], null);
+// `previous` found clean this tick makes a clean fork of it clean this tick too: a crowd's
+// awards then share one deep walk instead of taking one each.
+export function validateRunDelta(run, copiedKeys, previous = null, tick = null) {
+  const verdict = validateRun(run, Array.isArray(copiedKeys) ? copiedKeys : [], null);
+  const known = previous && RUN_STATE_TICK_CACHE.get(previous);
+  if (verdict.ok && Number.isFinite(tick) && known?.tick === tick && !known.issues.length) {
+    RUN_STATE_TICK_CACHE.set(run, known);
+  }
+  return verdict;
 }
 
 export function validateRunStateForTick(run, tick) {
