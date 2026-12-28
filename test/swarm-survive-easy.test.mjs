@@ -274,38 +274,35 @@ test('an idle pilot is still whole 30 s into Easy round 1', { timeout: 180_000 }
   assert.equal(state.run.phase, 'active', 'the round is still running, not a respawn or retry');
 });
 
-// FOUNDRY-HALL-1: the rim became the Foundry level's walls. The pilot boosts toward the main
-// floor's +x side from the start pocket (the gatehouse stands on the -x side). CX-181 (ff1d5c2)
-// laid the start court's ingot blocks across that lane (hall (300, 290) is world (300, 30)), so the
-// first solid a boost meets is an ingot stack, which is a room solid under the same pilot wall law
-// as the partition. Each coast leg returns to the start pocket (world 0, 0) for a fresh run-up
-// instead of aiming at a point beyond the old wall, which pinned the pilot against the ingots.
+// Both the start court's ingot stacks and the east partition use the pilot wall law.
+// Return only far enough for another run-up. Flying back across the entire room
+// can postpone the second impact until the draft, when wall damage is disabled.
 test('two boosted wall hits cost ≤ 25 % hull each and leave the pilot flying', { timeout: 180_000 }, async (t) => {
   const { runtime, state, bus, player } = await bootEasySwarm();
   t.after(() => runtime.dispose());
-  const slams = [];
+  const banks = [], slams = [];
+  bus.on('combat:wallBank', (p) => {
+    if (p.entityId !== player.id) return;
+    banks.push({ tick: p.tick, speed: p.speed, boosting: player.flags.boosting, phase: state.run.phase });
+  });
   bus.on('combat:damage', (p) => {
     if (!p || p.targetId !== player.id || !p.origin || p.origin.kind !== 'arena_slam') return;
     slams.push({
       amount: p.amount,
-      hullDamage: p.hullDamage,
-      hullBefore: p.before ? p.before.hull : null,
-      hullAfter: p.after ? p.after.hull : null,
-      t: state.simTime,
+      hullBefore: p.before?.hull,
+      hullAfter: p.after?.hull,
+      x: player.pos.x,
+      tick: state.tick,
     });
   });
 
   const hullMax = player.hullMax;
-  // The steel nearest the pocket gives way to the first ram, so the walls behind it are a longer run.
-  let slamLeg = true, legEnds = 8 * 60;
-  for (let tick = 0; tick < 60 * 60 && slams.length < 2; tick++) {
-    if (player.alive === false) break;
-    // Boost into the +x solids until one is hit, whatever is knocked aside on the way, then coast
-    // back to the start pocket (boost released, so it recharges).
-    if (tick >= legEnds || (slamLeg && slams.length && tick < legEnds && state.simTime - slams.at(-1).t < DT * 1.5)) {
-      slamLeg = !slamLeg;
-      legEnds = tick + (slamLeg ? 8 : 5) * 60;
-    }
+  const runUp = 240; // WU of clear lane to recharge and accelerate again
+  let returned = false;
+  for (let tick = 0; tick < 20 / DT && slams.length < 2; tick++) {
+    if (player.alive === false || state.run.phase !== 'active') break;
+    if (slams.length && player.pos.x <= Math.max(0, slams[0].x - runUp)) returned = true;
+    const slamLeg = slams.length === 0 || returned;
     const targetX = slamLeg ? 1600 : 0;
     const targetZ = slamLeg ? 260 : 0;
     steerTowardWorldDir(state, player, targetX - player.pos.x, targetZ - player.pos.z, 1);
@@ -316,9 +313,17 @@ test('two boosted wall hits cost ≤ 25 % hull each and leave the pilot flying',
     runtime.step(DT);
   }
 
-  assert.ok(slams.length >= 2, `two boosted wall hits must land (got ${slams.length})`);
-  for (const slam of slams.slice(0, 2)) {
-    const lost = (slam.hullBefore ?? hullMax) - (slam.hullAfter ?? hullMax);
+  assert.equal(slams.length, 2, `two boosted wall hits must land (got ${slams.length}, phase ${state.run.phase})`);
+  assert.equal(banks.length, 2, 'one wall bank per damaging contact');
+  assert.ok(returned && slams[1].tick > slams[0].tick, 'the second hit follows a fresh run-up');
+  for (const [i, slam] of slams.entries()) {
+    const bank = banks[i];
+    assert.equal(bank.tick, slam.tick);
+    assert.equal(bank.phase, 'active');
+    assert.equal(bank.boosting, true);
+    assert.ok(bank.speed > PLAYER_TERRAIN_CRUMPLE_LAW.threshold);
+    assert.ok(slam.amount > 0 && slam.amount <= hullMax * 0.25, 'the cap applies even when shields absorb the hit');
+    const lost = slam.hullBefore - slam.hullAfter;
     assert.ok(lost <= hullMax * 0.25,
       `each Easy boost slam costs ≤ 25 % hull (lost ${lost} of ${hullMax}, raw ${slam.amount})`);
   }
