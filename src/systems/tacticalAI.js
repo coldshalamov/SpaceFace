@@ -17,7 +17,7 @@ import { entityIndexLane } from '../core/entityIndexRead.js';
 import { queryStepCraft } from '../core/spatialQuery.js';
 import { activeSwarmSpaceLevel, spaceCapitalLeg } from './swarmSpaceLevelRuntime.js';
 import { spaceLevelRoute } from '../data/swarmSpaceLevels.js';
-import { foundryGateApproach, foundryGatehouseBay, foundryHallRoute } from '../data/foundryHall.js';
+import { foundryBoxApproach, foundryBoxBlocks, foundryGateApproach, foundryGatehouseBay, foundryHallRoute } from '../data/foundryHall.js';
 import { lagrangeOpeningOrbit, lagrangeStarFlee } from './lagrangeCrucible.js';
 import { foundryCapitalSeat, foundryGateHold, foundryParkingLine, foundryPressApproachPoint } from './foundryGate.js';
 import { shapeLevelTransitRequest } from '../ai/levelTransit.js';
@@ -391,7 +391,7 @@ export function createTacticalAISystem({
     trace: config.trace === undefined ? defaultTraceConfig() : config.trace,
     freezeResults: false,
     // FOUNDRY-HALL-1: production hulls route through a closed level's partition gaps.
-    ...(productionPortDefaults ? { maneuver: { ...(config.maneuver || {}), levelRoute, levelBox, levelApproach } } : {}),
+    ...(productionPortDefaults ? { maneuver: { ...(config.maneuver || {}), levelRoute, levelBox, levelApproach, levelBypass } } : {}),
   };
   // A last-stand order can move the same ship from the pack to squad steering.
   // Both planners need the door before committing a pass. Use only the contact
@@ -454,6 +454,44 @@ export function createTacticalAISystem({
     levelBoxScratch.hx = box.hx;
     levelBoxScratch.hz = box.hz;
     return levelBoxScratch;
+  }
+  // Only the obstacle already chosen by the squad pilot can request a
+  // detour. Its projected surface point can lie on the far side of a thin
+  // column, putting an ordinary rock sidestep inside solid steel.
+  function levelBypass(self, target, obstacle, contacts, out) {
+    const live = ctxRef?.state;
+    if (!live || !(live.run?.wave > 1) || target.id !== live.playerId || !activeFoundryHall(live)) return false;
+    const piece = live.entities.get(obstacle.id);
+    if (piece?.data?.foundryHallPiece !== 'obstacle' || piece.data.roomDynamic) return false;
+    const box = levelBox(obstacle.id);
+    const { x, z } = self.pos;
+    const pad = self.radius + 3;
+    if (!box || !foundryBoxApproach(box, box.x, box.z, x - box.x, z - box.z,
+      target.pos.x - box.x, target.pos.z - box.z, approachScratch, pad)) return false;
+    // If a neighbour seals that corner, try the other end of the same
+    // face. Use only the fixed pieces in the existing contact list.
+    const cx = box.x, cz = box.z;
+    const alongZ = Math.abs(x - cx) - box.hx > Math.abs(z - cz) - box.hz;
+    if (!clearMachineLeg(x, z, pad, contacts)) {
+      if (alongZ) approachScratch.z = 2 * cz - approachScratch.z;
+      else approachScratch.x = 2 * cx - approachScratch.x;
+      if (!clearMachineLeg(x, z, pad, contacts)) return false;
+    }
+    out.x = approachScratch.x;
+    out.z = approachScratch.z;
+    return true;
+  }
+  function clearMachineLeg(x, z, pad, contacts) {
+    for (let i = 0; i < contacts.length; i++) {
+      const b = levelBox(contacts[i].id);
+      if (!b) continue;
+      const dx = x - b.x, dz = z - b.z;
+      // Even at contact, a hull may skim a face or steer away from it.
+      const margin = Math.min(pad, Math.max(0, Math.abs(dx) - b.hx, Math.abs(dz) - b.hz));
+      if (foundryBoxBlocks(dx, dz, approachScratch.x - b.x, approachScratch.z - b.z,
+        b.hx + margin, b.hz + margin)) return false;
+    }
+    return true;
   }
   // The gatehouse hold in a closed level (src/systems/foundryGate.js).
   function levelHold(entity, out) {

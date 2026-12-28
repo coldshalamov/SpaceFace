@@ -509,6 +509,10 @@ export class ManeuverPlanner {
       intent = { ...intent, faceAngle: Math.atan2(slot.z - selfPose.pos.z, slot.x - selfPose.pos.x) };
     }
 
+    // Keep existing level waypoints in charge. Separation below carries
+    // their tracking point forward but rebuilds the desired direction.
+    const huntTarget = huntClosing && !choreo && !dartLessonPoint && !mustRejoin
+      && !disruption.active && !desired.levelRoute ? target : null;
     // Pilot reflexes (bounded trigger→impulse reactions: volley jink, hit weave, marked
     // weave, brake-check, pounce, scatter, heat management). Choreographed and
     // enemy-mind-owned hulls are already speaking with intent; emergency kinds already
@@ -541,7 +545,7 @@ export class ManeuverPlanner {
         desired = applyShipCollisionAvoidance(desired, selfPose, contactSource.ships, intent, this.seed, entityId, tick, runtime, this.config, target);
       }
     }
-    desired = applyObstacleAvoidance(desired, selfPose, contactSource.obstacles, intent, this.config);
+    desired = applyObstacleAvoidance(desired, selfPose, contactSource.obstacles, intent, this.config, huntTarget);
     if (desired.obstacleAvoidance === true && reflex) {
       reflex = null; // a rock in the dodge cone owns the hull
       runtime.lastReflex = null;
@@ -1631,7 +1635,7 @@ function maneuverSeeksContact(kind) {
   return kind === ManeuverKind.FORMATION || kind === ManeuverKind.INTERCEPT || tetherApproach(kind);
 }
 
-function applyObstacleAvoidance(desired, self, contacts, intent, config) {
+function applyObstacleAvoidance(desired, self, contacts, intent, config, huntTarget) {
   if (!contacts.length) return desired;
   const dir = unit2(desired.x, desired.z, Math.cos(self.rot), Math.sin(self.rot));
   const dirX = dir.x, dirZ = dir.z;
@@ -1701,6 +1705,15 @@ function applyObstacleAvoidance(desired, self, contacts, intent, config) {
     x: obstacleX - dir.x * clearance * 0.4 - dir.z * side * clearance * 1.25,
     z: obstacleZ - dir.z * clearance * 0.4 + dir.x * side * clearance * 1.25,
   };
+  // A Swarm hunter still closing on a visible pilot can fly a real corner
+  // at its usual approach speed. Keep the sentry, dodge and committed lanes.
+  if (huntTarget?.visible && !desired.shipCrossing
+      && !intent.windup && !intent.committedRun && !intent.exposedRecovery && !intent.contactRun
+      && config.levelBypass?.(self, huntTarget, obstacle, contacts, point)) {
+    const leg = commitPoint(self, point, config.interceptSpeed, ZERO_VEL, true);
+    leg.obstacleAvoidance = true;
+    return leg;
+  }
   const route = unit2(point.x - self.pos.x, point.z - self.pos.z);
   const committedContact = intent && intent.contactRun === true && intent.committedRun === true;
   // The lit run burns full pace through the dodge leg too — an anchor on current speed

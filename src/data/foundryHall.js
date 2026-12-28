@@ -795,20 +795,24 @@ function routeRoom(lx) {
   return lx < -PX ? -1 : lx > PX ? 1 : 0;
 }
 
-// Both ships are outside. The shed has only one opening, so a straight pass
-// across its footprint always hits steel. Test the two box axes and the
-// segment normal, then aim around one corner at a time. No search over props.
-function aroundGatehouse(g, cx, cz, x, z, tx, tz, out, pad, forShot) {
+// Endpoints relative to a fixed box's centre. A separating axis can be
+// either face normal or the segment normal. Tangential travel is clear.
+export function foundryBoxBlocks(x, z, tx, tz, hx, hz) {
+  return !((x >= hx && tx >= hx) || (x <= -hx && tx <= -hx)
+    || (z >= hz && tz >= hz) || (z <= -hz && tz <= -hz)
+    || Math.abs(x * tz - z * tx) >= hx * Math.abs(tz - z) + hz * Math.abs(tx - x));
+}
+
+// Both ships are outside. Round one corner at a time, on the shed or a
+// fixed machine. Endpoints are box-local and the steering point is world.
+export function foundryBoxApproach(g, cx, cz, x, z, tx, tz, out, pad, forShot = false) {
   const ax = Math.abs(x) - g.hx, az = Math.abs(z) - g.hz;
   const bx = Math.abs(tx) - g.hx, bz = Math.abs(tz) - g.hz;
   // A ship in the throat is still leaving the bay. Let it finish.
   if (Math.max(ax, az) < 0 || Math.max(bx, bz) < 0) return false;
   // A ship touching a face can still fly along it or away from it.
   const clearance = forShot ? 0 : Math.min(pad, Math.max(ax, az), Math.max(bx, bz));
-  const hx = g.hx + clearance, hz = g.hz + clearance;
-  if ((x >= hx && tx >= hx) || (x <= -hx && tx <= -hx)
-      || (z >= hz && tz >= hz) || (z <= -hz && tz <= -hz)
-      || Math.abs(x * tz - z * tx) >= hx * Math.abs(tz - z) + hz * Math.abs(tx - x)) return false;
+  if (!foundryBoxBlocks(x, z, tx, tz, g.hx + clearance, g.hz + clearance)) return false;
 
   // Stay on the nearer flank until past the corner. If the target is
   // off an adjacent face, take their shared corner even from the far end.
@@ -836,7 +840,7 @@ export function foundryGateApproach(hall, fromX, fromZ, toX, toZ, out, radius = 
   if (!foundryGatehouseBay(hall, toX, toZ)) {
     if (!exterior || routeRoom(toX - hall.at.x) !== 0 || Math.abs(toZ - hall.at.z) > HZ) return false;
     const cx = hall.at.x + g.x, cz = hall.at.z + g.z;
-    return aroundGatehouse(g, cx, cz, fromX - cx, fromZ - cz, toX - cx, toZ - cz, out, pad, forShot);
+    return foundryBoxApproach(g, cx, cz, fromX - cx, fromZ - cz, toX - cx, toZ - cz, out, pad, forShot);
   }
   // Door coordinates: positive x is out on the apron, negative x inside the shed.
   const x = (fromX - door.pos.x) * door.normal.x;
