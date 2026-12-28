@@ -1,74 +1,49 @@
-// SpaceFace — Ship micro-motion, mechanical articulation, and physical reaction presentation system.
+// Render-only reactions of a ship, its mounts and its thrusters.
 //
-// Solves visual stiffness across combat, flight, and environmental interactions:
-//   1. Weapon Fire Mechanical Recoil: Hull kicks backward along local -X on firing, scaled by
-//      gun family, on a closed-form critically damped return paced by hull mass.
-//   2. Weapon Barrel Recoil Stroke: Individual weapon barrels visibly stroke backward on the ship
-//      mesh when their hardpoint discharges: compress, short hold, mechanical return along the
-//      axis the gun fired on. Another shot starts from wherever the barrel is.
-//   3. Dynamic Turret Target Tracking: Articulated weapon heads smoothly traverse toward active
-//      targets with realistic mechanical angular velocity, then park on a watch angle and stop.
-//   4. Weapon Cooling Fins Blackbody Glow: Radiator fins transition from black to cherry-red,
-//      fiery orange, and incandescent white heat as weapons fire, cooling with convective dissipation.
-//   5. Forced Heat Venting: Overheating ships enter rapid thermal dump with lateral steam jets.
-//   6. Mining Drill Rotation: Auger bit spins rapidly when mining laser / extractor is active.
-//   7. Combat Damage & Collision Flinch: When struck by projectiles or collision, the hull receives an
-//      angular and positional jolt away from the impact vector, plus decaying strike shudder.
-//      The shot direction is the damage receipt's approach/normal — a hit from port dents port.
-//   8. Environmental Hazard Buffet: Violent atmospheric/ion turbulence injects roll/pitch jitter.
-//   9. Jump Drive Spool-Up Vibration: High-frequency reactor tremor ramps with jump charge progress,
-//      releasing with a dramatic warp-out forward snap and deceleration dive.
-//  10. Docking Clamp Contact Clonk: Magnetic berth connection delivers a crisp mechanical contact shudder.
-//  11. Flight Throttle Dynamics: speeding up squats the tail and braking loads the nose, from
-//      measured acceleration along the hull. It returns to zero once the speed holds; the steady
-//      thrust lean belongs to shipPitchPresentation.
-//  12. Turn Bank: the hull loads into a turn and settles out of it at its own weight's pace.
-//  13. Powerplant Boost Shudder: High-frequency micro-tremor conveys engine strain at peak boost.
-//  14. Rest: an idle hull settles to its exact pose and stays there. Nothing bobs.
-//  15. RCS Attitude Justification: Signed actuator demand resolves to Newton-correct corner-nozzle
-//      firings (translation pairs, yaw diagonal couples, retro twins); the hull kicks with the push
-//      and VFX renders razor-sharp white cold-gas puffs at the live nozzles.
-//  16. Engine Bell Gimbal: Exhaust bells/swirl sockets steer a few degrees toward the commanded
-//      thrust vector with critically damped lag, so the drive visibly aims the ship.
-//  17. Boost Ignition Pop: The boost rising edge punches the hull, snaps the gimbal, and flares the
-//      plume for a beat — a punchy afterburner light-off for player and NPC alike.
-//  18. Death Spiral: A witnessed ship kill leaves a tumbling hulk — runaway RCS, secondary armor-seam
-//      pops, then a core detonation flash — before the wreck settles to dead drift.
-//  19. Materialize-on-Spawn: Ships and drones arrive — a fast scale settle with a breath of
-//      overshoot — instead of popping into existence mid-frame. Player respawn rides the same ramp.
-//  20. Dock Two-Beat Clamp & Undock Push: Berth contact lands a clonk, then a second, lighter
-//      clamp-lock beat; undocking pushes the hull off the cradle. (The docked/undocked events carry
-//      no entity id — they are player-intent events, resolved to the player hull on the next frame.)
-//  21. Cloak Phase Ripple: cloak:engaged/dropped ripples the hull scale — a shimmer that reads as
+// The planar body carries the latest steering pose. Micro-motion adds bank,
+// acceleration load, actuator kicks and impact response on its child hull.
+// Rest settles exactly. Steady thrust lean belongs to shipPitchPresentation.
+// A held presentation may rewrite the body pose without advancing reactions.
+// Restore the local tilt before reading the gimballed sockets for the plume.
+//
+// Weapon recoil, articulated barrels, drills, fins and turrets keep their own
+// pivots. Reactions use the delivered impulse and the receipt's hit direction.
+// The RCS takes signed actuator demand. Drive bells lag the thrust vector,
+// punch on ignition and retain heat through cutoff. The same rig carries
+// jump strain, environmental buffeting, materialization and the death spiral.
+// Docking lands in two beats. Dock and undock events have no entity ID,
+// so resolve them to the pilot's hull on the following frame.
+//
+// Cloak Phase Ripple: cloak:engaged/dropped ripples the hull scale — a shimmer that reads as
 //      the field washing over the ship, which previously got only an audio cue.
-//  22. Massline Swing-Dash Bank: ship:swingDash rolls the hull into the arc and stretches it along
+// Massline Swing-Dash Bank: ship:swingDash rolls the hull into the arc and stretches it along
 //      the swing — the slingshot finally has a body.
-//  23. Subsystem Reboot Self-Test: combat:subsystemEnabled runs a short control-check — a gimbal
+// Subsystem Reboot Self-Test: combat:subsystemEnabled runs a short control-check — a gimbal
 //      sweep and a roll rock — the way a pilot wiggles the stick after a bus comes back.
-//  24. Shield-State Breath: the hull inhales when the field re-inflates (0 → up) and exhales on
+// Shield-State Breath: the hull inhales when the field re-inflates (0 → up) and exhales on
 //      collapse — a slow single-beat scale swell keyed off the live shield edge.
-//  25. Critical-Hull List: a ship under ~28% hull carries a seeded off-axis list, periodic strain
+// Critical-Hull List: a ship under ~28% hull carries a seeded off-axis list, periodic strain
 //      coughs, and a sputtering gimbal — a dying craft reads dying before the kill lands.
-//  26. Contact Kicks (Newton's third law): jettison, beacon drops, countermeasure puffs, and scan
+// Contact Kicks (Newton's third law): jettison, beacon drops, countermeasure puffs, and scan
 //      discharges nudge the throwing hull forward with mass-scaled shudder; a seating clamp plate
 //      (charge:stuck) jolts the host away from the attach point with a lever-arm yaw twist.
-//  27. Contact Yield: a real shove shortens the hull along the push and bulges it across that
+// Contact Yield: a real shove shortens the hull along the push and bulges it across that
 //      axis, then one elastic rebound settles it. Lights crumple; a hauler under the same
 //      momentum barely flexes. Scrapes under the floor do not twitch the silhouette.
-//  28. Line Haul: while a tether is taut, both ends lean toward the line and a light hull
+// Line Haul: while a tether is taut, both ends lean toward the line and a light hull
 //      stretches along it. Letting go collapses that pose and thumps the body back.
 //
 // PURE RENDER-ONLY PRESENTATION: Never mutates sim state, determinism-safe, zero per-frame garbage.
 // Transform edits stay on position/rotation/scale. Engine-bell cooldown clones a material onto
 // that bell once and writes only the clone, so a shared hull material is never tinted.
-//  29. Nozzle thermal decay: sustained burn charges the bells white-hot; releasing them cools
+// Nozzle thermal decay: sustained burn charges the bells white-hot; releasing them cools
 //      through cherry to gunmetal over two seconds.
-//  30. Drift slipstream demand: cutting forward thrust while sliding or yawing publishes a
+// Drift slipstream demand: cutting forward thrust while sliding or yawing publishes a
 //      cold-gas ribbon request the overhead presentation draws along the slide.
-//  31. Break Roll (FND-PLAY-BREAK-ROLL): ship:breakRoll turns the hull a full 360° about its
+// Break Roll (FND-PLAY-BREAK-ROLL): ship:breakRoll turns the hull a full 360° about its
 //      long axis over the dodge window with a wingtip-vapour slipstream beat; a break refused
 //      on cooldown (ship:breakDenied) sputters the RCS instead of rolling.
-//  31. Sub-Tumble Weapon Reaction: a hit that does NOT earn a solver tumble still lands on a body.
+// Sub-Tumble Weapon Reaction: a hit that does NOT earn a solver tumble still lands on a body.
 //      The struck hull rocks (roll/pitch), the nose swings and — for the concussive family — the
 //      helm visibly leaves the pilot's hands for a beat before the recovery pose claws it back.
 //      Contact yield follows the delivered impulse, the drive servos flail and the bells flash
@@ -1185,6 +1160,7 @@ export function createShipMicroMotionTracker() {
         gimbalPitch: 0,
         mountMesh: null,   // mesh identity the pivot caches below were scanned from
         mountHull: null,   // hull object the scale base was captured from — changes on authored swap
+        baseBank: 0, basePitch: 0,
         bells: null,       // lazy [{ node, baseY, baseZ, baseSX, baseSY, baseSZ, isPlume }]
         bellCount: 0,
         flareApplied: 1,   // last frame's plume flare factor (unapplied before re-flaring)
@@ -2424,6 +2400,8 @@ export function createShipMicroMotionTracker() {
   // One local pose per occupant. Snapshot sync still owns the root and primary bank.
   function commitHullPose(hull, rec, scaleX = 1, scaleY = 1, scaleZ = 1) {
     const motion = rec.localPose;
+    rec.baseBank = hull.rotation.x;
+    rec.basePitch = hull.rotation.z;
     motion.positionValid = motion.yawValid = true;
     const scaled = scaleX !== 1 || scaleY !== 1 || scaleZ !== 1;
     motion.stretchX = scaleX;
@@ -2437,6 +2415,25 @@ export function createShipMicroMotionTracker() {
       rec.hullScaleDirty = scaled;
     }
     applyLocalMotionPose(hull, motion);
+  }
+
+  // A fresh planar snapshot writes only bank and pitch on the child hull.
+  // Keep the last local response on those axes while steering can still change.
+  function restoreCraftTilt(entity, mesh, simTime) {
+    const rec = craftMotion.get(entity.id);
+    const hull = mesh.userData.hull;
+    if (!hull || !rec || rec.mountMesh !== mesh || rec.mountHull !== hull || rec.frameSim !== simTime
+        || rec.generation !== (entity.occupantGeneration ?? null) || !rec.localPose.positionValid) return;
+    const motion = rec.localPose;
+    const tilt = hull.rotation;
+    motion.rx += tilt.x - rec.baseBank;
+    motion.rz += tilt.z - rec.basePitch;
+    rec.baseBank = tilt.x;
+    rec.basePitch = tilt.z;
+    if (tilt.x === motion.rx && tilt.z === motion.rz) return;
+    if (tilt.set) tilt.set(motion.rx, tilt.y, motion.rz);
+    else { tilt.x = motion.rx; tilt.z = motion.rz; }
+    if (hull.matrixAutoUpdate === false) hull.updateMatrix();
   }
 
   function updateCraftMicroMotion(entity, mesh, simTime, frameDt, options = {}) {
@@ -3856,6 +3853,7 @@ export function createShipMicroMotionTracker() {
     bindEvents,
     unbindEvents,
     updateCraftMicroMotion,
+    restoreCraftTilt,
     updateDeathSpiral,
     showSlammedWreck,
     noteKillStill,

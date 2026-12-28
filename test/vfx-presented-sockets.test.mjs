@@ -10,7 +10,9 @@ import { vfx } from '../src/render/vfx.js';
 import { FLIPBOOK_SHEETS } from '../src/render/combat/flipbookSprites.js';
 import { buildPresentedSockets, createPresentedSockets } from '../src/render/vfx/presentedSockets.js';
 import { createSideJets } from '../src/render/vfx/sideJets.js';
-import { createShipMicroMotionTracker } from '../src/render/shipMicroMotion.js';
+import { createShipMicroMotionTracker, globalShipMicroMotion } from '../src/render/shipMicroMotion.js';
+import { updateEntityViewMotion } from '../src/render/entityViewMotion.js';
+import { applyPlanarBodyTurn } from '../src/render/snapshotFence.js';
 import { projectHullSocket } from '../src/render/instanceLayer/poseOffsets.js';
 
 const DT = 1 / 60;
@@ -38,10 +40,10 @@ function makeShip(id, { throttle = 0, x = 0, z = 0, view = null } = {}) {
   };
 }
 
-function makeHarness() {
+function makeHarness(playerId = 1) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera();
-  const player = makeShip(1, { throttle: 1 });
+  const player = makeShip(playerId, { throttle: 1 });
   const index = {
     __spacefaceEntityIndexV1: true,
     ready: true,
@@ -53,9 +55,9 @@ function makeHarness() {
     pickups: [], payloads: [], projectiles: [], charges: [],
   };
   const state = {
-    playerId: 1,
+    playerId,
     tick: 1,
-    entities: new Map([[1, player]]),
+    entities: new Map([[playerId, player]]),
     entityList: [player],
     entityIndex: index,
     mode: 'flight',
@@ -140,6 +142,77 @@ test('a hull socket stays on the drawn hull through a hit, recoil and a stretche
     assert.equal(root.position.lengthSq(), 0, 'the root never moves');
   }
   assert.ok(moved > 0.1, 'the pose really moved');
+});
+
+test('a held pose rewrite keeps both bells on the flown hull and accepts fresh steering', () => {
+  const { state, player: ship, system } = makeHarness(817);
+  const root = new THREE.Group();
+  Object.assign(ship, { bank: 0.1, pitch: -0.04, occupantGeneration: 1, view: { root } });
+  ship._flightFrame.acceleration = { x: 200, z: 0 };
+  const hull = root.userData.hull = new THREE.Group();
+  root.add(hull);
+  hull.matrixAutoUpdate = false;
+  const bells = [-2, 2].map(z => {
+    const bell = new THREE.Object3D();
+    bell.name = z < 0 ? 'SOCKET_Engine_Left' : 'SOCKET_Engine_Right';
+    bell.userData.spacefaceSocket = true;
+    bell.position.set(-12, 0.25, z);
+    hull.add(bell);
+    return bell;
+  });
+  const positions = () => bells.map(bell => bell.getWorldPosition(new THREE.Vector3()).toArray());
+  state.camera = { zoomView: 'racing' };
+  const frame = { owner: { state, _viewSyncSeq: 0 }, simNow: 1, a11y: {}, presFrameDt: DT };
+  function present(write = true) {
+    frame.owner._viewSyncSeq++;
+    if (write) {
+      applyPlanarBodyTurn(root, ship.rot, ship.bank, ship.pitch);
+      root.userData.sfPoseWriteSeq = frame.owner._viewSyncSeq;
+    }
+    updateEntityViewMotion(frame, ship, root, root.userData, 'ship', true, true, false);
+    state.simTime = frame.simNow;
+    if (frame.presFrameDt) state.tick++;
+    system.update(frame.presFrameDt);
+  }
+  try {
+    for (let i = 0; i < 12; i++) {
+      frame.simNow += DT;
+      ship.vel.x += 200 * DT;
+      ship.pos.x += ship.vel.x * DT;
+      root.position.x = ship.pos.x;
+      present();
+    }
+    const flown = positions();
+    const trails = system._energy.plasmaStream._trails;
+    const paths = () => [0, 1].map(i => trails[i].samplePositions());
+    const history = paths();
+    assert.ok(history.every(path => path.length > 1));
+    const pitch = hull.rotation.z, bank = hull.rotation.x;
+    assert.equal(hull.rotation.order, 'ZYX');
+    assert.ok(Math.abs(pitch - ship.pitch) > 0.01, 'acceleration pitched the hull');
+    frame.presFrameDt = 0;
+    present();
+    assert.deepEqual(positions(), flown);
+    present(false);
+    present();
+    assert.deepEqual(positions(), flown);
+    assert.deepEqual(paths(), history, 'a camera hold adds no phantom travel to either jet');
+    ship.pitch += 0.2;
+    ship.bank -= 0.06;
+    ship.rot = 0.7;
+    present();
+    assert.ok(Math.abs(hull.rotation.z - pitch - 0.2) < 1e-12);
+    assert.ok(Math.abs(hull.rotation.x - bank + 0.06) < 1e-12);
+    assert.equal(root.rotation.y, -ship.rot);
+    assert.notDeepEqual(positions(), flown);
+    assert.notDeepEqual(paths(), history, 'real steering still moves the trail heads');
+    ship.occupantGeneration++;
+    present();
+    assert.equal(hull.rotation.z, ship.pitch);
+  } finally {
+    globalShipMicroMotion.releaseEntityMesh(ship.id);
+    system.destroy();
+  }
 });
 
 test('presented socket table builds once per update and exposes socket poses', () => {

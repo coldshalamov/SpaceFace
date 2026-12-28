@@ -150,6 +150,9 @@ export function updateEntityViewMotion(frame, entity, mesh, userData, typeName, 
     if (!farSpeck && presFrameDt > 0) {
       const machineAwake = userData.livingMachineAwake !== false;
       move(frame, entity, mesh, typeName, isCraft, machineAwake);
+    } else if (!farSpeck && presFrameDt === 0 && isCraft && !userData.freeAttitude
+        && owner._viewSyncSeq > 0 && userData.sfPoseWriteSeq === owner._viewSyncSeq) {
+      globalShipMicroMotion.restoreCraftTilt(entity, mesh, simNow);
     } else if (!farSpeck && presFrameDt === 0 && userData.updateSwitchyardCar) {
       userData.pickupFlashReduced = !!(a11y.reducedFlash || a11y.flashReduce);
       userData.updateSwitchyardCar(entity);
