@@ -75,8 +75,8 @@ export function broodLook(name) {
     tint.lerp(new THREE.Color().setRGB(...def.bodyEmissive), def.births ? 0.55 : 0.45);
   }
   if (strain) tint.lerp(new THREE.Color().setRGB(...strain.tint), 0.72);
-  // A spitter lights as its acid jaws do, a charger as its amber lane, over whatever strain it wears.
-  const heat = def?.id === 'spitter' ? [0.38, 1.55, 0.29] : def?.id === 'charger' || def?.formation ? [1.65, 0.59, 0.06] : null;
+  // A welder lights as its cyan teeth do, a spitter as its acid jaws, a charger as its amber lane, over any strain.
+  const heat = def?.repairs || def?.assembles ? [0.18, 0.8, 1.55] : def?.id === 'spitter' ? [0.38, 1.55, 0.29] : def?.id === 'charger' || def?.formation ? [1.65, 0.59, 0.06] : null;
   const windup = heat && tint.toArray().map((value, c) => value * 0.64 + heat[c]);
   return { rgb: tint.toArray(), windup, aura: strain?.commandRadius || def?.linkRange || def?.magnetRadius || 0, arc: def?.beamArc || 0 };
 }

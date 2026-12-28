@@ -6,7 +6,7 @@ import { broodLook } from '../src/render/broodShapes.js';
 import { LIGHT_SKIN } from '../src/data/lightSkins.js';
 import { lightBody, drawRows } from './helpers/lightRows.mjs';
 
-const P_BEAM = 8, WINDUP = 1, STRIKE = 2;
+const P_SPIT = 3, P_BEAM = 8, P_SALVAGE = 9, WINDUP = 1, STRIKE = 2;
 const turret = LIGHT_SKIN['brood:beam_turret'];
 
 function crosses(mesh, x, y, z) {
@@ -48,4 +48,29 @@ test('live Machine sweep shows its physical radius on both sides and stops at co
     }
     assert.ok(!crosses(lanes, 80.1, y, 1));
   }
+});
+
+test('a welder clamps the span to its moving wreck in cyan; acid landings keep their own green', t => {
+  const p = createLightSwarm(new THREE.Scene());
+  t.after(() => p.dispose());
+  const jaws = p.batches.marks.jaws.mesh;
+  const pose = (i) => new THREE.Matrix4().fromArray(jaws.instanceMatrix.array, i * 16).elements;
+  const hue = (i) => new THREE.Color().fromBufferAttribute(jaws.instanceColor, i).getHex();
+  const drone = LIGHT_SKIN['brood:repair_drone'], spitter = LIGHT_SKIN['brood:spitter'];
+  const show = (warn, tx, phase = WINDUP) => drawRows(p, [
+    lightBody({ slot: 0, skin: drone, pattern: P_SALVAGE, phase, warn, tx, tz: 0 }),
+    lightBody({ slot: 1, skin: spitter, pattern: P_SPIT, phase: WINDUP, warn: 0.5, tx: -70, tz: 90, reach: 18 })]);
+  show(0, 40);
+  assert.equal(jaws.count, 2);
+  assert.equal(hue(0), 0x6ae2ff);
+  assert.equal(hue(1), 0x6cff9a);
+  assert.equal(pose(0)[12], 20);
+  assert.ok(Math.abs(pose(0)[0] * Math.SQRT2 - 40) < 1e-4, 'the teeth reach from welder to wreck');
+  const wide = pose(0)[10];
+  show(1, -16); // the wreck slid to the other side and the weld is about to land
+  assert.equal(pose(0)[12], -8);
+  assert.ok(Math.abs(pose(0)[10]) < wide && pose(0)[0] < 0);
+  show(1, -16, 0);
+  assert.equal(jaws.count, 1, 'an idle welder marks nothing');
+  assert.ok(broodLook('brood:repair_drone').windup && broodLook('brood:assembler').windup);
 });

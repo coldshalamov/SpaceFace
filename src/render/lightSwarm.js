@@ -46,7 +46,7 @@ export const LIGHT_MARK_RGB = Object.freeze({
   snipe: linear(0xffb35c, 0.55), snipeLocked: linear(0xff3b1f, 1.1),
   spit: linear(0x6cff9a), spitFill: linear(0x6cff9a, 0.22),
   blast: linear(0xff3b1f, 0.9), blastFill: linear(0xff3b1f, 0.12), blastLate: linear(0xffd23c, 0.2),
-  latch: linear(0x39d0ff), mineRun: linear(0xffd23c),
+  latch: linear(0x39d0ff), weld: linear(0x6ae2ff), mineRun: linear(0xffd23c),
   aura: linear(0x7a7cff, 0.55),
 });
 const PLUME_RGB = linear(0xff8a3c, 1.3);
@@ -627,10 +627,12 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
       return;
     }
     if (pattern === P_SALVAGE) {
-      // Jaws closing on the wreck about to be welded.
+      // Two pairs of teeth close along the span from welder to wreck: the pair is the work, never a blast radius.
       if (windup) {
-        const grip = 7 * (1.8 - 0.8 * warn);
-        flat(marks.jaws, tx, MARK_Y, tz, 1, 0, grip, grip, rgb.spit, stats);
+        const dx = tx - x, dz = tz - z, span = Math.sqrt(dx * dx + dz * dz), apart = span > 0.1;
+        // The teeth sit at 45 degrees, so this length puts their centres over each end.
+        flat(marks.jaws, x + dx * 0.5, MARK_Y, z + dz * 0.5, apart ? dx / span : hx, apart ? dz / span : hz,
+          Math.max(7, span * Math.SQRT1_2), 2 + 3 * (1 - warn), rgb.weld, stats);
       }
       return;
     }
