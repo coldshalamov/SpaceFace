@@ -2327,7 +2327,8 @@ export const onboarding = {
       if (payload.targetId !== this._derelictId) return;
       if (!this._liveTrainingDerelict()) return;
     }
-    // Each followup speaks once per beat, including the loose-rock release instruction.
+    // A proximity tick after latch must not replace the release cue with acquisition.
+    if (eventName === 'target:acquired' && this.state.player?.tether?.active) return;
     const rockTableau = beat.key === 'rope' && practiceRock(this, this._liveTrainingDerelict());
     const spent = rockTableau && ob.beatDoneAt[beat.key] != null;
     const raidLatch = eventName === 'raid:latched'; // the wing's withdrawal is the line on completion
@@ -2337,16 +2338,18 @@ export const onboarding = {
       if (ob.firedFollowups[fkey]) continue;
       ob.firedFollowups[fkey] = true;
       ob.beatAction = taughtVerbLine(this.state, fkey, fu.line);
-      // The latch publishes its mirror before this event. Keep the release instruction
-      // eligible only for that grip, even when it waits behind a higher-priority line.
-      // The predicate stays in the local voice queue. Only scalar captions cross to the HUD.
+      // Validity stays in the local voice queue, including across alert interruptions.
       const grip = fkey === 'rope:tether:latched' ? payload.attachmentId : null;
-      this._sayTutorial(ob.beatAction, grip == null ? undefined : {
-        valid: () => {
-          const line = this.state.player?.tether;
-          return line?.active === true && line.attachmentId === grip;
-        },
-      });
+      const target = fkey === 'rope:target:acquired' ? payload.targetId : null;
+      const generation = this._derelictGeneration;
+      const valid = grip == null && target == null ? undefined : () => {
+        const { player, onboarding } = this.state;
+        if (onboarding !== ob || !ob.active || ob.finished || ob.beatDoneAt.rope != null) return false;
+        if (grip != null) return player.tether?.active === true && player.tether.attachmentId === grip;
+        return !player.tether?.active && player.targetId === target && this._derelictGeneration === generation
+          && this._liveTrainingDerelict()?.id === target;
+      };
+      this._sayTutorial(ob.beatAction, { valid });
     }
     this._resolveBeatDone(beat, eventName, payload);
     this._refreshBeatPanel();
@@ -2358,14 +2361,8 @@ export const onboarding = {
     if (!ob || ob.beatDoneAt[beat.key] != null) return; // already DONE
     const done = beat.done;
     let resolved = false;
-    // The rope beat's DONE is the folded swing: latch, reel tight, let go —
-    // a deliberate release resolves here; the throw and the
-    // rock-through-wreck hits resolve in _completeRopeBeat (same payoff).
-    // tether:released fires only on a deliberate cut (tetherGameplay), never
-    // on a break, so requiring a tight reel first stranded a pilot who did
-    // exactly what the latch line says ('[key] again — let go.') on the
-    // stationary lesson rock: released at rest, no reel, no throw speed,
-    // beat stuck forever. Following the instruction completes the beat.
+    // A deliberate cut completes the lesson even at rest. Breaks do not emit
+    // tether:released. Throws and rock impacts resolve through _completeRopeBeat.
     if (done === 'tether:released' && eventName === 'tether:released') {
       resolved = true;
       this._ropeSwingPayoff();
