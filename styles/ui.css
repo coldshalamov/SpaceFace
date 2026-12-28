@@ -104,41 +104,25 @@ body.sf-flight-cursor, body.sf-flight-cursor * { cursor: none !important; }
 /* FB-100: --sf-hud-scale/--sf-hud-opacity (settings.video.hudScale/hudOpacity, applied on the
    root by applyHudPresentationFromSettings) let the player size and dim the flight HUD without
    touching global --ui-scale or screen surfaces. font-size composes both scales for em-sized
-   children; opacity sits on this layer only so pause-dim/blowout animation on the element
+   children; opacity sits on this layer only so pause dimming on the element
    still wins during its transient. */
 #hud { inset: 0; z-index: 10; transition: opacity .12s ease; contain: layout style paint;
   font-size: calc(15px * var(--ui-scale, 1) * var(--sf-hud-scale, 1));
   opacity: var(--sf-hud-opacity, 1); }
-#hud.sf-hud--blowout {
-  animation: sf-shield-blowout-glitch 400ms steps(2, start) forwards;
-}
-/* The glitch is colour and offset only: a drop-shadow on the whole HUD layer re-blurred every HUD
-   pixel each frame of the burst, in the middle of a fight (flight floor: no blur over flight). */
-@keyframes sf-shield-blowout-glitch {
-  0% { transform: translate(0, 0); filter: brightness(1.6); opacity: 1; }
-  20% { transform: translate(-4px, 2px); filter: invert(0.3) brightness(2.0); opacity: 0.4; }
-  40% { transform: translate(3px, -2px); filter: brightness(1.2); opacity: 0.85; }
-  60% { transform: translate(-2px, -1px); filter: invert(0.5) brightness(1.8); opacity: 0.3; }
-  80% { transform: translate(2px, 1px); filter: brightness(1.3); opacity: 0.9; }
-  100% { transform: translate(0, 0); filter: none; opacity: 1; }
-}
-
-  html.sf-reduce-motion #hud.sf-hud--blowout {
-    animation: none;
-    transform: none;
-    filter: none;
-    opacity: 0.85;
+/* Keep the shield break on the empty track. The touch deck lives beside #ui-root.
+   An outline leaves the actual fill, impact teeth and OFFLINE readout visible. */
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  html:not(.sf-reduce-motion, .sf-reduce-flash) #hud.sf-hud--blowout .orr-visor__reading[data-meter="shield"] .orr-visor__meter,
+  html[data-sf-mobile-flight="1"]:not(.sf-reduce-motion, .sf-reduce-flash) #ui-root:has(> #hud.sf-hud--blowout) ~ #sf-touch-overlay .mf-row[data-k="shield"] .mf-scale {
+    outline: 2px solid transparent;
+    animation: sf-shield-break 400ms linear;
   }
-
-/* The OS-level media query above does not cover the in-game "Reduce flashing" toggle: the
-   blowout invert-strobe must also yield to html.sf-reduce-flash (the blanket flash guard only
-   matches pulse/blink/flash class names, and the orbital.css rules target #hud descendants,
-   not #hud itself). */
-html.sf-reduce-flash #hud.sf-hud--blowout {
-  animation: none;
-  transform: none;
-  filter: none;
-  opacity: 0.85;
+  @keyframes sf-shield-break {
+    0% { outline-color: #fff9e9; }
+    24% { outline-color: #ffc55d; }
+    58% { outline-color: #ff5038; }
+    100% { outline-color: rgb(255 80 56 / 0); }
+  }
 }
 /* Display stays block and visibility animates the swap: a none->block toggle cannot transition,
    which is why the backdrop used to hard-cut under every screen open. The hide transition delays

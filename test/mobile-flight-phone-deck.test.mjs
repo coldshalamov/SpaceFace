@@ -134,6 +134,28 @@ test('phone flight live: the open details sheet covers the deck keys under it, t
     await page.goto(`${server.baseUrl}tools/ui-bench.html?screen=mobile-flight&phone=1&chrome=0${cell.layout}`, { waitUntil: 'load' });
     await page.waitForFunction(() => window.BENCH && window.BENCH.report && window.__benchMobile);
     await page.waitForTimeout(600); // the chip reseats once the HUD has measured the thumb keys
+    if (cell.name === 'standard-844x390') {
+      const cue = await page.evaluate(() => {
+        const hud = document.querySelector('#hud');
+        const shield = document.querySelector('.mf-row[data-k="shield"] .mf-scale');
+        const face = () => {
+          const css = getComputedStyle(hud);
+          return [css.filter, css.transform, css.opacity];
+        };
+        const before = face();
+        hud.classList.add('sf-hud--blowout');
+        const after = face();
+        const target = getComputedStyle(shield).animationName;
+        document.documentElement.classList.add('sf-reduce-flash');
+        const reduced = getComputedStyle(shield).animationName;
+        hud.classList.remove('sf-hud--blowout');
+        document.documentElement.classList.remove('sf-reduce-flash');
+        return { before, after, target, reduced };
+      });
+      assert.deepEqual(cue.after, cue.before, 'shield collapse leaves the rest of the visor alone');
+      assert.equal(cue.target, 'sf-shield-break');
+      assert.equal(cue.reduced, 'none');
+    }
     const closed = await page.evaluate(() => {
       const R = (el) => { const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
       const tell = document.querySelector('.sf-tell.is-on');

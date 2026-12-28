@@ -2729,7 +2729,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     if (cue) dmgInd.onDamage(cue);
   }, { presentation: true });
 
-  // Shield blowout visual cue: momentary HUD glitch/flicker when player shields collapse
+  // The shield rail flashes locally. Keep the rest of the visor steady during the hit.
   let shieldBlowoutTimer = null;
   on('shieldDown', (p) => {
     if (!p || p.combatantId !== state.playerId) return;
