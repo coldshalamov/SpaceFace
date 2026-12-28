@@ -26,7 +26,7 @@ import { shipworksStationAccess } from './shipworksAccess.js';
 import { TALLY_THREE, tallyThreeBody, tallyThreeSource, tallyThreeFingerprint } from '../data/tallyThree.js';
 import { salvageBaySaleAllowsIllicit } from '../economy/stationMarketProfile.js';
 import { isBlackFlagAdventure } from '../shipjack/model.js';
-import { ensureCommittedIntents } from './cargoCustody.js';
+import { ensureCommittedIntents, boundCommittedIntents } from './cargoCustody.js';
 import {
   acceptDeadDropLoad,
   collectDeadDropLoads,
@@ -1668,6 +1668,7 @@ export const cargo = {
       stock.repair = Math.min(60, stock.repair + 12);
     }
     journal[key] = { receipt, result: { ok: true } };
+    boundCommittedIntents(journal);
     emitChanged(state, hold);
     return { ok: true, receipt: { ...receipt, lines: receipt.lines.map(line => ({ ...line })) } };
   },
@@ -1738,6 +1739,7 @@ export const cargo = {
         return false;
       }
       journal[key] = { receipt: { ...receipt }, result: { ok: true, qty } };
+      boundCommittedIntents(journal);
       committed = true;
       return true;
     };

@@ -2476,6 +2476,7 @@ export const economy = {
       quoteVersion: result.unitAvg,
     };
     intents[intentId] = { result: { ...result }, receipt };
+    boundCommittedIntents(intents);
     result.receipt = receipt;
     return result;
   },
@@ -3016,6 +3017,7 @@ export const economy = {
         return { ok: false, reason: 'freight_custody_pending' };
       intents[intentKey] = { receipt: { ...accepted }, result: { ok: true, qty } };
     }
+    boundCommittedIntents(intents);
     this.applyStockPressure(stationId, commodityId, 'sell', qty);
     if (relievingPostedLeg) {
       const entry = (state.economy.markets[stationId] || market || {})[commodityId];
@@ -3332,6 +3334,7 @@ export const economy = {
     const result = { receiptId: key, stationId: ILEX_ARK.stationId, commodityId: 'cmdty_food', qty,
       deliveredVaultIds: [...receipt.deliveredVaultIds], at: this.state.simTime };
     intents[key] = { receipt: { ...receipt, deliveredVaultIds: [...receipt.deliveredVaultIds] }, result };
+    boundCommittedIntents(intents);
     if (qty) this.applyStockPressure(ILEX_ARK.stationId, 'cmdty_food', 'sell', qty);
     this.bus.emit('ilexArk:harvested', { ...result, deliveredVaultIds: [...result.deliveredVaultIds] });
     this.bus.emit('toast', { text: qty ? `Ceres greenhouse — first planting yielded ${qty}u Provisions from ${receipt.deliveredVaultIds.length}/6 seed lines.`
@@ -3364,6 +3367,7 @@ export const economy = {
     const creditedCr = normalizeCredits(before + 400) - before;
     const result = { receiptId: receipt.receiptId, creditedCr };
     intents[key] = { receipt: { ...receipt }, result };
+    boundCommittedIntents(intents);
     this.grantCredits(400, 'work:ceres-long-plate-brace');
     this.bus.emit('comms:message', { sender: 'SECOND MEASURE YARD', channel: 'machine',
       text: `Brace accepted. ${creditedCr} credits transferred for the shift. Clear the head; we'll take the plate.` });
@@ -3398,6 +3402,7 @@ export const economy = {
     // and will see both the accepted receipt and the updated wallet/feature record.
     player.credits = before + auth.amount;
     intents[auth.key] = { result };
+    boundCommittedIntents(intents);
     owner.acceptPayout(eventId, attemptId, auth.amount);
     recordEconomyCash(this.state.economy, this.state.simTime, auth.amount, auth.key);
     if (player.stats) player.stats.creditsEarned = (player.stats.creditsEarned || 0) + auth.amount;

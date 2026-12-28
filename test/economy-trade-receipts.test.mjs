@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { economy, TRADE_LEDGER_MAX } from '../src/systems/economy.js';
+import { createSimulation } from '../src/core/sim.js';
+import { appendDent } from '../src/economy/marketModel.js';
+import { COMMITTED_INTENTS_CAP } from '../src/systems/cargoCustody.js';
 import { save } from '../src/save/saveSystem.js';
 
 function makeState(seed = 0x47a) {
@@ -157,6 +160,51 @@ test('C3: split sale consumes FIFO cost once and keeps the partially consumed he
   assert.equal(second.buyUnit, 17);
   assert.deepEqual(state.player.tradeLots.cmdty_ore_iron, []);
   assert.equal(state.player.stats.lifetimeProfit, 32);
+});
+
+test('C4: the committed-intents journal stays at cap after direct writes at 511/512/513/1024', () => {
+  const sim = createSimulation({ seed: 4242, systems: [economy] });
+  try {
+    const { state } = sim;
+    const econ = sim.registry.get('economy');
+    state.player.credits = 1_000_000_000;
+    state.mode = 'flight';
+    econ.ensureMarket('station_ceres');
+    const entry = state.economy.markets.station_ceres.cmdty_ore_iron;
+    state.player.cargo.capVolume = 1e9;
+    state.player.cargo.capMass = 1e9;
+    state.player.cargo.slotCount = 100000;
+    state.player.cargo.slots = [];
+    // Direct journal inspection: read the persisted object itself, never via
+    // ensureCommittedIntents, whose access-time bound would hide an excess
+    // entry a writer left behind.
+    const journalKeys = () => Object.keys(state.economy.committedIntents || {});
+    const checkpoints = new Set([511, 512, 513, 1024]);
+    for (let i = 1; i <= 1024; i++) {
+      appendDent(entry, 'cmdty_ore_iron', state.simTime || 0, 500);
+      const r = econ.execute('station_ceres', 'cmdty_ore_iron', 'buy', 1, { intentId: `c4-${i}` });
+      assert.equal(r.ok, true, `write ${i} settles`);
+      if (checkpoints.has(i)) {
+        const keys = journalKeys();
+        assert.equal(keys.length, Math.min(i, COMMITTED_INTENTS_CAP), `after ${i} writes the journal holds at cap`);
+        assert.ok(keys.includes(`c4-${i}`), `after ${i} writes the newest receipt survives`);
+        assert.equal(keys.includes('c4-1'), i <= COMMITTED_INTENTS_CAP, `after ${i} writes the oldest receipt ${i <= COMMITTED_INTENTS_CAP ? 'survives' : 'is shed'}`);
+      }
+    }
+    assert.equal(state.player.tradeReceiptSeq, 1024, 'next occurrence stays monotonic past the cap');
+    assert.equal(state.player.tradeLedger.length, TRADE_LEDGER_MAX, 'receipt history stays capped');
+    const newestRetry = econ.execute('station_ceres', 'cmdty_ore_iron', 'buy', 1, { intentId: 'c4-1024' });
+    assert.equal(newestRetry.duplicate, true, 'the newest receipt still retries as a duplicate');
+    const fresh = econ.execute('station_ceres', 'cmdty_ore_iron', 'buy', 1, { intentId: 'c4-fresh' });
+    assert.equal(fresh.ok, true, 'a fresh trade still accepts past the cap');
+    assert.equal(journalKeys().length, COMMITTED_INTENTS_CAP, 'journal remains bounded after the fresh write');
+    // Save/load: the persisted journal round-trips bounded, newest intact.
+    state.economy.committedIntents = JSON.parse(JSON.stringify(state.economy.committedIntents));
+    assert.equal(journalKeys().length, COMMITTED_INTENTS_CAP);
+    assert.ok(journalKeys().includes('c4-fresh'));
+    const afterLoad = econ.execute('station_ceres', 'cmdty_ore_iron', 'buy', 1, { intentId: 'c4-fresh' });
+    assert.equal(afterLoad.duplicate, true, 'newest retry still dedupes after load');
+  } finally { sim.dispose(); }
 });
 
 test('C3: reload between buy and sell settles the split sale identically', () => {

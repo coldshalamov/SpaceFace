@@ -1232,7 +1232,7 @@
         "src/systems/automation.js": 4439,
         "src/systems/barkDirector.js": 4537,
         "src/systems/claims.js": 3544,
-        "src/systems/economy.js": 5434,
+        "src/systems/economy.js": 5439,
         "src/systems/encounterDirector.js": 5896,
         "src/systems/encounterScripts.js": 4212,
         "src/systems/fields.js": 4083,
@@ -3371,5 +3371,5 @@
       }
     }
   },
-  "changeReason": "Sector demotion announces sector:demoted so salvage drops culled-sector ledger remainders for an authored reroll; null-entry guard in the tug/salvor target selector."
+  "changeReason": "Committed-intents journal bounded at write time at every insert site, so direct inspection never sees past-cap receipts."
 }

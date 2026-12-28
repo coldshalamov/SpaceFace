@@ -1,6 +1,6 @@
 // These narrow methods are imported by the canonical cargo/economy owners.
 // They never install themselves or create a second wallet.
-import { ensureCommittedIntents } from '../../systems/cargoCustody.js';
+import { ensureCommittedIntents, boundCommittedIntents } from '../../systems/cargoCustody.js';
 import { attachments, nativeCinderglassAttachment } from './custody.js';
 
 export function receiveCinderglassPod(operationId, quoteId, token) {
@@ -69,6 +69,7 @@ export function settleCinderglassResult(operationId, receiptId) {
   // No emissions between authorization, feature acceptance and durable receipt reservation.
   if (!owner.acceptSettlement(result)) return { ok: false, reason: 'receive_changed' };
   intents[key] = { result };
+  boundCommittedIntents(intents);
   this.grantCredits(auth.amount, key); // sole wallet writer, normal cash/earnings/notification path
   return { ok: true, duplicate: false, ...result };
 }
