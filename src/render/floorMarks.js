@@ -64,6 +64,10 @@ export const FLOOR_MARK_DENT_MAX_SIZE_WU = 50;
 export const FLOOR_MARK_SCORCH_SMALL_WU = 6;
 export const FLOOR_MARK_SCORCH_HEAVY_WU = 14;
 export const FLOOR_MARK_SCORCH_BOSS_WU = 28;
+// A light hull sprays cinders about one fighter diameter across. Its pressure
+// front reaches neighbours much farther away than the burning fuel does.
+const LIGHT_COOKOFF_SOOT_WU = 24;
+const DENSE_SOOT_DIAMETER_WU = 10;
 export const FLOOR_MARK_SCORCH_FADE_S = 40;
 export const FLOOR_MARK_SCORCH_AGED_ALPHA = 0.55;
 export const FLOOR_MARK_WALL_SCORCH_RANGE_WU = 14;
@@ -197,31 +201,19 @@ export function resolveFloorMarkKind(kind) {
   return FLOOR_MARK_KIND.scorch;
 }
 
-/**
- * The table size for a ship class, or null when the class is not on the table. The class strings
- * are the ones live kill payloads carry (`victimClass` = data.shipClass, src/data): fighter and
- * drone hulls are the wasp-class smalls; gunship, frigate, guardian and freighter are the heavies;
- * capital is the boss tier ('boss'/'large' are victimClass aliases other readers already treat
- * as capital, and 'military' marks a heavy hull).
- */
+// The live victimClass is data.shipClass. Preserve the recorded combat aliases.
+const SCORCH_BY_CLASS = Object.freeze({
+  __proto__: null,
+  fighter: FLOOR_MARK_SCORCH_SMALL_WU, drone: FLOOR_MARK_SCORCH_SMALL_WU,
+  gunship: FLOOR_MARK_SCORCH_HEAVY_WU, frigate: FLOOR_MARK_SCORCH_HEAVY_WU,
+  guardian: FLOOR_MARK_SCORCH_HEAVY_WU, freighter: FLOOR_MARK_SCORCH_HEAVY_WU,
+  military: FLOOR_MARK_SCORCH_HEAVY_WU,
+  capital: FLOOR_MARK_SCORCH_BOSS_WU, boss: FLOOR_MARK_SCORCH_BOSS_WU,
+  large: FLOOR_MARK_SCORCH_BOSS_WU,
+});
+
 export function knownScorchClassSize(shipClass) {
-  switch (String(shipClass || '').toLowerCase()) {
-    case 'fighter':
-    case 'drone':
-      return FLOOR_MARK_SCORCH_SMALL_WU;
-    case 'gunship':
-    case 'frigate':
-    case 'guardian':
-    case 'freighter':
-    case 'military':
-      return FLOOR_MARK_SCORCH_HEAVY_WU;
-    case 'capital':
-    case 'boss':
-    case 'large':
-      return FLOOR_MARK_SCORCH_BOSS_WU;
-    default:
-      return null;
-  }
+  return SCORCH_BY_CLASS[String(shipClass || '').toLowerCase()] ?? null;
 }
 
 /**
@@ -231,6 +223,9 @@ export function knownScorchClassSize(shipClass) {
 export function scorchSizeForMass(shipClass, radius) {
   const known = knownScorchClassSize(shipClass);
   if (known !== null) return known;
+  // A broken wreck drops fragments from an already spent hull. Leave
+  // the same contact width as a wreck hitting the haul, even for chips.
+  if (shipClass === 'wreck') return clamp(finite(radius, 14), 2, FLOOR_MARK_SCORCH_BOSS_WU);
   return clamp(finite(radius, 14) * 1.55, 8, 90) * 0.8 * 2;
 }
 
@@ -2874,6 +2869,10 @@ export function createFloorMarksSystem(scene, options = {}) {
     if (!active || !p) return;
     const pos = p.pos || p.position;
     if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return;
+    if (p.trigger === 'light_cookoff') {
+      addSizedScorch(pos.x, pos.z, LIGHT_COOKOFF_SOOT_WU);
+      return;
+    }
     addScorch(pos.x, pos.z, finite(p.blastRadius, finite(p.radius, 34)));
   }
 
@@ -3042,8 +3041,9 @@ export function createFloorMarksSystem(scene, options = {}) {
       if (active && p && p.pos) addScorch(p.pos.x, p.pos.z, 30, 0.9);
     });
     sub('bombs:detonated', onExplosion);
+    // impulseCharges publishes both chain:detonated and charge:detonated
+    // for each sympathetic link. The charge owns the one physical blast.
     sub('charge:detonated', onExplosion);
-    sub('chain:detonated', onExplosion);
     sub('environment:detonated', onExplosion);
     sub('swarm:broodBurst', onExplosion);
     sub('swarm:smartBomb', (p) => onExplosion({ pos: p?.pos, radius: 90 }));
@@ -3196,6 +3196,13 @@ export function createFloorMarksSystem(scene, options = {}) {
   /** Write ring slot `i` into instance `i`. Returns 1 when that instance now shows a mark. */
   function writeMarkInstance(i) {
     const vis = ring.computeSlotVisual(i, _visual);
+    // Spread a finite coat of soot over wide burns. Keep the dense kill
+    // centre and narrow scrapes, but let steel and hot seams show through
+    // overlapping halos. Apply on upload so aging and rebases agree.
+    if (vis.active && vis.kind === FLOOR_MARK_KIND.scorch) {
+      const diameter = Math.min(vis.sizeX, vis.sizeZ) * FLOOR_MARK_SCORCH_FILL;
+      vis.alpha *= Math.min(1, DENSE_SOOT_DIAMETER_WU / diameter);
+    }
     const shown = vis.active && vis.alpha > 0.001;
     if (shown && (ring.fullSync || ring.changedFlag[i] === 2 || !ring.syncedVisible[i])) {
       rect.attr.setXYZW(i, vis.worldX - originX, vis.worldZ - originZ, vis.sizeX, vis.sizeZ);

@@ -24,6 +24,7 @@ import {
   FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z, FOUNDRY_PARTITION_X, FOUNDRY_WALL_HALF_DEPTH,
 } from '../src/data/foundryHall.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
+import { LIGHT_COOKOFF } from '../src/combat/lightCookoff.js';
 
 function createMiniBus() {
   const listeners = new Map();
@@ -73,6 +74,59 @@ function slotsOf(fm, kind) {
   return out.sort((a, b) => fm.ring.birthOrder[a] - fm.ring.birthOrder[b]);
 }
 const visibleOf = (fm, slot) => fm.ring.sizeX[slot] * FLOOR_MARK_SCORCH_FILL;
+
+test('a fighter cook-off lightly chars its own footprint, leaving the dense kill mark and nearby grates visible', (t) => {
+  const { fm, bus } = makeSystem();
+  t.after(() => fm.dispose());
+  const pos = { x: -230, z: 242 };
+  bus.emit('entity:killed', { id: 340, type: 'ship', victimClass: 'fighter', radius: 12, pos });
+  bus.emit('charge:detonated', { trigger: 'light_cookoff', hostId: 340, radius: LIGHT_COOKOFF.radius, pos });
+  const ctx = { active: true, lamps: [] };
+  fm.update(0, ctx);
+  const { aMarkParams, aMarkRect } = fm.marksMesh.geometry.attributes;
+  assert.equal(fm.ring.activeCount, 2);
+  assert.equal(visibleOf(fm, 0), 6);
+  assert.equal(aMarkParams.getW(0), 1);
+  assert.ok(visibleOf(fm, 1) > 6 && visibleOf(fm, 1) <= 24);
+  assert.ok(aMarkRect.getZ(1) < LIGHT_COOKOFF.radius, 'even the fringe stays inside the blast radius');
+  const fresh = aMarkParams.getW(1);
+  assert.ok(fresh > 0.35 && fresh < 0.65, 'the ragged halo is lighter than the centre');
+  for (let i = 0; i < 20; i++) fm.update(0.1, ctx);
+  const aged = aMarkParams.getW(1);
+  assert.ok(aged < fresh && aged > fresh * 0.9);
+  fm.update(0, { ...ctx, frameOrigin: { x: -12, z: 24 } });
+  assert.equal(aMarkParams.getW(1), aged, 'a full upload does not restore opaque soot');
+});
+
+test('a sympathetic detonation paints once and overlapping full-size blast marks transmit deck detail', (t) => {
+  const { fm, bus } = makeSystem();
+  t.after(() => fm.dispose());
+  const blast = { trigger: 'sympathetic', radius: 80, pos: { x: -230, z: 242 } };
+  bus.emit('chain:detonated', { ...blast, sourceId: 12 });
+  bus.emit('charge:detonated', { ...blast, hostId: 12 });
+  assert.equal(fm.ring.activeCount, 1);
+  for (let i = 0; i < 5; i++) bus.emit('bombs:detonated', { pos: blast.pos, blastRadius: 80 });
+  fm.update(0, { active: true, lamps: [] });
+  assert.equal(fm.ring.activeCount, 6);
+  let transmission = 1;
+  for (const i of slotsOf(fm, FLOOR_MARK_KIND.scorch)) {
+    assert.equal(visibleOf(fm, i), 128);
+    transmission *= 1 - 0.78 * fm.marksMesh.geometry.attributes.aMarkParams.getW(i);
+  }
+  assert.ok(transmission > 0.5 && transmission < 0.8, 'six overlapping burns still show the grate');
+});
+
+test('wreck chips breaking beside the pilot leave separate contact scars unless a blast is explicit', (t) => {
+  const { fm, bus } = makeSystem();
+  t.after(() => fm.dispose());
+  for (const [id, radius, x, z] of [[228, 8.38, -147, 245], [229, 4.08, -143, 262],
+    [242, 12, -148, 262], [244, 4.08, -142, 248]]) {
+    bus.emit('entity:killed', { id, type: 'wreck', radius, pos: { x, z } });
+  }
+  bus.emit('entity:killed', { id: 245, type: 'wreck', radius: 12, blastRadius: 40, pos: { x: -30, z: 80 } });
+  assert.deepEqual(slotsOf(fm, FLOOR_MARK_KIND.scorch).map(i => Math.round(visibleOf(fm, i) * 100) / 100),
+    [8.38, 4.08, 12, 4.08, 64]);
+});
 
 test('scorchSizeForMass reads the enumerated ship classes, and defaults by radius', () => {
   // The shipClass strings live kills carry (src/data), wasp-class first.
