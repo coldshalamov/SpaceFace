@@ -164,6 +164,8 @@ import { createFoundryBankSurface } from './foundryBankSurface.js';
 import { resolveWeaponPresentationFamily } from './vfxProfiles.js';
 import { boltHueFor } from './weapons/boltHue.js';
 import { gunSteelMaterial } from './fittedGuns.js';
+import { buildFloorGun, floorGunModel } from './swarmShopHardware.js';
+import { swarmDropCartridgeGeometry } from './swarmDropCartridge.js';
 import { motorCasing } from './weapons/motorCasing.js';
 import { engineGlowForSilhouette } from '../data/enemyEngineGlow.js';
 import { SWARM_BROOD_FAMILIES, swarmBroodFamily } from '../data/swarmBrood.js';
@@ -3862,9 +3864,8 @@ function buildPowerChargeCell(e) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Swarm drops (src/systems/swarmDrops.js): eight rare pickups that fall out of enemies. Each has
-// its own hue and none of them is the chip's gold, the repair cell's mint or an ore tint: a dark
-// metal cartridge with one lit recessed lens (no orbiting rings — owner 2026-11-23).
+// Physical course offers have a recessed luminous symbol and matching edge
+// windows. Kill bonuses use the automatic payout path in swarmDrops.js.
 // ---------------------------------------------------------------------------------------------
 const SWARM_DROP_HUES = Object.freeze({
   full_rack: '#ffd24a', heavy_hands: '#ff5a3d', dead_weight: '#a98bff', magnet: '#4fc3ff',
@@ -3876,23 +3877,10 @@ function isSwarmDropEntity(e) {
   return d.kind === 'swarm_drop' || d.swarmDrop === true;
 }
 
-function swarmDropCartridgeGeometry() {
-  const slab = new THREE.CylinderGeometry(0.62, 0.7, 0.5, 6, 1, false);
-  const lens = new THREE.CylinderGeometry(0.42, 0.42, 0.08, 18, 1, false).translate(0, 0.22, 0);
-  const clampL = new THREE.BoxGeometry(0.16, 0.34, 0.62).translate(-0.61, 0, 0);
-  const clampR = new THREE.BoxGeometry(0.16, 0.34, 0.62).translate(0.61, 0, 0);
-  // Three submits one draw per group. Both clamps use the slab finish.
-  const shellCount = slab.index.count + clampL.index.count + clampR.index.count;
-  const lensCount = lens.index.count;
-  const cartridge = mergePickupPieces([slab, clampL, clampR, lens], 'swarm drop');
-  cartridge.addGroup(0, shellCount, 0);
-  cartridge.addGroup(shellCount, lensCount, 1);
-  return cartridge;
-}
-
 function buildSwarmDrop(e) {
   const R = Math.max(1.8, Number(e && e.radius) || 2.6);
-  const hue = SWARM_DROP_HUES[e && e.data && e.data.dropId] || '#9fe8ff';
+  const id = Object.hasOwn(SWARM_DROP_HUES, e.data?.dropId) ? e.data.dropId : null;
+  const hue = SWARM_DROP_HUES[id] || '#9fe8ff';
   const g = new THREE.Group();
   g.name = 'SF_SwarmDrop';
   const shell = getMaterial('swarmdrop:shell', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
@@ -3904,7 +3892,7 @@ function buildSwarmDrop(e) {
     metalness: 0.15, roughness: 0.22, flatShading: true,
   }), SHARED_MATERIAL_ROLE.HULL)));
   const body = new THREE.Mesh(
-    getGeometry('swarmdrop:cartridge:v1', swarmDropCartridgeGeometry),
+    getGeometry('swarmdrop:cartridge:' + id, () => swarmDropCartridgeGeometry(id)),
     [shell, lens],
   );
   body.name = 'SwarmDropCartridge';
@@ -3928,6 +3916,8 @@ function buildSwarmDrop(e) {
 const CUSTODY_POD_BEACON = CARGO_AMBER_PLACARD;
 
 function buildPickup(e) {
+  const floorGun = floorGunModel(e);
+  if (floorGun) return buildFloorGun(e, floorGun);
   // FB-075: a volatile lot in a pickup body is still the hazard bottle — the silhouette carries
   // the warning regardless of which spawn path dropped it.
   if (e.data && (e.data.volatileClass || e.data.volatileLamp)) return buildVolatilePod(e);
@@ -4519,6 +4509,10 @@ export function combatSpawnableExemplarSpecs(idPrefix = 'survival-roster-prewarm
     { ...base(), id: `${prefix}pickup:repair`, type: 'pickup', radius: 5, data: { kind: 'repair_canister', repairCanister: true } },
     { ...base(), id: `${prefix}pickup:power`, type: 'pickup', radius: 2.6, data: { kind: 'power_charge', powerCharge: true } },
     { ...base(), id: `${prefix}pickup:pod`, type: 'pickup', radius: 3, data: { freightCustodyPod: true } },
+    { ...base(), id: `${prefix}pickup:floor-gun`, type: 'pickup', radius: 12, data: {
+      kind: 'swarm_floor_pad', anchored: true, packagedPropFile: 'weapons/weapon_turret_dual.glb',
+      swarmFloorPad: { kind: 'wall_gun', defId: 'wpn_autocannon_s', installation: 'kinetic_turret' },
+    } },
     // POI/lane beacons clone their lens material per entity — without an exemplar the clone's
     // program family is novel the first time a beacon mounts inside a live round.
     { ...base(), id: `${prefix}beacon`, type: 'beacon', radius: 10, data: {} },

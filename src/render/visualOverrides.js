@@ -16,6 +16,7 @@ import * as THREE from 'three';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { needsWaspFins, waspStandInFins } from './ships/standInFittings.js';
 import { gunSteelMaterial } from './fittedGuns.js';
+import { floorGunModel } from './swarmShopHardware.js';
 import { mountServiceHoist } from './serviceHoist.js';
 import { getGeometry } from './visualResources.js';
 import { buildKestrelHero } from './ships/kestrelHero.js';
@@ -1410,6 +1411,9 @@ export function packagedPropSpec(entity) {
     return { file: TOTEM_MODELS[totem], slot: 'place', radius: entity.radius, hideImmediately: true, totem };
   }
   if (typeof data.packagedPropFile === 'string' && data.packagedPropFile) {
+    // The counter already has the specific fitted gun. Mounting the generic
+    // dual turret over it would also hide the floor's locking hardware.
+    if (floorGunModel(entity)) return null;
     return {
       file: data.packagedPropFile.replace(/^[\\/]+/, ''),
       slot: data.packagedPropSlot || slotForPackagedFile(data.packagedPropFile),

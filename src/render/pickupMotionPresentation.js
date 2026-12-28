@@ -300,8 +300,10 @@ export function createPickupMotionTracker() {
       mesh.userData.swarmDropMotionReduced = reducedMotion;
     }
     lastSimTime = simTime;
-    // The shell, end collars and placard are siblings, not a single gem.
-    if (mesh.userData?.visualLanguage === 'sealed-cargo-canister') return;
+    // The shell, end collars and placard are siblings. A counter gun's steel
+    // and lenses are likewise fixed to the same seat, never a tumbling gem.
+    if (mesh.userData?.visualLanguage === 'sealed-cargo-canister'
+        || mesh.userData?.visualLanguage === 'swarm-shop-gun') return;
     const rec = getState(entity.id, entity.occupantGeneration);
     rec.animTime = rec.animTime == null ? (Number.isFinite(simTime) ? simTime : 0) : (rec.animTime + animDt);
 

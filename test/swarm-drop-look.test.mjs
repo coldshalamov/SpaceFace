@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createVisualFactory, invalidateVisualFactoryCaches, setFactoryPresentationNow } from '../src/render/visualFactory.js';
+import { SWARM_DROP_DEFS } from '../src/data/swarmDrops.js';
 
 globalThis.__SF_VISUAL_FACTORY_THROW__ = true;
 test.afterEach(() => {
@@ -19,21 +20,7 @@ test('Swarm drops are merged dark-metal cartridges with only the lens emissive',
   assert.equal(body.name, 'SwarmDropCartridge');
   assert.equal(body.scale.x, 7, 'visual scale is 1.4× the collect-radius scale');
   assert.ok(Array.isArray(body.material), 'one merged cartridge uses material groups');
-  const { groups, index, attributes } = body.geometry;
-  assert.deepEqual(groups, [
-    { start: 0, count: 48 * 3, materialIndex: 0 },
-    { start: 48 * 3, count: 72 * 3, materialIndex: 1 },
-  ], 'one metal draw for the hex slab and clamps, then the recessed lens');
-  assert.equal(index.count, 120 * 3);
-  // The shell spans both clamp tips, while the raised lens stays in its recess.
-  const xAt = i => attributes.position.getX(index.getX(i));
-  const shellX = Array.from({ length: groups[0].count }, (_, i) => xAt(i));
-  // Clamp tips are authored at ±(0.61 + 0.16/2) = ±0.69 (visualFactory swarmDropCartridgeGeometry);
-  // the earlier ±0.77 bound added the full clamp width and was never true of the geometry.
-  assert.ok(Math.min(...shellX) < -0.68 && Math.max(...shellX) > 0.68);
-  for (let i = groups[1].start; i < index.count; i++) {
-    assert.ok(Math.abs(xAt(i)) < 0.421 && attributes.position.getY(index.getX(i)) > 0.17);
-  }
+  assert.ok(Math.abs(body.geometry.boundingBox.max.x - .69) < 1e-5);
 
   const shell = body.material[0];
   assert.equal(shell.color.getHexString(), '3a3530');
@@ -45,6 +32,43 @@ test('Swarm drops are merged dark-metal cartridges with only the lens emissive',
   const lens = root.userData.lensMaterial;
   assert.equal(body.material[1], lens, 'only the recessed lens owns the drop hue');
   assert.equal(lens.emissive.getHexString(), '9fe8ff', 'Free Forge uses the cyan forge hue');
+});
+
+test('all eight cartridges show a different recessed symbol and a colour window on every side', () => {
+  const factory = createVisualFactory();
+  const faces = new Set();
+  for (const { id } of SWARM_DROP_DEFS) {
+    const geometry = factory.build(drop(id)).userData.gem.geometry;
+    assert.equal(factory.build(drop(id, 8)).userData.gem.geometry.id, geometry.id, id);
+    const { groups, index, attributes: { position, normal } } = geometry;
+    assert.deepEqual(groups.map(g => g.materialIndex), [0,1]);
+    assert.equal(groups[0].start, 0);
+    assert.equal(groups[1].start, groups[0].count);
+    assert.equal(groups[1].start + groups[1].count, index.count);
+    assert.ok(index.count <= 180 * 3);
+    const face = [], sides = new Set();
+    let area = 0;
+    for (let i=groups[1].start; i<index.count; i+=3) {
+      const a = index.getX(i), b = index.getX(i+1), c = index.getX(i+2);
+      if (position.getY(a) < .1) {
+        sides.add([normal.getX(a), normal.getZ(a)].join(','));
+        assert.ok(position.getX(a)*normal.getX(a) + position.getZ(a)*normal.getZ(a) > .56);
+        continue;
+      }
+      for (const v of [a,b,c]) {
+        const x = position.getX(v), z = position.getZ(v);
+        assert.ok(normal.getY(v) > .99 && position.getY(v) > .195 && position.getY(v) < .25, id);
+        assert.ok(Math.abs(x)+Math.abs(z) < .79 && Math.abs(z) < .47, 'inside the bevel');
+        face.push(x,z);
+      }
+      area += ((position.getZ(b)-position.getZ(a))*(position.getX(c)-position.getX(a))
+        - (position.getX(b)-position.getX(a))*(position.getZ(c)-position.getZ(a))) / 2;
+    }
+    assert.ok(area > .25 && area < .5, id);
+    assert.equal(sides.size, 4);
+    faces.add(face.join(','));
+  }
+  assert.equal(faces.size, 8);
 });
 
 test('Swarm drop lens pulse is ±30 percent and flattened for reduced flash', () => {
