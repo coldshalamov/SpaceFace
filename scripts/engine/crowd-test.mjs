@@ -11,11 +11,15 @@
 //   --repeat=3     the same fight again: each step's best time is its own cost, without the laptop's
 //   --cpu=<file>   a CPU profile of the measured steps alone, with each step's start and end (its times are not gate times)
 //   --arena=helios_core   --keep-brood   --max-p95=16.7   --min-free-gb=6   --out=<file>   --root=<worktree>
+//   --page         the page bench: the real game in a browser, one measured window per fight through
+//                  the ?swarmRound= and ?sector= doors, powers and the Rope in the hand, crowd held
+//   --page --commit=<sha> [--seconds=60 --full=20 --light=500 --round=20 --csv=<file>] [--headed]
+//                  one JSON file (--out) and one CSV line (--csv, appended) with the commit on it
 //
 // Exit: 0 all arms valid and within --max-p95; 1 an arm is invalid or over; 3 something was not run
 // (light enemies not built, or too little memory). Each arm is its own process.
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { Session } from 'node:inspector/promises';
 import os from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -285,7 +289,37 @@ async function main() {
   const repeat = intArg(argv, 'repeat', 1, 1);
   const maxP95 = Number(argv['max-p95'] ?? FRAME_MS);
   const minFree = Number(argv['min-free-gb'] ?? 6);
-  if (argv['dry-run']) { console.log(JSON.stringify({ root, steps, maxP95, arms })); return; }
+  if (argv['dry-run']) {
+    console.log(JSON.stringify(argv.page ? { root, page: true, seconds: intArg(argv, 'seconds', 60, 1),
+      full: intArg(argv, 'full', 20), light: intArg(argv, 'light', 500), round: intArg(argv, 'round', 20, 1),
+      commit: typeof argv.commit === 'string' ? argv.commit : 'unknown' } : { root, steps, maxP95, arms }));
+    return;
+  }
+  if (argv.page) {
+    const { runPageBench } = await import('../lib/crowdPageRun.mjs');
+    const { csvHeader, csvLine } = await import('../lib/pageBenchMath.mjs');
+    const commit = typeof argv.commit === 'string' ? argv.commit : 'unknown';
+    const out = resolve(typeof argv.out === 'string' ? argv.out : join(root, '.devshots', 'crowd-test', 'page-bench.json'));
+    const csvPath = resolve(typeof argv.csv === 'string' ? argv.csv : join(dirname(out), 'page-bench.csv'));
+    const report = await runPageBench({ root, commit, seconds: intArg(argv, 'seconds', 60, 1),
+      full: intArg(argv, 'full', 20), light: intArg(argv, 'light', 500), round: intArg(argv, 'round', 20, 1),
+      arena: typeof argv.arena === 'string' ? argv.arena : 'helios_core',
+      sector: typeof argv.sector === 'string' ? argv.sector : 'helios_core',
+      headed: argv.headed === true, keepBrood: argv['keep-brood'] === true,
+      minFreeGb: Number(argv['min-free-gb'] ?? 6) });
+    mkdirSync(dirname(out), { recursive: true });
+    mkdirSync(dirname(csvPath), { recursive: true });
+    writeFileSync(out, JSON.stringify(report, null, 1));
+    const line = csvLine(report);
+    const prev = existsSync(csvPath) ? readFileSync(csvPath, 'utf8') : '';
+    const head = csvHeader();
+    writeFileSync(csvPath, (prev && !prev.endsWith('\n') ? `${prev}\n` : prev)
+      + (prev.startsWith(head) ? '' : `${head}\n`) + `${line}\n`);
+    console.log(line);
+    console.error(`verdict=${report.verdict} -> ${out} + ${csvPath}`);
+    process.exitCode = report.verdict === 'pass' ? 0 : report.verdict === 'fail' ? 1 : 3;
+    return;
+  }
   const out = resolve(typeof argv.out === 'string' ? argv.out : join(root, '.devshots', 'crowd-test', 'crowd-test.json'));
   const report = { schema: 'spaceface.crowdTest.v1', root, maxP95Ms: maxP95, cpus: os.cpus().length, arms: [] };
   const pass = process.argv.slice(2).filter((a) => !/^--(arms|full|light|out|root)=/.test(a));
