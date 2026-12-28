@@ -1,37 +1,39 @@
-"""Helios Massline Gate — the jump ring. Forge rebuild. "Segmented ring with a glowing aperture."
+"""Massline freight gate. Blender Y-Z ring, +X through the clear bore.
 
-The ring stands vertical across the flight path (its plane is Blender Y-Z, ships pass along X through
-SOCKET_Gate_Aperture at the centre). Twelve ivory armour segments, each with a lit crew corridor on its
-outer face, a cyan light strip on both faces and an emitter prong aimed at the aperture; between them,
-charcoal coil housings wrapped in glowing field coils. A control tower crowns the ring (the camera's
-nearest point), a power block hangs under it, and at the flight plane two service platforms reach out
-port and starboard with pads, cranes and landing lights, so the gate reads as a wide lit ellipse
-from the 60 degree chase camera.
+Four transfer stations carry the bridge, generator and two landing decks. Eight
+smaller compensators tension the split shell. A pair of bus rails in the open
+trench feeds each travelling emitter. The glass galleries sit behind armoured
+overhangs, out of the line of discharge.
 """
+import json
 import math
 import os
 import sys
 
 import bmesh
-from mathutils import Matrix
+from mathutils import Matrix, Vector
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+FORGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, FORGE)
 import forge as F  # noqa: E402
 
 SHIP_ID = 'place_gate_jump_ring'
 COLORS = {
-    'paint': '#6e695c',       # Helios ivory
-    'paint2': '#23282e',      # charcoal: coil housings, clamp towers
-    'stripe': '#185264',      # enamelled power trunking
-    'hazard': '#ad6b22',      # kiln-orange maintenance hardware
+    'paint': '#827b6a',       # faded bone enamel
+    'paint2': '#283542',      # blue-steel ribs, also takes the Helios plate finish
+    'stripe': '#15354d',      # deep marine blue
+    'hazard': '#bb531d',      # oxide orange
+    'gunmetal': '#626972',
+    'dark': '#161a21',
     'glow_cyan': '#52c7d7',
-    'dark': '#14171b',
+    'glow_warm': '#ffd7a1',
 }
-
-R_IN, R_OUT = 32.8, 40.4      # ring body
-HX = 6.0                      # half axial thickness of the body
 N_SEG = 12
-GAP = math.radians(7.0)
+R_OUT, HX = 40.4, 6.0  # reference shell dimensions for the original marker lamps
+
+
+def polar(r, a, x=0.0):
+    return (x, r * math.cos(a), r * math.sin(a))
 
 
 def boxes(s, name, items, material, bevel=0.0):
@@ -46,180 +48,286 @@ def boxes(s, name, items, material, bevel=0.0):
     return s.add(F._new_object(name, bm, s.slots([material]), bevel=bevel, smooth_angle=30.0))
 
 
-def sector(s, name, r0, r1, a0, a1, x0, x1, material='paint', steps=None, bevel=0.06):
-    """An annular sector of the ring (radial r0..r1, angle a0..a1 in the Y-Z plane, axial x0..x1)."""
-    steps = steps or max(2, int(abs(a1 - a0) / math.radians(2.5)))
-    bm = bmesh.new()
-    rings = []
-    prof = ((x0, r0), (x1, r0), (x1, r1), (x0, r1))
-    for i in range(steps + 1):
-        a = a0 + (a1 - a0) * i / steps
-        c, sn = math.cos(a), math.sin(a)
-        rings.append([bm.verts.new((x, r * c, r * sn)) for (x, r) in prof])
-    for i in range(steps):
-        for j in range(4):
-            k = (j + 1) % 4
-            bm.faces.new((rings[i][j], rings[i][k], rings[i + 1][k], rings[i + 1][j]))
-    bm.faces.new(list(reversed(rings[0])))
-    bm.faces.new(rings[-1])
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    return s.add(F._new_object(name, bm, s.slots([material]), bevel=bevel, smooth_angle=30.0))
+def section(x, y, w, h, cut=0):
+    """Cross section of a rolled section or a folded plate, with cut corners."""
+    l, r = x - w / 2, x + w / 2
+    b, t = y - h / 2, y + h / 2
+    if not cut:
+        return [(l, b), (r, b), (r, t), (l, t)]
+    return [(l + cut, b), (r - cut, b), (r, b + cut), (r, t - cut),
+            (r - cut, t), (l + cut, t), (l, t - cut), (l, b + cut)]
 
 
-def polar(r, a, x=0.0):
-    return (x, r * math.cos(a), r * math.sin(a))
+class Press:
+    """Sweep a sheet along a bend or between two welds. All lengths in metres.
 
-
-def port_lights(s, panes):
-    # Recessed glass only needs the exposed face. The backing channel carries
-    # the depth, freeing the budget of hundreds of closed light-boxes.
-    bm = bmesh.new()
-    for corners in panes:
-        f = bm.faces.new([bm.verts.new(v) for v in corners])
-        f.normal_update()
-        if f.normal.dot(f.calc_center_median()) < 0:
-            f.normal_flip()
-    s.add(F._new_object('Windows', bm, s.slots(['glow_warm']), bevel=0))
-
-
-def service_bay(parts, i, gc, am, ro):
-    """Inner coil access, emitter busbars and the outward-facing exchanger.
-
-    The maintenance bay alternates at each pair of coils. The crossheads are
-    visible down the throat when the flight camera cannot see the front face.
+    Local x follows the jump axis, y is radius, z follows the circumference.
+    A half turn mirrors a complete assembly without mirroring its normals.
     """
-    def pad(mat, a, r, x, z, span, depth, height):
-        px, py, pz = polar(r, a, x)
-        p = (px, py - z * math.sin(a), pz + z * math.cos(a))
-        parts.setdefault(mat, []).append((p, (span, depth, height), (a, 0, 0)))
+    def __init__(self):
+        self.batches = {}
 
-    side = -1 if i % 3 == 2 else 1
-    # The dark slot runs through the inner wall, with paired heat pipes set
-    # below its lip. A repaired bank has an orange bolted bypass on the slot.
-    pad('dark', gc, 31.96, 0, 0, 12.7, .23, 3.35)
-    for z in (-.68, .68):
-        pad('gunmetal', gc, 31.66, -.8 * side, z, 10.9, .52, .48)
-    for x in (-4.9, .8):
-        pad('stripe', gc, 31.46, x * side, 0, .83, .63, 2.9)
-    pad('hazard' if i % 3 else 'paint', gc, 31.37, 4.2 * side, 0, 3.1, 1.12, 3.32)
-    pad('paint2', gc, 30.77, 4.2 * side, 0, 1.85, .19, 2.20)
-    pad('glow_amber', gc, 30.62, 4.2 * side, -.50, 1.16, .16, .29)
-    # Pale rails flank the sliding emitters. A replacement shield covers one
-    # feed on every third bank, well clear of the moving tip.
+    def mesh(self, material, detail):
+        key = (material, detail)
+        if key not in self.batches:
+            self.batches[key] = bmesh.new()
+        return self.batches[key]
+
+    def sweep(self, material, rings, detail):
+        mesh = self.mesh(material, detail)
+        prev = None
+        for ring in rings:
+            row = [mesh.verts.new(v) for v in ring]
+            if prev is None:
+                mesh.faces.new(row[::-1])
+            else:
+                for i in range(len(row)):
+                    mesh.faces.new((prev[i-1], prev[i], row[i], row[i-1]))
+            prev = row
+        mesh.faces.new(prev)
+
+    def arc(self, material, profile, half_span, steps=4, offset=0, detail=0):
+        a0 = self.a + offset - half_span
+        self.sweep(material, ([polar(r, a0 + 2 * half_span * k / steps, x) for x, r in profile]
+                              for k in range(steps + 1)), detail)
+
+    def part(self, material, xyz, size, cut=0, axis='Z', tilt=0, detail=0):
+        # Chamfers lie in the plane normal to the extrusion.
+        w, h, d = size
+        if axis == 'X':
+            w, h, d = h, d, w
+        elif axis == 'Y':
+            w, h, d = d, w, h
+        profile = section(0, 0, w, h, cut)
+        turn = Matrix.Rotation(self.a, 3, 'X')
+        center = turn @ Vector(xyz)
+        if tilt:
+            turn = turn @ Matrix.Rotation(tilt, 3, axis)
+        def ring(z):
+            points = [(x, y, z) if axis == 'Z' else (z, x, y) if axis == 'X' else (y, z, x)
+                      for x, y in profile]
+            return [center + turn @ Vector(p) for p in points]
+        self.sweep(material, (ring(-d/2), ring(d/2)), detail)
+
+    def mark(self, material, xyz, w, h, side, axis='X', shear=0, detail=1):
+        # Flush markings, lamp lenses and windows have no invisible backs.
+        mesh = self.mesh(material, detail)
+        turn = Matrix.Rotation(self.a, 3, 'X')
+        q = []
+        for u, v in section(0, 0, w, h):
+            offset = (0, u, v + u * shear) if axis == 'X' else (u + v * shear, 0, -v)
+            q.append(mesh.verts.new(turn @ (Vector(xyz) + Vector(offset))))
+        mesh.faces.new(q if side > 0 else q[::-1])
+
+    def finish(self, s):
+        for (mat, tier), bm in self.batches.items():
+            s.detail = tier
+            s.add(F._new_object(f'Forging_{mat}_{tier}', bm, s.slots([mat]), bevel=0, smooth_angle=18))
+        s.detail = 0
+
+
+def drum(p, i):
+    """Field winding, two opposing pressure shells, one occupied gallery."""
+    repair = i in (1, 6, 10)
+    working = -1 if i in (2, 3, 5, 6, 9) else 1
+    # The black pressure vessel is exposed between the two massive shoulders.
+    p.arc('dark', section(0, 36.55, 10.94, 7.26, .74), .203)
     for d in (-1, 1):
-        x = d * 3.62
-        pad('dark', am, 32.23, x, 0, 1.26, .33, 6.8)
-        pad('gunmetal', am, 31.99, x, 0, .50, .53, 6.0)
-        pad('hazard' if d == side else 'stripe', am, 31.71, x, d * 2, 1.47, .56, 1.25)
-    if i % 3 == 1:
-        pad('paint', am, 31.68, -3.62, .37, 1.86, .42, 2.6)
-    # Worn, contrasting locks sit outside the vent, not behind the grille.
+        # The hollow in the outer shoulder is the shadowed crew passage. The
+        # chamfered return lip shields its occupants from the next coil.
+        finish = 'hazard' if repair and d == working else 'stripe' if i in (3, 8) else 'paint'
+        profile = [(1.45, 33.25), (2.35, 32.6), (4.98, 32.6), (6.21, 33.83),
+                   (6.21, 35.43), (5.79, 35.93), (5.79, 39.02), (4.42, 40.39),
+                   (4.42, 40.92), (4.04, 41.3), (1.98, 41.3), (1.45, 40.73)]
+        p.arc(finish, [(x*d, r) for x, r in profile[::d]], .17)
+        p.arc('paint2', section(d*3.61, 32.7, 3.24, 1.1, .32), .15)
+        # Recessed discharge pipe and exposed supply cables in the crown trench.
+        p.arc('gunmetal', section(d*.67, 40.59, 1.08, 1.18, .30), .202)
+        p.arc('gunmetal', section(d*6.03, 37.49, .95, 3.49, .44), .162)
+        p.arc('dark', section(d*6.48, 37.7, .32, 2.2), .154)
+        p.arc('dark', section(d*6.22, 34.6, .19, .86), .155)
+        p.arc('glow_cyan', section(d*6.34, 34.56, .11, .18), .078, 2, -.044*d)
+        p.arc('dark', section(d*3.02, 41.32, 1.36, .15), .134)
+        # Staggered gaskets keep the raised panels from reading as one belt.
+        for z in (-1, 1):
+            a = z*.145
+            p.arc('gunmetal', section(d*3.24, 41.31, 3.54, .50, .17), .008, 1, a, 1)
+        # The outer window panes are deliberately short, with shutters closed on
+        # the sections immediately beside the power block.
+        am = p.a
+        for k in range(11):
+            if (k + i + d) % 7 in (0, 4) or (i in (8, 9) and k < 6):
+                continue
+            p.a = am + (k-5)*.022
+            p.mark('glow_warm', (d*3.02, 41.425, 0), .32, .54, 1, 'Y', detail=0)
+        p.a = am
+        # Alternating sealed bus cabinets and an open bank of angled louvers.
+        p.part('paint2', (d*6.69, 37.53, working*2.57), (.66, 3.25, 5.29), .48, 'X')
+        p.part(finish, (d*7.03, 37.53, working*2.57), (.24, 2.73, 4.78), .42, 'X')
+        p.mark('stripe' if finish != 'stripe' else 'paint', (d*7.17, 37.53, working*3.62),
+               2.72, .59, d, shear=.23)
+        p.mark('dark', (d*7.17, 37.14, working*1.56), 1.24, 1.31, d)
+        p.mark('glow_amber', (d*7.19, 37.2, working*1.56), .18, .74, d)
+        if i in (1, 2, 8, 9):
+            # Heavily loaded bridge/generator pairs have a diagonal web in
+            # place of the cooling vanes. The feet bite into the duct wall.
+            for z in (-1, 1):
+                p.part('gunmetal', (d*6.76, 37.49, -working*2.8 + z*1.12),
+                       (.74, 3.78, .42), axis='X', tilt=-z*.66)
+        else:
+            for k in range(6):
+                p.part('gunmetal', (d*6.64, 37.62, -working*(.7 + .76*k)),
+                       (.74, 1.95, .19), axis='Y', tilt=d*.47, detail=1)
+        # Angular outriggers seen down the throat, with pistons to either
+        # side of the travelling white tip. Leave the indexing path open.
+        p.part('dark', (d*3.57, 32.21, 0), (2.09, .78, 7.1), .78, 'Y')
+        p.part('gunmetal', (d*3.53, 31.88, 0), (.66, .79, 6.8), .19)
+        for z in (-1, 1):
+            p.part('hazard' if z == working else 'paint2', (d*3.51, 31.77, z*2.78),
+                   (1.62, 1.27, 1.32), .39)
+            p.part('gunmetal', (d*2.54, 30.88, z*.63), (.62, 3.89, .44),
+                   axis='Z', tilt=-d*.72, detail=1)
+            p.mark('dark', (d*3.51, 31.105, z*2.78), .88, .55, -1, 'Y')
+        p.part('glow_cyan', (d*1.42, 30.60, 0), (.23, 2.30, .39), axis='Z', tilt=-d*.17)
+    p.part('gunmetal', (0, 32.47, 0), (5.2, 1.66, 4.4), .75, 'Y')
+    if i in (1, 2, 8, 9):
+        for d in (-1, 1):
+            p.part('gunmetal', (0, 41.49, d*2.6), (4.07, .78, .61), .19)
+        return
+    p.part('paint2', (0, 41.1, working*2.8), (3.64, .93, 2.95), .48, 'Y')
+    p.part('hazard' if repair else 'gunmetal', (0, 41.52, working*2.8), (2.90, .41, 2.06), .25, 'Y')
+    for z in (-1, 1):
+        p.mark('dark', (0, 41.74, working*2.8 + .49*z), 1.98, .31, 1, 'Y')
+
+
+def compensator(p, i):
+    """A serviceable tension joint. The two jaws close over the drum ends."""
+    primary = i % 3 == 0
+    side = 1 if i in (0, 1, 4, 6, 7, 9, 11) else -1
+    ro = 42.95 if primary else 42.18
+    width = 7.52 if primary else 7.22
+    paint = 'hazard' if primary else 'paint2'
+    p.arc('dark', section(0, (32+ro)/2, 2*width-.4, ro-32, 1.48), .101, 4)
+    # Pressure yoke. A notch running across the heel contains the cooler.
+    for sign in (-1, 1):
+        off = sign*.068
+        p.arc(paint, section(0, (31.74+ro)/2, 2*width, ro-31.74, 1.52), .022, 2, off)
+        p.arc('gunmetal', section(0, 36.61, 13.56, 9.84, 1.23), .011, 1, sign*.105)
+        if primary:
+            # Shielded coils visible only in the gaps between the clamps.
+            p.arc('glow_cyan', section(0, 36.66, 13.38, 9.77, 1.16), .005, 1, sign*.118)
+        # The jaw's end face has a round trunnion set in a deep two-step socket.
+        x = sign*width
+        p.part('paint2', (x, 37.41, 0), (.94, 6.29, 4.81), .96, 'X')
+        p.part('dark', (x + sign*.48, 37.41, 0), (.31, 4.24, 4.24), 1.22, 'X')
+        sealed = i in (2, 4, 8, 10)
+        if sealed:
+            p.part('stripe', (x + sign*.72, 37.41, 0), (.39, 3.85, 3.85), .83, 'X')
+            for k in range(3):
+                p.mark('hazard', (x + sign*.94, 37.41, .8*(k-1)), 2.09, .46, sign, shear=.46)
+        else:
+            p.part('gunmetal', (x + sign*.69, 37.41, 0), (.57, 3.65, 3.65), 1.07, 'X')
+            p.part('hazard' if primary else 'stripe', (x + sign, 37.41, 0),
+                   (.24, 2.94, 2.94), .85, 'X')
+            p.part('dark', (x + sign*1.14, 37.41, 0), (.13, 1.83, 1.83), .53, 'X', detail=1)
+            p.part('gunmetal', (x + sign*1.24, 37.41, 0), (.32, 1.31, 1.31), .37, 'X', detail=1)
+            for z in (-1, 1):
+                p.mark('paint', (x + sign*1.14, 37.41, z*1.25), .16, .39, sign)
+        for z in (-1, 1):
+            # Compression links run from the bearing pedestal onto the next drum.
+            p.part('gunmetal', (sign*6.60, 34.05, 3.39*z), (1.06, 3.08, .76),
+                   axis='X', tilt=-z*.92)
+        p.mark('glow_amber', (x + sign*.48, 39.97, 0), .28, 1.37, sign, detail=0)
+        # Inboard flange bolts and two exposed full-bore heat lines.
+        p.part('gunmetal', (0, 31.77, .79*sign), (11.76, .98, .98), .28, 'X')
+        p.part('paint2', (sign*4.98, 31.36, 0), (1.33, 1.41, 3.3), .34, 'Y')
+        p.mark('paint', (sign*4.98, 30.635, 0), .25, 1.86, -1, 'Y')
+    if i not in (0, 6):
+        p.part('hazard' if i in (2, 7, 10) else 'stripe', (side*1.93, 31.49, 0),
+               (3.74, 1.92, 3.56), .61, 'Y')
+        p.part('dark', (side*1.93, 30.56, 0), (2.94, .32, 2.75), .42, 'Y')
+        for k in range(3):
+            p.mark('glow_cyan' if primary else 'gunmetal',
+                   (side*1.93, 30.365, (k - 1)*.63), 1.9, .21, -1, 'Y')
+    if primary:
+        return  # generator, bridge or pad sits on this saddle
+    # Louvres under a high rim, and a worn access ladder on only the live side.
+    p.part('dark', (0, ro, 0), (9.83, .52, 3.68), .6, 'Y')
+    for k in range(11):
+        p.part('gunmetal', (k*.81-4.05, ro+.36, 0), (.21, .74, 2.86),
+               axis='Z', tilt=side*.44, detail=1)
     for d in (-1, 1):
-        pad('hazard' if d == side else 'gunmetal', gc, ro + .04, d * 5.37, 0, 1.10, .18, 3.1)
-        pad('dark', gc, ro + .15, d * 5.37, 0, .42, .10, 1.64)
-    pad('stripe', gc, ro + .04, -.72, side * 1.96, 7.44, .12, .59)
+        p.part('gunmetal', (d*6.70, 42.04, 0), (1.17, .66, .83), detail=1)
+        p.part('hazard' if side == d else 'paint2', (d*5.52, ro-.2, 0),
+               (2.34, 1.68, 4.69), .44, 'Y')
+        p.mark('dark', (d*5.52, ro+.655, 0), 1.5, 3.44, 1, 'Y')
+        if side == d:
+            for k in range(4):
+                p.mark('hazard', (d*5.52, ro+.67, k*.75-1.1), 1.14, .29, 1, 'Y', shear=.34)
+        else:
+            p.mark('glow_warm', (d*5.52, ro+.67, side*1.16), 1.05, .27, 1, 'Y')
+
+
+def service_decks(p):
+    """Bridge on outriggers, an armoured cable ladder, flightside pad markings."""
+    p.a = math.pi / 2
+    p.part('stripe', (0, 47.66, 0), (17.32, .74, 13.17), 2.61, 'Y')
+    p.part('dark', (0, 51.53, 0), (15.52, .45, 11.89), 2.35, 'Y')
+    p.part('paint2', (0, 51.78, 0), (14.42, .33, 10.22), 1.94, 'Y')
+    for d in (-1, 1):
+        for z in (-1, 1):
+            p.part('gunmetal', (d*7.32, 44.77, 3.86*z), (1.49, 5.55, 1.32),
+                   axis='Z', tilt=-d*.18)
+            p.part('hazard', (d*7.70, 46.06, 3.86*z), (1.63, .82, 1.56))
+            p.part('gunmetal', (d*7.62, 44.8, z*1.80), (.76, 6.49, .51),
+                   axis='X', tilt=z*.65)
+        p.part('stripe', (d*5.16, 52.02, .56), (2.04, .76, 5.87), .51, 'Y')
+        for k in range(5):
+            p.mark('dark', (d*5.16, 52.425, -.79+k*.8), 1.43, .43, 1, 'Y')
+        # Recesses carry a broken landing square; markers and crane centres
+        # stay at the flight plane. At the crown local z points starboard.
+        for sx in (-1, 1):
+            for z in (-1, 1):
+                p.mark('hazard', (-3 + sx*2.36, 1.011, d*45 + z*1.61), .24, 1.78, 1, 'Y')
+                p.mark('hazard', (-3 + sx*1.43, 1.011, d*45 + z*2.36), 1.52, .24, 1, 'Y')
+
+
+def preserve_collision(s):
+    # The live hull is a 300-face decimation of the old model. Re-running the
+    # convex hull operation on new trim would change its support points.
+    path = os.path.join(FORGE, 'source_assets', 'jump-ring', 'collision.json')
+    with open(path, encoding='utf-8') as source:
+        guide = json.load(source)
+    mesh = F.bpy.data.meshes.new('GateGuide')
+    mesh.from_pydata(guide['vertices'], [], guide['triangles'])
+    s.set_collision_mesh(F.bpy.data.objects.new('GateGuide', mesh))
 
 
 def build():
     F.reset_scene()
     s = F.Ship(SHIP_ID, COLORS)
+    preserve_collision(s)
     step = 2 * math.pi / N_SEG
-    panes, service, glow_tips = [], {}, []
-    coil_glow, coil_clamp, ribs, hatches = [], [], [], []
-
+    glow_tips = []
+    p = Press()
     for i in range(N_SEG):
-        gc = i * step                      # gap centre (coil housing); 0 = port platform, 90 = tower
-        a0, a1 = gc + GAP / 2, gc + step - GAP / 2
-        am = (a0 + a1) / 2
-        # armour segment: ivory body, charcoal-banded faces
-        sector(s, f'Seg{i}', R_IN, R_OUT, a0, a1, -HX, HX, material='paint')
-        # raised outer armour cap, teal band down the middle of the outer face
-        sector(s, f'SegCap{i}', R_OUT - 0.1, R_OUT + 0.9, a0 + 0.03, a1 - 0.03, -HX + 1.2, HX - 1.2,
-               material='paint', bevel=0.12)
-        sector(s, f'SegBand{i}', R_OUT + 0.85, R_OUT + 1.05, a0 + 0.03, a1 - 0.03, -0.6, 0.6,
-               material='hazard' if i in (1, 7) else 'stripe',
-               bevel=0.0)
-        # inner face liner (dark) so the aperture edge reads as depth
-        sector(s, f'SegLiner{i}', R_IN - 0.35, R_IN + 0.05, a0 + 0.01, a1 - 0.01, -HX + 0.6, HX - 0.6,
-               material='paint2', bevel=0.04)
-        # A directional charge rail terminates at a cutoff box instead of
-        # outlining the full perimeter in neon.
-        for sx in (1, -1):
-            xa, xb = (HX - 0.05, HX + 0.12) if sx > 0 else (-HX - 0.12, -HX + 0.05)
-            split = am + (0.053 if i % 3 else -0.035)
-            sector(s, f'Strip{i}{sx}', 34.7, 35.26, a0 + 0.05, split, xa, xb, material='glow_cyan', bevel=0.0)
-            sector(s, f'Cutoff{i}{sx}', 34.5, 35.45, split + .014, a1 - .05, xa, xb, material='stripe', bevel=0)
-            # panel seams on the faces: raised charcoal ribs
-            for t in (0.33, 0.66):
-                a = a0 + (a1 - a0) * t
-                ribs.append((polar(37.8, a, sx * (HX + 0.1)), (0.3, 0.5, 4.6), (a - math.pi / 2, 0.0, 0.0)))
-            # access hatches between the ribs, a row of portholes along the outer rim of the face
-            for tt in (0.165, 0.5, 0.835):
-                a = a0 + (a1 - a0) * tt
-                hatches.append((polar(37.6, a, sx * (HX + 0.02)), (0.12, 2.3, 2.0), (a - math.pi / 2, 0.0, 0.0)))
-            sector(s, f'Gallery{i}{sx}', 39.08, 40.02, a0 + .046, a1 - .046, xa, xb, material='dark', bevel=0)
-            for k in range(9):
-                if (k + i + sx) % 7 in (0, 4):
-                    continue
-                a = a0 + .046 + (a1 - a0 - .092) * (k + .5) / 9
-                panes.append([polar(r, a + d, sx * (HX + .16)) for r, d in (
-                    (39.34, -.010), (39.77, -.010), (39.77, .010), (39.34, .010))])
-        # Paired crew corridors have intermittent occupied compartments,
-        # recessed within a cool shadow line on the sunward armour.
-        for xw in (-2.9, 2.9):
-            sector(s, f'Sill{i}{xw}', R_OUT + .85, R_OUT + .97, a0 + .05, a1 - .05,
-                   xw - .81, xw + .81, material='paint2', bevel=0)
-            for k in range(7):
-                if (k + 2 * i + int(xw)) % 6 == 1:
-                    continue
-                a = a0 + .06 + (a1 - a0 - .12) * (k + .5) / 7
-                panes.append([polar(R_OUT + 1.015, a + d, xw + u)
-                              for u, d in ((-.45, -.008), (.45, -.008), (.45, .008), (-.45, .008))])
-        # emitter prong: tapered block aimed at the aperture, lit tip and cyan fins
-        F.box(s, f'Emitter{i}', polar(30.6, am), (3.2, 2.6, 5.0), material='paint2', rot=(am + math.pi / 2, 0, 0),
-              taper=0.45, bevel=0.1)
-        F.box(s, f'EmitterBase{i}', polar(32.6, am), (5.0, 4.4, 1.2), material='gunmetal',
-              rot=(am + math.pi / 2, 0, 0), bevel=0.06)
+        gc = i * step
+        am = gc + step / 2
+        p.a = gc
+        compensator(p, i)
+        p.a = am
+        drum(p, i)
+        emitter = F.box(s, f'Emitter{i}', polar(30.6, am), (3.2, 2.6, 5.0), material='paint2',
+                        rot=(am + math.pi / 2, 0, 0), taper=0.45, bevel=0.1)
+        emitter['forge_bevel_segments'] = 1
         # ANI-15: the white tip is its own carriage block riding the prong's inner face —
         # a separate object so the index rig can slide it radially.
         F.box(s, f'EmitTip{i}', polar(28.35, am), (1.5, 1.05, 1.05), material='paint',
               rot=(am + math.pi / 2, 0, 0), taper=0.6, bevel=0.06)
         F.box(s, f'EmitTipGlow{i}', polar(27.72, am), (0.95, 0.72, 0.72), material='glow_cyan',
               rot=(am + math.pi / 2, 0, 0), bevel=0.04)
-        for sx in (1, -1):
-            glow_tips.append((polar(30.4, am, sx * 1.62), (0.1, 0.5, 3.4), (am + math.pi / 2, 0.0, 0.0)))
-
-        # coil housing in the gap: charcoal block wrapped in glowing field coils
-        big = i in (0, 3, 6, 9)
-        sector(s, f'Coil{i}', R_IN - 0.8, R_OUT + (2.6 if big else 1.8), gc - GAP / 2 - 0.02, gc + GAP / 2 + 0.02,
-               -HX - 1.6, HX + 1.6, material='paint2', steps=3, bevel=0.15)
-        # field coils: rectangular collars wound round the ring body either side of the housing,
-        # glowing cyan between charcoal clamp collars
-        for d in (-1, 1):
-            # Keep both exposed windings only on the four primary banks.
-            # The other banks have an insulated return and a mounting collar.
-            for off, fin in ((1.4, 'glow'), (2.6, 'glow' if big else 'return'), (3.8, 'clamp')):
-                ac = gc + d * (GAP / 2 + math.radians(off))
-                lst = (coil_glow if fin == 'glow' else coil_clamp if fin == 'clamp'
-                       else service.setdefault('hazard' if i % 3 == 1 and d > 0 else 'gunmetal', []))
-                e = 0.28 if fin == 'glow' else 0.45
-                w = 0.38 if fin == 'glow' else 1.0
-                lst += [(polar(R_OUT + 1.05 + e / 2, ac), (2 * HX + 2 * e, e, w), (ac, 0.0, 0.0)),
-                        (polar(R_IN - e / 2 - 0.35, ac), (2 * HX + 2 * e, e, w), (ac, 0.0, 0.0))]
-                for sx in (1, -1):
-                    lst.append((polar((R_IN - 0.35 + R_OUT + 1.05) / 2, ac, sx * (HX + e / 2)),
-                                (e, R_OUT + 1.4 - R_IN + 2 * e, w), (ac, 0.0, 0.0)))
-        # Louvred vent in the housing's outer face
-        ro = R_OUT + (2.6 if big else 1.8)
-        service_bay(service, i, gc, am, ro)
-        hatches.append((polar(ro + 0.02, gc), (9.0, 2.2, 0.12), (gc - math.pi / 2, 0.0, 0.0)))
-        for k in range(7):
-            xk = -3.9 + k * 1.3
-            coil_clamp.append((polar(ro + 0.1, gc, xk), (0.35, 2.0, 0.14), (gc - math.pi / 2, 0.0, 0.0)))
-        if big:
-            for e in (-1, 1):
-                sector(s, f'CoilHaz{i}{e}', R_OUT + 2.55, R_OUT + 2.75, gc + e * 0.032 - 0.005, gc + e * 0.032 + 0.005,
-                       -HX - 1.2, HX + 1.2, material='hazard', steps=1, bevel=0.0)
+    service_decks(p)
+    p.finish(s)
 
     # aperture pilots: two long emitters on the platform housings reach in toward the aperture and
     # carry the gate's emissive anchor (SOCKET_Emissive sits on the port one)
@@ -229,18 +337,7 @@ def build():
         glow_tips.append((polar(26.4, gc), (1.4, 1.0, 1.0), (gc + math.pi / 2, 0.0, 0.0)))
         for sx in (1, -1):
             glow_tips.append((polar(29.4, gc, sx * 1.75), (0.1, 0.6, 4.6), (gc + math.pi / 2, 0.0, 0.0)))
-    port_lights(s, panes)
-    for finish, pieces in service.items():
-        boxes(s, 'Service_' + finish, pieces, finish)
     boxes(s, 'EmitterGlow', glow_tips, 'glow_cyan')
-    boxes(s, 'FieldCoils', coil_glow, 'glow_cyan')
-    boxes(s, 'CoilClamps', coil_clamp, 'paint2', bevel=0.0)
-    boxes(s, 'FaceRibs', ribs, 'paint2', bevel=0.0)
-    boxes(s, 'FaceHatches', hatches, 'dark', bevel=0.0)
-    # aperture rims: two thin light lines on the inner edge of the ring
-    for sx in (1, -1):
-        F.ring(s, f'ApertureRim{sx}', (sx * (HX - 0.5), 0, 0), R_IN - 0.45, 0.14, axis=(1, 0, 0),
-               material='glow_cyan', segments=96, sides=4)
 
     # --- control tower on the crown ---------------------------------------------------------------
     F.plate(s, 'TowerBase', [(7.5, 5.5), (-7.5, 5.5), (-7.5, -5.5), (7.5, -5.5)], z0=41.0, thickness=7.0,
