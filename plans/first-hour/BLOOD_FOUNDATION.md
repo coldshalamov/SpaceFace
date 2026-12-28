@@ -15,6 +15,8 @@ For Blood, resume from `../SpaceFace-battle-race/plan/PROGRESS.md` and follow `P
 
 Reuse matching evidence. Run a historical baseline only to answer a concrete comparison or regression question. A full replay, a reviewer, CI and a browser boot are separate tools. There is no per-edit sequence that requires all four. Keep heavy runs serialized across the two teams.
 
+For published code with a real tuning question, the optional [GitHub measurement board](../../docs/AGENT_FAST_LOOP.md#parallel-measurements) compares up to 20 settings or commit and scene combinations. It cannot see local Blood changes. Leave unpublished work local and respect the no-push instruction.
+
 **At a checkpoint**, give the other team the input SHA, covered paths, command, first failed assertion or result, and the one decision still open. Reuse that result while the tested inputs, build and conditions match. Reviewers should inspect what crossed the boundary and challenge one failure mode. Repeat an expensive check only when its inputs changed, evidence is inconclusive or independence is part of acceptance.
 
 - For a Blood calculation, use the real built module and a small reference. For a worker or rendering change, check that the page actually consumes the changed data. A small page check can catch a missing warning before a whole fight.
