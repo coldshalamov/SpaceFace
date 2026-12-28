@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { flightReticlePosition, createFlightPointerTracker } from '../src/ui/uiRoot.js';
-import { flightCursorMode, nativeFlightCursorCss } from '../src/ui/flightCursor.js';
+import { flightCursorMode, installNativeFlightCursor, nativeFlightCursorCss } from '../src/ui/flightCursor.js';
 
 test('ordinary flight retains its custom platform cursor regardless of marker/input/focus activity', () => {
   const state = { input: { autoFire: false, pointerScreen: { active: false } } };
@@ -28,6 +28,46 @@ class EventTarget {
   removeEventListener(type, listener) { this.listeners.get(type)?.delete(listener); }
   dispatch(type, event = {}) { for (const listener of this.listeners.get(type) || []) listener(event); }
 }
+
+test('unrelated settings leave the native pointer sheet alone while real palette changes refresh it', async () => {
+  let reads = 0, writes = 0, css = '', removed = false;
+  const sheet = new EventTarget(), classes = new Set();
+  const root = { classList: { contains: key => classes.has(key) }, style: { getPropertyValue: () => '' } };
+  const doc = {
+    documentElement: root, getElementById: () => sheet, head: { appendChild() {} },
+    createElement: () => ({
+      get textContent() { return css; },
+      set textContent(value) { css = value; writes++; },
+      remove() { removed = true; },
+    }),
+    defaultView: { getComputedStyle(node) {
+      reads++;
+      return { getPropertyValue: key => node.style.getPropertyValue(key)
+        || (classes.has('sf-high-contrast') ? '#fff' : '#ffd98c') };
+    } },
+  };
+  const cursor = installNativeFlightCursor(doc);
+  for (let i = 0; i < 50; i++) cursor.refresh();
+  assert.deepEqual([reads, writes], [1, 1]);
+  classes.add('sf-high-contrast');
+  cursor.refresh();
+  assert.match(decodeURIComponent(css), /#fff/);
+  assert.match(css, /24 24, crosshair/);
+  root.style.getPropertyValue = key => key === '--dp-lamp' ? '#00aaff' : '';
+  cursor.refresh();
+  assert.match(decodeURIComponent(css), /#00aaff/);
+  doc.documentElement = { ...root };
+  cursor.refresh();
+  assert.deepEqual([reads, writes], [4, 3], 'the replacement root is read but identical CSS stays put');
+  sheet.dispatch('load');
+  await Promise.resolve();
+  assert.equal(reads, 5);
+  sheet.dispatch('load');
+  cursor.destroy();
+  await Promise.resolve();
+  assert.equal(removed, true);
+  assert.equal(reads, 5, 'teardown cancels a pending palette refresh');
+});
 
 test('the target cursor survives gameplay pointer resets and focus return without another mouse move', () => {
   const win = new EventTarget();

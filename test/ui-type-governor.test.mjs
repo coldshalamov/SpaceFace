@@ -112,3 +112,30 @@ test('installTypeGovernor is a no-op without a document or MutationObserver', ()
   assert.doesNotThrow(() => installTypeGovernor(null));
   assert.doesNotThrow(() => installTypeGovernor({ defaultView: {} }));
 });
+
+test('a compact sentence and an interactive label read only the style inputs needed for their rules', () => {
+  const doc = { createTreeWalker: () => ({ nextNode: () => null }) };
+  function apply(text) {
+    const el = fakeEl({ text });
+    el.ownerDocument = doc;
+    el.closest = () => el;
+    const computed = {
+      textTransform: 'uppercase', fontFamily: 'Archivo', fontSize: '12px',
+      get fontVariationSettings() {
+        assert.equal(text, 'Open', 'running text already has a replacement face');
+        return '"wdth" 120';
+      },
+      get fontStretch() { assert.fail('the width axis is explicit'); },
+      get fontWeight() { assert.fail('interactive states keep their own weight'); },
+      get letterSpacing() { assert.fail('tracking is always cleared'); },
+    };
+    governTree(el, { getComputedStyle: () => computed });
+    return el.inline;
+  }
+  const sentence = apply('Hold the button to recall the tether');
+  assert.equal(sentence.get('font-size'), '13px !important');
+  assert.match(sentence.get('font-family'), /Instrument Sans/);
+  const button = apply('Open');
+  assert.equal(button.get('text-transform'), 'none !important');
+  assert.equal(button.has('font-variation-settings'), false);
+});

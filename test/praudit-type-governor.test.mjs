@@ -124,3 +124,69 @@ test('a queued hidden station is promoted when it starts opening', () => {
   pumpUiFrame();
   assert.deepEqual(reads, ['station']);
 });
+
+test('closing the screen stack parks interrupted work until the next screen opens', () => {
+  let now = 0;
+  const idle = [], reads = [], observers = [];
+  class Observer {
+    constructor(callback) { this.callback = callback; this.targets = []; observers.push(this); }
+    observe(target, options) { this.targets.push({ target, options }); }
+  }
+  const doc = {
+    defaultView: {
+      MutationObserver: Observer, performance: { now: () => now },
+      requestIdleCallback(fn) { return idle.push(fn); },
+      getComputedStyle(node) {
+        reads.push(node.name);
+        now += 8;
+        return { textTransform: 'none' };
+      },
+    },
+    getElementById: () => host,
+    createTreeWalker(root) { let i = 0; return { nextNode: () => root.children[i++] || null }; },
+  };
+  const label = name => ({
+    name, isConnected: true, nodeType: 1, tagName: 'DIV', ownerDocument: doc, children: [],
+    childNodes: [{ nodeType: 3, nodeValue: name }], style: {},
+  });
+  function screen(name, active) {
+    const el = label(name);
+    el.active = active;
+    el.classList = { contains: key => key === 'sf-screen--entering' && el.active };
+    el.closest = () => el;
+    el.contains = n => el.children.includes(n);
+    return el;
+  }
+  const first = screen('first', true), next = screen('next', false);
+  first.children.push(label('second'));
+  const host = { children: [first, next], style: { display: 'flex' } };
+  installTypeGovernor(doc);
+  const watch = observers.find(o => o.targets.some(t => t.target === host && t.options.attributes));
+  pumpUiFrame();
+  assert.deepEqual(reads, ['first']);
+  // One visible slice has already been requested. Close before it runs.
+  first.active = false;
+  host.style.display = 'none';
+  watch.callback([{ target: host }, { target: first }]);
+  pumpUiFrame();
+  assert.equal(uiFrameClockBusy(), false);
+  assert.equal(idle.length, 0);
+  assert.deepEqual(reads, ['first']);
+  next.active = true;
+  host.style.display = 'flex';
+  watch.callback([{ target: host }, { target: next }]);
+  pumpUiFrame();
+  assert.deepEqual(reads, ['first', 'next'], 'the newly opened screen goes first');
+  pumpUiFrame();
+  assert.equal(idle.length, 1);
+  // An idle callback already offered by the browser must also stand down.
+  host.style.display = 'none';
+  watch.callback([{ target: host }]);
+  idle.shift()();
+  assert.equal(idle.length, 0);
+  assert.deepEqual(reads, ['first', 'next']);
+  host.style.display = 'flex';
+  watch.callback([{ target: host }]);
+  idle.shift()();
+  assert.deepEqual(reads, ['first', 'next', 'second'], 'idle prewarm continues at the next label');
+});

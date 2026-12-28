@@ -66,11 +66,18 @@ function noteCost(ms) {
 const stats = { roots: 0, elements: 0, changed: 0, slices: 0, ms: 0, maxSliceMs: 0,
   steps: 0, enqueued: 0, queueVisible: 0, queueHidden: 0 };
 
+// A chain joined by separators ("SECTOR · CONCORD · YOU ARE HERE") keeps
+// its own face and size even when it is longer than a sentence.
+function isSentence(m, cfg, fontSize) {
+  return fontSize <= cfg.sentenceMaxPx && !m.chain
+    && (m.words >= cfg.sentenceWords || m.chars >= cfg.sentenceChars);
+}
+
 /**
  * Pure rule: given the measured style of one uppercase text element, return the declarations to
  * apply (property -> value). A label a sheet forces into capitals always carries the case rule, so
  * the result is never empty; only text no sheet uppercases (never measured) meets the standard.
- * @param {{fontSize:number, letterSpacingPx:number, words:number, chars:number, chain?:boolean, interactive?:boolean, wdth:number, weight:number, variation:string}} m
+ * @param {{fontSize:number, words:number, chars:number, chain?:boolean, interactive?:boolean, wdth:number, weight:number}} m
  */
 export function governType(m, cfg = TYPE_GOVERNOR) {
   const fs = m.fontSize > 0 ? m.fontSize : 12;
@@ -78,11 +85,7 @@ export function governType(m, cfg = TYPE_GOVERNOR) {
   // The words as written, untracked: the sheet's capitals and tracking come off together.
   out['text-transform'] = 'none';
   out['letter-spacing'] = '0';
-  // A chain joined by separators ("SECTOR · CONCORD · YOU ARE HERE") is a row of labels, not a sentence:
-  // it keeps its own face and size.
-  const isSentence = fs <= cfg.sentenceMaxPx && !m.chain
-    && (m.words >= cfg.sentenceWords || m.chars >= cfg.sentenceChars);
-  if (isSentence) {
+  if (isSentence(m, cfg, fs)) {
     out['font-family'] = READ_FACE;
     out['font-stretch'] = '100%';
     out['font-variation-settings'] = 'normal';
@@ -105,24 +108,26 @@ function measure(el, win, cfg) {
   if (!own) return null;
   const s = win.getComputedStyle(el);
   if (s.textTransform !== 'uppercase' || /^["']?SpaceFace Stencil/.test(s.fontFamily)) return null;
-  const variation = s.fontVariationSettings || '';
-  const wdthMatch = /"wdth"\s*([\d.]+)/.exec(variation);
-  const stretch = parseFloat(s.fontStretch);
   const fontSize = parseFloat(s.fontSize) || 12;
-  const wdth = wdthMatch ? parseFloat(wdthMatch[1]) : (Number.isFinite(stretch) ? stretch : 100);
-  // only the width rule cares whether the element is interactive, so only pay for the ancestor walk then
-  const wide = fontSize < cfg.labelCeilingPx && wdth > cfg.wideAxisCeiling;
-  return {
-    fontSize,
-    letterSpacingPx: parseFloat(s.letterSpacing) || 0,
-    words: own.split(/\s+/).filter((token) => /[A-Za-z]/.test(token)).length,
-    chars: own.length,
-    chain: /[·•|›»—]/.test(own),
-    interactive: wide && typeof el.closest === 'function' ? !!el.closest(INTERACTIVE) : false,
-    wdth,
-    weight: parseFloat(s.fontWeight) || 650,
-    variation,
-  };
+  const m = { fontSize, words: 0, chars: own.length, wdth: 100, weight: 650 };
+  // Read only the properties the applicable rule consumes. A sentence
+  // replaces all font axes, a display title keeps all of them.
+  if (fontSize <= cfg.sentenceMaxPx) {
+    m.chain = /[·•|›»—]/.test(own);
+    if (!m.chain && own.length < cfg.sentenceChars) {
+      m.words = own.split(/\s+/).filter(token => /[A-Za-z]/.test(token)).length;
+    }
+    if (isSentence(m, cfg, fontSize)) return m;
+  }
+  if (fontSize >= cfg.labelCeilingPx) return m;
+  const axis = /"wdth"\s*([\d.]+)/.exec(s.fontVariationSettings || '');
+  const width = parseFloat(axis ? axis[1] : s.fontStretch);
+  if (width > cfg.wideAxisCeiling) {
+    m.wdth = width;
+    m.interactive = !!el.closest?.(INTERACTIVE);
+    if (!m.interactive) m.weight = parseFloat(s.fontWeight) || 650;
+  }
+  return m;
 }
 
 function* elementsOf(root) {
@@ -205,16 +210,19 @@ export function installTypeGovernor(doc = globalThis.document) {
   const visible = []; const hidden = [];
   const seen = new WeakSet();
   const watchedScreens = new WeakSet();
-  let frame = 0; let idle = 0;
+  let frame = 0; let idle = 0; let screens;
+  // screenManager closes the entire stack with an inline display:none.
+  // Keep each iterator at its current position until the stack opens again.
+  const closed = () => screens.style?.display === 'none';
 
   const run = (list, budgetMs) => {
     // The frame slice stands down while the shell owns the screen; the queue waits for the next frame.
-    if (loadingShellVisible(win.document)) return;
+    if (closed() || (list === hidden && visible.length) || loadingShellVisible(win.document)) return;
     const t0 = now(), deadline = t0 + budgetMs;
     const jobs = [];
     while (list.length && now() < deadline) {
       const task = list[0];
-      if (!task.root.isConnected) { list.shift(); continue; }
+      if (!task.root.isConnected) { seen.delete(task.root); list.shift(); continue; }
       let done = false;
       try { done = governStep(task, win, cfg, jobs, now, deadline); } catch { done = true; /* cosmetic only */ }
       if (done) { list.shift(); stats.roots++; }
@@ -230,6 +238,7 @@ export function installTypeGovernor(doc = globalThis.document) {
   };
   const pump = () => {
     stats.queueVisible = visible.length; stats.queueHidden = hidden.length;
+    if (closed()) return;
     // The measure reads computed styles. Inside the animation-frame callback that made the browser
     // restyle the whole page on the spot (about 10 ms a slice while a screen opened over a fight);
     // after the frame's own style and layout pass the same reads are already computed.
@@ -254,9 +263,11 @@ export function installTypeGovernor(doc = globalThis.document) {
   };
   const visibilityObserver = new win.MutationObserver((records) => {
     for (const { target } of records) {
-      if (!isVisibleScreenRoot(target)) continue;
-      for (let i = 0; i < hidden.length;) {
-        if (target === hidden[i].root || target.contains(hidden[i].root)) visible.push(hidden.splice(i, 1)[0]);
+      if (target === screens) continue;
+      const opening = isVisibleScreenRoot(target);
+      const from = opening ? hidden : visible, to = opening ? visible : hidden;
+      for (let i = 0; i < from.length;) {
+        if (target === from[i].root || target.contains(from[i].root)) to.push(from.splice(i, 1)[0]);
         else i++;
       }
     }
@@ -282,10 +293,28 @@ export function installTypeGovernor(doc = globalThis.document) {
   };
 
   const observer = new win.MutationObserver((records) => {
+    // A closed stack can rebuild a screen many times before the next
+    // opening. Don't keep released subtrees alive in a parked iterator.
+    if (closed() && records.some(rec => rec.removedNodes?.length)) {
+      for (const list of [visible, hidden]) {
+        let kept = 0;
+        for (const task of list) {
+          if (task.root.isConnected) list[kept++] = task;
+          else seen.delete(task.root);
+        }
+        list.length = kept;
+      }
+    }
     for (const rec of records) for (const node of rec.addedNodes) enqueue(node);
     pump();
   });
-  const attach = (host) => { observer.observe(host, { childList: true, subtree: true }); for (const child of host.children) enqueue(child); pump(); };
+  const attach = (host) => {
+    screens = host;
+    visibilityObserver.observe(host, { attributes: true, attributeFilter: ['style'] });
+    observer.observe(host, { childList: true, subtree: true });
+    for (const child of host.children) enqueue(child);
+    pump();
+  };
   const host = doc.getElementById('screens');
   if (host) { attach(host); return; }
   const waiter = new win.MutationObserver(() => {
