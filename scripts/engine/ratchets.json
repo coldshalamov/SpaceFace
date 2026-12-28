@@ -104,7 +104,8 @@
         "test/pace-assist.test.mjs",
         "test/pace-assist-b.test.mjs",
         "test/pace-assist-c.test.mjs",
-        "test/pace-assist-look.test.mjs"
+        "test/pace-assist-look.test.mjs",
+        "test/doctrine-sensor-reads.test.mjs"
       ],
       "counts": {
         "test/47a-doctrine-staging.test.mjs": 1,
@@ -3368,5 +3369,5 @@
       }
     }
   },
-  "changeReason": "Effects share one pool with no garbage per kill, swarm explosions get a flash, a scorch and a sound; the sound file grows 27 lines for the folded blast voice."
+  "changeReason": "The doctrine reads test takes its phase names from the doctrine source, so a new phase is tested without a hand-kept list."
 }

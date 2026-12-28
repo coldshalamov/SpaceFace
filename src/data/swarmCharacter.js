@@ -195,10 +195,11 @@ export const SWARM_BROOD_CHARACTER = Object.freeze([
 
 /** The sheet row for a roster enemy id, or null. Pure. */
 export function swarmCharacterFor(enemyId) {
-  if (typeof enemyId !== 'string') return null;
-  for (const row of SWARM_CHARACTER_SHEET) if (row.enemyId === enemyId) return row;
-  return null;
+  return ROW_BY_ENEMY_ID.get(enemyId) ?? null;
 }
+
+// Every ship asks each sensor turn; the sheet never changes. First row wins.
+const ROW_BY_ENEMY_ID = new Map([...SWARM_CHARACTER_SHEET].reverse().map((row) => [row.enemyId, row]));
 
 export function swarmCharacterStamp(row) {
   return {

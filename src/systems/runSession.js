@@ -100,6 +100,20 @@ function cloneRun(run) {
   }
 }
 
+// The sub-records a hot path copies are JSON data. structuredClone spent about 0.1 ms on a 4 KB
+// telemetry record, on every Swarm kill award. Anything that is not plain data still goes to it.
+function copyData(value) {
+  if (value === null || typeof value !== 'object') {
+    return typeof value === 'function' || typeof value === 'symbol' ? structuredClone(value) : value;
+  }
+  if (Array.isArray(value)) return value.map(copyData);
+  const proto = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) return structuredClone(value);
+  const copy = {};
+  for (const key of Object.keys(value)) copy[key] = copyData(value[key]);
+  return copy;
+}
+
 // The commit candidate for the hot run paths (award, spend, the fortify purchase, setThreat,
 // recordModifier, the pilot seam). Everything is shared with the live run by reference except
 // the named sub-records, which get their own structured copy: those are the only records the
@@ -111,7 +125,7 @@ function forkRun(run, ...copyKeys) {
   try {
     const next = { ...run };
     for (const key of copyKeys) {
-      if (run[key] !== undefined) next[key] = structuredClone(run[key]);
+      if (run[key] !== undefined) next[key] = copyData(run[key]);
     }
     return next;
   } catch {

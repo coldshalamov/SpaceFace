@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { entityVitalsOf } from '../src/runtime/entityVitals.js';
+import { CERES_WORKFLEET_CONTRACT as CERES } from '../src/data/ceresWorkfleet.js';
 
 test('each optional fact comes through from a data bag that carries only its own keys', () => {
   const cases = [
@@ -21,6 +22,10 @@ test('each optional fact comes through from a data bag that carries only its own
     ['ship', { ai: { fsm: 'attack' } }, 'aiFsm'],
     ['ship', { activityActorSlotId: 'helios_seam_miner' }, 'heliosCuttingActive'],
     ['payload', { playerJettisonOrigin: true }, 'contractSealsPublic'],
+    ['prop', { role: 'latch_nine', placeId: 'place_latch_nine' }, 'machineryEffectivePublic'],
+    ['wreck', { ceresWorkfleetRole: 'cradle', worldRecordId: CERES.identities.cradle, placeId: CERES.assets.cradle.id },
+      'machineryEffectivePublic'],
+    ['wreck', { itinerary: { kind: 'anvil_rack' } }, 'machineryEffectivePublic'],
   ];
   for (const [type, data, field] of cases) {
     const vitals = entityVitalsOf({ id: 2, type, occupantGeneration: 7, alive: true, data });

@@ -20,7 +20,7 @@ export {
 } from './activityJournal.js';
 import { finite } from '../core/math.js';
 import { entityIndexLane, entityIndexMarked, entityIndexVersion } from '../core/entityIndexRead.js';
-import { entityIndexFresh, isFixedRoomWall, keyBits } from '../core/entityQuery.js';
+import { entityIndexFresh, isFixedRoomWall } from '../core/entityQuery.js';
 import { isDynamicPhysicsBodyEntity, shouldSyncPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { isRedKiteEntity } from '../data/redKiteBody.js';
 import { pendingTallyClearanceBody } from './tethysTallyResidency.js';
@@ -953,11 +953,12 @@ if (CLASSIFY_VERIFY && typeof process.on === 'function') {
   });
 }
 
-// The every-tick recheck asks `data` for a field only when the bag carries it (keyBits). A new
-// `data` read in ownerRecDirty or bodyLocalBits needs its key here; a full evaluation passes no
-// `has` and reads everything, so SF_CLASSIFY_VERIFY=1 catches a key left out.
+// The every-tick recheck asks `data` for a field only when the bag carries it (recheckBits). A new
+// `data` read in ownerRecDirty, bodyLocalBits or the presence radius needs its key here; a full
+// evaluation passes no `has` and reads everything, so SF_CLASSIFY_VERIFY=1 catches a key left out.
+// Only enumerable keys count: every key named here must be an ordinary field.
 const HAS_WAKE = 1, HAS_AI = 2, HAS_RECORD = 4, HAS_TRAFFIC = 8, HAS_TETHER = 16, HAS_ESCORT = 32,
-  HAS_ITINERARY = 64, HAS_FOUNDRY = 128, HAS_MISSION = 256, HAS_CRAFT = 512;
+  HAS_ITINERARY = 64, HAS_FOUNDRY = 128, HAS_MISSION = 256, HAS_CRAFT = 512, HAS_ENVELOPE = 1024;
 const RECHECK_KEYS = new Map([
   ['nextEventAtT', HAS_WAKE], ['ai', HAS_AI], ['worldRecordId', HAS_RECORD], ['trafficRole', HAS_TRAFFIC],
   ['tethered', HAS_TETHER], ['escort', HAS_ESCORT], ['itinerary', HAS_ITINERARY], ['foundryHallPiece', HAS_FOUNDRY],
@@ -969,7 +970,33 @@ const RECHECK_KEYS = new Map([
   // craft only
   ['namedAceId', HAS_CRAFT], ['aceMemory', HAS_CRAFT], ['homeSectorId', HAS_CRAFT],
   ['persistenceOwner', HAS_CRAFT], ['factionPresence', HAS_CRAFT], ['named', HAS_CRAFT],
+  // entityPresenceRadius
+  ['visualRadius', HAS_ENVELOPE], ['placeRadius', HAS_ENVELOPE], ['placeTargetRadius', HAS_ENVELOPE],
+  ['dockRadius', HAS_ENVELOPE],
 ]);
+
+// Which RECHECK_KEYS a bag carries. One room's bags have about a hundred shapes, so asking for a
+// missing field is slow and so is looking up every key it does have. A body's bag rarely changes
+// shape: compare its keys, in order, with the ones its record saw last time (interned strings, one
+// pointer each) and look them up again only when they differ. The mask depends on the keys alone,
+// so the same key list is the same mask. Values are never remembered.
+function recheckBits(rec, data) {
+  const keys = rec.keys;
+  let n = 0;
+  for (const key in data) if (keys[n++] !== key) return readKeys(rec, data);
+  return n === keys.length ? rec.has : readKeys(rec, data);
+}
+
+function readKeys(rec, data) {
+  const keys = rec.keys;
+  let n = 0, bits = 0;
+  for (const key in data) {
+    keys[n++] = key;
+    bits |= RECHECK_KEYS.get(key) | 0;
+  }
+  keys.length = n;
+  return rec.has = bits;
+}
 
 // Entity-local classification inputs that no revision or version tracks; re-read every tick.
 function bodyLocalBits(entity, data, runtime, ai, sector, bands, has = -1) {
@@ -1009,7 +1036,7 @@ function bodyLocalBits(entity, data, runtime, ai, sector, bands, has = -1) {
 // box separate from the prefetch disc (an off-screen ship can be in just the disc),
 // and test both hysteresis edges so an S1 exit and an S2 entry stay distinct.
 const GLASS = 1, SUBMIT = 2, PREFETCH = 4, ENTER_NEAR = 8, EXIT_NEAR = 16;
-function measureBody(pass, entity) {
+function measureBody(pass, entity, envelope) {
   const pos = entity.pos;
   const x = pos?.x, z = pos?.z;
   const dx = (Number.isFinite(x) ? x : 0) - pass.origin.x;
@@ -1025,7 +1052,7 @@ function measureBody(pass, entity) {
     pass.visual = 0;
     return GLASS;
   }
-  const visual = pass.visual = entityPresenceRadius(entity);
+  const visual = pass.visual = entityPresenceRadius(entity, envelope);
   if (ax <= pass.glass.halfX + visual && az <= pass.glass.halfZ + visual) return GLASS;
   const radius = pass.prefetchR + visual;
   return (ax <= pass.submit.halfX + visual && az <= pass.submit.halfZ + visual ? SUBMIT : 0)
@@ -1057,7 +1084,10 @@ function fillClassifyContext(runtime, pass, ctx, entity) {
   const row = runtime.owner.facts.rows.get(eid);
   const bits = row?.bits ?? 0;
   const simTime = pass.simTime;
-  const bands = measureBody(pass, entity);
+  // A body the recheck has just found changed arrives measured: nothing ran in between.
+  const measured = pass.measured === entity;
+  pass.measured = null;
+  const bands = measured ? pass.measuredBands : measureBody(pass, entity);
   ctx.distanceSquared = entity.pos ? pass.d2 : Infinity;
   pass.bands = bands;
   const onGlass = !!(bands & GLASS);
@@ -1068,7 +1098,8 @@ function fillClassifyContext(runtime, pass, ctx, entity) {
   ctx.projectileThreat = !!(bits & FACT.THREAT);
   ctx.fieldDriven = !!(bits & FACT.FIELD);
   ctx.physicalInterest = !!(bits & FACT.PHYSICAL);
-  const local = bodyLocalBits(entity, data, runtime, ai, pass.currentSectorId, bands);
+  const local = measured && pass.measuredLocal >= 0 ? pass.measuredLocal
+    : bodyLocalBits(entity, data, runtime, ai, pass.currentSectorId, bands);
   pass.localBits = local;
   ctx.tetherOrAttachment = !!((local & LOCAL_TETHER) | (bits & FACT.TETHER));
   ctx.dockingOrLanding = !!(bits & FACT.DOCK);
@@ -1092,7 +1123,7 @@ function fillClassifyContext(runtime, pass, ctx, entity) {
   ctx.missionCriticalResolved = true;
   // With no collision authority the lookahead is computed from the two bodies, so this is
   // never skipped on an empty id set.
-  ctx.imminentCollision = imminentCollisionFor(pass, entity);
+  ctx.imminentCollision = measured ? pass.measuredImminent : imminentCollisionFor(pass, entity);
   ctx.aggregateOnly = !!(local & LOCAL_AGGREGATE);
   ctx.dormant = false;
 }
@@ -1200,6 +1231,8 @@ function fillClassifyPass(state, runtime, player, origin, simTime, inputs, colli
     dx: 0, dz: 0, d2: 0, visual: 0, bands: 0,
     rebase: false,
     worldRec: null, scheduledWakeDue: false, retainedAi: false, retainedTraffic: false,
+    // The recheck's hand-over to the evaluation of the same body.
+    measured: null, measuredBands: 0, measuredImminent: false, measuredLocal: -1,
   });
   // One coherent pilot sample for the pass. Reading a live ColumnVec3
   // dispatches a column lookup on every component access.
@@ -1650,7 +1683,7 @@ function ownerEnsureRec(runtime, owner, entity) {
   rec = {
     entity, id: entity.id, life: occupantLifeOf(entity), type: entity.type, stamp: null,
     bodyRef: entity.physicsBody, published: false, simTier: null, presentationTier: null,
-    partition: 0, s3Mobile: false, settled: false, bands: 0,
+    partition: 0, s3Mobile: false, settled: false, bands: 0, keys: [], has: 0,
     wakeAtT: Infinity, imminent: false, localBits: 0,
     queued: 0,
     wall: null, quietUntil: -1, quietReach: -1,
@@ -1691,7 +1724,7 @@ function ownerRecDirty(runtime, pass, rec, entity, simTime, checkShared, shotsOn
   } else if (stamp && stamp.nextEventAtT !== rec.wakeAtT && isDue(stamp.nextEventAtT, simTime)) return true;
 
   const data = entity.data || EMPTY_FACT_BAG;
-  const has = keyBits(data, RECHECK_KEYS);
+  const has = recheckBits(rec, data);
   if (has & HAS_WAKE && isDue(data.nextEventAtT, simTime)) return true;
   const ai = ownerAiRecord(entity, has & HAS_AI ? data : EMPTY_FACT_BAG);
   if (ai && (isDue(ai.nextEventAtT, simTime) || isDue(ai.activity?.nextEventAtT, simTime))) return true;
@@ -1706,12 +1739,27 @@ function ownerRecDirty(runtime, pass, rec, entity, simTime, checkShared, shotsOn
     // The fact ledger queues threat changes and both damage expiries by id.
     // Geometry can change without a writer event. Compare the outcomes,
     // including a contact that persists across several ticks of a fight.
-    if (measureBody(pass, entity) !== rec.bands || imminentCollisionFor(pass, entity) !== rec.imminent) return true;
+    const bands = measureBody(pass, entity, has & HAS_ENVELOPE ? data : EMPTY_FACT_BAG);
+    const imminent = imminentCollisionFor(pass, entity);
+    if (bands !== rec.bands || imminent !== rec.imminent) {
+      handOver(pass, entity, bands, imminent, -1);
+      return true;
+    }
     pass.retainedAi = ai !== null;
     pass.retainedTraffic = !!(has & HAS_TRAFFIC && data.trafficRole);
   }
-  return rec.settled
-    && bodyLocalBits(entity, data, runtime, ai, pass.currentSectorId, rec.bands, has) !== rec.localBits;
+  if (!rec.settled) return false;
+  const local = bodyLocalBits(entity, data, runtime, ai, pass.currentSectorId, rec.bands, has);
+  if (local === rec.localBits) return false;
+  if (checkShared) handOver(pass, entity, rec.bands, rec.imminent, local);
+  return true;
+}
+
+function handOver(pass, entity, bands, imminent, local) {
+  pass.measured = entity;
+  pass.measuredBands = bands;
+  pass.measuredImminent = imminent;
+  pass.measuredLocal = local;
 }
 
 function verifyOwnerSettled(runtime, pass, entity, stamp) {

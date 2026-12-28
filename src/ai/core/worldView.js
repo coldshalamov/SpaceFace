@@ -1,9 +1,8 @@
-import { CombatDoctrineId, gunnerPressed } from '../combatDoctrine.js';
+import { COMBAT_DOCTRINE_READS, gunnerPressed, SensorReads } from '../combatDoctrine.js';
 
 // Borrow the sensor owner's ephemeral batch. It carries ship, tether,
 // objective and hazard contacts together. No contact object may escape this
 // turn. Each observer copies only the knowledge that must survive it.
-const EPHEMERAL = Object.freeze({ ephemeral: true });
 export const SENSOR_PERIOD = 6;
 const THINKS_PER_TICK = 12;
 
@@ -22,7 +21,7 @@ export function sensorRow() {
   return {
     candidates, contacts: [], contactRecords: [],
     frame: { revision: 0, self: null, events: null }, dressingBatch: null,
-    request: { targetsOnly: false, id: null, entity: null, x: 0, z: 0, r: 0, horizon: 0, wing: null, out: candidates },
+    request: { reads: SensorReads.ALL, id: null, entity: null, x: 0, z: 0, r: 0, horizon: 0, wing: null, out: candidates },
     requestActive: false, sensorFraction: 1,
   };
 }
@@ -97,7 +96,7 @@ class SensorWing {
     this.pool = [];
     this.sightings = [];
     this.targets = [];
-    this.targetsOnly = false;
+    this.shipsOnly = false;
     this.center = null;
     this.obstacles = [];
     this.reach = 0;
@@ -220,18 +219,17 @@ export function samplePilotFrames(brain, sensors, tick, squadIds, namedIds) {
   if (namedIds) for (const id of namedIds) ids.push(id);
   if (squadIds) for (const id of squadIds) ids.push(id);
   if (!ids.length || !sensors?.liveFramesFor) return null;
-  // At most twelve doctrine turns. The pack motor observes its own incoming
-  // rounds and obstacles. Escorts still need wards and pursuit needs cover.
-  // Every named pilot and every subsequent squad slot uses the full picture.
-  let targetMask = 0;
+  // At most twelve doctrine turns, each handed only what its doctrine reads; the pack motor
+  // observes its own incoming rounds and obstacles. Every named pilot, every nemesis and every
+  // squad slot (no entry here) uses the full picture.
+  const reads = brain.sensorReads ??= [];
+  reads.length = 0;
   for (let i = 0; i < count; i++) {
     const actor = records.get(ids[i]);
-    const doctrine = actor.arch.doctrineId;
-    if (doctrine && doctrine !== CombatDoctrineId.ESCORT_SCREEN && doctrine !== CombatDoctrineId.PACK_PURSUIT
-        && !actor.entity.data?.nemesis && !namedIds?.has(ids[i])) targetMask |= 1 << i;
+    reads[i] = actor.entity.data?.nemesis || namedIds?.has(ids[i]) ? SensorReads.ALL
+      : COMBAT_DOCTRINE_READS[actor.arch.doctrineId] ?? SensorReads.ALL;
   }
-  const frames = sensors.liveFramesFor(ids, tick, targetMask || namedIds?.size
-    ? { ephemeral: true, namedIds, targetMask } : EPHEMERAL);
+  const frames = sensors.liveFramesFor(ids, tick, { ephemeral: true, namedIds, reads });
   for (let i = 0; i < count; i++) {
     const r = records.get(ids[i]);
     r.frame = frames.get(r.id);
