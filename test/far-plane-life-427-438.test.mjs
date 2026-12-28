@@ -38,6 +38,18 @@ test('two counter-flow sheets exist above and below the plane, render-only', () 
     assert.ok(deep.spec.factor < high.spec.factor, 'deeper sheet parallaxes less');
     // every ship gets a valid matrix after an update tick
     farPlaneLife.update(0.016);
+    for (const sheet of [high, deep]) {
+      for (const mesh of [sheet.mesh, sheet.strobeMesh]) {
+        assert.equal(mesh.count, sheet.ships.length);
+        const m = mesh.material;
+        assert.equal(m.transparent, true);
+        assert.equal(m.blending, THREE.AdditiveBlending);
+        assert.equal(m.depthTest, true);
+        assert.equal(m.depthWrite, false);
+        assert.equal(m.side, THREE.DoubleSide);
+        assert.equal(m.forceSinglePass, true, 'each flat batch draws both windings together');
+      }
+    }
     const p = instancePos(high.mesh, 0);
     assert.ok(Number.isFinite(p.x) && Number.isFinite(p.z));
   } finally {
@@ -131,6 +143,45 @@ test('far miners mirror onto the deep sheet with beams; near/on-plane miners do 
     }
     assert.equal(live.length, 1, 'exactly the in-range far miner mirrors a beam');
     assert.ok(Math.abs(live[0].x - 1500) < 60, 'beam anchored near the real miner pos');
+  } finally {
+    farPlaneLife.dispose();
+  }
+});
+
+test('the beam pool sleeps between miner scans and reactivates at the current focus', () => {
+  const scene = new THREE.Scene();
+  const miners = [];
+  const { state, bus } = makeState(miners);
+  farPlaneLife.init(scene, state, bus);
+  try {
+    const group = scene.getObjectByName('FarLife_MiningBeams');
+    const mesh = group.children[0];
+    const scan = () => { for (let i = 0; i < 11; i++) farPlaneLife.update(0.1); };
+    const initial = mesh.instanceMatrix.version;
+    mesh.computeBoundingSphere(); // a warmup pass may have measured an empty pool
+    scan();
+    assert.equal(mesh.count, 0);
+    assert.equal(mesh.instanceMatrix.version, initial);
+    const miner = x => ({ pos: { x, z: 10 }, rot: 0, data: { role: 'miner' } });
+    miners.push(miner(1100), miner(1200));
+    scan();
+    assert.equal(mesh.count, 2);
+    assert.ok(mesh.boundingSphere.containsPoint(instancePos(mesh, 1)));
+    miners.length = 0;
+    scan();
+    assert.equal(mesh.count, 0);
+    const idle = mesh.instanceMatrix.version;
+    scan();
+    assert.equal(mesh.instanceMatrix.version, idle, 'no parked matrices uploaded');
+    state.camera.focus.x = 400;
+    miners.push(miner(-1300));
+    scan();
+    assert.equal(mesh.count, 1);
+    assert.ok(mesh.instanceMatrix.version > idle);
+    const beam = instancePos(mesh, 0);
+    assert.ok(mesh.boundingSphere.containsPoint(beam));
+    assert.ok(Math.abs(beam.x + group.position.x + 1300) < 18);
+    assert.equal(beam.y, -150);
   } finally {
     farPlaneLife.dispose();
   }

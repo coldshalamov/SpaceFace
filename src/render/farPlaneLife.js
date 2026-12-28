@@ -99,9 +99,11 @@ class FarPlaneLife {
   }
 
   _spawnSheet(name, spec, seed) {
+    // Both the hulls and strobes are flat, additive cutouts. Banking may
+    // expose either winding, but no back layer needs a separate draw.
     const material = new THREE.MeshBasicMaterial({
       transparent: true, opacity: spec.alpha, depthWrite: false,
-      blending: THREE.AdditiveBlending, fog: true, side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending, fog: true, side: THREE.DoubleSide, forceSinglePass: true,
     });
     const mesh = new THREE.InstancedMesh(this._geometry, material, spec.count);
     mesh.name = `${name}_Instances`;
@@ -142,7 +144,7 @@ class FarPlaneLife {
     const geometry = farPlaneStrobeGeometry();
     const material = new THREE.MeshBasicMaterial({
       transparent: true, opacity: 0.9, depthWrite: false,
-      blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: true,
+      blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true, fog: true,
     });
     const strobeMesh = new THREE.InstancedMesh(geometry, material, ships.length);
     strobeMesh.name = `${sheet.name}_NavStrobes`;
@@ -171,6 +173,7 @@ class FarPlaneLife {
     });
     const geometry = new THREE.BoxGeometry(1, 0.4, 0.4);
     this._beamMesh = new THREE.InstancedMesh(geometry, material, MAX_MINER_BEAMS);
+    this._beamMesh.count = 0;
     this._beamMesh.frustumCulled = false;
     this._beamMesh.renderOrder = -3;
     this._beamMesh.name = 'FarLife_MiningBeams';
@@ -344,24 +347,24 @@ class FarPlaneLife {
   _drawBeams(localX, localZ) {
     const mesh = this._beamMesh;
     if (!mesh) return;
+    // The scan packs the live prefix. Empty lanes need neither an upload
+    // nor a draw of four boxes parked below the scene.
+    mesh.count = this._beamTargets.length;
+    if (!mesh.count) return;
     this._beamGroup.position.x = localX;
     this._beamGroup.position.z = localZ;
-    for (let i = 0; i < MAX_MINER_BEAMS; i++) {
+    for (let i = 0; i < mesh.count; i++) {
       const t = this._beamTargets[i];
-      if (t) {
-        const len = 26 + 8 * Math.sin((this._time || 0) * 3 + i);
-        this._pos.set(t.x + Math.cos(t.yaw) * len * 0.5, -150, t.z + Math.sin(t.yaw) * len * 0.5);
-        this._euler.set(0, -t.yaw, 0);
-        this._quat.setFromEuler(this._euler);
-        this._scale.set(len, 1, 1);
-      } else {
-        this._pos.set(0, -9999, 0);
-        this._quat.identity();
-        this._scale.set(0.001, 0.001, 0.001);
-      }
+      const len = 26 + 8 * Math.sin((this._time || 0) * 3 + i);
+      this._pos.set(t.x + Math.cos(t.yaw) * len * 0.5, -150, t.z + Math.sin(t.yaw) * len * 0.5);
+      this._euler.set(0, -t.yaw, 0);
+      this._quat.setFromEuler(this._euler);
+      this._scale.set(len, 1, 1);
       this._matrix.compose(this._pos, this._quat, this._scale);
       mesh.setMatrixAt(i, this._matrix);
     }
+    // Three may already have measured a different prefix during warmup.
+    if (mesh.boundingSphere) mesh.computeBoundingSphere();
     mesh.instanceMatrix.needsUpdate = true;
   }
 
