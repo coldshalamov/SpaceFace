@@ -1245,7 +1245,7 @@
         "src/systems/npcJobsRuntime.js": 7470,
         "src/systems/onboarding.js": 4571,
         "src/systems/swarmBrood.js": 4741,
-        "src/systems/tetherGameplay.js": 4298,
+        "src/systems/tetherGameplay.js": 4300,
         "src/systems/traffic.js": 5114,
         "src/systems/weapons.js": 4619,
         "src/systems/world.js": 9325,
@@ -3371,5 +3371,5 @@
       }
     }
   },
-  "changeReason": "Restore-boundary primes: save-load emit caches (cargo mass, mining heat, hail signature, tether strain stamp written after the emit and cadence phase primed once for the first post-load publish) and the pl107 served-shift story flag so Continue emits match uninterrupted play."
+  "changeReason": "Restore-boundary primes: save-load emit caches (cargo mass, mining heat, hail signature, tether strain stamp written after the emit and kept through line adoption, cadence phase primed once for the first post-load publish) and the pl107 served-shift story flag so Continue emits match uninterrupted play."
 }

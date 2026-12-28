@@ -700,7 +700,7 @@ export const tetherGameplay = {
     };
     const catchDv = this._contactKick(player, target);
     this._resetPhaseMirror();
-    this._lastStrainT = -Infinity;
+    this._lastStrainT = -Infinity; this._strainStampRestored = false;
     // Publish before any latch listener runs. The next press, first solved
     // collision and first submitted picture must all see this same joint.
     // Keep the consumed receipt through this tick for the selection readers.
@@ -1493,7 +1493,8 @@ export const tetherGameplay = {
         type: attachment.defId,
       };
       this._resetPhaseMirror();
-      this._lastStrainT = -Infinity;
+      if (this._strainStampRestored) this._strainStampRestored = false;
+      else this._lastStrainT = -Infinity;
       return;
     }
   },
@@ -1546,7 +1547,7 @@ export const tetherGameplay = {
       this.bus.emit('tether:broke', { targetId, reason });
       this.bus.emit('tether:releaseRated', rateRelease(state, targetId, receiptOptions));
     }
-    this._lastStrainT = -Infinity;
+    this._lastStrainT = -Infinity; this._strainStampRestored = false;
     this._resetPhaseMirror();
     this._mirror(state, null, 0);
     this._clearAcquisitionPreview(state);
@@ -2103,6 +2104,7 @@ export const tetherGameplay = {
       // if any. _heldLoadId, _roundBoundaryCut and _lineArenaId are per-run state on the same terms.
       this._active = null;
       this._lastStrainT = Number.isFinite(state?.player?.tether?.strainStampT) ? state.player.tether.strainStampT : -Infinity;
+      this._strainStampRestored = Number.isFinite(this._lastStrainT);
       this._cadencePrimePhase = state?.player?.tether?.cadence?.phase;
       this._heldLoadId = null;
       this._roundBoundaryCut = false;
