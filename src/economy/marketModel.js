@@ -419,6 +419,19 @@ export function restLevelMult(def, eq, baseEq) {
     BALANCE.market.priceLo, BALANCE.market.priceHi);
 }
 
+// Authored starter isolation (Helios iron at 0.09 equilibrium): bound only the
+// opening regime run from below so the taught first sale clears its floor.
+// Later regimes, imposed event runs and ordinary listings are untouched; the
+// 0.82 floor projects >= 74.64 CR for the taught lot before settlement.
+function openingStarterRegime(ctx, t, regime, imposed) {
+  if (imposed) return regime;
+  const eq = Math.max(1, Number(ctx.eq) || 1);
+  const baseEq = Math.max(1, Number(ctx.baseEq) || 1);
+  if (eq / baseEq >= 0.5) return regime;
+  if (governingRegime(ctx.seed, ctx.stationId, ctx.goodId, t).epoch !== 0) return regime;
+  return Math.max(regime, 0.82);
+}
+
 /**
  * P(good, station, t) — the closed-form mid.
  * ctx: { seed, stationId, sectorId, goodId, baseEq, eq, demandMult, dents,
@@ -438,7 +451,7 @@ export function marketMidAt(ctx, t) {
   const ev = eventsAffecting(
     ctx.seed, ctx.sectorId, ctx.stationId, ctx.goodId, t,
     ctx.events, ctx.stations, ctx.goodPool, ctx);
-  const regime = regimeFactorAt(ctx.seed, ctx.stationId, ctx.goodId, t, ev.imposed);
+  const regime = openingStarterRegime(ctx, t, regimeFactorAt(ctx.seed, ctx.stationId, ctx.goodId, t, ev.imposed), ev.imposed);
   const mid = base * rest * dev * regime * ev.levelMult * demand;
   return clamp(mid, base * PRICE_BAND_LO, base * PRICE_BAND_HI);
 }
@@ -458,7 +471,7 @@ export function marketAvgMidAt(ctx, t, sLo, sHi) {
   const rest = restLevelMult(def || { elasticity: el }, eq, baseEq);
   const ev = eventsAffecting(ctx.seed, ctx.sectorId, ctx.stationId, ctx.goodId, t,
     ctx.events, ctx.stations, ctx.goodPool, ctx);
-  const regime = regimeFactorAt(ctx.seed, ctx.stationId, ctx.goodId, t, ev.imposed);
+  const regime = openingStarterRegime(ctx, t, regimeFactorAt(ctx.seed, ctx.stationId, ctx.goodId, t, ev.imposed), ev.imposed);
   const avg = averageBoundedPrice(
     base * rest * regime * ev.levelMult * demand, eq, el, sLo, sHi, DENT_DEV_LO, DENT_DEV_HI);
   return clamp(avg, base * PRICE_BAND_LO, base * PRICE_BAND_HI);
