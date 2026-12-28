@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
+import * as THREE from '../vendor/three.module.js';
 
 // Match the browser's Three realm, including its local compose cache and
 // ownership of frozen matrices. Restrict the redirect to this fixture.
@@ -13,8 +14,11 @@ const hook = registerHooks({
   },
 });
 let matrices;
-try { matrices = await import(moduleUrl); } finally { hook.deregister(); }
-const THREE = await import(vendor);
+try {
+  matrices = await import('../src/render/staticChildMatrices.js?mesh-runs');
+} finally {
+  hook.deregister();
+}
 
 function compile(root) {
   const nodes = [], parents = [];
