@@ -1068,8 +1068,9 @@ export function createThreatHalo(root, bus) {
     // A live countermeasure read adds the effect word beside the chevron ALONG the edge, so the
     // occupancy/reserved-rect solver must see that footprint, not just the 22px glyph.
     const alongGrow = missile && wide ? CM_LABEL_ALONG_PX : 0;
-    const width = price ? 46 : missile ? MISSILE_SIZE_PX + (horizontal ? alongGrow : 0) : (horizontal ? ARC_SPAN_PX : ARC_DEPTH_PX);
-    const height = price ? 22 : missile ? MISSILE_SIZE_PX + (horizontal ? 0 : alongGrow) : (horizontal ? ARC_DEPTH_PX : ARC_SPAN_PX);
+    // Shop plate is 60 x 22 with a 7 px outward pointer. Reserve its tip too.
+    const width = price ? (horizontal ? 60 : 74) : missile ? MISSILE_SIZE_PX + (horizontal ? alongGrow : 0) : (horizontal ? ARC_SPAN_PX : ARC_DEPTH_PX);
+    const height = price ? (horizontal ? 36 : 22) : missile ? MISSILE_SIZE_PX + (horizontal ? 0 : alongGrow) : (horizontal ? ARC_DEPTH_PX : ARC_SPAN_PX);
     const halfAlong = horizontal ? width * 0.5 : height * 0.5;
     const halfCross = horizontal ? height * 0.5 : width * 0.5;
 
@@ -1100,9 +1101,11 @@ export function createThreatHalo(root, bus) {
     // The utility row can run into the centre voice strip. Keep that bearing
     // just below the buttons instead of bouncing between two adjacent boxes.
     const underRow = edge === EDGE_TOP && utilityBottom && along + alongReach >= reservedRects[4].x;
+    // The desktop XP rail ends at y=18. Side plates also need their full half-width in view.
+    const inset = price ? halfCross + (edge === EDGE_TOP ? 24 : EDGE_CLEAR_PX) : EDGE_CENTER_PX;
     const fixedCross = horizontal
-      ? (edge === EDGE_TOP ? EDGE_CENTER_PX + (underRow ? utilityBottom : 0) : viewportH - EDGE_CENTER_PX)
-      : (edge === EDGE_LEFT ? EDGE_CENTER_PX : viewportW - EDGE_CENTER_PX);
+      ? (edge === EDGE_TOP ? inset + (underRow ? utilityBottom : 0) : viewportH - inset)
+      : (edge === EDGE_LEFT ? inset : viewportW - inset);
 
     for (let pass = 0; pass < 8; pass++) {
       let moved = false;
@@ -1642,6 +1645,7 @@ export function createThreatHalo(root, bus) {
     records.price = 0;
     if (shop && resolvePlacement(shop.x, shop.y, false, false, true)) {
       records.price = shop.price;
+      records.priceEdge = placement.edge;
       records.priceX = placement.x;
       records.priceY = placement.y;
       shown++;

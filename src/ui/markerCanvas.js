@@ -955,6 +955,9 @@ function drawHaloMissileRecord(ctx, layer, rec, now, reduced) {
   ctx.restore();
 }
 
+// The same cut-corner Scrap chip as the Swarm purse, centred on its canvas origin.
+const SCRAP_RIM = [[-4,-7],[4,-7],[7,-4],[7,4],[4,7],[-4,7],[-7,4],[-7,-4]];
+
 /** The off-screen threat halo, from threatHalo.js lean records. */
 export function drawThreatHaloRecords(ctx, layer, halo, now, reduced) {
   if (!halo || !halo.visible) return;
@@ -969,14 +972,30 @@ export function drawThreatHaloRecords(ctx, layer, halo, now, reduced) {
   if (halo.price) {
     const x = Math.round(halo.priceX), y = Math.round(halo.priceY);
     ctx.save();
-    ctx.fillStyle = layer.colors.amber;
+    ctx.translate(x, y);
+    ctx.fillStyle = layer.colors.void;
+    ctx.fillRect(-30, -11, 60, 22);
+    ctx.fillStyle = layer.colors.lamp;
+    const dx = halo.priceEdge === 'left' ? -1 : halo.priceEdge === 'right' ? 1 : 0;
+    const dy = halo.priceEdge === 'top' ? -1 : halo.priceEdge === 'bottom' ? 1 : 0;
     ctx.beginPath();
-    ctx.moveTo(x - 23, y - 11); ctx.lineTo(x + 17, y - 11); ctx.lineTo(x + 23, y - 5);
-    ctx.lineTo(x + 23, y + 11); ctx.lineTo(x - 23, y + 11); ctx.closePath(); ctx.fill();
-    layer.inkText(ctx, String(halo.price), x, y, {
-      fill: '#17110a', family: '"SpaceFace Stencil", sans-serif', size: 14, weight: 800, align: 'center', shadow: 'none',
-    });
+    ctx.moveTo(dx * 37, dy * 18);
+    ctx.lineTo(dx * 30 - dy * 7, dy * 11 + dx * 7);
+    ctx.lineTo(dx * 30 + dy * 7, dy * 11 - dx * 7);
+    ctx.fill();
+    ctx.translate(-18, 0);
+    tracePoly(ctx, SCRAP_RIM);
+    ctx.fillStyle = '#ff6a2b';
+    ctx.fill();
+    fillStrokeCurrent(ctx, layer.colors.lampHot, 0, 1);
+    tracePoly(ctx, SCRAP_RIM, .64);
+    fillStrokeCurrent(ctx, '#18100a', 0, 1);
+    ctx.fillStyle = '#120b07';
+    ctx.fillRect(-1.5, -1.5, 3, 3);
     ctx.restore();
+    layer.inkText(ctx, String(halo.price), x + 9, y, {
+      fill: layer.colors.lampHot, family: '"SpaceFace Stencil", sans-serif', size: 14, weight: 800, align: 'center', shadow: 'none',
+    });
   }
 }
 

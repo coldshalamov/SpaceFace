@@ -451,6 +451,8 @@ export function createFloatingText(ctx, shared = null) {
   const padNodes = new Map();   // entityId -> { el, lastText, denied }
   const _padWorld = { x: 0, y: 0, z: 0 };
   const _padScreen = { x: 0, y: 0, onScreen: false };
+  const damageObstacles = [];
+  const pilotBox = { x: 0, y: 0, w: 104, h: 80 };
   const visiblePads = [];
   // Collected pad entities, reused across frames — the expanded-pad pick needs the whole set
   // before any node update can run, so the single entity walk parks them here first.
@@ -677,6 +679,13 @@ export function createFloatingText(ctx, shared = null) {
       }
       readPresentedWorldPosition(state, e, _padWorld);
       const s = projectionMemo.project(_padWorld, _padScreen, e);
+      // A mirrored point or failed projection is not a bearing to a shop.
+      if (!s || s.behind || (s.onScreen === false && s.x === 0 && s.y === 0)) {
+        if (node.el.style.display !== 'none') node.el.style.display = 'none';
+        if (node.termsVisible) node.el.removeAttribute?.('data-floor-quote');
+        node.termsVisible = false;
+        continue;
+      }
       let near = false;
       if (priced) {
         near = e.id === expandedPadId;
@@ -1242,6 +1251,21 @@ export function createFloatingText(ctx, shared = null) {
     return false;
   }
 
+  // Reserve the presented hull once per damage pass. Hit pips stay at impact.
+  function withPilotClearance(obstacles) {
+    const player = state.entities.get(state.playerId);
+    if (!player?.pos || player.alive === false) return obstacles;
+    readPresentedWorldPosition(state, player, _padWorld);
+    const pilot = projectionMemo.project(_padWorld, _padScreen, player);
+    if (!pilot?.onScreen || pilot.behind) return obstacles;
+    pilotBox.x = pilot.x - pilotBox.w / 2;
+    pilotBox.y = pilot.y - pilotBox.h / 2;
+    damageObstacles.length = 0;
+    for (const rect of obstacles) damageObstacles.push(rect);
+    damageObstacles.push(pilotBox);
+    return damageObstacles;
+  }
+
   function update(dt) {
     if (!shared) projectionMemo.begin(helpers?.worldToScreen, state);
     // Pad labels are persistent furniture — they keep reading while the transient pool is
@@ -1252,6 +1276,7 @@ export function createFloatingText(ctx, shared = null) {
     // Viewport for the edge-overshoot fade — the same measures worldToScreen maps NDC against.
     const { width: vw, height: vh } = projectionMemo;
     const obstacles = avoid.get();
+    let damageRects = null;
     const reduced = motionReduced();
     for (let i = 0; i < POOL; i++) {
       const n = nodes[i];
@@ -1295,8 +1320,14 @@ export function createFloatingText(ctx, shared = null) {
       let px = s.x + across, py = s.y + riseY, seatFade = 1;
       if (n.entry) { n.entry.x = px; n.entry.y = py; }
       if (n.w > 0 && n.h > 0) {
-        const seat = seatOutOfRects({ x: px - n.w / 2, y: py - n.h / 2, w: n.w, h: n.h }, obstacles, { w: vw, h: vh });
-        px = seat.x + n.w / 2; py = seat.y + n.h / 2; seatFade = seat.fade;
+        let rects = obstacles, w = n.w, h = n.h;
+        if (n.damage && state.run?.ruleset === 'swarm') {
+          damageRects ??= withPilotClearance(obstacles);
+          rects = damageRects;
+          w *= sc; h *= sc;
+        }
+        const seat = seatOutOfRects({ x: px - w / 2, y: py - h / 2, w, h }, rects, { w: vw, h: vh });
+        px = seat.x + w / 2; py = seat.y + h / 2; seatFade = seat.fade;
       }
       // Written only after a half-pixel move or a visible scale step; the string is built then.
       const qs = Math.round(sc * 200) / 200;

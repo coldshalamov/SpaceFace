@@ -181,6 +181,25 @@ test('the worker publishes the bound chip value to the sight without exposing th
   assert.doesNotMatch(document.body.textContent, /Scrap/);
 });
 
+test('Swarm damage stays readable off the presented pilot, then returns to the impact', t => {
+  const { state, bus, text } = setup(t, createFloatLedger());
+  state.run = { ruleset: 'swarm' };
+  state.settings.video = { motionReduce: true };
+  state.settings.gameplay.hitPips = false;
+  state.playerId = 1;
+  const pilot = hull(state, 1, 500, 300);
+  pilot.mesh = { position: { x: 690, y: 0, z: 405 } };
+  hull(state, 11, 660, 382);
+  bus.emit('combat:damage', { amount: 930, targetId: 11, attackerId: 1 });
+  text.update(.05);
+  const word = document.getElementById('sf-floattext').children.find(el => el.textContent === '930');
+  assert.ok(Number(word.style.opacity) > 0);
+  assert.match(word.style.transform, /translate3d\(660px,350px,/);
+  pilot.mesh.position.x = 900;
+  text.update(.05);
+  assert.match(word.style.transform, /translate3d\(660px,382px,/);
+});
+
 test('live word boxes follow folded damage and remeasure an identical pooled life without a layout read', (t) => {
   const watched = new Set();
   let publish;
