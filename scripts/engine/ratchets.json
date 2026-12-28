@@ -3371,5 +3371,5 @@
       }
     }
   },
-  "changeReason": "The fight bench can hold N light enemies beside its full ships (--light=N), so step cost with a big swarm is measured by the bench everyone already uses. No existing limit raised."
+  "changeReason": "An enemy ship flying under its own power no longer mows down the swarm it arrived with. No existing limit raised."
 }

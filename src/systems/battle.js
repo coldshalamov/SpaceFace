@@ -476,7 +476,8 @@ export const battle = {
       out.O_CREDIT[i] = owned ? 1 : 0;
       // Cruising through a crowd only shoves it aside; the ram is a hull boosting or fitted for it, as it is for pay.
       const cruising = e === player && !owned;
-      out.O_RAM[i] = cruising ? 0 : 1;
+      // Nor does an enemy ship under its own power run down the swarm it flies with; one the pilot threw does.
+      out.O_RAM[i] = cruising || (!owned && enemyShip(e, player.team)) ? 0 : 1;
       // A cruising pilot still pops what is brittle (the Brood), unpaid; no hull is low enough to count.
       out.O_PLOUGH[i] = cruising ? LIGHT_LAW.ploughPlayer : ploughSpeed(e, owned, state.playerId, player.team);
       out.O_PLOUGHHULL[i] = cruising ? 0 : LIGHT_LAW.ploughHull;
@@ -767,13 +768,16 @@ export const battle = {
   },
 };
 
-/** Who ploughs (swarmBrood's rule): the pilot, anything he threw, and heavy loose things. An enemy ship under its
+function enemyShip(e, playerTeam) {
+  return (e.type === 'ship' || e.type === 'drone') && e.team !== playerTeam;
+}
+
+/** Who ploughs (the Brood's old rule): the pilot, anything he threw, and heavy loose things. An enemy ship under its
  *  own power never does, or the pirates would mow their own swarm. */
 function ploughSpeed(e, owned, playerId, playerTeam) {
   if (e.id === playerId) return LIGHT_LAW.ploughPlayer;
   if (owned) return LIGHT_LAW.plough;
-  const enemy = (e.type === 'ship' || e.type === 'drone') && e.team !== playerTeam;
-  return !enemy && Number(e.mass) >= LIGHT_LAW.ploughMass ? LIGHT_LAW.plough : 0;
+  return !enemyShip(e, playerTeam) && Number(e.mass) >= LIGHT_LAW.ploughMass ? LIGHT_LAW.plough : 0;
 }
 
 function away(x, z, pos) {

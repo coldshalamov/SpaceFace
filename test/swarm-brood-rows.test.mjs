@@ -237,3 +237,14 @@ test('a debut member arrives alone, and its family follows when it falls', () =>
   step();
   assert.equal(cysts().length, planned, 'the held share follows');
 });
+
+// What it means in a round is in lagrange-star.test.mjs: a pack born among its wave's ships outlives their take-off.
+test('an enemy ship under its own power is no ram to the Brood it came with', () => {
+  const p = player(), system = h.registry.get('battle'), table = h.runtime.getHelpers().lightTable();
+  const ram = (team) => {
+    system._writeOutside(table, state, { id: 990003, type: 'ship', alive: true, team, pos: { ...p.pos }, vel: { x: 200, z: 0 }, radius: 12, mass: 40, data: {} }, p);
+    return table.world.out.O_RAM[0];
+  };
+  assert.equal(ram(p.team + 1), 0);
+  assert.equal(ram(p.team), 1, 'a friend at speed still is');
+});

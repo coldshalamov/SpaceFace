@@ -285,7 +285,7 @@ test('updateDoctrineTells reserves halo edge tags before the phone floor-label f
   const end = source.indexOf('// ---- HUD meta-arc', start);
   assert.ok(start >= 0 && end > start);
   const section = source.slice(start, end);
-  assert.match(section, /haloEdgeTagScreenBox\(hostiles\[i\], HALO_TAG_TELL_PAD\)/,
+  assert.match(section, /haloEdgeTagScreenBox\(record, HALO_TAG_TELL_PAD\)/,
     'the live tell placement loop reads every visible lean halo tag');
   assert.match(section, /reserved\.push\(tellBlockerAt\(reserved\.length, box\.x, box\.y, box\.width, box\.height\)\)/,
     'the tag box joins the reserved blocker pool');

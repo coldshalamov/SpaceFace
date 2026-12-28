@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "6a2074c36202fd7ff536d74464b379c1d66b441b76cb82f41cabf080fc25f433",
+  "inventoryDigest": "6da6f65bd41757ad7439f798ece29b47404b531726bbbd72d548c00bd5ee81a8",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.attr.aria.label.fd0cfe721c8b": "Loading",
@@ -11571,6 +11571,7 @@
     "loc.src.systems.barkdirector.field.text.ea1be9c2e388": "Breaking off. This chase is going nowhere.",
     "loc.src.systems.barkdirector.field.text.ecec047362af": "Cargo returned.",
     "loc.src.systems.barkdirector.field.text.f40ce4692d3a": "Ace on your line. Cutting it.",
+    "loc.src.systems.battle.field.name.36bf98498b2e": "battle",
     "loc.src.systems.beacons.field.name.389d1c7dea63": "beacons",
     "loc.src.systems.beacons.field.text.699aa9dab2d6": "Claim beacon holds — the skirmish is live",
     "loc.src.systems.beacons.field.text.858f09fa6bcf": "Need {BEACON_COST} cr for a claim beacon",
@@ -12413,6 +12414,8 @@
     "loc.src.systems.lawsecurity.field.text.dd0a0166e034": "NO PATROL IN RANGE — distress remains active.",
     "loc.src.systems.lawsecurity.field.text.f2edec465f24": "FINE PAID {fine} cr — warrant cleared at {stationDisplayName_stationId}.",
     "loc.src.systems.lawsecurity.field.text.f64cf60f53c0": "KILL ADJUDICATED — courier testimony filed at {receipt_stationId_a_lawful_berth}; {counted_witnessStableIds_length_witness_witnesses} on record.",
+    "loc.src.systems.lightbodies.field.label.5496a9af7c8c": "Wreckage",
+    "loc.src.systems.lightbodies.field.name.a0aa26be05c3": "Wreckage",
     "loc.src.systems.lineheads.field.label.d91853067fcc": "Breaker Chunk",
     "loc.src.systems.lineheads.field.name.5b162f6672fb": "lineHeads",
     "loc.src.systems.lineheads.field.name.d596c49928d7": "Breaker Chunk",
