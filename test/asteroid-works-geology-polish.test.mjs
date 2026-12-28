@@ -1,9 +1,66 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeCellBlockGeos } from '../src/render/asteroidInteriorPreview.js';
+import { makeCellBlockGeos, makeIceSheenGeo, makeMachine } from '../src/render/asteroidInteriorPreview.js';
+import { makeWorksClamps, makeWorksFooting } from '../src/render/worksHardware.js';
 import {
   WORKS_CELL_GEOMETRY_OPTIONS, armWorksPulse, advanceWorksPulse, patchRockUvWindow, worksBoreStage, worksCellPadLocalTop,
 } from '../src/ui/asteroid/asteroidRenderer3d.js';
+
+test('Works equipment shares one bolted footing and preserves moving parts and independent lamps', () => {
+  const footing = makeWorksFooting(2);
+  const a = makeMachine('robot_factory', 2, null, footing);
+  const b = makeMachine('cryo_condenser', 2, null, footing);
+  for (const { group, dyn } of [a, b]) {
+    let mounts = 0, rotorDraws = 0;
+    group.traverse(n => { if (n.geometry === footing) mounts++; });
+    dyn.orbit.traverse(n => { if (n.isMesh) rotorDraws++; });
+    assert.equal(mounts, 1);
+    assert.equal(rotorDraws, 1);
+    assert.equal(dyn.lampAnchor.material.id, dyn.lamp.id);
+  }
+  assert.notEqual(a.dyn.lamp.id, b.dyn.lamp.id);
+  footing.computeBoundingBox();
+  assert.equal(footing.boundingBox.min.z, 0);
+  assert.ok(footing.boundingBox.max.x <= 1 && footing.boundingBox.min.y >= -1);
+  assert.equal(footing.groups.length, 0);
+});
+
+test('one contact mesh keeps each jaw at its worked face and filters gas-only or empty neighbours', () => {
+  const cells = [
+    { dx: 1, dy: 0, kind: 'ore' }, { dx: -1, dy: 1, kind: 'gas' }, { dx: 0, dy: -1, kind: 'empty' },
+  ];
+  const tint = c => c.kind === 'ore' ? 0xff0000 : 0x00ff00;
+  const both = makeWorksClamps(cells, false, 1, tint);
+  const gas = makeWorksClamps(cells, true, 1, tint);
+  assert.equal(makeWorksClamps([cells[0], cells[2]], true, 1, tint), null);
+  assert.equal(both.groups.length, 0);
+  assert.equal(both.index.count, 2 * gas.index.count);
+  const { color, position } = both.attributes;
+  const centers = [[], []];
+  for (let i = 0; i < color.count; i++) {
+    if (color.getX(i) === 1) centers[0].push(i);
+    if (color.getY(i) === 1) centers[1].push(i);
+  }
+  for (const [j, vertices] of centers.entries()) {
+    const x = vertices.reduce((sum, i) => sum + position.getX(i), 0) / vertices.length;
+    const y = vertices.reduce((sum, i) => sum + position.getY(i), 0) / vertices.length;
+    assert.ok(Math.abs(x - cells[j].dx * 0.52) < 1e-5);
+    assert.ok(Math.abs(y - cells[j].dy * 0.52) < 1e-5);
+  }
+});
+
+test('fallback ice has distinct full-depth facets and pale fracture edges in a single bucket', () => {
+  const variants = [makeIceSheenGeo(0), makeIceSheenGeo(1)];
+  assert.notDeepEqual(variants[0].attributes.position.array, variants[1].attributes.position.array);
+  for (const ice of variants) {
+    ice.computeBoundingBox();
+    assert.ok(ice.boundingBox.min.z < 0 && ice.boundingBox.max.z > 0.2);
+    assert.equal(ice.groups.length, 0);
+    assert.equal(ice.attributes.position.count, ice.attributes.color.count);
+    assert.ok(new Set(ice.attributes.color.array).size > 4);
+    for (const attr of Object.values(ice.attributes)) assert.ok(attr.array.every(Number.isFinite));
+  }
+});
 
 test('Works uses shallower joints while preserving the shared footprint and facet contract', () => {
   const defaults = makeCellBlockGeos();

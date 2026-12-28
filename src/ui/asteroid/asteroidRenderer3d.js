@@ -59,6 +59,7 @@ import {
   makeVaporPuffGeo, makeScorchPlateGeo, makeCourierPodGeo,
   makeCrateStackGeo, makeFlowDotGeo, makeWhyGlyphPlateGeo, makeSeatBracketGeo,
 } from '../../render/asteroidInteriorPreview.js';
+import { makeWorksClamps, makeWorksFooting } from '../../render/worksHardware.js';
 import {
   centeredWorksConduitPorts,
   createWorksPartLoader,
@@ -3093,7 +3094,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   // in the flight world.
   const ORE_SURFACE = {
     metal: { roughness: 0.40, metalness: 0.58, envMapIntensity: 1.35 },
-    ice: { roughness: 0.13, metalness: 0.0, envMapIntensity: 1.45, transparent: true, opacity: 0.8 },
+    ice: { roughness: 0.20, metalness: 0.0, envMapIntensity: 1.3, vertexColors: true },
     exotic: { roughness: 0.22, metalness: 0.5, envMapIntensity: 1.3 },
     matrix: { roughness: 0.86, metalness: 0.06, envMapIntensity: 0.3 },
   };
@@ -3122,7 +3123,6 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
       m.roughness = Math.min(1, m.roughness + 0.42);
       m.metalness *= 0.5;
       m.envMapIntensity *= 0.35;
-      if (m.transparent) m.opacity = Math.min(1, m.opacity + 0.14);
     }
     oreMats.set(key2, m);
     return m;
@@ -4244,7 +4244,8 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
 
 
   // shared geometry that must survive per-cell group disposal
-  const sharedGeos = new Set([...blockGeos, ...clusterGeos, gasVaporGeo, cellQuad, partGeo, chunkGeo,
+  const machineFooting = makeWorksFooting(S);
+  const sharedGeos = new Set([machineFooting, ...blockGeos, ...clusterGeos, gasVaporGeo, cellQuad, partGeo, chunkGeo,
     ...inclusionGeos.metal, ...inclusionGeos.ice, ...inclusionGeos.exotic, ...bandGeos,
     ...gasCrackGeos, gasCoreGeo, ventedScarGeo, mkStampGeo, seamChipGeo, mkStampLabelGeo,
     ...vaporGeos, ...scarGeos, podGeo]);
@@ -5268,7 +5269,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
       return rec;
     }
     const kind = MACHINE_KIND[m.defId] || 'fabricator';
-    const built = makeMachine(kind, S, envMap);
+    const built = makeMachine(kind, S, envMap, machineFooting);
     built.group.traverse((o) => {
       if (o.isMesh) {
         const mats = Array.isArray(o.material) ? o.material : [o.material];
@@ -5342,29 +5343,17 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
       rec.group.remove(rec.arms);
       disposeGroup(rec.arms);
     }
-    const arms = new THREE.Group();
-    for (const cell of cells) {
-      if (cell.kind === 'empty' || (rec.defId === 'sm_gas_tap' && cell.kind !== 'gas')) continue;
-      const { dx, dy } = cell;
-      const len = Math.hypot(dx, dy) * S * 0.5;
-      // Physical clamp arms: machined steel with the worked material's tint in the PAINT, not in
-      // an emissive. A clamp bolted to a seam is hardware; a glowing bar is an icon (law §2.7).
-      const mat = new THREE.MeshStandardMaterial({
-        color: armTint(cell), emissive: 0x000000, emissiveIntensity: 0, roughness: 0.46, metalness: 0.66,
-        envMap,
-      });
-      mat._own = true;
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(len, S * 0.075, S * 0.075), mat);
-      bar.position.set(dx * len * 0.55, dy * len * 0.55, S * 0.34);
-      bar.rotation.z = Math.atan2(dy, dx);
-      bar.castShadow = true;
-      arms.add(bar);
-      const pad = new THREE.Mesh(new THREE.BoxGeometry(S * 0.12, S * 0.2, S * 0.2), mat);
-      pad.position.set(dx * S * 0.52, dy * S * 0.52, S * 0.34);
-      pad.rotation.z = Math.atan2(dy, dx);
-      pad.castShadow = true;
-      arms.add(pad);
-    }
+    // Rebuild only on a live contact change. Keep all worked faces in one
+    // shadow-casting mesh, including the tint of each individual jaw.
+    const geo = makeWorksClamps(cells, rec.defId === 'sm_gas_tap', S, armTint);
+    if (!geo) { rec.arms = null; return; }
+    const mat = new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: 0.46, metalness: 0.66, envMap,
+    });
+    mat._own = true;
+    const arms = new THREE.Mesh(geo, mat);
+    arms.name = 'Works • contact jaws';
+    arms.castShadow = true;
     rec.group.add(arms);
     rec.arms = arms;
   }
@@ -6394,7 +6383,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
       void loadMachinePart(ghost, part, true);
       return ghost;
     }
-    const built = makeMachine(MACHINE_KIND[defId] || 'fabricator', S, envMap);
+    const built = makeMachine(MACHINE_KIND[defId] || 'fabricator', S, envMap, machineFooting);
     built.group.traverse((o) => {
       if (o.isMesh) {
         const wasArray = Array.isArray(o.material);

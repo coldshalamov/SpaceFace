@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { ANISOTROPY_MAX } from './canvasTextureStore.js';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
+import { makeFrostPlates, makeWorksFooting, makeWorksImpeller, pilotLens, pilotSocket, pressedHousing, worksCollar } from './worksHardware.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -356,27 +357,21 @@ export function paintMat(color, envMap, rough = 0.58) {
 // light-emitting parts left are things that would genuinely emit: the shared corner status lamp,
 // the refinery furnace slit, and the fabricator viewport. Everything that used to be a glowing
 // torus is now a machined collar, a counterweight, a heat sink or a guide rail.
-export function makeMachine(kind, S, envMap) {
+export function makeMachine(kind, S, envMap, footing = makeWorksFooting(S)) {
   const g = new THREE.Group();
   const pulses = [];
   const dyn = {};
-  const dark = 0x1a1712, mid = 0x2c2a28, steel = 0x6d7075, brass = 0x8a6b3a;
+  const mid = 0x2c2a28, steel = 0x6d7075, brass = 0x8a6b3a;
   let lampZ = S * 0.9;
 
   // Every machine is bolted to the rock on the same chamfered plinth — a shared silhouette cue
   // that reads "installed equipment" before you can tell which machine it is.
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(S * 0.94, S * 0.94, S * 0.14), paintMat(0x35302a, envMap, 0.72));
-  plinth.position.z = S * 0.07;
+  const casting = paintMat(0xffffff, envMap, 0.62);
+  casting.vertexColors = true;
+  const plinth = new THREE.Mesh(footing, casting);
+  plinth.name = 'Works • anchor plate';
   plinth.castShadow = true; plinth.receiveShadow = true;
   g.add(plinth);
-  for (const bx of [-1, 1]) {
-    for (const by of [-1, 1]) {
-      const bolt = new THREE.Mesh(new THREE.CylinderGeometry(S * 0.035, S * 0.035, S * 0.05, 6), metalMat(steel, envMap));
-      bolt.rotation.x = Math.PI / 2;
-      bolt.position.set(bx * S * 0.38, by * S * 0.38, S * 0.16);
-      g.add(bolt);
-    }
-  }
 
   // PQ-131.07: the procedural gas tap body is retired. The live works route loads the authored
   // place_works_gas_tap release asset (see worksPartLoader.js); makeMachine keeps no fallback.
@@ -395,40 +390,34 @@ export function makeMachine(kind, S, envMap) {
     // strip, and the squat digger silhouette (amber gear ring) waiting in the cradle.
     // Deliberately not the fabricator's hooded gantry-head body.
     for (const side of [-1, 1]) {
-      const col = new THREE.Mesh(new THREE.BoxGeometry(S * 0.13, S * 0.78, S * 0.34), paintMat(0x4a3d2c, envMap, 0.64));
+      const col = pressedHousing(S * 0.13, S * 0.78, S * 0.34, paintMat(0x4a3d2c, envMap, 0.64));
       col.position.set(side * S * 0.31, S * 0.04, S * 0.32);
       col.castShadow = true; col.receiveShadow = true;
       g.add(col);
     }
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(S * 0.8, S * 0.15, S * 0.34), metalMat(steel, envMap));
+    const beam = pressedHousing(S * 0.8, S * 0.15, S * 0.34, metalMat(steel, envMap));
     beam.position.set(0, S * 0.4, S * 0.32);
     beam.castShadow = true;
     g.add(beam);
     const strip = new THREE.Mesh(new THREE.BoxGeometry(S * 0.58, S * 0.045, S * 0.03), emissiveMat(0xffa64d, 1.3));
     strip.position.set(0, S * 0.4, S * 0.51);
     g.add(strip);
-    const saddle = new THREE.Mesh(new THREE.BoxGeometry(S * 0.52, S * 0.12, S * 0.42), metalMat(mid, envMap));
+    const saddle = pressedHousing(S * 0.52, S * 0.12, S * 0.42, metalMat(mid, envMap));
     saddle.position.set(0, -S * 0.2, S * 0.3);
     saddle.castShadow = true; saddle.receiveShadow = true;
     g.add(saddle);
     const bot = new THREE.Group();
     bot.position.set(0, -S * 0.02, S * 0.34);
-    const botBody = new THREE.Mesh(new THREE.BoxGeometry(S * 0.36, S * 0.2, S * 0.3), paintMat(0x5a4a33, envMap, 0.6));
+    const botBody = pressedHousing(S * 0.36, S * 0.2, S * 0.3, paintMat(0x5a4a33, envMap, 0.6));
     botBody.castShadow = true;
     bot.add(botBody);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(S * 0.11, S * 0.028, 8, 18), emissiveMat(0xffa64d, 1.6));
+    const ring = worksCollar(S, 0.11, 0.033, paintMat(0xbf7231, envMap), true);
     ring.position.set(S * 0.07, S * 0.14, S * 0.17);
+    ring.castShadow = true;
     bot.add(ring);
-    for (let i = 0; i < 6; i++) {
-      const tooth = new THREE.Mesh(new THREE.BoxGeometry(S * 0.035, S * 0.05, S * 0.02), emissiveMat(0xffa64d, 1.6));
-      const a = (i / 6) * Math.PI * 2;
-      tooth.position.set(Math.cos(a) * S * 0.145, Math.sin(a) * S * 0.145, 0);
-      tooth.rotation.z = a;
-      ring.add(tooth);
-    }
     dyn.orbit = ring;
     for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
-      const foot = new THREE.Mesh(new THREE.BoxGeometry(S * 0.11, S * 0.06, S * 0.12), metalMat(brass, envMap));
+      const foot = pressedHousing(S * 0.11, S * 0.06, S * 0.12, metalMat(brass, envMap));
       foot.position.set(sx * S * 0.13, -S * 0.13 + sy * S * 0.02, S * 0.08);
       bot.add(foot);
     }
@@ -437,16 +426,16 @@ export function makeMachine(kind, S, envMap) {
   } else if (kind === 'charge_press') {
     // Twin upright columns, upper crosshead beam, reciprocating press ram, and ordnance anvil bed.
     for (const side of [-1, 1]) {
-      const col = new THREE.Mesh(new THREE.BoxGeometry(S * 0.14, S * 0.7, S * 0.62), paintMat(0x4a3d2c, envMap, 0.64));
+      const col = pressedHousing(S * 0.14, S * 0.7, S * 0.62, paintMat(0x4a3d2c, envMap, 0.64));
       col.position.set(side * S * 0.3, 0, S * 0.45);
       col.castShadow = true; col.receiveShadow = true;
       g.add(col);
     }
-    const crown = new THREE.Mesh(new THREE.BoxGeometry(S * 0.78, S * 0.24, S * 0.16), metalMat(steel, envMap));
+    const crown = pressedHousing(S * 0.78, S * 0.24, S * 0.16, metalMat(steel, envMap));
     crown.position.set(0, S * 0.22, S * 0.76);
     crown.castShadow = true;
     g.add(crown);
-    const anvil = new THREE.Mesh(new THREE.BoxGeometry(S * 0.42, S * 0.42, S * 0.16), metalMat(mid, envMap));
+    const anvil = pressedHousing(S * 0.42, S * 0.42, S * 0.16, metalMat(mid, envMap));
     anvil.position.set(0, -S * 0.14, S * 0.22);
     anvil.castShadow = true; anvil.receiveShadow = true;
     g.add(anvil);
@@ -459,12 +448,12 @@ export function makeMachine(kind, S, envMap) {
     dyn.pistonBase = S * 0.05;
   } else if (kind === 'auto_drill') {
     // Heavy bore mast, side stabilizer struts, and rotating tungsten auger chuck.
-    const housing = new THREE.Mesh(new THREE.BoxGeometry(S * 0.56, S * 0.52, S * 0.42), paintMat(0x52412c, envMap, 0.6));
+    const housing = pressedHousing(S * 0.56, S * 0.52, S * 0.42, paintMat(0x52412c, envMap, 0.6));
     housing.position.set(0, 0, S * 0.35);
     housing.castShadow = true; housing.receiveShadow = true;
     g.add(housing);
     for (const side of [-1, 1]) {
-      const strut = new THREE.Mesh(new THREE.BoxGeometry(S * 0.74, S * 0.1, S * 0.14), metalMat(steel, envMap));
+      const strut = pressedHousing(S * 0.74, S * 0.1, S * 0.14, metalMat(steel, envMap));
       strut.position.set(0, side * S * 0.28, S * 0.42);
       strut.castShadow = true;
       g.add(strut);
@@ -475,12 +464,12 @@ export function makeMachine(kind, S, envMap) {
     bit.rotation.x = Math.PI / 2;
     bit.castShadow = true;
     chuck.add(bit);
-    for (let i = 0; i < 3; i++) {
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(S * 0.44, S * 0.06, S * 0.1), metalMat(steel, envMap));
-      blade.rotation.z = (i * Math.PI) / 3;
-      blade.position.z = -S * 0.04;
-      chuck.add(blade);
-    }
+    const teeth = metalMat(0xffffff, envMap);
+    teeth.vertexColors = true;
+    const cutters = new THREE.Mesh(makeWorksImpeller(S, false), teeth);
+    cutters.position.z = -S * 0.04;
+    cutters.castShadow = true;
+    chuck.add(cutters);
     g.add(chuck);
     dyn.orbit = chuck;
   } else if (kind === 'relay') {
@@ -497,11 +486,11 @@ export function makeMachine(kind, S, envMap) {
     g.add(mast);
     const orbit = new THREE.Group();
     orbit.position.set(0, 0, S * 0.78);
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(S * 0.66, S * 0.07, S * 0.07), metalMat(brass, envMap));
+    const bar = pressedHousing(S * 0.66, S * 0.07, S * 0.07, metalMat(brass, envMap));
     bar.castShadow = true;
     orbit.add(bar);
     for (const side of [-1, 1]) {
-      const pod = new THREE.Mesh(new THREE.OctahedronGeometry(S * 0.09, 0), emissiveMat(0x5cc8f2, 0.9));
+      const pod = new THREE.Mesh(pilotLens(S * 0.078), emissiveMat(0x85ccda, 0.42));
       pod.position.set(side * S * 0.32, 0, 0);
       orbit.add(pod);
     }
@@ -516,29 +505,27 @@ export function makeMachine(kind, S, envMap) {
     tank.castShadow = true; tank.receiveShadow = true;
     g.add(tank);
     for (let i = 0; i < 3; i++) {
-      const fin = new THREE.Mesh(new THREE.BoxGeometry(S * 0.74, S * 0.14, S * 0.08), metalMat(steel, envMap));
+      const fin = pressedHousing(S * 0.74, S * 0.14, S * 0.08, metalMat(steel, envMap));
       fin.position.set(0, (i - 1) * S * 0.24, S * 0.44);
       fin.castShadow = true;
       g.add(fin);
     }
     const rotor = new THREE.Group();
     rotor.position.set(0, 0, S * 0.66);
-    for (let i = 0; i < 3; i++) {
-      const vane = new THREE.Mesh(new THREE.BoxGeometry(S * 0.5, S * 0.08, S * 0.05), emissiveMat(0x7cd4fc, 0.75));
-      vane.rotation.z = (i * Math.PI) / 3;
-      rotor.add(vane);
-    }
+    const enamel = paintMat(0xffffff, envMap, 0.36);
+    enamel.vertexColors = true;
+    rotor.add(new THREE.Mesh(makeWorksImpeller(S, true), enamel));
     g.add(rotor);
     dyn.orbit = rotor;
   } else if (kind === 'seismic_brace') {
     // Heavy structural H-beam ceiling truss, twin hydraulic columns, and dynamic load-bearing jack.
     for (const side of [-1, 1]) {
-      const pillar = new THREE.Mesh(new THREE.BoxGeometry(S * 0.18, S * 0.72, S * 0.56), metalMat(mid, envMap));
+      const pillar = pressedHousing(S * 0.18, S * 0.72, S * 0.56, metalMat(mid, envMap));
       pillar.position.set(side * S * 0.28, 0, S * 0.42);
       pillar.castShadow = true; pillar.receiveShadow = true;
       g.add(pillar);
     }
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(S * 0.84, S * 0.22, S * 0.18), paintMat(0x635746, envMap, 0.68));
+    const beam = pressedHousing(S * 0.84, S * 0.22, S * 0.18, paintMat(0x635746, envMap, 0.68));
     beam.position.set(0, 0, S * 0.72);
     beam.castShadow = true;
     g.add(beam);
@@ -557,12 +544,11 @@ export function makeMachine(kind, S, envMap) {
       cell.position.set(side * S * 0.23, 0, S * 0.45);
       cell.castShadow = true; cell.receiveShadow = true;
       g.add(cell);
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(S * 0.14, S * 0.14, S * 0.08, 10), metalMat(brass, envMap));
-      cap.rotation.x = Math.PI / 2;
+      const cap = worksCollar(S, 0.101, 0.04, metalMat(brass, envMap));
       cap.position.set(side * S * 0.23, 0, S * 0.78);
       g.add(cap);
     }
-    const bridge = new THREE.Mesh(new THREE.BoxGeometry(S * 0.58, S * 0.16, S * 0.1), metalMat(steel, envMap));
+    const bridge = pressedHousing(S * 0.58, S * 0.16, S * 0.1, metalMat(steel, envMap));
     bridge.position.set(0, 0, S * 0.64);
     bridge.castShadow = true;
     g.add(bridge);
@@ -574,7 +560,7 @@ export function makeMachine(kind, S, envMap) {
     dyn.furnaceAnchor = slit;
   } else if (kind === 'deep_synthesizer') {
     // Machined containment collar, octahedral crystal synthesis chamber, laser-sinter gantry, and core slit.
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(S * 0.34, S * 0.08, 8, 18), paintMat(0x332445, envMap, 0.5));
+    const collar = worksCollar(S, 0.34, 0.08, paintMat(0x332445, envMap, 0.5));
     collar.position.set(0, 0, S * 0.36);
     collar.castShadow = true; collar.receiveShadow = true;
     g.add(collar);
@@ -583,12 +569,12 @@ export function makeMachine(kind, S, envMap) {
     const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(S * 0.18, 0), emissiveMat(0xc79dff, 0.9));
     crystal.castShadow = true;
     chamber.add(crystal);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(S * 0.26, S * 0.035, 6, 16), metalMat(steel, envMap));
+    const ring = worksCollar(S, 0.26, 0.035, metalMat(steel, envMap));
     ring.rotation.x = 0.75;
     chamber.add(ring);
     g.add(chamber);
     dyn.orbit = chamber;
-    const gantry = new THREE.Mesh(new THREE.BoxGeometry(S * 0.12, S * 0.58, S * 0.1), metalMat(brass, envMap));
+    const gantry = pressedHousing(S * 0.12, S * 0.58, S * 0.1, metalMat(brass, envMap));
     gantry.position.set(-S * 0.26, 0, S * 0.74);
     gantry.castShadow = true;
     g.add(gantry);
@@ -603,18 +589,18 @@ export function makeMachine(kind, S, envMap) {
     dyn.furnaceAnchor = coreDot;
   } else if (kind === 'mass_driver') {
     // Twin angled electromagnetic launch rails on a recoil cradle with reciprocating induction sled.
-    const cradle = new THREE.Mesh(new THREE.BoxGeometry(S * 0.76, S * 0.44, S * 0.24), paintMat(0x3b2c36, envMap, 0.58));
+    const cradle = pressedHousing(S * 0.76, S * 0.44, S * 0.24, paintMat(0x3b2c36, envMap, 0.58));
     cradle.position.set(0, 0, S * 0.26);
     cradle.castShadow = true; cradle.receiveShadow = true;
     g.add(cradle);
     for (const side of [-1, 1]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(S * 0.78, S * 0.09, S * 0.16), metalMat(steel, envMap));
+      const rail = pressedHousing(S * 0.78, S * 0.09, S * 0.16, metalMat(steel, envMap));
       rail.position.set(0, side * S * 0.18, S * 0.54);
       rail.rotation.y = -0.22;
       rail.castShadow = true;
       g.add(rail);
     }
-    const sled = new THREE.Mesh(new THREE.BoxGeometry(S * 0.24, S * 0.22, S * 0.18), metalMat(brass, envMap));
+    const sled = pressedHousing(S * 0.24, S * 0.22, S * 0.18, metalMat(brass, envMap));
     sled.position.set(0, 0, S * 0.52);
     sled.castShadow = true;
     g.add(sled);
@@ -629,7 +615,7 @@ export function makeMachine(kind, S, envMap) {
     g.add(dome);
     const orbit = new THREE.Group();
     orbit.position.set(0, 0, S * 0.56);
-    const outerRing = new THREE.Mesh(new THREE.TorusGeometry(S * 0.3, S * 0.04, 6, 18), metalMat(brass, envMap));
+    const outerRing = worksCollar(S, 0.3, 0.04, metalMat(brass, envMap));
     orbit.add(outerRing);
     const dish = new THREE.Mesh(new THREE.OctahedronGeometry(S * 0.14, 0), emissiveMat(0x6ceab8, 0.85));
     orbit.add(dish);
@@ -642,21 +628,21 @@ export function makeMachine(kind, S, envMap) {
     const slab = new THREE.Group();
     slab.position.set(0, S * 0.05, S * 0.42);
     slab.rotation.x = -0.3;
-    const face = new THREE.Mesh(new THREE.BoxGeometry(S * 0.82, S * 0.58, S * 0.09), metalMat(0x9fd3e8, envMap));
+    const face = pressedHousing(S * 0.82, S * 0.58, S * 0.09, metalMat(0x9fd3e8, envMap));
     face.castShadow = true; face.receiveShadow = true;
     slab.add(face);
     const mirror = new THREE.Mesh(new THREE.BoxGeometry(S * 0.7, S * 0.44, S * 0.03), emissiveMat(0xbfe6f7, 0.8));
     mirror.position.z = S * 0.06;
     slab.add(mirror);
     for (const ry of [-1, 1]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(S * 0.9, S * 0.09, S * 0.12), metalMat(steel, envMap));
+      const rail = pressedHousing(S * 0.9, S * 0.09, S * 0.12, metalMat(steel, envMap));
       rail.position.set(0, ry * S * 0.33, S * 0.03);
       rail.castShadow = true;
       slab.add(rail);
     }
     g.add(slab);
     for (const side of [-1, 1]) {
-      const foot = new THREE.Mesh(new THREE.BoxGeometry(S * 0.16, S * 0.3, S * 0.34), paintMat(mid, envMap, 0.6));
+      const foot = pressedHousing(S * 0.16, S * 0.3, S * 0.34, paintMat(mid, envMap, 0.6));
       foot.position.set(side * S * 0.3, -S * 0.3, S * 0.3);
       foot.castShadow = true; foot.receiveShadow = true;
       g.add(foot);
@@ -665,14 +651,13 @@ export function makeMachine(kind, S, envMap) {
   if (kind !== 'conduit') {
     // The one glyph every machine shares: a small hooded status lamp. It is a LAMP — a real
     // fixture with a metal hood — so it reads as equipment even before its colour means anything.
-    const hood = new THREE.Mesh(new THREE.CylinderGeometry(S * 0.075, S * 0.09, S * 0.07, 8), metalMat(dark, envMap));
-    hood.rotation.x = Math.PI / 2;
-    hood.position.set(S * 0.32, S * 0.32, lampZ - S * 0.03);
+    const hood = pilotSocket(S, lampZ, metalMat(0xffffff, envMap));
+    hood.position.set(S * 0.32, S * 0.32, 0);
     g.add(hood);
     const lampMat = stampPlume(new THREE.MeshStandardMaterial({
       color: 0x2a2b2e, emissive: 0x5a7aa0, emissiveIntensity: 0.85, roughness: 0.4, metalness: 0.1,
     }));
-    const lamp = new THREE.Mesh(new THREE.SphereGeometry(S * 0.055, 10, 8), lampMat);
+    const lamp = new THREE.Mesh(pilotLens(S * 0.055), lampMat);
     lamp.position.set(S * 0.32, S * 0.32, lampZ + S * 0.02);
     g.add(lamp);
     dyn.lamp = lampMat;
@@ -949,32 +934,7 @@ export function makeMetalVeinGeo(variant = 0) {
 // ICE (law §3.5 "pale glassy blue, the one cold material"). Inclusion shape is intersecting flat
 // PLATES with fractured edges — nothing else in the mine is planar, so ice reads instantly even in
 // grayscale. The material (makeRockMaterials.ice / the cluster's ice branch) supplies the sheen.
-export function makeIceSheenGeo(variant = 0) {
-  const rnd = (i, salt) => hash2(i * 13 + variant * 41 + 11, salt * 19 + variant + 5);
-  const parts = [];
-  const n = 4;
-  for (let i = 0; i < n; i++) {
-    const w = 0.30 + rnd(i, 1) * 0.20;
-    const h = 0.20 + rnd(i, 2) * 0.17;
-    const plate = new THREE.BoxGeometry(w, h, 0.048 + rnd(i, 3) * 0.036);
-    // Shear the plate so its faces are not all parallel to the cut plane: a plate you see edge-on
-    // is what makes the cluster read as broken ice instead of a stack of coasters.
-    plate.rotateZ((rnd(i, 4) - 0.5) * 2.4);
-    plate.rotateX(0.35 + (rnd(i, 5) - 0.5) * 1.3);
-    plate.rotateY((rnd(i, 6) - 0.5) * 1.1);
-    plate.translate((rnd(i, 7) - 0.5) * 0.36, (rnd(i, 8) - 0.5) * 0.36, 0.09 + rnd(i, 9) * 0.08);
-    parts.push(plate);
-  }
-  // A couple of small shards in the gaps so the silhouette is not four rectangles.
-  for (let i = 0; i < 3; i++) {
-    const sh = new THREE.TetrahedronGeometry(0.085 + rnd(i, 10) * 0.055, 0);
-    sh.rotateZ(rnd(i, 11) * Math.PI);
-    sh.rotateX(rnd(i, 12) * Math.PI);
-    sh.translate((rnd(i, 13) - 0.5) * 0.5, (rnd(i, 14) - 0.5) * 0.5, 0.05 + rnd(i, 15) * 0.05);
-    parts.push(sh);
-  }
-  return mergeCompatibleGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
-}
+export { makeFrostPlates as makeIceSheenGeo };
 
 // DEEP EXOTIC (law §3.5 "obviously-not-normal violet lattice; the visible prize"). The inclusion is
 // a STRUT LATTICE — an octahedral cage of thin bars with nodes at the vertices. It is the only
