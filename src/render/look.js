@@ -63,6 +63,15 @@ export function applyFlightFinish(material, palette) {
     material.roughness = Math.max(material.roughness, PORT_FINISH.roughness);
     material.envMapIntensity = PORT_FINISH.environment;
   } else if (finish === 'paint' && (pilot || traffic)) {
+    // Keep a dark seam between the tug's twin tanks in the Helios sun.
+    // Only the stock enamel takes this finish, after the owner paint check above.
+    if (data.forgeShip === 'yard_tug' && data.forgeKey === 'paint'
+        && data.spacefaceFinish === 'forge-v1' && c.getHex() === 0xc8902f) {
+      c.setHex(0xb4772c);
+      material.roughness = Math.max(material.roughness, .61);
+      material.envMapIntensity = pilot ? 1.6 : 1.05;
+      return;
+    }
     // Lift dark primary paint in linear light while retaining its hue, seams,
     // black secondary armour and bare metal. No emission or distance override.
     const floor = pilot ? 0.30 : 0.10;

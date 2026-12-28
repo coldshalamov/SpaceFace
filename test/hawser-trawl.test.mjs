@@ -57,8 +57,17 @@ test('working Hawser and showroom share the refit with no traffic, livery or dra
   const pilot = make(true, { weapons: [{ slotIndex: 0, defId: 'wpn_pulse_laser_m' }], appearance: { hullColor: '#db4850' } });
   const show = make(false, { showFittedGuns: true, fittings: ['wpn_flak_turret_s'] });
   const traffic = make(false, {});
+  const repainted = make(true, { appearance: { hullColor: '#c8902f' } });
+  assert.equal(body(repainted).getObjectByName('LOD0_Hull').material.color.getHexString(), 'c8902f');
   const frame = body(pilot), plates = frame.getObjectByName('LOD0_BrushedMetal');
   assert.equal(frame.getObjectByName('LOD0_Hull').material.color.getHexString(), 'db4850');
+  for (const root of [traffic, show]) {
+    const paint = body(root).getObjectByName('LOD0_Hull').material;
+    assert.equal(paint.color.getHexString(), 'b4772c');
+    assert.equal(paint.roughness, .61);
+    assert.ok(Math.abs(paint.metalness - .0640564) < .00001);
+    assert.ok(paint.map && paint.normalMap && paint.metalnessMap);
+  }
   assert.equal(pilot.userData.fittedGuns[0].defId, 'wpn_pulse_laser_m');
   assert.equal(show.userData.fittedGuns[0].defId, 'wpn_flak_turret_s');
   assert.equal(show.getObjectByName(plates.name).geometry, plates.geometry);
