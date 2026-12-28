@@ -28,6 +28,8 @@ test('seed 4242 the fine card reports truthful decay or hold cause for wanted he
   const dockedDetail = fineWarrantDetail(offer, state(heat, { ui: { docked: true } }));
   assert.ok(dockedDetail.includes('hunters wait outside'), dockedDetail);
   assert.match(dockedDetail, /Wire the 400 cr/);
+  assert.match(dockedDetail, /Unpaid warrants follow you/);
+  assert.doesNotMatch(dockedDetail, /undocking resumes/, 'the decision remains on screen after launch');
 
   const escapingDetail = fineWarrantDetail(offer, state(heat, {
     player: {

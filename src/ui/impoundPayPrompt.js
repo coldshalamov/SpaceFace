@@ -29,7 +29,7 @@
 // `helix:docketChoice` intents. The Bureau re-checks reach, the instrument and credits.
 
 import { getPromptDeck } from './promptDeck.js';
-import { wantedClearClause, wantedReasonText } from './wantedReason.js';
+import { WANTED_DOCKED_CLAUSE, wantedClearClause, wantedReasonText } from './wantedReason.js';
 import { SECTORS } from '../data/sectors.js';
 import { isPlayerWanted, heatLevelFor } from '../systems/heat.js';
 import { LAW_DOCK_FINE_BASE_CR, LAW_DOCK_FINE_PER_LEVEL_CR } from '../data/lawDeskTariff.js';
@@ -549,15 +549,18 @@ export function fineWarrantDetail(offer, state) {
   const credits = Math.max(0, Math.round(Number(state && state.player && state.player.credits) || 0));
   const short = amount > credits;
   const heat = state && state.player ? state.player.heat : 0;
-  const clock = (typeof heat === 'number' && isPlayerWanted({ player: { heat } }))
+  const clearance = (typeof heat === 'number' && isPlayerWanted({ player: { heat } }))
     ? wantedClearClause(heat, state)
     : '';
+  // This card stays up across launch. The live wanted HUD owns the
+  // transition, so don't leave a future undocking instruction in flight.
+  const clock = clearance === WANTED_DOCKED_CLAUSE ? ' · hunters wait outside the berth' : clearance;
   const explanation = fineWhyClause(state, offer);
   const why = explanation ? `${clock ? '. ' : ' '}${explanation}` : '';
   if (offer && offer.status === 'working') {
-    return `The shift is running against the bill — stay on the lane while it accrues, or wire the ${amount.toLocaleString('en-US')} cr and walk.${clock}${why}`;
+    return `The shift is running against the bill. Stay in lane or wire ${amount.toLocaleString('en-US')} cr.${clock}${why}`;
   }
-  return `The warrant rides your transponder. Wire the ${amount.toLocaleString('en-US')} cr, work the desk's shift, or carry the warrant — the next lawful berth will ask again.${short ? ` You hold ${credits.toLocaleString('en-US')} cr.` : ''}${clock}${why}`;
+  return `Wire the ${amount.toLocaleString('en-US')} cr or work it off. Unpaid warrants follow you.${short ? ` You hold ${credits.toLocaleString('en-US')} cr.` : ''}${clock}${why}`;
 }
 
 /**
