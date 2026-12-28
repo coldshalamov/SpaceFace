@@ -179,6 +179,18 @@ export function presentationAllowsTargetLock(entity, state) {
   if (!state || !state.render || !state.render.scene) return true;
   if (entity.type !== 'ship') return true;
   const admission = entity.presentationAdmission;
+  // The overview keeps structural contacts. During a combat packet lease
+  // the renderer publishes the hull on the actor, leaving its mirror pending.
+  // Never copy that verdict across a handback or a reused entity slot.
+  if (admission === PRESENTATION_ADMISSION.pending) {
+    const view = state.render.combatActors;
+    const gen = entity.occupantGeneration;
+    if (view?.active !== true || !Number.isSafeInteger(gen)
+        || !view.owns?.(entity.id, gen)) return false;
+    const actor = view.entities?.get(entity.id);
+    return actor?.type === 'ship' && actor.alive !== false && actor.id === entity.id
+      && actor.occupantGeneration === gen && actor.presentationAdmission === PRESENTATION_ADMISSION.ready;
+  }
   if (admission == null) return true;
   if (admission === PRESENTATION_ADMISSION.unavailable) {
     return entity.presentationFallbackVisible === true;

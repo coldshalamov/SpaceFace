@@ -14,6 +14,26 @@ import {
   setPresentationAdmission,
 } from '../src/core/presentationAdmission.js';
 
+test('a structural contact follows the authored combat actor of the same live generation only', () => {
+  const contact = { id: 352, occupantGeneration: 353, type: 'ship', alive: true, data: {}, presentationAdmission: 'pending' };
+  const actor = { ...contact, presentationAdmission: 'ready' };
+  const view = { active: true, entities: new Map([[352, actor]]), owns: (id, gen) => id === 352 && gen === 353 };
+  const state = { render: { scene: {}, combatActors: view }, entities: new Map([[352, contact]]) };
+  assert.equal(presentationAllowsTargetLock(contact, state), true);
+  assert.equal(contact.presentationAdmission, 'pending');
+  for (const patch of [{ occupantGeneration: 354 }, { alive: false }, { type: 'rock' },
+    { presentationAdmission: 'pending' }, { presentationAdmission: undefined }]) {
+    view.entities.set(352, { ...actor, ...patch });
+    assert.equal(presentationAllowsTargetLock(contact, state), false);
+  }
+  view.entities.set(352, actor);
+  view.active = false;
+  assert.equal(presentationAllowsTargetLock(contact, state), false);
+  view.active = true;
+  view.owns = () => false;
+  assert.equal(presentationAllowsTargetLock(contact, state), false);
+});
+
 test('browser-facing authored entities cannot act before their exact identity is admitted', () => {
   const ship = initializePresentationAdmission({ type: 'ship', alive: true, data: {} });
   const browserState = { render: { scene: {} } };
