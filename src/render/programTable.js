@@ -880,13 +880,49 @@ const physicalLighting = `
 const physicalEnvironment = ShaderChunk.lights_fragment_maps
   .replace('clearcoatRadiance +=', 'if ( clearcoat > 0.0 ) clearcoatRadiance +=');
 
+// A rough fragment reads two neighbouring tiles in Three's prefiltered
+// reflection atlas. Both have the same cube face and local coordinates.
+// Keep Three's roughness curve, mip blend, border and axis tie breaks.
+const reflectionAddress = /* glsl */`
+  vec3 a = abs(sampleDir);
+  bool isX = a.x > a.z && a.x > a.y;
+  bool isZ = a.z >= a.x && a.z > a.y;
+  float major = isX ? sampleDir.x : isZ ? sampleDir.z : sampleDir.y;
+  vec2 corners = isX ? sampleDir.zy : isZ ? vec2(-sampleDir.x, sampleDir.y) : -sampleDir.xz;
+  if (major <= 0.0) corners *= (isX || isZ ? vec2(-1.0, 1.0) : vec2(1.0, -1.0));
+  vec4 faceUv = vec4(0.5 * (corners / abs(major) + 1.0),
+    isX ? 0.0 : isZ ? 2.0 : 1.0, major > 0.0 ? 0.0 : 1.0);
+`;
+
+// The filtering levels are packed side by side on the same texture level.
+// The original zero-gradient lookup likewise samples only that level.
+const reflectionTile = /* glsl */`
+  vec3 bilinearCubeUV( sampler2D envMap, vec4 faceUv, float mipInt ) {
+    float size = exp2(max(cubeUV_minMipLevel, mipInt));
+    highp vec2 uv = faceUv.xy * (size - 2.0) + 1.0;
+    uv += faceUv.zw * size;
+    uv.x += max(cubeUV_minMipLevel - mipInt, 0.0) * 3.0 * cubeUV_minTileSize;
+    uv.y += 4.0 * (exp2(CUBEUV_MAX_MIP) - size);
+    return textureLod(envMap, uv * vec2(CUBEUV_TEXEL_WIDTH, CUBEUV_TEXEL_HEIGHT), 0.0).rgb;
+  }
+`;
+
+const rockReflection = ShaderChunk.cube_uv_reflection_fragment
+  .replace(/float getFace\([\s\S]*?(?=#define cubeUV_r0)/, reflectionTile)
+  .replace('vec3 color0 = bilinearCubeUV', reflectionAddress + 'vec3 color0 = bilinearCubeUV')
+  .replaceAll('bilinearCubeUV( envMap, sampleDir,', 'bilinearCubeUV( envMap, faceUv,');
+
 function expandFragment(p, block, physical, geology) {
   p.fragmentShader = specializeFlightLights(p.fragmentShader);
+  const projectedRock = p.flightSurface === 'triplanar' || p.flightSurface === 'triplanar-instance';
+  if (physical && (geology || projectedRock)) {
+    p.fragmentShader = p.fragmentShader.replace('#include <cube_uv_reflection_fragment>', rockReflection);
+  }
   if (p.flightNormals) {
     // A decoded stone replaces the entire UV normal with its projection.
     // Skip the discarded tangent frame and texture read together. Both flags
     // are uniforms, so derivatives stay valid on the maps-off fallback.
-    const useUvNormal = physical && (p.flightSurface === 'triplanar' || p.flightSurface === 'triplanar-instance')
+    const useUvNormal = physical && projectedRock
       ? 'sfFlightDetail.y > 0.5 && sfTpOn <= 0.5' : 'sfFlightDetail.y > 0.5';
     p.fragmentShader = p.fragmentShader
       .replace('#include <normalmap_pars_fragment>',

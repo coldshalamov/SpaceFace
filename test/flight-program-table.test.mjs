@@ -160,6 +160,11 @@ test('multi-draw links each paired crowd finish once while keeping both live inp
       if (profile.multiDraw) {
         assert.match(vertex, /sfCrowdMatrix = getBatchingMatrix\(float\(body\)\)/);
         assert.match(vertex, /sfCrowdMatrix = instanceMatrix/);
+        // ANGLE's D3D translator warned on two early returns even though
+        // the inline and texture paths both assigned their result.
+        assert.doesNotMatch(vertex, /if \( sfBatchInline \) return/);
+        assert.match(vertex, /pose = sfBatchPose\[int\(i\)\];[\s\S]*?pose = mat4\( v1, v2, v3, v4 \);[\s\S]*?return pose;/);
+        assert.match(vertex, /id = float\( sfBatchIds\[i\] \);[\s\S]*?id = float\( texelFetch\( batchingIdTexture,[\s\S]*?return id;/);
         assert.ok(readSamplers(vertex).includes('batchingFinishTexture'));
       } else {
         assert.doesNotMatch(vertex, /sfCrowdMatrix/);
@@ -184,6 +189,20 @@ test('a loose mineral and both crowd layouts use one desktop program, with the m
       assert.match(vertex, /vBodyPaint = sfBodyPaint/);
       assert.match(vertex, /vBodyPaint = texelFetch/);
     }
+  }
+});
+
+test('rock reflections address the same cube face at both packed roughness levels', () => {
+  const rows = flightProgramFactory.declaredPrograms()
+    .filter(p => p.surface === 'illustrated' || p.surface?.startsWith('triplanar'));
+  assert.ok(rows.some(p => p.surface === 'illustrated') && rows.some(p => p.surface === 'triplanar-instance'));
+  for (const { fragmentShader: source } of rows) {
+    assert.equal(source.match(/vec4 faceUv =/g)?.length, 1);
+    assert.match(source, /bilinearCubeUV\( envMap, faceUv, mipInt \)/);
+    assert.match(source, /bilinearCubeUV\( envMap, faceUv, mipInt \+ 1.0 \)/);
+    assert.match(source, /mix\( color0, color1, mipF \)/);
+    const curve = THREE.ShaderChunk.cube_uv_reflection_fragment.split('float roughnessToMip')[1].split('vec4 textureCubeUV')[0];
+    assert.ok(source.includes(curve));
   }
 });
 
