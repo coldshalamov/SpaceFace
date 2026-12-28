@@ -1211,6 +1211,31 @@ export const survivorPod = {
       const entity = state.entities && state.entities.get
         ? state.entities.get(Number(id) === Number(id) ? Number(id) : id) || state.entities.get(id)
         : null;
+      // A resolved pod can die before its refused retirement lands: the live-only scan above
+      // never sees the body again, so drain it here off its terminal stamp instead of
+      // dropping tracking over a still-registered corpse.
+      const stamp = entity && entity.data ? entity.data.survivorPodCausal : null;
+      if (entity && entity.alive === false && stamp && stamp.resolved
+        && entity.type === 'payload'
+        && entity.data.payloadType === CAUSAL_SURVIVOR_PAYLOAD_TYPE
+        && !entity.data.playerWreck
+        && typeof stamp.memoryId === 'string' && stamp.memoryId
+        && stamp.memoryId === rec.memoryId) {
+        const entityGeneration = occupantGenerationOf(entity);
+        const generations = [rec.occupantGeneration, rec.generation, stamp.occupantGeneration, stamp.generation]
+          .filter((value) => value != null);
+        if (entityGeneration == null || generations.every((value) => value === entityGeneration)) {
+          const removed = disposeEntity(state, this._bus, entity, `survivor_pod_${stamp.phase}`, this.helpers);
+          if (!removed && own.causal.byEntityId[id] === rec
+            && state.entities && state.entities.get && state.entities.get(entity.id) === entity
+            && entity.data && entity.data.survivorPodCausal === stamp) {
+            // Removal refused: keep tracking so the next tick retries the drain.
+          } else if (own.causal.byEntityId[id] === rec) {
+            delete own.causal.byEntityId[id];
+          }
+          continue;
+        }
+      }
       if (!entity || entity.alive === false || !isCausalSurvivorPod(entity) || isPlayerWreckPod(entity)) {
         delete own.causal.byEntityId[id];
         continue;

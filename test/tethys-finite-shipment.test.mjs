@@ -10,6 +10,7 @@ import { save } from '../src/save/saveSystem.js';
 import { cargo } from '../src/systems/cargo.js';
 import { npcJobsRuntime } from '../src/systems/npcJobsRuntime.js';
 import { SECTORS } from '../src/data/sectors.js';
+import { campaignStore } from './helpers/campaignStore.mjs';
 
 const SLOT='tethys_quiet_runner';
 function fixture(pos={x:0,z:0}) {
@@ -201,7 +202,7 @@ test('finite Tethys: rendezvous refuses a new job without stranding either origi
 });
 
 
-test('finite Tethys: public Save envelope API restores original shipment and authored chain',async()=>{
+test('finite Tethys: public Save envelope API restores original shipment and authored chain',async(t)=>{
   for(const phase of ['before','partial','afterPickup','empty']) {
   const sim=createSimulation({seed:4242,systems:[world,cargo,npcJobsRuntime,traffic,save]});
   const {state,bus}=sim;state.mode='flight';state.world.currentSectorId=SECTOR;
@@ -227,9 +228,9 @@ test('finite Tethys: public Save envelope API restores original shipment and aut
   const errors=[];bus.on('save:error',p=>errors.push(p));
   let loaded;
   if(phase==='partial'){
-    const priorStorage=globalThis.localStorage, ram=new Map([['sf.save.quick',raw]]);
-    globalThis.localStorage={get length(){return ram.size;},key:i=>[...ram.keys()][i]??null,getItem:k=>ram.get(k)??null,setItem:(k,v)=>ram.set(k,String(v)),removeItem:k=>ram.delete(k)};
-    try{loaded=saver.load('quick');}finally{if(priorStorage)globalThis.localStorage=priorStorage;else delete globalThis.localStorage;}
+    saver.helpers.saveFileStore = (await campaignStore(t)).store;
+    assert.equal(await saver.saveAsync('quick'), true, JSON.stringify(errors));
+    loaded = await saver.load('quick');
   }else loaded=await saver.loadEnvelopeFromString(raw,'tethys-native');
   assert.equal(loaded,true,JSON.stringify(errors));
   const restored=owner._tethysShipmentActor();assert.ok(restored,'Continue rebinds original pair');
