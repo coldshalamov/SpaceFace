@@ -6,7 +6,8 @@ import { bodyDamageTier } from '../vfx/bodyHitRead.js';
 
 // The broad planes are recognition marks at 30 px. In chase the deep leading
 // faces and canted ends carry the same colours. Sections run out from the hull
-// [span, trailing X, leading X, crown Y] in thousandths of a hull radius.
+// [span, trailing X, leading X, crown Y, optional heel rake] in thousandths
+// of a hull radius. Rake cuts the top (+) or bottom (-) of the rear face.
 const COAL = 0x20252b, IRON = 0x566170, STEEL = 0xb7bbb3, BONE = 0xffedd2;
 const VERMILION = 0xff4724, CHERRY = 0xdd1633, RUST = 0x882825, GOLD = 0xffb521;
 
@@ -91,40 +92,47 @@ const tools = {
   // Leave the lamp aft of the split warhead, even as the arming shoe slides.
   detonator_dart: {
     stroke: [108, 32, 0], depth: 214,
-    ribs: [[38, 203, 676, 148], [109, 168, 739, 188], [275, 132, 655, 210],
-      [353, 137, 608, 190], [460, 169, 513, 144], [495, 244, 427, 93]],
+    ribs: [[38, 203, 676, 148], [109, 168, 739, 188, 41], [275, 132, 655, 210, 64],
+      [353, 137, 608, 190, 28], [460, 169, 513, 144, 15], [495, 244, 427, 93]],
     paint: [COAL, VERMILION, COAL, BONE, RUST],
+    aft: [COAL, VERMILION, COAL, BONE, RUST],
   },
   // The ace presents one long scythe, with a short counterweight on
   // the opposite side. It banks further into the existing pass animation.
   corsair_raider: {
     stroke: [91, 14, 0.14], depth: 114,
-    ribs: [[95, -381, 180, 115], [236, -322, 155, 132], [370, -240, 173, 137],
-      [462, -150, 225, 125], [608, 61, 380, 115], [694, 278, 533, 152]],
-    short: [[95, -381, 180, 115], [236, -322, 155, 132], [300, -336, 78, 150],
-      [344, -360, 22, 164], [406, -407, -119, 191], [435, -411, -283, 214]],
+    ribs: [[95, -381, 180, 115], [236, -322, 155, 132, 19], [370, -240, 173, 137, 33],
+      [462, -150, 225, 125, 33], [608, 61, 380, 115, 18], [694, 278, 533, 152]],
+    short: [[95, -381, 180, 115], [236, -322, 155, 132, 19], [300, -336, 78, 150, 22],
+      [344, -360, 22, 164, 12], [406, -407, -119, 191, -19], [435, -411, -283, 214, -32]],
     paint: [COAL, CHERRY, BONE, CHERRY, CHERRY],
+    aft: [COAL, CHERRY, BONE, CHERRY, RUST],
   },
   // Parallel, long-stroke induction rails either side of the muzzle.
   lancer_sniper: {
     stroke: [211, 9, 0], depth: 104,
-    ribs: [[56, -450, 691, 127], [98, -490, 706, 154], [164, -462, 707, 162],
-      [191, -428, 654, 152], [243, -394, 250, 119], [262, -318, 184, 93]],
+    ribs: [[56, -450, 691, 127], [98, -490, 706, 154, 26], [164, -490, 707, 162, 26],
+      [191, -428, 654, 152], [243, -394, 250, 119, -21], [262, -318, 184, 93]],
     paint: [VERMILION, 0xdfffe9, COAL, STEEL, VERMILION],
+    // Two pale ceramic rail ends, isolated from the steel cradle.
+    aft: [VERMILION, 0xdfffe9, COAL, IRON, VERMILION],
   },
   // Square shields with replaceable corners, shoved forward to ram.
   bruiser_brawler: {
     stroke: [119, 4, 0], depth: 258,
-    ribs: [[76, 281, 713, 181], [179, 211, 762, 251], [355, 173, 762, 267],
-      [401, 160, 743, 244], [555, 161, 739, 219], [593, 199, 696, 179]],
+    ribs: [[76, 281, 713, 181], [179, 211, 762, 251, 66], [355, 173, 762, 267, 66],
+      [401, 225, 743, 244, -28], [555, 161, 739, 219, -28], [593, 199, 696, 179]],
     paint: [IRON, 0xab2429, COAL, CHERRY, STEEL],
+    // The return on the replaceable outer shoe folds under the red ram.
+    aft: [IRON, 0xab2429, COAL, CHERRY, STEEL],
   },
   // Rubber-faced jaws around the load, closing the gap to the wreck.
   load_tug: {
     stroke: [130, -15, 0], depth: 178,
-    ribs: [[117, 121, 487, 195], [229, 67, 534, 173], [315, 109, 752, 157],
-      [372, 229, 778, 156], [448, 432, 771, 159], [492, 458, 732, 134]],
+    ribs: [[117, 121, 487, 195], [229, 67, 534, 173, 42], [315, 109, 752, 157, 42],
+      [372, 229, 778, 156], [448, 432, 771, 159, -32], [492, 458, 732, 134, -32]],
     paint: [IRON, GOLD, COAL, 0xffd971, COAL],
+    aft: [COAL, GOLD, COAL, 0xffd971, COAL],
   },
   // A broad pack leader with mismatched salvage outriggers. The recovery
   // vanes rake down aft and kick sideways as it rocks into its pass.
@@ -143,11 +151,11 @@ const stock = new Map();
 // The lip is bright on top and deep enough to catch the light head-on.
 // Each side gets a closed cut at the break. Taking a corner off exposes
 // the dark backing instead of leaving a hole through to the sky.
-function section([span, aft, fore, y], side, depth) {
+function section([span, aft, fore, y, rake = 0], side, depth) {
   const z = side * span;
   const bevel = Math.min((fore - aft) * .22, depth * .32);
-  return [[aft, y - bevel, z], [fore - bevel, y, z], [fore, y - bevel, z],
-    [fore, y - depth, z], [aft, y - depth, z]];
+  return [[aft + Math.max(0, rake), y - bevel, z], [fore - bevel, y, z], [fore, y - bevel, z],
+    [fore, y - depth, z], [aft + Math.max(0, -rake), y - depth, z]];
 }
 
 function makeCarriage(tool) {
@@ -167,12 +175,9 @@ function makeCarriage(tool) {
       face([a[1], b[1], b[2], a[2]], color === COAL ? IRON : BONE, .89);
       face([a[2], b[2], b[3], a[3]], color, 1, [1.2, 1, .46, .43]);
       face([a[3], b[3], b[4], a[4]], color, .39);
-      const stern = [a[4], b[4], b[0], a[0]];
-      if (tool.aft) {
-        // Shade the underside and keep the replacement enamel below white.
-        const patch = side < 0 && tool.portPatch === i;
-        face(stern, patch ? BONE : tool.aft[i], patch ? .56 : 1, [.26, .4, 1.09, .91]);
-      } else face(stern, IRON, .65);
+      // Shade the underside and keep the replacement enamel below white.
+      const patch = side < 0 && tool.portPatch === i;
+      face([a[4], b[4], b[0], a[0]], patch ? BONE : tool.aft[i], patch ? .56 : 1, [.26, .4, 1.09, .91]);
       a = b;
     }
     face(a.reverse(), seal);

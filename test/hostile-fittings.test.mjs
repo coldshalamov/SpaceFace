@@ -169,3 +169,33 @@ test('the Wasp keeps two yellow bars per wing astern and the Reaver sheds a sing
   reaver.root.userData.updateDamageState({ ...reaver.entity, hull: 50, hullMax: 100 }, 2);
   assert.equal(aft(reaver, -1, bone), 0);
 });
+
+test('the inner attack plates keep their colour on both raked heels through windup and damage', () => {
+  const ray = new THREE.Raycaster();
+  // Probe the rear land below the bevel, in thousandths of the hull radius.
+  // Looking only at the top paint missed the old all-grey returns.
+  for (const [id, span, y, paint] of [
+    ['load_tug', 275, 45, 0xffb521],
+    ['bruiser_brawler', 267, 90, 0xab2429],
+    ['lancer_sniper', 131, 88, 0xdfffe9],
+    ['corsair_raider', 267, 60, 0xdd1633],
+    ['detonator_dart', 190, 60, 0xff4724],
+  ]) {
+    const { root, carriage } = assemble(id);
+    const hue = new THREE.Vector3(...new THREE.Color(paint).toArray()).normalize();
+    for (const [stroke, hull] of [[0, 100], [1, 50], [1, 7]]) {
+      root.userData.hull.userData.setAttackStroke(stroke);
+      root.userData.updateDamageState({ hull, hullMax: 100 }, 1);
+      carriage.updateWorldMatrix(true, false);
+      for (const side of [-1, 1]) {
+        const label = `${id} at ${hull}% hull on side ${side}`;
+        ray.ray.origin.set(-1100, y, side * span).applyMatrix4(carriage.matrixWorld);
+        ray.ray.direction.set(1, 0, 0).transformDirection(carriage.matrixWorld);
+        const [hit] = ray.intersectObject(carriage, false);
+        assert.ok(hit?.face.normal.x < 0 && hit.face.normal.y > .1, label);
+        const color = new THREE.Vector3().fromBufferAttribute(carriage.geometry.attributes.color, hit.face.a);
+        assert.ok(color.normalize().dot(hue) > .99999, label);
+      }
+    }
+  }
+});
