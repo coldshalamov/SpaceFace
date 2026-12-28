@@ -3,34 +3,13 @@
 import { PLAYER_RETRO_VOLUME_RECIPE } from '../thruster/recipes/plasmaStreamRecipe.js';
 import { PlayerRetroJets, applyPlayerRetroVolume } from '../thruster/systems/playerRetroVolume.js';
 import { BODY_SOCKET_ROLES } from '../thruster/bodySockets.js';
-import { clamp, finite, positive } from '../../core/math.js';
+import { positive } from '../../core/math.js';
+import { sideJetDemand } from '../../presentation/jetDemand.js';
+export { sideJetDemand };
 
-const HELD = 0.62;          // drive while the key is down and the ship is already at strafe speed
-const CARVE = 0.45;         // share shown for the side push of a banked turn, which nobody asked for by hand
-const FLOOR = 0.1;          // below this it is trim, and the puffs have it
 const LENGTH = 0.92;        // leave the main torch dominant in a turn
 const PORT = Object.freeze([BODY_SOCKET_ROLES.RCS_BOW_PORT, BODY_SOCKET_ROLES.RCS_STERN_PORT]);
 const STARBOARD = Object.freeze([BODY_SOCKET_ROLES.RCS_BOW_STARBOARD, BODY_SOCKET_ROLES.RCS_STERN_STARBOARD]);
-
-/** Signed side-jet drive, positive when the hull is pushed to starboard. 0 leaves the flank dark. */
-export function sideJetDemand(actuators, strafeScale, moveX) {
-  if (!actuators || actuators.disabled || actuators.limitReason === 'drive-unavailable') return 0;
-  const push = clamp(finite(actuators.lateral) / positive(strafeScale, 18), -1.2, 1.2);
-  // A pose-coupled command supersedes page input, which may be several steps newer.
-  // A governor that eliminated the side force must not invent a second burn.
-  if (actuators.manual) {
-    const assisted = actuators.assist?.lateral * push > 0 || actuators.pilotBrake;
-    const drive = actuators.manual.lateral * push > 0 || assisted ? push : push * CARVE;
-    return Math.abs(drive) > FLOOR ? drive : 0;
-  }
-  const held = clamp(finite(moveX), -1, 1);
-  if (Math.abs(held) < 0.1) {
-    // Letting go: the assist brakes the drift with the other flank at full voice. A carve is quieter.
-    const drift = push * (finite(actuators.assist?.lateral) * push > 0 ? 1 : CARVE);
-    return Math.abs(drift) > FLOOR ? drift : 0;
-  }
-  return push * held > 0 ? Math.sign(held) * Math.max(Math.abs(push), HELD * Math.abs(held)) : held * HELD;
-}
 
 export function createSideJets(THREE, scene) {
   const jets = new PlayerRetroJets(THREE, { name: 'sf-side-jets', recipe: PLAYER_RETRO_VOLUME_RECIPE });

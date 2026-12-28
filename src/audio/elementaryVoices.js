@@ -14,6 +14,7 @@ import { HAUL } from '../data/haul.js';
 import { ENGINE_FAMILY_AUDIO, hullEngineVoice } from '../data/hullEngineNotes.js';
 import { DISC_BLACKOUT_S } from '../data/saucer.js';
 import { THROTTLE_WINDOWS } from '../presentation/throttleAnswer.js';
+import { sideJetPressure } from '../presentation/jetDemand.js';
 import {
   MASSLINE_HUM_BASE_HZ,
   MASSLINE_HUM_STRAIN_HZ,
@@ -166,6 +167,8 @@ export function combineWeaponDuck(sidechain, priority) {
  * copying the flight frame. A held stick or strafe still counts at zero force.
  */
 export function readPublishedThrottle(source = {}, player) {
+  const command = player?._nozzleControl;
+  if (command?.disabled || command?.arrest) return 0;
   const frame = player?._flightFrame ?? source.frame;
   const published = player?.presentationThrottle ?? source.presentationThrottle;
   let physics = 0;
@@ -173,7 +176,7 @@ export function readPublishedThrottle(source = {}, player) {
   else if (Number.isFinite(frame?.commandedThrottle)) physics = frame.commandedThrottle;
   else if (Number.isFinite(published)) physics = published;
   const pilot = Number.isFinite(source.moveZ) && source.moveZ > 0 ? source.moveZ : 0;
-  const strafe = Number.isFinite(source.moveX) ? Math.abs(source.moveX) : 0;
+  const strafe = command ? sideJetPressure(command) : Number.isFinite(source.moveX) ? Math.abs(source.moveX) : 0;
   return clamp(Math.max(0, physics, pilot, strafe), 0, 1);
 }
 

@@ -46,7 +46,7 @@
 // it never emits a jet for it — RCS is a smaller, colder vocabulary than the main plume.
 
 import { finite, positive } from '../core/math.js';
-import { COAST_HELM_YAW_MULT } from '../core/flight/propulsionKernel.js';
+export { resolveActuatorScale } from '../presentation/jetDemand.js';
 
 /** Ship-local axes for a heading. `f` is the nose, `r` is starboard. Matches localAxes(). */
 export function shipAxes(rot) {
@@ -75,53 +75,6 @@ const CHANNELS_YAW_CCW = Object.freeze(['yawCcw']);
 const CHANNELS_TRANSLATION_YAW_CW = Object.freeze(['translation', 'yawCw']);
 const CHANNELS_TRANSLATION_YAW_CCW = Object.freeze(['translation', 'yawCcw']);
 const CHANNELS_REVERSE = Object.freeze(['reverse']);
-
-/**
- * Per-family denominators that turn raw accelerations into 0..1 authority fractions.
- *
- * The family branching mirrors `estimateBrakingSolution` (flightTelemetry.js:83-102) because the
- * catalogue genuinely stores different fields per family: reaction/torch carry
- * main/reverse/strafeAccel, pulse-plate carries rcs*Accel, gravimetric carries a single maxAccel,
- * and the sail carries none of them. Falling back to a shared default rather than to zero matters:
- * a zero denominator would make the sail's jets either invisible or permanently saturated.
- */
-export function resolveActuatorScale(profile) {
-  const p = profile || {};
-  const family = String(p.family || 'reaction');
-  let main;
-  let reverse;
-  let strafe;
-  if (family === 'gravimetric') {
-    const cap = positive(p.maxAccel, positive(p.maxBrakeAccel, 60));
-    main = cap; reverse = cap; strafe = cap;
-  } else if (family === 'pulse_plate') {
-    main = positive(p.rcsForwardAccel, 10);
-    reverse = positive(p.rcsReverseAccel, 8);
-    strafe = positive(p.rcsStrafeAccel, 6);
-  } else {
-    main = positive(p.mainAccel, 40);
-    reverse = positive(p.reverseAccel, main * 0.55);
-    strafe = positive(p.strafeAccel, main * 0.45);
-  }
-  return { main, reverse, strafe, yaw: yawAuthority(p) };
-}
-
-/**
- * Peak yaw authority the kernel can actually command, which is NOT `yawAccel`.
- *
- * Measured against the shipped kernel rather than assumed: the yaw controller is bang-bang, so a
- * turn command saturates its own axis at any stick deflection. Normalising by `yawAccel` alone
- * therefore pinned every yaw jet at intensity 1 and threw away the one distinction that is real —
- * ARRESTING a spin costs more torque than entering one (`yawBrake`, and both are scaled by the
- * coast-helm bonus). Normalising by the true ceiling makes swinging into a turn read at roughly
- * 0.6 and snapping out of it read at 1.0, which is honest continuous data rather than a blink.
- * `drive_reaction_m`: max(8.8, 14) * 1.2 = 16.8, exactly the peak the kernel emits.
- */
-function yawAuthority(p) {
-  const accel = positive(p.yawAccel, 8);
-  const brake = positive(p.yawBrake, accel * 1.4);
-  return Math.max(accel, brake) * COAST_HELM_YAW_MULT;
-}
 
 /**
  * Resolve the actuator block into concrete jet firings in WORLD space.

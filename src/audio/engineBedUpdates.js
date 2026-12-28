@@ -7,6 +7,8 @@ import { captionRefusal } from './combatVerbCues.js';
 import { playerEngineThrottle } from './elementaryVoices.js';
 import { getNoiseBuffer } from './synth.js';
 import { stepCueGain, CUE_GAIN } from '../presentation/throttleAnswer.js';
+import { sideJetPressure } from '../presentation/jetDemand.js';
+import { SAUCER_ID } from '../data/saucer.js';
 import { fuelReserveWarning, FUEL_LOW_FRACTION } from '../ui/fuelReserveWarning.js';
 
 export const engineBedUpdates = {
@@ -253,14 +255,16 @@ export const engineBedUpdates = {
     }
   },
 
-  /** Side jets: a held slide hisses for as long as it is held, with one short bite as they open. */
+  /** Share the pressure and release of the visible flank. A drift catch has no key press. */
   _updateSideJets() {
     const { rt, state } = this;
     if (!rt || !rt.loops) return;
     const player = state?.entities?.get?.(state.playerId);
     const flying = state?.mode === 'flight' && !rt._paused && !rt._docked
       && !!player && player.alive !== false && !player.flags?.docked;
-    const push = flying ? Math.min(1, Math.abs(Number(state.input?.moveX) || 0)) : 0;
+    const command = player?._nozzleControl;
+    const push = !flying || player.data?.defId === SAUCER_ID ? 0
+      : command ? sideJetPressure(command) : Math.min(1, Math.abs(Number(state.input?.moveX) || 0));
     let voice = rt.loops.sideJets;
     if (push < 0.1) {
       if (voice) {
@@ -275,7 +279,7 @@ export const engineBedUpdates = {
       voice.role = 'engineLoop';
       voice.busName = 'engine';
       rt.loops.sideJets = voice;
-      this.play('sfx_brake_bite', { gain: 0.3 });
+      if (!command || (command.manual?.lateral && !command.pilotBrake)) this.play('sfx_brake_bite', { gain: 0.3 });
     }
     if (voice.gain && voice.gain.gain) this._setParam(voice.gain.gain, 0.05 + 0.1 * push, rt.ctx.currentTime, 0.04);
   },
@@ -289,7 +293,9 @@ export const engineBedUpdates = {
     const player = this.state.entities.get(this.state.playerId);
     const speed = player && player.vel ? Math.hypot(player.vel.x, player.vel.z) : 0;
     const actions = this.state.input && this.state.input.actions;
-    const braking = !!(actions && actions.brake) || !!(this.state.input && this.state.input.brake);
+    const command = player?._nozzleControl;
+    const braking = !command?.disabled && !command?.arrest && !player?.flags?.docked
+      && (command?.pilotBrake || !!actions?.brake || !!this.state.input?.brake);
     // U7: the brake's rising edge gets a one-shot bite — the bed below is the sustain, this is
     // the onset. Exactly one cue per press.
     if (braking && !rt._brakeWasHeld) {

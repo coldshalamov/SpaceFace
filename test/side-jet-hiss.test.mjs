@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { engineBedUpdates } from '../src/audio/engineBedUpdates.js';
+import { readPublishedThrottle } from '../src/audio/elementaryVoices.js';
 
 function host() {
   const log = [];
@@ -13,6 +14,32 @@ function host() {
     _endLoopVoice: () => log.push('end'),
     _setParam: (param, value) => { param.value = value; } };
 }
+
+test('a held key cannot hiss through a disabled drive, coast, or the Saucer field', () => {
+  const h = host();
+  h.state.input.moveX = 1;
+  const a = h.player._nozzleControl = { driveId: 'drive_reaction_m', lateral: 68, manual: { lateral: 68 }, disabled: true };
+  h._updateSideJets();
+  assert.equal(readPublishedThrottle(h.state.input, h.player), 0);
+  a.disabled = false;
+  a.lateral = 0;
+  h._updateSideJets();
+  assert.equal(readPublishedThrottle(h.state.input, h.player), 0);
+  a.lateral = 68;
+  h.player.data = { defId: 'ship_saucer' };
+  h._updateSideJets();
+  assert.deepEqual(h.log, []);
+  h.player.data.defId = 'ship_kestrel';
+  h.state.input.moveX = 0;
+  a.lateral = -8;
+  a.manual.lateral = 0;
+  a.assist = { lateral: -8 };
+  h._updateSideJets();
+  assert.deepEqual(h.log, ['start sfx_rcs_hiss'], 'real correction, no second manual bite');
+  a.lateral = 0;
+  h._updateSideJets();
+  assert.deepEqual(h.log, ['start sfx_rcs_hiss', 'end']);
+});
 
 test('a held slide hisses either way, follows how hard it is pushed, and stops with the key', () => {
   const h = host();
