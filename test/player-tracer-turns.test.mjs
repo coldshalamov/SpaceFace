@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { PlasmaStreamSystem } from '../src/render/thruster/systems/plasmaStream.js';
 import { PLAYER_PLASMA_STREAM_RECIPE } from '../src/render/thruster/recipes/plasmaStreamRecipe.js';
+import { plumeAchievedPicture } from '../src/render/vfx/effectsCause.js';
 import { resolveShipHullLengthWU } from '../src/render/thruster/thrusterAllocator.js';
 
 // Measure the retained path independently of inspect().visibleSpanWU, which
@@ -67,6 +68,14 @@ for (const hz of [15, 30, 60]) {
     assert.equal(stream._ribbons.mesh.visible, false, 'hot jet has stopped');
     for (const points of checkTurn(stream, bells, 3 * hull)) {
       assert.ok(points.every(p => p.drive === 0 && p.boost === 0), 'moving coast writes its own cold wake');
+    }
+    // Chase cruise at the speed governor holds a pilot command, but
+    // physically the main motor is doing no more work.
+    const governed = plumeAchievedPicture({ ...coast, throttle: .68, drive: .68 }, { main: 0 });
+    assert.equal(governed.picture, 'idle-bell');
+    for (let i = 0; i < hz * 2; i++) fly(governed);
+    for (const points of checkTurn(stream, bells, 3 * hull)) {
+      assert.ok(points.every(p => p.drive === 0), 'governed flight keeps the cool tracer without faking thrust');
     }
   });
 }

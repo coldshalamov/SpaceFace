@@ -507,8 +507,8 @@ export class PlasmaStreamSystem {
     // through the engine. Stop laying down cold samples below about one
     // radius per second. The old burn still retracts along its own path.
     const glideFloor = Math.max(6, Math.min(16, (owner?.radius || 14) * 0.9));
-    const drifting = !commanded && speed > glideFloor && !!sockets?.length && !owner?.flags?.docked;
-    if (!commanded && !drifting && !this._active && !this.sampler.hasLive && (!this.group.visible || this._pilotOnly)) {
+    const moving = speed > glideFloor && !!sockets?.length && !owner?.flags?.docked;
+    if (!commanded && !moving && !this._active && !this.sampler.hasLive && (!this.group.visible || this._pilotOnly)) {
       return { live: 0, pathPoints: 0, continuous: true };
     }
     this._pilotOnly = false;
@@ -608,6 +608,9 @@ export class PlasmaStreamSystem {
     // One authority for "is the drive actually firing". The recipe used to carry its own idleFloor of
     // 0.04, below the envelope's idle glow of 0.06, so a parked ship read as emitting forever.
     const emitting = activeDrive >= EMIT_FLOOR && this._env.target > EMIT_FLOOR;
+    // At cruise the governor can leave a tiny bell command (.02) below
+    // emission. The flight record follows motion even across that dead band.
+    const drifting = moving && !emitting;
     // The lamp is live while firing, or while the chamber is still cooling from a hotter state
     // than the spool (below 0.03 the lamp's shader energy is under 1% - nothing to see). A merely
     // idling spool (a tiny constant command) is not a lamp.
@@ -725,7 +728,7 @@ export class PlasmaStreamSystem {
     resolvePlumeShape(this._env, this._ribbonBase, this._ribbonShape);
     this._ribbonShape.emitting = emitting;
     this._ribbonShape.drifting = drifting;
-    this._ribbonShape.stopped = !commanded && !drifting;
+    this._ribbonShape.stopped = !emitting && !moving;
     // Reduced flash damps the hot-fold radiance of the ribbon sheets (and the recorded wake that
     // consumes the same shape). Silhouette, length, flow and opacity are untouched: the standard
     // forbids using alpha as a throttle channel.

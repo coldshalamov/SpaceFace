@@ -72,7 +72,7 @@ export function plumeAchievedPicture(driveInfo, actuators) {
       return out;
     }
     if (out.throttle > 0.2 || out.drive > 0.2) {
-      // Key is held, the actuator is not doing work: a bell, not a contrail.
+      // The actuator is idle. Keep bell heat low and let motion own the cold tracer.
       out.throttle = 0.02;
       out.drive = 0.02;
       out.speedDrive = 0;
