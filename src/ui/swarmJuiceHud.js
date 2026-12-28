@@ -1331,7 +1331,7 @@ body.sf-swarm-hud .sf-sj__col { top:max(calc(114px + var(--sf-safe-inset-top, 0p
 .sf-sj__title[data-kind="boss"] .sf-sj__titlekicker { color:var(--sf-ep-lamp); }
 .sf-sj__titleline { margin-top:1.2vh; font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-size:clamp(14px, 2.6vh, 32px); line-height:1.15; text-transform:none; }
-html:not([data-sf-mobile-flight="1"]) #hud:has(.orr-visor__caption:not([hidden])) .sf-sj__title[data-kind="boss"] { bottom:max(24%, 360px); }
+html:not([data-sf-mobile-flight="1"]) #hud[data-power-caption][data-power-caption] .sf-sj__title[data-kind="boss"] { bottom:max(24%, 360px); }
 /* A phone keeps its thumbs and its ship: both cards ride the top. */
 html[data-sf-mobile-flight="1"] .sf-sj__title { top:calc(8px + var(--sf-safe-inset-top, 0px)); bottom:auto; max-width:64vw; }
 html.sf-high-contrast .sf-sj__title, html.sf-high-contrast .sf-sj__title .sf-sj__titlekicker { color:#000; }

@@ -179,13 +179,13 @@ ${FLIGHT} #sf-touch-overlay.is-strained .mf-tether { outline:3px double #ffbd38;
      .sf-leftcontext each sit in their own layer below the deck; while the sheet is open they
      yield that layer so the one sheet token stacks above the deck's z token, and the sheet
      captures taps inside its own rect. Closed, every layer keeps its normal stacking order. */
-  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"]:has(#sf-objective-details:not([hidden])) #ui-root {
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"][data-mission-details]:not(#_) #ui-root {
     position:absolute!important; z-index:auto!important; contain:style!important;
   }
-  ${FLIGHT} #hud:has(.sf-mt-details:not([hidden])) {
+  ${FLIGHT}[data-mission-details][data-mission-details] #hud {
     z-index:auto!important; contain:style!important; opacity:1!important;
   }
-  ${FLIGHT} #hud:has(.sf-mt-details:not([hidden])) > .sf-leftcontext {
+  ${FLIGHT}[data-mission-details][data-mission-details] #hud > .sf-leftcontext {
     z-index:auto!important;
   }
   @media (orientation:portrait) {
@@ -207,7 +207,7 @@ ${FLIGHT} #sf-touch-overlay.is-strained .mf-tether { outline:3px double #ffbd38;
   /* MOBILE-DECK-4: while the objective details sheet is open it owns the top-left corner and the
      player's focus. The transient doctrine tells yield (still ticking, still readable when the
      sheet closes) instead of painting the FLYBY plate over the sheet and its Close button. */
-  ${FLIGHT} #hud:has(.sf-mt-details:not([hidden])) .sf-tells { visibility:hidden!important; }
+  ${FLIGHT}[data-mission-details][data-mission-details] #hud .sf-tells { visibility:hidden!important; }
   /* MOB-02: the DETAILS chip is gone from sight; it stretches invisible across the one-line
      tracker so a tap anywhere on the objective line (and the existing keyboard focus) keeps
      opening the same details sheet. */

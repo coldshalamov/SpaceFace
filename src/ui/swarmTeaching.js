@@ -667,11 +667,11 @@ const CARD_CSS = `
   #sf-teach-pin { background: Canvas; color: CanvasText; border-color: CanvasText; border-left-color: Highlight; box-shadow: none; text-shadow: none; }
   .sf-teach-pin__key { color: Highlight; border-color: Highlight; }
 }
-body:has([data-pilot-cards]) #sf-teach-pin { visibility: hidden; }
+body.sf-pilot-cards #sf-teach-pin { visibility: hidden; }
 html.sf-reduce-motion .sf-teach--out { transition: none; transform: none; }
 /* The between-round draft owns the reading moment: while a hand is open the lane yields — a
    sticky round card otherwise bleeds through the pick cards, and the player cannot read either. */
-body:has([data-pilot-cards]) #sf-teach-lane { visibility: hidden; }
+body.sf-pilot-cards #sf-teach-lane { visibility: hidden; }
 @media (forced-colors: active) {
   .sf-teach { background: Canvas; color: CanvasText; border-color: CanvasText; border-left-color: Highlight; box-shadow: none; text-shadow: none; }
 }

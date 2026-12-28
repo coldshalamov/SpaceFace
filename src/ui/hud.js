@@ -2531,11 +2531,11 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   missionTracker.append(mtDetailsButton, mtDetails);
   const setMissionDetails = (open, returnFocus = false) => {
     mtDetails.hidden = !open;
+    document.documentElement?.toggleAttribute?.('data-mission-details', !!open); // read by the phone sheets
     mtDetailsButton.setAttribute('aria-expanded', String(open));
     if (open) mtDetailsClose.focus?.();
     else if (returnFocus) mtDetailsButton.focus?.();
-    flightTextObstaclesStale = true;
-    alertLanePlacementStale = true;
+    flightTextObstaclesStale = alertLanePlacementStale = true;
     invalidateReceiptLane();
   };
   // Ctrl-drag belongs to the tracker, not its interactive disclosure or scroll surface.

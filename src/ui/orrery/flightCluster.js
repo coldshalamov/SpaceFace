@@ -226,6 +226,8 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
   function setPowerCaption(cap) {
     const nameStr = cap && typeof cap === 'object' ? String(cap.name || '') : '';
     const textStr = typeof cap === 'string' ? cap : (cap && typeof cap === 'object' ? String(cap.text || '') : '');
+    // Told to the HUD root: a #hud:has(...) rule would restyle the whole HUD at every pop-up in it.
+    if (captionEl.hidden !== !textStr) root.closest?.('#hud')?.toggleAttribute?.('data-power-caption', !!textStr);
     if (!textStr) {
       setHidden(captionEl, true);
       setText(captionNameEl, '');

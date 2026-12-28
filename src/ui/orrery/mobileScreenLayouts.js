@@ -1008,7 +1008,7 @@ export const MOBILE_SCREEN_CSS = `
   }
   /* The deck adds its "Touch controls" key once the game is up. On the title it takes the free corner beside the
      tag (the head keeps that room from the first frame), not a door. */
-  html:root body:has(#screens .of-title.orr-title--doors:not([aria-hidden="true"])) #sf-touch-overlay .mf-guide-open {
+  html:root body[data-k-screen="mainMenu"][data-k-screen="mainMenu"][data-k-screen="mainMenu"]:not(#_) #sf-touch-overlay .mf-guide-open {
     top:max(8px, env(safe-area-inset-top, 0px)) !important; bottom:auto !important;
     right:calc(max(14px, env(safe-area-inset-right, 0px)) + 52px) !important; width:116px !important; min-height:44px !important;
     padding:0 6px 0 8px !important; gap:6px !important; font-size:12px !important; line-height:1.15 !important;
