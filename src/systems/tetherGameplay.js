@@ -1806,7 +1806,8 @@ export const tetherGameplay = {
   _resetCadenceRuntime(state) {
     if (!state) return;
     state.masslineCadence = { version: 1, attachmentId: null, winch: createCadenceWinch(), phase: 'coast' };
-    this._cadenceLastPhase = null;
+    this._cadenceLastPhase = typeof this._cadencePrimePhase === 'string' ? this._cadencePrimePhase : null;
+    this._cadencePrimePhase = null;
   },
 
   _ensureCadenceRuntime(state, attachmentId) {
@@ -2093,7 +2094,8 @@ export const tetherGameplay = {
       // break in the new run). Drop it so _adoptExisting reads the canonical surviving line,
       // if any. _heldLoadId, _roundBoundaryCut and _lineArenaId are per-run state on the same terms.
       this._active = null;
-      this._lastStrainT = -Infinity;
+      this._lastStrainT = Number.isFinite(state?.player?.tether?.strainStampT) ? state.player.tether.strainStampT : -Infinity;
+      this._cadencePrimePhase = state?.player?.tether?.cadence?.phase;
       this._heldLoadId = null;
       this._roundBoundaryCut = false;
       // The room the run is in, not null: game:started comes after the loading screen has planned round one.
@@ -3048,6 +3050,7 @@ export const tetherGameplay = {
     // SFQ-B026 — the smoothed display read of real constraint load vs break threshold. A gone line
     // clears it with the rest of its mirror; consumers degrade to strain when the field is absent.
     t.tensionEstimate = t.active ? Math.min(2, Math.max(0, finite(this._tensionEstimate, 0))) : 0;
+    t.strainStampT = Number.isFinite(this._lastStrainT) ? this._lastStrainT : null;
     if (!t.active) this._tensionEstimate = 0;
     t.attachmentId = this._active ? this._active.attachmentId : null;
     // THROW-01: when this line began, for the grip-grace window (heldBodyGrip.js).

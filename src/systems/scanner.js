@@ -2724,6 +2724,13 @@ export const scanner = {
     };
     const signature = `${publicView.enabled}:${String(publicView.targetId)}:${publicView.kind}:${publicView.reason}:${publicView.label}:${publicView.heaveToAvailable}:${publicView.workStatus}`;
     this._contactHailAvailability = publicView;
+    if (this._contactHailPrimePending) {
+      // First publish after a load: adopt the restored signature silently so
+      // uninterrupted play and Continue emit the same availability edge.
+      this._contactHailPrimePending = false;
+      this._contactHailAvailabilitySignature = signature;
+      return false;
+    }
     if (signature === this._contactHailAvailabilitySignature) return false;
     this._contactHailAvailabilitySignature = signature;
     this.bus.emit('contactHail:availability', { ...publicView });
@@ -2743,6 +2750,7 @@ export const scanner = {
     this._clearContactHail(reason);
     this._contactHailAvailability = null;
     this._contactHailAvailabilitySignature = '';
+    this._contactHailPrimePending = reason === 'load';
     this._contactHailNextPollTick = 0;
     this._contactHailLastTargetId = undefined;
     if (this.bus && typeof this.bus.emit === 'function') {

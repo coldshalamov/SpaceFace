@@ -1238,14 +1238,14 @@
         "src/systems/fields.js": 4083,
         "src/systems/heistFacilities.js": 3930,
         "src/systems/lawSecurity.js": 9302,
-        "src/systems/mining.js": 4061,
+        "src/systems/mining.js": 4062,
         "src/systems/missionObjectiveOps.js": 3856,
         "src/systems/missionStoryOps.js": 3799,
         "src/systems/missions.js": 6698,
         "src/systems/npcJobsRuntime.js": 7470,
         "src/systems/onboarding.js": 4571,
         "src/systems/swarmBrood.js": 4741,
-        "src/systems/tetherGameplay.js": 4288,
+        "src/systems/tetherGameplay.js": 4291,
         "src/systems/traffic.js": 5114,
         "src/systems/weapons.js": 4619,
         "src/systems/world.js": 9325,
@@ -3371,5 +3371,5 @@
       }
     }
   },
-  "changeReason": "Save capture marks worldRecordIds invented by the serialize projection (carrying the pre-projection value) so restore re-aligns live field and record index with uninterrupted play; duplicate rows collapse on a restore-scoped carrier map."
+  "changeReason": "Restore-boundary primes: save-load emit caches (cargo mass, mining heat, hail signature, tether strain stamp and cadence phase) and the pl107 served-shift story flag so Continue emits match uninterrupted play."
 }

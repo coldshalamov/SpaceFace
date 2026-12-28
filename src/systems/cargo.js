@@ -885,12 +885,14 @@ export const cargo = {
       // The loader already recompute()s restored cargo before deriving ship stats, and every
       // hold touch re-packs lazily — only the persistent-story backfill needs this event.
       const locked = state.story && state.story.persistentCargo;
-      if (!Array.isArray(locked)) return;
-      for (const id of locked) {
+      if (Array.isArray(locked)) for (const id of locked) {
         if (typeof id !== 'string' || !PERSISTENT_FOOTPRINT.has(id) || floating.has(id)) continue;
         if (!(state.player && state.player.cargo && state.player.cargo.items
           && state.player.cargo.items[id] > 0)) addCargo(state, id, 1);
       }
+      // Restore-time cargo:changed must not read as a fresh mass change on the
+      // first post-load tick: uninterrupted play settles silently once restored.
+      binding.massDirty = false; this._massDirty = false;
     });
 
     // Ejected ore / dropped cargo / loose modules collected by the player ship → hold or inventory.

@@ -135,6 +135,7 @@ export function createPl107EmptySlot() {
       if (ent && ent.id != null) {
         this._bargeId = ent.id;
         this._bargeShift = Math.floor(now / t.shiftLengthS);
+        encounter.keep(this, 'plantsPl107Shift', this._bargeShift);
       }
     },
 
@@ -156,6 +157,17 @@ export function createPl107EmptySlot() {
       const bargeActive = barge && barge.alive !== false;
       const shiftIndex = Math.floor(now / t.shiftLengthS);
 
+      if (this._bargeShift === -1) {
+        // Continue re-init wiped the owner fields: recover the served shift
+        // (and a surviving barge body) before deciding to respawn.
+        const served = encounter.kept(this, 'plantsPl107Shift');
+        if (Number.isFinite(served)) this._bargeShift = served;
+        if (this._bargeId == null && s.entities) {
+          for (const e of s.entities.values()) {
+            if (e?.data?.plantsPl107Barge && e.alive !== false) { this._bargeId = e.id; break; }
+          }
+        }
+      }
       if (!bargeActive && shiftIndex !== this._bargeShift) {
         this._spawnBarge(station, now);
       }

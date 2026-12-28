@@ -344,6 +344,15 @@ export const mining = {
     };
     bus.on('sector:enter', resetMiningSession);
     bus.on('save:loaded', resetMiningSession);
+    // Prime the heat-emit cache from the restored (post-reset) beam so the
+    // first post-load tick does not re-emit an unchanged heat reading.
+    bus.on('save:loaded', () => {
+      const player = this.state.entities.get(this.state.playerId);
+      const beam = player ? this._beamRuntime(player) : null;
+      const heatMax = beam && beam.heatMax > 0 ? beam.heatMax : BEAM_HEAT_MAX;
+      const pct = heatMax > 0 ? (Number.isFinite(beam?.heat) ? beam.heat : 0) / heatMax : 0;
+      this._heatEmitPct = Math.round(pct / BEAM_HEAT_EMIT_STEP) * BEAM_HEAT_EMIT_STEP;
+    });
     bus.on('game:new', resetMiningSession);
     // The slot owns earned ore with no rock left to spill from. The live
     // carrier list only indexes this sector and never crosses a restore.
