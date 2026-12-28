@@ -3,7 +3,7 @@ import { assembleDeckProps, coalesceMaterialBuckets, mergeStaticChunkGeometries 
 import { createStaticWorldCells } from '../staticWorldCells.js';
 import { ANISOTROPY_MAX } from '../canvasTextureStore.js';
 import { foundryPlateShape } from '../../data/foundryPlate.js';
-import { BELT_LENGTH, CONVEYORS, CRATES_PER_BELT, sampleCargoFeed } from './foundryFeed.js';
+import { BELT_LENGTH, CARGO_FIT, CONVEYORS, CRATES_PER_BELT, sampleCargoFeed } from './foundryFeed.js';
 import {
   FOUNDRY_CRUSHER_PRESS,
   FOUNDRY_FLOOR_TOP_Y, FOUNDRY_GATEHOUSE, FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z,
@@ -960,7 +960,7 @@ export function foundryPropJobs() {
     // wing belts carry, instanced on the same six material leaves for every pod on the floor.
     ['place_cargo_pod_standard', LEVEL_ROWS.props.cargo, 'Foundry bay cargo', STATIC_PROP_LOD, true],
     ['place_cargo_pod_standard', CONVEYORS.flatMap(belt => Array.from({ length: CRATES_PER_BELT }, () =>
-      ({ x: belt.x, z: 0, y: FOUNDRY_DECK_Y + 1, yaw: belt.yaw, fit: 12 }))), 'Foundry cargo', STATIC_PROP_LOD],
+      ({ x: belt.x, z: 0, y: FOUNDRY_DECK_Y + 1, yaw: belt.yaw, fit: CARGO_FIT }))), 'Foundry cargo', STATIC_PROP_LOD],
   ];
 }
 
@@ -1457,9 +1457,13 @@ function* createFoundrySetSteps(scene, {
     return out.distanceToSquared(pilot) <= 320 * 320 && cargoFrustum.containsPoint(out) ? out : null;
   }
   const cargoProjection = new THREE.Matrix4();
+  // One full belt of centre travel, plus a centred pod at each end.
+  // A yawed square fits inside this radius even if the kit changes.
+  const cargoRadius = Math.ceil(CARGO_FIT * Math.SQRT1_2);
+  const cargoReach = BELT_LENGTH / 2 + cargoRadius;
   const cargoBounds = CONVEYORS.map(belt => new THREE.Box3(
-    new THREE.Vector3(belt.x - 25, FOUNDRY_DECK_Y - 10, belt.z - BELT_LENGTH),
-    new THREE.Vector3(belt.x + 25, FOUNDRY_DECK_Y + 30, belt.z + BELT_LENGTH)));
+    new THREE.Vector3(belt.x - cargoRadius, FOUNDRY_DECK_Y, belt.z - cargoReach),
+    new THREE.Vector3(belt.x + cargoRadius, FOUNDRY_DECK_Y + CARGO_FIT + 2, belt.z + cargoReach)));
   const cargoWorldBounds = new THREE.Box3();
   let cargoVisibility = 3;
   let elapsed = 0;
@@ -2401,7 +2405,7 @@ function* createFoundrySetSteps(scene, {
             const press = warningPresses[i];
             const frame = press?.frame;
             if (frame?.phase === 'warning') {
-              level = warningLevel(Math.max(0, press.elapsedS - frame.sampledAtS) + 0.05, flashReduce);
+              level = frame.warningLight;
             } else if (frame?.phase === 'surge') {
               level = 1;
             } else if (frame?.heat > 0) {

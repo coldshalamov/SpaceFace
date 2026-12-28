@@ -2,6 +2,7 @@ import { FOUNDRY_FLOOR_TOP_Y } from '../../data/foundryHall.js';
 
 // The deck scars, trusses and cargo share the same recessed conveyor seats.
 export const BELT_LENGTH = 314;
+export const CARGO_FIT = 12;
 const BELT_HEIGHT = 13;
 export const CONVEYORS = [-1, 1].map(side => ({
   x: side * 1525, z: -60, yaw: Math.PI / 2, fit: BELT_LENGTH, direction: -side,

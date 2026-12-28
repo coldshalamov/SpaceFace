@@ -237,6 +237,15 @@ export const freightSteelVertex = /* glsl */`
     if (vColor.r >= 2.0) {
       foundrySteelUv = vec2(65.0, 0.0) + (floor(vColor.rg) - 2.0) / 4096.0;
       vColor.rg = fract(vColor.rg);
+    } else {
+      // Exposed shoulders of the blue-black runner and channel catch wear.
+      // Keep the recess, downward returns, lenses and coloured paint intact.
+      // Work before interpolation so the existing bevel carries the edge.
+      float steel = smoothstep(0.0, 0.008, min(vColor.r, vColor.b - vColor.r))
+        * (1.0 - smoothstep(0.025, 0.055, vColor.g - vColor.r))
+        * (1.0 - smoothstep(0.08, 0.16, vColor.g));
+      float shoulder = max(0.0, dot(foundryFaceN, vec3(0.48, 0.8, 0.36)));
+      vColor.rgb += vec3(0.102, 0.099, 0.089) * (steel * shoulder);
     }
   #endif
 `;

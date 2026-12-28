@@ -33,6 +33,7 @@ export function sampleFoundryStartPressMotion(toy, elapsedS, options, out = {}, 
   out.dropWu = 0;
   out.returnGlint = 0;
   out.lamp = 'off';
+  out.warningLight = 0;
   // How hot the die bed under the ram runs, 0..1: cold at rest, climbing through the warning, full on the stroke,
   // cooling as the ram lifts off it. A colour, not a motion, so it reads the same under reduced motion.
   out.heat = 0;
@@ -65,6 +66,12 @@ export function sampleFoundryStartPressMotion(toy, elapsedS, options, out = {}, 
     out.heat = warningS > 0 ? Math.min(1, ageS / warningS) : 1;
     const steady = options?.motionReduce || options?.flashReduce;
     out.lamp = steady || Math.floor(ageS * WARNING_TOGGLES_PER_S) % 2 === 0 ? 'red' : 'off';
+    // The pool below the jaw belongs to the lamp. A skipped frame or a
+    // mid-warning install must not restart it while the fixture is dark.
+    if (out.lamp === 'red') {
+      const pulse = steady ? .85 : Math.max(0, Math.sin(ageS * WARNING_TOGGLES_PER_S * Math.PI));
+      out.warningLight = Math.min(1, (ageS + .05) / .25) * pulse;
+    }
     // Cock up a tooth at 0, 1/3 and 2/3 of the warning, and hold between them.
     if (options?.motionReduce) out.dropWu = 0;
     else {

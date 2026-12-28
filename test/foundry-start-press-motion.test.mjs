@@ -19,6 +19,22 @@ const hall = planFoundryHall({ at: { x: 540, z: -300 } });
 const toy = planFoundryToys({ phase: 'idle', at: hall.at, lane: { x: 1, z: 0 },
   across: { x: 0, z: 1 }, spin: 0, wave: 1, seed: 4242, hall }).find(row => row.ram);
 
+test('press spill follows the installed lamp across late samples, shortened trips and steady warnings', () => {
+  const frame = {};
+  for (const clock of [null, { originS: 17, tellS: .35, surgeS: .6 }]) {
+    const start = clock?.originS ?? toy.firstWarningDelayS;
+    const at = (age, options) => sampleFoundryStartPressMotion(toy, start + age, options, frame, clock);
+    assert.equal(at(.22).lamp, 'off');
+    assert.equal(frame.warningLight, 0);
+    assert.ok(at(.08).warningLight > .45);
+    assert.equal(at(.22).warningLight, 0);
+    assert.equal(at(.22, { motionReduce: true }).warningLight, .85);
+    assert.equal(at(.22, { flashReduce: true }).warningLight, .85);
+    assert.equal(at((clock?.tellS ?? toy.cycle.warningS) + .1).warningLight, 0);
+  }
+  assert.equal(sampleFoundryStartPressMotion(null, 0, null, frame).warningLight, 0);
+});
+
 test('the ram shares the opening delay and surge with the installed crusher and supports steady warnings', () => {
   const scratch = {};
   const at = (time, options) => sampleFoundryStartPressMotion(toy, time, options, scratch);
