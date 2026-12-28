@@ -21,6 +21,8 @@ import { NEW_GAME } from '../src/data/newGameDefaults.js';
 import { SHIP_ROLE_PATHS } from '../src/data/shipRoleLattice.js';
 import { COMBAT_LAB_STARTER_PACKAGES } from '../src/data/combatLabSetups.js';
 import { draftCatalogFor } from '../src/data/survivalDraft.js';
+import { shipworksSlotComparison } from '../src/ui/station/screens/shipworks.js';
+import { shipStatSheet } from '../src/ui/ship/shipStats.js';
 import {
   buildSlotList,
   buildWeaponList,
@@ -236,10 +238,27 @@ assert.match(shipworksSource, /data-refused-module=/, 'the chooser lists refused
 assert.match(shipworksSource, /mountRefusal\(slot, d\)/, 'the chooser speaks the refusal sentence from the one fit rule');
 assert.match(shipworksSource, /data-ring-law/, 'a ring slot explains its law once, above the list');
 assert.match(shipworksSource, /mountOutputFactor\(d, slot\)/, 'the chooser reads the mount law for its ring note');
-assert.match(shipworksSource, /sheetDeltaChipsHtml\(liveSheet, def, fittings, slotIndex, d\)/,
-  'the DPS on a row is the same six-stat sheet the stage mounts');
-assert.match(shipworksSource, /const after = shipStatSheet\(/,
-  'and that sheet prices the candidate through buildWeaponList, which pays the mount output');
+assert.match(shipworksSource, /shipworksSlotComparison\(ctx\.state, def, fittings, slotIndex, viewIdx\)/,
+  'the open chooser reads the slot comparison tested here');
+const empty = new Array(hornetSlots.length).fill(null);
+const fire = sheet => sheet.stats.find(stat => stat.id === 'firepower');
+const baseline = fire(shipStatSheet({ shipId: hornet.id, fittings: empty, player }));
+function rowOutput(index) {
+  const gun = weaponById('wpn_autocannon_m');
+  const row = shipworksSlotComparison({ player }, hornet, empty, index, 0).compareFit(gun);
+  const installed = empty.slice();
+  installed[index] = gun.id;
+  const sheet = shipStatSheet({ shipId: hornet.id, fittings: installed, player });
+  assert.equal(sheet.stats.length, 6);
+  const gain = fire(sheet).tenths - baseline.tenths;
+  assert.ok(gain > 0 && row.chips.includes('+' + (gain / 10).toFixed(1) + ' Firepower'),
+    'the chooser shows the installed six-stat sheet gain for this mount: ' + row.chips);
+  return fire(sheet).raw;
+}
+const fixedOutput = rowOutput(fixedIndex);
+const ringOutput = rowOutput(ringIndex);
+assert.ok(Math.abs(ringOutput - fixedOutput * TURRET_RING_OUTPUT) < 0.011,
+  'the displayed DPS pays the runtime ring penalty, within the two-decimal sheet rounding');
 const guidanceSource = readFileSync(new URL('../src/ui/station/outfittingGuidance.js', import.meta.url), 'utf8');
 assert.match(guidanceSource, /const hasSlot = safeSlots\.some\(\(s\) => fits\(s, def\)\)/, 'purchase guidance uses the one fit rule');
 

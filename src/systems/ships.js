@@ -11,7 +11,7 @@ import { NEW_GAME } from '../data/newGameDefaults.js';
 import { starterTicketSettled } from '../data/starterJobs.js';
 import { slotCountForCargoCap } from '../data/cargoSlots.js';
 import { counted, pluralWord } from '../core/numberFormat.js';
-import { slotsNeededForHold } from './cargoHold.js';
+import { fitFreightBlocker, freightSlotsForFit } from './cargoHold.js';
 import { STATION_BY_ID as SHIPWORKS_STATION_BY_ID } from '../data/sectors.js';
 import { LINE_META_UNLOCK_BY_ID, lineHeadBehavior, lineMetaEarned, normalizeModuleProvenance } from '../data/lineProgression.js';
 import { findCatalystFitConflict } from '../features/kineticCatalysts/fitting.js';
@@ -657,10 +657,7 @@ export function dryRunLoadoutPresetApply({
   const budgetBlocker = outfitBudgetBlocker(shipDef, afterFittings);
   if (budgetBlocker) return { ok: false, ...budgetBlocker };
   if (enforceCargo) {
-    const hold = player && player.cargo;
-    const needed = Array.isArray(hold && hold.slots) && hold.slots.length
-      ? slotsNeededForHold(player ? { player } : null, hold)
-      : Math.ceil(Math.max(0, Number(hold && hold.usedVolume) || 0) / 20);
+    const needed = freightSlotsForFit({ player });
     const targetDerived = getDerivedStats(shipDef.id, afterFittings, player);
     if (needed > slotCountForCargoCap(targetDerived.cargoCap)) {
       return { ok: false, reason: 'cargo_overflow', text: 'Cargo would overflow — jettison first' };
@@ -1964,10 +1961,7 @@ export const ships = {
         return false;
       }
     }
-    const cargo = p.cargo || {};
-    const neededSlots = Array.isArray(cargo.slots) && cargo.slots.length
-      ? slotsNeededForHold(this.state, cargo)
-      : Math.ceil(Math.max(0, Number(cargo.usedVolume) || 0) / 20);
+    const neededSlots = freightSlotsForFit(this.state);
     if (neededSlots > slotCountForCargoCap(target.cargoCap)) {
       this.bus.emit('toast', { text: 'Cargo would overflow — jettison first', kind: 'error', ttl: 3 });
       return false;
@@ -2171,10 +2165,7 @@ export const ships = {
     prospective.fittings[slotIndex] = def.id;
     const budgetBlocker = outfitBudgetBlocker(shipDef, prospective.fittings);
     if (budgetBlocker) return budgetBlocker;
-    if (this.cargoOverflow(owned, prospective.fittings)) {
-      return { reason: 'cargo_overflow', text: 'This would leave too little room for freight. Sell or transfer cargo first.' };
-    }
-    return null;
+    return this.cargoOverflow(owned, prospective.fittings);
   },
 
   /** NXB-032 — `owned.fittings[]` owns slot occupancy (defIds consumed by stats/UI/save);
@@ -2655,10 +2646,7 @@ export const ships = {
     const cargo = this.state.player.cargo;
     if (!cargo) return null;
     const derived = getDerivedStats(owned.defId, prospectiveFittings || owned.fittings, this.state.player);
-    const needed = Array.isArray(cargo.slots) && cargo.slots.length
-      ? slotsNeededForHold(this.state, cargo)
-      : Math.ceil(Math.max(0, Number(cargo.usedVolume) || 0) / 20);
-    return needed > derived.cargoSlots ? { needed, capacity: derived.cargoSlots } : null;
+    return fitFreightBlocker(freightSlotsForFit(this.state), derived.cargoSlots);
   },
 
   recomputeIfActive(shipIndex, fittings) {

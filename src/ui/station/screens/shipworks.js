@@ -50,7 +50,6 @@ import {
   dryRunLoadoutPresetApply,
   exclusivityLockLabel,
   exclusivityRepMet,
-  findMasslineHeadConflict,
   fitRefusalText,
   catalogHullFacts,
   moduleSimPrice,
@@ -58,7 +57,6 @@ import {
   hardpointClassOf,
   mountOutputFactor,
   mountRefusal,
-  outfitBudgetBlocker,
   shipworksStationAccess,
   shipyardPurchaseQuote,
   stationShopOffer,
@@ -67,6 +65,8 @@ import { impoundLotBoard } from '../../../systems/impoundLot.js';
 
 import { laneCommandSink, nextLaneToken } from '../../../core/simLaneCommands.js';
 import { reservedCargoQuantity } from '../../../systems/cargo.js';
+import { shipworksSlotComparison } from '../shipworksComparison.js';
+export { shipworksSlotComparison, sheetDeltaChipsHtml } from '../shipworksComparison.js';
 import { inShipStores } from '../../../systems/shipStores.js';
 import { sableVennServiceAvailable } from '../../../data/sableVenn.js';
 import { mountSableDemo, sablePreviewStamp, sablePreviewMatches } from '../../orrery/sableDemo.js';
@@ -331,30 +331,6 @@ export function fitOfferChipHtml(d, hints, purchase, equipped, credits, firstBuy
   return '';
 }
 
-// Show the fit's actual gain and cost within three chips. A rig can add a
-// projectile without changing a single bar on the six-stat sheet.
-export function sheetDeltaChipsHtml(liveSheet, after, rank) {
-  if (!liveSheet || !after) return '';
-  const gain = rank && rank.after > rank.before;
-  const changes = shipStatDelta(liveSheet, after)
-    .filter(row => row.delta !== 0)
-    .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
-  const rows = changes.slice(0, gain ? 2 : 3);
-  // Keep the largest downside visible even when gains fill the row (and vice versa).
-  if (changes.length > rows.length) {
-    const missing = rows.every(row => row.delta > 0) ? 'loss'
-      : !gain && rows.every(row => row.delta < 0) ? 'gain' : null;
-    const other = missing && changes.find(row => row.tone === missing);
-    if (other) rows[rows.length - 1] = other;
-  }
-  const chips = rows.map(row => {
-    const sign = row.delta > 0 ? '+' : '\u2212';
-    const amount = (Math.abs(row.delta) / 10).toFixed(1);
-    return `<span class="sx-modrow__chip is-${row.tone === 'gain' ? 'up' : 'down'}">${sign}${amount} ${escapeHtml(row.label)}</span>`;
-  });
-  if (gain) chips.unshift(`<span class="sx-modrow__chip is-up">${escapeHtml(rank.text)}</span>`);
-  return chips.join(' ') || '<span class="sx-modrow__unchanged">Core stats unchanged</span>';
-}
 const shipName = (id) => { const s = SHIP_BY_ID.get(id); return s ? s.name : id; };
 const UI_SWITCH_DETENT_CUE = 'sfx_ui_switch_detent';
 const UI_DRAWER_LATCH_CUE = 'sfx_ui_drawer_latch';
@@ -4890,8 +4866,8 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     if (!opts.silent) emitUiCue(UI_SWITCH_DETENT_CUE);
     if (!opts.reprice) explodeOut(slotIndex);
     const fittings = s.fittings || [];
-    const before = getDerivedStats(def.id, fittings, ctx.state.player);
-    const liveSheet = shipStatSheetFromDerived(def, fittings, before);
+    const { before, liveSheet, compareFit, removalBlocker } =
+      shipworksSlotComparison(ctx.state, def, fittings, slotIndex, viewIdx);
     const swap = { slotIndex, before };
     const fittedId = fittings[slotIndex];
     const availability = shipworksActionAvailability(ctx.state);
@@ -4907,22 +4883,6 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     const ringPct = Math.round(TURRET_RING_OUTPUT * 100);
 
     const { holdByDef, holdRefusedByDef } = groupedLockerRows(ctx.state, held);
-    // Provenance gives individual copies their own rows, but the fitting, its stats and
-    // its blockers are the same as the shop copy. Keep that work local to this render.
-    const heldFits = new Map();
-    function compareFit(d) {
-      if (heldFits.has(d.id)) return heldFits.get(d.id);
-      const prospective = fittings.slice();
-      prospective[slotIndex] = d.id;
-      const derived = getDerivedStats(def.id, prospective, ctx.state.player);
-      const rank = d.id !== fittedId && adventureRigQuote(ctx.state.player?.pilot, fittings, slotIndex, d);
-      return {
-        prospective, derived, rank,
-        chips: sheetDeltaChipsHtml(liveSheet, shipStatSheetFromDerived(def, prospective, derived), rank),
-        budgetBlocker: outfitBudgetBlocker(def, prospective),
-        headConflict: findMasslineHeadConflict(fittings, slotIndex, d),
-      };
-    }
     const hasSableService = sableVennServiceAvailable(ctx.state);
     const sableTrialButton = d => hasSableService
       ? `<button type="button" ${stationControlAttrs('sable-demo')} class="k-word k-word--fine" data-sable-demo="${escapeHtml(d.id)}" data-sable-slot="${slotIndex}" aria-label="Sable Venn: demonstrate ${escapeHtml((partFacts(d.id) || {}).name || d.name)}">${stationControlLabel('sable-demo')}</button>` : '';
@@ -4934,8 +4894,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         instText = lockerIdentity(ctx.state, installed);
         provMark = (normalizeModuleProvenance(installed, d) || {}).mark || null;
       }
-      const fit = compareFit(d);
-      heldFits.set(d.id, fit);
+      const fit = compareFit(d, true);
       const { headConflict, budgetBlocker, chips } = fit;
       // The backend's isUnlocked gate — a held research-locked module must refuse in words,
       // not click through to a toast. A standing exclusive refuses the same way: the rep
@@ -4977,7 +4936,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
               ['copy', facts ? facts.sentence : ''],
               ['figures', facts && facts.weaponFigures ? facts.weaponFigures.summary : ''],
               ['note', instText ? `This unit: ${instText}` : ''],
-              [blocked ? 'note is-refusal' : 'note', blocked ? blockedText : equipped ? 'Fitted here. Remove it to leave this slot open.' : collection ? 'Yours permanently. Fit free on any compatible hull.' : 'Stored part. Fits this slot.'],
+              [blocked ? 'note is-refusal' : 'note', blocked ? blockedText : equipped ? removalBlocker?.text || 'Fitted here. Remove it to leave this slot open.' : collection ? 'Yours permanently. Fit free on any compatible hull.' : 'Stored part. Fits this slot.'],
             ])}</span></span>` +
           `<span class="k-row__num sx-modrow__act">${sableTrialButton(d)}${btn}${sellBtn}</span>` +
         `</li>`
@@ -5029,7 +4988,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       const actionDetail = equipped ? 'Installed in this slot.'
         : purchase.disabled ? purchase.title
         : headConflict ? `Unfit ${headConflict.name} before installing another Massline head. You can still add this to your collection.`
-        : selectedBudgetBlocker ? `${selectedBudgetBlocker.text || 'This fitting exceeds the hull budget'}. You can still add this to your collection.`
+        : selectedBudgetBlocker ? `${(selectedBudgetBlocker.text || 'This fitting exceeds the hull budget').replace(/\.$/, '')}. Buy for your collection and fit later.`
         : selectedFit && fittedId
         ? `Buy ${detailName} and replace ${replacedName || 'the fitted module'}. You keep both parts.${ringNote}`
         : selectedFit
@@ -5041,10 +5000,13 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       const actionDetailFull = jobImpact ? `${actionDetail} ${jobImpact}` : actionDetail;
       const advice = [purchase.state === 'funding' ? purchase.earnHint : '', jobImpact].filter(Boolean).join(' ');
       const refusal = headConflict ? 'Unfit ' + headConflict.name + ' first'
+        : selectedBudgetBlocker?.reason === 'cargo_overflow'
+          ? `Hold ${before.cargoSlots} → ${derived.cargoSlots} · ${selectedBudgetBlocker.needed} in use`
         : selectedBudgetBlocker ? selectedBudgetBlocker.text || 'Over hull budget'
         : !availability.outfitEnabled ? availability.outfitLabel : '';
       const rigWord = equipped ? 'Fitted' : rigPurchaseLine(purchase, refusal);
-      const buyWord = availability.outfitEnabled ? (selectedFit ? (fittedId ? 'Buy & Replace' : 'Buy & Fit') : 'Buy once') : 'Dock to fit';
+      const buyWord = !availability.outfitEnabled ? 'Dock to fit'
+        : selectedFit ? (fittedId ? 'Buy & Replace' : 'Buy & Fit') : 'Buy for later';
       const btn = equipped
         ? `<span class="k-t-fine k-38 sx-modrow__eq">Equipped</span>`
         : purchase.state === 'locked' || purchase.state === 'standing' || purchase.state === 'noberth'
@@ -5138,7 +5100,8 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
           ? `<p class="k-sentence sx-muted" data-ring-law>The ring aims for you. An aimed gun keeps ${ringPct} % of its output here; launchers and spinal guns need a fixed hardpoint.</p>`
           : '') +
         (availability.outfitEnabled ? '' : `<p class="k-sentence sx-muted">${escapeHtml(availability.outfitLabel)}</p>`) +
-        (fittedId ? `<ul class="k-words k-words--row"><li><button type="button" ${stationControlAttrs('remove-module')} class="k-word k-word--emph sx-chooser__unfit" data-unfit="${slotIndex}" ${availability.outfitEnabled ? '' : `disabled aria-label="${escapeHtml(availability.outfitLabel)}"`}>${availability.outfitEnabled ? `Remove ${escapeHtml(fittedName)}` : 'Dock to remove'}</button></li></ul>` : '') +
+        (removalBlocker && availability.outfitEnabled ? `<p class="k-sentence sx-muted">Free ${counted(removalBlocker.needed - removalBlocker.capacity, 'freight slot', 'freight slots')} to remove ${escapeHtml(fittedName)}.</p>`
+          : fittedId ? `<ul class="k-words k-words--row"><li><button type="button" ${stationControlAttrs('remove-module')} class="k-word k-word--emph sx-chooser__unfit" data-unfit="${slotIndex}" ${availability.outfitEnabled ? '' : `disabled aria-label="${escapeHtml(availability.outfitLabel)}"`}>${availability.outfitEnabled ? `Remove ${escapeHtml(fittedName)}` : 'Dock to remove'}</button></li></ul>` : '') +
         '<ul class="k-rows sx-chooser__list">' +
           (holdList ? `<li class="k-caps sx-chooser__kicker sx-chooser__hold"><span>Your gear</span></li>${holdList}` : '') +
           (list || refusedList ? `<li class="k-caps sx-chooser__kicker"><span>For sale</span></li>${list}${refusedList}` : '') +
@@ -5164,7 +5127,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       },
     });
     preview?.clear();
-    activeRig = { prices, preview };
+    activeRig = { prices, preview, cargoVolume: ctx.state.player.cargo?.usedVolume };
     chooserEl.hidden = false;
     el.classList.add('is-choosing');
     if (opts.reprice) {
@@ -6448,7 +6411,8 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     }
     // The shell owns its 18-frame status cadence. Shipworks is event-driven; repainting its full
     // body on that cadence destroys live pointer targets and wastes the authored preview frame.
-    if (activeRig && !chooserEl.hidden && !buyConfirmBusy && !fitPending && activeRig.prices.stale()) {
+    if (activeRig && !chooserEl.hidden && !buyConfirmBusy && !fitPending
+      && (activeRig.prices.stale() || activeRig.cargoVolume !== ctx.state.player.cargo?.usedVolume)) {
       const rows = Array.from(chooserEl.querySelectorAll('[data-rig-word]'));
       const active = document.activeElement;
       const focus = rows.indexOf(active?.closest?.('[data-rig-word]'));

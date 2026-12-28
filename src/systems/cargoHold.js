@@ -116,6 +116,23 @@ export function slotsNeededForHold(state, cargoLike) {
   return need;
 }
 
+// Shipworks quotes the same freight the fit transaction will keep aboard.
+// Only legacy holds without slot records use their volume as a fallback.
+export function freightSlotsForFit(state) {
+  const hold = state?.player?.cargo;
+  return Array.isArray(hold?.slots) && hold.slots.length
+    ? slotsNeededForHold(state, hold)
+    : Math.ceil(Math.max(0, Number(hold?.usedVolume) || 0) / 20);
+}
+
+export function fitFreightBlocker(needed, capacity) {
+  if (needed <= capacity) return null;
+  return {
+    reason: 'cargo_overflow', needed, capacity,
+    text: `Freight needs ${needed} slots. This fit leaves ${capacity}. Sell or transfer cargo first.`,
+  };
+}
+
 /** Read-side bag description so one screen can show cargo, unfitted gear and salvage alike. */
 export function bagSections(state) {
   const p = state && state.player;

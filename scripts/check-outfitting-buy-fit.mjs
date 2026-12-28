@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { MODULES } from '../src/data/modules.js';
 import { SHIPS } from '../src/data/ships.js';
 import { WEAPONS } from '../src/data/weapons.js';
+import { collectionHandle, ownsStationGear } from '../src/systems/stationGear.js';
+import { shipworksSlotComparison } from '../src/ui/station/screens/shipworks.js';
 import {
   describeOutfittingPurchase,
   statSnippet,
@@ -84,7 +86,15 @@ assert.equal(outfitBudgetBlocker(shipDef, overloadedStarter)?.reason, 'outfit_sp
 
 const waspDef = SHIPS.find((entry) => entry.id === 'ship_wasp');
 const waspSlots = buildSlotList(waspDef);
-const oneHeavyGun = fittingsFromDefaultModules(waspDef.id, ['wpn_autocannon_s']);
+const stockPair = fittingsFromDefaultModules(waspDef.id, waspDef.stockGuns);
+const stockBudget = outfitBudgetForFittings(waspDef, stockPair);
+assert.equal(stockBudget.weaponUsed, stockBudget.weaponCapacity, 'both stock guns use the exact weapon allowance');
+assert.equal(stockBudget.fits, true);
+assert.equal(describeOutfittingPurchase(weaponById('wpn_autocannon_s'),
+  { credits: 10000, researchedNodes: ['tech_combat_basics'] }, waspSlots,
+  fittingsFromDefaultModules(waspDef.id, ['wpn_autocannon_s']), waspDef).fitSlotIndex, 1);
+const oneHeavyGun = fittingsFromDefaultModules(waspDef.id, ['wpn_debris_orbit_s']);
+assert.equal(oneHeavyGun[0], 'wpn_debris_orbit_s');
 const secondGunPurchase = describeOutfittingPurchase(
   weaponById('wpn_autocannon_s'),
   { credits: 10000, researchedNodes: ['tech_combat_basics'] },
@@ -94,7 +104,7 @@ const secondGunPurchase = describeOutfittingPurchase(
 );
 assert.equal(secondGunPurchase.state, 'inventory', 'an over-cap second gun is not promised as Buy & Fit');
 assert.equal(secondGunPurchase.fitBlocker?.reason, 'weapon_capacity');
-assert.match(secondGunPurchase.title, /Weapon capacity exceeded \(8\/7 t\)/);
+assert.match(secondGunPurchase.title, /Weapon capacity exceeded \(9\/8 t\)/);
 let guidance = describeOutfittingPurchase(moduleById('mod_shield_capacitor_m'), {
   credits: 100000,
   researchedNodes: [],
@@ -126,7 +136,7 @@ guidance = describeOutfittingPurchase(moduleById('mod_shield_booster_s'), {
   researchedNodes: [],
 }, slots, [null, 'mod_shield_booster_s']);
 assert.equal(guidance.state, 'inventory');
-assert.equal(guidance.label, 'Buy to Inventory');
+assert.equal(guidance.label, 'Buy once');
 assert.match(guidance.title, /compatible slot is full/);
 
 guidance = describeOutfittingPurchase(moduleById('mod_cargo_pod_m'), {
@@ -135,7 +145,7 @@ guidance = describeOutfittingPurchase(moduleById('mod_cargo_pod_m'), {
 }, slots, []);
 assert.equal(guidance.state, 'inventory');
 assert.equal(guidance.hasSlot, false);
-assert.equal(guidance.label, 'Buy to Inventory');
+assert.equal(guidance.label, 'Buy once');
 assert.match(guidance.title, /No compatible cargo M slot/);
 
 // Swing Drive M rides the first station's rack: Helios stocks it at first-haul price with no
@@ -168,7 +178,7 @@ const state = {
   player: {
     credits: 10000,
     activeShipIndex: 0,
-    ownedShips: [{ defId: 'ship_kestrel', fittings: [null, null, null, null, null, null] }],
+    ownedShips: [{ defId: 'ship_kestrel', fittings: new Array(slots.length).fill(null) }],
     moduleInventory: [],
     researchedNodes: [],
     efficiencyMods: {},
@@ -190,6 +200,7 @@ state.entities.set(1, {
 
 const sys = Object.create(ships);
 sys.init({ state, bus, helpers: {} });
+bus.on('economy:chargeCredits', ({ amount }) => { state.player.credits -= amount; });
 
 const ok = sys.buyModule({ defId: 'mod_shield_booster_s', fitSlotIndex: 1 });
 
@@ -207,10 +218,21 @@ assert.equal(eventPayload(bus.events, 'module:equipped').defId, 'mod_shield_boos
 assert(bus.events.some((entry) => entry.name === 'toast' && /Purchased and equipped Shield Booster S/.test(entry.payload && entry.payload.text)),
   'buy-and-fit should tell the player the module was equipped immediately');
 
+assert.equal(state.player.credits, 4000);
+assert.ok(ownsStationGear(state.player, 'mod_shield_booster_s'));
+const ownedQuote = describeOutfittingPurchase(moduleById('mod_shield_booster_s'),
+  state.player, slots, state.player.ownedShips[0].fittings, shipDef);
+assert.equal(ownedQuote.state, 'owned');
+assert.equal(ownedQuote.price, 0);
 bus.events.length = 0;
-assert.equal(sys.buyModule({ defId: 'mod_shield_booster_s', fitSlotIndex: 1 }), true,
+assert.equal(sys.buyModule({ defId: 'mod_shield_booster_s', fitSlotIndex: 1 }), false);
+assert.equal(eventPayload(bus.events, 'module:fitRefused').reason, 'already_owned');
+assert.equal(eventPayload(bus.events, 'economy:chargeCredits'), undefined);
+assert.equal(eventPayload(bus.events, 'module:purchased'), undefined);
+bus.events.length = 0;
+assert.equal(sys.buyModule({ defId: 'mod_shield_liner_s', fitSlotIndex: 1 }), true,
   'buy-and-fit can replace the selected occupied compatible slot');
-assert.equal(state.player.ownedShips[0].fittings[1], 'mod_shield_booster_s',
+assert.equal(state.player.ownedShips[0].fittings[1], 'mod_shield_liner_s',
   'replacement keeps the purchased module in the selected slot');
 assert.equal(state.player.moduleInventory.length, 1,
   'replacement returns the removed module to inventory');
@@ -218,6 +240,13 @@ assert.equal(state.player.moduleInventory[0].defId, 'mod_shield_booster_s',
   'replacement inventory record is the displaced fitting');
 assert.equal(eventPayload(bus.events, 'module:purchased').fitSlotIndex, 1,
   'replacement purchase receipt retains the selected fitting slot');
+assert.equal(state.player.credits, 1600);
+bus.events.length = 0;
+assert.equal(sys.fitModule({ slotIndex: 1, instanceId: collectionHandle('mod_shield_booster_s') }), true);
+assert.equal(state.player.ownedShips[0].fittings[1], 'mod_shield_booster_s');
+assert.equal(eventPayload(bus.events, 'economy:chargeCredits'), undefined);
+assert.equal(eventPayload(bus.events, 'module:purchased'), undefined);
+assert.equal(state.player.credits, 1600);
 
 const drifterDef = SHIPS.find((entry) => entry.id === 'ship_drifter');
 const drifterSlots = buildSlotList(drifterDef);
@@ -290,16 +319,70 @@ assert.deepEqual(capacityState.player.ownedShips[0].fittings, oneHeavyGun,
 assert.deepEqual(capacityState.player.moduleInventory,
   [{ instanceId: 'capacity_gun', defId: 'wpn_autocannon_s' }],
   'a rejected capacity fit preserves inventory');
-assert.match(eventPayload(capacityBus.events, 'toast').text, /Weapon capacity exceeded \(8\/7 t\)/,
+assert.match(eventPayload(capacityBus.events, 'toast').text, /Weapon capacity exceeded \(9\/8 t\)/,
   'the runtime explains the exact over-cap budget');
 
 capacityBus.events.length = 0;
 assert.equal(capacitySystem.buyModule({ defId: 'wpn_autocannon_s', fitSlotIndex: 1 }), false,
   'Buy & Fit rejects the same over-cap loadout before mutation');
+assert.equal(eventPayload(capacityBus.events, 'module:fitRefused').reason, 'weapon_capacity');
 assert.equal(capacityState.player.credits, 10000, 'a rejected capacity Buy & Fit does not spend credits');
 assert.equal(capacityState.player.moduleInventory.length, 1, 'a rejected capacity Buy & Fit does not add inventory');
 assert.equal(capacityBus.events.some((entry) => entry.name === 'economy:chargeCredits'), false);
 assert.equal(capacityBus.events.some((entry) => entry.name === 'module:purchased'), false);
+
+// A smaller replacement fits the socket and the mass budget, but would strand four
+// slots of real freight. The chooser, free mount and paid transaction must agree.
+{
+  const mule = SHIPS.find(hull => hull.id === 'ship_mule');
+  const muleSlots = buildSlotList(mule);
+  const fittings = fittingsFromDefaultModules(mule.id, ['mod_cargo_pod_m']);
+  const index = fittings.indexOf('mod_cargo_pod_m');
+  assert.equal(muleSlots[index].type, 'cargo');
+  const part = moduleById('mod_smuggler_hold');
+  const cargo = { slots: Array.from({ length: 44 }, () => ({ commodityId: 'cmdty_silicate', qty: 20 })) };
+  const player = {
+    credits: 100000, activeShipIndex: 0, cargo, researchedNodes: [], efficiencyMods: {},
+    ownedShips: [0, 1].map(() => ({ defId: mule.id, fittings: fittings.slice() })),
+    moduleInventory: [{ instanceId: 'spare', defId: part.id }],
+  };
+  const state = { tick: 20, playerId: 1, entities: new Map(), player };
+  const bus = createBus();
+  const system = Object.create(ships);
+  system.init({ state, bus, helpers: {} });
+  const compare = shipIndex => shipworksSlotComparison(state, mule, player.ownedShips[shipIndex].fittings, index, shipIndex);
+  const offered = compare(0);
+  const blocked = offered.compareFit(part).budgetBlocker;
+  assert.equal(blocked?.reason, 'cargo_overflow');
+  assert.deepEqual([blocked.needed, blocked.capacity], [44, 40]);
+  assert.match(offered.compareFit(part).chips, /Free 4 slots to fit/);
+  assert.deepEqual(offered.compareFit(part, true).budgetBlocker, blocked);
+  assert.equal(offered.removalBlocker.reason, 'cargo_overflow');
+  assert.equal(compare(1).compareFit(part).budgetBlocker, null, 'parked hull ignores the active hold');
+  assert.equal(system.buyModule({ defId: part.id, fitSlotIndex: index }), false);
+  assert.equal(eventPayload(bus.events, 'module:fitRefused').reason, blocked.reason);
+  assert.equal(eventPayload(bus.events, 'toast').text, blocked.text);
+  assert.equal(system.fitModule({ slotIndex: index, instanceId: 'spare' }), false);
+  assert.equal(system.unfitModule({ slotIndex: index }), false);
+  assert.deepEqual(player.ownedShips[0].fittings, fittings);
+  assert.deepEqual(player.moduleInventory, [{ instanceId: 'spare', defId: part.id }]);
+  assert.equal(ownsStationGear(player, part.id), false);
+  assert.equal(eventPayload(bus.events, 'economy:chargeCredits'), undefined);
+  assert.equal(eventPayload(bus.events, 'module:purchased'), undefined);
+  assert.equal(system.buyModule({ defId: part.id }), true, 'buy for later even when completely full');
+  assert.equal(eventPayload(bus.events, 'module:purchased').fitSlotIndex, null);
+  assert.equal(ownsStationGear(player, part.id), true);
+  assert.deepEqual(player.ownedShips[0].fittings, fittings);
+  assert.equal(cargo.slots.length, 44);
+  assert.equal(system.fitModule({ slotIndex: index, instanceId: collectionHandle(part.id) }), false);
+  cargo.slots.length = 40;
+  cargo.slots.push({ commodityId: 'cmdty_munitions', qty: 100 });
+  assert.equal(compare(0).compareFit(part).budgetBlocker, null, 'ship stores and gear cost no freight slots');
+  assert.match(compare(0).compareFit(part).chips, /Hold 44 → 40/);
+  assert.equal(system.fitModule({ slotIndex: index, instanceId: collectionHandle(part.id) }), true);
+  assert.equal(bus.events.filter(e => e.name === 'economy:chargeCredits').length, 1, 'later refit is free');
+  assert.equal(player.ownedShips[0].fittings[index], part.id);
+}
 
 // ---------------------------------------------------------------------------------------------
 // PQ-176.00 — mass is the law. The migration clause of the leaf's done-when: adding a drive rating
