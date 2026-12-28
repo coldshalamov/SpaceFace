@@ -38,8 +38,8 @@
     "metadataUrl": "assets/ships/release/render-packages/anvil-condensate-pod/render-package.json",
     "outputDir": "assets/ships/release/render-packages/anvil-condensate-pod",
     "releaseAssetId": "place_anvil_condensate_pod",
-    "releaseBytes": 120916,
-    "releaseSha256": "436a1eff49fc48eafbe1b4167deaa8df66b5b5a577869fad233283ce4db490d9",
+    "releaseBytes": 121840,
+    "releaseSha256": "66b1a68f1ad6066cfc7475529cb4cf41d1ec5620cb364912cbd055def5dd56ec",
     "runtimeAssetId": "SF_PLACE_ANVIL_CONDENSATE_POD",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -59,11 +59,11 @@
     "ktx2Textures": 6,
     "meshoptBufferViews": 51,
     "release": "assets/ships/release/parts/places/place_anvil_condensate_pod.glb",
-    "releaseBytes": 120916,
-    "releaseSha256": "436a1eff49fc48eafbe1b4167deaa8df66b5b5a577869fad233283ce4db490d9",
+    "releaseBytes": 121840,
+    "releaseSha256": "66b1a68f1ad6066cfc7475529cb4cf41d1ec5620cb364912cbd055def5dd56ec",
     "source": "assets/ships/parts/places/place_anvil_condensate_pod.glb",
-    "sourceBytes": 868336,
-    "sourceSha256": "f5415bc271932bc958269c85d66fc410bab42765d1127ee2cb5aa4481f123732",
+    "sourceBytes": 875168,
+    "sourceSha256": "2683f9888516209e83a47657a133630f6ec981b9b11faf2dcc4863c303755c13",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -321,8 +321,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 120916,
-    "sha256": "436a1eff49fc48eafbe1b4167deaa8df66b5b5a577869fad233283ce4db490d9",
+    "bytes": 121840,
+    "sha256": "66b1a68f1ad6066cfc7475529cb4cf41d1ec5620cb364912cbd055def5dd56ec",
     "uri": "assets/ships/release/parts/places/place_anvil_condensate_pod.glb"
   }
 }

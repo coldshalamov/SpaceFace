@@ -159,6 +159,20 @@ test('authoring source and candidate source GLBs match the generated provenance 
     assert.equal(bearingMetadata.revision,G.bearingContractRevision);
     assert.deepEqual(bearingMetadata.domains,spec===G?G.bearingDomains:[]);
     const binStart = 20 + bytes.readUInt32LE(12) + 8;
+    // Both props use the same panel slot. A fresh Forge export can silently
+    // lose the reviewed pod paint or accidentally carry it onto the station.
+    const panel=spec===G?'tools/blender/forge/textures/forge_panel_albedo.png':
+      'assets/incubator/anvil_condensate_pod/forge_panel_albedo_wear.png';
+    assert.ok(G.sourceInputs.some(input=>input.path===panel),panel);
+    for(const name of ['Material_Armor','Material_Warning']) {
+      const material=doc.materials.find(m=>m.name===name);
+      const texture=doc.textures[material.pbrMetallicRoughness.baseColorTexture.index];
+      assert.equal(doc.images[texture.source].name,'forge_panel_albedo');
+      const view=doc.bufferViews[doc.images[texture.source].bufferView];
+      const start=binStart+(view.byteOffset||0);
+      const embedded=bytes.subarray(start,start+view.byteLength);
+      assert.equal(createHash('sha256').update(embedded).digest('hex'),hash(panel),spec.assetId+' '+name);
+    }
     for(const part of spec.parts) {
       const matches=nodes.filter(n=>n.name==='COLLISION_'+part.id);
       assert.equal(matches.length,1);

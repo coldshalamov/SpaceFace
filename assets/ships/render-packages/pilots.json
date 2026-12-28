@@ -9162,8 +9162,8 @@
       "slot": "place",
       "releaseAssetId": "place_anvil_storm_orchard",
       "sourceUrl": "assets/ships/release/parts/places/place_anvil_storm_orchard.glb",
-      "releaseSha256": "3fb008e52abfdfd4b3108b0ebd732dd09ff242939954a96b98bd6ee3e4823ff6",
-      "releaseBytes": 890644,
+      "releaseSha256": "33d1e162cac285111a2d17a23f7f0a3c064c62f2eca5710c61d38c22f890c2d1",
+      "releaseBytes": 914900,
       "sceneRoot": true,
       "dynamicNameIncludes": [
         "MOTION_ORCHARD_",
@@ -9192,8 +9192,8 @@
       "slot": "place",
       "releaseAssetId": "place_anvil_condensate_pod",
       "sourceUrl": "assets/ships/release/parts/places/place_anvil_condensate_pod.glb",
-      "releaseSha256": "436a1eff49fc48eafbe1b4167deaa8df66b5b5a577869fad233283ce4db490d9",
-      "releaseBytes": 120916,
+      "releaseSha256": "66b1a68f1ad6066cfc7475529cb4cf41d1ec5620cb364912cbd055def5dd56ec",
+      "releaseBytes": 121840,
       "sceneRoot": true,
       "dynamicNameIncludes": [
         "HOOK_DRIVE",

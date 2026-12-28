@@ -439,7 +439,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "104e2638e23e71d6c2eeb9b4965e7203507c90dbf208173c65f8c5628a6b256a",
+  "contentHash": "1efe0937a28e2fdfa318fcb7c76a57d7714a636ef656371c4501198f4c980d2a",
   "dynamicGroups": [
     {
       "id": "sf.render.anvil-storm-orchard.node.lod0-motion-orchard-s0-port-warning.dynamic",
@@ -1352,7 +1352,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "969f3fbe0955604dffd4a8b00522c6043d209fd5bf9b84045a189034acf9735d",
+      "geometryHash": "bca8cc054c77e1e0a9749e029e1d8138afcf6be56e81a23f30571316b8a99280",
       "id": "sf.render.anvil-storm-orchard.node.lod0-armor.primitive.0",
       "indexCount": 25944,
       "indexed": true,
@@ -1377,7 +1377,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "17e2b0316208c12eee6e28dd02778845f5f839a9c5d139fa32598f6f382554b4",
+      "geometryHash": "16550e91d0f4f63209e0875a4bd07e2e9878575e1d40d9b6bfeecc1839e6dfd2",
       "id": "sf.render.anvil-storm-orchard.node.lod0-beacon-amber.primitive.0",
       "indexCount": 3948,
       "indexed": true,
@@ -1402,7 +1402,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3a725644bcc253dfee01aa42327be151e63bd3cf5372a375a99b9c6c305d5334",
+      "geometryHash": "337aee573d739e5fc6b813af221709cecac50c01b86ea927adb96f2aed84e66b",
       "id": "sf.render.anvil-storm-orchard.node.lod0-hull.primitive.0",
       "indexCount": 4500,
       "indexed": true,
@@ -1427,7 +1427,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1284c2126cc6efff33de7783b0d45d4f01814159b51698366c606ae6bde266b3",
+      "geometryHash": "765f3b3668029bfd6ee33fa325581ab2b121bfdd56698966464d029a2486a227",
       "id": "sf.render.anvil-storm-orchard.node.lod0-livery.primitive.0",
       "indexCount": 612,
       "indexed": true,
@@ -1436,7 +1436,7 @@
       "meshName": "LOD0_Livery",
       "nodeId": "sf.render.anvil-storm-orchard.node.lod0-livery",
       "primitiveIndex": 0,
-      "vertexCount": 336
+      "vertexCount": 384
     },
     {
       "bounds": {
@@ -1452,7 +1452,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7e23b8ae5e1208c0a6e10fdeb0e8d1dfd04a04ea0b65f044d0751d2e7bbad231",
+      "geometryHash": "2809923ed0b3affdcf31634507e6882f4b70585423d3a9ebef5cccc2f9c0282e",
       "id": "sf.render.anvil-storm-orchard.node.lod0-mechanical.primitive.0",
       "indexCount": 22548,
       "indexed": true,
@@ -1477,7 +1477,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9d4068b459fa85c46032e31344bdef533a725da7121ad36e4cab997079ef1752",
+      "geometryHash": "66f10fe0546771c907c5f11ab0564e82d8f8cb1ed350c799bfd69c95d35478af",
       "id": "sf.render.anvil-storm-orchard.node.lod0-motion-orchard-s0-port-warning.primitive.0",
       "indexCount": 2100,
       "indexed": true,
@@ -1502,7 +1502,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "117215e54a8ed3077e719e3e295277a13c96b0b8dce76be4f6e3e0880fbd01b2",
+      "geometryHash": "140cef6c13774357ff6386666aba5695c1ef196469a410aadc5e65d938f13a1a",
       "id": "sf.render.anvil-storm-orchard.node.lod0-motion-orchard-s0-starboard-warning.primitive.0",
       "indexCount": 2100,
       "indexed": true,
@@ -1527,7 +1527,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8f2777efac53ca2af551b918a3a90680d0ead3c45cd508d0d644971d8025b553",
+      "geometryHash": "cafb57e70cba08b57bc5ce04d61865dd86a27afdd234bac469d0e05c93219d17",
       "id": "sf.render.anvil-storm-orchard.node.lod0-motion-orchard-s1-port-warning.primitive.0",
       "indexCount": 2100,
       "indexed": true,
@@ -1552,7 +1552,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7481e6d345a519cc5b7a605e5d4f785c761df7c38c052af4710ecf102b84a48f",
+      "geometryHash": "495bf79fd95236103c6d967b55a8a371daf5381eef9e39a9df21737e8c4da1fa",
       "id": "sf.render.anvil-storm-orchard.node.lod0-motion-orchard-s1-starboard-warning.primitive.0",
       "indexCount": 2100,
       "indexed": true,
@@ -1577,7 +1577,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2123b75f93659840ba7bfea128618b658937fb8c717558e79febb1dcc29847ec",
+      "geometryHash": "77b06a5724bc0b0e862badeab659e2d2baafae58b2e050bfe752d40ff5d97cb6",
       "id": "sf.render.anvil-storm-orchard.node.lod0-motion-orchard-s2-port-warning.primitive.0",
       "indexCount": 2100,
       "indexed": true,
@@ -1602,7 +1602,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7cdc53f94be240bb503713796b0672d432ad283870eeef2f62e946c7dfcec324",
+      "geometryHash": "950a6e864efa0cca229235c8793c6417a764215212cb4e520fd1a40008e507e6",
       "id": "sf.render.anvil-storm-orchard.node.lod0-motion-orchard-s2-starboard-warning.primitive.0",
       "indexCount": 2100,
       "indexed": true,
@@ -1627,7 +1627,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1862750d20c87429531d292b1fa535edb933e08a24af42ded5fd1f61f13a683a",
+      "geometryHash": "f2ee60d32ec0498df75052d881eafe1ab02eb0f1d7c3e2a6d0d0e3ec38a644a0",
       "id": "sf.render.anvil-storm-orchard.node.lod0-warning.primitive.0",
       "indexCount": 2256,
       "indexed": true,
@@ -1652,16 +1652,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7fbc7c4179099ea08cddc7b95a5b4e361c976ecff7a1b48bbcfa215139ad8a39",
+      "geometryHash": "0a49f9d22a12a306e186d913be7ea6688170e98d921d20c85fe1957e03dd1117",
       "id": "sf.render.anvil-storm-orchard.node.lod1-armor.primitive.0",
-      "indexCount": 8814,
+      "indexCount": 8880,
       "indexed": true,
       "materialHash": "8977417ae67b02c50998f06609837cb40539fe814cadeb5fe41a0a3c5fe9a16e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Armor",
       "nodeId": "sf.render.anvil-storm-orchard.node.lod1-armor",
       "primitiveIndex": 0,
-      "vertexCount": 3931
+      "vertexCount": 4322
     },
     {
       "bounds": {
@@ -1677,7 +1677,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "92c7b1a36a72ef0123bf5ee569b290fd056ee54ebb7ecb449b9198734baeace3",
+      "geometryHash": "11786290ef46bea24cc378c9fa15d445f195d8df5a95d7900f31e6a3902854f5",
       "id": "sf.render.anvil-storm-orchard.node.lod1-beacon-amber.primitive.0",
       "indexCount": 252,
       "indexed": true,
@@ -1702,41 +1702,41 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f7ab51ec289d885153d8f877298844901a703c6e976a29b23170cebfa68a5da5",
+      "geometryHash": "59f4615bf9bdb10495049c83c9c11335c9f67b9322d31c4308c9d7042efb1f4d",
       "id": "sf.render.anvil-storm-orchard.node.lod1-hull.primitive.0",
-      "indexCount": 2256,
+      "indexCount": 2118,
       "indexed": true,
       "materialHash": "1e20f096506052815282565e8e6afa768615ffc2d2df768aa3b29c4930794452",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Hull",
       "nodeId": "sf.render.anvil-storm-orchard.node.lod1-hull",
       "primitiveIndex": 0,
-      "vertexCount": 872
+      "vertexCount": 1112
     },
     {
       "bounds": {
         "max": [
-          1.1480156436217381,
-          24.35030577556547,
+          1.1524547844962392,
+          24.34607340566486,
           55.13630294799805
         ],
         "min": [
-          -13.148014809156711,
-          19.05996682270113,
+          -16.051242879016808,
+          5.7289264036002745,
           -55.13630294799805
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ba58c4ea145f4dd79855f00ea40851bb73ecfc5f937fef808e6871b943a421ee",
+      "geometryHash": "2910e5d5a2fb8cef8362157ea58ead467dae3eca845cc473657c1310957afaf6",
       "id": "sf.render.anvil-storm-orchard.node.lod1-livery.primitive.0",
-      "indexCount": 324,
+      "indexCount": 612,
       "indexed": true,
       "materialHash": "5889db857bcf35d1545eba98debf417bb3fa112b54a73d4b2040c831a50dbeee",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Livery",
       "nodeId": "sf.render.anvil-storm-orchard.node.lod1-livery",
       "primitiveIndex": 0,
-      "vertexCount": 216
+      "vertexCount": 370
     },
     {
       "bounds": {
@@ -1752,16 +1752,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8c8b7e6918c0f294ea83fab7fca7648000923bb17a88ef718474e859cf54d532",
+      "geometryHash": "0a11f1aa8a97003dc805681223f008248c1ca40ed7357dda0f9791cdb77a220b",
       "id": "sf.render.anvil-storm-orchard.node.lod1-mechanical.primitive.0",
-      "indexCount": 11970,
+      "indexCount": 11754,
       "indexed": true,
       "materialHash": "a00cff757b2c60d5a3e51c85ece82e216dc041c20f8d7315210358a74fcab5e9",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Mechanical",
       "nodeId": "sf.render.anvil-storm-orchard.node.lod1-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 6429
+      "vertexCount": 6601
     },
     {
       "bounds": {
@@ -1777,7 +1777,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "919487e8064c2a7cdc150da543bcaa10952ce6e0736cc7929386be5b8e990d93",
+      "geometryHash": "8ab7770552db249326d19a8e0d72cce8ea3c379bd7a0d779e104aa61d055f070",
       "id": "sf.render.anvil-storm-orchard.node.lod1-motion-orchard-s0-port-warning.primitive.0",
       "indexCount": 840,
       "indexed": true,
@@ -1786,7 +1786,7 @@
       "meshName": "LOD1_MOTION_ORCHARD_S0_PORT_Warning",
       "nodeId": "sf.render.anvil-storm-orchard.node.lod1-motion-orchard-s0-port-warning",
       "primitiveIndex": 0,
-      "vertexCount": 296
+      "vertexCount": 297
     },
     {
       "bounds": {
@@ -1802,7 +1802,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "472c58858aa26f18ea72d3c630346d672c4be5584bbbd56444ae42b752d69b57",
+      "geometryHash": "f31b09f63067588b290ef10614c4cd4c7c1dde6d9ecf938ec27f2ab31f019412",
       "id": "sf.render.anvil-storm-orchard.node.lod1-motion-orchard-s0-starboard-warning.primitive.0",
       "indexCount": 840,
       "indexed": true,
@@ -1811,7 +1811,7 @@
       "meshName": "LOD1_MOTION_ORCHARD_S0_STARBOARD_Warning",
       "nodeId": "sf.render.anvil-storm-orchard.node.lod1-motion-orchard-s0-starboard-warning",
       "primitiveIndex": 0,
-      "vertexCount": 295
+      "vertexCount": 294
     },
     {
       "bounds": {
@@ -1827,7 +1827,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "27bf954e109b0a33ae6ca6574c37527c4d5bf5001fd1d6b4ae7ccac7d94ba205",
+      "geometryHash": "e218fc8dcdf0ade09c1a64aa9fcc3d77a7c5461df893a39035b37408078cb55b",
       "id": "sf.render.anvil-storm-orchard.node.lod1-motion-orchard-s1-port-warning.primitive.0",
       "indexCount": 840,
       "indexed": true,
@@ -1852,7 +1852,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6e20eff92818e5d6cec64f6030f8e59e09d9d3a40dbc0048581b0864515c8f2f",
+      "geometryHash": "b1a4736ed5f96955890bad1006f5d62f0da80d2a365f48b86e247a9281b8cc02",
       "id": "sf.render.anvil-storm-orchard.node.lod1-motion-orchard-s1-starboard-warning.primitive.0",
       "indexCount": 840,
       "indexed": true,
@@ -1877,7 +1877,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7861966e1bd059341ab48923a3e59cd37e4c53c77104b8cd7ac4b1e8899de668",
+      "geometryHash": "69d89933d4c73c3e0365cb43f49ea2cf147ca9ed640ae0282ca93694b73037e0",
       "id": "sf.render.anvil-storm-orchard.node.lod1-motion-orchard-s2-port-warning.primitive.0",
       "indexCount": 840,
       "indexed": true,
@@ -1886,7 +1886,7 @@
       "meshName": "LOD1_MOTION_ORCHARD_S2_PORT_Warning",
       "nodeId": "sf.render.anvil-storm-orchard.node.lod1-motion-orchard-s2-port-warning",
       "primitiveIndex": 0,
-      "vertexCount": 295
+      "vertexCount": 294
     },
     {
       "bounds": {
@@ -1902,7 +1902,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "71a2367c95161740c18c7d6a452f338c1dc1fb0a625bfd83e3ea841a583541a1",
+      "geometryHash": "8b0ec48418e15634a540822cda464fb9775fe90a2b3fcd801fa3d154b1510e08",
       "id": "sf.render.anvil-storm-orchard.node.lod1-motion-orchard-s2-starboard-warning.primitive.0",
       "indexCount": 840,
       "indexed": true,
@@ -1911,7 +1911,7 @@
       "meshName": "LOD1_MOTION_ORCHARD_S2_STARBOARD_Warning",
       "nodeId": "sf.render.anvil-storm-orchard.node.lod1-motion-orchard-s2-starboard-warning",
       "primitiveIndex": 0,
-      "vertexCount": 296
+      "vertexCount": 297
     },
     {
       "bounds": {
@@ -1927,7 +1927,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "38b93b5c1c316c5216c248ff576217d3ae03b0189a27f83a033ec9f1e4207dc6",
+      "geometryHash": "f0aede1cf45b39fe1c6d09f802ab06c2cbf1578f2f3588d3079adf4e4b9b7265",
       "id": "sf.render.anvil-storm-orchard.node.lod1-warning.primitive.0",
       "indexCount": 336,
       "indexed": true,
@@ -1936,32 +1936,32 @@
       "meshName": "LOD1_Warning",
       "nodeId": "sf.render.anvil-storm-orchard.node.lod1-warning",
       "primitiveIndex": 0,
-      "vertexCount": 152
+      "vertexCount": 208
     },
     {
       "bounds": {
         "max": [
           38.971143603932454,
-          24.398715941005257,
+          24.3987154641681,
           55.32134246826172
         ],
         "min": [
           -25.32702243388851,
-          -1.5744745412402423,
+          -1.5744750180774005,
           -55.32134246826172
         ]
       },
       "drawMode": 4,
-      "geometryHash": "93dddf3dd45e18bbd3954c09e9b3f8cdfa65093500440a8fd381fcc7748e7543",
+      "geometryHash": "1fa10922c719a190274de4fbeacc30acfd4ef1cb9c82b216cd421487803f9c81",
       "id": "sf.render.anvil-storm-orchard.node.lod2-armor.primitive.0",
-      "indexCount": 3006,
+      "indexCount": 2886,
       "indexed": true,
       "materialHash": "8977417ae67b02c50998f06609837cb40539fe814cadeb5fe41a0a3c5fe9a16e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Armor",
       "nodeId": "sf.render.anvil-storm-orchard.node.lod2-armor",
       "primitiveIndex": 0,
-      "vertexCount": 1539
+      "vertexCount": 1651
     },
     {
       "bounds": {
@@ -1977,7 +1977,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f94e1444a283514c5755041041cd678b70937650163b71d855e165f1dc64f7b1",
+      "geometryHash": "6f2f37de088a1a5bd099c4234cd5198d9d61097430fc0b38e6b8a544f1516869",
       "id": "sf.render.anvil-storm-orchard.node.lod2-beacon-amber.primitive.0",
       "indexCount": 144,
       "indexed": true,
@@ -2002,7 +2002,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7feebe5611f8527a51042bf8df0f596e7d5bbc62c17b409ec4f6b583cb8bbe54",
+      "geometryHash": "4bd28cbd313a8669593b49eafc60cb2e944c995c957bc381792abd1ad30203c0",
       "id": "sf.render.anvil-storm-orchard.node.lod2-hull.primitive.0",
       "indexCount": 540,
       "indexed": true,
@@ -2011,32 +2011,32 @@
       "meshName": "LOD2_Hull",
       "nodeId": "sf.render.anvil-storm-orchard.node.lod2-hull",
       "primitiveIndex": 0,
-      "vertexCount": 346
+      "vertexCount": 348
     },
     {
       "bounds": {
         "max": [
-          1.1480156436217381,
-          24.35030577556547,
+          1.1524547844962392,
+          24.34607340566486,
           55.13630294799805
         ],
         "min": [
-          -13.148014809156711,
-          19.05996682270113,
+          -16.051242879016808,
+          5.7289264036002745,
           -55.13630294799805
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ba58c4ea145f4dd79855f00ea40851bb73ecfc5f937fef808e6871b943a421ee",
+      "geometryHash": "c458aa77eaec53cba23f5f630c44586309e2398d84373eb0ba6b16497f0ffdb8",
       "id": "sf.render.anvil-storm-orchard.node.lod2-livery.primitive.0",
-      "indexCount": 324,
+      "indexCount": 612,
       "indexed": true,
       "materialHash": "5889db857bcf35d1545eba98debf417bb3fa112b54a73d4b2040c831a50dbeee",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Livery",
       "nodeId": "sf.render.anvil-storm-orchard.node.lod2-livery",
       "primitiveIndex": 0,
-      "vertexCount": 216
+      "vertexCount": 378
     },
     {
       "bounds": {
@@ -2052,16 +2052,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c7438298a726e797f17b65e1b45dcd89193176499563996c7258e117e74b5eec",
+      "geometryHash": "ae3e3c1af97923af4953b21bd6ca430c8750d7d09c4d1864ba62b502298caff5",
       "id": "sf.render.anvil-storm-orchard.node.lod2-mechanical.primitive.0",
-      "indexCount": 5844,
+      "indexCount": 5676,
       "indexed": true,
       "materialHash": "a00cff757b2c60d5a3e51c85ece82e216dc041c20f8d7315210358a74fcab5e9",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Mechanical",
       "nodeId": "sf.render.anvil-storm-orchard.node.lod2-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 4043
+      "vertexCount": 4532
     },
     {
       "bounds": {
@@ -2077,7 +2077,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "28a87fb845ae5407354ad2c252ca888ec695a9e8ed1d617ae8a86e969682d4f9",
+      "geometryHash": "14322f483ec83248207bd112f030c5805f47dec7737edbd6622a0b5312df80f0",
       "id": "sf.render.anvil-storm-orchard.node.lod2-motion-orchard-s0-port-warning.primitive.0",
       "indexCount": 378,
       "indexed": true,
@@ -2086,7 +2086,7 @@
       "meshName": "LOD2_MOTION_ORCHARD_S0_PORT_Warning",
       "nodeId": "sf.render.anvil-storm-orchard.node.lod2-motion-orchard-s0-port-warning",
       "primitiveIndex": 0,
-      "vertexCount": 154
+      "vertexCount": 178
     },
     {
       "bounds": {
@@ -2102,7 +2102,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1614bb1c4125323fefa578b26aae399616d5bdb0632a4120de823ef6052feeb7",
+      "geometryHash": "f910309f05af550e64c677a4c6828b7e2a362b81b141864424f5f4a1876c6132",
       "id": "sf.render.anvil-storm-orchard.node.lod2-motion-orchard-s0-starboard-warning.primitive.0",
       "indexCount": 378,
       "indexed": true,
@@ -2111,7 +2111,7 @@
       "meshName": "LOD2_MOTION_ORCHARD_S0_STARBOARD_Warning",
       "nodeId": "sf.render.anvil-storm-orchard.node.lod2-motion-orchard-s0-starboard-warning",
       "primitiveIndex": 0,
-      "vertexCount": 154
+      "vertexCount": 178
     },
     {
       "bounds": {
@@ -2127,7 +2127,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a439d5c1ba1270612a3642f80793214c8cbcfb9c1238ce837770dfb250f6c050",
+      "geometryHash": "78c0daf73d286e0123eab94c05c7bdc6ea72566f6452faedc9c36b6e0f868322",
       "id": "sf.render.anvil-storm-orchard.node.lod2-motion-orchard-s1-port-warning.primitive.0",
       "indexCount": 378,
       "indexed": true,
@@ -2136,7 +2136,7 @@
       "meshName": "LOD2_MOTION_ORCHARD_S1_PORT_Warning",
       "nodeId": "sf.render.anvil-storm-orchard.node.lod2-motion-orchard-s1-port-warning",
       "primitiveIndex": 0,
-      "vertexCount": 154
+      "vertexCount": 190
     },
     {
       "bounds": {
@@ -2152,7 +2152,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8252012e205e6cff0b3f5963b56c8248359083bfe3d4611eb1570b78ff7cba4b",
+      "geometryHash": "39cb1b7ed15b44563999cf8cbe18215b67a7b92dbce993dc226f9a2648af4c5b",
       "id": "sf.render.anvil-storm-orchard.node.lod2-motion-orchard-s1-starboard-warning.primitive.0",
       "indexCount": 378,
       "indexed": true,
@@ -2161,7 +2161,7 @@
       "meshName": "LOD2_MOTION_ORCHARD_S1_STARBOARD_Warning",
       "nodeId": "sf.render.anvil-storm-orchard.node.lod2-motion-orchard-s1-starboard-warning",
       "primitiveIndex": 0,
-      "vertexCount": 154
+      "vertexCount": 188
     },
     {
       "bounds": {
@@ -2177,7 +2177,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b6fb80dbc2dac09b10310ccc914c60f58c8fc23643efb4ef63ec943c0ba4e453",
+      "geometryHash": "bdc89f9cd1c603b1564fbb27cd9b1f9096b4acf3ae137d7cc8d1080c661cdc7a",
       "id": "sf.render.anvil-storm-orchard.node.lod2-motion-orchard-s2-port-warning.primitive.0",
       "indexCount": 378,
       "indexed": true,
@@ -2186,7 +2186,7 @@
       "meshName": "LOD2_MOTION_ORCHARD_S2_PORT_Warning",
       "nodeId": "sf.render.anvil-storm-orchard.node.lod2-motion-orchard-s2-port-warning",
       "primitiveIndex": 0,
-      "vertexCount": 154
+      "vertexCount": 178
     },
     {
       "bounds": {
@@ -2202,7 +2202,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "05c2ed0ef22e7e081e4b534a05f8f581146871cccc35f480333df9859ec1d619",
+      "geometryHash": "bd11bd9ddd834d7a00bb041c2cf3eea37192fe54e03170884ee7952d3ba77c1a",
       "id": "sf.render.anvil-storm-orchard.node.lod2-motion-orchard-s2-starboard-warning.primitive.0",
       "indexCount": 378,
       "indexed": true,
@@ -2211,7 +2211,7 @@
       "meshName": "LOD2_MOTION_ORCHARD_S2_STARBOARD_Warning",
       "nodeId": "sf.render.anvil-storm-orchard.node.lod2-motion-orchard-s2-starboard-warning",
       "primitiveIndex": 0,
-      "vertexCount": 154
+      "vertexCount": 180
     },
     {
       "bounds": {
@@ -2227,7 +2227,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4fe57195e5f6b2c73c4dfa7706f3c36308848924254d7885e6c6706f2c58933f",
+      "geometryHash": "2ec044b5dd1770d18b8fdba51e65c91b3258993424f6fcb7198c1e0d68ddbdbc",
       "id": "sf.render.anvil-storm-orchard.node.lod2-warning.primitive.0",
       "indexCount": 144,
       "indexed": true,
@@ -4687,8 +4687,8 @@
         0,
         55.13630294799805,
         0,
-        -5.999999582767487,
-        21.7051362991333,
+        -7.449394047260284,
+        15.037499904632568,
         0,
         1
       ],
@@ -4715,8 +4715,8 @@
         0,
         55.13630294799805,
         0,
-        -5.999999582767487,
-        21.7051362991333,
+        -7.449394047260284,
+        15.037499904632568,
         0,
         1
       ]
@@ -5135,7 +5135,7 @@
         55.32134246826172,
         0,
         6.822060585021973,
-        11.412120699882507,
+        11.41212022304535,
         0,
         1
       ],
@@ -5163,7 +5163,7 @@
         55.32134246826172,
         0,
         6.822060585021973,
-        11.412120699882507,
+        11.41212022304535,
         0,
         1
       ]
@@ -5281,8 +5281,8 @@
         0,
         55.13630294799805,
         0,
-        -5.999999582767487,
-        21.7051362991333,
+        -7.449394047260284,
+        15.037499904632568,
         0,
         1
       ],
@@ -5309,8 +5309,8 @@
         0,
         55.13630294799805,
         0,
-        -5.999999582767487,
-        21.7051362991333,
+        -7.449394047260284,
+        15.037499904632568,
         0,
         1
       ]
@@ -6355,18 +6355,18 @@
       "sha256": "810c0808c6766ca7cb183910895fc6e68aa8063139ade2ec8a2aee21aea9479b"
     },
     "sourceGlb": {
-      "bytes": 890644,
-      "sha256": "3fb008e52abfdfd4b3108b0ebd732dd09ff242939954a96b98bd6ee3e4823ff6",
+      "bytes": 914900,
+      "sha256": "33d1e162cac285111a2d17a23f7f0a3c064c62f2eca5710c61d38c22f890c2d1",
       "uri": "place_anvil_storm_orchard.glb"
     },
     "sourceManifest": {
       "bytes": 59256,
-      "sha256": "7269f426f561593a7b9f2bbb491708b1e7eef1451fbe096285c93f6879f94138",
+      "sha256": "1f87b074000241442d82f5c879e5a3534a7299e5ca2809bdab7d60d3c2884cde",
       "uri": "assets/ships/render-packages/inputs/anvil-storm-orchard.json"
     }
   },
   "render": {
-    "bytes": 787560,
+    "bytes": 807420,
     "resources": [
       {
         "bytes": 10835,
@@ -6405,7 +6405,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "2aba127ccddf6fa5f3b5da482a3adf97d0eaf774e6f3e9d7ada4bf1a1d7f36a4",
+    "sha256": "4e2a9c54d96f54df2dfed44785067cfd4bfa51d6ff533cc8d335b3e7eaeecbf1",
     "uri": "render.glb"
   },
   "runtime": {
@@ -8182,7 +8182,7 @@
     "motionBank": {
       "bytes": 5206,
       "rigId": "anvil_storm_orchard_jaws",
-      "sha256": "58d7920851863074b991dd299a7446dd8573d2072ea8beca55c7a35768ad83aa",
+      "sha256": "3f5352b2737000e8aa1d93bb1ed62e638ba93c69be2d70559104ba8392d63ad6",
       "uri": "assets/ships/motions/anvil-storm-orchard.motion.json"
     },
     "nodeCount": 99,
@@ -8445,8 +8445,8 @@
           0,
           55.13630294799805,
           0,
-          -5.999999582767487,
-          21.7051362991333,
+          -7.449394047260284,
+          15.037499904632568,
           0,
           1
         ],
@@ -8527,7 +8527,7 @@
           55.32134246826172,
           0,
           6.822060585021973,
-          11.412120699882507,
+          11.41212022304535,
           0,
           1
         ],
@@ -8607,8 +8607,8 @@
           0,
           55.13630294799805,
           0,
-          -5.999999582767487,
-          21.7051362991333,
+          -7.449394047260284,
+          15.037499904632568,
           0,
           1
         ],
@@ -9182,7 +9182,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_anvil_storm_orchard.glb"
   },
-  "runtimeHash": "4aa2ab9e2ab6bbd3e4c97f46f3d0abf55d8a019d40c5f797ed148e1327262d09",
+  "runtimeHash": "26311cf94c38a9da0f8344d1b06fea570aee666836f8d13c110105c3546a9722",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

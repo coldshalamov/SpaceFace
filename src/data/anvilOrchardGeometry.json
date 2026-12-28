@@ -5,13 +5,13 @@
   "assetId": "SF_PLACE_ANVIL_STORM_ORCHARD",
   "worldRecordId": "anvil_storm_orchard:frame",
   "sourcePath": "tools/blender/forge/ships/place_anvil_storm_orchard.py",
-  "sourceSha256": "0d4d5eac9af957ba7f83dd0d2c5a58ddee801e239e90f03f09f9d5a72c9c820f",
-  "sourceSha": "0d4d5eac9af957ba7f83dd0d2c5a58ddee801e239e90f03f09f9d5a72c9c820f",
+  "sourceSha256": "2e3e443d5aad30bf183f1d9316157187caaaad583c96cddde21dcedc981c3337",
+  "sourceSha": "2e3e443d5aad30bf183f1d9316157187caaaad583c96cddde21dcedc981c3337",
   "sourceRevision": "orchard-reconstruction-2026-10-11-v7",
   "sourceInputs": [
     {
       "path": "tools/blender/forge/ships/place_anvil_storm_orchard.py",
-      "sha256": "0d4d5eac9af957ba7f83dd0d2c5a58ddee801e239e90f03f09f9d5a72c9c820f"
+      "sha256": "2e3e443d5aad30bf183f1d9316157187caaaad583c96cddde21dcedc981c3337"
     },
     {
       "path": "tools/blender/forge/ships/place_anvil_condensate_pod.py",
@@ -19,15 +19,19 @@
     },
     {
       "path": "tools/blender/forge/forge.py",
-      "sha256": "987500394bedd3875c916afa7eeff368c2c545e4ac7371592a9f02e3283e064d"
+      "sha256": "31a64e276e7f9169678194b77da8bd1da3a09ab7377f59facc7884143a9df3fd"
     },
     {
       "path": "tools/blender/forge/forge_export.py",
-      "sha256": "b53ea3d1a1841d78647c6b6b6a0320f7080c612542346dc7821cd1c3e07653ea"
+      "sha256": "582ed8177a1c07c18725e9019b02160c220b72318fd3b5e14bdd2655472fa36a"
     },
     {
       "path": "tools/blender/forge/motion.py",
       "sha256": "49ea1d5b90f6da57a427865ef6ebef74604609fc426001ca4be0e6305f8951ff"
+    },
+    {
+      "path": "assets/incubator/anvil_condensate_pod/forge_panel_albedo_wear.png",
+      "sha256": "a794cf7e9ef7f9a483573671f942a34ed0594e94e313e31a7390ba1f7e8def36"
     },
     {
       "path": "tools/blender/forge/textures/forge_machinery_albedo.png",
@@ -55,7 +59,7 @@
     }
   ],
   "sourceGlbPath": "assets/ships/parts/places/place_anvil_storm_orchard.glb",
-  "sourceGlbSha256": "6209c4595f4ea0b1be3e837e5aaf64c931df5b70001e398be11b44779c546062",
+  "sourceGlbSha256": "f9dc3baa37a574b2119d5684061af017daba70bd29f45734f56ce63b5efbb979",
   "units": "metres",
   "worldUnitsPerMetre": 1,
   "sourceAxes": "+X nose,+Y port,+Z up",
@@ -2525,7 +2529,7 @@
     "radius": 2.2,
     "mass": 10,
     "sourceGlbPath": "assets/ships/parts/places/place_anvil_condensate_pod.glb",
-    "sourceGlbSha256": "f5415bc271932bc958269c85d66fc410bab42765d1127ee2cb5aa4481f123732",
+    "sourceGlbSha256": "2683f9888516209e83a47657a133630f6ec981b9b11faf2dcc4863c303755c13",
     "parts": [
       {
         "id": "pod-pressure-vessel",

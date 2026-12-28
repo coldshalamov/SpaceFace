@@ -30,6 +30,7 @@ import forge_export as E
 ROOT = HERE.parents[4]
 SHIP_ID = 'place_anvil_storm_orchard'
 POD_ID = 'place_anvil_condensate_pod'
+POD_WEAR = ROOT/'assets/incubator/anvil_condensate_pod/forge_panel_albedo_wear.png'
 REVISION = 'orchard-reconstruction-2026-10-11-v7'
 BEARING_CONTRACT = 'orchard-internal-bearing-domain-v1'
 RADIUS = 70.0
@@ -329,6 +330,13 @@ def export(ship,parts,rigs,file,asset_id,out):
         obj.parent=root
     path=out/(file+'.glb')
     E._export([root]+list(root.children_recursive),str(path))
+    if file==POD_ID:
+        # Blender names embedded images from the filename. Keep the canonical
+        # panel slot used by scripts/texture-anvil-condensate-pod.mjs.
+        def name_panel(doc):
+            panel,=[image for image in doc['images'] if image.get('name') in (POD_WEAR.stem,'forge_panel_albedo')]
+            panel['name']='forge_panel_albedo'
+        E.patch_glb_json(str(path),name_panel)
     E._stamp(str(path),{'assetId':asset_id,'partId':file,'liveId':file,'slot':'place',
               'category':'places','forge':{'version':1,'ship':ship.id},
               'geometryRevision':REVISION,'authoringSourceSha256':sha(HERE),
@@ -407,24 +415,32 @@ def render_source(ship,rigs,pod_geometry,out):
 
 if __name__=='__main__':
     p=argparse.ArgumentParser()
-    p.add_argument('--out-dir')
-    p.add_argument('--live',action='store_true',help='Export the paired canonical source GLBs; publishing remains a separate command')
+    output=p.add_mutually_exclusive_group()
+    output.add_argument('--out-dir',help='Preview directory for both GLBs and their geometry record')
+    output.add_argument('--live',action='store_true',help='Export the paired canonical source GLBs; publishing remains a separate command')
     p.add_argument('--render-dir')
     args=p.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
-    out=Path(args.out_dir) if args.out_dir else ROOT/('assets/ships/parts/places' if args.live else 'assets/ships/forge/preview')
+    out=Path(args.out_dir).resolve() if args.out_dir else ROOT/('assets/ships/parts/places' if args.live else 'assets/ships/forge/preview')
+    if not args.live and out.resolve()==(ROOT/'assets/ships/parts/places').resolve():
+        p.error('Use --live to replace the canonical Orchard pair')
     pod,pod_groups=build_pod();pod.finish();pod_parts=extract(pod_groups)
+    # The reviewed pod paint replaces just its panel tile. build_frame resets
+    # the Blender scene and loads a fresh, unweathered tile for the station.
+    panel=F._image('forge_panel_albedo.png','sRGB')
+    panel.filepath=str(POD_WEAR.resolve(strict=True))
+    panel.reload()
     pod_path,pod_stats=export(pod,pod_parts,[],POD_ID,'SF_PLACE_ANVIL_CONDENSATE_POD',out)
     frame,FRAME_GROUPS,rigs=build_frame();frame.finish();parts=extract(FRAME_GROUPS)
     frame_path,frame_stats=export(frame,parts,rigs,SHIP_ID,'SF_PLACE_ANVIL_STORM_ORCHARD',out)
     assert len(parts)<=32 and sum(p['moving'] for p in parts)==6
     data={'schemaVersion':1,'status':'new-reconstruction-unpromoted','geometryRevision':REVISION,
           'assetId':'SF_PLACE_ANVIL_STORM_ORCHARD','worldRecordId':'anvil_storm_orchard:frame',
-          'sourcePath':str(HERE.relative_to(ROOT)),'sourceSha256':sha(HERE),
+          'sourcePath':HERE.relative_to(ROOT).as_posix(),'sourceSha256':sha(HERE),
           'sourceSha':sha(HERE),'sourceRevision':REVISION,
-          'sourceInputs':[{'path':str(p.relative_to(ROOT)),'sha256':sha(p)} for p in
-              [HERE,HERE.with_name('place_anvil_condensate_pod.py'),HERE.parent.parent/'forge.py',HERE.parent.parent/'forge_export.py',HERE.parent.parent/'motion.py']
+          'sourceInputs':[{'path':p.relative_to(ROOT).as_posix(),'sha256':sha(p)} for p in
+              [HERE,HERE.with_name('place_anvil_condensate_pod.py'),HERE.parent.parent/'forge.py',HERE.parent.parent/'forge_export.py',HERE.parent.parent/'motion.py',POD_WEAR]
               + sorted((HERE.parent.parent/'textures').glob('forge_*.png'))],
-          'sourceGlbPath':str(frame_path.relative_to(ROOT)),'sourceGlbSha256':sha(frame_path),
+          'sourceGlbPath':(frame_path.relative_to(ROOT) if frame_path.is_relative_to(ROOT) else frame_path).as_posix(),'sourceGlbSha256':sha(frame_path),
           'units':'metres','worldUnitsPerMetre':1,'sourceAxes':'+X nose,+Y port,+Z up',
           'gltfMapping':'x,z,-y','radius':RADIUS,'bounds':bounds(parts),
           'renderBasis':{'preserveAuthoredRoot':True,'scale':1,'translation':[0,0,0]},
@@ -435,9 +451,9 @@ if __name__=='__main__':
                       'approachDirection':[1,0,0]} for i,(bx,by) in enumerate(SLOTS)],
           'pods':[{'socket':i,'pos':dict(zip(('x','y','z'),gltf((bx+POD_CENTER_X,by,0)))),'yaw':0} for i,(bx,by) in enumerate(SLOTS)],
           'pod':{'assetId':'SF_PLACE_ANVIL_CONDENSATE_POD','radius':POD_RADIUS,'mass':10,
-                 'sourceGlbPath':str(pod_path.relative_to(ROOT)),'sourceGlbSha256':sha(pod_path),
+                 'sourceGlbPath':(pod_path.relative_to(ROOT) if pod_path.is_relative_to(ROOT) else pod_path).as_posix(),'sourceGlbSha256':sha(pod_path),
                  'parts':pod_parts,'bounds':bounds(pod_parts),'lods':pod_stats},'lods':frame_stats}
-    target=ROOT/'src/data/anvilOrchardGeometry.json'
-    target.write_text(json.dumps(data,indent=2)+'\n')
+    target=(ROOT/'src/data' if args.live else out)/'anvilOrchardGeometry.json'
+    target.write_text(json.dumps(data,indent=2)+'\n', encoding='utf-8', newline='\n')
     print('[forge] source-derived geometry',target,'parts',len(parts),'fixed',sum(not p['moving'] for p in parts))
     if args.render_dir:render_source(frame,rigs,pod_path,Path(args.render_dir))
