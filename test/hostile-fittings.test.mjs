@@ -9,6 +9,7 @@ import { createShipMicroMotionTracker } from '../src/render/shipMicroMotion.js';
 import { createReadyPackagedBodyCache } from '../src/render/readyPackagedBodies.js';
 import { captureReadyWreck, createVisualFactory, hulkExemplarSpecsForShips, wreckPackagedFile } from '../src/render/visualFactory.js';
 import { victimVisualFor } from '../src/systems/aftermathWrecks.js';
+import { gunSteelMaterial } from '../src/render/fittedGuns.js';
 
 function assemble(id, overrides = {}) {
   const entity = { ...makeSwarmStockVisualSpec(id), id: 7, alive: true, ...overrides };
@@ -76,12 +77,33 @@ test('only intact hostile wrecks keep the critical steel frame, with no windup, 
 });
 
 test('stock hostiles keep their different hardware and the Dart retains its live fuse', () => {
+  const shared = assemble('wasp_swarmer').carriage.material;
+  assert.notEqual(shared.uuid, gunSteelMaterial.uuid);
+  for (const map of [shared.map, shared.normalMap]) {
+    assert.ok(map.isDataTexture && map.generateMipmaps);
+    assert.equal(map.minFilter, THREE.LinearMipmapLinearFilter);
+    assert.ok(map.image.data.byteLength <= 128 * 1024);
+  }
   for (const id of ['wasp_swarmer', 'detonator_dart', 'corsair_raider', 'bruiser_brawler',
     'load_tug', 'reaver_pirate', 'lancer_sniper']) {
     const { root, carriage } = assemble(id);
     assert.ok(carriage?.isMesh, id);
     assert.equal(carriage.parent, root.userData.hull);
     assert.ok(carriage.geometry.index.count <= 125 * 3);
+    assert.equal(carriage.material.uuid, shared.uuid);
+    const { position, normal, color, uv } = carriage.geometry.attributes;
+    assert.equal(position.count, uv.count);
+    assert.ok(normal.normalized && uv.normalized);
+    const bytes = [position, normal, color, uv].reduce((sum, attr) => sum + attr.array.byteLength, 0);
+    assert.ok(bytes <= position.count * 36, 'keep the old three-float-vector budget including UVs');
+    const a = new THREE.Vector2(), b = new THREE.Vector2(), c = new THREE.Vector2();
+    const indices = carriage.geometry.index.array;
+    for (let i = 0; i < indices.length; i += 3) {
+      a.fromBufferAttribute(uv, indices[i]);
+      b.fromBufferAttribute(uv, indices[i+1]);
+      c.fromBufferAttribute(uv, indices[i+2]);
+      assert.ok(Math.abs(b.sub(a).cross(c.sub(a))) > 1e-5, id + ' needs a stable normal-map basis');
+    }
     if (id === 'detonator_dart') assert.ok(root.getObjectByName('Detonator Dart fuse'));
   }
   assert.equal(assemble('wasp_swarmer', { team: 0 }).carriage, undefined);
@@ -141,10 +163,38 @@ test('a Wasp winds back on the attack clock, closes on capture and sheds only it
   for (const hull of [50, 20, 7]) {
     root.userData.updateDamageState({ ...entity, hull, hullMax: 100 }, 2);
     assert.equal(carriage.geometry.index, wingman.geometry.index);
+    assert.ok(carriage.geometry.attributes.uv === wingman.geometry.attributes.uv);
     assert.ok(carriage.geometry.drawRange.count < count);
     count = carriage.geometry.drawRange.count;
   }
   assert.ok(count > wingman.geometry.index.count / 2);
+});
+
+test('both surviving Wasp heels have two recessed shutters below a broad yellow return', () => {
+  const { carriage, entity, root } = assemble('wasp_swarmer');
+  const { map, normalMap } = carriage.material;
+  const ray = new THREE.Raycaster();
+  const mesh = new THREE.Mesh(carriage.geometry, carriage.material);
+  for (const hull of [100, 7]) {
+    root.userData.updateDamageState({ ...entity, hull, hullMax: 100 }, 2);
+    mesh.geometry = carriage.geometry;
+    for (const side of [-1, 1]) {
+      let slots = 0, bright = 0, relief = 0, dark = false;
+      for (let y = 14; y < 72; y++) {
+        ray.set(new THREE.Vector3(-1000, y, side * 286), new THREE.Vector3(1, 0, 0));
+        const [hit] = ray.intersectObject(mesh, false);
+        const { x, y: v } = hit.uv;
+        const i = (Math.floor(v * map.image.height) * map.image.width + Math.floor(x * map.image.width)) * 4;
+        const ink = map.image.data[i] / 128;
+        if (ink < .25 && !dark) slots++;
+        dark = ink < .25;
+        if (ink >= .95) bright++;
+        if (Math.abs(normalMap.image.data[i + 1] - 128) > 15) relief++;
+      }
+      assert.equal(slots, 2);
+      assert.ok(bright > 24 && relief > 8);
+    }
+  }
 });
 
 test('the Wasp keeps two yellow bars per wing astern and the Reaver sheds a single pale port patch', () => {

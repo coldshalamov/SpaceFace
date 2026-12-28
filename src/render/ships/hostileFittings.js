@@ -3,6 +3,7 @@ import { gunSteelMaterial } from '../fittedGuns.js';
 import { Surface } from '../machinedSurface.js';
 import { getGeometry } from '../visualResources.js';
 import { bodyDamageTier } from '../vfx/bodyHitRead.js';
+import { carriageSteel, finishCarriageGeometry, trim } from './carriageFinish.js';
 
 // The broad planes are recognition marks at 30 px. In chase the deep leading
 // faces and canted ends carry the same colours. Sections run out from the hull
@@ -80,6 +81,8 @@ const tools = {
   // A forked, swept yellow jacket. The two tips pull back and lift together
   // when the swarm folds into an attack pass.
   wasp_swarmer: {
+    lids: [trim.slide, trim.vane, trim.band, trim.jaw, trim.band],
+    heels: [trim.stop, trim.shutter, trim.collar, trim.blade, trim.stop],
     stroke: [-172, 38, 0], depth: 95,
     ribs: [[58, -116, 327, 88], [183, -167, 262, 89], [388, -325, 75, 119],
       [453, -379, 12, 133], [584, -498, -207, 169], [649, -540, -400, 192]],
@@ -91,6 +94,8 @@ const tools = {
   // Two thick explosive lobes, porcelain caps and a black retaining hoop.
   // Leave the lamp aft of the split warhead, even as the arming shoe slides.
   detonator_dart: {
+    lids: [trim.slide, trim.charge, trim.band, trim.band, trim.rail],
+    heels: [trim.stop, trim.latch, trim.collar, trim.collar, trim.stop],
     stroke: [108, 32, 0], depth: 214,
     ribs: [[38, 203, 676, 148], [109, 168, 739, 188, 41], [275, 132, 655, 210, 64],
       [353, 137, 608, 190, 28], [460, 169, 513, 144, 15], [495, 244, 427, 93]],
@@ -100,6 +105,8 @@ const tools = {
   // The ace presents one long scythe, with a short counterweight on
   // the opposite side. It banks further into the existing pass animation.
   corsair_raider: {
+    lids: [trim.slide, trim.vane, trim.band, trim.jaw, trim.band],
+    heels: [trim.stop, trim.blade, trim.collar, trim.shutter, trim.shoe],
     stroke: [91, 14, 0.14], depth: 114,
     ribs: [[95, -381, 180, 115], [236, -322, 155, 132, 19], [370, -240, 173, 137, 33],
       [462, -150, 225, 125, 33], [608, 61, 380, 115, 18], [694, 278, 533, 152]],
@@ -110,6 +117,8 @@ const tools = {
   },
   // Parallel, long-stroke induction rails either side of the muzzle.
   lancer_sniper: {
+    lids: [trim.band, trim.rail, trim.slide, trim.rail, trim.band],
+    heels: [trim.stop, trim.collar, trim.stop, trim.collar, trim.stop],
     stroke: [211, 9, 0], depth: 104,
     ribs: [[56, -450, 691, 127], [98, -490, 706, 154, 26], [164, -490, 707, 162, 26],
       [191, -428, 654, 152], [243, -394, 250, 119, -21], [262, -318, 184, 93]],
@@ -119,6 +128,9 @@ const tools = {
   },
   // Square shields with replaceable corners, shoved forward to ram.
   bruiser_brawler: {
+    lids: [trim.slide, trim.ram, trim.band, trim.jaw, trim.rail],
+    portLid: trim.vane,
+    heels: [trim.stop, trim.latch, trim.collar, trim.tooth, trim.stop],
     stroke: [119, 4, 0], depth: 258,
     ribs: [[76, 281, 713, 181], [179, 211, 762, 251, 66], [355, 173, 762, 267, 66],
       [401, 225, 743, 244, -28], [555, 161, 739, 219, -28], [593, 199, 696, 179]],
@@ -128,6 +140,8 @@ const tools = {
   },
   // Rubber-faced jaws around the load, closing the gap to the wreck.
   load_tug: {
+    lids: [trim.slide, trim.jaw, trim.band, trim.rail, trim.band],
+    heels: [trim.stop, trim.tooth, trim.collar, trim.latch, trim.stop],
     stroke: [130, -15, 0], depth: 178,
     ribs: [[117, 121, 487, 195], [229, 67, 534, 173, 42], [315, 109, 752, 157, 42],
       [372, 229, 778, 156], [448, 432, 771, 159, -32], [492, 458, 732, 134, -32]],
@@ -137,6 +151,9 @@ const tools = {
   // A broad pack leader with mismatched salvage outriggers. The recovery
   // vanes rake down aft and kick sideways as it rocks into its pass.
   reaver_pirate: {
+    lids: [trim.slide, trim.vane, trim.band, trim.ram, trim.band],
+    portLid: trim.jaw,
+    heels: [trim.stop, trim.shutter, trim.collar, trim.latch, trim.stop],
     stroke: [-92, 8, -0.18], depth: 165,
     ribs: [[99, -489, 214, 135], [201, -510, 146, 176], [318, -608, 94, 155],
       [354, -619, 24, 140], [452, -659, -225, 98], [477, -641, -271, 73]],
@@ -160,27 +177,43 @@ function section([span, aft, fore, y, rake = 0], side, depth) {
 
 function makeCarriage(tool) {
   const skin = new Surface();
+  const uv = [];
   function panel(side, start, end, seal) {
     const ribs = side < 0 && tool.short || tool.ribs;
-    const face = (points, color, value = 1, tint) => {
-      if (side < 0) { points.reverse(); tint?.reverse(); }
+    const face = (points, color, cell, value = 1, tint, reverse = false) => {
+      const [x, y, w, h] = cell;
+      const u = x + 2.5, v = y + 2.5, r = x + w - 2.5, t = y + h - 2.5;
+      // Caps run from the trailing upper corner around the nose bevel.
+      // Reverse the UV winding with the face so both runners travel forward.
+      const corners = points.length === 5
+        ? [[u, t - (t-v)*.32], [r - (r-u)*.1, t], [r, t - (t-v)*.32], [r, v], [u, v]]
+        : [[u, v], [r, v], [r, t], [u, t]];
+      if ((side < 0) !== reverse) { points.reverse(); tint?.reverse(); corners.reverse(); }
+      for (const [s, t] of corners) uv.push(s, t);
       skin.face(points, color, value, tint);
     };
     let a = section(ribs[start], side, tool.depth);
-    if (start === 0) face(a.slice(), IRON);
+    if (start === 0) face(a.slice(), IRON, trim.spar);
     for (let i = start; i < end; i++) {
       const b = section(ribs[i + 1], side, tool.depth);
       const color = tool.paint[i];
-      face([a[0], b[0], b[1], a[1]], color, 1, [.46, .69, 1.3, 1.07]);
-      face([a[1], b[1], b[2], a[2]], color === COAL ? IRON : BONE, .89);
-      face([a[2], b[2], b[3], a[3]], color, 1, [1.2, 1, .46, .43]);
-      face([a[3], b[3], b[4], a[4]], color, .39);
+      // The hand tally stays on one plate. The Reaver's scavenged port
+      // corner is an old tug jaw with a pale return, not a matched pair.
+      const lid = side < 0 && tool.lids[i] === trim.ram ? tool.portLid : tool.lids[i];
+      face([a[0], b[0], b[1], a[1]], color === COAL && lid === trim.slide ? IRON : color,
+        lid, 1, [.46, .69, 1.3, 1.07]);
+      face([a[1], b[1], b[2], a[2]], color === COAL ? IRON : BONE, trim.plain, .89);
+      face([a[2], b[2], b[3], a[3]], color, trim.shoe, 1, [1.2, 1, .46, .43]);
+      face([a[3], b[3], b[4], a[4]], color, trim.plain, .39);
       // Shade the underside and keep the replacement enamel below white.
       const patch = side < 0 && tool.portPatch === i;
-      face([a[4], b[4], b[0], a[0]], patch ? BONE : tool.aft[i], patch ? .56 : 1, [.26, .4, 1.09, .91]);
+      face([a[4], b[4], b[0], a[0]], patch ? BONE : tool.aft[i],
+        tool.heels[i], patch ? .56 : 1, [.26, .4, 1.09, .91]);
       a = b;
     }
-    face(a.reverse(), seal);
+    // An exposed cut shows two lines trapped between the spar webs.
+    // The root uses the opposite winding from the outboard cut.
+    face(a, seal, trim.spar, 1, null, true);
   }
   // Lay the survivors down first. Each damage tier is a shorter draw of
   // the same buffers. The centre remains legible even under critical damage.
@@ -193,6 +226,7 @@ function makeCarriage(tool) {
   const chipped = skin.indices.length;
   panel(-1, 3, 5, STEEL);
   const whole = skin.geometry(true);
+  finishCarriageGeometry(whole, uv);
   return [skin.indices.length, chipped, wounded, critical].map((count, i) => {
     const g = i ? new THREE.BufferGeometry() : whole;
     if (i) {
@@ -215,8 +249,14 @@ function carriageViews(id) {
   return views;
 }
 
+// The admission mesh can read the same outline in thousandths of a
+// hull radius without mounting a live weapon or loading its material.
+export function intactCarriageGeometry(id) {
+  return Object.hasOwn(tools, id) ? carriageViews(id)[0] : null;
+}
+
 function mountCarriage(hull, geometry, name) {
-  const carriage = new THREE.Mesh(geometry, gunSteelMaterial);
+  const carriage = new THREE.Mesh(geometry, carriageSteel(gunSteelMaterial));
   carriage.name = name;
   carriage.userData.keepSeparate = true;
   carriage.scale.setScalar(.001);
