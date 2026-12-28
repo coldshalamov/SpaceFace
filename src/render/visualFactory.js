@@ -5,7 +5,7 @@ export { buildFoundryBillet } from './foundryBillet.js';
 import { disposeSharedVisualResources, sharedMaterials, noDispose, getGeometry, getMaterial } from './visualResources.js';
 import { instantiatePackagedPrimitivesSteps } from './packagedPrimitives.js';
 export { instantiatePackagedPrimitives, instantiatePackagedPrimitivesSteps } from './packagedPrimitives.js';
-import { wholeHulkVisualForEntity } from '../data/wholeShipVisualIdentity.js';
+import { MULE_SITE_COLLISION_PROFILE, wholeHulkVisualForEntity } from '../data/wholeShipVisualIdentity.js';
 import { isIntactMawWorksiteBody } from '../missions/mawWorksite.js';
 import { buildSiteBankPlateVisual, buildSwarmFortifyVisual } from './swarmFortifyVisuals.js';
 import { ironKrakenProfileFor } from '../data/ironKraken.js';
@@ -4098,6 +4098,9 @@ function packagedPartUrl(relativeFile) {
 const FLOWN_HALF_LENGTH = 0.86;
 function wreckFitRadius(entity) {
   const data = entity && entity.data;
+  // The Warm Freighter's growth and collision skin both fit its full saved
+  // radius. Its aftermath timestamp cools the paint even though it never flew.
+  if (data?.hulkCollisionProfile === MULE_SITE_COLLISION_PROFILE) return entity.radius;
   const flown = Number(data && data.fractureVictimRadius);
   const half = flown > 0 && builtHalfForEntity(entity);
   if (half) return flown * FLOWN_HALF_LENGTH * half.share;

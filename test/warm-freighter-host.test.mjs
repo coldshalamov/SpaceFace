@@ -10,12 +10,15 @@ import { mining } from '../src/systems/mining.js';
 import { aftermathWrecks, aftermathForSector } from '../src/systems/aftermathWrecks.js';
 import { materializeAlienEcology, resolveWarmFreighterHost, warmFreighterSiteCenter } from '../src/systems/alienEcology.js';
 import { ALIEN_SITES } from '../src/data/alienEcology.js';
+import { SHIP_BY_ID } from '../src/data/ships.js';
 import { WARM_FREIGHTER_HOST as C, warmFreighterAssetToLocal, warmFreighterCollisionModel, warmFreighterWorldScale } from '../src/data/warmFreighter.js';
 import { resolveCollisionProxyManifest } from '../src/data/collisionProxyManifests.js';
 import { sectorGlobalOrigin, sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { PRODUCTION_INIT_ORDER, PRODUCTION_UPDATE_ORDER } from '../src/runtime/authoritativeSystemManifest.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
-import { fitPackagedGroup, wreckPackagedFile } from '../src/render/visualFactory.js';
+import { captureReadyWreck, createVisualFactory, fitPackagedGroup, wreckPackagedFile } from '../src/render/visualFactory.js';
+import { createReadyPackagedBodyCache } from '../src/render/readyPackagedBodies.js';
+import { releaseOwnerInstances } from '../src/render/partsLibrary.js';
 import { BORROWED_VOICE, BORROWED_VOICE_RECORDERS } from '../src/data/borrowedVoice.js';
 import { witnessLineOfSight } from '../src/combat/lineOfSight.js';
 
@@ -46,7 +49,10 @@ test('ordinary ecology seam admits exactly one canonical global Mule without dea
     materialize(h);const b = resolveWarmFreighterHost(h.world), host = b.host;
     assert.deepEqual(b.pose, { ...sectorLocalToGlobalForSector(C.center, C.sectorId), rot: 0 });
     assert.equal(host.data.hulkOfDefId, 'ship_mule');assert.deepEqual(host.data.hulkVisual, { defId: 'ship_mule' });
-    assert.equal(wreckPackagedFile(host), C.file);assert.equal(host.radius, 18);assert.equal(host.mass, C.mass);
+    const mule = SHIP_BY_ID.get('ship_mule');
+    assert.equal(wreckPackagedFile(host), C.file);
+    assert.equal(host.radius, mule.collisionRadius);assert.equal(host.mass, mule.mass);
+    assert.equal(b.worldScale, warmFreighterWorldScale(host.radius));
     assert.equal(host.physicsBody.shape, 'compound');assert.equal(host.physicsBody.mass, C.mass);assert.equal(host.hull, 1);
     assert.equal(host.data.provenance.source, 'authored_site');
     assert.deepEqual(host.data.salvagePool, { cmdty_scrap_metal: 3, cmdty_salvage_electronics: 1 });
@@ -67,23 +73,69 @@ test('canonical asset fit is recentered world scale, not asset-space bounds pres
   mesh.position.fromArray(bounds.center);group.add(mesh);fitPackagedGroup(group, C.radius);
   // BoxGeometry stores Float32 vertices; the package's reported bounds retain doubles.
   assert.ok(Math.abs(group.scale.x - warmFreighterWorldScale()) < 1e-6);
-  const point = new THREE.Vector3(...bounds.max);group.updateMatrixWorld(true);point.applyMatrix4(group.matrixWorld);
-  const local = warmFreighterAssetToLocal({ x: bounds.max[0], y: bounds.max[1], z: bounds.max[2] });
-  assert.ok(Math.abs(point.x - local.x) < 1e-5);assert.ok(Math.abs(local.x - 18) < 1e-8);
-  assert.ok(local.z > 10 && local.z < 12);mesh.geometry.dispose();mesh.material.dispose();
+  group.updateMatrixWorld(true);
+  for (const [corner, sign] of [[bounds.min, -1], [bounds.max, 1]]) {
+    const point = new THREE.Vector3(...corner).applyMatrix4(group.matrixWorld);
+    const local = warmFreighterAssetToLocal({ x: corner[0], y: corner[1], z: corner[2] });
+    for (const [i, axis] of ['x', 'y', 'z'].entries()) {
+      const expected = sign * C.radius * bounds.size[i] / Math.max(...bounds.size);
+      assert.ok(Math.abs(point[axis] - local[axis]) < 1e-5, axis);
+      assert.ok(Math.abs(local[axis] - expected) < 1e-8, axis);
+    }
+  }
+  mesh.geometry.dispose();mesh.material.dispose();
+});
+
+test('a shared Mule wreck template fits the site growth and still preserves the length of a flown kill', async () => {
+  const h = boot();
+  const cache = createReadyPackagedBodyCache({ residency: { retain: () => true, releaseOwner() {} } });
+  const factory = createVisualFactory({ readyPackagedBodies: cache });
+  const group = new THREE.Group();
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(C.assetSize.x, C.assetSize.y, C.assetSize.z));
+  mesh.position.copy(C.assetCenter);
+  group.add(mesh);
+  try {
+    materialize(h);
+    const { host, worldScale } = resolveWarmFreighterHost(h.world);
+    const killed = { id: 'flown-mule', type: 'wreck', alive: true, radius: host.radius,
+      data: { parentType: 'ship', killedAt: 0, hulkVisual: { defId: C.defId } } };
+    assert.equal(wreckPackagedFile(killed), C.file);
+    // An ordinary death can warm this same package before the site appears.
+    const flownRadius = .86 * killed.radius;
+    fitPackagedGroup(group, flownRadius);
+    const record = { assetId: C.assetId, residency: { key: C.file } };
+    assert.ok(captureReadyWreck(cache, C.file, killed, group, record, cache.generation));
+    for (const [entity, radius] of [[host, host.radius], [killed, flownRadius]]) {
+      const root = factory.build(entity);
+      try {
+        const box = new THREE.Box3().setFromObject(root.userData.hull);
+        assert.ok(Math.abs(box.max.x - radius) < 1e-5, `expected half-length ${radius}, got ${box.max.x}`);
+        assert.ok(box.getCenter(new THREE.Vector3()).length() < 1e-5);
+        if (entity === host) assert.ok(Math.abs(root.userData.hull.scale.x - worldScale) < 1e-6);
+      } finally { await releaseOwnerInstances(root); }
+    }
+  } finally {
+    cache.clear();
+    mesh.geometry.dispose();mesh.material.dispose();
+    h.close();
+  }
 });
 
 test('the fresh and restored site use the fitted native Mule outline, not the old wreck capsule', async () => {
-  const first = boot(); let restored;
+  const first = boot(); let restored, legacy;
   try {
     const host = first.owner.admitSiteWreck(C.siteId).host;
     const model = warmFreighterCollisionModel();
     assert.equal(model.manifest.convexParts.length, 4, 'the blade stands wider than the pods, so the notch behind it stays open');
     assert.equal(resolveCollisionProxyManifest(host)?.id, 'warm-freighter:mule:packaged-fit-v1');
-    const expectedInertia = C.mass * C.radius ** 2 * model.inertiaPerMassRadiusSquared;
-    assert.ok(expectedInertia > 4000 && expectedInertia < 4200);
-    assert.notEqual(expectedInertia, .5 * C.mass * C.radius ** 2);
-    const verifyNative = async (fixture, entity) => {
+    // The measured blade and pods determine the shape factor. The wreck's
+    // recorded radius determines both the world outline and its moment.
+    assert.ok(Math.abs(model.inertiaPerMassRadiusSquared - .38228) < .001);
+    const verifyNative = async (fixture, entity, radius) => {
+      assert.equal(entity.radius, radius);
+      const binding = resolveWarmFreighterHost(fixture.world);
+      assert.equal(binding.worldScale, warmFreighterWorldScale(radius));
+      const expectedInertia = C.mass * radius ** 2 * model.inertiaPerMassRadiusSquared;
       const owner = fixture.sim.registry.get('physics');
       assert.equal(await owner.prepareBackend(fixture.state), true);
       const record = owner._sg02.records.get(entity.id);
@@ -92,23 +144,32 @@ test('the fresh and restored site use the fitted native Mule outline, not the ol
       assert.ok(Math.abs(record.body.mass() - C.mass) < .001);
       assert.ok(Math.abs(record.spec.inertiaY - expectedInertia) < .001);
       const origin = record.body.translation();
-      const inside = (x, z) => record.colliders.some(c => c.containsPoint({ x: origin.x + x, y: origin.y, z: origin.z + z }));
+      // Sample the same locations in hull radii on both generations of Mule.
+      const inside = (x, z) => record.colliders.some(c => c.containsPoint({
+        x: origin.x + x * radius, y: origin.y, z: origin.z + z * radius,
+      }));
       assert.equal(inside(0, 0), true, 'the real body blocks its interior');
-      assert.equal(inside(17, 0), true, 'the actual measured hull reaches the long end');
-      assert.equal(inside(12, 9), true, 'the blade cheek is solid out past the pods');
-      assert.equal(inside(3, 9.5), false, 'open space behind the cheek');
-      assert.equal(inside(0, 10.3), false, 'no solid air beyond the full fitted visual width');
+      assert.equal(inside(.95, 0), true, 'the measured hull reaches the long end');
+      assert.equal(inside(1.01, 0), false, 'the bow ends at the fitted package limit');
+      assert.equal(inside(2 / 3, .5), true, 'the blade cheek is solid out past the pods');
+      assert.equal(inside(1 / 6, .53), false, 'open space behind the cheek');
+      assert.equal(inside(0, .57), false, 'the waist stays narrower than the blade');
       return record;
     };
-    const oldRecord = await verifyNative(first, host);
+    const oldRecord = await verifyNative(first, host, C.radius);
     restored = boot(first.owner.serialize());
     const rebound = restored.owner.admitSiteWreck(C.siteId).host;
     assert.notEqual(rebound, host);
-    const newRecord = await verifyNative(restored, rebound);
+    const newRecord = await verifyNative(restored, rebound, C.radius);
     assert.notEqual(newRecord, oldRecord, 'a restored host owns a new native body and collider');
     assert.equal(rebound.hull, 1);
     assert.deepEqual(rebound.data.salvagePool, host.data.salvagePool);
-  } finally { first.close(); restored?.close(); }
+    // Markers from before the Mule grew still carry their original radius.
+    const saved = first.owner.serialize();
+    saved.bySector[C.sectorId].find(row => row.markerId === C.markerId).victimRadius = 18;
+    legacy = boot(saved);
+    await verifyNative(legacy, legacy.owner.admitSiteWreck(C.siteId).host, 18);
+  } finally { first.close(); restored?.close(); legacy?.close(); }
 });
 
 test('native impulse moves the same finite body and owner Continue restores exact pose, momentum, pool and binding', async () => {
