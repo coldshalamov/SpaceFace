@@ -4,7 +4,7 @@ import {
   HULL_BREACH_MIX, resolveDryFireReadiness, DRY_FIRE,
 } from './bedMixPolicy.js';
 import { captionRefusal } from './combatVerbCues.js';
-import { readPublishedThrottle } from './elementaryVoices.js';
+import { playerEngineThrottle } from './elementaryVoices.js';
 import { getNoiseBuffer } from './synth.js';
 import { stepCueGain, CUE_GAIN } from '../presentation/throttleAnswer.js';
 import { fuelReserveWarning, FUEL_LOW_FRACTION } from '../ui/fuelReserveWarning.js';
@@ -178,12 +178,7 @@ export const engineBedUpdates = {
     if (!voice || !voice.gain || !rt.ctx) return;
     const entities = this.state && this.state.entities;
     const player = entities && typeof entities.get === 'function' ? entities.get(this.state.playerId) : null;
-    const input = (this.state && this.state.input) || {};
-    const throttle = readPublishedThrottle({
-      frame: player && player._flightFrame,
-      moveZ: input.moveZ,
-      moveX: input.moveX,
-    });
+    const throttle = playerEngineThrottle(this, player);
     const stepped = stepCueGain(rt._cruiseGain == null ? 0 : rt._cruiseGain, throttle, dt);
     rt._cruiseGain = stepped.gain;
     const loud = CUE_GAIN.loud || 1;

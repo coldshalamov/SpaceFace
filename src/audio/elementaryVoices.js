@@ -162,17 +162,28 @@ export function combineWeaponDuck(sidechain, priority) {
 }
 
 /**
- * Plume rule: frame throttle, else commandedThrottle, and a held stick or strafe still
- * counts when physics has zeroed the applied force.
+ * The worker publishes the same forward command on the pose row instead of
+ * copying the flight frame. A held stick or strafe still counts at zero force.
  */
-export function readPublishedThrottle(source = {}) {
-  const frame = source.frame || {};
+export function readPublishedThrottle(source = {}, player) {
+  const frame = player?._flightFrame ?? source.frame;
+  const published = player?.presentationThrottle ?? source.presentationThrottle;
   let physics = 0;
-  if (Number.isFinite(frame.throttle)) physics = frame.throttle;
-  else if (Number.isFinite(frame.commandedThrottle)) physics = frame.commandedThrottle;
+  if (Number.isFinite(frame?.throttle)) physics = frame.throttle;
+  else if (Number.isFinite(frame?.commandedThrottle)) physics = frame.commandedThrottle;
+  else if (Number.isFinite(published)) physics = published;
   const pilot = Number.isFinite(source.moveZ) && source.moveZ > 0 ? source.moveZ : 0;
   const strafe = Number.isFinite(source.moveX) ? Math.abs(source.moveX) : 0;
   return clamp(Math.max(0, physics, pilot, strafe), 0, 1);
+}
+
+// A dock can retain the last flying pose, including its drive command.
+function engineDocked(host, player) {
+  return host.rt?._docked || host.state?.ui?.docked || player?.flags?.docked;
+}
+
+export function playerEngineThrottle(host, player) {
+  return engineDocked(host, player) ? 0 : readPublishedThrottle(host.state?.input || {}, player);
 }
 
 /**
@@ -294,14 +305,13 @@ export function resolveEngineAudioIdentity(entity) {
 
 /** Resolve thrust tier from live flight state (read-only). */
 export function resolveEngineTier(host, player) {
+  if (engineDocked(host, player)) return 'idle';
   const cruise = host.state.player && host.state.player.cruise;
   if (cruise && cruise.phase === 'cruising') return 'cruise';
   if (player && player.flags && player.flags.boosting) return 'boost';
   const input = host.state.input;
-  const thrusting = !!(input && (
-    Math.abs(Number(input.moveZ) || 0) > 0.02 ||
-    Math.abs(Number(input.moveX) || 0) > 0.02
-  ));
+  // Reverse keeps its acceleration transition without powering the forward voice.
+  const thrusting = readPublishedThrottle(input || {}, player) > 0.02 || input?.moveZ < -0.02;
   return thrusting ? 'thrust' : 'idle';
 }
 
@@ -532,11 +542,7 @@ export function pushElementaryVoices(host, dt) {
   const prev = rt._elemVoice || (rt._elemVoice = { engineGain: 0, ropeGain: 0 });
   const stepDt = Math.min(Math.max(0, Number(dt) || 0), 0.25);
   const next = stepElementaryVoices(prev, {
-    throttle: readPublishedThrottle({
-      frame: player && player._flightFrame,
-      moveZ: input.moveZ,
-      moveX: input.moveX,
-    }),
+    throttle: playerEngineThrottle(host, player),
     load: tether.load,
     playing: tether.playing,
     ropeScale: tether.playing ? ropeSwingScale(host, tetherState) : 1,

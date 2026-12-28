@@ -212,6 +212,48 @@ function voiceHost() {
 
 const settled = () => new Promise(resolve => setImmediate(resolve));
 
+test('chase power reaches both engine envelopes with a centred forward axis', () => {
+  const host = voiceHost();
+  host.state.mode = 'flight';
+  host.state.input = { moveZ: 0, moveX: 0, pitchIntent: 1 };
+  host.play = () => null;
+  host._setParam = () => {};
+  host.rt.loops = { cruise: { gain: { gain: {} } } };
+  const player = host.state.entities.get(host.state.playerId);
+  const sample = () => {
+    host._pushElementaryVoices(STEP);
+    host._updateCruiseLoop(STEP);
+    return [host.rt._elemVoice.engineGain, host.rt._cruiseGain];
+  };
+  player.presentationThrottle = 0.68;
+  const worker = sample();
+  assert.equal(host.rt._engineTier, 'thrust');
+  assert.ok(worker.every(gain => gain > 0));
+  host.rt._elemVoice = null;
+  host.rt._cruiseGain = 0;
+  player._flightFrame = { commandedThrottle: 0.68 };
+  delete player.presentationThrottle;
+  assert.deepEqual(sample(), worker);
+  delete player._flightFrame;
+  player.presentationThrottle = 0;
+  const coast = sample();
+  assert.equal(host.rt._engineTier, 'idle');
+  assert.ok(coast.every((gain, i) => gain < worker[i]));
+
+  host.state.input.moveZ = -1;
+  assert.equal(host._resolveEngineTier(player), 'thrust');
+  assert.equal(readPublishedThrottle(host.state.input, player), 0);
+  player.flags.boosting = true;
+  assert.equal(host._resolveEngineTier(player), 'boost');
+  host.state.player.cruise = { phase: 'cruising' };
+  assert.equal(host._resolveEngineTier(player), 'cruise');
+  host.state.ui = { docked: true };
+  player.presentationThrottle = 1;
+  const docked = sample();
+  assert.equal(host.rt._engineTier, 'idle');
+  assert.ok(docked.every((gain, i) => gain < coast[i]));
+});
+
 test('CV-EAR-1 unlock prepares one silent graph, flight ducks both voices and pause holds them', async t => {
   const host = voiceHost();
   const renders = [];
