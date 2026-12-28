@@ -115,8 +115,12 @@ async function runArm(argv, root, target) {
   rig.prepare();
 
   let measuring = false, kills = 0, events = 0, playerShotsFired = 0;
-  const byEvent = new Map();
-  bus.on('entity:killed', (k) => { if (measuring && k?.type === 'ship' && rig.isKnownEnemy(k.id)) kills++; });
+  const byEvent = new Map(), killedBy = new Map(); // what ended each full ship: a churn of dying ships is its own cost
+  bus.on('entity:killed', (k) => { if (measuring && k?.type === 'ship' && rig.isKnownEnemy(k.id)) {
+    kills++;
+    const by = `${k.killerId === state.playerId ? 'pilot' : 'other'}:${k.cause || [k.provenance?.kind, k.provenance?.id].filter(Boolean).join("-") || "?"}`;
+    killedBy.set(by, (killedBy.get(by) || 0) + 1);
+  } });
   bus.on('entity:spawned', ({ entity: e } = {}) => {
     if (measuring && e?.type === 'projectile' && e.ownerId === state.playerId) playerShotsFired++;
   });
@@ -164,6 +168,7 @@ async function runArm(argv, root, target) {
       if (target.light) lightKills += Math.max(0, held.light - c.light);
     }
     if (i % 60 === 59) await new Promise((ok) => setImmediate(ok));
+    return ms;
   };
   const blank = () => ({ ms: [], topUp: [], heldFull: [], heldLight: [], census: {}, ticks: 0, inactive: 0 });
 
@@ -174,14 +179,16 @@ async function runArm(argv, root, target) {
   measuring = false;
 
   // Per-system cost comes from a further span, so the profiler's own clocks are not in the gate numbers.
-  let systems = null;
+  let systems = null, slowest = null;
   if (profileSteps > 0) {
     const profiler = getSimStepProfiler();
     profiler.setEnabled(true);
     profiler.reset();
-    const byId = new Map();
+    const byId = new Map(), ticks = [];
     for (let n = 0; n < profileSteps; n++) {
-      await oneStep(null);
+      const spent = await oneStep(null);
+      const tick = profiler.lastTick().systems.map((row) => [row.id, row.ms]);
+      ticks.push({ ms: spent, tick });
       for (const row of profiler.lastTick().systems) {
         let list = byId.get(row.id);
         if (!list) byId.set(row.id, list = []);
@@ -193,6 +200,12 @@ async function runArm(argv, root, target) {
       const s = summary(list);
       return { id, meanMsPerStep: Math.round(s.mean * s.n / profileSteps * 1000) / 1000, p95WhenRun: s.p95, calls: s.n };
     }).sort((a, b) => b.meanMsPerStep - a.meanMsPerStep).slice(0, 25);
+    // The gate is the 95th step, so what fills the slowest twentieth matters more than the average.
+    const slow = ticks.sort((a, b) => b.ms - a.ms).slice(0, Math.max(1, Math.round(ticks.length / 20)));
+    const sums = new Map();
+    for (const { tick } of slow) for (const [id, ms] of tick) sums.set(id, (sums.get(id) || 0) + ms / slow.length);
+    slowest = { steps: slow.length, meanMs: slow.reduce((n, t) => n + t.ms, 0) / slow.length,
+      systems: [...sums].map(([id, ms]) => ({ id, ms: Math.round(ms * 1000) / 1000 })).sort((a, b) => b.ms - a.ms).slice(0, 25) };
   }
 
   const step = summary(rows.ms);
@@ -209,7 +222,7 @@ async function runArm(argv, root, target) {
       perSimSecond: (kills + lightKills) / (steps / 60) },
     events: { total: events, perStep: events / steps,
       top: [...byEvent].sort((a, b) => b[1] - a[1]).slice(0, 12) },
-    systems,
+    systems, slowest, killedBy: Object.fromEntries(killedBy),
     controlMs: { before: controlBefore, after: controlMs() },
   };
   result.machineDrifted = Math.abs(result.controlMs.after / result.controlMs.before - 1) > 0.25;

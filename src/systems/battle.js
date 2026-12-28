@@ -1,6 +1,7 @@
 // The light swarm. One table of rows in Blood memory, one pass per job, one list of what happened; this system
 // feeds it the outside world and hands each event to the owner that exists today. Nothing here is saved or
 // put in the replay snapshot, and with no row and nothing queued it does nothing at all.
+import { isTumbling } from '../combat/tumbleStatus.js';
 import { createLightTable } from '../core/battle/lightTable.js';
 import { createPackFront } from '../core/battle/packFront.js';
 import * as L from '../core/battle/battleLayout.js';
@@ -489,7 +490,9 @@ export const battle = {
       out.O_INVM[i] = fixed ? 0 : 1 / mass;
       out.O_KIND[i] = kind;
       out.O_TEAM[i] = e.team || 0;
-      const owned = playerOwnsBody(state, e);
+      // An ally the pilot brushed against is still flying itself: only out of control, or on his line, is it his ball.
+      const owned = playerOwnsBody(state, e) && (e === player || !friendlyShip(e, player.team)
+        || state.player?.tether?.targetId === e.id || isTumbling(state, e));
       out.O_CREDIT[i] = owned ? 1 : 0;
       // Cruising through a crowd only shoves it aside; the ram is a hull boosting or fitted for it, as it is for pay.
       const cruising = e === player && !owned;
@@ -806,6 +809,10 @@ export const battle = {
     return this.registry?.get?.('swarmArena')?.creditsBroodHit?.(ownerId) === true;
   },
 };
+
+function friendlyShip(e, playerTeam) {
+  return (e.type === 'ship' || e.type === 'drone') && e.team === playerTeam;
+}
 
 function enemyShip(e, playerTeam) {
   return (e.type === 'ship' || e.type === 'drone') && e.team !== playerTeam;

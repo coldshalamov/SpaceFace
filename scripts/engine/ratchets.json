@@ -3371,5 +3371,5 @@
       }
     }
   },
-  "changeReason": "Adventure raids bring a light swarm beside their ships when Big swarm is on (one planner, one tuning file). weapons.js grows by two lines so allied ships can shoot it."
+  "changeReason": "An ally the pilot brushed no longer earns him the kills of what it flies into; the crowd test says what killed full ships and what fills its slowest steps. No existing limit raised."
 }

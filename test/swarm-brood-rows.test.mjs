@@ -1,3 +1,4 @@
+import { stampAssistChain } from '../src/combat/impulseKernel.js';
 // An ordinary Swarm round in the production sim host, big swarm off: the Brood is planned as before, lives as rows,
 // and its deaths reach the same owners.
 import test, { before, after } from 'node:test';
@@ -247,4 +248,11 @@ test('an enemy ship under its own power is no ram to the Brood it came with', ()
   };
   assert.equal(ram(p.team + 1), 0);
   assert.equal(ram(p.team), 1, 'a friend at speed still is');
+  // Brushed by the pilot, an ally carries his mark for a few seconds, but what it runs into is not his doing.
+  const ally = { id: 990004, type: 'ship', alive: true, team: p.team, pos: { ...p.pos }, vel: { x: 200, z: 0 }, radius: 12, mass: 40, data: {} };
+  const credit = () => { system._writeOutside(table, state, ally, p); return table.world.out.O_CREDIT[0]; };
+  stampAssistChain(ally, { rootActorId: state.playerId, rootVerb: 'ram', startedAt: state.simTime, startedTick: state.tick, hops: 0 });
+  assert.equal(credit(), 0);
+  ally.type = 'asteroid';
+  assert.equal(credit(), 1, 'a rock with the same mark is his');
 });
