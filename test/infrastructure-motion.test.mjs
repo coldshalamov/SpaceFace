@@ -124,6 +124,35 @@ test('infrastructure motion: space station habitation centrifuges rotate continu
   assert.notEqual(r2, r2After, 'secondary ring 2 counter-rotated');
 });
 
+test('Frontier homestead centrifuges stay mounted through batching and turn against a fixed deck', async t => {
+  const previous = globalThis.document;
+  t.after(() => { if (previous === undefined) delete globalThis.document; else globalThis.document = previous; });
+  const { createVisualFactory } = await import('../src/render/visualFactory.js');
+  const { installVisualOverrides } = await import('../src/render/visualOverrides.js');
+  const { FRONTIER_FRAME } = await import('../src/data/factions/free.js');
+  globalThis.document = { createElement: stubCanvas };
+  const factory = installVisualOverrides(createVisualFactory(), { directAuthoredMount: true });
+  const station = { id: 71, type: 'station', factionId: 'faction_free', radius: FRONTIER_FRAME.radius,
+    pos: { x: 0, z: 0 }, data: { homesteadFrame: true, typeId: FRONTIER_FRAME.typeId } };
+  const root = factory.build(station), tracker = createInfrastructureMotionTracker();
+  const { ring1, ring2 } = root.userData;
+  const deck = root.getObjectByName('Station_ContactDeck');
+  for (const node of [ring1, ring2, deck]) assert.equal(node.parent?.id, root.id);
+  assert.equal(deck.matrixAutoUpdate, false);
+  root.updateMatrixWorld(true);
+  const base = [ring1, ring2, deck].map(node => node.matrixWorld.clone());
+  tracker.updateStationMotion(station, root, 1, .1);
+  root.updateMatrixWorld();
+  assert(!base[0].equals(ring1.matrixWorld) && !base[1].equals(ring2.matrixWorld));
+  assert(ring1.matrixWorld.elements[6] > 0 && ring2.matrixWorld.elements[6] > 0);
+  assert(ring1.matrixWorld.elements[4] < 0 && ring2.matrixWorld.elements[4] > 0);
+  const turned = [ring1, ring2].map(node => node.matrixWorld.clone());
+  tracker.updateStationMotion(station, root, 1.1, .1, { reducedMotion: true });
+  root.updateMatrixWorld();
+  assert(turned[0].equals(ring1.matrixWorld) && turned[1].equals(ring2.matrixWorld));
+  assert(base[2].equals(deck.matrixWorld));
+});
+
 test('bare station props skip spin work but still pick up a newly attached ring', () => {
   const tracker = createInfrastructureMotionTracker();
   const mesh = { userData: {}, children: [] };

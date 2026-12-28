@@ -3463,6 +3463,9 @@ function buildStation(e) {
     r1.rotation.z = (corridorDeg + 25) * (Math.PI / 180);
     r1.userData.gapLocked = true;
   }
+  // Infrastructure turns the complete hoops. Keep them out of the fixed
+  // spar batch while the cut arc stays welded to the docking corridor.
+  if (corridorDeg == null) r1.userData.animated = true;
   r1.scale.setScalar(R); g.add(r1); g.userData.ring1 = r1;
   if (corridorDeg != null) {
     // Gate-post pylons cap the cut ring ends + paired guide lights mark the lane into the berth.
@@ -3481,6 +3484,7 @@ function buildStation(e) {
   }
   const r2 = new THREE.Mesh(getGeometry('stat:ring2', () => new THREE.TorusGeometry(0.62, 0.05, 8, 24)), ringMat);
   r2.name = 'stat:ring2';
+  r2.userData.animated = true;
   // True 0.6-rad tilt about the X axis — matches the proxy's projected ellipse (0.62 × 0.51, minor
   // on Z). The previous set(π/2, 0, 0.6) was an in-plane spin: the ring rendered flat and the
   // collider under-covered the silhouette.
