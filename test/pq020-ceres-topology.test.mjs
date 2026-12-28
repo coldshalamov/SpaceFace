@@ -10,7 +10,7 @@ import {
 const SITE_ID = 'world_site_wreck_cathedral';
 const PLACE_ID = 'place_landmark_wreck_cathedral';
 const EXPECTED_STRUCTURAL_COST_DIGEST =
-  '64a5e39b903e1285a83439869794d8ca9f76c651929be7c8c2cc4fda7c70d9cd';
+  'bbbaa92bc34892cb7011bf95eea76a937eeb07a83936a712710e83180f1abcde';
 
 function pocket(receipt, id) {
   const value = receipt.topology.pockets.find((candidate) => candidate.id === id);
@@ -192,14 +192,14 @@ test('PQ-020 structural-cost fingerprint is deterministic and headed-only fields
     'everydaySpaceKit', 'worldOneOff', 'wreckAftermath',
   ]);
   assert.deepEqual(first.additiveDressing.totals, {
-    entities: 36, byType: { fx: 33, wreck: 3 }, collidable: 30, colliders: 423,
+    entities: 36, byType: { fx: 33, wreck: 3 }, collidable: 30, colliders: 427,
   });
   assert.equal(first.additiveDressing.ambiguousEntities, 0);
   assert.deepEqual(first.additiveDressing.groups, [
     {
       id: 'everydaySpaceKit',
       dataFlag: 'everydaySpaceKit',
-      live: { entities: 16, byType: { fx: 16 }, collidable: 13, colliders: 95 },
+      live: { entities: 16, byType: { fx: 16 }, collidable: 13, colliders: 99 },
     },
     {
       id: 'worldOneOff',

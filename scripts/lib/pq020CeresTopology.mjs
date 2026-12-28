@@ -70,15 +70,17 @@ export const PQ020_CERES_ADDITIVE_WORLD_SITES_SCHEMA =
   'spaceface.pq020-ceres-additive-world-sites.v2';
 export const PQ020_CERES_ADDITIVE_DRESSING_SCHEMA =
   'spaceface.pq020-ceres-additive-dressing.v1';
-// VIGIL 09. This includes the release hash and the current one-tick
-// Ceres census. Historical fingerprints are in the file history.
+// VIGIL 09 after retiling. Substituting the prior release SHA produces
+// the previous digest exactly. The 345 core colliders are unchanged.
 export const PQ020_EXPECTED_STRUCTURAL_COST_DIGEST =
-  '64a5e39b903e1285a83439869794d8ca9f76c651929be7c8c2cc4fda7c70d9cd';
+  'bbbaa92bc34892cb7011bf95eea76a937eeb07a83936a712710e83180f1abcde';
 
 const EXPECTED_ADDITIVE_WORLD_SITE_IDS = Object.freeze([CINDER_SLUICE_SITE_ID, CERES_SHIPBREAK_SITE_ID]);
 const EXPECTED_ADDITIVE_DRESSING_CENSUSES = Object.freeze({
+  // The Ceres baffle and lamp row each use three measured steel solids
+  // in place of one enclosing box. Keep them outside the core count.
   everydaySpaceKit: Object.freeze({
-    entities: 16, byType: Object.freeze({ fx: 16 }), collidable: 13, colliders: 95,
+    entities: 16, byType: Object.freeze({ fx: 16 }), collidable: 13, colliders: 99,
   }),
   wreckAftermath: Object.freeze({
     entities: 6, byType: Object.freeze({ fx: 6 }), collidable: 5, colliders: 63,

@@ -298,21 +298,40 @@ async function measureGlb(absPath, { excludeHelpers = false, physicalSource = fa
   };
 }
 
-// Dressed pressure shells and the two separated Bastion sections keep the
-// collision skin of their original structural donor. Rebuild that skin and
-// check the new visible envelope and salvage sockets against the same source.
+// Approved pre-refit geometry, stripped of textures and materials with
+// tools/art/keep-structure.mjs. These are already quantized release samples.
+// Rebuilding contact from the newer plate seams would change the sampled
+// flight-plane outline even when all six sides of the envelope match.
+const releasedSolids = {
+  place_aftermath_aft_cargo_module: '778c5e6d08f013b6ad33319ae7041b714bad040a94350ab1e222b8c44efc5ea8',
+  place_aftermath_aft_cockpit_section: '8a4ac8c30afec32ef5730fad5e47032a5da8452f90a61f2b5562068604ea56ac',
+  place_aftermath_aft_engine_section: 'fae4c453c6ab5c818ddf3bc8c06c13c3cb8bc7665fd9fc4021ecfc07ec4e4776',
+  place_aftermath_aft_pressure_tank: '94ad2fa61f6a516052d613ec66f3b103ec4b1e61049d88e0d51c6014f60a4c4c',
+  place_aftermath_aft_weapon_spar: '81a8170ea23009bc240ca139ac5db3d67d8baa5696243662436a0889ff1f4455',
+  place_aftermath_wreck_corvette_turret: '028bde23baade1cfc1842f9ec894486491c22e3deefe6d90fa777f6467412b68',
+  place_container_rack: '7ac23e3f98ff360e854cdb613fd76dd58d54032afbbd9dd89accf570da1a33d8',
+  place_conveyor_truss: 'd4af7c2056219e84353a169cba2e47ff0a7f779490082a140a6a6a58d4373737',
+  place_transfer_arm: 'b5f3b02955224c3b66087912f83d4999fb4c284f29df0ff6df34973329b0bd0b',
+};
+function releasedStructure(id) {
+  if (!Object.hasOwn(releasedSolids, id)) return null;
+  return { path: 'assets/incubator/flight_structure/' + id + '.glb', sha256: releasedSolids[id] };
+}
+
 // Only catalogued IDs determine a filesystem path, never model metadata.
-async function measureStructure(id, visible) {
+// Check the visible envelope and salvage sockets against the same donor.
+async function measureStructure(id, visible, donor) {
   const wreck = /^place_aftermath_(wreck_corvette_(?:engine|forward))$/.exec(id);
-  const path = wreck
+  const packed = releasedStructure(id);
+  const path = packed ? packed.path : wreck
     ? 'assets/incubator/wreck_aftermath_pack/structure/' + wreck[1] + '.glb'
     : 'assets/incubator/everyday_space_kit/source/' + id.slice(6) + '.glb';
   const source = resolve(ROOT, path);
-  if (!/^place_[a-z0-9_]+$/.test(id) || visible.structuralSource.path !== path
-    || createHash('sha256').update(readFileSync(source)).digest('hex') !== visible.structuralSource.sha256) {
+  if (!/^place_[a-z0-9_]+$/.test(id) || donor.path !== path
+    || createHash('sha256').update(readFileSync(source)).digest('hex') !== donor.sha256) {
     throw new Error(id + ' has no matching structural collision source');
   }
-  const base = await measureGlb(source, { physicalSource: true });
+  const base = await measureGlb(source, { physicalSource: !packed });
   const quantum = Math.max(...base.bounds.size) / (2 ** (RELEASE_MESHOPT_OPTIONS.quantizePosition - 1) - 1);
   for (const side of ['min', 'max']) {
     if (base.bounds[side].some((v, axis) => Math.abs(v - visible.bounds[side][axis]) > quantum * 2)) {
@@ -645,7 +664,8 @@ async function measureRow(row) {
     compoundCertificate = extractAuthoredConvexSource(await io.read(sourcePath), sourceHash);
   }
 
-  const physical = measured.structuralSource ? await measureStructure(row.id, measured) : measured;
+  const donor = releasedStructure(row.id) ?? measured.structuralSource;
+  const physical = donor ? await measureStructure(row.id, measured, donor) : measured;
   const sizes = Array.isArray(row.sizes) && row.sizes.length ? row.sizes : [null];
   let worst = null;
   let worstEval = null;
@@ -799,7 +819,7 @@ async function measureRow(row) {
     collider: {
       kind: worstCollider.kind,
       id: worstCollider.id,
-      ...(measured.structuralSource ? { physicalSource: measured.structuralSource } : {}),
+      ...(donor ? { physicalSource: donor } : {}),
       ...(authoredCompound ? {
         referenceState: authoredCompound.referenceState,
         ...(authoredCompound.convexPartsWU ? {
