@@ -1144,6 +1144,7 @@ export const save = {
       if (!isPlayer && !liveProjectile && !gyreBall && !capitalPlate && !laneBody && !deltaActor && !transientWorldBody && !(e.flags && e.flags.persistent) && !stuntBodies.has(e.id) && !ceresHostileOwners.has(e.id)) continue;
       // Validation metadata for dependent saved cognition, never authority to reuse a live life.
       const row = plainEntity(e, isPlayer, keepHeight);
+      if (e._projectedWorldRecordId) row.projectedWorldRecordId = true;
       row.occupantGeneration = e.occupantGeneration ?? null;
       if (isPlayer && e._flightFrame && typeof e._flightFrame === 'object') {
         const frameTravel = {};
@@ -5022,6 +5023,14 @@ export const save = {
     if (entity.type !== 'station' && Number.isSafeInteger(saved.occupantGeneration)) entity.occupantGeneration = saved.occupantGeneration;
   },
 
+  // A worldRecordId the serialize projection invented for the carrier copy is
+  // not live state: straight play never stamps it on the entity. Drop it after
+  // spawn/stamp so the restored body matches uninterrupted play; the record
+  // index already registered the binding at spawn append.
+  _dropProjectedWorldRecordId(entity, saved) {
+    if (saved?.projectedWorldRecordId === true && entity?.data) delete entity.data.worldRecordId;
+  },
+
   _spawnPersistentEntities(savedList, entityIdRemap = null, batch = null) {
     if (!Array.isArray(savedList)) return 0;
     if (savedList.length > SAVE_IMPORT_MAX_PERSISTENT_ENTITIES) {
@@ -5099,12 +5108,12 @@ export const save = {
         if (!restoredStation.flags || typeof restoredStation.flags !== 'object') restoredStation.flags = {};
         if (saved.flags?.persistent === true) restoredStation.flags.persistent = true;
         else if (saved.flags?.persistent === false) restoredStation.flags.persistent = false;
-        else delete restoredStation.flags.persistent; stampCatalogWitness(restoredStation);
+        else delete restoredStation.flags.persistent; stampCatalogWitness(restoredStation); this._dropProjectedWorldRecordId?.(restoredStation, saved);
         if (entityIdRemap && saved.id != null) entityIdRemap.set(String(saved.id), restoredStation.id);
         continue;
       }
       const spec = clonePlain(saved);
-      delete spec._isPlayer;
+      delete spec._isPlayer; delete spec.projectedWorldRecordId;
       // Wrong-typed numerics survive clonePlain — makeEntity copies spec fields verbatim.
       scrubRestoredNumericFields(spec);
       const starterRecordId = spec.data?.worldRecordId;
@@ -5126,7 +5135,7 @@ export const save = {
           if (!carrier.flags || typeof carrier.flags !== 'object') carrier.flags = {};
           if (saved.flags?.persistent === true) carrier.flags.persistent = true;
           else delete carrier.flags.persistent;
-          this._stampSavedRuntimeKeys?.(carrier, saved);
+          this._stampSavedRuntimeKeys?.(carrier, saved); this._dropProjectedWorldRecordId?.(carrier, saved);
           if (entityIdRemap && saved.id != null) entityIdRemap.set(String(saved.id), carrier.id);
           continue;
         }
@@ -5145,7 +5154,7 @@ export const save = {
             if (occupant.prevPos) occupant.prevPos.copy(occupant.pos);
           }
           if (saved.vel && occupant.vel) occupant.vel.set(saved.vel.x || 0, finiteY(saved.vel), saved.vel.z || 0);
-          this._stampSavedRuntimeKeys?.(occupant, saved);
+          this._stampSavedRuntimeKeys?.(occupant, saved); this._dropProjectedWorldRecordId?.(occupant, saved);
           if (entityIdRemap) entityIdRemap.set(String(saved.id), occupant.id);
           continue;
         }
@@ -5198,7 +5207,7 @@ export const save = {
         if (!this._restoreStableEntityCarriers) this._restoreStableEntityCarriers = new Map();
         const carrier = this._restoreStableEntityCarriers.get(stableKey);
         if (carrier && state.entities.get(carrier.id) === carrier) {
-          this._stampSavedRuntimeKeys?.(carrier, saved);
+          this._stampSavedRuntimeKeys?.(carrier, saved); this._dropProjectedWorldRecordId?.(carrier, saved);
           if (entityIdRemap && saved.id != null) entityIdRemap.set(String(saved.id), carrier.id);
           continue;
         }
@@ -5213,7 +5222,7 @@ export const save = {
       if (Number.isFinite(spec.vel?.y)) e.vel.y = spec.vel.y;
       attachSavedActivity(e, savedActivity);
       bindRestoredCatalogStation(state, saved, e);
-      this._stampSavedRuntimeKeys?.(e, saved);
+      this._stampSavedRuntimeKeys?.(e, saved); this._dropProjectedWorldRecordId?.(e, saved);
       state.nextEntityId = Math.max(state.nextEntityId, e.id + 1);
       if (stableKey) {
         if (!this._restoreStableEntityCarriers) this._restoreStableEntityCarriers = new Map();

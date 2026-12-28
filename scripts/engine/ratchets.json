@@ -1225,7 +1225,7 @@
         "src/render/spaceBackground.js": 4416,
         "src/render/vfx.js": 15709,
         "src/render/visualFactory.js": 8413,
-        "src/save/saveSystem.js": 6689,
+        "src/save/saveSystem.js": 6696,
         "src/systems/aftermathWrecks.js": 4050,
         "src/systems/alienEcology.js": 4354,
         "src/systems/asteroidSites.js": 5653,
@@ -3371,5 +3371,5 @@
       }
     }
   },
-  "changeReason": "A single cached field gun kit shares worn steel and fixed signal lenses across the shop counter and deployed machines. Two material constructors cover the whole kit."
+  "changeReason": "Save capture marks worldRecordIds invented by the serialize projection so restore drops the invented live field instead of diverging from uninterrupted play."
 }
