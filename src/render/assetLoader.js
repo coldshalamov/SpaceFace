@@ -10,6 +10,7 @@ import { applyAuthoredMaterialProfile, configureAuthoredMaterialProfiles } from 
 import { rockTriplanarFamilyForAsset } from './rockTriplanar.js';
 import { calibrateWaspTrimEmission } from './waspTrimEmission.js';
 import { registerReaverTrim } from './ships/reaverPirate.js';
+import { bindDriveIris, registerDriveIris } from './ships/driveIris.js';
 import { canonicalizeObjectSurfaceProgramKeys } from './illustratedSurface.js';
 import { installAuthoredPackedOrmOnPrimitives } from './packedOrmShader.js';
 import { prepareHullLayoutGeometry } from './illustratedHullLayout.js';
@@ -1559,6 +1560,7 @@ async function createRuntime(renderer) {
     configureGltfLoader(loader, metadata) {
       bindDecoders(loader);
       registerReaverTrim(loader, metadata);
+      registerDriveIris(loader, metadata);
     },
     prepareDecoded(decoded, packageMetadata, renderUrl, plan) {
       const pilot = lookupAsset(packageMetadata.assetId);
@@ -2304,6 +2306,7 @@ export function bindAuthoredRuntimeTable(url, gltf, expectedSlot, table, plan) {
         assetId, bounds: table.bounds, slot: expectedSlot || metadata.slot || null, allowTextures: entry.allowTextures,
       })) continue;
       calibrateWaspTrimEmission(material, assetId);
+      if (entry.role === 'drive') bindDriveIris(material);
       profiled.add(material);
       const effectiveRole = material.userData.spacefaceMaterialRole || entry.role;
       profiledRoles[effectiveRole] = (profiledRoles[effectiveRole] || 0) + 1;
