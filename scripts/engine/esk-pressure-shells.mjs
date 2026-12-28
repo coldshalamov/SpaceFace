@@ -62,10 +62,14 @@ function pod(doc, volatile) {
       [.44, .59], [-.88, .77], [-1.63, .61], [-1.98, .04]];
     const rim = path.map(([x, y], i) => [x, y, i % 2 ? 1.69 : 1.56]);
     const inside = path.map(([x, y]) => [x * .86 - .1, y * .8, 1.515]);
+    // Return the torn edge into the pressed flank, below its deepest rib.
+    const backing = path.map(([x, y]) => [x, y, 1.36]);
     hole.face(inside, .09);
+    hole.face([...backing].reverse(), .09);
     for (let i = 0; i < rim.length; i++) {
       const j = (i + 1) % rim.length;
       hole.face([rim[i], rim[j], inside[j], inside[i]], i % 2 ? .97 : .54);
+      hole.face([rim[j], rim[i], backing[i], backing[j]], iron);
     }
     hole.replace(doc, 'breach');
     for (const name of ['streak_a', 'streak_b', 'flap_a', 'flap_b']) tint(doc, name, .48);
@@ -159,15 +163,21 @@ function observatory(doc) {
   // remains visible through eight windows around the gallery.
   for (let i = 0; i < 8; i++) {
     const a = i * Math.PI / 4;
-    const sash = profile.map(([y, r]) => [-.089, .089].map(d =>
-      [Math.cos(a) * (r + .095) - Math.sin(a) * d, y, Math.sin(a) * (r + .095) + Math.cos(a) * d]));
+    // A folded bead with a bright leading facet and a dark return against
+    // the glass. Keep the underside visible through the gap over the pane.
+    const sash = profile.map(([y, r]) => {
+      const point = (d, radius) =>
+        [Math.cos(a) * radius - Math.sin(a) * d, y, Math.sin(a) * radius + Math.cos(a) * d];
+      return [point(-.089, r + .095), point(-.0534, (r + .095) * 1.008), point(.089, r + .095)];
+    });
+    crown.face(sash[0], iron);
     for (let j = 1; j < sash.length; ++j) {
-      const [p, q] = sash[j - 1], [r, s] = sash[j];
-      crown.face([p, r, s, q], [.024, .04, .063]);
-      const edge = (a, b) => a.map((v, k) => v * .8 + b[k] * .2);
-      const shine = (a, b) => edge(a, b).map((v, k) => v + (k === 1 ? .007 : .008 * v));
-      crown.face([p, r, shine(r, s), shine(p, q)], .88);
+      const [p, lip, q] = sash[j - 1], [r, nextLip, s] = sash[j];
+      crown.face([p, r, nextLip, lip], .88);
+      crown.face([lip, nextLip, s, q], [.024, .04, .063]);
+      crown.face([q, s, r, p], [.024, .04, .063]);
     }
+    crown.face([...sash.at(-1)].reverse(), iron);
   }
   crown.radial(1, [0, 0, 0], [[7.2, 1.02, iron], [7.38, 1.02, steel],
     [7.47, .49, brass]], 12).replace(doc, 'ring');

@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "3df5c3e7f82e385fe7e566f699779f6d902ac8eeea62ef5cf5ac42a38b7147bf",
+  "contentHash": "24e57913329b4f4968b8f7d5e215cb41655cc289ea0521d34abb2285b13f3c2e",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -48,16 +48,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c800669e4f427317dc1ebacfd684d1bd8e9c13ae0b3c05edcc2604b6481b330b",
+      "geometryHash": "60a6115549e2448295a57e1401e33f5f42729be9c2b5d793568dff8f67427a2f",
       "id": "sf.render.cargo-pod-standard-breached.mesh.band-hazard.primitive.1",
-      "indexCount": 174,
+      "indexCount": 240,
       "indexed": true,
-      "materialHash": "b11a6c3ad5dda473ff6a9aa57170d7e56462e13b76a2509f81a775f5aca4558d",
+      "materialHash": "28d344b9c805e6aefe3faf8904386d0cdac25028c6f4db2c577fe2614556ad4b",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.cargo-pod-standard-breached.static-opaque-lane.1",
       "nodeId": "sf.render.cargo-pod-standard-breached.mesh.band-hazard",
       "primitiveIndex": 1,
-      "vertexCount": 112
+      "vertexCount": 152
     },
     {
       "bounds": {
@@ -242,6 +242,26 @@
       "textures": []
     },
     {
+      "hash": "28d344b9c805e6aefe3faf8904386d0cdac25028c6f4db2c577fe2614556ad4b",
+      "id": "material:28d344b9c805e6aefe3faf89",
+      "name": "esk_scorch",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "esk_kit_wear",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_wear_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
+    },
+    {
       "hash": "2947da45c9dbb3d8ea3fbd408541c7f1a87324a262f53f0205691190bddb26bb",
       "id": "material:2947da45c9dbb3d8ea3fbd40",
       "name": "esk_id_plate",
@@ -293,26 +313,6 @@
       "id": "material:9af1e470482fe208dbc88f02",
       "name": "esk_bare_steel",
       "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "esk_kit_wear",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "esk_kit_wear_normal",
-          "slot": "normal",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "b11a6c3ad5dda473ff6a9aa57170d7e56462e13b76a2509f81a775f5aca4558d",
-      "id": "material:b11a6c3ad5dda473ff6a9aa5",
-      "name": "esk_scorch",
-      "pipelineKey": "opaque:double",
       "textures": [
         {
           "colorSpace": "srgb",
@@ -1304,18 +1304,18 @@
       "sha256": "8fa9f191b1d011f4d0de290073f9b90bc7fb70f277a714d3bb2e3f75b14df102"
     },
     "sourceGlb": {
-      "bytes": 419492,
-      "sha256": "8821b1d3cbcaed5aceddbd462318e125238a5c16123817c7c8007b7dd2f6bc0f",
+      "bytes": 420064,
+      "sha256": "c6be942de9a95e0bd683d770d3a50f920b2002de5b409d5c72a00eab15b85fff",
       "uri": "place_cargo_pod_standard_breached.glb"
     },
     "sourceManifest": {
       "bytes": 13405,
-      "sha256": "4992d512bedde942a00a0ae0b6f1df1ad89b94de024cf704abcea2fadb908551",
+      "sha256": "ff3831a0f18efc347d973f770c468703379a1bfa384a1e6fb7e00e83c23177d2",
       "uri": "assets/ships/render-packages/inputs/cargo-pod-standard-breached.json"
     }
   },
   "render": {
-    "bytes": 48892,
+    "bytes": 49552,
     "resources": [
       {
         "bytes": 161643,
@@ -1330,7 +1330,7 @@
         "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
       }
     ],
-    "sha256": "b30539904ca9c16a5b00e206dd541efc9173e8c9ed10276b0571baf3f8fc8d15",
+    "sha256": "ca3090b7f73b0dddccd6d3ddef6b9ebc43c323b6955e24287a84a627c9171159",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1631,7 +1631,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_cargo_pod_standard_breached.glb"
   },
-  "runtimeHash": "9342973a6c011ce37d84412cd7b6a97f3f8a01f6024c9db1149ff974b5c624f3",
+  "runtimeHash": "385f3539d079b451c6640992ab9d161e856c44a1c4187549397d977e1dbc7e13",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

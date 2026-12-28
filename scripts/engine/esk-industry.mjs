@@ -310,8 +310,9 @@ function comms(part) {
       const a = i * 2 * Math.PI / steps;
       return [r * radius * Math.cos(a), r * height, -r * radius * Math.sin(a)];
     };
+    // Join both skins inside the hub. The mouth stays concave and open to the feed.
     const section = [[.08, -.405], [.47, -.371], [.79, -.277], [1, -.16],
-      [.979, -.144], [.774, -.25], [.47, -.337], [.08, -.37]];
+      [.979, -.144], [.774, -.25], [.47, -.337], [.08, -.37], [.08, -.405]];
     for (let i = 0; i < steps; i++) {
       for (let j = 0; j < section.length - 1; j++) {
         const a = section[j], b = section[j + 1];

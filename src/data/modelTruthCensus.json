@@ -42807,7 +42807,7 @@
           6.600064
         ]
       },
-      "bytes": 442272,
+      "bytes": 444792,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -43141,8 +43141,8 @@
         "legacy-texture-role"
       ],
       "shell": {
-        "boundaryEdges": 120,
-        "inwardFaceFraction": 0.434066,
+        "boundaryEdges": 0,
+        "inwardFaceFraction": 0.439236,
         "silhouetteRadius": 4.629803,
         "sliceY": 0
       },
@@ -43160,7 +43160,7 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 2184,
+      "triangles": 2304,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_comms_array.glb",
       "worldSize": [
@@ -51122,7 +51122,7 @@
           6.3
         ]
       },
-      "bytes": 437328,
+      "bytes": 439508,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -51412,8 +51412,8 @@
         "legacy-texture-role"
       ],
       "shell": {
-        "boundaryEdges": 96,
-        "inwardFaceFraction": 0.236025,
+        "boundaryEdges": 0,
+        "inwardFaceFraction": 0.274854,
         "silhouetteRadius": 1.600016,
         "sliceY": 0
       },
@@ -51431,7 +51431,7 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 1288,
+      "triangles": 1368,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_observation_blister.glb",
       "worldSize": [
@@ -77709,7 +77709,7 @@
           6.435905
         ]
       },
-      "bytes": 419492,
+      "bytes": 420064,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -78078,8 +78078,8 @@
         "legacy-texture-role"
       ],
       "shell": {
-        "boundaryEdges": 8,
-        "inwardFaceFraction": 0.308795,
+        "boundaryEdges": 0,
+        "inwardFaceFraction": 0.302434,
         "silhouetteRadius": 4.440587,
         "sliceY": 0
       },
@@ -78088,7 +78088,7 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 1046,
+      "triangles": 1068,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_cargo_pod_standard_breached.glb",
       "worldSize": [
