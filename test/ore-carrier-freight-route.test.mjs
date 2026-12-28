@@ -216,3 +216,74 @@ test('destroying a loaded Ore Barge produces one loss for the same lot and never
   assert.equal(twinManifest.lotId, manifest.lotId,
     'same seed, durable hull, source, and work sequence recreate the same saved lot identity');
 });
+
+test('B2: a re-entrant unload during the arrival callback settles the lot exactly once', () => {
+  const h = fixture();
+  const bus = boot(h);
+  const playerBefore = JSON.parse(JSON.stringify(h.state.player));
+  const stockBefore = h.state.economy.markets.station_ceres.cmdty_ore_iron.stock;
+  const manifest = extract(h, bus);
+  const unload = (seq) => bus.emit('npcjobs:unload', {
+    jobId: h.barge.data.jobId, kind: 'miner', seq, completed: true, destination: 'home:station_ceres',
+  });
+  let reentered = false;
+  bus.on('freight:arrival', () => {
+    if (reentered) return;
+    reentered = true;
+    unload(11);
+  });
+  unload(11);
+  assert.equal(reentered, true, 'the callback really re-entered the unload path');
+  const arrivals = bus.log.filter((entry) => entry.event === 'freight:arrival');
+  assert.equal(arrivals.length, 1, 'the nested unload cannot settle the same lot twice');
+  assert.equal(arrivals[0].payload.lotId, manifest.lotId);
+  assert.equal(h.state.economy.markets.station_ceres.cmdty_ore_iron.stock, stockBefore + 8);
+  assert.equal(h.rec.manifest.totalQty, 0, 'manifest exhausted after the single settlement');
+  assert.deepEqual(h.state.player, playerBefore);
+
+  // A real second trip by the same hull carries a new lot and still settles.
+  traffic._maybeAssignJob(h.barge, 'ore_carrier', h.refinery, h.asteroid, [h.refinery], 'sector_ceres_belt');
+  bus.emit('npcjobs:work', {
+    jobId: h.barge.data.jobId, kind: 'miner', seq: 12, completed: true, field: `field:${h.asteroid.id}`,
+  });
+  const second = h.rec.manifest;
+  assert.notEqual(second.lotId, manifest.lotId, 'the second trip is a distinct lot');
+  unload(21);
+  assert.equal(bus.log.filter((entry) => entry.event === 'freight:arrival').length, 2);
+  assert.equal(h.state.economy.markets.station_ceres.cmdty_ore_iron.stock, stockBefore + 16);
+  assert.deepEqual(h.state.player, playerBefore);
+
+  // A late loss after both settlements publishes no loss for either settled lot.
+  h.barge.alive = false;
+  bus.emit('entity:killed', { id: h.barge.id, killerId: h.player.id, sectorId: 'sector_ceres_belt' });
+  const losses = bus.log.filter((entry) => entry.event === 'freight:loss' && entry.payload.lotId != null);
+  assert.equal(losses.filter((entry) => entry.payload.lotId === manifest.lotId).length, 0);
+  assert.equal(losses.filter((entry) => entry.payload.lotId === second.lotId).length, 0);
+  assert.equal(h.state.economy.markets.station_ceres.cmdty_ore_iron.stock, stockBefore + 16);
+  assert.equal(h.state.player.credits, playerBefore.credits, 'the loss outcome never writes the wallet');
+  assert.deepEqual(h.state.player.cargo, playerBefore.cargo, 'the loss outcome never writes the hold');
+});
+
+test('B2 pair: loss, then Continue, then a late unload still yields only the loss', () => {
+  const h = fixture();
+  const bus = boot(h);
+  const playerBefore = JSON.parse(JSON.stringify(h.state.player));
+  const manifest = extract(h, bus);
+  const stockBefore = h.state.economy.markets.station_ceres.cmdty_ore_iron.stock;
+  h.barge.alive = false;
+  bus.emit('entity:killed', { id: h.barge.id, killerId: h.player.id, sectorId: 'sector_ceres_belt' });
+  assert.equal(bus.log.filter((entry) => entry.event === 'freight:loss').length, 1);
+  const stockAfterLoss = h.state.economy.markets.station_ceres.cmdty_ore_iron.stock;
+  bus.emit('save:loaded', {});
+  bus.emit('npcjobs:unload', {
+    jobId: h.barge.data.jobId, kind: 'miner', seq: 11, completed: true, destination: 'home:station_ceres',
+  });
+  const arrivals = bus.log.filter((entry) => entry.event === 'freight:arrival');
+  assert.equal(arrivals.length, 0, 'the lost lot cannot arrive after Continue');
+  assert.equal(bus.log.filter((entry) => entry.event === 'freight:loss').length, 1);
+  assert.equal(h.state.economy.markets.station_ceres.cmdty_ore_iron.stock, stockAfterLoss,
+    'the late unload moves no stock; only the loss outcome stands');
+  assert.equal(h.state.player.credits, playerBefore.credits, 'the wallet is untouched throughout');
+  assert.deepEqual(h.state.player.cargo, playerBefore.cargo, 'the hold is untouched throughout');
+  assert.equal(manifest.lotId, manifest.manifestId);
+});
