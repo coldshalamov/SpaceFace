@@ -1,6 +1,6 @@
 {
   "schema": "spaceface.foundryLightBake.v1",
-  "key": "foundry-light-v7:75c4ba4c14b88e96",
+  "key": "foundry-light-v8:61569dce8fb8616e",
   "minX": -2600,
   "minZ": -2000,
   "maxX": 2600,
@@ -15,5 +15,5 @@
   "directionOffset": 3328000,
   "directionBytes": 208000,
   "rawBytes": 3536000,
-  "packedBytes": 1228658
+  "packedBytes": 1233546
 }

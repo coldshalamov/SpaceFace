@@ -419,7 +419,9 @@ export function buildFoundryStencilGeometry(rows) {
   const normals = new Float32Array(rows.length * 12);
   const uvs = new Float32Array(rows.length * 8);
   const colors = new Float32Array(rows.length * 12);
-  const indices = new Uint32Array(rows.length * 6);
+  // The hall only needs about 3,000 vertices. Reserve 0xffff for primitive restart.
+  const IndexArray = rows.length * 4 <= 0xffff ? Uint16Array : Uint32Array;
+  const indices = new IndexArray(rows.length * 6);
   const color = new THREE.Color();
   rows.forEach((row, i) => {
     const { cell, x, z, size, ux, uz, hex } = row;

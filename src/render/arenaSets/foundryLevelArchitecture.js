@@ -364,8 +364,20 @@ function gatehouseRows(rows, lamps, roof) {
   for (const sz of [-1, 1]) {
     rows.push([FOUNDRY_GATE_BACK_X + g.dir * 3, FLOOR + (top + 6 - FLOOR) / 2, g.z + sz * (g.hz - 12), 8, top + 6 - FLOOR, 18, LEVEL_COLORS.wallDark]);
   }
-  rows.push([g.x, FLOOR + 4, g.z - g.hz - 1.5, g.hx * 2, 8, 3, LEVEL_COLORS.wallDark, 0, STEEL.flange, STEEL.rail]);
-  rows.push([g.x, FLOOR + 4, g.z + g.hz + 1.5, g.hx * 2, 8, 3, LEVEL_COLORS.wallDark, 0, STEEL.flange, STEEL.rail]);
+  // Cutting away a wall must leave its collision line legible. The lift's
+  // bolted track sits below the ship, directly under all three solid faces.
+  // Replaceable orange strike plates mark the stops. Keep the doorway bare.
+  function bufferRail(x, z, length, across) {
+    const depth = w + 2;
+    rows.push([x, FLOOR + 4, z, across ? length : depth, 8, across ? depth : length,
+      LEVEL_COLORS.rib, 0, STEEL.rail, STEEL.flange]);
+    for (const t of [-length / 2 + 9, -7, 7, length / 2 - 9]) {
+      rows.push([x + (across ? t : 0), FLOOR + 8.4, z + (across ? 0 : t),
+        across ? 8 : depth, 1.2, across ? depth : 8, LEVEL_COLORS.hazard, 0, STEEL.toothOchre, STEEL.foot]);
+    }
+  }
+  for (const side of [-1, 1]) bufferRail(g.x, g.z + side * (g.hz - w / 2), g.hx * 2, true);
+  bufferRail(FOUNDRY_GATE_BACK_X + out * w / 2, g.z, 2 * (g.hz - w - 1), false);
   // Lamps along the roof edge frame the tally board.
   for (const sz of [-1, 1]) lamps.push([FOUNDRY_GATE_FACE_X + out * 2, top + 2.2, g.z + sz * (g.hz - 6), 5, 2, 5]);
 }

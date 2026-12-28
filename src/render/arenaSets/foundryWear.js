@@ -3,11 +3,30 @@
 // a grate leaves a matching score on either side and nothing over the void.
 import { FOUNDRY_ESCAPEMENT } from '../../data/environmentalMachinery.js';
 import { FOUNDRY_CRANE, FOUNDRY_SHOP_PRESS_IDS } from '../../data/foundryArenaPlan.js';
-import { FOUNDRY_GATE_FACE_X, FOUNDRY_GATEHOUSE, FOUNDRY_START_PRESS_ID } from '../../data/foundryHall.js';
+import { FOUNDRY_GATE_BACK_X, FOUNDRY_GATE_FACE_X, FOUNDRY_GATEHOUSE, FOUNDRY_START_PRESS_ID } from '../../data/foundryHall.js';
 import { CONVEYORS } from './foundryFeed.js';
 import { foundryFloorPlan, foundryOverChannel } from './foundryUnderfloor.js';
 
 export const WEAR = Object.freeze({ race: 20, pan: 21, score: 22, tally: 23 });
+
+// The buffer rails stand 1 WU proud of the walls. The brake shoe on the
+// front casting projects past the post. Both remain when the lift opens.
+const RAIL_LIP = 1;
+const SHOE_REACH = 12.5;
+
+export function foundryGateSills() {
+  const g = FOUNDRY_GATEHOUSE;
+  const half = g.wall / 2;
+  const sills = [{ x: FOUNDRY_GATE_BACK_X - g.dir * half, z: g.z,
+    halfX: half + RAIL_LIP, halfZ: g.hz - g.wall - RAIL_LIP }];
+  const jamb = (g.hz - g.doorHalfWidth) / 2;
+  for (const side of [-1, 1]) {
+    sills.push({ x: g.x, z: g.z + side * (g.hz - half), halfX: g.hx, halfZ: half + RAIL_LIP });
+    sills.push({ x: FOUNDRY_GATE_FACE_X + g.dir * (g.wall - SHOE_REACH) / 2,
+      z: g.z + side * (g.doorHalfWidth + jamb), halfX: (g.wall + SHOE_REACH) / 2, halfZ: jamb });
+  }
+  return sills;
+}
 
 export function foundryWearRows(plan) {
   const rows = [];
@@ -55,12 +74,19 @@ export function foundryWearRows(plan) {
     pan(x + stack.halfX + 13, z + 19, 38, -0.47);
   }
   const gate = FOUNDRY_GATEHOUSE;
-  // Old runner tracks meet the two lower door shoes. One rail was dragged
-  // much further into the bay before the freight broke loose.
+  // Cargo scoured the inside of each buffer rail as it came off the lift.
+  // The near skid seized well before the far one. Outside, the brake
+  // shoes have two shorter gouges ending at their toes, clear of the door.
   for (const side of [-1, 1]) {
-    const reach = side < 0 ? 195 : 94;
-    track(WEAR.score, FOUNDRY_GATE_FACE_X + reach / 2, gate.z + side * (gate.doorHalfWidth - 29),
-      -1, 0, reach, side < 0 ? 22 : 15, 0.29);
+    const run = side < 0 ? 64 : 101;
+    const depth = side < 0 ? 12 : 17;
+    const stop = FOUNDRY_GATE_FACE_X + gate.dir * gate.wall;
+    track(WEAR.score, stop + gate.dir * run / 2,
+      gate.z + side * (gate.hz - gate.wall - RAIL_LIP - depth / 2), -gate.dir, 0,
+      run, depth, 0.46, side < 0 ? 0xffd2a1 : 0xd6ebff);
+    const reach = side < 0 ? 20 : 53;
+    track(WEAR.score, FOUNDRY_GATE_FACE_X - gate.dir * (SHOE_REACH + reach / 2),
+      gate.z + side * (gate.hz + gate.doorHalfWidth) / 2, gate.dir, 0, reach, 14, 0.4);
   }
 
   for (const press of plan.presses) {

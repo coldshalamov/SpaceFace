@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { FOUNDRY_GATEHOUSE, FOUNDRY_GATE_BACK_X, FOUNDRY_GATE_FACE_X } from '../src/data/foundryHall.js';
+import { buildFoundryLevelRows } from '../src/render/arenaSets/foundryLevelArchitecture.js';
+import { STEEL } from '../src/render/arenaSets/foundrySteelSheet.js';
 import { foundryRowBlocksSightline } from '../src/render/foundrySightlineCutaway.js';
 import { createFoundrySet, createMachinerySightlineCutaway } from '../src/render/arenaSets/foundrySet.js';
 
@@ -17,6 +20,26 @@ test('Foundry sightline cutaway ignores low floor work and geometry behind the p
   const behindPlayer = [0, 15, 20, 24, 30, 10, 0x111111];
   assert.equal(foundryRowBlocksSightline(floorTrim, camera, player), false);
   assert.equal(foundryRowBlocksSightline(behindPlayer, camera, player), false);
+});
+
+test('the lift leaves a low strike rail under each cut wall, with a clear doorway', () => {
+  const g = FOUNDRY_GATEHOUSE;
+  const { blocks } = buildFoundryLevelRows();
+  const spans = (r, x, z) => Math.abs(r[0] - x) <= r[3] / 2 && Math.abs(r[2] - z) <= r[5] / 2;
+  const near = blocks.filter(r => Math.abs(r[0] - g.x) <= g.hx && Math.abs(r[2] - g.z) <= g.hz);
+  const rails = near.filter(r => r[8] === STEEL.rail && r[1] + r[4] / 2 < 0);
+  const caps = near.filter(r => r[8] === STEEL.toothOchre);
+  for (const [x, z] of [[g.x, g.z - g.hz + g.wall], [g.x, g.z + g.hz - g.wall],
+    [FOUNDRY_GATE_BACK_X - g.dir * g.wall, g.z]]) {
+    const foot = rails.find(r => spans(r, x, z));
+    assert.ok(foot, 'contact line survives at the inside face of the steel');
+    const focus = { x, y: 0, z }, eye = { x, y: 154, z: z - 12 };
+    const wall = near.find(r => spans(r, x, z) && r[4] > g.top);
+    assert.ok(wall && foundryRowBlocksSightline(wall, eye, focus));
+    assert.equal(foundryRowBlocksSightline(foot, eye, focus), false);
+    assert.ok(caps.filter(r => spans(foot, r[0], r[2])).length >= 2, 'two marked buffer stops');
+  }
+  assert.ok(!rails.some(r => spans(r, FOUNDRY_GATE_FACE_X, g.z)));
 });
 
 test('Foundry sightline cutaway respects row yaw when testing the corridor', () => {

@@ -6,6 +6,7 @@ import { FOUNDRY_SHOP_PRESS_IDS } from '../../data/foundryArenaPlan.js';
 import { FOUNDRY_BAYS, FOUNDRY_OBSTACLE_KINDS, planFoundryHall } from '../../data/foundryHall.js';
 
 import { foundryFloorLamps } from './foundryUnderfloor.js';
+import { foundryGateSills } from './foundryWear.js';
 
 const HOUSE = 0;
 const FIRE = 1;
@@ -17,7 +18,7 @@ const DIRECTION_TEXEL_WU = 20;
 const MAX_PIXELS = 1040 * 800;
 const SHADOW_SOFTNESS = 0.08;
 const DOOR_EDGE_RAD = Math.PI / 90;
-const BAKE_VERSION = 'foundry-light-v7';
+const BAKE_VERSION = 'foundry-light-v8';
 // Spec `feet` (the live presses' column footprints) ride in the layers alpha, which otherwise stays
 // 255: alpha is 0.5 at a footprint edge, 1 at 20 WU outside it, 0 at 20 WU inside. The stored-light
 // floor shader reads that one channel as close-in occlusion plus a cool edge peaking at the edge.
@@ -70,12 +71,16 @@ export function buildFoundryLightBakeSpec(hall = planFoundryHall()) {
   for (const lamp of floor.glow) lamps.push({ layer: FIRE, ...lamp });
   for (const lamp of floor.floods) lamps.push({ layer: HOUSE, ...lamp });
   const occluders = [];
+  // The occupancy grid already shadows these heavy castings. Only bake
+  // the narrow worn seat. Moving leaves and breakable steel leave no print.
+  const sills = foundryGateSills();
   for (const solid of hall.solids) {
     if (!FOUNDRY_OBSTACLE_KINDS[solid.obstacle]) continue;
     const { x, z } = solid.local;
     // The hall already rotates its rectangular footprint into these axes.
     occluders.push({ x, z, halfX: solid.halfX, halfZ: solid.halfZ, height: Math.min(solid.top - hall.floorTopY, SHADOW_HEIGHT_WU) });
     if (solid.obstacle === 'smelter') {
+      if (!solid.breach) sills.push({ x, z, halfX: solid.halfX, halfZ: solid.halfZ });
       lamps.push({ layer: FIRE, x, z: z + solid.halfZ + 1, ...FIRE_SPILL.smelter });
     }
   }
@@ -104,7 +109,7 @@ export function buildFoundryLightBakeSpec(hall = planFoundryHall()) {
   }
   return {
     minX: -hall.halfX, minZ: -hall.halfZ, maxX: hall.halfX, maxZ: hall.halfZ,
-    texelWu: TEXEL_WU, directionTexelWu: DIRECTION_TEXEL_WU, lamps, occluders, feet,
+    texelWu: TEXEL_WU, directionTexelWu: DIRECTION_TEXEL_WU, lamps, occluders, feet, sills,
   };
 }
 
@@ -117,6 +122,7 @@ export function hashFoundryLightBakeSpec(spec) {
       [layer, x, z, radius, strength, dirX ?? 0, dirZ ?? 0, halfAngle ?? 0]),
     spec.occluders.map(({ x, z, halfX, halfZ, height, yaw }) => [x, z, halfX, halfZ, height, yaw ?? 0]),
     (spec.feet ?? []).map(({ x, z, halfX, halfZ }) => [x, z, halfX, halfZ]),
+    (spec.sills ?? []).map(({ x, z, halfX, halfZ }) => [x, z, halfX, halfZ]),
   ]);
   const lower = hash32(BAKE_VERSION, layout).toString(16).padStart(8, '0');
   const upper = hash32(layout, BAKE_VERSION).toString(16).padStart(8, '0');
@@ -304,9 +310,8 @@ function encode(value) {
   return Math.round(Math.max(0, Math.min(1, value)) * 255);
 }
 
-function bakeFootAlpha(spec, output, layers) {
-  const edge = FOOT_FALLOFF_WU / 2;
-  for (const foot of spec.feet ?? []) {
+function bakeFootAlpha(feet, output, layers, edge, atFace) {
+  for (const foot of feet ?? []) {
     const bounds = pixelBounds(output, foot.x - foot.halfX - edge, foot.z - foot.halfZ - edge,
       foot.x + foot.halfX + edge, foot.z + foot.halfZ + edge);
     for (let z = bounds.z0; z <= bounds.z1; z++) {
@@ -316,7 +321,7 @@ function bakeFootAlpha(spec, output, layers) {
         const outside = Math.hypot(Math.max(dx, 0), Math.max(dz, 0));
         const signed = outside > 0 ? outside : Math.max(dx, dz);
         const index = (z * output.width + x) * 4 + 3;
-        layers[index] = Math.min(layers[index], encode(0.5 + signed / FOOT_FALLOFF_WU));
+        layers[index] = Math.min(layers[index], encode(atFace + signed * (1 - atFace) / edge));
       }
     }
   }
@@ -413,7 +418,7 @@ function accumulateDirection(grid, directionGrid, lamp, bounds, mask, stride, st
  * Pure load-time raster. Both textures are transferable row-major RGBA8, X
  * fastest and row zero nearest minZ. Layers are linear house/fire/door in RGB.
  * Direction is lamp-to-cell unit X/Z in RG, strength in B, validity in A.
- * Layers alpha is 255 unless the spec carries feet, when it holds their signed-distance ramp.
+ * Layers alpha holds the signed-distance ramps of press feet and fixed sills, otherwise 255.
  */
 export function bakeFoundryLight(spec) {
   const output = gridFor(spec, spec.texelWu ?? TEXEL_WU);
@@ -458,7 +463,10 @@ export function bakeFoundryLight(spec) {
   }
 
   const layers = packLayers(light, grid, output);
-  bakeFootAlpha(spec, output, layers);
+  bakeFootAlpha(spec.feet, output, layers, FOOT_FALLOFF_WU / 2, 0.5);
+  // The floor shader's brushed lip peaks at 0.64. Seat it 1 WU outside
+  // the casting and return to untouched plate within two stored texels.
+  bakeFootAlpha(spec.sills, output, layers, 10, 0.6);
   return {
     key: hashFoundryLightBakeSpec(spec),
     minX: spec.minX, minZ: spec.minZ, maxX: spec.maxX, maxZ: spec.maxZ,
