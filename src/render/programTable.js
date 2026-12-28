@@ -641,6 +641,10 @@ function packedOrm(material, slot, orm, flag) {
   return 0;
 }
 
+// Three can replace the uniform objects when changing output targets. Compare
+// the packed words on those rebinds, including integer surface and shadow flags.
+const previousMaterialWords = new Int32Array(64);
+
 // Keep the linked layout when an authored texture replaces a neutral slot.
 // The actual texture can change without a material version or program change.
 function writeMaterialBlock(block, material, u) {
@@ -682,13 +686,15 @@ function writeMaterialBlock(block, material, u) {
   let changed = block.version !== material.version || data[13] !== +!!material.toneMapped
     || data[4] !== map || data[5] !== emission || data[6] !== roughness || data[7] !== metalness
     || data[8] !== ao || data[9] !== normal || data[16] !== singleOrm;
-  if (block.pass !== pass) {
-    changed ||= block.binding !== u.sfFlightPass || data[14] !== pass[2] || data[15] !== pass[3]
+  const rebound = block.binding !== u.sfFlightPass;
+  if (rebound || block.pass !== pass) {
+    changed ||= data[14] !== pass[2] || data[15] !== pass[3]
       || !sameRow(data, output) || data[10] !== detail[2] || data[11] !== detail[3];
     block.pass = pass;
     block.binding = u.sfFlightPass;
   }
-  if (changed) {
+  if (changed || rebound) {
+    if (!changed) previousMaterialWords.set(block.ints);
     block.version = material.version;
     data.set(output, 0);
     data[4] = map;
@@ -721,6 +727,11 @@ function writeMaterialBlock(block, material, u) {
     writeVector(data, 44, u.sfWearCenter);
     data[47] = u.sfWearStrength?.value || 0;
     writeVector(data, 48, u.sfWearSize);
+    if (!changed) {
+      for (let i = 0; i < 52; i++) {
+        if (block.ints[i] !== previousMaterialWords[i]) { changed = true; break; }
+      }
+    }
   }
 
   // Compare at the precision of the uploaded block. Skip re-packing identical

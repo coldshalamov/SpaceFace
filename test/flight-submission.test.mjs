@@ -1205,6 +1205,38 @@ test('shared flight frame uploads once per changed camera or projection without 
   assert.ok(frameStores.every(buffer => released.has(buffer)));
 });
 
+test('switching flight programs uploads only the material whose bound wear layout changes', () => {
+  const { canvas, context, draws } = createContext();
+  const writes = [];
+  context.bufferSubData = (target, offset, data) => {
+    if (target === context.UNIFORM_BUFFER && data.length === flightProgramFactory.materialFloats) writes.push(data.slice());
+  };
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  renderer.spacefaceProgramFactory = flightProgramFactory;
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+  camera.position.z = 5;
+  const geometry = new THREE.PlaneGeometry();
+  const paints = [new THREE.MeshStandardMaterial(), new THREE.MeshStandardMaterial()];
+  for (const paint of paints) {
+    paint.onBeforeCompile = shader => {
+      const alternate = paint === paints[1] && shader.numPointLights > 0;
+      shader.uniforms.sfWearSize = { value: new THREE.Vector3(1, 2, alternate ? 5 : 3) };
+    };
+    scene.add(new THREE.Mesh(geometry, paint));
+  }
+  const light = new THREE.PointLight();
+  renderer.render(scene, camera);
+  scene.add(light);
+  renderer.render(scene, camera);
+  scene.remove(light);
+  renderer.render(scene, camera);
+  assert.equal(draws.length, 6);
+  assert.deepEqual(writes.map(row => row[50]), [3, 3, 5, 3], 'both the new and the restored layout reach the GPU');
+  geometry.dispose();
+  for (const paint of paints) paint.dispose();
+  renderer.dispose();
+});
+
 // Observe the actual indexed store at draw time, including the implicit
 // generic binding made by bindBufferBase before a bufferSubData upload.
 function observeLightBuffers(gl) {
