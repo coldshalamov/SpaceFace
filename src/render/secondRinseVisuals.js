@@ -3,6 +3,7 @@
 
 import { worldNowFor } from './worldFrame.js';
 import * as THREE from 'three';
+import { mergeCompatibleGeometries } from './geometryMerge.js';
 import {
   SECOND_RINSE as C,
   whipAngle,
@@ -30,6 +31,32 @@ function box(w, h, d, color, extra) {
   mesh.castShadow = false;
   mesh.receiveShadow = false;
   return mesh;
+}
+
+// Roll the shell, seams and chipped paint into the same indexed surface. Each
+// station is [radius, height, finish]. The weld stays closed across the UV seam.
+const STEEL = 0x899393, RIM = 0xbec2b4, GASKET = 0x27313b, BRASS = 0xc18b48;
+function vessel(profile, segments, extra = {}, fittings = []) {
+  const shell = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), segments);
+  const color = new THREE.Color();
+  const parts = [shell, ...fittings];
+  for (const part of parts) {
+    const count = part.attributes.position.count;
+    const colors = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      const row = i % profile.length;
+      const column = Math.floor(i / profile.length) % segments;
+      const wear = (column * 37 + row * 17) % 23;
+      color.setHex(part === shell ? profile[row][2] : GASKET)
+        .multiplyScalar(wear === 0 ? .56 : .88 + wear * .01).toArray(colors, i * 3);
+    }
+    part.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  }
+  const geometry = fittings.length ? mergeCompatibleGeometries(parts) : shell;
+  if (fittings.length) for (const part of parts) part.dispose();
+  const finish = mat(0xffffff, { metalness: .62, roughness: .43, ...extra });
+  finish.vertexColors = true;
+  return new THREE.Mesh(geometry, finish);
 }
 
 function boatGeometry() {
@@ -67,55 +94,72 @@ export function createSecondRinseVisualDriver(root, entity) {
     return mesh;
   }
 
-  const kettle = new THREE.Mesh(
-    new THREE.SphereGeometry(1, 18, 12),
-    mat(0x74828d, { roughness: 0.35, metalness: 0.45 }),
-  );
+  // Pressure kettle with a reinforced belly, rolled lid and brass relief valve.
+  const kettle = vessel([
+    [0, -1, GASKET], [.62, -1, GASKET], [.84, -.78, STEEL], [.95, -.55, STEEL],
+    [.95, .22, STEEL], [1, .25, RIM], [1, .32, GASKET], [.98, .36, GASKET],
+    [1, .4, BRASS], [.93, .48, RIM], [.76, .66, STEEL], [.42, .79, STEEL],
+    [.31, .79, GASKET], [.31, .87, RIM], [.17, .87, GASKET],
+    [.17, 1, BRASS], [0, 1, BRASS],
+  ], 16);
   kettle.name = 'second-rinse-kettle';
   kettle.scale.set(2.7, 2.1, 2.7);
   kettle.position.set(-5, 4.1, -2);
   group.add(kettle);
-  const kettleCradle = box(5.7, 0.6, 5.7, 0x263440);
-  kettleCradle.position.set(-5, 2, -2);
-  group.add(kettleCradle);
+  const chassis = [new THREE.BoxGeometry(5.7, .6, 5.7).translate(-5, 2, -2)];
 
   const tumbler = new THREE.Group();
-  const drum = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.4, 2.4, 7.2, 16),
-    mat(0x909994, { roughness: 0.4, metalness: 0.35 }),
-  );
+  const ribs = [];
+  for (let i = 0; i < 6; i++) {
+    ribs.push(new THREE.BoxGeometry(.22, 5.48, .18).translate(0, 0, 2.4).rotateY(i * Math.PI / 3));
+  }
+  // The bearings, drive bands and longitudinal ribs turn together about local Y.
+  const end = [
+    [2.4, 2.72, STEEL], [2.48, 2.79, BRASS], [2.48, 3.04, BRASS],
+    [2.4, 3.1, GASKET], [2.4, 3.38, GASKET], [2.3, 3.53, RIM],
+    [1.94, 3.53, RIM], [1.79, 3.39, GASKET], [.93, 3.39, GASKET],
+    [.78, 3.5, STEEL], [.48, 3.5, BRASS], [.45, 3.6, GASKET], [0, 3.6, GASKET],
+  ];
+  const drum = vessel([...end.map(([r, y, c]) => [r, -y, c]).reverse(), ...end], 18, {}, ribs);
+  drum.name = 'second-rinse-drum';
   drum.rotation.z = Math.PI / 2;
   tumbler.add(drum);
-  for (let i = 0; i < 6; i++) {
-    const rib = box(0.28, 0.18, 5.4, 0x141a22);
-    const a = (i / 6) * Math.PI * 2;
-    rib.position.set(0, Math.sin(a) * 2.45, Math.cos(a) * 2.45);
-    tumbler.add(rib);
-  }
   tumbler.position.set(0, 3.2, 0);
   group.add(tumbler);
   for (const x of [-3, 3]) {
-    const foot = box(0.55, 2.4, 4.4, 0x263440);
-    foot.position.set(x, 1.4, 0);
-    group.add(foot);
+    chassis.push(new THREE.BoxGeometry(.55, 2.4, 4.4).translate(x, 1.4, 0));
   }
+  // The mooring runs out to +Z. Its fairlead sits forward of the rotating ribs.
+  chassis.push(new THREE.BoxGeometry(1.04, .96, .82).translate(0, .88, 3));
+  group.add(new THREE.Mesh(mergeCompatibleGeometries(chassis), mat(0x263440)));
+  for (const g of chassis) g.dispose();
 
-  const mast = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.28, 0.32, 11, 8),
-    mat(0x5a636c),
-  );
+  const mast = vessel([
+    [0, -5.5, GASKET], [.55, -5.5, GASKET], [.55, -4.12, STEEL], [.32, -3.96, BRASS],
+    [.29, 2.69, STEEL], [.46, 2.82, GASKET], [.46, 3.18, BRASS], [.29, 3.3, RIM],
+    [.28, 4.92, STEEL], [.48, 5.03, GASKET], [.48, 5.15, RIM], [0, 5.15, GASKET],
+  ], 8);
   mast.position.set(C.mast.x, 5.2, C.mast.z);
   group.add(mast);
-  const truck = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), mat(0xc4553a, { emissive: 0xc4553a, emissiveIntensity: 0.4 }));
+  const truck = vessel([
+    [0, -.3, GASKET], [.39, -.3, 0xc4553a], [.39, .2, 0xf46e39], [.3, .35, 0xffb26a], [0, .35, 0xffb26a],
+  ], 10, { emissive: 0xe34c1b, emissiveIntensity: 1.2, metalness: .18 });
   truck.position.set(C.mast.x, 10.6, C.mast.z);
   group.add(truck);
 
-  const buoy = new THREE.Mesh(new THREE.SphereGeometry(1.6, 12, 10), mat(0xe36a2e, { roughness: 0.45 }));
+  const orange = 0xd95b24;
+  const buoy = vessel([
+    [0, -1.56, GASKET], [.64, -1.56, GASKET], [.72, -1.24, BRASS],
+    [1.36, -.85, orange], [1.57, -.44, orange], [1.69, -.31, GASKET],
+    [1.69, -.21, GASKET], [1.7, -.16, 0xf2e7c9], [1.7, .16, 0xf2e7c9],
+    [1.69, .21, GASKET], [1.69, .31, GASKET], [1.57, .44, orange],
+    [1.25, .93, orange], [.67, 1.2, orange], [.65, 1.32, RIM], [0, 1.32, GASKET],
+  ], 12, { metalness: .32, roughness: .61 }, [
+    new THREE.TorusGeometry(.38, .115, 6, 12).translate(0, 1.44, 0),
+  ]);
+  buoy.name = 'second-rinse-buoy';
   buoy.position.set(C.buoy.x, 1.5, C.buoy.z);
   group.add(buoy);
-  const band = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 0.4, 12), mat(0xf2e7c9));
-  band.position.copy(buoy.position);
-  group.add(band);
 
   for (const c of C.whiteCenters) {
     lineBetween(new THREE.Vector3(C.mast.x, 8.2, C.mast.z), new THREE.Vector3(c.x, 7.5, c.z));
@@ -193,26 +237,73 @@ export function createSecondRinseVisualDriver(root, entity) {
   arm.add(upper, fore, uPin);
   group.add(arm);
 
-  const awningStripes = [];
-  for (let i = 0; i < 6; i++) {
-    const stripe = box(1.7, 0.1, 6.2, i % 2 ? 0x68505c : 0xb7aa84, { roughness: 0.85 });
-    stripe.position.set(-2 + i * 1.7, 4.6, -1);
-    group.add(stripe);
-    awningStripes.push(stripe);
+  // Set the canopy aft of the moving drum. The soap film follows the same
+  // crown as the canvas. Neither surface cuts through the rotating barrel.
+  function canopy(film) {
+    const geometry = new THREE.PlaneGeometry(10.2, 6.2, film ? 1 : 6, 6).rotateX(-Math.PI / 2);
+    const points = geometry.attributes.position;
+    for (let i = 0; i < points.count; i++) {
+      points.setY(i, .65 * (1 - (points.getZ(i) / 3.1) ** 2));
+    }
+    geometry.computeVertexNormals();
+    const surface = film ? geometry : geometry.toNonIndexed();
+    const material = film
+      ? mat(0xd8fff8, { side: THREE.DoubleSide, transparent: true, opacity: 0, depthWrite: false, roughness: .15 })
+      : mat(0xffffff, { side: THREE.DoubleSide, roughness: .9, metalness: 0 });
+    if (!film) {
+      geometry.dispose();
+      const colors = new Float32Array(surface.attributes.position.count * 3);
+      const paint = new THREE.Color();
+      for (let i = 0; i < colors.length; i += 18) {
+        // Each canvas panel is two triangles. Keep a crisp seam in one draw.
+        paint.setHex((i / 18) % 2 ? 0x68505c : 0xb7aa84);
+        for (let j = i; j < i + 18; j += 3) paint.toArray(colors, j);
+      }
+      surface.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      material.vertexColors = true;
+    }
+    const part = new THREE.Mesh(surface, material);
+    part.position.set(3, film ? 5.945 : 5.89, -3.1);
+    group.add(part);
+    return part;
   }
-  const shell = new THREE.Mesh(
-    new THREE.BoxGeometry(11, 0.08, 6.4),
-    mat(0xd8fff8, { transparent: true, opacity: 0, depthWrite: false, roughness: 0.15 }),
-  );
-  shell.position.set(2, 4.75, -1);
-  group.add(shell);
+  canopy(false);
+  // Tie both uprights and the hatch saddle into the feet below the drum.
+  // Fixed joints share one draw and stay off the tumbler's rotation pivot.
+  const rails = [
+    new THREE.BoxGeometry(10.7, .34, .45).translate(2, .34, -1.95),
+    new THREE.BoxGeometry(9.6, .34, .45).translate(1.5, .34, 1.85),
+    new THREE.BoxGeometry(2.35, .34, 2.1).translate(5.25, 1, 1.25),
+    new THREE.BoxGeometry(.4, .58, 3.95).translate(5.25, .64, -.1),
+    new THREE.BoxGeometry(10.1, .19, .24).translate(3, 6.42, -3.1),
+  ];
+  function brace(a, b, radius) {
+    const axis = b.clone().sub(a);
+    const tube = new THREE.CylinderGeometry(radius, radius, axis.length(), 6);
+    const center = a.clone().lerp(b, .5);
+    rails.push(tube.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, axis.normalize()))
+      .translate(center.x, center.y, center.z));
+  }
+  for (const x of [-1.85, 7.35]) {
+    const crown = new THREE.Vector3(x, 6.42, -3.1);
+    brace(new THREE.Vector3(x, .34, -1.95), crown, .145);
+    brace(crown, new THREE.Vector3(x, 5.8, -.08), .095);
+    brace(crown, new THREE.Vector3(x, 5.8, -6.12), .095);
+  }
+  for (const x of [-3, 3]) brace(new THREE.Vector3(x, .62, 1.98), new THREE.Vector3(0, .98, 3), .15);
+  brace(new THREE.Vector3(7.35, .34, -1.95), new THREE.Vector3(6.11, 1, 1.89), .16);
+  group.add(new THREE.Mesh(mergeCompatibleGeometries(rails), mat(0x63717a, { metalness: .65, roughness: .45 })));
+  for (const rail of rails) rail.dispose();
+  const shell = canopy(true);
+  shell.visible = false;
 
-  const glass = new THREE.Mesh(
-    new THREE.CircleGeometry(1.25, 16),
-    mat(0x071014, { roughness: 0.15, metalness: 0.1 }),
-  );
-  glass.rotation.x = -Math.PI / 2;
-  glass.position.set(-1.5, 2.35, 0);
+  // Hasp's hatch was buried inside the barrel. Keep the whole leaning pose
+  // on its starboard side, inside the same hull footprint.
+  const glass = vessel([
+    [0, -1.2, GASKET], [1.23, -1.2, GASKET], [1.25, 0, STEEL], [1.18, .12, BRASS],
+    [1, .12, RIM], [.93, 0, GASKET], [0, 0, 0x071014],
+  ], 12);
+  glass.position.set(5.25, 2.35, 1.25);
   group.add(glass);
   const figure = new THREE.Group();
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.38, 10, 8), mat(0xc4a574, { roughness: 0.7 }));
@@ -222,16 +313,26 @@ export function createSecondRinseVisualDriver(root, entity) {
   const cap = box(0.5, 0.12, 0.5, 0xc4553a);
   cap.position.y = 0.9;
   figure.add(head, torso, cap);
-  figure.position.set(-1.5, 2.55, 0);
+  figure.position.copy(glass.position);
+  figure.position.y += .2;
   group.add(figure);
 
   const vent = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.55, 1.1, 8), mat(0x3c4650));
   vent.position.set(-7.2, 2.4, 0);
   group.add(vent);
-  const puff = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.2, 0.7, 3.2, 8, 1, true),
-    mat(0xe8fbff, { transparent: true, opacity: 0.35, depthWrite: false, emissive: 0x9fd4e0, emissiveIntensity: 0.4 }),
-  );
+  // Steam spreads as it rises and disappears before the open rim.
+  const plume = new THREE.CylinderGeometry(.89, .21, 3.2, 8, 5, true);
+  const points = plume.attributes.position;
+  const mist = new Float32Array(points.count * 4);
+  for (let i = 0; i < points.count; i++) {
+    const t = plume.attributes.uv.getY(i);
+    points.setX(i, points.getX(i) - t * t * .68);
+    mist.set([1, 1, 1, Math.min(1, 6 * t) * (1 - t) ** 2], i * 4);
+  }
+  plume.setAttribute('color', new THREE.BufferAttribute(mist, 4));
+  const puff = new THREE.Mesh(plume,
+    mat(0xe8fbff, { transparent: true, opacity: .5, depthWrite: false, emissive: 0x9fd4e0, emissiveIntensity: .4 }));
+  puff.material.vertexColors = true;
   puff.position.set(-7.2, 4.6, 0);
   group.add(puff);
 
@@ -240,6 +341,7 @@ export function createSecondRinseVisualDriver(root, entity) {
     mat(0xfff6d0, { emissive: 0xfff6d0, emissiveIntensity: 2, transparent: true, opacity: 0 }),
   );
   spark.rotation.x = Math.PI / 2;
+  spark.visible = false;
   spark.position.set(C.mast.x, 9.2, C.mast.z + 1);
   group.add(spark);
 
@@ -357,8 +459,10 @@ export function createSecondRinseVisualDriver(root, entity) {
       puff.position.y = 3.6 + puffAge;
       const soap = frame?.clapAt == null ? 0 : Math.max(0, 1 - (simTime - frame.clapAt) / 2);
       shell.material.opacity = (reduced ? 0.4 : 1) * 0.45 * soap;
+      shell.visible = shell.material.opacity > 0;
       const sparkAge = frame?.clapAt == null || flag !== 'crooked' ? 0 : Math.max(0, 1 - (simTime - frame.clapAt) / 0.16);
       spark.material.opacity = sparkAge;
+      spark.visible = sparkAge > 0;
       spark.scale.setScalar(0.4 + (1 - sparkAge) * 3);
       const lean = flag === 'open' ? 0 : 0.12;
       figure.rotation.z = lean;

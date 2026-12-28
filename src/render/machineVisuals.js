@@ -571,6 +571,15 @@ function buildSurveyorPrism(entity = null) {
   return g;
 }
 
+// A ground annular objective around a recessed pupil. Both instruments point along
+// local +Y. The black stop belongs to the existing unlit baffle draw.
+function objective(radius, y) {
+  return latheShell([
+    [.36, -.34], [.94, -.34], [1, .18], [.91, .49], [.69, .72],
+    [.44, .79], [.36, .69], [.36, -.34],
+  ], 16).scale(radius, radius, radius).translate(0, y, 0);
+}
+
 // Custodian: a stepped, faceted radial maintenance shell with twin-chord articulated booms.
 // While `machine.repairing` the four arms pitch down to the work face and the centre
 // repair spindle telescopes out of the shell (row 384).
@@ -640,8 +649,8 @@ function buildCustodian(entity = null) {
     }
     parts.push(inPose(mergeParts([
       torusPart(0.205, 0.025, 6, 12, Math.PI * 2, 0, 0.05, 0, Math.PI / 2),
-      boxPart(0.42, 0.025, 0.03, 0, 0.12, 0),
-      boxPart(0.03, 0.025, 0.42, 0, 0.12, 0),
+      cylPart(.077, .084, .12, 12, 0, .063, 0),
+      ...[0, 1, 2, 3].map(i => boxPart(.095, .04, .028, .156, .12, 0).rotateY(i * Math.PI / 2)),
     ]), CUST_EYE, CUST_SHELL));
     return mergeParts(parts);
   }, shellSeamMat);
@@ -711,7 +720,7 @@ function buildCustodian(entity = null) {
     ]), shellSeamMat, { borrow: true });
   }
   const eyeMat = lightMat(0.55);
-  const eye = new THREE.Mesh(geo('cust_eye', () => new THREE.SphereGeometry(0.20, 12, 8)), eyeMat);
+  const eye = new THREE.Mesh(geo('cust_eye', () => objective(.20, 0)), eyeMat);
   setPose(eye, CUST_EYE);
   g.add(eye);
   const spindle = buildToolSpindle(g, { length: 15, y: -4 });
@@ -930,6 +939,7 @@ function buildWitness() {
       }),
       // Iris reticle (the iris shares the dome's pose)
       torusPart(0.245, 0.022, 6, 12, Math.PI * 2, 0, -0.12, 0, Math.PI / 2),
+      cylPart(.074, .08, .12, 12, 0, -.082, 0),
       boxPart(0.028, 0.02, 0.12, 0, -0.01, -0.18),
       boxPart(0.028, 0.02, 0.12, 0, -0.01, 0.18),
     ];
@@ -962,7 +972,7 @@ function buildWitness() {
   // Seated iris lens core inside the dome cavity and the gimbal's cold bearing arcs
   assemblyMesh(g, 'wit_light', () => mergeParts([
     cylPart(0.20, 0.24, 0.18, 12, 0, -0.22, 0),
-    new THREE.SphereGeometry(0.19, 12, 8).translate(0, -0.14, 0),
+    objective(.19, -.14),
     inPose(mergeParts([
       torusPart(0.97, 0.009, 4, 12, Math.PI * 0.36, 0, 0, 0, Math.PI / 2, Math.PI * 0.32, 0),
       torusPart(0.97, 0.009, 4, 12, Math.PI * 0.36, 0, 0, 0, Math.PI / 2, Math.PI * 1.32, 0),
@@ -2257,7 +2267,16 @@ export function buildMachineProp(placeId, radius = 20) {
         cylPart(0.18, 0.18, 0.12, 4, 0, 1.48, 0, 0, Math.PI / 4),
         cylPart(0.28, 0.34, 0.12, 6, 0, 0.14, 0),
       ]), recessMat);
-      addDetail(needle, 'mp_needle_light', () => octPart(0.065, 0.9, 1.8, 0.9, 0, 3.98, 0), lightMat(1.15));
+      // Graduated signal bands identify the datum at a distance. Keep all
+      // graduations on the needle so the physical velocity boundary stays exact.
+      addDetail(needle, 'mp_needle_light', () => mergeParts([
+        octPart(.065, .9, 1.8, .9, 0, 3.98, 0),
+        cylPart(.187, .187, .055, 4, 0, 1.48, 0, 0, Math.PI / 4, 0, true),
+        ...[0, 1, 2].map(i => {
+          const radius = .105 - i * .009;
+          return cylPart(radius, radius + .004, i === 0 ? .15 : .065, 4, 0, 1.88 + i * .34, 0, 0, Math.PI / 4, 0, true);
+        }),
+      ]), lightMat(1.15));
       g.add(needle);
 
       const ref = new THREE.Mesh(geo('mp_ref', () => new THREE.TorusGeometry(1, 0.004, 6, 96)), lightMat(1.1));

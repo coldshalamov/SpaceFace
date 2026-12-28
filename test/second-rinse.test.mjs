@@ -228,6 +228,30 @@ test('admitted laundry sweeps the physical contact corners, then claps its rigid
   assert.ok(across.dot(printed) < -.9999);
 });
 
+test('the wash drum carries its ribs in a single rotating draw and clears the canopy', t => {
+  const f = fixture(), root = new THREE.Group();
+  const driver = createSecondRinseVisualDriver(root, f.skiff);
+  t.after(() => { driver.dispose(); f.system.destroy(); });
+  const drum = root.getObjectByName('second-rinse-drum');
+  const tumbler = drum.parent;
+  assert.equal(tumbler.children.length, 1);
+  assert.equal(tumbler.userData.animated, true);
+  for (const part of [drum, root.getObjectByName('second-rinse-buoy'), root.getObjectByName('second-rinse-kettle')]) {
+    const { position, color } = part.geometry.attributes;
+    assert.ok(part.material.vertexColors && part.geometry.index);
+    assert.equal(color.count, position.count);
+    assert.ok(color.array.every(Number.isFinite));
+  }
+  const roof = tumbler.parent.children.find(o => o.isMesh && o.material.vertexColors && o.material.side === THREE.DoubleSide);
+  const roofBase = new THREE.Box3().setFromObject(roof, true).min.y;
+  for (const time of [.1, .37, .64]) {
+    f.state.simTime = time;
+    driver.update(f.skiff, time, {}, f.state);
+    assert.ok(Math.abs(tumbler.rotation.x - time * 2 * Math.PI / 2.6) < 1e-8);
+    assert.ok(new THREE.Box3().setFromObject(tumbler, true).max.y < roofBase);
+  }
+});
+
 test('laundry keeps the admitted Forge hull visible and resets after a saved cut', () => {
   const f = fixture(), root = new THREE.Group(), hull = new THREE.Group();
   hull.name = 'admitted-forge-hull'; root.add(hull);
