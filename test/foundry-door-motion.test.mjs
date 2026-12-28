@@ -4,6 +4,31 @@ import { Matrix4, Scene } from 'three';
 import { FOUNDRY_FLOOR_TOP_Y, FOUNDRY_GATEHOUSE, planFoundryHall } from '../src/data/foundryHall.js';
 import { createFoundrySet } from '../src/render/arenaSets/foundrySet.js';
 
+test('the lift clears a boost through a loaded bay before the normal lamp beat ends', async t => {
+  const hall = planFoundryHall({ at: { x: -601, z: 283 } });
+  const set = createFoundrySet(new Scene(), { loadPart: async () => null });
+  t.after(() => set.dispose());
+  await set.ready;
+  const wall = hall.solids.find(toy => toy.hallPiece === 'wall');
+  const anchor = { pos: wall.pos, data: { foundryHallPiece: 'wall', roomToyId: wall.id } };
+  const { x, z } = hall.gateDoor.pos;
+  const ship = { id: 1, radius: 20, isPlayer: true, type: 'ship', pos: { x: x + 280, z } };
+  const pack = { id: 2, type: 'ship', data: { runCohort: 'survival' }, pos: { x: x - 28, z } };
+  const advance = depth => {
+    ship.pos.x = x + depth;
+    set.installBanks([anchor, pack, ship], 1);
+    set.frame(1 / 60);
+    return set.gateOpen;
+  };
+  assert.equal(advance(258), 0);
+  const first = advance(130);
+  const second = advance(80);
+  assert.ok(first > 0 && second > first && second < 1);
+  assert.equal(advance(35), 1);
+  assert.equal(advance(-70), 1);
+  assert.equal(advance(55), 1, 'the shutters cannot close on a reversing pilot');
+});
+
 test('Foundry writes blast-door instances for actual motion or lamp phase, independent of bank yaw', async t => {
   const hall = planFoundryHall({ at: { x: 0, z: 0 } });
   const set = createFoundrySet(new Scene(), { loadPart: async () => null });

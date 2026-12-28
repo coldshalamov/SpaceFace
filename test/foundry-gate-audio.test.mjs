@@ -13,7 +13,7 @@ import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { foundryGatehouseBay } from '../src/data/foundryHall.js';
 import { activeFoundryHall, ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import {
-  FOUNDRY_GATE_GRIND_S, FOUNDRY_GATE_LAMP_S, FOUNDRY_GATE_OPEN_S, foundryGateHold,
+  FOUNDRY_GATE_GRIND_S, FOUNDRY_GATE_LAMP_S, FOUNDRY_GATE_OPEN_S, behindShutGate, foundryGateHold,
 } from '../src/systems/foundryGate.js';
 
 const DT = 1 / 60;
@@ -104,6 +104,61 @@ function packEntity(door, id) {
     data: { runCohort: 'survival' },
   };
 }
+
+test('a pilot rushing the lift clears the door and the Rope lock together, once for the pack', () => {
+  const s = state(), bus = createBus(), events = [];
+  const door = ensureFoundryHall(s).gateDoor;
+  const pilot = s.entities.get(s.playerId);
+  const enemies = [packEntity(door, 11), packEntity(door, 12)];
+  s.entityList.push(...enemies);
+  bus.on('foundry:gate', p => events.push(p.phase));
+  const hold = () => enemies.map(e => foundryGateHold(s, e, {}, bus));
+  assert.deepEqual(hold(), [true, true]);
+  pilot.pos.x = door.pos.x + 95;
+  pilot.pos.z = door.pos.z + 135;
+  s.simTime = 0.33;
+  hold();
+  assert.deepEqual(events, ['lamp'], 'a pass behind the jamb cannot open the loaded gate');
+  pilot.pos.z = door.pos.z + 24;
+  s.simTime = 0.5;
+  assert.deepEqual(hold(), [true, true]);
+  assert.deepEqual(events, ['lamp', 'grind']);
+  assert.ok(enemies.every(e => behindShutGate(s, e)));
+  pilot.pos.x = door.pos.x + pilot.radius + 10;
+  s.simTime = 0.67;
+  assert.deepEqual(hold(), [false, false]);
+  assert.ok(enemies.every(e => !behindShutGate(s, e)));
+  s.simTime = FOUNDRY_GATE_OPEN_S + 0.1;
+  hold();
+  assert.deepEqual(events, ['lamp', 'grind', 'open']);
+});
+
+test('braking at the lift cannot rewind its motor or give a later arrival an invisible barrier', () => {
+  const s = state(), bus = createBus(), events = [];
+  const door = ensureFoundryHall(s).gateDoor;
+  const pilot = s.entities.get(s.playerId);
+  const first = packEntity(door, 11), second = packEntity(door, 12);
+  s.entityList.push(first);
+  bus.on('foundry:gate', p => events.push(p.phase));
+  foundryGateHold(s, first, {}, bus);
+  pilot.pos.x = door.pos.x + 90;
+  pilot.pos.z = door.pos.z;
+  s.simTime = 0.2;
+  foundryGateHold(s, first, {}, bus);
+  assert.equal(behindShutGate(s, first), true);
+  assert.deepEqual(events, ['lamp', 'grind']);
+  pilot.pos.x += 160;
+  s.entityList.push(second);
+  s.simTime = 0.35;
+  foundryGateHold(s, second, {}, bus);
+  assert.equal(behindShutGate(s, second), true);
+  s.simTime = 0.86;
+  for (const enemy of [first, second]) {
+    foundryGateHold(s, enemy, {}, bus);
+    assert.equal(behindShutGate(s, enemy), false);
+  }
+  assert.deepEqual(events, ['lamp', 'grind', 'open']);
+});
 
 test('the gate emits lamp, grind and open once each at the shipped door timing', () => {
   const s = state();

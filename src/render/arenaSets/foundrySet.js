@@ -10,7 +10,9 @@ import {
   FOUNDRY_OBSTACLE_KINDS,
 } from '../../data/foundryHall.js';
 import { setBackdropSuppressed } from '../backdropSuppression.js';
-import { FOUNDRY_GATE_BACK_X, FOUNDRY_GATE_LAMP_S } from '../../data/foundryHall.js';
+import {
+  FOUNDRY_GATE_BACK_X, FOUNDRY_GATE_LAMP_S, FOUNDRY_GATE_PILOT_REACH, foundryPilotGateStroke,
+} from '../../data/foundryHall.js';
 import { setCameraOccluderFloor } from '../cameraOccluders.js';
 import { hash32 } from '../../core/rng.js';
 import { DISC_BLACKOUT_S } from '../../data/saucer.js';
@@ -439,8 +441,6 @@ const DOOR_LAMP_S = FOUNDRY_GATE_LAMP_S;
 const DOOR_ARRIVAL_REACH = 260;
 /** The gate door stays open while a run hull is this far (plus its radius) out of its plane. */
 const GATE_CLEAR_MARGIN = 40;
-/** The gate door opens for the pilot flying within this of its plane. */
-const GATE_PILOT_REACH = 170;
 
 export function isFoundrySetEntry(event, arenaId, runKind = null) {
   return arenaId === FOUNDRY_ARENA_ID
@@ -1733,10 +1733,14 @@ function* createFoundrySetSteps(scene, {
       const x = lx - door.local.x, z = lz - door.local.z;
       const s = x * door.normal.x + z * door.normal.z;
       const a = x * door.along.x + z * door.along.z;
-      const reach = pilot ? GATE_PILOT_REACH : r + GATE_CLEAR_MARGIN;
+      const reach = pilot ? FOUNDRY_GATE_PILOT_REACH : r + GATE_CLEAR_MARGIN;
       if (s > reach || s < -2 * FOUNDRY_GATEHOUSE.hx - r || Math.abs(a) > FOUNDRY_GATEHOUSE.hz + r) continue;
       busy = true;
-      if (!pilot) {
+      if (pilot) {
+        // The same interlock that frees the pack and rings the door in sim.
+        gateDoor.open = Math.max(gateDoor.open, foundryPilotGateStroke(s, a, r));
+        gateDoor.lampsAt = Math.min(gateDoor.lampsAt, elapsed - DOOR_LAMP_S);
+      } else {
         pilotOnly = false;
         if ((wave === 1 || wave === 3) && s <= r) openingPackInBay = true;
       }

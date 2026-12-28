@@ -251,6 +251,17 @@ export const FOUNDRY_GATE_DOOR_ID = 'door_gate';
 /** A blast door's warning lamps spin up this long, then its leaves grind open over the next. */
 export const FOUNDRY_GATE_LAMP_S = 1.0;
 export const FOUNDRY_GATE_GRIND_S = 0.9;
+export const FOUNDRY_GATE_PILOT_REACH = 170;
+
+// A boost can reach the lift before its usual warning finishes. Open at
+// least this far, with room for a ship's nose before it crosses the plane.
+// Depth is positive outside. The back and sides remain solid walls.
+export function foundryPilotGateStroke(depth, across, radius = 0) {
+  if (depth >= FOUNDRY_GATE_PILOT_REACH || depth < -2 * FOUNDRY_GATEHOUSE.hx - radius
+    || Math.abs(across) > FOUNDRY_GATEHOUSE.hz + radius) return 0;
+  const travel = Math.max(1, FOUNDRY_GATE_PILOT_REACH - radius - 24);
+  return Math.min(1, (FOUNDRY_GATE_PILOT_REACH - depth) / travel);
+}
 
 function blockProxy(id, hx, hz, radius) {
   return {

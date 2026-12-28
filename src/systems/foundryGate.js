@@ -8,7 +8,7 @@
 
 import {
   FOUNDRY_GATE_GRIND_S, FOUNDRY_GATE_LAMP_S, foundryGatehouseBay, foundryHallContains, foundryHallFieldSpot,
-  foundryHallOnFreightStrip, foundryHallOnPartition, FOUNDRY_START_PRESS_ID,
+  foundryHallOnFreightStrip, foundryHallOnPartition, foundryPilotGateStroke, FOUNDRY_START_PRESS_ID,
 } from '../data/foundryHall.js';
 import { capitalBossOrder } from '../ai/capitalBossOrders.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
@@ -123,14 +123,16 @@ function freeOpeningLane(state, hall, entity) {
  * already waiting there, so a pack fed in over two groups still bursts out as one. Null while
  * round three's lone Dart lives: it opens the door itself and its file follows it straight in.
  */
-function gateClockFor(state, now) {
+function gateClockFor(state, now, arrival) {
   let from = now;
   for (const e of state.entityList || []) {
     const data = e && e.alive !== false ? e.data : null;
     if (!data) continue;
     if (state.run.wave === 3 && data.dartLessonUntilTick > state.tick) return null;
-    if (data.foundryGateDone !== true && now - data.foundryGateFrom < FOUNDRY_GATE_OPEN_S) {
-      from = Math.min(from, data.foundryGateFrom);
+    if (data.foundryGateDone !== true && Number.isFinite(data.foundryGateFrom)
+        && data.foundryGateFrom <= from && now - data.foundryGateFrom < FOUNDRY_GATE_OPEN_S) {
+      from = data.foundryGateFrom;
+      if (data.foundryGateAdvanceS) arrival.foundryGateAdvanceS = data.foundryGateAdvanceS;
     }
   }
   return from;
@@ -158,7 +160,7 @@ export function foundryGateHold(state, entity, out, bus = null) {
   if (!door) return false;
   const now = Number.isFinite(state.simTime) ? state.simTime : 0;
   if (data.foundryGateFrom == null) {
-    const from = foundryGatehouseBay(hall, entity.pos.x, entity.pos.z, 0) ? gateClockFor(state, now) : null;
+    const from = foundryGatehouseBay(hall, entity.pos.x, entity.pos.z, 0) ? gateClockFor(state, now, data) : null;
     if (from == null) {
       data.foundryGateDone = true;
       return false;
@@ -167,15 +169,31 @@ export function foundryGateHold(state, entity, out, bus = null) {
     data.foundryGateSeatX = entity.pos.x;
     data.foundryGateSeatZ = entity.pos.z;
   }
-  const held = now - data.foundryGateFrom;
+  const age = now - data.foundryGateFrom;
+  let held = age + (data.foundryGateAdvanceS || 0);
   const opening = run.wave === 1;
+  const ship = (opening || held < FOUNDRY_GATE_OPEN_S) && state.entities?.get?.(state.playerId);
+  if (held < FOUNDRY_GATE_OPEN_S && ship?.pos && ship.alive !== false) {
+    const x = ship.pos.x - door.pos.x, z = ship.pos.z - door.pos.z;
+    const stroke = foundryPilotGateStroke(x * door.normal.x + z * door.normal.z,
+      x * door.along.x + z * door.along.z, ship.radius);
+    if (stroke > 0) {
+      // Once the interlock starts the motor, backing off cannot rewind it.
+      // Keep the original pack time as the identity for its three sound cues.
+      const minimum = stroke === 1 ? FOUNDRY_GATE_OPEN_S : FOUNDRY_GATE_LAMP_S + stroke * FOUNDRY_GATE_GRIND_S;
+      if (minimum > held) {
+        data.foundryGateAdvanceS = minimum - age;
+        held = minimum;
+      }
+    }
+  }
   emitFoundryGateCues(state, door, data.foundryGateFrom, held, bus);
   if (held < FOUNDRY_GATE_OPEN_S) {
     out.x = data.foundryGateSeatX;
     out.z = data.foundryGateSeatZ;
     return true;
   }
-  const pilot = opening ? state.entities.get(state.playerId)?.pos : null;
+  const pilot = opening ? ship?.pos : null;
   if (!opening || data.ai?.swarmHunt === true || held >= FOUNDRY_GATE_HOLD_MAX_S || swarmPilotHasEngaged(state)
     || (pilot && Math.hypot(pilot.x - hall.start.x, pilot.z - hall.start.z) > FOUNDRY_GATE_LEFT_WU)) {
     data.foundryGateDone = true;
@@ -192,7 +210,9 @@ export function foundryGateHold(state, entity, out, bus = null) {
 export function behindShutGate(state, entity) {
   const data = entity?.data;
   return data?.foundryGateFrom != null && data.foundryGateDone !== true
-    && state.simTime - data.foundryGateFrom < FOUNDRY_GATE_OPEN_S;
+    // The pack's extra launch delay is no shield once the shutters are clear.
+    && state.simTime - data.foundryGateFrom + (data.foundryGateAdvanceS || 0)
+      < FOUNDRY_GATE_LAMP_S + FOUNDRY_GATE_GRIND_S;
 }
 
 // ---- the capital's leg: the boss comes to the pilot ----------------------------------------------
