@@ -21,7 +21,7 @@ import { sectorMembershipAtGlobal } from '../src/data/sectorCoordinates.js';
 import { pl15BoxSeat, PL15_BOX_SEAT_EVENT, inBoxSeatZone } from '../src/systems/plants/pl15BoxSeat.js';
 import { pl62TheJanitor, PL62_BUMPED_EVENT } from '../src/systems/plants/pl62TheJanitor.js';
 import { pl63CrowdPleaser, PL63_EVENT } from '../src/systems/plants/pl63CrowdPleaser.js';
-import { pl66RedBarrels, PL66_DETONATED_EVENT, PL66_TUNING, barrelSpots } from '../src/systems/plants/pl66RedBarrels.js';
+import { pl66RedBarrels, PL66_DETONATED_EVENT, PL66_TUNING, barrelSpots, clearBarrelSpots } from '../src/systems/plants/pl66RedBarrels.js';
 import { pl67TheGong, PL67_RING_EVENT } from '../src/systems/plants/pl67TheGong.js';
 import { pl69KilnsTip, PL69_CAUGHT_EVENT, PL69_WASTED_EVENT } from '../src/systems/plants/pl69KilnsTip.js';
 import { radioObserverPlant as radioObserver, RADIO_CERES_BELL_TWICE_EVENT } from '../src/systems/plants/radioObserver.js';
@@ -400,6 +400,29 @@ test('PL-66: barrels stand clear of the pilot and the start pocket, one round of
     }
   }
   inst.destroy();
+});
+
+test('PL-66: keep the opening pack clear of blast damage, including the outer berths', () => {
+  for (const seed of [73311, 4242, 1024, 3307]) {
+    const { state, helpers, inst, player } = boot(pl66RedBarrels, { run: swarmRun(1) });
+    state.meta.seed = seed;
+    player.pos = { x: -2077, z: 325 };
+    const hall = ensureFoundryHall(state);
+    const door = hall.gateDoor;
+    const raw = barrelSpots(seed, state.run.arenaId, 1)[0];
+    const rock = helpers.spawnEntity({ type: 'asteroid', radius: 14,
+      pos: { x: hall.at.x + raw.x, z: hall.at.z + raw.z } });
+    tick(inst, state, 0.05);
+    const barrels = state.entityList.filter(e => e.data?.volatileBarrel);
+    assert.equal(barrels.length, 3);
+    for (const { pos } of barrels) {
+      const nearest = Math.min(door.pos.z + door.halfWidth, Math.max(pos.z, door.pos.z - door.halfWidth));
+      assert.ok(Math.hypot(pos.x - door.pos.x, pos.z - nearest) >= PL66_TUNING.blastRadiusWu, 'door clear');
+      assert.ok(Math.hypot(pos.x - rock.pos.x, pos.z - rock.pos.z) >= rock.radius + PL66_TUNING.barrelRadius);
+    }
+    inst.destroy();
+  }
+  assert.deepEqual(clearBarrelSpots([{ x: 230, z: 12 }], [], () => false), []);
 });
 
 test('PL-67: a player-thrown body ringing the gong stuns and damps enemies in earshot', () => {

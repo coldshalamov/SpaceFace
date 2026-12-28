@@ -7,6 +7,8 @@ import * as lifecycle from '../plantLifecycle.js';
 import { hash32 } from '../../core/rng.js';
 import { Masks } from '../../core/entity.js';
 import { RED_BARREL } from '../../data/redBarrel.js';
+import { foundryHallFieldSpot } from '../../data/foundryHall.js';
+import { swarmPlacementIsClear } from '../swarmSafety.js';
 import { activeFoundryHall, swarmArenaCenter } from '../foundryHallRuntime.js';
 import { activeSwarmSpaceLevel } from '../swarmSpaceLevelRuntime.js';
 
@@ -45,20 +47,40 @@ export function barrelSpots(seed, arenaId, wave) {
  * another barrel) goes to the rim of the ring and walks round it, an eighth at a time, until it
  * stands clear. All points are relative to the arena centre.
  */
-export function clearBarrelSpots(spots, keepOut) {
+export function clearBarrelSpots(spots, keepOut, floorClear = null) {
   const placed = [];
   const clear = (p) => keepOut.every((k) => Math.hypot(p.x - k.x, p.z - k.z) >= PL66_TUNING.blastRadiusWu)
-    && placed.every((q) => Math.hypot(p.x - q.x, p.z - q.z) >= PL66_TUNING.barrelRadius * 4);
+    && placed.every((q) => Math.hypot(p.x - q.x, p.z - q.z) >= PL66_TUNING.barrelRadius * 4)
+    && (!floorClear || floorClear(p));
   for (const spot of spots) {
     const from = Math.atan2(spot.z, spot.x);
-    let at = spot;
-    for (let turn = 0; turn < 8 && !clear(at); turn++) {
-      const ang = from + turn * (Math.PI / 4);
-      at = { x: Math.cos(ang) * PL66_TUNING.ringRadiusWu, z: Math.sin(ang) * PL66_TUNING.ringRadiusWu };
+    if (clear(spot)) { placed.push(spot); continue; }
+    // Try the usual eight spokes first, then their midpoints and an
+    // inner ring. Never install a live explosive on a rejected last try.
+    for (let turn = 0; turn < 32; turn++) {
+      const ang = from + (turn % 8 + (turn & 8 ? 0.5 : 0)) * Math.PI / 4;
+      const radius = turn < 16 ? PL66_TUNING.ringRadiusWu : 220;
+      const at = { x: Math.cos(ang) * radius, z: Math.sin(ang) * radius };
+      if (clear(at)) { placed.push(at); break; }
     }
-    placed.push(at);
   }
   return placed;
+}
+
+function barrelFloorClear(state, center, hall, point) {
+  const x = center.x + point.x, z = center.z + point.z;
+  const r = PL66_TUNING.barrelRadius;
+  if (hall) {
+    if (!foundryHallFieldSpot(hall, x, z, r)) return false;
+    // Preserve the whole blast door, including its outer two berths. A
+    // collision here can wipe the launch group before the door even opens.
+    const door = hall.gateDoor;
+    const dx = x - door.pos.x, dz = z - door.pos.z;
+    const across = Math.abs(dx * door.along.x + dz * door.along.z);
+    const depth = dx * door.normal.x + dz * door.normal.z;
+    if (Math.hypot(depth, Math.max(0, across - door.halfWidth)) < PL66_TUNING.blastRadiusWu) return false;
+  }
+  return swarmPlacementIsClear(state, { x, z }, r, { skipHallPieces: !!hall, useSpaceLevelBoxes: true });
 }
 
 export const pl66RedBarrels = {
@@ -88,12 +110,14 @@ export const pl66RedBarrels = {
       this._retireBarrels(state);
       const center = swarmArenaCenter(state);
       // Clear of the pocket the run starts in and of wherever the pilot is as the round opens.
-      const start = activeFoundryHall(state)?.start || activeSwarmSpaceLevel(state)?.start || center;
+      const hall = activeFoundryHall(state);
+      const start = hall?.start || activeSwarmSpaceLevel(state)?.start || center;
       const pilot = state.entities?.get?.(state.playerId)?.pos;
       const keepOut = [start, pilot].filter((p) => p && Number.isFinite(p.x) && Number.isFinite(p.z))
         .map((p) => ({ x: p.x - center.x, z: p.z - center.z }));
       const spots = clearBarrelSpots(
-        barrelSpots(state.meta && state.meta.seed, state.run.arenaId, state.run.wave), keepOut);
+        barrelSpots(state.meta && state.meta.seed, state.run.arenaId, state.run.wave), keepOut,
+        p => barrelFloorClear(state, center, hall, p));
       for (const spot of spots) {
         const barrel = this.helpers.spawnEntity({
           type: 'prop', mass: PL66_TUNING.barrelMass, radius: PL66_TUNING.barrelRadius,
