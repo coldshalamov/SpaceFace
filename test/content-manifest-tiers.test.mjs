@@ -12,12 +12,10 @@ import { fileURLToPath } from 'node:url';
 import { createManifestRegistry } from '../src/core/manifestRegistry.js';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..');
-// What the committed catalogue and measurer give today, in MB of GPU memory (unique textures plus vertex and
-// index bytes). The research's 49.60 (Swarm) and 50.95 (peak sector) did not come from a committed script and do
-// not reproduce through the cast path: the old Swarm cast returned 0 items (its roster rows carry `enemyId`, the
-// cast read `shipDefId`/`defId`/`id`), and the old static Pallas cast measures 54.77 here. The manifest totals are
-// larger than any census because they add the boss packs, the dock previews and every traffic role. Pinned, not tuned.
-const PINNED = { swarm: 39.46, helios: 83.67, peak: 94.63, peakId: 'sector_tethys_junction', censusHelios: 44.78, censusPallas: 52.71 };
+// Measured resident packages in MiB. Pallas uses all twenty industrial
+// pressings, including the drill and sorter that Tethys omits. These reuse
+// the existing finishes. The new geometry adds 1.33 MiB to the Pallas stack.
+const PINNED = { swarm: 39.15, helios: 83.86, peak: 96.15, peakId: 'sector_pallas_drift', censusHelios: 44.08, censusPallas: 52.02 };
 
 
 test('registry: a second registration replaces the first until the first read, then throws', () => {

@@ -8,8 +8,10 @@ import {
 import { swarmCastIdsFor } from '../src/data/swarmCourseCast.js';
 import {
   swarmContentManifest, adventureOpeningManifest, swarmRunEnemyIds, noteUnmanifestedFamily, manifestFamily,
-  manifestProofLedger, manifestStrict, setManifestStrict,
+  manifestProofLedger, manifestStrict, setManifestStrict, manifestTierRows,
 } from '../src/render/contentManifest.js';
+import { bodyAdmissionFamilyKey } from '../src/render/bodyAdmissionFamilies.js';
+import { combatSpawnableExemplarSpecs } from '../src/render/visualFactory.js';
 import '../src/render/precompile.js'; // installs the manifest's lean probe, as the renderer does
 import { swarmRosterShipExemplarSpecs, shipArchetypeKeyForDefId } from '../src/render/partsLibrary.js';
 import { allShipSpecsForPrecompile, shipSpecsForSector } from '../src/render/precompile.js';
@@ -24,6 +26,28 @@ const hullIds = new Set(manifestFamily(manifest, 'enemy-hull').map((entry) => en
 // bodies, not enemy defs, and the roster exemplar feed never carries them.
 const SKIN_HULLS = new Set(['manifold_warden', 'tidal_engine']);
 const KNOWN = new Set(ENEMY_TYPES.map((enemy) => enemy.id));
+
+test('combat payload drops match their warm bodies and each Brood silhouette stays distinct', () => {
+  const specs = combatSpawnableExemplarSpecs().filter(spec => spec.type === 'payload' && spec.data.payloadType);
+  const rows = manifestTierRows('mode', { mode: 'swarm' }).filter(row => row.family === 'payload');
+  assert.ok(specs.some(spec => spec.data.payloadType === 'charge_cell'));
+  assert.ok(specs.some(spec => spec.data.payloadType === 'brood_remains'));
+  const keys = new Set();
+  for (const spec of specs) {
+    const live = { type: 'payload', data: { ...spec.data, kind: 'payload' } };
+    const key = bodyAdmissionFamilyKey(live);
+    assert.ok(key);
+    assert.equal(key, bodyAdmissionFamilyKey(spec));
+    assert.equal(noteUnmanifestedFamily(key, live), false);
+    keys.add(key);
+  }
+  assert.equal(keys.size, specs.length);
+  assert.equal(rows.length, keys.size);
+  for (const payloadType of ['unknown_pod', 'brood_remains']) {
+    const unknown = { type: 'payload', data: { kind: 'payload', payloadType, broodRemain: { kind: 'unknown' } } };
+    assert.throws(() => noteUnmanifestedFamily(bodyAdmissionFamilyKey(unknown), unknown), /strict/);
+  }
+});
 
 test('the manifest is deterministic', () => {
   assert.deepEqual(swarmContentManifest().entries, manifest.entries);

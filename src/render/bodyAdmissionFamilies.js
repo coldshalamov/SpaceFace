@@ -11,13 +11,26 @@
 
 const FAMILY_FIELDS = ['defId', 'silhouette', 'lootTableId', 'enemyId', 'kind', 'payloadType', 'typeId'];
 
+// combat.js adds kind='payload' to live drops. The spawnable warm builds the same
+// visuals without that tag. Each authored Brood remain has its own builder.
+export function combatPayloadVisualId(data) {
+  if (data.kind && data.kind !== 'payload') return null;
+  if (data.payloadType === 'charge_cell') return 'charge_cell';
+  if (data.payloadType === 'brood_remains' && data.broodRemain?.kind) {
+    return `brood_remains:${data.broodRemain.kind}`;
+  }
+  return null;
+}
+
 export function bodyAdmissionFamilyKey(entity) {
   if (!entity || typeof entity.type !== 'string') return null;
   const data = entity.data || {};
+  const payload = entity.type === 'payload' && combatPayloadVisualId(data);
   let key = entity.type;
   let identified = false;
   for (const field of FAMILY_FIELDS) {
-    const value = data[field];
+    const value = payload && field === 'kind' ? null
+      : payload && field === 'payloadType' ? payload : data[field];
     if (value === undefined || value === null || value === '') { key += '|'; continue; }
     identified = true;
     key += `|${String(value)}`;

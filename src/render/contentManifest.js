@@ -39,6 +39,7 @@ import { swarmCastIdsFor } from '../data/swarmCourseCast.js';
 import { SWARM_BROOD_FAMILIES } from '../data/swarmBrood.js';
 import { SWARM_BROOD_LATE_FAMILIES } from '../data/swarmBroodLate.js';
 import { SWARM_MACHINE_FAMILIES } from '../data/swarmMachine.js';
+import { combatPayloadVisualId } from './bodyAdmissionFamilies.js';
 import { registerManifestSource, manifestSourceKinds, manifestSourceRows } from '../core/manifestRegistry.js';
 import {
   BOSS_HULL_BY_DRESSING_KIND,
@@ -306,6 +307,15 @@ registerManifestSource('swarm.hulls', (ctx) => [
 registerManifestSource('swarm.drops', () => SWARM_DROP_DEFS.map(
   (drop) => makeRow({ family: 'pickup', id: drop.id, tier: 'mode', level: LEVEL_MODE_SWARM }),
 ));
+
+// The spawnable batch in warmPaths cooks these procedural bodies together.
+// Keep them out of the legacy drop list and its per-drop pickup rules.
+registerManifestSource('swarm.payloads', () => [
+  makeRow({ family: 'payload', id: 'charge_cell', level: LEVEL_MODE_SWARM }),
+  ...SWARM_BROOD_FAMILIES.concat(SWARM_BROOD_LATE_FAMILIES)
+    .filter(family => family.remains?.kind)
+    .map(family => makeRow({ family: 'payload', id: `brood_remains:${family.remains.kind}`, level: LEVEL_MODE_SWARM })),
+]);
 
 registerManifestSource('swarm.arenas', () => {
   const rows = [];
@@ -668,6 +678,7 @@ export function manifestFamily(manifest, family) {
 
 const warnedUnmanifested = new Set();
 let allIdsCache = null;
+let combatPayloadIds = null;
 
 /** Every id any manifest names: the whole Swarm run plus every Adventure sector's rules. */
 function allManifestIds() {
@@ -686,6 +697,11 @@ const BODY_ID_FIELDS = ['lootTableId', 'enemyId', 'defId', 'dropId', 'kind', 'ty
 export function manifestCoversBody(entity) {
   const data = entity && entity.data;
   if (!data) return true;
+  const payload = entity.type === 'payload' && combatPayloadVisualId(data);
+  if (payload) {
+    combatPayloadIds ??= new Set(manifestSourceRows('swarm.payloads', sourceContext()).map(row => row.id));
+    return combatPayloadIds.has(payload);
+  }
   const ids = allManifestIds();
   let named = false;
   for (const field of BODY_ID_FIELDS) {
@@ -814,7 +830,7 @@ export const MANIFEST_FAMILY_FEEDERS = Object.freeze({
  */
 export const MANIFEST_OWN_LANE_FAMILIES = Object.freeze([
   'weapon-projectile', 'debris-rock', 'enemy-wreck', 'wreck-class', 'debris-body', 'arena-prop', 'arena-set',
-  'title-plate', 'title-prefetch', 'pickup', 'brood-body', 'sector-place', 'sector-field', 'sector-ambient', 'traffic-role', 'dock-preview',
+  'title-plate', 'title-prefetch', 'pickup', 'payload', 'brood-body', 'sector-place', 'sector-field', 'sector-ambient', 'traffic-role', 'dock-preview',
 ]);
 
 /** Families a feeder proves, inverted from the table above. */
