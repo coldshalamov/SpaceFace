@@ -1267,7 +1267,8 @@ async function main() {
   }
   const stepLog = (name, ok, detail) => console.log(`[route] ${ok ? 'ok ' : 'NO '} ${name}${detail ? ` - ${detail}` : ''}`);
   navT0 = Date.now();
-  await bootToMenu(page, server.baseUrl, stepLog);
+  // --big-swarm: the light swarm on for this launch only, as a player would open it by address.
+  await bootToMenu(page, argv['big-swarm'] ? `${server.baseUrl.replace(/\/$/, '')}/?bigSwarm=1` : server.baseUrl, stepLog);
   menuReadyMs = Date.now() - navT0;
   await installSampler();
   // 10 s cadence frames + per-second collection run beside the scripted session

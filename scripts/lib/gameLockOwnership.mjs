@@ -9,7 +9,14 @@ const root = resolve(fileURLToPath(new URL('../../', import.meta.url)));
 const staging = dirname(root);
 const exported = basename(root) === 'source' && /^\.rc-[a-f0-9]{12}-[\w-]+$/.test(basename(staging))
   && basename(dirname(staging)) === 'build';
-export const GAME_LOCK_DIR = join(exported ? dirname(dirname(staging)) : root, '.devshots', 'fleet');
+// A linked worktree shares the laptop with its main checkout, so it queues on that checkout's lock.
+export function mainCheckoutOf(dir) {
+  let link;
+  try { link = readFileSync(join(dir, '.git'), 'utf8'); } catch { return dir; } // a folder there means this is the main one
+  const gitDir = /^gitdir:\s*(.+?)[\\/]worktrees[\\/][^\\/\r\n]+\s*$/.exec(link)?.[1];
+  return gitDir && basename(gitDir) === '.git' ? dirname(resolve(dir, gitDir)) : dir;
+}
+export const GAME_LOCK_DIR = join(exported ? dirname(dirname(staging)) : mainCheckoutOf(root), '.devshots', 'fleet');
 export const GAME_LOCK_PATH = join(GAME_LOCK_DIR, 'game.lock');
 export const GAME_LOCK_OWNER_ENV = 'SPACEFACE_GAME_LOCK_OWNER';
 const windows = process.platform === 'win32';
