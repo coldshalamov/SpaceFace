@@ -256,8 +256,10 @@ function flattenObject(value, depth, hits) {
     return REJECT;
   }
   const out = {};
-  for (const key in value) {
-    if (!Object.hasOwn(value, key)) continue;
+  // The list holds own keys only, so no field has to be asked whether it is the record's own.
+  const keys = Object.keys(value);
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
     const flat = flattenValue(value[key], depth + 1, hits);
     if (flat === REJECT) {
       if (hits) hits.path = '.' + key + (hits.path || '');
