@@ -1254,6 +1254,15 @@ function packageFinish(source, key, configure) {
   return entry.material;
 }
 
+// Detached packages add neutral PBR maps during admission. Give their fittings one
+// shared finish so a gun settling its shader key cannot invalidate their link.
+function packagedSteel() {
+  return packageFinish(gunSteelMaterial, 'prop:machined-steel', material => {
+    material.name = 'PackagedProp_MachinedSteel';
+    return material;
+  });
+}
+
 function dressQuarryCut(group, entity, spec) {
   // Scaled place rocks keep their fitted bodies and material groups. Leave
   // triplanar rocks, small props and the shared Forge source alone.
@@ -1692,7 +1701,7 @@ function dressFloorOffer(group, pad, file) {
     if (pad.kind === 'repair') {
       const box = new THREE.Box3().setFromObject(group);
       if (box.isEmpty()) return;
-      const kit = new THREE.Mesh(getGeometry('shop:repair-cassette', repairCassette), gunSteelMaterial);
+      const kit = new THREE.Mesh(getGeometry('shop:repair-cassette', repairCassette), packagedSteel());
       kit.name = 'RepairRack_PlateFeed';
       box.getCenter(kit.position);
       kit.position.y = box.max.y;
@@ -1965,7 +1974,7 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
           return false;
         }
         if (liveEntity?.data?.ninthMouthRole && spec.file === 'places/place_asteroid_rock_a.glb') {
-          mountServiceHoist(packaged, liveEntity.data.ninthMouthRole, gunSteelMaterial);
+          mountServiceHoist(packaged, liveEntity.data.ninthMouthRole, packagedSteel());
         }
         // The Foundry sockets are authored relative to the upright physics seat.
         // Recentring these on Y lifts the feet and buries the crucible's dial and the arc roots.

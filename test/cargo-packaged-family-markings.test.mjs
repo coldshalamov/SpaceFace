@@ -7,7 +7,11 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'meshoptimizer';
 import {createVisualFactory} from '../src/render/visualFactory.js';
 import {installVisualOverrides, packagedPropSpec} from '../src/render/visualOverrides.js';
+import {gunSteelMaterial} from '../src/render/fittedGuns.js';
+import {openingCompileIssueKey} from '../src/render/runtime/openingAdmissionPlanning.js';
+import {canonicalizeObjectSurfaceProgramKeys} from '../src/render/surfaceProgramKeys.js';
 import {commodityPresentationFor} from '../src/data/commodities.js';
+import {ninthMouthSpecs} from '../src/data/ceresNinthMouth.js';
 import { lookupAsset } from '../src/render/assetIndex.js';
 import {createRenderPackageLoader} from '../src/render/renderPackageLoader.js';
 import {prepareRenderPackageBlueprint, loadAuthoredRenderPackagePilot} from '../src/render/assetLoader.js';
@@ -43,14 +47,68 @@ async function fixture(){
   return {renderer,load,record:()=>record,close:()=>loader.dispose()};
 }
 
+const floorPad = (id, kind) => ({ id, type: 'pickup', alive: true, radius: 12, pos: {x:0,z:0}, rot:0,
+  data: { kind:'swarm_floor_pad', swarmFloorPad: { kind }, packagedPropFile:'pods/pod_cargo_container.glb',
+    packagedPropSlot:'pod', packagedPropRadius:12 } });
+
+test('repair pod and fitted weapons keep independent shader keys during detached admission', async () => {
+  const f = await fixture(), scene = new THREE.Scene();
+  const gun = new THREE.Mesh(new THREE.BoxGeometry(), gunSteelMaterial);
+  const previousKey = Object.getOwnPropertyDescriptor(gun.material, 'customProgramCacheKey');
+  const root = factory().build(floorPad(98, 'repair'));
+  scene.add(root);
+  try {
+    const gunBefore = openingCompileIssueKey(gun);
+    let gunDuring, rackBefore, rackAfter;
+    const upgraded = await root.userData.requestAuthoredUpgrade(f.renderer, scene, {
+      loadAuthoredPart: f.load,
+      prepareAuthoredPipelines: async detached => {
+        const rack = detached.getObjectByName('RepairRack_PlateFeed');
+        gunDuring = openingCompileIssueKey(gun);
+        rackBefore = openingCompileIssueKey(rack);
+        canonicalizeObjectSurfaceProgramKeys(gun);
+        rackAfter = openingCompileIssueKey(rack);
+        return { skipped: false };
+      },
+    });
+    assert.ok(upgraded && rackBefore);
+    assert.equal(rackAfter, rackBefore, 'finishing a gun must not invalidate the detached rack link');
+    assert.equal(gunDuring, gunBefore, 'preparing the pod must not add neutral maps to a live weapon');
+  } finally {
+    if (previousKey) Object.defineProperty(gun.material, 'customProgramCacheKey', previousKey);
+    else delete gun.material.customProgramCacheKey;
+    gun.geometry.dispose();
+    disposeDetachedObject(root);
+    f.close();
+  }
+});
+
+test('the repair rack and quarry hoists share one packaged steel finish isolated from guns', async () => {
+  const f = await fixture(), scene = new THREE.Scene();
+  const rack = factory().build(floorPad(97, 'repair'));
+  scene.add(rack);
+  try {
+    assert.equal(await rack.userData.requestAuthoredUpgrade(f.renderer, scene, {loadAuthoredPart:f.load}), true);
+    const steel = rack.getObjectByName('RepairRack_PlateFeed').material;
+    assert.ok(steel !== gunSteelMaterial);
+    for (const spec of ninthMouthSpecs().filter(s => s.data.ninthMouthRole.startsWith('shoulder_'))) {
+      const root = factory().build({ ...spec, id: 100 + scene.children.length, alive: true });
+      scene.add(root);
+      const primitive = { geometry:new THREE.BoxGeometry(), material:new THREE.MeshStandardMaterial() };
+      assert.equal(await root.userData.requestAuthoredUpgrade(f.renderer, scene, {
+        loadAuthoredPart:async () => ({ primitives: [primitive] }),
+      }), true);
+      const name = spec.data.ninthMouthRole === 'shoulder_south' ? 'NinthMouth_ShearedWinch' : 'NinthMouth_BrakedWinch';
+      assert.ok(root.getObjectByName(name)?.material === steel, name);
+    }
+  } finally { for (const child of [...scene.children]) disposeDetachedObject(child); f.close(); }
+});
+
 test('repair pod seats the plate feeder above the lid without changing ordinary freight', async () => {
   const f = await fixture(), scene = new THREE.Scene();
   try {
     for (const kind of ['repair', 'crate']) {
-      const pad = { id: 99, type: 'pickup', alive: true, radius: 12, pos: {x:0,z:0}, rot:0,
-        data: { kind:'swarm_floor_pad', swarmFloorPad: { kind }, packagedPropFile:'pods/pod_cargo_container.glb',
-          packagedPropSlot:'pod', packagedPropRadius:12 } };
-      const root = factory().build(pad);
+      const root = factory().build(floorPad(99, kind));
       scene.add(root);
       assert.equal(await root.userData.requestAuthoredUpgrade(f.renderer,scene,{loadAuthoredPart:f.load}), true);
       const kit = root.getObjectByName('RepairRack_PlateFeed');
