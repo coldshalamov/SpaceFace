@@ -1,0 +1,60 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { promoteFocusedHullBuild } from '../src/render/renderer.js';
+import { makeHoldExemptScanContext } from '../src/render/runtime/residencyAdmissionQueries.js';
+import { PRESENTATION_TIER } from '../src/world/activityClassification.js';
+
+function fixture() {
+  const ship = (id, generation = id) => ({
+    id, type: 'ship', alive: true, occupantGeneration: generation, radius: 10,
+    pos: { x: 10, y: 0, z: 0 }, activity: { presentationTier: PRESENTATION_TIER.R0_GLASS },
+    data: { defId: 'ship_wasp', enemyTypeId: 'wasp_swarmer' },
+  });
+  const player = { ...ship(1), isPlayer: true, targetId: 346, tether: { active: true, targetId: 341 } };
+  const focus = ship(341, 442);
+  const entities = new Map([player, ship(330), ship(346), focus, ship(347)].map(e => [e.id, e]));
+  const queue = [300, 330, 346, 341, 347];
+  const owner = {
+    state: { mode: 'flight', playerId: 1, entities }, _meshes: new Map(),
+    _meshBuildQueue: queue, _meshBuildQueueHead: 1, _meshBuildQueuedIds: new Set(queue.slice(1)),
+  };
+  return { owner, player, focus };
+}
+
+function promote(owner) {
+  const active = [...owner._meshBuildQueuedIds];
+  promoteFocusedHullBuild(owner, makeHoldExemptScanContext(owner.state));
+  assert.equal(owner._meshBuildQueueHead, 1);
+  assert.deepEqual([...owner._meshBuildQueuedIds], active);
+  return owner._meshBuildQueue;
+}
+
+test('a newly tethered second-wave Wasp leads other visible ships without disturbing the queue', () => {
+  const { owner } = fixture();
+  assert.deepEqual(promote(owner), [300, 341, 330, 346, 347]);
+  assert.deepEqual(promote(owner), [300, 341, 330, 346, 347]);
+});
+
+test('an inactive tether yields priority to the current target', () => {
+  const { owner, player } = fixture();
+  player.tether.active = false;
+  assert.deepEqual(promote(owner), [300, 346, 330, 341, 347]);
+});
+
+test('focus cannot resurrect stale work or promote a distant or mounted hull', () => {
+  for (const change of [
+    ({ owner }) => owner._meshBuildQueuedIds.delete(341),
+    ({ owner }) => owner.state.entities.delete(341),
+    ({ focus }) => { focus.alive = false; },
+    ({ owner, focus }) => owner._meshes.set(341, { userData: { presentationOccupantGeneration: focus.occupantGeneration } }),
+    ({ focus }) => { focus.pos.x = 1e6; focus.activity.presentationTier = PRESENTATION_TIER.R3_UNLOADED; },
+    ({ focus }) => { focus.type = 'asteroid'; },
+    ({ owner }) => { owner._meshBuildQueue.splice(3, 1); owner._meshBuildQueue[0] = 341; },
+  ]) {
+    const row = fixture();
+    row.player.targetId = null;
+    change(row);
+    const before = row.owner._meshBuildQueue.slice();
+    assert.deepEqual(promote(row.owner), before, String(change));
+  }
+});
