@@ -8,6 +8,7 @@ import { KILNBACK as C } from '../src/data/kilnback.js';
 import { kilnback } from '../src/systems/kilnback.js';
 import { fields } from '../src/systems/fields.js';
 import { validateMotionBank } from '../src/contracts/motionBank.js';
+import { freezeStaticChildMatrices } from '../src/render/staticChildMatrices.js';
 import { createKilnbackVisualDriver, KILNBACK_ASSET_ID, KILNBACK_MOTION_NODES } from '../src/render/kilnbackVisuals.js';
 
 function fixture() {
@@ -36,6 +37,7 @@ function fixture() {
   sync();
   const phase = (name, age = 0) => { row.phase = name; row.phaseStartTick = state.tick - age; sync(); };
   const driver = createKilnbackVisualDriver(root, entity);
+  freezeStaticChildMatrices(root);
   return { sim, state, root, scene, entity, row, owner, native, record, nodes, driver, glow, material, ceramic, tank, phase, sync,
     step(a11y = {}) { driver.update(entity, state.simTime, a11y, state); },
     close() { driver.dispose(); owner.destroy(); sim.dispose(); glow.geometry.dispose(); material.dispose(); tank.geometry.dispose(); ceramic.dispose(); } };
@@ -88,9 +90,17 @@ test('a consumed pulse cannot claim heat; only an actual finite source field dra
     near(h.glow.material.emissiveIntensity, h.material.emissiveIntensity * .25);
     h.step(); const lane = heat(h.root).find(n => n.visible); assert(lane); near(lane.position.x, 14);
     near(lane.material.opacity, .57);
-    h.root.position.x = 30; h.state.world.frameOrigin = { x: 100, z: 0 }; h.step();
-    near(lane.getWorldPosition(new THREE.Vector3()).x, -86);
+    h.scene.updateMatrixWorld();
+    near(lane.matrixWorld.elements[12], 14);
+    h.root.position.x = 30; h.root.rotation.y = Math.PI / 2;
+    h.state.world.frameOrigin = { x: 100, z: -12 };
     h.state.simTime = field.createdAt + .3; h.state.tick += 18; h.sync();
+    h.step(); h.scene.updateMatrixWorld();
+    const start = new THREE.Vector3().setFromMatrixPosition(lane.matrixWorld);
+    near(start.x, -86); near(start.z, 12);
+    const forward = new THREE.Vector3(1, 0, 0).transformDirection(lane.matrixWorld);
+    near(forward.x, 1); near(forward.z, 0);
+    assert.equal(h.glow.matrixAutoUpdate, false);
     h.driver.update(h.entity, field.createdAt, {}, h.state);
     near(lane.material.opacity, .57);
     h.driver.update(h.entity, field.createdAt + C.pulseSeconds / 2, { reducedFlash: true }, h.state);
@@ -131,6 +141,12 @@ test('a source-owned cask handoff waits for native revision then leaves the exac
     h.phase('vent'); h.step();
     const vapor = h.root.getObjectByName('KILNBACK_CAUSAL_THERMAL').children.filter(n => n.name === 'KILNBACK_FINITE_CONDENSATION');
     assert.equal(vapor[0].visible, false); assert.equal(vapor[1].visible, true);
+    h.scene.updateMatrixWorld();
+    const initial = vapor[1].matrixWorld.clone();
+    h.phase('vent', 35); h.step(); h.scene.updateMatrixWorld();
+    assert(!initial.equals(vapor[1].matrixWorld));
+    h.step({ reducedMotion: true }); h.scene.updateMatrixWorld();
+    near(vapor[1].matrixWorld.elements[5], 1);
   } finally { h.close(); }
 });
 

@@ -53,6 +53,9 @@ function folds(length, width, rise, color) {
   const material = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide,
     transparent: true, opacity: 0, depthWrite: false, toneMapped: true });
   const mesh = new THREE.Mesh(geometry, material);
+  // Admission freezes the hull after binding. Heat stays in the field's
+  // world frame and condensation changes height on the surviving cask.
+  mesh.userData.animated = true;
   mesh.visible = false; mesh.frustumCulled = false;
   return mesh;
 }
