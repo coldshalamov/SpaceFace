@@ -563,11 +563,24 @@ export const stationServices = {
     return true;
   },
 
-  /** Work already sold at this berth, before economy prices another request. Read only. */
+  /** Work already sold at this berth, before economy prices another request. Read only.
+   *  One booked-work read for both shapes: the worker queue (total - applied per job)
+   *  and the main-thread projection summary, which carries the same totals because
+   *  the queue itself never crosses the wire. */
   pendingPlayerService(type) {
     const player = this.state.stationServices?.player;
     const out = { units: 0, hull: 0, armor: 0 };
     if (!isProductionDocked(this.state) || player?.stationId !== this.state.ui.dockedStationId) return out;
+    if (!Array.isArray(player.jobs)) {
+      const summary = player.summary || {};
+      if (type === 'refuel') out.units = Math.max(0, Number(summary.refuelBooked) || 0);
+      if (type === 'repair') {
+        out.hull = Math.max(0, Number(summary.repairHull) || 0);
+        out.armor = Math.max(0, Number(summary.repairArmor) || 0);
+      }
+      return out;
+    }
+    if (type === 'refuel') { out.units = pendingRefuelUnits(this.state); return out; }
     for (const job of player.jobs || []) {
       if (job.type !== type) continue;
       const remaining = Math.max(0, (Number(job.total) || 0) - (Number(job.applied) || 0));

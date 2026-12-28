@@ -236,6 +236,26 @@ test('D4: a hardship note released pro-rata on abort settles once after restore'
   assert.equal(restored.state.player.credits, 0, 'a repeated payoff alters no credits');
 });
 
+test('E1: booked-work reads agree on the worker queue and the main-thread projection summary', () => {
+  const { sim, state, econ } = dockedSim({ fuel: { current: 20, max: 100 } });
+  const yard = sim.registry.get('stationServices');
+  econ.handleService({ type: 'refuel' });
+  for (let i = 0; i < 60 * 20 && state.fuel.current < 45; i += 1) sim.step();
+  const job = state.stationServices.player.jobs[0];
+  const expectedBooked = Math.max(0, job.total - job.applied);
+  assert.ok(expectedBooked > 0, 'fixture has booked pump work outstanding');
+  assert.equal(yard.pendingPlayerService('refuel').units, expectedBooked, 'queue read matches the jobItinerary arithmetic');
+  // The main-thread projection ships no queue: the summary carries the same
+  // booked totals, and the same read must surface them, not zero.
+  const projected = state.stationServices.player;
+  delete projected.jobs;
+  projected.summary = { refuelBooked: expectedBooked, repairHull: 7, repairArmor: 3 };
+  assert.equal(yard.pendingPlayerService('refuel').units, expectedBooked, 'projection read matches the queue read');
+  assert.deepEqual(
+    { hull: yard.pendingPlayerService('repair').hull, armor: yard.pendingPlayerService('repair').armor },
+    { hull: 7, armor: 3 }, 'projection repair booked work reads from the summary too');
+});
+
 test('a fully delivered job refunds nothing when a later job aborts', () => {
   const { sim, state, econ, player } = dockedSim({ fuel: { current: 20, max: 100 } });
   econ.handleService({ type: 'refuel' });
