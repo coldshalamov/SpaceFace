@@ -44,13 +44,11 @@ test('retail resolves every verified physics asset at the pinned release root an
     new Response(await readFile(join(webRoot, new URL(url).pathname.split('/').pop()))));
   const [a, b] = await Promise.all([compilePhysicsModules(options), compilePhysicsModules(options)]);
   assert.equal(a.rapier, b.rapier);
-  assert.equal(a.crowd, b.crowd);
   assert.equal(a.battle, b.battle);
   assert.deepEqual(fetch.mock.calls.map(call => call.arguments[0]).sort(), [
-    'https://release.test/build-1/battle.wasm', 'https://release.test/build-1/crowd_core.wasm',
-    'https://release.test/build-1/rapier.wasm',
+    'https://release.test/build-1/battle.wasm', 'https://release.test/build-1/rapier.wasm',
   ]);
-  await writeFile(join(webRoot, 'rapier.wasm'), await readFile(join(webRoot, 'crowd_core.wasm')));
+  await writeFile(join(webRoot, 'rapier.wasm'), await readFile(join(webRoot, 'battle.wasm')));
   await assert.rejects(validateRetailPhysicsAssets(webRoot), /Incompatible physics asset: rapier/);
   await assert.rejects(compilePhysicsModules({ ...options, releaseBase: '/build-2/' }), /Incompatible physics asset: rapier/);
 });

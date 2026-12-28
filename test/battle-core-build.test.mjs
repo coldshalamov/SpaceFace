@@ -3,25 +3,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { checkHash } from '../scripts/engine/build-battle.mjs';
-import { laneBattle, preloadBattleCore, releaseLaneBattle } from '../src/core/battle/battleCore.js';
+import { compilePhysicsAsset, PHYSICS_ASSETS } from '../src/core/physicsModules.js';
 
 test('a changed .blood file cannot ship without a rebuild', () => {
   assert.deepEqual(checkHash(), [], 'run node scripts/engine/build-battle.mjs and commit the result');
-});
-
-test('one module per realm, a table only when asked for, and none after release', async () => {
-  assert.equal(laneBattle(), null);
-  const loading = preloadBattleCore();
-  assert.equal(preloadBattleCore(), loading);
-  const module = await loading;
-  assert.deepEqual(WebAssembly.Module.imports(module), []);
-  const world = laneBattle();
-  assert.equal(laneBattle(), world);
-  releaseLaneBattle(false); // a late dispose of a retired host
-  assert.equal(laneBattle(), world);
-  releaseLaneBattle();
-  assert.notEqual(laneBattle(), world);
-  releaseLaneBattle();
 });
 
 const COUNT = 200_000;
@@ -51,7 +36,8 @@ function sample(limit) {
 }
 
 test('cos, sin, atan2 and hypot match this Node bit for bit', async () => {
-  const module = await preloadBattleCore();
+  const module = await compilePhysicsAsset(PHYSICS_ASSETS.battle);
+  assert.deepEqual(WebAssembly.Module.imports(module), []);
   const x = new WebAssembly.Instance(module, {}).exports;
   x.__wasm_call_ctors?.();
   const [a, b, o] = [0, 1, 2].map(() => x.blood_alloc(COUNT * 8, 16) >>> 0);

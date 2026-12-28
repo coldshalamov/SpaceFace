@@ -27,14 +27,14 @@ path there is: every interacting body — ships, rocks, wrecks, pickups and debr
 awake or asleep — is a Rapier body. The `physicsBackend` setting is `'rapier-dynamic'`
 (`src/core/defaultSettings.js`); restored settings are normalized back to it on load
 (`sanitizeRestoredSettings` in `src/save/saveSystem.js`), and the Settings screen's Gameplay
-tab forces it too, so the ordinary route cannot select another backend. The crowd-core
+tab forces it too, so the ordinary route cannot select another backend. The old
 free-flight integrator (`src/core/crowdCore/coreFreeFlight.js`, behind `SF_PHYS_CORE`), custom
 circle solver and optional Rapier observer world are deleted. `SF_PHYS_CHAOS` remains a
 development yardstick, not a second ordinary body solver. Projectiles are the
 one exception to "everything is a Rapier body": they fly in `src/core/projectileFlight.js`
 and hit through `sweepProjectiles` (below).
 
-**Compiled physics.** At title startup the page fetches the Rapier and crowd Wasm files
+**Compiled physics.** At title startup the page fetches the Rapier and battle Wasm files
 while the worker graph loads. `src/core/physicsModules.js` pins their SHA-256 digests and
 keeps one compile promise per asset URL and digest. Retail copies both files to the
 release root and checks them before promotion. Node reads the same bytes locally.
@@ -120,10 +120,11 @@ Cancellation or a crash discards the worker.
   field, `sweepProjectiles` captures the remaining shots' candidates. Banks, split children
   and pierces query their own segments. Keep new mutations behind `freezeRemainder()`.
   Exercise ordering and promotion limits in `test/projectile-sweep-store.test.mjs`.
-- `src/core/crowdCore/loader.js` and `src/core/crowdCore/coreTransformTable.js`: the lane
-  crowd core. It owns the entity transform columns and the projectile-flight kernel
-  (`cc_fly_batch`, driven by `src/core/projectileFlight.js`); it does not integrate bodies.
-  Far and loose bodies stay Rapier bodies and rest through Rapier's own island sleep.
+- `src/core/battle/battleCore.js`: the lane's one battle world. Its memory holds the entity
+  transform columns (`src/core/transformTable.js`) and the projectile-flight kernel
+  (`engine/battle/flight.blood` `fb_fly`, driven by `src/core/projectileFlight.js`); neither
+  integrates bodies. Far and loose bodies stay Rapier bodies and rest through Rapier's own
+  island sleep.
 - `src/combat/impulseKernel.js`: the damage and knock law for a contact (`COLLISION_CONSEQUENCE_LIMITS`,
   `PROJECTILE_HULL_LAW`, `UNCAUSED_HULL_SHARE`, `HEAVY_AS_TERRAIN_MASS`, `COLLISION_DEBRIS_*`).
 - `src/systems/collisionConsequences.js`: listens to `physics:impact` and `tether:whipImpact`,

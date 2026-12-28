@@ -7,18 +7,14 @@ export const PHYSICS_ASSETS = Object.freeze({
     source: 'vendor/rapier3d-compat/rapier.wasm', destination: 'rapier.wasm',
     sha256: '1ce1c8c4036b4dcd3bde86c6efdb0f270cf5e274979b1de6ab8052947ef166c5',
   }),
-  crowd: Object.freeze({
-    source: 'src/core/crowdCore/crowd_core.wasm', destination: 'crowd_core.wasm',
-    sha256: '5dfc25c4c9fd83e960f30c6050c0e01ff394fe1f41324729c6d186f3fca93703',
-  }),
   // Built by scripts/engine/build-battle.mjs, which also writes this hash.
   battle: Object.freeze({
     source: 'src/core/battle/battle.wasm', destination: 'battle.wasm',
-    sha256: '9658275b3db2abdc5bb8e4ed2ce704886612b1dac24849a3f092091ca92cc5c8',
+    sha256: '38d37d7fae90e25fe30e975e8fee7ccb3783f6fd348ff14d9867b4cd027c5ee4',
   }),
 });
 
-export const PHYSICS_BUILD = `physics-v1/${PHYSICS_ASSETS.rapier.sha256}/${PHYSICS_ASSETS.crowd.sha256}/${PHYSICS_ASSETS.battle.sha256}`;
+export const PHYSICS_BUILD = `physics-v1/${PHYSICS_ASSETS.rapier.sha256}/${PHYSICS_ASSETS.battle.sha256}`;
 const compiled = new Map();
 
 async function readAsset(asset, url) {

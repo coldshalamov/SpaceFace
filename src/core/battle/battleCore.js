@@ -1,8 +1,9 @@
 // One battle table in Blood memory. JavaScript sees the same numbers through typed views; nothing is copied per
 // body. Every block is allocated once here and the memory never grows, so the views stay valid for good.
 //
-// Loads like crowdCore/loader.js: the page compiles and verifies the module, the worker or Node preloads it, and the
-// table's memory is only allocated when something first asks for a world.
+// The page compiles and verifies the module; the worker or Node preloads it, which makes the lane's one world. Its
+// host takes the transform columns from it before it makes game state and drops the world at shutdown. The entity
+// transforms, bullet flight and the light table all live in it.
 import * as L from './battleLayout.js';
 import { compilePhysicsAsset, PHYSICS_ASSETS } from '../physicsModules.js';
 
@@ -23,8 +24,19 @@ export function createBattleCore(module, caps = BATTLE_CAPS) {
     at[key] = x.blood_alloc(n * 4, 16) >>> 0;
     if (!at[key]) throw new Error(`battle: no memory for block ${key}`);
   }
+  // The fb_* blocks, each in its own type. Allocated with the rest, before any view: an allocation may grow memory.
+  const full = {};
+  const fullShared = [];
+  const blocks = [['x', Float64Array, L.FULL_XF_COLS * L.FULL_XF_CAP], ['w', Float64Array, L.FULL_W_LEN],
+    ['j', Uint32Array, L.FULL_J_LEN]].map(([key, View, n]) => {
+    const ptr = x.blood_alloc(n * View.BYTES_PER_ELEMENT, 16) >>> 0;
+    if (!ptr) throw new Error(`battle: no memory for block ${key}`);
+    fullShared.push(ptr, n);
+    return [key, View, ptr, n];
+  });
   const buffer = x.memory.buffer;
-  const world = { caps, memory: x.memory, exports: x };
+  for (const [key, View, ptr, n] of blocks) full[key] = new View(buffer, ptr, n).fill(0);
+  const world = { caps, memory: x.memory, exports: x, full };
   const args = [];
   for (const [key, n] of Object.entries(sizes)) {
     world[key] = ints.has(key) ? new Uint32Array(buffer, at[key], n) : new Float32Array(buffer, at[key], n);
@@ -43,18 +55,29 @@ export function createBattleCore(module, caps = BATTLE_CAPS) {
   world.mark = columns(world.u, ['KIND', 'CLASS', 'GEN', 'SERIAL', 'FLAGS', 'PHASE', 'CAUSE', 'LINK', 'SKIN', 'TEAM', 'NEXT', 'WARD', 'OWNERID', 'SQUAD'], caps.bodies);
   world.shot = columns(world.q, Object.keys(L).filter((n) => /^Q_(?!COLS)/.test(n)), caps.shots);
   world.out = columns(world.o, Object.keys(L).filter((n) => /^O_(?!COLS)/.test(n)), caps.outside);
-  // An export takes the twelve blocks, then its own scalars. WebAssembly drops extra arguments in silence, so
+  // An export takes its shared blocks, then its own scalars. WebAssembly drops extra arguments in silence, so
   // the count is checked once here instead of being trusted at every call.
-  world.call = {};
-  for (const [name, fn] of Object.entries(x)) {
-    if (!name.startsWith('bt_')) continue;
-    const extra = fn.length - args.length;
+  const doors = (prefix, shared) => Object.fromEntries(Object.entries(x).filter(([name]) => name.startsWith(prefix)).map(([name, fn]) => {
+    const extra = fn.length - shared.length;
     if (extra < 0) throw new Error(`battle: ${name} does not take the shared blocks`);
-    world.call[name.slice(3)] = (...own) => {
+    return [name.slice(prefix.length), (...own) => {
       if (own.length !== extra) throw new Error(`battle: ${name} needs ${extra} numbers, got ${own.length}`);
-      return fn(...args, ...own);
-    };
-  }
+      return fn(...shared, ...own);
+    }];
+  }));
+  world.call = doors('bt_', args);
+  full.call = doors('fb_', fullShared);
+  const column = (at) => full.w.subarray(at, at + L.FULL_FLY_CAP);
+  /** Bullet flight columns and their pass: run(count, steps, substeps, h). */
+  world.fly = { x: column(L.FULL_W_FLY_X), z: column(L.FULL_W_FLY_Z), vx: column(L.FULL_W_FLY_VX), vz: column(L.FULL_W_FLY_VZ),
+    capacity: L.FULL_FLY_CAP, run: full.call.fly };
+  let claimed = false;
+  /** The entity transform columns as TransformTable options, handed out once: two states cannot share them. */
+  world.claimTransformColumns = () => {
+    if (claimed) throw new Error('battle: transform columns already claimed');
+    claimed = true;
+    return { capacity: L.FULL_XF_CAP, buffer, byteOffset: full.x.byteOffset };
+  };
   /** Slots found by the last bt_disc call. */
   world.found = world.g.subarray(caps.cols * caps.cols + 2 + items * 2 + caps.outside);
   /**
@@ -75,31 +98,35 @@ export function createBattleCore(module, caps = BATTLE_CAPS) {
 }
 
 let laneModule = null;
-let laneModulePromise = null;
+let lanePromise = null;
 let laneWorld = null;
 
-/** Compile once per realm (worker init passes the page's verified module). No table memory is taken here. */
+/**
+ * Load the lane's one world. The module is compiled once per realm and kept (worker init passes the page's verified
+ * one); the world lasts from here until its host releases it, and the next call after that makes a new one.
+ */
 export function preloadBattleCore(compiledModule) {
-  if (!laneModulePromise) {
+  if (!lanePromise) {
     // All waiters see the original failure. The next boot can retry.
     const attempt = (async () => {
-      const module = compiledModule ?? await compilePhysicsAsset(PHYSICS_ASSETS.battle);
+      const module = compiledModule ?? laneModule ?? await compilePhysicsAsset(PHYSICS_ASSETS.battle);
       if (!(module instanceof WebAssembly.Module)) throw new TypeError('Expected compiled battle module');
-      return module;
+      laneModule = module;
+      return createBattleCore(module);
     })().then(
-      (module) => { if (laneModulePromise === attempt) laneModule = module; return module; },
-      (error) => { if (laneModulePromise === attempt) laneModulePromise = null; throw error; },
+      (world) => { if (lanePromise === attempt) laneWorld = world; return world; },
+      (error) => { if (lanePromise === attempt) lanePromise = null; throw error; },
     );
-    laneModulePromise = attempt;
+    lanePromise = attempt;
   }
-  return laneModulePromise;
+  return lanePromise;
 }
 
-/** The lane's one battle world, made on first use; null until the module has loaded. Synchronous for hot paths. */
-export function laneBattle() {
-  if (!laneWorld && laneModule) laneWorld = createBattleCore(laneModule);
-  return laneWorld;
-}
+/** The lane's world if it is loaded, else null. Never makes one. Synchronous for hot paths. */
+export function laneBattle() { return laneWorld; }
 
-/** Drop the table with its run. The compiled module stays. A retired host passes false and takes nothing. */
-export function releaseLaneBattle(owner = true) { if (owner) laneWorld = null; }
+/**
+ * Drop the lane's world with its host. Only the world named is dropped: a host that never took one, or a late
+ * shutdown after a newer world was made, takes nothing.
+ */
+export function releaseLaneBattle(world) { if (world && laneWorld === world) laneWorld = lanePromise = null; }

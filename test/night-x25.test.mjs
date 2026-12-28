@@ -4,12 +4,11 @@
 // and dirty state — never its predecessor's — and the pose journal reset must be
 // packed-list bounded (no full-capacity sweep). Expectations are derived from the
 // base contracts in src/core/transformTable.js, src/core/dirtyJournal.js and
-// src/core/crowdCore/coreTransformTable.js; harness shapes mirror
+// battle-memory columns it runs over in the lane; harness shapes mirror
 // test/core-transform-table.test.mjs and test/column-vec3.test.mjs.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { CoreTransformTable } from '../src/core/crowdCore/coreTransformTable.js';
 import {
   TransformTable, ColumnVec3, bindEntityTransform, releaseEntityTransform,
 } from '../src/core/transformTable.js';
@@ -28,48 +27,8 @@ function drainSlots(t) {
 /** A world pos write through the slot's view: lists the slot in the pose log. */
 function writePos(t, s, x = 1) { t.vec('pos', s).set(x, 0, x); }
 
-/**
- * Minimal stand-in for the lane core the CoreTransformTable wraps (loader.js shape):
- * claimed f64 columns over a private buffer, lowest-first slot reuse, spawn-order
- * list, and reset(). Only the surface coreTransformTable.js calls is implemented.
- */
-function fakeCore(capacity) {
-  const next = new Int32Array(capacity).fill(-1);
-  const prev = new Int32Array(capacity).fill(-1);
-  const live = new Uint8Array(capacity);
-  const free = [];
-  let head = -1, tail = -1, count = 0, fresh = 0;
-  return {
-    xf: { next, live },
-    claimTransformColumns() {
-      return { capacity, byteOffset: 0, buffer: new ArrayBuffer(TransformTable.byteLength(capacity)) };
-    },
-    head: () => head,
-    tail: () => tail,
-    count: () => count,
-    xfAlloc() {
-      const s = free.length ? free.shift() : fresh++;
-      live[s] = 1; prev[s] = tail; next[s] = -1;
-      if (tail >= 0) next[tail] = s; else head = s;
-      tail = s; count++;
-      return s;
-    },
-    xfFree(s) {
-      if (!live[s]) return 0;
-      live[s] = 0;
-      const p = prev[s], n = next[s];
-      if (p >= 0) next[p] = n; else head = n;
-      if (n >= 0) prev[n] = p; else tail = p;
-      next[s] = prev[s] = -1; count--;
-      free.push(s); free.sort((a, b) => a - b);
-      return 1;
-    },
-    reset() {
-      head = tail = -1; count = 0; fresh = 0; free.length = 0;
-      live.fill(0); next.fill(-1); prev.fill(-1);
-    },
-  };
-}
+/** A table over someone else's buffer, as the lane's is over battle memory. */
+const external = (capacity) => new TransformTable({ capacity, buffer: new ArrayBuffer(TransformTable.byteLength(capacity) + 16), byteOffset: 16 });
 
 test('(a) allocation across the capacity boundary reuses lowest-first and keeps spawn order', () => {
   const t = new TransformTable({ capacity: 4 });
@@ -230,8 +189,8 @@ test('(d) clear retires views, empties the pose log, and reuse starts clean', ()
   assert.equal(releaseEntityTransform(t, fresh), true);
 });
 
-test('(d) core table clear resets the pose journal, so a full log does not overflow the next run', () => {
-  const t = new CoreTransformTable(fakeCore(4)); // poseLog length is capacity - 1 = 3
+test('(d) external-memory table clear resets the pose journal, so a full log does not overflow the next run', () => {
+  const t = external(4); // poseLog length is capacity - 1 = 3
   const slots = [t.allocSlot(1), t.allocSlot(2), t.allocSlot(3)];
   for (const s of slots) writePos(t, s);
   assert.equal(t.poseLogCount, 3, 'log filled to its packed bound');
@@ -246,8 +205,8 @@ test('(d) core table clear resets the pose journal, so a full log does not overf
   assert.deepEqual(d.out, [0, 1, 2]);
 });
 
-test('(d) a core-backed spawn after free+rebind sees only its own vectors', () => {
-  const t = new CoreTransformTable(fakeCore(4));
+test('(d) an external-memory spawn after free+rebind sees only its own vectors', () => {
+  const t = external(4);
   const first = makeEntity({ type: 'ship', pos: { x: 9, z: 9 }, vel: { x: 5, z: 5 } }, t);
   const held = first.pos;
   const slotBefore = ColumnVec3.slotOf(held);

@@ -503,3 +503,17 @@ pub fn hurt(mut h: [u32], mut b: [f32], mut u: [u32], mut e: [f32], i: u64, amou
         lost
     }
 }
+
+// ---- full: the three shared blocks of the fb_* exports (bt_* never sees them)
+// x f64: ten columns of FULL_XF_CAP (pos, prevPos, vel as x y z, then entity id), written by JavaScript's
+// transform table. w f64 and j u32 are work space, split by pass so no two collide. Offsets are plain numbers
+// because gen-layout.mjs reads literals only.
+pub const FULL_XF_CAP: u64 = 16384   // = ENTITY_TRANSFORM_CAPACITY
+pub const FULL_XF_COLS: u64 = 10
+pub const FULL_W_LEN: u64 = 262144
+pub const FULL_J_LEN: u64 = 524288
+pub const FULL_FLY_CAP: u64 = 8192   // bullet rows; the flight columns open region C of w
+pub const FULL_W_FLY_X: u64 = 131072
+pub const FULL_W_FLY_Z: u64 = 139264
+pub const FULL_W_FLY_VX: u64 = 147456
+pub const FULL_W_FLY_VZ: u64 = 155648

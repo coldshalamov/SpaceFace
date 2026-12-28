@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { parentPort, workerData, threadId } from 'node:worker_threads';
 import { createSimHost } from '../../src/runtime/laneSimulationService.js';
-import { laneCore } from '../../src/core/crowdCore/loader.js';
+import { laneBattle } from '../../src/core/battle/battleCore.js';
 import { ColumnVec3 } from '../../src/core/transformTable.js';
 import { queryTypes, queryVersion, typeVersionKey } from '../../src/core/entityQuery.js';
 import { projectileStoreFor } from '../../src/core/projectileFlight.js';
@@ -25,7 +25,7 @@ const service = createSimHost({
 const ready = await service.init({ ...init, scenarioContract });
 const { state, sim, registry } = service.host;
 const physics = registry.get('physics');
-const core = laneCore();
+const core = laneBattle();
 assert.equal(state.transforms.buffer, core.memory.buffer);
 assert.ok(core.memory.buffer instanceof ArrayBuffer);
 const ship = x => sim.spawn({
@@ -54,7 +54,7 @@ if (!fail) {
   const transforms = state.transforms;
   const store = projectileStoreFor(state);
   const picture = () => {
-    assert.equal(laneCore(), core);
+    assert.equal(laneBattle(), core);
     assert.equal(ColumnVec3.tableOf(a.pos), transforms);
     assert.equal(physics._sg02.world, world);
     assert.equal(owner.records.get(a.id), record);
@@ -85,7 +85,7 @@ if (!fail) {
 }
 service.shutdown();
 service.shutdown();
-assert.equal(laneCore(), null);
+assert.equal(laneBattle(), null);
 assert.equal(physics._sg02, null);
 assert.deepEqual(frees, { world: 1, queue: 1 });
 parentPort.postMessage(result);

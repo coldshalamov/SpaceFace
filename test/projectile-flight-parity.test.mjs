@@ -1,4 +1,4 @@
-// The wasm crowd-core flight kernel (cc_fly_batch) must equal the JS reference (flyBatch) bit for bit,
+// The wasm flight kernel (fb_fly) must equal the JS reference (flyBatch) bit for bit,
 // and both must equal Rapier's own result for a free ghost body (swarm-restart tick 357, measured in the
 // game, taken from the behaviour-lock replay dump).
 import assert from 'node:assert/strict';
@@ -6,7 +6,8 @@ import { test } from 'node:test';
 
 import { flyBatch, flyProjectiles, projectileFlightBackend, quantizedYaw, bindBoltColumns, freeProjectileSlot } from '../src/core/projectileFlight.js';
 import { ProjectileStore } from '../src/core/projectileStore.js';
-import { loadCrowdCore, preloadLaneCore } from '../src/core/crowdCore/loader.js';
+import { createBattleCore, preloadBattleCore } from '../src/core/battle/battleCore.js';
+import { compilePhysicsAsset, PHYSICS_ASSETS } from '../src/core/physicsModules.js';
 
 const fr = Math.fround;
 const H = fr(fr(1 / 60) / 6);
@@ -14,7 +15,7 @@ const H = fr(fr(1 / 60) / 6);
 function rng(seed) { let s = seed >>> 0; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); }
 
 test('a recorded bullet tape flies identically in wasm and in the JS reference', async () => {
-  const core = await loadCrowdCore({ maxXf: 8, maxShips: 8, maxRocks: 8, maxBullets: 512, maxPickups: 8, maxHits: 8, maxCellEntries: 64, cols: 2, rows: 2 });
+  const core = createBattleCore(await compilePhysicsAsset(PHYSICS_ASSETS.battle));
   const r = rng(12345);
   const n = 512;
   const jx = new Float64Array(n), jz = new Float64Array(n), jvx = new Float64Array(n), jvz = new Float64Array(n);
@@ -58,7 +59,7 @@ test('flyProjectiles gives the same answer on the wasm backend as on the JS refe
   const js = mk();
   for (let t = 0; t < 60; t++) flyProjectiles(js, ctx());
   assert.equal(projectileFlightBackend(), 'js');
-  assert.ok(await preloadLaneCore()); // the lane core: one instance, its flight columns
+  assert.ok(await preloadBattleCore()); // the lane world: one instance, its flight columns
   assert.equal(projectileFlightBackend(), 'wasm');
   const wasm = mk();
   for (let t = 0; t < 60; t++) flyProjectiles(wasm, ctx());

@@ -76,8 +76,7 @@ import { getSimStepProfiler } from '../core/simStepProfiler.js';
 import { shouldSkipFullTickSystems } from '../core/presentationFreeze.js';
 import { createBus } from '../core/eventBus.js';
 import { createGameState } from '../core/gameState.js';
-import { CoreTransformTable } from '../core/crowdCore/coreTransformTable.js';
-import { laneCore, preloadLaneCore, releaseLaneCore } from '../core/crowdCore/loader.js';
+import { TransformTable } from '../core/transformTable.js';
 import { preloadBattleCore, releaseLaneBattle } from '../core/battle/battleCore.js';
 import {
   createTimeEffects, readTimeEffectsRequests, readLocalTimeEffectsSnapshot,
@@ -682,7 +681,7 @@ export function createContinueAdmissionGate() {
 export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFlightCommit, onFlightSpawn, onFlightOutcome, onWavePlanned, onWorldPrepared, onRestorePicture, poseTableOwnsTransforms } = {}) {
   let closed = false;
   let nativeReceipt = null;
-  let crowd = null;
+  let battle = null;
   const isCurrent = () => !closed;
   const continueGate = createContinueAdmissionGate();
   const host = {
@@ -2191,11 +2190,11 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     // fresh menu state from seed and settings, never a cloned entity graph.
     const systemLookup = await loadWorkerSystemFactoryTable(msg.door);
     if (closed) throw new Error('Retired native world');
-    const [core] = await Promise.all([preloadLaneCore(), preloadBattleCore()]);
+    const world = await preloadBattleCore();
     if (closed) throw new Error('Retired native world');
-    if (!core) throw new Error('Worker crowd core unavailable');
-    const transforms = new CoreTransformTable(core);
-    crowd = core;
+    // A second live host throws here and, owning nothing, drops nothing at shutdown.
+    const transforms = new TransformTable(world.claimTransformColumns());
+    battle = world;
     const state = createGameState(seed, transforms);
     if (msg.timeEffectsSnapshot) {
       createTimeEffects(state);
@@ -2850,10 +2849,9 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     try {
       if (host.runtime && typeof host.runtime.dispose === 'function') host.runtime.dispose();
     } finally {
-      // Like the crowd core: only the host that still owns the lane may drop its tables.
-      releaseLaneBattle(crowd !== null && laneCore() === crowd);
-      releaseLaneCore(crowd);
-      crowd = null;
+      // Only the host that took the lane's world may drop it, after its run has let go of the columns.
+      releaseLaneBattle(battle);
+      battle = null;
     }
   }
 

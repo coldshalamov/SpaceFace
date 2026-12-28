@@ -27,7 +27,6 @@ class PhysicsWorker extends Worker {
   postMessage(msg, transfer) {
     if (msg.kind === 'init') {
       assert.ok(msg.physicsModules.rapier instanceof WebAssembly.Module);
-      assert.ok(msg.physicsModules.crowd instanceof WebAssembly.Module);
       assert.ok(msg.physicsModules.battle instanceof WebAssembly.Module);
       assert.ok(!transfer.some(item => item instanceof WebAssembly.Module));
     }
@@ -68,10 +67,9 @@ test('successive browser lanes clone one compile per asset and start with fresh 
   assert.ok(first.sample.contacts > 0);
   assert.ok(first.sample.x > 0);
   assert.deepEqual(second.sample, first.sample);
-  assert.equal(compile.mock.callCount(), 3);
+  assert.equal(compile.mock.callCount(), 2);
   assert.deepEqual(fetch.mock.calls.map(call => call.arguments[0]).sort(), [
     'https://game.test/src/core/battle/battle.wasm',
-    'https://game.test/src/core/crowdCore/crowd_core.wasm',
     'https://game.test/vendor/rapier3d-compat/rapier.wasm',
   ]);
 });
@@ -94,8 +92,8 @@ test('a stalled module body leaves Retry able to fetch fresh bytes', async t => 
   }
   await failed;
   fetch.mock.mockImplementation(sourceFetch);
-  const { rapier, crowd, battle } = await compilePhysicsModules(options);
-  assert.ok(rapier instanceof WebAssembly.Module && crowd instanceof WebAssembly.Module && battle instanceof WebAssembly.Module);
+  const { rapier, battle } = await compilePhysicsModules(options);
+  assert.ok(rapier instanceof WebAssembly.Module && battle instanceof WebAssembly.Module);
 });
 
 test('a compilation CSP error, stale worker or failed module clone rejects startup', async t => {

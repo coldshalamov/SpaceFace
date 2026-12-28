@@ -1,7 +1,7 @@
 // Persistent projectile flight columns. Slots are stable until a projectile leaves the live list.
-import { laneCore } from './crowdCore/loader.js';
+import { laneBattle } from './battle/battleCore.js';
 
-// The lane core's fly columns are one shared buffer. One live store owns the
+// The lane battle world's fly columns are one shared block. One live store owns the
 // claim at a time so two interleaved worlds cannot overwrite each other's rows;
 // a store that cannot claim them keeps its own JS columns instead.
 const laneClaims = new WeakMap();
@@ -52,10 +52,10 @@ export class ProjectileStore {
     this.adopted = false;
   }
 
-  // A core can finish loading after flight starts. Move columns only on that transition or growth.
+  // The battle core can finish loading after flight starts. Move columns only on that transition or growth.
   ensureColumns(required) {
-    const core = laneCore();
-    const candidate = core?.fly && required <= core.fly.capacity ? core.fly : null;
+    const fly = laneBattle()?.fly;
+    const candidate = fly && required <= fly.capacity ? fly : null;
     if (candidate === this.lane && required <= this.capacity) return;
     if (!required && !this.lane) return;
     const lane = candidate && claimLane(candidate, this) ? candidate : null;
