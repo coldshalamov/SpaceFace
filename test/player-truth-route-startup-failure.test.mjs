@@ -5,8 +5,79 @@
 // the pane's recorded fields and the reader's decision are exercised directly.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bootToMenu, readStartupFailure, startupFailureQuote } from '../scripts/player-truth/routes.mjs';
+import { runInNewContext } from 'node:vm';
+import { bootToMenu, readStartupFailure, startupFailureQuote, waitBootOverlayGone, waitForLaunchCondition, waitUntilFlight } from '../scripts/player-truth/routes.mjs';
 import { quoteLoadError } from '../scripts/player-truth/environment.mjs';
+
+function recoveryPage({ hidden = false, reconnecting = false } = {}) {
+  const fields = {
+    '.sf-state__word': { getAttribute: key => key === 'data-sf-code' ? 'GRAPHICS_RECOVERY_FAILED' : null },
+    '.sf-state__head': { textContent: 'Graphics interrupted' },
+    '.sf-state__fills': { textContent: 'The flight picture could not recover safely.' },
+    '.sf-state__detail': { textContent: 'Restart from the main menu to recover. Progress since your last save may be lost.' },
+  };
+  const pane = {
+    getClientRects: () => [{}],
+    querySelector: key => fields[key],
+    getAttribute: key => key === 'data-failure-message' ? 'Canvas allocation failed' : null,
+  };
+  const overlay = {
+    querySelector: key => !reconnecting && key === '.sf-launch-failed[role="alertdialog"][aria-labelledby="runtime-failure-headline"]' ? pane : null,
+    getAttribute: () => null,
+  };
+  const document = {
+    getElementById: key => key === 'boot-overlay' ? overlay : null,
+    body: { innerText: reconnecting ? 'Reconnecting the ship' : 'GRAPHICS INTERRUPTED\nRestart to main menu\nCopy details' },
+  };
+  const getComputedStyle = node => ({ opacity: 1, display: node === overlay && hidden ? 'none' : 'flex' });
+  const window = { SF: { state: { mode: 'flight', run: { phase: 'active' }, render: { contextLost: true } } } };
+  return {
+    async evaluate(fn, arg) { return runInNewContext(`(${fn})(arg)`, { document, getComputedStyle, window, arg }); },
+    async waitForTimeout() { assert.fail('terminal failure or active flight must settle on the first check'); },
+  };
+}
+
+test('a visible runtime failure wins even if the frozen state already says active flight', async () => {
+  for (const active of [true, false]) {
+    await assert.rejects(waitUntilFlight(recoveryPage(), { active }), error => {
+      assert.equal(error.startupFailure, error.message);
+      assert.match(error.message, /^Graphics interrupted \(GRAPHICS_RECOVERY_FAILED\): The flight picture could not recover safely\. Restart from the main menu.*Canvas allocation failed$/);
+      return true;
+    });
+  }
+});
+
+test('a temporary reconnect or hidden error does not qualify as terminal', async () => {
+  await waitUntilFlight(recoveryPage({ reconnecting: true }));
+  await waitUntilFlight(recoveryPage({ hidden: true }));
+});
+
+test('a terminal pane that takes over the loading overlay cuts its wait short', async () => {
+  const page = recoveryPage();
+  let calls = 0;
+  page.waitForFunction = async (_fn, _arg, { timeout }) => {
+    assert.ok(timeout <= 2000);
+    calls++;
+    throw Object.assign(new Error('overlay still up'), { name: 'TimeoutError' });
+  };
+  await assert.rejects(waitBootOverlayGone(page), /Graphics interrupted.*Canvas allocation failed/);
+  assert.equal(calls, 1);
+});
+
+test('a reconnect can settle inside the launch budget without resetting it', async () => {
+  const page = recoveryPage({ reconnecting: true });
+  const slices = [];
+  page.waitForFunction = async (_fn, _arg, { timeout }) => {
+    slices.push(timeout);
+    if (slices.length === 2) return 'ready';
+    throw Object.assign(new Error('still waiting'), { name: 'TimeoutError' });
+  };
+  assert.equal(await waitForLaunchCondition(page, () => true, null, { timeout: 2500 }), 'ready');
+  assert.equal(slices.length, 2);
+  assert.ok(slices[1] > 0 && slices[0] + slices[1] <= 2500);
+  await assert.rejects(waitForLaunchCondition(page, () => false, null, { timeout: 2500 }),
+    { name: 'TimeoutError', message: /2500ms.*still waiting/ });
+});
 
 // Fields exactly as the frozen capture presented them (loadingPresenter.showStartupFailure).
 const capturedPane = () => ({
