@@ -340,7 +340,10 @@ function angleDelta(a, b) {
 }
 
 export function buildPlanarSkin(slice, options) {
-  const radii = radialOutline(slice);
+  return buildPlanarSkinFromOutline(radialOutline(slice), options);
+}
+
+export function buildPlanarSkinFromOutline(radii, options) {
   const silhouette = Math.max(silhouetteRadiusOf(radii), 1);
   const tolerance = flightPlaneToleranceWu(silhouette);
   const reference = Math.max(1e-6, Number(options.referenceRadius) || silhouette);

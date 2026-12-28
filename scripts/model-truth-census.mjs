@@ -30,6 +30,7 @@ import {
   ballPrimitives,
   boundsOfPoints,
   buildPlanarSkin,
+  buildPlanarSkinFromOutline,
   craftCapsulePrimitives,
   drawFit,
   flightPlaneToleranceWu,
@@ -368,17 +369,33 @@ function withTaste(row, measured, status) {
   return row;
 }
 
-const glbCache = new Map();
-async function cachedGlb(file, options = {}) {
-  const abs = releasePath(file);
-  if (!abs || !existsSync(abs)) return { missing: true, abs };
-  const key = options.excludeHelpers ? `${abs}|visible` : abs;
-  if (glbCache.has(key)) return glbCache.get(key);
-  const measured = await measureGlb(abs, options);
-  measured.abs = abs;
-  measured.url = `assets/ships/release/parts/${String(file).replace(/\\/g, '/').replace(/^assets\/ships\/release\/parts\//, '')}`;
-  glbCache.set(key, measured);
-  return measured;
+// A measured hull retains the sampled vertices of every surface and LOD.
+// Keep a cloud only while another row can use the same file.
+function glbReader(catalog) {
+  const remaining = new Map(), cache = new Map();
+  for (const { file, lodFamily } of catalog) {
+    for (const source of new Set([file, lodFamily?.lod1, lodFamily?.lod2])) {
+      const path = releasePath(source);
+      if (path) remaining.set(path, (remaining.get(path) || 0) + 1);
+    }
+  }
+  return async function cachedGlb(file, options = {}) {
+    const abs = releasePath(file);
+    if (!abs || !existsSync(abs)) return { missing: true, abs };
+    const key = options.excludeHelpers ? `${abs}|visible` : abs;
+    const more = (remaining.get(abs) || 1) - 1;
+    remaining.set(abs, more);
+    if (cache.has(key)) {
+      const hit = cache.get(key);
+      if (!more) cache.delete(key);
+      return hit;
+    }
+    const measured = await measureGlb(abs, options);
+    measured.abs = abs;
+    measured.url = `assets/ships/release/parts/${String(file).replace(/\\/g, '/').replace(/^assets\/ships\/release\/parts\//, '')}`;
+    if (more) cache.set(key, measured);
+    return measured;
+  };
 }
 
 function hashId(id) {
@@ -464,6 +481,41 @@ function proxyAtScale(colliderId, scale, bearingDeg) {
   return scaleProxyPrimitives(local, scale);
 }
 
+// These are the flight-plane samples that own contact, in world units at
+// the catalog reference size. Re-slicing the new ring braces or the five
+// weathered rock variants would change gameplay. Compare the retained skin
+// to the current visible outline below, including the passable gate throat.
+const flightOutlines = {
+  ast_common_rock: { reference: 12, radii: [
+    0, 11.957761, 13.334512, 12.571576, 11.091805, 0, 11.41496, 11.120851,
+    11.146951, 13.665598, 13.716126, 0, 12.154036, 11.106094, 13.30612, 11.369635,
+    11.099862, 0, 11.973173, 11.428628, 11.386254, 12.984993, 13.098854, 13.096009,
+  ] },
+  place_gate_jump_ring: { reference: 70, radii: [
+    0, 0, 0, 0, 0, 67.353563, 67.353527, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 67.35354, 67.353565, 0, 0, 0, 0, 0,
+  ] },
+};
+
+function fitContactSkin(row, evaluation, referenceRadius) {
+  const options = { referenceRadius, opening: row.opening || null };
+  const source = flightOutlines[row.id];
+  if (!source) return buildPlanarSkin(evaluation.slice, options);
+  if (source.radii.length !== evaluation.outline.length || source.reference !== referenceRadius) {
+    throw new Error(row.id + ' needs a compatible flight-plane reference');
+  }
+  return buildPlanarSkinFromOutline(source.radii, options);
+}
+
+function retainContactProfile(row, evaluation) {
+  const source = flightOutlines[row.id];
+  if (!source) return;
+  evaluation.visibleOutline = evaluation.outline;
+  evaluation.outline = source.radii;
+  evaluation.silhouetteRadius = silhouetteRadiusOf(source.radii);
+  evaluation.toleranceWu = roundWu(flightPlaneToleranceWu(evaluation.silhouetteRadius));
+}
+
 function evaluateOutline(worldPoints, primitives, opening) {
   const sliceY = gameplaySliceY(worldPoints);
   const slice = slicePoints(worldPoints, sliceY);
@@ -540,7 +592,7 @@ function rowStatus(row, measurement) {
   };
 }
 
-async function measureRow(row) {
+async function measureRow(row, cachedGlb) {
   const proportions = row.colliderKind === 'capsule' ? proportionsFor(row) : null;
   if (row.fit === 'asteroid') {
     let cloud = [];
@@ -552,7 +604,7 @@ async function measureRow(row) {
     const gasBloom = row.id === 'ast_gas_cloud' ? evaluated.silhouetteRadius * 1.22 : evaluated.silhouetteRadius;
     let skin = null;
     if (row.solid) {
-      skin = buildPlanarSkin(evaluated.slice, { referenceRadius: radius, opening: row.opening || null });
+      skin = fitContactSkin(row, evaluated, radius);
       const fitted = scaleProxyPrimitives(skin.primitives, radius);
       const gap = radialGap(evaluated.outline, fitted, evaluated.toleranceWu, null);
       skin = { ...skin, adopted: gap.gapWu <= 1.25 };
@@ -564,6 +616,7 @@ async function measureRow(row) {
           gapWu: roundWu(gap.gapWu),
           overTolerance: false,
         };
+        retainContactProfile(row, evaluated);
         collider = { kind: 'proxy', id: `skin:${row.id}`, primitives: fitted, factor: collider.factor };
       }
     }
@@ -614,6 +667,7 @@ async function measureRow(row) {
         stickWu: evaluated.stickWu,
         overTolerance: evaluated.overTolerance,
         outline: evaluated.outline,
+        ...(evaluated.visibleOutline ? { visibleOutline: evaluated.visibleOutline } : {}),
       },
       measuredProportions: null,
       proposedSkin: skin,
@@ -741,7 +795,7 @@ async function measureRow(row) {
     : (worst.entityRadius || row.entityRadius || 1);
   let skin = null;
   if (row.solid && !packagedConvex && !authoredCompound && !authoredPlace && worstEval.slice && worstEval.slice.length) {
-    skin = buildPlanarSkin(worstEval.slice, { referenceRadius: reference, opening: row.opening || null });
+    skin = fitContactSkin(row, worstEval, reference);
     const fitted = scaleProxyPrimitives(skin.primitives, reference);
     const opening = skin.mouthBearingDeg == null ? null : {
       bearing: skin.mouthBearingDeg * Math.PI / 180,
@@ -761,6 +815,7 @@ async function measureRow(row) {
         overTolerance: false,
         throatSealed: false,
       };
+      retainContactProfile(row, worstEval);
       worstCollider = { kind: 'proxy', id: `skin:${row.id}`, primitives: fitted, factor: null };
     }
   }
@@ -845,6 +900,7 @@ async function measureRow(row) {
       overTolerance: worstEval.overTolerance,
       throatSealed: worstEval.throatSealed,
       outline: worstEval.outline,
+      ...(worstEval.visibleOutline ? { visibleOutline: worstEval.visibleOutline } : {}),
       worstSize: worst.name,
     },
     measuredProportions: proportionsMeasured,
@@ -880,6 +936,7 @@ async function buildCensus() {
   if ([...ONLY_IDS].some(id => !fullCatalog.some(row => row.id === id || row.family === id))) throw new Error('Unknown --only selection');
   const catalog = fullCatalog.filter((row) => !ONLY || ONLY_IDS.has(row.family) || ONLY_IDS.has(row.id));
   const rows = [];
+  const cachedGlb = glbReader(catalog);
   let index = 0;
   for (const row of catalog) {
     index += 1;
@@ -889,7 +946,7 @@ async function buildCensus() {
       continue;
     }
     try {
-      rows.push(await measureRow(row));
+      rows.push(await measureRow(row, cachedGlb));
     } catch (error) {
       rows.push({
         id: row.id,

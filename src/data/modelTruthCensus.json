@@ -1,8 +1,8 @@
 {
   "counts": {
     "green": 57,
-    "red": 247,
-    "rows": 304
+    "red": 249,
+    "rows": 306
   },
   "generatedBy": "scripts/model-truth-census.mjs",
   "law": {
@@ -35,7 +35,7 @@
           2.62
         ]
       },
-      "bytes": 120916,
+      "bytes": 121840,
       "collider": {
         "convexPartsWU": [
           {
@@ -154,8 +154,8 @@
         "sourceCompoundParity": true,
         "sourceDecompositionPreserved": true,
         "sourceGlbPath": "assets/ships/parts/places/place_anvil_condensate_pod.glb",
-        "sourceGlbSha256": "f5415bc271932bc958269c85d66fc410bab42765d1127ee2cb5aa4481f123732",
-        "sourceSha": "0d4d5eac9af957ba7f83dd0d2c5a58ddee801e239e90f03f09f9d5a72c9c820f",
+        "sourceGlbSha256": "2683f9888516209e83a47657a133630f6ec981b9b11faf2dcc4863c303755c13",
+        "sourceSha": "2e3e443d5aad30bf183f1d9316157187caaaad583c96cddde21dcedc981c3337",
         "stickWu": null,
         "throatSealed": false,
         "toleranceWu": 2,
@@ -303,7 +303,7 @@
           110.642685
         ]
       },
-      "bytes": 890644,
+      "bytes": 914900,
       "collider": {
         "convexPartsWU": [
           {
@@ -2168,8 +2168,8 @@
         "sourceCompoundParity": true,
         "sourceDecompositionPreserved": true,
         "sourceGlbPath": "assets/ships/parts/places/place_anvil_storm_orchard.glb",
-        "sourceGlbSha256": "6209c4595f4ea0b1be3e837e5aaf64c931df5b70001e398be11b44779c546062",
-        "sourceSha": "0d4d5eac9af957ba7f83dd0d2c5a58ddee801e239e90f03f09f9d5a72c9c820f",
+        "sourceGlbSha256": "f9dc3baa37a574b2119d5684061af017daba70bd29f45734f56ce63b5efbb979",
+        "sourceSha": "2e3e443d5aad30bf183f1d9316157187caaaad583c96cddde21dcedc981c3337",
         "stickWu": null,
         "throatSealed": false,
         "toleranceWu": 5.721909,
@@ -2266,8 +2266,8 @@
       "proposedSkin": null,
       "reasons": [],
       "shell": {
-        "boundaryEdges": 96,
-        "inwardFaceFraction": 0.46425,
+        "boundaryEdges": 192,
+        "inwardFaceFraction": 0.46225,
         "silhouetteRadius": 47.682577,
         "sliceY": 0
       },
@@ -2325,7 +2325,7 @@
       "source": "glb",
       "status": "green",
       "tasteBudget": null,
-      "triangles": 37890,
+      "triangles": 37914,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_anvil_storm_orchard.glb",
       "worldSize": [
@@ -6761,10 +6761,7 @@
         "lod0": true,
         "lod1": true,
         "lod2": true,
-        "outlineDeltaWu": {
-          "lod1": 3.462626,
-          "lod2": 3.459712
-        },
+        "outlineDeltaWu": {},
         "overTolerance": false,
         "toleranceWu": 4
       },
@@ -7301,10 +7298,7 @@
         "lod0": true,
         "lod1": true,
         "lod2": true,
-        "outlineDeltaWu": {
-          "lod1": 2.64789,
-          "lod2": 2.645662
-        },
+        "outlineDeltaWu": {},
         "overTolerance": false,
         "toleranceWu": 4
       },
@@ -16943,6 +16937,1089 @@
     {
       "bounds": {
         "center": [
+          0.175488,
+          1.630902,
+          0
+        ],
+        "max": [
+          13.321647,
+          4.53126,
+          3.914392
+        ],
+        "min": [
+          -12.970671,
+          -1.269457,
+          -3.914392
+        ],
+        "size": [
+          26.292317,
+          5.800716,
+          7.828783
+        ]
+      },
+      "bytes": 1321388,
+      "collider": {
+        "coverageWu": 0,
+        "gapWu": 0,
+        "id": "skin:load_tug",
+        "kind": "proxy",
+        "outline": [
+          14.001375,
+          13.298148,
+          5.436446,
+          3.822659,
+          3.229291,
+          3.73795,
+          0.466062,
+          4.203042,
+          4.682133,
+          5.954775,
+          13.400956,
+          13.982849,
+          13.982849,
+          13.400956,
+          5.954775,
+          4.682133,
+          4.203166,
+          0.466062,
+          3.735067,
+          3.229291,
+          3.822659,
+          5.436446,
+          13.297803,
+          14.001375
+        ],
+        "overTolerance": false,
+        "stickWu": 0,
+        "throatSealed": false,
+        "toleranceWu": 2,
+        "worstSize": null
+      },
+      "drawOffset": [
+        0,
+        0,
+        0
+      ],
+      "drawScale": 1.046694,
+      "family": "enemy-hull",
+      "forwardAxis": "+X",
+      "frozenMesh": false,
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": "skin:load_tug",
+        "colliderKind": "proxy",
+        "dockRadius": null,
+        "entityRadius": 16,
+        "proportions": {
+          "halfWidth": 0.28,
+          "height": 0.3,
+          "length": 1.72
+        },
+        "sizes": null
+      },
+      "id": "load_tug",
+      "lod": {
+        "lod0": true,
+        "lod1": true,
+        "lod2": true,
+        "outlineDeltaWu": {},
+        "overTolerance": false,
+        "toleranceWu": 4
+      },
+      "materials": [
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_BrushedMetal",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": true,
+          "name": "Material_Canopy",
+          "role": "glass"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": false,
+          "doubleSided": false,
+          "name": "Material_Emissive_Amber_beacon",
+          "role": "emissive"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": false,
+          "doubleSided": false,
+          "name": "Material_Emissive_Cyan",
+          "role": "emissive"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": false,
+          "doubleSided": false,
+          "name": "Material_Emissive_NavGreen",
+          "role": "emissive"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": false,
+          "doubleSided": false,
+          "name": "Material_Emissive_NavRed",
+          "role": "emissive"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_Hull",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_Mechanical",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": false,
+          "doubleSided": false,
+          "name": "Material_Thruster",
+          "role": "emissive"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": false,
+          "doubleSided": false,
+          "name": "other",
+          "role": "other"
+        }
+      ],
+      "measuredProportions": {
+        "halfWidth": 0.256073,
+        "height": 0.379473,
+        "length": 1.72
+      },
+      "meshHash": null,
+      "meshes": 55,
+      "nodes": 71,
+      "note": null,
+      "opening": null,
+      "pivot": [
+        0.175488,
+        1.630902,
+        0
+      ],
+      "proposedSkin": {
+        "adopted": true,
+        "capped": false,
+        "cellWu": 2,
+        "gapWu": 0,
+        "mouthBearingDeg": null,
+        "primitiveCount": 24,
+        "primitives": [
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.855206,
+            "bz": -0.11259,
+            "id": "arm-0",
+            "kind": "capsule",
+            "r": 0.028125
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.756319,
+            "bz": -0.313278,
+            "id": "arm-1",
+            "kind": "capsule",
+            "r": 0.028125
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.259647,
+            "bz": -0.199234,
+            "id": "arm-2",
+            "kind": "capsule",
+            "r": 0.028125
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.137833,
+            "bz": -0.179628,
+            "id": "arm-3",
+            "kind": "capsule",
+            "r": 0.028125
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.072454,
+            "bz": -0.174919,
+            "id": "arm-4",
+            "kind": "capsule",
+            "r": 0.028125
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.028862,
+            "bz": -0.21923,
+            "id": "arm-5",
+            "kind": "capsule",
+            "r": 0.028125
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.002171,
+            "bz": -0.016487,
+            "id": "arm-6",
+            "kind": "capsule",
+            "r": 0.028125
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.095744,
+            "bz": -0.231146,
+            "id": "arm-7",
+            "kind": "capsule",
+            "r": 0.028125
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.170534,
+            "bz": -0.222245,
+            "id": "arm-8",
+            "kind": "capsule",
+            "r": 0.028125
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.285348,
+            "bz": -0.218955,
+            "id": "arm-9",
+            "kind": "capsule",
+            "r": 0.028125
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.762256,
+            "bz": -0.315737,
+            "id": "arm-10",
+            "kind": "capsule",
+            "r": 0.028125
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.854058,
+            "bz": -0.112439,
+            "id": "arm-11",
+            "kind": "capsule",
+            "r": 0.028125
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.854058,
+            "bz": 0.112439,
+            "id": "arm-12",
+            "kind": "capsule",
+            "r": 0.028125
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.762256,
+            "bz": 0.315737,
+            "id": "arm-13",
+            "kind": "capsule",
+            "r": 0.028125
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.285348,
+            "bz": 0.218955,
+            "id": "arm-14",
+            "kind": "capsule",
+            "r": 0.028125
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.170534,
+            "bz": 0.222245,
+            "id": "arm-15",
+            "kind": "capsule",
+            "r": 0.028125
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.095747,
+            "bz": 0.231153,
+            "id": "arm-16",
+            "kind": "capsule",
+            "r": 0.028125
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.002171,
+            "bz": 0.016487,
+            "id": "arm-17",
+            "kind": "capsule",
+            "r": 0.028125
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.028839,
+            "bz": 0.219052,
+            "id": "arm-18",
+            "kind": "capsule",
+            "r": 0.028125
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.072454,
+            "bz": 0.174919,
+            "id": "arm-19",
+            "kind": "capsule",
+            "r": 0.028125
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.137833,
+            "bz": 0.179628,
+            "id": "arm-20",
+            "kind": "capsule",
+            "r": 0.028125
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.259647,
+            "bz": 0.199234,
+            "id": "arm-21",
+            "kind": "capsule",
+            "r": 0.028125
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.7563,
+            "bz": 0.31327,
+            "id": "arm-22",
+            "kind": "capsule",
+            "r": 0.028125
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.855206,
+            "bz": 0.11259,
+            "id": "arm-23",
+            "kind": "capsule",
+            "r": 0.028125
+          }
+        ],
+        "silhouetteRadius": 14.001375,
+        "toleranceWu": 2
+      },
+      "reasons": [
+        "legacy-texture-role"
+      ],
+      "shell": {
+        "boundaryEdges": 744,
+        "inwardFaceFraction": 0.21275,
+        "silhouetteRadius": 14.001375,
+        "sliceY": 0
+      },
+      "sockets": [
+        {
+          "name": "SOCKET_Camera_Focus",
+          "position": [
+            2.278198,
+            1.627247,
+            0
+          ]
+        },
+        {
+          "name": "SOCKET_Cargo_Ventral",
+          "position": [
+            0.174998,
+            -1.220006,
+            0
+          ]
+        },
+        {
+          "name": "SOCKET_Engine_Main",
+          "position": [
+            -12.7,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "SOCKET_Mining_Front",
+          "position": [
+            12.819997,
+            1.477247,
+            0
+          ]
+        },
+        {
+          "name": "SOCKET_RCS_Port",
+          "position": [
+            0.174998,
+            1.627247,
+            -2.346
+          ]
+        },
+        {
+          "name": "SOCKET_RCS_Starboard",
+          "position": [
+            0.174998,
+            1.627247,
+            2.346
+          ]
+        },
+        {
+          "name": "SOCKET_Tether_Massline",
+          "position": [
+            -11.1,
+            1.6,
+            0
+          ]
+        },
+        {
+          "name": "SOCKET_Trail_Main",
+          "position": [
+            -13.070001,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "SOCKET_Trail_Port",
+          "position": [
+            -13.070001,
+            0,
+            -0.9775
+          ]
+        },
+        {
+          "name": "SOCKET_Trail_Starboard",
+          "position": [
+            -13.070001,
+            0,
+            0.9775
+          ]
+        },
+        {
+          "name": "SOCKET_Utility_Dorsal",
+          "position": [
+            0.174998,
+            4.4745,
+            0
+          ]
+        },
+        {
+          "name": "SOCKET_Weapon_Front",
+          "position": [
+            12.919997,
+            1.627247,
+            0
+          ]
+        }
+      ],
+      "solid": true,
+      "source": "glb",
+      "status": "red",
+      "tasteBudget": "legacy-texture-role",
+      "triangles": 65520,
+      "unmeasuredHitVolumes": [],
+      "url": "assets/ships/release/parts/wholeships/yard_tug.glb",
+      "worldSize": [
+        27.52,
+        6.071573,
+        8.194337
+      ]
+    },
+    {
+      "bounds": {
+        "center": [
+          0,
+          0.61508,
+          0
+        ],
+        "max": [
+          33.599998,
+          8.380496,
+          12.900832
+        ],
+        "min": [
+          -33.599998,
+          -7.150336,
+          -12.900832
+        ],
+        "size": [
+          67.199997,
+          15.530832,
+          25.801665
+        ]
+      },
+      "bytes": 817020,
+      "collider": {
+        "coverageWu": 0,
+        "gapWu": 0,
+        "id": "skin:manifold_warden",
+        "kind": "proxy",
+        "outline": [
+          32.882494,
+          31.22536,
+          24.845013,
+          16.066846,
+          11.913066,
+          11.152348,
+          13.196894,
+          13.200596,
+          15.263143,
+          24.18909,
+          30.876874,
+          32.882494,
+          32.882494,
+          30.876874,
+          24.18909,
+          15.263143,
+          13.200596,
+          13.196894,
+          11.152348,
+          11.913066,
+          16.066846,
+          24.845013,
+          31.225342,
+          32.882494
+        ],
+        "overTolerance": false,
+        "stickWu": 0,
+        "throatSealed": false,
+        "toleranceWu": 3.945899,
+        "worstSize": null
+      },
+      "drawOffset": [
+        0,
+        0,
+        0
+      ],
+      "drawScale": 1,
+      "family": "enemy-hull",
+      "forwardAxis": "+X",
+      "frozenMesh": false,
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": "skin:manifold_warden",
+        "colliderKind": "proxy",
+        "dockRadius": null,
+        "entityRadius": 28,
+        "proportions": {
+          "halfWidth": 0.47,
+          "height": 0.49,
+          "length": 1.72
+        },
+        "sizes": null
+      },
+      "id": "manifold_warden",
+      "lod": {
+        "lod0": true,
+        "lod1": true,
+        "lod2": true,
+        "outlineDeltaWu": {
+          "lod1": 0.178161,
+          "lod2": 0.178161
+        },
+        "overTolerance": false,
+        "toleranceWu": 4
+      },
+      "materials": [
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_Armor",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_Ceramic_frost",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": false,
+          "doubleSided": false,
+          "name": "Material_Emissive_Amber",
+          "role": "emissive"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": false,
+          "doubleSided": false,
+          "name": "Material_Emissive_NavGreen",
+          "role": "emissive"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": false,
+          "doubleSided": false,
+          "name": "Material_Emissive_NavRed",
+          "role": "emissive"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_Hull",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_Mechanical",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_MechanicalDark",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": false,
+          "doubleSided": false,
+          "name": "Material_Thruster",
+          "role": "emissive"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_Warning",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": false,
+          "doubleSided": false,
+          "name": "other",
+          "role": "other"
+        }
+      ],
+      "measuredProportions": {
+        "halfWidth": 0.460744,
+        "height": 0.554673,
+        "length": 2.4
+      },
+      "meshHash": null,
+      "meshes": 11,
+      "nodes": 24,
+      "note": null,
+      "opening": null,
+      "pivot": [
+        0,
+        0.61508,
+        0
+      ],
+      "proposedSkin": {
+        "adopted": true,
+        "capped": false,
+        "cellWu": 3.945899,
+        "gapWu": 0,
+        "mouthBearingDeg": null,
+        "primitiveCount": 24,
+        "primitives": [
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -1.157246,
+            "bz": -0.152354,
+            "id": "arm-0",
+            "kind": "capsule",
+            "r": 0.016071
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -1.023703,
+            "bz": -0.424032,
+            "id": "arm-1",
+            "kind": "capsule",
+            "r": 0.016071
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.698293,
+            "bz": -0.535819,
+            "id": "arm-2",
+            "kind": "capsule",
+            "r": 0.016071
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.344969,
+            "bz": -0.449572,
+            "id": "arm-3",
+            "kind": "capsule",
+            "r": 0.016071
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.160086,
+            "bz": -0.386481,
+            "id": "arm-4",
+            "kind": "capsule",
+            "r": 0.016071
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.051056,
+            "bz": -0.387809,
+            "id": "arm-5",
+            "kind": "capsule",
+            "r": 0.016071
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.060587,
+            "bz": -0.460204,
+            "id": "arm-6",
+            "kind": "capsule",
+            "r": 0.016071
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.177683,
+            "bz": -0.428964,
+            "id": "arm-7",
+            "kind": "capsule",
+            "r": 0.016071
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.327495,
+            "bz": -0.4268,
+            "id": "arm-8",
+            "kind": "capsule",
+            "r": 0.016071
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.679708,
+            "bz": -0.521558,
+            "id": "arm-9",
+            "kind": "capsule",
+            "r": 0.016071
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 1.012205,
+            "bz": -0.419269,
+            "id": "arm-10",
+            "kind": "capsule",
+            "r": 0.016071
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 1.157246,
+            "bz": -0.152354,
+            "id": "arm-11",
+            "kind": "capsule",
+            "r": 0.016071
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 1.157246,
+            "bz": 0.152354,
+            "id": "arm-12",
+            "kind": "capsule",
+            "r": 0.016071
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 1.012205,
+            "bz": 0.419269,
+            "id": "arm-13",
+            "kind": "capsule",
+            "r": 0.016071
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.679708,
+            "bz": 0.521558,
+            "id": "arm-14",
+            "kind": "capsule",
+            "r": 0.016071
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.327495,
+            "bz": 0.4268,
+            "id": "arm-15",
+            "kind": "capsule",
+            "r": 0.016071
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.177683,
+            "bz": 0.428964,
+            "id": "arm-16",
+            "kind": "capsule",
+            "r": 0.016071
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.060587,
+            "bz": 0.460204,
+            "id": "arm-17",
+            "kind": "capsule",
+            "r": 0.016071
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.051056,
+            "bz": 0.387809,
+            "id": "arm-18",
+            "kind": "capsule",
+            "r": 0.016071
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.160086,
+            "bz": 0.386481,
+            "id": "arm-19",
+            "kind": "capsule",
+            "r": 0.016071
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.344969,
+            "bz": 0.449572,
+            "id": "arm-20",
+            "kind": "capsule",
+            "r": 0.016071
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.698293,
+            "bz": 0.535819,
+            "id": "arm-21",
+            "kind": "capsule",
+            "r": 0.016071
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -1.023703,
+            "bz": 0.424032,
+            "id": "arm-22",
+            "kind": "capsule",
+            "r": 0.016071
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -1.157246,
+            "bz": 0.152354,
+            "id": "arm-23",
+            "kind": "capsule",
+            "r": 0.016071
+          }
+        ],
+        "silhouetteRadius": 32.882494,
+        "toleranceWu": 3.945899
+      },
+      "reasons": [],
+      "shell": {
+        "boundaryEdges": 568,
+        "inwardFaceFraction": 0.38,
+        "silhouetteRadius": 32.882494,
+        "sliceY": 0
+      },
+      "sockets": [
+        {
+          "name": "SOCKET_Camera_Focus",
+          "position": [
+            5.376,
+            0.615,
+            0
+          ]
+        },
+        {
+          "name": "SOCKET_Cargo_Ventral",
+          "position": [
+            0,
+            -7.1,
+            0
+          ]
+        },
+        {
+          "name": "SOCKET_Engine_Main",
+          "position": [
+            -30.799999,
+            -2.8,
+            0
+          ]
+        },
+        {
+          "name": "SOCKET_Mining_Front",
+          "position": [
+            33.099998,
+            0.465,
+            0
+          ]
+        },
+        {
+          "name": "SOCKET_RCS_Port",
+          "position": [
+            0,
+            0.615,
+            -7.74
+          ]
+        },
+        {
+          "name": "SOCKET_RCS_Starboard",
+          "position": [
+            0,
+            0.615,
+            7.74
+          ]
+        },
+        {
+          "name": "SOCKET_Tether_Massline",
+          "position": [
+            -14.783999,
+            4.19,
+            0
+          ]
+        },
+        {
+          "name": "SOCKET_Trail_Main",
+          "position": [
+            -33.699997,
+            -2.8,
+            0
+          ]
+        },
+        {
+          "name": "SOCKET_Trail_Port",
+          "position": [
+            -33.699997,
+            -2.8,
+            -3.225
+          ]
+        },
+        {
+          "name": "SOCKET_Trail_Starboard",
+          "position": [
+            -33.699997,
+            -2.8,
+            3.225
+          ]
+        },
+        {
+          "name": "SOCKET_Utility_Dorsal",
+          "position": [
+            0,
+            8.33,
+            0
+          ]
+        },
+        {
+          "name": "SOCKET_Weapon_Front",
+          "position": [
+            33.199997,
+            0.615,
+            0
+          ]
+        }
+      ],
+      "solid": true,
+      "source": "glb",
+      "status": "green",
+      "tasteBudget": null,
+      "triangles": 36764,
+      "unmeasuredHitVolumes": [],
+      "url": "assets/ships/release/parts/wholeships/manifold_warden.glb",
+      "worldSize": [
+        67.2,
+        15.530832,
+        25.801666
+      ]
+    },
+    {
+      "bounds": {
+        "center": [
           -0.16034,
           0.320447,
           0
@@ -21809,10 +22886,7 @@
         "lod0": true,
         "lod1": true,
         "lod2": true,
-        "outlineDeltaWu": {
-          "lod1": 1.853307,
-          "lod2": 1.875778
-        },
+        "outlineDeltaWu": {},
         "overTolerance": false,
         "toleranceWu": 4
       },
@@ -23901,6 +24975,560 @@
     {
       "bounds": {
         "center": [
+          0,
+          0.526592,
+          0
+        ],
+        "max": [
+          33.47139,
+          9.345998,
+          33.47139
+        ],
+        "min": [
+          -33.47139,
+          -8.292814,
+          -33.47139
+        ],
+        "size": [
+          66.94278,
+          17.638812,
+          66.94278
+        ]
+      },
+      "bytes": 629944,
+      "collider": {
+        "coverageWu": 0,
+        "gapWu": 0,
+        "id": "skin:tidal_engine",
+        "kind": "proxy",
+        "outline": [
+          60.174817,
+          60.141101,
+          60.146918,
+          60.20569,
+          60.141101,
+          60.174817,
+          60.174817,
+          60.141101,
+          60.20569,
+          60.146918,
+          60.141101,
+          60.174817,
+          60.174817,
+          60.141101,
+          60.095174,
+          60.146918,
+          60.126159,
+          60.128302,
+          60.174817,
+          60.141101,
+          60.146918,
+          60.095174,
+          60.141101,
+          60.174817
+        ],
+        "overTolerance": false,
+        "stickWu": 0,
+        "throatSealed": false,
+        "toleranceWu": 7.224683,
+        "worstSize": null
+      },
+      "drawOffset": [
+        0,
+        0,
+        0
+      ],
+      "drawScale": 1.792576,
+      "family": "enemy-hull",
+      "forwardAxis": "+X",
+      "frozenMesh": false,
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": "skin:tidal_engine",
+        "colliderKind": "proxy",
+        "dockRadius": null,
+        "entityRadius": 60,
+        "proportions": {
+          "halfWidth": 0.47,
+          "height": 0.49,
+          "length": 1.72
+        },
+        "sizes": null
+      },
+      "id": "tidal_engine",
+      "lod": {
+        "lod0": true,
+        "lod1": true,
+        "lod2": true,
+        "outlineDeltaWu": {
+          "lod1": 0.090814,
+          "lod2": 0.274938
+        },
+        "overTolerance": false,
+        "toleranceWu": 4.816455
+      },
+      "materials": [
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_Armor",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": false,
+          "doubleSided": false,
+          "name": "Material_Emissive_Amber",
+          "role": "emissive"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": false,
+          "doubleSided": false,
+          "name": "Material_Emissive_Cyan",
+          "role": "emissive"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": false,
+          "doubleSided": false,
+          "name": "Material_Emissive_Cyan_pull",
+          "role": "emissive"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": false,
+          "doubleSided": false,
+          "name": "Material_Emissive_NavGreen",
+          "role": "emissive"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": false,
+          "doubleSided": false,
+          "name": "Material_Emissive_NavRed",
+          "role": "emissive"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_Hull",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_Mechanical",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_MechanicalDark",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": false,
+          "doubleSided": false,
+          "name": "Material_Thruster",
+          "role": "emissive"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_Warning",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": false,
+          "doubleSided": false,
+          "name": "other",
+          "role": "other"
+        }
+      ],
+      "measuredProportions": {
+        "halfWidth": 1,
+        "height": 0.526982,
+        "length": 2
+      },
+      "meshHash": null,
+      "meshes": 12,
+      "nodes": 25,
+      "note": null,
+      "opening": null,
+      "pivot": [
+        0,
+        0.526592,
+        0
+      ],
+      "proposedSkin": {
+        "adopted": true,
+        "capped": false,
+        "cellWu": 7.224683,
+        "gapWu": 0,
+        "mouthBearingDeg": null,
+        "primitiveCount": 24,
+        "primitives": [
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.991029,
+            "bz": -0.130471,
+            "id": "arm-0",
+            "kind": "capsule",
+            "r": 0.0075
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.922973,
+            "bz": -0.382308,
+            "id": "arm-1",
+            "kind": "capsule",
+            "r": 0.0075
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.792651,
+            "bz": -0.608223,
+            "id": "arm-2",
+            "kind": "capsule",
+            "r": 0.0075
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.608819,
+            "bz": -0.793429,
+            "id": "arm-3",
+            "kind": "capsule",
+            "r": 0.0075
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.382308,
+            "bz": -0.922973,
+            "id": "arm-4",
+            "kind": "capsule",
+            "r": 0.0075
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.130471,
+            "bz": -0.991029,
+            "id": "arm-5",
+            "kind": "capsule",
+            "r": 0.0075
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.130471,
+            "bz": -0.991029,
+            "id": "arm-6",
+            "kind": "capsule",
+            "r": 0.0075
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.382308,
+            "bz": -0.922973,
+            "id": "arm-7",
+            "kind": "capsule",
+            "r": 0.0075
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.608819,
+            "bz": -0.793429,
+            "id": "arm-8",
+            "kind": "capsule",
+            "r": 0.0075
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.792651,
+            "bz": -0.608223,
+            "id": "arm-9",
+            "kind": "capsule",
+            "r": 0.0075
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.922973,
+            "bz": -0.382308,
+            "id": "arm-10",
+            "kind": "capsule",
+            "r": 0.0075
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.991029,
+            "bz": -0.130471,
+            "id": "arm-11",
+            "kind": "capsule",
+            "r": 0.0075
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.991029,
+            "bz": 0.130471,
+            "id": "arm-12",
+            "kind": "capsule",
+            "r": 0.0075
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.922973,
+            "bz": 0.382308,
+            "id": "arm-13",
+            "kind": "capsule",
+            "r": 0.0075
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.791967,
+            "bz": 0.607698,
+            "id": "arm-14",
+            "kind": "capsule",
+            "r": 0.0075
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.608223,
+            "bz": 0.792651,
+            "id": "arm-15",
+            "kind": "capsule",
+            "r": 0.0075
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.382212,
+            "bz": 0.922743,
+            "id": "arm-16",
+            "kind": "capsule",
+            "r": 0.0075
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.13037,
+            "bz": 0.99026,
+            "id": "arm-17",
+            "kind": "capsule",
+            "r": 0.0075
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.130471,
+            "bz": 0.991029,
+            "id": "arm-18",
+            "kind": "capsule",
+            "r": 0.0075
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.382308,
+            "bz": 0.922973,
+            "id": "arm-19",
+            "kind": "capsule",
+            "r": 0.0075
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.608223,
+            "bz": 0.792651,
+            "id": "arm-20",
+            "kind": "capsule",
+            "r": 0.0075
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.791967,
+            "bz": 0.607698,
+            "id": "arm-21",
+            "kind": "capsule",
+            "r": 0.0075
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.922973,
+            "bz": 0.382308,
+            "id": "arm-22",
+            "kind": "capsule",
+            "r": 0.0075
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.991029,
+            "bz": 0.130471,
+            "id": "arm-23",
+            "kind": "capsule",
+            "r": 0.0075
+          }
+        ],
+        "silhouetteRadius": 60.20569,
+        "toleranceWu": 7.224683
+      },
+      "reasons": [],
+      "shell": {
+        "boundaryEdges": 200,
+        "inwardFaceFraction": 0.47475,
+        "silhouetteRadius": 60.20569,
+        "sliceY": 0
+      },
+      "sockets": [
+        {
+          "name": "SOCKET_Camera_Focus",
+          "position": [
+            5.336,
+            0.529056,
+            0
+          ]
+        },
+        {
+          "name": "SOCKET_Cargo_Ventral",
+          "position": [
+            0,
+            -8.236888,
+            0
+          ]
+        },
+        {
+          "name": "SOCKET_Engine_Main",
+          "position": [
+            0.2,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "SOCKET_Mining_Front",
+          "position": [
+            32.850002,
+            0.379056,
+            0
+          ]
+        },
+        {
+          "name": "SOCKET_RCS_Port",
+          "position": [
+            0,
+            0.529056,
+            -20.010002
+          ]
+        },
+        {
+          "name": "SOCKET_RCS_Starboard",
+          "position": [
+            0,
+            0.529056,
+            20.010002
+          ]
+        },
+        {
+          "name": "SOCKET_Tether_Massline",
+          "position": [
+            -14.674001,
+            4.6725,
+            0
+          ]
+        },
+        {
+          "name": "SOCKET_Trail_Main",
+          "position": [
+            -33.450001,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "SOCKET_Trail_Port",
+          "position": [
+            -33.450001,
+            0,
+            -8.337501
+          ]
+        },
+        {
+          "name": "SOCKET_Trail_Starboard",
+          "position": [
+            -33.450001,
+            0,
+            8.337501
+          ]
+        },
+        {
+          "name": "SOCKET_Utility_Dorsal",
+          "position": [
+            0,
+            9.295,
+            0
+          ]
+        },
+        {
+          "name": "SOCKET_Weapon_Front",
+          "position": [
+            32.950001,
+            0.529056,
+            0
+          ]
+        }
+      ],
+      "solid": true,
+      "source": "glb",
+      "status": "green",
+      "tasteBudget": null,
+      "triangles": 19788,
+      "unmeasuredHitVolumes": [],
+      "url": "assets/ships/release/parts/wholeships/tidal_engine.glb",
+      "worldSize": [
+        120,
+        31.618907,
+        120
+      ]
+    },
+    {
+      "bounds": {
+        "center": [
           -0.000047,
           0.150648,
           0
@@ -24553,10 +26181,7 @@
         "lod0": true,
         "lod1": true,
         "lod2": true,
-        "outlineDeltaWu": {
-          "lod1": 1.222104,
-          "lod2": 1.221075
-        },
+        "outlineDeltaWu": {},
         "overTolerance": false,
         "toleranceWu": 4
       },
@@ -28372,8 +29997,8 @@
         "dockRadius": null,
         "entityRadius": 18,
         "proportions": {
-          "halfWidth": 0.29,
-          "height": 0.33,
+          "halfWidth": 0.34,
+          "height": 0.44,
           "length": 1.72
         },
         "sizes": null
@@ -28925,8 +30550,8 @@
         "dockRadius": null,
         "entityRadius": 18,
         "proportions": {
-          "halfWidth": 0.29,
-          "height": 0.33,
+          "halfWidth": 0.34,
+          "height": 0.44,
           "length": 1.72
         },
         "sizes": null
@@ -34450,27 +36075,27 @@
     {
       "bounds": {
         "center": [
-          0,
+          -0.002713,
           4.032499,
           -0.000713
         ],
         "max": [
-          9.501907,
+          9.582812,
           56.674999,
           50.650354
         ],
         "min": [
-          -9.501907,
+          -9.588238,
           -48.610001,
           -50.651779
         ],
         "size": [
-          19.003814,
+          19.17105,
           105.285,
           101.302132
         ]
       },
-      "bytes": 1961588,
+      "bytes": 2111772,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -34506,10 +36131,36 @@
         "stickWu": 0,
         "throatSealed": false,
         "toleranceWu": 8.082428,
+        "visibleOutline": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          67.374635,
+          67.41373,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          67.374197,
+          67.396365,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
         "worstSize": "gate"
       },
       "drawOffset": [
-        0,
+        0.003608,
         0,
         0.000948
       ],
@@ -34544,7 +36195,7 @@
         "lod2": true,
         "outlineDeltaWu": {},
         "overTolerance": false,
-        "toleranceWu": 5.388285
+        "toleranceWu": 5.393098
       },
       "materials": [
         {
@@ -34659,7 +36310,7 @@
       "note": null,
       "opening": "gate-throat",
       "pivot": [
-        0,
+        -0.002713,
         4.032499,
         -0.000713
       ],
@@ -34707,8 +36358,8 @@
         "legacy-texture-role"
       ],
       "shell": {
-        "boundaryEdges": 610,
-        "inwardFaceFraction": 0.42325,
+        "boundaryEdges": 3446,
+        "inwardFaceFraction": 0.432,
         "silhouetteRadius": 67.353565,
         "sliceY": 0
       },
@@ -34758,11 +36409,11 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 85368,
+      "triangles": 76960,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_gate_jump_ring.glb",
       "worldSize": [
-        25.26983,
+        25.492207,
         140,
         134.703885
       ]
@@ -37537,7 +39188,7 @@
             },
             {
               "path": "scripts/model-truth-census.mjs",
-              "sha256": "6624f0fb24f5fb44ee36a57a038cbcff6498660e5959316842d5195b457a6c78"
+              "sha256": "695f4a672d7f3160d840c44f081ddfb51981ca9ed40ff59594dda26a44fdd76a"
             },
             {
               "path": "scripts/lib/modelTruthWorldSite.mjs",
@@ -37553,19 +39204,19 @@
             },
             {
               "path": "src/render/partsLibrary.js",
-              "sha256": "d0ada836c6e7b616eeda2622d92d5c45cb4c185fa848e3ef9c8bd4e44b4d0799"
+              "sha256": "f0291cb2c39b0f055dee0a855e5d1c2d616a2db8b57bc2dbc9d7add6ae748422"
             },
             {
               "path": "assets/ships/parts/parts_manifest.json",
-              "sha256": "e129a95de8355522a4dcd1128a6e9dc004e12b0d31f7f67f22cf8c9963c2c8f2"
+              "sha256": "e2b93f64f98fdbd645c7138c6b520e36240ef3a7171a61bc891c56b72a9f2c4f"
             },
             {
               "path": "assets/ships/release/release_manifest.json",
-              "sha256": "ea5d0dc2320113ae2210b8047ee104faeab7ba4c96067026b737254f2b721c1b"
+              "sha256": "a5cf3f0ebf1144e626f23ca6eea443fb0d23584b59184ad7b5468b2debf5635b"
             },
             {
               "path": "assets/ships/render-packages/pilots.json",
-              "sha256": "6f66962fa94856b74af7b555e68dc6c5576cf7be5e3614bdb7e27725c41f28ce"
+              "sha256": "9900fd093141c2692887506ed6b26183d235013934a1a100ef8fba5be52473e9"
             },
             {
               "path": "assets/ships/release/render-packages/ceres-second-measure/render-package.json",
@@ -38089,7 +39740,7 @@
             },
             {
               "path": "scripts/model-truth-census.mjs",
-              "sha256": "6624f0fb24f5fb44ee36a57a038cbcff6498660e5959316842d5195b457a6c78"
+              "sha256": "695f4a672d7f3160d840c44f081ddfb51981ca9ed40ff59594dda26a44fdd76a"
             },
             {
               "path": "scripts/lib/modelTruthWorldSite.mjs",
@@ -38105,19 +39756,19 @@
             },
             {
               "path": "src/render/partsLibrary.js",
-              "sha256": "d0ada836c6e7b616eeda2622d92d5c45cb4c185fa848e3ef9c8bd4e44b4d0799"
+              "sha256": "f0291cb2c39b0f055dee0a855e5d1c2d616a2db8b57bc2dbc9d7add6ae748422"
             },
             {
               "path": "assets/ships/parts/parts_manifest.json",
-              "sha256": "e129a95de8355522a4dcd1128a6e9dc004e12b0d31f7f67f22cf8c9963c2c8f2"
+              "sha256": "e2b93f64f98fdbd645c7138c6b520e36240ef3a7171a61bc891c56b72a9f2c4f"
             },
             {
               "path": "assets/ships/release/release_manifest.json",
-              "sha256": "ea5d0dc2320113ae2210b8047ee104faeab7ba4c96067026b737254f2b721c1b"
+              "sha256": "a5cf3f0ebf1144e626f23ca6eea443fb0d23584b59184ad7b5468b2debf5635b"
             },
             {
               "path": "assets/ships/render-packages/pilots.json",
-              "sha256": "6f66962fa94856b74af7b555e68dc6c5576cf7be5e3614bdb7e27725c41f28ce"
+              "sha256": "9900fd093141c2692887506ed6b26183d235013934a1a100ef8fba5be52473e9"
             },
             {
               "path": "assets/ships/release/render-packages/ceres-second-measure-crossbeam/render-package.json",
@@ -38557,7 +40208,7 @@
             },
             {
               "path": "scripts/model-truth-census.mjs",
-              "sha256": "6624f0fb24f5fb44ee36a57a038cbcff6498660e5959316842d5195b457a6c78"
+              "sha256": "695f4a672d7f3160d840c44f081ddfb51981ca9ed40ff59594dda26a44fdd76a"
             },
             {
               "path": "scripts/lib/modelTruthWorldSite.mjs",
@@ -38573,19 +40224,19 @@
             },
             {
               "path": "src/render/partsLibrary.js",
-              "sha256": "d0ada836c6e7b616eeda2622d92d5c45cb4c185fa848e3ef9c8bd4e44b4d0799"
+              "sha256": "f0291cb2c39b0f055dee0a855e5d1c2d616a2db8b57bc2dbc9d7add6ae748422"
             },
             {
               "path": "assets/ships/parts/parts_manifest.json",
-              "sha256": "e129a95de8355522a4dcd1128a6e9dc004e12b0d31f7f67f22cf8c9963c2c8f2"
+              "sha256": "e2b93f64f98fdbd645c7138c6b520e36240ef3a7171a61bc891c56b72a9f2c4f"
             },
             {
               "path": "assets/ships/release/release_manifest.json",
-              "sha256": "ea5d0dc2320113ae2210b8047ee104faeab7ba4c96067026b737254f2b721c1b"
+              "sha256": "a5cf3f0ebf1144e626f23ca6eea443fb0d23584b59184ad7b5468b2debf5635b"
             },
             {
               "path": "assets/ships/render-packages/pilots.json",
-              "sha256": "6f66962fa94856b74af7b555e68dc6c5576cf7be5e3614bdb7e27725c41f28ce"
+              "sha256": "9900fd093141c2692887506ed6b26183d235013934a1a100ef8fba5be52473e9"
             },
             {
               "path": "assets/ships/release/render-packages/ceres-second-measure-keel/render-package.json",
@@ -39061,7 +40712,7 @@
             },
             {
               "path": "scripts/model-truth-census.mjs",
-              "sha256": "6624f0fb24f5fb44ee36a57a038cbcff6498660e5959316842d5195b457a6c78"
+              "sha256": "695f4a672d7f3160d840c44f081ddfb51981ca9ed40ff59594dda26a44fdd76a"
             },
             {
               "path": "scripts/lib/modelTruthWorldSite.mjs",
@@ -39077,19 +40728,19 @@
             },
             {
               "path": "src/render/partsLibrary.js",
-              "sha256": "d0ada836c6e7b616eeda2622d92d5c45cb4c185fa848e3ef9c8bd4e44b4d0799"
+              "sha256": "f0291cb2c39b0f055dee0a855e5d1c2d616a2db8b57bc2dbc9d7add6ae748422"
             },
             {
               "path": "assets/ships/parts/parts_manifest.json",
-              "sha256": "e129a95de8355522a4dcd1128a6e9dc004e12b0d31f7f67f22cf8c9963c2c8f2"
+              "sha256": "e2b93f64f98fdbd645c7138c6b520e36240ef3a7171a61bc891c56b72a9f2c4f"
             },
             {
               "path": "assets/ships/release/release_manifest.json",
-              "sha256": "ea5d0dc2320113ae2210b8047ee104faeab7ba4c96067026b737254f2b721c1b"
+              "sha256": "a5cf3f0ebf1144e626f23ca6eea443fb0d23584b59184ad7b5468b2debf5635b"
             },
             {
               "path": "assets/ships/render-packages/pilots.json",
-              "sha256": "6f66962fa94856b74af7b555e68dc6c5576cf7be5e3614bdb7e27725c41f28ce"
+              "sha256": "9900fd093141c2692887506ed6b26183d235013934a1a100ef8fba5be52473e9"
             },
             {
               "path": "assets/ships/release/render-packages/ceres-second-measure-long-plate/render-package.json",
@@ -46612,6 +48263,1244 @@
         10.022178,
         12.351512
       ]
+    },
+    {
+      "bounds": {
+        "center": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          9.25,
+          9.9,
+          3.5
+        ],
+        "min": [
+          -9.25,
+          0,
+          -3.5
+        ],
+        "size": [
+          18.5,
+          9.9,
+          7
+        ]
+      },
+      "collider": {
+        "coverageWu": 0,
+        "gapWu": 0,
+        "id": "skin:place_hab_bunk_row",
+        "kind": "proxy",
+        "outline": [
+          9.92,
+          10.4,
+          7.72,
+          5.92,
+          5.08,
+          4.74,
+          4.74,
+          5.08,
+          5.92,
+          7.72,
+          10.4,
+          9.92,
+          9.06,
+          7.8,
+          4.92,
+          3.78,
+          3.24,
+          3.02,
+          3.02,
+          3.24,
+          3.78,
+          4.92,
+          7.8,
+          9.06
+        ],
+        "overTolerance": false,
+        "stickWu": 0,
+        "throatSealed": false,
+        "toleranceWu": 2,
+        "worstSize": null
+      },
+      "family": "place",
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": "skin:place_hab_bunk_row",
+        "colliderKind": "proxy",
+        "dockRadius": null,
+        "entityRadius": 10,
+        "proportions": null,
+        "sizes": null
+      },
+      "id": "place_hab_bunk_row",
+      "note": "Procedural habitation part (fh2-u-habitation-kit fix round): authored footprint skin in REF-normalised capsule/circle primitives; no GLB is measured. Preserved verbatim by scripts/model-truth-census.mjs full rebuilds.",
+      "proposedSkin": {
+        "adopted": true,
+        "capped": false,
+        "cellWu": 2,
+        "gapWu": 0,
+        "mouthBearingDeg": null,
+        "primitiveCount": 2,
+        "primitives": [
+          {
+            "ax": -0.8,
+            "az": -0.25,
+            "bx": 0.8,
+            "bz": -0.25,
+            "id": "arm-0",
+            "kind": "capsule",
+            "r": 0.22
+          },
+          {
+            "ax": -0.7,
+            "az": 0.1,
+            "bx": 0.7,
+            "bz": 0.1,
+            "id": "arm-1",
+            "kind": "capsule",
+            "r": 0.2
+          }
+        ]
+      },
+      "reasons": [],
+      "shell": {
+        "boundaryEdges": 0,
+        "inwardFaceFraction": 0,
+        "silhouetteRadius": 10.4,
+        "sliceY": 0
+      },
+      "solid": true,
+      "status": "green",
+      "url": null
+    },
+    {
+      "bounds": {
+        "center": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          6.2,
+          9.2,
+          4.3
+        ],
+        "min": [
+          -6.2,
+          0,
+          -4.3
+        ],
+        "size": [
+          12.4,
+          9.2,
+          8.6
+        ]
+      },
+      "collider": {
+        "coverageWu": 0,
+        "gapWu": 0,
+        "id": "skin:place_hab_cargo_cage",
+        "kind": "proxy",
+        "outline": [
+          9.58,
+          8.7,
+          6.88,
+          5.28,
+          4.54,
+          4.22,
+          4.22,
+          4.54,
+          5.28,
+          6.88,
+          8.7,
+          9.58,
+          9.58,
+          8.7,
+          6.88,
+          5.28,
+          4.54,
+          4.22,
+          4.22,
+          4.54,
+          5.28,
+          6.88,
+          8.7,
+          9.58
+        ],
+        "overTolerance": false,
+        "stickWu": 0,
+        "throatSealed": false,
+        "toleranceWu": 2,
+        "worstSize": null
+      },
+      "family": "place",
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": "skin:place_hab_cargo_cage",
+        "colliderKind": "proxy",
+        "dockRadius": null,
+        "entityRadius": 10,
+        "proportions": null,
+        "sizes": null
+      },
+      "id": "place_hab_cargo_cage",
+      "note": "Procedural habitation part (fh2-u-habitation-kit fix round): authored footprint skin in REF-normalised capsule/circle primitives; no GLB is measured. Preserved verbatim by scripts/model-truth-census.mjs full rebuilds.",
+      "proposedSkin": {
+        "adopted": true,
+        "capped": false,
+        "cellWu": 2,
+        "gapWu": 0,
+        "mouthBearingDeg": null,
+        "primitiveCount": 1,
+        "primitives": [
+          {
+            "ax": -0.55,
+            "az": 0,
+            "bx": 0.55,
+            "bz": 0,
+            "id": "arm-0",
+            "kind": "capsule",
+            "r": 0.42
+          }
+        ]
+      },
+      "reasons": [],
+      "shell": {
+        "boundaryEdges": 0,
+        "inwardFaceFraction": 0,
+        "silhouetteRadius": 9.58,
+        "sliceY": 0
+      },
+      "solid": true,
+      "status": "green",
+      "url": null
+    },
+    {
+      "bounds": {
+        "center": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          8.5,
+          9.5,
+          1.5
+        ],
+        "min": [
+          -8.5,
+          0,
+          -1.5
+        ],
+        "size": [
+          17,
+          9.5,
+          3
+        ]
+      },
+      "collider": {
+        "coverageWu": 0,
+        "gapWu": 0,
+        "id": "skin:place_hab_drying_line",
+        "kind": "proxy",
+        "outline": [
+          8.52,
+          3.12,
+          1.96,
+          1.5,
+          1.28,
+          1.2,
+          1.2,
+          1.28,
+          1.5,
+          1.96,
+          3.12,
+          8.52,
+          8.52,
+          3.12,
+          1.96,
+          1.5,
+          1.28,
+          1.2,
+          1.2,
+          1.28,
+          1.5,
+          1.96,
+          3.12,
+          8.52
+        ],
+        "overTolerance": false,
+        "stickWu": 0,
+        "throatSealed": false,
+        "toleranceWu": 2,
+        "worstSize": null
+      },
+      "family": "place",
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": "skin:place_hab_drying_line",
+        "colliderKind": "proxy",
+        "dockRadius": null,
+        "entityRadius": 10,
+        "proportions": null,
+        "sizes": null
+      },
+      "id": "place_hab_drying_line",
+      "note": "Procedural habitation part (fh2-u-habitation-kit fix round): authored footprint skin in REF-normalised capsule/circle primitives; no GLB is measured. Preserved verbatim by scripts/model-truth-census.mjs full rebuilds.",
+      "proposedSkin": {
+        "adopted": true,
+        "capped": false,
+        "cellWu": 2,
+        "gapWu": 0,
+        "mouthBearingDeg": null,
+        "primitiveCount": 1,
+        "primitives": [
+          {
+            "ax": -0.8,
+            "az": 0,
+            "bx": 0.8,
+            "bz": 0,
+            "id": "arm-0",
+            "kind": "capsule",
+            "r": 0.12
+          }
+        ]
+      },
+      "reasons": [],
+      "shell": {
+        "boundaryEdges": 0,
+        "inwardFaceFraction": 0,
+        "silhouetteRadius": 8.52,
+        "sliceY": 0
+      },
+      "solid": true,
+      "status": "green",
+      "url": null
+    },
+    {
+      "bounds": {
+        "center": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          8.5,
+          11,
+          2.5
+        ],
+        "min": [
+          -8.5,
+          0,
+          -2.5
+        ],
+        "size": [
+          17,
+          11,
+          5
+        ]
+      },
+      "collider": {
+        "coverageWu": 0,
+        "gapWu": 0,
+        "id": "skin:place_hab_gantry",
+        "kind": "proxy",
+        "outline": [
+          8.14,
+          7.96,
+          5.08,
+          3.9,
+          3.34,
+          3.12,
+          3.12,
+          3.34,
+          3.9,
+          5.08,
+          7.96,
+          8.14,
+          8.14,
+          7.96,
+          5.08,
+          3.9,
+          3.34,
+          3.12,
+          3.12,
+          3.34,
+          3.9,
+          5.08,
+          7.96,
+          8.14
+        ],
+        "overTolerance": false,
+        "stickWu": 0,
+        "throatSealed": false,
+        "toleranceWu": 2,
+        "worstSize": null
+      },
+      "family": "place",
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": "skin:place_hab_gantry",
+        "colliderKind": "proxy",
+        "dockRadius": null,
+        "entityRadius": 10,
+        "proportions": null,
+        "sizes": null
+      },
+      "id": "place_hab_gantry",
+      "note": "Procedural habitation part (fh2-u-habitation-kit fix round): authored footprint skin in REF-normalised capsule/circle primitives; no GLB is measured. Preserved verbatim by scripts/model-truth-census.mjs full rebuilds.",
+      "proposedSkin": {
+        "adopted": true,
+        "capped": false,
+        "cellWu": 2,
+        "gapWu": 0,
+        "mouthBearingDeg": null,
+        "primitiveCount": 2,
+        "primitives": [
+          {
+            "ax": -0.7,
+            "az": -0.18,
+            "bx": 0.7,
+            "bz": -0.18,
+            "id": "arm-0",
+            "kind": "capsule",
+            "r": 0.13
+          },
+          {
+            "ax": -0.7,
+            "az": 0.18,
+            "bx": 0.7,
+            "bz": 0.18,
+            "id": "arm-1",
+            "kind": "capsule",
+            "r": 0.13
+          }
+        ]
+      },
+      "reasons": [],
+      "shell": {
+        "boundaryEdges": 0,
+        "inwardFaceFraction": 0,
+        "silhouetteRadius": 8.14,
+        "sliceY": 0
+      },
+      "solid": true,
+      "status": "green",
+      "url": null
+    },
+    {
+      "bounds": {
+        "center": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          3.4,
+          8.8,
+          3.4
+        ],
+        "min": [
+          -3.4,
+          0,
+          -3.4
+        ],
+        "size": [
+          6.8,
+          8.8,
+          6.8
+        ]
+      },
+      "collider": {
+        "coverageWu": 0,
+        "gapWu": 0,
+        "id": "skin:place_hab_guard_post",
+        "kind": "proxy",
+        "outline": [
+          4.78,
+          4.78,
+          4.78,
+          4.78,
+          4.78,
+          4.78,
+          4.78,
+          4.78,
+          4.78,
+          4.78,
+          4.78,
+          4.78,
+          4.78,
+          4.78,
+          4.78,
+          4.78,
+          4.78,
+          4.78,
+          4.78,
+          4.78,
+          4.78,
+          4.78,
+          4.78,
+          4.78
+        ],
+        "overTolerance": false,
+        "stickWu": 0,
+        "throatSealed": false,
+        "toleranceWu": 2,
+        "worstSize": null
+      },
+      "family": "place",
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": "skin:place_hab_guard_post",
+        "colliderKind": "proxy",
+        "dockRadius": null,
+        "entityRadius": 10,
+        "proportions": null,
+        "sizes": null
+      },
+      "id": "place_hab_guard_post",
+      "note": "Procedural habitation part (fh2-u-habitation-kit fix round): authored footprint skin in REF-normalised capsule/circle primitives; no GLB is measured. Preserved verbatim by scripts/model-truth-census.mjs full rebuilds.",
+      "proposedSkin": {
+        "adopted": true,
+        "capped": false,
+        "cellWu": 2,
+        "gapWu": 0,
+        "mouthBearingDeg": null,
+        "primitiveCount": 1,
+        "primitives": [
+          {
+            "id": "ball-0",
+            "kind": "circle",
+            "r": 0.48,
+            "x": 0,
+            "z": 0
+          }
+        ]
+      },
+      "reasons": [],
+      "shell": {
+        "boundaryEdges": 0,
+        "inwardFaceFraction": 0,
+        "silhouetteRadius": 4.78,
+        "sliceY": 0
+      },
+      "solid": true,
+      "status": "green",
+      "url": null
+    },
+    {
+      "bounds": {
+        "center": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          8,
+          7.4,
+          2.5
+        ],
+        "min": [
+          -8,
+          0,
+          -2.5
+        ],
+        "size": [
+          16,
+          7.4,
+          5
+        ]
+      },
+      "collider": {
+        "coverageWu": 0,
+        "gapWu": 0,
+        "id": "skin:place_hab_hammock_net",
+        "kind": "proxy",
+        "outline": [
+          9.34,
+          6.26,
+          3.94,
+          3.02,
+          2.58,
+          2.42,
+          2.42,
+          2.58,
+          3.02,
+          3.94,
+          6.26,
+          9.34,
+          9.34,
+          6.26,
+          3.94,
+          3.02,
+          2.58,
+          2.42,
+          2.42,
+          2.58,
+          3.02,
+          3.94,
+          6.26,
+          9.34
+        ],
+        "overTolerance": false,
+        "stickWu": 0,
+        "throatSealed": false,
+        "toleranceWu": 2,
+        "worstSize": null
+      },
+      "family": "place",
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": "skin:place_hab_hammock_net",
+        "colliderKind": "proxy",
+        "dockRadius": null,
+        "entityRadius": 10,
+        "proportions": null,
+        "sizes": null
+      },
+      "id": "place_hab_hammock_net",
+      "note": "Procedural habitation part (fh2-u-habitation-kit fix round): authored footprint skin in REF-normalised capsule/circle primitives; no GLB is measured. Preserved verbatim by scripts/model-truth-census.mjs full rebuilds.",
+      "proposedSkin": {
+        "adopted": true,
+        "capped": false,
+        "cellWu": 2,
+        "gapWu": 0,
+        "mouthBearingDeg": null,
+        "primitiveCount": 1,
+        "primitives": [
+          {
+            "ax": -0.72,
+            "az": 0,
+            "bx": 0.72,
+            "bz": 0,
+            "id": "arm-0",
+            "kind": "capsule",
+            "r": 0.24
+          }
+        ]
+      },
+      "reasons": [],
+      "shell": {
+        "boundaryEdges": 0,
+        "inwardFaceFraction": 0,
+        "silhouetteRadius": 9.34,
+        "sliceY": 0
+      },
+      "solid": true,
+      "status": "green",
+      "url": null
+    },
+    {
+      "bounds": {
+        "center": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          3.6,
+          9.7,
+          1
+        ],
+        "min": [
+          -3.6,
+          0,
+          -1
+        ],
+        "size": [
+          7.2,
+          9.7,
+          2
+        ]
+      },
+      "collider": {
+        "coverageWu": 0,
+        "gapWu": 0,
+        "id": "skin:place_hab_hatch_door",
+        "kind": "proxy",
+        "outline": [
+          5.12,
+          4.52,
+          3.28,
+          2.52,
+          2.16,
+          2,
+          2,
+          2.16,
+          2.52,
+          3.28,
+          4.52,
+          5.12,
+          5.12,
+          4.52,
+          3.28,
+          2.52,
+          2.16,
+          2,
+          2,
+          2.16,
+          2.52,
+          3.28,
+          4.52,
+          5.12
+        ],
+        "overTolerance": false,
+        "stickWu": 0,
+        "throatSealed": false,
+        "toleranceWu": 2,
+        "worstSize": null
+      },
+      "family": "place",
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": "skin:place_hab_hatch_door",
+        "colliderKind": "proxy",
+        "dockRadius": null,
+        "entityRadius": 10,
+        "proportions": null,
+        "sizes": null
+      },
+      "id": "place_hab_hatch_door",
+      "note": "Procedural habitation part (fh2-u-habitation-kit fix round): authored footprint skin in REF-normalised capsule/circle primitives; no GLB is measured. Preserved verbatim by scripts/model-truth-census.mjs full rebuilds.",
+      "proposedSkin": {
+        "adopted": true,
+        "capped": false,
+        "cellWu": 2,
+        "gapWu": 0,
+        "mouthBearingDeg": null,
+        "primitiveCount": 1,
+        "primitives": [
+          {
+            "ax": -0.32,
+            "az": 0,
+            "bx": 0.32,
+            "bz": 0,
+            "id": "arm-0",
+            "kind": "capsule",
+            "r": 0.2
+          }
+        ]
+      },
+      "reasons": [],
+      "shell": {
+        "boundaryEdges": 0,
+        "inwardFaceFraction": 0,
+        "silhouetteRadius": 5.12,
+        "sliceY": 0
+      },
+      "solid": true,
+      "status": "green",
+      "url": null
+    },
+    {
+      "bounds": {
+        "center": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          5.75,
+          10.4,
+          3.1
+        ],
+        "min": [
+          -5.75,
+          0,
+          -3.1
+        ],
+        "size": [
+          11.5,
+          10.4,
+          6.2
+        ]
+      },
+      "collider": {
+        "coverageWu": 0,
+        "gapWu": 0,
+        "id": "skin:place_hab_heater_grille",
+        "kind": "proxy",
+        "outline": [
+          7.52,
+          7.06,
+          5.74,
+          4.4,
+          3.78,
+          3.52,
+          3.52,
+          3.78,
+          4.4,
+          5.74,
+          7.06,
+          7.52,
+          7.18,
+          6.02,
+          4.1,
+          3.14,
+          2.7,
+          2.52,
+          2.52,
+          2.7,
+          3.14,
+          4.1,
+          6.02,
+          7.18
+        ],
+        "overTolerance": false,
+        "stickWu": 0,
+        "throatSealed": false,
+        "toleranceWu": 2,
+        "worstSize": null
+      },
+      "family": "place",
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": "skin:place_hab_heater_grille",
+        "colliderKind": "proxy",
+        "dockRadius": null,
+        "entityRadius": 10,
+        "proportions": null,
+        "sizes": null
+      },
+      "id": "place_hab_heater_grille",
+      "note": "Procedural habitation part (fh2-u-habitation-kit fix round): authored footprint skin in REF-normalised capsule/circle primitives; no GLB is measured. Preserved verbatim by scripts/model-truth-census.mjs full rebuilds.",
+      "proposedSkin": {
+        "adopted": true,
+        "capped": false,
+        "cellWu": 2,
+        "gapWu": 0,
+        "mouthBearingDeg": null,
+        "primitiveCount": 1,
+        "primitives": [
+          {
+            "ax": -0.45,
+            "az": -0.05,
+            "bx": 0.45,
+            "bz": -0.05,
+            "id": "arm-0",
+            "kind": "capsule",
+            "r": 0.3
+          }
+        ]
+      },
+      "reasons": [],
+      "shell": {
+        "boundaryEdges": 0,
+        "inwardFaceFraction": 0,
+        "silhouetteRadius": 7.52,
+        "sliceY": 0
+      },
+      "solid": true,
+      "status": "green",
+      "url": null
+    },
+    {
+      "bounds": {
+        "center": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          4.5,
+          13,
+          1.2
+        ],
+        "min": [
+          -4.5,
+          0,
+          -1.2
+        ],
+        "size": [
+          9,
+          13,
+          2.4
+        ]
+      },
+      "collider": {
+        "coverageWu": 0,
+        "gapWu": 0,
+        "id": "skin:place_hab_lamp_mast",
+        "kind": "proxy",
+        "outline": [
+          2.38,
+          2.38,
+          2.38,
+          2.38,
+          2.38,
+          2.38,
+          2.38,
+          2.38,
+          2.38,
+          2.38,
+          2.38,
+          2.38,
+          2.38,
+          2.38,
+          2.38,
+          2.38,
+          2.38,
+          2.38,
+          2.38,
+          2.38,
+          2.38,
+          2.38,
+          2.38,
+          2.38
+        ],
+        "overTolerance": false,
+        "stickWu": 0,
+        "throatSealed": false,
+        "toleranceWu": 2,
+        "worstSize": null
+      },
+      "family": "place",
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": "skin:place_hab_lamp_mast",
+        "colliderKind": "proxy",
+        "dockRadius": null,
+        "entityRadius": 10,
+        "proportions": null,
+        "sizes": null
+      },
+      "id": "place_hab_lamp_mast",
+      "note": "Procedural habitation part (fh2-u-habitation-kit fix round): authored footprint skin in REF-normalised capsule/circle primitives; no GLB is measured. Preserved verbatim by scripts/model-truth-census.mjs full rebuilds.",
+      "proposedSkin": {
+        "adopted": true,
+        "capped": false,
+        "cellWu": 2,
+        "gapWu": 0,
+        "mouthBearingDeg": null,
+        "primitiveCount": 1,
+        "primitives": [
+          {
+            "id": "ball-0",
+            "kind": "circle",
+            "r": 0.24,
+            "x": 0,
+            "z": 0
+          }
+        ]
+      },
+      "reasons": [],
+      "shell": {
+        "boundaryEdges": 0,
+        "inwardFaceFraction": 0,
+        "silhouetteRadius": 2.38,
+        "sliceY": 0
+      },
+      "solid": true,
+      "status": "green",
+      "url": null
+    },
+    {
+      "bounds": {
+        "center": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          5,
+          9.5,
+          0.75
+        ],
+        "min": [
+          -5,
+          0,
+          -0.75
+        ],
+        "size": [
+          10,
+          9.5,
+          1.5
+        ]
+      },
+      "collider": {
+        "coverageWu": 0,
+        "gapWu": 0,
+        "id": "skin:place_hab_notice_board",
+        "kind": "proxy",
+        "outline": [
+          5.94,
+          4.18,
+          2.62,
+          2,
+          1.72,
+          1.6,
+          1.6,
+          1.72,
+          2,
+          2.62,
+          4.18,
+          5.94,
+          5.94,
+          4.18,
+          2.62,
+          2,
+          1.72,
+          1.6,
+          1.6,
+          1.72,
+          2,
+          2.62,
+          4.18,
+          5.94
+        ],
+        "overTolerance": false,
+        "stickWu": 0,
+        "throatSealed": false,
+        "toleranceWu": 2,
+        "worstSize": null
+      },
+      "family": "place",
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": "skin:place_hab_notice_board",
+        "colliderKind": "proxy",
+        "dockRadius": null,
+        "entityRadius": 10,
+        "proportions": null,
+        "sizes": null
+      },
+      "id": "place_hab_notice_board",
+      "note": "Procedural habitation part (fh2-u-habitation-kit fix round): authored footprint skin in REF-normalised capsule/circle primitives; no GLB is measured. Preserved verbatim by scripts/model-truth-census.mjs full rebuilds.",
+      "proposedSkin": {
+        "adopted": true,
+        "capped": false,
+        "cellWu": 2,
+        "gapWu": 0,
+        "mouthBearingDeg": null,
+        "primitiveCount": 1,
+        "primitives": [
+          {
+            "ax": -0.45,
+            "az": 0,
+            "bx": 0.45,
+            "bz": 0,
+            "id": "arm-0",
+            "kind": "capsule",
+            "r": 0.16
+          }
+        ]
+      },
+      "reasons": [],
+      "shell": {
+        "boundaryEdges": 0,
+        "inwardFaceFraction": 0,
+        "silhouetteRadius": 5.94,
+        "sliceY": 0
+      },
+      "solid": true,
+      "status": "green",
+      "url": null
+    },
+    {
+      "bounds": {
+        "center": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          9.5,
+          9.5,
+          2.5
+        ],
+        "min": [
+          -9.5,
+          0,
+          -2.5
+        ],
+        "size": [
+          19,
+          9.5,
+          5
+        ]
+      },
+      "collider": {
+        "coverageWu": 0,
+        "gapWu": 0,
+        "id": "skin:place_hab_stair_gantry",
+        "kind": "proxy",
+        "outline": [
+          9.36,
+          6.78,
+          4.26,
+          3.26,
+          2.8,
+          2.62,
+          2.62,
+          2.8,
+          3.26,
+          4.26,
+          6.78,
+          10.76,
+          10.76,
+          6.78,
+          4.26,
+          3.26,
+          2.8,
+          2.62,
+          2.62,
+          2.8,
+          3.26,
+          4.26,
+          6.78,
+          9.36
+        ],
+        "overTolerance": false,
+        "stickWu": 0,
+        "throatSealed": false,
+        "toleranceWu": 2,
+        "worstSize": null
+      },
+      "family": "place",
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": "skin:place_hab_stair_gantry",
+        "colliderKind": "proxy",
+        "dockRadius": null,
+        "entityRadius": 10,
+        "proportions": null,
+        "sizes": null
+      },
+      "id": "place_hab_stair_gantry",
+      "note": "Procedural habitation part (fh2-u-habitation-kit fix round): authored footprint skin in REF-normalised capsule/circle primitives; no GLB is measured. Preserved verbatim by scripts/model-truth-census.mjs full rebuilds.",
+      "proposedSkin": {
+        "adopted": true,
+        "capped": false,
+        "cellWu": 2,
+        "gapWu": 0,
+        "mouthBearingDeg": null,
+        "primitiveCount": 1,
+        "primitives": [
+          {
+            "ax": -0.7,
+            "az": 0,
+            "bx": 0.85,
+            "bz": 0,
+            "id": "arm-0",
+            "kind": "capsule",
+            "r": 0.26
+          }
+        ]
+      },
+      "reasons": [],
+      "shell": {
+        "boundaryEdges": 0,
+        "inwardFaceFraction": 0,
+        "silhouetteRadius": 10.76,
+        "sliceY": 0
+      },
+      "solid": true,
+      "status": "green",
+      "url": null
+    },
+    {
+      "bounds": {
+        "center": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          9.75,
+          10,
+          3
+        ],
+        "min": [
+          -9.75,
+          0,
+          -3
+        ],
+        "size": [
+          19.5,
+          10,
+          6
+        ]
+      },
+      "collider": {
+        "coverageWu": 0,
+        "gapWu": 0,
+        "id": "skin:place_hab_window_strip",
+        "kind": "proxy",
+        "outline": [
+          10.32,
+          5.74,
+          3.6,
+          2.76,
+          2.38,
+          2.2,
+          2.2,
+          2.38,
+          2.76,
+          3.6,
+          5.74,
+          10.32,
+          10.32,
+          5.74,
+          3.6,
+          2.76,
+          2.38,
+          2.2,
+          2.2,
+          2.38,
+          2.76,
+          3.6,
+          5.74,
+          10.32
+        ],
+        "overTolerance": false,
+        "stickWu": 0,
+        "throatSealed": false,
+        "toleranceWu": 2,
+        "worstSize": null
+      },
+      "family": "place",
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": "skin:place_hab_window_strip",
+        "colliderKind": "proxy",
+        "dockRadius": null,
+        "entityRadius": 10,
+        "proportions": null,
+        "sizes": null
+      },
+      "id": "place_hab_window_strip",
+      "note": "Procedural habitation part (fh2-u-habitation-kit fix round): authored footprint skin in REF-normalised capsule/circle primitives; no GLB is measured. Preserved verbatim by scripts/model-truth-census.mjs full rebuilds.",
+      "proposedSkin": {
+        "adopted": true,
+        "capped": false,
+        "cellWu": 2,
+        "gapWu": 0,
+        "mouthBearingDeg": null,
+        "primitiveCount": 1,
+        "primitives": [
+          {
+            "ax": -0.85,
+            "az": 0,
+            "bx": 0.85,
+            "bz": 0,
+            "id": "arm-0",
+            "kind": "capsule",
+            "r": 0.22
+          }
+        ]
+      },
+      "reasons": [],
+      "shell": {
+        "boundaryEdges": 0,
+        "inwardFaceFraction": 0,
+        "silhouetteRadius": 10.32,
+        "sliceY": 0
+      },
+      "solid": true,
+      "status": "green",
+      "url": null
     },
     {
       "bounds": {
@@ -55922,6 +58811,1074 @@
       "bounds": {
         "center": [
           0,
+          5.615,
+          0.5
+        ],
+        "max": [
+          11.5,
+          11.23,
+          3.5
+        ],
+        "min": [
+          -11.5,
+          0,
+          -2.5
+        ],
+        "size": [
+          23,
+          11.23,
+          6
+        ]
+      },
+      "collider": {
+        "coverageWu": 0,
+        "gapWu": 0,
+        "id": "skin:place_rockint_baffle_wall",
+        "kind": "proxy",
+        "outline": [
+          11.599233,
+          2.156348,
+          1.355537,
+          1.04014,
+          0.893189,
+          0.832319,
+          0.832319,
+          0.893189,
+          1.04014,
+          1.355537,
+          2.156348,
+          11.599233,
+          11.599233,
+          9.145941,
+          2.10263,
+          1.613405,
+          1.35299,
+          1.260786,
+          1.260786,
+          1.35299,
+          1.613405,
+          2.10263,
+          9.145941,
+          11.599233
+        ],
+        "overTolerance": false,
+        "stickWu": 0,
+        "throatSealed": false,
+        "toleranceWu": 2,
+        "worstSize": null
+      },
+      "family": "place",
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": "skin:place_rockint_baffle_wall",
+        "colliderKind": "proxy",
+        "dockRadius": null,
+        "entityRadius": 10,
+        "proportions": null,
+        "sizes": null
+      },
+      "id": "place_rockint_baffle_wall",
+      "note": "Procedural rock interior. Projected triangle edges at bin centres, with the full vertex radius for camera clearance.",
+      "proposedSkin": {
+        "adopted": true,
+        "capped": false,
+        "cellWu": 2,
+        "gapWu": 0,
+        "mouthBearingDeg": null,
+        "primitiveCount": 3,
+        "primitives": [
+          {
+            "angleDeg": 0,
+            "hx": 0.17,
+            "hz": 0.3,
+            "id": "arm-0",
+            "kind": "obb",
+            "x": -0.98,
+            "z": 0.05
+          },
+          {
+            "angleDeg": 0,
+            "hx": 0.17,
+            "hz": 0.3,
+            "id": "arm-1",
+            "kind": "obb",
+            "x": 0.98,
+            "z": 0.05
+          },
+          {
+            "angleDeg": 0,
+            "hx": 0.98,
+            "hz": 0.1055,
+            "id": "arm-2",
+            "kind": "obb",
+            "x": 0,
+            "z": 0.0225
+          }
+        ]
+      },
+      "reasons": [],
+      "shell": {
+        "silhouetteRadius": 12.020815,
+        "sliceY": 0
+      },
+      "solid": true,
+      "status": "green",
+      "url": null
+    },
+    {
+      "bounds": {
+        "center": [
+          0,
+          6.175,
+          0.2
+        ],
+        "max": [
+          11,
+          12.4,
+          5
+        ],
+        "min": [
+          -11,
+          -0.05,
+          -4.6
+        ],
+        "size": [
+          22,
+          12.45,
+          9.6
+        ]
+      },
+      "collider": {
+        "coverageWu": 1.323496,
+        "gapWu": 1.323496,
+        "id": "skin:place_rockint_bay_frame",
+        "kind": "proxy",
+        "outline": [
+          11.094919,
+          11.581597,
+          7.556326,
+          5.420031,
+          4.654286,
+          4.337105,
+          4.337105,
+          4.654286,
+          5.420031,
+          7.556326,
+          11.581597,
+          11.094919,
+          11.094919,
+          11.581597,
+          7.556326,
+          5.735149,
+          4.924885,
+          4.589262,
+          4.589262,
+          4.924885,
+          5.735149,
+          7.556326,
+          11.581597,
+          11.094919
+        ],
+        "overTolerance": false,
+        "stickWu": 1.135597,
+        "throatSealed": false,
+        "toleranceWu": 2,
+        "worstSize": null
+      },
+      "family": "place",
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": "skin:place_rockint_bay_frame",
+        "colliderKind": "proxy",
+        "dockRadius": null,
+        "entityRadius": 10,
+        "proportions": null,
+        "sizes": null
+      },
+      "id": "place_rockint_bay_frame",
+      "note": "Procedural rock interior. Projected triangle edges at bin centres, with the full vertex radius for camera clearance.",
+      "proposedSkin": {
+        "adopted": true,
+        "capped": false,
+        "cellWu": 2,
+        "gapWu": 1.323496,
+        "mouthBearingDeg": null,
+        "primitiveCount": 3,
+        "primitives": [
+          {
+            "ax": -0.78,
+            "az": -0.4,
+            "bx": -0.78,
+            "bz": 0.4,
+            "id": "arm-0",
+            "kind": "capsule",
+            "r": 0.26
+          },
+          {
+            "ax": 0.78,
+            "az": -0.4,
+            "bx": 0.78,
+            "bz": 0.4,
+            "id": "arm-1",
+            "kind": "capsule",
+            "r": 0.26
+          },
+          {
+            "ax": -0.8,
+            "az": 0,
+            "bx": 0.8,
+            "bz": 0,
+            "id": "arm-2",
+            "kind": "capsule",
+            "r": 0.35
+          }
+        ]
+      },
+      "reasons": [],
+      "shell": {
+        "silhouetteRadius": 11.810588,
+        "sliceY": 0
+      },
+      "solid": true,
+      "status": "green",
+      "url": null
+    },
+    {
+      "bounds": {
+        "center": [
+          0,
+          5.25,
+          0.025
+        ],
+        "max": [
+          13,
+          10.55,
+          2.35
+        ],
+        "min": [
+          -13,
+          -0.05,
+          -2.3
+        ],
+        "size": [
+          25.999999,
+          10.6,
+          4.65
+        ]
+      },
+      "collider": {
+        "coverageWu": 0,
+        "gapWu": 0,
+        "id": "skin:place_rockint_conduit_run",
+        "kind": "proxy",
+        "outline": [
+          13.112176,
+          6.01019,
+          3.778163,
+          2.899087,
+          2.489502,
+          2.319847,
+          2.319847,
+          2.489502,
+          2.899087,
+          3.778163,
+          6.01019,
+          13.112176,
+          13.112176,
+          6.140846,
+          3.778163,
+          2.899087,
+          2.489502,
+          2.319847,
+          2.319847,
+          2.489502,
+          2.899087,
+          3.778163,
+          6.01019,
+          13.112176
+        ],
+        "overTolerance": false,
+        "stickWu": 0,
+        "throatSealed": false,
+        "toleranceWu": 2,
+        "worstSize": null
+      },
+      "family": "place",
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": "skin:place_rockint_conduit_run",
+        "colliderKind": "proxy",
+        "dockRadius": null,
+        "entityRadius": 10,
+        "proportions": null,
+        "sizes": null
+      },
+      "id": "place_rockint_conduit_run",
+      "note": "Procedural rock interior. Projected triangle edges at bin centres, with the full vertex radius for camera clearance.",
+      "proposedSkin": {
+        "adopted": true,
+        "capped": false,
+        "cellWu": 2,
+        "gapWu": 0,
+        "mouthBearingDeg": null,
+        "primitiveCount": 1,
+        "primitives": [
+          {
+            "ax": -1.2,
+            "az": 0,
+            "bx": 1.2,
+            "bz": 0,
+            "id": "arm-0",
+            "kind": "capsule",
+            "r": 0.25
+          }
+        ]
+      },
+      "reasons": [],
+      "shell": {
+        "silhouetteRadius": 13.201893,
+        "sliceY": 0
+      },
+      "solid": true,
+      "status": "green",
+      "url": null
+    },
+    {
+      "bounds": {
+        "center": [
+          0.2,
+          6.7,
+          0.375
+        ],
+        "max": [
+          9.9,
+          13.4,
+          6.5
+        ],
+        "min": [
+          -9.5,
+          0,
+          -5.75
+        ],
+        "size": [
+          19.4,
+          13.4,
+          12.25
+        ]
+      },
+      "collider": {
+        "coverageWu": 2.304507,
+        "gapWu": 2.304507,
+        "id": "skin:place_rockint_crusher_bay",
+        "kind": "proxy",
+        "outline": [
+          9.581975,
+          10.282726,
+          9.034738,
+          6.932598,
+          5.953157,
+          5.547459,
+          5.547459,
+          5.953157,
+          6.932598,
+          9.034738,
+          10.282726,
+          9.581975,
+          9.581975,
+          10.600604,
+          7.556326,
+          8.193071,
+          7.035549,
+          6.556088,
+          6.556088,
+          7.035549,
+          8.193071,
+          7.103275,
+          9.799222,
+          9.581975
+        ],
+        "overTolerance": false,
+        "stickWu": 1.448013,
+        "throatSealed": false,
+        "toleranceWu": 2,
+        "worstSize": null
+      },
+      "family": "place",
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": "skin:place_rockint_crusher_bay",
+        "colliderKind": "proxy",
+        "dockRadius": null,
+        "entityRadius": 10,
+        "proportions": null,
+        "sizes": null
+      },
+      "id": "place_rockint_crusher_bay",
+      "note": "Procedural rock interior. Projected triangle edges at bin centres, with the full vertex radius for camera clearance.",
+      "proposedSkin": {
+        "adopted": true,
+        "capped": false,
+        "cellWu": 2,
+        "gapWu": 2.304507,
+        "mouthBearingDeg": null,
+        "primitiveCount": 1,
+        "primitives": [
+          {
+            "id": "ball-0",
+            "kind": "circle",
+            "r": 0.85,
+            "x": 0,
+            "z": -0.05
+          }
+        ]
+      },
+      "reasons": [],
+      "shell": {
+        "silhouetteRadius": 11.104616,
+        "sliceY": 0
+      },
+      "solid": true,
+      "status": "green",
+      "url": null
+    },
+    {
+      "bounds": {
+        "center": [
+          0.725,
+          6.2,
+          -0.7
+        ],
+        "max": [
+          12.65,
+          12.45,
+          4.1
+        ],
+        "min": [
+          -11.2,
+          -0.05,
+          -5.5
+        ],
+        "size": [
+          23.85,
+          12.5,
+          9.6
+        ]
+      },
+      "collider": {
+        "coverageWu": 0.985608,
+        "gapWu": 1.557024,
+        "id": "skin:place_rockint_cut_face",
+        "kind": "proxy",
+        "outline": [
+          11.296644,
+          12.122793,
+          9.034738,
+          6.932598,
+          5.953157,
+          5.547459,
+          5.547459,
+          5.953157,
+          6.932598,
+          9.034738,
+          12.122793,
+          11.296644,
+          12.641141,
+          9.200334,
+          6.734986,
+          5.167937,
+          4.437808,
+          4.135379,
+          4.135379,
+          4.437808,
+          5.167937,
+          6.734986,
+          9.200334,
+          9.959687
+        ],
+        "overTolerance": false,
+        "stickWu": 1.557024,
+        "throatSealed": false,
+        "toleranceWu": 2,
+        "worstSize": null
+      },
+      "family": "place",
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": "skin:place_rockint_cut_face",
+        "colliderKind": "proxy",
+        "dockRadius": null,
+        "entityRadius": 10,
+        "proportions": null,
+        "sizes": null
+      },
+      "id": "place_rockint_cut_face",
+      "note": "Procedural rock interior. Projected triangle edges at bin centres, with the full vertex radius for camera clearance.",
+      "proposedSkin": {
+        "adopted": true,
+        "capped": false,
+        "cellWu": 2,
+        "gapWu": 1.557024,
+        "mouthBearingDeg": null,
+        "primitiveCount": 1,
+        "primitives": [
+          {
+            "ax": -1,
+            "az": -0.07,
+            "bx": 1,
+            "bz": -0.07,
+            "id": "arm-0",
+            "kind": "capsule",
+            "r": 0.42
+          }
+        ]
+      },
+      "reasons": [],
+      "shell": {
+        "silhouetteRadius": 12.757155,
+        "sliceY": 0
+      },
+      "solid": true,
+      "status": "green",
+      "url": null
+    },
+    {
+      "bounds": {
+        "center": [
+          0,
+          5.79,
+          0
+        ],
+        "max": [
+          12,
+          11.63,
+          1.5
+        ],
+        "min": [
+          -12,
+          -0.05,
+          -1.5
+        ],
+        "size": [
+          24,
+          11.68,
+          3
+        ]
+      },
+      "collider": {
+        "coverageWu": 0,
+        "gapWu": 0,
+        "id": "skin:place_rockint_lamp_row",
+        "kind": "proxy",
+        "outline": [
+          11.491946,
+          1.567876,
+          1.071402,
+          1.071402,
+          0.920033,
+          0.857335,
+          0.857335,
+          0.920033,
+          1.071402,
+          1.071402,
+          1.567876,
+          11.491946,
+          11.491946,
+          2.273024,
+          1.445558,
+          1.071402,
+          0.920033,
+          0.857335,
+          0.857335,
+          0.920033,
+          1.071402,
+          1.445558,
+          2.273024,
+          11.491946
+        ],
+        "overTolerance": false,
+        "stickWu": 0,
+        "throatSealed": false,
+        "toleranceWu": 2,
+        "worstSize": null
+      },
+      "family": "place",
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": "skin:place_rockint_lamp_row",
+        "colliderKind": "proxy",
+        "dockRadius": null,
+        "entityRadius": 10,
+        "proportions": null,
+        "sizes": null
+      },
+      "id": "place_rockint_lamp_row",
+      "note": "Procedural rock interior. Projected triangle edges at bin centres, with the full vertex radius for camera clearance.",
+      "proposedSkin": {
+        "adopted": true,
+        "capped": false,
+        "cellWu": 2,
+        "gapWu": 0,
+        "mouthBearingDeg": null,
+        "primitiveCount": 3,
+        "primitives": [
+          {
+            "angleDeg": 0,
+            "hx": 0.15,
+            "hz": 0.15,
+            "id": "arm-0",
+            "kind": "obb",
+            "x": -1.05,
+            "z": 0
+          },
+          {
+            "angleDeg": 0,
+            "hx": 0.15,
+            "hz": 0.15,
+            "id": "arm-1",
+            "kind": "obb",
+            "x": 1.05,
+            "z": 0
+          },
+          {
+            "angleDeg": 0,
+            "hx": 1.05,
+            "hz": 0.0865,
+            "id": "arm-2",
+            "kind": "obb",
+            "x": 0,
+            "z": 0.0015
+          }
+        ]
+      },
+      "reasons": [],
+      "shell": {
+        "silhouetteRadius": 12.093387,
+        "sliceY": 0
+      },
+      "solid": true,
+      "status": "green",
+      "url": null
+    },
+    {
+      "bounds": {
+        "center": [
+          0,
+          1.5,
+          0.04
+        ],
+        "max": [
+          13.6,
+          3,
+          3.68
+        ],
+        "min": [
+          -13.6,
+          0,
+          -3.6
+        ],
+        "size": [
+          27.2,
+          3,
+          7.28
+        ]
+      },
+      "collider": {
+        "coverageWu": 1.776925,
+        "gapWu": 1.776925,
+        "id": "skin:place_rockint_rail_run",
+        "kind": "proxy",
+        "outline": [
+          13.717354,
+          9.407253,
+          4.928039,
+          4.537701,
+          3.247177,
+          3.631064,
+          3.631064,
+          3.247177,
+          4.537701,
+          4.928039,
+          9.407253,
+          13.717354,
+          13.717354,
+          9.616303,
+          4.928039,
+          4.638538,
+          3.247177,
+          3.711755,
+          3.711755,
+          3.247177,
+          4.638538,
+          4.928039,
+          9.616303,
+          13.717354
+        ],
+        "overTolerance": false,
+        "stickWu": 0,
+        "throatSealed": false,
+        "toleranceWu": 2,
+        "worstSize": null
+      },
+      "family": "place",
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": "skin:place_rockint_rail_run",
+        "colliderKind": "proxy",
+        "dockRadius": null,
+        "entityRadius": 10,
+        "proportions": null,
+        "sizes": null
+      },
+      "id": "place_rockint_rail_run",
+      "note": "Procedural rock interior. Projected triangle edges at bin centres, with the full vertex radius for camera clearance.",
+      "proposedSkin": {
+        "adopted": true,
+        "capped": false,
+        "cellWu": 2,
+        "gapWu": 1.776925,
+        "mouthBearingDeg": null,
+        "primitiveCount": 1,
+        "primitives": [
+          {
+            "ax": -1.25,
+            "az": 0,
+            "bx": 1.25,
+            "bz": 0,
+            "id": "arm-0",
+            "kind": "capsule",
+            "r": 0.3
+          }
+        ]
+      },
+      "reasons": [],
+      "shell": {
+        "silhouetteRadius": 13.926952,
+        "sliceY": 0
+      },
+      "solid": true,
+      "status": "green",
+      "url": null
+    },
+    {
+      "bounds": {
+        "center": [
+          -1.475,
+          5.8,
+          0.19
+        ],
+        "max": [
+          9.25,
+          11.65,
+          4.28
+        ],
+        "min": [
+          -12.2,
+          -0.05,
+          -3.9
+        ],
+        "size": [
+          21.45,
+          11.7,
+          8.18
+        ]
+      },
+      "collider": {
+        "coverageWu": 0.45995,
+        "gapWu": 0.940518,
+        "id": "skin:place_rockint_scaffold_deck",
+        "kind": "proxy",
+        "outline": [
+          9.329818,
+          10.012128,
+          6.406451,
+          4.915842,
+          4.22133,
+          3.933653,
+          3.933653,
+          4.22133,
+          4.915842,
+          6.406451,
+          10.012128,
+          9.329818,
+          9.329818,
+          10.012128,
+          7.030669,
+          5.394822,
+          4.22133,
+          4.316932,
+          4.316932,
+          4.22133,
+          5.394822,
+          7.030669,
+          10.012128,
+          12.305273
+        ],
+        "overTolerance": false,
+        "stickWu": 0.940518,
+        "throatSealed": false,
+        "toleranceWu": 2,
+        "worstSize": null
+      },
+      "family": "place",
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": "skin:place_rockint_scaffold_deck",
+        "colliderKind": "proxy",
+        "dockRadius": null,
+        "entityRadius": 10,
+        "proportions": null,
+        "sizes": null
+      },
+      "id": "place_rockint_scaffold_deck",
+      "note": "Procedural rock interior. Projected triangle edges at bin centres, with the full vertex radius for camera clearance.",
+      "proposedSkin": {
+        "adopted": true,
+        "capped": false,
+        "cellWu": 2,
+        "gapWu": 0.940518,
+        "mouthBearingDeg": null,
+        "primitiveCount": 1,
+        "primitives": [
+          {
+            "ax": -0.85,
+            "az": 0,
+            "bx": 0.85,
+            "bz": 0,
+            "id": "arm-0",
+            "kind": "capsule",
+            "r": 0.4
+          }
+        ]
+      },
+      "reasons": [],
+      "shell": {
+        "silhouetteRadius": 12.563439,
+        "sliceY": 0
+      },
+      "solid": true,
+      "status": "green",
+      "url": null
+    },
+    {
+      "bounds": {
+        "center": [
+          0,
+          1.186708,
+          0
+        ],
+        "max": [
+          10.544372,
+          2.8,
+          10.544372
+        ],
+        "min": [
+          -10.544372,
+          -0.426585,
+          -10.544372
+        ],
+        "size": [
+          21.088745,
+          3.226585,
+          21.088745
+        ]
+      },
+      "collider": {
+        "coverageWu": 2.07728,
+        "gapWu": 2.07728,
+        "id": "skin:place_rockint_shaft_collar",
+        "kind": "proxy",
+        "outline": [
+          9.24314,
+          11.07728,
+          9.282067,
+          9.282067,
+          11.07728,
+          9.24314,
+          9.24314,
+          11.07728,
+          9.282067,
+          9.282067,
+          11.07728,
+          9.24314,
+          9.24314,
+          11.07728,
+          9.282067,
+          9.282067,
+          11.07728,
+          9.24314,
+          9.24314,
+          11.07728,
+          9.282067,
+          9.282067,
+          11.07728,
+          9.24314
+        ],
+        "overTolerance": false,
+        "stickWu": 0,
+        "throatSealed": false,
+        "toleranceWu": 2,
+        "worstSize": null
+      },
+      "family": "place",
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": "skin:place_rockint_shaft_collar",
+        "colliderKind": "proxy",
+        "dockRadius": null,
+        "entityRadius": 10,
+        "proportions": null,
+        "sizes": null
+      },
+      "id": "place_rockint_shaft_collar",
+      "note": "Procedural rock interior. Projected triangle edges at bin centres, with the full vertex radius for camera clearance.",
+      "proposedSkin": {
+        "adopted": true,
+        "capped": false,
+        "cellWu": 2,
+        "gapWu": 2.07728,
+        "mouthBearingDeg": null,
+        "primitiveCount": 1,
+        "primitives": [
+          {
+            "id": "ball-0",
+            "kind": "circle",
+            "r": 0.9,
+            "x": 0,
+            "z": 0
+          }
+        ]
+      },
+      "reasons": [],
+      "shell": {
+        "silhouetteRadius": 11.252519,
+        "sliceY": 0
+      },
+      "solid": true,
+      "status": "green",
+      "url": null
+    },
+    {
+      "bounds": {
+        "center": [
+          0,
+          6.915,
+          0
+        ],
+        "max": [
+          11.75,
+          13.83,
+          3.5
+        ],
+        "min": [
+          -11.75,
+          0,
+          -3.5
+        ],
+        "size": [
+          23.5,
+          13.83,
+          7
+        ]
+      },
+      "collider": {
+        "coverageWu": 0.624218,
+        "gapWu": 0.624218,
+        "id": "skin:place_rockint_support_rib",
+        "kind": "proxy",
+        "outline": [
+          11.85139,
+          9.145941,
+          4.106699,
+          3.151181,
+          2.705981,
+          2.521572,
+          2.521572,
+          2.705981,
+          3.151181,
+          4.106699,
+          9.145941,
+          11.85139,
+          11.85139,
+          9.145941,
+          4.730917,
+          3.151181,
+          3.11729,
+          2.521572,
+          2.521572,
+          3.11729,
+          3.151181,
+          4.730917,
+          9.145941,
+          11.85139
+        ],
+        "overTolerance": false,
+        "stickWu": 0,
+        "throatSealed": false,
+        "toleranceWu": 2,
+        "worstSize": null
+      },
+      "family": "place",
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": "skin:place_rockint_support_rib",
+        "colliderKind": "proxy",
+        "dockRadius": null,
+        "entityRadius": 10,
+        "proportions": null,
+        "sizes": null
+      },
+      "id": "place_rockint_support_rib",
+      "note": "Procedural rock interior. Projected triangle edges at bin centres, with the full vertex radius for camera clearance.",
+      "proposedSkin": {
+        "adopted": true,
+        "capped": false,
+        "cellWu": 2,
+        "gapWu": 0.624218,
+        "mouthBearingDeg": null,
+        "primitiveCount": 3,
+        "primitives": [
+          {
+            "angleDeg": 0,
+            "hx": 0.225,
+            "hz": 0.35,
+            "id": "arm-0",
+            "kind": "obb",
+            "x": -0.95,
+            "z": 0
+          },
+          {
+            "angleDeg": 0,
+            "hx": 0.225,
+            "hz": 0.35,
+            "id": "arm-1",
+            "kind": "obb",
+            "x": 0.95,
+            "z": 0
+          },
+          {
+            "angleDeg": 0,
+            "hx": 0.95,
+            "hz": 0.25,
+            "id": "arm-2",
+            "kind": "obb",
+            "x": 0,
+            "z": 0
+          }
+        ]
+      },
+      "reasons": [],
+      "shell": {
+        "silhouetteRadius": 12.2602,
+        "sliceY": 0
+      },
+      "solid": true,
+      "status": "green",
+      "url": null
+    },
+    {
+      "bounds": {
+        "center": [
+          0,
           3.737549,
           0
         ],
@@ -60105,6 +64062,188 @@
         6.119987,
         4.850061,
         4.319924
+      ]
+    },
+    {
+      "bounds": {
+        "center": [
+          44.97229,
+          -78.18705,
+          0
+        ],
+        "max": [
+          310.94458,
+          65.014443,
+          221.003672
+        ],
+        "min": [
+          -221,
+          -221.388543,
+          -221.003672
+        ],
+        "size": [
+          531.94458,
+          286.402986,
+          442.007344
+        ]
+      },
+      "bytes": 189740,
+      "collider": {
+        "coverageWu": 342.483209,
+        "gapWu": 342.483209,
+        "id": null,
+        "kind": "none",
+        "outline": [
+          221.005571,
+          228.792994,
+          221.025223,
+          221.009823,
+          228.798128,
+          221.009806,
+          221.009707,
+          228.794595,
+          221.018954,
+          342.483209,
+          320.064712,
+          286.056808,
+          285.9139,
+          321.302833,
+          342.456853,
+          221.018954,
+          228.794595,
+          221.009707,
+          221.009806,
+          228.798128,
+          221.009823,
+          221.025223,
+          228.792994,
+          221.005571
+        ],
+        "overTolerance": true,
+        "stickWu": 0,
+        "throatSealed": false,
+        "toleranceWu": 41.097985,
+        "worstSize": null
+      },
+      "drawOffset": [
+        0,
+        0,
+        0
+      ],
+      "drawScale": 1,
+      "family": "place",
+      "forwardAxis": "+X",
+      "frozenMesh": false,
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": null,
+        "colliderKind": "none",
+        "dockRadius": null,
+        "entityRadius": 220,
+        "proportions": null,
+        "sizes": null
+      },
+      "id": "place_vesta_furnace_crown",
+      "lod": {
+        "lod0": true,
+        "lod1": false,
+        "lod2": false,
+        "outlineDeltaWu": {},
+        "overTolerance": false,
+        "toleranceWu": 27.398657
+      },
+      "materials": [
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": true,
+          "name": "Material_Crust",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": true,
+          "name": "Material_Hull",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": true,
+          "name": "Material_Mechanical",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": true,
+          "name": "Material_Mouth",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": true,
+          "name": "Material_Rim",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": true,
+          "name": "Material_Slag",
+          "role": "opaqueHull"
+        }
+      ],
+      "measuredProportions": null,
+      "meshHash": null,
+      "meshes": 1,
+      "nodes": 3,
+      "note": "Scan beacon at the ring origin. The pour owns its separate hazard.",
+      "opening": null,
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "proposedSkin": null,
+      "reasons": [
+        "no-embedded-png"
+      ],
+      "shell": {
+        "boundaryEdges": 938,
+        "inwardFaceFraction": 0.51675,
+        "silhouetteRadius": 342.483209,
+        "sliceY": 0
+      },
+      "sockets": [
+        {
+          "name": "SOCKET_Structure_Core",
+          "position": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "solid": false,
+      "source": "glb",
+      "status": "red",
+      "tasteBudget": "no-embedded-png",
+      "triangles": 14792,
+      "unmeasuredHitVolumes": [],
+      "url": "assets/ships/release/parts/places/place_vesta_furnace_crown.glb",
+      "worldSize": [
+        531.94458,
+        286.402986,
+        442.007344
       ]
     },
     {
@@ -78926,2312 +83065,6 @@
       "bounds": {
         "center": [
           0,
-          0,
-          0
-        ],
-        "max": [
-          9.25,
-          9.9,
-          3.5
-        ],
-        "min": [
-          -9.25,
-          0,
-          -3.5
-        ],
-        "size": [
-          18.5,
-          9.9,
-          7
-        ]
-      },
-      "collider": {
-        "coverageWu": 0,
-        "gapWu": 0,
-        "id": "skin:place_hab_bunk_row",
-        "kind": "proxy",
-        "outline": [
-          9.92,
-          10.4,
-          7.72,
-          5.92,
-          5.08,
-          4.74,
-          4.74,
-          5.08,
-          5.92,
-          7.72,
-          10.4,
-          9.92,
-          9.06,
-          7.8,
-          4.92,
-          3.78,
-          3.24,
-          3.02,
-          3.02,
-          3.24,
-          3.78,
-          4.92,
-          7.8,
-          9.06
-        ],
-        "overTolerance": false,
-        "stickWu": 0,
-        "throatSealed": false,
-        "toleranceWu": 2,
-        "worstSize": null
-      },
-      "family": "place",
-      "gameplay": {
-        "ballFactor": null,
-        "colliderId": "skin:place_hab_bunk_row",
-        "colliderKind": "proxy",
-        "dockRadius": null,
-        "entityRadius": 10,
-        "proportions": null,
-        "sizes": null
-      },
-      "id": "place_hab_bunk_row",
-      "note": "Procedural habitation part (fh2-u-habitation-kit fix round): authored footprint skin in REF-normalised capsule/circle primitives; no GLB is measured. Preserved verbatim by scripts/model-truth-census.mjs full rebuilds.",
-      "proposedSkin": {
-        "adopted": true,
-        "capped": false,
-        "cellWu": 2,
-        "gapWu": 0,
-        "mouthBearingDeg": null,
-        "primitiveCount": 2,
-        "primitives": [
-          {
-            "ax": -0.8,
-            "az": -0.25,
-            "bx": 0.8,
-            "bz": -0.25,
-            "id": "arm-0",
-            "kind": "capsule",
-            "r": 0.22
-          },
-          {
-            "ax": -0.7,
-            "az": 0.1,
-            "bx": 0.7,
-            "bz": 0.1,
-            "id": "arm-1",
-            "kind": "capsule",
-            "r": 0.2
-          }
-        ]
-      },
-      "reasons": [],
-      "shell": {
-        "boundaryEdges": 0,
-        "inwardFaceFraction": 0,
-        "silhouetteRadius": 10.4,
-        "sliceY": 0
-      },
-      "solid": true,
-      "status": "green",
-      "url": null
-    },
-    {
-      "bounds": {
-        "center": [
-          0,
-          0,
-          0
-        ],
-        "max": [
-          6.2,
-          9.2,
-          4.3
-        ],
-        "min": [
-          -6.2,
-          0,
-          -4.3
-        ],
-        "size": [
-          12.4,
-          9.2,
-          8.6
-        ]
-      },
-      "collider": {
-        "coverageWu": 0,
-        "gapWu": 0,
-        "id": "skin:place_hab_cargo_cage",
-        "kind": "proxy",
-        "outline": [
-          9.58,
-          8.7,
-          6.88,
-          5.28,
-          4.54,
-          4.22,
-          4.22,
-          4.54,
-          5.28,
-          6.88,
-          8.7,
-          9.58,
-          9.58,
-          8.7,
-          6.88,
-          5.28,
-          4.54,
-          4.22,
-          4.22,
-          4.54,
-          5.28,
-          6.88,
-          8.7,
-          9.58
-        ],
-        "overTolerance": false,
-        "stickWu": 0,
-        "throatSealed": false,
-        "toleranceWu": 2,
-        "worstSize": null
-      },
-      "family": "place",
-      "gameplay": {
-        "ballFactor": null,
-        "colliderId": "skin:place_hab_cargo_cage",
-        "colliderKind": "proxy",
-        "dockRadius": null,
-        "entityRadius": 10,
-        "proportions": null,
-        "sizes": null
-      },
-      "id": "place_hab_cargo_cage",
-      "note": "Procedural habitation part (fh2-u-habitation-kit fix round): authored footprint skin in REF-normalised capsule/circle primitives; no GLB is measured. Preserved verbatim by scripts/model-truth-census.mjs full rebuilds.",
-      "proposedSkin": {
-        "adopted": true,
-        "capped": false,
-        "cellWu": 2,
-        "gapWu": 0,
-        "mouthBearingDeg": null,
-        "primitiveCount": 1,
-        "primitives": [
-          {
-            "ax": -0.55,
-            "az": 0,
-            "bx": 0.55,
-            "bz": 0,
-            "id": "arm-0",
-            "kind": "capsule",
-            "r": 0.42
-          }
-        ]
-      },
-      "reasons": [],
-      "shell": {
-        "boundaryEdges": 0,
-        "inwardFaceFraction": 0,
-        "silhouetteRadius": 9.58,
-        "sliceY": 0
-      },
-      "solid": true,
-      "status": "green",
-      "url": null
-    },
-    {
-      "bounds": {
-        "center": [
-          0,
-          0,
-          0
-        ],
-        "max": [
-          8.5,
-          9.5,
-          1.5
-        ],
-        "min": [
-          -8.5,
-          0,
-          -1.5
-        ],
-        "size": [
-          17,
-          9.5,
-          3
-        ]
-      },
-      "collider": {
-        "coverageWu": 0,
-        "gapWu": 0,
-        "id": "skin:place_hab_drying_line",
-        "kind": "proxy",
-        "outline": [
-          8.52,
-          3.12,
-          1.96,
-          1.5,
-          1.28,
-          1.2,
-          1.2,
-          1.28,
-          1.5,
-          1.96,
-          3.12,
-          8.52,
-          8.52,
-          3.12,
-          1.96,
-          1.5,
-          1.28,
-          1.2,
-          1.2,
-          1.28,
-          1.5,
-          1.96,
-          3.12,
-          8.52
-        ],
-        "overTolerance": false,
-        "stickWu": 0,
-        "throatSealed": false,
-        "toleranceWu": 2,
-        "worstSize": null
-      },
-      "family": "place",
-      "gameplay": {
-        "ballFactor": null,
-        "colliderId": "skin:place_hab_drying_line",
-        "colliderKind": "proxy",
-        "dockRadius": null,
-        "entityRadius": 10,
-        "proportions": null,
-        "sizes": null
-      },
-      "id": "place_hab_drying_line",
-      "note": "Procedural habitation part (fh2-u-habitation-kit fix round): authored footprint skin in REF-normalised capsule/circle primitives; no GLB is measured. Preserved verbatim by scripts/model-truth-census.mjs full rebuilds.",
-      "proposedSkin": {
-        "adopted": true,
-        "capped": false,
-        "cellWu": 2,
-        "gapWu": 0,
-        "mouthBearingDeg": null,
-        "primitiveCount": 1,
-        "primitives": [
-          {
-            "ax": -0.8,
-            "az": 0,
-            "bx": 0.8,
-            "bz": 0,
-            "id": "arm-0",
-            "kind": "capsule",
-            "r": 0.12
-          }
-        ]
-      },
-      "reasons": [],
-      "shell": {
-        "boundaryEdges": 0,
-        "inwardFaceFraction": 0,
-        "silhouetteRadius": 8.52,
-        "sliceY": 0
-      },
-      "solid": true,
-      "status": "green",
-      "url": null
-    },
-    {
-      "bounds": {
-        "center": [
-          0,
-          0,
-          0
-        ],
-        "max": [
-          8.5,
-          11,
-          2.5
-        ],
-        "min": [
-          -8.5,
-          0,
-          -2.5
-        ],
-        "size": [
-          17,
-          11,
-          5
-        ]
-      },
-      "collider": {
-        "coverageWu": 0,
-        "gapWu": 0,
-        "id": "skin:place_hab_gantry",
-        "kind": "proxy",
-        "outline": [
-          8.14,
-          7.96,
-          5.08,
-          3.9,
-          3.34,
-          3.12,
-          3.12,
-          3.34,
-          3.9,
-          5.08,
-          7.96,
-          8.14,
-          8.14,
-          7.96,
-          5.08,
-          3.9,
-          3.34,
-          3.12,
-          3.12,
-          3.34,
-          3.9,
-          5.08,
-          7.96,
-          8.14
-        ],
-        "overTolerance": false,
-        "stickWu": 0,
-        "throatSealed": false,
-        "toleranceWu": 2,
-        "worstSize": null
-      },
-      "family": "place",
-      "gameplay": {
-        "ballFactor": null,
-        "colliderId": "skin:place_hab_gantry",
-        "colliderKind": "proxy",
-        "dockRadius": null,
-        "entityRadius": 10,
-        "proportions": null,
-        "sizes": null
-      },
-      "id": "place_hab_gantry",
-      "note": "Procedural habitation part (fh2-u-habitation-kit fix round): authored footprint skin in REF-normalised capsule/circle primitives; no GLB is measured. Preserved verbatim by scripts/model-truth-census.mjs full rebuilds.",
-      "proposedSkin": {
-        "adopted": true,
-        "capped": false,
-        "cellWu": 2,
-        "gapWu": 0,
-        "mouthBearingDeg": null,
-        "primitiveCount": 2,
-        "primitives": [
-          {
-            "ax": -0.7,
-            "az": -0.18,
-            "bx": 0.7,
-            "bz": -0.18,
-            "id": "arm-0",
-            "kind": "capsule",
-            "r": 0.13
-          },
-          {
-            "ax": -0.7,
-            "az": 0.18,
-            "bx": 0.7,
-            "bz": 0.18,
-            "id": "arm-1",
-            "kind": "capsule",
-            "r": 0.13
-          }
-        ]
-      },
-      "reasons": [],
-      "shell": {
-        "boundaryEdges": 0,
-        "inwardFaceFraction": 0,
-        "silhouetteRadius": 8.14,
-        "sliceY": 0
-      },
-      "solid": true,
-      "status": "green",
-      "url": null
-    },
-    {
-      "bounds": {
-        "center": [
-          0,
-          0,
-          0
-        ],
-        "max": [
-          3.4,
-          8.8,
-          3.4
-        ],
-        "min": [
-          -3.4,
-          0,
-          -3.4
-        ],
-        "size": [
-          6.8,
-          8.8,
-          6.8
-        ]
-      },
-      "collider": {
-        "coverageWu": 0,
-        "gapWu": 0,
-        "id": "skin:place_hab_guard_post",
-        "kind": "proxy",
-        "outline": [
-          4.78,
-          4.78,
-          4.78,
-          4.78,
-          4.78,
-          4.78,
-          4.78,
-          4.78,
-          4.78,
-          4.78,
-          4.78,
-          4.78,
-          4.78,
-          4.78,
-          4.78,
-          4.78,
-          4.78,
-          4.78,
-          4.78,
-          4.78,
-          4.78,
-          4.78,
-          4.78,
-          4.78
-        ],
-        "overTolerance": false,
-        "stickWu": 0,
-        "throatSealed": false,
-        "toleranceWu": 2,
-        "worstSize": null
-      },
-      "family": "place",
-      "gameplay": {
-        "ballFactor": null,
-        "colliderId": "skin:place_hab_guard_post",
-        "colliderKind": "proxy",
-        "dockRadius": null,
-        "entityRadius": 10,
-        "proportions": null,
-        "sizes": null
-      },
-      "id": "place_hab_guard_post",
-      "note": "Procedural habitation part (fh2-u-habitation-kit fix round): authored footprint skin in REF-normalised capsule/circle primitives; no GLB is measured. Preserved verbatim by scripts/model-truth-census.mjs full rebuilds.",
-      "proposedSkin": {
-        "adopted": true,
-        "capped": false,
-        "cellWu": 2,
-        "gapWu": 0,
-        "mouthBearingDeg": null,
-        "primitiveCount": 1,
-        "primitives": [
-          {
-            "id": "ball-0",
-            "kind": "circle",
-            "r": 0.48,
-            "x": 0,
-            "z": 0
-          }
-        ]
-      },
-      "reasons": [],
-      "shell": {
-        "boundaryEdges": 0,
-        "inwardFaceFraction": 0,
-        "silhouetteRadius": 4.78,
-        "sliceY": 0
-      },
-      "solid": true,
-      "status": "green",
-      "url": null
-    },
-    {
-      "bounds": {
-        "center": [
-          0,
-          0,
-          0
-        ],
-        "max": [
-          8,
-          7.4,
-          2.5
-        ],
-        "min": [
-          -8,
-          0,
-          -2.5
-        ],
-        "size": [
-          16,
-          7.4,
-          5
-        ]
-      },
-      "collider": {
-        "coverageWu": 0,
-        "gapWu": 0,
-        "id": "skin:place_hab_hammock_net",
-        "kind": "proxy",
-        "outline": [
-          9.34,
-          6.26,
-          3.94,
-          3.02,
-          2.58,
-          2.42,
-          2.42,
-          2.58,
-          3.02,
-          3.94,
-          6.26,
-          9.34,
-          9.34,
-          6.26,
-          3.94,
-          3.02,
-          2.58,
-          2.42,
-          2.42,
-          2.58,
-          3.02,
-          3.94,
-          6.26,
-          9.34
-        ],
-        "overTolerance": false,
-        "stickWu": 0,
-        "throatSealed": false,
-        "toleranceWu": 2,
-        "worstSize": null
-      },
-      "family": "place",
-      "gameplay": {
-        "ballFactor": null,
-        "colliderId": "skin:place_hab_hammock_net",
-        "colliderKind": "proxy",
-        "dockRadius": null,
-        "entityRadius": 10,
-        "proportions": null,
-        "sizes": null
-      },
-      "id": "place_hab_hammock_net",
-      "note": "Procedural habitation part (fh2-u-habitation-kit fix round): authored footprint skin in REF-normalised capsule/circle primitives; no GLB is measured. Preserved verbatim by scripts/model-truth-census.mjs full rebuilds.",
-      "proposedSkin": {
-        "adopted": true,
-        "capped": false,
-        "cellWu": 2,
-        "gapWu": 0,
-        "mouthBearingDeg": null,
-        "primitiveCount": 1,
-        "primitives": [
-          {
-            "ax": -0.72,
-            "az": 0,
-            "bx": 0.72,
-            "bz": 0,
-            "id": "arm-0",
-            "kind": "capsule",
-            "r": 0.24
-          }
-        ]
-      },
-      "reasons": [],
-      "shell": {
-        "boundaryEdges": 0,
-        "inwardFaceFraction": 0,
-        "silhouetteRadius": 9.34,
-        "sliceY": 0
-      },
-      "solid": true,
-      "status": "green",
-      "url": null
-    },
-    {
-      "bounds": {
-        "center": [
-          0,
-          0,
-          0
-        ],
-        "max": [
-          3.6,
-          9.7,
-          1
-        ],
-        "min": [
-          -3.6,
-          0,
-          -1
-        ],
-        "size": [
-          7.2,
-          9.7,
-          2
-        ]
-      },
-      "collider": {
-        "coverageWu": 0,
-        "gapWu": 0,
-        "id": "skin:place_hab_hatch_door",
-        "kind": "proxy",
-        "outline": [
-          5.12,
-          4.52,
-          3.28,
-          2.52,
-          2.16,
-          2,
-          2,
-          2.16,
-          2.52,
-          3.28,
-          4.52,
-          5.12,
-          5.12,
-          4.52,
-          3.28,
-          2.52,
-          2.16,
-          2,
-          2,
-          2.16,
-          2.52,
-          3.28,
-          4.52,
-          5.12
-        ],
-        "overTolerance": false,
-        "stickWu": 0,
-        "throatSealed": false,
-        "toleranceWu": 2,
-        "worstSize": null
-      },
-      "family": "place",
-      "gameplay": {
-        "ballFactor": null,
-        "colliderId": "skin:place_hab_hatch_door",
-        "colliderKind": "proxy",
-        "dockRadius": null,
-        "entityRadius": 10,
-        "proportions": null,
-        "sizes": null
-      },
-      "id": "place_hab_hatch_door",
-      "note": "Procedural habitation part (fh2-u-habitation-kit fix round): authored footprint skin in REF-normalised capsule/circle primitives; no GLB is measured. Preserved verbatim by scripts/model-truth-census.mjs full rebuilds.",
-      "proposedSkin": {
-        "adopted": true,
-        "capped": false,
-        "cellWu": 2,
-        "gapWu": 0,
-        "mouthBearingDeg": null,
-        "primitiveCount": 1,
-        "primitives": [
-          {
-            "ax": -0.32,
-            "az": 0,
-            "bx": 0.32,
-            "bz": 0,
-            "id": "arm-0",
-            "kind": "capsule",
-            "r": 0.2
-          }
-        ]
-      },
-      "reasons": [],
-      "shell": {
-        "boundaryEdges": 0,
-        "inwardFaceFraction": 0,
-        "silhouetteRadius": 5.12,
-        "sliceY": 0
-      },
-      "solid": true,
-      "status": "green",
-      "url": null
-    },
-    {
-      "bounds": {
-        "center": [
-          0,
-          0,
-          0
-        ],
-        "max": [
-          5.75,
-          10.4,
-          3.1
-        ],
-        "min": [
-          -5.75,
-          0,
-          -3.1
-        ],
-        "size": [
-          11.5,
-          10.4,
-          6.2
-        ]
-      },
-      "collider": {
-        "coverageWu": 0,
-        "gapWu": 0,
-        "id": "skin:place_hab_heater_grille",
-        "kind": "proxy",
-        "outline": [
-          7.52,
-          7.06,
-          5.74,
-          4.4,
-          3.78,
-          3.52,
-          3.52,
-          3.78,
-          4.4,
-          5.74,
-          7.06,
-          7.52,
-          7.18,
-          6.02,
-          4.1,
-          3.14,
-          2.7,
-          2.52,
-          2.52,
-          2.7,
-          3.14,
-          4.1,
-          6.02,
-          7.18
-        ],
-        "overTolerance": false,
-        "stickWu": 0,
-        "throatSealed": false,
-        "toleranceWu": 2,
-        "worstSize": null
-      },
-      "family": "place",
-      "gameplay": {
-        "ballFactor": null,
-        "colliderId": "skin:place_hab_heater_grille",
-        "colliderKind": "proxy",
-        "dockRadius": null,
-        "entityRadius": 10,
-        "proportions": null,
-        "sizes": null
-      },
-      "id": "place_hab_heater_grille",
-      "note": "Procedural habitation part (fh2-u-habitation-kit fix round): authored footprint skin in REF-normalised capsule/circle primitives; no GLB is measured. Preserved verbatim by scripts/model-truth-census.mjs full rebuilds.",
-      "proposedSkin": {
-        "adopted": true,
-        "capped": false,
-        "cellWu": 2,
-        "gapWu": 0,
-        "mouthBearingDeg": null,
-        "primitiveCount": 1,
-        "primitives": [
-          {
-            "ax": -0.45,
-            "az": -0.05,
-            "bx": 0.45,
-            "bz": -0.05,
-            "id": "arm-0",
-            "kind": "capsule",
-            "r": 0.3
-          }
-        ]
-      },
-      "reasons": [],
-      "shell": {
-        "boundaryEdges": 0,
-        "inwardFaceFraction": 0,
-        "silhouetteRadius": 7.52,
-        "sliceY": 0
-      },
-      "solid": true,
-      "status": "green",
-      "url": null
-    },
-    {
-      "bounds": {
-        "center": [
-          0,
-          0,
-          0
-        ],
-        "max": [
-          4.5,
-          13,
-          1.2
-        ],
-        "min": [
-          -4.5,
-          0,
-          -1.2
-        ],
-        "size": [
-          9,
-          13,
-          2.4
-        ]
-      },
-      "collider": {
-        "coverageWu": 0,
-        "gapWu": 0,
-        "id": "skin:place_hab_lamp_mast",
-        "kind": "proxy",
-        "outline": [
-          2.38,
-          2.38,
-          2.38,
-          2.38,
-          2.38,
-          2.38,
-          2.38,
-          2.38,
-          2.38,
-          2.38,
-          2.38,
-          2.38,
-          2.38,
-          2.38,
-          2.38,
-          2.38,
-          2.38,
-          2.38,
-          2.38,
-          2.38,
-          2.38,
-          2.38,
-          2.38,
-          2.38
-        ],
-        "overTolerance": false,
-        "stickWu": 0,
-        "throatSealed": false,
-        "toleranceWu": 2,
-        "worstSize": null
-      },
-      "family": "place",
-      "gameplay": {
-        "ballFactor": null,
-        "colliderId": "skin:place_hab_lamp_mast",
-        "colliderKind": "proxy",
-        "dockRadius": null,
-        "entityRadius": 10,
-        "proportions": null,
-        "sizes": null
-      },
-      "id": "place_hab_lamp_mast",
-      "note": "Procedural habitation part (fh2-u-habitation-kit fix round): authored footprint skin in REF-normalised capsule/circle primitives; no GLB is measured. Preserved verbatim by scripts/model-truth-census.mjs full rebuilds.",
-      "proposedSkin": {
-        "adopted": true,
-        "capped": false,
-        "cellWu": 2,
-        "gapWu": 0,
-        "mouthBearingDeg": null,
-        "primitiveCount": 1,
-        "primitives": [
-          {
-            "id": "ball-0",
-            "kind": "circle",
-            "r": 0.24,
-            "x": 0,
-            "z": 0
-          }
-        ]
-      },
-      "reasons": [],
-      "shell": {
-        "boundaryEdges": 0,
-        "inwardFaceFraction": 0,
-        "silhouetteRadius": 2.38,
-        "sliceY": 0
-      },
-      "solid": true,
-      "status": "green",
-      "url": null
-    },
-    {
-      "bounds": {
-        "center": [
-          0,
-          0,
-          0
-        ],
-        "max": [
-          5,
-          9.5,
-          0.75
-        ],
-        "min": [
-          -5,
-          0,
-          -0.75
-        ],
-        "size": [
-          10,
-          9.5,
-          1.5
-        ]
-      },
-      "collider": {
-        "coverageWu": 0,
-        "gapWu": 0,
-        "id": "skin:place_hab_notice_board",
-        "kind": "proxy",
-        "outline": [
-          5.94,
-          4.18,
-          2.62,
-          2,
-          1.72,
-          1.6,
-          1.6,
-          1.72,
-          2,
-          2.62,
-          4.18,
-          5.94,
-          5.94,
-          4.18,
-          2.62,
-          2,
-          1.72,
-          1.6,
-          1.6,
-          1.72,
-          2,
-          2.62,
-          4.18,
-          5.94
-        ],
-        "overTolerance": false,
-        "stickWu": 0,
-        "throatSealed": false,
-        "toleranceWu": 2,
-        "worstSize": null
-      },
-      "family": "place",
-      "gameplay": {
-        "ballFactor": null,
-        "colliderId": "skin:place_hab_notice_board",
-        "colliderKind": "proxy",
-        "dockRadius": null,
-        "entityRadius": 10,
-        "proportions": null,
-        "sizes": null
-      },
-      "id": "place_hab_notice_board",
-      "note": "Procedural habitation part (fh2-u-habitation-kit fix round): authored footprint skin in REF-normalised capsule/circle primitives; no GLB is measured. Preserved verbatim by scripts/model-truth-census.mjs full rebuilds.",
-      "proposedSkin": {
-        "adopted": true,
-        "capped": false,
-        "cellWu": 2,
-        "gapWu": 0,
-        "mouthBearingDeg": null,
-        "primitiveCount": 1,
-        "primitives": [
-          {
-            "ax": -0.45,
-            "az": 0,
-            "bx": 0.45,
-            "bz": 0,
-            "id": "arm-0",
-            "kind": "capsule",
-            "r": 0.16
-          }
-        ]
-      },
-      "reasons": [],
-      "shell": {
-        "boundaryEdges": 0,
-        "inwardFaceFraction": 0,
-        "silhouetteRadius": 5.94,
-        "sliceY": 0
-      },
-      "solid": true,
-      "status": "green",
-      "url": null
-    },
-    {
-      "bounds": {
-        "center": [
-          0,
-          0,
-          0
-        ],
-        "max": [
-          9.5,
-          9.5,
-          2.5
-        ],
-        "min": [
-          -9.5,
-          0,
-          -2.5
-        ],
-        "size": [
-          19,
-          9.5,
-          5
-        ]
-      },
-      "collider": {
-        "coverageWu": 0,
-        "gapWu": 0,
-        "id": "skin:place_hab_stair_gantry",
-        "kind": "proxy",
-        "outline": [
-          9.36,
-          6.78,
-          4.26,
-          3.26,
-          2.8,
-          2.62,
-          2.62,
-          2.8,
-          3.26,
-          4.26,
-          6.78,
-          10.76,
-          10.76,
-          6.78,
-          4.26,
-          3.26,
-          2.8,
-          2.62,
-          2.62,
-          2.8,
-          3.26,
-          4.26,
-          6.78,
-          9.36
-        ],
-        "overTolerance": false,
-        "stickWu": 0,
-        "throatSealed": false,
-        "toleranceWu": 2,
-        "worstSize": null
-      },
-      "family": "place",
-      "gameplay": {
-        "ballFactor": null,
-        "colliderId": "skin:place_hab_stair_gantry",
-        "colliderKind": "proxy",
-        "dockRadius": null,
-        "entityRadius": 10,
-        "proportions": null,
-        "sizes": null
-      },
-      "id": "place_hab_stair_gantry",
-      "note": "Procedural habitation part (fh2-u-habitation-kit fix round): authored footprint skin in REF-normalised capsule/circle primitives; no GLB is measured. Preserved verbatim by scripts/model-truth-census.mjs full rebuilds.",
-      "proposedSkin": {
-        "adopted": true,
-        "capped": false,
-        "cellWu": 2,
-        "gapWu": 0,
-        "mouthBearingDeg": null,
-        "primitiveCount": 1,
-        "primitives": [
-          {
-            "ax": -0.7,
-            "az": 0,
-            "bx": 0.85,
-            "bz": 0,
-            "id": "arm-0",
-            "kind": "capsule",
-            "r": 0.26
-          }
-        ]
-      },
-      "reasons": [],
-      "shell": {
-        "boundaryEdges": 0,
-        "inwardFaceFraction": 0,
-        "silhouetteRadius": 10.76,
-        "sliceY": 0
-      },
-      "solid": true,
-      "status": "green",
-      "url": null
-    },
-    {
-      "bounds": {
-        "center": [
-          0,
-          0,
-          0
-        ],
-        "max": [
-          9.75,
-          10,
-          3
-        ],
-        "min": [
-          -9.75,
-          0,
-          -3
-        ],
-        "size": [
-          19.5,
-          10,
-          6
-        ]
-      },
-      "collider": {
-        "coverageWu": 0,
-        "gapWu": 0,
-        "id": "skin:place_hab_window_strip",
-        "kind": "proxy",
-        "outline": [
-          10.32,
-          5.74,
-          3.6,
-          2.76,
-          2.38,
-          2.2,
-          2.2,
-          2.38,
-          2.76,
-          3.6,
-          5.74,
-          10.32,
-          10.32,
-          5.74,
-          3.6,
-          2.76,
-          2.38,
-          2.2,
-          2.2,
-          2.38,
-          2.76,
-          3.6,
-          5.74,
-          10.32
-        ],
-        "overTolerance": false,
-        "stickWu": 0,
-        "throatSealed": false,
-        "toleranceWu": 2,
-        "worstSize": null
-      },
-      "family": "place",
-      "gameplay": {
-        "ballFactor": null,
-        "colliderId": "skin:place_hab_window_strip",
-        "colliderKind": "proxy",
-        "dockRadius": null,
-        "entityRadius": 10,
-        "proportions": null,
-        "sizes": null
-      },
-      "id": "place_hab_window_strip",
-      "note": "Procedural habitation part (fh2-u-habitation-kit fix round): authored footprint skin in REF-normalised capsule/circle primitives; no GLB is measured. Preserved verbatim by scripts/model-truth-census.mjs full rebuilds.",
-      "proposedSkin": {
-        "adopted": true,
-        "capped": false,
-        "cellWu": 2,
-        "gapWu": 0,
-        "mouthBearingDeg": null,
-        "primitiveCount": 1,
-        "primitives": [
-          {
-            "ax": -0.85,
-            "az": 0,
-            "bx": 0.85,
-            "bz": 0,
-            "id": "arm-0",
-            "kind": "capsule",
-            "r": 0.22
-          }
-        ]
-      },
-      "reasons": [],
-      "shell": {
-        "boundaryEdges": 0,
-        "inwardFaceFraction": 0,
-        "silhouetteRadius": 10.32,
-        "sliceY": 0
-      },
-      "solid": true,
-      "status": "green",
-      "url": null
-    },
-    {
-      "bounds": {
-        "center": [
-          0,
-          5.615,
-          0.5
-        ],
-        "max": [
-          11.5,
-          11.23,
-          3.5
-        ],
-        "min": [
-          -11.5,
-          0,
-          -2.5
-        ],
-        "size": [
-          23,
-          11.23,
-          6
-        ]
-      },
-      "collider": {
-        "coverageWu": 0,
-        "gapWu": 0,
-        "id": "skin:place_rockint_baffle_wall",
-        "kind": "proxy",
-        "outline": [
-          11.599233,
-          2.156348,
-          1.355537,
-          1.04014,
-          0.893189,
-          0.832319,
-          0.832319,
-          0.893189,
-          1.04014,
-          1.355537,
-          2.156348,
-          11.599233,
-          11.599233,
-          9.145941,
-          2.10263,
-          1.613405,
-          1.35299,
-          1.260786,
-          1.260786,
-          1.35299,
-          1.613405,
-          2.10263,
-          9.145941,
-          11.599233
-        ],
-        "overTolerance": false,
-        "stickWu": 0,
-        "throatSealed": false,
-        "toleranceWu": 2,
-        "worstSize": null
-      },
-      "family": "place",
-      "gameplay": {
-        "ballFactor": null,
-        "colliderId": "skin:place_rockint_baffle_wall",
-        "colliderKind": "proxy",
-        "dockRadius": null,
-        "entityRadius": 10,
-        "proportions": null,
-        "sizes": null
-      },
-      "id": "place_rockint_baffle_wall",
-      "note": "Procedural rock interior. Projected triangle edges at bin centres, with the full vertex radius for camera clearance.",
-      "proposedSkin": {
-        "adopted": true,
-        "capped": false,
-        "cellWu": 2,
-        "gapWu": 0,
-        "mouthBearingDeg": null,
-        "primitiveCount": 3,
-        "primitives": [
-          {
-            "angleDeg": 0,
-            "hx": 0.17,
-            "hz": 0.3,
-            "id": "arm-0",
-            "kind": "obb",
-            "x": -0.98,
-            "z": 0.05
-          },
-          {
-            "angleDeg": 0,
-            "hx": 0.17,
-            "hz": 0.3,
-            "id": "arm-1",
-            "kind": "obb",
-            "x": 0.98,
-            "z": 0.05
-          },
-          {
-            "angleDeg": 0,
-            "hx": 0.98,
-            "hz": 0.1055,
-            "id": "arm-2",
-            "kind": "obb",
-            "x": 0,
-            "z": 0.0225
-          }
-        ]
-      },
-      "reasons": [],
-      "shell": {
-        "silhouetteRadius": 12.020815,
-        "sliceY": 0
-      },
-      "solid": true,
-      "status": "green",
-      "url": null
-    },
-    {
-      "bounds": {
-        "center": [
-          0,
-          6.175,
-          0.2
-        ],
-        "max": [
-          11,
-          12.4,
-          5
-        ],
-        "min": [
-          -11,
-          -0.05,
-          -4.6
-        ],
-        "size": [
-          22,
-          12.45,
-          9.6
-        ]
-      },
-      "collider": {
-        "coverageWu": 1.323496,
-        "gapWu": 1.323496,
-        "id": "skin:place_rockint_bay_frame",
-        "kind": "proxy",
-        "outline": [
-          11.094919,
-          11.581597,
-          7.556326,
-          5.420031,
-          4.654286,
-          4.337105,
-          4.337105,
-          4.654286,
-          5.420031,
-          7.556326,
-          11.581597,
-          11.094919,
-          11.094919,
-          11.581597,
-          7.556326,
-          5.735149,
-          4.924885,
-          4.589262,
-          4.589262,
-          4.924885,
-          5.735149,
-          7.556326,
-          11.581597,
-          11.094919
-        ],
-        "overTolerance": false,
-        "stickWu": 1.135597,
-        "throatSealed": false,
-        "toleranceWu": 2,
-        "worstSize": null
-      },
-      "family": "place",
-      "gameplay": {
-        "ballFactor": null,
-        "colliderId": "skin:place_rockint_bay_frame",
-        "colliderKind": "proxy",
-        "dockRadius": null,
-        "entityRadius": 10,
-        "proportions": null,
-        "sizes": null
-      },
-      "id": "place_rockint_bay_frame",
-      "note": "Procedural rock interior. Projected triangle edges at bin centres, with the full vertex radius for camera clearance.",
-      "proposedSkin": {
-        "adopted": true,
-        "capped": false,
-        "cellWu": 2,
-        "gapWu": 1.323496,
-        "mouthBearingDeg": null,
-        "primitiveCount": 3,
-        "primitives": [
-          {
-            "ax": -0.78,
-            "az": -0.4,
-            "bx": -0.78,
-            "bz": 0.4,
-            "id": "arm-0",
-            "kind": "capsule",
-            "r": 0.26
-          },
-          {
-            "ax": 0.78,
-            "az": -0.4,
-            "bx": 0.78,
-            "bz": 0.4,
-            "id": "arm-1",
-            "kind": "capsule",
-            "r": 0.26
-          },
-          {
-            "ax": -0.8,
-            "az": 0,
-            "bx": 0.8,
-            "bz": 0,
-            "id": "arm-2",
-            "kind": "capsule",
-            "r": 0.35
-          }
-        ]
-      },
-      "reasons": [],
-      "shell": {
-        "silhouetteRadius": 11.810588,
-        "sliceY": 0
-      },
-      "solid": true,
-      "status": "green",
-      "url": null
-    },
-    {
-      "bounds": {
-        "center": [
-          0,
-          5.25,
-          0.025
-        ],
-        "max": [
-          13,
-          10.55,
-          2.35
-        ],
-        "min": [
-          -13,
-          -0.05,
-          -2.3
-        ],
-        "size": [
-          25.999999,
-          10.6,
-          4.65
-        ]
-      },
-      "collider": {
-        "coverageWu": 0,
-        "gapWu": 0,
-        "id": "skin:place_rockint_conduit_run",
-        "kind": "proxy",
-        "outline": [
-          13.112176,
-          6.01019,
-          3.778163,
-          2.899087,
-          2.489502,
-          2.319847,
-          2.319847,
-          2.489502,
-          2.899087,
-          3.778163,
-          6.01019,
-          13.112176,
-          13.112176,
-          6.140846,
-          3.778163,
-          2.899087,
-          2.489502,
-          2.319847,
-          2.319847,
-          2.489502,
-          2.899087,
-          3.778163,
-          6.01019,
-          13.112176
-        ],
-        "overTolerance": false,
-        "stickWu": 0,
-        "throatSealed": false,
-        "toleranceWu": 2,
-        "worstSize": null
-      },
-      "family": "place",
-      "gameplay": {
-        "ballFactor": null,
-        "colliderId": "skin:place_rockint_conduit_run",
-        "colliderKind": "proxy",
-        "dockRadius": null,
-        "entityRadius": 10,
-        "proportions": null,
-        "sizes": null
-      },
-      "id": "place_rockint_conduit_run",
-      "note": "Procedural rock interior. Projected triangle edges at bin centres, with the full vertex radius for camera clearance.",
-      "proposedSkin": {
-        "adopted": true,
-        "capped": false,
-        "cellWu": 2,
-        "gapWu": 0,
-        "mouthBearingDeg": null,
-        "primitiveCount": 1,
-        "primitives": [
-          {
-            "ax": -1.2,
-            "az": 0,
-            "bx": 1.2,
-            "bz": 0,
-            "id": "arm-0",
-            "kind": "capsule",
-            "r": 0.25
-          }
-        ]
-      },
-      "reasons": [],
-      "shell": {
-        "silhouetteRadius": 13.201893,
-        "sliceY": 0
-      },
-      "solid": true,
-      "status": "green",
-      "url": null
-    },
-    {
-      "bounds": {
-        "center": [
-          0.2,
-          6.7,
-          0.375
-        ],
-        "max": [
-          9.9,
-          13.4,
-          6.5
-        ],
-        "min": [
-          -9.5,
-          0,
-          -5.75
-        ],
-        "size": [
-          19.4,
-          13.4,
-          12.25
-        ]
-      },
-      "collider": {
-        "coverageWu": 2.304507,
-        "gapWu": 2.304507,
-        "id": "skin:place_rockint_crusher_bay",
-        "kind": "proxy",
-        "outline": [
-          9.581975,
-          10.282726,
-          9.034738,
-          6.932598,
-          5.953157,
-          5.547459,
-          5.547459,
-          5.953157,
-          6.932598,
-          9.034738,
-          10.282726,
-          9.581975,
-          9.581975,
-          10.600604,
-          7.556326,
-          8.193071,
-          7.035549,
-          6.556088,
-          6.556088,
-          7.035549,
-          8.193071,
-          7.103275,
-          9.799222,
-          9.581975
-        ],
-        "overTolerance": false,
-        "stickWu": 1.448013,
-        "throatSealed": false,
-        "toleranceWu": 2,
-        "worstSize": null
-      },
-      "family": "place",
-      "gameplay": {
-        "ballFactor": null,
-        "colliderId": "skin:place_rockint_crusher_bay",
-        "colliderKind": "proxy",
-        "dockRadius": null,
-        "entityRadius": 10,
-        "proportions": null,
-        "sizes": null
-      },
-      "id": "place_rockint_crusher_bay",
-      "note": "Procedural rock interior. Projected triangle edges at bin centres, with the full vertex radius for camera clearance.",
-      "proposedSkin": {
-        "adopted": true,
-        "capped": false,
-        "cellWu": 2,
-        "gapWu": 2.304507,
-        "mouthBearingDeg": null,
-        "primitiveCount": 1,
-        "primitives": [
-          {
-            "id": "ball-0",
-            "kind": "circle",
-            "r": 0.85,
-            "x": 0,
-            "z": -0.05
-          }
-        ]
-      },
-      "reasons": [],
-      "shell": {
-        "silhouetteRadius": 11.104616,
-        "sliceY": 0
-      },
-      "solid": true,
-      "status": "green",
-      "url": null
-    },
-    {
-      "bounds": {
-        "center": [
-          0.725,
-          6.2,
-          -0.7
-        ],
-        "max": [
-          12.65,
-          12.45,
-          4.1
-        ],
-        "min": [
-          -11.2,
-          -0.05,
-          -5.5
-        ],
-        "size": [
-          23.85,
-          12.5,
-          9.6
-        ]
-      },
-      "collider": {
-        "coverageWu": 0.985608,
-        "gapWu": 1.557024,
-        "id": "skin:place_rockint_cut_face",
-        "kind": "proxy",
-        "outline": [
-          11.296644,
-          12.122793,
-          9.034738,
-          6.932598,
-          5.953157,
-          5.547459,
-          5.547459,
-          5.953157,
-          6.932598,
-          9.034738,
-          12.122793,
-          11.296644,
-          12.641141,
-          9.200334,
-          6.734986,
-          5.167937,
-          4.437808,
-          4.135379,
-          4.135379,
-          4.437808,
-          5.167937,
-          6.734986,
-          9.200334,
-          9.959687
-        ],
-        "overTolerance": false,
-        "stickWu": 1.557024,
-        "throatSealed": false,
-        "toleranceWu": 2,
-        "worstSize": null
-      },
-      "family": "place",
-      "gameplay": {
-        "ballFactor": null,
-        "colliderId": "skin:place_rockint_cut_face",
-        "colliderKind": "proxy",
-        "dockRadius": null,
-        "entityRadius": 10,
-        "proportions": null,
-        "sizes": null
-      },
-      "id": "place_rockint_cut_face",
-      "note": "Procedural rock interior. Projected triangle edges at bin centres, with the full vertex radius for camera clearance.",
-      "proposedSkin": {
-        "adopted": true,
-        "capped": false,
-        "cellWu": 2,
-        "gapWu": 1.557024,
-        "mouthBearingDeg": null,
-        "primitiveCount": 1,
-        "primitives": [
-          {
-            "ax": -1,
-            "az": -0.07,
-            "bx": 1,
-            "bz": -0.07,
-            "id": "arm-0",
-            "kind": "capsule",
-            "r": 0.42
-          }
-        ]
-      },
-      "reasons": [],
-      "shell": {
-        "silhouetteRadius": 12.757155,
-        "sliceY": 0
-      },
-      "solid": true,
-      "status": "green",
-      "url": null
-    },
-    {
-      "bounds": {
-        "center": [
-          0,
-          5.79,
-          0
-        ],
-        "max": [
-          12,
-          11.63,
-          1.5
-        ],
-        "min": [
-          -12,
-          -0.05,
-          -1.5
-        ],
-        "size": [
-          24,
-          11.68,
-          3
-        ]
-      },
-      "collider": {
-        "coverageWu": 0,
-        "gapWu": 0,
-        "id": "skin:place_rockint_lamp_row",
-        "kind": "proxy",
-        "outline": [
-          11.491946,
-          1.567876,
-          1.071402,
-          1.071402,
-          0.920033,
-          0.857335,
-          0.857335,
-          0.920033,
-          1.071402,
-          1.071402,
-          1.567876,
-          11.491946,
-          11.491946,
-          2.273024,
-          1.445558,
-          1.071402,
-          0.920033,
-          0.857335,
-          0.857335,
-          0.920033,
-          1.071402,
-          1.445558,
-          2.273024,
-          11.491946
-        ],
-        "overTolerance": false,
-        "stickWu": 0,
-        "throatSealed": false,
-        "toleranceWu": 2,
-        "worstSize": null
-      },
-      "family": "place",
-      "gameplay": {
-        "ballFactor": null,
-        "colliderId": "skin:place_rockint_lamp_row",
-        "colliderKind": "proxy",
-        "dockRadius": null,
-        "entityRadius": 10,
-        "proportions": null,
-        "sizes": null
-      },
-      "id": "place_rockint_lamp_row",
-      "note": "Procedural rock interior. Projected triangle edges at bin centres, with the full vertex radius for camera clearance.",
-      "proposedSkin": {
-        "adopted": true,
-        "capped": false,
-        "cellWu": 2,
-        "gapWu": 0,
-        "mouthBearingDeg": null,
-        "primitiveCount": 3,
-        "primitives": [
-          {
-            "angleDeg": 0,
-            "hx": 0.15,
-            "hz": 0.15,
-            "id": "arm-0",
-            "kind": "obb",
-            "x": -1.05,
-            "z": 0
-          },
-          {
-            "angleDeg": 0,
-            "hx": 0.15,
-            "hz": 0.15,
-            "id": "arm-1",
-            "kind": "obb",
-            "x": 1.05,
-            "z": 0
-          },
-          {
-            "angleDeg": 0,
-            "hx": 1.05,
-            "hz": 0.0865,
-            "id": "arm-2",
-            "kind": "obb",
-            "x": 0,
-            "z": 0.0015
-          }
-        ]
-      },
-      "reasons": [],
-      "shell": {
-        "silhouetteRadius": 12.093387,
-        "sliceY": 0
-      },
-      "solid": true,
-      "status": "green",
-      "url": null
-    },
-    {
-      "bounds": {
-        "center": [
-          0,
-          1.5,
-          0.04
-        ],
-        "max": [
-          13.6,
-          3,
-          3.68
-        ],
-        "min": [
-          -13.6,
-          0,
-          -3.6
-        ],
-        "size": [
-          27.2,
-          3,
-          7.28
-        ]
-      },
-      "collider": {
-        "coverageWu": 1.776925,
-        "gapWu": 1.776925,
-        "id": "skin:place_rockint_rail_run",
-        "kind": "proxy",
-        "outline": [
-          13.717354,
-          9.407253,
-          4.928039,
-          4.537701,
-          3.247177,
-          3.631064,
-          3.631064,
-          3.247177,
-          4.537701,
-          4.928039,
-          9.407253,
-          13.717354,
-          13.717354,
-          9.616303,
-          4.928039,
-          4.638538,
-          3.247177,
-          3.711755,
-          3.711755,
-          3.247177,
-          4.638538,
-          4.928039,
-          9.616303,
-          13.717354
-        ],
-        "overTolerance": false,
-        "stickWu": 0,
-        "throatSealed": false,
-        "toleranceWu": 2,
-        "worstSize": null
-      },
-      "family": "place",
-      "gameplay": {
-        "ballFactor": null,
-        "colliderId": "skin:place_rockint_rail_run",
-        "colliderKind": "proxy",
-        "dockRadius": null,
-        "entityRadius": 10,
-        "proportions": null,
-        "sizes": null
-      },
-      "id": "place_rockint_rail_run",
-      "note": "Procedural rock interior. Projected triangle edges at bin centres, with the full vertex radius for camera clearance.",
-      "proposedSkin": {
-        "adopted": true,
-        "capped": false,
-        "cellWu": 2,
-        "gapWu": 1.776925,
-        "mouthBearingDeg": null,
-        "primitiveCount": 1,
-        "primitives": [
-          {
-            "ax": -1.25,
-            "az": 0,
-            "bx": 1.25,
-            "bz": 0,
-            "id": "arm-0",
-            "kind": "capsule",
-            "r": 0.3
-          }
-        ]
-      },
-      "reasons": [],
-      "shell": {
-        "silhouetteRadius": 13.926952,
-        "sliceY": 0
-      },
-      "solid": true,
-      "status": "green",
-      "url": null
-    },
-    {
-      "bounds": {
-        "center": [
-          -1.475,
-          5.8,
-          0.19
-        ],
-        "max": [
-          9.25,
-          11.65,
-          4.28
-        ],
-        "min": [
-          -12.2,
-          -0.05,
-          -3.9
-        ],
-        "size": [
-          21.45,
-          11.7,
-          8.18
-        ]
-      },
-      "collider": {
-        "coverageWu": 0.45995,
-        "gapWu": 0.940518,
-        "id": "skin:place_rockint_scaffold_deck",
-        "kind": "proxy",
-        "outline": [
-          9.329818,
-          10.012128,
-          6.406451,
-          4.915842,
-          4.22133,
-          3.933653,
-          3.933653,
-          4.22133,
-          4.915842,
-          6.406451,
-          10.012128,
-          9.329818,
-          9.329818,
-          10.012128,
-          7.030669,
-          5.394822,
-          4.22133,
-          4.316932,
-          4.316932,
-          4.22133,
-          5.394822,
-          7.030669,
-          10.012128,
-          12.305273
-        ],
-        "overTolerance": false,
-        "stickWu": 0.940518,
-        "throatSealed": false,
-        "toleranceWu": 2,
-        "worstSize": null
-      },
-      "family": "place",
-      "gameplay": {
-        "ballFactor": null,
-        "colliderId": "skin:place_rockint_scaffold_deck",
-        "colliderKind": "proxy",
-        "dockRadius": null,
-        "entityRadius": 10,
-        "proportions": null,
-        "sizes": null
-      },
-      "id": "place_rockint_scaffold_deck",
-      "note": "Procedural rock interior. Projected triangle edges at bin centres, with the full vertex radius for camera clearance.",
-      "proposedSkin": {
-        "adopted": true,
-        "capped": false,
-        "cellWu": 2,
-        "gapWu": 0.940518,
-        "mouthBearingDeg": null,
-        "primitiveCount": 1,
-        "primitives": [
-          {
-            "ax": -0.85,
-            "az": 0,
-            "bx": 0.85,
-            "bz": 0,
-            "id": "arm-0",
-            "kind": "capsule",
-            "r": 0.4
-          }
-        ]
-      },
-      "reasons": [],
-      "shell": {
-        "silhouetteRadius": 12.563439,
-        "sliceY": 0
-      },
-      "solid": true,
-      "status": "green",
-      "url": null
-    },
-    {
-      "bounds": {
-        "center": [
-          0,
-          1.186708,
-          0
-        ],
-        "max": [
-          10.544372,
-          2.8,
-          10.544372
-        ],
-        "min": [
-          -10.544372,
-          -0.426585,
-          -10.544372
-        ],
-        "size": [
-          21.088745,
-          3.226585,
-          21.088745
-        ]
-      },
-      "collider": {
-        "coverageWu": 2.07728,
-        "gapWu": 2.07728,
-        "id": "skin:place_rockint_shaft_collar",
-        "kind": "proxy",
-        "outline": [
-          9.24314,
-          11.07728,
-          9.282067,
-          9.282067,
-          11.07728,
-          9.24314,
-          9.24314,
-          11.07728,
-          9.282067,
-          9.282067,
-          11.07728,
-          9.24314,
-          9.24314,
-          11.07728,
-          9.282067,
-          9.282067,
-          11.07728,
-          9.24314,
-          9.24314,
-          11.07728,
-          9.282067,
-          9.282067,
-          11.07728,
-          9.24314
-        ],
-        "overTolerance": false,
-        "stickWu": 0,
-        "throatSealed": false,
-        "toleranceWu": 2,
-        "worstSize": null
-      },
-      "family": "place",
-      "gameplay": {
-        "ballFactor": null,
-        "colliderId": "skin:place_rockint_shaft_collar",
-        "colliderKind": "proxy",
-        "dockRadius": null,
-        "entityRadius": 10,
-        "proportions": null,
-        "sizes": null
-      },
-      "id": "place_rockint_shaft_collar",
-      "note": "Procedural rock interior. Projected triangle edges at bin centres, with the full vertex radius for camera clearance.",
-      "proposedSkin": {
-        "adopted": true,
-        "capped": false,
-        "cellWu": 2,
-        "gapWu": 2.07728,
-        "mouthBearingDeg": null,
-        "primitiveCount": 1,
-        "primitives": [
-          {
-            "id": "ball-0",
-            "kind": "circle",
-            "r": 0.9,
-            "x": 0,
-            "z": 0
-          }
-        ]
-      },
-      "reasons": [],
-      "shell": {
-        "silhouetteRadius": 11.252519,
-        "sliceY": 0
-      },
-      "solid": true,
-      "status": "green",
-      "url": null
-    },
-    {
-      "bounds": {
-        "center": [
-          0,
-          6.915,
-          0
-        ],
-        "max": [
-          11.75,
-          13.83,
-          3.5
-        ],
-        "min": [
-          -11.75,
-          0,
-          -3.5
-        ],
-        "size": [
-          23.5,
-          13.83,
-          7
-        ]
-      },
-      "collider": {
-        "coverageWu": 0.624218,
-        "gapWu": 0.624218,
-        "id": "skin:place_rockint_support_rib",
-        "kind": "proxy",
-        "outline": [
-          11.85139,
-          9.145941,
-          4.106699,
-          3.151181,
-          2.705981,
-          2.521572,
-          2.521572,
-          2.705981,
-          3.151181,
-          4.106699,
-          9.145941,
-          11.85139,
-          11.85139,
-          9.145941,
-          4.730917,
-          3.151181,
-          3.11729,
-          2.521572,
-          2.521572,
-          3.11729,
-          3.151181,
-          4.730917,
-          9.145941,
-          11.85139
-        ],
-        "overTolerance": false,
-        "stickWu": 0,
-        "throatSealed": false,
-        "toleranceWu": 2,
-        "worstSize": null
-      },
-      "family": "place",
-      "gameplay": {
-        "ballFactor": null,
-        "colliderId": "skin:place_rockint_support_rib",
-        "colliderKind": "proxy",
-        "dockRadius": null,
-        "entityRadius": 10,
-        "proportions": null,
-        "sizes": null
-      },
-      "id": "place_rockint_support_rib",
-      "note": "Procedural rock interior. Projected triangle edges at bin centres, with the full vertex radius for camera clearance.",
-      "proposedSkin": {
-        "adopted": true,
-        "capped": false,
-        "cellWu": 2,
-        "gapWu": 0.624218,
-        "mouthBearingDeg": null,
-        "primitiveCount": 3,
-        "primitives": [
-          {
-            "angleDeg": 0,
-            "hx": 0.225,
-            "hz": 0.35,
-            "id": "arm-0",
-            "kind": "obb",
-            "x": -0.95,
-            "z": 0
-          },
-          {
-            "angleDeg": 0,
-            "hx": 0.225,
-            "hz": 0.35,
-            "id": "arm-1",
-            "kind": "obb",
-            "x": 0.95,
-            "z": 0
-          },
-          {
-            "angleDeg": 0,
-            "hx": 0.95,
-            "hz": 0.25,
-            "id": "arm-2",
-            "kind": "obb",
-            "x": 0,
-            "z": 0
-          }
-        ]
-      },
-      "reasons": [],
-      "shell": {
-        "silhouetteRadius": 12.2602,
-        "sliceY": 0
-      },
-      "solid": true,
-      "status": "green",
-      "url": null
-    },
-    {
-      "bounds": {
-        "center": [
-          0,
           0.094975,
           0
         ],
@@ -83174,30 +85007,30 @@
     {
       "bounds": {
         "center": [
-          0.004344,
-          0.279811,
-          0.279106
+          0.64186,
+          1.493394,
+          -0.051673
         ],
         "max": [
-          13.104696,
-          12.823093,
-          11.973173
+          12.922806,
+          12.158845,
+          11.100941
         ],
         "min": [
-          -13.096009,
-          -12.26347,
-          -11.41496
+          -11.639085,
+          -9.172058,
+          -11.204288
         ],
         "size": [
-          26.200705,
-          25.086563,
-          23.388133
+          24.561891,
+          21.330902,
+          22.305228
         ]
       },
       "bytes": 0,
       "collider": {
-        "coverageWu": 0,
-        "gapWu": 0,
+        "coverageWu": 1.051404,
+        "gapWu": 1.051404,
         "id": "skin:ast_common_rock",
         "kind": "proxy",
         "outline": [
@@ -83227,8 +85060,34 @@
           13.096009
         ],
         "overTolerance": false,
-        "stickWu": 0,
-        "toleranceWu": 2
+        "stickWu": 0.84347,
+        "toleranceWu": 2,
+        "visibleOutline": [
+          0,
+          11.22851,
+          11.517611,
+          11.793048,
+          11.624378,
+          0,
+          11.121044,
+          11.259689,
+          12.372892,
+          13.688592,
+          13.525749,
+          7.180881,
+          12.756465,
+          12.070347,
+          12.384571,
+          11.120824,
+          10.525313,
+          0,
+          9.379699,
+          9.316375,
+          11.530389,
+          10.489307,
+          10.739935,
+          10.941632
+        ]
       },
       "drawScale": 12,
       "family": "rock",
@@ -83472,9 +85331,9 @@
       "triangles": 1600,
       "url": null,
       "worldSize": [
-        26.200705,
-        25.086563,
-        23.388133
+        24.561891,
+        21.330902,
+        22.305228
       ]
     },
     {
@@ -129894,1106 +131753,6 @@
         608,
         220.48396,
         252.014982
-      ]
-    },
-    {
-      "bounds": {
-        "center": [
-          0,
-          0.526592,
-          0
-        ],
-        "max": [
-          33.47139,
-          9.345998,
-          33.47139
-        ],
-        "min": [
-          -33.47139,
-          -8.292814,
-          -33.47139
-        ],
-        "size": [
-          66.94278,
-          17.638812,
-          66.94278
-        ]
-      },
-      "bytes": 629944,
-      "collider": {
-        "coverageWu": 0,
-        "gapWu": 0,
-        "id": "skin:tidal_engine",
-        "kind": "proxy",
-        "outline": [
-          60.174817,
-          60.141101,
-          60.146918,
-          60.20569,
-          60.141101,
-          60.174817,
-          60.174817,
-          60.141101,
-          60.20569,
-          60.146918,
-          60.141101,
-          60.174817,
-          60.174817,
-          60.141101,
-          60.095174,
-          60.146918,
-          60.126159,
-          60.128302,
-          60.174817,
-          60.141101,
-          60.146918,
-          60.095174,
-          60.141101,
-          60.174817
-        ],
-        "overTolerance": false,
-        "stickWu": 0,
-        "throatSealed": false,
-        "toleranceWu": 7.224683,
-        "worstSize": null
-      },
-      "drawOffset": [
-        0,
-        0,
-        0
-      ],
-      "drawScale": 1.792576,
-      "family": "enemy-hull",
-      "forwardAxis": "+X",
-      "frozenMesh": false,
-      "gameplay": {
-        "ballFactor": null,
-        "colliderId": "skin:tidal_engine",
-        "colliderKind": "proxy",
-        "dockRadius": null,
-        "entityRadius": 60,
-        "proportions": {
-          "halfWidth": 0.47,
-          "height": 0.49,
-          "length": 1.72
-        },
-        "sizes": null
-      },
-      "id": "tidal_engine",
-      "lod": {
-        "lod0": true,
-        "lod1": true,
-        "lod2": true,
-        "outlineDeltaWu": {
-          "lod1": 0.090814,
-          "lod2": 0.274938
-        },
-        "overTolerance": false,
-        "toleranceWu": 4.816455
-      },
-      "materials": [
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": false,
-          "name": "Material_Armor",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": false,
-          "doubleSided": false,
-          "name": "Material_Emissive_Amber",
-          "role": "emissive"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": false,
-          "doubleSided": false,
-          "name": "Material_Emissive_Cyan",
-          "role": "emissive"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": false,
-          "doubleSided": false,
-          "name": "Material_Emissive_Cyan_pull",
-          "role": "emissive"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": false,
-          "doubleSided": false,
-          "name": "Material_Emissive_NavGreen",
-          "role": "emissive"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": false,
-          "doubleSided": false,
-          "name": "Material_Emissive_NavRed",
-          "role": "emissive"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": false,
-          "name": "Material_Hull",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": false,
-          "name": "Material_Mechanical",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": false,
-          "name": "Material_MechanicalDark",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": false,
-          "doubleSided": false,
-          "name": "Material_Thruster",
-          "role": "emissive"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": false,
-          "name": "Material_Warning",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": false,
-          "doubleSided": false,
-          "name": "other",
-          "role": "other"
-        }
-      ],
-      "measuredProportions": {
-        "halfWidth": 1,
-        "height": 0.526982,
-        "length": 2
-      },
-      "meshHash": null,
-      "meshes": 12,
-      "nodes": 25,
-      "note": null,
-      "opening": null,
-      "pivot": [
-        0,
-        0.526592,
-        0
-      ],
-      "proposedSkin": {
-        "adopted": true,
-        "capped": false,
-        "cellWu": 7.224683,
-        "gapWu": 0,
-        "mouthBearingDeg": null,
-        "primitiveCount": 24,
-        "primitives": [
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": -0.991029,
-            "bz": -0.130471,
-            "id": "arm-0",
-            "kind": "capsule",
-            "r": 0.0075
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": -0.922973,
-            "bz": -0.382308,
-            "id": "arm-1",
-            "kind": "capsule",
-            "r": 0.0075
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": -0.792651,
-            "bz": -0.608223,
-            "id": "arm-2",
-            "kind": "capsule",
-            "r": 0.0075
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": -0.608819,
-            "bz": -0.793429,
-            "id": "arm-3",
-            "kind": "capsule",
-            "r": 0.0075
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": -0.382308,
-            "bz": -0.922973,
-            "id": "arm-4",
-            "kind": "capsule",
-            "r": 0.0075
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": -0.130471,
-            "bz": -0.991029,
-            "id": "arm-5",
-            "kind": "capsule",
-            "r": 0.0075
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": 0.130471,
-            "bz": -0.991029,
-            "id": "arm-6",
-            "kind": "capsule",
-            "r": 0.0075
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": 0.382308,
-            "bz": -0.922973,
-            "id": "arm-7",
-            "kind": "capsule",
-            "r": 0.0075
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": 0.608819,
-            "bz": -0.793429,
-            "id": "arm-8",
-            "kind": "capsule",
-            "r": 0.0075
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": 0.792651,
-            "bz": -0.608223,
-            "id": "arm-9",
-            "kind": "capsule",
-            "r": 0.0075
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": 0.922973,
-            "bz": -0.382308,
-            "id": "arm-10",
-            "kind": "capsule",
-            "r": 0.0075
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": 0.991029,
-            "bz": -0.130471,
-            "id": "arm-11",
-            "kind": "capsule",
-            "r": 0.0075
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": 0.991029,
-            "bz": 0.130471,
-            "id": "arm-12",
-            "kind": "capsule",
-            "r": 0.0075
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": 0.922973,
-            "bz": 0.382308,
-            "id": "arm-13",
-            "kind": "capsule",
-            "r": 0.0075
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": 0.791967,
-            "bz": 0.607698,
-            "id": "arm-14",
-            "kind": "capsule",
-            "r": 0.0075
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": 0.608223,
-            "bz": 0.792651,
-            "id": "arm-15",
-            "kind": "capsule",
-            "r": 0.0075
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": 0.382212,
-            "bz": 0.922743,
-            "id": "arm-16",
-            "kind": "capsule",
-            "r": 0.0075
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": 0.13037,
-            "bz": 0.99026,
-            "id": "arm-17",
-            "kind": "capsule",
-            "r": 0.0075
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": -0.130471,
-            "bz": 0.991029,
-            "id": "arm-18",
-            "kind": "capsule",
-            "r": 0.0075
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": -0.382308,
-            "bz": 0.922973,
-            "id": "arm-19",
-            "kind": "capsule",
-            "r": 0.0075
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": -0.608223,
-            "bz": 0.792651,
-            "id": "arm-20",
-            "kind": "capsule",
-            "r": 0.0075
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": -0.791967,
-            "bz": 0.607698,
-            "id": "arm-21",
-            "kind": "capsule",
-            "r": 0.0075
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": -0.922973,
-            "bz": 0.382308,
-            "id": "arm-22",
-            "kind": "capsule",
-            "r": 0.0075
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": -0.991029,
-            "bz": 0.130471,
-            "id": "arm-23",
-            "kind": "capsule",
-            "r": 0.0075
-          }
-        ],
-        "silhouetteRadius": 60.20569,
-        "toleranceWu": 7.224683
-      },
-      "reasons": [],
-      "shell": {
-        "boundaryEdges": 200,
-        "inwardFaceFraction": 0.47475,
-        "silhouetteRadius": 60.20569,
-        "sliceY": 0
-      },
-      "sockets": [
-        {
-          "name": "SOCKET_Camera_Focus",
-          "position": [
-            5.336,
-            0.529056,
-            0
-          ]
-        },
-        {
-          "name": "SOCKET_Cargo_Ventral",
-          "position": [
-            0,
-            -8.236888,
-            0
-          ]
-        },
-        {
-          "name": "SOCKET_Engine_Main",
-          "position": [
-            0.2,
-            0,
-            0
-          ]
-        },
-        {
-          "name": "SOCKET_Mining_Front",
-          "position": [
-            32.850002,
-            0.379056,
-            0
-          ]
-        },
-        {
-          "name": "SOCKET_RCS_Port",
-          "position": [
-            0,
-            0.529056,
-            -20.010002
-          ]
-        },
-        {
-          "name": "SOCKET_RCS_Starboard",
-          "position": [
-            0,
-            0.529056,
-            20.010002
-          ]
-        },
-        {
-          "name": "SOCKET_Tether_Massline",
-          "position": [
-            -14.674001,
-            4.6725,
-            0
-          ]
-        },
-        {
-          "name": "SOCKET_Trail_Main",
-          "position": [
-            -33.450001,
-            0,
-            0
-          ]
-        },
-        {
-          "name": "SOCKET_Trail_Port",
-          "position": [
-            -33.450001,
-            0,
-            -8.337501
-          ]
-        },
-        {
-          "name": "SOCKET_Trail_Starboard",
-          "position": [
-            -33.450001,
-            0,
-            8.337501
-          ]
-        },
-        {
-          "name": "SOCKET_Utility_Dorsal",
-          "position": [
-            0,
-            9.295,
-            0
-          ]
-        },
-        {
-          "name": "SOCKET_Weapon_Front",
-          "position": [
-            32.950001,
-            0.529056,
-            0
-          ]
-        }
-      ],
-      "solid": true,
-      "source": "glb",
-      "status": "green",
-      "tasteBudget": null,
-      "triangles": 19788,
-      "unmeasuredHitVolumes": [],
-      "url": "assets/ships/release/parts/wholeships/tidal_engine.glb",
-      "worldSize": [
-        120,
-        31.618907,
-        120
-      ]
-    },
-    {
-      "bounds": {
-        "center": [
-          0,
-          0.61508,
-          0
-        ],
-        "max": [
-          33.599998,
-          8.380496,
-          12.900832
-        ],
-        "min": [
-          -33.599998,
-          -7.150336,
-          -12.900832
-        ],
-        "size": [
-          67.199997,
-          15.530832,
-          25.801665
-        ]
-      },
-      "bytes": 817020,
-      "collider": {
-        "coverageWu": 0,
-        "gapWu": 0,
-        "id": "skin:manifold_warden",
-        "kind": "proxy",
-        "outline": [
-          32.882494,
-          31.22536,
-          24.845013,
-          16.066846,
-          11.913066,
-          11.152348,
-          13.196894,
-          13.200596,
-          15.263143,
-          24.18909,
-          30.876874,
-          32.882494,
-          32.882494,
-          30.876874,
-          24.18909,
-          15.263143,
-          13.200596,
-          13.196894,
-          11.152348,
-          11.913066,
-          16.066846,
-          24.845013,
-          31.225342,
-          32.882494
-        ],
-        "overTolerance": false,
-        "stickWu": 0,
-        "throatSealed": false,
-        "toleranceWu": 3.945899,
-        "worstSize": null
-      },
-      "drawOffset": [
-        0,
-        0,
-        0
-      ],
-      "drawScale": 1,
-      "family": "enemy-hull",
-      "forwardAxis": "+X",
-      "frozenMesh": false,
-      "gameplay": {
-        "ballFactor": null,
-        "colliderId": "skin:manifold_warden",
-        "colliderKind": "proxy",
-        "dockRadius": null,
-        "entityRadius": 28,
-        "proportions": {
-          "halfWidth": 0.47,
-          "height": 0.49,
-          "length": 1.72
-        },
-        "sizes": null
-      },
-      "id": "manifold_warden",
-      "lod": {
-        "lod0": true,
-        "lod1": true,
-        "lod2": true,
-        "outlineDeltaWu": {
-          "lod1": 0.178161,
-          "lod2": 0.178161
-        },
-        "overTolerance": false,
-        "toleranceWu": 4
-      },
-      "materials": [
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": false,
-          "name": "Material_Armor",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": false,
-          "name": "Material_Ceramic_frost",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": false,
-          "doubleSided": false,
-          "name": "Material_Emissive_Amber",
-          "role": "emissive"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": false,
-          "doubleSided": false,
-          "name": "Material_Emissive_NavGreen",
-          "role": "emissive"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": false,
-          "doubleSided": false,
-          "name": "Material_Emissive_NavRed",
-          "role": "emissive"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": false,
-          "name": "Material_Hull",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": false,
-          "name": "Material_Mechanical",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": false,
-          "name": "Material_MechanicalDark",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": false,
-          "doubleSided": false,
-          "name": "Material_Thruster",
-          "role": "emissive"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": false,
-          "name": "Material_Warning",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": false,
-          "doubleSided": false,
-          "name": "other",
-          "role": "other"
-        }
-      ],
-      "measuredProportions": {
-        "halfWidth": 0.460744,
-        "height": 0.554673,
-        "length": 2.4
-      },
-      "meshHash": null,
-      "meshes": 11,
-      "nodes": 24,
-      "note": null,
-      "opening": null,
-      "pivot": [
-        0,
-        0.61508,
-        0
-      ],
-      "proposedSkin": {
-        "adopted": true,
-        "capped": false,
-        "cellWu": 3.945899,
-        "gapWu": 0,
-        "mouthBearingDeg": null,
-        "primitiveCount": 24,
-        "primitives": [
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": -1.157246,
-            "bz": -0.152354,
-            "id": "arm-0",
-            "kind": "capsule",
-            "r": 0.016071
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": -1.023703,
-            "bz": -0.424032,
-            "id": "arm-1",
-            "kind": "capsule",
-            "r": 0.016071
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": -0.698293,
-            "bz": -0.535819,
-            "id": "arm-2",
-            "kind": "capsule",
-            "r": 0.016071
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": -0.344969,
-            "bz": -0.449572,
-            "id": "arm-3",
-            "kind": "capsule",
-            "r": 0.016071
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": -0.160086,
-            "bz": -0.386481,
-            "id": "arm-4",
-            "kind": "capsule",
-            "r": 0.016071
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": -0.051056,
-            "bz": -0.387809,
-            "id": "arm-5",
-            "kind": "capsule",
-            "r": 0.016071
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": 0.060587,
-            "bz": -0.460204,
-            "id": "arm-6",
-            "kind": "capsule",
-            "r": 0.016071
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": 0.177683,
-            "bz": -0.428964,
-            "id": "arm-7",
-            "kind": "capsule",
-            "r": 0.016071
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": 0.327495,
-            "bz": -0.4268,
-            "id": "arm-8",
-            "kind": "capsule",
-            "r": 0.016071
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": 0.679708,
-            "bz": -0.521558,
-            "id": "arm-9",
-            "kind": "capsule",
-            "r": 0.016071
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": 1.012205,
-            "bz": -0.419269,
-            "id": "arm-10",
-            "kind": "capsule",
-            "r": 0.016071
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": 1.157246,
-            "bz": -0.152354,
-            "id": "arm-11",
-            "kind": "capsule",
-            "r": 0.016071
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": 1.157246,
-            "bz": 0.152354,
-            "id": "arm-12",
-            "kind": "capsule",
-            "r": 0.016071
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": 1.012205,
-            "bz": 0.419269,
-            "id": "arm-13",
-            "kind": "capsule",
-            "r": 0.016071
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": 0.679708,
-            "bz": 0.521558,
-            "id": "arm-14",
-            "kind": "capsule",
-            "r": 0.016071
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": 0.327495,
-            "bz": 0.4268,
-            "id": "arm-15",
-            "kind": "capsule",
-            "r": 0.016071
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": 0.177683,
-            "bz": 0.428964,
-            "id": "arm-16",
-            "kind": "capsule",
-            "r": 0.016071
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": 0.060587,
-            "bz": 0.460204,
-            "id": "arm-17",
-            "kind": "capsule",
-            "r": 0.016071
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": -0.051056,
-            "bz": 0.387809,
-            "id": "arm-18",
-            "kind": "capsule",
-            "r": 0.016071
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": -0.160086,
-            "bz": 0.386481,
-            "id": "arm-19",
-            "kind": "capsule",
-            "r": 0.016071
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": -0.344969,
-            "bz": 0.449572,
-            "id": "arm-20",
-            "kind": "capsule",
-            "r": 0.016071
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": -0.698293,
-            "bz": 0.535819,
-            "id": "arm-21",
-            "kind": "capsule",
-            "r": 0.016071
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": -1.023703,
-            "bz": 0.424032,
-            "id": "arm-22",
-            "kind": "capsule",
-            "r": 0.016071
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": -1.157246,
-            "bz": 0.152354,
-            "id": "arm-23",
-            "kind": "capsule",
-            "r": 0.016071
-          }
-        ],
-        "silhouetteRadius": 32.882494,
-        "toleranceWu": 3.945899
-      },
-      "reasons": [],
-      "shell": {
-        "boundaryEdges": 568,
-        "inwardFaceFraction": 0.38,
-        "silhouetteRadius": 32.882494,
-        "sliceY": 0
-      },
-      "sockets": [
-        {
-          "name": "SOCKET_Camera_Focus",
-          "position": [
-            5.376,
-            0.615,
-            0
-          ]
-        },
-        {
-          "name": "SOCKET_Cargo_Ventral",
-          "position": [
-            0,
-            -7.1,
-            0
-          ]
-        },
-        {
-          "name": "SOCKET_Engine_Main",
-          "position": [
-            -30.799999,
-            -2.8,
-            0
-          ]
-        },
-        {
-          "name": "SOCKET_Mining_Front",
-          "position": [
-            33.099998,
-            0.465,
-            0
-          ]
-        },
-        {
-          "name": "SOCKET_RCS_Port",
-          "position": [
-            0,
-            0.615,
-            -7.74
-          ]
-        },
-        {
-          "name": "SOCKET_RCS_Starboard",
-          "position": [
-            0,
-            0.615,
-            7.74
-          ]
-        },
-        {
-          "name": "SOCKET_Tether_Massline",
-          "position": [
-            -14.783999,
-            4.19,
-            0
-          ]
-        },
-        {
-          "name": "SOCKET_Trail_Main",
-          "position": [
-            -33.699997,
-            -2.8,
-            0
-          ]
-        },
-        {
-          "name": "SOCKET_Trail_Port",
-          "position": [
-            -33.699997,
-            -2.8,
-            -3.225
-          ]
-        },
-        {
-          "name": "SOCKET_Trail_Starboard",
-          "position": [
-            -33.699997,
-            -2.8,
-            3.225
-          ]
-        },
-        {
-          "name": "SOCKET_Utility_Dorsal",
-          "position": [
-            0,
-            8.33,
-            0
-          ]
-        },
-        {
-          "name": "SOCKET_Weapon_Front",
-          "position": [
-            33.199997,
-            0.615,
-            0
-          ]
-        }
-      ],
-      "solid": true,
-      "source": "glb",
-      "status": "green",
-      "tasteBudget": null,
-      "triangles": 36764,
-      "unmeasuredHitVolumes": [],
-      "url": "assets/ships/release/parts/wholeships/manifold_warden.glb",
-      "worldSize": [
-        67.2,
-        15.530832,
-        25.801666
       ]
     }
   ],

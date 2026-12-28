@@ -5239,6 +5239,31 @@ function WebGLObjects( gl, geometries, attributes, bindingStates, info, disposeL
 
 	}
 
+	// A CPU reader can refill immutable package arrays from the same bytes.
+	// Check this renderer's own records without a draw, upload or driver query.
+	function currentAttribute( attribute ) {
+
+		if ( attribute?.isInterleavedBufferAttribute ) attribute = attribute.data;
+		if ( ! attribute || attribute.isGLBufferAttribute || attribute.usage !== gl.STATIC_DRAW ) return false;
+		const data = attributes.get( attribute );
+		return !! data?.buffer && data.version === attribute.version && data.size > 0 &&
+			data.size === attribute.array?.byteLength;
+
+	}
+
+	function hasCurrentGeometryBuffers( geometry ) {
+
+		if ( ! geometry?.attributes?.position || ( geometry.index && ! currentAttribute( geometry.index ) ) ) return false;
+		if ( geometry.morphAttributes && Object.keys( geometry.morphAttributes ).length ) return false;
+		for ( const name in geometry.attributes ) {
+
+			if ( ! currentAttribute( geometry.attributes[ name ] ) ) return false;
+
+		}
+		return true;
+
+	}
+
 	// Upload the captured LOD, even when its live owner has moved to another LOD.
 	// Do not project a scene, update skeletons, advance render.frame or mint a shader.
 	function initBuffers( buffers, work ) {
@@ -5317,6 +5342,7 @@ function WebGLObjects( gl, geometries, attributes, bindingStates, info, disposeL
 
 		update: update,
 		initBuffers: initBuffers,
+		hasCurrentGeometryBuffers,
 		invalidateGeometry( geometry, emptyRecord ) {
 
 			geometries.invalidate( geometry );
@@ -19200,6 +19226,12 @@ class WebGLRenderer {
 		this.initGeometryBuffers = function ( buffers, work ) {
 
 			objects.initBuffers( buffers, work );
+
+		};
+
+		this.hasCurrentGeometryBuffers = function ( geometry ) {
+
+			return ! _isContextLost && objects.hasCurrentGeometryBuffers( geometry );
 
 		};
 

@@ -90,6 +90,9 @@ export function liveSolidGlbCatalog() {
     });
   }
 
+  // These normalized profiles are scaled by the live entity radius. Changing
+  // the reference also changes which armor edges intersect the sampling plane.
+  const shipSkinReference = { ship_wasp: 14, ship_mule: 18 };
   for (const ship of SHIPS) {
     const selection = wholeShipVisualForEntity(
       { type: 'ship', alive: true, id: ship.id, radius: ship.collisionRadius, data: { defId: ship.id } },
@@ -102,7 +105,7 @@ export function liveSolidGlbCatalog() {
       file,
       lodFamily: (selection && selection.lodFamily) || WHOLE_SHIP_LOD_FAMILY_BY_DEF_ID[ship.id] || null,
       fit: 'ship',
-      entityRadius: ship.collisionRadius,
+      entityRadius: shipSkinReference[ship.id] ?? ship.collisionRadius,
       colliderKind: 'capsule',
       proportionsKey: ship.id,
       solid: true,
@@ -335,20 +338,21 @@ export function liveSolidGlbCatalog() {
     const placeId = file.replace(/^places\//, '').replace(/\.glb$/, '');
     const family = placeFamily(placeId);
     const lastShiftFairlead = placeId === 'place_last_shift_fairlead';
+    const crown = placeId === 'place_vesta_furnace_crown';
     const physicalPlace = ceresShipbreakTransform({ placeId });
     const dressingRadius = DRESSING_RADIUS_BY_PLACE[placeId] || 12;
     add({
       id: placeId,
       family,
       file,
-      fit: physicalPlace ? 'authored-place-origin' : (lastShiftFairlead || family === 'drone') ? 'packaged-radius' : 'place-scale',
+      fit: physicalPlace || crown ? 'authored-place-origin' : (lastShiftFairlead || family === 'drone') ? 'packaged-radius' : 'place-scale',
       placeScale: physicalPlace?.scale || 1,
-      entityRadius: lastShiftFairlead ? 26 : family === 'drone' ? 2.4 : dressingRadius,
+      entityRadius: crown ? 220 : lastShiftFairlead ? 26 : family === 'drone' ? 2.4 : dressingRadius,
       colliderKind: lastShiftFairlead ? 'proxy' : 'none',
       ...(lastShiftFairlead ? { runtimeColliderFixed: true, runtimeCollisionAuthority: 'lastShift.physicsBody', runtimePackagedConvex: 'last-shift:fairlead:deck:v1' } : {}),
       ...(ceresShipbreakCatalogCollision(placeId) || {}),
-      solid: true,
-      nonSolidReason: null,
+      solid: !crown,
+      nonSolidReason: crown ? 'Scan beacon at the ring origin. The pour owns its separate hazard.' : null,
     });
   }
 

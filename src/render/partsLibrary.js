@@ -7314,9 +7314,14 @@ export async function rebindAuthoredDraws(scene, life, missing, prepare, redraw,
       if (leaves.length) {
         try { await prepare(leaves); }
         catch (error) {
-          // Three selected the view while the parts were Meshes but visited
-          // only proxies. A failed link or even one remaining mesh is fatal.
-          if (error?.message !== 'No flight program selected' || !leaves.every(transferred)) throw error;
+          if (error?.message !== 'No flight program selected') throw error;
+          // A pooled part can be the sole material/layout representative of a
+          // direct sibling. Rebuild that selection once only after a proven
+          // transfer. Its siblings still owe both preparation and a fresh draw.
+          const remaining = leaves.filter(draw => !transferred(draw));
+          if (remaining.length === leaves.length
+              || remaining.some(draw => draw.isMesh === false || !life.current(draw))) throw error;
+          if (remaining.length) await prepare(remaining);
         }
       }
       const fresh = await redraw(beforeExactDraw);
@@ -7633,7 +7638,9 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
     // (bounded). The caller commits anyway if the pass times out, so a map that never decodes
     // cannot keep the authored body off the glass — the presented draw guard's own deadline
     // then draws it rather than leaving a hole.
-    isBodyOnCard: renderer ? root => bodyIsOnCard(root, renderer) : null,
+    // Only the active native context can revalidate a hull after an immutable CPU refill.
+    isBodyOnCard: renderer ? root => canonicalProgramsLinked(root,
+      createDrawableResidencyCheck(renderer, renderer === nativeRenderer && ownerActive())) : null,
     ensureAuthoredTexturesReady: renderer && residency
       ? async (root) => {
           // 'report' is the probe's before capture: the pre-fix path, where the graft did not
@@ -9513,12 +9520,6 @@ export function preloadAuthoredAssetsForEntity(renderer, entity, options = {}) {
 // Observation must not acquire admission authority or change an owner's outcome.
 function reportAuthoredPipelinePhase(observer, phase) {
   try { observer?.(phase); } catch { /* diagnostic only */ }
-}
-
-// A kind that already flew this run has its programs linked and its buffers and pictures uploaded.
-// Asking the card is one walk of the root, where a second preparation costs seconds of a fight.
-function bodyIsOnCard(root, renderer) {
-  return canonicalProgramsLinked(root, createDrawableResidencyCheck(renderer));
 }
 
 const POLICY_WALK_SLICE_MS = 2;

@@ -1892,11 +1892,21 @@ function drawableTextureFault(object, renderer, checked = null) {
   return null;
 }
 
-// Only share results within one synchronous authored-body walk. A texture
-// can be replaced or detached between two checks of the same hull.
-export function createDrawableResidencyCheck(renderer) {
+// Texture proofs last one synchronous walk. A CPU-only read can also clear
+// an immutable hull's upload stamp. Reuse only the exact current buffers.
+export function createDrawableResidencyCheck(renderer, verifyRefills = false) {
   const checked = new Set();
-  return object => !unresidentGeometry(object, false) && !drawableTextureFault(object, renderer, checked);
+  return object => {
+    const g = object?.geometry, data = g?.userData;
+    if (verifyRefills && data?.spacefaceGpuResident === false && data.spacefaceCpuDetach
+        && data.sfGpuResidentGeneration === currentResidencyContextGeneration()
+        && !isPackageGeometryDetached(g) && renderer.hasCurrentGeometryBuffers?.(g) === true
+        && noteGeometryGpuResident(g, renderer)) {
+      stampGeometryGpuResident(g);
+      detachPackageGeometry(g, renderer);
+    }
+    return !unresidentGeometry(object, false) && !drawableTextureFault(object, renderer, checked);
+  };
 }
 
 /**
@@ -7972,6 +7982,7 @@ import { makeGpuQueuePacer, makeGpuQueueSubmitter, submitFlightUpload } from './
 import { postTaskAtBackgroundPriorityBounded } from './compilePresentSlice.js';
 import {
   detachPackageGeometry,
+  isPackageGeometryDetached,
   refillPresentedCompressedUploads,
   noteGeometryGpuResident,
 } from './packageCpuDetach.js';

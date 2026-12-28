@@ -324,6 +324,54 @@ function poolWaspLamp(scene, owner, object) {
   return handle;
 }
 
+test('a Wasp that pools a shared shader representative still prepares its direct sibling', async () => {
+  const { scene, draw, pass, link, upload, renderer, target } = gpuFixture();
+  const root = new THREE.Group();
+  const lamp = new THREE.Mesh(new THREE.BoxGeometry(), draw.material);
+  root.add(draw, lamp);
+  scene.add(root);
+  const color = pass(), life = color.life(root);
+  await link(color);
+  await upload(color);
+  draw.material = lamp.material = new THREE.MeshStandardMaterial({ vertexColors: true });
+  const missing = [];
+  assert.equal(color.attachSubject(root, life, { drawnLeafIds: [draw.uuid, lamp.uuid] }, missing), false);
+  assert.equal(missing.length, 2);
+  let handle, pooled, direct;
+  const visits = [];
+  renderer.compile = (view, camera, lights, programs) => {
+    const leaves = [];
+    view.traverse(leaf => leaves.push(leaf));
+    visits.push(leaves);
+    if (!handle) {
+      // flightBindings keeps just one object for this exact material/layout.
+      pooled = leaves[0];
+      direct = pooled === draw ? lamp : draw;
+      handle = poolWaspLamp(scene, root, pooled);
+    }
+    view.traverse(leaf => { if (leaf.isMesh) programs.add(renderer.info.programs[0]); });
+  };
+  renderer.compile.collectsPrograms = true;
+  const prepare = async leaves => {
+    await prepareFlightPrograms(renderer, target, {}, scene, leaves, { gpuPass: color, leavesOnly: true });
+    await upload(color);
+  };
+  try {
+    const { fresh, omitted } = await rebindAuthoredDraws(scene, life, missing, prepare,
+      async () => ({ drawnLeafIds: [direct.uuid] }), { subject: root, gpuPass: color });
+    assert.deepEqual(visits, [[pooled], [direct]]);
+    assert.equal(omitted, undefined);
+    assert.equal(color.attachSubject(root, life, fresh), true);
+    const err = new Error('No flight program selected');
+    let calls = 0;
+    await assert.rejects(rebindAuthoredDraws(scene, life, [direct], async () => {
+      calls++;
+      throw err;
+    }, async () => assert.fail('unbound direct draw')), err);
+    assert.equal(calls, 1, 'a failed direct selection without a transfer is terminal');
+  } finally { await handle?.release(); }
+});
+
 test('a pooled Wasp lamp returned to its hull during a queued redraw needs its own new draw', async () => {
   const { scene, draw, pass, link, upload, renderer } = gpuFixture();
   const root = new THREE.Group(), peer = new THREE.Group();

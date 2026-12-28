@@ -15,7 +15,7 @@ import {
   renderPackageContentIdentity,
   stableJsonStringify,
 } from '../src/contracts/renderPackage.js';
-import { createAssetResidencyRegistry } from '../src/render/residencyManager.js';
+import { createAssetResidencyRegistry, createDrawableResidencyCheck } from '../src/render/residencyManager.js';
 import { geometryGpuResident, stampGeometryGpuResident } from '../src/render/gpuResidency.js';
 import { rebindAuthoredDraws } from '../src/render/partsLibrary.js';
 import {
@@ -617,6 +617,66 @@ test('startup residency refills a detached package before another renderer uploa
   assert.ok(draws > 0);
   assert.equal(result.skipped, false);
   loader.dispose();
+});
+
+test('a crowd refill can reuse only complete static buffers on the same live renderer', async () => {
+  const decoded = decodedFixture();
+  let decodes = 0;
+  const loader = freshLoader(async () => (++decodes === 1 ? decoded : decodedFixture()));
+  await loader.load(packageMetadata('fixture.crowd-refill'), { baseUrl: 'https://fixtures.test/' });
+  try {
+    const { WebGLAttributes, WebGLObjects } = nativeBufferOwners();
+    let writes = 0;
+    const gl = { ARRAY_BUFFER: 0x8892, ELEMENT_ARRAY_BUFFER: 0x8893, STATIC_DRAW: THREE.StaticDrawUsage,
+      createBuffer: () => ({}), deleteBuffer() {}, bindBuffer() {}, bufferData() { writes++; },
+      bufferSubData() { writes++; } };
+    const info = { render: { frame: 0 }, spacefaceSubmission() {} };
+    const attributes = WebGLAttributes(gl, info);
+    const objects = WebGLObjects(gl, {}, attributes, {}, info, { instancedMeshes: new Set() });
+    const renderer = { ...stubRenderer(), hasCurrentGeometryBuffers: objects.hasCurrentGeometryBuffers };
+    const { geometry, sharedBuffer } = decoded;
+    const mesh = decoded.scene.children[0];
+    for (const a of Object.values(geometry.attributes)) attributes.update(a, gl.ARRAY_BUFFER);
+    assert.equal(renderer.hasCurrentGeometryBuffers(geometry), false, 'index still missing');
+    attributes.update(geometry.index, gl.ELEMENT_ARRAY_BUFFER);
+    assert.equal(renderer.hasCurrentGeometryBuffers(geometry), true);
+    stampGeometryGpuResident(geometry);
+    assert.equal(detachPackageGeometry(geometry, renderer), true);
+    assert.equal(renderer.hasCurrentGeometryBuffers(geometry), false, 'empty arrays do not give size proof');
+    await rehydrateDetachedGeometries([geometry]);
+    assert.equal(geometryGpuResident(geometry), false);
+    const before = writes;
+    const ready = () => createDrawableResidencyCheck(renderer, true)(mesh);
+    assert.equal(createDrawableResidencyCheck(renderer)(mesh), false, 'unrelated preview checks cannot stamp a body');
+    const epoch = geometry.userData.sfGpuResidentGeneration;
+    geometry.userData.sfGpuResidentGeneration = epoch - 1;
+    assert.equal(ready(), false, 'an earlier context cannot validate the new one');
+    geometry.userData.sfGpuResidentGeneration = epoch;
+    sharedBuffer.setUsage(THREE.DynamicDrawUsage);
+    assert.equal(ready(), false, 'never borrow a mutable buffer');
+    sharedBuffer.setUsage(THREE.StaticDrawUsage);
+    const stored = attributes.get(sharedBuffer);
+    stored.size = 0;
+    assert.equal(ready(), false, 'stale zero allocation');
+    stored.size = sharedBuffer.array.byteLength;
+    sharedBuffer.needsUpdate = true;
+    assert.equal(ready(), false, 'modified interleaved lanes');
+    assert.equal(geometryGpuResident(geometry), false);
+    assert.equal(writes, before, 'refusals never upload');
+    attributes.update(sharedBuffer, gl.ARRAY_BUFFER);
+    const repaired = writes;
+    assert.equal(ready(), true);
+    assert.equal(writes, repaired, 'a fresh proof does no driver work');
+    assert.equal(isPackageGeometryDetached(geometry), true, 'release the unneeded CPU mirror');
+    assert.equal(detachedGeometryUploadPending(geometry, renderer), false);
+    assert.equal(detachedGeometryUploadPending(geometry, stubRenderer()), true);
+    await rehydrateDetachedGeometries([geometry]);
+    attributes.remove(geometry.index);
+    assert.equal(ready(), false, 'disposed index cannot be borrowed');
+    assert.equal(geometryGpuResident(geometry), false);
+  } finally {
+    loader.dispose();
+  }
 });
 
 test('residency uploads refilled bytes when a shadow pass already visited the same geometry', async () => {

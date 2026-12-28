@@ -67,6 +67,24 @@ else {
   }
 }
 
+// Decorative changes must not silently resample flight geometry. The two
+// hulls scale their original samples to the current gameplay radius.
+for (const [id, reference, reach] of [['ship_mule', 18, 16.365483], ['ship_wasp', 14, 14.693985]]) {
+  const hull = byId.get(id);
+  if (hull?.gameplay?.entityRadius !== reference || hull?.shell?.silhouetteRadius !== reach
+      || !hull?.proposedSkin?.adopted) fail(`${id} lost its flight-plane reference`);
+}
+for (const [id, count] of [['place_gate_jump_ring', 4], ['ast_common_rock', 20]]) {
+  const row = byId.get(id);
+  if (!row?.proposedSkin?.adopted || row?.proposedSkin?.primitives?.length !== count
+      || row?.collider?.visibleOutline?.length !== 24 || row?.collider?.outline?.length !== 24
+      || row?.collider?.overTolerance) fail(`${id} needs both a retained skin and a current visual measurement`);
+}
+const crown = byId.get('place_vesta_furnace_crown');
+if (crown?.solid !== false || crown?.proposedSkin || crown?.drawOffset?.join() !== '0,0,0') {
+  fail('the Vesta scan beacon must stay non-solid at the ring origin');
+}
+
 const gas = byId.get('ast_gas_cloud');
 if (!gas) fail('gas cloud row missing');
 else if (gas.status !== 'green' || gas.opening !== 'gas-soft') fail('gas cloud is not a soft enterable');
