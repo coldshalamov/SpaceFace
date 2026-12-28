@@ -135,14 +135,14 @@ export function entityVitalsOf(e, krakenFrame = VITAL_SHADOW_MISSING, state = nu
 const MACHINE = 1 << 0, SPECIALIST = 1 << 1, RIDER = 1 << 2, RUCKUS = 1 << 3, SCAN_LABEL = 1 << 4,
   SCANNED = 1 << 5, STORY_PROP = 1 << 6, ECOLOGY = 1 << 7, NEMESIS = 1 << 8, COUNTERMEASURE = 1 << 9,
   AI = 1 << 10, ACTOR_SLOT = 1 << 11, NINTH_MOUTH = 1 << 12, LANTERN_WARD = 1 << 13, MAW = 1 << 14,
-  ORCHARD = 1 << 15, JETTISON = 1 << 16;
+  ORCHARD = 1 << 15, JETTISON = 1 << 16, MODULE = 1 << 17, FRAME = 1 << 18;
 const COLD_KEYS = new Map([
   ['machine', MACHINE], ['swarmSpecialist', SPECIALIST], ['lootTableId', SPECIALIST], ['enemyTypeId', SPECIALIST],
   ['swarmAffix', RIDER], ['swarmAffix2', RIDER], ['ruckusPart', RUCKUS], ['scanLabel', SCAN_LABEL],
   ['scanned', SCANNED], ['storyPropKind', STORY_PROP], ['ecology', ECOLOGY], ['nemesis', NEMESIS],
   ['cm', COUNTERMEASURE], ['ai', AI], ['activityActorSlotId', ACTOR_SLOT], ['ninthMouthRole', NINTH_MOUTH],
   ['lanternWardId', LANTERN_WARD], ['mawWorksite', MAW], ['mawSlot', MAW], ['orchardKind', ORCHARD],
-  ['playerJettisonOrigin', JETTISON],
+  ['playerJettisonOrigin', JETTISON], ['homesteadModule', MODULE], ['homesteadFrame', FRAME],
 ]);
 
 function writeColdVitals(e, krakenFrame, state, set, previous, diff = false) {
@@ -150,6 +150,17 @@ function writeColdVitals(e, krakenFrame, state, set, previous, diff = false) {
   const data = e.data && typeof e.data === 'object' ? e.data : null;
   if (data) {
     const has = keyBits(data, COLD_KEYS);
+    // Identity travels at birth. The same occupant can weld, move slots or lose its frame.
+    if (type === 'payload' && has & MODULE && typeof data.homesteadModule === 'string') {
+      const offset = data.slotOffset;
+      set('frontierLife', e.occupantGeneration);
+      set('frontierSnapped', data.snapped === true);
+      set('frontierDx', Number.isFinite(offset?.dx) ? offset.dx : null);
+      set('frontierDz', Number.isFinite(offset?.dz) ? offset.dz : null);
+    } else if (type === 'station' && has & FRAME && data.homesteadFrame === true) {
+      set('frontierLife', e.occupantGeneration);
+      set('frontierRaised', data.homestead === true);
+    }
     const machine = has & MACHINE ? data.machine : null;
     if (machine) {
       set('machineRepairing', Boolean(machine.repairing));

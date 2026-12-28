@@ -86,6 +86,7 @@ export function combatCargoRecipeForEntity(entity) {
   const { data } = entity;
   if (!data || data.assetRef || data.authoredAssetId || data.authoredPayloadAssetId || data.variantKit
     || data.volatileClass || data.volatileLamp || data.foldAberrant || data.playerJettisonOrigin
+    || typeof data.homesteadModule === 'string' || data.supplyCargo === true
     || data.distressBeacon || data.rescuePriority || data.looseCannon || data.freightCustodyPod
     || data.landmarkGlb || data.archetypeGlb || data.storyPropKind
     || data.precompileProbe || data.worldDressing || data.worldSiteStructural || data.lanternWardId || data.ninthMouthRole

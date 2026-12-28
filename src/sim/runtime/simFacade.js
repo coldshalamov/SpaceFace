@@ -714,13 +714,15 @@ const VITAL_FOLD_ECOLOGY_VISUAL = 1 << 21;
 const VITAL_FOLD_SWARM_SPECIALIST = 1 << 22;
 const VITAL_FOLD_CERES_WORKFLEET = 1 << 23;
 const VITAL_FOLD_PHASE_BLINK = 1 << 24;
+const VITAL_FOLD_FRONTIER = 1 << 25;
 const VITAL_FOLD_ALL = VITAL_FOLD_BOOST | VITAL_FOLD_MACHINE | VITAL_FOLD_MINE | VITAL_FOLD_SWARM_RIDER
   | VITAL_FOLD_DATA_SCAN | VITAL_FOLD_RUCKUS | VITAL_FOLD_ECOLOGY | VITAL_FOLD_CM | VITAL_FOLD_AI
   | VITAL_FOLD_SEEKER | VITAL_FOLD_PALLAS | VITAL_FOLD_HELIOS | VITAL_FOLD_LANTERN | VITAL_FOLD_NINTH
   | VITAL_FOLD_ORCHARD_POD | VITAL_FOLD_CERES_CRADLE | VITAL_FOLD_VELOCITY
   | VITAL_FOLD_MACHINE_VISUAL | VITAL_FOLD_ECOLOGY_VISUAL | VITAL_FOLD_SWARM_SPECIALIST
-  | VITAL_FOLD_CERES_WORKFLEET | VITAL_FOLD_PHASE_BLINK;
+  | VITAL_FOLD_CERES_WORKFLEET | VITAL_FOLD_PHASE_BLINK | VITAL_FOLD_FRONTIER;
 const VITAL_FOLD_ONLY = new Set(['ceresCradlePublic', 'ceresWorkfleetPublic', 'orchardPodPublic', 'ruckusVisualPose', 'phaseBlink',
+  'frontierLife', 'frontierRaised', 'frontierSnapped', 'frontierDx', 'frontierDz',
   'heliosCuttingActive', 'heliosCuttingLife', 'heliosCuttingJobId', 'heliosCuttingRecordId',
   'heliosCuttingSlotId', ...NINTH_MOUTH_LIGHT_VITAL_KEYS, ...CREATURE_VISUAL_VITAL_KEYS]);
 const LANTERN_WARD_VITAL_SET = new Set(LANTERN_WARD_VITAL_KEYS);
@@ -749,6 +751,7 @@ function classifyVitalKey(key) {
   if (LANTERN_WARD_VITAL_SET.has(key)) return 2 | VITAL_FOLD_LANTERN;
   if (VITAL_FOLD_ONLY.has(key)) {
     // Membership above vetted the exact key; the prefix only picks its family.
+    if (key.startsWith('frontier')) return 2 | VITAL_FOLD_FRONTIER;
     if (key === 'ruckusVisualPose') return 2 | VITAL_FOLD_RUCKUS;
     if (key === 'phaseBlink') return 2 | VITAL_FOLD_PHASE_BLINK;
     if (key === 'orchardPodPublic') return 2 | VITAL_FOLD_ORCHARD_POD;
@@ -819,6 +822,7 @@ function applyVitalFields(row, fields, state, worldGeneration, notePoseChanged, 
     return;
   }
   if (foldMask & VITAL_FOLD_BOOST) foldBoostVitals(row, fields);
+  if (foldMask & VITAL_FOLD_FRONTIER) foldFrontierVitals(row, fields, life);
   if (foldMask & VITAL_FOLD_MACHINE) foldMachineVitals(row, fields);
   if (foldMask & VITAL_FOLD_MACHINE_VISUAL) foldMachineVisualVitals(row, fields);
   if (foldMask & VITAL_FOLD_MINE) foldMineVitals(row, fields);
@@ -866,6 +870,18 @@ function applyVitalFields(row, fields, state, worldGeneration, notePoseChanged, 
     if (fields.vz !== undefined) row.vel.z = fields.vz;
   }
   if (poseChanged) notePoseChanged(row);
+}
+
+function foldFrontierVitals(row, fields, life) {
+  if (fields.frontierLife !== life) return;
+  const data = row.data;
+  if (data?.homesteadFrame === true && typeof fields.frontierRaised === 'boolean') {
+    data.homestead = fields.frontierRaised;
+  } else if (typeof data?.homesteadModule === 'string' && typeof fields.frontierSnapped === 'boolean') {
+    data.snapped = fields.frontierSnapped;
+    const { frontierDx: dx, frontierDz: dz } = fields;
+    data.slotOffset = Number.isFinite(dx) && Number.isFinite(dz) ? { dx, dz } : null;
+  }
 }
 
 // Reconstitute only the canonical public body and three bounded pod facts. This is
