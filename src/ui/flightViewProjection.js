@@ -76,8 +76,11 @@ export function resolveSelectedTargetMarker(player, target, projected, width, he
   }
   const dx = target.pos.x - player.pos.x, dz = target.pos.z - player.pos.z;
   const yaw = Number.isFinite(player.rot) ? player.rot : 0;
-  out.aft = dx * Math.cos(yaw) + dz * Math.sin(yaw) < 0;
   const dy = (target.pos.y ?? 0) - (player.pos.y ?? 0);
+  // AFT follows the hull's nose even at rest. Bank rolls around that axis.
+  const pitch = Number.isFinite(player.pitch) ? player.pitch : 0;
+  const forward = dx * Math.cos(yaw) + dz * Math.sin(yaw);
+  out.aft = forward * Math.cos(pitch) + dy * Math.sin(pitch) < 0;
   out.distance = dy ? Math.hypot(dx, dy, dz) : Math.hypot(dx, dz);
   return out;
 }

@@ -91,6 +91,21 @@ test('a dead or foreign gate entity binds nothing', () => {
   assert.equal(fix.pos, null);
 });
 
+test('only the local ring can point the pilot to a destination shared by loaded sectors', () => {
+  const remote = gateEntity(TETHYS, { x: -10248, z: 8182 });
+  remote.data.homeSectorId = 'sector_ceres_belt';
+  const local = gateEntity(TETHYS, { x: 1960, z: 1380 });
+  local.id = 'gate2';
+  local.homeSectorId = HELIOS;
+  const state = makeState({
+    missions: [{ id: 'm1', status: 'active', destSectorId: TETHYS }],
+    gates: [remote, local],
+  });
+  assert.deepEqual(resolveObjectiveGatePresentation(state).pos, local.pos);
+  state.entityList.pop();
+  assert.equal(resolveObjectiveGatePresentation(state).pos, null, 'wait for the local ring to load');
+});
+
 test('same-sector destination, untracked missions, and no missions all resolve to null', () => {
   const mission = { id: 'm1', status: 'active', destSectorId: HELIOS };
   assert.equal(resolveObjectiveGatePresentation(makeState({

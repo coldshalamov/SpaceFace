@@ -70,6 +70,23 @@ test('selected edge range includes height without changing the projected bearing
   assert.equal(out.distance, 60);
 });
 
+test('AFT follows the pitched nose even when banked and stationary', () => {
+  const f = fixture(Math.PI / 2);
+  f.player.vel = { x: 0, y: 0, z: 0 };
+  for (const sign of [-1, 1]) {
+    f.player.pitch = sign * 0.5;
+    f.player.bank = sign * 0.7;
+    for (const forward of [10, -10]) {
+      const target = f.target(forward);
+      target.pos.y = -sign * forward * 4;
+      const projected = { x: 640, y: target.pos.y > 0 ? -320 : 1040, onScreen: false };
+      const marker = resolveSelectedTargetMarker(f.player, target, projected, 1280, 720);
+      assert.equal(marker.aft, forward > 0, 'height puts the contact across the hull midplane');
+      assert.equal(marker.edge, target.pos.y > 0 ? 'top' : 'bottom');
+    }
+  }
+});
+
 test('near-centered aft projection remains a finite downward cue on narrow screens', () => {
   const edge = resolveFlightEdgePlacement(360, 640, { x: 180, y: 320, behind: true }, 34);
   assert.equal(edge.edge, 'bottom'); assert.equal(edge.y, 606);

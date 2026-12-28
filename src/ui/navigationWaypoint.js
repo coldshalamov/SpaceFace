@@ -168,6 +168,9 @@ export function resolveCrossSectorGateFix(state, destSectorId) {
       if (!e || e.alive === false || !e.pos) continue;
       const data = e.data;
       if (!data || !data.isGate || data.gateTo !== nextHop) continue;
+      // Several loaded sectors can each have a ring to the same destination.
+      const home = e.homeSectorId || data.homeSectorId || data.sectorId;
+      if (home && home !== current) continue;
       if (Number.isFinite(e.pos.x) && Number.isFinite(e.pos.z)) {
         pos = { x: e.pos.x, z: e.pos.z };
         break;
