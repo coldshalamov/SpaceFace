@@ -317,9 +317,15 @@ ${CX} .sf-codex-entry .k-measure .k-sentence { ${BODY} margin:0 0 .8em !importan
 ${CX} .sf-codex-entry .k-measure .k-sentence.k-38 { ${LABEL} font-size: 12px !important; letter-spacing:.06em !important; color:rgb(${BONE} / .62) !important; }
 ${CX} .sf-codex-entry .k-measure .k-rule { height:1px !important; margin:16px 0 !important; border:0 !important; width:56px; background:rgb(${BONE} / .3) !important; }
 ${CX} .sf-codex-entry .k-measure .k-sentence--emph, ${CX} .sf-codex-entry .k-measure .k-sentence--emph.k-bad { color:rgb(${BONE} / .86) !important; font-size:15px !important; }
-${CX} .sf-codex-entry .k-measure .k-rows { margin:4px 0 12px !important; }
-${CX} .sf-codex-entry .k-measure .k-row { ${PLAIN} display:grid !important; grid-template-columns:minmax(120px, 11em) minmax(0, 1fr) !important; column-gap:18px; min-height:0 !important; padding:6px 0 !important; cursor:default; }
-${CX} .sf-codex-entry .k-measure .k-row > span:first-child { ${LABEL} font-size: 12px !important; letter-spacing:.16em !important; color:rgb(${BONE} / .64) !important; padding-top:3px; }
+/* The photo dial can leave a narrow reader even on desktop. Stack the deed or ship
+   label above its text until the list itself has room for a second column. */
+${CX} .sf-codex-entry .k-measure:has(> .k-rows) { margin-top:12px !important; padding-top:10px !important; }
+${CX} .sf-codex-entry .k-measure .k-rows { container-type:inline-size; margin:0 0 12px !important; }
+${CX} .sf-codex-entry .k-measure .k-row { ${PLAIN} display:grid !important; grid-template-columns:minmax(0, 1fr) !important; align-items:baseline; gap:2px 18px; min-height:0 !important; padding:6px 0 !important; cursor:default; overflow-wrap:anywhere; }
+@container (min-width:448px) {
+  ${CX} .sf-codex-entry .k-measure .k-row { grid-template-columns:minmax(0, 1fr) minmax(0, 2fr) !important; }
+}
+${CX} .sf-codex-entry .k-measure .k-row > span:first-child { ${LABEL} font-size: 12px !important; letter-spacing:.16em !important; color:rgb(${BONE} / .8) !important; white-space:normal !important; }
 ${CX} .sf-codex-entry .k-measure .k-row .k-row__name { ${BODY} font-size:14.5px !important; color:${INK} !important; white-space:normal !important; }
 /* the cipher block a locked entry shows where its lore will be */
 ${CX} .cx-cipher-block { margin:0 0 14px !important; font-family:var(--dp-face-code, "Spline Sans Mono"), ui-monospace, monospace; font-size:14px; line-height:1.7; letter-spacing:.12em; color:rgb(${BONE} / .7); word-break:break-all; }
@@ -430,7 +436,6 @@ ${RCX} .orr-arc-draw { stroke-dashoffset:0; }
   ${CX} .sf-codex-entry > .fh-legend, ${CX} .sf-codex-entry > .cx-reader__meta { margin-top:6px !important; font-size:12px !important; }
   ${CX} .sf-codex-entry .k-measure { margin-top:12px !important; padding-top:12px !important; }
   ${CX} .sf-codex-entry .k-measure .k-sentence { font-size:14px !important; line-height:1.5 !important; }
-  ${CX} .sf-codex-entry .k-measure .k-row { grid-template-columns:minmax(0, 1fr) !important; row-gap:2px; padding:5px 0 !important; }
   ${CX} .cx-reader__turn { margin-top:14px !important; }
 }
 /* an 800-wide window: the subtitle wraps under CODEX instead of running into the STORY dial, and
