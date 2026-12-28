@@ -122,7 +122,7 @@ function chipBand({ count, factor, authoredTile, y, yJitter, radius0, radius1 })
   };
 }
 
-const FAR = chipBand({ count: 48, factor: 0.12, authoredTile: 2400, y: -160, yJitter: 24, radius0: 0.8, radius1: 4 });
+const FAR = chipBand({ count: 48, factor: 0.12, authoredTile: 2400, y: -246, yJitter: 26, radius0: 0.8, radius1: 4 });
 const MID = chipBand({ count: 128, factor: 0.24, authoredTile: 2000, y: -100, yJitter: 16, radius0: 0.25, radius1: 1.2 });
 const NEAR = chipBand({ count: 48, factor: 0.40, authoredTile: 2000, y: -60, yJitter: 10, radius0: 0.05, radius1: 0.2 });
 // Row 427 — the above-plane sheet. Tiny grains a little over the flight plane read as passable
@@ -473,7 +473,12 @@ class ParallaxLayers {
     for (let i = 0; i < spec.count; i++) {
       const x = (rnd() - 0.5) * spec.tile;
       const z = (rnd() - 0.5) * spec.tile;
-      const y = spec.y + (rnd() - 0.5) * spec.yJitter;
+      // A broken inclined belt crosses the high freight route and dives
+      // below the harbour. Bake the height at spawn, preserving all seeds.
+      const jitter = (rnd() - 0.5) * spec.yJitter;
+      const y = spec === FAR
+        ? (i % 3 ? -1 : 1) * (207 + 25 * Math.sin((x - z) * 0.004) + jitter)
+        : spec.y + jitter;
       const r = rnd();
       const radius = spec.radius0 + r * r * r * (spec.radius1 - spec.radius0);
       const squat = 0.55 + rnd() * 0.7;

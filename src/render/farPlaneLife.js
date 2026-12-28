@@ -5,7 +5,6 @@
 import * as THREE from 'three';
 import { wrapParallaxCoordinate } from './parallaxLayers.js';
 import { resolveVfxAccessibilityProfile } from './vfxAccessibility.js';
-import { resolveSteeringView } from '../systems/racingSteer.js';
 import { backdropSuppressed } from './backdropSuppression.js';
 
 // ── Nav strobes: the streams are traffic, so the hulls answer like traffic ─────────────────
@@ -39,8 +38,8 @@ export function strobeEnvelope(u01) {
 
 // Two moving sheets: a high stream overhead and a deep stream far below. Counts stay small —
 // these are instanced draws, one mesh per sheet.
-const HIGH = { count: 10, y: 52, factor: 0.50, tile: 2600, speed: [14, 30], scale: [1.6, 3.2], alpha: 0.55 };
-const DEEP = { count: 14, y: -190, factor: 0.10, tile: 3400, speed: [9, 18], scale: [4.5, 9], alpha: 0.35 };
+const HIGH = { count: 10, y: 246, factor: 0.50, tile: 2600, speed: [14, 30], scale: [3.1, 5.6], alpha: 0.55 };
+const DEEP = { count: 14, y: -286, factor: 0.10, tile: 3400, speed: [9, 18], scale: [4.5, 9], alpha: 0.35 };
 // Yield envelope: silhouettes bank laterally away from the camera focus inside this radius so
 // they visibly give way rather than sailing through the play plane's screen space.
 const YIELD_RADIUS = 260;
@@ -80,6 +79,8 @@ class FarPlaneLife {
     this.bus = bus;
     this.sheets = [];
     this._matrix = new THREE.Matrix4();
+    this._trafficFrustum = new THREE.Frustum();
+    this._bounds = new THREE.Sphere();
     this._pos = new THREE.Vector3();
     this._quat = new THREE.Quaternion();
     this._scale = new THREE.Vector3();
@@ -99,9 +100,8 @@ class FarPlaneLife {
   }
 
   _spawnSheet(name, spec, seed) {
-    // Both the hulls and strobes are flat, additive cutouts. Banking may
-    // expose either winding, but no back layer needs a separate draw.
     const material = new THREE.MeshBasicMaterial({
+      vertexColors: true,
       transparent: true, opacity: spec.alpha, depthWrite: false,
       blending: THREE.AdditiveBlending, fog: true, side: THREE.DoubleSide, forceSinglePass: true,
     });
@@ -256,21 +256,16 @@ class FarPlaneLife {
     const strobePeriod = a11y.id === 'full' ? STROBE_PERIOD_S : STROBE_PERIOD_REDUCED_S;
     const strobeSize = a11y.flashSizeScale;
 
-    // These sheets are flat cut-outs lying above and below the flight plane. They are drawn for an
-    // eye looking DOWN, where they read as traffic at other altitudes. From the stern camera the
-    // eye is level with them and a cut-out thirty metres overhead is a pale slab across the sky,
-    // so the layer fades out while that view is up and returns with the overhead view.
-    const level = resolveSteeringView(this.state) === 'racing' ? 0 : 1;
-    this._viewFade = this._viewFade == null ? level
-      : this._viewFade + (level - this._viewFade) * (frameDt > 0 ? -Math.expm1(-frameDt / 0.35) : 1);
-    const viewFade = this._viewFade < 0.004 ? 0 : this._viewFade;
-
+    const eye = this.state.camera?.obj;
+    if (eye?.isCamera) {
+      eye.updateWorldMatrix(true, false);
+      this._matrix.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse);
+      this._trafficFrustum.setFromProjectionMatrix(this._matrix, eye.coordinateSystem, eye.reversedDepth);
+    }
     for (const sheet of this.sheets) {
       const { spec, mesh, ships, group } = sheet;
-      group.visible = viewFade > 0;
-      mesh.material.opacity = spec.alpha * viewFade;
-      if (sheet.strobeMesh) sheet.strobeMesh.material.opacity = 0.9 * viewFade;
-      if (!group.visible) continue;
+      let count = 0;
+      group.visible = true;
       group.position.x = localX;
       group.position.z = localZ;
       for (let i = 0; i < ships.length; i++) {
@@ -287,9 +282,21 @@ class FarPlaneLife {
 
         const px = wx - Math.sin(s.heading) * s.yieldOff;
         const pz = wz + Math.cos(s.heading) * s.yieldOff;
-        this._pos.set(px, spec.y, pz);
+        // Separate opposing freight lanes in height, with long, shallow
+        // climbs. The lamp travels on the same banked spar as its owner.
+        const climb = s.phase + (this._time || 0) * (s.speed / 240);
+        const y = spec.y + 30 * s.dir + 38 * Math.sin(climb);
+        if (eye?.isCamera) {
+          this._bounds.center.set(localX + px, y, localZ + pz);
+          this._bounds.radius = 2 * s.scale;
+          if (this._trafficFrustum.intersectsSphere(this._bounds)) count = i + 1;
+        }
+        // Keep each tint at its authored instance index. Trim the invisible suffix.
+        if (!eye?.isCamera) count = i + 1;
+        this._pos.set(px, y, pz);
         const bank = s.yieldOff * 0.012 * s.dir;
-        this._euler.set(0, -s.heading, bank + Math.sin(s.phase) * 0.04);
+        this._euler.set(bank + Math.sin(s.phase) * 0.12, -s.heading,
+          Math.atan(38 / 240 * Math.cos(climb)), 'YZX');
         this._quat.setFromEuler(this._euler);
         const pulse = 1 + 0.05 * Math.sin(s.phase + (this._time || 0) * 2);
         this._scale.set(s.scale * pulse, s.scale * 0.45, s.scale * 0.32);
@@ -302,14 +309,19 @@ class FarPlaneLife {
           const env = strobeEnvelope((this._time || 0) / strobePeriod + s.phase * 0.618);
           const side = (i % 2 === 0) ? 1 : -1;
           const ss = Math.max(0.05, s.scale * 0.24 * env * strobeSize);
-          this._pos.set(px - Math.sin(s.heading) * side * s.scale * 0.55, spec.y + 0.6,
-            pz + Math.cos(s.heading) * side * s.scale * 0.55);
+          this._pos.set(-0.74 * this._scale.x, 0.24 * this._scale.y, side * 1.75 * this._scale.z)
+            .applyQuaternion(this._quat);
+          this._pos.x += px;
+          this._pos.y += y;
+          this._pos.z += pz;
           this._quat.identity();
           this._scale.set(ss, ss, ss);
           this._matrix.compose(this._pos, this._quat, this._scale);
           sheet.strobeMesh.setMatrixAt(i, this._matrix);
         }
       }
+      mesh.count = sheet.strobeMesh.count = count;
+      if (!count) continue;
       mesh.instanceMatrix.needsUpdate = true;
       if (sheet.strobeMesh) sheet.strobeMesh.instanceMatrix.needsUpdate = true;
     }
@@ -409,23 +421,32 @@ class FarPlaneLife {
   }
 }
 
-// A cheap authored hull silhouette: wedge nose, box mid, twin nacelle hints. Reads as a ship at
-// far-plane scale without per-ship geometry cost.
+// One instanced wedge with a raised bridge, under-keel and split outboard
+// drives. Local +X is the lane heading. A side view now has a silhouette.
 function hullSilhouetteGeometry() {
   const geo = new THREE.BufferGeometry();
-  const verts = new Float32Array([
-    // nose wedge (two tris, flat on the plane)
-    0, 0, -1.0, 0.55, 0, 0.5, -0.55, 0, 0.5,
-    // mid-body sliver
-    0.55, 0, 0.5, 0.75, 0, 1.0, -0.75, 0, 1.0,
-    0.55, 0, 0.5, -0.75, 0, 1.0, -0.55, 0, 0.5,
-  ]);
-  geo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
-  geo.computeVertexNormals();
+  const positions = [], colors = [];
+  function facet(a, b, c, light) {
+    positions.push(...a, ...b, ...c);
+    for (let i = 0; i < 3; i++) colors.push(light * .63, light * .81, light);
+  }
+  const nose = [1, 0, 0], bridge = [-.16, .83, 0], keel = [-.36, -.58, 0];
+  for (const side of [-1, 1]) {
+    const rail = [-.58, 0, .74 * side], tip = [-.74, .24, 1.75 * side];
+    const pod = [-1, -.24, 1.37 * side], root = [.26, 0, .42 * side];
+    facet(nose, bridge, rail, .65);
+    facet(nose, keel, rail, .28);
+    facet(rail, bridge, keel, .42);
+    facet(root, rail, tip, .47);
+    facet(root, tip, pod, .8);
+    facet(tip, pod, rail, 1.27);
+  }
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   return geo;
 }
 
-// Shared flat 1x1 quad in the play plane for the instanced nav strobes (top-down camera sees it).
+// Cross the nav lamp so a level approach cannot hide both faces.
 let _strobeGeometry = null;
 function farPlaneStrobeGeometry() {
   if (_strobeGeometry) return _strobeGeometry;
@@ -434,7 +455,13 @@ function farPlaneStrobeGeometry() {
     -0.5, 0, -0.5, 0.5, 0, -0.5, 0.5, 0, 0.5,
     -0.5, 0, -0.5, 0.5, 0, 0.5, -0.5, 0, 0.5,
   ]);
-  geo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+  const cross = new Float32Array(verts.length * 2);
+  cross.set(verts);
+  for (let i=0; i<verts.length; i+=3) {
+    cross[verts.length+i] = verts[i];
+    cross[verts.length+i+1] = verts[i+2];
+  }
+  geo.setAttribute('position', new THREE.BufferAttribute(cross, 3));
   return (_strobeGeometry = geo);
 }
 

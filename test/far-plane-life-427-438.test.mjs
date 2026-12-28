@@ -58,6 +58,33 @@ test('two counter-flow sheets exist above and below the plane, render-only', () 
   }
 });
 
+test('chase sees banked traffic outside the flight volume and culls both hull and lamp together', () => {
+  const { state, bus } = makeState();
+  state.camera.viewKind = 'racing';
+  const eye = state.camera.obj = new THREE.PerspectiveCamera(60, 1, 1, 4000);
+  farPlaneLife.init(new THREE.Scene(), state, bus);
+  try {
+    const high = farPlaneLife.activeSheets()[0];
+    farPlaneLife.update(0);
+    const p = instancePos(high.mesh, 0);
+    assert.ok(p.y > 160);
+    eye.lookAt(p);
+    farPlaneLife.update(0.05);
+    assert.ok(high.group.visible && high.mesh.count > 0);
+    assert.equal(high.mesh.count, high.strobeMesh.count);
+    const pos = high.mesh.geometry.getAttribute('position');
+    assert.ok(pos.array.some((v, i) => i % 3 === 1 && v > 0));
+    assert.ok(instancePos(high.strobeMesh, 0).distanceTo(p) < high.ships[0].scale * 2);
+    eye.far = 20;
+    eye.updateProjectionMatrix();
+    farPlaneLife.update(0);
+    assert.equal(high.mesh.count, 0);
+    assert.equal(high.strobeMesh.count, 0);
+  } finally {
+    farPlaneLife.dispose();
+  }
+});
+
 test('stream silhouettes move along their lane heading, never toward the plane', () => {
   const scene = new THREE.Scene();
   const { state, bus } = makeState();
