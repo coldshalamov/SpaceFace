@@ -159,14 +159,9 @@ export function createPl107EmptySlot() {
 
       if (this._bargeShift === -1) {
         // Continue re-init wiped the owner fields: recover the served shift
-        // (and a surviving barge body) before deciding to respawn.
+        // before deciding to respawn (the barge body itself is never saved).
         const served = encounter.kept(this, 'plantsPl107Shift');
         if (Number.isFinite(served)) this._bargeShift = served;
-        if (this._bargeId == null && s.entities) {
-          for (const e of s.entities.values()) {
-            if (e?.data?.plantsPl107Barge && e.alive !== false) { this._bargeId = e.id; break; }
-          }
-        }
       }
       if (!bargeActive && shiftIndex !== this._bargeShift) {
         this._spawnBarge(station, now);
