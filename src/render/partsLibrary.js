@@ -12309,14 +12309,16 @@ export function foundryReserveHomeAdmits(reserve, state) {
   return sectorId == null || reserve.sectorId == null || reserve.sectorId === sectorId;
 }
 
-/** The program key sees an environment's slot shape, not its pixels: a PMREM swap of the same
- * mapping/color space reuses every prepared program. */
-function sameEnvironmentProgramShape(a, b) {
-  if (!a || !b) return false;
-  return a.isTexture === true && b.isTexture === true
-    && a.mapping === b.mapping
-    && a.colorSpace === b.colorSpace
-    && a.isRenderTargetTexture === b.isRenderTargetTexture;
+/** A CubeUV PMREM and a baked atlas use the same shader when their heights match.
+ * Three keys the mip layout on envMapCubeUVHeight. Either texture can own the pixels. */
+export function sameEnvironmentProgramShape(a, b) {
+  if (a?.isTexture !== true || b?.isTexture !== true
+      || a.mapping !== b.mapping || a.colorSpace !== b.colorSpace) return false;
+  if (a.mapping === THREE.CubeUVReflectionMapping) {
+    const height = a.image?.height;
+    return Number.isInteger(height) && height > 0 && height === b.image?.height;
+  }
+  return a.isRenderTargetTexture === b.isRenderTargetTexture;
 }
 
 function foundryReserveIsCurrent(reserve, renderer, scene, state) {
