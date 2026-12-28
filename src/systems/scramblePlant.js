@@ -85,12 +85,18 @@ export const scramblePlantOps = {
 
     if (this.bus && typeof this.bus.on === 'function' && this._scrambleListening !== (this._unsubs ||= [])) {
       this._scrambleListening = this._unsubs;
-      this.bus.on('freight:cargoSpilled', (p) => this._onScrambleCargoSpilled(p));
-      this.bus.on('combat:hitstunImpulse', (p) => this._onScrambleThiefHit(p));
-      this.bus.on('entity:killed', (p) => this._handleScrambleEntityDeath(p));
-      this.bus.on('entity:destroyed', (p) => this._handleScrambleEntityDeath(p));
-      this.bus.on('pickup:collected', (p) => this._onScramblePickupCollected(p));
-      this.bus.on('sector:exit', () => this._resetScramblePlant());
+      // Tracked into the host drain list (L5): the token guard re-registers
+      // after traffic resets _unsubs at init, and destroy drains these too.
+      const on = (event, fn) => {
+        const off = this.bus.on(event, fn);
+        this._unsubs.push(typeof off === 'function' ? off : () => this.bus.off(event, fn));
+      };
+      on('freight:cargoSpilled', (p) => this._onScrambleCargoSpilled(p));
+      on('combat:hitstunImpulse', (p) => this._onScrambleThiefHit(p));
+      on('entity:killed', (p) => this._handleScrambleEntityDeath(p));
+      on('entity:destroyed', (p) => this._handleScrambleEntityDeath(p));
+      on('pickup:collected', (p) => this._onScramblePickupCollected(p));
+      on('sector:exit', () => this._resetScramblePlant());
     }
   },
 

@@ -104,10 +104,14 @@ export const oneYankOps = {
     this._oneYankHulls = new Map();
     this._oneYankDropAt = -1;
     this._oneYankScheduled = false;
-    if (this.bus && typeof this.bus.on === 'function' && !this._oneYankInstalled) {
-      this._oneYankInstalled = true;
-      this.bus.on('physics:impact', (p) => this._onOneYankImpact(p));
-      this.bus.on('sector:exit', () => this._oneYankReset());
+    if (this.bus && typeof this.bus.on === 'function' && this._oneYankInstalledListening !== (this._unsubs ||= [])) {
+      this._oneYankInstalledListening = this._unsubs;
+      const on = (event, fn) => {
+        const off = this.bus.on(event, fn);
+        this._unsubs.push(typeof off === 'function' ? off : () => this.bus.off(event, fn));
+      };
+      on('physics:impact', (p) => this._onOneYankImpact(p));
+      on('sector:exit', () => this._oneYankReset());
     }
   },
 

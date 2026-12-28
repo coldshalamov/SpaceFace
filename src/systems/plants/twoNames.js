@@ -84,11 +84,15 @@ export function twoNamesRowFor(memory, stationId, now, cap = TWO_NAMES_TUNING.me
 export const twoNamesOps = {
   _initTwoNames(ctx = {}) {
     this._twoNamesMemory = new Map();
-    if (this.bus && typeof this.bus.on === 'function' && !this._twoNamesInstalled) {
-      this._twoNamesInstalled = true;
-      this.bus.on('entity:killed', (p) => this._onTwoNamesDeed(p));
-      this.bus.on('dock:range', (p) => this._onTwoNamesDockRange(p));
-      this.bus.on('sector:exit', () => this._twoNamesCleanup());
+    if (this.bus && typeof this.bus.on === 'function' && this._twoNamesInstalledListening !== (this._unsubs ||= [])) {
+      this._twoNamesInstalledListening = this._unsubs;
+      const on = (event, fn) => {
+        const off = this.bus.on(event, fn);
+        this._unsubs.push(typeof off === 'function' ? off : () => this.bus.off(event, fn));
+      };
+      on('entity:killed', (p) => this._onTwoNamesDeed(p));
+      on('dock:range', (p) => this._onTwoNamesDockRange(p));
+      on('sector:exit', () => this._twoNamesCleanup());
     }
   },
 

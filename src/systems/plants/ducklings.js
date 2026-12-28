@@ -91,9 +91,13 @@ export const ducklingsOps = {
   _initDucklings(ctx = {}) {
     this._ducklingMemory = new Map();
     this._ducklingTowMemory = new Map();
-    if (this.bus && typeof this.bus.on === 'function' && !this._ducklingInstalled) {
-      this._ducklingInstalled = true;
-      this.bus.on('physics:impact', (p) => this._onDucklingImpact(p));
+    if (this.bus && typeof this.bus.on === 'function' && this._ducklingInstalledListening !== (this._unsubs ||= [])) {
+      this._ducklingInstalledListening = this._unsubs;
+      const on = (event, fn) => {
+        const off = this.bus.on(event, fn);
+        this._unsubs.push(typeof off === 'function' ? off : () => this.bus.off(event, fn));
+      };
+      on('physics:impact', (p) => this._onDucklingImpact(p));
     }
     attachTowWatch(this, 'ducklings', () => this._ducklingTowMemory);
   },

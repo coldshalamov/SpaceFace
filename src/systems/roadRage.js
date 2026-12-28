@@ -248,8 +248,13 @@ export const roadRageOps = {
 
   _initRoadRage(ctx) {
     if (!ctx || !ctx.bus || typeof ctx.bus.on !== 'function') return;
-    ctx.bus.on(HITSTUN_IMPULSE_EVENT, (payload) => this._onRoadRageHitstun(payload || {}));
-    ctx.bus.on('physics:impact', (payload) => this._onRoadRageImpact(payload || {}));
+    // Tracked into the host drain list (L5): traffic.init/destroy owns these.
+    const on = (event, fn) => {
+      const off = ctx.bus.on(event, fn);
+      (this._unsubs ||= []).push(typeof off === 'function' ? off : () => ctx.bus.off(event, fn));
+    };
+    on(HITSTUN_IMPULSE_EVENT, (payload) => this._onRoadRageHitstun(payload || {}));
+    on('physics:impact', (payload) => this._onRoadRageImpact(payload || {}));
   },
 
   _onRoadRageHitstun(payload) {

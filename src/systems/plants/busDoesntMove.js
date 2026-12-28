@@ -131,11 +131,15 @@ export const busDoesntMoveOps = {
     this._busRespawnAt = -Infinity;
     this._busWpIndex = 0;
     this._busStopsCache = null;
-    if (this.bus && typeof this.bus.on === 'function' && !this._busInstalled) {
-      this._busInstalled = true;
-      this.bus.on('physics:impact', (p) => this._onBusImpact(p));
-      this.bus.on('pickup:collected', (p) => this._onBusPickup(p));
-      this.bus.on('sector:exit', () => this._busLoopReset());
+    if (this.bus && typeof this.bus.on === 'function' && this._busInstalledListening !== (this._unsubs ||= [])) {
+      this._busInstalledListening = this._unsubs;
+      const on = (event, fn) => {
+        const off = this.bus.on(event, fn);
+        this._unsubs.push(typeof off === 'function' ? off : () => this.bus.off(event, fn));
+      };
+      on('physics:impact', (p) => this._onBusImpact(p));
+      on('pickup:collected', (p) => this._onBusPickup(p));
+      on('sector:exit', () => this._busLoopReset());
     }
   },
 

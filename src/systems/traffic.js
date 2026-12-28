@@ -1833,18 +1833,29 @@ export const traffic = {
   },
 
   destroy() {
-    this._captainMemory?.destroy();
-    this._coldburnRey?.destroy();
+    this._captainMemory?.destroy(); this._captainMemory = null;
+    this._coldburnRey?.destroy(); this._coldburnRey = null;
     clearCeresWorkfleetControls(this.state);
     unregisterMachineryReconciliation(this.state, this);
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
+    const offs = this._unsubs || [];
     this._unsubs = [];
+    const failed = [];
+    for (const off of offs) {
+      if (typeof off !== 'function') continue;
+      try { off(); } catch (_) { failed.push(off); }
+    }
+    if (failed.length) this._unsubs = failed.concat(this._unsubs);
   },
 
   init(ctx) {
-    // drop stale handlers from a previous init on a live bus
+    // Dispose the previous generation before overwriting any handle (L5):
+    // child installers first, then direct unsubs, then machinery on its
+    // ORIGINAL state — otherwise each re-init stacks another generation.
+    this._captainMemory?.destroy(); this._captainMemory = null;
+    this._coldburnRey?.destroy(); this._coldburnRey = null;
     for (const unsub of this._unsubs || []) { try { unsub(); } catch (_) {} }
     this._unsubs = [];
+    if (this.state) unregisterMachineryReconciliation(this.state, this);
     this.state = ctx.state;
     registerMachineryReconciliation(this.state, this);
     this.bus = ctx.bus;
@@ -1916,8 +1927,8 @@ export const traffic = {
     this._unsubs.push(this.bus.on('save:loaded', () => this._materializeEndingWorldPresence()));
     // PIC-21: one glint record for the open seam, cleared when the seam is worked.
     // The listeners fire on the events; nothing here emits per tick.
-    if (!this._richSeamGlintBound && this.bus && typeof this.bus.on === 'function') {
-      this._richSeamGlintBound = true;
+    if (this._richSeamListening !== (this._unsubs ||= []) && this.bus && typeof this.bus.on === 'function') {
+      this._richSeamListening = this._unsubs;
       this._unsubs.push(this.bus.on('field:richSeamOpened', (payload) => admitRichSeamGlint(this.state, payload || {})));
       this._unsubs.push(this.bus.on('field:richSeamWorked', (payload) => endRichSeamGlint(this.state, payload || {})));
     }

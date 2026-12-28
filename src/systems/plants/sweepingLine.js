@@ -107,11 +107,15 @@ export function sweepRowFor(memory, key, now, cap = SWEEP_TUNING.memoryCap) {
 export const sweepingLineOps = {
   _initSweepingLine(ctx = {}) {
     this._sweepMemory = new Map();
-    if (this.bus && typeof this.bus.on === 'function' && !this._sweepInstalled) {
-      this._sweepInstalled = true;
-      this.bus.on('freight:cargoSpilled', (p) => this._onSweepSpill(p));
-      this.bus.on('physics:impact', (p) => this._onSweepImpact(p));
-      this.bus.on('sector:exit', () => this._sweepReset());
+    if (this.bus && typeof this.bus.on === 'function' && this._sweepInstalledListening !== (this._unsubs ||= [])) {
+      this._sweepInstalledListening = this._unsubs;
+      const on = (event, fn) => {
+        const off = this.bus.on(event, fn);
+        this._unsubs.push(typeof off === 'function' ? off : () => this.bus.off(event, fn));
+      };
+      on('freight:cargoSpilled', (p) => this._onSweepSpill(p));
+      on('physics:impact', (p) => this._onSweepImpact(p));
+      on('sector:exit', () => this._sweepReset());
     }
   },
 

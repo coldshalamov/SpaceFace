@@ -19,6 +19,7 @@ import { stationContacts } from '../src/systems/stationContacts.js';
 import { survivorPod } from '../src/systems/survivorPod.js';
 import { missions } from '../src/systems/missions.js';
 import { economyContracts } from '../src/systems/economyContracts.js';
+import { traffic } from '../src/systems/traffic.js';
 
 function boot() {
   const bus = createBus();
@@ -269,6 +270,25 @@ test('economyContracts: re-init detaches the prior generation before handler ref
     host.destroy();
     assert.equal(listenerCount(second.bus, 'mission:offerBoarded'), 0, 'destroy drains the live generation');
     assert.equal(listenerCount(second.bus, 'economy:tick'), 0);
+  } finally { host.destroy(); }
+});
+
+test('traffic: nested child installers drain with the host generation (L5)', () => {
+  const first = boot();
+  const host = Object.create(traffic);
+  try {
+    host.init(first.ctx);
+    const hitstun = listenerCount(first.bus, 'combat:hitstunImpulse');
+    const spill = listenerCount(first.bus, 'freight:cargoSpilled');
+    assert.ok(hitstun > 0 && spill > 0, 'fixture registers the nested owners');
+    host.init(first.ctx);
+    host.init(first.ctx);
+    assert.equal(listenerCount(first.bus, 'combat:hitstunImpulse'), hitstun, 'no stacked hitstun handlers after re-init');
+    assert.equal(listenerCount(first.bus, 'freight:cargoSpilled'), spill, 'no stacked spill handlers after re-init');
+    host.destroy();
+    assert.equal(listenerCount(first.bus, 'combat:hitstunImpulse'), 0, 'destroy drains nested registrations');
+    assert.equal(listenerCount(first.bus, 'freight:cargoSpilled'), 0);
+    assert.equal(listenerCount(first.bus, 'law:fineAssessed'), 0, 'plant registrations drain too');
   } finally { host.destroy(); }
 });
 

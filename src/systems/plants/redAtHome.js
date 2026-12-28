@@ -66,9 +66,13 @@ export function redAtHomeRowFor(memory, key, now, cap = RED_AT_HOME_TUNING.memor
 export const redAtHomeOps = {
   _initRedAtHome(ctx = {}) {
     this._redAtHomeMemory = new Map();
-    if (this.bus && typeof this.bus.on === 'function' && !this._redAtHomeInstalled) {
-      this._redAtHomeInstalled = true;
-      this.bus.on('dock:range', (p) => this._onRedAtHomeDockRange(p));
+    if (this.bus && typeof this.bus.on === 'function' && this._redAtHomeInstalledListening !== (this._unsubs ||= [])) {
+      this._redAtHomeInstalledListening = this._unsubs;
+      const on = (event, fn) => {
+        const off = this.bus.on(event, fn);
+        this._unsubs.push(typeof off === 'function' ? off : () => this.bus.off(event, fn));
+      };
+      on('dock:range', (p) => this._onRedAtHomeDockRange(p));
     }
   },
 

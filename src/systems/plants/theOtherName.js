@@ -76,11 +76,15 @@ export function otherNameRowFor(memory, stationId, now, cap = OTHER_NAME_TUNING.
 export const otherNameOps = {
   _initOtherName(ctx = {}) {
     this._otherNameMemory = new Map();
-    if (this.bus && typeof this.bus.on === 'function' && !this._otherNameInstalled) {
-      this._otherNameInstalled = true;
-      this.bus.on('dock:range', (p) => this._onOtherNameDockRange(p));
-      this.bus.on('entity:killed', (p) => this._onOtherNameDeed(p));
-      this.bus.on('sector:exit', () => this._otherNameCleanup());
+    if (this.bus && typeof this.bus.on === 'function' && this._otherNameInstalledListening !== (this._unsubs ||= [])) {
+      this._otherNameInstalledListening = this._unsubs;
+      const on = (event, fn) => {
+        const off = this.bus.on(event, fn);
+        this._unsubs.push(typeof off === 'function' ? off : () => this.bus.off(event, fn));
+      };
+      on('dock:range', (p) => this._onOtherNameDockRange(p));
+      on('entity:killed', (p) => this._onOtherNameDeed(p));
+      on('sector:exit', () => this._otherNameCleanup());
     }
   },
 

@@ -57,10 +57,15 @@ export const rubberneckersOps = {
     this._incidentCooldownUntil = -Infinity;
 
     if (this.bus && typeof this.bus.on === 'function') {
-      this.bus.on('entity:killed', (p) => this._onRubberneckersEntityKilled(p));
-      this.bus.on('sector:exit', () => this._resetRubberneckers());
-      this.bus.on('save:loaded', () => this._resetRubberneckers());
-      this.bus.on('combat:hitstunImpulse', (p) => this._onRubberneckerShoved(p));
+      // Tracked into the host drain list (L5): traffic.init/destroy owns these.
+      const on = (event, fn) => {
+        const off = this.bus.on(event, fn);
+        (this._unsubs ||= []).push(typeof off === 'function' ? off : () => this.bus.off(event, fn));
+      };
+      on('entity:killed', (p) => this._onRubberneckersEntityKilled(p));
+      on('sector:exit', () => this._resetRubberneckers());
+      on('save:loaded', () => this._resetRubberneckers());
+      on('combat:hitstunImpulse', (p) => this._onRubberneckerShoved(p));
     }
   },
 

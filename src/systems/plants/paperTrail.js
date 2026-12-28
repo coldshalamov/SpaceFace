@@ -60,13 +60,17 @@ export const paperTrailOps = {
   _initPaperTrail(ctx = {}) {
     this._paperTrailMemory = new Map();
     this._paperTrailIncidents = 0;
-    if (this.bus && typeof this.bus.on === 'function' && !this._paperTrailInstalled) {
-      this._paperTrailInstalled = true;
-      this.bus.on('dock:range', (p) => this._onPaperTrailDockRange(p));
-      this.bus.on('law:incidentOpened', (p) => this._onPaperTrailIncident(p));
+    if (this.bus && typeof this.bus.on === 'function' && this._paperTrailInstalledListening !== (this._unsubs ||= [])) {
+      this._paperTrailInstalledListening = this._unsubs;
+      const on = (event, fn) => {
+        const off = this.bus.on(event, fn);
+        this._unsubs.push(typeof off === 'function' ? off : () => this.bus.off(event, fn));
+      };
+      on('dock:range', (p) => this._onPaperTrailDockRange(p));
+      on('law:incidentOpened', (p) => this._onPaperTrailIncident(p));
       // A fine actually paid at a window clears one chase-paper row: the live seam is
       // lawSecurity's law:fineAssessed receipt ({stationId, amount, paid, choice, ...}).
-      this.bus.on('law:fineAssessed', (p) => this._onPaperTrailFinePaid(p));
+      on('law:fineAssessed', (p) => this._onPaperTrailFinePaid(p));
     }
   },
 

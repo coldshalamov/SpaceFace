@@ -79,10 +79,14 @@ export const orphanWreckOps = {
     this._orphanTowMemory = new Map();
     this._orphanRow = null;
     this._orphanSectorEnteredAt = -1;
-    if (this.bus && typeof this.bus.on === 'function' && !this._orphanInstalled) {
-      this._orphanInstalled = true;
-      this.bus.on('sector:enter', () => this._orphanOnSectorEnter());
-      this.bus.on('sector:exit', () => this._orphanReset());
+    if (this.bus && typeof this.bus.on === 'function' && this._orphanInstalledListening !== (this._unsubs ||= [])) {
+      this._orphanInstalledListening = this._unsubs;
+      const on = (event, fn) => {
+        const off = this.bus.on(event, fn);
+        this._unsubs.push(typeof off === 'function' ? off : () => this.bus.off(event, fn));
+      };
+      on('sector:enter', () => this._orphanOnSectorEnter());
+      on('sector:exit', () => this._orphanReset());
     }
     attachTowWatch(this, 'orphan', () => this._orphanTowMemory);
   },

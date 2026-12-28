@@ -72,9 +72,13 @@ export const yourBerthOps = {
   _initYourBerth(ctx = {}) {
     this._yourBerthMemory = new Map();
     this._yourBerthHulls = new Map();
-    if (this.bus && typeof this.bus.on === 'function' && !this._yourBerthInstalled) {
-      this._yourBerthInstalled = true;
-      this.bus.on('dock:range', (p) => this._onYourBerthDockRange(p));
+    if (this.bus && typeof this.bus.on === 'function' && this._yourBerthInstalledListening !== (this._unsubs ||= [])) {
+      this._yourBerthInstalledListening = this._unsubs;
+      const on = (event, fn) => {
+        const off = this.bus.on(event, fn);
+        this._unsubs.push(typeof off === 'function' ? off : () => this.bus.off(event, fn));
+      };
+      on('dock:range', (p) => this._onYourBerthDockRange(p));
     }
   },
 

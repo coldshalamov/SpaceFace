@@ -63,11 +63,15 @@ export function litterLedgerFor(memory, now, cap = LITTER_TUNING.memoryCap) {
 export const litterOps = {
   _initLitter(ctx = {}) {
     this._litterMemory = new Map();
-    if (this.bus && typeof this.bus.on === 'function' && !this._litterInstalled) {
-      this._litterInstalled = true;
-      this.bus.on('entity:spawned', (p) => this._onLitterSpawned(p));
-      this.bus.on('pickup:collected', (p) => this._onLitterPickedUp(p));
-      this.bus.on('dock:range', (p) => this._onLitterDockRange(p));
+    if (this.bus && typeof this.bus.on === 'function' && this._litterInstalledListening !== (this._unsubs ||= [])) {
+      this._litterInstalledListening = this._unsubs;
+      const on = (event, fn) => {
+        const off = this.bus.on(event, fn);
+        this._unsubs.push(typeof off === 'function' ? off : () => this.bus.off(event, fn));
+      };
+      on('entity:spawned', (p) => this._onLitterSpawned(p));
+      on('pickup:collected', (p) => this._onLitterPickedUp(p));
+      on('dock:range', (p) => this._onLitterDockRange(p));
     }
   },
 

@@ -37,9 +37,13 @@ function isWitnessCandidate(entity, state) {
 
 export const witnessOps = {
   _initWitness() {
-    if (this.bus && typeof this.bus.on === 'function' && !this._witnessInstalled) {
-      this._witnessInstalled = true;
-      this.bus.on('law:incidentOpened', (p) => this._onWitnessIncident(p));
+    if (this.bus && typeof this.bus.on === 'function' && this._witnessInstalledListening !== (this._unsubs ||= [])) {
+      this._witnessInstalledListening = this._unsubs;
+      const on = (event, fn) => {
+        const off = this.bus.on(event, fn);
+        this._unsubs.push(typeof off === 'function' ? off : () => this.bus.off(event, fn));
+      };
+      on('law:incidentOpened', (p) => this._onWitnessIncident(p));
     }
   },
 

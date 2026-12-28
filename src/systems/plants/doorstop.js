@@ -108,11 +108,15 @@ export const doorstopOps = {
   _initDoorstop(ctx = {}) {
     this._doorstopMemory = new Map();
     this._doorstopHulls = new Map();
-    if (this.bus && typeof this.bus.on === 'function' && !this._doorstopInstalled) {
-      this._doorstopInstalled = true;
-      this.bus.on('dock:range', (p) => this._onDoorstopDockRange(p));
-      this.bus.on('physics:impact', (p) => this._onDoorstopImpact(p));
-      this.bus.on('sector:exit', () => this._doorstopCleanup());
+    if (this.bus && typeof this.bus.on === 'function' && this._doorstopInstalledListening !== (this._unsubs ||= [])) {
+      this._doorstopInstalledListening = this._unsubs;
+      const on = (event, fn) => {
+        const off = this.bus.on(event, fn);
+        this._unsubs.push(typeof off === 'function' ? off : () => this.bus.off(event, fn));
+      };
+      on('dock:range', (p) => this._onDoorstopDockRange(p));
+      on('physics:impact', (p) => this._onDoorstopImpact(p));
+      on('sector:exit', () => this._doorstopCleanup());
     }
   },
 

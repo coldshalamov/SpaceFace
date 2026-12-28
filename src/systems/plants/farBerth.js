@@ -160,9 +160,13 @@ export const farBerthOps = {
   _initFarBerth(ctx = {}) {
     this._farBerthHulls = new Map();
     this._farBerthStations = new Map();
-    if (this.bus && typeof this.bus.on === 'function' && !this._farBerthInstalled) {
-      this._farBerthInstalled = true;
-      this.bus.on('sector:exit', () => this._farBerthCleanup());
+    if (this.bus && typeof this.bus.on === 'function' && this._farBerthInstalledListening !== (this._unsubs ||= [])) {
+      this._farBerthInstalledListening = this._unsubs;
+      const on = (event, fn) => {
+        const off = this.bus.on(event, fn);
+        this._unsubs.push(typeof off === 'function' ? off : () => this.bus.off(event, fn));
+      };
+      on('sector:exit', () => this._farBerthCleanup());
     }
   },
 
