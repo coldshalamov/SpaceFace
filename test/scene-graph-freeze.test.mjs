@@ -186,6 +186,39 @@ test('world-space reads leave a settled hull clean and wake it on movement or gr
   assert.equal(socket.getWorldPosition(target).z, 7, 'custom query-time writers still run');
 });
 
+test('a reparented rigid plate refreshes its whole subtree once, even with replaced asset metadata', () => {
+  const scene = new THREE.Scene();
+  const rig = new THREE.Group();
+  const gantry = new THREE.Group();
+  const plate = new THREE.Group();
+  const socket = new THREE.Object3D();
+  const brace = new THREE.Object3D();
+  scene.add(rig, gantry);
+  rig.position.x = 38;
+  gantry.position.x = -14;
+  plate.position.x = 2;
+  brace.position.x = 1;
+  plate.add(socket, brace);
+  rig.add(plate);
+  plate.updateMatrix();
+  plate.matrixAutoUpdate = false;
+  plate.sfOwnStaticWorld();
+  plate.userData = { sfMatrixFrozen: true, sfStaticWorld: true };
+  scene.updateMatrixWorld();
+  const counts = visitCounts(scene);
+  const target = new THREE.Vector3();
+  assert.equal(brace.matrixWorld.elements[12], 41);
+  gantry.add(plate);
+  assert.equal(socket.getWorldPosition(target).x, -12);
+  scene.updateMatrixWorld();
+  assert.equal(brace.matrixWorld.elements[12], -11);
+  scene.updateMatrixWorld();
+  assert.equal(counts.get(plate), 1);
+  gantry.clear();
+  plate.updateMatrixWorld();
+  assert.equal(brace.matrixWorld.elements[12], 3);
+});
+
 test('W140 F-A renderQuadPass keeps the render-state bookkeeping contract', () => {
   assert.match(SRC, /this\.renderQuadPass = function \( scene, camera \)/);
   // Draws each top-level drawable through the same objects.update → renderObject

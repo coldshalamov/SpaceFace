@@ -409,8 +409,6 @@ function spacefaceUnfreezeStaticAncestors( node, visibilityOnly = false ) {
 Object3D.prototype.add = function ( /* ...objects */ ) {
 
 	const result = _sfBaseAdd.apply( this, arguments );
-	const child = arguments[ 0 ];
-	if ( child?.parent === this && child.userData.sfStaticWorld ) child.matrixWorldNeedsUpdate = true;
 	spacefaceUnfreezeStaticAncestors( this );
 	return result;
 

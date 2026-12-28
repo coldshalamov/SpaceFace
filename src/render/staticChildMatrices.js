@@ -408,9 +408,17 @@ export function shouldFreezeStaticChild(object, root) {
 // The patched renderer updates fixed worlds only when a parent or the local
 // transform actually changed. Leave unpatched Three and externally managed
 // matrices (instance carriers, cameras, bones) with their existing owners.
-function freezeLocal(object) {
+function freezeLocal(object, compose = true) {
   object.matrixAutoUpdate = false;
-  object.updateMatrix?.();
+  // An already claimed static world has a signature-aware updateMatrix:
+  // it picks up later TRS edits without rewriting an unchanged local.
+  const owned = object.userData?.sfStaticWorld === true;
+  if (compose || (owned && object.sfTransformSig)) object.updateMatrix?.();
+  else {
+    object.matrixWorldNeedsUpdate = true;
+    // A clone carries the ownership flag and matrix, but no local signature.
+    if (owned) object.sfOwnStaticWorld?.();
+  }
   if (object.matrixWorldAutoUpdate && object.sfOwnStaticWorld
       && !object.isSkinnedMesh && !object.isBone && !object.isInstancedMesh
       && !object.isBatchedMesh && !object.isLOD) object.sfOwnStaticWorld();
@@ -498,7 +506,10 @@ function admitRigidGroup(group) {
 // stamps restore exactly those live nodes that the cull pass suspended.
 function freezeChild(node, root) {
   if (!shouldFreezeStaticChild(node, root)) return 0;
-  freezeLocal(node);
+  // Station depth shells store the whole chain up to the moving mount in
+  // matrix alone. Recomposing a manual child from TRS loses that offset
+  // (and any shear). Placement roots still compose their authored pose.
+  freezeLocal(node, node.matrixAutoUpdate !== false);
   return 1;
 }
 

@@ -37,6 +37,49 @@ function checkWorld(node) {
   assert.deepEqual(node.matrixWorld.elements, expected.elements, node.name || node.type);
 }
 
+test('manual station depth shell stays on its surface through freeze, articulation and rebase', () => {
+  const root = new THREE.Group(), mount = new THREE.Group(), frame = new THREE.Group();
+  const surface = new THREE.Mesh(), depth = new THREE.Mesh();
+  root.add(mount);
+  mount.userData.animated = true;
+  mount.add(frame, depth);
+  frame.add(surface);
+  frame.position.set(12, 3, -4);
+  frame.scale.set(3, 2, 1);
+  surface.rotation.y = 0.42;
+  surface.position.x = 7;
+  frame.updateMatrix();
+  surface.updateMatrix();
+  // installStationOpaqueDepthPrepass hoists the shell to the moving mount.
+  const local = new THREE.Matrix4().multiplyMatrices(frame.matrix, surface.matrix);
+  depth.name = 'Station_OpaqueDepthPrepass';
+  depth.matrixAutoUpdate = false;
+  depth.matrix.copy(local);
+  depth.matrixWorldNeedsUpdate = true;
+  depth.userData.spacefaceDepthPrepass = true;
+  function checkSurface() {
+    assert.deepEqual(depth.matrix.elements, local.elements);
+    assert.ok(surface.matrixWorld.elements.every((v, i) => Math.abs(v - depth.matrixWorld.elements[i]) < 1e-10));
+  }
+  Array.from(matrices.freezeStaticChildMatricesSteps(root));
+  matrices.updatePresentedObjectMatrices([root], true);
+  checkSurface();
+  compile(root);
+  mount.rotation.z = 0.63;
+  matrices.updatePresentedObjectMatrices([root], false);
+  checkSurface();
+  matrices.freezeStaticChildMatrices(root);
+  root.position.x = -430;
+  matrices.updatePresentedObjectMatrices([root], false);
+  checkSurface();
+  const replacement = root.clone();
+  matrices.freezeStaticChildMatrices(replacement);
+  assert.deepEqual(replacement.getObjectByName(depth.name).matrix.elements, local.elements);
+  frame.position.x += 5;
+  matrices.freezeStaticChildMatrices(root);
+  assert.equal(frame.matrix.elements[12], frame.position.x, 're-freeze picks up a newly authored pose');
+});
+
 test('sibling plates retain independent pose, LOD debt and local/world ownership through a rebase', () => {
   const scene = new THREE.Scene(), root = new THREE.Group(), mount = new THREE.Group();
   scene.add(root);

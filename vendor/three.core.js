@@ -12497,8 +12497,9 @@ class Object3D extends EventDispatcher {
 
 			object.removeFromParent();
 			object.parent = this;
-			// SpaceFace: the local pose may be unchanged under a new parent.
-			if ( object.matrixAutoUpdate && object.userData.sfTransformSig ) object.matrixWorldNeedsUpdate = true;
+			// SpaceFace: a clean local transform still has a new world parent.
+			// Manual matrices also need a pass: they never recompose from TRS.
+			if ( object.sfTransformSig || ! object.matrixAutoUpdate ) object.matrixWorldNeedsUpdate = true;
 			this.children.push( object );
 			this._noteLightingOrLodChild( object, 1 );
 
@@ -12547,7 +12548,7 @@ class Object3D extends EventDispatcher {
 
 			object.parent = null;
 			// SpaceFace: detached descendants inherit the unparented world pose.
-			if ( object.matrixAutoUpdate && object.userData.sfTransformSig ) object.matrixWorldNeedsUpdate = true;
+			if ( object.sfTransformSig || ! object.matrixAutoUpdate ) object.matrixWorldNeedsUpdate = true;
 			this.children.splice( index, 1 );
 			this._noteLightingOrLodChild( object, - 1 );
 
