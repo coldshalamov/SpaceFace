@@ -200,11 +200,16 @@ priv fn a2_blow(mut h: [u32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32]
                 let dz = az - y
                 let dd = dx * dx + dz * dz
                 let range = k[r + K_RANGE]
+                let armed = dd
                 // A coil's reach is small and bodies cannot overlap the pilot here: never less than just off his skin.
-                if (k[r + K_BITS].to_u32() & B_COILS) != 0 { range = range.max(rad + f[F_AIMR] + 4.0) }
+                // Only the coil's arm counts height; the range a body turns at stays flat.
+                if (k[r + K_BITS].to_u32() & B_COILS) != 0 {
+                    range = range.max(rad + f[F_AIMR] + 4.0)
+                    armed = dd + out_y2(o, m, if other { at } else { 0 })
+                }
                 // A ram can start only if its dash reaches the led point, which a fast target moves far from where it is.
                 // A clamp likewise only if its lunge, over the warning and the strike, can close the gap.
-                let ready = dd <= range * range && (pattern != P_LATCH || {
+                let ready = armed <= range * range && (pattern != P_LATCH || {
                     // Approach speed is credited for less time on a shorter lunge, or it warns too far out and falls short.
                     let credit = ((k[r + K_WINDUP] + k[r + K_STRIKE]) * 0.55 - 0.2).max(0.0).min(0.4)
                     let lx = dx + (avx - b[VX * n + i]) * credit
@@ -283,9 +288,9 @@ priv fn a2_blow(mut h: [u32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32]
                 let now = phase
                 // Some warnings are called off when the pilot gets away (a fuse, a coil).
                 let leave = k[r + K_CANCEL]
-                if (k[r + K_BITS].to_u32() & B_COILS) != 0 { leave = leave.max(rad + f[F_AIMR] + 4.0) }
-                let away = leave > 0.0 && (ax - x) * (ax - x) + (az - y) * (az - y) > leave * leave
                 let coils = (k[r + K_BITS].to_u32() & B_COILS) != 0
+                if coils { leave = leave.max(rad + f[F_AIMR] + 4.0) }
+                let away = leave > 0.0 && (ax - x) * (ax - x) + (az - y) * (az - y) + (if coils { out_y2(o, m, if other { at } else { 0 }) } else { 0.0 }) > leave * leave
                 let hold = if k[r + K_HOLD] > 0.0 { k[r + K_HOLD] } else { k[r + K_STRIKE] }
                 if phase == WINDUP && away {
                     a2_drop(mut h, mut b, mut u, k, mut e, i, false)
@@ -379,9 +384,28 @@ priv fn a2_blow(mut h: [u32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32]
                         b[VZ * n + i] = hz * dash
                         b[AX * n + i] = 0.0
                         b[AZ * n + i] = 0.0
-                        let t = if there { a2_enter(x - px, y - pz, (hx * dash - pvx) * dt, (hz * dash - pvz) * dt, rad + pr) } else { -1.0 }
+                        let t = if there { out_entry(o, m, 0, x, y, (hx * dash - pvx) * dt, (hz * dash - pvz) * dt, rad) } else { 2.0 }
+                        // Steel met first eats the pass: bt_move cuts and stops (or kills) the diver there.
+                        let hit0 = t <= 1.0
+                        let hit = hit0 && {
+                            let steel: f32 = 2.0
+                            for j in 0..h[H_ON].to_u64() {
+                                if o[O_HX * m + j] <= 0.0 { continue }
+                                let reach = o[O_R * m + j] + rad
+                                let ex2 = x + hx * dash * dt
+                                let ey2 = y + hz * dash * dt
+                                if o[O_X * m + j] + reach < x.min(ex2) || o[O_X * m + j] - reach > x.max(ex2)
+                                    || o[O_Z * m + j] + reach < y.min(ey2) || o[O_Z * m + j] - reach > y.max(ey2) { continue }
+                                let st = solid_entry(o, m, j, x, y, hx * dash * dt, hz * dash * dt, rad)
+                                if st == 0.0 {
+                                    let (nx, nz, _) = solid_push(o, m, j, x, y, rad)
+                                    if hx * dash * nx + hz * dash * nz >= 0.0 { continue }
+                                }
+                                if st < steel { steel = st }
+                            }
+                            steel > t
+                        }
                         // Contact ends the dash, so one dash hits once.
-                        let hit = t != -1.0
                         if hit {
                             tell_all(mut h, mut e, E_STRIKE, i.to_f32(), gen, x, y, 0.0, k[r + K_DAMAGE], k[r + K_PUSH],
                                 kind.to_f32(), hx, hz, u[TEAM * n + i].to_f32())
@@ -395,9 +419,9 @@ priv fn a2_blow(mut h: [u32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32]
                         let (hx, hz, _) = a2_unit(px - x, pz - y, b[HX * n + i], b[HZ * n + i])
                         b[TELEX * n + i] = ax
                         b[TELEZ * n + i] = az
-                        let t = if there { a2_enter(x - px, y - pz, (b[VX * n + i] - pvx) * dt, (b[VZ * n + i] - pvz) * dt, rad + pr) } else { -1.0 }
+                        let t = if there { out_entry(o, m, 0, x, y, (b[VX * n + i] - pvx) * dt, (b[VZ * n + i] - pvz) * dt, rad) } else { 2.0 }
                         let dash = k[r + K_DASHSPEED]
-                        if t != -1.0 && !(dash > 0.0 && pspeed >= dash) {
+                        if t <= 1.0 && !(dash > 0.0 && pspeed >= dash) {
                             u[PHASE * n + i] = LATCHED
                             b[CLOCK * n + i] = hold
                             b[PLAN * n + i] = hold
@@ -526,8 +550,14 @@ priv fn a2_out(h: [u32], o: [f32], j: u64, team: u32, fresh: bool, x: f32, y: f3
     if kind < 3 && o[O_TEAM * m + j].to_u32() == team { 2.0 } else {
         let vx = o[O_VX * m + j]
         let vz = o[O_VZ * m + j]
-        let t = a2_enter(x - (o[O_X * m + j] - vx * back), y - (o[O_Z * m + j] - vz * back), sx - vx * time, sz - vz * time, o[O_R * m + j] + qr)
-        if t >= 0.0 { t } else if t == -2.0 && fresh { 0.0 } else { 2.0 }
+        let cx = o[O_X * m + j] - vx * back
+        let cz = o[O_Z * m + j] - vz * back
+        if out_touches_at(o, m, j, cx, cz, x, y, qr) {
+            if fresh { 0.0 } else { 2.0 }
+        } else {
+            let t = out_entry_at(o, m, j, cx, cz, x, y, sx - vx * time, sz - vz * time, qr)
+            if t <= 1.0 { t } else { 2.0 }
+        }
     }
 }
 

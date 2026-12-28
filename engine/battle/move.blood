@@ -203,12 +203,11 @@ fn pair(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f3
                 let a = g[items + s]
                 if a < IS_OUT {
                     let i = a.to_u64()
-                    let dx = b[X * n + i] - ox
-                    let dz = b[Z * n + i] - oz
-                    let reach = radius + b[RAD * n + i]
-                    let dd = dx * dx + dz * dz
+                    let (nx, nz, depth) = solid_push(o, m, w, b[X * n + i], b[Z * n + i], b[RAD * n + i])
+                    // A hull flying higher than both radii together passes over and touches nothing.
+                    let over = out_y(o, m, w).abs() > radius + b[RAD * n + i]
                     // Something latched on the player is meant to overlap it.
-                    let touching = dd < reach * reach && solid(b, u, n, i) && !(w == 0 && u[PHASE * n + i] == LATCHED)
+                    let touching = depth > 0.0 && solid(b, u, n, i) && !(w == 0 && u[PHASE * n + i] == LATCHED) && !over
                     // A thrown glue wreck pins the first enemy it meets and is used up: no blow, no shove.
                     let glue = o[O_GLUE * m + w]
                     if touching && glue != 0.0 && u[CLASS * n + i] == ENEMY {
@@ -236,22 +235,11 @@ fn pair(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f3
                         }
                     }
                     if touching && !(ploughed && (u[FLAGS * n + i] & FLAG_DEAD) != 0) {
-                        let d = dd.sqrt()
-                        let nx: f32 = 1.0
-                        let nz: f32 = 0.0
-                        if d > 0.001 {
-                            nx = dx / d
-                            nz = dz / d
-                        } else {
-                            let (ax, az) = apart(a, w.to_u32())
-                            nx = ax
-                            nz = az
-                        }
                         let wi = b[INVM * n + i]
                         // A planted body does not give way.
                         if wi > 0.0 {
-                            b[X * n + i] += nx * (reach - d)
-                            b[Z * n + i] += nz * (reach - d)
+                            b[X * n + i] += nx * depth
+                            b[Z * n + i] += nz * depth
                         }
                         let closing = (vox - b[VX * n + i]) * nx + (voz - b[VZ * n + i]) * nz
                         // Meeting stone or hull this hard is death for a brood body, whoever set it moving.
@@ -323,6 +311,7 @@ fn pair(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f3
 /// Thrust, speed cap, facing, position, walls and every countdown.
 @export("bt_move") pub fn advance(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], mut e: [f32], g: [u32], c: [f32], p: [f32]) {
     let n = h[H_BCAP].to_u64()
+    let m = h[H_OCAP].to_u64()
     let dt = f[F_DT]
     let walls = f[F_MINX] < f[F_MAXX]
     for i in 0..h[H_BHIGH].to_u64() {
@@ -394,6 +383,57 @@ fn pair(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f3
 
             let x = b[X * n + i] + vx * dt
             let y = b[Z * n + i] + vz * dt
+            // Steel met on this step cuts it short, however fast the body flies: a dive stops (or dies at
+            // slam speed, credited only if already credited) and a sawblade reflects at cruise.
+            if dash || k[r + K_PATTERN].to_u32() == P_SAW {
+                let rad = b[RAD * n + i]
+                let steel: f32 = 2.0
+                let sj: u64 = 0
+                for j in 0..h[H_ON].to_u64() {
+                    if o[O_HX * m + j] <= 0.0 { continue }
+                    let ox = o[O_X * m + j]
+                    let oz = o[O_Z * m + j]
+                    let reach = o[O_R * m + j] + rad
+                    if ox + reach < b[X * n + i].min(x) || ox - reach > b[X * n + i].max(x)
+                        || oz + reach < b[Z * n + i].min(y) || oz - reach > b[Z * n + i].max(y) { continue }
+                    let t = solid_entry(o, m, j, b[X * n + i], b[Z * n + i], vx * dt, vz * dt, rad)
+                    if t >= steel { continue }
+                    if t == 0.0 {
+                        let (nx0, nz0, _) = solid_push(o, m, j, b[X * n + i], b[Z * n + i], rad)
+                        if vx * nx0 + vz * nz0 >= 0.0 { continue }
+                    }
+                    steel = t
+                    sj = j
+                }
+                if steel <= 1.0 {
+                    let cx = b[X * n + i] + vx * dt * steel
+                    let cz = b[Z * n + i] + vz * dt * steel
+                    let (nx, nz, _) = solid_push(o, m, sj, cx, cz, rad)
+                    let hit_into = -(vx * nx + vz * nz)
+                    x = cx
+                    y = cz
+                    if k[r + K_PATTERN].to_u32() == P_SAW {
+                        if hit_into > 0.0 {
+                            vx += 2.0 * hit_into * nx
+                            vz += 2.0 * hit_into * nz
+                        }
+                    } else {
+                        let slam = k[r + K_SLAM]
+                        if slam > 0.0 && hit_into >= slam {
+                            lethal(mut h, mut b, mut u, mut e, i, C_CRASH, b[CREDIT * n + i] > 0.0)
+                            if (u[FLAGS * n + i] & FLAG_DEAD) != 0 {
+                                tell(mut h, mut e, E_CRASH, i.to_f32(), u[GEN * n + i].to_f32(), cx, cz, sj.to_f32(), hit_into, b[HULL * n + i])
+                            }
+                        } else {
+                            vx = 0.0
+                            vz = 0.0
+                            u[PHASE * n + i] = RECOVER
+                            b[CLOCK * n + i] = k[r + K_RECOVER]
+                            b[PLAN * n + i] = k[r + K_RECOVER]
+                        }
+                    }
+                }
+            }
             let into: f32 = 0.0
             if walls {
                 let rad = b[RAD * n + i]

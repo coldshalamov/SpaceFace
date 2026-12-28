@@ -16,6 +16,7 @@ import { BROOD_LEECHER_BRAKE_ACCEL, BROOD_PLASMA_TYPE, BROOD_PLAYER_RAM_SPEED,
   SWARM_BROOD_KILL_CAUSES, BROOD_WHIP_BAT_SPEED, BROOD_WHIP_KILL_SPEED, BROOD_DRAG_PER_S } from '../data/swarmBrood.js';
 import { broodPowerPass } from './powerVerbs.js';
 import { buildBroodKinds, BROOD_FAMILIES, BROOD_SETTINGS, BROOD_AGGRESSION } from '../data/broodKinds.js';
+import { borrowProxyWorldPrimitives, proxyScaleFor, resolveCollisionProxyManifest } from '../data/collisionProxyManifests.js';
 import { dominoDeltaVelocity } from './swarmLegendaries.js';
 import { swarmKillPayMultiplier } from './swarmChain.js';
 import { killRewardOrigin } from '../combat/killPayout.js';
@@ -276,6 +277,8 @@ export const battle = {
     else delete out.lost;
     out.origin.x = t?.origin.x || 0;
     out.origin.z = t?.origin.z || 0;
+    // The mark's height beside the origin, for the drawing side (latched riders, H16); _outside[0] is the mark.
+    out.hostY = heightOf(this._outside[0]);
     // The picture's filler (renderTable) reads the table through these three.
     out.world = t?.world || null;
     out.originX = out.origin.x;
@@ -545,15 +548,20 @@ export const battle = {
     const o = table.origin, list = this._outside;
     list.length = 0;
     this._unseen = 0;
-    const add = (e, kind, fixed) => {
+    const add = (e, kind, fixed, shape = null) => {
       const i = list.length;
       if (i >= caps.outside) { this._unseen++; return; }
       const mass = Number(e.mass) > 0 ? e.mass : 1;
-      out.O_X[i] = e.pos.x - o.x;
-      out.O_Z[i] = e.pos.z - o.z;
+      out.O_X[i] = (shape?.x ?? e.pos.x) - o.x;
+      out.O_Z[i] = (shape?.z ?? e.pos.z) - o.z;
+      out.O_Y[i] = heightOf(e);
       out.O_VX[i] = e.vel?.x || 0;
       out.O_VZ[i] = e.vel?.z || 0;
-      out.O_R[i] = e.radius || 6;
+      out.O_R[i] = shape?.r ?? e.radius ?? 6;
+      out.O_HX[i] = shape?.hx || 0;
+      out.O_HZ[i] = shape?.hz || 0;
+      out.O_COS[i] = shape?.cos ?? 1;
+      out.O_SIN[i] = shape?.sin ?? 0;
       out.O_INVM[i] = fixed ? 0 : 1 / mass;
       out.O_KIND[i] = kind;
       out.O_TEAM[i] = e.team || 0;
@@ -568,7 +576,8 @@ export const battle = {
       // A cruising pilot still pops what is brittle (the Brood), unpaid; no hull is low enough to count.
       out.O_PLOUGH[i] = cruising ? LIGHT_LAW.ploughPlayer : ploughSpeed(e, owned, state.playerId, player.team);
       out.O_PLOUGHHULL[i] = cruising ? 0 : LIGHT_LAW.ploughHull;
-      const remain = e.type === 'payload' ? e.data?.broodRemain : null;
+      // Only the first row of a split wall carries these, so the entity is counted and spent once.
+      const remain = e.type === 'payload' && !shape?.afterFirst ? e.data?.broodRemain : null;
       out.O_SALVAGE[i] = remain ? e.id : 0;
       // Set only while it is one of ours to spend; the table pins the first body it flies into.
       out.O_GLUE[i] = remain?.glueS > 0 ? remain.glueS : 0;
@@ -582,11 +591,17 @@ export const battle = {
     for (const e of indexedShipLikeScan(state)) {
       if (e !== player && (e?.type === 'ship' || e?.type === 'drone') && near(e)) add(e, 2, false);
     }
+    // A fixed wall enters as one row per solid primitive (a doorway stays open); everything else as one disc.
+    const addFixed = (e) => {
+      const shapes = wallShapes(e);
+      if (!shapes.length) { add(e, 4, true); return; }
+      shapes.forEach((shape, n) => add(e, 4, true, { ...shape, afterFirst: n > 0 }));
+    };
     for (const [bucket, type] of LANES) {
       for (const e of indexedTypeScan(state, bucket)) {
         if (e?.type !== type || !near(e)) continue;
         const fixed = type === 'station' || !isDynamicPhysicsBodyEntity(e);
-        add(e, fixed ? 4 : 3, fixed);
+        if (fixed) addFixed(e); else add(e, 3, false);
       }
     }
     // The room's loose props (billet, crate, core) have no index lane of their own.
@@ -594,7 +609,7 @@ export const battle = {
       // A billet on the crane hangs over the fight and touches nothing on the floor.
       if (e.data?.craneHeld || !near(e)) continue;
       const fixed = !isDynamicPhysicsBodyEntity(e);
-      add(e, fixed ? 4 : 3, fixed);
+      if (fixed) addFixed(e); else add(e, 3, false);
     }
     h[L.H_ON] = list.length;
   },
@@ -719,7 +734,8 @@ export const battle = {
           if ((e.type !== 'ship' && e.type !== 'drone') || spares(e) || own(e, team)) continue;
           // A lobbed splash (no body of its own) is aimed at the pilot and takes nobody else.
           if (family && slot < 0 && e !== pilot) continue;
-          if (Math.hypot(e.pos.x - wx, e.pos.z - wz) > a + (e.radius || 6)) continue;
+          const reach = a + (e.radius || 6);
+          if ((e.pos.x - wx) ** 2 + (e.pos.z - wz) ** 2 + heightOf(e) ** 2 > reach * reach) continue;
           this._hurtOutside(e, b * toPilot(e), wx, wz, family ? BROOD_SOURCE[family] || `brood_${family}` : 'light_blast');
           this._shove(e, away(wx, wz, e.pos), c);
         }
@@ -904,6 +920,68 @@ function ploughSpeed(e, owned, playerId, playerTeam) {
   if (e.id === playerId) return LIGHT_LAW.ploughPlayer;
   if (owned) return LIGHT_LAW.plough;
   return !enemyShip(e, playerTeam) && Number(e.mass) >= LIGHT_LAW.ploughMass ? LIGHT_LAW.plough : 0;
+}
+
+/** Finite height above the deck, or 0: the one reading of pos.y every touch in the table shares. */
+function heightOf(e) {
+  const y = e?.pos?.y;
+  return Number.isFinite(y) ? y : 0;
+}
+
+/**
+ * The wall rows of a fixed body with a foundryHallBox or levelSolidBox: one shape per solid primitive
+ * of its resolved collision shape (borrowed world primitives, read at once). A circle stays a disc,
+ * an obb and a capsule become boxes (a capsule as its tight box), a compact hull its tight box in the
+ * body's own turn. No manifest primitives: the declared axis-aligned box. No box data: no shapes.
+ */
+const wallShapeCache = new WeakMap();
+
+function wallShapes(e) {
+  const box = e.data?.foundryHallBox || e.data?.levelSolidBox;
+  if (!box) return [];
+  // Walls stand still for thousands of steps; resolving and borrowing primitives every step is the
+  // waste. The cache key is everything the shapes depend on: pose, radius, and both manifest slots.
+  const hit = wallShapeCache.get(e);
+  if (hit && hit.x === e.pos.x && hit.z === e.pos.z && hit.rot === (Number.isFinite(e.rot) ? e.rot : 0)
+    && hit.radius === e.radius && hit.own === e.physicsBody?.collisionProxyManifest
+    && hit.named === e.data?.collisionProxy && hit.box === box) return hit.shapes;
+  const manifest = resolveCollisionProxyManifest(e) || e.physicsBody?.collisionProxyManifest || null;
+  const remember = (shapes) => {
+    wallShapeCache.set(e, { x: e.pos.x, z: e.pos.z, rot: Number.isFinite(e.rot) ? e.rot : 0, radius: e.radius,
+      own: e.physicsBody?.collisionProxyManifest, named: e.data?.collisionProxy, box, shapes });
+    return shapes;
+  };
+  const rot = Number.isFinite(e.rot) ? e.rot : 0;
+  if (manifest?.compactHull?.length) {
+    const scale = proxyScaleFor(e, manifest);
+    let loX = Infinity, hiX = -Infinity, loZ = Infinity, hiZ = -Infinity;
+    for (const p of manifest.compactHull) {
+      loX = Math.min(loX, p.x * scale); hiX = Math.max(hiX, p.x * scale);
+      loZ = Math.min(loZ, p.z * scale); hiZ = Math.max(hiZ, p.z * scale);
+    }
+    const hx = (hiX - loX) / 2, hz = (hiZ - loZ) / 2;
+    const c = Math.cos(rot), s = Math.sin(rot);
+    const mx = (loX + hiX) / 2, mz = (loZ + hiZ) / 2;
+    return remember([{ x: e.pos.x + c * mx - s * mz, z: e.pos.z + s * mx + c * mz,
+      hx, hz, r: Math.hypot(hx, hz), cos: c, sin: s }]);
+  }
+  const shapes = [];
+  for (const p of manifest ? borrowProxyWorldPrimitives(e, manifest) : []) {
+    if (p.kind === 'circle') {
+      shapes.push({ x: p.x, z: p.z, hx: 0, hz: 0, r: p.r, cos: 1, sin: 0 });
+    } else if (p.kind === 'capsule') {
+      const dx = p.bx - p.ax, dz = p.bz - p.az, len = Math.hypot(dx, dz);
+      const hx = len / 2 + p.r;
+      shapes.push({ x: (p.ax + p.bx) / 2, z: (p.az + p.bz) / 2, hx, hz: p.r,
+        r: Math.hypot(hx, p.r), cos: len ? dx / len : 1, sin: len ? dz / len : 0 });
+    } else if (p.kind === 'obb') {
+      shapes.push({ x: p.x, z: p.z, hx: p.hx, hz: p.hz, r: Math.hypot(p.hx, p.hz),
+        cos: Math.cos(p.rot || 0), sin: Math.sin(p.rot || 0) });
+    }
+  }
+  if (shapes.length) return remember(shapes);
+  const hx = Number(box.hx) || 0, hz = Number(box.hz) || 0;
+  return remember(hx || hz ? [{ x: e.pos.x, z: e.pos.z, hx, hz, r: Math.hypot(hx, hz), cos: 1, sin: 0 }] : []);
 }
 
 function away(x, z, pos) {

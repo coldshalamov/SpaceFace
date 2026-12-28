@@ -245,6 +245,11 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
         let near_reach: f32 = 0.0
         let near_vx: f32 = 0.0
         let near_vz: f32 = 0.0
+        // For a wall box the slide along its face follows the wish, not the seed: a crowd finds the gap.
+        let near_box = false
+        let near_side: f32 = 0.0
+        let near_tx: f32 = 0.0
+        let near_tz: f32 = 0.0
         let off_x: f32 = 0.0
         let off_z: f32 = 0.0
         let room = k[kr + K_GAP]
@@ -375,29 +380,57 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
         for s in first..last {
             let at = if listed { g[sol_list + s].to_u64() } else { s }
             let reach = o[O_R * m + at] + r
-            let ex = o[O_X * m + at] - x
-            if ex.abs() >= reach + look { continue }
-            let ez = o[O_Z * m + at] - z0
-            if ez.abs() >= reach + look || o[O_KIND * m + at] < 2.0 { continue }
+            let ex0 = o[O_X * m + at] - x
+            if ex0.abs() >= reach + look { continue }
+            let ez0 = o[O_Z * m + at] - z0
+            if ez0.abs() >= reach + look || o[O_KIND * m + at] < 2.0 { continue }
             let ovx = o[O_VX * m + at]
             let ovz = o[O_VZ * m + at]
-            let (sx1, sz1) = shove(ex, ez, reach, side)
+            // A disc keeps its centre and combined reach, exactly as before. A wall box is steered round
+            // as its face and corners: the closest point on the shape stands in for the centre, at my own
+            // radius, so an open doorway stays open.
+            let is_box = o[O_HX * m + at] > 0.0
+            let (pnx, pnz, dep): (f32, f32, f32) = if is_box { solid_push(o, m, at, x, z0, r) } else { (0.0, 0.0, 0.0) }
+            let sd = (r - dep).abs()
+            let ex = if is_box { -pnx * sd } else { ex0 }
+            let ez = if is_box { -pnz * sd } else { ez0 }
+            let feel = if is_box { r } else { reach }
+            let (sx1, sz1) = shove(ex, ez, feel, side)
             off_x += sx1
             off_z += sz1
-            let gap = blocks(wx - ovx, wz - ovz, ex, ez, reach, (vx - ovx) * lean, (vz - ovz) * lean, look.min(near_gap))
+            let gap0 = blocks(wx - ovx, wz - ovz, ex, ez, feel, (vx - ovx) * lean, (vz - ovz) * lean, look.min(near_gap))
+            let gap: f32 = if gap0 < NONE || !is_box { gap0 } else {
+                let wrx = wx - ovx
+                let wrz = wz - ovz
+                let wl2 = (wrx * wrx + wrz * wrz).sqrt()
+                let toward = ex0 * wrx + ez0 * wrz > 0.0
+                let t = if toward && wl2 > 0.001 && sd <= look + r { solid_entry(o, m, at, x, z0, wrx / wl2 * look, wrz / wl2 * look, r) } else { 2.0 }
+                if t <= 1.0 { t * look } else { NONE }
+            }
             if gap < near_gap {
                 near_gap = gap
                 near_x = ex
                 near_z = ez
-                near_reach = reach
+                near_reach = feel
                 near_vx = ovx
                 near_vz = ovz
+                near_box = o[O_HX * m + at] > 0.0
+                near_side = side
+                near_tx = 0.0
+                near_tz = 0.0
+                if near_box {
+                    near_tx = -o[O_SIN * m + at]
+                    near_tz = o[O_COS * m + at]
+                    let along = (wx - ovx) * near_tx + (wz - ovz) * near_tz
+                    if along > 0.001 { near_side = 1.0 } else if along < -0.001 { near_side = -1.0 }
+                }
             }
         }
         // Done last, so that nothing the crowd does can push a wish back into a rock.
         let urgency: f32 = 0.0
         if near_gap < NONE {
-            let (nx, nz) = around(wx - near_vx, wz - near_vz, near_x, near_z, near_reach, (vx - near_vx) * lean, (vz - near_vz) * lean, side, base)
+            let slide_lean: f32 = if near_box { 0.0 } else { lean }
+            let (nx, nz) = around(wx - near_vx, wz - near_vz, near_x, near_z, near_reach, (vx - near_vx) * slide_lean, (vz - near_vz) * slide_lean, if near_box { near_side } else { side }, base)
             wx = nx + near_vx
             wz = nz + near_vz
             urgency = (1.0 - near_gap / look).max(0.0).min(1.0)
@@ -409,7 +442,9 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
             // What was pushing into the rock goes along it instead, so a joint between two rocks is no trap.
             let tx = -off_z / off
             let tz = off_x / off
-            let way: f32 = if (tx * vx + tz * vz) * lean / base + 0.35 * side < 0.0 { -1.0 } else { 1.0 }
+            let way: f32 = if near_box {
+                if (wx * near_tx + wz * near_tz) * (tx * near_tx + tz * near_tz) >= 0.0 { 1.0 } else { -1.0 }
+            } else if (tx * vx + tz * vz) * lean / base + 0.35 * side < 0.0 { -1.0 } else { 1.0 }
             wx += off_x / off * into + tx * way * into + off_x * base * 0.7
             wz += off_z / off * into + tz * way * into + off_z * base * 0.7
             urgency = 1.0

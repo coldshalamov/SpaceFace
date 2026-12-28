@@ -313,7 +313,12 @@ pub const O_PLOUGH: u64 = 10    // the speed at which it kills a light body unde
 pub const O_PLOUGHHULL: u64 = 11 // ... if that light body has less hull than this
 pub const O_SALVAGE: u64 = 12   // the entity id of a wreck a welder may take, or 0
 pub const O_GLUE: u64 = 13     // a flying glue wreck: seconds it pins the first body it meets; < 0 once spent
-pub const O_COLS: u64 = 14
+pub const O_Y: u64 = 14        // height above the deck (finite pos.y or 0); kind 4 fixed bodies span all heights, read as 0
+pub const O_HX: u64 = 15       // box half size along its turn; 0 = a disc of radius O_R at (O_X, O_Z)
+pub const O_HZ: u64 = 16
+pub const O_COS: u64 = 17      // the box's turn: local x axis in the world is (O_COS, O_SIN)
+pub const O_SIN: u64 = 18
+pub const O_COLS: u64 = 19
 pub const BIG_R: f32 = 24.0     // larger outside bodies skip the grid and sit in the big list
 
 // ---- q: shots, dense
