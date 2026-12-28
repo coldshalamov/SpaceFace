@@ -143,8 +143,8 @@ export function buildConcordPatrol(entity) {
   const insigniaDecals = [];
   for (const side of [-1, 1]) {
     const label = side < 0 ? 'Port' : 'Starboard';
-    const sec = kit.sectionAt(CONCORD_SECTIONS, 4.2);
-    const d = kit.addDecal(hull, insigniaDecalMat, `Concord_Insignia_${label}`, [1.8, Math.min(1.15, sec.halfY * 0.9)], [4.2, 0.15, side * (sec.halfZ - 0.03)], [0, side > 0 ? 0 : Math.PI, 0]);
+    const d = kit.addFlankDecal(pressureHull, insigniaDecalMat,
+      `Concord_Insignia_${label}`, [1.8, 1.15], [4.2, 0.15], side);
     insigniaDecals.push(d);
   }
 

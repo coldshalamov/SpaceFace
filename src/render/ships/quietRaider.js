@@ -116,14 +116,14 @@ export function buildQuietRaider(entity) {
     driveColor: COLOR.drive, coreColor: COLOR.driveCore, driveGlowOpacity: 0.28, // deliberately dim
   });
 
-  // ---- restrained identifier: a small dim registration decal (§8.6) — dropped at LOD1+ ----
+  // ---- restrained identifier: a small dim registration decal (§8.6) — dropped at LOD2 ----
   // Not a brand mark — just a faint registration stencil. Small + low-emissive so it doesn't catch
   // the eye. Kept separate so the LOD reaction drops it at distance.
   const regDecalMat = kit.decalMaterial({ hull: COLOR.hull, accent: COLOR.violet, seed: seed + 23, kind: 'decal' });
   const regDecals = [];
   for (const side of [-1, 1]) {
-    const regSec = kit.sectionAt(QUIET_SECTIONS, 3.4);
-    const d = kit.addDecal(hull, regDecalMat, `Quiet_Registration_${side < 0 ? 'Port' : 'Starboard'}`, [1.15, 0.28], [3.4, 0.05, side * (regSec.halfZ - 0.03)], [0, side > 0 ? 0 : Math.PI, 0]);
+    const d = kit.addFlankDecal(pressureHull, regDecalMat,
+      `Quiet_Registration_${side < 0 ? 'Port' : 'Starboard'}`, [1.15, 0.28], [3.4, 0.05], side);
     regDecals.push(d);
   }
 

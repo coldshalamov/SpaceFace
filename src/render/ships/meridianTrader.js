@@ -110,8 +110,8 @@ export function buildMeridianTrader(entity) {
   const brandDecalMat = kit.noseArtMaterial({ style: 'insignia', accent: COLOR.gold, seed: seed + 9 });
   const brandDecals = [];
   for (const side of [-1, 1]) {
-    const sec = kit.sectionAt(MERIDIAN_SECTIONS, 3.2);
-    const d = kit.addDecal(hull, brandDecalMat, `Meridian_Brand_${side < 0 ? 'Port' : 'Starboard'}`, [2.2, Math.min(1.5, sec.halfY * 0.7)], [3.2, 0.15, side * (sec.halfZ - 0.04)], [0, side > 0 ? 0 : Math.PI, 0]);
+    const d = kit.addFlankDecal(pressureHull, brandDecalMat,
+      `Meridian_Brand_${side < 0 ? 'Port' : 'Starboard'}`, [2.2, 1.5], [3.2, 0.15], side);
     brandDecals.push(d);
   }
 
@@ -119,8 +119,7 @@ export function buildMeridianTrader(entity) {
   // A subtle grime overlay concentrated at the aft container interface (where it docks), not battle
   // scarring. Low intensity = the ship is clean but used.
   const wearMat = kit.grimeMaterial({ hull: COLOR.hull, seed: seed + 13, intensity: 0.18 });
-  const wearSec = kit.sectionAt(MERIDIAN_SECTIONS, -4.0);
-  kit.addDecal(hull, wearMat, 'Meridian_Dock_Wear', [3.6, Math.min(1.3, wearSec.halfY * 0.7)], [-4.0, 0.1, wearSec.halfZ - 0.04], [0, 0, 0]);
+  kit.addFlankDecal(pressureHull, wearMat, 'Meridian_Dock_Wear', [3.6, 1.3], [-4.0, 0.1], 1);
 
   // ---- twin warm corporate drives (standardized, efficient, §8.3) ----
   // Two identical nozzles flanking the centerline — standardized corporate propulsion.

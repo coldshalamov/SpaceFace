@@ -416,7 +416,6 @@ export function noseArtMaterial({ style, accent, seed, motto, mascot, tally }) {
       map: tex, transparent: true, depthWrite: false,
       color: 0xffffff, roughness: 0.6, metalness: 0.1,
       emissive: new THREE.Color(accent), emissiveIntensity: 0.05,
-      side: THREE.DoubleSide,
     });
     return stampSharedMaterialRole(noDispose(mat), SHARED_MATERIAL_ROLE.HULL);
   });
@@ -552,13 +551,71 @@ export function createShieldBubble(color = '#5fd0ff', radius = 12) {
   return bubble;
 }
 
-// A canvas decal plane on a hull face. Returns the mesh (kept out of static batching so the LOD
-// reaction can hide it at distance, matching the Kestrel's decal handling).
-export function addDecal(parent, material, name, size, position, rotation) {
-  const decal = addMesh(parent, new THREE.PlaneGeometry(size[0], size[1]), material, name, position, rotation);
+// Keep painted details out of static batches so the LOD reaction can hide them.
+function placeDecal(parent, geometry, material, name, position, rotation) {
+  const decal = addMesh(parent, geometry, material, name, position, rotation);
   decal.userData.keepSeparate = true;
   decal.renderOrder = 3;
   return decal;
+}
+
+export function addDecal(parent, material, name, size, position, rotation) {
+  return placeDecal(parent, new THREE.PlaneGeometry(...size), material, name, position, rotation);
+}
+
+// Clip one loft face against a stencil edge. Interpolate the original shading normals
+// along with depth so the painted patch follows the light across the radial UV seam.
+function clipEdge(vertices, axis, limit, sign) {
+  const result = [];
+  let a = vertices.at(-1);
+  for (const b of vertices) {
+    const da = sign * (a[axis] - limit), db = sign * (b[axis] - limit);
+    if (da * db < 0) {
+      const t = da / (da - db);
+      result.push(a.map((value, k) => value + (b[k] - value) * t));
+    }
+    if (db >= 0) result.push(b);
+    a = b;
+  }
+  return result;
+}
+
+// Project in the unscaled loft's XY plane. Only clip triangles facing the selected
+// flank. A constant 6 mm lift along Z keeps the cut edges joined across facets.
+export function addFlankDecal(loft, material, name, [width, height], [x, y], side) {
+  const { index, attributes: { position: p, normal: n } } = loft.geometry;
+  const positions = [], normals = [], uvs = [], indices = [];
+  const left = x - width / 2, right = x + width / 2;
+  const bottom = y - height / 2, top = y + height / 2;
+  const vertex = i => [p.getX(i), p.getY(i), p.getZ(i), n.getX(i), n.getY(i), n.getZ(i)];
+  for (let i = 0; i < index.count; i += 3) {
+    const a = index.getX(i), b = index.getX(i + 1), c = index.getX(i + 2);
+    const ax = p.getX(a), bx = p.getX(b), cx = p.getX(c);
+    if (Math.max(ax, bx, cx) <= left || Math.min(ax, bx, cx) >= right) continue;
+    const ay = p.getY(a), by = p.getY(b), cy = p.getY(c);
+    if (Math.max(ay, by, cy) <= bottom || Math.min(ay, by, cy) >= top) continue;
+    if (side * ((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) <= 0) continue;
+
+    let face = clipEdge([vertex(a), vertex(b), vertex(c)], 0, left, 1);
+    face = clipEdge(face, 0, right, -1);
+    face = clipEdge(face, 1, bottom, 1);
+    face = clipEdge(face, 1, top, -1);
+    if (face.length < 3) continue;
+    const first = positions.length / 3;
+    for (const [px, py, pz, nx, ny, nz] of face) {
+      positions.push(px - x, py - y, pz);
+      normals.push(nx, ny, nz);
+      // Looking in from port reverses screen right, but the stencil stays readable.
+      uvs.push(0.5 + side * (px - x) / width, 0.5 + (py - y) / height);
+    }
+    for (let j = 2; j < face.length; j++) indices.push(first, first + j - 1, first + j);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  return placeDecal(loft.parent, geometry, material, name, [x, y, side * 0.006]);
 }
 
 // ---------------------------------------------------------------------------------------------

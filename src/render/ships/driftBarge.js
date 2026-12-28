@@ -118,12 +118,12 @@ export function buildDriftBarge(entity) {
   // The plate is centered at 1.7 with a 0.4 height; keep the stain just above its top.
   kit.addDecal(hull, oreGrimeMat, 'Drift_Ore_Stain', [9.6, 4.2], [-1.2, 1.91, 0], [-Math.PI / 2, 0, 0]);
 
-  // ---- hazard chevron decals on the bow (safety color, §8.4) — dropped at LOD1+ ----
+  // ---- hazard chevron decals on the bow (safety color, §8.4) — dropped at LOD2 ----
   const chevronDecalMat = kit.decalMaterial({ hull: COLOR.hull, accent: COLOR.warning, seed: seed + 21, kind: 'decal' });
   const chevronDecals = [];
   for (const side of [-1, 1]) {
-    const sec = kit.sectionAt(DRIFT_SECTIONS, 6.2);
-    const d = kit.addDecal(hull, chevronDecalMat, `Drift_Chevron_${side < 0 ? 'Port' : 'Starboard'}`, [1.5, Math.min(1.0, sec.halfY * 0.75)], [6.2, 0.05, side * (sec.halfZ - 0.04)], [0, side > 0 ? 0 : Math.PI, 0]);
+    const d = kit.addFlankDecal(pressureHull, chevronDecalMat,
+      `Drift_Chevron_${side < 0 ? 'Port' : 'Starboard'}`, [1.5, 1.0], [6.2, 0.05], side);
     chevronDecals.push(d);
   }
 

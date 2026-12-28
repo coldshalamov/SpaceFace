@@ -129,8 +129,12 @@ export function buildReaverPirate(entity) {
   // ---- mismatched repair panel (strong local damage + replacement, §8.5) ----
   // One quadrant of the hull is a visibly different-color replacement panel — reads as battle damage
   // repaired with whatever was available. Kept separate so its name survives the merge.
-  const repairSec = kit.sectionAt(REAVER_SECTIONS, 2.0);
-  const repairPanel = kit.addBox(baseGroup, patchMat, 'Reaver_Repair_Panel', [3.2, Math.min(1.35, repairSec.halfY * 1.1), 0.08], [2.0, 0.15, repairSec.halfZ - 0.05]);
+  // The flat replacement spans the widest station at x=3. Seat its back 1 cm
+  // into that ridge so the face clears both the shell and adjacent gun barrel.
+  const ridge = kit.sectionAt(REAVER_SECTIONS, 3.0);
+  const plateDepth = 0.08;
+  const repairPanel = kit.addBox(baseGroup, patchMat, 'Reaver_Repair_Panel',
+    [3.2, 1.35, plateDepth], [2.0, 0.15, ridge.halfZ + plateDepth / 2 - 0.01]);
   repairPanel.castShadow = true;
   repairPanel.userData.keepSeparate = true;
 
@@ -171,8 +175,8 @@ export function buildReaverPirate(entity) {
   // Crimson spray tag + kill tallies (style 'punk'). Kept separate so the LOD reaction drops it at
   // distance and so its Reaver_Decal_Tag name survives the merge.
   const tagDecalMat = kit.noseArtMaterial({ style: 'punk', accent: COLOR.tag, seed: seed + 11, tally: 7 });
-  const tagSec = kit.sectionAt(REAVER_SECTIONS, 2.4);
-  const tagDecal = kit.addDecal(hull, tagDecalMat, 'Reaver_Decal_Tag', [2.2, Math.min(1.05, tagSec.halfY * 0.85)], [2.4, 0.2, tagSec.halfZ - 0.04], [0, 0, 0]);
+  const tagDecal = kit.addDecal(repairPanel, tagDecalMat, 'Reaver_Decal_Tag',
+    [2.2, 1.05], [0.4, 0.05, plateDepth / 2 + 0.006]);
 
   // ---- hot unstable drive: a single oversized crude nozzle (hot emission, §8.5) ----
   // Oversaturated red-orange, flickering (the flicker flag destabilizes the plume + fan cadence).
