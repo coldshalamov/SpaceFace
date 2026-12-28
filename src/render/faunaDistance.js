@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { buildLoftedLobeData, mergePartsGeometry } from './faunaOpenGeometry.js';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
-import { buildFaunaMesh } from './faunaVisuals.js';
+import { buildFaunaMesh, kelpCrown, kelpRadialParts, kelpFrondParts } from './faunaVisuals.js';
 
 const cache = new Map();
 const lobe = (points, rings = 2, sides = 4) =>
@@ -71,27 +71,19 @@ function lung() {
 }
 
 function holdfast() {
-  const grips = [], hoops = [];
-  for (let i = 0; i < 6; i++) {
-    grips.push(new THREE.CylinderGeometry(.33, .86, 25.6, 4)
-      .rotateZ(Math.PI / 2).translate(27.2, 0, 0).rotateY(-i * Math.PI / 3 - .35));
-  }
-  for (const tilt of [-.5, .5]) {
-    hoops.push(new THREE.TorusGeometry(13.76, 1.25, 4, 12).rotateY(tilt * .6).rotateX(Math.PI / 2 + tilt));
-  }
+  const grips = tissue(...kelpRadialParts(true, true));
+  const veins = tissue(...kelpRadialParts(false, true));
   return [
-    ['dk_knot', join(lens(0, 0, 0, 16, 10.56, 16), ...grips)],
-    ['dk_core', join(lens(0, 8.32, 0, 5.76, 4.8, 5.76), ...hoops)],
+    ['dk_knot', join(kelpCrown(true), grips).scale(16, 16, 16)],
+    ['dk_core', join(lens(0, .52, 0, .36, .3, .36), veins).scale(16, 16, 16)],
   ];
 }
 
 function kelp() {
-  const blades = [-1, 1].map(s => lobe([[-7.6, 1.4, s * 9.8, .26, .14],
-    [-2.2, 1.35, s * 3.65, .99, .23], [3.6, 1.32, -s * 2.8, .42, .14]]));
+  const { body, ribs, nodes } = kelpFrondParts(true);
   return [
-    ['dk_link', join(lens(0, 0, 0, 10.12, 1.74, 5.04), tissue(...blades))],
-    ['dk_node', join(lens(0, 0, 0, 2.1, 2.1, 2.1),
-      new THREE.TorusGeometry(1, .11, 4, 10).rotateY(Math.PI / 2).scale(5.46, 3.64, 5.46))],
+    ['dk_link', tissue(body, ...ribs).scale(10.12, 7, 7)],
+    ['dk_node', tissue(...nodes).scale(10.12, 7, 7)],
   ];
 }
 

@@ -86,6 +86,22 @@ function markGeometry(g, name) {
   return g;
 }
 
+// Grime collects under the stamped lips. Keep the upper enamel and chipped
+// shoulders brighter, with a little warm oxidation in the sheltered faces.
+function weatherEnamel(g) {
+  const { position, normal } = g.attributes;
+  const colors = new Uint8Array(position.count * 3);
+  for (let i = 0; i < position.count; ++i) {
+    const x = Math.round(position.getX(i) * 13), z = Math.round(position.getZ(i) * 13);
+    const wear = (Math.imul(x, 1039) ^ Math.imul(z, 701)) & 31;
+    const light = 155 + 53 * normal.getY(i) + wear;
+    colors[i * 3] = light + 15;
+    colors[i * 3 + 1] = light;
+    colors[i * 3 + 2] = light - (wear < 6 ? 32 : 10);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(colors, 3, true));
+}
+
 function batch(root, materials, prefix) {
   const { bins, take, die } = wardStamping();
   const transform = new THREE.Matrix4();
@@ -110,13 +126,17 @@ function batch(root, materials, prefix) {
       add(g, finish, x, y, z, 0, 0, rz);
     },
     ring(finish, x, y, z, radius, tube, rx = Math.PI / 2, ry = 0, arc = TAU) {
-      const g = die(`t/${radius}/${tube}/${arc}`, () => new THREE.TorusGeometry(radius, tube, 5, 28, arc));
+      const g = die(`t/${radius}/${tube}/${arc}`, () => new THREE.TorusGeometry(radius, tube, 5, radius < 1 ? 16 : 24, arc));
       add(g, finish, x, y, z, rx, ry, 0);
     },
     flush() {
       const far = silhouette?.finish();
       for (const [finish, parts] of bins) {
         const g = stampWardBatch(parts);
+        if (finish === 'cream' || finish === 'hull') {
+          weatherEnamel(g);
+          materials[finish].vertexColors = true;
+        }
         markGeometry(g, `${prefix}_${finish}`);
         const mesh = new THREE.Mesh(g, materials[finish]);
         mesh.name = `${prefix}_${finish}`;
@@ -485,6 +505,10 @@ function serviceGlass(glass, powered, offColor, intensity) {
   glass.emissiveIntensity = powered ? intensity : 0;
 }
 
+function turned(profile, segments, start = 0, arc = TAU) {
+  return new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), segments, start, arc);
+}
+
 function lamp(root, materials) {
   const b = batch(root, materials, 'Family_Lamp_Cage');
   b.cylinder('dark', 0, 0.25, 0, 2.25, 2.6, 0.9);
@@ -516,6 +540,11 @@ function lamp(root, materials) {
   clevisEye(b, 0, 7.9, -2.1, 0.52, 0.17, { axis: 'z', baseY: 7.22 });
   // Four cage posts with top/bottom gussets, collar rings, and thin mid-ring.
   b.ring('metal', 0, 4.35, 0, 2.15, 0.09);
+  // Rolled shades catch the two shoulders even when the guard collapses.
+  const shade = turned([[1.52, -.11], [1.86, -.052], [1.86, .018], [1.51, .14]], 16);
+  for (const side of [-1, 1]) {
+    b.add(shade, 'metal', 0, 4.35 + side * 1.33, 0, side < 0 ? Math.PI : 0);
+  }
   for (let i = 0; i < 4; i++) {
     const a = Math.PI / 4 + i * Math.PI / 2;
     const cx = Math.cos(a), cz = Math.sin(a);
@@ -538,7 +567,12 @@ function lamp(root, materials) {
   b.add(new THREE.CylinderGeometry(0.18, 0.18, 0.54, 10), 'metal', 0, 2.3, 2.3, Math.PI / 2, 0, 0);
   b.flush();
   familyMark(root, materials, 0, 7.47, 0.1);
-  const globe = new THREE.Mesh(markGeometry(new THREE.SphereGeometry(1.85, 20, 12), 'Family_Globe'), materials.glass);
+  // Pressed beacon glass with doubled Fresnel shoulders, a waist beneath
+  // the cage ring and socket necks seated even at the shortest damage pose.
+  const glass = turned([[1.04, -1.85], [1.12, -1.58], [1.78, -1.17], [1.57, -1.11],
+    [1.85, -.67], [1.67, -.6], [1.81, -.2], [1.72, 0], [1.81, .2],
+    [1.67, .6], [1.85, .67], [1.57, 1.11], [1.78, 1.17], [1.12, 1.58], [1.04, 1.85]], 16);
+  const globe = new THREE.Mesh(markGeometry(glass, 'Family_Globe'), materials.glass);
   globe.name = 'Family_Globe'; globe.position.y = 4.35; globe.scale.y = 1.2;
   globe.castShadow = globe.receiveShadow = true; globe.userData.animated = true; root.add(globe);
   const fracture = movingGroup(root, 'Family_Lamp_Damaged_Guard', 0, 2.3, 2.3);
@@ -553,6 +587,11 @@ function lamp(root, materials) {
     fracture.rotation.z = -pose.damage * 0.52;
     globe.scale.y = 1.2 - pose.damage * 0.08;
   };
+}
+
+function suitJoint() {
+  return turned([[.001, -.114], [.12, -.066], [.12, -.025], [.096, .005],
+    [.123, .03], [.105, .084], [.001, .114]], 7);
 }
 
 function serviceWorker(root, materials) {
@@ -577,14 +616,21 @@ function serviceWorker(root, materials) {
   body.cylinder('dark', 0, 0.7, 0.36, 0.14, 0.16, 0.12, 0, 8);
   // Neck collar, helmet, centered curved visor + strapped headlamp bezel facing -Z.
   body.cylinder('metal', 0, 0.78, 0, 0.24, 0.27, 0.14);
-  body.add(new THREE.SphereGeometry(0.33, 12, 8), 'cream', 0, 1.03, -0.04);
-  body.add(new THREE.SphereGeometry(0.245, 10, 7), 'dark', 0, 1.02, -0.19);
-  body.add(new THREE.TorusGeometry(0.24, 0.032, 5, 12), 'metal', 0, 1.02, -0.16, 0, 0, 0);
+  body.add(turned([[.21, -.24], [.32, -.16], [.325, .12], [.27, .23], [.16, .305],
+    [.001, .315]], 12), 'cream', 0, 1.03, -.04);
+  // Wrap the face shield around the brow. Both ends dive into the shell.
+  const visor = [[.28, -.155], [.36, -.115], [.385, .035], [.36, .128], [.28, .15]];
+  const shield = turned(visor, 10, Math.PI - 1.05, 2.1);
+  shield.scale(.82, 1, 1);
+  body.add(shield, 'dark', 0, 1.02, -.052);
+  body.add(turned([[.28, -.18], [.365, -.146], [.357, -.115], [.315, -.105]],
+    10, Math.PI - 1.13, 2.26), 'metal', 0, 1.02, -.052);
   body.box('dark', 0, 1.24, -0.04, 0.58, 0.07, 0.56, 0, 0.02);
   body.box('dark', 0, 1.26, -0.27, 0.26, 0.15, 0.16, 0, 0.02);
   body.box('warm', 0, 1.26, -0.34, 0.18, 0.08, 0.04, 0, 0.01);
   // Shoulder ball joints sit where the arms leave the torso, so they ride its draw.
-  for (const side of [-1, 1]) body.add(new THREE.SphereGeometry(0.125, 8, 6), 'dark', side * 0.34, 0.36, -0.05);
+  const shoulder = suitJoint();
+  for (const side of [-1, 1]) body.add(shoulder, 'dark', side * 0.34, 0.36, -0.05);
   body.flush();
   const legs = batch(worker, materials, 'Worker_Brace');
   // Pelvis / belt block with side pouches connecting torso to legs cleanly.
@@ -602,8 +648,9 @@ function serviceWorker(root, materials) {
     legs.box('dark', side * 0.26, -0.01, -0.08, 0.38, 0.08, 0.62, 0, 0.02);
   }
   legs.flush();
-  const limbGeometry = markGeometry(new THREE.CylinderGeometry(0.11, 0.135, 1, 8), 'Worker_Arm');
-  const jointGeometry = markGeometry(new THREE.SphereGeometry(0.125, 8, 6), 'Worker_Joint');
+  const limbGeometry = markGeometry(turned([[.095, -.5], [.14, -.32], [.125, .21],
+    [.096, .28], [.12, .32], [.1, .5]], 7), 'Worker_Arm');
+  const jointGeometry = markGeometry(shoulder, 'Worker_Joint');
   const arms = [], joints = [];
   for (let i = 0; i < 4; i++) {
     const arm = new THREE.Mesh(limbGeometry, i % 2 ? materials.dark : materials.ochre);
@@ -624,7 +671,7 @@ function serviceWorker(root, materials) {
     new THREE.Vector2(0.13, 0.16), new THREE.Vector2(0.085, 0.24),
     new THREE.Vector2(0.01, 0.24),
   ];
-  const nozzle = new THREE.LatheGeometry(nozzleProfile, 10), grip = new THREE.SphereGeometry(0.125, 8, 6);
+  const nozzle = new THREE.LatheGeometry(nozzleProfile, 10), grip = suitJoint();
   const toolGeometry = mergeCompatibleGeometries([nozzle, grip]);
   nozzle.dispose(); grip.dispose();
   if (!toolGeometry) throw new Error('Lantern Ward cannot merge Worker_Tool');

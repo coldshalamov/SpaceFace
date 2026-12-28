@@ -40,6 +40,12 @@ test('Lantern geometry and shared skin preserve both strain and fallback contrac
     assert.equal(root.children.length, 7);
     assert.equal(new Set(root.children.map(child => child.material)).size, 3);
     const sac = root.children[0].material;
+    assert.equal(root.children[1].material.emissiveMap, skins.tissue.baseColor);
+    assert.equal(sac.vertexColors, true);
+    const pigment = root.children[0].geometry.getAttribute('color');
+    assert.equal(pigment.itemSize, 4);
+    const opacity = Array.from({ length: pigment.count }, (_, j) => pigment.getW(j));
+    assert.ok(Math.max(...opacity) - Math.min(...opacity) > .5, 'thin window between dense ribs');
     assert.equal(sac.map, skins.tissue.baseColor);
     assert.equal(sac.normalMap, null);
     assert.equal(sac.transparent, true);

@@ -92,6 +92,15 @@ function glowMat(color, intensity = 1.2) {
   });
 }
 
+function organMat(color, intensity) {
+  const material = glowMat(color, intensity);
+  bindCreatureSkin(material, 'tissue', skin => {
+    material.emissiveMap = skin.baseColor;
+    material.needsUpdate = true;
+  });
+  return material;
+}
+
 function mixColor(hexA, hexB, t) {
   return new THREE.Color(hexA).lerp(new THREE.Color(hexB), t).getHex();
 }
@@ -432,9 +441,9 @@ function buildLanternCyst(colors) {
   const g = new THREE.Group();
   const sacMaterial = new THREE.MeshStandardMaterial({
     color: colors.tissue,
-    roughness: 0.35, metalness: 0.0,
-    transparent: true, opacity: 0.55,
-    emissive: colors.glow, emissiveIntensity: 0.35,
+    roughness: 0.24, metalness: 0.0,
+    transparent: true, opacity: 0.55, vertexColors: true,
+    emissive: colors.glow, emissiveIntensity: 0.065,
   });
   bindCreatureSkin(sacMaterial, 'tissue', (skin) => {
     sacMaterial.color.set(0xffffff).lerp(new THREE.Color(colors.tissue), TISSUE_TINT_MIX);
@@ -447,7 +456,7 @@ function buildLanternCyst(colors) {
   );
   sac.scale.setScalar(7);
   g.add(sac);
-  const core = new THREE.Mesh(geo('lc_core', createLanternCoreGeometry), glowMat(colors.glow, 1.6));
+  const core = new THREE.Mesh(geo('lc_core', createLanternCoreGeometry), organMat(colors.glow, 1.6));
   core.scale.setScalar(7);
   core.position.y = -1;
   g.add(core);
@@ -1323,102 +1332,98 @@ function buildBolusFauna(colors, species) {
 }
 
 // ── fh2-u-drift-kelp — a frond chain on a dense holdfast ───────────────────────────────────
-// The root entity is the holdfast. Every other body of the species is one link: a lens-shaped
-// vertebra with a lit ganglion ring and two swept ribs. A link is a ball on a stem in the
-// simulation — it has no facing of its own — so each frame its vertebra is turned to lie along
-// its stem and its cord is stretched back to the link before it: the strand reads as one line
-// however the chain is pulled.
+// The holdfast has six hooked roots and a nerve running from the crown down
+// each buttress. The small contact uses the same paths at lower resolution.
+export function kelpRadialParts(grips, distant = false) {
+  const parts = [];
+  for (let i = 0; i < 6; i++) {
+    const a = i * Math.PI / 3 + .35, c = Math.cos(a), s = Math.sin(a);
+    const path = grips ? [
+      [.58, .12, 0, .16, .11], [.96, .25, .08, .19, .16],
+      [1.3, .18, .22, .105, .08], [1.94, -.09, .23, .068, .055],
+      [2.49, -.22, .06, .014, .015],
+    ] : [
+      [.19, .55, 0, .05, .035], [.46, .58, .03, .05, .034],
+      [.76, .44, .085, .04, .03], [1.13, .335, .16, .012, .013],
+    ];
+    parts.push(buildLoftedLobeData(path.map(([r, y, d, w, h]) =>
+      [r * c - d * s, y, r * s + d * c, w, h]), {
+      rings: distant ? 2 : grips ? 6 : 5, sides: distant ? 3 : 5, depth: .1, folds: 3,
+    }));
+  }
+  return parts;
+}
+
+export function kelpCrown(distant = false) {
+  return createSculptedCarapaceGeometry({
+    sides: distant ? 12 : 24, radialRings: distant ? 2 : 5, lobeFreq: 6, lobePhase: -2.7, lobeAmp: .13,
+    dorsalY: (r, a) => .61 - .46 * r * r + r * (.105 * Math.cos(6 * a - 2.1) - .13),
+    ventralY: r => -.66 * (1 - r * r),
+  });
+}
+
+// +X points along the live chain. Swept barbs clasp the previous link.
+export function kelpFrondParts(distant = false) {
+  const lobe = (path, rings, sides) => buildLoftedLobeData(path, {
+    rings: distant ? 2 : rings, sides: distant ? 4 : sides, folds: 3, depth: .12,
+  });
+  const body = lobe([[-1.02, 0, 0, .08, .08], [-.5, -.03, 0, .44, .15],
+    [.1, 0, 0, .72, .25], [.58, .08, 0, .45, .18], [1.02, 0, 0, .1, .08]], 10, 12);
+  const ribs = [], nodes = [lobe([[-.58, .13, 0, .02, .03], [.12, .27, 0, .22, .25],
+    [.58, .21, 0, .075, .08], [.81, .1, 0, .02, .02]], 7, 8)];
+  for (const s of [-1, 1]) {
+    ribs.push(lobe([[.73, .08, s * .15, .06, .04], [.26, .19, s * .54, .21, .115],
+      [-.43, .12, s * 1.15, .12, .055], [-.84, -.1, s * 1.46, .018, .015]], 6, 6));
+    nodes.push(lobe([[.21, .34, 0, .055, .04], [.08, .285, s * .41, .058, .042],
+      [-.43, .16, s * 1.14, .016, .015]], 5, 5));
+  }
+  return { body, ribs, nodes };
+}
+
 function buildDriftKelp(colors, species, eco) {
   const g = new THREE.Group();
-  const owned = new Set();
-  const plan = species.kelp || {};
-  const spacing = plan.spacing || 22;
-  const r = species.radius;
-  if (eco && eco.kelpRoot === true) {
-    const R = plan.rootRadius || 16;
-    const knotMat = tissueMat(mixColor(colors.tissue, 0x2c2822, 0.42));
-    const gripMat = tissueMat(mixColor(colors.filament, 0x2a2622, 0.35));
-    const coreMat = glowMat(colors.glow, 0.8);
-    const knot = ownMat(new THREE.Mesh(geo('dk_knot_v1', () => {
-      const s = new THREE.SphereGeometry(1, 18, 12);
-      s.scale(1, 0.66, 1);
-      return s;
-    }), knotMat), knotMat, owned);
-    knot.name = 'dk_knot';
+  const spacing = species.kelp.spacing, r = species.radius;
+  const tendon = darkTissueMat(colors.filament, colors.glow, { mixAmount: .55, roughness: .42 });
+  const node = organMat(colors.glow, 1.28);
+  function mount(parent, name, make, mat) {
+    const mesh = new THREE.Mesh(geo(name, make), mat);
+    mesh.name = name;
+    parent.add(mesh);
+    return mesh;
+  }
+  if (eco?.kelpRoot) {
+    const R = species.kelp.rootRadius;
+    const knot = mount(g, 'dk_knot', () => kelpCrown(), tissueMat(mixColor(colors.tissue, 0x2c2822, .42)));
     knot.scale.setScalar(R);
-    g.add(knot);
-    // The lit core: the one bright point the holdfast is seen by. It domes out of the knot's
-    // top surface (the knot reaches 0.66R up; the core's crown reaches 0.82R), so the socket
-    // shows from above instead of being buried inside the opaque knot.
-    const core = ownMat(new THREE.Mesh(geo('dk_core_v1', () => new THREE.SphereGeometry(1, 12, 8)), coreMat), coreMat, owned);
-    core.name = 'dk_core';
-    core.position.set(0, R * 0.52, 0);
-    core.scale.set(R * 0.36, R * 0.3, R * 0.36);
-    g.add(core);
-    for (const tilt of [-0.5, 0.5]) {
-      const hoop = ownMat(new THREE.Mesh(geo('dk_hoop_v1', () => new THREE.TorusGeometry(1, 0.09, 6, 28)), coreMat), coreMat, owned);
-      hoop.name = 'dk_hoop';
-      hoop.scale.setScalar(R * 0.86);
-      hoop.rotation.set(Math.PI / 2 + tilt, tilt * 0.6, 0);
-      g.add(hoop);
-    }
-    // Grips on the drift, radiating from the knot.
-    for (let i = 0; i < 6; i += 1) {
-      const arm = new THREE.Group();
-      arm.name = 'dk_arm';
-      arm.rotation.y = -(i / 6) * Math.PI * 2 - 0.35;
-      const cord = ownMat(new THREE.Mesh(geo('dk_grip_v1', () => new THREE.CylinderGeometry(0.1, 0.26, 1, 7)), gripMat), gripMat, owned);
-      cord.name = 'dk_grip';
-      cord.rotation.z = Math.PI / 2;
-      cord.scale.set(R * 0.2, R * 1.6, R * 0.2);
-      cord.position.x = R * 0.9 + R * 0.8;
-      arm.add(cord);
-      g.add(arm);
-    }
+    const core = mount(g, 'dk_core', () => createSculptedCarapaceGeometry({
+      sides: 18, radialRings: 3, lobeFreq: 6, lobeAmp: .15, lobePhase: -2.7,
+      dorsalY: r => 1 - r ** 2, ventralY: r => -.65 * (1 - r ** 2),
+    }), node);
+    core.position.y = R * .52;
+    core.scale.set(R * .36, R * .3, R * .36);
+    const veins = mount(g, 'dk_veins', () => mergePartsGeometry(kelpRadialParts(false)), node);
+    veins.userData.borrowedGeometryMaterial = true;
+    veins.scale.setScalar(R);
+    mount(g, 'dk_grip', () => mergePartsGeometry(kelpRadialParts(true)), tendon).scale.setScalar(R);
   } else {
-    const linkMat = tissueMat(colors.tissue);
-    const ribMat = tissueMat(mixColor(colors.filament, colors.tissue, 0.45));
-    const cordMat = tissueMat(mixColor(colors.filament, 0x2a2622, 0.35));
-    const nodeMat = glowMat(colors.glow, 0.75);
     const facing = new THREE.Group();
     facing.name = 'dk_facing';
-    const link = ownMat(new THREE.Mesh(geo('dk_link_v1', () => {
-      const s = new THREE.SphereGeometry(1, 16, 10);
-      s.scale(1, 0.4, 0.72);
-      return s;
-    }), linkMat), linkMat, owned);
-    link.name = 'dk_link';
-    link.scale.set(spacing * 0.46, r * 0.62, r);
-    facing.add(link);
-    for (const side of [-1, 1]) {
-      const rib = ownMat(new THREE.Mesh(geo('dk_rib_v1', () => {
-        const s = new THREE.SphereGeometry(1, 10, 6);
-        s.scale(1, 0.12, 0.3);
-        return s;
-      }), ribMat), ribMat, owned);
-      rib.name = 'dk_rib';
-      rib.scale.set(spacing * 0.4, r * 0.22, r * 0.5);
-      rib.rotation.y = -side * 0.85;
-      rib.position.set(-spacing * 0.1, r * 0.2, side * r * 0.52);
-      facing.add(rib);
-    }
-    const node = ownMat(new THREE.Mesh(geo('dk_node_v1', () => new THREE.SphereGeometry(1, 12, 8)), nodeMat), nodeMat, owned);
-    node.name = 'dk_node';
-    node.scale.setScalar(r * 0.3);
-    facing.add(node);
-    const ring = ownMat(new THREE.Mesh(geo('dk_ring_v1', () => new THREE.TorusGeometry(1, 0.1, 6, 24)), nodeMat), nodeMat, owned);
-    ring.name = 'dk_ring';
-    ring.rotation.y = Math.PI / 2; // the ring's axis runs along the link
-    ring.scale.set(r * 0.78, r * 0.52, r * 0.78);
-    facing.add(ring);
-    // The cord back to the link before this one: a unit length along X, stretched each frame.
-    const cord = ownMat(new THREE.Mesh(geo('dk_cord_v1', () => new THREE.CylinderGeometry(0.5, 0.5, 1, 6)), cordMat), cordMat, owned);
-    cord.name = 'dk_cord';
-    cord.rotation.z = Math.PI / 2;
-    cord.scale.set(r * 0.16, 0, r * 0.16);
-    facing.add(cord);
     g.add(facing);
-    g.userData.kelpLink = { facing, cord, thickness: r * 0.16 };
+    let parts;
+    for (const [name, key, mat] of [['dk_link', 'body', tissueMat(colors.tissue)],
+      ['dk_rib', 'ribs', tissueMat(mixColor(colors.filament, colors.tissue, .34))],
+      ['dk_node', 'nodes', node]]) {
+      const mesh = mount(facing, name, () => {
+        parts ||= kelpFrondParts();
+        return mergePartsGeometry(key === 'body' ? [parts.body] : parts[key]);
+      }, mat);
+      mesh.scale.set(spacing * .46, r, r);
+    }
+    // Keep both ends on the exact live stem. Only the cross section narrows.
+    const cord = mount(facing, 'dk_cord', () => new THREE.CylinderGeometry(.38, .55, 1, 6), tendon);
+    cord.rotation.z = Math.PI / 2;
+    cord.scale.set(r * .16, 0, r * .16);
+    g.userData.kelpLink = { facing, cord, thickness: r * .16 };
   }
   g.name = 'SF_Fauna_drift_kelp';
   return g;
@@ -1461,60 +1466,119 @@ function installKelpStrandFacing(root, initialEntity) {
   };
   root.userData.updateAuthoredMotion(initialEntity, 0, {}, null);
 }
+
+// A continuous suit of overlapping scutes. Each ridge swells at the shoulder,
+// hooks back at the flanks and drops into a narrow luminous hinge. When the
+// animal curls, the same five plates close around the legs and jaw.
+function shellbackArmor(curled) {
+  const sides = 20;
+  const plates = { positions: [], uvs: [], indices: [] };
+  const hinges = { positions: [], uvs: [], indices: [] };
+  const pigment = [];
+  const rows = [];
+  for (let i = 0; i < 5; ++i) {
+    const start = -.95 + i * .38;
+    for (const [t, height, tone] of [[0, .84, .23], [.13, 1, .98], [.46, .99, .84], [.93, .85, .44]]) {
+      const u = start + t * .38;
+      const ring = [];
+      for (let j = 0; j <= sides; j++) {
+        const a = (j % sides) * 2 * Math.PI / sides;
+        const y = Math.cos(a), z = Math.sin(a);
+        const sweep = (.14 * y - .22 * z * z + .055 * Math.cos(6 * a)) * (1 - u * u);
+        const x = u + sweep * (curled ? .46 : 1);
+        const spine = Math.max(y, 0) ** 24;
+        const base = Math.sqrt(1 - x * x);
+        const radius = base * height * (1 + .05 * Math.cos(8 * a) + .09 * spine);
+        ring.push([x, radius * y * (curled ? .9 : y > 0 ? .47 : .34),
+          radius * z * (curled ? .96 : .76), j / sides, .5 + u * .48, tone * (.84 + .16 * Math.cos(8 * a))]);
+      }
+      rows.push(ring);
+    }
+  }
+  // Reuse the plate's edge vertices at the two lips. Only the sliver of
+  // exposed tissue between them belongs to the animated signal material.
+  function row(part, data) {
+    const offset = part.positions.length / 3;
+    for (const [x, y, z, u, v, shade] of data) {
+      part.positions.push(x, y, z);
+      part.uvs.push(u, v);
+      if (part === plates) pigment.push(255 * shade, 248 * shade, 230 * shade);
+    }
+    return offset;
+  }
+  let last;
+  for (let i = 0; i < rows.length; ++i) {
+    const next = row(plates, rows[i]);
+    if (i) {
+      const seam = i % 4 === 0;
+      const part = seam ? hinges : plates;
+      const a = seam ? row(part, rows[i - 1]) : last;
+      const b = seam ? row(part, rows[i]) : next;
+      for (let j = 0; j < sides; ++j) {
+        part.indices.push(a + j, a + j + 1, b + j, a + j + 1, b + j + 1, b + j);
+      }
+    }
+    last = next;
+  }
+  for (const end of [-1, 1]) {
+    const a = end < 0 ? 0 : last;
+    const tip = row(plates, [[end, 0, 0, .5, end < 0 ? 0 : 1, .65]]);
+    for (let j = 0; j < sides; j++) {
+      if (end < 0) plates.indices.push(tip, a + j + 1, a + j);
+      else plates.indices.push(tip, a + j, a + j + 1);
+    }
+  }
+  const shell = mergePartsGeometry([plates], 'Shellback_Scutes');
+  shell.setAttribute('color', new THREE.Uint8BufferAttribute(pigment, 3, true));
+  return { shell, seams: mergePartsGeometry([hinges], 'Shellback_Hinges') };
+}
+
+function shellbackLimbs() {
+  const parts = [buildLoftedLobeData([[.62, -.12, 0, .21, .13], [.92, -.04, 0, .34, .23],
+    [1.12, -.09, 0, .24, .165], [1.24, -.17, 0, .13, .08]], { rings: 7, sides: 10 })];
+  for (const s of [-1, 1]) {
+    // Forward mouth hooks, followed by three backward digging claws.
+    parts.push(buildLoftedLobeData([[.98, -.1, s * .21, .09, .06],
+      [1.19, -.17, s * .26, .08, .07], [1.29, -.24, s * .1, .012, .013]], { rings: 4, sides: 5 }));
+    for (const i of [-1, 0, 1]) {
+      const x = i * .51, reach = .94 - .08 * i * i;
+      parts.push(buildLoftedLobeData([[x, -.12, s * .34, .105, .08],
+        [x + .09, -.12, s * .67, .165, .14], [x, -.23, s * reach, .115, .085],
+        [x - .245, -.365, s * (reach - .035), .014, .019]], { rings: 5, sides: 6, folds: 3 }));
+    }
+  }
+  return mergePartsGeometry(parts, 'Shellback_BeakAndClaws');
+}
+
 function buildShellback(colors, species) {
   const root = new THREE.Group();
   const grazing = new THREE.Group();
   const curled = new THREE.Group();
   const shell = tissueMat(colors.tissue);
-  const seams = glowMat(colors.glow, 0.8);
-  const r = species.radius;
-  const back = new THREE.Mesh(geo('shellback_carapace', () => new THREE.SphereGeometry(1, 20, 12)), shell);
-  back.scale.set(r, r * 0.45, r * 0.72);
-  grazing.add(back);
-  const dark = tissueMat(colors.filament);
-  const head = new THREE.Mesh(geo('shellback_head', () => new THREE.SphereGeometry(1, 12, 8)), dark);
-  head.position.set(r * 0.9, -r * 0.08, 0);
-  head.scale.set(r * 0.38, r * 0.23, r * 0.3);
-  grazing.add(head);
-  for (const side of [-1, 1]) {
-    const eye = new THREE.Mesh(geo('shellback_eye', () => new THREE.SphereGeometry(1, 8, 6)), seams);
-    eye.position.set(r * 1.08, r * 0.02, side * r * 0.19);
-    eye.scale.setScalar(r * 0.055);
-    grazing.add(eye);
-    for (let i = -1; i <= 1; i++) {
-      const foot = new THREE.Mesh(geo('shellback_foot', () => new THREE.SphereGeometry(1, 10, 6)), dark);
-      foot.position.set(i * r * 0.52, -r * 0.22, side * r * 0.68);
-      foot.rotation.y = side * 0.55;
-      foot.scale.set(r * 0.3, r * 0.12, r * 0.22);
-      grazing.add(foot);
-    }
+  shell.vertexColors = true;
+  shell.roughness = .41;
+  const seams = glowMat(colors.glow, .88);
+  const owned = new Set();
+  function add(group, name, make, mat) {
+    const mesh = ownMat(new THREE.Mesh(geo(name, make), mat), mat, owned);
+    mesh.name = name;
+    mesh.scale.setScalar(species.radius);
+    group.add(mesh);
   }
-  for (let i = -1; i <= 1; i++) {
-    const plate = new THREE.Mesh(geo('shellback_plate', () => new THREE.SphereGeometry(1, 16, 10)), shell);
-    plate.position.set(i * r * 0.48, r * 0.18, 0);
-    plate.scale.set(r * 0.3, r * 0.32, r * 0.71);
-    grazing.add(plate);
+  for (const group of [grazing, curled]) {
+    const prefix = group === curled ? 'shellback_curl_' : 'shellback_open_';
+    let armor;
+    add(group, prefix + 'scutes', () => {
+      armor = shellbackArmor(group === curled);
+      return armor.shell;
+    }, shell);
+    add(group, prefix + 'hinges', () => armor.seams, seams);
   }
-  for (let i = -1; i <= 1; i++) {
-    const rib = new THREE.Mesh(geo('shellback_rib', () => new THREE.TorusGeometry(1, 0.06, 6, 24)), seams);
-    rib.rotation.y = Math.PI / 2;
-    rib.position.x = i * r * 0.38;
-    rib.scale.set(r * 0.65, r * 0.4, r * 0.65);
-    grazing.add(rib);
-  }
-  const ball = new THREE.Mesh(geo('shellback_ball', () => new THREE.IcosahedronGeometry(1, 2)), shell);
-  ball.scale.setScalar(r);
-  curled.add(ball);
-  const band = new THREE.Mesh(geo('shellback_band', () => new THREE.TorusGeometry(1, 0.045, 6, 32)), seams);
-  band.rotation.x = Math.PI / 2;
-  band.scale.setScalar(r * 1.01);
-  curled.add(band);
-  for (const angle of [-0.65, 0.65]) {
-    const rib = new THREE.Mesh(geo('shellback_ball_rib', () => new THREE.TorusGeometry(1, 0.035, 6, 32)), dark);
-    rib.rotation.set(Math.PI / 2, angle, 0);
-    rib.scale.setScalar(r * 1.015);
-    curled.add(rib);
-  }
+  add(grazing, 'shellback_limbs', shellbackLimbs,
+    darkTissueMat(colors.filament, colors.glow, { mixAmount: .71, roughness: .42 }));
+  add(grazing, 'shellback_eyes', () => mergePartsGeometry([-1, 1].map(s =>
+    buildLoftedLobeData([[.94, .085, s * .24, .018, .015], [1.07, .07, s * .22, .055, .05],
+      [1.19, -.02, s * .14, .012, .01]], { rings: 4, sides: 5 }))), seams);
   root.add(grazing, curled);
   root.userData.shellbackParts = { grazing, curled };
   root.name = 'SF_Fauna_shellback';

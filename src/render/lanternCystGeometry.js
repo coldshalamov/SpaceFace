@@ -53,6 +53,8 @@ export function createLanternSacGeometry() {
   const heightSegs = 28;
   const geometry = new THREE.SphereGeometry(1, widthSegs, heightSegs);
   const positions = geometry.attributes.position;
+  const skin = new THREE.Uint8BufferAttribute(new Uint8Array(positions.count * 4), 4, true);
+  geometry.setAttribute('color', skin);
   for (let i = 0; i < positions.count; i += 1) {
     const ix = i % (widthSegs + 1);
     const iy = Math.floor(i / (widthSegs + 1));
@@ -70,6 +72,13 @@ export function createLanternSacGeometry() {
     // softly rounded (power 1.65) with C1-smooth crown fade to eliminate grazing banding.
     const ribAngle = ROOTLET_COUNT * az;
     const ribCrest = (0.5 + 0.5 * Math.cos(ribAngle)) ** 1.65;
+    // Dense tendons surround a thin window into the organ. Pigment and
+    // transmission follow the same bosses as the relief, including at the seam.
+    const vein = s * ribCrest;
+    const cuff = Math.max(0, -c) ** 2;
+    const pigment = .61 - .43 * vein - .29 * cuff;
+    skin.setXYZW(i, pigment + .09 * vein, pigment, pigment * .95,
+      Math.min(1, .38 + .59 * vein + .57 * cuff + .12 * s));
     const ribWave = ribCrest * 2 - 1;
     const crownT = Math.min(1, theta / 0.72);
     const crownFade = 0.36 + 0.64 * crownT * crownT * (3 - 2 * crownT);
