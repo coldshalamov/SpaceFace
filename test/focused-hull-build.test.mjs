@@ -41,6 +41,15 @@ test('an inactive tether yields priority to the current target', () => {
   assert.deepEqual(promote(owner), [300, 346, 330, 341, 347]);
 });
 
+test('a selected ship outside the camera cannot claim a visible build slot from focus alone', () => {
+  const { owner, player, focus } = fixture();
+  player.tether = null;
+  player.targetId = focus.id;
+  focus.pos.x = 1e6;
+  focus.activity.presentationTier = PRESENTATION_TIER.R3_UNLOADED;
+  assert.deepEqual(promote(owner), [300, 330, 346, 341, 347]);
+});
+
 test('focus cannot resurrect stale work or promote a distant or mounted hull', () => {
   for (const change of [
     ({ owner }) => owner._meshBuildQueuedIds.delete(341),
