@@ -53,11 +53,12 @@ test('gun range is the fitted weapons reach, unclamped, else the 320 starter rea
 });
 
 test('the sight cue follows each live input and never projects through the camera', () => {
-  const projection = { width: 800, height: 450, project: p => ({ x: p.x, y: p.z, behind: p.z < 0 }) };
+  const projection = { width: 800, height: 450, project: p => ({ x: p.x, y: p.z - p.y, behind: p.z < 0 }) };
   const at = input => reticleScreenPoint(input, projection, {}, {});
   assert.deepEqual(at({ autoFire: true }), { x: 400, y: 225 });
   assert.deepEqual(at({ pointerScreen: { active: true, x: 31, y: 52 } }), { x: 31, y: 52 });
   assert.deepEqual(at({ aimFromStick: true, aimWorld: { x: 820, z: 90 } }), { x: 800, y: 90, behind: false });
+  assert.deepEqual(at({ viewAimHeld: true, aimWorld: { x: 30, y: -40, z: 20 } }), { x: 30, y: 60, behind: false });
   assert.equal(at({ viewAimHeld: true, aimWorld: { x: 30, z: -20 } }), null);
   assert.equal(at({}), null);
 });

@@ -312,16 +312,16 @@ export function createPointerFrame() {
     width: 1280, height: 720,
     // The camera's axes: right, up, and into the picture. The default looks straight down.
     right: { x: -1, y: 0, z: 0 }, up: { x: 0, y: 0, z: 1 }, into: { x: 0, y: -1, z: 0 },
-    core: { on: false, nx: 0, ny: 0, x: 0, z: 0, wpp: 0.5 },
+    core: { on: false, nx: 0, ny: 0, x: 0, y: 0, z: 0, wpp: 0.5 },
     cast: createCompanionGesture(),
-    ship: { on: false, x: 0, z: 0, gx: 0, gz: 0, r: 8, stowing: false, nx: 0, ny: 0 },
+    ship: { on: false, x: 0, y: 0, z: 0, gx: 0, gz: 0, r: 8, stowing: false, nx: 0, ny: 0 },
     mark: { on: false, id: null, x: 0, y: 0, z: 0, r: 6, radius: 12, klass: 'hostile', out: false, letter: false, hail: false,
       ready: false, scout: false, fromX: 0, fromZ: 0, r0: 1, g0: 0, b0: 0, wpp: 0.5 },
-    nest: { on: false, x: 0, z: 0, r: 9 }, // the coil it is still inside, before it is found
+    nest: { on: false, x: 0, y: 0, z: 0, r: 9 }, // the coil it is still inside, before it is found
     glyph: { on: false, x: 0, y: 0, z: 0, clear: false }, // clear: off the hull
     tick: { alpha: 0, x: 0, y: 0, z: 0, color: null },
     strand: { on: false, x: 0, y: 0, z: 0, dx: 0, dz: 0, load: 0 },
-    hands: { n: 0, ux: 1, uz: 0, thrown: false, x: new Float32Array(P.handsMax), z: new Float32Array(P.handsMax),
+    hands: { n: 0, ux: 1, uz: 0, thrown: false, x: new Float32Array(P.handsMax), y: new Float32Array(P.handsMax), z: new Float32Array(P.handsMax),
       r: new Float32Array(P.handsMax), heavy: new Uint8Array(P.handsMax) },
     // x, z: on the Rope, just clear of everything aboard. dx, dz: from there toward the pilot.
     grip: { on: false, id: null, x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, wpp: 0.5, reach: 100,
@@ -397,7 +397,7 @@ export function createLivingPointer() {
   let small = 0, folded = 0, scale = 1, wakeX = 0, wakeY = 0;
   let visitT = -1, quiet = 0, visitTurn = 1;
   let chaseOn = false, chaseT = 0, lapT = -1;
-  let pourT = -1, pourX = 0, pourZ = 0, hush = false;
+  let pourT = -1, pourX = 0, pourY = 0, pourZ = 0, hush = false;
   let openT = 9;
   let F = null;
   const hues = [BLUE, CYAN];
@@ -548,7 +548,7 @@ export function createLivingPointer() {
       SX += dx * streak; SY += dy * streak;
       A *= 1 - smooth((home - 0.72) / 0.28);
     }
-    X = c.x + (r.x * DX + u.x * DY) * c.wpp; Y = (r.y * DX + u.y * DY) * c.wpp; Z = c.z + (r.z * DX + u.z * DY) * c.wpp;
+    X = c.x + (r.x * DX + u.x * DY) * c.wpp; Y = c.y + (r.y * DX + u.y * DY) * c.wpp; Z = c.z + (r.z * DX + u.z * DY) * c.wpp;
   }
 
   function castStroke(j) {
@@ -558,7 +558,7 @@ export function createLivingPointer() {
     HX = p[i + 2] * a.scale * a.c - p[i + 3] * a.height * a.s;
     HY = p[i + 2] * a.scale * a.s + p[i + 3] * a.height * a.c;
     HZ = 0; W = j & 1 ? 1.14 : 0.92; INK = 7;
-    plane(c.x, 0, c.z, DX * c.wpp, DY * c.wpp, 0);
+    plane(c.x, c.y, c.z, DX * c.wpp, DY * c.wpp, 0);
     tint(F.pilotView > 0.5 ? GREY : hues[j & 1], a.alpha, 0.64);
   }
 
@@ -716,7 +716,7 @@ export function createLivingPointer() {
     knuckle(mid, finger, k / joints, rad, flex); const ax = HX, ay = HY;
     knuckle(mid, finger, (k + 0.66) / joints, rad, flex);
     const bx = HX, by = HY;
-    plane(h.x[b], 0, h.z[b], (ax + bx) / 2, (ay + by) / 2, 0);
+    plane(h.x[b], h.y[b], h.z[b], (ax + bx) / 2, (ay + by) / 2, 0);
     lay((bx - ax) / 2, (by - ay) / 2, 0);
     W = 2.1 - 0.9 * (k + 1) / joints + (joints === 1 ? 0.4 : 0);
     tint(heavy ? GREY : hues[finger > 0 ? 0 : 1], heavy ? 0.6 : 1, heavy ? 0.05 : 0.35 + 0.4 * k / joints);
@@ -817,14 +817,14 @@ export function createLivingPointer() {
     const v = clamp01((u - 0.3) / 0.42);
     const ang = start + visitTurn * v * TAU * 1.12, rad = s.r * (1.15 + 0.4 * odd[i]);
     X = s.x + Math.cos(ang) * rad; Z = s.z + Math.sin(ang) * rad;
-    Y = Math.sin(v * TAU * 1.5 + j * 0.9) * s.r * 0.55;
+    Y = s.y + Math.sin(v * TAU * 1.5 + j * 0.9) * s.r * 0.55;
     HX = -Math.sin(ang) * visitTurn * 2.4; HZ = Math.cos(ang) * visitTurn * 2.4; HY = 0;
     const away = u < 0.3 ? smooth(u / 0.3) : u > 0.72 ? 1 - smooth((u - 0.72) / 0.28) : 1;
     if (away < 1) {
-      const dx = X - homeX, dz = Z - homeZ, bow = Math.sin(away * Math.PI) * 0.16 * visitTurn;
-      X = homeX + dx * away - dz * bow; Z = homeZ + dz * away + dx * bow; Y = homeY + (Y - homeY) * away;
-      const l = Math.hypot(dx, dz) || 1, size = Math.min(4, l * 0.05) * (u < 0.5 ? 1 : -1);
-      HX = dx / l * size; HZ = dz / l * size;
+      const dx = X - homeX, dy = Y - homeY, dz = Z - homeZ, bow = Math.sin(away * Math.PI) * 0.16 * visitTurn;
+      X = homeX + dx * away - dz * bow; Z = homeZ + dz * away + dx * bow; Y = homeY + dy * away;
+      const l = Math.hypot(dx, dy, dz) || 1, size = Math.min(4, l * 0.05) * (u < 0.5 ? 1 : -1) / l;
+      HX = dx * size; HY = dy * size; HZ = dz * size;
     }
     // They swim, they do not march: each at its own height, size and gap.
     const size = 0.45 + 0.75 * odd[i];
@@ -852,23 +852,24 @@ export function createLivingPointer() {
       // Not found yet: a few of them going round and round inside the coil, in the dark of a dead hull.
       const n = F.nest, way = j & 1 ? -1 : 1, a = j * 2.4 + way * (F.reduced ? 0 : F.t) * (0.7 + 0.5 * hash(j, 1));
       const r = n.r * (0.5 + 0.75 * hash(j, 2)), lift = Math.sin(a * 0.7 + j) * n.r * 0.6;
-      X = n.x + Math.cos(a) * r; Z = n.z + Math.sin(a) * r; Y = lift;
+      X = n.x + Math.cos(a) * r; Z = n.z + Math.sin(a) * r; Y = n.y + lift;
       HX = -Math.sin(a) * way * 1.5; HZ = Math.cos(a) * way * 1.5; HY = 0;
       DEEP = true; W = -(0.8 + 0.9 * hash(j, 3));
       tint(hues[j & 1], 0.75 + 0.25 * Math.sin(j + (F.reduced ? 0 : F.t * 2)), 0.5);
     } else if (u <= 0) {
       const a = j * 2.4 + F.t * 9, r = 4 + 7 * hash(j, 2);
-      X = pourX + Math.cos(a) * r; Z = pourZ + Math.sin(a) * r; Y = 3; HX = -Math.sin(a) * 2; HZ = Math.cos(a) * 2; HY = 0;
+      X = pourX + Math.cos(a) * r; Z = pourZ + Math.sin(a) * r; Y = pourY + 3; HX = -Math.sin(a) * 2; HZ = Math.cos(a) * 2; HY = 0;
       tint(hues[j & 1], 0.8, 0.5);
     } else if (u < 1) {
       const k = u * u * (3 - 2 * u), dx = s.x - pourX, dz = s.z - pourZ, l = Math.hypot(dx, dz) || 1;
+      const dy = s.y + s.r * .5 - (pourY + 3), scale = 5 / (Math.hypot(dx, dy, dz) || 1);
       const side = Math.sin(k * 14 + (j & 1) * Math.PI) * 4 * Math.sin(k * Math.PI);
-      X = pourX + dx * k - dz / l * side; Z = pourZ + dz * k + dx / l * side; Y = 1;
-      HX = dx / l * 5; HZ = dz / l * 5; HY = 0;
+      X = pourX + dx * k - dz / l * side; Z = pourZ + dz * k + dx / l * side; Y = pourY + 3 + k * dy;
+      HX = dx * scale; HZ = dz * scale; HY = dy * scale;
       tint(hues[j & 1], 1, 0.8);
     } else {
       const v = clamp01((u - 1) / 0.8), a = j * 0.9 + v * 5 * (j & 1 ? -1 : 1), r = s.r * (1.15 - 0.75 * v);
-      X = s.x + Math.cos(a) * r; Z = s.z + Math.sin(a) * r; Y = s.r * 0.5 * (1 - v);
+      X = s.x + Math.cos(a) * r; Z = s.z + Math.sin(a) * r; Y = s.y + s.r * 0.5 * (1 - v);
       HX = -Math.sin(a) * 2.5; HZ = Math.cos(a) * 2.5; HY = 0;
       tint(hues[j & 1], 1 - v, 0.7);
     }
@@ -1018,7 +1019,7 @@ export function createLivingPointer() {
         hush = false; pourT = -1;
         // Out of the dot itself, wider than it will end up, and settling.
         for (let i = 0; i < GRAINS; i++) if (role[i] === LOOSE) {
-          here[i * 3] = c.x; here[i * 3 + 1] = 0; here[i * 3 + 2] = c.z;
+          here[i * 3] = c.x; here[i * 3 + 1] = c.y; here[i * 3 + 2] = c.z;
           set(i, 0.75, trail[i] * 0.45, (shoal[i] ? -1 : 1) * 0.5);
           push[i * 2] = Math.cos(i * 2.4) * 34 * c.wpp; push[i * 2 + 1] = Math.sin(i * 2.4) * 34 * c.wpp;
         }
@@ -1041,7 +1042,7 @@ export function createLivingPointer() {
       if (free && run[i] >= 1) {
         if (!looseShown) {
           // Stowed. Keep a current launch point for a power, skip all mote work.
-          here[o] = c.x; here[o + 1] = 0; here[o + 2] = c.z; pass[i] = 0;
+          here[o] = c.x; here[o + 1] = c.y; here[o + 2] = c.z; pass[i] = 0;
           continue;
         }
         looseInWorld(i);
@@ -1056,7 +1057,7 @@ export function createLivingPointer() {
         const left = 1 - e, bow = Math.sin(e * Math.PI) * curl[i];
         if (fromShip[i] && launchWpp) leaveHull(i, e, bow);
         else {
-          let fx = from[o], fz = from[o + 2]; const fy = from[o + 1];
+          let fx = from[o], fz = from[o + 2]; const fy = from[o + 1] + (fromShip[i] ? s.y : 0);
           if (fromShip[i]) { fx += s.x; fz += s.z; }
           const dx = X - fx, dy = Y - fy, dz = Z - fz;
           const shove = Math.sin(Math.min(1, k * 1.25) * Math.PI);
@@ -1146,7 +1147,7 @@ export function createLivingPointer() {
       }
     },
     /** It was found: out of the thing at (x, z), up the Rope, into the hull. */
-    wake(x, z) { settle(); pourT = 0; pourX = x; pourZ = z; hush = false; },
+    wake(x, z, y = 0) { settle(); pourT = 0; pourX = x; pourY = y; pourZ = z; hush = false; },
     chase() { chaseOn = true; chaseT = 0; lapT = -1; },
     get opening() { return openT < P.openS; },
     get waking() { return pourT >= 0; },

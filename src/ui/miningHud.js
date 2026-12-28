@@ -230,6 +230,11 @@ export const MINING_HUD_CSS = `
 }
 `;
 
+function miningAnchor(pos, fallbackY = 0) {
+  const y = Number.isFinite(pos.y) ? pos.y : fallbackY;
+  return { x: pos.x, y: Number.isFinite(y) ? y : 0, z: pos.z };
+}
+
 export const miningHud = {
   id: 'miningHud',
   name: 'miningHud',
@@ -245,7 +250,7 @@ export const miningHud = {
     this._core = null;      // { window, durationS, openedAt, expiresAt, charging, chargeStartedAt, resolved, resolvedAt, finalProgress }
     this._seam = null;      // { seamHit, at }
     this._cleanWordUntil = 0;
-    this._anchor = null;    // { x, z } — latest beam contact / lock point
+    this._anchor = null;    // Latest world-space beam contact / lock point
     this._writeCaches();
     this._haul = null;
     this._handlers = {
@@ -315,7 +320,9 @@ export const miningHud = {
     this._beaming = true;
     this._seam = null;
     if (p.position && Number.isFinite(p.position.x) && Number.isFinite(p.position.z)) {
-      this._anchor = { x: p.position.x, z: p.position.z };
+      // The start packet carries only the target's X/Z until the first measured contact.
+      const target = (this._state || this.state)?.entities?.get?.(p.targetId);
+      this._anchor = miningAnchor(p.position, target?.pos?.y);
     }
   },
 
@@ -344,7 +351,7 @@ export const miningHud = {
       at: this._now(),
     };
     if (p.contactPos && Number.isFinite(p.contactPos.x) && Number.isFinite(p.contactPos.z)) {
-      this._anchor = { x: p.contactPos.x, z: p.contactPos.z };
+      this._anchor = miningAnchor(p.contactPos);
     }
   },
 
@@ -596,7 +603,7 @@ export const miningHud = {
       if (this._visible) { dom.mark.style.display = 'none'; this._visible = false; }
       return false;
     }
-    const proj = w2s({ x: anchor.x, y: 0, z: anchor.z });
+    const proj = w2s(anchor);
     if (!proj || proj.onScreen === false
       || !Number.isFinite(proj.x) || !Number.isFinite(proj.y)) {
       if (this._visible) { dom.mark.style.display = 'none'; this._visible = false; }
@@ -626,7 +633,7 @@ export const miningHud = {
     if (id == null || !state || !state.entities || typeof state.entities.get !== 'function') return null;
     const e = state.entities.get(id);
     return e && e.pos && Number.isFinite(e.pos.x) && Number.isFinite(e.pos.z)
-      ? { x: e.pos.x, z: e.pos.z }
+      ? miningAnchor(e.pos)
       : null;
   },
 

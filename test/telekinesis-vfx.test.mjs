@@ -131,6 +131,41 @@ test('the hands take hold of exactly the bodies the shared catch test selects, n
   r.vfx.dispose();
 });
 
+test('the drawn rock carries the grip, throw path and exit streak between box queries', t => {
+  const r = rig();
+  t.after(() => r.vfx.dispose());
+  const tk = r.state.player.telekinesis;
+  tk.phase = 'aim';
+  tk.boxes = [{ x0: 0, z0: 0, x1: 100, z1: 100 }];
+  const rock = ent(2, 50, 50);
+  rock.pos.y = 8;
+  r.entities.set(2, rock);
+  let y = 28;
+  r.state.render.frameRecord = { frame: 1, presented(id, out) { return Object.assign(out, { x: 54, y, z: 49 }); } };
+  r.tick();
+  const hand = r.vfx.held();
+  assert.deepEqual([hand.x[0], hand.y[0], hand.z[0]], [54, 28, 49]);
+  r.click('mousedown', 0, 50, 50);
+  r.state.input.aimWorld.x = 250; r.state.input.aimWorld.z = 50;
+  y = 24;
+  r.tick();
+  const mesh = r.mesh(MARKS), pos = mesh.geometry.attributes.position;
+  assert.equal(hand.y[0], 24);
+  assert.equal(r.quads(mesh), 12);
+  for (let n = 40; n < 48; n++) assert.ok(near(pos.getY(n), 25.2));
+  assert.ok(near(pos.getY(0), 1.2), 'the selection box stays on the control plane');
+  tk.phase = 'idle';
+  tk.lastCast = { tick: 1, boxes: tk.boxes, dir: { x: 1, z: 0 }, ids: [2] };
+  tk.boxes = [];
+  rock.vel = { x: 120, y: 60, z: 0 };
+  y = 34;
+  r.tick();
+  assert.equal(r.quads(mesh), 1);
+  assert.ok(pos.getY(1) > 28 && pos.getY(1) < 34);
+  assert.ok(pos.getY(0) < pos.getY(1) - 12, 'the wake slopes behind a rising rock');
+  assert.deepEqual(rock.pos, { x: 50, z: 50, y: 8 });
+});
+
 test('one cream throughout: a tiny box and a huge box spray the identical cream at the identical fill', () => {
   const sample = (box) => {
     const r = rig();

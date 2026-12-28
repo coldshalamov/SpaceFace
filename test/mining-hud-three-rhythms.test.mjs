@@ -209,7 +209,7 @@ function mountInstrument(state) {
     state,
     bus,
     helpers: {
-      worldToScreen: (v) => ({ x: 700 + (v.x || 0) * 2, y: 300, onScreen: true }),
+      worldToScreen: (v) => ({ x: 700 + (v.x || 0) * 2, y: 300 - (v.y ?? 0), onScreen: true }),
     },
   });
   hud.update(1 / 60, state);
@@ -393,6 +393,26 @@ test('CLEAN CUT survives beam release for 1.2 simulation seconds, then the curre
   } finally {
     t.cleanup();
   }
+});
+
+test('mining dial keeps the beam height and the last rich core position after retirement', () => {
+  const t = mountInstrument(flightState());
+  try {
+    const pos = { x: 10, y: -35, z: 4 };
+    t.state.entities.set('rock', { pos });
+    t.bus.emit('mining:start', { minerId: 'player', targetId: 'rock', position: { x: pos.x, z: pos.z } });
+    t.bus.emit('mining:heatChanged', { minerId: 'player', pct: 0.2, band: 'warm' });
+    t.hud.update(1 / 60, t.state);
+    assert.equal(t.mark.style.transform, 'translate3d(720px, 335px, 0)');
+    t.bus.emit('mining:tick', { sourceEntityId: 'player', contactPos: { x: 7, y: 14, z: 2 } });
+    t.hud.update(1 / 60, t.state);
+    assert.equal(t.mark.style.transform, 'translate3d(714px, 286px, 0)');
+    t.bus.emit('mining:richCoreExposed', { asteroidId: 'rock', minerId: 'player', durationS: 3.5 });
+    t.state.entities.delete('rock');
+    pos.y = 0;
+    t.hud.update(1 / 60, t.state);
+    assert.equal(t.mark.style.transform, 'translate3d(720px, 335px, 0)');
+  } finally { t.cleanup(); }
 });
 
 test('hidden below 5%, docked/mode gates, settled frames write nothing', () => {

@@ -35,7 +35,7 @@ export function reticleScreenPoint(input, projections, world, screen) {
   if (input.autoFire) { screen.x = w / 2; screen.y = h / 2; return screen; }
   const aim = input.aimWorld;
   if ((input.aimFromStick || input.viewAimHeld) && aim && Number.isFinite(aim.x) && Number.isFinite(aim.z)) {
-    world.x = aim.x; world.y = 0; world.z = aim.z;
+    world.x = aim.x; world.y = Number.isFinite(aim.y) ? aim.y : 0; world.z = aim.z;
     const at = projections.project(world, screen);
     if (!at || at.behind || !Number.isFinite(at.x) || !Number.isFinite(at.y)) return null;
     // The sight pins to the glass edge when the pad aims past it (uiRoot): the words follow it.

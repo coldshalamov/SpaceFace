@@ -46,12 +46,12 @@ export function createVerbMarks(THREE, group, loc, maxQuads, { y, depthTest = fa
       }
       col[ci + 3] = a0; col[ci + 7] = a1; col[ci + 11] = a2; col[ci + 15] = a3;
     },
-    seg(x0, z0, x1, z1, half, r, g, b, a) {
+    seg(x0, z0, x1, z1, half, r, g, b, a, height = y) {
       let nx = -(z1 - z0); let nz = x1 - x0;
       const len = Math.hypot(nx, nz);
       if (len < 1e-6) return;
       nx = (nx / len) * half; nz = (nz / len) * half;
-      this.quad(x0 + nx, z0 + nz, x1 + nx, z1 + nz, x1 - nx, z1 - nz, x0 - nx, z0 - nz, r, g, b, a, a, a, a);
+      this.quad(x0 + nx, z0 + nz, x1 + nx, z1 + nz, x1 - nx, z1 - nz, x0 - nx, z0 - nz, r, g, b, a, a, a, a, height);
     },
     // Solid arrowhead whose tip is at (x, z) pointing along unit (ux, uz).
     arrow(x, z, ux, uz, len, half, r, g, b, a, height = y) {

@@ -187,6 +187,45 @@ test('on the way into chase the loose filaments retreat to the projected hull in
   reticle.dispose();
 });
 
+test('the companion returns to the drawn ship above the arena and grips the steep cable and caught plate', t => {
+  flight = true;
+  const { reticle, state, move, run } = rig();
+  t.after(() => reticle.dispose());
+  const camera = state.render.camera = new THREE.PerspectiveCamera(60, 1.25, 1, 1000);
+  camera.position.set(0, 65, 140);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  state.playerId = 1;
+  state.entities.set(1, { id: 1, alive: true, pos: { x: -22, y: 5, z: 0 } });
+  state.entities.set(2, { id: 2, alive: true, pos: { x: 0, y: 5, z: 0 }, radius: 6 });
+  const pilot = new THREE.Vector3(-20, 36, 0);
+  const rock = new THREE.Vector3(0, -12, 0);
+  state.render.frameRecord = { frame: 23, presented(id, out) { return Object.assign(out, id === 1 ? pilot : rock); } };
+  move(781, 302);
+  state.camera = { viewMix: 0 };
+  run(.25);
+  const point = centre(reticle);
+  state.camera.viewMix = .5;
+  const held = { n: 1, free: () => true, heavy: () => false, x: [35], z: [2], y: [30], r: [8] };
+  const cable = { wasActive: true, lastTargetId: 2, sourcePose: pilot };
+  run(STEP, { held, cable });
+  const f = reticle._debug.frame;
+  const sight = pilot.clone().project(camera);
+  assert.ok(f.ship.stowing && Math.abs(f.ship.ny - sight.y) < 1e-6);
+  assert.equal(f.hands.y[0], 30);
+  const grip = f.grip;
+  assert.ok(grip.on && Math.abs(grip.reach - 52) < 1e-6);
+  assert.ok(Math.abs(grip.y) < 1e-5 && Math.abs(grip.x + 5) < 1e-5);
+  // Sample the same rising line on the next frame, including its drawn length.
+  cable.centerline = { segments: 2, x: [-20, -10, 0], z: [0, 0, 0], along: [0, .5, 1],
+    length: 20, ay: 36, dy: -48 };
+  run(STEP, { held, cable });
+  assert.ok(Math.abs(grip.y) < 1e-5 && Math.abs(grip.x + 5) < 1e-5);
+  assert.ok(Math.abs(grip.reach - 52) < 1e-5);
+  assert.equal(centre(reticle).nx, point.nx);
+  assert.equal(centre(reticle).ny, point.ny);
+});
+
 test('on a stick it is where the player points; at rest it waits off the bow, never at a parked mouse', () => {
   flight = false;
   const { reticle, state, move, run } = rig();
@@ -205,6 +244,28 @@ test('on a stick it is where the player points; at rest it waits off the bow, ne
   assert.ok(Math.abs(centre(reticle).ny) < 1e-6);
   assert.equal(state.render.worldPointerLive, true, 'the parked platform cursor is not left behind');
   reticle.dispose();
+});
+
+test('the held controller sight uses flight height through a camera blend and drops it on a planar aim', t => {
+  flight = false;
+  const { reticle, state, run } = rig();
+  t.after(() => { flight = true; reticle.dispose(); });
+  state.mode = 'flight';
+  state.camera = { viewMix: .43 };
+  const camera = state.render.camera = new THREE.PerspectiveCamera(65, 1.25, 1, 1000);
+  camera.position.set(0, 70, 138);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  const aim = { x: 31, y: 34, z: -22 };
+  state.input = { viewAimHeld: true, aimWorld: aim };
+  for (const y of [34, 0]) {
+    if (!y) delete aim.y;
+    run(STEP);
+    const pos = new THREE.Vector3(aim.x, y, aim.z).project(camera);
+    assert.ok(Math.abs(centre(reticle).nx - pos.x) < 1e-6);
+    assert.ok(Math.abs(centre(reticle).ny - pos.y) < 1e-6);
+    assert.equal(reticle._debug.frame.core.y, y);
+  }
 });
 
 test('hidden outside flight: no cursor claimed, so the platform cursor stays', () => {

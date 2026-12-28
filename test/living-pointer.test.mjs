@@ -148,6 +148,31 @@ test('the grip borrows paired braces for weight and folds them under tension wit
   p.dispose();
 });
 
+test('telekinetic hands and returning visitors ride the actual flight height', () => {
+  const { p, F, run } = rig();
+  F.ship.y = 34;
+  F.hands.n = 1;
+  F.hands.r[0] = 10;
+  F.hands.y[0] = -13;
+  run(.5);
+  let fingers = 0;
+  for (let i = 0; i < GRAINS; i++) {
+    const g = p.grain(i);
+    if (g.role === ROLE.HAND) { assert.equal(g.y, -13); fingers++; }
+  }
+  assert.equal(fingers, 24);
+  F.hands.n = 0;
+  p.visit();
+  run(.94);
+  let visitors = 0;
+  for (let i = 0; i < GRAINS; i++) {
+    const g = p.grain(i);
+    if (g.role === ROLE.VISIT) { assert.ok(Math.abs(g.y - 34) < F.ship.r); visitors++; }
+  }
+  assert.equal(visitors, LIVING_POINTER.visitors);
+  p.dispose();
+});
+
 test('a point-blank pilot lock stays compact through a flyby and opens back out overhead', () => {
   const { p, F, run } = rig();
   Object.assign(F.mark, { on: true, id: 9, x: 20, z: 10, radius: 44, r: 35, klass: 'hostile', wpp: 0.03 });

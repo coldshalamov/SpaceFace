@@ -3134,8 +3134,6 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   const gravityMarkTargets = [];
   const momentumSinkTargets = [];
   let massCouplingScanTick = -Infinity;
-  // Shared per-frame projection scratch for the mass-coupling overlay pools. Sequential use only.
-  const overlayProjectionWorld = { x: 0, y: 0, z: 0 };
   const overlayProjectionScreen = { x: 0, y: 0, onScreen: false };
 
   function scanMassCouplingOverlays(player) {
@@ -3160,9 +3158,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   function projectCouplingMark(mark, entity) {
     const anchor = entity && entity.alive !== false ? presentedEntityAnchor(entity) : null;
     if (anchor && helpers.worldToScreen) {
-      overlayProjectionWorld.x = anchor.x;
-      overlayProjectionWorld.z = anchor.z;
-      const projected = projections.project(overlayProjectionWorld, overlayProjectionScreen, entity);
+      const projected = projections.project(anchor, overlayProjectionScreen, entity);
       if (projected.onScreen) {
         mark.x = Math.round(projected.x * 10) / 10;
         mark.y = Math.round(projected.y * 10) / 10;

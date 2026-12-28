@@ -240,7 +240,7 @@ export function padAimReticlePosition(host, state, width, height) {
   if (!host.helpers || typeof host.helpers.worldToScreen !== 'function') return null;
   const inV = host._padAimProjIn || (host._padAimProjIn = { x: 0, y: 0, z: 0 });
   const outV = host._padAimProjOut || (host._padAimProjOut = { x: 0, y: 0, onScreen: false });
-  inV.x = aim.x; inV.y = 0; inV.z = aim.z;
+  inV.x = aim.x; inV.y = Number.isFinite(aim.y) ? aim.y : 0; inV.z = aim.z;
   const frame = host.hud?.projections;
   const projected = frame?.active ? frame.project(inV, outV) : host.helpers.worldToScreen(inV, outV);
   if (!projected || !Number.isFinite(projected.x) || !Number.isFinite(projected.y)) return null;

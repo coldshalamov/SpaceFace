@@ -148,7 +148,7 @@ test('a stationary mouse keeps its real point through switching until a delibera
       f.state.input.autoFire = false;
       f.state.camera = {viewMix:0};
       f.aim(0,0);
-      let point = {x:90,z:24};
+      let point = {x:90,y:12,z:24};
       f.owner.helpers.raycastToPlane = worker ? undefined : () => point;
       f.owner._laneCursorProjection = point;
       const move = x => domPointerMoveEvent(f.owner, {clientX:x,clientY:120,overFlightCanvas:true});
@@ -161,8 +161,9 @@ test('a stationary mouse keeps its real point through switching until a delibera
         const i = f.aim(0,0);
         near(i.aimWorld.x,90,'no automatic sweep');
         assert.equal(i.viewAimHeld,true);
-        const pos = padAimReticlePosition({helpers:{worldToScreen: a=>({x:a.x,y:a.z,onScreen:true})}}, f.state,1280,720);
-        assert.deepEqual(pos,{x:90,y:24});
+        assert.equal(i.aimWorld.y,12);
+        const pos = padAimReticlePosition({helpers:{worldToScreen: a=>({x:a.x,y:a.z-a.y,onScreen:true})}}, f.state,1280,720);
+        assert.deepEqual(pos,{x:90,y:12});
       }
       move(206);
       near(f.aim(0,0).aimWorld.x,-30,'pilot takes back aim');

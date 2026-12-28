@@ -88,7 +88,7 @@ export function createTargetReticle({
   const screen = pointerScreen || { x: 0, y: 0, has: false };
   const ndc = cursorRay.ndc;
   const hit2 = { x: 0, z: 0 };
-  const cursor = { x: 0, z: 0, nx: 0, ny: 0, ok: false, wpp: 0.5 }; // ground hit, and the ray's own NDC
+  const cursor = { x: 0, y: 0, z: 0, nx: 0, ny: 0, ok: false, wpp: 0.5 }; // ground hit, and the ray's own NDC
   const at = { x: 0, y: 0, z: 0 };
   const pl = { x: 0, z: 0 };       // pointer, local frame
   const tl = { x: 0, z: 0 };       // target, local frame
@@ -111,7 +111,7 @@ export function createTargetReticle({
     const h = cursorRay.screenToGround(screen.x, screen.y,
       window.innerWidth, window.innerHeight, stateRef, false, frame);
     if (!h || !Number.isFinite(h.x) || !Number.isFinite(h.z)) return;
-    cursor.x = h.x; cursor.z = h.z; cursor.ok = true;
+    cursor.x = h.x; cursor.y = Number.isFinite(h.y) ? h.y : 0; cursor.z = h.z; cursor.ok = true;
     cursor.nx = ndc.x; cursor.ny = ndc.y;
     // World units per screen pixel at the pointer: one more ground hit a pixel to the right.
     ndc.x += 2 / window.innerWidth;
@@ -129,25 +129,28 @@ export function createTargetReticle({
     if (!camera || state.mode !== 'flight' || !aim || !(input.aimFromStick || input.viewAimHeld || input.autoFire || input.aimFromIdleStick)
       || !Number.isFinite(aim.x) || !Number.isFinite(aim.z)) return;
     // Pushed, it is where the player points and where the Rope will reach, before the guns are helped on to anyone.
-    let { x, z } = input.aimFromStick && input.tetherPointer?.active ? input.tetherPointer : aim;
+    const point = input.aimFromStick && input.tetherPointer?.active ? input.tetherPointer : aim;
+    let { x, z } = point;
+    let y = Number.isFinite(point.y) ? point.y : 0;
     if (input.autoFire) { // the combat stick steers with the mouse, so its sight is the middle of the glass
       const mid = cursorRay.screenToGround(null, null, F.width, F.height, state);
-      if (mid) { x = mid.x; z = mid.z; }
+      if (mid) { x = mid.x; y = Number.isFinite(mid.y) ? mid.y : 0; z = mid.z; }
       eye.set(0, 0, 0.5);
     } else {
       if (input.aimFromIdleStick) { // nobody is pointing: it waits off the bow, on the line the guns are laid
         if (!F.ship.on || !Number.isFinite(input.aimAngle)) return;
+        y = F.ship.y;
         x = F.ship.gx + Math.cos(input.aimAngle) * RETICLE.idleWu; z = F.ship.gz + Math.sin(input.aimAngle) * RETICLE.idleWu;
       }
       toLocal(x, z, at);
-      eye.set(at.x, 0, at.z).applyMatrix4(camera.matrixWorldInverse);
+      eye.set(at.x, y, at.z).applyMatrix4(camera.matrixWorldInverse);
       if (eye.z >= 0) return;
       eye.applyMatrix4(camera.projectionMatrix);
     }
     toLocal(x, z, at);
-    cursor.x = x; cursor.z = z; cursor.ok = true;
+    cursor.x = x; cursor.y = y; cursor.z = z; cursor.ok = true;
     cursor.nx = Math.max(-1, Math.min(1, eye.x)); cursor.ny = Math.max(-1, Math.min(1, eye.y));
-    cursor.wpp = wppAt(camera, at.x, at.z);
+    cursor.wpp = wppAt(camera, at.x, at.z, y);
   }
 
   /** World units one CSS pixel covers at a point in the flight plane, across the view. */
@@ -267,7 +270,7 @@ export function createTargetReticle({
     for (let i = 0; i < n; i++) {
       if (!held.free(i)) continue;
       toLocal(held.x[i], held.z[i], tl);
-      h.x[kept] = tl.x; h.z[kept] = tl.z; h.r[kept] = held.r[i]; h.heavy[kept] = held.heavy(i) ? 1 : 0;
+      h.x[kept] = tl.x; h.y[kept] = held.y?.[i] ?? 0; h.z[kept] = tl.z; h.r[kept] = held.r[i]; h.heavy[kept] = held.heavy(i) ? 1 : 0;
       kept++;
     }
     h.n = kept;
@@ -290,14 +293,18 @@ export function createTargetReticle({
   // Start at the load fitting and walk back on the same polyline the ribbon
   // draws. Clear the whole haul, including a wreck stuck to this one. Keep
   // the joint near the catch when a short line can't clear both hulls.
-  function seatGrip(g, line, bx, bz, clearance) {
+  function seatGrip(g, line, bx, by, bz, clearance) {
     const { segments, x, z, along, length } = line;
-    const stop = 1 - GRIP_FAR, minGap = Math.min(GRIP_FAR, GRIP_CLEAR / length);
+    // The ribbon stores horizontal arc length and a linear vertical rise.
+    // Use the flown distance when the pilot is above or below the haul.
+    const ay = line.ay || 0, rise = line.dy || 0;
+    g.reach = Math.hypot(length, rise);
+    const stop = 1 - GRIP_FAR, minGap = Math.min(GRIP_FAR, GRIP_CLEAR / g.reach);
     let u = stop;
     for (let i = segments; i > 0; i--) {
-      const far = Math.hypot(x[i - 1] - bx, z[i - 1] - bz);
+      const far = Math.hypot(x[i - 1] - bx, ay + along[i - 1] * rise - by, z[i - 1] - bz);
       if (far >= clearance) {
-        const near = Math.hypot(x[i] - bx, z[i] - bz);
+        const near = Math.hypot(x[i] - bx, ay + along[i] * rise - by, z[i] - bz);
         const f = Math.max(0, Math.min(1, (clearance - near) / Math.max(1e-5, far - near)));
         u = Math.max(stop, Math.min(1 - minGap, along[i] - (along[i] - along[i - 1]) * f));
         break;
@@ -308,10 +315,10 @@ export function createTargetReticle({
     while (b > 1 && along[b - 1] > u) b--;
     const a = b - 1, span = Math.max(1e-6, along[b] - along[a]);
     const t = (along[b] - u) / span;
-    const dx = x[a] - x[b], dz = z[a] - z[b];
-    const unit = Math.hypot(dx, dz) || 1;
-    g.x = x[b] + dx * t; g.y = line.ay + u * line.dy; g.z = z[b] + dz * t;
-    g.dx = dx / unit; g.dy = -line.dy / length; g.dz = dz / unit;
+    const dx = x[a] - x[b], dy = -rise * span, dz = z[a] - z[b];
+    const unit = Math.hypot(dx, dy, dz) || 1;
+    g.x = x[b] + dx * t; g.y = ay + u * rise; g.z = z[b] + dz * t;
+    g.dx = dx / unit; g.dy = dy / unit; g.dz = dz / unit;
   }
 
   function readLine(state, cable, camera) {
@@ -323,28 +330,28 @@ export function createTargetReticle({
       && presentedXZ(state, body, at));
     if (g.on) {
       toLocal(at.x, at.z, tl);
-      let dx = (cable.sourcePose?.x ?? at.x) - at.x, dz = (cable.sourcePose?.z ?? at.z + 1) - at.z;
-      const d = Math.hypot(dx, dz) || 1;
-      dx /= d; dz /= d;
-      const bx = tl.x, bz = tl.z;
+      const bx = tl.x, by = at.y, bz = tl.z;
+      const dx = (cable.sourcePose?.x ?? at.x) - at.x, dy = (cable.sourcePose?.y ?? F.ship.y) - by;
+      const dz = (cable.sourcePose?.z ?? at.z + 1) - at.z;
       // Clear of the whole ball, whichever way round it has turned.
       let out = Math.max(3, Number(body.radius) || 6);
       if (!F.asleep) for (let i = 0; i < stuck.length; i++) {
         const e = state.entities.get(stuck[i]);
         if (!e || e.alive === false || !presentedXZ(state, e, at)) continue;
         toLocal(at.x, at.z, tl);
-        out = Math.max(out, Math.hypot(tl.x - bx, tl.z - bz) + (Number(e.radius) || 6) * 0.7);
+        out = Math.max(out, Math.hypot(tl.x - bx, at.y - by, tl.z - bz) + (Number(e.radius) || 6) * 0.7);
       }
       const line = cable.centerline;
-      if (line?.segments && line.length > 1e-5) {
-        seatGrip(g, line, bx, bz, out + GRIP_CLEAR);
+      if (line?.segments && (line.length > 1e-5 || Math.abs(line.dy) > 1e-5)) {
+        seatGrip(g, line, bx, by, bz, out + GRIP_CLEAR);
       } else {
-        out = Math.min(out + GRIP_CLEAR, d * GRIP_FAR);
-        g.x = bx + dx * out; g.y = 0; g.z = bz + dz * out;
-        g.dx = dx; g.dy = 0; g.dz = dz;
+        const d = Math.hypot(dx, dy, dz) || 1;
+        const t = Math.min((out + GRIP_CLEAR) / d, GRIP_FAR);
+        g.x = bx + dx * t; g.y = by + dy * t; g.z = bz + dz * t;
+        g.dx = dx / d; g.dy = dy / d; g.dz = dz / d;
+        g.reach = d;
       }
       g.wpp = wppAt(camera, g.x, g.z, g.y);
-      g.reach = line?.length || d;
       g.load = Math.min(1, Math.max(0, cable.loadSmooth || 0, cable.strainSmooth || 0, cable.overloadMix || 0));
       g.hot = Math.max(0, Math.min(1, cable.overloadMix || 0));
       const mass = Number(body.mass) || 0;
@@ -375,7 +382,7 @@ export function createTargetReticle({
     const now = state.render?.frameRecord?.display?.presentedTimeS;
     if (wasAsleep === true && !F.asleep && Number.isFinite(b?.at) && !(Math.abs(now - b.at) >= 5)) {
       toLocal(Number.isFinite(b?.x) ? b.x : F.ship.gx, Number.isFinite(b?.z) ? b.z : F.ship.gz, at);
-      if (!F.reduced) swarm.wake(at.x, at.z);
+      if (!F.reduced) swarm.wake(at.x, at.z, b.y ?? F.nest.y);
       scoutT = F.reduced ? 1.4 : 0; scoutId = null;
     }
     wasAsleep = F.asleep;
@@ -470,10 +477,10 @@ export function createTargetReticle({
     F.ship.stowing = false;
     if (F.ship.on) {
       F.ship.gx = at.x; F.ship.gz = at.z; toLocal(at.x, at.z, tl);
-      F.ship.x = tl.x; F.ship.z = tl.z; F.ship.r = Math.max(4, Number(pilot.radius) || 8);
+      F.ship.x = tl.x; F.ship.y = at.y; F.ship.z = tl.z; F.ship.r = Math.max(4, Number(pilot.radius) || 8);
       if (F.pilotView > 0 && F.pilotView < 1 && !F.reduced && !F.asleep
         && camera?.matrixWorldInverse && camera.projectionMatrix) {
-        eye.set(tl.x, 0, tl.z).applyMatrix4(camera.matrixWorldInverse);
+        eye.set(tl.x, F.ship.y, tl.z).applyMatrix4(camera.matrixWorldInverse);
         if (eye.z < 0) {
           eye.applyMatrix4(camera.projectionMatrix);
           F.ship.nx = eye.x; F.ship.ny = eye.y;
@@ -483,7 +490,7 @@ export function createTargetReticle({
     }
     const coil = F.asleep ? state.entities?.get?.(state.player.pointerBond.coilId) : null;
     F.nest.on = !!(coil && coil.alive !== false && presentedXZ(state, coil, at));
-    if (F.nest.on) { toLocal(at.x, at.z, tl); F.nest.x = tl.x; F.nest.z = tl.z; F.nest.r = Number(coil.radius) || 9; }
+    if (F.nest.on) { toLocal(at.x, at.z, tl); F.nest.x = tl.x; F.nest.y = at.y; F.nest.z = tl.z; F.nest.r = Number(coil.radius) || 9; }
 
     // A pad or a touch pilot with the stick at rest has no hand on the mouse, wherever it was left.
     const mouse = flightOn && !state.input?.aimFromIdleStick;
@@ -494,9 +501,9 @@ export function createTargetReticle({
     c.on = cursor.ok && marks > 0.003;
     if (cursor.ok) {
       toLocal(cursor.x, cursor.z, pl);
-      c.nx = cursor.nx; c.ny = cursor.ny; c.x = pl.x; c.z = pl.z;
-      c.wpp = camera ? wppAt(camera, pl.x, pl.z) : cursor.wpp;
-    } else { c.x = F.ship.x; c.z = F.ship.z; }
+      c.nx = cursor.nx; c.ny = cursor.ny; c.x = pl.x; c.y = cursor.y; c.z = pl.z;
+      c.wpp = camera ? wppAt(camera, pl.x, pl.z, c.y) : cursor.wpp;
+    } else { c.x = F.ship.x; c.y = F.ship.y; c.z = F.ship.z; }
     live = flightOn && c.on;
     if (render) {
       if (live || render.worldPointerLive) render.worldPointerLive = live;
@@ -579,7 +586,7 @@ export function createTargetReticle({
         t.alpha = F.reduced ? 1 : 1 - (hitT / span) * 0.6;
         t.x = sub ? F.glyph.x : cx; t.z = sub ? F.glyph.z : cz; t.color = HIT_COLOR[hitKind];
         const aim = state.input?.aimWorld;
-        t.y = sub ? F.glyph.y : !cursor.ok && Number.isFinite(aim?.y) ? aim.y : 0;
+        t.y = sub ? F.glyph.y : cursor.ok ? cursor.y : Number.isFinite(aim?.y) ? aim.y : 0;
       } else hitKind = null;
     }
     const pull = Math.hypot(leanX, leanZ), s = F.strand;

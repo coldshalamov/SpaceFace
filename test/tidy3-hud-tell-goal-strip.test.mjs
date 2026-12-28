@@ -16,6 +16,7 @@ import {
 import { resolveObjectiveGatePresentation } from '../src/ui/navigationWaypoint.js';
 import { createBus } from '../src/core/eventBus.js';
 import { installDom } from './helpers/hud-fake-dom.mjs';
+import { GRAVITY_MARK_STATUS_ID, MOMENTUM_SINK_STATUS_ID } from '../src/data/combatDefs.js';
 
 function overlaps(a, b) {
   return a.x < b.x + b.width
@@ -77,6 +78,33 @@ function mountHud({ width, height, state, worldToScreen }) {
     },
   };
 }
+
+test('Gravity Mark and Momentum Sink follow the displayed hull between status scans', () => {
+  const { state, player } = baseState();
+  const position = { x: 17, y: 45, z: -10 };
+  state.world.frameOrigin = { x: 100, y: -5, z: 10 };
+  state.render = { meshes: new Map([[player.id, { visible: true, position }]]) };
+  const status = { attackerId: player.id, expiresTick: 180 };
+  state.combat = { entities: { [player.id]: { statuses: {
+    [GRAVITY_MARK_STATUS_ID]: status, [MOMENTUM_SINK_STATUS_ID]: status,
+  } } } };
+  const fixture = mountHud({ width: 1280, height: 720, state,
+    worldToScreen: v => ({ x: 640 + v.x, y: 360 - v.y + v.z, onScreen: true }),
+  });
+  try {
+    for (const y of [45, -35, 5]) {
+      position.y = y;
+      state.tick++;
+      fixture.frame();
+      const source = fixture.hud.getWorldMarkerState().source;
+      for (const mark of [source.gravityMarkOverlays[0], source.momentumSinkOverlays[0]]) {
+        assert.equal(mark.visible, true);
+        assert.equal(mark.x, 757);
+        assert.equal(mark.y, 360 - (y - 5));
+      }
+    }
+  } finally { fixture.restore(); }
+});
 
 const CERES = 'sector_ceres_belt';
 const HELIOS = 'sector_helios_prime';

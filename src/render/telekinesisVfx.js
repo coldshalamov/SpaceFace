@@ -31,6 +31,7 @@
 import { createTransportTracks } from './vfx/actionPrimitives.js';
 import * as timeEffects from '../core/timeEffects.js';
 import { PACE_CROWD } from '../data/paceCrowd.js';
+import { presentedXZ } from './frameView.js';
 import { createVerbMarks } from './verbMarks.js';
 import { createPointerRay } from '../core/pointerRay.js';
 import { queryPhysicalBodies } from '../combat/physicalEffects.js';
@@ -307,11 +308,18 @@ export function createTelekinesisVfx({
   const boxes = []; // the boxes drawn and caught this frame (pool members)
   const bodies = {
     n: 0,
-    x: new Float64Array(MAX_BODIES), z: new Float64Array(MAX_BODIES), r: new Float64Array(MAX_BODIES),
+    x: new Float64Array(MAX_BODIES), y: new Float32Array(MAX_BODIES), z: new Float64Array(MAX_BODIES), r: new Float64Array(MAX_BODIES),
     mass: new Float64Array(MAX_BODIES), life: new Array(MAX_BODIES),
     dv: new Float64Array(MAX_BODIES),
     ids: new Array(MAX_BODIES).fill(null),
   };
+  // Catch tests and box corners stay in the control plane. Only the
+  // hardware on a selected body follows its interpolated flight pose.
+  const drawn = { x: 0, y: 0, z: 0 };
+  function seatBody(i, body) {
+    const pose = presentedXZ(stateRef, body, drawn) || body.pos;
+    bodies.x[i] = pose.x; bodies.y[i] = pose.y || 0; bodies.z[i] = pose.z;
+  }
   const maskInputs = {
     bodyIds: new Array(SLOW_TIME_BODY_LIMIT), bodyCount: 0,
     boxPositions: new Float32Array(SLOW_TIME_BOX_FLOATS), boxVertexCount: 0, boxCount: 0,
@@ -397,7 +405,7 @@ export function createTelekinesisVfx({
         if (b < (state.player.telekinesis.boxes?.length || 0) && selectionLives.size < MAX_BODIES) {
           selectionLives.set(body.id, bodies.life[i]);
         }
-        bodies.x[i] = body.pos.x; bodies.z[i] = body.pos.z;
+        seatBody(i, body);
         bodies.r[i] = Number.isFinite(body.radius) && body.radius > 0 ? body.radius : 6;
         bodies.dv[i] = telekinesisDeltaV(frame.level, boxes, body, weightless);
       }
@@ -413,7 +421,7 @@ export function createTelekinesisVfx({
         bodies.ids[i] = null;
         continue;
       }
-      bodies.x[i] = live.pos.x; bodies.z[i] = live.pos.z;
+      seatBody(i, live);
     }
   }
 
@@ -695,12 +703,13 @@ export function createTelekinesisVfx({
     }
   }
 
+  let plateY = MARK_Y;
   function stroke(x,z,X,Z,w,rgb,a) {
     if (clip.ok) {
       if (!clipSegmentToFrame(x,z,X,Z)) return;
       x = clipAx; z = clipAz; X = clipBx; Z = clipBz;
     }
-    marks.seg(x,z,X,Z,w,rgb[0],rgb[1],rgb[2],a);
+    marks.seg(x,z,X,Z,w,rgb[0],rgb[1],rgb[2],a,plateY);
   }
 
   // Two opposed shoes, with folded ends and a raised spine. The only
@@ -749,7 +758,9 @@ export function createTelekinesisVfx({
       total += body.mass;
     }
     for (const entry of plates) {
-      const b = entities.get(entry.id), x = b.pos.x, z = b.pos.z;
+      const b = entities.get(entry.id), pose = presentedXZ(stateRef, b, drawn) || b.pos;
+      const x = pose.x, z = pose.z;
+      plateY = (pose.y || 0) + MARK_Y;
       const radius = telekinesisOrbitRadiusFor(b,total/plates.length);
       const tx = pilot.pos.x + Math.cos(entry.angle)*radius;
       const tz = pilot.pos.z + Math.sin(entry.angle)*radius;
@@ -766,7 +777,9 @@ export function createTelekinesisVfx({
         if (!b?.pos || !telekinesisEligible(b,playerId) || (b.occupantGeneration ?? b) !== s.life) continue;
         fadingOrbit = true;
         arcFade = 1 - s.age/STREAK_S;
-        tracks.sample(b.id,b.occupantGeneration,b.pos.x,b.pos.z,b.radius,b.vel?.x || 0,b.vel?.z || 0,
+        const pose = presentedXZ(stateRef, b, drawn) || b.pos;
+        plateY = (pose.y || 0) + MARK_Y;
+        tracks.sample(b.id,b.occupantGeneration,pose.x,pose.z,b.radius,b.vel?.x || 0,b.vel?.z || 0,
           null,reduced,arcLine);
       }
       arcFade = 1;
@@ -782,7 +795,7 @@ export function createTelekinesisVfx({
   // What the pointer's hands take hold of, read once a frame. Plates in orbit are not in them.
   let pulling = false;
   const grasp = {
-    get n() { return bodies.n; }, x: bodies.x, z: bodies.z, r: bodies.r, cast: null,
+    get n() { return bodies.n; }, x: bodies.x, y: bodies.y, z: bodies.z, r: bodies.r, cast: null,
     heavy: i => pulling && mutedBody(i),
     free: i => bodies.ids[i] != null && !plateIds.has(bodies.ids[i]),
   };
@@ -802,14 +815,20 @@ export function createTelekinesisVfx({
     const len = (s.orbit ? 5 : reduced ? 22 : 46) * (1 - 0.5 * k) + 6;
     const half = Math.max(1, Math.min(4, (body.radius || 6) * 0.35)) * (0.6 + 0.4 * fade);
     const gap = (body.radius || 6) + 1;
-    const hx = body.pos.x - s.dirX*gap; const hz = body.pos.z - s.dirZ*gap;
-    const tx = hx - s.dirX * len; const tz = hz - s.dirZ * len;
+    const pose = presentedXZ(stateRef, body, drawn) || body.pos;
+    const vy = body.vel?.y || 0;
+    const total = Math.hypot(speed || 0, vy);
+    const along = total > .01 ? (speed || 0) / total : 1;
+    const lift = total > .01 ? vy / total : 0;
+    const hx = pose.x - s.dirX * gap * along, hz = pose.z - s.dirZ * gap * along;
+    const hy = (pose.y || 0) + MARK_Y - lift * gap;
+    const tx = hx - s.dirX * len * along, tz = hz - s.dirZ * len * along;
     const nx = -s.dirZ * half; const nz = s.dirX * half;
     const tail = half * 0.2;
     const tnx = -s.dirZ * tail; const tnz = s.dirX * tail;
     const a = 0.85 * fade;
     marks.quad(tx + tnx, tz + tnz, hx + nx, hz + nz, hx - nx, hz - nz, tx - tnx, tz - tnz,
-      CREAM[0], CREAM[1], CREAM[2], 0, a, a, 0);
+      CREAM[0], CREAM[1], CREAM[2], 0, a, a, 0, hy - lift * len, hy);
   }
 
   return {
@@ -988,8 +1007,8 @@ export function createTelekinesisVfx({
             const sz = bodies.z[i] + dir.z * (bodies.r[i] * 1.25 + 2.5);
             const ex = bodies.x[i] + dir.x * len; const ez = bodies.z[i] + dir.z * len;
             if (len < ARROW_LEN_WU * 1.5) continue;
-            marks.seg(sx, sz, ex - dir.x * ARROW_LEN_WU * 0.4, ez - dir.z * ARROW_LEN_WU * 0.4, PATH_HALF_WU, rgb[0], rgb[1], rgb[2], a * 0.8);
-            marks.arrow(ex, ez, dir.x, dir.z, ARROW_LEN_WU, ARROW_HALF_WU, rgb[0], rgb[1], rgb[2], Math.min(1, a + 0.1));
+            marks.seg(sx, sz, ex - dir.x * ARROW_LEN_WU * 0.4, ez - dir.z * ARROW_LEN_WU * 0.4, PATH_HALF_WU, rgb[0], rgb[1], rgb[2], a * 0.8, bodies.y[i] + MARK_Y);
+            marks.arrow(ex, ez, dir.x, dir.z, ARROW_LEN_WU, ARROW_HALF_WU, rgb[0], rgb[1], rgb[2], Math.min(1, a + 0.1), bodies.y[i] + MARK_Y);
           }
         }
       } else {
