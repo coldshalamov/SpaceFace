@@ -206,6 +206,19 @@ function liveWork(system) {
   const t0 = performance.now();
   for (let i = 0; i < IDLE_MEASURE_FRAMES; i++) system.update(1 / 60);
   const meanMs = (performance.now() - t0) / IDLE_MEASURE_FRAMES;
+  // A stationary field still has aimable marks. On a floating-origin shift
+  // every mark must move with its rock on the first frame, even while idle.
+  const marks = harness.scene.getObjectByName('Mining_FractureSeams');
+  assert.ok(marks?.count > 1, 'the timed sector draws multiple mineral seams');
+  const before = marks.instanceMatrix.array.slice(0, marks.count * 16);
+  harness.state.world.frameOrigin = { x: 512, z: -256 };
+  harness.state.world.frameOriginSeq++;
+  system.update(1 / 60);
+  assert.equal(marks.count, before.length / 16);
+  for (let i = 0; i < before.length; i += 16) {
+    assert.ok(Math.abs(marks.instanceMatrix.array[i + 12] - before[i + 12] + 512) < 0.001);
+    assert.ok(Math.abs(marks.instanceMatrix.array[i + 14] - before[i + 14] - 256) < 0.001);
+  }
   assert.ok(
     meanMs <= IDLE_VFX_BUDGET_MS,
     `idle VFX frame cost ${meanMs.toFixed(4)}ms exceeds its ${IDLE_VFX_BUDGET_MS.toFixed(2)}ms share `

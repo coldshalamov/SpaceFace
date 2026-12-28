@@ -34,7 +34,8 @@ export function fixtureProfileForEntity(entity) {
   if (typeof declared === 'string') return AMBIENT_FIXTURE_PROFILES[declared] || null;
   if (declared != null) return null;
   const type = String(entity.type || '').toLowerCase();
-  const name = String(entity.defId || data.defId || entity.kind || data.kind || '').toLowerCase();
+  const name = type === 'station' || type === 'structure'
+    ? String(entity.defId || data.defId || entity.kind || data.kind || '').toLowerCase() : '';
   if (type === 'station') {
     if (/refiner|forge|smelt|industrial|foundry/.test(name)) return AMBIENT_FIXTURE_PROFILES.refinery;
     if (/research|laborator|science/.test(name)) return AMBIENT_FIXTURE_PROFILES.research;
@@ -80,12 +81,12 @@ export function selectAmbientFixtures(state, center, reads, reach = 380) {
   const source = Array.isArray(state?.entityList) ? state.entityList : state?.entities?.values?.();
   if (!source) return reads;
   for (const entity of source) {
-    if (state?.entities?.get && state.entities.get(entity.id) !== entity) continue;
-    const preset = fixtureProfileForEntity(entity);
-    if (!preset || !entity.pos) continue;
+    if (!entity?.pos) continue;
     const dx = entity.pos.x - px, dz = entity.pos.z - pz;
     const score = dx * dx + dz * dz;
     if (!Number.isFinite(score) || score > maxD2) continue;
+    const preset = fixtureProfileForEntity(entity);
+    if (!preset || (state?.entities?.get && state.entities.get(entity.id) !== entity)) continue;
     let resident = false;
     for (let i = 0; i < reads.length; i++) {
       if (reads[i].entity === entity) { resident = true; break; }

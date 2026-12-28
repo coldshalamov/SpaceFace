@@ -9075,6 +9075,9 @@ export const vfx = {
     const entities = typeof state.entities?.get === 'function' ? state.entities : null;
     const meshes = state.render?.meshes;
     const eye = state.render?.camera?.position;
+    // Every cut shares the same translation. Read it once per pass, including
+    // the first frame after a rebase, before reusing the scratch for each cut.
+    const { x: shiftX, z: shiftZ } = this._toLocalXZ(0, 0, this._spawnLocalXZ);
     let colorsChanged = false, colorStart = -1;
     const matrices = sm.mesh.instanceMatrix.array;
     const seamColorArray = sm.mesh.instanceColor.array;
@@ -9106,8 +9109,9 @@ export const vfx = {
       for (let s = 0; s < seams.length && n < sm.CAP; s++) {
         const seam = seamWorldPoint(e, seams[s], this._spawnLocalXZ, cr, sr);
         const dx = seam.x - e.pos.x, dz = seam.z - e.pos.z;
-        const wLocal = this._toLocalXZ(seam.x, seam.z, this._spawnLocalXZ);
-        writeMineralSeam(matrices, n * 16, eye, wLocal, dx, dz, radius, scale);
+        seam.x += shiftX;
+        seam.z += shiftZ;
+        writeMineralSeam(matrices, n * 16, eye, seam, dx, dz, radius, scale);
         const colorBase = n * 3;
         if (seamColorArray[colorBase] !== r || seamColorArray[colorBase + 1] !== g || seamColorArray[colorBase + 2] !== b) {
           seamColorArray[colorBase] = r;
