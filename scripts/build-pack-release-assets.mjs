@@ -299,8 +299,9 @@ async function stageReleaseAsset(asset, { root, buildRoot, io }) {
     finishDressing(document, asset.donorId);
     finishIndustry(document, asset.donorId);
   }
-  if (asset.id === 'place_aftermath_deb_liner_hull_panel_authored_down') {
-    // Treat the cut faces as exposed bulkheads within the existing structural draw.
+  if (asset.id === 'place_aftermath_deb_liner_hull_panel_authored_down'
+      && document.getRoot().getAsset().extras?.linerBay !== 1) {
+    // Older closed panels lack the open bay’s authored interior and bulkhead mapping.
     await finishLinerPanelBulkhead(document, root);
   }
   splitIncompatibleTextureSlots(document);

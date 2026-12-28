@@ -83,6 +83,20 @@ for (const [id, count] of [
       || row?.collider?.visibleOutline?.length !== 24 || row?.collider?.outline?.length !== 24
       || row?.collider?.overTolerance) fail(`${id} needs both a retained skin and a current visual measurement`);
 }
+// The passenger deck openings introduce many decorative vertices around the flight plane.
+// Pin the old collision sources, including the precise samples used for radar shadows.
+for (const [id, count, reach] of [
+  ['place_aftermath_deb_liner_hull_panel_authored_down', 9, 11.903566],
+  ['place_aftermath_wreck_liner_boatbay_authored_down', 15, 33.260535],
+  ['place_aftermath_wreck_liner_bow_authored_down', 15, 38.955501],
+]) {
+  const row = byId.get(id);
+  if (row?.collider?.physicalSource?.path !== `assets/incubator/flight_structure/${id}.glb`
+      || !row?.proposedSkin?.adopted || row.proposedSkin.primitives.length !== count
+      || row?.shell?.silhouetteRadius !== reach || row?.collider?.overTolerance) {
+    fail(`${id} changed flight structure during the liner refit`);
+  }
+}
 const crown = byId.get('place_vesta_furnace_crown');
 if (crown?.solid !== false || crown?.proposedSkin || crown?.drawOffset?.join() !== '0,0,0') {
   fail('the Vesta scan beacon must stay non-solid at the ring origin');

@@ -7,12 +7,10 @@
   "compiler": {
     "externalizeKtx2": true,
     "externalizeKtx2Hashes": [
-      "1da39c6bea02518f8b6a7f4800baede258105b23b8c2eeb787697c69b71c51ec",
-      "627cd467749746901a5fd84c83223ab6e4c15cdd90c9f71e88ddb886d942aa01",
-      "727e9ddd5dc9e32f4082606f9fc4b1039e780bd32866378165343c9af1a24ebd",
-      "77b99ad5b1f75e466ea5c04392daa668d62ddd795204b4e16547f90b1c02732a",
-      "a37aba92fbef08bc84c59edfc3eecf71e80802db17cde635f3fccf88e1b5e681",
-      "b754908b7a80e21d02ccad8584fb89a8bde8b027555af06e1bf01bbf0fb885a8"
+      "5e200fab560c586a0ef7f80a18814caec26f37bf832f79bc3612d0bb38f3d2cb",
+      "a3cf5d3d4368d7b4d212a6fbc731202235ae15a9e0612d866ff5d60e7693590d",
+      "b9d8ec58e89dde5fe36132c996874e9820dbfd9c1dafd39e6000553f19c21869",
+      "e0696f5e101ba58c23f7e5d5fbf4fcb9b267103f148d390b0f836e9a123c6e41"
     ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
@@ -33,39 +31,37 @@
     "metadataUrl": "assets/ships/release/render-packages/aftermath-wreck-liner-boatbay-authored-down/render-package.json",
     "outputDir": "assets/ships/release/render-packages/aftermath-wreck-liner-boatbay-authored-down",
     "releaseAssetId": "place_aftermath_wreck_liner_boatbay_authored_down",
-    "releaseBytes": 1516540,
-    "releaseSha256": "e284231d646f762a57da4c67efbdbafb57c4a590b959c53a4875a406a297d194",
+    "releaseBytes": 533820,
+    "releaseSha256": "b3b6f94b5a5948b686d2c996e16ae2cb6681eec570aabd56e9be4349cbdb8481",
     "runtimeAssetId": "place_aftermath_wreck_liner_boatbay_authored_down",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
-      "1da39c6bea02518f8b6a7f4800baede258105b23b8c2eeb787697c69b71c51ec",
-      "627cd467749746901a5fd84c83223ab6e4c15cdd90c9f71e88ddb886d942aa01",
-      "727e9ddd5dc9e32f4082606f9fc4b1039e780bd32866378165343c9af1a24ebd",
-      "77b99ad5b1f75e466ea5c04392daa668d62ddd795204b4e16547f90b1c02732a",
-      "a37aba92fbef08bc84c59edfc3eecf71e80802db17cde635f3fccf88e1b5e681",
-      "b754908b7a80e21d02ccad8584fb89a8bde8b027555af06e1bf01bbf0fb885a8"
+      "5e200fab560c586a0ef7f80a18814caec26f37bf832f79bc3612d0bb38f3d2cb",
+      "a3cf5d3d4368d7b4d212a6fbc731202235ae15a9e0612d866ff5d60e7693590d",
+      "b9d8ec58e89dde5fe36132c996874e9820dbfd9c1dafd39e6000553f19c21869",
+      "e0696f5e101ba58c23f7e5d5fbf4fcb9b267103f148d390b0f836e9a123c6e41"
     ],
     "slot": "place",
     "sourceUrl": "assets/ships/release/parts/places/place_aftermath_wreck_liner_boatbay_authored_down.glb"
   },
   "releaseRow": {
-    "contractNodeCount": 19,
+    "contractNodeCount": 8,
     "id": "place_aftermath_wreck_liner_boatbay_authored_down",
     "kind": "part:places",
-    "ktx2Textures": 15,
-    "meshoptBufferViews": 43,
+    "ktx2Textures": 4,
+    "meshoptBufferViews": 13,
     "release": "assets/ships/release/parts/places/place_aftermath_wreck_liner_boatbay_authored_down.glb",
-    "releaseBytes": 1516540,
-    "releaseSha256": "e284231d646f762a57da4c67efbdbafb57c4a590b959c53a4875a406a297d194",
+    "releaseBytes": 533820,
+    "releaseSha256": "b3b6f94b5a5948b686d2c996e16ae2cb6681eec570aabd56e9be4349cbdb8481",
     "source": "assets/incubator/wreck_aftermath_pack/authored_down/wreck_liner_boatbay.glb",
-    "sourceBytes": 4005560,
-    "sourceSha256": "0248f1a7e078eb19ed84e01fab382583757e4bb0c3ccac660a3a1b6e109d5ee1",
+    "sourceBytes": 2565044,
+    "sourceSha256": "32a6b22543ccdf4bf9c175fc2fa5192b139c5a1a51beff3a57411ac7edfb7efd",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
       "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
     },
-    "textures": 15
+    "textures": 4
   },
   "runtime": {
     "assetId": "place_aftermath_wreck_liner_boatbay_authored_down",
@@ -80,13 +76,13 @@
         "id": "sf.render.aftermath-wreck-liner-boatbay-authored-down.anchor.socket-evidence-manifest",
         "kind": "socket",
         "node": "SOCKET_Evidence_Manifest",
-        "parentNodeId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.wreck-liner-boatbay-001"
+        "parentNodeId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.wreck-liner-boatbay"
       },
       {
         "id": "sf.render.aftermath-wreck-liner-boatbay-authored-down.anchor.socket-salvage-bay",
         "kind": "socket",
         "node": "SOCKET_Salvage_Bay",
-        "parentNodeId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.wreck-liner-boatbay-001"
+        "parentNodeId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.wreck-liner-boatbay"
       }
     ],
     "assetId": "sf.render.aftermath-wreck-liner-boatbay-authored-down",
@@ -104,7 +100,7 @@
         "independentlyCulled": false,
         "mergeBoundary": "LOD0_wreck_liner_boatbay",
         "node": "LOD0_wreck_liner_boatbay",
-        "parentId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.wreck-liner-boatbay-001",
+        "parentId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.wreck-liner-boatbay",
         "pipelineKey": "root",
         "role": "immutable",
         "spatialClusterId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.body",
@@ -112,58 +108,10 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.lod0-wreck-liner-boatbay-material-glass",
+        "id": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.lod0-wreck-liner-boatbay-pressurehull",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD0_wreck_liner_boatbay_Material_Glass",
-        "node": "LOD0_wreck_liner_boatbay_Material_Glass",
-        "parentId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.lod0-wreck-liner-boatbay",
-        "pipelineKey": "blend",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.body",
-        "transparency": "blend"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.lod0-wreck-liner-boatbay-material-heat",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_wreck_liner_boatbay_Material_Heat",
-        "node": "LOD0_wreck_liner_boatbay_Material_Heat",
-        "parentId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.lod0-wreck-liner-boatbay",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.lod0-wreck-liner-boatbay-material-hull",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_wreck_liner_boatbay_Material_Hull",
-        "node": "LOD0_wreck_liner_boatbay_Material_Hull",
-        "parentId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.lod0-wreck-liner-boatbay",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.lod0-wreck-liner-boatbay-material-insulation",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_wreck_liner_boatbay_Material_Insulation",
-        "node": "LOD0_wreck_liner_boatbay_Material_Insulation",
-        "parentId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.lod0-wreck-liner-boatbay",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.lod0-wreck-liner-boatbay-material-structural",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_wreck_liner_boatbay_Material_Structural",
-        "node": "LOD0_wreck_liner_boatbay_Material_Structural",
+        "mergeBoundary": "LOD0_wreck_liner_boatbay_PressureHull",
+        "node": "LOD0_wreck_liner_boatbay_PressureHull",
         "parentId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.lod0-wreck-liner-boatbay",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -176,7 +124,7 @@
         "independentlyCulled": false,
         "mergeBoundary": "LOD1_wreck_liner_boatbay",
         "node": "LOD1_wreck_liner_boatbay",
-        "parentId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.wreck-liner-boatbay-001",
+        "parentId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.wreck-liner-boatbay",
         "pipelineKey": "root",
         "role": "immutable",
         "spatialClusterId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.body",
@@ -184,58 +132,10 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.lod1-wreck-liner-boatbay-material-glass",
+        "id": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.lod1-wreck-liner-boatbay-pressurehull",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD1_wreck_liner_boatbay_Material_Glass",
-        "node": "LOD1_wreck_liner_boatbay_Material_Glass",
-        "parentId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.lod1-wreck-liner-boatbay",
-        "pipelineKey": "blend",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.body",
-        "transparency": "blend"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.lod1-wreck-liner-boatbay-material-heat",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD1_wreck_liner_boatbay_Material_Heat",
-        "node": "LOD1_wreck_liner_boatbay_Material_Heat",
-        "parentId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.lod1-wreck-liner-boatbay",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.lod1-wreck-liner-boatbay-material-hull",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD1_wreck_liner_boatbay_Material_Hull",
-        "node": "LOD1_wreck_liner_boatbay_Material_Hull",
-        "parentId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.lod1-wreck-liner-boatbay",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.lod1-wreck-liner-boatbay-material-insulation",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD1_wreck_liner_boatbay_Material_Insulation",
-        "node": "LOD1_wreck_liner_boatbay_Material_Insulation",
-        "parentId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.lod1-wreck-liner-boatbay",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.lod1-wreck-liner-boatbay-material-structural",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD1_wreck_liner_boatbay_Material_Structural",
-        "node": "LOD1_wreck_liner_boatbay_Material_Structural",
+        "mergeBoundary": "LOD1_wreck_liner_boatbay_PressureHull",
+        "node": "LOD1_wreck_liner_boatbay_PressureHull",
         "parentId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.lod1-wreck-liner-boatbay",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -248,7 +148,7 @@
         "independentlyCulled": false,
         "mergeBoundary": "LOD2_wreck_liner_boatbay",
         "node": "LOD2_wreck_liner_boatbay",
-        "parentId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.wreck-liner-boatbay-001",
+        "parentId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.wreck-liner-boatbay",
         "pipelineKey": "root",
         "role": "immutable",
         "spatialClusterId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.body",
@@ -256,46 +156,10 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.lod2-wreck-liner-boatbay-material-heat",
+        "id": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.lod2-wreck-liner-boatbay-pressurehull",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD2_wreck_liner_boatbay_Material_Heat",
-        "node": "LOD2_wreck_liner_boatbay_Material_Heat",
-        "parentId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.lod2-wreck-liner-boatbay",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.lod2-wreck-liner-boatbay-material-hull",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD2_wreck_liner_boatbay_Material_Hull",
-        "node": "LOD2_wreck_liner_boatbay_Material_Hull",
-        "parentId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.lod2-wreck-liner-boatbay",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.lod2-wreck-liner-boatbay-material-insulation",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD2_wreck_liner_boatbay_Material_Insulation",
-        "node": "LOD2_wreck_liner_boatbay_Material_Insulation",
-        "parentId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.lod2-wreck-liner-boatbay",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.lod2-wreck-liner-boatbay-material-structural",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD2_wreck_liner_boatbay_Material_Structural",
-        "node": "LOD2_wreck_liner_boatbay_Material_Structural",
+        "mergeBoundary": "LOD2_wreck_liner_boatbay_PressureHull",
+        "node": "LOD2_wreck_liner_boatbay_PressureHull",
         "parentId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.lod2-wreck-liner-boatbay",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -308,7 +172,7 @@
         "independentlyCulled": false,
         "mergeBoundary": "SOCKET_Evidence_Manifest",
         "node": "SOCKET_Evidence_Manifest",
-        "parentId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.wreck-liner-boatbay-001",
+        "parentId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.wreck-liner-boatbay",
         "pipelineKey": "root",
         "role": "immutable",
         "spatialClusterId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.body",
@@ -320,7 +184,7 @@
         "independentlyCulled": false,
         "mergeBoundary": "SOCKET_Salvage_Bay",
         "node": "SOCKET_Salvage_Bay",
-        "parentId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.wreck-liner-boatbay-001",
+        "parentId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.wreck-liner-boatbay",
         "pipelineKey": "root",
         "role": "immutable",
         "spatialClusterId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.body",
@@ -337,24 +201,12 @@
         "role": "immutable",
         "spatialClusterId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.body",
         "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.aftermath-wreck-liner-boatbay-authored-down.node.wreck-liner-boatbay-001",
-        "independentlyCulled": false,
-        "mergeBoundary": "wreck_liner_boatbay.001",
-        "node": "wreck_liner_boatbay.001",
-        "parentId": null,
-        "pipelineKey": "root",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.aftermath-wreck-liner-boatbay-authored-down.body",
-        "transparency": "opaque"
       }
     ]
   },
   "sourceGlb": {
-    "bytes": 1516540,
-    "sha256": "e284231d646f762a57da4c67efbdbafb57c4a590b959c53a4875a406a297d194",
+    "bytes": 533820,
+    "sha256": "b3b6f94b5a5948b686d2c996e16ae2cb6681eec570aabd56e9be4349cbdb8481",
     "uri": "assets/ships/release/parts/places/place_aftermath_wreck_liner_boatbay_authored_down.glb"
   }
 }

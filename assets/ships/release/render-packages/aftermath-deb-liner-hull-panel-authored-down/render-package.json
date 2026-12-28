@@ -6,308 +6,83 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "5a5749ccf837e34df2a77ca1e3e5896dccf368e14f3c97156e1d5cfb6abe3d18",
+  "contentHash": "9cb3a3f8af61d6c3649a69057582589abb0465b92d71763b4bcb69430ee0ab9d",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          6.069783504741158,
+          8.070650349436933,
           14.5,
-          6.8256190027393
+          13.55832087160863
         ],
         "min": [
-          -7.345422085063424,
-          -4.494729995727539,
-          -9.961648246208538
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "852645d578c0ec7180ad77f50d5a6f50ae0e39818db9820675830cadaa340f46",
-      "id": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod0-deb-liner-hull-panel-material-heat.primitive.0",
-      "indexCount": 252,
-      "indexed": true,
-      "materialHash": "8ef9abc48d34d6bb9186e0d006b422803f43550c092801abf010efcdd8a8a5e7",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD0_deb_liner_hull_panel_Material_Heat_mesh",
-      "nodeId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod0-deb-liner-hull-panel-material-heat",
-      "primitiveIndex": 0,
-      "vertexCount": 170
-    },
-    {
-      "bounds": {
-        "max": [
-          8.069616998668469,
-          11.691798130986484,
-          7.929285049438477
-        ],
-        "min": [
-          -8.067309106822766,
-          -6.074098984715732,
-          -9.88663387298584
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "a87d9ca179e7f96c8f8758a33c9c71a6a9c4e0693adf80e585f69e6dec84c0ba",
-      "id": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod0-deb-liner-hull-panel-material-hull.primitive.0",
-      "indexCount": 4758,
-      "indexed": true,
-      "materialHash": "ac4380c2740998f988624d23f513846039c8d24cb28d25351b9d47e7cb43a0cf",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD0_deb_liner_hull_panel_Material_Hull_mesh",
-      "nodeId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod0-deb-liner-hull-panel-material-hull",
-      "primitiveIndex": 0,
-      "vertexCount": 1748
-    },
-    {
-      "bounds": {
-        "max": [
-          0.542754282418775,
-          3.854489175223465,
-          13.513604164123535
-        ],
-        "min": [
-          -6.8140973348060125,
-          -13.578366366767044,
-          -11.542206764221191
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "eea2052104fa0353f98098872810bc8fd01d9f5eb4c48eed3f60f76640044cfd",
-      "id": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod0-deb-liner-hull-panel-material-insulation.primitive.0",
-      "indexCount": 180,
-      "indexed": true,
-      "materialHash": "d405a7105bef6f7b733d5dbba53823ce84e3b7a471e4092062c883ca3b104f54",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD0_deb_liner_hull_panel_Material_Insulation_mesh",
-      "nodeId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod0-deb-liner-hull-panel-material-insulation",
-      "primitiveIndex": 0,
-      "vertexCount": 120
-    },
-    {
-      "bounds": {
-        "max": [
-          8.071576352558491,
-          14.408224105834961,
-          13.557760843865532
-        ],
-        "min": [
-          -8.071576352558491,
+          -8.070650349436933,
           -14.5,
-          -13.557759890191216
+          -13.55832087160863
         ]
       },
       "drawMode": 4,
-      "geometryHash": "47b2915ad5679b1795b18d0854b15b9511e663f7008dc121b2e038666d90aa68",
-      "id": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod0-deb-liner-hull-panel-material-structural.primitive.0",
-      "indexCount": 3531,
+      "geometryHash": "4fcb02a19d364146d98e756a67cfd2bcc8acd07da39fb5a7dabc9efa3e11f97d",
+      "id": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod0-deb-liner-hull-panel-linerbay.primitive.0",
+      "indexCount": 6963,
       "indexed": true,
-      "materialHash": "049e347e9fbe6c7580daf49aa8da2a189732dae21d15aa3ddd6d21c50fb3e87b",
+      "materialHash": "5a23537c59c742aaab2091f1ea14a82075122af4bf66850981939c9fc4bbe9da",
       "materialPipelineKey": "opaque",
-      "meshName": "LOD0_deb_liner_hull_panel_Material_Structural_mesh",
-      "nodeId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod0-deb-liner-hull-panel-material-structural",
+      "meshName": "LOD0_deb_liner_hull_panel_Bay",
+      "nodeId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod0-deb-liner-hull-panel-linerbay",
       "primitiveIndex": 0,
-      "vertexCount": 1510
+      "vertexCount": 4645
     },
     {
       "bounds": {
         "max": [
-          6.069783504741158,
+          8.070650349436933,
           14.5,
-          6.8256190027393
+          13.55832087160863
         ],
         "min": [
-          -7.345422085063424,
-          -4.494729995727539,
-          -9.961648246208538
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "bea941db8fb14a92fe9c5cae5206678cff9d52d7527bbc01d991f77bee624caf",
-      "id": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod1-deb-liner-hull-panel-material-heat.primitive.0",
-      "indexCount": 120,
-      "indexed": true,
-      "materialHash": "8ef9abc48d34d6bb9186e0d006b422803f43550c092801abf010efcdd8a8a5e7",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD1_deb_liner_hull_panel_Material_Heat_mesh",
-      "nodeId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod1-deb-liner-hull-panel-material-heat",
-      "primitiveIndex": 0,
-      "vertexCount": 82
-    },
-    {
-      "bounds": {
-        "max": [
-          8.070964801270383,
-          11.698690232320486,
-          7.926356315612793
-        ],
-        "min": [
-          -8.06548308129968,
-          -6.075158890767751,
-          -9.88663387298584
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "e55c5bf92259151c5e9c94fad9a80100e13203a154a2cd258d8d834ec282d3f7",
-      "id": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod1-deb-liner-hull-panel-material-hull.primitive.0",
-      "indexCount": 2256,
-      "indexed": true,
-      "materialHash": "ac4380c2740998f988624d23f513846039c8d24cb28d25351b9d47e7cb43a0cf",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD1_deb_liner_hull_panel_Material_Hull_mesh",
-      "nodeId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod1-deb-liner-hull-panel-material-hull",
-      "primitiveIndex": 0,
-      "vertexCount": 1169
-    },
-    {
-      "bounds": {
-        "max": [
-          0.542754282418775,
-          3.854489175223465,
-          13.513604164123535
-        ],
-        "min": [
-          -6.8140973348060125,
-          -13.578366366767044,
-          -11.542206764221191
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "cf63afb4f477f0850f0ea0ed9bbff00fa772c7b6326ffc86d297e7487b0e1944",
-      "id": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod1-deb-liner-hull-panel-material-insulation.primitive.0",
-      "indexCount": 84,
-      "indexed": true,
-      "materialHash": "d405a7105bef6f7b733d5dbba53823ce84e3b7a471e4092062c883ca3b104f54",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD1_deb_liner_hull_panel_Material_Insulation_mesh",
-      "nodeId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod1-deb-liner-hull-panel-material-insulation",
-      "primitiveIndex": 0,
-      "vertexCount": 58
-    },
-    {
-      "bounds": {
-        "max": [
-          8.070861265512136,
-          14.403545379638672,
-          13.559094448778216
-        ],
-        "min": [
-          -8.069678709359792,
+          -8.070650349436933,
           -14.5,
-          -13.559094448778216
+          -13.55832087160863
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a0ac0215021b8a879418b771d942906bb7360cc993ee96e9f0809a9d9ae55808",
-      "id": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod1-deb-liner-hull-panel-material-structural.primitive.0",
-      "indexCount": 1725,
+      "geometryHash": "e337d97228435f54f0866dd0761e4709c25925cc5cc94e348793f53ba9e24a0e",
+      "id": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod1-deb-liner-hull-panel-linerbay.primitive.0",
+      "indexCount": 4425,
       "indexed": true,
-      "materialHash": "049e347e9fbe6c7580daf49aa8da2a189732dae21d15aa3ddd6d21c50fb3e87b",
+      "materialHash": "5a23537c59c742aaab2091f1ea14a82075122af4bf66850981939c9fc4bbe9da",
       "materialPipelineKey": "opaque",
-      "meshName": "LOD1_deb_liner_hull_panel_Material_Structural_mesh",
-      "nodeId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod1-deb-liner-hull-panel-material-structural",
+      "meshName": "LOD1_deb_liner_hull_panel_Bay",
+      "nodeId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod1-deb-liner-hull-panel-linerbay",
       "primitiveIndex": 0,
-      "vertexCount": 1060
+      "vertexCount": 2951
     },
     {
       "bounds": {
         "max": [
-          6.070213317871094,
-          -2.8301333733741814,
-          -9.579206245624466
+          8.070650349436933,
+          14.5,
+          13.55832087160863
         ],
         "min": [
-          -5.518836975097656,
-          -4.384913032418055,
-          -9.756046516216355
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "1330fc6f1af951173fe2f3968a10f549f5c462116a5177daab3fb4eabb320401",
-      "id": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod2-deb-liner-hull-panel-material-heat.primitive.0",
-      "indexCount": 48,
-      "indexed": true,
-      "materialHash": "8ef9abc48d34d6bb9186e0d006b422803f43550c092801abf010efcdd8a8a5e7",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD2_deb_liner_hull_panel_Material_Heat_mesh",
-      "nodeId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod2-deb-liner-hull-panel-material-heat",
-      "primitiveIndex": 0,
-      "vertexCount": 36
-    },
-    {
-      "bounds": {
-        "max": [
-          8.050020396947737,
-          11.700852521866443,
-          7.927159309387207
-        ],
-        "min": [
-          -8.065408885717268,
-          -6.0737978305517455,
-          -9.88663387298584
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "c05cc8b56366f1ec36108425ca960e6d50b4bfb541dd67a73dd99527c29a0e27",
-      "id": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod2-deb-liner-hull-panel-material-hull.primitive.0",
-      "indexCount": 834,
-      "indexed": true,
-      "materialHash": "ac4380c2740998f988624d23f513846039c8d24cb28d25351b9d47e7cb43a0cf",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD2_deb_liner_hull_panel_Material_Hull_mesh",
-      "nodeId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod2-deb-liner-hull-panel-material-hull",
-      "primitiveIndex": 0,
-      "vertexCount": 538
-    },
-    {
-      "bounds": {
-        "max": [
-          0.5434358638210495,
-          -2.4099398603859017,
-          13.513604164123535
-        ],
-        "min": [
-          -6.405175737707157,
-          -13.578235770183557,
-          -9.669896125793457
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "921f33372881dfbcd5eede29f2541eae33a501e21f1b9be6e290013e508d258b",
-      "id": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod2-deb-liner-hull-panel-material-insulation.primitive.0",
-      "indexCount": 36,
-      "indexed": true,
-      "materialHash": "d405a7105bef6f7b733d5dbba53823ce84e3b7a471e4092062c883ca3b104f54",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD2_deb_liner_hull_panel_Material_Insulation_mesh",
-      "nodeId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod2-deb-liner-hull-panel-material-insulation",
-      "primitiveIndex": 0,
-      "vertexCount": 24
-    },
-    {
-      "bounds": {
-        "max": [
-          8.071616650660904,
-          14.387306213378906,
-          13.55852918816678
-        ],
-        "min": [
-          -8.07043409450856,
+          -8.070650349436933,
           -14.5,
-          -13.55852918816678
+          -13.55832087160863
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2f85f769e1f26220b38f79e0372784ecad286929fb970895fb0ce40bbc37a770",
-      "id": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod2-deb-liner-hull-panel-material-structural.primitive.0",
-      "indexCount": 825,
+      "geometryHash": "2b2230b624e72b81f2ccde1f1cc73cdc431ea5c61b189b247cd6ad5a1d084a4a",
+      "id": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod2-deb-liner-hull-panel-linerbay.primitive.0",
+      "indexCount": 2442,
       "indexed": true,
-      "materialHash": "049e347e9fbe6c7580daf49aa8da2a189732dae21d15aa3ddd6d21c50fb3e87b",
+      "materialHash": "5a23537c59c742aaab2091f1ea14a82075122af4bf66850981939c9fc4bbe9da",
       "materialPipelineKey": "opaque",
-      "meshName": "LOD2_deb_liner_hull_panel_Material_Structural_mesh",
-      "nodeId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod2-deb-liner-hull-panel-material-structural",
+      "meshName": "LOD2_deb_liner_hull_panel_Bay",
+      "nodeId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod2-deb-liner-hull-panel-linerbay",
       "primitiveIndex": 0,
-      "vertexCount": 548
+      "vertexCount": 1628
     }
   ],
   "hlods": [],
@@ -315,128 +90,38 @@
   "lods": [],
   "materials": [
     {
-      "hash": "049e347e9fbe6c7580daf49aa8da2a189732dae21d15aa3ddd6d21c50fb3e87b",
-      "id": "material:049e347e9fbe6c7580daf49a",
-      "name": "Material_Structural",
-      "pipelineKey": "opaque:double",
+      "hash": "5a23537c59c742aaab2091f1ea14a82075122af4bf66850981939c9fc4bbe9da",
+      "id": "material:5a23537c59c742aaab2091f1",
+      "name": "Flotsam_13_Orphans",
+      "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "wreck_structural_alloy_basecolor",
+          "name": "Flotsam_Skin",
           "slot": "baseColor",
           "uri": null
         },
         {
+          "colorSpace": "srgb",
+          "name": "Flotsam_Live",
+          "slot": "emissive",
+          "uri": null
+        },
+        {
           "colorSpace": "linear",
-          "name": "wreck_structural_alloy_orm",
+          "name": "Flotsam_Alloy",
           "slot": "metallicRoughness",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "wreck_structural_alloy_normal",
+          "name": "Flotsam_Dent",
           "slot": "normal",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "wreck_structural_alloy_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "8ef9abc48d34d6bb9186e0d006b422803f43550c092801abf010efcdd8a8a5e7",
-      "id": "material:8ef9abc48d34d6bb9186e0d0",
-      "name": "Material_Heat",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "wreck_heat_affected_basecolor",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "wreck_heat_affected_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "wreck_heat_affected_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "wreck_heat_affected_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "ac4380c2740998f988624d23f513846039c8d24cb28d25351b9d47e7cb43a0cf",
-      "id": "material:ac4380c2740998f988624d23",
-      "name": "Material_Hull",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "wreck_painted_hull_basecolor",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "wreck_painted_hull_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "wreck_painted_hull_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "wreck_painted_hull_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "d405a7105bef6f7b733d5dbba53823ce84e3b7a471e4092062c883ca3b104f54",
-      "id": "material:d405a7105bef6f7b733d5dbb",
-      "name": "Material_Insulation",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "wreck_rupture_insulation_basecolor",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "wreck_rupture_insulation_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "wreck_rupture_insulation_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "wreck_rupture_insulation_orm",
+          "name": "Flotsam_Alloy",
           "slot": "occlusion",
           "uri": null
         }
@@ -467,54 +152,6 @@
       "materialPipelineKey": "root",
       "mergeBoundary": "deb_liner_hull_panel",
       "nodeName": "deb_liner_hull_panel",
-      "nodePath": [
-        1
-      ],
-      "parentId": null,
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.deb-liner-hull-panel-001",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "root",
-      "mergeBoundary": "deb_liner_hull_panel.001",
-      "nodeName": "deb_liner_hull_panel.001",
       "nodePath": [
         0
       ],
@@ -567,7 +204,7 @@
         0,
         0
       ],
-      "parentId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.deb-liner-hull-panel-001",
+      "parentId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.deb-liner-hull-panel",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.body",
       "worldTransform": [
@@ -590,28 +227,28 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod0-deb-liner-hull-panel-material-heat",
+      "id": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod0-deb-liner-hull-panel-linerbay",
       "localTransform": [
-        9.49736499786377,
+        14.5,
         0,
         0,
         0,
         0,
-        9.49736499786377,
+        14.5,
         0,
         0,
         0,
         0,
-        9.49736499786377,
+        14.5,
         0,
-        -0.6378192901611328,
-        5.0026350021362305,
-        -1.5680146217346191,
+        0,
+        0,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_deb_liner_hull_panel_Material_Heat",
-      "nodeName": "LOD0_deb_liner_hull_panel_Material_Heat",
+      "mergeBoundary": "LOD0_deb_liner_hull_panel_LinerBay",
+      "nodeName": "LOD0_deb_liner_hull_panel_LinerBay",
       "nodePath": [
         0,
         0,
@@ -621,171 +258,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.body",
       "worldTransform": [
-        9.49736499786377,
+        14.5,
         0,
         0,
         0,
         0,
-        9.49736499786377,
+        14.5,
         0,
         0,
         0,
         0,
-        9.49736499786377,
+        14.5,
         0,
-        -0.6378192901611328,
-        5.0026350021362305,
-        -1.5680146217346191,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod0-deb-liner-hull-panel-material-hull",
-      "localTransform": [
-        8.907959461212158,
         0,
         0,
         0,
-        0,
-        8.907959461212158,
-        0,
-        0,
-        0,
-        0,
-        8.907959461212158,
-        0,
-        0.0011539459228515625,
-        2.808849573135376,
-        -0.9786744117736816,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_deb_liner_hull_panel_Material_Hull",
-      "nodeName": "LOD0_deb_liner_hull_panel_Material_Hull",
-      "nodePath": [
-        0,
-        0,
-        1
-      ],
-      "parentId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod0-deb-liner-hull-panel",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.body",
-      "worldTransform": [
-        8.907959461212158,
-        0,
-        0,
-        0,
-        0,
-        8.907959461212158,
-        0,
-        0,
-        0,
-        0,
-        8.907959461212158,
-        0,
-        0.0011539459228515625,
-        2.808849573135376,
-        -0.9786744117736816,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod0-deb-liner-hull-panel-material-insulation",
-      "localTransform": [
-        12.527905464172363,
-        0,
-        0,
-        0,
-        0,
-        12.527905464172363,
-        0,
-        0,
-        0,
-        0,
-        12.527905464172363,
-        0,
-        -3.1356715261936188,
-        -4.8619385957717896,
-        0.9856986999511719,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_deb_liner_hull_panel_Material_Insulation",
-      "nodeName": "LOD0_deb_liner_hull_panel_Material_Insulation",
-      "nodePath": [
-        0,
-        0,
-        2
-      ],
-      "parentId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod0-deb-liner-hull-panel",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.body",
-      "worldTransform": [
-        12.527905464172363,
-        0,
-        0,
-        0,
-        0,
-        12.527905464172363,
-        0,
-        0,
-        0,
-        0,
-        12.527905464172363,
-        0,
-        -3.1356715261936188,
-        -4.8619385957717896,
-        0.9856986999511719,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod0-deb-liner-hull-panel-material-structural",
-      "localTransform": [
-        14.45411205291748,
-        0,
-        0,
-        0,
-        0,
-        14.45411205291748,
-        0,
-        0,
-        0,
-        0,
-        14.45411205291748,
-        0,
-        0,
-        -0.04588794708251953,
-        4.76837158203125e-7,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_deb_liner_hull_panel_Material_Structural",
-      "nodeName": "LOD0_deb_liner_hull_panel_Material_Structural",
-      "nodePath": [
-        0,
-        0,
-        3
-      ],
-      "parentId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod0-deb-liner-hull-panel",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.body",
-      "worldTransform": [
-        14.45411205291748,
-        0,
-        0,
-        0,
-        0,
-        14.45411205291748,
-        0,
-        0,
-        0,
-        0,
-        14.45411205291748,
-        0,
-        0,
-        -0.04588794708251953,
-        4.76837158203125e-7,
         1
       ]
     },
@@ -816,7 +303,7 @@
         0,
         1
       ],
-      "parentId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.deb-liner-hull-panel-001",
+      "parentId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.deb-liner-hull-panel",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.body",
       "worldTransform": [
@@ -839,28 +326,28 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod1-deb-liner-hull-panel-material-heat",
+      "id": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod1-deb-liner-hull-panel-linerbay",
       "localTransform": [
-        9.49736499786377,
+        14.5,
         0,
         0,
         0,
         0,
-        9.49736499786377,
+        14.5,
         0,
         0,
         0,
         0,
-        9.49736499786377,
+        14.5,
         0,
-        -0.6378192901611328,
-        5.0026350021362305,
-        -1.5680146217346191,
+        0,
+        0,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_deb_liner_hull_panel_Material_Heat",
-      "nodeName": "LOD1_deb_liner_hull_panel_Material_Heat",
+      "mergeBoundary": "LOD1_deb_liner_hull_panel_LinerBay",
+      "nodeName": "LOD1_deb_liner_hull_panel_LinerBay",
       "nodePath": [
         0,
         1,
@@ -870,170 +357,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.body",
       "worldTransform": [
-        9.49736499786377,
+        14.5,
         0,
         0,
         0,
         0,
-        9.49736499786377,
+        14.5,
         0,
         0,
         0,
         0,
-        9.49736499786377,
+        14.5,
         0,
-        -0.6378192901611328,
-        5.0026350021362305,
-        -1.5680146217346191,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod1-deb-liner-hull-panel-material-hull",
-      "localTransform": [
-        8.906495094299316,
         0,
         0,
-        0,
-        0,
-        8.906495094299316,
-        0,
-        0,
-        0,
-        0,
-        8.906495094299316,
-        0,
-        0.0027408599853515625,
-        2.811765670776367,
-        -0.9801387786865234,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_deb_liner_hull_panel_Material_Hull",
-      "nodeName": "LOD1_deb_liner_hull_panel_Material_Hull",
-      "nodePath": [
-        0,
-        1,
-        1
-      ],
-      "parentId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod1-deb-liner-hull-panel",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.body",
-      "worldTransform": [
-        8.906495094299316,
-        0,
-        0,
-        0,
-        0,
-        8.906495094299316,
-        0,
-        0,
-        0,
-        0,
-        8.906495094299316,
-        0,
-        0.0027408599853515625,
-        2.811765670776367,
-        -0.9801387786865234,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod1-deb-liner-hull-panel-material-insulation",
-      "localTransform": [
-        12.527905464172363,
-        0,
-        0,
-        0,
-        0,
-        12.527905464172363,
-        0,
-        0,
-        0,
-        0,
-        12.527905464172363,
-        0,
-        -3.1356715261936188,
-        -4.8619385957717896,
-        0.9856986999511719,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_deb_liner_hull_panel_Material_Insulation",
-      "nodeName": "LOD1_deb_liner_hull_panel_Material_Insulation",
-      "nodePath": [
-        0,
-        1,
-        2
-      ],
-      "parentId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod1-deb-liner-hull-panel",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.body",
-      "worldTransform": [
-        12.527905464172363,
-        0,
-        0,
-        0,
-        0,
-        12.527905464172363,
-        0,
-        0,
-        0,
-        0,
-        12.527905464172363,
-        0,
-        -3.1356715261936188,
-        -4.8619385957717896,
-        0.9856986999511719,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod1-deb-liner-hull-panel-material-structural",
-      "localTransform": [
-        14.451772689819336,
-        0,
-        0,
-        0,
-        0,
-        14.451772689819336,
-        0,
-        0,
-        0,
-        0,
-        14.451772689819336,
-        0,
-        0.000591278076171875,
-        -0.04822731018066406,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_deb_liner_hull_panel_Material_Structural",
-      "nodeName": "LOD1_deb_liner_hull_panel_Material_Structural",
-      "nodePath": [
-        0,
-        1,
-        3
-      ],
-      "parentId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod1-deb-liner-hull-panel",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.body",
-      "worldTransform": [
-        14.451772689819336,
-        0,
-        0,
-        0,
-        0,
-        14.451772689819336,
-        0,
-        0,
-        0,
-        0,
-        14.451772689819336,
-        0,
-        0.000591278076171875,
-        -0.04822731018066406,
         0,
         1
       ]
@@ -1065,7 +402,7 @@
         0,
         2
       ],
-      "parentId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.deb-liner-hull-panel-001",
+      "parentId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.deb-liner-hull-panel",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.body",
       "worldTransform": [
@@ -1088,28 +425,28 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod2-deb-liner-hull-panel-material-heat",
+      "id": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod2-deb-liner-hull-panel-linerbay",
       "localTransform": [
-        5.794525146484375,
+        14.5,
         0,
         0,
         0,
         0,
-        5.794525146484375,
+        14.5,
         0,
         0,
         0,
         0,
-        5.794525146484375,
+        14.5,
         0,
-        0.27568817138671875,
-        -3.607523202896118,
-        -9.66762638092041,
+        0,
+        0,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD2_deb_liner_hull_panel_Material_Heat",
-      "nodeName": "LOD2_deb_liner_hull_panel_Material_Heat",
+      "mergeBoundary": "LOD2_deb_liner_hull_panel_LinerBay",
+      "nodeName": "LOD2_deb_liner_hull_panel_LinerBay",
       "nodePath": [
         0,
         2,
@@ -1119,170 +456,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.body",
       "worldTransform": [
-        5.794525146484375,
+        14.5,
         0,
         0,
         0,
         0,
-        5.794525146484375,
+        14.5,
         0,
         0,
         0,
         0,
-        5.794525146484375,
+        14.5,
         0,
-        0.27568817138671875,
-        -3.607523202896118,
-        -9.66762638092041,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod2-deb-liner-hull-panel-material-hull",
-      "localTransform": [
-        8.906896591186523,
         0,
         0,
-        0,
-        0,
-        8.906896591186523,
-        0,
-        0,
-        0,
-        0,
-        8.906896591186523,
-        0,
-        -0.007694244384765625,
-        2.8135273456573486,
-        -0.9797372817993164,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD2_deb_liner_hull_panel_Material_Hull",
-      "nodeName": "LOD2_deb_liner_hull_panel_Material_Hull",
-      "nodePath": [
-        0,
-        2,
-        1
-      ],
-      "parentId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod2-deb-liner-hull-panel",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.body",
-      "worldTransform": [
-        8.906896591186523,
-        0,
-        0,
-        0,
-        0,
-        8.906896591186523,
-        0,
-        0,
-        0,
-        0,
-        8.906896591186523,
-        0,
-        -0.007694244384765625,
-        2.8135273456573486,
-        -0.9797372817993164,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod2-deb-liner-hull-panel-material-insulation",
-      "localTransform": [
-        11.591750144958496,
-        0,
-        0,
-        0,
-        0,
-        11.591750144958496,
-        0,
-        0,
-        0,
-        0,
-        11.591750144958496,
-        0,
-        -2.930869936943054,
-        -7.994087815284729,
-        1.921854019165039,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD2_deb_liner_hull_panel_Material_Insulation",
-      "nodeName": "LOD2_deb_liner_hull_panel_Material_Insulation",
-      "nodePath": [
-        0,
-        2,
-        2
-      ],
-      "parentId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod2-deb-liner-hull-panel",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.body",
-      "worldTransform": [
-        11.591750144958496,
-        0,
-        0,
-        0,
-        0,
-        11.591750144958496,
-        0,
-        0,
-        0,
-        0,
-        11.591750144958496,
-        0,
-        -2.930869936943054,
-        -7.994087815284729,
-        1.921854019165039,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod2-deb-liner-hull-panel-material-structural",
-      "localTransform": [
-        14.443653106689453,
-        0,
-        0,
-        0,
-        0,
-        14.443653106689453,
-        0,
-        0,
-        0,
-        0,
-        14.443653106689453,
-        0,
-        0.000591278076171875,
-        -0.056346893310546875,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD2_deb_liner_hull_panel_Material_Structural",
-      "nodeName": "LOD2_deb_liner_hull_panel_Material_Structural",
-      "nodePath": [
-        0,
-        2,
-        3
-      ],
-      "parentId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod2-deb-liner-hull-panel",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel-authored-down.body",
-      "worldTransform": [
-        14.443653106689453,
-        0,
-        0,
-        0,
-        0,
-        14.443653106689453,
-        0,
-        0,
-        0,
-        0,
-        14.443653106689453,
-        0,
-        0.000591278076171875,
-        -0.056346893310546875,
         0,
         1
       ]
@@ -1290,98 +477,78 @@
   ],
   "provenance": {
     "semantics": {
-      "sha256": "4b75496d3646303efb91422f7dba40e5822e42bff5517f5be8310cb43be4fee3"
+      "sha256": "dbd0b806a5746fa50b901711f54cae3eda4a1b3c8085c8259080bcbfe97da399"
     },
     "sourceGlb": {
-      "bytes": 1208440,
-      "sha256": "065929650a91289424777b4c754ec6283d8a0ca36bfd1775dcd210e2ef520e8f",
+      "bytes": 363816,
+      "sha256": "75666f5725f82ae0e13e52c983677a038155ca530546aac973aba983c684ad31",
       "uri": "place_aftermath_deb_liner_hull_panel_authored_down.glb"
     },
     "sourceManifest": {
-      "bytes": 14696,
-      "sha256": "4067b27e93b0f43db4c2abf6744208ff42eb3b5ebcbfd83358fa16464b2bd80d",
+      "bytes": 7941,
+      "sha256": "624b5be94c9f81ddf5ab49355dec46a26cc862a942f501243caa89ab8c5ff130",
       "uri": "assets/ships/render-packages/inputs/aftermath-deb-liner-hull-panel-authored-down.json"
     }
   },
   "render": {
-    "bytes": 234156,
+    "bytes": 113628,
     "resources": [
       {
-        "bytes": 77276,
+        "bytes": 99614,
         "mimeType": "image/ktx2",
-        "sha256": "1da39c6bea02518f8b6a7f4800baede258105b23b8c2eeb787697c69b71c51ec",
-        "uri": "../_shared/images/1da39c6bea02518f8b6a7f4800baede258105b23b8c2eeb787697c69b71c51ec.ktx2"
+        "sha256": "5e200fab560c586a0ef7f80a18814caec26f37bf832f79bc3612d0bb38f3d2cb",
+        "uri": "../_shared/images/5e200fab560c586a0ef7f80a18814caec26f37bf832f79bc3612d0bb38f3d2cb.ktx2"
       },
       {
-        "bytes": 305838,
+        "bytes": 25225,
         "mimeType": "image/ktx2",
-        "sha256": "627cd467749746901a5fd84c83223ab6e4c15cdd90c9f71e88ddb886d942aa01",
-        "uri": "../_shared/images/627cd467749746901a5fd84c83223ab6e4c15cdd90c9f71e88ddb886d942aa01.ktx2"
+        "sha256": "a3cf5d3d4368d7b4d212a6fbc731202235ae15a9e0612d866ff5d60e7693590d",
+        "uri": "../_shared/images/a3cf5d3d4368d7b4d212a6fbc731202235ae15a9e0612d866ff5d60e7693590d.ktx2"
       },
       {
-        "bytes": 85825,
+        "bytes": 126058,
         "mimeType": "image/ktx2",
-        "sha256": "727e9ddd5dc9e32f4082606f9fc4b1039e780bd32866378165343c9af1a24ebd",
-        "uri": "../_shared/images/727e9ddd5dc9e32f4082606f9fc4b1039e780bd32866378165343c9af1a24ebd.ktx2"
+        "sha256": "b9d8ec58e89dde5fe36132c996874e9820dbfd9c1dafd39e6000553f19c21869",
+        "uri": "../_shared/images/b9d8ec58e89dde5fe36132c996874e9820dbfd9c1dafd39e6000553f19c21869.ktx2"
       },
       {
-        "bytes": 78754,
+        "bytes": 1065,
         "mimeType": "image/ktx2",
-        "sha256": "77b99ad5b1f75e466ea5c04392daa668d62ddd795204b4e16547f90b1c02732a",
-        "uri": "../_shared/images/77b99ad5b1f75e466ea5c04392daa668d62ddd795204b4e16547f90b1c02732a.ktx2"
-      },
-      {
-        "bytes": 90444,
-        "mimeType": "image/ktx2",
-        "sha256": "a37aba92fbef08bc84c59edfc3eecf71e80802db17cde635f3fccf88e1b5e681",
-        "uri": "../_shared/images/a37aba92fbef08bc84c59edfc3eecf71e80802db17cde635f3fccf88e1b5e681.ktx2"
-      },
-      {
-        "bytes": 308504,
-        "mimeType": "image/ktx2",
-        "sha256": "b754908b7a80e21d02ccad8584fb89a8bde8b027555af06e1bf01bbf0fb885a8",
-        "uri": "../_shared/images/b754908b7a80e21d02ccad8584fb89a8bde8b027555af06e1bf01bbf0fb885a8.ktx2"
-      },
-      {
-        "bytes": 24433,
-        "mimeType": "image/ktx2",
-        "sha256": "ef9d61e9ea96df0f838afe39b42c085a21df3d0aa1e0df4d1661514c816ba55e",
-        "uri": "../_shared/images/ef9d61e9ea96df0f838afe39b42c085a21df3d0aa1e0df4d1661514c816ba55e.ktx2"
+        "sha256": "e0696f5e101ba58c23f7e5d5fbf4fcb9b267103f148d390b0f836e9a123c6e41",
+        "uri": "../_shared/images/e0696f5e101ba58c23f7e5d5fbf4fcb9b267103f148d390b0f836e9a123c6e41.ktx2"
       }
     ],
-    "sha256": "d3638f6c266dafddabe2fc1a9f9069377f6ad2255dc5fd461d890a22ae6dd500",
+    "sha256": "d3ab3312371c8114735e50d0ddc215c43e34fbb122df0ba8054951d4dedc39ea",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
-        0.000020149051206175272,
+        0,
         0,
         0
       ],
       "max": [
-        8.071616650660904,
+        8.070650349436933,
         14.5,
-        13.559094448778216
+        13.55832087160863
       ],
       "min": [
-        -8.071576352558491,
+        -8.070650349436933,
         -14.5,
-        -13.559094448778216
+        -13.55832087160863
       ],
       "size": [
-        16.143193003219395,
+        16.141300698873867,
         29,
-        27.118188897556433
+        27.11664174321726
       ]
     },
     "hidden": [],
     "legacyPart": true,
     "markers": [],
     "materialProfileRoles": {
-      "hull": 3,
-      "mechanical": 6,
-      "rubber": 3
+      "mechanical": 3
     },
     "materialProfiles": [
       {
@@ -1391,83 +558,38 @@
       },
       {
         "allowTextures": true,
-        "planIndex": 4,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
         "planIndex": 5,
-        "role": "rubber"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 6,
         "role": "mechanical"
       },
       {
         "allowTextures": true,
-        "planIndex": 8,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 9,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 10,
-        "role": "rubber"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 11,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 13,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 14,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 15,
-        "role": "rubber"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 16,
+        "planIndex": 7,
         "role": "mechanical"
       }
     ],
-    "nodeCount": 18,
+    "nodeCount": 8,
     "primitives": [
       {
         "canopy": false,
         "matrix": [
-          9.49736499786377,
+          14.5,
           0,
           0,
           0,
           0,
-          9.49736499786377,
+          14.5,
           0,
           0,
           0,
           0,
-          9.49736499786377,
+          14.5,
           0,
-          -0.6378192901611328,
-          5.0026350021362305,
-          -1.5680146217346191,
+          0,
+          0,
+          0,
           1
         ],
-        "name": "LOD0_deb_liner_hull_panel_Material_Heat",
+        "name": "LOD0_deb_liner_hull_panel_LinerBay",
         "planIndex": 3,
         "tags": {
           "canopy": false,
@@ -1477,295 +599,52 @@
       {
         "canopy": false,
         "matrix": [
-          8.907959461212158,
+          14.5,
           0,
           0,
           0,
           0,
-          8.907959461212158,
+          14.5,
           0,
           0,
           0,
           0,
-          8.907959461212158,
+          14.5,
           0,
-          0.0011539459228515625,
-          2.808849573135376,
-          -0.9786744117736816,
+          0,
+          0,
+          0,
           1
         ],
-        "name": "LOD0_deb_liner_hull_panel_Material_Hull",
-        "planIndex": 4,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          12.527905464172363,
-          0,
-          0,
-          0,
-          0,
-          12.527905464172363,
-          0,
-          0,
-          0,
-          0,
-          12.527905464172363,
-          0,
-          -3.1356715261936188,
-          -4.8619385957717896,
-          0.9856986999511719,
-          1
-        ],
-        "name": "LOD0_deb_liner_hull_panel_Material_Insulation",
+        "name": "LOD1_deb_liner_hull_panel_LinerBay",
         "planIndex": 5,
         "tags": {
           "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          14.45411205291748,
-          0,
-          0,
-          0,
-          0,
-          14.45411205291748,
-          0,
-          0,
-          0,
-          0,
-          14.45411205291748,
-          0,
-          0,
-          -0.04588794708251953,
-          4.76837158203125e-7,
-          1
-        ],
-        "name": "LOD0_deb_liner_hull_panel_Material_Structural",
-        "planIndex": 6,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          9.49736499786377,
-          0,
-          0,
-          0,
-          0,
-          9.49736499786377,
-          0,
-          0,
-          0,
-          0,
-          9.49736499786377,
-          0,
-          -0.6378192901611328,
-          5.0026350021362305,
-          -1.5680146217346191,
-          1
-        ],
-        "name": "LOD1_deb_liner_hull_panel_Material_Heat",
-        "planIndex": 8,
-        "tags": {
-          "canopy": false,
           "lod": "lod1"
         }
       },
       {
         "canopy": false,
         "matrix": [
-          8.906495094299316,
+          14.5,
           0,
           0,
           0,
           0,
-          8.906495094299316,
+          14.5,
           0,
           0,
           0,
           0,
-          8.906495094299316,
-          0,
-          0.0027408599853515625,
-          2.811765670776367,
-          -0.9801387786865234,
-          1
-        ],
-        "name": "LOD1_deb_liner_hull_panel_Material_Hull",
-        "planIndex": 9,
-        "tags": {
-          "canopy": false,
-          "lod": "lod1"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          12.527905464172363,
+          14.5,
           0,
           0,
           0,
-          0,
-          12.527905464172363,
-          0,
-          0,
-          0,
-          0,
-          12.527905464172363,
-          0,
-          -3.1356715261936188,
-          -4.8619385957717896,
-          0.9856986999511719,
-          1
-        ],
-        "name": "LOD1_deb_liner_hull_panel_Material_Insulation",
-        "planIndex": 10,
-        "tags": {
-          "canopy": false,
-          "lod": "lod1"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          14.451772689819336,
-          0,
-          0,
-          0,
-          0,
-          14.451772689819336,
-          0,
-          0,
-          0,
-          0,
-          14.451772689819336,
-          0,
-          0.000591278076171875,
-          -0.04822731018066406,
           0,
           1
         ],
-        "name": "LOD1_deb_liner_hull_panel_Material_Structural",
-        "planIndex": 11,
-        "tags": {
-          "canopy": false,
-          "lod": "lod1"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          5.794525146484375,
-          0,
-          0,
-          0,
-          0,
-          5.794525146484375,
-          0,
-          0,
-          0,
-          0,
-          5.794525146484375,
-          0,
-          0.27568817138671875,
-          -3.607523202896118,
-          -9.66762638092041,
-          1
-        ],
-        "name": "LOD2_deb_liner_hull_panel_Material_Heat",
-        "planIndex": 13,
-        "tags": {
-          "canopy": false,
-          "lod": "lod2"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          8.906896591186523,
-          0,
-          0,
-          0,
-          0,
-          8.906896591186523,
-          0,
-          0,
-          0,
-          0,
-          8.906896591186523,
-          0,
-          -0.007694244384765625,
-          2.8135273456573486,
-          -0.9797372817993164,
-          1
-        ],
-        "name": "LOD2_deb_liner_hull_panel_Material_Hull",
-        "planIndex": 14,
-        "tags": {
-          "canopy": false,
-          "lod": "lod2"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          11.591750144958496,
-          0,
-          0,
-          0,
-          0,
-          11.591750144958496,
-          0,
-          0,
-          0,
-          0,
-          11.591750144958496,
-          0,
-          -2.930869936943054,
-          -7.994087815284729,
-          1.921854019165039,
-          1
-        ],
-        "name": "LOD2_deb_liner_hull_panel_Material_Insulation",
-        "planIndex": 15,
-        "tags": {
-          "canopy": false,
-          "lod": "lod2"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          14.443653106689453,
-          0,
-          0,
-          0,
-          0,
-          14.443653106689453,
-          0,
-          0,
-          0,
-          0,
-          14.443653106689453,
-          0,
-          0.000591278076171875,
-          -0.056346893310546875,
-          0,
-          1
-        ],
-        "name": "LOD2_deb_liner_hull_panel_Material_Structural",
-        "planIndex": 16,
+        "name": "LOD2_deb_liner_hull_panel_LinerBay",
+        "planIndex": 7,
         "tags": {
           "canopy": false,
           "lod": "lod2"
@@ -1776,41 +655,31 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_deb_liner_hull_panel_authored_down.glb"
   },
-  "runtimeHash": "59c455490c4e372b5de534c770dc2334810b75126b46449c7cd12cb5cf78d7d5",
+  "runtimeHash": "679e7b3136f3cd2695e2b523277d4e07fb03fd6e8d30ea5c51d92c1a7d455d7c",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
-          8.071616650660904,
+          8.070650349436933,
           14.5,
-          13.559094448778216
+          13.55832087160863
         ],
         "min": [
-          -8.071576352558491,
+          -8.070650349436933,
           -14.5,
-          -13.559094448778216
+          -13.55832087160863
         ]
       },
       "id": "sf.render.aftermath-deb-liner-hull-panel-authored-down.body",
       "nodeIds": [
         "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.deb-liner-hull-panel",
-        "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.deb-liner-hull-panel-001",
         "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod0-deb-liner-hull-panel",
-        "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod0-deb-liner-hull-panel-material-heat",
-        "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod0-deb-liner-hull-panel-material-hull",
-        "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod0-deb-liner-hull-panel-material-insulation",
-        "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod0-deb-liner-hull-panel-material-structural",
+        "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod0-deb-liner-hull-panel-linerbay",
         "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod1-deb-liner-hull-panel",
-        "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod1-deb-liner-hull-panel-material-heat",
-        "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod1-deb-liner-hull-panel-material-hull",
-        "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod1-deb-liner-hull-panel-material-insulation",
-        "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod1-deb-liner-hull-panel-material-structural",
+        "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod1-deb-liner-hull-panel-linerbay",
         "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod2-deb-liner-hull-panel",
-        "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod2-deb-liner-hull-panel-material-heat",
-        "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod2-deb-liner-hull-panel-material-hull",
-        "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod2-deb-liner-hull-panel-material-insulation",
-        "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod2-deb-liner-hull-panel-material-structural"
+        "sf.render.aftermath-deb-liner-hull-panel-authored-down.node.lod2-deb-liner-hull-panel-linerbay"
       ]
     }
   ]

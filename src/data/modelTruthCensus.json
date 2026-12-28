@@ -1,7 +1,7 @@
 {
   "counts": {
-    "green": 58,
-    "red": 248,
+    "green": 61,
+    "red": 245,
     "rows": 306
   },
   "generatedBy": "scripts/model-truth-census.mjs",
@@ -39188,7 +39188,7 @@
             },
             {
               "path": "scripts/model-truth-census.mjs",
-              "sha256": "2eb9d4e146bcf55b9f9099cc09d852775a500ff3585d40fe1488ba059d1f1817"
+              "sha256": "fc2fe6fd41b38c2aeaec439c333e0d3433a9f3b850b65b6352e1bf21453f0d02"
             },
             {
               "path": "scripts/lib/modelTruthWorldSite.mjs",
@@ -39208,15 +39208,15 @@
             },
             {
               "path": "assets/ships/parts/parts_manifest.json",
-              "sha256": "68888083db0d1ecd07e1a226c11cfac479e4301a49133299b9f92acaed112158"
+              "sha256": "10a2f4bc50dcb0154b581a5dac697951ad8139cadd4026346ad277a577521d00"
             },
             {
               "path": "assets/ships/release/release_manifest.json",
-              "sha256": "09bc04043efb0169b53456014afc57f64a97c8800db16b34c1499dc561726085"
+              "sha256": "ca215279b5c0fa1cad5c80c3bc11698f79ab03d41dc16faa5b28b403a6d96091"
             },
             {
               "path": "assets/ships/render-packages/pilots.json",
-              "sha256": "0801adacc71e6f65d1f86ad92369395f88057cceafe083f2beb83de8feca64ca"
+              "sha256": "70abf6daecb21a455ad197074d433e1a217079c3127c794a459eec48878bfe63"
             },
             {
               "path": "assets/ships/release/render-packages/ceres-second-measure/render-package.json",
@@ -39740,7 +39740,7 @@
             },
             {
               "path": "scripts/model-truth-census.mjs",
-              "sha256": "2eb9d4e146bcf55b9f9099cc09d852775a500ff3585d40fe1488ba059d1f1817"
+              "sha256": "fc2fe6fd41b38c2aeaec439c333e0d3433a9f3b850b65b6352e1bf21453f0d02"
             },
             {
               "path": "scripts/lib/modelTruthWorldSite.mjs",
@@ -39760,15 +39760,15 @@
             },
             {
               "path": "assets/ships/parts/parts_manifest.json",
-              "sha256": "68888083db0d1ecd07e1a226c11cfac479e4301a49133299b9f92acaed112158"
+              "sha256": "10a2f4bc50dcb0154b581a5dac697951ad8139cadd4026346ad277a577521d00"
             },
             {
               "path": "assets/ships/release/release_manifest.json",
-              "sha256": "09bc04043efb0169b53456014afc57f64a97c8800db16b34c1499dc561726085"
+              "sha256": "ca215279b5c0fa1cad5c80c3bc11698f79ab03d41dc16faa5b28b403a6d96091"
             },
             {
               "path": "assets/ships/render-packages/pilots.json",
-              "sha256": "0801adacc71e6f65d1f86ad92369395f88057cceafe083f2beb83de8feca64ca"
+              "sha256": "70abf6daecb21a455ad197074d433e1a217079c3127c794a459eec48878bfe63"
             },
             {
               "path": "assets/ships/release/render-packages/ceres-second-measure-crossbeam/render-package.json",
@@ -40208,7 +40208,7 @@
             },
             {
               "path": "scripts/model-truth-census.mjs",
-              "sha256": "2eb9d4e146bcf55b9f9099cc09d852775a500ff3585d40fe1488ba059d1f1817"
+              "sha256": "fc2fe6fd41b38c2aeaec439c333e0d3433a9f3b850b65b6352e1bf21453f0d02"
             },
             {
               "path": "scripts/lib/modelTruthWorldSite.mjs",
@@ -40228,15 +40228,15 @@
             },
             {
               "path": "assets/ships/parts/parts_manifest.json",
-              "sha256": "68888083db0d1ecd07e1a226c11cfac479e4301a49133299b9f92acaed112158"
+              "sha256": "10a2f4bc50dcb0154b581a5dac697951ad8139cadd4026346ad277a577521d00"
             },
             {
               "path": "assets/ships/release/release_manifest.json",
-              "sha256": "09bc04043efb0169b53456014afc57f64a97c8800db16b34c1499dc561726085"
+              "sha256": "ca215279b5c0fa1cad5c80c3bc11698f79ab03d41dc16faa5b28b403a6d96091"
             },
             {
               "path": "assets/ships/render-packages/pilots.json",
-              "sha256": "0801adacc71e6f65d1f86ad92369395f88057cceafe083f2beb83de8feca64ca"
+              "sha256": "70abf6daecb21a455ad197074d433e1a217079c3127c794a459eec48878bfe63"
             },
             {
               "path": "assets/ships/release/render-packages/ceres-second-measure-keel/render-package.json",
@@ -40712,7 +40712,7 @@
             },
             {
               "path": "scripts/model-truth-census.mjs",
-              "sha256": "2eb9d4e146bcf55b9f9099cc09d852775a500ff3585d40fe1488ba059d1f1817"
+              "sha256": "fc2fe6fd41b38c2aeaec439c333e0d3433a9f3b850b65b6352e1bf21453f0d02"
             },
             {
               "path": "scripts/lib/modelTruthWorldSite.mjs",
@@ -40732,15 +40732,15 @@
             },
             {
               "path": "assets/ships/parts/parts_manifest.json",
-              "sha256": "68888083db0d1ecd07e1a226c11cfac479e4301a49133299b9f92acaed112158"
+              "sha256": "10a2f4bc50dcb0154b581a5dac697951ad8139cadd4026346ad277a577521d00"
             },
             {
               "path": "assets/ships/release/release_manifest.json",
-              "sha256": "09bc04043efb0169b53456014afc57f64a97c8800db16b34c1499dc561726085"
+              "sha256": "ca215279b5c0fa1cad5c80c3bc11698f79ab03d41dc16faa5b28b403a6d96091"
             },
             {
               "path": "assets/ships/render-packages/pilots.json",
-              "sha256": "0801adacc71e6f65d1f86ad92369395f88057cceafe083f2beb83de8feca64ca"
+              "sha256": "70abf6daecb21a455ad197074d433e1a217079c3127c794a459eec48878bfe63"
             },
             {
               "path": "assets/ships/release/render-packages/ceres-second-measure-long-plate/render-package.json",
@@ -64087,7 +64087,7 @@
           442.007344
         ]
       },
-      "bytes": 189740,
+      "bytes": 233820,
       "collider": {
         "coverageWu": 342.483209,
         "gapWu": 342.483209,
@@ -120115,27 +120115,27 @@
     {
       "bounds": {
         "center": [
-          0.00002,
+          0,
           0,
           0
         ],
         "max": [
-          8.071616,
+          8.07065,
           14.5,
-          13.559094
+          13.558321
         ],
         "min": [
-          -8.071576,
+          -8.07065,
           -14.5,
-          -13.559094
+          -13.558321
         ],
         "size": [
-          16.143192,
-          28.999999,
-          27.118187
+          16.141301,
+          29,
+          27.116642
         ]
       },
-      "bytes": 1208440,
+      "bytes": 363816,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -120168,6 +120168,10 @@
           6.83054
         ],
         "overTolerance": false,
+        "physicalSource": {
+          "path": "assets/incubator/flight_structure/place_aftermath_deb_liner_hull_panel_authored_down.glb",
+          "sha256": "112cc548c3ea1e0fea1bbe3d47b33319efa9cd55f07209a02c9d8b0c5c3b9c28"
+        },
         "stickWu": 0,
         "throatSealed": false,
         "toleranceWu": 2,
@@ -120205,43 +120209,19 @@
           "additive": false,
           "alphaMode": "OPAQUE",
           "depthWrite": true,
-          "doubleSided": true,
-          "name": "Material_Heat",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Material_Hull",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Material_Insulation",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Material_Structural",
+          "doubleSided": false,
+          "name": "Flotsam_13_Orphans",
           "role": "opaqueHull"
         }
       ],
       "measuredProportions": null,
       "meshHash": null,
-      "meshes": 12,
-      "nodes": 17,
+      "meshes": 3,
+      "nodes": 7,
       "note": null,
       "opening": null,
       "pivot": [
-        0.00002,
+        0,
         0,
         0
       ],
@@ -120338,27 +120318,25 @@
         "silhouetteRadius": 11.903566,
         "toleranceWu": 2
       },
-      "reasons": [
-        "legacy-texture-role"
-      ],
+      "reasons": [],
       "shell": {
-        "boundaryEdges": 2691,
-        "inwardFaceFraction": 0.23125,
+        "boundaryEdges": 332,
+        "inwardFaceFraction": 0.415,
         "silhouetteRadius": 11.903566,
         "sliceY": 0
       },
       "sockets": [],
       "solid": true,
       "source": "glb",
-      "status": "red",
-      "tasteBudget": "legacy-texture-role",
-      "triangles": 4888,
+      "status": "green",
+      "tasteBudget": null,
+      "triangles": 4610,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_aftermath_deb_liner_hull_panel_authored_down.glb",
       "worldSize": [
-        16.143192,
-        28.999999,
-        27.118187
+        16.141301,
+        29,
+        27.116642
       ]
     },
     {
@@ -124819,26 +124797,26 @@
       "bounds": {
         "center": [
           0,
-          -0.001121,
+          -0.001117,
           0
         ],
         "max": [
-          26.335499,
-          16.369765,
+          26.333977,
+          16.370367,
           27.003143
         ],
         "min": [
-          -26.335499,
-          -16.372007,
+          -26.333977,
+          -16.372601,
           -27.003143
         ],
         "size": [
-          52.670998,
-          32.741772,
+          52.667954,
+          32.742968,
           54.006287
         ]
       },
-      "bytes": 1516540,
+      "bytes": 533820,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -124871,6 +124849,10 @@
           0
         ],
         "overTolerance": false,
+        "physicalSource": {
+          "path": "assets/incubator/flight_structure/place_aftermath_wreck_liner_boatbay_authored_down.glb",
+          "sha256": "0d5826095ee9cc6ac850120ceb594c8bfece38b019dab75c685b7871795daea0"
+        },
         "stickWu": 0,
         "throatSealed": false,
         "toleranceWu": 3.991264,
@@ -124908,52 +124890,20 @@
           "additive": false,
           "alphaMode": "OPAQUE",
           "depthWrite": true,
-          "doubleSided": true,
-          "name": "Material_Glass",
-          "role": "glass"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Material_Heat",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Material_Hull",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Material_Insulation",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Material_Structural",
+          "doubleSided": false,
+          "name": "Flotsam_13_Orphans",
           "role": "opaqueHull"
         }
       ],
       "measuredProportions": null,
       "meshHash": null,
-      "meshes": 14,
-      "nodes": 21,
+      "meshes": 3,
+      "nodes": 9,
       "note": null,
       "opening": null,
       "pivot": [
         0,
-        -0.001121,
+        -0.001117,
         0
       ],
       "proposedSkin": {
@@ -125103,12 +125053,10 @@
         "silhouetteRadius": 33.260535,
         "toleranceWu": 3.991264
       },
-      "reasons": [
-        "legacy-texture-role"
-      ],
+      "reasons": [],
       "shell": {
-        "boundaryEdges": 6364,
-        "inwardFaceFraction": 0.128,
+        "boundaryEdges": 2034,
+        "inwardFaceFraction": 0.32975,
         "silhouetteRadius": 33.260535,
         "sliceY": 0
       },
@@ -125132,41 +125080,41 @@
       ],
       "solid": true,
       "source": "glb",
-      "status": "red",
-      "tasteBudget": "legacy-texture-role",
-      "triangles": 20499,
+      "status": "green",
+      "tasteBudget": null,
+      "triangles": 13174,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_aftermath_wreck_liner_boatbay_authored_down.glb",
       "worldSize": [
-        52.670998,
-        32.741772,
+        52.667954,
+        32.742968,
         54.006287
       ]
     },
     {
       "bounds": {
         "center": [
-          -0.000308,
-          -0.001069,
+          0.000002,
+          0.000299,
           0
         ],
         "max": [
-          34.501064,
-          19.847277,
-          34.053669
+          34.5,
+          19.847249,
+          34.053573
         ],
         "min": [
-          -34.50168,
-          -19.849414,
-          -34.053669
+          -34.499996,
+          -19.84665,
+          -34.053573
         ],
         "size": [
-          69.002744,
-          39.696691,
-          68.107338
+          68.999996,
+          39.693899,
+          68.107145
         ]
       },
-      "bytes": 1443076,
+      "bytes": 447200,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -125199,6 +125147,10 @@
           0
         ],
         "overTolerance": false,
+        "physicalSource": {
+          "path": "assets/incubator/flight_structure/place_aftermath_wreck_liner_bow_authored_down.glb",
+          "sha256": "5df05e6e1bc6df14919245368ccca8823aa725d2d1c5f75d92c7ffdf03125a37"
+        },
         "stickWu": 0,
         "throatSealed": false,
         "toleranceWu": 4.67466,
@@ -125236,52 +125188,20 @@
           "additive": false,
           "alphaMode": "OPAQUE",
           "depthWrite": true,
-          "doubleSided": true,
-          "name": "Material_Glass",
-          "role": "glass"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Material_Heat",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Material_Hull",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Material_Insulation",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Material_Structural",
+          "doubleSided": false,
+          "name": "Flotsam_13_Orphans",
           "role": "opaqueHull"
         }
       ],
       "measuredProportions": null,
       "meshHash": null,
-      "meshes": 14,
-      "nodes": 21,
+      "meshes": 3,
+      "nodes": 9,
       "note": null,
       "opening": null,
       "pivot": [
-        -0.000308,
-        -0.001069,
+        0.000002,
+        0.000299,
         0
       ],
       "proposedSkin": {
@@ -125431,12 +125351,10 @@
         "silhouetteRadius": 38.955501,
         "toleranceWu": 4.67466
       },
-      "reasons": [
-        "legacy-texture-role"
-      ],
+      "reasons": [],
       "shell": {
-        "boundaryEdges": 4052,
-        "inwardFaceFraction": 0.14625,
+        "boundaryEdges": 820,
+        "inwardFaceFraction": 0.2895,
         "silhouetteRadius": 38.955501,
         "sliceY": 0
       },
@@ -125460,15 +125378,15 @@
       ],
       "solid": true,
       "source": "glb",
-      "status": "red",
-      "tasteBudget": "legacy-texture-role",
-      "triangles": 16878,
+      "status": "green",
+      "tasteBudget": null,
+      "triangles": 8886,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_aftermath_wreck_liner_bow_authored_down.glb",
       "worldSize": [
-        69.002744,
-        39.696691,
-        68.107338
+        68.999996,
+        39.693899,
+        68.107145
       ]
     },
     {

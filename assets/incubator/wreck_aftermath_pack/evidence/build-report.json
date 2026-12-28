@@ -661,10 +661,10 @@
       "was": "Passenger liner forward hull: wedge bow, glazed bridge, drum shoulder.",
       "reads": "Almost undamaged — whatever happened, it happened behind this bulkhead.",
       "file": "assets/incubator/wreck_aftermath_pack/source/wreck_liner_bow.glb",
-      "sha256": "6bc1e424e40e3b09c88afa509e38a1d541b334ba589e1eeee8ecd6868688984d",
-      "bytes": 636164,
+      "sha256": "c790f45007a82af673effdca6d92c1433c61d5257527836636ee8fd7020a009f",
+      "bytes": 1665988,
       "generator": "Khronos glTF Blender I/O v5.1.20",
-      "tris": 10052,
+      "tris": 4375,
       "sizeM": [
         69,
         68.11,
@@ -711,7 +711,8 @@
           68.11,
           39.69
         ]
-      }
+      },
+      "sourceChangeNote": "Pressure liner forward ship and boarding sector. Rebuilt skins, cut faces and working fittings from tools/art/aftermath/linerHulls.mjs. Preserved local frame, bounds and salvage sockets."
     },
     {
       "id": "wreck_liner_boatbay",
@@ -721,10 +722,10 @@
       "was": "Liner boarding sector: dock collar, service hatch, roof galleries.",
       "reads": "The yellow dock ring says exactly what this bay was for — passengers used to walk through this.",
       "file": "assets/incubator/wreck_aftermath_pack/source/wreck_liner_boatbay.glb",
-      "sha256": "904cff3b93649c3ae52e7c51c6e0259f8cdeff93f3904e080453b647eae5a50a",
-      "bytes": 1162116,
+      "sha256": "efda1061fa62182a3246bfafc5bf37958a0179307d04f064fc3297211b79e51a",
+      "bytes": 1893248,
       "generator": "Khronos glTF Blender I/O v5.1.20",
-      "tris": 12208,
+      "tris": 6606,
       "sizeM": [
         52.67,
         53.98,
@@ -759,7 +760,7 @@
         ]
       },
       "previousSha256": "11c54775f1cc",
-      "sourceChangeNote": "damage-map and relief pass integrated 2026-11-28"
+      "sourceChangeNote": "Pressure liner forward ship and boarding sector. Rebuilt skins, cut faces and working fittings from tools/art/aftermath/linerHulls.mjs. Preserved local frame, bounds and salvage sockets."
     },
     {
       "id": "deb_liner_hull_panel",
@@ -769,10 +770,10 @@
       "was": "A curved drum plate with two decks of dead windows in it.",
       "reads": "A panel of a home, torn off whole — the liner read survives in fragments.",
       "file": "assets/incubator/wreck_aftermath_pack/source/deb_liner_hull_panel.glb",
-      "sha256": "759fcc07d4c6646695ebc0fe51323db4f1c41f52487c082a9798e8e3e1339d07",
-      "bytes": 730876,
+      "sha256": "ad347376dbbec20b376ab48d2554b87587ebe5ea2bd09f7d45866baf36cd7cfd",
+      "bytes": 1456004,
       "generator": "Khronos glTF Blender I/O v5.1.20",
-      "tris": 2912,
+      "tris": 2321,
       "sizeM": [
         16.14,
         27.12,
@@ -804,7 +805,7 @@
         ]
       },
       "previousSha256": "dad08e62d833",
-      "sourceChangeNote": "damage-map and relief pass integrated 2026-11-28"
+      "sourceChangeNote": "Crushed pressure liner drum with a braced crossbeam, peeled straps, two passenger decks and severed headers. Both variants come from tools/art/aftermath/linerPanel.mjs. Original local frame and envelope."
     },
     {
       "id": "deb_liner_drive_pod",

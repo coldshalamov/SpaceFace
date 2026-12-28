@@ -7,12 +7,10 @@
   "compiler": {
     "externalizeKtx2": true,
     "externalizeKtx2Hashes": [
-      "1da39c6bea02518f8b6a7f4800baede258105b23b8c2eeb787697c69b71c51ec",
-      "627cd467749746901a5fd84c83223ab6e4c15cdd90c9f71e88ddb886d942aa01",
-      "727e9ddd5dc9e32f4082606f9fc4b1039e780bd32866378165343c9af1a24ebd",
-      "77b99ad5b1f75e466ea5c04392daa668d62ddd795204b4e16547f90b1c02732a",
-      "a37aba92fbef08bc84c59edfc3eecf71e80802db17cde635f3fccf88e1b5e681",
-      "b754908b7a80e21d02ccad8584fb89a8bde8b027555af06e1bf01bbf0fb885a8"
+      "5e200fab560c586a0ef7f80a18814caec26f37bf832f79bc3612d0bb38f3d2cb",
+      "a3cf5d3d4368d7b4d212a6fbc731202235ae15a9e0612d866ff5d60e7693590d",
+      "b9d8ec58e89dde5fe36132c996874e9820dbfd9c1dafd39e6000553f19c21869",
+      "e0696f5e101ba58c23f7e5d5fbf4fcb9b267103f148d390b0f836e9a123c6e41"
     ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
@@ -33,39 +31,37 @@
     "metadataUrl": "assets/ships/release/render-packages/aftermath-wreck-liner-bow-authored-down/render-package.json",
     "outputDir": "assets/ships/release/render-packages/aftermath-wreck-liner-bow-authored-down",
     "releaseAssetId": "place_aftermath_wreck_liner_bow_authored_down",
-    "releaseBytes": 1443076,
-    "releaseSha256": "2f8a90468506c1e03a7b59ddb4df68cb3d35b4cf187ef8ca7a151c4967625864",
+    "releaseBytes": 447200,
+    "releaseSha256": "2e486fddd697523418de9c6b395f6a95a41f020e2be0ac713d43c589a16d0f00",
     "runtimeAssetId": "place_aftermath_wreck_liner_bow_authored_down",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
-      "1da39c6bea02518f8b6a7f4800baede258105b23b8c2eeb787697c69b71c51ec",
-      "627cd467749746901a5fd84c83223ab6e4c15cdd90c9f71e88ddb886d942aa01",
-      "727e9ddd5dc9e32f4082606f9fc4b1039e780bd32866378165343c9af1a24ebd",
-      "77b99ad5b1f75e466ea5c04392daa668d62ddd795204b4e16547f90b1c02732a",
-      "a37aba92fbef08bc84c59edfc3eecf71e80802db17cde635f3fccf88e1b5e681",
-      "b754908b7a80e21d02ccad8584fb89a8bde8b027555af06e1bf01bbf0fb885a8"
+      "5e200fab560c586a0ef7f80a18814caec26f37bf832f79bc3612d0bb38f3d2cb",
+      "a3cf5d3d4368d7b4d212a6fbc731202235ae15a9e0612d866ff5d60e7693590d",
+      "b9d8ec58e89dde5fe36132c996874e9820dbfd9c1dafd39e6000553f19c21869",
+      "e0696f5e101ba58c23f7e5d5fbf4fcb9b267103f148d390b0f836e9a123c6e41"
     ],
     "slot": "place",
     "sourceUrl": "assets/ships/release/parts/places/place_aftermath_wreck_liner_bow_authored_down.glb"
   },
   "releaseRow": {
-    "contractNodeCount": 19,
+    "contractNodeCount": 8,
     "id": "place_aftermath_wreck_liner_bow_authored_down",
     "kind": "part:places",
-    "ktx2Textures": 15,
-    "meshoptBufferViews": 43,
+    "ktx2Textures": 4,
+    "meshoptBufferViews": 13,
     "release": "assets/ships/release/parts/places/place_aftermath_wreck_liner_bow_authored_down.glb",
-    "releaseBytes": 1443076,
-    "releaseSha256": "2f8a90468506c1e03a7b59ddb4df68cb3d35b4cf187ef8ca7a151c4967625864",
+    "releaseBytes": 447200,
+    "releaseSha256": "2e486fddd697523418de9c6b395f6a95a41f020e2be0ac713d43c589a16d0f00",
     "source": "assets/incubator/wreck_aftermath_pack/authored_down/wreck_liner_bow.glb",
-    "sourceBytes": 3805372,
-    "sourceSha256": "d015e9de7b3410b47afc0277e0192e280745f5fa1ff355cae82d4c978399de45",
+    "sourceBytes": 2127960,
+    "sourceSha256": "591a0e9a35c721898396431cc5bbeb613864bfa8778316239dec215f48c55f96",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
       "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
     },
-    "textures": 15
+    "textures": 4
   },
   "runtime": {
     "assetId": "place_aftermath_wreck_liner_bow_authored_down",
@@ -80,13 +76,13 @@
         "id": "sf.render.aftermath-wreck-liner-bow-authored-down.anchor.socket-blackbox",
         "kind": "socket",
         "node": "SOCKET_BlackBox",
-        "parentNodeId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.wreck-liner-bow-001"
+        "parentNodeId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.wreck-liner-bow"
       },
       {
         "id": "sf.render.aftermath-wreck-liner-bow-authored-down.anchor.socket-salvage-bridge",
         "kind": "socket",
         "node": "SOCKET_Salvage_Bridge",
-        "parentNodeId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.wreck-liner-bow-001"
+        "parentNodeId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.wreck-liner-bow"
       }
     ],
     "assetId": "sf.render.aftermath-wreck-liner-bow-authored-down",
@@ -104,7 +100,7 @@
         "independentlyCulled": false,
         "mergeBoundary": "LOD0_wreck_liner_bow",
         "node": "LOD0_wreck_liner_bow",
-        "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.wreck-liner-bow-001",
+        "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.wreck-liner-bow",
         "pipelineKey": "root",
         "role": "immutable",
         "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
@@ -112,58 +108,10 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow-material-glass",
+        "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow-pressurehull",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD0_wreck_liner_bow_Material_Glass",
-        "node": "LOD0_wreck_liner_bow_Material_Glass",
-        "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow",
-        "pipelineKey": "blend",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
-        "transparency": "blend"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow-material-heat",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_wreck_liner_bow_Material_Heat",
-        "node": "LOD0_wreck_liner_bow_Material_Heat",
-        "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow-material-hull",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_wreck_liner_bow_Material_Hull",
-        "node": "LOD0_wreck_liner_bow_Material_Hull",
-        "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow-material-insulation",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_wreck_liner_bow_Material_Insulation",
-        "node": "LOD0_wreck_liner_bow_Material_Insulation",
-        "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow-material-structural",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_wreck_liner_bow_Material_Structural",
-        "node": "LOD0_wreck_liner_bow_Material_Structural",
+        "mergeBoundary": "LOD0_wreck_liner_bow_PressureHull",
+        "node": "LOD0_wreck_liner_bow_PressureHull",
         "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -176,7 +124,7 @@
         "independentlyCulled": false,
         "mergeBoundary": "LOD1_wreck_liner_bow",
         "node": "LOD1_wreck_liner_bow",
-        "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.wreck-liner-bow-001",
+        "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.wreck-liner-bow",
         "pipelineKey": "root",
         "role": "immutable",
         "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
@@ -184,58 +132,10 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow-material-glass",
+        "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow-pressurehull",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD1_wreck_liner_bow_Material_Glass",
-        "node": "LOD1_wreck_liner_bow_Material_Glass",
-        "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow",
-        "pipelineKey": "blend",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
-        "transparency": "blend"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow-material-heat",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD1_wreck_liner_bow_Material_Heat",
-        "node": "LOD1_wreck_liner_bow_Material_Heat",
-        "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow-material-hull",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD1_wreck_liner_bow_Material_Hull",
-        "node": "LOD1_wreck_liner_bow_Material_Hull",
-        "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow-material-insulation",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD1_wreck_liner_bow_Material_Insulation",
-        "node": "LOD1_wreck_liner_bow_Material_Insulation",
-        "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow-material-structural",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD1_wreck_liner_bow_Material_Structural",
-        "node": "LOD1_wreck_liner_bow_Material_Structural",
+        "mergeBoundary": "LOD1_wreck_liner_bow_PressureHull",
+        "node": "LOD1_wreck_liner_bow_PressureHull",
         "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -248,7 +148,7 @@
         "independentlyCulled": false,
         "mergeBoundary": "LOD2_wreck_liner_bow",
         "node": "LOD2_wreck_liner_bow",
-        "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.wreck-liner-bow-001",
+        "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.wreck-liner-bow",
         "pipelineKey": "root",
         "role": "immutable",
         "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
@@ -256,46 +156,10 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod2-wreck-liner-bow-material-heat",
+        "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod2-wreck-liner-bow-pressurehull",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD2_wreck_liner_bow_Material_Heat",
-        "node": "LOD2_wreck_liner_bow_Material_Heat",
-        "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod2-wreck-liner-bow",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod2-wreck-liner-bow-material-hull",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD2_wreck_liner_bow_Material_Hull",
-        "node": "LOD2_wreck_liner_bow_Material_Hull",
-        "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod2-wreck-liner-bow",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod2-wreck-liner-bow-material-insulation",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD2_wreck_liner_bow_Material_Insulation",
-        "node": "LOD2_wreck_liner_bow_Material_Insulation",
-        "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod2-wreck-liner-bow",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod2-wreck-liner-bow-material-structural",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD2_wreck_liner_bow_Material_Structural",
-        "node": "LOD2_wreck_liner_bow_Material_Structural",
+        "mergeBoundary": "LOD2_wreck_liner_bow_PressureHull",
+        "node": "LOD2_wreck_liner_bow_PressureHull",
         "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod2-wreck-liner-bow",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -308,7 +172,7 @@
         "independentlyCulled": false,
         "mergeBoundary": "SOCKET_BlackBox",
         "node": "SOCKET_BlackBox",
-        "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.wreck-liner-bow-001",
+        "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.wreck-liner-bow",
         "pipelineKey": "root",
         "role": "immutable",
         "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
@@ -320,7 +184,7 @@
         "independentlyCulled": false,
         "mergeBoundary": "SOCKET_Salvage_Bridge",
         "node": "SOCKET_Salvage_Bridge",
-        "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.wreck-liner-bow-001",
+        "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.wreck-liner-bow",
         "pipelineKey": "root",
         "role": "immutable",
         "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
@@ -337,24 +201,12 @@
         "role": "immutable",
         "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
         "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.wreck-liner-bow-001",
-        "independentlyCulled": false,
-        "mergeBoundary": "wreck_liner_bow.001",
-        "node": "wreck_liner_bow.001",
-        "parentId": null,
-        "pipelineKey": "root",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
-        "transparency": "opaque"
       }
     ]
   },
   "sourceGlb": {
-    "bytes": 1443076,
-    "sha256": "2f8a90468506c1e03a7b59ddb4df68cb3d35b4cf187ef8ca7a151c4967625864",
+    "bytes": 447200,
+    "sha256": "2e486fddd697523418de9c6b395f6a95a41f020e2be0ac713d43c589a16d0f00",
     "uri": "assets/ships/release/parts/places/place_aftermath_wreck_liner_bow_authored_down.glb"
   }
 }

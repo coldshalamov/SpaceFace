@@ -25,7 +25,7 @@ test('registered pack bodies retain their authored maps and cannot be overwritte
   const manifest = JSON.parse(repoBytes('assets/ships/parts/parts_manifest.json'));
   const slots = {
     place_comms_array: 8, place_customs_pylon: 6, place_drill_platform_cold: 12,
-    place_pirate_sensor_mast: 14, place_aftermath_wreck_liner_bow_authored_down: 20,
+    place_pirate_sensor_mast: 14, place_aftermath_wreck_liner_bow_authored_down: 5,
   };
   for (const [id, expected] of Object.entries(slots)) {
     const part = manifest.parts.find((row) => row.id === id);
@@ -43,6 +43,32 @@ test('registered pack bodies retain their authored maps and cannot be overwritte
   }
   assert.equal(resolveSelectedPlaceAssets(manifest, ['place_lane_pin'])[0].source,
     'assets/ships/parts/places/place_lane_pin.glb');
+});
+
+test('liners use one complete, packed surface per level, including inside the cut', () => {
+  for (const stem of ['deb_liner_hull_panel', 'wreck_liner_boatbay', 'wreck_liner_bow']) {
+    for (const tail of ['', '_authored_down']) {
+      const id = 'place_aftermath_' + stem + tail;
+      const bytes = repoBytes('assets/ships/release/parts/places/' + id + '.glb');
+      const model = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)));
+      assert.equal(model.meshes.length, tail ? 3 : 1, id);
+      assert.equal(model.materials.length, 1, id);
+      const [material] = model.materials;
+      const pbr = material.pbrMetallicRoughness;
+      assert.equal(material.extras.spacefaceMaterialRole, 'mechanical', id);
+      const maps = [pbr.baseColorTexture, material.emissiveTexture, material.normalTexture, pbr.metallicRoughnessTexture];
+      assert.equal(new Set(maps.map(map => map.index)).size, 4, id);
+      assert.equal(material.occlusionTexture.index, pbr.metallicRoughnessTexture.index, id);
+      for (const mesh of model.meshes) {
+        assert.equal(mesh.primitives.length, 1, id);
+        const [body] = mesh.primitives;
+        assert.equal(body.material, 0, id);
+        for (const attribute of ['TANGENT', 'NORMAL', 'TEXCOORD_0']) {
+          assert.ok(Number.isInteger(body.attributes[attribute]), id + ' ' + attribute);
+        }
+      }
+    }
+  }
 });
 
 test('single-place promotion leaves live bytes and manifest alone on a mismatched body', async (t) => {

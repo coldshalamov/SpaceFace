@@ -6,233 +6,33 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "05732c8ca9f33909f0d86ec68b1a0fb378ed39ad5fc807d6f4d2701e642f9427",
+  "contentHash": "5825d92882ad009cc3aa485447b3f7fda7989e329bd692316f79aca011824d79",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          6.070021126927842,
-          -2.7966983404406065,
-          -9.422980963534409
+          8.070650349436933,
+          14.5,
+          13.55832087160863
         ],
         "min": [
-          -7.346685918878475,
-          -4.4946403878286745,
-          -9.96108300409315
+          -8.070650349436933,
+          -14.5,
+          -13.55832087160863
         ]
       },
       "drawMode": 4,
-      "geometryHash": "cedcb410ccb212406d7da1c245c0e166b984ba806c7b657ae053f6eac52fa49b",
-      "id": "sf.render.aftermath-deb-liner-hull-panel.mesh.aftdeck-4.primitive.0",
-      "indexCount": 210,
+      "geometryHash": "4fcb02a19d364146d98e756a67cfd2bcc8acd07da39fb5a7dabc9efa3e11f97d",
+      "id": "sf.render.aftermath-deb-liner-hull-panel.mesh.deb-liner-hull-panel-linerbay.primitive.0",
+      "indexCount": 6963,
       "indexed": true,
-      "materialHash": "6cb4a3ba41784e4989988a7c450d77939ac21c21b5434e3dba97b9bbd1455458",
+      "materialHash": "5a23537c59c742aaab2091f1ea14a82075122af4bf66850981939c9fc4bbe9da",
       "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-deb-liner-hull-panel.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-deb-liner-hull-panel.mesh.aftdeck-4",
+      "meshName": "deb_liner_hull_panel_Bay",
+      "nodeId": "sf.render.aftermath-deb-liner-hull-panel.mesh.deb-liner-hull-panel-linerbay",
       "primitiveIndex": 0,
-      "vertexCount": 140
-    },
-    {
-      "bounds": {
-        "max": [
-          8.070645572130202,
-          14.036248633912985,
-          8.006922962064035
-        ],
-        "min": [
-          -8.070645572130202,
-          -6.073545059468139,
-          -9.96108300409315
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "27caa04c98ffc241eef1b683a2e7ae8fea396bcd4cdab2b4625d4623b8e6d673",
-      "id": "sf.render.aftermath-deb-liner-hull-panel.mesh.aftdeck-4.primitive.1",
-      "indexCount": 1359,
-      "indexed": true,
-      "materialHash": "9feeb0c3ecb67973931be54f8b8187106de1f28575d9739d92bb839d90e95f46",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-deb-liner-hull-panel.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-deb-liner-hull-panel.mesh.aftdeck-4",
-      "primitiveIndex": 1,
-      "vertexCount": 519
-    },
-    {
-      "bounds": {
-        "max": [
-          -0.005310217505513896,
-          14.407963859298956,
-          7.9945324545511705
-        ],
-        "min": [
-          -6.843542810231034,
-          10.624876404745766,
-          4.014966952293965
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "4a102d1b6bcb68e8bafa172515fd4c78dedb68e353dbb652d3d7d74183857e23",
-      "id": "sf.render.aftermath-deb-liner-hull-panel.mesh.aftdeck-4.primitive.2",
-      "indexCount": 1542,
-      "indexed": true,
-      "materialHash": "9298fcfc7c081d69e38949531d83cb8811ebc7cf1e286c15665e626113acbefb",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-deb-liner-hull-panel.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-deb-liner-hull-panel.mesh.aftdeck-4",
-      "primitiveIndex": 2,
-      "vertexCount": 516
-    },
-    {
-      "bounds": {
-        "max": [
-          -0.41596703793192186,
-          14.036248633912985,
-          8.006922962064035
-        ],
-        "min": [
-          -7.2705728012994415,
-          10.345204949455368,
-          4.168963259953868
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "fb42f324eebc933f35fc9204ad5bee23baa76a2f815e41784b0d393f354a557f",
-      "id": "sf.render.aftermath-deb-liner-hull-panel.mesh.aftdeck-4.primitive.3",
-      "indexCount": 1998,
-      "indexed": true,
-      "materialHash": "c2ff3b4d4b0ec04b306b6e5d9132b06d11275d7ec28c7b617c9e6acf042d03aa",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-deb-liner-hull-panel.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-deb-liner-hull-panel.mesh.aftdeck-4",
-      "primitiveIndex": 3,
-      "vertexCount": 680
-    },
-    {
-      "bounds": {
-        "max": [
-          -4.091080069872997,
-          14.500007629394531,
-          6.824072012710816
-        ],
-        "min": [
-          -4.47164565776816,
-          14.232726681616999,
-          6.443506424815654
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "99d4b60ad7b0412d3237b48d798ee2d7330d233bae6715a3f1149141f660af07",
-      "id": "sf.render.aftermath-deb-liner-hull-panel.mesh.aftdeck-4.primitive.4",
-      "indexCount": 36,
-      "indexed": true,
-      "materialHash": "86b76e33e25a2209649132097d49dfc3ef1b951afbf0958a789a83418e3287d7",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-deb-liner-hull-panel.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-deb-liner-hull-panel.mesh.aftdeck-4",
-      "primitiveIndex": 4,
-      "vertexCount": 24
-    },
-    {
-      "bounds": {
-        "max": [
-          8.067105427126526,
-          11.692672641479518,
-          7.449350123985078
-        ],
-        "min": [
-          -8.067105427126526,
-          -6.070004914464463,
-          -9.886739959015957
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "fce74c69e41f6ea0dde1eb10e779811368924df3c19647c8be2d7c91f1160ab8",
-      "id": "sf.render.aftermath-deb-liner-hull-panel.mesh.aftdeck-4.primitive.5",
-      "indexCount": 1698,
-      "indexed": true,
-      "materialHash": "436e825fb4214a10ba93e7b72a94a36ce31b8abd0ae1cb5a23381e988dcc772c",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-deb-liner-hull-panel.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-deb-liner-hull-panel.mesh.aftdeck-4",
-      "primitiveIndex": 5,
-      "vertexCount": 593
-    },
-    {
-      "bounds": {
-        "max": [
-          -4.714145590519961,
-          11.241304153510836,
-          5.3566819086871424
-        ],
-        "min": [
-          -5.882393441733019,
-          -5.680588964060112,
-          -9.113218275712764
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "d6d510015419fab83595d0d7362189e27984495973f62ac5c1cd5c4c728368dc",
-      "id": "sf.render.aftermath-deb-liner-hull-panel.mesh.aftdeck-4.primitive.6",
-      "indexCount": 1407,
-      "indexed": true,
-      "materialHash": "a960ad704f56f0f9ba951b08148abdbf2679044fcaa08a85224a1c41f0eb2e4e",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-deb-liner-hull-panel.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-deb-liner-hull-panel.mesh.aftdeck-4",
-      "primitiveIndex": 6,
-      "vertexCount": 480
-    },
-    {
-      "bounds": {
-        "max": [
-          0.7204195082480519,
-          4.443340710202132,
-          13.558312845953354
-        ],
-        "min": [
-          -1.892207504464785,
-          -14.499975204467773,
-          -13.558312845953354
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "8d5839b1541c1b70cb3d5348f8cb8871d75c045228fa1e855688e6bcb3bcb688",
-      "id": "sf.render.aftermath-deb-liner-hull-panel.mesh.aftdeck-4.primitive.7",
-      "indexCount": 288,
-      "indexed": true,
-      "materialHash": "0c898285a1af648404c69513c4b70ecd986e0fef947b5ebc6210b0b5fbde614c",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-deb-liner-hull-panel.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-deb-liner-hull-panel.mesh.aftdeck-4",
-      "primitiveIndex": 7,
-      "vertexCount": 180
-    },
-    {
-      "bounds": {
-        "max": [
-          0.5434122580642554,
-          3.853906567090089,
-          13.514061033407406
-        ],
-        "min": [
-          -6.815221650201626,
-          -13.577767431010194,
-          -11.542200266359913
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "240092a6e3169d4eb491de26ac9e0e4a0e1e3816d474abbe0b535a4e868e6c7b",
-      "id": "sf.render.aftermath-deb-liner-hull-panel.mesh.aftdeck-4.primitive.8",
-      "indexCount": 180,
-      "indexed": true,
-      "materialHash": "db70268674a0278ee7d18d708afdfd33debc2ea63287de6656f5221c513ab7a0",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-deb-liner-hull-panel.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-deb-liner-hull-panel.mesh.aftdeck-4",
-      "primitiveIndex": 8,
-      "vertexCount": 120
+      "vertexCount": 4645
     }
   ],
   "hlods": [],
@@ -240,238 +40,38 @@
   "lods": [],
   "materials": [
     {
-      "hash": "0c898285a1af648404c69513c4b70ecd986e0fef947b5ebc6210b0b5fbde614c",
-      "id": "material:0c898285a1af648404c69513",
-      "name": "Forge_massline_express_liner_wk_frame",
+      "hash": "5a23537c59c742aaab2091f1ea14a82075122af4bf66850981939c9fc4bbe9da",
+      "id": "material:5a23537c59c742aaab2091f1",
+      "name": "Flotsam_13_Orphans",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "forge_machinery_albedo",
+          "name": "Flotsam_Skin",
           "slot": "baseColor",
           "uri": null
         },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "436e825fb4214a10ba93e7b72a94a36ce31b8abd0ae1cb5a23381e988dcc772c",
-      "id": "material:436e825fb4214a10ba93e7b7",
-      "name": "Forge_massline_express_liner_paint",
-      "pipelineKey": "opaque:double",
-      "textures": [
         {
           "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
+          "name": "Flotsam_Live",
+          "slot": "emissive",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "forge_panel_orm",
+          "name": "Flotsam_Alloy",
           "slot": "metallicRoughness",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "forge_panel_normal",
+          "name": "Flotsam_Dent",
           "slot": "normal",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "6cb4a3ba41784e4989988a7c450d77939ac21c21b5434e3dba97b9bbd1455458",
-      "id": "material:6cb4a3ba41784e4989988a7c",
-      "name": "Forge_massline_express_liner_glow_warm",
-      "pipelineKey": "opaque:double",
-      "textures": []
-    },
-    {
-      "hash": "86b76e33e25a2209649132097d49dfc3ef1b951afbf0958a789a83418e3287d7",
-      "id": "material:86b76e33e25a220964913209",
-      "name": "Forge_massline_express_liner_glow_cyan",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "9298fcfc7c081d69e38949531d83cb8811ebc7cf1e286c15665e626113acbefb",
-      "id": "material:9298fcfc7c081d69e3894953",
-      "name": "Forge_massline_express_liner_gunmetal",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_machinery_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "9feeb0c3ecb67973931be54f8b8187106de1f28575d9739d92bb839d90e95f46",
-      "id": "material:9feeb0c3ecb67973931be54f",
-      "name": "Forge_massline_express_liner_wk_scorch",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "liner_damaged_bulkhead",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "relief_c52bdfa1c0",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "a960ad704f56f0f9ba951b08148abdbf2679044fcaa08a85224a1c41f0eb2e4e",
-      "id": "material:a960ad704f56f0f9ba951b08",
-      "name": "Forge_massline_express_liner_paint2.frame",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "c2ff3b4d4b0ec04b306b6e5d9132b06d11275d7ec28c7b617c9e6acf042d03aa",
-      "id": "material:c2ff3b4d4b0ec04b306b6e5d",
-      "name": "Forge_massline_express_liner_dark",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_machinery_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "db70268674a0278ee7d18d708afdfd33debc2ea63287de6656f5221c513ab7a0",
-      "id": "material:db70268674a0278ee7d18d70",
-      "name": "Forge_massline_express_liner_wk_torn",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
+          "name": "Flotsam_Alloy",
           "slot": "occlusion",
           "uri": null
         }
@@ -480,28 +80,28 @@
   ],
   "nodes": [
     {
-      "id": "sf.render.aftermath-deb-liner-hull-panel.mesh.aftdeck-4",
+      "id": "sf.render.aftermath-deb-liner-hull-panel.mesh.deb-liner-hull-panel-linerbay",
       "localTransform": [
-        14.499991416931152,
+        14.5,
         0,
         0,
         0,
         0,
-        14.499991416931152,
+        14.5,
         0,
         0,
         0,
         0,
-        14.499991416931152,
+        14.5,
         0,
         0,
-        0.00001621246337890625,
+        0,
         0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "AftDeck_4",
+      "mergeBoundary": "deb_liner_hull_panel_LinerBay",
+      "nodeName": "deb_liner_hull_panel_LinerBay",
       "nodePath": [
         0,
         0
@@ -510,1046 +110,17 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel.body",
       "worldTransform": [
-        14.499991416931152,
+        14.5,
         0,
         0,
         0,
         0,
-        14.499991416931152,
+        14.5,
         0,
         0,
         0,
         0,
-        14.499991416931152,
-        0,
-        0,
-        0.00001621246337890625,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-deb-liner-hull-panel.mesh.aftdeck-5",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "AftDeck_5",
-      "nodePath": [
-        0,
-        1
-      ],
-      "parentId": "sf.render.aftermath-deb-liner-hull-panel.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-deb-liner-hull-panel.mesh.aftdeck-6",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "AftDeck_6",
-      "nodePath": [
-        0,
-        2
-      ],
-      "parentId": "sf.render.aftermath-deb-liner-hull-panel.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-deb-liner-hull-panel.mesh.aftdeck-7",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "AftDeck_7",
-      "nodePath": [
-        0,
-        3
-      ],
-      "parentId": "sf.render.aftermath-deb-liner-hull-panel.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-deb-liner-hull-panel.mesh.aftdeck-8",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "AftDeck_8",
-      "nodePath": [
-        0,
-        4
-      ],
-      "parentId": "sf.render.aftermath-deb-liner-hull-panel.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-deb-liner-hull-panel.mesh.aftdeck-9",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "AftDeck_9",
-      "nodePath": [
-        0,
-        5
-      ],
-      "parentId": "sf.render.aftermath-deb-liner-hull-panel.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-deb-liner-hull-panel.mesh.commsdish",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "CommsDish",
-      "nodePath": [
-        0,
-        6
-      ],
-      "parentId": "sf.render.aftermath-deb-liner-hull-panel.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-deb-liner-hull-panel.mesh.commsdish-feed",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "CommsDish_Feed",
-      "nodePath": [
-        0,
-        7
-      ],
-      "parentId": "sf.render.aftermath-deb-liner-hull-panel.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-deb-liner-hull-panel.mesh.commsdish-lens",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "CommsDish_Lens",
-      "nodePath": [
-        0,
-        8
-      ],
-      "parentId": "sf.render.aftermath-deb-liner-hull-panel.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-deb-liner-hull-panel.mesh.commsdish-rim",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "CommsDish_Rim",
-      "nodePath": [
-        0,
-        9
-      ],
-      "parentId": "sf.render.aftermath-deb-liner-hull-panel.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-deb-liner-hull-panel.mesh.drum",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "Drum",
-      "nodePath": [
-        0,
-        10
-      ],
-      "parentId": "sf.render.aftermath-deb-liner-hull-panel.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-deb-liner-hull-panel.mesh.panelrim-f-rib0",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "panelRim_f_rib0",
-      "nodePath": [
-        0,
-        11
-      ],
-      "parentId": "sf.render.aftermath-deb-liner-hull-panel.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-deb-liner-hull-panel.mesh.panelrim-f-rib1",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "panelRim_f_rib1",
-      "nodePath": [
-        0,
-        12
-      ],
-      "parentId": "sf.render.aftermath-deb-liner-hull-panel.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-deb-liner-hull-panel.mesh.panelrim-f-rib2",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "panelRim_f_rib2",
-      "nodePath": [
-        0,
-        13
-      ],
-      "parentId": "sf.render.aftermath-deb-liner-hull-panel.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-deb-liner-hull-panel.mesh.panelrim-f-rib3",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "panelRim_f_rib3",
-      "nodePath": [
-        0,
-        14
-      ],
-      "parentId": "sf.render.aftermath-deb-liner-hull-panel.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-deb-liner-hull-panel.mesh.panelrim-f-rib4",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "panelRim_f_rib4",
-      "nodePath": [
-        0,
-        15
-      ],
-      "parentId": "sf.render.aftermath-deb-liner-hull-panel.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-deb-liner-hull-panel.mesh.panelrim-f-rib5",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "panelRim_f_rib5",
-      "nodePath": [
-        0,
-        16
-      ],
-      "parentId": "sf.render.aftermath-deb-liner-hull-panel.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-deb-liner-hull-panel.mesh.panelrim-t-tear0",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "panelRim_t_tear0",
-      "nodePath": [
-        0,
-        17
-      ],
-      "parentId": "sf.render.aftermath-deb-liner-hull-panel.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-deb-liner-hull-panel.mesh.panelrim-t-tear1",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "panelRim_t_tear1",
-      "nodePath": [
-        0,
-        18
-      ],
-      "parentId": "sf.render.aftermath-deb-liner-hull-panel.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-deb-liner-hull-panel.mesh.panelrim-t-tear2",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "panelRim_t_tear2",
-      "nodePath": [
-        0,
-        19
-      ],
-      "parentId": "sf.render.aftermath-deb-liner-hull-panel.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-deb-liner-hull-panel.mesh.panelrim-t-tear3",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "panelRim_t_tear3",
-      "nodePath": [
-        0,
-        20
-      ],
-      "parentId": "sf.render.aftermath-deb-liner-hull-panel.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-deb-liner-hull-panel.mesh.panelrim-t-tear4",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "panelRim_t_tear4",
-      "nodePath": [
-        0,
-        21
-      ],
-      "parentId": "sf.render.aftermath-deb-liner-hull-panel.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-deb-liner-hull-panel.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
+        14.5,
         0,
         0,
         0,
@@ -1608,393 +179,110 @@
   ],
   "provenance": {
     "semantics": {
-      "sha256": "df4794b4c99eb2f5b14b0097ba86d6916f4eb8fe15f18f8fee61873d4bb94f6d"
+      "sha256": "f8636e62c34bb647d10145b4ad792c50ddd9cd3c4188b57d55b2171f4ff72011"
     },
     "sourceGlb": {
-      "bytes": 483412,
-      "sha256": "6bd5e3aa346cac86278257a41f1a3dba0d28639d7bcb076fe72f7485e45ef53c",
+      "bytes": 309212,
+      "sha256": "1780049c4c64898dbe2ca32e6a60ea11a32938c53ddb6ecea88434489a3b5d38",
       "uri": "place_aftermath_deb_liner_hull_panel.glb"
     },
     "sourceManifest": {
-      "bytes": 17011,
-      "sha256": "b8863ef16989623407352ef45eb92eb76c39bf8d2e2f6d4249d0efbc15492c44",
+      "bytes": 4654,
+      "sha256": "1616579c1cd7f3202946716d118a5ae4baabc25e04425b5346dab6d23fb235b3",
       "uri": "assets/ships/render-packages/inputs/aftermath-deb-liner-hull-panel.json"
     }
   },
   "render": {
-    "bytes": 73532,
+    "bytes": 57760,
     "resources": [
       {
-        "bytes": 29332,
+        "bytes": 99614,
         "mimeType": "image/ktx2",
-        "sha256": "1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d",
-        "uri": "../_shared/images/1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d.ktx2"
+        "sha256": "5e200fab560c586a0ef7f80a18814caec26f37bf832f79bc3612d0bb38f3d2cb",
+        "uri": "../_shared/images/5e200fab560c586a0ef7f80a18814caec26f37bf832f79bc3612d0bb38f3d2cb.ktx2"
       },
       {
-        "bytes": 10835,
+        "bytes": 25225,
         "mimeType": "image/ktx2",
-        "sha256": "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
-        "uri": "../_shared/images/26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9.ktx2"
+        "sha256": "a3cf5d3d4368d7b4d212a6fbc731202235ae15a9e0612d866ff5d60e7693590d",
+        "uri": "../_shared/images/a3cf5d3d4368d7b4d212a6fbc731202235ae15a9e0612d866ff5d60e7693590d.ktx2"
       },
       {
-        "bytes": 5381,
+        "bytes": 126058,
         "mimeType": "image/ktx2",
-        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+        "sha256": "b9d8ec58e89dde5fe36132c996874e9820dbfd9c1dafd39e6000553f19c21869",
+        "uri": "../_shared/images/b9d8ec58e89dde5fe36132c996874e9820dbfd9c1dafd39e6000553f19c21869.ktx2"
       },
       {
-        "bytes": 22990,
+        "bytes": 1065,
         "mimeType": "image/ktx2",
-        "sha256": "56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a",
-        "uri": "../_shared/images/56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a.ktx2"
-      },
-      {
-        "bytes": 13407,
-        "mimeType": "image/ktx2",
-        "sha256": "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
-        "uri": "../_shared/images/622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0.ktx2"
-      },
-      {
-        "bytes": 21717,
-        "mimeType": "image/ktx2",
-        "sha256": "6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444",
-        "uri": "../_shared/images/6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444.ktx2"
-      },
-      {
-        "bytes": 24433,
-        "mimeType": "image/ktx2",
-        "sha256": "ef9d61e9ea96df0f838afe39b42c085a21df3d0aa1e0df4d1661514c816ba55e",
-        "uri": "../_shared/images/ef9d61e9ea96df0f838afe39b42c085a21df3d0aa1e0df4d1661514c816ba55e.ktx2"
-      },
-      {
-        "bytes": 255910,
-        "mimeType": "image/ktx2",
-        "sha256": "fa43e2263fe3edcb456a9ff3481a22596a449351f247af36f96370f8999104ce",
-        "uri": "../_shared/images/fa43e2263fe3edcb456a9ff3481a22596a449351f247af36f96370f8999104ce.ktx2"
+        "sha256": "e0696f5e101ba58c23f7e5d5fbf4fcb9b267103f148d390b0f836e9a123c6e41",
+        "uri": "../_shared/images/e0696f5e101ba58c23f7e5d5fbf4fcb9b267103f148d390b0f836e9a123c6e41.ktx2"
       }
     ],
-    "sha256": "02e45b3eb90b2baec8d93975ba79e5241ad1724b69e3011aa3fcd7734c20eb5c",
+    "sha256": "4c8f887d303de3c0c8f3366ab228645d26cebe808ff4bf180ff2e5733753c6b2",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         0,
-        0.00001621246337890625,
+        0,
         0
       ],
       "max": [
-        8.070645572130202,
-        14.500007629394531,
-        13.558312845953354
+        8.070650349436933,
+        14.5,
+        13.55832087160863
       ],
       "min": [
-        -8.070645572130202,
-        -14.499975204467773,
-        -13.558312845953354
+        -8.070650349436933,
+        -14.5,
+        -13.55832087160863
       ],
       "size": [
-        16.141291144260403,
-        28.999982833862305,
-        27.11662569190671
+        16.141300698873867,
+        29,
+        27.11664174321726
       ]
     },
     "hidden": [],
     "legacyPart": true,
     "markers": [],
     "materialProfileRoles": {
-      "ceramic": 1,
-      "hull": 2,
-      "mechanical": 4,
-      "signal": 2
+      "mechanical": 1
     },
     "materialProfiles": [
       {
         "allowTextures": true,
-        "planIndex": 3,
-        "role": "signal"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 4,
-        "role": "ceramic"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 5,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 6,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 7,
-        "role": "signal"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 8,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 9,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 10,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 11,
+        "planIndex": 2,
         "role": "mechanical"
       }
     ],
-    "nodeCount": 33,
+    "nodeCount": 3,
     "primitives": [
       {
         "canopy": false,
         "matrix": [
-          14.499991416931152,
+          14.5,
           0,
           0,
           0,
           0,
-          14.499991416931152,
+          14.5,
           0,
           0,
           0,
           0,
-          14.499991416931152,
+          14.5,
           0,
           0,
-          0.00001621246337890625,
+          0,
           0,
           1
         ],
-        "name": "rendersfrenderaftermath-deb-liner-hull-panelstatic-opaque-lane1",
-        "planIndex": 3,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          14.499991416931152,
-          0,
-          0,
-          0,
-          0,
-          14.499991416931152,
-          0,
-          0,
-          0,
-          0,
-          14.499991416931152,
-          0,
-          0,
-          0.00001621246337890625,
-          0,
-          1
-        ],
-        "name": "rendersfrenderaftermath-deb-liner-hull-panelstatic-opaque-lane1_1",
-        "planIndex": 4,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          14.499991416931152,
-          0,
-          0,
-          0,
-          0,
-          14.499991416931152,
-          0,
-          0,
-          0,
-          0,
-          14.499991416931152,
-          0,
-          0,
-          0.00001621246337890625,
-          0,
-          1
-        ],
-        "name": "rendersfrenderaftermath-deb-liner-hull-panelstatic-opaque-lane1_2",
-        "planIndex": 5,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          14.499991416931152,
-          0,
-          0,
-          0,
-          0,
-          14.499991416931152,
-          0,
-          0,
-          0,
-          0,
-          14.499991416931152,
-          0,
-          0,
-          0.00001621246337890625,
-          0,
-          1
-        ],
-        "name": "rendersfrenderaftermath-deb-liner-hull-panelstatic-opaque-lane1_3",
-        "planIndex": 6,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          14.499991416931152,
-          0,
-          0,
-          0,
-          0,
-          14.499991416931152,
-          0,
-          0,
-          0,
-          0,
-          14.499991416931152,
-          0,
-          0,
-          0.00001621246337890625,
-          0,
-          1
-        ],
-        "name": "rendersfrenderaftermath-deb-liner-hull-panelstatic-opaque-lane1_4",
-        "planIndex": 7,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          14.499991416931152,
-          0,
-          0,
-          0,
-          0,
-          14.499991416931152,
-          0,
-          0,
-          0,
-          0,
-          14.499991416931152,
-          0,
-          0,
-          0.00001621246337890625,
-          0,
-          1
-        ],
-        "name": "rendersfrenderaftermath-deb-liner-hull-panelstatic-opaque-lane1_5",
-        "planIndex": 8,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          14.499991416931152,
-          0,
-          0,
-          0,
-          0,
-          14.499991416931152,
-          0,
-          0,
-          0,
-          0,
-          14.499991416931152,
-          0,
-          0,
-          0.00001621246337890625,
-          0,
-          1
-        ],
-        "name": "rendersfrenderaftermath-deb-liner-hull-panelstatic-opaque-lane1_6",
-        "planIndex": 9,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          14.499991416931152,
-          0,
-          0,
-          0,
-          0,
-          14.499991416931152,
-          0,
-          0,
-          0,
-          0,
-          14.499991416931152,
-          0,
-          0,
-          0.00001621246337890625,
-          0,
-          1
-        ],
-        "name": "rendersfrenderaftermath-deb-liner-hull-panelstatic-opaque-lane1_7",
-        "planIndex": 10,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          14.499991416931152,
-          0,
-          0,
-          0,
-          0,
-          14.499991416931152,
-          0,
-          0,
-          0,
-          0,
-          14.499991416931152,
-          0,
-          0,
-          0.00001621246337890625,
-          0,
-          1
-        ],
-        "name": "rendersfrenderaftermath-deb-liner-hull-panelstatic-opaque-lane1_8",
-        "planIndex": 11,
+        "name": "deb_liner_hull_panel_LinerBay",
+        "planIndex": 2,
         "tags": {
           "canopy": false,
           "lod": "lod0"
@@ -2005,46 +293,25 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_deb_liner_hull_panel.glb"
   },
-  "runtimeHash": "2e14f3b9fc176a51d78a63c95df3f9fae0b9762fd051b6bcfe98eaeba9f3b258",
+  "runtimeHash": "3e51ce0a324d3a4a770aab4491a0954b3a78d15d173008d60a3a9fc23819f339",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
-          8.070645572130202,
-          14.500007629394531,
-          13.558312845953354
+          8.070650349436933,
+          14.5,
+          13.55832087160863
         ],
         "min": [
-          -8.070645572130202,
-          -14.499975204467773,
-          -13.558312845953354
+          -8.070650349436933,
+          -14.5,
+          -13.55832087160863
         ]
       },
       "id": "sf.render.aftermath-deb-liner-hull-panel.body",
       "nodeIds": [
-        "sf.render.aftermath-deb-liner-hull-panel.mesh.aftdeck-4",
-        "sf.render.aftermath-deb-liner-hull-panel.mesh.aftdeck-5",
-        "sf.render.aftermath-deb-liner-hull-panel.mesh.aftdeck-6",
-        "sf.render.aftermath-deb-liner-hull-panel.mesh.aftdeck-7",
-        "sf.render.aftermath-deb-liner-hull-panel.mesh.aftdeck-8",
-        "sf.render.aftermath-deb-liner-hull-panel.mesh.aftdeck-9",
-        "sf.render.aftermath-deb-liner-hull-panel.mesh.commsdish",
-        "sf.render.aftermath-deb-liner-hull-panel.mesh.commsdish-feed",
-        "sf.render.aftermath-deb-liner-hull-panel.mesh.commsdish-lens",
-        "sf.render.aftermath-deb-liner-hull-panel.mesh.commsdish-rim",
-        "sf.render.aftermath-deb-liner-hull-panel.mesh.drum",
-        "sf.render.aftermath-deb-liner-hull-panel.mesh.panelrim-f-rib0",
-        "sf.render.aftermath-deb-liner-hull-panel.mesh.panelrim-f-rib1",
-        "sf.render.aftermath-deb-liner-hull-panel.mesh.panelrim-f-rib2",
-        "sf.render.aftermath-deb-liner-hull-panel.mesh.panelrim-f-rib3",
-        "sf.render.aftermath-deb-liner-hull-panel.mesh.panelrim-f-rib4",
-        "sf.render.aftermath-deb-liner-hull-panel.mesh.panelrim-f-rib5",
-        "sf.render.aftermath-deb-liner-hull-panel.mesh.panelrim-t-tear0",
-        "sf.render.aftermath-deb-liner-hull-panel.mesh.panelrim-t-tear1",
-        "sf.render.aftermath-deb-liner-hull-panel.mesh.panelrim-t-tear2",
-        "sf.render.aftermath-deb-liner-hull-panel.mesh.panelrim-t-tear3",
-        "sf.render.aftermath-deb-liner-hull-panel.mesh.panelrim-t-tear4",
+        "sf.render.aftermath-deb-liner-hull-panel.mesh.deb-liner-hull-panel-linerbay",
         "sf.render.aftermath-deb-liner-hull-panel.root"
       ]
     }

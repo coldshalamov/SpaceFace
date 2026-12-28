@@ -26,8 +26,8 @@
     "metadataUrl": "assets/ships/release/render-packages/hush-gap/render-package.json",
     "outputDir": "assets/ships/release/render-packages/hush-gap",
     "releaseAssetId": "place_hush_gap",
-    "releaseBytes": 7548,
-    "releaseSha256": "8b8d4f4623ffafc67cfe5e51f46c72575966068af51384f88e9c6a528ade916b",
+    "releaseBytes": 11460,
+    "releaseSha256": "f129dcf83fe370004c9cbb9bbfb751e115d115d66c63349ab2b74965cafe857d",
     "rootNode": "place_hush_gap",
     "runtimeAssetId": "place_hush_gap",
     "slot": "place",
@@ -38,13 +38,13 @@
     "id": "place_hush_gap",
     "kind": "part:places",
     "ktx2Textures": 0,
-    "meshoptBufferViews": 3,
+    "meshoptBufferViews": 4,
     "release": "assets/ships/release/parts/places/place_hush_gap.glb",
-    "releaseBytes": 7548,
-    "releaseSha256": "8b8d4f4623ffafc67cfe5e51f46c72575966068af51384f88e9c6a528ade916b",
+    "releaseBytes": 11460,
+    "releaseSha256": "f129dcf83fe370004c9cbb9bbfb751e115d115d66c63349ab2b74965cafe857d",
     "source": "assets/ships/parts/places/place_hush_gap.glb",
-    "sourceBytes": 21092,
-    "sourceSha256": "a5b1bb4fda1b2a4587b219321d8ddba722465627b0a49db9bc9d82ad21f06da2",
+    "sourceBytes": 47040,
+    "sourceSha256": "f7a05fb9a78beb7d464983ec629be83ebd8bc45af3998c5f13783e3e74efe21d",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -97,8 +97,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 7548,
-    "sha256": "8b8d4f4623ffafc67cfe5e51f46c72575966068af51384f88e9c6a528ade916b",
+    "bytes": 11460,
+    "sha256": "f129dcf83fe370004c9cbb9bbfb751e115d115d66c63349ab2b74965cafe857d",
     "uri": "assets/ships/release/parts/places/place_hush_gap.glb"
   }
 }

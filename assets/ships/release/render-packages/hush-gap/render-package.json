@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "828177f48ee24859ebace5a5711fa5e32ee7d7097d69126442d2eb73e27601b8",
+  "contentHash": "2942b498ca17aaedb15a6b40337bef5732ed1ecd0fcf91ac5b38b3d10f9b0cbd",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,16 +23,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3c834eb7951525b8b20623ef1306dc8c21e56cd5374c358135e0e8804166ca97",
+      "geometryHash": "ca6c6ae32b348c9ec770c6ea6ff710a17e2f12e23ff470dccca6accf7b1caa76",
       "id": "sf.render.hush-gap.mesh.place-hush-gap.primitive.0",
-      "indexCount": 768,
+      "indexCount": 6864,
       "indexed": true,
-      "materialHash": "559a57b64b6898147b7f56c399061e438713981caf4c35d2844976ad1c1008d2",
+      "materialHash": "19cad7f3de063390d26a9ef486b481685210a8010e96bc5d12258f7cebe30d6f",
       "materialPipelineKey": "opaque",
       "meshName": "place_hush_gap",
       "nodeId": "sf.render.hush-gap.mesh.place-hush-gap",
       "primitiveIndex": 0,
-      "vertexCount": 258
+      "vertexCount": 1146
     },
     {
       "bounds": {
@@ -48,16 +48,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3c834eb7951525b8b20623ef1306dc8c21e56cd5374c358135e0e8804166ca97",
+      "geometryHash": "ca6c6ae32b348c9ec770c6ea6ff710a17e2f12e23ff470dccca6accf7b1caa76",
       "id": "sf.render.hush-gap.root.primitive.0",
-      "indexCount": 768,
+      "indexCount": 6864,
       "indexed": true,
-      "materialHash": "559a57b64b6898147b7f56c399061e438713981caf4c35d2844976ad1c1008d2",
+      "materialHash": "19cad7f3de063390d26a9ef486b481685210a8010e96bc5d12258f7cebe30d6f",
       "materialPipelineKey": "root",
       "meshName": "place_hush_gap",
       "nodeId": "sf.render.hush-gap.root",
       "primitiveIndex": 0,
-      "vertexCount": 258
+      "vertexCount": 1146
     }
   ],
   "hlods": [],
@@ -65,8 +65,8 @@
   "lods": [],
   "materials": [
     {
-      "hash": "559a57b64b6898147b7f56c399061e438713981caf4c35d2844976ad1c1008d2",
-      "id": "material:559a57b64b6898147b7f56c3",
+      "hash": "19cad7f3de063390d26a9ef486b481685210a8010e96bc5d12258f7cebe30d6f",
+      "id": "material:19cad7f3de063390d26a9ef4",
       "name": "HushVoidDisc",
       "pipelineKey": "opaque:front",
       "textures": []
@@ -175,19 +175,19 @@
       "sha256": "57ba84b0d7a972c87e1d7a48bbfc1f447d2908936fe330938c6683351ed93c50"
     },
     "sourceGlb": {
-      "bytes": 7548,
-      "sha256": "8b8d4f4623ffafc67cfe5e51f46c72575966068af51384f88e9c6a528ade916b",
+      "bytes": 11460,
+      "sha256": "f129dcf83fe370004c9cbb9bbfb751e115d115d66c63349ab2b74965cafe857d",
       "uri": "place_hush_gap.glb"
     },
     "sourceManifest": {
-      "bytes": 3521,
-      "sha256": "b69eba9b912c6689f223497af03c96a97a1fefa2eb3bb1ba9d5724667f5e0b46",
+      "bytes": 3524,
+      "sha256": "6837122982b423e12b3c0695b45a5cb8ba83291243ae142957171245ab19b7a7",
       "uri": "assets/ships/render-packages/inputs/hush-gap.json"
     }
   },
   "render": {
-    "bytes": 4048,
-    "sha256": "f4bfeaf1a700a9180d70dc1bd5e31fade373e7d90ebd7a6ae2260e5e085c941e",
+    "bytes": 11900,
+    "sha256": "99c117175732e152d322aa484f6b8deb0f4f3e00dacaee70ed8b7669bb052637",
     "uri": "render.glb"
   },
   "runtime": {
@@ -259,7 +259,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_hush_gap.glb"
   },
-  "runtimeHash": "2d65affae69bce22304bd725b84b767bf7adf7908d9602c08bfc3b45b36d230a",
+  "runtimeHash": "088781bfaa078f90f1f27d4d1a49abc63c12fc064f7e332ae4615a198a27741b",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

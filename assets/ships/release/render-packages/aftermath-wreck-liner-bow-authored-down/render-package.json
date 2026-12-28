@@ -17,16 +17,16 @@
         1,
         0,
         -9.911733627319336,
-        17.95679473876953,
+        17.957094192504883,
         -12.983580589294434,
         1
       ],
       "nodeName": "SOCKET_BlackBox",
       "nodePath": [
         0,
-        3
+        0
       ],
-      "parentNodeId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.wreck-liner-bow-001",
+      "parentNodeId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.wreck-liner-bow",
       "worldTransform": [
         1,
         0,
@@ -63,16 +63,16 @@
         1,
         0,
         15.093189239501953,
-        9.746221542358398,
+        9.74652099609375,
         -1.7873458862304688,
         1
       ],
       "nodeName": "SOCKET_Salvage_Bridge",
       "nodePath": [
         0,
-        4
+        1
       ],
-      "parentNodeId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.wreck-liner-bow-001",
+      "parentNodeId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.wreck-liner-bow",
       "worldTransform": [
         1,
         0,
@@ -99,358 +99,83 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "2c3e5bd100b8d8025f3dc58f29d97d08f9689ce3ba59baf7664816f0bf1a6084",
+  "contentHash": "d7d0ae7c76a968cfbe353218d8d5f876e011010a2ca9c343165a7edec88c1744",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          -17.00252524259584,
-          19.847277051489264,
-          12.176610946655273
+          34.5,
+          19.84724803146533,
+          34.05357336071728
         ],
         "min": [
-          -19.69484910127623,
-          19.226499193627923,
-          -15.918731689453125
+          -34.499996185302734,
+          -19.846649123994627,
+          -34.05357336071728
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9f02be6c37a9e0e07592e8fc17cbc62f0bed7130eda935a568a734d5e627f3ec",
-      "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow-material-glass.primitive.0",
-      "indexCount": 72,
+      "geometryHash": "4cb09bc8b687fa38ca517c9abd0873fa9f2f2db396ae182cb9e916867ff47902",
+      "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow-pressurehull.primitive.0",
+      "indexCount": 13125,
       "indexed": true,
-      "materialHash": "1ec579f28cf3f8d13c7feca8023db9e6955f04035247706575a1fd15a44aded8",
-      "materialPipelineKey": "blend",
-      "meshName": "LOD0_wreck_liner_bow_Material_Glass_mesh",
-      "nodeId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow-material-glass",
-      "primitiveIndex": 0,
-      "vertexCount": 54
-    },
-    {
-      "bounds": {
-        "max": [
-          -4.687506877343154,
-          19.618260764382992,
-          30.476470947265625
-        ],
-        "min": [
-          -25.77660349710753,
-          -18.01481761863104,
-          -34.05116271972656
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "6e79d18a124cd84f08422f91d97c0ebc51dfe9826d069bc155cfd63a32dfc967",
-      "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow-material-heat.primitive.0",
-      "indexCount": 372,
-      "indexed": true,
-      "materialHash": "8ef9abc48d34d6bb9186e0d006b422803f43550c092801abf010efcdd8a8a5e7",
+      "materialHash": "5a23537c59c742aaab2091f1ea14a82075122af4bf66850981939c9fc4bbe9da",
       "materialPipelineKey": "opaque",
-      "meshName": "LOD0_wreck_liner_bow_Material_Heat_mesh",
-      "nodeId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow-material-heat",
+      "meshName": "LOD0_wreck_liner_bow_Shell",
+      "nodeId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow-pressurehull",
       "primitiveIndex": 0,
-      "vertexCount": 247
+      "vertexCount": 8759
     },
     {
       "bounds": {
         "max": [
-          34.50106490611899,
-          19.713409551947098,
-          34.05366897583008
+          34.5,
+          19.84724803146533,
+          34.05357336071728
         ],
         "min": [
-          -19.937830576895358,
-          -19.849414953558426,
-          -34.05366897583008
+          -34.499996185302734,
+          -19.846649123994627,
+          -34.05357336071728
         ]
       },
       "drawMode": 4,
-      "geometryHash": "14c3d3f3bd5f4d9c687b05f42aa608e5207ec25a521d99a09a3133465953b6c4",
-      "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow-material-hull.primitive.0",
-      "indexCount": 26136,
+      "geometryHash": "95ba7b0b8302f01c35ba858dab8eae59c213793e9edfd5b34689506c37172d8c",
+      "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow-pressurehull.primitive.0",
+      "indexCount": 8865,
       "indexed": true,
-      "materialHash": "29abd05dbb4503573cdf438892c992350f9a4661043bc64832b70ba3a457311a",
+      "materialHash": "5a23537c59c742aaab2091f1ea14a82075122af4bf66850981939c9fc4bbe9da",
       "materialPipelineKey": "opaque",
-      "meshName": "LOD0_wreck_liner_bow_Material_Hull_mesh",
-      "nodeId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow-material-hull",
+      "meshName": "LOD1_wreck_liner_bow_Shell",
+      "nodeId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow-pressurehull",
       "primitiveIndex": 0,
-      "vertexCount": 7624
+      "vertexCount": 5911
     },
     {
       "bounds": {
         "max": [
-          -18.219311367535163,
-          15.973773908858139,
-          25.290355682373047
+          34.5,
+          19.84724803146533,
+          34.05357336071728
         ],
         "min": [
-          -34.50167976710839,
-          -12.255157423262435,
-          -28.770275115966797
+          -34.499996185302734,
+          -19.846649123994627,
+          -34.05357336071728
         ]
       },
       "drawMode": 4,
-      "geometryHash": "31e247dea8ce79e99f87e33c3e0d12009d080d5699485a7133d2fc3bf803ffbb",
-      "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow-material-insulation.primitive.0",
-      "indexCount": 216,
+      "geometryHash": "3805325e0c3be021806813a053b11e34cc73732ada6bff73e3442e63a291e3a3",
+      "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod2-wreck-liner-bow-pressurehull.primitive.0",
+      "indexCount": 4668,
       "indexed": true,
-      "materialHash": "d405a7105bef6f7b733d5dbba53823ce84e3b7a471e4092062c883ca3b104f54",
+      "materialHash": "5a23537c59c742aaab2091f1ea14a82075122af4bf66850981939c9fc4bbe9da",
       "materialPipelineKey": "opaque",
-      "meshName": "LOD0_wreck_liner_bow_Material_Insulation_mesh",
-      "nodeId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow-material-insulation",
+      "meshName": "LOD2_wreck_liner_bow_Shell",
+      "nodeId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod2-wreck-liner-bow-pressurehull",
       "primitiveIndex": 0,
-      "vertexCount": 144
-    },
-    {
-      "bounds": {
-        "max": [
-          -0.21024913565504377,
-          15.69008655525103,
-          33.70277404785156
-        ],
-        "min": [
-          -21.982183253008248,
-          -14.277981948622612,
-          -28.69563102722168
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "21d9fb39456c6037dfd77db49c5d5367972b7136f61875c31b6d592e92da0f5e",
-      "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow-material-structural.primitive.0",
-      "indexCount": 2508,
-      "indexed": true,
-      "materialHash": "124d57494b8cd5aee7fba8233886d53d6e078c6e1c0b8e0d84a05fefaab9792d",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD0_wreck_liner_bow_Material_Structural_mesh",
-      "nodeId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow-material-structural",
-      "primitiveIndex": 0,
-      "vertexCount": 954
-    },
-    {
-      "bounds": {
-        "max": [
-          -17.00252524259584,
-          19.847277051489264,
-          12.176610946655273
-        ],
-        "min": [
-          -19.69484910127623,
-          19.226499193627923,
-          -15.918731689453125
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "ce9439970db45363e7efd652d3a0d97cdfa7cb0c66302081a73cd9f43bb7e7b3",
-      "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow-material-glass.primitive.0",
-      "indexCount": 33,
-      "indexed": true,
-      "materialHash": "1ec579f28cf3f8d13c7feca8023db9e6955f04035247706575a1fd15a44aded8",
-      "materialPipelineKey": "blend",
-      "meshName": "LOD1_wreck_liner_bow_Material_Glass_mesh",
-      "nodeId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow-material-glass",
-      "primitiveIndex": 0,
-      "vertexCount": 23
-    },
-    {
-      "bounds": {
-        "max": [
-          -4.687506877343154,
-          19.618260764382992,
-          30.476470947265625
-        ],
-        "min": [
-          -25.77660349710753,
-          -18.01481761863104,
-          -34.05116271972656
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "5b294075893e828dab3a4fbc4701716e6fdb3b638d5ed1d68b4d7293a7c03aa3",
-      "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow-material-heat.primitive.0",
-      "indexCount": 177,
-      "indexed": true,
-      "materialHash": "8ef9abc48d34d6bb9186e0d006b422803f43550c092801abf010efcdd8a8a5e7",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD1_wreck_liner_bow_Material_Heat_mesh",
-      "nodeId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow-material-heat",
-      "primitiveIndex": 0,
-      "vertexCount": 119
-    },
-    {
-      "bounds": {
-        "max": [
-          34.50106490611899,
-          19.713409551947098,
-          34.05366897583008
-        ],
-        "min": [
-          -19.937830576895358,
-          -19.849414953558426,
-          -34.05366897583008
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "37b73953554481637bafecffbc36787e9014c2645b47875654a9a5f6e487206d",
-      "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow-material-hull.primitive.0",
-      "indexCount": 12954,
-      "indexed": true,
-      "materialHash": "29abd05dbb4503573cdf438892c992350f9a4661043bc64832b70ba3a457311a",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD1_wreck_liner_bow_Material_Hull_mesh",
-      "nodeId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow-material-hull",
-      "primitiveIndex": 0,
-      "vertexCount": 5176
-    },
-    {
-      "bounds": {
-        "max": [
-          -18.219311367535163,
-          15.973773908858139,
-          25.290355682373047
-        ],
-        "min": [
-          -34.50167976710839,
-          -12.255157423262435,
-          -28.770275115966797
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "050ba2763b1a7a635b4fa6a71635bcdfdfd67cabe95d2630aef95473c8209c4d",
-      "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow-material-insulation.primitive.0",
-      "indexCount": 102,
-      "indexed": true,
-      "materialHash": "d405a7105bef6f7b733d5dbba53823ce84e3b7a471e4092062c883ca3b104f54",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD1_wreck_liner_bow_Material_Insulation_mesh",
-      "nodeId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow-material-insulation",
-      "primitiveIndex": 0,
-      "vertexCount": 70
-    },
-    {
-      "bounds": {
-        "max": [
-          -0.21024913565504377,
-          15.69008655525103,
-          33.70277404785156
-        ],
-        "min": [
-          -21.982183253008248,
-          -14.277981948622612,
-          -28.69563102722168
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "fa13c1699198d7fa582191ab7a483263dceefaa38858de0b0b361c5a70060a75",
-      "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow-material-structural.primitive.0",
-      "indexCount": 1200,
-      "indexed": true,
-      "materialHash": "124d57494b8cd5aee7fba8233886d53d6e078c6e1c0b8e0d84a05fefaab9792d",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD1_wreck_liner_bow_Material_Structural_mesh",
-      "nodeId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow-material-structural",
-      "primitiveIndex": 0,
-      "vertexCount": 724
-    },
-    {
-      "bounds": {
-        "max": [
-          -4.687506877343154,
-          19.618260764382992,
-          30.476470947265625
-        ],
-        "min": [
-          -25.77660349710753,
-          -18.01481761863104,
-          -34.05116271972656
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "6878b7d760ddc5d47c6c2dd972d58c75b51475d178d410e97e90a5085dae6e04",
-      "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod2-wreck-liner-bow-material-heat.primitive.0",
-      "indexCount": 72,
-      "indexed": true,
-      "materialHash": "8ef9abc48d34d6bb9186e0d006b422803f43550c092801abf010efcdd8a8a5e7",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD2_wreck_liner_bow_Material_Heat_mesh",
-      "nodeId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod2-wreck-liner-bow-material-heat",
-      "primitiveIndex": 0,
-      "vertexCount": 52
-    },
-    {
-      "bounds": {
-        "max": [
-          34.50106490611899,
-          19.713409551947098,
-          34.05366897583008
-        ],
-        "min": [
-          -19.937830576895358,
-          -19.849414953558426,
-          -34.05366897583008
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "4555f2943775f064a947d73a6c5143c5333c3fda9db21012510e33abca021084",
-      "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod2-wreck-liner-bow-material-hull.primitive.0",
-      "indexCount": 5397,
-      "indexed": true,
-      "materialHash": "29abd05dbb4503573cdf438892c992350f9a4661043bc64832b70ba3a457311a",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD2_wreck_liner_bow_Material_Hull_mesh",
-      "nodeId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod2-wreck-liner-bow-material-hull",
-      "primitiveIndex": 0,
-      "vertexCount": 2871
-    },
-    {
-      "bounds": {
-        "max": [
-          -18.221201736038537,
-          15.973355931627722,
-          25.290355682373047
-        ],
-        "min": [
-          -34.49978939860502,
-          -12.25473944603202,
-          -23.355379104614258
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "f9712f6e2e9f0b372db78b98fe432c7892c9b19c8368a858ecefbaba3d216b71",
-      "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod2-wreck-liner-bow-material-insulation.primitive.0",
-      "indexCount": 42,
-      "indexed": true,
-      "materialHash": "d405a7105bef6f7b733d5dbba53823ce84e3b7a471e4092062c883ca3b104f54",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD2_wreck_liner_bow_Material_Insulation_mesh",
-      "nodeId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod2-wreck-liner-bow-material-insulation",
-      "primitiveIndex": 0,
-      "vertexCount": 30
-    },
-    {
-      "bounds": {
-        "max": [
-          -0.20694131005290295,
-          15.690526652198601,
-          33.94087600708008
-        ],
-        "min": [
-          -21.98549060177323,
-          -14.284846949439812,
-          -28.69563102722168
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "1c6cc95b59d046ad5abe785964cedf2c49c11efa12307757baf34b0e7e1284d3",
-      "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod2-wreck-liner-bow-material-structural.primitive.0",
-      "indexCount": 501,
-      "indexed": true,
-      "materialHash": "124d57494b8cd5aee7fba8233886d53d6e078c6e1c0b8e0d84a05fefaab9792d",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD2_wreck_liner_bow_Material_Structural_mesh",
-      "nodeId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod2-wreck-liner-bow-material-structural",
-      "primitiveIndex": 0,
-      "vertexCount": 333
+      "vertexCount": 3112
     }
   ],
   "hlods": [],
@@ -458,160 +183,38 @@
   "lods": [],
   "materials": [
     {
-      "hash": "124d57494b8cd5aee7fba8233886d53d6e078c6e1c0b8e0d84a05fefaab9792d",
-      "id": "material:124d57494b8cd5aee7fba823",
-      "name": "Material_Structural",
-      "pipelineKey": "opaque:double",
+      "hash": "5a23537c59c742aaab2091f1ea14a82075122af4bf66850981939c9fc4bbe9da",
+      "id": "material:5a23537c59c742aaab2091f1",
+      "name": "Flotsam_13_Orphans",
+      "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "wreck_structural_alloy_basecolor",
+          "name": "Flotsam_Skin",
           "slot": "baseColor",
           "uri": null
         },
         {
+          "colorSpace": "srgb",
+          "name": "Flotsam_Live",
+          "slot": "emissive",
+          "uri": null
+        },
+        {
           "colorSpace": "linear",
-          "name": "wreck_structural_alloy_orm",
+          "name": "Flotsam_Alloy",
           "slot": "metallicRoughness",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "wreck_structural_alloy_normal",
+          "name": "Flotsam_Dent",
           "slot": "normal",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "wreck_structural_alloy_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "1ec579f28cf3f8d13c7feca8023db9e6955f04035247706575a1fd15a44aded8",
-      "id": "material:1ec579f28cf3f8d13c7feca8",
-      "name": "Material_Glass",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "wreck_dead_glass_basecolor",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "wreck_dead_glass_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "wreck_dead_glass_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "wreck_dead_glass_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "29abd05dbb4503573cdf438892c992350f9a4661043bc64832b70ba3a457311a",
-      "id": "material:29abd05dbb4503573cdf4388",
-      "name": "Material_Hull",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "wreck_painted_hull_basecolor",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "wreck_painted_hull_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "wreck_painted_hull_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "wreck_painted_hull_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "8ef9abc48d34d6bb9186e0d006b422803f43550c092801abf010efcdd8a8a5e7",
-      "id": "material:8ef9abc48d34d6bb9186e0d0",
-      "name": "Material_Heat",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "wreck_heat_affected_basecolor",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "wreck_heat_affected_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "wreck_heat_affected_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "wreck_heat_affected_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "d405a7105bef6f7b733d5dbba53823ce84e3b7a471e4092062c883ca3b104f54",
-      "id": "material:d405a7105bef6f7b733d5dbb",
-      "name": "Material_Insulation",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "wreck_rupture_insulation_basecolor",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "wreck_rupture_insulation_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "wreck_rupture_insulation_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "wreck_rupture_insulation_orm",
+          "name": "Flotsam_Alloy",
           "slot": "occlusion",
           "uri": null
         }
@@ -644,9 +247,9 @@
       "nodeName": "LOD0_wreck_liner_bow",
       "nodePath": [
         0,
-        0
+        2
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.wreck-liner-bow-001",
+      "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.wreck-liner-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
       "worldTransform": [
@@ -663,258 +266,58 @@
         1,
         0,
         0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow-pressurehull",
+      "localTransform": [
+        34.49999809265137,
+        0,
+        0,
+        0,
+        0,
+        34.49999809265137,
+        0,
+        0,
+        0,
+        0,
+        34.49999809265137,
+        0,
+        0.0000019073486328125,
         0.0002994537353515625,
         0,
         1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow-material-glass",
-      "localTransform": [
-        14.0476713180542,
-        0,
-        0,
-        0,
-        0,
-        14.0476713180542,
-        0,
-        0,
-        0,
-        0,
-        14.0476713180542,
-        0,
-        -18.348687171936035,
-        19.536588668823242,
-        -1.8710603713989258,
-        1
       ],
-      "materialPipelineKey": "blend",
-      "mergeBoundary": "LOD0_wreck_liner_bow_Material_Glass",
-      "nodeName": "LOD0_wreck_liner_bow_Material_Glass",
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_wreck_liner_bow_PressureHull",
+      "nodeName": "LOD0_wreck_liner_bow_PressureHull",
       "nodePath": [
         0,
-        0,
+        2,
         0
       ],
       "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
       "worldTransform": [
-        14.0476713180542,
+        34.49999809265137,
         0,
         0,
         0,
         0,
-        14.0476713180542,
+        34.49999809265137,
         0,
         0,
         0,
         0,
-        14.0476713180542,
+        34.49999809265137,
         0,
-        -18.348687171936035,
-        19.536888122558594,
-        -1.8710603713989258,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow-material-heat",
-      "localTransform": [
-        32.263816833496094,
+        0.0000019073486328125,
+        0.0002994537353515625,
         0,
-        0,
-        0,
-        0,
-        32.263816833496094,
-        0,
-        0,
-        0,
-        0,
-        32.263816833496094,
-        0,
-        -15.232055187225342,
-        0.801422119140625,
-        -1.7873458862304688,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_wreck_liner_bow_Material_Heat",
-      "nodeName": "LOD0_wreck_liner_bow_Material_Heat",
-      "nodePath": [
-        0,
-        0,
-        1
-      ],
-      "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
-      "worldTransform": [
-        32.263816833496094,
-        0,
-        0,
-        0,
-        0,
-        32.263816833496094,
-        0,
-        0,
-        0,
-        0,
-        32.263816833496094,
-        0,
-        -15.232055187225342,
-        0.8017215728759766,
-        -1.7873458862304688,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow-material-hull",
-      "localTransform": [
-        34.05366897583008,
-        0,
-        0,
-        0,
-        0,
-        34.05366897583008,
-        0,
-        0,
-        0,
-        0,
-        34.05366897583008,
-        0,
-        7.281617164611816,
-        -0.06830215454101562,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_wreck_liner_bow_Material_Hull",
-      "nodeName": "LOD0_wreck_liner_bow_Material_Hull",
-      "nodePath": [
-        0,
-        0,
-        2
-      ],
-      "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
-      "worldTransform": [
-        34.05366897583008,
-        0,
-        0,
-        0,
-        0,
-        34.05366897583008,
-        0,
-        0,
-        0,
-        0,
-        34.05366897583008,
-        0,
-        7.281617164611816,
-        -0.06800270080566406,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow-material-insulation",
-      "localTransform": [
-        27.030315399169922,
-        0,
-        0,
-        0,
-        0,
-        27.030315399169922,
-        0,
-        0,
-        0,
-        0,
-        27.030315399169922,
-        0,
-        -26.360495567321777,
-        1.8590087890625,
-        -1.739959716796875,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_wreck_liner_bow_Material_Insulation",
-      "nodeName": "LOD0_wreck_liner_bow_Material_Insulation",
-      "nodePath": [
-        0,
-        0,
-        3
-      ],
-      "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
-      "worldTransform": [
-        27.030315399169922,
-        0,
-        0,
-        0,
-        0,
-        27.030315399169922,
-        0,
-        0,
-        0,
-        0,
-        27.030315399169922,
-        0,
-        -26.360495567321777,
-        1.8593082427978516,
-        -1.739959716796875,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow-material-structural",
-      "localTransform": [
-        31.19920253753662,
-        0,
-        0,
-        0,
-        0,
-        31.19920253753662,
-        0,
-        0,
-        0,
-        0,
-        31.19920253753662,
-        0,
-        -11.096216194331646,
-        0.7057528495788574,
-        2.5035715103149414,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_wreck_liner_bow_Material_Structural",
-      "nodeName": "LOD0_wreck_liner_bow_Material_Structural",
-      "nodePath": [
-        0,
-        0,
-        4
-      ],
-      "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
-      "worldTransform": [
-        31.19920253753662,
-        0,
-        0,
-        0,
-        0,
-        31.19920253753662,
-        0,
-        0,
-        0,
-        0,
-        31.19920253753662,
-        0,
-        -11.096216194331646,
-        0.706052303314209,
-        2.5035715103149414,
         1
       ]
     },
@@ -943,9 +346,9 @@
       "nodeName": "LOD1_wreck_liner_bow",
       "nodePath": [
         0,
-        1
+        3
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.wreck-liner-bow-001",
+      "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.wreck-liner-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
       "worldTransform": [
@@ -962,258 +365,58 @@
         1,
         0,
         0,
-        0.0002994537353515625,
+        0,
         0,
         1
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow-material-glass",
+      "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow-pressurehull",
       "localTransform": [
-        14.0476713180542,
+        34.49999809265137,
         0,
         0,
         0,
         0,
-        14.0476713180542,
+        34.49999809265137,
         0,
         0,
         0,
         0,
-        14.0476713180542,
+        34.49999809265137,
         0,
-        -18.348687171936035,
-        19.536588668823242,
-        -1.8710603713989258,
+        0.0000019073486328125,
+        0.0002994537353515625,
+        0,
         1
       ],
-      "materialPipelineKey": "blend",
-      "mergeBoundary": "LOD1_wreck_liner_bow_Material_Glass",
-      "nodeName": "LOD1_wreck_liner_bow_Material_Glass",
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD1_wreck_liner_bow_PressureHull",
+      "nodeName": "LOD1_wreck_liner_bow_PressureHull",
       "nodePath": [
         0,
-        1,
+        3,
         0
       ],
       "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
       "worldTransform": [
-        14.0476713180542,
+        34.49999809265137,
         0,
         0,
         0,
         0,
-        14.0476713180542,
+        34.49999809265137,
         0,
         0,
         0,
         0,
-        14.0476713180542,
+        34.49999809265137,
         0,
-        -18.348687171936035,
-        19.536888122558594,
-        -1.8710603713989258,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow-material-heat",
-      "localTransform": [
-        32.263816833496094,
+        0.0000019073486328125,
+        0.0002994537353515625,
         0,
-        0,
-        0,
-        0,
-        32.263816833496094,
-        0,
-        0,
-        0,
-        0,
-        32.263816833496094,
-        0,
-        -15.232055187225342,
-        0.801422119140625,
-        -1.7873458862304688,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_wreck_liner_bow_Material_Heat",
-      "nodeName": "LOD1_wreck_liner_bow_Material_Heat",
-      "nodePath": [
-        0,
-        1,
-        1
-      ],
-      "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
-      "worldTransform": [
-        32.263816833496094,
-        0,
-        0,
-        0,
-        0,
-        32.263816833496094,
-        0,
-        0,
-        0,
-        0,
-        32.263816833496094,
-        0,
-        -15.232055187225342,
-        0.8017215728759766,
-        -1.7873458862304688,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow-material-hull",
-      "localTransform": [
-        34.05366897583008,
-        0,
-        0,
-        0,
-        0,
-        34.05366897583008,
-        0,
-        0,
-        0,
-        0,
-        34.05366897583008,
-        0,
-        7.281617164611816,
-        -0.06830215454101562,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_wreck_liner_bow_Material_Hull",
-      "nodeName": "LOD1_wreck_liner_bow_Material_Hull",
-      "nodePath": [
-        0,
-        1,
-        2
-      ],
-      "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
-      "worldTransform": [
-        34.05366897583008,
-        0,
-        0,
-        0,
-        0,
-        34.05366897583008,
-        0,
-        0,
-        0,
-        0,
-        34.05366897583008,
-        0,
-        7.281617164611816,
-        -0.06800270080566406,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow-material-insulation",
-      "localTransform": [
-        27.030315399169922,
-        0,
-        0,
-        0,
-        0,
-        27.030315399169922,
-        0,
-        0,
-        0,
-        0,
-        27.030315399169922,
-        0,
-        -26.360495567321777,
-        1.8590087890625,
-        -1.739959716796875,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_wreck_liner_bow_Material_Insulation",
-      "nodeName": "LOD1_wreck_liner_bow_Material_Insulation",
-      "nodePath": [
-        0,
-        1,
-        3
-      ],
-      "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
-      "worldTransform": [
-        27.030315399169922,
-        0,
-        0,
-        0,
-        0,
-        27.030315399169922,
-        0,
-        0,
-        0,
-        0,
-        27.030315399169922,
-        0,
-        -26.360495567321777,
-        1.8593082427978516,
-        -1.739959716796875,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow-material-structural",
-      "localTransform": [
-        31.19920253753662,
-        0,
-        0,
-        0,
-        0,
-        31.19920253753662,
-        0,
-        0,
-        0,
-        0,
-        31.19920253753662,
-        0,
-        -11.096216194331646,
-        0.7057528495788574,
-        2.5035715103149414,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_wreck_liner_bow_Material_Structural",
-      "nodeName": "LOD1_wreck_liner_bow_Material_Structural",
-      "nodePath": [
-        0,
-        1,
-        4
-      ],
-      "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
-      "worldTransform": [
-        31.19920253753662,
-        0,
-        0,
-        0,
-        0,
-        31.19920253753662,
-        0,
-        0,
-        0,
-        0,
-        31.19920253753662,
-        0,
-        -11.096216194331646,
-        0.706052303314209,
-        2.5035715103149414,
         1
       ]
     },
@@ -1242,9 +445,9 @@
       "nodeName": "LOD2_wreck_liner_bow",
       "nodePath": [
         0,
-        2
+        4
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.wreck-liner-bow-001",
+      "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.wreck-liner-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
       "worldTransform": [
@@ -1261,208 +464,58 @@
         1,
         0,
         0,
-        0.0002994537353515625,
+        0,
         0,
         1
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod2-wreck-liner-bow-material-heat",
+      "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod2-wreck-liner-bow-pressurehull",
       "localTransform": [
-        32.263816833496094,
+        34.49999809265137,
         0,
         0,
         0,
         0,
-        32.263816833496094,
+        34.49999809265137,
         0,
         0,
         0,
         0,
-        32.263816833496094,
+        34.49999809265137,
         0,
-        -15.232055187225342,
-        0.801422119140625,
-        -1.7873458862304688,
+        0.0000019073486328125,
+        0.0002994537353515625,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD2_wreck_liner_bow_Material_Heat",
-      "nodeName": "LOD2_wreck_liner_bow_Material_Heat",
+      "mergeBoundary": "LOD2_wreck_liner_bow_PressureHull",
+      "nodeName": "LOD2_wreck_liner_bow_PressureHull",
       "nodePath": [
         0,
-        2,
+        4,
         0
       ],
       "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod2-wreck-liner-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
       "worldTransform": [
-        32.263816833496094,
+        34.49999809265137,
         0,
         0,
         0,
         0,
-        32.263816833496094,
+        34.49999809265137,
         0,
         0,
         0,
         0,
-        32.263816833496094,
+        34.49999809265137,
         0,
-        -15.232055187225342,
-        0.8017215728759766,
-        -1.7873458862304688,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod2-wreck-liner-bow-material-hull",
-      "localTransform": [
-        34.05366897583008,
+        0.0000019073486328125,
+        0.0002994537353515625,
         0,
-        0,
-        0,
-        0,
-        34.05366897583008,
-        0,
-        0,
-        0,
-        0,
-        34.05366897583008,
-        0,
-        7.281617164611816,
-        -0.06830215454101562,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD2_wreck_liner_bow_Material_Hull",
-      "nodeName": "LOD2_wreck_liner_bow_Material_Hull",
-      "nodePath": [
-        0,
-        2,
-        1
-      ],
-      "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod2-wreck-liner-bow",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
-      "worldTransform": [
-        34.05366897583008,
-        0,
-        0,
-        0,
-        0,
-        34.05366897583008,
-        0,
-        0,
-        0,
-        0,
-        34.05366897583008,
-        0,
-        7.281617164611816,
-        -0.06800270080566406,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod2-wreck-liner-bow-material-insulation",
-      "localTransform": [
-        24.322867393493652,
-        0,
-        0,
-        0,
-        0,
-        24.322867393493652,
-        0,
-        0,
-        0,
-        0,
-        24.322867393493652,
-        0,
-        -26.360495567321777,
-        1.8590087890625,
-        0.9674882888793945,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD2_wreck_liner_bow_Material_Insulation",
-      "nodeName": "LOD2_wreck_liner_bow_Material_Insulation",
-      "nodePath": [
-        0,
-        2,
-        2
-      ],
-      "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod2-wreck-liner-bow",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
-      "worldTransform": [
-        24.322867393493652,
-        0,
-        0,
-        0,
-        0,
-        24.322867393493652,
-        0,
-        0,
-        0,
-        0,
-        24.322867393493652,
-        0,
-        -26.360495567321777,
-        1.8593082427978516,
-        0.9674882888793945,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod2-wreck-liner-bow-material-structural",
-      "localTransform": [
-        31.31825351715088,
-        0,
-        0,
-        0,
-        0,
-        31.31825351715088,
-        0,
-        0,
-        0,
-        0,
-        31.31825351715088,
-        0,
-        -11.096215955913067,
-        0.702540397644043,
-        2.622622489929199,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD2_wreck_liner_bow_Material_Structural",
-      "nodeName": "LOD2_wreck_liner_bow_Material_Structural",
-      "nodePath": [
-        0,
-        2,
-        3
-      ],
-      "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod2-wreck-liner-bow",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
-      "worldTransform": [
-        31.31825351715088,
-        0,
-        0,
-        0,
-        0,
-        31.31825351715088,
-        0,
-        0,
-        0,
-        0,
-        31.31825351715088,
-        0,
-        -11.096215955913067,
-        0.7028398513793945,
-        2.622622489929199,
         1
       ]
     },
@@ -1482,7 +535,7 @@
         1,
         0,
         -9.911733627319336,
-        17.95679473876953,
+        17.957094192504883,
         -12.983580589294434,
         1
       ],
@@ -1491,9 +544,9 @@
       "nodeName": "SOCKET_BlackBox",
       "nodePath": [
         0,
-        3
+        0
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.wreck-liner-bow-001",
+      "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.wreck-liner-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
       "worldTransform": [
@@ -1531,7 +584,7 @@
         1,
         0,
         15.093189239501953,
-        9.746221542358398,
+        9.74652099609375,
         -1.7873458862304688,
         1
       ],
@@ -1540,9 +593,9 @@
       "nodeName": "SOCKET_Salvage_Bridge",
       "nodePath": [
         0,
-        4
+        1
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.wreck-liner-bow-001",
+      "parentId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.wreck-liner-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
       "worldTransform": [
@@ -1588,54 +641,6 @@
       "mergeBoundary": "wreck_liner_bow",
       "nodeName": "wreck_liner_bow",
       "nodePath": [
-        1
-      ],
-      "parentId": null,
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.wreck-liner-bow-001",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0.0002994537353515625,
-        0,
-        1
-      ],
-      "materialPipelineKey": "root",
-      "mergeBoundary": "wreck_liner_bow.001",
-      "nodeName": "wreck_liner_bow.001",
-      "nodePath": [
         0
       ],
       "parentId": null,
@@ -1655,7 +660,7 @@
         1,
         0,
         0,
-        0.0002994537353515625,
+        0,
         0,
         1
       ]
@@ -1663,83 +668,71 @@
   ],
   "provenance": {
     "semantics": {
-      "sha256": "28b86b8c5f294b9b47f6a8b16ba682b7e6fb1179bafe3e2bbc4cf0dd94099c10"
+      "sha256": "99b9154e355a919e6077dd648d64a1cfcc5219343f0b5f74cf44b7b927d18245"
     },
     "sourceGlb": {
-      "bytes": 1443076,
-      "sha256": "2f8a90468506c1e03a7b59ddb4df68cb3d35b4cf187ef8ca7a151c4967625864",
+      "bytes": 447200,
+      "sha256": "2e486fddd697523418de9c6b395f6a95a41f020e2be0ac713d43c589a16d0f00",
       "uri": "place_aftermath_wreck_liner_bow_authored_down.glb"
     },
     "sourceManifest": {
-      "bytes": 16720,
-      "sha256": "0c7f436a95027bdc42878fb674a599b3ac0beab997b6884a7a4b16f5001fe51c",
+      "bytes": 9287,
+      "sha256": "608d2dfae1ad355f460fa5a985254ae7c2de5c65fa2c022ea3ef4a94e95a6a54",
       "uri": "assets/ships/render-packages/inputs/aftermath-wreck-liner-bow-authored-down.json"
     }
   },
   "render": {
-    "bytes": 481368,
+    "bytes": 197516,
     "resources": [
       {
-        "bytes": 77276,
+        "bytes": 99614,
         "mimeType": "image/ktx2",
-        "sha256": "1da39c6bea02518f8b6a7f4800baede258105b23b8c2eeb787697c69b71c51ec",
-        "uri": "../_shared/images/1da39c6bea02518f8b6a7f4800baede258105b23b8c2eeb787697c69b71c51ec.ktx2"
+        "sha256": "5e200fab560c586a0ef7f80a18814caec26f37bf832f79bc3612d0bb38f3d2cb",
+        "uri": "../_shared/images/5e200fab560c586a0ef7f80a18814caec26f37bf832f79bc3612d0bb38f3d2cb.ktx2"
       },
       {
-        "bytes": 305838,
+        "bytes": 25225,
         "mimeType": "image/ktx2",
-        "sha256": "627cd467749746901a5fd84c83223ab6e4c15cdd90c9f71e88ddb886d942aa01",
-        "uri": "../_shared/images/627cd467749746901a5fd84c83223ab6e4c15cdd90c9f71e88ddb886d942aa01.ktx2"
+        "sha256": "a3cf5d3d4368d7b4d212a6fbc731202235ae15a9e0612d866ff5d60e7693590d",
+        "uri": "../_shared/images/a3cf5d3d4368d7b4d212a6fbc731202235ae15a9e0612d866ff5d60e7693590d.ktx2"
       },
       {
-        "bytes": 85825,
+        "bytes": 126058,
         "mimeType": "image/ktx2",
-        "sha256": "727e9ddd5dc9e32f4082606f9fc4b1039e780bd32866378165343c9af1a24ebd",
-        "uri": "../_shared/images/727e9ddd5dc9e32f4082606f9fc4b1039e780bd32866378165343c9af1a24ebd.ktx2"
+        "sha256": "b9d8ec58e89dde5fe36132c996874e9820dbfd9c1dafd39e6000553f19c21869",
+        "uri": "../_shared/images/b9d8ec58e89dde5fe36132c996874e9820dbfd9c1dafd39e6000553f19c21869.ktx2"
       },
       {
-        "bytes": 78754,
+        "bytes": 1065,
         "mimeType": "image/ktx2",
-        "sha256": "77b99ad5b1f75e466ea5c04392daa668d62ddd795204b4e16547f90b1c02732a",
-        "uri": "../_shared/images/77b99ad5b1f75e466ea5c04392daa668d62ddd795204b4e16547f90b1c02732a.ktx2"
-      },
-      {
-        "bytes": 90444,
-        "mimeType": "image/ktx2",
-        "sha256": "a37aba92fbef08bc84c59edfc3eecf71e80802db17cde635f3fccf88e1b5e681",
-        "uri": "../_shared/images/a37aba92fbef08bc84c59edfc3eecf71e80802db17cde635f3fccf88e1b5e681.ktx2"
-      },
-      {
-        "bytes": 308504,
-        "mimeType": "image/ktx2",
-        "sha256": "b754908b7a80e21d02ccad8584fb89a8bde8b027555af06e1bf01bbf0fb885a8",
-        "uri": "../_shared/images/b754908b7a80e21d02ccad8584fb89a8bde8b027555af06e1bf01bbf0fb885a8.ktx2"
+        "sha256": "e0696f5e101ba58c23f7e5d5fbf4fcb9b267103f148d390b0f836e9a123c6e41",
+        "uri": "../_shared/images/e0696f5e101ba58c23f7e5d5fbf4fcb9b267103f148d390b0f836e9a123c6e41.ktx2"
       }
     ],
-    "sha256": "0a4efe4d7e4e4cd5d67b76c010ca99c718bbbd099464faae4b2cd8b9d722f47c",
+    "sha256": "f9854c686aad215072f75fc956c7fbd7b304fbfaf5058a0065d49464e897bf3c",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
-        -0.00030743049470061123,
-        -0.0010689510345809339,
+        0.0000019073486328125,
+        0.0002994537353515625,
         0
       ],
       "max": [
-        34.50106490611899,
-        19.847277051489264,
-        34.05366897583008
+        34.5,
+        19.84724803146533,
+        34.05357336071728
       ],
       "min": [
-        -34.50167976710839,
-        -19.849414953558426,
-        -34.05366897583008
+        -34.499996185302734,
+        -19.846649123994627,
+        -34.05357336071728
       ],
       "size": [
-        69.00274467322738,
-        39.696692005047694,
-        68.10733795166016
+        68.99999618530273,
+        39.69389715545996,
+        68.10714672143456
       ]
     },
     "hidden": [],
@@ -1765,7 +758,7 @@
           1
         ],
         "name": "SOCKET_BlackBox",
-        "planIndex": 19,
+        "planIndex": 2,
         "tags": {
           "lod": "lod0",
           "socket": true,
@@ -1803,7 +796,7 @@
           1
         ],
         "name": "SOCKET_Salvage_Bridge",
-        "planIndex": 20,
+        "planIndex": 3,
         "tags": {
           "lod": "lod0",
           "socket": true,
@@ -1823,31 +816,13 @@
       }
     ],
     "materialProfileRoles": {
-      "glass": 2,
-      "hull": 3,
-      "mechanical": 6,
-      "rubber": 3
+      "mechanical": 3
     },
     "materialProfiles": [
       {
         "allowTextures": true,
-        "planIndex": 3,
-        "role": "glass"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 4,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
         "planIndex": 5,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 6,
-        "role": "rubber"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -1857,126 +832,32 @@
       {
         "allowTextures": true,
         "planIndex": 9,
-        "role": "glass"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 10,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 11,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 12,
-        "role": "rubber"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 13,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 15,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 16,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 17,
-        "role": "rubber"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 18,
         "role": "mechanical"
       }
     ],
-    "nodeCount": 22,
+    "nodeCount": 10,
     "primitives": [
       {
         "canopy": false,
         "matrix": [
-          14.0476713180542,
+          34.49999809265137,
           0,
           0,
           0,
           0,
-          14.0476713180542,
+          34.49999809265137,
           0,
           0,
           0,
           0,
-          14.0476713180542,
+          34.49999809265137,
           0,
-          -18.348687171936035,
-          19.536888122558594,
-          -1.8710603713989258,
-          1
-        ],
-        "name": "LOD0_wreck_liner_bow_Material_Glass",
-        "planIndex": 3,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          32.263816833496094,
-          0,
-          0,
-          0,
-          0,
-          32.263816833496094,
-          0,
-          0,
-          0,
-          0,
-          32.263816833496094,
-          0,
-          -15.232055187225342,
-          0.8017215728759766,
-          -1.7873458862304688,
-          1
-        ],
-        "name": "LOD0_wreck_liner_bow_Material_Heat",
-        "planIndex": 4,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          34.05366897583008,
-          0,
-          0,
-          0,
-          0,
-          34.05366897583008,
-          0,
-          0,
-          0,
-          0,
-          34.05366897583008,
-          0,
-          7.281617164611816,
-          -0.06800270080566406,
+          0.0000019073486328125,
+          0.0002994537353515625,
           0,
           1
         ],
-        "name": "LOD0_wreck_liner_bow_Material_Hull",
+        "name": "LOD0_wreck_liner_bow_PressureHull",
         "planIndex": 5,
         "tags": {
           "canopy": false,
@@ -1986,295 +867,52 @@
       {
         "canopy": false,
         "matrix": [
-          27.030315399169922,
+          34.49999809265137,
           0,
           0,
           0,
           0,
-          27.030315399169922,
+          34.49999809265137,
           0,
           0,
           0,
           0,
-          27.030315399169922,
+          34.49999809265137,
           0,
-          -26.360495567321777,
-          1.8593082427978516,
-          -1.739959716796875,
+          0.0000019073486328125,
+          0.0002994537353515625,
+          0,
           1
         ],
-        "name": "LOD0_wreck_liner_bow_Material_Insulation",
-        "planIndex": 6,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          31.19920253753662,
-          0,
-          0,
-          0,
-          0,
-          31.19920253753662,
-          0,
-          0,
-          0,
-          0,
-          31.19920253753662,
-          0,
-          -11.096216194331646,
-          0.706052303314209,
-          2.5035715103149414,
-          1
-        ],
-        "name": "LOD0_wreck_liner_bow_Material_Structural",
+        "name": "LOD1_wreck_liner_bow_PressureHull",
         "planIndex": 7,
         "tags": {
           "canopy": false,
-          "lod": "lod0"
+          "lod": "lod1"
         }
       },
       {
         "canopy": false,
         "matrix": [
-          14.0476713180542,
+          34.49999809265137,
           0,
           0,
           0,
           0,
-          14.0476713180542,
+          34.49999809265137,
           0,
           0,
           0,
           0,
-          14.0476713180542,
+          34.49999809265137,
           0,
-          -18.348687171936035,
-          19.536888122558594,
-          -1.8710603713989258,
+          0.0000019073486328125,
+          0.0002994537353515625,
+          0,
           1
         ],
-        "name": "LOD1_wreck_liner_bow_Material_Glass",
+        "name": "LOD2_wreck_liner_bow_PressureHull",
         "planIndex": 9,
-        "tags": {
-          "canopy": false,
-          "lod": "lod1"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          32.263816833496094,
-          0,
-          0,
-          0,
-          0,
-          32.263816833496094,
-          0,
-          0,
-          0,
-          0,
-          32.263816833496094,
-          0,
-          -15.232055187225342,
-          0.8017215728759766,
-          -1.7873458862304688,
-          1
-        ],
-        "name": "LOD1_wreck_liner_bow_Material_Heat",
-        "planIndex": 10,
-        "tags": {
-          "canopy": false,
-          "lod": "lod1"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          34.05366897583008,
-          0,
-          0,
-          0,
-          0,
-          34.05366897583008,
-          0,
-          0,
-          0,
-          0,
-          34.05366897583008,
-          0,
-          7.281617164611816,
-          -0.06800270080566406,
-          0,
-          1
-        ],
-        "name": "LOD1_wreck_liner_bow_Material_Hull",
-        "planIndex": 11,
-        "tags": {
-          "canopy": false,
-          "lod": "lod1"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          27.030315399169922,
-          0,
-          0,
-          0,
-          0,
-          27.030315399169922,
-          0,
-          0,
-          0,
-          0,
-          27.030315399169922,
-          0,
-          -26.360495567321777,
-          1.8593082427978516,
-          -1.739959716796875,
-          1
-        ],
-        "name": "LOD1_wreck_liner_bow_Material_Insulation",
-        "planIndex": 12,
-        "tags": {
-          "canopy": false,
-          "lod": "lod1"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          31.19920253753662,
-          0,
-          0,
-          0,
-          0,
-          31.19920253753662,
-          0,
-          0,
-          0,
-          0,
-          31.19920253753662,
-          0,
-          -11.096216194331646,
-          0.706052303314209,
-          2.5035715103149414,
-          1
-        ],
-        "name": "LOD1_wreck_liner_bow_Material_Structural",
-        "planIndex": 13,
-        "tags": {
-          "canopy": false,
-          "lod": "lod1"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          32.263816833496094,
-          0,
-          0,
-          0,
-          0,
-          32.263816833496094,
-          0,
-          0,
-          0,
-          0,
-          32.263816833496094,
-          0,
-          -15.232055187225342,
-          0.8017215728759766,
-          -1.7873458862304688,
-          1
-        ],
-        "name": "LOD2_wreck_liner_bow_Material_Heat",
-        "planIndex": 15,
-        "tags": {
-          "canopy": false,
-          "lod": "lod2"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          34.05366897583008,
-          0,
-          0,
-          0,
-          0,
-          34.05366897583008,
-          0,
-          0,
-          0,
-          0,
-          34.05366897583008,
-          0,
-          7.281617164611816,
-          -0.06800270080566406,
-          0,
-          1
-        ],
-        "name": "LOD2_wreck_liner_bow_Material_Hull",
-        "planIndex": 16,
-        "tags": {
-          "canopy": false,
-          "lod": "lod2"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          24.322867393493652,
-          0,
-          0,
-          0,
-          0,
-          24.322867393493652,
-          0,
-          0,
-          0,
-          0,
-          24.322867393493652,
-          0,
-          -26.360495567321777,
-          1.8593082427978516,
-          0.9674882888793945,
-          1
-        ],
-        "name": "LOD2_wreck_liner_bow_Material_Insulation",
-        "planIndex": 17,
-        "tags": {
-          "canopy": false,
-          "lod": "lod2"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          31.31825351715088,
-          0,
-          0,
-          0,
-          0,
-          31.31825351715088,
-          0,
-          0,
-          0,
-          0,
-          31.31825351715088,
-          0,
-          -11.096215955913067,
-          0.7028398513793945,
-          2.622622489929199,
-          1
-        ],
-        "name": "LOD2_wreck_liner_bow_Material_Structural",
-        "planIndex": 18,
         "tags": {
           "canopy": false,
           "lod": "lod2"
@@ -2285,45 +923,33 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_wreck_liner_bow_authored_down.glb"
   },
-  "runtimeHash": "4ee64193c786ea3e87ea22adf94aaf279c71fafce0fb4ee29d56a0b18a4ef369",
+  "runtimeHash": "ee0c175ed59d4954c1a8a589ef8b0e2ec2a6c3c9bf31139504453a7b8486d3cf",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
-          34.50106490611899,
-          19.847277051489264,
-          34.05366897583008
+          34.5,
+          19.84724803146533,
+          34.05357336071728
         ],
         "min": [
-          -34.50167976710839,
-          -19.849414953558426,
-          -34.05366897583008
+          -34.499996185302734,
+          -19.846649123994627,
+          -34.05357336071728
         ]
       },
       "id": "sf.render.aftermath-wreck-liner-bow-authored-down.body",
       "nodeIds": [
         "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow",
-        "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow-material-glass",
-        "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow-material-heat",
-        "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow-material-hull",
-        "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow-material-insulation",
-        "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow-material-structural",
+        "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow-pressurehull",
         "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow",
-        "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow-material-glass",
-        "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow-material-heat",
-        "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow-material-hull",
-        "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow-material-insulation",
-        "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow-material-structural",
+        "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow-pressurehull",
         "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod2-wreck-liner-bow",
-        "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod2-wreck-liner-bow-material-heat",
-        "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod2-wreck-liner-bow-material-hull",
-        "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod2-wreck-liner-bow-material-insulation",
-        "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod2-wreck-liner-bow-material-structural",
+        "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod2-wreck-liner-bow-pressurehull",
         "sf.render.aftermath-wreck-liner-bow-authored-down.node.socket-blackbox",
         "sf.render.aftermath-wreck-liner-bow-authored-down.node.socket-salvage-bridge",
-        "sf.render.aftermath-wreck-liner-bow-authored-down.node.wreck-liner-bow",
-        "sf.render.aftermath-wreck-liner-bow-authored-down.node.wreck-liner-bow-001"
+        "sf.render.aftermath-wreck-liner-bow-authored-down.node.wreck-liner-bow"
       ]
     }
   ]
