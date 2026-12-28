@@ -160,6 +160,29 @@ function liveTransportLane(t) {
   };
 }
 
+test('a fresh flight key after a perk reaches the worker after the card closes, even between pictures', t => {
+  const f = liveTransportLane(t);
+  const pump = () => f.lane.runner.prepareWithoutAdvance();
+  f.state.ui.screenStack.push('pilotCards');
+  pump();
+  const first = f.commands()[0];
+  f.state.ui.screenStack.pop();
+  // A UI press and a carried repeat must not wake flight controls.
+  laneDomEvent({ type: 'keydown', code: 'Enter', blocked: true, repeat: false });
+  laneDomEvent({ type: 'keydown', code: 'KeyF', blocked: false, repeat: true });
+  laneDomEvent({ type: 'keydown', code: 'Tab', blocked: false, repeat: false });
+  laneDomEvent({ type: 'keydown', code: 'KeyW', blocked: false, repeat: false });
+  pump();
+  f.worker.publish({
+    commandSequence: first.commandSequence, stateTick: 0, simTime: 0, lifecycleGeneration: 0,
+    clockDiagnostics: { appliedCommandSequence: first.commandSequence, steps: 0 },
+  }, { deliver: f.receive });
+  const wire = f.commands().flatMap(msg => msg.commands);
+  const edges = wire.filter(env => env.t === 'ui' || env.p?.d?.type === 'keydown');
+  assert.deepEqual(edges.map(env => env.t === 'ui' ? env.p.screenStackLen : env.p.d.code),
+    [1, 'Enter', 'KeyF', 0, 'Tab', 'KeyW']);
+});
+
 test('a pad tap between two draws survives a pending worker reply', t => {
   const before = Object.getOwnPropertyDescriptor(navigator, 'getGamepads');
   const buttons = Array.from({ length: 17 }, () => ({ value: 0, pressed: false }));

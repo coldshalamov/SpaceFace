@@ -1926,8 +1926,11 @@ function buildLane({
     }
     // A fresh press can beat the frame that tells the worker a modal closed.
     // Send the close before this edge in the same batch. Never re-arm a carried press.
-    if (type === 'mousedown' && sample.button === 0 && sample.overFlightCanvas && !sample.uiCommand
-      && (lastModalActive || lastScreenStackLen > 0)) sampleLaneUiFold(envelopeRing);
+    if ((lastModalActive || lastScreenStackLen > 0)
+        && ((type === 'mousedown' && sample.button === 0 && sample.overFlightCanvas && !sample.uiCommand)
+          || (type === 'keydown' && !sample.blocked && !sample.repeat))) {
+      sampleLaneUiFold(envelopeRing);
+    }
     const queued = envelopeRing.pushControl(sample);
     if (motion) coalescedPointerEvents++;
     if (motion || sample.repeat
