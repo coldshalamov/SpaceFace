@@ -17,7 +17,7 @@ import { entityIndexLane } from '../core/entityIndexRead.js';
 import { queryStepCraft } from '../core/spatialQuery.js';
 import { activeSwarmSpaceLevel, spaceCapitalLeg } from './swarmSpaceLevelRuntime.js';
 import { spaceLevelRoute } from '../data/swarmSpaceLevels.js';
-import { foundryGatehouseBay, foundryHallRoute } from '../data/foundryHall.js';
+import { foundryGateApproach, foundryGatehouseBay, foundryHallRoute } from '../data/foundryHall.js';
 import { lagrangeOpeningOrbit, lagrangeStarFlee } from './lagrangeCrucible.js';
 import { foundryCapitalSeat, foundryGateHold, foundryParkingLine, foundryPressApproachPoint } from './foundryGate.js';
 import { shapeLevelTransitRequest } from '../ai/levelTransit.js';
@@ -423,7 +423,9 @@ export function createTacticalAISystem({
         return true;
       }
     }
-    return hall ? foundryHallRoute(hall, fromX, fromZ, toX, toZ, out) : false;
+    if (!hall) return false;
+    if (actor && !searching && foundryGateApproach(hall, fromX, fromZ, toX, toZ, out, actor.radius)) return true;
+    return foundryHallRoute(hall, fromX, fromZ, toX, toZ, out);
   }
   // A closed level's fixed piece by id: its axis-aligned footprint (shared scratch, read at once).
   const levelBoxScratch = { x: 0, z: 0, hx: 0, hz: 0 };
@@ -451,7 +453,12 @@ export function createTacticalAISystem({
   function workTool(entity, state, tick) { applySpecialistTools(entity, state, null, tick, ctxRef); }
   function levelLine(entity, pilot, ready, out) {
     const live = ctxRef && ctxRef.state;
-    return live ? foundryParkingLine(live, entity, pilot, ready, out) : false;
+    if (!live) return false;
+    // A pilot tight against the back wall can have no valid parking stands.
+    // Keep the dive in approach until the same route used by steering opens up.
+    return foundryGateApproach(activeFoundryHall(live), entity.pos.x, entity.pos.z,
+      pilot.pos.x, pilot.pos.z, out, entity.radius)
+      || foundryParkingLine(live, entity, pilot, ready, out);
   }
   let brain = null;
   // The run this system last served: that run's state.meta object. resetRunState (newGameBoot.js)

@@ -795,6 +795,49 @@ function routeRoom(lx) {
   return lx < -PX ? -1 : lx > PX ? 1 : 0;
 }
 
+// A pilot can fly into the spent spawn bay. Approach its only opening around the
+// nearer side of the shed. This is steering only: a detour must never count as
+// grounds for the wave director to relocate a straggler.
+export function foundryGateApproach(hall, fromX, fromZ, toX, toZ, out, radius = 10) {
+  const door = hall?.gateDoor;
+  if (!door || !foundryGatehouseBay(hall, toX, toZ)
+      || foundryGatehouseBay(hall, fromX, fromZ)
+      || routeRoom(fromX - hall.at.x) !== 0 || Math.abs(fromZ - hall.at.z) > HZ) return false;
+
+  const g = FOUNDRY_GATEHOUSE;
+  // Door coordinates: positive x is out on the apron, negative x inside the shed.
+  const x = (fromX - door.pos.x) * door.normal.x;
+  const z = fromZ - door.pos.z;
+  const side = z < 0 ? -1 : 1;
+  const pad = Math.max(8, radius + 3);
+  const throat = door.halfWidth - pad;
+  if (!(throat > 0)) return false;
+  const back = -2 * g.hx;
+  const flank = g.hz + pad;
+  let nextX, nextZ;
+  if (x <= back && Math.abs(z) < flank) {
+    nextX = back - pad - 24;
+    nextZ = side * (flank + 24);
+  } else if (x < pad && Math.abs(z) >= door.halfWidth) {
+    nextX = pad + 40;
+    nextZ = side * (flank + 24);
+  } else {
+    // Leave a clean shot alone. Check both edges of the jamb, expanded by
+    // the hull radius, so an oblique approach cannot clip the inside corner.
+    const tx = (toX - door.pos.x) * door.normal.x;
+    const slope = (toZ - fromZ) / (x - tx);
+    const near = z + slope * Math.max(0, x - pad);
+    const far = z + slope * (x - Math.max(tx, -g.wall - pad));
+    if (Math.max(Math.abs(near), Math.abs(far)) <= throat) return false;
+    // Square up outside first, then cross the mouth before turning into a corner.
+    nextX = Math.abs(z) > throat ? pad + 40 : -g.wall - pad;
+    nextZ = 0;
+  }
+  out.x = door.pos.x + door.normal.x * nextX;
+  out.z = door.pos.z + nextZ;
+  return true;
+}
+
 /**
  * PURE. Where a body at world (fromX, fromZ) should steer to reach world (toX, toZ) inside the
  * level: writes a world waypoint into `out` and returns true when the straight line runs into a
