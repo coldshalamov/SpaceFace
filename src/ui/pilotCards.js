@@ -713,7 +713,9 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     current = next;
     kicker.textContent = next.level != null ? `Level ${next.level}` : 'Level up';
     title.textContent = 'Pick one';
-    sub.textContent = !firstSwarmBreak && next.banked > 1 ? `${next.banked} picks waiting` : '';
+    sub.textContent = next.banked <= 1 ? ''
+      : firstSwarmBreak ? `${next.banked - 1} saved for later`
+      : run?.ruleset === 'swarm' ? `${next.banked} picks banked` : `${next.banked} picks waiting`;
     rerollPrice.textContent = next.exhausted ? 'No new cards' : scrapWord(next.price);
     rerollPrice.className = 'pc__price';
     reroll.setAttribute('aria-disabled', next.canReroll ? 'false' : 'true');

@@ -1238,24 +1238,6 @@ export const SWARM_JUICE_CSS = `
 .sf-sj { position:fixed; inset:0; z-index:14; pointer-events:none; overflow:hidden;
   font-family:var(--dp-face-etch, var(--sf-subhead-face)); font-synthesis:none; font-variant-numeric:tabular-nums; }
 .sf-sj[hidden] { display:none; }
-/* Desktop Swarm owns the upper centre for chain and announcer. The existing alert floor
-   and receipt lane remain live in the upper right, clear of that arcade register. The
-   mobile HUD has its own measured placement and must keep control of its lanes. */
-@media (min-width: 1100px) and (min-height: 580px) {
-  html:not([data-sf-mobile-flight="1"]) body.sf-swarm-flight #alerts {
-    position:fixed !important; left:auto !important; right:18px !important; top:102px !important;
-    bottom:auto !important; width:300px !important; transform:none !important; align-items:flex-end;
-  }
-  html:not([data-sf-mobile-flight="1"]) body.sf-swarm-flight #alerts .sf-alert {
-    max-width:100%; white-space:normal; text-align:left;
-  }
-  html:not([data-sf-mobile-flight="1"]) body.sf-swarm-flight #toasts {
-    position:fixed !important; left:auto !important; right:18px !important;
-    /* Measured by the HUD from the live alert stack (hud:receiptGeometryChanged). */
-    top:var(--sf-swarm-receipt-top, 164px) !important; bottom:auto !important;
-    width:300px !important; transform:none !important;
-  }
-}
 /* — ONE high, compact top-centre headline slot (DEMO-SWARM-HUD-2 Item 2) — */
 body.sf-swarm-hud .sf-sj { z-index:16; }
 .sf-sj__col { position:absolute; top:max(calc(28px + var(--sf-safe-inset-top, 0px)), calc(var(--sf-swhud-centre-foot, 0px) + 8px)); left:50%; transform:translateX(-50%);

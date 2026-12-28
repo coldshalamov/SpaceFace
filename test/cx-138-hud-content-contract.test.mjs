@@ -75,6 +75,10 @@ test('CX-138: the centre foot is published on change only, and a live event plat
     layer.update({}, { ...VIEW });
     const centre = layer.dom.centre;
     let foot = 119;
+    const brief = [];
+    layer.dom.notes.style.setProperty = (name, value) => {
+      if (name === '--sf-swhud-centre-foot') brief.push(value);
+    };
     centre.getBoundingClientRect = () => ({ left: 524, top: 28, width: 233, height: 91, bottom: foot });
 
     assert.equal(observers.length, 1, 'the centre must be observed for resize/show/hide');
@@ -84,6 +88,7 @@ test('CX-138: the centre foot is published on change only, and a live event plat
 
     observers[0].callback();
     assert.deepEqual(writes, ['119px'], 'an unchanged rounded foot must not write again');
+    assert.deepEqual(brief, ['119px'], 'the tablet brief gets the same seat once, without relying on inheritance from a sibling');
 
     // A live plate or call freezes the seat: growing the lane must not shove it across the glass.
     layer.update({}, { ...VIEW, subCallActive: true, chainVisible: false });

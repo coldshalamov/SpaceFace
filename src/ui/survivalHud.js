@@ -1011,11 +1011,15 @@ export const survivalHud = {
     if (swarmChainBridge.clearActive || v.xpFlashing) this._pilotQuipUntil = -1;
     v.pilotQuip = inFlight && simTime < this._pilotQuipUntil ? v.look.quip : '';
     const banked = run.pilot && Number.isInteger(run.pilot.banked) ? Math.max(0, run.pilot.banked) : 0;
-    const pickPulsing = banked > 0 && simTime <= this._pickPulseUntil;
+    // The last hand can leave surplus picks in the bank. At Launch there
+    // isn't another card to find, even if the level-up pulse is still live.
+    const savedPicks = banked > 0 && (run.phase === 'refit'
+      || (run.phase === 'draft' && (!run.pilot?.offer || !runHandUp(run))));
+    const pickPulsing = banked > 0 && !savedPicks && simTime <= this._pickPulseUntil;
     v.banked = banked;
     v.pickPulsing = pickPulsing;
     v.pickPulseAt = this._pickPulseAt;
-    v.pickText = formatSwarmPickLabel(banked, pickPulsing, this._pickDelta);
+    v.pickText = formatSwarmPickLabel(banked, pickPulsing, this._pickDelta) + (savedPicks ? ' saved' : '');
 
     // 2. Top-centre Round Plate OR Boss Machine-Plate
     const planForWave = this._planWave === run.wave ? this._plan : null;
@@ -1150,7 +1154,7 @@ export const survivalHud = {
           v.roundUnit = '';
         } else {
           v.roundNum = '';
-          v.roundUnit = run.phase === 'refit' ? 'Bench' : (banked > 0 && runHandUp(run) ? 'Pick a card' : '');
+          v.roundUnit = run.phase === 'refit' ? 'Bench' : (banked > 0 && !savedPicks && runHandUp(run) ? 'Pick a card' : '');
         }
       } else {
         v.roundMode = 'fight';

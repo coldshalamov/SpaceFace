@@ -253,6 +253,25 @@ test('Item 1: top-edge XP bar uses scaleX, LV N left, centre clear, +1 pick puls
     assert.equal(d.picks.hidden, false);
     assert.equal(d.picks.textContent, '2 picks');
     assert.equal(d.picks.dataset.fresh, undefined);
+
+    // Round 2 can bank three picks and deal two. Enter launches the next
+    // round with the last pick saved, even directly after a level-up.
+    state.run.wave = 2;
+    state.run.phase = 'draft';
+    state.run.pilot.banked = 1;
+    state.run.pilot.offer = null;
+    bus.emit('run:levelUp', { level: 6, previousLevel: 5, xp: state.run.xp, banked: 1 });
+    present(state);
+    assert.equal(d.picks.textContent, '1 pick saved');
+    assert.equal(d.picks.dataset.fresh, undefined);
+    state.run.phase = 'refit';
+    state.run.pilot.banked = 2;
+    present(state);
+    assert.equal(d.picks.textContent, '2 picks saved');
+    state.run.phase = 'active';
+    state.simTime += SWARM_PICK_PULSE_S + 0.1;
+    present(state);
+    assert.equal(d.picks.textContent, '2 picks');
   });
 });
 

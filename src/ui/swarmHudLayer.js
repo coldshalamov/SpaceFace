@@ -265,7 +265,7 @@ export function createSwarmHudLayer(onNextShip = null) {
   }
 
   // The Swarm event plate (swarmJuiceHud's column) seats below the top-centre lane, but the lane
-  // grows when the chain chip is live. Publish its measured foot on <html> so the plate's CSS can
+  // grows when the chain chip is live. Publish its measured foot on the plate so its CSS can
   // seat below whatever is actually there. The foot is viewport-space, so a chain chip that wraps
   // pushes the plate rather than being written over. Written only when the rounded value changes,
   // the way hud.js publishes --sf-swarm-receipt-top (hudSeat.js).
@@ -280,6 +280,12 @@ export function createSwarmHudLayer(onNextShip = null) {
     if (el && dom.root && !dom.root.hidden && typeof el.getBoundingClientRect === 'function') {
       const r = el.getBoundingClientRect();
       if (r && r.height > 1) foot = Math.round(r.bottom);
+    }
+    // Each seat has one recipient. The tablet brief is a sibling, so it
+    // cannot inherit the event plate's local property. Write only on resize.
+    if (dom?.notes && dom.notes._swFoot !== foot) {
+      dom.notes._swFoot = foot;
+      dom.notes.style?.setProperty?.('--sf-swhud-centre-foot', `${foot}px`);
     }
     publishSeat('--sf-swhud-centre-foot', `${foot}px`);
   }
@@ -446,7 +452,9 @@ export function createSwarmHudLayer(onNextShip = null) {
     const purse = mk('div', 'sf-swhud__purse', root);
     purse.setAttribute('aria-label', 'Scrap');
     const scrapRow = mk('div', 'sf-swhud__scrap-row', purse);
-    const roomMult = mk('span', 'sf-swhud__room-mult', scrapRow);
+    const receipt = mk('span', 'sf-swhud__receipt', scrapRow);
+    const slot = mk('span', 'sf-swhud__slot', receipt);
+    const roomMult = mk('span', 'sf-swhud__room-mult', receipt);
     roomMult.hidden = true;
     const chipIcon = mk('span', 'sf-swhud__chip-icon', scrapRow);
     chipIcon.setAttribute('aria-hidden', 'true');
@@ -456,7 +464,7 @@ export function createSwarmHudLayer(onNextShip = null) {
     scrapWord.textContent = 'Scrap';
     const scrapNum = mk('span', 'sf-swhud__scrap-num', scrapRow);
     scrapNum.textContent = '0';
-    const award = mk('span', 'sf-swhud__award', scrapRow);
+    const award = mk('span', 'sf-swhud__award', slot);
     award.setAttribute('aria-hidden', 'true');
     award.hidden = true;
 
@@ -477,7 +485,7 @@ export function createSwarmHudLayer(onNextShip = null) {
       centre, round, roundKicker, roundName, roundSep, roundStat, roundNum, roundUnit, quota, quotaFill,
       boss, bossKicker, bossName, bossPips, bossPct, bossBurn, bossFill, bossWindow, bossSegs, bossInst, buildPlate,
       chain, chainMult, chainPay, chainCount, chainLine, chainFill,
-      purse, roomMult, award, scrapNum,
+      purse, receipt, roomMult, award, scrapNum,
     };
     observeCentreFoot(centre);
     return dom;
@@ -671,6 +679,8 @@ export function createSwarmHudLayer(onNextShip = null) {
     // The totals are final the moment they are known; only the notch travels.
     setText(d.scrapNum, view.scrapText);
     const showAward = !!view.awardText;
+    const showRoomMult = !!view.roomMultText;
+    setHidden(d.receipt, !(showAward || showRoomMult));
     setHidden(d.award, !showAward);
     if (showAward) {
       setText(d.award, view.awardText);
@@ -680,7 +690,6 @@ export function createSwarmHudLayer(onNextShip = null) {
       }
       setData(d.award, 'notch', view.reduced ? '' : awardPhase);
     }
-    const showRoomMult = !!view.roomMultText;
     setHidden(d.roomMult, !showRoomMult);
     if (showRoomMult) {
       setText(d.roomMult, view.roomMultText);
@@ -843,6 +852,31 @@ export const SWARM_HUD_LAYER_CSS = `
 html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__ship-stamp { animation:sf-hull-hit 90ms both; }
 @keyframes sf-hull-hit { from { transform:scale(1.14); } 56% { transform:scale(.97); } to { transform:none; } }
 
+/* Desktop Swarm owns the upper centre for chain and announcer. The existing alert floor
+   and receipt lane remain live in the upper right, clear of that arcade register. The
+   mobile HUD has its own measured placement and must keep control of its lanes. */
+@media (min-width: 761px) {
+  /* Reserve the outside of the boss lane from first paint. The live band
+     solver can still have the last round's rectangles on the first hit. */
+  html:not([data-sf-mobile-flight="1"]) body.sf-swarm-flight #alerts {
+    position:fixed !important; left:auto !important; right:calc(18px + var(--sf-safe-inset-x, 0px)) !important;
+    top:calc(102px + var(--sf-safe-inset-top, 0px)) !important; bottom:auto !important;
+    width:min(300px, calc(27.5vw - 26px - var(--sf-safe-inset-x, 0px))) !important;
+    transform:none !important; align-items:flex-end;
+  }
+  html:not([data-sf-mobile-flight="1"]) body.sf-swarm-flight #alerts .sf-alert {
+    max-width:100%; white-space:normal; text-align:left;
+  }
+}
+/* At smaller sizes the receipt solver still needs the room below the radar. */
+@media (min-width: 1100px) and (min-height: 580px) {
+  html:not([data-sf-mobile-flight="1"]) body.sf-swarm-flight #toasts {
+    position:fixed !important; left:auto !important; right:18px !important;
+    /* Measured by the HUD from the live alert stack (hud:receiptGeometryChanged). */
+    top:var(--sf-swarm-receipt-top, 164px) !important; bottom:auto !important;
+    width:300px !important; transform:none !important;
+  }
+}
 /* ── 1. Top edge, full-width molten Foundry XP bar ── */
 .sf-swhud__xp-rail {
   position: fixed;
@@ -1392,6 +1426,12 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__boss-ti
   gap: 7px;
   white-space: nowrap;
 }
+.sf-swhud__receipt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sf-swhud__slot { display: flex; overflow: clip; }
 .sf-swhud__room-mult {
   font-family: var(--dp-face-display, "Archivo", system-ui, sans-serif);
   font-weight: 800;
@@ -1407,13 +1447,10 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__boss-ti
 .sf-swhud__room-mult[data-flash="b"] { animation: sf-swhud-room-b .35s ease-out 1 both; }
 @keyframes sf-swhud-room-a { 0% { transform: scale(1.22); } 100% { transform: scale(1); } }
 @keyframes sf-swhud-room-b { 0% { transform: scale(1.22); } 100% { transform: scale(1); } }
-/* An earned Scrap receipt: a cut tooth that seats beside the purse, then travels into the total.
-   It sits out of the row's flow, so the numeral never shifts. */
+/* The slot swallows the moving tooth at its edge. The multiplier and the
+   right-aligned balance stay clear all the way through the deposit. */
+.sf-swhud__receipt[hidden] { display: none; }
 .sf-swhud__award {
-  position: absolute;
-  right: 100%;
-  top: 50%;
-  margin: -10px 4px 0 0;
   padding: 0 11px 0 7px;
   font-family: var(--dp-face-display, "Archivo", system-ui, sans-serif);
   font-weight: 800;
@@ -1469,9 +1506,47 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__boss-ti
   .sf-swhud__scrap-num { font-size: 25px; }
 }
 
+/* Between the small-window and full-size arrangements there is room for
+   a compact cast, the whole boss name and a stacked Scrap receipt. Leave
+   two clear gutters around the centre even with an inset on both edges. */
+@media (min-width: 761px) and (max-width: 1099px) {
+  :root:not([data-sf-mobile-flight="1"]) .sf-swhud__centre {
+    max-width: 45vw;
+  }
+  :root:not([data-sf-mobile-flight="1"]) .sf-swhud__notes {
+    max-width: calc(27.5vw - 25px - var(--sf-safe-inset-x, 0px));
+  }
+  :root:not([data-sf-mobile-flight="1"]) .sf-swhud__cast-row {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  :root:not([data-sf-mobile-flight="1"]) .sf-swhud__receipt {
+    position: absolute;
+    top: 100%;
+    right: 8px;
+  }
+}
+@media (min-width: 761px) and (max-width: 860px) {
+  :root:not([data-sf-mobile-flight="1"]) .sf-swhud__boss {
+    padding-inline: 9px;
+  }
+  :root:not([data-sf-mobile-flight="1"]) .sf-swhud__boss-id {
+    flex-direction: column;
+    gap: 2px;
+  }
+  :root:not([data-sf-mobile-flight="1"]) .sf-swhud__boss-head { align-items: end; }
+  :root:not([data-sf-mobile-flight="1"]) .sf-swhud__scrap-word { display: none; }
+}
+
 /* ── 9. Phone & narrow viewports (390x844): same hierarchy compressed into two clean top rows ── */
 @media (max-width: 760px) {
   .sf-swhud__xp-rail { height: 5px; }
+  /* At windowed widths, LV, picks and the deposit share the top row. */
+  :root:not([data-sf-mobile="1"]) .sf-swhud__xp-rail {
+    top: calc(36px + var(--sf-safe-inset-top, 0px));
+    left: calc(10px + var(--sf-safe-inset-x, 0px));
+    right: calc(10px + var(--sf-safe-inset-x, 0px));
+  }
   .sf-swhud__xp-flanks {
     top: calc(8px + var(--sf-safe-inset-top, 0px));
     left: calc(10px + var(--sf-safe-inset-x, 0px));
@@ -1520,6 +1595,18 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__boss-ti
   }
 }
 
+/* In compact flight the cash and multiplier share one line below the total.
+   Keep that line within the same seat between the vitals and the menu. */
+:root[data-sf-mobile-flight="1"] .sf-swhud__receipt {
+  position:absolute; top:calc(100% + 4px); right:0;
+}
+@media (max-width: 440px) {
+  .sf-swhud__scrap-row { gap:4px; }
+  .sf-swhud__scrap-word { display:none; }
+  .sf-swhud__receipt { gap:4px; }
+  .sf-swhud__room-mult { font-size:14px; padding:2px 3px; }
+  .sf-swhud__award { padding:0 8px 0 4px; }
+}
 /* ── 9. Touch-flight phone mode (data-sf-mobile-flight="1"): clear of top vitals (14-44px),
    Powers/Pause (14-58px) and mini radar (112px right) ── */
 :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-swhud__xp-rail {
@@ -1556,14 +1643,115 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__boss-ti
   border:0; box-shadow:none; text-shadow:0 1px 4px #000;
   background:radial-gradient(ellipse 52% 80% at center,rgb(3 9 15 / .91) 30%,transparent);
 }
-/* A boss line takes the row the chain stands on; below that is the BOOST key. */
-:root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-swhud__boss:has(.sf-swhud__boss-inst:not([hidden])) ~ .sf-swhud__chain {
-  visibility: hidden;
+/* On portrait phones the boss instruction takes the row above BOOST. */
+@media (orientation: portrait) {
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-swhud__boss:has(.sf-swhud__boss-inst:not([hidden])) ~ .sf-swhud__chain {
+    visibility: hidden;
+  }
 }
 :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-swhud__notes {
   top: calc(176px + var(--sf-safe-top, 0px));
   left: calc(10px + var(--sf-safe-left, 0px));
   max-width: calc(100vw - 142px - var(--sf-safe-left, 0px) - var(--sf-safe-right, 0px));
+}
+/* On tablets the scope owns the upper right. Keep the pick beside LV and let the
+   boss / chain finish before the next note, including a two-line boss instruction. */
+@media (orientation: landscape) {
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-swhud__centre { max-width: 400px; }
+  :root[data-sf-mobile-flight="1"] .sf-swhud__boss { width: 100%; }
+}
+@media (orientation: landscape) and (min-height: 501px) {
+  :root[data-sf-mobile-flight="1"] .sf-swhud__picks { margin-left: 8px; margin-right: auto; }
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-swhud__notes {
+    top: max(calc(198px + var(--sf-safe-top, 0px)), calc(var(--sf-swhud-centre-foot, 0px) + 8px));
+    max-width: min(340px, 40vw);
+  }
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body.sf-swarm-hud #alerts .sf-alert--floor.sf-alert--danger {
+    position: fixed;
+    top: calc(8px + var(--sf-safe-top, 0px));
+    left: calc(220px + var(--sf-safe-left, 0px));
+    right: calc(290px + var(--sf-safe-right, 0px));
+    width: fit-content;
+    margin-inline: auto;
+    text-align: center;
+  }
+}
+/* The fallback round brief sits between LV / picks and the mirrored power keys. */
+@media (orientation: landscape) and (max-height: 500px) {
+  /* BOOST starts at 48vh. Keep the timer across from the boss below the power keys. */
+  :root[data-sf-mobile-flight="1"] .sf-swhud__chain {
+    position: fixed;
+    top: calc(110px + var(--sf-safe-top, 0px));
+    right: calc(10px + var(--sf-safe-right, 0px));
+    max-width: 156px;
+  }
+  :root[data-sf-mobile-flight="1"] .sf-swhud__chain-row { flex-wrap: wrap; gap: 2px 6px; }
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-swhud__centre {
+    max-width: min(370px, calc(100vw - 190px - var(--sf-safe-left, 0px) - var(--sf-safe-right, 0px)));
+  }
+  :root[data-sf-mobile-flight="1"] .sf-swhud__boss { padding: 4px 9px 5px; gap: 3px; }
+  :root[data-sf-mobile-flight="1"] .sf-swhud__boss-head { gap: 6px; }
+  :root[data-sf-mobile-flight="1"] .sf-swhud__boss-kicker { letter-spacing: .03em; }
+  :root[data-sf-mobile-flight="1"] .sf-swhud__boss-bar { height: 9px; }
+  :root[data-sf-mobile-flight="1"] .sf-swhud__cast {
+    --cast-tools: 168px;
+    position: fixed;
+    top: calc(57px + var(--sf-safe-top, 0px));
+    left: calc(190px + var(--sf-safe-left, 0px));
+    right: calc(var(--cast-tools) + var(--sf-safe-right, 0px));
+    max-width: 410px;
+    padding: 3px 8px;
+    gap: 1px;
+    container-type: inline-size;
+    background: linear-gradient(90deg, rgb(5 12 20 / .94), rgb(5 12 20 / .78));
+  }
+  :root[data-sf-mobile-flight="1"]:has(.mf-arc > :nth-child(4 of .mf-power:not([hidden]))) .sf-swhud__cast {
+    --cast-tools: 310px;
+  }
+  :root[data-sf-mobile-flight="1"][data-sf-mobile-lefty="1"] .sf-swhud__cast {
+    left: calc(var(--cast-tools) + var(--sf-safe-left, 0px));
+    right: calc(190px + var(--sf-safe-right, 0px));
+    margin-left: auto;
+  }
+  :root[data-sf-mobile-flight="1"] :is(.sf-swhud__cast-line, .sf-swhud__cast-answer:not([hidden])) {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+    overflow: hidden;
+  }
+  /* In a narrow gap spend both lines on the counter. The scope retains the job icons. */
+  @container (max-width: 360px) {
+    :root[data-sf-mobile-flight="1"] .sf-swhud__cast:has(.sf-swhud__cast-answer:not([hidden])) .sf-swhud__cast-row,
+    :root[data-sf-mobile-flight="1"] .sf-swhud__cast-glyphs { display: none; }
+    :root[data-sf-mobile-flight="1"] :is(.sf-swhud__cast-line, .sf-swhud__cast-answer:not([hidden])) {
+      -webkit-line-clamp: 2;
+    }
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  /* Fit between vitals and the bank. The wider desktop typescale for Scrap
+     starts at 761px, including phones turned sideways. */
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body.sf-swarm-hud #alerts .sf-alert--floor.sf-alert--danger {
+    --bank-gutter: 308px;
+    left: calc(194px + var(--sf-safe-left, 0px)) !important;
+    right: calc(var(--bank-gutter) + var(--sf-safe-right, 0px)) !important;
+    width: auto !important;
+    justify-content: center;
+  }
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"][data-sf-mobile-lefty="1"] body.sf-swarm-hud #alerts .sf-alert--floor.sf-alert--danger {
+    left: calc(var(--bank-gutter) + var(--sf-safe-left, 0px)) !important;
+    right: calc(194px + var(--sf-safe-right, 0px)) !important;
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 760px) {
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body.sf-swarm-hud #alerts .sf-alert--floor.sf-alert--danger {
+    --bank-gutter: 280px;
+    padding: 4px;
+    gap: 4px;
+    font-size: 12px;
+    line-height: 1.25;
+    letter-spacing: .03em;
+  }
 }
 :root[data-sf-mobile="1"][data-sf-mobile-flight="1"][data-sf-mobile-wheel="1"] .sf-swhud,
 :root[data-sf-mobile="1"][data-sf-mobile-flight="1"][data-sf-radar-expanded="1"] .sf-swhud {
