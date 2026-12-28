@@ -6,6 +6,7 @@
  * the curve, so stopping draws the tail inward without moving surviving points.
  */
 import * as THREE from 'three';
+import { createFissureMap } from './pilotFissure.js';
 // E5 — the jet/history appearance boundary. The engine-jet lane owns driveEnvelope.js and landed
 // resolveJetHandoff in 145aaf929; the recorder reads it and never writes it.
 import { HANDOFF_TERMS, resolveJetHandoff } from './driveEnvelope.js';
@@ -196,6 +197,8 @@ const TRAIL_VERT = /* glsl */`
   // handed over; zero disables the whole seam and the recorder draws its own mouth.
   uniform float uSeamAge;
   uniform float uSeamHalfWidth;
+  uniform float uSeamFoldCount;
+  uniform float uSeamPhase;
 
   varying float vAge;
   varying float vLife;
@@ -203,6 +206,7 @@ const TRAIL_VERT = /* glsl */`
   varying float vDrive;
   varying float vBoost;
   varying float vDash;
+  varying vec2 vFault;
   varying float vStaticTexture;
   varying float vCore;
   varying float vSeam;
@@ -342,7 +346,9 @@ const TRAIL_VERT = /* glsl */`
     // offset below is still a function of immutable per-sheet seed, never of age or time.
     float isCore = 1.0 - step(1.5, aStrand);
     float braid = floor(aStrand / 2.0);
-    float flowCoordinate = dot(p, vec3(0.073, 0.019, 0.051));
+    // Keep the pigment on its original piece of exhaust, including
+    // when the simulation rebases the world. Only the hot jet scrolls.
+    float flowCoordinate = dot(p, vec3(0.061, 0.033, 0.047)) + uPatternPhase.y;
 
     // BIRTH WIDTH. The size uniforms describe the bell at FULL drive; every sample then carries the
     // drive it was recorded with, and the shipped throat shape is base * (0.72 + drive * 0.28).
@@ -360,7 +366,7 @@ const TRAIL_VERT = /* glsl */`
     radius = mix(radius, uRadiusHead * 0.16, isCore);
     radius *= birthScale;
     float theta = braid * 1.5707963 + flowCoordinate
-      + sin(flowCoordinate * 0.53 + braid * 1.7) * 0.65
+      + sin(dot(p, vec3(0.037, 0.021, 0.053)) + uPatternPhase.x + braid * 1.7) * 0.65
       + mod(aStrand, 2.0) * 0.26;
 
     float halfWidth = mix(uWidthHead, uWidthTail, 0.18 + staticTexture * 0.66) * 0.5;
@@ -376,6 +382,12 @@ const TRAIL_VERT = /* glsl */`
     float seam = uSeamAge > 0.0 ? 1.0 - smoothstep(0.0, uSeamAge, age) : 0.0;
     float nominalOuter = (uRadiusHead * 0.92 + uWidthHead * 0.5) * birthScale;
     float seamScale = clamp(uSeamHalfWidth / max(nominalOuter, 0.05), 0.35, 3.0);
+    // Finer striations out on the lip. The last few inches share
+    // the jet's fold registration only while new gas is issued.
+    float laid = uNow - age * uTrailSeconds;
+    float curl = sin(6.2831853 * (uSeamPhase + aStrand / uSeamFoldCount));
+    vFault = vec2(laid * (4.0 + braid * .61) + aStrand * .172 + .17 * worldSeed,
+      .5 + .45 * aSide + .20 * (staticTexture - .5) + .085 * seam * curl);
     float seamK = mix(1.0, seamScale, seam);
     radius *= seamK;
     halfWidth *= seamK;
@@ -415,7 +427,10 @@ const TRAIL_VERT = /* glsl */`
     vec3 fromBell = p - uBell.xyz;
     float overHull = -dot(fromBell, uBellAft);
     float beside = length(fromBell + uBellAft * overHull);
-    coverage *= 1.0 - uBell.w * smoothstep(-0.25, 1.5, overHull) * (1.0 - smoothstep(26.0, 38.0, overHull))
+    // A hard impact can turn the bell across the previous burn.
+    // Close the rim under the wings instead of sprouting a second jet.
+    float wing = overHull + min(4.5, beside * 0.29);
+    coverage *= 1.0 - uBell.w * smoothstep(-0.67, 1.55, wing) * (1.0 - smoothstep(26.0, 38.0, overHull))
       * (1.0 - smoothstep(24.0, 34.0, beside));
     float edgeCoverage = segmentEdge * runout * coverage;
     radius *= edgeCoverage;
@@ -441,7 +456,7 @@ const TRAIL_VERT = /* glsl */`
 
     vec3 center = p + ref * (cos(theta) * radius) + up * (sin(theta) * radius);
 
-    float twist = theta + 0.8 + sin(flowCoordinate * 0.7 + braid) * 1.1;
+    float twist = theta + 0.8 + sin(flowCoordinate + braid) * 1.1;
     // Bank the core filaments together, a quarter turn apart. From a low
     // chase camera, two near-horizontal sheets both vanish edge-on as the
     // ship yaws. A crossed pair keeps one projected width >= 1/sqrt(2).
@@ -490,10 +505,9 @@ const TRAIL_FRAG = /* glsl */`
 
   // E5 seam: the jet's terminal colour, its hand-over energy as a multiple of its own full-drive
   // reference, and the structural motif it is handing across (fold count and registration).
+  uniform sampler2D uFissures;
   uniform vec3  uSeamColor;
   uniform float uSeamEnergy;
-  uniform float uSeamFoldCount;
-  uniform float uSeamPhase;
 
   varying float vAge;
   varying float vLife;
@@ -501,6 +515,7 @@ const TRAIL_FRAG = /* glsl */`
   varying float vDrive;
   varying float vBoost;
   varying float vDash;
+  varying vec2 vFault;
   varying float vStaticTexture;
   varying float vCore;
   varying float vSeam;
@@ -515,56 +530,41 @@ const TRAIL_FRAG = /* glsl */`
     float facing = abs(dot(N, V));
     float graze = min(uGrazeGain, 1.0 / max(facing, uGrazeFloor));
     float spec = smoothstep(1.4, 4.8, graze);
-
-    // Cross-section folds. Across the seam the recorder adopts the jet's own motif — its fold count
-    // and its registration — so the structure crossing the join is one pattern rather than two that
-    // happen to meet. This is a surface highlight: it reads the handoff's phase, it never moves a
-    // recorded position, and the phase itself only advances when a new fact is written.
-    float fold = 0.5 + 0.5 * cos(vSide * 4.3 + vStaticTexture * 2.0);
-    float seamFold = 0.5 + 0.5 * cos(vSide * uSeamFoldCount * 0.5 + uSeamPhase * 6.2831853);
-    fold = mix(fold, seamFold, vSeam * 0.8);
-    float across = (1.0 - smoothstep(0.68, 1.0, abs(vSide))) * (0.48 + 0.95 * fold * fold);
-
-    // Hold the fine afterimage, then lose it quickly at the advancing tail.
+    // A thin luminous cleft runs down each core. The old broad white
+    // centre saturated exactly the region where two wakes crossed.
+    vec3 field = texture2D(uFissures, vFault).rgb;
+    float side = abs(vSide);
+    float line = abs(vSide + .18 * (vStaticTexture - .50));
+    float footprint = .25 / max(.25, fwidth(vSide));
+    float hair = footprint * (1.0 - smoothstep(.016, .19, line * footprint));
+    float lip = footprint * (1.0 - smoothstep(0., .14, abs(side - .63) * footprint));
+    float cut = field.g + lip * .29 + vCore * .68 * hair;
+    float run = 1.0 - smoothstep(.52, 1.0, side);
     float life = mix(1.0 - vAge, 1.0 - smoothstep(0.68, 1.0, vAge), vCore * smoothstep(0.0, 0.12, vDrive));
-    float filament = 0.72 + vStaticTexture * 0.48;
-    float birthEnergy = 0.55 + vDrive * 0.45 + vBoost * 0.18 + vDash * 0.34;
-    float coast = mix(0.24, 1.0, smoothstep(0.0, 0.12, vDrive));
-    float density = across * life * filament * birthEnergy * (1.0 + vCore * 1.8) * vRunout * coast;
-
-    float alpha = clamp(uOpacity * 2.0 * density * (0.6 + spec * 1.1), 0.0, 1.0);
+    float coast = mix(0.28, 1.0, smoothstep(0.0, 0.12, vDrive));
+    float density = run * life * vRunout * coast * (.5 + .5 * vDrive + .13 * vDash);
+    float alpha = clamp(uOpacity * 2.85 * density * (.66 + .44 * spec + vCore * .52), 0.0, 1.0);
     if (alpha < 0.0015) discard;
 
-    // A boost can cross the entire visible span in under 0.1 s. Age alone
-    // kept every sheet white out to the cut. Fit the same cooling ramp to
-    // the visible cord, then let age take over when the bell stops writing.
-    float cooling = max(vAge, vLife * 0.62);
-    float heat = exp(-cooling * 3.4) * birthEnergy;
-    float sear = exp(-cooling * mix(9.0, 4.5, vCore)) * birthEnergy;
-    // ONE HEAD, NOT TWO (E5). The recorder's own sear peaks at age zero — right where the live jet
-    // is already burning its head. Two independently bright heads read as a join. Standing the
-    // recorder's sear down across the overlap leaves the jet as the single bright mouth, and the
-    // history opens out of it instead of starting again.
-    sear *= 1.0 - vSeam * 0.85;
-    vec3 col = mix(uEdgeColor, uMidColor, smoothstep(0.08, 0.62, heat));
-    col = mix(col, uCoreColor, smoothstep(0.55, 1.0, sear) * 0.45);
-    // Keep white heat down the middle at the throat, then reveal the
-    // cyan and violet of the cooling gas before the line fades away.
-    float heart = vCore * (1.0 - vSide * vSide);
-    col = mix(col, uCoreColor, heart * smoothstep(0.4, 0.88, sear) * 0.5);
-    col = mix(col, uMidColor, smoothstep(0.055, 0.22, cooling) * 0.72);
-    col = mix(col, uEdgeColor, smoothstep(0.25, 0.64, cooling));
-    // Colour progression is commensurable across the two shaders, so it is matched outright.
-    col = mix(col, uSeamColor, vSeam * 0.85);
+    float cooling = max(vAge, vLife * .62);
+    float heat = exp(-cooling * 3.4);
+    float warm = smoothstep(.07, .67, uMidColor.r - uMidColor.b);
+    vec3 prism = mix(vec3(.29,.018,.92),vec3(.95,.026,.008),warm);
+    vec3 blue = mix(uEdgeColor, prism, .25 + .55 * vStaticTexture);
+    vec3 glass = mix(blue, uMidColor, min(1., .04 + .62 * field.r + .12 * heat));
+    glass *= .74 + .44 * vStaticTexture;
+    float ridge = (.26 + 1.22 * field.r) * cut;
+    // The live jet owns the first white thrust. The recorded seam
+    // picks up the remaining light as the gas separates from the bell.
+    float sear = heat * (.15 + vBoost * .65 + vDash * .54);
+    sear *= 1.0 - vSeam;
+    vec3 crest = mix(uMidColor, uCoreColor, .16 * heat + .22 * hair * vCore * (1.0 - vSeam));
+    vec3 col = glass * (.22 + .90 * field.r + .16 * spec) + crest * (ridge * 1.14 + .19 * lip);
+    col += uCoreColor * field.b * sear;
+    col = mix(col, uSeamColor * (.28 + .58 * field.r + cut), .48 * vSeam);
 
-    float rad = uRadiance * life
-      * (0.9 + heat * 0.85 + sear * 1.15 + spec * 1.25 + vStaticTexture * 0.18 + vCore * 1.6);
-    // Radiance is NOT commensurable across the two shaders (different alpha, sheet count and
-    // overdraw), so the jet's absolute value is never imported — only how hard it is handing over,
-    // as a multiple of its own full-drive reference. Boost and dash therefore brighten the join
-    // exactly as far as they brighten the jet, and the wake beyond the overlap is untouched.
+    float rad = uRadiance * life * (.60 + heat * .35 + vBoost * .20 + vCore * .74);
     rad *= mix(1.0, uSeamEnergy * 0.32, vSeam);
-    // Divide back out the widening the vertex stage applied to hold a stable screen footprint.
     rad *= vWidthGain;
     gl_FragColor = vec4(col * rad, alpha);
   }
@@ -632,8 +632,9 @@ export function createContrailMaterial(T, opts = {}) {
   const midCol = opts.midColor || [0.045, 0.78, 1.0];
   const edgeCol = opts.edgeColor || [0.34, 0.12, 0.95];
 
-  return new T.ShaderMaterial({
+  const material = new T.ShaderMaterial({
     uniforms: {
+      uFissures: { value: opts.fissures || createFissureMap(T) },
       uSampleCount: { value: SAMPLE_COUNT },
       uStrandCount: { value: SHEET_COUNT },
       uLive: { value: 0 },
@@ -685,6 +686,13 @@ export function createContrailMaterial(T, opts = {}) {
     forceSinglePass: true,
     toneMapped: false,
   });
+  // Live nozzles borrow the hot jet's atlas. A standalone history in
+  // the effects lab owns only the atlas it created for itself.
+  if (!opts.fissures) {
+    const atlas = material.uniforms.uFissures.value;
+    material.addEventListener('dispose', () => atlas.dispose());
+  }
+  return material;
 }
 
 /**
@@ -1340,7 +1348,7 @@ export class ContrailTrail {
   /** Raw owner seam for context-loss cleanup; the history buffer is not safe to infer from mesh
    * traversal after a material replacement, so publish them explicitly. */
   contextLossResources() {
-    return [this.mesh, this.geometry, this.material, this._history];
+    return [this.mesh, this.geometry, this.material, this._history, this.material.uniforms.uFissures.value];
   }
 
   dispose() {

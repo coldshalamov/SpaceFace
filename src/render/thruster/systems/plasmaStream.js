@@ -258,7 +258,7 @@ export class PlasmaStreamSystem {
     // world units at cruise — so it read as a tail welded to the hull and dragged around.
     const rib = this.recipe.ribbon || {};
     this._filamentScale = rib.filamentScale ?? 1;
-    this._ribbons = new PlasmaRibbonPlume(this.THREE, { ...rib, maxNozzles: THROAT_COUNT });
+    this._ribbons = new PlasmaRibbonPlume(this.THREE, { ...rib, maxNozzles: THROAT_COUNT, pilot: true });
     this._fittedDrive = null;
     this._driveFittings = null;
     this._motor = null;
@@ -303,7 +303,10 @@ export class PlasmaStreamSystem {
       ? this.recipe.ribbon.clump : 0;
 
     for (let i = 0; i < THROAT_COUNT; i++) {
-      this._trails.push(new ContrailTrail(this.THREE, { filamentScale: this._filamentScale }));
+      this._trails.push(new ContrailTrail(this.THREE, {
+        filamentScale: this._filamentScale,
+        fissures: this._ribbons.material.uniforms.uFissures.value,
+      }));
       this._trailNozzles.push({ x: 0, y: 0, z: 0, aftX: -1, aftY: 0, aftZ: 0 });
     }
     this._forge = new DriveForge(this.THREE, { count: this._trails.length });

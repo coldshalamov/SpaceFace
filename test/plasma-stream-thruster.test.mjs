@@ -48,6 +48,29 @@ function close(a, b, eps = 1e-4) {
   return Math.abs(a - b) <= eps;
 }
 
+test('the live plasma and all four wakes share one recoverable fissure atlas, private to the pilot', () => {
+  const stream = new PlasmaStreamSystem(THREE);
+  const atlas = stream._ribbons.material.uniforms.uFissures.value;
+  assert.ok(atlas.isDataTexture && atlas.generateMipmaps);
+  assert.equal(atlas.minFilter, THREE.LinearMipmapLinearFilter);
+  assert.equal(atlas.wrapS, THREE.RepeatWrapping);
+  assert.equal(atlas.image.data.byteLength, 384 * 96 * 4);
+  assert.equal(stream._trails.length, 4);
+  for (const trail of stream._trails) assert.equal(trail.material.uniforms.uFissures.value.id, atlas.id);
+  assert.equal(stream.contextLossResources().filter(resource => resource === atlas).length, 1);
+  let disposed = 0;
+  atlas.addEventListener('dispose', () => disposed++);
+  stream.reset();
+  assert.equal(disposed, 0);
+  stream.dispose();
+  assert.equal(disposed, 1, 'each wake only borrows the texture');
+
+  const other = new PlasmaRibbonPlume(THREE);
+  assert.equal(other.material.uniforms.uFissures, undefined);
+  assert.doesNotMatch(other.material.fragmentShader, /uFissures/);
+  other.dispose();
+});
+
 test('opening warmup leaves no floating exhaust collar beside the parked bell', t => {
   const stream = new PlasmaStreamSystem(THREE);
   stream.attach(new THREE.Scene());

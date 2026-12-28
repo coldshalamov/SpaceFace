@@ -45,6 +45,7 @@
  * pose update regardless of ribbon count.
  */
 import * as THREE from 'three';
+import { createFissureMap, FISSURE_VERT, FISSURE_FRAG } from './pilotFissure.js';
 
 /** Streamer sheets in the jet. Each has its own flow rate, phase and breakup behaviour. */
 export const RIBBON_COUNT = 12;
@@ -111,7 +112,7 @@ const NOISE_GLSL = /* glsl */`
  * Vertex stage. Places every sheet vertex in world space from the nozzle pose, and hands the fragment
  * stage the sheet normal the grazing term needs.
  */
-const RIBBON_VERT = /* glsl */`
+const JET_FRAME = /* glsl */`
   precision highp float;
 
   attribute float aStation;
@@ -132,6 +133,12 @@ const RIBBON_VERT = /* glsl */`
   uniform float uThroatRadius;
   #ifdef USE_INSTANCING
     uniform vec4 uSeatScale;
+    float seatScale() {
+      // Each submitted bell has its own fitted aperture. Keep even
+      // drivers which lower dynamic vector indexing off the slow path.
+      return gl_InstanceID < 2 ? (gl_InstanceID == 0 ? uSeatScale.x : uSeatScale.y)
+        : (gl_InstanceID == 2 ? uSeatScale.z : uSeatScale.w);
+    }
   #endif
   uniform float uSpread;        // radial billow over the jet's length
   uniform float uCoherence;     // fraction of the length that stays an unbroken column
@@ -174,25 +181,22 @@ const RIBBON_VERT = /* glsl */`
 
   ${NOISE_GLSL}
 
-  // The moving spine fits in the WebGL2 vertex uniform budget. Read the
-  // original Float32 positions directly and interpolate at the same stations.
-  vec3 lagCenter(float station) {
-    float s = clamp(station, 0.0, uCenterCount - 1.0);
-    float i0 = floor(s);
-    float i1 = min(i0 + 1.0, uCenterCount - 1.0);
-    // Only the two addresses are packed. Subtracting a packed address from
-    // a local station extrapolates the second jet a whole plume ahead.
-    float along = s - i0;
+  // These three interpolants share four stations. The fraction belongs
+  // to one bell, only the final indices move into its packed range.
+  vec3 lagCenter(float station, out vec3 direction) {
+    int last = int(uCenterCount) - 1;
+    int first = 0;
     #ifdef USE_INSTANCING
-      // A packed player spine is already in world space for each bell.
-      if (uUseLag > 1.5) {
-        float first = float(gl_InstanceID) * uCenterCount;
-        i0 += first;
-        i1 += first;
-      }
+      if (uUseLag > 1.5) first = gl_InstanceID * int(uCenterCount);
     #endif
-    vec3 a = uCenters[int(i0)].xyz;
-    vec3 b = uCenters[int(i1)].xyz;
+    float s = clamp(station, 0.0, float(last));
+    int i = int(s);
+    float along = s - float(i);
+    vec3 prev = uCenters[first + max(i - 1, 0)].xyz;
+    vec3 a = uCenters[first + i].xyz;
+    vec3 b = uCenters[first + min(i + 1, last)].xyz;
+    vec3 next = uCenters[first + min(i + 2, last)].xyz;
+    direction = mix(b, next, along) - mix(prev, a, along);
     return mix(a, b, along);
   }
 
@@ -221,10 +225,9 @@ const RIBBON_VERT = /* glsl */`
     vec3 base;
     if (uUseLag > 0.5) {
       float stationF = s * (uCenterCount - 1.0);
-      vec3 spine = lagCenter(stationF);
-      vec3 spinePrev = lagCenter(max(stationF - 1.0, 0.0));
-      vec3 spineNext = lagCenter(min(stationF + 1.0, uCenterCount - 1.0));
-      vec3 tanLag = normalize(spineNext - spinePrev + vec3(1e-5, 1e-5, 1e-5));
+      vec3 delta;
+      vec3 spine = lagCenter(stationF, delta);
+      vec3 tanLag = normalize(delta + vec3(1e-5));
       // The radial fan stands perpendicular to the LOCAL flow, so a bent jet's cross-sections
       // stay round instead of shearing against the chord.
       sideAxis = normalize(cross(tanLag, vec3(0.0, 1.0, 0.0)) + vec3(1e-5, 0.0, 0.0));
@@ -238,55 +241,9 @@ const RIBBON_VERT = /* glsl */`
     }
     return base;
   }
+`;
 
-  // During a burn six of the twelve folded sheets become the outer layer
-  // of the plume. This path uses one spine sample frame per vertex instead
-  // of deforming three points and evaluating three octaves at each.
-  void pressureSheet(float life) {
-    float pair = floor(aRibbon * 0.5);
-    float hand = mod(aRibbon, 2.0) * 2.0 - 1.0;
-    float kick = uPressure.x;
-    float s = life * (1.0 - 0.112 * pair);
-    vec3 sideAxis, upAxis;
-    vec3 center = jetFrame(s, sideAxis, upAxis);
-    float mouth = uThroatRadius;
-    #ifdef USE_INSTANCING
-      mouth *= uSeatScale[gl_InstanceID];
-    #endif
-    // The near wave is pinned to the nozzle. The hot knots run down the
-    // outside of the burn, breaking up as they cool. Pair two is the inner
-    // compression train. Paired sides meet in a point at each pinch.
-    float clock = uTime * (1.42 + 0.21 * pair);
-    float phase = life * uPressure.w;
-    float flow = cos(6.283185 * (phase - clock + pair * 0.21));
-    float cells = abs(sin(3.141593 * phase));
-    float edge = sin(3.141593 * (0.63 * life + 0.37 * sqrt(life)));
-    float shear = pair > 1.5 ? 0.58 * cells : (1.0 - pair * 0.32) * (0.86 + 0.14 * flow);
-    float opening = smoothstep(0.0, 0.095, life);
-    float flare = min(uJetLength * 0.29, uPressure.y) * kick;
-    float radius = mouth * (0.87 - 0.28 * life) + flare * edge * shear;
-    float theta = uPressure.z * (s + flow * 0.053) + (pair - 0.5) * 0.45 * opening;
-    float cs = cos(theta), sn = sin(theta);
-    vec3 wing = (sideAxis * cs + upAxis * sn) * hand;
-    vec3 normal = upAxis * cs - sideAxis * sn;
-    // A glass-thin fin and a wider skirt of ionized gas share the same fold.
-    float width = (0.17 + edge * (0.59 - 0.11 * pair)) * (0.89 + 0.19 * flow);
-    vec3 world = center + wing * (radius + width * aSide)
-      + normal * (width * (0.40 - aSide * aSide) + (pair - 0.8) * edge * flare * 0.22);
-    #ifdef USE_INSTANCING
-      if (uUseLag < 1.5) world = (instanceMatrix * vec4(world - uNozzlePos, 1.0)).xyz;
-    #endif
-    vAxial = s;
-    vLife = life;
-    vRadiusRatio = 1.0;
-    vTongue = 0.5 + flow * 0.5;
-    vSide = aSide;
-    vNormal = normal;
-    vWorldPos = world;
-    vPressure = vec2(kick, pair);
-    gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
-  }
-
+const RIBBON_VERT = JET_FRAME + /* glsl */`
   /**
    * Centreline of one streamer at a fraction of ITS OWN length. Called three times per vertex so the
    * sheet's own tangent — and therefore its normal, and therefore the grazing term — is exact rather
@@ -314,7 +271,7 @@ const RIBBON_VERT = /* glsl */`
     // downstream expands freely into the shared wake profile.
     float lipR = uThroatRadius;
     #ifdef USE_INSTANCING
-      lipR *= mix(uSeatScale[gl_InstanceID], 1.0, smoothstep(0.04, 0.42, s));
+      lipR *= mix(seatScale(), 1.0, smoothstep(0.04, 0.42, s));
     #endif
     float coreR = lipR * 0.62 * (0.86 + seedB * 0.28);
     float breakup = smoothstep(uCoherence, min(uCoherence * 3.5 + 0.22, 1.0), s);
@@ -370,11 +327,6 @@ const RIBBON_VERT = /* glsl */`
   void main() {
     float ds = 1.0 / max(uStationCount - 1.0, 1.0);
     float life = aStation * ds;
-    if (uPressure.x > 0.02 && aRibbon < 6.0) {
-      pressureSheet(life);
-      return;
-    }
-    vPressure = vec2(0.0);
     float reach = sheetReach(aRibbon);
 
     float rr, tongue, ra, rb, ta, tb;
@@ -451,7 +403,7 @@ const RIBBON_VERT = /* glsl */`
  * travels. Because the material blends additively, temperature falling to nothing is what makes a cold
  * jet invisible — the plume never needs to be faded out, it needs to be cold.
  */
-const RIBBON_FRAG = /* glsl */`
+const JET_LIGHT = /* glsl */`
   precision highp float;
 
   uniform vec3  uCoreColor;
@@ -476,21 +428,10 @@ const RIBBON_FRAG = /* glsl */`
   varying vec3  vWorldPos;
   varying vec2 vPressure;
   varying vec3  vNormal;
+`;
 
+const RIBBON_FRAG = JET_LIGHT + /* glsl */`
   void main() {
-    if (vPressure.x > 0.0) {
-      float pair = vPressure.y;
-      float fin = 1.0 - abs(vSide);
-      float spine = fin * fin;
-      float heat = vTongue * vTongue;
-      float gas = smoothstep(0.0, 0.055, vLife) * (1.0 - smoothstep(0.52, 1.0, vLife));
-      float crest = smoothstep(0.38, 0.98, fin) * (0.38 + 0.62 * heat);
-      vec3 ink = mix(uPressureColor, uMidColor, min(1.0, pair * 0.42 + 0.19 * spine));
-      ink = mix(ink, uCoreColor, (0.065 + 0.18 * heat) * crest);
-      float energy = (0.42 * fin + 2.25 * crest) * gas * vPressure.x;
-      gl_FragColor = vec4(ink * uRadiance * 1.65, min(1.0, uOpacity * 3.75 * energy));
-      return;
-    }
     vec3 V = normalize(uCamPos - vWorldPos);
     vec3 N = normalize(vNormal);
 
@@ -686,6 +627,7 @@ export function createPlasmaRibbonMaterial(T, opts = {}) {
       uBoost: { value: 0 },
       uPressure: { value: new T.Vector4(0, 0, 0, 0) },
       uPressureColor: { value: new T.Color() },
+      ...(opts.pilot ? { uFissures: { value: createFissureMap(T) } } : {}),
       uDash: { value: 0 },
       uFlicker: { value: 1 },
       uCoreColor: { value: new T.Color(core[0], core[1], core[2]) },
@@ -711,8 +653,8 @@ export function createPlasmaRibbonMaterial(T, opts = {}) {
       uShockBoostGain: { value: 0 },
       uClump: { value: 0 },
     },
-    vertexShader: RIBBON_VERT,
-    fragmentShader: RIBBON_FRAG,
+    vertexShader: opts.pilot ? JET_FRAME + FISSURE_VERT : RIBBON_VERT,
+    fragmentShader: opts.pilot ? JET_LIGHT + FISSURE_FRAG : RIBBON_FRAG,
     transparent: true,
     depthWrite: false,
     depthTest: true,
@@ -877,12 +819,16 @@ export class PlasmaRibbonPlume {
   }
 
   contextLossResources() {
-    return [this.mesh, this.mesh.instanceMatrix, this.geometry, this.material];
+    const owned = [this.mesh, this.mesh.instanceMatrix, this.geometry, this.material];
+    const map = this.material.uniforms.uFissures?.value;
+    if (map) owned.push(map);
+    return owned;
   }
 
   dispose() {
     this.mesh.dispose();
     this.geometry.dispose();
+    this.material.uniforms.uFissures?.value.dispose();
     this.material.dispose();
     if (this.mesh.parent) this.mesh.parent.remove(this.mesh);
   }
