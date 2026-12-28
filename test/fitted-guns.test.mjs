@@ -94,6 +94,44 @@ test('installed Adventure parts and Swarm picks put the same machine on the shou
   assert.equal(group.userData.pylonFit, 0);
 });
 
+test('fork optics converge independently, keep the aperture and release the beam piston once', t => {
+  const gun = 'wpn_pulse_laser_s';
+  const a = activeFit(t, 'ship_wasp', [gun, gun]);
+  const { entity, state, uniforms, tick } = a;
+  entity.rot = 0;
+  state.input = { aimIntentActive: true, aimWorld: { x: entity.pos.x + 5 * entity.radius, z: entity.pos.z } };
+  tick(0.15);
+  const cycle = uniforms.uGunCycle.value;
+  assert.ok(cycle[0].y > 0 && cycle[1].y < 0);
+  for (const name of ['FittedGun_Hardware', 'FittedGun_Lenses']) {
+    const attrs = a.root.getObjectByName(name).geometry.attributes;
+    const tags = attrs.sfGunJoint;
+    const seen = new Set();
+    for (let i = 0; i < tags.count; i++) {
+      if (tags.getY(i) !== 7) continue;
+      const slot = tags.getX(i);
+      const tip = a.root.userData.fittedGuns[slot].tip;
+      assert.ok(Math.abs(tags.getZ(i) - tip[0]) + Math.abs(tags.getW(i) - tip[2]) < 1e-6);
+      seen.add(slot);
+    }
+    assert.equal(seen.size, 2);
+  }
+  const beam = { ownerId: entity.id, ownerGeneration: 12, weaponId: gun, hardpointIdx: 0, beamBurst: 37, dir: -0.07 };
+  state.render.combatBeams = { beams: [beam] };
+  tick(0.2);
+  assert.ok(cycle[0].y < 0 && uniforms.uGunKick.value[0].length() > 0);
+  tick(0.41);
+  assert.equal(uniforms.uGunKick.value[0].length(), 0);
+  assert.ok(uniforms.uGunSeat.value[0].w > 1);
+  beam.beamBurst++;
+  tick(0.42);
+  assert.ok(uniforms.uGunKick.value[0].length() > 0);
+  beam.ownerGeneration++;
+  tick(0.7);
+  assert.ok(cycle[0].y > 0);
+  assert.equal(uniforms.uGunSeat.value[0].w, 1);
+});
+
 test('a committed rotary shot spins only the occupied wing and keeps its muzzle on the solver', t => {
   const gun = 'wpn_autocannon_s';
   const a = activeFit(t, 'ship_wasp', [gun, gun]);

@@ -7,7 +7,7 @@ import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
 // physical index through the fire event, the two buffers and the shader.
 const SLOTS = 7;
 export const GUN_JOINT = Object.freeze({
-  FIXED: 0, PISTON: 1, ROTOR: 2, VENT: 3, COIL: 4, DOOR: 5, FIELD: 6,
+  FIXED: 0, PISTON: 1, ROTOR: 2, VENT: 3, COIL: 4, DOOR: 5, FIELD: 6, OPTIC: 7,
 });
 
 // Cache just the joint and its two local coordinates on each vertex. The
@@ -21,6 +21,10 @@ export function tagGunJoints(geometry, parts, channel) {
     const { slotIndex, forward: [dx, dz], tip, length, lift, inset } = mount;
     const end = parts[n + 1]?.[channel] ?? pos.count;
     for (let i = parts[n][channel]; i < end; i++) {
+      if (joint === GUN_JOINT.OPTIC) {
+        tags.setXYZW(i, slotIndex, joint, tip[0], tip[2]);
+        continue;
+      }
       if (joint !== GUN_JOINT.ROTOR && joint !== GUN_JOINT.FIELD) {
         tags.setXYZW(i, slotIndex, joint, side, stage);
         continue;
@@ -61,6 +65,9 @@ const READ = /* glsl */`
   }
 `;
 const NORMAL = /* glsl */`
+  if (sfPart == ${GUN_JOINT.OPTIC}) {
+    objectNormal.xz += sfCycle.x * objectNormal.xz + sfCycle.y * vec2(-objectNormal.z, objectNormal.x);
+  }
   if (sfPart == ${GUN_JOINT.ROTOR}) {
     vec2 n = vec2(objectNormal.y, dot(objectNormal.xz, sfSide));
     objectNormal.y += dot(sfCycle.xy, vec2(n.x, -n.y));
@@ -68,7 +75,10 @@ const NORMAL = /* glsl */`
   }
 `;
 const POSE = /* glsl */`
-  if (sfPart == ${GUN_JOINT.PISTON} || sfPart == ${GUN_JOINT.ROTOR}) {
+  if (sfPart == ${GUN_JOINT.OPTIC}) {
+    vec2 arm = transformed.xz - sfGunJoint.zw;
+    transformed.xz += sfCycle.x * arm + sfCycle.y * vec2(-arm.y, arm.x);
+  } else if (sfPart == ${GUN_JOINT.PISTON} || sfPart == ${GUN_JOINT.ROTOR}) {
     transformed += uGunKick[sfSlot];
     if (sfPart == ${GUN_JOINT.ROTOR}) {
       transformed.y += dot(sfCycle.xy, vec2(sfGunJoint.z, -sfGunJoint.w));
@@ -107,7 +117,7 @@ function bindGunMaterial(mesh, uniforms, owned, lenses) {
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + NORMAL)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + POSE);
   };
-  material.customProgramCacheKey = () => key + '|sf-gun-action-1';
+  material.customProgramCacheKey = () => key + '|sf-gun-action-2';
   mesh.material = material;
   owned.push(material);
 }
@@ -118,9 +128,32 @@ function cycleFor(mount) {
   const f = mount.family;
   return {
     mount, pending: false, elapsed: Infinity, speed: 0, spin: 0,
+    optic: f === 'pulse' || f === 'beam', burst: null, emitting: false, bearing: null,
     interval: def?.rof > 0 ? 1 / def.rof : 0.12,
     stroke: f === 'concussion' ? 0.101 : f === 'flak' ? 0.077 : f === 'rotary' ? 0.043 : 0.034,
   };
+}
+
+// The optic pivots at the exit pupil. Leave the gun socket, outer fork and
+// simulation untouched. Slew the small mirror only within its mechanical stops.
+function trackOptic(gun, live, input, online, dt, motion) {
+  const { tip, forward, length, width } = gun.mount;
+  const yaw = live?.rot || 0;
+  let angle = gun.pending || gun.emitting ? gun.bearing : null;
+  if (angle == null && input?.aimIntentActive) {
+    const p = input.aimWorld;
+    if (!input.aimFromStick && !input.autoFire && Number.isFinite(p?.x) && Number.isFinite(p.z)) {
+      const c = Math.cos(yaw), s = Math.sin(yaw);
+      const x = p.x - live.pos.x - live.radius * (tip[0] * c - tip[2] * s);
+      const z = p.z - live.pos.z - live.radius * (tip[0] * s + tip[2] * c);
+      if (x || z) angle = Math.atan2(z, x);
+    } else angle = input.aimAngle;
+  }
+  const delta = angle - yaw - Math.atan2(forward[1], forward[0]);
+  const limit = Math.min(0.22, width * 0.14 / length);
+  const target = online && Number.isFinite(angle) && Math.cos(delta) > 0
+    ? Math.max(-limit, Math.min(limit, Math.atan2(Math.sin(delta), Math.cos(delta)))) * motion : 0;
+  gun.spin += (target - gun.spin) * (gun.pending ? 1 : 1 - Math.exp(-28 * dt));
 }
 
 // No trigger inference. A spent shot opens the bypass, drives the piston
@@ -155,6 +188,7 @@ function advance(gun, now, dt, motion, flash, online, uniforms) {
     gain = 1.28 + wave * flash - 0.83 * power * flash;
   }
   const recoil = gun.stroke * motion * power * power;
+  if (gun.emitting) gain = Math.max(gain, 1 + 1.3 * flash);
   uniforms.uGunSeat.value[i].set(dx, dz, width, online ? gain : 0.03);
   uniforms.uGunCycle.value[i].set(Math.cos(gun.spin) - 1, Math.sin(gun.spin), gap, motion);
   uniforms.uGunKick.value[i].set((-dx * length - dz * inset) * recoil, lift * recoil,
@@ -184,6 +218,12 @@ export function installFittedGunMotion(root, ownedMaterials, updateKit) {
   const fire = hull.userData.fireFittedGun = event => {
     const gun = bySlot[event.hardpointIdx];
     if (!gun || gun.mount.defId !== event.weaponId || event.twinThermal || event.deploy) return;
+    gun.bearing = Number.isFinite(event.dir) ? event.dir : null;
+    if (event.beamBurst > 0) {
+      gun.emitting = true;
+      if (gun.burst === event.beamBurst) return;
+      gun.burst = event.beamBurst;
+    }
     gun.pending = true;
   };
   const prior = root.userData.updateAuthoredMotion;
@@ -208,6 +248,7 @@ export function installFittedGunMotion(root, ownedMaterials, updateKit) {
     last = now;
     const online = live?.alive !== false && !live?.flags?.docked && !live?.data?.disabled;
     const beams = state?.render?.combatBeams?.beams;
+    for (let i = 0; i < guns.length; i++) guns[i].emitting = false;
     for (let i = 0; i < (beams?.length ?? 0); i++) {
       const b = beams[i];
       if (b.ownerId === live?.id && b.ownerGeneration === live?.occupantGeneration) fire(b);
@@ -216,6 +257,8 @@ export function installFittedGunMotion(root, ownedMaterials, updateKit) {
     const flash = a11y?.reducedFlash || state?.settings?.video?.flashReduce ? 0.19 : 1;
     for (let i = 0; i < guns.length; i++) {
       const gun = guns[i];
+      if (!gun.emitting) gun.burst = null;
+      if (gun.optic) trackOptic(gun, live, state?.input, online, dt, motion);
       if (gun.pending && gun.mount.family === 'rail') {
         const weapons = live?.data?.weapons;
         for (let j = 0; j < (weapons?.length ?? 0); j++) {

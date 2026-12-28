@@ -210,7 +210,9 @@ function breech(g, lamp, mount) {
 function pulse({ loft, box, barrel, top, side: flank, turn, part }, beam) {
   // A split induction jacket over the native bow barrels. Keep the long
   // flanks in shadow. Polished edges frame a narrow channel of exposed plasma.
+  part(GUN_JOINT.PISTON);
   barrel(0.27, beam ? 0.93 : 0.83, 0.072, BLACK);
+  part();
   loft([[0.13, 0.07, 0.132, -0.082], [0.36, 0.06, 0.123, -0.076],
     [0.69, 0.02, 0.091, -0.074]], CARBON);
   for (const side of SIDES) {
@@ -258,14 +260,14 @@ function pulse({ loft, box, barrel, top, side: flank, turn, part }, beam) {
   }
   if (beam) {
     for (let i = 0; i < 3; i++) barrel(0.46 + i * 0.11, 0.51 + i * 0.11, 0.116, BRASS);
-    part(GUN_JOINT.PISTON);
+    part(GUN_JOINT.OPTIC);
     barrel(0.78, 0.96, 0.127, BLACK);
     barrel(0.89, 0.918, 0.135, ICE, 0, 0, true);
     barrel(0.96, 0.988, 0.116, EDGE);
   } else {
     box(0.39, 0.927, 0.068, 0, 0.016, 0.019, ICE, true);
     for (const x of [0.474, 0.578, 0.682]) top(x, x + 0.026, 0.086, 0, 0.062, STEEL);
-    part(GUN_JOINT.PISTON);
+    part(GUN_JOINT.OPTIC);
     turn([[0.806, 0.063], [0.902, 0.062, STEEL], [0.915, 0.074, STRAW],
       [0.942, 0.074, OIL], [0.958, 0.074, PLUM], [0.976, 0.069, BLUE],
       [0.985, 0.061, EDGE], [0.985, 0.039, BLACK]]);
