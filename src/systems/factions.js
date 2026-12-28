@@ -19,6 +19,7 @@ import { activeTreatyBetween, treatyForFlag } from '../data/factionTreaties.js';
 import { NINER_BASTION } from '../data/sectorVisualProfiles.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { makeEnemySpawnSpec } from './enemySpawnSpec.js';
+import { wholeShare } from '../combat/rewardEligibility.js';
 
 // ── Tiers (§0.9 / spec): 9 named bands across -1000..+1000, evaluated high→low. ──────────────
 const TIERS = [
@@ -529,38 +530,29 @@ export const factions = {
 
     // Light enemies have no hull for the law to adjudicate: the witness test is the only one, as when law
     // is absent. Runs are sealed from standing.
-    // A row stands for `share` of a fighter. Shares are added up and applied as whole points, or each one would
-    // round away to nothing.
-    const owedShares = new Map();
-    const whole = (key, amount) => {
-      const sum = (owedShares.get(key) || 0) + amount;
-      const due = Math.trunc(sum + Math.sign(sum) * 1e-6);
-      owedShares.set(key, sum - due);
-      return due;
-    };
+    // A row stands for `share` of a fighter.
     bus.on('light:killed', (p) => {
       if (state.run?.kind === 'survival' || !p?.rows) return;
       const dead = new Map();
       for (const row of p.rows) {
         if (!row.credited || !row.factionId) continue;
         const share = row.share ?? 1;
-        const sum = dead.get(row.factionId) || { all: 0, seen: 0 };
+        const sum = dead.get(row.factionId) || { loss: 0, bonus: 0, kills: 0 };
         dead.set(row.factionId, sum);
-        sum.all += share;
+        sum.bonus += wholeShare(ENEMY_KILL_BONUS * share, row.turn);
+        sum.kills += wholeShare(share, row.turn);
         if (!row.cleared && this._witnessed({ x: row.x, z: row.z }, row.factionId)) {
-          sum.seen += share * (KILL_CLASS_MULT[row.shipClass] != null ? KILL_CLASS_MULT[row.shipClass] : 1.0);
+          sum.loss += wholeShare(KILL_BASE * share * (KILL_CLASS_MULT[row.shipClass] ?? 1), row.turn);
         }
       }
-      for (const [victim, sum] of dead) {
-        const loss = whole(victim, KILL_BASE * sum.seen);
+      for (const [victim, { loss, bonus, kills }] of dead) {
         if (loss) this.applyRep(victim, loss, 'kill_faction_ship');
-        const bonus = whole(`${victim}:rivals`, ENEMY_KILL_BONUS * sum.all);
         for (const other of FACTION_IDS) {
           if (bonus && other !== victim && relationWeightFor(state, victim, other) < 0) {
             this.applyRep(other, bonus, 'kill_faction_enemy_ship');
           }
         }
-        for (let kills = whole(`${victim}:tension`, sum.all); kills > 0; kills--) this._feedTensionForKill(victim);
+        for (let n = kills; n > 0; n--) this._feedTensionForKill(victim);
       }
     });
 

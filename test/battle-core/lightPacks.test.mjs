@@ -134,9 +134,10 @@ test('rows of a fighter that could not be lawfully killed cost their share of st
     if (p.reason === 'kill_faction_enemy_ship') moved.rival += p.delta;
   });
   // One full fighter first, told the same way, to set the measure.
+  let told = 0;
   const tell = (count, share) => h.bus.emit('light:killed', { wave: 0, count, removedCount: count, batches: [],
     rows: Array.from({ length: count }, () => ({ credited: true, factionId: 'faction_reach', share, cleared: false,
-      shipClass: 'fighter', x: 0, z: 0, xp: 0, key: 'light:0:0' })) });
+      shipClass: 'fighter', x: 0, z: 0, xp: 0, key: 'light:0:0', turn: (told++ * 0.6180339887498949) % 1 })) });
   assert.ok(s.factions.faction_reach);
   tell(4, 1);
   const full = { ...moved };

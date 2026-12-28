@@ -39,7 +39,7 @@ import { ownsFiniteCharonSupplyManifest } from '../world/charonSalvageSupply.js'
 import { syncEntitySectorMembership } from '../core/entityIndex.js';
 import { peekPendingSlam } from './hullFracture.js';
 import { transferRackLots } from './cargoCustody.js';
-import { createVictimRewardRng, isShardVictimType, missionOwnsReward, runOwnsReward } from '../combat/rewardEligibility.js';
+import { createVictimRewardRng, isShardVictimType, missionOwnsReward, runOwnsReward, wholeShare } from '../combat/rewardEligibility.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { ensureCombatant } from '../combat/runtime.js';
 import { CRYO_LOCK_STATUS_ID, CRYO_LOCK_DURATION_TICKS } from '../combat/cryoLock.js';
@@ -1296,16 +1296,12 @@ export const lootShards = {
     if (state.run?.kind === 'survival' || !payload?.rows) return;
     for (const row of payload.rows) {
       if (!row.credited) continue;
-      const victim = { id: row.key, type: 'ship', data: { shipClass: row.shipClass }, pos: { x: row.x, z: row.z } };
+      const victim = { id: row.key, type: 'ship', data: { shipClass: row.shipClass, stableId: row.identity },
+        pos: { x: row.x, z: row.z } };
       const recipe = killRewardRecipeFor(victim);
       let amount = rollHullRecoveryCredits(createVictimRewardRng(state.meta?.seed, victim, SHARD_REWARD_SALT), recipe);
-      // A row worth a share of a fighter: fractions are carried until they make whole coins.
-      if (row.share != null) {
-        this._lightOwed = (this._lightOwed || 0) + amount * row.share;
-        amount = Math.floor(this._lightOwed);
-        this._lightOwed -= amount;
-        if (!amount) continue;
-      }
+      if (row.share != null) amount = wholeShare(amount * row.share, row.turn);
+      if (!amount) continue;
       this.bus.emit('economy:grantCredits', {
         amount,
         reason: 'kill:recovery',

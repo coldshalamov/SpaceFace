@@ -34,7 +34,7 @@ function fakeBattle() {
       return true;
     } },
     bodies: { bodyFacts: () => null },
-    dropQueued: (tag) => { for (let i = battle._queue.length - 1; i >= 0; i--) if (battle._queue[i].tag === tag) battle._queue.splice(i, 1); },
+    dropQueued: (tag) => { for (let i = battle._queue.length - 1; i >= 0; i--) if (battle._queue[i].tag?.packId === tag.packId) battle._queue.splice(i, 1); },
   };
   const packs = createLightPacks(battle);
   // Simulate _birth: every queued entry becomes a table row tagged like battle does.
@@ -55,9 +55,9 @@ function fakeBattle() {
   return { battle, packs, state, player, mark, body, origin, table, birthAll, spawned: battle._queue };
 }
 
-const ROW = (over = []) => ['wasp_swarmer', 1100.5, 2200.25, 10, -5, 1, 0, 100, 5, 0, 0, ...over].slice(0, 11);
+const ROW = (n = 0) => ['wasp_swarmer', 1100.5, 2200.25, 10, -5, 1, 0, 100, 5, 0, 0, n];
 const PACK = (over = {}) => ({ id: 'raid1', factionId: 'faction_reach', share: 0.02, xp: 3.25, cleared: true,
-  left: 0, wave: 2, wait: 5, rows: [ROW()], ...over });
+  left: 0, next: 400, wave: 2, wait: 5, rows: [ROW()], ...over });
 const SECTION = (packs) => ({ v: 1, packs });
 
 test('serialize: nothing left is absent; live rows round to 1/100 and 1/10; wait counts down', () => {
@@ -85,15 +85,15 @@ test('serialize: a queued birth counts as a row at full kind hull', () => {
   const [born] = f.birthAll();
   const tag = f.packs.tagAt(born.slot, born.gen);
   assert.ok(tag, 'born row carries the pack tag');
-  f.battle.pack.spawn({ enemyId: 'reaver_pirate', x: 1500, z: 2600, tag });
+  f.battle.pack.spawn({ enemyId: 'reaver_pirate', x: 1500, z: 2600, tag: { ...tag, n: 1 } });
   const s = f.packs.serialize();
   assert.equal(s.packs[0].rows.length, 2, 'born row + queued birth');
-  assert.deepEqual(s.packs[0].rows[1], ['reaver_pirate', 1500, 2600, 0, 0, 0, 0, HULL, SHIELD, 0, 0]);
+  assert.deepEqual(s.packs[0].rows[1], ['reaver_pirate', 1500, 2600, 0, 0, 0, 0, HULL, SHIELD, 0, 0, 1]);
 });
 
 test('serialize: a held row is written from its body, and the body is not disturbed', () => {
   const f = fakeBattle();
-  f.packs.install(f.packs.restoreData(SECTION([PACK({ rows: [ROW(), ROW()] })])));
+  f.packs.install(f.packs.restoreData(SECTION([PACK({ rows: [ROW(), ROW(1)] })])));
   const [a, b] = f.birthAll();
   f.mark.CLASS[a.slot] = L.HELD;
   const bodyFacts = { x: 3333.3, z: 4444.4, vx: 7, vz: -8, hx: 0.6, hz: 0.8, hull: 42.24, shield: 3.33, burn: 1.567 };
@@ -109,7 +109,8 @@ test('serialize: a held row is written from its body, and the body is not distur
   assert.equal(held[3], 7);
   assert.ok(reads >= 1);
   assert.equal(f.mark.CLASS[a.slot], L.HELD, 'still held after serialize');
-  assert.equal(f.packs.tagAt(a.slot, a.gen), f.packs.tagAt(b.slot, b.gen), 'tags intact');
+  assert.deepEqual([a, b].map((r) => f.packs.tagAt(r.slot, r.gen).n), [0, 1], 'tags intact');
+  assert.equal(held[11], 0, 'and it is still the same enemy');
   // A held row whose body is gone is skipped rather than written from the stale row.
   f.battle.bodies.bodyFacts = () => null;
   assert.equal(f.packs.serialize().packs[0].rows.length, 1);
@@ -117,7 +118,7 @@ test('serialize: a held row is written from its body, and the body is not distur
 
 test('serialize: dead-marked rows, other classes and leaving packs are not written', () => {
   const f = fakeBattle();
-  f.packs.install(f.packs.restoreData(SECTION([PACK({ rows: [ROW(), ROW(), ROW()] })])));
+  f.packs.install(f.packs.restoreData(SECTION([PACK({ rows: [ROW(), ROW(1), ROW(2)] })])));
   const [a, b, c] = f.birthAll();
   f.mark.FLAGS[a.slot] |= L.FLAG_DEAD;
   f.mark.CLASS[b.slot] = L.PIECE; // a wreck piece wearing a tag must not ride along
@@ -146,7 +147,9 @@ test('validation: every bad-pack rule drops that pack whole and keeps the good o
     ['NaN position', PACK({ id: 'b4', rows: [ROW().with(1, NaN)] })],
     ['infinite velocity', PACK({ id: 'b5', rows: [ROW().with(3, Infinity)] })],
     ['string number', PACK({ id: 'b6', rows: [ROW().with(2, '12')] })],
-    ['short row', PACK({ id: 'b7', rows: [ROW().slice(0, 10)] })],
+    ['short row', PACK({ id: 'b7', rows: [ROW().slice(0, 11)] })],
+    ['one enemy twice', PACK({ id: 'b7a', rows: [ROW(3), ROW(3)] })],
+    ['a number never given out', PACK({ id: 'b7b', next: 3, rows: [ROW(3)] })],
     ['negative share', PACK({ id: 'b8', share: -1 })],
     ['NaN xp', PACK({ id: 'b9', xp: NaN })],
     ['negative left', PACK({ id: 'b10', left: -1 })],
@@ -173,7 +176,7 @@ test('validation: every bad-pack rule drops that pack whole and keeps the good o
 
 test('validation: total rows over maxAlive drops the packs that do not fit', () => {
   const f = fakeBattle();
-  const many = (n, id) => PACK({ id, rows: Array.from({ length: n }, () => ROW()) });
+  const many = (n, id) => PACK({ id, next: n, rows: Array.from({ length: n }, (_, i) => ROW(i)) });
   const cap = LIGHT_PACK.maxAlive;
   const out = f.packs.restoreData(SECTION([many(cap - 1, 'a'), many(2, 'b'), many(1, 'c')]));
   assert.deepEqual(out.map((p) => p.id), ['a', 'c'], 'kept packs never exceed maxAlive rows in all');

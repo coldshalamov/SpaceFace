@@ -320,7 +320,7 @@ export const battle = {
 
   /** Take back the births a pack has not had yet. */
   dropQueued(tag) {
-    for (let i = this._queue.length - 1; i >= 0; i--) if (this._queue[i].tag === tag) this._queue.splice(i, 1);
+    for (let i = this._queue.length - 1; i >= 0; i--) if (this._queue[i].tag?.packId === tag.packId) this._queue.splice(i, 1);
   },
 
   /** What the wave planner holds of the Brood's rows. A ticket learns its row when the body is born. */
@@ -771,7 +771,8 @@ export const battle = {
             key: `light:${slot}:${gen}`, level: died.level, threat: died.threat, role: died.role,
             factionId: died.factionId, bountyCr: died.bountyCr, shipClass: died.shipClass, mass: died.mass,
             // A pack row stands for its encounter's fighters: their faction, and a share of what they are worth.
-            ...(tag ? { factionId: tag.factionId, share: tag.share, xp: tag.xp, cleared: tag.cleared } : null) });
+            ...(tag ? { factionId: tag.factionId, share: tag.share, xp: tag.xp, cleared: tag.cleared,
+              identity: tag.identity, turn: tag.turn } : null) });
         }
       }
     });

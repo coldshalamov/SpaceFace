@@ -41,6 +41,14 @@ export function createVictimRewardRng(seed, victim, salt) {
 }
 
 /**
+ * A share of a point as whole points. Each row brings its own rounding (`turn`, spread evenly over its pack), so
+ * a pack's total comes out right with no running remainder that a save would have to carry.
+ */
+export function wholeShare(amount, turn = 0.5) {
+  return Math.sign(amount) * Math.floor(Math.abs(amount) + turn);
+}
+
+/**
  * A Survival body pays into the RUN wallet, never the campaign one (PQ-133 ruling 2, CRU-014/015).
  *
  * The marker rides on the victim, written by the wave materializer, so this answers "did this kill

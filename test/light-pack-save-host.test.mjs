@@ -27,10 +27,10 @@ test('host: queued births save, held row saves from its body intact, reload twic
     const maxHull = kinds.rows[wi].HULL, maxShield = kinds.rows[wi].SHIELD;
     const px = player.pos.x, pz = player.pos.z;
     const section = { v: 1, packs: [{ id: 'testraid', factionId: 'faction_reach', share: 0.02, xp: 3.25, cleared: true,
-      left: 0, wave: 2, wait: 30, rows: [
-        ['wasp_swarmer', px + 500, pz + 10, 5, 2, 1, 0, maxHull, maxShield, 0, 0],
-        ['wasp_swarmer', px + 600, pz + 20, 0, 0, 0, 1, maxHull / 2, 0, 1.5, 3],
-        ['reaver_pirate', px + 700, pz - 30, -4, 1, 1, 0, 50, 0, 0, 0],
+      left: 0, next: 3, wave: 2, wait: 30, rows: [
+        ['wasp_swarmer', px + 500, pz + 10, 5, 2, 1, 0, maxHull, maxShield, 0, 0, 0],
+        ['wasp_swarmer', px + 600, pz + 20, 0, 0, 0, 1, maxHull / 2, 0, 1.5, 3, 1],
+        ['reaver_pirate', px + 700, pz - 30, -4, 1, 1, 0, 50, 0, 0, 0, 2],
       ] }] };
     battle.deserialize(section);
     battle.placePacks();
@@ -136,10 +136,10 @@ test('host: save, load, save again without a step, load: the two sections are eq
     const kinds = battle.kinds();
     const wi = kinds.indexOf('wasp_swarmer', true);
     const section = { v: 1, packs: [{ id: 'testraid2', factionId: 'faction_reach', share: 0.02, xp: 3.25, cleared: true,
-      left: 30, wave: 1, wait: 2, rows: [
-        ['wasp_swarmer', player.pos.x + 500, player.pos.z + 10, 5, 2, 1, 0, kinds.rows[wi].HULL, kinds.rows[wi].SHIELD, 0, 0],
-        ['wasp_swarmer', player.pos.x + 600, player.pos.z + 20, 0, 0, 0, 1, kinds.rows[wi].HULL / 2, 0, 0, 0],
-        ['reaver_pirate', player.pos.x + 700, player.pos.z - 30, -4, 1, 1, 0, 50, 0, 0, 0],
+      left: 30, next: 3, wave: 1, wait: 2, rows: [
+        ['wasp_swarmer', player.pos.x + 500, player.pos.z + 10, 5, 2, 1, 0, kinds.rows[wi].HULL, kinds.rows[wi].SHIELD, 0, 0, 0],
+        ['wasp_swarmer', player.pos.x + 600, player.pos.z + 20, 0, 0, 0, 1, kinds.rows[wi].HULL / 2, 0, 0, 0, 1],
+        ['reaver_pirate', player.pos.x + 700, player.pos.z - 30, -4, 1, 1, 0, 50, 0, 0, 0, 2],
       ] }] };
     battle.deserialize(section);
     battle.placePacks();
@@ -170,7 +170,7 @@ test('host: save, load, save again without a step, load: the two sections are eq
   }
 });
 
-test('host: finishing a raid after a save pays the saved rates (xp/standing exact; coin rolls keyed by slot:gen can differ by a coin)', { timeout: 240000 }, async () => {
+test('host: finishing a raid after a save pays the saved rates to the coin, whichever slot each enemy sits in', { timeout: 240000 }, async () => {
   const run = async (withSave) => {
     const h = await bootSimHost({ seed: 4242 });
     try {
@@ -182,10 +182,10 @@ test('host: finishing a raid after a save pays the saved rates (xp/standing exac
       const kinds = battle.kinds();
       const wi = kinds.indexOf('wasp_swarmer', true);
       const section = { v: 1, packs: [{ id: 'payraid', factionId: 'faction_reach', share: 0.02, xp: 3.25, cleared: true,
-        left: 0, wave: 1, wait: 30, rows: [
-          ['wasp_swarmer', player.pos.x + 500, player.pos.z + 10, 0, 0, 1, 0, kinds.rows[wi].HULL, kinds.rows[wi].SHIELD, 0, 0],
-          ['wasp_swarmer', player.pos.x + 600, player.pos.z + 20, 0, 0, 0, 1, kinds.rows[wi].HULL, 0, 0, 0],
-          ['reaver_pirate', player.pos.x + 700, player.pos.z - 30, 0, 0, 1, 0, 50, 0, 0, 0],
+        left: 0, next: 3, wave: 1, wait: 30, rows: [
+          ['wasp_swarmer', player.pos.x + 500, player.pos.z + 10, 0, 0, 1, 0, kinds.rows[wi].HULL, kinds.rows[wi].SHIELD, 0, 0, 0],
+          ['wasp_swarmer', player.pos.x + 600, player.pos.z + 20, 0, 0, 0, 1, kinds.rows[wi].HULL, 0, 0, 0, 1],
+          ['reaver_pirate', player.pos.x + 700, player.pos.z - 30, 0, 0, 1, 0, 50, 0, 0, 0, 2],
         ] }] };
       battle.deserialize(section);
       battle.placePacks();
@@ -200,11 +200,13 @@ test('host: finishing a raid after a save pays the saved rates (xp/standing exac
       h.bus.on('pilot:xpEarned', (p) => { tally.xp += p.xp; });
       h.bus.on('faction:repChanged', (p) => { if (p.factionId === 'faction_reach') tally.rep += p.delta; });
       const t = helpers.lightTable();
-      const slots = enemySlots(t);
+      const tagged = (i) => battle.packs.tagAt(i, t.world.mark.GEN[i]);
+      const slots = enemySlots(t).filter(tagged);
       assert.equal(slots.length, 3);
+      const seats = Object.fromEntries(slots.map((i) => [tagged(i).identity, `${i}:${t.world.mark.GEN[i]}`]));
       for (const i of slots) t.hit(i, 1e6, L.C_SHOT, true);
       await h.step(3);
-      return tally;
+      return { ...tally, seats };
     } finally {
       h.dispose();
     }
@@ -212,11 +214,10 @@ test('host: finishing a raid after a save pays the saved rates (xp/standing exac
   const direct = await run(false);
   const viaSave = await run(true);
   console.log('PAY direct', JSON.stringify(direct), 'viaSave', JSON.stringify(viaSave));
-  // Rates (share/xp/faction/cleared on the tag) are exact, so xp and standing match to the point.
-  // Coins are rolled per row keyed by light:<slot>:<gen> (lootShards), and slot/gen are not saved,
-  // so the coin total can differ by a roll (observed 20 direct vs 19 via save for these three rows).
+  assert.deepEqual(Object.keys(viaSave.seats).sort(), Object.keys(direct.seats).sort(), 'the same three enemies');
+  assert.notDeepEqual(viaSave.seats, direct.seats, 'sitting in other slots or lives');
   assert.equal(viaSave.xp, direct.xp, 'xp total unchanged by the save');
   assert.equal(viaSave.rep, direct.rep, 'standing unchanged by the save');
-  assert.ok(Math.abs(viaSave.money - direct.money) <= Math.max(1, direct.money * 0.05),
-    `coin total within a roll of the no-save total (${direct.money} vs ${viaSave.money})`);
+  assert.equal(viaSave.money, direct.money, 'coins unchanged by the save');
+  assert.ok(direct.money > 0);
 });
