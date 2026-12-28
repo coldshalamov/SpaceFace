@@ -5,6 +5,7 @@ import { throwActionCue } from './throwCue.js';
 import { verbChip } from './controlPrompts.js';
 import { getPromptDevice } from './bindings.js';
 import { resolvePlottedSeamWorkpoint, resolveWaypointPresentationEntity } from './navigationWaypoint.js';
+import { isLocalGate } from '../presentation/gateIdentity.js';
 import { calloutVoiceLive } from './calloutVoice.js';
 import { collectPresentedBodyLeaves, createWorldObjectPicker, isSelectableWorldObject, matchesPresentedOwner } from '../render/worldObjectPicking.js';
 import { readAsteroidDraw } from '../render/instanceLayer/instanceLayer.js';
@@ -820,7 +821,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     if (player && entity.id === player.id) return hidePreview();
     // The charge banner identifies this gate. Keep the moving field visible
     // even when the chart closes under a stationary mouse. Picking stays live.
-    if (entity.data?.isGate && state.jump?.via === 'gate' && entity.data.gateTo === state.jump.targetSectorId
+    if (state.jump?.via === 'gate' && state.jump.targetSectorId && isLocalGate(state, entity, state.jump.targetSectorId)
         && (state.jump.state === 'CHARGING' || state.jump.state === 'JUMPING')) return hidePreview();
     // The centre callout and the held body's throw tag each own the moment while visible.
     const fight = isSwarmGlass(state);

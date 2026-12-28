@@ -1,4 +1,5 @@
 import { AdditiveBlending } from 'three';
+import { isLocalGate } from '../../presentation/gateIdentity.js';
 import { SweptSurfaceBatch, SURFACE_FLOATS } from '../forceLanguage/sweptSurfaceBatch.js';
 
 const PI = Math.PI;
@@ -56,8 +57,7 @@ export class GateAperture {
     if (this.gateId == null) return false;
     const gate = state.entities?.get(this.gateId);
     const data = gate?.data;
-    if (!gate || gate.alive === false || !data?.isGate ||
-        (data.sectorId && state.world?.currentSectorId && data.sectorId !== state.world.currentSectorId)) {
+    if (!isLocalGate(state, gate)) {
       this.clear();
       return false;
     }

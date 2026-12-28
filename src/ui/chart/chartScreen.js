@@ -29,6 +29,7 @@ import { SECTORS, SECTOR_NAME_BY_ID, SECTOR_BY_ID } from '../../data/sectors.js'
 import { lanternWardCradleApproach } from '../../data/lanternWardNavigation.js';
 import { glyphForStationType } from '../../data/stationGlyphs.js';
 import { gateTollFor } from '../../data/travelChoices.js';
+import { isLocalGate } from '../../presentation/gateIdentity.js';
 import { estimatedFine, onboardIllicitCargo } from '../../economy/customsRisk.js';
 import { wreckEcologyMarkers } from '../wreckEcologyMarkers.js';
 import { asteroidScanGlyph } from '../../data/mining.js';
@@ -2700,6 +2701,13 @@ export function commitCoursePayload(state, target) {
     if (liveId == null) delete payload.targetEntityId;
     else { payload.targetEntityId = liveId; payload.stable = target.stable; }
   }
+  // A stale gate point may still mark its coordinates. Never send the helm
+  // after the ring that inherited its id on another link.
+  if (target?.kind === 'gate' && payload?.targetEntityId != null
+      && !isLocalGate(state, state?.entities?.get?.(payload.targetEntityId), target.targetSectorId || target.gateTo)) {
+    delete payload.targetEntityId;
+    delete payload.stable;
+  }
   const waypoint = state?.nav?.waypoint;
   if (payload?.pos && target?.kind === 'waypoint' && target.objective === true
       && waypoint?.kind === 'mission' && target.missionId === waypoint.missionId
@@ -2981,7 +2989,8 @@ export function isPlayerInGateRange(state, gateTarget) {
   if (!player || !player.pos) return false;
   if (gateTarget.entityId == null || !state.entities || typeof state.entities.get !== 'function') return false;
   const gateEnt = state.entities.get(gateTarget.entityId);
-  if (!gateEnt || gateEnt.alive === false || !gateEnt.pos || !gateEnt.data || !gateEnt.data.isGate) return false;
+  if (!gateEnt?.pos || !isLocalGate(state, gateEnt, gateTarget.targetSectorId || gateTarget.gateTo)) return false;
+  if (gateTarget.stable && resolveEntitySelection(state, gateTarget.stable) !== gateEnt) return false;
   const data = gateEnt.data || {};
   const range = ((data.dockRadius || gateEnt.radius || 70) + (player.radius || 0)) * 1.5 + 28;
   const d = Math.hypot(player.pos.x - gateEnt.pos.x, player.pos.z - gateEnt.pos.z);

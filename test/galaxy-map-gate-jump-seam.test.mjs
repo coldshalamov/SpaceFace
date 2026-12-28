@@ -125,6 +125,7 @@ test('physical gate action jumps only for the live in-range gate', () => {
   const player = { id: 1, pos: { x: 0, z: 0 }, radius: 8 };
   const gate = {
     id: 42,
+    occupantGeneration: 2,
     type: 'station',
     alive: true,
     pos: { x: 220, z: 0 },
@@ -162,6 +163,20 @@ test('physical gate action jumps only for the live in-range gate', () => {
   player.pos.x = 100;
   assert.equal(isPlayerInGateRange(state, target), true);
   assert.equal(resolveGalaxyMapPrimaryAction(state, target).kind, 'jump');
+
+  for (const replacement of [
+    { ...gate, data: { ...gate.data, homeSectorId: 'sector_tethys_junction' } },
+    { ...gate, data: { ...gate.data, gateTo: 'sector_tethys_junction' } },
+    { ...gate, occupantGeneration: 3 },
+  ]) {
+    state.entities.set(gate.id, replacement);
+    const action = resolveGalaxyMapPrimaryAction(state, target);
+    assert.equal(action.kind, 'waypoint');
+    assert.equal(action.coursePayload.targetEntityId, undefined);
+    assert.equal(action.coursePayload.stable, undefined);
+    assert.deepEqual(action.coursePayload.pos, gate.pos);
+  }
+  state.entities.set(gate.id, gate);
 
   assert.equal(
     resolveGalaxyMapPrimaryAction(state, {

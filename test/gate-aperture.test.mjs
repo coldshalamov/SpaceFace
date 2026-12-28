@@ -41,6 +41,8 @@ test('only the local gate winds its physical opening and closes the field on dep
   seat.visible = true;
   field.update(state, 3);
   assert.equal(field.mesh.visible, true);
+  delete gate.data.sectorId;
+  gate.homeSectorId = 'a';
   state.world.currentSectorId = 'b';
   assert.equal(field.update(state, 4), false);
   assert.equal(field.mesh.visible, false);

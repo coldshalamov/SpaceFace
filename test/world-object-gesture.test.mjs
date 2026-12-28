@@ -455,6 +455,13 @@ test('the charging gate keeps its hover target but the preview clears the apertu
     state.jump = { via: 'gate', targetSectorId: 'ceres', state: 'CHARGING' };
     tick(1);
     assert.equal(tag.hidden, true);
+    state.world.currentSectorId = 'helios';
+    rock.data.homeSectorId = 'tethys';
+    tick(1);
+    assert.equal(tag.hidden, false, 'a different ring to Ceres still owns its hover card');
+    rock.data.homeSectorId = 'helios';
+    tick(1);
+    assert.equal(tag.hidden, true);
     state.jump.state = 'IDLE';
     tick(1);
     assert.equal(tag.hidden, false);

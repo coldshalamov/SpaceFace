@@ -1463,7 +1463,10 @@ test('manual flight near an authored gate remains ordinary FOLLOW', () => {
 test('only the gate being charged holds the camera after the pilot takes over', () => {
   const player = entity(1, 0, 0, 7, { team: 0 });
   const gate = authoredGate(80, 0, 95);
-  const state = stateFor(player, [gate]);
+  const foreign = authoredGate(81, 0, 13000);
+  foreign.data.homeSectorId = 'other';
+  const state = stateFor(player, [foreign, gate]);
+  state.world = { currentSectorId: 'local' };
   state.jump = { state: 'CHARGING', via: 'gate', targetSectorId: 'sector_test' };
   assert.equal(resolveGateApproachTarget(state, player).gate, gate);
   state.jump.state = 'JUMPING';

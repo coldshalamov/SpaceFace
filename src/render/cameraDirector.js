@@ -1,4 +1,5 @@
 import { globalToFrame } from '../core/coordinates.js';
+import { isLocalGate } from '../presentation/gateIdentity.js';
 import { entityWeaponBlocked } from '../combat/runtime.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { resolveEntitySelection } from '../ui/sim/stableSelection.js';
@@ -560,9 +561,8 @@ export function resolveGateApproachTarget(state, player, activeGateId = null) {
     // mouth in frame through the charge even on a manual approach.
     const gates = entityIndexLane(state, 'gates') || state.entities?.values() || [];
     for (const candidate of gates) {
-      const data = candidate?.data;
-      if (data?.isGate && data.gateTo === jump.targetSectorId && candidate.alive !== false
-          && (!data.sectorId || data.sectorId === state.world?.currentSectorId)) {
+      if (isLocalGate(state, candidate, jump.targetSectorId)
+          && Number.isFinite(candidate.pos?.x) && Number.isFinite(candidate.pos?.z)) {
         gate = candidate;
         break;
       }
