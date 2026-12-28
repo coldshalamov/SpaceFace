@@ -50,6 +50,10 @@ const TAU = Math.PI * 2;
 // filaments bend behind the hand without spinning the sight when aim reverses.
 const AFT_X = 0.37, AFT_Y = -Math.sqrt(1 - AFT_X * AFT_X);
 const JOINTS = P.looseMin / 2;
+// Hold ten pairs at the pilot for the first half second. These are
+// ordinary loose motes, immediately available for a grip or a lock.
+const LAUNCH_PAIRS = 10;
+const LAUNCH_EDGE = GRAINS - LAUNCH_PAIRS * 2;
 // Five crystal bays per side. The gaps at twelve and six leave the lead glyph
 // and the latch / hail stencils unobstructed.
 const ARC_STEP = TAU / 26;
@@ -436,26 +440,46 @@ export function createLivingPointer() {
 
   function leaveHull(i, e, bow) {
     const c = F.core;
-    const dx = (c.nx - launchCentre.x) * F.width * 0.5 + DX;
-    const dy = (c.ny - launchCentre.y) * F.height * 0.5 + DY;
+    const fan = i >= LAUNCH_EDGE;
+    // The two combs leave together, without the hand's random scatter
+    // rotating individual teeth when the pilot aims close to home.
+    const scatter = fan ? e : 1;
+    const dx = (c.nx - launchCentre.x) * F.width * 0.5 + DX * scatter;
+    const dy = (c.ny - launchCentre.y) * F.height * 0.5 + DY * scatter;
     const reach = Math.hypot(dx, dy), left = 1 - e;
-    const ux = reach > 0.01 ? dx / reach : 1, uy = reach > 0.01 ? dy / reach : 0;
     const side = shoal[i] ? 1 : -1;
     const radius = F.ship.r / launchWpp;
+    // At the centre the sight has no stable heading. Seat the two rails
+    // against the bow here, but still let each grain arrive at the hand.
+    const home = fan && reach < Math.max(3, radius * .65);
+    const axis = home ? Math.hypot(launchBow.x, launchBow.y) : reach;
+    const ux = axis > .01 ? (home ? launchBow.x : dx) / axis : 1;
+    const uy = axis > .01 ? (home ? launchBow.y : dy) / axis : 0;
     // Project a capsule along the bow. Leave room for the whole bright stroke,
     // then peel forward off the shoulder so neither tail sits on the exhaust.
     const across = launchBow.y * ux - launchBow.x * uy;
-    const length = Math.min((1.4 + 3 * odd[i]) / launchWpp, reach * left * 0.12 + 0.4);
-    const edge = radius * 0.57 + Math.abs(across) * 0.53 + length + 2;
-    const seat = radius * (0.28 + 0.34 * odd[i]);
+    let length = Math.min((1.4 + 3 * odd[i]) / launchWpp, reach * left * 0.12 + 0.4);
+    let seat = radius * (0.28 + 0.34 * odd[i]);
+    let bevel = 0;
+    if (fan) {
+      const j = (i - LAUNCH_EDGE) >> 1, u = (j + .5) / LAUNCH_PAIRS;
+      seat = radius * (u * 1.95 - .98);
+      const crest = 1 - Math.abs(u * 2 - 1);
+      bevel = .19 * radius * crest * left;
+      const pitch = Math.min(7, radius * .107);
+      length += ((j === 3 || j === 7 ? .49 : .93) * pitch - length) * left;
+    }
+    const edge = radius * 0.57 + Math.abs(across) * 0.53 + length + 2 + bevel;
     const span = Math.max(reach, radius * 1.6);
-    const along = reach * e + seat * left;
+    const along = seat * left;
     // World XZ runs clockwise on the glass, so the screen-space curl changes sign.
     const out = side * edge * left - bow * span;
     plane(launchOrigin.x, launchOrigin.y, launchOrigin.z,
-      (ux * along - uy * out) * launchWpp, (uy * along + ux * out) * launchWpp, 0);
+      (dx * e + ux * along - uy * out) * launchWpp, (dy * e + uy * along + ux * out) * launchWpp, 0);
     // Each bright head follows the turn, with its tail tangent to the arc.
-    const forward = reach - seat, bend = -side * edge - Math.PI * Math.cos(e * Math.PI) * curl[i] * span;
+    const forward = (home ? ux * dx + uy * dy : reach) - seat;
+    let bend = (home ? ux * dy - uy * dx : 0) - side * edge - Math.PI * Math.cos(e * Math.PI) * curl[i] * span;
+    if (fan && e < .24) bend += (side * (seat > 0 ? -.26 : .26) * forward - bend) * (1 - e / .24);
     const half = length * launchWpp / Math.max(0.01, Math.hypot(forward, bend));
     lay((ux * forward - uy * bend) * half, (uy * forward + ux * bend) * half, 0);
   }
@@ -1071,6 +1095,14 @@ export function createLivingPointer() {
         R = hue[0] * left + R * e; G = hue[1] * left + G * e; B = hue[2] * left + B * e;
         A = Math.max(0.85 * left, A) * (k > 0 || !fromShip[i] ? 1 : 0); HEAT = Math.max(HEAT, 0.7 * left);
         if (k < 0.8) W = -(0.8 + 1.1 * odd[i]); INK = Math.min(INK, 5);
+        if (fromShip[i] && i >= LAUNCH_EDGE && k === 0) {
+          // A single cold glint runs up both shoulders. Leave an open
+          // centre on the steel and peel the front pair away first.
+          const station = ((i - LAUNCH_EDGE) >> 1) / (LAUNCH_PAIRS - 1);
+          const glint = F.calm ? .15 : Math.max(0, 1 - Math.abs(station - openT * 2.3) * 4);
+          tint(station < .5 ? BLUE : CYAN, .82 + .16 * glint, .24 + .66 * glint);
+          W = .82 + .65 * station + .7 * glint;
+        }
         DEEP = false;
         if (free && !looseShown) A *= left * (c.on ? 0 : 1);
       }
@@ -1140,7 +1172,9 @@ export function createLivingPointer() {
       if (F.reduced || F.asleep || !F.ship.on) return;
       for (let i = 0; i < GRAINS; i++) {
         const a = i * 2.399, r = F.ship.r * (0.25 + 0.7 * odd[i]);
-        set(i, 0.55, trail[i] * 0.42, (shoal[i] ? -1 : 1) * (0.25 + 0.4 * odd[i]));
+        const swing = (shoal[i] ? -1 : 1) * (0.25 + 0.4 * odd[i]);
+        if (i < LAUNCH_EDGE) set(i, .55, trail[i] * .42, swing);
+        else set(i, .35, .61 - ((i - LAUNCH_EDGE) >> 1) * .016, swing);
         fromShip[i] = 1;
         from[i * 3] = Math.cos(a) * r; from[i * 3 + 1] = F.ship.r * 0.4; from[i * 3 + 2] = Math.sin(a) * r;
         push[i * 2] = Math.cos(a) * F.ship.r * 1.5; push[i * 2 + 1] = Math.sin(a) * F.ship.r * 1.5;

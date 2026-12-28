@@ -30,6 +30,40 @@ test('a run opens with it leaving the hull and settling on the cursor in about a
   p.dispose();
 });
 
+test('the launch holds a pair of blue shoulders steady when the sight crosses the hull', () => {
+  const { p, F, run } = rig();
+  const camera = new PerspectiveCamera(50, F.width / F.height, 0.3, 1600);
+  camera.position.set(0, 270, 150); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
+  const root = new Group();
+  for (const [j, key] of ['right', 'up', 'into'].entries()) {
+    Object.assign(F[key], new Vector3().setFromMatrixColumn(camera.matrixWorld, j).multiplyScalar(j === 2 ? -1 : 1));
+  }
+  p.open(F);
+  function shoulders(x) {
+    F.core.x = x;
+    F.core.nx = new Vector3(x, 0, 0).project(camera).x;
+    p.projectLaunch(F, root, camera);
+    run(STEP);
+    const positions = [];
+    for (let i = GRAINS - 20; i < GRAINS; i++) {
+      const g = p.grain(i);
+      assert.ok(g.drawn && g.role === ROLE.LOOSE);
+      positions.push(new Vector3(g.x, g.y, g.z));
+    }
+    return positions;
+  }
+  const before = shoulders(-.35);
+  for (let j = 1; j <= 20; j++) {
+    const live = shoulders(j % 2 ? .35 : -.35);
+    for (let i = 0; i < live.length; i++) {
+      assert.ok(live[i].distanceTo(before[i]) < .01, 'a subpixel hand movement cannot reverse the arch');
+      assert.ok(live[i].length() > .6 * F.ship.r, 'the shoulder leaves the hull visible');
+      if (i % 2) assert.ok(live[i].distanceTo(live[i - 1]) > F.ship.r, 'one grain on each side');
+    }
+  }
+  p.dispose();
+});
+
 test('both launch streams clear the projected nose and shoulders without losing grains or moving the sight', () => {
   // A 33px-wide ship in the Foundry, a low rotated portrait view, and overhead.
   for (const [width, height, x, y, z, yaw] of [
