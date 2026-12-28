@@ -259,20 +259,23 @@ test('zero-socket player drive does not light a ghost plume at the world origin'
   fleet.dispose();
 });
 
+// The fleet has no ceiling of its own now; these rules hold for a caller that states one.
+const CEILING = 128;
+
 test('fleet grows past its initial allocation, then saturates at the sanity ceiling', () => {
-  const fleet = new FamilyProductionFleet(THREE, { textures: {} });
+  const fleet = new FamilyProductionFleet(THREE, { textures: {}, maxShips: CEILING });
   assert.equal(fleet.shipCapacity, FLEET_INITIAL_SHIPS, 'initial allocation is not the ceiling');
-  assert.ok(FLEET_MAX_SHIPS > FLEET_INITIAL_SHIPS, 'ceiling must leave room to grow');
+  assert.equal(FLEET_MAX_SHIPS, Infinity, 'no ceiling unless a caller states one');
   fleet.beginFrame(A11Y);
   fleet.beginAdmitPhase();
   let got = 0;
-  for (let i = 0; i < FLEET_MAX_SHIPS + 5; i++) {
+  for (let i = 0; i < CEILING + 5; i++) {
     const s = fleet.acquireShip(100 + i, i % 2 ? 'engine_vector' : 'engine_industrial', i === 0);
     if (s) got += 1;
   }
-  assert.equal(got, FLEET_MAX_SHIPS, 'every candidate up to the ceiling is served');
+  assert.equal(got, CEILING, 'every candidate up to the ceiling is served');
   assert.ok(fleet.saturated >= 5, 'candidates past the ceiling are reported, not dropped silently');
-  assert.equal(fleet.shipCapacity, FLEET_MAX_SHIPS, 'capacity stops at the ceiling');
+  assert.equal(fleet.shipCapacity, CEILING, 'capacity stops at the ceiling');
   fleet.endFrame(1 / 60);
   fleet.dispose();
 });
@@ -339,24 +342,33 @@ test('capacity-grown plume replacement is admitted through the pipeline latch at
     { x: -1, y: 0, z: 0, ax: -1, ay: 0, az: 0 },
     { x: 1, y: 0, z: 0, ax: -1, ay: 0, az: 0 },
   ];
-  fleet.beginFrame(A11Y);
-  fleet.beginAdmitPhase();
-  for (let i = 0; i < FLEET_INITIAL_SHIPS + 1; i++) {
-    const s = fleet.acquireShip(700 + i, 'engine_vector', i === 0);
-    assert.ok(s);
-    fleet.setShipSockets(s, sockets, 2);
-    fleet.setShipDrive(s, { drive: 1, throttle: 1, boost: 0 });
-  }
-  fleet.endFrame(1 / 60);
+  const fly = () => {
+    fleet.beginFrame(A11Y);
+    for (let i = 0; i < FLEET_INITIAL_SHIPS + 1; i++) fleet.retainShip(700 + i, 'engine_vector', i === 0);
+    fleet.beginAdmitPhase();
+    for (let i = 0; i < FLEET_INITIAL_SHIPS + 1; i++) {
+      const s = fleet.acquireShip(700 + i, 'engine_vector', i === 0);
+      assert.ok(s);
+      fleet.setShipSockets(s, sockets, 2);
+      fleet.setShipDrive(s, { drive: 1, throttle: 1, boost: 0 });
+    }
+    fleet.endFrame(1 / 60);
+  };
+  fly();
+
+  assert.equal(admissions.length, 1, 'the rebuilt plume root must enter pipeline admission');
+  assert.equal(admissions[0].parent, scene, 'the replacement is mounted while it compiles');
+  assert.ok(fleet.familyPlume('engine_vector') === oldPlume && oldGroup.parent === scene,
+    'the old plume keeps drawing until admission settles');
+  await Promise.resolve();
+  fly();
 
   const plume = fleet.familyPlume('engine_vector');
-  assert.notEqual(plume, oldPlume, 'over-demand must migrate to a rebuilt plume system');
-  assert.equal(admissions.length, 1, 'the rebuilt plume root must enter pipeline admission');
-  assert.equal(admissions[0], plume.group, 'admission covers the live replacement root');
+  assert.ok(plume !== oldPlume, 'over-demand must migrate to a rebuilt plume system');
+  assert.equal(admissions.length, 1);
+  assert.ok(admissions[0] === plume.group, 'admission covers the live replacement root');
   assert.equal(plume.group.parent, scene, 'the replacement stays mounted under the scene');
   assert.equal(oldGroup.parent, null, 'the retired group leaves the scene');
-  // The admission promise is fire-and-forget; a resolved admission must not throw.
-  await Promise.resolve();
 
   fleet.dispose();
 });

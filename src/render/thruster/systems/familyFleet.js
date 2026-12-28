@@ -2,9 +2,8 @@
  * Multi-ship production thruster fleet (VP-220).
  *
  * One ContinuousPlumeSystem per live engine family (fixed, not per-entity).
- * Ships are assigned into a **growable** ship table sized from live demand;
- * only candidates past the sanity ceiling leave this fleet. They draw from the
- * overflow ribbon pool (or not at all) — never from sprite needles.
+ * Ships are assigned into a **growable** ship table sized from live demand, so every
+ * drawn ship has its flame and its family's draw calls stay the same however many there are.
  * No render-time sim recomputation.
  *
  * ## Why the ship table grows
@@ -18,9 +17,9 @@
  *
  * Growth follows the capacity-migration idiom `vfx.js:_syncParticleQuality`
  * uses for the particle SoA: allocate a sane initial size, migrate by doubling
- * when demand exceeds it, keep the surrounding objects and subscriptions
- * stable, and stop at a stated ceiling. Growth is **out of band** — it happens
- * on a high-water mark, at most `log2(ceiling / initial)` times per family per
+ * when demand exceeds it, and keep the surrounding objects and subscriptions
+ * stable. Growth is **out of band** — it happens
+ * on a high-water mark, at most `log2(peak / initial)` times per family per
  * session, and never on the steady-state per-frame write path. It is reported
  * honestly in `frameAllocations` and `capacityGrowths` so a regression that
  * churns capacity every frame is still measurable.
@@ -37,12 +36,10 @@ import { listThrusterRecipePacks, resolveThrusterRecipes } from '../recipes/regi
  */
 export const FLEET_INITIAL_SHIPS = 10;
 /**
- * Sanity ceiling on simultaneous production ships (player + NPCs). Not a design
- * statement about how many ships may exist — it is the point past which the
- * fleet stops growing and reports `saturated` so overflow is visible rather
- * than silent. Sized to cover a swarm-tier encounter with room over it.
+ * No ceiling: a fixed one (10, then 64) silently took the flame off every later ship.
+ * A caller may still pass `maxShips`; past it the fleet reports `saturated`.
  */
-export const FLEET_MAX_SHIPS = 64;
+export const FLEET_MAX_SHIPS = Infinity;
 /** Max trail sockets written per ship into a family batch. */
 export const FLEET_SOCKETS_PER_SHIP = 2;
 
@@ -50,7 +47,7 @@ export const FLEET_SOCKETS_PER_SHIP = 2;
  * @param {typeof import('three')} THREE
  * @param {object} opts
  * @param {Record<string, import('three').Texture>} opts.textures
- * @param {number} [opts.maxShips] sanity ceiling (default {@link FLEET_MAX_SHIPS})
+ * @param {number} [opts.maxShips] ceiling (default {@link FLEET_MAX_SHIPS})
  * @param {number} [opts.initialShips] slots allocated up front (default {@link FLEET_INITIAL_SHIPS})
  */
 export class FamilyProductionFleet {
@@ -105,6 +102,7 @@ export class FamilyProductionFleet {
         index: i, profileId: pack.profileId,
         pack,
         plume,
+        pending: null,
         rcs,
         activeEntities: 0,
       };
@@ -228,43 +226,62 @@ export class FamilyProductionFleet {
    * @returns {boolean} whether capacity actually moved
    */
   _ensureFamilySockets(entry, demandSockets) {
+    let grew = false;
+    if (entry.pending) {
+      // Still compiling: the old plume goes on drawing, so no flame blinks out while it does.
+      if (!entry.pending.settled) return false;
+      this._swapPlume(entry, entry.pending.plume);
+      grew = true;
+    }
     const current = entry.plume?.pool?.maxSockets ?? 0;
     if (!entry.plume || demandSockets <= current || current >= this.maxSocketsPerFamily) {
-      return false;
+      return grew;
     }
     // Floor of 1 so a degenerate zero capacity cannot make the doubling loop spin forever.
     let next = Math.max(1, current);
     while (next < demandSockets && next < this.maxSocketsPerFamily) next *= 2;
     next = Math.min(next, this.maxSocketsPerFamily);
-    if (next <= current) return false;
-    if (!this.THREE) return false; // pool-only harness: nothing to rebuild
+    if (next <= current) return grew;
+    if (!this.THREE) return grew; // pool-only harness: nothing to rebuild
 
     const old = entry.plume;
-    const parent = old.group ? old.group.parent : null;
-    const wasVisible = old.group ? old.group.visible : false;
     const replacement = new ContinuousPlumeSystem(this.THREE, entry.pack.main, {
       textures: this.textures,
       maxSockets: next,
       distortionEnabled: false,
     });
-    if (replacement.group) replacement.group.visible = wasVisible;
-    const host = parent || this._scene;
+    if (replacement.group) replacement.group.visible = old.group ? old.group.visible : false;
+    const host = old.group?.parent || this._scene;
     if (host && replacement.group) host.add(replacement.group);
     if (this._scene && replacement.bindDynamicBuffers) replacement.bindDynamicBuffers(this._scene);
-    // The replacement's programs/buffers have never touched the GPU: on a non-KHR driver its first
-    // visible draw links synchronously inside the presented pass (the mid-flight GPU brick). Arm the
-    // pending-subject latch so the per-pass scan keeps its unlinked layers hidden until the queued
-    // compile + residency admission settles.
-    if (replacement.group && typeof this._admitSubjectPipelines === 'function') {
-      Promise.resolve(this._admitSubjectPipelines(replacement.group)).catch(() => null);
-    }
-    if (parent && old.group) parent.remove(old.group);
-    old.dispose();
-    entry.plume = replacement;
     this._allocCount += 1;
     this._frameAllocs += 1;
-    this._capacityGrowths += 1;
+    // The replacement's programs/buffers have never touched the GPU: on a non-KHR driver its first
+    // visible draw links synchronously inside the presented pass (the mid-flight GPU brick). Admission
+    // keeps its unlinked layers hidden, so the old plume stays in until it settles.
+    const admission = replacement.group && typeof this._admitSubjectPipelines === 'function'
+      ? this._admitSubjectPipelines(replacement.group)
+      : null;
+    if (typeof admission?.then === 'function') {
+      const pending = { plume: replacement, settled: false };
+      const settle = () => { pending.settled = true; };
+      admission.then(settle, settle);
+      entry.pending = pending;
+      return grew;
+    }
+    this._swapPlume(entry, replacement);
     return true;
+  }
+
+  /** Put a grown plume in the old one's place. */
+  _swapPlume(entry, replacement) {
+    const old = entry.plume;
+    if (replacement.group) replacement.group.visible = old.group ? old.group.visible : false;
+    old.group?.parent?.remove(old.group);
+    old.dispose();
+    entry.plume = replacement;
+    entry.pending = null;
+    this._capacityGrowths += 1;
   }
 
   get allocationCount() {
@@ -681,6 +698,7 @@ export class FamilyProductionFleet {
     };
     for (const family of this.families || []) {
       addProvider(family?.plume);
+      addProvider(family?.pending?.plume);
       addProvider(family?.rcs);
     }
     return resources;
@@ -694,6 +712,9 @@ export class FamilyProductionFleet {
       if (f.plume.group?.parent) f.plume.group.parent.remove(f.plume.group);
       if (f.rcs?.group?.parent) f.rcs.group.parent.remove(f.rcs.group);
       f.plume.dispose();
+      f.pending?.plume.group?.parent?.remove(f.pending.plume.group);
+      f.pending?.plume.dispose();
+      f.pending = null;
       if (f.rcs) f.rcs.dispose();
     }
     this._disposed = true;

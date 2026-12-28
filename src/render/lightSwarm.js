@@ -1,7 +1,7 @@
 // The light swarm on the page: rows from the render table's light group, no object per enemy.
 //
 // One InstancedMesh per hull, plus a few that every hull shares: floor warnings (one instance a mark), glow
-// (engines, muzzles, fires, shields) and shots. Bodies are drawn between the two published ticks the ships are
+// (engines, muzzles, fires, shields), short engine trails and shots. Bodies are drawn between the two published ticks the ships are
 // posed from (snapshotFence's pair and alpha), paired by slot and generation. What must outlast a tick (hit
 // flash, bank, engine glow) lives in typed arrays indexed by slot.
 //
@@ -53,6 +53,11 @@ const PLUME_RGB = linear(0xff8a3c, 1.3);
 const MUZZLE_RGB = linear(BOLT_HUE_WARM.sheath, 1.5);
 const FIRE_RGB = linear(0xff6a1c, 0.95);
 const LINK_RGB = linear(0x2f8cff, 0.3);
+// A wake is the last tenth of a second of travel: short and dim, so a crowd reads as motion and not as ropes.
+const TRAIL_RGB = linear(0xff8a3c, 0.8);
+export const LIGHT_TRAIL_SECONDS = 0.1;
+export const LIGHT_TRAIL_MIN_SPEED = 60;
+const TRAIL_MAX_RADII = 5;
 const WHITE = [1, 1, 1];
 // A Swarm run draws each enemy at its sheet scale (partsLibrary's swarmScaledDrawEntity). Light hulls follow, so a
 // body grabbed into a full one keeps its size. Draw only: what is hit stays the row's radius.
@@ -66,6 +71,15 @@ function glowGeometry() {
   const { tri, build } = shapeBuilder(true);
   const rim = (i) => [Math.cos(i * Math.PI / 6), 0, Math.sin(i * Math.PI / 6), 1, 1, 1, 0];
   for (let i = 0; i < 12; i++) tri([0, 0, 0, 1, 1, 1, 1], rim(i), rim(i + 1));
+  return build();
+}
+
+/** A wake: a thin wedge along +X, bright at the nose end (+0.5), gone at the tail (-0.5). */
+function trailGeometry() {
+  const { tri, build } = shapeBuilder(true);
+  const head = [0.5, 0, 0, 1, 1, 1, 0.9], tail = [-0.5, 0, 0, 1, 1, 1, 0];
+  tri(head, [0.35, 0, 0.5, 1, 1, 1, 0.5], tail);
+  tri(head, tail, [0.35, 0, -0.5, 1, 1, 1, 0.5]);
   return build();
 }
 
@@ -206,8 +220,11 @@ function strip(batch, x, z, tx, tz, y, width, rgb, stats) {
 }
 
 function sendRange(attribute, length) {
-  attribute.clearUpdateRanges();
-  attribute.addUpdateRange(0, length);
+  // One range object an attribute for life: addUpdateRange would make a new one every frame.
+  const range = attribute.sfRange || (attribute.sfRange = { start: 0, count: 0 });
+  range.count = length;
+  attribute.updateRanges[0] = range;
+  attribute.updateRanges.length = 1;
   attribute.needsUpdate = true;
 }
 
@@ -218,7 +235,7 @@ function upload(batch) {
   if (!count) return;
   sendRange(mesh.instanceMatrix, count * 16);
   if (mesh.instanceColor) sendRange(mesh.instanceColor, count * 3);
-  for (const attribute of batch.extra) sendRange(attribute, count * attribute.itemSize);
+  for (let i = 0; i < batch.extra.length; i++) sendRange(batch.extra[i], count * batch.extra[i].itemSize);
 }
 
 /**
@@ -250,15 +267,16 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
     blade: mark('blade', buildBladeGeometry(), 4096),
   };
   const glow = batchOf('sf-light-glow', keep(glowGeometry()), glowMaterial, 8192, { order: 4 });
+  const trails = batchOf('sf-light-trails', keep(trailGeometry()), glowMaterial, RENDER_LIGHT_CAPACITY, { order: 4 });
   const bolts = [BOLT_HUE_COOL, BOLT_HUE_WARM].map((hue, team) => batchOf(`sf-light-bolts-${team ? 'warm' : 'cool'}`,
     keep(boltGeometry(hue)), glowMaterial, RENDER_LIGHT_SHOT_CAPACITY, { order: 5 }));
   const lobs = batchOf('sf-light-lobs', keep(buildLobGeometry()), lobMaterial, 1024, { colored: false, order: 3 });
 
   let hulls = null;
   const bodies = new Array(LIGHT_SKIN_NAMES.length).fill(null); // by skin number; 0 is never used
-  const stats = { bodies: 0, shots: 0, marks: 0, glows: 0, droppedBodies: 0, droppedMarks: 0, badSkins: 0, snapped: 0 };
+  const stats = { bodies: 0, shots: 0, marks: 0, glows: 0, trails: 0, droppedBodies: 0, droppedMarks: 0, badSkins: 0, snapped: 0 };
   const markBatches = [marks.disc, marks.lane, marks.jaws, marks.ring, marks.blade];
-  const shared = [...markBatches, glow, ...bolts, lobs];
+  const shared = [...markBatches, glow, trails, ...bolts, lobs];
   for (const batch of shared) prepare?.(batch.mesh);
   let warming = false;
   let scales = false;
@@ -348,8 +366,9 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
     if (warming) return false;
     scales = swarmRun;
     calm = reducedMotion;
-    for (const batch of bodies) if (batch) batch.count = 0;
-    for (const batch of shared) batch.count = 0;
+    // Indexed loops here: a for..of made an iterator a loop, nearly all of this frame's garbage.
+    for (let i = 0; i < bodies.length; i++) if (bodies[i]) bodies[i].count = 0;
+    for (let i = 0; i < shared.length; i++) shared[i].count = 0;
     stats.snapped = 0;
     const b = pair?.slotB;
     if (b && (b.lightCount || b.lightShotCount)) {
@@ -368,17 +387,19 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
       drawShots(b, tick * (1 - alpha), ox, oz);
     }
     stats.bodies = 0;
-    for (const batch of bodies) {
+    for (let i = 0; i < bodies.length; i++) {
+      const batch = bodies[i];
       if (!batch) continue;
       stats.bodies += batch.count;
       upload(batch);
     }
     stats.shots = bolts[0].count + bolts[1].count + lobs.count;
     stats.marks = 0;
-    for (const batch of markBatches) stats.marks += batch.count;
+    for (let i = 0; i < markBatches.length; i++) stats.marks += markBatches[i].count;
     stats.glows = glow.count;
-    for (const batch of shared) upload(batch);
-    return stats.bodies + stats.shots + stats.marks + stats.glows > 0;
+    stats.trails = trails.count;
+    for (let i = 0; i < shared.length; i++) upload(shared[i]);
+    return stats.bodies + stats.shots + stats.marks + stats.glows + stats.trails > 0;
   }
 
   function drawBodies(a, b, paired, alpha, tick, now, frame, ox, oz) {
@@ -404,7 +425,7 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
       const kind = state & 7, phase = (state >> 3) & 7, pattern = (state >> 6) & 15;
       let warn = rows[at + 10], turned = rows[at + 13];
       let tx = bx0 + rows[at + 11], tz = bz0 + rows[at + 12];
-      let turn = 0, forward = 0;
+      let turn = 0, forward = 0, vx = 0, vz = 0;
       if (match) {
         const px = ax0 + prior[j + 2], pz = az0 + prior[j + 3];
         const dx = x - px, dz = z - pz;
@@ -416,6 +437,8 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
           if (tick > 1e-6) {
             turn = (ahx * hz - ahz * hx) / tick;
             forward = (dx * hx + dz * hz) / tick;
+            vx = dx / tick;
+            vz = dz / tick;
           }
           const fx = ahx + (hx - ahx) * alpha, fz = ahz + (hz - ahz) * alpha;
           const len = Math.sqrt(fx * fx + fz * fz);
@@ -536,6 +559,15 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
         const long = radius * (0.3 + 0.9 * engine[slot]);
         const back = radius * 0.8 + long * 0.6;
         flat(glow, x - fx * back, BODY_Y, z - fz * back, fx, fz, long, radius * 0.3, PLUME_RGB, stats);
+      }
+      // Only a body driving itself leaves a wake, and it lies along where the body has really been.
+      if (engine[slot] > 0.06) {
+        const speed = Math.sqrt(vx * vx + vz * vz);
+        if (speed > LIGHT_TRAIL_MIN_SPEED) {
+          const long = Math.min(speed * LIGHT_TRAIL_SECONDS, radius * TRAIL_MAX_RADII);
+          const back = radius * 0.8 + long * 0.5, ux = vx / speed, uz = vz / speed;
+          flat(trails, x - ux * back, BODY_Y, z - uz * back, ux, uz, long, radius * 0.22, TRAIL_RGB, stats);
+        }
       }
       if (burn > 0) {
         const size = radius * burn * (0.75 + 0.12 * Math.sin(now * 19 + slot));
@@ -669,6 +701,6 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
   return {
     setHulls, warm, update, dispose, stats, meshes,
     get dressed() { return hulls != null; },
-    capacity: RENDER_LIGHT_CAPACITY, batches: { bodies, marks, glow, bolts, lobs },
+    capacity: RENDER_LIGHT_CAPACITY, batches: { bodies, marks, glow, trails, bolts, lobs },
   };
 }

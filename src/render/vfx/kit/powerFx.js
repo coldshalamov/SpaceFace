@@ -1,4 +1,4 @@
-// PowerFx — the five powers drawn with the VFX kit (SparkField particles, ShockShell fronts and
+// PowerFx — the five powers drawn with the VFX kit (ring-family particles and
 // boundary lines, HeroLight flashes from the shared event-light pool, the existing distortion
 // target). It listens to the same bus receipts the simulation already publishes and reads
 // `state.fields.active` / entities; it never writes simulation state and never uses sim RNG.
@@ -10,8 +10,8 @@
 // per cast, <= 1 distortion lens per cast; two draws total for the whole kit.
 import * as THREE from 'three';
 import { weaponImpactGrammarFor } from '../../../data/vfxProfiles.js';
-import { SparkField, sparkSpec, SPARK_SHAPE, SPARK_ADD } from './sparkField.js';
-import { ShockShell, shellSpec, SHELL_MODE } from './shockShell.js';
+import { sparkSpec, SPARK_SHAPE, SPARK_ADD } from './sparkLook.js';
+import { createKitSparks } from '../gpuParticlePool.js';
 import { ForceSheetField, sheetSpec, SHEET_KIND } from './forceSheets.js';
 import {
   emitBombPower,
@@ -39,7 +39,7 @@ import {
 import { isVfxBudgetActive } from '../vfxBudget.js';
 import { doctrineDangerTellEnds, doctrineTellPresentationTick, isRequiredDoctrineDangerTell, resolveDoctrineDangerTellSource } from '../../../runtime/requiredCombatOutcomes.js';
 import { drawnBody } from '../../frameView.js';
-import { emitSheet, powerBody } from './powerVisualShared.js';
+import { emitSheet, emitSustainedSheet, powerBody } from './powerVisualShared.js';
 
 // The tell source at its drawn pose; one scratch per reader, read within the same call.
 const _tellDrawn = { pos: { x: 0, z: 0 } };
@@ -258,11 +258,9 @@ export class PowerFx {
   constructor(scene, host = {}) {
     this.scene = scene;
     this.host = host;
-    this.sparks = new SparkField(scene);
-    this.shells = new ShockShell(scene);
+    this.sparks = createKitSparks(scene);
     this.sheets = new ForceSheetField(scene);
     this.p = sparkSpec();
-    this.s = shellSpec();
     this.sheet = sheetSpec();
     this.local = { x: 0, z: 0 };
     this.time = 0;
@@ -274,7 +272,7 @@ export class PowerFx {
     this.castFields = new Set();
     this.sched = [];        // future distortion lenses (a ripple riding a front)
     this.trails = new Map(); // entity id -> { from, until, r, g, b } launched-body trails
-    this.stats = { casts: 0, particles: 0, shells: 0, sheets: 0, lights: 0, boundaries: 0 };
+    this.stats = { casts: 0, particles: 0, sheets: 0, lights: 0, boundaries: 0 };
     this.reduced = { motion: false, flash: false };
     this.budgetActive = false;
     this._seen = new Set();
@@ -322,8 +320,6 @@ export class PowerFx {
     const t = this.time;
     this._spark(0, -5000, 0, 0, 0, 0, t, 0.3, 0.01, 0.01, 0, 0, 0, 0, 0, 0, 0, 0, SPARK_SHAPE.GLOW, SPARK_ADD);
     this.stats.particles--;
-    Object.assign(this.s, { x: 0, y: -5000, z: 0, birth: t, from: 1, to: 1, life: 0.3, halfWidth: 0.01, r: 0, g: 0, b: 0, alpha: 0.0001, mode: SHELL_MODE.EXPAND, arcStart: 0, arcSpan: 0, seed: 0 });
-    this.shells.emit(this.s);
     Object.assign(this.sheet, {
       x0: 0, y0: -5000, z0: 0, birth: t, p1: 0, p2: 1, p3: 2, life: 0.3,
       w0: 0.1, w1: 0.1, height: 0.01, bow: 0.2,
@@ -446,6 +442,27 @@ export class PowerFx {
   bomb(gx, gz, radius, id, opts = null) {
     const seed = hashString('bomb:' + String(id) + ':' + Math.round(this.time * 1000));
     emitBombPower(this, gx, gz, radius, id, opts, seed);
+  }
+
+  /**
+   * A light body going off (light:blast): the bomb's language cut to the row's size. Sparks only, so
+   * a step full of them takes no light, decal or sheet from anything the pilot did, and allocates nothing.
+   */
+  lightBlast(gx, gz, radius) {
+    const local = this._toLocal(gx, gz), x = local.x, z = local.z, t = this.time;
+    const R = Math.max(8, Math.min(64, Number(radius) || 24));
+    const seed = this._lightBlasts = ((this._lightBlasts || 0) + 1) | 0;
+    this.sparks.crowd = true;
+    this._spark(x, 2.4, z, 0, 0, 0, t, 0.09, R * 0.22, R * 0.36, 0, 0, 9, 5, 1.6, 2.4, 0.6, 0.12, SPARK_SHAPE.GLOW, SPARK_ADD);
+    this._spark(x, 1.6, z, 0, 0, 0, t, 0.3, R * 0.35, R * 0.8, 0, 0, 1.8, 0.55, 0.09, 0.3, 0.06, 0.012, SPARK_SHAPE.PUFF, SPARK_ADD);
+    const streaks = this.reduced.motion ? 4 : 7;
+    for (let i = 0; i < streaks; i++) {
+      const a = (i + 0.6 * unit(seed, i)) / streaks * TAU, v = R * (4.5 + 2.5 * unit(seed, 10 + i));
+      // With drag 5 a streak stops about v / 5 out: at the edge of what the blast reaches.
+      this._spark(x, 2, z, Math.cos(a) * v, 0, Math.sin(a) * v, t, 0.22, 1.2, 0.35, 5, 0.03,
+        7, 3.4, 0.7, 2.2, 0.5, 0.1, SPARK_SHAPE.STREAK, SPARK_ADD);
+    }
+    this.sparks.crowd = false;
   }
 
   /** A bought strike: the Smart Bomb going off, the Orbital Lance painted, the Lance landing. */
@@ -823,7 +840,7 @@ export class PowerFx {
     if (tell?.exact && doctrineDangerTellEnds(tell.exact, event)) this.tells.delete(key);
   }
 
-  // Three held arcs, all in the existing shell draw. Leave a gap between
+  // Three held arcs, all in the force-sheet draw. Leave a gap between
   // strokes even at reduced motion so this can't read as a shield.
   screenPhase(p, state) {
     const { entityId: id, sourceGeneration, screenPost: post } = p;
@@ -833,15 +850,14 @@ export class PowerFx {
     if (p.phase === 'screen_hold') {
       if (state.tick >= p.tick + 120 || (!prior && posts.size >= 8)) return;
       posts.set(id, { ...post, sourceGeneration, angle: Math.atan2(post.nz, post.nx),
-        keys: prior?.keys || [0, 1, 2].map(i => 'choir:' + id + ':' + i), end: p.tick + 120 });
+        born: prior?.born, end: p.tick + 120 });
     } else if (prior && prior.sourceGeneration === sourceGeneration) {
-      if (p.phase === 'screen_broken') this._cutScreen(id, prior);
+      if (p.phase === 'screen_broken') this._cutScreen(id);
       else if (p.phase === 'screen_release') prior.end = p.tick;
     }
   }
 
-  _cutScreen(id, post) {
-    for (const key of post.keys) this.shells.release(key, true);
+  _cutScreen(id) {
     this._screenPosts.delete(id);
   }
 
@@ -851,18 +867,18 @@ export class PowerFx {
       const e = state.entities.get(id);
       const scale = 1 - Math.max(0, state.tick - post.end) / 10;
       if (!e || e.alive === false || e.occupantGeneration !== post.sourceGeneration || scale <= 0) {
-        this._cutScreen(id, post);
+        this._cutScreen(id);
         continue;
       }
+      post.born ??= this.time;
       const local = this._toLocal(post.x, post.z);
-      const s = this.s;
-      s.x = local.x; s.y = 1.2; s.z = local.z;
-      s.from = s.to = 28; s.halfWidth = 2.2;
-      s.r = 3; s.g = 1.15; s.b = 0.65; s.alpha = 0.9 * scale;
-      s.seed = 0; s.arcSpan = 0.59 * scale;
+      // Held arcs at the screen's true reach, fading in over a sixth of a second.
+      const alpha = 0.9 * scale * Math.min(1, Math.max(0, this.time - post.born) * 6);
+      const span = 0.59 * scale;
       for (let i = 0; i < 3; i++) {
-        s.arcStart = post.angle + (i - 1) * 0.82 * scale - s.arcSpan / 2;
-        this.shells.hold(post.keys[i], s);
+        const start = post.angle + (i - 1) * 0.82 * scale - span / 2;
+        emitSustainedSheet(this, local.x, 1.2, local.z, start, 28, span, 2.2, 0, 0, 0,
+          3, 1.15, 0.65, SHEET_KIND.BOUNDARY_ARC, 3, 1.15, 0.65, 0, alpha, 0, 0, 0);
       }
     }
   }
@@ -1124,17 +1140,6 @@ export class PowerFx {
     for (const key of this._powerLights.keys()) this.releasePowerLight(key);
     this.sparks.clear();
     if (this.sheets) this.sheets.clear();
-    if (this.shells) {
-      if (typeof this.shells.clear === 'function') this.shells.clear();
-      else {
-        this.shells.held?.clear();
-        this.shells.cursor = 0;
-        this.shells.highWater = 0;
-        this.shells.liveUntil = -1;
-        if (this.shells.geometry) this.shells.geometry.instanceCount = 0;
-        if (this.shells.mesh) this.shells.mesh.visible = false;
-      }
-    }
     this.echoes.clear();
     this.wells.clear();
     this._screenPosts?.clear();
@@ -1196,9 +1201,10 @@ export class PowerFx {
     this.sparks.setBudgetActive(budgetActive);
     this.sheets.setBudgetActive(budgetActive);
     this.sparks.time = this.time;
-    this.shells.time = this.time;
     this.sheets.time = this.time;
     this.sheets.beginSustained();
+    // First in the sustained run: the boundary arcs sit under the other sheets, as their own draw did.
+    this._sustainScreenPosts(state);
     this._sustain(state);
     sustainShovePower(this, state);
     this._sustainWells(state);
@@ -1211,21 +1217,18 @@ export class PowerFx {
       this._mortarPops.length = w;
     }
     this._sustainTells(state);
-    this._sustainScreenPosts(state);
     this._bodyTrails(state);
     this._sustainStakes(state);
     this._sustainPlow(state);
     this._energisedTrails(state);
     this._expirePowerLights();
     const a = this.sparks.update(this.time, { reducedFlash: this.reduced.flash, budgetActive });
-    const b = this.shells.update(this.time, { reducedFlash: this.reduced.flash });
     const c = this.sheets.update(this.time, { reducedMotion: this.reduced.motion, reducedFlash: this.reduced.flash, budgetActive });
-    return a || b || c;
+    return a || c;
   }
 
   reproject(dx, dz) {
     this.sparks.reproject(dx, dz);
-    this.shells.reproject(dx, dz);
     this.sheets.reproject(dx, dz);
     for (const echo of this.echoes.values()) { echo.x += dx; echo.z += dz; }
     for (const w of this.wells.values()) { w.x += dx; w.z += dz; }
@@ -1238,7 +1241,6 @@ export class PowerFx {
       time: this.time, ...this.stats,
       powerLightCount: this._powerLights.size,
       sparkSlots: this.sparks.highWater,
-      shellSlots: this.shells.highWater,
       sheetSlots: this.sheets.highWater,
       sustainedSheets: this.sheets.sustainedCursor,
       echoes: this.echoes.size,
@@ -1249,7 +1251,6 @@ export class PowerFx {
     clearPlowRims(this);
     for (const key of this._powerLights.keys()) this.releasePowerLight(key);
     this.sparks.dispose();
-    this.shells.dispose();
     this.sheets.dispose();
     this.echoes.clear();
     this.wells.clear();
@@ -1262,7 +1263,7 @@ export class PowerFx {
   }
 }
 
-/** Precompile specimen: all kit programs (sparks, shells, force sheets) compile behind the loading veil. */
+/** Precompile specimen: all kit programs (sparks, force sheets) compile behind the loading veil. */
 export function createPowerFxPrecompileGroup() {
   const group = new THREE.Group();
   group.name = 'SF_Precompile_VfxKit';
@@ -1281,10 +1282,8 @@ export function createPowerFxPrecompileGroup() {
   fx.sheets.emitStraightSustained(cable);
   fx.sheets.emitSustained(cable);
   fx.sparks.update(fx.time);
-  fx.shells.update(fx.time);
   fx.sheets.update(fx.time);
   fx.sparks.mesh.visible = true;
-  fx.shells.mesh.visible = true;
   fx.sheets.mesh.visible = true;
   return group;
 }

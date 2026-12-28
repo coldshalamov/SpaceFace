@@ -19,7 +19,7 @@ import { mulberry32 } from '../core/rng.js';
 import { bigSwarmOn } from '../core/bigSwarmFlag.js';
 import { LIGHT_ARC, LIGHT_KIND_IDS, waveLightCount } from '../data/lightKinds.js';
 import { swarmRosterFor } from '../data/swarmMode.js';
-import { plannedSwarmCourse } from '../data/swarmCourse.js';
+import { plannedSwarmCourse, swarmCourseFor } from '../data/swarmCourse.js';
 import { liveSurvivalRun, WAVE_CLEARED_SEAM } from '../core/runState.js';
 import {
   SWARM_SPAWN_RETRY_TICKS,
@@ -2534,6 +2534,15 @@ export const survivalWave = {
     const shipRoster = roster.filter((e) => !isLight(e.enemyId));
     const taken = this._pending.filter((item) => !stays(item.entry));
     this._pending = this._pending.filter((item) => stays(item.entry));
+    // The Choir is won by finding its singer, and only a ship can sing: the first zealot stays one.
+    if (swarmCourseFor(wave, run.arenaId)?.twistId === 'choir' && !this._pending.length) {
+      const at = taken.findIndex((item) => item.entry.enemyId === 'choir_zealot');
+      if (at >= 0) {
+        const { index, entry } = taken[at];
+        this._pending.push({ index, entry: { ...entry, count: 1 } });
+        taken[at] = { index, entry: { ...entry, count: entry.count - 1 } };
+      }
+    }
     // The opening beat waits for a first ship to fall. With none left to open it, the crowd opens the round.
     if (this._openingBeat && !this._pending.some((item) => item.entry.afterOpeningBeat !== true)) this._openingBeat = null;
     const scheduledShips = this._pending.reduce((n, item) => n + (item.entry.count || 0), 0);

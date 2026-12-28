@@ -31,7 +31,7 @@ import { normalizeGameSpeed } from '../core/timeEffects.js';
 import { enemyTellJobFor, ENEMY_JOB_WORDS } from '../data/enemyJobs.js';
 import { SWARM_AFFIX_BY_ID } from '../data/swarmThreats.js';
 import { haulWordFor } from '../data/haul.js';
-import { swarmCourseFor } from '../data/swarmCourse.js';
+import { swarmCourseFor, swarmCourseWords } from '../data/swarmCourse.js';
 import { TRICK_DEFINITIONS, stuntRelay } from '../combat/stuntRecognition.js';
 import { captureKillReplay } from './killReplay.js';
 import { KILLCAM_RELAY_AFTERMATH_SAMPLES, KILLCAM_SAMPLE_STRIDE, killcamSampleSeq, retainedRelayTape } from '../sim/killcamTape.js';
@@ -1689,7 +1689,7 @@ export const survivalResults = {
       if (run.telemetry?.kilnWager) result.kilnWager = { ...run.telemetry.kilnWager };
       const round = Math.max(this._highestEntered, run.wave || 0);
       if (outcome === 'defeat' || (outcome === 'victory' && isSwarmBossWave(round))) {
-        const next = swarmCourseFor(round + 1, run.arenaId);
+        const next = swarmCourseWords(swarmCourseFor(round + 1, run.arenaId), this.state.settings, run);
         const id = receipt?.killerId ?? receipt?.attackerId ?? receipt?.source?.entityId;
         const contact = id != null && (!receipt?.source?.kind || receipt.source.kind === 'contact');
         result.teach = {

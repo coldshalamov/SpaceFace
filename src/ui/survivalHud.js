@@ -1063,7 +1063,7 @@ export const survivalHud = {
         && (!swarmChainBridge.bossMoveUntil || simTime < swarmChainBridge.bossMoveUntil)
         ? swarmChainBridge.bossMove : '';
       const baseName = liveName || matchingBridge?.name
-        || formatSwarmRoundName(run, fallbackArena);
+        || formatSwarmRoundName(run, fallbackArena, null, st.settings);
       const bossTwists = endlessTwistBannerText(run.wave, planForWave && planForWave.swarm, run.seed);
       v.bossKicker = bossTwists ? `${kicker} · BOSS · ${bossTwists}` : `${kicker} · BOSS`;
       // The boss bar names the champion's affix trick; the round plate keeps the bare boss name.
@@ -1135,7 +1135,7 @@ export const survivalHud = {
           : Math.max(1, run.wave || 1);
         v.roundMode = 'between';
         v.roundKicker = 'NEXT ROUND';
-        v.roundName = endlessTwistBannerText(upcomingWave, null, run.seed) || formatSwarmRoundName(run, fallbackArena, upcomingWave);
+        v.roundName = endlessTwistBannerText(upcomingWave, null, run.seed) || formatSwarmRoundName(run, fallbackArena, upcomingWave, st.settings);
         // Cleanup lasts as long as this wave's own plan says (a Swarm round's is 45 ticks, not the
         // generic 180), so the countdown reaches zero when the next screen actually opens.
         const planCleanupTicks = planForWave && planForWave.completionRules
@@ -1160,7 +1160,7 @@ export const survivalHud = {
         v.roundMode = 'fight';
         v.roundKicker = kicker;
         v.roundName = endlessTwistBannerText(run.wave, planForWave && planForWave.swarm, run.seed)
-          || formatSwarmRoundName(run, fallbackArena);
+          || formatSwarmRoundName(run, fallbackArena, null, st.settings);
         const timedObjective = objectiveKind === 'survive' || objectiveKind === 'hold'
           || objectiveKind === 'reach' || waveProgress?.completionKind === 'duration';
         const cores = waveProgress && waveProgress.completionKind === 'collect'

@@ -117,7 +117,7 @@ export const battle = {
     this.pack.takesShot = (ownerId) => this.packs.takesShot(ownerId);
     this.pack.defendAim = (e) => this.packs.defendAim(e);
     /** Lasting areas on the rows: each owner sets one source, asked every step that rows are alive. */
-    this.helpers.lightAreas ||= new Map();
+    if (!this.helpers.lightAreas) this.helpers.lightAreas = new Map();
     /** For the picture: the table (world.* views, origin), or null while empty. */
     this.helpers.lightTable = () => this._table;
     if (typeof this.bus?.on !== 'function') return;
@@ -717,7 +717,7 @@ export const battle = {
       const score = paid.reduce((n, r) => n + r.threat.baseScore, 0);
       this.bus?.emit('swarm:broodKills', { count: paid.length, removedCount: batch.length,
         environmentalCount: batch.filter((r) => !r.credited).length, cause, pos: { x: batch[0].x, z: batch[0].z },
-        credits, score, wave });
+        positions: batch.map((r) => ({ x: r.x, z: r.z })), credits, score, wave });
       // Read after the kills: the chain has already counted them.
       const mult = this.registry?.get?.('swarmChain')?.livePayMultiplier?.() ?? 1;
       const xp = Math.round(paid.length * SWARM_BROOD_KILL_XP * swarmKillPayMultiplier(mult));

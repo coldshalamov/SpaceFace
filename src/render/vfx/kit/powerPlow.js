@@ -1,6 +1,6 @@
 import { powerIdentity } from '../../../data/vfxProfiles.js';
 import * as THREE from 'three';
-import { SPARK_SHAPE, SPARK_ADD, SPARK_MATTER } from './sparkField.js';
+import { SPARK_SHAPE, SPARK_ADD, SPARK_MATTER } from './sparkLook.js';
 import { SHEET_KIND } from './forceSheets.js';
 import { worldNowFor } from '../../worldFrame.js';
 import { frameViewOf } from '../../frameView.js';

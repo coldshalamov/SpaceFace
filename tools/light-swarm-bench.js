@@ -1,6 +1,6 @@
 // The light swarm at play size, fed by the real wasm step through the real render table. Serve the repo with
-// `node server.js` and open /tools/light-swarm-bench.html. Keys: space freeze, 1 100 2 300 3 500 4 1000 bodies,
-// wheel distance.
+// `node server.js` and open /tools/light-swarm-bench.html (?n=500&arcs for the photo of a full crowd with wakes and screen arcs). Keys: space freeze, 1 100 2 300 3 500 4 1000 bodies,
+// wheel distance, a the choir screen's held arcs (the hairline boundary sheet).
 // The lights and bloom here are stand-ins: judge shapes, marks and life, then confirm colour in the game.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -16,6 +16,7 @@ import {
 import { createLightSwarm } from '../src/render/lightSwarm.js';
 import { ensureLightHullBytes } from '../src/render/lightHulls.js';
 import { LIGHT_SKIN } from '../src/data/lightSkins.js';
+import { ForceSheetField, sheetSpec, SHEET_KIND } from '../src/render/vfx/kit/forceSheets.js';
 
 const note = document.getElementById('note');
 const fail = (text) => { note.textContent = text; throw new Error(text); };
@@ -104,6 +105,25 @@ const pointer = new THREE.Mesh(new THREE.ConeGeometry(7, 22, 3).rotateZ(-Math.PI
 scene.add(pointer);
 
 const swarm = createLightSwarm(scene, { hullBytes: await ensureLightHullBytes() });
+// Three posts of the choir screen, as powerFx holds them: radius 28, orange, three short arcs each.
+const sheets = new ForceSheetField(scene);
+let arcsOn = new URLSearchParams(location.search).has('arcs');
+const arc = Object.assign(sheetSpec(), { y0: 1.2, p2: 28, p3: 0.59, life: -1, w0: 2.2, height: 0, bow: 0,
+  r0: 3, g0: 1.15, b0: 0.65, r1: 3, g1: 1.15, b1: 0.65, matter: 0, alpha: 0.9, seed: 0, speed: 0, ease: 0,
+  kind: SHEET_KIND.BOUNDARY_ARC });
+function holdArcs(time) {
+  sheets.beginSustained();
+  if (arcsOn) {
+    for (const x of [-90, 0, 90]) {
+      for (let i = 0; i < 3; i++) {
+        arc.x0 = x; arc.z0 = 45; arc.birth = time;
+        arc.p1 = -Math.PI / 2 + (i - 1) * 0.82 - arc.p3 / 2;
+        sheets.emitSustained(arc);
+      }
+    }
+  }
+  sheets.update(time);
+}
 const camera = new THREE.PerspectiveCamera(50, 1, 1, 4000);
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
@@ -127,6 +147,7 @@ addEventListener('wheel', (event) => { distance = Math.max(120, Math.min(900, di
 let frozen = false;
 addEventListener('keydown', (event) => {
   if (event.key === ' ') frozen = !frozen;
+  if (event.key === 'a') arcsOn = !arcsOn;
   const n = { 1: 100, 2: 300, 3: 500, 4: 1000 }[event.key];
   if (n) { want = n; restart(); }
 });
@@ -165,9 +186,10 @@ renderer.setAnimationLoop(() => {
   swarm.update(pair, { x: 0, z: 0 }, true);
   cost = cost * 0.95 + (performance.now() - t0) * 0.05;
   pointer.position.set(world.out.O_X[0], 0.6, world.out.O_Z[0]);
+  holdArcs(state.simTime);
   composer.render();
   const s = swarm.stats;
   globalThis.__swarmBench = { ...s, cost, calls: renderer.info.render.calls, frames: (globalThis.__swarmBench?.frames || 0) + 1 };
-  note.textContent = `bodies ${s.bodies}  marks ${s.marks}  glows ${s.glows}  shots ${s.shots}  dropped ${s.droppedBodies + s.droppedMarks}\n`
-    + `page update ${cost.toFixed(2)} ms  distance ${distance}  [space] freeze  [1-4] crowd`;
+  note.textContent = `bodies ${s.bodies}  marks ${s.marks}  glows ${s.glows}  trails ${s.trails}  shots ${s.shots}  dropped ${s.droppedBodies + s.droppedMarks}\n`
+    + `page update ${cost.toFixed(2)} ms  distance ${distance}  [space] freeze  [1-4] crowd  [a] screen arcs`;
 });

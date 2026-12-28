@@ -17,7 +17,7 @@ export const VFX_BUDGET = Object.freeze({
   gasDefaultMaxSteps: 28,
   gasMaxDrawn: 10,
 
-  // GPU SparkField: cap effective active ring + submitted instance count (768 vs 4096) and cap
+  // The kit spark ring (gpuParticlePool.createKitSparks): cap effective active ring + submitted instance count (768 vs 4096) and cap
   // per-frame translucent PUFF/GLOW overdraw scale & burst count.
   sparkMaxInstances: 768,
   sparkMaxPuffScale: 24,

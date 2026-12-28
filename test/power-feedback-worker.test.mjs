@@ -5,7 +5,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import { vfx } from '../src/render/vfx.js';
 import { PowerFx } from '../src/render/vfx/kit/powerFx.js';
-import { SPARK_SHAPE } from '../src/render/vfx/kit/sparkField.js';
+import { SPARK_SHAPE } from '../src/render/vfx/kit/sparkLook.js';
 import { SHEET_KIND } from '../src/render/vfx/kit/forceSheets.js';
 import { composeEffect, powerIdentity } from '../src/data/vfxProfiles.js';
 import { hitFactPipeline, powerOutcome } from '../src/systems/powerVerbs.js';

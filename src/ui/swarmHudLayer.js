@@ -29,7 +29,7 @@ import { flightOptics } from '../presentation/flightOptics.js';
 import { gamepadGlyphForAction, getPromptDevice } from './bindings.js';
 import { ensureStyle } from './kit/style.js';
 import { setAttr, setHidden, setScaleX, setStyle, setText } from './kit/bind.js';
-import { swarmCourseFor } from '../data/swarmCourse.js';
+import { swarmCourseFor, swarmCourseWords } from '../data/swarmCourse.js';
 import { SWARM_ROOM_KILL_PAY, swarmRoomPayForPhrase } from '../data/swarmJuice.js';
 import { isSwarmDeepRun } from '../systems/survivalSwarm.js';
 import { CIRCUIT_ROUNDS_PER_STAGE, CIRCUIT_STAGE_COUNT } from '../systems/survivalCircuit.js';
@@ -73,12 +73,12 @@ export function formatSwarmRoundKicker(run, circuitRound = null, overtime = fals
 }
 
 /** Authored round name in the display face (e.g. `Mind the Gap`, `Iron Maw`, `The Charge`). */
-export function formatSwarmRoundName(run, fallbackArena = 'Madame Kiln’s Foundry', waveOverride = null) {
+export function formatSwarmRoundName(run, fallbackArena = 'Madame Kiln’s Foundry', waveOverride = null, settings = null) {
   const wave = Number.isInteger(waveOverride) && waveOverride >= 1
     ? waveOverride
     : Math.max(1, (run && run.wave) || 1);
   if (isSwarmDeepRun(run)) return 'Deep Water';
-  const course = swarmCourseFor(wave, run?.arenaId);
+  const course = swarmCourseWords(swarmCourseFor(wave, run?.arenaId), settings, run);
   if (course && typeof course.name === 'string' && course.name) return course.name;
   return fallbackArena || 'Swarm';
 }

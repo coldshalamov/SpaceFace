@@ -27,7 +27,7 @@ import { subjectHullScreenRect } from './masslineHud.js';
 import { readIronMawMouth } from '../combat/capitalBossGeometry.js';
 import { HAUL_BALL_TAG, HAUL_THROW_TAG } from '../combat/killCausality.js';
 import { isSwarmRuleset } from '../systems/survivalSwarm.js';
-import { swarmCourseFor } from '../data/swarmCourse.js';
+import { swarmCourseFor, swarmCourseWords } from '../data/swarmCourse.js';
 import { endlessTwistBannerText, resetSwarmChainBridge, swarmChainBridge } from './survivalHud.js';
 import { getStage } from './stage.js';
 import { takeSeat } from './hudSeat.js';
@@ -174,9 +174,9 @@ export function swarmBossDownWord(name, cause = '') {
 }
 
 /** The two strings of a round's title card: its course name, and its number. */
-export function swarmEpisodeTitle(wave, arenaId = null, seed = null) {
+export function swarmEpisodeTitle(wave, arenaId = null, seed = null, settings = null, run = null) {
   return Object.freeze({
-    name: swarmCourseFor(wave, arenaId)?.name || endlessTwistBannerText(wave, null, seed) || 'Deep Water',
+    name: swarmCourseWords(swarmCourseFor(wave, arenaId), settings, run)?.name || endlessTwistBannerText(wave, null, seed) || 'Deep Water',
     kicker: 'Round ' + wave,
   });
 }
@@ -1014,7 +1014,7 @@ export const swarmJuiceHud = {
     if (!p || !Number.isInteger(p.wave) || p.wave < 1) return;
     const now = this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
     const run = this.state?.run;
-    this._title = { kind: 'round', ...swarmEpisodeTitle(p.wave, run?.arenaId, run?.seed), line: '',
+    this._title = { kind: 'round', ...swarmEpisodeTitle(p.wave, run?.arenaId, run?.seed, this.state?.settings, run), line: '',
       hold: p.zone ? SWARM_ZONE_TITLE_S : SWARM_TITLE_S, at: now, shownAt: null };
     // Retire a tally the player already saw. One still waiting behind BOSS DOWN gets its turn.
     if (this._clear?.shownAt != null) {

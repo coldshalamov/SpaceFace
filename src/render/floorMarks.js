@@ -62,6 +62,8 @@ export const FLOOR_MARK_DENT_MAX_SIZE_WU = 50;
 // 55% by 40 s and stays there (only a retiring mark ever reaches zero: a totem mark still fades out).
 export const FLOOR_MARK_SCORCH_SMALL_WU = 6;
 export const FLOOR_MARK_SCORCH_HEAVY_WU = 14;
+/** Light-row blasts scorch only while the hall is under this share full. */
+export const LIGHT_BLAST_MARK_SHARE = 0.6;
 export const FLOOR_MARK_SCORCH_BOSS_WU = 28;
 export const FLOOR_MARK_SCORCH_FADE_S = 40;
 export const FLOOR_MARK_SCORCH_AGED_ALPHA = 0.55;
@@ -2876,6 +2878,12 @@ export function createFloorMarksSystem(scene, options = {}) {
     addScorch(pos.x, pos.z, finite(p.blastRadius, finite(p.radius, 34)));
   }
 
+  // Rows go off by the dozen. Their scorches only take room the hall has spare, so they can never push
+  // the pilot's own marks into retirement.
+  function onLightBlast(p) {
+    if (ring.activeCount < ring.capacity * LIGHT_BLAST_MARK_SHARE) onExplosion(p);
+  }
+
   // The Adventure room killers (a sinkhole, a planet's limb, a star's corona). In the Foundry no
   // body dies this way: there a body dies of fire only through its Burning status, which
   // `onEntityKilled` reads.
@@ -3042,6 +3050,7 @@ export function createFloorMarksSystem(scene, options = {}) {
     });
     sub('bombs:detonated', onExplosion);
     sub('charge:detonated', onExplosion);
+    sub('light:blast', onLightBlast);
     sub('chain:detonated', onExplosion);
     sub('environment:detonated', onExplosion);
     sub('swarm:broodBurst', onExplosion);

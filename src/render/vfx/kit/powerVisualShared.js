@@ -7,13 +7,13 @@ import { FOUNDRY_ARENA_ID } from '../../../data/swarmArenaLayout.js';
 //   - ForceSheetField (pooled 3D curved pressure walls, silky tapered intake streams, continuous
 //     high-tension cables & crackling arcs, sharp machined clamp vanes, dark carbon scorch with
 //     fine cooling magma cracks, subtle thermal vapor, deep dark gravitational throat)
-//   - SparkField (fast kinetic streaks, angular metal/rock chips, surface dust, cooling embers)
+//   - the spark ring (fast kinetic streaks, angular metal/rock chips, surface dust, cooling embers)
 //   - Existing DistortionField & fixed EventLight pool (zero added THREE lights, zero per-frame allocs)
 //
 // Hard law (owner 2026-11-28): ZERO rings ("Sonic rings" forbidden). Every shockwave is an open,
 // broken directional crest or sculpted 3D bow wall; every glow has a visible physical source and
 // throws real light onto nearby hulls and asteroid faces.
-import { SPARK_SHAPE, SPARK_ADD } from './sparkField.js';
+import { SPARK_SHAPE, SPARK_ADD } from './sparkLook.js';
 import { SHEET_KIND } from './forceSheets.js';
 import { frameViewOf } from '../../frameView.js';
 import { representativeActorForId } from '../../representativeCombatActors.js';

@@ -5,7 +5,7 @@
 //      behind ship silhouettes, and carries shorter lifetimes + lower opacity.
 //   2. PowerFx.bomb() seats its six-second scorch below the raised fire sheets, keeps
 //      ignition compact, clears cleanly on simTime rewind (Again -> round 1), and
-//      feeds the player hull position to SparkField's silhouette-clearance uniform.
+//      feeds the player hull position to the spark ring's silhouette-clearance uniform.
 //   3. Event & flipbook shaders cap peak HDR/opacity, dissolve over life, fade radially from
 //      the impact center, and keep broad flash/smoke layers behind ship hulls.
 import test from 'node:test';
@@ -18,7 +18,7 @@ import { FLIPBOOK_SHEETS, createFlipbookMaterial } from '../src/render/combat/fl
 import { PowerFx } from '../src/render/vfx/kit/powerFx.js';
 import { ForceSheetField, SHEET_KIND, sheetSpec } from '../src/render/vfx/kit/forceSheets.js';
 import { createGpuParticlePool } from '../src/render/vfx/gpuParticlePool.js';
-import { SPARK_SHAPE } from '../src/render/vfx/kit/sparkField.js';
+import { SPARK_SHAPE } from '../src/render/vfx/kit/sparkLook.js';
 import { GAS_FAMILY_BY_ID } from '../src/render/combat/gas/gasFamilies.js';
 import { createExplosionPresentationMethods } from '../src/render/vfx/explosionPresentationVfx.js';
 import { vfx } from '../src/render/vfx.js';
@@ -77,7 +77,7 @@ test('PowerFx Bomb seats scorch below raised fire, tracks player clearance, and 
   const uPlayer = fx.sparks.material.uniforms.uPlayer.value;
   assert.equal(uPlayer.x, 42);
   assert.equal(uPlayer.z, -18);
-  assert.ok(uPlayer.w >= 10, 'player protection radius reaches SparkField shader');
+  assert.ok(uPlayer.w >= 10, 'player protection radius reaches the spark ring shader');
 
   fx.bomb(42, -18, 24, 'death-blast');
   const [A, B, , D, , F] = fx.sheets.arrays;
@@ -105,7 +105,6 @@ test('PowerFx Bomb seats scorch below raised fire, tracks player clearance, and 
   fx.update(0.016, s);
   assert.equal(fx.sparks.highWater, 0, 'clock rewind clears lingering sparks from the prior run');
   assert.equal(fx.sparks.mesh.visible, false);
-  assert.equal(fx.shells.highWater, 0, 'no rings emitted');
   fx.dispose();
 });
 

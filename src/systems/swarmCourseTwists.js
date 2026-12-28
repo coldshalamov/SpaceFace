@@ -47,7 +47,7 @@ import { CRYO_ARENA_ID, cryoScoutCrossing, cryoZoneAt } from './cryoDriftArena.j
 import { readCryoWake } from './cryoWeatherRead.js';
 import { engageEntityCloak, cloakHidesEntityFrom } from './cloak.js';
 import { createRoundLedger } from './swarmRoundLedger.js';
-import { swarmCourseFor } from '../data/swarmCourse.js';
+import { swarmCourseFor, swarmCourseWords } from '../data/swarmCourse.js';
 import { swarmRoundBudget } from '../data/swarmCourseCast.js';
 import { swarmKillClass } from './survivalRewards.js';
 
@@ -863,6 +863,11 @@ function createQuietModule(host) {
   return {
     activate() {
       endsAt = simTimeOf(host.state) + SWARM_QUIET_HOLD_S;
+      // In the big swarm the crowd does not hold (survivalWave._dispatchLight), so no quiet is counted
+      // down on screen. The turn still comes at the same second.
+      const st = host.state;
+      const course = swarmCourseFor(host.wave, st?.run?.arenaId);
+      if (swarmCourseWords(course, st?.settings, st?.run) !== course) return;
       chip({
         kind: 'quiet', label: 'QUIET',
         endsAtSimTime: endsAt, totalS: SWARM_QUIET_HOLD_S, wave: host.wave,

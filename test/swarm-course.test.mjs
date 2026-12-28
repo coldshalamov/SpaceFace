@@ -166,7 +166,7 @@ test('the course is thirty frozen rows — the design table verbatim', () => {
     const baseKeys = ['answerVerb', 'cast', 'name', 'question', 'room', 'round', 'twist', 'twistId', 'waveId'];
     for (const key of baseKeys) assert.ok(rowKeys.includes(key), `round ${round} carries ${key}`);
     for (const key of rowKeys) {
-      assert.ok([...baseKeys, 'kiln', 'turnOn', 'flourish', 'music'].includes(key),
+      assert.ok([...baseKeys, 'kiln', 'turnOn', 'flourish', 'music', 'crowd'].includes(key),
         `round ${round} names no stray key (${key})`);
     }
     assert.ok(row.question === null || typeof row.question === 'string');

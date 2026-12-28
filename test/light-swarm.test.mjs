@@ -54,7 +54,7 @@ test('every hull mesh is built with its instance data before anything is seen', 
     for (const name of brood ? ['position', 'color', 'aLife', 'aShield'] : ['position', 'color', 'aGlow', 'aSurface', 'aLife', 'aShield']) assert.ok(mesh.geometry.getAttribute(name), `${name} on ${mesh.name}`);
     assert.ok(mesh.instanceColor && !mesh.castShadow && mesh.receiveShadow && mesh.material.fog);
   }
-  assert.equal(swarm.meshes().length, LIGHT_SKIN_NAMES.length - 1 + 9);
+  assert.equal(swarm.meshes().length, LIGHT_SKIN_NAMES.length - 1 + 10);
   assert.equal(lightHullBytes(), bytes, 'decoded once: a rebuilt renderer dresses at once');
   swarm.dispose();
 });

@@ -440,14 +440,17 @@ test('600-frame dense multi-family sweep stays within caps and zero frame alloc'
 
 // ── Overflow / missing fallback ───────────────────────────────────────────────
 
+// The fleet has no ceiling of its own now; these rules hold for a caller that states one.
+const CEILING = 64;
+
 test('missing profile and over-cap candidates fall back without suppressing owned ships', () => {
-  const fleet = new FamilyProductionFleet(THREE, { textures: {} });
+  const fleet = new FamilyProductionFleet(THREE, { textures: {}, maxShips: CEILING });
   const sockets = [{ x: 0, y: 0, z: 0, ax: -1, ay: 0, az: 0 }];
 
   // Fill to cap with known profiles.
   fleet.beginFrame(A11Y);
   fleet.beginAdmitPhase();
-  for (let id = 1; id <= FLEET_MAX_SHIPS; id++) {
+  for (let id = 1; id <= CEILING; id++) {
     const profile = LIVE_ENGINE_PROFILE_IDS[(id - 1) % LIVE_ENGINE_PROFILE_IDS.length];
     const s = fleet.admitShip(id, profile, id === 1);
     assert.ok(s, `ship ${id} must admit under cap`);
@@ -455,7 +458,7 @@ test('missing profile and over-cap candidates fall back without suppressing owne
     fleet.setShipDrive(s, { drive: 1, throttle: 1, boost: 0 });
   }
   // Overflow candidate. Ids must sit above the ceiling so they cannot collide with the
-  // 1..FLEET_MAX_SHIPS fill above (they did once the ceiling passed 999's neighbours).
+  // 1..CEILING fill above (they did once the ceiling passed 999's neighbours).
   const overflow = fleet.admitShip(90001, 'engine_vector', false);
   assert.equal(overflow, null, 'overflow must not admit past the ceiling');
   assert.ok(fleet.saturated >= 1, 'overflow increments saturated counter');
@@ -463,7 +466,7 @@ test('missing profile and over-cap candidates fall back without suppressing owne
   // Unknown profile resolves to ion_small fallback family (not null/suppress).
   // Use a free slot by resetting one departure.
   fleet.beginFrame(A11Y);
-  for (let id = 1; id <= FLEET_MAX_SHIPS - 1; id++) {
+  for (let id = 1; id <= CEILING - 1; id++) {
     fleet.retainShip(id, LIVE_ENGINE_PROFILE_IDS[(id - 1) % LIVE_ENGINE_PROFILE_IDS.length], id === 1);
   }
   fleet.beginAdmitPhase();
@@ -488,7 +491,7 @@ test('route-level overflow leaves player production path active and legacy fallb
       flightFrame: { throttle: 1, maxSpeed: 120 },
     }),
   ];
-  for (let i = 0; i < FLEET_MAX_SHIPS + 4; i++) {
+  for (let i = 0; i < CEILING + 4; i++) {
     entities.push(makeEntity(100 + i, {
       defId: 'ship_wasp',
       slots: { engine: ['engines/engine_vector.glb'] },
@@ -498,12 +501,14 @@ test('route-level overflow leaves player production path active and legacy fallb
     }));
   }
   const { system } = makeHarness(entities);
+  system._initEnergy();
+  system._energy.fleet.maxShips = CEILING;
   for (let f = 0; f < 12; f++) system.update(1 / 60);
 
   assert.equal(system._usesProductionThruster(entities[0]), true, 'player never suppressed');
   const fleet = system._energy.fleet;
-  assert.ok(fleet.activeShipCount <= FLEET_MAX_SHIPS);
-  assert.ok(fleet.saturated > 0 || fleet.activeShipCount === FLEET_MAX_SHIPS);
+  assert.ok(fleet.activeShipCount <= CEILING);
+  assert.ok(fleet.saturated > 0 || fleet.activeShipCount === CEILING);
 
   // Overflowed NPCs are not production-owned → legacy path may run, but must not
   // claim production ownership that would suppress their fallback incorrectly.

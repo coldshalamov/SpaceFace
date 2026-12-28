@@ -25,6 +25,7 @@
 // theatrical, loves damage). Names pass the doc-12 name test: a stranger shown the clip
 // matches it to its name.
 
+import { bigSwarmOn } from '../core/bigSwarmFlag.js';
 import { arenaBossIdentityFor } from './arenaBossIdentities.js';
 import { foundryHallDefinition } from './foundryHall.js';
 import { survivalArenaById } from './survivalArenas.js';
@@ -37,7 +38,7 @@ import { SWARM_ROOM_COURSES } from './swarmRoomCourses.js';
 // outside 1..30 or a key bindRound does not merge is a data bug, named
 // here with its room and round rather than silently ignored in play.
 const SWARM_ROOM_COURSE_KEYS = new Set([
-  'name', 'twist', 'twistId', 'question', 'room', 'kiln', 'turnOn', 'flourish', 'music',
+  'name', 'twist', 'twistId', 'question', 'room', 'kiln', 'turnOn', 'flourish', 'music', 'crowd',
 ]);
 for (const [arenaId, rounds] of Object.entries(SWARM_ROOM_COURSES)) {
   for (const [roundKey, over] of Object.entries(rounds)) {
@@ -73,7 +74,7 @@ function courseRound(round, name, twist, twistId, question = null, room = null, 
   // Round-sheet extras (kiln, turnOn, flourish, music): only the keys the
   // row names are carried, so a row without a sheet keeps its old shape.
   if (extra) {
-    for (const key of ['kiln', 'turnOn', 'flourish', 'music']) {
+    for (const key of ['kiln', 'turnOn', 'flourish', 'music', 'crowd']) {
       if (!Object.hasOwn(extra, key)) continue;
       const value = extra[key];
       if (key === 'turnOn' || value == null) row[key] = value;
@@ -93,12 +94,18 @@ export const SWARM_COURSE = Object.freeze([
   courseRound(1, 'Ten Wasps', 'Ten Wasps. One crate.', null, null,
     roomSpec('idle'), {
       kiln: { turn: 'Five left. Make it look easy.', clear: 'Ten. The house has seen worse.' },
+      // The words for a round the big swarm fills (swarmCourseWords): no counts, the crowd is not ten.
+      crowd: {
+        name: 'Wasps', twist: 'Wasps. One crate.',
+        kiln: { turn: 'Make it look easy.', clear: 'The house has seen worse.' },
+      },
       turnOn: 'half',
       flourish: { line: 'Opened with a throw.', test: f => f.killOrder[0]?.cls === 'room' },
     }),
   // The first big haul: Wasps in packs of five, then one Corsair to try it on.
+  // In the big swarm the Corsair is one of the light kinds the crowd replaces, so it never comes.
   courseRound(2, 'Second Helpings', 'Go back for more. A Corsair is coming.', null, null,
-    roomSpec('idle')),
+    roomSpec('idle'), { crowd: { twist: 'Go back for more.' } }),
   // Sending a Dart back needs a quiet floor, with the heavy rocks offered as stock.
   courseRound(3, 'Hot Potato', 'Darts. Shove them back.', null, null,
     roomSpec('idle')),
@@ -125,8 +132,9 @@ export const SWARM_COURSE = Object.freeze([
   courseRound(10, 'Corsair Wing', 'Break the wing. Then mind the crusher.', null,
     'Five as one. Ruin the formation.', roomSpec('boss', ['crusher'])),
   // Strip the umbrella in the east lane, or bait it beneath the hall's crane.
+  // In the big swarm the Wardens are the only ships the stream sends, so it sends more than one.
   courseRound(11, 'The Umbrella', 'Kill the Warden. The rest go bare.', null, null,
-    roomSpec('loose_plate')),
+    roomSpec('loose_plate'), { crowd: { twist: 'Kill the Wardens. The rest go bare.' } }),
   // The delivery lane stays readable because the shutters sweep its edges on a slow clock.
   courseRound(12, 'Delivery', 'Cut the container loose before it stops.', 'delivery', null,
     roomSpec('shutter_slow', ['shutters'])),
@@ -180,7 +188,7 @@ export const SWARM_COURSE = Object.freeze([
     roomSpec('boss', ['crusher'])),
   // One Warden on either side. Drop one to open an escape through its battery.
   courseRound(26, 'The Umbrella, Again', 'Two Wardens. Crack one wing first.', null, null,
-    roomSpec('loose_plate')),
+    roomSpec('loose_plate'), { crowd: { twist: 'Wardens. Crack a wing first.' } }),
   // Tailgating the freight line is sharpened by the mined cross-current at its mouth.
   courseRound(27, 'Tailgate', 'He rides freight. Hit him from the lane.', 'tailgate', null,
     roomSpec('shutter_lane_close')),
@@ -194,6 +202,8 @@ export const SWARM_COURSE = Object.freeze([
       turnOn: 'twist',
       flourish: { line: 'Dropped ten in ten seconds.', test: f => f.killOrder.filter(k => k.t >= f.turnAtS && k.t <= f.turnAtS + 10).length >= 10 },
       music: { open: [], turn: ['pulse', 'bass', 'lead'] },
+      // The crowd has no forty-second hold (_dispatchLight): it starts with the round.
+      crowd: { twist: 'No quiet tonight. Here they all come.' },
     }),
   // The Regent's own twist names the furnace twice, and the crusher completes the forge.
   courseRound(30, 'The Forge Regent', 'Feed furnace. Dodge furnace. Kill Regent.', null, null,
@@ -233,6 +243,8 @@ function bindRound(base, arenaId) {
     ...(has('turnOn') ? { turnOn: over.turnOn } : {}),
     ...(has('flourish') ? { flourish: over.flourish } : {}),
     ...(has('music') ? { music: over.music } : {}),
+    // A room's own crowd words sit on top of the shared ones: its twist must win over the Foundry's.
+    ...(has('crowd') ? { crowd: { ...base.crowd, ...over.crowd } } : {}),
   });
 }
 
@@ -249,6 +261,23 @@ export function swarmCourseFor(wave, arenaId = null) {
     boundRounds.set(place.id, rounds);
   }
   return rounds[wave - 1];
+}
+
+// One merged row per course row, so a readout that asks every frame allocates nothing.
+const crowdRows = new WeakMap();
+
+/**
+ * The course row in the words that are true for this round. The big swarm replaces a quota round's light
+ * kinds with a far larger crowd (survivalWave._planLight), so a row that states a count carries `crowd`
+ * words. Matches that method's refusals: Circuit rounds and saucer flights keep their planned ships.
+ */
+export function swarmCourseWords(course, settings, run) {
+  if (!course?.crowd || !bigSwarmOn(settings) || run?.telemetry?.saucerFlight) return course;
+  const circuit = run?.telemetry?.circuit;
+  if (circuit && circuit.status !== 'overtime' && circuit.status !== 'completed') return course;
+  let row = crowdRows.get(course);
+  if (!row) crowdRows.set(course, row = Object.freeze({ ...course, ...course.crowd }));
+  return row;
 }
 
 // Both dispatch and room installation must accept the same receipt. Older plans

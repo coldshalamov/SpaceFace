@@ -1212,7 +1212,7 @@
     "largeFiles": {
       "kind": "count",
       "counts": {
-        "src/audio/audioSystem.js": 5553,
+        "src/audio/audioSystem.js": 5580,
         "src/core/sg02DynamicBodyOwner.js": 3699,
         "src/core/simLaneMain.js": 3795,
         "src/data/audioRecipes.js": 5615,
@@ -3140,8 +3140,6 @@
         "src/render/vfx/hazardFireVfx.js": 1,
         "src/render/vfx/kit/forceSheets.js": 1,
         "src/render/vfx/kit/shipMarkers.js": 1,
-        "src/render/vfx/kit/shockShell.js": 1,
-        "src/render/vfx/kit/sparkField.js": 1,
         "src/render/vfx/launchTotemVfx.js": 1,
         "src/render/vfx/monofilamentBlade.js": 1,
         "src/render/vfx/strangeCargoLook.js": 1,
@@ -3275,8 +3273,7 @@
         "src/render/vfx/hazardShieldBellVfx.js": 3,
         "src/render/vfx/kit/forceSheets.js": 1,
         "src/render/vfx/kit/shipMarkers.js": 1,
-        "src/render/vfx/kit/shockShell.js": 1,
-        "src/render/vfx/kit/sparkField.js": 1,
+        "src/render/vfx/kit/sparkLook.js": 1,
         "src/render/vfx/launchTotemVfx.js": 2,
         "src/render/vfx/monofilamentBlade.js": 1,
         "src/render/vfx/statusMatterVfx.js": 3,
@@ -3371,5 +3368,5 @@
       }
     }
   },
-  "changeReason": "The Brood's own attacks, moods, plan, room rules and look finish on the battle table; the swarm's glow is drawn over instead of added, so a crowd no longer burns to white. No existing limit raised."
+  "changeReason": "Effects share one pool with no garbage per kill, swarm explosions get a flash, a scorch and a sound; the sound file grows 27 lines for the folded blast voice."
 }
