@@ -16,6 +16,7 @@ import { encounterDirector } from '../src/systems/encounterDirector.js';
 import { heat } from '../src/systems/heat.js';
 import { lawSecurity } from '../src/systems/lawSecurity.js';
 import { spawnBudget } from '../src/systems/spawnBudget.js';
+import { spawnPointIsClear } from '../src/systems/spawnClearance.js';
 import { surrenderRecovery } from '../src/systems/surrenderRecovery.js';
 import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
 import { createMarketNews } from '../src/ui/marketNews.js';
@@ -253,6 +254,30 @@ test('authored carrier keeps its visual archetype, forms a close readable curtai
     'manifest cargo is represented only by custody pods, never the archetype loot roll');
   assert.ok(live.data.freightCargoCustody.pods.length > 0);
   assertConserved(live.data.freightCargoCustody);
+});
+
+test('a blocked convoy start keeps the curtain around the relocated hauler with each spawn clear', () => {
+  const original = boot(47500);
+  const start = actors(original, fire(original, ':combat-kill')).carrier.pos;
+  const h = boot(47500);
+  const rock = h.sim.spawn({
+    type: 'asteroid', pos: { x: start.x, z: start.z }, radius: 36, hull: 100, data: {},
+  });
+  const live = fire(h, ':combat-kill');
+  const { carrier } = actors(h, live);
+  assert.ok(Math.hypot(carrier.pos.x - rock.pos.x, carrier.pos.z - rock.pos.z) > rock.radius + carrier.radius);
+  assert.equal(live.ids.length, live.plan.ships.length, 'all planned hulls admitted');
+  for (const [index, id] of live.ids.entries()) {
+    const ship = h.state.entities.get(id);
+    assert.ok(spawnPointIsClear(h.state, {
+      x: ship.pos.x, z: ship.pos.z, radius: ship.radius, vel: ship.vel,
+      ignore: new Set(live.ids.slice(index)),
+    }), `hull ${id} clears the field and all earlier arrivals`);
+    if (live.roles[id] === 'raider') {
+      const distance = Math.hypot(ship.pos.x - carrier.pos.x, ship.pos.z - carrier.pos.z);
+      assert.ok(distance >= 95 && distance <= 165, `raider ${id} is ${distance} WU from the relocated carrier`);
+    }
+  }
 });
 
 test('drive disable ejects one deterministic subset and death ejects the conserved remainder into at most three pods', () => {

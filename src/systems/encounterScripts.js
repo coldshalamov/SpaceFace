@@ -942,12 +942,9 @@ function convoyFire(d, live, state, isConvoy) {
 
   const ships = live.plan.ships.map((sh, i) => {
     const out = { ...sh, passive: true };
-    // A live convoy's physical run IS the encounter — arrival is endpoint geometry in
-    // convoyTick. The route spans dormant space, so the transit cast pins mission-critical:
-    // it stays awake and moving end to end instead of freezing (native) or catching a
-    // double-counted catch-up drift past the mark (check-living-universe-events §J).
-    // Raiders stay unpinned on purpose — the ambush curtain shelves until the player nears;
-    // predation members pin through predationRole when the attack arms.
+    // convoyTick checks actual arrival. Pin the transit cast across dormant
+    // space to prevent freezes or double catch-up. Raiders wake on approach
+    // or via predationRole when the attack arms.
     if (sh.role === 'hauler' || sh.role === 'escort') out.transitCritical = true;
     if (sh.role === 'hauler') {
       out.team = 2;                                     // true civilians; killing them is piracy (heat)
@@ -960,7 +957,8 @@ function convoyFire(d, live, state, isConvoy) {
     }
     return out;
   });
-  const carrierStart = ships.find((ship) => ship.role === 'hauler')?.pos || start;
+  const carrierIndex = ships.findIndex((ship) => ship.role === 'hauler');
+  const carrierStart = ships[carrierIndex]?.pos || start;
   const curtainAngles = [-0.87, -0.29, 0.29, 0.87];
   let curtainIndex = 0;
   for (const ship of ships) {
@@ -971,9 +969,11 @@ function convoyFire(d, live, state, isConvoy) {
     const radius = 125 + (curtainIndex % 2) * 10;
     const trail = Math.cos(angle) * radius;
     const side = Math.sin(angle) * radius;
-    ship.pos = {
-      x: carrierStart.x - routeX * trail + sideX * side,
-      z: carrierStart.z - routeZ * trail + sideZ * side,
+    ship.pos.x = carrierStart.x - routeX * trail + sideX * side;
+    ship.pos.z = carrierStart.z - routeZ * trail + sideZ * side;
+    // Retain the bearing if the carrier must move for clearance.
+    if (carrierIndex >= 0) ship.curtainSeat = {
+      carrierIndex, dx: ship.pos.x - carrierStart.x, dz: ship.pos.z - carrierStart.z,
     };
     curtainIndex++;
   }

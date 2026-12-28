@@ -2278,13 +2278,34 @@ export const encounterDirector = {
           if (sh.nestSavedActor) applyNestSavedSpawnSpec(spec, sh.nestSavedActor);
         }
         // Preserve clear seats. Relocate only bodies facing a collision within two seconds.
-        const clearSeat = findClearSpawnPoint(this.state, {
+        const seat = sh.curtainSeat;
+        const carrier = seat && this.state.entities.get(spawned[seat.carrierIndex]);
+        const request = {
           x: spec.pos.x, z: spec.pos.z,
           radius: Number.isFinite(spec.radius) ? spec.radius : 10,
           vel: spec.vel || null, clearance: sh.clearance,
           rng: this.stream(live, 'spawn-clearance'),
           attempts: 24,
-        });
+        };
+        // A blocked curtain slot can usually slide along the same arc. Try either
+        // side of its authored bearing before searching farther from the convoy.
+        let clearSeat;
+        if (carrier) {
+          request.x = carrier.pos.x + seat.dx;
+          request.z = carrier.pos.z + seat.dz;
+          clearSeat = findClearSpawnPoint(this.state, {
+            ...request,
+            candidateAt(attempt) {
+              const turn = Math.ceil(attempt / 2) * (attempt % 2 ? 1 : -1) * Math.PI / 12;
+              const c = Math.cos(turn), s = Math.sin(turn);
+              return {
+                x: carrier.pos.x + seat.dx * c - seat.dz * s,
+                z: carrier.pos.z + seat.dx * s + seat.dz * c,
+              };
+            },
+          });
+        }
+        clearSeat ||= findClearSpawnPoint(this.state, request);
         // A scripted actor must not be dropped on an exhausted walk — the script seat is
         // kept, never worse than the unchecked seat it replaces.
         if (clearSeat) { spec.pos.x = clearSeat.x; spec.pos.z = clearSeat.z; }
