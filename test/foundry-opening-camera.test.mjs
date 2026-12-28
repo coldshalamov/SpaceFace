@@ -31,10 +31,11 @@ for (const [name, innerWidth, innerHeight] of [['laptop', 1280, 720], ['wide', 1
     camera.follow({ gameDt: 0, steerDt: 0, wallDt: 0, wallNowMs: 5000 }, 1);
     assert.equal(state.camera.displayedZoom, SWARM_CHASE_ZOOM);
     camera.obj.updateMatrixWorld(true);
-    const at = (x, z) => new Vector3(x - frameOrigin.x, 0, z - frameOrigin.z).project(camera.obj);
+    const at = (x, z, y = 0) => new Vector3(x - frameOrigin.x, y, z - frameOrigin.z).project(camera.obj);
     let ship = at(player.pos.x, player.pos.z);
     assert.ok(Math.abs(ship.x) < .22 && Math.abs(ship.y) < .4, 'pilot inboard even with the press in view');
     state.mode = 'flight';
+    let framing;
     if (name === 'laptop') {
       state.render.readWorldRaster = () => ({ width: innerWidth, height: innerHeight });
       state.entityList.push(...hall.openingRocks.map((pos, i) => ({
@@ -42,13 +43,14 @@ for (const [name, innerWidth, innerHeight] of [['laptop', 1280, 720], ['wide', 1
       })));
       const scene = {};
       const owner = { scene, _foundrySet: { root: { parent: scene }, center },
-        worldToScreen({ x, z }) {
-          const p = at(x, z);
+        worldToScreen({ x, y, z }) {
+          const p = at(x, z, y);
           return { x: (1 + p.x) * innerWidth * .5, y: (1 - p.y) * innerHeight * .5,
             onScreen: Math.abs(p.x) < 1 && Math.abs(p.y) < 1, behind: p.z > 1 };
         } };
-      const receipt = evaluateFoundryFirstScreen(readFoundryFirstScreenProjection(foundryFirstScreenLandmarks(),
+      framing = () => evaluateFoundryFirstScreen(readFoundryFirstScreenProjection(foundryFirstScreenLandmarks(),
         { innerWidth, innerHeight, SF: { state, registry: new Map([['render', owner]]) }, performance }));
+      const receipt = framing();
       assert.deepEqual(receipt.checks, { gatehouse: true, pressThroat: true, throwables: true, hearthRim: true });
       assert.ok(receipt.throwablesInClear >= 6);
     }
@@ -59,7 +61,13 @@ for (const [name, innerWidth, innerHeight] of [['laptop', 1280, 720], ['wide', 1
       state.input.moveX = active && i === 1 ? 1 : 0;
       camera.follow({ gameDt: 1/30, steerDt: 1/30, wallDt: 1/30, wallNowMs: 5000 + i * 1000/30 }, 1);
       assert.ok(camera.obj.position.y <= last + 1, 'easing descends continuously');
+      if (active && i === 1) assert.ok(camera.obj.position.y < last, 'manual input starts the dive on that very frame');
       last = camera.obj.position.y;
+      if (framing && i === 18) {
+        camera.obj.updateMatrixWorld(true);
+        assert.deepEqual(framing().checks, { gatehouse: true, pressThroat: true, throwables: true, hearthRim: true },
+          'the pilot sees the whole court even when the first unobscured frame arrives late');
+      }
     }
     camera.obj.updateMatrixWorld(true);
     assert.ok(last < SWARM_CHASE_ZOOM + 5, 'settled at flight distance');

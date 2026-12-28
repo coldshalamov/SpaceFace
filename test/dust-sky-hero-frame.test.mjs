@@ -313,6 +313,15 @@ function buildBackground(Probe = ProbeBackground, zoom = 144) {
     return rig.light.intensity;
   };
   assert.equal(keyAt(50), rig.look.intensity, 'close painted surfaces retain their authored key');
+  // A distant opening must be readable on the first submission. Once the
+  // camera is on the hull, leave the regular near light and fade intact.
+  rig.clear();
+  const firstWide = keyAt(210);
+  for (let i = 0; i < 30; i++) keyAt(210);
+  assert.ok(firstWide >= rig.light.intensity * .8 && firstWide <= rig.light.intensity);
+  rig.clear();
+  assert.ok(keyAt(50) < rig.look.intensity * .1);
+  for (let i = 0; i < 30; i++) keyAt(50);
   const middle = keyAt(100);
   const far = keyAt(210);
   assert.ok(rig.look.intensity < middle && middle < far, 'a smaller projected hull catches more light');

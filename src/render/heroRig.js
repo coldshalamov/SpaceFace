@@ -129,9 +129,10 @@ export class HeroRig {
       ? state.entities.get(state.playerId) : null;
     const lit = !!(player && player.alive !== false && player.pos
       && state.mode === 'flight');
+    const entering = lit && this._level === 0;
     const rate = look.fadeSeconds > 0 ? step / look.fadeSeconds : 1;
     this._level = lit ? Math.min(1, this._level + rate) : Math.max(0, this._level - rate);
-    if (this._level <= 0) {
+    if (this._level <= 0 && !entering) {
       this.light.intensity = 0;
       return;
     }
@@ -182,6 +183,9 @@ export class HeroRig {
     this.light.position.set(x + look.offsetX * dz + look.offsetZ * dx, y + look.offsetY,
       z + look.offsetZ * dz - look.offsetX * dx);
     const wide = wideViewWeight(camera, view, mix, player.radius, x, y, z);
+    // At the far end of a drop-in the whole hull can be under 40 pixels.
+    // Seat its work light with that first picture. Close flight still fades in.
+    if (entering) this._level = Math.max(this._level, .84 * wide);
     const aim = look.aimZ * (1 - .8 * wide);
     this.light.target.position.set(x + aim * dx, y, z + aim * dz);
     this.light.target.updateMatrixWorld();

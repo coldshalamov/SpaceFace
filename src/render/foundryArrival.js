@@ -2,8 +2,10 @@
 // bearing as normal overhead flight. Never delay play or change saved zoom.
 import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
 
-const HOLD_S = .14;
-const DESCENT_S = 1.24;
+// Cold starts can present the first clear frame several ticks into the
+// entrance. Give the eye half a second on the court unless already flying.
+const HOLD_S = .53;
+const DESCENT_S = 1.04;
 const DONE = HOLD_S + DESCENT_S;
 
 export function createFoundryArrival() {
@@ -23,7 +25,12 @@ export function createFoundryArrival() {
       return;
     }
     if (state.mode === 'flight') {
-      flying ||= !!input;
+      if (input && !flying) {
+        flying = true;
+        // The held pose is constant. Skipping its remaining time has no
+        // visible jump and lets the first control input begin the dive.
+        age = Math.max(age, HOLD_S);
+      }
       age += Math.min(frame.steerDt || 0, .06) * (flying ? 2.35 : 1);
     }
     if (age >= DONE) return;
@@ -33,9 +40,11 @@ export function createFoundryArrival() {
     // Fly down the bay with the pilot at its vanishing point. Interpolate
     // height and run separately so the steeper pitch never lifts the eye.
     pose.lookX += (pilot.x - 36 - pose.lookX) * wide;
-    pose.lookZ += (pilot.z - 138 - pose.lookZ) * wide;
+    // The hearth is on the deck 24 units below the rocks. Keep its far lip
+    // above the instruments while the gatehouse and press share the shot.
+    pose.lookZ += (pilot.z - 166 - pose.lookZ) * wide;
     pose.eyeX = pose.lookX;
-    pose.eyeZ = pose.lookZ - dz - (310 - dz) * wide;
-    pose.eyeY += (216 - pose.eyeY) * wide;
+    pose.eyeZ = pose.lookZ - dz - (300 - dz) * wide;
+    pose.eyeY += (192 - pose.eyeY) * wide;
   };
 }
