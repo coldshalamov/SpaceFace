@@ -101,7 +101,7 @@ export class WeaponDischargePool {
     this.activeCount=0;
     this.slots=Array.from({length:capacity},()=>({
       alive:false,role:SURFACE_ROLE.SOURCE,kind:IMPACT_KIND.HULL,
-      age:0,life:0,x:0,y:0,z:0,angle:0,pitch:0,width:0,length:0,halfAngle:0,opacity:1,
+      age:0,elapsed:0,life:0,flowAge:-1,flow:0,x:0,y:0,z:0,angle:0,pitch:0,width:0,length:0,halfAngle:0,opacity:1,
       source:null,variant:null,ownerId:null,ownerGeneration:null,targetId:null,attached:false,slant:0,
       approachX:NaN,approachZ:NaN,
       tr:1,tg:1,tb:1,tinted:false,priority:0,seed:0,beat:0,cadence:Infinity,pxw:0,
@@ -134,16 +134,16 @@ export class WeaponDischargePool {
     if(!slot)for(const s of this.slots)if(!s.alive){slot=s;break;}
     if(!slot){
       // Decorative enemy sources may be dropped. Never displace a live player cue with one.
-      for(const s of this.slots)if(s.priority<=priority&&(!slot||s.age/s.life>slot.age/slot.life))slot=s;
+      for(const s of this.slots)if(s.priority<=priority&&(!slot||s.elapsed/s.life>slot.elapsed/slot.life))slot=s;
     }
     if(!slot){this.dropped++;return true;} // saturating the pool is handled, not a license to stack cards
     // Cadence and beat are the RHYTHM channel. Coalescing already stops brightness from piling
     // up; without a per-shot counter the restarted envelope would simply hold the source at its
     // ignition peak, which reads as one continuous glow rather than a machine cycling.
-    slot.cadence=coalesced?slot.age:Infinity;
+    slot.cadence=coalesced?slot.elapsed:Infinity;
     slot.beat=coalesced?(slot.beat+1)%12:0;
     const wasAlive=slot.alive===true;
-    slot.alive=true;slot.role=SURFACE_ROLE.SOURCE;slot.age=0;slot.life=Math.max(.035,flash.life);
+    slot.alive=true;slot.role=SURFACE_ROLE.SOURCE;slot.age=slot.elapsed=0;slot.flowAge=-1;slot.life=Math.max(.035,flash.life);
     if(!wasAlive) this.activeCount++;
     slot.x=pose.x;slot.y=pose.y;slot.z=pose.z;slot.angle=Math.atan2(pose.az,pose.ax);
     slot.pitch=Math.atan2(pose.ay||0,Math.hypot(pose.ax,pose.az));
@@ -180,13 +180,13 @@ export class WeaponDischargePool {
     let slot=null;
     for(const s of this.slots)if(!s.alive){slot=s;break;}
     if(!slot){
-      for(const s of this.slots)if(s.priority<=priority&&(!slot||s.age/s.life>slot.age/slot.life))slot=s;
+      for(const s of this.slots)if(s.priority<=priority&&(!slot||s.elapsed/s.life>slot.elapsed/slot.life))slot=s;
     }
     if(!slot){this.dropped++;return false;}
     const wasAlive=slot.alive===true;
     slot.alive=true;slot.role=SURFACE_ROLE.IMPACT;slot.kind=kind;
     if(!wasAlive) this.activeCount++;
-    slot.age=0;slot.life=Math.max(.06,flash.life);
+    slot.age=slot.elapsed=0;slot.life=Math.max(.06,flash.life);
     slot.x=pose.x;slot.y=pose.y;slot.z=pose.z;
     slot.angle=Math.atan2(pose.az,pose.ax);
     slot.pitch=Math.atan2(pose.ay||0,Math.hypot(pose.ax,pose.az));
@@ -227,8 +227,12 @@ export class WeaponDischargePool {
     // Reduced flash is preserved through s.opacity (flash.opacity0 arrives already scaled);
     // reduced motion freezes transport in-shader via uMotion-scaled vCycle.z, so no lifecycle
     // handling changes here.
-    const flowEnv=sampleDischargeLifecycle(s.age,s.life,false,FLOW_ENVELOPE).opacity;
-    d[16]=s.role===0?dischargeFlowAt(s.source,s.age,s.life)*s.opacity*flowEnv:0;d[17]=phase>=0?phase:s.seed;d[18]=frontMode;d[19]=this.style;
+    if(s.role===SURFACE_ROLE.SOURCE && s.flowAge!==s.age){
+      s.flowAge=s.age;
+      const speed=dischargeFlowAt(s.source,s.age,s.life);
+      s.flow=speed ? speed*s.opacity*sampleDischargeLifecycle(s.age,s.life,false,FLOW_ENVELOPE).opacity : 0;
+    }
+    d[16]=s.role===SURFACE_ROLE.SOURCE?s.flow:0;d[17]=phase>=0?phase:s.seed;d[18]=frontMode;d[19]=this.style;
     d[20]=1;d[21]=1;d[22]=1;d[23]=s.pitch;
     // iLife / iBehavior / iPivot: the legacy defaults the batch used to fill in, written out so the
     // working-heat channel (iPivot.w) can ride in the same descriptor.
@@ -525,7 +529,14 @@ export class WeaponDischargePool {
     let live=0;
     for(const s of this.slots){
       if(!s.alive)continue;
-      s.age+=step;
+      // A short flash can be born and die between two pictures. Expose its
+      // first ignition inside that interval. The next step catches up to the
+      // world clock, so cadence, expiry and pause stay on the original shot.
+      if(step>0){
+        const first=s.elapsed===0 && step<=0.125;
+        s.elapsed+=step;
+        s.age=first ? Math.min(step,Math.max(1/60,s.life*0.4)) : s.elapsed;
+      }
       if(s.age>=s.life){
         s.alive=false;
         this.activeCount=Math.max(0,this.activeCount-1);
@@ -552,13 +563,15 @@ export class WeaponDischargePool {
       this.yawCos=Math.cos(s.angle);this.yawSin=Math.sin(s.angle);
       this.pitchCos=s.pitch ? Math.cos(s.pitch) : 1;
       this.pitchSin=s.pitch ? Math.sin(s.pitch) : 0;
+      // A 100 ms picture of a 50 ms shot should not hold a full-power flare.
+      const exposure=s.elapsed>s.age ? Math.min(1,0.6*s.life/s.elapsed) : 1;
       if(s.role===SURFACE_ROLE.IMPACT){
         const e=sampleImpactLifecycle(s.age,s.life,reducedMotion,this.envelope);
-        this.opacity=s.opacity*e.opacity;
+        this.opacity=s.opacity*e.opacity*exposure;
         this._impactStrips(s,s.width*e.width,s.length*e.length);
       }else{
         const e=sampleDischargeLifecycle(s.age,s.life,reducedMotion,this.envelope);
-        this.opacity=s.opacity*e.opacity;
+        this.opacity=s.opacity*e.opacity*exposure;
         this._sourceStrips(s,s.width*e.width,s.length*e.length);
       }
     }

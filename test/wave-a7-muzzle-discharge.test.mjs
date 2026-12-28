@@ -27,6 +27,7 @@ import {
 import { weaponSignature } from '../src/render/forceLanguage/catalog.js';
 import { sampleDischargeLifecycle } from '../src/render/forceLanguage/effectLifecycle.js';
 import {
+  listWeaponRecipes,
   recipeUsesSweptMuzzle,
   resolveWeaponRecipe,
 } from '../src/render/weapons/recipes.js';
@@ -66,6 +67,38 @@ function muzzleFlash(recipe) {
   const muzzle = recipe.muzzle;
   return { life: muzzle.life, size0: muzzle.width, size1: muzzle.height, opacity0: 1.35, pxw: 0 };
 }
+
+test('a long picture shows one ignition even for a short muzzle and never pays it twice', () => {
+  for (const recipe of Object.values(listWeaponRecipes())) {
+    const pool = collectingPool();
+    const frame = 1 / 20;
+    pool.spawn(recipe, POSE, 'player', muzzleFlash(recipe), 1);
+    pool.update(frame);
+    const first = pool.frames.at(-1);
+    assert.ok(first.some(row => row[15] > 0.18), recipe.variant + ' had no clear ignition at 20 Hz');
+    pool.update(0);
+    assert.deepEqual(pool.frames.at(-1), first, 'zero elapsed world time freezes even the first exposure');
+    pool.update(recipe.muzzle.life + 1e-4 - Math.min(frame, recipe.muzzle.life));
+    assert.equal(pool.frames.at(-1).length, 0, 'no extra shot lifetime');
+    pool.dispose();
+  }
+});
+
+test('a slow contact frame preserves the pressure front, flash scaling and the true expiry', () => {
+  const hit = scale => {
+    const pool = collectingPool();
+    pool.spawnImpact(POSE, 0, 'pulse-bolt', { size0: 2, size1: 4, opacity0: 1.2 * scale, life: 0.06 });
+    pool.update(1 / 12);
+    const peak = Math.max(0, ...pool.frames.at(-1).map(row => row[15]));
+    pool.update(1 / 60);
+    assert.equal(pool.frames.at(-1).length, 0);
+    pool.dispose();
+    return peak;
+  };
+  const full = hit(1);
+  assert.ok(full > 0.15 && full < 0.8, 'one visible, exposure-limited impact');
+  assert.ok(Math.abs(hit(0.25) - full * 0.25) < 1e-5);
+});
 
 /** Fire one starter muzzle and walk it frame by frame, returning the flow term per frame. */
 function fireAndWalk(recipe) {
