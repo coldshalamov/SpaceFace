@@ -13,7 +13,7 @@ const hook = registerHooks({
     return next(specifier, context);
   },
 });
-const { NocturneContent } = await import(contentUrl).finally(() => hook.deregister());
+const { NocturneContent } = await import('../src/render/nocturne/content.js?lamp-pose').finally(() => hook.deregister());
 
 function ship(t) {
   const scene = new Scene(), root = new Group(), mount = new Group();

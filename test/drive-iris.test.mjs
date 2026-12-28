@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -8,12 +9,13 @@ import { registerDriveIris } from '../src/render/ships/driveIris.js';
 import { cloneSurfaceSource } from '../src/render/materials/registry.js';
 import { readRenderPackage } from './fixtures/render-package-surface.mjs';
 
+const require = createRequire(import.meta.url);
+
 // Retain the shipped geometry, transforms, material assignments and tier
 // tables. Only replace the KTX2 decoder, which needs the browser's GPU.
 async function decode(key, donor = false) {
   const { bytes } = readRenderPackage(key);
-  const { default: metadata } = await import(
-    `../assets/ships/release/render-packages/${key}/render-package.json`, { with: { type: 'json' } });
+  const metadata = require(`../assets/ships/release/render-packages/${key}/render-package.json`);
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   loader.register(() => ({ name: 'KHR_texture_basisu', loadTexture: async () => new THREE.Texture() }));
   registerDriveIris(loader, metadata);

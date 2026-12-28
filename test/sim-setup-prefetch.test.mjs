@@ -69,7 +69,7 @@ test('a slow or failed setup import cannot hold up a different launch or publish
       return { url: 'data:text/javascript,' + encodeURIComponent(stubs.get(specifier)), shortCircuit: true };
     },
   });
-  const worker = await import(workerUrl).finally(() => hook.deregister());
+  const worker = await import('../src/core/wholeSimBrowserWorker.js?setup-prefetch').finally(() => hook.deregister());
   const send = data => self.onmessage({ data });
   send({ kind: 'prefetchDoor', door: 'flight' });
   assert.deepEqual(imports, ['flight']);
