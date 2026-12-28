@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { pressNewGame, pressTitleAction } from '../scripts/lib/titleRoute.mjs';
+import { pressNewGame, pressTitleAction, readTitleFlight } from '../scripts/lib/titleRoute.mjs';
 
 const MENU = readFileSync(new URL('../src/ui/screens/mainMenu.js', import.meta.url), 'utf8');
 const CSS = readFileSync(new URL('../src/ui/orrery/titleDoorsLayouts.js', import.meta.url), 'utf8');
@@ -301,4 +301,46 @@ test('reduced motion selects lit and unlit poses without scheduling the cascade'
   tab(false);
   assert.equal(swarm.hasAttribute('data-awake'), false);
   assert.equal(adventure.getAttribute('data-awake'), '1');
+});
+
+test('a held W against the gatehouse must back clear and drive toward it again', () => {
+  const prevWindow = globalThis.window, prevDocument = globalThis.document;
+  const pos = { x: -2318.368408203125, z: -2194.946044921875 };
+  const pilot = { alive: true, hull: 408, pos, type: 'ship' };
+  const state = {
+    playerId: 1, simTime: 11.48, mode: 'flight', input: { moveZ: 1 },
+    entities: new Map([[1, pilot], [2, { type: 'ship', alive: true }]]),
+    run: { ruleset: 'swarm', phase: 'active', wave: 2 },
+  };
+  try {
+    globalThis.window = { SF: { state } };
+    globalThis.document = {
+      querySelector() { return null; },
+      getElementById: (id) => id === 'screens' ? { getAttribute: () => 'true' } : null,
+    };
+    const start = readTitleFlight({ swarm: true });
+    const fly = (from, backing = false) => readTitleFlight({ swarm: true, moving: true, from, backing });
+    assert.equal(fly(start), false);
+    state.simTime += 3;
+    state.input.moveZ = 0;
+    assert.equal(fly(start), false, 'no recovery if the key never arrived');
+    state.input.moveZ = 1;
+    const blocked = fly(start);
+    assert.equal(blocked.backAway, true);
+    assert.equal(readTitleFlight({ moving: true, from: start, swarm: false }), false);
+    state.input.moveZ = -1;
+    assert.equal(fly(blocked, true), false, 'holding S has to clear the wall');
+    pos.x += 40;
+    const away = fly(blocked, true);
+    assert.equal(away.stop.distance, 40);
+    assert.equal(fly(away), false, 'reverse does not pass the forward test');
+    state.input.moveZ = 1;
+    pos.x += 5;
+    assert.equal(fly(away), false, 'coasting backward with W held');
+    pos.x -= 10;
+    assert.equal(fly(away), true);
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window; else globalThis.window = prevWindow;
+    if (prevDocument === undefined) delete globalThis.document; else globalThis.document = prevDocument;
+  }
 });

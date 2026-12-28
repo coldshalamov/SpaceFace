@@ -7,6 +7,48 @@
  *  DOM with their own click handlers, so tooling reaches them through the same button. */
 const LAB_ACTIONS = new Set(['swarmSetup', 'crucible', 'archive', 'circuits', 'sandbox']);
 
+// Executed in the browser by the keyboard route. Keep this function self-contained.
+export function readTitleFlight({ swarm, from, moving, backing }) {
+  const failure = document.querySelector('#boot-overlay:not(.hidden) [data-startup-failure="true"]');
+  if (failure) return { failed: failure.getAttribute('data-startup-diagnostic') || failure.textContent.trim().slice(0, 300) };
+  const state = window.SF?.state;
+  // Round one can end between any two observations on a slow runner. Taking the
+  // first perk launches round two. A stamped hand is waiting for its receipt.
+  if (swarm && state?.run?.ruleset === 'swarm' && state.run.wave === 1 && state.run.phase === 'draft') {
+    const hand = document.querySelector('#screens [data-screen="pilotCards"]');
+    if (hand?.getClientRects().length && getComputedStyle(hand).visibility === 'visible') {
+      if (hand.querySelector('[data-chosen]')) return false;
+      return { pick: true };
+    }
+  }
+  const player = state?.entities?.get(state.playerId);
+  if (state?.mode !== 'flight' || !player?.alive || !(player.hull > 0)) return false;
+  if (document.getElementById('screens')?.getAttribute('aria-hidden') !== 'true') return false;
+  const veil = document.getElementById('boot-overlay');
+  if (veil && !veil.classList.contains('hidden') && getComputedStyle(veil).display !== 'none') return false;
+  // Swarm is combat: a live round with somebody else's ship in it.
+  if (swarm && !(state.run?.ruleset === 'swarm' && state.run.phase === 'active'
+    && [...state.entities.values()].some((e) => e !== player && e.alive && e.type === 'ship'))) return false;
+  const { x, z } = player.pos;
+  const simTime = state.simTime;
+  if (!moving) return !from || simTime > from.simTime + 1 ? { simTime, x, z } : false;
+  const dz = state.input?.moveZ || 0;
+  const throttle = state.input?.throttle || 0;
+  const distance = Math.hypot(x - from.x, z - from.z);
+  if (backing) {
+    return Math.min(dz, throttle) < -0.05 && distance > 32
+      ? { simTime, x, z, stop: { x: from.x, z: from.z, distance } } : false;
+  }
+  if (Math.max(dz, throttle) <= 0.05) return false;
+  // A held W can reach the gatehouse wall while a slow browser presents the
+  // first perk. Reverse once, then require W to actually drive back toward
+  // the stop. A key alone, a stationary ship or residual reverse drift fails.
+  if (from.stop) return Math.hypot(x - from.stop.x, z - from.stop.z) < from.stop.distance - 1;
+  if (distance > 1) return true;
+  if (swarm && simTime > from.simTime + 2 && dz > 0.05) return { backAway: true, simTime, x, z };
+  return false;
+}
+
 // The first Swarm break has no Later button. Only click a live hand, never its
 // stamped receipt or a card illustration elsewhere on the screen.
 export async function takeFirstSwarmPerk(page, deadline) {
