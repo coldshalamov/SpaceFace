@@ -4957,7 +4957,7 @@ function promoteMeshBuilds(owner, queue, priority) {
 }
 
 // In a fresh Swarm pack the cable can precede its hull. Reorder nearby work within the slice.
-export function promoteFocusedHullBuild(owner, scan) {
+export function promoteFocusedHullBuild(owner, scan, eligibleEnd = Infinity) {
   const player = owner.state.player, rope = player?.tether;
   const id = rope?.active ? rope.targetId : player?.targetId;
   const queue = owner._meshBuildQueue, head = owner._meshBuildQueueHead | 0;
@@ -4969,7 +4969,7 @@ export function promoteFocusedHullBuild(owner, scan) {
       || !entityWithinPlayerRadiusScan(e, owner.state, scan.prefetchRadius, scan)
       || !entityIsOnInFrameGlassScan(e, owner.state, scan)) return false;
   const at = queue.indexOf(id, head);
-  if (at <= head) return false;
+  if (at <= head || at >= eligibleEnd) return false;
   queue.copyWithin(head + 1, head, at);
   queue[head] = id;
   return true;
@@ -17502,18 +17502,14 @@ export const render = {
     const queue = this._meshBuildQueue;
     const head = this._meshBuildQueueHead | 0;
     if (!queue || head >= queue.length) return 0;
-    // Repartition only when the exempt collect just ran (the caller stamps
-    // _holdExemptRepartition on its 100 ms beat): re-evaluating the readable-glass
-    // predicate family per tail element every display frame was wasted work through
-    // the whole hold — ordering freshness degrades to the same cadence the collect
-    // already ships. The per-frame budgeted drain still runs; unbuildable skips count
-    // against the hoisted prefix via consumed head entries, not built count.
+    // Refresh on the 100 ms collect beat. A recycled number can now own a missing hull.
     if (this._holdExemptRepartition === true) {
       this._holdExemptRepartition = false;
       if (!this._holdExemptPersistentSkips) this._holdExemptPersistentSkips = new Set();
       const exempt = makeHoldExemptMeshBuildEvaluator(this.state, this._activityFrame?.renderGlassIds);
       const tail = queue.slice(head);
       const hoisted = arrivalBuildOrder(this.state, STREAM_CENSUS_CONTACT_WU, tail.length);
+      const scan = this.state.run?.kind === 'survival' && makeHoldExemptScanContext(this.state), hulls = [];
       for (let i = 0; i < tail.length; i++) {
         if (i % 256 === 0) {
           notePacedFrameSpend(now() - segStartedAtMs);
@@ -17521,20 +17517,20 @@ export const render = {
           segStartedAtMs = now();
         }
         const id = tail[i];
-        if (this._holdExemptPersistentSkips?.has(id)) continue;
         const entity = resolveWorldPresentationEntity(this.state, id);
-        if (exempt(entity)) hoisted.add(entity);
+        const hull = scan && entity?.type === 'ship' && !entity._noMesh && !this._meshes?.has(id)
+          && representativeActorForId(this.state, id) === entity;
+        if ((!hull && this._holdExemptPersistentSkips?.has(id)) || !exempt(entity)) continue;
+        if (hull && entityIsOnInFrameGlassScan(entity, this.state, scan)) hulls.push(id);
+        else hoisted.add(entity);
       }
       notePacedFrameSpend(now() - segStartedAtMs);
-      if (this._meshBuildQueue === queue) this._holdExemptRemaining = promoteMeshBuilds(this, queue, hoisted.ids());
+      if (this._meshBuildQueue === queue) this._holdExemptRemaining = promoteMeshBuilds(this, queue, hulls.length ? hulls.concat(hoisted.ids()) : hoisted.ids());
     }
     const hoistedLeft = Math.min(Number(this._holdExemptRemaining) || 0,
       this._meshBuildQueue.length - (this._meshBuildQueueHead | 0));
     if (hoistedLeft <= 0) return 0;
-    // Cap to the ordinary runtime budget. Draining unbounded turned every on-glass /
-    // approach rock cohort into a single-frame dump (+11 s / +20 s clusters on soft-GPU
-    // crucible). Exempt ids stay hoisted at the head, so the next hold frames finish the
-    // rest without letting non-exempt work slip through.
+    // Keep the ordinary runtime cap even for a whole reinforcement wave.
     const headBefore = this._meshBuildQueueHead;
     const built = typeof this._drainMeshBuildQueueSteps === 'function'
       ? yield* this._drainMeshBuildQueueSteps(
@@ -17571,6 +17567,7 @@ export const render = {
 
   // Yield between composite builds and during the newcomer census.
   *_drainMeshBuildQueueSteps(buildBudget, { protectedOnly = false, skipSweptDiscovery = false, openingQueue = null } = {}) {
+    const protectedEnd = this._meshBuildQueueHead + this._holdExemptRemaining;
     let built = 0;
     // Rows dequeued this call (builds + skips): the skip verdict is the work the
     // slice bounds, so the continue-check must see it — a prefix of all skips
@@ -17775,7 +17772,9 @@ export const render = {
         }
       }
       if (!openingQueue && this._meshBuildQueueHead >= this._meshBuildQueue.length) break;
-      if (!openingQueue && !protectedOnly && !loadingDrain && this.state.run?.kind === 'survival') promoteFocusedHullBuild(this, drainScan);
+      if (!openingQueue && !loadingDrain && this.state.run?.kind === 'survival') {
+        promoteFocusedHullBuild(this, drainScan, protectedOnly ? protectedEnd : Infinity);
+      }
       const peek = resolveWorldPresentationEntity(
         this.state,
         openingQueue ? openingQueue[openingHead] : this._meshBuildQueue[this._meshBuildQueueHead],

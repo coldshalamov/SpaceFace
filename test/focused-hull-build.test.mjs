@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { promoteFocusedHullBuild } from '../src/render/renderer.js';
+import { promoteFocusedHullBuild, render } from '../src/render/renderer.js';
 import { makeHoldExemptScanContext } from '../src/render/runtime/residencyAdmissionQueries.js';
 import { PRESENTATION_TIER } from '../src/world/activityClassification.js';
 
@@ -78,4 +78,31 @@ test('focus cannot resurrect stale work or promote a distant or mounted hull', (
     const before = row.owner._meshBuildQueue.slice();
     assert.deepEqual(promote(row.owner), before, String(change));
   }
+});
+
+test('opening hold serves current visible packet hulls even after a previous life consumed their numbers', () => {
+  const { owner, focus } = fixture();
+  const pack = new Map([[focus.id, focus], [347, owner.state.entities.get(347)]]);
+  owner.state.run = { kind: 'survival', phase: 'active' };
+  owner.state.render = { combatActors: { active: true, entities: pack,
+    owns: (id, generation) => pack.get(id)?.occupantGeneration === generation } };
+  owner.state.entities.set(focus.id, { ...focus, alive: false, occupantGeneration: 1 });
+  owner._holdExemptPersistentSkips = new Set([330, focus.id]);
+  owner._holdExemptRepartition = true;
+  owner._activityFrame = { renderGlassIds: new Set([330, 346, 341, 347]) };
+  owner._drainMeshBuildQueue = (budget) => {
+    assert.ok(budget > 0 && budget <= 3);
+    return 0;
+  };
+  for (const _ of render._drainProtectedFirstFlightBuildsSteps.call(owner)) {}
+  assert.equal(owner._holdExemptRemaining, 3);
+  assert.deepEqual(owner._meshBuildQueue, [300, 341, 347, 346, 330]);
+});
+
+test('protected priority stays within the eligible prefix, including after a target swap', () => {
+  const { owner } = fixture();
+  const scan = makeHoldExemptScanContext(owner.state);
+  assert.equal(promoteFocusedHullBuild(owner, scan, 3), false);
+  assert.equal(promoteFocusedHullBuild(owner, scan, 4), true);
+  assert.deepEqual(owner._meshBuildQueue, [300, 341, 330, 346, 347]);
 });
