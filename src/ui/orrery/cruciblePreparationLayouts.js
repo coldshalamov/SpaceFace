@@ -88,6 +88,11 @@ ${D} :is(.sf-crd-anyhull-ship,.sf-crd-records > summary) { min-height:34px !impo
 ${D} .orr-door-hero, ${D} .orr-prep-ship { position:relative !important; grid-column:2 !important; grid-row:3 !important; inset:auto !important; width:100% !important; height:100% !important; min-height:0; margin:0; overflow:hidden !important; pointer-events:auto !important; border:1px solid rgb(255 255 255 / .34) !important; border-radius:2px !important; background:rgb(17 17 18 / .98) !important; box-shadow:0 12px 28px rgb(0 0 1 / .58) !important; }
 ${D} .orr-door-hero { isolation:isolate; z-index:0; overflow:hidden !important; }
 ${D} .orr-door-hero__art { inset:0 !important; width:100% !important; height:100% !important; object-fit:cover !important; object-position:center !important; -webkit-mask-image:linear-gradient(0deg,transparent 0%, transparent 6%, black 32%, black 92%, transparent 100%) !important; mask-image:linear-gradient(0deg,transparent 0%, transparent 6%, black 32%, black 92%, transparent 100%) !important; }
+/* Keep the twin nozzles in the picture above the Foundry caption. */
+${D} .orr-door-hero__art[src*="tile.arena.ricochet-foundry"] {
+  height:calc(100% - clamp(116px, 15vh, 150px)) !important;
+  object-position:41% center !important;
+}
 ${D} .orr-door-hero__words { position:absolute !important; left:18px !important; right:18px !important; bottom:134px !important; text-align:left !important; max-width:none !important; z-index:2; }
 ${D} .orr-door-hero__name { font:800 clamp(24px,2.8vw,40px)/1.03 var(--dp-face-display,'Archivo') !important; letter-spacing:-.02em !important; color:#ffffff !important; text-shadow:0 1px 18px rgb(${VOID} / .65); }
 ${D} .orr-door-hero__line { max-width:44ch !important; margin-top:8px !important; font:400 14px/1.45 var(--dp-face-read, "Instrument Sans"),sans-serif !important; color:rgb(255 255 255 / .9) !important; }
