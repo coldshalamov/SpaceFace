@@ -27,6 +27,7 @@ const mutations = {
   localization: ['src/localization/catalogs/en-US.generated.json'],
   'module-map': ['docs/MODULE_MAP.md'],
   'code-index': ['docs/EVENT_ROUTING.md'],
+  'foundry-props': ['assets/background/foundry-props.bin'],
   'foundry-light-bake': ['assets/background/foundry-light-bake.bin'],
   'space-ibl': ['assets/background/env/deep_space_2k.hdr'],
   'foundry-ibl': ['assets/background/env/deep_space_2k.f16.bin'],
@@ -57,8 +58,16 @@ test('the product check detects stale copies, never writes and converges after o
           writeFileSync(file, '\n' + authored.get(file));
           continue;
         }
+        assert.ok(mutations[row.id], 'add a stale output for ' + row.id);
         const [path, marker] = mutations[row.id];
         const file = join(cleanRoot, path);
+        if (/\.(bin|hdr)$/.test(path)) {
+          const bytes = readFileSync(file);
+          assert.ok(bytes.length, path);
+          bytes[bytes.length - 1] ^= 1;
+          writeFileSync(file, bytes);
+          continue;
+        }
         const text = readFileSync(file, 'utf8');
         const stale = row.id === 'landing-profile'
           ? JSON.stringify({ ...JSON.parse(text), saveVersion: 0 })

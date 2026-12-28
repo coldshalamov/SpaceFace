@@ -27,6 +27,7 @@ const gatePaths = {
     'assets/ships/render-packages/pilots.json', 'assets/ships/render-packages/flight-static-v3.json',
     'assets/ships/release/release_manifest.json',
     'assets/ships/release/render-packages', 'assets/ui/generated/title', 'assets/ui/brand',
+    'assets/background/foundry-props.bin',
     'assets/background/foundry-light-bake.bin', 'assets/background/foundry-light-bake.json',
     'assets/background/env/deep_space_2k.hdr', 'assets/background/env/deep_space_2k.f16.bin',
     'assets/background/env/deep_space_2k.f16.json',

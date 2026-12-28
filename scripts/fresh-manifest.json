@@ -14,7 +14,7 @@
    "outputs": "c947d77d50fc45d8efa4979a3581c29936f7bf67724a5b2aa5fd0d1f18fad988"
   },
   "world-site-bindings": {
-   "inputs": "7b89797cd7948dd028f65b1c09881fe7c105e059d303c2a6823a9efdc1cfb356",
+   "inputs": "f34fc43a941309831f6848fd613d3459c550c7c5c35d0105941fcb568c8cd237",
    "outputs": "e25aabc28a0925bf48302be15951223d26d6861cfd45f562d4d6d727bc48e1ca"
   },
   "asset-index": {
@@ -50,7 +50,7 @@
    "outputs": "2684001037b908fc69e1906b38d5c026f6c5beee3b034d684049b438f2a16e60"
   },
   "save-schema": {
-   "inputs": "909527a85e6ea7f2d795694453e45d18e65203411a442036d7915a231ed7b7f1",
+   "inputs": "9748359574948e1fcb442d2043ca85687044c9ddd112289cc1e76953b1c89a54",
    "outputs": "a9172ebeffb5698cd6a0a5fef97c067741d1f58f53c1abd1c21c332c98614f08"
   },
   "landing-profile": {
@@ -62,11 +62,11 @@
    "outputs": "e17a044fa9e0afe1602e6877eef86b19ae5cb1cfb830f5d9990ed1f65e910a84"
   },
   "game-graph": {
-   "inputs": "9bd3434d12d337a7b652f0555081192f3895d176157da4695fb6e8cf8e35bcef",
+   "inputs": "6cadc062c93fb6c21d3830ee1aade7e60e2b8db0fb32558b72a2d4252fb72de8",
    "outputs": "5aa9720cddc85d85dc216616313df8b4fe024382d5129353bb3231112c0c7930"
   },
   "modulepreload": {
-   "inputs": "b9fe2e93f7d5ce6425a7a545471c79e1b83b1ee3872c4c21048542f0db5c1d87",
+   "inputs": "68e74d6941c87af150b2829f21b59df1320930228cc22e0f16545d35382214b6",
    "outputs": "22eb3ef07f38bb8e6899bb9f655f2e369df3a38cb27baf1cda79986aa555ca66"
   },
   "localization": {
@@ -82,11 +82,11 @@
    "outputs": "ca2814ec8611a96505c24fb2a17bfe6604d27c743decda11ffc6751eb84ba350"
   },
   "foundry-props": {
-   "inputs": "0cc3f5fd8d04854ce0f82b8c2ea20ffaade2aa6c369b647375fbfade1d7a7d29",
+   "inputs": "64a1e41a075999ec816a53317598e7b7d24e9c24a06523d2981e0c51ee935e4e",
    "outputs": "7fce3cd22f0a370799502e852a97a3b0f6c0eb4f2a7e2fdf802a3046e0f0b700"
   },
   "foundry-light-bake": {
-   "inputs": "60894d16a8e0e5c48cad9e78e3dc12512c662388c8041b1c54e4e9b596f62a3b",
+   "inputs": "5a1f2b85ac09b15158cd3a116c8b8110be8f681302fb625f75371adb2bfcdea1",
    "outputs": "8949eaa45f8c86d6a39b6605667cf68946e38f4ca0096b11035966d6da3a5dc7"
   },
   "space-ibl": {
