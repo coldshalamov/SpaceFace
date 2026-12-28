@@ -114,11 +114,18 @@ export const salvage = {
   name: 'salvage',
 
   init(ctx) {
+    // Drain the previous generation before rebinding (L3): re-init on a live
+    // bus must not stack duplicate sector/scan handlers.
+    this._drainListeners();
     this.state = ctx.state;
     this.bus = ctx.bus;
     this.helpers = ctx.helpers;
     this.registry = ctx.registry;
     const state = this.state;
+    const listen = (event, fn) => {
+      const off = this.bus.on(event, fn);
+      if (typeof off === 'function') (this._offs ||= []).push(off);
+    };
     this._ensureState();
     if (this.helpers) {
       // Source-state API. Mining and traffic can ask this owner to claim/drain/take the authored
@@ -140,7 +147,7 @@ export const salvage = {
     }
 
     // On sector entry, (re)plan salvage for this sector's derelict fields.
-    this.bus.on('sector:enter', (p) => {
+    listen('sector:enter', (p) => {
       // A tail-sliced emit's payload can outlive the enter that minted it: entering B
       // while A's tail drains would replan A's sector on the live world and filter
       // state.salvage.points to the dead sector. Synthetic payloads (tests) carry no
@@ -154,7 +161,7 @@ export const salvage = {
     // True demotion culled this sector's wrecks without durable markers:
     // their ledger remainders die with them so the next plan re-rolls the
     // authored pool. Resident return and Continue keep the ledger intact.
-    this.bus.on('sector:demoted', (p) => {
+    listen('sector:demoted', (p) => {
       const sectorId = p && p.sectorId;
       const ledger = state.salvage && state.salvage.pointLedger;
       if (!sectorId || !ledger || typeof ledger !== 'object') return;
@@ -163,23 +170,23 @@ export const salvage = {
         if (key.startsWith(prefix)) delete ledger[key];
       }
     });
-    this.bus.on('aftermathWreck:recorded', (p) => this._onPlayerWreckMarker(p));
-    this.bus.on('aftermathWreck:spawned', (p) => this._onPlayerWreckSpawned(p));
+    listen('aftermathWreck:recorded', (p) => this._onPlayerWreckMarker(p));
+    listen('aftermathWreck:spawned', (p) => this._onPlayerWreckSpawned(p));
     // Scanning a communicator is an alternate trigger to reaching it (scan:completed carries a target).
-    this.bus.on('scan:completed', (p) => this._onScan(p));
+    listen('scan:completed', (p) => this._onScan(p));
     // Clear transient entity ids BEFORE Continue rebuilds the sector. The prior save:loaded clear ran
     // after world.enterSector, erasing the newly planned points and leaving orphan wreck entities.
-    this.bus.on('save:restoring', () => {
+    listen('save:restoring', () => {
       state.salvage.points = [];
       state.salvage.plannedSectorId = null;
       if (Array.isArray(state.salvage.sortPockets)) state.salvage.sortPockets = [];
     });
     // The haul stays quiet. This fires only once the reactor is clear of the blast.
-    this.bus.on('salvage:reactorTowedClear', () => this._onReactorTowedClear());
+    listen('salvage:reactorTowedClear', () => this._onReactorTowedClear());
     // BP-01.1 receipt: an NPC vulture crew claims the field (e1EncounterRuntime H6 settle) —
     // a fixed acknowledgment on the existing toast/comms seams so the claim is legible to the
     // player instead of a silent event. Pure receipt; no gameplay outcome is applied here.
-    this.bus.on('salvage:fieldVulture', (p) => {
+    listen('salvage:fieldVulture', (p) => {
       const text = p && p.text ? String(p.text)
         : 'Vulture crew on the field — a salvage claim is already being stripped.';
       this.bus.emit('toast', { text, kind: 'salvage', ttl: 4 });
@@ -189,6 +196,16 @@ export const salvage = {
         kind: 'salvage',
       });
     });
+  },
+
+  _drainListeners() {
+    const offs = this._offs || [];
+    this._offs = [];
+    for (const off of offs) { try { off(); } catch (_) {} }
+  },
+
+  destroy() {
+    this._drainListeners();
   },
 
   newGame() {

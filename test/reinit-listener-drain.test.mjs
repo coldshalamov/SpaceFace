@@ -14,6 +14,8 @@ import { claims } from '../src/systems/claims.js';
 import { createGamepad } from '../src/systems/gamepad.js';
 import { factions } from '../src/systems/factions.js';
 import { recoveryEncounter } from '../src/systems/recoveryEncounter.js';
+import { salvage } from '../src/systems/salvage.js';
+import { stationContacts } from '../src/systems/stationContacts.js';
 
 function boot() {
   const bus = createBus();
@@ -125,6 +127,51 @@ test('recoveryEncounter: re-init drains the prior generation before rebinding (L
     assert.equal(listenerCount(first.bus, 'signal:investigated'), 1, 'foreign subscriber survives destroy');
   } finally {
     recoveryEncounter.destroy();
+  }
+});
+
+test('salvage: re-init drains tracked unsubscribes incl. sector:demoted and scan (L3)', () => {
+  const first = boot();
+  const second = boot();
+  try {
+    salvage.init(first.ctx);
+    salvage.init(first.ctx);
+    salvage.init(first.ctx);
+    assert.equal(listenerCount(first.bus, 'scan:completed'), 1, 'one scan binding after three inits');
+    assert.equal(listenerCount(first.bus, 'sector:demoted'), 1);
+    assert.equal(listenerCount(first.bus, 'save:restoring'), 1);
+    salvage.init(second.ctx);
+    assert.equal(listenerCount(first.bus, 'scan:completed'), 0, 'old bus drained at the switch');
+    assert.equal(listenerCount(second.bus, 'scan:completed'), 1);
+    first.bus.emit('scan:completed', { entityId: 999 });
+    assert.equal(second.state.salvage.plannedSectorId, null, 'a stale-bus scan plans nothing');
+    salvage.destroy();
+    assert.equal(listenerCount(second.bus, 'scan:completed'), 0, 'destroy drains the live generation');
+  } finally {
+    salvage.destroy();
+  }
+});
+
+test('stationContacts: re-init drains _subs pairs on the old bus and one counter delta lands once (L3)', () => {
+  const first = boot();
+  const second = boot();
+  const trust = (state) => state.player.stationContactCounters?.['yune.trust'] || 0;
+  try {
+    stationContacts.init(first.ctx);
+    stationContacts.init(first.ctx);
+    stationContacts.init(first.ctx);
+    assert.equal(listenerCount(first.bus, 'stationContact:counterDelta'), 1, 'one counter binding after three inits');
+    stationContacts.init(second.ctx);
+    assert.equal(listenerCount(first.bus, 'stationContact:counterDelta'), 0, 'old bus pairs drained before reset');
+    assert.equal(listenerCount(second.bus, 'stationContact:counterDelta'), 1);
+    first.bus.emit('stationContact:counterDelta', { trackerId: 'yune.trust', delta: 1 });
+    assert.equal(trust(second.state), 0, 'stale bus applies no counter');
+    second.bus.emit('stationContact:counterDelta', { trackerId: 'yune.trust', delta: 1 });
+    assert.equal(trust(second.state), 1, 'one counter delta after rebinding');
+    stationContacts.destroy();
+    assert.equal(listenerCount(second.bus, 'stationContact:counterDelta'), 0, 'destroy drains the live generation');
+  } finally {
+    stationContacts.destroy();
   }
 });
 

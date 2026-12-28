@@ -220,6 +220,9 @@ export const stationContacts = {
   _vonnFreightReceipts: null,
 
   init(ctx) {
+    // Drain the previous generation on the OLD bus before resetting the
+    // pairs or rebinding (L3): saved contact progression in state is kept.
+    this._drainSubs();
     this.state = ctx.state;
     this.bus = ctx.bus;
     this._subs = [];
@@ -851,10 +854,17 @@ export const stationContacts = {
     return evidence.length;
   },
 
+  _drainSubs() {
+    const bus = this.bus;
+    const subs = this._subs || [];
+    this._subs = [];
+    if (!bus || typeof bus.off !== 'function') return;
+    for (const [event, handler] of subs) { try { bus.off(event, handler); } catch (_) {} }
+  },
+
   destroy() {
     this._manifestTable?.dispose(); this._manifestTable = null;
-    for (const [event, handler] of (this._subs || [])) this.bus.off(event, handler);
-    this._subs = [];
+    this._drainSubs();
     this._clearVonnFreightReceipts();
   },
 };
