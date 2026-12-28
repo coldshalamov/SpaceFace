@@ -6,6 +6,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -18,6 +20,25 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 test('check:player-motion — no direct player-motion writers outside the allow-list', () => {
   const res = spawnSync(process.execPath, ['scripts/check-player-motion-writers.mjs'], { cwd: root, encoding: 'utf8' });
   assert.equal(res.status, 0, `lint must pass:\n${res.stdout}\n${res.stderr}`);
+});
+
+test('the Foundry spawn exception rejects identical writes during play', (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'sf-motion-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(path.join(dir, 'scripts'));
+  mkdirSync(path.join(dir, 'src/systems'), { recursive: true });
+  const lint = 'scripts/check-player-motion-writers.mjs';
+  copyFileSync(path.join(root, lint), path.join(dir, lint));
+  const writes = '    player.rot = Math.atan2(dz, dx);\n    if (Number.isFinite(player.angVel)) player.angVel = 0;';
+  writeFileSync(path.join(dir, 'src/systems/survivalRun.js'), [
+    'export const run = {',
+    '  _faceFoundryGateOnFirstRound(player, wave) {', writes, '  },',
+    '  update(player) {', writes, '  },',
+    '};',
+  ].join('\n'));
+  const res = spawnSync(process.execPath, [lint], { cwd: dir, encoding: 'utf8' });
+  assert.equal(res.status, 1, res.stderr);
+  assert.deepEqual([...res.stderr.matchAll(/survivalRun\.js:(\d+):/g)].map(m => m[1]), ['7', '8']);
 });
 
 test('the lint pattern bites: it catches a direct write and spares reads and comparisons', () => {

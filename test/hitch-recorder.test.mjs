@@ -397,7 +397,8 @@ test('600 presented frames feed the player proof and the comparison CLI', async 
   }
 });
 
-test('worker storage and first covering pictures feed autosave and input timing', async (t) => {
+test('worker pictures report input timing without replaying save bytes on main', async (t) => {
+  const { noteHitchTelemetryEvent } = await import('../src/core/hitchTelemetry.js');
   const { createBus } = await import('../src/core/eventBus.js');
   const { createSimLaneRuntime } = await import('../src/core/simLaneMain.js');
   const { ensureHitchRecorder } = await import('../src/core/hitchRecorder.js');
@@ -435,7 +436,9 @@ test('worker storage and first covering pictures feed autosave and input timing'
     storageOps: [{ op: 'set', key: 'sf.save.auto', value: 'saved' }],
   }, { deliver: receive });
   pumpLane(lane);
-  assert.equal(stored.get('sf.save.auto'), 'saved');
+  // The worker save host owns persistence. A legacy clock payload cannot write on main.
+  assert.equal(stored.has('sf.save.auto'), false);
+  assert.equal(now, 1000);
   const actions = createFlightActionLedger();
   const capturedAt = performance.timeOrigin + now;
   const sequence = actions.issue({ action: 'fire', pressed: true, source: 'mouse', capturedAt });
@@ -444,6 +447,8 @@ test('worker storage and first covering pictures feed autosave and input timing'
   lane.runner.onPictureSubmitted({ coverageTick: 1, resolvedInputSequence: sequence, submittedAtMs: capturedAt + 18 });
   lane.runner.onPictureSubmitted({ coverageTick: 2, resolvedInputSequence: sequence, submittedAtMs: capturedAt + 38 });
   receive({ kind: 'flightActionReceipts', records: actions.pull() });
+  // Exercise the recorder's autosave classifier separately from the retired storage relay.
+  noteHitchTelemetryEvent('autosaveMain', { durationMs: 30 });
   recorder.observeFrame({ rawFrameDtMs: 40, callbackMs: 8 }, now);
   recorder.observeFrame({ rawFrameDtMs: 40, callbackMs: 8 }, now += 40);
   const written = recorder.writeRing('relay');

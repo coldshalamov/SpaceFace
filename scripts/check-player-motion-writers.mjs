@@ -20,6 +20,15 @@ const SCAN_ROOT = path.join(root, 'src', 'systems');
 // even inside an allowed file, still fails until it is named here with a reason.
 const ALLOWED_WRITERS = [
   {
+    file: 'src/systems/survivalRun.js',
+    why: 'Fresh Foundry round one seats the pilot facing the gate before the wave starts.',
+    method: '  _faceFoundryGateOnFirstRound(player, wave) {',
+    lines: [
+      'player.rot = Math.atan2(dz, dx);',
+      'if (Number.isFinite(player.angVel)) player.angVel = 0;',
+    ],
+  },
+  {
     file: 'src/systems/world.js',
     why: 'applySameSectorPlayerRelocation — sector entry/respawn transition the player started (R23 scripted moment)',
     lines: [
@@ -74,16 +83,18 @@ function walk(dir, out = []) {
 }
 
 const allowByFile = new Map();
-for (const entry of ALLOWED_WRITERS) allowByFile.set(entry.file, new Set(entry.lines));
+for (const entry of ALLOWED_WRITERS) allowByFile.set(entry.file, entry);
 const violations = [];
 for (const full of walk(SCAN_ROOT)) {
   const rel = path.relative(root, full).split(path.sep).join('/');
   const allowed = allowByFile.get(rel);
   const lines = readFileSync(full, 'utf8').split(/\r?\n/);
+  const start = allowed?.method ? lines.indexOf(allowed.method) : -1;
+  const end = allowed?.method ? lines.indexOf('  },', start + 1) : lines.length;
   for (let i = 0; i < lines.length; i++) {
     const text = lines[i];
     if (!WRITE.test(text)) continue;
-    if (allowed && allowed.has(text.trim())) continue;
+    if (allowed?.lines.includes(text.trim()) && (!allowed.method || (start >= 0 && i > start && i < end))) continue;
     violations.push(`${rel}:${i + 1}: ${text.trim()}`);
   }
 }
@@ -96,5 +107,5 @@ if (violations.length) {
   console.error('exact line in ALLOWED_WRITERS in scripts/check-player-motion-writers.mjs with a reason.');
   process.exit(1);
 }
-const allowedCount = [...allowByFile.values()].reduce((n, set) => n + set.size, 0);
+const allowedCount = ALLOWED_WRITERS.reduce((n, entry) => n + entry.lines.length, 0);
 console.log(`check:player-motion — clean (${ALLOWED_WRITERS.length} owners, ${allowedCount} allowed lines).`);
