@@ -16,6 +16,7 @@ import { factions } from '../src/systems/factions.js';
 import { recoveryEncounter } from '../src/systems/recoveryEncounter.js';
 import { salvage } from '../src/systems/salvage.js';
 import { stationContacts } from '../src/systems/stationContacts.js';
+import { survivorPod } from '../src/systems/survivorPod.js';
 
 function boot() {
   const bus = createBus();
@@ -201,6 +202,33 @@ test('stationContacts: re-init drains _subs pairs on the old bus and one counter
     assert.equal(listenerCount(second.bus, 'stationContact:counterDelta'), 0, 'destroy drains the live generation');
   } finally {
     stationContacts.destroy();
+  }
+});
+
+test('survivorPod: re-init drains the prior generation incl. both New Game names (L2)', () => {
+  const first = boot();
+  const second = boot();
+  try {
+    survivorPod.init(first.ctx);
+    survivorPod.init(first.ctx);
+    survivorPod.init(first.ctx);
+    assert.equal(listenerCount(first.bus, 'survivorPod:choose'), 1, 'one choice binding after three inits');
+    assert.equal(listenerCount(first.bus, 'sector:enter'), 1, 'the sector:enter disposer matches its registration');
+    assert.equal(listenerCount(first.bus, 'game:newGame'), 1);
+    assert.equal(listenerCount(first.bus, 'game:new'), 1);
+    survivorPod.init(second.ctx);
+    assert.equal(listenerCount(first.bus, 'survivorPod:choose'), 0, 'old bus drained at the switch');
+    assert.equal(listenerCount(second.bus, 'survivorPod:choose'), 1);
+    let foreign = 0;
+    first.bus.on('survivorPod:choose', () => { foreign += 1; });
+    first.bus.emit('survivorPod:choose', {});
+    assert.equal(foreign, 1, 'foreign subscriber on the old bus survives');
+    survivorPod.destroy();
+    assert.equal(listenerCount(second.bus, 'game:newGame'), 0, 'destroy drains game:newGame');
+    assert.equal(listenerCount(second.bus, 'game:new'), 0, 'destroy drains game:new');
+    assert.equal(listenerCount(second.bus, 'survivorPod:choose'), 0, 'destroy drains the live generation');
+  } finally {
+    survivorPod.destroy();
   }
 });
 

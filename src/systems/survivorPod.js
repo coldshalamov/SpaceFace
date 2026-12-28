@@ -642,9 +642,19 @@ export const survivorPod = {
   name: 'survivorPod',
 
   init(ctx) {
+    // Stop the previous binding (tracked unsubscribes, incl. both New Game
+    // names) before assigning the next context (L2): a rebind must not stack
+    // a second generation of rescue-choice handlers on the live bus.
+    this._releaseListeners();
+    const generation = (this._generation = (this._generation || 0) + 1);
     this._state = ctx && ctx.state;
     this._bus = ctx && ctx.bus;
     this.helpers = ctx && ctx.helpers;
+    const listen = (event, fn) => {
+      const guarded = (p, e) => { if (generation === this._generation) fn(p, e); };
+      const off = this._bus.on(event, guarded);
+      (this._offs ||= []).push(typeof off === 'function' ? off : () => this._bus.off(event, guarded));
+    };
     this._custodyRestoring = false;
     ensureState(this._state);
     this._onPlaced = (p) => this._promoteSector(p && p.sectorId);
@@ -707,22 +717,22 @@ export const survivorPod = {
       onPodEjected(this._podHuntCtx(state), p);
     };
     if (this._bus && this._bus.on) {
-      this._bus.on('salvage:placed', this._onPlaced);
-      this._bus.on('sector:enter', (p) => this._onSectorEnter(p));
-      this._bus.on('mission:offered', this._onMissionOffered);
-      this._bus.on('survivorPod:choose', this._onChoice);
-      this._bus.on('survivorPod:heatCooled', this._onHeatCooled);
-      this._bus.on('game:newGame', this._onNewGame);
-      this._bus.on('game:new', this._onNewGame);
-      this._bus.on('save:loaded', this._onSaveLoaded);
-      this._bus.on('save:restoring', this._onCustodyRestoring);
-      this._bus.on('save:error', this._onCustodyRestoreError);
-      this._bus.on('entity:killed', this._onKilled);
-      this._bus.on('player:death', this._onPlayerDeath);
-      this._bus.on('tether:latched', this._onLatched);
-      this._bus.on('survivorPod:ejected', this._onPodEjectedForHunt);
-      this._bus.on('survivorPod:delivered', this._onCustodyDelivery);
-      this._bus.on('sector:exit', this._onCustodyExit);
+      listen('salvage:placed', this._onPlaced);
+      listen('sector:enter', this._onSectorEnter);
+      listen('mission:offered', this._onMissionOffered);
+      listen('survivorPod:choose', this._onChoice);
+      listen('survivorPod:heatCooled', this._onHeatCooled);
+      listen('game:newGame', this._onNewGame);
+      listen('game:new', this._onNewGame);
+      listen('save:loaded', this._onSaveLoaded);
+      listen('save:restoring', this._onCustodyRestoring);
+      listen('save:error', this._onCustodyRestoreError);
+      listen('entity:killed', this._onKilled);
+      listen('player:death', this._onPlayerDeath);
+      listen('tether:latched', this._onLatched);
+      listen('survivorPod:ejected', this._onPodEjectedForHunt);
+      listen('survivorPod:delivered', this._onCustodyDelivery);
+      listen('sector:exit', this._onCustodyExit);
     }
     if (this.helpers) {
       this.helpers.survivorPod = {
@@ -2126,27 +2136,22 @@ export const survivorPod = {
     return true;
   },
 
-  destroy() {
-    if (this._bus && this._bus.off) {
-      if (this._onPlaced) this._bus.off('salvage:placed', this._onPlaced);
-      if (this._onSectorEnter) this._bus.off('sector:enter', this._onSectorEnter);
-      if (this._onMissionOffered) this._bus.off('mission:offered', this._onMissionOffered);
-      if (this._onChoice) this._bus.off('survivorPod:choose', this._onChoice);
-      if (this._onHeatCooled) this._bus.off('survivorPod:heatCooled', this._onHeatCooled);
-      if (this._onNewGame) {
-        this._bus.off('game:newGame', this._onNewGame);
-        this._bus.off('game:new', this._onNewGame);
-      }
-      if (this._onSaveLoaded) this._bus.off('save:loaded', this._onSaveLoaded);
-      if (this._onCustodyRestoring) this._bus.off('save:restoring', this._onCustodyRestoring);
-      if (this._onCustodyRestoreError) this._bus.off('save:error', this._onCustodyRestoreError);
-      if (this._onKilled) this._bus.off('entity:killed', this._onKilled);
-      if (this._onPlayerDeath) this._bus.off('player:death', this._onPlayerDeath);
-      if (this._onLatched) this._bus.off('tether:latched', this._onLatched);
-      if (this._onPodEjectedForHunt) this._bus.off('survivorPod:ejected', this._onPodEjectedForHunt);
-      if (this._onCustodyDelivery) this._bus.off('survivorPod:delivered', this._onCustodyDelivery);
-      if (this._onCustodyExit) this._bus.off('sector:exit', this._onCustodyExit);
+  _releaseListeners() {
+    if (this._releasing) return;
+    this._releasing = true;
+    const offs = this._offs || [];
+    this._offs = [];
+    const failed = [];
+    for (const off of offs) {
+      try { off(); } catch (_) { failed.push(off); }
     }
+    this._releasing = false;
+    if (failed.length) this._offs = failed.concat(this._offs);
+  },
+
+  destroy() {
+    this._generation = (this._generation || 0) + 1;
+    this._releaseListeners();
     this._onPodEjectedForHunt = null;
     this._onPlaced = null;
     this._onSectorEnter = null;
