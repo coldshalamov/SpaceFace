@@ -739,6 +739,12 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
   wellCanvas.className = 'sf-flight-chart__plate';
   wellCanvas.setAttribute('aria-hidden', 'true');
   const wellCtx = wellCanvas.getContext('2d');
+  // A sibling of the dial. Its pixels never mask bearings or move the hit map.
+  const castCanvas = doc.createElement('canvas');
+  castCanvas.className = 'sf-flight-chart__incoming';
+  castCanvas.setAttribute('aria-hidden', 'true');
+  castCanvas.hidden = true;
+  const castCtx = castCanvas.getContext('2d');
   const staticCanvas = doc.createElement('canvas');
   const staticCtx = staticCanvas.getContext('2d');
   const roomCanvas = doc.createElement('canvas');
@@ -1089,6 +1095,11 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     canvas.width = pw;
     canvas.height = ph;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (castCtx) {
+      castCanvas.width = pw;
+      castCanvas.height = Math.round(30 * dpr);
+      castCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
     if (wellCtx) {
       wellCanvas.width = pw;
       wellCanvas.height = ph;
@@ -1475,6 +1486,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
   }
 
   function resetSector() {
+    castCanvas.hidden = true;
     hitFlashes.length = 0;
     contactSeenAt.clear();
     activeContactIds.clear();
@@ -1796,6 +1808,9 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     };
     const countSeatFree = (rect) => {
       if (rect.x < 0 || rect.y < 0 || rect.x + rect.w > width || rect.y + rect.h > height) return false;
+      if (rectHits(rect, cx - 16, 2, 32, 24)
+          || (showNames && !fight && rectHits(rect, width - 78, height - 26, 72, 22))
+          || (blind && rectHits(rect, 10, 6, 124, 20))) return false;
       // The player's own hull keeps the heading it draws at the centre.
       if (rectHits(rect, cx - HULL_CLEAR_PX, cy - HULL_CLEAR_PX, HULL_CLEAR_PX * 2, HULL_CLEAR_PX * 2)) return false;
       for (let i = 0; i < countPipN; i += 1) {
@@ -2288,10 +2303,11 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       drawHitRimFlash(ctx, cx, cy, width, height, hit.angle, intensity, hit.layer, cut, reducedMotion || reduceFlash);
     }
 
-    // 12b. An arriving group, named before contact: its jobs as glyphs along the top rim with the one
-    // word "Incoming", for six seconds (it fades over the last 1.5 s unless motion is reduced).
-    let castRect = null;
-    if (castAnnounce && Array.isArray(castAnnounce.jobs) && castAnnounce.jobs.length) {
+    // 12b. On pocket scopes keep all the job glyphs and drop only the word.
+    if (castCtx && castAnnounce?.jobs?.length) {
+      const ctx = castCtx;
+      if (castCanvas.hidden) castCanvas.hidden = false;
+      ctx.clearRect(0, 0, width, 30);
       const age = Number(castAnnounce.ageS) || 0;
       const fade = reducedMotion ? 1 : clamp((6 - age) / 1.5, 0, 1);
       if (fade > 0.02) {
@@ -2301,12 +2317,12 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
         const wordSprite = textSprite(word, 650, '#ffd9cf', false);
         const ww = wordSprite ? wordSprite.w : measureLabelText(word, 650);
         const n = castAnnounce.jobs.length;
-        const bx = showNames ? cut + 10 : 5;
-        const by = 8;
-        const room = width - bx * 2;
+        const by = 3;
+        const room = width - 2;
         const titleWidth = ww + 22 + n * 18 <= room ? ww + 22 : 0;
         const pitch = Math.min(21, (room - titleWidth) / n);
         const boxW = titleWidth + pitch * n;
+        const bx = Math.round((width - boxW) / 2);
         ctx.fillStyle = 'rgba(9, 22, 32, 0.92)';
         ctx.fillRect(bx, by, boxW, 24);
         ctx.strokeStyle = 'rgba(255, 120, 96, 0.7)';
@@ -2327,13 +2343,11 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
             { color, scale: Math.min(1, pitch / 18) * (job === 'reach' ? .9 : 1.1) });
         }
         ctx.restore();
-        castRect = { x: bx, y: by, w: boxW, h: 24 };
       }
-    }
+    } else if (!castCanvas.hidden) castCanvas.hidden = true;
 
     // 13. Words ONLY where needed: Objective + one Hovered/Selected contact (min 12px, collision-solved!)
     occupiedRects.length = 0;
-    if (castRect) occupiedRects.push(castRect);
     // Reserve: center player hull, top-center North mark, bottom-right range numeral, top-left blind banner
     occupiedRects.push(
       { x: cx - HULL_CLEAR_PX, y: cy - HULL_CLEAR_PX, w: HULL_CLEAR_PX * 2, h: HULL_CLEAR_PX * 2 },
@@ -2554,6 +2568,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
 
   return {
     canvas,
+    castCanvas,
     plate: wellCanvas,
     paint,
     setDisplayScale,
@@ -2964,6 +2979,7 @@ export function createFlightMinimap(ctx, readGuidance = null) {
   const minimap = createChartMinimap(document, dpr, () => draw(true));
   if (!minimap) return { el: wrap, draw() {}, invalidate() {}, destroy() {}, getStats() { return null; } };
   dial.append(minimap.plate, minimap.canvas);
+  wrap.appendChild(minimap.castCanvas);
 
   // The objective in words for a screen reader (the skin clips it off screen): the scope shows the
   // same thing as its amber marker and rim notch.
@@ -3130,10 +3146,17 @@ export function createFlightMinimap(ctx, readGuidance = null) {
 
   function onSectorEnter() {
     clearHostileCourse();
+    castAnnounce = null;
     displayRange = null;
     lastRangeStepSimS = null;
     minimap.resetSector();
     if (survey) setSurvey(false);
+    markContactsDirty();
+  }
+
+  function clearIncoming() {
+    castAnnounce = null;
+    minimap.castCanvas.hidden = true;
     markContactsDirty();
   }
 
@@ -3144,7 +3167,8 @@ export function createFlightMinimap(ctx, readGuidance = null) {
       ['entity:spawnedBatch', markContactsDirty],
       ['entity:destroyed', markContactsDirty],
       ['game:started', markContactsDirty],
-      ['save:loaded', markContactsDirty],
+      ['save:loaded', clearIncoming],
+      ['run:started', clearIncoming],
       ['sector:enter', onSectorEnter],
       // Swarm arenas announce their own enter; range, hits and survey belong to the departed
       // sector and reset exactly like an ordinary sector enter.
@@ -3345,7 +3369,8 @@ export function createFlightMinimap(ctx, readGuidance = null) {
     // The ordinary objective lane already reaches the E fix. Only a distinct
     // autopilot destination needs a second course.
     const berthTarget = guidance.autopilot && guidance.berth !== guidance.goal ? guidance.berth?.pos : null;
-    const castLive = !!castAnnounce && Number.isFinite(state.simTime) && state.simTime - castAnnounce.atS < 6;
+    if (castAnnounce && (simS < castAnnounce.atS || simS - castAnnounce.atS >= 6)) castAnnounce = null;
+    const castLive = !!castAnnounce;
 
     // The scope draws as sharp as the HUD is drawn large (a pure settings read; rebuilds only on a change).
     minimap.setDisplayScale(flightHudSize(state.settings, window.innerWidth, window.innerHeight,

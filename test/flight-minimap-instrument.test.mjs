@@ -19,9 +19,10 @@ import { createFlightMinimap } from '../src/ui/chart/chartMinimap.js';
 
 // --- a small DOM: enough element, canvas and document for the instrument ---------------------
 
-function canvasContext(draws) {
+function canvasContext(draws, canvas) {
   const gradient = () => ({ addColorStop() {} });
   const target = {
+    strokeRect: (x, y, w, h) => { if (h === 23) canvas.lastBorder = { x, y, w, h }; },
     fillText: text => draws.words.push(String(text)),
     rotate: radians => { draws.angle = radians; },
     moveTo: (x, y) => {
@@ -87,7 +88,7 @@ class FakeElement {
   dispatch(name, event = {}) { for (const fn of [...(this.listeners[name] || [])]) fn({ preventDefault() {}, stopPropagation() {}, target: this, ...event }); }
   click() { this.dispatch('click', { clientX: 0, clientY: 0 }); }
   getBoundingClientRect() { this.reads = (this.reads || 0) + 1; return { ...this.rect, right: this.rect.left + this.rect.width, bottom: this.rect.top + this.rect.height, x: this.rect.left, y: this.rect.top }; }
-  getContext() { return this.tagName === 'CANVAS' ? canvasContext(this.ownerDocument.draws) : null; }
+  getContext() { return this.tagName === 'CANVAS' ? canvasContext(this.ownerDocument.draws, this) : null; }
   querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
   querySelectorAll(selector) {
     const classes = selector.split('.').filter(Boolean);
@@ -167,6 +168,40 @@ function rangeOf(canvas) {
   assert.ok(match, `the scope announces its range: ${canvas.getAttribute('aria-label')}`);
   return Number(match[1]) * (match[2] === 'km' ? 1000 : 1);
 }
+
+test('Incoming has its own row, leaving the scope and its tap target intact', () => {
+  for (const [width, height] of [[210, 120], [96, 96], [84, 84]]) {
+    const fx = mount({ touch: width === 96 });
+    try {
+      fx.canvas.resize(width, height);
+      const strip = fx.minimap.el.querySelector('.sf-flight-chart__incoming');
+      assert.equal(strip.parentNode, fx.minimap.el);
+      assert.equal(strip.hidden, true);
+      const backing = [fx.canvas.width, fx.canvas.height];
+      for (const jobs of [['skirmish'], Array(6).fill('reach')]) {
+        fx.bus.emit('encounter:castAnnounced', { jobs });
+        fx.minimap.draw(true);
+        assert.equal(strip.hidden, false);
+        const { x, y, w, h } = strip.lastBorder;
+        assert.ok(x >= 0 && y >= 0 && x + w <= width && y + h <= 30);
+        assert.equal(fx.canvas.lastBorder, undefined);
+        assert.deepEqual([fx.canvas.width, fx.canvas.height], backing);
+        fx.state.simTime += 6;
+        fx.minimap.draw(true);
+        assert.equal(strip.hidden, true);
+      }
+      fx.bus.emit('encounter:castAnnounced', { jobs: ['reach'] });
+      fx.minimap.draw(true);
+      fx.dial.dispatch('click', { clientX: 4, clientY: 4 });
+      assert.equal(fx.dial.getAttribute('aria-pressed'), 'true');
+      fx.bus.emit('run:started', {});
+      assert.equal(strip.hidden, true);
+    } finally {
+      fx.minimap.destroy();
+      fx.restore();
+    }
+  }
+});
 
 test('a touch phone gets the same minimap: the scope draws, a tap with no ping on it switches range in place', () => {
   const fx = mount({ touch: true });

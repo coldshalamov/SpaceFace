@@ -114,6 +114,11 @@ ${S} #hud .sf-rightdock:has(.sf-radar-wrap--chart) {
   bottom:var(--visor-chart-bottom);
 }
 ${S} #hud .sf-radar-wrap--chart { --sf-kit-radar-rim:0px; width:var(--visor-chart-width); min-height:0; gap:0; padding:0; }
+.sf-flight-chart__incoming { order:-1; flex:none; width:100%; height:30px; pointer-events:none; }
+/* A top-anchored touch scope grows down, leaving its tap target under the finger. */
+@media (orientation:portrait), (min-width:960px) and (min-height:600px) {
+  :root[data-sf-mobile-flight="1"] .sf-flight-chart__incoming { order:1; }
+}
 ${S} #hud .sf-radar-wrap--chart .sf-radar {
   display:block; position:relative; width:100% !important; height:var(--visor-chart-height) !important; max-width:none; max-height:none;
   border:0; border-radius:0; background:none; box-shadow:none; cursor:pointer;
