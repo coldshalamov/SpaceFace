@@ -642,7 +642,17 @@ function crowdAiShips(state) {
   return n;
 }
 
+// With light enemies beside them, the full ships are the round's own full kinds, as in crowd-test.mjs. The small-hull
+// mix above dies at the doors fifty times a second, and the step then measures deaths instead of a fight.
+let fullMix = null;
+async function fullMixFor(wave) {
+  const [{ mixOf }, { swarmRosterFor }, { LIGHT_KIND_IDS }] = await Promise.all([import('./lib/crowdRig.mjs'),
+    loadArmModule('../src/data/swarmMode.js'), loadArmModule('../src/data/lightKinds.js')]);
+  return mixOf(swarmRosterFor(wave).filter((e) => !LIGHT_KIND_IDS.includes(e.enemyId)));
+}
+
 function topUpCrowd(h, target) {
+  const mix = fullMix || CROWD_MIX;
   // Stress the real wave materializer without changing ordinary run density
   // or the per-step mint allowance. Only this in-memory room can exceed 40.
   const state = h.state;
@@ -660,7 +670,7 @@ function topUpCrowd(h, target) {
     const batch = target > 40 ? state.tick * 17 + attempt : attempt;
     const door = attempt && doors?.length ? doors[(attempt - 1) % doors.length] : null;
     const receipt = materializeWaveBatch(ctx, {
-      swarm: true, enemyId: CROWD_MIX[batch % CROWD_MIX.length], count: Math.min(4, target - aiShips),
+      swarm: true, enemyId: mix[batch % mix.length], count: Math.min(4, target - aiShips),
       wave: state.run.wave, seed: 73311, gateGroup: CROWD_GATES[batch % CROWD_GATES.length],
       foundryDoorId: door?.id,
       ownerId: 'survival-wave:bench-crowd-topup', packageIndex: 90, batchIndex: batch,
@@ -842,6 +852,7 @@ async function runArm(label) {
       if (state.run?.phase !== 'active') {
         if (CROWD > 0) throw new Error('Crowd bench could not start an active run: ' + JSON.stringify({ phase: state.run?.phase, wave: state.run?.wave, mode: state.mode, timeScale: state.timeScale, pilot: state.run?.pilot, draft: lane.host.registry.get('survivalDraft')?.lastNotice(), owner: { resolved: lane.host.registry.get('survivalRun')?._draftResolved, breath: lane.host.registry.get('survivalRun')?._breathEnded } }));
       } else {
+        if (LIGHT) fullMix = await fullMixFor(state.run.wave);
         out.crowd = topUpCrowd(h, crowdTarget);
       }
       // The real wave can finish on its kill quota while the synthetic crowd is still fighting.
