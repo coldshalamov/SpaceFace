@@ -306,12 +306,15 @@ test('one named champion from round 6: none at round 5, exactly one at rounds 6 
   tick(five, 300);
   assert.equal(affixed(five).length, 0, 'the round 5 boss carries no named affix yet');
 
-  for (const wave of [6, 16]) {
+  for (const [wave, enemyId] of [[6, 'bruiser_brawler'], [16, 'corsair_raider']]) {
     const h = boot(wave, SWARM_RULESET, true);
     startWave(h, wave);
-    tick(h, 300);
+    // Round six's trailing Bruiser arrives one pack gap after tick 252, at 332.
+    // Allow the six-second opening, including the elite system's periodic scan.
+    tick(h, 6 * 60);
     const marked = affixed(h);
     assert.equal(marked.length, 1, `round ${wave} fields exactly one affixed champion`);
+    assert.equal(marked[0].data.lootTableId, enemyId);
     assert.ok(marked[0].data.boss != null || marked[0].data.runRole === 'elite',
       `round ${wave} champion is a boss or elite-role hull`);
   }
