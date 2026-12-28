@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { makeEntity } from '../src/core/entity.js';
+import { packNozzleCommand, readNozzleCommand } from '../src/core/flight/nozzleCommand.js';
 import { writePhysicsControl } from '../src/core/physicsAuthority.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { createRenderTable, createRenderTableReader, createRenderTableWriter } from '../src/core/renderTable.js';
@@ -16,6 +17,19 @@ function craft(defId = 'ship_mule') {
     pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, angVel: 0, hull: 100, hullMax: 100,
     physicsBody: { schemaVersion: 1, radius: 10, mass: 24, inertiaY: 48, dynamic: true, revision: 0 } });
 }
+
+test('the full-force Hornet and hard Shiv carve survive the same word as a fine drift trim', () => {
+  for (const lateral of [0, .25, 63.75, 64, 65, 160, 192, 280, 686]) for (const sign of [-1, 1]) {
+    const value = lateral * sign;
+    const word = packNozzleCommand({ lateral: value, main: 160, yaw: -12, manual: { lateral: value },
+      pilotBrake: true }, 'drive_gravimetric_s');
+    const a = readNozzleCommand(word, 0);
+    assert.equal(a.main, 160);
+    assert.equal(a.yaw, -12);
+    assert.equal(a.pilotBrake, true);
+    assert.ok(Math.abs(a.lateral - value) <= (lateral <= 192 ? 0 : 2.5));
+  }
+});
 
 test('last native command follows the matching life through the render slot, including zero and arrest', async () => {
   const ship = craft(), row = craft();
