@@ -526,7 +526,7 @@ import {
 } from './vfx/monofilamentBlade.js';
 export { MONOFILAMENT_BLADE_HEAD, MONOFILAMENT_BLADE_TAUT_RATIO } from './vfx/monofilamentBlade.js';
 import {
-  plumeAchievedPicture,
+  plumeAchievedPicture, pilotMainCommand,
   collisionEventClass,
   hullLocalHit,
   createSpectacleBook,
@@ -12920,11 +12920,9 @@ export const vfx = {
     // Same rule as the main bell in _engineDriveFor: a thrusting carve projects backwards onto the
     // hull axis, but with forward held that is the turn, not a brake, so the bow pair stays cold
     // unless the ship is actively fighting a forward external pull.
-    const input = this.state.input;
     const fightingPull = !!(alloc && alloc.fightingPull);
-    const pilotHoldsDrive = !fightingPull
-      && !!(input && Number.isFinite(input.moveZ) && input.moveZ > 0.05
-      && !(actuators && actuators.pilotBrake));
+    const pilotHoldsDrive = !fightingPull && !actuators?.pilotBrake
+      && pilotMainCommand(player, this.state.input) > 0.05;
 
     const view = this._retroSocketView;
     view.length = 0;
@@ -13248,11 +13246,8 @@ export const vfx = {
     // that zeros applied force after boost cannot extinguish nozzle VFX while W is still held.
     let pilotForward = 0;
     if (e.id === this.state.playerId) {
-      const inp = this.state.input;
-      if (inp && Number.isFinite(inp.moveZ) && inp.moveZ > 0) {
-        pilotForward = Math.min(1.15, inp.moveZ);
-        throttle = Math.max(throttle, pilotForward);
-      }
+      pilotForward = pilotMainCommand(e, this.state.input);
+      throttle = Math.max(throttle, pilotForward);
       // A locked burn is full forward thrust whatever the stick is doing.
       if (Number.isFinite(e.boost?._burnDir)) pilotForward = throttle = 1;
     }

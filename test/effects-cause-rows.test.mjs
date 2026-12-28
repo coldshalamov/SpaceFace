@@ -11,7 +11,7 @@ import {
 import { resolveWeaponRecipe, listWeaponRecipes } from '../src/render/weapons/recipes.js';
 import { resolveDriveTarget, EMIT_FLOOR } from '../src/render/thruster/ribbon/driveEnvelope.js';
 import {
-  plumeAchievedPicture,
+  plumeAchievedPicture, pilotMainCommand,
   collisionEventClass,
   createScarBook,
   noteHullScar,
@@ -65,6 +65,19 @@ const NINE = [
   ['wpn_thermal_cooker', 'cooker', 'cooker-seam', 'beam'],
   ['wpn_mass_driver', 'driver', 'driver-slug', 'kinetic'],
 ];
+
+test('manual chase cruise holds the main engine through a turn on local and worker poses', () => {
+  const bank = { moveZ: 0, pitchIntent: 0, turnIntent: 1 };
+  const live = { _flightFrame: { commandedThrottle: 0.68 } };
+  const remote = { presentationThrottle: 0.68 };
+  for (const row of [live, remote]) {
+    assert.equal(pilotMainCommand(row, bank), 0.68);
+    assert.equal(pilotMainCommand(row, { ...bank, brake: true }), 0);
+    assert.equal(pilotMainCommand(row, { ...bank, blocked: true }), 0);
+    assert.equal(pilotMainCommand(row, { moveZ: 0 }), 0);
+    assert.equal(pilotMainCommand(row, { moveZ: 1 }), 1);
+  }
+});
 
 test('plume follows achieved actuator work, under the emit floor when the key is only held', () => {
   const idle = plumeAchievedPicture(

@@ -3,6 +3,16 @@
 
 import { finite } from '../../core/math.js';
 
+// A manual bank can project backwards onto the nose. In chase the stick
+// supplies pitch, so the helm publishes cruise on the pose instead of moveZ.
+// Keep the automatic helm and the pilot's brake out of this exception.
+export function pilotMainCommand(player, input) {
+  if (!input || input.brake || input.blocked) return 0;
+  const chase = Number.isFinite(input.pitchIntent)
+    ? finite(player?._flightFrame?.commandedThrottle, finite(player?.presentationThrottle)) : 0;
+  return Math.max(0, Math.min(1.15, Math.max(finite(input.moveZ), chase)));
+}
+
 /**
  * Plume the plasma stream should draw. Leaves the published drive record alone.
  *
