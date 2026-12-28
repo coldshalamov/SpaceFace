@@ -12,7 +12,7 @@ import { initializePresentationAdmission } from '../../core/presentationAdmissio
 import { asteroidCellKey } from '../../world/fieldGridDisc.js';
 
 import { finite } from '../../core/math.js';
-import { applyRenderVitals, RENDER_ROW, RENDER_ROW_STRIDE } from '../../core/renderTable.js';
+import { applyRenderVitals, RENDER_FLAG, RENDER_ROW, RENDER_ROW_STRIDE } from '../../core/renderTable.js';
 import { NOZZLE_UNIT, readNozzleCommand } from '../../core/flight/nozzleCommand.js';
 
 const CREATURE_VISUAL_VITAL_KEYS = Object.freeze([
@@ -624,6 +624,12 @@ export function applyRenderTableRow(row, rows, o, stride = RENDER_ROW_STRIDE) {
   if (fullRow) {
     if (!applyRenderVitals(row, rows, o)) return false;
     if (row.type === 'ship') {
+      // A facade built at the berth can outlive undocking. The pilot's
+      // coasting trail needs the dock bit from the same row as velocity.
+      if (row.isPlayer) {
+        const docked = !!(rows[o + RENDER_ROW.FLAGS] & RENDER_FLAG.DOCKED);
+        if (!!row.flags?.docked !== docked) (row.flags ??= {}).docked = docked;
+      }
       const word = Math.floor(rows[o + RENDER_ROW.VITALS] / NOZZLE_UNIT);
       row._nozzleControl = readNozzleCommand(word, rows[o + RENDER_ROW.REVERSE], row._nozzleControl);
     }

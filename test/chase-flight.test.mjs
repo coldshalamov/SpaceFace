@@ -70,6 +70,36 @@ test('the worker carries actual chase cruise, paid boosts and braking on the sam
   assert.equal(readDrive(), 0);
 });
 
+test('undocking clears the pilot tracer veto on the same accepted row as coasting speed', () => {
+  const { state, ship } = rig();
+  ship.occupantGeneration = 7;
+  const table = createRenderTable({ capacity: 4, shared: false });
+  const writer = createRenderTableWriter(table);
+  const reader = createRenderTableReader(table);
+  const flags = { docked: true, forceRender: true };
+  const pilot = { id: ship.id, type: 'ship', occupantGeneration: 7, pos: {}, prevPos: {}, vel: {}, flags };
+  ship.flags.docked = false;
+  ship.vel.x = 616;
+  writer.writeTick(state, 1, dt, 0);
+  const undocked = reader.latest({}).slot.rows;
+  assert.equal(applyRenderTableRow(pilot, undocked, 0), true);
+  assert.equal(pilot.vel.x, 616);
+  assert.equal(pilot.flags.docked, false);
+  assert.equal(pilot.flags, flags);
+  assert.equal(flags.forceRender, true);
+
+  ship.flags.docked = true;
+  ship.vel.x = 0;
+  writer.writeTick(state, 2, 2 * dt, 0);
+  const docked = reader.latest({}).slot.rows;
+  assert.equal(applyRenderTableRow(pilot, docked, 0), true);
+  assert.equal(flags.docked, true);
+  pilot.occupantGeneration++;
+  assert.equal(applyRenderTableRow(pilot, undocked, 0), false);
+  assert.equal(flags.docked, true, 'an older occupant cannot unpark its replacement');
+  assert.equal(pilot.vel.x, 0);
+});
+
 test('manual chase converts W/S to dive/climb and A/D to bank plus physical steering', () => {
   for (const sign of [-1, 1]) {
     const { state, ship, fly } = rig();
