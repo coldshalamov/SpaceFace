@@ -150,16 +150,21 @@ test('a rock on the Rope keeps its speed as well, and only the one he threw is a
   h.rope(held);
   h.gather(held, 2);
   const aboard = state.haul.ships.map(ship => ship.id);
-  const thrown = h.rock(-900, -900, 30);
-  h.bus.on('run:transitioned', () => {
-    thrown.vel.x = 0;
-    h.push(thrown, 40, 0);
-    recordImpulseProvenance(thrown, { actorId: player.id, tag: 'massline_throw', appliedTick: state.tick, magnitude: 40 });
-  });
+  // Throw once inside the active room, with enough speed to coast across
+  // the Foundry floor through both stops. Planning can run synchronously
+  // inside run:transitioned, before a new impulse would reach the solver.
+  const thrown = h.rock(-140, 220, 30);
+  const launchSpeed = 145;
+  h.push(thrown, launchSpeed, 0);
+  recordImpulseProvenance(thrown, { actorId: player.id, tag: 'massline_throw', appliedTick: state.tick, magnitude: launchSpeed });
+  h.step();
+  assert.ok(speed(thrown) > 0.9 * launchSpeed, 'physics has applied the throw before the break');
   crossSwinging(t, h, held);
   assert.equal(state.player.tether.active && state.player.tether.targetId, held.id);
   assert.deepEqual(state.haul.ships.slice(0, 2).map(ship => ship.id), aboard);
-  assert.ok(heard['swarmArena:debrisCarried'].length > 0);
+  assert.deepEqual(heard['swarmArena:debrisCarried'].map(p => p.tick),
+    [heard['run:wavePlanned'][0].tick, heard['run:waveStarted'][0].tick]);
+  assert.ok(speed(thrown) > 0, 'the separate throw is still moving in round two');
   for (const p of heard['swarmArena:debrisCarried']) assert.deepEqual([p.count, p.ids], [1, [thrown.id]]);
   assert.ok(heard.alert.some(p => p.key === 'swarm-throw-carried'));
 });

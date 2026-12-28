@@ -173,31 +173,45 @@ test('the trail is full at the ball, gone within half a turn, and nothing on a s
   assert.ok(swungTrail({ speed: 190, aboard: 8, reduced: true }).length < heavy.length * 0.6, 'reduced motion shortens it');
 });
 
+test('a light core gains weight up to the pilot share and slows over a sustained swing', async t => {
+  const means = [];
+  for (const ships of [0, 8]) {
+    const speeds = [];
+    const { state, rock } = await swingThrough(t, { mass: 10, ships, each: ({ state }, ball) => {
+      const pilot = state.entities.get(state.playerId);
+      speeds.push(Math.hypot(ball.vel.x - pilot.vel.x, ball.vel.z - pilot.vel.z));
+    } });
+    assert.equal(state.entities.get(state.playerId).mass, 18);
+    if (ships) assert.ok(state.haul.ships.length >= 6, 'the light load reached its weight cap');
+    assert.equal(rock.physicsBody.mass, ships ? 13.5 : 10);
+    // One instant of a swing says little: take the pace of its last 80 ticks.
+    means.push(speeds.slice(-80).reduce((sum, v) => sum + v, 0) / 80);
+  }
+  const [bare, loaded] = means;
+  t.diagnostic(`light core: ${bare.toFixed(1)} WU/s bare, ${loaded.toFixed(1)} at the weight cap`);
+  assert.ok(loaded < bare * 0.95, 'the loaded light core swings slower');
+});
+
 test('in a real swing every wreck aboard makes the trail warmer, wider and longer, and never fainter', async t => {
   const seen = [];
   for (const ships of [0, 8]) {
     let fx, last = null;
-    const speeds = [];
-    const { state, rock } = await swingThrough(t, { ships,
+    const { state, rock } = await swingThrough(t, { ships, mass: 30,
       before: sim => { fx = pageOver(sim.state, sim.bus); },
       each: ({ state: now }, ball) => {
         fx._t += 1 / 60;
         fx._updateMasslineSwingTrace(1 / 60);
         last = now.player.tether.targetId === ball.id ? readTrail(fx) : last;
-        const pilot = now.entities.get(now.playerId);
-        speeds.push(Math.hypot(ball.vel.x - pilot.vel.x, ball.vel.z - pilot.vel.z));
       } });
-    assert.ok(state.haul.ships.length >= ships * 0.75, `${state.haul.ships.length} aboard`);
-    // One instant of a swing says little: take the pace of its last 80 ticks.
-    last.speed = speeds.slice(-80).reduce((sum, v) => sum + v, 0) / 80;
+    assert.equal(state.haul.ships.length, ships);
+    assert.equal(rock.physicsBody.mass, 30, 'a core above the pilot share gains no held mass');
     seen.push(last);
     const [{ red, green, blue, wide, light }] = last.spine;
-    t.diagnostic(`${ships} aboard, body ${rock.physicsBody.mass}, ${last.speed.toFixed(0)} WU/s: ${last.length.toFixed(0)} long, ${wide.toFixed(1)} wide, `
+    t.diagnostic(`${ships} aboard, body ${rock.physicsBody.mass}: ${last.length.toFixed(0)} long, ${wide.toFixed(1)} wide, `
       + `light ${light.toFixed(2)} (${[red, green, blue].map(v => v.toFixed(2)).join('/')})`);
     fx.destroy();
   }
   const [bare, full] = seen, [b] = bare.spine, [f] = full.spine;
-  assert.ok(full.speed < bare.speed * 0.95, `the full haul is the slower: ${full.speed.toFixed(0)} against ${bare.speed.toFixed(0)}`);
   assert.ok(b.blue > b.green && b.green > b.red * 1.5, 'a bare rock leaves it the blue of the Rope');
   assert.ok(f.red > f.green * 2 && f.green > f.blue * 2, 'a full haul leaves it orange');
   assert.ok(f.wide > b.wide * 2, `wider: ${f.wide.toFixed(1)} against ${b.wide.toFixed(1)}`);
