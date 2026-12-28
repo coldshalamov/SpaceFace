@@ -512,6 +512,9 @@ test('the shared stage mounts the shelf, vortex, rim, gate approaches and the co
     assert.ok(loaded.some((file) => file.endsWith('place_gate_jump_ring.glb')));
     assert.ok(loaded.some((file) => file.endsWith('place_interdiction_buoy.glb')));
     assert.deepEqual(lights.map((light) => light.options.color), [0xcfe4ff, 0x9bc8ff]);
+    const falling = core.getObjectByName('space-arena-swallowed');
+    assert.equal(falling.count, 0);
+    falling.computeBoundingSphere(); // A warm draw may have measured the empty pool.
     assert.equal(stage.swallow({ x: -1250, z: 40, scale: 40 }), true, 'a swallowed hull plays its ghost');
     for (const light of lights) assert.equal(light.options.stationary, true);
     let ready = false;
@@ -523,12 +526,26 @@ test('the shared stage mounts the shelf, vortex, rim, gate approaches and the co
     stage.center.x = 90;
     stage.center.z = -140;
     stage.frame(1 / 60, { motionReduce: true, flashReduce: true });
+    assert.equal(falling.count, 1);
+    assert.equal(falling.instanceMatrix.updateRanges[0].count, 16);
+    assert.ok(falling.boundingSphere.containsPoint(new Vector3().setFromMatrixPosition(
+      new Matrix4().fromArray(falling.instanceMatrix.array))));
     assert.deepEqual(stage.root.position.toArray(), [90, 0, -140]);
     near(wrecks.material.uniforms.uClock.value, 1 / 240, 'reduced motion still turns the well, slower', 1e-7);
     assert.deepEqual([well, wrecks].map(mesh => mesh.geometry.getAttribute('position').version), versions,
       'the orbits need no upload');
     const quiet = { throat: well.material.uniforms.uThroat.value, light: lights[0].intensity };
     for (let i = 0; i < 120; i++) stage.frame(1 / 60, { starFill: 1 });
+    assert.equal(falling.visible, false);
+    assert.equal(falling.count, 0);
+    const quietVersion = falling.instanceMatrix.version;
+    stage.frame(0, { starFill: 1 });
+    assert.equal(falling.instanceMatrix.version, quietVersion);
+    stage.swallow({ x: -920, z: -140, scale: 20 });
+    stage.frame(0, { starFill: 1 });
+    assert.equal(falling.count, 1);
+    near(falling.instanceMatrix.array[12], 40, 'a new drop in the second pool slot draws in the first row');
+    assert.ok(falling.boundingSphere.containsPoint(new Vector3(40, 0, 0)));
     assert.ok(well.material.uniforms.uThroat.value > quiet.throat * 2.4, 'the mouth you see is the mouth that swallows');
     assert.ok(lights[0].intensity > quiet.light * 2 && lights[0].color.r > lights[0].color.b, 'and the room goes warm');
     // A load on its way round, let go 500 from the core: its wake comes up behind it and goes when it is lost.

@@ -274,6 +274,20 @@ test('render overlay respects the floating origin, is bounded, and cleans its ow
     assert.ok(Math.abs(m.elements[14]) < 100, 'world Z was rebased for the render scene');
   }
   assert.deepEqual(state.rigWorkshop, before);
+  const { instanceMatrix, instanceColor } = marks.mesh;
+  for (const attribute of [instanceMatrix, instanceColor]) {
+    assert.deepEqual(attribute.updateRanges, [{ start: 0, count: marks.mesh.count * attribute.itemSize }]);
+    attribute.onUploadCallback();
+  }
+  const poseVersion = instanceMatrix.version, tintVersion = instanceColor.version;
+  marks.update(state);
+  assert.equal(instanceMatrix.version, poseVersion);
+  assert.equal(instanceColor.version, tintVersion);
+  state.rigWorkshop.preview.pos.x += 4;
+  marks.update(state);
+  assert.ok(instanceMatrix.version > poseVersion);
+  assert.equal(instanceColor.version, tintVersion);
+  assert.ok(instanceMatrix.updateRanges[0].count < marks.mesh.count * 16);
   state.rigWorkshop.bench.sectorId = 'sector_ceres_belt';
   state.world = { currentSectorId: 'sector_helios_prime' };
   marks.update(state);
@@ -282,6 +296,10 @@ test('render overlay respects the floating origin, is bounded, and cleans its ow
   state.ui = { docked: true };
   marks.update(state);
   assert.equal(marks.mesh.count, 0, 'docking clears workshop marks');
+  state.ui.docked = false;
+  marks.update(state);
+  assert.ok(marks.mesh.visible && marks.mesh.count > 0);
+  assert.ok(instanceMatrix.updateRanges.length, 'a skipped draw retains the pending preview move');
   let disposedGeometry = 0, disposedMaterial = 0;
   marks.mesh.geometry.addEventListener('dispose', () => disposedGeometry++);
   marks.mesh.material.addEventListener('dispose', () => disposedMaterial++);

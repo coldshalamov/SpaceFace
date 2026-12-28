@@ -15,6 +15,7 @@
 
 import * as THREE from 'three';
 import { LAGRANGE_RIDE_RADIUS, LAGRANGE_STAR, lagrangeRidePath, lagrangeStarThroat } from '../../systems/lagrangeCrucible.js';
+import { publishDynamicPrefix } from '../dynamicBufferRanges.js';
 
 const TAU = Math.PI * 2;
 export const WELL_RIM_WU = 1500;
@@ -546,6 +547,7 @@ export function mountLagrangeWell(ctx, opts) {
   const falling = new THREE.InstancedMesh(ctx.own(new THREE.BoxGeometry(1, 0.5, 0.7)), ctx.own(fallingMaterial()), SWALLOW_POOL);
   falling.name = 'space-arena-swallowed';
   falling.renderOrder = 3;
+  falling.count = 0;
   falling.visible = false;
   for (const mesh of [wrecks, funnel, falling]) {
     mesh.frustumCulled = false;
@@ -568,29 +570,27 @@ export function mountLagrangeWell(ctx, opts) {
   };
 
   const stepDrops = (dt, motionReduce, flashReduce) => {
-    let live = false;
+    // Keep the circular pool's order while submitting only the hulls still falling.
+    let live = 0;
     for (let i = 0; i < SWALLOW_POOL; i++) {
       const drop = drops[i];
       const before = drop.t;
       drop.t += dt;
       const u = Math.min(1, drop.t / SWALLOW_S), fall = u * u * (WELL_DEPTH_WU - 60);
       if (u < 1) {
-        live = true;
         const side = (1 - u) ** 2;
         pose.position.set(drop.x * side, -fall, drop.z * side + fall * LEAN);
         pose.lookAt(group.position.x, -WELL_DEPTH_WU, group.position.z + WELL_DEPTH_WU * LEAN);
         const stretch = motionReduce ? 1 : 1 + u * 5;
         pose.scale.set(drop.scale * 0.7, drop.scale * 0.5, drop.scale * stretch);
-      } else {
-        pose.scale.setScalar(0);
-        // The star takes it.
-        if (before < SWALLOW_S && !flashReduce) flare = 1;
-      }
-      pose.updateMatrix();
-      falling.setMatrixAt(i, pose.matrix);
+        pose.updateMatrix();
+        falling.setMatrixAt(live++, pose.matrix);
+      } else if (before < SWALLOW_S && !flashReduce) flare = 1;
     }
-    falling.instanceMatrix.needsUpdate = true;
-    falling.visible = live;
+    falling.count = live;
+    falling.visible = live > 0;
+    if (live && falling.boundingSphere) falling.computeBoundingSphere();
+    publishDynamicPrefix(falling.instanceMatrix, live);
   };
 
   const stepWake = (dt, center) => {

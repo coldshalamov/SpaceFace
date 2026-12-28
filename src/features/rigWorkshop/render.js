@@ -3,6 +3,7 @@
 // a bounded set of world-space connection/clearance marks to that SAME scene.
 import * as THREE from 'three';
 import { buildAuthoredPlaceProp } from '../../render/partsLibrary.js';
+import { createBufferPublisher } from '../../render/dynamicBufferRanges.js';
 import { setPresentationAdmission } from '../../core/presentationAdmission.js';
 import { PARTS } from './parts.js';
 import { finiteXZ } from '../../core/math.js';
@@ -76,6 +77,8 @@ export function createRigWorkshopRender({ scene, toLocalXZ = identityXZ } = {}) 
   const pose = new THREE.Object3D();
   const color = new THREE.Color();
   mesh.setColorAt(0, color); // Allocate the fixed instance-color buffer at mount.
+  const publishPoses = createBufferPublisher(mesh.instanceMatrix);
+  const publishColors = createBufferPublisher(mesh.instanceColor);
   const a = { x: 0, z: 0 }, b = { x: 0, z: 0 };
   const start = { x: 0, z: 0 }, end = { x: 0, z: 0 };
   let count = 0;
@@ -267,13 +270,12 @@ export function createRigWorkshopRender({ scene, toLocalXZ = identityXZ } = {}) 
         }
       }
     }
-    const changed = mesh.count !== count;
     mesh.count = count;
     mesh.visible = count > 0;
-    if (count || changed) {
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    }
+    // Compare the final render-local strokes. A rebase can move every mark
+    // while a stress change can affect only its tint.
+    publishPoses(0, count);
+    publishColors(0, count);
   }
 
   const api = {
