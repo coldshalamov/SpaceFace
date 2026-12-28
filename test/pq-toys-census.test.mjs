@@ -32,15 +32,17 @@ test('physical mine reads as machined ordnance, not a primitive token', () => {
     'pressure hull must be a turned canister, not a flat-sided prism');
   assert.ok(hull.material.map,
     'casing must wear the generated hull-panel surface, not a flat color');
-  assert.ok(root.getObjectByName('MineSensorTrack'), 'sensor crown needs a bearing rail');
-  assert.ok(root.getObjectByName('MineLensBezel'), 'warning beacon must be recessed in a bezel');
+  const fittings = root.getObjectByName('MineAnchorSpike_1').geometry.userData.parts;
+  const part = name => fittings.find(f => f.name === name);
+  assert.ok(part('MineSensorTrack').count, 'sensor crown needs a bearing rail');
+  assert.ok(part('MineLensBezel').count, 'warning beacon must be recessed in a bezel');
   assert.equal(root.getObjectByName('MineArmingLens').geometry.type, 'SphereGeometry',
     'warning beacon is a dome, not a wafer');
-  assert.equal(root.getObjectByName('MineAnchorSpike_1').geometry.index.count / 3, 24,
+  assert.equal(part('MineAnchorSpike_1').count / 3, 24,
     'emplaced ordnance retains all three anchor spikes');
-  assert.equal(root.getObjectByName('MineRingStud_1').geometry.index.count / 3, 192,
+  assert.equal(part('MineRingStud_1').count / 3, 192,
     'girth band retains all eight stud heads');
-  assert.ok(root.children.filter((c) => c.name.startsWith('MineWhipAerial_')).length >= 2,
+  assert.ok(fittings.filter(c => c.name.startsWith('MineWhipAerial_') && c.count).length >= 2,
     'proximity field needs whip aerials');
 });
 

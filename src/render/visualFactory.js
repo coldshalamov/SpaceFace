@@ -5869,22 +5869,24 @@ function bindArmedProp(root, entity, moving, pose) {
   return root;
 }
 
-// The crown's interleaved paddles and horns occupy two cycles of four
-// quarter-turns. The emitter uses one cycle with four equal radii.
-function orbitMineParts(parts, spin, radius, oddRadius = radius) {
+// The crown stores [vane, horn] pairs. Both ride the same bearing, with
+// the horn just outboard of its vane. Vector emitters have no separate horn.
+function orbitMineParts(parts, spin, radius, hornRadius = 0) {
   for (let i = 0; i < 4; i++) {
-    const part = parts[i];
+    const part = parts[hornRadius ? 2 * i : i];
     const a = i * Math.PI / 2 + spin;
-    const r = i % 2 ? oddRadius : radius;
-    part.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+    const x = Math.cos(a), z = Math.sin(a);
+    part.position.set(x * radius, 0, z * radius);
     part.rotation.y = -a;
-    const twin = parts[i + 4];
-    if (twin) {
-      twin.position.copy(part.position);
-      twin.rotation.y = -a;
+    if (hornRadius) {
+      const horn = parts[2 * i + 1];
+      horn.position.set(x * hornRadius, 0, z * hornRadius);
+      horn.rotation.y = -a;
     }
   }
 }
+
+import { fitBombCase, mineMountGeometry, ordnanceGeometry } from './ordnanceGeometry.js';
 
 function buildMine(e) {
   const R = Math.max(1, Number(e && e.radius) || 6);
@@ -5926,70 +5928,13 @@ function buildMine(e) {
   hull.name = 'MinePressureHull';
   g.add(hull);
 
-  // Anchor spikes under the skirt — an emplaced charge visibly seats into the surface below.
-  const spikeGeo = getGeometry('mine:anchor-spike-set', () => {
-    const source = new THREE.ConeGeometry(0.07, 0.20, 4).rotateX(Math.PI);
-    const parts = Array.from({ length: 3 }, (_, i) => {
-      const a = i * Math.PI * 2 / 3 + Math.PI / 6;
-      return source.clone().translate(Math.cos(a) * 0.30, -0.30, Math.sin(a) * 0.30);
-    });
-    const result = mergeCompatibleGeometries(parts);
-    source.dispose();
-    for (const part of parts) part.dispose();
-    if (!result) throw new Error('mine anchor spike geometry could not be merged');
-    return result;
-  });
-  const spikes = new THREE.Mesh(spikeGeo, darkwork);
-  spikes.name = 'MineAnchorSpike_1';
-  g.add(spikes);
-
-  // Bolted girth band: the armor ring plus evenly spaced stud heads, a clamped casing joint.
-  const armorRing = new THREE.Mesh(
-    getGeometry('mine:armor-ring-v2', () => new THREE.TorusGeometry(0.475, 0.042, 8, 24).rotateX(Math.PI / 2)),
-    exposed,
-  );
+  // Keep the two finishes separate for hit flash and hardware instancing.
+  const mounts = new THREE.Mesh(mineMountGeometry('darkwork'), darkwork);
+  mounts.name = 'MineAnchorSpike_1';
+  const armorRing = new THREE.Mesh(mineMountGeometry('exposed'), exposed);
   armorRing.name = 'MineArmorRing';
-  armorRing.position.y = -0.02;
-  g.add(armorRing);
-  const studGeo = getGeometry('mine:ring-stud-set', () => {
-    const source = new THREE.CylinderGeometry(0.026, 0.03, 0.075, 6).rotateZ(Math.PI / 2);
-    const parts = Array.from({ length: 8 }, (_, i) => {
-      const a = i * Math.PI / 4;
-      return source.clone().rotateY(-a).translate(Math.cos(a) * 0.478, -0.02, Math.sin(a) * 0.478);
-    });
-    const result = mergeCompatibleGeometries(parts);
-    source.dispose();
-    for (const part of parts) part.dispose();
-    if (!result) throw new Error('mine ring stud geometry could not be merged');
-    return result;
-  });
-  const studs = new THREE.Mesh(studGeo, darkwork);
-  studs.name = 'MineRingStud_1';
-  g.add(studs);
+  g.add(mounts, armorRing);
 
-  // Top deck: machined access cap, service panel, and a domed warning beacon recessed in a bezel.
-  const cap = new THREE.Mesh(
-    getGeometry('mine:canister-cap-v2', () => new THREE.CylinderGeometry(0.28, 0.33, 0.05, 16)),
-    exposed,
-  );
-  cap.name = 'MineAccessCap';
-  cap.position.y = 0.25;
-  g.add(cap);
-  const panel = new THREE.Mesh(
-    getGeometry('mine:data-panel', () => new THREE.BoxGeometry(0.16, 0.022, 0.11)),
-    darkwork,
-  );
-  panel.name = 'MineDataPanel';
-  panel.position.set(0.19, 0.272, 0.10);
-  panel.rotation.y = -0.35;
-  g.add(panel);
-  const bezel = new THREE.Mesh(
-    getGeometry('mine:lens-bezel', () => new THREE.TorusGeometry(0.155, 0.032, 8, 20).rotateX(Math.PI / 2)),
-    darkwork,
-  );
-  bezel.name = 'MineLensBezel';
-  bezel.position.y = 0.265;
-  g.add(bezel);
   const lens = new THREE.Mesh(
     getGeometry('mine:warning-lens-dome', () =>
       new THREE.SphereGeometry(0.115, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.5)),
@@ -5998,33 +5943,6 @@ function buildMine(e) {
   lens.name = 'MineArmingLens';
   lens.position.y = 0.255;
   g.add(lens);
-
-  // Whip aerials off the deck — proximity sensor rods; static hardware, not part of the sweep.
-  const whipGeo = getGeometry('mine:whip-aerial', () => mergeCompatibleGeometries([
-    new THREE.CylinderGeometry(0.012, 0.02, 0.5, 6).translate(0, 0.25, 0),
-    new THREE.SphereGeometry(0.032, 8, 6).translate(0, 0.51, 0),
-  ]));
-  const whipSpecs = [
-    { a: -Math.PI * 0.28, tilt: -0.26 },
-    { a: Math.PI * 0.72, tilt: 0.32 },
-  ];
-  for (let i = 0; i < whipSpecs.length; i++) {
-    const { a, tilt } = whipSpecs[i];
-    const whip = new THREE.Mesh(whipGeo, darkwork);
-    whip.name = `MineWhipAerial_${i + 1}`;
-    whip.position.set(Math.cos(a) * 0.22, 0.27, Math.sin(a) * 0.22);
-    whip.rotation.set(0, -a, tilt);
-    g.add(whip);
-  }
-
-  // Bearing race under the orbiting sensor crown — the rail the vanes ride on.
-  const track = new THREE.Mesh(
-    getGeometry('mine:sensor-track', () => new THREE.TorusGeometry(0.72, 0.028, 6, 28).rotateX(Math.PI / 2)),
-    darkwork,
-  );
-  track.name = 'MineSensorTrack';
-  track.position.y = -0.055;
-  g.add(track);
 
   // Sensor crown: instrument paddles riding the track, horn pickups outboard. Names + orbit
   // radii are the pinned contract updateRuntimeState sweeps each frame.
@@ -6076,7 +5994,7 @@ function buildVectorMine(e) {
   const R = Math.max(0.8, Number(e && e.radius) || 1.6);
   const g = new THREE.Group();
   const shell = getMaterial('vmine:shell-v2', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0x1c2a3a, roughness: 0.5, metalness: 0.66,
+    vertexColors: true, color: 0x86a2bf, roughness: 0.47, metalness: 0.59,
     roughnessMap: getTexture('noise:rough', () =>
       makeNoiseTexture({ size: 256, seed: 99, octaves: 4, baseCells: 5, contrast: 1.1, brightness: 0.1 })),
   }), SHARED_MATERIAL_ROLE.HULL));
@@ -6088,13 +6006,12 @@ function buildVectorMine(e) {
     name: 'VectorMineEmitterArmed',
     color: 0x5ab4ff, emissive: 0x2a8cff, emissiveIntensity: 1.5, roughness: 0.28, metalness: 0.2,
   }), SHARED_MATERIAL_ROLE.HULL));
-  const core = new THREE.Mesh(getGeometry('vmine:core-v2', () => new THREE.OctahedronGeometry(0.44, 0)), shell);
+  const core = new THREE.Mesh(ordnanceGeometry('vectorCore'), shell);
   core.name = 'VectorMineCore';
   g.add(core);
   // Fixed gimbal cradle: two perpendicular machined arcs caging the spinning core — the charge
   // sits in a frame, so it reads as a field generator, not a spinning jewel.
-  const gimbalGeo = getGeometry('vmine:gimbal', () =>
-    new THREE.TorusGeometry(0.42, 0.038, 6, 22, Math.PI * 0.92));
+  const gimbalGeo = ordnanceGeometry('gimbal');
   const gimbalA = new THREE.Mesh(gimbalGeo, shell);
   gimbalA.name = 'VectorMineGimbalA';
   gimbalA.rotation.z = Math.PI * 0.54;
@@ -6104,31 +6021,11 @@ function buildVectorMine(e) {
   gimbalB.rotation.set(0, Math.PI / 2, Math.PI * 0.54);
   g.add(gimbalB);
   // Deployed keel + foot: the body visibly sits on something, not floating jewelry.
-  const keel = new THREE.Mesh(
-    getGeometry('vmine:keel', () => mergeCompatibleGeometries([
-      new THREE.CylinderGeometry(0.10, 0.14, 0.16, 8).translate(0, -0.30, 0),
-      new THREE.CylinderGeometry(0.22, 0.24, 0.05, 8).translate(0, -0.40, 0),
-    ])),
-    shell,
-  );
+  const keel = new THREE.Mesh(ordnanceGeometry('keel'), shell);
   keel.name = 'VectorMineKeel';
   g.add(keel);
-  // Emitter arms carry material groups: the blade + root boss stay machined shell while only the
-  // nozzle cone takes the armed/safe emitter material — the field lights the tips, not a glowing
-  // pinwheel.
-  const finGeo = getGeometry('vmine:emitter-v2', () => {
-    const geometry = mergeCompatibleGeometries([
-      new THREE.BoxGeometry(0.38, 0.07, 0.15),
-      new THREE.CylinderGeometry(0.055, 0.07, 0.11, 6).rotateZ(Math.PI / 2).translate(-0.22, 0, 0),
-      new THREE.ConeGeometry(0.065, 0.15, 6).rotateZ(-Math.PI / 2).translate(0.235, 0, 0),
-    ], { useGroups: true });
-    // Blade and boss are contiguous shell triangles. Submit them together
-    // while keeping the hardware stream's nozzle material at slot two.
-    const [blade, boss, nozzle] = geometry.groups;
-    blade.count += boss.count;
-    geometry.groups = [blade, nozzle];
-    return geometry;
-  });
+  // Blade and nozzle share a buffer. The nozzle keeps the live arming slot.
+  const finGeo = ordnanceGeometry('emitter');
   const fins = [];
   for (let i = 0; i < 4; i++) {
     const fin = new THREE.Mesh(finGeo, [shell, shell, emitterSafe]);
@@ -6137,14 +6034,11 @@ function buildVectorMine(e) {
     fins.push(fin);
   }
   // Arming pip rides a short mast above the cradle — a beacon, not a floating shard.
-  const mast = new THREE.Mesh(
-    getGeometry('vmine:pip-mast', () => new THREE.CylinderGeometry(0.045, 0.06, 0.10, 6)),
-    shell,
-  );
+  const mast = new THREE.Mesh(ordnanceGeometry('mast'), shell);
   mast.name = 'VectorMinePipMast';
   mast.position.y = 0.30;
   g.add(mast);
-  const pip = new THREE.Mesh(getGeometry('vmine:pip', () => new THREE.OctahedronGeometry(0.16, 0)), emitterSafe);
+  const pip = new THREE.Mesh(ordnanceGeometry('fuse', .148), emitterSafe);
   pip.name = 'VectorMineArmingPip';
   pip.position.y = 0.36;
   g.add(pip);
@@ -6185,35 +6079,26 @@ function chargeStatusMaterials() {
 function buildImpulseChargeShape() {
   const g = new THREE.Group();
   const shell = getMaterial('charge:shell', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0x31393e, roughness: 0.54, metalness: 0.64,
+    vertexColors: true, color: 0xa3afb7, roughness: 0.51, metalness: 0.61,
   }), SHARED_MATERIAL_ROLE.HULL));
   const ceramic = getMaterial('charge:ceramic-band', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0xd1c6ab, roughness: 0.77, metalness: 0.04,
+    vertexColors: true, color: 0xd1c6ab, roughness: 0.77, metalness: 0.04,
   }), SHARED_MATERIAL_ROLE.HULL));
   const { safe } = chargeStatusMaterials();
 
-  const body = new THREE.Mesh(
-    getGeometry('charge:body', () => new THREE.CylinderGeometry(0.34, 0.4, 1.15, 12).rotateZ(Math.PI / 2)),
-    shell,
-  );
+  const body = new THREE.Mesh(ordnanceGeometry('pressureBody'), shell);
   body.name = 'ImpulseChargePressureBody';
   g.add(body);
   for (const x of [-0.42, 0.42]) {
-    const collar = new THREE.Mesh(
-      getGeometry('charge:ceramic-collar', () => new THREE.TorusGeometry(0.38, 0.055, 6, 14).rotateY(Math.PI / 2)),
-      ceramic,
-    );
+    const collar = new THREE.Mesh(ordnanceGeometry('collar'), ceramic);
     collar.position.x = x;
     g.add(collar);
   }
-  const statusStrip = new THREE.Mesh(
-    getGeometry('charge:status-strip', () => new THREE.BoxGeometry(0.5, 0.045, 0.08)),
-    safe,
-  );
+  const statusStrip = new THREE.Mesh(ordnanceGeometry('strip'), safe);
   statusStrip.name = 'ImpulseChargeArmingStrip';
   statusStrip.position.set(0, 0.36, 0);
   g.add(statusStrip);
-  const padGeometry = getGeometry('charge:adhesion-pad', () => new THREE.BoxGeometry(0.26, 0.08, 0.22));
+  const padGeometry = ordnanceGeometry('pad');
   for (const x of [-0.27, 0.27]) {
     const pad = new THREE.Mesh(padGeometry, shell);
     pad.name = 'ImpulseChargeAdhesionPad';
@@ -6273,13 +6158,13 @@ function massSeedBeaconMaterials() {
 function buildMassSeedShape() {
   const g = new THREE.Group();
   const frame = getMaterial('mseed:frame', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0x2b3138, roughness: 0.48, metalness: 0.72,
+    vertexColors: true, color: 0xa4afb7, roughness: 0.48, metalness: 0.64,
   }), SHARED_MATERIAL_ROLE.HULL));
   const coreMat = getMaterial('mseed:core', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0x14181f, emissive: 0x0a1626, emissiveIntensity: 0.35, roughness: 0.3, metalness: 0.85,
+    vertexColors: true, color: 0x778baa, emissive: 0x0a1626, emissiveIntensity: 0.35, roughness: 0.35, metalness: 0.7,
   }), SHARED_MATERIAL_ROLE.HULL));
   const ringMat = getMaterial('mseed:gyro', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0x3d4a57, emissive: 0x1a2c40, emissiveIntensity: 0.5, roughness: 0.36, metalness: 0.7,
+    vertexColors: true, color: 0x81b1cd, emissive: 0x1a2c40, emissiveIntensity: 0.5, roughness: 0.36, metalness: 0.7,
   }), SHARED_MATERIAL_ROLE.HULL));
   const beaconDim = massSeedBeaconMaterials().dim;
   const chevronMat = getMaterial('mseed:chevron', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
@@ -6287,19 +6172,16 @@ function buildMassSeedShape() {
     color: 0x6fb7d8, emissive: 0x1f7ea8, emissiveIntensity: 0.8, roughness: 0.4, metalness: 0.25,
   }), SHARED_MATERIAL_ROLE.HULL));
 
-  const core = new THREE.Mesh(getGeometry('mseed:core', () => new THREE.BoxGeometry(0.52, 0.38, 0.52)), coreMat);
+  const core = new THREE.Mesh(ordnanceGeometry('seed'), coreMat);
   core.name = 'MassSeedContainmentCore';
   g.add(core);
 
-  const ring = new THREE.Mesh(
-    getGeometry('mseed:gyro-ring', () => new THREE.TorusGeometry(0.52, 0.045, 6, 18).rotateX(Math.PI / 2)),
-    ringMat,
-  );
+  const ring = new THREE.Mesh(ordnanceGeometry('lock'), ringMat);
   ring.name = 'MassSeedFrameLockGyro';
   g.add(ring);
 
-  const strutGeometry = getGeometry('mseed:strut', () => new THREE.BoxGeometry(0.46, 0.06, 0.12));
-  const pylonGeometry = getGeometry('mseed:pylon', () => new THREE.ConeGeometry(0.09, 0.3, 4));
+  const strutGeometry = ordnanceGeometry('strut');
+  const pylonGeometry = ordnanceGeometry('pylon');
   for (let i = 0; i < 4; i++) {
     const angle = (i * Math.PI) / 2 + Math.PI / 4;
     const strut = new THREE.Mesh(strutGeometry, frame);
@@ -6310,16 +6192,17 @@ function buildMassSeedShape() {
       const pylon = new THREE.Mesh(pylonGeometry, frame);
       pylon.name = `MassSeedAnchorPylon_${i + 1}`;
       pylon.userData.anchorAngle = (i * Math.PI * 2) / 3;
+      pylon.rotation.y = -pylon.userData.anchorAngle;
       g.add(pylon);
     }
   }
 
-  const beacon = new THREE.Mesh(getGeometry('mseed:beacon', () => new THREE.OctahedronGeometry(0.15, 0)), beaconDim);
+  const beacon = new THREE.Mesh(ordnanceGeometry('fuse', .144), beaconDim);
   beacon.name = 'MassSeedStatusBeacon';
   beacon.position.y = 0.5;
   g.add(beacon);
 
-  const chevronGeometry = getGeometry('mseed:chevron', () => new THREE.ConeGeometry(0.1, 0.26, 3).rotateZ(Math.PI / 2));
+  const chevronGeometry = ordnanceGeometry('chevron');
   for (const z of [-0.16, 0.16]) {
     const chevron = new THREE.Mesh(chevronGeometry, chevronMat);
     chevron.name = 'MassSeedTravelChevron';
@@ -6419,12 +6302,12 @@ const BOMB_ACCENTS = Object.freeze({
 // before its paint). All share one chassis grammar (dark ordnance shell + payload accent +
 // arming pip that lights when the fuze goes live) so the bay reads as one manufacturer:
 //   frag        studded drum + nose cone + tail fins      — the classic killing cassette
-//   concussion  wide shove drum + heavy rim torus         — the pure-impulse plate
+//   concussion  wide shove drum + bridged rim         — the pure-impulse plate
 //   singularity dense core + twin counter-gyros           — the neutron slug (gyros spin live)
 //   goo         squashed bladder + bands + nozzles        — the tarburst (bladder pulses live)
 //   emp         slim spool + stacked coils + whip antenna — the static bomb
 //   thermite    vented canister + hot warning band        — the starter
-//   scrambler   irregular polyhedron + wild vanes         — the havoc pod
+//   scrambler   staggered signal forks + wild vanes         — the havoc pod
 //   anchor      dense box slug + collar rings + pylons    — the ballast
 function bombPayloadId(e) { return String(e && e.data && e.data.bombId || 'bomb_frag'); }
 
@@ -6448,285 +6331,61 @@ const BOMB_PIP_NODE = Object.freeze({
   bomb_anchor: 'BallastPip', bomb_frag: 'FragPip',
 });
 
+// The pip remains a separate mesh so even pooled actors switch state independently.
+const BOMB_FUSE = Object.freeze({
+  bomb_frag: [-.3, .38, .09],
+  bomb_concussion: [0, .74, .075],
+  bomb_singularity: [0, .62, .115],
+  bomb_goo: [0, .4, .1],
+  bomb_emp: [0, .82, .076],
+  bomb_thermite: [.52, 0, 1],
+  bomb_scrambler: [0, .48, .124],
+  bomb_anchor: [0, .36, .106],
+});
+
 function buildBombShape(payloadId) {
   const g = new THREE.Group();
-
   const shell = getMaterial('bomb:shell', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0x272e33, roughness: 0.6, metalness: 0.62,
-  }), SHARED_MATERIAL_ROLE.HULL));
-  const alloy = getMaterial('bomb:alloy', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0x6d7478, roughness: 0.42, metalness: 0.8,
-  }), SHARED_MATERIAL_ROLE.HULL));
-  const { dim } = bombPipMaterials(payloadId);
-  const accentColor = BOMB_ACCENTS[payloadId] || 0xff8a3a;
-  const accentMat = getMaterial(`bomb:accent:${payloadId}`, () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    name: `BombAccent_${payloadId}`,
-    color: accentColor, emissive: accentColor, emissiveIntensity: 0.55, roughness: 0.34, metalness: 0.3,
+    vertexColors: true, color: 0xb5bec5, roughness: 0.47, metalness: 0.65,
   }), SHARED_MATERIAL_ROLE.HULL));
 
-  let pip = null;
-
-  switch (payloadId) {
-    case 'bomb_concussion': {
-      const drum = new THREE.Mesh(
-        getGeometry('bomb:conc:drum', () => new THREE.CylinderGeometry(0.56, 0.56, 0.4, 14).rotateZ(Math.PI / 2)),
-        shell,
-      );
-      drum.name = 'ConcussionDrum';
-      g.add(drum);
-      const rim = new THREE.Mesh(
-        getGeometry('bomb:conc:rim', () => new THREE.TorusGeometry(0.55, 0.08, 6, 16).rotateY(Math.PI / 2)),
-        alloy,
-      );
-      rim.name = 'ConcussionRim';
-      g.add(rim);
-      const seam = new THREE.Mesh(
-        getGeometry('bomb:conc:seam', () => new THREE.CylinderGeometry(0.65, 0.65, 0.06, 16).rotateZ(Math.PI / 2)),
-        accentMat,
-      );
-      seam.name = 'ConcussionSeam';
-      g.add(seam);
-      const faceRing = new THREE.Mesh(
-        getGeometry('bomb:conc:face', () => new THREE.CylinderGeometry(0.35, 0.35, 0.45, 14).rotateZ(Math.PI / 2)),
-        accentMat,
-      );
-      faceRing.name = 'ConcussionFaceRing';
-      g.add(faceRing);
-      const hub = new THREE.Mesh(
-        getGeometry('bomb:conc:hub', () => new THREE.CylinderGeometry(0.2, 0.2, 0.5, 10).rotateZ(Math.PI / 2)),
-        alloy,
-      );
-      hub.name = 'ConcussionHub';
-      g.add(hub);
-      const lugGeo = getGeometry('bomb:conc:lug', () => new THREE.BoxGeometry(0.46, 0.09, 0.12));
-      for (let i = 0; i < 4; i++) {
-        const a = (i * Math.PI) / 2 + Math.PI / 4;
-        const lug = new THREE.Mesh(lugGeo, shell);
-        lug.name = `ConcussionLug_${i + 1}`;
-        lug.position.set(0, Math.sin(a) * 0.58, Math.cos(a) * 0.58);
-        lug.rotation.x = -a;
-        g.add(lug);
-      }
-      const fuse = new THREE.Mesh(
-        getGeometry('bomb:conc:fuse', () => new THREE.CylinderGeometry(0.11, 0.14, 0.14, 8)),
-        alloy,
-      );
-      fuse.name = 'ConcussionFuse';
-      fuse.position.y = 0.65;
-      g.add(fuse);
-      pip = new THREE.Mesh(getGeometry('bomb:conc:pip', () => new THREE.CylinderGeometry(0.075, 0.075, 0.07, 8)), dim);
-      pip.name = 'ConcussionPip';
-      pip.position.y = 0.74;
-      g.add(pip);
-      break;
-    }
-    case 'bomb_singularity': {
-      const core = new THREE.Mesh(
-        getGeometry('bomb:sing:core', () => new THREE.OctahedronGeometry(0.34, 0)),
-        getMaterial('bomb:sing:coremat', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-          name: 'NeutronSlugCore',
-          color: 0x14202e, emissive: 0x123a52, emissiveIntensity: 0.8, roughness: 0.25, metalness: 0.85,
-        }), SHARED_MATERIAL_ROLE.HULL)),
-      );
-      core.name = 'NeutronSlugCore';
-      g.add(core);
-      const gyroGeo = getGeometry('bomb:sing:gyro', () => new THREE.TorusGeometry(0.52, 0.035, 6, 20));
-      const gyroA = new THREE.Mesh(gyroGeo, alloy);
-      gyroA.name = 'NeutronSlugGyroA';
-      gyroA.rotation.x = Math.PI / 2;
-      g.add(gyroA);
-      const gyroB = new THREE.Mesh(gyroGeo, alloy);
-      gyroB.name = 'NeutronSlugGyroB';
-      g.add(gyroB);
-      pip = new THREE.Mesh(getGeometry('bomb:sing:pip', () => new THREE.OctahedronGeometry(0.12, 0)), dim);
-      pip.name = 'NeutronSlugPip';
-      pip.position.y = 0.62;
-      g.add(pip);
-      break;
-    }
-    case 'bomb_goo': {
-      const bladder = new THREE.Mesh(
-        getGeometry('bomb:goo:bladder', () => new THREE.SphereGeometry(0.42, 14, 10)),
+  if (payloadId === 'bomb_singularity') {
+    const core = new THREE.Mesh(ordnanceGeometry('neutron'),
+      getMaterial('bomb:sing:coremat', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+        name: 'NeutronSlugCore', vertexColors: true,
+        color: 0x7de8ff, emissive: 0x123a52, emissiveIntensity: 0.8, roughness: 0.25, metalness: 0.46,
+      }), SHARED_MATERIAL_ROLE.HULL)));
+    core.name = 'NeutronSlugCore';
+    const gyroA = new THREE.Mesh(ordnanceGeometry('neutronGyro'), shell);
+    gyroA.name = 'NeutronSlugGyroA';
+    gyroA.rotation.x = Math.PI / 2;
+    const gyroB = new THREE.Mesh(gyroA.geometry, shell);
+    gyroB.name = 'NeutronSlugGyroB';
+    g.add(core, gyroA, gyroB);
+  } else {
+    const accentColor = BOMB_ACCENTS[payloadId] || 0xff8a3a;
+    const accentMat = getMaterial(`bomb:accent:${payloadId}`, () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+      name: `BombAccent_${payloadId}`,
+      color: accentColor, emissive: accentColor, emissiveIntensity: 0.55, roughness: 0.34, metalness: 0.3,
+    }), SHARED_MATERIAL_ROLE.HULL));
+    fitBombCase(g, payloadId, shell, accentMat);
+    if (payloadId === 'bomb_goo') {
+      const bladder = new THREE.Mesh(ordnanceGeometry('bladder'),
         getMaterial('bomb:goo:shell', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-          color: 0x3d4a2c, roughness: 0.72, metalness: 0.08,
-        }), SHARED_MATERIAL_ROLE.HULL)),
-      );
+          vertexColors: true, color: 0x91b84b, roughness: 0.29, metalness: 0.08,
+        }), SHARED_MATERIAL_ROLE.HULL)));
       bladder.name = 'TarburstBladder';
-      bladder.scale.set(1.15, 0.8, 1.15);
+      bladder.scale.set(1.15, .8, 1.15);
       g.add(bladder);
-      const bandGeo = getGeometry('bomb:goo:band', () => new THREE.TorusGeometry(0.44, 0.05, 6, 16).rotateX(Math.PI / 2));
-      for (const y of [-0.16, 0.16]) {
-        const band = new THREE.Mesh(bandGeo, alloy);
-        band.name = 'TarburstBand';
-        band.position.y = y;
-        band.scale.setScalar(1.08 - Math.abs(y));
-        g.add(band);
-      }
-      const nozzleGeo = getGeometry('bomb:goo:nozzle', () => new THREE.ConeGeometry(0.09, 0.24, 6));
-      for (let i = 0; i < 3; i++) {
-        const a = (i * Math.PI * 2) / 3 + 0.5;
-        const nozzle = new THREE.Mesh(nozzleGeo, accentMat);
-        nozzle.name = `TarburstNozzle_${i + 1}`;
-        nozzle.position.set(Math.cos(a) * 0.38, -0.42, Math.sin(a) * 0.38);
-        nozzle.rotation.x = Math.PI;
-        g.add(nozzle);
-      }
-      pip = new THREE.Mesh(getGeometry('bomb:goo:pip', () => new THREE.SphereGeometry(0.1, 8, 6)), dim);
-      pip.name = 'TarburstPip';
-      pip.position.y = 0.4;
-      g.add(pip);
-      break;
-    }
-    case 'bomb_emp': {
-      const spool = new THREE.Mesh(
-        getGeometry('bomb:emp:spool', () => new THREE.CylinderGeometry(0.22, 0.22, 1.0, 10).rotateZ(Math.PI / 2)),
-        shell,
-      );
-      spool.name = 'StaticBombSpool';
-      g.add(spool);
-      const coilGeo = getGeometry('bomb:emp:coil', () => new THREE.TorusGeometry(0.3, 0.05, 6, 16).rotateY(Math.PI / 2));
-      for (const x of [-0.28, 0, 0.28]) {
-        const coil = new THREE.Mesh(coilGeo, accentMat);
-        coil.name = 'StaticBombCoil';
-        coil.position.x = x;
-        g.add(coil);
-      }
-      const whip = new THREE.Mesh(
-        getGeometry('bomb:emp:whip', () => new THREE.CylinderGeometry(0.018, 0.018, 0.6, 5)),
-        alloy,
-      );
-      whip.name = 'StaticBombWhip';
-      whip.position.y = 0.5;
-      g.add(whip);
-      const tip = new THREE.Mesh(getGeometry('bomb:emp:tip', () => new THREE.SphereGeometry(0.07, 8, 6)), dim);
-      tip.name = 'StaticBombTip';
-      tip.position.y = 0.82;
-      g.add(tip);
-      pip = tip;
-      break;
-    }
-    case 'bomb_thermite': {
-      const can = new THREE.Mesh(
-        getGeometry('bomb:therm:can', () => new THREE.CylinderGeometry(0.34, 0.34, 0.9, 12).rotateZ(Math.PI / 2)),
-        shell,
-      );
-      can.name = 'ThermiteCanister';
-      g.add(can);
-      const band = new THREE.Mesh(
-        getGeometry('bomb:therm:band', () => new THREE.TorusGeometry(0.36, 0.06, 6, 16).rotateY(Math.PI / 2)),
-        accentMat,
-      );
-      band.name = 'ThermiteWarningBand';
-      g.add(band);
-      const ventGeo = getGeometry('bomb:therm:vent', () => new THREE.BoxGeometry(0.34, 0.05, 0.2));
-      for (let i = 0; i < 4; i++) {
-        const a = i * Math.PI / 2 + Math.PI / 4;
-        const vent = new THREE.Mesh(ventGeo, alloy);
-        vent.name = `ThermiteVentFin_${i + 1}`;
-        vent.position.set(0, Math.sin(a) * 0.4, Math.cos(a) * 0.4);
-        vent.rotation.x = -a;
-        g.add(vent);
-      }
-      pip = new THREE.Mesh(getGeometry('bomb:therm:pip', () => new THREE.BoxGeometry(0.14, 0.05, 0.14)), dim);
-      pip.name = 'ThermitePip';
-      pip.position.x = 0.52;
-      g.add(pip);
-      break;
-    }
-    case 'bomb_scrambler': {
-      const body = new THREE.Mesh(
-        getGeometry('bomb:scr:body', () => new THREE.IcosahedronGeometry(0.36, 0)),
-        shell,
-      );
-      body.name = 'HavocPodBody';
-      g.add(body);
-      const vaneGeo = getGeometry('bomb:scr:vane', () => new THREE.BoxGeometry(0.52, 0.05, 0.16));
-      const angles = [0.4, 2.4, 4.3];
-      for (let i = 0; i < 3; i++) {
-        const a = angles[i];
-        const vane = new THREE.Mesh(vaneGeo, accentMat);
-        vane.name = `HavocVane_${i + 1}`;
-        vane.position.set(Math.cos(a) * 0.42, Math.sin(a * 1.7) * 0.3, Math.sin(a) * 0.42);
-        vane.rotation.set(a * 0.6, -a, a * 0.3);
-        g.add(vane);
-      }
-      pip = new THREE.Mesh(getGeometry('bomb:scr:pip', () => new THREE.TetrahedronGeometry(0.12, 0)), dim);
-      pip.name = 'HavocPip';
-      pip.position.y = 0.48;
-      g.add(pip);
-      break;
-    }
-    case 'bomb_anchor': {
-      const slug = new THREE.Mesh(
-        getGeometry('bomb:anch:slug', () => new THREE.BoxGeometry(0.62, 0.5, 0.62)),
-        getMaterial('bomb:anch:mat', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-          color: 0x1b2426, roughness: 0.38, metalness: 0.9,
-        }), SHARED_MATERIAL_ROLE.HULL)),
-      );
-      slug.name = 'BallastSlug';
-      g.add(slug);
-      const collarGeo = getGeometry('bomb:anch:collar', () => new THREE.TorusGeometry(0.4, 0.07, 6, 14).rotateX(Math.PI / 2));
-      for (const y of [-0.18, 0.18]) {
-        const collar = new THREE.Mesh(collarGeo, alloy);
-        collar.name = 'BallastCollar';
-        collar.position.y = y;
-        g.add(collar);
-      }
-      const pylonGeo = getGeometry('bomb:anch:pylon', () => new THREE.ConeGeometry(0.11, 0.3, 4));
-      for (let i = 0; i < 4; i++) {
-        const a = i * Math.PI / 2;
-        const pylon = new THREE.Mesh(pylonGeo, accentMat);
-        pylon.name = `BallastPylon_${i + 1}`;
-        pylon.position.set(Math.cos(a) * 0.5, -0.34, Math.sin(a) * 0.5);
-        pylon.rotation.x = Math.PI;
-        g.add(pylon);
-      }
-      pip = new THREE.Mesh(getGeometry('bomb:anch:pip', () => new THREE.BoxGeometry(0.16, 0.07, 0.16)), dim);
-      pip.name = 'BallastPip';
-      pip.position.y = 0.36;
-      g.add(pip);
-      break;
-    }
-    default: {
-      // bomb_frag — the classic studded drum.
-      const drum = new THREE.Mesh(
-        getGeometry('bomb:frag:drum', () => new THREE.CylinderGeometry(0.32, 0.32, 0.95, 12).rotateZ(Math.PI / 2)),
-        shell,
-      );
-      drum.name = 'FragCassetteDrum';
-      g.add(drum);
-      const nose = new THREE.Mesh(
-        getGeometry('bomb:frag:nose', () => new THREE.ConeGeometry(0.32, 0.34, 12).rotateZ(-Math.PI / 2)),
-        alloy,
-      );
-      nose.name = 'FragCassetteNose';
-      nose.position.x = 0.64;
-      g.add(nose);
-      const studGeo = getGeometry('bomb:frag:stud', () => new THREE.BoxGeometry(0.1, 0.09, 0.09));
-      for (let i = 0; i < 6; i++) {
-        const a = (i * Math.PI) / 3;
-        const stud = new THREE.Mesh(studGeo, accentMat);
-        stud.name = `FragStud_${i + 1}`;
-        stud.position.set(Math.sin(a * 2) * 0.2, Math.sin(a) * 0.34, Math.cos(a) * 0.34);
-        stud.rotation.y = -a;
-        g.add(stud);
-      }
-      const finGeo = getGeometry('bomb:frag:fin', () => new THREE.BoxGeometry(0.26, 0.04, 0.2));
-      for (let i = 0; i < 4; i++) {
-        const a = i * Math.PI / 2;
-        const fin = new THREE.Mesh(finGeo, alloy);
-        fin.name = `FragTailFin_${i + 1}`;
-        fin.position.set(-0.5, Math.sin(a) * 0.3, Math.cos(a) * 0.3);
-        fin.rotation.x = -a;
-        g.add(fin);
-      }
-      pip = new THREE.Mesh(getGeometry('bomb:frag:pip', () => new THREE.CylinderGeometry(0.09, 0.09, 0.08, 8)), dim);
-      pip.name = 'FragPip';
-      pip.position.set(-0.3, 0.38, 0);
-      g.add(pip);
-      break;
     }
   }
+
+  const [x, y, size] = BOMB_FUSE[payloadId] || BOMB_FUSE.bomb_frag;
+  const lens = payloadId === 'bomb_thermite' ? 'axialFuse' : 'fuse';
+  const pip = new THREE.Mesh(ordnanceGeometry(lens, size), bombPipMaterials(payloadId).dim);
+  pip.name = BOMB_PIP_NODE[payloadId] || BOMB_PIP_NODE.bomb_frag;
+  pip.position.set(x, y, 0);
+  g.add(pip);
 
   g.userData.kind = 'bomb';
   g.userData.interactionKind = 'drift-bomb';
@@ -6776,37 +6435,16 @@ function snareRadius(e) { return Math.max(0.8, Number(e && e.radius) || 2.4); }
 
 // Built at unit size; the clone's root scale carries the entity radius (every child is linear in R).
 function buildMasslineSnareAnchorShape(endpoint) {
-  const R = 1;
   const accent = endpoint === 'B' ? 0xffb45f : 0x7de0ff;
   const g = new THREE.Group();
   const frame = getMaterial('snare-anchor:frame', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0x28323a, roughness: 0.5, metalness: 0.78,
+    vertexColors: true, color: 0x9baebf, roughness: 0.5, metalness: 0.62,
   }), SHARED_MATERIAL_ROLE.HULL));
   const glow = getMaterial(`snare-anchor:glow:${endpoint}`, () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
     color: accent, emissive: accent, emissiveIntensity: 1.7, roughness: 0.24, metalness: 0.45,
   }), SHARED_MATERIAL_ROLE.HULL));
-  const core = new THREE.Mesh(
-    getGeometry('snare-anchor:core', () => new THREE.CylinderGeometry(0.42, 0.5, 0.28, 8)),
-    frame,
-  );
-  core.scale.setScalar(R);
-  g.add(core);
-  const railGeo = getGeometry('snare-anchor:rail', () => new THREE.BoxGeometry(1.35, 0.18, 0.18));
-  const railA = new THREE.Mesh(railGeo, frame);
-  const railB = new THREE.Mesh(railGeo, frame);
-  railA.position.z = 0.48 * R;
-  railB.position.z = -0.48 * R;
-  railA.scale.setScalar(R);
-  railB.scale.setScalar(R);
-  g.add(railA, railB);
-  const signal = new THREE.Mesh(
-    getGeometry('snare-anchor:signal', () => new THREE.TorusGeometry(0.56, 0.07, 5, 16)),
-    glow,
-  );
-  signal.rotation.x = Math.PI / 2;
-  signal.position.y = 0.2 * R;
-  signal.scale.setScalar(R);
-  g.add(signal);
+  g.add(new THREE.Mesh(ordnanceGeometry('snare'), frame),
+    new THREE.Mesh(ordnanceGeometry('signal'), glow));
   if (endpoint === 'B') g.rotation.y = Math.PI / 4;
   g.userData.kind = 'masslineSnareAnchor';
   g.userData.endpoint = endpoint;
