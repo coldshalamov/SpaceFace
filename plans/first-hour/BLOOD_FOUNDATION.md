@@ -12,9 +12,15 @@ Read this section and the latest updates in the main checkout's `.devshots/blood
 4. **Share expensive checks.** One owner runs the relevant replay, boot or review for a batch. Reuse matching evidence. Split a failing batch to find the first bad change. After two fruitless retries change the probe or reduce the case. Keep independent review for saves, new behavior and visuals. Full suite on GitHub. One heavy local run through the main lock. Pause competing simulations during a boot.
 5. **Hand off briefly.** Give tested revisions, observed behavior, command, result, unknowns and next owner. Distinguish implemented, checked, integrated and accepted. Busy-host timing alone cannot justify reversing sound work. Never gain speed by silently dropping gameplay or quality.
 
-## Optional tuning on GitHub
+## GitHub checks and optional tuning
 
-Use the [measurement board](../../docs/AGENT_FAST_LOOP.md#parallel-measurements) when an actual decision benefits from parallel comparisons of **published** code. Skip routine edits. No extra test or workflow required. Muse may use authorized QA requests from main. Claude remains read-only on GitHub and can share a measurement question. Neither agent pushes private Blood work to run a benchmark.
+Muse commits owned paths on local `master`. The queue publishes `foundation/integration`. Claude's lander may push checked Blood checkpoints to `foundation/blood-qa` by fast-forward only. Keep the combined rehearsal local. Neither branch alone proves the two work together.
+
+Reuse automatic runs first. Check `gh run list --branch foundation/integration` or `--branch foundation/blood-qa` and verify the run's `headSha` contains the fix. Compare the first failing case, tick and reason against the previous relevant build on that branch. For missing coverage, dispatch a focused check on the relevant published ref and verify which SHA actually ran. Keep working while it runs.
+
+At a shared interface change Muse gives Claude the tested master SHA, fixture, expected result and test paths in `muse.md`. Claude runs those tests on the combined rehearsal and records both inputs, candidate SHA and result in `claude.md`. Reuse that evidence until a relevant input changes.
+
+Both agents may submit data-only requests through the [measurement board](../../docs/AGENT_FAST_LOOP.md#parallel-measurements) when a decision benefits from parallel comparisons of **published** code. Skip routine edits. No extra test or workflow required.
 
 - Profile the relevant scene to locate a cost. Compare published implementations with `compare`. For a numeric setting, `tune` a few plausible values including the default. Reuse existing tests. The 20-job limit is a ceiling. Preview example below.
 - Keep working. Use `node scripts/ci/measure.mjs read <run-id>` for the compact result. Reject missing activity, changed gameplay and test failures. Compare within each paired job. If a lead matters, use `refine <run-id> <values> <cases> --mode=confirm` with the control and a second relevant scene.
