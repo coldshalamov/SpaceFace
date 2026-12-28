@@ -134,6 +134,40 @@ test('the authored consequence reads off the silhouette — sac glows, glass tra
     'the spent charge carries a faint ember — it still pops, weakly, never the sac\'s hot bead');
 });
 
+test('tumbling shell fragments have closed backs and keep the existing eight-kind draw budget', () => {
+  const factory = createVisualFactory();
+  const draws = { husk_shards: 1, acid_sac: 2, horn_plate: 1, leech_glue: 2,
+    glass_shards: 3, eel_body: 2, cracked_shell: 1, spent_charge: 2 };
+  let triangles = 0;
+  for (const [kind, limit] of Object.entries(draws)) {
+    const root = factory.build(remainEntity(kind, 1));
+    const visible = meshes(root).filter(m => m.visible);
+    assert.ok(visible.length > 0 && visible.length <= limit, kind);
+    for (const { geometry, material } of visible) {
+      const { position, normal, color } = geometry.attributes;
+      assert.ok(material.vertexColors && color.count === position.count, kind);
+      assert.ok([position, normal, color].every(a => a.array.every(Number.isFinite)), kind);
+      const index = geometry.index;
+      triangles += (index?.count ?? position.count) / 3;
+      if (kind !== 'cracked_shell') continue;
+      // Hard edges have distinct vertices. Match positions to prove the
+      // inside and outside actually meet all along the fracture.
+      const edges = new Map();
+      const point = i => new THREE.Vector3().fromBufferAttribute(position, index ? index.getX(i) : i).toArray().join(',');
+      for (let i = 0; i < (index?.count ?? position.count); i += 3) {
+        const p = [point(i), point(i + 1), point(i + 2)];
+        for (let j = 0; j < 3; j++) {
+          const a = p[j], b = p[(j + 1) % 3];
+          const key = a < b ? a + '/' + b : b + '/' + a;
+          edges.set(key, (edges.get(key) || 0) + (a < b ? 1 : -1));
+        }
+      }
+      assert.ok([...edges.values()].every(balance => balance === 0), 'no open shell edges');
+    }
+  }
+  assert.ok(triangles <= 2528, `original combined budget exceeded by ${triangles - 2528} triangles`);
+});
+
 test('the authored look keeps the latchable payload contract and never touches the entity', () => {
   const factory = createVisualFactory();
   for (const kind of REMAIN_KINDS) {

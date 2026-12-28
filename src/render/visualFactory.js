@@ -7093,11 +7093,13 @@ function buildVolatilePod(e) {
 // the plate is just heavy). Every kind keeps the payload interaction contract — userData.kind
 // and interactionKind 'payload', pickupRole POD, the ordnance tumble — so latch, hold and
 // release flow through the same machinery as the sealed canister; only silhouette and paint
-// are family-authored. Children are shared-cached primitives in deterministic poses (no RNG,
+// are family-authored. Children are shared-cached shell fragments in deterministic poses (no RNG,
 // no wall clock); paint is the dying family's own bodyColor/bodyEmissive so the remain reads
 // as a piece of the thing it was. A kind with no authored recipe falls through to the generic
 // canister — the body still latches, throws and retires.
 // ---------------------------------------------------------------------------------------------
+
+import { remainShape } from './broodRemainGeometry.js';
 
 // kind -> family: `remains.kind` is authored once per family (swarmBroodIssues validates the
 // spec), so the kind alone resolves the family paint — base roster plus the late folds.
@@ -7129,8 +7131,9 @@ function remainShellMaterial(kind, family) {
   const emi = remainChannel(family, 'bodyEmissive', [0, 0, 0]);
   return getMaterial(`remain:${kind}:shell:${col.getHexString()}:${emi.getHexString()}`,
     () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-      color: col.clone().multiplyScalar(0.72), emissive: emi, emissiveIntensity: 0.09, // more glow than this hides the facets
-      roughness: 0.74, metalness: 0.12,
+      vertexColors: true,
+      color: col.clone().multiplyScalar(0.72), emissive: emi, emissiveIntensity: 0.044, // more glow than this hides the facets
+      roughness: 0.48, metalness: 0.18,
       userData: { spacefaceBakedFacets: true },
     }), SHARED_MATERIAL_ROLE.HULL));
 }
@@ -7141,6 +7144,7 @@ function remainGlowMaterial(kind, family, intensity) {
   const emi = remainChannel(family, 'bodyEmissive', [0.3, 0.6, 0.3]);
   return getMaterial(`remain:${kind}:glow:${emi.getHexString()}:${intensity}`,
     () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+      vertexColors: true,
       color: emi.clone().multiplyScalar(0.35), emissive: emi, emissiveIntensity: intensity,
       roughness: 0.5, metalness: 0.05,
     }), SHARED_MATERIAL_ROLE.HULL));
@@ -7152,27 +7156,15 @@ function remainGlassMaterial(kind, family) {
   const emi = remainChannel(family, 'bodyEmissive', [0.2, 0.3, 0.26]);
   return getMaterial(`remain:${kind}:glass:${col.getHexString()}:${emi.getHexString()}`,
     () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-      color: col, emissive: emi, emissiveIntensity: 0.6,
-      roughness: 0.14, metalness: 0.05, transparent: true, opacity: 0.5,
+      vertexColors: true,
+      color: col, emissive: emi, emissiveIntensity: 0.17,
+      roughness: 0.14, metalness: 0.05, transparent: true, opacity: 0.66,
       userData: { spacefaceBakedFacets: true },
     }), SHARED_MATERIAL_ROLE.HULL));
 }
 
-function bakeFacetedGeometry(geometry) {
-  if (!geometry || !geometry.isBufferGeometry) return geometry;
-  const nonIndexed = geometry.index && typeof geometry.toNonIndexed === 'function'
-    ? geometry.toNonIndexed()
-    : geometry;
-  if (nonIndexed !== geometry && typeof geometry.dispose === 'function') geometry.dispose();
-  if (typeof nonIndexed.deleteAttribute === 'function') nonIndexed.deleteAttribute('normal');
-  if (typeof nonIndexed.computeVertexNormals === 'function') nonIndexed.computeVertexNormals();
-  return nonIndexed;
-}
-
 function remainMesh(parent, geoKey, geoBuild, material, name, pos, rotY, extra = null) {
-  const baked = material && material.userData && material.userData.spacefaceBakedFacets === true;
-  const facetedBuild = () => (baked ? bakeFacetedGeometry(geoBuild()) : geoBuild());
-  const m = new THREE.Mesh(getGeometry(geoKey, facetedBuild), material);
+  const m = new THREE.Mesh(getGeometry(geoKey, geoBuild), material);
   m.name = name;
   if (pos) m.position.set(pos[0], pos[1], pos[2]);
   if (extra && extra.rotation) m.rotation.set(extra.rotation[0], extra.rotation[1], extra.rotation[2]);
@@ -7187,182 +7179,87 @@ function consolidateStaticGroupDrawCalls(root) {
   mergeStaticGroups(root, 'payload');
 }
 
-// husk_shards — a mite's chipped carapace: a scatter of thin jagged flakes plus one splinter.
-// Small, flat and irregular — the lightest read on the field.
+// The source names stay addressable after consolidation. Every layer of a
+// kind keeps one vertex layout so opaque siblings can share a draw.
 function buildRemainHuskShards(g, kind, family) {
   const shell = remainShellMaterial(kind, family);
-  // Each flake peaks off centre, so its faces take the light differently.
-  const flake = () => new THREE.ConeGeometry(0.54, 0.44, 5).scale(1, 1, 0.6)
-    .applyMatrix4(new THREE.Matrix4().makeShear(0.5, 0, 0, 0, 0, 0));
   const poses = [
-    { p: [0.14, 0.02, 0.10], ry: 0.5, s: [1.0, 1.0, 1.0] },
-    { p: [-0.16, 0.07, -0.10], ry: 2.4, s: [0.8, 0.8, 0.8] },
-    { p: [-0.02, 0.12, 0.04], ry: 4.3, s: [0.62, 0.62, 0.62] },
+    [[.14,.015,.1], .52, 1], [[-.19,.07,-.09], 2.52, .86], [[.02,.155,.035], 4.62, .67],
   ];
-  let i = 0;
-  for (const pose of poses) {
-    remainMesh(g, `remain:husk_shards:flake`, flake, shell,
-      `BroodRemain_HuskShard_Flake_${i++}`, pose.p, pose.ry, { scale: pose.s });
-  }
-  remainMesh(g, 'remain:husk_shards:splinter', () => new THREE.BoxGeometry(0.52, 0.09, 0.18),
-    shell, 'BroodRemain_HuskShard_Splinter', [0.05, 0.05, -0.18], null,
-    { rotation: [0.1, -0.7, 0.35] });
+  poses.forEach(([pos, turn, size], i) => {
+    remainMesh(g, 'remain:husk_shards:flake', remainShape.flake, shell,
+      'BroodRemain_HuskShard_Flake_' + i, pos, turn, { scale: [size,size,size] });
+  });
+  remainMesh(g, 'remain:husk_shards:splinter', remainShape.splinter, shell,
+    'BroodRemain_HuskShard_Splinter', [.05,.067,-.18], null, { rotation: [.1,-.7,.35] });
 }
 
-// acid_sac — the spitter's thrown sac: a dark ribbed bladder swollen over its acid, tied at the
-// neck. The glow is only what shows through the creases and at the knot, so it reads as a full
-// skin under any light: a bladder that is all glow has no shading and lands as a green dot.
-const SAC_RIBS = 7;
-function acidSacSkin() {
-  const skin = new THREE.SphereGeometry(1, SAC_RIBS * 4, 10);
-  const p = skin.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    const rib = Math.abs(Math.sin(Math.atan2(z, x) * SAC_RIBS / 2)) ** 0.7;
-    const r = 0.47 + 0.16 * rib * Math.sqrt(Math.hypot(x, z));
-    p.setXYZ(i, x * r, y * r * 0.85 + 0.05, z * r * 0.92);
-  }
-  skin.computeVertexNormals();
-  return skin;
-}
 function buildRemainAcidSac(g, kind, family) {
-  const shell = remainGlowMaterial(kind, family, 0.16);
+  const shell = remainShellMaterial(kind, family);
   const acid = remainGlowMaterial(kind, family, 2.4);
-  remainMesh(g, 'remain:acid_sac:body', acidSacSkin, shell, 'BroodRemain_AcidSac_Body');
-  remainMesh(g, 'remain:acid_sac:neck', () =>
-    new THREE.CylinderGeometry(0.08, 0.15, 0.34, 7),
-    shell, 'BroodRemain_AcidSac_Neck', [0.12, 0.56, 0.05], null, { rotation: [0.1, 0, -0.55] });
-  remainMesh(g, 'remain:acid_sac:acid', () => new THREE.SphereGeometry(0.51, 14, 8).scale(1, 0.85, 0.92).translate(0, 0.05, 0),
-    acid, 'BroodRemain_AcidSac_Acid');
-  remainMesh(g, 'remain:acid_sac:bead', () =>
-    new THREE.SphereGeometry(0.13, 8, 6),
-    acid, 'BroodRemain_AcidSac_Bead', [0.22, 0.7, 0.08]);
+  remainMesh(g, 'remain:acid_sac:body', remainShape.bladder, shell, 'BroodRemain_AcidSac_Body');
+  remainMesh(g, 'remain:acid_sac:neck', remainShape.neck, shell, 'BroodRemain_AcidSac_Neck',
+    [.12,.56,.05], null, { rotation: [.1,0,-.55] });
+  remainMesh(g, 'remain:acid_sac:acid', remainShape.acid, acid, 'BroodRemain_AcidSac_Acid');
+  remainMesh(g, 'remain:acid_sac:bead', remainShape.bead, acid, 'BroodRemain_AcidSac_Bead', [.22,.7,.08]);
 }
 
-// horn_plate — the charger's heavy wedge: a flat triangular plate broken off the skull boss.
-// The biggest, bluntest silhouette — "this one is just heavy".
-// Grown in stepped rings, with a ridge along the top so the two cheeks take the light differently.
-function hornGeometry() {
-  const horn = new THREE.ConeGeometry(0.66, 1.4, 3, 8);
-  const p = horn.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const ring = Math.round((0.7 - p.getY(i)) / 0.175);
-    if (ring % 2 && ring < 8) p.setXYZ(i, p.getX(i) * 0.78, p.getY(i), p.getZ(i) * 0.78);
-  }
-  return horn.rotateZ(-Math.PI / 2).rotateX(Math.PI).scale(1, 0.55, 1);
-}
 function buildRemainHornPlate(g, kind, family) {
   const shell = remainShellMaterial(kind, family);
-  remainMesh(g, 'remain:horn_plate:wedge', () =>
-    hornGeometry(),
-    shell, 'BroodRemain_HornPlate_Wedge');
-  remainMesh(g, 'remain:horn_plate:boss', () =>
-    new THREE.BoxGeometry(0.42, 0.4, 0.8),
-    shell, 'BroodRemain_HornPlate_Boss', [-0.5, 0.04, 0], null, { rotation: [0, 0.12, 0.06] });
+  remainMesh(g, 'remain:horn_plate:wedge', remainShape.horn, shell, 'BroodRemain_HornPlate_Wedge');
+  remainMesh(g, 'remain:horn_plate:boss', remainShape.boss, shell, 'BroodRemain_HornPlate_Boss');
 }
 
-// leech_glue — the still-sticky leech curled in on itself: a C-curl of body with a head bulb
-// at the open end. The only ring-crescent silhouette on the field.
 function buildRemainLeechGlue(g, kind, family) {
   const shell = remainShellMaterial(kind, family);
-  const headMat = remainGlowMaterial(kind, family, 0.9);
-  remainMesh(g, 'remain:leech_glue:curl', () =>
-    new THREE.TorusGeometry(0.44, 0.14, 7, 18, 4.4).rotateX(Math.PI / 2),
-    shell, 'BroodRemain_LeechGlue_Curl', [0, 0.12, 0]);
-  // Torus arc starts at local +X; after rotateX(PI/2) the open end sits at (+X, Z-plane).
-  remainMesh(g, 'remain:leech_glue:head', () =>
-    new THREE.SphereGeometry(0.19, 9, 7).scale(1.25, 0.8, 1),
-    headMat, 'BroodRemain_LeechGlue_Head', [0.52, 0.14, 0]);
-  remainMesh(g, 'remain:leech_glue:tail', () =>
-    new THREE.SphereGeometry(0.1, 7, 5),
-    shell, 'BroodRemain_LeechGlue_Tail', [-0.16, 0.12, -0.44]);
+  remainMesh(g, 'remain:leech_glue:curl', remainShape.curl, shell, 'BroodRemain_LeechGlue_Curl', [0,.12,0]);
+  remainMesh(g, 'remain:leech_glue:head', remainShape.sucker, shell,
+    'BroodRemain_LeechGlue_Head', [.47,.154,-.035]);
+  remainMesh(g, 'remain:leech_glue:glue', remainShape.bead, remainGlowMaterial(kind, family, .9),
+    'BroodRemain_LeechGlue_Glue', [.47,.193,-.065], null, { scale: [.61,.53,.64] });
+  remainMesh(g, 'remain:leech_glue:tail', remainShape.tail, shell,
+    'BroodRemain_LeechGlue_Tail', [-.081,.12,-.417]);
 }
 
-// glass_shards — the grazer's shell broken into translucent spikes: tall sharp crystals
-// leaning off a shared stump. The only see-through silhouette — it reads brittle.
 function buildRemainGlassShards(g, kind, family) {
   const glass = remainGlassMaterial(kind, family);
-  const spike = () => new THREE.OctahedronGeometry(0.3, 0).scale(0.5, 2.1, 0.5);
   const poses = [
-    { p: [0, 0.1, 0], r: [0.12, 0, -0.06], s: [1, 1.15, 1] },
-    { p: [-0.3, 0.02, 0.14], r: [0.2, 0.3, 0.5], s: [0.72, 0.72, 0.72] },
-    { p: [0.3, 0.0, -0.15], r: [0.34, -0.2, -0.48], s: [0.6, 0.6, 0.6] },
+    [[0,.096,0], [.12,0,-.06], 1.21], [[-.18,.047,.106], [.21,.32,.63], .87],
+    [[.19,.012,-.074], [.37,-.21,-.68], .76],
   ];
-  let i = 0;
-  for (const pose of poses) {
-    remainMesh(g, 'remain:glass_shards:spike', spike, glass,
-      `BroodRemain_GlassShards_Spike_${i++}`, pose.p, null, { rotation: pose.r, scale: pose.s });
-  }
+  poses.forEach(([pos, rotation, size], i) => {
+    remainMesh(g, 'remain:glass_shards:spike', remainShape.crystal, glass,
+      'BroodRemain_GlassShards_Spike_' + i, pos, null, { rotation, scale: [size,size,size] });
+  });
 }
 
-// eel_body — the wake eel dead and slack: a jointed body caught mid-coil, blunt head, paddle tail, its
-// lamps still lit down the spine. The longest silhouette on the field — held on the line it reads as
-// the whip it is.
-const eelCoil = x => 0.17 * Math.sin((x + 1.08) * 2.9);
-function eelJoints() {
-  const rows = [];
-  for (let i = 0; i <= 26; i++) {
-    const t = i / 26, joint = i % 3 === 0 ? 0.62 : i % 3 === 1 ? 1.12 : 0.92;
-    rows.push(new THREE.Vector2((0.25 - 0.17 * t) * joint, -1.1 + 2.2 * t));
-  }
-  const body = new THREE.LatheGeometry(rows, 9).rotateZ(-Math.PI / 2);
-  const p = body.attributes.position;
-  for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) + eelCoil(p.getX(i)));
-  body.computeVertexNormals();
-  return body;
-}
 function buildRemainEelBody(g, kind, family) {
   const shell = remainShellMaterial(kind, family);
-  remainMesh(g, 'remain:eel_body:body', () => mergeCompatibleGeometries([eelJoints(),
-    new THREE.ConeGeometry(0.17, 0.5, 4).rotateZ(-Math.PI / 2).scale(1, 0.5, 1.6).translate(1.26, 0, eelCoil(1.1))]),
-  shell, 'BroodRemain_EelBody_Body');
-  remainMesh(g, 'remain:eel_body:head', () =>
-    new THREE.SphereGeometry(0.24, 9, 7).scale(1.35, 0.75, 0.85),
-    shell, 'BroodRemain_EelBody_Head', [-1.08, 0, 0]);
-  remainMesh(g, 'remain:eel_body:lamps', () => mergeCompatibleGeometries([0, 1, 2, 3, 4, 5, 6].map((i) => {
-    const x = -0.86 + i * 0.27, r = 0.25 - 0.17 * (x + 1.1) / 2.2;
-    return new THREE.SphereGeometry(r * 0.3, 6, 4).scale(1.7, 0.7, 1).translate(x, r * 0.98, eelCoil(x));
-  })), remainGlowMaterial(kind, family, 1.6), 'BroodRemain_EelBody_Lamps');
+  remainMesh(g, 'remain:eel_body:body', remainShape.eel, shell, 'BroodRemain_EelBody_Body');
+  remainMesh(g, 'remain:eel_body:head', remainShape.eelHead, shell, 'BroodRemain_EelBody_Head');
+  remainMesh(g, 'remain:eel_body:lamps', remainShape.lamps, remainGlowMaterial(kind, family, 1.6),
+    'BroodRemain_EelBody_Lamps');
 }
 
-// cracked_shell — the burrower's burst-open carapace: a shallow bowl split into two
-// offset dish halves with a kicked-up flake at the seam. The only broken-dish silhouette
-// — "it shatters on impact" reads as the pieces it already is.
 function buildRemainCrackedShell(g, kind, family) {
   const shell = remainShellMaterial(kind, family);
-  const dish = (phiStart) => () => new THREE
-    .SphereGeometry(0.62, 10, 5, phiStart, Math.PI * 0.92, 0, Math.PI * 0.42)
-    .scale(1, 0.55, 1);
-  remainMesh(g, 'remain:cracked_shell:dish_a', dish(0), shell,
-    'BroodRemain_CrackedShell_DishA', [-0.16, 0.18, 0], null, { rotation: [0.22, 0.4, -0.12] });
-  remainMesh(g, 'remain:cracked_shell:dish_b', dish(Math.PI * 1.04), shell,
-    'BroodRemain_CrackedShell_DishB', [0.2, 0.12, 0.1], null, { rotation: [-0.14, -2.3, 0.3] });
-  remainMesh(g, 'remain:cracked_shell:flake', () =>
-    new THREE.TetrahedronGeometry(0.24, 0).scale(1, 0.4, 0.8),
-    shell, 'BroodRemain_CrackedShell_Flake', [0.02, 0.36, -0.3], 1.1);
+  remainMesh(g, 'remain:cracked_shell:dish_a', remainShape.dish, shell,
+    'BroodRemain_CrackedShell_DishA', [-.079,.16,0], null, { rotation: [.19,Math.PI+.24,-.23] });
+  remainMesh(g, 'remain:cracked_shell:dish_b', remainShape.dish, shell,
+    'BroodRemain_CrackedShell_DishB', [.068,.101,.05], null, { rotation: [-.16,.09,.12] });
+  remainMesh(g, 'remain:cracked_shell:flake', remainShape.flake, shell,
+    'BroodRemain_CrackedShell_Flake', [.02,.36,-.3], 1.1, { scale: [.52,.68,.59] });
 }
 
-// spent_charge — the remora's dead-fuse casing: a stubby dart-canister, blunt nose, tail
-// fins, and a faint ember at the nozzle — the "it still pops, weakly" tell. The only
-// stubby-ordnance silhouette (the eel is long and limber, the horn a flat wedge).
 function buildRemainSpentCharge(g, kind, family) {
   const shell = remainShellMaterial(kind, family);
-  const ember = remainGlowMaterial(kind, family, 0.9);
-  remainMesh(g, 'remain:spent_charge:body', () =>
-    new THREE.CylinderGeometry(0.24, 0.28, 0.72, 9).rotateZ(-Math.PI / 2),
-    shell, 'BroodRemain_SpentCharge_Body');
-  remainMesh(g, 'remain:spent_charge:nose', () =>
-    new THREE.ConeGeometry(0.24, 0.34, 9).rotateZ(-Math.PI / 2),
-    shell, 'BroodRemain_SpentCharge_Nose', [-0.52, 0, 0]);
-  remainMesh(g, 'remain:spent_charge:fin_v', () =>
-    new THREE.BoxGeometry(0.26, 0.05, 0.34),
-    shell, 'BroodRemain_SpentCharge_FinV', [0.34, 0.14, 0], null, { rotation: [0, 0, 0.18] });
-  remainMesh(g, 'remain:spent_charge:fin_h', () =>
-    new THREE.BoxGeometry(0.26, 0.34, 0.05),
-    shell, 'BroodRemain_SpentCharge_FinH', [0.34, 0, 0.14], null, { rotation: [0.18, 0, 0] });
-  remainMesh(g, 'remain:spent_charge:ember', () =>
-    new THREE.SphereGeometry(0.11, 8, 6),
-    ember, 'BroodRemain_SpentCharge_Ember', [0.46, 0, 0]);
+  remainMesh(g, 'remain:spent_charge:body', remainShape.charge, shell, 'BroodRemain_SpentCharge_Body');
+  remainMesh(g, 'remain:spent_charge:nose', remainShape.nose, shell, 'BroodRemain_SpentCharge_Nose');
+  remainMesh(g, 'remain:spent_charge:fin_v', remainShape.fin, shell, 'BroodRemain_SpentCharge_FinV');
+  remainMesh(g, 'remain:spent_charge:fin_h', remainShape.fin, shell, 'BroodRemain_SpentCharge_FinH',
+    null, null, { rotation: [Math.PI,0,0] });
+  remainMesh(g, 'remain:spent_charge:ember', remainShape.ember, remainGlowMaterial(kind, family, .9),
+    'BroodRemain_SpentCharge_Ember');
 }
 
 const REMAIN_BUILDERS = Object.freeze({
