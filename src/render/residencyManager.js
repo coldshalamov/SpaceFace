@@ -8077,6 +8077,39 @@ export function textureGpuResident(texture, renderer) {
   return !!current && current.__version === texture.version && !!current.__webglTexture;
 }
 
+function ensureUploadVersions(renderer, gl, properties) {
+  const versions = currentTextureUploadVersions(renderer, gl, properties);
+  if (versions) return versions;
+  const stamp = { gl, properties, versions: new WeakMap() };
+  textureUploadVersions.set(renderer, stamp);
+  return stamp.versions;
+}
+
+// Never publish a mandatory map on the strength of a silent init while decoding.
+function uploadToCurrentContext(renderer, texture, assertCurrent, prove) {
+  renderer.initTexture(texture);
+  assertCurrent();
+  if (prove && !prove(texture)) {
+    throw new Error('Texture upload missing on current context: '
+      + (texture.name || texture.uuid) + ' (' + (textureReadinessFault(texture, renderer) || 'unconfirmed') + ')');
+  }
+}
+
+// The static prefilter replaces a synchronous PMREM bake. Unlike a dynamic
+// data texture, its upload can and must be confirmed before the scene uses it.
+export function admitReflectionTexture(renderer, texture) {
+  const gl = renderer.getContext(), properties = renderer.properties;
+  uploadToCurrentContext(renderer, texture, () => {
+    if (gl.isContextLost() || gl !== renderer.getContext() || renderer.properties !== properties) {
+      throw new Error('Reflection context changed during upload');
+    }
+  }, map => {
+    const record = properties?.get?.(map);
+    return record?.__webglTexture && record.__version === map.version;
+  });
+  ensureUploadVersions(renderer, gl, properties).set(texture, texture.version);
+}
+
 // Only the scratch-target fallback has one target to share. A direct buffer upload has nothing to take turns
 // over: the device queue already bounds a frame, so one body waiting for its package never holds another.
 function enqueueGeometryResidencyBatches(renderer, work, options = {}) {
@@ -9190,11 +9223,7 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
   // Restore explicitly discards old stamps. Opening adoption keeps unrelated current stamps,
   // while the selected textures still need exact proof from Three's live upload cache.
   if (options.ignoreResidentStamps === true) textureUploadVersions.delete(renderer);
-  let uploadVersions = currentTextureUploadVersions(renderer, gl, contextProperties);
-  if (!uploadVersions) {
-    uploadVersions = new WeakMap();
-    textureUploadVersions.set(renderer, { gl, properties: contextProperties, versions: uploadVersions });
-  }
+  const uploadVersions = ensureUploadVersions(renderer, gl, contextProperties);
   const resident = (texture) => {
     if (typeof texture.version !== 'number' || texture.isVideoTexture === true
         || texture.isExternalTexture === true) return false;
@@ -9325,14 +9354,8 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
       const started = now();
       let success = false;
       try {
-        renderer.initTexture(texture);
-        assertCurrent();
-        // initTexture may silently return while the image is still decoding.
-        // Never release static pixels or publish a mandatory map on that basis.
-        if (adoptCurrent && texture.version > 0 && !excluded(texture) && !resident(texture)) {
-          throw new Error('Texture upload missing on current context: '
-            + (texture.name || texture.uuid) + ' (' + textureReadinessFault(texture, renderer) + ')');
-        }
+        uploadToCurrentContext(renderer, texture, assertCurrent,
+          adoptCurrent && texture.version > 0 && !excluded(texture) ? resident : null);
         success = true;
       } finally {
         const durationMs = now() - started;

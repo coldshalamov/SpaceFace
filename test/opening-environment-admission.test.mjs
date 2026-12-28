@@ -70,6 +70,52 @@ test('the real world environment commits under the Continue veil before first pi
 });
 
 
+test('prefiltered space light uploads once per GL epoch, with no capture or in-flight work', (t) => {
+  const { owner, overlay, bake } = makeOpeningLightOwner(t);
+  overlay.dataset.loadingStage = 'gpu-resources';
+  const pixels = new Uint32Array(1536 * 2048);
+  const source = new THREE.DataTexture(pixels, 1536, 2048, THREE.RGBFormat, THREE.UnsignedInt5999Type);
+  source.mapping = THREE.CubeUVReflectionMapping;
+  source.userData.sfFoundryIbl = true;
+  owner._foundryEnvTexture = source;
+  const receipts = owner.renderer.properties = new WeakMap();
+  const upload = owner.renderer.initTexture = t.mock.fn(map => {
+    receipts.set(map, { __webglTexture: {}, __version: map.version });
+  });
+  const releaseScratch = owner._pmremGenerator.dispose = t.mock.fn();
+  const sky = owner.scene.background = new THREE.Texture();
+  owner._drainFoundryEnvPending();
+  const first = owner._envMap;
+  assert.notEqual(first, source);
+  assert.equal(first.image.data, pixels);
+  assert.equal(owner._envMapTarget.texture, first);
+  assert.equal(owner.scene.environment, first);
+  assert.equal(owner.scene.background, sky);
+  assert.equal(owner._foundryEnvPending, false);
+  assert.equal(upload.mock.calls[0].arguments[0], first);
+  assert.equal(owner._bakeEnv(), true);
+  assert.equal(upload.mock.callCount(), 1);
+  assert.equal(releaseScratch.mock.callCount(), 1);
+  assert.equal(owner._pmremGenerator, null);
+  assert.equal(owner._queueEnvironmentVariantAdmission.mock.callCount(), 1);
+
+  owner._envMap = owner._envMapTarget = owner.scene.environment = null;
+  owner.state.contextRestoreSeq = 1;
+  assert.equal(owner._bakeEnv({
+    previousEnvMap: first, force: true, restoringContext: true, disposePrevious: false,
+  }), true);
+  assert.equal(owner._pmremGenerator, null);
+  assert.equal(bake.mock.callCount(), 0);
+  assert.equal(upload.mock.callCount(), 2);
+  assert.notEqual(owner._envMap.source, first.source);
+  assert.equal(owner._envMap.image.data, pixels);
+  assert.equal(owner._envMap, owner.state.render.envMap);
+  assert.equal(owner.scene.environment, owner._envMap);
+  assert.equal(owner.scene.background, sky);
+  assert.equal(owner._envRebindQueue[0].disposeTarget, null);
+  owner._envMapTarget.dispose();
+});
+
 test('ordinary reflection bakes release the dedicated source and retain the same-source scratch', (t) => {
   const { owner, overlay, texture, bake } = makeOpeningLightOwner(t);
   overlay.dataset.loadingStage = 'gpu-resources';

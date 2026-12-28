@@ -728,6 +728,7 @@ function landingFixture(t) {
     'assets/ships/release/render-packages/ship/render-package.json', 'server.js', 'vercel.json', 'unrelated',
     'assets/background/foundry-light-bake.bin', 'assets/background/foundry-light-bake.json',
     'assets/background/env/deep_space_2k.hdr', 'assets/background/env/deep_space_2k.f16.bin',
+    'assets/background/env/deep_space_2k.cube.bin', 'assets/background/env/deep_space_2k.cube.json',
     'assets/background/env/deep_space_2k.f16.json', 'assets/ships/parts/parts_manifest.json',
     'tools/blender/forge/pickups/pickup_kit.py', 'tools/blender/forge/forge.py']) write(path, 'fixture');
   write('scripts/fresh.mjs', `
@@ -740,6 +741,8 @@ function landingFixture(t) {
     readFileSync('assets/ships/release/render-packages/_shared/images/hull.ktx2');
     readFileSync('assets/ui/generated/title/hangar-x3.webp');
     readFileSync('assets/ui/brand/punk-mark.webp');
+    readFileSync('assets/background/env/deep_space_2k.cube.bin');
+    readFileSync('assets/background/env/deep_space_2k.cube.json');
     console.log('[fresh] fixture OK');
   `);
   write('scripts/engine/check-arch.mjs', "if (!process.argv[2].startsWith('--export-commit=')) process.exit(12);");

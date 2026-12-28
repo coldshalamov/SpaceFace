@@ -346,6 +346,14 @@ test('the retail copy path contains the exact authored background pixels', async
     await copyReleaseRuntimeTrees({ root: process.cwd(), webRoot: output, mappings });
     assert.deepEqual(await readFile(join(output, 'assets/background/quiet-planets.png')),
       await readFile('assets/background/quiet-planets.png'));
+    // The runtime inflates the CubeUV payload itself. Packaging must keep its
+    // gzip stream intact alongside the manifest and both fallback sources.
+    for (const suffix of ['cube.bin', 'cube.json', 'f16.bin', 'f16.json', 'hdr']) {
+      const path = 'assets/background/env/deep_space_2k.' + suffix;
+      const shipped = await readFile(join(output, path));
+      assert.ok(shipped.length > 0 && shipped.equals(await readFile(path)), path + ' must ship byte-for-byte');
+      if (suffix === 'cube.bin') assert.equal(shipped.subarray(0, 3).toString('hex'), '1f8b08', 'CubeUV gzip stream');
+    }
   } finally {
     await rm(output, { recursive: true, force: true }); // exact mkdtemp directory owned by this test
   }

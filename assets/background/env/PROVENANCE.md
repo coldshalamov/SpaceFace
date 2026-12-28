@@ -9,8 +9,13 @@ Byte-identical across runs (`--check` pins it).
 
 - Runtime role: image-based light only — `scene.environment` input. The visible
   sky stays the sector deep-sky plate; this env is never drawn as a background.
-- Consumed by `src/render/foundryEnvironment.js` → `renderer.js` `_bakeEnv`.
-- Shipped runtime artifact: `deep_space_2k.f32.bin` + `.f32.json`, produced by
+- `src/render/reflectionAtlas.js` loads the prefiltered `deep_space_2k.cube.bin` and
+  `.cube.json`. The atlas uses the shipped Three.js filter, 512-pixel faces, RGB9_E5
+  linear radiance and gzip. Run `node scripts/fleet/game-lock.mjs run -- node scripts/bake-reflection-atlas.mjs --write`
+  after changing the source light or filter. Check the existing product offline with
+  `node scripts/bake-reflection-atlas.mjs --check`.
+- `src/render/foundryEnvironment.js` supplies the source and runtime fallback
+  `deep_space_2k.f16.bin` and `.f16.json`, produced by
   `node scripts/bake-foundry-ibl.mjs --source=deep_space_2k`.
 
 ## industrial_workshop_foundry_2k (retired alternate, 2026-09-22 → 2026-09-30)

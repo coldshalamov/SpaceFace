@@ -1,0 +1,18 @@
+{
+  "schema": "spaceface.reflectionAtlas.v1",
+  "revision": "184",
+  "size": 512,
+  "width": 1536,
+  "height": 2048,
+  "pixelFormat": "rgb9-e5",
+  "compression": "gzip",
+  "rawBytes": 12582912,
+  "source": {
+    "file": "deep_space_2k.f16.bin",
+    "sha256": "f0d0b1646627eae36f97c772938ebc157fd72c9df7019ca8d6a64a2c09e93913"
+  },
+  "generatedBy": "scripts/bake-reflection-atlas.mjs",
+  "payloadBytes": 5064638,
+  "sha256": "2ebe76324d485c6d7faefcba7486f06661b4ad914cb4eeaeb2e2a04aadc45f45",
+  "rawSha256": "4316dc466c4a78a8ea6070833ed643f57e736a6c402cc3ab177b336ddeec18d8"
+}

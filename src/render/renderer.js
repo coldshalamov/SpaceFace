@@ -163,6 +163,7 @@ import {
   loadFoundryIblTexture,
   resolveIblSource,
 } from './foundryEnvironment.js';
+import { loadReflectionAtlas, reflectionTarget } from './reflectionAtlas.js';
 import { wreckIsHauled } from './haulPresentation.js';
 import {
   releaseCanvasPrefetch, asteroidLeafResources, asteroidPoolWarmResources,
@@ -544,7 +545,7 @@ import {
   collectStartupAdmissionResourcesSteps, collectStartupGeometries, collectStartupGeometriesSteps,
   collectStartupGeometryDrawables, collectOpeningResidencySubjects, collectStartupTextures,
   withSubjectUploadLease, hasUnresidentGeometry, prepareStartupGeometryResidency,
-  captureGpuResidencyPass, retryPendingExactTouch, prepareStartupGpuResidency, textureGpuResident,
+  captureGpuResidencyPass, retryPendingExactTouch, prepareStartupGpuResidency, textureGpuResident, admitReflectionTexture,
 } from './residencyManager.js';
 import {
   createResidencyManager, leanResidencyServiceDue, RESIDENCY_HELD, FLIGHT_KEEP_SECONDS,
@@ -7579,8 +7580,7 @@ export const render = {
     // environment source is first rendered. Keep only callbacks added by this renderer's bake
     // delta; the loss handler merges these exact identities with the normal generation probe.
     this._environmentDisposeListenerProvenance = createWebGlDisposeListenerProvenance();
-    // AQ-LIGHT: fetch the foundry HDRI once; when it lands, _bakeEnv promotes it as the PMREM
-    // source (foundryEnvironment.js). The visible sky stays the sector plate either way.
+    // Share the authored space light across sectors. The visible sky stays the sector plate.
     this._foundryEnvTexture = null;
     this._envMapSource = null;
     this._loadFoundryIbl();
@@ -16933,14 +16933,10 @@ export const render = {
     return pending.size !== 0;
   },
 
-  // Bake (or re-bake) the PMREM environment map from the current nebula backdrop. Called once at
-  // init after the starfield background decodes, AND on WebGL context restore (a lost GL context
-  // invalidates the envMap GPU texture — without re-baking, chrome hulls go matte after recovery).
-  // Fetch the foundry HDRI (foundryEnvironment.js) once; the texture becomes the PMREM source
-  // for the next env bake. Arrival during the frozen opening picture only banks the texture —
-  // the unfreeze promotion below (or a context-restore force-bake) upgrades the live env.
+  // Keep the same veiled upload and restore path for prefiltered and live-baked reflections.
   _loadFoundryIbl() {
-    this._foundryIblPromise = loadFoundryIblTexture(THREE).then((texture) => {
+    const source = loadReflectionAtlas(THREE).then(atlas => atlas || loadFoundryIblTexture(THREE));
+    this._foundryIblPromise = source.then((texture) => {
       if (!texture) return;
       if (!this._rendererLifecycle) { try { texture.dispose(); } catch (_) {} return; }
       this._foundryEnvTexture = texture;
@@ -17026,34 +17022,22 @@ export const render = {
       if (options.force !== true
           && this._envMapTarget != null
           && earlyIblSource === this._envMapSource) return true;
-      // The generator carries program/RT setup per mint — cache it across
-      // bakes inside one context epoch and re-mint on a GL restore (the cached
-      // chain is dead GL state there).
+      // The authored CubeUV can go straight to the sampler. Live fallback bakes
+      // share one generator until the context epoch changes.
       const pmremContextSeq = Number(state && state.contextRestoreSeq) || 0;
-      if (!this._pmremGenerator || this._pmremContextSeq !== pmremContextSeq) {
+      const iblSource = earlyIblSource;
+      let envTarget = iblSource === IBL_SOURCE_FOUNDRY
+        ? reflectionTarget(THREE, this._foundryEnvTexture, texture => admitReflectionTexture(renderer, texture)) : null;
+      if (!envTarget && (!this._pmremGenerator || this._pmremContextSeq !== pmremContextSeq)) {
         try { if (this._pmremGenerator) this._pmremGenerator.dispose(); } catch (_) { /* cleanup-only */ }
         this._pmremGenerator = new THREE.PMREMGenerator(renderer);
         this._pmremContextSeq = pmremContextSeq;
       }
       const pmrem = this._pmremGenerator;
-      // Capture the IBL from the foundry HDRI when it has arrived, NOT from the live scene.
-      //
-      // The live scene is deliberately near-black, so convolving it produced an environment with
-      // almost no reflected structure — which is why coated paint, bare metal, glass and bevels all
-      // resolved to the same flat plastic response no matter what their roughness/metalness maps
-      // said. The industrial_workshop_foundry HDRI (foundryEnvironment.js, luminance-normalized
-      // to the card rig's band) supplies a real industrial light so paint, rubber, and bare metal
-      // separate under it; the emissive card rig below stays the last-resort fallback, and
-      // scene.background — the visible sector plate — is never touched either way.
       let reflectionEnv = null;
-      let envTarget;
       let equirectSource = null;
       let equirectSourceDisposeListeners = null;
-      const iblSource = resolveIblSource({
-        foundryTexture: this._foundryEnvTexture,
-        background: scene.background,
-      });
-      if (iblSource === IBL_SOURCE_FOUNDRY || iblSource === IBL_SOURCE_BACKGROUND) {
+      if (!envTarget && (iblSource === IBL_SOURCE_FOUNDRY || iblSource === IBL_SOURCE_BACKGROUND)) {
         // Equirect sources must not go through fromEquirectangular: it sizes the PMREM output
         // from the input width, and the cubeUV height sits in every lit material's program key.
         // Baking through a fixed-size scene capture keeps the key stable across env swaps.
@@ -17072,7 +17056,7 @@ export const render = {
           equirectSourceDisposeListeners,
           'textures',
         );
-      } else {
+      } else if (!envTarget) {
         reflectionEnv = createSpaceReflectionEnvironment(THREE);
         envTarget = pmrem.fromScene(
           reflectionEnv.scene, SPACE_REFLECTION_PMREM_SIGMA_RADIANS, 0.1, 1000,
@@ -17081,9 +17065,7 @@ export const render = {
       }
       const envMap = envTarget.texture;
       if (reflectionEnv) reflectionEnv.dispose();
-      // The PMREM output is a render-target texture: Texture.dispose() reaches no listener for
-      // those (initTexture never runs on isRenderTargetTexture), so only disposing the owning
-      // WebGLRenderTarget releases its GL texture, framebuffer, and depth buffer.
+      // The target owns either the single upload or a live PMREM framebuffer and its attachments.
       // The released env target frees only once the paced rebind finishes —
       // queueing the dispose with the walk keeps unvisited materials sampling
       // a valid texture instead of a disposed render target for the window.
@@ -17121,7 +17103,11 @@ export const render = {
           && this._envMapTarget === envTarget && scene.environment === envMap
           && this._pmremGenerator === pmrem;
         try {
-          if (bakeIsCurrent() && equirectSource === this._foundryEnvTexture
+          // A slow download may have let the fallback rig run once. The
+          // prefiltered map needs none of its temporary full-size targets.
+          if (!equirectSource && pmrem && this._pmremContextSeq === pmremContextSeq && bakeIsCurrent()) {
+            retirePmremGenerator(this);
+          } else if (bakeIsCurrent() && equirectSource === this._foundryEnvTexture
               && equirectSource !== scene.background && equirectSource !== previousEnvMap && equirectSource !== envMap) {
             // The published CubeUV target is independent. Keep the authored equirect CPU
             // source for a later rebake, but retire its upload and Three's cube conversion.
