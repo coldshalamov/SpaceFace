@@ -47,7 +47,7 @@ import { CRYO_LOCK_STATUS_ID, CRYO_LOCK_DURATION_TICKS } from '../combat/cryoLoc
 import { sampleFieldAcceleration } from '../core/fields/fieldKernel.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { cargoIdentityOf, identityFromManifest } from '../data/cargoIdentity.js';
-import { COMMODITY_LEGALITY_BY_ID, COMMODITY_MASS_BY_ID } from '../data/commodities.js';
+import { COMMODITY_LEGALITY_BY_ID, COMMODITY_MASS_BY_ID, COMMODITY_VALUE_BY_ID } from '../data/commodities.js';
 import { JETTISONED_CARGO_PAYLOAD_TYPE } from '../data/cargoPayloadTypes.js';
 import { UNDERSTORY_GARDENS } from '../data/factions/understory.js';
 import { gardenGrowthRadius } from '../data/understoryReceiver.js';
@@ -71,6 +71,23 @@ import { isHostileToPlayer } from './scannerReadModel.js';
 export { JETTISONED_CARGO_PAYLOAD_TYPE };
 
 const SHARD_REWARD_SALT = 'loot_shards_reward_v3';
+
+// Wreck workers strip real units from the field's persistent salvage pool. Only
+// value their remaining cut, never freight, job cargo or a generic enemy hold.
+function scavengerCutValue(data) {
+  if (data?.wreckEcologyRole !== 'scavenger' || !data.wreckFieldId || data.jobId
+      || data.cargoManifest || data.freightCustody || data.freightRewardOwner) return 0;
+  const held = data.scavengerWork?.holdQty;
+  if (!Number.isSafeInteger(held) || held <= 0 || !data.cargo?.items) return 0;
+  let units = 0, value = 0;
+  for (const [id, qty] of Object.entries(data.cargo.items)) {
+    const price = COMMODITY_VALUE_BY_ID.get(id);
+    if (!Number.isSafeInteger(qty) || qty <= 0 || !Number.isFinite(price) || price <= 0) return 0;
+    units += qty;
+    value += qty * price;
+  }
+  return units === held && Number.isSafeInteger(value) ? value : 0;
+}
 
 /** Live-resident cap for civilian-manifest cargo bodies (see file header). */
 export const MAX_CIVILIAN_MANIFEST_PAYLOADS = 6;
@@ -1230,6 +1247,7 @@ export const lootShards = {
     const targetHostileToPlayer = typeof payload.targetHostileToPlayer === 'boolean'
       ? payload.targetHostileToPlayer
       : !!(player && isHostileToPlayer(victim, player.team, state));
+    const cut = scavengerCutValue(victim.data);
 
     // D2: non-hostile (civilian / traffic / convoy) hull with a real manifest → one cargo body.
     // Any killer: ambient predation and player piracy both leave a takeable body in the world.
@@ -1240,7 +1258,7 @@ export const lootShards = {
     // chain read the flag that way too — and never queues a second mint. The drain re-runs
     // eligibility because custody can change hands between emit and drain; a refused mint
     // un-stamps so the hull is not marked for a pod it never received.
-    if (!targetHostileToPlayer) {
+    if (!targetHostileToPlayer && !cut) {
       const data = victim.data;
       const manifest = data?.cargoManifest;
       if (type === 'ship' && manifest && !data.freightCustody && !data.manifestPayloadDropped
@@ -1284,10 +1302,12 @@ export const lootShards = {
     if (!player || victim.alive !== false || payload.killerId !== state.playerId) return;
     if (this._paidHulls.has(victim)) return;
     this._paidHulls.add(victim);
-    const rng = createVictimRewardRng(state.meta?.seed, victim, SHARD_REWARD_SALT);
     const recipe = killRewardRecipeFor(victim);
+    const fee = targetHostileToPlayer
+      ? rollHullRecoveryCredits(createVictimRewardRng(state.meta?.seed, victim, SHARD_REWARD_SALT), recipe)
+      : 0;
     this.bus.emit('economy:grantCredits', {
-      amount: rollHullRecoveryCredits(rng, recipe),
+      amount: fee + cut,
       reason: 'kill:recovery',
       killReward: killRewardOrigin(victim, victim.pos || payload.pos, 1, recipe.tier),
     });

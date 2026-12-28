@@ -1,7 +1,7 @@
 // Scavenger work loop — a wreck-field scavenger is a worker, not a parked prop: it approaches the
 // field's durable wreck, strips the shared salvage pool into its own hold on the sim clock, then
-// departs with the goods. Killed while laden, it spills the stolen hold through the ordinary
-// kill-cargo path. Pool drains ride the marker's own pool object, so they persist across
+// departs with the goods. A player kill recovers the value still aboard.
+// Pool drains ride the marker's own pool object, so they persist across
 // rematerialization exactly like a player beam drain.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,6 +14,8 @@ import {
   WRECK_ECOLOGY_DAY_S,
 } from '../src/systems/aftermathWrecks.js';
 import { rollKillRewardItems } from '../src/data/killRewards.js';
+import { COMMODITY_VALUE_BY_ID } from '../src/data/commodities.js';
+import { lootShards } from '../src/systems/lootShards.js';
 import { zonesForSector } from '../src/data/sectorZones.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 
@@ -205,7 +207,7 @@ test('a fully stripped wreck retires its marker and the laden scavenger departs 
   }
 });
 
-test('a laden scavenger killed in the black spills its stolen hold through the ordinary path', () => {
+test('a player kill recovers a passive scavenger’s remaining cut once without a bounty or loose loot', () => {
   const h = boot();
   try {
     const marker = plantWreck(h, 0);
@@ -219,14 +221,51 @@ test('a laden scavenger killed in the black spills its stolen hold through the o
     assert.equal(scav.data.scavengerWork.holdQty, 1);
     const stolenId = Object.keys(scav.data.cargo.items)[0];
 
-    // Open-space kill (no zone): the scavenger is shiplike, so unit 1's durable path applies,
-    // and the kill-reward roll must see the stolen hold as cargo lines.
+    h.state.entities.set(1, { id: 1, team: 0, alive: true, type: 'ship', pos: openPosOut(), data: {} });
+    lootShards.init(h);
     scav.alive = false;
-    h.bus.emit('entity:killed', { id: scav.id, type: 'ship', killerId: 1, pos: { ...scav.pos }, sectorId: SECTOR_ID });
+    const death = { id: scav.id, type: 'ship', killerId: 1, pos: { ...scav.pos }, sectorId: SECTOR_ID };
+    h.bus.emit('entity:killed', death);
+    h.bus.emit('entity:killed', death);
+    const grants = entries(h.bus, 'economy:grantCredits');
+    assert.equal(grants.length, 1);
+    assert.equal(grants[0].payload.amount, COMMODITY_VALUE_BY_ID.get(stolenId));
+    assert.equal(grants[0].payload.killReward.victimId, scav.id);
+    assert.equal(entries(h.bus, 'loot:drop').length, 0);
+    assert.ok(!h.state.entityList.some(e => e.type === 'pickup' || e.data?.jettisonedCargo));
+    // The offline balance comparator still recognizes the stolen material.
     const items = rollKillRewardItems(h.state.rng, scav)
       .filter((item) => item.commodityId === stolenId);
-    assert.ok(items.length >= 1, 'the stolen commodity spills on death');
+    assert.ok(items.length >= 1, 'legacy recipe includes the stolen commodity');
   } finally {
+    lootShards.destroy();
+    aftermathWrecks.destroy();
+  }
+});
+
+test('empty, unverified, job-owned and NPC-killed scavenger holds pay nothing', () => {
+  const h = boot();
+  try {
+    h.state.entities.set(1, { id: 1, team: 0, alive: true, type: 'ship', pos: openPosOut(), data: {} });
+    lootShards.init(h);
+    for (const [override, killerId] of [
+      [{ scavengerWork: { holdQty: 0 }, cargo: { items: {} } }, 1],
+      [{ scavengerWork: { holdQty: 2 } }, 1],
+      [{ jobId: 'tractor' }, 1],
+      [{ wreckEcologyRole: null }, 1],
+      [{}, 3],
+    ]) {
+      const victim = h.helpers.spawnEntity({
+        type: 'ship', team: 1, pos: openPosOut(),
+        data: { ai: { passive: true }, wreckEcologyRole: 'scavenger', wreckFieldId: 'field',
+          scavengerWork: { holdQty: 1 }, cargo: { items: { cmdty_scrap_metal: 1 } }, ...override },
+      });
+      victim.alive = false;
+      h.bus.emit('entity:killed', { id: victim.id, type: 'ship', killerId, pos: victim.pos });
+    }
+    assert.deepEqual(entries(h.bus, 'economy:grantCredits'), []);
+  } finally {
+    lootShards.destroy();
     aftermathWrecks.destroy();
   }
 });

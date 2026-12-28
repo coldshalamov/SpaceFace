@@ -99,8 +99,8 @@ const WRECK_SALVAGE_TIME = 8;
 const FREIGHT_IDENTITY_TEXT_MAX = 160;
 const STRUCTURE_PATCH_RANGE_WU = 2400;
 // Scavenger work loop: a wreck-field scavenger approaches the field's durable wrecks, strips the
-// salvage pool into its own hold, then departs with the goods. Killed while laden, it spills what
-// it stole through the ordinary kill-cargo path (data.cargo.items). Movement rides the shared NPC
+// salvage pool into its own hold, then departs with the goods. A player kill recovers the value
+// of the remaining cut as credits. Movement rides the shared NPC
 // intent contract (data.intent.moveX/moveZ) — the same steer language every other hull speaks.
 const SCAV_WORK_RANGE_WU = 70;
 const SCAV_WORK_INTERVAL_S = 4;
@@ -3741,8 +3741,7 @@ export const aftermathWrecks = {
         // the ordinary role reads (HUD/census) key on — traffic's gates all key trafficRole,
         // so stamping it does not reopen the hauler claim.
         role: 'scavenger',
-        // The hold uses the ordinary kill-spill schema (data.cargo.items), so a laden scavenger
-        // that is killed spills what it stole through the shipped cargo path — no special case.
+        // Pressure jettisons real pods. Only the remaining cut counts toward kill recovery.
         cargo: { items: {} },
         scavengerWork: { state: 'approach', holdQty: 0, nextWorkAt: 0, announcedWreckId: null, approachSince: null },
         ai: {
