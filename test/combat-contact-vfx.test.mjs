@@ -379,14 +379,17 @@ test('ships knocked off throw sparks back at the pilot, and one that is gone for
   assert.equal(h.settle(), 0, 'and none comes late');
 });
 
-test('any other wreck still blows up, once', () => {
-  const h = haulStage(), wreck = { id: 31, type: 'wreck', mass: 16, radius: 12, pos: { x: 1050, z: 2010 } };
-  h.state.entities.set(31, { ...wreck, alive: false, data: {} });
-  const now = seen => seen.fireballs.length;
-  const shot = now(h.emit('entity:killed', { ...wreck, provenance: { kind: 'weapon', actorId: 1 } }))
-    + now(h.emit('entity:destroyed', { ...wreck, reason: 'combat_killed' })) + h.settle();
-  assert.equal(shot, 1, 'shot apart: told twice, drawn once');
-  assert.equal(now(h.emit('entity:destroyed', wreck)) + h.settle(), 1, 'gone any other way');
+test('combat cleanup never doubles the kill fireball or silences a separate rupture', () => {
+  const h = haulStage(), now = seen => seen.fireballs.length;
+  for (const type of ['wreck', 'drone', 'station']) {
+    const body = { id: 31, type, mass: 16, radius: 12, pos: { x: 1050, z: 2010 } };
+    h.state.entities.set(31, { ...body, alive: false, data: {} });
+    const killed = projectBridgeEvent('entity:killed', { ...body, provenance: { kind: 'weapon', actorId: 1 } });
+    const gone = projectBridgeEvent('entity:destroyed', { ...body, reason: 'combat_killed' });
+    const shot = now(h.emit('entity:killed', killed.flat)) + now(h.emit('entity:destroyed', gone.flat)) + h.settle();
+    assert.equal(shot, 1, type + ' shot apart: told twice, drawn once');
+    assert.equal(now(h.emit('entity:destroyed', body)) + h.settle(), 1, type + ' gone any other way');
+  }
 });
 
 test('release peels off the moving core and a hit cuts through a hull or back off steel', () => {

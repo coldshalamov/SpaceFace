@@ -369,6 +369,13 @@ function isFieldStatus(payload) {
   return channel.toUpperCase() === 'FIELD' || channel.toUpperCase() === 'ORBIT';
 }
 
+// These removals retire a representation of an intact body. Neither a
+// rupture nor an explosion voice belongs to the outgoing roster.
+export function isQuietRemoval(reason) {
+  return reason === 'save_restore' || reason === 'run_reset' || reason === 'sector_residency'
+    || reason === 'virtualize' || reason === 'counterweight_retire';
+}
+
 export function isHeroCausalEvent(eventName, payload) {
   const name = typeof eventName === 'string' ? eventName : '';
   if (name === 'entity:killed') return true;

@@ -138,6 +138,13 @@ for (const type of ['wreck', 'drone', 'asteroid_large', 'station_debris']) {
 assert.deepEqual(snapshot(restoreSys), afterRestore,
   'save_restore must remain a no-op for all explode-eligible types');
 
+for (const reason of ['sector_residency', 'virtualize']) {
+  const event = projectBridgeEvent('entity:destroyed', { ...asteroidPayload, id: 2001, type: 'wreck', reason });
+  assert.equal(event.flat.reason, reason);
+  restoreSys._onDestroyed(event.flat);
+  advanceExplosion(restoreSys);
+  assert.equal(destructionCensus(restoreSys), 0, reason + ' keeps an intact wreck quiet');
+}
 restoreSys._onDestroyed({ ...asteroidPayload, id: 2001, type: 'payload', reason: 'counterweight_retire' });
 advanceExplosion(restoreSys);
 assert.equal(destructionCensus(restoreSys), 0, 'the intact training load and receiver retire silently');

@@ -134,13 +134,23 @@ export function resolveKillMassVoice(input = {}) {
   });
 }
 
-export function killVoiceAdmitted(book, targetId, nowMs) {
-  if (targetId == null) return true;
+export function killVoiceAdmitted(book, targetId, nowMs, generation = null) {
+  if (!book || targetId == null) return true;
   const key = String(targetId);
   const now = Number(nowMs) || 0;
-  const last = book && book[key];
-  if (Number.isFinite(last) && now - last < KILL_ADMIT_MS) return false;
-  if (book) book[key] = now;
+  // Two occupants can die in one slot within a single fireball handoff.
+  // Retain only the last 40 ms of voices, even across a long run of unique ids.
+  const recent = book.recent ||= [];
+  for (let i = recent.length - 1; i >= 0; i--) {
+    const entry = recent[i];
+    if (now < entry.at || now - entry.at >= KILL_ADMIT_MS) {
+      recent[i] = recent[recent.length - 1];
+      recent.pop();
+    } else if (entry.key === key && (generation == null || entry.generation == null || entry.generation === generation)) {
+      return false;
+    }
+  }
+  recent.push({ key, at: now, generation });
   return true;
 }
 

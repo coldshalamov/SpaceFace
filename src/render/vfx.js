@@ -488,7 +488,7 @@ import {
   admitStructuralFxCue,
   STRUCTURAL_FX_CUE_KIND,
 } from '../presentation/cueArbitration.js';
-import { impactMaterialForTarget, resolveCausalVfxPresentation } from '../presentation/causalVfxGrammar.js';
+import { impactMaterialForTarget, isQuietRemoval, resolveCausalVfxPresentation } from '../presentation/causalVfxGrammar.js';
 import { impactRadiusWU, impactSeverityForAmount } from './vfx/impactFeel.js';
 import { createExplosionPresentationMethods } from './vfx/explosionPresentationVfx.js';
 import { bindFoundryPropImpacts } from './vfx/foundryPropImpacts.js';
@@ -5743,14 +5743,15 @@ export const vfx = {
     // entity:destroyed fires for ALL entities (incl. projectiles/pickups). Only blow up things with
     // meaningful size; projectiles/pickups despawn cleanly. entity:killed already handled ships, so
     // here we cover asteroids/wrecks/drones that never emit entity:killed.
-    // A wreck broken in combat did emit it, and its one explosion belongs to _onKilled.
+    // Combat marks the cleanup of a station, drone or wreck it already killed.
+    // A separate wreck rupture still owns its explosion, even under a reused id.
     // Save restore and new-game boot retire the outgoing roster after clearing transient pools.
     // The intact Counterweight bodies also retire silently after scoring.
     const reason = p?.reason;
-    if (reason === 'save_restore' || reason === 'run_reset' || reason === 'counterweight_retire') return;
+    if (isQuietRemoval(reason)) return;
     if (!this._scene) return;
     const t = p.type;
-    if (t === 'wreck' && reason === 'combat_killed') return;
+    if (reason === 'combat_killed' && (t === 'wreck' || t === 'drone' || t === 'station')) return;
     if (t === 'projectile' || t === 'pickup' || t === 'fx') return;
     if (t === 'ship') return; // ships handled by entity:killed (avoid double explosion)
     this._explode(p, false);

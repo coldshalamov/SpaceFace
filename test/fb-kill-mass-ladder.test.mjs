@@ -153,6 +153,29 @@ test('one bowling throw plays one room boom: fireballs inside 350 ms collapse to
   assert.equal(punches(), 2, 'a later qualifying kill earns its own punch again');
 });
 
+test('cleanup is silent while a separate wreck or station rupture keeps its own sound', () => {
+  const { host, played, hushes } = killedHost();
+  for (const reason of ['combat_killed', 'save_restore', 'run_reset', 'sector_residency', 'virtualize', 'counterweight_retire']) {
+    for (const type of ['drone', 'station', 'wreck', 'ship']) {
+      host._onDestroyed({ id: 2, type, reason, pos: { x: 1, z: 2 } });
+    }
+  }
+  assert.equal(played.length, 0);
+  assert.equal(hushes.length, 0);
+  host._onDestroyed({ id: 2, type: 'wreck', pos: { x: 1, z: 2 } });
+  host._onDestroyed({ id: 3, type: 'station', pos: { x: 3, z: 4 } });
+  assert.deepEqual(played.map(p => p.id), ['sfx_explosion_small', 'sfx_explosion_large']);
+  assert.deepEqual(hushes.map(h => h.kind), ['structure']);
+});
+
+test('two fighters reusing one slot can each speak once inside the same admission window', () => {
+  const { host, played } = killedHost();
+  for (const cueTargetGeneration of [11, 12, 11, 12]) {
+    host._onKilled({ id: 2, cueTargetGeneration, killerId: 'player', mass: 16, type: 'ship', pos: { x: 0, z: 0 } });
+  }
+  assert.deepEqual(played.map(p => p.id), ['sfx.killLightConfirmed', 'sfx.killLightConfirmed']);
+});
+
 test('per-target admission holds the 40 ms law', () => {
   assert.equal(KILL_ADMIT_MS, 40);
   const book = Object.create(null);
@@ -162,6 +185,9 @@ test('per-target admission holds the 40 ms law', () => {
   assert.equal(killVoiceAdmitted(book, 'hull-8', 1000 + KILL_ADMIT_MS - 1), true,
     'a different hull is a different admission');
   assert.equal(killVoiceAdmitted(book, 'hull-7', 1000 + KILL_ADMIT_MS), true);
+  for (let i = 0; i < 500; i++) assert.equal(killVoiceAdmitted(book, i, 2000 + i * 25, 1), true);
+  assert.equal(book.recent.length, 2, 'old slots leave the admission window');
+  assert.equal(killVoiceAdmitted(book, 499, 5, 1), true, 'a clock reset does not mute the next flight');
   // The handler honors the book: a same-tick re-kill of the same id is dropped.
   const { host, played } = killedHost();
   host._onKilled({ id: 'dupe', killerId: 'player', mass: 16, type: 'ship', pos: { x: 0, z: 0 } });

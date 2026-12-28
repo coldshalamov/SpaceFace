@@ -20,7 +20,7 @@ import { opticMaterialOf, isOpticEnergyBolt, isOpticOrdnance } from '../../comba
 import { DOCTRINE_AUDIO_SIGNATURES, FIRST_HOUR_AUDIO_SIGNATURES } from '../../data/doctrineAudioSignatures.js';
 import { swarmForgeTraits } from '../../data/swarmMods.js';
 import { weaponIdentity } from '../../data/vfxProfiles.js';
-import { impactMaterialForTarget, resolveImpactAudioCue } from '../../presentation/causalVfxGrammar.js';
+import { impactMaterialForTarget, isQuietRemoval, resolveImpactAudioCue } from '../../presentation/causalVfxGrammar.js';
 import { TABLE_HEARING_FAR_WU } from '../../render/tabletopPolicy.js';
 import { canRepresentCombatBeam } from '../../runtime/combatBeamFrames.js';
 import { weaponReceiptOwner } from '../../runtime/requiredWeaponOutcomes.js';
@@ -634,7 +634,8 @@ export const combatHandlers = {
     // combat, which should remain physically audible but must never masquerade as player reward.
     if (p.id === this.state.playerId) return;
     const nowMs = (Number(this.state && this.state.simTime) || 0) * 1000;
-    if (rt && !killVoiceAdmitted(rt._killAdmit || (rt._killAdmit = Object.create(null)), p.id, nowMs)) return;
+    const life = p.cueTargetGeneration ?? p.targetGeneration ?? p.occupantGeneration;
+    if (!killVoiceAdmitted(rt._killAdmit ||= Object.create(null), p.id, nowMs, life)) return;
     const killedByPlayer = p.killerId === this.state.playerId;
     const signature = FIRST_HOUR_AUDIO_SIGNATURES.enemyKill;
     if (killedByPlayer) {
@@ -706,7 +707,7 @@ export const combatHandlers = {
     // Roster clears (prepareRun / discardPreparedNewGameScene) emit one destroyed per entity for
     // teardown bookkeeping — they are not deaths: skip the explosion voices + station hush that
     // would otherwise burst behind the loading veil against the old player position.
-    if (p.reason === 'run_reset' || p.reason === 'combat_killed') return;
+    if (isQuietRemoval(p.reason) || p.reason === 'combat_killed') return;
     // The combat fireball owns its kill voice. This path covers other physical removals of
     // drones, wrecks and stations. Asteroids have their own asteroid:destroyed handler.
     if (p.type === 'drone' || p.type === 'wreck' || p.type === 'station') {
