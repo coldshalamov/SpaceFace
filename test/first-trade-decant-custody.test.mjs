@@ -9,6 +9,7 @@ import {stationServices} from '../src/systems/stationServices.js';
 import {save} from '../src/save/saveSystem.js';
 import {buildFirstTradeOffer,FIRST_TRADE_CONTRACT_DEST_STATION_ID,FIRST_TRADE_CONTRACT_DEST_SECTOR_ID} from '../src/data/economyContractTemplates.js';
 import {addCargo,removeCargo,sellableCargoQty} from '../src/systems/cargo.js';
+import { shelfUnitsAt } from '../src/economy/marketModel.js';
 import {campaignStore} from './helpers/campaignStore.mjs';
 const CELL='cmdty_fuel_cells';
 function boot(t){const storeT=t||{after(){}};let storePromise=null;
@@ -139,4 +140,74 @@ test('unrelated real cargo loss still uses existing short-delivery write-off and
 });
 test('already-booked pump room is preserved while free cargo remains unspent',()=>{
  const t=boot();try{addCargo(t.state,CELL,3);assert.equal(t.yard.enqueuePlayerJob({type:'refuel',units:90,stationId:'station_helios'}),true);assert.equal(t.yard.decantFuelCells().reason,'tank_full');assert.equal(t.state.player.cargo.items[CELL],3);assert.equal(t.state.fuel.current,0);}finally{t.close();}
+});
+for (const parts of [[], [4], [4, 4], [2, 3]]) {
+  test('same eight cells reach the shelf via ' + (parts.join('+') || 'dock'), () => {
+    const t = boot();
+    try {
+      const m = t.accept(), dest = m.destStationId;
+      const econ = t.sim.registry.get('economy');
+      econ.ensureMarket(dest);
+      const shelf = () => shelfUnitsAt(t.state.economy.markets[dest][CELL], CELL, t.state.simTime);
+      const before = shelf(), delivered = [];
+      t.bus.on('cargo:delivered', p => delivered.push({ ...p }));
+      t.state.world.currentSectorId = FIRST_TRADE_CONTRACT_DEST_SECTOR_ID;
+      t.state.ui.dockedStationId = dest;
+      for (const n of parts) assert.equal(t.m.deliverSealedPortion(m.id, n).removed, n);
+      t.deliver();
+      assert.equal(t.completed.length, 1);
+      assert.equal(t.state.player.credits, 20760);
+      assert.equal(t.state.player.cargo.items[CELL] ?? 0, 0);
+      assert.equal(delivered.reduce((sum, p) => sum + p.qty, 0), 8);
+      assert.equal(shelf() - before, 8);
+      for (const p of delivered) assert.equal(econ.applyFreightDelivery(p).duplicate, true);
+      assert.equal(shelf() - before, 8);
+    } finally { t.close(); }
+  });
+}
+test('A2: reload after a first portion keeps the legacy receipt and stocks the rest', async () => {
+  const t = boot();
+  try {
+    const m = t.accept(), dest = m.destStationId;
+    const econ = t.sim.registry.get('economy');
+    econ.ensureMarket(dest);
+    const shelf = () => shelfUnitsAt(t.state.economy.markets[dest][CELL], CELL, t.state.simTime);
+    const before = shelf(), delivered = [];
+    t.bus.on('cargo:delivered', p => delivered.push({ ...p }));
+    t.state.world.currentSectorId = FIRST_TRADE_CONTRACT_DEST_SECTOR_ID;
+    t.state.ui.dockedStationId = dest;
+    assert.equal(t.m.deliverSealedPortion(m.id, 3).removed, 3);
+    assert.equal(delivered[0].receiptId, 'mission-delivery:' + m.id, 'first portion keeps the legacy key');
+    assert.equal(shelf() - before, 3);
+    await t.reload();
+    t.state.world.currentSectorId = FIRST_TRADE_CONTRACT_DEST_SECTOR_ID;
+    t.state.ui.dockedStationId = dest;
+    econ.ensureMarket(dest);
+    assert.equal(t.m.deliverSealedPortion(m.id, 5).removed, 5);
+    assert.equal(delivered[1].receiptId, `mission-delivery:${m.id}:from:3`);
+    t.deliver();
+    assert.equal(t.completed.length, 1);
+    assert.equal(shelf() - before, 8);
+    for (const p of delivered) assert.equal(econ.applyFreightDelivery(p).duplicate, true);
+    assert.equal(shelf() - before, 8);
+  } finally { t.close(); }
+});
+test('A2: a changed quantity under one receipt id conflicts without moving stock', () => {
+  const t = boot();
+  try {
+    const m = t.accept(), dest = m.destStationId;
+    const econ = t.sim.registry.get('economy');
+    econ.ensureMarket(dest);
+    const shelf = () => shelfUnitsAt(t.state.economy.markets[dest][CELL], CELL, t.state.simTime);
+    const before = shelf(), delivered = [];
+    t.bus.on('cargo:delivered', p => delivered.push({ ...p }));
+    t.state.world.currentSectorId = FIRST_TRADE_CONTRACT_DEST_SECTOR_ID;
+    t.state.ui.dockedStationId = dest;
+    assert.equal(t.m.deliverSealedPortion(m.id, 4).removed, 4);
+    const payload = delivered[0];
+    const conflict = econ.applyFreightDelivery({ ...payload, qty: 3 });
+    assert.equal(conflict.ok, false);
+    assert.equal(conflict.reason, 'receipt_conflict');
+    assert.equal(shelf() - before, 4);
+  } finally { t.close(); }
 });

@@ -4906,6 +4906,7 @@ export const missions = {
               const deliverQty = m.preloadedCargo === true
                 ? Math.min(deal.deliverQty, releasableContractUnits(this.state, m))
                 : deal.deliverQty;
+              const priorDelivered = m.preloadedCargo === true ? Math.max(0, Math.floor(Number(m.params.sealedDelivered) || 0)) : 0;
               const removed = m.preloadedCargo === true
                 ? this._drawSealedUnits(m, deliverQty)
                 : removeCargo(this.state, m.params.cmdtyId, deliverQty);
@@ -4920,6 +4921,7 @@ export const missions = {
               this.bus.emit('cargo:delivered', {
                 commodityId: m.params.cmdtyId, qty: removed,
                 missionId: m.id, stationId: m.destStationId,
+                receiptId: this._sealedReceiptId(m.id, priorDelivered),
               });
               const paid = removed === deal.deliverQty
                 ? deal
@@ -4952,6 +4954,7 @@ export const missions = {
           // terminates once — _completeMission removes it, so reload/retry cannot recollect.
           const partial = t === 'cargo_delivery' ? partialDeliverySettlement(m, this.state) : null;
           if (partial) {
+            const priorDelivered = partial.tracked ? Math.max(0, Math.floor(Number(m.params.sealedDelivered) || 0)) : 0;
             const removed = partial.tracked
               ? this._drawSealedUnits(m, partial.deliverQty)
               : removeCargo(this.state, m.params.cmdtyId, partial.deliverQty);
@@ -4971,6 +4974,7 @@ export const missions = {
               this.bus.emit('cargo:delivered', {
                 commodityId: m.params.cmdtyId, qty: removed,
                 missionId: m.id, stationId: m.destStationId,
+                receiptId: this._sealedReceiptId(m.id, priorDelivered),
               });
               this.bus.emit('toast', {
                 text: m.source === 'custodyRecovery'
@@ -5095,6 +5099,7 @@ export const missions = {
       this.state.story.persistentCargo = this.state.story.persistentCargo.filter((id) => id !== CONTRACT_47A_SAMPLE_ID);
     }
     // Consume the delivered cargo through the cargo single-writer helper (keeps volume/mass caches sane).
+    const priorDelivered = tracked ? Math.max(0, Math.floor(Number(m.params.sealedDelivered) || 0)) : 0;
     const removed = tracked
       ? this._drawSealedUnits(m, need)
       : removeCargo(this.state, p.cmdtyId, need);
@@ -5102,7 +5107,7 @@ export const missions = {
       const locked = this.state.story.persistentCargo || (this.state.story.persistentCargo = []);
       if (!locked.includes(CONTRACT_47A_SAMPLE_ID)) locked.push(CONTRACT_47A_SAMPLE_ID);
     }
-    this.bus.emit('cargo:delivered', { commodityId: p.cmdtyId, qty: removed, missionId: m.id, stationId: m.destStationId });
+    this.bus.emit('cargo:delivered', { commodityId: p.cmdtyId, qty: removed, missionId: m.id, stationId: m.destStationId, receiptId: this._sealedReceiptId(m.id, priorDelivered) });
     return removed > 0;
   },
 
@@ -5114,6 +5119,15 @@ export const missions = {
     m.params.sealedRemaining = Math.floor(qty);
     m.params.sealedDelivered = Math.max(0, Math.floor(Number(m.params.sealedDelivered) || 0));
     m.params.sealAccounted = true;
+  },
+
+  // Stable per-installment freight receipt: the first sealed portion keeps the
+  // legacy mission key economy derived before explicit receipts existed; each
+  // later portion keys on the sealed progress before its removal, so a retry
+  // replays the identical ID and distinct installments never collide.
+  _sealedReceiptId(missionId, priorDelivered) {
+    const prior = Math.max(0, Math.floor(Number(priorDelivered) || 0));
+    return prior > 0 ? `mission-delivery:${missionId}:from:${prior}` : `mission-delivery:${missionId}`;
   },
 
   /** Remove up to `qty` of this contract's own sealed units. Returns the units actually removed. */
@@ -5150,6 +5164,7 @@ export const missions = {
     if (want <= 0) return { ok: false, reason: 'qty', removed: 0, remaining };
     const cap = releasableContractUnits(this.state, mission);
     if (want > cap) return { ok: false, reason: 'over_reserve', removed: 0, remaining, cap };
+    const priorDelivered = Math.max(0, Math.floor(Number(mission.params.sealedDelivered) || 0));
     const removed = this._drawSealedUnits(mission, want);
     if (removed > 0 && this.bus && typeof this.bus.emit === 'function') {
       this.bus.emit('cargo:delivered', {
@@ -5158,6 +5173,7 @@ export const missions = {
         missionId: mission.id,
         stationId: mission.destStationId,
         partial: true,
+        receiptId: this._sealedReceiptId(mission.id, priorDelivered),
       });
     }
     return {
