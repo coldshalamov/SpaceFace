@@ -584,6 +584,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
   // the life, while the pose journal (and therefore the view list) omits it.
   const farWrecks = new Set();
   const wreckClip = new THREE.Matrix4(), wreckView = new THREE.Frustum();
+  let wreckViewFrame = -1;
   const directHits = [];
   const flashingRows = new Set();
   const buckets = new Array(partCount).fill(null);
@@ -1078,7 +1079,21 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
     return body;
   }
 
-  function selectActor(actor, checked, contactOnly, sourceView = null) {
+  // Active and shelved fragments share carriers. One visible piece would
+  // submit the whole field, including nearby off-screen contacts. Multi-draw
+  // already tests individual pieces. Leave rejected leaves on their original
+  // mesh so shadow and alternate camera passes can still see them.
+  function inWreckView(row, camera) {
+    if (!row.leaf.frustumCulled || row.range.mesh?.perObjectFrustumCulled) return true;
+    if (wreckViewFrame !== frame) {
+      wreckView.setFromProjectionMatrix(wreckClip.multiplyMatrices(camera.projectionMatrix,
+        camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
+      wreckViewFrame = frame;
+    }
+    return wreckView.intersectsObject(row.leaf);
+  }
+
+  function selectActor(actor, checked, contactOnly, wreckCamera = null) {
     if (actor.motionAncestors && countMotionWriters(actor.motionAncestors) !== actor.motionWriters) {
       actor.dirty = true;
     }
@@ -1112,7 +1127,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       // all-or-nothing InstancedMesh. Leave shadow casters and multi-draw
       // (which already culls its parts) on their ordinary path.
       if ((contactOnly && row.cullBySource && row.leaf.frustumCulled) || !drawable(row, body)
-          || (sourceView && row.leaf.frustumCulled && !sourceView.intersectsObject(row.leaf))) {
+          || (wreckCamera && !inWreckView(row, wreckCamera))) {
         unseat(row);
         if (row.flash) keepHitVisible(row);
       } else if (row.index < 0) {
@@ -1169,6 +1184,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
     if (disposed) return stats;
     frame++;
     stats.instances = stats.chips = stats.drawCalls = stats.skipped = 0;
+    const camera = state?.render?.camera;
     for (const record of roots) {
       const root = state ? record.mesh : record;
       if (!root?.visible || root.parent !== scene) continue;
@@ -1189,16 +1205,12 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
         actor ||= bind(root, null, null, null, hardwareRoot(root) ? data.kind : 'pickup', null);
         root.updateWorldMatrix(true, true);
       }
-      selectActor(actor, pending, state && record.contactOnly);
+      selectActor(actor, pending, state && record.contactOnly,
+        actor.category === 'wreck' && camera?.isCamera ? camera : null);
     }
-    // A carrier has no per-instance frustum test. Retain Three's exact
-    // source bounds for these ledger-only bodies. Rejected rows keep their
-    // original mesh, including any shadow or alternate camera submission.
-    if (farWrecks.size && state?.render?.camera?.isCamera) {
-      const { camera, meshes } = state.render;
+    if (farWrecks.size && camera?.isCamera) {
+      const { meshes } = state.render;
       const ledger = state.world?.farActors?.byId;
-      wreckView.setFromProjectionMatrix(wreckClip.multiplyMatrices(camera.projectionMatrix,
-        camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
       for (const actor of farWrecks) {
         const { root, id, ledgerWreck: wreck } = actor;
         const data = root.userData;
@@ -1209,7 +1221,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
             || !data.authoredVisualRoot?.startsWith('place_aftermath_')) continue;
         if (ledger?.get(id) !== wreck || !wreck.farResident || wreck.type !== 'wreck'
             || wreck.alive === false || state.entities?.has(id)) continue;
-        selectActor(actor, false, false, wreckView);
+        selectActor(actor, false, false, camera);
       }
     }
     // The renderer supplies the current view, so a missing root is also a

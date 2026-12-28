@@ -241,8 +241,16 @@ test('ledger wrecks draw each visible cargo surface once without a journal slot'
   assert.ok(visible.length && visible.length < count, 'fixture crosses the camera edge');
   assert.equal(clipped.instances, 2 * count + visible.length);
   for (const part of first.parts) assert.equal(part.layers.mask, visible.includes(part) ? 0 : 1);
+  assert.equal(draw(records).instances, 2 * count + visible.length, 'active view keeps the same partial hull');
+  for (const part of first.parts) assert.equal(part.layers.mask, visible.includes(part) ? 0 : 1);
+  const outside = first.parts.find(part => !visible.includes(part));
+  outside.frustumCulled = false;
+  assert.equal(draw(records).instances, 3 * count, 'an uncullable source stays in the active draw');
+  outside.frustumCulled = true;
+  assert.equal(draw(records).instances, 2 * count + visible.length);
 
   first.mesh.position.x = 0;
+  assert.equal(draw(records).instances, 3 * count, 're-entering cargo recovers its original seats');
   state.entities.set(second.entity.id, { id: second.entity.id, occupantGeneration: 1 });
   assert.equal(draw().instances, 2 * count, 'promotion releases the old far body');
   assert.ok(second.parts.every(part => part.layers.mask === 1));
