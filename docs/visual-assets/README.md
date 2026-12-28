@@ -1,5 +1,7 @@
 # SpaceFace graphics — front door
 
+For the coordinated finishing pass, start with the [look and feel director’s guide](finish/README.md). It covers the three parallel assignments, inexpensive asset and motion tests, handling and destruction, and the four final flights.
+
 Rewritten 2026-09-27 by the graphics owner after the owner's review: the fleet read as "simply ok",
 inconsistent, leather-and-scraped-tin surfaces, a box stuck on Hitch's nose. The old front door
 routed every model through a stack of gates (G0–G7 records, five-cycle adversarial reviews,
