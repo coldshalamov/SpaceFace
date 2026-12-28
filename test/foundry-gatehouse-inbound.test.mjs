@@ -59,7 +59,7 @@ test('a clear line, a shared bay, an exit and a different room keep their existi
   assert.deepEqual(out, at(60, -25));
 });
 
-test('a Wasp steers around the back wall and can wind up and strike from the doorway', t => {
+function gateFight(t, kind, start, target) {
   const sim = createSimulation({ seed: 47, systems: [createTacticalAISystem(), aiPorts] });
   t.after(() => sim.dispose());
   const { state } = sim;
@@ -68,13 +68,16 @@ test('a Wasp steers around the back wall and can wind up and strike from the doo
   state.playerId = player.id;
   state.run = { kind: 'survival', arenaId: hall.arenaId, ruleset: 'swarm', phase: 'active', wave: 2 };
   ensureFoundryHall(state);
-  player.pos.x = -2318.37;
-  player.pos.z = -2194.94;
-  const wasp = sim.spawn(makeEnemySpawnSpec('wasp_swarmer', 2, at(-210, 10), { startedTick: state.tick }));
-  wasp.data.ai.hostileTeams = [0];
-  wasp.data.swarmFeel = true;
-  wasp.data.runCohort = 'survival';
-  const ai = sim.registry.get('tacticalAI');
+  Object.assign(player.pos, target);
+  const ship = sim.spawn(makeEnemySpawnSpec(kind, 2, start, { startedTick: state.tick }));
+  ship.data.ai.hostileTeams = [0];
+  ship.data.swarmFeel = true;
+  ship.data.runCohort = 'survival';
+  return { sim, player, ship, ai: sim.registry.get('tacticalAI') };
+}
+
+test('a Wasp steers around the back wall and can wind up and strike from the doorway', t => {
+  const { sim, ship: wasp, ai } = gateFight(t, 'wasp_swarmer', at(-210, 10), { x: -2318.37, z: -2194.94 });
   // Only the AI ticks. Compare its orders from two fixed poses, independent of physics.
   const phases = () => {
     const seen = new Set();
@@ -88,4 +91,61 @@ test('a Wasp steers around the back wall and can wind up and strike from the doo
   assert.ok(Math.sin(ai.brain.records.get(wasp.id).req.targetHeading) > 0.8, 'turn toward the flank');
   wasp.pos.x = door.x + 4;
   assert.deepEqual(phases().slice(-2), [PACK_PHASE.WINDUP, PACK_PHASE.STRIKE]);
+});
+
+// Round two, a Corsair opposite a parked pilot. The wave can transfer
+// it from the pack to either of the squad planner's last-stand orders.
+const parked = { x: -2315.84, z: -2126.31 };
+const outside = { x: -2257.37, z: -2316.75 };
+for (const doctrine of ['interceptor_flyby', 'brawler_commit', 'pack_pursuit']) {
+  test(`${doctrine} takes the flank before attacking a pilot behind steel`, t => {
+    const { sim, player, ship, ai } = gateFight(t, 'corsair_raider', { ...outside }, parked);
+    Object.assign(ship.data.ai, {
+      combatDoctrineId: doctrine, swarmLastStand: doctrine !== 'interceptor_flyby',
+      activity: { kind: 'attack_run', reason: 'survival_pursuit', targetId: player.id },
+    });
+    const phases = new Set();
+    const sample = () => {
+      sim.step();
+      const pack = ai.brain.records.get(ship.id);
+      const order = pack?.fire.combatDoctrine || ai.brain.lastDecisionByEntity.get(ship.id)?.combatDoctrine;
+      if (order) phases.add(order.phase);
+      return pack?.req || ai.brain.maneuver.inspect(ship.id)?.lastRequest;
+    };
+    assert.ok(blocked(ship.pos, player.pos, 0));
+    let request;
+    for (let i = 0; i < 48; i++) request = sample();
+    assert.deepEqual([...phases], [doctrine === 'pack_pursuit' ? 'press' : 'ingress']);
+    assert.ok(Math.cos(request.targetHeading) > 0.9, 'steer along the wall toward the apron');
+    Object.assign(ship.pos, at(61, 0));
+    assert.ok(!blocked(ship.pos, player.pos, 0));
+    for (let i = 0; i < 52; i++) request = sample();
+    if (doctrine === 'pack_pursuit') {
+      assert.equal(request.kind, 'orbit');
+      assert.ok(Math.cos(request.targetHeading) < -0.9);
+    } else {
+      assert.ok(phases.has('engine_flare'));
+      assert.ok(phases.has(doctrine === 'brawler_commit' ? 'commit' : 'strike'));
+    }
+  });
+}
+
+test('a gun keeps a narrow shot across the jamb even when the hull cannot fit', () => {
+  const start = { x: -2081.5, z: -2412.9 };
+  const target = { x: -2208.1, z: -2126.31 };
+  assert.ok(!blocked(start, target, 0) && blocked(start, target, 18));
+  assert.equal(foundryGateApproach(hall, start.x, start.z, target.x, target.z, {}, 18, true), false);
+});
+
+test('ducking behind the wall cannot bend an announced Corsair pass', t => {
+  const { sim, player, ship, ai } = gateFight(t, 'corsair_raider', at(61, 69), parked);
+  assert.ok(!blocked(ship.pos, player.pos, 0));
+  for (let i = 0; i < 8; i++) sim.step();
+  const row = ai.brain.records.get(ship.id);
+  assert.equal(row.phase, PACK_PHASE.WINDUP);
+  const bearing = row.fire.combatDoctrine.aimCommit.bearing;
+  player.pos.z = door.z + 79;
+  assert.ok(blocked(ship.pos, player.pos, 0));
+  for (let i = 0; i < 6; i++) sim.step();
+  assert.equal(row.fire.combatDoctrine.aimCommit?.bearing, bearing);
 });

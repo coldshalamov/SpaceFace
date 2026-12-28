@@ -391,8 +391,18 @@ export function createTacticalAISystem({
     trace: config.trace === undefined ? defaultTraceConfig() : config.trace,
     freezeResults: false,
     // FOUNDRY-HALL-1: production hulls route through a closed level's partition gaps.
-    ...(productionPortDefaults ? { maneuver: { ...(config.maneuver || {}), levelRoute, levelBox } } : {}),
+    ...(productionPortDefaults ? { maneuver: { ...(config.maneuver || {}), levelRoute, levelBox, levelApproach } } : {}),
   };
+  // A last-stand order can move the same ship from the pack to squad steering.
+  // Both planners need the door before committing a pass. Use only the contact
+  // the ship already sees, never a hidden pilot's live position.
+  const approachScratch = { x: 0, z: 0 };
+  function levelApproach(self, target, out = approachScratch) {
+    const live = ctxRef?.state;
+    if (!live || !(live.run?.wave > 1) || target.id !== live.playerId || !target.visible) return false;
+    return foundryGateApproach(activeFoundryHall(live), self.pos.x, self.pos.z,
+      target.pos.x, target.pos.z, out, self.radius, true);
+  }
   // The live run's closed level, if it has one: a pursuer whose straight line to its goal runs
   // into a partition steers for the gap that makes the shortest path (pure geometry, no RNG).
   function levelRoute(fromX, fromZ, toX, toZ, out, actor, searching) {

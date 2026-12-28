@@ -444,6 +444,9 @@ export function stepCombatDoctrine(record, {
     beginEgress(record, egressPhaseFor(record), tick, self, target, PRESSURE_BREAK_OUTCOME);
     return record;
   }
+  // Take the corner before announcing a crossing. A lane already announced
+  // stays fixed even if the pilot ducks behind steel during its windup.
+  if (record.phase === 'ingress' && runCorridorRecord(record) && frame?.levelApproach?.(self, target)) return record;
   if (doctrineId === CombatDoctrineId.INTERCEPTOR_FLYBY) {
     updateInterceptor(record, tick, self, target, distance, securityDispatched(directive, self));
   } else if (doctrineId === CombatDoctrineId.BRAWLER_COMMIT) {
@@ -478,10 +481,10 @@ export function stepCombatDoctrine(record, {
 // The runtime owns storage. A single reusable result holds the two values needed
 // for the snapshot so no per-hull wrapper, second target search or profile copy is needed.
 export class CombatDoctrineRuntime {
-  constructor({ seed = 1 } = {}) {
+  constructor({ seed = 1, levelApproach = null } = {}) {
     this.seed = (Number(seed) >>> 0) || 1;
     this.byEntity = new Map();
-    this.frame = { seed: this.seed, target: null, factionBehavior: null };
+    this.frame = { seed: this.seed, target: null, factionBehavior: null, levelApproach };
   }
 
   update(args = {}, order = null) {

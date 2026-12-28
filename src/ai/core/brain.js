@@ -596,7 +596,7 @@ export class AICoreBrain {
       ? null : { value: DEFAULT_FRIENDLY_SEPARATION_RADIUS, valueOf() { return this.value; } };
     if (this.friendlySeparationCell) maneuverConfig.friendlySeparationRadius = this.friendlySeparationCell;
     this.maneuver = new ManeuverPlanner({ seed: this.seed, trace: traceForLayer(activeTrace, TraceLayer.MANEUVER), config: maneuverConfig });
-    this.combatDoctrine = combatDoctrine || new CombatDoctrineRuntime({ seed: this.seed });
+    this.combatDoctrine = combatDoctrine || new CombatDoctrineRuntime({ seed: this.seed, levelApproach: maneuverConfig.levelApproach });
     const runtimeConfig = config.runtime && typeof config.runtime === 'object' ? config.runtime : {};
     this.memberBatchSize = normalizeOptionalPositiveInt(runtimeConfig.memberBatchSize);
     this.memberBatchTargetTicks = normalizePositiveInt(runtimeConfig.memberBatchTargetTicks, 1);

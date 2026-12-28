@@ -480,8 +480,16 @@ export class ManeuverPlanner {
     // has such a level; everywhere else this is one typeof check.
     if (typeof this.config.levelRoute === 'function' && !(choreo && choreo.coast)) {
       const goal = dartLessonPoint || (target && target.pos ? target.pos : (desired.desiredPos || intent.flightPoint || intent.formationSlot || null));
-      if (goal && Number.isFinite(goal.x) && Number.isFinite(goal.z)
-        && this.config.levelRoute(selfPose.pos.x, selfPose.pos.z, goal.x, goal.z, this.routeScratch)) {
+      // An orbit inside its range band can keep the same wall between the
+      // gun and the pilot forever. Fly the detour nose-first, then return
+      // to the authored range and lateral sign as soon as the lane opens.
+      const approach = target && !choreo && !dartLessonPoint && !intent.contactRun
+        && !intent.windup && !intent.crossingLane && !intent.attackLine && !intent.exposedRecovery
+        && (intent.kind === ManeuverKind.ORBIT || (!intent.committedRun && intent.kind === ManeuverKind.INTERCEPT))
+        && this.config.levelApproach?.(selfPose, target, this.routeScratch);
+      if (approach || (goal && Number.isFinite(goal.x) && Number.isFinite(goal.z)
+        && this.config.levelRoute(selfPose.pos.x, selfPose.pos.z, goal.x, goal.z, this.routeScratch))) {
+        if (approach) intent = { ...intent, kind: ManeuverKind.INTERCEPT, faceTarget: false, faceAngle: null };
         const scale = hullScale && hullScale.speed > 0 ? hullScale.speed : 1;
         const routeSpeed = huntClosing ? this.config.huntSpeed : this.config.interceptSpeed;
         desired = {

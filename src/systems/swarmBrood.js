@@ -51,6 +51,7 @@ import { finite, finiteXZ } from '../core/math.js';
 import { mulberry32 } from '../core/rng.js';
 import { broodPowerPass } from './powerVerbs.js';
 import { sampleFieldAcceleration } from '../core/fields/fieldKernel.js';
+import { createBroodCover, segmentCircleT } from './swarmBroodCover.js';
 import { physicsBodyNativeReady, queuePhysicsImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { PHYSICS_MATERIALS } from '../data/physicsMaterials.js';
 import { readPlayerAssistChain, readRecentImpulseProvenance } from '../combat/impulseKernel.js';
@@ -488,11 +489,7 @@ export function createBroodEngine(deps = {}) {
   // segment scratch for the beam sweep and the link-break tests — retained, never newed
   const segA = { x: 0, z: 0 };
   const segB = { x: 0, z: 0 };
-  // beam cover stones — refilled once per beam tick, grown in place, never newed per tick
-  const coverX = [];
-  const coverZ = [];
-  const coverR = [];
-  let coverCount = 0;
+  const { cacheBeamCover, beamCoverFraction, meetSteel, steelNormal } = createBroodCover(px, pz, segA, segB);
   const playerFields = [];
   const creditAccel = { fields: playerFields, ax: 0, az: 0 };
   const posScratch = { x: 0, z: 0 };
@@ -1699,6 +1696,18 @@ export function createBroodEngine(deps = {}) {
       if (phase[i] === BROOD_PHASE_DASH) {
         px[i] += vx[i] * dt;
         pz[i] += vz[i] * dt;
+        if (meetSteel(state, i, bx, bz, liveFamilyRadius[fam])) {
+          // The pilot dodged a committed lane into steel. A linker can save
+          // the hull, but cannot carry it through the wall to land a shove.
+          if (Math.hypot(vx[i], vz[i]) >= liveFamilySpeed[fam] * BROOD_TERRAIN_SLAM_FACTOR) {
+            kill(i, 'terrain', px[i], pz[i], creditUntil[i] > simTime);
+          }
+          if (!alive[i]) continue;
+          vx[i] = vz[i] = 0;
+          phase[i] = BROOD_PHASE_RECOVER;
+          timer[i] = def.dashRecoverS || BROOD_CHARGER_RECOVER_S;
+          continue;
+        }
         stepChargerDash(i, fam, state);
       } else if (def && def.rooted) {
         // The Machine's planted bodies: pinned to the root point the whole life — no
@@ -2122,7 +2131,7 @@ export function createBroodEngine(deps = {}) {
     sweepWhipLine(state);
     stepLobs(state, dt);
     stepPools(state, dt);
-    stepBeams(simTime);
+    stepBeams(state, simTime);
     stepTendril(state, dt, simTime);
     flushKills(state);
     publish();
@@ -2759,7 +2768,7 @@ export function createBroodEngine(deps = {}) {
    * credited only when the player's hand was already on the body (the beam is the
    * room's weapon the player can aim).
    */
-  function stepBeams(simTime) {
+  function stepBeams(state, simTime) {
     if (beamCount <= 0) return;
     let coverReady = false;
     for (let b = 0; b < BEAM_MAX; b++) {
@@ -2770,7 +2779,7 @@ export function createBroodEngine(deps = {}) {
         beamCount -= 1;
         continue;
       }
-      if (!coverReady) { cacheBeamCover(); coverReady = true; }
+      if (!coverReady) { cacheBeamCover(state); coverReady = true; }
       beamT[b] += DT;
       const t = Math.min(1, beamT[b] / beamTotal[b]);
       const a = beamA0[b] + (beamA1[b] - beamA0[b]) * t;
@@ -2778,7 +2787,7 @@ export function createBroodEngine(deps = {}) {
       segA.z = beamZ[b];
       segB.x = beamX[b] + Math.cos(a) * beamRange[b];
       segB.z = beamZ[b] + Math.sin(a) * beamRange[b];
-      const cover = beamCoverFraction(beamWidth[b]);
+      const cover = beamCoverFraction(state, beamWidth[b]);
       beamReach[b] = beamRange[b] * cover;
       segB.x = segA.x + (segB.x - segA.x) * cover;
       segB.z = segA.z + (segB.z - segA.z) * cover;
@@ -2810,38 +2819,6 @@ export function createBroodEngine(deps = {}) {
     }
   }
 
-  // Cover is a live native solid, not the flock's padded collision disc. Inspect the
-  // asteroid index directly: the 64-entry movement cache must not make later stones
-  // transparent. Gathered once per tick into retained columns every live sweep shares.
-  // No damage, custody or movement is written here.
-  function cacheBeamCover() {
-    const state = getState();
-    const stones = indexedTypeScan(state, 'asteroids');
-    coverCount = 0;
-    for (let r = 0; r < stones.length; r++) {
-      const stone = stones[r];
-      if (stone?.type !== 'asteroid' || stone.alive === false || stone.collides === false
-        || stone.physicsBody === false || state.entities?.get?.(stone.id) !== stone
-        || !physicsBodyNativeReady(stone)
-        || !Number.isFinite(stone.pos?.x) || !Number.isFinite(stone.pos?.z)) continue;
-      const body = resolvePhysicsBodySpec(stone);
-      if (!body || body.material === 'sensor' || body.material === 'massline_sensor'
-        || PHYSICS_MATERIALS[body.material]?.ghost
-        || !(Number.isFinite(body.radius) && body.radius > 0)) continue;
-      coverX[coverCount] = stone.pos.x; coverZ[coverCount] = stone.pos.z; coverR[coverCount] = body.radius;
-      coverCount++;
-    }
-  }
-
-  function beamCoverFraction(width) {
-    let nearest = 1;
-    for (let r = 0; r < coverCount; r++) {
-      const contact = segmentCircleT(segA, segB, coverX[r], coverZ[r], coverR[r] + width);
-      if (contact != null && contact < nearest) nearest = contact;
-    }
-    return nearest;
-  }
-
   /**
    * The sawblade: ballistic, powered, lawful. No steering — it holds its authored cruise,
    * reflects off rock faces and the room's edge, cuts pack bodies it crosses fast by the
@@ -2849,6 +2826,7 @@ export function createBroodEngine(deps = {}) {
    * window. The player who learns its lanes feeds it the room; the room feeds it back.
    */
   function stepSawblade(i, def, dt, simTime, state) {
+    const bx = px[i], bz = pz[i];
     const cruise = def.bounceSpeed > 0 ? def.bounceSpeed : liveFamilySpeed[family[i]];
     let sp = Math.hypot(vx[i], vz[i]);
     if (sp < cruise) {
@@ -2861,6 +2839,13 @@ export function createBroodEngine(deps = {}) {
     }
     px[i] += vx[i] * dt;
     pz[i] += vz[i] * dt;
+    if (meetSteel(state, i, bx, bz, liveFamilyRadius[family[i]])) {
+      const into = vx[i] * steelNormal.x + vz[i] * steelNormal.z;
+      if (into < 0) {
+        vx[i] -= 2 * into * steelNormal.x;
+        vz[i] -= 2 * into * steelNormal.z;
+      }
+    }
     sp = Math.hypot(vx[i], vz[i]);
     if (sp > 4) heading[i] = Math.atan2(vz[i], vx[i]);
     // The room's edge is its racket: past the authored bound it turns back for the meat.
@@ -4717,23 +4702,6 @@ export function createBroodEngine(deps = {}) {
 }
 
 const NO_STRIKE = Object.freeze({ hits: 0, killed: 0 });
-
-function segmentCircleT(from, to, x, z, radius, targetY = 0) {
-  const dx = to.x - from.x, dz = to.z - from.z;
-  const fromY = from.y || 0, dy = (to.y || 0) - fromY;
-  const my = fromY - targetY;
-  const lengthSq = dx * dx + dz * dz + dy * dy;
-  const mx = from.x - x, mz = from.z - z;
-  const radiusSq = Math.max(0, radius) ** 2;
-  const c = mx * mx + mz * mz + my * my - radiusSq;
-  if (c <= 0) return 0;
-  if (lengthSq <= 1e-10) return null;
-  const b = mx * dx + mz * dz + my * dy;
-  const discriminant = b * b - lengthSq * c;
-  if (discriminant < 0) return null;
-  const t = (-b - Math.sqrt(discriminant)) / lengthSq;
-  return t >= 0 && t <= 1 ? t : null;
-}
 
 function directCandidateBefore(t, kind, life, otherT, otherKind, otherLife) {
   return t < otherT || (t === otherT && (kind < otherKind || (kind === otherKind && life < otherLife)));

@@ -798,7 +798,7 @@ function routeRoom(lx) {
 // A pilot can fly into the spent spawn bay. Approach its only opening around the
 // nearer side of the shed. This is steering only: a detour must never count as
 // grounds for the wave director to relocate a straggler.
-export function foundryGateApproach(hall, fromX, fromZ, toX, toZ, out, radius = 10) {
+export function foundryGateApproach(hall, fromX, fromZ, toX, toZ, out, radius = 10, forShot = false) {
   const door = hall?.gateDoor;
   if (!door || !foundryGatehouseBay(hall, toX, toZ)
       || foundryGatehouseBay(hall, fromX, fromZ)
@@ -808,6 +808,14 @@ export function foundryGateApproach(hall, fromX, fromZ, toX, toZ, out, radius = 
   // Door coordinates: positive x is out on the apron, negative x inside the shed.
   const x = (fromX - door.pos.x) * door.normal.x;
   const z = fromZ - door.pos.z;
+  // A skirmisher only needs its shot to clear the jamb. Keep its existing
+  // angle on a narrow opening even when the whole hull could not follow.
+  if (forShot && x >= -g.wall) {
+    const tx = (toX - door.pos.x) * door.normal.x;
+    const slope = (toZ - fromZ) / (x - tx);
+    if (Math.abs(z + slope * Math.max(0, x)) < door.halfWidth
+        && Math.abs(z + slope * (x + g.wall)) < door.halfWidth) return false;
+  }
   const side = z < 0 ? -1 : 1;
   const pad = Math.max(8, radius + 3);
   const throat = door.halfWidth - pad;
