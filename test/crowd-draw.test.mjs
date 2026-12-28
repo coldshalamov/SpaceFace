@@ -601,7 +601,9 @@ test('digging drones retain native poses until color and shadow staging both fin
     assert.ok(options.isActive());
     assert.equal(mesh.count, 1);
     assert.equal(mesh.visible, false);
-    if (!cancelled && !mesh.userData.sfPoolCastAuthored) {
+    // The one-piece drive gear is the only colour-only range. Interrupt
+    // one of the two casters so the gear can still lead the staged reveal.
+    if (!cancelled && mesh.userData.sfPoolCastAuthored) {
       cancelled = mesh;
       return; // transition during admission, no successful touch receipt
     }
@@ -623,16 +625,23 @@ test('digging drones retain native poses until color and shadow staging both fin
   const first = draw();
   assert.equal(admitted.length, 0, 'no admission waits inside a world pass');
   await new Promise(resolve => setImmediate(resolve));
-  assert.ok(shadows.length && admitted.length > shadows.length);
+  assert.ok(admitted.some(mesh => shadows.includes(mesh)), 'an admitted caster is waiting for depth');
+  assert.ok(admitted.some(mesh => !shadows.includes(mesh)), 'one colour-only range is ready');
   const staged = draw();
   assert.deepEqual(staged.parts, first.parts);
-  for (const mesh of shadows) mesh.castShadow = true;
+  for (const mesh of shadows) if (mesh !== cancelled) mesh.castShadow = true;
   assert.equal(cancelled.parent, null);
   const partial = draw();
   assert.ok(partial.calls < staged.calls && staged.calls < first.calls);
   assert.deepEqual(partial.parts, first.parts);
   for (let i = 0; i < 60; i++) draw();
   await new Promise(resolve => setImmediate(resolve));
+  const retry = admitted.find(mesh => shadows.includes(mesh) && !mesh.castShadow);
+  assert.ok(retry && retry !== cancelled, 'the cancelled caster has a fresh depth request');
+  const pendingDepth = draw();
+  assert.equal(pendingDepth.calls, partial.calls, 'the replacement also waits for its own shadow');
+  assert.deepEqual(pendingDepth.parts, first.parts);
+  retry.castShadow = true;
   const ready = draw();
   assert.ok(ready.calls < partial.calls, 'renewed demand retries the interrupted range');
   assert.deepEqual(ready.parts, first.parts);

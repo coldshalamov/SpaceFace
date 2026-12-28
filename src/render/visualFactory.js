@@ -5400,6 +5400,8 @@ function attachPackagedBody(root, relativeFile, entity, readyBodies = null) {
   return root;
 }
 
+import { payloadHardware } from './payloadHardware.js';
+
 // Excavation robot (site Robot Factory body): a squat four-legged digger with an amber
 // gear ring — deliberately not the player's packaged mining drone. No GLB exists for it,
 // so the procedural body owns the silhouette (partsLibrary census returns null for its
@@ -5412,45 +5414,27 @@ function buildExcavationRobotVisual(e) {
   const g = new THREE.Group();
   const hull = hullMaterial(pal);
   const amber = emissiveMaterial(0xffa64d, 2.2);
-  const body = new THREE.Mesh(getGeometry('robotdig:body', () => new THREE.BoxGeometry(1.35, 0.55, 0.95)), hull);
+  const body = new THREE.Mesh(getGeometry('robotdig:body', payloadHardware.chassis), hull);
+  body.name = 'ExcavatorCabAndChassis';
   body.castShadow = true;
   g.add(body);
-  const cab = new THREE.Mesh(getGeometry('robotdig:cab', () => new THREE.BoxGeometry(0.6, 0.32, 0.6)), hull);
-  cab.position.set(-0.15, 0.42, 0);
-  cab.castShadow = true;
-  g.add(cab);
-  // Four track feet on struts — a walker, not a flyer silhouette.
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    const foot = new THREE.Mesh(getGeometry('robotdig:foot', () => new THREE.BoxGeometry(0.55, 0.2, 0.34)), hull);
-    foot.position.set(sx * 0.55, -0.42, sz * 0.52);
-    foot.castShadow = true;
-    g.add(foot);
-    const strut = new THREE.Mesh(getGeometry('robotdig:strut', () => new THREE.CylinderGeometry(0.07, 0.07, 0.55, 6)), hull);
-    strut.position.set(sx * 0.5, -0.2, sz * 0.45);
-    strut.rotation.x = sz * 0.5;
-    g.add(strut);
-  }
-  // Amber gear ring on the back, turning while it digs.
-  const ringGroup = new THREE.Group();
+  const undercarriage = new THREE.Mesh(getGeometry('robotdig:feet', payloadHardware.runningGear), enamelledHardware());
+  undercarriage.name = 'ExcavatorTracksAndJoints';
+  undercarriage.castShadow = true;
+  g.add(undercarriage);
+  // Machine the eight teeth into the same rotating annulus.
+  const ringGroup = new THREE.Mesh(getGeometry('robotdig:ring', payloadHardware.pinion), hotSurface(0xffa64d, 1.12));
+  ringGroup.name = 'ExcavatorDriveGear';
   ringGroup.position.set(0.25, 0.36, 0);
-  const ring = new THREE.Mesh(getGeometry('robotdig:ring', () => new THREE.TorusGeometry(0.34, 0.07, 8, 20).rotateX(Math.PI / 2)), amber);
-  ringGroup.add(ring);
-  for (let i = 0; i < 8; i++) {
-    const tooth = new THREE.Mesh(getGeometry('robotdig:tooth', () => new THREE.BoxGeometry(0.1, 0.09, 0.14)), amber);
-    const a = (i / 8) * Math.PI * 2;
-    tooth.position.set(Math.cos(a) * 0.42, 0, Math.sin(a) * 0.42);
-    tooth.rotation.y = -a;
-    ringGroup.add(tooth);
-  }
   g.add(ringGroup);
   // Telescoping dig arm at the front (+X local). Hidden until data.digging.
   const arm = new THREE.Group();
   arm.position.set(0.68, -0.05, 0);
   const segment = new THREE.Mesh(
-    getGeometry('robotdig:arm', () => new THREE.CylinderGeometry(0.07, 0.09, 1, 8).rotateZ(-Math.PI / 2).translate(0.5, 0, 0)), hull);
+    getGeometry('robotdig:arm', payloadHardware.tool), enamelledHardware());
   segment.castShadow = true;
   arm.add(segment);
-  const tip = new THREE.Mesh(getGeometry('robotdig:tip', () => new THREE.SphereGeometry(0.13, 8, 6)), amber);
+  const tip = new THREE.Mesh(getGeometry('robotdig:tip', payloadHardware.cutter), amber);
   arm.add(tip);
   const chipCount = 6;
   const chipPos = new Float32Array(chipCount * 3);
@@ -6461,18 +6445,20 @@ function bindMasslineSnareAnchor(g, e) {
 function buildCircuitNode(e) {
   const g = new THREE.Group();
   const R = Math.max(4, (e && e.radius) || 8);
-  const flesh = cloneMaterialPreservingShaderHooks(emissiveMaterial('#d2642a', 0.9));
-  const rootMat = cloneMaterialPreservingShaderHooks(emissiveMaterial('#6a3418', 0.4));
-  const bulb = new THREE.Mesh(
-    getGeometry('circuit-node:bulb', () => new THREE.SphereGeometry(0.62, 18, 14)),
-    flesh,
-  );
+  const flesh = cloneMaterialPreservingShaderHooks(hotSurface('#d2642a', .33));
+  const rootMat = cloneMaterialPreservingShaderHooks(hotSurface('#6a3418', .15));
+  for (const material of [flesh, rootMat]) {
+    material.vertexColors = true;
+    material.color.setHex(0xffffff);
+    material.roughness = material === flesh ? .34 : .59;
+  }
+  const bulb = new THREE.Mesh(getGeometry('circuit-node:bulb', payloadHardware.bulb), flesh);
   bulb.name = 'circuit-node';
   bulb.scale.set(R * 1.15, R * 0.82, R * 1.15);
   bulb.position.y = R * 0.55;
   g.add(bulb);
   const stalk = new THREE.Mesh(
-    getGeometry('circuit-node:root', () => new THREE.CylinderGeometry(0.22, 0.46, 1, 8)),
+    getGeometry('circuit-node:root', payloadHardware.roots),
     rootMat,
   );
   stalk.scale.set(R, R * 0.7, R);
@@ -6654,39 +6640,7 @@ function volatileBottleMaterial(berth = false) {
 }
 
 function volatileContainmentGeometry(lamp) {
-  const base = getGeometry('payload:volatile:containment-base', () => {
-    // The three straps seat against the unchanged .68/.78-radius shell; the flanges
-    // and valve remain within the entity's unit-radius collision envelope.
-    const parts = [
-      new THREE.TorusGeometry(0.902, 0.035, 4, 20),
-      new THREE.TorusGeometry(0.902, 0.035, 4, 20).rotateY(Math.PI / 2),
-      new THREE.TorusGeometry(0.902, 0.035, 4, 20).rotateX(Math.PI / 2),
-    ];
-    for (const sign of [-1, 1]) {
-      parts.push(new THREE.CylinderGeometry(0.17, 0.17, 0.12, 8)
-        .rotateZ(Math.PI / 2).translate(sign * 0.87, 0, 0));
-    }
-    const valveStart = parts.length;
-    parts.push(
-      new THREE.CylinderGeometry(0.075, 0.075, 0.10, 6).rotateZ(Math.PI / 2).translate(0.93, 0, 0),
-      new THREE.BoxGeometry(0.04, 0.24, 0.07).translate(0.96, 0, 0),
-    );
-    const warningRanges = [];
-    let offset = 0;
-    for (let i = 0; i < parts.length; i++) {
-      const count = parts[i].attributes.position.count;
-      const color = new THREE.Color(i < valveStart ? 0x73818b : 0x16232c);
-      const colors = new Float32Array(count * 3);
-      for (let j = 0; j < colors.length; j += 3) color.toArray(colors, j);
-      parts[i].setAttribute('color', new THREE.BufferAttribute(colors, 3));
-      if (i === 2 || i === parts.length - 1) warningRanges.push([offset, offset + count]);
-      offset += count;
-    }
-    const merged = mergeCompatibleGeometries(parts);
-    for (const part of parts) part.dispose();
-    merged.userData.warningRanges = warningRanges;
-    return merged;
-  });
+  const base = getGeometry('payload:volatile:containment-base', payloadHardware.containment);
   return getGeometry(`payload:volatile:containment:${lamp}`, () => {
     const geometry = new THREE.BufferGeometry();
     geometry.setIndex(base.index);
@@ -6707,7 +6661,7 @@ function buildVolatilePod(e) {
   const g = new THREE.Group();
   const lamp = volatileLampColor(e);
   const bottle = new THREE.Mesh(
-    getGeometry('payload:volatile:pressure-shell', () => new THREE.SphereGeometry(0.68 / 0.78, 20, 12)),
+    getGeometry('payload:volatile:pressure-shell', () => new THREE.SphereGeometry(0.68 / 0.78, 16, 10)),
     volatileBottleMaterial(),
   );
   bottle.name = 'VolatilePod_Bottle';
@@ -6948,13 +6902,13 @@ function buildSurvivorPod(e) {
   const R = Math.max(1, (e && e.radius) || 5);
   const g = new THREE.Group();
   const shell = getMaterial('survivorpod:shell', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0x9aa4ac, roughness: 0.52, metalness: 0.38, flatShading: true,
+    color: 0xffffff, roughness: 0.52, metalness: 0.38, vertexColors: true,
   }), SHARED_MATERIAL_ROLE.HULL));
   const collar = getMaterial('survivorpod:collar', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0x2e3438, roughness: 0.85, metalness: 0.2,
+    color: 0xffffff, vertexColors: true, roughness: 0.85, metalness: 0.2,
   }), SHARED_MATERIAL_ROLE.HULL));
   const retro = getMaterial('survivorpod:retro', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0x46515a, roughness: 0.6, metalness: 0.55,
+    color: 0xffffff, vertexColors: true, roughness: 0.6, metalness: 0.55,
   }), SHARED_MATERIAL_ROLE.HULL));
   const viewport = getMaterial('survivorpod:viewport', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
     color: 0x1d2b30, emissive: new THREE.Color(MAYDAY_LAMP_CORE_COLOR), emissiveIntensity: 0.9,
@@ -6971,33 +6925,34 @@ function buildSurvivorPod(e) {
     return m;
   };
   // Blunt capsule along X — barrel, rounded nose, and the tail the retro block bolts to.
-  add('survivorpod:barrel', () => new THREE.CylinderGeometry(0.34, 0.36, 0.92, 10).rotateZ(Math.PI / 2),
+  add('survivorpod:barrel', payloadHardware.lifeboat,
     shell, 'SurvivorPodBarrel', [0, 0, 0]);
-  add('survivorpod:nose', () => new THREE.SphereGeometry(0.34, 10, 8),
+  add('survivorpod:nose', payloadHardware.rescueNose,
     shell, 'SurvivorPodNose', [0.46, 0, 0]);
   // The viewport: a ringed eye on the nose with a warm burn behind it — the lamp's steady
     // read between strobe groups (maydayViewportBurn paints the cloned lamp, this glass is the
     // always-lit promise that someone is alive in here).
-  add('survivorpod:viewportring', () => new THREE.TorusGeometry(0.16, 0.035, 6, 14).rotateY(Math.PI / 2),
+  add('survivorpod:viewportring', payloadHardware.bezel,
     collar, 'SurvivorPodViewportRing', [0.62, 0, 0]);
-  add('survivorpod:viewportglass', () => new THREE.SphereGeometry(0.13, 8, 6),
+  add('survivorpod:viewportglass', payloadHardware.glass,
     viewport, 'SurvivorPodViewportGlass', [0.6, 0, 0]);
   // Foam crash collar around the mid — a thrown lifeboat, not a machined cargo drum.
-  add('survivorpod:crashcollar', () => new THREE.TorusGeometry(0.4, 0.075, 6, 14).rotateY(Math.PI / 2),
+  add('survivorpod:crashcollar', payloadHardware.rescueCollar,
     collar, 'SurvivorPodCrashCollar', [0, 0, 0]);
   // Retro block on the tail: the burn that flung it clear, dead since.
-  add('survivorpod:retroblock', () => new THREE.BoxGeometry(0.22, 0.42, 0.42),
+  add('survivorpod:retroblock', payloadHardware.retroBlock,
     retro, 'SurvivorPodRetroBlock', [-0.52, 0, 0]);
   // Distress lamp mast on top: warning red (the luminaire family's warning color), per-pod
   // cloned so the two-short-one-long group phases per pod.
-  add('survivorpod:mast', () => new THREE.CylinderGeometry(0.025, 0.035, 0.3, 6),
+  add('survivorpod:mast', payloadHardware.mast,
     retro, 'SurvivorPodLampMast', [-0.1, 0.49, 0]);
   const lampMat = cloneMaterialPreservingShaderHooks(getMaterial('survivorpod:lamp', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
     color: 0x2a0f0c, emissive: new THREE.Color(MAYDAY_LAMP_COLOR), emissiveIntensity: 1.2,
     roughness: 0.4, metalness: 0.1,
   }), SHARED_MATERIAL_ROLE.HULL)));
-  add('survivorpod:lamp', () => new THREE.SphereGeometry(0.09, 8, 6),
+  add('survivorpod:lamp', payloadHardware.light,
     lampMat, 'SurvivorPodDistressLamp', [-0.1, 0.66, 0]);
+  consolidateStaticGroupDrawCalls(body);
   body.scale.setScalar(R);
   g.add(body);
   const causal = (e && e.data && e.data.survivorPodCausal) || null;
@@ -7054,20 +7009,20 @@ function buildPayload(e) {
   const bandKey = presentation ? `payload:band:${presentation.id}` : 'payload:band';
   const shell = getMaterial(shellKey, () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
     color: presentation ? new THREE.Color(presentation.color).multiplyScalar(0.45) : 0x46515a,
-    roughness: 0.64, metalness: 0.58,
+    vertexColors: true, roughness: 0.54, metalness: 0.58,
   }), SHARED_MATERIAL_ROLE.HULL));
   const band = getMaterial(bandKey, () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
     color: presentation ? presentation.color : 0xd7862c,
-    roughness: 0.5, metalness: 0.34,
+    vertexColors: true, roughness: 0.5, metalness: 0.34,
   }), SHARED_MATERIAL_ROLE.HULL));
   const body = new THREE.Mesh(
-    getGeometry('payload:body', () => new THREE.CylinderGeometry(0.42, 0.48, 1.25, 10).rotateZ(Math.PI / 2)),
+    getGeometry('payload:body', payloadHardware.canister),
     shell,
   );
   g.add(body);
   for (const x of [-0.48, 0.48]) {
     const collar = new THREE.Mesh(
-      getGeometry('payload:collar', () => new THREE.TorusGeometry(0.48, 0.055, 6, 12).rotateY(Math.PI / 2)),
+      getGeometry('payload:collar', payloadHardware.band),
       band,
     );
     collar.position.x = x;
@@ -7085,7 +7040,7 @@ function buildPayload(e) {
   placard.position.set(0, 0.43, 0);
   g.add(placard);
   const transponder = new THREE.Mesh(
-    getGeometry('payload:transponder', () => new THREE.OctahedronGeometry(0.14, 0)),
+    getGeometry('payload:transponder', payloadHardware.transponder),
     getMaterial('payload:transponder', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
       color: 0xffd27a, emissive: 0xff9b1f, emissiveIntensity: 1.6, roughness: 0.34, metalness: 0.16,
     }), SHARED_MATERIAL_ROLE.HULL)),

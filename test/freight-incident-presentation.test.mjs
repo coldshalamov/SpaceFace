@@ -68,11 +68,21 @@ test('freight-custody pickups use the sealed canister presentation while remaini
 });
 
 test('ordinary pickups are their category\'s authored solid: one glowing mesh, no freight/chip language', () => {
-  const root = createVisualFactory().build({
-    id: 'ordinary:cargo-pickup',
+  const factory = createVisualFactory();
+  const cargo = factory.build({
+    id: 'ordinary:cargo-canister',
+    type: 'pickup', radius: 2.2,
+    data: { kind: 'cargo', commodityId: 'cmdty_refined_metals' },
+  });
+  assert.equal(cargo.userData.visualLanguage, 'sealed-cargo-canister');
+  assert.ok(cargo.getObjectByName('CargoAmberPlacard'));
+  assert.equal(cargo.userData.custodyBeacon, undefined);
+
+  const root = factory.build({
+    id: 'ordinary:loose-metal',
     type: 'pickup',
     radius: 2.2,
-    data: { kind: 'cargo', commodityId: 'cmdty_refined_metals' },
+    data: { commodityId: 'cmdty_refined_metals' },
   });
   const ordinaryMeshes = meshes(root);
 
@@ -80,7 +90,7 @@ test('ordinary pickups are their category\'s authored solid: one glowing mesh, n
   assert.equal(root.userData.visualLanguage, undefined);
   assert.equal(root.userData.pickupShape, 'refined', 'refined metals read as the ingot stack (GFX-16 pickup kit)');
   assert.equal(root.userData.gem?.geometry?.type, 'BufferGeometry');
-  // fb541110ece added the collectible beacon ring (pickup:halo torus) so takeable cargo
-  // answers light — the authored solid is now body + halo.
-  assert.deepEqual(ordinaryMeshes.map((mesh) => mesh.geometry?.type), ['BufferGeometry', 'TorusGeometry']);
+  assert.equal(root.userData.pickupHalo, null);
+  assert.equal(ordinaryMeshes.length, 1);
+  assert.ok(root.userData.gem.material.emissiveIntensity > 0);
 });
