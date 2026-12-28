@@ -116,6 +116,37 @@ function buildForgeGeometry(T) {
   return geo;
 }
 
+// A detached nozzle aims its local +Z at the target. Use Object3D.lookAt's
+// rotation directly, without updating a scratch scene node or its Euler.
+export class NozzlePose {
+  constructor(T) {
+    this.position = new T.Vector3();
+    this.scale = new T.Vector3();
+    this.up = T.Object3D.DEFAULT_UP.clone();
+    this.rotation = new T.Quaternion();
+    this.matrix = new T.Matrix4();
+  }
+
+  aimAt(target) {
+    this.rotation.setFromRotationMatrix(this.matrix.lookAt(target, this.position, this.up));
+    return this.matrix.compose(this.position, this.rotation, this.scale);
+  }
+}
+
+// Straight flight moves the anchor while the bells keep their local poses.
+// Compare at buffer precision. Publish the small buffer as one unit if any
+// row changed, so a skipped draw or a temporarily hidden row stays current.
+export function writeNozzlePose(mesh, index, matrix) {
+  const data = mesh.instanceMatrix.array;
+  const offset = index * 16;
+  for (let i = 0; i < 16; i++) {
+    if (Object.is(data[offset + i], Math.fround(matrix.elements[i]))) continue;
+    mesh.setMatrixAt(index, matrix);
+    return true;
+  }
+  return false;
+}
+
 /**
  * The steady forges of one drive: one per nozzle, all drawn as instances of ONE submission. Each
  * forge sits at its nozzle and points along the direction the live plume leaves. The collar reads
@@ -161,7 +192,7 @@ export class DriveForge {
     this.mesh.visible = false;
     this.mesh.count = 0;
     this._aim = new T.Vector3();
-    this._pose = new T.Object3D();
+    this._pose = new NozzlePose(T);
     this._shown = new Uint8Array(this.count);
     // Per-forge nozzle pose (world-in-parent). The draw sits at the first shown nozzle so the
     // transparent sort sees the collar where it is; instances are stored relative to it.
@@ -201,12 +232,13 @@ export class DriveForge {
       this.mesh.position.set(ax, ay, az);
       this.mesh.updateMatrixWorld();
     }
+    let changed = false;
     for (let i = 0; i < n; i++) {
       const rel = this._relative.copy(this._poses[i]);
       rel.elements[12] -= ax; rel.elements[13] -= ay; rel.elements[14] -= az;
-      this.mesh.setMatrixAt(i, rel);
+      if (writeNozzlePose(this.mesh, i, rel)) changed = true;
     }
-    this.mesh.instanceMatrix.needsUpdate = true;
+    if (changed) this.mesh.instanceMatrix.needsUpdate = true;
   }
 
   /**
@@ -260,13 +292,11 @@ export class DriveForge {
       nozzle.y + aimY / aimLen,
       nozzle.z + aimZ / aimLen,
     );
-    pose.lookAt(this._aim);
     // Local XY spans the lips. Keep axial length and the mounted aim intact.
     const scale = nozzle.seatScale || 1;
     if (shown) pose.scale.set(scale, scale, 1);
     else pose.scale.setScalar(0);
-    pose.updateMatrix();
-    this._poses[slot].copy(pose.matrix);
+    this._poses[slot].copy(pose.aimAt(this._aim));
     this._shown[slot] = shown ? 1 : 0;
   }
 

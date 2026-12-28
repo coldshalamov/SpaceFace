@@ -20,7 +20,7 @@ import { getEngineProfileBase } from '../../vfxProfiles.js';
 import { createPathSampler } from './pathSampler.js';
 import { PlasmaRibbonPlume, STATION_COUNT } from '../ribbon/plasmaRibbons.js';
 import { ContrailTrail, resolveContrailSpin } from '../ribbon/contrailTrail.js';
-import { DriveForge } from '../ribbon/driveForge.js';
+import { DriveForge, NozzlePose, writeNozzlePose } from '../ribbon/driveForge.js';
 import { createExhaustLag } from '../ribbon/exhaustLag.js';
 import {
   EMIT_FLOOR,
@@ -231,7 +231,7 @@ export class PlasmaStreamSystem {
     // Every bell's throat lamp is one instance of one draw.
     this._throat = null;
     this._pilotOnly = false;
-    this._throatPose = new this.THREE.Object3D();
+    this._throatPose = new NozzlePose(this.THREE);
     this._throatAim = new this.THREE.Vector3();
     this._time = 0;
     this._disposed = false;
@@ -981,15 +981,15 @@ export class PlasmaStreamSystem {
       // instance is its bell relative to that.
       throat.position.set(nx, ny, nz);
       const fallbackRadius = this.recipe.throat?.radiusWU ?? this._ribbonBase.throatRadius;
+      let changed = false;
       for (let ti = 0; ti < throatCount; ti++) {
         const bell = this._trailNozzles[ti];
         tPose.scale.setScalar(bell.bellRadiusWU || fallbackRadius);
         tPose.position.set(bell.x - nx, bell.y - ny, bell.z - nz);
-        tPose.lookAt(this._throatAim.set(bell.aftX, bell.aftY, bell.aftZ).add(tPose.position));
-        tPose.updateMatrix();
-        throat.setMatrixAt(ti, tPose.matrix);
+        this._throatAim.set(bell.aftX, bell.aftY, bell.aftZ).add(tPose.position);
+        if (writeNozzlePose(throat, ti, tPose.aimAt(this._throatAim))) changed = true;
       }
-      throat.instanceMatrix.needsUpdate = true;
+      if (changed) throat.instanceMatrix.needsUpdate = true;
     }
     throat.count = throatCount;
     throat.visible = throatCount > 0;

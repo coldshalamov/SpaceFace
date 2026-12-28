@@ -74,6 +74,40 @@ test('opening warmup leaves no floating exhaust collar beside the parked bell', 
   assert.equal(stream._forge.mesh.position.x, 0);
 });
 
+test('translating a fitted drive moves its anchors without uploading unchanged local bell poses', t => {
+  const stream = new PlasmaStreamSystem(THREE);
+  const parent = new THREE.Group();
+  stream.attach(parent);
+  t.after(() => stream.dispose());
+  const owner = { id: 1, radius: 14 };
+  const ports = [-2, 2].map(z => ({ x: 0, y: 0, z, ax: 1, az: 0 }));
+  for (let i = 0; i < 8; i++) stream.update(1 / 60, ports, THRUST, null, owner);
+  const bells = [stream._throat, stream._forge.mesh];
+  const versions = () => bells.map(m => m.instanceMatrix.version);
+  const initial = versions();
+  parent.position.set(20, 3, 0);
+  parent.rotation.y = Math.PI / 2;
+  for (const port of ports) port.x += 4;
+  stream.update(1 / 60, ports, { ...THRUST, boost: 1 }, null, owner);
+  parent.updateMatrixWorld(true);
+  assert.deepEqual(versions(), initial);
+  for (const mesh of bells) {
+    assert.equal(mesh.count, 2);
+    const position = new THREE.Vector3().setFromMatrixPosition(mesh.matrixWorld);
+    assert.ok(position.distanceTo(new THREE.Vector3(18, 3, -4)) < 1e-6);
+  }
+  stream.update(1 / 60, ports.slice(0, 1), THRUST, null, owner);
+  assert.deepEqual(versions(), initial, 'hiding the second bell needs no pose change');
+  ports[1].az = 0.5;
+  ports[1].z += 1;
+  stream.update(1 / 60, ports, THRUST, null, owner);
+  for (const [i, mesh] of bells.entries()) {
+    assert.equal(mesh.count, 2);
+    assert.equal(mesh.instanceMatrix.version, initial[i] + 1);
+    assert.equal(mesh.instanceMatrix.array[16 + 14], 5, 'the returning bell uses its new local seat');
+  }
+});
+
 test('a slow wall slide retracts the burn without drawing a new sideways rod', t => {
   const stream = new PlasmaStreamSystem(THREE);
   stream.attach(new THREE.Scene());
