@@ -13,6 +13,7 @@ import { economy } from '../src/systems/economy.js';
 import { claims } from '../src/systems/claims.js';
 import { createGamepad } from '../src/systems/gamepad.js';
 import { factions } from '../src/systems/factions.js';
+import { recoveryEncounter } from '../src/systems/recoveryEncounter.js';
 
 function boot() {
   const bus = createBus();
@@ -99,6 +100,31 @@ test('factions: a single standing award stays single across re-init, destroy and
     assert.equal(listenerCount(bus, 'faction:repDelta'), 1, 'a second destroy is a no-op for other subscribers');
   } finally {
     factions.destroy();
+  }
+});
+
+test('recoveryEncounter: re-init drains the prior generation before rebinding (L2)', () => {
+  const first = boot();
+  const second = boot();
+  try {
+    recoveryEncounter.init(first.ctx);
+    recoveryEncounter.init(first.ctx);
+    recoveryEncounter.init(first.ctx);
+    assert.equal(listenerCount(first.bus, 'signal:investigated'), 1, 'one investigation binding after three inits');
+    assert.equal(listenerCount(first.bus, 'recovery:choose'), 1, 'one choice binding after three inits');
+    recoveryEncounter.init(second.ctx);
+    assert.equal(listenerCount(first.bus, 'signal:investigated'), 0, 'the old bus carries no recovery handlers after the switch');
+    assert.equal(listenerCount(second.bus, 'signal:investigated'), 1);
+    let foreign = 0;
+    first.bus.on('signal:investigated', () => { foreign += 1; });
+    first.bus.emit('signal:investigated', { signalId: 'stale' });
+    assert.equal(foreign, 1, 'foreign subscribers on the old bus still fire');
+    assert.equal(Object.keys(second.state.recoveryEncounters?.records || {}).length, 0, 'the stale bus scanned nothing into the new campaign');
+    recoveryEncounter.destroy();
+    assert.equal(listenerCount(second.bus, 'signal:investigated'), 0, 'destroy drains the live generation');
+    assert.equal(listenerCount(first.bus, 'signal:investigated'), 1, 'foreign subscriber survives destroy');
+  } finally {
+    recoveryEncounter.destroy();
   }
 });
 

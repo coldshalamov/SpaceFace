@@ -307,6 +307,9 @@ export const recoveryEncounter = {
   name: 'recoveryEncounter',
 
   init(ctx) {
+    // Drain the previous binding before overwriting the list: a rebind must
+    // not stack a second generation of handlers on the live bus (L2).
+    this._drainListeners();
     this.state = ctx.state;
     this.bus = ctx.bus;
     this.helpers = ctx.helpers || {};
@@ -897,9 +900,14 @@ export const recoveryEncounter = {
     }
   },
 
-  destroy() {
-    for (const unsub of this._unsubs || []) unsub();
+  _drainListeners() {
+    const offs = this._unsubs || [];
     this._unsubs = [];
+    for (const unsub of offs) { try { unsub(); } catch (_) {} }
+  },
+
+  destroy() {
+    this._drainListeners();
   },
 };
 
