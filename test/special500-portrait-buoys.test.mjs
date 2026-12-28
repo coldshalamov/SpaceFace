@@ -233,6 +233,22 @@ test('a load into a corridor sector hangs the line fresh, and the record is re-r
   assert.equal(ashfall.length, 4, 'the famous hull joined the line');
 });
 
+test('Continue keeps the line already in flight even after a tow and a new deed', () => {
+  const bus = stubBus(), helpers = stubHelpers();
+  const state = fixtureState({ sectorId: 'sector_helios_prime' });
+  const system = boot(bus, state, helpers);
+  system.update(0.5, state);
+  const original = helpers.spawned.map(e => e.id);
+  helpers.spawned[0].pos.x += 120;
+  recordDeed(state, { kind: 'pod_rescued', id: 'later', weight: 3, sectorId: state.world.currentSectorId });
+  bus.emit('save:loaded', {});
+  bus.emit('save:loaded', {});
+  assert.equal(helpers.spawned.length, original.length);
+  state.world.currentSectorId = 'sector_ashfall_reach';
+  system.update(0.5, state);
+  assert.deepEqual(helpers.removed, original);
+});
+
 test('Continue resets the transient line ledger and rebuilds once at the load boundary', () => {
   const bus = stubBus();
   const helpers = stubHelpers();

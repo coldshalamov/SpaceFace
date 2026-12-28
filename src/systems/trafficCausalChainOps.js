@@ -337,7 +337,7 @@ export const trafficCausalChainOps = {
       const recordId = recordIds && typeof recordIds === 'object' ? recordIds[row.id] : null;
       const hull = recordId && living.get(row.id)?.data?.worldRecordId !== recordId
         ? byRecord.get(recordId) : living.get(row.id);
-      if (!hull || claimed.has(hull.id)) return false;
+      if (!hull || hull.isPlayer || hull.id === this.state.playerId || claimed.has(hull.id)) return false;
       claimed.add(hull.id);
       // Row and hull carry one manifest between them; the save wrote it twice. Left as two copies,
       // every yard refuses the load because the hold no longer holds the offered lot.
@@ -347,6 +347,9 @@ export const trafficCausalChainOps = {
     });
     changed ||= kept.length !== rows.length;
     if (changed) this.state.traffic.freighters = kept;
+    // Already tracked hulls skip sector adoption. Restore cleanup ownership here,
+    // before the first sector exit, even if the maintenance scan hasn't run yet.
+    this._active = this._retainLiveOwnedIds([...claimed]);
     return changed;
   },
 

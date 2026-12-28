@@ -4,6 +4,20 @@ import test from 'node:test';
 
 import { canonicalStringify, saveOnlyMissionKeys, snapshotSimState } from '../src/core/simSnapshot.js';
 
+test('physics snapshots ignore traversal order but catch poses assigned to the wrong entities', () => {
+  const state = makeState();
+  state.settings = { gameplay: { physicsBackend: 'rapier-dynamic' } };
+  const rows = [{ id: 72, x: 5 }, { id: 13, x: 21 }].map(row =>
+    ({ ...row, z: 0, yaw: 0, vx: 0, vz: 0, wy: 0 }));
+  state.physicsRuntime = { sg02Snapshot: rows };
+  const before = snapshotSimState(state).physics.bodies;
+  assert.deepEqual(before.map(b => b.id), [13, 72]);
+  rows.reverse();
+  assert.deepEqual(snapshotSimState(state).physics.bodies, before);
+  [rows[0].x, rows[1].x] = [rows[1].x, rows[0].x];
+  assert.notDeepEqual(snapshotSimState(state).physics.bodies, before);
+});
+
 function makeState() {
   return {
     meta: { version: 1, seed: 47 },

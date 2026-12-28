@@ -16,6 +16,19 @@ function harness(withHelper=true){
   const put=e=>{state.entities.set(e.id,e);state.entityList.push(e);return e;};
   return {state,bus,owner,removed,entity,put};
 }
+test('loaded freighters regain immediate cleanup ownership once, without claiming the pilot or an id squatter', () => {
+  const { state, owner, entity, put } = harness();
+  const ship = put(entity(55, 1));
+  ship.data.worldRecordId = 'saved';
+  put(entity(20, 2));
+  state.playerId = put(entity(5, 3)).id;
+  state.traffic.freighters = [{ id: 20 }, { id: 55 }, { id: 5 }];
+  owner._freighterRosterRestored = true;
+  owner._freighterRecordIds = { 20: 'saved' };
+  owner._rebindRestoredFreighters();
+  assert.deepEqual(state.traffic.freighters.map(row => row.id), [55]);
+  assert.deepEqual(owner._active, [55]);
+});
 for(const withHelper of [true,false])test(`restore invalidates outgoing traffic IDs before fresh bodies enter (${withHelper?'helper':'fallback'})`,()=>{
   const h=harness(withHelper),{state,bus,owner,put,entity}=h;
   for(let run=0;run<3;run++){

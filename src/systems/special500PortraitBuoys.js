@@ -119,14 +119,10 @@ export const special500PortraitBuoys = {
     this.state = ctx.state || null;
     this._off = [
       this.bus.on('ui:talkContact', (payload) => this._onTalkContact(payload || {})),
-      // Transient line: a Continue clears the bodies and rebuilds them from the saved reads.
-      // The per-state ledger outlives the cleared entities, so reset it or the same-sector
-      // check thinks the line still stands and never materializes it again.
+      // Old saves without buoys rebuild the line. Never despawn stale pre-load ids.
       this.bus.on('save:loaded', () => {
         const state = this.state || ctx.state;
         const rt = runtime(state);
-        // Restored buoy rows reclaim their ids; adopt them in authored order so
-        // the line stands on the first restored tick without fresh spawns.
         if (this._adoptRestoredLine(state, rt)) return;
         rt.lastSectorId = null;
         rt.lineSectorId = null;
@@ -175,20 +171,14 @@ export const special500PortraitBuoys = {
     if (!sector) return false;
     const row = sectorRow(sector);
     if (!row) return false;
-    const shrouds = composeShroudLine(state, row.sectorId);
-    if (!shrouds.length) return false;
-    const list = (state.entityList || []).filter((e) => e && e.alive !== false
-      && e.data?.storyPropKind === PORTRAIT_BUOY_KIND && e.data?.portraitSectorId === row.sectorId);
-    if (list.length < shrouds.length) return false;
-    const ids = [];
-    for (let i = 0; i < shrouds.length; i++) {
-      const pos = positionFor(row, i);
-      const hit = list.find((e) => e.pos && Math.hypot(e.pos.x - pos.x, e.pos.z - pos.z) < 2);
-      if (!hit) return false;
-      ids.push(hit.id);
-    }
+    // The line belongs to the last sector entry. It can have moved under tow,
+    // and deeds earned since then only change the NEXT visit's line.
     rt.entityIds.length = 0;
-    rt.entityIds.push(...ids);
+    for (const e of state.entities.values()) {
+      if (e.alive !== false && e.data?.storyPropKind === PORTRAIT_BUOY_KIND
+        && e.data.portraitSectorId === row.sectorId) rt.entityIds.push(e.id);
+    }
+    if (!rt.entityIds.length) return false;
     rt.lineSectorId = row.sectorId;
     rt.lastSectorId = sector;
     return true;
