@@ -192,6 +192,80 @@ test('A2: reload after a first portion keeps the legacy receipt and stocks the r
     assert.equal(shelf() - before, 8);
   } finally { t.close(); }
 });
+test('E2: one mixed route — trade, service, split turn-in and finish — settles identically through restore arms', async () => {
+  const DEST = FIRST_TRADE_CONTRACT_DEST_STATION_ID;
+  async function runArm(reloadAt) {
+    const t = boot();
+    try {
+      const m = t.accept();
+      const econ = t.sim.registry.get('economy');
+      t.bus.emit('economy:marketOpened', { stationId: 'station_helios' });
+      t.bus.emit('dock:docked', { stationId: 'station_helios' });
+      const trades = [];
+      t.bus.on('economy:tradeCompleted', (p) => trades.push(p));
+      const settle = (side, qty, intentId) => {
+        const q = econ.quote('station_helios', CELL, side, qty);
+        assert.equal(q.ok, true);
+        t.bus.emit(`ui:${side}`, { commodityId: CELL, qty, expectedTotal: q.total, sourceStationId: 'station_helios', requireFullQuantity: true, intentId });
+        const done = trades.find((row) => row.intentId === intentId);
+        assert.ok(done, `${side} settled`);
+        return done.total;
+      };
+      const startCredits = t.state.player.credits;
+      const purchases = settle('buy', 2, 'e2-buy');
+      const proceeds = settle('sell', 1, 'e2-sell');
+      assert.equal(t.state.player.cargo.items[CELL], 9, '8 sealed plus 1 free cell after buy 2 sell 1');
+      if (reloadAt === 'early') await t.reload();
+      // Book the real pump at Helios, let it deliver partway, then leave it.
+      const beforeService = t.state.player.credits;
+      econ.handleService({ type: 'refuel' });
+      const paidService = beforeService - t.state.player.credits;
+      assert.ok(paidService > 0, 'the pump charged at booking');
+      for (let i = 0; i < 60 * 120 && t.state.fuel.current < 45; i += 1) t.sim.step();
+      assert.ok(t.state.fuel.current > 0 && t.state.fuel.current < 100, 'pump delivered partway');
+      if (reloadAt === 'late') await t.reload();
+      const beforeAbort = t.state.player.credits;
+      t.bus.emit('dock:undocked', { stationId: 'station_helios' });
+      const refunded = t.state.player.credits - beforeAbort;
+      assert.ok(refunded > 0 && refunded < paidService, 'undelivered pump share returned');
+      const netService = paidService - refunded;
+      // Turn in two sealed cells at the destination through the mission API.
+      econ.ensureMarket(DEST);
+      const shelfOf = () => shelfUnitsAt(t.state.economy.markets[DEST][CELL], CELL, t.state.simTime);
+      const shelfBefore = shelfOf();
+      t.state.world.currentSectorId = FIRST_TRADE_CONTRACT_DEST_SECTOR_ID;
+      t.state.ui.dockedStationId = DEST;
+      assert.equal(t.m.deliverSealedPortion(m.id, 2).removed, 2);
+      assert.equal(t.state.missions.active.find((row) => row.id === m.id).params.sealedRemaining, 6);
+      if (reloadAt === 'mid') {
+        await t.reload();
+        t.state.world.currentSectorId = FIRST_TRADE_CONTRACT_DEST_SECTOR_ID;
+        t.state.ui.dockedStationId = DEST;
+      }
+      // Finish the remaining six by docking.
+      t.deliver();
+      assert.equal(t.completed.length, 1, 'one completion');
+      assert.equal(t.state.player.cargo.items[CELL], 1, 'one free cell remains');
+      assert.equal(shelfOf() - shelfBefore, 8, 'destination stock gained all eight cells exactly once');
+      const walletAfterFinish = t.state.player.credits;
+      assert.equal(walletAfterFinish, startCredits - purchases + proceeds + 760 - netService,
+        'wallet = start - purchases + sale + reward - net service');
+      // Leave and save again: the settled route persists.
+      await t.reload();
+      assert.equal(t.state.player.credits, walletAfterFinish, 'wallet persists across the final save');
+      assert.equal(t.state.player.cargo.items[CELL], 1, 'free cell persists across the final save');
+      assert.equal(t.state.missions.active.some((row) => row.id === m.id), false, 'the completed contract stays closed');
+      return { wallet: walletAfterFinish, fuel: t.state.fuel.current, purchases, proceeds, netService };
+    } finally { t.close(); }
+  }
+  const uninterrupted = await runArm('none');
+  const early = await runArm('early');
+  const late = await runArm('late');
+  const mid = await runArm('mid');
+  assert.deepEqual(early, uninterrupted, 'early restore arm settles identically');
+  assert.deepEqual(late, uninterrupted, 'late restore arm settles identically');
+  assert.deepEqual(mid, uninterrupted, 'mid restore arm settles identically');
+});
 test('D4: a booked pump owns its room — decant takes only whole cells in the unreserved remainder', async () => {
   const t = boot();
   try {
