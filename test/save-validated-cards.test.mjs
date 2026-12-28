@@ -136,6 +136,7 @@ test('mounted Load reads fresh headers on open and after a deletion receipt', as
   assert.ok(!rows()['trip:1'], 'no provisional card before the asynchronous list resolves');
   await settled();
   assert.equal(rows()['trip:1'].classList.contains('empty'), false);
+  assert.doesNotMatch(rows()['trip:1'].textContent, /Campaign \d+ · /, 'one campaign keeps room for the save name');
   assert.match(rows()['trip:1'].textContent, /played/);
   assert.match(rows()['trip:auto'].textContent, /Damaged save/);
   const sub = findAll(root, node => node.classList?.contains('k-t-emph'))[0];
@@ -145,6 +146,9 @@ test('mounted Load reads fresh headers on open and after a deletion receipt', as
   await settled();
   assert.ok(!rows()['trip:auto']);
   assert.match(rows()['second:1'].textContent, /played/);
+  const first = rows()['trip:1'].textContent.match(/Campaign (\d+) · /);
+  const second = rows()['second:1'].textContent.match(/Campaign (\d+) · /);
+  assert.ok(first && second && first[1] !== second[1], 'multiple campaigns retain distinct prefixes');
   assert.match(rows()['trip:1'].textContent, /played/, 'same slot name in two campaigns stays distinct');
   assert.match(sub.textContent, /Oct 17, 2026/);
 });

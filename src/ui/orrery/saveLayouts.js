@@ -376,6 +376,26 @@ html:root:not([data-sf-mobile="1"]) ${SLD} .sf-ledger-line { grid-template-colum
 @media (min-width:1200px) and (max-width:1279px) and (max-height:560px) {
   html:root:not([data-sf-mobile="1"]) ${SLD} .sf-save-actions > .k-words { column-gap:16px !important; }
 }
+/* On a short desktop the selected record can outgrow the column. The ledger
+   scrolls under its actions while the slot rail and Back stay outside it. */
+@media (min-width:740px) and (max-height:460px), (min-width:791px) and (max-height:560px) {
+  html:root:not([data-sf-mobile="1"]) ${SLD} > .k-stage__foot.sf-save-ledger {
+    align-self:stretch; overflow:hidden auto !important; overscroll-behavior:contain;
+    scroll-padding-block:8px 86px; padding-block:8px 0 !important;
+  }
+  html:root:not([data-sf-mobile="1"]) ${SLD} .sf-save-ledger > [data-k-layout="stack"] {
+    flex:none; gap:4px !important;
+  }
+  html:root:not([data-sf-mobile="1"]) ${SLD} .sf-save-ledger .sf-save-actions:not(:empty) {
+    position:sticky; bottom:0; z-index:3; background:#141416; border-top:1px solid rgb(255 255 255 / .16);
+    padding:6px 0 !important;
+  }
+  html:root:not([data-sf-mobile="1"]) ${SLD} .sf-save-actions > .k-words { gap:4px 8px !important; }
+  html:root:not([data-sf-mobile="1"]) ${SLD} .orr-film__list .k-row:not(.empty) .k-row__name.sf-slot-name {
+    display:-webkit-box !important; -webkit-box-orient:vertical; -webkit-line-clamp:2;
+    line-height:1.25; overflow:hidden; overflow-wrap:anywhere;
+  }
+}
 /* ui-polish-97: 791–860 in the short band, QUICK's CURRENT badge (~64px) ran past its ~62px station into SLOT 1
    and its credits (closing its tracking was not enough). The badge steps aside there: the reading's context line
    carries it ("QUICK SAVE · CURRENT · …"). */

@@ -1248,7 +1248,7 @@ export const saveLoadScreen = {
       const figures = occupied ? slotFigures(meta) : null;
       const note = this._notices && this._notices[id];
       const campaign = campaigns.indexOf(meta?.campaignId);
-      const prefix = campaign >= 0 ? 'Campaign ' + (campaign + 1) + ' · ' : '';
+      const prefix = campaigns.length > 1 && campaign >= 0 ? 'Campaign ' + (campaign + 1) + ' · ' : '';
       const name = meta?.autoRank > 0 ? 'Earlier autosave' : meta?.label || slotLabel(id);
       return {
         id,
@@ -1296,7 +1296,11 @@ export const saveLoadScreen = {
         row.insertBefore(frame, row.firstChild);
       }
       const name = row.querySelector('.k-row__name');
-      if (name) { name.classList.add('sf-slot-name'); if (!item.occupied) name.classList.add('k-38'); }
+      if (name) {
+        name.classList.add('sf-slot-name');
+        name.title = item.name;
+        if (!item.occupied) name.classList.add('k-38');
+      }
       const subLine = row.querySelector('.k-row__sub');
       if (subLine) subLine.classList.add('sf-slot-sub');
       // The badges ride the name line as etched words (CURRENT, LATEST, RECOVERY, the format).

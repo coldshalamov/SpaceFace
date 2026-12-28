@@ -1405,8 +1405,16 @@ html body #screens > .sx-berth.orr-station .sx-sw.sx-sw--buying .sx-sw__side .sx
 html body #screens > .sx-berth.orr-station .sx-sw.sx-sw--buying .sx-sw__stats, html body #screens > .sx-berth.orr-station .sx-sw.sx-sw--buying .sx-sw-verbs { position:relative !important; inset:auto !important; width:auto !important; transform:none !important; }
 html body #screens > .sx-berth.orr-station .sx-sw.sx-sw--buying .sx-sw-side__hero .k-hero__n { font-size:24px !important; line-height:1.1 !important; }
 html body #screens > .sx-berth.orr-station .sx-sw.orr-sw--jig .sx-sw__nameplate .sx-sw__name { font-size:16px !important; line-height:1.2 !important; white-space:nowrap !important; }
-html body #screens > .sx-berth.orr-station .sx-sw.orr-sw--jig .sx-sw__main > .sx-sw__stage { inset:30px 0 50px 120px !important; }
-html body #screens > .sx-berth.orr-station .sx-sw.orr-sw--jig .sx-sw__nameplate { left:-120px !important; top:-28px !important; max-width:130px !important; }
+/* This is a relative flex item. A left inset on a full-width stage pushed the
+   starboard labels outside the scroller. Reserve the plate in layout so the
+   hull fitter and leader solver both measure the remaining space. */
+${D}.orr-sw--jig:not(.sx-sw--buying) .sx-sw__main > .sx-sw__stage {
+  inset:auto !important; margin:30px 0 38px 120px !important; width:calc(100% - 120px) !important;
+  height:clamp(156px, 44vh, 200px) !important; min-height:0 !important; flex:0 0 auto !important;
+}
+${D}.orr-sw--jig:not(.sx-sw--buying) .sx-sw__nameplate { left:-120px !important; top:-28px !important; max-width:116px !important; }
+${D}.orr-sw--jig:not(.sx-sw--buying) .sx-sw__nameplate .sx-sw__crestLine { flex-wrap:wrap !important; }
+${D}.orr-sw--jig:not(.sx-sw--buying) .sx-sw__nameplate .sx-sw__name { white-space:normal !important; overflow-wrap:anywhere; }
 html body #screens > .sx-berth.orr-station .sx-sw.orr-sw--jig > .sx-sw__side { left:400px !important; top:4px !important; max-width:calc(100% - 410px) !important; }
 html body #screens > .sx-berth.orr-station .sx-sw.orr-sw--jig .sx-sw__rail .sx-seg { display:flex !important; flex-wrap:nowrap !important; margin:0 0 4px !important; gap:0 15px !important; }
 html body #screens > .sx-berth.orr-station .sx-sw.orr-sw--jig .sx-sw__rail .sx-sw__carousel { flex:1 1 0 !important; min-height:0 !important; }
