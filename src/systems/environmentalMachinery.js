@@ -2713,11 +2713,9 @@ export const environmentalMachinery = {
       let tx = dir > 0 ? spec.laneEast.x : spec.laneWest.x;
       let tz = spec.laneZ;
       let holding = false;
-      if (mainBlocked && dir > 0 && entity.pos.x < spec.loopWestX) {
-        tx = spec.stopWest.x;
-        holding = Math.abs(entity.pos.x - tx) < 42 && Math.abs(entity.pos.z - tz) < 60;
-      } else if (mainBlocked && dir < 0 && entity.pos.x > spec.loopEastX) {
-        tx = spec.stopEast.x;
+      const approachingStop = mainBlocked && (dir > 0 ? entity.pos.x < spec.loopWestX : entity.pos.x > spec.loopEastX);
+      if (approachingStop) {
+        tx = dir > 0 ? spec.stopWest.x : spec.stopEast.x;
         holding = Math.abs(entity.pos.x - tx) < 42 && Math.abs(entity.pos.z - tz) < 60;
       }
       const dx = tx - entity.pos.x;
@@ -2732,11 +2730,18 @@ export const environmentalMachinery = {
         moveX: 0, moveZ: 0, boost: false, fire: false, fireGroup: null, aimAngle: entity.rot || 0,
       });
       if (dist > 12) intent.aimAngle = Math.atan2(dz, dx);
-      intent.moveZ = holding || dist <= 24 ? 0 : Math.min(0.65, dist / 180);
+      // A loaded Mule at lane speed needs about 100 WU to stop. Aim
+      // for the near edge of the marker, leaving room to turn under braking.
+      // Only set the hold once the tug has actually reached the queue.
+      const laneBrakeAccel = 90;
+      const closing = (entity.vel?.x || 0) * dir;
+      const brakeForLine = approachingStop && closing > 0
+        && dx * dir < 24 + closing * closing / (2 * laneBrakeAccel);
+      intent.brake = holding || brakeForLine || dist <= 24;
+      intent.moveZ = intent.brake ? 0 : Math.min(0.65, dist / 180);
       intent.moveX = 0;
       intent.boost = false;
       intent.fire = false;
-      intent.brake = holding || dist <= 24;
     }
     // Ordinary ships whose course crosses a stop line take the same hold.
     let held = 0;

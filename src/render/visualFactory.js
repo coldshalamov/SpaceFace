@@ -61,6 +61,7 @@ import { buildAsteroidGeometry, addCrystalClusters } from './asteroidGeometry.js
 import { buildSplitAsteroidGeometry } from './splitAsteroidGeometry.js';
 import { buildMillstone, millstoneFor } from './ceresMillstone.js';
 import { registryStock, rimLampSeat, watchGallery, yardDeck, yardDrum, yardMetalStock, yardSpindle } from './relayStation.js';
+import { buildSwitchyardFreight, buildSwitchyardRail } from './switchyardFreight.js';
 import { buildFrontierModule, frontierModuleKind } from './frontierModules.js';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { getReadyRockSurfaceTextures, rockSurfaceVariantSpec, ROCK_SURFACE_BARE_COLOR, ROCK_SURFACE_FRESH_BROKEN_SPEC, ROCK_SURFACE_VARIANTS } from './rockSurfaceLibrary.js';
@@ -7479,154 +7480,6 @@ function buildSurvivorPod(e) {
   return g;
 }
 
-// Tethys Switchyard freight car (fh2-u-switchyard-F): a long freight container on the
-// rails, not a canister. Ribbed side panels, corner posts, and an amber gear-tick
-// strip along both roof edges (NEON CLOCKWORK, never steam). A derailed car sits
-// rolled off its line. Unit space like the fuel drum: the group scales by radius.
-function buildSwitchyardFreight(e) {
-  const derailed = !!(e.data && e.data.switchyardDerailed === true);
-  const R = Math.max(1, (e && e.radius) || 13);
-  const g = new THREE.Group();
-  const shellMat = getMaterial('swyard:shell', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0x6d7681, roughness: 0.55, metalness: 0.6,
-  }), SHARED_MATERIAL_ROLE.HULL));
-  const darkMat = getMaterial('swyard:dark', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0x2c3138, roughness: 0.62, metalness: 0.5,
-  }), SHARED_MATERIAL_ROLE.HULL));
-  const tickBase = getMaterial('swyard:tick', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0x3a2002, emissive: new THREE.Color(0xff9b1f), emissiveIntensity: 1.9, roughness: 0.35, metalness: 0.2,
-  }), SHARED_MATERIAL_ROLE.HULL));
-  const tickMat = cloneMaterialPreservingShaderHooks(tickBase);
-  const ph = (hashId(e.id) % 100) / 100 * Math.PI * 2;
-
-  const body = new THREE.Mesh(
-    getGeometry('swyard:body', () => new THREE.BoxGeometry(3.4, 0.9, 1.1)), shellMat);
-  body.name = 'SwitchyardFreightBody';
-  body.position.y = 0.1;
-  g.add(body);
-  // Ribbed side panels: thin vertical ribs proud of both long faces.
-  for (const sz of [-1, 1]) {
-    for (let i = 0; i < 7; i++) {
-      const rib = new THREE.Mesh(
-        getGeometry('swyard:rib', () => new THREE.BoxGeometry(0.1, 0.86, 0.07)), darkMat);
-      rib.name = 'SwitchyardFreightRib';
-      rib.position.set(-1.36 + i * 0.453, 0.1, sz * 0.585);
-      g.add(rib);
-    }
-  }
-  // Corner posts, taller than the box so the silhouette reads at chase zoom.
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      const post = new THREE.Mesh(
-        getGeometry('swyard:post', () => new THREE.BoxGeometry(0.16, 1.12, 0.16)), darkMat);
-      post.name = 'SwitchyardFreightCornerPost';
-      post.position.set(sx * 1.66, 0.16, sz * 0.51);
-      g.add(post);
-    }
-  }
-  // Roof gear-tick strip: lit amber ticks along both roof edges, slow pulse.
-  for (const sz of [-1, 1]) {
-    for (let i = 0; i < 10; i++) {
-      const tick = new THREE.Mesh(
-        getGeometry('swyard:tick', () => new THREE.BoxGeometry(0.12, 0.07, 0.1)), tickMat);
-      tick.name = 'SwitchyardFreightGearTick';
-      tick.position.set(-1.5 + i * 0.333, 0.59, sz * 0.46);
-      if (i === 0 && sz < 0) {
-        tick.onBeforeRender = () => {
-          tickMat.emissiveIntensity = g.userData.pickupFlashReduced === true
-            ? 1.6 : 1.55 + 0.55 * Math.sin(nowSec() * 1.7 + ph);
-        };
-      }
-      g.add(tick);
-    }
-  }
-  // End caps darker, so nose/tail read against the ribbed flanks.
-  for (const sx of [-1, 1]) {
-    const cap = new THREE.Mesh(
-      getGeometry('swyard:cap', () => new THREE.BoxGeometry(0.08, 0.8, 0.96)), darkMat);
-    cap.name = 'SwitchyardFreightEndCap';
-    cap.position.set(sx * 1.72, 0.1, 0);
-    g.add(cap);
-  }
-  if (derailed) {
-    g.rotation.z = 0.35;
-    g.position.y = -0.18;
-  }
-  g.scale.setScalar(R * 1.05);
-  g.userData.kind = 'payload';
-  g.userData.interactionKind = 'payload';
-  g.userData.pickupKind = PICKUP_KIND.CARGO;
-  g.userData.pickupHalo = null;
-  g.userData.visualLanguage = derailed ? 'switchyard-freight-derailed' : 'switchyard-freight';
-  g.userData.pickupRole = PICKUP_ROLE.POD;
-  g.userData.pickupShape = 'switchyard_freight';
-  g.userData.animated = true;
-  return g;
-}
-
-// Switchyard rail strip (fh2-u-switchyard-F, look pass CX-fh2-u-switchyard-look):
-// two amber-glowing lines along one loop segment with evenly spaced gear-tick
-// cross-ties between them, so the loop reads as one lit rectangle from above.
-// Unit length along local +X stretched to the segment length; the lines sit a
-// rail gauge apart under the car edges. The first pass (dim blue steel, 1.1
-// thick) vanished at yard framing distance — the loop must glow to be seen.
-function buildSwitchyardRail(e) {
-  // Built at world scale: thin lit rails under the cars, dark steel ties
-  // between them, and a lit amber tick every fourth tie so the NEON
-  // CLOCKWORK gear-tick reads without the loop becoming a saturated ladder.
-  // The first passes either vanished at yard framing (dim steel) or dwarfed
-  // the freight cars (unlit full-strength amber bars) — lit-but-thin reads
-  // as rail at any distance.
-  const g = new THREE.Group();
-  const len = Math.max(20, Number(e.data && e.data.railLength) || 200);
-  const lineMat = getMaterial('swrail:line-lit', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0x9a6420, emissive: 0xcf7a1e, emissiveIntensity: 0.3,
-    roughness: 0.5, metalness: 0.6,
-  }), SHARED_MATERIAL_ROLE.HULL));
-  // Dark steel under the yard's warm key light: the reviewer's 0x57493a
-  // rendered saturated orange-brown in the still, so the albedo sits darker
-  // (same warm steel family) to actually read dark against the lit lines.
-  const tieMat = getMaterial('swrail:tie-steel', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0x38332c, roughness: 0.72, metalness: 0.55,
-  }), SHARED_MATERIAL_ROLE.HULL));
-  for (const sz of [-1, 1]) {
-    const line = new THREE.Mesh(
-      getGeometry(`swrail:line:${Math.round(len)}`, () => new THREE.BoxGeometry(len, 0.9, 1.4)), lineMat);
-    line.name = 'SwitchyardRailLine';
-    // Long thin world-scale boxes: never let a per-mesh sphere test at the
-    // segment midpoint hide a line whose ends are on screen.
-    line.frustumCulled = false;
-    line.position.set(0, -0.2, sz * 6.5);
-    g.add(line);
-  }
-  // Gear-tick cross-ties: short dark bars spanning the gauge about 6 percent
-  // of the length apart; every fourth tie carries the lit amber tick.
-  const tieStep = len * 0.06;
-  const tieCount = Math.max(2, Math.round((len * 0.92) / tieStep) + 1);
-  for (let i = 0; i < tieCount; i++) {
-    const tick = i % 4 === 3;
-    const tie = new THREE.Mesh(
-      getGeometry('swrail:tie-w', () => new THREE.BoxGeometry(3, 0.7, 20)), tick ? lineMat : tieMat);
-    tie.name = 'SwitchyardRailTie';
-    tie.frustumCulled = false;
-    tie.position.set(-len * 0.46 + i * tieStep, -0.6, 0);
-    g.add(tie);
-  }
-  // The drawn envelope IS the segment: without this stamp every cull gate
-  // (entityVisualCullRadius, live-glass, residency) sees only the entity's
-  // 13 WU collision radius at the midpoint and the strip never submits.
-  g.userData.visualBounds = { center: [0, 0, 0], size: [len, 1.2, 20] };
-  g.userData.kind = 'payload';
-  g.userData.interactionKind = 'payload';
-  g.userData.pickupKind = PICKUP_KIND.CARGO;
-  g.userData.pickupHalo = null;
-  g.userData.visualLanguage = 'switchyard-rail';
-  g.userData.pickupRole = PICKUP_ROLE.POD;
-  g.userData.pickupShape = 'switchyard_rail';
-  g.userData.animated = false;
-  return g;
-}
-
 function buildPayload(e) {
   const moduleKind = frontierModuleKind(e);
   if (moduleKind) {
@@ -7638,7 +7491,7 @@ function buildPayload(e) {
     return delivery;
   }
   // Tethys Switchyard: freight cars are containers on rails, rails are lit strips.
-  if (e && e.data && e.data.payloadType === 'switchyard_freight') return buildSwitchyardFreight(e);
+  if (e && e.data && e.data.payloadType === 'switchyard_freight') return buildSwitchyardFreight(e, nowSec, yardEnamel);
   if (e && e.data && e.data.payloadType === 'switchyard_rail') return buildSwitchyardRail(e);
   // A pod from a killed crew is a lifeboat with a mayday to shout, never a canister.
   if (isSurvivorPodEntity(e)) return buildSurvivorPod(e);

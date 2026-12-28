@@ -344,12 +344,21 @@ test('the yard runs: freight bodies circulate on both loops with a crew on stati
       `held tug stays at the stop line (moved ${dist(heldTug.pos, holdPose).toFixed(1)} WU in 3 s)`);
     assert.equal(heldTug.data.switchyardHold, true, 'held tug still flagged held');
 
-    // Save gate: the live bodies are visit residents, never serialized whole;
-    // the ledger in the discovery bucket is what a load restores from.
+    // Continue carries each live, owner-tagged payload for this visit. The
+    // discovery ledger below is still the authority when returning to the sector.
     const saver = saverFor(host);
     const slice = saver._serializeEntities();
-    const persisted = JSON.stringify((slice && slice.persistent) || []);
-    assert.ok(!persisted.includes('switchyardCarId'), 'freight bodies are not persisted as entities');
+    const freightRows = slice.persistent.filter(row => row.data?.switchyardCarId);
+    assert.equal(freightRows.length, SWITCHYARD_CARS.length);
+    for (const car of carsOf(state)) {
+      const row = freightRows.find(r => r.data.switchyardCarId === car.data.switchyardCarId);
+      assert.equal(row?.id, car.id, 'the visit row retains the current body id');
+      assert.notEqual(row.flags?.persistent, true, 'no permanent copies of rail cars');
+      assert.equal(row.data.ownerId, TETHYS_SWITCHYARD.ownerId);
+      assert.equal(row.data.switchyardDerailed, car.data.switchyardDerailed);
+      assert.deepEqual(row.pos, { x: car.pos.x, z: car.pos.z });
+      assert.deepEqual(row.vel, { x: car.vel.x, z: car.vel.z });
+    }
     // Real save round trip: saveSystem's own world serializer clones the
     // discovery ledger (with the yard row) into the envelope slice.
     const savedWorld = saver._callSerialize('world');
@@ -379,6 +388,8 @@ test('the yard runs: freight bodies circulate on both loops with a crew on stati
     const rerailedBody = carById(state, 'main_car_0');
     assert.ok(rerailedBody, 're-railed car body live');
     assert.equal(rerailedBody.hull, TETHYS_SWITCHYARD.carHull, 'body hull restored on re-rail');
+    assert.deepEqual(events.derailed.map(event => event.carId), ['main_car_0'],
+      'approaching freight tugs stop without ramming the next car off the rail');
     // Item 2 resume: the held tug pulls away from the stop line once clear.
     const resumePose = { x: heldTug.pos.x, z: heldTug.pos.z };
     host.step(600);
@@ -511,28 +522,36 @@ test('rail entities reach the renderer draw list with their true envelope', LONG
         `${rail.data.switchyardRailId} visualBounds span the segment (${JSON.stringify(bounds && bounds.size)})`);
       assert.ok(entityVisualCullRadius(rail, root) >= half - 0.01,
         `${rail.data.switchyardRailId} cull radius covers its drawn strip`);
-      let lines = 0, ties = 0, cullableMeshes = 0, litTicks = 0;
-      let firstLine = null, firstTie = null;
-      root.traverse((o) => {
-        if (o.name === 'SwitchyardRailLine') { lines += 1; firstLine = firstLine || o; }
-        if (o.name === 'SwitchyardRailTie') { ties += 1; firstTie = firstTie || o; }
-        if (o.isMesh && o.frustumCulled !== false) cullableMeshes += 1;
+      const lines = [], ties = [];
+      root.updateMatrixWorld(true);
+      root.traverseVisible((o) => {
+        if (!o.isMesh) return;
+        assert.equal(o.frustumCulled, false, 'no rail leaf can be culled at the midpoint');
+        assert.equal(o.material.isMeshStandardMaterial, true);
+        const { attributes, index, userData } = o.geometry;
+        const lit = o.material.emissive.r > 0 && o.material.emissiveIntensity > 0;
+        for (const { name, start, count } of userData.parts) {
+          if (name !== 'SwitchyardRailLine' && name !== 'SwitchyardRailTie') continue;
+          const box = new THREE.Box3(), p = new THREE.Vector3();
+          for (let i = start; i < start + count; i++) {
+            box.expandByPoint(p.fromBufferAttribute(attributes.position, index.getX(i)).applyMatrix4(o.matrixWorld));
+          }
+          const center = box.getCenter(new THREE.Vector3());
+          const size = box.getSize(new THREE.Vector3()).toArray().map(n => +n.toFixed(3));
+          (name === 'SwitchyardRailLine' ? lines : ties).push({ center, size, lit });
+        }
       });
-      root.traverse((o) => {
-        if (o.name === 'SwitchyardRailTie' && firstLine && o.material === firstLine.material) litTicks += 1;
+      assert.deepEqual(lines.map(l => l.center.z).sort((a,b) => a-b), [-6.5,6.5]);
+      for (const line of lines) {
+        assert.equal(line.lit, true);
+        assert.deepEqual(line.size, [rail.data.railLength, .9, 1.4]);
+      }
+      assert.equal(ties.length, 16);
+      ties.sort((a,b) => a.center.x - b.center.x).forEach(({ center, size, lit }, i) => {
+        assert.deepEqual(size, [3, .7, 20]);
+        assert.ok(Math.abs(center.x - rail.data.railLength * (-.46 + i*.06)) < .001);
+        assert.equal(lit, i % 4 === 3, 'every fourth tie carries the amber gear-tick');
       });
-      assert.equal(lines, 2, 'two lit rail lines reach the draw list');
-      assert.equal(ties, 16, 'cross-ties at ~6 percent of the segment length reach the draw list');
-      assert.ok(litTicks >= 1, 'every fourth tie carries the lit amber gear-tick');
-      const lp = firstLine.geometry.parameters;
-      assert.deepEqual([lp.width, lp.height, lp.depth], [rail.data.railLength, 0.9, 1.4],
-        'rail lines are thin lit strips, not ladder bars');
-      assert.equal(firstLine.material.isMeshStandardMaterial, true, 'rail lines are lit standard material');
-      assert.ok(Math.abs(firstLine.position.z) === 6.5, 'rail gauge sits under the freight cars');
-      const tp = firstTie.geometry.parameters;
-      assert.deepEqual([tp.width, tp.height, tp.depth], [3, 0.7, 20], 'ties are slim dark bars spanning the gauge');
-      assert.equal(firstTie.material.isMeshStandardMaterial, true, 'ties are lit standard material, not unlit basic');
-      assert.equal(cullableMeshes, 0, 'no rail leaf can be sphere-culled at the midpoint');
     }
   } finally {
     host.dispose();
@@ -556,15 +575,14 @@ test('rail entities reach the renderer draw path: posed, submitted, admission-du
     assert.equal(rails.length, 8, 'eight real rail entities minted by the yard system');
     // Root-cause pin (browser probe): the generic payload packaged override
     // swapped both rails and freight cars for a cargo pod and suppressed the
-    // factory leaves at swap. Freight survives that (a pod reads as a car);
-    // rails must keep their own strip body. Cars keep the generic spec.
+    // factory leaves at swap. Both must retain their own running gear.
     for (const rail of rails) {
       assert.equal(packagedPropSpec(rail), null,
         `${rail.data.switchyardRailId} keeps its factory rail strip (no generic pod swap)`);
     }
     const cars = state.entityList.filter((e) => e.data && e.data.payloadType === 'switchyard_freight' && e.alive !== false);
-    assert.ok(cars.length > 0 && cars.every((c) => packagedPropSpec(c) !== null),
-      'freight cars keep the generic packaged-pod override unchanged');
+    assert.ok(cars.length > 0 && cars.every((c) => packagedPropSpec(c) === null),
+      'freight cars keep their lights and running gear through package admission');
     // The renderer's presentation route: journal collect -> presentation
     // world -> fence pack -> snapshot pose onto the factory-built root.
     const world = createPresentationWorld();
