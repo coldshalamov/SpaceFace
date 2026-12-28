@@ -86,7 +86,7 @@ const results = [], rows = {}, roots = new Set();
 const round = x => Number.isFinite(x) ? Number(x.toFixed(3)) : null;
 function sample(system, id) {
   const ship = system.state.entities.get(id), a = system._actuatorsFor(ship);
-  const strafeScale = system._rcsScaleFor(ship._flightFrame).strafe;
+  const strafeScale = system._rcsScaleFor(ship._nozzleControl || ship._flightFrame).strafe;
   // No external fields or tethers. A lit allocation still needs a visible socket and a free pool.
   const allocation = system._allocateShipThrusters(ship, a, undefined, { active: false });
   const roles = allocation ? allocation.firings.slice(0, allocation.litCount)

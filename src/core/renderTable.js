@@ -43,9 +43,10 @@
 // of death. Unjournaled fixtures retain the insertion order of state.entities.
 
 import { clamp01, finite } from './math.js';
+import { NOZZLE_UNIT, packNozzleCommand } from './flight/nozzleCommand.js';
 
 export const RENDER_TABLE_MAGIC = 0x52544232; // 'RTB2'
-export const RENDER_TABLE_VERSION = 13;
+export const RENDER_TABLE_VERSION = 14;
 export const RENDER_TABLE_SLOTS = 8;
 const HISTORY_TICKS = 4;
 // Doors open with a few hundred actors. The live overflow handshake grows rows
@@ -563,7 +564,12 @@ export function createRenderTableWriter(descriptor, options = {}) {
     if (playerForward > 0) throttle = Math.max(throttle, playerForward);
     rows[o + RENDER_ROW.THROTTLE] = throttle < 0 ? 0 : (throttle > 1.15 ? 1.15 : throttle);
     rows[o + RENDER_ROW.BOOST] = bodyFlags?.boosting ? 1 : 0;
-    rows[o + RENDER_ROW.REVERSE] = reverseActuator(state, e, frame);
+    const consumed = e._nozzleControl;
+    const stale = consumed && (consumed.life !== e.occupantGeneration
+      || (consumed.tick != null && consumed.tick !== state.tick));
+    const nozzle = stale || bodyFlags?.docked || e.alive === false ? null
+      : consumed || (e.id === state.playerId ? state.flightRuntime?.telemetry?.actuators : frame?.actuators);
+    rows[o + RENDER_ROW.REVERSE] = consumed ? finite(nozzle?.reverse) : reverseActuator(state, e, frame);
     rows[o + RENDER_ROW.TEAM] = finite(team);
     rows[o + RENDER_ROW.ARCHETYPE] = archetype;
     rows[o + RENDER_ROW.VY] = finite(vel?.y);
@@ -587,7 +593,7 @@ export function createRenderTableWriter(descriptor, options = {}) {
     rows[o + RENDER_ROW.BODY_MASS] = nativeMass > 0 && nativeMass !== mass ? finite(nativeMass) : 0;
     const remote = options.vitals?.remoteThrottle(e, state);
     rows[o + RENDER_ROW.REMOTE_THROTTLE] = remote ?? -1;
-    rows[o + RENDER_ROW.VITALS] =
+    const presence =
       (hull !== undefined ? PRESENT.HULL_VALUE : 0)
       | (hullMax !== undefined ? PRESENT.HULL_MAX : 0)
       | (shield !== undefined ? PRESENT.SHIELD_VALUE : 0)
@@ -608,6 +614,7 @@ export function createRenderTableWriter(descriptor, options = {}) {
       | (isPlayer !== undefined ? PRESENT.PLAYER : 0)
       | (physicsSleeping !== undefined ? PRESENT.SLEEPING : 0)
       | (remote !== undefined ? PRESENT.REMOTE : 0);
+    rows[o + RENDER_ROW.VITALS] = presence + (nozzle ? packNozzleCommand(nozzle, frame?.driveId) * NOZZLE_UNIT : 0);
   }
 
   // Never crowd the pilot out of the one sealed slot in a densely populated save.

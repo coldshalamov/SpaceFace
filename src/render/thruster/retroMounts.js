@@ -232,6 +232,33 @@ const skinMeshCache = new WeakMap();
 // hull must not steal the buffers the next spawn still draws.
 const retroPackCache = new Map(); // `${recordUrl}|${assetId}` -> Map<key, {geometries, pivot, socket}>
 
+// Four short pressure shoes in a single fixed metal draw. Their mouths are
+// measured on the same unadorned skin as the retros, before fittings join it.
+function bakePressureShoes(skin) {
+  if (!skin) return null;
+  const parts = [], seats = [];
+  for (const side of [-1, 1]) for (const x of [0.33, -0.39]) {
+    const hit = flankSurfaceAt(skin, x, 0.035, side);
+    if (!hit || Math.abs(hit.z) < 0.08) continue;
+    const { y, z } = hit;
+    const seat = [x, y, z + side * 0.016];
+    const name = 'SOCKET_RCS_' + (x > 0 ? 'Bow_' : 'Stern_') + (side < 0 ? 'Port' : 'Starboard');
+    seats.push({ name, seat, side });
+    // Graphite heel, chamfered lip, dark recessed bore and pale retaining key.
+    parts.push(paintRetroGeometry(new THREE.BoxGeometry(.084, .052, .046)
+      .translate(x, y, z - side * .017), '#242b32'));
+    parts.push(paintRetroGeometry(new THREE.CylinderGeometry(.029, .034, .013, 8, 1, true)
+      .rotateX(side * Math.PI / 2).translate(x, y, z + side * .010), '#98a7ab'));
+    parts.push(paintRetroGeometry(new THREE.RingGeometry(.019, .029, 8)
+      .rotateY(side < 0 ? Math.PI : 0).translate(...seat), '#89949b'));
+    parts.push(paintRetroGeometry(new THREE.CircleGeometry(.025, 8)
+      .rotateY(side < 0 ? Math.PI : 0).translate(x, y, z + side * .007), '#060e18'));
+    parts.push(paintRetroGeometry(new THREE.BoxGeometry(.012, .012, .011)
+      .translate(x - .035, y + .018, z + side * .008), '#dea765'));
+  }
+  return seats.length ? { geometry: merged(parts), seats } : null;
+}
+
 function shareRetroPackGeometry(geometry) {
   geometry.userData = { ...(geometry.userData || {}), spacefaceSharedAsset: true };
   geometry.dispose = () => {};
@@ -461,6 +488,24 @@ export function attachRetroMounts(
       heatMaterial: throat, heatIdle: 0.04, heatLit: 0.6,
     };
     assembly.add(pivot);
+  }
+  if (entity?.isPlayer && (defId === 'ship_kestrel' || defId === 'ship_mule')
+      && !hull.getObjectByName('SOCKET_RCS_Bow_Port')) {
+    const cache = recordIdentity && retroPackCache.get(recordIdentity);
+    let shoes = cache?.get('pressure');
+    if (!shoes) {
+      shoes = bakePressureShoes(skinForSeats());
+      if (shoes && cache) {
+        shareRetroPackGeometry(shoes.geometry);
+        cache.set('pressure', shoes);
+      }
+    }
+    if (shoes) {
+      const metal = new THREE.Mesh(shoes.geometry, opaqueMaterial);
+      metal.name = 'Pressure_Shoes';
+      assembly.add(metal);
+      for (const { name, seat, side } of shoes.seats) addSocket(assembly, name, seat, 'rcs', [0, 0, side]);
+    }
   }
   if (skinOwned && skin) skin.geometry.dispose();
   hull.add(assembly);

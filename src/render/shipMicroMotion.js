@@ -55,6 +55,9 @@ import { createMotionMeshBindings, pruneMotionRecords } from './motionMeshBindin
 import { clamp01, clamp } from '../core/math.js';
 import { stepBarrelStroke } from './weapons/barrelStroke.js';
 import { resolveRcsFirings, resolveActuatorScale } from './rcsJets.js';
+import { PROPULSION_PROFILES } from '../core/flight/propulsionCatalog.js';
+import { kickContactSprings } from './ships/impactFlinch.js';
+import { releaseMuleLift, updateMuleLift } from './ships/muleLift.js';
 import { hullSettlePace, massYieldScale } from './bodyImpactCompression.js';
 import {
   applyLocalMotionPose, createPoseOffsetRecord, readDrawnTurn, turnFromYaw, unprojectHullSocket, writeTurnLeft,
@@ -216,7 +219,7 @@ function craftCosmeticSettled(rec, entity, options, speed, isBoosting) {
   const hullMax = Number.isFinite(entity.hullMax) && entity.hullMax > 0 ? entity.hullMax : 0;
   if (hullMax > 0 && Number.isFinite(entity.hull) && entity.hull / hullMax < CRIT_HULL_FRAC) return false;
   const frame = entity._flightFrame || null;
-  const actuators = frame && frame.actuators ? frame.actuators : null;
+  const actuators = entity._nozzleControl || frame?.actuators;
   if (actuators) {
     const lat = Number.isFinite(actuators.lateral) ? actuators.lateral : 0;
     const yaw = Number.isFinite(actuators.yaw) ? actuators.yaw : 0;
@@ -960,6 +963,7 @@ export function createShipMicroMotionTracker() {
   // Family-agnostic actuator scale for presentation intensities. Nozzle SELECTION is exact
   // (signs only); per-family authority ceilings would only rescale puff brightness.
   const defaultActuatorScale = resolveActuatorScale(null);
+  const driveScales = new Map(Object.entries(PROPULSION_PROFILES).map(([id, p]) => [id, resolveActuatorScale(p)]));
 
   // Recent witnessed kills, preallocated ring (death-spiral freshness matching).
   const recentKills = [];
@@ -1419,8 +1423,8 @@ export function createShipMicroMotionTracker() {
     const cz = hasContact ? payload.pos.z : null;
 
     // The contact normal points a→b: a is pushed along −n, b along +n.
-    applyImpactFlinch(aId, payload.aGeneration, -nx, -nz, dp, cx, cz);
-    applyImpactFlinch(bId, payload.bGeneration, nx, nz, dp, cx, cz);
+    applyImpactFlinch(aId, payload.aGeneration, -nx, -nz, dp, cx, cz, payload.appliedPlayerDeltaV);
+    applyImpactFlinch(bId, payload.bGeneration, nx, nz, dp, cx, cz, payload.appliedPlayerDeltaV);
 
     // Player cosmetic yaw: the authority measured this kick and then deliberately suppressed it
     // (the player is not ammunition). Nothing is replayed — the player hull's yaw channel IS the
@@ -1429,7 +1433,7 @@ export function createShipMicroMotionTracker() {
 
   // Directional bounce for one involved hull. push = the impulse direction on this entity in
   // world XZ; the contact point gives the lever arm that drives pitch/roll weighting and yaw.
-  function applyImpactFlinch(id, generation, pushX, pushZ, dp, cx, cz) {
+  function applyImpactFlinch(id, generation, pushX, pushZ, dp, cx, cz, appliedPlayerDeltaV) {
     if (id == null) return;
     if (resolveImpactEntity && Number.isSafeInteger(generation)) {
       const entity = resolveImpactEntity(id);
@@ -1437,39 +1441,14 @@ export function createShipMicroMotionTracker() {
       if (!entity || entity.alive === false
         || (Number.isSafeInteger(liveGeneration) && liveGeneration !== generation)) return;
     }
-    const rec = getRecord(id);
+    const prior = craftMotion.get(id);
+    if (!resolveImpactEntity && generation != null && prior?.generation != null && generation !== prior.generation) return;
+    const rec = getRecord(id, generation);
     const mass = Number.isFinite(rec.mass) && rec.mass > 0 ? rec.mass : 400;
-    const dv = dp / mass;
-    const intensity = clamp(dv / 28, 0.10, 1.6);   // ~28 wu/s of shove reads as a full hit
-
-    // Ship frame: +X forward, +Z starboard (same convention as the RCS/flight math below).
-    const rot = Number.isFinite(rec.rot) ? rec.rot : 0;
-    const cf = Math.cos(rot);
-    const sf = Math.sin(rot);
-    const pushFwd = pushX * cf + pushZ * sf;
-    const pushLat = pushX * -sf + pushZ * cf;
-
-    // Lever arm from the measured contact point, normalized by hull radius.
-    let leverFwd = 0;
-    let leverLat = 0;
-    let leverYaw = 0;
-    if (cx != null) {
-      const rx = cx - rec.px;
-      const rz = cz - rec.pz;
-      const invR = 1 / (Number.isFinite(rec.radius) && rec.radius > 0 ? rec.radius : 12);
-      leverFwd = clamp((rx * cf + rz * sf) * invR, -1.4, 1.4);
-      leverLat = clamp((rx * -sf + rz * cf) * invR, -1.4, 1.4);
-      leverYaw = clamp((rx * pushZ - rz * pushX) * invR, -1.4, 1.4); // r × push
-    }
-
-    rec.flinchVelPitch += -pushFwd * (0.55 + Math.abs(leverFwd) * 0.9) * intensity * 3.2;
-    rec.flinchVelRoll += pushLat * (0.55 + Math.abs(leverLat) * 0.9) * intensity * 3.6;
-    // NPCs get their yaw from the solver already; this swing still helps them read the impact
-    // direction — it is small beside the real angular response and shares the damped spring.
-    if (id !== rememberedPlayerId) rec.impactVelYaw += leverYaw * intensity * 2.4;
-    rec.flinchX += pushFwd * intensity * 0.30;
-    rec.flinchZ += pushLat * intensity * 0.30;
-    rec.flinchShudder = Math.min(0.4, rec.flinchShudder + intensity * 0.3);
+    const dv = id === rememberedPlayerId && Number.isFinite(appliedPlayerDeltaV)
+      ? appliedPlayerDeltaV : dp / mass;
+    if (!(dv > 0)) return;
+    kickContactSprings(rec, id === rememberedPlayerId, pushX, pushZ, dv, cx, cz);
     if (rec.weak) rec.strainShakeAt = lastSimTime;
     emitContactSquash(id, pushX, pushZ, dv, mass, cx != null ? { x: cx, z: cz } : null);
   }
@@ -2521,6 +2500,9 @@ export function createShipMicroMotionTracker() {
     // A stationary ship can die before a spring ever wakes. Cache the
     // fittings on first presentation and on authored hull replacement.
     if (rec.mountMesh !== mesh || rec.mountHull !== hull) scanMountPivots(rec, mesh, hull);
+    if (isPlayer && entity.data?.defId === 'ship_mule' && hull.isObject3D && !entity.data?.trafficRole) {
+      updateMuleLift(rec, hull, entity, options, dt);
+    } else if (rec.lift) releaseMuleLift(rec);
 
     const wasHeld = rec.squirm;
     rec.squirm = heldAgainstItsWill(entity, isPlayer, options);
@@ -2653,7 +2635,7 @@ export function createShipMicroMotionTracker() {
     // Signed flight-computer demand when published; otherwise synthesize pseudo-demand from
     // observed motion deltas so drones and assist trims still justify their attitude puffs.
     const frame = entity._flightFrame || null;
-    let actuators = frame && frame.actuators ? frame.actuators : null;
+    let actuators = entity._nozzleControl || frame?.actuators;
     if (!actuators) {
       if (!rec.actFallback) rec.actFallback = { lateral: 0, yaw: 0, reverse: 0, main: 0 };
       const firstObs = rec.prevRot == null;
@@ -2666,7 +2648,7 @@ export function createShipMicroMotionTracker() {
       rec.actFallback.main = Math.max(0, fwdAccel) * RCS_OBSERVED_FWD_GAIN;
       actuators = rec.actFallback;
     }
-    const sc = defaultActuatorScale;
+    const sc = driveScales.get(actuators.driveId || frame?.driveId) || defaultActuatorScale;
     const latRaw = Number.isFinite(actuators.lateral) ? actuators.lateral : 0;
     const yawRaw = Number.isFinite(actuators.yaw) ? actuators.yaw : 0;
     const mainRaw = Number.isFinite(actuators.main) ? actuators.main : 0;
@@ -2933,6 +2915,8 @@ export function createShipMicroMotionTracker() {
       rec.gimbalYaw += Math.sin(p) * 0.085 * flail;
       rec.gimbalPitch += Math.cos(p * 0.87) * 0.055 * flail;
     }
+    rec.gimbalYaw = clamp(rec.gimbalYaw, -.29, .29);
+    rec.gimbalPitch = clamp(rec.gimbalPitch, -.16, .16);
     // Plume flare is multiplicative over the drive-state base (which resets scale every
     // frame): unapply last frame's factor first so mock graphs without a drive driver
     // cannot compound, then apply this frame's.
@@ -2980,7 +2964,10 @@ export function createShipMicroMotionTracker() {
     // pair). Culled meshes stay silent. VFX skips owners already served by the production
     // RCS path, so player and NPCs share this seam without double-puffing.
     rec.rcsPulseCd -= dt;
-    if (busRef && rcsMax >= RCS_PULSE_MIN_INTENSITY && rec.rcsPulseCd <= 0
+    // A facade ship lacking a command can rock on a blow, but a velocity delta is
+    // never fuel. The family allocator owns all confirmed commands, including arrest.
+    if (!entity._nozzleControl && !(entity.type === 'ship' && entity.presentationThrottle != null)
+        && busRef && rcsMax >= RCS_PULSE_MIN_INTENSITY && rec.rcsPulseCd <= 0
         && mesh.visible !== false && firings.length > 0) {
       let i0 = 0;
       for (let i = 1; i < firings.length; i++) {
@@ -3829,6 +3816,7 @@ export function createShipMicroMotionTracker() {
   }
 
   function clearRecordMeshRefs(rec) {
+    releaseMuleLift(rec);
     rec.mountHull = null;
     rec.solidParts.length = 0;
     showHeldWreck(rec);

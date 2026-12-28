@@ -372,6 +372,7 @@ function readControlSocket(row, role, pose) {
   const list = host._queryBodySockets?.(entity, role);
   const socket = list == null ? host._rcsSocketObjects?.(entity)?.[LEGACY_RCS_SOCKET_KEY[role]] : list[0];
   pose.present = false;
+  pose.mounted = !!socket;
   if (!socket) { seatFittedCorner(row, role, pose); return; }
   const view = socket.isBodySocketPose === true ? null : entity?.view;
   if (role === BODY_SOCKET_ROLES.RETRO_PORT || role === BODY_SOCKET_ROLES.RETRO_STARBOARD) {
@@ -421,6 +422,7 @@ export function buildPresentedSockets(table, host, state, dt = 0) {
     if (row.entity !== e || row.life !== life) {
       row.entity = e;
       row.life = life;
+      row.cornerWait = 0;
       row.look = null;
     }
     row.alive = true;
@@ -504,6 +506,7 @@ export function buildPresentedSockets(table, host, state, dt = 0) {
       if (row.seen === buildSerial) continue;
       row.alive = false;
       row.entity = null;
+      row.cornerPool = null;
       row.look = null;
       row.damage.length = 0;
       table.byId.delete(row.id);

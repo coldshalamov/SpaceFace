@@ -3,6 +3,7 @@ export { SG02_BODY_RECORDS_SCHEMA_VERSION, normalizePhysicsSavePayload } from '.
 import { SG02_SYNC_NATIVE_MINT_BUDGET, SG02_SYNC_NATIVE_REMOVE_BUDGET } from './physics/nativeBudgets.js';
 export { SG02_SYNC_NATIVE_MINT_BUDGET, SG02_SYNC_NATIVE_REMOVE_BUDGET };
 import { consumeSaucerVelocity } from './physicsAuthority.js';
+import { noteNozzleCommand } from './flight/nozzleCommand.js';
 import { isFixedRoomWall } from './entityQuery.js';
 import { planarProxyPrismHalfHeight, planarProxyObbHalfHeight } from './planarProxyGeometry.js';
 import { mergeConvexPlanarFan } from './convexPlanarFan.js';
@@ -1270,6 +1271,7 @@ export class Sg02DynamicBodyOwner {
           }
           if (continuation) this._applyProjectileContinuation(rec, continuation);
         }
+        if (type === 'ship') noteNozzleCommand(rec, this._simTick, command?.control);
         const pierce = rec._pendingPierceScale != null && rec._pierceSource === carry;
         if (pierce) {
           const v = bodyLinvel(rec.body, _vecWriteScratch), scale = rec._pendingPierceScale;

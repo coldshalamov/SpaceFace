@@ -13,6 +13,7 @@ import { asteroidCellKey } from '../../world/fieldGridDisc.js';
 
 import { finite } from '../../core/math.js';
 import { applyRenderVitals, RENDER_ROW, RENDER_ROW_STRIDE } from '../../core/renderTable.js';
+import { NOZZLE_UNIT, readNozzleCommand } from '../../core/flight/nozzleCommand.js';
 
 const CREATURE_VISUAL_VITAL_KEYS = Object.freeze([
   'ecologyVisualLife', 'ecologyVisualSpeciesId', 'ecologyVisualDriveState',
@@ -622,6 +623,10 @@ export function applyRenderTableRow(row, rows, o, stride = RENDER_ROW_STRIDE) {
   const fullRow = stride >= RENDER_ROW_STRIDE;
   if (fullRow) {
     if (!applyRenderVitals(row, rows, o)) return false;
+    if (row.type === 'ship') {
+      const word = Math.floor(rows[o + RENDER_ROW.VITALS] / NOZZLE_UNIT);
+      row._nozzleControl = readNozzleCommand(word, rows[o + RENDER_ROW.REVERSE], row._nozzleControl);
+    }
     if (row.vel) row.vel.y = rows[o + RENDER_ROW.VY];
   } else if (row.id !== rows[o + RENDER_ROW.ID]
       || (row.occupantGeneration ?? 0) !== rows[o + RENDER_ROW.OCCUPANT]) {

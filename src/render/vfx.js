@@ -1536,7 +1536,6 @@ export const vfx = {
       fightingPull: false, pullSource: 'none', pullEffort: 0, hasForce: false,
     };
     this._thrusterAllocScratch = createAllocationOutput(8);
-    this._enemyRcsCooldowns = new Map();
     this._rcsDefaultScale = resolveActuatorScale(null);
     this._rcsScaleCache = new Map();
     for (const driveId of Object.keys(PROPULSION_PROFILES)) {
@@ -12653,7 +12652,7 @@ export const vfx = {
    * Presentation-only, allocation-free (writes into `out`).
    */
   _allocateShipThrusters(e, actuators = this._actuatorsFor(e), out = this._thrusterAllocScratch, framePull = null) {
-    if (!e || !e.pos) return null;
+    if (!e || !e.pos || actuators?.disabled || e.flags?.docked) return null;
     const pose = this._rcsPoseScratch;
     pose.x = Number.isFinite(e.pos.x) ? e.pos.x : 0;
     pose.z = Number.isFinite(e.pos.z) ? e.pos.z : 0;
@@ -12668,14 +12667,14 @@ export const vfx = {
     // A worker hull with no applied force and no external pull has a
     // zero wrench. Its observed-motion puffs are a separate effect.
     if (!actuators && !pull.active && e.id !== this.state.playerId) return null;
-    const scale = this._rcsScaleFor(e._flightFrame);
+    const scale = this._rcsScaleFor(e._nozzleControl || e._flightFrame);
     const wrench = buildCommandedWrench(
       actuators,
       scale,
       {
         boosting: !!(e.flags && e.flags.boosting),
         rot: pose.rot,
-        externalPull: pull,
+        externalPull: e._nozzleControl ? null : pull,
       },
       this._thrusterWrenchScratch,
     );
@@ -12685,10 +12684,11 @@ export const vfx = {
 
   // Player and NPC manoeuvring jets use the same presented sockets and
   // allocator fallback. Main drive and bow jets have sustained emitters.
-  _fireControlJets(system, row, alloc, tint) {
+  _fireControlJets(system, row, alloc, tint, occupied = null) {
     let fired = 0;
     for (let i = 0; i < alloc.litCount && fired < this._rcsOrigins.length; i++) {
       const jet = alloc.firings[i];
+      if (occupied?.includes(jet.role)) continue;
       if (!(jet.intensity > THRUSTER_DEADBAND) || jet.role === THRUSTER_ROLES.MAIN
         || jet.role === THRUSTER_ROLES.RETRO_PORT || jet.role === THRUSTER_ROLES.RETRO_STARBOARD) continue;
       const origin = this._rcsOrigins[fired];
@@ -12723,7 +12723,7 @@ export const vfx = {
       // Retro is a sustained bow jet and does not need the impulse RCS system. Lighting it only
       // after playerRcsSystem() resolved is how reverse demand could sit at 55 while the jets stayed dark.
       this._updateRetroVolume(player, acts, dt, a11y, alloc);
-      energy.sideJets?.stepSide(player, playerRow, acts, this._rcsScaleFor(player?._flightFrame).strafe, this.state.input?.moveX,
+      const occupied = energy.sideJets?.stepSide(player, playerRow, acts, this._rcsScaleFor(player?._nozzleControl || player?._flightFrame).strafe, this.state.input?.moveX,
         this._profileIdForRow(player), this.state.render?.camera, dt, a11y);
       // Player RCS rides the active family system (corner quads from least-squares allocation).
       const rcsSystem = (energy.fleet && energy.fleet.playerRcsSystem()) || energy.rcsSystem;
@@ -12734,7 +12734,7 @@ export const vfx = {
         // player can be absent between death and respawn while the family system still reports
         // actuators for it (_actuatorsFor treats a null entity as the player) — no pose, no firing.
         if (alloc && player && energy.rcsCooldown <= 0 && alloc.rcsPeak > THRUSTER_DEADBAND) {
-          const fired = this._fireControlJets(rcsSystem, playerRow, alloc);
+          const fired = this._fireControlJets(rcsSystem, playerRow, alloc, undefined, occupied);
           if (fired > 0) energy.rcsCooldown = Math.max(a11y.reducedMotion ? 0.18 : 0.11, rcsSystem.pulseInterval || 0);
         }
       }
@@ -12765,7 +12765,6 @@ export const vfx = {
     const fleet = energy && energy.fleet;
     const list = this._ensurePresentedSockets().fleetRows;
     if (!fleet || !list.length) return;
-    const cds = this._enemyRcsCooldowns || (this._enemyRcsCooldowns = new Map());
     const rcsInterval = a11y && a11y.reducedMotion ? 0.22 : 0.13;
     const frameDt = Math.max(0, Math.min(0.1, Number.isFinite(dt) ? dt : 0));
 
@@ -12773,6 +12772,12 @@ export const vfx = {
       const row = list[i];
       const e = row.entity;
       if (e.data?.defId === SAUCER_ID || (player && e.id === player.id)) continue;
+      const a = e._nozzleControl;
+      // Age the refractory period through coasts. A loss of helm ends it, so
+      // the first true arrest torque can bite immediately on an otherwise quiet hull.
+      row.cornerWait = a?.disabled || row.cornerPool !== fleet ? 0 : Math.max(0, row.cornerWait - frameDt);
+      row.cornerPool = fleet;
+      if (a && (a.disabled || (!a.reverse && (row.cornerWait > 0 || (!a.yaw && !a.lateral))))) continue;
       if (!(row.propulsionVisible ??= npcPropulsionVisible(this.state, e, this._scene))) continue;
       const alloc = this._allocateShipThrusters(e, row.drive?.actuators, this._thrusterAllocScratch, row.drive?.pull);
       if (!alloc || alloc.litCount === 0) continue;
@@ -12792,24 +12797,16 @@ export const vfx = {
       }
 
       // Enemy corner RCS quads: fired into the ship's family RcsImpulseSystem (same CX-051 cone language).
-      if (alloc.rcsPeak > THRUSTER_DEADBAND) {
-        const prevCd = cds.get(e.id) || 0;
-        const nextCd = prevCd - frameDt;
-        if (nextCd <= 0) {
-          const profileId = row.profileId;
-          const famRcs = typeof fleet.familyRcs === 'function' ? fleet.familyRcs(profileId) : null;
-          if (famRcs) {
-            // A hostile's control jets burn the same warm trim as its drive (fh2-x-read-the-enemy-2).
-            const fired = this._fireControlJets(famRcs, row, alloc, row.look?.factionRgb ?? null);
-            if (fired > 0) cds.set(e.id, Math.max(rcsInterval, famRcs.pulseInterval || 0));
-          }
-        } else {
-          cds.set(e.id, nextCd);
+      if (alloc.rcsPeak > THRUSTER_DEADBAND && row.cornerWait <= 0) {
+        const profileId = row.profileId;
+        const famRcs = typeof fleet.familyRcs === 'function' ? fleet.familyRcs(profileId) : null;
+        if (famRcs) {
+          // A hostile's control jets burn the same warm trim as its drive (fh2-x-read-the-enemy-2).
+          const fired = this._fireControlJets(famRcs, row, alloc, row.look?.factionRgb ?? null);
+          if (fired > 0) row.cornerWait = Math.max(rcsInterval, famRcs.pulseInterval || 0);
         }
       }
     }
-
-    if (cds.size > 128) cds.clear();
   },
 
   /**
@@ -12845,7 +12842,7 @@ export const vfx = {
       } else {
         const wrench = buildCommandedWrench(
           actuators,
-          typeof this._rcsScaleFor === 'function' ? this._rcsScaleFor(player._flightFrame) : null,
+          typeof this._rcsScaleFor === 'function' ? this._rcsScaleFor(player._nozzleControl || player._flightFrame) : null,
           { boosting: !!(player.flags && player.flags.boosting), rot: pose.rot },
           this._thrusterWrenchScratch,
         );
@@ -13115,6 +13112,8 @@ export const vfx = {
   /** Signed applied-acceleration truth published by flightV3; presentation never re-simulates physics. */
   _actuatorsFor(e, scratch = this._actuatorScratch) {
     const state = this.state;
+    if (e?.flags?.docked || e?.alive === false) return null;
+    if (e?._nozzleControl) return e._nozzleControl;
     // INF-046 — the propulsion kernel publishes applied acceleration into EVERY stepped
     // entity's _flightFrame, so nozzle truth is no longer player-only. The player keeps the
     // richer runtime telemetry (manual/assist provenance); an NPC reads its own frame.
@@ -13200,7 +13199,7 @@ export const vfx = {
     const actuators = out.actuators = this._actuatorsFor(e, out.actuatorScratch);
     const md = mainDriveDemand(
       actuators,
-      this._rcsScaleFor(frame),
+      this._rcsScaleFor(e._nozzleControl || frame),
       this._mainDriveDemandScratch,
     );
     const reverse = md ? Math.max(0, md.reverse || 0) : Math.max(0, actuators && actuators.reverse || 0);
@@ -13284,6 +13283,10 @@ export const vfx = {
         if (extPull.strength > 0.55) boost = Math.max(boost, 0.55);
         fightingPull = true;
       }
+    }
+    if (actuators?.disabled || actuators?.arrest) {
+      drive = throttle = boost = brake = 0;
+      fightingPull = false;
     }
     out.fightingPull = fightingPull;
     out.drive = drive;
