@@ -109,6 +109,8 @@ test('the Bounty Wrecks POI carries the live salvage contract and spawns a real 
     },
   };
   system._toGlobal = (point) => ({ ...point });
+  // Object.create(world) inherits no state; racingCorridorSceneryShift reads state.world.
+  system.state = { world: { sectors: {} } };
   const active = { id: SECTOR_ID, pois: [] };
   system._spawnPOIs(SECTORS.find((sector) => sector.id === SECTOR_ID), active, { pois: {} }, () => 0.5);
   const hull = spawned.find((entity) => entity.data?.poiId === POI_ID);

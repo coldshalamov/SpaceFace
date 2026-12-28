@@ -93,13 +93,21 @@ test('live Helios board: starter step pinned first, then rope/ram/run, factions 
       assert.ok(firstHourFactionAllowed(offer.factionId), `${offer.id} faction inside the cap`);
       assert.equal(offer.destStationId, 'station_helios');
     }
-    // Whole board: while the first board is up, every row the Helios board shows —
-    // authored, rolled or synced — posts from one of the four first-hour factions.
-    const shownFactions = new Set(slots.map((o) => o.factionId).filter(Boolean));
+    // Whole board: while the first board is up, every ordinary row the Helios board
+    // shows — authored, rolled or synced — posts from one of the four first-hour
+    // factions. The single observed exception is the B1 alloy story row, recognized
+    // here by its exact triple only (storyTag, source, factionId; the row
+    // contract-47a-b1-followup posts). No other story row is excused in this test.
+    const isB1AlloyStory = (offer) => offer && offer.storyTag === 'campaign47a:b1:alloy_run'
+      && offer.source === 'campaign47a.embodied' && offer.factionId === 'faction_mts';
+    assert.equal(slots.filter(isB1AlloyStory).length, 1,
+      'the B1 alloy story posts exactly once beside the first board');
+    const shownFactions = new Set(
+      slots.filter((o) => !isB1AlloyStory(o)).map((o) => o.factionId).filter(Boolean));
     assert.ok(shownFactions.size <= FIRST_HOUR_FACTION_CAP,
-      `the whole first board shows ${shownFactions.size} factions (${[...shownFactions].join(', ')}), at most four`);
+      `the whole first board shows ${shownFactions.size} ordinary factions (${[...shownFactions].join(', ')}), at most four`);
     for (const offer of slots) {
-      if (!offer.factionId) continue;
+      if (!offer.factionId || isB1AlloyStory(offer)) continue;
       assert.ok(firstHourFactionAllowed(offer.factionId),
         `${offer.id} (${offer.source || offer.type}) faction ${offer.factionId} inside the cap`);
     }
@@ -110,6 +118,19 @@ test('live Helios board: starter step pinned first, then rope/ram/run, factions 
     const firstRolledIndex = slots.findIndex((o, i) => i > firstBoardIndex && !o.source);
     assert.ok(firstRolledIndex > firstBoardIndex + 2,
       'all three verb tickets post ahead of the rolled rows');
+    // An ordinary MTS row is not the story exception: inject one into the retained
+    // board and refresh — the hour-one prune must still drop it, while the exact
+    // B1 alloy story row survives.
+    const retained = h.missionsSys.ensureBoard(h.info.id);
+    retained.slots.push({
+      id: 'first-board-ordinary-mts', type: 'cargo_delivery', stationId: h.info.id,
+      factionId: 'faction_mts', params: {},
+    });
+    const refreshed = h.missionsSys.ensureBoard(h.info.id).slots;
+    assert.equal(refreshed.some((o) => o.id === 'first-board-ordinary-mts'), false,
+      'an ordinary faction_mts row cannot slip onto the first board');
+    assert.equal(refreshed.filter(isB1AlloyStory).length, 1,
+      'the exact B1 alloy story row survives the refresh');
   } finally { h.sim.dispose(); }
 });
 
