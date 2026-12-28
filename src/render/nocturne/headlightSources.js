@@ -9,6 +9,7 @@ const _localPose = new Matrix4();
 
 const MAX_SHIPS = 24;
 const DEFAULT_OPTIONS = Object.freeze({});
+const NO_TRAFFIC = Object.freeze([]);
 const DARK_POWER_STATES = new Set(['off', 'offline', 'failed', 'destroyed', 'unpowered']);
 const VALID_SOCKET_NAMES = ['HOOK_HEADLIGHT', 'HOOK_HEADLIGHT_MAIN', 'SOCKET_HEADLIGHT'];
 function powered(entity, playerId) {
@@ -77,6 +78,7 @@ export class NocturneHeadlightSources {
     }));
     this._clock = Infinity;
     this._playerId = null;
+    this._npcLamps = true;
     this._local = { x: 0, z: 0 };
     this._forward = new Vector3();
     this._socketPose = new Matrix4();
@@ -86,7 +88,11 @@ export class NocturneHeadlightSources {
 
   update(state, dt, membrane, { meshes, playerLamp = true, npcLamps = true } = DEFAULT_OPTIONS) {
     if (!state?.entities || !membrane?.toLocal) return;
-    if (this._playerId !== state.playerId) { this._playerId = state.playerId; this._clock = Infinity; }
+    if (this._playerId !== state.playerId || this._npcLamps !== npcLamps) {
+      this._playerId = state.playerId;
+      this._npcLamps = npcLamps;
+      this._clock = Infinity;
+    }
     this._clock += Math.max(0, Number.isFinite(dt) ? dt : 0);
     const player = state.entities.get(state.playerId);
     // The worker can replace a pilot's life without changing its numeric id.
@@ -96,10 +102,12 @@ export class NocturneHeadlightSources {
       this._chosen.fill(null); this._distances.fill(Infinity);
       if (powered(player, state.playerId)) { this._chosen[0] = player; this._distances[0] = -1; }
       const playerY = Number.isFinite(player?.pos?.y) ? player.pos.y : 0;
-      const list = state.entityList || state.entities.values();
+      // The Foundry suppresses traffic lamps. Skip its entire fleet scan
+      // and nearest-neighbour search, including during a crowded wave.
+      const list = npcLamps && this.rows.length > 1 && player?.pos
+        ? state.entityList || state.entities.values() : NO_TRAFFIC;
       for (const e of list) {
-        if (this.rows.length < 2) break;
-        if (!player?.pos || !powered(e, state.playerId) || e === player
+        if (!powered(e, state.playerId) || e === player
           || state.entities.get(e.id) !== e) continue;
         const dy = (Number.isFinite(e.pos.y) ? e.pos.y : 0) - playerY;
         const d = (e.pos.x - player.pos.x) ** 2 + (e.pos.z - player.pos.z) ** 2 + dy * dy;

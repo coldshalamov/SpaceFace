@@ -203,6 +203,20 @@ test('T7 structural steel keeps its heights and the new crossed patches stay bel
     assert.ok(y + h * 0.5 <= g.top);
     assert.ok(Math.abs(z - g.z) + d * 0.5 <= g.doorHalfWidth);
   }
+  // The three buffer rails carry four replaceable stops apiece.
+  // The plate tops sit nine units above the deck, below the flight plane.
+  const stops = blocks.filter(b => b[8] === STEEL.toothOchre && b[9] === STEEL.foot && b[4] === 1.2);
+  assert.equal(stops.length, 12);
+  for (const [x, y, z, w, h, d] of stops) {
+    assert.equal(y + h / 2, -15);
+    if (w === 8) {
+      assert.equal(Math.abs(z - g.z), g.hz - g.wall / 2);
+      assert.ok(Math.abs(x - g.x) + w / 2 < g.hx);
+    } else {
+      assert.equal(x, FOUNDRY_GATE_BACK_X - g.dir * g.wall / 2);
+      assert.ok(Math.abs(z - g.z) + d / 2 < g.hz - g.wall);
+    }
+  }
   // The stepped crowns and vent stacks sit behind the north gutter. Even
   // the closest pipe has to clear the entire flight space and the gutter.
   const quench = blocks.filter(b => b[2] < -FOUNDRY_HALL_HALF_Z - 160);
@@ -210,7 +224,7 @@ test('T7 structural steel keeps its heights and the new crossed patches stay bel
   const tanks = quench.filter(b => b[8] === STEEL.shutter);
   assert.equal(tanks.length, 9);
   assert.equal(new Set(tanks.map(b => b[4])).size, 5);
-  const tops = new Set(blocks.filter((b, i) => !patched.has(i) && !trims.includes(b) && !quench.includes(b))
+  const tops = new Set(blocks.filter((b, i) => !patched.has(i) && !trims.includes(b) && !stops.includes(b) && !quench.includes(b))
     .map(b => Math.round((b[1] + b[4] / 2) * 1000) / 1000));
   for (const top of HEAD_ROW_TOPS) assert.ok(tops.has(top), `a row top at ${top} is gone: walls and machines keep their heights`);
   assert.equal(Math.round(FOUNDRY_GRATE_TOP_Y * 1000) / 1000, -23.22, 'the slatted die beds sit where the solid bed did');
@@ -249,7 +263,7 @@ test('T6 a source on one side of a wall contributes nothing on the far side, and
   const read = (x, z) => {
     const col = Math.floor((x - light.rect.x) * light.rect.z * 96);
     const row = Math.floor((z - light.rect.y) * light.rect.w * 78);
-    return light.sample(light.rect.x + col * 8, light.rect.y + row * 8)[0];
+    return light.sample(light.rect.x + (col + .5) * 8, light.rect.y + (row + .5) * 8)[0];
   };
   assert.ok(read(-30, 0) > 0.5, 'the near side is lit');
   assert.equal(read(24, 0), 0, 'the far side of the wall gets zero from a source on the other side');

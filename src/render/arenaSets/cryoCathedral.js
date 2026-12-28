@@ -7,7 +7,7 @@ import { WRECK_LIGHT_LAYOUTS } from '../nocturne/wreckLightLayout.js';
 import { TUBE_SHADOW, tubeUniforms } from '../nocturne/tubeOcclusion.js';
 import { bindProjectorShadow, emptyComparisonMap, PROJECTOR_SHADOW_GLSL } from '../nocturne/projectorShadow.js';
 import { LOOK_HEADLIGHT } from '../../data/lookMoods.js';
-import { BOW_LENS_FALLOFF } from '../localLightShader.js';
+import { BOW_VIEW_PROFILE } from '../localLightShader.js';
 import { RIB_TENTHS, RIB_FACES } from './convoyRib.generated.js';
 import { growColony, attend, COLONY_LIGHT } from './cryoBloom.js';
 import { hangBlackSun } from './cryoBlackSun.js';
@@ -254,7 +254,7 @@ function bayMaterial(map, lamp, field, depth) {
       uBaySkin: { value: map }, uClock: { value: 0 },
       uBowSource: { value: lamp?.position ?? new THREE.Vector3() },
       uBowTarget: { value: lamp?.target?.position ?? new THREE.Vector3(1,0,0) },
-      uBowGain: { value: 0 }, uInstinct: { value: new THREE.Vector3() },
+      uBowGain: { value: 0 }, uInstinct: { value: new THREE.Vector4(0,0,0,0) },
       uReflex: { value: new THREE.Vector2() },
       tShadow:{ value:map }, tShadowCompare:{ value:depth }, uShadowMatrix:{ value:new THREE.Matrix4() },
       uShadowTexel:{ value:new THREE.Vector2(1,1) }, uShadowBias:{ value:0 },
@@ -309,6 +309,31 @@ function bayMaterial(map, lamp, field, depth) {
       varying vec3 vBay, vEye, vFace;
       varying vec4 vSkin;
 
+      // Cut the roof away for the overhead view, never the illumination.
+      // Both surfaces share the projector and depth map. Reject the back
+      // of a rib, out-of-range steel and cone misses before the lens math.
+      float bayLamp(vec3 n, vec3 face, out vec3 l) {
+        l = vec3(0.);
+        if (uBowGain <= 0.) return 0.;
+        vec3 sfLensRay = (viewMatrix*vec4(uBowSource,1.)).xyz-vEye;
+        float d2 = dot(sfLensRay,sfLensRay);
+        if (d2 < 1. || d2 >= ${(LOOK_HEADLIGHT.range**2).toFixed(1)} || dot(face,sfLensRay) <= 0.) return 0.;
+        vec3 sfLensAxis = normalize(mat3(viewMatrix)*(uBowSource-uBowTarget));
+        float sfLensDepth = dot(sfLensRay,sfLensAxis);
+        float inv = inversesqrt(d2);
+        float cone = smoothstep(${Math.cos(LOOK_HEADLIGHT.angle).toFixed(7)},
+          ${Math.cos(LOOK_HEADLIGHT.angle*(1-LOOK_HEADLIGHT.penumbra)).toFixed(7)},sfLensDepth*inv);
+        if (cone <= 0.) return 0.;
+        ${BOW_VIEW_PROFILE}
+        l = sfLensRay * inv;
+        float reach = smoothstep(1.,17.,sfLensDepth)*(1.-smoothstep(70.,${LOOK_HEADLIGHT.range.toFixed(1)},d2*inv));
+        float falloff = reach * cone * sfLens * uBowGain/(.53+.0025*sfLensDepth);
+        if (falloff > .002 && uShadowEncoding > -.5) {
+          vec3 hit = cameraPosition + (vEye+n*.27)*mat3(viewMatrix);
+          falloff *= mix(.045,1.,shadowVisibility(hit));
+        }
+        return falloff;
+      }
       ${COLONY_LIGHT}
       vec3 hammeredFace(vec3 n, float h) {
         vec3 dx = dFdx(vEye), dy = dFdy(vEye);
@@ -384,21 +409,13 @@ function bayMaterial(map, lamp, field, depth) {
             + tube(q-vec2(43.33,-60.),k)+tube(q-vec2(216.67,60.),k);
           specular += cold*(.11+.45*grazing)*reflected*smoothstep(.05,.29,specRay.y)*(1.-.85*hullShade);
         }
-        if(uBowGain>0. && abs(viewMatrix[1][2])<.64) {
-          vec3 sfLensRay=(viewMatrix*vec4(uBowSource,1.)).xyz-vEye;
-          vec3 sfLensAxis=normalize(mat3(viewMatrix)*(uBowSource-uBowTarget));
-          ${BOW_LENS_FALLOFF}
-          float reach=smoothstep(1.,17.,sfLensDepth)*(1.-smoothstep(70.,${LOOK_HEADLIGHT.range.toFixed(1)},sfLensDepth));
-          vec3 l=normalize(sfLensRay);
-          float falloff=reach * sfLens * uBowGain/(.53+.0025*sfLensDepth);
-          float contact=max(0.,dot(face,l));
-          if (falloff * contact > .002 && uShadowEncoding > -.5) {
-            vec3 hit = cameraPosition + (vEye+n*.27)*mat3(viewMatrix);
-            falloff *= mix(.045,1.,shadowVisibility(hit));
-          }
-          light+=vec3(1.8,2.29,2.55)*falloff*contact;
+        vec3 l;
+        float falloff = bayLamp(n,face,l);
+        if(falloff > 0.) {
+          float contact=dot(face,l)*falloff;
+          light+=vec3(1.8,2.29,2.55)*contact;
           float halfN=max(0.,dot(face,normalize(eye+l)));
-          specular+=cold*(.12+.56*grazing)*falloff*contact*pow(halfN,26.);
+          specular+=cold*(.12+.56*grazing)*contact*pow(halfN,26.);
         }
         vec3 paint=texel*light*vSkin.z+specular*smoothstep(.006,.12,steel);
         if(vSkin.w<=-8.) {

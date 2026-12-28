@@ -10,7 +10,7 @@
 // per cast, <= 1 distortion lens per cast; two draws total for the whole kit.
 import * as THREE from 'three';
 import { weaponImpactGrammarFor } from '../../../data/vfxProfiles.js';
-import { SparkField, sparkSpec, SPARK_SHAPE, SPARK_ADD } from './sparkField.js';
+import { SparkField, sparkSpec, SPARK_SHAPE, SPARK_ADD, SPARK_HELD } from './sparkField.js';
 import { ShockShell, shellSpec, SHELL_MODE } from './shockShell.js';
 import { ForceSheetField, sheetSpec, SHEET_KIND } from './forceSheets.js';
 import {
@@ -152,11 +152,13 @@ function emitHullTell(field, signal, e, x, z, k, duration, c) {
   let size = 0.4, gain = 1;
   const load = still ? 0.7 : k * k * (3 - 2 * k); // eased wind-up, held at one pose for reduced motion
   switch (signal.pattern) {
-    case 'exhaust': forward = -0.87; size = 0.39 + 0.2 * pulse; gain = 0.5 + pulse; break;
+    // As the fork closes the centre jet fills in, staying hot through the pass.
+    case 'exhaust': forward = -0.87; size = 0.52 + 0.34 * load; gain = 0.65 + 0.65 * load; break;
     case 'fuse':
       forward = k < 1 / 3 ? -0.48 : k < 2 / 3 ? 0 : 0.48;
-      size = 0.48 + 0.26 * k; break;
-    case 'barrel': forward = 0.92; span = 0.84; size = 0.14; gain = 0.4 + 1.2 * k; break;
+      size = 0.65 + 0.5 * k; break;
+    // Draw the charge along the rail and pinch it down as it reaches the bore.
+    case 'barrel': forward = 0.92; span = 0.45 + 0.74 * load; size = 0.36 - 0.13 * load; gain = 0.45 + 1.05 * load; break;
     case 'prow': forward = 0.67; dx = -fz; dz = fx; span = 1.5; size = 0.27; gain = 0.8 + 0.5 * pulse; break;
     case 'wings':
       emitTellLight(field, y, x - fz * r * 0.82, z + fx * r * 0.82, r * 0.4, still ? 0.95 : 0.28 + pulse, c);
@@ -229,15 +231,19 @@ function bar(field, x, y, z, h, r, forward, side, angle, span, size, gain, c) {
 }
 
 function emitTellLight(fx, y, x, z, size, gain, c, dx = 0, dz = 0, span = 0) {
+  // A streak's bright core is about 15% of its quad. Hold a thin readable
+  // centre at fighting distance, with a hard world cap for far-away hulls.
+  const pixel = fx.host?.wuPerPx?.(x, z) || 0;
+  size = Math.max(size, span ? Math.min(5, 5 * pixel) : Math.min(12, 11 * pixel));
   const r = c[0] * gain, g = c[1] * gain, b = c[2] * gain;
   fx._spark(x, y, z, span ? dx * 4 : 0, 0, span ? dz * 4 : 0,
-    fx.time, 0.055, size, size, 0, span / 4, r, g, b, r, g, b,
+    fx.time, 0.055, size, size, SPARK_HELD, span / 4, r, g, b, r, g, b,
     span ? SPARK_SHAPE.STREAK : SPARK_SHAPE.GLOW, SPARK_ADD);
 }
 
 // Fork during wind-up, then pull parallel as the pilot commits.
 function emitWaspBackbeat(field, e, x, z, k, committed, c) {
-  const still = field.reduced?.motion;
+  const still = field.reduced?.motion || field.reduced?.flash;
   const lateral = still ? 0.98 : committed ? 0.42 : 0.42 + 0.56 * Math.min(k / 0.6, (1 - k) / 0.4);
   const length = still ? 1.6 : committed ? 2.4 : 1.1 + 0.9 * k;
   const gain = still ? 1.15 : committed ? 1.6 : 0.8 + 0.7 * k;
@@ -248,7 +254,7 @@ function emitWaspBackbeat(field, e, x, z, k, committed, c) {
   const aftX = x - fx * r * 0.87, aftZ = z - fz * r * 0.87;
   for (let side = -1; side <= 1; side += 2) {
     emitTellLight(field, y, aftX - fz * side * r * lateral, aftZ + fx * side * r * lateral,
-      Math.max(1.45, r * 0.16), gain, c, -fx, -fz, r * length);
+      Math.max(1.8, r * 0.23), gain, c, -fx, -fz, r * length);
   }
 }
 
@@ -899,8 +905,18 @@ export class PowerFx {
         emitHullTell(this, tl.signal, e, ax, az, k, tl.dur, c);
         if (lane !== 'burst' && lane !== 'reach' && lane !== 'seize') continue;
       }
-      let bx = ax; let bz = az;
-      if (tl.line && tl.line.to) { const b = this._toLocal(tl.line.to.x, tl.line.to.z); bx = b.x; bz = b.z; }
+      let sx = ax, sz = az, bx = ax, bz = az;
+      let sy = (e.pos.y ?? 0) + 1.8, by = sy;
+      if (tl.line?.to) {
+        // Fixed strips stay on the deck. A moving hull cannot drag either
+        // end sideways after the attack has committed to a strip of space.
+        if (tl.line.follow === 'fixed') {
+          const start = this._toLocal(tl.line.x, tl.line.z);
+          sx = start.x; sz = start.z; sy = by = 1.8;
+        }
+        const b = this._toLocal(tl.line.to.x, tl.line.to.z);
+        bx = b.x; bz = b.z;
+      }
       // Only a tracking lane follows the target. Both ends use the same display sample,
       // and a replacement in this slot cannot inherit a pending hook or charge.
       else if (tl.targetId != null && (lane === 'reach' || lane === 'seize' || (lane === 'burst' && !Number.isFinite(e.rot)))) {
@@ -908,11 +924,13 @@ export class PowerFx {
         const target = drawnBody(state, tl.targetId, _tellTargetDrawn, generation);
         if (target && (generation == null || target.occupantGeneration === generation)) {
           const b = this._toLocal(target.pos.x, target.pos.z); bx = b.x; bz = b.z;
+          by = (target.pos.y ?? 0) + 1.8;
         } else if (exact) {
           const b = this._toLocal(exact.targetX, exact.targetZ); bx = b.x; bz = b.z;
+          by = (exact.targetY ?? 0) + 1.8;
         }
       }
-      const len0 = Math.hypot(bx - ax, bz - az);
+      const len0 = Math.hypot(bx - sx, bz - sz);
       if (tl.phase === 'incoming_mass') {
         // Thrown rock / fast mass heading at the player: leading-edge glint + short slipstream
         // line along its real velocity vector, never concentric warning circles.
@@ -922,38 +940,44 @@ export class PowerFx {
         if (spd > 6) {
           const ux = vx / spd; const uz = vz / spd;
           const rad = Number.isFinite(e.radius) ? e.radius : 12;
-          this._spark(ax + ux * rad * 0.85, (e.pos.y ?? 0) + 2.2, az + uz * rad * 0.85, 0, 0, 0, t, 0.06, Math.min(16, rad * 0.55), Math.min(12, rad * 0.4), 0, 0,
-            c[0] * 1.1, c[1] * 1.1, c[2] * 1.1, c[0] * 0.6, c[1] * 0.6, c[2] * 0.6, SPARK_SHAPE.GLOW, SPARK_ADD);
+          emitTellLight(this, (e.pos.y ?? 0) + 2.2, ax + ux * rad * 0.85, az + uz * rad * 0.85,
+            Math.min(16, rad * 0.55), 1.1, c);
         }
       } else if (lane === 'burst') {
         // Dive lane along the nose, reaching further as the fuse burns.
         const h = Number.isFinite(e.rot) ? e.rot : Math.atan2(bz - az, bx - ax);
         const L = 60 + 220 * k;
-        this._lane(ax, az, ax + Math.cos(h) * L, az + Math.sin(h) * L, c, 0.5 + 0.8 * k, true, t);
+        this._lane(ax, az, ax + Math.cos(h) * L, az + Math.sin(h) * L, c, 0.5 + 0.8 * k, true, t, 1.1, sy);
       } else if (lane === 'reach' && len0 > 4) {
-        // Charge-up line on the floor: dim and wide early, bright and thin just before the shot.
-        this._lane(ax, az, bx, bz, c, 0.25 + 1.2 * k * k, false, t, 1.6 - 0.9 * k);
+        // Dim and wide early, bright and thin just before the shot.
+        this._lane(sx, sz, bx, bz, c, 0.25 + 1.2 * k * k, false, t, 1.6 - 0.9 * k, sy, by);
       } else if (lane === 'seize' && len0 > 4) {
         const f = Math.min(1, 0.2 + k);
-        this._lane(ax, az, ax + (bx - ax) * f, az + (bz - az) * f, c, 0.6 + 0.6 * k, true, t);
+        this._lane(sx, sz, sx + (bx - sx) * f, sz + (bz - sz) * f, c, 0.6 + 0.6 * k, true, t, 1.1, sy, sy + (by - sy) * f);
       } else if (!tl.signal) {
         const h = Number.isFinite(e.rot) ? e.rot : 0;
-        this._spark(ax - Math.cos(h) * 8, (e.pos.y ?? 0) + 2, az - Math.sin(h) * 8, 0, 0, 0, t, 0.05, 5 + 3 * k, 5, 0, 0, c[0], c[1], c[2], c[0], c[1], c[2], SPARK_SHAPE.GLOW, SPARK_ADD);
+        emitTellLight(this, (e.pos.y ?? 0) + 2, ax - Math.cos(h) * 8, az - Math.sin(h) * 8, 5 + 3 * k, 1, c);
       }
     }
   }
 
   /** A lane of light between two points, redrawn per frame (dashed = moving dashes toward b). */
-  _lane(ax, az, bx, bz, c, gain, dashed, t, width = 1.1) {
+  _lane(ax, az, bx, bz, c, gain, dashed, t, width = 1.1, ay = 1.8, by = ay) {
     const len = Math.hypot(bx - ax, bz - az);
     if (!(len > 1)) return;
-    const ux = (bx - ax) / len; const uz = (bz - az) / len;
+    const ux = (bx - ax) / len, uy = (by - ay) / len, uz = (bz - az) / len;
     const n = Math.max(4, Math.min(20, Math.round(len / 14)));
-    const scroll = dashed ? (t * 3) % 1 : 0;
+    const scroll = dashed && !this.reduced?.motion && !this.reduced?.flash ? (t * 3) % 1 : 0.5;
+    const pixel = this.host?.wuPerPx?.(ax, az) || 0;
+    width = Math.max(width, Math.min(2.6, pixel * 2.5));
+    // Keep the weapon brighter than its path, especially along an end-on run.
+    gain *= 0.46;
+    const segLen = len / n * (dashed ? 0.55 : 1);
     for (let i = 0; i < n; i++) {
       const f = (i + scroll) / n;
-      const segLen = dashed ? len / n * 0.55 : len / n;
-      this._spark(ax + (bx - ax) * f, 1.8, az + (bz - az) * f, ux * 4, 0, uz * 4, t, 0.05, width, width, 0, segLen / 4,
+      const span = Math.min(segLen, 2 * len * Math.min(f, 1 - f));
+      this._spark(ax + (bx - ax) * f, ay + (by - ay) * f, az + (bz - az) * f,
+        ux * 4, uy * 4, uz * 4, t, 0.05, width, width, SPARK_HELD, span / 4,
         c[0] * gain, c[1] * gain, c[2] * gain, c[0] * gain, c[1] * gain, c[2] * gain, SPARK_SHAPE.STREAK, SPARK_ADD);
     }
   }

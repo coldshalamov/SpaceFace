@@ -34,6 +34,11 @@ export function foundryGroundEventSpec(kind, severity, { distance = 100, intensi
     // A gun's flash: short and small, lighting the deck and nearby walls for a few frames.
     spec = { colorHex: 0xffe8c8, intensity: 0.35, ttl: 0.12 };
     radius = clampNumber(distance * 0.4, 16, 56);
+  } else if (eventKind === 'pilot_feed') {
+    // Spill from the two cold battery rails. A tight pool on the steel
+    // keeps the pilot separate from the stationary amber heat fixtures.
+    spec = { colorHex: 0x30bfff, intensity: 1.65, ttl: Infinity, emitterY: 1.35 };
+    radius = 38;
   } else if (eventKind === 'player_key') {
     spec = { colorHex: 0xffd9a0, intensity: 0.5, ttl: Infinity };
     radius = 44;
@@ -75,7 +80,8 @@ export function foundryGroundEventSpec(kind, severity, { distance = 100, intensi
 }
 
 // Rasterize the small camera window once. Deck, walls and hulls keep sampling
-// the same linearly filtered RGBA16F map, including its original texel origin.
+// the same linearly filtered RGBA16F map. The rect names the outside
+// corner, so the centre of texel zero is half a texel inside it.
 const eventFragment = /* glsl */`
   uniform vec4 splats[${FOUNDRY_EVENT_CAP * 2}];
   uniform int count;
@@ -90,7 +96,7 @@ const eventFragment = /* glsl */`
 
   void main() {
     const float texel = ${FOUNDRY_EVENT_TEXEL_WU.toFixed(1)};
-    vec2 at = rect.xy + (gl_FragCoord.xy - 0.5) * texel;
+    vec2 at = rect.xy + gl_FragCoord.xy * texel;
     vec3 light = vec3(0.0);
     for (int i = 0; i < count; ++i) {
       vec4 pool = splats[2*i];
@@ -263,6 +269,17 @@ export function createFoundryEventLight(renderer) {
         // An expired splat stays in `seen` while its light slot still carries the spec; deleting it here
         // would restart the splat at age 0 next frame and strobe the deck until the slot retires.
         if (splat.age >= splat.ttl) continue;
+        if (spec.emitterY != null) {
+          // The feeds are fixed to the ship. Open the pool and lose
+          // intensity as it climbs, until even the rim misses the steel.
+          const height = (source.position.y ?? spec.emitterY) - FOUNDRY_FLOOR_TOP_Y;
+          const range = source.range || Infinity;
+          if (!(height > 0 && height < range)) continue;
+          const spread = Math.max(.75, height / (spec.emitterY - FOUNDRY_FLOOR_TOP_Y));
+          const reach = 1 - THREE.MathUtils.smoothstep(height, range * .65, range);
+          splat.radius = Math.min(64, spec.radius * spread);
+          splat.intensity = spec.intensity * reach / (spread * spread);
+        }
         const at = hallPoint(worldToHall, source.position.x, source.position.z);
         splat.x = at.x;
         splat.z = at.z;
@@ -275,9 +292,18 @@ export function createFoundryEventLight(renderer) {
       if (pulse.age >= pulse.ttl) { pulses.splice(i, 1); continue; }
       frameSplats.push(pulse);
     }
-    const camAtForWindow = camera?.position && (sustained.length > 0 || warnings.length > 0)
-      ? hallPoint(worldToHall, camera.position.x, camera.position.z) : null;
-    const camAt = camAtForWindow;
+    // Cover the plate in view. On arrival the lens is 466 WU behind
+    // the pilot, outside the 312 WU half-window. At the chase horizon
+    // limit the projection so the near floor stays inside the map.
+    let camAt = null;
+    if (camera?.position) {
+      const eye = camera.position;
+      const view = camera.isPerspectiveCamera && camera.matrixWorld?.elements;
+      if (view && eye.y > FOUNDRY_FLOOR_TOP_Y) {
+        const along = (eye.y - FOUNDRY_FLOOR_TOP_Y) / Math.max(.55, view[9]);
+        camAt = hallPoint(worldToHall, eye.x - view[8] * along, eye.z - view[10] * along);
+      } else camAt = hallPoint(worldToHall, eye.x, eye.z);
+    }
     if (sustained.length > 0) {
       for (const fixed of sustained) {
         // Only the window around the camera is drawn, so far furnaces spend nothing.
@@ -289,8 +315,8 @@ export function createFoundryEventLight(renderer) {
     }
     for (const glow of warnings) {
       if (glow.level <= 0) continue;
-      if (camAtForWindow && (Math.abs(glow.x - camAtForWindow.x) > FOUNDRY_EVENT_SPAN_X * 0.5 + glow.radius
-        || Math.abs(glow.z - camAtForWindow.z) > FOUNDRY_EVENT_SPAN_Z * 0.5 + glow.radius)) continue;
+      if (camAt && (Math.abs(glow.x - camAt.x) > FOUNDRY_EVENT_SPAN_X * 0.5 + glow.radius
+        || Math.abs(glow.z - camAt.z) > FOUNDRY_EVENT_SPAN_Z * 0.5 + glow.radius)) continue;
       glow.intensity = glow.base * glow.level;
       frameSplats.push(glow);
     }
@@ -300,17 +326,18 @@ export function createFoundryEventLight(renderer) {
       frameSplats.sort((a, b) => b.intensity * (1 - b.age / b.ttl) - a.intensity * (1 - a.age / a.ttl));
     }
 
-    const cameraAt = camera?.position
-      ? hallPoint(worldToHall, camera.position.x, camera.position.z)
-      : hallPoint(worldToHall, frameSplats[0].x, frameSplats[0].z);
+    // Every splat has already crossed into hall space.
+    const cameraAt = camAt || frameSplats[0];
     const nextCenterX = Math.round(cameraAt.x / texel) * texel;
     const nextCenterZ = Math.round(cameraAt.z / texel) * texel;
     if (nextCenterX !== centerX || nextCenterZ !== centerZ) {
       centerX = nextCenterX;
       centerZ = nextCenterZ;
     }
-    const minX = centerX - FOUNDRY_EVENT_SPAN_X * 0.5;
-    const minZ = centerZ - FOUNDRY_EVENT_SPAN_Z * 0.5;
+    // Place a sample exactly on each snapped centre. The writer and
+    // linear-filtered readers must agree even on an eight-unit grid.
+    const minX = centerX - (FOUNDRY_EVENT_SPAN_X + texel) * 0.5;
+    const minZ = centerZ - (FOUNDRY_EVENT_SPAN_Z + texel) * 0.5;
     rect.set(minX, minZ, 1 / FOUNDRY_EVENT_SPAN_X, 1 / FOUNDRY_EVENT_SPAN_Z);
 
     let count = 0;

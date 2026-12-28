@@ -88,12 +88,25 @@ export const REFLECTOR_PROFILE = /* glsl */`
     + sfLobe * (0.24 + 0.14 * sfShutter);
 `;
 
+// sfLensAxis points back to the lamp. A raw cross with world up scales
+// both axes by cos(pitch), turning the two beams into a flood in a dive.
+// Pick the same alternate meridian at the pole in both coordinate spaces.
+function lensBasis(up, pole) {
+  return /* glsl */`
+  vec3 sfLensAcross = cross(${up}, sfLensAxis);
+  sfLensAcross = normalize(dot(sfLensAcross, sfLensAcross) < 0.000001
+    ? cross(${pole}, sfLensAxis) : sfLensAcross);
+  vec2 sfOptic = vec2(dot(sfLensRay, sfLensAcross),
+    -dot(sfLensRay, cross(sfLensAxis, sfLensAcross))) / max(0.001, sfLensDepth);
+  ${REFLECTOR_PROFILE}
+`;
+}
+
+export const BOW_WORLD_PROFILE = lensBasis('vec3(0.,1.,0.)', 'vec3(1.,0.,0.)');
+export const BOW_VIEW_PROFILE = lensBasis('viewMatrix[1].xyz', 'viewMatrix[0].xyz');
 export const BOW_LENS_FALLOFF = /* glsl */`
   float sfLensDepth = dot(sfLensRay, sfLensAxis);
-  vec3 sfLensAcross = cross(viewMatrix[1].xyz, sfLensAxis);
-  vec2 sfOptic = vec2(dot(sfLensRay, sfLensAcross),
-    -dot(sfLensRay, cross(sfLensAxis, sfLensAcross))) / max(1.0, sfLensDepth);
-  ${REFLECTOR_PROFILE}
+  ${BOW_VIEW_PROFILE}
 `;
 
 export const BOW_REFLECTORS = /* glsl */`

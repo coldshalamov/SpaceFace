@@ -79,6 +79,35 @@ test('the local bow trace uses the actual lamp projection and yields to the dept
   assert.equal(renderer.draws.length,3, 'one existing scattering pass per picture');
 });
 
+test('a baked wreck only ranks its projector until another volume needs the live fixtures', t => {
+  const { renderer, pass, camera, depth, light, medium } = setup({ quality:'balanced' });
+  const field = new THREE.Data3DTexture(new Uint8Array(4),1,1,1);
+  const flash = new THREE.PointLight(0xff5522,2000,90);
+  t.after(() => { pass.dispose(); depth.dispose(); field.dispose(); flash.dispose(); light.dispose(); });
+  const wreck = { ...medium, texture:field, gain:new THREE.Vector4(1,1,1,1) };
+  light.distance = LOOK_HEADLIGHT.range;
+  light.target.position.set(2,-70,16);
+  let reads = 0;
+  const read = flash.getWorldPosition.bind(flash);
+  flash.getWorldPosition = out => { reads++; return read(out); };
+  pass.setMedia([wreck]);
+  pass.setLights([light,flash]);
+  pass.render(depth,camera);
+  flash.position.x += 37;
+  pass.render(depth,camera);
+  const shot = renderer.draws.at(-1);
+  assert.equal(reads,0);
+  assert.deepEqual(shot.lightIds,[light.id]);
+  assert.ok(shot.history>0, 'an unused light cannot reset dust accumulation');
+  const direction = shot.material.uniforms.uLightDirection.value[0];
+  const aim = light.target.position.clone().sub(light.position).normalize();
+  assert.ok(aim.distanceTo(new THREE.Vector3(direction.x,direction.y,direction.z))<1e-6);
+  pass.setMedia([wreck,medium]);
+  pass.render(depth,camera);
+  assert.ok(reads>0);
+  assert.deepEqual(renderer.draws.at(-1).lightIds,[light.id,flash.id]);
+});
+
 test('resized atmosphere uses target pixels and leaves the parent view intact at fractional display scale', () => {
   const { renderer, pass, camera, depth } = setup();
   const parent = new THREE.WebGLRenderTarget(1001, 601);

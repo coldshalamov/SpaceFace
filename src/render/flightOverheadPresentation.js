@@ -16,6 +16,8 @@ import { sampleBellThermal, writeSlipstreamState } from '../presentation/flightO
 // Foundry caches the splats by spec identity. Reuse both accessibility variants across frames.
 const PLAYER_KEY_GROUND = Object.freeze(foundryGroundEventSpec('player_key'));
 const PLAYER_KEY_GROUND_REDUCED = Object.freeze(foundryGroundEventSpec('player_key', null, { intensityScale: 0.5 }));
+const FEED_GROUND = Object.freeze(foundryGroundEventSpec('pilot_feed'));
+const FEED_GROUND_REDUCED = Object.freeze(foundryGroundEventSpec('pilot_feed', null, { intensityScale: 0.5 }));
 const PLAYER_KEY_INTENSITY = 580.8;
 
 export function createFlightOverheadPresentation(scene) {
@@ -31,11 +33,13 @@ export function createFlightOverheadPresentation(scene) {
     light,
     sync(entity, mesh, _dt, state, a11y) {
       const flashReduce = !!(a11y && a11y.reducedFlash);
-      playerKeySource.ground = flashReduce ? PLAYER_KEY_GROUND_REDUCED : PLAYER_KEY_GROUND;
       // The Foundry floor sees pooled points as well. Use its splat alone for the Hitch's light.
-      playerKeySource.enabled = !(state?.run?.kind === 'survival' && state.run.arenaId === FOUNDRY_ARENA_ID);
+      const hall = state?.run?.kind === 'survival' && state.run.arenaId === FOUNDRY_ARENA_ID;
+      playerKeySource.enabled = !hall;
+      playerKeySource.ground = hall ? (flashReduce ? FEED_GROUND_REDUCED : FEED_GROUND)
+        : (flashReduce ? PLAYER_KEY_GROUND_REDUCED : PLAYER_KEY_GROUND);
       if (mesh) {
-        playerKey.position.set(mesh.position.x, (mesh.position.y || 0) + 1.35, mesh.position.z);
+        playerKey.position.set(mesh.position.x, (mesh.position.y || 0) + FEED_GROUND.emitterY, mesh.position.z);
         playerKey.intensity = flashReduce ? PLAYER_KEY_INTENSITY * 0.5 : PLAYER_KEY_INTENSITY;
       } else {
         playerKey.intensity = 0;

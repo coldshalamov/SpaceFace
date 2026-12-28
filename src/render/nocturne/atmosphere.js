@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { extendProjectedBox, FullscreenPass } from '../post/fullscreenPass.js';
 import { finite, clampNumber } from '../../core/math.js';
 import { LOOK_HEADLIGHT } from '../../data/lookMoods.js';
-import { REFLECTOR_PROFILE } from '../localLightShader.js';
+import { BOW_WORLD_PROFILE } from '../localLightShader.js';
 import { bindProjectorShadow, emptyComparisonMap, PROJECTOR_SHADOW_GLSL } from './projectorShadow.js';
 import { emptyLightField } from './wreckLightField.js';
 import { copyTube, TUBE_SHADOW, tubeUniforms } from './tubeOcclusion.js';
@@ -228,10 +228,10 @@ const FRAGMENT = /* glsl */`
         spot = smoothstep(cone, max(cone + 0.00001, uLightShape[j].z), angle);
         if (spot == 0.0) return vec3(0.0);
         if (j == 0 && range == ${LOOK_HEADLIGHT.range.toFixed(1)}) {
-          vec3 axis = -uLightDirection[j].xyz;
-          vec3 across = vec3(axis.z, 0.0, -axis.x);
-          vec2 sfOptic = vec2(dot(L, across), -dot(L,cross(axis, across))) / max(.1,angle);
-          ${REFLECTOR_PROFILE}
+          vec3 sfLensAxis = -uLightDirection[j].xyz;
+          vec3 sfLensRay = L;
+          float sfLensDepth = angle;
+          ${BOW_WORLD_PROFILE}
           spot *= (0.065 + 0.98 * sfLens) * smoothstep(2.0,42.0,sqrt(d2));
         }
       }
@@ -259,6 +259,13 @@ const FRAGMENT = /* glsl */`
         vec3 nearest = v - rd * clamp(dot(v, rd), enter, leave);
         float pad = 0.01 + 0.00001 * (max(max(abs(ro.x), abs(ro.y)), abs(ro.z)) + leave);
         if (dot(nearest, nearest) > (range + pad) * (range + pad)) continue;
+        // Depth along the cone axis is affine. Even the farthest-forward
+        // end lies behind the shutter, so none of the dust can be lit.
+        if (uLightPosition[j].w == 1.) {
+          vec3 axis = uLightDirection[j].xyz;
+          float slope = dot(rd,axis);
+          if (max(enter*slope,leave*slope) + pad < dot(v,axis)) continue;
+        }
       }
       mask |= 1 << j;
     }
@@ -341,10 +348,6 @@ const FRAGMENT = /* glsl */`
     bool inWreck = uWreck.w >= 0.0;
     if (inWreck) {
       scattering = integratedDeadlights(ro,rd,surfaceDistance,int(uWreck.w));
-      if (oneMedium) {
-        // The fixed lamps are baked. The bow projector moves.
-        lights = uLightPosition[0].w == 1. ? (lights & 1) : 0;
-      }
     }
     for (int s = 0; s < ${MAX_STEPS}; s++) {
       if (s >= uSteps || transmittance < 0.008) break;
@@ -600,7 +603,12 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
         lights[0].visible !== false && lights[0].intensity>0) pinned=0;
     const firstVacancy = pinned < 0 ? 0 : 1;
     if (pinned >= 0) { selectedIndices[0] = pinned; selectedScores[0] = Infinity; }
-    if (lights) for (let i = 0; i < lights.length; i++) {
+    // A lone wreck already integrates its stationary lights from the 3D
+    // bake. Only its projector participated in scattering. Don't rank or
+    // upload unused lights, or invalidate the dust history as they move.
+    // Mixed volumes and all direct surface lighting keep the full pool.
+    const projectorOnly = uniforms.uMediumCount.value === 1 && uniforms.uWreck.value.w === 0;
+    if (!projectorOnly && lights) for (let i = 0; i < lights.length; i++) {
       const light = lights[i];
       if (i === pinned || !light || light.visible === false || !(light.intensity > 0)
         || (!light.isPointLight && !light.isSpotLight && !light.isDirectionalLight)) continue;

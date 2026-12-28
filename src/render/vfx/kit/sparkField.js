@@ -21,6 +21,9 @@ export const SPARK_SHAPE = Object.freeze({ STREAK: 0, GLOW: 1, GRAIN: 2, PUFF: 3
 // Blend: 0 = additive light, 1 = alpha matter (premultiplied). Values between mix the two.
 export const SPARK_ADD = 0;
 export const SPARK_MATTER = 1;
+// A sustained mark is submitted once per update. Its velocity × stretch is
+// the full stroke in world space. Negative drag is reserved for this mode.
+export const SPARK_HELD = -1;
 
 const NAMES = ['aA', 'aV', 'aS', 'aC0', 'aC1', 'aF'];
 const STRIDE = NAMES.length * 4;
@@ -33,6 +36,7 @@ attribute vec4 aC0; // colour at birth (linear HDR), shape
 attribute vec4 aC1; // colour at death, blend (0 additive .. 1 matter)
 attribute vec4 aF;  // field centre xz, radial accel (+ inward), swirl (rad/s at the rim)
 uniform float uTime;
+uniform vec4 uPlayer; // xz and radius for the fragment shader, y is the held frame
 varying vec2 vUv;
 varying vec4 vColor;
 varying float vShape;
@@ -64,11 +68,27 @@ void main(){
   vLife=t;
   vShape=aC0.w;
   vSeed=fract(aA.w*13.37+aA.x*0.071+aA.z*0.113);
-  if(age<0.0||t>=1.0){
+  bool held=aS.z<0.0;
+  if(age<0.0||t>=1.0||(held&&aS.z!=uPlayer.y)){
     gl_Position=vec4(2.0,2.0,2.0,1.0);
     vColor=vec4(0.0);
     vUv=vec2(0.0);
     vWorldPos=vec3(0.0);
+    return;
+  }
+  if(held){
+    // A live warning already has a pose and intensity. Project its real axis,
+    // then give it camera-facing width even when looking down the barrel.
+    vec4 eye=modelViewMatrix*vec4(aA.xyz,1.0);
+    vec3 stroke=mat3(modelViewMatrix)*(aV.xyz*aS.w);
+    vec2 tangent=stroke.xy*eye.z-stroke.z*eye.xy;
+    vec2 dir=dot(tangent,tangent)>1e-8?-normalize(tangent):vec2(1.0,0.0);
+    eye.xyz+=stroke*(0.5*position.x);
+    eye.xy+=(dir*position.x+vec2(-dir.y,dir.x)*position.y)*(0.5*aS.x);
+    vUv=position.xy;
+    vWorldPos=aA.xyz;
+    vColor=vec4(aC0.rgb,aC1.w);
+    gl_Position=projectionMatrix*eye;
     return;
   }
   vec3 p=positionAt(age);
@@ -93,7 +113,7 @@ void main(){
 
 const FRAGMENT = /* glsl */`
 uniform float uFlash;
-uniform vec4 uPlayer; // scene-local player xz, y, protection radius (w <= 0 disables)
+uniform vec4 uPlayer; // scene-local player xz, held frame in y, protection radius in w
 varying vec2 vUv;
 varying vec4 vColor;
 varying float vShape;
@@ -232,6 +252,7 @@ export class SparkField {
     this.drawEnd = 0;
     this.drawLimit = capacity;
     this.drawTime = 0;
+    this._heldFrame = -1;
     this._budgetActive = false;
     this._framePuffs = 0;
     this._frameGlows = 0;
@@ -275,7 +296,7 @@ export class SparkField {
     const attrs = this.attrs;
     attrs[0].setXYZW(i, p.x, p.y, p.z, p.birth);
     attrs[1].setXYZW(i, p.vx, p.vy, p.vz, p.life);
-    attrs[2].setXYZW(i, size0, size1, p.drag, p.stretch);
+    attrs[2].setXYZW(i, size0, size1, p.drag === SPARK_HELD ? this._heldFrame : p.drag, p.stretch);
     attrs[3].setXYZW(i, p.r0, p.g0, p.b0, p.shape);
     attrs[4].setXYZW(i, p.r1, p.g1, p.b1, p.blend);
     attrs[5].setXYZW(i, p.cx, p.cz, p.accel, p.swirl);
@@ -298,6 +319,11 @@ export class SparkField {
     this._frameGlows = 0;
     if (typeof budgetActive === 'boolean') this._budgetActive = budgetActive;
     this.material.uniforms.uTime.value = time;
+    // A frame can repeat the same simulation clock (pause, high refresh, hit
+    // stop). Use an exactly representable float32 stamp so old poses go dark.
+    const frame = this._heldFrame;
+    this.material.uniforms.uPlayer.value.y = frame;
+    this._heldFrame = frame <= -16777216 ? -1 : frame - 1;
     this.material.uniforms.uFlash.value = reducedFlash ? 0.55 : 1;
     if (this.dirty) this._publish();
     // Once the ring wraps, its historical high water can stay at 4096 for a
@@ -315,7 +341,8 @@ export class SparkField {
       // Use the shader's float32 birth, life floor and clock. A future
       // birth must remain in the draw even though it is invisible today.
       const age = Math.fround(now - data[start + 3]);
-      if (age < Math.max(Math.fround(1e-3), data[start + 7])) break;
+      const drag = data[start + 10];
+      if ((drag >= 0 || drag === frame) && age < Math.max(Math.fround(1e-3), data[start + 7])) break;
       drawCount--;
     }
     this.geometry.instanceCount = this.drawEnd = drawCount;
@@ -326,8 +353,8 @@ export class SparkField {
   /** Track the player hull in scene-local XZ so close blasts keep the ship silhouette clear. */
   setPlayer(x, z, radius) {
     const u = this.material.uniforms.uPlayer.value;
-    if (Number.isFinite(x) && Number.isFinite(z) && radius > 0) u.set(x, 0, z, radius);
-    else u.set(0, 0, 0, 0);
+    if (Number.isFinite(x) && Number.isFinite(z) && radius > 0) u.set(x, u.y, z, radius);
+    else u.set(0, u.y, 0, 0);
   }
 
   _publish() {

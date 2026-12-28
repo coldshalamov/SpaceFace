@@ -392,12 +392,20 @@ test('Pin flies between real heights and the tooth follows a changing hull while
   assert.equal(fx.lights.at(-1).pos.y, 34);
   assert.equal(fx.p.y, 26.5);
   ship.pos.y = 37;
+  const impactCount = fx.sparks.emitted;
   fx.sheets.beginSustained();
   sustainPinStakes(fx, state);
   assert.equal(A[1], 35.5, 'fixed stake');
   assert.equal(A[5], 50.5, 'jaw');
   assert.equal(A[9], 39.5, 'ship end of cable');
   assert.equal(B[9], 38, 'stake end of cable');
+  for (const dt of [0, 1 / 60, 1 / 20]) {
+    fx.time += dt;
+    fx.sheets.beginSustained();
+    sustainPinStakes(fx, state);
+    assert.equal(fx.sparks.emitted, impactCount, 'the held braid leaves no free particles at previous hull poses');
+    assert.ok(fx.sheets.arrays[4][11] > 0.5, 'armored cable carries the moving highlights');
+  }
   emitPinStakeReleased(fx, { targetId: 5 }, state, 11);
   assert.equal(A[offset + 5], 39.5);
   assert.equal(B[offset + 5], 38);

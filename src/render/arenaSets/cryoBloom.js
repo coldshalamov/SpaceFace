@@ -9,29 +9,37 @@ const saturate = x => Math.max(0, Math.min(1, x));
 // The lens sees the actual lamp in the aisle. The aperture closes quickly.
 // The signal down the fronds keeps moving after the beam has swept past.
 export function attend(signal, lamp, root, socket, dt, reduced) {
-  let exposure = 0, track = 0;
+  let exposure = 0, track = 0, lift = 0;
   if (lamp?.intensity > 0) {
     const p = lamp.position, aim = lamp.target.position;
-    const x = p.x - root.x - socket.x, z = p.z - root.z - socket.z;
+    const x = p.x - root.x - socket.x, y = p.y - root.y - socket.y, z = p.z - root.z - socket.z;
     if (z>0 && z<225 && Math.abs(x)<175) {
-      const dx = p.x-aim.x, dz = p.z-aim.z;
-      const along = x*dx + z*dz;
-      const distance = Math.sqrt(x*x+z*z);
+      const dx = p.x-aim.x, dy = p.y-aim.y, dz = p.z-aim.z;
+      const along = x*dx + y*dy + z*dz;
       if (along>0) {
-        const off = Math.abs(x*dz-z*dx) / along;
-        exposure = saturate((.43-off)*4.7) * saturate((255-distance)/100)
+        // Measure the miss in the lamp plane. Let a glancing pass over
+        // the 26-unit iris wake it, but never a pass above the breach.
+        const distance2 = x*x + y*y + z*z;
+        const distance = Math.sqrt(distance2);
+        const depth = along / Math.sqrt(dx*dx + dy*dy + dz*dz);
+        const miss = Math.sqrt(Math.max(0, distance2-depth*depth));
+        const coverage = saturate((.34*depth + 10 - miss) / (.22*depth + 6));
+        exposure = coverage*coverage*(3-2*coverage) * saturate((255-distance)/100)
           * saturate(lamp.intensity / LOOK_HEADLIGHT.intensity);
-        track = .31 * x / distance;
+        track = exposure * .31 * x / distance;
+        lift = exposure * .23 * y / distance;
       }
     }
   }
   if (reduced) {
-    signal.set(exposure*.38, 0, exposure*.38);
+    signal.set(exposure*.38, 0, exposure*.38, 0);
     return;
   }
   const response = 1-Math.exp(-dt*(exposure>signal.x ? 10 : 2.4));
   signal.x += (exposure-signal.x) * response;
-  signal.y += (track-signal.y) * (1-Math.exp(-dt*6));
+  const follow = 1-Math.exp(-dt*6);
+  signal.y += (track-signal.y) * follow;
+  signal.w += (lift-signal.w) * follow;
   signal.z += (signal.x-signal.z) * (1-Math.exp(-dt*2.2));
 }
 
@@ -165,17 +173,15 @@ export function growColony(steel, x, side, opening, deck) {
 // Skin coordinates on a nerve are distance along and around the spine.
 // On the lens they are the transverse coordinates of the curved cornea.
 export const COLONY_LIGHT = /* glsl */`
-  uniform vec3 uInstinct;
+  uniform vec4 uInstinct;
   vec3 colonyPaint() {
     vec3 face = normalize(vFace);
     vec3 eye = normalize(-vEye);
-    vec3 delta = (viewMatrix*vec4(uBowSource,1.)).xyz-vEye;
-    vec3 light = normalize(delta);
+    vec3 light;
+    float headlamp = bayLamp(face,face,light);
     vec3 reflectRay = reflect(-eye,face)*mat3(viewMatrix);
     float lambert = max(0.,dot(face,light));
     float rim = 1.-clamp(dot(eye,face),0.,1.);
-    vec3 axis = mat3(viewMatrix)*(uBowSource-uBowTarget);
-    float headlamp = uBowGain*smoothstep(.72,.98,dot(light,axis)/max(.0001,length(axis)));
     float wet = max(0.,dot(light,reflect(-eye,face)));
     float glint = pow(wet,175.)*headlamp;
     float strip = 1.-smoothstep(.00,.065,abs(reflectRay.y-.62));
@@ -186,7 +192,7 @@ export const COLONY_LIGHT = /* glsl */`
     vec3 paint = lacquer*(rim*rim*.48+.027+.08*headlamp*lambert);
     if (vSkin.w < -7.) {
       vec2 focus = (uv-.5)/.44;
-      vec2 p = focus - vec2(uInstinct.y,.016*sin(.69*uClock)-.012);
+      vec2 p = focus - vec2(uInstinct.y,uInstinct.w+.016*sin(.69*uClock)-.012);
       float r = length(p);
       float a = atan(p.y,p.x+1.e-5);
       float aa = clamp(max(fwidth(p.x),fwidth(p.y)),.008,.18);
@@ -217,7 +223,10 @@ export const COLONY_LIGHT = /* glsl */`
       float arc = 1.-smoothstep(.12,.68,dot(spot,spot));
       float pin = 1.-smoothstep(.01,.07,length(catchLight+vec2(.22,.06)));
       paint *= .58+.42*vSkin.z;
-      paint += sky*(.08*strip+.087*glint+.84*arc+1.65*pin)*max(0.,reflectRay.z);
+      // The dead tube is fixed in the room. The small, sharper reflection
+      // rides the actual bow lamp as it crosses the convex cornea.
+      paint += sky*(.08*strip+.84*arc+1.65*pin)*max(0.,reflectRay.z);
+      paint += vec3(.76,.93,1.)*(1.18*glint+.036*headlamp*ridge*iris);
     } else {
       float t=uv.x, seed=vSkin.z;
       float pulse=sin(3.*uClock-11.*t+seed*4.);
@@ -227,7 +236,7 @@ export const COLONY_LIGHT = /* glsl */`
       float scar = texture2D(uBaySkin, vec2(.60+.19*uv.y,.023+.36*uv.x)).r;
       float shell = smoothstep(.013,.27,scar);
       float film = smoothstep(.41,.98,cos(22.*uv.y+seed*11.+t*5.+1.8*shell));
-      paint += lacquer*(.38+film)*(shell*1.22+.16)*lambert;
+      paint += lacquer*(.38+film)*(shell*1.22+.16)*lambert*(.17+.73*headlamp);
       float wave=vBay.z<0. ? uInstinct.z : 0.;
       float signal=wave*smoothstep(.22,1.,pulse);
       vec3 color=mix(vec3(.23,.021,.69),vec3(.016,.31,.74),seed);

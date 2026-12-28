@@ -153,12 +153,12 @@ test('the renderer keeps the key through hitstop and clears it when the player m
 });
 
 function deckRgb(field, x, z) {
-  const column = Math.round((x - field.rect.x) / FOUNDRY_EVENT_TEXEL_WU);
-  const row = Math.round((z - field.rect.y) / FOUNDRY_EVENT_TEXEL_WU);
-  return field.sample(field.rect.x + column * FOUNDRY_EVENT_TEXEL_WU, field.rect.y + row * FOUNDRY_EVENT_TEXEL_WU);
+  const column = Math.floor((x - field.rect.x) / FOUNDRY_EVENT_TEXEL_WU);
+  const row = Math.floor((z - field.rect.y) / FOUNDRY_EVENT_TEXEL_WU);
+  return field.sample(field.rect.x + (column + .5) * FOUNDRY_EVENT_TEXEL_WU, field.rect.y + (row + .5) * FOUNDRY_EVENT_TEXEL_WU);
 }
 
-test('the player source warms nearby Foundry texels and the pool moves and dims with it', (t) => {
+test('the battery lights nearby Foundry texels and the pool moves and dims with it', (t) => {
   const { runtime, cues, state, player, mesh } = setup(t);
   state.run = { kind: 'survival', arenaId: FOUNDRY_ARENA_ID };
   const field = eventPass();
@@ -171,11 +171,11 @@ test('the player source warms nearby Foundry texels and the pool moves and dims 
   runtime.lightPool.update(0.25);
   assert.ok(runtime.pointLights.every((light) => light.intensity === 0));
   const full = source.ground;
-  assert.equal(full.radius, 44);
+  assert.equal(full.radius, 38);
   assert.equal(full.ttl, Infinity);
   assert.equal(update().active, 1);
   const [red, green, blue] = deckRgb(field, 0, 0);
-  assert.ok(red === 0.5 && red > green && green > blue && blue > 0);
+  assert.ok(Math.abs(blue - 1.65) < 1e-6 && blue > green && green > red && red > 0);
   assert.ok(deckRgb(field, 32, 0)[0] > 0);
   assert.deepEqual(deckRgb(field, 48, 0), [0, 0, 0]);
 
@@ -183,10 +183,28 @@ test('the player source warms nearby Foundry texels and the pool moves and dims 
   cues.sync(player, mesh, 1 / 60, state, { reducedFlash: true });
   const reduced = source.ground;
   assert.notEqual(reduced, full);
-  assert.equal(reduced.intensity, 0.25);
+  assert.equal(reduced.intensity, full.intensity * 0.5);
   update();
   assert.deepEqual(deckRgb(field, 0, 0), [0, 0, 0]);
   assert.equal(deckRgb(field, 64, 0)[0], red * 0.5);
+
+  // The mesh is already climbing in the rendered frame. The source follows
+  // that pose even if the worker still reports the pilot on the plane.
+  mesh.position.y = 16;
+  cues.sync(player, mesh, 1 / 60, state);
+  update();
+  const lifted = deckRgb(field, 64, 0)[2];
+  assert.ok(lifted > 0 && lifted < blue * .45);
+  assert.ok(deckRgb(field, 112, 0)[2] > 0, 'the light spreads on the way up');
+  mesh.position.y = 45;
+  cues.sync(player, mesh, 1 / 60, state);
+  assert.equal(update().active, 0);
+  mesh.position.y = -15;
+  cues.sync(player, mesh, 1 / 60, state);
+  update();
+  assert.ok(deckRgb(field, 64, 0)[2] > blue);
+  assert.equal(deckRgb(field, 96, 0)[2], 0);
+  mesh.position.y = 0;
 
   cues.sync(player, mesh, 1 / 60, state);
   assert.equal(source.ground, full);

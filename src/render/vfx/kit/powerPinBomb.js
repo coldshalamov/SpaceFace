@@ -165,18 +165,10 @@ function drawStake(fx, state, st, index) {
       length, length, fx.reduced.flash ? 1.5 : 2.4, 1.6, pr, pg, pb, SHEET_KIND.CLAMP_VANE, pr, pg, pb,
       0.8, seat * (fx.reduced.flash ? 0.45 : 0.75 + pressure * 0.2), i * 0.21, 1, 1);
   }
+  // The armored braid carries the three traveling glints on the current hull pose.
   emitSustainedSheet(fx, sx, top, sz, ax, anchorTop + 2.5, az,
     1.8, 1.5, 0, 0, pr, pg, pb, SHEET_KIND.TENSION_CABLE,
     pr, pg, pb, 0.65, 0.96, index * 0.17, 2 + strain * 2, strain * 2);
-  // Spark grains slide along the cable; the engine response uses its own production nozzle.
-  const dx = ax - sx, dy = anchorTop + 2.5 - top, dz = az - sz;
-  const length = Math.hypot(dx, dy, dz) || 1;
-  for (let i = 0; !fx.reduced.motion && i < 3; i++) {
-    const f = (fx.time * 3 + i / 3) % 1;
-    fx._spark(sx + dx * f, top + dy * f, sz + dz * f, dx / length * 8, dy / length * 8, dz / length * 8,
-      fx.time, 0.06, 0.5, 0.2, 0, 0.025,
-      pr, pg, pb, pr, pg, pb, SPARK_SHAPE.STREAK, SPARK_ADD);
-  }
   const pulse = !fx.reduced.flash && fx.time < (cache?.pulseUntil || 0);
   flare(fx, pinKey(st), st.pos, pulse ? 10 : 2.5 + strain * 2, 1 / 30, anchorTop + 4);
   return true;

@@ -421,12 +421,16 @@ void main() {
     float crispCore = 1.0 - smoothstep(0.18, 0.44, av);
     float arcCore = exp(-v * v * 22.0);
     float core = mix(arcCore, crispCore, mAmt);
-    float braid = 0.5 + 0.5 * sin(u * 26.0 - clock * max(6.0, speed * 9.0) + seed * 19.0);
+    // Three crests on the held Pin. Even at full strain they advance less
+    // than a third of a cycle per 20 Hz frame. Release and Plow keep their pitch.
+    bool armored = mAmt > 0.5;
+    float braid = 0.5 + 0.5 * sin(u * (armored ? 18.849556 : 26.0) - clock * max(6.0, speed * 9.0) + seed * 19.0);
     float braidPulse = mix(
       0.68 + 0.62 * pow(clamp(braid, 1e-4, 1.0), 3.0),
       0.72 + 0.42 * smoothstep(0.25, 0.85, braid),
       mAmt
     );
+    if (armored) braidPulse += 0.28 * smoothstep(0.92, 1.0, braid) * uMotion;
     float jacket = (1.0 - smoothstep(0.80, 0.98, av)) * ends;
     float rimLine = gauss(av - 0.72, 0.08) * mAmt * 0.28;
     float sheath = exp(-v * v * 4.5) * (1.0 - smoothstep(0.84, 1.0, av));

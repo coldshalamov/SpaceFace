@@ -1,7 +1,7 @@
 // Reuse the depth that the fog already needs. Trace only the illuminated
 // part of a visible wreck, and only if a true projector map is unavailable.
 import { LOOK_HEADLIGHT } from '../../data/lookMoods.js';
-import { REFLECTOR_PROFILE } from '../localLightShader.js';
+import { BOW_WORLD_PROFILE } from '../localLightShader.js';
 
 export function projectBow(uniforms, camera, viewProjection) {
   const dst = uniforms.uProjectedLamp.value;
@@ -22,17 +22,19 @@ export const BOW_CONTACT = /* glsl */`
   uniform vec4 uProjectedLamp;
   uniform float uDepthFactor;
   float bowOcclusion(vec3 surface, float depth, float viewZ, float jitter) {
-    vec3 delta = uLightPosition[0].xyz-surface;
-    float d2 = dot(delta,delta);
+    vec3 sfLensRay = uLightPosition[0].xyz-surface;
+    float d2 = dot(sfLensRay,sfLensRay);
     float range = uLightShape[0].x;
     if (d2 >= range*range || d2 < 36.) return 0.;
-    vec3 axis = -uLightDirection[0].xyz;
-    float forward = dot(delta,axis);
-    if (forward < .89*sqrt(d2)) return 0.;
-    vec3 across = vec3(axis.z,0.,-axis.x);
-    vec2 sfOptic = vec2(dot(delta,across),-dot(delta,cross(axis,across)))/forward;
-    ${REFLECTOR_PROFILE}
-    float power = min(1.,sfLens*1.4)*(1.-smoothstep(.23,1.,d2/(range*range)));
+    vec3 sfLensAxis = -uLightDirection[0].xyz;
+    float sfLensDepth = dot(sfLensRay,sfLensAxis);
+    float angle = sfLensDepth*inversesqrt(d2);
+    float edge = uLightDirection[0].w;
+    float cone = smoothstep(edge,max(edge+.00001,uLightShape[0].z),angle)
+      * min(1.,uLightColor[0].a/${LOOK_HEADLIGHT.intensity.toFixed(1)});
+    if (cone <= .04) return 0.;
+    ${BOW_WORLD_PROFILE}
+    float power = cone*min(1.,sfLens*1.4)*(1.-smoothstep(.23,1.,d2/(range*range)));
     if (power < .04) return 0.;
     vec3 start = vec3(vUv,depth);
     float cover = 0.;
@@ -42,6 +44,8 @@ export const BOW_CONTACT = /* glsl */`
     for (int i=0;i<8;i++) {
       float s = (float(i)+.68+.36*jitter)/9.;
       float t = s*s;
+      // Even a completely opaque hit cannot beat the nearer blocker.
+      if (cover >= 1.-.7*t) break;
       vec3 probe = mix(start,uProjectedLamp.xyz,t);
       if (any(lessThan(probe.xy,vec2(.001))) || any(greaterThan(probe.xy,vec2(.999)))) break;
       float actual = textureLod(tDepth,probe.xy*uDepthScale,0.).r;

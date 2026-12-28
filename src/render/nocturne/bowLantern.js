@@ -19,8 +19,10 @@ export function seatBowLantern(root, seat, guns) {
   const scale = inverse.copy(root.matrixWorld).invert().multiply(hull.matrixWorld).getMaxScaleOnAxis();
   inverse.copy(hull.matrixWorld).invert();
   bounds.makeEmpty();
+  const panels = [];
   hull.traverseVisible(o => {
     if (!skin(o)) return;
+    panels.push(o);
     if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
     local.multiplyMatrices(inverse, o.matrixWorld);
     bounds.union(part.copy(o.geometry.boundingBox).applyMatrix4(local));
@@ -33,12 +35,15 @@ export function seatBowLantern(root, seat, guns) {
   const size = Math.min(1.32 / scale, length * .032, height * .31);
   // Clear centreline barrels. On the Kestrel this shelf is between the
   // muzzle and the mining beacon. Never bolt the boot to a removable gun.
-  const underGun = guns?.some(({tip, width}) => tip[0] > 0 && Math.abs(tip[2]) < size * 1.16 + width * .25);
-  for (const level of [underGun ? .41 : .57, .36]) {
-    ray.ray.origin.set(bounds.max.x + 1, bounds.min.y + height * level, 0).applyMatrix4(hull.matrixWorld);
-    hull.traverseVisible(o => {
-      if (skin(o)) o.raycast(ray, hits);
-    });
+  // A split bow may have no centre skin at either height. Try a shoulder
+  // only on those misses. Keep the paired cups on one actual plate and
+  // cache that mount through bank and pitch like the centreline fit.
+  const shoulder = .32 * (bounds.max.z - bounds.min.z);
+  for (const [attempt, offset] of [0, 0, shoulder, -shoulder].entries()) {
+    const underGun = guns?.some(({tip, width}) => tip[0] > 0 && Math.abs(tip[2]-offset) < size * 1.16 + width * .25);
+    const level = attempt === 1 ? .36 : underGun ? .41 : .57;
+    ray.ray.origin.set(bounds.max.x + 1, bounds.min.y + height * level, offset).applyMatrix4(hull.matrixWorld);
+    for (const o of panels) o.raycast(ray, hits);
     let nearest = Infinity;
     for (const hit of hits) {
       if (hit.distance >= nearest) continue;

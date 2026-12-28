@@ -20,6 +20,37 @@ function centrePixel(field) {
   return field.sample(0, 0);
 }
 
+test('the arrival lens sees light under the distant pilot and the muzzle, including a shifted hall origin', t => {
+  const field = createFoundryEventLight();
+  t.after(() => field.dispose());
+  const camera = new THREE.PerspectiveCamera(50, 16 / 9, 1, 2000);
+  camera.position.set(988, 192, -2514);
+  camera.lookAt(988, 0, -2214);
+  camera.updateMatrixWorld();
+  const toHall = new THREE.Matrix4().makeTranslation(-1024, 0, 2048);
+  const pilot = sourceFor(foundryGroundEventSpec('pilot_feed'), 1024, -2048);
+  const gun = sourceFor(foundryGroundEventSpec('muzzle'), 1040, -2048);
+  field.warm();
+  const result = field.update(1 / 60, registry([pilot, gun]), camera, toHall);
+  assert.equal(result.uploaded, true, 'the eye itself would put both sources outside the map');
+  assert.ok(Math.abs(result.centerZ + 128) <= 8);
+  assert.ok(centrePixel(field)[2] > 1.6 && field.sample(16, 0)[0] > 0.35);
+  // The normalized texture lookup for a snapped sample must land on a
+  // texel centre. Half a texel would displace the highlight four units.
+  const { x, y, z, w } = field.rect;
+  const { width, height } = field.texture.image;
+  assert.ok(Math.abs((-x * z * width) % 1 - .5) < 1e-6);
+  assert.ok(Math.abs((-y * w * height) % 1 - .5) < 1e-6);
+  camera.lookAt(988, 192, -3000);
+  camera.position.y = 6;
+  camera.updateMatrixWorld();
+  const away = field.update(.02, registry([pilot, gun]), camera, toHall);
+  assert.ok(Math.abs(away.centerZ + 466) < 64, 'a grazing view still covers the near floor');
+  assert.deepEqual(centrePixel(field), [0, 0, 0]);
+  const solo = field.update(0, registry([pilot]), null, toHall);
+  assert.deepEqual([solo.centerX, solo.centerZ], [0, 0], 'the hall transform applies once');
+});
+
 test('Foundry event splats warm the deck immediately and fade out', () => {
   const field = createFoundryEventLight();
   const spec = foundryGroundEventSpec('explosion', null, { distance: 100 });
