@@ -12,7 +12,7 @@ import { missions } from '../src/systems/missions.js';
 import { economy } from '../src/systems/economy.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
 import { resolveFlightProfile } from '../src/core/flightDynamics.js';
-import { readPhysicsTelemetry } from '../src/core/physicsAuthority.js';
+import { readPhysicsTelemetry, requestPhysicsTelemetry } from '../src/core/physicsAuthority.js';
 import { save } from '../src/save/saveSystem.js';
 import { redKitePrompt } from '../src/ui/redKitePrompt.js';
 import { setPromptDeck } from '../src/ui/promptDeck.js';
@@ -173,7 +173,10 @@ test('actual save envelope retains finite body and rewards while Continue cancel
     const data = sourceSaver.serializeData(); assert.equal(data.entities.persistent.filter(e => e.data?.redKiteActorId === C.actorId).length, 1);
     const saver = destination.registry.get('save'), system = destination.registry.get('redKite');
     let previous = h.system._currentCourier();
+    const saved = data.entities.persistent.find(e => e.data?.redKiteActorId === C.actorId);
+    assert.ok(Number.isSafeInteger(saved.occupantGeneration));
     for (let pass = 0; pass < 2; pass++) {
+      const priorEntry = destination.state.world.enterSerial;
       assert.equal(saver._restore(structuredClone(data), 'quick').restored, true);
       destination.state.mode = 'flight'; system.update(1 / 60, destination.state);
       assert.equal(system._phase, 'await'); assert.equal(system._run, null);
@@ -183,7 +186,12 @@ test('actual save envelope retains finite body and rewards while Continue cancel
       const restoredProfile = resolveFlightProfile(actor, destination.state);
       assert.equal(restoredProfile.mass, C.mass); assert.equal(restoredProfile.mainAccel, C.mainAccel);
       assert.equal(restoredProfile.maxSpeed, C.maxSpeed);
-      if (pass > 0) assert.notEqual(actor.occupantGeneration, previous.occupantGeneration);
+      // Continue keeps the courier's recorded identity. The sector entry and
+      // body instance change so stale flight references cannot drive the copy.
+      assert.notEqual(destination.state.world.enterSerial, priorEntry);
+      assert.equal(actor.id, saved.id);
+      assert.equal(actor.occupantGeneration, saved.occupantGeneration);
+      assert.equal(destination.state.entities.get(saved.id), actor);
       previous = actor;
       assert.equal(destination.state.missions.redKiteFirstReward.creditedCr, C.firstRewardCr);
       assert.equal(system._settleFirst().duplicate, true);
@@ -204,6 +212,7 @@ test('the shipped maneuver port physically flies the courier within its actual f
     h.unlock(); h.start(); const actor = h.system._currentCourier(), profile = resolveFlightProfile(actor, h.s);
     assert.equal(profile.mass, C.mass); assert.equal(profile.mainAccel, C.mainAccel);
     assert.equal(profile.maxSpeed, C.maxSpeed); assert.equal(profile.inertia, 3000);
+    requestPhysicsTelemetry(actor);
     const start = { ...actor.pos }, samples = []; let maxForce = 0, maxSpeed = 0;
     for (let i = 0; i < C.deadlineTicks && h.system._run?.courierGate < 3; i++) {
       h.tick();
