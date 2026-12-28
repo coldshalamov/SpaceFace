@@ -29,14 +29,14 @@ export const SWARM_DROP_CANNON = Object.freeze({
 export const SWARM_DROP_EARNING_REASON = /^(chip_scooped|sweep:|brood$|style_stipend$|swarm:millOre$)/;
 
 /**
- * The eight drops: names, effects and lines exactly as specified.
+ * Kill bonuses show name + effect on a two-line receipt. Floor pickups use the quip.
  * Equal weights (1.0), with free_forge at 1/4 weight (0.25).
  */
 export const SWARM_DROP_DEFS = Object.freeze([
   Object.freeze({
     id: 'full_rack',
     name: 'Full Rack',
-    effect: 'Guns and powers ready again',
+    effect: 'Guns and powers ready',
     line: 'Reload, darling.',
     weight: 1.0,
     durationS: 0,
@@ -44,23 +44,23 @@ export const SWARM_DROP_DEFS = Object.freeze([
   Object.freeze({
     id: 'heavy_hands',
     name: 'Heavy Hands',
-    effect: '20 seconds: your guns knock twice as hard',
+    effect: '2× gun knockback for 20s',
     line: 'Oh, now you\'ve done it.',
     weight: 1.0,
-    durationS: 20,
+    durationS: SWARM_DROP_HEAVY_HANDS_S,
   }),
   Object.freeze({
     id: 'dead_weight',
     name: 'Dead Weight',
-    effect: '20 seconds: anything you throw kills what it touches; heavies lose 60%',
+    effect: 'Throws kill for 20s. Heavies lose 60%',
     line: 'Throw something. Anything.',
     weight: 1.0,
-    durationS: 20,
+    durationS: SWARM_DROP_DEAD_WEIGHT_S,
   }),
   Object.freeze({
     id: 'magnet',
     name: 'Magnet',
-    effect: '5s of field pull and +50% kill Scrap',
+    effect: 'Pull loot, +50% kill Scrap for 5s',
     line: 'Tidy.',
     weight: 1.0,
     durationS: SWARM_DROP_MAGNET_S,
@@ -68,7 +68,7 @@ export const SWARM_DROP_DEFS = Object.freeze([
   Object.freeze({
     id: 'big_bang',
     name: 'Big Bang',
-    effect: 'one huge Shove centred on you, room-wide',
+    effect: 'Room-wide Shove from your ship',
     line: 'Everybody out.',
     weight: 1.0,
     durationS: 0,
@@ -76,23 +76,23 @@ export const SWARM_DROP_DEFS = Object.freeze([
   Object.freeze({
     id: 'double_scrap',
     name: 'Double Scrap',
-    effect: '30 seconds: everything you earn doubles',
+    effect: 'Earn 2× Scrap for 30s',
     line: 'The sponsors are generous.',
     weight: 1.0,
-    durationS: 30,
+    durationS: SWARM_DROP_DOUBLE_SCRAP_S,
   }),
   Object.freeze({
     id: 'loose_cannon',
     name: 'Loose Cannon',
-    effect: 'a little auto-turret for 60 seconds: tow it with the Rope',
+    effect: 'Rope the auto-turret. Lasts 60s',
     line: 'It\'s not house-trained.',
     weight: 1.0,
-    durationS: 60,
+    durationS: SWARM_DROP_LOOSE_CANNON_S,
   }),
   Object.freeze({
     id: 'free_forge',
     name: 'Free Forge',
-    effect: 'your next Forge job is free, once',
+    effect: 'Next job on the house',
     line: 'On the house. Once.',
     weight: 0.25,
     durationS: 0,

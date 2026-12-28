@@ -234,7 +234,29 @@ test('ambient traffic (no run cohort mark) never drops', () => {
   assert.equal(earned(h).length, 0);
 });
 
-test('the eight toast lines are exactly the spec, 2.5 s', () => {
+test('earned bonuses tell the pilot what changed and how long it lasts', () => {
+  const effects = {
+    full_rack: /guns and powers ready/i,
+    heavy_hands: /2× gun knockback/i,
+    dead_weight: /throws kill.*heavies lose 60%/i,
+    magnet: /pull loot.*\+50% kill Scrap/i,
+    big_bang: /room-wide Shove/i,
+    double_scrap: /2× Scrap/i,
+    loose_cannon: /Rope.*auto-turret/i,
+    free_forge: /next job on the house/i,
+  };
+  for (const def of SWARM_DROP_DEFS) {
+    const h = boot();
+    swarmDrops._applyDrop(def, h.player, null, h.state.run);
+    const toast = h.emitted.find(e => e.event === 'toast' && e.payload.text.includes(def.name))?.payload;
+    assert.ok(toast, def.id);
+    assert.match(toast.text, effects[def.id]);
+    if (def.durationS) assert.ok(toast.text.includes(`${def.durationS}s`), def.id);
+    assert.equal(toast.ttl, 3);
+  }
+});
+
+test('the eight floor pickup quips are exactly the spec, 2.5 s', () => {
   const lines = {
     full_rack: 'Reload, darling.', heavy_hands: "Oh, now you've done it.",
     dead_weight: 'Throw something. Anything.', magnet: 'Tidy.', big_bang: 'Everybody out.',
