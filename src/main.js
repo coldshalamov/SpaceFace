@@ -401,6 +401,18 @@ async function bootBody(handoff = null) {
     });
     const simLaneRuntime = ctx.simLaneRuntime = simulation.lane;
     ctx.presentationJournal = simLaneRuntime.journal;
+    // Import modules on the first setup screen. Hover and focus can cross
+    // both doors, and an early press may already have opened the screen.
+    const warmSetup = ({ id } = {}) => {
+      if (state.mode !== 'menu' || (id !== 'crucible' && id !== 'newGame')) return;
+      const door = id === 'crucible' ? 'swarm' : 'flight';
+      if (pageSimHost.current?.prefetchDoor(door)) {
+        stopSetupWarm();
+        bootMark('sim-door-prefetch', door);
+      }
+    };
+    const stopSetupWarm = bus.on('ui:screenTop', warmSetup);
+    warmSetup({ id: state.ui?.screenStack?.at(-1) });
     ctx.storageHealth = storageHealth;
     const bootInitMetrics = await registry.initAsync({
       budgetMs: PACED_FRAME_BUDGET_MS,

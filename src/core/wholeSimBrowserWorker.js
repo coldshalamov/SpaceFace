@@ -1606,6 +1606,15 @@ self.onmessage = (event) => {
   if (directiveDecodeFailed) return;
   const msg = event && event.data;
   if (!msg || typeof msg !== 'object') return;
+  if (msg.kind === 'prefetchDoor') {
+    // Keep this outside the directive chain. A different door or shutdown
+    // never waits behind it. Init imports its own selection, sharing the ESM
+    // request on a match, and remains the only owner of world construction.
+    if (!initClaimed && !localClock.stopped && (msg.door === 'swarm' || msg.door === 'flight')) {
+      prepareWorkerModules(msg.door).catch(() => {});
+    }
+    return;
+  }
   if (msg.kind === 'saveWriterFailed') {
     // A directive can itself be awaiting a save. Do not queue behind it.
     saveWriterFailed = true;

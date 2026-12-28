@@ -383,6 +383,19 @@ class WorkerChannel {
     }
   }
 
+  // The title may visit both setups. Spend at most one speculative import,
+  // and never use a pre-boot queue slot needed by init or shutdown.
+  prefetchDoor(door) {
+    if (!this.booted || this.closed || this.terminated || this.adapter || this.prefetchedDoor
+        || this.initRequestSeq != null || this.simInitSeq != null || this.readyReceived
+        || (door !== 'swarm' && door !== 'flight')) return false;
+    try {
+      this.post({ kind: 'prefetchDoor', door });
+      this.prefetchedDoor = door;
+      return true;
+    } catch { return false; } // The actual launch still owns startup and failure reporting.
+  }
+
   post(msg, transfer = []) {
     if (this.terminated) throw new Error('sim worker channel is terminated');
     // A released channel takes no ordinary traffic. The one control that may
