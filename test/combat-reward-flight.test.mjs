@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { PerspectiveCamera, Scene } from 'three';
+import { PerspectiveCamera, Scene, Vector3 } from 'three';
 import { killRewardOrigin } from '../src/combat/killPayout.js';
 import { CombatRewardFlight, REWARD_FLECK_LIMIT } from '../src/render/combat/combatRewardFlight.js';
 import { beginFrameRecord } from '../src/render/presentedFrameRecord.js';
@@ -45,6 +45,35 @@ test('one moving reward fan leaves the blast, homes into the new rendered hull a
   assert.equal(state.entities.size, 1);
   fx.dispose();
   assert.equal(scene.children.length, 0);
+});
+
+test('long catches keep a short wake behind distinct run and credit rims in both views', t => {
+  for (const viewMix of [0, 1]) {
+    const { fx, state } = rig();
+    t.after(() => fx.dispose());
+    const camera = new PerspectiveCamera(50, 16 / 9, .1, 3000);
+    camera.position.set(0, viewMix ? 65 : 260, viewMix ? 250 : 1);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld(true);
+    state.camera = { viewMix };
+    state.render = { camera, viewport: { height: 900 } };
+    fx.burst(paid, state);
+    const firstCredit = fx.count;
+    fx.burst({ ...paid, wallet: 'adventure' }, state);
+    fx.update(.5, state);
+    const { position, color } = fx.mesh.geometry.attributes;
+    const stride = position.count / REWARD_FLECK_LIMIT;
+    const vertex = i => new Vector3().fromBufferAttribute(position, i);
+    assert.equal(fx.mesh.geometry.drawRange.count, fx.count * fx.indices);
+    for (let i = 0; i < fx.count; i++) {
+      const base = i * stride;
+      const centre = vertex(base).lerp(vertex(base + 3), .5);
+      const diameter = vertex(base + 1).distanceTo(vertex(base + 4));
+      const tip = vertex(base + stride - 1);
+      assert.ok(tip.distanceTo(centre) <= 2 * diameter, 'wake stays within two rim diameters');
+      assert.equal(color.getY(base) > color.getX(base), i < firstCredit);
+    }
+  }
 });
 
 test('the last facet follows the displayed pilot through a dive and lands once even at zero height', t => {

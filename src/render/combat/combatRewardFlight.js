@@ -227,7 +227,9 @@ export class CombatRewardFlight {
       const pixel = Math.min(.85, depth * scale);
       const flash = ease(clamp01(f.age / .092)) * ease(clamp01(until / .11));
       const radius = Math.min(13 * pixel, Math.max(6.15 * pixel, 1.8)) * (f.lead ? 1.45 : 1) * (.35 + .65 * flash);
-      const ceiling = calm ? 0 : pixel * (f.lead ? 86 : 60);
+      // Keep the coin dominant even on a long catch. A straight bright wake
+      // several coin lengths behind it reads as a shot aimed at the pilot.
+      const ceiling = calm ? 0 : Math.min(radius * 3.8, pixel * (f.lead ? 46 : 32));
       // Skip the expensive facet and wake writes only once even the far tip
       // is outside. Offscreen receipts keep exactly the same arrival time.
       if (clip && !clip.intersectsSphere(this.extent.set(head, ceiling + 1.4 * radius))) continue;
@@ -256,7 +258,7 @@ export class CombatRewardFlight {
           if (shrink < 1) trail.lerp(head, 1 - shrink);
         } else trail.copy(head);
         const thickness = (calm ? 0 : radius * .42) * (1 - t);
-        const k = energy * (1 - t) * (1 - .68 * t);
+        const k = energy * .72 * (1 - t) * (1 - t);
         for (let h = 0; h < 3; h++) {
           const at = offset + (WAKE + 3 * j + h) * 6;
           vertices[at] = trail.x + thickness * (h === 0 ? 1 : -.5);
