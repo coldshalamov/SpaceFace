@@ -503,18 +503,27 @@ function publishOwner(owner, scene, camera, epoch) {
 }
 
 function publishSceneOwners(coordinator, camera) {
-  const { scene, workOwners, passOwners } = coordinator;
-  // Producers append or remove owners without shifting peers. Order the existing pass snapshot
-  // here, where successful publication can remove work without disturbing this pass.
-  let ordered = true;
-  let previous = -1;
-  for (let index = 0; index < workOwners.length; index++) {
-    const owner = workOwners[index];
-    passOwners[index] = owner;
-    if (owner.index < previous) ordered = false;
-    previous = owner.index;
+  const { scene, owners, workOwners, passOwners } = coordinator;
+  // Snapshot membership before any upload hook can change it. Dormant effects
+  // awaiting first upload often keep most of the scene pending. Filter the
+  // registration list in order then, instead of sorting the same work each pass.
+  if (workOwners.length * 4 >= owners.length) {
+    for (let index = 0; index < owners.length; index++) {
+      const owner = owners[index];
+      if (owner.workPosition >= 0) passOwners.push(owner);
+    }
+  } else {
+    // Sparse writes only visit pending owners, even in a large scene.
+    let ordered = true;
+    let previous = -1;
+    for (let index = 0; index < workOwners.length; index++) {
+      const owner = workOwners[index];
+      passOwners[index] = owner;
+      if (owner.index < previous) ordered = false;
+      previous = owner.index;
+    }
+    if (!ordered) passOwners.sort(compareOwnerOrder);
   }
-  if (!ordered) passOwners.sort(compareOwnerOrder);
   try {
     for (let index = 0; index < passOwners.length; index++) {
       publishOwner(passOwners[index], scene, camera, coordinator.epoch);

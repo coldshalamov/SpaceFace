@@ -461,6 +461,44 @@ test('sparse writes visit only dirty bindings and keep owner order across masked
   coordinator.dispose();
 });
 
+test('a busy pass snapshots pending owners in registration order but checks visibility at publication', () => {
+  const scene = new THREE.Scene();
+  const coordinator = createDynamicBufferCoordinator(scene);
+  const camera = new THREE.PerspectiveCamera();
+  const draws = Array.from({ length: 5 }, () => makeTripleOwner(scene, 4));
+  const [first, removed, added, hidden, last] = draws;
+  for (const draw of draws) draw.commit(4);
+  const initial = beginSceneRender({ scene, coordinator, camera });
+  for (const draw of draws) draw.attributes.forEach(acknowledgeInitial);
+  coordinator.disarm(initial);
+
+  function edit(draw) {
+    markDynamicBufferItems(draw.owner, 0, 1);
+    draw.commit(4);
+  }
+  for (const draw of [last, hidden, removed, first]) edit(draw);
+  const ranges = first.attributes[0].updateRanges;
+  ranges.push = function (range) {
+    unregisterDynamicBufferOwner(removed.owner);
+    edit(added);
+    hidden.mesh.material.visible = false;
+    return Array.prototype.push.call(this, range);
+  };
+  const published = () => Array.from(coordinator.publishedBindings, b => b.owner.index);
+  const epoch = beginSceneRender({ scene, coordinator, camera });
+  assert.deepEqual(published(), [first.owner.index, last.owner.index]);
+  assert.equal(hidden.owner.diagnostics.drawEligibilitySkips, 1);
+  for (const draw of [first, last]) acknowledgeUpdate(draw.attributes[0]);
+
+  hidden.mesh.material.visible = true;
+  scene.onBeforeRender({}, scene, camera, null);
+  assert.deepEqual(published(), [added.owner.index, hidden.owner.index]);
+  for (const draw of [added, hidden]) acknowledgeUpdate(draw.attributes[0]);
+  coordinator.disarm(epoch);
+  assert.equal(coordinator.getDiagnostics().retiredOwners, 0);
+  coordinator.dispose();
+});
+
 test('one interleaved backing owns ranged publication, replacement, and context recovery', () => {
   const fixture = makeInterleavedOwnerFixture();
   assert.equal(fixture.owner.bindings.length, 1);
