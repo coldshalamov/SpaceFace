@@ -5,7 +5,7 @@
 // both doors (?swarmRound= and ?sector=), powers and the Rope in the hand, the five-way
 // frame split, GPU-timer window deltas, and the invalid rules in pageBenchMath.mjs.
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import os from 'node:os';
 import { join } from 'node:path';
@@ -136,7 +136,7 @@ const resolutionOf = (page) => page.evaluate(() => {
 }).catch(() => null);
 
 async function runFight(browser, url, fight, opts) {
-  const { target, seconds, warmSeconds } = opts;
+  const { target, seconds, warmSeconds, pageCpu } = opts;
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
   const load = { bootSpans: null, timedOutStages: null };
   try {
@@ -241,10 +241,13 @@ async function runFight(browser, url, fight, opts) {
     const resStart = await resolutionOf(page);
     await worker.evaluate(() => { const c = self.__crowd; c.shotsFired = 0; c.grabs = 0; c.measuring = true; });
     await page.evaluate(() => { window.__pageBenchRows.length = 0; window.__pageBenchGl.rows.length = 0; window.__pageBenchGl.on = true; });
+    const cdp = pageCpu ? await context.newCDPSession(page) : null;
+    if (cdp) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 250 }); await cdp.send('Profiler.start'); }
     const samples = [];
     const t0 = Date.now();
     while (Date.now() - t0 < seconds * 1000) { samples.push(await hand()); await page.waitForTimeout(150); }
     const wallSeconds = (Date.now() - t0) / 1000;
+    if (cdp) writeFileSync(pageCpu, JSON.stringify((await cdp.send('Profiler.stop')).profile));
     await worker.evaluate(() => { self.__crowd.measuring = false; }).catch(() => {});
     const end = samples.at(-1) || {};
     const rows = await page.evaluate(() => { window.__pageBenchGl.on = false; return window.__pageBenchRows || []; }).catch(() => []);
@@ -334,7 +337,7 @@ function finishFight({ fight, target, seconds, wallSeconds, samples, rows, glRow
  */
 export async function runPageBench({ root, commit = 'unknown', seconds = 60, warmSeconds = 5,
   full = 20, light = 500, round = 20, arena = 'helios_core', sector = 'helios_core', seed = 73311,
-  headed = false, keepBrood = false, minFreeGb = 6 } = {}) {
+  headed = false, keepBrood = false, minFreeGb = 6, pageCpu = null } = {}) {
   const target = { full, light };
   const report = { schema: 'spaceface.pageBench.v1', commit, root, startedAtIso: new Date().toISOString(),
     secondsPerFight: seconds, target, fights: {} };
@@ -367,7 +370,8 @@ export async function runPageBench({ root, commit = 'unknown', seconds = 60, war
         '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows'] });
     for (const [name, fight] of fights) {
       try {
-        report.fights[name] = await runFight(browser, server.url, fight, { target, seconds, warmSeconds, keepBrood });
+        report.fights[name] = await runFight(browser, server.url, fight, { target, seconds, warmSeconds, keepBrood,
+          pageCpu: pageCpu && pageCpu.replace(/(\.\w+)?$/, `-${name}$1`) });
       } catch (e) {
         report.fights[name] = { status: 'invalid', problems: [String(e?.message || e).slice(0, 1500)] };
       }

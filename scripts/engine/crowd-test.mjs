@@ -14,6 +14,7 @@
 //   --page         the page bench: the real game in a browser, one measured window per fight through
 //                  the ?swarmRound= and ?sector= doors, powers and the Rope in the hand, crowd held
 //   --page --commit=<sha> [--seconds=60 --full=20 --light=500 --round=20 --csv=<file>] [--headed]
+//                  --page-cpu=<file> also profiles the page thread, one file a fight (its times are not gate times)
 //                  one JSON file (--out) and one CSV line (--csv, appended) with the commit on it
 //
 // Exit: 0 all arms valid and within --max-p95; 1 an arm is invalid or over; 3 something was not run
@@ -306,6 +307,7 @@ async function main() {
       arena: typeof argv.arena === 'string' ? argv.arena : 'helios_core',
       sector: typeof argv.sector === 'string' ? argv.sector : 'helios_core',
       headed: argv.headed === true, keepBrood: argv['keep-brood'] === true,
+      pageCpu: typeof argv['page-cpu'] === 'string' ? resolve(argv['page-cpu']) : null,
       minFreeGb: Number(argv['min-free-gb'] ?? 6) });
     mkdirSync(dirname(out), { recursive: true });
     mkdirSync(dirname(csvPath), { recursive: true });
