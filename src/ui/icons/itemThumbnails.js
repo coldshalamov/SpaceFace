@@ -11,6 +11,7 @@ import { ensureStyle } from '../kit/style.js';
 import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
 import { weaponIdentity } from '../../data/vfxProfiles.js';
 import { hullPosterUrl } from '../hullPosters.js';
+import { SWARM_DOOR_THUMBS } from '../swarmDoorThumbnails.js';
 import { arsenalGlyphKey, arsenalIcon } from '../orrery/arsenalGlyphs.js';
 import { equipmentKind, equipmentIcon } from '../orrery/equipmentGlyphs.js';
 
@@ -524,7 +525,7 @@ function thumbSvg(svg, thumbClasses) {
  * Return HTML string for a decorative item thumbnail (`aria-hidden="true"`).
  * Sizes: 'xs' (24px), 'sm' (30px), 'md' (40px), 'lg' (52px), 'hero' (74px).
  */
-export function itemThumbHtml(input, { size = 'md', className = '', showPips = true } = {}) {
+export function itemThumbHtml(input, { size = 'md', className = '', showPips = true, sharedPoster = null } = {}) {
   const spec = resolveItemThumbSpec(input);
   const sizeCls = `sf-thumb--${size}`;
   const kindCls = spec.kind === 'hull' ? ' sf-thumb--hull' : '';
@@ -536,7 +537,15 @@ export function itemThumbHtml(input, { size = 'md', className = '', showPips = t
     // The item's own mark, the same drawing the flight sockets and the armory wear.
     inner += thumbSvg(arsenalIcon(spec.id, 24), 'sf-thumb__svg sf-thumb__mark');
   } else if (spec.url) {
-    inner += `<img class="sf-thumb__img" src="${escapeHtml(spec.url)}" alt="" draggable="false" decoding="async" loading="lazy">`;
+    // A 30px button leaves 24px for the picture. The 384px print covers
+    // 16x display scale and keeps a stable source as the rail is rebuilt.
+    let src = spec.url;
+    if (spec.kind === 'hull' && size === 'sm' && spec.url !== sharedPoster) {
+      const file = spec.url.slice(spec.url.lastIndexOf('/') + 1);
+      const thumb = SWARM_DOOR_THUMBS[file];
+      if (thumb) src = runtimeAssetUrl(thumb, import.meta.url);
+    }
+    inner += `<img class="sf-thumb__img" src="${escapeHtml(src)}" alt="" draggable="false" decoding="async" loading="lazy">`;
   } else {
     inner += thumbSvg(equipmentIcon(spec.fallbackSpec || spec.id, 24), 'sf-thumb__svg');
   }

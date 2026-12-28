@@ -4306,7 +4306,19 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     requestUiFrame(() => revealSelectedShip(options));
   }
 
+  // Keep a row's first photo across selections. The initial stage can share
+  // its full print without fetching a second one when the cursor moves away.
+  const railPhotos = new Map();
   function renderRail() {
+    const stageId = mode === 'fleet' ? owned()[viewIdx]?.defId : buyId;
+    const railThumb = hullId => {
+      if (!railPhotos.has(hullId)) {
+        const sharedPoster = hullId === stageId ? hullPosterUrl(hullId, posterViewFor(hullId)) : null;
+        railPhotos.set(hullId, itemThumbHtml({ hullId, kind: 'hull' },
+          { size: 'sm', showPips: false, className: 'sx-sw-row__thumb', sharedPoster }));
+      }
+      return railPhotos.get(hullId);
+    };
     if (mode === 'fleet') {
       const o = owned();
       const activeIdx = (ctx.state.player && ctx.state.player.activeShipIndex) || 0;
@@ -4321,7 +4333,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
           : String(roleLabel).replace(/\s+([^\s]+)\s*$/, '\u00a0$1');
         const on = i === viewIdx ? ' is-active' : '';
         const isActive = i === activeIdx;
-        const hullThumb = itemThumbHtml({ hullId: s.defId, kind: 'hull' }, { size: 'sm', showPips: false, className: 'sx-sw-row__thumb' });
+        const hullThumb = railThumb(s.defId);
         return (
           `<button type="button" ${stationControlAttrs('inspect-hull')} class="k-row sx-sw-row${on}" data-fleet="${i}" data-why="${escapeHtml(shipGivenName)}" aria-label="Inspect ${escapeHtml(shipGivenName)}, ${escapeHtml(modelName)} ${escapeHtml(roleLabel)}" aria-pressed="${i === viewIdx}" aria-selected="${i === viewIdx}">` +
             hullThumb +
@@ -4348,7 +4360,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         const hullLabel = yard.usedHull ? `Used ${s.name}${yard.usedHull.callsign ? ' \u00b7 ' + yard.usedHull.callsign : ''}` : s.name;
         const price = yard.price;
         const priceWord = price > 0 ? fmt(price) + ' credits' : yard.free ? 'free' : 'owned';
-        const hullThumb = itemThumbHtml({ hullId: s.id, kind: 'hull' }, { size: 'sm', showPips: false, className: 'sx-sw-row__thumb' });
+        const hullThumb = railThumb(s.id);
         return (
           `<button type="button" ${stationControlAttrs('preview-hull')} class="k-row sx-sw-row${on}${goalCls}" data-buy="${escapeHtml(s.id)}" data-why="${escapeHtml(s.name)} · ${escapeHtml(roleLabel)}" aria-label="Preview ${escapeHtml(hullLabel)}, ${escapeHtml(roleLabel)}, ${escapeHtml(priceWord)}" aria-pressed="${s.id === buyId}" aria-selected="${s.id === buyId}">` +
             hullThumb +

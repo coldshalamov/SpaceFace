@@ -1337,15 +1337,6 @@ export const codexScreen = {
     this._tape = plate;
     this._bindDial(plate);
     this._bindTilt(plate);
-    if (!this._platesWarm && typeof Image === 'function') {
-      this._platesWarm = [];
-      for (let i = 0; i <= 7; i += 1) {
-        const warm = new Image();
-        warm.decoding = 'async';
-        warm.src = CODEX_PLATE_ROOT + 'beat' + i + '.webp';
-        this._platesWarm.push(warm);
-      }
-    }
 
     this._regions = { title, hang, stage, foot };
     this._focusByTab = {};
@@ -2474,6 +2465,24 @@ export const codexScreen = {
     }
   },
 
+  // The Codex is built offscreen during Adventure startup. Only a visible
+  // Story dial needs its neighbouring photographs ready for a live scrub.
+  // Remember the URLs, never detached images; acts often reuse a beat.
+  _warmStoryNeighbours(index, current) {
+    if (!this._visible || this._activeTab !== 'Story' || typeof Image !== 'function') return;
+    const seen = this._storyPictures ??= new Set();
+    if (current) seen.add(current);
+    for (const i of [index - 1, index + 1]) {
+      const src = codexPlate(this._tapeEntries[i]);
+      if (!src || seen.has(src)) continue;
+      seen.add(src);
+      const pic = new Image();
+      pic.decoding = 'async';
+      pic.fetchPriority = 'low';
+      pic.src = src;
+    }
+  },
+
   /**
    * The dial for the entry being read: its art in the aperture (dimmed and blurred behind its cipher
    * when it is locked), the ring of the open section with this entry's arc lit, the engraving.
@@ -2505,11 +2514,17 @@ export const codexScreen = {
         const pic = el('img');
         pic.alt = '';
         pic.decoding = 'async';
-        pic.addEventListener('error', () => { pic.remove(); aperture.className = 'cx-plate__art is-empty'; }, { once: true });
+        if (!this._visible) pic.loading = 'lazy';
+        pic.addEventListener('error', () => {
+          if (aperture.querySelector('img') !== pic) return;
+          pic.remove();
+          aperture.className = 'cx-plate__art is-empty';
+        }, { once: true });
         pic.src = art.src;
         aperture.appendChild(pic);
-      }
+      } else if (this._visible && img.loading === 'lazy') img.loading = 'eager';
     } else aperture.textContent = '';
+    this._warmStoryNeighbours(at, art?.src);
     const parts = entry.locked ? lockedNameParts(entry.id, entry.name) : null;
     // The ring engraving holds ~32 tracked caps characters on its arc (bench: GRAFFITI · BULKHEAD —
     // THE PREVIOUS CREW clipped at both ends); a longer section drops its " — subtitle" tail first,
