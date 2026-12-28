@@ -143,6 +143,13 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
         let astern: f32 = if (bits & B_TRAILS) != 0 { 0.9 } else { 0.0 }
         let dx = aimx - aimvx * astern - x
         let dz = aimz - aimvz * astern - z0
+        // A wall between: he is as far off as the walk is, and lies the way the walk goes.
+        let (rx, rz, walk): (f32, f32, f32) = if other { (0.0, 0.0, 0.0) } else { way(h, f, o, g, x, z0) }
+        let detour = walk > 0.0
+        if detour {
+            dx = rx * walk
+            dz = rz * walk
+        }
         let d = (dx * dx + dz * dz).sqrt() + 0.001
 
         // The place it holds. The bigger the crowd the deeper the ranks, filled evenly by area (hence the sqrt).
@@ -185,7 +192,7 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
         }
 
         // Toward the aim; while arriving, toward where it will be by the time we get there.
-        let lead = if astern > 0.0 { 0.0 } else { (d / speed).min(1.5) * far }
+        let lead = if astern > 0.0 || detour { 0.0 } else { (d / speed).min(1.5) * far }
         let tx = dx + aimvx * lead
         let tz = dz + aimvz * lead
         let tl = (tx * tx + tz * tz).sqrt() + 0.001
@@ -196,7 +203,7 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
         let radial = ((d - ring) / (if press { 45.0 } else { 110.0 })).max(-1.0).min(1.0)
         let near = (1.0 - (d - ring).abs() / 250.0).max(0.0)
         let turn = (lane * k[kr + K_ORBIT] * near + tri(weave_t + seed) * 0.3) * (if press { 0.25 } else { 1.0 })
-        let turn_far = (gh2 * 2.0 - 1.0) * ARC
+        let turn_far = if detour { 0.0 } else { (gh2 * 2.0 - 1.0) * ARC }
         let arrive = 1.0 / (1.0 + turn_far * turn_far).sqrt()
         let sx = (ux * radial - uz * turn) * (1.0 - far) + (ux - uz * turn_far) * arrive * far
         let sz = (uz * radial + ux * turn) * (1.0 - far) + (uz + ux * turn_far) * arrive * far
@@ -206,7 +213,7 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
         let avx = aimvx
         let avz = aimvz
         let al = (avx * avx + avz * avz).sqrt()
-        let carry: f32 = if al > base * 1.5 { base * 1.5 / al } else { 1.0 }
+        let carry: f32 = if detour { 0.0 } else if al > base * 1.5 { base * 1.5 / al } else { 1.0 }
         let wx = sx * pace + avx * carry
         let wz = sz * pace + avz * carry
         // Never sit inside the hunted thing.
@@ -217,7 +224,8 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
 
         // Wedged: far short of where it wants to be and hardly moving (a pocket of rocks, a knot of bodies). It tries
         // round one way for a while, then the other; its own drift is no guide, or it would rock in the pocket.
-        let jammed = d - ring > 40.0 && (vx * vx + vz * vz) < base * base * 0.09
+        // On a walk round walls it knows the way: trying the other would take it back.
+        let jammed = !detour && d - ring > 40.0 && (vx * vx + vz * vz) < base * base * 0.09
         let lean: f32 = 1.0
         if jammed {
             side = if fract(tick.to_f32() / 480.0 + gh) < 0.5 { 1.0 } else { -1.0 }
@@ -305,7 +313,7 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
         let gz0: f32 = 0.0
         let gain: f32 = 0.0      // 0 = no other place to go
         let stop: f32 = 0.0
-        if (bits & B_SQUAD) != 0 {
+        if (bits & B_SQUAD) != 0 && !detour {
             // The wave numbers its members, so six born together are one squad whatever was born between them.
             let member = if u[SQUAD * n + i] > 0 { u[SQUAD * n + i] - 1 } else { u[SERIAL * n + i] }
             let squad = member / 6

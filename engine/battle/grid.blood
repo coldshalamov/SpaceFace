@@ -38,6 +38,7 @@ namespace battle
     h[H_GN] = count
     h[H_BIGN] = nbig
     solids(h, f, o, mut g)
+    route(h, f, o, mut g)
     for i in 0..cells { g[i + 1] += g[i] }
     // Filled backwards, so afterwards cell a starts at g[a + 1] and rows inside a cell keep slot order.
     let i = h[H_ON].to_u64()

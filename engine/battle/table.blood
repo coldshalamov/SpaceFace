@@ -4,6 +4,7 @@ namespace battle
 
 /// Empty the whole table; capacities (h[0..8]) and the random seed are kept from JavaScript.
 @export("bt_reset") pub fn reset(mut h: [u32], f: [f32], b: [f32], mut u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], e: [f32], mut g: [u32], c: [f32], p: [f32], seed: u32) {
+    forget_route(h, mut g)
     let n = h[H_BCAP].to_u64()
     // An old handle must never match a new life, so a cleared row's generation still moves on.
     for i in 0..h[H_BHIGH].to_u64() {
@@ -146,7 +147,8 @@ pub fn free_row(mut h: [u32], mut u: [u32], i: u64) {
 }
 
 /// The world's origin moved: shift every stored position.
-@export("bt_shift") pub fn shift(h: [u32], f: [f32], mut b: [f32], u: [u32], k: [f32], o: [f32], mut q: [f32], z: [f32], e: [f32], g: [u32], c: [f32], p: [f32], dx: f32, dz: f32) {
+@export("bt_shift") pub fn shift(h: [u32], f: [f32], mut b: [f32], u: [u32], k: [f32], o: [f32], mut q: [f32], z: [f32], e: [f32], mut g: [u32], c: [f32], p: [f32], dx: f32, dz: f32) {
+    forget_route(h, mut g)
     let n = h[H_BCAP].to_u64()
     for i in 0..h[H_BHIGH].to_u64() {
         b[X * n + i] += dx

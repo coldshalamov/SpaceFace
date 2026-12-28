@@ -417,6 +417,11 @@ pub const SOL_LOOK: f32 = 300.0     // furthest a mind looks ahead for a solid
 pub const SOL_CAP: u64 = 65536
 pub const SOL_NONE: u32 = 4294967295
 
+// After that list: the walking map (route.blood). A head of ROUTE_HEAD words, then ROUTE_COLS blocks of cols x cols.
+pub const ROUTE_HEAD: u64 = 80
+pub const ROUTE_COLS: u64 = 4
+pub fn g_route(h: [u32]) -> u64 { g_solid(h) + SOL_COLS * SOL_COLS + 1 + SOL_CAP }
+
 pub fn g_solid(h: [u32]) -> u64 { g_out(h) + h[H_BCAP].to_u64() }
 pub fn sol_of(v: f32, corner: f32) -> i32 {
     let c = ((v - corner) / SOL_CELL).floor().to_i32()

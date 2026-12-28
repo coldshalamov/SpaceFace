@@ -16,7 +16,8 @@ export function createBattleCore(module, caps = BATTLE_CAPS) {
   const sizes = {
     h: L.H_LEN, f: L.F_LEN, b: L.B_COLS * caps.bodies, u: L.U_COLS * caps.bodies, k: L.K_W * caps.kinds,
     o: L.O_COLS * caps.outside, q: L.Q_COLS * caps.shots, z: L.Z_W * caps.zones, e: L.E_W * caps.events,
-    g: caps.cols * caps.cols + 2 + items * 2 + caps.outside + caps.bodies + L.SOL_COLS * L.SOL_COLS + 1 + L.SOL_CAP, c: L.C_COLS * items, p: L.P_W * caps.picture + L.PS_W * caps.shots,
+    g: caps.cols * caps.cols + 2 + items * 2 + caps.outside + caps.bodies + L.SOL_COLS * L.SOL_COLS + 1 + L.SOL_CAP
+      + L.ROUTE_HEAD + L.ROUTE_COLS * caps.cols * caps.cols, c: L.C_COLS * items, p: L.P_W * caps.picture + L.PS_W * caps.shots,
   };
   const ints = new Set(['h', 'u', 'g']);
   const at = {};
