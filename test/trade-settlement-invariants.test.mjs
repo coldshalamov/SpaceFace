@@ -11,6 +11,8 @@ import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
 import { economy } from '../src/systems/economy.js';
 import { COMMODITIES } from '../src/data/commodities.js';
+import { appendDent, shelfUnitsAt } from '../src/economy/marketModel.js';
+import { addCargo } from '../src/systems/cargo.js';
 import { SECTORS } from '../src/data/sectors.js';
 
 function boot(seed = 4242) {
@@ -151,6 +153,95 @@ test('a non-finite hold cache refuses the trade instead of reporting a phantom s
   state.player.cargo.slotCount = 8;
   state.player.cargo.slots = [];
   assert.ok(econ.quote(sid, cid, 'buy', 1).ok, 'the listing stays tradeable after the refusal');
+  sim.dispose();
+});
+
+test('C2: a full-only buy whose funds dropped to one unit refuses with no mutation', () => {
+  const { sim, state, econ, events } = boot();
+  const sid = 'station_ceres'; const cid = 'cmdty_ore_iron';
+  const entry = state.economy.markets[sid][cid];
+  const q2 = econ.quote(sid, cid, 'buy', 2);
+  const q1 = econ.quote(sid, cid, 'buy', 1);
+  assert.ok(q2.ok && q1.ok);
+  // Settlement state is credits + hold + dents; the raw stock field is
+  // normalized to the live shelf by the quote path even on refusal.
+  const snap = () => JSON.stringify([state.player.credits, state.player.cargo.items, entry.dents]);
+  state.player.credits = q1.total; // covers one unit, not the quoted two
+  const before = snap();
+  const refused = econ.execute(sid, cid, 'buy', 2, { expectedTotal: q2.total, requireFullQuantity: true, intentId: 'c2-full-buy' });
+  assert.equal(refused.ok, false, 'full-only request refuses when only one unit is affordable');
+  assert.equal(snap(), before, 'the refusal mutates nothing');
+  assert.equal(events.length, 0);
+  // Funds never partially fill: the wallet refuses outright. A legal partial
+  // comes from the shelf clamp instead — drop the shelf to two units so a
+  // two-unit buy can only accept one (the shelf floor keeps one unit home).
+  state.player.credits = 1_000_000;
+  const t = state.simTime || 0;
+  appendDent(entry, cid, t, 2 - shelfUnitsAt(entry, cid, t));
+  assert.equal(shelfUnitsAt(entry, cid, t), 2);
+  const shelfBefore = snap();
+  const shelfRefused = econ.execute(sid, cid, 'buy', 2, { expectedTotal: q2.total, requireFullQuantity: true, intentId: 'c2-shelf-full' });
+  assert.equal(shelfRefused.ok, false, 'full-only buy refuses when the shelf dropped to one unit of room');
+  assert.equal(shelfRefused.reason, 'load_changed');
+  assert.equal(snap(), shelfBefore, 'the shelf refusal mutates nothing');
+  const q1Now = econ.quote(sid, cid, 'buy', 1);
+  const partial = econ.execute(sid, cid, 'buy', 2, { expectedTotal: q2.total, intentId: 'c2-part-buy' });
+  assert.equal(partial.ok, true, 'without the full-only term the clamped partial settles');
+  assert.equal(partial.qty, 1);
+  assert.equal(partial.total, q1Now.total, 'charged exactly the accepted quantity at quoted terms');
+  assert.equal(state.player.cargo.items[cid], 1);
+  sim.dispose();
+});
+
+test('C2: a full-only sell short of the quoted quantity refuses; a quoted partial settles exactly', () => {
+  const { sim, state, econ, events } = boot();
+  const sid = 'station_ceres'; const cid = 'cmdty_ore_iron';
+  const entry = state.economy.markets[sid][cid];
+  assert.equal(addCargo(state, cid, 1), 1, 'only one sellable unit aboard');
+  const q2 = econ.quote(sid, cid, 'sell', 2);
+  const q1 = econ.quote(sid, cid, 'sell', 1);
+  assert.ok(q2.ok && q1.ok);
+  const snap = () => JSON.stringify([state.player.credits, state.player.cargo.items, entry.stock, entry.dents]);
+  const before = snap();
+  const refused = econ.execute(sid, cid, 'sell', 2, { expectedTotal: q2.total, requireFullQuantity: true, intentId: 'c2-full-sell' });
+  assert.equal(refused.ok, false, 'full-only sell refuses when the hold dropped to one');
+  assert.equal(snap(), before, 'the refusal mutates nothing');
+  assert.equal(events.length, 0);
+  const partial = econ.execute(sid, cid, 'sell', 1, { expectedTotal: q1.total, intentId: 'c2-part-sell' });
+  assert.equal(partial.ok, true);
+  assert.equal(partial.qty, 1);
+  assert.equal(partial.total, q1.total, 'charged exactly the quoted partial terms');
+  sim.dispose();
+});
+
+test('C2: price moved against the quote refuses; intent replay is exact and conflicts are rejected', () => {
+  const { sim, state, econ, events } = boot();
+  const sid = 'station_ceres'; const cid = 'cmdty_ore_iron';
+  const entry = state.economy.markets[sid][cid];
+  assert.equal(addCargo(state, cid, 2), 2);
+  const q2 = econ.quote(sid, cid, 'sell', 2);
+  assert.ok(q2.ok);
+  // Flood the shelf so the live sell total falls below the quoted terms.
+  appendDent(entry, cid, state.simTime || 0, 80);
+  const moved = econ.execute(sid, cid, 'sell', 2, { expectedTotal: q2.total, intentId: 'c2-moved' });
+  assert.equal(moved.ok, false);
+  assert.equal(moved.reason, 'price_changed');
+  assert.equal(state.player.cargo.items[cid], 2, 'nothing sold at moved prices');
+  // Intent identity: same payload replays the receipt, changed payload conflicts,
+  // a distinct intent in the same moment still settles.
+  const q1 = econ.quote(sid, cid, 'sell', 1);
+  const first = econ.execute(sid, cid, 'sell', 1, { expectedTotal: q1.total, intentId: 'c2-intent' });
+  assert.equal(first.ok, true);
+  const eventsAfterFirst = events.length;
+  const replay = econ.execute(sid, cid, 'sell', 1, { expectedTotal: q1.total, intentId: 'c2-intent' });
+  assert.equal(replay.duplicate, true);
+  assert.equal(replay.total, first.total);
+  assert.equal(events.length, eventsAfterFirst, 'replay emits no second settlement');
+  assert.equal(econ.execute(sid, cid, 'sell', 2, { intentId: 'c2-intent' }).reason, 'intent_conflict', 'changed quantity under one intent conflicts');
+  assert.equal(econ.execute(sid, cid, 'buy', 1, { intentId: 'c2-intent' }).reason, 'intent_conflict', 'changed side under one intent conflicts');
+  const q1b = econ.quote(sid, cid, 'sell', 1);
+  const distinct = econ.execute(sid, cid, 'sell', 1, { expectedTotal: q1b.total, intentId: 'c2-intent-2' });
+  assert.equal(distinct.ok, true, 'a distinct intent settles independently');
   sim.dispose();
 });
 
