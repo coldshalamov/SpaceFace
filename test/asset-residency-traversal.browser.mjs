@@ -236,8 +236,11 @@ test('headless real release-GLB traversal plateaus through sector rotations and 
         const before = afterPresentStats();
         const record = await lease.load(file.url, { slot: file.slot, optional: false });
         if (!record || !record.primitives || record.primitives.length === 0) {
+          const after = afterPresentStats();
+          const failure = await loader.getAuthoredAssetDiagnostic(renderer, file.url, file.slot);
           throw new Error('release GLB failed to decode: ' + JSON.stringify({
-            index, file, before, after: afterPresentStats(),
+            index, file, before, after, active: lease.isActive(),
+            error: failure?.message, code: failure?.code,
           }));
         }
         const snapshot = residency.canonicalDiagnostics();

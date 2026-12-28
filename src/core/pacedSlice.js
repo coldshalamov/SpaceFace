@@ -87,14 +87,25 @@ let wake = null;
 let frameDeadline = 0;
 let preferRequired = true;
 let preferPriority = true;
+let partialTurn = false;
 let expectingFrame = typeof globalThis.requestAnimationFrame === 'function';
 
 // Read on demand so the queue can be diagnosed without a per-frame log.
 export function afterPresentStats() {
+  const now = paceNow();
+  let required = 0, priority = 0, reserved = 0, oldestReserved = null;
+  for (const task of pending) {
+    if (task.required) required++;
+    if (task.priority > 0) priority++;
+    if (!task.reserved) continue;
+    reserved++;
+    if (!oldestReserved || task.ticket < oldestReserved.ticket) oldestReserved = task;
+  }
   return { frame: paceFrameEpoch, posted, wake: wake !== null, pending: pending.length,
-    queued: nextTicket, through, required: pending.filter(t => t.required).length,
-    priority: pending.filter(t => t.priority > 0).length,
-    frameAgeMs: Math.round(paceNow() - frameOpenedAt) };
+    queued: nextTicket, through, required, priority, reserved, preferRequired, preferPriority,
+    oldestReserved: oldestReserved && { ticket: oldestReserved.ticket, priority: oldestReserved.priority,
+      overdueMs: Math.max(0, Math.round(now - oldestReserved.due)) },
+    frameAgeMs: Math.round(now - frameOpenedAt) };
 }
 
 function cancelWake() {
@@ -226,11 +237,19 @@ function earlierPriorityTurn(task, other) {
 
 function pickTask(now, remaining, allowOverrun) {
   let best = -1, background = -1, required = -1, urgent = -1;
+  partialTurn = false;
   for (let i = 0; i < pending.length; i++) {
     const task = pending[i];
     if (task.ticket > through && !task.continuation) continue;
     const fits = task.estimateMs <= remaining;
-    if (task.due <= now && (fits || allowOverrun)) {
+    if (task.due <= now) {
+      // A cheap job may use the tail of this slice, but it cannot spend
+      // the next full turn for a waiter that didn't fit. Otherwise every
+      // frame can run an opening job and a mesh and never start a parse.
+      if (!fits && !allowOverrun) {
+        partialTurn = true;
+        continue;
+      }
       if (task.required) {
         if (required < 0 || task.ticket < pending[required].ticket) required = i;
       } else {
@@ -275,7 +294,7 @@ async function runAfterPresent() {
         }
         started++;
         ran = true;
-        if (task.due <= now && pending.length) {
+        if (!partialTurn && task.due <= now && pending.length) {
           preferRequired = !task.required;
           if (!task.required) preferPriority = !preferPriority;
         }

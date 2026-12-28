@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  afterPresent, beginPacedFrame, createAfterPresentDispatcher, idlePacedFrames,
+  afterPresent, afterPresentStats, beginPacedFrame, createAfterPresentDispatcher, idlePacedFrames,
   createFrameTaskScheduler, notePacedFrameSpend, pacedFrameSpend, PACED_FRAME_BUDGET_MS,
   yieldForLoadWork,
 } from '../src/core/pacedSlice.js';
@@ -247,3 +247,50 @@ test('a reserved decode gets through a slow frame full of mesh work without star
   controller.abort();
   await Promise.all([parse, ...meshes]);
 });
+
+test('queue diagnostics distinguish a delayed parse from visible mesh starts', async t => {
+  const { frame, spend } = host(t);
+  const mesh = afterPresent({ priority: 2 });
+  const parse = scheduleGltfParse(() => {}, {}, null, 'visible');
+  spend(2300);
+  const stats = afterPresentStats();
+  assert.equal(stats.priority, 2);
+  assert.equal(stats.reserved, 1);
+  assert.deepEqual(stats.oldestReserved, { ticket: stats.queued, priority: 2, overdueMs: 2252 });
+  await frame();
+  await Promise.all([parse, mesh]);
+  assert.equal(afterPresentStats().oldestReserved, null);
+});
+
+for (const waiter of ['visible parse', 'required cook']) {
+  test(`cheap work in the last millisecond cannot spend the next full turn for a ${waiter}`, async t => {
+    const { frame, spend } = host(t);
+    const starts = [];
+    const controller = new AbortController();
+    const queue = (name, required) => afterPresent({
+      required, priority: required ? 0 : 2, signal: controller.signal,
+      run() { starts.push(name); spend(1); },
+    });
+    const record = () => { starts.push(waiter); spend(2); };
+    // The opening goes first. For the second case, let it hand the next
+    // turn to a mesh with the cook at the head of the required queue.
+    const opening = queue('opening', true);
+    const large = waiter === 'required cook'
+      ? yieldForLoadWork().then(record)
+      : scheduleGltfParse(record, {}, null, 'visible');
+    const backlog = Array.from({ length: 32 }, () => [queue('opening', true), queue('mesh', false)]).flat();
+    if (waiter === 'required cook') await frame({ cost: 7, elapsed: 2300 });
+    // The first callback leaves room for a cheap job, never the two-ms
+    // waiter. A fresh frame fits either. Both lanes are always overdue.
+    for (let i = 0; i < 4; i++) {
+      await frame({ cost: 6, elapsed: 2300 });
+      assert.ok(pacedFrameSpend() <= PACED_FRAME_BUDGET_MS);
+    }
+    const underLoad = starts.slice();
+    controller.abort();
+    await frame();
+    await Promise.all([opening, large, ...backlog]);
+    assert.deepEqual(underLoad.slice(0, 2), ['opening', 'mesh']);
+    assert.ok(underLoad.includes(waiter), underLoad.join(', '));
+  });
+}
