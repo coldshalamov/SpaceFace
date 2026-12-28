@@ -1,13 +1,16 @@
 import * as THREE from 'three';
 import { mergeCompatibleGeometries, prepareRigidPartIndices } from './geometryMerge.js';
+import { fieldGun, fieldSteel, packFieldGeometry } from './swarmFieldGun.js';
+import { STEEL, steelSheetUv } from './arenaSets/foundrySteelSheet.js';
 import { addPedestal } from './fortifyPedestal.js';
 import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from './sharedMaterialRoles.js';
 import { FOUNDRY_FLOOR_TOP_Y } from '../data/foundryHall.js';
 import { SWARM_FLOOR_WALL_GUN_RISE_S } from '../data/swarmFloor.js';
 
-// Four finite hardware silhouettes. Resources belong to the shared visual cache, so retiring one
+// Five finite hardware silhouettes. Resources belong to the shared visual cache, so retiring one
 // structure cannot dispose geometry or materials still used by the next wave's structures.
 const resources = new Map();
+let damagedEmitter, offlineEmitter;
 const colors = {
   gravity_beacon: 0x68beec,
   repulsor_pylon: 0xe89b28,
@@ -166,9 +169,77 @@ function hollowRing(innerR, outerR, depth, { segments = 20, bevel = 0.012 } = {}
   }).rotateX(-Math.PI / 2).translate(0, -(depth - b * 2) / 2, 0);
 }
 
+// The forks already have independent UVs on each machined face. Extruded
+// housings need a projection in part space, before they turn around the hub.
+// Keep the wear on exposed bevels and leave the inset washers in shadow.
+const trimRects = Object.values(STEEL).map(id => {
+  const [x, y] = steelSheetUv(id, 0, 1);
+  const [u, v] = steelSheetUv(id, 1, 0);
+  return { x, y, w: u-x, h: v-y };
+});
+const pigment = hex => new THREE.Color(hex).multiplyScalar(255);
+const iron = pigment(0x626f7b), nickel = pigment(0xbfc2c1), edge = pigment(0xb5a994);
+const enamel = pigment(0xe4dfd9), toe = pigment(0xe3d4bf), shank = pigment(0xb1c5d2), pin = pigment(0x9c9689);
+
+function finishPart(geo, fittings, panel) {
+  const { position, normal, uv } = geo.attributes;
+  const extruded = geo.type === 'ExtrudeGeometry';
+  const fork = geo.type === 'BufferGeometry';
+  // ExtrudeGeometry emits the flat cap first. A turned ring's cap faces
+  // Y, while a jaw's faces Z. A diagonal wall is not a polished bevel.
+  const horizontal = extruded && Math.abs(normal.getY(0)) > .99;
+  if (extruded) geo.computeBoundingBox();
+  const rgb = new Uint8Array(position.count * 3);
+  for (let i = 0; i < position.count; i++) {
+    const nx = Math.abs(normal.getX(i)), ny = Math.abs(normal.getY(i)), nz = Math.abs(normal.getZ(i));
+    let u = uv.getX(i), v = uv.getY(i), island = STEEL.rolled;
+    let paint = fittings ? nickel : iron;
+    if (fork) {
+      const y = position.getY(i);
+      if (fittings && normal.getY(i) > .8 && y < .15) {
+        island = STEEL.toothOchre;
+        paint = toe;
+      } else if (!fittings && ny < .5 && y < .16) {
+        island = STEEL.strap;
+        paint = shank;
+      } else if (fittings) paint = pin;
+    } else if (extruded) {
+      const { min, max } = geo.boundingBox;
+      const x = (position.getX(i)-min.x)/(max.x-min.x);
+      const y = (position.getY(i)-min.y)/(max.y-min.y);
+      const z = (position.getZ(i)-min.z)/(max.z-min.z);
+      u = nx > ny && nx > nz ? z : x;
+      v = ny > nx && ny > nz ? z : y;
+      const axial = horizontal ? ny : nz;
+      if (axial > .01 && axial < .99) paint = edge;
+      else if (panel !== undefined && (axial > .99 || (panel === STEEL.rail && ny > .99)
+        || (panel === STEEL.toothOchre && nx > .99))) {
+        island = panel;
+        paint = enamel;
+      } else if (axial < .01 && horizontal) {
+        // Only a narrow belt of the rolled plate wraps the shallow rims.
+        v = .42 + v * Math.min(.55, (max.y - min.y) / (max.x - min.x));
+      }
+    }
+    if (island === STEEL.rolled) {
+      // Stay clear of the left and right seams of the mill finish.
+      u = .12 + u * .76;
+      v = .12 + v * .76;
+    }
+    const shade = fork ? Math.min(.93, .7 + position.getY(i)) : .8 + normal.getY(i)*.19;
+    rgb[i*3] = Math.round(paint.r*shade);
+    rgb[i*3+1] = Math.round(paint.g*shade);
+    rgb[i*3+2] = Math.round(paint.b*shade);
+    const rect = trimRects[island];
+    uv.setXY(i, rect.x + rect.w*u, rect.y + rect.h*v);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(rgb, 3, true));
+}
+
 function makeHardware(deviceId) {
   const groups = [[], [], []];
   const add = (family, geometry, opts = {}) => {
+    if (family !== 2) finishPart(geometry, family === 1, opts.panel);
     if (opts.rx) geometry.rotateX(opts.rx);
     if (opts.rz) geometry.rotateZ(opts.rz);
     if (opts.ry) geometry.rotateY(opts.ry);
@@ -185,11 +256,11 @@ function makeHardware(deviceId) {
     // Chamfered top armored deck & split hatch plates (readable overhead in play view).
     add(0, chamferPlateXY(1.84, 0.41, 0.065, 0.052, 0.014), { y: 0.372, z: -0.08, rx: -Math.PI / 2 });
     for (const side of [-1, 1]) {
-      add(0, bevelBox(0.68, 0.036, 0.25, 0.011), { x: side * 0.44, y: 0.402, z: -0.10 });
+      add(0, bevelBox(0.68, 0.036, 0.25, 0.011), { x: side * 0.44, y: 0.402, z: -0.10, panel: STEEL.rail });
       add(1, bevelBox(0.72, 0.018, 0.036, 0.006), { x: side * 0.44, y: 0.402, z: 0.07 });
       add(1, bevelBox(0.044, 0.024, 0.27, 0.007), { x: side * 0.80, y: 0.404, z: -0.09 });
       // Dark outer armored end bumpers capping the slab sides.
-      add(0, bevelBox(0.058, 0.27, 0.50, 0.014), { x: side * 0.905, y: 0.225, z: 0.0 });
+      add(0, bevelBox(0.058, 0.27, 0.50, 0.014), { x: side * 0.905, y: 0.225, z: 0.0, panel: STEEL.toothOchre });
     }
     add(1, bevelBox(0.06, 0.028, 0.32, 0.008), { y: 0.406, z: -0.07 });
     // Rear deck seam bar & corner lifting lugs.
@@ -289,7 +360,7 @@ function makeHardware(deviceId) {
       const a = i * Math.PI * 2 / 3;
       const ry = -a;
       add(0, extrudeProfile(yokeArm, 0.15, { bevel: 0.014 }), { ry });
-      add(1, extrudeProfile(clampShoe, 0.17, { bevel: 0.011 }), { ry });
+      add(1, extrudeProfile(clampShoe, 0.17, { bevel: 0.011 }), { ry, panel: STEEL.toothOchre });
       add(1, bevelBox(0.068, 0.13, 0.16, 0.01), {
         x: Math.cos(a) * 0.615, y: 0.42, z: Math.sin(a) * 0.615, ry,
       });
@@ -315,7 +386,7 @@ function makeHardware(deviceId) {
     add(0, plate(0.27, 0.56, 8, 0.018), { y: 0.52 });
     add(1, gearRing(0.21, 0.345, 8, 0.06, { bevel: 0.01 }), { y: 0.40 });
     add(1, gearRing(0.21, 0.345, 8, 0.06, { bevel: 0.01 }), { y: 0.66 });
-    add(0, plate(0.30, 0.085, 8, 0.018), { y: 0.825 });
+    add(0, plate(0.30, 0.085, 8, 0.018), { y: 0.825, panel: STEEL.hub });
     add(1, bevelBox(0.56, 0.044, 0.075, 0.01), { y: 0.868 });
     add(1, bevelBox(0.075, 0.044, 0.56, 0.01), { y: 0.868 });
     add(0, new THREE.CylinderGeometry(0.095, 0.115, 0.06, 8), { y: 0.88 });
@@ -344,7 +415,7 @@ function makeHardware(deviceId) {
         const bx = ca * 0.50 + tx;
         const bz = sa * 0.50 + tz;
         add(1, extrudeProfile(jawProfile, 0.062, { bevel: 0.01 }), {
-          x: bx, y: 0.54, z: bz, ry: ry - side * 0.44,
+          x: bx, y: 0.54, z: bz, ry: ry - side * 0.44, panel: STEEL.tooth,
         });
         add(0, bevelBox(0.14, 0.30, 0.04, 0.008), {
           x: ca * 0.46 - sa * side * 0.185, y: 0.535, z: sa * 0.46 + ca * side * 0.185,
@@ -374,7 +445,7 @@ function makeHardware(deviceId) {
     add(0, new THREE.CylinderGeometry(0.185, 0.20, 0.44, 10), { y: 0.68 });
     add(1, hollowRing(0.18, 0.33, 0.052, { segments: 12, bevel: 0.01 }), { y: 0.61 });
     add(1, hollowRing(0.18, 0.30, 0.048, { segments: 12, bevel: 0.01 }), { y: 0.74 });
-    add(0, plate(0.24, 0.072, 8, 0.015), { y: 0.89 });
+    add(0, plate(0.24, 0.072, 8, 0.015), { y: 0.89, panel: STEEL.hub });
     add(1, hollowRing(0.11, 0.21, 0.046, { segments: 12, bevel: 0.009 }), { y: 0.945 });
 
     // Dual-ringed mechanical spark-gap crown (dark/steel so gravity_beacon keeps the sole glowing halo).
@@ -408,7 +479,7 @@ function makeHardware(deviceId) {
       const ca = Math.cos(a);
       const sa = Math.sin(a);
       const ry = -a;
-      add(0, extrudeProfile(hornProfile, 0.11, { bevel: 0.012 }), { ry });
+      add(0, extrudeProfile(hornProfile, 0.11, { bevel: 0.012 }), { ry, panel: STEEL.cheek });
       add(1, bevelBox(0.18, 0.055, 0.19, 0.01), { x: ca * 0.705, y: 0.73, z: sa * 0.705, ry });
       add(1, bevelBox(0.42, 0.056, 0.088, 0.009), { x: ca * 0.41, y: 0.83, z: sa * 0.41, ry });
       add(1, bevelBox(0.07, 0.15, 0.18, 0.009), { x: ca * 0.60, y: 0.855, z: sa * 0.60, ry });
@@ -430,82 +501,42 @@ function makeHardware(deviceId) {
     exciterCap.scale(1, 0.55, 1);
     add(2, exciterCap, { y: 1.06 });
   } else {
-    // Kinetic turret (+X forward muzzle): toothed slewing ring, trunnion pivot yoke,
-    // stepped breech receiver, heavy rear counterweight, twin feed drums, jacketed barrel & muzzle brake.
-    addPedestal(add, 4, { angleOffset: Math.PI / 4, legReach: 0.80, collarTeeth: 16, collarOuter: 0.49 });
-    // Turret raceway skirt under the trunnion yoke.
-    add(0, new THREE.CylinderGeometry(0.41, 0.48, 0.14, 16), { y: 0.30 });
-
-    // Twin A-frame trunnion pivot ears & protruding horizontal hinge axle.
-    const earProfile = [
-      [-0.28, 0.31], [0.18, 0.31], [0.09, 0.64], [-0.04, 0.69], [-0.18, 0.64],
-    ];
-    for (const side of [-1, 1]) {
-      add(1, extrudeProfile(earProfile, 0.072, { bevel: 0.011 }), { z: side * 0.255 });
-      add(0, new THREE.CylinderGeometry(0.062, 0.068, 0.045, 8), { x: -0.04, y: 0.585, z: side * 0.35, rx: Math.PI / 2 });
-    }
-    add(1, new THREE.CylinderGeometry(0.105, 0.105, 0.66, 12), { x: -0.04, y: 0.585, rx: Math.PI / 2 });
-
-    // Breech receiver & heavy stepped rear counterweight bustle (-X tail vs +X muzzle).
-    add(0, bevelBox(0.56, 0.29, 0.42, 0.022), { x: -0.08, y: 0.59 });
-    add(1, bevelBox(0.42, 0.068, 0.34, 0.014), { x: -0.10, y: 0.732 });
-    const bustleProfile = [
-      [-0.30, 0.44], [-0.57, 0.46], [-0.63, 0.58], [-0.55, 0.71], [-0.30, 0.72],
-    ];
-    add(0, extrudeProfile(bustleProfile, 0.48, { bevel: 0.02 }), { y: 0 });
-    add(1, bevelBox(0.068, 0.062, 0.44, 0.011), { x: -0.635, y: 0.525 });
-
-    // Twin flank ammo drums with armored end caps and angled feed chutes entering the breech.
-    for (const side of [-1, 1]) {
-      add(1, new THREE.CylinderGeometry(0.185, 0.185, 0.165, 14), { x: -0.20, y: 0.565, z: side * 0.415, rx: Math.PI / 2 });
-      add(0, new THREE.CylinderGeometry(0.132, 0.132, 0.185, 12), { x: -0.20, y: 0.565, z: side * 0.415, rx: Math.PI / 2 });
-      add(1, new THREE.CylinderGeometry(0.048, 0.048, 0.21, 8), { x: -0.20, y: 0.565, z: side * 0.415, rx: Math.PI / 2 });
-      add(1, bevelBox(0.18, 0.115, 0.21, 0.012), { x: -0.15, y: 0.62, z: side * 0.27 });
-    }
-
-    // Underslung recoil cradle, twin recoil rails, jacketed barrel & flanged muzzle brake (+X).
-    add(0, bevelBox(0.38, 0.14, 0.26, 0.016), { x: 0.26, y: 0.485 });
-    for (const side of [-1, 1]) {
-      add(1, new THREE.CylinderGeometry(0.044, 0.044, 0.40, 8), { x: 0.28, y: 0.515, z: side * 0.145, rz: -Math.PI / 2 });
-    }
-    add(1, new THREE.CylinderGeometry(0.132, 0.152, 0.19, 12), { x: 0.23, y: 0.59, rz: -Math.PI / 2 });
-    add(0, new THREE.CylinderGeometry(0.102, 0.114, 0.34, 12), { x: 0.47, y: 0.59, rz: -Math.PI / 2 });
-    for (const rxPos of [0.38, 0.485, 0.59]) {
-      add(1, new THREE.CylinderGeometry(0.128, 0.128, 0.036, 12), { x: rxPos, y: 0.59, rz: -Math.PI / 2 });
-    }
-    add(1, new THREE.CylinderGeometry(0.072, 0.088, 0.26, 12), { x: 0.72, y: 0.59, rz: -Math.PI / 2 });
-    // Muzzle brake housing with dark recessed side gas vents and dark bore.
-    add(1, chamferPlateXY(0.15, 0.195, 0.034, 0.21, 0.012), { x: 0.89, y: 0.59 });
-    for (const side of [-1, 1]) {
-      add(0, new THREE.BoxGeometry(0.082, 0.092, 0.03), { x: 0.885, y: 0.59, z: side * 0.098 });
-    }
-    add(0, new THREE.CylinderGeometry(0.056, 0.056, 0.03, 10), { x: 0.958, y: 0.59, rz: -Math.PI / 2 });
-
-    // Group 2: high-contrast dark-framed top breech status strip, side charge slits & bold rear bustle bar.
-    add(0, bevelBox(0.38, 0.026, 0.24, 0.008), { x: -0.10, y: 0.768 });
-    add(2, bevelBox(0.32, 0.042, 0.19, 0.009), { x: -0.10, y: 0.785 });
-    add(0, bevelBox(0.04, 0.108, 0.36, 0.008), { x: -0.606, y: 0.625 });
-    add(2, bevelBox(0.052, 0.086, 0.31, 0.009), { x: -0.624, y: 0.625 });
-    for (const side of [-1, 1]) {
-      add(2, bevelBox(0.18, 0.036, 0.034, 0.007), { x: -0.10, y: 0.71, z: side * 0.206 });
-    }
+    // The purchased head and its own slew bearing nest on the fixed forks.
+    const gun = fieldGun();
+    addPedestal(add, 4, { angleOffset: Math.PI / 4, legReach: .80, collarTeeth: 16, collarOuter: .49 });
+    const parts = [...groups[0], ...groups[1]];
+    const feet = shared(mergeCompatibleGeometries(prepareRigidPartIndices(parts)));
+    for (const part of parts) part.dispose();
+    return {
+      geometries: [gun.steel, packFieldGeometry(feet), gun.glass],
+      materials: [gun.metal, gun.metal, gun.live],
+      damaged: gun.damaged, offline: gun.offline,
+    };
   }
 
-  const geometries = groups.map(parts => {
+  const geometries = groups.map((parts, family) => {
     const geometry = mergeCompatibleGeometries(prepareRigidPartIndices(parts));
     for (const part of parts) part.dispose();
-    return shared(geometry);
+    return shared(family === 2 ? geometry : packFieldGeometry(geometry));
   });
   return {
     geometries,
     materials: [
-      material('FortifyArmoredCasing', 0x25323e),
-      material('FortifyMachinedFittings', 0x82929b),
+      fieldSteel(), fieldSteel(),
       material(`FortifyEmitter:${deviceId}`, colors[deviceId], 1.1),
     ],
-    damaged: material('FortifyDamagedEmitter', 0xe38245, 0.7),
-    offline: material('FortifyOfflineEmitter', 0x34414a, 0.05),
+    damaged: damagedEmitter ??= material('FortifyDamagedEmitter', 0xe38245, 0.7),
+    offline: offlineEmitter ??= material('FortifyOfflineEmitter', 0x34414a, 0.05),
   };
+}
+
+function hardwareFor(deviceId) {
+  let kit = resources.get(deviceId);
+  if (!kit) {
+    kit = makeHardware(deviceId);
+    resources.set(deviceId, kit);
+  }
+  return kit;
 }
 
 // A player-built site Bank Plate: the same oriented slab geometry as the Reflector Fin
@@ -517,7 +548,7 @@ let siteBankPlateKit = null;
 export function buildSiteBankPlateVisual(entity) {
   if (!entity?.data?.siteBankPlate) return null;
   if (!siteBankPlateKit) {
-    const hardware = makeHardware('reflector_fin');
+    const hardware = hardwareFor('reflector_fin');
     siteBankPlateKit = {
       geometries: hardware.geometries,
       materials: [
@@ -554,18 +585,13 @@ export function buildSiteBankPlateVisual(entity) {
 export function buildSwarmFortifyVisual(entity) {
   const deviceId = entity?.data?.swarmFortify?.deviceId;
   if (!Object.hasOwn(colors, deviceId)) return null;
-  let kit = resources.get(deviceId);
-  if (!kit) {
-    kit = makeHardware(deviceId);
-    resources.set(deviceId, kit);
-  }
+  const kit = hardwareFor(deviceId);
   const root = new THREE.Group();
   root.name = `Fortify:${deviceId}`;
   for (let i = 0; i < kit.geometries.length; i++) {
     const mesh = new THREE.Mesh(kit.geometries[i], kit.materials[i]);
     mesh.name = ['FortifyCasing', 'FortifyFittings', 'FortifyEmitter'][i];
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
+    mesh.castShadow = mesh.receiveShadow = !mesh.material.isMeshBasicMaterial;
     root.add(mesh);
   }
   const radius = Math.max(1, Number(entity.radius) || 12);
@@ -590,7 +616,10 @@ export function buildSwarmFortifyVisual(entity) {
     }
     if (deviceId === 'kinetic_turret' && Number.isFinite(record?.aimHeading)) {
       const heading = record.aimHeading - (Number.isFinite(live.rot) ? live.rot : 0) + deploymentTurn;
-      for (const mesh of root.children) mesh.rotation.y = -heading;
+      // Only the head and its windows aim. The planted teeth cannot skate
+      // around on the floor as the gun tracks its next target.
+      root.children[0].rotation.y = emitter.rotation.y = -heading;
+      root.children[1].rotation.y = -deploymentTurn;
     }
     const fraction = live?.hullMax > 0 ? live.hull / live.hullMax : 1;
     const unavailable = record?.offline === true || deploying

@@ -3255,6 +3255,7 @@
         "src/render/spaceBackground.js": 14,
         "src/render/spaceReflectionEnvironment.js": 1,
         "src/render/stationBerthLights.js": 3,
+        "src/render/swarmFieldGun.js": 2,
         "src/render/swarmFortifyVisuals.js": 1,
         "src/render/swarmSpecialistVisuals.js": 3,
         "src/render/switchyardFreight.js": 1,
@@ -3370,5 +3371,5 @@
       }
     }
   },
-  "changeReason": "The Switchyard car and track share one cached steel constructor in their own kit. Five separate material constructors leave visualFactory."
+  "changeReason": "A single cached field gun kit shares worn steel and fixed signal lenses across the shop counter and deployed machines. Two material constructors cover the whole kit."
 }

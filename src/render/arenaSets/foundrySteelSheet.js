@@ -48,13 +48,12 @@ export function steelSheetUv(island, u, down) {
   return [x + u * w, y + (1 - down) * h];
 }
 
-// Freight on the floor wears the hall's own sheet. The hall loads and owns the image; its loose wearers hold a grey
-// texel until it lands and again after the hall has gone, so none keeps a disposed map or changes program.
+// The hall owns the full sheet. Freight uses grey while it loads. Equipment
+// that also travels to other sectors can supply its own small standby map.
 let hallSheet = null;
 let greyTexel = null;
-const wearers = new Set();
-const worn = () => {
-  if (hallSheet) return hallSheet;
+const wearers = new Map();
+const grey = () => {
   if (!greyTexel) {
     greyTexel = new THREE.DataTexture(new Uint8Array([70, 72, 74, 255]), 1, 1);
     greyTexel.colorSpace = THREE.SRGBColorSpace;
@@ -63,16 +62,24 @@ const worn = () => {
   return greyTexel;
 };
 
-/** Dress a long-lived material in the hall's sheet; its geometry carries `steelSheetUv` coordinates. */
-export function wearSteelSheet(material) {
-  material.map = worn();
-  wearers.add(material);
+function forgetWearer({ target }) {
+  wearers.delete(target);
+  target.removeEventListener('dispose', forgetWearer);
+}
+
+/** Dress a long-lived material whose geometry carries `steelSheetUv` coordinates. */
+export function wearSteelSheet(material, standby = grey) {
+  material.map = hallSheet || standby();
+  wearers.set(material, standby);
+  material.addEventListener('dispose', forgetWearer);
   return material;
 }
 
 /** The hall's sheet has landed. Returns the call that takes it back off when the hall goes. */
 export function publishSteelSheet(texture) {
-  const dress = () => { for (const material of wearers) material.map = worn(); };
+  const dress = () => {
+    for (const [material, standby] of wearers) material.map = hallSheet || standby();
+  };
   hallSheet = texture;
   dress();
   return () => { if (hallSheet === texture) { hallSheet = null; dress(); } };

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { buildGunModels } from './gunModels.js';
 import { gunSteelMaterial, gunLensMaterial } from './fittedGuns.js';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
+import { fieldGun } from './swarmFieldGun.js';
 import { Surface } from './machinedSurface.js';
 import { getGeometry } from './visualResources.js';
 
@@ -24,14 +25,12 @@ export function floorGunModel(entity) {
   return pad?.kind === 'wall_gun' && Object.hasOwn(MODELS, pad.defId) ? MODELS[pad.defId] : null;
 }
 
-const IRON = 0x364957, GREASE = 0x10171e, BRASS = 0xbb752b, EDGE = 0xa3b3b0, PAINT = 0xf3a32c;
+const IRON = 0x364957, GREASE = 0x10171e, EDGE = 0xa3b3b0, PAINT = 0xf3a32c;
 
-// The gun kit uses a unit firing line. Seat it on the locked turntable (fixed
-// installation) or the two removable skids (guns that go onto the ship).
+// Removable guns sit on two skids. The installation has its own bearing.
 function shopGun(family) {
-  const fixed = family === 'rotary';
   const steel = new Surface(), glass = new Surface();
-  const deck = fixed ? -.33 : -.235;
+  const deck = -.235;
   const gun = buildGunModels([{
     family, tip: [1, 0, 0], slotIndex: 0, forward: [1, 0], length: 1, width: 1.17,
     lift: 0, inset: 0, deck,
@@ -51,18 +50,6 @@ function shopGun(family) {
       steel.face([top[i],top[j],bevel[j],bevel[i]], i%2 ? EDGE : paint, .84);
     }
     steel.face(bevel, paint, 1, [.7,.95,.8,1,.72,.87,1,.67]);
-  }
-  if (fixed) {
-    let previous;
-    for (const [y, r, color] of [[-.405,.32],[-.365,.32,IRON],[-.35,.3,BRASS],
-      [-.346,.264,GREASE],[-.322,.246,IRON]]) {
-      const ring = Array.from({ length: 16 }, (_, i) =>
-        [.19+r*Math.cos(i*Math.PI/8),y,-r*Math.sin(i*Math.PI/8)]);
-      if (previous) steel.sleeve(previous, ring, color, .44);
-      else steel.face(ring.slice().reverse(), GREASE);
-      previous = ring;
-    }
-    steel.face(previous, GREASE);
   }
   // Steel crossbar and paired locks with open sight lines through to the
   // bearing. Amber witness marks wrap over the end facing the chase camera.
@@ -102,12 +89,15 @@ export function buildFloorGun(entity, family) {
   root.name = 'SwarmShopGun_' + family;
   root.userData.kind = root.userData.interactionKind = 'pickup';
   root.userData.visualLanguage = 'swarm-shop-gun';
+  const fixed = family === 'rotary' ? fieldGun() : null;
   let built;
   const bounds = new THREE.Box3();
   for (let i=0; i<2; i++) {
-    const geometry = getGeometry('shop:gun:' + family + ':' + i, () => (built ??= shopGun(family))[i]);
+    const geometry = fixed ? (i ? fixed.glass : fixed.steel)
+      : getGeometry('shop:gun:' + family + ':' + i, () => (built ??= shopGun(family))[i]);
     bounds.union(geometry.boundingBox);
-    const mesh = new THREE.Mesh(geometry, i ? gunLensMaterial : gunSteelMaterial);
+    const material = fixed ? (i ? fixed.idle : fixed.metal) : (i ? gunLensMaterial : gunSteelMaterial);
+    const mesh = new THREE.Mesh(geometry, material);
     mesh.name = i ? 'ShopGunLenses' : 'ShopGunSteel';
     mesh.castShadow = mesh.receiveShadow = !i;
     root.add(mesh);
@@ -117,6 +107,13 @@ export function buildFloorGun(entity, family) {
   for (const mesh of root.children) {
     mesh.position.copy(offset);
     mesh.scale.setScalar(scale);
+  }
+  if (fixed) {
+    const lens = root.children[1];
+    root.userData.updateRuntimeState = (live, now = 0) => {
+      lens.material = live?.data?.swarmFloorPad?.armedUntil > now ? fixed.live : fixed.idle;
+    };
+    root.userData.updateRuntimeState(entity);
   }
   return root;
 }
