@@ -112,8 +112,12 @@ test('geometry census keeps every drawable, including hidden warm roots and deta
 test('shadow caster census: same casters in the same order, one walk per node', () => {
   const { visits, list } = cookSubjects();
   const expected = reference(list, (roots) => drain(collectPotentialShadowCastSubjectsSteps(roots)));
+  const nodeCount = visits.size;
+  const budget = { remaining: nodeCount };
   visits.clear();
-  const actual = drain(collectPotentialShadowCastSubjectsSteps(list));
+  const actual = drain(collectPotentialShadowCastSubjectsSteps(list, budget, 2));
+  assert.equal(budget.remaining, 0, 'one budget debit per distinct scene or detached node');
+  assert.equal(visits.size, nodeCount, 'hidden groups and detached nodes are still reached');
   assert.deepEqual(actual, expected);
   assertEachNodeOnce(visits);
 });

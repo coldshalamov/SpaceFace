@@ -438,8 +438,10 @@ export function* collectPotentialShadowCastSubjectsSteps(roots, nodeBudget = nul
   for (const root of list) {
     if (!root) continue;
     if (coverage && coverage.covered.has(root)) continue;
-    // A custom traversal-only root has no child list to step through.
-    if (!leavesOnly && !root.children && typeof root.traverse === 'function') {
+    // Reuse the traversal probe for the first stack entry. Descendant lists
+    // must still be read live when popped, after any intervening yield.
+    const rootChildren = !leavesOnly && root.children;
+    if (!leavesOnly && !rootChildren && typeof root.traverse === 'function') {
       root.traverse(object => {
         if (nodeBudget && --nodeBudget.remaining < 0) throw _walkBudgetAbort;
         if (potentialCaster(object, seen)) casting.push(object);
@@ -452,7 +454,7 @@ export function* collectPotentialShadowCastSubjectsSteps(roots, nodeBudget = nul
       if (coverage && coverage.listed.has(object)) coverage.covered.add(object);
       if (nodeBudget && --nodeBudget.remaining < 0) throw _walkBudgetAbort;
       if (potentialCaster(object, seen)) casting.push(object);
-      const children = !leavesOnly && object && object.children;
+      const children = object === root ? rootChildren : !leavesOnly && object && object.children;
       if (children) {
         for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
       }
