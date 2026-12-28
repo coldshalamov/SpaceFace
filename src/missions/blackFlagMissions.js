@@ -146,8 +146,19 @@ export function blackFlagOffers(state,payload={}) {
 }
 export function blackFlagOffer(state,payload={}){return blackFlagOffers(state,payload)[0] || null;}
 
+// Single cleanup routine (L4): replacement at install AND missions.destroy
+// both drain through here, so no late dock/shipjack/save callback can touch
+// old state after teardown. Failed offs are retained for the next attempt.
+export function teardownBlackFlagMissions(host){
+  const offs=host._blackFlagMissionOffs || [];
+  host._blackFlagMissionOffs=[];
+  const failed=[];
+  for(const off of offs){try{off();}catch(_){failed.push(off);}}
+  if(failed.length)host._blackFlagMissionOffs=failed.concat(host._blackFlagMissionOffs);
+}
+
 export function installBlackFlagMissions(host){
-  for(const off of host._blackFlagMissionOffs || [])off();host._blackFlagMissionOffs=[];
+  teardownBlackFlagMissions(host);
   const settling=new Set();
   const on=(event,fn)=>{const off=host.bus.on(event,fn);host._blackFlagMissionOffs.push(typeof off==='function'?off:()=>host.bus.off(event,fn));};
   const retire=m=>{const f=facts(host.state,m.params?.vesselId,true),p=m.params?.blackFlagPattern || PRIMARY[m.params?.encounterId];if(f&&p&&!f.finished.includes(p))f.finished.push(p);};

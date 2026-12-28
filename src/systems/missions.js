@@ -91,7 +91,7 @@ import { ensureSpineBreakWorksite, isSpineBreakOperation, spineBreakOutcome, SPI
 import { dedupWarn } from '../core/warnDedup.js';
 import { applyFirstHourDefaults } from '../data/firstHourProfileKeys.js';
 import { ADVENTURE_EPISODES } from '../data/adventureEpisodes.js';
-import { installBlackFlagMissions, normalizeBlackFlagJobs } from '../missions/blackFlagMissions.js';
+import { installBlackFlagMissions, normalizeBlackFlagJobs, teardownBlackFlagMissions } from '../missions/blackFlagMissions.js';
 import { CLEAN_CYLINDER, buildCleanCylinderOffer } from '../data/cleanCylinder.js';
 import { QUIET_PASSAGE, buildQuietPassageOffer, evaluatePassengerHeatProximity } from '../data/heatLure.js';
 import { pointContaminationAt } from '../data/alienEcology.js';
@@ -1377,8 +1377,17 @@ export const missions = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
+    // One teardown for every generation this host installed (L4): the
+    // black-flag set drains through the same routine install uses.
+    teardownBlackFlagMissions(this);
+    const offs = this._unsubs || [];
     this._unsubs = [];
+    const failed = [];
+    for (const off of offs) {
+      if (typeof off !== 'function') continue;
+      try { off(); } catch (_) { failed.push(off); }
+    }
+    if (failed.length) this._unsubs = failed.concat(this._unsubs);
   },
 
   // =========================================================================================

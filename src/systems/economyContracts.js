@@ -228,7 +228,16 @@ export const economyContracts = {
   name: 'economyContracts',
 
   init(ctx) {
+    // Detach the previous generation before handler references or the bus
+    // change (L4): tracked offs close over the bus they registered on.
+    this._drainListeners();
+    const generation = (this._generation = (this._generation || 0) + 1);
     this.state = ctx.state;
+    const listen = (event, fn) => {
+      const guarded = (p, e) => { if (generation === this._generation) fn(p, e); };
+      const off = this.bus.on(event, guarded);
+      (this._offs ||= []).push(typeof off === 'function' ? off : () => this.bus.off(event, guarded));
+    };
     this.bus = ctx.bus;
     this.helpers = ctx.helpers;
     this._ensureState();
@@ -243,29 +252,29 @@ export const economyContracts = {
         this._boardedOfferIds.add(p.offerId);
       }
     };
-    this.bus.on('mission:offerBoarded', this._onOfferBoarded);
+    listen('mission:offerBoarded', this._onOfferBoarded);
     this._onDocked = (p) => this._handleDock(p && p.stationId);
-    this.bus.on('dock:docked', this._onDocked);
+    listen('dock:docked', this._onDocked);
     // Only the market writer's acknowledgement can restore a parts counter. An intent,
     // a wrong lot, or a rejected freight transaction must never announce a repair.
     this._onFreightAccepted = (p) => this._onShortageRepairFreight(p);
-    this.bus.on('economy:freightAccepted', this._onFreightAccepted);
+    listen('economy:freightAccepted', this._onFreightAccepted);
     // Fresh runs reset dedupe. Loads restore it through deserialize before save:loaded fires.
     this._onStarted = () => this.newGame();
-    this.bus.on('game:started', this._onStarted);
+    listen('game:started', this._onStarted);
     // U-B: the fence desk says the next route leg is due; post it where the pilot just delivered.
     this._onRouteLegDue = (p) => {
       const fence = p && FENCE_BY_ID.get(p.fenceId);
       if (fence && p.pendingStationId) this._postRouteLeg(fence, p.pendingStationId, true);
     };
-    this.bus.on('fence:routeLegDue', this._onRouteLegDue);
+    listen('fence:routeLegDue', this._onRouteLegDue);
     // AL-STORY-1 — the durable receivers for the rope's measurement and the customs filing.
     this._onMassWeighed = (p) => this._recordMassWeigh(p);
-    this.bus.on('tether:massWeighed', this._onMassWeighed);
+    listen('tether:massWeighed', this._onMassWeighed);
     this._onMassScaleCompleted = (p) => this._recordMassScaleCompletion(p);
-    this.bus.on('mission:completed', this._onMassScaleCompleted);
+    listen('mission:completed', this._onMassScaleCompleted);
     this._onMassSlipFiled = (p) => this._recordMassSlipFiling(p);
-    this.bus.on('customs:massSlipFiled', this._onMassSlipFiled);
+    listen('customs:massSlipFiled', this._onMassSlipFiled);
     // Filed-slip notices are held while docked (the toast feed is invisible under
     // ui-modal-open); undock re-presents them on the first flight frame, once each.
     this._onMassScaleUndock = () => {
@@ -275,20 +284,20 @@ export const economyContracts = {
       ms.pendingNotices = [];
       for (const notice of queue) this.bus.emit('toast', { text: notice.text, kind: 'info', ttl: 10 });
     };
-    this.bus.on('dock:undocked', this._onMassScaleUndock);
+    listen('dock:undocked', this._onMassScaleUndock);
     // A docked save restores into flight with no dock:undocked (the save owner's
     // reconciliation clears docking itself). The toast presenter mounts after this
     // handler, so the load only marks the drain due — update() paints the notices on
     // the first visible-flight tick, exactly once.
     this._massScaleDrainDue = false;
     this._onMassScaleLoaded = () => { this._massScaleDrainDue = true; };
-    this.bus.on('save:loaded', this._onMassScaleLoaded);
+    listen('save:loaded', this._onMassScaleLoaded);
     // economyContracts is NOT in PRODUCTION_UPDATE_ORDER — its update() never runs on the
     // real route. The drain rides `economy:tick`, which the economy system (in the order)
     // emits unconditionally on every update; `save:loaded` only marks the drain due, and
     // the first visible-flight tick paints the notices once.
     this._onMassScaleTick = () => this._drainMassScaleNotices();
-    this.bus.on('economy:tick', this._onMassScaleTick);
+    listen('economy:tick', this._onMassScaleTick);
   },
 
   _drainMassScaleNotices() {
@@ -1610,25 +1619,29 @@ export const economyContracts = {
     }
   },
 
+  _drainListeners() {
+    if (this._releasing) return;
+    this._releasing = true;
+    const offs = this._offs || [];
+    this._offs = [];
+    const failed = [];
+    for (const off of offs) {
+      try { off(); } catch (_) { failed.push(off); }
+    }
+    this._releasing = false;
+    if (failed.length) this._offs = failed.concat(this._offs);
+  },
+
   destroy() {
-    if (this.bus && this.bus.off && this._onOfferBoarded) this.bus.off('mission:offerBoarded', this._onOfferBoarded);
-    if (this.bus && this.bus.off && this._onDocked) this.bus.off('dock:docked', this._onDocked);
-    if (this.bus && this.bus.off && this._onFreightAccepted) this.bus.off('economy:freightAccepted', this._onFreightAccepted);
-    if (this.bus && this.bus.off && this._onRouteLegDue) this.bus.off('fence:routeLegDue', this._onRouteLegDue);
+    this._generation = (this._generation || 0) + 1;
+    this._drainListeners();
     this._onRouteLegDue = null;
-    if (this.bus && this.bus.off && this._onMassWeighed) this.bus.off('tether:massWeighed', this._onMassWeighed);
-    if (this.bus && this.bus.off && this._onMassScaleCompleted) this.bus.off('mission:completed', this._onMassScaleCompleted);
-    if (this.bus && this.bus.off && this._onMassSlipFiled) this.bus.off('customs:massSlipFiled', this._onMassSlipFiled);
-    if (this.bus && this.bus.off && this._onMassScaleUndock) this.bus.off('dock:undocked', this._onMassScaleUndock);
-    if (this.bus && this.bus.off && this._onMassScaleLoaded) this.bus.off('save:loaded', this._onMassScaleLoaded);
     this._onMassScaleLoaded = null;
-    if (this.bus && this.bus.off && this._onMassScaleTick) this.bus.off('economy:tick', this._onMassScaleTick);
     this._onMassScaleTick = null;
     this._onMassWeighed = null;
     this._onMassScaleCompleted = null;
     this._onMassSlipFiled = null;
     this._onMassScaleUndock = null;
-    if (this.bus && this._onStarted) this.bus.off('game:started', this._onStarted);
     this._onOfferBoarded = null;
     this._deniableLatch = null;
     this._onStarted = null;

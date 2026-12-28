@@ -1241,7 +1241,7 @@
         "src/systems/mining.js": 4062,
         "src/systems/missionObjectiveOps.js": 3856,
         "src/systems/missionStoryOps.js": 3799,
-        "src/systems/missions.js": 6704,
+        "src/systems/missions.js": 6713,
         "src/systems/npcJobsRuntime.js": 7471,
         "src/systems/onboarding.js": 4571,
         "src/systems/swarmBrood.js": 4741,
@@ -3371,5 +3371,5 @@
       }
     }
   },
-  "changeReason": "Committed-intents journal bounded at every insert site including tally-three and breakwater single-key settlements."
+  "changeReason": "missions.destroy drains the black-flag generation through the shared teardown routine and retains failed offs for retry."
 }

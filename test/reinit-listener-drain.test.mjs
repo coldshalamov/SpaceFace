@@ -17,6 +17,8 @@ import { recoveryEncounter } from '../src/systems/recoveryEncounter.js';
 import { salvage } from '../src/systems/salvage.js';
 import { stationContacts } from '../src/systems/stationContacts.js';
 import { survivorPod } from '../src/systems/survivorPod.js';
+import { missions } from '../src/systems/missions.js';
+import { economyContracts } from '../src/systems/economyContracts.js';
 
 function boot() {
   const bus = createBus();
@@ -230,6 +232,44 @@ test('survivorPod: re-init drains the prior generation incl. both New Game names
   } finally {
     survivorPod.destroy();
   }
+});
+
+test('missions.destroy drains the black-flag generation through the same teardown (L4)', () => {
+  const first = boot();
+  const host = Object.create(missions);
+  try {
+    host.init(first.ctx);
+    host.init(first.ctx);
+    assert.equal(listenerCount(first.bus, 'shipjack:destroyed'), 1, 'one black-flag shipjack binding after re-init');
+    assert.equal(listenerCount(first.bus, 'shipjack:settled'), 1);
+    let foreign = 0;
+    first.bus.on('shipjack:destroyed', () => { foreign += 1; });
+    host.destroy();
+    assert.equal(listenerCount(first.bus, 'shipjack:destroyed'), 1, 'only the foreign subscriber remains after destroy');
+    first.bus.emit('shipjack:destroyed', {});
+    assert.equal(foreign, 1, 'foreign subscriber still fires; no black-flag callback touches old state');
+    host.destroy();
+    assert.equal(listenerCount(first.bus, 'shipjack:destroyed'), 1, 'a second destroy is a no-op for others');
+  } finally { host.destroy(); }
+});
+
+test('economyContracts: re-init detaches the prior generation before handler refs change (L4)', () => {
+  const first = boot();
+  const second = boot();
+  const host = Object.create(economyContracts);
+  try {
+    host.init(first.ctx);
+    host.init(first.ctx);
+    host.init(first.ctx);
+    assert.equal(listenerCount(first.bus, 'mission:offerBoarded'), 1, 'one offerBoarded binding after three inits');
+    assert.equal(listenerCount(first.bus, 'economy:freightAccepted'), 1);
+    host.init(second.ctx);
+    assert.equal(listenerCount(first.bus, 'mission:offerBoarded'), 0, 'old generation detached at the switch');
+    assert.equal(listenerCount(second.bus, 'mission:offerBoarded'), 1);
+    host.destroy();
+    assert.equal(listenerCount(second.bus, 'mission:offerBoarded'), 0, 'destroy drains the live generation');
+    assert.equal(listenerCount(second.bus, 'economy:tick'), 0);
+  } finally { host.destroy(); }
 });
 
 test('gamepad.destroy() drains the bus listeners createGamepad registered', () => {
