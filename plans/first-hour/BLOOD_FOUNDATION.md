@@ -2,7 +2,18 @@
 
 Prepare one playable candidate that keeps existing Adventure saves and ordinary Swarm working while Blood scales combat. This assignment replaces the old renderer sprint for these two agents. Use only the [Continue evidence](render-port/GOAL.md#continue-handoff-on-shared-master) from that brief. Keep the pinned gameplay references. Reuse the Blood team's reviews and correct their outstanding findings.
 
-For Blood, resume from `../SpaceFace-battle-race/plan/PROGRESS.md` and follow `PLAN-3.md` for order and measurement. Keep `BRIEF.md` safeguards and all 47 `systems.json` IDs. A job absorbed by a larger change needs the implementing commit and evidence for the original obligation. An unfinished dependency stays open. Use focused proofs during construction. Reserve full fights and tuning for the joined pieces.
+For Blood, resume from `../SpaceFace-battle-race/plan/PROGRESS.md` and follow `PLAN-3.md` for build order. Keep `BRIEF.md` safeguards and all 47 `systems.json` IDs. A job absorbed by a larger change needs the implementing commit and evidence for the original obligation. An unfinished dependency stays open.
+
+## Choose the smallest test that can catch the defect
+
+| When | What to run |
+| --- | --- |
+| Editing a rule or loop | Exercise the actual implementation with a small fixture, a known expected result or a simple independent reference. For example, `node --test test/battle-core/grid.test.mjs` in Blood checks the built WASM against a direct search. Verify that the binary contains the edit. Use a cheap before/after measurement when it will change an engineering choice. |
+| Joining components | Exercise their interaction once. Use a short recorded sequence, a real worker exchange or a save and restore. For equivalent refactors, compare against the previous working implementation. Reuse one captured input across edits. A saved state alone cannot prove uninterrupted equivalence. |
+| A failure needs a real page, graphics device or fresh process | Run that route early, for example when changing WASM loading, drawing, input delivery or cold start. A table test cannot confirm that a warning was visible. Reuse a warm session only when startup and retained state are irrelevant. |
+| Several changes pass their focused tests | Run the shared expensive check once on the combined revision. If it fails, isolate the first bad change by splitting the batch, then keep a small reproducer. Repeat the full check after the repair. Use the exact final revision for acceptance. |
+
+Reuse matching evidence. Run a historical baseline only to answer a concrete comparison or regression question. A full replay, a reviewer, CI and a browser boot are separate tools. There is no per-edit sequence that requires all four. Keep heavy runs serialized across the two teams.
 
 ## Two owners, one rehearsal
 
@@ -23,7 +34,7 @@ Read the two notes in the main checkout's `.devshots/blood-foundation/` before s
 4. **Fix recurring growth and stale ownership.** Investigate `test/save-growth-dock-trade-flat.test.mjs` by stage cost and record counts. Separate timeout from actual growth. Exercise repeated sector return, death, restart and mode switches. Count live IDs, orphaned records, subscriptions and retained owners after warmup. Remove demonstrated duplicate work, stale callbacks and unbounded history at their owner. Keep player history and durable progress. Then address measured noncombat work repeated for unchanged state.
 5. **Close F16 regressions within scope.** Use `node scripts/ci/integration.mjs --status` and `--review <full-candidate-sha>` on queue candidates. Isolate changes from inherited failures by case and reason. Route combat or worker issues to Claude with a tiny repro. Fix independent failures while CI runs. Keep the existing historical replay mismatch distinct from any new difference versus the current parent. Record exact remaining failures, including timeouts.
 
-Start with the closest relevant test. Examples from shared master, run separately as needed.
+Pick the relevant master test. The last command is the long three-run check for a related batch or a failure only the replay can reproduce. For iteration, isolate the first bad tick with a fixture. Keep the full 900 ticks for acceptance. `--jobs=3` launches all three simulations concurrently and does not reduce the work.
 
 ```powershell
 node --test --test-concurrency=1 test/traffic-restore-roster.test.mjs test/save-entity-flags.test.mjs
@@ -55,7 +66,7 @@ Refresh at a shared interface change and once before handoff. Verify each record
 
 Run `node --test --test-concurrency=1 test/battle-core-build.test.mjs test/battle-core-host.test.mjs test/battle-core-world.test.mjs test/battle-core/lightPacks.test.mjs` and the matching master tests on the combined tree. Verify that a real rebuild ran and reproduced the shipped WASM. Check that the worker executed Blood rather than falling back to JS. Verify packaging and ordinary projectile behavior even with large crowds off.
 
-Use the existing crowd rigs. Begin with a short valid arm, then a real round. Reserve longer runs for one credible candidate. From the candidate checkout in the same parent directory as SpaceFace, these commands share the main lock.
+Choose the crowd rig that answers the question. Use a short run to diagnose a suspect cost. The full claim needs both simulation and drawing under load plus a real round. From the candidate checkout in the same parent directory as SpaceFace, these commands share the main lock.
 
 ```powershell
 node ../SpaceFace/scripts/fleet/game-lock.mjs run -- node scripts/engine/crowd-test.mjs --arms=20:500 --warm=120 --steps=300
@@ -63,7 +74,7 @@ node ../SpaceFace/scripts/fleet/game-lock.mjs run -- node scripts/engine/crowd-t
 node ../SpaceFace/scripts/fleet/game-lock.mjs run -- node scripts/engine/crowd-draw.mjs --arms=20:500 --seconds=30
 ```
 
-Compare behavior with pinned parents. Time only joined Blood builds. Match seed, effective population, active weapons, pilot movement, encounter mix, machine, camera and quality. For the target of 500 light enemies plus 20 full ships, report the fraction of actual simulation steps and the fraction of displayed frame intervals under 16.7 ms separately. Each needs at least 95% with combat and effects active. Verify browser delivery and a real round alongside simulation cost. Keep individual run timings, input misses, world pace and memory. Exclude no slow samples from a valid window. Per-step minima and headless timings are diagnostic. If hardware limits the result, show the highest verified passing load, the failing load and bottleneck. Report the target as missed. An invalid or overloaded run leaves capacity unknown.
+Compare behavior with pinned parents. Use the joined build for whole-game performance claims. Match seed, effective population, active weapons, pilot movement, encounter mix, machine, camera and quality. For the target of 500 light enemies plus 20 full ships, report the fraction of actual simulation steps and the fraction of displayed frame intervals under 16.7 ms separately. Each needs at least 95% with combat and effects active. Verify browser delivery and a real round alongside simulation cost. Keep individual run timings, input misses, world pace and memory. Exclude no slow samples from a valid window. Per-step minima and headless timings are diagnostic. If hardware limits the result, show the highest verified passing load, the failing load and bottleneck. Report the target as missed. An invalid or overloaded run leaves capacity unknown.
 
 ## Finish independently
 
