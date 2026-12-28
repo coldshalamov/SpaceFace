@@ -19,7 +19,7 @@ import { deepFreeze as freezeDeep } from '../../../core/deepFreeze.js';
 // Ion drives split cleanly, torch banks shed hot scales and the field coils
 // wind an interference pattern around the neutral column.
 export const BOOST_EXHAUST = freezeDeep({
-  engine_ion_small:    { edge: '#8244ff', spread: 4.55, twist: 0.32, cells: 2.1 },
+  engine_ion_small:    { edge: '#1773ff', spread: 4.55, twist: 0.32, cells: 2.1 },
   engine_ion_twin:     { edge: '#2562ff', spread: 3.20, twist: 0.53, cells: 2.7 },
   engine_vector:       { edge: '#0affc2', spread: 3.05, twist: 0.14, cells: 3.3 },
   engine_industrial:   { edge: '#ff5708', spread: 3.65, twist: 0.82, cells: 1.5 },
@@ -49,8 +49,8 @@ export function smoothstep(edge0, edge1, x) {
 export const PLAYER_PLASMA_STREAM_RECIPE = freezeDeep({
   id: 'player_liquid_plasma_v30.0',
   kind: 'swept_ribbon_plasma',
-  displayName: 'Player continuous liquid plasma thruster',
-  notes: 'A recessed cathode and an annular discharge channel feed each folded jet. '
+  displayName: 'Player ion torch',
+  notes: 'A recessed cathode and an annular discharge channel feed each jet. '
     + 'The jet and its cooling filaments follow the same bounded path for each engine.',
 
   // ---- Physical envelope of the plume -------------------------------------------------------

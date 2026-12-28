@@ -397,7 +397,7 @@ const TRAIL_VERT = /* glsl */`
     float rimPair = 1.0 - step(0.5, abs(braid - 1.0));
     float rim = rimPair * (1.0 - seam);
     theta += rimPair * mod(aStrand, 2.0) * (3.14159265 - 0.26);
-    radius *= 1.0 + rim * 1.25;
+    radius *= 1.0 + rim * 0.64;
     halfWidth *= 1.0 - rim * 0.25;
 
     // Bound the lateral reach by the local bend so a fast turn cannot fold through its inside edge.
@@ -418,7 +418,7 @@ const TRAIL_VERT = /* glsl */`
     // sheets geometrically too, so the long tail costs little fill and
     // the pixel-width floor cannot keep six transparent sheets open.
     float sheath = burn * (1.0 - smoothstep(0.09, 0.38, age));
-    radius *= 1.0 + 0.55 * sheath * (1.0 - isCore) * (1.0 - seam);
+    radius *= 1.0 + 0.34 * sheath * (1.0 - isCore) * (1.0 - seam);
     radius = min(radius, bendReach);
     halfWidth *= 1.0 + 0.32 * sheath * (1.0 - isCore);
     float coverage = mix(sheath, 1.0, isCore);
@@ -549,17 +549,17 @@ const TRAIL_FRAG = /* glsl */`
     float cooling = max(vAge, vLife * .62);
     float heat = exp(-cooling * 3.4);
     float warm = smoothstep(.07, .67, uMidColor.r - uMidColor.b);
-    vec3 prism = mix(vec3(.29,.018,.92),vec3(.95,.026,.008),warm);
+    vec3 prism = mix(vec3(.003,.107,1.0),vec3(.95,.026,.008),warm);
     vec3 blue = mix(uEdgeColor, prism, .25 + .55 * vStaticTexture);
-    vec3 glass = mix(blue, uMidColor, min(1., .04 + .62 * field.r + .12 * heat));
+    vec3 glass = mix(blue, uMidColor, min(1., .12 + .47 * field.r + .12 * heat));
     glass *= .74 + .44 * vStaticTexture;
     float ridge = (.26 + 1.22 * field.r) * cut;
     // The live jet owns the first white thrust. The recorded seam
     // picks up the remaining light as the gas separates from the bell.
     float sear = heat * (.15 + vBoost * .65 + vDash * .54);
     sear *= 1.0 - vSeam;
-    vec3 crest = mix(uMidColor, uCoreColor, .16 * heat + .22 * hair * vCore * (1.0 - vSeam));
-    vec3 col = glass * (.22 + .90 * field.r + .16 * spec) + crest * (ridge * 1.14 + .19 * lip);
+    vec3 crest = mix(uMidColor, uCoreColor, .08 * heat + .28 * hair * vCore * (1.0 - vSeam));
+    vec3 col = glass * (.45 + .67 * field.r + .18 * spec) + crest * (ridge * 1.14 + .19 * lip);
     col += uCoreColor * field.b * sear;
     col = mix(col, uSeamColor * (.28 + .58 * field.r + cut), .48 * vSeam);
 

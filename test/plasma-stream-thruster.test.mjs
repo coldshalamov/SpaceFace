@@ -375,6 +375,17 @@ test('sheets are wide enough to carry a crease, not one-normal wire strips', () 
   plume.dispose();
 });
 
+test('flat pilot torches keep both edges and a centred spine at both detail levels', t => {
+  const jet = new PlasmaRibbonPlume(THREE, { pilot: true, maxNozzles: 4 });
+  t.after(() => jet.dispose());
+  const { geometry, stations, ribbons } = jet;
+  assert.equal(geometry.attributes.position.count, 3 * stations * ribbons);
+  assert.equal(geometry.drawRange.count, 12 * (stations - 1) * ribbons);
+  assert.ok(geometry.index.count > geometry.drawRange.count);
+  for (const v of geometry.index.array) assert.ok(v < geometry.attributes.position.count);
+  assert.deepEqual(Array.from(geometry.attributes.aSide.array.slice(0, 3)), [-1, 0, 1]);
+});
+
 test('small overhead jets reuse the fitted sheet vertices and restore full folds on a frozen camera cut', t => {
   const plume = new PlasmaRibbonPlume(THREE, { maxNozzles: 4 });
   t.after(() => plume.dispose());

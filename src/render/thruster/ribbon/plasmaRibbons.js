@@ -65,6 +65,10 @@ export const STATION_COUNT = 56;
 // the edges, centre crease and both shoulders of every sheet, in their original order.
 const SMALL_STATIONS = [0, 1, 2, 4, 6, 8, 10, 13, 16, 19, 22, 25, 28, 31, 35, 39, 44, 49, 55];
 const SMALL_SIDES = [0, 2, 3, 4, 6];
+// The pilot's hot, collimated sheets have a straight cross section.
+// Two edges and a spine preserve the centre of the pressure diamonds
+// when the width or bank changes. Curled NPC sheets keep all seven.
+const TORCH_ACROSS = 3;
 
 /**
  * Designed jet length at full drive, in world units. Recipe scale: hull ~8 WU, bell radius ~1.35 WU,
@@ -521,9 +525,9 @@ function buildRibbonGeometry(T, ribbons, stations, across = RIBBON_ACROSS, adapt
   }
 
   const full = ribbons * (stations - 1) * (across - 1) * 6;
-  const small = adaptive ? ribbons * (SMALL_STATIONS.length - 1) * (SMALL_SIDES.length - 1) * 6 : 0;
-  // Two ranges in the same immutable element buffer. Even with both, the player's
-  // 4,704 vertices fit in 16-bit indices and take less space than the old full range.
+  const sides = across === TORCH_ACROSS ? null : SMALL_SIDES;
+  const small = adaptive ? ribbons * (SMALL_STATIONS.length - 1) * ((sides?.length ?? across) - 1) * 6 : 0;
+  // Both detail levels share the same vertices and 16-bit element buffer.
   const index = adaptive && verts < 65536 ? new Uint16Array(full + small) : new Uint32Array(full + small);
   let i = 0;
   function writeRange(rows, sides) {
@@ -544,7 +548,7 @@ function buildRibbonGeometry(T, ribbons, stations, across = RIBBON_ACROSS, adapt
     }
   }
   writeRange(null, null);
-  if (adaptive) writeRange(SMALL_STATIONS, SMALL_SIDES);
+  if (adaptive) writeRange(SMALL_STATIONS, sides);
 
   const geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.BufferAttribute(position, 3));
@@ -675,9 +679,10 @@ export class PlasmaRibbonPlume {
     this.THREE = T;
     this.ribbons = opts.ribbons || RIBBON_COUNT;
     this.stations = opts.stations || STATION_COUNT;
-    this.across = opts.across || RIBBON_ACROSS;
+    this.across = opts.across || (opts.pilot ? TORCH_ACROSS : RIBBON_ACROSS);
 
-    const adaptive = opts.maxNozzles > 1 && this.stations === STATION_COUNT && this.across === RIBBON_ACROSS;
+    const adaptive = opts.maxNozzles > 1 && this.stations === STATION_COUNT
+      && (this.across === RIBBON_ACROSS || (opts.pilot && this.across === TORCH_ACROSS));
     this.geometry = buildRibbonGeometry(T, this.ribbons, this.stations, this.across, adaptive);
     this.material = createPlasmaRibbonMaterial(T, opts);
     this.material.uniforms.uStationCount.value = this.stations;

@@ -1,6 +1,6 @@
 // A single flowing cut through the pilot's discharge. The field stores
-// nested translucent strata, hot veins, and the slivers leaving the vents.
-// Pairs share the actual path of their bell. Only the plasma travels.
+// strata of ionised gas, hot veins, and the slivers leaving the vents.
+// Planes share the actual path of their bell. Only the plasma travels.
 import { FISSURE_DATA, FISSURE_HEIGHT, FISSURE_WIDTH } from '../textures/fissure.generated.js';
 
 export function createFissureMap(T) {
@@ -23,63 +23,50 @@ export function createFissureMap(T) {
   return map;
 }
 
-// Instead of evaluating a three-point noise gradient on every vertex,
-// roll the two wings of each sheet about the normal of the same station.
-// Two pinched pairs light the throat. Two more turn over like breaking
-// waves. The last two throw short slivers of hot gas beyond that lip.
+// Four crossed planes carry the dense, hot jet. A larger bank makes a
+// blue penumbra, and four jets of ejecta shear off in the wake. Keep the
+// pressure cells fixed to the nozzle while the gas streams through them.
 export const FISSURE_VERT = /* glsl */`
   uniform vec3 uCamPos;
   varying vec3 vFault;
   void main() {
     float life = aStation / (uStationCount - 1.0);
     float pair = floor(aRibbon * 0.5);
-    float hand = mod(aRibbon, 2.0) * 2.0 - 1.0;
     float kick = uPressure.x;
     float seed = aRibbon * 2.39996;
     float rim = step(1.5, pair);
     float ejecta = step(3.5, pair);
-    // Whole revolutions through the stream clock's one-hour wrap.
-    float cycle = uTime * (6.2831853 / 3600.0);
-    float breath = sin(seed + cycle * 1089.0);
-    float s = life * (1.0 - pair * 0.053 - (0.040 + 0.032 * breath) * rim);
-    vec3 x, y;
-    vec3 p = jetFrame(s, x, y);
     float mouth = uThroatRadius;
     #ifdef USE_INSTANCING
       mouth *= seatScale();
       seed += float(gl_InstanceID) * 2.67;
     #endif
-    float cells = max(uPressure.w, 2.0);
-    float wave = s * cells * 3.14159;
-    float wake = smoothstep(0.0, 0.14, s);
-    float bell = 1.0 - smoothstep(0.0, 0.18, s);
-    float open = sin(3.14159 * (s + 0.19 * s * (1.0 - s)));
-    float flow = s * (11.5 + pair * 1.65) - cycle * (3552.0 + pair * 246.0) + seed;
-    float roll = sin(flow + 0.47 * cos(wave + seed));
-    float curl = cos(0.5 * flow + seed * 0.62);
-    float snap = sin(wave + 0.25 * roll);
-    float shock = 1.0 - 0.33 * snap * snap;
+    // Whole cycles at the clock wrap. A little length modulation at the
+    // tip, with no rocking or backwash across the engine mouth.
+    float cycle = uTime * (6.2831853 / 3600.0);
+    float pulse = sin(seed + cycle * 6760.0);
+    float s = life * (1.0 - 0.031 * pair - (0.045 + 0.033 * pulse) * rim);
+    vec3 x, y;
+    vec3 p = jetFrame(s, x, y);
+    float wake = smoothstep(0.0, 0.15, s);
+    float cells = s * uPressure.w * 3.14159265;
+    float pinch = sin(cells);
+    float shear = sin(s * 22.0 - cycle * 8004.0 + seed);
     float flare = min(uPressure.y, uJetLength * 0.24) * kick;
-    float bank = (pair < 2.0 ? pair * 1.37 + 0.18 : (pair - 2.0) * 1.14 - 0.45);
-    float theta = bank + s * (0.70 + uPressure.z * 0.86)
-      + wake * (0.14 * roll + 0.24 * curl + 0.13 * hand);
-    vec3 wing = (x * cos(theta) + y * sin(theta)) * hand;
-    vec3 wall = (y * cos(theta) - x * sin(theta)) * hand;
-    float throat = mouth * (0.90 - 0.27 * pair * (1.0 - rim));
-    float radius = mix(mouth * 0.33, mouth * 0.67, rim);
-    radius += open * (uSpread * (0.21 + 0.41 * rim + 0.5 * ejecta)
-      + flare * (0.18 + rim * 0.54 + ejecta * 0.48));
-    radius *= shock + 0.10 * roll + 0.16 * curl;
-    radius = mix(radius, throat, bell);
-    float width = mix(0.24 * mouth, (0.52 + 0.17 * rim) * mouth, wake);
-    width += open * (uSpread * 0.22 + flare * 0.21);
-    width *= (1.0 + 0.27 * curl) * (1.0 - 0.52 * life * life);
-    float fold = 0.66 + 0.39 * roll;
-    float tilt = 0.15 * curl + 0.34 * roll;
-    float v = aSide;
-    vec3 world = p + wing * (radius + width * v)
-      + wall * (width * ((v * v - 0.30) * fold + v * tilt) + wake * mouth * 0.37 * curl);
-    vec3 normal = wall - wing * (2.0 * v * fold + tilt);
+    float end = 1.0 - smoothstep(0.16, 1.13, life);
+    float cone = mouth * (0.97 - 0.18 * s) + wake * (0.41 * uSpread + 0.31 * flare);
+    cone *= 1.0 - 0.22 * pinch * pinch + wake * (0.024 + 0.029 * rim) * shear;
+    float width = cone * end * (1.0 + 0.74 * rim);
+    // The hot flecks fly along straight rays, at four compass points.
+    // Use the same transported frame as the pilot's recorded track.
+    float slot = mod(aRibbon, 4.0);
+    float bank = slot * 0.78539816 * (1.0 + ejecta) + 0.36 * rim;
+    float theta = bank + s * (0.13 + uPressure.z * 0.19) + 0.045 * ejecta * pulse;
+    vec3 wing = x * cos(theta) + y * sin(theta);
+    vec3 normal = y * cos(theta) - x * sin(theta);
+    float bleed = 0.60 * mouth + s * (1.28 * uSpread + 1.28 * flare) * (1.0 + 0.12 * pulse);
+    width = mix(width, 0.36 * mouth + s * (0.61 * uSpread + 0.29 * flare), ejecta);
+    vec3 world = p + wing * (ejecta * bleed + width * aSide);
     #ifdef USE_INSTANCING
       if (uUseLag < 1.5) {
         world = (instanceMatrix * vec4(world - uNozzlePos, 1.0)).xyz;
@@ -88,18 +75,15 @@ export const FISSURE_VERT = /* glsl */`
     #endif
     vLife = life;
     vAxial = s;
-    vSide = v;
-    // The sheets already resolve the curved surface. Interpolate
-    // signed incidence, preserving a glancing highlight on either face.
+    vSide = aSide;
     vec3 sight = uCamPos - world;
     float facing = dot(normal, sight) * inversesqrt(max(1e-8, dot(normal, normal) * dot(sight, sight)));
     vPressure = vec2(kick, pair);
-    vTongue = 0.5 + 0.5 * roll;
-    vRadiusRatio = snap * snap;
-    // Drift is continuous across ignition. Fire the outer shards faster.
-    vFault = vec3(s * (0.91 + 0.08 * pair) + seed * 0.17
-      - (uTime / 3600.0) * (2016.0 + 184.0 * pair + 1620.0 * ejecta),
-      0.5 + hand * (0.46 * v + 0.065 * curl) + 0.037 * roll, facing);
+    vTongue = 0.5 + 0.5 * shear;
+    vRadiusRatio = pinch * pinch;
+    vFault = vec3(s * (0.56 + 0.05 * pair) + seed * 0.17
+      - (uTime / 3600.0) * (2698.0 + 152.0 * pair + 1510.0 * ejecta),
+      0.5 + 0.468 * aSide + 0.016 * shear, facing);
     gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
   }
 `;
@@ -108,42 +92,44 @@ export const FISSURE_FRAG = /* glsl */`
   varying vec3 vFault;
   uniform sampler2D uFissures;
   void main() {
-    vec3 map = texture2D(uFissures, vFault.xy).rgb;
+    vec3 field = texture2D(uFissures, vFault.xy).rgb;
     float kick = vPressure.x;
-    float pair = vPressure.y;
-    float rim = step(1.5, pair);
-    float outer = step(3.5, pair);
-    float face = abs(vFault.z);
-    float bevel = 1.0 - smoothstep(0.08, 0.81, face);
-    float run = 1.0 - smoothstep(0.54 - 0.21 * outer, 1.0, vLife);
-    float border = 1.0 - smoothstep(0.61, 1.0, abs(vSide));
-    float open = smoothstep(0.0, 0.105, vAxial);
-    float heat = (1.0 - vLife) * (1.0 - vLife);
-    float impact = (1.0 - vRadiusRatio) * (0.32 + 0.68 * vTongue);
-    float ice = map.r;
-    float edge = map.g * (0.66 + 0.63 * bevel);
-    float fire = map.b * (0.23 + kick * 1.45 + uDash * 0.65);
-    float chip = outer * (0.14 + 0.86 * open);
-    float depth = (.39 + .49 * ice + .18 * bevel) * (1.0 - 0.26 * rim);
-    depth = mix(depth, fire * 1.8 + edge * 0.19 * kick, chip);
-    float opacity = clamp(uOpacity * 8.7 * depth * border * run * (0.57 + 0.43 * uDrive), 0.0, 1.0);
+    float rim = step(1.5, vPressure.y);
+    float outer = step(3.5, vPressure.y);
+    float side = abs(vSide);
+    float heat = 1.0 - vLife;
+    float throat = 1.0 - smoothstep(0.0, 0.19, vAxial);
+    float run = 1.0 - smoothstep(0.52 - 0.23 * outer, 1.0, vLife);
+    float graze = 1.0 - smoothstep(0.07, 0.72, abs(vFault.z));
+    float spark = field.b * (.20 + 1.16 * kick + .63 * uDash);
+    float streak = field.g * (.57 + .34 * vTongue + .34 * graze);
+    float edge = 1.0 - smoothstep(.50 + .20 * field.r - .35 * rim, 1.0, side);
+    float sheet = .86 + .21 * field.r;
+    // A faint blue envelope, clear through the hot centre. Avoid laying
+    // a second translucent colour over the white of the exhaust.
+    sheet = mix(sheet, (.13 + .31 * field.r + .34 * streak) * (.24 + side), rim);
+    sheet = mix(sheet, 1.21 * spark + .040 * streak * kick, outer);
+    float opacity = min(1.0, uOpacity * 8.7 * edge * sheet * run * (.66 + .34 * uDrive));
     if (opacity < 0.002) discard;
 
-    // The pressure colour belongs to the installed engine. Cobalt plasmas
-    // diffract into ultraviolet shadows, hot combustion drifts towards copper.
-    vec3 spectrum = mix(vec3(.34, .009, 1.0), vec3(1.0, .063, .018),
-      smoothstep(.08, .75, uMidColor.r - uMidColor.b));
-    vec3 shadow = mix(uEdgeColor, spectrum, .84);
-    vec3 glass = mix(shadow * .45, uMidColor, ice * ice * .97);
-    float dye = min(1.0, (0.17 + .76 * rim) * (.55 + .45 * vTongue) * (.4 + .6 * kick));
-    vec3 crest = mix(uMidColor, uPressureColor, dye);
-    vec3 ink = glass * (.24 + ice * .57 + .12 * bevel + .23 * impact);
-    ink += crest * (edge * 1.36 + .16 * ice * bevel + .045 * impact * kick);
-    float throat = (1.0 - open) * heat;
-    float pin = max(0.0, edge - .44) * (.65 + .55 * kick);
-    float flare = fire * (.36 + 1.3 * outer) + pin * pin * (.7 + uDash);
-    ink += uCoreColor * (throat * (.45 + .78 * ice) + flare * 1.64);
-    float energy = uRadiance * (.66 + .23 * heat - .19 * uDash) * uFlicker;
+    float warm = smoothstep(.07, .67, uMidColor.r - uMidColor.b);
+    vec3 mantle = mix(vec3(.001, .040, 1.0), vec3(1.0, .065, .006), warm);
+    vec3 gas = mix(mantle, uEdgeColor, .18 * rim);
+    gas = mix(gas, uMidColor, .075 + .27 * field.r);
+    gas = mix(gas, uPressureColor, (.06 + .20 * rim) * kick * streak);
+    // Searing white diamonds bounded by blue/amber compression fronts.
+    float shock = 1.0 - vRadiusRatio;
+    float width = .047 + .26 * shock + .30 * throat + .055 * field.r;
+    float core = 1.0 - smoothstep(width * .39, width + .13, side);
+    float flame = (.08 + .46 * heat + .56 * shock + 1.0 * throat) * core;
+    vec3 ink = gas * (.73 + .38 * field.r + .55 * streak + .22 * shock);
+    ink += uMidColor * (.045 + .48 * core + .29 * streak);
+    ink += uCoreColor * ((1.0 - rim) * flame + spark * (.43 + 2.45 * outer));
+    // Only a few detached tips ionise violet, never the column itself.
+    float violet = outer * (1.0 - warm) * smoothstep(.74, .99, vTongue)
+      * smoothstep(.41, .78, vLife) * smoothstep(.14, .34, field.b);
+    ink = mix(ink, vec3(.29, .028, 1.0), violet);
+    float energy = uRadiance * (.87 + .25 * heat - .16 * uDash) * uFlicker;
     gl_FragColor = vec4(ink * energy, opacity);
   }
 `;
