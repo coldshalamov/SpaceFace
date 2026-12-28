@@ -39,7 +39,8 @@ import { swarmCastIdsFor } from '../data/swarmCourseCast.js';
 import { SWARM_BROOD_FAMILIES } from '../data/swarmBrood.js';
 import { SWARM_BROOD_LATE_FAMILIES } from '../data/swarmBroodLate.js';
 import { SWARM_MACHINE_FAMILIES } from '../data/swarmMachine.js';
-import { combatPayloadVisualId } from './bodyAdmissionFamilies.js';
+import { cargoPayloadVisualId, combatPayloadVisualId } from './bodyAdmissionFamilies.js';
+import { HELIOS_ROPE_CACHE } from '../data/worldOneOffs.js';
 import { registerManifestSource, manifestSourceKinds, manifestSourceRows } from '../core/manifestRegistry.js';
 import {
   BOSS_HULL_BY_DRESSING_KIND,
@@ -368,6 +369,27 @@ registerManifestSource('swarm.bosses', () => SWARM_BOSS_ROTATION.map((boss) => {
 
 // --- Adventure sources -------------------------------------------------------------------------
 
+// The generic tow capsule is already part of the opening spawnable warm.
+// The cache and yard freight use explicit place packages in their home sector.
+// Keep their loader slots intact. A row never grants a successful GPU admission.
+registerManifestSource('adventure.cargo', () => {
+  function place(payloadType, sectorId, placeId) {
+    const file = `places/${placeId}.glb`;
+    return makeRow({
+      family: 'payload', id: `${payloadType}:place:${file}`,
+      tier: 'sector', level: sectorLevelId(sectorId), files: [file], slot: 'place',
+    });
+  }
+  return [
+    makeRow({ family: 'payload', id: 'jettisoned_cargo:tow', level: LEVEL_MODE_ADVENTURE,
+      files: ['pods/pod_cargo_container.glb'], slot: 'pod' }),
+    // Adventure's opening cohort builds the procedural pressure bottle. It has no loader slot.
+    makeRow({ family: 'payload', id: 'jettisoned_cargo:volatile', level: LEVEL_MODE_ADVENTURE }),
+    place('jettisoned_cargo', HELIOS_ROPE_CACHE.sectorId, HELIOS_ROPE_CACHE.placeId),
+    ...SECTORS.flatMap(sector => (sector.openingFreight || []).map(row => place('yard_freight', sector.id, row.placeId))),
+  ];
+});
+
 registerManifestSource('adventure.law', () => [
   ...enemyRows([...new Set([...ADVENTURE_LAW_ENEMIES, ...ADVENTURE_OPENING_ENEMIES])].sort(), 'mode', LEVEL_MODE_ADVENTURE),
   ...wreckClassRows('mode', LEVEL_MODE_ADVENTURE),
@@ -678,7 +700,7 @@ export function manifestFamily(manifest, family) {
 
 const warnedUnmanifested = new Set();
 let allIdsCache = null;
-let combatPayloadIds = null;
+let payloadIds = null;
 
 /** Every id any manifest names: the whole Swarm run plus every Adventure sector's rules. */
 function allManifestIds() {
@@ -697,10 +719,11 @@ const BODY_ID_FIELDS = ['lootTableId', 'enemyId', 'defId', 'dropId', 'kind', 'ty
 export function manifestCoversBody(entity) {
   const data = entity && entity.data;
   if (!data) return true;
-  const payload = entity.type === 'payload' && combatPayloadVisualId(data);
+  const payload = entity.type === 'payload' && (combatPayloadVisualId(data) || cargoPayloadVisualId(data));
   if (payload) {
-    combatPayloadIds ??= new Set(manifestSourceRows('swarm.payloads', sourceContext()).map(row => row.id));
-    return combatPayloadIds.has(payload);
+    payloadIds ??= new Set(['swarm.payloads', 'adventure.cargo'].flatMap(kind =>
+      manifestSourceRows(kind, sourceContext()).map(row => row.id)));
+    return payloadIds.has(payload);
   }
   const ids = allManifestIds();
   let named = false;

@@ -4,10 +4,13 @@ import { isCeresWorkfleetPlace } from './ceresWorkfleetVisuals.js';
 import { isCeresShipbreakSection, CERES_SHIPBREAK_FILES } from './ceresShipbreakVisuals.js';
 import { CERES_WORKFLEET_CONTRACT } from '../data/ceresWorkfleet.js';
 import { ASTEROIDS } from '../data/mining.js';
+import { POINTER_FIND } from '../data/pointerFind.js';
 import { rockSubstanceForSlot, ROCK_PLACE_SUBSTANCES, ROCK_SIZE_CLASSES } from '../data/rockSubstances.js';
 import * as THREE from 'three';
 import { departureReach } from './runtime/residencyAdmissionQueries.js';
 import { optimizeStaticBatchesForRoot } from './visualFactory.js';
+import { buildContactPaint, rememberContactPaint } from './visualOverrides.js';
+import { canonicalizeAuthoredProgramState, noteCanonicalProgramsLinked } from './programCanon.js';
 import {
   buildPlacePropRootSteps, disposeDetachedObject, disposeDetachedObjectSteps,
   residentAuthoredRecordForFile, resolvePlaceFileForEntity, queuePacedDetachedTeardown,
@@ -62,13 +65,39 @@ function addGeology(files, state) {
   }
 }
 
+// The coil and the broken ship that holds it do not exist in the live
+// census until the pilot approaches. One boost can cross that gap before
+// a cold decode completes. Plan the same parts without spawning the story.
+function addApproachWreck(files, state, reachable) {
+  const { sectorId, center, materializeRadius, hull, coil } = POINTER_FIND;
+  if (state.world?.currentSectorId !== sectorId || state.run?.kind !== 'adventure'
+      || !reachable({ id: 'warm:pointer-find', pos: center, radius: materializeRadius })) return;
+  for (const half of hull) {
+    const { placeId, name, radius, pos, rot } = half;
+    const entity = {
+      id: `warm:${half.id}`, type: 'fx', pos, radius, rot,
+      data: { placeId, placeScale: 1, name, worldDressing: true, worldOneOff: true,
+        placeRadius: radius, visualRadius: radius, sectorId, homeSectorId: sectorId },
+    };
+    const file = resolvePlaceFileForEntity(entity);
+    if (file) files.set(file, { ...entity, openingContact: true });
+  }
+  if (state.player?.pointerBond?.awake !== true) files.set(coil.file, {
+    id: 'warm:pointer-coil', openingContact: true, type: 'payload', pos: center, radius: coil.radius,
+    data: { pointerCoil: true, physicalCustodyOnly: true, masslineTetherable: true,
+      packagedPropFile: coil.file, packagedPropSlot: 'place', packagedPropRadius: coil.radius,
+      homeSectorId: sectorId, runtimeOwner: 'pointerBond', scanLabel: coil.name },
+  });
+}
+
 function planPlaces(owner, state) {
   const first = new Map(), rest = new Map();
   if (state.world?.currentSectorId === CERES_WORKFLEET_CONTRACT.sectorId) addCeres(first);
-  addGeology(first, state);
   // The deferred queue contains ledger rows absent from entityList. Keep mount
   // order within each priority, with early Ceres machinery ahead of ordinary props.
   const reachable = departureReach(state, getLoadSession(state).roster.liveSectorFirstFlightIds);
+  addApproachWreck(first, state, reachable);
+  addGeology(first, state);
   const offer = entity => {
     if (entity?.id == null || entity.alive === false || owner._meshes.has(entity.id) || !reachable(entity)) return;
     let file;
@@ -90,6 +119,10 @@ async function compose(scene, specimen, entity, record, active) {
   try {
     await rehydrateDetachedGeometries(geometries);
     if (!active()) return null;
+    if (entity.openingContact && buildContactPaint(specimen, entity, record)) {
+      specimen.userData.openingContact = true;
+      return specimen;
+    }
     steps = buildPlacePropRootSteps(entity, record, scene, specimen, { layoutEntity: entity });
     while (active()) {
       const step = steps.next();
@@ -117,22 +150,28 @@ function revealAndCollectPairs(root) {
   return pairs;
 }
 
-async function compile(owner, state, specimen, root, active) {
+async function compile(owner, state, specimen, root, active, record) {
   if (root !== specimen && !root.parent) specimen.add(root);
   const target = root.parent === specimen ? specimen : root;
-  optimizeStaticBatchesForRoot(target);
+  const contact = specimen.userData.openingContact === true;
+  if (contact) canonicalizeAuthoredProgramState(target, { retainPrograms: true });
+  else optimizeStaticBatchesForRoot(target);
   canonicalizeObjectSurfaceProgramKeys(target);
-  const pairs = revealAndCollectPairs(target);
+  const pairs = contact ? null : revealAndCollectPairs(target);
   specimen.position.set(0, -1e9, 0);
   specimen.updateMatrixWorld(true);
   owner.scene.add(specimen);
-  await Promise.allSettled([
-    owner._runKeyedAsteroidSpecimenWarm?.(pairs, { isActive: active, compileActive: active }),
+  const [, linked] = await Promise.allSettled([
+    pairs && owner._runKeyedAsteroidSpecimenWarm?.(pairs, { isActive: active, compileActive: active }),
     state.render.compileObjectPipelines(target, {
       explicit: true, joinOutstanding: true, openingRequired: state.mode === 'loading',
       debugBy: 'place-prop-specimen', isActive: active,
     }),
   ]);
+  if (contact && active() && linked.status === 'fulfilled' && linked.value?.attached === true) {
+    noteCanonicalProgramsLinked(target);
+    rememberContactPaint(record, target);
+  }
 }
 
 function retire(specimen, state) {
@@ -162,11 +201,11 @@ export async function warmOpeningPlaces(owner, state, active) {
     try { root = await compose(owner.scene, specimen, entity, record, active); }
     catch { /* A missing optional specimen leaves the real mount in charge. */ }
     if (!active() || !root?.isObject3D) {
-      if (root?.isObject3D && !root.parent) specimen.add(root);
+      if (root?.isObject3D && root !== specimen && !root.parent) specimen.add(root);
       retire(specimen, state);
       continue;
     }
-    pending.push(compile(owner, state, specimen, root, active)
+    pending.push(compile(owner, state, specimen, root, active, record)
       .finally(() => retire(specimen, state)).catch(() => {}));
   }
   await Promise.all(pending);

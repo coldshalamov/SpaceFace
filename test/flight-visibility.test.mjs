@@ -9,6 +9,7 @@ import { createBodyFamilyLedger, bodyAdmissionFamilyKey } from '../src/render/bo
 import { afterPresent } from '../src/core/pacedSlice.js';
 import { combatSpawnableExemplarSpecs, createVisualFactory } from '../src/render/visualFactory.js';
 import { stampOccupantGeneration } from '../src/core/entity.js';
+import { POINTER_FIND } from '../src/data/pointerFind.js';
 import { stageLoadSession } from '../src/core/loadSession.js';
 import { ensureHitchRecorder } from '../src/core/hitchRecorder.js';
 import { ensureFrameTruth } from '../src/core/frameTruth.js';
@@ -16,7 +17,7 @@ import {
   createAssetResidencyRegistry, createLiveGeometryAdmissionQueue, createResidencyManager,
   geometryGpuResident, prepareStartupGpuResidency,
 } from '../src/render/residencyManager.js';
-import { render, syncResolvingMarker } from '../src/render/renderer.js';
+import { collectContactHorizonIds, render, syncResolvingMarker } from '../src/render/renderer.js';
 import { createDrawMisses, createFlightVisibility } from '../src/render/flightVisibility.js';
 import { installFlightGpuCounters } from '../src/render/pipelineReadiness.js';
 import {
@@ -113,6 +114,142 @@ test('a published wreck gets its first boundary before the pose query without dr
   assert.equal(owner._meshBuildQueuedIds.has(approach.id), true);
   assert.equal(render._drainMeshBuildQueue.call(owner, Infinity), 1);
   assert.deepEqual(built, [body.id, approach.id], 'the retry queue does not rebuild the mounted body');
+});
+
+test('a fixed wreck and a towable at boost distance beat the backlog without claiming other effects', () => {
+  const { owner, state, body } = flight();
+  const { hull, coil } = POINTER_FIND;
+  const [bow, stern] = hull.map((half, i) => ({
+    id: 10 + i, type: 'fx', alive: true, dressingResident: true, fixedBody: true,
+    pos: { x: 735, z: i ? 65 : -65 }, radius: half.radius,
+    data: { placeId: half.placeId, worldDressing: true },
+  }));
+  const cargo = { ...body, type: 'payload', radius: coil.radius, data: {
+    physicalCustodyOnly: true, packagedPropFile: coil.file, packagedPropSlot: 'place',
+  } };
+  const paint = { ...bow, id: 12, pos: { x: 1, z: 10 }, fixedBody: false };
+  const mist = { ...bow, id: 13, collides: false, pos: { x: 13, z: 0 } };
+  const recycled = { ...bow, id: 14 };
+  const far = { ...stern, id: 15, pos: { x: 20000, z: 10000 } };
+  const world = owner._presentationWorld = createPresentationWorld();
+  const built = [];
+  owner.vf = { build(entity) {
+    built.push(entity.id);
+    return new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  } };
+  owner._drainMeshBuildQueue = render._drainMeshBuildQueue;
+  owner._tryMountPreparedFlightStock = render._tryMountPreparedFlightStock;
+  owner._queueHiddenSubtreeFreeze = render._queueHiddenSubtreeFreeze;
+  owner._meshBuildQueue.push(99);
+  owner._meshBuildQueuedIds.add(99);
+  for (const entity of [paint, mist, recycled, far, bow, stern, cargo]) {
+    state.entities.set(entity.id, entity === recycled ? { ...entity } : entity);
+    world.allocateEntity(entity);
+  }
+  const before = world.handleForEntityId(stern.id);
+  assert.equal(render._bindPublishedPresentationMeshes.call(owner), false);
+  assert.deepEqual(built, [bow.id], 'nearest hull first, at most one unseen root per picture');
+  for (const id of [stern.id, cargo.id]) {
+    const pending = collectContactHorizonIds(owner, world);
+    assert.ok(pending.has(id));
+    render._bindPublishedPresentationMeshes.call(owner);
+    assert.equal(built.at(-1), id);
+  }
+  assert.deepEqual(built, [bow.id, stern.id, cargo.id]);
+  assert.equal(owner._meshBuildQueueHead, 0);
+  assert.deepEqual(world.handleForEntityId(stern.id), before);
+  for (const part of [bow, stern, cargo]) {
+    assert.equal(part.mesh?.parent, owner.scene);
+    assert.equal(world.meshRefs[world.getSlotForEntityId(part.id)], part.mesh);
+  }
+  // The distant contact did not move or earn another publication. The pilot
+  // reached it while a previous ambient poll still had it buried in the queue.
+  owner._meshBuildQueue.push(far.id);
+  owner._meshBuildQueuedIds.add(far.id);
+  Object.assign(state.entities.get(state.playerId).pos, { x: 19400, z: 10000 });
+  assert.equal(world.pendingMeshBindings.size, 0);
+  collectContactHorizonIds(owner, world);
+  assert.deepEqual([...world.pendingMeshBindings], [world.getSlotForEntityId(far.id)]);
+  render._bindPublishedPresentationMeshes.call(owner);
+  assert.equal(far.mesh?.parent, owner.scene);
+  assert.equal(owner._meshBuildQueueHead, 0);
+});
+
+test('a wreck that inherits a retired actor ID replaces its old mesh before the first draw', () => {
+  const { owner, state } = flight();
+  const world = owner._presentationWorld = createPresentationWorld();
+  const old = new THREE.Mesh(new THREE.OctahedronGeometry(), new THREE.MeshBasicMaterial());
+  const part = POINTER_FIND.hull[0];
+  const bow = { id: 317, type: 'fx', alive: true, dressingResident: true, fixedBody: true,
+    pos: { x: 32, z: 5 }, radius: part.radius,
+    data: { placeId: part.placeId, worldDressing: true, worldOneOff: true } };
+  const slot = world.allocateEntity(bow).slot;
+  state.entities.set(bow.id, bow);
+  old.position.set(-763, 0, -115);
+  Object.assign(old.userData, { presentationEntityId: bow.id, presentationEntityType: 'pickup',
+    presentationOccupantGeneration: 74, sfStableEntityKey: null });
+  owner.scene.add(old);
+  owner._meshes.set(bow.id, old);
+  Object.assign(owner, {
+    _releasePastLife: render._releasePastLife,
+    _detachDestroyedEntityMesh: render._detachDestroyedEntityMesh,
+    _unbindPresentationMesh: render._unbindPresentationMesh,
+    _queueAssetResidencyDiagnosticsPublish() {}, _despawnDisposeQueue: [],
+    _drainMeshBuildQueue: render._drainMeshBuildQueue,
+    _queueHiddenSubtreeFreeze: render._queueHiddenSubtreeFreeze,
+    vf: { build: () => new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()) },
+  });
+  assert.equal(owner._releasePastLife({ ...bow }, old), false, 'a stale copy cannot claim a live slot');
+  render._bindPublishedPresentationMeshes.call(owner);
+  assert.equal(old.parent, null);
+  assert.deepEqual(owner._despawnDisposeQueue, [old]);
+  assert.equal(bow.mesh?.parent, owner.scene);
+  assert.equal(world.meshRefs[slot], bow.mesh);
+  assert.equal(owner._meshes.get(317), bow.mesh);
+  assert.equal(owner._releasePastLife(bow, old), false, 'a delayed receipt cannot evict the successor');
+  world.pendingMeshBindings.add(slot);
+  render._bindPublishedPresentationMeshes.call(owner);
+  assert.deepEqual(owner._despawnDisposeQueue, [old], 'redelivery retains the same scenery');
+  assert.equal(world.meshRefs[slot], bow.mesh);
+});
+
+test('a stationary pilot sees solid one-offs and cargo beyond contact when turning toward them in chase', () => {
+  const { owner, state, player, body } = flight();
+  player.vel.x = 0;
+  const origin = state.world.frameOrigin = { x: 8400, z: -1300 };
+  player.pos = { ...origin };
+  const camera = state.render.camera = new THREE.PerspectiveCamera(50, 16 / 9, .1, 14000);
+  camera.position.set(0, 12, 0);
+  camera.lookAt(0, 0, -780);
+  const world = owner._presentationWorld = createPresentationWorld();
+  const { hull, coil } = POINTER_FIND;
+  const bow = { id: 20, type: 'fx', alive: true, dressingResident: true, fixedBody: true,
+    radius: hull[0].radius, pos: { x: origin.x + 740, z: origin.z - 51 },
+    data: { worldDressing: true, worldOneOff: true, placeId: hull[0].placeId } };
+  const cargo = { ...body, type: 'payload', radius: coil.radius, pos: { x: origin.x + 770, z: origin.z },
+    data: { physicalCustodyOnly: true, packagedPropFile: coil.file, packagedPropSlot: 'place' } };
+  const fake = { ...bow, id: 21, collides: false };
+  const ambient = { ...bow, id: 22, data: { worldDressing: true } };
+  const distant = { ...bow, id: 23, pos: { x: origin.x + 6500, z: origin.z } };
+  owner.vf = { build: () => new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()) };
+  owner._drainMeshBuildQueue = render._drainMeshBuildQueue;
+  owner._queueHiddenSubtreeFreeze = render._queueHiddenSubtreeFreeze;
+  for (const entity of [cargo, bow, fake, ambient, distant]) {
+    state.entities.set(entity.id, entity);
+    world.allocateEntity(entity);
+  }
+  render._bindPublishedPresentationMeshes.call(owner);
+  assert.deepEqual(collectContactHorizonIds(owner, world).ids, []);
+  assert.equal(world.pendingMeshBindings.size, 0);
+  assert.equal(owner._meshes.size, 1);
+  camera.lookAt(760, 0, 0);
+  assert.deepEqual(collectContactHorizonIds(owner, world).ids.sort((a, b) => a - b), [cargo.id, bow.id]);
+  render._bindPublishedPresentationMeshes.call(owner);
+  assert.equal(bow.mesh?.parent, owner.scene);
+  assert.equal(cargo.mesh?.parent, owner.scene);
+  assert.equal(owner._meshes.size, 3);
+  camera.lookAt(-760, 0, 0);
+  assert.deepEqual(collectContactHorizonIds(owner, world).ids, []);
 });
 
 test('the widened follow view admits published rocks and drops without exposing the off-camera queue', () => {

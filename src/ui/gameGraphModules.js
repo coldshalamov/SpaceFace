@@ -1646,6 +1646,7 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../render/shadowPresentCadence.js",
   "../render/openingEffectWarm.js",
   "../render/deferredAdventureStock.js",
+  "../data/pointerFind.js",
   "../render/openingPlaces.js",
   "../core/worldActivityManager.js",
   "../render/scriptedOnboardingRoster.js",

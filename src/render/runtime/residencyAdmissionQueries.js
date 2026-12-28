@@ -400,6 +400,30 @@ export function activityFrameListsId(collection, id) {
 }
 
 
+export const STREAM_CENSUS_SIGHT_WU = 1500;
+
+// Sector art and collidable scenery both travel as fx. Only the latter
+// can physically stop the pilot. The worker projects a fixed body bit where
+// the local simulation carries the authored physics specification.
+
+export function fixedDressingContact(entity) {
+  return entity.dressingResident === true && entity.collides !== false
+    && (entity.fixedBody === true || (entity.collides === true && entity.physicsBody?.dynamic === false));
+}
+
+export function packagedTowable(entity) {
+  return entity.type === 'payload' && entity.data?.physicalCustodyOnly === true
+    && !!entity.data.packagedPropFile;
+}
+
+// The chase camera sees across the opening long before a slow ship enters
+// the contact disc. Only authored, solid set pieces and their cargo get the
+// extended sightline. Loose effects and the ambient field keep their budgets.
+export function sightlineProp(entity) {
+  return (entity.dressingResident === true && entity.data?.worldOneOff === true && fixedDressingContact(entity))
+    || packagedTowable(entity);
+}
+
 export function isFirstFlightProtectedEntity(entity) {
   const data = entity && entity.alive !== false ? entity.data : null;
   return !!(data && (data.rescue === true || data.onboardingTraining === true));
@@ -471,6 +495,13 @@ const _admissionLocal = { x: 0, y: 0, z: 0 };
 let scanSerial = 0;
 let admissionFrustumSerial = null;
 
+// Only the query serial is needed to reuse the live frustum across a
+// contact survey. Avoid deriving all table and prediction terms there.
+export function beginSightlineScan(scan) {
+  scan.serial = ++scanSerial;
+  return scan;
+}
+
 // Follow and clearance can widen the actual view after the scalar envelope was
 // stamped. A visible birth needs the same answer at join and at the geometry
 // latch. The later submit pass can rescue a hidden root, never a missing one.
@@ -478,7 +509,10 @@ export function entityOnLiveCamera(entity, state, scan, position, radius) {
   if (state.mode !== 'flight' || entity.alive === false || entity._noMesh) return false;
   if (entity.fieldResident === true) {
     if (entity.type !== 'asteroid' || entity.liveEntityId != null || state.run?.kind !== 'adventure') return false;
-  } else if (!(entity.occupantGeneration > 0)) return false;
+  } else if (!(entity.occupantGeneration > 0)) {
+    if (!fixedDressingContact(entity) || entity.data?.worldOneOff !== true
+        || playerPlanarDistance(entity, state) > STREAM_CENSUS_SIGHT_WU) return false;
+  }
   const camera = state.render?.camera;
   position ??= ledgerAwarePos(entity, state);
   if (!camera?.isCamera || !Number.isFinite(position?.x) || !Number.isFinite(position?.z)) return false;

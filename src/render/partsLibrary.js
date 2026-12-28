@@ -121,7 +121,7 @@ import { HELIOS_ACTIVITY_SECTOR_ID } from '../data/openingTrafficSlots.js';
 import { resolveSectorWreckLandmark } from '../data/sectorVisualProfiles.js';
 import { STATION_BY_ID } from '../data/sectors.js';
 import { noteSharedTextureConsumer, releaseSharedTextureConsumer } from './pooledPresentationMarks.js';
-import { authoredBoundaryPreparationSignature } from './runtime/residencyAdmissionQueries.js';
+import { authoredBoundaryPreparationSignature, fixedDressingContact } from './runtime/residencyAdmissionQueries.js';
 import { EVERYDAY_SPACE_KIT_PLACE_FILE_BY_ID } from '../data/everydaySpaceKitDressing.js';
 import { NEST_BAFFLE_PLACE_ID } from '../data/nestVisit.js';
 import { WRECK_AFTERMATH_PLACE_FILE_BY_ID } from '../data/wreckAftermathDressing.js';
@@ -6368,7 +6368,7 @@ function firstFlightReadableContactKind(entity) {
   if (type === 'ship' || type === 'station' || type === 'wreck'
       || type === 'drone' || type === 'payload' || type === 'asteroid'
       || type === 'beacon') return true;
-  return type === 'place' && placeFileForEntity(entity) !== null;
+  return (type === 'place' || (entity && fixedDressingContact(entity))) && placeFileForEntity(entity) !== null;
 }
 function firstFlightClosingToward(entity, player, live) {
   const dx = Number(entity && entity.pos && entity.pos.x) - Number(player && player.pos && player.pos.x);
@@ -6481,7 +6481,7 @@ function authoredUpgradeContactRank(job, live) {
   if (!entity || entity.alive === false || !live || live.mode !== 'flight') return 3;
   const player = live.entities && typeof live.entities.get === 'function'
     ? live.entities.get(live.playerId) : null;
-  if (entity.collides === true) {
+  if (entity.collides === true || fixedDressingContact(entity)) {
     return player && firstFlightClosingToward(entity, player, live) ? 0 : 1;
   }
   return entity.type === 'ship' ? 2 : 3;

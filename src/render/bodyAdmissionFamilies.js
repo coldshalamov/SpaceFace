@@ -9,7 +9,51 @@
 // field) and by the first live body of a family that finishes admission. When a family becomes
 // known, every sibling still waiting on its own admission is released at once.
 
+import { volatileClassOf } from '../data/commodityVolatileClasses.js';
+
 const FAMILY_FIELDS = ['defId', 'silhouette', 'lootTableId', 'enemyId', 'kind', 'payloadType', 'typeId'];
+
+// buildVolatilePod varies the warning band's vertex colours, sharing the
+// pressure shell and containment materials across all stamped commodities.
+export function adventureVolatileCargoExemplar() {
+  const commodityId = 'cmdty_fuel_cells';
+  const hazard = volatileClassOf(commodityId);
+  return {
+    id: 'opening-spawn-warm:payload:volatile', type: 'payload', alive: true, radius: 3,
+    pos: { x: 0, z: 0 }, prevPos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, flags: {},
+    data: {
+      kind: 'cargo', payloadType: 'jettisoned_cargo', jettisonedCargo: true, commodityId,
+      volatileClass: hazard.id, volatileLamp: hazard.lamp,
+    },
+  };
+}
+
+// A dumped hold, a volatile bottle and the Candle Fleet cache can all carry
+// kind='cargo', payloadType='jettisoned_cargo'. Only like bodies share admission.
+export function cargoPayloadVisualId(data) {
+  const type = data.payloadType;
+  if (type !== 'jettisoned_cargo' && type !== 'yard_freight') return null;
+  if (data.kind !== 'cargo' && data.kind !== 'payload') return null;
+  if (data.authoredPayloadAssetId) return `${type}:authored:${data.authoredPayloadAssetId}`;
+  if (data.packagedPropFile) {
+    const file = String(data.packagedPropFile);
+    const slot = data.packagedPropSlot || (file.startsWith('pods/') ? 'pod' : 'place');
+    return `${type}:${slot}:${file}`;
+  }
+  if (data.assetRef) return `${type}:asset:${data.assetRef}`;
+  if (data.distressBeacon || data.rescuePriority) return `${type}:rescue`;
+  if (data.volatileClass || data.volatileLamp) {
+    const hazard = volatileClassOf(data.commodityId);
+    if (type === 'jettisoned_cargo' && data.kind === 'cargo' && data.jettisonedCargo === true
+        && hazard && hazard.id === data.volatileClass && hazard.lamp === data.volatileLamp
+        && !data.packagedPropSlot && !data.hazardTotem && !data.foldAberrant
+        && !data.homesteadModule && !data.supplyCargo && !data.rigWorkshop && !data.lanternWardId) {
+      return 'jettisoned_cargo:volatile';
+    }
+    return `${type}:other-volatile:${data.volatileClass}:${data.volatileLamp}`;
+  }
+  return `${type}:tow`;
+}
 
 // combat.js adds kind='payload' to live drops. The spawnable warm builds the same
 // visuals without that tag. Each authored Brood remain has its own builder.
@@ -25,7 +69,7 @@ export function combatPayloadVisualId(data) {
 export function bodyAdmissionFamilyKey(entity) {
   if (!entity || typeof entity.type !== 'string') return null;
   const data = entity.data || {};
-  const payload = entity.type === 'payload' && combatPayloadVisualId(data);
+  const payload = entity.type === 'payload' && (combatPayloadVisualId(data) || cargoPayloadVisualId(data));
   let key = entity.type;
   let identified = false;
   for (const field of FAMILY_FIELDS) {

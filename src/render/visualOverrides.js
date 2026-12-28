@@ -67,12 +67,13 @@ import {
   requiresProductionWholeShipForEntity,
   residencyOptionsForBoundary,
   residencyRegistryForStandInRecord,
-  sharedMaterialFor,
+  paletteFor, placePropInstancePalette, sharedMaterialFor,
   waitForOpeningGraphPublicationRelease,
   wrapShipWithAuthoredParts,
   queuePacedDetachedTeardown,
 } from './partsLibrary.js';
 import { isReleaseAssetMode } from './releaseMode.js';
+import { fixedDressingContact } from './runtime/residencyAdmissionQueries.js';
 import { canonicalizeInstalledSurfaceProgramKey } from './illustratedSurface.js';
 import { configureTransparentSinglePassSurfaces } from './transparentSinglePassPolicy.js';
 import {
@@ -397,14 +398,17 @@ const STAND_IN_MERGED = new WeakMap(); // record -> [{ geometry, material }] | n
 const WASP_STAND_IN_MERGED = new WeakMap();
 const STAND_IN_MERGE_MAX_VERTICES = 400000;
 
-function buildStandInDirectLeaves(primitives, targetParent) {
+function buildStandInDirectLeaves(primitives, targetParent, finish = null, ready = null) {
   for (const primitive of primitives) {
     if (!primitive.geometry) continue;
     // The substrate teardown path respects this flag; residency eviction disposes through its own
     // resource handles, not detached-object traversal, so the record's buffers stay safe.
     primitive.geometry.userData = primitive.geometry.userData || {};
     primitive.geometry.userData.spacefaceSharedAsset = true;
-    const mesh = new THREE.Mesh(primitive.geometry, standInMaterialFor(primitive.material));
+    const paint = finish ? finish(primitive) : ready && contactFinishes.get(primitive);
+    const mesh = new THREE.Mesh(primitive.geometry, paint || standInMaterialFor(primitive.material));
+    // One cold machinery map should not wash the paint off the rest of a hull.
+    if (paint && ready && !canonicalProgramsLinked(mesh, ready)) mesh.material = standInMaterialFor(primitive.material);
     mesh.name = `StandIn_${primitive.name || 'Primitive'}`;
     if (primitive.matrix) primitive.matrix.decompose(mesh.position, mesh.quaternion, mesh.scale);
     mesh.castShadow = false;
@@ -412,6 +416,31 @@ function buildStandInDirectLeaves(primitives, targetParent) {
     mesh.userData.spacefaceSharedAsset = true;
     mesh.userData.authoredResolvingMarker = true;
     targetParent.add(mesh);
+  }
+}
+
+// The opening pass draws the same leaves used by an approaching contact
+// while its final batches are assembled. A weak key keeps the decal, shader
+// and physical maps with the decoded part through that handoff only.
+const contactFinishes = new WeakMap();
+
+export function buildContactPaint(parent, entity, record) {
+  const primitives = standInPrimitivesFor(record);
+  if (!primitives.length || primitives.some(p => !p.geometry || !p.material
+      || p.material.transparent || p.material.visible === false)) return false;
+  const palette = placePropInstancePalette(entity, paletteFor(entity));
+  buildStandInDirectLeaves(primitives, parent, p => sharedMaterialFor(p.material, p.tags, palette));
+  return true;
+}
+
+export function rememberContactPaint(record, parent) {
+  const parts = standInPrimitivesFor(record);
+  if (parts.length !== parent.children.length) return;
+  for (let i = 0; i < parts.length; i++) {
+    const mesh = parent.children[i];
+    if (mesh.geometry === parts[i].geometry && mesh.material?.userData?.spacefaceSharedAsset === true) {
+      contactFinishes.set(parts[i], mesh.material);
+    }
   }
 }
 
@@ -668,7 +697,13 @@ export function lodStandInFor(entity, record, target = null, sectorLease = null)
   }
   if (target?.flownHull) {
     if (!borrowFlownHull(primitives, group, standInUploadRenderer, entity)) return null;
-  } else if (leafParent) buildStandInDirectLeaves(primitives, leafParent);
+  } else if (leafParent) {
+    const physical = entity && (fixedDressingContact(entity)
+      || (entity.type === 'payload' && entity.data?.physicalCustodyOnly));
+    const ready = physical && standInUploadRenderer && contactFinishes.has(primitives[0])
+      ? createDrawableResidencyCheck(standInUploadRenderer) : null;
+    buildStandInDirectLeaves(primitives, leafParent, null, ready);
+  }
   if (!group.children.length) return null;
   // Live-residency borrow: record.residency.state was stamped once at decode and never flips,
   // so byte eviction can dispose these shared buffers mid-pending while the stand-in keeps

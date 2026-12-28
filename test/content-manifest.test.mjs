@@ -10,8 +10,12 @@ import {
   swarmContentManifest, adventureOpeningManifest, swarmRunEnemyIds, noteUnmanifestedFamily, manifestFamily,
   manifestProofLedger, manifestStrict, setManifestStrict, manifestTierRows,
 } from '../src/render/contentManifest.js';
-import { bodyAdmissionFamilyKey } from '../src/render/bodyAdmissionFamilies.js';
-import { combatSpawnableExemplarSpecs } from '../src/render/visualFactory.js';
+import { adventureVolatileCargoExemplar, bodyAdmissionFamilyKey, cargoPayloadVisualId } from '../src/render/bodyAdmissionFamilies.js';
+import { packagedPropSpec } from '../src/render/visualOverrides.js';
+import { combatCargoRecipeForEntity } from '../src/runtime/combatCargoRecipes.js';
+import { HELIOS_ROPE_CACHE } from '../src/data/worldOneOffs.js';
+import { combatSpawnableExemplarSpecs, createVisualFactory } from '../src/render/visualFactory.js';
+import { spawnJettisonedCargoPod } from '../src/systems/lootShards.js';
 import '../src/render/precompile.js'; // installs the manifest's lean probe, as the renderer does
 import { swarmRosterShipExemplarSpecs, shipArchetypeKeyForDefId } from '../src/render/partsLibrary.js';
 import { allShipSpecsForPrecompile, shipSpecsForSector } from '../src/render/precompile.js';
@@ -46,6 +50,77 @@ test('combat payload drops match their warm bodies and each Brood silhouette sta
   for (const payloadType of ['unknown_pod', 'brood_remains']) {
     const unknown = { type: 'payload', data: { kind: 'payload', payloadType, broodRemain: { kind: 'unknown' } } };
     assert.throws(() => noteUnmanifestedFamily(bodyAdmissionFamilyKey(unknown), unknown), /strict/);
+  }
+});
+
+test('stock Adventure cargo admits the package each live body actually selects', () => {
+  const cache = HELIOS_ROPE_CACHE;
+  const sector = SECTORS.find(row => row.id === cache.sectorId);
+  const rows = [
+    ...manifestTierRows('mode', { mode: 'adventure' }),
+    ...manifestTierRows('sector', { levelId: `sector:${sector.id}` }),
+  ].filter(row => row.family === 'payload');
+  const cargo = { kind: 'cargo', payloadType: 'jettisoned_cargo' };
+  const pod = data => ({ type: 'payload', data: { ...cargo, ...data } });
+  const place = placeId => ({ placeId, packagedPropFile: `places/${placeId}.glb`, packagedPropSlot: 'place' });
+  const live = { ...pod({
+    ...place(cache.placeId), commodityId: cache.commodityId, factionId: 'faction_scn',
+    oneOffId: cache.id, name: cache.name, worldOneOff: true, anchored: true,
+    homeSectorId: sector.id, sectorId: sector.id,
+  }), radius: cache.radius, factionId: null };
+  const worker = combatCargoRecipeForEntity(live);
+  assert.ok(worker);
+  assert.equal(bodyAdmissionFamilyKey(worker), bodyAdmissionFamilyKey(live));
+  const keys = new Set();
+  for (const entity of [pod({}), worker, ...sector.openingFreight.map(row =>
+    pod({ ...place(row.placeId), payloadType: 'yard_freight' }))]) {
+    const key = bodyAdmissionFamilyKey(entity);
+    const spec = packagedPropSpec(entity);
+    const row = rows.find(entry => entry.id === cargoPayloadVisualId(entity.data));
+    assert.deepEqual(row.files, [spec.file]);
+    assert.equal(row.slot, spec.slot);
+    assert.equal(noteUnmanifestedFamily(key, entity), false);
+    assert.ok(!keys.has(key), key);
+    keys.add(key);
+  }
+  for (const other of [pod(place('unknown')), pod({ ...place(cache.placeId), packagedPropSlot: 'pod' }),
+    pod({ volatileClass: 'corrosive' }), pod({ authoredPayloadAssetId: 'unknown' })]) {
+    const key = bodyAdmissionFamilyKey(other);
+    assert.ok(!keys.has(key));
+    assert.throws(() => noteUnmanifestedFamily(key, other), /strict/);
+  }
+});
+
+test('Adventure warms the same procedural pressure bottle that volatile jettisons draw', () => {
+  const warm = adventureVolatileCargoExemplar();
+  const key = bodyAdmissionFamilyKey(warm);
+  const row = manifestTierRows('mode', { mode: 'adventure' }).find(entry =>
+    entry.family === 'payload' && entry.id === cargoPayloadVisualId(warm.data));
+  assert.deepEqual(row.files, []);
+  assert.equal(row.slot, undefined);
+  const factory = createVisualFactory();
+  function materials(entity) {
+    assert.equal(packagedPropSpec(entity), null);
+    const root = factory.build(entity);
+    assert.equal(root.userData.visualLanguage, 'volatile-pressure-bottle');
+    return ['VolatilePod_Bottle', 'VolatilePod_ContainmentAndValve'].map(name =>
+      root.getObjectByName(name).material.uuid);
+  }
+  const warmed = materials(warm);
+  for (const commodityId of ['cmdty_fuel_cells', 'cmdty_volatiles', 'cmdty_ore_goldium', 'cmdty_ice_water']) {
+    const pod = spawnJettisonedCargoPod({ tick: 1, entityList: [] }, {
+      commodityId, amount: 1, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
+    }, { spawnEntity: spec => ({ ...spec, id: 1 }) });
+    assert.deepEqual(materials(pod), warmed);
+    assert.equal(bodyAdmissionFamilyKey(pod), key);
+    assert.equal(noteUnmanifestedFamily(key, pod), false);
+  }
+  for (const invalid of [{ volatileLamp: 'unknown' }, { commodityId: 'cmdty_scrap_metal' },
+    { packagedPropFile: 'places/unknown.glb' }, { packagedPropSlot: 'pod' }, { distressBeacon: true }]) {
+    const other = { ...warm, data: { ...warm.data, ...invalid } };
+    const otherKey = bodyAdmissionFamilyKey(other);
+    assert.notEqual(otherKey, key);
+    assert.throws(() => noteUnmanifestedFamily(otherKey, other), /strict/);
   }
 });
 

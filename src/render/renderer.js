@@ -61,6 +61,7 @@ import {
   _bandArgsFor,
   _residencyLookDelta,
   activityFrameListsId,
+  admissionVisualRadiusWu,
   arrivalBuildOrder,
   entityHomeSectorMismatch,
   entityIsOnDeadlineGlassScan as entityIsOnDeadlineGlassScanImpl,
@@ -71,6 +72,7 @@ import {
   landmarkKeepDistanceWuScan,
   entityWithinPlayerRadiusScan,
   holdFirstFlightStreaming,
+  beginSightlineScan, fixedDressingContact, packagedTowable, sightlineProp, STREAM_CENSUS_SIGHT_WU,
   isFirstFlightProtectedEntity,
   isHoldExemptMeshBuildCore,
   isInboundDecodeHull,
@@ -420,7 +422,9 @@ import {
   swarmOpeningFamilies,
 } from './contentManifest.js';
 import { leanPassesEnabled } from './leanDrawProof.js';
-import { bodyAdmissionFamilyKey, bodyFamilyApplies, createBodyFamilyLedger } from './bodyAdmissionFamilies.js';
+import {
+  adventureVolatileCargoExemplar, bodyAdmissionFamilyKey, bodyFamilyApplies, createBodyFamilyLedger,
+} from './bodyAdmissionFamilies.js';
 import { doorSwarmRoundForecast } from '../data/swarmDoorRound.js';
 import { bootMark } from '../core/bootTimeline.js';
 import { applySectorExitResidency, flightTextureBudgetFactory, getAssetResidency } from './residencyManager.js';
@@ -1575,7 +1579,7 @@ export function buildRunContentManifest(state, wavePlan, rows) {
   if (player) add('player', player, 'opening-exact-instance');
   for (const entity of state?.entities?.values?.() || []) {
     if (!entity || entity.alive === false || entity.id === state.playerId) continue;
-    if (!STREAM_CENSUS_SOLID_TYPES.has(entity.type)) continue;
+    if (!solidPresentationFamily(entity)) continue;
     add('arena-solid', entity, 'opening-exact-instance');
   }
   const counts = {};
@@ -3045,7 +3049,6 @@ function settleRebuildBridges(owner, frameDt) {
 // committed hulls, and the queue's own diagnostics never measured on-screen stand-ins at all.
 const STREAM_CENSUS_SECONDS = 0.25;
 const STREAM_CENSUS_CONTACT_WU = 600;
-const STREAM_CENSUS_SIGHT_WU = 1500;
 // A rider is revealed by a sim event; the presenting lane learns of it on its next sample and
 // gets this long to put the stock hull on the glass before the late clock charges it.
 const RIDER_REVEAL_DRAW_GRACE_S = 0.5;
@@ -3056,6 +3059,14 @@ const STREAM_CENSUS_SOLID_TYPES = new Set([
   // exactly like a rock. Leaving them out made the census blind to the whole class.
   'container', 'cargo', 'debris',
 ]);
+function physicalWorldProp(entity) {
+  return fixedDressingContact(entity) || packagedTowable(entity);
+}
+
+function solidPresentationFamily(entity) {
+  return STREAM_CENSUS_SOLID_TYPES.has(entity.type) || fixedDressingContact(entity);
+}
+
 let _streamCensusVec = null;
 function _streamCensusDraws(mesh) {
   let real = 0, standIn = 0;
@@ -3178,7 +3189,7 @@ export function updateStreamingCensus(owner, sampledAtS = performance.now() / 10
     const ex = Number(entity.pos && entity.pos.x);
     const ez = Number(entity.pos && entity.pos.z);
     const d = Number.isFinite(ex) && Number.isFinite(ez) ? Math.hypot(ex - px, ez - pz) : null;
-    const solid = entity.collides !== false && STREAM_CENSUS_SOLID_TYPES.has(entity.type);
+    const solid = entity.collides !== false && solidPresentationFamily(entity);
     if (entity.type !== 'ship' && !(solid && d !== null && d <= STREAM_CENSUS_SIGHT_WU)) continue;
     seen.add(entity.id);
     const mesh = meshes && meshes.get(entity.id);
@@ -4544,7 +4555,7 @@ export function entityIsOnReadableGlass(entity, state) {
  */
 export function spawnedEntityNeedsImmediateMesh(entity, state) {
   if (!entity || entity.alive === false || entity.collides === false || !state
-      || !STREAM_CENSUS_SOLID_TYPES.has(entity.type)) return false;
+      || !solidPresentationFamily(entity)) return false;
   return isFirstFlightProtectedEntity(entity)
     || entityIsExplicitRenderFocus(entity, state)
     || entityIsOnReadableGlass(entity, state);
@@ -4645,7 +4656,7 @@ function sweepRadius(entity, mesh, radii, slot) {
 export function entityInsideNearSolidDeadlineBand(entity, state, root = null, knownPlayer = null,
   radii = null, slot = -1) {
   if (!entity || entity.alive === false || entity.collides === false || !state
-      || !STREAM_CENSUS_SOLID_TYPES.has(entity.type)) return false;
+      || !solidPresentationFamily(entity)) return false;
   const player = knownPlayer || playerEntityForRenderState(state);
   if (!player?.pos || !entity.pos) return false;
   const dx = (Number(entity.pos.x) || 0) - (Number(player.pos.x) || 0);
@@ -4679,7 +4690,7 @@ export function entityInsideNearSolidDeadlineBand(entity, state, root = null, kn
  * so membership is computed here and handed to the query, which stays the only owner of
  * the visible set.
  */
-function collectContactHorizonIds(owner, world, radii) {
+export function collectContactHorizonIds(owner, world, radii) {
   const state = owner.state;
   let target = owner._contactHorizonIds;
   if (target?.world !== world) target = owner._contactHorizonIds = createContactSlots(world);
@@ -4704,8 +4715,10 @@ function collectContactHorizonIds(owner, world, radii) {
   const count = reset ? world.activeCount : world.dirtyCount;
   for (let i = 0; i < count; i++) {
     const slot = slots[i], entity = world.entityRefs[slot];
-    if (entity?.vel && (entity.vel.x || entity.vel.z) && entity.collides !== false
-        && STREAM_CENSUS_SOLID_TYPES.has(entity.type)) movers.add(slot);
+    // The same sparse list carries stationary, authored one-offs whose
+    // silhouettes can enter a chase view outside the table query.
+    if (entity && entity.collides !== false && ((entity.vel && (entity.vel.x || entity.vel.z)
+        && STREAM_CENSUS_SOLID_TYPES.has(entity.type)) || sightlineProp(entity))) movers.add(slot);
     else movers.delete(slot);
   }
   const x = player.pos.x, z = player.pos.z;
@@ -4718,15 +4731,27 @@ function collectContactHorizonIds(owner, world, radii) {
   }
   // Compact in place. A mover can also be in the grid's outermost cells.
   const marks = target.marks;
-  let countInside = 0;
+  let countInside = 0, sightlineScan;
   for (let i = 0; i < candidates.length; i++) {
     const slot = candidates[i], entity = world.entityRefs[slot];
     if (marks[slot] || !entity || entity.id === state.playerId) continue;
-    const inside = entityInsideNearSolidDeadlineBand(entity, state, world.meshRefs[slot], player, radii, slot);
+    let inside = entityInsideNearSolidDeadlineBand(entity, state, world.meshRefs[slot], player, radii, slot);
+    if (!inside && state.mode === 'flight' && sightlineProp(entity)
+        && (world.x[slot] - x) ** 2 + (world.z[slot] - z) ** 2 <= STREAM_CENSUS_SIGHT_WU ** 2) {
+      sightlineScan ??= beginSightlineScan(owner._sightlineScan ||= {});
+      inside = entityOnLiveCamera(entity, state, sightlineScan);
+    }
     marks[slot] = inside ? 1 : -1;
     if (inside) {
       target.ids.push(entity.id);
       candidates[countInside++] = slot;
+      // A pilot can accelerate after a stationary prop was first published.
+      // Reuse the contact query to request its missing binding next picture.
+      // No second walk, and the normal build retry clock still owns failures.
+      if (!world.meshRefs[slot] && state.mode === 'flight' && !world.doomed[slot]
+          && !entity._noMesh && physicalWorldProp(entity) && !owner._meshes?.has(entity.id)) {
+        world.pendingMeshBindings.add(slot);
+      }
     }
   }
   candidates.length = countInside;
@@ -10585,6 +10610,7 @@ export const render = {
                   .filter(spec => spec?.data && (spec.data.laneVariant != null
                     || (state.run?.kind === 'adventure' && !spec.data.broodRemain)));
                 if (state.run?.kind === 'adventure') {
+                  spawnSpecs.push(adventureVolatileCargoExemplar());
                   // Force the same paired promotion and fit-specific shader hooks
                   // that the first two roster members will use in flight.
                   for (const spec of openingWarmShipSpecsForState(state)) {
@@ -16203,9 +16229,18 @@ export const render = {
   _releasePastLife(entity, mesh) {
     const { state } = this;
     const data = mesh.userData;
-    if (!entity || state.mode !== 'flight' || data?.fieldRockOrigin
-        || !(data?.presentationOccupantGeneration < entity.occupantGeneration)
-        || representativeActorForId(state, entity.id) || presentationMeshMatchesEntity(entity, mesh, state)
+    if (!entity || entity.alive === false || state.mode !== 'flight' || data?.fieldRockOrigin) return false;
+    if (!(data?.presentationOccupantGeneration < entity.occupantGeneration)) {
+      // A killed actor can donate its number to a piece of scenery before
+      // teardown catches up. Dressing has no actor generation. Its exact
+      // live row and a conflicting stamped type or key are the proof instead.
+      const world = this._presentationWorld;
+      const slot = world?.getSlotForEntityId(entity.id);
+      if (entity.occupantGeneration != null || !fixedDressingContact(entity)
+          || slot == null || slot < 0 || world.entityRefs[slot] !== entity) return false;
+    }
+    if (this._meshes.get(entity.id) !== mesh || representativeActorForId(state, entity.id)
+        || presentationMeshMatchesEntity(entity, mesh, state)
         || resolveWorldPresentationEntity(state, entity.id) !== entity) return false;
     releaseAsteroidInstancesForEntity(this._asteroidInstancePool, entity.id, mesh);
     this._detachDestroyedEntityMesh(entity.id, mesh);
@@ -16238,6 +16273,7 @@ export const render = {
     // A first loading exact census requires direct authored roots for Swarm opening bodies.
     // The same-sector Again recook returns before that census: it is precisely the path whose
     // opening wave may claim the resident stock instead of rebuilding the same hulls.
+    if (entity.occupantGeneration == null) return false;
     const sameSectorRecook = state?.render?.sessionLiveSectorCookedId != null
       && state.render.sessionLiveSectorCookedId === state.world?.currentSectorId;
     if (state?.mode === 'loading' && !sameSectorRecook && !isAdventureEntryTraffic(entity, state)) return false;
@@ -16885,7 +16921,8 @@ export const render = {
     const world = this._presentationWorld;
     const pending = world?.pendingMeshBindings;
     if (!pending?.size) return false;
-    let arrivals, scan;
+    let arrivals, scan, approach;
+    let nearest = Infinity;
     const start = performance.now();
     let visited = 0;
     for (const slot of pending) {
@@ -16901,25 +16938,41 @@ export const render = {
           || (entity.type === 'projectile' && projectileSkipsVisualFactoryMesh(entity))) continue;
       const generation = world.occupantGenerations[slot];
       if (generation && entity.occupantGeneration != null && entity.occupantGeneration !== generation) continue;
-      const mesh = this._meshes.get(id);
+      let mesh = this._meshes.get(id);
       try {
+        if (mesh && world.entityRefs[slot] === entity && physicalWorldProp(entity)
+            && this._releasePastLife(entity, mesh)) mesh = null;
         if (mesh) {
           if (!retainsPacketActorBinding(this, world, slot, entity, mesh)) this._bindPresentationMesh(entity, mesh);
-        } else if (this.state.mode === 'flight' && entity.occupantGeneration != null
-            && entity.occupantGeneration === generation
-            // Warm pickup carriers still need a bound root on the first picture.
-            // Join the published births here without adding drops to the solid census.
-            && (entity.type === 'pickup' || STREAM_CENSUS_SOLID_TYPES.has(entity.type))) {
+        } else if (this.state.mode === 'flight') {
+          // Dressing lifetimes use source identity, not actor generations.
+          // Only the exact live facade row can claim a generationless slot.
+          const scenery = fixedDressingContact(entity);
+          if (entity.occupantGeneration == null
+              ? !scenery || world.entityRefs[slot] !== entity
+              : entity.occupantGeneration !== generation) continue;
+          // Warm pickup carriers still need a bound root on the first picture.
+          if (!scenery && entity.type !== 'pickup' && !STREAM_CENSUS_SOLID_TYPES.has(entity.type)) continue;
           if (entity.type === 'ship' && this._tryMountPreparedFlightStock(entity)) continue;
           if (entity.type === 'ship') this._admitSpawnedBody(entity);
           if (!this.vf || !entity.pos || entityRidesConcealed(entity, this.state)
               || !Number.isFinite(getLoadSession(this.state).paint.firstPlayableFrameAt)) continue;
           scan ??= makeHoldExemptScanContext(this.state);
           const onGlass = entityIsOnReadableGlassScan(entity, this.state, scan);
-          if (!onGlass && !inFlightLead(entity, this.state, scan)) continue;
+          // A newly revealed obstacle can be one boost away while the camera
+          // still points elsewhere. Give it a root ahead of the ambient queue.
+          const solidProp = physicalWorldProp(entity);
+          const obstacle = solidProp && entityInsideNearSolidDeadlineBand(entity, this.state, null, scan.player);
+          if (!onGlass && !obstacle && !inFlightLead(entity, this.state, scan)) continue;
+          if (solidProp && !this._meshBuildQueuedIds.has(id)) kickSpawnedEntityDecode(this, entity);
           // Keep the ordinary queue as the retry owner if this picture's slice expires.
           enqueueMeshBuildCandidate(entity, this._meshes, this._meshBuildQueuedIds, this._meshBuildQueue);
           if (onGlass) (arrivals ??= []).push(id);
+          else if (obstacle && meshBuildRetryDue(entity, this.state, start)) {
+            const distance = Math.hypot(entity.pos.x - scan.player.pos.x, entity.pos.z - scan.player.pos.z)
+              - admissionVisualRadiusWu(entity);
+            if (distance < nearest) { approach = id; nearest = distance; }
+          }
         }
       } catch (error) {
         // Isolate a bad body. The residency owner can restore it without
@@ -16931,7 +16984,9 @@ export const render = {
     }
     // A new wreck or released cargo may already fill the view. Build its usual
     // boundary before the pose query for *all* visible births in this publication.
-    // Only their ids may bypass the background slice. Decoding stays asynchronous.
+    // Allow at most one unseen obstacle per picture, after the visible
+    // arrivals. The contact survey will revisit anything still unbound.
+    if (approach != null) (arrivals ??= []).push(approach);
     if (arrivals) this._drainMeshBuildQueue(Infinity, {
       openingQueue: arrivals, skipSweptDiscovery: true,
     });
