@@ -184,7 +184,7 @@ export const products = [
     after: ['asset-index'],
     inputs: ['scripts/bake-foundry-props.mjs', 'src/data/foundryHall.js', 'src/render/packagedPrimitives.js',
       ...['foundryFeed', 'foundryGantrySteel', 'foundryLevelArchitecture', 'foundryPropBake', 'foundrySet',
-        'foundryStaticIndexPrefix', 'foundryStaticSectors', 'staticDeckGeometry']
+        'foundryStaticIndexPrefix', 'foundryStaticSectors', 'foundrySteelSheet', 'staticDeckGeometry']
         .map(name => `src/render/arenaSets/${name}.js`),
       ...['conveyor-truss', 'container-rack', 'maintenance-gantry', 'cargo-pod-standard']
         .flatMap(key => ['render-package.json', 'render.glb'].map(file => `assets/ships/release/render-packages/${key}/${file}`))],
