@@ -38,11 +38,14 @@ function casting(hx, hy, hz) {
     const next = ring(y, radius, span);
     for (let j = 0; j < 8; j++) {
       const n = (j + 1) % 8, k = p.length / 3;
-      const corner = j % 2, island = corner ? seam : panel;
-      point(row[j], island, 0, corner ? 1 : base);
-      point(row[n], island, 1, corner ? 1 : base);
-      point(next[n], island, 1, corner ? 0 : top);
-      point(next[j], island, 0, corner ? 0 : top);
+      const corner = j % 2;
+      // Two red inspection doors face the ends of the line. One carries
+      // the shift's chalk mark. The vented shutters stay on the long sides.
+      const hatch = panel === STEEL.shutter && j % 4 === 0;
+      const island = hatch ? (j === 0 ? STEEL.cheekTagged : STEEL.cheek) : corner ? seam : panel;
+      const v0 = corner || hatch ? 1 : base, v1 = corner || hatch ? 0 : top;
+      point(row[j], island, 0, v0); point(row[n], island, 1, v0);
+      point(next[n], island, 1, v1); point(next[j], island, 0, v1);
       indices.push(k, k+1, k+2, k, k+2, k+3);
     }
     row = next;
@@ -62,42 +65,59 @@ function casting(hx, hy, hz) {
   g.setAttribute('uv', new THREE.Uint16BufferAttribute(uv.map(v => Math.round(v * 65535)), 2, true));
   g.setIndex(indices);
   g.computeVertexNormals();
+  const normals = g.attributes.normal.array;
+  g.setAttribute('normal', new THREE.Int16BufferAttribute(
+    Int16Array.from(normals, v => Math.round(v * 32767)), 3, true));
   return g;
 }
 
-// Each slot has a short hot ridge, fading through orange to the cold lip.
-// Two raised cheeks under each shoe expose the heat when looking up from
-// below the crane. Keep the light out of the middle of a cut-away load.
+// Four banks of induction slots stay visible through the crane cutaway.
+// Each lip and its bright recess are one continuous surface. The steel
+// between slots is the casting itself, including on the foreshortened sides.
 function clampShoes(hx, hy, hz) {
   const p = [], colors = [], indices = [];
   for (const side of [-1, 1]) for (const end of [-1, 1]) {
-    function face(k, a, b, c) {
-      if (side === end) indices.push(k + a, k + b, k + c);
-      else indices.push(k + a, k + c, k + b);
-    }
-    function inlay(plane, lo, hi, center, width, heat = 0) {
-      const k = p.length / 3, lift = heat ? 1.004 : 1.002;
-      function at(u, v, intensity = 0) {
-        const a = center + v * width, b = lo + u * (hi - lo);
-        if (plane === 0) p.push(side * (b + v * .023) * hx, lift * hy, end * a * hz);
-        if (plane === 1) p.push(side * lift * hx, (1.45 - b) * hy, end * a * hz);
-        if (plane === 2) p.push(side * a * hx, b * hy, end * lift * hz);
-        colors.push(.009 + intensity, .011 + intensity ** 2 * .84, .015 + intensity ** 3 * .62);
+    function slot(plane, at, heat) {
+      const k = p.length / 3;
+      function face(a, b, c) {
+        if (side === end) indices.push(k + a, k + b, k + c);
+        else indices.push(k + a, k + c, k + b);
       }
-      at(0, -1); at(0, 1); at(1, 1); at(1, -1);
-      if (!heat) { face(k, 0,1,2); face(k, 0,2,3); return; }
-      at(.23, 0, heat * .74); at(.78, 0, heat);
-      face(k, 0,1,4); face(k, 4,1,2); face(k, 4,2,5);
-      face(k, 5,2,3); face(k, 5,3,0); face(k, 4,5,0);
+      function vertex(u, v, hot, core = false) {
+        // Stagger the top row along the direction of the draw dies. The
+        // side peep holes follow the belt round the chamfered corners.
+        const lift = core ? 1.008 : 1.004;
+        if (plane === 0) {
+          p.push(side * (.554 + .274 * u + .016 * v) * hx, lift * hy, end * (at + v * .051) * hz);
+        } else {
+          const span = .743 - .326 * u;
+          const y = plane === 1 ? 1.45 - at - .045 * v : at + .045 * v;
+          if (plane === 1) p.push(side * lift * hx, y * hy, end * span * hz);
+          else p.push(side * span * hx, y * hy, end * lift * hz);
+        }
+        const glow = core ? hot * 1.32 : hot;
+        colors.push(Math.min(glow, 1), Math.min(hot * glow, 1), Math.min(hot * hot * glow, 1));
+      }
+      vertex(0, -1, .034); vertex(0, 1, .004);
+      vertex(1, 1, .009); vertex(1, -1, .08);
+      if (plane === 0) {
+        vertex(.18, -.28, heat * .75, true); vertex(.18, .22, heat * .54, true);
+        vertex(.83, .22, heat * .81, true); vertex(.83, -.28, heat, true);
+        face(0,1,5); face(0,5,4); face(1,2,6); face(1,6,5);
+        face(2,3,7); face(2,7,6); face(3,0,4); face(3,4,7);
+        face(4,5,6); face(4,6,7);
+      } else {
+        vertex(.15, 0, heat, true); vertex(.85, 0, heat * .76, true);
+        face(0,1,4); face(4,1,2); face(4,2,5);
+        face(5,2,3); face(5,3,0); face(4,5,0);
+      }
     }
-    inlay(0, .54, .86, .485, .278);
     for (let i = 0; i < 4; i++) {
-      inlay(0, .578, .82, .285 + i * .133, .044, .8 + .16 * Math.sin(i * 3.7 + side * end));
+      slot(0, .286 + .137 * i, [.74, .96, 1, .83][i]);
     }
     for (const plane of [1, 2]) {
-      inlay(plane, .595, .855, .58, .158);
-      inlay(plane, .626, .705, .58, .129, .76);
-      inlay(plane, .745, .824, .58, .129, .93);
+      slot(plane, .655, .98);
+      slot(plane, .793, .72);
     }
   }
   const g = new THREE.BufferGeometry();

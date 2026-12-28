@@ -35,7 +35,7 @@ import { rehydrateDetachedGeometries, retainPackageGeometryCpu } from '../packag
 import { createFoundryStartPressMotion } from './foundryStartPressMotion.js';
 import {
   PRESS_BEACON_SCALE_ALONG_X, PRESS_BEACON_SCALE_ALONG_Z,
-  buildPressFrameRows, buildPressJawGeometry, buildPressTellBarRows,
+  buildPressFrameRows, buildPressJawGeometry, buildPressTellBarRows, buildPressTellLens,
 } from './foundryPressMachinery.js';
 import { createFoundryDoorMotion, doorLeafCount, LIFT_PANELS } from './foundryDoorMotion.js';
 import { addGateLenses, buildGateCasting, gateLensDrive } from './foundryGateCasting.js';
@@ -701,7 +701,7 @@ export function foundryProceduralMeshes() {
     ['Foundry press frames', simple, PRESS_FRAME_ROWS.length],
     ['Foundry press jaws', buildPressJawGeometry(), LIVE_PRESS_LAYOUT.length],
     ['Foundry press lamps', lens, LIVE_PRESS_LAMP_ROWS.length],
-    ['Foundry press tell bars', simple, PRESS_TELL_BAR_ROWS.length],
+    ['Foundry press tell bars', buildPressTellLens(), PRESS_TELL_BAR_ROWS.length],
     ['Foundry live hearth and mouths', createFoundryHeatGeometry(foundryHeatRows().rows).geometry, 1],
     ['Foundry slat grates', buildSlatGrateGeometry(), 1],
     ['Foundry press racks', buildPressRackGeometry(), 1],
@@ -1589,10 +1589,7 @@ function* createFoundrySetSteps(scene, {
   // camera can pass through the lit glass after the column has lifted.
   const publishBeaconCutaway = createMachinerySightlineCutaway(pressLamps, enlargedPressLampRows);
   // Four corner tell bars on every live press yoke, sharing fixtures.lamp and lamp state.
-  // Give the tell bar geometry a constant vertex colour so it matches pressLamps' USE_COLOR program.
-  const tellBarGeometry = own(simpleBox.clone());
-  tellBarGeometry.setAttribute('color', new THREE.Float32BufferAttribute(
-    new Float32Array(tellBarGeometry.attributes.position.count * 3).fill(1.45), 3));
+  const tellBarGeometry = own(buildPressTellLens());
   const pressTellBars = own(blocks(root, 'Foundry press tell bars', tellBarGeometry, fixtures.lamp,
     PRESS_TELL_BAR_ROWS, false, false));
   pressTellBars.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(PRESS_TELL_BAR_ROWS.length * 3), 3);

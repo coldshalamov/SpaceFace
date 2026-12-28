@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
 import { FOUNDRY_BILLET } from '../src/data/foundryArenaPlan.js';
 import { buildFoundryBillet } from '../src/render/foundryBillet.js';
+import { buildPressTellLens } from '../src/render/arenaSets/foundryPressMachinery.js';
 
 test('the crane and thrown hammer share one sealed casting and four independently readable shoes', () => {
   const load = buildFoundryBillet(FOUNDRY_BILLET);
@@ -44,6 +45,9 @@ test('the crane and thrown hammer share one sealed casting and four independentl
         assert.ok(Math.abs(area) > 1e-9);
       } else {
         assert.ok(n.dot(a) > 0);
+        const glow = mesh.geometry.attributes.color;
+        const peak = Math.max(...[0, 1, 2].map(v => glow.getX(index.getX(i + v))));
+        assert.ok(peak > .3, 'every triangle is part of a hot slot, no opaque plates behind the vents');
         const dir = n.normalize().round();
         sides.add(dir.toArray().join(','));
         for (const v of [a,b,c]) assert.ok(Math.min(Math.abs(v.x), Math.abs(v.z)) > .15 * r);
@@ -59,4 +63,28 @@ test('the crane and thrown hammer share one sealed casting and four independentl
   assert.equal(body.visible, false);
   assert.equal(shoes.visible, true);
   assert.equal(loose.children[0].visible, true);
+});
+
+test('the two bright points on each pressed warning lens stay inside the steel cap', () => {
+  const { attributes: { position, color, uv }, index } = buildPressTellLens();
+  assert.equal(index.count / 3, 10);
+  const points = new Set();
+  let area = 0;
+  for (let i = 0; i < index.count; i += 3) {
+    const triangle = [0, 1, 2].map(v => {
+      const j = index.getX(i + v);
+      const point = new Vector3().fromBufferAttribute(position, j);
+      assert.ok(Math.max(Math.abs(point.x), Math.abs(point.z)) <= .5);
+      assert.ok(point.y >= -.3125 && point.y <= .5);
+      assert.ok(uv.getX(j) <= 1, 'never enters the moving grate texture');
+      if (color.getX(j) > 3) points.add(Math.sign(point.x));
+      return point;
+    });
+    const [a, b, c] = triangle;
+    const top = b.sub(a).cross(c.sub(a)).y;
+    assert.ok(top > 0, 'the warning faces the overhead camera');
+    area += top * .5;
+  }
+  assert.deepEqual(points, new Set([-1, 1]));
+  assert.ok(area > .85 && area < 1, 'cut corners still cover the hazard seat');
 });

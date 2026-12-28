@@ -70,6 +70,31 @@ export function buildPressFrameRows(layouts) {
   return rows;
 }
 
+// A pressed glass cap with a pair of hot filaments. Seat its perimeter
+// directly on the hazard stripe. The steel cap hides the underside.
+// Ten triangles like the open box, using the same instanced lamp program.
+export function buildPressTellLens() {
+  const geometry = new THREE.BufferGeometry();
+  const rim = -.3125; // (top + 20.3 - (top + 20.8)) / 1.6
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute([
+    -.37, rim, .5, .37, rim, .5, .5, rim, 0,
+    .37, rim, -.5, -.37, rim, -.5, -.5, rim, 0,
+    -.285, .5, 0, 0, .29, 0, .285, .5, 0,
+  ], 3));
+  const color = [];
+  for (const gain of [.55, .55, .28, .42, .42, .28, 3.98, 1.53, 3.98]) {
+    color.push(gain, gain * gain * .56, gain * gain * .42);
+  }
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+  // The shared lens material reserves tiled UVs for the molten grates.
+  geometry.setAttribute('uv', new THREE.Uint8BufferAttribute(new Uint8Array(18), 2));
+  geometry.setIndex([
+    0,1,7, 1,2,8, 2,3,8, 3,4,7, 4,5,6, 5,0,6,
+    0,7,6, 1,8,7, 3,7,8, 4,6,7,
+  ]);
+  return geometry;
+}
+
 /**
  * Four corner tell-light bars per live press, seated directly on the overhead yoke hazard caps
  * so every live press mouth reads as amber standby / red warning even from across the bay.
