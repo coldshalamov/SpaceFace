@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { gunSteelMaterial } from '../fittedGuns.js';
 import { Surface } from '../machinedSurface.js';
 import { bodyDamageTier } from '../vfx/bodyHitRead.js';
+import { damageTierViews } from './shipDamage.js';
 
 // The broad planes are recognition marks at 30 px. In chase the deep leading
 // faces and canted ends carry the same colours. Sections run out from the hull
@@ -103,7 +104,7 @@ function makeCarriage(tool) {
     }
     face(a.reverse(), seal);
   }
-  // Lay the survivors down first. Each damage tier is a shorter draw of
+  // Lay the survivors down first. Each damage tier is a shorter prefix of
   // the same buffers. The centre remains legible even under critical damage.
   panel(1, 0, 3, COAL);
   panel(-1, 0, 3, COAL);
@@ -113,19 +114,7 @@ function makeCarriage(tool) {
   panel(1, 4, 5, STEEL);
   const chipped = skin.indices.length;
   panel(-1, 3, 5, STEEL);
-  const whole = skin.geometry(true);
-  return [skin.indices.length, chipped, wounded, critical].map((count, i) => {
-    const g = i ? new THREE.BufferGeometry() : whole;
-    if (i) {
-      for (const [name, attr] of Object.entries(whole.attributes)) g.setAttribute(name, attr);
-      g.setIndex(whole.index);
-      g.boundingBox = whole.boundingBox;
-      g.boundingSphere = whole.boundingSphere;
-    }
-    g.userData.spacefaceSharedAsset = true;
-    g.setDrawRange(0, count);
-    return g;
-  });
+  return damageTierViews(skin.geometry(true), [skin.indices.length, chipped, wounded, critical]);
 }
 
 export function fitHostileHardware(root, entity) {
