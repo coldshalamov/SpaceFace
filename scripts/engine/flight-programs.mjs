@@ -100,6 +100,30 @@ function sharedShieldFragment(modes, bodies, declarations) {
     .replace('void sf0_main() {', 'void main() {');
 }
 
+// ANGLE/D3D11 inlines the plume's entire five-octave noise chain per call.
+// Sample the two warp channels and then the warped flame at one call site.
+// Require the exact input expressions and dependency order. Leave the noise
+// function, its octave loop and the separate fine detail sample untouched.
+function sharedPlumeNoise(code, defines) {
+  if (!code.includes('float pl_fbm(vec3 p) {') || code.includes('#') || Object.keys(defines || {}).length) return code;
+  const x = 'sp * 1.3 + vec3(0.0, 0.0, uTime * 0.6)';
+  const y = 'sp * 1.6 + vec3(5.2, 1.7, 0.0)';
+  const warp = 'sp + vec3(wx - 0.5, wy - 0.5, 0.0) * (0.55 + uSwirl * 0.9)';
+  const flame = 'wp * (0.85 + uNoiseScale * 0.5)';
+  const block = ['float wx = pl_fbm(' + x + ');', 'float wy = pl_fbm(' + y + ');',
+    'vec3 wp = ' + warp + ';', 'float flame = pl_fbm(' + flame + ');'].join('\n');
+  const start = code.indexOf('void main() {');
+  if (start < 0 || code.indexOf(block) < start || /\b(?:p|i|channel)\b/.test(code.slice(start))) return code;
+  return code.replace(block, [
+    'float wx = 0.0, wy = 0.0;', 'vec3 wp = vec3(0.0);', 'float flame = 0.0;',
+    'for (int i = 0; i < 3; i++) {', 'vec3 p;',
+    'if (i == 0) p = ' + x + ';', 'else if (i == 1) p = ' + y + ';',
+    'else {', 'wp = ' + warp + ';', 'p = ' + flame + ';', '}',
+    'float channel = pl_fbm(p);', 'if (i == 0) wx = channel;',
+    'else if (i == 1) wy = channel;', 'else flame = channel;', '}',
+  ].join('\n'));
+}
+
 // One coherent uniform branch per draw. Share identical stages, uniforms and
 // attribute locations. Varyings can share lanes across modes since exactly one
 // entry point writes the interpolator and its matching fragment reads it.
@@ -129,7 +153,8 @@ function compose(modes, stage, family) {
     if (!bodies.has(key)) {
       const tag = 'sf' + bodies.size + '_';
       const lanes = {}, names = new Map();
-      const body = code.replace(/\b(flat\s+)?(attribute|varying|uniform)\s+((?:(?:lowp|highp|mediump)\s+)?\w+)\s+(\w+)\s*(\[[^\]]+\])?\s*;/g,
+      const source = family === 'radiance' && stage === 'fragmentShader' ? sharedPlumeNoise(code, mode.defines) : code;
+      const body = source.replace(/\b(flat\s+)?(attribute|varying|uniform)\s+((?:(?:lowp|highp|mediump)\s+)?\w+)\s+(\w+)\s*(\[[^\]]+\])?\s*;/g,
         (line, qualifier, storage, type, id, size = '') => {
           let name = id;
           if (storage === 'varying') {
