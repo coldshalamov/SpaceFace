@@ -12552,7 +12552,7 @@
       "priority": "P0",
       "file": "places/place_anvil_storm_orchard.glb",
       "tris": 24160,
-      "bytes": 2838304,
+      "bytes": 2943552,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -12596,7 +12596,7 @@
       "priority": "P0",
       "file": "places/place_anvil_condensate_pod.glb",
       "tris": 1672,
-      "bytes": 868336,
+      "bytes": 875168,
       "textureSize": 1024,
       "tintable": {
         "dark": "Material_Armor",
