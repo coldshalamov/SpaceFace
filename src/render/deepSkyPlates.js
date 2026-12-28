@@ -188,6 +188,7 @@ export class DeepSkyPlateResidency {
     this.activeId = null;
     this.activeTexture = null;
     this.pendingId = null;
+    this._loadSerial = 0;
     this.pendingTexture = null;
     this.pendingDecoded = false;
     this.pendingUploaded = false;
@@ -204,7 +205,10 @@ export class DeepSkyPlateResidency {
     // The acquire starts now so the first request usually finds it settled; `undefined`
     // means "still coming up" and that single request takes the raster path it always did.
     this._ktx2 = renderer ? undefined : null;
-    if (renderer) acquireSharedKtx2Loader(renderer).then((l) => { this._ktx2 = l; });
+    if (renderer) acquireSharedKtx2Loader(renderer).then((loader) => {
+      if (this.disposed && loader) releaseSharedKtx2Loader(loader);
+      else if (!this.disposed) this._ktx2 = loader;
+    });
   }
 
   /** True while a plate is loading or waiting for its upload slot. */
@@ -258,18 +262,21 @@ export class DeepSkyPlateResidency {
   }
 
   _loadPlate(plateDef, wanted) {
+    // A sector can be requested again while its cancelled decode is still in flight.
+    const serial = ++this._loadSerial;
+    const current = () => !this.disposed && this.pendingId === wanted && this._loadSerial === serial;
     const useRaster = () => {
-      if (this.disposed || this.pendingId !== wanted) return;
+      if (!current()) return;
       this.pendingTexture = this.loader.load(
         plateDef.url,
-        () => { if (!this.disposed && this.pendingId === wanted) this.pendingDecoded = true; },
+        () => { if (current()) this.pendingDecoded = true; },
         undefined,
         (error) => {
-          if (this.disposed) return;
+          if (!current()) return;
           // A missing plate is a quiet region, never a broken frame.
           dedupError('deep-sky-plate.load', `[background] deep-sky plate failed to load: ${wanted}`, error);
           this.failedIds.add(wanted);
-          if (this.pendingId === wanted) this._releasePending();
+          this._releasePending();
         },
       );
       if (this.pendingTexture && this.configure) this.configure(this.pendingTexture, plateDef);
@@ -280,14 +287,18 @@ export class DeepSkyPlateResidency {
       ktx2.load(
         `${plateDef.url}.ktx2`,
         (texture) => {
-          if (this.disposed || this.pendingId !== wanted) { texture?.dispose?.(); return; }
+          if (!current()) {
+            // Three can coalesce requests for the same buffer into one texture.
+            if (texture !== this.pendingTexture && texture !== this.activeTexture) texture?.dispose?.();
+            return;
+          }
           this.pendingTexture = texture;
           if (this.configure) this.configure(texture, plateDef);
           this.pendingDecoded = true;
         },
         undefined,
         (error) => {
-          if (this.disposed || this.pendingId !== wanted) return;
+          if (!current()) return;
           dedupError('deep-sky-plate.ktx2', `[background] deep-sky KTX2 missed, raster fallback: ${wanted}`, error);
           useRaster();
         },

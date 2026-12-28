@@ -60,7 +60,14 @@ export class PaintedPlanets {
       if (ktx2Promise === null) {
         ktx2Promise = loader
           ? Promise.resolve(null)
-          : acquireSharedKtx2Loader(options.renderer || null).then((l) => { this._ktx2 = l; return l; });
+          : acquireSharedKtx2Loader(options.renderer || null).then((loader) => {
+            if (this.disposed) {
+              if (loader) releaseSharedKtx2Loader(loader);
+              return null;
+            }
+            this._ktx2 = loader;
+            return loader;
+          });
       }
       return ktx2Promise;
     };
