@@ -341,3 +341,19 @@ test('scraping a wall sheds a coiled eel too', () => {
   r.step(DT * 2);
   assert.ok(!r.alive());
 });
+
+test('a link killed in the middle of the Tendril frees the tail to hunt on its own', () => {
+  const r = newRoom('tendril', { at: [[120, 0], [140, 0], [160, 0]] });
+  const [head, mid, tail] = r.slots, { CHAN, CHANSER, TELEX, TELEZ, X, Z } = r.w.body;
+  CHAN[head] = -1; TELEX[head] = 120; TELEZ[head] = 200;
+  for (const [i, lead] of [[mid, head], [tail, mid]]) { CHAN[i] = lead + 1; CHANSER[i] = r.w.mark.SERIAL[lead]; }
+  r.step(0.5);
+  assert.ok(Math.hypot(X[tail] - X[mid], Z[tail] - Z[mid]) < 10, 'it trails its lead');
+  r.kill(L.C_CRASH, mid);
+  r.step(2 * DT);
+  assert.ok(r.alive(head) && r.alive(tail) && !r.alive(mid));
+  assert.equal(CHAN[tail], 0);
+  const was = r.dist(tail);
+  r.step(0.5);
+  assert.ok(r.dist(tail) < was - 15, `${was} to ${r.dist(tail)}`);
+});
