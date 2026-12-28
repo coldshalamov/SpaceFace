@@ -87,7 +87,9 @@ async function startServer() {
   const child = spawn(process.execPath, ['server.js', String(port)], {
     cwd: ROOT, stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true,
     detached: process.platform !== 'win32',
-    env: { ...process.env, SPACEFACE_PLAYER_STORE_DIR: '' },
+    // This viewer does not enter simulation. Building a worker alongside
+    // Chromium can exhaust the same Windows job before the first still.
+    env: { ...process.env, SPACEFACE_PLAYER_STORE_DIR: '', SPACEFACE_DEV_SIM_WORKER_BUNDLE: '0' },
   });
   const closed = new Promise((resolve) => child.once('close', resolve));
   let onData;
