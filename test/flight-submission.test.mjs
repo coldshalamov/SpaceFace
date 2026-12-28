@@ -732,6 +732,54 @@ test('illustrated paints reuse numeric pass data until a private hook or a new p
   assert.equal(probes, 5, 'a private intervening draw restores both complete bindings');
 });
 
+test('flight probes skip identical packed uploads, retaining live edits, private overrides and context restore', t => {
+  const { canvas, context } = createContext([
+    { name: 'sfNocturneProbeCenter[0]', type: 0x8b51, size: 4 },
+    { name: 'sfNocturneProbeParams[0]', type: 0x8b52, size: 4 },
+  ]);
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  t.after(() => renderer.dispose());
+  renderer.spacefaceProgramFactory = flightProgramFactory;
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+  camera.position.z = 5;
+  const centers = new Float32Array(12), params = new Float32Array(16);
+  const geometry = new THREE.PlaneGeometry();
+  for (let i = 0; i < 3; i++) {
+    const paint = new THREE.MeshStandardMaterial();
+    paint.onBeforeCompile = shader => {
+      shader.uniforms.sfNocturneProbeCenter = { value: centers };
+      shader.uniforms.sfNocturneProbeParams = { value: params };
+    };
+    const mesh = new THREE.Mesh(geometry, paint);
+    mesh.renderOrder = i;
+    scene.add(mesh);
+  }
+  const locations = [], gains = [];
+  context.uniform3fv = (_, data) => locations.push(data.at(-1));
+  context.uniform4fv = (_, data) => gains.push(data.at(-1));
+  renderer.render(scene, camera);
+  centers[11] = 5;
+  params[15] = -0;
+  renderer.render(scene, camera);
+  assert.deepEqual(locations, [0, 5]);
+  assert.deepEqual(gains, [0, -0]);
+  const privateSlot = renderer.properties.get(scene.children[1].material).uniforms.sfNocturneProbeCenter;
+  privateSlot.value = Array.from({ length: 4 }, () => new THREE.Vector3(0, 0, 9));
+  renderer.render(scene, camera);
+  assert.deepEqual(locations, [0, 5, 9, 5]);
+  privateSlot.value = centers.slice();
+  renderer.render(scene, camera);
+  assert.equal(locations.length, 4);
+  privateSlot.value = new Float32Array([1, 2, 3]);
+  renderer.render(scene, camera);
+  assert.deepEqual(locations, [0, 5, 9, 5, 3, 5]);
+  canvas.emit('webglcontextlost', { preventDefault() {} });
+  canvas.emit('webglcontextrestored');
+  renderer.render(scene, camera);
+  assert.deepEqual(locations, [0, 5, 9, 5, 3, 5, 5]);
+  assert.deepEqual(gains, [0, -0, -0]);
+});
+
 test('ships that share one paint each draw with their own lit edge, plates drawn as one included', () => {
   const { canvas, context } = createContext([
     { name: 'sfPlowRim', type: 0x1406, size: 1 },

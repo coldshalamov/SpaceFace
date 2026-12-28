@@ -53,6 +53,7 @@
  * Projection and quad pass
  *  - projectMesh shares the world-space sphere centre with the depth key.
  *  - sfMatrixUpload keeps one float32 upload cache per linked matrix uniform.
+ *    Flight programs compare packed Nocturne probe arrays per linked uniform.
  *  - sfStockDraw: adjacent opaque draws can reuse material state during settled
  *    flight. Private hooks and guarded draws break the run. VAOs, poses and
  *    illustrated rim and frost values stay per draw.
@@ -5670,9 +5671,9 @@ function flatten( array, nBlocks, blockSize ) {
 
 	const firstElem = array[ 0 ];
 
-	if ( firstElem <= 0 || firstElem > 0 ) return array;
-	// unoptimized: ! isNaN( firstElem )
-	// see http://jacksondunstan.com/articles/983
+	// SpaceFace: numeric comparisons coerce a Matrix4 or Vector3 to a
+	// string twice on every upload. Only structured inputs need flattening.
+	if ( typeof firstElem === 'number' || typeof firstElem?.toArray !== 'function' ) return array;
 
 	const n = nBlocks * blockSize;
 	let r = arrayCacheF32[ n ];
@@ -6276,6 +6277,42 @@ function setValueV4fArray( gl, v ) {
 	const data = flatten( v, this.size, 4 );
 
 	gl.uniform4fv( this.addr, data );
+
+}
+
+// SpaceFace: private hull hooks can require a full material refresh even
+// when the linked program already has the entire Nocturne field. Compare
+// the live packed values, including signed zero, never the array identity.
+function setFlightProbeArray( gl, value ) {
+
+	const vec3 = this.type === 0x8b51; // FLOAT_VEC3
+	const width = vec3 ? 3 : 4;
+	const n = this.size * width;
+	const v = flatten( value, this.size, width );
+	if ( v instanceof Float32Array && v.length === n ) {
+
+		const cache = this.cache;
+		if ( cache?.length === n ) {
+
+			let i = 0;
+			while ( i < n && Object.is( cache[ i ], v[ i ] ) ) i ++;
+			if ( i === n ) return;
+			cache.set( v );
+
+		} else {
+
+			this.cache = new Float32Array( v );
+
+		}
+
+	} else {
+
+		// A partial or plain-array override can modify any cached prefix.
+		this.cache = null;
+
+	}
+	if ( vec3 ) gl.uniform3fv( this.addr, v );
+	else gl.uniform4fv( this.addr, v );
 
 }
 
@@ -7954,6 +7991,16 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates, spacefaceD
 
 		}
 		cachedUniforms = new WebGLUniforms( gl, program );
+		if ( parameters.flightMaterialBlock ) {
+
+			for ( const u of cachedUniforms.seq ) {
+
+				if ( ( u.setValue === setValueV3fArray || u.setValue === setValueV4fArray ) &&
+					u.id.startsWith( 'sfNocturneProbe' ) ) u.setValue = setFlightProbeArray;
+
+			}
+
+		}
 		cachedAttributes = fetchAttributeLocations( gl, program );
 		self.sfAwaitingLink = false;
 
