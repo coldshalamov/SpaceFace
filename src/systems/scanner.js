@@ -2750,7 +2750,7 @@ export const scanner = {
     this._clearContactHail(reason);
     this._contactHailAvailability = null;
     this._contactHailAvailabilitySignature = '';
-    this._contactHailPrimePending = reason === 'load' || this._contactHailPrimePending === true;
+    this._contactHailPrimePending = reason === 'load' || (reason === 'lifecycle' && this._contactHailPrimePending === true);
     this._contactHailNextPollTick = 0;
     this._contactHailLastTargetId = undefined;
     if (this.bus && typeof this.bus.emit === 'function') {

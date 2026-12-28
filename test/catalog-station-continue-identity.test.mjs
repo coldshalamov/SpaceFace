@@ -63,6 +63,8 @@ test('a saved catalog station without the persistent flag does not gain it on re
   assert.equal(f.state.entities.get(carried.id), carried);
   assert.equal(carried.flags.persistent, undefined, 'saved row wins: no invented persistent flag');
   assert.equal(hasCatalogWitness(carried), true, 'retention binds to the witness stamp, not the flag');
+  assert.equal(f.sim.registry.get('world')._isProtectedFromResidency(carried, sectorId), true,
+    'residency demotion retains the witness carrier even without the flag');
   assert.equal(Reflect.ownKeys(carried).includes('_catalogWitnessGeneration'), true);
   assert.equal(Object.getOwnPropertyDescriptor(carried, '_catalogWitnessGeneration').enumerable, false);
 });

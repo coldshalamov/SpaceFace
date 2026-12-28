@@ -5024,9 +5024,9 @@ export const save = {
   },
 
   // A worldRecordId the serialize projection invented for the carrier copy is
-  // not live state: straight play never stamps it on the entity. Drop it after
-  // spawn/stamp so the restored body matches uninterrupted play; the record
-  // index already registered the binding at spawn append.
+  // not live state: straight play never stamps it on the entity. Re-align the
+  // live field (and its record-index registration) to the pre-projection value
+  // the marker carries, so the restored body matches uninterrupted play.
   _restoreProjectedWorldRecordId(entity, saved) {
     if (!saved || !('projectedWorldRecordId' in saved) || !entity?.data) return;
     const prior = saved.projectedWorldRecordId === true ? null : saved.projectedWorldRecordId;
