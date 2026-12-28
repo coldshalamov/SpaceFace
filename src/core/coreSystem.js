@@ -23,6 +23,7 @@ import {
   buildStepSpatialQuery, flushStepSpatialCounters, queryCollidableCenters, queryCraftAndPayloadCenters,
 } from './spatialQuery.js';
 import { initializePresentationAdmission } from './presentationAdmission.js';
+import { bindDressingPresentation } from '../world/dressingTable.js';
 import { markPlayerVisualRevision } from './playerVisualRevision.js';
 import { beginDirtyTick, markSnapshotPose, markDirty, isDirty, collectDirtyIds, ensureDirtyJournal, DIRTY } from './dirtyJournal.js';
 import { stampNearWorkBudget } from './activityScheduler.js';
@@ -524,6 +525,17 @@ export const core = {
       catch (_) { this._presentationJournalErrorCount++; }
     };
     this._publishPresentation = publishPresentation;
+    if (this.presentationJournal) {
+      this._presentationJournalUnsubscribes.push(bindDressingPresentation(state, (method, row) => {
+        const journal = this.presentationJournal;
+        // A restored actor can reclaim the numeric ID of dormant scenery.
+        // Retiring that scenery must never retire the actor. During a rebuild
+        // the journal itself handles removals from the in-progress snapshot.
+        if (method === 'recordDestroy' && !journal.needsRebuild?.()
+            && journal.getActiveGenerationFor?.(row) === 0) return;
+        publishPresentation(method, row);
+      }));
+    }
 
     const constructEntity = (spec, fence = null) => {
       const e = makeEntity(spec, state.transforms);

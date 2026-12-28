@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { core } from '../src/core/coreSystem.js';
+import { dropDressingRow, dropDressingSector, insertDressingRow } from '../src/world/dressingTable.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import {
@@ -239,6 +240,61 @@ test('a same-sector player relocation re-seeds presentation instead of vanishing
   }
 });
 
+test('an approaching pilot gets both corvette meshes as soon as their solid bodies appear', async t => {
+  const { createSimTestHost } = await import('../src/testing/simTestHost.js');
+  const { POINTER_FIND } = await import('../src/data/pointerFind.js');
+  const sim = await createSimTestHost({ seed: 73311, boot: { kind: 'adventure' } });
+  t.after(() => sim.dispose());
+  // The opening rebuild includes all existing scenery. Trigger the encounter
+  // after it has settled so a full resend cannot mask a missing life record.
+  for (let i = 0; i < 12; i++) await sim.send(4);
+  const { state } = sim;
+  const ship = state.entities.get(state.playerId);
+  const find = sim.registry.get('pointerBond');
+  Object.assign(ship.pos, POINTER_FIND.center, { x: POINTER_FIND.center.x - 500 });
+  find.update(1 / 60, state);
+  const reply = await sim.send(0);
+  assert.equal(reply.journalFullRebuild, false);
+  const parts = POINTER_FIND.hull.map(half => {
+    const info = reply.spawnInfos.find(row => row.data?.placeId === half.placeId
+      && row.x === half.pos.x && row.z === half.pos.z);
+    assert.ok(info?.dressingResident && info.fixedBody, half.placeId);
+    assert.ok(info.dressingSourceIdentity > 0);
+    const body = state.world.dressing.byId.get(info.entityId);
+    assert.equal(body.collides, true);
+    assert.equal(body.radius, half.radius);
+    return body;
+  });
+  const journal = sim.registry.get('core').presentationJournal;
+  const [bow, stern] = parts;
+  assert.ok(parts.every(row => journal.getActiveGenerationFor(row) > 0));
+  assert.equal(dropDressingRow(state, bow.id), true);
+  assert.equal(journal.getActiveGenerationFor(bow), 0);
+  assert.ok(journal.getActiveGenerationFor(stern) > 0);
+  assert.equal(dropDressingSector(state, POINTER_FIND.sectorId, row => row !== stern), 1);
+  assert.equal(journal.getActiveGenerationFor(stern), 0);
+  const retire = await sim.send(0);
+  assert.equal(retire.journalFullRebuild, false);
+  assert.equal(retire.journalEnd - reply.journalEnd, 2);
+});
+
+test('retiring a dormant dressing twin cannot retire the restored actor that owns its id', () => {
+  const state = createGameState(123);
+  const journal = createPresentationJournal(8);
+  core.init({ state, bus: createBus(), helpers: {}, presentationJournal: journal });
+  try {
+    const prop = insertDressingRow(state, { pos: { x: 100, z: 50 }, radius: 10 });
+    const actor = { id: prop.id, type: 'ship', pos: { x: 1, z: 1 }, alive: true };
+    journal.requestRebuild('restore');
+    assert.ok(journal.rebuildFrom([actor, prop], state.tick));
+    const before = journal.getActiveGenerationFor(actor);
+    assert.ok(before > 0);
+    assert.equal(dropDressingRow(state, prop.id), true);
+    assert.equal(journal.getActiveGenerationFor(actor), before);
+    assert.equal(journal.needsRebuild(), false);
+  } finally { core.destroy(); journal.close(); }
+});
+
 test('core detaches every journal producer before terminal close', () => {
   const state = createGameState(54321);
   const bus = createBus();
@@ -255,6 +311,7 @@ test('core detaches every journal producer before terminal close', () => {
   core.destroy();
   presentationJournal.close();
 
+  assert.doesNotThrow(() => insertDressingRow(state, { pos: ship.pos }));
   assert.doesNotThrow(() => bus.emit('ship:appearanceChanged', { id: ship.id }));
   assert.doesNotThrow(() => bus.emit('game:new', {}));
   assert.equal(presentationJournal.getDiagnostics().closed, true);

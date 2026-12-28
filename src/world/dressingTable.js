@@ -9,6 +9,17 @@ import { markAuxRowDirty, markAuxRowRemoved } from './auxRowJournal.js';
 export const DRESSING_TABLE_SCHEMA = 'spaceface.dressingTable.v1';
 
 const physicsDressing = new WeakMap();
+// The auxiliary channel carries poses, but a new mesh needs the same complete
+// identity that a sector rebuild sends. Bind once per simulation, outside the
+// saved world and its replaceable table. Pose-only changes stay on the aux path.
+const presentationByState = new WeakMap();
+
+export function bindDressingPresentation(state, publish) {
+  presentationByState.set(state, publish);
+  return () => {
+    if (presentationByState.get(state) === publish) presentationByState.delete(state);
+  };
+}
 
 export function isSolidDressingRow(row) {
   return !!row && row.alive !== false && row.collides === true && row.physicsBody !== false;
@@ -165,6 +176,7 @@ export function insertDressingRow(state, spec = {}) {
   table.version++;
   publishDressingPhysicsChange(physical, row);
   markAuxRowDirty(table, id);
+  presentationByState.get(state)?.('recordSpawn', row);
   return row;
 }
 
@@ -250,6 +262,7 @@ export function dropDressingRow(state, id) {
   physical.dirtyYawRows.delete(row);
   publishDressingPhysicsChange(physical, row);
   markAuxRowRemoved(table, id);
+  presentationByState.get(state)?.('recordDestroy', row);
   clearEntityRuntime(row);
   return true;
 }
@@ -272,6 +285,7 @@ export function dropDressingSector(state, sectorId, keep = null) {
     physical.dirtyYawRows.delete(row);
     publishDressingPhysicsChange(physical, row);
     markAuxRowRemoved(table, row.id);
+    presentationByState.get(state)?.('recordDestroy', row);
     clearEntityRuntime(row);
     dropped++;
   }
