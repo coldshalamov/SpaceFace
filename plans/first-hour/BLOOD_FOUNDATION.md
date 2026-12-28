@@ -15,6 +15,12 @@ For Blood, resume from `../SpaceFace-battle-race/plan/PROGRESS.md` and follow `P
 
 Reuse matching evidence. Run a historical baseline only to answer a concrete comparison or regression question. A full replay, a reviewer, CI and a browser boot are separate tools. There is no per-edit sequence that requires all four. Keep heavy runs serialized across the two teams.
 
+**At a checkpoint**, give the other team the input SHA, covered paths, command, first failed assertion or result, and the one decision still open. Reuse that result while the tested inputs, build and conditions match. Reviewers should inspect what crossed the boundary and challenge one failure mode. Repeat an expensive check only when its inputs changed, evidence is inconclusive or independence is part of acceptance.
+
+- For a Blood calculation, use the real built module and a small reference. For a worker or rendering change, check that the page actually consumes the changed data. A small page check can catch a missing warning before a whole fight.
+- For Adventure, save a minimal failing fixture. Run the 900-tick comparison at a meaningful join or to chase a failure that cannot be reproduced cheaply. A shortened private trace without event floors or the original driver proves only what it exercised.
+- For the combined build, the Blood plan's `lock-all.sh` accepts a label and optional replay IDs. It uses the current manifest by default. Set `TREE` to the intended checkout. Run only affected IDs while diagnosing, then the complete set for final acceptance. Check the exit code and the log for missing or failed cases. Keep evidence from different builds separate.
+
 ## Two owners, one rehearsal
 
 | Owner | Work from | Deliver |
