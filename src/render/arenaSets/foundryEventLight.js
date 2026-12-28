@@ -157,6 +157,15 @@ export function createFoundryEventLight(renderer) {
   const frameSplats = [];
   const point = new THREE.Vector3();
   let lit = false;
+  // Active sources can still be alive behind steel or outside the camera.
+  // Clear the target once when the last drawable pool disappears.
+  function present(count) {
+    const active = Math.min(frameSplats.length, FOUNDRY_EVENT_CAP);
+    const uploaded = count > 0 || lit;
+    if (uploaded) draw(count);
+    lit = count > 0;
+    return { active, uploaded, centerX, centerZ };
+  }
   let occupancy = null;
   // Furnace mouths and the hearth: hall-space sources that never age out. Their strength follows one live gain.
   let sustained = [];
@@ -285,16 +294,10 @@ export function createFoundryEventLight(renderer) {
       glow.intensity = glow.base * glow.level;
       frameSplats.push(glow);
     }
+    if (frameSplats.length === 0) return present(0);
     if (frameSplats.length > FOUNDRY_EVENT_CAP) {
+      // Rank the live sources, but spend a slot only after visibility checks.
       frameSplats.sort((a, b) => b.intensity * (1 - b.age / b.ttl) - a.intensity * (1 - a.age / a.ttl));
-      frameSplats.length = FOUNDRY_EVENT_CAP;
-    }
-
-    if (frameSplats.length === 0) {
-      if (!lit) return { active: 0, uploaded: false, centerX, centerZ };
-      draw(0);
-      lit = false;
-      return { active: 0, uploaded: true, centerX, centerZ };
     }
 
     const cameraAt = camera?.position
@@ -312,12 +315,12 @@ export function createFoundryEventLight(renderer) {
 
     let count = 0;
     for (const splat of frameSplats) {
-      const strength = splat.intensity * Math.max(0, 1 - splat.age / splat.ttl);
-      if (strength <= 0 || occupancy?.solidAt(splat.x, splat.z)) continue;
       const radius = splat.radius;
       if (splat.x + radius <= minX || splat.z + radius <= minZ
           || splat.x - radius >= minX + FOUNDRY_EVENT_SPAN_X
           || splat.z - radius >= minZ + FOUNDRY_EVENT_SPAN_Z) continue;
+      const strength = splat.intensity * Math.max(0, 1 - splat.age / splat.ttl);
+      if (strength <= 0 || occupancy?.solidAt(splat.x, splat.z)) continue;
       const base = count++ * 8;
       splats[base] = splat.x;
       splats[base + 1] = splat.z;
@@ -325,10 +328,9 @@ export function createFoundryEventLight(renderer) {
       splats[base + 4] = splat.r * strength;
       splats[base + 5] = splat.g * strength;
       splats[base + 6] = splat.b * strength;
+      if (count === FOUNDRY_EVENT_CAP) break;
     }
-    draw(count);
-    lit = true;
-    return { active: frameSplats.length, uploaded: true, centerX, centerZ };
+    return present(count);
   }
 
   return {
@@ -336,7 +338,7 @@ export function createFoundryEventLight(renderer) {
     rect,
     update,
     // Link this pass alongside the hall before its first visible frame.
-    warm() { draw(0); },
+    warm() { draw(0); lit = false; },
     setOccupancy(next) {
       occupancy = next;
       uniforms.solids.value = next?.texture ?? null;
@@ -373,7 +375,7 @@ export function createFoundryEventLight(renderer) {
     setMachineWarning(index, level) { if (warnings[index]) warnings[index].level = clampNumber(level, 0, 1); },
     /** The live flare: the set feeds its dial (flicker and hearth swell) here once per frame. */
     setSustainedGain(gain) { sustainedGain = Math.max(0, gain); },
-    get activeCount() { return lit ? frameSplats.length : 0; },
+    get activeCount() { return Math.min(frameSplats.length, FOUNDRY_EVENT_CAP); },
     dispose() { target.dispose(); quad.geometry.dispose(); quad.material.dispose(); },
   };
 }

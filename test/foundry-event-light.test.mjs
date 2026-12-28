@@ -79,6 +79,27 @@ test('Foundry event splats cap at the weakest-evicted bound', () => {
   field.dispose();
 });
 
+test('buried and distant flashes leave room for visible pools and clear the deck only once', t => {
+  const field = createFoundryEventLight();
+  const grid = createFoundryOccupancy({ minX: -200, minZ: -200, maxX: 200, maxZ: 200, width: 80, height: 80 });
+  t.after(() => { field.dispose(); grid.dispose(); });
+  grid.setStatic([[112, 0, 10, 10]]);
+  grid.flush();
+  field.setOccupancy(grid);
+  field.warm();
+  const hidden = Array.from({ length: FOUNDRY_EVENT_CAP }, (_, i) =>
+    sourceFor(foundryGroundEventSpec('explosion', 'capital'), i % 2 ? 112 : 900));
+  const muzzle = sourceFor(foundryGroundEventSpec('muzzle'));
+  const frame = (sources, x = 0) => field.update(0, registry(sources), { position: { x, z: 0 } }, null);
+  frame([...hidden, muzzle]);
+  assert.ok(centrePixel(field)[0] > 0.34, 'the weaker muzzle flash still lights the deck');
+  assert.equal(frame(hidden).uploaded, true, 'erase the last visible flash');
+  assert.deepEqual(centrePixel(field), [0, 0, 0]);
+  assert.equal(frame(hidden).uploaded, false, 'the empty target is already clear');
+  assert.equal(frame(hidden, 904).uploaded, true, 'a pan picks up the still-live explosions');
+  assert.ok(field.sample(904, 0)[0] > 1);
+});
+
 test('a kill flashes the deck once, not again every ttl while its light slot decays', () => {
   const field = createFoundryEventLight();
   const spec = foundryGroundEventSpec('explosion', null, { distance: 100 });
@@ -126,9 +147,11 @@ test('a pool stops at a wall: texels behind a solid row stay dark, texels in fro
   everywhere.setStatic([[0, 0, 400, 400, 0]]);
   everywhere.flush();
   inside.setOccupancy(everywhere);
+  inside.warm();
   const result = inside.update(0, registry([sourceFor(spec)]), { position: { x: 0, z: 0 } }, null);
   assert.equal(inside.sample(0, 0)[0], 0, 'a source inside a solid is dropped entirely');
   assert.equal(result.active, 1);
+  assert.equal(result.uploaded, false, 'a buried source does not repaint the cleared field');
   inside.dispose();
 });
 

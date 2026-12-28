@@ -5,6 +5,7 @@ import { buildFoundryLevelRows, foundryOccupancyBoxes } from '../src/render/aren
 import { createFoundryBreaches } from '../src/render/arenaSets/foundryBreach.js';
 import { createFoundryOccupancy } from '../src/render/arenaSets/foundryOccupancy.js';
 import { foundryBreachId } from '../src/data/foundryHall.js';
+import { foundryPlateShape } from '../src/data/foundryPlate.js';
 import { floorBodyHalfExtents } from '../src/core/physics/bodyRecord.js';
 
 // The machinery batch deliberately omits -Y on its static boxes. Test against
@@ -62,6 +63,37 @@ test('a breach releases its contact shadow and opens event light without erasing
   assert.deepEqual(grid.texture.image.data, initial);
   grid.dispose();
   late.dispose();
+});
+
+test('breaking overlapping steel under a tilted bank keeps the plate edge and its contact shadow', t => {
+  const grid = createFoundryOccupancy({ minX: -100, minZ: -100, maxX: 100, maxZ: 100, width: 40, height: 40 });
+  t.after(() => grid.dispose());
+  const { halfWidth: hx, halfDepth: hz } = foundryPlateShape();
+  const bank = { x: 0, z: 0, hx, hz, yaw: .4 };
+  const left = { local: { x: 31, z: 7 }, halfX: .8, halfZ: 1 };
+  const right = { local: { x: 34, z: 7 }, halfX: .8, halfZ: 1 };
+  // The plate cuts the corner of this five-unit cell. Its centre is outside.
+  const x = 30.25, z = 5.25;
+  assert.ok(x * Math.sin(bank.yaw) + z * Math.cos(bank.yaw) < hz);
+  grid.setStatic([]);
+  grid.setBanks([bank]);
+  grid.panelChanged(left, true);
+  grid.panelChanged(right, true);
+  grid.flush();
+  const original = grid.texture.image.data.slice();
+  const version = grid.texture.version;
+  for (const piece of [left, right]) {
+    grid.panelChanged(piece, false);
+    grid.flush();
+    assert.ok(grid.solidAt(x, z), 'an impact inside the bank must still be blocked');
+    assert.equal(grid.texture.version, version, 'the occupied footprint did not change');
+  }
+  grid.setBanks([{ ...bank, x: -55 }]);
+  grid.flush();
+  assert.ok(!grid.solidAt(x, z), 'the opening appears when the bank moves away');
+  grid.setBanks([bank]);
+  grid.flush();
+  assert.deepEqual(grid.texture.image.data, original, 'returning steel restores both mask channels');
 });
 
 test('both sheared halves close, fit their floor boxes, keep their fittings and return to the hall', () => {

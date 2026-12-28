@@ -31,11 +31,13 @@ export function createFoundryOccupancy({ minX, minZ, maxX, maxZ, width, height }
     const reach = Math.abs(cos * hx) + Math.abs(sin * hz);
     const reachZ = Math.abs(sin * hx) + Math.abs(cos * hz);
     const x0 = Math.max(0, Math.floor((cx - reach - minX) / cellX));
-    const x1 = Math.min(width - 1, Math.ceil((cx + reach - minX) / cellX));
+    const x1 = Math.min(width - 1, Math.floor((cx + reach - minX) / cellX));
     const z0 = Math.max(0, Math.floor((cz - reachZ - minZ) / cellZ));
-    const z1 = Math.min(height - 1, Math.ceil((cz + reachZ - minZ) / cellZ));
-    const padX = cellX * 0.5;
-    const padZ = cellZ * 0.5;
+    const z1 = Math.min(height - 1, Math.floor((cz + reachZ - minZ) / cellZ));
+    // The loop bounds test the hall axes. Project each cell's half extents
+    // onto the plate axes too, so a diagonal face clips the correct corners.
+    const limitX = hx + (Math.abs(cos) * cellX + Math.abs(sin) * cellZ) * 0.5;
+    const limitZ = hz + (Math.abs(sin) * cellX + Math.abs(cos) * cellZ) * 0.5;
     for (let j = z0; j <= z1; j++) {
       const pz = minZ + (j + 0.5) * cellZ - cz;
       for (let i = x0; i <= x1; i++) {
@@ -43,7 +45,7 @@ export function createFoundryOccupancy({ minX, minZ, maxX, maxZ, width, height }
         const lx = px * cos - pz * sin;
         const lz = px * sin + pz * cos;
         const p = j * width + i;
-        if ((panelDelta ? target[p] !== 255 : !target[p]) && Math.abs(lx) <= hx + padX && Math.abs(lz) <= hz + padZ) {
+        if ((panelDelta ? target[p] !== 255 : !target[p]) && Math.abs(lx) <= limitX && Math.abs(lz) <= limitZ) {
           target[p] = panelDelta ? target[p] + panelDelta : 255;
           if (added) added.push(p);
         }
