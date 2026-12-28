@@ -164,11 +164,11 @@ function makeRig({ startAlong = 512, director = null } = {}) {
   }
 
   function pressLatch() {
-    // Drive the REAL binding path (NumLock is the authored default) rather than poking internals,
-    // so this exercises the same edge detection a player's keypress produces.
-    input._keys.NumLock = true;
+    // Travel Burn ships on the Q wheel. Submit the release through the same input
+    // path as the wheel so the flight tick must consume a real sampled edge.
+    input.ingestLaneDomEvent({ type: 'wheelVerb', action: 'travelBurn', phase: 'tap' });
     input.update(DT, state);
-    input._keys.NumLock = false;
+    assert.equal(state.input.actions.travelBurn, true, 'Travel Burn wheel tap did not reach flight');
   }
 
   const speed = () => Math.hypot(player.vel.x, player.vel.z);
@@ -229,11 +229,14 @@ section('the travel drive engages through the real latch and the lane lifts its 
   const base = resolveTravelCeiling(rig.profile);
 
   rig.pressLatch();
+  assert.equal(rig.state.input.travelDrive.state, 'spooling', 'wheel tap did not start the spool');
   for (let i = 0; i < 200; i++) rig.tick();            // spool (1.6 s) then engage
   assert.equal(rig.state.input.travelDrive.state, 'engaged', 'latch did not reach Engaged');
 
   const t = rig.tick();
   assert.ok(t.travelCeiling > base * 2, `lane ceiling not applied (${t.travelCeiling} vs base ${base})`);
+  assert.ok(t.travelCap > base && t.travelCap <= t.travelCeiling,
+    `travel cap ${t.travelCap} should climb past ${base} within the lane ceiling ${t.travelCeiling}`);
   assert.equal(rig.state.travelLanes.boosted, true, 'lane readout says not boosted');
   assert.equal(rig.state.travelLanes.segmentState, 'intact');
 });
@@ -329,7 +332,7 @@ section('the slowdown is confiscation-free: velocity decays, it is not slammed',
       break;
     }
   }
-  if (!(entrySpeed > 0)) entrySpeed = rig.speed();
+  assert.equal(rig.state.travelLanes?.disrupted, true, 'did not reach the dead segment on approach');
   assert.ok(entrySpeed > 300, `should be travelling fast on entry, got ${entrySpeed.toFixed(1)}`);
 
   // Now park inside the dead segment and watch the decay.
