@@ -1042,7 +1042,7 @@
         "src/runtime/laneSimulationService.js": 1,
         "src/runtime/liveFlightStep.js": 1,
         "src/runtime/referenceInputTape.js": 2,
-        "src/save/saveSystem.js": 6689,
+        "src/save/saveSystem.js": 5,
         "src/save/saveWorker.js": 3,
         "src/save/store/racingProfile.js": 1,
         "src/sim/runtime/simRealm.js": 3,
