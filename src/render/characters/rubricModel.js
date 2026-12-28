@@ -411,7 +411,9 @@ function buildMark(e) {
       const c = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.12, 3).rotateX(Math.PI / 2).rotateY(Math.PI / 2), green);
       c.name = 'filed_chevron'; c.position.set(-0.46 + i * 0.16, 0.035, filedZ); layer.add(c);
     }
-    box(0.4, 0.07, dark, 0.3, filedZ - 0.09, 'filed_text_bar'); box(0.5, 0.07, dark, 0.26, filedZ + 0.08, 'filed_text_bar');
+    // Seat the ink on the chalk face (0.025), below the strike backing (0.045).
+    box(0.4, 0.07, dark, 0.3, filedZ - 0.09, 'filed_text_bar', 0.03, 0.01);
+    box(0.5, 0.07, dark, 0.26, filedZ + 0.08, 'filed_text_bar', 0.03, 0.01);
   }
   // The truth plate: dark, hot-edged, with text lines that extend as it is written.
   box(PLATE_W + 0.1, plateD + 0.1, halo, 0, plateZ, 'truth_plate_halo', -0.01, 0.02);

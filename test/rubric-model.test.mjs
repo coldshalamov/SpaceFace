@@ -181,6 +181,25 @@ test('marks: cause is a shape — one line, two lines, a broken line — and the
   for (const r of [single, dbl, broken, filed]) disposeRubricVisual(r);
 });
 
+test('both filing strokes are visible on the chalk before the strike is painted', () => {
+  const root = buildRubricVisual(markEntity({ filed: true, progress: 0 }));
+  root.updateMatrixWorld(true);
+  const strokes = [];
+  root.traverseVisible(o => { if (o.name === 'filed_text_bar') strokes.push(o); });
+  assert.equal(strokes.length, 2);
+  const tag = part(root, 'filed_tag');
+  const faceY = new THREE.Box3().setFromObject(tag).max.y;
+  for (const stroke of strokes) {
+    const bounds = new THREE.Box3().setFromObject(stroke);
+    assert.ok(Math.abs(bounds.min.y - faceY) < 1e-6);
+    const eye = bounds.getCenter(new THREE.Vector3());
+    eye.y += 10;
+    const ray = new THREE.Raycaster(eye, new THREE.Vector3(0, -1, 0));
+    assert.equal(ray.intersectObjects([tag, stroke])[0].object.id, stroke.id);
+  }
+  disposeRubricVisual(root);
+});
+
 test('marks draw in as the paint goes on and show a smear ghost only while the hull moves', () => {
   const e = markEntity({ style: 1, filed: true, progress: 0 }); const root = buildRubricVisual(e); const d = e.data.rubricMark;
   const visible = () => { let n = 0; root.traverse(o => { if (o.isMesh && o.visible && o.material?.isMeshBasicMaterial && o.material.color.getHex() === 0xff3b24 && o.geometry.parameters?.height === 0.03) n++; }); return n; };
