@@ -5,6 +5,7 @@ import { COMBAT_LAB_ARENAS } from '../src/data/combatLabSetups.js';
 import {
   SWARM_ROSTER, SWARM_BOSS_ROTATION, SWARM_WAVE_MAX, bossPackagesFor, swarmBossFor, swarmEligibleEnemyIds,
 } from '../src/data/swarmMode.js';
+import { swarmPadBody } from '../src/data/swarmFloor.js';
 import { swarmCastIdsFor } from '../src/data/swarmCourseCast.js';
 import {
   swarmContentManifest, adventureOpeningManifest, swarmRunEnemyIds, noteUnmanifestedFamily, manifestFamily,
@@ -51,6 +52,58 @@ test('combat payload drops match their warm bodies and each Brood silhouette sta
     const unknown = { type: 'payload', data: { kind: 'payload', payloadType, broodRemain: { kind: 'unknown' } } };
     assert.throws(() => noteUnmanifestedFamily(bodyAdmissionFamilyKey(unknown), unknown), /strict/);
   }
+});
+
+test('cooked Swarm pickups reuse the matching combat specimens outside the reward drop list', () => {
+  const factory = createVisualFactory();
+  const specs = combatSpawnableExemplarSpecs().filter(spec => spec.type === 'pickup');
+  for (const [kind, warmKind, flags] of [
+    ['swarm_repair', 'repair_canister', { swarmRepair: true }],
+    ['swarm_supply_pod', 'commodity', { swarmSupplyPod: true }],
+    ['credit_chip', 'credit_chip', {}],
+  ]) {
+    const warm = specs.find(spec => spec.data.kind === warmKind);
+    const live = { ...warm, id: kind, data: { kind, amount: 1, ...flags } };
+    const key = bodyAdmissionFamilyKey(live);
+    assert.equal(noteUnmanifestedFamily(key, live), false);
+    assert.equal(key, bodyAdmissionFamilyKey(warm));
+    const body = factory.build(live);
+    const specimen = factory.build(warm);
+    assert.equal(body.userData.pickupShape, specimen.userData.pickupShape);
+    const geometry = root => {
+      const ids = [];
+      root.traverse(child => { if (child.geometry) ids.push(child.geometry.id); });
+      return ids;
+    };
+    const ids = geometry(body);
+    assert.ok(ids.length > 0);
+    assert.deepEqual(ids, geometry(specimen));
+    assert.ok(!manifestFamily(manifest, 'pickup').some(row => row.id === kind));
+  }
+  const unknown = { type: 'pickup', data: { kind: 'unknown_supply' } };
+  assert.throws(() => noteUnmanifestedFamily(bodyAdmissionFamilyKey(unknown), unknown), /strict/);
+});
+
+test('floor guns, the forge, taps and the shared crate shell admit only matching bodies', () => {
+  const gun = combatSpawnableExemplarSpecs().find(spec => spec.data.swarmFloorPad);
+  const keys = new Map();
+  for (const kind of ['wall_gun', 'crate', 'repair', 'tap', 'forge']) {
+    const { file, slot } = swarmPadBody(kind);
+    const pad = { type: 'pickup', data: {
+      kind: 'swarm_floor_pad', packagedPropFile: file, packagedPropSlot: slot,
+      swarmFloorPad: { kind, defId: 'wpn_autocannon_s' },
+    } };
+    const key = bodyAdmissionFamilyKey(pad);
+    assert.equal(noteUnmanifestedFamily(key, pad), false);
+    assert.equal(packagedPropSpec(pad)?.file, kind === 'wall_gun' ? undefined : file);
+    keys.set(kind, key);
+    pad.data.packagedPropFile = 'unknown.glb';
+    assert.notEqual(bodyAdmissionFamilyKey(pad), key);
+    assert.throws(() => noteUnmanifestedFamily(bodyAdmissionFamilyKey(pad), pad), /strict/);
+  }
+  assert.equal(keys.get('wall_gun'), bodyAdmissionFamilyKey(gun));
+  assert.equal(keys.get('crate'), keys.get('repair'));
+  assert.equal(new Set(keys.values()).size, 4);
 });
 
 test('Swarm memorials and Adventure survivors share one warmed lifeboat model', () => {

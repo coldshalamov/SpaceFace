@@ -7,7 +7,7 @@ import { writePlaceInventories } from './lib/cookedPlaces.mjs';
 import { measurePackage } from './engine/asset-cost.mjs';
 import { assetIndexEntries, lookupAsset } from '../src/render/assetIndex.js';
 import {
-  LEVEL_TITLE_SHELL, MANIFEST_TIERS, PRESET_NEED_SETS,
+  LEVEL_TITLE_SHELL, MANIFEST_TIERS, PRESET_NEED_SETS, SWARM_EXTRA_PICKUP_KINDS,
   levelManifest, levelStackFor, makeRow, manifestLevelIds, manifestTierRows,
   shipDefFiles, swarmArenaLevelId, swarmPackLevelId, WRECK_FAMILY_CLASSES,
 } from '../src/render/contentManifest.js';
@@ -123,7 +123,8 @@ export const levelFileName = (levelId) => `archetypes.${String(levelId).replace(
 const json = value => JSON.stringify(value) + '\n';
 const unique = values => [...new Set(values)].sort();
 const sorted = obj => Object.fromEntries(Object.keys(obj).sort().map(key => [key, obj[key]]));
-const pickupKinds = [SWARM_REPAIR_KIND, SWARM_EVENT_POD_KIND, SWARM_FLOOR_PAD_KIND, CREDIT_CHIP_KIND];
+// Check the renderer's shared list against the kinds the spawners actually emit.
+const requiredPickupKinds = [SWARM_REPAIR_KIND, SWARM_EVENT_POD_KIND, SWARM_FLOOR_PAD_KIND, CREDIT_CHIP_KIND];
 
 const hullOf = body => body.split('/').pop().replace(/\.glb$/, '');
 
@@ -140,7 +141,7 @@ function swarmExtras(arenaId) {
   for (const id of fittings) add('refit', id);
   for (const weapon of WEAPONS) if (fittings.has(weapon.id)) add('weapon-projectile', weapon.id);
   for (const id of Object.keys(SWARM_FORTIFY_DEVICES)) add('fortify', id);
-  for (const id of pickupKinds) add('pickup', id);
+  for (const id of SWARM_EXTRA_PICKUP_KINDS) add('pickup', id);
   for (const file of unique([...WRECK_PACKAGED_FILES, ...Object.values(WRECK_PART_FILES)])) {
     add('breakage', file.split('/').pop().replace(/\.glb$/, ''), [file]);
   }
@@ -262,7 +263,7 @@ export function assertSwarmClosure(place, maxWave = SWARM_DEEP_WAVE_MAX) {
   for (const family of FRAGMENT_FAMILY_LIST) need('breakage|' + family);
   for (const device of Object.keys(SWARM_FORTIFY_DEVICES)) need('fortify|' + device);
   for (const drop of SWARM_DROP_DEFS) need('pickup|' + drop.id);
-  for (const kind of pickupKinds) need('pickup|' + kind);
+  for (const kind of requiredPickupKinds) need('pickup|' + kind);
   for (const ship of SHIPS) need('player-hull|' + ship.id);
   for (const family of [...SWARM_BROOD_FAMILIES, ...SWARM_BROOD_LATE_FAMILIES, ...SWARM_MACHINE_FAMILIES]) {
     if ((family.fromWave || 1) <= maxWave) need('brood-body|' + family.id);

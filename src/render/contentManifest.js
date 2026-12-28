@@ -11,6 +11,8 @@
 
 import { ENEMY_BY_ID, ENEMY_TYPES } from '../data/enemies.js';
 import { SECTORS, SECTOR_BY_ID } from '../data/sectors.js';
+import { CREDIT_CHIP_KIND } from '../data/killRewards.js';
+import { SWARM_FLOOR_PAD_KIND, swarmPadBody } from '../data/swarmFloor.js';
 import { SWARM_DROP_DEFS } from '../data/swarmDrops.js';
 import { SWARM_ARENA_LADDER } from '../data/swarmArenaLadder.js';
 import { arenaBossIdentityFor } from '../data/arenaBossIdentities.js';
@@ -304,6 +306,12 @@ registerManifestSource('title.prefetch', () => ['ship_hornet', 'ship_kestrel'].m
 registerManifestSource('swarm.hulls', (ctx) => [
   ...enemyRows(swarmRunEnemyIds(ctx.maxWave), 'mode', LEVEL_MODE_SWARM),
   ...wreckClassRows('mode', LEVEL_MODE_SWARM),
+]);
+
+// The release cook adds these bodies to each Swarm place, outside the legacy
+// reward drop list. Its independent coverage check reads the actual spawn constants.
+export const SWARM_EXTRA_PICKUP_KINDS = Object.freeze([
+  'swarm_repair', 'swarm_supply_pod', SWARM_FLOOR_PAD_KIND, CREDIT_CHIP_KIND,
 ]);
 
 registerManifestSource('swarm.drops', () => SWARM_DROP_DEFS.map(
@@ -725,6 +733,14 @@ const BODY_ID_FIELDS = ['lootTableId', 'enemyId', 'defId', 'dropId', 'kind', 'ty
 export function manifestCoversBody(entity) {
   const data = entity && entity.data;
   if (!data) return true;
+  // The cooked Swarm cast also names supplies, chips and floor shops. The
+  // legacy pickup list only contains reward drops (see swarmExtras in the cook).
+  if (entity.type === 'pickup' && SWARM_EXTRA_PICKUP_KINDS.includes(data.kind)) {
+    if (data.kind !== SWARM_FLOOR_PAD_KIND) return true;
+    const body = swarmPadBody(data.swarmFloorPad?.kind);
+    return !!body && body.file === data.packagedPropFile
+      && (data.packagedPropSlot ?? body.slot) === body.slot;
+  }
   const payload = entity.type === 'payload' && (combatPayloadVisualId(data) || cargoPayloadVisualId(data)
     || (data.kind === 'payload' && isSurvivorPodEntity(entity) && data.payloadType));
   if (payload) {

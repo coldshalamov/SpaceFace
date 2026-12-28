@@ -9,6 +9,7 @@
 // field) and by the first live body of a family that finishes admission. When a family becomes
 // known, every sibling still waiting on its own admission is released at once.
 
+import { isPowerChargeEntity } from '../core/pickupKind.js';
 import { volatileClassOf } from '../data/commodityVolatileClasses.js';
 
 const FAMILY_FIELDS = ['defId', 'silhouette', 'lootTableId', 'enemyId', 'kind', 'payloadType', 'typeId'];
@@ -66,14 +67,33 @@ export function combatPayloadVisualId(data) {
   return null;
 }
 
+// Swarm supply uses the same repair cell and plain gem as the spawnable warm.
+// Floor shops instead fit a gun or replace the gem with a packaged fixture.
+function pickupVisualKind(entity, data) {
+  if (data.kind === 'swarm_floor_pad') {
+    const pad = data.swarmFloorPad;
+    return pad?.kind === 'wall_gun'
+      ? `swarm_floor_pad:${data.packagedPropFile}:${pad.defId}`
+      : `swarm_floor_pad:${data.packagedPropSlot}:${data.packagedPropFile}`;
+  }
+  if (data.kind !== 'swarm_repair' && data.kind !== 'swarm_supply_pod') return data.kind;
+  if (data.volatileClass || data.volatileLamp || data.packagedPropFile || data.assetRef
+      || isPowerChargeEntity(entity)) return data.kind;
+  if (data.kind === 'swarm_repair') return 'repair_canister';
+  if (data.commodityId || data.swarmRepair || data.repairCanister || data.freightCustodyPod
+      || data.swarmDrop) return data.kind;
+  return 'commodity';
+}
+
 export function bodyAdmissionFamilyKey(entity) {
   if (!entity || typeof entity.type !== 'string') return null;
   const data = entity.data || {};
   const payload = entity.type === 'payload' && (combatPayloadVisualId(data) || cargoPayloadVisualId(data));
+  const kind = payload ? null : entity.type === 'pickup' ? pickupVisualKind(entity, data) : data.kind;
   let key = entity.type;
   let identified = false;
   for (const field of FAMILY_FIELDS) {
-    const value = payload && field === 'kind' ? null
+    const value = field === 'kind' ? kind
       : payload && field === 'payloadType' ? payload : data[field];
     if (value === undefined || value === null || value === '') { key += '|'; continue; }
     identified = true;
