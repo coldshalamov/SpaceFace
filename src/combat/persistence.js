@@ -211,12 +211,12 @@ export function restoreCinderTowAttachment(state, payload, aftermath, entityIdRe
   return target;
 }
 
-export function serializeCombatState(state, savedCarriers) {
+export function serializeCombatState(state, savedCarriers, savedBodies) {
   const releaseLookup = enterRestoreLookup(state);
   try {
   const combat = state && state.combat;
   const refs = buildEntityRefs(state, savedCarriers);
-  const attachments = serializeAttachments(combat, buildAttachmentRefs(state, refs), state);
+  const attachments = serializeAttachments(combat, buildAttachmentRefs(state, refs), state, savedBodies);
   const pending = pendingCeresAttachments.get(combat);
   for (const [id, entry] of pending || []) {
     // An immediate re-save must not resurrect custody invalidated without a spawn event.
@@ -709,7 +709,21 @@ function serializeCombatants(combat, refs) {
   return out;
 }
 
-function serializeAttachments(combat, refs, state) {
+// Owned cargo can travel as a transient body without a persistent flag. Only bind
+// the pilot's line if this exact occupant made it through the save's entity budget.
+function savedCargoTargetRef(state, line, savedBodies) {
+  if (!savedBodies || line.ownerId !== state.playerId
+      || !['tether_standard', 'attachment_massline'].includes(line.defId)) return null;
+  const target = state.entities?.get(line.targetId);
+  if (target?.type !== 'payload' || !target.alive || typeof target.data?.ownerId !== 'string'
+      || !Number.isSafeInteger(line.targetGeneration) || line.targetGeneration !== target.occupantGeneration
+      || line.ownerGeneration !== state.entities.get(line.ownerId)?.occupantGeneration) return null;
+  return savedBodies.some(row => row.id === target.id && row.type === 'payload'
+    && row.occupantGeneration === line.targetGeneration && row.data?.ownerId === target.data.ownerId)
+    ? { kind: 'persistent', saveId: String(target.id) } : null;
+}
+
+function serializeAttachments(combat, refs, state, savedBodies) {
   const byId = {};
   const attachments = combat && combat.attachments && combat.attachments.byId &&
     typeof combat.attachments.byId === 'object' ? combat.attachments.byId : {};
@@ -717,7 +731,8 @@ function serializeAttachments(combat, refs, state) {
     const attachment = attachments[id];
     if (!attachment || attachment.state !== 'active' || attachment.defId === 'attachment_brood_grip') continue;
     const ownerRef = refs.get(entityKey(attachment.ownerId));
-    const targetRef = refs.get(entityKey(attachment.targetId)) || cinderHeldTargetRef(state, attachment);
+    const targetRef = refs.get(entityKey(attachment.targetId)) || savedCargoTargetRef(state, attachment, savedBodies)
+      || cinderHeldTargetRef(state, attachment);
     const controllerRef = attachment.controllerId == null
       ? null
       : refs.get(entityKey(attachment.controllerId));

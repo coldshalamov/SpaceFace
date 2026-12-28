@@ -290,9 +290,13 @@ export function registerBaseSaveSections({ clonePlain }) {
     return pending;
   },
     (save, value, s) => save._callDeserialize('drill', value, { entityIdRemap: s.entityIdRemap }));
-  def('entities', null, (save, state, links) => save._serializeEntities(links),
+  def('entities', null, (save, state, links) => {
+    const entities = save._serializeEntities(links);
+    if (links) links.savedBodies = entities.persistent;
+    return entities;
+  },
     (save, value, s) => save._restoreEntitySteps(value, s));
-  def('combat', null, (save, state, links) => serializeCombatState(state, links?.carriers),
+  def('combat', null, (save, state, links) => serializeCombatState(state, links?.carriers, links?.savedBodies),
     (save, value, s) => save._restoreCombatSteps(value, s.entityIdRemap, s.data.npcJobs));
   // FND-LIFE-64: pirate toll/yield outcomes. Captured beside combat; restored after
   // entities+combat through the session remap (saveSystem calls) so a paid deal,

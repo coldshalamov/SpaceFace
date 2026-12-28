@@ -2812,7 +2812,7 @@ export const environmentalMachinery = {
     }
   },
 
-  _retireSwitchyardBodies() {
+  _retireSwitchyardBodies(why) {
     const cars = this._switchyardCars;
     const crew = this._switchyardCrew;
     const tugs = this._switchyardTugs;
@@ -2826,7 +2826,10 @@ export const environmentalMachinery = {
       if (!tracked) return;
       for (const entity of tracked.values()) {
         if (!entity) continue;
-        if (typeof remove === 'function') remove(entity.id, { immediate: true });
+        // Restore reclaims saved ids and generations before queued destruction
+        // receipts drain. The old car's retirement must not cut the resumed line.
+        if (typeof remove === 'function') remove(entity.id, why === 'save_restoring'
+          ? { immediate: true, reason: 'save_restore' } : { immediate: true });
         else entity.alive = false;
       }
       tracked.clear();
@@ -3281,7 +3284,7 @@ export const environmentalMachinery = {
     this._clearReef(why);
     this._clearWeather(why);
     this._clearMetronome(why);
-    this._retireSwitchyardBodies();
+    this._retireSwitchyardBodies(why);
     this._retireMillBodies();
     if (why === 'new_game' || why === 'destroy') {
       this._industryLedger = null;
