@@ -80,7 +80,7 @@ import {
   createRibbonTrailBatch,
 } from './engineTrailSurfaces.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
-import { indexedShipLikeScan, indexedTypeScan, entityIndexLaneVersion, entityIndexVersion } from '../world/livingWorldViews.js';
+import { indexedShipLikeScan, indexedTypeScan, entityIndexLaneVersion, entityMembershipVersion } from '../world/livingWorldViews.js';
 import { resolveFractureProgress, resolveVeinFracturePattern } from './asteroidMotionPresentation.js';
 import { drawLootWake } from './vfx/lootWake.js';
 import { notePresentationFrame } from './worldFrame.js';
@@ -566,11 +566,6 @@ const EMPTY_TRAIL_SOCKETS = Object.freeze([]);
 const WRECK_WISPS_LANES = ['wrecks'];
 const LOOT_MAGNET_LANES = ['pickups', 'payloads'];
 const VFX_SEAM_LANES = ['asteroids'];
-
-function vfxMembershipVersion(state, lanes) {
-  const laneVersion = entityIndexLaneVersion(state, lanes);
-  return laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
-}
 
 // FB-096 — contact scratch is part of slot construction, never a first-contact gift.
 // A working hull's first weld/sampler beat used to mint three Vector3s, a Box3, and the
@@ -1820,18 +1815,7 @@ export const vfx = {
     this._stormPresence = {};
     this._stormTypes = [];
     this._stormStaticLastStep = null;
-    this._seamMarkersWereRelevant = false;
-    // Quiet settled flight: irrelevant seam path used to re-walk asteroids +
-    // commitDynamicBufferOwner(0) every tick. Latch after first sleep; clear on
-    // cheap dirty wake (player quantum / index version / drawWu / mining pulse /
-    // periodic re-probe). Soft-GPU fps not claimed.
     this._seamMarkersQuietHidden = false;
-    this._seamMarkersQuietPlayerQX = 0;
-    this._seamMarkersQuietPlayerQZ = 0;
-    this._seamMarkersQuietIndexVersion = null;
-    this._seamMarkersQuietDrawWu = 0;
-    this._seamMarkersQuietPulseKey = '';
-    this._seamMarkersQuietAt = 0;
     // Quiet settled flight: status-attached collect walked combat.entities via
     // Object.keys every presented frame even with zero burn/goo victims. Latch
     // after first empty collect+empty cooldown; wake on statusNextPendingSeq.
@@ -9113,7 +9097,7 @@ export const vfx = {
       ],
     });
     this._scene.add(mesh);
-    this._seamMarkers = { mesh, CAP, dynamicBufferOwner };
+    this._seamMarkers = { mesh, CAP, dynamicBufferOwner, quiet: { version: null } };
     this._seamMat4 = new THREE.Matrix4();
     this._seamDim = new THREE.Color('#bf8444');     // amber — visible but quiet
     this._seamHot = new THREE.Color('#d7e6ff');     // scanner-lit — aim here
@@ -9124,51 +9108,68 @@ export const vfx = {
 
   _updateSeamMarkers(dt) {
     const sm = this._seamMarkers;
-    if (!sm || sm.dynamicBufferOwner?.disposed) return;
+    if (!sm || sm.dynamicBufferOwner?.disposed) return false;
     const state = this.state;
     const player = this.helpers && this.helpers.player ? this.helpers.player() : this._ent(state.playerId);
-    if (!player) {
+    if (!player?.pos) {
+      if (sm.quiet) {
+        sm.quiet.version = null;
+        sm.quiet.list = null;
+      }
       if (!commitDynamicBufferOwner(sm.dynamicBufferOwner, 0) && sm.mesh.count) sm.mesh.count = 0;
-      return;
+      return false;
     }
-    assertDynamicBufferOwnerWritable(sm.dynamicBufferOwner);
     const simTime = worldNowFor(state) || 0;
-    const pulse = 0.82 + 0.18 * Math.sin(this._t * 4.2);
     const drawWu = this._tableVfxDrawWu || tableVfxDrawWuFromState(state);
+    // All candidates share this frame's global look-at. Reject distant bodies before
+    // touching the retained entity map, model, or seam records.
+    const { x: focusX, z: focusZ } = tableLookAtOrigin(state, player.pos, _tableLookAtScratch);
+    const list = this._seamMarkerCandidates(state);
+    const quiet = sm.quiet;
+    // Only an empty view can sleep. Recheck drift periodically even if the camera
+    // is parked. A rebuilt index, changing focus, mining pulse or rewind wakes now.
+    if (quiet?.version != null && quiet.list === list && quiet.count === list.length
+      && quiet.x === focusX && quiet.z === focusZ && quiet.drawWu === drawWu
+      && quiet.pulseId === this._miningSeamPulseId && quiet.until === this._miningSeamPulseUntil
+      && simTime >= quiet.time && simTime - quiet.time <= 0.35
+      && quiet.version === entityMembershipVersion(state, VFX_SEAM_LANES)) return false;
+    assertDynamicBufferOwnerWritable(sm.dynamicBufferOwner);
+    const pulse = 0.82 + 0.18 * Math.sin(this._t * 4.2);
+    const entities = typeof state.entities?.get === 'function' ? state.entities : null;
+    const meshes = state.render?.meshes;
+    const eye = state.render?.camera?.position;
     let colorsChanged = false;
     const seamColorArray = sm.mesh.instanceColor.array;
     let n = 0;
-    const list = this._seamMarkerCandidates(state, player, drawWu);
+    let nearby = false;
     for (let i = 0; i < list.length && n < sm.CAP; i++) {
       const e = list[i];
       if (!e || !e.alive || e.type !== 'asteroid') continue;
-      if (state.entities && typeof state.entities.get === 'function' && e.id != null
-        && state.entities.get(e.id) !== e) continue;
+      if (!e.pos || !shouldDrawTableVfx(e.pos.x - focusX, e.pos.z - focusZ, drawWu)) continue;
+      if (entities && e.id != null && entities.get(e.id) !== e) continue;
       const seams = e.data && e.data.seams;
       if (!seams || !seams.length) continue;
-      // Glass cull uses the live look-at (frame-local focus + frameOrigin).
-      // Instance matrices stay frame-local.
-      const look = tableLookAtDelta(state, player.pos, e.pos, _tableLookAtScratch);
-      if (!shouldDrawTableVfx(look.x, look.z, drawWu)) continue;
-      const host = state.render?.meshes?.get(e.id);
-      if (state.render?.meshes && (!host || host.visible === false || host.position?.y < -0.1)) continue;
+      // A hidden or streaming model can be admitted without an index change.
+      nearby = true;
+      const host = meshes?.get(e.id);
+      if (meshes && (!host || host.visible === false || host.position?.y < -0.1)) continue;
       const scanned = (e.data.scanHighlightUntil || 0) > simTime;
       const seamLocked = e.id === this._miningSeamPulseId && simTime <= this._miningSeamPulseUntil;
       const cr = Math.cos(e.rot || 0), sr = Math.sin(e.rot || 0);
+      const radius = e.radius || 8;
+      const scale = (seamLocked ? 1.8 : scanned ? 1.5 : 0.9) * pulse * Math.min(2.2, 0.7 + radius * 0.05);
+      // Scale carries the pulse. All cuts on this rock share the same tint.
+      this._ctmp.copy(seamLocked ? this._seamLock : scanned ? this._seamHot : this._seamDim);
+      if (scanned || seamLocked) this._ctmp.multiplyScalar(0.82 * 1.15);
+      const r = Math.fround(this._ctmp.r), g = Math.fround(this._ctmp.g), b = Math.fround(this._ctmp.b);
       for (let s = 0; s < seams.length && n < sm.CAP; s++) {
         const seam = seamWorldPoint(e, seams[s], this._spawnLocalXZ, cr, sr);
         const dx = seam.x - e.pos.x, dz = seam.z - e.pos.z;
         const wLocal = this._toLocalXZ(seam.x, seam.z, this._spawnLocalXZ);
-        const scale = (seamLocked ? 1.8 : scanned ? 1.5 : 0.9) * pulse * Math.min(2.2, 0.7 + (e.radius || 8) * 0.05);
-        seatMineralSeam(this._seamMat4, state.render?.camera?.position, wLocal, dx, dz, e.radius || 8, scale);
+        seatMineralSeam(this._seamMat4, eye, wLocal, dx, dz, radius, scale);
         sm.mesh.setMatrixAt(n, this._seamMat4);
-        this._ctmp.copy(seamLocked ? this._seamLock : scanned ? this._seamHot : this._seamDim);
-        // Scale carries the pulse. Keep the scan and lock hues at mean brightness.
-        if (scanned || seamLocked) this._ctmp.multiplyScalar(0.82 * 1.15);
         const colorBase = n * 3;
-        if (seamColorArray[colorBase] !== Math.fround(this._ctmp.r)
-          || seamColorArray[colorBase + 1] !== Math.fround(this._ctmp.g)
-          || seamColorArray[colorBase + 2] !== Math.fround(this._ctmp.b)) {
+        if (seamColorArray[colorBase] !== r || seamColorArray[colorBase + 1] !== g || seamColorArray[colorBase + 2] !== b) {
           sm.mesh.setColorAt(n, this._ctmp);
           colorsChanged = true;
           markDynamicBufferItems(sm.dynamicBufferOwner, INSTANCED_COLOR_BUFFER, n, 1);
@@ -9184,6 +9185,21 @@ export const vfx = {
       if (n) sm.mesh.instanceMatrix.needsUpdate = true;
       if (colorsChanged) sm.mesh.instanceColor.needsUpdate = true;
     }
+    if (quiet && !nearby) {
+      quiet.version = entityMembershipVersion(state, VFX_SEAM_LANES);
+      quiet.list = quiet.version == null ? null : list;
+      quiet.count = list.length;
+      quiet.x = focusX;
+      quiet.z = focusZ;
+      quiet.drawWu = drawWu;
+      quiet.pulseId = this._miningSeamPulseId;
+      quiet.until = this._miningSeamPulseUntil;
+      quiet.time = simTime;
+    } else if (quiet && quiet.version != null) {
+      quiet.version = null;
+      quiet.list = null;
+    }
+    return nearby;
   },
 
   ...createTetherCableEventMethods({
@@ -11023,25 +11039,9 @@ export const vfx = {
   },
 
   _runSeamMarkers(dt) {
-    const sub = this._vfxSubsystemLast;
-    // Quiet-hidden residual: consecutive irrelevant ticks still paid full
-    // `_seamMarkersRelevant` asteroid walk + `_sleepSeamMarkers` commit. Cheap
-    // dirty wake first; false-wake falls through to full relevant (sleep latch
-    // re-arms). Soft-GPU fps not claimed.
-    if (this._seamMarkersQuietHidden && !this._seamMarkersQuietMaybeAwake()) {
-      sub.seamMarkers = 0;
-    } else if (this._seamMarkersRelevant()) {
-      this._seamMarkersQuietHidden = false;
-      this._seamMarkersWereRelevant = true;
-      // Markers ride their rocks every frame.
-      this._updateSeamMarkers(dt);
-      sub.seamMarkers = 1;
-    } else {
-      this._seamMarkersWereRelevant = false;
-      this._sleepSeamMarkers();
-      this._seamMarkersQuietLatch();
-      sub.seamMarkers = 0;
-    }
+    const nearby = this._updateSeamMarkers(dt);
+    this._seamMarkersQuietHidden = !nearby;
+    this._vfxSubsystemLast.seamMarkers = nearby ? 1 : 0;
   },
 
   // Lean wake helper: an arming method wakes the updaters it armed (non-bus callers included).
@@ -11674,122 +11674,6 @@ export const vfx = {
       cable.view,
     );
     return !!(view.tether && view.tether.active);
-  },
-
-  // Fingerprint quiet-irrelevant seam sleep so consecutive ticks skip the
-  // asteroid walk + zero-commit. Soft-GPU fps not claimed.
-  _seamMarkersQuietLatch() {
-    const state = this.state;
-    const player = this.helpers && this.helpers.player
-      ? this.helpers.player()
-      : this._ent(state && state.playerId);
-    const drawWu = this._tableVfxDrawWu || tableVfxDrawWuFromState(state);
-    const cell = Math.max(16, drawWu * 0.1);
-    const px = player && player.pos ? (player.pos.x || 0) : 0;
-    const pz = player && player.pos ? (player.pos.z || 0) : 0;
-    this._seamMarkersQuietPlayerQX = Math.round(px / cell);
-    this._seamMarkersQuietPlayerQZ = Math.round(pz / cell);
-    this._seamMarkersQuietIndexVersion = vfxMembershipVersion(state, VFX_SEAM_LANES);
-    this._seamMarkersQuietDrawWu = drawWu;
-    const pulseId = this._miningSeamPulseId;
-    const pulseUntil = this._miningSeamPulseUntil || 0;
-    this._seamMarkersQuietPulseKey = pulseId != null ? `${pulseId}|${pulseUntil}` : '';
-    this._seamMarkersQuietAt = state && Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : 0;
-    this._seamMarkersQuietHidden = true;
-  },
-
-  // Cheap dirty wake while `_seamMarkersQuietHidden`. Conservative: may
-  // false-wake into full relevant (sleep latch re-arms); must not miss a real
-  // approach / spawn / pulse / drawWu change. Soft-GPU fps not claimed.
-  _seamMarkersQuietMaybeAwake() {
-    const state = this.state;
-    const drawWu = this._tableVfxDrawWu || tableVfxDrawWuFromState(state);
-    if (drawWu !== this._seamMarkersQuietDrawWu) return true;
-    if (vfxMembershipVersion(state, VFX_SEAM_LANES) !== this._seamMarkersQuietIndexVersion) return true;
-    const pulseId = this._miningSeamPulseId;
-    const pulseUntil = this._miningSeamPulseUntil || 0;
-    const pulseKey = pulseId != null ? `${pulseId}|${pulseUntil}` : '';
-    if (pulseKey !== this._seamMarkersQuietPulseKey) return true;
-    const simTime = state && Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : 0;
-    // Rock drift / slow approach safety: re-probe a few times per second.
-    if (simTime - (this._seamMarkersQuietAt || 0) > 0.35) return true;
-    const player = this.helpers && this.helpers.player
-      ? this.helpers.player()
-      : this._ent(state && state.playerId);
-    const cell = Math.max(16, drawWu * 0.1);
-    const px = player && player.pos ? (player.pos.x || 0) : 0;
-    const pz = player && player.pos ? (player.pos.z || 0) : 0;
-    const qx = Math.round(px / cell);
-    const qz = Math.round(pz / cell);
-    if (qx !== this._seamMarkersQuietPlayerQX || qz !== this._seamMarkersQuietPlayerQZ) return true;
-    return false;
-  },
-
-  _seamMarkersRelevant() {
-    const state = this.state;
-    const player = this.helpers && this.helpers.player
-      ? this.helpers.player()
-      : this._ent(state.playerId);
-    if (!player || !player.pos) return false;
-    const px = player.pos.x || 0;
-    const pz = player.pos.z || 0;
-    const drawWu = this._tableVfxDrawWu || tableVfxDrawWuFromState(state);
-    const range2 = drawWu * drawWu;
-    // Motion/version latch: the verdict can only flip when the entity index changes, the draw
-    // radius changes, or the gap between the player and the nearest seam-bearing asteroid is
-    // closed by either side's motion. A full scan records that distance plus the movers' speeds;
-    // the latch also expires on a sim-time bound so a rock bumped onto a closing drift can't
-    // hold a stale "false" while the player sits parked.
-    const v = vfxMembershipVersion(state, VFX_SEAM_LANES);
-    const now = Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : (state.tick | 0) / 60;
-    const last = this._seamRelCache;
-    if (last && last.v === v && last.drawWu === drawWu && last.versionMode === (v !== null)) {
-      const mdx = px - last.px;
-      const mdz = pz - last.pz;
-      if (mdx * mdx + mdz * mdz <= last.margin * last.margin
-        && now - last.t <= last.ttl) return last.result;
-    }
-    const list = indexedTypeScan(state, 'asteroids');
-    let nearest2 = Infinity;
-    let seamSpeed = 0;
-    for (let i = 0; i < list.length; i++) {
-      const e = list[i];
-      if (!e || !e.alive || e.type !== 'asteroid') continue;
-      if (state.entities && typeof state.entities.get === 'function' && e.id != null
-        && state.entities.get(e.id) !== e) continue;
-      const seams = e.data && e.data.seams;
-      if (!seams || !seams.length) continue;
-      const dx = e.pos.x - px;
-      const dz = e.pos.z - pz;
-      const d2 = dx * dx + dz * dz;
-      if (d2 < nearest2) {
-        nearest2 = d2;
-        seamSpeed = Math.hypot(
-          e.vel && Number.isFinite(e.vel.x) ? e.vel.x : 0,
-          e.vel && Number.isFinite(e.vel.z) ? e.vel.z : 0,
-        );
-      }
-    }
-    const result = nearest2 <= range2;
-    let margin = Infinity;
-    let ttl = Infinity;
-    if (Number.isFinite(nearest2)) {
-      const dist = Math.sqrt(nearest2);
-      margin = Math.abs(dist - drawWu) * 0.5;
-      const plSpeed = Math.hypot(
-        player.vel && Number.isFinite(player.vel.x) ? player.vel.x : 0,
-        player.vel && Number.isFinite(player.vel.z) ? player.vel.z : 0,
-      );
-      ttl = Math.min(2, margin / Math.max(plSpeed + seamSpeed, 1e-3));
-    }
-    this._seamRelCache = { v, drawWu, px, pz, t: now, margin, ttl, result, versionMode: v !== null };
-    return result;
-  },
-
-  _sleepSeamMarkers() {
-    const sm = this._seamMarkers;
-    if (!sm || !sm.mesh) return;
-    if (!commitDynamicBufferOwner(sm.dynamicBufferOwner, 0) && sm.mesh.count) sm.mesh.count = 0;
   },
 
   // Seam markers read the page's retained asteroid view; _updateSeamMarkers filters
