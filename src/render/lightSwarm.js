@@ -55,6 +55,7 @@ const TRAIL_RGB = linear(0xff8a3c, 0.8);
 export const LIGHT_TRAIL_SECONDS = 0.1;
 export const LIGHT_TRAIL_MIN_SPEED = 60;
 const TRAIL_MAX_RADII = 5;
+const SEEN_RADII = 8; // room for the longest wake, the plume and the shadow of a body just outside the picture
 const WHITE = [1, 1, 1];
 // A Swarm run draws each enemy at its sheet scale (partsLibrary's swarmScaledDrawEntity). Light hulls follow, so a
 // body grabbed into a full one keeps its size. Draw only: what is hit stays the row's radius.
@@ -290,12 +291,15 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
 
   let hulls = null;
   const bodies = new Array(LIGHT_SKIN_NAMES.length).fill(null); // by skin number; 0 is never used
-  const stats = { bodies: 0, shots: 0, marks: 0, glows: 0, trails: 0, droppedBodies: 0, droppedMarks: 0, badSkins: 0, snapped: 0 };
+  const stats = { bodies: 0, shots: 0, marks: 0, glows: 0, trails: 0, unseen: 0, droppedBodies: 0, droppedMarks: 0, badSkins: 0, snapped: 0 };
   const markBatches = [marks.disc, marks.lane, marks.jaws, marks.ring, marks.blade];
   const shared = [...markBatches, glow, trails, ...bolts, lobs];
   for (const batch of shared) prepare?.(batch.mesh);
   let warming = false;
   let scales = false;
+  // What the camera can see this frame, or null when nobody said: then everything is drawn.
+  const view = new THREE.Frustum(), clip = new THREE.Matrix4(), bound = new THREE.Sphere();
+  let seen = null;
   let calm = false;
 
   // What must outlast a tick, by table slot. The generation says whether it is still the same body.
@@ -382,16 +386,20 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
   /**
    * `pair` is the display fence's { slotA, slotB, alpha }; `origin` is the frame's {x,z}, subtracted from the
    * global position of everything; `swarmRun` picks the Swarm draw scales, `reducedMotion` stills the mood pulses.
+   * With a `camera`, bodies outside its picture are left out; their warnings are not.
    * Returns true when anything is drawn.
    */
-  function update(pair, origin, swarmRun = false, reducedMotion = false) {
+  function update(pair, origin, swarmRun = false, reducedMotion = false, camera = null) {
     if (warming) return false;
+    seen = camera && view.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+      camera.coordinateSystem, camera.reversedDepth);
     scales = swarmRun;
     calm = reducedMotion;
     // Indexed loops here: a for..of made an iterator a loop, nearly all of this frame's garbage.
     for (let i = 0; i < bodies.length; i++) if (bodies[i]) bodies[i].count = 0;
     for (let i = 0; i < shared.length; i++) shared[i].count = 0;
     stats.snapped = 0;
+    stats.unseen = 0;
     const b = pair?.slotB;
     if (b && (b.lightCount || b.lightShotCount)) {
       const a = pair.slotA;
@@ -543,6 +551,12 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
         roll = Math.sin(spun[slot] * Math.PI * 2) * 1.1 * settle;
         pitch = Math.sin(spun[slot] * Math.PI * 4) * 0.55 * settle;
       } else lastTurned[slot] = NaN;
+      const y = kind === CLASS_ENEMY && phase === PHASE_LATCHED ? BODY_Y + hostY : BODY_Y;
+      if (seen) {
+        bound.center.set(x, y, z);
+        bound.radius = radius * SEEN_RADII;
+        if (!seen.intersectsSphere(bound)) { stats.unseen++; continue; }
+      }
       // Basis: forward, up, right (right is (-fz, 0, fx) on the floor), rolled about forward, then pitched.
       const cr = Math.cos(roll), sr = Math.sin(roll);
       let ux = -fz * sr, uy = cr, uz = fx * sr;
@@ -555,7 +569,6 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
         wx = nx; wy = ny; wz = nz;
       }
       const i = batch.count++;
-      const y = kind === CLASS_ENEMY && phase === PHASE_LATCHED ? BODY_Y + hostY : BODY_Y;
       const size = scales ? radius * SWARM_DRAW_SCALE[skin] : radius;
       cells[0] = wx * size; cells[1] = wy * size; cells[2] = wz * size; cells[3] = 0;
       cells[4] = ux * size; cells[5] = uy * size; cells[6] = uz * size; cells[7] = 0;

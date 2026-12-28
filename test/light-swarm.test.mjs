@@ -382,3 +382,26 @@ test('renderer: the loading screen warms every mesh, and only when the big swarm
   assert.ok(seen.includes('sf-light-grabbed-piece'));
   for (const name of LIGHT_SKIN_NAMES.filter(Boolean)) assert.ok(seen.includes(`sf-light-${name}`), name);
 });
+
+test('a body outside the picture is not drawn, but its warning still is, and it comes back as it was', () => {
+  const camera = new THREE.PerspectiveCamera(50, 16 / 9, 1, 2000);
+  camera.position.set(0, 200, 0);
+  camera.up.set(0, 0, -1);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  const rows = [body({ slot: 1, x: 0 }), body({ slot: 2, x: 900, phase: 1, pattern: 1, tx: 20, warn: 0.5 })];
+  const t = tickOf(1, rows);
+  const swarm = make();
+  const draw = (cam) => swarm.update({ slotA: t, slotB: t, alpha: 1 }, ORIGIN, false, false, cam);
+  draw(null);
+  const all = swarm.stats.bodies, marks = swarm.stats.marks;
+  assert.equal(all, 2);
+  assert.ok(marks > 0, 'the far one is winding up');
+  draw(camera);
+  assert.deepEqual([swarm.stats.bodies, swarm.stats.unseen, swarm.stats.marks], [1, 1, marks]);
+  camera.position.x = 900;
+  camera.updateMatrixWorld();
+  draw(camera);
+  assert.deepEqual([swarm.stats.bodies, swarm.stats.unseen], [1, 1]);
+  swarm.dispose();
+});

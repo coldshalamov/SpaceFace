@@ -76,5 +76,5 @@ export function drawLightSwarm(owner, warn) {
     }
   }
   owner._lightSwarm.update(pair, owner._frameMembrane?.origin, owner.state.run?.kind === 'survival',
-    !!owner.state.settings?.video?.motionReduce);
+    !!owner.state.settings?.video?.motionReduce, owner.cam?.obj);
 }

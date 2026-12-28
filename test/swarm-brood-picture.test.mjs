@@ -97,7 +97,8 @@ test('a beam warns with the two edges of its sweep, then burns at its hit width;
   assert.ok(Math.abs(burning.width - 22) < 1e-3 && Math.abs(burning.length - 100) < 1e-3);
   draw(swarm, [body({ skin: LIGHT_SKIN['brood:repair_drone'], pattern: 9, phase: 1, warn: 0, tx: 40, tz: 9 })]);
   const [jaw] = marks(swarm.batches.marks.jaws);
-  assert.ok(jaw.x === 40 && jaw.z === 9 && Math.abs(jaw.length - 12.6) < 1e-3);
+  // Halfway along the span, long enough that the teeth close over the welder and the wreck.
+  assert.ok(jaw.x === 20 && jaw.z === 4.5 && Math.abs(jaw.length - Math.hypot(40, 9) * Math.SQRT1_2) < 1e-3);
 });
 
 test("the table publishes what really hurts: spit and pool on half the pilot's width, a burst at its radius, the mood", () => {
