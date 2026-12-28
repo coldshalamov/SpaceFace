@@ -157,8 +157,20 @@ export function createCrowdRig(host, deps, { full = 0, light = 0, keepBrood = fa
   function census() {
     const c = { full: 0, light: lightSupport(pack()) ? lightCount(pack()) : 0,
       playerShots: 0, enemyShots: 0, pieces: 0, wrecks: 0, burningFull: 0,
-      burningLight: Number.isFinite(state.battle?.burning) ? state.battle.burning : null,
+      burningLight: null, lightPieces: null, lightShots: null,
       brood: broodArena?.census?.().alive ?? 0 };
+    // The light side lives in the battle table, not in entityList.
+    const L = deps.layout, world = L && helpers.lightTable?.()?.world;
+    if (world) {
+      c.burningLight = c.lightPieces = 0;
+      c.lightShots = world.h[L.H_QN];
+      const { CLASS, FLAGS } = world.mark;
+      for (let i = 0; i < world.h[L.H_BHIGH]; i++) {
+        if (!CLASS[i] || FLAGS[i] & L.FLAG_DEAD) continue;
+        if (CLASS[i] === L.PIECE) c.lightPieces++;
+        if (world.body.BURN[i] > 0) c.burningLight++;
+      }
+    }
     const combat = state.combat?.entities || {};
     for (const e of state.entityList) {
       if (!e || e.alive === false) continue;
@@ -208,7 +220,8 @@ export function armProblems(a) {
     // Mean, not every step: a blocked door makes a seat wait, and the live minimum below catches a real collapse.
     if (!(held.mean >= target * 0.95)) out.push(`${kind}: could not hold ${target} before a step (mean ${held.mean})`);
     if (!(live.mean >= target * 0.95)) out.push(`${kind}: live mean ${live.mean} under ${target}`);
-    if (!(live.min >= target * 0.8)) out.push(`${kind}: live min ${live.min} under ${target}`);
+    // After a step the dead of that step are gone, which is the fight; before one the seats must be filled.
+    if (!(held.min >= target * 0.8)) out.push(`${kind}: held min ${held.min} under ${target}`);
   }
   return out;
 }

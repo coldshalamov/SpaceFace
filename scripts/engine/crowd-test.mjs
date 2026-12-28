@@ -55,6 +55,7 @@ async function runArm(argv, root, target) {
   const { createRenderTable, createRenderTableWriter } = await load('src/core/renderTable.js');
   const { needsRoomPose } = await load('src/core/entityQuery.js');
   const { materializeWaveBatch } = await load('src/systems/waveMaterialization.js');
+  const layout = await load('src/core/battle/battleLayout.js');
   const { circuitChoicesFor } = await load('src/systems/survivalCircuit.js');
   const { activeFoundryHall } = await load('src/systems/foundryHallRuntime.js');
   const { rankFoundryDoors } = await load('src/data/foundryHall.js');
@@ -110,7 +111,7 @@ async function runArm(argv, root, target) {
   if (target.light > 0 && !lightSupport(helpers.pack)) {
     return { target, status: 'not built yet', reason: 'helpers.pack.spawn / helpers.pack.count are absent' };
   }
-  const rig = createCrowdRig(h, { helpers, materializeWaveBatch, activeFoundryHall, rankFoundryDoors },
+  const rig = createCrowdRig(h, { helpers, materializeWaveBatch, activeFoundryHall, rankFoundryDoors, layout },
     { ...target, keepBrood: argv['keep-brood'] === true });
   rig.prepare();
 
