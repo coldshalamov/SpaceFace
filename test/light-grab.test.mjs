@@ -483,7 +483,8 @@ test('right-drag a box over rows and left-drag an arrow, through the mouse: they
   assert.equal(fullShips().length, 3, 'lifted');
   await mouse('mousedown', 0, 200, 0);
   await mouse('mouseup', 0, 500, 0);
-  assert.equal(state.player.telekinesis.lastCast?.ids.length, 3, 'thrown');
+  // The box may also lift a loose barrel that drifted in.
+  assert.equal(state.player.telekinesis.lastCast?.ids.filter((id) => fullShips().some((e) => e.id === id)).length, 3, 'thrown');
   for (let i = 0; i < 1500 && fullShips().length; i++) await step(1);
   assert.equal(fullShips().length, 0);
 });
