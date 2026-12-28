@@ -1,4 +1,4 @@
-﻿// Factions & reputation system (ARCHITECTURE Â§0.6 single-writer, Â§0.9 scale, Â§3.10 state,
+// Factions & reputation system (ARCHITECTURE Â§0.6 single-writer, Â§0.9 scale, Â§3.10 state,
 // Â§4.4 master event table; design/specs/06-factions-reputation.md formulas).
 //
 // SOLE WRITER of state.factions[id].rep â€” every change funnels through applyRep(), which clamps,
