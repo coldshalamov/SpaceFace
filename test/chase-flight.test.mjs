@@ -3,6 +3,8 @@ import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createInputCommandHistory } from '../src/core/inputCommandSnapshot.js';
+import { createRenderTable, createRenderTableReader, createRenderTableWriter } from '../src/core/renderTable.js';
+import { applyRenderTableRow } from '../src/sim/runtime/simFacade.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { applyLaneCameraFrame, laneCameraFramePayload } from '../src/core/simLaneCommands.js';
 import { chaseBounds, isChaseFlight, levelChaseFlight, stepChaseFlight } from '../src/core/flight/chaseFlight.js';
@@ -40,6 +42,33 @@ function rig() {
   }
   return { state, ship, host, fly };
 }
+
+test('the worker carries actual chase cruise, paid boosts and braking on the same row as the pilot pose', () => {
+  const { state, ship, fly } = rig();
+  const table = createRenderTable({ capacity: 4, shared: false });
+  const writer = createRenderTableWriter(table);
+  const reader = createRenderTableReader(table);
+  const pilot = { id: ship.id, type: 'ship', pos: {}, prevPos: {}, vel: {}, flags: {} };
+  function readDrive(...keys) {
+    fly(...keys);
+    writer.writeTick(state, state.tick, state.simTime, 0);
+    applyRenderTableRow(pilot, reader.latest({}).slot.rows, 0);
+    assert.equal(state.input.moveZ, 0, 'raw forward is unused in chase');
+    assert.equal(pilot.flags.boosting === true, ship.flags.boosting === true);
+    return pilot.presentationThrottle;
+  }
+  assert.equal(readDrive(), 0);
+  const launch = readDrive('KeyS');
+  assert.ok(launch > 0 && launch < 0.1, 'the first climb eases into thrust');
+  for (let i = 0; i < 45; i++) readDrive('KeyD');
+  const bank = readDrive();
+  assert.ok(bank > 0.6 && bank < 0.69, 'the released stick leaves the engine in cruise');
+  assert.equal(readDrive('ShiftLeft'), 1);
+  assert.equal(pilot.flags.boosting, true);
+  assert.ok(Math.abs(readDrive() - 0.68) < 0.01);
+  assert.equal(readDrive('KeyX'), 0);
+  assert.equal(readDrive(), 0);
+});
 
 test('manual chase converts W/S to dive/climb and A/D to bank plus physical steering', () => {
   for (const sign of [-1, 1]) {

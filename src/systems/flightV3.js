@@ -884,6 +884,10 @@ export const flightV3 = {
     finishDrive(entity, input, result, profile, dt, boosting, entity, chase);
     if (saucer) entity.bank = 0;
     const frame = entity._flightFrame || (entity._flightFrame = {});
+    // Chase steering lights cruise independently of the raw forward axis.
+    // Publish the resolved helm with this pose so the worker's exhaust and
+    // engine bed get the actual burn, including a paid launch from rest.
+    frame.commandedThrottle = input.brake ? 0 : input.throttle;
     frame.autopursuit = null;
     frame.autopilot = autopilot && autopilot.active ? autopilot.telemetry : null;
     frame.orbitAssist = orbitAssist
