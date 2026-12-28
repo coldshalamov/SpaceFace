@@ -65,7 +65,8 @@ async function installInWorker({ target, keepBrood }) {
   const { materializeWaveBatch } = await at('/src/systems/waveMaterialization.js');
   const { activeFoundryHall } = await at('/src/systems/foundryHallRuntime.js');
   const { rankFoundryDoors } = await at('/src/data/foundryHall.js');
-  const rig = rigMod.createCrowdRig(host, { helpers, materializeWaveBatch, activeFoundryHall, rankFoundryDoors },
+  const layout = await at('/src/core/battle/battleLayout.js'); // the census reads the light side's fire through it
+  const rig = rigMod.createCrowdRig(host, { helpers, materializeWaveBatch, activeFoundryHall, rankFoundryDoors, layout },
     { ...target, keepBrood });
   // prepare() quiets the survival owners (crowdRig.mjs:88-109); an Adventure sector has
   // no survival run to quiet, and hold() caps the spawn budget on every tick anyway.
@@ -203,6 +204,8 @@ async function runFight(browser, url, fight, opts) {
         }, w.aim).catch(() => null);
         if (at) await page.mouse.move(Math.min(1270, Math.max(10, at.x)), Math.min(710, Math.max(10, at.y)));
       }
+      // A press swallowed by a closing menu would leave the trigger up for the whole fight.
+      if (beat % 8 === 0) { await page.mouse.up(); await page.mouse.down(); }
       const turn = beat % 8 < 2 ? 'KeyA' : beat % 8 < 4 ? null : beat % 8 < 6 ? 'KeyD' : null;
       if (turn) await page.keyboard.press(turn, { delay: 100 });
       if (beat % 14 === 13) await page.keyboard.press(`Digit${1 + (Math.floor(beat / 14) % 5)}`);
