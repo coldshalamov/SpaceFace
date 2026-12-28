@@ -138,7 +138,7 @@ export class StuntFlightObserver {
     if(!j||!player?.pos||!player.vel||player.alive===false||tick<=this.lastTick)return [];
     this.lastTick=tick;
     const life=bodyLife(player,state),u=life.cruise,L=life.length,pr=life.radius;
-    let incoming=false;const results=[];
+    let incoming=false,threatScene=false;const results=[];
     const previous=this.history.at(-1);
     // Threat order determines both life numbers and which twelve tracks are admitted.
     const owners = this._ownerHostility;
@@ -150,7 +150,6 @@ export class StuntFlightObserver {
     const ships = queryMapCandidates(state, Array.isArray(lane) ? lane : null, e =>
       (e.type === 'ship' || e.type === 'drone') &&
       (e.data?.ai?.activity?.targetId === playerId || e.data?.combat?.targetId === playerId), threatShipScratch);
-    const tracksEmpty = this.tracks.size === 0;
     const store = orderedProjectileStoreFor(state);
     const scanThreat = (e, slot = -1) => {
       const ownerId = slot >= 0 ? store.owner[slot] : e.ownerId;
@@ -159,6 +158,9 @@ export class StuntFlightObserver {
       const dx=(flown ? store.x[slot]+store.ox : e.pos.x)-px;
       const dz=(flown ? store.z[slot]+store.oz : e.pos.z)-pz;
       if(dx*dx+dz*dz>THREAT_SCAN_RANGE_SQ)return;
+      // In range and not the pilot's own: this scene can hold a track, so its
+      // witness frame can be read by _gapRows later.
+      threatScene = true;
       if (ownerId == null) {
         if (!isHostileForAI(state, e, player)) return;
       } else {
@@ -198,8 +200,7 @@ export class StuntFlightObserver {
       track.maxSeparation=Math.max(track.maxSeparation,Math.hypot(dx,dz));
     };
     for (let i = 0; i < ships.length; i++) scanThreat(ships[i]);
-    const shots = store.visitOrdered(scanThreat);
-    const quietNoAmmo = tracksEmpty && shots === 0;
+    store.visitOrdered(scanThreat);
     j.pressure={incomingInterception:incoming,tick};
     const controlled=Math.abs(state.input?.turn??0)+Math.abs(state.input?.throttle??0)+Math.abs(state.input?.strafe??0)>0.01
       ||state.input?.brake===true||state.input?.boost===true;
@@ -253,7 +254,7 @@ export class StuntFlightObserver {
           momentum:root.kind==='flight'?0:life.mass*Math.hypot(root.dv.x,root.dv.z)},contact:null})});
     }
     // Discovery may have opened a track on an otherwise quiet tick.
-    if (!quietNoAmmo || this.tracks.size) {
+    if (this.tracks.size || threatScene) {
       // Refill an expired frame only after every crossing has consumed the
       // old history. Restored rows can belong to a caller's save object.
       let expired;
