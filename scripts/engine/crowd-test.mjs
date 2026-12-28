@@ -9,12 +9,14 @@
 //   --real         no held crowd: the round as the game plays it, big swarm on (arms are ignored)
 //   --mix=pile     the old mix of small hulls, one in eight a detonator: a pile-up, for stress
 //   --repeat=3     the same fight again: each step's best time is its own cost, without the laptop's
+//   --cpu=<file>   a CPU profile of the measured steps alone, with each step's start and end (its times are not gate times)
 //   --arena=helios_core   --keep-brood   --max-p95=16.7   --min-free-gb=6   --out=<file>   --root=<worktree>
 //
 // Exit: 0 all arms valid and within --max-p95; 1 an arm is invalid or over; 3 something was not run
 // (light enemies not built, or too little memory). Each arm is its own process.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { Session } from 'node:inspector/promises';
 import os from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -159,6 +161,7 @@ async function runArm(argv, root, target) {
     return out;
   };
   let lightKills = 0, lightBefore = null;
+  const spans = []; // each measured step's start and end in microseconds, for --cpu
   const oneStep = async (rows) => {
     const t0 = performance.now();
     const held = real ? (rig.protectPlayer(), { full: 0, light: 0 }) : rig.hold();                       // top-up is outside the timed step
@@ -166,8 +169,10 @@ async function runArm(argv, root, target) {
     const commands = hand();
     const tick = state.tick;
     const s0 = performance.now();
+    const c0 = argv.cpu && rows ? process.hrtime.bigint() : null;
     await h.send(1, ...commands);
     const ms = performance.now() - s0;
+    if (c0 != null) spans.push([Number(c0) / 1000, Number(process.hrtime.bigint()) / 1000]);
     const c = rig.census();
     if (rows) {
       rows.ms.push(ms); rows.topUp.push(topUp); rows.heldFull.push(held.full); rows.heldLight.push(held.light);
@@ -183,10 +188,23 @@ async function runArm(argv, root, target) {
   const blank = () => ({ ms: [], topUp: [], heldFull: [], heldLight: [], census: {}, ticks: 0, inactive: 0 });
 
   for (let n = 0; n < warm; n++) await oneStep(null);
+  const cpu = argv.cpu ? new Session() : null;
+  if (cpu) {
+    cpu.connect();
+    await cpu.post('Profiler.enable');
+    await cpu.post('Profiler.setSamplingInterval', { interval: 200 });
+    await cpu.post('Profiler.start');
+  }
   measuring = true;
   const rows = blank();
   for (let n = 0; n < steps; n++) await oneStep(rows);
   measuring = false;
+  if (cpu) {
+    const stoppedAt = Number(process.hrtime.bigint()) / 1000;
+    const { profile } = await cpu.post('Profiler.stop');
+    writeFileSync(argv.cpu, JSON.stringify({ ...profile, spans, stoppedAt }));
+    cpu.disconnect();
+  }
 
   // Per-system cost comes from a further span, so the profiler's own clocks are not in the gate numbers.
   let systemsTotalMs = null, systems = null, slowest = null;
