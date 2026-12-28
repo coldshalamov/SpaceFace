@@ -6,6 +6,7 @@ import { resolveCollisionConsequence } from './impulseKernel.js';
 import { isHostileForAI } from '../ai/hostility.js';
 import { witnessLineOfSight } from './lineOfSight.js';
 import { finite } from '../core/math.js';
+import { entityRemovalCursor, someEntityRemovedSince } from '../core/entityQuery.js';
 export const EVIDENCE_REVISION = 2;
 export const EVIDENCE_LIMITS = Object.freeze({ episodes: 32, nodes: 32, terminals: 8, edges: 4, horizon: 480, gap: 180 });
 const JOURNALS = new WeakMap();
@@ -101,6 +102,8 @@ export function bodyLife(entity, state = activeState) {
     deathTick: entity.alive === false || entity.type === 'wreck' ? finite(state.tick) : null };
   j.lives.set(key, life);
   if (j.livesByEntity) j.livesByEntity.set(entity, life);
+  // A record made for a body that already left the world is due at the next sweep.
+  if (state.entities?.get?.(entity.id) !== entity) j.livesStale = true;
   return life;
 }
 export function noteBodyDeath(entity, state = activeState) {
@@ -477,19 +480,16 @@ export function pruneEvidence(state, tick, livesSweepEvery = 1) {
     else if (r.fieldActive && !(r.fieldActive.lastTick >= tick - 1)) closingField = true;
   });
   j.pendingRootTicks?.forEach((saved, id) => { if (tick - saved > 480 || tick < saved) j.pendingRootTicks.delete(id); });
-  j.bodies.forEach((b, id) => { if (!j.roots.has(b.rootId)) j.bodies.delete(id); });
+  j.bodies.forEach((b, id) => { if (!j.roots.has(b.rootId)) { j.bodies.delete(id); j.livesStale = true; } });
   j.contacts.prune(tick);
   j.constraints.forEach((c, id) => { if (!c.attached && tick - c.lastTick > 480) j.constraints.delete(id); });
   j.bridles?.forEach((b, id) => {
     if (tick - b.startTick > EVIDENCE_LIMITS.horizon || tick < b.startTick) j.bridles.delete(id);
   });
-  // `lives` is the one unbounded scan here — a long fight accrues a record per body that ever
-  // entered an observation, and the sweep re-reads every one of those entity ids per tick
-  // (PQ-210.01 Crucible CPU profile). The per-tick caller may sweep it on a cadence instead:
-  // a live entity's record is always retained by the identity filter, a stale record is
-  // invisible to every read (bodyLife rebinds through its identity check), and the serialize
-  // path prunes with the default cadence 1 before it reads, so saves are byte-identical.
-  if (livesSweepEvery <= 1 || tick % livesSweepEvery === 0) {
+  // `lives` is the one unbounded collection here: a long fight accrues a record per body that
+  // ever entered an observation. The per-tick caller sweeps it on a cadence, and no caller
+  // sweeps unless some record can have gone stale since the last sweep.
+  if ((livesSweepEvery <= 1 || tick % livesSweepEvery === 0) && takeStaleLives(j, state.entities)) {
     j.lives.forEach((l, id) => {
       if (state.entities?.get?.(l.entity.id)!==l.entity && !j.bodies.has(l.id)) {
         j.lives.delete(id);
@@ -500,6 +500,18 @@ export function pruneEvidence(state, tick, livesSweepEvery = 1) {
   // The live tick closes fields after stale influences have been removed.
   // No second pass over the roots is needed until a field interval ends.
   return closingField;
+}
+// A record is swept when its body is no longer the Map's occupant and no influence holds it.
+// After a sweep none qualifies, until a body with a record leaves the Map, an influence is
+// dropped, or a record is made for a body already gone.
+function takeStaleLives(j, entities) {
+  const cursor = entityRemovalCursor(entities);
+  const stale = j.livesStale || cursor < 0 || j.livesMap !== entities
+    || someEntityRemovedSince(entities, j.livesCursor, e => j.livesByEntity?.has(e) !== false);
+  j.livesMap = entities;
+  j.livesCursor = cursor;
+  j.livesStale = false;
+  return stale;
 }
 export function closeFieldIntervals(state,tick) {
   const j=journalFor(state);if(!j)return;
@@ -539,6 +551,7 @@ export function serializeStuntEvidence(state,extraIds=[]) {
 export function restoreStuntEvidence(state,raw,remap=null,{append=false}={}) {
   const j=append?journalFor(state):resetStuntEvidence(state);
   if(!j)return null;
+  j.livesStale=true;
   if(raw?.revision!==2 || !Number.isSafeInteger(raw.sequence))return j;
   raw=structuredClone(raw);
   const mapped=id=>remap?.get(String(id))??id;
