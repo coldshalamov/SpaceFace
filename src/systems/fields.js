@@ -228,14 +228,28 @@ function advanceEntityIdPastOccupied(state) {
   state.nextEntityId = next;
 }
 
+function pendingFrom(runtime, statusId, tick) {
+  const pending = runtime.pendingStatuses;
+  if (pending) for (let i = 0; i < pending.length; i++) {
+    const row = pending[i];
+    if (row && row.id === statusId && row.applyTick >= tick) return true;
+  }
+  return false;
+}
+
+// Runs for every held body on every step and nearly always finds nothing. `clear` does
+// nothing then, but builds a filtered copy of the queue to learn it, so look first.
 function cancelConsumeWithPartners(kernel, entity, runtime, statusId) {
   const def = kernel && kernel.catalog && kernel.catalog.statuses && kernel.catalog.statuses.get(statusId);
-  if (!def || !kernel.statuses || typeof kernel.statuses.clear !== 'function') return;
-  for (const interaction of def.interactions || []) {
+  if (!def || !def.interactions || !kernel.statuses || typeof kernel.statuses.clear !== 'function') return;
+  for (let i = 0; i < def.interactions.length; i++) {
+    const interaction = def.interactions[i];
     if (!interaction || interaction.consumeWith !== true) continue;
     const other = interaction.with;
     if (!other || other === statusId) continue;
-    kernel.statuses.clear(entity, runtime, other, 'polarity_cancel');
+    if ((runtime.statuses && runtime.statuses[other]) || pendingFrom(runtime, other, -Infinity)) {
+      kernel.statuses.clear(entity, runtime, other, 'polarity_cancel');
+    }
   }
 }
 
@@ -2256,9 +2270,7 @@ export const fields = {
     const tick = state.tick >>> 0;
     const active = runtime.statuses && runtime.statuses[statusId];
     if (active && active.expiresTick > tick + MASS_STATE_REFRESH_LEAD_TICKS) return;
-    const alreadyPending = (runtime.pendingStatuses || []).some((pending) => pending
-      && pending.id === statusId && pending.applyTick >= tick);
-    if (alreadyPending) return;
+    if (pendingFrom(runtime, statusId, tick)) return;
     kernel.statuses.schedule(entity, runtime, {
       id: statusId,
       stacks: 1,
@@ -2581,8 +2593,8 @@ export const fields = {
     if (!field) return;
     const magnitude = Math.hypot(accel.ax, accel.az);
     if (!(magnitude > 0)) return;
-    const side = signedHitSide(entity, { x: accel.ax, z: accel.az }, { pos: field.center }, entity.id);
     if (loose) {
+      const side = signedHitSide(entity, { x: accel.ax, z: accel.az }, { pos: field.center }, entity.id);
       const spec = resolvePhysicsBodySpec(entity);
       const targetSpin = side * Math.min(1.8, magnitude / 110);
       const change = (targetSpin - finite(entity.angVel)) * Math.min(1, dt * 3);
@@ -2602,7 +2614,8 @@ export const fields = {
       source: 'weapon', victimId: entity.id, attackerId: field.ownerId,
       attackerMass: owner ? resolvePhysicsBodySpec(owner).mass : 16,
       victimMass: resolvePhysicsBodySpec(entity).mass,
-      deltaV: Math.hypot(rec.dx, rec.dz), dirX: rec.dx, dirZ: rec.dz, hitSide: side,
+      deltaV: Math.hypot(rec.dx, rec.dz), dirX: rec.dx, dirZ: rec.dz,
+      hitSide: signedHitSide(entity, { x: accel.ax, z: accel.az }, { pos: field.center }, entity.id),
       provenance: {
         actorId: field.ownerId,
         tag: `field_${field.kind}`,
@@ -3386,51 +3399,31 @@ function containingPinField(fields, entity) {
   return best;
 }
 
+// Answers false for a body nothing names a reason for; that row is not shown.
 function writeRefusedPin(row, entity, field, state, isPrimed) {
-  const profile = fieldBodyProfile(entity, state, _famProfile);
-  const couple = couplingScale(profile);
-  const primed = typeof isPrimed === 'function' && isPrimed(entity) === true;
+  if (!field) return false;
+  let reason, profile = null;
+  if (!MASS_STATE_TYPES.has(entity.type)) reason = 'ineligible_type';
+  else if (String(entity.id) === String(field.ownerId)) reason = 'source_excluded';
+  else {
+    const exclude = field.filters ? field.filters.excludeId : null;
+    if (exclude != null && entity.id === exclude) reason = 'source_excluded';
+    else if (field.kind === FIELD_KINDS.WELL && typeof isPrimed === 'function' && isPrimed(entity) === true) reason = 'primed';
+    else if (!isDynamicPhysicsBodyEntity(entity)) reason = 'kinematic';
+    else return false;
+  }
+  profile = fieldBodyProfile(entity, state, _famProfile);
   blankPin(row);
   row.id = entity.id;
   row.x = entity.pos.x;
   row.z = entity.pos.z;
-  row.couple = couple;
-  if (!field) {
-    row.reason = 'unaffected';
-    return;
-  }
+  row.couple = couplingScale(profile);
+  row.reason = reason;
   row.fieldId = field.id;
   row.fieldKind = field.kind;
   row.fieldX = field.center.x;
   row.fieldZ = field.center.z;
-  if (!MASS_STATE_TYPES.has(entity.type)) {
-    row.reason = 'ineligible_type';
-    return;
-  }
-  if (String(entity.id) === String(field.ownerId)
-    || (field.filters && field.filters.excludeId != null && profile.id === field.filters.excludeId)) {
-    row.reason = 'source_excluded';
-    return;
-  }
-  if (field.kind === FIELD_KINDS.WELL && primed) {
-    row.reason = 'primed';
-    return;
-  }
-  if (profile.dynamic === false || profile.kinematic === true) {
-    row.reason = 'kinematic';
-    return;
-  }
-  if (!fieldAffectsBody(field, profile)) {
-    row.reason = 'unaffected';
-    return;
-  }
-  fieldRawAcceleration(field, entity.pos.x, entity.pos.z, _famRaw, null);
-  if (!(Math.hypot(_famRaw.ax, _famRaw.az) > 0)) {
-    row.reason = 'unaffected';
-    return;
-  }
-  // The force pass did not keep this body. Same law, not a second pin.
-  row.reason = 'unaffected';
+  return true;
 }
 
 function pushTool(field) {
@@ -3707,15 +3700,18 @@ export function readFieldFamily(input, shell) {
     sortedWatch.length = 0;
     for (let i = 0; i < watch.length; i++) sortedWatch.push(watch[i]);
     sortByPrecomputedId(sortedWatch, entityIdSortKey);
+    let unshown = null;
     for (let i = 0; i < sortedWatch.length && pinCount < FIELD_FAMILY_READ.maxPins; i++) {
       const entity = sortedWatch[i];
       if (!entity || _heldSet.has(entity) || _heldSet.has(String(entity.id))) continue;
       const field = containingPinField(fields, entity);
       const row = takeRow(out.pin.rows, pinCount, makeEmptyRow);
-      writeRefusedPin(row, entity, field, state, isPrimed);
-      if (row.reason === 'unaffected') continue;
-      pinCount++;
+      if (writeRefusedPin(row, entity, field, state, isPrimed)) { pinCount++; unshown = null; }
+      else unshown = entity;
     }
+    // The samples below read the owner and material left in this scratch by the last
+    // body profiled, shown or not.
+    if (unshown) fieldBodyProfile(unshown, state, _famProfile);
   }
   const prevPins = input && input.prevPins;
   _releasedIds.length = 0;
