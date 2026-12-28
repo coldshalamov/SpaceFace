@@ -5,7 +5,7 @@ import * as L from './battleLayout.js';
 
 /** Shared blocks every export takes: a pointer and a length for each of the twelve. */
 const SHARED_ARGS = 24;
-const REQUIRED = Object.freeze({ reset: 1, shift: 2, begin: 0, spawn: 8, grid: 0, disc: 3, nearest: 3, think: 0, attack: 0,
+const REQUIRED = Object.freeze({ reset: 1, shift: 2, begin: 0, spawn: 8, grid: 0, disc: 3, nearest: 3, line: 5, think: 0, attack: 0,
   zones: 0, collide: 0, free: 1, anger: 4, move: 0, shots: 0, status: 0, reap: 0, hit: 5, push: 5,
   hold: 1, release: 8 });
 /** Seconds a shove stays the pilot's: the same claim hurt() gives a wound (layout.blood). */
@@ -86,6 +86,9 @@ export function createLightTable({ kinds, seed = 1 } = {}) {
       return Array.from(world.found.subarray(0, count));
     },
     nearest(x, z, r) { return world.call.nearest(x - origin.x, z - origin.z, r); },
+    /** Live enemy and mine rows a circle of radius r touches moving along the line, as of the last grid, first
+     *  touched first. Returns how many: the i-th is world.found[i], met at world.times[i] (0..1 of the line). */
+    line: (x0, z0, x1, z1, r) => world.call.line(x0 - origin.x, z0 - origin.z, x1 - origin.x, z1 - origin.z, r),
     x: (i) => body.X[i] + origin.x,
     z: (i) => body.Z[i] + origin.z,
     /** Returns the hull lost. Death is only marked; `dead` says so. */

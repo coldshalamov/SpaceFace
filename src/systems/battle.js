@@ -173,7 +173,7 @@ export const battle = {
     this._whip(table, state);
     table.run();
     this._drain(table);
-    this._fieldContacts(table, state, dt);
+    this._fieldReport(table, state, dt);
     this._tellHurt(state);
     this._publish();
   },
@@ -199,31 +199,29 @@ export const battle = {
     });
   },
 
-  /** The pilot's wells and repulsors move rows inside the table; tell what they caught, as for any body. */
-  _fieldContacts(table, state, dt) {
+  /** What the pilot's wells and repulsors did to the Brood this step, as bt_zones told it while pushing. */
+  _fieldReport(table, state, dt) {
     const cast = broodPowerPass.get(state);
-    const fields = (this.registry?.get?.('fields')?.kernelList?.() || []).filter((f) => f.ownerId === state.playerId
-      && (f.kind === FIELD_KINDS.WELL || f.kind === FIELD_KINDS.REPULSOR) && f.center);
-    const contacts = [];
-    if (fields.length) {
-      const keep = 1 - BROOD_DRAG_PER_S * dt;
-      this._eachBrood((i) => {
-        const pos = { x: table.x(i), z: table.z(i) };
-        const vel = { x: table.world.body.VX[i], z: table.world.body.VZ[i] };
-        for (const field of fields) {
-          const { ax, az } = sampleFieldAcceleration(pos, vel, [field], state.simTime || 0,
-            { ...ZONE_BODY, mass: 1 / table.world.body.INVM[i] || ZONE_BODY.mass });
-          if (!ax && !az) continue;
-          const dx = ax * dt * keep, dz = az * dt * keep;
-          cast?.add(field.id, table.world.mark.SERIAL[i], pos.x, pos.z, dx, dz);
-          if ((i + state.tick) % 6 === 0 && contacts.length < 24) {
-            contacts.push({ fieldId: field.id, kind: field.kind,
-              surface: { pos, radius: table.world.body.RAD[i] }, dx, dz });
-          }
-        }
-      });
+    const { f, mark, body } = table.world;
+    const keep = 1 - BROOD_DRAG_PER_S * dt;
+    const told = f[L.F_TOLDN];
+    const due = [];
+    for (let n = 0; n < told; n++) {
+      const at = L.F_TOLD + n * L.TOLD_W;
+      const field = this._reported[f[at]], i = f[at + 1];
+      if (!field || table.dead(i)) continue;
+      const pos = { x: table.x(i), z: table.z(i) };
+      const dx = f[at + 2] * dt * keep, dz = f[at + 3] * dt * keep;
+      cast?.add(field.id, mark.SERIAL[i], pos.x, pos.z, dx, dz);
+      if ((i + state.tick) % 6 === 0) due.push({ i, zone: f[at], fieldId: field.id, kind: field.kind,
+        surface: { pos, radius: body.RAD[i] }, dx, dz });
     }
-    if (contacts.length) this.bus?.emit('fields:contacts', { tick: state.tick, contacts });
+    // The first two dozen by body, then field: the list is told in zone order.
+    if (due.length) {
+      const contacts = due.sort((a, b) => a.i - b.i || a.zone - b.zone).slice(0, 24)
+        .map(({ i, zone, ...contact }) => contact);
+      this.bus?.emit('fields:contacts', { tick: state.tick, contacts });
+    }
     cast?.finish();
   },
 
@@ -469,6 +467,7 @@ export const battle = {
     f[L.F_ENVMAX] = 1.25;
     f[L.F_PICKCOUPLE] = FIELD_COUPLING.pickupCouple;
     f[L.F_ZONETICK] = 0.25;
+    f[L.F_REPORTKIND] = this.kinds().broodFirst;
     f[L.F_FIRESECONDS] = BURNING.durationTicks / 60;
     f[L.F_FIRETICK] = BURNING.periodic.everyTicks / 60;
     f[L.F_FIREHEAT] = BURNING.periodic.packet.channels.thermal / f[L.F_FIRETICK];
@@ -556,8 +555,10 @@ export const battle = {
     const { z, h, caps } = table.world;
     const o = table.origin;
     let n = 0;
+    const reported = this._reported = [];
     const put = (a) => {
       if (n >= caps.zones || !(a.r > 0)) return;
+      reported[n] = a.report || null;
       const at = n++ * L.Z_W;
       z.fill(0, at, at + L.Z_W);
       z[at + L.Z_X] = a.x - o.x;
@@ -573,6 +574,7 @@ export const battle = {
       z[at + L.Z_SLOW] = a.slow || 0;
       z[at + L.Z_FIRE] = a.fire || 0;
       z[at + L.Z_CREDIT] = a.credit ? 1 : 0;
+      z[at + L.Z_REPORT] = a.report ? 1 : 0;
       z[at + L.Z_SHAPE] = a.shape || 0;
       z[at + L.Z_HALF] = a.half || 0;
       if (a.cone || a.shape) { z[at + L.Z_CONEX] = a.dir.x; z[at + L.Z_CONEZ] = a.dir.z; }
@@ -586,8 +588,11 @@ export const battle = {
         return;
       }
       const row = zoneOf(field, state.simTime || 0);
+      // The pilot is told what his own wells and repulsors did to the Brood (_fieldReport).
+      const report = field.ownerId === state.playerId
+        && (field.kind === FIELD_KINDS.WELL || field.kind === FIELD_KINDS.REPULSOR) ? field : null;
       if (row) put({ ...row, x: field.center.x, z: field.center.z, r: field.radius, dir: field.dir,
-        halfAngleRad: field.halfAngleRad, credit });
+        halfAngleRad: field.halfAngleRad, credit, report });
     };
     for (const field of this.registry?.get?.('fields')?.kernelList?.() || []) putField(field);
     for (const source of this.helpers.lightAreas?.values() || []) source(put, putField, state);

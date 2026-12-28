@@ -41,7 +41,7 @@ priv fn z1_couple(f: [f32], b: [f32], u: [u32], n: u64, i: u64) -> f32 {
 }
 
 /// One zone over the bodies in the grid cells it covers. A body sits in one cell, so it is met once.
-priv fn z1_one(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], z: [f32], mut e: [f32], g: [u32], at: u64) {
+priv fn z1_one(mut h: [u32], mut f: [f32], mut b: [f32], mut u: [u32], k: [f32], z: [f32], mut e: [f32], g: [u32], at: u64) {
     let n = h[H_BCAP].to_u64()
     let zx = z[at + Z_X]
     let zz = z[at + Z_Z]
@@ -66,6 +66,8 @@ priv fn z1_one(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], z: 
     let conec = z[at + Z_CONEC]
     let soft = z[at + Z_SOFT]
     let moves = pull != 0.0 || swirl != 0.0 || damp != 0.0
+    let tells = z[at + Z_REPORT] > 0.0
+    let zone = (at / Z_W).to_f32()
     // A whole cell of slack: the grid is from the start of the step and a latched body has ridden on since.
     let reach = if strip { radius + half + CELL } else { radius + CELL }
     let c0 = cell_of(zx - reach, f[F_GX], cols)
@@ -140,6 +142,21 @@ priv fn z1_one(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], z: 
                 }
                 b[ZAX * n + i] += fx
                 b[ZAZ * n + i] += fz
+                // One field's own share, capped as if it stood alone: what its caster is told it did.
+                if tells && (fx != 0.0 || fz != 0.0) && u[KIND * n + i].to_f32() >= f[F_REPORTKIND] {
+                    let count = f[F_TOLDN].to_u64()
+                    if count < TOLD_MAX {
+                        let mag = (fx * fx + fz * fz).sqrt()
+                        let most = f[F_FIELDMAX]
+                        let cut: f32 = if most > 0.0 && mag > most { most / mag } else { 1.0 }
+                        let row = F_TOLD + count * TOLD_W
+                        f[row] = zone
+                        f[row + 1] = i.to_f32()
+                        f[row + 2] = fx * cut
+                        f[row + 3] = fz * cut
+                        f[F_TOLDN] = (count + 1).to_f32()
+                    }
+                }
             }
             // Pickups are loot: fields move them, floors do not destroy them.
             if class == PICKUP { continue }
@@ -155,11 +172,12 @@ priv fn z1_one(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], z: 
 }
 
 /// Every zone on every light body in it: velocity first, then the damage that is due.
-@export("bt_zones") pub fn zones(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], mut e: [f32], g: [u32], c: [f32], p: [f32]) {
+@export("bt_zones") pub fn zones(mut h: [u32], mut f: [f32], mut b: [f32], mut u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], mut e: [f32], g: [u32], c: [f32], p: [f32]) {
     let n = h[H_BCAP].to_u64()
+    f[F_TOLDN] = 0.0
     for zi in 0..h[H_ZN].to_u64() {
         let at = zi * Z_W
-        if z[at + Z_R] > 0.0 { z1_one(mut h, f, mut b, mut u, k, z, mut e, g, at) }
+        if z[at + Z_R] > 0.0 { z1_one(mut h, mut f, mut b, mut u, k, z, mut e, g, at) }
     }
     let dt = f[F_DT]
     let tick = f[F_ZONETICK]

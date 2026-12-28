@@ -91,8 +91,8 @@ export function createBattleCore(module, caps = BATTLE_CAPS) {
     h[L.H_EN] = 0;
     return i;
   };
-  /** Times along the line for the bodies of the last bt_sweep_many, same order as world.found. */
-  world.times = world.f.subarray(L.F_SWEPT, L.F_SWEPT + 32);
+  /** Times along the line for the bodies of the last bt_line, same order as world.found. */
+  world.times = world.f.subarray(L.F_LINE, L.F_LINE + L.LINE_MAX);
   world.bytes = x.memory.buffer.byteLength;
   return world;
 }

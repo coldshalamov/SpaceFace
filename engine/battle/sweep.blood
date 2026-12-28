@@ -1,9 +1,7 @@
 namespace battle
 
-// Lines through the crowd (job F2): first body on a line, every body on it, and line of sight.
+// Lines through the crowd (job F2): every body on a line, and line of sight.
 // Like bt_disc: WHO comes from the grid of the last bt_grid, WHERE from b and o. A body born since then is unseen.
-
-pub const SWEEP_MAX: u64 = 32
 
 /// First time 0..1 at which a point moving from (fromx, fromz) by (dx, dz) is inside the circle; 2.0 = never.
 /// Starting inside or on the edge is 0. Shots use this too.
@@ -71,80 +69,38 @@ priv fn band(h: [u32], f: [f32], g: [u32], row: i32, x0: f32, z0: f32, x1: f32, 
     }
 }
 
-/// When the line first touches table row i, or 2.0: also for rows a line passes through (pickups, held, dead).
-priv fn body_t(h: [u32], b: [f32], u: [u32], k: [f32], i: u64, x0: f32, z0: f32, x1: f32, z1: f32, r: f32, skip_serial: u32) -> f32 {
-    let n = h[H_BCAP].to_u64()
-    let class = u[CLASS * n + i]
-    if (class != ENEMY && class != PIECE && class != MINE && class != ROCK) || (u[FLAGS * n + i] & FLAG_DEAD) != 0 || u[SERIAL * n + i] == skip_serial {
-        2.0
-    } else {
-        circle_t(x0, z0, x1 - x0, z1 - z0, b[X * n + i], b[n + i], r + b[RAD * n + i].max(k[u[KIND * n + i].to_u64() * K_W + K_CATCH]))
-    }
-}
-
-/// The first live light body on the line, or -1. Same time: the older serial. The answer's time, point and slot
-/// are left in f[F_HITT..F_HITSLOT] . skip_serial 0 skips nobody.
-@export("bt_sweep") pub fn sweep(h: [u32], mut f: [f32], b: [f32], u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], e: [f32], g: [u32], c: [f32], p: [f32], x0: f32, z0: f32, x1: f32, z1: f32, r: f32, skip_serial: u32) -> i32 {
-    let n = h[H_BCAP].to_u64()
-    let items = g_items(h)
-    let reach = reach_of(r)
-    let best: f32 = 2.0
-    let found: i32 = -1
-    for row in first_row(h, f, z0, z1, reach)..=last_row(h, f, z0, z1, reach) {
-        let (lo, hi) = band(h, f, g, row, x0, z0, x1, z1, reach)
-        for s in lo..hi {
-            let i = g[items + s]
-            if i < IS_OUT {
-                let j = i.to_u64()
-                let t = body_t(h, b, u, k, j, x0, z0, x1, z1, r, skip_serial)
-                if t <= 1.0 && (t < best || (t == best && u[SERIAL * n + j] < u[SERIAL * n + found.to_u64()])) {
-                    best = t
-                    found = i.to_i32()
-                }
-            }
-        }
-    }
-    f[F_HITT] = best
-    f[F_HITX] = if found < 0 { x1 } else { x0 + (x1 - x0) * best }
-    f[F_HITZ] = if found < 0 { z1 } else { z0 + (z1 - z0) * best }
-    f[F_HITSLOT] = found.to_f32()
-    found
-}
-
-/// The first SWEEP_MAX live light bodies on the line, in order of (time, serial). Returns how many.
-/// Slots are written to g[g_out..] (where bt_disc answers go). Times go to the LAST SWEEP_MAX floats of p until the
-/// layout has a block for them: those are also shot picture rows 4092..4095, so only good while H_QN <= 4092.
-@export("bt_sweep_many") pub fn sweep_many(h: [u32], mut f: [f32], b: [f32], u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], e: [f32], mut g: [u32], c: [f32], p: [f32], x0: f32, z0: f32, x1: f32, z1: f32, r: f32, skip_serial: u32) -> u32 {
+/// Every live enemy or mine row a circle of radius r touches as it moves along the line, in order of (time, slot):
+/// the one line answer for bolts, beams and cuts. Slots go to g[g_out..] (where bt_disc answers go), times to
+/// f[F_LINE..]. Returns how many; past LINE_MAX the latest are dropped.
+@export("bt_line") pub fn line(h: [u32], mut f: [f32], b: [f32], u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], e: [f32], mut g: [u32], c: [f32], p: [f32], x0: f32, z0: f32, x1: f32, z1: f32, r: f32) -> u32 {
     let n = h[H_BCAP].to_u64()
     let items = g_items(h)
     let out = g_out(h)
-    let times = F_SWEPT
     let reach = reach_of(r)
     let count: u64 = 0
     for row in first_row(h, f, z0, z1, reach)..=last_row(h, f, z0, z1, reach) {
         let (lo, hi) = band(h, f, g, row, x0, z0, x1, z1, reach)
         for s in lo..hi {
             let i = g[items + s]
-            if i < IS_OUT {
-                let j = i.to_u64()
-                let t = body_t(h, b, u, k, j, x0, z0, x1, z1, r, skip_serial)
-                if t <= 1.0 {
-                    // Sorted insert that drops the latest when full: rows are not met in time order.
-                    let serial = u[SERIAL * n + j]
-                    let at = count
-                    while at > 0 && (t < f[times + at - 1] || (t == f[times + at - 1] && serial < u[SERIAL * n + g[out + at - 1].to_u64()])) {
-                        if at < SWEEP_MAX {
-                            f[times + at] = f[times + at - 1]
-                            g[out + at] = g[out + at - 1]
-                        }
-                        at -= 1
-                    }
-                    if at < SWEEP_MAX {
-                        f[times + at] = t
-                        g[out + at] = i
-                        if count < SWEEP_MAX { count += 1 }
-                    }
+            if i >= IS_OUT { continue }
+            let j = i.to_u64()
+            let class = u[CLASS * n + j]
+            if (class != ENEMY && class != MINE) || (u[FLAGS * n + j] & FLAG_DEAD) != 0 { continue }
+            let t = circle_t(x0, z0, x1 - x0, z1 - z0, b[X * n + j], b[n + j], r + b[RAD * n + j])
+            if !(t <= 1.0) { continue }
+            // Sorted insert that drops the latest when full: rows are not met in time order.
+            let at = count
+            while at > 0 && (t < f[F_LINE + at - 1] || (t == f[F_LINE + at - 1] && i < g[out + at - 1])) {
+                if at < LINE_MAX {
+                    f[F_LINE + at] = f[F_LINE + at - 1]
+                    g[out + at] = g[out + at - 1]
                 }
+                at -= 1
+            }
+            if at < LINE_MAX {
+                f[F_LINE + at] = t
+                g[out + at] = i
+                if count < LINE_MAX { count += 1 }
             }
         }
     }

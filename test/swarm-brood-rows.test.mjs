@@ -145,12 +145,14 @@ test('a pilot well tells which Brood it caught', async () => {
   const off = h.bus.on('fields:contacts', (payload) => told.push(payload));
   const well = { id: 'test_well', kind: 'well', ownerId: state.playerId, center: { x: p.pos.x + 90, z: p.pos.z },
     radius: 120, strength: 200, falloff: 1, innerRadius: 0, damping: 0 };
-  system.registry = { get: () => ({ kernelList: () => [well] }) };
-  for (let i = 0; i < 6; i++) { state.tick++; system._fieldContacts(h.runtime.getHelpers().lightTable(), state, 1 / 60); }
+  system.registry = { get: (name) => (name === 'fields' ? { kernelList: () => [well] } : registry.get(name)) };
+  await send(6);
   system.registry = registry;
   off?.();
-  assert.ok(told.length >= 1);
-  assert.ok(told[0].contacts[0].dx > 0, 'pulled toward the well');
+  // Contacts with a surface are a row's; full ships' carry an id.
+  const rowContacts = told.flatMap((t) => t.contacts).filter((c) => c.surface);
+  assert.ok(rowContacts.length >= 1);
+  assert.ok(rowContacts[0].dx > 0, 'pulled toward the well');
 });
 
 test('a resting wreck is not set off by what runs into it, and a thrown one bursts once', () => {

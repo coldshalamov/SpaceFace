@@ -45,30 +45,16 @@ export function createPackFront(io) {
       radius: t.world.body.RAD[i], valid: true, score: 0, statuses: [] };
   }
 
-  /** Rows crossed by a segment, nearest first. */
-  function onSegment(t, from, to, radius) {
-    const dx = to.x - from.x, dz = to.z - from.z;
-    const len2 = dx * dx + dz * dz;
-    const hits = [];
-    for (const i of t.disc(from.x + dx / 2, from.z + dz / 2, Math.sqrt(len2) / 2 + radius)) {
-      if (!targetable(t, i)) continue;
-      const rx = from.x - t.x(i), rz = from.z - t.z(i);
-      const reach = radius + t.world.body.RAD[i];
-      const c = rx * rx + rz * rz - reach * reach;
-      let at = 0;
-      if (c > 0) {
-        const b = rx * dx + rz * dz;
-        const disc = b * b - len2 * c;
-        if (len2 <= 0 || b >= 0 || disc < 0) continue;
-        at = (-b - Math.sqrt(disc)) / len2;
-        if (at > 1) continue;
-      }
-      hits.push({ i, t: at });
-    }
-    return hits.sort((a, b) => a.t - b.t || a.i - b.i);
-  }
-
   const finiteXZ = (p) => !!p && Number.isFinite(p.x) && Number.isFinite(p.z);
+
+  /** Rows a line crosses, first met first. Copied out: a hit may run a listener that asks for another line. */
+  function onLine(t, from, to, radius) {
+    const n = t.line(from.x, from.z, to.x, to.z, radius);
+    const { found, times } = t.world;
+    const hits = new Array(n);
+    for (let i = 0; i < n; i++) hits[i] = { i: found[i], t: times[i] };
+    return hits;
+  }
 
   /** What a status on a blast does to a row: fire, a slow, loss of control. */
   function afflict(t, i, statuses) {
@@ -184,7 +170,7 @@ export function createPackFront(io) {
       let hits = 0, killed = 0;
       if (t && finiteXZ(from) && finiteXZ(to) && damage > 0) {
         const credited = io.credited(ownerId);
-        for (const { i } of onSegment(t, from, to, radius).slice(0, maxTargets)) {
+        for (const { i } of onLine(t, from, to, radius).slice(0, maxTargets)) {
           t.hit(i, damage, causeOf(cause), credited);
           hits++;
           if (t.dead(i)) killed++;
@@ -206,7 +192,7 @@ export function createPackFront(io) {
       const t = active();
       if (!t) return null;
       const { from, to, radius = 0 } = request;
-      const first = onSegment(t, from, to, radius)[0];
+      const first = onLine(t, from, to, radius)[0];
       return first ? target(t, first.i) : null;
     },
 
@@ -249,7 +235,7 @@ export function createPackFront(io) {
       const { from, to, radius = 0, projectile = null } = request;
       if (!t || !finiteXZ(from) || !finiteXZ(to)) return null;
       const struck = projectile ? struckBy.get(projectile) : null;
-      const first = onSegment(t, from, to, radius).find(({ i }) => !struck?.has(`${i}:${t.world.mark.GEN[i]}`));
+      const first = onLine(t, from, to, radius).find(({ i }) => !struck?.has(`${i}:${t.world.mark.GEN[i]}`));
       if (!first) return null;
       out.ok = true;
       out.wave = null;
