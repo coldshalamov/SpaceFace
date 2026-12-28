@@ -147,6 +147,8 @@ export function spawnRestoredCatalogStation(state, helpers, stationId, sectorId,
     && (!worldLedgerHoldsId(state.world, spec.id)
       || (state.restoreReservedEntityIds instanceof Set && state.restoreReservedEntityIds.has(spec.id))))) delete spec.id;
   if (!Number.isFinite(spec.ttl) || spec.ttl <= 0) spec.ttl = Infinity;
+  // On sector return the catalog must bind this exact witness, including its
+  // occupant generation and recoil. A freshly generated body loses that evidence.
   spec.flags = { ...spec.flags, persistent: true, noInterp: true };
   const activity = spec.activity;
   delete spec.activity;

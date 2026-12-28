@@ -116,6 +116,20 @@ async function fly(page, mode) {
       try {
         result = await page.waitForFunction(readFlight, { swarm, from, moving }, { timeout })
           .then(consumePageConditionValue);
+      } catch (error) {
+        // Collect the actual held command before finally releases W.
+        const flight = await page.evaluate(() => {
+          const s = window.SF?.state;
+          const pilot = s?.entities?.get(s.playerId);
+          return { tick: s?.tick, time: s?.simTime, wave: s?.run?.wave, phase: s?.run?.phase,
+            screensHidden: document.getElementById('screens')?.getAttribute('aria-hidden'),
+            ships: [...(s?.entities?.values() ?? [])].filter(e => e !== pilot && e.alive && e.type === 'ship').length,
+            hull: pilot?.hull, x: pilot?.pos?.x, z: pilot?.pos?.z, moveZ: s?.input?.moveZ,
+            throttle: s?.input?.throttle, pitch: s?.input?.pitchIntent };
+        }).catch(() => null);
+        const stage = moving ? 'W movement' : from ? 'simulation advance' : 'uncovered flight';
+        console.error(`  waiting for ${stage}: ${JSON.stringify({ from, flight })}`);
+        throw error;
       } finally {
         if (moving) await page.keyboard.up('KeyW');
       }
