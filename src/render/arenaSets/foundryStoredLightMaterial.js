@@ -8,7 +8,7 @@ import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 import { intactPlateFinish, rememberIntactPlate } from '../ships/hullBreach.js';
 import { registerGeometryPreservingShaderHook, preserveIllustratedPass } from '../shaderPoseProvenance.js';
 import { createFoundryEventLight, FOUNDRY_EVENT_TEXEL_WU } from './foundryEventLight.js';
-import { BOW_REFLECTORS, LOCAL_LIGHT_CHUNK } from '../localLightShader.js';
+import { BOW_VIEW_PROFILE, LOCAL_LIGHT_CHUNK } from '../localLightShader.js';
 import { LOOK_HEADLIGHT } from '../../data/lookMoods.js';
 import { FOUNDRY_FLOOR_TOP_Y, FOUNDRY_GATE_FACE_X, FOUNDRY_GATEHOUSE } from '../../data/foundryHall.js';
 import { createFoundryOccupancy, FOUNDRY_CONTACT_RADIUS } from './foundryOccupancy.js';
@@ -153,8 +153,15 @@ const ownLightsBegin = hallLightsChunk;
 const hallBowLamp = /* glsl */`
   #if ( NUM_SPOT_LIGHTS > 0 ) && ( NUM_SPOT_LIGHT_SHADOWS > 0 )
     float sfLampView = smoothstep(0.55, 0.92, viewMatrix[1][1]);
-    if (sfLampView > 0.0 && spotLights[0].color != vec3(0.0)) {
-      ${BOW_REFLECTORS}
+    vec3 sfLensRay = spotLights[0].position - geometryPosition;
+    vec3 sfLensAxis = spotLights[0].direction;
+    float sfLensDepth = dot(sfLensRay, sfLensAxis);
+    // The reach and facing factors below are exactly zero outside these
+    // limits. Keep the full reflector profile, including its off-axis tails.
+    if (sfLampView > 0.0 && spotLights[0].color != vec3(0.0)
+        && sfLensDepth > 0.0 && sfLensDepth < spotLights[0].distance
+        && dot(geometryNormal, sfLensRay) > 0.0) {
+      ${BOW_VIEW_PROFILE}
       float sfReach = smoothstep(0.0, 26.0, sfLensDepth)
         * (1.0 - smoothstep(55.0, spotLights[0].distance, sfLensDepth));
       float sfFace = max(0.0, dot(geometryNormal, sfLensRay)) / max(1.0, sfLensDepth);

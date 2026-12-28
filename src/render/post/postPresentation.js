@@ -242,28 +242,28 @@ export const SPACE_POST_PRESENTATION_GLSL = /* glsl */`
     // those values once without bilinear filtering. Only the two
     // subpixel AA taps, a bent lens or an actual resize need filtering.
     ivec2 size = textureSize(sceneTexture, 0);
-    vec3 c, rgbNW, rgbNE, rgbSW, rgbSE;
+    const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
+    vec3 c;
+    // Only the centre contributes RGB. Keep four scalars across the
+    // sampling branch for the edge direction, detail and ink tests.
+    float lumaNW, lumaNE, lumaSW, lumaSE;
     if (uScenePixelMatched && all(equal(uv, vUv))) {
       ivec2 pixel = ivec2(gl_FragCoord.xy);
       ivec2 lo = max(pixel - 1, ivec2(0));
       ivec2 hi = min(pixel + 1, size - 1);
       c = texelFetch(sceneTexture, pixel, 0).rgb;
-      rgbNW = texelFetch(sceneTexture, ivec2(lo.x, hi.y), 0).rgb;
-      rgbNE = texelFetch(sceneTexture, hi, 0).rgb;
-      rgbSW = texelFetch(sceneTexture, lo, 0).rgb;
-      rgbSE = texelFetch(sceneTexture, ivec2(hi.x, lo.y), 0).rgb;
+      lumaNW = dot(texelFetch(sceneTexture, ivec2(lo.x, hi.y), 0).rgb, luma);
+      lumaNE = dot(texelFetch(sceneTexture, hi, 0).rgb, luma);
+      lumaSW = dot(texelFetch(sceneTexture, lo, 0).rgb, luma);
+      lumaSE = dot(texelFetch(sceneTexture, ivec2(hi.x, lo.y), 0).rgb, luma);
     } else {
       c = textureLod(sceneTexture, uv, 0.0).rgb;
-      rgbNW = textureLodOffset(sceneTexture, uv, 0.0, ivec2(-1, 1)).rgb;
-      rgbNE = textureLodOffset(sceneTexture, uv, 0.0, ivec2( 1, 1)).rgb;
-      rgbSW = textureLodOffset(sceneTexture, uv, 0.0, ivec2(-1,-1)).rgb;
-      rgbSE = textureLodOffset(sceneTexture, uv, 0.0, ivec2( 1,-1)).rgb;
+      lumaNW = dot(textureLodOffset(sceneTexture, uv, 0.0, ivec2(-1, 1)).rgb, luma);
+      lumaNE = dot(textureLodOffset(sceneTexture, uv, 0.0, ivec2( 1, 1)).rgb, luma);
+      lumaSW = dot(textureLodOffset(sceneTexture, uv, 0.0, ivec2(-1,-1)).rgb, luma);
+      lumaSE = dot(textureLodOffset(sceneTexture, uv, 0.0, ivec2( 1,-1)).rgb, luma);
     }
-    float lumaNW = dot(rgbNW, vec3(0.2126, 0.7152, 0.0722));
-    float lumaNE = dot(rgbNE, vec3(0.2126, 0.7152, 0.0722));
-    float lumaSW = dot(rgbSW, vec3(0.2126, 0.7152, 0.0722));
-    float lumaSE = dot(rgbSE, vec3(0.2126, 0.7152, 0.0722));
-    float lumaM = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    float lumaM = dot(c, luma);
     outEdgeDetail = clamp(lumaM - 0.25 * (lumaNW + lumaNE + lumaSW + lumaSE), -0.35, 0.35);
     float lumaMin = min(lumaM, min(min(lumaNW, lumaNE), min(lumaSW, lumaSE)));
     float lumaMax = max(lumaM, max(max(lumaNW, lumaNE), max(lumaSW, lumaSE)));
@@ -283,7 +283,7 @@ export const SPACE_POST_PRESENTATION_GLSL = /* glsl */`
         vec2 stepUv = tangent * (.84 / sector) / vec2(size);
         vec3 along = .5 * (textureLod(sceneTexture, uv + stepUv, 0.0).rgb +
                            textureLod(sceneTexture, uv - stepUv, 0.0).rgb);
-        float lumaA = dot(along, vec3(.2126, .7152, .0722));
+        float lumaA = dot(along, luma);
         // A hot spark adjacent to a dark edge must never be pulled into
         // the silhouette. Attenuate the solve at outliers on either side.
         float error = abs(lumaA - lumaM) / contrast;
@@ -292,7 +292,7 @@ export const SPACE_POST_PRESENTATION_GLSL = /* glsl */`
       }
     }
     if (uLookInk == 0.0) return resolved;
-    float y = dot(resolved, vec3(0.2126, 0.7152, 0.0722));
+    float y = dot(resolved, luma);
     // Both the edge and the four shadow ramps are zero here. The resolved
     // luma can lie outside the input range, so bound its rise separately.
     if (max(contrast, y - lumaMin) < 0.15 * (0.035 + y)) return resolved;

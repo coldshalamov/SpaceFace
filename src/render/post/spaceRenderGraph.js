@@ -272,13 +272,15 @@ const COMPOSITE_FRAG = /* glsl */`
     slowTimeMaskUv = uv;
     float edgeDetail;
     vec3 scene = sampleSpaceIllustratedSceneBounded(tScene, uv, edgeDetail);
-    // The canonical chain has already tent-upsampled every level into tBloom0.
+    // Bloom has already been tent-upsampled into tBloom0. Both it and
+    // the AO target use bilinear sampling with just one mip level.
     vec3 bloom = vec3(0.0);
-    if (uBloomWeight != 0.0) bloom = texture2D(tBloom0, uv).rgb * uBloomWeight;
+    if (uBloomWeight != 0.0) bloom = textureLod(tBloom0, uv, 0.0).rgb * uBloomWeight;
     // AO modulates surfaces. Participating-media radiance is composed afterwards, in linear HDR,
     // so the surface-only approximation cannot darken light scattered in front of those surfaces.
-    if (uAoStrength > 0.0) scene *= mix(1.0, texture2D(tAo, uv).r, uAoStrength);
-    scene = composeNocturneAtmosphere(scene, uv, uv);
+    if (uAoStrength > 0.0) scene *= mix(1.0, textureLod(tAo, uv, 0.0).r, uAoStrength);
+    // Skip even the per-pixel bounds check when the whole view is clear.
+    if (uNocturneAtmosphere >= 0.5) scene = composeNocturneAtmosphere(scene, uv, uv);
     vec3 spill = bloom;
     vec3 color = composeSpacePostPresentation(
       scene, spill, vUv, gl_FragCoord.xy * uPresentationScale, uExposure, uAces,

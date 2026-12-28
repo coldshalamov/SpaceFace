@@ -127,7 +127,7 @@ export const NOCTURNE_ATMOSPHERE_COMPOSITE_GLSL = /* glsl */`
           + texelFetch(tNocturneScatter, hi, 0) * weights.w) / total;
   }
   vec3 composeNocturneAtmosphere(vec3 scene, vec2 uv, vec2 depthUv) {
-    if (uNocturneAtmosphere < 0.5 || outsideNocturneMedia(uv)) return scene;
+    if (outsideNocturneMedia(uv)) return scene;
     vec4 medium = sampleNocturneAtmosphere(uv, depthUv);
     return scene * clamp(medium.a, 0.0, 1.0) + max(medium.rgb, vec3(0.0));
   }

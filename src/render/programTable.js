@@ -240,13 +240,13 @@ function instanceBranches(vertex) {
 // columns are zero, so tbn * mapN returns the unperturbed normal for the flat
 // 1x1 map and the lookup is a no-op. <normal_fragment_maps> stays wherever the
 // material put it.
-const normalBegin = `
+const normalBegin = useUvNormal => `
   float faceDirection = gl_FrontFacing ? 1.0 : -1.0;
   vec3 normal = normalize(vNormal) * faceDirection;
   if (sfFlightDetail.z > 0.5) normal = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
   vec3 nonPerturbedNormal = normal;
   mat3 tbn = mat3(vec3(0.0), vec3(0.0), normal);
-  if (sfFlightDetail.y > 0.5) {
+  if (${useUvNormal}) {
     if (sfFlightPass.z > 0.5 && sfFlightDetail.z < 0.5) {
       tbn = mat3(normalize(vTangent), normalize(vBitangent), normal);
     } else {
@@ -883,16 +883,21 @@ const physicalEnvironment = ShaderChunk.lights_fragment_maps
 function expandFragment(p, block, physical, geology) {
   p.fragmentShader = specializeFlightLights(p.fragmentShader);
   if (p.flightNormals) {
+    // A decoded stone replaces the entire UV normal with its projection.
+    // Skip the discarded tangent frame and texture read together. Both flags
+    // are uniforms, so derivatives stay valid on the maps-off fallback.
+    const useUvNormal = physical && (p.flightSurface === 'triplanar' || p.flightSurface === 'triplanar-instance')
+      ? 'sfFlightDetail.y > 0.5 && sfTpOn <= 0.5' : 'sfFlightDetail.y > 0.5';
     p.fragmentShader = p.fragmentShader
       .replace('#include <normalmap_pars_fragment>',
         ShaderChunk.normalmap_pars_fragment.replace('! defined ( USE_TANGENT ) && ', ''))
-      .replace('#include <normal_fragment_begin>', normalBegin);
+      .replace('#include <normal_fragment_begin>', normalBegin(useUvNormal));
     if (physical || p.flightSurface === 'diffuse') {
       const maps = geology ? ShaderChunk.normal_fragment_maps
         .replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (sfMaterialFeatures.y > 0.5 ? vSfGeologyPbr.a : 1.0);')
         : '#include <normal_fragment_maps>';
       p.fragmentShader = p.fragmentShader.replace('#include <normal_fragment_maps>',
-        'if (sfFlightDetail.y > 0.5) {\n' + maps + '\n}\n');
+        'if (' + useUvNormal + ') {\n' + maps + '\n}\n');
     }
   }
   if (physical) {

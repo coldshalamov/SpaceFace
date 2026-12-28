@@ -1935,7 +1935,9 @@ test('late slag and rescue finishes share the baked stone program in the hall an
   const { makeFoundryBodyLightMaterial } = await import('../src/render/arenaSets/foundryStoredLightMaterial.js');
   const { flightProgramLookup } = await import('../src/render/programTable.js');
   for (const attach of [installSwarmPebbleHotSlag, installRescueRockSurface]) {
-    const rock = new THREE.MeshStandardMaterial();
+    const normalMap = new THREE.Texture();
+    t.after(() => normalMap.dispose());
+    const rock = new THREE.MeshStandardMaterial({ normalMap });
     rock.userData = { spacefaceMaterialRole: 'geology', forgeShip: 'place_rock_slag_pebble' };
     assert.ok(installIllustratedSurface(rock));
     assert.ok(attach(rock));
@@ -1952,6 +1954,10 @@ test('late slag and rescue finishes share the baked stone program in the hall an
       const hit = flightProgramLookup(shader, spacefaceProgramSourceKey);
       assert.equal(hit.family, material === rock ? 'triplanar' : 'triplanar-instance');
       const p = foldedProgram(material, true);
+      const guards = p.fragmentShader.split('if (sfFlightDetail.y > 0.5 && sfTpOn <= 0.5) {');
+      assert.equal(guards.length, 3, 'only the fallback needs the authored normal frame and sample');
+      assert.ok(guards[1].includes('getTangentFrame('));
+      assert.match(guards[2], /^\s*#include <normal_fragment_maps>\s*}\s*if \(sfTpOn > 0\.5\) \{\s*normal = normalize\(vTpNormalToView \* sfTpNormalOut\)/);
       const data = new Float32Array(flightProgramFactory.materialFloats);
       flightProgramFactory.writeMaterialBlock({ data, ints: new Int32Array(data.buffer) }, material, p.uniforms);
       assert.equal(data[19], Number(material === rock));

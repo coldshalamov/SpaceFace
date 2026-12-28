@@ -27,9 +27,9 @@ export const SLOW_TIME_POST_GLSL = /* glsl */`
     if (uSlowTimeMaskReady > 0.5) {
       vec2 dx = vec2(uSlowTimeMaskBlur.x, 0.0);
       vec2 dy = vec2(0.0, uSlowTimeMaskBlur.y);
-      float mask = 0.5 * texture2D(tSlowTimeMask, slowTimeMaskUv).r;
-      mask += 0.125 * (texture2D(tSlowTimeMask, slowTimeMaskUv - dx).r + texture2D(tSlowTimeMask, slowTimeMaskUv + dx).r
-        + texture2D(tSlowTimeMask, slowTimeMaskUv - dy).r + texture2D(tSlowTimeMask, slowTimeMaskUv + dy).r);
+      float mask = 0.5 * textureLod(tSlowTimeMask, slowTimeMaskUv, 0.0).r;
+      mask += 0.125 * (textureLod(tSlowTimeMask, slowTimeMaskUv - dx, 0.0).r + textureLod(tSlowTimeMask, slowTimeMaskUv + dx, 0.0).r
+        + textureLod(tSlowTimeMask, slowTimeMaskUv - dy, 0.0).r + textureLod(tSlowTimeMask, slowTimeMaskUv + dy, 0.0).r);
       drain *= 1.0 - mask;
     }
     return mix(colour, vec3(dot(colour, vec3(0.2126, 0.7152, 0.0722))), drain);
