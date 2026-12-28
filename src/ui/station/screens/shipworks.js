@@ -1,6 +1,6 @@
 import { numberOr as finite } from '../../../core/math.js';
 import { shipworksFrameHtml } from '../../views/stationFrames.js';
-import { injectOrreryShipworks, powerDialSvg } from '../../orrery/shipworksLayouts.js';
+import { hullRailIndex, injectOrreryShipworks, portraitSaleDial, PORTRAIT_SHIPYARD, powerDialSvg } from '../../orrery/shipworksLayouts.js';
 import { injectOrreryStationShipworks } from '../../orrery/station-shipworksLayouts.js';
 import { isPhoneLayout } from '../../phoneLayout.js';
 import { createHullSchematic } from '../../orrery/hullSchematic.js';
@@ -979,6 +979,8 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
   const nameplateHome = document.createComment('shipworks nameplate');
   nameplateEl?.before(nameplateHome);
   const compactFlightNameplate = window.matchMedia('(max-width:1500px) and (max-height:800px)');
+  const portraitShipyard = window.matchMedia(PORTRAIT_SHIPYARD);
+  const portraitSale = () => mode === 'buy' && host === 'dock' && portraitShipyard.matches;
   const syncNameplatePlacement = () => {
     const main = el.querySelector('.sx-sw__main');
     if (!nameplateEl || !main) return;
@@ -2570,6 +2572,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
   function stageRingGeo() {
     const W = stageEl.clientWidth || 0; const H = stageEl.clientHeight || 0;
     if (W < 240 || H < 160) return null;
+    if (portraitSale()) return portraitSaleDial(W, H);
     if (mode !== 'buy') { const r = readJigRing(); if (r) jigRing = r; }
     const g = jigRing && Math.abs(jigRing.W - W) <= 1 && Math.abs(jigRing.H - H) <= 1
       ? { hx: jigRing.hx, hy: jigRing.hy, R: jigRing.R }
@@ -2626,7 +2629,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     return t;
   }
   // the caption's radius: the jig engraving's on a tall stage, tucked under the foot on a short one
-  const captionRadius = (g) => g.R + (ringShort() ? 16 : 38);
+  const captionRadius = (g) => g.R + (g.portrait || ringShort() ? 16 : 38);
   let saleRing = null;
   let saleZoomKey = '';
   const captionSpans = new Map();
@@ -2865,7 +2868,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     saleRing.setAttribute('viewBox', `0 0 ${g.W} ${g.H}`);
     saleRing.textContent = '';
     const f = (n) => Math.round(n * 100) / 100;
-    const short = ringShort();
+    const short = g.portrait || ringShort();
     // the bezel: a band with a body from R - bw to R (inward: every word outside keeps its place), edged at both radii
     const bw = bezelWidth(g);
     saleRing.appendChild(orrSvg('path', { d: orrArcD(g.hx, g.hy, g.R - bw / 2, 0, 360), class: 'sx-sw__bezel-band', 'stroke-width': bw }));
@@ -3432,7 +3435,9 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     seatSaleStats(g);
     const rack = el.querySelector('.sx-sw-verbs');
     if (!rack) return;
-    if (onPhoneGlass()) { rack.classList.add('sx-sw-verbs--unseated'); rack.style.cssText = ''; return; }
+    if (onPhoneGlass() || (host === 'dock' && portraitShipyard.matches)) {
+      rack.classList.add('sx-sw-verbs--unseated'); rack.style.cssText = ''; return;
+    }
     // The compact berth scrolls the instrument: its actions must scroll with it.
     if (host === 'dock' && typeof window !== 'undefined'
         && window.matchMedia('(min-width:901px) and (max-width:1100px) and (max-height:640px)').matches) {
@@ -4293,9 +4298,10 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     const activeRect = active.getBoundingClientRect();
     const max = Math.max(0, railListEl.scrollHeight - railListEl.clientHeight);
     if (max <= 0) { requestUiFrame(updateRailControls); return; }
-    const desired = railListEl.scrollTop
-      + (activeRect.top + activeRect.height / 2)
-      - (railRect.top + railRect.height / 2);
+    // A centred row would cut both its neighbours in half on a two-row phone rail.
+    const desired = railListEl.scrollTop + (portraitSale()
+      ? Math.min(0, activeRect.top - railRect.top) + Math.max(0, activeRect.bottom - railRect.bottom)
+      : (activeRect.top + activeRect.height / 2) - (railRect.top + railRect.height / 2));
     const top = Math.max(0, Math.min(max, desired));
     const reducedMotion = document.documentElement?.classList?.contains('sf-reduce-motion');
     railListEl.scrollTo({ top, behavior: reducedMotion ? 'auto' : 'smooth' });
@@ -4391,6 +4397,11 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     renderCenter();
     renderSide();
     queueRevealSelectedShip({ focus });
+    // On the shortest screens the offer begins below the fold. A tap brings
+    // it into view. Arrow navigation keeps the focused hull on screen.
+    if (!focus && portraitSale()) {
+      sideEl.querySelector('.sx-sw-side__details > summary')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
     if (ctx.bus) ctx.bus.emit('audio:cue', { id: 'ui_tab' });
     return true;
   }
@@ -5743,11 +5754,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     if (!rows.length) return;
     const current = ev.target.closest('.sx-sw-row') || railListEl.querySelector('.sx-sw-row.is-active');
     const currentIndex = Math.max(0, rows.indexOf(current));
-    let nextIndex = currentIndex;
-    if (ev.key === 'ArrowLeft' || ev.key === 'ArrowUp') nextIndex = Math.max(0, currentIndex - 1);
-    if (ev.key === 'ArrowRight' || ev.key === 'ArrowDown') nextIndex = Math.min(rows.length - 1, currentIndex + 1);
-    if (ev.key === 'Home') nextIndex = 0;
-    if (ev.key === 'End') nextIndex = rows.length - 1;
+    const nextIndex = hullRailIndex(currentIndex, rows.length, ev.key, portraitSale() ? 2 : 1);
     ev.preventDefault();
     ev.stopPropagation();
     if (nextIndex === currentIndex) {
@@ -5814,6 +5821,14 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     if (!ev.target.matches('input[data-lot-bid]')) return;
     if (ev.key === 'Enter') { ev.preventDefault(); lotDialog.querySelector('[data-lot-verb="bid"]')?.click(); }
   });
+
+  // The summary can sit just above the dock navigation. Reveal the expanded readings
+  // without pushing the offer away when they are already in view.
+  sideEl.addEventListener('toggle', (ev) => {
+    if (ev.target.open && ev.target.matches('.sx-sw-side__details') && portraitSale()) {
+      ev.target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  }, true);
 
   sideEl.addEventListener('click', (ev) => {
     if (handleGoalClick(ev)) return;

@@ -82,8 +82,34 @@ export function powerDialSvg({ cap = 0, draws = [], ghost = null, systems = [] }
 }
 const escapeXml = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+// Keep the rotating index and caption inside the stage. The widest socket word,
+// THRUSTERS, starts 12px beyond the bezel on the 116° bearing.
+export function portraitSaleDial(W, H) {
+  const R = Math.min(W / 2 - 82, (H - 36) / 2);
+  return { W, H, hx: W / 2, hy: H / 2 - 2, R, gutter: 0, portrait: true };
+}
+
+// The phone's offer grid uses the same left/right reading order as the rail.
+// Up/down stay in the same column unless the last row has only one offer.
+export function hullRailIndex(index, count, key, columns = 1) {
+  if (key === 'Home') return 0;
+  if (key === 'End') return count - 1;
+  if (key === 'ArrowUp') return index < columns ? index : index - columns;
+  if (key === 'ArrowDown') {
+    if (Math.floor(index / columns) === Math.floor((count - 1) / columns)) return index;
+    return Math.min(count - 1, index + columns);
+  }
+  if (key === 'ArrowLeft') return Math.max(0, index - 1);
+  if (key === 'ArrowRight') return Math.min(count - 1, index + 1);
+  return index;
+}
+
 const STYLE_ID = 'sf-orrery-shipworks';
 const W = 'html body #screens > .sx-berth.orr-station .sx-sw';
+export const PORTRAIT_SHIPYARD = '(orientation:portrait) and (max-width:700px)';
+const SALE = `${W}.sx-sw--buying:not(.is-choosing)`;
+const YARD = `${W}:not(.is-choosing)`;
+const FLEET = `${YARD}:not(.sx-sw--buying)`;
 const D = W.replace('html body', 'html:root:not([data-sf-mobile="1"]) body');
 const BONE = '236 230 216';
 const POOL = '7 8 10';
@@ -1197,7 +1223,7 @@ ${W}:is(.orr-sw--jig, .sx-sw--buying) .sx-sw__main:has(.sx-sw-verbs--unseated) {
    it with the nameplate and the camera words, so long system names landed on "Name this hull" and
    on LEFT · CENTER · RIGHT. The condition word rides the title's line, the rename field is one
    compact line, and the camera words sit at the right end of the verb row under the stage. */
-@media (max-width:1100px) and (max-height:640px) and (hover:hover) {
+@media (max-width:1100px) and (max-height:640px) and (hover:hover) and (orientation:landscape) {
   ${W} .sx-sw__nameplate .sx-sw__crestLine { flex-wrap:nowrap !important; gap:0 10px !important; }
   ${W} .sx-sw__nameplate .sx-sw__nameEdit { font-size:12px !important; line-height:16px !important; padding:1px 0 2px !important; }
   ${W} .sx-sw__stage.is-live:not(.has-salering) > .sx-sw__camera { left:auto !important; right:0 !important; bottom:auto !important; top:calc(100% - 2px) !important; z-index:7 !important; }
@@ -1275,7 +1301,7 @@ ${W}:is(.orr-sw--jig, .sx-sw--buying) .sx-sw__main:has(.sx-sw-verbs--unseated) {
    full-width in-flow top band, so that pin lands ON the band (and on any hardpoint card the
    solver parks under its right edge). Park identity as a one-line kicker above the stage and
    drop the stage under it — same pattern as the ≤460 rule, gated to the phone-band width. */
-@media (max-width:700px) and (max-height:640px) and (hover:hover) {
+@media (max-width:700px) and (max-height:640px) and (hover:hover) and (orientation:landscape) {
   ${W}.orr-sw--jig > .sx-sw__side {
     left: calc(190px + 8px) !important;
     right: 8px !important;
@@ -1930,6 +1956,103 @@ ${W} :is(.sx-sw-verb.orr-lampkey, .sx-modrow .sx-modrow__buy.orr-lampkey, .sx-bu
 ${W} :is(.sx-sw-verb.orr-lampkey, .sx-modrow .sx-modrow__buy.orr-lampkey, .sx-buybar .orr-lampkey):not(:disabled):is(:hover, :focus-visible)::before {
   border-color:#fff1cf !important;
   background:linear-gradient(180deg, rgb(224 181 94 / .46) 0%, rgb(224 181 94 / .22) 100%) !important;
+}
+
+/* A phone-width berth (including a resized window) keeps the hull, offer and controls
+   together. Flatten only the stage wrapper, so the full comparison follows the offer.
+   Keep the existing screen scroller and dock navigation on both touch and desktop. */
+@layer shipyard-portrait {
+@media ${PORTRAIT_SHIPYARD} {
+  ${YARD} { display:flex !important; flex-direction:column !important; gap:6px !important; }
+  ${D}:not(.is-choosing) { overflow:hidden auto !important; }
+  ${YARD} .sx-sw__main { display:contents !important; }
+  ${YARD} .sx-sw__rail {
+    order:-3 !important; padding:0 4px !important; gap:4px !important; flex:none !important;
+    height:auto !important; width:100% !important; box-sizing:border-box !important;
+  }
+  ${YARD} .sx-seg { margin:0 !important; gap:6px !important; }
+  ${YARD} .sx-seg li { flex:1 !important; }
+  ${YARD} .sx-seg__btn { width:100% !important; min-height:44px !important; }
+  /* A short desktop can pin its stage over the whole tab. On a narrow portrait
+     berth the stage must follow the Fleet / For sale keys in normal flow. */
+  ${FLEET} .sx-sw__stage {
+    order:1 !important; position:relative !important; inset:auto !important; margin:0 !important;
+    flex:none !important; width:100% !important; height:330px !important; min-height:0 !important;
+  }
+  ${FLEET} .sx-sw__side { order:2 !important; padding:10px 12px !important; }
+  ${FLEET} .sx-sw__list { padding-bottom:0 !important; }
+  ${FLEET} .sx-sw-verbs { order:3 !important; flex-wrap:wrap !important; }
+  ${FLEET} .sx-sw__stats { order:4 !important; }
+  ${SALE} .sx-sw__list {
+    display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important;
+    gap:4px !important; padding:0 6px 0 0 !important; margin:0 !important; flex:none !important;
+    max-height:112px !important; overflow:hidden auto !important; mask-image:none !important;
+  }
+  ${SALE} .sx-sw__list > .orr-extent { grid-column:1 / -1 !important; }
+  ${SALE} .sx-sw__list > .orr-extent::before { left:auto !important; right:-5px !important; }
+  ${SALE} .sx-sw-row {
+    display:grid !important; grid-template-columns:30px minmax(0,1fr) !important;
+    gap:2px 6px !important; padding:5px 6px !important; min-height:52px !important;
+    min-width:0 !important; margin:0 !important;
+  }
+  ${SALE} .sx-sw-row__sub { display:none !important; }
+  ${SALE} .sx-sw-row__name { font-size:14px !important; }
+  ${SALE} .sx-sw-row__price { font-size:13px !important; }
+  @media (max-height:780px) {
+    ${SALE} .sx-sw__list { max-height:96px !important; }
+    ${SALE} .sx-sw-row { min-height:44px !important; padding-block:2px !important; }
+  }
+  @media (max-height:720px) {
+    ${SALE} .sx-sw__list { max-height:48px !important; }
+  }
+  /* Touch moves the Fleet nameplate out of the stage. The sale price panel
+     already names the selected ship in either DOM position. */
+  ${SALE} .sx-sw__nameplate { display:none !important; }
+  ${SALE} .sx-sw__stage {
+    order:1 !important; position:relative !important; inset:auto !important; overflow:hidden !important;
+    width:100% !important; height:clamp(174px,calc(40dvh - 118px),256px) !important; min-height:0 !important; flex:none !important;
+  }
+  /* Keep the rotating words thin on the bezel, with a finger-sized hit area. */
+  ${SALE} .sx-sw__camera [data-camera] {
+    min-width:44px !important; min-height:44px !important; background:none !important;
+    border:0 !important; box-shadow:none !important; color:#f1eee6 !important;
+  }
+  ${SALE} .sx-sw__camera [data-camera]::before {
+    content:"" !important; display:block !important; position:absolute !important; inset:50% 0 auto !important;
+    transform:translateY(-50%) !important; width:100% !important; height:18px !important; margin:0 !important;
+    z-index:-1 !important; background:#202124 !important; border:1px solid #595959 !important;
+  }
+  ${SALE} .sx-sw__camera [data-camera].is-current::before {
+    background:#352a16 !important; border-color:#f2b950 !important;
+  }
+  ${SALE} :is(.sx-sw__socket-word, .sx-sw__salering-cap) {
+    font-size:12px !important; font-stretch:normal !important; font-variation-settings:"wdth" 100,"wght" 650 !important;
+    letter-spacing:0 !important;
+  }
+  ${YARD} :is(.sx-sw__side, .sx-sw__stats, .sx-sw-verbs) {
+    position:relative !important; inset:auto !important; width:100% !important; max-width:100% !important;
+    height:auto !important; max-height:none !important; min-width:0 !important; flex:none !important;
+    overflow:visible !important; mask-image:none !important; box-sizing:border-box !important;
+  }
+  ${SALE} .sx-sw__side {
+    order:2 !important; display:grid !important; grid-template-columns:minmax(0,1fr) auto !important;
+    gap:4px 8px !important; padding:8px 12px !important;
+  }
+  ${SALE} .sx-sw__side > * { grid-column:1 / -1 !important; margin:0 !important; min-width:0 !important; }
+  ${SALE} .sx-sw__side > .sx-sw-side__name {
+    grid-area:1 / 1 !important; font-size:21px !important; line-height:1.1 !important; overflow-wrap:anywhere !important;
+  }
+  ${SALE} .sx-sw__side > .sx-sw-side__class { grid-area:2 / 1 !important; }
+  ${SALE} .sx-sw__side > .sx-sw-side__hero { grid-area:1 / 2 / 3 !important; text-align:right !important; }
+  ${SALE} .sx-sw-side__hero .k-hero__n { font-size:23px !important; line-height:1.1 !important; }
+  ${SALE} .sx-sw-side__hero .k-hero__w { display:block !important; font-size:12px !important; }
+  ${SALE} .sx-sw__side > .sx-buybar { grid-row:3 !important; gap:8px !important; flex-wrap:wrap !important; }
+  ${SALE} .sx-sw__side > .sx-sw-side__details { grid-row:4 !important; }
+  ${SALE} .sx-sw-side__details > summary { min-height:44px !important; line-height:44px !important; }
+  ${SALE} .sx-sw-verbs { order:3 !important; flex-wrap:wrap !important; margin:0 !important; }
+  ${SALE} .sx-sw__stats { order:4 !important; padding-bottom:12px !important; }
+  ${SALE} :is(.sx-buybar, .sx-sw-verbs) button { min-height:44px !important; }
+}
 }
 `;
 

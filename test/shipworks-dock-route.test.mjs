@@ -1,11 +1,41 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { hullRailIndex, portraitSaleDial } from '../src/ui/orrery/shipworksLayouts.js';
 import {
   calculateSpatialSlotLayout,
   shipworksDockIdForState,
   syncShipworksDockForState,
 } from '../src/ui/station/screens/shipworks.js';
+
+test('portrait sale dial clears its index, lower caption and socket words on narrow berths', () => {
+  for (const [W, H] of [[296, 174], [336, 178], [366, 220], [406, 239], [656, 256]]) {
+    const { hx, hy, R, gutter } = portraitSaleDial(W, H);
+    assert.equal(gutter, 0, 'stats stay in the scroll below the offer');
+    assert.ok(hy - R - 11 >= 0, 'top index');
+    assert.ok(hy - R + 6.5 >= 22, 'top camera key keeps its full 44px touch area');
+    assert.ok(hy + R + 16 + 4 <= H, 'caption and descenders');
+    const edge = (bearing) => hx + Math.sin(bearing * Math.PI / 180) * (R + 12);
+    assert.ok(edge(258) >= 60, 'WEAPON fits on the left');
+    assert.ok(W - edge(116) >= 76, 'THRUSTERS fits on the right');
+    assert.ok(R >= 66, 'at least a 132px dial even on the narrowest handset');
+  }
+});
+
+test('portrait offers step by row vertically and retain rail reading order and end stops', () => {
+  const step = (i, key) => hullRailIndex(i, 7, key, 2);
+  assert.equal(step(1, 'ArrowDown'), 3);
+  assert.equal(step(3, 'ArrowUp'), 1);
+  assert.equal(step(1, 'ArrowUp'), 1);
+  assert.equal(step(5, 'ArrowDown'), 6);
+  assert.equal(step(6, 'ArrowDown'), 6);
+  assert.equal(step(2, 'ArrowLeft'), 1);
+  assert.equal(step(1, 'ArrowRight'), 2);
+  assert.equal(step(3, 'Home'), 0);
+  assert.equal(step(3, 'End'), 6);
+  assert.equal(hullRailIndex(3, 7, 'ArrowDown'), 4);
+  assert.equal(hullRailIndex(3, 7, 'ArrowUp'), 2);
+});
 
 function dockedAt(stationId) {
   return { ui: { dockedStationId: stationId } };
