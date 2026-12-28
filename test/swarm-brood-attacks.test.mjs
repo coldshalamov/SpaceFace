@@ -326,7 +326,13 @@ test('the families that bite without a lane still say so: fuses, grips and drags
   for (const id of ['lantern_cyst', 'remora', 'ashwisp', 'spore_drift', 'undertow', 'mirebulb']) {
     assert.ok(family(id).telegraph?.line, `${id} has a line`);
     const r = newRoom(id, { at: [[30, 0]] });
-    r.step(6);
+    if (id === 'spore_drift' || id === 'undertow') {
+      // The drags tell when they cling, and they cling only to a moving hull (their law in both engines):
+      // parked, they drift in to their ring; the pilot then flies, and the bite speaks.
+      r.step(3);
+      r.pilot.vx = 40;
+      r.step(3);
+    } else r.step(6);
     assert.ok(tells(r) > 0, `${id} said nothing`);
   }
 });
