@@ -51,16 +51,34 @@ export function createPl360RainCheck() {
       const on = encounter.listenIfPresent(this);
       on('entity:killed', (p = {}) => this._onKilled(p));
       on('dock:range', (p = {}) => this._onDockRange(p || {}));
+      on('save:loaded', () => {
+        this._chalkId = null;
+        this._lastSaveAt.clear();
+        for (const e of this.state.entities.values()) {
+          if (e.alive === false) continue;
+          if (e.type === 'beacon' && e.data?.plantsPl360Chalk === true) this._chalkId = e.id;
+          const until = e.data?.[PL_360_COMP_STAMP];
+          if (e.type === 'station' && Number.isFinite(until) && until > this._now()
+            && this._lastSaveAt.size < RAIN_CHECK_TUNING.memoryCap) {
+            this._lastSaveAt.set(e.data.stationId || e.id, until - RAIN_CHECK_TUNING.yearS);
+          }
+        }
+      });
       on('sector:exit', () => this._reset());
       attachTowWatch(this, 'pl360', () => this._memory);
     },
 
     destroy: encounter.destroyContext,
 
-    _reset() {
-      const rm = this.helpers && this.helpers.removeEntity;
-      if (this._chalkId != null && typeof rm === 'function') rm(this._chalkId);
+    _clearChalk() {
+      const rm = this.helpers && (this.helpers.removeEntity || this.helpers.despawnEntity);
+      if (this._chalkId != null && typeof rm === 'function'
+        && this.state.entities.get(this._chalkId)?.data?.plantsPl360Chalk) rm(this._chalkId);
       this._chalkId = null;
+    },
+
+    _reset() {
+      this._clearChalk();
       if (this._memory) this._memory.clear();
       if (this._lastSaveAt) this._lastSaveAt.clear();
       this._tow = null;
@@ -172,9 +190,7 @@ export function createPl360RainCheck() {
       const who = this._callsign();
       // One chalk per hull: retire the previous board before hanging a new one, and stamp
       // homeSectorId so the world's own sector teardown can catch it if we don't.
-      const rm = this.helpers && (this.helpers.removeEntity || this.helpers.despawnEntity);
-      if (this._chalkId != null && typeof rm === 'function') rm(this._chalkId);
-      this._chalkId = null;
+      this._clearChalk();
       const sectorId = d.homeSectorId || d.sectorId || this.state?.world?.currentSectorId;
       const ent = spawnEntity({
         type: 'beacon',

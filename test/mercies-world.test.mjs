@@ -1342,6 +1342,11 @@ test('PL-360 cooldown: a second save replaces the chalk — only the latest boar
   assert.ok(first, 'the first chalk is on the board');
   assert.equal(first.homeSectorId, 's1', 'the chalk carries its home sector (top level)');
   assert.equal(first.data.homeSectorId, 's1', '...and in data, like its pl350/pl346 siblings');
+  pl360RainCheck._chalkId = null;
+  pl360RainCheck._lastSaveAt.clear();
+  bus.emit('save:loaded', {});
+  assert.equal(pl360RainCheck._chalkId, first.id);
+  assert.equal(pl360RainCheck._lastSaveAt.get('st1'), state.simTime);
 
   // One save per station day: a later save re-chalks and retires the earlier board.
   state.simTime += RAIN_CHECK_TUNING.saveCooldownS + 1;

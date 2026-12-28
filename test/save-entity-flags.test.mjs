@@ -119,6 +119,25 @@ test('a serialized gyre ball rides the save but restores transient — never fla
   assert.equal(restored.flags.noInterp, true);
 });
 
+test('Continue carries timed hull pieces, chalk and sector residents but leaves one-off event casts to their owner', () => {
+  const state = makeState();
+  const rows = [
+    { type: 'wreck', data: { physicalBreakup: true, fractureOf: 'aft_1', fracturePiece: 'seam' }, ttl: 12 },
+    { type: 'beacon', data: { plantsPl360Chalk: true } },
+    { type: 'wreck', data: { transientSector: true, worldEvent: 'resident:helios_spine_grab' } },
+    { type: 'wreck', data: { transientSector: true, worldEvent: 'one-off' } },
+    { type: 'wreck', data: { physicalBreakup: true, fractureOf: 'aft_1' }, ttl: 0 },
+  ];
+  rows.forEach((spec, i) => {
+    const e = { ...spec, id: 30 + i, alive: true, flags: {}, pos: {x:i,z:0}, vel: {x:1,z:0} };
+    state.entityList.push(e);
+    state.entities.set(e.id, e);
+  });
+  save.state = state;
+  save.registry = { get: () => null };
+  assert.deepEqual(save.serializeData().entities.persistent.map(e => e.id), [8,30,31,32]);
+});
+
 test('a roadside scene brings its own ship out again after a load, so the save leaves that ship out', () => {
   const state = makeState();
   const ship = (id, data) => ({ id, type: 'ship', alive: true, pos: { x: 90 + id, z: 0 }, vel: { x: 0, z: 0 }, flags: {}, data });

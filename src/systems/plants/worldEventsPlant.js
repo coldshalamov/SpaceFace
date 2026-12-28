@@ -232,6 +232,21 @@ export const worldEventsPlant = {
     this._unsubs = [];
     const on = lifecycle.listen(this);
     on('sector:exit', () => this._leave());
+    on('save:loaded', () => {
+      const sector = this.state.world?.currentSectorId;
+      if (!WORLD_EVENT_SECTORS.includes(sector)) return;
+      // Reclaim the resident before the first orphan sweep. A timed occurrence
+      // is rebuilt separately and never takes ownership of a resident.
+      const tags = new Set(worldEventsForSector(sector)
+        .filter(row => this.stagers[row.id]?.resident).map(row => 'resident:' + row.id));
+      for (const body of this.state.entities.values()) {
+        if (body.alive === false || body.data?.transientSector !== true
+          || !tags.delete(body.data.worldEvent)) continue;
+        this.kit.residents.set(body.id, body);
+      }
+      this._sector = this.kit.sectorId = sector;
+      this.kit.sweepOrphans();
+    });
     on('physics:impact', p => this._live?.stager?.onImpact?.(this.kit, this._live.occ, p));
     on('mill:ground', p => {
       // A resident watch can respond even outside its own change of shift.

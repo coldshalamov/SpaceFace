@@ -60,6 +60,18 @@ function harness(t, sectorId = HELIOS, plant = worldEventsPlant) {
   return { at, inst, state, bus, helpers, messages, cues };
 }
 
+test('Continue reclaims a displaced resident before the first orphan sweep and cleans it up on exit', t => {
+  const { at, inst, bus, helpers, state } = harness(t);
+  const resident = helpers.spawnEntity({ type: 'wreck', pos: { x: 847, z: 31 },
+    data: { transientSector: true, worldEvent: 'resident:helios_spine_grab' } });
+  bus.emit('save:loaded', {});
+  at(1);
+  assert.deepEqual(inst.kit.residentsOf('helios_spine_grab'), [resident]);
+  assert.equal(resident.pos.x, 847);
+  bus.emit('sector:exit', {});
+  assert.equal(state.entities.has(resident.id), false);
+});
+
 test('the Adventure flight door rings once for the Candle barge; Swarm omits the runner', async t => {
   const flight = await loadPlants('adventure');
   assert.ok(flight.children.includes(worldEventsPlant));

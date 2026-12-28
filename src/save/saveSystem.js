@@ -5169,14 +5169,8 @@ export const save = {
       const isCapitalPlate = isDetachedCapitalPlate(spec);
       // A saved lane beacon or hauler is live lane furniture, not a durable actor.
       const isLaneBody = isLaneInfrastructureBody(spec);
-      const isTransientWorldRow = isTransientSavedEntity(spec);
       if (!isProjectile && !isGyreBall && (!Number.isFinite(spec.ttl) || spec.ttl <= 0)) spec.ttl = Infinity;
-      // A restored round, gyre ball, plate, lane body or finite world-owned row stays
-      // transient: it must not survive sector regeneration outlive its clock, and a repeat
-      // save re-admits it through the same live clause.
-      // Preserve the saved persistent flag verbatim (transient classes stay
-      // non-persistent): rebuilt bodies keep their exact straight-play flags, and
-      // repeat saves re-admit through the same live clauses that admitted them.
+      // Transient bodies qualify afresh on every save without becoming permanent.
       const keepPersistent = saved.flags?.persistent === true && !isProjectile && !isGyreBall
         && !isCapitalPlate && !isLaneBody;
       spec.flags = Object.assign({}, spec.flags, { noInterp: true });
@@ -5871,12 +5865,12 @@ function boundedVital(value, max, fallback, allowZero = false) {
 function isPlantStoryPropEntity(entity) {
   const d = entity && entity.data;
   if (!d) return false;
-  // Only the four owners that adopt restored prop rows on Continue (coffee hatch,
-  // fixed X, lit hull, Venn windows); other plant props keep their lazy re-stage.
+  // Only owners that adopt restored prop rows on Continue. Other plants restage.
   return d.plantsPl195X === true || d.plantsPl274Hatch === true || d.plantsPl274Mug === true
     || d.plantsPl205Hull === true || d.plantsPl230Window === true
     || d.plantsPl273Sill === true || d.plantsPl273Bell === true || d.plantsPl273Dish === true
-    || d.plantsPl264Light === true || d.plantsPl180Board === true || d.pl16Mark === true;
+    || d.plantsPl264Light === true || d.plantsPl180Board === true || d.pl16Mark === true
+    || d.plantsPl360Chalk === true;
 }
 
 // Roadside scenes restart on a load and restage these; a saved hull has no owner left and piles up.
@@ -5893,11 +5887,13 @@ function isTransientSavedEntity(entity) {
   if (d.contract47aSample === true) return true;
   if (d.rescue === true || d.onboarding === true) return true;
   if (isPlantStoryPropEntity(entity)) return true;
+  // A detached, timed fragment and a sector resident can both be moving under tow.
+  // Active event casts restart and must not acquire a second, saved copy.
+  if (type === 'wreck' && d.physicalBreakup === true && d.fractureOf != null
+    && Number.isFinite(entity.ttl) && entity.ttl > 0) return true;
+  if ((type === 'wreck' || type === 'ship') && d.transientSector === true
+    && typeof d.worldEvent === 'string' && d.worldEvent.startsWith('resident:')) return true;
   if (d.persistenceOwner === 'reactiveMatter' || d.persistenceOwner === 'spectrum') return true;
-  // Fauna stay ecology-regenerated: their stable key is the shared siteId, so saved
-  // rows would collapse multiple fauna per site into one on restore.
-  // Machines stay placer-regenerated: several share one siteId/stable key, so saved
-  // rows would collapse to a single machine per site on restore.
   if (type === 'asteroid' && typeof d.opticStructureId === 'string') return true;
   if (type === 'drone' && typeof d.identityKey === 'string' && d.identityKey.startsWith('character_')) return true;
   if (d.storyPropKind === 'portrait_buoy' || d.portraitBuoy === true) return true;
