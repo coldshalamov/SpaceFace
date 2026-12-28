@@ -7,6 +7,18 @@
     "wave12-ships20",
     "adventure"
   ],
-  "mode": "profile",
-  "tests": []
+  "mode": "confirm",
+  "axis": {
+    "file": "src/core/spatialQuery.js",
+    "name": "MAX_RELOCATED_ROWS",
+    "from": 8,
+    "values": [
+      4,
+      6,
+      8
+    ]
+  },
+  "tests": [
+    "test/spatial-hash-coherence.test.mjs"
+  ]
 }
