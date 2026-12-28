@@ -60,6 +60,8 @@ import { modelTruthMountFractions } from '../data/modelTruth.js';
 import { buildAsteroidGeometry, addCrystalClusters } from './asteroidGeometry.js';
 import { buildSplitAsteroidGeometry } from './splitAsteroidGeometry.js';
 import { buildMillstone, millstoneFor } from './ceresMillstone.js';
+import { registryStock, rimLampSeat, watchGallery, yardDeck, yardDrum, yardMetalStock, yardSpindle } from './relayStation.js';
+import { buildFrontierModule, frontierModuleKind } from './frontierModules.js';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { getReadyRockSurfaceTextures, rockSurfaceVariantSpec, ROCK_SURFACE_BARE_COLOR, ROCK_SURFACE_FRESH_BROKEN_SPEC, ROCK_SURFACE_VARIANTS } from './rockSurfaceLibrary.js';
 import { isGlassMaterial, proceduralSurfaceKey } from './materials/registry.js';
@@ -3026,14 +3028,23 @@ function buildFoundryToy(e) {
 // STATIONS — greebled core cluster + rings + docking spars + blinking nav lights.
 // Gates render as a big glowing portal ring.
 // ---------------------------------------------------------------------------------------------
+function workshopGlass() {
+  return getMaterial('berth:glass', () => new THREE.MeshBasicMaterial({ vertexColors: true }));
+}
+
+function yardEnamel() {
+  return getMaterial('stat:enamelled', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+    map: getTexture('stat:shop-trim-v1', yardMetalStock),
+    vertexColors: true, roughness: PORT_FINISH.roughness, metalness: .56, envMapIntensity: PORT_FINISH.environment,
+  }), SHARED_MATERIAL_ROLE.STATION));
+}
+
 function stationMaterial(pal) {
-  const key = `stat:${pal.hull}`;
+  const key = 'stat:yard:' + pal.hull;
   return getMaterial(key, () => {
-    const seed = hashId(pal.hull) & 0xffff;
-    const greeble = getTexture(`greeble:${pal.hull}`, () =>
-      makeGreebleTexture({ size: 256, seed, base: pal.hull, plate: shade(pal.hull, 1.25), line: shade(pal.hull, 0.4), accent: pal.accent }));
+    const deck = getTexture('yard:shoe-track:' + pal.hull, () => yardDeck(pal));
     return stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-      map: greeble, roughness: PORT_FINISH.roughness, metalness: 0.5, color: 0xffffff,
+      map: deck, roughness: PORT_FINISH.roughness, metalness: 0.5, color: 0xffffff,
       envMapIntensity: PORT_FINISH.environment,
     }), SHARED_MATERIAL_ROLE.STATION);
   });
@@ -3043,22 +3054,24 @@ function shade(hex, mul) {
   return '#' + c.getHexString();
 }
 
-function blinkerFixture(color, scale, phase, blinkers) {
+function blinkerFixture(color, scale, phase, blinkers, seated = false) {
   const root = new THREE.Group();
-  const cup = new THREE.Mesh(
+  const cup = seated ? null : new THREE.Mesh(
     getGeometry('nav:cup', () => new THREE.CylinderGeometry(0.46, 0.58, 0.32, 8)),
     getMaterial('nav:cup', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
       color: 0x171a1f, roughness: 0.42, metalness: 0.78,
     }), SHARED_MATERIAL_ROLE.HULL)),
   );
   const lens = new THREE.Mesh(
-    getGeometry('nav:lens', () => new THREE.SphereGeometry(0.36, 12, 10)),
+    seated ? getGeometry('nav:bullseye', () => new THREE.SphereGeometry(.36, 6, 4))
+      : getGeometry('nav:lens', () => new THREE.SphereGeometry(0.36, 12, 10)),
     cloneMaterialPreservingShaderHooks(emissiveMaterial(color, 1.25)),
   );
   lens.position.y = 0.18;
   lens.userData.blink = { phase: phase || 0, hz: 0.6 + ((phase || 0) % 0.6), base: 1.25 };
   lens.userData.spacefaceTags = { damageRole: 'navLight', vfxRole: 'navBlinker' };
-  root.add(cup, lens);
+  if (cup) root.add(cup);
+  root.add(lens);
   root.scale.setScalar(scale);
   root.userData.spacefaceTags = { damageRole: 'navLight', vfxRole: 'navBlinker' };
   if (blinkers) blinkers.push(lens);
@@ -3400,7 +3413,9 @@ function addStationSolidity(g, R, material) {
     material,
   );
   deck.name = 'Station_ContactDeck';
-  deck.position.y = -0.32 * R;
+  // The inclined drum runs as low as -.40 R. Keep its underside clear
+  // of the receiving deck even when the widest bearing is at six o'clock.
+  deck.position.y = -0.442 * R;
   deck.scale.setScalar(R);
   deck.receiveShadow = true;
   // Keep this one receiver identifiable through static merging. Its true top
@@ -3418,7 +3433,11 @@ const isArenaToy = e => e.data?.roomOwner === 'survival-arena' || e.data?.roomTo
 
 function buildStation(e) {
   const R = structureVisualRadius(e, 40);
-  const pal = resolvePalette(e);
+  // A homestead belongs to the pilot's side, but wears the Frontier's
+  // enamel. Shrine builders likewise keep the Choir's colors.
+  const frontier = !!(e.data?.homesteadFrame || e.data?.homestead);
+  const chapel = !!(e.data?.choirBell || e.data?.choirShrine);
+  const pal = resolvePalette((frontier || chapel) && e.factionId ? { ...e, team: null } : e);
   const isGate = e.data && (e.data.isGate || e.data.isWormhole);
   if (isGate) return buildGate(e, pal);
   // Foundry room solids are furniture (plates, posts, kiln), not stations and not hostiles.
@@ -3428,22 +3447,18 @@ function buildStation(e) {
   const g = new THREE.Group();
   const blinkers = [];
 
-  // greeble core cluster
-  const rnd = mulberryLite(hashId(e.id));
-  const core = new THREE.Mesh(getGeometry('stat:core', () => new THREE.CylinderGeometry(0.42, 0.46, 0.6, 10)), m);
-  core.scale.setScalar(R); g.add(core);
-  for (let i = 0; i < 8; i++) {
-    const geoBuilder = () => (i % 2 === 0
-      ? new THREE.CylinderGeometry(0.10, 0.12, 0.20, 6)
-      : new THREE.CylinderGeometry(0.12, 0.10, 0.18, 8));
-    const box = new THREE.Mesh(getGeometry(`stat:gb${i % 2}`, geoBuilder), m);
-    box.userData.spacefaceTags = { greeble: true };
-    const a = (i / 8) * Math.PI * 2;
-    box.position.set(Math.cos(a) * R * (0.35 + rnd() * 0.2), (rnd() - 0.5) * R * 0.5, Math.sin(a) * R * (0.35 + rnd() * 0.2));
-    box.scale.setScalar(R * (0.7 + rnd() * 0.8)); box.rotation.y = rnd() * 3; g.add(box);
-  }
-  // rings on two axes
-  const ringMat = m;
+  const tag = pal.hull + ':' + pal.accent;
+  const key = (chapel ? 'bell:' : 'yard:') + tag;
+  // Bake this palette once. Motion only turns the two drums and pulses
+  // the six independent lenses. The shoes and pressure tower stay put.
+  const ringMat = yardEnamel();
+  const core = new THREE.Mesh(getGeometry(key, () => yardSpindle(pal, chapel)), ringMat);
+  core.name = 'Rim drive and bearing house';
+  const windows = new THREE.Mesh(getGeometry('stat:watch', watchGallery),
+    emissiveMaterial('#ffda95', PORT_FINISH.window, SHARED_MATERIAL_ROLE.STATION));
+  windows.name = 'Watch gallery';
+  g.add(core, windows);
+  core.scale.setScalar(R); windows.scale.setScalar(R);
   // Compound-proxy stations cut a real navigable gap in ring1 at the (snapped) corridor bearing —
   // the same opening the proxy's ring-chain leaves, so the drawn ring and the collider agree.
   // Stations without a proxy manifest keep the full ring.
@@ -3451,12 +3466,13 @@ function buildStation(e) {
   const corridorDeg = stationProxy && stationProxy.docking
     ? effectiveCorridorBearingDeg(stationProxy, e)
     : null;
-  const r1 = corridorDeg == null
-    ? new THREE.Mesh(getGeometry('stat:ring1', () => new THREE.TorusGeometry(0.8, 0.06, 8, 28)), ringMat)
-    : new THREE.Mesh(getGeometry('stat:ring1:arc', () => new THREE.TorusGeometry(0.8, 0.06, 8, 28, Math.PI * 2 - (50 * Math.PI / 180))), ringMat);
+  const r1 = new THREE.Mesh(corridorDeg == null
+    ? getGeometry('stat:outer:' + tag, () => yardDrum(800, 60, 28, Math.PI * 2, pal))
+    : getGeometry('stat:arc:' + tag, () => yardDrum(800, 60, 28, Math.PI * 2 - 50 * Math.PI / 180, pal)), ringMat);
+  r1.name = 'stat:ring1';
   r1.rotation.x = Math.PI / 2;
   if (corridorDeg != null) {
-    // TorusGeometry sweeps from local +X CCW; after rotation.x the ring lies flat with local angle
+    // yardDrum sweeps from local +X CCW; after rotation.x the ring lies flat with local angle
     // mapping 1:1 to the proxy's (cos,sin)→(x,z) bearing. Arc covers [0,310°]; the gap centers at
     // spin+335°, so spin = bearing+25° puts it on the corridor lane. gapLocked tells the
     // infrastructure tracker this ring's arc must NOT spin (the collider gap would drift).
@@ -3482,67 +3498,35 @@ function buildStation(e) {
       g.add(guide);
     }
   }
-  const r2 = new THREE.Mesh(getGeometry('stat:ring2', () => new THREE.TorusGeometry(0.62, 0.05, 8, 24)), ringMat);
+  const r2 = new THREE.Mesh(getGeometry('stat:inner:' + tag, () => yardDrum(620, 50, 24, Math.PI * 2, pal)), ringMat);
   r2.name = 'stat:ring2';
   r2.userData.animated = true;
   // True 0.6-rad tilt about the X axis — matches the proxy's projected ellipse (0.62 × 0.51, minor
   // on Z). The previous set(π/2, 0, 0.6) was an in-plane spin: the ring rendered flat and the
   // collider under-covered the silhouette.
   r2.rotation.set(Math.PI / 2 + 0.6, 0, 0); r2.scale.setScalar(R); g.add(r2); g.userData.ring2 = r2;
-  // docking spars
-  const spars = [];
-  for (let i = 0; i < 4; i++) {
-    const arm = new THREE.Mesh(getGeometry('stat:spar', () => {
-      const shape = new THREE.Shape();
-      shape.moveTo(-0.08, -0.06);
-      shape.lineTo(0.08, -0.06);
-      shape.lineTo(0.06, 0.06);
-      shape.lineTo(-0.06, 0.06);
-      shape.closePath();
-      const geo = new THREE.ExtrudeGeometry(shape, {
-        depth: 0.70,
-        bevelEnabled: true,
-        bevelSegments: 1,
-        steps: 1,
-        bevelSize: 0.015,
-        bevelThickness: 0.015,
-      });
-      geo.center();
-      return geo;
-    }), m);
-    const a = i * Math.PI / 2;
-    arm.position.set(Math.cos(a) * R * 0.55, 0, Math.sin(a) * R * 0.55);
-    arm.rotation.y = -a; arm.scale.setScalar(R); g.add(arm); spars.push(arm);
-  }
-  // GR-2: the station's large flat surfaces (core, rings, docking spars) are the natural shadow
-  // receivers — a ship docking should cast its shadow across the spar/deck it's landing on, and the
-  // station body should catch shadows from its own rings and nearby ships. Setting receiveShadow on
-  // these opaque meshes also engages the renderer's auto-gated shadow system (no receivers = maps off,
-  // so this is what actually turns real shadows on for the whole sector). We set it per-surface rather
-  // than traversing the group so the tiny emissive nav-lights/window-strips stay cheap (no shadow pass).
+  // Lit steel takes the shadows of passing traffic. Window belts and
+  // navigation lights stay out of both shadow passes.
   core.receiveShadow = true; core.castShadow = true;
   r1.receiveShadow = true; r1.castShadow = true;
   r2.receiveShadow = true; r2.castShadow = true;
-  for (const arm of spars) { arm.receiveShadow = true; arm.castShadow = true; }
-  // window strips
-  const winMat = emissiveMaterial('#ffd98a', PORT_FINISH.window, SHARED_MATERIAL_ROLE.STATION);
-  for (let i = 0; i < 3; i++) {
-    const w = new THREE.Mesh(getGeometry('stat:win', () => new THREE.BoxGeometry(0.5, 0.04, 0.04)), winMat);
-    w.position.set(0, R * (-0.2 + i * 0.18), R * 0.44); w.scale.setScalar(R); g.add(w);
-  }
-  // blinking nav lights (green/blue, or red for pirate-ish accent)
-  const navColor = pal.accent;
+  // The lamp cups are part of the forged hoists. The lenses retain their
+  // individual phase, damage and blink tags at a few pixels across.
   for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    const b = blinkerFixture(i % 2 ? navColor : '#5fffa0', R * 0.04, i * 0.31, blinkers);
-    b.position.set(Math.cos(a) * R * 0.82, (i % 2 ? 1 : -1) * R * 0.22, Math.sin(a) * R * 0.82);
-    g.add(b);
+    const lamp = blinkerFixture(i % 2 ? pal.accent : '#5fffa0', R * .048, i * .31, blinkers, true);
+    lamp.position.fromArray(rimLampSeat(i)).multiplyScalar(R);
+    g.add(lamp);
   }
-  // PAINT PROFILE for stations — the same dirty-vs-clean art direction as ships: grimy frontier
-  // outposts (grime + patches), pristine chrome core stations (env-map foil + insignia). Reads the
-  // faction personality via resolvePalette's profile, exactly like ships.
   addStationSolidity(g, R, m);
-  applyStructureProfile(g, pal, R, hashId(e.id));
+  const plate = 'stat:plate:' + (chapel ? 'choir' : frontier ? 'frontier' : 'transit');
+  const registry = new THREE.Mesh(getGeometry('stat:registry', () => new THREE.PlaneGeometry(.389, .138)),
+    getMaterial(plate, () => stampSharedMaterialRole(new THREE.MeshBasicMaterial({
+      map: getTexture(plate, () => registryStock(chapel, frontier)),
+    }), SHARED_MATERIAL_ROLE.STATION)));
+  registry.name = 'Registry enamel';
+  registry.position.set(0, .01 * R, .396 * R);
+  registry.scale.setScalar(R);
+  g.add(registry);
   animateStation(core, blinkers);
   g.userData.kind = 'station';
   return g;
@@ -3569,7 +3553,8 @@ function applyStructureProfile(g, pal, R, seed) {
       }), SHARED_MATERIAL_ROLE.STATION);
     });
     const banner = new THREE.Mesh(getGeometry('stat:banner', () => new THREE.PlaneGeometry(0.6, 0.4)), naMat);
-    banner.position.set(0, R * 0.1, R * 0.92); banner.scale.setScalar(R); g.add(banner);
+    banner.position.set(0, R * .1, R * .92); banner.scale.setScalar(R);
+    g.add(banner);
   }
 }
 
@@ -7643,6 +7628,15 @@ function buildSwitchyardRail(e) {
 }
 
 function buildPayload(e) {
+  const moduleKind = frontierModuleKind(e);
+  if (moduleKind) {
+    const delivery = buildFrontierModule(e, yardEnamel(), workshopGlass());
+    Object.assign(delivery.userData, {
+      interactionKind: 'payload', pickupKind: PICKUP_KIND.CARGO, pickupHalo: null,
+      pickupRole: PICKUP_ROLE.POD, pickupShape: moduleKind, animated: true,
+    });
+    return delivery;
+  }
   // Tethys Switchyard: freight cars are containers on rails, rails are lit strips.
   if (e && e.data && e.data.payloadType === 'switchyard_freight') return buildSwitchyardFreight(e);
   if (e && e.data && e.data.payloadType === 'switchyard_rail') return buildSwitchyardRail(e);
@@ -7662,8 +7656,7 @@ function buildPayload(e) {
     if (remain) return remain;
   }
   if (isBerthTank(e?.data)) {
-    const dial = getMaterial('berth:glass', () => new THREE.MeshBasicMaterial({ vertexColors: true }));
-    return buildBerthTank(e, volatileBottleMaterial(true), dial);
+    return buildBerthTank(e, volatileBottleMaterial(true), workshopGlass());
   }
   const R = Math.max(1, (e && e.radius) || 3);
   const g = new THREE.Group();

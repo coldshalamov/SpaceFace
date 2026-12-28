@@ -330,13 +330,14 @@ export function createOrdnanceMotionTracker() {
     lastSimTime = simTime;
     const mounted = kind === 'payload' && isBerthTank(entity.data);
     if (mounted) setBerthGauge(mesh.userData?.berthGauge, entity);
-    if (mounted || isLanternWardHardwareEntity(entity) || (kind === 'payload' && entity.data?.ruckusPart === 'core')) {
+    const joint = kind === 'payload' && mesh.userData?.updateFrontierJoint?.(entity);
+    if (joint || mounted || isLanternWardHardwareEntity(entity) || (kind === 'payload' && entity.data?.ruckusPart === 'core')) {
       // Hard mounts and the pressure core's warning radius follow the
       // native planar pose, including while a line is attached.
       const previous = meshMotion.get(mesh);
       const changed = !!(mesh.rotation && (mesh.rotation.x !== 0 || mesh.rotation.z !== 0))
         || !!(previous?.scaleDirty && mesh.scale);
-      const pose = changed ? (previous?.pose || createPoseOffsetRecord()) : null;
+      const pose = joint || (changed ? (previous?.pose || createPoseOffsetRecord()) : null);
       if (pose) {
         pose.rx = 0; pose.rz = 0;
         pose.scaleValid = !!(previous?.scaleDirty && mesh.scale);

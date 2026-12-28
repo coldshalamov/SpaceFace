@@ -137,6 +137,25 @@ test('Frontier homestead centrifuges stay mounted through batching and turn agai
   const root = factory.build(station), tracker = createInfrastructureMotionTracker();
   const { ring1, ring2 } = root.userData;
   const deck = root.getObjectByName('Station_ContactDeck');
+  const core = root.getObjectByName('Rim drive and bearing house');
+  assert.equal(core.material, ring1.material, 'the spindle and shields share a single stock texture');
+  assert.equal(core.material, ring2.material);
+  assert.equal(core.material.map.image.width, 256);
+  assert.equal(core.material.transparent, false);
+  const peer = factory.build({ ...station, id: 72, team: 0 });
+  assert.equal(core.geometry, peer.getObjectByName(core.name).geometry);
+  assert.equal(ring1.geometry, peer.userData.ring1.geometry, 'a friendly rebuild keeps its yard paint');
+  assert.equal(ring2.geometry, peer.userData.ring2.geometry);
+  let calls = 0, triangles = 0;
+  root.traverseVisible(node => {
+    if (!node.isMesh) return;
+    calls++;
+    triangles += (node.geometry.index?.count ?? node.geometry.attributes.position.count) / 3;
+  });
+  assert.ok(calls <= 12 && triangles <= 2900, JSON.stringify({ calls, triangles }));
+  const { radius } = station;
+  const top = deck.position.y + .02 * radius;
+  assert.ok(top < -.41 * radius && top > -.43 * radius, 'room below the inclined ring');
   for (const node of [ring1, ring2, deck]) assert.equal(node.parent?.id, root.id);
   assert.equal(deck.matrixAutoUpdate, false);
   root.updateMatrixWorld(true);

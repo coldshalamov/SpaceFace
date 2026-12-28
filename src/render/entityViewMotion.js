@@ -150,6 +150,9 @@ export function updateEntityViewMotion(frame, entity, mesh, userData, typeName, 
     if (!farSpeck && presFrameDt > 0) {
       const machineAwake = userData.livingMachineAwake !== false;
       move(frame, entity, mesh, typeName, isCraft, machineAwake);
+    } else if (!farSpeck && presFrameDt === 0 && userData.updateFrontierJoint) {
+      const joint = userData.updateFrontierJoint(entity);
+      if (joint) applyLocalMotionPose(mesh, joint);
     } else if (!farSpeck && presFrameDt === 0 && typeName === 'wreck' && !isOrchardFrame(entity)) {
       // A held photo can rewrite the root. Restore its spiral without advancing drift.
       globalShipMicroMotion.updateDeathSpiral(entity, mesh, simNow, 0, a11y);

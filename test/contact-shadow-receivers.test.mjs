@@ -181,7 +181,9 @@ test('the real procedural station keeps its declared deck through static merging
     h.scene.remove(h.station); h.scene.add(station); h.stationRecord.mesh = station;
     h.ship.position.x = 24;
     assert.ok(h.select()[0]);
-    assert.ok(Math.abs(h.select()[0].shadowY - (-12 + CONTACT_SHADOW_SURFACE_OFFSET)) < 1e-8);
+    const surface = deck.position.y + deck.geometry.parameters.height * deck.scale.y / 2;
+    assert.ok(Math.abs(surface + 16.88) < 1e-8, 'the deck clears the moving lower half of the inclined ring');
+    assert.ok(Math.abs(h.select()[0].shadowY - (surface + CONTACT_SHADOW_SURFACE_OFFSET)) < 1e-8);
     station.userData.updateLod('lod2');
     assert.ok(h.select()[0], 'the supporting deck remains visible at the distant LOD');
     deck.visible = false;

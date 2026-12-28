@@ -1,0 +1,5 @@
+# Rim drive shoe, one of six. Units 1/1000 of the workshop radius.
+# Lightening holes let the running rail and the docking deck show through.
+blank = [(310,-79),(501,-80),(565,-57),(732,-57),(770,-88),(850,-72),(890,-31),(890,32),(850,72),(770,88),(732,57),(565,57),(501,80),(310,79)]
+eyes = [[(392,-48),(479,-48),(562,-19),(447,32),(392,23)],[(494,43),(603,-23),(691,-23),(691,24),(573,24)]]
+shoe = extrude2d(blank,-30,14,holes=eyes) | bevel(top_rim,8) | flat() | mat("shoe",color=(.18,.21,.26),metallic=.66,roughness=.45)

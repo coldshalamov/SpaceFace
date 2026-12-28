@@ -5,6 +5,7 @@ import { isOrchardFrame } from '../data/anvilOrchardIdentity.js';
 import { isLanternWardHardwareEntity } from '../data/lanternWardHardware.js';
 import { isBerthTank } from './berthTank.js';
 import { isPowerChargeEntity, isRepairCanisterEntity } from '../core/pickupKind.js';
+import { frontierModuleKind } from './frontierModules.js';
 import { isLatchActor } from './latchNineVisuals.js';
 import { isTallyThreeAssessor } from './tallyThreeVisuals.js';
 import { isCeresWorkfleetPlace } from './ceresWorkfleetVisuals.js';
@@ -1457,6 +1458,8 @@ export function packagedPropSpec(entity) {
     // The generic tow override would replace their requests and draw a cargo pod over them.
     // Explicit authored recipes above retain their normal admission priority.
     if (isRigWorkshopBody(entity) || isLanternWardHardwareEntity(entity)) return null;
+    // Barn Raising modules use their own pressure shells and sliding couplers.
+    if (frontierModuleKind(entity)) return null;
     // The producer's containment bottle carries the volatile class in its shape
     // and lamp. A generic freight replacement would hide both warnings.
     if (data.volatileClass || data.volatileLamp) return null;
@@ -1467,11 +1470,12 @@ export function packagedPropSpec(entity) {
     // (hideImmediately is false here, so both bodies drew). The remain keeps its own
     // body only.
     if (isBroodRemainPayload(data)) return null;
-    // Switchyard rails: the factory strip (two lit lines + cross-ties) IS the
-    // authored body — the generic pod swap suppresses those leaves and lands a
-    // 26 WU cargo pod at the segment midpoint instead, so the loop never draws
-    // as rails (freight cars survive the swap because a pod reads as a car).
-    if (data.payloadType === 'switchyard_rail') return null;
+    // The factory owns the lit rails and the freight cars' pulsing roof strips and derail pose.
+    if (data.payloadType === 'switchyard_rail' || data.payloadType === 'switchyard_freight') return null;
+    // Only the lifeboat carries the mayday lamp. Wreck squatters share its tether role.
+    if (data.payloadType === 'survivor_pod') return null;
+    // Keep BRACKET's spinning scrapball and the Unclosed's detachable pieces visible.
+    if (data.bracketPart === 'ball' || data.foldAberrant?.role === 'corner' || data.foldAberrant?.role === 'plate') return null;
     // CX-093: power charges (violet core) and repair canisters (green-white lit band) keep their
     // own factory bodies rather than being swapped out for the generic cargo container GLB.
     if (isPowerChargeEntity(entity) || isRepairCanisterEntity(entity)) return null;
