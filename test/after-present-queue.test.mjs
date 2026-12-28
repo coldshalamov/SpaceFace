@@ -309,6 +309,53 @@ test('a visible package clears both stages under a stalled renderer with a full 
   await Promise.all([...meshes, ...decodes, preview]);
 });
 
+test('visible upload reservations leave turns for a package holding prepass bytes', async t => {
+  const { spend } = host(t);
+  const controller = new AbortController();
+  const starts = [];
+  const run = name => { starts.push(name); spend(4); };
+  const cook = () => afterPresent({ required: true, signal: controller.signal, run() {
+    run('cook');
+    cook();
+  } });
+  cook();
+  // Visible GPU uploads reserve turns too. Mirror a stalled flight queue with
+  // 127 jobs, 121 priority, 110 reserved, and just one package still loading.
+  const uploads = Array.from({ length: 125 }, (_, i) => {
+    const course = i >= 100 && i < 109;
+    return afterPresent({
+      priority: course ? 3 : i < 109 ? 2 : i < 121 ? 1 : 0,
+      reserved: i < 109, maxWaitMs: 24,
+      run: () => run(course ? 'course' : 'mesh'),
+    });
+  });
+  const token = {};
+  const miner = scheduleGltfParse(() => run('parse'), token, null, 'ambient')
+    .then(() => scheduleGltfCompile(() => run('compile'), 'ambient', token));
+  const { pending, priority, reserved, sharedReserved } = afterPresentStats();
+  assert.deepEqual([pending, priority, reserved, sharedReserved], [127, 121, 110, 1]);
+  for (let frame = 0; frame < 140 && afterPresentStats().pending; frame++) {
+    const before = starts.length;
+    beginPacedFrame();
+    spend(1933);
+    t.mock.timers.tick(0);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.ok(starts.length - before <= 2);
+    if (starts.includes('compile')) controller.abort();
+  }
+  controller.abort();
+  assert.equal(afterPresentStats().pending, 0);
+  await Promise.all([...uploads, miner]);
+  t.diagnostic(`parse at start ${starts.indexOf('parse') + 1}, compile at ${starts.indexOf('compile') + 1}`);
+  const parse = starts.indexOf('parse'), compile = starts.indexOf('compile');
+  assert.ok(parse >= 0 && parse < 8);
+  assert.ok(compile > parse && compile < 14);
+  assert.ok(starts.slice(0, parse).includes('course'));
+  assert.equal(starts.filter(name => name === 'mesh' || name === 'course').length, uploads.length);
+  assert.ok(starts.slice(0, 8).includes('mesh'));
+  assert.ok(starts.slice(0, 8).includes('cook'));
+});
+
 test('an overdue compile keeps the original reservation on priority turns only', async t => {
   const { frame } = host(t);
   const starts = [];

@@ -88,6 +88,7 @@ let wake = null;
 let frameDeadline = 0;
 let preferRequired = true;
 let preferPriority = true;
+let preferShared = false;
 let partialTurn = false;
 let reservationOwed = false;
 let underPressure = false;
@@ -96,16 +97,18 @@ let expectingFrame = typeof globalThis.requestAnimationFrame === 'function';
 // Read on demand so the queue can be diagnosed without a per-frame log.
 export function afterPresentStats() {
   const now = paceNow();
-  let required = 0, priority = 0, reserved = 0, oldestReserved = null;
+  let required = 0, priority = 0, reserved = 0, sharedReserved = 0, oldestReserved = null;
   for (const task of pending) {
     if (task.required) required++;
     if (task.priority > 0) priority++;
     if (!task.reserved) continue;
     reserved++;
+    if (task.shared) sharedReserved++;
     if (!oldestReserved || task.ticket < oldestReserved.ticket) oldestReserved = task;
   }
   return { frame: paceFrameEpoch, posted, wake: wake !== null, pending: pending.length,
-    queued: nextTicket, through, required, priority, reserved, preferRequired, preferPriority, reservationOwed,
+    queued: nextTicket, through, required, priority, reserved, sharedReserved,
+    preferRequired, preferPriority, preferShared, reservationOwed,
     oldestReserved: oldestReserved && { ticket: oldestReserved.ticket, priority: oldestReserved.priority,
       overdueMs: Math.max(0, Math.round(now - oldestReserved.due)) },
     frameAgeMs: Math.round(now - frameOpenedAt) };
@@ -144,6 +147,7 @@ function removeTask(index) {
     cancelWake();
     preferRequired = true;
     preferPriority = true;
+    preferShared = false;
     reservationOwed = false;
   }
   return task;
@@ -181,7 +185,7 @@ export function afterPresent({ run, signal, isCurrent, required = false, priorit
     const order = reservationOrder.get(reservation) ?? ticket;
     if (reservation && order === ticket) reservationOrder.set(reservation, ticket);
     const task = { ticket, order, run, resolve, reject, signal, isCurrent, key,
-      required, reserved, priority, estimateMs, continuation, due: paceNow() + maxWaitMs };
+      required, reserved, shared: !!reservation, priority, estimateMs, continuation, due: paceNow() + maxWaitMs };
     if (signal) {
       task.cancel = () => {
         const index = pending.indexOf(task);
@@ -246,7 +250,7 @@ function earlierPriorityTurn(task, other) {
 }
 
 function pickTask(now, remaining, allowOverrun) {
-  let best = -1, background = -1, required = -1, urgent = -1;
+  let best = -1, background = -1, required = -1, urgent = -1, shared = -1;
   partialTurn = false;
   underPressure = false;
   for (let i = 0; i < pending.length; i++) {
@@ -268,6 +272,8 @@ function pickTask(now, remaining, allowOverrun) {
         // Once overdue, let an operation holding a shared slot finish on
         // the priority turn. Keep its actual visibility class for promotion.
         if ((task.reserved || task.priority > 0) && earlierPriorityTurn(task, pending[urgent])) urgent = i;
+        if (preferShared && task.shared && task.reserved && now - task.due >= PACE_STALE_MS
+            && earlierPriorityTurn(task, pending[shared])) shared = i;
       }
     }
     if (!fits) continue;
@@ -275,6 +281,10 @@ function pickTask(now, remaining, allowOverrun) {
       ? task.required : task.priority > pending[best].priority)) best = i;
   }
   if (background < 0 && required < 0) return best;
+  // A visible upload reserves a turn, but a package can hold prepass bytes
+  // across several stages. When both are overdue, split priority turns so
+  // a long queue of individual uploads cannot block the shared decoder.
+  if (shared >= 0 && !pending[urgent].shared) urgent = shared;
   // A recurring cook can take half the starts while older mesh requests
   // take another quarter. When a reservation has already waited a stale
   // frame past its due time, give it every other full start. Alternate
@@ -317,6 +327,9 @@ async function runAfterPresent() {
         started++;
         ran = true;
         if (!partialTurn && task.due <= now && pending.length) {
+          if (task.reserved && !task.required && (underPressure ? reservationOwed : preferPriority)) {
+            preferShared = !task.shared;
+          }
           if (underPressure && reservationOwed) {
             reservationOwed = false;
           } else {
