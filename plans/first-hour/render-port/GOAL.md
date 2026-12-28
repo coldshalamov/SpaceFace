@@ -24,3 +24,17 @@ The 198 ms figure came from eight completed thrust-to-submission observations an
 The lead owns the production change and decision. One helper may reproduce a specific issue or review the changed path. No parallel games. No new framework, broad housekeeping or weekly checklist. Before spending another session on probes, identify the production function and the cost it can remove. If two independent attempts fail, stop expanding the change and explain which measured cost remains and what evidence would change the decision.
 
 Use the [GitHub loop](CHECKS.md#github-loop) for regressions. Review the actual patch. Repair new failures you own. Return the measured before and after, what was removed, what remains uncertain and the exact candidate SHA. Let the shared queue publish. Leave Play and releases alone.
+
+## Continue handoff on shared master
+
+**F11 [!]** Ember through `3e610f6c30` landed in `6e646aa830`. Continue from local master. Never replay the sprint branch. Physics snapshots must retain entity ids. The body owner stamps them directly. Pose sorting can hide two bodies trading places.
+
+**R27** Keep portable body records and the fixed replay references. The shared game has differences outside Rapier. Check the same input samples, restored owners, event order and random draws before attributing drift to contact caches. Compare `adv-sector-traffic` uninterrupted and twice from the tick 450 save, every tick through 510 and at the remaining checkpoints through 900. Require exact reload repeatability. Check the first differing field against uninterrupted play separately. Do not carry an outgoing trigger, click or target across a load to match a bot.
+
+**F16 [!]** The Ember checks finished with new failures. The integrated branch already diverged from the fixed references before the merge at Swarm tick 10 and Adventure tick 40. Diagnose those independently of Continue. Keep the five Continue launches, New Game and Swarm on the same candidate. Check the queue for the current comparison before signing off.
+
+On `a3a4c1eba6` both reloads matched each other through tick 510 and at subsequent checkpoints through 900. Against uninterrupted play, tick 451 improved from seven unmatched entity ids to zero and from 29 changed shared rows to eight. Both paths have 165 entities, 154 bodies and next id 733. The largest velocity difference is 6.61. Entity ids still match at 510 but eight are unmatched at 900, despite matching credits, cargo and milestones. Keep the baseline unchanged.
+
+Trace the last projected pointer sample across the first tick without fresh aim, then the population change at 453. Compare live traffic separately from stale id 323. Check the 25 versus 11 world record keys, the six retained station flags and the missing versus zero lifetime fields on 545–550. Keep sector return coverage when changing persistence. Random draws matched in this run.
+
+[Five Continue launches](https://github.com/coldshalamov/SpaceFace/actions/runs/52204463789) and Adventure passed on that revision. [Swarm stalled after the perk](https://github.com/coldshalamov/SpaceFace/actions/runs/52204464722). [A separate Swarm run](https://github.com/coldshalamov/SpaceFace/actions/runs/52205975317) passed on `f073551ed9`. That leaves the combined check open.
