@@ -715,14 +715,16 @@ const VITAL_FOLD_SWARM_SPECIALIST = 1 << 22;
 const VITAL_FOLD_CERES_WORKFLEET = 1 << 23;
 const VITAL_FOLD_PHASE_BLINK = 1 << 24;
 const VITAL_FOLD_FRONTIER = 1 << 25;
+const VITAL_FOLD_SWITCHYARD = 1 << 26;
 const VITAL_FOLD_ALL = VITAL_FOLD_BOOST | VITAL_FOLD_MACHINE | VITAL_FOLD_MINE | VITAL_FOLD_SWARM_RIDER
   | VITAL_FOLD_DATA_SCAN | VITAL_FOLD_RUCKUS | VITAL_FOLD_ECOLOGY | VITAL_FOLD_CM | VITAL_FOLD_AI
   | VITAL_FOLD_SEEKER | VITAL_FOLD_PALLAS | VITAL_FOLD_HELIOS | VITAL_FOLD_LANTERN | VITAL_FOLD_NINTH
   | VITAL_FOLD_ORCHARD_POD | VITAL_FOLD_CERES_CRADLE | VITAL_FOLD_VELOCITY
   | VITAL_FOLD_MACHINE_VISUAL | VITAL_FOLD_ECOLOGY_VISUAL | VITAL_FOLD_SWARM_SPECIALIST
-  | VITAL_FOLD_CERES_WORKFLEET | VITAL_FOLD_PHASE_BLINK | VITAL_FOLD_FRONTIER;
+  | VITAL_FOLD_CERES_WORKFLEET | VITAL_FOLD_PHASE_BLINK | VITAL_FOLD_FRONTIER | VITAL_FOLD_SWITCHYARD;
 const VITAL_FOLD_ONLY = new Set(['ceresCradlePublic', 'ceresWorkfleetPublic', 'orchardPodPublic', 'ruckusVisualPose', 'phaseBlink',
   'frontierLife', 'frontierRaised', 'frontierSnapped', 'frontierDx', 'frontierDz',
+  'switchyardLife', 'switchyardDerailed',
   'heliosCuttingActive', 'heliosCuttingLife', 'heliosCuttingJobId', 'heliosCuttingRecordId',
   'heliosCuttingSlotId', ...NINTH_MOUTH_LIGHT_VITAL_KEYS, ...CREATURE_VISUAL_VITAL_KEYS]);
 const LANTERN_WARD_VITAL_SET = new Set(LANTERN_WARD_VITAL_KEYS);
@@ -752,6 +754,7 @@ function classifyVitalKey(key) {
   if (VITAL_FOLD_ONLY.has(key)) {
     // Membership above vetted the exact key; the prefix only picks its family.
     if (key.startsWith('frontier')) return 2 | VITAL_FOLD_FRONTIER;
+    if (key.startsWith('switchyard')) return 2 | VITAL_FOLD_SWITCHYARD;
     if (key === 'ruckusVisualPose') return 2 | VITAL_FOLD_RUCKUS;
     if (key === 'phaseBlink') return 2 | VITAL_FOLD_PHASE_BLINK;
     if (key === 'orchardPodPublic') return 2 | VITAL_FOLD_ORCHARD_POD;
@@ -823,6 +826,11 @@ function applyVitalFields(row, fields, state, worldGeneration, notePoseChanged, 
   }
   if (foldMask & VITAL_FOLD_BOOST) foldBoostVitals(row, fields);
   if (foldMask & VITAL_FOLD_FRONTIER) foldFrontierVitals(row, fields, life);
+  if (foldMask & VITAL_FOLD_SWITCHYARD && fields.switchyardLife === life
+      && row.data?.payloadType === 'switchyard_freight' && typeof row.data.switchyardCarId === 'string') {
+    if (fields.switchyardDerailed === null) delete row.data.switchyardDerailed;
+    else if (typeof fields.switchyardDerailed === 'boolean') row.data.switchyardDerailed = fields.switchyardDerailed;
+  }
   if (foldMask & VITAL_FOLD_MACHINE) foldMachineVitals(row, fields);
   if (foldMask & VITAL_FOLD_MACHINE_VISUAL) foldMachineVisualVitals(row, fields);
   if (foldMask & VITAL_FOLD_MINE) foldMineVitals(row, fields);
