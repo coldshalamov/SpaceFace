@@ -124,6 +124,51 @@ test('heavy and colossus share reusable geometry while retaining private poses a
   }
 });
 
+test('each articulated Kraken part shares one pose across its finishes through detail swaps and teardown', () => {
+  const run = runFor();
+  const root = createIronKrakenVisual(run.entity);
+  const rig = root.userData.ironKrakenRig;
+  const sets = [
+    rig.eyeMeshes,
+    [rig.shell, rig.shellDetail, rig.shellAccent, root.getObjectByName('glazed_port_actuators'), root.getObjectByName('mantle_inspection_windows')],
+    [rig.armor, ...['arm_service_panels', 'arm_warning_strips', 'arm_fasteners_and_rims'].map(name => root.getObjectByName(name))],
+    [rig.joints, root.getObjectByName('exposed_piston_rods'), root.getObjectByName('gimbal_axis_caps')],
+    [rig.suckers, root.getObjectByName('dark_suction_cups')],
+    [rig.pivots], [root.getObjectByName('retained_mantle_hinge_pins')], [root.getObjectByName('solid_mantle_service_panels')],
+  ];
+  const poses = sets.map(([mesh]) => mesh.instanceMatrix);
+  const disposals = new Set();
+  for (const mesh of sets.flat()) mesh.addEventListener('dispose', () => {
+    assert.ok(!disposals.has(mesh), mesh.name);
+    disposals.add(mesh);
+  });
+  try {
+    assert.equal(new Set(poses).size, sets.length);
+    const camera = new THREE.PerspectiveCamera(55, 1, .1, 20000);
+    run.state.render = { camera, renderer: { domElement: { height: 540 } } };
+    for (const distance of [40, 3]) {
+      camera.position.z = distance * run.p.coreRadius;
+      run.state.simTime += .1;
+      update(root, run);
+      assert.equal(rig.detailLevel, distance === 40 ? 'distant' : 'close');
+      sets.forEach((layers, i) => {
+        for (const mesh of layers) {
+          assert.ok(mesh.instanceMatrix === poses[i], mesh.name);
+          assert.equal(mesh.count, poses[i].count);
+          const last = new THREE.Matrix4();
+          mesh.getMatrixAt(mesh.count - 1, last);
+          assert.ok(last.elements.every(Number.isFinite));
+        }
+      });
+    }
+    assert.equal(disposals.size, 0);
+  } finally {
+    root.userData.disposeIronKraken();
+    root.userData.disposeIronKraken();
+  }
+  assert.equal(disposals.size, sets.flat().length);
+});
+
 test('the real fight clock drives jet, recovery and reduced-motion pose without writing simulation', () => {
   const jet = reach(runFor(), 'siphon_jet', 'active');
   const recovery = reach(runFor(), 'siphon_jet', 'recovery');

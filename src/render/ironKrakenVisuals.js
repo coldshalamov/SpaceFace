@@ -102,9 +102,17 @@ function mesh(parent, geometry, material, name) {
   const m = new THREE.Mesh(geometry,material); m.name=name; m.castShadow=m.receiveShadow=true;
   parent.add(m); return m;
 }
-function instances(parent, geometry, material, count, name) {
-  const m = new THREE.InstancedMesh(geometry,material,count); m.name=name;
-  m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled=false;
+// Each finish keeps its own geometry, visibility and binding state, but all
+// layers on a rigid part read one pose. They retire together with this body.
+// Geometry detail changes never dispose or replace the shared attribute.
+function instances(parent, geometry, material, countOrSource, name) {
+  const source = countOrSource.isInstancedMesh ? countOrSource : null;
+  const m = new THREE.InstancedMesh(geometry,material,source ? 0 : countOrSource); m.name=name;
+  if (source) {
+    m.instanceMatrix=source.instanceMatrix;
+    m.count=source.count;
+  } else m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  m.frustumCulled=false;
   m.castShadow=m.receiveShadow=true; parent.add(m); return m;
 }
 
@@ -123,28 +131,28 @@ export function createIronKrakenVisual(entity) {
   // Per-body emission is not shared: one charging creature cannot blink every other one.
   const glow=createLocalFinish('live_optical_response');
   const eyeDark=instances(body,g.eyeDark,m.dark,2,'telescoping_optical_barrels');
-  const eyeMetal=instances(body,g.eyeMetal,m.dark,2,'camera_iris_mechanisms');
-  const eyeOrange=instances(body,g.eyeOrange,m.red,2,'optical_pressure_seals');
-  const eyeGlass=instances(body,g.eyeLens,m.lens,2,'convex_camera_glass');
-  const eyeGlints=instances(body,g.eyeGlints,m.metal,2,'internal_optical_elements');
-  const eyeSignals=instances(body,g.eyeSignals,glow,2,'optical_status_indicators');
+  const eyeMetal=instances(body,g.eyeMetal,m.dark,eyeDark,'camera_iris_mechanisms');
+  const eyeOrange=instances(body,g.eyeOrange,m.red,eyeDark,'optical_pressure_seals');
+  const eyeGlass=instances(body,g.eyeLens,m.lens,eyeDark,'convex_camera_glass');
+  const eyeGlints=instances(body,g.eyeGlints,m.metal,eyeDark,'internal_optical_elements');
+  const eyeSignals=instances(body,g.eyeSignals,glow,eyeDark,'optical_status_indicators');
   const eyeMeshes=[eyeDark,eyeMetal,eyeOrange,eyeGlass,eyeGlints,eyeSignals];
   const shell=instances(body,g.shell,m.shell,ARMS,'opening_mantle_petals');
-  const shellDetail=instances(body,g.shellDetail,m.dark,ARMS,'mantle_ports_and_fasteners');
-  const shellAccent=instances(body,g.shellAccent,m.red,ARMS,'mantle_warning_plates');
-  const shellMetal=instances(body,g.shellMetal,m.metal,ARMS,'glazed_port_actuators');
-  const shellGlass=instances(body,g.shellGlass,m.window,ARMS,'mantle_inspection_windows');
+  const shellDetail=instances(body,g.shellDetail,m.dark,shell,'mantle_ports_and_fasteners');
+  const shellAccent=instances(body,g.shellAccent,m.red,shell,'mantle_warning_plates');
+  const shellMetal=instances(body,g.shellMetal,m.metal,shell,'glazed_port_actuators');
+  const shellGlass=instances(body,g.shellGlass,m.window,shell,'mantle_inspection_windows');
   const shellBlank=instances(body,g.shellBlank,m.shell,ARMS,'solid_mantle_service_panels');
   const armor=instances(body,g.armor,m.shell,ARMS*LINKS,'articulated_arm_armor');
   const joints=instances(body,g.joint,m.dark,ARMS*LINKS,'exposed_universal_joints');
   const pivots=instances(body,g.pivot,m.dark,ARMS*LINKS,'retained_spherical_arm_bearings');
-  const hardware=instances(body,g.hardware,m.dark,ARMS*LINKS,'arm_service_panels');
-  const stripes=instances(body,g.stripe,m.red,ARMS*LINKS,'arm_warning_strips');
-  const sleeveDetail=instances(body,g.sleeveDetail,m.metal,ARMS*LINKS,'arm_fasteners_and_rims');
-  const jointMetal=instances(body,g.jointMetal,m.metal,ARMS*LINKS,'exposed_piston_rods');
-  const jointRed=instances(body,g.jointRed,m.red,ARMS*LINKS,'gimbal_axis_caps');
+  const hardware=instances(body,g.hardware,m.dark,armor,'arm_service_panels');
+  const stripes=instances(body,g.stripe,m.red,armor,'arm_warning_strips');
+  const sleeveDetail=instances(body,g.sleeveDetail,m.metal,armor,'arm_fasteners_and_rims');
+  const jointMetal=instances(body,g.jointMetal,m.metal,joints,'exposed_piston_rods');
+  const jointRed=instances(body,g.jointRed,m.red,joints,'gimbal_axis_caps');
   const suckers=instances(body,g.sucker,m.red,ARMS*LINKS,'red_suction_rims');
-  const suckerCores=instances(body,g.suckerCore,m.dark,ARMS*LINKS,'dark_suction_cups');
+  const suckerCores=instances(body,g.suckerCore,m.dark,suckers,'dark_suction_cups');
   const jaws=[mesh(body,g.beak,m.dark,'siphon_jaw_left'),mesh(body,g.beak,m.dark,'siphon_jaw_right')];
   jaws[0].position.set(0,-.79,0); jaws[1].position.set(0,-.79,0); jaws[1].rotation.y=Math.PI;
   for(const jaw of jaws) {mesh(jaw,g.beakRed,m.red,'siphon_safety_mark');mesh(jaw,g.beakMetal,m.metal,'siphon_split_seal');}
@@ -169,9 +177,7 @@ export function createIronKrakenVisual(entity) {
   const cupFlip=new THREE.Quaternion().setFromAxisAngle(yAxis,Math.PI),cupQ=new THREE.Quaternion();
   const armMeshes=[armor,joints,hardware,stripes,suckers,suckerCores,sleeveDetail,jointMetal,jointRed,pivots];
   const armKeys=['armor','joint','hardware','stripe','sucker','suckerCore','sleeveDetail','jointMetal','jointRed','pivot'];
-  const armorMeshes=[armor,hardware,stripes,sleeveDetail];
-  const jointMeshes=[joints,jointMetal,jointRed];
-  const cupMeshes=[suckers,suckerCores];
+  const armPoses=[armor,joints,suckers,pivots];
   const shellMeshes=[shell,shellDetail,shellAccent,shellMetal,shellGlass];
   let interior=null,disposed=false,lastTime=null,lastClock=null,lastA11y='',jetBlend=0,mantleBlend=0;
   let rakeBlend=0,rakeProgress=0,inkCurlBlend=0,inkLiftBlend=0,apertureBlend=0,locomotionBlend=0,turnBlend=0,recoilBlend=0,trawlBlend=0;
@@ -285,14 +291,14 @@ export function createIronKrakenVisual(entity) {
       tangent.set(Math.cos(a),.075,Math.sin(a)).normalize();q.setFromUnitVectors(yAxis,tangent);
       const focus=IRON_KRAKEN_OPTIC_RECESS+pose.charge*.036+apertureBlend*.065
         +quiet*Math.sin(t*1.2+i*.65)*.005;
-      for(const part of eyeMeshes)write(part,i,Math.cos(a)*.88+tangent.x*focus,.04+tangent.y*focus,
+      write(eyeDark,i,Math.cos(a)*.88+tangent.x*focus,.04+tangent.y*focus,
         Math.sin(a)*.88+tangent.z*focus,IRON_KRAKEN_OPTIC_SCALE,1,IRON_KRAKEN_OPTIC_SCALE);
     }
     // Eye matrices are pure functions of pose.charge, apertureBlend, quiet and (when not
     // quiet) pose.time; identical inputs need no second upload.
     if(pose.charge!==lastEyeFlagCharge||apertureBlend!==lastEyeFlagAperture||quiet!==lastEyeFlagQuiet
       ||(quiet===1&&t!==lastEyeFlagTime)) {
-      for(const part of eyeMeshes)part.instanceMatrix.needsUpdate=true;
+      eyeDark.instanceMatrix.needsUpdate=true;
       lastEyeFlagCharge=pose.charge;lastEyeFlagAperture=apertureBlend;
       lastEyeFlagQuiet=quiet;lastEyeFlagTime=t;
     }
@@ -301,7 +307,7 @@ export function createIronKrakenVisual(entity) {
       yawQ.setFromAxisAngle(yAxis,-a);hingeQ.setFromAxisAngle(zAxis,-mantleBlend*1.40);
       q.copy(yawQ).multiply(hingeQ);
       const hinge=IRON_KRAKEN_MANTLE_HINGE;
-      for(const part of shellMeshes)write(part,i,Math.cos(a)*hinge.radius,hinge.height,
+      write(shell,i,Math.cos(a)*hinge.radius,hinge.height,
         Math.sin(a)*hinge.radius,absent?0:1,absent?0:1,absent?0:1);
       const covered=!absent&&i%2===0;
       write(shellBlank,i,Math.cos(a)*hinge.radius,hinge.height,Math.sin(a)*hinge.radius,
@@ -315,7 +321,7 @@ export function createIronKrakenVisual(entity) {
     }
     if(pose.missingShellMask!==lastShellFlagMask||mantleBlend!==lastShellFlagMantle) {
       shellBlank.instanceMatrix.needsUpdate=true;
-      for(const part of shellMeshes)part.instanceMatrix.needsUpdate=true;
+      shell.instanceMatrix.needsUpdate=true;
       lastShellFlagMask=pose.missingShellMask;lastShellFlagMantle=mantleBlend;
     }
     if(mantleBlend>.02&&!interior) {
@@ -343,10 +349,10 @@ export function createIronKrakenVisual(entity) {
         const radius=ironKrakenArmRadius(link,LINKS),index=arm*LINKS+link;
         const cx=(x+nx)*.5,cy=(y+ny)*.5,cz=(z+nz)*.5;
         const sleeveLength=length*(link<4?.72:.80);
-        for(const part of armorMeshes)write(part,index,cx,cy,cz,radius,sleeveLength,radius);
+        write(armor,index,cx,cy,cz,radius,sleeveLength,radius);
         const cup=radius*(link<4?.80:.55);
         cupQ.copy(q).multiply(cupFlip);q.copy(cupQ);
-        for(const part of cupMeshes)write(part,index,cx-normal.x*radius*.94,
+        write(suckers,index,cx-normal.x*radius*.94,
           cy-normal.y*radius*.94,cz-normal.z*radius*.94,cup,cup,cup);
         // Fit exposed hydraulics between the actual adjacent barrel ends. A bridge oriented
         // only to the outgoing link can detach from the preceding barrel on a tight bend.
@@ -361,11 +367,11 @@ export function createIronKrakenVisual(entity) {
         const bx=x+tangent.x*gap,by=y+tangent.y*gap,bz=z+tangent.z*gap;
         position.set(bx-ax,by-ay,bz-az);const jointLength=position.length();position.multiplyScalar(1/Math.max(1e-6,jointLength));
         q.setFromUnitVectors(yAxis,position);
-        for(const part of jointMeshes)write(part,index,(ax+bx)*.5,(ay+by)*.5,(az+bz)*.5,radius*.73,jointLength+radius*.14,radius*.73);
+        write(joints,index,(ax+bx)*.5,(ay+by)*.5,(az+bz)*.5,radius*.73,jointLength+radius*.14,radius*.73);
         q.identity();write(pivots,index,x,y,z,radius*.32,radius*.32,radius*.32);
       }
     }
-    for(const part of armMeshes)part.instanceMatrix.needsUpdate=true;
+    for(const part of armPoses)part.instanceMatrix.needsUpdate=true;
   }
   root.userData.kind='ship';root.userData.animated=true;
   root.userData.authoredAssetState='authored';root.userData.authoredVisualRoot='iron-kraken-articulated';
