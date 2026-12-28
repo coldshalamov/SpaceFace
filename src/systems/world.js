@@ -8781,7 +8781,7 @@ export const world = {
         }
         links.refusedJobs.add(jobId);
       } else if (entity.data && entity.data.worldRecordId !== recordId) {
-        links.carrier(entity).data.worldRecordId = recordId; links.carrier(entity)._projectedWorldRecordId = entity.data?.worldRecordId ?? null;
+        links.carrier(entity).data.worldRecordId = recordId;
       }
     }
     const frontierRumors = cloneSaveTree(normalizeFrontierRumorState(state.world.frontierRumors));
