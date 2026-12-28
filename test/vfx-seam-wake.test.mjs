@@ -31,8 +31,44 @@ function setup(rocks) {
     owner._runSeamMarkers(1 / 60);
     return mesh.count;
   }
-  return { state, mesh, tick };
+  return { state, mesh, tick, owner };
 }
+
+test('a full seam pool pulses, drops hidden hosts and reuses tilted cuts without stale transforms', () => {
+  const rocks = Array.from({ length: 52 }, (_, i) => {
+    const body = rock(10 + i, 1000 + i * 3);
+    body.data.seams.push({ localOffset: { x: 0, z: -2 } });
+    return body;
+  });
+  const { state, mesh, tick, owner } = setup(rocks);
+  for (const body of rocks) state.render.meshes.set(body.id, new THREE.Group());
+  state.render.camera = { position: new THREE.Vector3(0, 90, 120) };
+  assert.equal(tick(), 96);
+  const data = mesh.instanceMatrix.array;
+  assert.ok(data[13] > 0, 'on the camera-facing skin');
+  const initial = data[0];
+  owner._t += 0.1;
+  assert.equal(tick(), 96);
+  assert.notEqual(data[0], initial, 'a parked field still pulses');
+
+  for (const model of state.render.meshes.values()) model.visible = false;
+  assert.equal(tick(), 0);
+  const last = rocks.at(-1);
+  state.render.meshes.get(last.id).visible = true;
+  state.render.camera = null;
+  last.rot = Math.PI / 2;
+  assert.equal(tick(), 2);
+  const scale = Math.fround(0.9 * (0.82 + 0.18 * Math.sin(owner._t * 4.2)) * 1.2);
+  // A quarter-turn takes the first cut from +X to +Z and the second from -Z to +X.
+  assert.deepEqual(Array.from(data.slice(0, 16)), [
+    0, 0, scale, 0, 0, 1, 0, 0, -scale, 0, 0, 0, 153, 0, 1, 1,
+  ]);
+  assert.equal(data[16], scale);
+  assert.equal(data[28], 155);
+  assert.equal(data[29], 0);
+  assert.equal(data[30], 0);
+  mesh.dispose();
+});
 
 test('seams follow the rebased camera and wake as soon as a visible model arrives', () => {
   const nearFocus = rock(10, 1600);

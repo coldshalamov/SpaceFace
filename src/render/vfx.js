@@ -4,7 +4,7 @@ import { getLoadSession } from '../core/loadSession.js';
 import { foundryGroundEventSpec } from './arenaSets/foundryEventLight.js';
 import { CRYO_PLUME } from '../data/cryoLevel.js';
 import { seamWorldPoint } from '../data/mining.js';
-import { mineralSeamGeometry, seatMineralSeam } from './vfx/mineralSeams.js';
+import { mineralSeamGeometry, mineralSeamTint, writeMineralSeam } from './vfx/mineralSeams.js';
 import { frameClock, getWorldFrame, noteWorldLayer, worldNowFor } from './worldFrame.js';
 import { isLatchActor,latchNinePropulsionAwake,createLatchNinePlumeBatch } from './latchNineVisuals.js';
 // Presentation receives receipts. GPU records own shards, sparks, exhaust streaks, smoke
@@ -9099,7 +9099,6 @@ export const vfx = {
     });
     this._scene.add(mesh);
     this._seamMarkers = { mesh, CAP, dynamicBufferOwner, quiet: { version: null } };
-    this._seamMat4 = new THREE.Matrix4();
     this._seamDim = new THREE.Color('#bf8444');     // amber — visible but quiet
     this._seamHot = new THREE.Color('#d7e6ff');     // scanner-lit — aim here
     this._seamLock = new THREE.Color('#39d0ff');    // active seam confirmation
@@ -9139,8 +9138,14 @@ export const vfx = {
     const entities = typeof state.entities?.get === 'function' ? state.entities : null;
     const meshes = state.render?.meshes;
     const eye = state.render?.camera?.position;
-    let colorsChanged = false;
+    let colorsChanged = false, colorStart = -1;
+    const matrices = sm.mesh.instanceMatrix.array;
     const seamColorArray = sm.mesh.instanceColor.array;
+    const tint = sm.tint ??= {
+      dim: mineralSeamTint(this._seamDim),
+      hot: mineralSeamTint(this._seamHot, 0.82 * 1.15),
+      lock: mineralSeamTint(this._seamLock, 0.82 * 1.15),
+    };
     let n = 0;
     let nearby = false;
     for (let i = 0; i < list.length && n < sm.CAP; i++) {
@@ -9160,25 +9165,30 @@ export const vfx = {
       const radius = e.radius || 8;
       const scale = (seamLocked ? 1.8 : scanned ? 1.5 : 0.9) * pulse * Math.min(2.2, 0.7 + radius * 0.05);
       // Scale carries the pulse. All cuts on this rock share the same tint.
-      this._ctmp.copy(seamLocked ? this._seamLock : scanned ? this._seamHot : this._seamDim);
-      if (scanned || seamLocked) this._ctmp.multiplyScalar(0.82 * 1.15);
-      const r = Math.fround(this._ctmp.r), g = Math.fround(this._ctmp.g), b = Math.fround(this._ctmp.b);
+      const { r, g, b } = seamLocked ? tint.lock : scanned ? tint.hot : tint.dim;
       for (let s = 0; s < seams.length && n < sm.CAP; s++) {
         const seam = seamWorldPoint(e, seams[s], this._spawnLocalXZ, cr, sr);
         const dx = seam.x - e.pos.x, dz = seam.z - e.pos.z;
         const wLocal = this._toLocalXZ(seam.x, seam.z, this._spawnLocalXZ);
-        seatMineralSeam(this._seamMat4, eye, wLocal, dx, dz, radius, scale);
-        sm.mesh.setMatrixAt(n, this._seamMat4);
+        writeMineralSeam(matrices, n * 16, eye, wLocal, dx, dz, radius, scale);
         const colorBase = n * 3;
         if (seamColorArray[colorBase] !== r || seamColorArray[colorBase + 1] !== g || seamColorArray[colorBase + 2] !== b) {
-          sm.mesh.setColorAt(n, this._ctmp);
+          seamColorArray[colorBase] = r;
+          seamColorArray[colorBase + 1] = g;
+          seamColorArray[colorBase + 2] = b;
+          if (colorStart < 0) colorStart = n;
           colorsChanged = true;
-          markDynamicBufferItems(sm.dynamicBufferOwner, INSTANCED_COLOR_BUFFER, n, 1);
+        } else if (colorStart >= 0) {
+          markDynamicBufferItems(sm.dynamicBufferOwner, INSTANCED_COLOR_BUFFER, colorStart, n - colorStart);
+          colorStart = -1;
         }
         n++;
       }
     }
     if (sm.dynamicBufferOwner) {
+      // A scan can light the whole field at once. Publish each changed run
+      // together and leave the gaps between isolated mining locks untouched.
+      if (colorStart >= 0) markDynamicBufferItems(sm.dynamicBufferOwner, INSTANCED_COLOR_BUFFER, colorStart, n - colorStart);
       if (n > 0) markDynamicBufferItems(sm.dynamicBufferOwner, INSTANCED_MATRIX_BUFFER, 0, n);
       commitDynamicBufferOwner(sm.dynamicBufferOwner, n);
     } else if (sm.mesh.count !== n || n > 0) {

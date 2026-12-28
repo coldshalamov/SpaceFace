@@ -23,10 +23,20 @@ export function mineralSeamGeometry() {
   return geometry;
 }
 
+// Match the precision of instanceColor once. Scan and lock get the same
+// steady lift, while the pulse lives entirely in the marker footprint.
+export function mineralSeamTint(color, gain = 1) {
+  return {
+    r: Math.fround(color.r * gain),
+    g: Math.fround(color.g * gain),
+    b: Math.fround(color.b * gain),
+  };
+}
+
 // Put the vein on the near skin of the rock along the ray through the
 // simulation's flight-plane hit point. Parallel translation in Y would
 // misdirect the drill in chase. Keep its projected footprint as it rises.
-export function seatMineralSeam(matrix, eye, point, dx, dz, radius, scale) {
+export function writeMineralSeam(matrices, base, eye, point, dx, dz, radius, scale) {
   let x = point.x, z = point.z, y = 0;
   const radial2 = dx * dx + dz * dz;
   if (eye && eye.y > 0) {
@@ -46,5 +56,13 @@ export function seatMineralSeam(matrix, eye, point, dx, dz, radius, scale) {
   // the authored and instanced lanes. No Euler or scratch objects.
   const k = radial2 > 1e-8 ? scale / Math.sqrt(radial2) : 0;
   const c = k ? dx * k : scale, s = dz * k;
-  matrix.set(c, 0, -s, x,  0, 1, 0, y,  s, 0, c, z,  0, 0, 0, 1);
+  // InstancedMesh starts each slot at identity. This is the only writer,
+  // so the Y axis and homogeneous row never need to be copied again.
+  matrices[base] = c;
+  matrices[base + 2] = s;
+  matrices[base + 8] = -s;
+  matrices[base + 10] = c;
+  matrices[base + 12] = x;
+  matrices[base + 13] = y;
+  matrices[base + 14] = z;
 }
