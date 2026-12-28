@@ -69,7 +69,15 @@ export function adoptLegacyGear(player) {
   }
   if (Array.isArray(player.ownedShips)) {
     for (const ship of player.ownedShips) {
-      if (ship?.vesselId || !Array.isArray(ship?.fittings)) continue;
+      if (!Array.isArray(ship?.fittings)) continue;
+      // A distress call or a helm transfer registers the pilot's own hull too.
+      // A prize can gain clean title later, so only its original owner counts.
+      if (ship.vesselId != null) {
+        if (typeof ship.vesselId !== 'string' || !ship.vesselId || !ship.defId) continue;
+        const vessel = player.shipjack?.vesselsById?.[ship.vesselId];
+        if (vessel?.originalOwner !== 'player' || vessel.vesselId !== ship.vesselId
+            || vessel.defId !== ship.defId) continue;
+      }
       ship.fittings.forEach((id, slot) => { if (id) register(id, ship.fittedInstances?.[slot]); });
     }
   }

@@ -179,3 +179,30 @@ test('v40 equipment migrates once without unlocking prizes, bound relics or capt
   assert.deepEqual(shipworksLocker(data.player).map(row => row.instanceId),
     [collectionHandle(stowed.defId), collectionHandle('wpn_autocannon_s'), 'old-stolen', 'bound']);
 });
+
+test('v40 retains paid fittings on a registered personal hull without licensing a clean-title prize', () => {
+  const paid = { defId: 'wpn_autocannon_s', instanceId: 'mi_400_1', condition: 0.8 };
+  const recovered = { defId: 'wpn_snarl_s', instanceId: 'prize-gun', provenance: { sourceVesselId: 'vessel:2' } };
+  const pilot = { vesselId: 'vessel:1', defId: 'ship_wasp', originalOwner: 'player', recognizedOwner: 'player' };
+  const prize = { ...pilot, vesselId: 'vessel:2', originalOwner: 'unregistered', title: 'clean' };
+  const data = { player: {
+    shipjack: { version: 1, vesselsById: {
+      'vessel:1': pilot, 'vessel:2': prize, 'vessel:3': { ...pilot, vesselId: 'vessel:3' }, 'vessel:4': pilot,
+    } },
+    ownedShips: [
+      { defId: 'ship_wasp', vesselId: 'vessel:1', fittings: [paid.defId, recovered.defId],
+        fittedInstances: { 0: paid, 1: recovered } },
+      { defId: 'ship_wasp', vesselId: 'vessel:2', fittings: ['wpn_pulse_laser_s'] },
+      { defId: 'ship_mule', vesselId: 'vessel:3', fittings: ['wpn_concussion_cannon_s'] },
+      { defId: 'ship_wasp', vesselId: 'vessel:4', fittings: ['wpn_pulse_laser_s'] },
+      { defId: 'ship_wasp', vesselId: 'vessel:missing', fittings: ['wpn_pulse_laser_s'] },
+    ],
+  } };
+  const expected = structuredClone(data);
+  expected.player.gearCollection = [paid.defId];
+  expected.player.ownedShips[0].fittedInstances[0].stationGear = true;
+  migrateV40ToV41(data);
+  assert.deepEqual(data, expected);
+  migrateV40ToV41(data);
+  assert.deepEqual(data, expected);
+});
