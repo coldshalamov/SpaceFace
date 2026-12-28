@@ -3,8 +3,17 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { assessJobs, compare, failures, inspect, nextAction, selectRuns, statusText, verifyCensus } from '../scripts/ci/integration.mjs';
+import { assessJobs, compare, failures, inspect, nextAction, selectRuns, statusText, verifyCensus, verifyReviewedMerges } from '../scripts/ci/integration.mjs';
 import { createHash } from 'node:crypto';
+
+test('only reviewed merge objects can reach the integration branch, including nested merges', () => {
+  const a = '1'.repeat(40), b = '2'.repeat(40);
+  verifyReviewedMerges('');
+  verifyReviewedMerges(a, b + '\r\n' + a + '\r\n');
+  assert.throws(() => verifyReviewedMerges(a), /Review merge/);
+  assert.throws(() => verifyReviewedMerges(a, a.slice(0, 10)), /Review merge/);
+  assert.throws(() => verifyReviewedMerges(a + '\n' + b, a), new RegExp(b));
+});
 
 test('verify exact committed model bytes, including the final line ending', () => {
   const pin = createHash('sha256').update('{}\n').digest('hex');

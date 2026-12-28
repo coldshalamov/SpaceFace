@@ -211,12 +211,21 @@ export function verifyCensus(read) {
   assert(expected === digest, 'Commit the model census and its matching modelTruth.js digest together');
 }
 
+export function verifyReviewedMerges(merges, reviewed = '') {
+  const approved = new Set(reviewed.split(/\r?\n/).filter(id => /^[a-f0-9]{40}$/.test(id)));
+  for (const id of merges.split('\n').filter(Boolean)) {
+    assert(approved.has(id), 'Review merge ' + id + ' before staging');
+  }
+}
+
 function permittedRange(from, to, folder) {
   git('merge-base', '--is-ancestor', from, to);
   const range = from + '..' + to;
   verifyCensus(file => execFileSync('git', ['show', to + ':' + file], { maxBuffer: 16 << 20, windowsHide: true }));
-  assert(!git('rev-list', '--merges', '-1', range), 'Review merge commits manually');
-  const names = git('log', '--no-renames', '--format=', '--name-only', range);
+  const reviewed = join(folder, 'reviewed-merges.txt');
+  verifyReviewedMerges(git('rev-list', '--merges', range), existsSync(reviewed) ? readFileSync(reviewed, 'utf8') : '');
+  // Also inspect files introduced only by conflict resolution.
+  const names = git('log', '--diff-merges=first-parent', '--no-renames', '--format=', '--name-only', range);
   assert(!names.split('\n').some(n => /(^|\/)(?:\.env(?:\.|$)|\.gitmodules$|\.devshots\/|id_rsa$|credentials\.json$)|\.(?:pfx|pem|key)$/i.test(n)),
     'Review private paths manually');
   const approved = join(folder, 'reviewed-workflows.txt');
@@ -225,7 +234,7 @@ function permittedRange(from, to, folder) {
     assert(existsSync(approved) && revisions === readFileSync(approved, 'utf8').trim().replaceAll('\r', ''),
       'Review workflow changes before staging');
   }
-  assert(!git('log', '-1', '--format=%H', '-G', 'BEGIN (RSA |OPENSSH |EC )?PRIVATE KEY|gh[pousr]_[a-zA-Z0-9_]{25}|github_pat_[a-zA-Z0-9_]{20}|AKIA[A-Z0-9]{16}|(^|[^a-zA-Z0-9_-])sk-[a-zA-Z0-9_-]{30}',
+  assert(!git('log', '--diff-merges=first-parent', '-1', '--format=%H', '-G', 'BEGIN (RSA |OPENSSH |EC )?PRIVATE KEY|gh[pousr]_[a-zA-Z0-9_]{25}|github_pat_[a-zA-Z0-9_]{20}|AKIA[A-Z0-9]{16}|(^|[^a-zA-Z0-9_-])sk-[a-zA-Z0-9_-]{30}',
     range, '--', '.'), 'Review possible credentials manually');
 }
 
