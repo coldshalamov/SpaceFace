@@ -29,8 +29,8 @@
     "metadataUrl": "assets/ships/release/render-packages/utility-module/render-package.json",
     "outputDir": "assets/ships/release/render-packages/utility-module",
     "releaseAssetId": "place_utility_module",
-    "releaseBytes": 414584,
-    "releaseSha256": "c26a52160cb3e6bbfaab94f692fb1291e725e83e07ccb35f79ae2c3ee6c8ad9b",
+    "releaseBytes": 435592,
+    "releaseSha256": "775368a767ab1f30b1d0c8493752fbb86b5876d806f95021baded42a6779873a",
     "rootNode": "utility_module",
     "runtimeAssetId": "place_utility_module",
     "sharedKtx2Hashes": [
@@ -45,10 +45,10 @@
     "id": "place_utility_module",
     "kind": "part:places",
     "ktx2Textures": 2,
-    "meshoptBufferViews": 31,
+    "meshoptBufferViews": 48,
     "release": "assets/ships/release/parts/places/place_utility_module.glb",
-    "releaseBytes": 414584,
-    "releaseSha256": "c26a52160cb3e6bbfaab94f692fb1291e725e83e07ccb35f79ae2c3ee6c8ad9b",
+    "releaseBytes": 435592,
+    "releaseSha256": "775368a767ab1f30b1d0c8493752fbb86b5876d806f95021baded42a6779873a",
     "source": "assets/incubator/everyday_space_kit/source/utility_module.glb",
     "sourceBytes": 1404548,
     "sourceSha256": "fec8402fc70007bbf7e7d81b93c45606d4ed979d6bcd7e2b24c057dc751d6f5c",
@@ -287,8 +287,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 414584,
-    "sha256": "c26a52160cb3e6bbfaab94f692fb1291e725e83e07ccb35f79ae2c3ee6c8ad9b",
+    "bytes": 435592,
+    "sha256": "775368a767ab1f30b1d0c8493752fbb86b5876d806f95021baded42a6779873a",
     "uri": "assets/ships/release/parts/places/place_utility_module.glb"
   }
 }

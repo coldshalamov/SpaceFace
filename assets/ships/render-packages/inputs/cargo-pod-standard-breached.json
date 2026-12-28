@@ -29,8 +29,8 @@
     "metadataUrl": "assets/ships/release/render-packages/cargo-pod-standard-breached/render-package.json",
     "outputDir": "assets/ships/release/render-packages/cargo-pod-standard-breached",
     "releaseAssetId": "place_cargo_pod_standard_breached",
-    "releaseBytes": 394616,
-    "releaseSha256": "6b25239e2e2bb2f96c9db3d83a4584b362fda0bea278a2e037d1699a7fcf1fd9",
+    "releaseBytes": 419492,
+    "releaseSha256": "8821b1d3cbcaed5aceddbd462318e125238a5c16123817c7c8007b7dd2f6bc0f",
     "rootNode": "cargo_pod_standard_breached",
     "runtimeAssetId": "place_cargo_pod_standard_breached",
     "sharedKtx2Hashes": [
@@ -45,10 +45,10 @@
     "id": "place_cargo_pod_standard_breached",
     "kind": "part:places",
     "ktx2Textures": 2,
-    "meshoptBufferViews": 48,
+    "meshoptBufferViews": 68,
     "release": "assets/ships/release/parts/places/place_cargo_pod_standard_breached.glb",
-    "releaseBytes": 394616,
-    "releaseSha256": "6b25239e2e2bb2f96c9db3d83a4584b362fda0bea278a2e037d1699a7fcf1fd9",
+    "releaseBytes": 419492,
+    "releaseSha256": "8821b1d3cbcaed5aceddbd462318e125238a5c16123817c7c8007b7dd2f6bc0f",
     "source": "assets/incubator/everyday_space_kit/source/cargo_pod_standard_breached.glb",
     "sourceBytes": 1295812,
     "sourceSha256": "d02179c5950b54759b5323d3bede0fbbaf0d3ba9c6886d83f443936612449acf",
@@ -332,8 +332,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 394616,
-    "sha256": "6b25239e2e2bb2f96c9db3d83a4584b362fda0bea278a2e037d1699a7fcf1fd9",
+    "bytes": 419492,
+    "sha256": "8821b1d3cbcaed5aceddbd462318e125238a5c16123817c7c8007b7dd2f6bc0f",
     "uri": "assets/ships/release/parts/places/place_cargo_pod_standard_breached.glb"
   }
 }

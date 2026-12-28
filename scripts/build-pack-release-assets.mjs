@@ -34,6 +34,9 @@ import { parseStrictEmbeddedGlb } from '../tools/art/lib/strictGlbValidation.mjs
 import { downsampleRgbaRgba } from './build-place-release-assets.mjs';
 import { RELEASE_MESHOPT_OPTIONS } from './lib/releaseMeshoptProfile.mjs';
 import { packReleaseCatalog } from './lib/packReleaseCatalog.mjs';
+import { finishPressureShells } from './engine/esk-pressure-shells.mjs';
+import { finishDressing } from './engine/esk-dressing.mjs';
+import { finishIndustry } from './engine/esk-industry.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const RELEASE_MANIFEST = 'assets/ships/release/release_manifest.json';
@@ -291,6 +294,11 @@ async function stageReleaseAsset(asset, { root, buildRoot, io }) {
   assertCatalogSourceIdentity(asset, sourcePayload, sourceSha256);
 
   const document = await io.read(sourceAbs);
+  if (asset.family === 'everyday_space_kit') {
+    finishPressureShells(document, asset.donorId);
+    finishDressing(document, asset.donorId);
+    finishIndustry(document, asset.donorId);
+  }
   if (asset.id === 'place_aftermath_deb_liner_hull_panel_authored_down') {
     // Treat the cut faces as exposed bulkheads within the existing structural draw.
     await finishLinerPanelBulkhead(document, root);

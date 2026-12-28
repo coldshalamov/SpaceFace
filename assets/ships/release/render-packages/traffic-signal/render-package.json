@@ -53,43 +53,43 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "cfcf5c63c0835a3d65b0b00df5c71efd513e5555e66251f7c700ff7b2fd1e75c",
+  "contentHash": "86bff60f00e972107f306398b974c0794dddcbf6aa52816522d15c1b8f43817e",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          2.8249715007275307,
+          2.9330535832452616,
           8.100232667830799,
-          1.1003386790834109
+          1.1252416705756234
         ],
         "min": [
-          -0.20646965361950143,
-          0.9249337291796009,
-          -1.1003386790834109
+          -0.6503623775266616,
+          1.0391139451713953,
+          -1.1252416705756234
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3448981104c3dd90e15a0e0a23746772a66207c7e6f2e2614efbe62b0f29e49c",
+      "geometryHash": "5e6e3cd527993814929a06df66693344aaae909295d67988f9780470d66d3755",
       "id": "sf.render.traffic-signal.mesh.backboard.primitive.0",
-      "indexCount": 96,
+      "indexCount": 1428,
       "indexed": true,
       "materialHash": "bc3e43febe41d9a32bdb0fff289882732dba0edb5c4a41f98d846dee85a8e8db",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.traffic-signal.static-opaque-lane.1",
       "nodeId": "sf.render.traffic-signal.mesh.backboard",
       "primitiveIndex": 0,
-      "vertexCount": 60
+      "vertexCount": 804
     },
     {
       "bounds": {
         "max": [
-          1.0725479894205345,
+          1.0725510888620629,
           0.9996427036562388,
           1.0998406192535666
         ],
         "min": [
-          -1.0722221528462703,
+          -1.072219053404742,
           0.000036625158827519044,
           -1.0998406192535666
         ]
@@ -109,12 +109,12 @@
     {
       "bounds": {
         "max": [
-          1.2000513058606628,
+          1.200054405302191,
           1.175084278718876,
           1.1999506450522612
         ],
         "min": [
-          -1.1997254692863986,
+          -1.1997223698448702,
           0.9249337291796009,
           -1.1999506450522612
         ]
@@ -134,112 +134,112 @@
     {
       "bounds": {
         "max": [
-          -0.39971686759907077,
-          2.3501319322789245,
-          0.4497480263493584
+          0.2602155063860898,
+          2.3700543254726947,
+          0.4900908725667427
         ],
         "min": [
-          -1.8000120792061818,
-          1.4500133047929027,
-          -0.4497480263493584
+          -1.8000089797646535,
+          1.1347414325014915,
+          -0.4900908725667427
         ]
       },
       "drawMode": 4,
-      "geometryHash": "49a23ac9e4424241c49eef961b5bd22421f13835cb8128609f24d886b86ecb82",
+      "geometryHash": "1a710e65562895b55d855b5831277dd14e79fc367f23738a8ca3924c4f8704f3",
       "id": "sf.render.traffic-signal.mesh.backboard.primitive.3",
-      "indexCount": 36,
+      "indexCount": 216,
       "indexed": true,
       "materialHash": "86b2f29a27c22347250726af1f6d2ba958945281567aa151b328af1ed1de9845",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.traffic-signal.static-opaque-lane.1",
       "nodeId": "sf.render.traffic-signal.mesh.backboard",
       "primitiveIndex": 3,
-      "vertexCount": 24
+      "vertexCount": 136
     },
     {
       "bounds": {
         "max": [
-          2.9499845180184376,
+          2.949987617459966,
           7.900012616233411,
-          0.5498580521480528
+          0.5000520691636278
         ],
         "min": [
-          2.750262526250893,
+          2.750265625692421,
           6.899783962948694,
-          -0.5498580521480528
+          -0.5000520691636278
         ]
       },
       "drawMode": 4,
-      "geometryHash": "28adfc91e3170bdc3fe2f4aa22f9f00526493e2cdd8a078d624d9e466cd24f1a",
+      "geometryHash": "d2b003b63a199e8c37c25010e8ef7659aac0bba1a2adb76ae27912350bf53a6d",
       "id": "sf.render.traffic-signal.mesh.backboard.primitive.4",
-      "indexCount": 36,
+      "indexCount": 204,
       "indexed": true,
       "materialHash": "da4ab03ee34c8a536220eec297e959a0eca84181bb811449b8921f6e53adf883",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.traffic-signal.static-opaque-lane.1",
       "nodeId": "sf.render.traffic-signal.mesh.backboard",
       "primitiveIndex": 4,
-      "vertexCount": 24
+      "vertexCount": 120
     },
     {
       "bounds": {
         "max": [
-          2.9499845180184376,
+          2.949987617459966,
           8.15999984741211,
-          0.5498580521480528
+          0.5000520691636278
         ],
         "min": [
-          2.247595642980583,
+          2.2475987424221113,
           5.500111326128888,
-          -0.5498580521480528
+          -0.5000520691636278
         ]
       },
       "drawMode": 4,
-      "geometryHash": "10137b23a15f7e3c9194bb8cc684736ee3e49eede2df13e42d2819372fd3decb",
+      "geometryHash": "defbe3d1d321a7f73fa1c22dbbea4c9bc24cf663552a357f10b3ed2e9527e0d4",
       "id": "sf.render.traffic-signal.mesh.backboard.primitive.5",
-      "indexCount": 336,
+      "indexCount": 504,
       "indexed": true,
       "materialHash": "34f564162e21bc0296927f4f484f55f128310b56bf176f29079c2ac33b4a2504",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.traffic-signal.static-opaque-lane.1",
       "nodeId": "sf.render.traffic-signal.mesh.backboard",
       "primitiveIndex": 5,
-      "vertexCount": 244
+      "vertexCount": 340
     },
     {
       "bounds": {
         "max": [
-          2.9499845180184376,
+          2.949987617459966,
           5.1001692827639555,
-          0.5498580521480528
+          0.5000520691636278
         ],
         "min": [
-          2.750262526250893,
+          2.750265625692421,
           4.099940629479239,
-          -0.5498580521480528
+          -0.5000520691636278
         ]
       },
       "drawMode": 4,
-      "geometryHash": "45418679ce5cad80b8d5322b1e002433dc4df6cee6966bd576108e727ba69280",
+      "geometryHash": "b3730612b078fb1c8822af74a2af6e956907261079fb7650b4ce13e23d28c56e",
       "id": "sf.render.traffic-signal.mesh.backboard.primitive.6",
-      "indexCount": 36,
+      "indexCount": 204,
       "indexed": true,
       "materialHash": "87b3341f40761483253aaeb3ed7f2c4c1dde36ff03a002399b162aea94c228d6",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.traffic-signal.static-opaque-lane.1",
       "nodeId": "sf.render.traffic-signal.mesh.backboard",
       "primitiveIndex": 6,
-      "vertexCount": 24
+      "vertexCount": 120
     },
     {
       "bounds": {
         "max": [
-          0.9873797585171675,
+          0.9873828579586958,
           3.827003842724589,
           0.5000520691636278
         ],
         "min": [
-          0.21289672310935764,
+          0.21289982255088596,
           2.9732047794140826,
           -0.5000520691636278
         ]
@@ -380,7 +380,7 @@
         0,
         4.079981611126641,
         0,
-        0.5749862194061279,
+        0.5749893188476562,
         4.0800182362854684,
         0,
         1
@@ -408,7 +408,7 @@
         0,
         4.079981611126641,
         0,
-        0.5749862194061279,
+        0.5749893188476562,
         4.0800182362854684,
         0,
         1
@@ -909,18 +909,18 @@
       "sha256": "be82cf53a34ce20002eb613c9e5d7ddec0a24647adaf3161df4e71a14fc7582c"
     },
     "sourceGlb": {
-      "bytes": 410168,
-      "sha256": "b6b41920661c95e578e2055135ec3f7d0def7980a483abd86d6f3b677996ddfc",
+      "bytes": 428756,
+      "sha256": "08d0d884a9b584d4d47daa57aff0a5e01a5b66573fe2153c6d1166b7073ef8e6",
       "uri": "place_traffic_signal.glb"
     },
     "sourceManifest": {
       "bytes": 8727,
-      "sha256": "851aedc02922534b903884f666ffeedebbce77329095e0c144bdb8a46012d858",
+      "sha256": "e3d4fb9809f7fe39ebb38afc49221f289ab22f25859381e3fa539883ccf2258f",
       "uri": "assets/ships/render-packages/inputs/traffic-signal.json"
     }
   },
   "render": {
-    "bytes": 25444,
+    "bytes": 42868,
     "resources": [
       {
         "bytes": 52019,
@@ -941,23 +941,23 @@
         "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
       }
     ],
-    "sha256": "52d0a7bc6abb37d674882768f4ca0fdf58c5648748c3256bc3ba300455c2320c",
+    "sha256": "6c886802e1a2a67affe9b57e6e012fa51aee96333d902fe60602406172b0ab1f",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
-        0.5749862194061279,
+        0.5749893188476562,
         4.0800182362854684,
         0
       ],
       "max": [
-        2.9499845180184376,
+        2.949987617459966,
         8.15999984741211,
         1.1999506450522612
       ],
       "min": [
-        -1.8000120792061818,
+        -1.8000089797646535,
         0.000036625158827519044,
         -1.1999506450522612
       ],
@@ -1073,7 +1073,7 @@
           0,
           4.079981611126641,
           0,
-          0.5749862194061279,
+          0.5749893188476562,
           4.0800182362854684,
           0,
           1
@@ -1100,7 +1100,7 @@
           0,
           4.079981611126641,
           0,
-          0.5749862194061279,
+          0.5749893188476562,
           4.0800182362854684,
           0,
           1
@@ -1127,7 +1127,7 @@
           0,
           4.079981611126641,
           0,
-          0.5749862194061279,
+          0.5749893188476562,
           4.0800182362854684,
           0,
           1
@@ -1154,7 +1154,7 @@
           0,
           4.079981611126641,
           0,
-          0.5749862194061279,
+          0.5749893188476562,
           4.0800182362854684,
           0,
           1
@@ -1181,7 +1181,7 @@
           0,
           4.079981611126641,
           0,
-          0.5749862194061279,
+          0.5749893188476562,
           4.0800182362854684,
           0,
           1
@@ -1208,7 +1208,7 @@
           0,
           4.079981611126641,
           0,
-          0.5749862194061279,
+          0.5749893188476562,
           4.0800182362854684,
           0,
           1
@@ -1235,7 +1235,7 @@
           0,
           4.079981611126641,
           0,
-          0.5749862194061279,
+          0.5749893188476562,
           4.0800182362854684,
           0,
           1
@@ -1262,7 +1262,7 @@
           0,
           4.079981611126641,
           0,
-          0.5749862194061279,
+          0.5749893188476562,
           4.0800182362854684,
           0,
           1
@@ -1279,18 +1279,18 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_traffic_signal.glb"
   },
-  "runtimeHash": "acacb3897f8f4135abf8defb31e8096afecb5b9e28ae3e01f7754daa3cc862d5",
+  "runtimeHash": "94a9e7aeb4fc17b948aa32937d4b7ac9bdc3e7dda0ad68f924bf3cdf87e86e09",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
-          2.9499845180184376,
+          2.949987617459966,
           8.15999984741211,
           1.1999506450522612
         ],
         "min": [
-          -1.8000120792061818,
+          -1.8000089797646535,
           0.000036625158827519044,
           -1.1999506450522612
         ]

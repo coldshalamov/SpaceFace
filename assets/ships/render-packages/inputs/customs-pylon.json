@@ -29,8 +29,8 @@
     "metadataUrl": "assets/ships/release/render-packages/customs-pylon/render-package.json",
     "outputDir": "assets/ships/release/render-packages/customs-pylon",
     "releaseAssetId": "place_customs_pylon",
-    "releaseBytes": 407360,
-    "releaseSha256": "1e60a193996cb1d3da724ab048beecf9b1ef80fa717195bc2c89ada785f74e28",
+    "releaseBytes": 426152,
+    "releaseSha256": "2cba06e65c2a2425d207fd2c252b92d04f722db560b7233ea0e8a419150b331c",
     "rootNode": "customs_pylon",
     "runtimeAssetId": "place_customs_pylon",
     "sharedKtx2Hashes": [
@@ -45,10 +45,10 @@
     "id": "place_customs_pylon",
     "kind": "part:places",
     "ktx2Textures": 2,
-    "meshoptBufferViews": 22,
+    "meshoptBufferViews": 30,
     "release": "assets/ships/release/parts/places/place_customs_pylon.glb",
-    "releaseBytes": 407360,
-    "releaseSha256": "1e60a193996cb1d3da724ab048beecf9b1ef80fa717195bc2c89ada785f74e28",
+    "releaseBytes": 426152,
+    "releaseSha256": "2cba06e65c2a2425d207fd2c252b92d04f722db560b7233ea0e8a419150b331c",
     "source": "assets/incubator/everyday_space_kit/source/customs_pylon.glb",
     "sourceBytes": 1396792,
     "sourceSha256": "f78dfbb344569bd550bad86703250ba43e67e94252bdc12f9163dea702fe3ab7",
@@ -235,8 +235,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 407360,
-    "sha256": "1e60a193996cb1d3da724ab048beecf9b1ef80fa717195bc2c89ada785f74e28",
+    "bytes": 426152,
+    "sha256": "2cba06e65c2a2425d207fd2c252b92d04f722db560b7233ea0e8a419150b331c",
     "uri": "assets/ships/release/parts/places/place_customs_pylon.glb"
   }
 }

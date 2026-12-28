@@ -1,0 +1,284 @@
+// Everyday Space Kit docking hardware, in the source scene's +Y-up metres.
+// Each assembly stays on its original node, using the original material and pivot.
+import { Metal, tint } from './esk-metal.mjs';
+
+const dark = .085, carbon = .18, steel = .45, edge = .83;
+const brass = [1, .59, .15];
+const sides = [-1, 1];
+
+// The freight and inspection gratings sit over the same channel frame. The
+// open waist and repeated load blocks keep the deck legible from below.
+function deckFrame(doc, half) {
+  const m = new Metal().section(1, [0, 0, 0], [
+    [-.85, 4.72, half - .37, .65, steel], [-.75, 5, half - .1, .53, carbon],
+    [-.45, 5, half - .1, .53, edge], [-.34, 5.2, half + .2, .42, steel],
+    [-.22, 5.2, half + .2, .42],
+  ]);
+  for (const side of sides) {
+    for (let x = -half + 1; x < half; x += 2) {
+      m.box([x, -.54, 5.02 * side], [1.56, .3, .26], steel)
+        .box([x, -.56, 5.16 * side], [.62, .13, .035], dark);
+    }
+    for (const z of [-3.4, 0, 3.4]) {
+      m.box([half * side, -.55, z], [.38, .35, 1.25], steel);
+    }
+    m.box([0, .255, side * 4.83], [half * 2 - .2, .09, .32], carbon);
+  }
+  m.replace(doc, 'deck_frame');
+}
+
+// Model the moving vice jaws in their own tilted frames, then return to world
+// coordinates for the writer. The two pressure faces keep their original angle.
+function jawFrame(m, side, x, y) {
+  const c = Math.cos(.4), s = Math.sin(.4);
+  for (const a of [m.positions, m.normals]) {
+    const point = a === m.positions;
+    for (let i = 0; i < a.length; i += 3) {
+      const u = a[i], v = a[i + 1];
+      a[i] = side * (u * c - v * s + (point ? x : 0));
+      a[i + 1] = u * s + v * c + (point ? y : 0);
+      a[i + 2] *= side;
+    }
+  }
+  return m;
+}
+
+function inspection(doc) {
+  deckFrame(doc, 10);
+  for (const [i, side] of [1, -1].entries()) {
+    const jaw = new Metal().section(2, [0, 0, 0], [
+      [-2.5, .46, 1.33, .21, steel], [-2.32, .56, 1.49, .23], [2.32, .56, 1.49, .23, steel],
+      [2.5, .46, 1.33, .21],
+    ]);
+    for (const z of [-1.8, 0, 1.8]) {
+      jaw.section(2, [.47, -.22, z], [[-.17, .11, 1.26, .05], [.17, .11, 1.26, .05]], carbon)
+        .beam([.56, .64, z], [1.62, -1.62, z], .16, steel, 6)
+        .radial(2, [.62, .64, z], [[-.23, .23], [.23, .23, dark]], 8);
+    }
+    for (const z of [-.89, .89]) {
+      jaw.box([.56, .02, z], [.045, 1.68, 1.23], dark);
+      for (let j = 0; j < 4; j++) jaw.box([.62, -.58 + j * .39, z], [.12, .17, 1.1], steel);
+    }
+    jawFrame(jaw, side, 2.4, 2.2).replace(doc, 'jaw' + i);
+    const liner = new Metal().box([.05, 0, 0], [.29, 1.93, 4.2], carbon);
+    for (let j = 0; j < 5; j++) liner.box([-.135, 0, -1.66 + j * .83], [.13, 1.81, .75], edge);
+    jawFrame(liner, side, 1.55, 2.55).replace(doc, 'jawpad' + i);
+    const shoe = new Metal().section(1, [3.39 * side, 0, 0], [
+      [.23, 2.64, 1.6, .3, carbon], [.5, 2.64, 1.6, .3, steel],
+      [.74, 2.5, 1.43, .27, edge], [.9, 2.5, 1.43, .27],
+    ]);
+    for (const z of [-1.8, 0, 1.8]) shoe.box([4.34 * side, 1.04, z], [.7, .42, .52], carbon);
+    shoe.replace(doc, 'jawbase' + i);
+  }
+  const cab = new Metal().section(1, [-8, 0, 3.2], [
+    [.24, 1.46, 1.8, .27, carbon], [.56, 1.46, 1.8, .27, steel],
+    [.7, 1.34, 1.68, .24], [1.49, 1.34, 1.68, .24, dark],
+    [1.69, 1.28, 1.6, .29, carbon], [2.74, 1.28, 1.6, .29],
+    [2.84, 1.46, 1.83, .25, steel], [3.06, 1.46, 1.83, .25],
+    [3.2, 1.3, 1.62, .23],
+  ]);
+  for (const side of sides) {
+    cab.box([-8, 2.21, 3.2 + side * 1.28], [2.49, .83, .05], dark);
+    for (const x of [-8.98, -8.04, -7]) cab.box([x, 2.2, 3.2 + side * 1.32], [.1, 1.17, .15]);
+  }
+  cab.box([-6.35, 2.2, 3.2], [.18, 1.16, 2.12], dark)
+    .radial(1, [-8, 0, 3.2], [[3.15, .38], [3.4, .26]], 8, carbon)
+    .replace(doc, 'cab_body');
+  for (const [i, x, z] of [[0, 9, -4.2], [1, 9, 4.2], [2, -9, -4.2]]) {
+    new Metal().radial(1, [x, 0, z], [[.23, .33, carbon], [.76, .29, brass],
+      [.87, .16, steel], [4.12, .1, dark], [4.43, .17]], 8).replace(doc, 'lpost' + i);
+  }
+}
+
+function passenger(doc) {
+  const deck = new Metal().section(1, [0, 0, 0], [
+    [1.68, 1.75, 7.83, .25, carbon], [1.83, 1.98, 7.99, .28, dark],
+    [2.03, 1.98, 7.99, .28, steel], [2.12, 2, 8, .23, .7], [2.23, 2, 8, .23, carbon],
+  ]);
+  for (let x = -7; x <= 7; x += 2) {
+    deck.box([x, 2.233, 0], [1.96, .034, 3.29], edge)
+      .box([x, 1.93, 1.95], [1.62, .2, .1], steel);
+  }
+  deck.box([0, 2.255, 1.53], [15.74, .025, .105], brass)
+    .box([8.13, 2.12, 0], [.62, .26, 3.28], steel).replace(doc, 'deck');
+  // Slender translucent roof bays sit in a continuous alloy fascia.
+  const roof = new Metal();
+  for (const x of [-6, -2, 2, 6]) {
+    roof.section(1, [x, 0, 0], [[5.29, 1.75, 1.82, .13, carbon],
+      [5.45, 1.75, 1.82, .13, steel], [5.55, 1.58, 1.69, .12, .75]]);
+  }
+  roof.replace(doc, 'canopy');
+  for (const [i, x] of [-6, -2, 2, 6].entries()) {
+    const frame = new Metal().section(1, [x, 0, -1.57], [
+      [2.22, .31, .35, .09, carbon], [2.77, .31, .35, .09, steel],
+      [2.96, .16, .18, .06], [4.69, .16, .18, .06, steel], [5.37, .25, .32, .08],
+    ]).beam([x, 4.27, -1.57], [x, 5.26, .85], .117, steel, 6)
+      .box([x, 5.29, 0], [.28, .22, 3.73], carbon)
+      .box([x, 5.26, 0], [2.74, .16, .46], dark);
+    if (!i) {
+      for (const z of [-1.8, 1.8]) frame.box([0, 5.32, z], [15.82, .32, .17], steel);
+      for (const xx of [-7.76, -4, 0, 4, 7.76]) frame.box([xx, 5.35, 0], [.29, .31, 3.61], carbon);
+    }
+    frame.replace(doc, 'cpost' + i);
+    for (const side of sides) {
+      const dx = [-6.5, -2.2, 2.2, 6.5][i], z = 1.4 * side;
+      const leg = new Metal().section(1, [dx, 0, z], [[0, .42, .48, .12, carbon], [.24, .42, .48, .12, steel],
+        [.34, .24, .29, .08], [1.38, .22, .26, .07, carbon], [1.75, .43, .58, .13]])
+        .beam([dx, .52, z], [dx + (dx < 0 ? 1 : -1), 1.72, z], .11, steel);
+      // Offset by one whole repeating tile to keep the inner leg on the
+      // same floating-point UV layout as every other structural member.
+      if (i === 2 && side > 0) {
+        for (let j = 0; j < leg.uvs.length; j += 2) leg.uvs[j] += 1;
+      }
+      leg.replace(doc, 'leg' + i + (side > 0 ? 'b' : ''));
+    }
+  }
+  new Metal().section(2, [8.3, 5.38, 0], [[-1.64, .095, .27, .05], [1.64, .095, .27, .05]], carbon)
+    .box([8.33, 5.66, 0], [.34, .22, 3.33], steel).replace(doc, 'glintel');
+}
+
+function shuttle(doc) {
+  deckFrame(doc, 8);
+  // Run the approach lamps on two low service rails. Keep the gap between
+  // them open for the keel and put the bulky hardware below the landing line.
+  for (const side of sides) {
+    const z = 1.6 * side;
+    for (let i = 0; i < 5; i++) {
+      const x = 8.6 + 2.6 * i;
+      const post = new Metal().radial(1, [x, 0, z], [
+        [-.58, .12, steel], [.39, .09, dark], [.51, .14, edge], [.73, .13],
+      ], 6);
+      if (!i) {
+        post.section(0, [0, -.37, z], [[7.92, .29, .28, .07, steel],
+          [9, .22, .22, .06, carbon], [19.12, .15, .18, .055]])
+          .box([13.51, -.125, z], [11.1, .092, .12], steel);
+      }
+      post.replace(doc, 'appost' + i + (side > 0 ? 's' : ''));
+    }
+    const cradle = new Metal(), x = 3 * side;
+    for (const z0 of [-3.5, 3.5]) {
+      cradle.section(1, [x, 0, z0], [[.24, .59, .67, .14, carbon], [.72, .56, .63, .12, steel],
+        [1.1, .32, .32, .09], [4.93, .25, .27, .08, steel], [5.42, .42, .43, .12, carbon],
+        [5.89, .42, .43, .12], [6.12, .31, .35, .1]])
+        .beam([x, 1.83, z0], [x + side * 1.25, .26, z0], .14, steel, 6)
+        .box([x + side * .29, 3.02, z0], [.06, 3.41, .25], carbon);
+    }
+    cradle.box([x, .36, 0], [.54, .21, 6.75], steel).replace(doc, side > 0 ? 'cradle_f' : 'cradle_a');
+    new Metal().section(0, [0, 5.9, 3.5 * side], [[-3, .22, .25, .075, steel],
+      [3, .22, .25, .075]]).box([0, 5.87, 3.73 * side], [4.78, .16, .065], dark)
+      .replace(doc, side > 0 ? 'cradle_tie_s' : 'cradle_tie_p');
+  }
+  const walk = new Metal().box([-2, 1.3, -3.9], [10, .3, 2.2], steel)
+    .box([-2, 3.22, -3.9], [9.94, .24, 2.05], carbon);
+  for (let x = -6.8; x < 3; x += 1.6) {
+    walk.box([x, 2.32, -3.9], [.16, 1.82, 1.94], steel)
+      .box([x, .72, -3.9], [.32, .97, 1.67], carbon);
+  }
+  for (const z of [-4.84, -2.96]) walk.box([-2, 1.66, z], [9.67, .47, .17], carbon);
+  walk.replace(doc, 'walk_deck');
+  tint(doc, 'walk_glass', [.25, .45, .6]);
+}
+
+function tanker(doc) {
+  // Trussed feed boom, pivot block and offset floodlight bracket.
+  new Metal().beam([-2.03, 6.3, 0], [4.39, 7.39, 0], .225, steel, 8)
+    .beam([-1.91, 5.84, 0], [4.32, 7.18, 0], .12, carbon, 6)
+    .beam([4.25, 7.32, 0], [4, 6.6, -1.6], .105, steel)
+    .beam([2.85, 7.05, 0], [4, 6.6, -1.6], .07, carbon)
+    .radial(2, [4.34, 7.309821, 0], [[-.39, .21, edge], [-.28, .307, carbon],
+      [.28, .307, edge], [.39, .21, dark]], 12).replace(doc, 'boom');
+  new Metal().section(1, [-2.4, 0, 0], [
+    [5.35, 2.18, .72, .21, dark], [5.53, 2.28, .88, .24, steel],
+    [6.19, 2.28, .88, .24, edge], [6.42, 2.04, .71, .19],
+  ]).radial(1, [-2.4, 0, 0], [[6.35, .41, carbon], [6.6, .28]], 8)
+    .box([-2.4, 5.88, 2.26], [.91, .36, .12], dark).replace(doc, 'manifold');
+  for (const [i, z] of [1.6, 0, -1.6].entries()) {
+    new Metal().radial(1, [-2.4, 0, z], [[.56, .63, dark], [.83, .63, steel], [1.02, .35],
+      [3.62, .35, carbon], [3.75, .42], [4.66, .42, steel], [4.78, .34],
+      [5.14, .34, dark], [5.36, .55]], 10).replace(doc, 'riser' + i);
+    new Metal().radial(0, [-2.4, 4.2, z], [[-.52, .36, carbon], [-.38, .58, steel],
+      [.43, .58, edge], [.55, .5, carbon], [.55, .37, dark], [.48, .33]], 12)
+      .radial(0, [-2.4, 4.2, z], [[.46, .16], [.64, .16, brass]], 6).replace(doc, 'valve' + i);
+    new Metal().radial(1, [-2.4, 0, z], [[1.13, .42, carbon], [1.26, .47],
+      [1.87, .47, steel], [2.04, .47], [2.71, .47, carbon], [2.9, .42]], 10).replace(doc, 'wrap' + i);
+  }
+  new Metal().radial(1, [7.2, 0, 0], [[2.75, .5, edge], [2.9, .5, dark], [3, .39, steel],
+    [3.41, .39, brass], [3.48, .44, steel], [3.65, .32]], 12).replace(doc, 'coupler');
+  for (const s of sides) {
+    new Metal().beam([3.71, .38, s * .8], [7.34, 1.12, s * .8], .121, steel, 6)
+      .beam([3.75, .14, s * .8], [6.17, .89, s * .8], .095, carbon)
+      .replace(doc, s < 0 ? 'shield_strut_p' : 'shield_strut_s');
+  }
+  new Metal().section(1, [6.8, 0, 0], [[1, .91, 1.16, .24, steel],
+    [1.21, 1.1, 1.3, .22, edge], [1.32, 1.1, 1.3, .22, carbon],
+    [1.32, .98, 1.18, .18, dark], [1.19, .91, 1.1, .16, steel]]).replace(doc, 'drip_shield');
+}
+
+function customs(doc) {
+  new Metal().section(1, [0, 0, 0], [[0, 1.6, 1.6, .35, carbon], [.31, 1.6, 1.6, .35, steel],
+    [.46, 1.42, 1.42, .31], [1.01, 1.39, 1.39, .3, dark], [1.2, 1.57, 1.57, .35]]).replace(doc, 'base');
+  const post = new Metal().section(1, [0, 0, 0], [
+    [1.4, 1.43, 1.41, .35, steel], [1.87, 1.43, 1.41, .35, carbon],
+    [2.57, .92, .94, .24], [8.4, .92, .94, .24, steel], [8.74, 1, 1, .23],
+    [10.22, 1, 1, .23, dark], [10.59, .8, .8, .2, carbon], [11.53, .83, .83, .2],
+  ]).box([.96, 5.6, 0], [.16, 5.65, .66], dark);
+  for (const s of sides) {
+    post.box([.43, 5.48, s * .93], [.34, 6.74, .26], steel)
+      .box([-.53, 5.48, s * .93], [.39, 6.74, .26], carbon)
+      .box([1.04, 5.6, s * .32], [.22, 5.57, .13], edge);
+  }
+  for (let j = 0; j < 5; j++) post.box([-.91, 3 + j * 1.13, 0], [.24, .51, 1.41], steel);
+  post.replace(doc, 'column');
+  const head = new Metal().section(1, [0, 0, 0], [[11.08, 1.06, 1.05, .26, steel],
+    [11.46, 1.39, 1.34, .34, carbon], [11.68, 1.39, 1.34, .34, dark],
+    [13.21, 1.24, 1.22, .24, edge], [13.36, 1.47, 1.49, .34, steel],
+    [13.61, 1.35, 1.31, .29]]).radial(1, [0, 0, 0], [[13.57, .52, dark], [13.8, .34]], 10);
+  for (const s of sides) head.box([1.24, 12.46, s * .46], [.48, 1.68, .24])
+    .box([-.18, 12.48, 1.23 * s], [1.54, 1.12, .15], steel);
+  for (let i = 0; i < 4; i++) head.box([-1.26, 11.94 + i * .33, 0], [.23, .13, 1.72]);
+  head.replace(doc, 'head');
+  for (const s of sides) new Metal().radial(0, [.8, 11.66, s * 1.03], [
+    [-.44, .36, steel], [.49, .36], [.67, .29, dark], [.67, .19, carbon], [.53, .16],
+  ], 8).replace(doc, s < 0 ? 'sensor0' : 'sensor1');
+}
+
+function signal(doc) {
+  const frame = new Metal().section(1, [2.39, 0, 0], [
+    [3.8, .78, .22, .12, steel], [4.03, 1.09, .35, .16],
+    [7.91, 1.09, .35, .16, edge], [8.1, .91, .31, .13],
+  ]).box([2.76, 6, 0], [.12, 3.86, 1.57], dark);
+  for (const [i, name] of ['stop', 'hold', 'go'].entries()) {
+    const y = 4.6 + i * 1.4;
+    frame.radial(0, [2.8, y, 0], [[-.09, .66, carbon], [.133, .65, steel],
+      [.133, .54, dark], [.038, .5]], 12)
+      .box([2.14, y, 0], [.45, .29, 2.25], steel);
+    new Metal().radial(0, [2.85, y, 0], [[-.1, .5], [.045, .5], [.1, .37]], 12).replace(doc, 'lens_' + name);
+  }
+  frame.replace(doc, 'backboard');
+  new Metal().beam([0, 1.14, 0], [2.43, 7.67, 0], .29, steel, 8)
+    .beam([.23, 1.54, 0], [2.16, 4.49, 0], .148, carbon, 6)
+    .radial(1, [0, 0, 0], [[1.13, .65, dark], [1.38, .65, steel], [1.67, .42]], 8)
+    .replace(doc, 'mast');
+  new Metal().section(0, [-1.1, 1.9, 0], [[-.7, .35, .37, .09, steel],
+    [-.56, .47, .49, .13], [.61, .47, .49, .13, carbon], [1.36, .19, .24, .06]])
+    .box([-1, 1.36, 0], [.33, .45, .41], dark).replace(doc, 'counter');
+}
+
+const builders = new Map([
+  ['inspection_platform', inspection], ['passenger_platform', passenger], ['shuttle_dock', shuttle],
+  ['tanker_coupling', tanker], ['customs_pylon', customs], ['traffic_signal', signal],
+]);
+
+export function finishDressing(doc, id) {
+  const build = builders.get(id);
+  if (!build) return doc;
+  build(doc);
+  const nodes = doc.getRoot().listNodes().filter(n => n.getMesh());
+  const primitive = n => n.getMesh().listPrimitives()[0];
+  const painted = new Set(nodes.map(primitive).filter(p => p.getAttribute('COLOR_0')).map(p => p.getMaterial()));
+  for (const node of nodes) {
+    const p = primitive(node);
+    if (painted.has(p.getMaterial()) && !p.getAttribute('COLOR_0')) tint(doc, node.getName(), 1);
+  }
+  return doc;
+}

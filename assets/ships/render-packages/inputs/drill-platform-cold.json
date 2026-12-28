@@ -29,8 +29,8 @@
     "metadataUrl": "assets/ships/release/render-packages/drill-platform-cold/render-package.json",
     "outputDir": "assets/ships/release/render-packages/drill-platform-cold",
     "releaseAssetId": "place_drill_platform_cold",
-    "releaseBytes": 435044,
-    "releaseSha256": "cb59450b8552b5cb8a68d04cdeb1f86d620a574223cfb76a2dde22466f068244",
+    "releaseBytes": 480436,
+    "releaseSha256": "9cd15d1360dd3f77ccc52f392dcf2083e003b42046a7a7ba2dd0ae2374b5fa11",
     "rootNode": "drill_platform_cold",
     "runtimeAssetId": "place_drill_platform_cold",
     "sharedKtx2Hashes": [
@@ -45,10 +45,10 @@
     "id": "place_drill_platform_cold",
     "kind": "part:places",
     "ktx2Textures": 2,
-    "meshoptBufferViews": 34,
+    "meshoptBufferViews": 44,
     "release": "assets/ships/release/parts/places/place_drill_platform_cold.glb",
-    "releaseBytes": 435044,
-    "releaseSha256": "cb59450b8552b5cb8a68d04cdeb1f86d620a574223cfb76a2dde22466f068244",
+    "releaseBytes": 480436,
+    "releaseSha256": "9cd15d1360dd3f77ccc52f392dcf2083e003b42046a7a7ba2dd0ae2374b5fa11",
     "source": "assets/incubator/everyday_space_kit/source/drill_platform_cold.glb",
     "sourceBytes": 1488308,
     "sourceSha256": "494767e886cdaf1195ef73b863949f725c0c179fdffdb4157b6904c97f9e05f6",
@@ -332,8 +332,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 435044,
-    "sha256": "cb59450b8552b5cb8a68d04cdeb1f86d620a574223cfb76a2dde22466f068244",
+    "bytes": 480436,
+    "sha256": "9cd15d1360dd3f77ccc52f392dcf2083e003b42046a7a7ba2dd0ae2374b5fa11",
     "uri": "assets/ships/release/parts/places/place_drill_platform_cold.glb"
   }
 }

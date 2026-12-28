@@ -29,8 +29,8 @@
     "metadataUrl": "assets/ships/release/render-packages/observation-blister/render-package.json",
     "outputDir": "assets/ships/release/render-packages/observation-blister",
     "releaseAssetId": "place_observation_blister",
-    "releaseBytes": 431308,
-    "releaseSha256": "94db3d04d5bbb7bf3d20a80d0d103d1f97d2144d9c642253dfa040e6dba2d9b7",
+    "releaseBytes": 437328,
+    "releaseSha256": "4b1569e19ab237b78ab67b95b11d9107976aaec58de708928e93c07fd6b26d9d",
     "rootNode": "observation_blister",
     "runtimeAssetId": "place_observation_blister",
     "sharedKtx2Hashes": [
@@ -45,10 +45,10 @@
     "id": "place_observation_blister",
     "kind": "part:places",
     "ktx2Textures": 2,
-    "meshoptBufferViews": 23,
+    "meshoptBufferViews": 30,
     "release": "assets/ships/release/parts/places/place_observation_blister.glb",
-    "releaseBytes": 431308,
-    "releaseSha256": "94db3d04d5bbb7bf3d20a80d0d103d1f97d2144d9c642253dfa040e6dba2d9b7",
+    "releaseBytes": 437328,
+    "releaseSha256": "4b1569e19ab237b78ab67b95b11d9107976aaec58de708928e93c07fd6b26d9d",
     "source": "assets/incubator/everyday_space_kit/source/observation_blister.glb",
     "sourceBytes": 1460972,
     "sourceSha256": "a1fe492ebbc189c3b9e6aaed96342b540be0a3feca9ec7b73d7e2bfdeca8fff0",
@@ -209,8 +209,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 431308,
-    "sha256": "94db3d04d5bbb7bf3d20a80d0d103d1f97d2144d9c642253dfa040e6dba2d9b7",
+    "bytes": 437328,
+    "sha256": "4b1569e19ab237b78ab67b95b11d9107976aaec58de708928e93c07fd6b26d9d",
     "uri": "assets/ships/release/parts/places/place_observation_blister.glb"
   }
 }

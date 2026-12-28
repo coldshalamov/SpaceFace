@@ -6,24 +6,24 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "359cd8e37412749c1062d18263a41b352d8f479f41d9891a4e30c0dd2041cdca",
+  "contentHash": "052b0570862ed14bb5ff6004e6ee323032634f482bae49b583e9022bcc99f6d9",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
           0.7797479374850314,
-          1.2503042977173546,
+          1.2502328913529137,
           5.449769727645382
         ],
         "min": [
           -0.7797479374850314,
-          -1.0000482498644458,
+          -1.0001196562288868,
           -0.8002441689846379
         ]
       },
       "drawMode": 4,
-      "geometryHash": "fd5162e4cd6a9c63b7d669c13f8fae4c607ab92e7ab752752f982eceaf8996d0",
+      "geometryHash": "2a18289ad82c9efeab8dac7bb91a39c80b19e4bc251b3e52a8044bdcc72e9d10",
       "id": "sf.render.drill-platform-cold.mesh.bit-clamp.primitive.0",
       "indexCount": 192,
       "indexed": true,
@@ -38,92 +38,92 @@
       "bounds": {
         "max": [
           2.4000641515789263,
-          2.421262914694876,
+          2.449708004329888,
           5.750306861264613
         ],
         "min": [
           0.5997375564884869,
-          0.17893063161292155,
+          0.14945158874904507,
           3.4498276605587743
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5bb2498af3444fab98e34fa24f3040cdcde380c193b95127e0a62c08c353175f",
+      "geometryHash": "a2950f5b04423508976e61793efc5a404020499aa4df5a5b7266dac9fcec48ed",
       "id": "sf.render.drill-platform-cold.mesh.bit-clamp.primitive.1",
-      "indexCount": 156,
+      "indexCount": 564,
       "indexed": true,
       "materialHash": "28d344b9c805e6aefe3faf8904386d0cdac25028c6f4db2c577fe2614556ad4b",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.drill-platform-cold.static-opaque-lane.1",
       "nodeId": "sf.render.drill-platform-cold.mesh.bit-clamp",
       "primitiveIndex": 1,
-      "vertexCount": 84
+      "vertexCount": 360
     },
     {
       "bounds": {
         "max": [
           7.300000190734863,
-          3.945335954790619,
+          3.945264548426178,
           7.300000190734863
         ],
         "min": [
           -7.300000190734863,
-          -6.200298637514618,
+          -6.200370043879059,
           -7.300000190734863
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c94ac7b2e82cf6b9b49b4ebbebb389d22a7659d31661bb524a10dfe5f840f917",
+      "geometryHash": "46d836b9cf7aa01302c406c3efd7a655f652d3150a9b046e68f75fd1efb316db",
       "id": "sf.render.drill-platform-cold.mesh.bit-clamp.primitive.2",
-      "indexCount": 180,
+      "indexCount": 1536,
       "indexed": true,
       "materialHash": "86b2f29a27c22347250726af1f6d2ba958945281567aa151b328af1ed1de9845",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.drill-platform-cold.static-opaque-lane.1",
       "nodeId": "sf.render.drill-platform-cold.mesh.bit-clamp",
       "primitiveIndex": 2,
-      "vertexCount": 120
+      "vertexCount": 928
     },
     {
       "bounds": {
         "max": [
-          5.300058123648256,
-          3.7002723172953225,
-          5.300058123648256
+          5.3374860246475375,
+          3.7002009109308815,
+          5.3374860246475375
         ],
         "min": [
-          -5.300058123648256,
-          -0.00018860888364002903,
-          -5.300058123648256
+          -5.3374860246475375,
+          -0.000260015248080947,
+          -5.3374860246475375
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f575c3bd46a0ddaf5aa00e7c1e60531eb300bf585c512c64f943cf78f33f7e6f",
+      "geometryHash": "e87383773444274d274877287586e3ea0ab73debd35be59de56886131e0b1340",
       "id": "sf.render.drill-platform-cold.mesh.bit-clamp.primitive.3",
-      "indexCount": 180,
+      "indexCount": 4884,
       "indexed": true,
       "materialHash": "848900c12fd3132eb04594715966f16ea364b3795e3670cb3dff07007525b98d",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.drill-platform-cold.static-opaque-lane.1",
       "nodeId": "sf.render.drill-platform-cold.mesh.bit-clamp",
       "primitiveIndex": 3,
-      "vertexCount": 120
+      "vertexCount": 3200
     },
     {
       "bounds": {
         "max": [
           7.0317669002400125,
-          0.44716392210777234,
+          0.4470925157433314,
           7.0317669002400125
         ],
         "min": [
           -7.0317669002400125,
-          -6.04702247151756,
+          -6.047093877882001,
           -7.0317669002400125
         ]
       },
       "drawMode": 4,
-      "geometryHash": "600303b3267f48e598f06d26eda33d79232135e7e66606eda5647d487a206d71",
+      "geometryHash": "7655657398e70b4e316b1bcad07d2a1f12917141e73d1d12354d18e8517123e5",
       "id": "sf.render.drill-platform-cold.mesh.bit-clamp.primitive.4",
       "indexCount": 4320,
       "indexed": true,
@@ -138,17 +138,17 @@
       "bounds": {
         "max": [
           0.9000519049827219,
-          3.0497397523078105,
+          3.050559486443354,
           -2.220053770582382
         ],
         "min": [
           -0.9000519049827219,
-          2.1494650622000937,
+          2.1502847963356357,
           -2.279760184081236
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4dea3f41c7fcaa24470486442426526fa4df80b0bee3aab446779cb11f2bd447",
+      "geometryHash": "c0fb1ae0a80b39b7bec01b9ca712df17254c4fdd5d8fdb3b70456e89261672fa",
       "id": "sf.render.drill-platform-cold.mesh.bit-clamp.primitive.5",
       "indexCount": 36,
       "indexed": true,
@@ -302,7 +302,7 @@
         7.300000190734863,
         0,
         0,
-        -1.1274813413619995,
+        -1.1275527477264404,
         0,
         1
       ],
@@ -330,7 +330,7 @@
         7.300000190734863,
         0,
         0,
-        -1.1274813413619995,
+        -1.1275527477264404,
         0,
         1
       ]
@@ -1222,18 +1222,18 @@
       "sha256": "d1214c94efcc8e5ed0d8a1775ac2c4a646dde0ba9bf68cf28cade622727d2f09"
     },
     "sourceGlb": {
-      "bytes": 435044,
-      "sha256": "cb59450b8552b5cb8a68d04cdeb1f86d620a574223cfb76a2dde22466f068244",
+      "bytes": 480436,
+      "sha256": "9cd15d1360dd3f77ccc52f392dcf2083e003b42046a7a7ba2dd0ae2374b5fa11",
       "uri": "place_drill_platform_cold.glb"
     },
     "sourceManifest": {
       "bytes": 12570,
-      "sha256": "75fe1a9616d64d0b0412aeac37fe9cc76572f65726253b8afedbf2905100bf4a",
+      "sha256": "3ed755772fca5b28d549b1f1811158c2a8ec3c5cd1d3b6be780dd1fe928fee0e",
       "uri": "assets/ships/render-packages/inputs/drill-platform-cold.json"
     }
   },
   "render": {
-    "bytes": 58092,
+    "bytes": 109260,
     "resources": [
       {
         "bytes": 161643,
@@ -1248,24 +1248,24 @@
         "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
       }
     ],
-    "sha256": "84a3e33be9aacf9cece5fe3c1b0317412457a1694d844e9f13a2eecfbc8f1bed",
+    "sha256": "045f0efd3280d6cbb91ed1e69be34defa1c7b86a6c0d34061649a0d6b29c6f4b",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         0,
-        -1.1274813413619995,
+        -1.1275527477264404,
         0
       ],
       "max": [
         7.300000190734863,
-        3.945335954790619,
+        3.945264548426178,
         7.300000190734863
       ],
       "min": [
         -7.300000190734863,
-        -6.200298637514618,
+        -6.200370043879059,
         -7.300000190734863
       ],
       "size": [
@@ -1333,7 +1333,7 @@
           7.300000190734863,
           0,
           0,
-          -1.1274813413619995,
+          -1.1275527477264404,
           0,
           1
         ],
@@ -1360,7 +1360,7 @@
           7.300000190734863,
           0,
           0,
-          -1.1274813413619995,
+          -1.1275527477264404,
           0,
           1
         ],
@@ -1387,7 +1387,7 @@
           7.300000190734863,
           0,
           0,
-          -1.1274813413619995,
+          -1.1275527477264404,
           0,
           1
         ],
@@ -1414,7 +1414,7 @@
           7.300000190734863,
           0,
           0,
-          -1.1274813413619995,
+          -1.1275527477264404,
           0,
           1
         ],
@@ -1441,7 +1441,7 @@
           7.300000190734863,
           0,
           0,
-          -1.1274813413619995,
+          -1.1275527477264404,
           0,
           1
         ],
@@ -1468,7 +1468,7 @@
           7.300000190734863,
           0,
           0,
-          -1.1274813413619995,
+          -1.1275527477264404,
           0,
           1
         ],
@@ -1484,19 +1484,19 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_drill_platform_cold.glb"
   },
-  "runtimeHash": "b73ddfc21a7bae71e20428d52ec109e75f9f092defb4f5e85c35582b6f8dbed7",
+  "runtimeHash": "238196d6f75128b7b22f27796d076417ca31a41bf42b5a8de6b2e54e118f3f3b",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           7.300000190734863,
-          3.945335954790619,
+          3.945264548426178,
           7.300000190734863
         ],
         "min": [
           -7.300000190734863,
-          -6.200298637514618,
+          -6.200370043879059,
           -7.300000190734863
         ]
       },

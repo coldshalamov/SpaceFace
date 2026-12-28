@@ -32,8 +32,8 @@
     "metadataUrl": "assets/ships/release/render-packages/crusher-module/render-package.json",
     "outputDir": "assets/ships/release/render-packages/crusher-module",
     "releaseAssetId": "place_crusher_module",
-    "releaseBytes": 657696,
-    "releaseSha256": "0e90c72d0eea413f4959875d950c4e5facc6ffac624102af0656bdb92fc501ee",
+    "releaseBytes": 689048,
+    "releaseSha256": "5d9dcc16d9e36c625206653e58c78e55237d4347f90343d2d5359d3b6ccba28c",
     "runtimeAssetId": "place_crusher_module",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -51,10 +51,10 @@
     "id": "place_crusher_module",
     "kind": "part:places",
     "ktx2Textures": 5,
-    "meshoptBufferViews": 48,
+    "meshoptBufferViews": 58,
     "release": "assets/ships/release/parts/places/place_crusher_module.glb",
-    "releaseBytes": 657696,
-    "releaseSha256": "0e90c72d0eea413f4959875d950c4e5facc6ffac624102af0656bdb92fc501ee",
+    "releaseBytes": 689048,
+    "releaseSha256": "5d9dcc16d9e36c625206653e58c78e55237d4347f90343d2d5359d3b6ccba28c",
     "source": "assets/incubator/everyday_space_kit/source/crusher_module.glb",
     "sourceBytes": 1436936,
     "sourceSha256": "76fb6f1e24d893fde11e1913b6c2e1e810daba3cdf8eee7f1e24c9f56ab09915",
@@ -419,8 +419,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 657696,
-    "sha256": "0e90c72d0eea413f4959875d950c4e5facc6ffac624102af0656bdb92fc501ee",
+    "bytes": 689048,
+    "sha256": "5d9dcc16d9e36c625206653e58c78e55237d4347f90343d2d5359d3b6ccba28c",
     "uri": "assets/ships/release/parts/places/place_crusher_module.glb"
   }
 }

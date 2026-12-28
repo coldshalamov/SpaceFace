@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "4cdfd3c30eb932984a1fa28a25aa54e53c16fb91037b6760b9909fb926cbbcdb",
+  "contentHash": "679797551c3419b90eb1952a4bcaf4764b9bf6774f95f5996d2b5bc3dd8ed756",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -95,16 +95,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5e75ac663ebac79db31398ecb32e4dfed052c567e803c929af7a2772073deb5c",
+      "geometryHash": "8ac1ad39e3a7604d7bcb48714689060015c9b4bc5c3c0f97e7d84238327575bf",
       "id": "sf.render.customs-pylon.mesh.aperture.primitive.1",
-      "indexCount": 36,
+      "indexCount": 228,
       "indexed": true,
       "materialHash": "e5f6916c26bd84b63fdf8e5d0268a6176f5bba20d35f1a851a87581f16daab6e",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.customs-pylon.static-opaque-lane.1",
       "nodeId": "sf.render.customs-pylon.mesh.aperture",
       "primitiveIndex": 1,
-      "vertexCount": 24
+      "vertexCount": 144
     },
     {
       "bounds": {
@@ -134,27 +134,27 @@
     {
       "bounds": {
         "max": [
-          1.3500182872395912,
-          13.599941044511178,
-          1.3500182872395912
+          1.4900329879648242,
+          13.799591636286047,
+          1.4701543576149454
         ],
         "min": [
-          -1.3500182872395912,
+          -1.4900329879648242,
           1.40007988348016,
-          -1.3500182872395912
+          -1.4701543576149454
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f85c7d3e82622b59cc2de888e1c0a6a1fe102b58546587e6c9679e9787e79791",
+      "geometryHash": "37e1d4b5a4bceaf11c16afeff4686931629b458c9fb5870a8a2429c0036ddf29",
       "id": "sf.render.customs-pylon.mesh.aperture.primitive.3",
-      "indexCount": 144,
+      "indexCount": 1932,
       "indexed": true,
       "materialHash": "bc3e43febe41d9a32bdb0fff289882732dba0edb5c4a41f98d846dee85a8e8db",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.customs-pylon.static-opaque-lane.1",
       "nodeId": "sf.render.customs-pylon.mesh.aperture",
       "primitiveIndex": 3,
-      "vertexCount": 96
+      "vertexCount": 1212
     },
     {
       "bounds": {
@@ -806,18 +806,18 @@
       "sha256": "32253fa961cbc488a4f4fa6c324f38615b461f809857082c58f56768b0a8628b"
     },
     "sourceGlb": {
-      "bytes": 407360,
-      "sha256": "1e60a193996cb1d3da724ab048beecf9b1ef80fa717195bc2c89ada785f74e28",
+      "bytes": 426152,
+      "sha256": "2cba06e65c2a2425d207fd2c252b92d04f722db560b7233ea0e8a419150b331c",
       "uri": "place_customs_pylon.glb"
     },
     "sourceManifest": {
       "bytes": 8492,
-      "sha256": "091f2a8965c9ed6d6bced1f81694882676b6f92c12348fcab53c504747d76947",
+      "sha256": "26401d2f169962fb4c01ff25cb6e28f2271338e898173aa3cb3cd012e064bb8c",
       "uri": "assets/ships/render-packages/inputs/customs-pylon.json"
     }
   },
   "render": {
-    "bytes": 20008,
+    "bytes": 36668,
     "resources": [
       {
         "bytes": 161643,
@@ -832,7 +832,7 @@
         "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
       }
     ],
-    "sha256": "3270bf04870c6008cc93567a0f8c352cc85c450ebf9330f0b8e6354919857e83",
+    "sha256": "269230efb3e9a89891df532402807f28a8e4431d8c5c31779a6baf1dd32654cf",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1074,7 +1074,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_customs_pylon.glb"
   },
-  "runtimeHash": "3a0c210d70878e2c2f5688c1271ddee7a346807000139984e3dddd9080d90187",
+  "runtimeHash": "bb2c5863c7ae2ba80381cf3b3f7b972db10e251e956432dacf093e0cbaf49c1a",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

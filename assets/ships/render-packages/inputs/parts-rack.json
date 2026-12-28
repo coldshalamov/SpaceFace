@@ -29,8 +29,8 @@
     "metadataUrl": "assets/ships/release/render-packages/parts-rack/render-package.json",
     "outputDir": "assets/ships/release/render-packages/parts-rack",
     "releaseAssetId": "place_parts_rack",
-    "releaseBytes": 420124,
-    "releaseSha256": "0405bdedc75a1dc05e834ec247cefdf2f462f5d295f0bcf90b7a92390e92c36a",
+    "releaseBytes": 446116,
+    "releaseSha256": "7b4c4e597aa78cb00dc7d85673ce3a04e7e93e43c590fa095a82c1ace90958bd",
     "rootNode": "parts_rack",
     "runtimeAssetId": "place_parts_rack",
     "sharedKtx2Hashes": [
@@ -45,10 +45,10 @@
     "id": "place_parts_rack",
     "kind": "part:places",
     "ktx2Textures": 2,
-    "meshoptBufferViews": 36,
+    "meshoptBufferViews": 39,
     "release": "assets/ships/release/parts/places/place_parts_rack.glb",
-    "releaseBytes": 420124,
-    "releaseSha256": "0405bdedc75a1dc05e834ec247cefdf2f462f5d295f0bcf90b7a92390e92c36a",
+    "releaseBytes": 446116,
+    "releaseSha256": "7b4c4e597aa78cb00dc7d85673ce3a04e7e93e43c590fa095a82c1ace90958bd",
     "source": "assets/incubator/everyday_space_kit/source/parts_rack.glb",
     "sourceBytes": 1416452,
     "sourceSha256": "96c2e541934451a2f040da28bd98cfe41eccfc4ee2cbba4061532af41678a1ae",
@@ -254,8 +254,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 420124,
-    "sha256": "0405bdedc75a1dc05e834ec247cefdf2f462f5d295f0bcf90b7a92390e92c36a",
+    "bytes": 446116,
+    "sha256": "7b4c4e597aa78cb00dc7d85673ce3a04e7e93e43c590fa095a82c1ace90958bd",
     "uri": "assets/ships/release/parts/places/place_parts_rack.glb"
   }
 }

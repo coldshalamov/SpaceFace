@@ -30,8 +30,8 @@
     "metadataUrl": "assets/ships/release/render-packages/tanker-coupling/render-package.json",
     "outputDir": "assets/ships/release/render-packages/tanker-coupling",
     "releaseAssetId": "place_tanker_coupling",
-    "releaseBytes": 427712,
-    "releaseSha256": "01c132ce53cc7e7847874347ed7dca74b128ae91549359f02dc62357ab298da5",
+    "releaseBytes": 473264,
+    "releaseSha256": "491cc0306e48979ea424fc3c044acf87faf1c5c02de8637a76963d7221fdf711",
     "rootNode": "tanker_coupling",
     "runtimeAssetId": "place_tanker_coupling",
     "sharedKtx2Hashes": [
@@ -47,10 +47,10 @@
     "id": "place_tanker_coupling",
     "kind": "part:places",
     "ktx2Textures": 3,
-    "meshoptBufferViews": 36,
+    "meshoptBufferViews": 63,
     "release": "assets/ships/release/parts/places/place_tanker_coupling.glb",
-    "releaseBytes": 427712,
-    "releaseSha256": "01c132ce53cc7e7847874347ed7dca74b128ae91549359f02dc62357ab298da5",
+    "releaseBytes": 473264,
+    "releaseSha256": "491cc0306e48979ea424fc3c044acf87faf1c5c02de8637a76963d7221fdf711",
     "source": "assets/incubator/everyday_space_kit/source/tanker_coupling.glb",
     "sourceBytes": 1613036,
     "sourceSha256": "ddadbe939f9f11ed9a9980c1c94b05d868446e6b08cb70088a7a70781b482fe1",
@@ -399,8 +399,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 427712,
-    "sha256": "01c132ce53cc7e7847874347ed7dca74b128ae91549359f02dc62357ab298da5",
+    "bytes": 473264,
+    "sha256": "491cc0306e48979ea424fc3c044acf87faf1c5c02de8637a76963d7221fdf711",
     "uri": "assets/ships/release/parts/places/place_tanker_coupling.glb"
   }
 }

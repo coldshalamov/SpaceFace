@@ -105,7 +105,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "2fff48eb7c0c86263aad3b7a7ca099473d90053bf96fada00673e353678947e9",
+  "contentHash": "da102c135c95e33ec33e3933a2cce018205ccbe109e7eb6dfc5c88ea47846951",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -122,41 +122,41 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "da8cf22398401813e97d9f40357657af27e7f237a02f432b8820a164c19727c7",
+      "geometryHash": "0c460963f28536e4cb1b42265010ed0f406107c8090284a309980e3ef0867d56",
       "id": "sf.render.crusher-module.node.belt-guard.primitive.0",
-      "indexCount": 72,
+      "indexCount": 864,
       "indexed": true,
       "materialHash": "848900c12fd3132eb04594715966f16ea364b3795e3670cb3dff07007525b98d",
       "materialPipelineKey": "flight-static:opaque:lodalways",
       "meshName": "render:sf.render.crusher-module.flight-static-lane.1",
       "nodeId": "sf.render.crusher-module.node.belt-guard",
       "primitiveIndex": 0,
-      "vertexCount": 48
+      "vertexCount": 560
     },
     {
       "bounds": {
         "max": [
-          2.4998614634673553,
+          2.579897003796378,
           1.7999814577337245,
-          2.799585478871976
+          2.949881226360065
         ],
         "min": [
-          -2.500068713384861,
+          -2.580104253713884,
           -1.3999127596193817,
-          -2.7996948129632275
+          -2.9499905604513166
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f0c85638a774f62d48cab4d3e68e0f1f1de937aa68528cf4876a9cf70616d7a7",
+      "geometryHash": "440d346de30a99cf71e5747ba9d77835eb445fea579f08cc5afec7fc7a36d4ac",
       "id": "sf.render.crusher-module.node.belt-guard.primitive.1",
-      "indexCount": 72,
+      "indexCount": 1320,
       "indexed": true,
       "materialHash": "86b2f29a27c22347250726af1f6d2ba958945281567aa151b328af1ed1de9845",
       "materialPipelineKey": "flight-static:opaque:lodalways",
       "meshName": "render:sf.render.crusher-module.flight-static-lane.1",
       "nodeId": "sf.render.crusher-module.node.belt-guard",
       "primitiveIndex": 1,
-      "vertexCount": 48
+      "vertexCount": 768
     },
     {
       "bounds": {
@@ -262,26 +262,26 @@
       "bounds": {
         "max": [
           3.500000238418579,
-          5.400053376731945,
+          5.469091667244766,
           4.200054695049095
         ],
         "min": [
-          -2.7218465846782602,
-          -1.5746468400323628,
-          -2.722103105926694
+          -2.8258622391898336,
+          -1.6003070896035,
+          -2.8259660208574875
         ]
       },
       "drawMode": 4,
-      "geometryHash": "991b466542df24c705c839a72b095d08172a69bce42f1c166720f248f724ef02",
+      "geometryHash": "55c064d37e48b4a26d2746d6cb438f8f2d133c8f9738f13aee09e3152a607608",
       "id": "sf.render.crusher-module.node.belt-guard.primitive.6",
-      "indexCount": 216,
+      "indexCount": 1560,
       "indexed": true,
       "materialHash": "9af1e470482fe208dbc88f022051098d6f1891d1847a0b3f66130820eb58cdef",
       "materialPipelineKey": "flight-static:opaque:lodalways",
       "meshName": "render:sf.render.crusher-module.flight-static-lane.1",
       "nodeId": "sf.render.crusher-module.node.belt-guard",
       "primitiveIndex": 6,
-      "vertexCount": 124
+      "vertexCount": 952
     },
     {
       "bounds": {
@@ -1668,18 +1668,18 @@
       "sha256": "e7710fb6debe310e838167ec1f5d5485f709170d96c5dc6836f92e5e220c3280"
     },
     "sourceGlb": {
-      "bytes": 657696,
-      "sha256": "0e90c72d0eea413f4959875d950c4e5facc6ffac624102af0656bdb92fc501ee",
+      "bytes": 689048,
+      "sha256": "5d9dcc16d9e36c625206653e58c78e55237d4347f90343d2d5359d3b6ccba28c",
       "uri": "place_crusher_module.glb"
     },
     "sourceManifest": {
       "bytes": 16731,
-      "sha256": "7505d4b7b76ec8dc25e62b76fc0c2be8a9633d2fcd724ca9a4621f1a3a81e0fc",
+      "sha256": "3a5de683fb782cb56df126120c312146069099d5ceeb8351f1bb072914e5633d",
       "uri": "assets/ships/render-packages/inputs/crusher-module.json"
     }
   },
   "render": {
-    "bytes": 42908,
+    "bytes": 71460,
     "resources": [
       {
         "bytes": 18369,
@@ -1712,7 +1712,7 @@
         "uri": "../_shared/images/fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35.ktx2"
       }
     ],
-    "sha256": "b87af646052457450a25be0fdecf7af4b68aaac88711aaa949bcdd32d50aaec5",
+    "sha256": "33bc281079f313e88ce7e50006d575e77587bb839207f20b067d12b80ce705e6",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2123,7 +2123,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_crusher_module.glb"
   },
-  "runtimeHash": "0ce7edbd7b336754b856d5641049ae9e2c69ce2f746f8e1bafbbfeca3e5b32f9",
+  "runtimeHash": "05f1828c9836fc6fc914f03e7eceabba57617b1cc8e0e55a4738f78bce84e4c1",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

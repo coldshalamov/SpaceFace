@@ -29,8 +29,8 @@
     "metadataUrl": "assets/ships/release/render-packages/salvage-clamp/render-package.json",
     "outputDir": "assets/ships/release/render-packages/salvage-clamp",
     "releaseAssetId": "place_salvage_clamp",
-    "releaseBytes": 367256,
-    "releaseSha256": "3788c5f44927f0e31ee6e137076b197466a8be3af2383fd6a9466862d82a76db",
+    "releaseBytes": 417524,
+    "releaseSha256": "6bcb3f75c58df2d664c617e02e892aa312d621b1b54b2689244896f866a35c0d",
     "rootNode": "salvage_clamp",
     "runtimeAssetId": "place_salvage_clamp",
     "sharedKtx2Hashes": [
@@ -45,10 +45,10 @@
     "id": "place_salvage_clamp",
     "kind": "part:places",
     "ktx2Textures": 2,
-    "meshoptBufferViews": 33,
+    "meshoptBufferViews": 50,
     "release": "assets/ships/release/parts/places/place_salvage_clamp.glb",
-    "releaseBytes": 367256,
-    "releaseSha256": "3788c5f44927f0e31ee6e137076b197466a8be3af2383fd6a9466862d82a76db",
+    "releaseBytes": 417524,
+    "releaseSha256": "6bcb3f75c58df2d664c617e02e892aa312d621b1b54b2689244896f866a35c0d",
     "source": "assets/incubator/everyday_space_kit/source/salvage_clamp.glb",
     "sourceBytes": 1127316,
     "sourceSha256": "5808c9c5e82482970adf0e55ee8c77c63651fd5dd96535c9b52727486fe5694d",
@@ -339,8 +339,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 367256,
-    "sha256": "3788c5f44927f0e31ee6e137076b197466a8be3af2383fd6a9466862d82a76db",
+    "bytes": 417524,
+    "sha256": "6bcb3f75c58df2d664c617e02e892aa312d621b1b54b2689244896f866a35c0d",
     "uri": "assets/ships/release/parts/places/place_salvage_clamp.glb"
   }
 }

@@ -99,33 +99,33 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "6c439f7796fde26ae8ea512d43970fc9544b8733d3dd79bb37877db17ec5be21",
+  "contentHash": "2d04ebb05583bd112f809a06dcfc9b48e4c52ae7b3bc5c4f9cd63928309d4be3",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          8.110259283757513,
+          8.10878218435974,
           3.399890788006136,
           -1.74000084432556
         ],
         "min": [
-          1.88945517004051,
+          1.890932269438282,
           -0.16028803547395598,
           -6.060147307959373
         ]
       },
       "drawMode": 4,
-      "geometryHash": "10deb512fcc7eac727c43d2feb1870f348f378679153143cc387a5024791daeb",
+      "geometryHash": "37fa4ca621210545d45048877b50bf1fc03908e2ce9b06b003b1b116b732681f",
       "id": "sf.render.illicit-transfer-frame.mesh.bertha-a.primitive.0",
-      "indexCount": 396,
+      "indexCount": 1224,
       "indexed": true,
       "materialHash": "5dca10d6295a128acc4298036930955f20a403982556adcf37c9add50c7868a6",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.illicit-transfer-frame.static-opaque-lane.1",
       "nodeId": "sf.render.illicit-transfer-frame.mesh.bertha-a",
       "primitiveIndex": 0,
-      "vertexCount": 240
+      "vertexCount": 728
     },
     {
       "bounds": {
@@ -141,41 +141,41 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c071d722f4d11752ec9e6c414e7d089e6702e7d05c01a45d69959de4213770e2",
+      "geometryHash": "6d8597ac40b8b1d02b9f7a9f85a7851ceed62164cdd1fad61b82c3c158a3dfb7",
       "id": "sf.render.illicit-transfer-frame.mesh.bertha-a.primitive.1",
-      "indexCount": 168,
+      "indexCount": 1452,
       "indexed": true,
       "materialHash": "052487d025c503fbc2e64c82ffd56348b58786c505e95027b81acd0f17dee6f6",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.illicit-transfer-frame.static-opaque-lane.1",
       "nodeId": "sf.render.illicit-transfer-frame.mesh.bertha-a",
       "primitiveIndex": 1,
-      "vertexCount": 108
+      "vertexCount": 948
     },
     {
       "bounds": {
         "max": [
-          6.372821117128135,
-          2.5599751429480015,
-          5.559824379463928
+          6.414918449964638,
+          2.6249675164499724,
+          5.610045758988178
         ],
         "min": [
-          3.426561730847053,
-          0.2800722224868373,
-          2.239674208121795
+          3.385202947709436,
+          0.12497678572077175,
+          2.1901913782964315
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7aa4f8e06739f79aaf434c930bc6796958d711291f5a27e114bfdc118057ef3d",
+      "geometryHash": "2cd409c2eb3264c715f1955f2c4a31f40592abb3d660473cc4d557e959983160",
       "id": "sf.render.illicit-transfer-frame.mesh.bertha-a.primitive.2",
-      "indexCount": 300,
+      "indexCount": 420,
       "indexed": true,
       "materialHash": "848900c12fd3132eb04594715966f16ea364b3795e3670cb3dff07007525b98d",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.illicit-transfer-frame.static-opaque-lane.1",
       "nodeId": "sf.render.illicit-transfer-frame.mesh.bertha-a",
       "primitiveIndex": 2,
-      "vertexCount": 180
+      "vertexCount": 264
     },
     {
       "bounds": {
@@ -255,27 +255,27 @@
     {
       "bounds": {
         "max": [
-          8.143494020207385,
+          8.173774557861712,
           3.199743819608022,
-          -2.0634856124376397
+          -2.0642241621365254
         ],
         "min": [
-          1.856958983289525,
+          1.8266784456351979,
           0.00016188660903315721,
-          -5.736662539847294
+          -5.735923990148408
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7b8a65e217c1d79cda73ffc3566c9c452fa8399686996fcdacc0b15077f8dcc0",
+      "geometryHash": "537867bf3e9464654038ca66577fbd25a6321e746ffd0ef844205fe9affa6267",
       "id": "sf.render.illicit-transfer-frame.mesh.bertha-a.primitive.6",
-      "indexCount": 72,
+      "indexCount": 600,
       "indexed": true,
       "materialHash": "e5f6916c26bd84b63fdf8e5d0268a6176f5bba20d35f1a851a87581f16daab6e",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.illicit-transfer-frame.static-opaque-lane.1",
       "nodeId": "sf.render.illicit-transfer-frame.mesh.bertha-a",
       "primitiveIndex": 6,
-      "vertexCount": 48
+      "vertexCount": 384
     },
     {
       "bounds": {
@@ -1780,18 +1780,18 @@
       "sha256": "42fc2c22ed6b628f22957df618dc5c9eace0f2bc9819c3cdbc8d1c16a4d4d6eb"
     },
     "sourceGlb": {
-      "bytes": 425564,
-      "sha256": "41193eee27d35b1f3422d13902e70e6dc5353eb6ff34c7fc713c673a68ef2b0b",
+      "bytes": 452892,
+      "sha256": "6f3d37097b8a53b2af904ae563dec1035307ac2264a3d1404cb98a7a2e759584",
       "uri": "place_illicit_transfer_frame.glb"
     },
     "sourceManifest": {
       "bytes": 17089,
-      "sha256": "01dab8d8b5d427e779f89569123ca303c72c1dfa3adce641c4538cffb1d4f3c9",
+      "sha256": "f3f7db63263381e6b2b07854bb216f1ef875682451d1b69bb9d0e9cf04d3d59d",
       "uri": "assets/ships/render-packages/inputs/illicit-transfer-frame.json"
     }
   },
   "render": {
-    "bytes": 37196,
+    "bytes": 61104,
     "resources": [
       {
         "bytes": 161643,
@@ -1806,7 +1806,7 @@
         "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
       }
     ],
-    "sha256": "96258ab06753683e10763f8b2eb14824c31bebdbeb2884b2842d9106a7a191a3",
+    "sha256": "125b9c64396b9e1d61cac2ce6daa8defe34cae57062f6a6ec8b77a85b5761bfd",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2215,7 +2215,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_illicit_transfer_frame.glb"
   },
-  "runtimeHash": "f6477c4dd42c7787f068ce0b85c7e00e178c0bab3b09bb0ac893d5598dc6f90b",
+  "runtimeHash": "03091c90246410615ec23f891f792285cb3c3e1575e645b253173a275ae35469",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

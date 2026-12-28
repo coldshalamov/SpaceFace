@@ -99,19 +99,19 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "e7aab3114293e23aae0cfdd9177463599a1177eb55c8f275515e2ee26e82d81b",
+  "contentHash": "30a23c7beee25db0ececdd21ae48102cbd37fe62bded82d747b78aaab9248718",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
           4.0003207296776075,
-          0.5994188690421476,
+          0.5993895435569181,
           3.000180089630526
         ],
         "min": [
           -4.000216583709829,
-          -0.000025708142968206005,
+          -0.00005503362819769819,
           -3.0000367324978816
         ]
       },
@@ -131,12 +131,12 @@
       "bounds": {
         "max": [
           4.100104050600347,
-          0.7753428210421274,
+          0.7753134955568979,
           -2.799725439003725
         ],
         "min": [
           -4.099999904632568,
-          0.5249537041744312,
+          0.5249243786892017,
           -3.2005341889042076
         ]
       },
@@ -155,63 +155,63 @@
     {
       "bounds": {
         "max": [
-          6.852708869935479,
-          7.617016006175729,
-          2.200238056039084
+          7.361305945981981,
+          7.616986680690499,
+          2.3201269714761072
         ],
         "min": [
-          -3.200460713030556,
-          0.5391020854992976,
-          -2.2002808618186087
+          -3.2801384394390123,
+          0.053559885076557734,
+          -2.2799585882270654
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a96126d32f56f8d5c97c231ba3e509c0ba3f37306360584b812eb5a352d36d46",
+      "geometryHash": "cf9bcd5c19ed379bba78c6a8be97e770aa0f8bc4d0c4fd1d8065526cfa53981f",
       "id": "sf.render.tanker-coupling.mesh.base.primitive.2",
-      "indexCount": 252,
+      "indexCount": 1068,
       "indexed": true,
       "materialHash": "e5f6916c26bd84b63fdf8e5d0268a6176f5bba20d35f1a851a87581f16daab6e",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.tanker-coupling.static-opaque-lane.1",
       "nodeId": "sf.render.tanker-coupling.mesh.base",
       "primitiveIndex": 2,
-      "vertexCount": 156
+      "vertexCount": 652
     },
     {
       "bounds": {
         "max": [
           7.70012244613009,
-          4.749734832944314,
-          2.150346395577714
+          4.780236225054848,
+          2.1801324615248006
         ],
         "min": [
-          -2.5248755047682003,
-          2.750345156246132,
-          -2.1496445497085617
+          -2.9204716931279426,
+          2.7503158307609024,
+          -2.1801752673043255
         ]
       },
       "drawMode": 4,
-      "geometryHash": "cffe505cf90ca067846095e4d35041ddefd809da7ada4df43966feb989ebde6b",
+      "geometryHash": "75913cb12c2274b941828c4fd766b1e5283b6390fc64f4d541ab58715d7e621e",
       "id": "sf.render.tanker-coupling.mesh.base.primitive.3",
-      "indexCount": 528,
+      "indexCount": 1860,
       "indexed": true,
       "materialHash": "9af1e470482fe208dbc88f022051098d6f1891d1847a0b3f66130820eb58cdef",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.tanker-coupling.static-opaque-lane.1",
       "nodeId": "sf.render.tanker-coupling.mesh.base",
       "primitiveIndex": 3,
-      "vertexCount": 288
+      "vertexCount": 1092
     },
     {
       "bounds": {
         "max": [
           4.246800425389749,
-          6.624209195576902,
+          6.624179870091672,
           -1.3668295040366947
         ],
         "min": [
           3.875963904348521,
-          6.400069049325076,
+          6.400039723839846,
           -1.7661489506398231
         ]
       },
@@ -231,87 +231,87 @@
       "bounds": {
         "max": [
           8.100000381469727,
-          1.2750040773045033,
+          1.3196538507399036,
           1.1002014080307456
         ],
         "min": [
           5.500235313025582,
-          1.125329095920394,
+          1.0001982934574007,
           -1.1002442138102704
         ]
       },
       "drawMode": 4,
-      "geometryHash": "386aa53af408ea40343e7f9088fd4e5c57c80a6c9ca09cf5c0d47e0c96e90f30",
+      "geometryHash": "7fabe87aa31268fac59384536079fba5b5d06b5703d7029b4c0a54b48155bb68",
       "id": "sf.render.tanker-coupling.mesh.base.primitive.5",
-      "indexCount": 36,
+      "indexCount": 228,
       "indexed": true,
       "materialHash": "86b2f29a27c22347250726af1f6d2ba958945281567aa151b328af1ed1de9845",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.tanker-coupling.static-opaque-lane.1",
       "nodeId": "sf.render.tanker-coupling.mesh.base",
       "primitiveIndex": 5,
-      "vertexCount": 24
+      "vertexCount": 128
     },
     {
       "bounds": {
         "max": [
           7.441728324039114,
-          7.4033009830053835,
-          2.0200323570592107
+          7.403271657520154,
+          2.0699240175205804
         ],
         "min": [
-          -2.819943720556526,
-          1.19979426078811,
-          -2.0200751628387357
+          -2.846751179908903,
+          1.1297676803272272,
+          -2.0699668233001054
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6972d5f118bf9255c24e720981a7f2e57fb0c5e9e127f4f3bb9c415b49339454",
+      "geometryHash": "acc2fb8cf68d044ea85217dd8dd30990fe2cabe377ea11b5d0d343acdc9a63a4",
       "id": "sf.render.tanker-coupling.mesh.base.primitive.6",
-      "indexCount": 516,
+      "indexCount": 1164,
       "indexed": true,
       "materialHash": "bce823c727b8a2fbaa6250f46a5eac71232cd1404277a6613b2417c87884a974",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.tanker-coupling.static-opaque-lane.1",
       "nodeId": "sf.render.tanker-coupling.mesh.base",
       "primitiveIndex": 6,
-      "vertexCount": 288
+      "vertexCount": 732
     },
     {
       "bounds": {
         "max": [
-          -2.04978775291217,
-          5.600313178645803,
-          1.9500351020835573
+          -1.801074102253998,
+          5.35976137063785,
+          2.2300241219861707
         ],
         "min": [
-          -2.749946465580872,
-          0.6001635206908245,
-          -1.950077907863082
+          -2.9994047678877216,
+          0.5599230061770286,
+          -2.2300669277656953
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a491977af6c1f3072b07b4c2def9e7845f2fedf15ddee78b8333e46dfe23a19c",
+      "geometryHash": "c959f2cff283feaeedd34e10e61fee8337353a2903440c3486af8b471c9693fb",
       "id": "sf.render.tanker-coupling.mesh.base.primitive.7",
-      "indexCount": 396,
+      "indexCount": 1584,
       "indexed": true,
       "materialHash": "e01a8b56bdff560be6b5fbdd97a3ff6baf5980691a2c43c171bc99287dd127fb",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.tanker-coupling.static-opaque-lane.1",
       "nodeId": "sf.render.tanker-coupling.mesh.base",
       "primitiveIndex": 7,
-      "vertexCount": 216
+      "vertexCount": 1020
     },
     {
       "bounds": {
         "max": [
           -2.20988785737776,
-          6.8999164684996215,
+          6.899887143014392,
           0.1999175647800558
         ],
         "min": [
           -2.5905910127639595,
-          6.499852370247815,
+          6.499823044762586,
           -0.1999603705595806
         ]
       },
@@ -485,7 +485,7 @@
         6.1000001430511475,
         0,
         2.000000238418579,
-        3.8084951490163803,
+        3.808465823531151,
         -0.10017704963684082,
         1
       ],
@@ -513,7 +513,7 @@
         6.1000001430511475,
         0,
         2.000000238418579,
-        3.8084951490163803,
+        3.808465823531151,
         -0.10017704963684082,
         1
       ]
@@ -1601,18 +1601,18 @@
       "sha256": "16d9479d56919f2cd50a51016e7d9fbab1906a65c9e65cfbc6b874642dd48fd1"
     },
     "sourceGlb": {
-      "bytes": 427712,
-      "sha256": "01c132ce53cc7e7847874347ed7dca74b128ae91549359f02dc62357ab298da5",
+      "bytes": 473264,
+      "sha256": "491cc0306e48979ea424fc3c044acf87faf1c5c02de8637a76963d7221fdf711",
       "uri": "place_tanker_coupling.glb"
     },
     "sourceManifest": {
       "bytes": 14813,
-      "sha256": "6835ee77409a132d81678c34cbc554454806b8bb2f7d6cf63b14d66566cbce7f",
+      "sha256": "4eeae2d6a1d030c66fe963597db3adaf0ce6b91afa1aaf900f22423652c24f5b",
       "uri": "assets/ships/render-packages/inputs/tanker-coupling.json"
     }
   },
   "render": {
-    "bytes": 38448,
+    "bytes": 75132,
     "resources": [
       {
         "bytes": 161643,
@@ -1633,24 +1633,24 @@
         "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
       }
     ],
-    "sha256": "bb9c12bcdff7d8b17da6db30d7eeb87620e89bea0a3924ece13ecf85715bc400",
+    "sha256": "5eecb82de0205b9c1f86d1ca375f0fd0891d1a31893874cfdac668190d809894",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         2.000000238418579,
-        3.8084951490163803,
+        3.808465823531151,
         -0.10017704963684082
       ],
       "max": [
         8.100000381469727,
-        7.617016006175729,
+        7.616986680690499,
         3.000180089630526
       ],
       "min": [
         -4.099999904632568,
-        -0.000025708142968206005,
+        -0.00005503362819769819,
         -3.2005341889042076
       ],
       "size": [
@@ -1808,7 +1808,7 @@
           6.1000001430511475,
           0,
           2.000000238418579,
-          3.8084951490163803,
+          3.808465823531151,
           -0.10017704963684082,
           1
         ],
@@ -1835,7 +1835,7 @@
           6.1000001430511475,
           0,
           2.000000238418579,
-          3.8084951490163803,
+          3.808465823531151,
           -0.10017704963684082,
           1
         ],
@@ -1862,7 +1862,7 @@
           6.1000001430511475,
           0,
           2.000000238418579,
-          3.8084951490163803,
+          3.808465823531151,
           -0.10017704963684082,
           1
         ],
@@ -1889,7 +1889,7 @@
           6.1000001430511475,
           0,
           2.000000238418579,
-          3.8084951490163803,
+          3.808465823531151,
           -0.10017704963684082,
           1
         ],
@@ -1916,7 +1916,7 @@
           6.1000001430511475,
           0,
           2.000000238418579,
-          3.8084951490163803,
+          3.808465823531151,
           -0.10017704963684082,
           1
         ],
@@ -1943,7 +1943,7 @@
           6.1000001430511475,
           0,
           2.000000238418579,
-          3.8084951490163803,
+          3.808465823531151,
           -0.10017704963684082,
           1
         ],
@@ -1970,7 +1970,7 @@
           6.1000001430511475,
           0,
           2.000000238418579,
-          3.8084951490163803,
+          3.808465823531151,
           -0.10017704963684082,
           1
         ],
@@ -1997,7 +1997,7 @@
           6.1000001430511475,
           0,
           2.000000238418579,
-          3.8084951490163803,
+          3.808465823531151,
           -0.10017704963684082,
           1
         ],
@@ -2024,7 +2024,7 @@
           6.1000001430511475,
           0,
           2.000000238418579,
-          3.8084951490163803,
+          3.808465823531151,
           -0.10017704963684082,
           1
         ],
@@ -2040,19 +2040,19 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_tanker_coupling.glb"
   },
-  "runtimeHash": "15906d26e071934c34a01a417142f28d083f8e05a2e6070a94f73d8ee6873737",
+  "runtimeHash": "3d6341f4258260d482e4b50c25dd40f663b2d607e081688ac1ea4ec4295113ca",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           8.100000381469727,
-          7.617016006175729,
+          7.616986680690499,
           3.000180089630526
         ],
         "min": [
           -4.099999904632568,
-          -0.000025708142968206005,
+          -0.00005503362819769819,
           -3.2005341889042076
         ]
       },

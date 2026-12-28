@@ -29,8 +29,8 @@
     "metadataUrl": "assets/ships/release/render-packages/welding-drone/render-package.json",
     "outputDir": "assets/ships/release/render-packages/welding-drone",
     "releaseAssetId": "place_welding_drone",
-    "releaseBytes": 411440,
-    "releaseSha256": "711dd0d861eb8ca72e66c62ea0272d658eefef68b53d8bd827d799ecc10e1108",
+    "releaseBytes": 448852,
+    "releaseSha256": "072bf9603e2905d864f543734affc5c25b761e912bb6f5b98023e34ec44f709e",
     "rootNode": "welding_drone",
     "runtimeAssetId": "place_welding_drone",
     "sharedKtx2Hashes": [
@@ -45,10 +45,10 @@
     "id": "place_welding_drone",
     "kind": "part:places",
     "ktx2Textures": 2,
-    "meshoptBufferViews": 26,
+    "meshoptBufferViews": 43,
     "release": "assets/ships/release/parts/places/place_welding_drone.glb",
-    "releaseBytes": 411440,
-    "releaseSha256": "711dd0d861eb8ca72e66c62ea0272d658eefef68b53d8bd827d799ecc10e1108",
+    "releaseBytes": 448852,
+    "releaseSha256": "072bf9603e2905d864f543734affc5c25b761e912bb6f5b98023e34ec44f709e",
     "source": "assets/incubator/everyday_space_kit/source/welding_drone.glb",
     "sourceBytes": 1406860,
     "sourceSha256": "dde8cb77dbf24669d4ebd8b28b3376032f23c2cf2d81f462f23507c03da20c24",
@@ -261,8 +261,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 411440,
-    "sha256": "711dd0d861eb8ca72e66c62ea0272d658eefef68b53d8bd827d799ecc10e1108",
+    "bytes": 448852,
+    "sha256": "072bf9603e2905d864f543734affc5c25b761e912bb6f5b98023e34ec44f709e",
     "uri": "assets/ships/release/parts/places/place_welding_drone.glb"
   }
 }

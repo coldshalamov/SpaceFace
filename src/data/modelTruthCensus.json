@@ -5772,26 +5772,26 @@
       "bounds": {
         "center": [
           0.417187,
-          0.014998,
+          0.015,
           0
         ],
         "max": [
           1.445,
-          0.429997,
-          0.541067
+          0.430003,
+          0.541101
         ],
         "min": [
           -0.610626,
-          -0.400001,
-          -0.541067
+          -0.400004,
+          -0.541101
         ],
         "size": [
           2.055626,
-          0.829998,
-          1.082134
+          0.830007,
+          1.082203
         ]
       },
-      "bytes": 411440,
+      "bytes": 448852,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -5824,6 +5824,10 @@
           1.028409
         ],
         "overTolerance": false,
+        "physicalSource": {
+          "path": "assets/incubator/everyday_space_kit/source/welding_drone.glb",
+          "sha256": "dde8cb77dbf24669d4ebd8b28b3376032f23c2cf2d81f462f23507c03da20c24"
+        },
         "stickWu": 0,
         "throatSealed": false,
         "toleranceWu": 2,
@@ -5914,7 +5918,7 @@
       "opening": null,
       "pivot": [
         0.417187,
-        0.014998,
+        0.015,
         0
       ],
       "proposedSkin": {
@@ -6078,7 +6082,7 @@
       ],
       "shell": {
         "boundaryEdges": 0,
-        "inwardFaceFraction": 0.379518,
+        "inwardFaceFraction": 0.347411,
         "silhouetteRadius": 1.097555,
         "sliceY": 0
       },
@@ -6096,13 +6100,13 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 332,
+      "triangles": 1468,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_welding_drone.glb",
       "worldSize": [
         2.055626,
-        0.829998,
-        1.082134
+        0.830007,
+        1.082203
       ]
     },
     {
@@ -42783,8 +42787,8 @@
     {
       "bounds": {
         "center": [
-          0.852714,
-          3.794968,
+          0.852713,
+          3.79494,
           0.300032
         ],
         "max": [
@@ -42793,17 +42797,17 @@
           3.600064
         ],
         "min": [
-          -2.707303,
-          -0.000064,
+          -2.707305,
+          -0.000119,
           -3
         ],
         "size": [
-          7.120035,
-          7.590064,
+          7.120037,
+          7.590119,
           6.600064
         ]
       },
-      "bytes": 403080,
+      "bytes": 442272,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -42836,6 +42840,10 @@
           1.57821
         ],
         "overTolerance": false,
+        "physicalSource": {
+          "path": "assets/incubator/everyday_space_kit/source/comms_array.glb",
+          "sha256": "f88440294fbb4426520eeee202174df3284a7328570795e9ace188cd8dfb08e6"
+        },
         "stickWu": 0,
         "throatSealed": false,
         "toleranceWu": 2,
@@ -42933,8 +42941,8 @@
       "note": null,
       "opening": null,
       "pivot": [
-        0.852714,
-        3.794968,
+        0.852713,
+        3.79494,
         0.300032
       ],
       "proposedSkin": {
@@ -43133,8 +43141,8 @@
         "legacy-texture-role"
       ],
       "shell": {
-        "boundaryEdges": 0,
-        "inwardFaceFraction": 0.440529,
+        "boundaryEdges": 120,
+        "inwardFaceFraction": 0.434066,
         "silhouetteRadius": 4.629803,
         "sliceY": 0
       },
@@ -43152,12 +43160,12 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 908,
+      "triangles": 2184,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_comms_array.glb",
       "worldSize": [
-        7.120035,
-        7.590064,
+        7.120037,
+        7.590119,
         6.600064
       ]
     },
@@ -44287,7 +44295,7 @@
           7.150064
         ]
       },
-      "bytes": 657696,
+      "bytes": 689048,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -44320,6 +44328,10 @@
           0
         ],
         "overTolerance": false,
+        "physicalSource": {
+          "path": "assets/incubator/everyday_space_kit/source/crusher_module.glb",
+          "sha256": "76fb6f1e24d893fde11e1913b6c2e1e810daba3cdf8eee7f1e24c9f56ab09915"
+        },
         "stickWu": 0,
         "throatSealed": false,
         "toleranceWu": 2,
@@ -44562,7 +44574,7 @@
       ],
       "shell": {
         "boundaryEdges": 16,
-        "inwardFaceFraction": 0.414634,
+        "inwardFaceFraction": 0.390695,
         "silhouetteRadius": 6.150533,
         "sliceY": 0
       },
@@ -44588,7 +44600,7 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 656,
+      "triangles": 1784,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_crusher_module.glb",
       "worldSize": [
@@ -44620,7 +44632,7 @@
           3.4
         ]
       },
-      "bytes": 407360,
+      "bytes": 426152,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -44653,6 +44665,10 @@
           0
         ],
         "overTolerance": false,
+        "physicalSource": {
+          "path": "assets/incubator/everyday_space_kit/source/customs_pylon.glb",
+          "sha256": "f78dfbb344569bd550bad86703250ba43e67e94252bdc12f9163dea702fe3ab7"
+        },
         "stickWu": 0,
         "throatSealed": false,
         "toleranceWu": 2,
@@ -44791,7 +44807,7 @@
       ],
       "shell": {
         "boundaryEdges": 0,
-        "inwardFaceFraction": 0.375,
+        "inwardFaceFraction": 0.331797,
         "silhouetteRadius": 2.404163,
         "sliceY": 0
       },
@@ -44809,7 +44825,7 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 208,
+      "triangles": 868,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_customs_pylon.glb",
       "worldSize": [
@@ -45448,26 +45464,26 @@
       "bounds": {
         "center": [
           0,
-          -1.127481,
+          -1.127553,
           0
         ],
         "max": [
           7.3,
-          3.945004,
+          3.94497,
           7.3
         ],
         "min": [
           -7.3,
-          -6.199967,
+          -6.200076,
           -7.3
         ],
         "size": [
           14.6,
-          10.14497,
+          10.145047,
           14.6
         ]
       },
-      "bytes": 435044,
+      "bytes": 480436,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -45500,6 +45516,10 @@
           0.80004
         ],
         "overTolerance": false,
+        "physicalSource": {
+          "path": "assets/incubator/everyday_space_kit/source/drill_platform_cold.glb",
+          "sha256": "494767e886cdaf1195ef73b863949f725c0c179fdffdb4157b6904c97f9e05f6"
+        },
         "stickWu": 0,
         "throatSealed": false,
         "toleranceWu": 2,
@@ -45590,7 +45610,7 @@
       "opening": null,
       "pivot": [
         0,
-        -1.127481,
+        -1.127553,
         0
       ],
       "proposedSkin": {
@@ -45781,7 +45801,7 @@
       ],
       "shell": {
         "boundaryEdges": 0,
-        "inwardFaceFraction": 0.4609,
+        "inwardFaceFraction": 0.436524,
         "silhouetteRadius": 7.017592,
         "sliceY": 0
       },
@@ -45790,12 +45810,12 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 1688,
+      "triangles": 3844,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_drill_platform_cold.glb",
       "worldSize": [
         14.6,
-        10.14497,
+        10.145047,
         14.6
       ]
     },
@@ -47021,7 +47041,7 @@
           12.100029
         ]
       },
-      "bytes": 425564,
+      "bytes": 452892,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -47054,6 +47074,10 @@
           0
         ],
         "overTolerance": false,
+        "physicalSource": {
+          "path": "assets/incubator/everyday_space_kit/source/illicit_transfer_frame.glb",
+          "sha256": "26284c80cf20e91b6d25ff8674316a1fb56bccf9a6cd9dc51b78f135f063624e"
+        },
         "stickWu": 0,
         "throatSealed": false,
         "toleranceWu": 2,
@@ -47359,7 +47383,7 @@
       ],
       "shell": {
         "boundaryEdges": 0,
-        "inwardFaceFraction": 0.411765,
+        "inwardFaceFraction": 0.42623,
         "silhouetteRadius": 7.59604,
         "sliceY": 0
       },
@@ -47385,7 +47409,7 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 544,
+      "triangles": 1464,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_illicit_transfer_frame.glb",
       "worldSize": [
@@ -47784,7 +47808,7 @@
       "bounds": {
         "center": [
           0,
-          1.993515,
+          1.993425,
           0
         ],
         "max": [
@@ -47794,16 +47818,16 @@
         ],
         "min": [
           -10.2,
-          -0.850082,
+          -0.850262,
           -5.200391
         ],
         "size": [
           20.4,
-          5.687194,
+          5.687373,
           10.400781
         ]
       },
-      "bytes": 483748,
+      "bytes": 533320,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -47836,6 +47860,10 @@
           9.865574
         ],
         "overTolerance": false,
+        "physicalSource": {
+          "path": "assets/incubator/everyday_space_kit/source/inspection_platform.glb",
+          "sha256": "9663c9811bc7af5cb93b91358f7c069ada8c5680e15b0883ceaf4fea8e3adcb5"
+        },
         "stickWu": 0,
         "throatSealed": false,
         "toleranceWu": 2,
@@ -47942,7 +47970,7 @@
       "opening": null,
       "pivot": [
         0,
-        1.993515,
+        1.993425,
         0
       ],
       "proposedSkin": {
@@ -48079,7 +48107,7 @@
       ],
       "shell": {
         "boundaryEdges": 0,
-        "inwardFaceFraction": 0.332474,
+        "inwardFaceFraction": 0.398031,
         "silhouetteRadius": 11.449195,
         "sliceY": 0
       },
@@ -48105,12 +48133,12 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 388,
+      "triangles": 2540,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_inspection_platform.glb",
       "worldSize": [
         20.4,
-        5.687194,
+        5.687373,
         10.400781
       ]
     },
@@ -51094,7 +51122,7 @@
           6.3
         ]
       },
-      "bytes": 431308,
+      "bytes": 437328,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -51127,6 +51155,10 @@
           0
         ],
         "overTolerance": false,
+        "physicalSource": {
+          "path": "assets/incubator/everyday_space_kit/source/observation_blister.glb",
+          "sha256": "a1fe492ebbc189c3b9e6aaed96342b540be0a3feca9ec7b73d7e2bfdeca8fff0"
+        },
         "stickWu": 0,
         "throatSealed": false,
         "toleranceWu": 2,
@@ -51380,8 +51412,8 @@
         "legacy-texture-role"
       ],
       "shell": {
-        "boundaryEdges": 0,
-        "inwardFaceFraction": 0.2,
+        "boundaryEdges": 96,
+        "inwardFaceFraction": 0.236025,
         "silhouetteRadius": 1.600016,
         "sliceY": 0
       },
@@ -51399,7 +51431,7 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 1200,
+      "triangles": 1288,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_observation_blister.glb",
       "worldSize": [
@@ -51411,7 +51443,7 @@
     {
       "bounds": {
         "center": [
-          0.09413,
+          0.094103,
           1.698549,
           0
         ],
@@ -51421,17 +51453,17 @@
           2.250036
         ],
         "min": [
-          -4.754955,
+          -4.755008,
           -2,
           -2.250036
         ],
         "size": [
-          9.698169,
+          9.698223,
           7.397099,
           4.500072
         ]
       },
-      "bytes": 663164,
+      "bytes": 704776,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -51464,6 +51496,10 @@
           4.865602
         ],
         "overTolerance": false,
+        "physicalSource": {
+          "path": "assets/incubator/everyday_space_kit/source/ore_sorter.glb",
+          "sha256": "9bda7d250c3649ee5a93327210bde3310b8a9ab2755e432c277c7b32537e72e7"
+        },
         "stickWu": 0,
         "throatSealed": false,
         "toleranceWu": 2,
@@ -51553,7 +51589,7 @@
       "note": null,
       "opening": null,
       "pivot": [
-        0.09413,
+        0.094103,
         1.698549,
         0
       ],
@@ -51763,7 +51799,7 @@
       ],
       "shell": {
         "boundaryEdges": 0,
-        "inwardFaceFraction": 0.391781,
+        "inwardFaceFraction": 0.386881,
         "silhouetteRadius": 5.335189,
         "sliceY": 0
       },
@@ -51789,11 +51825,11 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 1460,
+      "triangles": 2988,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_ore_sorter.glb",
       "worldSize": [
-        9.698169,
+        9.698223,
         7.397099,
         4.500072
       ]
@@ -51821,7 +51857,7 @@
           4.000275
         ]
       },
-      "bytes": 420124,
+      "bytes": 446116,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -51854,6 +51890,10 @@
           3.41376
         ],
         "overTolerance": false,
+        "physicalSource": {
+          "path": "assets/incubator/everyday_space_kit/source/parts_rack.glb",
+          "sha256": "96c2e541934451a2f040da28bd98cfe41eccfc4ee2cbba4061532af41678a1ae"
+        },
         "stickWu": 0,
         "throatSealed": false,
         "toleranceWu": 2,
@@ -52096,7 +52136,7 @@
       ],
       "shell": {
         "boundaryEdges": 0,
-        "inwardFaceFraction": 0.300971,
+        "inwardFaceFraction": 0.33913,
         "silhouetteRadius": 4.751489,
         "sliceY": 0
       },
@@ -52105,7 +52145,7 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 412,
+      "triangles": 1380,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_parts_rack.glb",
       "worldSize": [
@@ -52118,26 +52158,26 @@
       "bounds": {
         "center": [
           0.251985,
-          2.884969,
+          2.88494,
           0
         ],
         "max": [
           8.50397,
-          5.769938,
-          2.000305
+          5.769881,
+          1.999873
         ],
         "min": [
           -8,
           0,
-          -2.000305
+          -1.999873
         ],
         "size": [
           16.50397,
-          5.769938,
-          4.00061
+          5.769881,
+          3.999746
         ]
       },
-      "bytes": 420560,
+      "bytes": 463028,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -52170,6 +52210,10 @@
           8.490964
         ],
         "overTolerance": false,
+        "physicalSource": {
+          "path": "assets/incubator/everyday_space_kit/source/passenger_platform.glb",
+          "sha256": "3957332958efba011237cee438157faab69ab714733ab3072545dc0533ab1e66"
+        },
         "stickWu": 0,
         "throatSealed": false,
         "toleranceWu": 2,
@@ -52268,7 +52312,7 @@
       "opening": null,
       "pivot": [
         0.251985,
-        2.884969,
+        2.88494,
         0
       ],
       "proposedSkin": {
@@ -52378,7 +52422,7 @@
       ],
       "shell": {
         "boundaryEdges": 0,
-        "inwardFaceFraction": 0.387324,
+        "inwardFaceFraction": 0.414914,
         "silhouetteRadius": 8.490964,
         "sliceY": 0
       },
@@ -52404,13 +52448,13 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 568,
+      "triangles": 2092,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_passenger_platform.glb",
       "worldSize": [
         16.50397,
-        5.769938,
-        4.00061
+        5.769881,
+        3.999746
       ]
     },
     {
@@ -52744,7 +52788,7 @@
           3.250059
         ]
       },
-      "bytes": 388272,
+      "bytes": 412176,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -52777,6 +52821,10 @@
           4.126292
         ],
         "overTolerance": false,
+        "physicalSource": {
+          "path": "assets/incubator/everyday_space_kit/source/power_skid.glb",
+          "sha256": "826a04a375a54ad26e402abd0208387fe0d07d7223d5a4779c6bcba3ee170030"
+        },
         "stickWu": 0,
         "throatSealed": false,
         "toleranceWu": 2,
@@ -53135,7 +53183,7 @@
       ],
       "shell": {
         "boundaryEdges": 0,
-        "inwardFaceFraction": 0.303872,
+        "inwardFaceFraction": 0.266234,
         "silhouetteRadius": 4.432963,
         "sliceY": 0
       },
@@ -53161,7 +53209,7 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 1188,
+      "triangles": 1848,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_power_skid.glb",
       "worldSize": [
@@ -53173,14 +53221,14 @@
     {
       "bounds": {
         "center": [
-          1.025602,
-          2.674996,
-          0.124931
+          1.025604,
+          2.675016,
+          0.124933
         ],
         "max": [
-          5.15,
-          5.49996,
-          1.75
+          5.150004,
+          5.5,
+          1.750004
         ],
         "min": [
           -3.098797,
@@ -53188,12 +53236,12 @@
           -1.500137
         ],
         "size": [
-          8.248797,
-          5.649928,
-          3.250137
+          8.248801,
+          5.649968,
+          3.250141
         ]
       },
-      "bytes": 376572,
+      "bytes": 409564,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -53226,6 +53274,10 @@
           4.126319
         ],
         "overTolerance": false,
+        "physicalSource": {
+          "path": "assets/incubator/everyday_space_kit/source/power_skid_patched.glb",
+          "sha256": "e49be5374cb8d82a304e64985643d35bb3921a4ac46d7d0e306acd336539d32d"
+        },
         "stickWu": 0,
         "throatSealed": false,
         "toleranceWu": 2,
@@ -53331,9 +53383,9 @@
       "note": null,
       "opening": null,
       "pivot": [
-        1.025602,
-        2.674996,
-        0.124931
+        1.025604,
+        2.675016,
+        0.124933
       ],
       "proposedSkin": {
         "adopted": true,
@@ -53559,7 +53611,7 @@
       ],
       "shell": {
         "boundaryEdges": 0,
-        "inwardFaceFraction": 0.240854,
+        "inwardFaceFraction": 0.296117,
         "silhouetteRadius": 4.433002,
         "sliceY": 0
       },
@@ -53577,13 +53629,13 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 656,
+      "triangles": 1648,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_power_skid_patched.glb",
       "worldSize": [
-        8.248797,
-        5.649928,
-        3.250137
+        8.248801,
+        5.649968,
+        3.250141
       ]
     },
     {
@@ -55866,7 +55918,7 @@
       "bounds": {
         "center": [
           0,
-          3.737562,
+          3.737549,
           0
         ],
         "max": [
@@ -55876,16 +55928,16 @@
         ],
         "min": [
           -2.8,
-          0.000139,
+          0.000114,
           -1.800128
         ],
         "size": [
           5.6,
-          7.474845,
+          7.474871,
           3.600256
         ]
       },
-      "bytes": 367256,
+      "bytes": 417524,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -55918,6 +55970,10 @@
           0
         ],
         "overTolerance": false,
+        "physicalSource": {
+          "path": "assets/incubator/everyday_space_kit/source/salvage_clamp.glb",
+          "sha256": "5808c9c5e82482970adf0e55ee8c77c63651fd5dd96535c9b52727486fe5694d"
+        },
         "stickWu": 0,
         "throatSealed": false,
         "toleranceWu": 2,
@@ -56000,7 +56056,7 @@
       "opening": null,
       "pivot": [
         0,
-        3.737562,
+        3.737549,
         0
       ],
       "proposedSkin": {
@@ -56128,7 +56184,7 @@
       ],
       "shell": {
         "boundaryEdges": 0,
-        "inwardFaceFraction": 0.286585,
+        "inwardFaceFraction": 0.402263,
         "silhouetteRadius": 3.328733,
         "sliceY": 0.000139
       },
@@ -56146,12 +56202,12 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 328,
+      "triangles": 1944,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_salvage_clamp.glb",
       "worldSize": [
         5.6,
-        7.474845,
+        7.474871,
         3.600256
       ]
     },
@@ -56912,7 +56968,7 @@
       "bounds": {
         "center": [
           5.426803,
-          3.479184,
+          3.479546,
           0
         ],
         "max": [
@@ -56922,16 +56978,16 @@
         ],
         "min": [
           -8.27003,
-          -0.850302,
+          -0.849578,
           -5.199731
         ],
         "size": [
           27.393666,
-          8.658972,
+          8.658248,
           10.399463
         ]
       },
-      "bytes": 491176,
+      "bytes": 540732,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -56964,6 +57020,10 @@
           13.733289
         ],
         "overTolerance": false,
+        "physicalSource": {
+          "path": "assets/incubator/everyday_space_kit/source/shuttle_dock.glb",
+          "sha256": "f7469f7f29ca52551037a0802f9ad3d64d66319effc060b6e42076bc805d04e0"
+        },
         "stickWu": 0,
         "throatSealed": false,
         "toleranceWu": 2,
@@ -57102,7 +57162,7 @@
       "opening": null,
       "pivot": [
         5.426803,
-        3.479184,
+        3.479546,
         0
       ],
       "proposedSkin": {
@@ -57248,7 +57308,7 @@
       ],
       "shell": {
         "boundaryEdges": 0,
-        "inwardFaceFraction": 0.466667,
+        "inwardFaceFraction": 0.463572,
         "silhouetteRadius": 14.585163,
         "sliceY": 0
       },
@@ -57274,12 +57334,12 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 1800,
+      "triangles": 3404,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_shuttle_dock.glb",
       "worldSize": [
         27.393666,
-        8.658972,
+        8.658248,
         10.399463
       ]
     },
@@ -58465,12 +58525,12 @@
       "bounds": {
         "center": [
           2,
-          3.808495,
+          3.808466,
           -0.100177
         ],
         "max": [
           8.1,
-          7.616804,
+          7.616746,
           2.999847
         ],
         "min": [
@@ -58480,11 +58540,11 @@
         ],
         "size": [
           12.2,
-          7.616618,
+          7.616559,
           6.200049
         ]
       },
-      "bytes": 427712,
+      "bytes": 473264,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -58517,6 +58577,10 @@
           4.821025
         ],
         "overTolerance": false,
+        "physicalSource": {
+          "path": "assets/incubator/everyday_space_kit/source/tanker_coupling.glb",
+          "sha256": "ddadbe939f9f11ed9a9980c1c94b05d868446e6b08cb70088a7a70781b482fe1"
+        },
         "stickWu": 0,
         "throatSealed": false,
         "toleranceWu": 2,
@@ -58631,7 +58695,7 @@
       "opening": null,
       "pivot": [
         2,
-        3.808495,
+        3.808466,
         -0.100177
       ],
       "proposedSkin": {
@@ -58741,7 +58805,7 @@
       ],
       "shell": {
         "boundaryEdges": 0,
-        "inwardFaceFraction": 0.390449,
+        "inwardFaceFraction": 0.478612,
         "silhouetteRadius": 6.842525,
         "sliceY": 0.000186
       },
@@ -58767,24 +58831,24 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 712,
+      "triangles": 2104,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_tanker_coupling.glb",
       "worldSize": [
         12.2,
-        7.616618,
+        7.616559,
         6.200049
       ]
     },
     {
       "bounds": {
         "center": [
-          0.574986,
+          0.574989,
           4.080018,
           0
         ],
         "max": [
-          2.949972,
+          2.949979,
           8.16,
           1.2
         ],
@@ -58794,12 +58858,12 @@
           -1.2
         ],
         "size": [
-          4.749972,
+          4.749979,
           8.159963,
           2.4
         ]
       },
-      "bytes": 410168,
+      "bytes": 428756,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -58832,6 +58896,10 @@
           2.417248
         ],
         "overTolerance": false,
+        "physicalSource": {
+          "path": "assets/incubator/everyday_space_kit/source/traffic_signal.glb",
+          "sha256": "b4a2818d523a7e7f8ea43bd2e2d29613bfbfbda8b5a2c60548b98782e101689a"
+        },
         "stickWu": 0,
         "throatSealed": false,
         "toleranceWu": 2,
@@ -58937,7 +59005,7 @@
       "note": null,
       "opening": null,
       "pivot": [
-        0.574986,
+        0.574989,
         4.080018,
         0
       ],
@@ -59084,7 +59152,7 @@
       ],
       "shell": {
         "boundaryEdges": 0,
-        "inwardFaceFraction": 0.351563,
+        "inwardFaceFraction": 0.30819,
         "silhouetteRadius": 2.417248,
         "sliceY": 0.000037
       },
@@ -59102,11 +59170,11 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 256,
+      "triangles": 928,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_traffic_signal.glb",
       "worldSize": [
-        4.749972,
+        4.749979,
         8.159963,
         2.4
       ]
@@ -59681,12 +59749,12 @@
       "bounds": {
         "center": [
           0.029993,
-          0.574992,
+          0.574977,
           0.059962
         ],
         "max": [
           3.089987,
-          3.000037,
+          3.000007,
           2.219924
         ],
         "min": [
@@ -59696,11 +59764,11 @@
         ],
         "size": [
           6.119987,
-          4.85009,
+          4.850061,
           4.319924
         ]
       },
-      "bytes": 414584,
+      "bytes": 435592,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -59733,6 +59801,10 @@
           0
         ],
         "overTolerance": false,
+        "physicalSource": {
+          "path": "assets/incubator/everyday_space_kit/source/utility_module.glb",
+          "sha256": "fec8402fc70007bbf7e7d81b93c45606d4ed979d6bcd7e2b24c057dc751d6f5c"
+        },
         "stickWu": 0,
         "throatSealed": false,
         "toleranceWu": 2,
@@ -59863,7 +59935,7 @@
       "opening": null,
       "pivot": [
         0.029993,
-        0.574992,
+        0.574977,
         0.059962
       ],
       "proposedSkin": {
@@ -60000,7 +60072,7 @@
       ],
       "shell": {
         "boundaryEdges": 0,
-        "inwardFaceFraction": 0.333333,
+        "inwardFaceFraction": 0.30042,
         "silhouetteRadius": 3.705666,
         "sliceY": 0
       },
@@ -60018,12 +60090,12 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 276,
+      "triangles": 952,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_utility_module.glb",
       "worldSize": [
         6.119987,
-        4.85009,
+        4.850061,
         4.319924
       ]
     },
@@ -76748,12 +76820,12 @@
       "bounds": {
         "center": [
           0,
-          0.145,
+          0.145004,
           0
         ],
         "max": [
           3.06,
-          1.95,
+          1.950007,
           1.700197
         ],
         "min": [
@@ -76763,11 +76835,11 @@
         ],
         "size": [
           6.12,
-          3.61,
+          3.610007,
           3.400394
         ]
       },
-      "bytes": 389400,
+      "bytes": 412716,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -76800,6 +76872,10 @@
           2.582131
         ],
         "overTolerance": false,
+        "physicalSource": {
+          "path": "assets/incubator/everyday_space_kit/source/cargo_pod_hazmat.glb",
+          "sha256": "8e215a4359c4d0752cc6c9bfc25198b0e8c5d78a4515e080838fca3e7bf82754"
+        },
         "stickWu": 0,
         "throatSealed": false,
         "toleranceWu": 2,
@@ -76906,7 +76982,7 @@
       "opening": null,
       "pivot": [
         0,
-        0.145,
+        0.145004,
         0
       ],
       "proposedSkin": {
@@ -77142,7 +77218,7 @@
       ],
       "shell": {
         "boundaryEdges": 0,
-        "inwardFaceFraction": 0.327526,
+        "inwardFaceFraction": 0.267112,
         "silhouetteRadius": 3.50061,
         "sliceY": 0
       },
@@ -77160,12 +77236,12 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 574,
+      "triangles": 1198,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_cargo_pod_hazmat.glb",
       "worldSize": [
         6.12,
-        3.61,
+        3.610007,
         3.400394
       ]
     },
@@ -77633,7 +77709,7 @@
           6.435905
         ]
       },
-      "bytes": 394616,
+      "bytes": 419492,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -77666,6 +77742,10 @@
           3.065434
         ],
         "overTolerance": false,
+        "physicalSource": {
+          "path": "assets/incubator/everyday_space_kit/source/cargo_pod_standard_breached.glb",
+          "sha256": "d02179c5950b54759b5323d3bede0fbbaf0d3ba9c6886d83f443936612449acf"
+        },
         "stickWu": 0,
         "throatSealed": false,
         "toleranceWu": 2,
@@ -77998,8 +78078,8 @@
         "legacy-texture-role"
       ],
       "shell": {
-        "boundaryEdges": 0,
-        "inwardFaceFraction": 0.306977,
+        "boundaryEdges": 8,
+        "inwardFaceFraction": 0.308795,
         "silhouetteRadius": 4.440587,
         "sliceY": 0
       },
@@ -78008,7 +78088,7 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 430,
+      "triangles": 1046,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_cargo_pod_standard_breached.glb",
       "worldSize": [

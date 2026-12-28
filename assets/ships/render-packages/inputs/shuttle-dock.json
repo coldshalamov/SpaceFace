@@ -28,8 +28,8 @@
     "metadataUrl": "assets/ships/release/render-packages/shuttle-dock/render-package.json",
     "outputDir": "assets/ships/release/render-packages/shuttle-dock",
     "releaseAssetId": "place_shuttle_dock",
-    "releaseBytes": 491176,
-    "releaseSha256": "d63ba1e675ab7cf0550cc924feafd57991309e86d2ea93090a1e40a8bfd36eb0",
+    "releaseBytes": 540732,
+    "releaseSha256": "0e4080bc035c1c77a623466a5952f7875a06159ad8ba8f7220b629e5dd128b24",
     "rootNode": "shuttle_dock",
     "runtimeAssetId": "place_shuttle_dock",
     "sharedKtx2Hashes": [
@@ -43,10 +43,10 @@
     "id": "place_shuttle_dock",
     "kind": "part:places",
     "ktx2Textures": 3,
-    "meshoptBufferViews": 37,
+    "meshoptBufferViews": 64,
     "release": "assets/ships/release/parts/places/place_shuttle_dock.glb",
-    "releaseBytes": 491176,
-    "releaseSha256": "d63ba1e675ab7cf0550cc924feafd57991309e86d2ea93090a1e40a8bfd36eb0",
+    "releaseBytes": 540732,
+    "releaseSha256": "0e4080bc035c1c77a623466a5952f7875a06159ad8ba8f7220b629e5dd128b24",
     "source": "assets/incubator/everyday_space_kit/source/shuttle_dock.glb",
     "sourceBytes": 1993052,
     "sourceSha256": "f7469f7f29ca52551037a0802f9ad3d64d66319effc060b6e42076bc805d04e0",
@@ -563,8 +563,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 491176,
-    "sha256": "d63ba1e675ab7cf0550cc924feafd57991309e86d2ea93090a1e40a8bfd36eb0",
+    "bytes": 540732,
+    "sha256": "0e4080bc035c1c77a623466a5952f7875a06159ad8ba8f7220b629e5dd128b24",
     "uri": "assets/ships/release/parts/places/place_shuttle_dock.glb"
   }
 }

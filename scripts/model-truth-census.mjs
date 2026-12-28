@@ -12,10 +12,11 @@ import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { NodeIO } from '@gltf-transform/core';
+import { Logger, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { dequantize } from '@gltf-transform/functions';
-import { MeshoptDecoder } from 'meshoptimizer';
+import { dequantize, meshopt } from '@gltf-transform/functions';
+import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
+import { RELEASE_MESHOPT_OPTIONS } from './lib/releaseMeshoptProfile.mjs';
 import * as THREE from 'three';
 
 import { asteroidColliderRadius } from '../src/data/asteroidColliders.js';
@@ -138,9 +139,16 @@ function quantKey(p) {
   return `${Math.round(p.x * 1000)},${Math.round(p.y * 1000)},${Math.round(p.z * 1000)}`;
 }
 
-async function measureGlb(absPath, { excludeHelpers = false } = {}) {
+async function measureGlb(absPath, { excludeHelpers = false, physicalSource = false } = {}) {
   const bytes = statSync(absPath).size;
   const doc = await io.read(absPath);
+  if (physicalSource) {
+    // Match the quantization used when these kits first acquired their
+    // flight-plane skins. No texture encoding or temporary GLB is necessary.
+    await MeshoptEncoder.ready;
+    doc.setLogger(new Logger(Logger.Verbosity.ERROR));
+    await doc.transform(meshopt({ encoder: MeshoptEncoder, ...RELEASE_MESHOPT_OPTIONS }));
+  }
   // KHR_mesh_quantization stores int16 positions. Reading them raw inflates a buoy to
   // tens of kilometres. Dequantize first so bounds match the loader's float mesh.
   await doc.transform(dequantize());
@@ -284,8 +292,31 @@ async function measureGlb(absPath, { excludeHelpers = false } = {}) {
     generator,
     imageCount,
     legacyTextureRole,
+    kitBase: root.getAsset().extras?.eskCollisionSource === 'original-kit'
+      ? root.getAsset().extras.spacefaceAsset.sourceIdentity : null,
     ...(excludeHelpers ? { authoredCompoundCertificate: root.getAsset().extras?.authoredCompound || root.getAsset().extras?.ceresWorkfleet } : {}),
   };
+}
+
+// Only dressed Everyday Space Kit releases carry this source binding.
+// Recompute the physical cage from the same donor as the published pressings.
+// Fail on a changed donor, socket transform or bounds beyond quantization.
+async function measureKitBase(id, visible) {
+  const path = 'assets/incubator/everyday_space_kit/source/' + id.slice(6) + '.glb';
+  const source = resolve(ROOT, path);
+  if (!/^place_[a-z0-9_]+$/.test(id) || visible.kitBase.path !== path
+    || createHash('sha256').update(readFileSync(source)).digest('hex') !== visible.kitBase.sha256) {
+    throw new Error(id + ' has no matching kit collision source');
+  }
+  const base = await measureGlb(source, { physicalSource: true });
+  const quantum = Math.max(...base.bounds.size) / (2 ** (RELEASE_MESHOPT_OPTIONS.quantizePosition - 1) - 1);
+  for (const side of ['min', 'max']) {
+    if (base.bounds[side].some((v, axis) => Math.abs(v - visible.bounds[side][axis]) > quantum * 2)) {
+      throw new Error(id + ' pressure shell escaped its physical bounds');
+    }
+  }
+  if (JSON.stringify(base.sockets) !== JSON.stringify(visible.sockets)) throw new Error(id + ' moved a socket');
+  return base;
 }
 
 function tasteOf(measured) {
@@ -610,6 +641,7 @@ async function measureRow(row) {
     compoundCertificate = extractAuthoredConvexSource(await io.read(sourcePath), sourceHash);
   }
 
+  const physical = measured.kitBase ? await measureKitBase(row.id, measured) : measured;
   const sizes = Array.isArray(row.sizes) && row.sizes.length ? row.sizes : [null];
   let worst = null;
   let worstEval = null;
@@ -623,8 +655,8 @@ async function measureRow(row) {
       placeScale: row.placeScale,
     };
     const fit = packagedConvex?.fit || authoredCompound?.fit || (authoredPlace ? { scale: row.placeScale, offset: [0, 0, 0] }
-      : drawFit(row.fit === 'station' ? 'station' : row.fit, measured.bounds, fitSpec));
-    const world = applyFit(measured.points, fit);
+      : drawFit(row.fit === 'station' ? 'station' : row.fit, physical.bounds, fitSpec));
+    const world = applyFit(physical.points, fit);
     const collider = packagedConvex?.collider || authoredWorldSite?.collider || authoredCompound?.collider || colliderFor(row, fitSpec, proportions);
     const evaluated = evaluateOutline(world, collider.primitives, row.opening || null);
     if (packagedConvex) Object.assign(evaluated, packagedConvex.evaluated);
@@ -763,6 +795,7 @@ async function measureRow(row) {
     collider: {
       kind: worstCollider.kind,
       id: worstCollider.id,
+      ...(measured.kitBase ? { physicalSource: measured.kitBase } : {}),
       ...(authoredCompound ? {
         referenceState: authoredCompound.referenceState,
         ...(authoredCompound.convexPartsWU ? {

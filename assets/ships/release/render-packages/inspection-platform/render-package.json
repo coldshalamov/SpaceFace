@@ -99,19 +99,19 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "8de185980f77ad75a2d80850f080070f8548b43f38a4a16e7dd00f7ad4e7d054",
+  "contentHash": "06c813382885f0902c595391b2905b0480366f7c9fa8f5b1579bc81af5e3e623",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
           9.500222607469793,
-          3.8400796450399177,
+          3.8399899996541755,
           5.0494154761220065
         ],
         "min": [
           -9.500222607469793,
-          0.27520041240634274,
+          0.27511076702060056,
           -5.0494154761220065
         ]
       },
@@ -130,38 +130,38 @@
     {
       "bounds": {
         "max": [
-          3.5365519526676605,
-          3.8151765417731793,
-          4.599914462157382
+          4.614856324117425,
+          3.7005326213604413,
+          4.659681909997554
         ],
         "min": [
-          -9.699447433603698,
-          0.3001035156730809,
+          -9.830188725754075,
+          0.2402464224471672,
           -2.5002715679805165
         ]
       },
       "drawMode": 4,
-      "geometryHash": "98377e8a2f7f2b87faa4f170e670e3fe5cc1a5265b5a44c8e4aa7a1a99d793ca",
+      "geometryHash": "05a1cc72eb81f5cae02820953112fc1860df5faaa10167211b6ef7ed916edf4c",
       "id": "sf.render.inspection-platform.mesh.authority.primitive.1",
-      "indexCount": 108,
+      "indexCount": 3276,
       "indexed": true,
       "materialHash": "bc3e43febe41d9a32bdb0fff289882732dba0edb5c4a41f98d846dee85a8e8db",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.inspection-platform.static-opaque-lane.1",
       "nodeId": "sf.render.inspection-platform.mesh.authority",
       "primitiveIndex": 1,
-      "vertexCount": 72
+      "vertexCount": 2032
     },
     {
       "bounds": {
         "max": [
           -6.180327653222755,
-          2.5500988958228783,
+          2.550009250437136,
           3.999749673428991
         ],
         "min": [
           -6.260017583676317,
-          1.8503216940275347,
+          1.8502320486417925,
           2.3994139997502266
         ]
       },
@@ -181,12 +181,12 @@
       "bounds": {
         "max": [
           9.999529827967894,
-          0.2502973091396046,
+          0.2502076637538624,
           5.000854424751867
         ],
         "min": [
           -9.999529827967894,
-          -0.2502550665218335,
+          -0.2503447119075757,
           -5.000854424751867
         ]
       },
@@ -206,62 +206,62 @@
       "bounds": {
         "max": [
           10.199999809265137,
-          4.837760219663617,
+          4.837670574277875,
           5.200390539676607
         ],
         "min": [
           -10.199999809265137,
-          -0.8507311440410588,
+          -0.850820789426801,
           -5.200390539676607
         ]
       },
       "drawMode": 4,
-      "geometryHash": "751ba48ece65a84b5fa712113a8fc91cfe2773ef2df53a43717aeeecdc1ff05e",
+      "geometryHash": "8adf051cba6bb348906686b1f546c2817177995825d9c5e7f17736058ae52882",
       "id": "sf.render.inspection-platform.mesh.authority.primitive.4",
-      "indexCount": 396,
+      "indexCount": 3324,
       "indexed": true,
       "materialHash": "e5f6916c26bd84b63fdf8e5d0268a6176f5bba20d35f1a851a87581f16daab6e",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.inspection-platform.static-opaque-lane.1",
       "nodeId": "sf.render.inspection-platform.mesh.authority",
       "primitiveIndex": 4,
-      "vertexCount": 252
+      "vertexCount": 2168
     },
     {
       "bounds": {
         "max": [
-          2.1229895534894325,
-          3.5487133368190804,
+          2.1055573812027157,
+          3.515004502023242,
           2.0993316053860314
         ],
         "min": [
-          -2.1229895534894325,
-          1.551484454826676,
+          -2.1055573812027157,
+          1.6248589640778115,
           -2.0993316053860314
         ]
       },
       "drawMode": 4,
-      "geometryHash": "baa99afdd8d5a4d47f0b6d63044bfb6502a7ad394d838153d5704f68a24b8d89",
+      "geometryHash": "7a045f8b1b8fc08e010427978330917be0f6244b1814673ef41d77d07f0beb2e",
       "id": "sf.render.inspection-platform.mesh.authority.primitive.5",
-      "indexCount": 72,
+      "indexCount": 432,
       "indexed": true,
       "materialHash": "86b2f29a27c22347250726af1f6d2ba958945281567aa151b328af1ed1de9845",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.inspection-platform.static-opaque-lane.1",
       "nodeId": "sf.render.inspection-platform.mesh.authority",
       "primitiveIndex": 5,
-      "vertexCount": 48
+      "vertexCount": 288
     },
     {
       "bounds": {
         "max": [
           9.125430903305382,
-          4.634799928039701,
+          4.634710282653959,
           4.385747774063433
         ],
         "min": [
           -9.125430903305382,
-          4.375496365274789,
+          4.375406719889047,
           -4.385747774063433
         ]
       },
@@ -427,7 +427,7 @@
         10.199999809265137,
         0,
         0,
-        1.9935145378112793,
+        1.993424892425537,
         0,
         1
       ],
@@ -455,7 +455,7 @@
         10.199999809265137,
         0,
         0,
-        1.9935145378112793,
+        1.993424892425537,
         0,
         1
       ]
@@ -1595,18 +1595,18 @@
       "sha256": "68b4a02d0cfde501256f8f93b769343b23c666a562566d0cdd612ff47cf3cc38"
     },
     "sourceGlb": {
-      "bytes": 483748,
-      "sha256": "18910e76d7ab6059b59c3890bebb87cade1a2f20d5d890feacbc3a83b25faa92",
+      "bytes": 533320,
+      "sha256": "1a861cdc720b062fc320fb2c40cba89c39f77c60a0db0232b502eb6ef4fa445a",
       "uri": "place_inspection_platform.glb"
     },
     "sourceManifest": {
       "bytes": 15644,
-      "sha256": "5caf90f6dd18d9a67be09683257fb7b0b459c9638c4abd7e3b2c76c926705e23",
+      "sha256": "591c9575945a163343536e5463577a6e93329f855bd1c64420b50b6c0b6f53ba",
       "uri": "assets/ships/render-packages/inputs/inspection-platform.json"
     }
   },
   "render": {
-    "bytes": 32420,
+    "bytes": 83136,
     "resources": [
       {
         "bytes": 161643,
@@ -1627,24 +1627,24 @@
         "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
       }
     ],
-    "sha256": "59b6da5ef408ee54c0dc2d61866449810b2ebb30eb05d7c520113672b33cfb5c",
+    "sha256": "dcda5c4e0866bee37078f0d52240dca3d117033dee726d141332085185bd7688",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         0,
-        1.9935145378112793,
+        1.993424892425537,
         0
       ],
       "max": [
         10.199999809265137,
-        4.837760219663617,
+        4.837670574277875,
         5.200390539676607
       ],
       "min": [
         -10.199999809265137,
-        -0.8507311440410588,
+        -0.850820789426801,
         -5.200390539676607
       ],
       "size": [
@@ -1824,7 +1824,7 @@
           10.199999809265137,
           0,
           0,
-          1.9935145378112793,
+          1.993424892425537,
           0,
           1
         ],
@@ -1851,7 +1851,7 @@
           10.199999809265137,
           0,
           0,
-          1.9935145378112793,
+          1.993424892425537,
           0,
           1
         ],
@@ -1878,7 +1878,7 @@
           10.199999809265137,
           0,
           0,
-          1.9935145378112793,
+          1.993424892425537,
           0,
           1
         ],
@@ -1905,7 +1905,7 @@
           10.199999809265137,
           0,
           0,
-          1.9935145378112793,
+          1.993424892425537,
           0,
           1
         ],
@@ -1932,7 +1932,7 @@
           10.199999809265137,
           0,
           0,
-          1.9935145378112793,
+          1.993424892425537,
           0,
           1
         ],
@@ -1959,7 +1959,7 @@
           10.199999809265137,
           0,
           0,
-          1.9935145378112793,
+          1.993424892425537,
           0,
           1
         ],
@@ -1986,7 +1986,7 @@
           10.199999809265137,
           0,
           0,
-          1.9935145378112793,
+          1.993424892425537,
           0,
           1
         ],
@@ -2002,19 +2002,19 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_inspection_platform.glb"
   },
-  "runtimeHash": "98bb1ec0ca2514bebcd9d692940c6dca407abc46e13ad141089eb007df0b4b52",
+  "runtimeHash": "273b4de69560824bd4f7cfebb01f6f7120843329ffc61a5599609cd44f72810a",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           10.199999809265137,
-          4.837760219663617,
+          4.837670574277875,
           5.200390539676607
         ],
         "min": [
           -10.199999809265137,
-          -0.8507311440410588,
+          -0.850820789426801,
           -5.200390539676607
         ]
       },

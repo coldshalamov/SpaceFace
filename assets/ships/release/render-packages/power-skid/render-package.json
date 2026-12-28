@@ -99,14 +99,14 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "a4f03d9f7286c419ff8c34a32d86277271e5413fba5755fc866937c39ddcf208",
+  "contentHash": "1a6134f66e7c502cbe605bb41ebc4239fc86f5e418142740aee24df0f796449b",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          2.600132067421007,
-          2.300156680106431,
+          2.6988138984956436,
+          2.376181968332299,
           1.1999087745383634
         ],
         "min": [
@@ -116,16 +116,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2e3b93e6dafc5618f44da16334997951bb008fe2378a23388df65b1925e17ce1",
+      "geometryHash": "6cd9b5b0a93023f6c9920c209989f030e3ecbdb204067ff6ac43e71261594440",
       "id": "sf.render.power-skid.mesh.skid-static-00.primitive.0",
-      "indexCount": 36,
+      "indexCount": 792,
       "indexed": true,
       "materialHash": "0e0c0c8ddaf2a073f95bc56c4f63362a21c9f4250822e57fc9afc8e080c82d83",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.power-skid.static-opaque-lane.1",
       "nodeId": "sf.render.power-skid.mesh.skid-static-00",
       "primitiveIndex": 0,
-      "vertexCount": 24
+      "vertexCount": 520
     },
     {
       "bounds": {
@@ -156,26 +156,26 @@
       "bounds": {
         "max": [
           1.898660326886629,
-          2.8323336976875093,
-          1.1499385105885793
+          2.8962754963940345,
+          1.2542844773754083
         ],
         "min": [
           -3.0987436771392822,
-          0.5675605005880906,
-          -1.150078197608924
+          0.5041221806115381,
+          -1.1958947620364342
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0cf542c453790dffb0f329723d0af5247842188757165f9d90d89901b3e9f100",
+      "geometryHash": "58dd8ed898601bdde5cfaff40074a295fad2568518c0b00ee31290a7a2e6a89e",
       "id": "sf.render.power-skid.mesh.skid-static-00.primitive.2",
-      "indexCount": 1380,
+      "indexCount": 2604,
       "indexed": true,
       "materialHash": "2ebcfae3317f208ff1babf69b0cdd7d314e688350fb7abce93ac363c0519690d",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.power-skid.static-opaque-lane.1",
       "nodeId": "sf.render.power-skid.mesh.skid-static-00",
       "primitiveIndex": 2,
-      "vertexCount": 376
+      "vertexCount": 1712
     },
     {
       "bounds": {
@@ -1088,18 +1088,18 @@
       "sha256": "3b5f2285d177906c40661327737a38d7f674ca12b87c2dc2446d1b4cc3fff4f0"
     },
     "sourceGlb": {
-      "bytes": 388272,
-      "sha256": "ebeceea11bcda77cfdd8306c5c12e70ad73bb32f3dd1623f0b011e47b636b00d",
+      "bytes": 412176,
+      "sha256": "c4a53088fecd7ab9e81844ab2197caffc155a10bb125099091ca2230529613e3",
       "uri": "place_power_skid.glb"
     },
     "sourceManifest": {
       "bytes": 8754,
-      "sha256": "701ccc614634cf1b2b422c3a0e1db0c733c5afd12a9696054c1599f18fe9b76b",
+      "sha256": "138c2a781646a6802b8098ae9ed8ffdfb2a6c2741cffa8b68370bc76f383f5d0",
       "uri": "assets/ships/render-packages/inputs/power-skid.json"
     }
   },
   "render": {
-    "bytes": 46252,
+    "bytes": 69696,
     "resources": [
       {
         "bytes": 161643,
@@ -1114,7 +1114,7 @@
         "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
       }
     ],
-    "sha256": "a6b6adc72a6fb5545a57c231c21799faf749b68b5b7844d6fa61a5e06ade5ab8",
+    "sha256": "2a1b40c38d0731a6b54e8c2ed4a833fe90c60de4cb463d403e8e72cbc7dd18c7",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1555,7 +1555,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_power_skid.glb"
   },
-  "runtimeHash": "a53361b3a8d94bf2e79ff9b2a5d38bf2c7a06ff91b154deff356b562adf3a7d2",
+  "runtimeHash": "2be09e3bdb47deb284d38ce3fbe8cfce4d0279b5102e1ac2e5feb1c1b4db5b83",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

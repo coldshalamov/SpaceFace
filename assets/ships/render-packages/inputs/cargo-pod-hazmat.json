@@ -29,8 +29,8 @@
     "metadataUrl": "assets/ships/release/render-packages/cargo-pod-hazmat/render-package.json",
     "outputDir": "assets/ships/release/render-packages/cargo-pod-hazmat",
     "releaseAssetId": "place_cargo_pod_hazmat",
-    "releaseBytes": 389400,
-    "releaseSha256": "6042dea1e478678512fb19405c90e567e9ddfb2783bd571ad3f097ec61a5a839",
+    "releaseBytes": 412716,
+    "releaseSha256": "299dd4d32f39aefb6b7e3ec2b39850c52bbc7503aae5d1f0151b6368f2e08f92",
     "rootNode": "cargo_pod_hazmat",
     "runtimeAssetId": "place_cargo_pod_hazmat",
     "sharedKtx2Hashes": [
@@ -45,10 +45,10 @@
     "id": "place_cargo_pod_hazmat",
     "kind": "part:places",
     "ktx2Textures": 2,
-    "meshoptBufferViews": 34,
+    "meshoptBufferViews": 53,
     "release": "assets/ships/release/parts/places/place_cargo_pod_hazmat.glb",
-    "releaseBytes": 389400,
-    "releaseSha256": "6042dea1e478678512fb19405c90e567e9ddfb2783bd571ad3f097ec61a5a839",
+    "releaseBytes": 412716,
+    "releaseSha256": "299dd4d32f39aefb6b7e3ec2b39850c52bbc7503aae5d1f0151b6368f2e08f92",
     "source": "assets/incubator/everyday_space_kit/source/cargo_pod_hazmat.glb",
     "sourceBytes": 1304452,
     "sourceSha256": "8e215a4359c4d0752cc6c9bfc25198b0e8c5d78a4515e080838fca3e7bf82754",
@@ -300,8 +300,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 389400,
-    "sha256": "6042dea1e478678512fb19405c90e567e9ddfb2783bd571ad3f097ec61a5a839",
+    "bytes": 412716,
+    "sha256": "299dd4d32f39aefb6b7e3ec2b39850c52bbc7503aae5d1f0151b6368f2e08f92",
     "uri": "assets/ships/release/parts/places/place_cargo_pod_hazmat.glb"
   }
 }

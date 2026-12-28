@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "7782a1bd8c8e501a30d2d4c6f17a9e79ada0ae3d6190713df5fd4ec2e34ee6ff",
+  "contentHash": "7f68d5d1c0294c72e0213836b669e707d720bdce6d11485cb2269ddde68ad0e5",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -70,7 +70,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7f7d05a378bb427f3d2afc41c7a41d49f22fb03cd568ddee364b9e3d1aa9ba00",
+      "geometryHash": "215094cfc42d08685ebebc6cf7228f0f19de485a24ed77e4be3d436fe981c92a",
       "id": "sf.render.observation-blister.mesh.balcony.primitive.0",
       "indexCount": 960,
       "indexed": true,
@@ -95,41 +95,41 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "148ab7bcf5a580ba1c0aa0bcbef2cc7c87d9030ca296bb5d3cd410682e8f0b44",
+      "geometryHash": "edc91c2b95d85c7adf5f8ca604ff83157f0b23cfc4b8c8271630b6f4b4798464",
       "id": "sf.render.observation-blister.mesh.balcony.primitive.1",
-      "indexCount": 180,
+      "indexCount": 348,
       "indexed": true,
       "materialHash": "e5f6916c26bd84b63fdf8e5d0268a6176f5bba20d35f1a851a87581f16daab6e",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.observation-blister.static-opaque-lane.1",
       "nodeId": "sf.render.observation-blister.mesh.balcony",
       "primitiveIndex": 1,
-      "vertexCount": 96
+      "vertexCount": 216
     },
     {
       "bounds": {
         "max": [
-          2.5499423294736503,
-          7.449927604911158,
-          2.5499422102643607
+          2.499864724232701,
+          7.380007929669078,
+          2.4998646050234115
         ],
         "min": [
-          -2.549942091055071,
-          2.3500431843824368,
-          -2.5499422102643607
+          -2.499864485814122,
+          4.400036095154021,
+          -2.4998646050234115
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e85c85d17a01c2054bea4fb55381c231570c90521f6fe8fa9617df3e8416ba90",
+      "geometryHash": "ef65255ce710d6e7acc0d4e255904fa48423c907d7a360ea6ffef9971df5e251",
       "id": "sf.render.observation-blister.mesh.balcony.primitive.2",
-      "indexCount": 1320,
+      "indexCount": 468,
       "indexed": true,
       "materialHash": "76dfa2829c62a55ef4a4f46bd35221d60eb76bd060a1a76db559a2c8272b2b53",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.observation-blister.static-opaque-lane.1",
       "nodeId": "sf.render.observation-blister.mesh.balcony",
       "primitiveIndex": 2,
-      "vertexCount": 920
+      "vertexCount": 288
     },
     {
       "bounds": {
@@ -185,26 +185,26 @@
       "bounds": {
         "max": [
           2.900013135922171,
-          4.400036095154021,
+          7.47024210515041,
           2.9000130167128813
         ],
         "min": [
           -2.9000128975035917,
-          0.7997633579845673,
+          0.779921287983437,
           -2.9000130167128813
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a03b841223329613d671cdcde6473371c5abc2463d63373e109cd2d4b2a4834c",
+      "geometryHash": "63525c0c10135d7a95f9a44385ab0718592b7ca6fa231872957c51e15c28d238",
       "id": "sf.render.observation-blister.mesh.balcony.primitive.5",
-      "indexCount": 408,
+      "indexCount": 1356,
       "indexed": true,
-      "materialHash": "0e0982e9b54111ebabe5561f5b8100d8913e9e0dbb560efbc654398dcbd7eb46",
+      "materialHash": "54332d1d09d1cc51d078073106409bbe57bf88eb69350f5b2d3e8fe0e0e22a86",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.observation-blister.static-opaque-lane.1",
       "nodeId": "sf.render.observation-blister.mesh.balcony",
       "primitiveIndex": 5,
-      "vertexCount": 216
+      "vertexCount": 848
     }
   ],
   "hlods": [],
@@ -212,10 +212,17 @@
   "lods": [],
   "materials": [
     {
-      "hash": "0e0982e9b54111ebabe5561f5b8100d8913e9e0dbb560efbc654398dcbd7eb46",
-      "id": "material:0e0982e9b54111ebabe5561f",
-      "name": "esk_paint_civic_bone",
+      "hash": "1bf5cc68ef723c852f79aebca55e4391f1863f55b35fd8a4207f89c76a42c853",
+      "id": "material:1bf5cc68ef723c852f79aebc",
+      "name": "esk_light_cabin",
       "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "54332d1d09d1cc51d078073106409bbe57bf88eb69350f5b2d3e8fe0e0e22a86",
+      "id": "material:54332d1d09d1cc51d0780731",
+      "name": "esk_paint_civic_bone",
+      "pipelineKey": "opaque:double",
       "textures": [
         {
           "colorSpace": "srgb",
@@ -230,13 +237,6 @@
           "uri": null
         }
       ]
-    },
-    {
-      "hash": "1bf5cc68ef723c852f79aebca55e4391f1863f55b35fd8a4207f89c76a42c853",
-      "id": "material:1bf5cc68ef723c852f79aebc",
-      "name": "esk_light_cabin",
-      "pipelineKey": "opaque:front",
-      "textures": []
     },
     {
       "hash": "76dfa2829c62a55ef4a4f46bd35221d60eb76bd060a1a76db559a2c8272b2b53",
@@ -740,18 +740,18 @@
       "sha256": "5be7375fa1dcf1c39e58c2c6388bb1d01e7dd9ceeaf40bed8d2488ac07d82068"
     },
     "sourceGlb": {
-      "bytes": 431308,
-      "sha256": "94db3d04d5bbb7bf3d20a80d0d103d1f97d2144d9c642253dfa040e6dba2d9b7",
+      "bytes": 437328,
+      "sha256": "4b1569e19ab237b78ab67b95b11d9107976aaec58de708928e93c07fd6b26d9d",
       "uri": "place_observation_blister.glb"
     },
     "sourceManifest": {
       "bytes": 7873,
-      "sha256": "e4c2eb359be63aa94c362e12a11c753ff0a9fe8b9c0f5a6594627cac49286da2",
+      "sha256": "2512922c2763fea2d8f6c4053d9cfe105a40f17c0bf428c7aabb2bd77f5c42d1",
       "uri": "assets/ships/render-packages/inputs/observation-blister.json"
     }
   },
   "render": {
-    "bytes": 45484,
+    "bytes": 49864,
     "resources": [
       {
         "bytes": 161643,
@@ -766,7 +766,7 @@
         "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
       }
     ],
-    "sha256": "75f29b4389129d157fb029f487cd3e270467d4cb0160ffec85f2b30a85e1e6a1",
+    "sha256": "2a431f00c7ea6c19e3d15ff1f2d80ca0b38a9f43c71cd5635b911dcf0e44cae4",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1040,7 +1040,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_observation_blister.glb"
   },
-  "runtimeHash": "6d6acb7206c2de84bbcb08879a9244765a218785974c1b1796e28f9b06aec370",
+  "runtimeHash": "eef9be12208bb087fb5a24c48a62623934fdff71e4be31e526a59cf21effbcf8",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
