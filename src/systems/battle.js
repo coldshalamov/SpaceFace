@@ -5,6 +5,7 @@ import { createLightTable } from '../core/battle/lightTable.js';
 import { createPackFront } from '../core/battle/packFront.js';
 import * as L from '../core/battle/battleLayout.js';
 import { bindLightGrab } from '../core/battle/lightGrab.js';
+import { releaseRowLock } from '../combat/targetSelect.js';
 import { createLightBodies } from './lightBodies.js';
 import { buildLightKinds } from '../data/lightKinds.js';
 import { BROOD_LEECHER_BRAKE_ACCEL, BROOD_PLASMA_TYPE, BROOD_PLAYER_RAM_SPEED,
@@ -131,6 +132,7 @@ export const battle = {
     this._hurt.clear();
     this._hurtAt = 0;
     this._epoch = (this._epoch || 0) + 1;
+    releaseRowLock(this.state);
     this.bodies?.reset();
     this._how?.clear();
     this._table?.reset(this._seed());
@@ -499,6 +501,13 @@ export const battle = {
         add(e, fixed ? 4 : 3, fixed);
       }
     }
+    // The room's loose props (billet, crate, core) have no index lane of their own.
+    for (const e of this.registry?.get?.('survivalArena')?.roomProps?.() || []) {
+      // A billet on the crane hangs over the fight and touches nothing on the floor.
+      if (e.data?.craneHeld || !near(e)) continue;
+      const fixed = !isDynamicPhysicsBodyEntity(e);
+      add(e, fixed ? 4 : 3, fixed);
+    }
     h[L.H_ON] = list.length;
   },
 
@@ -534,6 +543,12 @@ export const battle = {
       z[at + L.Z_CONEC] = a.cone ? Math.cos(a.halfAngleRad) : 0;
     };
     const putField = (field, credit = field.ownerId === state.playerId) => {
+      // A heat recipe (the Kilnback's furnace) has no force: it is a cone that takes hull, rows' as ships'.
+      if (field.thermal?.kind === 'burn') {
+        put({ x: field.center.x, z: field.center.z, r: field.radius, dir: field.dir, halfAngleRad: field.halfAngleRad,
+          cone: !!field.dir && field.halfAngleRad > 0, hurt: field.thermal.damagePerSecond, credit });
+        return;
+      }
       const row = zoneOf(field, state.simTime || 0);
       if (row) put({ ...row, x: field.center.x, z: field.center.z, r: field.radius, dir: field.dir,
         halfAngleRad: field.halfAngleRad, credit });

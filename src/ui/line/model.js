@@ -365,7 +365,10 @@ export const EMPTY_HUD_OBJECT = Object.freeze({});
 
 export function lineAcquisition(state, pointer = state.render?.linePointerAcquisition) {
   if (!pointer) return publishedLineAcquisition(state);
-  if (pointer.selected?.status === 'ready' || pointer.cardDenial) return pointer;
+  // A swarm body has no mesh for the page's own pick to hit: the sim's pick of one, for this same pointer
+  // sample, outranks whatever mesh is near.
+  const row = String(publishedLineAcquisition(state)?.selected?.targetId).startsWith('light:');
+  if ((pointer.selected?.status === 'ready' && !row) || pointer.cardDenial) return pointer;
   // Keep the hover card on the actual mesh. The F circle can mark a
   // reachable neighbour, but only for the same submitted pointer sample.
   const preview = publishedLineAcquisition(state);

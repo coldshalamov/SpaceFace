@@ -27,6 +27,7 @@ import { MASSIVE_ANCHOR_MIN_MASS } from './masslineTargetScoring.js';
 import { targetAssistScale } from './autoTargetMode.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { queryLane, queryTypes } from '../core/entityQuery.js';
+import { bodyOf, isRowId, lightGrabOf } from '../core/battle/lightGrab.js';
 
 /** A Tab pressed within this many sim seconds of the last one walks the same frozen list. */
 export const SELECT_CYCLE_WINDOW_S = 2;
@@ -101,14 +102,32 @@ function entityRows(state, kind) {
     : queryLane(state, 'shipLike', selectableScratch, order);
 }
 
+// Swarm rows offered to a lock: the nearest to the ship and the ones by the pointer. A Tab list of five hundred
+// is no list, and each press would make five hundred records. Chosen, for the owner to judge.
+export const ROW_PICKS_SHIP = 24;
+export const ROW_PICKS_POINTER = 8;
+const ROW_POINTER_WU = 200;
+
+/** The enemy rows a press may lock: the same set the input system stamps as seen. */
+export function selectableRows(state, player, pointer = null) {
+  const rows = lightGrabOf(state);
+  if (!rows || !player?.pos) return [];
+  const found = rows.hostiles(player.pos.x, player.pos.z, SCANNER_CONTACT_RANGE, ROW_PICKS_SHIP);
+  for (const row of rows.hostiles(pointer?.x, pointer?.z, ROW_POINTER_WU, ROW_PICKS_POINTER)) {
+    if (!found.includes(row)) found.push(row);
+  }
+  return found.filter((e) => isSelectableHostile(state, player, e));
+}
+
 /** Legal bodies of one kind, ordered by distance from the ship then id. */
-export function collectSelectable(state, kind) {
+export function collectSelectable(state, kind, pointer = null) {
   const player = playerOf(state);
   const rows = [];
   if (!player || !player.pos) return rows;
   for (const e of entityRows(state, kind)) {
     if (legal(state, kind, player, e)) rows.push({ e, d: bodyDistance(player, e) });
   }
+  if (kind === 'hostile') for (const e of selectableRows(state, player, pointer)) rows.push({ e, d: bodyDistance(player, e) });
   rows.sort(compareRows);
   return rows;
 }
@@ -140,7 +159,7 @@ function matchesLife(e, wanted) {
 }
 
 function pressContacts(state, kind, pointer) {
-  const rows = collectSelectable(state, kind);
+  const rows = collectSelectable(state, kind, pointer);
   if (pointer?.pickId == null || !pointer.pickGeneration) return rows;
   return rows.filter(({ e }) => e.id !== pointer.pickId || matchesLife(e, pointer.pickGeneration));
 }
@@ -296,7 +315,7 @@ export function selectNext(state, kind, pointer, cycle, coneDeg) {
     }
     let best = null;
     for (const candidateKind of ['hostile', 'object']) {
-      for (const row of collectSelectable(state, candidateKind)) {
+      for (const row of collectSelectable(state, candidateKind, pointer)) {
         const d = Math.hypot(row.e.pos.x - pointer.x, row.e.pos.z - pointer.z);
         if (d <= 40 && (!best || d < best.d)) best = { id: row.e.id, kind: candidateKind, d };
       }
@@ -355,7 +374,7 @@ function nearestToAim(rows, player, aim, coneDeg) {
 export function handoffAfterKill(state, deadId, pointerWorld) {
   const player = playerOf(state);
   if (!player || !player.pos) return null;
-  const rows = collectSelectable(state, 'hostile').filter(({ e }) => e.id !== deadId);
+  const rows = collectSelectable(state, 'hostile', pointerWorld).filter(({ e }) => e.id !== deadId);
   if (!rows.length) return null;
   const aim = aimOrShip(pointerWorld, player);
   const best = nearestToAim(rows, player, aim);
@@ -382,7 +401,7 @@ export function selectRopePivot(state, entity, ownerId) {
   if (!state.player || ownerId !== state.playerId || entity?.id == null || entity.id === ownerId
       || entity.alive === false || state.entities.get(entity.id) !== entity) return;
   const player = playerOf(state);
-  const current = state.entities.get(state.player.targetId);
+  const current = bodyOf(state, state.player.targetId);
   if (current && current !== entity && current.alive !== false && !selectionIsRecycled(state, current)
       && kindOfBody(state, player, current) === 'hostile') return;
   writeSelection(state, memoFor(state), entity.id, kindOfBody(state, player, entity), null);
@@ -424,7 +443,7 @@ function syncAimLeadIdentity(state, id, entity, kind) {
 
 function writeSelection(state, memo, id, kind, cycle) {
   const p = state.player;
-  const e = id == null ? null : state.entities.get(id);
+  const e = id == null ? null : bodyOf(state, id);
   const nextGen = e ? generationOf(e) : 0;
   if (state.ui && state.ui.componentSelection) {
     const comp = state.ui.componentSelection;
@@ -545,7 +564,7 @@ function applyEdge(state, memo, edge, onHostileLock, onNoneInReach) {
 
 function bodyGone(state, memo) {
   if (memo.id == null) return false;
-  const e = state.entities.get(memo.id);
+  const e = bodyOf(state, memo.id);
   if (!e || e.alive === false) return true;
   const gen = occupantGenerationOf(e);
   return memo.gen !== 0 && gen != null && finite(gen) !== memo.gen;
@@ -575,7 +594,7 @@ export function tickSelection(state, onHostileLock, onNoneInReach) {
 
   const id = state.player.targetId == null ? null : state.player.targetId;
   if (id != null) {
-    const e = state.entities.get(id);
+    const e = bodyOf(state, id);
     const liveGen = e ? generationOf(e) : 0;
     const memoMismatch = !!(e && memo.id === id && memo.gen !== 0 && liveGen !== 0 && liveGen !== memo.gen);
     const recycled = !!(e && (memoMismatch || selectionIsRecycled(state, e)));
@@ -652,10 +671,51 @@ export function nearestSelectableHostile(state, player = playerOf(state)) {
       distance = d;
     }
   }
+  // Ships are few and walked; the swarm is asked once, through its grid.
+  const row = lightGrabOf(state)?.nearestHostile(player.pos.x, player.pos.z, SCANNER_CONTACT_RANGE);
+  if (row && isSelectableHostile(state, player, row) && (!best || bodyDistance(player, row) < distance)) return row;
   return best;
 }
 
 function advanceHostile(state, memo, player) {
   const e = nearestSelectableHostile(state, player);
   if (e) writeSelection(state, memo, e.id, 'hostile', null);
+}
+
+/**
+ * A swarm row was grabbed (row -> full body) or settled back (body -> row): the lock, the missile lock and the
+ * missiles in flight go with it. One enemy, two shapes.
+ */
+export function moveLock(state, fromId, to) {
+  const player = state?.player;
+  if (!player || fromId == null || !to) return;
+  const gen = occupantGenerationOf(to);
+  const me = state.entities?.get?.(state.playerId);
+  const combat = me?.data?.combat;
+  if (combat && combat.lockTarget === fromId) {
+    combat.lockTarget = to.id;
+    combat.lockTargetGeneration = gen;
+  }
+  for (const p of state.entityIndex?.projectiles || state.entityList || []) {
+    const d = p.data;
+    if (p.type !== 'projectile' || d?.targetId !== fromId) continue;
+    d.targetId = to.id;
+    d.targetGeneration = gen;
+  }
+  if (player.targetId !== fromId) return;
+  const memo = memoFor(state);
+  player.targetId = to.id;
+  const cycle = player.selectCycle;
+  if (cycle?.ids) cycle.ids = cycle.ids.map((id) => (id === fromId ? to.id : id));
+  bindSelection(state);
+  syncAimLeadIdentity(state, to.id, to, player.targetKind);
+  if (memo.id === fromId) {
+    memo.id = to.id;
+    memo.gen = generationOf(to);
+  }
+}
+
+/** The table is being emptied: a row id would name some later body, so a lock on one ends here. */
+export function releaseRowLock(state) {
+  if (isRowId(state?.player?.targetId)) writeSelection(state, memoFor(state), null, null, null);
 }

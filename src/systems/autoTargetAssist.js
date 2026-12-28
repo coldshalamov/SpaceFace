@@ -14,6 +14,7 @@ import { publishAimLead, resetAimLead } from '../combat/aimPoint.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { recordFirstHourVerb } from './survivalRecords.js';
 import { inPureFlightForLock } from './input.js';
+import { bodyOf } from '../core/battle/lightGrab.js';
 
 export const autoTargetAssist = {
   name: 'autoTargetAssist',
@@ -101,7 +102,7 @@ export const autoTargetAssist = {
     tickAutoTarget(live, dt, this.bus, this._runtime);
     const autoAim = live?.input?.autoAim;
     if (autoAim && autoAim.targetId != null) {
-      const target = live.entities?.get?.(autoAim.targetId) || null;
+      const target = bodyOf(live, autoAim.targetId) || null;
       const gen = target ? (occupantGenerationOf(target) ?? null) : null;
       Object.defineProperty(autoAim, 'targetGeneration', {
         value: gen, writable: true, configurable: true, enumerable: false,

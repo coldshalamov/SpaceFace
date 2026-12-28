@@ -80,7 +80,7 @@ export function lineTarget(state, id) {
   // The sim list also holds spent Swarm wrecks. Distant traffic and dormant
   // rocks live in the same world tables the submitted picture resolves.
   return state.entities?.get?.(id) || resolveWorldPresentationEntity(state, id)
-    || lightGrabOf(state)?.record(id) || null;
+    || lightGrabOf(state)?.record(id) || state.render?.rowBody?.(id) || null;
 }
 
 export const LINE_EDGE_PX = 48;

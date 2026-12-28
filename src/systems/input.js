@@ -88,7 +88,7 @@ import {
   POWER_VERBS, bombUsesCharge, powerVerbFor, powerUsesReleasePreview, savedCodesForPower, setHeldPower,
 } from './powerVerbs.js';
 import { applyAimAssist, coneAimAssistTarget } from '../combat/aimAssist.js';
-import { isSelectableHostile } from '../combat/targetSelect.js';
+import { isSelectableHostile, selectableRows } from '../combat/targetSelect.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { queryLane } from '../core/entityQuery.js';
 import { finiteOr } from '../core/math.js';
@@ -1194,14 +1194,14 @@ function stampSeenHostiles(host, state, edges) {
   for (let i = 0; i < edges.length; i++) {
     const edge = edges[i];
     if (!edge || edge.kind !== 'tab' || edge.coneDeg != null || edge.seen !== undefined) continue;
-    if (seen === undefined) seen = seenHostileIds(host, state, edge.selectFrame);
+    if (seen === undefined) seen = seenHostileIds(host, state, edge.selectFrame, edge);
     if (!seen) return;
     edge.seen = seen.ids;
     edge.seenGenerations = seen.gens;
   }
 }
 
-function seenHostileIds(host, state, frame = frameInsetNdcRect()) {
+function seenHostileIds(host, state, frame = frameInsetNdcRect(), pointer = null) {
   const project = host.helpers && host.helpers.worldToScreen;
   const player = state && state.entities && typeof state.entities.get === 'function'
     ? state.entities.get(state.playerId) : null;
@@ -1214,7 +1214,8 @@ function seenHostileIds(host, state, frame = frameInsetNdcRect()) {
   const fringe = [];
   const fringeGens = [];
   const seenRows = queryLane(state, 'shipLike', host._seenShipScratch || (host._seenShipScratch = []), 'map');
-  for (const e of seenRows) {
+  const swarm = selectableRows(state, player, pointer);
+  for (const e of swarm.length ? [...seenRows, ...swarm] : seenRows) {
     if (state.entities?.get?.(e?.id) && state.entities.get(e.id) !== e) continue;
     if (!isSelectableHostile(state, player, e)) continue;
     at.x = e.pos.x; at.y = 0; at.z = e.pos.z;

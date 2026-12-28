@@ -100,7 +100,8 @@ export function resolveWorldPresentationEntity(state, id) {
   if (dressing && dressing.alive !== false) return dressing;
   const far = getFarActor(state, id);
   if (far && far.alive !== false) return far;
-  return live && live.alive !== false ? live : null;
+  // A swarm row has no entity; the page reads it from the drawn picture.
+  return (live && live.alive !== false ? live : null) || state.render?.rowBody?.(id) || null;
 }
 
 /** Same prefetch horizon `isEntityRenderRelevant` uses for ledger rows. */

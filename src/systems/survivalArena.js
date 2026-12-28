@@ -2085,6 +2085,11 @@ export const survivalArena = {
     this._installFields(deferred);
   },
 
+  /** The room's prop bodies; rows run into them as into any solid. */
+  roomProps() {
+    return [...(this._roomSolids?.values() || [])].filter((e) => e?.type === 'prop');
+  },
+
   /** The light enemies' door, only while there are any. */
   _rows() {
     const pack = this.ctx?.helpers?.pack;

@@ -3,6 +3,7 @@
 // Numbers are stable: add at the end. 0 is "no skin given" and draws the first hull.
 import { BROOD_FAMILIES } from './broodKinds.js';
 import { SWARM_BROOD_STRAINS } from './swarmBroodLate.js';
+import { ENEMY_BY_ID } from './enemies.js';
 
 export const LIGHT_SKIN_NAMES = Object.freeze([
   null, 'wasp', 'choir', 'dart', 'reaver', 'corsair', 'jackal', 'lancer', 'ghost', 'tug', 'mine', 'piece0', 'piece1', 'piece2',
@@ -28,3 +29,17 @@ export const LIGHT_SKIN_BY_ENEMY = Object.freeze({
   quiet_ghost: LIGHT_SKIN.ghost,
   load_tug: LIGHT_SKIN.tug,
 });
+
+/** What a pilot is told a body wearing this skin is. `brood` bodies are no ships: the Rope never takes them. */
+export function lightSkinFacts(skin) {
+  const name = LIGHT_SKIN_NAMES[skin] || '';
+  if (name.startsWith('brood:')) {
+    const [, familyId, strainId] = name.split(':');
+    const strain = strainId ? SWARM_BROOD_STRAINS.find((s) => s.familyId === familyId && s.id === strainId) : null;
+    const family = BROOD_FAMILIES.find((f) => f.id === familyId);
+    return { brood: true, enemyId: null, name: strain?.name || family?.name || 'Tendril', factionId: null, mass: family?.mass || 1 };
+  }
+  const enemyId = Object.keys(LIGHT_SKIN_BY_ENEMY).find((id) => LIGHT_SKIN_BY_ENEMY[id] === skin) || null;
+  const def = enemyId ? ENEMY_BY_ID.get(enemyId) : null;
+  return { brood: false, enemyId, name: def?.name || 'Swarm ship', factionId: def?.factionId || null, mass: def?.mass || 12 };
+}

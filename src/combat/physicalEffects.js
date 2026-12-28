@@ -116,8 +116,11 @@ function gatherPhysicalCandidates(state, center, radius, options) {
     for (let i = 0; i < records.length; i++) admitCandidate(records[i], cx, cz, radius, options, seen, out);
     // Light enemies only for a caller that says how many it may lift (telekinesis).
     if (options.lightRows > 0) {
-      lightGrabOf(state)?.near(center, radius, out, { limit: options.lightRows,
-        accept: (row) => !options.contains || options.contains(row) });
+      const ask = { limit: options.lightRows, accept: (row) => !options.contains || options.contains(row) };
+      // The page has no table: its preview reads the drawn rows by the same rule.
+      const rows = lightGrabOf(state);
+      if (rows) rows.near(center, radius, out, ask);
+      else state.render?.rowsNear?.(center, radius, out, ask);
     }
     if (options.sort !== false) out.sort((a, b) => ordered(a, b, center));
   } catch (err) {

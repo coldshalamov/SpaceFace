@@ -11,6 +11,8 @@ import { playerOwnsBody } from '../combat/playerOwnsBody.js';
 import { isRecovering, isTumbling } from '../combat/tumbleStatus.js';
 import { ensureCombatant } from '../combat/runtime.js';
 import { noteActivityEntityDied } from '../world/activityJournal.js';
+import { lightSkinFacts } from '../data/lightSkins.js';
+import { moveLock } from '../combat/targetSelect.js';
 
 /** Calm this long before the swap back, so a line cut and thrown in the same breath is never caught between. Chosen. */
 export const SETTLE_TICKS = 30;
@@ -126,6 +128,89 @@ export function createLightBodies(battle) {
       data: { kind: 'wreck', label: 'Wreckage', name: 'Wreckage', loot: [], salvagePool: {} } };
   }
 
+  // Aiming is not grabbing: any live enemy row, the Brood too, and no wreck pieces. Every row is after the
+  // pilot (ai.huntPlayer is what makes a lock call it hostile). One record per life,
+  // refreshed on every ask, so whoever holds it for a step reads where the row is now.
+  const aims = new Map();
+
+  function aimRecord(i) {
+    const t = table();
+    const { body, mark } = t.world;
+    const gen = mark.GEN[i];
+    let row = aims.get(i);
+    if (!row || row.occupantGeneration !== gen) {
+      const facts = lightSkinFacts(kindValue(i, L.K_SKIN));
+      row = { id: `light:${i}:${gen}`, lightRow: true, type: 'ship', occupantGeneration: gen, factionId: facts.factionId,
+        pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, data: { name: facts.name, ai: { huntPlayer: true } }, flags: {} };
+      aims.set(i, row);
+    }
+    row.alive = !t.dead(i);
+    row.team = mark.TEAM[i];
+    row.pos.x = t.x(i);
+    row.pos.z = t.z(i);
+    row.vel.x = body.VX[i];
+    row.vel.z = body.VZ[i];
+    row.rot = Math.atan2(body.HZ[i], body.HX[i]);
+    row.radius = body.RAD[i];
+    row.mass = kindValue(i, L.K_MASS);
+    row.hull = body.HULL[i];
+    row.hullMax = body.HULLMAX[i];
+    return row;
+  }
+
+  const enemyRow = (i) => table().world.mark.CLASS[i] === L.ENEMY && !table().dead(i);
+
+  function aim(id) {
+    const match = typeof id === 'string' ? ID.exec(id) : null;
+    const t = table();
+    if (!match || !t) return null;
+    const i = Number(match[1]);
+    return t.live(i, Number(match[2])) && enemyRow(i) ? aimRecord(i) : null;
+  }
+
+  /** Enemy rows within `radius` of a point, nearest first, at most `limit` (a lock list, never the whole swarm). */
+  function hostiles(x, z, radius, limit) {
+    const t = table();
+    if (!t || !t.rows() || !(radius > 0) || !(limit > 0) || !Number.isFinite(x) || !Number.isFinite(z)) return [];
+    // Keep the `limit` nearest as they pass: no record and no sort for the hundreds that lose.
+    const slots = [], far = [], reach = radius * radius;
+    for (const i of t.disc(x, z, radius)) {
+      const d = (t.x(i) - x) ** 2 + (t.z(i) - z) ** 2;
+      let at = slots.length;
+      if (d > reach || (at >= limit && d >= far[at - 1]) || !enemyRow(i)) continue;
+      while (at > 0 && far[at - 1] > d) at--;
+      slots.splice(at, 0, i);
+      far.splice(at, 0, d);
+      if (slots.length > limit) { slots.pop(); far.pop(); }
+    }
+    return slots.map(aimRecord);
+  }
+
+  function nearestHostile(x, z, radius) {
+    const t = table();
+    if (!t || !t.rows() || !Number.isFinite(x) || !Number.isFinite(z)) return null;
+    const i = t.nearest(x, z, radius);
+    return i < 0 ? null : aimRecord(i);
+  }
+
+  /** The row closest to the line of a stick: smallest bearing error inside `cone`, then the nearer. */
+  function inCone(x, z, angle, cone, range) {
+    const t = table();
+    if (!t || !t.rows()) return null;
+    let best = -1, bestErr = cone, bestD = Infinity;
+    for (const i of t.disc(x, z, range)) {
+      if (!enemyRow(i)) continue;
+      const dx = t.x(i) - x, dz = t.z(i) - z;
+      const d = Math.hypot(dx, dz);
+      if (d > range) continue;
+      const off = Math.atan2(dz, dx) - angle;
+      const err = Math.abs(Math.atan2(Math.sin(off), Math.cos(off)));
+      if (err > bestErr || (err === bestErr && d >= bestD)) continue;
+      best = i; bestErr = err; bestD = d;
+    }
+    return best < 0 ? null : aimRecord(best);
+  }
+
   /** The body for a row, made now. A second taker in the same step gets the same one. null = leave the row be. */
   function take(id) {
     for (const entry of held.values()) if (id === `light:${entry.slot}:${entry.gen}`) return entry.body;
@@ -162,6 +247,7 @@ export function createLightBodies(battle) {
     held.set(made.id, { body: made, slot, gen, cls, calm: 0 });
     records.delete(id);
     carryFire(made, slot);
+    moveLock(state(), id, made);
     return made;
   }
 
@@ -181,7 +267,6 @@ export function createLightBodies(battle) {
   /** Lines, grips and throws still on it, or still flying faster than its kind can. */
   function busy(entry) {
     const s = state(), e = entry.body, now = s.simTime || 0;
-    if (s.player?.targetId === e.id) return true;
     const lines = s.combat?.attachments?.byId;
     for (const key in lines) {
       const line = lines[key];
@@ -217,6 +302,9 @@ export function createLightBodies(battle) {
       body.BURN[i] = fire ? Math.max(0, fire.expiresTick - state().tick) / 60 : 0;
       if (body.BURN[i] > 0 && !(body.HEAT[i] > 0)) body.HEAT[i] = table().F[L.F_FIREHEAT];
     }
+    // The lock and the missiles on the body follow it back into the row.
+    const row = entry.cls === L.ENEMY ? aim(`light:${i}:${entry.gen}`) : null;
+    if (row) moveLock(state(), e.id, row);
     remove(e, 'light_row');
   }
 
@@ -250,6 +338,10 @@ export function createLightBodies(battle) {
     under,
     record,
     take,
+    aim,
+    hostiles,
+    nearestHostile,
+    inCone,
 
     /** A take that came to nothing: back into the row at once. */
     giveBack(id) {
@@ -307,6 +399,7 @@ export function createLightBodies(battle) {
       for (const entry of held.values()) remove(entry.body, 'light_reset');
       held.clear();
       records.clear();
+      aims.clear();
     },
   };
 }

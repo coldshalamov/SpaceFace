@@ -5,6 +5,7 @@
 // Vectors are world axes from the pilot, so a shift of the frame or table origin changes nothing here.
 
 import { RENDER_LIGHT_STRIDE } from '../core/renderTable.js';
+import { lightSkinFacts } from '../data/lightSkins.js';
 
 export const CROWD_SECTORS = 24;
 export const CROWD_DANGER_MOST = 4;
@@ -25,7 +26,7 @@ const BIN_WU = 80, BINS = 16; // distance bins of the robust reach, per screen s
 const REACH_SHARE = 0.85;     // the camera frames this share of a side's bodies, not its last straggler
 
 // layout.blood: state = class + 8 * phase + 64 * pattern + flags
-const CLASS_ENEMY = 1, CLASS_MINE = 3;
+const CLASS_ENEMY = 1, CLASS_PIECE = 2, CLASS_MINE = 3;
 const PHASE_WINDUP = 1, PHASE_STRIKE = 2;
 const P_RAM = 1, P_GUN = 2, P_LATCH = 4, P_SNIPE = 5;
 
@@ -192,4 +193,100 @@ export function readLightCrowd(out, slot, pilot) {
     out.reach[side] = (bin + (here ? Math.min(1, want / here) : 0)) * BIN_WU;
   }
   return out;
+}
+
+// ---- one row, for the lock mark, the target card, the Rope's circle and the telekinesis bracket -------------
+// The page has no battle table: these read the picture the frame is drawn from, at the pose it is drawn at.
+
+const ID = /^light:(\d+):(\d+)$/;
+
+/** Rows lie in slot order, so a slot is found by halving. */
+function rowOffset(rows, count, slot) {
+  let low = 0, high = count - 1;
+  while (low <= high) {
+    const mid = (low + high) >> 1;
+    const at = mid * RENDER_LIGHT_STRIDE;
+    if (rows[at] === slot) return at;
+    if (rows[at] < slot) low = mid + 1; else high = mid - 1;
+  }
+  return -1;
+}
+
+/**
+ * Plain records of drawn rows, one per life and refreshed in place. `pair` returns the display pair the ships
+ * are posed from ({ slotA, slotB, alpha, spanS }).
+ */
+export function createLightRowView(pair) {
+  const records = new Map(); // slot -> record
+
+  function record(now, at) {
+    const { slotA, slotB } = now;
+    const rows = slotB.light;
+    const slot = rows[at], gen = rows[at + 1];
+    const state = rows[at + 7] | 0;
+    const cls = state & 7;
+    if (cls !== CLASS_ENEMY && cls !== CLASS_PIECE) return null;
+    let row = records.get(slot);
+    if (!row || row.occupantGeneration !== gen || row.skin !== rows[at + 6] || row.cls !== cls) {
+      const facts = cls === CLASS_ENEMY ? lightSkinFacts(rows[at + 6]) : null;
+      row = { id: `light:${slot}:${gen}`, lightRow: true, type: cls === CLASS_ENEMY ? 'ship' : 'wreck', cls,
+        skin: rows[at + 6], brood: !!facts?.brood, occupantGeneration: gen, alive: true, collides: true,
+        team: cls === CLASS_ENEMY ? 1 : 0, factionId: facts?.factionId || null, mass: facts?.mass || 6,
+        data: { name: facts?.name || 'Wreckage', ai: cls === CLASS_ENEMY ? { huntPlayer: true } : undefined },
+        flags: {}, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 } };
+      records.set(slot, row);
+    }
+    let x = rows[at + 2] + slotB.lightOriginX, z = rows[at + 3] + slotB.lightOriginZ;
+    const before = slotA && slotA !== slotB && slotA.light ? rowOffset(slotA.light, slotA.lightCount | 0, slot) : -1;
+    if (before >= 0 && slotA.light[before + 1] === gen) {
+      const ax = slotA.light[before + 2] + slotA.lightOriginX, az = slotA.light[before + 3] + slotA.lightOriginZ;
+      const alpha = now.alpha ?? 1;
+      if (now.spanS > 0) { row.vel.x = (x - ax) / now.spanS; row.vel.z = (z - az) / now.spanS; }
+      x = ax + (x - ax) * alpha;
+      z = az + (z - az) * alpha;
+    }
+    row.pos.x = x;
+    row.pos.z = z;
+    row.rot = Math.atan2(rows[at + 5], rows[at + 4]);
+    row.radius = rows[at + 15];
+    // The picture carries the share of hull left, not the numbers.
+    row.hull = rows[at + 8] * 100;
+    row.hullMax = 100;
+    return row;
+  }
+
+  return {
+    body(id) {
+      const match = ID.exec(id);
+      const now = match ? pair() : null;
+      const slot = now?.slotB;
+      if (!slot?.light) return null;
+      const at = rowOffset(slot.light, slot.lightCount | 0, Number(match[1]));
+      return at >= 0 && slot.light[at + 1] === Number(match[2]) ? record(now, at) : null;
+    },
+    /** What a box of the pilot's telekinesis would take: the sim's own rule, ships and loose pieces, never Brood. */
+    near(center, radius, out, { limit = Infinity, accept = null } = {}) {
+      const now = pair();
+      const slot = now?.slotB;
+      if (!slot?.light || !(radius > 0)) return out;
+      const rows = slot.light, ox = slot.lightOriginX - center.x, oz = slot.lightOriginZ - center.z;
+      const found = [];
+      for (let at = 0, end = (slot.lightCount | 0) * RENDER_LIGHT_STRIDE; at < end; at += RENDER_LIGHT_STRIDE) {
+        const dx = rows[at + 2] + ox, dz = rows[at + 3] + oz;
+        const d = dx * dx + dz * dz;
+        const reach = radius + rows[at + 15];
+        if (d <= reach * reach) found.push({ at, d });
+      }
+      found.sort((a, b) => a.d - b.d || a.at - b.at);
+      let taken = 0;
+      for (const hit of found) {
+        if (taken >= limit) break;
+        const row = record(now, hit.at);
+        if (!row || row.brood || (accept && !accept(row))) continue;
+        if (!out.includes(row)) out.push(row);
+        taken++;
+      }
+      return out;
+    },
+  };
 }

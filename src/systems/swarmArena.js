@@ -113,6 +113,7 @@ import { compileSwarmOptic } from '../data/swarmOpticArenas.js';
 import { CRYO_ARENA_ID } from './cryoDriftArena.js';
 import {
   LAGRANGE_ARENA_ID, isLagrangeShoved, lagrangeStarAimed, lagrangeStarThroat, markLagrangeRide, markLagrangeSlingshot, startLagrangeRide, stepLagrangeRide, stepLagrangeSlingshot,
+  LAGRANGE_SLINGSHOT_OUTER_RADIUS,
 } from './lagrangeCrucible.js';
 import { stampPlayerThrow } from './collisionConsequences.js';
 import { inheritFractureCredit } from './hullFracture.js';
@@ -147,6 +148,9 @@ const ARENA_SOLID_TYPES = Object.freeze(['asteroid', 'station', 'wreck']);
 const ARENA_HULL_TYPES = Object.freeze(['ship', 'drone']);
 const ARENA_OPTIC_TYPES = Object.freeze(['asteroid', 'wreck', 'station', 'ship', 'drone']);
 const _rideVel = { x: 0, z: 0 };
+// A row is watched this far outside the band, so its way out is seen. Chosen, with how long the kick holds.
+const ROW_SLING_MARGIN_WU = 200;
+const ROW_SLING_FLING_S = 0.6;
 const ARENA_LAGRANGE_TYPES = Object.freeze(['ship', 'drone', 'asteroid', 'wreck', 'debris', 'payload', 'prop']);
 const _arenaTypeScratch = [];
 const _arenaMapScratch = [];
@@ -1142,9 +1146,32 @@ export const swarmArena = {
     this._supplyFight(run, run.wave);
   },
 
+  /** Rows passing the star are slung as any body is. Only the pass: a thrown one goes round as a full body. */
+  _slingRows(state, level) {
+    const pack = this.helpers?.pack;
+    if (!pack) return;
+    const center = { x: level.at.x + LAGRANGE_CORE.x, z: level.at.z + LAGRANGE_CORE.z };
+    const proxies = this._rowProxies ||= new Map();
+    pack.visit(center, LAGRANGE_SLINGSHOT_OUTER_RADIUS + ROW_SLING_MARGIN_WU, (t, i) => {
+      // Half the rows a step: the pass is measured by the angle gone round, which loses nothing by it.
+      if ((i + state.tick) & 1) return;
+      const gen = t.world.mark.GEN[i];
+      let body = proxies.get(i);
+      if (!body || body.gen !== gen) proxies.set(i, body = { gen, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 } });
+      body.pos.x = t.x(i);
+      body.pos.z = t.z(i);
+      body.vel.x = t.world.body.VX[i];
+      body.vel.z = t.world.body.VZ[i];
+      const dv = stepLagrangeSlingshot(this._slingshotPasses, body, level.at, 1400);
+      // Flung for a moment, or its own top speed would take the kick straight back.
+      if (dv) t.push(i, dv.x, dv.z, ROW_SLING_FLING_S, false);
+    });
+  },
+
   _lagrangeSlingshotTick(state) {
     const level = activeSwarmSpaceLevel(state);
     if (!level || !state.entities) return;
+    this._slingRows(state, level);
     const now = state.simTime || 0, rope = state.player?.tether;
     const heldId = rope?.active ? rope.targetId : null;
     for (const body of queryTypes(state, ARENA_LAGRANGE_TYPES, _arenaMapScratch, 'map')) {

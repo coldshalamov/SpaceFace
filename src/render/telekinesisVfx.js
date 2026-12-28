@@ -33,7 +33,7 @@ import * as timeEffects from '../core/timeEffects.js';
 import { PACE_CROWD } from '../data/paceCrowd.js';
 import { createVerbMarks } from './verbMarks.js';
 import { createPointerRay } from '../core/pointerRay.js';
-import { queryPhysicalBodies } from '../combat/physicalEffects.js';
+import { queryPhysicalBodies, PROMOTIONS_PER_TICK } from '../combat/physicalEffects.js';
 import { frameInsetNdcRect, getFrameInsets } from '../core/frameInsets.js';
 import {
   SLOW_TIME_BODY_LIMIT, SLOW_TIME_BOX_FLOATS, SLOW_TIME_BOX_LIMIT, SLOW_TIME_GREY,
@@ -379,7 +379,8 @@ export function createTelekinesisVfx({
     const reserved = masking ? resetMaskBodies(state) : 0;
     for (let b = 0; b < boxes.length && (masking || bodies.n < MAX_BODIES); b++) {
       telekinesisBoxQuery(boxes[b], queryCenter);
-      queryPhysicalBodies(state, queryCenter.center, queryCenter.radius, null, queryOut, { readOnly: true });
+      queryPhysicalBodies(state, queryCenter.center, queryCenter.radius, null, queryOut,
+        { readOnly: true, lightRows: PROMOTIONS_PER_TICK });
       for (let k = 0; k < queryOut.length && (masking || bodies.n < MAX_BODIES); k++) {
         const body = queryOut[k];
         if (!body || !body.pos || !telekinesisEligible(body, frame.playerId) || !telekinesisCatches(boxes, body)) continue;
@@ -407,7 +408,7 @@ export function createTelekinesisVfx({
   function refreshPoses(entities) {
     if (!entities) return;
     for (let i = 0; i < bodies.n; i++) {
-      const live = entities.get(bodies.ids[i]);
+      const live = entities.get(bodies.ids[i]) || stateRef?.render?.rowBody?.(bodies.ids[i]);
       if (!live?.pos || (live.occupantGeneration ?? live) !== bodies.life[i]
           || !telekinesisEligible(live, frame.playerId) || !telekinesisCatches(boxes, live)) {
         bodies.ids[i] = null;

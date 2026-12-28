@@ -1,7 +1,7 @@
 // The renderer's side of the light swarm: make it, warm it behind the loading screen, feed it each frame.
 // `warn` is the renderer's own once-per-key warning.
 import { createLightSwarm } from './lightSwarm.js';
-import { createLightCrowd, readLightCrowd } from './lightCrowd.js';
+import { createLightCrowd, createLightRowView, readLightCrowd } from './lightCrowd.js';
 import { ensureLightHullBytes, lightHullBytes } from './lightHulls.js';
 import { lightPieceMesh } from './lightPieceMesh.js';
 import { bigSwarmOn } from '../core/bigSwarmFlag.js';
@@ -54,6 +54,11 @@ export function readFrameCrowd(owner) {
   const slot = owner._snapshotFence?.pair?.slotB;
   if (!render.lightCrowd && !slot?.lightCount) return;
   render.lightCrowd ||= createLightCrowd();
+  if (!render.rowBody) {
+    const view = createLightRowView(() => owner._snapshotFence?.pair);
+    render.rowBody = view.body;
+    render.rowsNear = view.near;
+  }
   readLightCrowd(render.lightCrowd, slot, state.entities?.get?.(state.playerId));
 }
 // The light swarm is drawn from the very pair and alpha the ships are posed with, or it would slide against

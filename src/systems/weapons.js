@@ -1,4 +1,5 @@
 import { solveLeadAngle } from '../combat/leadAngle.js';
+import { bodyOf, lightGrabOf, rowBody } from '../core/battle/lightGrab.js';
 import { flightSocket, isAirborne, launchPitch, solveMountLead } from '../combat/aimAssist.js';
 import { lockedBody } from '../combat/aimPoint.js';
 import { tetheredGunTarget } from '../combat/autoTargetMode.js';
@@ -310,7 +311,7 @@ function targetGenerationMatches(payload, target) {
 function validAutoAimTarget(state, helpers, player) {
   const autoAim = state.input && state.input.autoAim;
   if (!autoAim || autoAim.targetId == null) return null;
-  const autoTarget = helpers.getEntity(autoAim.targetId);
+  const autoTarget = helpers.getEntity(autoAim.targetId) || rowBody(state, autoAim.targetId);
   if (!autoTarget || autoTarget.alive === false || !autoTarget.pos) {
     state.input.autoAim = null;
     return null;
@@ -1273,7 +1274,7 @@ export const weapons = {
       const lureDecoy = missileDecoyAim(d);
       let tgt = (decoy || lureDecoy)
         ? null
-        : (d.targetId != null ? this.helpers.getEntity(d.targetId) : null);
+        : (d.targetId != null ? this.helpers.getEntity(d.targetId) || rowBody(state, d.targetId) : null);
       // A recycled entity id is not yesterday's target. The round stays a physical body.
       if (tgt && !guidanceAcceptsTarget(d, tgt)) tgt = null;
       // A cloaked target dark to THIS seeker bleeds its tracking
@@ -2230,6 +2231,7 @@ export const weapons = {
       for (const c of candidates) c.seekKey = String(c.id);
       candidates.sort(seekerOrder);
       for (const c of candidates) seen.add(c.id);
+      if (e.id === state.playerId) for (const r of lightGrabOf(state)?.hostiles(e.pos.x, e.pos.z, range, roots.length) || []) seen.add(r.id);
       if (seen.size) seekTargets = Array.from(seen);
     }
     // Echo (SEED-SW-10): while the run owns the record, a fitted player gun duplicates
@@ -2336,7 +2338,7 @@ export const weapons = {
     // Bullets compensate lateral shooter velocity so the aimed line remains the collision line.
     // Missiles keep full inertial launch; their guidance owns the post-launch correction.
     const seekTarget = isMissile && opts?.seekTargetId != null
-      ? state?.entities?.get?.(opts.seekTargetId) : null;
+      ? bodyOf(state, opts.seekTargetId) : null;
     const pitch = launchPitch(e, muzzle, seekTarget || tgt, playerShot && freeAimPoint(state.input), launchSpeed, isMissile);
     let vel;
     if (isMissile) {
@@ -3200,7 +3202,7 @@ export const weapons = {
       return lockedBody(this.state);
     }
     if (id == null) return null;
-    const t = this.helpers.getEntity(id);
+    const t = this.helpers.getEntity(id) || rowBody(this.state, id);
     return t && t.alive ? t : null;
   },
 

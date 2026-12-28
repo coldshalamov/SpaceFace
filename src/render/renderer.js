@@ -6828,7 +6828,7 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   owner._snapshotFence = null;
   owner._lightSwarm?.dispose();
   owner._lightSwarm = null;
-  if (owner.state?.render) owner.state.render.lightSwarm = owner.state.render.lightCrowd = null;
+  if (owner.state?.render) owner.state.render.lightSwarm = owner.state.render.lightCrowd = owner.state.render.rowBody = owner.state.render.rowsNear = null;
   owner._entityFrame = null;
   owner._entityFrameRebuildPending = false;
   owner._dynamicBuffers = null;

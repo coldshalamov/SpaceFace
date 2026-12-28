@@ -57,6 +57,8 @@ const EMITTER_TYPE = 'fieldEmitter';
 const EMITTER_MATERIAL = 'projectile'; // ghost collider: projectile sweeps can hit it; ships do not broadphase against it
 const SPAWN_AIM_PAD = 6;
 const RECALL_AIM_RADIUS = 14;
+/** Speed a row is eased off a wall with, wu/s a step. Chosen. */
+const ROW_WALL_PUSH = 30;
 const BODY_REACH_PAD = 6;
 
 function nowOf(state) { return Number.isFinite(state.simTime) ? state.simTime : (state.tick | 0) / 60; }
@@ -429,9 +431,36 @@ export const shieldPylons = {
     for (const pair of pairs) if (pair.state === S.ACTIVE || pair.state === S.STRAINED) blocking++;
     if (blocking !== m.blocking) { m.blocking = blocking; m.version++; }
     // 4. Hull and debris interception for every pair that can block this tick.
-    if (m.blocking > 0) this._interceptBodies(state, m, dt, now);
+    if (m.blocking > 0) {
+      this._interceptBodies(state, m, dt, now);
+      this._turnRows(m);
+    }
     // 5. Presenter-only collapse records age out.
     for (let i = m.collapsing.length - 1; i >= 0; i--) if (now >= m.collapsing[i].until) m.collapsing.splice(i, 1);
+  },
+
+  /** Swarm rows cannot cross a standing wall: one touching it loses its speed toward it and is eased off.
+   *  They draw nothing from the pool, or five hundred would flatten it in a breath. Chosen. */
+  _turnRows(m) {
+    const pack = this.helpers?.pack;
+    if (!pack) return;
+    for (const pair of m.pairs) {
+      const panel = pair.panel;
+      if (!panel || (pair.state !== S.ACTIVE && pair.state !== S.STRAINED)) continue;
+      const mid = { x: (panel.ax + panel.bx) / 2, z: (panel.az + panel.bz) / 2 };
+      pack.visit(mid, panel.len / 2 + panel.h, (t, i) => {
+        const x = t.x(i), z = t.z(i), radius = t.world.body.RAD[i];
+        if (!discTouchesPanel(panel, x, z, radius)) return;
+        const along = Math.max(0, Math.min(panel.len, (x - panel.ax) * panel.ux + (z - panel.az) * panel.uz));
+        const dx = x - panel.ax - panel.ux * along, dz = z - panel.az - panel.uz * along;
+        const d = Math.hypot(dx, dz);
+        const nx = d > 1e-4 ? dx / d : panel.nx, nz = d > 1e-4 ? dz / d : panel.nz;
+        const toward = t.world.body.VX[i] * nx + t.world.body.VZ[i] * nz;
+        // Up to the push-off speed and no further, or a row still touching gains it again every step.
+        const off = ROW_WALL_PUSH - toward;
+        if (off > 0) t.push(i, nx * off, nz * off, 0, false);
+      });
+    }
   },
 
   /**

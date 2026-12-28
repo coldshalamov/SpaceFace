@@ -3371,5 +3371,5 @@
       }
     }
   },
-  "changeReason": "An enemy ship flying under its own power no longer mows down the swarm it arrived with. No existing limit raised."
+  "changeReason": "Aim, locks, homing missiles, turrets, Tab and the pointer reach swarm rows, and room walls, props and heat act on them. No existing limit raised."
 }
