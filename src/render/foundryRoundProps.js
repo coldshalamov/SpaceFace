@@ -28,7 +28,7 @@ function fitting(geo, tint, u = .09, v = .20, width = .29, height = .10) {
 
 // A turned part is a sequence of ruled bands. Keep a sharp edge between cuts
 // and a smooth normal around the circumference, including the seam.
-function cut(parts, tint, bottom, top, y0, y1, segments = 24) {
+function rawBand(parts, tint, bottom, top, y0, y1, segments) {
   const geo = new THREE.CylinderGeometry(top, bottom, y1 - y0, segments, 1, true)
     .translate(0, (y0 + y1) * .5, 0);
   // CylinderGeometry computes outward normals even on a descending cut.
@@ -36,7 +36,30 @@ function cut(parts, tint, bottom, top, y0, y1, segments = 24) {
     const n = geo.attributes.normal.array;
     for (let i = 0; i < n.length; ++i) n[i] = -n[i];
   }
-  parts.push(fitting(geo, tint));
+  parts.push(fitting(geo, tint, 0, 0, 1, 1));
+  return geo;
+}
+
+function cut(parts, tint, bottom, top, y0, y1, segments, faceScale = .107) {
+  const geo = rawBand(parts, tint, bottom, top, y0, y1, segments);
+  // Keep concentric cuts continuous across a dish. For the upright walls
+  // unroll a strip of stock instead, preserving the width of the tool marks.
+  const { position, uv } = geo.attributes;
+  const height = y1 - y0, taper = top - bottom;
+  const circumference = Math.PI * (top + bottom);
+  // Read the bare strip in both directions around the two half turns.
+  // The stock ends before the three black witness cuts on the sheet.
+  // Both edges of the seam then land on the very same texel.
+  const [left, row, width, rows] = STOCK;
+  const depth = Math.hypot(height, taper) * 2 * width / circumference;
+  for (let i = 0; i < uv.count; i++) {
+    if (Math.abs(height) > 1.25 * Math.abs(taper)) {
+      const turn = Math.abs(uv.getX(i)*2 - 1);
+      uv.setXY(i, (left + turn*width)/512, 1 - (row + rows/2 + (.5-uv.getY(i))*depth)/512);
+    } else {
+      uv.setXY(i, .47 + position.getX(i)*faceScale, .25 + position.getZ(i)*faceScale);
+    }
+  }
   return geo;
 }
 
@@ -46,7 +69,10 @@ function pressureHead() {
   const half = [], sides = 16;
   let radius = .619, height = 0;
   function band(tint, r, y, foot, edge) {
-    const { position, color, uv } = cut(half, tint, radius, r, height, y, sides).attributes;
+    // Keep the wrap on the red shell and the warning bands. Only the
+    // upright inside and outside walls of the bung need a separate strip.
+    const socket = height > .65 && Math.abs(y - height) > Math.abs(r - radius);
+    const { position, color, uv } = (socket ? cut : rawBand)(half, tint, radius, r, height, y, sides).attributes;
     for (let i = 0; i < position.count; i++) {
       const x = position.getX(i), z = position.getZ(i), h = position.getY(i);
       // Four folded dogs at 45 degrees bite into the lacquer. Keep the
@@ -55,6 +81,7 @@ function pressureHead() {
       const k = (i <= sides ? edge : foot) * (underDog ? .27 : 1);
       color.setXYZ(i, tint[0] * k, tint[1] * k, tint[2] * k);
       // Continuous scuffed stock across the dish and into the socket.
+      if (socket) continue;
       if (height > .65) uv.setXY(i, .45 + x * .14, .25 + z * .14);
       else uv.setXY(i, (i % (sides + 1)) / sides, .17 + h * .24);
     }
@@ -80,13 +107,14 @@ function pressureHead() {
 
 function drumHardware() {
   const positions = [], colors = [], uv = [], indices = [];
-  function face(points, tint, gain) {
+  function face(points, tint, gain, crown = false) {
     const start = positions.length / 3;
+    if (!crown) mapCut(uv, points);
     for (const [i, p] of points.entries()) {
       positions.push(...p);
       const k = gain[i];
       colors.push(tint[0] * k, tint[1] * k, tint[2] * k);
-      uv.push(.47 + .14 * p[0], .24 + .11 * p[2]);
+      if (crown) uv.push(.47 + .14 * p[0], .24 + .14 * p[2]);
       if (i > 1) indices.push(start, start + i - 1, start + i);
     }
   }
@@ -110,7 +138,7 @@ function drumHardware() {
       base.push([x * .177, .738, z * .177]);
       light.push(.76 + .39 * Math.cos(a));
     }
-    face(crown, OCHRE, light);
+    face(crown, OCHRE, light, true);
     for (let i = 0; i < 7; ++i) {
       const j = (i + 1) % 7;
       face([base[i], base[j], crown[j], crown[i]], i === 6 ? IRON : BRASS, [.2, .2, 1, 1]);
@@ -153,6 +181,32 @@ export function buildVolatileDrum(entity, enamel) {
   return root;
 }
 
+// The tape runs over two folded edges. Measure the creases along the strip
+// so the warning marks wrap down the side without collapsing at the turn.
+function repairTape(side) {
+  const tape = new THREE.PlaneGeometry(1, .151, 6, 2).rotateX(-Math.PI/2);
+  const { position, uv } = tape.attributes;
+  const over = side > 0;
+  const heights = over ? [.642, .626, .58, .483] : [.614, .61, .58, .473];
+  const lengths = [0, .514, .616, .72];
+  const turn = side*.74;
+  const halfFacet = Math.PI/16;
+  const skew = turn - side*Math.PI/4;
+  for (let i = 0; i < position.count; i++) {
+    const edge = Math.abs(i%7 - 3), sign = Math.sign(i%7 - 3);
+    const z = position.getZ(i) - side*.043;
+    // At each wrap the two neighbouring facets meet at the 45 degree
+    // vertex. Intersect the strip with the actual flat on either side.
+    const radius = .59 + (heights[edge] - .44)*.2 + .005;
+    const atFlat = a => (radius*Math.cos(halfFacet) - sign*z*Math.sin(a)) / Math.cos(a);
+    const x = edge < 2 ? edge*.514 : Math.min(atFlat(skew - halfFacet), atFlat(skew + halfFacet));
+    position.setXYZ(i, sign*x, heights[edge], z);
+    uv.setXY(i, .5 + sign*lengths[edge]*.678, .242 + (uv.getY(i)-.5)*.102);
+  }
+  tape.computeVertexNormals();
+  return fitting(tape, over ? OCHRE : [2.65,2.48,1.97], 0,0,1,1).rotateY(turn);
+}
+
 // The nuisance on the rail is a flying public address horn. Its motor pods
 // double as earphones. The repair crew tapes the cracked flare back together.
 function loudhailer(taped) {
@@ -162,13 +216,11 @@ function loudhailer(taped) {
   // Sample one worn ingot across the flare. The coil casts a shadow in
   // the throat and the raised red rim catches against the deck.
   function band(tint, r0, r1, y0, y1, n, start, end, xOffset = 0) {
-    const g = cut(parts, tint, r0, r1, y0, y1, n);
-    const { position, color, uv } = g.attributes;
+    const g = cut(parts, tint, r0, r1, y0, y1, n, xOffset ? .5 : .17);
+    const { position, color } = g.attributes;
     for (let i = 0; i < position.count; i++) {
-      const x = position.getX(i), z = position.getZ(i);
       const k = i > n ? start : end;
       color.setXYZ(i, tint[0]*k, tint[1]*k, tint[2]*k);
-      uv.setXY(i, .48 + (x + xOffset)*.13, .27 + z*.14 + position.getY(i)*.03);
     }
     if (xOffset) g.translate(xOffset, 0, 0);
   }
@@ -179,7 +231,8 @@ function loudhailer(taped) {
   band(OCHRE, .39, .39, -.49, -.255, sides, 1, .65);
   band(WEAR, .39, .25, -.255, -.133, sides, .75, .39);
   band(IRON, .25, .25, -.133, .024, sides, .33, .76);
-  parts.push(fitting(new THREE.CircleGeometry(.27, sides), IRON).rotateX(Math.PI / 2).translate(0, -.64, 0));
+  parts.push(fitting(new THREE.CircleGeometry(.27, sides), IRON,.35,.14,.225,.225)
+    .rotateX(Math.PI / 2).translate(0, -.64, 0));
   band(porcelain, .25, .59, .024, .44, sides, .54, 1);
   band(OXIDE, .59, .616, .44, .57, sides, .72, 1.21);
   band(porcelain, .616, .524, .57, .598, sides, .93, .81);
@@ -188,11 +241,19 @@ function loudhailer(taped) {
   band(IRON, .129, .196, .232, .424, sides, .36, 1.33);
   band(OCHRE, .196, .131, .424, .489, sides, .6, 1.23);
   band(OCHRE, .131, .061, .489, .478, sides, 1, .56);
-  parts.push(fitting(new THREE.CircleGeometry(.061, sides), soot).rotateX(-Math.PI/2).translate(0, .478, 0));
+  parts.push(fitting(new THREE.CircleGeometry(.061, sides), soot,.41,.2,.11,.11)
+    .rotateX(-Math.PI/2).translate(0, .478, 0));
+  // Six folded tabs crimp the porcelain flare into its red rim.
+  // Leave the diagonals free for the repair on the following round.
+  for (const i of [0, 1, 7, 8, 9, 15]) {
+    const angle = i * Math.PI/8;
+    parts.push(casting(0,.551,.61,.074,.107,.032,IRON).rotateY(angle));
+    parts.push(casting(0,.592,.57,.074,.035,.109,BRASS).rotateY(angle));
+  }
 
   for (const s of [-1, 1]) {
     const x = s * .714;
-    parts.push(fitting(new THREE.BoxGeometry(.31, .156, .238), WEAR).translate(s * .465, -.26, 0));
+    parts.push(casting(s*.465,-.26,0,.31,.156,.238,WEAR));
     // Side cans with a rolled mouth and a recessed cut-out switch.
     band(IRON, .095, .213, -.496, -.395, 8, .62, 1.42, x);
     band(IRON, .213, .213, -.395, -.08, 8, .78, 1.07, x);
@@ -200,23 +261,17 @@ function loudhailer(taped) {
     band(WEAR, .191, .129, -.02, -.026, 8, 1, .62, x);
     band(soot, .129, .102, -.026, -.051, 8, 1, .61, x);
     band(OXIDE, .102, .079, -.051, -.009, 8, .79, 1.23, x);
-    parts.push(fitting(new THREE.CircleGeometry(.079, 8), LACQUER)
+    parts.push(fitting(new THREE.CircleGeometry(.079, 8), LACQUER,.39,.18,.14,.14)
       .rotateX(-Math.PI/2).translate(x, -.009, 0));
-    parts.push(fitting(new THREE.CircleGeometry(.095, 8), soot).rotateX(Math.PI/2).translate(x, -.496, 0));
-    if (taped) {
-      // Creased tape bridges the break, then folds over both lips.
-      const tape = new THREE.PlaneGeometry(1.28, .151, 6, 1).rotateX(-Math.PI/2);
-      const { position, uv } = tape.attributes;
-      for (let i = 0; i < position.count; i++) {
-        const j = i % 7, edge = Math.abs(j-3), side = Math.sign(j-3);
-        const px = side * [0, .48, .592, .61][edge], pz = position.getZ(i) - s*.043;
-        const col = edge === 0 ? (s > 0 ? .624 : .603) : [.6, .608, .594, .493][edge];
-        position.setXYZ(i, px, col, pz);
-        uv.setX(i, .5 + px * .72);
-      }
-      tape.computeVertexNormals();
-      parts.push(fitting(tape, s > 0 ? OCHRE : porcelain).rotateY(s * .74));
+    parts.push(fitting(new THREE.CircleGeometry(.095, 8), soot,.39,.18,.14,.14)
+      .rotateX(Math.PI/2).translate(x, -.496, 0));
+    for (const z of [-.15,.15]) pinHead(parts,x,-.021,z,.029,IRON);
+    // Heat slots on the outboard flat of the two amplifier housings.
+    for (const y of [-.314,-.249,-.184]) {
+      const angle = Math.PI/8;
+      parts.push(casting(0,y,.197,.119,.032,.018,soot).rotateY(s*(Math.PI/2-angle)).translate(x,0,0));
     }
+    if (taped) parts.push(repairTape(s));
   }
   return mergeCompatibleGeometries(parts).rotateX(.68);
 }
@@ -270,10 +325,10 @@ function pinHead(parts, x, y, z, r, tint, angle = 0) {
 // one skew plane used to smear the metal almost to a line on certain bevels.
 function mapCut(uv, points, window) {
   const across = new THREE.Vector3(0,1,0), along = new THREE.Vector3(0,0,1);
-  if (points.length === 4) {
+  if (points.length <= 4) {
     const start = new THREE.Vector3().fromArray(points[0]);
     across.fromArray(points[1]).sub(start).normalize();
-    along.fromArray(points[3]).sub(start);
+    along.fromArray(points.at(-1)).sub(start);
     along.addScaledVector(across, -along.dot(across)).normalize();
   }
   const offset = uv.length;
@@ -594,27 +649,28 @@ function struckPlate() {
   cut(parts, BURNISHED, .279, .201, .368, .406, 32);
   cut(parts, BRASS, .201, .16, .406, .409, 32);
   cut(parts, PATINA, .16, .115, .409, .392, 32);
-  parts.push(fitting(new THREE.CircleGeometry(.115, 32), WEAR).rotateX(-Math.PI / 2).translate(0, .392, 0));
-  // Planar projection across the face keeps the wear continuous all the way
-  // into the dent. Bake tarnish into the rings once, without a new material.
+  const stamp = .115 * .107; // same projection as the surrounding dish, after the X turn
+  parts.push(fitting(new THREE.CircleGeometry(.115, 32), WEAR,.47-stamp,.25+stamp,2*stamp,-2*stamp)
+    .rotateX(-Math.PI / 2).translate(0, .392, 0));
+  // Bake tarnish into the rings once, without a new material.
   for (const geo of parts) {
-    const { position: p, color: c, uv } = geo.attributes;
+    const { position: p, color: c } = geo.attributes;
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), z = p.getZ(i);
-      uv.setXY(i, .459 + .114 * x, .256 + .102 * z);
       const wear = Math.cos(12 * x + 33 * z) * .09 + Math.sin(17 * x - 7 * z) * .075;
       const stain = .89 + wear - .22 * Math.max(0, -z - x * .5);
       c.setXYZ(i, c.getX(i) * stain, c.getY(i) * stain, c.getZ(i) * (.86 + wear));
     }
   }
-  parts.push(fitting(new THREE.CircleGeometry(.83, 32), IRON).rotateX(Math.PI / 2).translate(0, -.22, 0));
+  parts.push(fitting(new THREE.CircleGeometry(.83, 32), IRON,.35,.14,.225,.225)
+    .rotateX(Math.PI / 2).translate(0, -.22, 0));
   for (let i = 0; i < 12; ++i) {
-    parts.push(fitting(new THREE.CylinderGeometry(.032, .043, .048, 6), WEAR)
-      .translate(0, .144, .798).rotateY(i * Math.PI / 6));
+    const angle = i * Math.PI / 6;
+    pinHead(parts,.798*Math.sin(angle),.138,.798*Math.cos(angle),.049,WEAR);
     // The double hammer marks left by the shop that cast it.
     if (i % 3 !== 0) continue;
     for (const offset of [-.03, .03]) {
-      parts.push(fitting(new THREE.BoxGeometry(.026, .008, .103), PATINA)
+      parts.push(casting(0,0,0,.026,.008,.103,PATINA)
         .rotateX(.3198).translate(offset, .19, .61).rotateY(i * Math.PI / 6));
     }
   }
@@ -624,16 +680,27 @@ function struckPlate() {
 function hangingBracket() {
   const parts = [];
   for (const sign of [-1, 1]) {
-    parts.push(fitting(new THREE.BoxGeometry(.095, .81, .115), IRON).translate(.64 * sign, .162, -.69));
-    parts.push(fitting(new THREE.BoxGeometry(.137, .156, .17), OCHRE).translate(.64 * sign, .51, -.69));
-    parts.push(fitting(new THREE.CylinderGeometry(.071, .071, .18, 8), WEAR)
+    parts.push(casting(.64 * sign,.162,-.69,.095,.81,.115,IRON));
+    parts.push(casting(.64 * sign,.51,-.69,.137,.156,.17,OCHRE));
+    parts.push(turned(.071,.071,.18,8,WEAR)
       .rotateX(Math.PI / 2).translate(.64 * sign, .51, -.664));
+    // The bronze trunnions seat on the rocking axis. They stay with
+    // the yoke when the plate swings and the lamps come forward.
+    parts.push(turned(.087,.087,.148,8,BRASS).rotateZ(Math.PI/2)
+      .translate(.64*sign,.13,-.69));
+    pinHead(parts,0,.717,0,.06,WEAR);
+    parts.at(-1).rotateZ(-sign*Math.PI/2).translate(0,.13,-.69);
+    parts.push(casting(0,0,0,.311,.053,.099,PATINA)
+      .rotateZ(-sign*.73).translate(.517*sign,.49,-.69));
   }
-  parts.push(fitting(new THREE.BoxGeometry(1.58, .152, .156), IRON).translate(0, .65, -.69));
-  parts.push(fitting(new THREE.BoxGeometry(1.29, .028, .129), OCHRE, .01, .645, .279, .18)
-    .translate(0, .73, -.69));
-  parts.push(fitting(new THREE.BoxGeometry(.359, .139, .17), WEAR, .364, .635, .269, .222)
-    .translate(0, .645, -.679));
+  parts.push(casting(0,.65,-.69,1.58,.152,.156,IRON));
+  parts.push(casting(0,.73,-.69,1.29,.028,.129,OCHRE));
+  // Only the cap takes safety paint. Keep the spray off the narrow edges.
+  const warning = parts.at(-1).attributes.uv;
+  for (let i = 0; i < 4; ++i) warning.setXY(8+i, i%2, i < 2 ? .32 : .22);
+  const stamp = casting(0,.646,-.679,.16,.147,.17,WEAR);
+  for (let i = 0; i < 4; ++i) stamp.attributes.uv.setXY(16+i, i%2 ? .63 : .37, i < 2 ? .863 : .622);
+  parts.push(stamp);
   return mergeCompatibleGeometries(parts);
 }
 

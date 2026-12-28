@@ -24,7 +24,7 @@ function checkEnamel(mesh) {
   }
 }
 
-test('Foundry roller and shears keep the vessel paint in scale on each moving part', t => {
+test('Foundry machines and rail props keep the vessel paint in scale on each part', t => {
   t.after(() => invalidateVisualFactoryCaches());
   const factory = installVisualOverrides(createVisualFactory());
   const build = (data, radius) => factory.build({
@@ -32,8 +32,12 @@ test('Foundry roller and shears keep the vessel paint in scale on each moving pa
   });
   const enamel = build({ volatileBarrel: true }, 7).children[0].material;
   for (const [data, radius, draws, maxBytes] of [
+    [{ volatileBarrel: true }, 7, 1, 64 * 1024],
     [{ isJanitorBot: true }, 8, 2, 96 * 1024],
     [{ pl68IronMawJaw: true, jawArmed: true }, 16, 4, 56 * 1024],
+    [{ pl64Heckler: true }, 5, 1, 64 * 1024],
+    [{ pl64Heckler: true, tapedUp: true }, 5, 1, 64 * 1024],
+    [{ isTheGong: true }, 18, 3, 112 * 1024],
   ]) {
     const root = build(data, radius);
     const copy = build(data, radius * .75);
@@ -48,7 +52,7 @@ test('Foundry roller and shears keep the vessel paint in scale on each moving pa
       if (seen.has(g)) return;
       seen.add(g);
       for (const attribute of [...Object.values(g.attributes), g.index]) bytes += attribute.array.byteLength;
-      if (mesh.name === 'Remaining spring travel') return; // untextured gauge
+      if (mesh.name === 'Remaining spring travel' || mesh.name === 'Gong signal lenses') return;
       assert.equal(mesh.material.id, enamel.id);
       checkEnamel(mesh);
     });
