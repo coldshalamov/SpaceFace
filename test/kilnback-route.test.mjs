@@ -118,40 +118,66 @@ test('ordinary production Ceres activation, native cask custody and cold repeate
     assert.deepEqual(caster.data.weapons, []); assert.equal(caster.data.kilnback, row);
     assert.equal(source.getSystem('physics')._sg02.records.get(caster.id).colliders.length, 2);
     assert.ok(kilnbackPresentation(state, caster)?.nativeBodyReady);
-    assert.ok(kilnbackPresentation(state, caster).activeHeatLanes.length > 0);
+    const savedLanes = kilnbackPresentation(state, caster).activeHeatLanes;
+    assert.ok(savedLanes.length > 0);
     const motionFrame = JSON.parse(caster.kilnbackMotionFrame);
     assert.equal(motionFrame.tick, state.tick, 'the authoritative owner publishes a tick-bound visual frame');
     assert.equal(motionFrame.ownerLife, caster.occupantGeneration);
-    let envelope = source.getSystem('save').serialize('kilnback-route'), previousLife = caster.occupantGeneration;
+    const casterLife = caster.occupantGeneration, caskLife = cask.occupantGeneration;
+    assert.ok(Number.isSafeInteger(casterLife) && Number.isSafeInteger(caskLife) && casterLife !== caskLife);
+    let envelope = source.getSystem('save').serialize('kilnback-route');
     source.dispose(); // Cold production host; existing capital owner allows one runtime per process.
     target = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: 84 });
     for (let pass = 0; pass < 2; pass++) {
+      // Continue rebuilds the bodies but retains the saved occupants for in-flight combat.
+      const previousCaster = caster, previousCask = cask;
+      const saved = envelope.data.entities.persistent;
+      assert.equal(saved.find(e => e.id === caster.id)?.occupantGeneration, casterLife);
+      assert.equal(saved.find(e => e.id === cask.id)?.occupantGeneration, caskLife);
       const saver = target.getSystem('save'); assert.equal(await saver.loadEnvelope(structuredClone(envelope), 'kilnback-route'), true);
       const s = target.state, kiln = target.getSystem('kilnback'); s.mode = 'flight';
       caster = s.entityList.find(e => e.alive && e.data?.lootTableId === C.enemyId); assert.ok(caster);
       row = kiln._actors.get(key); assert.ok(row); assert.equal(row.phase, 'burn'); assert.equal(row.pulse, 1);
-      assert.notEqual(caster.occupantGeneration, previousLife); previousLife = caster.occupantGeneration;
+      assert.ok(caster !== previousCaster && kiln._find(key) === caster);
+      assert.equal(caster.occupantGeneration, casterLife);
       assert.equal(s.entityList.filter(e => e.alive && e.data?.lootTableId === C.enemyId).length, 1);
       cask = kiln._find(key, 'cask_port'); assert.ok(cask); assert.equal(cask.mass + caster.mass, 180);
+      assert.ok(cask !== previousCask && s.entities.get(cask.id) === cask);
+      assert.equal(cask.occupantGeneration, caskLife);
       assert.equal(row.casks.cask_port.status, 'drifting'); assert.equal(kilnbackCoolant(row), 3);
       const ph = target.getSystem('physics'); assert.equal(await ph.prepareBackend(s), true);
       target.step(1 / 60); assert.equal(ph._sg02.records.get(caster.id).colliders.length, 2);
-      assert.ok(kilnbackPresentation(s, caster)?.nativeBodyReady);
-      assert.equal(kilnbackPresentation(s, caster).activeHeatLanes.every(f => f.ownerLife === caster.occupantGeneration), true);
-      assert.equal([...ph._sg02.attachments.values()].filter(a => a.targetEntity === cask).length, 1);
+      const restored = kilnbackPresentation(s, caster);
+      assert.ok(restored?.nativeBodyReady);
+      assert.deepEqual(restored.activeHeatLanes, savedLanes, 'the original burn stays bound with its original expiry');
+      assert.ok(restored.activeHeatLanes.every(f => f.ownerLife === caster.occupantGeneration));
+      const ropes = [...ph._sg02.attachments.values()].filter(a => a.targetEntity === cask);
+      assert.equal(ropes.length, 1);
+      assert.ok(ropes[0].ownerEntity === s.entities.get(s.playerId));
       // Re-serialize the same unfinished clock after its first actual solved Continue tick.
       envelope = saver.serialize('kilnback-route');
     }
     const kiln = target.getSystem('kilnback'), s = target.state;
     const patches = []; target.bus.on('kilnback:coolantReleased', e => patches.push(e));
-    const packet = scalarHitToDamagePacket({ damage: 1000, damageType: 'kinetic', pos: { ...cask.pos } });
-    external(target, () => getCombatKernel(kiln.ctx).routeDamage({ attackerId: s.playerId, targetId: cask.id, packet }));
+    const combat = getCombatKernel(kiln.ctx), tether = s.player.tether;
+    const strike = () => combat.routeDamage({ attackerId: s.playerId, targetId: cask.id, targetGeneration: caskLife,
+      origin: { kind: 'weapon' }, packet: scalarHitToDamagePacket({ damage: 1000, damageType: 'kinetic', pos: { ...cask.pos } }) });
+    // A freshly latched body survives even a direct hit during grip grace. Cut the Rope to rupture it.
+    assert.equal(tether.active, true); assert.equal(tether.targetId, cask.id);
+    assert.equal(strike().ok, true);
+    assert.equal(cask.hull, 1); assert.equal(patches.length, 0);
+    assert.equal(combat.attachments.cut(tether.attachmentId, s.playerId, 'tether_cut').ok, true);
+    assert.equal(s.player.tether.active, false);
+    assert.equal(strike().ok, true);
     assert.equal(patches.length, 1); assert.equal(row.casks.cask_port.status, 'spent');
-    const coolantExpiry = target.getSystem('fields').thermalFieldsForSource(key).find(f => f.kind === 'coolant').expireAt;
+    assert.equal(row.casks.cask_port.coolant, 0);
+    const coolant = target.getSystem('fields').thermalFieldsForSource(key).filter(f => f.kind === 'coolant');
+    assert.equal(coolant.length, 1); assert.equal(coolant[0].id, patches[0].fieldId);
+    assert.equal(coolant[0].expireAt, s.simTime + C.coolantSeconds);
     const spent = target.getSystem('save').serialize('kilnback-spent');
     assert.equal(await target.getSystem('save').loadEnvelope(spent, 'kilnback-spent'), true);
     assert.equal(target.getSystem('kilnback')._find(key, 'cask_port'), null);
-    assert.equal(target.getSystem('fields').thermalFieldsForSource(key).filter(f => f.kind === 'coolant').length, 1);
-    assert.equal(target.getSystem('fields').thermalFieldsForSource(key).find(f => f.kind === 'coolant').expireAt, coolantExpiry);
+    assert.equal(patches.length, 1);
+    assert.deepEqual(target.getSystem('fields').thermalFieldsForSource(key).filter(f => f.kind === 'coolant'), coolant);
   } finally { target?.dispose(); source.dispose(); }
 });

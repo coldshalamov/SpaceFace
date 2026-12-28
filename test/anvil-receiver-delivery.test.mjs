@@ -1248,10 +1248,12 @@ test('actual save/load drops transient fractional carry without granting cargo t
   planet._tickWorkerHarvest(.5, state, state.planet, PLANET_SITE);
   assert.ok(state.planet.workerHarvestCarry.pendingShallow > .3);
   const saver = sim.registry.get('save'), envelope = JSON.parse(JSON.stringify(saver.serialize('anvil-fractional-carry')));
+  assert.equal(envelope.data.entities.persistent.find(e => e.id === worker.id)?.occupantGeneration, oldLife);
   assert.equal(saver.loadEnvelope(envelope), true); state.mode = 'flight';
   assert.equal(state.planet.workerHarvestCarry, null, 'actual load normalization discards the transient fraction');
   const restored = state.entityList.find(e => e.alive !== false && e.data?.worldRecordId === recordId);
-  assert.ok(restored); assert.notEqual(occupantGenerationOf(restored), oldLife);
+  assert.ok(restored && restored !== worker);
+  assert.equal(occupantGenerationOf(restored), oldLife, 'the saved worker returns without its transient carry');
   assert.equal(restored.data.cargoManifest.totalQty, 0, 'loading does not materialize a whole unit');
   sim.registry.get('traffic')._stepAnvilWork(1 / 60, state);
   planet._scratchIds.length = 0;
