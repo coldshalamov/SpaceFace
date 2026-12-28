@@ -6733,9 +6733,7 @@ function armStalledHogWake(state) {
  * already decoded, and a late settle of the abandoned promise is a bookkeeping no-op â€”
  * the job is already out of byBoundary/byKey and its completion is settled.
  */
-// Hidden sector-prepared roots have no onBeforeRender trigger and ordinary sector
-// requests deliberately skip them. Carry the existing readable-glass scheduling class
-// into their live admission options without changing visibility or publication authority.
+// Hidden roots cannot request readable priority through onBeforeRender.
 function boundPacketGate(job, live) {
   const entity = job?.entity;
   const boundary = job?.boundary;
@@ -6751,6 +6749,23 @@ function boundPacketGate(job, live) {
     && actor.mesh === boundary ? actor : null;
 }
 
+// A reinforcement may reach the glass while its structural mirror is still
+// pending. Only the packet currently mounted on this exact life can raise its
+// own scheduling priority. A handed-back actor is no longer a current member.
+function ownsPacketShipAdmission(job, live) {
+  const { entity, boundary } = job;
+  const data = boundary?.userData, view = live.render?.combatActors;
+  if (entity?.type !== 'ship' || entity.alive === false || view?.active !== true
+      || data?.combatActorEpoch == null || data.combatActorEpoch !== view.epoch
+      || entity.worldEpoch !== view.epoch || entity.mesh !== boundary) return false;
+  const life = entity.occupantGeneration;
+  return Number.isSafeInteger(life) && life > 0 && data.presentationOccupantGeneration === life
+    && data.presentationEntityType === 'ship' && data.presentationEntityId === entity.id
+    && data.admissionEpoch != null && data.admissionEpoch === job.options.admissionEpoch
+    && view.entities.get(entity.id) === entity && view.owns(entity.id, life)
+    && boundaryBelongsToScene(boundary, live.render.scene);
+}
+
 export function promoteReadableAdmission(job) {
   const live = authoredRuntimeState(job?.boundary);
   const options = job && job.options;
@@ -6760,7 +6775,7 @@ export function promoteReadableAdmission(job) {
   const gate = boundPacketGate(job, live);
   const entity = gate || job.entity;
   if (!gate && ((entity?.data?.isGate === true && job.boundary?.userData?.combatActorEpoch != null)
-      || live.entities?.get?.(entity?.id) !== entity)) return false;
+      || (live.entities?.get?.(entity?.id) !== entity && !ownsPacketShipAdmission(job, live)))) return false;
   const sectorId = options.sectorId || job.entity?.homeSectorId
     || job.entity?.data?.homeSectorId || job.entity?.data?.sectorId;
   if (sectorId && sectorId !== live.world?.currentSectorId) return false;
@@ -9914,29 +9929,20 @@ async function upgradeBoundary(boundary, fallbackRoot, entity, renderer, scene, 
       if (tier1) tier1.countAuthoredAdmissionJob('flight-compose-gated');
       return false;
     }
-    // Prefetch may have captured a plan before combat/traffic identity landed on the entity.
-    // Admit the *current* whole-ship selection so compose cannot
-    // look up a hull that was never added to the library.
+    // Combat or traffic identity may have changed since prefetch.
     const phaseTimings = beginAdmissionPhaseTimings(boundary);
     const decodeStartedAtMs = monotonicNow();
-    // Decode runs at deadline floor; admissionVisible must stay live â€” a mid-run promotion
-    // stamped on the job bag by a join or an on-glass trigger has to reach the remaining
-    // per-part posts, or the tail of a hull that just came on-stage keeps ranking deadline.
+    // Let a mid-decode promotion reach every remaining part.
     const decodeOptions = { ...options, admissionDeadline: true };
     Object.defineProperty(decodeOptions, 'admissionVisible', {
       enumerable: true,
       get: () => options.admissionVisible === true,
     });
-    // Post the current deadline-floor decode independently of ambient lookahead: the
-    // shared url::slot decode tasks join at this job's class (budget.promote + compile
-    // regrade), so sustained deadline traffic cannot stall the in-flight job behind its
-    // own ambient prefetch chain all the way to the stall bound.
-    const prepared = options.preparedFoundryRoot === true
-      ? preparedFoundryFlightRoot(entity, renderer, scene, options) : null;
-    // Speculative warming is not an admission prerequisite: it may still be decoding an
-    // obsolete identity while this exact current plan is resident. The queue already observes
-    // prefetch rejection and fences its retains by job lifetime. Only the current-plan result
-    // below owns decode success/failure; shared missing files still join the serial decode lane.
+    // The enqueue hint only controls speculative prefetch. A sibling can warm
+    // the exact template while this hull waits, or a context change can retire
+    // it. Recheck the current plan here. Each new bind still takes the GPU gate.
+    const prepared = preparedFoundryFlightRoot(entity, renderer, scene, options);
+    // Join missing files at this job's priority, independent of ambient prefetch.
     const restorePlanPhase = beginPreparePhase('awaiting-current-plan');
     let library = prepared?.library;
     try {
@@ -9989,10 +9995,7 @@ async function upgradeBoundary(boundary, fallbackRoot, entity, renderer, scene, 
       try {
         pipelineReady = prepareAuthoredShipVisualPipelines(authored, {
           ...options,
-          // Cooked hulls settle the complete group. Other upgrades can publish on root readiness â€” a
-          // still-draining package-pool sibling attaches through its own armed continuation
-          // instead of holding the graft (PUBLISH-01 / INV-11). The callee itself keeps the
-          // all-settled contract whenever publication or pool activation is deferred.
+          // Cooked and deferred hulls require the full group. Other pools may attach later.
           attachPackagePoolsWhenReady: !authored.cookedHull,
         }, restorePipelinePhase.update);
       } finally {
@@ -10052,10 +10055,7 @@ async function upgradeBoundary(boundary, fallbackRoot, entity, renderer, scene, 
           return await upgradeBoundary(boundary, fallbackRoot, boundaryLiveEntity(boundary, entity), renderer, scene, retryOptions, setActive);
         }
         if (swapped) {
-          // The launch shell owns the GPU census when the per-boundary ports report
-          // "opening-submission-plan-owns-first-picture". This receipt covers the
-          // immutable CPU template only. Every live bind still passes its exact GPU gate.
-          // A live enemy's first body warms its kind for the rest of the run just as a witness does.
+          // A launch witness or live sibling warms only the CPU template.
           if ((options.foundryRosterWitness || entity.data?.swarmCharacter)
               && !staleAuthoredRunVerdict(boundary, options)
               && warmContextGeneration === currentResidencyContextGeneration()) {

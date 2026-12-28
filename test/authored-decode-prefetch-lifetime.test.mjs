@@ -55,3 +55,12 @@ test('a live owner waits for the exact current-plan decode before composition', 
   assert.equal(result.activeDecodeCount, 0);
   assert.equal(result.hasRequiredRecord, true);
 });
+
+test('queued reinforcements recheck a newly warmed template and still require their own GPU admission', () => {
+  const result = run('foundry-queue');
+  assert.deepEqual(result.binds, ['cold', 'dart', 'cold', 'cold', 'cold', 'dart']);
+  assert.equal(result.gpuChecks, 6);
+  assert.equal(result.commits, 5);
+  assert.deepEqual(result.errors.map(e => e.message), ['GPU refused']);
+  assert.deepEqual(result.unhandled, []);
+});

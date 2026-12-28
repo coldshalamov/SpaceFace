@@ -8,7 +8,7 @@ const { parse } = require('@babel/parser');
 const source = readFileSync(process.env.ENTRY_PARTS_SOURCE
   || new URL('../../src/render/partsLibrary.js', import.meta.url), 'utf8');
 const names = new Set([
-  'upgradeBoundary', 'preloadAuthoredAssetsForEntity', 'ensureEntityLibrary',
+  'upgradeBoundary', 'preparedFoundryFlightRoot', 'preloadAuthoredAssetsForEntity', 'ensureEntityLibrary',
   'admitEntityPlan', 'pumpEntityPlanLane', 'loadPlanIntoLibrary', 'packageResidencyFields',
   'assertAuthoredVisualPreparationActive', 'assertQueuedAuthoredAdmissionActive',
   'waitForAuthoredAdmission', 'libraryHasPreloadPlan', 'recordUrlEndsWith', 'recordIsResident',
@@ -69,7 +69,6 @@ const env = {
   releaseBoundaryResidency: noop,
   setPresentationAdmission: noop,
   PRESENTATION_ADMISSION: { unavailable: 'unavailable' },
-  preparedFoundryFlightRoot: () => null,
   disposePreparedShipBoundaryResources: async () => {},
   installPreparedBoundaryDisposer: () => null,
   boundaryLiveEntity: (_boundary, entity) => entity,
@@ -94,9 +93,29 @@ const admission = createAsyncAdmission();
 const options = { asyncAdmission: admission, isResidencyOwnerActive: () => ownerActive };
 const boundary = { userData: {}, parent: {} };
 const entity = { id: 'fixture-mule', type: 'ship', alive: true, data: { defId: 'ship_mule' } };
+const renderer = {}, scene = {}, binds = [];
+let gpuChecks = 0, commits = 0;
+if (scenario === 'foundry-queue') {
+  const state = { mode: 'flight', run: { ruleset: 'swarm' } };
+  plan.hull = ['wholeships/ashline_dart.glb'];
+  Object.assign(entity.data, { defId: 'ship_wasp', swarmCharacter: {}, runCohort: 'survival' });
+  options.requiredWholeShip = true;
+  env.flightRootTemplates.set('dart', { wholeShip: true });
+  Object.assign(env, {
+    SWARM_RULESET: 'swarm', authoredRuntimeState: () => state,
+    resolvedCanonicalLibrary: () => library,
+    resolveComposedShipRecipe: () => ({ templateKey: 'dart' }),
+    buildComposedShipAsync: async (_entity, _library, _scene, _boundary, _options, prepared) => {
+      binds.push(prepared?.recipe.templateKey ?? 'cold');
+      return { root: {}, flightRootTemplateKey: 'dart' };
+    },
+    prepareAuthoredShipVisualPipelines: async () => { gpuChecks++; return {}; },
+    commitAuthoredBoundary: async () => { commits++; return true; },
+  });
+}
 // Speculative promises belong to the real queue, not upgradeBoundary. The public
 // queue's late success/rejection lifetime is covered by authored-entity-plan-budget.
-const running = upgrade(boundary, { userData: {} }, entity, {}, {}, options, noop);
+const running = upgrade(boundary, { userData: {} }, entity, renderer, scene, options, noop);
 // An early admission error must surface here instead of stranding the decode latch.
 await Promise.race([started.promise, running.then(() => {
   throw new Error(`Upgrade ended before decode started: ${JSON.stringify(errors)}`);
@@ -112,11 +131,24 @@ if (scenario === 'cancel-current-plan') {
   errorsBeforeLateDecode = errors.length;
   decode.reject(admission.signal.reason);
 } else if (scenario === 'decode-failed') decode.reject(original);
-else decode.resolve({ url: 'release/wholeships/mule_production_v1.glb' });
+else decode.resolve({ url: 'release/' + plan.hull[0] });
 // Real event-loop turns detect abandoned rejections that microtask flushes miss.
 await running;
+if (scenario === 'foundry-queue') {
+  // All requests were cold at enqueue. The first commit just warmed the template.
+  const next = async (id, overrides = {}, currentScene = scene) => upgrade(
+    { userData: {}, parent: {} }, { userData: {} }, { ...entity, id },
+    renderer, currentScene, { ...options, ...overrides }, noop);
+  await next(2);
+  await next(3, { lodLevel: 'lod1' });
+  await next(4, {}, {});
+  env.currentResidencyContextGeneration = () => 1;
+  await next(5);
+  env.prepareAuthoredShipVisualPipelines = async () => { gpuChecks++; throw new Error('GPU refused'); };
+  await next(6);
+}
 await nextTurn();
 await nextTurn();
 admission.finish();
-console.log(JSON.stringify({ errors, unhandled, compositions, beforeDecodeCompositions,
+console.log(JSON.stringify({ errors, unhandled, compositions, beforeDecodeCompositions, binds, gpuChecks, commits,
   activeDecodeCount, errorsBeforeLateDecode, hasRequiredRecord: library.get('hull')?.length === 1 }));

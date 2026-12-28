@@ -269,6 +269,35 @@ test('a loading gate admission takes readable priority from the packet that owns
   }
 });
 
+test('only the current packet ship can promote its own on-screen admission', t => {
+  const scene = new THREE.Scene(), boundary = new THREE.Group(), renderer = {};
+  scene.add(boundary);
+  const mirror = { id: 343, type: 'ship', alive: true, occupantGeneration: 351, presentationAdmission: 'pending' };
+  const actor = { ...mirror, worldEpoch: 7, mesh: boundary, activity: { presentationTier: 'R0_GLASS' } };
+  const view = { active: true, epoch: 7, entities: new Map([[343, actor]]), owns: (id, life) => id === 343 && life === 351 };
+  const state = { mode: 'flight', entities: new Map([[343, mirror]]), render: { renderer, scene, combatActors: view } };
+  t.after(bindAuthoredPartsRuntime(renderer, scene, () => state));
+  Object.assign(boundary.userData, { presentationEntityId: 343, presentationEntityType: 'ship',
+    presentationOccupantGeneration: 351, combatActorEpoch: 7, admissionEpoch: 3 });
+  const attempt = (epoch = 3) => promoteReadableAdmission({
+    boundary, entity: actor, options: { admissionEpoch: epoch }, isAdmissionOwnerActive: () => true,
+  });
+  assert.equal(attempt(), true);
+  assert.equal(actor.presentationAdmission, 'pending');
+  assert.equal(mirror.presentationAdmission, 'pending');
+  assert.equal(attempt(2), false);
+  for (const [object, key, value] of [
+    [actor, 'activity', null], [actor, 'alive', false], [actor, 'mesh', new THREE.Group()],
+    [actor, 'occupantGeneration', 352], [view, 'epoch', 8], [view, 'owns', () => false],
+    [view, 'entities', new Map([[343, { ...actor }]])], [state.render, 'scene', new THREE.Scene()],
+  ]) {
+    const original = object[key];
+    object[key] = value;
+    assert.equal(attempt(), false, key);
+    object[key] = original;
+  }
+});
+
 test('captured admission cannot resolve a recycled id into another native owner', () => {
   const previousWindow = globalThis.window;
   const old = { id: 343, type: 'ship', occupantGeneration: 1, alive: false };
