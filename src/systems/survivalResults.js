@@ -8,8 +8,8 @@
 
 import { deathCauseText, telegraphWord } from './swarmDeathText.js';
 export { TELEGRAPH_WORDS, telegraphWord, closingSpeedPhrase, deathCauseText } from './swarmDeathText.js';
-import { COLLISION_CONSEQUENCE_LIMITS } from '../combat/impulseKernel.js';
-import { isRunCombatant } from '../combat/rewardEligibility.js';
+import { COLLISION_CONSEQUENCE_LIMITS, isPlayerCreditedKill } from '../combat/impulseKernel.js';
+import { createRewardDeathLedger, isRunCombatant } from '../combat/rewardEligibility.js';
 import { attackerLabel, physicalWeaponLabelFromDamage, weaponLabel } from '../combat/playerDefeat.js';
 import { HAUL_BALL_TAG, HAUL_THROW_TAG, haulKillTag } from '../combat/killCausality.js';
 import { liveSurvivalRun } from '../core/runState.js';
@@ -686,6 +686,7 @@ export const survivalResults = {
     this._resultEnded = false;
     this._resultSeq = (this._resultSeq || 0) + 1;
     this._kills = 0;
+    this._swarmDeaths = createRewardDeathLedger();
     this._bestChain = 0;
     this._chainPeak = null;
     this._zoneChains = {};
@@ -933,18 +934,24 @@ export const survivalResults = {
   },
 
   _onEntityKilled(payload) {
-    if (!liveSurvivalRun(this.state)) return;
+    const run = liveSurvivalRun(this.state);
+    if (!run) return;
     this._recordRecentKiller(payload);
-    if (!payload || payload.killerId !== this.state.playerId) return;
+    if (!payload) return;
     const victim = this.state.entities && typeof this.state.entities.get === 'function'
       ? this.state.entities.get(payload.id)
       : null;
     if (!isRunCombatant(victim)) return;
+    if (run.ruleset === SWARM_RULESET) {
+      // A late receipt can find a live replacement at the same id. Claim only
+      // the defeated body and use the draft's assist and deliberate ram rules.
+      if (victim.alive !== false || (victim.data.runWave != null && victim.data.runWave < run.wave)) return;
+      if (!this._swarmDeaths.claim(victim) || !isPlayerCreditedKill(this.state, payload, victim)) return;
+    } else if (payload.killerId !== this.state.playerId) return;
     this._kills += 1;
     if (this._runStartSimTime == null) this._runStartSimTime = this._simNow();
     if (this._firstKillSimTime == null) this._firstKillSimTime = this._simNow();
-    const run = this.state.run;
-    const wave = run && Number.isInteger(run.wave) ? run.wave : 0;
+    const wave = Number.isInteger(run.wave) ? run.wave : 0;
     this._killsByWave.set(wave, (this._killsByWave.get(wave) || 0) + 1);
 
     const stunt = payload.stunt || (payload.presentation && payload.presentation.stunt);

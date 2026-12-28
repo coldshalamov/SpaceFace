@@ -162,6 +162,7 @@ test('a ship the pilot\'s own ball broke is named by the ball on Run Over, and a
     try {
       const wasp = addBody(h, 40, 1);
       wasp.data.runCohort = SURVIVAL_COHORT_TAG;
+      wasp.alive = false;
       h.bus.emit('entity:killed', { id: 40, killerId: PLAYER_ID, type: 'ship', provenance: { kind: 'collision', tag }, ...said });
       assert.match(runOverBestMomentLine({ bestMoment: bestMomentFor({ stuntKills: survivalResults._stuntKills }) }), line);
       assert.equal(survivalResults._stuntKills[0]?.points, points);
