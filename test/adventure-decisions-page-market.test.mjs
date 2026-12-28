@@ -75,6 +75,27 @@ test('the page Market offers a forecast hold and a haul to a real station', () =
   assert.equal(haulOption.effect.sourceStationId, HERE);
 });
 
+test('the forecast quotes only free freight and never recommends liquidating the magazine', () => {
+  const state = page();
+  addCargo(state, FOOD, 20);
+  state.missions.active = [{ status: 'active', preloadedCargo: true, params: { cmdtyId: FOOD, qty: 5 } }];
+  forecastEvent(state, FOOD);
+  const forecast = () => presentSurfaceDecisions(state, state.ui.dockedStationId, 'market').find(d => d.kind === 'forecast');
+  assert.equal(forecast()?.options[0].effect.qty, 15);
+  state.missions.active[0].params.qty = 20;
+  assert.equal(forecast(), undefined);
+
+  const station = 'station_customs';
+  const owner = Object.assign(Object.create(economy), { state, bus: null, ctx: { state, bus: null } });
+  owner.ensureMarket(station);
+  state.ui.dockedStationId = station;
+  addCargo(state, 'cmdty_munitions', 100);
+  forecastEvent(state, 'cmdty_munitions');
+  state.economy.econEvents[0].stationId = station;
+  assert.ok(state.economy.markets[station].cmdty_munitions);
+  assert.equal(forecast(), undefined);
+});
+
 test('a held good with no mirrored row at this berth does not drop the next forecast', () => {
   const state = page();
   // The cargo scan is alphabetical: cmdty_food first, cmdty_ore_iron second. Only the

@@ -10,6 +10,8 @@ import { MISSION_TUNING } from '../data/missions.js';
 import { SECTORS } from '../data/sectors.js';
 import { SERVICE_PRICES, economyReadView, serviceUnitCr } from '../systems/economyReadModel.js';
 import { predictPriceCurve } from '../systems/economyCycles.js';
+import { sellableCargoQuantity } from '../systems/cargoReservations.js';
+import { inShipStores } from '../systems/shipStores.js';
 import { missionPreflight } from './missionPreflight.js';
 import { applyTradeNavigation, computeBestTrades } from './market/tradeLogic.js';
 import { laneRpc } from '../core/simLaneCommands.js';
@@ -185,7 +187,8 @@ function listForecastDecision(state, stationId) {
   const view = economyReadView(state);
   let best = null;
   for (const commodityId of Object.keys(items).sort()) {
-    const qty = heldQty(state, commodityId);
+    if (inShipStores(commodityId)) continue;
+    const qty = sellableCargoQuantity(state, commodityId);
     if (qty < 1) continue;
     const live = view.quote(stationId, commodityId, 'sell', qty);
     if (!live || !live.ok) continue;

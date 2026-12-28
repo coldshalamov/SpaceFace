@@ -3,6 +3,8 @@ import { formatCredits } from '../../core/numberFormat.js';
 import { authoredCinderRoute, cinderJournalAction, CINDER_TAG } from '../../missions/cinderRoute.js';
 import { worksNextStep } from '../../data/worksContractWords.js';
 import { inShipStores } from '../../systems/shipStores.js';
+import { sellableCargoQuantity } from '../../systems/cargoReservations.js';
+import { freeSlotCount } from '../../data/cargoSlots.js';
 import { patrolPaperworkAction, patrolContractBrief } from '../../missions/patrolPaperwork.js';
 import { seedCharterOffer, SEED_CHARTER_STATION } from '../../systems/seedCharter.js';
 import { cinderglassJobJournalReceipt } from '../../features/cinderglassJob/integration.js';
@@ -717,17 +719,6 @@ function tradeRouteCommodityName(waypoint) {
   return def ? def.name : prettyId(commodityId, 'cargo');
 }
 
-function tradeRouteCargoUnits(state, commodityId) {
-  const items = state && state.player && state.player.cargo && state.player.cargo.items;
-  const raw = commodityId && items ? items[commodityId] : 0;
-  const qty = Math.max(0, Number(raw) || 0);
-  return Math.round(qty * 10) / 10;
-}
-
-function formatUnits(value) {
-  return (Math.round((Number(value) || 0) * 10) / 10).toLocaleString('en-US');
-}
-
 export function tradeRouteMapAction(state, waypoint = tradeRouteWaypoint(state)) {
   if (!state || !waypoint) return null;
   const info = waypoint.stationId ? STATION_INFO.get(waypoint.stationId) : null;
@@ -765,17 +756,19 @@ function tradeRouteAction(state) {
   const commodityName = tradeRouteCommodityName(waypoint);
   const stationName = tradeRouteStationName(waypoint);
   const sectorName = tradeRouteSectorName(waypoint);
-  const owned = tradeRouteCargoUnits(state, waypoint.commodityId);
+  const owned = Number(state.player?.cargo?.items?.[waypoint.commodityId]) || 0;
+  const free = owned > 0 ? sellableCargoQuantity(state, waypoint.commodityId) : 0;
   const mapAction = tradeRouteMapAction(state, waypoint);
-  const body = owned > 0
-    ? `Sell ${formatUnits(owned)} units ${commodityName} at ${stationName}; use the map handoff if the route needs a jump.`
+  const body = free > 0
+    ? `Sell ${free.toLocaleString('en-US')} ${free === 1 ? 'unit' : 'units'} of ${commodityName} at ${stationName}. Open the map if the route needs a jump.`
+    : owned > 0 ? `All ${commodityName} aboard is reserved. Check the contract before loading more for ${stationName}.`
     : `Route set to ${stationName} for ${commodityName}. Load cargo from the Market, or review the destination before launch.`;
   const meta = [
-    owned > 0 ? `${formatUnits(owned)} units aboard` : 'No cargo aboard',
+    owned > 0 ? `${owned.toLocaleString('en-US')} ${owned === 1 ? 'unit' : 'units'} aboard` : 'No cargo aboard',
     sectorName,
   ].filter(Boolean).join(' · ');
   return {
-    tone: owned > 0 ? 'primary' : 'warn',
+    tone: free > 0 ? 'primary' : 'warn',
     label: 'TRADE ROUTE',
     title: stationName,
     titleRef: waypoint.stationId ? 'station:' + waypoint.stationId : null,
@@ -794,10 +787,12 @@ function missionProgressLabel(m) {
 }
 
 function cargoLoad(state) {
-  const cargo = state && state.player && state.player.cargo;
-  const cap = Math.max(0, Number(cargo && cargo.capVolume) || 0);
-  const used = Math.max(0, Number(cargo && cargo.usedVolume) || 0);
-  return { cap, used, free: Math.max(0, cap - used), ratio: cap > 0 ? used / cap : 0 };
+  const cargo = state?.player?.cargo;
+  const slotted = Array.isArray(cargo?.slots) && cargo.slotCount > 0;
+  const cap = slotted ? cargo.slotCount : Math.max(0, Number(cargo?.capVolume) || 0);
+  const free = slotted ? freeSlotCount(cargo.slots, cap) : Math.max(0, cap - (cargo?.usedVolume || 0));
+  const meta = slotted ? `${free} ${free === 1 ? 'slot' : 'slots'} free` : free.toFixed(free < 10 ? 1 : 0) + ' units free';
+  return { cap, meta, ratio: cap > 0 ? 1 - free / cap : 0 };
 }
 
 function clamp01(value, fallback = 0) {
@@ -2214,8 +2209,8 @@ export function recommendedActions(state, activeMissions, trackedMissionId) {
       tone: 'warn',
       label: 'HOLD',
       title: 'Unload cargo',
-      body: 'The hold is nearly full. Sell goods or finish a delivery before taking another one-load contract.',
-      meta: cargo.free.toFixed(cargo.free < 10 ? 1 : 0) + ' units free',
+      body: 'Check the next load before accepting a contract. Matching stacks may still have room.',
+      meta: cargo.meta,
     });
   } else if (!active.length && cargo.cap > 0 && storyBeat && (storyBeat.beat === 0 || storyBeat.beat === 1)) {
     actions.push({
@@ -2223,7 +2218,7 @@ export function recommendedActions(state, activeMissions, trackedMissionId) {
       label: 'READINESS',
       title: 'Keep the hold open',
       body: 'Early mining and haul jobs pay fastest when you leave enough room for contract cargo.',
-      meta: cargo.free.toFixed(cargo.free < 10 ? 1 : 0) + ' units free',
+      meta: cargo.meta,
     });
   }
 
