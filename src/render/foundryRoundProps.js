@@ -235,34 +235,122 @@ export function buildHeckler(entity, enamel) {
   return root;
 }
 
+// Pixel windows on pressure-shell.webp, measured from the top left. Keep the
+// stamped diagonals on guards, the grab handle on the service door and the
+// three witness cuts on replaceable steel. All use the existing enamel draw.
+const STOCK = [183, 333, 112, 95];
+const PANEL = [159, 317, 194, 129];
+const STRIPE = [39, 342, 122, 78];
+const CATCH = [166, 206, 180, 111];
+const SOCKET = [.052, .074, .096];
+
+// A captive pin with a dark seat. The bevel and inset face share a ring,
+// leaving 12 vertices per fastener in the merged casting.
+function pinHead(parts, x, y, z, r, tint, angle = 0) {
+  const positions = [], colors = [], uv = [], indices = [];
+  for (let i = 0; i < 6; ++i) {
+    const a = i * Math.PI / 3, u = Math.sin(a), v = Math.cos(a);
+    positions.push(r*u, -r*.19, r*v, r*u*.64, r*.23, r*v*.64);
+    colors.push(...SOCKET, ...tint);
+    uv.push(.46 + u*.06,.24 + v*.06,.46 + u*.0384,.24 + v*.0384);
+    const j = 2*i, next = (j+2)%12;
+    indices.push(j,next,next+1, j,next+1,j+1);
+    if (i > 1) indices.push(1,j-1,j+1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  parts.push(g.rotateX(angle).translate(x, y, z));
+}
+
+// Unfold each cut in its own plane. Projecting the entire extrusion through
+// one skew plane used to smear the metal almost to a line on certain bevels.
+function mapCut(uv, points, window) {
+  const across = new THREE.Vector3(0,1,0), along = new THREE.Vector3(0,0,1);
+  if (points.length === 4) {
+    const start = new THREE.Vector3().fromArray(points[0]);
+    across.fromArray(points[1]).sub(start).normalize();
+    along.fromArray(points[3]).sub(start);
+    along.addScaledVector(across, -along.dot(across)).normalize();
+  }
+  const offset = uv.length;
+  let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+  const p = new THREE.Vector3();
+  for (const point of points) {
+    p.fromArray(point);
+    const u = p.dot(along), v = p.dot(across);
+    u0 = Math.min(u0, u); u1 = Math.max(u1, u);
+    v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+    uv.push(u, v);
+  }
+  const [x, y, w, h] = window || STOCK;
+  const du = u1 - u0, dv = v1 - v0;
+  const rotate = dv > du;
+  const scale = Math.min(324, w / Math.max(du, dv), h / Math.min(du, dv));
+  const sx = window ? w : scale * Math.max(du, dv);
+  const sy = window ? h : scale * Math.min(du, dv);
+  for (let i = offset; i < uv.length; i += 2) {
+    const u = (uv[i] - u0) / du - .5, v = (uv[i+1] - v0) / dv - .5;
+    uv[i] = (x + w/2 + sx * (rotate ? v : u)) / 512;
+    uv[i+1] = 1 - (y + h/2 + sy * (rotate ? -u : v)) / 512;
+  }
+}
+
 function casting(x, y, z, w, h, d, tint) {
-  return fitting(new THREE.BoxGeometry(w, h, d), tint).translate(x, y, z);
+  const g = fitting(new THREE.BoxGeometry(w, h, d), tint);
+  const { position, uv } = g.attributes;
+  for (let i = 0; i < position.count; i += 4) {
+    const coords = [];
+    mapCut(coords, [0, 1, 2, 3].map(j => position.array.subarray(3*(i+j), 3*(i+j+1))));
+    uv.array.set(coords, 2*i);
+  }
+  return g.translate(x, y, z);
+}
+
+// Unroll the skirt at its mean diameter, then project both flat ends at
+// that same scale. A hexagon stamped into a cap stays a hexagon.
+function turned(top, base, height, sides, tint, open = false) {
+  const g = fitting(new THREE.CylinderGeometry(top, base, height, sides, 1, open), tint, 0, 0, 1, 1);
+  const { position, uv } = g.attributes;
+  const length = Math.PI * (top + base), breadth = Math.hypot(height, top - base);
+  const density = Math.min(.24 / length, .18 / breadth);
+  for (let i = 0; i < uv.count; i++) {
+    const skirt = i < 2 * (sides + 1);
+    const u = skirt ? (uv.getX(i) - .5) * length : position.getX(i);
+    const v = skirt ? (uv.getY(i) - .5) * breadth : position.getZ(i);
+    uv.setXY(i, .47 + u * density, .25 + v * density);
+  }
+  return g;
 }
 
 // Sections along X: station, centre height and offset, half height and
 // breadth, exposed colour and light. Keep the bevels sharp without a
 // second skin under the paint. The short square sections are the cutters.
-function forgedRail(rows, square = false, lip = null) {
+function forgedRail(rows, square = false, lip = null, finish = null) {
   const profile = square ? [[-1,-1],[1,-1],[1,1],[-1,1]]
     : [[-1,-.73],[-.63,-1],[.63,-1],[1,-.73],[1,.73],[.63,1],[-.63,1],[-1,.73]];
+  const sides = square ? ['left','top','right','bottom'] : [null,'left',null,'top',null,'right',null,'bottom'];
   const positions = [], colors = [], uv = [], indices = [];
-  function face(points, tint) {
+  function face(points, tint, window) {
     const start = positions.length / 3;
+    mapCut(uv, points, window);
     for (const [i, [x,y,z,k]] of points.entries()) {
       positions.push(x,y,z);
       colors.push(tint[0]*k,tint[1]*k,tint[2]*k);
-      uv.push(.24 + .16*x + .13*z, .25 + .13*y - .054*z);
       if (i >= 2) indices.push(start, start+i-1, start+i);
     }
   }
   let prev;
-  for (const [x,y,z,h,w,tint,light] of rows) {
+  for (const [station, [x,y,z,h,w,tint,light]] of rows.entries()) {
     const ring = profile.map(([v,u]) => [x,y+h*v,z+w*u,light*(.77+.23*v)]);
-    if (!prev) face([...ring].reverse(), tint);
+    if (!prev) face([...ring].reverse(), tint, finish?.back);
     else for (let i = 0; i < ring.length; i++) {
       const j = (i+1) % ring.length;
       const edge = square ? i === 1 : i === 2 || i === 4;
-      face([prev[i],prev[j],ring[j],ring[i]], edge && lip ? lip : tint);
+      face([prev[i],prev[j],ring[j],ring[i]], edge && lip ? lip : tint, finish?.[station]?.[sides[i]]);
     }
     prev = ring;
   }
@@ -277,47 +365,68 @@ function forgedRail(rows, square = false, lip = null) {
 }
 
 function sweeperChassis() {
-  const enamel = [.13, 1.39, 1.08], mint = [.29, 1.92, 1.51];
+  const enamel = [.095, 1.12, .89], mint = [.31, 1.9, 1.51];
   const parts = [
-    forgedRail([[-.717,-.04,0,.13,.36,WEAR,.64],[-.63,-.027,0,.233,.45,WEAR,1.13],
-      [.18,-.027,0,.223,.45,enamel,.93],[.35,-.076,0,.133,.38,IRON,.41]]),
+    forgedRail([[-.717,-.04,0,.13,.36,WEAR,1.2],[-.63,-.027,0,.233,.45,WEAR,1.13],
+      [.18,-.027,0,.223,.45,enamel,.93],[.35,-.076,0,.133,.38,IRON,.41]],false, mint,
+      {back: CATCH, 2: {top: PANEL}}),
     // The vent bed sinks to black between the folded silver louvres.
     forgedRail([[-.61,.18,0,.045,.32,PATINA,.5],[-.54,.22,0,.065,.36,PATINA,1],
       [-.216,.22,0,.065,.36,IRON,.31],[-.147,.19,0,.024,.31,enamel,.54]]),
     forgedRail([[.011,.198,0,.035,.278,IRON,.4],[.079,.246,0,.082,.327,IRON,.94],
-      [.194,.246,0,.082,.327,IRON,.65],[.261,.209,0,.04,.26,OCHRE,1.1]],true),
-    fitting(new THREE.PlaneGeometry(.171,.62), OCHRE, .024,.642,.241,.168)
-      .rotateX(-Math.PI/2).translate(-.009,.207,0),
+      [.194,.246,0,.082,.327,IRON,.65],[.261,.209,0,.04,.26,OCHRE,1.1]],true,null,
+      {2: {top: [31, 68, 150, 26]}}),
+    // Raised threshold at the intake. A short run of paint at each end
+    // marks the nip point and the blackened sill sits beneath the hopper.
+    casting(-.064,.2,0,.15,.032,.62,SOCKET),
   ];
+  for (const side of [-1, 1]) {
+    parts.push(fitting(new THREE.PlaneGeometry(.201,.124), OCHRE, .08,.18,.23,.145)
+      .rotateX(-Math.PI/2).rotateY(Math.PI/2).translate(-.064,.217,side*.197));
+  }
   for (let i = 0; i < 6; ++i) {
     // Two exposed faces per folded vent. Both feet disappear into the bed.
     const z = (i-2.5)*.105;
-    parts.push(fitting(new THREE.PlaneGeometry(.297,.073),WEAR)
+    parts.push(fitting(new THREE.PlaneGeometry(.297,.073),WEAR,.343,.169+i*.024,.245,.06)
       .rotateX(-.94).translate(-.373,.301,z+.011));
-    parts.push(fitting(new THREE.PlaneGeometry(.297,.052),PATINA)
+    parts.push(fitting(new THREE.PlaneGeometry(.297,.052),IRON,.36,.21,.22,.039)
       .rotateX(-2.54).translate(-.373,.301,z-.033));
+  }
+  // Strap the six louvres into their frame instead of leaving free ends.
+  for (const x of [-.52,-.226]) {
+    parts.push(casting(x,.305,0,.044,.053,.672,IRON));
+    for (const side of [-1, 1]) pinHead(parts,x,.333,side*.296,.027,BRASS);
   }
   for (const s of [-1, 1]) {
     // Dark continuous track, swept mudguard and a tapered arm over the axle.
+    const outer = s < 0 ? 'left' : 'right';
     parts.push(forgedRail([[-.675,-.122,0,.082,.079,IRON,.46],[-.53,-.155,0,.1615,.087,IRON,1],
-      [.124,-.155,0,.1615,.087,IRON,.89],[.235,-.122,0,.082,.074,IRON,.39]], true).translate(0,0,s*.525));
-    parts.push(forgedRail([[-.685,.016,0,.032,.06,enamel,.63],[-.526,.054,0,.07,.093,enamel,1.15],
-      [.133,.054,0,.07,.093,enamel,.89],[.245,.01,0,.035,.059,enamel,.51]], false, mint).translate(0,0,s*.5305));
+      [.124,-.155,0,.1615,.087,IRON,.89],[.235,-.122,0,.082,.074,IRON,.39]],true,null,
+      {2: {[outer]: PANEL}}).translate(0,0,s*.525));
+    for (let i = 0; i < 5; i++) {
+      parts.push(casting(-.46+i*.129,-.288,s*.525,.095,.057,.194,PATINA));
+    }
+    parts.push(forgedRail([[-.685,.016,0,.032,.06,IRON,.63],[-.526,.054,0,.07,.093,IRON,.86],
+      [.133,.054,0,.07,.093,enamel,.97],[.245,.01,0,.035,.059,OCHRE,.95]], false, mint,
+      {2: {top: [149, 319, 213, 46]}, 3: {top: STRIPE}}).translate(0,0,s*.5305));
+    for (const x of [-.45,.061]) pinHead(parts,x,.126,s*.5305,.037,WEAR);
     parts.push(forgedRail([[.113,-.066,0,.084,.035,IRON,.3],[.54,-.082,0,.09,.035,OCHRE,1.08],
-      [.693,-.082,0,.049,.024,OCHRE,.71]], true).translate(0,0,s*.553));
+      [.693,-.082,0,.049,.024,OCHRE,.71]], true,null,{1: {[outer]: STRIPE}}).translate(0,0,s*.553));
     for (const x of [-.45,.08,.55]) {
-      const pin = new THREE.CylinderGeometry(.073,.097,.081,6,1,true);
-      parts.push(fitting(pin, WEAR).rotateX(s*Math.PI/2).translate(x,x>.5?-.082:-.161,s*.611));
-      parts.push(fitting(new THREE.CircleGeometry(.073,6),x>.5?BRASS:IRON).rotateZ(Math.PI/6)
-        .rotateY(s<0 ? Math.PI : 0).translate(x,x>.5?-.082:-.161,s*.6515));
+      const y = x>.5 ? -.082 : -.161;
+      parts.push(turned(.073,.097,.081,6,WEAR,true).rotateX(s*Math.PI/2).translate(x,y,s*.611));
+      pinHead(parts,x,y,s*.634,.1,x>.5 ? BURNISHED : BRASS,s*Math.PI/2);
     }
   }
-  parts.push(fitting(new THREE.CylinderGeometry(.087,.113,.122,8),OCHRE).translate(.131,.39,-.20));
+  // A screwed-down grease filler over the drive end of the roller.
+  parts.push(turned(.113,.119,.144,8,SOCKET).translate(.131,.292,-.20));
+  parts.push(turned(.087,.109,.078,8,OCHRE).translate(.131,.401,-.20));
+  parts.push(casting(.131,.44,-.2,.131,.022,.032,IRON));
   return mergeCompatibleGeometries(parts);
 }
 
 function sweeperBrush() {
-  const parts = [fitting(new THREE.CylinderGeometry(.142,.142,1.04,10),IRON).rotateX(Math.PI/2)];
+  const parts = [turned(.142,.142,1.04,10,IRON).rotateX(Math.PI/2)];
   // Each vane folds back to the centre to draw filings inward. A wide
   // dark root seats inside the drum and a narrow worn lip clears the deck.
   for (let i = 0; i < 10; ++i) {
@@ -356,9 +465,10 @@ export function buildJanitor(entity, enamel) {
 
 function jawHinge() {
   const parts = [
-    forgedRail([[-.878,0,0,.121,.295,OXIDE,.65],[-.786,0,0,.196,.346,OXIDE,1.12],
+    forgedRail([[-.878,0,0,.121,.295,OXIDE,.96],[-.786,0,0,.196,.346,OXIDE,1.12],
       [-.601,0,0,.205,.363,IRON,.69],[-.355,0,0,.205,.363,IRON,.93],
-      [-.267,0,0,.153,.32,IRON,.37]],false,PATINA),
+      [-.267,0,0,.153,.32,IRON,.37]],false,PATINA,
+      {back: [31, 341, 135, 80], 3: {left: PANEL, right: PANEL}}),
     // A rolled keeper behind the pivots and a raised housing for the live gauge.
     forgedRail([[-.723,.2,0,.018,.288,IRON,.42],[-.672,.2,0,.047,.326,WEAR,1.03],
       [-.602,.2,0,.022,.303,IRON,.3]],true),
@@ -371,10 +481,13 @@ function jawHinge() {
   }
   for (const sign of [-1, 1]) {
     // Dark sockets around the bronze hex heads separate the moving arms.
-    parts.push(fitting(new THREE.CylinderGeometry(.136,.161,.495,8), PATINA)
+    parts.push(turned(.136,.161,.495,8,SOCKET)
       .translate(-.492,0,sign*.165));
-    parts.push(fitting(new THREE.CylinderGeometry(.082,.107,.038,6), OCHRE)
+    parts.push(turned(.082,.107,.038,6,BURNISHED)
       .translate(-.492,.266,sign*.165));
+    pinHead(parts,-.492,.286,sign*.165,.058,IRON);
+    // Cotter access on each side of the spring block, below the charge bar.
+    pinHead(parts,-.49,0,sign*.365,.087,WEAR,sign*Math.PI/2);
   }
   return mergeCompatibleGeometries(parts);
 }
@@ -382,16 +495,26 @@ function jawHinge() {
 function shearBlade() {
   // Broad root, narrow throat, then a hooked, ground tip. The matching
   // underside shows on the opposite arm when the pivot flips through X.
+  const hazard = {top: STRIPE, bottom: STRIPE};
+  const paint = {top: PANEL, bottom: PANEL, left: PANEL, right: PANEL};
   const parts = [forgedRail([[.02,0,0,.084,.085,IRON,.23],
-    [.243,0,.023,.131,.135,IRON,.48],[.344,0,.023,.131,.135,LACQUER,1.14],
-    [.788,0,.016,.115,.12,OXIDE,.55],
-    [1.058,0,.002,.102,.106,OXIDE,1.11],[1.197,0,-.022,.102,.113,WEAR,.68],
-    [1.2828,0,-.119,.059,.064,WEAR,1.31]])];
+    [.243,0,.023,.131,.135,IRON,.48],[.344,0,.023,.131,.135,OCHRE,1.11],
+    [.372,0,.022,.13,.134,SOCKET,.72],[.788,0,.016,.115,.12,LACQUER,.9],
+    [1.028,0,.004,.104,.107,OXIDE,1.11],[1.058,0,.002,.102,.106,SOCKET,.64],
+    [1.197,0,-.022,.102,.113,WEAR,.9],[1.2828,0,-.119,.059,.064,WEAR,1.31]],
+    false,null,{2: hazard, 4: paint, 5: paint})];
+  // Through-bolts on both faces retain the rack. Fit to the taper and
+  // leave the throat free, including when the shears come together.
+  for (const side of [-1, 1]) {
+    for (const [x,h] of [[.45,.129],[.945,.11]]) {
+      pinHead(parts,x,side*h,.019,.046,BURNISHED,side < 0 ? Math.PI : 0);
+    }
+  }
   for (let i = 0; i < 5; ++i) {
     // Rake the cutting flats back toward the pin. Recessed roots stay
     // dark so the five tips survive a distant overhead view.
     const steel = i === 1 ? BURNISHED : WEAR;
-    parts.push(forgedRail([[.079,0,0,.082,.072,IRON,.25],
+    parts.push(forgedRail([[.079,0,0,.082,.072,IRON,.25],[.135,0,-.015,.065,.053,IRON,.7],
       [.2135,0,-.038,.022,.018,steel,1.33]],true)
       .rotateY(Math.PI/2).translate(.418+i*.148,0,0));
   }
