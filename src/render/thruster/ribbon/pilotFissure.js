@@ -55,7 +55,7 @@ export const FISSURE_VERT = /* glsl */`
     float flare = min(uPressure.y, uJetLength * 0.24) * kick;
     float end = 1.0 - smoothstep(0.16, 1.13, life);
     float cone = mouth * (0.97 - 0.18 * s) + wake * (0.41 * uSpread + 0.31 * flare);
-    cone *= 1.0 - 0.22 * pinch * pinch + wake * (0.024 + 0.029 * rim) * shear;
+    cone *= 1.0 - 0.105 * pinch * pinch + wake * (0.024 + 0.029 * rim) * shear;
     float width = cone * end * (1.0 + 0.74 * rim);
     // The hot flecks fly along straight rays, at four compass points.
     // Use the same transported frame as the pilot's recorded track.
@@ -119,11 +119,11 @@ export const FISSURE_FRAG = /* glsl */`
     gas = mix(gas, uPressureColor, (.06 + .20 * rim) * kick * streak);
     // Searing white diamonds bounded by blue/amber compression fronts.
     float shock = 1.0 - vRadiusRatio;
-    float width = .047 + .26 * shock + .30 * throat + .055 * field.r;
+    float width = .139 + .16 * shock + .28 * throat + .055 * field.r;
     float core = 1.0 - smoothstep(width * .39, width + .13, side);
-    float flame = (.08 + .46 * heat + .56 * shock + 1.0 * throat) * core;
+    float flame = (.24 + .43 * heat + .34 * shock + 1.0 * throat) * core;
     vec3 ink = gas * (.73 + .38 * field.r + .55 * streak + .22 * shock);
-    ink += uMidColor * (.045 + .48 * core + .29 * streak);
+    ink += uMidColor * (.045 + .48 * core + .46 * streak);
     ink += uCoreColor * ((1.0 - rim) * flame + spark * (.43 + 2.45 * outer));
     // Only a few detached tips ionise violet, never the column itself.
     float violet = outer * (1.0 - warm) * smoothstep(.74, .99, vTongue)

@@ -360,7 +360,7 @@ const TRAIL_VERT = /* glsl */`
     // behind a sideways slide reads as a solid extension of the cowl.
     // The drive sample belongs to this point, never to the current input.
     float burn = smoothstep(0.0, 0.18, drive);
-    float birthScale = (0.72 + clamp(drive, 0.0, 1.0) * 0.28) * mix(0.32, 1.0, burn);
+    float birthScale = (0.72 + clamp(drive, 0.0, 1.0) * 0.28) * mix(0.87, 1.08, burn);
 
     float radius = mix(uRadiusHead, uRadiusTail, worldSeed) * (0.55 + sheetSeed * 0.38);
     radius = mix(radius, uRadiusHead * 0.16, isCore);
@@ -397,7 +397,7 @@ const TRAIL_VERT = /* glsl */`
     float rimPair = 1.0 - step(0.5, abs(braid - 1.0));
     float rim = rimPair * (1.0 - seam);
     theta += rimPair * mod(aStrand, 2.0) * (3.14159265 - 0.26);
-    radius *= 1.0 + rim * 0.64;
+    radius *= 1.0 + rim * 1.04;
     halfWidth *= 1.0 - rim * 0.25;
 
     // Bound the lateral reach by the local bend so a fast turn cannot fold through its inside edge.
@@ -421,7 +421,10 @@ const TRAIL_VERT = /* glsl */`
     radius *= 1.0 + 0.34 * sheath * (1.0 - isCore) * (1.0 - seam);
     radius = min(radius, bendReach);
     halfWidth *= 1.0 + 0.32 * sheath * (1.0 - isCore);
-    float coverage = mix(sheath, 1.0, isCore);
+    // A pair of blue rails survives beyond the hot sheath. Collapse
+    // the other four sheets early, keeping the long arc cheap to draw.
+    float rails = rimPair * (0.58 + 0.42 * burn) * (1.0 - smoothstep(0.41, 0.79, age));
+    float coverage = mix(max(sheath, rails), 1.0, isCore);
     // A ship the Rope drags backward slides over its own track. Gas is blown clear of the hull it
     // left, so the track ahead of the bell closes up out to the wing tips.
     vec3 fromBell = p - uBell.xyz;
@@ -452,7 +455,7 @@ const TRAIL_VERT = /* glsl */`
     // In chase, long lengths of a single filament can cover the same pixels.
     // Let the engine remain the brightest part of that sightline.
     float axial = abs(dot(toEye, tangent)) / eyeDistance;
-    vWidthGain *= 1.0 - 0.76 * smoothstep(0.68, 0.995, axial);
+    vWidthGain *= 1.0 - 0.62 * smoothstep(0.71, 0.995, axial);
 
     vec3 center = p + ref * (cos(theta) * radius) + up * (sin(theta) * radius);
 
@@ -540,9 +543,9 @@ const TRAIL_FRAG = /* glsl */`
     float lip = footprint * (1.0 - smoothstep(0., .14, abs(side - .63) * footprint));
     float cut = field.g + lip * .29 + vCore * .68 * hair;
     float run = 1.0 - smoothstep(.52, 1.0, side);
-    float life = mix(1.0 - vAge, 1.0 - smoothstep(0.68, 1.0, vAge), vCore * smoothstep(0.0, 0.12, vDrive));
-    float coast = mix(0.28, 1.0, smoothstep(0.0, 0.12, vDrive));
-    float density = run * life * vRunout * coast * (.5 + .5 * vDrive + .13 * vDash);
+    float life = mix(1.0 - vAge, 1.0 - smoothstep(0.68, 1.0, vAge), vCore);
+    float coast = mix(0.82, 1.0, smoothstep(0.0, 0.12, vDrive));
+    float density = run * life * vRunout * coast * (.74 + .26 * vDrive + .13 * vDash);
     float alpha = clamp(uOpacity * 2.85 * density * (.66 + .44 * spec + vCore * .52), 0.0, 1.0);
     if (alpha < 0.0015) discard;
 
@@ -563,7 +566,11 @@ const TRAIL_FRAG = /* glsl */`
     col += uCoreColor * field.b * sear;
     col = mix(col, uSeamColor * (.28 + .58 * field.r + cut), .48 * vSeam);
 
-    float rad = uRadiance * life * (.60 + heat * .35 + vBoost * .20 + vCore * .74);
+    // Continuous ion spine under the fissures. Hold the line through
+    // sparse samples and let it cool toward cobalt along the flown arc.
+    float spine = vCore * (1.0 - smoothstep(.14, .58, line)) * (1.0 - vSeam);
+    col += spine * (uMidColor * .55 + uCoreColor * (.10 + .24 * heat + .15 * hair));
+    float rad = uRadiance * life * (.58 + heat * .35 + vBoost * .20 + vCore * 1.02);
     rad *= mix(1.0, uSeamEnergy * 0.32, vSeam);
     rad *= vWidthGain;
     gl_FragColor = vec4(col * rad, alpha);
