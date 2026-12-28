@@ -21,6 +21,19 @@ function retrieval(id) {
   return { ...row, source: 'ecology', destStationId: 'station_helios' };
 }
 
+test('preflight gives a single freight unit and a mining quota the right count and gate', () => {
+  const state = fullHold();
+  const params = { cmdtyId: 'cmdty_ore_iron', qty: 1 };
+  const freight = missionPreflight({ type: 'cargo_delivery', params }, state);
+  assert.equal(freight.blocker, 'Need 1 unit of hold space for this contract');
+  assert.ok(freight.chips.some(c => c.kind === 'bad' && c.text === 'Hold required · 1 unit'));
+  for (const [qty, text] of [[1, 'Quota · 1 unit'], [2000, 'Quota · 2,000 units']]) {
+    const quota = missionPreflight({ type: 'mining_quota', params: { ...params, qty } }, state);
+    assert.equal(quota.blocker, null);
+    assert.ok(quota.chips.some(c => c.kind === 'info' && c.text === text));
+  }
+});
+
 test('field retrievals use ship stores while classified salvage still needs a freight slot', () => {
   const state = fullHold();
   for (const id of ['cmdty_filament_sample', 'cmdty_spore_chimney_core', 'cmdty_sterile_shell', 'cmdty_glass_back_scale']) {

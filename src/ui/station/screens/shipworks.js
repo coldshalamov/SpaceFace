@@ -359,7 +359,7 @@ export function hullSwitchCargoGuidance(state, targetIndex) {
   for (const amount of Object.values(ships[targetIndex].cargo?.items || {})) {
     incoming += Math.max(0, Math.floor(Number(amount) || 0));
   }
-  const outgoing = stays ? `${counted(stays, 'unreserved unit', 'unreserved units')} ${stays === 1 ? 'stays' : 'stay'} on ${name(ships[activeIndex])}.`
+  const outgoing = stays ? `${counted(stays, 'unreserved unit', 'unreserved units')} ${pluralWord(stays, 'stays', 'stay')} on ${name(ships[activeIndex])}.`
     : `No unreserved cargo stays on ${name(ships[activeIndex])}.`;
   const protectedText = protectedUnits ? ` ${counted(protectedUnits, 'sealed or protected unit', 'sealed or protected units')} must fit in ${name(ships[targetIndex])} to travel with you.` : '';
   const incomingText = incoming ? ` ${name(ships[targetIndex])} has ${counted(incoming, 'stored unit', 'stored units')}; it loads what fits and keeps the rest aboard.`

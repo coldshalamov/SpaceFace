@@ -1,5 +1,5 @@
 import { nav } from '../screenNavigation.js';
-import { formatCredits } from '../../core/numberFormat.js';
+import { counted, formatCredits, formatNumber } from '../../core/numberFormat.js';
 import { authoredCinderRoute, cinderJournalAction, CINDER_TAG } from '../../missions/cinderRoute.js';
 import { worksNextStep } from '../../data/worksContractWords.js';
 import { inShipStores } from '../../systems/shipStores.js';
@@ -760,11 +760,11 @@ function tradeRouteAction(state) {
   const free = owned > 0 ? sellableCargoQuantity(state, waypoint.commodityId) : 0;
   const mapAction = tradeRouteMapAction(state, waypoint);
   const body = free > 0
-    ? `Sell ${free.toLocaleString('en-US')} ${free === 1 ? 'unit' : 'units'} of ${commodityName} at ${stationName}. Open the map if the route needs a jump.`
+    ? `Sell ${counted(free, 'unit', undefined, state)} of ${commodityName} at ${stationName}. Open the map if the route needs a jump.`
     : owned > 0 ? `All ${commodityName} aboard is reserved. Check the contract before loading more for ${stationName}.`
     : `Route set to ${stationName} for ${commodityName}. Load cargo from the Market, or review the destination before launch.`;
   const meta = [
-    owned > 0 ? `${owned.toLocaleString('en-US')} ${owned === 1 ? 'unit' : 'units'} aboard` : 'No cargo aboard',
+    owned > 0 ? `${counted(owned, 'unit', undefined, state)} aboard` : `No ${commodityName} aboard`,
     sectorName,
   ].filter(Boolean).join(' · ');
   return {
@@ -791,7 +791,11 @@ function cargoLoad(state) {
   const slotted = Array.isArray(cargo?.slots) && cargo.slotCount > 0;
   const cap = slotted ? cargo.slotCount : Math.max(0, Number(cargo?.capVolume) || 0);
   const free = slotted ? freeSlotCount(cargo.slots, cap) : Math.max(0, cap - (cargo?.usedVolume || 0));
-  const meta = slotted ? `${free} ${free === 1 ? 'slot' : 'slots'} free` : free.toFixed(free < 10 ? 1 : 0) + ' units free';
+  // Legacy volume can include tenths. counted() rounds to whole items.
+  const amount = slotted ? free : Number(free.toFixed(free < 10 ? 1 : 0));
+  const meta = Number.isInteger(amount)
+    ? `${counted(amount, slotted ? 'slot' : 'unit', undefined, state)} free`
+    : `${formatNumber(amount, state)} units free`;
   return { cap, meta, ratio: cap > 0 ? 1 - free / cap : 0 };
 }
 

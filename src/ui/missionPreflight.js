@@ -905,6 +905,7 @@ export function missionPreflight(m, state) {
     // including eligible goods already aboard, as in missions._acceptPreflight.
     chips.push({ kind: 'info', text: `Return up to ${fmtHoldUnits(cargoNeed.qty)} × ${commodityName(m.params.cmdtyId)} · partial returns accepted` });
   } else if (cargoNeed.qty > 0) {
+    const units = `${fmtHoldUnits(cargoNeed.qty)} ${pluralWord(cargoNeed.qty, 'unit')}`;
     const oneLoad = ONE_LOAD_CARGO_TYPES.has(m && m.type);
     if (oneLoad) {
       // The sim's _acceptPreflight rejects on free slots, before collateral/upfront charges.
@@ -912,15 +913,15 @@ export function missionPreflight(m, state) {
       const p = (m && m.params) || {};
       const fit = p.cmdtyId ? slotFitFor(state, p.cmdtyId) : 0;
       const fits = fit >= cargoNeed.qty;
-      if (!fits) blockers.push(`Need ${fmtHoldUnits(cargoNeed.qty)} units of hold space for this contract`);
+      if (!fits) blockers.push(`Need ${units} of hold space for this contract`);
       chips.push({
         kind: fits ? 'ok' : 'bad',
         text: m.type === 'salvage_retrieval' && inShipStores(p.cmdtyId)
-          ? `${fmtHoldUnits(cargoNeed.qty)} ${pluralWord(cargoNeed.qty, 'unit')} · no hold space needed`
-          : `${fmtHoldUnits(cargoNeed.qty)} units hold required`,
+          ? `${units} · no hold space needed`
+          : `Hold required · ${units}`,
       });
     } else {
-      chips.push({ kind: 'info', text: `${cargoNeed.qty.toLocaleString('en-US')} units quota` });
+      chips.push({ kind: 'info', text: `Quota · ${units}` });
     }
     const staging = missionCargoStaging(m, state);
     if (staging && staging.chip) chips.push(staging.chip);
