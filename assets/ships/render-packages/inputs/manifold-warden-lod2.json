@@ -32,8 +32,8 @@
     "metadataUrl": "assets/ships/release/render-packages/manifold-warden-lod2/render-package.json",
     "outputDir": "assets/ships/release/render-packages/manifold-warden-lod2",
     "releaseAssetId": "wholeship_manifold_warden_lod2",
-    "releaseBytes": 411080,
-    "releaseSha256": "72a3556899248cc5a4da392d7e7c4a97f88749a2d11747588b14b6986f5a80ca",
+    "releaseBytes": 401432,
+    "releaseSha256": "387f20ba35413bbbcf5739cc1f90250e279ffcbdc33e96728deba86f32a65d88",
     "rootNode": "MANIFOLD_WARDEN_LOD2_ROOT",
     "runtimeAssetId": "SF_WHOLESHIP_MANIFOLD_WARDEN",
     "slot": "hull",
@@ -46,11 +46,11 @@
     "ktx2Textures": 6,
     "meshoptBufferViews": 36,
     "release": "assets/ships/release/parts/wholeships/manifold_warden_lod2.glb",
-    "releaseBytes": 411080,
-    "releaseSha256": "72a3556899248cc5a4da392d7e7c4a97f88749a2d11747588b14b6986f5a80ca",
+    "releaseBytes": 401432,
+    "releaseSha256": "387f20ba35413bbbcf5739cc1f90250e279ffcbdc33e96728deba86f32a65d88",
     "source": "assets/ships/parts/wholeships/manifold_warden_lod2.glb",
-    "sourceBytes": 536560,
-    "sourceSha256": "3c653880791d17f2df97b1ce57ef4162be54feaa5b32fe25704e6d55d128b7a0",
+    "sourceBytes": 519856,
+    "sourceSha256": "5c308748225b6206f1a9a7f364e9e2e914150cf28bb09152190bec8408382f54",
     "textures": 6
   },
   "runtime": {
@@ -301,8 +301,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 411080,
-    "sha256": "72a3556899248cc5a4da392d7e7c4a97f88749a2d11747588b14b6986f5a80ca",
+    "bytes": 401432,
+    "sha256": "387f20ba35413bbbcf5739cc1f90250e279ffcbdc33e96728deba86f32a65d88",
     "uri": "assets/ships/release/parts/wholeships/manifold_warden_lod2.glb"
   }
 }

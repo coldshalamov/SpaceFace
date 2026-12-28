@@ -94,12 +94,13 @@ def build():
     for x in STACK_X:
         heat_stack(ship, x)
 
-    ship.detail = 2
+    # The clamps carry the shoulder line between the frost plates. Keep them
+    # on both distant hulls and spend fewer triangles on their bevels.
+    ship.lod_ratios = {1: 0.22, 2: 0.115}
     F.boxes(ship, 'HeaderClamps', [
         ((x, side * 10.1, 1.55), (0.6, 2.1, 1.46))
         for x in range(-24, 25, 4) for side in (-1, 1)
     ], material='paint2', bevel=0.12)
-    ship.detail = 0
     F.light(ship, 'PortNav', (29.6, 8, 2.12), 'glow_red', size=0.35)
     F.light(ship, 'StarboardNav', (29.6, -8, 2.12), 'glow_green', size=0.35)
     ship.hook('HOOK_DRIVE_CORE', (-31, 0, -2.8))

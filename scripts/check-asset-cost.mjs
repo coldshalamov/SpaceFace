@@ -93,7 +93,6 @@ const RATCHET = Object.freeze({
   "wholeships/ranger_verge_surveyor.glb:lod1": 0.06403914,
   "wholeships/ship_stormshift_receiver_v01.glb:lod1": 0.09842315,
   "wholeships/ship_stormshift_receiver_v01.glb:lod2": 0.02092774,
-  "wholeships/manifold_warden.glb:lod1": 0.04636902,
   "wholeships/ashline_rig_corsair_blade.glb:lod2": 0.02232281,
   "wholeships/pelican_production_v1.glb:lod2": 0.00023700,
   "wholeships/yard_tug.glb:lod2": 0.05270700,

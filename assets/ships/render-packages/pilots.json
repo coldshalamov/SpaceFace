@@ -11158,8 +11158,8 @@
       ],
       "outputDir": "assets/ships/release/render-packages/manifold-warden-lod1",
       "metadataUrl": "assets/ships/release/render-packages/manifold-warden-lod1/render-package.json",
-      "releaseSha256": "d111b3edc1c449ae7ef4019c07f0ea2ae2d107e09d17f1b592c50002e602c0df",
-      "releaseBytes": 528500
+      "releaseSha256": "049e882ebfe0f71a030f65a955c8024253c5d2649d2c8203c96895e374eeb2cf",
+      "releaseBytes": 507492
     },
     {
       "key": "manifold-warden-lod2",
@@ -11179,8 +11179,8 @@
       ],
       "outputDir": "assets/ships/release/render-packages/manifold-warden-lod2",
       "metadataUrl": "assets/ships/release/render-packages/manifold-warden-lod2/render-package.json",
-      "releaseSha256": "72a3556899248cc5a4da392d7e7c4a97f88749a2d11747588b14b6986f5a80ca",
-      "releaseBytes": 411080
+      "releaseSha256": "387f20ba35413bbbcf5739cc1f90250e279ffcbdc33e96728deba86f32a65d88",
+      "releaseBytes": 401432
     },
     {
       "key": "arc-coil",

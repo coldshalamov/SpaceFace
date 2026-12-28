@@ -1,7 +1,7 @@
 {
   "counts": {
-    "green": 56,
-    "red": 248,
+    "green": 57,
+    "red": 247,
     "rows": 304
   },
   "generatedBy": "scripts/model-truth-census.mjs",
@@ -130539,10 +130539,10 @@
         "lod1": true,
         "lod2": true,
         "outlineDeltaWu": {
-          "lod1": 11.913066,
-          "lod2": 11.913066
+          "lod1": 0.178161,
+          "lod2": 0.178161
         },
-        "overTolerance": true,
+        "overTolerance": false,
         "toleranceWu": 4
       },
       "materials": [
@@ -130878,9 +130878,7 @@
         "silhouetteRadius": 32.882494,
         "toleranceWu": 3.945899
       },
-      "reasons": [
-        "lod-outline"
-      ],
+      "reasons": [],
       "shell": {
         "boundaryEdges": 568,
         "inwardFaceFraction": 0.38,
@@ -130987,7 +130985,7 @@
       ],
       "solid": true,
       "source": "glb",
-      "status": "red",
+      "status": "green",
       "tasteBudget": null,
       "triangles": 36764,
       "unmeasuredHitVolumes": [],
