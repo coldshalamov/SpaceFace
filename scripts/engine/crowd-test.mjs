@@ -80,14 +80,15 @@ async function runArm(argv, root, target) {
   let publish = null;
   const h = await bootSimHost({
     seed: 73311,
-    boot: { kind: 'swarm', opts, beforeCommands: [] },
+    // Before the round is planned: set later, the round has already been laid out without the swarm.
+    boot: { kind: 'swarm', opts, beforeCommands: argv.real
+      ? [{ kind: 'settings', key: 'settings.gameplay.bigSwarmLaunch', value: true }] : [] },
     scenarioContract: JSON.parse(readFileSync(join(root, 'src/data/scenarios/47a.scenario.json'), 'utf8')),
     initExtra: { combatDrawTransport: 'transfer', bridgeAll: true, shipInputSnapshots: false,
       domainMirroring: createDomainMirroringProfile() },
     hostOptions: { onFlightCommit() { publish?.(); return true; }, poseTableOwnsTransforms: () => true },
   });
   const { state, bus, registry } = h;
-  if (argv.real) state.settings.gameplay.bigSwarmLaunch = true;
   const writer = createRenderTableWriter(createRenderTable({ shared: false }),
     { vitals: h.host.tableVitals, include: needsRoomPose });
   publish = () => writer.writeTick(state, state.tick, state.simTime, performance.now(), h.host.journal);
@@ -257,7 +258,9 @@ async function runArm(argv, root, target) {
     controlMs: { before: controlBefore, after: controlMs() },
   };
   result.machineDrifted = Math.abs(result.controlMs.after / result.controlMs.before - 1) > 0.25;
-  result.problems = real ? [] : armProblems(result);
+  result.problems = !real ? armProblems(result)
+    : [!(result.live.light.worst > 0) && 'the real round had no light enemies',
+      rows.inactive > 0 && `the round was over for ${rows.inactive} steps`].filter(Boolean);
   if (result.problems.length) result.status = 'invalid';
   h.dispose();
   return result;
