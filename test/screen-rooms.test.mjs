@@ -3,12 +3,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { installDom } from './helpers/mini-dom.mjs';
+import { dispatch, installDom } from './helpers/mini-dom.mjs';
 import { createScreenManager } from '../src/ui/screenManager.js';
 import { createGameState } from '../src/core/gameState.js';
 import { resetRunUiState } from '../src/core/newGameBoot.js';
 import { SCREEN_ROOMS, hangRoom } from '../src/ui/screenRooms.js';
-import { PLACES, seatPlace } from '../src/ui/placeBackdrop.js';
+import { mountPlace, PLACES, seatPlace, warmPlace } from '../src/ui/placeBackdrop.js';
 
 const ROOT = new URL('../', import.meta.url);
 const picture = (id) => PLACES[id].src || `assets/ui/generated/places/${id}.webp`;
@@ -38,6 +38,54 @@ test('a room is hung once per visit and taken down with its screen', () => {
     room.dispose();
     assert.equal(rooms(), 0, 'a closed screen holds no room');
   }
+});
+
+function trackPictures(t) {
+  const { env, el } = openWindow({ wide: true, still: true });
+  t.after(() => env.restore());
+  const doc = el.ownerDocument;
+  const images = [];
+  const make = doc.createElement;
+  doc.createElement = tag => {
+    const node = make(tag);
+    if (tag === 'img') images.push(node);
+    return node;
+  };
+  return { doc, el, images };
+}
+
+test('an immediate visit adopts the pending painting once, even with a simultaneous launch overlay', t => {
+  const { doc, el, images } = trackPictures(t);
+  warmPlace('pit-bay', doc);
+  const seat = seatPlace(el, 'pit-bay');
+  seat.show();
+  assert.equal(images.length, 1);
+  const overlay = mountPlace(doc.body, 'pit-bay');
+  assert.equal(images.length, 2);
+  assert.ok(el.contains(images[0]));
+  assert.ok(overlay.el.contains(images[1]));
+  dispatch(images[0], 'load');
+  assert.ok(el.querySelector('.sf-place__fit').classList.contains('is-on'));
+  seat.hide();
+  assert.ok(overlay.el.contains(images[1]));
+  seat.dispose();
+  overlay.dispose();
+});
+
+test('failed room preloads retry, completed ones keep only the URL warm', t => {
+  const { doc, el, images } = trackPictures(t);
+  warmPlace('save-hall', doc);
+  dispatch(images[0], 'error');
+  warmPlace('save-hall', doc);
+  assert.equal(images.length, 2);
+  dispatch(images[1], 'load');
+  warmPlace('save-hall', doc);
+  assert.equal(images.length, 2);
+  const room = mountPlace(el, 'save-hall');
+  assert.equal(images.length, 3);
+  assert.ok(el.contains(images[2]));
+  assert.equal(images[2].src, images[1].src);
+  room.dispose();
 });
 
 test('closing a screen lets its room go once it has faded, and coming straight back keeps it', async () => {

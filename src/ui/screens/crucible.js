@@ -97,8 +97,8 @@ import { SWARM_CABINET_ATTRACT_TAPE } from '../swarmCabinetAttractTape.js';
 import { injectOrreryScreens } from '../orrery/screenLayouts.js';
 import { injectCrucibleDoorLayouts } from '../orrery/crucible-doorLayouts.js';
 import { buildRunOverImpactCard, createDeathDial, initials as deathDialInitials, placeRunOverImpact } from '../orrery/deathDial.js';
-import { injectCrucibleResultsLayouts, injectRunOverLayouts, RUN_OVER_LIFT_SRC } from '../orrery/crucibleResultsLayouts.js';
-import { isPhone, mountPlace, seatPlace } from '../placeBackdrop.js';
+import { injectCrucibleResultsLayouts, injectRunOverLayouts } from '../orrery/crucibleResultsLayouts.js';
+import { isPhone, mountPlace, seatPlace, warmPlace } from '../placeBackdrop.js';
 import { PILOT_BRANCHES, PILOT_EVOLUTIONS } from '../../data/pilotTree.js';
 import {
   buildCodeFor,
@@ -767,18 +767,6 @@ function weeklyDoorCard() {
   };
 }
 
-/** Run Over stands on the service lift; the Swarm door fetches it once, so the first death never
- *  waits on the picture (boot never pays for it: only a pilot at the Swarm door does). */
-let runOverLiftWarm = null;
-function warmRunOverLift() {
-  if (runOverLiftWarm || typeof Image !== 'function') return;
-  try {
-    runOverLiftWarm = new Image();
-    runOverLiftWarm.decoding = 'async';
-    runOverLiftWarm.src = RUN_OVER_LIFT_SRC;
-  } catch { /* decoration */ }
-}
-
 export const crucibleScreen = {
   id: 'crucible',
 
@@ -788,7 +776,8 @@ export const crucibleScreen = {
 
   mount(rootEl, ctx) {
     this._embarkSpecActive = false;
-    warmRunOverLift();
+    // Share the first-death prefetch with the results screen's own place.
+    warmPlace('service-lift', rootEl.ownerDocument);
     const door = this;
     let enterButton = null;
     let preparation = null;

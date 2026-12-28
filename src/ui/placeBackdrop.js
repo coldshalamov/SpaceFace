@@ -285,14 +285,21 @@ export const isPhone = (doc = globalThis.document) => doc?.documentElement?.data
 
 export const placeUrl = (id) => runtimeAssetUrl(PLACES[id].src || `${ROOT}${id}.webp`, import.meta.url);
 
-const warmed = new Map();
-/** Fetch and decode a room before the player opens its door. */
+// Hidden screen mounts may warm a dozen rooms before the first flight. Keep
+// an image only while its request is pending. A null entry records a warm
+// URL without keeping a detached full-screen painting alive behind gameplay.
+const warmed = new WeakMap();
 export function warmPlace(id, doc = globalThis.document) {
-  if (!PLACES[id] || warmed.has(id) || typeof doc?.createElement !== 'function') return;
+  if (!PLACES[id] || typeof doc?.createElement !== 'function') return;
+  let requests = warmed.get(doc);
+  if (!requests) warmed.set(doc, requests = new Map());
+  if (requests.has(id)) return;
   const img = doc.createElement('img');
   img.decoding = 'async';
+  requests.set(id, img);
+  img.addEventListener('load', () => requests.set(id, null), { once: true });
+  img.addEventListener('error', () => requests.delete(id), { once: true });
   img.src = placeUrl(id);
-  warmed.set(id, img);
 }
 
 // One fixed scatter: the sparks look thrown, and two visits to a room look the same.
@@ -305,7 +312,12 @@ function buildRoom(doc, id) {
   fit.dataset.place = id;
   fit.style.setProperty('--at-x', String(place.at[0] / 100));
   fit.style.setProperty('--at-y', String(place.at[1] / 100));
-  const img = doc.createElement('img');
+  // An immediate open takes over the pending fetch. Never take an image
+  // from a mounted room (the launch veil and door can share a painting).
+  const requests = warmed.get(doc);
+  const pending = requests?.get(id);
+  if (pending) requests.set(id, null);
+  const img = pending || doc.createElement('img');
   img.className = 'sf-place__img';
   img.alt = ''; img.decoding = 'async'; img.draggable = false;
   fit.appendChild(img);
@@ -379,7 +391,7 @@ export function mountPlace(host, id = null, { drift = true } = {}) {
     const made = room = buildRoom(doc, wanted);
     const show = () => { if (room === made && !disposed) made.fit.classList.add('is-on'); };
     made.img.addEventListener('load', show);
-    made.img.src = placeUrl(wanted);
+    if (!made.img.src) made.img.src = placeUrl(wanted);
     root.insertBefore(made.fit, shade);
     shade.style.background = PLACES[wanted].shade || '';
     if (made.img.complete && made.img.naturalWidth) { void made.fit.offsetWidth; show(); }
