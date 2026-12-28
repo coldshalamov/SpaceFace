@@ -23,8 +23,17 @@ test('chase ray distinguishes a ground intercept from sky on the same cached cam
   assert.ok(ground.z < 0);
   assert.equal(aim(540).y, 0);
   assert.equal(aim(180).y, undefined);
+  assert.equal(aim(540).y, 0);
+  // Keep both the cursor and the displayed picture still across the switch.
   state.camera.zoomView = 'overhead';
   assert.equal(aim(540).y, undefined);
+  state.camera.zoomView = 'racing';
+  assert.equal(aim(540).y, 0);
+  // A steering contract can keep the stern camera with a planar helm.
+  state.missions = { active: [{ status: 'active', params: { steerLock: 'racing' } }] };
+  assert.equal(aim(540).y, undefined);
+  state.missions.active.length = 0;
+  assert.equal(aim(540).y, 0);
 });
 
 test('free aim and the Line follow the physical cursor regardless of combat stick calibration', () => {
