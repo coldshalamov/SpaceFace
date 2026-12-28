@@ -78,6 +78,50 @@ test('every spawn definition in the manifest maps to a nonzero archetype index',
   assert.equal(archetypeIndexOf({ type: 'fx', data: {} }), ARCHETYPE_INDEX_UNNAMED);
 });
 
+test('a reused render row follows changes of role, cargo, rock and equipment stamps', () => {
+  const entity = { type: 'fx', data: {} };
+  const check = () => {
+    const key = archetypeKeyOf(entity);
+    assert.equal(archetypeNameForIndex(archetypeIndexOf(entity)), key, entity.type);
+    const built = archetypeKeyBuildCount();
+    assert.equal(archetypeNameForIndex(archetypeIndexOf(entity)), key);
+    assert.equal(archetypeKeyBuildCount(), built);
+  };
+  const stamp = (type, fields) => {
+    entity.type = type;
+    Object.assign(entity.data, fields);
+    check();
+  };
+  stamp('fx', { placeId: 'place_container_rack' });
+  stamp('fx', { dressingId: 'place_utility_module' });
+  stamp('fx', { authoredPayloadAssetId: 'pod_cargo_container' });
+  stamp('fx', { isGate: true });
+  stamp('fx', { isGate: false, defId: 'ship_hornet', appearance: {} });
+  entity.data.appearance.variantId = 'customs_cutter';
+  check();
+  stamp('asteroid', { typeId: 'ast_common_rock' });
+  stamp('asteroid', { typeId: 'ast_crystalline' });
+  stamp('asteroid', { typeId: 'unknown', rockPlaceId: 'place_aftermath_wreck_corvette_forward' });
+  stamp('debris', {});
+  stamp('projectile', { defId: undefined, weaponId: 'wpn_glaive_s' });
+  stamp('projectile', { weaponDefId: 'wpn_siege_lance_l' });
+  stamp('wreck', { hulkVisual: { lootTableId: 'lancer_sniper' } });
+  entity.data.hulkVisual.lootTableId = 'detonator_dart';
+  check();
+  entity.data = { kind: 'magnet' };
+  stamp('pickup', {});
+  stamp('pickup', { dropId: 'big_bang' });
+  stamp('station', { stationTypeId: 'blackmarket' });
+  stamp('station', { isGate: true });
+  entity.data = { trafficRole: 'stormshift_receiver', worldRecordId: 'one', itinerary: { kind: 'anvil_work' } };
+  stamp('ship', {});
+  entity.data.itinerary.role = 'receiver';
+  check();
+  stamp('ship', { trafficRole: 'courier' });
+  entity.data = null;
+  check();
+});
+
 test('a visual change changes the published archetype id and bumps membership', () => {
   const table = createRenderTable({ capacity: 4, shared: false });
   const writer = createRenderTableWriter(table, { archetypeOf: (state, e) => archetypeIndexOf(e) });

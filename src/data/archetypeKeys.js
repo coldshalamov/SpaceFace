@@ -28,7 +28,9 @@ const INDEX_BY_KEY = new Map(ARCHETYPE_NAMES.slice(1).map((name, i) => [name, i 
 
 /** First cooked enemy-hull key carrying this silhouette suffix, or null (sorted-union order). */
 const ENEMY_HULL_KEY_BY_SILHOUETTE = new Map();
+const FIELD_INDEX = new Map();
 for (const name of ARCHETYPE_NAMES.slice(1)) {
+  if (name.startsWith('sector-field|')) FIELD_INDEX.set(name.slice('sector-field|'.length), INDEX_BY_KEY.get(name));
   if (!name.startsWith('enemy-hull|')) continue;
   const silhouette = name.slice(name.lastIndexOf('|') + 1);
   if (silhouette && !ENEMY_HULL_KEY_BY_SILHOUETTE.has(silhouette)) ENEMY_HULL_KEY_BY_SILHOUETTE.set(silhouette, name);
@@ -93,6 +95,18 @@ export function archetypeIndexFor(def, role, variant) {
   return key ? INDEX_BY_KEY.get(key) : ARCHETYPE_INDEX_UNNAMED;
 }
 
+function isShipShaped(type, defId) {
+  return type === 'ship' || type === 'drone' || type === 'freighter' || !type
+    || (!!defId && type !== 'wreck' && type !== 'asteroid' && type !== 'pickup' && type !== 'station');
+}
+
+function isRockBody(type) {
+  return type === 'asteroid' || type === 'boulder' || type === 'rock' || type === 'debris';
+}
+
+const hulkLootOf = d => d.hulkVisual && typeof d.hulkVisual === 'object' ? d.hulkVisual.lootTableId : undefined;
+const bossKindOf = d => d.bossDressing && typeof d.bossDressing === 'object' ? d.bossDressing.kind : undefined;
+
 /**
  * The cooked key naming one live entity (or an entity-spec-shaped object, as spawners build
  * before the body exists). Pure: reads only fields stamped at spawn, so the worker's publish
@@ -111,10 +125,9 @@ export function archetypeKeyOf(entity) {
   const push = (...keys) => { for (const key of keys) if (key) candidates.push(key); };
 
   // Only ships (and ship-shaped specs) name by hull identity; every other type names below.
-  const shipShaped = type === 'ship' || type === 'drone' || type === 'freighter' || !type
-    || (defId && type !== 'wreck' && type !== 'asteroid' && type !== 'pickup' && type !== 'station');
+  const shipShaped = isShipShaped(type, defId);
   if (shipShaped) {
-    const bossKind = data.bossDressing && typeof data.bossDressing === 'object' ? str(data.bossDressing.kind) : null;
+    const bossKind = str(bossKindOf(data));
     if (bossKind) push(`enemy-hull|${bossKind}`);
     if (defId === 'ship_hornet' && str(data.appearance && data.appearance.variantId) === 'customs_cutter') {
       push('enemy-hull|customs_cutter|ship_hornet|customs_prow');
@@ -150,15 +163,14 @@ export function archetypeKeyOf(entity) {
   }
 
   if (type === 'wreck') {
-    const hulkLoot = data.hulkVisual && typeof data.hulkVisual === 'object'
-      ? str(data.hulkVisual.lootTableId) : null;
+    const hulkLoot = str(hulkLootOf(data));
     if (hulkLoot) push(`enemy-wreck|${hulkLoot}`);
     if (hostileId) push(`enemy-wreck|${hostileId}`);
     const wreckClass = str(data.wreckClass);
     if (wreckClass) push(`wreck-class|${wreckClass}`);
   }
 
-  if (type === 'asteroid' || type === 'boulder' || type === 'rock' || type === 'debris') {
+  if (isRockBody(type)) {
     const rockType = str(data.typeId) || str(data.rockType) || str(data.bodyId);
     if (rockType) push(`sector-field|${rockType}`, `debris-rock|${rockType}`, `debris-body|${rockType}`);
     const place = placeIdOf(data.placeId) || placeIdOf(data.rockPlaceId);
@@ -220,78 +232,74 @@ export function archetypeKeyBuildCount() {
 export function archetypeIndexOf(entityOrDef, role, variant) {
   if (typeof entityOrDef === 'string') return archetypeIndexFor(entityOrDef, role, variant);
   if (!entityOrDef || typeof entityOrDef !== 'object') return ARCHETYPE_INDEX_UNNAMED;
-  const data = entityOrDef.data;
-  const hasData = data !== null && typeof data === 'object';
-  const type = entityOrDef.type;
-  const isPlayer = entityOrDef.isPlayer;
-  const defId = hasData ? data.defId : undefined;
-  const hullDefId = hasData ? data.hullDefId : undefined;
-  const silhouette = hasData ? data.silhouette : undefined;
-  const lootTableId = hasData ? data.lootTableId : undefined;
-  const enemyId = hasData ? data.enemyId : undefined;
-  const enemyTypeId = hasData ? data.enemyTypeId : undefined;
-  const bossDressing = hasData ? data.bossDressing : undefined;
-  const bossKind = bossDressing && typeof bossDressing === 'object' ? bossDressing.kind : undefined;
-  const appearance = hasData ? data.appearance : undefined;
-  const appearanceVariantId = appearance ? appearance.variantId : undefined;
-  const trafficRole = hasData ? data.trafficRole : undefined;
-  const worldRecordId = hasData ? data.worldRecordId : undefined;
-  const itinerary = hasData ? data.itinerary : undefined;
-  const itineraryKind = itinerary ? itinerary.kind : undefined;
-  const itineraryRole = itinerary ? itinerary.role : undefined;
-  const activityCastId = hasData ? data.activityCastId : undefined;
-  const activityId = hasData ? data.activityId : undefined;
-  const broodFamilyId = hasData ? data.broodFamilyId : undefined;
-  const familyId = hasData ? data.familyId : undefined;
-  const broodId = hasData ? data.broodId : undefined;
-  const hulkVisual = hasData ? data.hulkVisual : undefined;
-  const hulkLootTableId = hulkVisual && typeof hulkVisual === 'object' ? hulkVisual.lootTableId : undefined;
-  const wreckClass = hasData ? data.wreckClass : undefined;
-  const typeId = hasData ? data.typeId : undefined;
-  const rockType = hasData ? data.rockType : undefined;
-  const bodyId = hasData ? data.bodyId : undefined;
-  const placeId = hasData ? data.placeId : undefined;
-  const rockPlaceId = hasData ? data.rockPlaceId : undefined;
-  const archetypeGlb = hasData ? data.archetypeGlb : undefined;
-  const pickupKind = type === 'pickup' && hasData ? data.kind : undefined;
-  const dropId = hasData ? data.dropId : undefined;
-  const weaponDefId = hasData ? data.weaponDefId : undefined;
-  const weaponId = hasData ? data.weaponId : undefined;
-  const isGate = hasData ? data.isGate : undefined;
-  const stationTypeId = hasData ? data.stationTypeId : undefined;
-  const stationType = hasData ? data.stationType : undefined;
-  const authoredPayloadAssetId = hasData ? data.authoredPayloadAssetId : undefined;
-  const dressingId = hasData ? data.dressingId : undefined;
-  const modelId = hasData ? data.modelId : undefined;
-  const cached = archetypeIndexCache.get(entityOrDef);
-  if (cached
-    && cached.type === type && cached.isPlayer === isPlayer
-    && cached.defId === defId && cached.hullDefId === hullDefId
-    && cached.silhouette === silhouette
-    && cached.lootTableId === lootTableId && cached.enemyId === enemyId && cached.enemyTypeId === enemyTypeId
-    && cached.bossKind === bossKind && cached.appearanceVariantId === appearanceVariantId
-    && cached.trafficRole === trafficRole && cached.worldRecordId === worldRecordId
-    && cached.itineraryKind === itineraryKind && cached.itineraryRole === itineraryRole
-    && cached.activityCastId === activityCastId && cached.activityId === activityId
-    && cached.broodFamilyId === broodFamilyId && cached.familyId === familyId && cached.broodId === broodId
-    && cached.hulkLootTableId === hulkLootTableId && cached.wreckClass === wreckClass
-    && cached.typeId === typeId && cached.rockType === rockType && cached.bodyId === bodyId
-    && cached.placeId === placeId && cached.rockPlaceId === rockPlaceId && cached.archetypeGlb === archetypeGlb
-    && cached.pickupKind === pickupKind && cached.dropId === dropId && cached.weaponDefId === weaponDefId && cached.weaponId === weaponId
-    && cached.isGate === isGate && cached.stationTypeId === stationTypeId && cached.stationType === stationType
-    && cached.authoredPayloadAssetId === authoredPayloadAssetId
-    && cached.dressingId === dressingId && cached.modelId === modelId) {
-    return cached.index;
+  const d = entityOrDef.data;
+  const data = d !== null && typeof d === 'object' ? d : EMPTY;
+  // A known field type is the first candidate for an asteroid, even when its
+  // rock also has a place model. Resolve it directly on every read so a change
+  // of type or a newly unnamed rock immediately takes the correct path.
+  if (entityOrDef.type === 'asteroid') {
+    const field = FIELD_INDEX.get(data.typeId);
+    if (field) return field;
   }
+  const cached = archetypeIndexCache.get(entityOrDef);
+  if (cached && significantFieldsUnchanged(cached, entityOrDef, data)) return cached.index;
+  return rememberIndex(entityOrDef, data);
+}
+
+// Compare only fields that can name this kind of body. Changes to nested
+// data (an appearance swap, a traffic reassignment) must be visible on
+// the very next publish, even if the object references never change.
+const EMPTY = Object.freeze({});
+function significantFieldsUnchanged(c, e, d) {
+  const type = c.type;
+  if (type !== e.type || c.placeId !== d.placeId || c.archetypeGlb !== d.archetypeGlb
+      || c.authoredPayloadAssetId !== d.authoredPayloadAssetId
+      || c.dressingId !== d.dressingId || c.modelId !== d.modelId || c.isGate !== d.isGate) return false;
+  if ((type === 'station' || type === 'gate' || d.isGate === true)
+      && (c.stationTypeId !== d.stationTypeId || c.stationType !== d.stationType)) return false;
+  if (type === 'station') return true;
+  if (type === 'pickup') return c.pickupKind === d.kind && c.dropId === d.dropId;
+  if (isRockBody(type) && (c.typeId !== d.typeId || c.rockType !== d.rockType
+      || c.bodyId !== d.bodyId || c.rockPlaceId !== d.rockPlaceId)) return false;
+  if (type === 'asteroid') return true;
+  if (type === 'wreck') {
+    return c.isPlayer === e.isPlayer && c.lootTableId === d.lootTableId
+      && c.enemyId === d.enemyId && c.enemyTypeId === d.enemyTypeId
+      && c.hulkLootTableId === hulkLootOf(d) && c.wreckClass === d.wreckClass;
+  }
+  if (c.defId !== d.defId || c.hullDefId !== d.hullDefId) return false;
+  if (type === 'projectile' && (c.weaponDefId !== d.weaponDefId || c.weaponId !== d.weaponId)) return false;
+  // The two hull stamps and the type above fully determine shipShaped.
+  if (!c.shipShaped) return true;
+  return c.isPlayer === e.isPlayer && c.silhouette === d.silhouette
+    && c.lootTableId === d.lootTableId && c.enemyId === d.enemyId && c.enemyTypeId === d.enemyTypeId
+    && c.bossKind === bossKindOf(d) && c.appearanceVariantId === d.appearance?.variantId
+    && c.trafficRole === d.trafficRole && c.worldRecordId === d.worldRecordId
+    && c.itineraryKind === d.itinerary?.kind && c.itineraryRole === d.itinerary?.role
+    && c.activityCastId === d.activityCastId && c.activityId === d.activityId
+    && c.broodFamilyId === d.broodFamilyId && c.familyId === d.familyId && c.broodId === d.broodId;
+}
+
+function rememberIndex(e, d) {
   archetypeKeyBuilds++;
-  const key = archetypeKeyOf(entityOrDef);
+  const key = archetypeKeyOf(e);
   const index = key ? INDEX_BY_KEY.get(key) : ARCHETYPE_INDEX_UNNAMED;
-  archetypeIndexCache.set(entityOrDef, {
-    type, isPlayer, defId, hullDefId, silhouette, lootTableId, enemyId, enemyTypeId,
-    bossKind, appearanceVariantId, trafficRole, worldRecordId, itineraryKind, itineraryRole,
-    activityCastId, activityId, broodFamilyId, familyId, broodId, hulkLootTableId, wreckClass,
-    typeId, rockType, bodyId, placeId, rockPlaceId, archetypeGlb, pickupKind, dropId, weaponDefId, weaponId,
-    isGate, stationTypeId, stationType, authoredPayloadAssetId, dressingId, modelId, index,
+  archetypeIndexCache.set(e, {
+    index, type: e.type, isPlayer: e.isPlayer,
+    shipShaped: isShipShaped(str(e.type), str(d.defId) || str(d.hullDefId)),
+    defId: d.defId, hullDefId: d.hullDefId, silhouette: d.silhouette,
+    lootTableId: d.lootTableId, enemyId: d.enemyId, enemyTypeId: d.enemyTypeId,
+    bossKind: bossKindOf(d), appearanceVariantId: d.appearance?.variantId,
+    trafficRole: d.trafficRole, worldRecordId: d.worldRecordId,
+    itineraryKind: d.itinerary?.kind, itineraryRole: d.itinerary?.role,
+    activityCastId: d.activityCastId, activityId: d.activityId,
+    broodFamilyId: d.broodFamilyId, familyId: d.familyId, broodId: d.broodId,
+    hulkLootTableId: hulkLootOf(d), wreckClass: d.wreckClass,
+    typeId: d.typeId, rockType: d.rockType, bodyId: d.bodyId, rockPlaceId: d.rockPlaceId,
+    pickupKind: d.kind, dropId: d.dropId, weaponDefId: d.weaponDefId, weaponId: d.weaponId,
+    isGate: d.isGate, stationTypeId: d.stationTypeId, stationType: d.stationType,
+    placeId: d.placeId, archetypeGlb: d.archetypeGlb, authoredPayloadAssetId: d.authoredPayloadAssetId,
+    dressingId: d.dressingId, modelId: d.modelId,
   });
   return index;
 }
