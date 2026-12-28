@@ -119,11 +119,16 @@ class Fittings {
     const lip = Math.min(.023, h * .22, c * .4);
     const g = cutPlate(a, b, c, h - 2 * lip, lip);
     const { uv, position, normal } = g.attributes;
+    // The caps keep the full panel print. The shoulder extends a lip past
+    // each edge, so fitting it to the cap would clamp the bevel to a line.
+    const rimWidth = w + 2 * lip, rimDepth = d + 2 * lip;
     for (let i = 0; i < uv.count; i++) {
-      const face = Math.abs(normal.getZ(i)) > .65;
+      const axial = Math.abs(normal.getZ(i));
+      const face = axial > .65;
       const across = face || Math.abs(normal.getX(i)) < Math.abs(normal.getY(i));
-      const u = across ? position.getX(i) / w : position.getY(i) / d;
-      const v = face ? position.getY(i) / d : (position.getZ(i) + lip) / h - .5;
+      const width = axial > .99 ? w : rimWidth, depth = axial > .99 ? d : rimDepth;
+      const u = across ? position.getX(i) / width : position.getY(i) / depth;
+      const v = face ? position.getY(i) / depth : (position.getZ(i) + lip) / h - .5;
       uv.setXY(i, u + .5, THREE.MathUtils.clamp(v + .5, 0, 1));
     }
     this.add(g.rotateX(-Math.PI / 2).translate(0, lip - h / 2, 0).rotateY(-angle), tint, x, y, z);

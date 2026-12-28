@@ -18,10 +18,12 @@ function referencePlate(tint, x, y, z, w, h, d, cut, angle, reverse) {
   const { uv, normal, position } = g.attributes;
   const color = new Float32Array(uv.count * 3);
   for (let i = 0; i < uv.count; i++) {
+    // ExtrudeGeometry emits a cap group then a shoulder/wall group.
+    const overhang = i < g.groups[0].count ? 0 : 2 * lip;
     const face = Math.abs(normal.getZ(i)) > .65;
     const across = face || Math.abs(normal.getX(i)) < Math.abs(normal.getY(i));
-    const u = across ? position.getX(i) / w : position.getY(i) / d;
-    const v = face ? position.getY(i) / d : (position.getZ(i) + lip) / h - .5;
+    const u = across ? position.getX(i) / (w + overhang) : position.getY(i) / (d + overhang);
+    const v = face ? position.getY(i) / (d + overhang) : (position.getZ(i) + lip) / h - .5;
     uv.setXY(i, u + .5, THREE.MathUtils.clamp(v + .5, 0, 1));
     const strip = THREE.MathUtils.clamp(uv.getX(i), 0, 1);
     uv.setXY(i, .352 + .225 * (reverse ? 1 - strip : strip), .171 + .164 * uv.getY(i));
@@ -45,6 +47,15 @@ test('Adventure plates retain ordered corners, hard edges and alternating sheet 
   assert.ok(merged.attributes.position.count <= plates.length * 144);
   assert.deepEqual(merged.groups, []);
   const expanded = merged.toNonIndexed();
+  const { uv } = expanded.attributes;
+  for (let i = 0; i < uv.count; i += 3) {
+    const [a, b, c] = [0, 1, 2].map(j => new THREE.Vector2().fromBufferAttribute(uv, i + j));
+    for (const { x, y } of [a, b, c]) {
+      assert.ok(x >= Math.fround(.352) && x <= Math.fround(.577) &&
+        y >= Math.fround(.171) && y <= Math.fround(.335), 'sample stays on the silver strip');
+    }
+    assert.ok(Math.abs(b.sub(a).cross(c.sub(a))) > 1e-12, 'each plate triangle samples a patch of paint');
+  }
   const bounds = new THREE.Box3();
   plates.forEach((args, i) => {
     const expected = referencePlate(...args, i % 2);
