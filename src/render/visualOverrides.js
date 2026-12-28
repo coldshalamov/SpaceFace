@@ -14,6 +14,7 @@ import { isCeresShipbreakSection } from './ceresShipbreakVisuals.js';
 // absent and diagnostic, but it must never publish a visually unrelated procedural body first.
 import * as THREE from 'three';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
+import { needsWaspFins, waspStandInFins } from './ships/standInFittings.js';
 import { gunSteelMaterial } from './fittedGuns.js';
 import { mountServiceHoist } from './serviceHoist.js';
 import { getGeometry } from './visualResources.js';
@@ -380,11 +381,8 @@ export function setBoundaryStandInResolver(resolver) {
 // the two pictures covering most of the hull keep theirs and the rest of the parts wear their colour.
 const STAND_IN_PICTURES = 2;
 const STAND_IN_MERGED = new WeakMap(); // record -> [{ geometry, material }] | null (not mergeable)
+const WASP_STAND_IN_MERGED = new WeakMap();
 const STAND_IN_MERGE_MAX_VERTICES = 400000;
-function refuseStandInMerge(record) {
-  STAND_IN_MERGED.set(record, null);
-  return null;
-}
 
 function buildStandInDirectLeaves(primitives, targetParent) {
   for (const primitive of primitives) {
@@ -476,8 +474,11 @@ function paintStandInPiece(piece, { color, emissive }, dimmed) {
   piece.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 }
 
-function standInMergedParts(record, primitives) {
-  if (STAND_IN_MERGED.has(record)) return STAND_IN_MERGED.get(record);
+function standInMergedParts(record, primitives, wasp) {
+  const cache = wasp ? WASP_STAND_IN_MERGED : STAND_IN_MERGED;
+  if (cache.has(record)) return cache.get(record);
+  // Keep a failed merge on the direct-leaf path for this silhouette.
+  cache.set(record, null);
   let parts = null;
   try {
     const usable = [];
@@ -491,13 +492,13 @@ function standInMergedParts(record, primitives) {
       // only releases normals; detached normals are recomputed smoothly from the kept positions
       // and indices instead of refusing the merge.
       if (!position || !position.array || position.array.length < position.count * position.itemSize
-        || position.itemSize !== 3) return refuseStandInMerge(record);
+        || position.itemSize !== 3) return null;
       const index = source.index;
-      if (index && (!index.array || index.array.length < index.count)) return refuseStandInMerge(record);
+      if (index && (!index.array || index.array.length < index.count)) return null;
       vertices += position.count;
       usable.push(primitive);
     }
-    if (!usable.length || vertices > STAND_IN_MERGE_MAX_VERTICES) return refuseStandInMerge(record);
+    if (!usable.length || vertices > STAND_IN_MERGE_MAX_VERTICES) return null;
     const pieces = usable.map((primitive) => {
       const source = primitive.geometry;
       const piece = new THREE.BufferGeometry();
@@ -568,6 +569,9 @@ function standInMergedParts(record, primitives) {
     const byPicture = new Map();
     surfaces.forEach((surface, i) => {
       const picture = kept.has(surface.baseMap) ? surface.baseMap : null;
+      // The raw yellow paint covers even the spine. Keep the stripe
+      // colour on the fins, with a blued steel spine like the live rig.
+      if (wasp && /_Hull$/i.test(usable[i].name)) surface.color = 0x394451;
       paintStandInPiece(pieces[i], surface, surface.baseMap && !picture);
       let list = byPicture.get(picture);
       if (!list) byPicture.set(picture, list = []);
@@ -576,11 +580,12 @@ function standInMergedParts(record, primitives) {
     parts = [];
     for (const [baseMap, list] of byPicture) {
       const own = list.map((i) => pieces[i]);
+      if (wasp && !baseMap) own.push(waspStandInFins(record.bounds.size[0] / WHOLE_SHIP_STAND_IN_TARGET_LENGTH));
       const indexed = own.every((piece) => piece.index);
       const ready = indexed ? own : own.map((piece) => (piece.index ? piece.toNonIndexed() : piece));
       const geometry = mergeCompatibleGeometries(ready);
       for (const piece of new Set([...own, ...ready])) piece.dispose();
-      if (!geometry) return refuseStandInMerge(record);
+      if (!geometry) return null;
       geometry.computeBoundingSphere();
       geometry.computeBoundingBox();
       geometry.userData = { ...(geometry.userData || {}), spacefaceSharedAsset: true, standInMerged: true };
@@ -591,9 +596,9 @@ function standInMergedParts(record, primitives) {
       });
     }
   } catch (_) {
-    return refuseStandInMerge(record);
+    return null;
   }
-  STAND_IN_MERGED.set(record, parts);
+  cache.set(record, parts);
   return parts;
 }
 
@@ -628,7 +633,7 @@ export function lodStandInFor(entity, record, target = null, sectorLease = null)
   group.scale.setScalar(groupScale);
   // Ships only: a hull stand-in is what a crowded fight draws many of (places keep their leaves).
   const merged = entity && entity.type === 'ship'
-    ? standInMergedParts(record, primitives) : null;
+    ? standInMergedParts(record, primitives, needsWaspFins(record, entity, sectorLease)) : null;
   let leafParent = group;
   if (merged) {
     const mergedSet = new THREE.Group();

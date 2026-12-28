@@ -2,6 +2,43 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { installVisualOverrides, lodStandInFor } from '../src/render/visualOverrides.js';
+import { intactCarriageGeometry } from '../src/render/ships/hostileFittings.js';
+import { joinStandInBatch } from '../src/render/standInBatch.js';
+
+test('waiting Swarmers keep their swept enamel wings in the three existing hull draws', () => {
+  const part = (name, color, map = null) => ({
+    name: 'LOD2_MOTION_HULL_CORE_' + name, tags: { lod: 'lod2' },
+    geometry: new THREE.BoxGeometry(16, 1, 3),
+    material: new THREE.MeshStandardMaterial({ color, map }),
+  });
+  const record = {
+    assetId: 'SF_WHOLESHIP_ASHLINE_DART', bounds: { size: [16, 2, 7] },
+    primitives: [part('Hull', 0xd9981e, new THREE.Texture()), part('Mechanical', 0x858a90, new THREE.Texture()),
+      part('CANOPY', 0x101924)],
+  };
+  const ship = { type: 'ship', radius: 12, team: 1, data: { lootTableId: 'wasp_swarmer' } };
+  const leaves = marker => marker.userData.standInMergedGroup.children;
+  const plain = leaves(lodStandInFor({ ...ship, team: 0 }, record));
+  const cooked = leaves(lodStandInFor({ type: 'ship' }, record, null, {}));
+  const marker = lodStandInFor(ship, record);
+  const fitted = leaves(marker);
+  assert.equal(fitted.length, 3);
+  for (const [i, mesh] of fitted.entries()) {
+    assert.equal(mesh.material.uuid, plain[i].material.uuid);
+    assert.equal(mesh.geometry.uuid, cooked[i].geometry.uuid);
+  }
+  const wing = intactCarriageGeometry('wasp_swarmer');
+  const bare = plain[2].geometry, combined = fitted[2].geometry;
+  assert.equal(combined.index.count, bare.index.count + wing.index.count);
+  assert.ok(Math.abs(combined.boundingBox.max.z * marker.scale.z - .649 * ship.radius) < 1e-5);
+  assert.deepEqual(combined.attributes.color.array.slice(bare.attributes.color.array.length), wing.attributes.color.array);
+  assert.ok(fitted[0].geometry.attributes.color.getX(0) < .1);
+  assert.ok(plain[0].geometry.attributes.color.getX(0) > .6);
+  assert.equal(record.primitives[0].material.color.getHex(), 0xd9981e);
+  const scene = new THREE.Scene();
+  for (let i = 0; i < 10; ++i) assert.ok(joinStandInBatch(scene, {}, lodStandInFor(ship, record)));
+  assert.equal(scene.children.length, 3);
+});
 
 test('authored stand-in color prevents bright textured surfaces from becoming white while loading', () => {
   const material = new THREE.MeshStandardMaterial({ color: 0xffffff });
