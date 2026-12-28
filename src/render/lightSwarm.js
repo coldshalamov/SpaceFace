@@ -21,9 +21,6 @@ import { shapeBuilder, buildJawGeometry, buildLaneGeometry, buildBladeGeometry, 
 export const LIGHT_SKIN_CAPACITY = RENDER_LIGHT_CAPACITY;
 export const LIGHT_SNAP_DISTANCE = 40;   // a longer jump in one tick is a teleport or a reused row, not motion
 export const LIGHT_FLASH_SECONDS = 0.12;
-// Hulls take shadows but cast none, as the Brood's do. Casting draws every hull twice, and nothing marks the
-// renderer's scheduled shadow map stale when only light rows move. Fixed at build, never changed while running.
-const HULL_CASTS_SHADOW = false;
 const BODY_Y = 0.6;                      // the brood's flying height
 const MARK_Y = 0.25;
 const FILL_Y = 0.2;
@@ -330,7 +327,9 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
     geometry.setAttribute('aLife', life);
     geometry.setAttribute('aShield', shield);
     batch = batchOf(`sf-light-${LIGHT_SKIN_NAMES[skin]}`, geometry, hull ? hull.material : brood ? broodMaterial : dartMaterial, capacity, { order: 2 });
-    batch.mesh.castShadow = HULL_CASTS_SHADOW;
+    // Takes shadows, casts none, as the Brood's did: casting draws every hull twice, and nothing marks the scheduled
+    // shadow map stale when only light rows move.
+    batch.mesh.castShadow = false;
     batch.mesh.receiveShadow = true;
     batch.extra = [createRowPublisher(life), createRowPublisher(shield)];
     batch.life = life.array;

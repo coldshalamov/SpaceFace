@@ -37,7 +37,7 @@ import { playerTowedLure } from '../ai/towedLure.js';
 import { playerOwnsBody } from '../combat/playerOwnsBody.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { isDynamicPhysicsBodyEntity, physicsBodyMaterial, physicsBodyNativeReady, queuePhysicsImpulse } from '../core/physicsAuthority.js';
-import { resolveArenaFloorLaw } from '../core/physics.js';
+import { resolveArenaFloorLaw } from './foundryHallRuntime.js';
 import { couplingScale, fieldAffectsBody, sampleFieldAcceleration } from '../core/fields/fieldKernel.js';
 import { FIELD_COUPLING, FIELD_KINDS, FIELD_MAX_ACCEL } from '../data/fields.js';
 import { BURNING_SPREAD, FLAME_RANK } from '../combat/statuses.js';

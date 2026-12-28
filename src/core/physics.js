@@ -34,9 +34,9 @@ import {
 } from './pickupAcceptance.js';
 import { pickupCustodyAllowsCollector } from './pickupCustody.js';
 import { isRepairCanisterEntity } from './pickupKind.js';
-import { arenaFloorLawFor, isFloorLawBody } from '../data/arenaFloorLaw.js';
+import { isFloorLawBody } from '../data/arenaFloorLaw.js';
 import { isRedBarrel } from '../data/redBarrel.js';
-import { activeFoundryHall } from '../systems/foundryHallRuntime.js';
+import { resolveArenaFloorLaw } from '../systems/foundryHallRuntime.js';
 import {
   ensureActivityClassified,
   resetActivityRuntimeForRestore,
@@ -2639,21 +2639,4 @@ function segmentCircleHitInto(out, start, end, center, radius, entry) {
   out.x = cx + nx * radius; out.z = cz + nz * radius;
   out.nx = nx; out.nz = nz;
   return true;
-}
-
-// FLOOR-GRAVITY-1: the live arena's floor law with the hall's anchor and extents, or null. The
-// Foundry's law applies only inside a live Foundry Swarm run with its hall fixed;
-// every other place (open space) has no law.
-const FLOOR_LAW_CACHE = new WeakMap();
-export function resolveArenaFloorLaw(state) {
-  const hall = activeFoundryHall(state);
-  if (!hall || !hall.at) return null;
-  const base = arenaFloorLawFor(state.run && state.run.arenaId);
-  if (!base) return null;
-  const cached = FLOOR_LAW_CACHE.get(hall);
-  if (cached && cached.base === base) return cached.law;
-  const law = Object.freeze({ ...base, floorTopY: hall.floorTopY ?? base.floorTopY,
-    at: Object.freeze({ x: hall.at.x, z: hall.at.z }), halfX: hall.halfX, halfZ: hall.halfZ });
-  FLOOR_LAW_CACHE.set(hall, { base, law });
-  return law;
 }

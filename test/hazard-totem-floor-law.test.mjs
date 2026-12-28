@@ -13,7 +13,7 @@ import { FOUNDRY_FLOOR_LAW, FLOOR_LAW_LOOSE_TYPES } from '../src/data/arenaFloor
 import { ARC_COIL, INDUCTION_CRUCIBLE, HAZARD_TOTEM_TAG } from '../src/data/hazardTotems.js';
 import { HAZARD_DISCHARGE_EVENT, hazardTotemSpawnSpec } from '../src/systems/hazardTotems.js';
 import { bootFoundrySwarm, steer, DT } from './helpers/foundryHallRuntime.mjs';
-import { resolveArenaFloorLaw } from '../src/core/physics.js';
+import { resolveArenaFloorLaw } from '../src/systems/foundryHallRuntime.js';
 import { arenaFloorShadowY } from '../src/render/contactShadowReceivers.js';
 
 test('floor law is always on in bounded arenas, and open space has none', async () => {

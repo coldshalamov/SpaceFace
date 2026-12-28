@@ -11,6 +11,7 @@ import { SWARM_RULESET } from '../data/swarmMode.js';
 import { foundryHallAnchorForStart, planFoundryHall } from '../data/foundryHall.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
+import { arenaFloorLawFor } from '../data/arenaFloorLaw.js';
 
 const HALLS = new WeakMap();
 
@@ -79,4 +80,21 @@ export function ensureFoundryHall(state) {
 
 export function forgetFoundryHall(state) {
   if (state && typeof state === 'object') HALLS.delete(state);
+}
+
+// FLOOR-GRAVITY-1: the live arena's floor law with the hall's anchor and extents, or null. The
+// Foundry's law applies only inside a live Foundry Swarm run with its hall fixed;
+// every other place (open space) has no law.
+const FLOOR_LAW_CACHE = new WeakMap();
+export function resolveArenaFloorLaw(state) {
+  const hall = activeFoundryHall(state);
+  if (!hall || !hall.at) return null;
+  const base = arenaFloorLawFor(state.run && state.run.arenaId);
+  if (!base) return null;
+  const cached = FLOOR_LAW_CACHE.get(hall);
+  if (cached && cached.base === base) return cached.law;
+  const law = Object.freeze({ ...base, floorTopY: hall.floorTopY ?? base.floorTopY,
+    at: Object.freeze({ x: hall.at.x, z: hall.at.z }), halfX: hall.halfX, halfZ: hall.halfZ });
+  FLOOR_LAW_CACHE.set(hall, { base, law });
+  return law;
 }

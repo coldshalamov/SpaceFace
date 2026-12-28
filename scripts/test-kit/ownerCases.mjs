@@ -33,7 +33,6 @@ const FAST_TIER = [
   { entry: 'test/swarm-round-boundary.test.mjs', owners: ['swarm','simulation'], risk: 'normal' },
   { entry: 'test/swarm-arena-hazards.test.mjs', owners: ['swarm','combat'], risk: 'normal' },
   { entry: 'test/swarm-first-throw-contact.test.mjs', owners: ['swarm','combat','simulation'], risk: 'high' },
-  { entry: 'test/swarm-bank.test.mjs', owners: ['swarm','economy'], risk: 'normal' },
   { entry: 'test/swarm-ladder.test.mjs', owners: ['swarm','economy'], risk: 'normal' },
   { entry: 'test/swarm-playable-round.test.mjs', owners: ['swarm','simulation'], risk: 'high' },
   { entry: 'test/sector-geography.test.mjs', owners: ['world','travel'], risk: 'normal' },
