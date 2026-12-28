@@ -9,7 +9,7 @@
 
 import * as THREE from 'three';
 import { RENDER_LIGHT_STRIDE, RENDER_LIGHT_SHOT_STRIDE, RENDER_LIGHT_CAPACITY, RENDER_LIGHT_SHOT_CAPACITY } from '../core/renderTable.js';
-import { broodHullGeometry } from './broodShapes.js';
+import { broodHullGeometry, broodLook, broodFlushWeight, BROOD_FLUSH_RGB } from './broodShapes.js';
 import { LIGHT_SKIN_NAMES, LIGHT_SKIN, LIGHT_SKIN_BY_ENEMY } from '../data/lightSkins.js';
 import { swarmCharacterFor } from '../data/swarmCharacter.js';
 import { createLightHulls, createLightHullMaterial } from './lightHulls.js';
@@ -35,21 +35,24 @@ const STATE_TUMBLING = 1024, STATE_LINKED = 2048, STATE_COLD = 4096, STATE_JOINE
 // The last third of a sniper's warning holds still (attack.blood): that is the dodge, and it looks different.
 export const SNIPE_LOCK = 2 / 3;
 const STYLE_LOB = 2, STYLE_POOL = 3;
-const P_BEAM = 8, PHASE_BURIED = 5;
+const P_BEAM = 8, P_SALVAGE = 9, PHASE_BURIED = 5;
+// Bits 14-15 of a row's state: the flock's mood.
+const MOOD_SHIFT = 14;
 
 // The game's warning colours (brood lanes and jaws, doctrine tells), linear.
 const linear = (hex, gain = 1) => new THREE.Color(hex).multiplyScalar(gain).toArray();
 export const LIGHT_MARK_RGB = Object.freeze({
   ram: linear(0xff7a2e), ramFrame: linear(0xff7a2e, 0.32),
-  snipe: linear(0xffb35c, 0.55), snipeLocked: linear(0xff3b1f, 1.6),
+  snipe: linear(0xffb35c, 0.55), snipeLocked: linear(0xff3b1f, 1.1),
   spit: linear(0x6cff9a), spitFill: linear(0x6cff9a, 0.22),
-  blast: linear(0xff3b1f, 1.2), blastFill: linear(0xff3b1f, 0.3), blastLate: linear(0xffd23c, 0.45),
+  blast: linear(0xff3b1f, 0.9), blastFill: linear(0xff3b1f, 0.12), blastLate: linear(0xffd23c, 0.2),
   latch: linear(0x39d0ff), mineRun: linear(0xffd23c),
+  aura: linear(0x7a7cff, 0.55),
 });
-const PLUME_RGB = linear(0xff8a3c, 2.2);
-const MUZZLE_RGB = linear(BOLT_HUE_WARM.core, 2.4);
-const FIRE_RGB = linear(0xff6a1c, 1.1);
-const LINK_RGB = linear(0x2f8cff, 0.7);
+const PLUME_RGB = linear(0xff8a3c, 1.3);
+const MUZZLE_RGB = linear(BOLT_HUE_WARM.sheath, 1.5);
+const FIRE_RGB = linear(0xff6a1c, 0.95);
+const LINK_RGB = linear(0x2f8cff, 0.3);
 const WHITE = [1, 1, 1];
 // A Swarm run draws each enemy at its sheet scale (partsLibrary's swarmScaledDrawEntity). Light hulls follow, so a
 // body grabbed into a full one keeps its size. Draw only: what is hit stays the row's radius.
@@ -71,10 +74,10 @@ function ringGeometry() {
   const { tri, quad, build } = shapeBuilder(true);
   const at = (r, i, gain, alpha) => [r * Math.cos(i * Math.PI / 16), 0, r * Math.sin(i * Math.PI / 16), gain, gain, gain, alpha];
   for (let i = 0; i < 32; i++) {
-    quad(at(0.78, i, 0.3, 0), at(0.93, i, 0.7, 0.55), at(0.93, i + 1, 0.7, 0.55), at(0.78, i + 1, 0.3, 0));
-    quad(at(0.93, i, 1.4, 1), at(1, i, 1.4, 1), at(1, i + 1, 1.4, 1), at(0.93, i + 1, 1.4, 1));
+    quad(at(0.86, i, 0.3, 0), at(0.965, i, 0.6, 0.4), at(0.965, i + 1, 0.6, 0.4), at(0.86, i + 1, 0.3, 0));
+    quad(at(0.965, i, 1, 1), at(1, i, 1, 1), at(1, i + 1, 1, 1), at(0.965, i + 1, 1, 1));
     // Eight ticks outside the rim, so a ring still reads where many overlap.
-    if (i % 4 === 0) tri(at(1, i - 0.35, 1.4, 1), at(1.1, i, 1.4, 1), at(1, i + 0.35, 1.4, 1));
+    if (i % 4 === 0) tri(at(1, i - 0.25, 1, 1), at(1.05, i, 1, 1), at(1, i + 0.25, 1, 1));
   }
   return build();
 }
@@ -125,6 +128,7 @@ varying vec3 vShield;`;
 /** Adds the life terms to lightHulls' material. The stern lamps follow the engine; the rest is paint and light. */
 export function dressLightHullMaterial(material, time) {
   const hull = material.onBeforeCompile;
+  // The ships' material has its own varyings to hang these on; the plain one the Brood wear does not.
   material.onBeforeCompile = (shader, renderer) => {
     hull.call(material, shader, renderer);
     shader.uniforms.uLightTime = time;
@@ -135,6 +139,11 @@ export function dressLightHullMaterial(material, time) {
 vLife = aLife;
 vShield = aShield;
 vGlow *= mix(1.0, 0.2 + 2.6 * aLife.x, 1.0 - smoothstep(-0.6, -0.35, position.x));`);
+    if (!shader.vertexShader.includes('vLife = aLife;')) {
+      shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+vLife = aLife;
+vShield = aShield;`);
+    }
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <color_pars_fragment>', `#include <color_pars_fragment>\n${LIFE_FRAGMENT}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -148,10 +157,10 @@ float lightFlicker = 0.7 + 0.3 * sin(uLightTime * 23.0 + vShield.z * 40.0);
 totalEmissiveRadiance += vLife.z * lightFlicker * vec3(1.9, 0.55, 0.06) * (0.2 + 1.6 * lightRim);
 totalEmissiveRadiance += vLife.w * vec3(0.05, 0.16, 0.3) * (0.4 + lightRim);
 totalEmissiveRadiance += (vShield.x * 0.6 + vShield.y) * vec3(0.04, 0.3, 1.1) * (0.25 + 2.2 * lightRim);
-totalEmissiveRadiance += vLife.y * vec3(2.6, 2.3, 2.0);`);
+totalEmissiveRadiance += vLife.y * vec3(1.0, 0.86, 0.72) * (0.3 + 1.2 * lightRim);`);
   };
   const key = material.customProgramCacheKey?.() ?? '';
-  material.customProgramCacheKey = () => `${key}|sf-light-life-1`;
+  material.customProgramCacheKey = () => `${key}|sf-light-life-2`;
   return material;
 }
 
@@ -224,10 +233,11 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
 
   const dart = keep(fallbackGeometry());
   const dartMaterial = keep(new THREE.MeshStandardMaterial({ color: 0xc2603c, roughness: 0.62, metalness: 0.18, vertexColors: true, side: THREE.DoubleSide }));
-  const broodMaterial = keep(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, metalness: 0.18, vertexColors: true,
-    emissive: new THREE.Color(0.22, 0.05, 0.02), emissiveIntensity: 0.25, side: THREE.DoubleSide }));
+  const broodMaterial = keep(dressLightHullMaterial(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, metalness: 0.18,
+    vertexColors: true, emissive: new THREE.Color(0.22, 0.05, 0.02), emissiveIntensity: 0.25, side: THREE.DoubleSide }), time));
   const markMaterial = keep(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
-  const glowMaterial = keep(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+  // Drawn over, never added: in a crowd a hundred plumes and fires overlap, and added light burns to white.
+  const glowMaterial = keep(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
   const lobMaterial = keep(new THREE.MeshStandardMaterial({ color: 0x8affb0, emissive: new THREE.Color(0.15, 0.5, 0.2), emissiveIntensity: 0.9, vertexColors: true, roughness: 0.35 }));
 
   const mark = (name, geometry, capacity) => batchOf(`sf-light-mark-${name}`, keep(geometry), markMaterial, capacity, { order: 1 });
@@ -252,6 +262,7 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
   for (const batch of shared) prepare?.(batch.mesh);
   let warming = false;
   let scales = false;
+  let calm = false;
 
   // What must outlast a tick, by table slot. The generation says whether it is still the same body.
   const gen = new Int32Array(RENDER_LIGHT_CAPACITY).fill(-1);
@@ -287,6 +298,7 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
     batch.extra = [life, shield];
     batch.life = life.array;
     batch.shield = shield.array;
+    batch.look = broodLook(LIGHT_SKIN_NAMES[skin]);
     prepare?.(batch.mesh);
     return (bodies[skin] = batch);
   }
@@ -329,11 +341,13 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
 
   /**
    * `pair` is the display fence's { slotA, slotB, alpha }; `origin` is the frame's {x,z}, subtracted from the
-   * global position of everything; `swarmRun` picks the Swarm draw scales. Returns true when anything is drawn.
+   * global position of everything; `swarmRun` picks the Swarm draw scales, `reducedMotion` stills the mood pulses.
+   * Returns true when anything is drawn.
    */
-  function update(pair, origin, swarmRun = false) {
+  function update(pair, origin, swarmRun = false, reducedMotion = false) {
     if (warming) return false;
     scales = swarmRun;
+    calm = reducedMotion;
     for (const batch of bodies) if (batch) batch.count = 0;
     for (const batch of shared) batch.count = 0;
     stats.snapped = 0;
@@ -374,6 +388,12 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
     const ax0 = paired ? a.lightOriginX - ox : 0, az0 = paired ? a.lightOriginZ - oz : 0;
     const ease = Math.min(1, frame * 14);
     let j = 0; // both ticks list bodies in slot order, so one walk pairs them
+    // One mood for the whole pack, the sharpest any body has: panic over anger over grief.
+    let mood = 0;
+    for (let at = 7, end = b.lightCount * RENDER_LIGHT_STRIDE; at < end; at += RENDER_LIGHT_STRIDE) {
+      const m = (rows[at] >> MOOD_SHIFT) & 3;
+      if (m && (!mood || m < mood)) mood = m;
+    }
     for (let at = 0, end = b.lightCount * RENDER_LIGHT_STRIDE; at < end; at += RENDER_LIGHT_STRIDE) {
       const slot = rows[at];
       while (j < priorEnd && prior[j] < slot) j += RENDER_LIGHT_STRIDE;
@@ -450,9 +470,10 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
 
       if (state & STATE_JOINED) strip(marks.blade, x, z, tx, tz, MARK_Y, 1.2, LINK_RGB, stats);
 
-      drawMarks(kind, phase, pattern, x, z, hx, hz, tx, tz, warn, radius, rows[at + 17]);
-
       const batch = bodyBatch(skin);
+      const look = batch.look;
+      drawMarks(kind, phase, pattern, x, z, hx, hz, tx, tz, warn, radius, rows[at + 17], look);
+      if (look?.aura && kind === CLASS_ENEMY) flat(marks.jaws, x, MARK_Y, z, 1, 0, look.aura, look.aura, LIGHT_MARK_RGB.aura, stats);
       if (batch.count >= batch.capacity) { stats.droppedBodies++; continue; }
       let roll = bank[slot], pitch = 0, fx = hx, fz = hz;
       if (tumbling) {
@@ -494,7 +515,13 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
       m[o + 12] = x; m[o + 13] = BODY_Y; m[o + 14] = z; m[o + 15] = 1;
       // Instance colour is paint only: a hurt hull goes dull, its lamps stay lit.
       const wound = 0.55 + 0.45 * hull, paint = batch.colors;
-      paint[i * 3] = wound; paint[i * 3 + 1] = wound; paint[i * 3 + 2] = wound;
+      if (look) {
+        const flush = BROOD_FLUSH_RGB[mood];
+        const w = flush ? broodFlushWeight(mood, now, (slot * 0.6180339887) % 1, calm) : 0;
+        for (let c = 0; c < 3; c++) paint[i * 3 + c] = (flush ? look.rgb[c] + (flush[c] - look.rgb[c]) * w : look.rgb[c]) * wound;
+      } else {
+        paint[i * 3] = wound; paint[i * 3 + 1] = wound; paint[i * 3 + 2] = wound;
+      }
       const linked = (state & STATE_LINKED) !== 0;
       const life = batch.life, sh = batch.shield;
       life[i * 4] = engine[slot];
@@ -511,7 +538,7 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
         flat(glow, x - fx * back, BODY_Y, z - fz * back, fx, fz, long, radius * 0.3, PLUME_RGB, stats);
       }
       if (burn > 0) {
-        const size = radius * burn * (1.15 + 0.2 * Math.sin(now * 19 + slot));
+        const size = radius * burn * (0.75 + 0.12 * Math.sin(now * 19 + slot));
         flat(glow, x - fx * radius * 0.2, BODY_Y, z - fz * radius * 0.2, fx, fz, size, size * 0.8, FIRE_RGB, stats);
       }
       if (linked) flat(glow, x, FILL_Y, z, fx, fz, radius * 2, radius * 2, LINK_RGB, stats);
@@ -519,7 +546,7 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
   }
 
   /** The floor mark of the attack a body is warning of. Sizes are what will really be hit (row column 17). */
-  function drawMarks(kind, phase, pattern, x, z, hx, hz, tx, tz, warn, radius, reach) {
+  function drawMarks(kind, phase, pattern, x, z, hx, hz, tx, tz, warn, radius, reach, look) {
     const windup = phase === PHASE_WINDUP;
     if (kind === CLASS_MINE) {
       // A mine's row carries no pattern: its class says what it is.
@@ -529,8 +556,20 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
     if (kind !== CLASS_ENEMY) return;
     const rgb = LIGHT_MARK_RGB;
     if (pattern === P_BEAM) {
-      // Thin while it takes aim, full width while it sweeps.
-      if (windup || phase === PHASE_STRIKE) strip(marks.lane, x, z, tx, tz, MARK_Y, windup ? 1.5 : 5, rgb.snipe, stats);
+      // While it takes aim, the two edges of the arc it will sweep; then the beam at the width that burns.
+      if (windup) {
+        const half = (look?.arc || 0) / 2, c = Math.cos(half), s = Math.sin(half), dx = tx - x, dz = tz - z;
+        strip(marks.lane, x, z, x + dx * c - dz * s, z + dx * s + dz * c, MARK_Y, 1.2, rgb.snipe, stats);
+        strip(marks.lane, x, z, x + dx * c + dz * s, z - dx * s + dz * c, MARK_Y, 1.2, rgb.snipe, stats);
+      } else if (phase === PHASE_STRIKE) strip(marks.lane, x, z, tx, tz, MARK_Y, reach * 2, rgb.snipe, stats);
+      return;
+    }
+    if (pattern === P_SALVAGE) {
+      // Jaws closing on the wreck about to be welded.
+      if (windup) {
+        const grip = 7 * (1.8 - 0.8 * warn);
+        flat(marks.jaws, tx, MARK_Y, tz, 1, 0, grip, grip, rgb.spit, stats);
+      }
       return;
     }
     if (pattern === P_RAM) {
@@ -546,7 +585,7 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
       const colour = locked ? rgb.snipeLocked : rgb.snipe;
       // Half as far again past the mark: the round does not stop where it was aimed.
       strip(marks.blade, x + hx * radius, z + hz * radius, tx + (tx - x) * 0.5, tz + (tz - z) * 0.5,
-        MARK_Y, locked ? 7 : 2.5 + 2 * warn, colour, stats);
+        MARK_Y, locked ? 4 : 1.5 + 1.5 * warn, colour, stats);
       const aim = locked ? 12 : 22 - 12 * warn;
       flat(marks.ring, tx, MARK_Y, tz, hx, hz, aim, aim, colour, stats);
     } else if (pattern === P_SPIT && windup) {
@@ -555,7 +594,7 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
       blastMark(x, z, reach, warn);
     } else if (pattern === P_GUN && (windup || phase === PHASE_STRIKE)) {
       const load = windup ? warn : 1;
-      const size = radius * (0.3 + 0.55 * load);
+      const size = radius * (0.2 + 0.3 * load);
       flat(glow, x + hx * radius * 1.05, BODY_Y + 0.3, z + hz * radius * 1.05, hx, hz, size * (1.3 + load * 0.5), size, MUZZLE_RGB, stats);
       if (windup) {
         const far = radius * (2 + 2.5 * warn);
@@ -591,8 +630,8 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
       const vx = rows[at + 2], vz = rows[at + 3];
       const speed = Math.sqrt(vx * vx + vz * vz);
       const ux = speed > 1e-3 ? vx / speed : 1, uz = speed > 1e-3 ? vz / speed : 0;
-      // A kind that states no round radius still has to be seen coming.
-      const radius = Math.max(2, rows[at + 7]);
+      // A kind that states no round radius still has to be seen coming. A pool is drawn out to where it bites.
+      const radius = rows[at + 5] === STYLE_POOL && rows[at + 8] > 0 ? rows[at + 8] : Math.max(2, rows[at + 7]);
       const x = x0 + rows[at] - vx * back, z = z0 + rows[at + 1] - vz * back;
       if (rows[at + 5] === STYLE_POOL) {
         flat(marks.disc, x, FILL_Y, z, 1, 0, radius, radius, LIGHT_MARK_RGB.spitFill, stats);

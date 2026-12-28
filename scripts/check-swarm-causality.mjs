@@ -427,33 +427,21 @@ export async function runSwarmCausalityScenario(scenario, opts = {}) {
         speedSamples += 1;
       }
 
-      // Inspect brood spacing on live ticks.
-      const brood = state.swarmBrood;
-      if (brood && brood.aliveCount > 0) {
-        if (brood.aliveCount > metrics.broodPeakAlive) metrics.broodPeakAlive = brood.aliveCount;
+      // Inspect brood spacing on live ticks: the battle table's Brood rows, plus those queued to be born.
+      const brood = runtime.getHelpers().broodRows?.live() || [];
+      if (brood.length > 0) {
+        if (brood.length > metrics.broodPeakAlive) metrics.broodPeakAlive = brood.length;
         // Sample spawn-tick distance & overlaps right after spawn ticks.
-        if (tick % 30 === 0 && brood.px && brood.pz && brood.alive) {
-          const liveIdx = [];
-          for (let i = 0; i < brood.capacity; i++) {
-            if (!brood.alive[i]) continue;
-            liveIdx.push(i);
-            if (tick <= 5) {
-              const d = Math.hypot(brood.px[i] - player.pos.x, brood.pz[i] - player.pos.z);
-              if (d < metrics.minBroodSpawnDistWu) metrics.minBroodSpawnDistWu = d;
+        if (tick <= 5 && tick % 30 === 0) {
+          let overlaps = 0;
+          for (let a = 0; a < brood.length; a++) {
+            const d = Math.hypot(brood[a].pos.x - player.pos.x, brood[a].pos.z - player.pos.z);
+            if (d < metrics.minBroodSpawnDistWu) metrics.minBroodSpawnDistWu = d;
+            for (let b = a + 1; b < brood.length; b++) {
+              if (Math.hypot(brood[a].pos.x - brood[b].pos.x, brood[a].pos.z - brood[b].pos.z) < 4) overlaps += 1;
             }
           }
-          if (tick <= 5) {
-            let overlaps = 0;
-            for (let a = 0; a < liveIdx.length; a++) {
-              const ia = liveIdx[a];
-              for (let b = a + 1; b < liveIdx.length; b++) {
-                const ib = liveIdx[b];
-                const d = Math.hypot(brood.px[ia] - brood.px[ib], brood.pz[ia] - brood.pz[ib]);
-                if (d < 4) overlaps += 1;
-              }
-            }
-            if (overlaps > metrics.broodOverlappingPairs) metrics.broodOverlappingPairs = overlaps;
-          }
+          if (overlaps > metrics.broodOverlappingPairs) metrics.broodOverlappingPairs = overlaps;
         }
       }
     }

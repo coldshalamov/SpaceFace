@@ -982,7 +982,9 @@ export const swarmArena = {
         const owner = this.registry?.get?.('swarmFortify');
         return typeof owner?.getArrivalGuards === 'function' ? owner.getArrivalGuards() : null;
       },
-      spawn: (kindId, x, z) => rows()?.spawn(kindId, x, z) || null,
+      spawn: (kindId, x, z, member) => rows()?.spawn(kindId, x, z, member) || null,
+      aim: (ticket, dx, dz) => rows()?.aim(ticket, dx, dz),
+      steady: (ticket) => rows()?.steady(ticket),
       chain: (ticket, lead, tie) => rows()?.chain(ticket, lead, tie),
       kill: (ticket) => rows()?.kill(ticket),
       phase: (ticket) => rows()?.phase(ticket) ?? -1,

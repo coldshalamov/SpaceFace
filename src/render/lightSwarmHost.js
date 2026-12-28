@@ -75,5 +75,6 @@ export function drawLightSwarm(owner, warn) {
         (error) => warn('light-swarm-hulls-failed', '[render] light swarm hulls failed', error));
     }
   }
-  owner._lightSwarm.update(pair, owner._frameMembrane?.origin, owner.state.run?.kind === 'survival');
+  owner._lightSwarm.update(pair, owner._frameMembrane?.origin, owner.state.run?.kind === 'survival',
+    !!owner.state.settings?.video?.motionReduce);
 }

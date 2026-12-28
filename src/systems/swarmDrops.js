@@ -20,7 +20,6 @@ import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { HEAVY_AS_TERRAIN_MASS, isPlayerCreditedKill } from '../combat/impulseKernel.js';
 import { isRunCombatant, createRewardDeathLedger } from '../combat/rewardEligibility.js';
 import { isHostileToPlayer } from './scanner.js';
-import { SWARM_BROOD_MAX } from '../data/swarmBrood.js';
 import {
   SWARM_DROP_KIND,
   SWARM_DROP_INTERVAL,
@@ -216,7 +215,7 @@ export const swarmDrops = {
     if (!run || run.phase !== 'active' || this.state.mode !== 'flight' || !payload) return;
     if (payload.wave !== run.wave) return;
     const count = Number(payload.count);
-    if (!Number.isInteger(count) || count < 1 || count > SWARM_BROOD_MAX) return;
+    if (!Number.isInteger(count) || count < 1) return;
     this._advanceDrops(run, count, null, payload);
   },
 

@@ -168,6 +168,7 @@ pub const TEAM: u64 = 9
 pub const NEXT: u64 = 10       // free chain
 pub const WARD: u64 = 11       // bit per C_* cause this body refuses (kind row's K_WARD, plus what its strain adds)
 pub const OWNERID: u64 = 12    // free for JavaScript
+pub const SQUAD: u64 = 13      // formation squad member + 1 (six in a row fly as one); 0 = by serial (welded drones)
 pub const U_COLS: u64 = 14
 
 pub const ENEMY: u32 = 1
@@ -308,7 +309,8 @@ pub const O_RAM: u64 = 9        // damage multiplier when it ploughs into a ligh
 pub const O_PLOUGH: u64 = 10    // the speed at which it kills a light body under O_PLOUGHHULL outright (today's plough law); 0 = it cannot
 pub const O_PLOUGHHULL: u64 = 11 // ... if that light body has less hull than this
 pub const O_SALVAGE: u64 = 12   // the entity id of a wreck a welder may take, or 0
-pub const O_COLS: u64 = 13
+pub const O_GLUE: u64 = 13     // a flying glue wreck: seconds it pins the first body it meets; < 0 once spent
+pub const O_COLS: u64 = 14
 pub const BIG_R: f32 = 24.0     // larger outside bodies skip the grid and sit in the big list
 
 // ---- q: shots, dense
@@ -393,7 +395,8 @@ pub const C_COLS: u64 = 4
 pub const P_W: u64 = 20         // slot, gen, x, z, hx, hz, skin, state, hull 0..1, shield 0..1, warning 0..1, telex, telez, turned, burn 0..1, radius, thrust 0..1, hurt reach, cold 0..1, tumble seconds
 pub const PS_W: u64 = 10        // x, z, vx, vz, team, style, life, radius, blast reach (lobs), whole flight seconds (lobs)
 // A shot of style 3 is an acid pool lying on the floor: radius is the pool's.
-// state = class + 8 * phase + 64 * pattern + 1024 * (tumbling) + 2048 * (shielded) + 4096 * (cold)
+// state = class + 8 * phase + 64 * pattern + 1024 * (tumbling) + 2048 * (shielded) + 4096 * (cold) + 8192 * (joined)
+//       + 16384 * mood (1 panic, 2 anger, 3 grief)
 
 // After the query answers: the solids near each coarse square, so a mind looks at a dozen rocks and not all of them.
 // g[g_solid ..] = SOL_COLS*SOL_COLS + 1 starts, then outside indices. A first start of SOL_NONE = the list is too small.

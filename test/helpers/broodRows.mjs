@@ -65,7 +65,7 @@ export function fakeBroodRows() {
     spawn: (kindId, x, z) => { const b = { id: kindId, x, z, serial: bodies.length + 1, gone: false }; bodies.push(b); return b; },
     phase: (b) => (b && !b.gone ? 0 : -1),
     pos: (b) => (b && !b.gone ? { x: b.x, z: b.z } : null),
-    holdFire: () => {}, chain: () => {}, kill: (b) => { if (b) b.gone = true; }, anger: () => {}, cull: () => {}, disc: () => {},
+    holdFire: () => {}, aim: () => {}, steady: () => {}, chain: () => {}, kill: (b) => { if (b) b.gone = true; }, anger: () => {}, cull: () => {}, disc: () => {},
     shove: () => 0,
     live: () => living().map((b) => ({ alive: true, pos: { x: b.x, z: b.z }, radius: 3.4, vel: { x: 0, z: 0 } })),
     clear: () => { for (const b of bodies) b.gone = true; },

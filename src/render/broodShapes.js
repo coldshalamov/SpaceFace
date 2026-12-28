@@ -1,5 +1,6 @@
-// The Brood's bodies as light-swarm hulls: one shared dart, stretched and painted per family and strain. Geometry is
-// one unit per body radius, nose along +x, like the ships'.
+// The Brood's bodies as light-swarm hulls: one shared dart, stretched per family and strain. Geometry is one unit per
+// body radius, nose along +x, like the ships', and carries only its shading: the paint is the instance colour, so a
+// mood can pull it toward a flush colour. Also here: what a Brood skin shows besides its body.
 import * as THREE from 'three';
 import { BROOD_FAMILIES } from '../data/broodKinds.js';
 import { SWARM_BROOD_STRAINS } from '../data/swarmBroodLate.js';
@@ -33,22 +34,50 @@ function dart() {
   return build();
 }
 
-/** Geometry for a skin name 'brood:<family>[:<strain>]', painted in its vertex colours; null for any other. */
-export function broodHullGeometry(name) {
+const parse = (name) => {
   const [kind, id, strainId] = String(name).split(':');
   if (kind !== 'brood') return null;
   const at = BROOD_FAMILIES.findIndex((def) => def.id === id);
-  const def = BROOD_FAMILIES[at] || null;
+  return { at, id, def: BROOD_FAMILIES[at] || null, strain: SWARM_BROOD_STRAINS.find((s) => s.id === strainId) || null };
+};
+
+/** Geometry for a skin name 'brood:<family>[:<strain>]'; null for any other. */
+export function broodHullGeometry(name) {
+  const skin = parse(name);
+  if (!skin) return null;
+  const { at, id, def } = skin;
+  const [x, y, z] = def?.stretch || STRETCH[at] || STRETCH[0];
+  const base = (swarmBroodCharacterFor(id)?.drawScale || 1) / 2.4;
+  return dart().scale(base * x, base * y, base * z);
+}
+
+/**
+ * A Brood skin's paint (linear rgb), the radius of the ring it stands in (commander's rally, linker's reach, magnet's
+ * catch; 0 = none) and its beam's arc in radians. Null for any other skin.
+ */
+export function broodLook(name) {
+  const skin = parse(name);
+  if (!skin) return null;
+  const { def, strain } = skin;
   const tint = new THREE.Color().setRGB(...(def ? def.bodyColor : [0.42, 0.34, 0.18]));
   if (def && Array.isArray(def.bodyEmissive) && (def.splits || def.births || MACHINES.has(def.id))) {
     tint.lerp(new THREE.Color().setRGB(...def.bodyEmissive), def.births ? 0.55 : 0.45);
   }
-  const strain = SWARM_BROOD_STRAINS.find((s) => s.id === strainId);
   if (strain) tint.lerp(new THREE.Color().setRGB(...strain.tint), 0.72);
-  const [x, y, z] = def?.stretch || STRETCH[at] || STRETCH[0];
-  const base = (swarmBroodCharacterFor(id)?.drawScale || 1) / 2.4;
-  const geometry = dart().scale(base * x, base * y, base * z);
-  const paint = geometry.getAttribute('color');
-  for (let i = 0; i < paint.count; i++) paint.setXYZ(i, paint.getX(i) * tint.r, paint.getY(i) * tint.g, paint.getZ(i) * tint.b);
-  return geometry;
+  return { rgb: tint.toArray(), aura: strain?.commandRadius || def?.linkRange || def?.magnetRadius || 0, arc: def?.beamArc || 0 };
+}
+
+// The flock's moods, read by the whole pack at once: panic flares pale acid green, anger runs hot red, grief cools to
+// slate. Indexed as the picture's mood bits (1 panic, 2 anger, 3 grief).
+export const BROOD_FLUSH_RGB = Object.freeze([null, Object.freeze([0.86, 1.0, 0.68]), Object.freeze([1.0, 0.3, 0.16]),
+  Object.freeze([0.3, 0.36, 0.33])]);
+
+/** How far one body's paint goes toward its mood's flush, 0..1. `phase` 0..1 staggers the wave through the pack;
+ *  reduced motion holds a steady floor, so the mood still reads and nothing pulses. */
+export function broodFlushWeight(mood, time, phase, reducedMotion) {
+  const t = Number.isFinite(time) ? time : 0, ph = Number.isFinite(phase) ? phase : 0;
+  if (mood === 1) return reducedMotion ? 0.5 : 0.5 + 0.18 * Math.sin((t * 1.8 + ph * 0.35) * Math.PI * 2);
+  if (mood === 2) return reducedMotion ? 0.45 : 0.55 + 0.16 * Math.sin((t * 2.6 + ph * 0.5) * Math.PI * 2);
+  if (mood === 3) return reducedMotion ? 0.4 : 0.4 + 0.08 * Math.sin(t * (Math.PI * 2 / 2.4) + ph * 2.1);
+  return 0;
 }

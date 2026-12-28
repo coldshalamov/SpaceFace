@@ -95,7 +95,8 @@ priv fn br_link(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o:
                     if item >= IS_OUT { continue }
                     let j = item.to_u64()
                     if j == i || u[CLASS * n + j] != ENEMY || u[LINK * n + j] != 0 || (u[FLAGS * n + j] & (FLAG_DEAD | FLAG_SHIELDED)) != 0
-                        || k[u[KIND * n + j].to_u64() * K_W + K_LINK] > 0.0 { continue }
+                        || k[u[KIND * n + j].to_u64() * K_W + K_LINK] > 0.0
+                        || (k[u[KIND * n + j].to_u64() * K_W + K_BITS].to_u32() & B_BROOD) == 0 { continue }
                     let dx = b[X * n + j] - x
                     let dz = b[Z * n + j] - y
                     if dx * dx + dz * dz < best {
@@ -583,7 +584,8 @@ pub fn brood_step(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], 
                     let item = g[items + s]
                     if item >= IS_OUT { continue }
                     let j = item.to_u64()
-                    if j == i || k[u[KIND * n + j].to_u64() * K_W + K_RALLY] > 0.0 { continue }
+                    if j == i || k[u[KIND * n + j].to_u64() * K_W + K_RALLY] > 0.0
+                        || (k[u[KIND * n + j].to_u64() * K_W + K_BITS].to_u32() & B_BROOD) == 0 { continue }
                     let dx = b[X * n + j] - x
                     let dz = b[Z * n + j] - y
                     if dx * dx + dz * dz <= reach * reach { b[RALLY * n + j] = 1.0 }

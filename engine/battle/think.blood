@@ -301,8 +301,10 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
         let gain: f32 = 0.0      // 0 = no other place to go
         let stop: f32 = 0.0
         if (bits & B_SQUAD) != 0 {
-            let squad = u[SERIAL * n + i] / 6
-            let seat = u[SERIAL * n + i] % 6
+            // The wave numbers its members, so six born together are one squad whatever was born between them.
+            let member = if u[SQUAD * n + i] > 0 { u[SQUAD * n + i] - 1 } else { u[SERIAL * n + i] }
+            let squad = member / 6
+            let seat = member % 6
             let s1 = unit01(squad)
             let t = (tick % 36000).to_f32() / 60.0
             // An anchor wandering round the pilot, and six seats round the anchor.

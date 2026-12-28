@@ -409,7 +409,12 @@ try {
       const waveOneCohort = (state.entityList || []).filter((entity) => entity && entity.alive !== false
         && entity.id !== state.playerId && (entity.type === 'ship' || entity.type === 'drone')
         && entity.data?.runCohort === 'survival' && entity.data?.runWave === 1).length;
-      const brood = state.swarmBrood || null;
+      // The Brood are rows: counted from the picture the page is drawing (skins 14 and up are theirs).
+      const slot = window.SF.registry?.get?.('render')?._snapshotFence?.pair?.slotB;
+      let broodAlive = slot?.light ? 0 : null;
+      for (let at = 0; at < (slot?.lightCount || 0) * 20; at += 20) {
+        if (slot.light[at + 6] >= 14 && (slot.light[at + 7] & 7) === 1) broodAlive++;
+      }
       return {
         mode: state.mode,
         phase: state.run && state.run.phase,
@@ -417,8 +422,7 @@ try {
         seed: state.run && state.run.seed,
         wave: state.run && state.run.wave,
         waveOneCohort,
-        broodAliveCount: Number.isFinite(brood?.aliveCount) ? brood.aliveCount : null,
-        broodWave: Number.isFinite(brood?.wave) ? brood.wave : null,
+        broodAliveCount: broodAlive,
       };
     });
     if (!activeAtStart || activeAtStart.mode !== 'flight' || activeAtStart.phase !== 'active'
@@ -443,7 +447,12 @@ try {
             && entity.data?.runCohort === 'survival' && entity.data?.runWave === 1) waveOneCohort++;
         else if (entity.type === 'projectile') projectiles++;
       }
-      const brood = state.swarmBrood || null;
+      // The Brood are rows: counted from the picture the page is drawing (skins 14 and up are theirs).
+      const slot = window.SF.registry?.get?.('render')?._snapshotFence?.pair?.slotB;
+      let broodAlive = slot?.light ? 0 : null;
+      for (let at = 0; at < (slot?.lightCount || 0) * 20; at += 20) {
+        if (slot.light[at + 6] >= 14 && (slot.light[at + 7] & 7) === 1) broodAlive++;
+      }
       return {
         mode: state.mode,
         phase: state.run && state.run.phase,
@@ -453,8 +462,7 @@ try {
         waveOneCohort,
         projectiles,
         entities: list.length,
-        broodAliveCount: Number.isFinite(brood?.aliveCount) ? brood.aliveCount : null,
-        broodWave: Number.isFinite(brood?.wave) ? brood.wave : null,
+        broodAliveCount: broodAlive,
         gpu: state.render && state.render.gpu ? state.render.gpu.renderer : null,
         renderScale: state.settings?.video?.renderScale ?? null,
         pixelRatioCap: state.settings?.video?.pixelRatioCap ?? null,

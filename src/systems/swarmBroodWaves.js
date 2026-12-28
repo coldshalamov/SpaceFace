@@ -27,6 +27,7 @@ const DISC_LOST_WU = 430;
 const DISC_DIVE_WU_S = 128; // 105 for the disc, and the 23 the flock's own dive came to under the same drag
 const DISC_WALL_WU_S = 900;
 const SQUAD_MAX = 12;
+const BANK_FLANK_WU = 38;
 const DT = 1 / 60;
 const GATE_RING = Object.freeze(['front', 'ne', 'diagonal_b', 'se', 'rear', 'sw', 'diagonal_a', 'nw']);
 const FAMILY = new Map(BROOD_FAMILIES.map((def) => [def.id, def]));
@@ -68,7 +69,9 @@ function besideRock(state, at, radius) {
 
 /**
  * @param {object} io
- * @param {Function} io.spawn    (kindId, x, z) => ticket; the body is a row from the next battle step
+ * @param {Function} io.spawn    (kindId, x, z, member) => ticket; the body is a row from the next battle step
+ * @param {Function} io.aim      (ticket, dx, dz) move where its warned attack will land
+ * @param {Function} io.steady   (ticket) drop any panic, grief or rush it has picked up
  * @param {Function} io.phase    (ticket) => its phase, P_IDLE while unborn, or -1 once dead
  * @param {Function} io.holdFire (ticket) keep it from starting an attack this step
  * @param {Function} io.pos      (ticket) => {x, z} or null
@@ -114,12 +117,14 @@ export function createBroodWaves(io) {
     let kindId = id;
     if (strainLeft > 0 && strainDef?.familyId === id) { kindId = `${id}:${strainDef.id}`; strainLeft -= 1; }
     const def = familyDef(id);
+    let member = null;
     if (def?.formation) {
       // A new squad drew its seed and first peel.
-      const squad = Math.min(SQUAD_MAX - 1, Math.floor(formationSpawns++ / Math.max(3, Math.trunc(def.squadSize) || 6)));
+      const squad = Math.min(SQUAD_MAX - 1, Math.floor(formationSpawns / Math.max(3, Math.trunc(def.squadSize) || 6)));
       if (squad >= squads) { squads = squad + 1; rng(); rng(); }
+      member = formationSpawns++;
     }
-    return io.spawn(kindId, x, z);
+    return io.spawn(kindId, x, z, member);
   }
 
   /** Plan the wave's cohort. Called at run:wavePlanned; spawning happens at wave start. */
@@ -275,7 +280,8 @@ export function createBroodWaves(io) {
           return birth(id, at.x, at.z);
         };
         bank = { first: seat('charger', layout.first), spit: seat('spitter', layout.spitter),
-          second: seat('charger', layout.second), phase: 'first', until: now + 8, rockId: layout.rockId };
+          second: seat('charger', layout.second), phase: 'first', until: now + 8, rockId: layout.rockId,
+          flankX: layout.flankX, flankZ: layout.flankZ };
         pendingPlan.find(part => part.id === 'charger').count -= 2;
         pendingPlan.find(part => part.id === 'spitter').count -= 1;
         bankPlayed = true;
@@ -413,7 +419,11 @@ export function createBroodWaves(io) {
     const attacking = (p) => p === P_STRIKE || p === P_RECOVER;
     let first = io.phase(bank.first), spit = io.phase(bank.spit), second = io.phase(bank.second);
     if (bank.phase === 'first' && (first < 0 || attacking(first))) bank.phase = 'spit';
-    if (bank.phase === 'spit' && (spit < 0 || spit === P_WINDUP_PHASE)) bank.phase = 'second';
+    if (bank.phase === 'spit' && (spit < 0 || spit === P_WINDUP_PHASE)) {
+      // The staged lob lands beside the pilot, leaving the stone's side open.
+      io.aim(bank.spit, bank.flankX * BANK_FLANK_WU, bank.flankZ * BANK_FLANK_WU);
+      bank.phase = 'second';
+    }
     if (bank.phase === 'second' && (second < 0 || second === P_WINDUP_PHASE)) { bank = null; return; }
     const next = bank.phase === 'first' ? bank.first : bank.phase === 'spit' ? bank.spit : bank.second;
     const player = state.entities?.get?.(state.playerId);
@@ -421,6 +431,7 @@ export function createBroodWaves(io) {
     const at = io.pos(next);
     if (at && player?.pos && io.phase(next) === P_IDLE && Math.hypot(at.x - player.pos.x, at.z - player.pos.z) > reach) { bank = null; return; }
     for (const body of [bank.first, bank.spit, bank.second]) {
+      io.steady(body);
       const turn = body === next && (bank.phase !== 'second' || first !== P_WINDUP_PHASE);
       if (!turn && io.phase(body) === P_IDLE) io.holdFire(body);
     }

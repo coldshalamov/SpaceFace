@@ -209,7 +209,8 @@ priv fn a2_blow(mut h: [u32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32]
                     let lz = dz + (avz - b[VZ * n + i]) * credit
                     let far = a2_reach(k[r + K_SPEED], k[r + K_WINDUP], k[r + K_STRIKE]) + rad + f[F_AIMR]
                     lx * lx + lz * lz <= far * far
-                }) && (pattern != P_RAM || {
+                }) && (pattern != P_RAM || (k[r + K_BITS].to_u32() & B_BROOD) != 0 || {
+                    // A brood pass is announced from its whole authored range, as it always was; the dash may fall short.
                     let dash = k[r + K_DASHSPEED].max(1.0)
                     let lead = k[r + K_WINDUP] + dd.sqrt() / dash
                     let lx = dx + avx * lead

@@ -40,7 +40,7 @@ export function createBattleCore(module, caps = BATTLE_CAPS) {
     'BURN', 'HEAT', 'COLD', 'COOL', 'CLOCK', 'PLAN', 'TELEX', 'TELEZ', 'LIFE', 'CREDIT', 'FLUNG', 'SEED', 'EXTRA', 'WISHX', 'WISHZ',
     'FIREAGE', 'ZAX', 'ZAZ', 'ZHURT', 'SORE', 'MIRE', 'THRUST', 'SWELL', 'FUSE', 'TOLD', 'BUDGET', 'BTIMER', 'PANIC', 'KNOT',
     'AGGR', 'GRIEF', 'MPX', 'MPZ', 'GRX', 'GRZ', 'RALLY', 'CHAN', 'CHANSER'], caps.bodies);
-  world.mark = columns(world.u, ['KIND', 'CLASS', 'GEN', 'SERIAL', 'FLAGS', 'PHASE', 'CAUSE', 'LINK', 'SKIN', 'TEAM', 'NEXT', 'WARD', 'OWNERID'], caps.bodies);
+  world.mark = columns(world.u, ['KIND', 'CLASS', 'GEN', 'SERIAL', 'FLAGS', 'PHASE', 'CAUSE', 'LINK', 'SKIN', 'TEAM', 'NEXT', 'WARD', 'OWNERID', 'SQUAD'], caps.bodies);
   world.shot = columns(world.q, Object.keys(L).filter((n) => /^Q_(?!COLS)/.test(n)), caps.shots);
   world.out = columns(world.o, Object.keys(L).filter((n) => /^O_(?!COLS)/.test(n)), caps.outside);
   // An export takes the twelve blocks, then its own scalars. WebAssembly drops extra arguments in silence, so

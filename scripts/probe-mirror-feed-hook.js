@@ -33,6 +33,14 @@
   const H = { lane: [], ep: [], census: [], notes: [], frames: 0 };
   window.__mf = H;
   const now = () => performance.now();
+  // The Brood are rows: counted from the picture the page is drawing (skins 14 and up are theirs).
+  const broodRows = () => {
+    const slot = R?._snapshotFence?.pair?.slotB;
+    if (!slot?.light) return -1;
+    let count = 0;
+    for (let at = 0; at < slot.lightCount * 20; at += 20) if (slot.light[at + 6] >= 14 && (slot.light[at + 7] & 7) === 1) count++;
+    return count;
+  };
   const live = () => S.mode === 'flight' && S.timeScale > 0 && !(S.ui && S.ui.docked === true)
     && !(S.render && S.render.loadSession?.veil?.holdsSim === true);
 
@@ -106,7 +114,7 @@
         g && Number.isFinite(g.msSinceLastAppliedReply) ? Math.round(g.msSinceLastAppliedReply) : -1,
         c.staleAckRecoveries | 0, Math.round(Math.max(0, at - timerAt - TIMER_MS)),
         Math.round(pingSentAt >= 0 && pingSentAt < at ? at - pingSentAt : pingLastWaitMs),
-        S.swarmBrood ? (S.swarmBrood.aliveCount | 0) : -1, snap ? snap.count | 0 : -1, ro.deferredForPicture | 0,
+        broodRows(), snap ? snap.count | 0 : -1, ro.deferredForPicture | 0,
         Math.round(dtMs), cd && Number.isFinite(cd.ageMs) ? Math.round(cd.ageMs) : -1, cd ? (cd.transport === 'shared' ? 1 : 0) : -1);
     }
     // ---- drawn versus pose ----------------------------------------------------------------------

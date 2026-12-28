@@ -282,11 +282,11 @@ export const battle = {
     const row = (ticket) => (ticket && !ticket.gone && ticket.slot != null && this._table?.live(ticket.slot, ticket.gen)
       ? ticket.slot : -1);
     return {
-      spawn: (kindId, x, z) => {
+      spawn: (kindId, x, z, member = null) => {
         const kind = this.kinds().broodIndexOf(kindId);
         if (!kind || !Number.isFinite(x) || !Number.isFinite(z)) return null;
         const ticket = { slot: null, gen: 0, gone: false };
-        this._queue.push({ kind, x, z, vx: 0, vz: 0, hx: 0, hz: 0, ticket });
+        this._queue.push({ kind, x, z, vx: 0, vz: 0, hx: 0, hz: 0, ticket, member });
         return ticket;
       },
       phase: (ticket) => {
@@ -297,6 +297,20 @@ export const battle = {
       pos: (ticket) => {
         const i = row(ticket);
         return i < 0 ? null : { x: this._table.x(i), z: this._table.z(i) };
+      },
+      /** Move the warned landing place of an attack that is winding up. */
+      aim: (ticket, dx, dz) => {
+        const i = row(ticket);
+        if (i < 0) return;
+        this._table.world.body.TELEX[i] += dx;
+        this._table.world.body.TELEZ[i] += dz;
+      },
+      // A body with a staged part to play keeps its beat: no kill or struck relay sends it off.
+      steady: (ticket) => {
+        const i = row(ticket);
+        if (i < 0) return;
+        const { PANIC, KNOT, AGGR, GRIEF } = this._table.world.body;
+        PANIC[i] = KNOT[i] = AGGR[i] = GRIEF[i] = 0;
       },
       holdFire: (ticket) => {
         const i = row(ticket);
@@ -414,6 +428,7 @@ export const battle = {
       }
       const slot = table.spawn(s.kind, L.ENEMY, s.x, s.z, s.vx, s.vz, hx, hz);
       if (s.tag && slot >= 0) this.packs.born(slot, table.world.mark.GEN[slot], s.tag);
+      if (slot >= 0 && s.member != null) table.world.mark.SQUAD[slot] = s.member + 1;
       if (s.ticket) {
         if (slot < 0) s.ticket.gone = true;
         else { s.ticket.slot = slot; s.ticket.gen = table.world.mark.GEN[slot]; }
@@ -501,7 +516,10 @@ export const battle = {
       // A cruising pilot still pops what is brittle (the Brood), unpaid; no hull is low enough to count.
       out.O_PLOUGH[i] = cruising ? LIGHT_LAW.ploughPlayer : ploughSpeed(e, owned, state.playerId, player.team);
       out.O_PLOUGHHULL[i] = cruising ? 0 : LIGHT_LAW.ploughHull;
-      out.O_SALVAGE[i] = e.type === 'payload' && e.data?.broodRemain ? e.id : 0;
+      const remain = e.type === 'payload' ? e.data?.broodRemain : null;
+      out.O_SALVAGE[i] = remain ? e.id : 0;
+      // Set only while it is one of ours to spend; the table pins the first body it flies into.
+      out.O_GLUE[i] = remain?.glueS > 0 ? remain.glueS : 0;
       list.push(e);
     };
     const near = (e) => e && e !== signature && e.alive !== false && e.collides !== false && e.pos
@@ -609,10 +627,12 @@ export const battle = {
         const target = list[a];
         if (target && !spares(target) && !own(target, team)) {
           const ram = pattern === 'RAM' || pattern === 'SAW';
+          // Contact from a blade, a dash or the Tendril's body pays the run ledger's ram scale.
+          const scaled = ram || family === 'tendril';
           let source = ram ? RAM_ORIGIN : `light_${pattern.toLowerCase()}`;
           // A pool's bite carries no row of its own (slot -1).
           if (family) source = slot < 0 ? 'brood_acid_pool' : BROOD_SOURCE[family] || `brood_${family}`;
-          this._hurtOutside(target, (ram ? b * swarmRamTakenScale(state) : b) * toPilot(target), wx, wz, source);
+          this._hurtOutside(target, (scaled ? b * swarmRamTakenScale(state) : b) * toPilot(target), wx, wz, source);
           this._shove(target, { x: dx, z: dz }, c);
         }
       } else if (type === L.E_SHOTHIT) {

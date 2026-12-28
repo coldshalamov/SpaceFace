@@ -150,7 +150,7 @@ fn pair(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f3
 }
 
 /// Light against light, then every outside body against the light ones around it.
-@export("bt_collide") pub fn collide(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], mut e: [f32], g: [u32], c: [f32], p: [f32]) {
+@export("bt_collide") pub fn collide(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut o: [f32], q: [f32], z: [f32], mut e: [f32], g: [u32], c: [f32], p: [f32]) {
     let n = h[H_BCAP].to_u64()
     let m = h[H_OCAP].to_u64()
     let cols = h[H_COLS].to_i32()
@@ -209,6 +209,20 @@ fn pair(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f3
                     let dd = dx * dx + dz * dz
                     // Something latched on the player is meant to overlap it.
                     let touching = dd < reach * reach && solid(b, u, n, i) && !(w == 0 && u[PHASE * n + i] == LATCHED)
+                    // A thrown glue wreck pins the first enemy it meets and is used up: no blow, no shove.
+                    let glue = o[O_GLUE * m + w]
+                    if touching && glue != 0.0 && u[CLASS * n + i] == ENEMY {
+                        if glue < 0.0 { continue }
+                        if f[F_BOWL] > 0.0 && ux * ux + uz * uz >= f[F_BOWL] * f[F_BOWL] {
+                            b[MIRE * n + i] = b[MIRE * n + i].max(glue)
+                            b[VX * n + i] = 0.0
+                            b[VZ * n + i] = 0.0
+                            tell(mut h, mut e, E_SPENT, -1.0, 0.0, b[i], b[n + i], o[O_SALVAGE * m + w], 0.0, 0.0)
+                            o[O_SALVAGE * m + w] = 0.0
+                            o[O_GLUE * m + w] = -1.0
+                            continue
+                        }
+                    }
                     // Today's plough law: a hull fast enough, and fast against the body, kills a light one outright.
                     // It goes first and spends nothing: a thrown mass or a ramming ship is not slowed by what it mows.
                     let brittle = touching && (k[u[KIND * n + i].to_u64() * K_W + K_BITS].to_u32() & B_BRITTLE) != 0

@@ -92,7 +92,11 @@ function swinging({ player, push }, core) {
 
 /** Cross into round two swinging `core`, and hold its speed up against each of the two stops a round makes. */
 function crossSwinging(t, h, core) {
-  const { state, heard } = h, speeds = new Map(), swing = swinging(h, core);
+  const { state, heard } = h, speeds = new Map(), bumps = new Map(), swing = swinging(h, core);
+  // It can brush his hull on the very tick a round changes: that much speed is the bump's, not the round's.
+  h.bus.on('physics:impact', p => {
+    if (p.aId === core.id || p.bId === core.id) bumps.set(state.tick, (bumps.get(state.tick) || 0) + p.impulse / core.mass);
+  });
   h.nextRound(() => {
     speeds.set(state.tick, speed(core));
     // The pilot goes on swinging it through the break, and leaves it alone as each stop comes.
@@ -109,7 +113,8 @@ function crossSwinging(t, h, core) {
     const { tick } = heard[name][0], [before, after] = [tick - 1, tick + 1].map(at => speeds.get(at));
     t.diagnostic(`${name}: ${before.toFixed(1)} WU/s the tick before, ${after.toFixed(1)} the tick after`);
     assert.ok(before > 20, `${name} meets it moving (${before})`);
-    assert.ok(Math.abs(after - before) < 0.05 * before, `${name}: ${before} to ${after}`);
+    const bumped = [tick - 1, tick, tick + 1].reduce((sum, at) => sum + (bumps.get(at) || 0), 0);
+    assert.ok(Math.abs(after - before) < 0.05 * before + bumped, `${name}: ${before} to ${after}`);
   }
 }
 
@@ -267,6 +272,8 @@ test('a bare crate thrown into the last ship outlives it, and one left lying goe
       const [last, ...rest] = h.ships();
       // The last ship of the round, not of the first group: give the reserves time to come in.
       alone = rest.length ? 0 : alone + 1;
+      // A neighbour's cook-off must not end the round before he has thrown.
+      if (thrown && last) last.hull = released ? Math.min(last.hull, last.hullMax) : 1e6;
       if (thrown) rest.forEach(h.shoot);
       else h.ships().forEach(h.shoot);
       if (thrown && last && alone > 240) {
@@ -368,14 +375,17 @@ test('the crane\'s billet goes with its round, on the Rope or not', async t => {
   const h = await boot(t, { startWave: 11 }), { state, player } = h;
   const billets = () => state.entityList.filter(e => e.alive !== false && e.data?.propRole === 'billet');
   let billet = null;
-  for (let i = 0; i < 3000 && !billet; i++) { h.step(); billet = billets().find(e => !e.data.craneHeld); }
-  assert.ok(billet, 'the crane has dropped one');
-  // Bring it to the pilot.
+  // Bring one to the pilot. A billet the crane lands on the Brood is spent there, so take the next it drops.
   const far = () => Math.hypot(player.pos.x - billet.pos.x, player.pos.z - billet.pos.z);
-  for (let i = 0; i < 900 && far() > 150; i++) {
-    h.push(billet, 150 * (player.pos.x - billet.pos.x) / far(), 150 * (player.pos.z - billet.pos.z) / far());
+  for (let i = 0; i < 4000; i++) {
+    if (!billet?.alive) billet = billets().find(e => !e.data.craneHeld);
+    if (billet) {
+      if (far() <= 150) break;
+      h.push(billet, 150 * (player.pos.x - billet.pos.x) / far(), 150 * (player.pos.z - billet.pos.z) / far());
+    }
     h.step();
   }
+  assert.ok(billet?.alive, 'the crane has dropped one');
   t.diagnostic(`a billet of ${billet.mass} beside a pilot of ${player.mass}, ${far().toFixed(0)} WU away`);
   h.rope(billet);
   h.bus.emit('run:waveCleared', { wave: 11 });

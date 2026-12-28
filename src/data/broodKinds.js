@@ -9,6 +9,7 @@ export const BROOD_FAMILIES = Object.freeze([...base.SWARM_BROOD_FAMILIES, ...SW
 export const BROOD_CHOSEN = Object.freeze({
   // How fast the old engine really brought a body in (measured: its forces and drag, not the authored speed, set it).
   flockSpeed: 16, trailSpeed: 40, salvageSpeed: 23,
+  spitterSpeed: 24,    // a spitter stops for every warning and nothing limits them, so it flies in faster between
   topMult: 2.4,        // engine: a body's speed limit is this times its authored speed, never past BROOD_MAX_SPEED
   accel: 30,
   squadAccel: 600,     // the old squad spring was stiff: a member snaps to its seat
@@ -103,6 +104,9 @@ function familyRow(def) {
       BLAST: base.BROOD_SPITTER_SPLASH_RADIUS, DAMAGE: base.BROOD_SPITTER_SPLASH_DAMAGE, POOL: base.BROOD_SPITTER_POOL_TTL_S,
       POOLHURT: base.BROOD_SPITTER_POOL_DPS * 0.5, POOLR: base.BROOD_SPITTER_POOL_RADIUS });
     first();
+    // Spread a wave's lobs over a whole cycle: thrown together their pools lie on top of each other and bite once.
+    row.SPEED = C.spitterSpeed;
+    row.SPREAD = base.BROOD_SPITTER_WINDUP_S + base.BROOD_SPITTER_COOLDOWN_S;
   }
   if (def.id === 'charger') {
     Object.assign(row, { PATTERN: 'RAM', RANGE: base.BROOD_CHARGER_RANGE, WINDUP: base.BROOD_CHARGER_WINDUP_S,

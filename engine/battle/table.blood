@@ -20,6 +20,8 @@ pub fn born(mut h: [u32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32], ki
     let n = h[H_BCAP].to_u64()
     let slot: u64 = 0
     let ok = kind < h[H_KCAP]
+    // Wreckage is dressing: under a quarter of the rows free it is not made, so it can never crowd out an enemy.
+    if class == PIECE && (h[H_BCAP] - h[H_BLIVE]) * 4 < h[H_BCAP] { return -1 }
     if !ok {
     } else if h[H_BFREE] != 0 {
         slot = h[H_BFREE].to_u64() - 1
@@ -63,6 +65,7 @@ pub fn born(mut h: [u32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32], ki
         u[LINK * n + slot] = 0
         u[WARD * n + slot] = k[r + K_WARD].to_u32()
         u[OWNERID * n + slot] = 0
+        u[SQUAD * n + slot] = 0
         u[SKIN * n + slot] = k[r + K_SKIN].to_u32()
         u[TEAM * n + slot] = 1
         h[H_SERIAL] = std.u32.wrapping_add(h[H_SERIAL], 1)
