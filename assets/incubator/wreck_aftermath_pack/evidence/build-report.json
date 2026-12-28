@@ -319,10 +319,10 @@
       "was": "Concord-pattern patrol corvette (Forge bastion), forward hull: citadel, bridge, two main turrets.",
       "reads": "Armoured casemate and gun houses say warship; the lit-window bridge is what turns it into a crew's ship that ended.",
       "file": "assets/incubator/wreck_aftermath_pack/source/wreck_corvette_forward.glb",
-      "sha256": "13eaad12945229e5430f716609c0b2bcaddd0daa83b8a124893b181a7555f765",
-      "bytes": 928528,
-      "generator": "Khronos glTF Blender I/O v5.1.20",
-      "tris": 17150,
+      "sha256": "663f69ba04cab2b950a7085fb3cb9aec719538fbdfe07ec7e5e4ac0f0a6eee86",
+      "bytes": 1945872,
+      "generator": "glTF-Transform v4.5.0",
+      "tris": 7117,
       "sizeM": [
         88.9,
         53.05,
@@ -371,7 +371,9 @@
           53.05,
           30.91
         ]
-      }
+      },
+      "previousSha256": "13eaad129452",
+      "sourceChangeNote": "Rebuilt in tools/art/aftermath/build.mjs as one Flotsam surface. Original collision donor and socket frame in structure/wreck_corvette_forward.glb."
     },
     {
       "id": "wreck_corvette_engine",
@@ -381,10 +383,10 @@
       "was": "Patrol corvette (Forge bastion), aft hull: drive block, belts, casemates.",
       "reads": "Three dead torches in an armoured frame — the engine section that never fired again.",
       "file": "assets/incubator/wreck_aftermath_pack/source/wreck_corvette_engine.glb",
-      "sha256": "0b87a08671d6464cbc66bcb5b7888b68f14737cfc8555edca2fddb4cfa4f81d9",
-      "bytes": 798184,
-      "generator": "Khronos glTF Blender I/O v5.1.20",
-      "tris": 14164,
+      "sha256": "39ebe92511adeec11bb5fc5a556ff6998039376d1a82c77c826a2f631be3fbfe",
+      "bytes": 2194220,
+      "generator": "glTF-Transform v4.5.0",
+      "tris": 9530,
       "sizeM": [
         73,
         49.05,
@@ -431,7 +433,9 @@
           49.05,
           43.71
         ]
-      }
+      },
+      "previousSha256": "0b87a08671d6",
+      "sourceChangeNote": "Rebuilt in tools/art/aftermath/build.mjs as one Flotsam surface. Original collision donor and socket frame in structure/wreck_corvette_engine.glb."
     },
     {
       "id": "wreck_corvette_turret",

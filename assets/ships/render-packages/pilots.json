@@ -584,19 +584,17 @@
       "slot": "place",
       "releaseAssetId": "place_aftermath_wreck_corvette_engine",
       "sourceUrl": "assets/ships/release/parts/places/place_aftermath_wreck_corvette_engine.glb",
-      "releaseSha256": "bcebdda77b39ca7efb906aff42c5f8bf4bc23e315e5141714463b7bb1e59ec86",
-      "releaseBytes": 410372,
+      "releaseSha256": "0b3a6862d8934a7648c9e81ee6467989c02d464be5771194cbadf3c6eb241829",
+      "releaseBytes": 455804,
       "rootNode": "wreck_corvette_engine",
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/aftermath-wreck-corvette-engine",
       "metadataUrl": "assets/ships/release/render-packages/aftermath-wreck-corvette-engine/render-package.json",
       "sharedKtx2Hashes": [
-        "1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d",
-        "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
-        "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-        "56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a",
-        "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
-        "6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444"
+        "5e200fab560c586a0ef7f80a18814caec26f37bf832f79bc3612d0bb38f3d2cb",
+        "a3cf5d3d4368d7b4d212a6fbc731202235ae15a9e0612d866ff5d60e7693590d",
+        "b9d8ec58e89dde5fe36132c996874e9820dbfd9c1dafd39e6000553f19c21869",
+        "e0696f5e101ba58c23f7e5d5fbf4fcb9b267103f148d390b0f836e9a123c6e41"
       ]
     },
     {
@@ -607,19 +605,17 @@
       "slot": "place",
       "releaseAssetId": "place_aftermath_wreck_corvette_forward",
       "sourceUrl": "assets/ships/release/parts/places/place_aftermath_wreck_corvette_forward.glb",
-      "releaseSha256": "2220cab00f6026eccbaeb502fd4362bb85676c79d69834249ae9b76af674129e",
-      "releaseBytes": 478704,
+      "releaseSha256": "fd76a13411706b4de2edebf72c731fccb58ccc5469e03f48712fe5161c0bc06c",
+      "releaseBytes": 409680,
       "sceneRoot": true,
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/aftermath-wreck-corvette-forward",
       "metadataUrl": "assets/ships/release/render-packages/aftermath-wreck-corvette-forward/render-package.json",
       "sharedKtx2Hashes": [
-        "1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d",
-        "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
-        "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-        "56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a",
-        "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
-        "6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444"
+        "5e200fab560c586a0ef7f80a18814caec26f37bf832f79bc3612d0bb38f3d2cb",
+        "a3cf5d3d4368d7b4d212a6fbc731202235ae15a9e0612d866ff5d60e7693590d",
+        "b9d8ec58e89dde5fe36132c996874e9820dbfd9c1dafd39e6000553f19c21869",
+        "e0696f5e101ba58c23f7e5d5fbf4fcb9b267103f148d390b0f836e9a123c6e41"
       ]
     },
     {

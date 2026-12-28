@@ -1,4 +1,4 @@
-// Rebuild all six physical wreck props used in flight. Source bodies keep
+// Rebuild the severed wreck props used in flight. Source bodies keep
 // their original local frame, salvage sockets, envelopes and scene names.
 // node tools/art/aftermath/build.mjs [output directory] [one id ...]
 import { NodeIO, Document, Accessor, getBounds } from '@gltf-transform/core';
@@ -6,13 +6,19 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { Matrix3, Triangle, Box3 } from 'three';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { V, yard } from '../cathedral/yard.mjs';
 import { faceMap, paint, coat } from './paint.mjs';
 import { battery, truss } from './bastion.mjs';
 import { engine, pilotHouse, hopper } from './barge.mjs';
 import { tank } from './bottle.mjs';
+import { corvetteDrive } from './corvetteDrive.mjs';
+import { corvetteBow } from './corvetteBow.mjs';
+import { sealedInteriors } from './structure.mjs';
 
 const types={
+  wreck_corvette_engine:corvetteDrive, wreck_corvette_forward:corvetteBow,
   wreck_corvette_turret:battery, aft_weapon_spar:truss, aft_cargo_module:hopper,
   aft_engine_section:engine, aft_cockpit_section:pilotHouse, aft_pressure_tank:tank,
 };
@@ -24,12 +30,23 @@ const ids=process.argv.length>3 ? process.argv.slice(3) : Object.keys(types);
 for(const id of ids) {
   if (!Object.hasOwn(types,id)) throw Error('No plan for '+id);
   const file=id+'.glb';
-  const old=(await io.read(join(folder,file))).getRoot();
+  // Two campaign wrecks have adopted collision skins. Keep the original
+  // physical sections as immutable donors so re-dressing them never moves
+  // a hazard or changes where a tether, shot or ram connects.
+  const fixed = types[id] === corvetteBow || types[id] === corvetteDrive;
+  const path = fixed ? join(folder,'../structure',file) : join(folder,file);
+  const old=(await io.read(path)).getRoot();
   const bounds=getBounds(old.listScenes()[0]);
   const extent=V(...bounds.max).sub(V(...bounds.min));
   const target=V(...bounds.min).add(V(...bounds.max)).multiplyScalar(.5);
   // Keep the setup reproducible after a trip through a float32 asset.
   const doc=new Document(), buf=doc.createBuffer();
+  if (fixed) doc.getRoot().getAsset().extras = {
+    wreckStructure: {
+      path: 'assets/incubator/wreck_aftermath_pack/structure/'+file,
+      sha256: createHash('sha256').update(await readFile(path)).digest('hex'),
+    },
+  };
   const root=doc.createNode(id);
   doc.createScene('Scene').addChild(root);
   for(const node of old.listNodes()) {
@@ -38,8 +55,10 @@ for(const id of ids) {
         .setRotation(node.getWorldRotation()).setScale(node.getWorldScale()));
     }
   }
-  const geo=yard(0,{originX:0,originZ:0,slots:16,faceMap});
+  const cover = fixed ? sealedInteriors() : null;
+  const geo=yard(0,{originX:0,originZ:0,slots:16,faceMap,onClosedBeam:cover?.onClosedBeam});
   types[id](geo);
+  cover?.trim(geo.sections);
   const box=new Box3(), p=[], n=[], t=[], uv=[], ix=[];
   for(const part of geo.sections) {
     const base=p.length/3;
@@ -49,7 +68,8 @@ for(const id of ids) {
     }
   }
   const center=box.setFromArray(p).getCenter(V()), scale=extent.divide(box.getSize(V()));
-  if(Math.max(...scale.toArray())>1.25 || Math.min(...scale.toArray())<.82) {
+  if ((fixed && scale.toArray().some(k => Math.abs(k-1)>.02))
+      || Math.max(...scale.toArray())>1.25 || Math.min(...scale.toArray())<.82) {
     throw Error(id+' is out of trim '+scale.toArray().join(','));
   }
   const normal=new Matrix3().set(1/scale.x,0,0,0,1/scale.y,0,0,0,1/scale.z);

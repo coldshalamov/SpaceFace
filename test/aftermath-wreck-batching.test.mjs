@@ -4,11 +4,80 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'meshoptimizer';
+import { loadModelTruthCensus, modelTruthRow } from '../src/data/modelTruth.js';
 import { lookupAsset } from '../src/render/assetIndex.js';
 import { assembleRenderPackageRecord, prepareRenderPackageBlueprint } from '../src/render/assetLoader.js';
 import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
 import { createCrowdDraw } from '../src/render/instanceLayer/bodyArchetypes.js';
-import { readRenderPackage } from './fixtures/render-package-surface.mjs';
+import { imageHash, readRenderPackage, textureImageIndex } from './fixtures/render-package-surface.mjs';
+
+test('the broken corvette keeps its salvage frame and shares one bank of plate, dent, alloy and lamp maps', async t => {
+  await loadModelTruthCensus();
+  function maps(key) {
+    const pkg = readRenderPackage('aftermath-wreck-corvette-' + key);
+    const [material] = pkg.gltf.materials;
+    const pbr = material.pbrMetallicRoughness;
+    const hash = slot => imageHash(pkg, textureImageIndex(pkg.gltf, slot.index));
+    const set = [pbr.baseColorTexture, material.normalTexture, pbr.metallicRoughnessTexture, material.emissiveTexture].map(hash);
+    assert.ok(set.every(Boolean));
+    assert.equal(new Set(set).size, 4);
+    assert.equal(hash(material.occlusionTexture), set[2]);
+    return set;
+  }
+  const turret = maps('turret');
+  let triangles = 0;
+  for (const [part, pieces, anchors] of [['forward', 22, 4], ['engine', 24, 2]]) {
+    assert.deepEqual(maps(part), turret);
+    const id = 'place_aftermath_wreck_corvette_' + part;
+    const row = modelTruthRow(id);
+    assert.equal(row.proposedSkin.adopted, true);
+    assert.equal(row.proposedSkin.primitives.length, pieces);
+    assert.equal(row.collider.physicalSource.path, 'assets/incubator/wreck_aftermath_pack/structure/wreck_corvette_' + part + '.glb');
+    assert.equal(row.sockets.length, anchors);
+    const record = await shippedBody(t, 'places/' + id + '.glb');
+    const view = record.renderPackage.createInstance();
+    t.after(() => view.dispose());
+    const meshes = [];
+    view.root.updateMatrixWorld(true);
+    view.root.traverseVisible(o => { if (o.isMesh) meshes.push(o); });
+    assert.equal(meshes.length, 1, id);
+    const [hull] = meshes;
+    assert.equal(hull.material.transparent, false);
+    triangles += hull.geometry.index.count / 3;
+    for (const socket of row.sockets) {
+      const attach = view.root.getObjectByName(socket.name);
+      assert.ok(attach, socket.name);
+      const distance = attach.getWorldPosition(new THREE.Vector3()).distanceTo(new THREE.Vector3(...socket.position));
+      assert.ok(distance < .002, socket.name + ' drifted ' + distance);
+    }
+  }
+  assert.ok(triangles <= 17000, 'combined wreck triangles ' + triangles);
+});
+
+test('wreck packing keeps seams, open bays and faces bridging two solids', async () => {
+  const { yard } = await import('../tools/art/cathedral/yard.mjs');
+  const { sealedInteriors } = await import('../tools/art/aftermath/structure.mjs');
+  const cover = sealedInteriors();
+  const geo = yard(0, { originX: 0, originZ: 0, onClosedBeam: cover.onClosedBeam });
+  geo.plate(0, [0, 0, 0], 2, 2, 2);
+  geo.plate(0, [4, 0, 0], 2, 2, 2);
+  geo.plate(0, [8, 0, 0], 2, 2, 2, { open: true });
+  const faces = [
+    [0, .1, .2, .1], // buried
+    [0, .1, 4, .1], // gap
+    [8, 8.1, 8.2, .1], // open
+    [4, 4.1, 4.2, .99], // compression margin
+    [4, 4.1, 4.2, .1], // buried
+  ];
+  const p = faces.flatMap(([a, b, c, y]) => [a,y,0, b,y,0, c,y,.1]);
+  const seq = n => Array.from({ length: n }, (_, i) => i);
+  const batch = { p, n: seq(45), uv: seq(30), t: seq(60), ix: seq(15) };
+  cover.trim([batch]);
+  assert.deepEqual(batch.ix, seq(9));
+  assert.deepEqual(batch.n, seq(45).slice(9, 36));
+  assert.deepEqual(batch.uv, seq(30).slice(6, 24));
+  assert.deepEqual(batch.t, seq(60).slice(12, 48));
+});
 
 test('the stranded bridge remains the same physical target across opening id changes', async () => {
   const { wreckPackagedFile } = await import('../src/render/visualFactory.js');

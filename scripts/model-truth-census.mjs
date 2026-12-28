@@ -292,27 +292,31 @@ async function measureGlb(absPath, { excludeHelpers = false, physicalSource = fa
     generator,
     imageCount,
     legacyTextureRole,
-    kitBase: root.getAsset().extras?.eskCollisionSource === 'original-kit'
-      ? root.getAsset().extras.spacefaceAsset.sourceIdentity : null,
+    structuralSource: root.getAsset().extras?.eskCollisionSource === 'original-kit'
+      ? root.getAsset().extras.spacefaceAsset.sourceIdentity : root.getAsset().extras?.wreckStructure ?? null,
     ...(excludeHelpers ? { authoredCompoundCertificate: root.getAsset().extras?.authoredCompound || root.getAsset().extras?.ceresWorkfleet } : {}),
   };
 }
 
-// Only dressed Everyday Space Kit releases carry this source binding.
-// Recompute the physical cage from the same donor as the published pressings.
-// Fail on a changed donor, socket transform or bounds beyond quantization.
-async function measureKitBase(id, visible) {
-  const path = 'assets/incubator/everyday_space_kit/source/' + id.slice(6) + '.glb';
+// Dressed pressure shells and the two separated Bastion sections keep the
+// collision skin of their original structural donor. Rebuild that skin and
+// check the new visible envelope and salvage sockets against the same source.
+// Only catalogued IDs determine a filesystem path, never model metadata.
+async function measureStructure(id, visible) {
+  const wreck = /^place_aftermath_(wreck_corvette_(?:engine|forward))$/.exec(id);
+  const path = wreck
+    ? 'assets/incubator/wreck_aftermath_pack/structure/' + wreck[1] + '.glb'
+    : 'assets/incubator/everyday_space_kit/source/' + id.slice(6) + '.glb';
   const source = resolve(ROOT, path);
-  if (!/^place_[a-z0-9_]+$/.test(id) || visible.kitBase.path !== path
-    || createHash('sha256').update(readFileSync(source)).digest('hex') !== visible.kitBase.sha256) {
-    throw new Error(id + ' has no matching kit collision source');
+  if (!/^place_[a-z0-9_]+$/.test(id) || visible.structuralSource.path !== path
+    || createHash('sha256').update(readFileSync(source)).digest('hex') !== visible.structuralSource.sha256) {
+    throw new Error(id + ' has no matching structural collision source');
   }
   const base = await measureGlb(source, { physicalSource: true });
   const quantum = Math.max(...base.bounds.size) / (2 ** (RELEASE_MESHOPT_OPTIONS.quantizePosition - 1) - 1);
   for (const side of ['min', 'max']) {
     if (base.bounds[side].some((v, axis) => Math.abs(v - visible.bounds[side][axis]) > quantum * 2)) {
-      throw new Error(id + ' pressure shell escaped its physical bounds');
+      throw new Error(id + ' escaped its physical bounds');
     }
   }
   if (JSON.stringify(base.sockets) !== JSON.stringify(visible.sockets)) throw new Error(id + ' moved a socket');
@@ -641,7 +645,7 @@ async function measureRow(row) {
     compoundCertificate = extractAuthoredConvexSource(await io.read(sourcePath), sourceHash);
   }
 
-  const physical = measured.kitBase ? await measureKitBase(row.id, measured) : measured;
+  const physical = measured.structuralSource ? await measureStructure(row.id, measured) : measured;
   const sizes = Array.isArray(row.sizes) && row.sizes.length ? row.sizes : [null];
   let worst = null;
   let worstEval = null;
@@ -795,7 +799,7 @@ async function measureRow(row) {
     collider: {
       kind: worstCollider.kind,
       id: worstCollider.id,
-      ...(measured.kitBase ? { physicalSource: measured.kitBase } : {}),
+      ...(measured.structuralSource ? { physicalSource: measured.structuralSource } : {}),
       ...(authoredCompound ? {
         referenceState: authoredCompound.referenceState,
         ...(authoredCompound.convexPartsWU ? {

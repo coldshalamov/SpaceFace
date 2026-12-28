@@ -41,7 +41,7 @@ test('shared stock keeps waxed fittings, dusty structure, burned edges and cut f
   assert.ok(joint.roughness > steel.roughness && joint.metalness < .05);
   assert.equal(finish('crusher-module','esk_struct_alloy','hull').userData.spacefaceMaterialRole,'mechanical');
   const cut = finish('aftermath-aft-armor-slab','wk_torn');
-  const ash = finish('aftermath-wreck-corvette-engine','wk_scorch_edge');
+  const ash = finish('aftermath-wreck-corvette-forward--fresh','wk_scorch_edge');
   assert.ok(cut.metalness > ash.metalness && cut.roughness < ash.roughness);
   assert.ok(finish('rock-ice-boulder','stone.frozen').roughness < finish('rock-ice-boulder','stone').roughness);
   const bed = finish('helios-rock-a','stone.deep');

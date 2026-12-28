@@ -1,7 +1,7 @@
 {
   "counts": {
-    "green": 54,
-    "red": 250,
+    "green": 56,
+    "red": 248,
     "rows": 304
   },
   "generatedBy": "scripts/model-truth-census.mjs",
@@ -121054,27 +121054,27 @@
     {
       "bounds": {
         "center": [
-          -0.000021,
-          -0.000073,
+          0,
+          0,
           0
         ],
         "max": [
-          36.500002,
-          21.85629,
-          24.526773
+          36.5,
+          21.857449,
+          24.526414
         ],
         "min": [
-          -36.500044,
-          -21.856437,
-          -24.526773
+          -36.5,
+          -21.857449,
+          -24.526414
         ],
         "size": [
-          73.000046,
-          43.712727,
-          49.053546
+          73,
+          43.714898,
+          49.052827
         ]
       },
-      "bytes": 410372,
+      "bytes": 455804,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -121107,6 +121107,10 @@
           37.776962
         ],
         "overTolerance": false,
+        "physicalSource": {
+          "path": "assets/incubator/wreck_aftermath_pack/structure/wreck_corvette_engine.glb",
+          "sha256": "0b87a08671d6464cbc66bcb5b7888b68f14737cfc8555edca2fddb4cfa4f81d9"
+        },
         "stickWu": 0,
         "throatSealed": false,
         "toleranceWu": 4.693475,
@@ -121144,108 +121148,20 @@
           "additive": false,
           "alphaMode": "OPAQUE",
           "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_bastion_dark",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": false,
-          "doubleSided": true,
-          "name": "Forge_bastion_glow_amber",
-          "role": "emissive"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": false,
-          "doubleSided": true,
-          "name": "Forge_bastion_glow_drive",
-          "role": "emissive"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": false,
-          "doubleSided": true,
-          "name": "Forge_bastion_glow_red",
-          "role": "emissive"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": false,
-          "doubleSided": true,
-          "name": "Forge_bastion_glow_warm",
-          "role": "emissive"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_bastion_gunmetal",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_bastion_paint",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_bastion_paint.upper",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_bastion_paint2",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_bastion_stripe",
-          "role": "decal"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_bastion_wk_scorch",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_bastion_wk_scorch_edge",
+          "doubleSided": false,
+          "name": "Flotsam_13_Orphans",
           "role": "opaqueHull"
         }
       ],
       "measuredProportions": null,
       "meshHash": null,
-      "meshes": 64,
-      "nodes": 67,
+      "meshes": 1,
+      "nodes": 4,
       "note": null,
       "opening": null,
       "pivot": [
-        -0.000021,
-        -0.000073,
+        0,
+        0,
         0
       ],
       "proposedSkin": {
@@ -121476,12 +121392,10 @@
         "silhouetteRadius": 39.112289,
         "toleranceWu": 4.693475
       },
-      "reasons": [
-        "legacy-texture-role"
-      ],
+      "reasons": [],
       "shell": {
-        "boundaryEdges": 425,
-        "inwardFaceFraction": 0.37825,
+        "boundaryEdges": 0,
+        "inwardFaceFraction": 0.403,
         "silhouetteRadius": 39.112289,
         "sliceY": 0
       },
@@ -121505,41 +121419,41 @@
       ],
       "solid": true,
       "source": "glb",
-      "status": "red",
-      "tasteBudget": "legacy-texture-role",
-      "triangles": 14164,
+      "status": "green",
+      "tasteBudget": null,
+      "triangles": 9530,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_aftermath_wreck_corvette_engine.glb",
       "worldSize": [
-        73.000046,
-        43.712727,
-        49.053546
+        73,
+        43.714898,
+        49.052827
       ]
     },
     {
       "bounds": {
         "center": [
-          -0.000001,
-          -0.000109,
+          0,
+          0,
           0
         ],
         "max": [
-          44.451008,
-          15.455842,
-          26.526474
+          44.45101,
+          15.4555,
+          26.526538
         ],
         "min": [
           -44.45101,
-          -15.45606,
-          -26.526474
+          -15.4555,
+          -26.526538
         ],
         "size": [
-          88.902018,
-          30.911901,
-          53.052948
+          88.90202,
+          30.910999,
+          53.053077
         ]
       },
-      "bytes": 478704,
+      "bytes": 409680,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -121572,6 +121486,10 @@
           35.259626
         ],
         "overTolerance": false,
+        "physicalSource": {
+          "path": "assets/incubator/wreck_aftermath_pack/structure/wreck_corvette_forward.glb",
+          "sha256": "13eaad12945229e5430f716609c0b2bcaddd0daa83b8a124893b181a7555f765"
+        },
         "stickWu": 0,
         "throatSealed": false,
         "toleranceWu": 5.604133,
@@ -121609,92 +121527,20 @@
           "additive": false,
           "alphaMode": "OPAQUE",
           "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_bastion_dark",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": false,
-          "doubleSided": true,
-          "name": "Forge_bastion_glow_amber",
-          "role": "emissive"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": false,
-          "doubleSided": true,
-          "name": "Forge_bastion_glow_warm",
-          "role": "emissive"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_bastion_gunmetal",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_bastion_paint",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_bastion_paint.upper",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_bastion_paint2",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_bastion_stripe",
-          "role": "decal"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_bastion_wk_scorch",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_bastion_wk_scorch_edge",
+          "doubleSided": false,
+          "name": "Flotsam_13_Orphans",
           "role": "opaqueHull"
         }
       ],
       "measuredProportions": null,
       "meshHash": null,
-      "meshes": 66,
-      "nodes": 71,
+      "meshes": 1,
+      "nodes": 6,
       "note": null,
       "opening": null,
       "pivot": [
-        -0.000001,
-        -0.000109,
+        0,
+        0,
         0
       ],
       "proposedSkin": {
@@ -121907,12 +121753,10 @@
         "silhouetteRadius": 46.701107,
         "toleranceWu": 5.604133
       },
-      "reasons": [
-        "legacy-texture-role"
-      ],
+      "reasons": [],
       "shell": {
-        "boundaryEdges": 558,
-        "inwardFaceFraction": 0.414,
+        "boundaryEdges": 1195,
+        "inwardFaceFraction": 0.392,
         "silhouetteRadius": 46.701107,
         "sliceY": 0
       },
@@ -121952,15 +121796,15 @@
       ],
       "solid": true,
       "source": "glb",
-      "status": "red",
-      "tasteBudget": "legacy-texture-role",
-      "triangles": 17150,
+      "status": "green",
+      "tasteBudget": null,
+      "triangles": 7117,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_aftermath_wreck_corvette_forward.glb",
       "worldSize": [
-        88.902018,
-        30.911901,
-        53.052948
+        88.90202,
+        30.910999,
+        53.053077
       ]
     },
     {

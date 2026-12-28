@@ -20,7 +20,7 @@ function from(p) {
   return p.isVector3 ? p : new Vector3(...p);
 }
 
-export function yard(lod, { originX = CENTER_X, originZ = CENTER_Z, slots = 8, faceMap } = {}) {
+export function yard(lod, { originX = CENTER_X, originZ = CENTER_Z, slots = 8, faceMap, onClosedBeam } = {}) {
   const sections = Array.from({ length: slots }, surface);
   const close = lod === 0, mid = lod !== 2;
   // Give every broad panel a proper coordinate frame. Top and bottom
@@ -95,6 +95,7 @@ export function yard(lod, { originX = CENTER_X, originZ = CENTER_Z, slots = 8, f
         left[j].clone().add(left[k]).addScaledVector(a,-2));
     }
     if (opts.open) return;
+    onClosedBeam?.(left, right);
     for (const [points, p, q] of [[left,a,b],[right,b,a]]) {
       const normal = p.clone().sub(q);
       for (let j = 1; j < points.length - 2; j += 2) {
