@@ -506,6 +506,30 @@ test('light seam: the stored field decides direction and strength, a low fire de
   assert.equal(floodVisits, FOUNDRY_FLOOR_LAMPS.length - fireCount, 'with no field the floods decide again');
 });
 
+test('indexed Foundry lighting matches a live full scan across deck seams, overlaps and dark space', () => {
+  const live = FOUNDRY_FLOOR_LAMPS.slice();
+  const stored = { sample(x, z, o) { o.awayX = 3; o.awayZ = -4; o.strength = .5; o.shear = 0; } };
+  const indexed = { lamp: 0 }, scanned = { lamp: 0 };
+  function compare(x, z) {
+    for (const field of [null, stored]) {
+      sampleLightDirectionField(field, x, z, KEY_LIGHT, indexed, FOUNDRY_FLOOR_LAMPS);
+      sampleLightDirectionField(field, x, z, KEY_LIGHT, scanned, live);
+      assert.deepEqual(indexed, scanned, `deck (${x}, ${z}), stored=${!!field}`);
+    }
+  }
+  for (let i = 0; i < live.length; i += 13) {
+    const { x, z, radius } = live[i];
+    compare(x, z);
+    compare(x + radius * .6, z - radius * .3);
+    compare(x - radius + 1e-6, z);
+  }
+  for (let i = -20; i <= 20; i++) {
+    compare(i * 128, 0);
+    compare(i * 128 - 1e-7, -128);
+  }
+  compare(1e6, -1e6);
+});
+
 test('footprint bakes preserve canvas and offscreen rectangles at fractional DPR, including a failed draw', () => {
   const dpr = 1.25;
   const viewport = new THREE.Vector4(8, 16, 1012, 560);

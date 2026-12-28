@@ -374,6 +374,26 @@ const LAMP_WALK = {
 };
 const NO_LAMPS = [];
 
+// Only the bake spec and its entries are frozen. Bucket their full influence bounds once,
+// in spec order so tied lights still resolve identically. Other decks can move or extinguish
+// a lamp in place and must keep reading the live list.
+const LAMP_CELL = 128;
+const foundryLampRows = new Map();
+for (const lamp of FOUNDRY_FLOOR_LAMPS) {
+  const r = lamp.radius + 1e-9; // round outward at exact cell boundaries
+  const x0 = Math.floor((lamp.x - r) / LAMP_CELL), x1 = Math.floor((lamp.x + r) / LAMP_CELL);
+  const z0 = Math.floor((lamp.z - r) / LAMP_CELL), z1 = Math.floor((lamp.z + r) / LAMP_CELL);
+  for (let z = z0; z <= z1; z++) {
+    let row = foundryLampRows.get(z);
+    if (!row) foundryLampRows.set(z, row = new Map());
+    for (let x = x0; x <= x1; x++) {
+      let cell = row.get(x);
+      if (!cell) row.set(x, cell = []);
+      cell.push(lamp);
+    }
+  }
+}
+
 /** Walk `lamps` for the deck point (x, z). Floods are visited only when asked for. */
 function walkLamps(lamps, x, z, withFloods) {
   const w = LAMP_WALK;
@@ -384,6 +404,11 @@ function walkLamps(lamps, x, z, withFloods) {
   w.fireZ = 0;
   w.fireW = 0;
   w.fireShear = FLOOR_MARK_SHADOW_MIN_SHEAR;
+  if (lamps === FOUNDRY_FLOOR_LAMPS) {
+    lamps = foundryLampRows.get(Math.floor(z / LAMP_CELL))?.get(Math.floor(x / LAMP_CELL));
+    // Leave the caller's deck-wide lamp presence intact even between pools of light.
+    if (!lamps) return;
+  }
   for (let i = 0; i < lamps.length; i++) {
     const lamp = lamps[i];
     const fire = !!lamp.fire;
@@ -398,7 +423,6 @@ function walkLamps(lamps, x, z, withFloods) {
         w.fireW = weight;
         w.fireX = dx;
         w.fireZ = dz;
-        w.fireShear = clamp(Math.hypot(dx, dz) / 18, FLOOR_MARK_SHADOW_MIN_SHEAR, FLOOR_MARK_SHADOW_MAX_SHEAR);
       }
     } else if (weight > w.houseW) {
       w.houseW = weight;
@@ -409,6 +433,7 @@ function walkLamps(lamps, x, z, withFloods) {
   const houseLen = Math.hypot(w.houseX, w.houseZ);
   if (houseLen > 1e-4) { w.houseX /= houseLen; w.houseZ /= houseLen; } else { w.houseW = 0; }
   const fireLen = Math.hypot(w.fireX, w.fireZ);
+  w.fireShear = clamp(fireLen / 18, FLOOR_MARK_SHADOW_MIN_SHEAR, FLOOR_MARK_SHADOW_MAX_SHEAR);
   if (fireLen > 1e-4) { w.fireX /= fireLen; w.fireZ /= fireLen; } else { w.fireW = 0; }
 }
 
@@ -1908,9 +1933,9 @@ export function createFloorMarksSystem(scene, options = {}) {
   let originZ = 0;
   let lightDirectionField = null;
   let lamps = FOUNDRY_FLOOR_LAMPS;
-  // Only the low fires are visited while the field answers (it has said where the light comes from;
-  // a fire only lengthens the shadow in its reach). Rebuilt when the lamps change, never per frame.
-  let fireLamps = lamps.filter((lamp) => lamp.fire);
+  // With a stored field only fires contribute reach. Keep the Foundry list's identity
+  // for the cell lookup. Custom decks select their fires when their lamps change.
+  let fireLamps = FOUNDRY_FLOOR_LAMPS;
   let fieldAnswers = false;
   let bus = null;
   let boundState = null;
@@ -3291,10 +3316,10 @@ export function createFloorMarksSystem(scene, options = {}) {
     ring.dirty = true;
   }
 
-  /** The hall's lamps, from the light bake's own spec. Not a per-frame call: the fires are picked out once. */
+  /** Restore the indexed hall lamps when leaving a custom deck. */
   function setLamps(next) {
     lamps = next || FOUNDRY_FLOOR_LAMPS;
-    fireLamps = lamps.filter((lamp) => lamp.fire);
+    fireLamps = lamps === FOUNDRY_FLOOR_LAMPS ? lamps : lamps.filter((lamp) => lamp.fire);
     ring.dirty = true;
   }
 
