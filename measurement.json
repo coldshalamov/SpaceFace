@@ -4,8 +4,7 @@
     "757a11e0de501fde31f4c3b502d4c8fd5dcca7fe"
   ],
   "cases": [
-    "wave12-ships20",
-    "adventure"
+    "wave12-ships20"
   ],
   "mode": "scan",
   "axis": {
@@ -13,8 +12,19 @@
     "name": "MAX_RELOCATED_ROWS",
     "from": 8,
     "values": [
+      2,
+      4,
+      6,
       8,
-      16
+      10,
+      12,
+      16,
+      20,
+      24,
+      32
     ]
-  }
+  },
+  "tests": [
+    "test/spatial-hash-coherence.test.mjs"
+  ]
 }

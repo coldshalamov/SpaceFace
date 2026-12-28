@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync, appendFileSync, realpathSync } from 'node:
 import { execFileSync } from 'node:child_process';
 import { cpus } from 'node:os';
 import { resolve } from 'node:path';
-import { matrix, modes, scenes, score, tune } from './model.mjs';
+import { matrix, modes, scenes, score, tune, shortlist } from './model.mjs';
 import assert from 'node:assert/strict';
 
 const read = path => JSON.parse(readFileSync(path,'utf8'));
@@ -31,7 +31,7 @@ export function driver(text) {
   return text;
 }
 
-function runCase(row,axis) {
+function runCase(row,{axis,tests=[]}) {
   const samples=[];
   const packet={ row, samples, cpu:cpus()[0]?.model, node:process.version };
   const file='result.json';
@@ -50,6 +50,11 @@ function runCase(row,axis) {
       const file=resolve('candidate',axis.file);
       assert.equal(realpathSync(file),file,'Refuse symlink');
       writeFileSync(file,tune(readFileSync(file,'utf8'),axis,row.value));
+    }
+    if(tests.length) {
+      execFileSync(process.execPath,['--test','--test-concurrency=1',...tests],
+        {cwd:'candidate',stdio:'inherit',timeout:180000,env:{...process.env,SPACEFACE_PLAYER_STORE_DIR:''}});
+      packet.passed=tests;
     }
     const flags=['--scene='+config.scene,'--crowd='+config.crowd,'--warm='+budget.warm,
       '--steps='+budget.steps,'--hash','--out=.devshots/board.json'];
@@ -81,6 +86,7 @@ export function collect(req, load) {
       const p=load(row);
       assert.deepEqual(p.row,row);
       if(p.error) throw Error(p.error);
+      if(req.tests?.length) assert.deepEqual(p.passed,req.tests,'Missing focused test results');
       return score(row,p.samples);
     } catch(e) {
       return {...row,verdict:'incomplete',error:String(e.message).split('\n')[0].slice(0,200)};
@@ -100,6 +106,8 @@ export function markdown(req,rows) {
       r.verdict==='diverged'?'—':r.cpuDelta+'%',r.p99,r.over+'%',r.step+' / '+r.pack+' / '+r.tail,r.ships].join(' | ')+' |');
   }
   lines.push('','A screen suggests where to look. Confirm with three alternating pairs. A control compares a commit with itself. Diverged or incomplete cases cannot rank. Profiles add overhead.','');
+  if(req.tests?.length) lines.push('Required candidate tests · '+req.tests.join(', '),'');
+  if(req.mode!=='profile') lines.push(...shortlist(rows).map(s=>'- '+s),'');
   for(const r of rows) {
     if(r.error) lines.push('- '+r.key+' · '+r.error.replace(/[^a-zA-Z0-9 _.,:()/-]/g,' '));
     if(r.profile?.length) lines.push('- '+r.key+' · subsystem p95 (change) · '+r.profile.map(p=>p.id+' '+p.p95+' ('+p.delta+')').join(', '));
@@ -112,7 +120,7 @@ if (process.argv[1] && resolve(process.argv[1])===import.meta.filename) {
   const req=read('measurement.json'), rows=matrix(req);
   switch(process.argv[2]) {
     case 'matrix': appendFileSync(process.env.GITHUB_OUTPUT,'jobs='+JSON.stringify({include:rows})+'\n');break;
-    case 'run': runCase(rows.find(r=>r.key===process.argv[3]),req.axis);break;
+    case 'run': runCase(rows.find(r=>r.key===process.argv[3]),req);break;
     case 'report': {
       const report=collect(req,r=>read('results/'+r.key+'/result.json'));
       const output=markdown(req,report);

@@ -24,8 +24,10 @@ export const modes = {
   profile: { pairs: 1, warm: 180, steps: 300, tail: true },
   confirm: { pairs: 3, warm: 300, steps: 600 },
 };
-export function matrix({ base, candidates, cases, mode, axis }) {
+export function matrix({ base, candidates, cases, mode, axis, tests = [] }) {
   assert(Array.isArray(candidates) && candidates.length && Array.isArray(cases) && cases.length, 'Empty request');
+  assert(Array.isArray(tests) && tests.length <= 8 && tests.every(file => typeof file === 'string' &&
+    /^test\/(?:[\w-]+\/)*[\w.-]+\.(?:test|spec)\.mjs$/.test(file)), 'Expected up to eight existing test paths');
   if (axis) {
     assert(candidates.length===1 && Array.isArray(axis.values) && axis.values.length, 'Use one candidate and a numeric list');
     assert(/^src\/(?:[\w-]+\/)*[\w-]+\.js$/.test(axis.file) && /^[A-Z][A-Z0-9_]*$/.test(axis.name), 'Expected a source file and uppercase constant');
@@ -103,4 +105,21 @@ export function score(row, samples) {
     step:mean(b,'stepsMs'), pack:mean(b,'packMs'), tail:mean(b,'tailMs'),
     packDelta:round(mean(b,'packMs') - mean(a,'packMs')),
     over:round(100*med(b,'over16')/med(b,'ticks')), ships:med(b,'shipsMean'), profile };
+}
+
+// Controls estimate noise for this particular scene, never across machines.
+// Screens only shortlist repeat candidates. Never elect a winner from a sweep.
+export function shortlist(rows) {
+  const lines=[];
+  for(const id of new Set(rows.map(r=>r.id))) {
+    const group=rows.filter(r=>r.id===id);
+    const control=group.find(r=>r.verdict==='control');
+    const band=Math.max(5,Math.abs(control?.p95Delta ?? 0));
+    const best=group.filter(r=>['screen','promising'].includes(r.verdict) &&
+        r.p95Delta < -band && r.cpuDelta < 0).sort((a,b)=>a.p95Delta-b.p95Delta).slice(0,3);
+    const note=control ? 'control '+control.p95Delta+'%' : 'no control';
+    const verdict=best.length ? 'recheck '+best.map(r=>r.key).join(', ') : 'no clear lead';
+    lines.push(id+' · '+note+' · '+verdict);
+  }
+  return lines;
 }

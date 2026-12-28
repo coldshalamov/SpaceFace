@@ -56,12 +56,16 @@ jobs:
             /assets/wreck-court/variants.json
             /assets/ui/generated/achievements/manifest.json
       - uses: actions/checkout@v4
+        if: matrix.base != matrix.candidate
         with:
           path: candidate
           ref: ${{ matrix.candidate }}
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: *runtime
+      - name: Reuse identical source without sharing writable files
+        if: matrix.base == matrix.candidate
+        run: cp -a --reflink=auto base candidate
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
