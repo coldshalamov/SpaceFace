@@ -133,7 +133,8 @@ export class SensorRows {
     this.wingPool = [];
     this.observers = new ObserverGroups();
     this.dressing = { rows: [], radii: [], ready: false, tetherViews: [],
-      sensorWings: [], activeCloaks: [], localFades: false, dirty: false };
+      sensorWings: [], activeCloaks: [], localFades: false, dirty: false,
+      pilotFix: {}, pilotFixReady: false };
   }
 
   nextWing() {
@@ -182,6 +183,7 @@ export class SensorRows {
     this.requests.length = 0;
     const batch = this.dressing;
     batch.ready = false;
+    batch.pilotFixReady = false;
     batch.tetherViews.length = 0;
     batch.rows.length = batch.radii.length = batch.activeCloaks.length = 0;
     for (const wing of batch.sensorWings) wing.clear();
@@ -223,15 +225,17 @@ export function samplePilotFrames(brain, sensors, tick, squadIds, namedIds) {
   // observes its own incoming rounds and obstacles. Every named pilot, every nemesis and every
   // squad slot (no entry here) uses the full picture.
   const reads = brain.sensorReads ??= [];
+  const actors = brain.sensorActors ??= [];
   reads.length = 0;
   for (let i = 0; i < count; i++) {
     const actor = records.get(ids[i]);
+    actors[i] = actor;
     reads[i] = actor.entity.data?.nemesis || namedIds?.has(ids[i]) ? SensorReads.ALL
       : COMBAT_DOCTRINE_READS[actor.arch.doctrineId] ?? SensorReads.ALL;
   }
   const frames = sensors.liveFramesFor(ids, tick, { ephemeral: true, namedIds, reads });
   for (let i = 0; i < count; i++) {
-    const r = records.get(ids[i]);
+    const r = actors[i];
     r.frame = frames.get(r.id);
     r.pendingThink = !r.frame;
   }

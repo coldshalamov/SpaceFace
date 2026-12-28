@@ -552,9 +552,12 @@ export const aiPorts = {
     frame.tick = tick;
     // Fade handlers can change the combat record. Sample it once after contacts.
     const selfRuntime = combatRuntimeFor(state, entity.id);
-    frame.self = sensorSelf(state, entity, selfRuntime, this._capabilitiesFor(entity, tick, selfRuntime), attachmentIndex, freeze, this);
+    // A pack row names what it reads: its doctrine, which never asks for capabilities or events.
+    const doctrineOnly = live && !!row?.request.reads;
+    frame.self = sensorSelf(state, entity, selfRuntime,
+      doctrineOnly ? null : this._capabilitiesFor(entity, tick, selfRuntime), attachmentIndex, freeze, this);
     frame.contacts = contacts;
-    frame.events = this._recentEventsFor(entity, tick, freeze);
+    frame.events = doctrineOnly ? EMPTY_ATTACHMENTS : this._recentEventsFor(entity, tick, freeze);
     return live ? frame : normalizeSensorFrame(frame, entityId, tick);
   },
 
@@ -1476,6 +1479,7 @@ function hasActiveCloakRuntime(state, other) {
 function invalidateSensorBatch(batch) {
   batch.dirty = true;
   batch.ready = false;
+  batch.pilotFixReady = false;
   for (const wing of batch.sensorWings) wing.clear();
   batch.sensorWings.length = 0;
 }
@@ -1509,6 +1513,20 @@ function observerCandidates(state, self, range, shipsOnly, checkFades, out) {
   for (const body of out) if (targetCandidate(body)) out[count++] = body;
   out.length = count;
   return orderStepBodies(state, out);
+}
+
+// While the player's cloak is down every observer gets the same live fix and
+// the shared refresh (seePlayer) only needs to run once per clean batch.
+// A cloaked pilot keeps the per-observer call, as does a discarded batch.
+function pilotFixForBatch(state, self, pilot, batch) {
+  if (!batch || batch.dirty || cloakRuntimeFor(state, pilot)?.active === true) {
+    return playerFixFor(state, self, PILOT_FIX_SCRATCH);
+  }
+  if (!batch.pilotFixReady) {
+    batch.pilotFixReady = true;
+    return playerFixFor(state, self, batch.pilotFix);
+  }
+  return batch.pilotFix;
 }
 
 function entityContacts(state, self, range, confidenceScale, attachmentIndex, freeze, cacheOwner, row, hazardRange) {
@@ -1642,7 +1660,7 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
   // Seen: the live track, replacing a fade ghost if the gate left one. Not seen: a reported track
   // at the last known position — the hull flies there and searches; fire still needs a sighting.
   if (pilot?.alive) {
-    const fix = playerFixFor(state, self, PILOT_FIX_SCRATCH);
+    const fix = pilotFixForBatch(state, self, pilot, dressingBatch);
     const existing = contactIndex(out, pilot.id);
     if (fix.seen && (existing < 0 || out[existing].visible === false)) {
       const hostile = isHostileForAI(state, self, pilot);
@@ -2336,7 +2354,8 @@ function contactKindFor(entity) {
 function pilotReport(state, row, witness) {
   const actor = row.entity;
   const player = getEntity(state, state.playerId);
-  if (!actor.alive || !player?.alive || !isHostileForAI(state, actor, player)) return null;
+  if (!actor.alive || !player?.alive
+    || !projectedHostility(state, actor, player, unopposedTeam(actor), unopposedTeam(player))) return null;
   const report = row.report ??= {
     self: {}, contacts: [], events: [],
     track: { kind: 'ship', hostile: true, alive: true, confidence: 1 },
