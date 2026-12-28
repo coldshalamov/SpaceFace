@@ -13,7 +13,7 @@ import { loadPlaywright } from './lib/load-playwright.mjs';
 import { waitForPageCondition } from './lib/playwrightCspPolling.mjs';
 import { launchChromium } from './player-truth/browser.mjs';
 import { startBenchServer } from './lib/benchServer.mjs';
-import { bootToMenu, waitBootOverlayGone } from './player-truth/routes.mjs';
+import { bootToMenu, pressSwarmRoundOne, waitBootOverlayGone } from './player-truth/routes.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (name, fallback) => {
@@ -124,8 +124,7 @@ try {
         }).catch(() => {}).finally(() => { busy = false; });
       }, 150);
     }, readPilot.toString());
-    await page.locator('#screens button[data-action="swarm"]:visible').click({ timeout: 60_000 });
-    await page.getByRole('button', { name: 'Launch round 1', exact: true }).click({ timeout: 60_000 });
+    await pressSwarmRoundOne(page);
     await waitForPageCondition(page, () => window.SF?.state?.mode === 'flight' && window.SF?.state?.run?.phase === 'active',
       null, { timeout: 240_000 });
     await waitBootOverlayGone(page, 60_000).catch(() => {});

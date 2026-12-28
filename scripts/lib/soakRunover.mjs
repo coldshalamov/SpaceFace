@@ -5,11 +5,7 @@ const CONFIRM = '#sf-confirm-root .sf-confirm__ok';
 
 const visibleControl = (page, selector) => page.locator(`${selector}:visible`).first();
 
-export async function launchSwarmRoundOne(page) {
-  await visibleControl(page, `${MAIN_MENU} [data-action="swarm"]`).click({ timeout: 60_000 });
-  await page.locator('[data-screen="crucible"]')
-    .getByRole('button', { name: 'Launch round 1', exact: true }).click({ timeout: 60_000 });
-}
+export { pressSwarmRoundOne as launchSwarmRoundOne } from '../player-truth/routes.mjs';
 
 async function confirmPauseAction(page, label) {
   const pause = visibleControl(page, PAUSE);

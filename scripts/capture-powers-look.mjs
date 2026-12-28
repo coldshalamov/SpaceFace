@@ -17,7 +17,7 @@ import { loadPlaywright } from './lib/load-playwright.mjs';
 import { launchChromium } from './player-truth/browser.mjs';
 import { quietLaunchOptions } from './lib/quietLaunch.mjs';
 import { startBenchServer } from './lib/benchServer.mjs';
-import { bootToMenu, waitBootOverlayGone } from './player-truth/routes.mjs';
+import { bootToMenu, pressSwarmRoundOne, waitBootOverlayGone } from './player-truth/routes.mjs';
 import { waitForPageCondition } from './lib/playwrightCspPolling.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -374,15 +374,9 @@ try {
   });
 
   await bootToMenu(page, server.baseUrl, step);
-  const swarmBtn = await page.evaluate(() => {
-    const b = document.querySelector('[data-screen="mainMenu"] [data-action="swarm"], #screens [data-action="swarm"]');
-    if (!b) return null;
-    b.click();
-    return String(b.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60);
-  });
-  step('swarm-door', !!swarmBtn, swarmBtn ? `clicked "${swarmBtn}"` : 'no [data-action="swarm"] found');
+  await pressSwarmRoundOne(page);
+  step('swarm-launch', true, 'Swarm door · Launch round 1');
   const deadline = Date.now() + 240_000;
-  let launched = false;
   let lastDiag = 0;
   while (Date.now() < deadline) {
     const st = await page.evaluate(() => {
@@ -394,20 +388,6 @@ try {
       return { mode: S?.mode ?? null, phase: S?.run?.phase ?? null, top, buttons };
     }).catch(() => null);
     if (st && st.mode === 'flight' && st.phase === 'active') break;
-    if (!launched && st && st.buttons.length) {
-      const clicked = await page.evaluate(() => {
-        const all = [...document.querySelectorAll('#screens button, #screens [role="button"]')]
-          .filter((x) => x.offsetParent !== null && !x.disabled);
-        const btn = all.find((x) => {
-          const txt = String(x.textContent || '').replace(/\s+/g, ' ').trim();
-          return x.getAttribute('data-action') === 'launch' || /^Launch\b/i.test(txt) || /^(Start run|Begin|Play)\b/i.test(txt);
-        });
-        if (!btn) return null;
-        btn.click();
-        return String(btn.textContent || '').replace(/\s+/g, ' ').trim();
-      }).catch(() => null);
-      if (clicked) { launched = true; step('swarm-launch', true, `clicked "${clicked}"`); }
-    }
     if (Date.now() - lastDiag > 5000) {
       lastDiag = Date.now();
       log(`waiting for flight... ${JSON.stringify(st)}`);

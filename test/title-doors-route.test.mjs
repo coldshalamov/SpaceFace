@@ -303,6 +303,36 @@ test('reduced motion selects lit and unlit poses without scheduling the cascade'
   assert.equal(adventure.getAttribute('data-awake'), '1');
 });
 
+test('quick Swarm launches the visible round and takes the wager when present before reading the real seed', async () => {
+  const { launchPlayerSwarm } = await import('../scripts/player-truth/routes.mjs');
+  for (const wager of [true, false]) {
+    const presses = [];
+    const page = {
+      locator(selector) {
+        const door = selector.includes('[data-action="swarm"]');
+        assert.ok(door || selector.includes('.sf-confirm__ok'));
+        return {
+          first() { return this; },
+          isVisible: async () => wager && !door,
+          click: async () => presses.push(door ? 'swarm' : 'fly'),
+        };
+      },
+      getByRole(role, { name, exact }) {
+        assert.deepEqual([role, name, exact], ['button', 'Launch round 1', true]);
+        return { click: async () => presses.push('launch') };
+      },
+      async waitForFunction(_predicate, selector) {
+        if (selector) assert.deepEqual(presses, ['swarm', 'launch']);
+        else assert.deepEqual(presses, wager ? ['swarm', 'launch', 'fly'] : ['swarm', 'launch']);
+      },
+      async evaluate() { return { runSeed: 81, seed: 202 }; },
+    };
+    const result = await launchPlayerSwarm(page);
+    assert.deepEqual(presses, wager ? ['swarm', 'launch', 'fly'] : ['swarm', 'launch']);
+    assert.equal(result.runSeed, 81);
+  }
+});
+
 test('a held W against the gatehouse must back clear and drive toward it again', () => {
   const prevWindow = globalThis.window, prevDocument = globalThis.document;
   const pos = { x: -2318.368408203125, z: -2194.946044921875 };

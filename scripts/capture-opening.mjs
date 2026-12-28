@@ -21,8 +21,8 @@ import { loadPlaywright } from './lib/load-playwright.mjs';
 import { launchChromium, keepHeadedWindowNormal, installSessionSignalGuard } from './player-truth/browser.mjs';
 import { quietLaunchOptions } from './lib/quietLaunch.mjs';
 import { startBenchServer } from './lib/benchServer.mjs';
-import { bootToMenu, adventureToFlight, launchCrucible,
-   clickText, waitBootOverlayGone, waitUntilFlight, readLaunchedRunSeed, T } from './player-truth/routes.mjs';
+import { bootToMenu, adventureToFlight, launchCrucible, launchPlayerSwarm,
+   clickText, waitBootOverlayGone, waitUntilFlight, T } from './player-truth/routes.mjs';
 import { simNow, fightBeat, cruiseBeat, noteKey } from './player-truth/driver.mjs';
 import { awaitRoundHandoff } from './player-truth/run.mjs';
 
@@ -55,7 +55,7 @@ const MAX_SCREENSHOTS = 512;
 const STAMP = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 const OUT = path.resolve(String(argv.out || `.devshots/capture/${MODE}-${STAMP}`));
 const SEED = argv.seed != null ? Number(argv.seed) : 4242;
-// Swarm only: `quick` is the ordinary route (the title's Swarm door starts round 1); `door` walks
+// Swarm only: `quick` follows Swarm, Launch round 1 and any wager card. `door` walks
 // the optional setup screen (Customize Swarm -> ship -> armory -> launch).
 const SWARM_ROUTE = String(argv['swarm-route'] || 'quick');
 mkdirSync(path.join(OUT, 'frames'), { recursive: true });
@@ -1160,14 +1160,12 @@ async function swarmSession(deadline) {
   currentStep = 'title-to-round1';
   await shoot('title');
   const pressesStart = await readPresses();
-  if (SWARM_ROUTE === 'door') {
-    await launchCrucible(page, { ruleset: 'swarm', seed: SEED }, () => {});
-  } else {
-    await page.locator('[data-screen="mainMenu"] [data-action="swarm"]').first().click({ timeout: T(60000) });
-  }
+  const launch = SWARM_ROUTE === 'door'
+    ? await launchCrucible(page, { ruleset: 'swarm', seed: SEED }, () => {})
+    : await launchPlayerSwarm(page);
   await waitUntilFlight(page, { timeout: T(600000), active: true });
   await waitBootOverlayGone(page);
-  runSeed = await readLaunchedRunSeed(page).catch(() => null);
+  runSeed = launch.runSeed;
   pressesAtPlay = (await readPresses()) - pressesStart;
   flightReadyMs = Date.now() - navT0;
   openingCook = await readOpeningCook();

@@ -290,7 +290,7 @@ export async function listHulls(page) {
 }
 
 /** The way a player starts Swarm: the title's Swarm door, Launch round 1, then the wager card's Fly key. */
-async function launchPlayerSwarm(page, step) {
+export async function pressSwarmRoundOne(page) {
   await page.locator('[data-screen="mainMenu"] [data-action="swarm"]').first().click({ timeout: T(60000) });
   await page.getByRole('button', { name: 'Launch round 1', exact: true }).click({ timeout: T(60000) });
   const fly = '#sf-confirm-root.sf-confirm--in .sf-confirm__ok';
@@ -298,6 +298,10 @@ async function launchPlayerSwarm(page, step) {
     fly, { timeout: T(120000) });
   const card = page.locator(fly);
   if (await card.isVisible()) await card.click({ timeout: T(60000) });
+}
+
+export async function launchPlayerSwarm(page, step = () => {}) {
+  await pressSwarmRoundOne(page);
   await waitForLaunchCondition(page, () => window.SF?.state?.run?.kind === 'survival' && window.SF.state.run.phase !== 'inactive',
     null, { timeout: T(300000) });
   step('mode select', true, 'Swarm door · Launch round 1');
@@ -305,8 +309,8 @@ async function launchPlayerSwarm(page, step) {
 }
 
 export async function launchCrucible(page, { ruleset, arena, seed, hull: wantHull = null }, step, hooks = {}) {
-  // The Swarm door itself launches round 1 in one press now; the setup screen is its
-  // "Customize Swarm" key. Older builds without that key still open the door from Swarm.
+  // A plain round starts at the player's launch card. Configured lab routes
+  // can still request the separate Crucible setup screen.
   const setupKey = page.locator('[data-screen="mainMenu"] [data-action="swarmSetup"]').first();
   const modeAction = (await setupKey.count().catch(() => 0))
     ? setupKey
