@@ -41,3 +41,10 @@ If a file already has someone else's edits, consider
 The queue handles pushes to `foundation/integration` and GitHub `master`.
 `node scripts/ci/integration.mjs --status` shows progress.
 Paid launches, Play and releases need the owner's go-ahead.
+
+Keep bulk comparisons on GitHub. For disposable local output use
+`node scripts/fleet/housekeeping.mjs run node probe.mjs`. Write to
+`process.env.SF_SCRATCH` and copy keepers out before exit. Keep extracted
+trees outside the checkout. When your job ends, preserve unique work and
+retire your own clean temporary checkout with `git worktree remove <path>`.
+`node scripts/fleet/housekeeping.mjs` reports buildup without a tree scan.

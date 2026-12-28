@@ -8,10 +8,22 @@ import { pathToFileURL } from 'node:url';
 
 // Six random characters after a dash is Node's mkdtemp (and Playwright's); nothing else is touched.
 const OURS = /^(owntree|playwright_chromiumdev_profile|playwright-artifacts|spaceface[\w .-]*|sf-(?!ws-|acp)[\w.-]*)[- ][A-Za-z0-9]{6}$/;
-export const isStaleTempName = name => OURS.test(name);
+export function isStaleTempName(name) {
+  const probe = /^SpaceFaceScratch-([1-9]\d{0,8})-[A-Za-z0-9]{6}$/.exec(name);
+  if (!probe) return OURS.test(name);
+  try {
+    process.kill(Number(probe[1]), 0);
+    return false;
+  } catch (error) {
+    return error.code === 'ESRCH';
+  }
+}
 
 export async function sweepTemp({ max = 25, olderThanMs = 12 * 3600_000, dir = tmpdir() } = {}) {
   let removed = 0;
+  if (dir === tmpdir() && !process.env.CI) {
+    await import('./housekeeping.mjs').then(m => m.dailyNotice()).catch(() => {});
+  }
   for (const name of await readdir(dir).catch(() => [])) {
     if (removed >= max) break;
     if (!isStaleTempName(name)) continue;
