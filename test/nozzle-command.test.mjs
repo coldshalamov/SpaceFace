@@ -10,6 +10,7 @@ import { applyRenderTableRow } from '../src/sim/runtime/simFacade.js';
 import { createShipMicroMotionTracker } from '../src/render/shipMicroMotion.js';
 import { sideJetDemand } from '../src/render/vfx/sideJets.js';
 import { attachRetroMounts } from '../src/render/thruster/retroMounts.js';
+import { releaseMuleLift, updateMuleLift } from '../src/render/ships/muleLift.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 
 function craft(defId = 'ship_mule') {
@@ -108,6 +109,44 @@ test('Mule lift hardware stows outside Foundry, turns only under power and relea
   assert.equal(hot.visible, false);
   present(FOUNDRY_ARENA_ID, 7);
   assert.equal(hull.getObjectByName('Mule_Lift_Shaft'), undefined);
+});
+
+test('Mule lift follows the moving core and clears the ventral plate throughout its sweep', () => {
+  const hull = new THREE.Group(), kit = new THREE.Group(), core = new THREE.Group();
+  core.name = 'MOTION_HULL_CORE';
+  kit.scale.setScalar(1.72 / 17.387744);
+  hull.add(kit);
+  kit.add(core);
+  const rec = {};
+  updateMuleLift(rec, hull, craft(), {}, 1 / 60);
+  const { fixed, shaft, hot } = rec.lift;
+  assert.equal(fixed.parent.id, core.id);
+  const plateY = -kit.scale.x; // The authored ventral plate is one source unit below the origin.
+  hull.updateMatrixWorld(true);
+  const point = new THREE.Vector3();
+  let seated = 0;
+  const brackets = fixed.geometry.attributes.position;
+  for (let i = 0; i < brackets.count; i++) {
+    point.fromBufferAttribute(brackets, i).applyMatrix4(fixed.matrixWorld);
+    if (point.y > plateY) {
+      assert.ok(point.x > .14 && point.x < .34 && Math.abs(point.z) > .14 && Math.abs(point.z) < .30);
+      seated++;
+    }
+  }
+  assert.ok(seated > 0);
+  for (let angle = -90; angle <= 0; angle++) {
+    shaft.rotation.z = THREE.MathUtils.degToRad(angle);
+    hull.updateMatrixWorld(true);
+    for (const mesh of [shaft, hot]) {
+      const positions = mesh.geometry.attributes.position;
+      for (let i = 0; i < positions.count; i++) {
+        point.fromBufferAttribute(positions, i).applyMatrix4(mesh.matrixWorld);
+        assert.ok(point.y < plateY && point.y > -.19, 'lift must fit between the plate and clearance limit');
+      }
+    }
+  }
+  releaseMuleLift(rec);
+  assert.equal(core.children.length, 0);
 });
 
 test('the contacted shoulder dips with the lever while accepted player zero stays quiet', () => {
