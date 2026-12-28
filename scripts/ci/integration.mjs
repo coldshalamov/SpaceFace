@@ -84,9 +84,17 @@ export function routeCases(log, step) {
     const at = Date.parse(line.split(' ', 1)[0]);
     return at >= Date.parse(step.startedAt) && at < Date.parse(step.completedAt) + 1000;
   });
-  const cases = lines.map(line => line.match(/^\S+ not ok \d+ - (.+)$/)?.[1]).filter(Boolean);
-  assert(cases.length && lines.some(line => line.endsWith(' # fail ' + cases.length))
-    && lines.some(line => line.endsWith(' # cancelled 0')), 'Incomplete route results for ' + step.name);
+  // GitHub truncates step times to seconds. The prior job step may finish in
+  // the same second this one opens. Bound by the actual runner commands too.
+  const command = line => /^\S+ ##\[group\]Run /.test(line);
+  const first = lines.findIndex(command);
+  const tap = lines.slice(first + 1);
+  const end = tap.findIndex(command);
+  if (end >= 0) tap.length = end;
+  const cases = tap.map(line => line.match(/^\S+ not ok \d+ - (.+)$/)?.[1]).filter(Boolean);
+  const totals = tap.filter(line => /^\S+ # fail /.test(line));
+  assert(cases.length && totals.length === 1 && totals[0].endsWith(' # fail ' + cases.length)
+    && tap.some(line => line.endsWith(' # cancelled 0')), 'Incomplete route results for ' + step.name);
   return cases;
 }
 
@@ -102,8 +110,9 @@ export function assessJobs(workflow, jobs, getLog) {
       if (workflow === 'all-tests' && /^(Run shard \d+ of 14|Name every unfinished shard and failing file)$/.test(s.name)) continue;
       if (workflow === 'check' && /^(Run .* check group|Require every check group)/.test(s.name)) continue;
       if (workflow === 'endurance' && s.name.startsWith('Run node scripts/check-ci-report.mjs ')) continue;
-      // These Continue suites run outside the check reports, in separate steps of the same job.
-      assert(workflow === 'check' && ['Validate Orchard worker Continue',
+      // These TAP suites run outside the check reports, in separate steps of the same job.
+      assert(workflow === 'check' && ['Validate planar physics and attachment residency',
+        'Validate native restore transactions', 'Validate Orchard worker Continue',
         'Validate Ceres physical workfleet and Continue'].includes(s.name), 'Unexpected failing step ' + s.name);
       log ??= getLog(j.databaseId);
       for (const name of routeCases(log, s)) extra.push([workflow, j.name, s.name, name]);

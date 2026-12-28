@@ -67,8 +67,9 @@ test('changed reasons, duplicate occurrences and new failed steps stay visible e
   assert.throws(() => assessJobs('endurance', [{ ...job, conclusion: 'cancelled' }]), /Incomplete/);
 });
 
-test('Ceres and Orchard use distinct test windows in one job log', () => {
-  const steps = ['Validate Ceres physical workfleet and Continue', 'Validate Orchard worker Continue']
+test('standalone physics and Continue suites use distinct test windows in one job log', () => {
+  const steps = ['Validate planar physics and attachment residency', 'Validate native restore transactions',
+    'Validate Orchard worker Continue', 'Validate Ceres physical workfleet and Continue']
     .map((name, i) => ({ name, conclusion: 'failure', startedAt: `2026-01-01T10:0${i}:00Z`,
       completedAt: `2026-01-01T10:0${i}:02Z` }));
   const log = steps.flatMap((s, i) => ['not ok 1 - route ' + i, '# fail 1', '# cancelled 0']
@@ -87,6 +88,17 @@ test('missing evidence holds publication and still directs builders to the other
     return { cases: row.baseline ? [] : [['test/flight.mjs', 'case', 'wrong']], extra: [] };
   });
   assert.deepEqual(issues, ['Could not verify check 0: missing report', 'all-tests 1: 1 differences\ntest/flight.mjs']);
+});
+
+test('two commands sharing a timestamp never borrow a failure or the next TAP footer', () => {
+  const at = '2026-01-01T10:00:00Z';
+  const step = { name: 'Validate Orchard worker Continue', conclusion: 'failure', startedAt: at, completedAt: at };
+  const jobs = [{ name: 'static', steps: [step], conclusion: 'failure' }];
+  const log = ['not ok 35 - native', '# fail 1', '# cancelled 0', '##[group]Run node --test orchard',
+    'not ok 1 - orchard', '# fail 1', '# cancelled 0', '##[group]Run npm run check:ceres-workfleet',
+    'not ok 2 - ceres', '# fail 1', '# cancelled 0'].map(s => at + ' ' + s).join('\n');
+  assert.deepEqual(assessJobs('check', jobs, () => log), [['check', 'static', step.name, 'orchard']]);
+  assert.throws(() => assessJobs('check', jobs, () => log.replace('orchard\n' + at + ' # fail 1', 'orchard')), /Incomplete/);
 });
 
 test('a lost or truncated shard cannot turn an incomplete run green', t => {
