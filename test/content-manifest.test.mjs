@@ -61,6 +61,7 @@ test('cooked Swarm pickups reuse the matching combat specimens outside the rewar
     ['swarm_repair', 'repair_canister', { swarmRepair: true }],
     ['swarm_supply_pod', 'commodity', { swarmSupplyPod: true }],
     ['credit_chip', 'credit_chip', {}],
+    ['scrap', 'scrap', { wallet: 'run' }],
   ]) {
     const warm = specs.find(spec => spec.data.kind === warmKind);
     const live = { ...warm, id: kind, data: { kind, amount: 1, ...flags } };
@@ -70,6 +71,13 @@ test('cooked Swarm pickups reuse the matching combat specimens outside the rewar
     const body = factory.build(live);
     const specimen = factory.build(warm);
     assert.equal(body.userData.pickupShape, specimen.userData.pickupShape);
+    if (kind === 'scrap') {
+      assert.equal(key, 'pickup|||||scrap||');
+      assert.equal(body.userData.pickupVisual, 'scrap');
+      const actual = body.userData.gem.material, warmed = specimen.userData.gem.material;
+      assert.equal(actual.type, warmed.type);
+      assert.equal(actual.customProgramCacheKey(), warmed.customProgramCacheKey());
+    }
     const geometry = root => {
       const ids = [];
       root.traverse(child => { if (child.geometry) ids.push(child.geometry.id); });

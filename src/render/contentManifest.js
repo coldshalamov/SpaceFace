@@ -12,6 +12,7 @@
 import { ENEMY_BY_ID, ENEMY_TYPES } from '../data/enemies.js';
 import { SECTORS, SECTOR_BY_ID } from '../data/sectors.js';
 import { CREDIT_CHIP_KIND } from '../data/killRewards.js';
+import { PICKUP_KIND } from '../core/pickupKind.js';
 import { SWARM_FLOOR_PAD_KIND, swarmPadBody } from '../data/swarmFloor.js';
 import { SWARM_DROP_DEFS } from '../data/swarmDrops.js';
 import { SWARM_ARENA_LADDER } from '../data/swarmArenaLadder.js';
@@ -311,7 +312,7 @@ registerManifestSource('swarm.hulls', (ctx) => [
 // The release cook adds these bodies to each Swarm place, outside the legacy
 // reward drop list. Its independent coverage check reads the actual spawn constants.
 export const SWARM_EXTRA_PICKUP_KINDS = Object.freeze([
-  'swarm_repair', 'swarm_supply_pod', SWARM_FLOOR_PAD_KIND, CREDIT_CHIP_KIND,
+  'swarm_repair', 'swarm_supply_pod', SWARM_FLOOR_PAD_KIND, CREDIT_CHIP_KIND, PICKUP_KIND.SCRAP,
 ]);
 
 registerManifestSource('swarm.drops', () => SWARM_DROP_DEFS.map(

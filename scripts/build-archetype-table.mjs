@@ -31,6 +31,7 @@ import { SWARM_DROP_DEFS } from '../src/data/swarmDrops.js';
 import { SWARM_FORTIFY_DEVICES } from '../src/data/swarmFortify.js';
 import { SWARM_FLOOR_PAD_KIND } from '../src/data/swarmFloor.js';
 import { CREDIT_CHIP_KIND } from '../src/data/killRewards.js';
+import { PICKUP_KIND } from '../src/core/pickupKind.js';
 import { SWARM_EVENT_POD_KIND } from '../src/systems/swarmEvents.js';
 import { SWARM_REPAIR_KIND } from '../src/systems/swarmSupply.js';
 import { SURVIVAL_ENDLESS_TWISTS } from '../src/data/survivalWaves.js';
@@ -124,7 +125,7 @@ const json = value => JSON.stringify(value) + '\n';
 const unique = values => [...new Set(values)].sort();
 const sorted = obj => Object.fromEntries(Object.keys(obj).sort().map(key => [key, obj[key]]));
 // Check the renderer's shared list against the kinds the spawners actually emit.
-const requiredPickupKinds = [SWARM_REPAIR_KIND, SWARM_EVENT_POD_KIND, SWARM_FLOOR_PAD_KIND, CREDIT_CHIP_KIND];
+const requiredPickupKinds = [SWARM_REPAIR_KIND, SWARM_EVENT_POD_KIND, SWARM_FLOOR_PAD_KIND, CREDIT_CHIP_KIND, PICKUP_KIND.SCRAP];
 
 const hullOf = body => body.split('/').pop().replace(/\.glb$/, '');
 
