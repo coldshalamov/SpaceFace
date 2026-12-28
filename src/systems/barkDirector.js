@@ -1209,6 +1209,8 @@ export const barkDirector = {
     };
     let spoke = false;
     forEachLivingWorldActor(state, (entity) => {
+      // A wreck never speaks; a station (a Swarm wall is one) can only name a stunt it saw.
+      if (entity.type === 'wreck' || (entity.type === 'station' && !adventureStunts(state))) return;
       if (!shouldOwnerThink(state.tick, entity, thinkOpts)) return;
       this._queueKnownStunt(entity);
       const situation = classifyBarkSituation(entity, state);
@@ -2283,11 +2285,9 @@ export const barkDirector = {
     const limit = AFTERMATH_CONTACT_WU * AFTERMATH_CONTACT_WU;
     let pressing = 0;
     forEachLivingWorldActor(state, (entity) => {
-      if (!entity || entity === player || entity.id === exceptId || entity.alive === false || !entity.pos) return;
-      if (!isHostileToPlayer(entity, team, state)) return;
-      const dx = Number(entity.pos.x) - Number(player.pos.x);
-      const dz = Number(entity.pos.z) - Number(player.pos.z);
-      if (!(dx * dx + dz * dz <= limit)) return;
+      // Both callers ask only whether anybody is; most actors are far off, so distance goes first.
+      if (pressing || !entity || entity === player || entity.id === exceptId || entity.alive === false || !entity.pos) return;
+      if (!((entity.pos.x - player.pos.x) ** 2 + (entity.pos.z - player.pos.z) ** 2 <= limit) || !isHostileToPlayer(entity, team, state)) return;
       const ai = (entity.data && entity.data.ai) || {};
       if (isAttackingPlayer(entity, state, String(ai.fsm || ai.state || ai.mode || '').toLowerCase())) pressing++;
     });
