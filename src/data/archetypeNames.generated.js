@@ -217,6 +217,7 @@ export const ARCHETYPE_NAMES = Object.freeze([
   "pickup|heavy_hands",
   "pickup|loose_cannon",
   "pickup|magnet",
+  "pickup|scrap",
   "pickup|swarm_floor_pad",
   "pickup|swarm_repair",
   "pickup|swarm_supply_pod",
