@@ -230,3 +230,103 @@ test('NXI-157: a refused turn-in leaves cargo aboard, fires no delivery, and kee
   assert.equal(pending.length, 1, 'the refusal names the term still owed');
   assert.equal(pending[0].conditionId, 'soft_berth');
 });
+
+// A4 — pay once under the agreed terms across delivery, abandonment and short
+// delivery, with and without reload. Credits are traced through the same
+// charge/grant events acceptMission and settlement emit; the fixture applies
+// them to the wallet directly. adventureXp earns job XP per mission:completed
+// and haul XP per cargo:delivered, so exactly-once settlement is visible as
+// exactly-once terminal events (portions earn legitimately per delivery).
+function creditTrace(state, bus) {
+  bus.on('economy:chargeCredits', (p) => { state.player.credits -= p.amount; });
+  bus.on('economy:grantCredits', (p) => { state.player.credits += p.amount; });
+}
+function traceMission(state, bus, over = {}) {
+  const m = deliveryMission({ reward_cr: 5000, collateral_cr: 1000, ...over });
+  state.missions.active.push(m);
+  bus.emit('economy:chargeCredits', { amount: m.collateral_cr, reason: `collateral:${m.id}` });
+  return m;
+}
+function reloadState(state) {
+  return structuredClone(state);
+}
+
+test('A4: full delivery pays recorded terms plus collateral refund exactly once', () => {
+  const state = baseState();
+  const { bus, sys } = boot(state);
+  creditTrace(state, bus);
+  const start = state.player.credits;
+  const m = traceMission(state, bus);
+  assert.equal(state.player.credits, start - 1000, 'collateral charged at acceptance');
+  state.player.cargo.items.cmdty_ore_iron = 10;
+  state.player.cargo.usedVolume = 10;
+  state.economy.markets.station_forge = { cmdty_ore_iron: { stock: 0, baseEq: 20, lastBuy: 9999, lastSell: 9999, demandMult: 3 } };
+  bus.emit('dock:docked', { stationId: 'station_forge' });
+  assert.equal(m.status, 'completed');
+  assert.equal(state.player.credits, start + 5000, 'reward at recorded terms and collateral refunded');
+  assert.equal(bus.of('mission:completed').length, 1);
+  assert.equal(bus.of('cargo:delivered').length, 1);
+  bus.emit('dock:docked', { stationId: 'station_forge' });
+  assert.equal(state.player.credits, start + 5000, 'a second dock pays nothing again');
+  assert.equal(bus.of('mission:completed').length, 1);
+  assert.equal(sys.state.missions.receipts.filter((r) => r.missionId === m.id).length, 1);
+});
+
+test('A4: abandoned load forfeits collateral once and pays no reward', () => {
+  const state = baseState();
+  const { bus, sys } = boot(state);
+  creditTrace(state, bus);
+  const start = state.player.credits;
+  const m = traceMission(state, bus);
+  state.player.cargo.items.cmdty_ore_iron = 10;
+  state.player.cargo.usedVolume = 10;
+  assert.equal(sys.abandonMission(m.id), true);
+  assert.equal(m.status, 'failed');
+  assert.equal(state.player.credits, start - 1000, 'collateral forfeited, nothing refunded');
+  assert.equal(bus.of('mission:completed').length, 0);
+  assert.equal(bus.of('cargo:delivered').length, 0);
+  assert.equal(sys.abandonMission(m.id), false, 'a second abandon settles nothing');
+  assert.equal(state.player.credits, start - 1000);
+  const receipt = state.missions.receipts.find((r) => r.missionId === m.id);
+  assert.equal(receipt.outcome, 'failed');
+  assert.equal(receipt.collateralLostCr, 1000);
+});
+
+test('A4: terminal short delivery pays the delivered fraction once at recorded terms', () => {
+  const state = baseState();
+  const { bus } = boot(state);
+  creditTrace(state, bus);
+  const start = state.player.credits;
+  const m = traceMission(state, bus);
+  state.player.cargo.items.cmdty_ore_iron = 4;
+  state.player.cargo.usedVolume = 4;
+  bus.emit('dock:docked', { stationId: 'station_forge' });
+  assert.equal(m.status, 'completed', 'a short arrival closes terminally, not as an open installment');
+  assert.equal(m.params.completionMethod, 'partial_delivery');
+  assert.equal(state.player.credits, start + 2000, '4 of 10 at 5000 recorded terms, collateral refunded');
+  assert.equal(bus.of('mission:completed').length, 1);
+  assert.equal(bus.of('cargo:delivered').length, 1);
+  assert.equal(bus.of('cargo:delivered')[0].qty, 4);
+  bus.emit('dock:docked', { stationId: 'station_forge' });
+  assert.equal(state.player.credits, start + 2000, 'the closed short job pays no second time');
+});
+
+test('A4: reload mid-contract preserves the wallet trace and single settlement', () => {
+  const state = baseState();
+  const first = boot(state);
+  creditTrace(state, first.bus);
+  const start = state.player.credits;
+  const m = traceMission(state, first.bus);
+  state.player.cargo.items.cmdty_ore_iron = 10;
+  state.player.cargo.usedVolume = 10;
+  const resumed = reloadState(state);
+  const { bus } = boot(resumed);
+  creditTrace(resumed, bus);
+  bus.emit('dock:docked', { stationId: 'station_forge' });
+  const settled = resumed.missions.completedLog.length + resumed.missions.receipts.filter((r) => r.missionId === m.id).length;
+  assert.equal(resumed.player.credits, start + 5000, 'same final wallet as the uninterrupted arm');
+  assert.equal(bus.of('mission:completed').length, 1);
+  assert.ok(settled >= 1);
+  bus.emit('dock:docked', { stationId: 'station_forge' });
+  assert.equal(resumed.player.credits, start + 5000);
+});
