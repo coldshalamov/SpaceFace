@@ -210,6 +210,32 @@ test('D3: a completed repair keeps its price and a later undock refunds nothing'
   assert.equal(state.player.credits, 10_000 - paid, 'undock after completion settles nothing more');
 });
 
+test('D4: a hardship note released pro-rata on abort settles once after restore', () => {
+  const { sim, state, econ, player } = dockedSim({ credits: 0, fuel: { current: 20, max: 100 } });
+  econ.handleService({ type: 'refuel' });
+  const job = state.stationServices.player.jobs[0];
+  const debtFiled = job.meta.debtCr;
+  assert.ok(debtFiled > 0, 'hardship fuel filed its note');
+  for (let i = 0; i < 60 * 20 && state.fuel.current < 45; i += 1) sim.step();
+  const delivered = Math.min(job.total, Number(job.deliveredFuel) || 0);
+  const expectedDebt = debtFiled - Math.round(debtFiled * Math.max(0, job.total - delivered) / job.total);
+  abortByUndock(sim, state, player);
+  assert.equal(state.player.debt, expectedDebt, 'the undelivered share of the note released, never as cash');
+  assert.equal(state.player.credits, 0, 'no credit refund on a note job');
+  // Restore the persisted wallet fields into a fresh harness and re-dock.
+  const savedWallet = JSON.parse(JSON.stringify({ debt: state.player.debt, credits: state.player.credits }));
+  const restored = dockedSim({ credits: 0, fuel: { current: 20, max: 100 } });
+  restored.state.player.debt = savedWallet.debt;
+  restored.state.player.credits = savedWallet.credits;
+  restored.state.player.credits = savedWallet.debt; // the pilot earns exactly the note back at the berth
+  restored.econ.handleService({ type: 'settle' });
+  assert.equal(restored.state.player.debt, 0, 'the remaining note settles');
+  assert.equal(restored.state.player.credits, 0, 'the wallet paid exactly the remaining note');
+  restored.econ.handleService({ type: 'settle' });
+  assert.equal(restored.state.player.debt, 0, 'a repeated payoff consumes no other debt');
+  assert.equal(restored.state.player.credits, 0, 'a repeated payoff alters no credits');
+});
+
 test('a fully delivered job refunds nothing when a later job aborts', () => {
   const { sim, state, econ, player } = dockedSim({ fuel: { current: 20, max: 100 } });
   econ.handleService({ type: 'refuel' });

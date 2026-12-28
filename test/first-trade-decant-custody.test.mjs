@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {createSimulation} from '../src/core/sim.js';
 import {missions} from '../src/systems/missions.js';
 import {economy} from '../src/systems/economy.js';
-import {stationServices} from '../src/systems/stationServices.js';
+import {stationServices, decantQuote} from '../src/systems/stationServices.js';
 import {save} from '../src/save/saveSystem.js';
 import {buildFirstTradeOffer,FIRST_TRADE_CONTRACT_DEST_STATION_ID,FIRST_TRADE_CONTRACT_DEST_SECTOR_ID} from '../src/data/economyContractTemplates.js';
 import {addCargo,removeCargo,sellableCargoQty} from '../src/systems/cargo.js';
@@ -190,6 +190,33 @@ test('A2: reload after a first portion keeps the legacy receipt and stocks the r
     assert.equal(shelf() - before, 8);
     for (const p of delivered) assert.equal(econ.applyFreightDelivery(p).duplicate, true);
     assert.equal(shelf() - before, 8);
+  } finally { t.close(); }
+});
+test('D4: a booked pump owns its room — decant takes only whole cells in the unreserved remainder', async () => {
+  const t = boot();
+  try {
+    t.accept();
+    assert.equal(addCargo(t.state, CELL, 3), 3, '8 sealed cells plus 3 free');
+    assert.equal(t.yard.enqueuePlayerJob({ type: 'refuel', units: 40, stationId: 'station_helios' }), true, 'the pump books 40 units of the tank');
+    const quote = decantQuote(t.state);
+    assert.equal(quote.ok, true);
+    assert.equal(quote.cells, 2, 'quote names the two whole cells that fit the unreserved 60');
+    const r = t.yard.decantFuelCells();
+    assert.equal(r.cells, 2, 'the verb moves exactly what the quote named');
+    assert.equal(r.units, 48);
+    assert.equal(t.state.fuel.current, 48);
+    assert.equal(t.state.player.cargo.items[CELL], 9, '8 sealed remain plus 1 free');
+    assert.equal(t.state.missions.active[0].params.sealedRemaining, 8, 'sealed cells never decanted');
+    const again = t.yard.decantFuelCells();
+    assert.equal(again.ok, false, 'a second request sees the first debit and the pump reservation');
+    assert.equal(again.reason, 'tank_full');
+    assert.equal(t.state.fuel.current, 48, 'the refusal burns nothing');
+    await t.reload();
+    const afterReload = t.yard.decantFuelCells();
+    assert.equal(afterReload.ok, false, 'the pump reservation survives Continue');
+    assert.equal(afterReload.reason, 'tank_full');
+    assert.equal(t.state.fuel.current, 48);
+    assert.equal(t.state.player.cargo.items[CELL], 9);
   } finally { t.close(); }
 });
 test('A2: a changed quantity under one receipt id conflicts without moving stock', () => {
