@@ -393,17 +393,30 @@ export const factions = {
   name: 'factions',
 
   init(ctx) {
+    // Validate before touching the live binding: a malformed ctx must not
+    // drain a working generation and half-switch (adversarial L1 follow-up).
+    if (!ctx || !ctx.state || !ctx.bus || typeof ctx.bus.on !== 'function') {
+      if (!this.state && ctx && ctx.state) {
+        this.state = ctx.state; this.bus = ctx.bus; this.helpers = ctx.helpers; _state = ctx.state;
+      }
+      return;
+    }
     // Release the previous binding before replacing state/bus: a re-init
     // (campaign switch, harness rebind) must not stack duplicate handlers
     // on either bus. Standing itself is never reset by a rebind.
+    this._destroyed = false;
     this._releaseListeners();
+    const generation = (this._generation = (this._generation || 0) + 1);
     this.state = ctx.state;
     this.bus = ctx.bus;
     this.helpers = ctx.helpers;
     _state = ctx.state;
     const listen = (event, fn) => {
-      const off = ctx.bus.on(event, fn);
-      if (typeof off === 'function') (this._offs ||= []).push(off);
+      // Generation guard: a handler captured in an in-flight dispatch on the
+      // OLD bus must not write into the NEW state after a mid-dispatch rebind.
+      const guarded = (p, e) => { if (generation === this._generation) fn(p, e); };
+      const off = ctx.bus.on(event, guarded);
+      (this._offs ||= []).push(typeof off === 'function' ? off : () => ctx.bus.off(event, guarded));
     };
     this._lastDecayDay = 0;
     this._warAccumDays = 0; // sim-days accumulated toward the next WAR_TICK
@@ -651,12 +664,22 @@ export const factions = {
   // Drain only this owner's collected unsubscribes. Idempotent: a second
   // call (double destroy, destroy after rebind) finds an empty list.
   _releaseListeners() {
+    if (this._releasing) return;
+    this._releasing = true;
     const offs = this._offs || [];
     this._offs = [];
-    for (const off of offs) { try { off(); } catch (_) {} }
+    const failed = [];
+    for (const off of offs) {
+      try { off(); } catch (_) { failed.push(off); }
+    }
+    this._releasing = false;
+    // Retain only the offs that threw, so the next drain retries them
+    // instead of orphaning their bindings forever.
+    if (failed.length) this._offs = failed.concat(this._offs);
   },
 
   destroy() {
+    this._destroyed = true;
     this._releaseListeners();
     if (_state === this.state) _state = null;
   },
@@ -664,6 +687,7 @@ export const factions = {
   // Per-tick work is cheap/event-driven; the day-gated decay/war ticks run off day:tick. The
   // update hook exists for interface completeness and as a lazy-init backstop.
   update(dt, state) {
+    if (this._destroyed) return;
     if (!_state) _state = state;
     this._tickBastion(state || _state);
   },

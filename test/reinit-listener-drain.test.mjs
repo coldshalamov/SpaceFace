@@ -105,6 +105,35 @@ test('factions: a single standing award stays single across re-init, destroy and
   }
 });
 
+test('factions: update() after destroy does not resurrect the system (L1 adversary)', () => {
+  const { bus, state, ctx } = boot();
+  const foreign = boot();
+  try {
+    factions.init(ctx);
+    bus.emit('faction:repDelta', { factionId: 'faction_scn', delta: 2, reason: 'l1' });
+    factions.destroy();
+    factions.update(0.016, foreign.state);
+    assert.equal(foreign.state.factions?.faction_scn, undefined, 'no record minted into foreign state after destroy');
+    assert.equal(state.factions?.faction_scn?.rep > 0, true, 'the destroyed binding keeps its own history');
+    factions.init(ctx);
+    bus.emit('faction:repDelta', { factionId: 'faction_scn', delta: 2, reason: 'l1' });
+    assert.equal(state.factions.faction_scn.rep, 4, 're-init revives exactly one binding');
+  } finally { factions.destroy(); }
+});
+
+test('factions: a mid-dispatch rebind keeps the stale bus event out of the new state (L1 adversary)', () => {
+  const first = boot();
+  const second = boot();
+  try {
+    factions.init(first.ctx);
+    first.bus.on('faction:repDelta', () => { factions.init(second.ctx); });
+    first.bus.emit('faction:repDelta', { factionId: 'faction_scn', delta: 7, reason: 'l1-mid-dispatch' });
+    assert.equal(second.state.factions?.faction_scn, undefined, 'the in-flight old-bus event never lands in the new campaign');
+    second.bus.emit('faction:repDelta', { factionId: 'faction_scn', delta: 7, reason: 'l1-mid-dispatch' });
+    assert.equal(second.state.factions?.faction_scn?.rep, 7, 'the new bus applies the award exactly once');
+  } finally { factions.destroy(); }
+});
+
 test('recoveryEncounter: re-init drains the prior generation before rebinding (L2)', () => {
   const first = boot();
   const second = boot();
