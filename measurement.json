@@ -1,24 +1,13 @@
 {
-  "base": "757a11e0de501fde31f4c3b502d4c8fd5dcca7fe",
+  "base": "a0f379e4f02cf3ea17e28249970db4531e3a1fdf",
   "candidates": [
-    "757a11e0de501fde31f4c3b502d4c8fd5dcca7fe"
+    "a0f379e4f02cf3ea17e28249970db4531e3a1fdf"
   ],
   "cases": [
-    "wave12-ships20",
-    "adventure"
+    "blood100",
+    "blood300",
+    "blood500"
   ],
-  "mode": "confirm",
-  "axis": {
-    "file": "src/core/spatialQuery.js",
-    "name": "MAX_RELOCATED_ROWS",
-    "from": 8,
-    "values": [
-      4,
-      6,
-      8
-    ]
-  },
-  "tests": [
-    "test/spatial-hash-coherence.test.mjs"
-  ]
+  "mode": "profile",
+  "tests": []
 }
