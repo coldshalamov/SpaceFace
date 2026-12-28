@@ -9,6 +9,10 @@ import { getPromptDevice } from './bindings.js';
 
 function binding(state, action) {
   const device = state?.input?.promptDevice || getPromptDevice();
+  if (action === 'countermeasure') {
+    if (device === 'touch') return 'More → Gear → Decoy';
+    return verbBindingLabel(state, action, device, { keyboardFallback: false }) || 'unbound';
+  }
   if (device === 'gamepad') return verbBindingLabel(state, action, device, { keyboardFallback: false }) || 'unbound';
   if (device === 'touch' && action === 'fire') return 'Fire button';
   return resolveActionLabel(state || {}, action, { arrows: 'word', empty: 'unbound' });

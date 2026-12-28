@@ -557,9 +557,21 @@ async function applyStimulus(page, frames) {
   await waitFlightFrames(page, quarter);
   await page.keyboard.down('ShiftLeft');
   await page.keyboard.press('Tab');
-  await page.keyboard.press('KeyG');       // autoFire — brings weapon/bolt programs in
+  await page.keyboard.press('KeyG');       // mining beam
   await waitFlightFrames(page, quarter);
-  await page.keyboard.press('KeyX');       // countermeasure
+  // X brakes. Aim at the live Counter slice, whose position depends on the current gear.
+  await page.keyboard.down('KeyQ');
+  try {
+    const counter = page.locator('#sf-context-wheel [data-action="countermeasure"] .sf-cwheel__face');
+    await counter.waitFor({ state: 'visible', timeout: 5000 });
+    const box = await counter.boundingBox();
+    if (!box) throw new Error('Counter slice disappeared before selection');
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await counter.waitFor({ state: 'detached', timeout: 5000 });
+  } finally {
+    await page.keyboard.up('KeyQ');
+  }
+  await page.locator('#sf-context-wheel').waitFor({ state: 'hidden', timeout: 5000 });
   await page.mouse.move(900, 400);
   await page.mouse.down();
   await waitFlightFrames(page, quarter);

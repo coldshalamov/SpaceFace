@@ -15,6 +15,15 @@ import { readFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MODULES } from '../src/data/modules.js';
+import { createBus } from '../src/core/eventBus.js';
+import { createGameState } from '../src/core/gameState.js';
+import { resolveActionCodes } from '../src/data/inputBindingLabels.js';
+import { applyFlightKeyEvent, input } from '../src/systems/input.js';
+import { POWER_PAGES } from '../src/systems/mobile/catalog.js';
+import { contextWheelSlices, sendWheelVerb } from '../src/ui/contextWheel.js';
+import { controlPrompt } from '../src/ui/controlPrompts.js';
+import { crucibleFittingDescription } from '../src/ui/crucibleCombatReadout.js';
+import { controlSections } from '../src/ui/screens/help.js';
 import { PRODUCTION_UPDATE_ORDER } from '../src/runtime/authoritativeSystemManifest.js';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -59,34 +68,84 @@ assert.ok(countermeasuresIdx >= 0, 'countermeasures must appear in production UP
 assert.ok(countermeasuresIdx > weaponsIdx, 'countermeasures must run after weapons');
 assert.ok(countermeasuresIdx < combatIdx, 'countermeasures must run before combat');
 
-// 4. input.js exposes the deploy keybind + sets the flag.
-const inputSrc = read('src/systems/input.js');
-const gamepadSrc = read('src/systems/gamepad.js');
-const promptSrc = read('src/ui/controlPrompts.js');
-const helpSrc = read('src/ui/screens/help.js');
-const readmeSrc = read('README.md');
-assert.match(inputSrc, /countermeasure:\s*\['KeyX'\]/, 'input.js must default the countermeasure keybind to KeyX');
-assert.doesNotMatch(inputSrc, /countermeasure:\s*\['KeyC'\]/,
-  'countermeasure must not share KeyC with claim/base interaction');
-assert.match(inputSrc, /x:\s*'KeyX'/, 'input fallback map must recognize X as the countermeasure key');
-assert.match(gamepadSrc, /countermeasure:\s*(?:Object\.freeze\()?\[['"]r3['"]\]/, 'gamepad R3 must deploy countermeasures');
-assert.match(inputSrc,
-  /gpCountermeasure\s*=\s*this\._gamepadLifecycleActionAllowed\('countermeasure'\)[\s\S]{0,160}gp\.actions\.countermeasure[\s\S]{0,80}gp\.actions\.countermeasure\.held/,
-  'input.js must sample the lifecycle-approved gamepad countermeasure action');
-assert.match(inputSrc,
-  /_updateCountermeasureHold\(this\._held\(state, 'countermeasure'\) \|\| gpCountermeasure, inp\)/,
-  'input.js must merge keyboard and gamepad countermeasure hold through the edge-trigger owner');
-assert.match(inputSrc, /inp\.deployCountermeasure/, 'input.js must set state.input.deployCountermeasure on deploy');
-assert.match(promptSrc, /\$\{counter\} countermeasure/, 'keyboard prompts must teach the bound countermeasure key (X at defaults)');
-// The pad prompt prints the live glyph (padGlyph reads the resolved map; R3 by default, asserted on gamepad.js above).
-assert.match(promptSrc, /R3 countermeasure|\$\{padGlyph\('countermeasure'\)\} countermeasure/,'gamepad prompts must teach the countermeasure pad button (R3 by default)');
-assert.match(helpSrc, /Countermeasure[\s\S]*X/, 'Help must document keyboard countermeasure');
-// TEACH-09 (9372ecc8f) turned the Help pad sheet into a projection: rows name the action id and
-// the pad glyph renders from the resolved map at runtime (R3 at defaults, asserted on gamepad.js
-// above). Pin the projected row instead of a literal glyph.
-assert.match(helpSrc, /\['Countermeasure',\s*'countermeasure'/, 'Help must document gamepad countermeasure');
-assert.match(readmeSrc, /\|\s*Countermeasure\s*\|\s*\*\*X\*\* \/ \*\*R3\*\*/,
-  'README controls must document X / R3 countermeasure');
+// 4. Exercise real input sampling without starting a game or relying on source spelling.
+function checkControls(zoomView, controlScheme) {
+  const state = createGameState(1);
+  state.mode = 'flight';
+  state.camera.zoomView = zoomView;
+  state.settings.gameplay.controlScheme = controlScheme;
+  const host = Object.create(input);
+  const ctx = { state, bus: createBus(), helpers: {}, registry: new Map([['input', host]]) };
+  const key = (code, pressed) => applyFlightKeyEvent(host, { code, pressed });
+  const step = (deploy = false, brake = false) => {
+    state.input.deployCountermeasure = false; // normally consumed by countermeasures.update
+    host.update(1 / 60, state);
+    assert.equal(state.input.deployCountermeasure, deploy, `${zoomView} ${controlScheme} deployment at tick ${state.tick}`);
+    assert.equal(state.input.brake, brake, `${zoomView} ${controlScheme} brake at tick ${state.tick}`);
+    host.commitFlightActions(state.tick++);
+  };
+  const pad = (...held) => host.gamepad.applyLaneFrame({
+    sampledAtMs: 1000 + state.tick * 17,
+    pads: [{ id: 'standard', connected: true, axes: [0, 0, 0, 0],
+      buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: held.includes(i), value: Number(held.includes(i)) })) }],
+  });
+  host.init(ctx);
+  try {
+    assert.deepEqual(resolveActionCodes(state, 'countermeasure'), []);
+    const help = controlSections(state).flatMap(([, rows]) => rows).filter(([name]) => name === 'Countermeasure');
+    assert.ok(help.some(([, action, label]) => action === 'countermeasure' && /hold Q.*wheel/.test(label)));
+    assert.ok(help.some(([, , label]) => /LB.*\+ A/.test(label)));
+    assert.match(controlPrompt('combat', 'gamepad', state), /LB \+ A countermeasure/);
+    assert.match(crucibleFittingDescription(chaff.id, state), /Q \(Counter\)/);
+    key('KeyX', true);
+    step(false, true);
+    key('KeyX', false);
+    key('KeyQ', true);
+    step();
+    assert.equal(state.input.actions.contextWheel, true);
+    const counter = contextWheelSlices(state).find(s => s.action === 'countermeasure');
+    assert.equal(counter?.label, 'Counter');
+    assert.equal(sendWheelVerb(ctx, counter), true);
+    key('KeyQ', false);
+    step(true);
+    step();
+    state.settings.controls.bindings = { contextWheel: ['KeyJ'] };
+    assert.match(crucibleFittingDescription(chaff.id, state), /J \(Counter\)/);
+    state.settings.controls.bindings = { contextWheel: ['KeyJ'], countermeasure: ['Quote'] };
+    assert.equal(crucibleFittingDescription(chaff.id, state), "Countermeasure — '");
+    if (controlScheme === 'classic') assert.match(controlPrompt('combat', 'kbm', state), /' countermeasure/);
+    key('Quote', true);
+    key('Quote', false);
+    step(true);
+    step();
+    pad();
+    step();
+    pad(4, 0); // standard LB + A
+    step(true);
+    assert.equal(state.input.fire, false);
+    step();
+    pad();
+    step();
+    pad(11); // R3 used to deploy
+    step();
+    pad();
+    step();
+    state.input.promptDevice = 'touch';
+    const gear = POWER_PAGES.find(page => page.name === 'Gear');
+    const decoy = gear.powers.find(power => power.label === 'DECOY');
+    assert.match(crucibleFittingDescription(chaff.id, state), /More → Gear → Decoy/);
+    host.touch.applyLaneFrame({ active: true, actions: { [decoy.id]: true } }, host);
+    step(true);
+    host.touch.applyLaneFrame({ active: true, actions: {} }, host);
+    step();
+  } finally {
+    host.destroy();
+  }
+}
+for (const view of ['overhead', 'racing']) {
+  for (const scheme of ['pilot', 'classic']) checkControls(view, scheme);
+}
+assert.match(read('README.md'), /Context wheel.*Hold \*\*Q\*\*.*countermeasures/i);
 
 // 5. weapons.js homing-steering reads the fields the countermeasure writes.
 const weaponsSrc = read('src/systems/weapons.js');
