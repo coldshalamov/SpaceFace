@@ -861,7 +861,7 @@ async function runArm(label) {
     const { createCrowdRig } = await import('./lib/crowdRig.mjs');
     const lightRig = LIGHT ? createCrowdRig(h, { helpers: h.runtime.getHelpers() }, { light: LIGHT }) : null;
     const lightHeld = [];
-    const key = (type, code) => ({ kind: 'domEvent', d: { type, code, key: code.replace(/^Key|^Digit/, '').toLowerCase(), repeat: false } });
+    const key = (type, code) => ({ kind: 'domEvent', d: { type, code, pressed: type === 'keydown', key: code.replace(/^Key|^Digit/, '').toLowerCase(), repeat: false } });
     const player = () => state.entities.get(state.playerId);
     const parity = PARITY ? aimedShotTally(lane.host.bus, state) : null;
     const aim = () => {

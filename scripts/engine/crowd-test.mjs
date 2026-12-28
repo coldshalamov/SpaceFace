@@ -144,7 +144,7 @@ async function runArm(argv, root, target) {
   };
 
   const key = (type, code) => ({ kind: 'domEvent',
-    d: { type, code, key: code.replace(/^Key|^Digit/, '').toLowerCase(), repeat: false } });
+    d: { type, code, pressed: type === 'keydown', key: code.replace(/^Key|^Digit/, '').toLowerCase(), repeat: false } });
   await h.send(0, key('keydown', 'KeyW'), { kind: 'domEvent', d: { type: 'mousedown', button: 0 } });
   let i = 0;
   // The bench's busy hand: thrust held, turns, powers tapped, trigger held at the nearest enemy.
@@ -161,7 +161,7 @@ async function runArm(argv, root, target) {
     i++;
     return out;
   };
-  let lightKills = 0, lightBefore = null;
+  let lightKills = 0, lightBefore = null, flown = 0;
   const spans = []; // each measured step's start and end in microseconds, for --cpu
   const oneStep = async (rows) => {
     const t0 = performance.now();
@@ -179,6 +179,8 @@ async function runArm(argv, root, target) {
       rows.ms.push(ms); rows.topUp.push(topUp); rows.heldFull.push(held.full); rows.heldLight.push(held.light);
       rows.ticks += state.tick - tick;
       if (state.run?.phase !== 'active') rows.inactive++;
+      const me = state.entities.get(state.playerId);
+      if (me) flown += Math.hypot(me.vel.x, me.vel.z) / 60;
       for (const k of Object.keys(c)) if (c[k] != null) (rows.census[k] ||= []).push(c[k]);
       // A light death is what left the count between this step's top-up and its end.
       if (target.light) lightKills += Math.max(0, held.light - c.light);
@@ -248,7 +250,7 @@ async function runArm(argv, root, target) {
     topUpMs: summary(rows.topUp),
     held: { full: summary(rows.heldFull), light: summary(rows.heldLight) },
     live: { ...live, full: live.full || none, light: live.light || none },
-    ticksAdvanced: rows.ticks, inactiveSteps: rows.inactive, playerShotsFired,
+    ticksAdvanced: rows.ticks, inactiveSteps: rows.inactive, playerShotsFired, playerFlewWu: Math.round(flown),
     kills: { full: kills, light: target.light ? lightKills : 0,
       perSimSecond: (kills + lightKills) / (steps / 60) },
     events: { total: events, perStep: events / steps,
@@ -261,6 +263,8 @@ async function runArm(argv, root, target) {
   result.problems = !real ? armProblems(result)
     : [!(result.live.light.worst > 0) && 'the real round had no light enemies',
       rows.inactive > 0 && `the round was over for ${rows.inactive} steps`].filter(Boolean);
+  // A pilot who sits still makes an easier fight than the one this test claims to hold.
+  if (flown < steps / 60 * 20) result.problems.push(`the pilot hardly flew (${Math.round(flown)} wu)`);
   if (result.problems.length) result.status = 'invalid';
   h.dispose();
   return result;
