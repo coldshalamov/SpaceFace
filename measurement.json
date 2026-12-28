@@ -1,13 +1,13 @@
 {
   "base": "dd15897b9786b334819376b44181fcc528f9f2a2",
   "candidates": [
-    "dd15897b9786b334819376b44181fcc528f9f2a2"
+    "d9a6d4f7f170c999bb7bcd9a0968b904b400cd98"
   ],
   "cases": [
     "blood100",
     "blood300",
     "blood500"
   ],
-  "mode": "profile",
+  "mode": "scan",
   "tests": []
 }
