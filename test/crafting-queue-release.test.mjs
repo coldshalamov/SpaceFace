@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { crafting } from '../src/systems/crafting.js';
-import { addCargo } from '../src/systems/cargo.js';
+import { addCargo, removeCargo } from '../src/systems/cargo.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createIndustryScreen, attemptIndustryScrap } from '../src/ui/station/screens/industry.js';
 import { fakeDom } from './helpers/fake-dom.mjs';
@@ -113,6 +113,65 @@ test('a run parked at completion over a full hold scraps the same way — nothin
   assert.equal(inst.cancel(STATION), true);
   assert.equal(state.crafting.queues[STATION], null, 'the parked run releases the line');
   assert.equal(state.player.cargo.items.cmdty_refined_metals, undefined, 'the finished goods are abandoned with it');
+  assert.equal(events.filter((e) => e.name === 'craft:cancelled').length, 1);
+});
+
+test('D2: a second timed job refuses at the busy station while another station stays available', () => {
+  const { state, inst } = boot({ cmdty_comp_hullplate: 6, cmdty_polymers: 4 });
+  assert.equal(inst.build(TIMED, STATION), true, 'the first timed job commits at A');
+  assert.equal(inst.build(TIMED, STATION), false, 'a second timed job refuses at the busy station');
+  assert.equal(inst.isBusy(STATION), true);
+  assert.equal(inst.build(TIMED, 'station_b'), true, 'station B line is still available');
+  assert.equal(inst.isBusy('station_b'), true);
+  assert.equal(sellableQty(state, 'cmdty_comp_hullplate'), 0, 'both commits consumed their inputs up front');
+});
+
+function blockedRun() {
+  const first = boot();
+  const { state, inst, events } = first;
+  state.player.cargo.capVolume = 2;
+  state.player.cargo.capMass = 2;
+  addCargo(state, 'cmdty_silicate', 160); // 8 slots: the hold is full
+  state.crafting.queues[STATION] = {
+    bpId: 'bp_refine_metals', elapsed: 0, total: 5, done: false, stationId: STATION,
+  };
+  inst.update(10, state); // past completion, but the finished goods cannot unload
+  assert.ok(state.crafting.queues[STATION], 'the committed product stays parked on the line');
+  assert.equal(state.crafting.queues[STATION].waitingForHold, true);
+  assert.equal(state.player.cargo.items.cmdty_refined_metals, undefined, 'nothing granted into the full hold');
+  assert.equal(events.filter((e) => e.name === 'toast' && /Hold full/.test(e.text)).length, 1, 'the hold-full receipt fires once');
+  inst.update(1, state);
+  assert.equal(events.filter((e) => e.name === 'toast' && /Hold full/.test(e.text)).length, 1, 'repeated updates do not re-toast');
+  const saved = JSON.parse(JSON.stringify(inst.serialize()));
+  const restored = boot();
+  restored.inst.deserialize(saved);
+  restored.state.player.cargo = structuredClone(state.player.cargo);
+  return { restored, saved };
+}
+
+test('D2: a hold-blocked completion survives save/restore and delivers exactly once when space frees', () => {
+  const { restored } = blockedRun();
+  const { state, inst, events } = restored;
+  assert.ok(state.crafting.queues[STATION], 'the parked job restored onto the line');
+  assert.equal(removeCargo(state, 'cmdty_silicate', 20), 20, 'one slot of room frees');
+  inst.update(0.1, state);
+  assert.equal(state.crafting.queues[STATION], null, 'the line releases after the single grant');
+  assert.equal(state.player.cargo.items.cmdty_refined_metals, 2, 'the committed product lands once');
+  inst.update(0.1, state);
+  assert.equal(state.player.cargo.items.cmdty_refined_metals, 2, 'a second update grants nothing again');
+  assert.equal(events.filter((e) => e.name === 'craft:queueChanged' && e.active === false).length, 1, 'one completion receipt');
+  assert.equal(events.filter((e) => e.name === 'toast' && /Hold full/.test(e.text)).length, 0, 'no hold-full toast after restore once space exists');
+});
+
+test('D2: cancelling the blocked job after restore forfeits the committed product for good', () => {
+  const { restored } = blockedRun();
+  const { state, inst, events } = restored;
+  assert.equal(inst.cancel(STATION), true, 'the parked job scraps at its own station');
+  assert.equal(removeCargo(state, 'cmdty_silicate', 20), 20);
+  inst.update(0.1, state);
+  inst.update(0.1, state);
+  assert.equal(state.player.cargo.items.cmdty_refined_metals, undefined, 'the forfeited product never lands');
+  assert.equal(events.filter((e) => e.name === 'craft:complete').length, 0);
   assert.equal(events.filter((e) => e.name === 'craft:cancelled').length, 1);
 });
 
