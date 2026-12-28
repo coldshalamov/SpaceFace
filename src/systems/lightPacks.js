@@ -14,6 +14,8 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 /** Saved numbers: kinematics to 1/100, hull and shield to 1/10. share/xp stay exact (they are the pay). */
 const r2 = (v) => Math.round(v * 100) / 100;
 const r1 = (v) => Math.round(v * 10) / 10;
+// A body still alive never saves as 0: the reader takes that for a damaged pack and drops all of it.
+const savedHull = (v) => Math.max(0.1, r1(v));
 const plain = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
 const adventure = (state) => !state.run?.phase || state.run.phase === 'inactive' || state.run.kind !== 'survival';
 
@@ -291,7 +293,7 @@ export function createLightPacks(battle) {
               hull: body.HULL[slot], shield: body.SHIELD[slot], burn: body.BURN[slot] };
           if (!f || !(f.hull > 0)) continue;
           add(pack.id, [enemyId, r2(f.x), r2(f.z), r2(f.vx), r2(f.vz), r2(f.hx), r2(f.hz),
-            r1(f.hull), r1(f.shield), r2(f.burn), r2(body.CREDIT[slot]), tag.n]);
+            savedHull(f.hull), r1(f.shield), r2(f.burn), r2(body.CREDIT[slot]), tag.n]);
         }
       }
       for (const q of battle._queue || []) {
@@ -303,7 +305,7 @@ export function createLightPacks(battle) {
         const hull = Number.isFinite(q.hull) ? q.hull : kinds.rows[q.kind]?.HULL;
         if (!(hull > 0)) continue;
         add(pack.id, [enemyId, r2(q.x), r2(q.z), r2(q.vx || 0), r2(q.vz || 0), r2(q.hx || 0), r2(q.hz || 0),
-          r1(hull), r1(Number.isFinite(q.shield) ? q.shield : (kinds.rows[q.kind]?.SHIELD || 0)),
+          savedHull(hull), r1(Number.isFinite(q.shield) ? q.shield : (kinds.rows[q.kind]?.SHIELD || 0)),
           r2(q.burn || 0), r2(q.credit || 0), q.tag.n]);
       }
       const now = state().simTime || 0, out = [];

@@ -79,6 +79,16 @@ test('serialize: nothing left is absent; live rows round to 1/100 and 1/10; wait
   assert.equal(s.packs[0].share, 0.02, 'pay rates are not rounded away');
 });
 
+test('serialize: a body with a sliver of hull left does not lose its whole pack on load', () => {
+  const f = fakeBattle();
+  f.packs.install(f.packs.restoreData(SECTION([PACK({ left: 12, rows: [ROW(), ROW(1)] })])));
+  const born = f.birthAll();
+  f.body.HULL[born[1].slot] = 0.04;
+  const [back] = f.packs.restoreData(JSON.parse(JSON.stringify(f.packs.serialize())));
+  assert.equal(back.rows.length, 2);
+  assert.equal(back.left, 12);
+});
+
 test('serialize: a queued birth counts as a row at full kind hull', () => {
   const f = fakeBattle();
   f.packs.install(f.packs.restoreData(SECTION([PACK()])));
