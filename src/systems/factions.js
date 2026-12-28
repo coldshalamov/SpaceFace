@@ -454,7 +454,7 @@ export const factions = {
     // inside the same dispatch; this listener stores it so the rep handler below reads the law's
     // answer instead of running a second, divergent witness query.
     bus.on('law:killedAdjudicated', (p) => {
-      if (!p || p.victimEntityId == null) return;
+      if (!p || p.victimEntityId == null || isRunSealed(state)) return;
       const map = this._lawKillTruth;
       map.set(p.victimEntityId, p);
       while (map.size > LAW_TRUTH_CAP) map.delete(map.keys().next().value);
@@ -466,8 +466,9 @@ export const factions = {
     // Killing a ship: lower rep with the victim's faction only when the law's witness truth
     // is a direct observation with a real eye. A lawful network and a relay do not accuse.
     // Rivals still hear that an enemy died. Only the player's own kills move standing.
+    // Unscoped dispatch must also skip the war feed and kill dedupe before either writes.
     bus.on('entity:killed', (p) => {
-      if (!p || p.type !== 'ship' || !p.factionId) return;
+      if (!p || p.type !== 'ship' || !p.factionId || isRunSealed(state)) return;
       if (p.killerId !== state.playerId) return; // NPC-on-NPC kills don't touch player rep
       const victim = p.factionId;
       const cls = p.victimClass || 'fighter';
@@ -532,7 +533,7 @@ export const factions = {
     // above never sees it. The compact causality receipt still says the player caused it —
     // honor the front tilt (and front tension) without touching reputation.
     bus.on('entity:killed', (p) => {
-      if (!p || p.type !== 'ship' || !p.factionId) return;
+      if (!p || p.type !== 'ship' || !p.factionId || isRunSealed(state)) return;
       if (p.killerId === state.playerId) return; // handled by the rep listener above
       const causality = compactKillCausality(p, state.playerId);
       if (!causality.playerCaused) return;

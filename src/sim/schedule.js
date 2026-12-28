@@ -287,7 +287,7 @@ const declarations = [
   system(1895, 'castNotices', calendar(ALL, 83), { events: ALL }),
   system(1900, 'gravedigger', calendar(ADVENTURE, 72), { events: ADVENTURE }),
   system(1910, 'recoveryEncounter', calendar(ADVENTURE, 30), { events: ADVENTURE }),
-  system(1920, 'factions', calendar(ADVENTURE, 31)),
+  system(1920, 'factions', calendar(ADVENTURE, 31), { shared: true, events: ADVENTURE }),
   system(1930, 'massSignature', near(ADVENTURE, 6, 5), { setup: ADVENTURE }),
   system(1940, 'faction_concord', near(ADVENTURE, 6, 2), { events: ADVENTURE, exportName: 'factionConcord' }),
   system(1950, 'faction_meridian', scans(table(ADVENTURE), ['ledger', 4, 0]), { events: ADVENTURE, exportName: 'factionMeridian' }),

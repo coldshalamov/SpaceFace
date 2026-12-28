@@ -18,6 +18,7 @@ import {
 import { EntityRoster, allocateEntityId, makeEntity, stampOccupantGeneration, stampAttackSource, worldLedgerHoldsId, clearEntityRuntime } from './entity.js';
 
 import { mulberry32, hash32, wrapAngle } from './rng.js';
+import { isRunSealed } from './runSeal.js';
 import {
   buildStepSpatialQuery, flushStepSpatialCounters, queryCollidableCenters, queryCraftAndPayloadCenters,
 } from './spatialQuery.js';
@@ -959,7 +960,9 @@ export const core = {
       state.days = day;
       // Forward boundaries notify consumers. A backward jump means the clock was reset (New Game)
       // while core kept the prior cursor — adopt silently instead of emitting a negative/zero catch-up.
-      if (elapsed > 0) {
+      // The arena shares simTime but has no campaign payday, war or sector planning.
+      // Keep the cursor above current so leaving a run cannot replay those days.
+      if (elapsed > 0 && !isRunSealed(state)) {
         this.bus.emit('day:tick', { days: day, elapsed });
       }
     }
