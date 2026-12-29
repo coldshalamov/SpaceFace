@@ -448,10 +448,10 @@ test('PQ-020 validator fails closed on continuation-proof drift', async () => {
     .find((row) => row.id === 'cathedral');
   assert.notDeepEqual(baselineCathedralRow.courseGlobal, baselineCathedralRow.expectedGlobal);
   assert.deepEqual(baselineCathedralRow.courseGlobal, baselineCathedralRow.expectedCourseGlobal);
-  assert.equal(baselineCathedralRow.courseLabel, 'Wreck Cathedral');
+  assert.equal(baselineCathedralRow.courseLabel, 'The Cathedral');
   assert.equal(baselineCathedralRow.courseArrivalRadius, 48);
   assert.deepEqual(baselineCathedralRow.courseIntent, {
-    type: 'poi', reason: 'Wreck Cathedral', waypointKind: 'local', autopilot: true,
+    type: 'poi', reason: 'The Cathedral', waypointKind: 'local', autopilot: true,
   });
   for (const [label, failureLabel, mutate] of [
     ['target', 'courseTarget', (row) => { row.courseGlobal.x += 1; }],

@@ -301,7 +301,7 @@ test('shared Ceres autopilot wait rejects the exact fixed-tick leg boundary', as
       pq020FunctionalRouteDrivers.waitForAutopilotArrival(cspPatchedPage, target, {
         deadlineTick,
       }),
-      /Wreck Cathedral autopilot ended as route-deadline at tick 240/,
+      /The Cathedral autopilot ended as route-deadline at tick 240/,
     );
   } finally {
     if (priorWindow === undefined) delete globalThis.window;
@@ -345,7 +345,7 @@ test('shared Ceres route waits reject nonfinite player motion instead of sanitiz
   try {
     await assert.rejects(
       pq020FunctionalRouteDrivers.waitForAutopilotArrival(page, target, { deadlineTick: 240 }),
-      /Wreck Cathedral autopilot ended as invalid-player-motion at tick 100/,
+      /The Cathedral autopilot ended as invalid-player-motion at tick 100/,
     );
     await assert.rejects(
       pq020FunctionalRouteDrivers.waitForShipSettled(page, { deadlineTick: 240 }),
@@ -356,7 +356,7 @@ test('shared Ceres route waits reject nonfinite player motion instead of sanitiz
       player.vel.x = invalidVelocity;
       await assert.rejects(
         pq020FunctionalRouteDrivers.waitForAutopilotArrival(page, target, { deadlineTick: 240 }),
-        /Wreck Cathedral autopilot ended as invalid-player-motion at tick 100/,
+        /The Cathedral autopilot ended as invalid-player-motion at tick 100/,
       );
       await assert.rejects(
         pq020FunctionalRouteDrivers.waitForShipSettled(page, { deadlineTick: 240 }),
@@ -369,7 +369,7 @@ test('shared Ceres route waits reject nonfinite player motion instead of sanitiz
       player.pos.x = invalidPosition;
       await assert.rejects(
         pq020FunctionalRouteDrivers.waitForAutopilotArrival(page, target, { deadlineTick: 240 }),
-        /Wreck Cathedral autopilot ended as invalid-player-motion at tick 100/,
+        /The Cathedral autopilot ended as invalid-player-motion at tick 100/,
       );
     }
   } finally {

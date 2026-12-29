@@ -279,7 +279,7 @@ const WORLD_SITE_MANIFESTS_UNSORTED = [
     schemaVersion: WORLD_SITE_MANIFEST_VERSION,
     id: 'world_site_wreck_cathedral',
     worldObjectId: 'world_site_wreck_cathedral',
-    name: 'Wreck Cathedral',
+    name: 'The Cathedral',
     sectorId: 'sector_ceres_belt',
     placement: Object.freeze({
       coordinateSpace: 'global_v1',
@@ -397,10 +397,10 @@ const WORLD_SITE_MANIFESTS_UNSORTED = [
       }),
     ]),
     stages: Object.freeze([
-      Object.freeze({ id: 'dark', placeId: 'place_landmark_wreck_cathedral', scale: 1, label: 'WRECK CATHEDRAL', requires: Object.freeze([]), presentation: cathedralStagePresentation(0x6594a6, 0.78, 0.55, 0.08) }),
-      Object.freeze({ id: 'stabilized', placeId: 'place_landmark_wreck_cathedral', scale: 1, label: 'WRECK CATHEDRAL — STABILIZED', requires: Object.freeze(['stabilize_cathedral_hull']), presentation: cathedralStagePresentation(0x72c9d4, 0.92, 0.7, 0.12) }),
-      Object.freeze({ id: 'opened', placeId: 'place_landmark_wreck_cathedral', scale: 1, label: 'WRECK CATHEDRAL — RECORDS OPEN', requires: Object.freeze(['stabilize_cathedral_hull', 'extract_bridge_navigation_record', 'extract_registry_scan', 'repair_emergency_relay_clock', 'cut_cargo_clamp_forensics']), presentation: cathedralStagePresentation(0xe8b96b, 1.08, 0.85, 0.18) }),
-      Object.freeze({ id: 'archived', placeId: 'place_landmark_wreck_cathedral', scale: 1, label: 'WRECK CATHEDRAL — ARCHIVE LINKED', requires: Object.freeze(['stabilize_cathedral_hull', 'extract_bridge_navigation_record', 'extract_registry_scan', 'repair_emergency_relay_clock', 'cut_cargo_clamp_forensics', 'repair_marker_service_spine', 'settle_cathedral_black_box']), presentation: cathedralStagePresentation(0x7ddf9f, 1.2, 0.65, 0.24) }),
+      Object.freeze({ id: 'dark', placeId: 'place_landmark_wreck_cathedral', scale: 1, label: 'THE CATHEDRAL', requires: Object.freeze([]), presentation: cathedralStagePresentation(0x6594a6, 0.78, 0.55, 0.08) }),
+      Object.freeze({ id: 'stabilized', placeId: 'place_landmark_wreck_cathedral', scale: 1, label: 'THE CATHEDRAL — STABILIZED', requires: Object.freeze(['stabilize_cathedral_hull']), presentation: cathedralStagePresentation(0x72c9d4, 0.92, 0.7, 0.12) }),
+      Object.freeze({ id: 'opened', placeId: 'place_landmark_wreck_cathedral', scale: 1, label: 'THE CATHEDRAL — RECORDS OPEN', requires: Object.freeze(['stabilize_cathedral_hull', 'extract_bridge_navigation_record', 'extract_registry_scan', 'repair_emergency_relay_clock', 'cut_cargo_clamp_forensics']), presentation: cathedralStagePresentation(0xe8b96b, 1.08, 0.85, 0.18) }),
+      Object.freeze({ id: 'archived', placeId: 'place_landmark_wreck_cathedral', scale: 1, label: 'THE CATHEDRAL — ARCHIVE LINKED', requires: Object.freeze(['stabilize_cathedral_hull', 'extract_bridge_navigation_record', 'extract_registry_scan', 'repair_emergency_relay_clock', 'cut_cargo_clamp_forensics', 'repair_marker_service_spine', 'settle_cathedral_black_box']), presentation: cathedralStagePresentation(0x7ddf9f, 1.2, 0.65, 0.24) }),
     ]),
     consequences: Object.freeze([
       Object.freeze({ id: 'cathedral_archive_settled', intents: Object.freeze([
@@ -411,10 +411,10 @@ const WORLD_SITE_MANIFESTS_UNSORTED = [
     persistence: Object.freeze({ collection: 'state.sites.worldById', serializer: 'asteroidSites', recordSchemaVersion: 3 }),
     discovery: Object.freeze({ naturalProducer: 'asteroidSites', visibleOnDefaultRoute: true, revealRadius: 1300, initialDiscovered: true }),
     mapAnnotation: Object.freeze({
-      kind: 'world-site', poiType: 'capital-wreck', label: 'Wreck Cathedral',
-      searchText: 'Wreck Cathedral Ceres capital wreck Concord Vigilant archive black box',
+      kind: 'world-site', poiType: 'capital-wreck', label: 'The Cathedral',
+      searchText: 'Cathedral Ceres capital wreck Concord Vigilant archive black box',
       coursePos: CERES_WRECK_CATHEDRAL_COURSE_POS,
-      courseLabel: 'Wreck Cathedral',
+      courseLabel: 'The Cathedral',
       courseArrivalRadius: CERES_WRECK_CATHEDRAL_COURSE_ARRIVAL_RADIUS,
     }),
     chaseRead: CERES_WRECK_CATHEDRAL_CHASE_READ_CORRIDOR,

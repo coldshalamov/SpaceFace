@@ -319,7 +319,7 @@ const CERES_POCKET_NAVIGATION = Object.freeze({
     label: 'Throughline Weigh Beacon', identity: 'poi_ceres_throughline',
   }),
   ceres_cathedral_grave: Object.freeze({
-    label: 'Wreck Cathedral', identity: 'world_site_wreck_cathedral',
+    label: 'The Cathedral', identity: 'world_site_wreck_cathedral',
   }),
 });
 const CERES_EXPECTED_POCKET_ORDER = CERES_FIVE_MINUTE_POCKET_IDS;
@@ -3894,8 +3894,8 @@ export function planCeresToolkitTransitHandoff({
 
 const CERES_PUBLIC_LOOKAHEAD_MAX_WU = 760;
 const CERES_PUBLIC_LOOKAHEAD_MIN_WU = 180;
-const CERES_PUBLIC_LOOKAHEAD_MARGIN_MIN_WU = 18;
-const CERES_PUBLIC_LOOKAHEAD_MARGIN_MAX_WU = 42;
+const CERES_PUBLIC_LOOKAHEAD_MARGIN_MIN_WU = 24;
+const CERES_PUBLIC_LOOKAHEAD_MARGIN_MAX_WU = 52;
 const CERES_PUBLIC_BRAKE_ACCEL_WU_S2 = 60;
 const CERES_PUBLIC_BRAKE_RESPONSE_S = 0.2;
 
@@ -3938,7 +3938,7 @@ export function ceresPublicCourseLookahead({
   );
   const marginWU = Math.max(
     CERES_PUBLIC_LOOKAHEAD_MARGIN_MIN_WU,
-    Math.min(CERES_PUBLIC_LOOKAHEAD_MARGIN_MAX_WU, speed * 0.28),
+    Math.min(CERES_PUBLIC_LOOKAHEAD_MARGIN_MAX_WU, speed * 0.34),
   );
   const ownRadius = Math.max(0, finite(playerRadius) ? playerRadius : 0);
   const acceleration = Math.max(1, finite(brakeAccel) ? brakeAccel : CERES_PUBLIC_BRAKE_ACCEL_WU_S2);
@@ -3958,7 +3958,7 @@ export function ceresPublicCourseLookahead({
     const side = lateralWU < -1 ? 1 : lateralWU > 1 ? -1 : (baseX >= 0 ? 1 : -1);
     const correctionRad = side * Math.min(
       0.48,
-      Math.max(0.1, Math.atan2(clearanceWU, Math.max(alongWU, 1)) + 0.08),
+      Math.max(0.1, Math.atan2(clearanceWU, Math.max(alongWU, 1)) + 0.12),
     );
     const candidate = Object.freeze({
       id: obstacle.id ?? null,
@@ -3996,16 +3996,6 @@ export function chooseCeresPocketApproachAction(status, {
       || !Number.isFinite(arrivalRadiusWU) || arrivalRadiusWU <= 0) {
     return Object.freeze({ kind: 'invalid' });
   }
-  if (distanceWU <= arrivalRadiusWU && (speed <= 1 || settleOnArrival === false)) {
-    return Object.freeze({ kind: 'complete' });
-  }
-  if (distanceWU <= arrivalRadiusWU && speed > 1) {
-    return Object.freeze({
-      kind: 'settle',
-      key: 'Digit0',
-      boost: false,
-    });
-  }
   const blocker = status?.courseLookahead?.blocker;
   if (blocker) {
     if (blocker.brakeRequired && speed > 45) {
@@ -4032,6 +4022,16 @@ export function chooseCeresPocketApproachAction(status, {
       kind: 'thrust',
       key: 'KeyW',
       durationMs: 160,
+      boost: false,
+    });
+  }
+  if (distanceWU <= arrivalRadiusWU && (speed <= 1 || settleOnArrival === false)) {
+    return Object.freeze({ kind: 'complete' });
+  }
+  if (distanceWU <= arrivalRadiusWU && speed > 1) {
+    return Object.freeze({
+      kind: 'settle',
+      key: 'Digit0',
       boost: false,
     });
   }
@@ -4166,7 +4166,11 @@ async function readCeresPocketApproachStatus(page, point, terminalTick) {
     for (const entity of state.entityList || []) {
       if (!entity || entity.id === player.id || entity.alive === false || entity.collides === false) continue;
       const data = entity.data || {};
-      if (data.heistNinthDoor !== true && data.terrainAnchor !== true) continue;
+      // The Throughline anchor is intentionally contacted by the dedicated collision leg; the
+      // second authored anchor is scenery for every subsequent public approach and must steer out
+      // of the chord like the Ninth Mouth door and encounter terrain cover.
+      if (data.heistNinthDoor !== true && data.terrainAnchor !== true
+          && data.activityCollisionAnchorSlotId !== 'ceres_ambush_collision_anchor') continue;
       const x = finiteNumber(entity.pos?.x);
       const z = finiteNumber(entity.pos?.z);
       const radius = finiteNumber(entity.physicsBody?.radius ?? entity.radius);

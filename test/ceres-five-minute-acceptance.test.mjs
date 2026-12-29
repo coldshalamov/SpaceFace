@@ -227,7 +227,7 @@ const POCKET_NAVIGATION = Object.freeze({
     localPos: CERES_ACTIVITY_POCKETS_BY_ID.ceres_ambush_run.activityAnchor.localPos,
   }),
   ceres_cathedral_grave: Object.freeze({
-    label: 'Wreck Cathedral',
+    label: 'The Cathedral',
     identity: 'world_site_wreck_cathedral',
     entityId: 3_104,
     localPos: CERES_ACTIVITY_POCKETS_BY_ID.ceres_cathedral_grave.activityAnchor.localPos,
@@ -4502,16 +4502,20 @@ test('seed-47 authored ambush pack traverses the toolkit camera corridor with pr
   // (sectorZones.js); on seed 47 it materializes exactly these three members, sorted by
   // recordId. The throughline ambush adopts the whole pack — a changed roster, size, or seed
   // allocation must fail here rather than masquerade as the authored cohort.
+  // Canonical clean-HEAD seed-47 identities/poses follow 74ec1f6445: the landed authoring
+  // change seats the squad with throughlineAmbushSeat(), while durable IDs remain keyed from
+  // each pre-seat rosterPos. Keep this census tied to that intentional content change; the
+  // pending dirty sectors.js POI must not be allowed to rewrite the authored pack.
   assert.deepEqual(result.boundHostilesBeforeReposition.map((hostile) => ({
     worldRecordId: hostile.worldRecordId,
     silhouette: hostile.silhouette,
   })), [
-    { worldRecordId: 'wr_npc_32414b4', silhouette: 'drone_swarm' },
-    { worldRecordId: 'wr_npc_7e3ea83e', silhouette: 'detonator_dart' },
-    { worldRecordId: 'wr_npc_b41fdf37', silhouette: 'pirate_swoop' },
+    { worldRecordId: 'wr_npc_315ed185', silhouette: 'detonator_dart' },
+    { worldRecordId: 'wr_npc_7703dba4', silhouette: 'detonator_dart' },
+    { worldRecordId: 'wr_npc_f533dd63', silhouette: 'pirate_swoop' },
   ], 'the seed-47 production bootstrap must discover the exact authored Throughline pack');
   assert.ok(result.boundHostilesBeforeReposition.some((hostile) => (
-    hostile.worldRecordId === 'wr_npc_b41fdf37'
+    hostile.worldRecordId === 'wr_npc_f533dd63'
   )), 'the authored pack retains the durable Browser singleton member');
   // Authored sector additions change allocation order; only the durable identity crosses boots.
   assert.ok(result.boundHostilesBeforeReposition.every((hostile) => (
@@ -4526,9 +4530,9 @@ test('seed-47 authored ambush pack traverses the toolkit camera corridor with pr
   const authoredHostileRecordIds = result.boundHostilesBeforeReposition
     .map((hostile) => hostile.worldRecordId);
   assert.deepEqual(result.cohortStartPos, {
-    wr_npc_32414b4: { x: -8998.011147434852, z: 7239.310851227514 },
-    wr_npc_7e3ea83e: { x: -9004.192805212884, z: 7244.229601960061 },
-    wr_npc_b41fdf37: { x: -8972.711625243783, z: 7237.062744940635 },
+    wr_npc_315ed185: { x: -9029.953886620737, z: 7122.555696876481 },
+    wr_npc_7703dba4: { x: -9024.22351203378, z: 7316.680500964977 },
+    wr_npc_f533dd63: { x: -8997.997647766984, z: 7227.936846442482 },
   }, 'the fixture must preserve every authored pack member spawn pose');
   assert.equal(result.playerSetup.source, 'fixture-player-only-before-sg02-init');
   assert.deepEqual(result.playerSetup.hostilesAfter,
@@ -8035,7 +8039,8 @@ async function runSeed47ToolkitCameraReposition() {
     const obstacles = state.entityList.flatMap((entity) => {
       if (!entity || entity.id === player.id || entity.alive === false || entity.collides === false) return [];
       const data = entity.data || {};
-      if (data.heistNinthDoor !== true && data.terrainAnchor !== true) return [];
+      if (data.heistNinthDoor !== true && data.terrainAnchor !== true
+          && data.activityCollisionAnchorSlotId !== 'ceres_ambush_collision_anchor') return [];
       const radius = entity.physicsBody?.radius ?? entity.radius;
       if (!Number.isFinite(entity.pos?.x) || !Number.isFinite(entity.pos?.z)
           || !Number.isFinite(radius)) return [];
@@ -8403,7 +8408,7 @@ async function runSeed47ToolkitCameraReposition() {
       active: true,
       target: { ...cathedral },
       targetEntityId: null,
-      label: 'Wreck Cathedral',
+      label: 'The Cathedral',
       // e177d76038a2 (2026-11-04) teaches pilot avoidance the authored collision scenery: the
       // pocket anchor sits beside the upper_starboard_inner wreck hull (radius 68), so the
       // public autopilot now honestly stands off ~78 WU instead of threading inside the wreck.

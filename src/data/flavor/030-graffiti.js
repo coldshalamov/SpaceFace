@@ -83,7 +83,7 @@ export default defineFlavorPack({
     { id: 'tag_loc_009', set: 'local_wall', sectorId: 'sector_helios_prime', factionId: 'faction_scn', text: 'QUIET AT THE DOOR. TROUBLE STAYS ON THE LANE WHERE THE LEVY CAN SEE IT.' },
     { id: 'tag_loc_010', set: 'local_wall', sectorId: 'sector_helios_prime', factionId: 'faction_scn', text: 'THE HARBOUR CALLS THIS CALM WATER. THE LEDGER CALLS IT A RATE.' },
     { id: 'tag_loc_011', set: 'local_wall', sectorId: 'sector_helios_prime', factionId: 'faction_scn', text: 'PLATE WITH THE HARBOUR CREST. SCRAPE IT OFF AND THE FILING REMAINS.' },
-    { id: 'tag_loc_012', set: 'local_wall', sectorId: 'sector_ceres_belt', factionId: 'faction_dmc', text: 'WRECK CATHEDRAL. ORE WEIGHED WET. THE NAVE DOES NOT DRY.' },
+    { id: 'tag_loc_012', set: 'local_wall', sectorId: 'sector_ceres_belt', factionId: 'faction_dmc', text: 'THE CATHEDRAL. ORE WEIGHED WET. THE NAVE DOES NOT DRY.' },
     { id: 'tag_loc_013', set: 'local_wall', sectorId: 'sector_ceres_belt', factionId: 'faction_dmc', text: 'KESSLER AT THE SCALE. TYCHO ON THE SLIP. NINETEEN YEARS.' },
     { id: 'tag_loc_014', set: 'local_wall', sectorId: 'sector_ceres_belt', factionId: 'faction_dmc', text: 'ELROY FILED THE RECYCLER. THE COLUMN FILED ELROY.' },
     { id: 'tag_loc_015', set: 'local_wall', sectorId: 'sector_ceres_belt', factionId: 'faction_dmc', text: 'SHAFT 7 STILL OWES TWO NAMES TO THE TALLY.' },

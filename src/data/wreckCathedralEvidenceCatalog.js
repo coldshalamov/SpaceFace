@@ -50,7 +50,7 @@ export const WRECK_CATHEDRAL_EVIDENCE_CATALOG = Object.freeze({
     pageId: 'wreck_cathedral.missing_convoy',
     title: 'The Missing Convoy',
     fragmentId: 'c1_01',
-    body: 'The navigation record terminates inside Ceres without a gate-exit acknowledgment. Its final vectors converge on the split capital hull now catalogued as the Wreck Cathedral.',
+    body: 'The navigation record terminates inside Ceres without a gate-exit acknowledgment. Its final vectors converge on the split capital hull now catalogued as the Cathedral.',
     imageName: 'neutral_gameplay_distance.png',
     imageSha256: '6744ee66811e3edb06e22aff33813daf3331c28a6df4f335622d2fdf1260f6d4',
     imageBytes: 686476,

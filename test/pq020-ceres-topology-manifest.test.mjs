@@ -164,7 +164,7 @@ test('the four-stop itinerary reads civic, production, transit, and Cathedral id
       zoneId: 'zone_ceres_throughline', zoneName: 'Throughline Weigh',
     },
     cathedral: {
-      query: 'Wreck Cathedral', name: 'Wreck Cathedral', action: 'Track Target',
+      query: 'Cathedral', name: 'The Cathedral', action: 'Track Target',
     },
   });
   const source = route();

@@ -19,7 +19,7 @@ const moment = (id, title, sectorId, source, zoom, cue, approachWu = 200) => Obj
 });
 
 export const TRAILER_MOMENTS = Object.freeze([
-  moment('wreck_cathedral', 'Wreck Cathedral', 'sector_ceres_belt', { siteId: 'world_site_wreck_cathedral' }, 0.18, 'sfx_discovery_plate_note', 500),
+  moment('wreck_cathedral', 'The Cathedral', 'sector_ceres_belt', { siteId: 'world_site_wreck_cathedral' }, 0.18, 'sfx_discovery_plate_note', 500),
   moment('runaway_kiln', 'The Runaway Kiln', 'sector_vesta_forge', { storyPropKind: 'runaway_kiln' }, 0.12, 'moment.stinger'),
   moment('eighth_bell', 'The Eighth Bell', 'sector_vesta_forge', { storyPropKind: 'eighth_bell' }, 0.1, 'sfx_eighth_bell_toll'),
   moment('bolus_throat', 'The Bolus Throat', 'sector_the_bolus', { position: Object.freeze(sectorLocalToGlobalForSector({ x: 0, z: BOLUS_FORCES.irisAt }, 'sector_the_bolus')) }, 0.16, 'sfx_discovery_plate_note', 260),

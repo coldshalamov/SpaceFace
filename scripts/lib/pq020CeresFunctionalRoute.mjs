@@ -59,8 +59,8 @@ export const PQ020_ROUTE_TARGETS = Object.freeze({
     zoneName: 'Throughline Weigh',
   }),
   cathedral: Object.freeze({
-    query: 'Wreck Cathedral',
-    name: 'Wreck Cathedral',
+    query: 'Cathedral',
+    name: 'The Cathedral',
     action: 'Track Target',
   }),
 });
@@ -198,7 +198,7 @@ export async function runPq020CeresFunctionalRoute({
       screenshot,
       screenshotName: '09-cathedral-map.png',
     });
-    assert.match(cathedralMap.inspectorText, /Wreck Cathedral/i,
+    assert.match(cathedralMap.inspectorText, /The Cathedral/i,
       'Cathedral inspector must carry its identity in text');
     setPhase('cathedral-admission');
     const cathedralAdmission = await waitForCathedralAdmission(page);

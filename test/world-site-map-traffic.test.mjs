@@ -233,8 +233,8 @@ test('Cathedral course arrival is all-hull safe while pocket-center transit stay
   assert.deepEqual(resolveCourseTarget(marker), {
     type: 'poi',
     pos: { ...CERES_WRECK_CATHEDRAL_COURSE_POS },
-    label: 'Wreck Cathedral',
-    reason: 'Wreck Cathedral',
+    label: 'The Cathedral',
+    reason: 'The Cathedral',
     waypointKind: 'local',
     arrivalRadius: CERES_WRECK_CATHEDRAL_COURSE_ARRIVAL_RADIUS,
     autopilot: true,

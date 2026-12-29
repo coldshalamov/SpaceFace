@@ -421,7 +421,7 @@ const CORE_SECTORS = [
         factionId: 'faction_dmc',
       },
       {
-        id: 'world_site_wreck_cathedral', type: 'wreck', name: 'Wreck Cathedral',
+        id: 'world_site_wreck_cathedral', type: 'wreck', name: 'The Cathedral',
         anchor: CERES_WRECK_CATHEDRAL_LOCAL_POS,
         runtimeOwner: 'asteroidSites',
       },
@@ -1003,7 +1003,7 @@ const CORE_SECTORS = [
         id: 'poi_cruiser', type: 'derelict', name: 'Derelict Cruiser',
         flavorTargetRef: 'landmark_c1_wreck_cathedral_concord_vigilant',
         discoveryPlate: {
-          title: 'The Wreck Cathedral',
+          title: 'The Cathedral',
           body: 'The Concord Vigilant held this lane nine hours while civilians jumped behind her. Concord claims the bow and the Frontier claims the stern, so neither tows her — scavengers nest in the engine bells instead.',
         },
       },

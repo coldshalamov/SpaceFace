@@ -22,7 +22,7 @@ const PLACE_LINES = {
     { place: 'Second Measure Shipbreak', line: "Second Measure Shipbreak's paying by the plate. Bring a cutter." },
     { place: 'Refinery Flare Rack', line: 'Follow the Refinery Flare Rack in. The scale pays honest.' },
     { place: 'Belt Outpost', line: 'Belt Outpost buys ore. Ceres Refinery buys better. Fly the extra.' },
-    { place: 'Wreck Cathedral', line: "Wreck Cathedral's lit again. Insurers want nobody near it." },
+    { place: 'The Cathedral', line: "The Cathedral's lit again. Insurers want nobody near it." },
   ],
 };
 

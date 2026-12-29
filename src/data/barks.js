@@ -2322,7 +2322,7 @@ export const SECTOR_GREETING_BARKS = Object.freeze({
     "Second Measure Shipbreak's paying by the plate. Bring a cutter.",
     'Follow the Refinery Flare Rack in. The scale pays honest.',
     'Belt Outpost buys ore. Ceres Refinery buys better. Fly the extra.',
-    "Wreck Cathedral's lit again. Insurers want nobody near it.",
+    "The Cathedral's lit again. Insurers want nobody near it.",
   ]),
   sector_tethys_junction: Object.freeze([
     'Every lane crosses here once. Wave like you mean to come back.',

@@ -23,7 +23,7 @@ export const LIVED_SECTOR_OVERLAYS = deepFreeze({
       'Our Long Berth tug turns one degree between refit shifts.',
       'We weigh iron at Throughline before the Cinder Sluice surges.',
       'Our collective watch keeps the refinery face outside patrol range.',
-      'We leave the Wreck Cathedral name plates on their old hulls.',
+      'We leave the Cathedral name plates on their old hulls.',
       'Reach skiffs wait where our loaded haulers cross the belt-shadow.',
     ],
   },
