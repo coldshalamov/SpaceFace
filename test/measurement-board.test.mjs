@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {matrix,suites,score,tune,shortlist} from '../scripts/ci/board/model.mjs';
-import {collect,driver,markdown} from '../scripts/ci/board/run.mjs';
+import {collect,driver,markdown,pairedDriver} from '../scripts/ci/board/run.mjs';
 import {request} from '../scripts/ci/measure.mjs';
 
 const req={base:'a'.repeat(40), candidates:['b'.repeat(40)],cases:['adventure'],mode:'confirm'};
@@ -53,6 +53,15 @@ test('production bench instrumentation requires explicit input and full populati
   assert.match(normalized,/pressed: type === 'keydown'/);
   assert.match(normalized,/out.audit/);
   assert.throws(()=>driver(''));
+});
+test('both ordinary runs use the base driver even across a new benchmark version',()=>{
+  const base=readFileSync(new URL('../scripts/bench-sim-fight.mjs',import.meta.url),'utf8');
+  const newer=base+'\n// different benchmark version';
+  assert.deepEqual(pairedDriver(base,newer),{code:driver(base),same:false});
+  assert.equal(pairedDriver(base,base,{light:500,tail:true}).same,true);
+  assert.throws(()=>pairedDriver(base,newer,{light:100}),/matching/);
+  assert.throws(()=>pairedDriver(base,newer,{tail:true}),/matching/);
+  assert.throws(()=>pairedDriver(base,''));
 });
 test('screening, reversed order, ambiguous runs and self-controls cannot manufacture a win',()=>{
   const s=samples();
