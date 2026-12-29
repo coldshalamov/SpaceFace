@@ -1,4 +1,6 @@
 import { entityIndexReady } from '../core/entityIndexRead.js';
+import { TRITON_WAKE } from '../data/tritonWake.js';
+import { offerWakeFoil, releaseWakeFoil, retireWake, updateTritonWake } from './tritonWake.js';
 import { queryLane, queryTypes } from '../core/entityQuery.js';
 import { syncEntitySectorMembership } from '../core/entityIndex.js';
 import { consumePlayerOrchardFeedReceipt, readPlayerOrchardFeed } from './planetRuntime.js';
@@ -290,6 +292,7 @@ export const environmentalMachinery = {
     this._anvilsEnsured = new Set();
     this._mouthIds = new Map();
     this._fissureVisit = null;
+    this._wakeRig = null;
     this._reefPhaseOut = {};
     this._reefFieldPatch = { strength: 0 };
     this._reefFieldRegistered = false;
@@ -349,6 +352,8 @@ export const environmentalMachinery = {
     if (this.bus && typeof this.bus.on === 'function') {
       const clear = (why) => this._clear(why);
       this._unsubs = [
+        this.bus.on('scan:pulse', e => { if (this._wakeRig) offerWakeFoil(this, e); }),
+        this.bus.on('tether:cut', e => { if (this._wakeRig) releaseWakeFoil(this, e); }),
         this.bus.on('sectorWonder:secured', (receipt) => {
           const manifest = SECTOR_WONDER_BY_ID[receipt?.siteId];
           const record = manifest && this.state.sites?.worldById?.[manifest.id];
@@ -513,6 +518,8 @@ export const environmentalMachinery = {
     updateStageKillers(state, this.bus, _dt, this._weatherHelpers);
     this._industryDt = Number.isFinite(_dt) ? _dt : 0;
     const sectorId = state?.mode === 'flight' ? state.world?.currentSectorId : null;
+    if (sectorId === TRITON_WAKE.sectorId) updateTritonWake(this, state, _dt);
+    else if (this._wakeRig && state?.world?.currentSectorId !== TRITON_WAKE.sectorId) retireWake(this);
     const inOrchard = sectorId === ANVIL_ORCHARD.sectorId;
     const inCeres = sectorId === CINDER_SLUICE_SECTOR_ID;
     const inPallas = sectorId === PALLAS_REEF_SECTOR_ID;
@@ -3279,6 +3286,8 @@ export const environmentalMachinery = {
   },
 
   _clear(why) {
+    if (why === 'save_loaded') this._wakeRig = null;
+    else if (this._wakeRig && why !== 'inactive_route') retireWake(this);
     this._announcedSectorLaw = null;
     if(['new_game','destroy','save_restoring','save_loaded','sector_exit'].includes(why))this._orchardEpoch=(this._orchardEpoch||0)+1;
     this._clearOrchard();
