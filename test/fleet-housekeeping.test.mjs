@@ -13,7 +13,8 @@ test('retiring a checkout keeps the shared dependencies and refuses unsaved work
   const repo = join(dir, 'main'), tree = join(dir, 'linked tree'), deps = join(repo, 'node_modules');
   const git = (...args) => execFileSync('git', ['-C', repo, ...args], { windowsHide: true });
   await mkdir(deps, { recursive: true });
-  await writeFile(join(repo, '.gitignore'), 'node_modules/\n');
+  // A trailing slash matches a Windows directory junction but misses a POSIX symlink.
+  await writeFile(join(repo, '.gitignore'), 'node_modules\n');
   await writeFile(join(deps, 'marker'), 'shared');
   git('init', '-q');
   git('add', '.gitignore');

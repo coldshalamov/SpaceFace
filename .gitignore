@@ -1,5 +1,5 @@
 .devshots/
-node_modules/
+node_modules
 /engine/crowd-core/target/
 build/*
 !build/min-spec.json
