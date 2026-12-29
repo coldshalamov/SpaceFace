@@ -55,15 +55,20 @@ export function createVesper() {
       on('voice:surface', p => this._welcomeSurfaced(p));
       this._bindSector(on);
     },
-    _reset() {
+    _reset(loading = this._restoring) {
       this._awayVersion = -1;
       this._cancelWelcome();
       this._forgetParts(); this._nextSync = 0;
       this._scanSeq = 0; this._scanSource = null; this._held = null; this._following = false;
       this._notes = []; this._phrase = []; this._progress = 0; this._lastPlayerNote = -100;
-      this._lastVoice = -100; this._lastRing = [-100, -100, -100]; this._physicalRings = [-100, -100, -100]; this._ballistic = [0, 0, 0];
+      this._lastVoice = -100; this._lastRing = [-100, -100, -100]; this._physicalRings = [-100, -100, -100];
       this._discovered = false; this._idle = 0; this._bloomAt = -100;
-      this._rest = { x: this.state?.vesper?.hub?.x ?? C.anchor.x, z: this.state?.vesper?.hub?.z ?? C.anchor.z };
+      const m = this.state.vesper;
+      this._rest = m.motion?.rest ?? { x: m.hub.x, z: m.hub.z };
+      this._ballistic = m.motion?.ballisticUntil ?? [0, 0, 0];
+      // Sector callbacks also reset the cast during restore. Consume this
+      // once on save:loaded so later sector visits cannot replay it.
+      if (!loading && m.motion) delete m.motion;
     },
     _depart() {
       const m = this.state?.vesper; if (!m || this._restoring) return;
@@ -136,8 +141,13 @@ export function createVesper() {
       this._hubId = found[0]?.id ?? null; this._bellIds = found.slice(1).map(e => e?.id ?? null);
     },
     newGame() { this._restoring = false; this._clear(); this.state.vesper = freshVesperMemory(); this._reset(); },
-    serialize() { this._capture(); return normalizeVesperMemory(this.state.vesper, this.state.simTime || 0); },
-    deserialize(raw) { this._clear(); this.state.vesper = normalizeVesperMemory(raw, this.state.simTime || 0); this._reset(); },
+    serialize() {
+      this._capture();
+      // Follow is a transient interaction. Never turn a moving follow target into a new perch.
+      const motion = { rest: this._following ? null : this._rest, ballisticUntil: this._ballistic };
+      return normalizeVesperMemory({ ...this.state.vesper, motion }, this.state.simTime || 0);
+    },
+    deserialize(raw) { this._clear(); this.state.vesper = normalizeVesperMemory(raw, this.state.simTime || 0); this._reset(true); },
     _say(key, force = false) {
       const now = this.state.simTime || 0; if (!force && now - this._lastVoice < 7) return;
       const text = VESPER_LINES[key]; if (!text) return; this._lastVoice = now;

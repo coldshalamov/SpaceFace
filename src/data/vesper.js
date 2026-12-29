@@ -68,6 +68,19 @@ export function normalizeVesperMemory(raw, now = 0) {
   }
   out.hub = body(raw.hub, -1);
   out.bells = [0, 1, 2].map(i => body(Array.isArray(raw.bells) ? raw.bells[i] : null, i));
+  // Additive v1 migration. Without steering memory, settle at the saved hub
+  // and allow all bells to return immediately, as older saves did.
+  if (raw.motion && !out.hub.dead) {
+    const { rest, ballisticUntil } = raw.motion;
+    const valid = v => Number.isFinite(v) && Math.abs(v) <= 1e7;
+    const target = valid(rest?.x) && valid(rest?.z) ? rest : out.hub;
+    const until = out.bells.map((b, i) => {
+      const t = Array.isArray(ballisticUntil) && ballisticUntil[i];
+      return !b.dead && Number.isFinite(t) && t > now && t <= now + VESPER.ballisticSeconds ? t : 0;
+    });
+    if (target.x !== out.hub.x || target.z !== out.hub.z || until.some(Boolean))
+      out.motion = { rest: { x: target.x, z: target.z }, ballisticUntil: until };
+  }
   return out;
 }
 // The existing audio mixer handles gesture unlock, user mute, category volume and spatial falloff.

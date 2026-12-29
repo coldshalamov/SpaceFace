@@ -177,6 +177,40 @@ function reload(f) { const saved=JSON.parse(JSON.stringify(f.system.serialize())
  f.bus.emit('save:restoring',{});f.system.deserialize(saved);f.bus.emit('sector:exit',{});f.bus.emit('sector:enter',{});f.bus.emit('save:loaded',{});f.step();return saved; }
 function depart(f) { f.player.pos.x=C.anchor.x+500;f.step();f.wait(8); }
 function returnToVesper(f) { f.player.pos.x=f.hub().pos.x+90;f.player.pos.z=f.hub().pos.z;f.step(); }
+test('Continue preserves the hub destination and the remaining free flight of an impacted bell',()=>{
+ const commands=f=>[impulse(f.hub()),impulse(f.bell(1))];
+ function run(restore) {
+  const f=fixture(),b=f.bell(1);
+  f.hub().pos.z+=.75;b.pos.z+=35;
+  f.bus.emit('physics:impact',{aId:b.id,bId:f.hub().id,impulse:60,preSolveClosingSpeed:3});
+  f.wait(C.ballisticSeconds-.1);commands(f);
+  if(restore)reload(f);else f.step();
+  const first=commands(f);
+  if(restore)reload(f);else f.step();
+  const second=commands(f);
+  f.wait(.1);return [first,second,commands(f)];
+ }
+ const straight=run(false);
+ assert.ok(straight[0][0].z<0);assert.deepEqual(straight[0][1],{x:0,z:0});assert.ok(straight[2][1].z<0);
+ assert.deepEqual(run(true),straight);
+});
+test('legacy and malformed motion cannot invent a perch or extend a bell deadline',()=>{
+ const saved=freshVesperMemory();saved.hub.x+=8;
+ assert.deepEqual(normalizeVesperMemory(saved,10),saved);
+ const f=fixture(saved);assert.deepEqual(impulse(f.hub()),{x:0,z:0});
+ saved.motion={rest:{x:20,z:Infinity},ballisticUntil:[10,15,12,13]};
+ assert.deepEqual(normalizeVesperMemory(saved,10).motion,
+  {rest:{x:saved.hub.x,z:saved.hub.z},ballisticUntil:[0,0,12]});
+ saved.bells[2].dead=true;assert.equal(normalizeVesperMemory(saved,10).motion,undefined);
+});
+test('a restored perch and release expire on a real sector exit and never survive New Game',()=>{
+ const f=fixture();f.hub().pos.x+=5;f.pluck(1);
+ const saved=reload(f);assert.deepEqual(f.system.serialize().motion,saved.motion);
+ f.bus.emit('sector:exit',{});f.bus.emit('sector:enter',{});f.step();
+ assert.deepEqual(impulse(f.hub()),{x:0,z:0});assert.ok(impulse(f.bell(1)).x<0);
+ f.system.deserialize(saved);f.bus.emit('save:loaded',{});f.bus.emit('game:newGame',{});f.step();
+ assert.equal(f.system.serialize().motion,undefined);assert.deepEqual(impulse(f.hub()),{x:0,z:0});
+});
 test('Continue beside Vesper neither invents visits nor claims an unplayed part',()=>{
  const f=fixture();f.scan();reload(f);reload(f);
  assert.equal(f.state.vesper.visits,1);assert.equal(f.state.vesper.performances,0);assert.equal(welcomes(f),0);
