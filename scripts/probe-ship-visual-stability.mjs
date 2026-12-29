@@ -123,7 +123,7 @@ export function bindShipMeshIdentityObserver(sample) {
 // Keep the last inspected picture on the host without pausing the render loop.
 export async function watchVisualStability(page, options, pageIssues) {
   const progressPrefix = '[ship-stability:frame] ';
-  let last = { phase: 'starting observer', submitted: 0 };
+  let last = { phase: 'starting observer', sampled: 0 };
   let watchdog, refresh;
   const stalled = new Promise((_, reject) => {
     const stop = () => reject(new Error('Ship stability stopped receiving fresh frames'));
@@ -137,7 +137,13 @@ export async function watchVisualStability(page, options, pageIssues) {
     if (message.type() !== 'debug' || !message.text().startsWith(progressPrefix)) return;
     let update;
     try { update = JSON.parse(message.text().slice(progressPrefix.length)); } catch { return; }
-    if (!Number.isSafeInteger(update?.submitted) || update.submitted <= last.submitted) return;
+    // Setup reports locate a stall before the first sample. Only a newer
+    // inspected picture can restart the inactivity timer.
+    if (update?.sampled === 0 && last.sampled === 0) {
+      last = update;
+      return;
+    }
+    if (!Number.isSafeInteger(update?.submitted) || update.submitted <= (last.submitted ?? 0)) return;
     last = update;
     refresh();
   }
@@ -189,6 +195,12 @@ export async function sampleVisualStability(page, options) {
     // unit pays a presented-frame wait plus a synchronous gl.finish() drain: diagnostic context for
     // how long `compiling-pipelines` legitimately spans on this host, not a verdict input.
     const bootRender = (window.SF && window.SF.state && window.SF.state.render) || null;
+    const stage = phase => {
+      if (progressPrefix) console.debug(progressPrefix + JSON.stringify({
+        phase, sampled: 0, tick: window.SF?.state?.tick, worldSubmittedFrames: bootRender?.worldSubmittedFrames,
+      }));
+    };
+    stage('checking graphics context');
     const bootRenderer = bootRender && bootRender.renderer || null;
     let serialCompileRoute = !!(bootRender && bootRender.gpu
       && (bootRender.gpu.software === true || bootRender.gpu.tier === 'software'));
@@ -214,10 +226,12 @@ export async function sampleVisualStability(page, options) {
 
     // Load the same modules as the running game. A second copy of the draw registry
     // would report every occupant as unsubmitted.
+    stage('loading observer modules');
     const [THREE, { isOnLiveCameraView, entityVisualCullRadius, isEntityAuthoredUpgradeRelevant,
       isEntityRenderRelevant, resolveWorldPresentationEntity }, { bodyDrawn, isAuthoredPendingStatus }, { readFrameOrigin }] =
       await Promise.all([import('three'), import('../src/render/renderer.js'),
         import('../src/render/entityMeshVisibility.js'), import('../src/render/frameCoordinates.js')]);
+    stage('waiting for first inspection');
     const frustum = new THREE.Frustum();
     const viewProjection = new THREE.Matrix4();
     const geometryRadii = new WeakMap();

@@ -1336,7 +1336,7 @@ function collectCriticalStationSnapshot(cdp) {
 
 // Passive, bounded evidence retained with each already-requested gate reply. Never load assets,
 // update matrices, drain queues or infer that a nonpresented body is necessarily unadmitted.
-export function createAuthoredGateEvidence(scene) {
+export function createAuthoredGateEvidence(scene, render, owner) {
   const rows = [], states = Object.create(null);
   let shipCount = 0, otherStates = 0, textTruncated = false;
   const text = value => {
@@ -1364,6 +1364,9 @@ export function createAuthoredGateEvidence(scene) {
         rootVisible: root ? root.visible !== false : null,
         entityPose: pose(entity.pos), rootPose: pose(root?.position),
         presentationTier: text(entity.activity?.presentationTier),
+        buildQueued: owner?._meshBuildQueuedIds?.has(entity.id) ?? null,
+        buildError: text(entity._meshBuildLastError),
+        retryAtSim: number(entity._meshBuildRetryAtSim),
         preparePhase: text(root?.userData?.authoredPreparePhase),
       });
     },
@@ -1377,6 +1380,10 @@ export function createAuthoredGateEvidence(scene) {
         durationMs: number(job?.durationMs),
       }));
       return { assetStates: states, otherStateCount: otherStates, ships: rows,
+        worldSubmittedFrames: number(render?.worldSubmittedFrames),
+        meshBuilds: number(owner?._meshBuildQueuedIds?.size),
+        openingStage: text(owner?._openingCastStage),
+        reconciling: owner ? !!owner._reconcileIter : null,
         shipRowsTruncated: shipCount > rows.length, textTruncated,
         queue: cached ? { source: 'cached-started-job-diagnostics',
           pendingAndHoldStateAvailable: false,
@@ -1436,7 +1443,8 @@ function authoredGateExpression() {
   return `(() => {
     const presentation = (${createAuthoredPresentationReader.toString()})(THREE, state?.render?.camera, state?.render?.scene);
     const hasPresentedSurface = root => presentation.hasPresentedSurface(root);
-    const evidence = (${createAuthoredGateEvidence.toString()})(state?.render?.scene);
+    const evidence = (${createAuthoredGateEvidence.toString()})(
+      state?.render?.scene, state?.render, window.SF?.registry?.get?.('render'));
     let authoredShipCount = 0;
     let presentedShipCount = 0;
     let playerState = 'missing';

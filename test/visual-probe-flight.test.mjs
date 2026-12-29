@@ -92,10 +92,12 @@ test('stability counts only distinct submissions and rejects a missing final shi
   });
   t.after(() => { delete globalThis.window; delete globalThis.requestAnimationFrame; });
   const page = new EventEmitter();
-  const submissions = [];
+  const submissions = [], phases = [];
   page.evaluate = (fn, args) => {
     t.mock.method(console, 'debug', text => {
-      submissions.push(JSON.parse(text.slice(args.progressPrefix.length)).submitted);
+      const row = JSON.parse(text.slice(args.progressPrefix.length));
+      if (row.sampled === 0) phases.push(row.phase);
+      else submissions.push(row.submitted);
       page.emit('console', { type: () => 'debug', text: () => text });
     });
     return fn(args);
@@ -104,10 +106,30 @@ test('stability counts only distinct submissions and rejects a missing final shi
     frames: 3, warmupFrames: 1, minInspectedFrames: 2, sampleMs: 1000, resolveMs: 90_000,
   });
   assert.deepEqual(submissions, [1, 2, 3]);
+  assert.deepEqual(phases, ['checking graphics context', 'loading observer modules', 'waiting for first inspection']);
   assert.equal(page.listenerCount('console'), 0);
   assert.equal(callbacks, 4);
   assert.equal(result.inspectedFrameCount, 2);
   assert.equal(result.failures[0].reason, 'player-ship-missing-from-final-visual-snapshot');
+});
+
+test('starting observer imports records the last world frame without extending the stall limit', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const page = new EventEmitter();
+  page.evaluate = (_, { progressPrefix }) => new Promise(() => {
+    setTimeout(() => page.emit('console', {
+      type: () => 'debug', text: () => progressPrefix + JSON.stringify({
+        phase: 'loading observer modules', sampled: 0, worldSubmittedFrames: 2,
+      }),
+    }), 34_000);
+  });
+  const failed = assert.rejects(watchVisualStability(page, { sampleMs: 360_000 }, {
+    errorIssues: () => [],
+  }), /loading observer modules.*"worldSubmittedFrames":2/);
+  await Promise.resolve();
+  t.mock.timers.tick(35_000);
+  await failed;
+  assert.equal(page.listenerCount('console'), 0);
 });
 
 test('the host reports a stalled page with the last fresh frame, failure and browser error', async t => {

@@ -610,8 +610,12 @@ async function rejectedTwoShipGate({ pending = false } = {}) {
     activeJobs: 1, activeAdmissionSlots: 1,
     jobs: [{ entityId: 3, key: 'ship:3', status: 'running', startedAtMs: 10, endedAtMs: null }],
   };
-  const window = { SF: { state: { mode: 'flight', tick: 410, playerId: 1, entityList: ships,
-    render: { scene: f.scene, camera: f.camera, renderer: {}, warmPostProcess() {} } } } };
+  const owner = { _meshBuildQueuedIds: new Set([3]), _openingCastStage: 'admission' };
+  ships[3]._meshBuildLastError = 'decode failed';
+  ships[3]._meshBuildRetryAtSim = 8;
+  const window = { SF: { registry: { get: id => id === 'render' ? owner : null },
+    state: { mode: 'flight', tick: 410, playerId: 1, entityList: ships,
+      render: { scene: f.scene, camera: f.camera, renderer: {}, worldSubmittedFrames: 18, warmPostProcess() {} } } } };
   let now = 0, calls = 0;
   const terminal = new Error('fixture final CDP reply missing');
   const cdp = { setStage() {}, async send(_method, { expression }) {
@@ -651,6 +655,13 @@ test('same two-presented signature retains distinct real pending states and cach
   const snapshot = await rejectedTwoShipGate({ pending: true });
   assert.deepEqual(snapshot.evidence.assetStates, { authored: 2, loading: 23 });
   assert.equal(snapshot.evidence.ships[2].preparePhase, 'compiling-pipelines');
+  assert.equal(snapshot.evidence.worldSubmittedFrames, 18);
+  assert.equal(snapshot.evidence.meshBuilds, 1);
+  assert.equal(snapshot.evidence.openingStage, 'admission');
+  assert.equal(snapshot.evidence.ships[2].buildQueued, true);
+  assert.equal(snapshot.evidence.ships[3].buildQueued, false);
+  assert.equal(snapshot.evidence.ships[3].buildError, 'decode failed');
+  assert.equal(snapshot.evidence.ships[3].retryAtSim, 8);
   assert.equal(snapshot.evidence.queue.activeAdmissionSlots, 1);
   assert.equal(snapshot.evidence.queue.recentJobs[0].entityId, '3');
   assert.equal(snapshot.evidence.queue.pendingAndHoldStateAvailable, false);
