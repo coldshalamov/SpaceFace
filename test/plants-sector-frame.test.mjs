@@ -426,6 +426,44 @@ test('a live state without legacy state.stations still reaches its stations', ()
     'the shutter stands at its station in the sector, not at the sector origin');
 });
 
+test('the swing line keeps its visit delay across Continue and restages just one course', () => {
+  const sectorId = 'sector_helios_prime';
+  function flight(restoreAt, lastEnterSimT = 0) {
+    const { state, helpers } = makeWorld(sectorId, false);
+    const bus = createBus();
+    const runtime = Object.create(bindPlants({ 0: someonesCoursePlant }));
+    runtime.init({ state, bus, helpers, registry: { get: () => null } });
+    const planted = [];
+    bus.on('plants:swingLinePlanted', () => planted.push(state.tick));
+    const course = () => state.entityList.filter(e => e.data.swingLine || e.data.swingBuilder);
+    state.simTime = 0;
+    try {
+      bus.emit('sector:enter', { sectorId });
+      for (let tick = 1; tick <= 1100; tick++) {
+        state.tick = tick;
+        state.simTime += 1 / 60;
+        runtime.update(1 / 60, state);
+        if (tick === restoreAt) {
+          bus.emit('save:restoring', {});
+          bus.emit('sector:enter', { sectorId });
+          state.sectorSim = { sectors: { [sectorId]: { lastEnterSimT } } };
+          bus.emit('save:loaded', {});
+        }
+      }
+      assert.equal(course().length, 6);
+      return { planted, positions: course().map(e => [e.pos.x, e.pos.z]) };
+    } finally {
+      runtime.destroy();
+    }
+  }
+  const straight = flight(null);
+  assert.deepEqual(straight.planted, [607]);
+  assert.deepEqual(flight(450), straight, '450 ticks of dwell are still credited on the original plant phase');
+  assert.deepEqual(flight(750).planted, [607, 757], 'a mature course restages on the first eligible turn');
+  assert.deepEqual(flight(450, null).planted, [1057], 'legacy saves without a visit clock wait the full delay');
+  assert.deepEqual(flight(450, 90).planted, [1057], 'future stamps cannot extend the countdown');
+});
+
 test('the swing line starts clear of its station and only one line stands', () => {
   const world = makeWorld('sector_helios_prime', false);
   const bus = createBus();

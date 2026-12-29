@@ -86,6 +86,9 @@ export function mergePointFor(station, shiftIndex, seed, t = STANDOFF_TUNING) {
 export function createPl105Standoff() {
   return {
     name: 'plantsPl105',
+    // The station index can contain the border gate even from Helios.
+    // Only spend this shift's queue when its own sector is active.
+    sectors: Object.freeze(['sector_tethys_junction']),
     init(ctx) {
       encounter.beginEncounter(this, ctx);
       this._accum = 0;

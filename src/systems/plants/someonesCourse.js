@@ -24,6 +24,7 @@ export const PLANTS_SWING_LINE_CUT_EVENT = 'plants:swingLineCut';
 
 export const SWING_LINE_TUNING = Object.freeze({
   anchorCount: 5,             // anchors dotting the swing line
+  plantDelayS: 10,            // dwell before the builder sets out the course
   anchorSpacingWu: 160,       // distance between planted anchors
   stationClearWu: 110,        // the first anchor stands this far outside a station's docking ring
   passageRadiusWu: 70,        // the clean-run corridor through each anchor
@@ -122,6 +123,15 @@ export const someonesCoursePlant = {
         this.bus.on('entity:destroyed', (p) => this._onSwingAnchorDestroyed(p)),
         this.bus.on('sector:enter', () => this._swingReset()),
         this.bus.on('sector:exit', () => this._swingReset()),
+        this.bus.on('save:loaded', () => {
+          // Continue rebuilds the sector before restoring its original entry clock.
+          // Credit that visit, but let the normal flight turn stage the six props.
+          const id = this.state.world?.currentSectorId;
+          const entered = this.state.sectorSim?.sectors?.[id]?.lastEnterSimT;
+          if (!this._swingPlanted && Number.isFinite(entered) && entered >= 0 && entered <= this.state.simTime) {
+            this._swingPlantAt = entered + SWING_LINE_TUNING.plantDelayS;
+          }
+        }),
       ];
     }
   },
@@ -274,7 +284,7 @@ export const someonesCoursePlant = {
     const now = finite(this.state.simTime, 0);
 
     if (!this._swingPlanted) {
-      if (!this._swingPlantAt) this._swingPlantAt = now + 10;
+      if (!this._swingPlantAt) this._swingPlantAt = now + SWING_LINE_TUNING.plantDelayS;
       if (now >= this._swingPlantAt) this._swingPlantLine(now);
       return;
     }

@@ -8,6 +8,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { bindPlants } from '../src/runtime/plantRuntime.js';
 import { pl105Standoff, PL_105_PARTED_EVENT, PL_105_RANK_CLOSED_EVENT, STANDOFF_TUNING, mergePointFor } from '../src/systems/plants/pl105Standoff.js';
 import { pl106PartsSled, PL_106_FED_EVENT, PL_106_SHADOWED_EVENT, PL_106_MARKET_NIGHT_EVENT, PARTS_SLED_TUNING, nextNightStartAt } from '../src/systems/plants/pl106PartsSled.js';
 import { consumePhysicsCommand, resolvePhysicsBodySpec } from '../src/core/physicsAuthority.js';
@@ -167,6 +168,23 @@ function ownedOf(helpers, stamp) {
 }
 
 // ---------- PL-105 The standoff ----------
+
+test('PL-105: a loaded border station in another sector does not spend the Tethys shift', () => {
+  const station = stationFixture('station_customs', { x: 11500, z: 6985 }, 'S');
+  const h = harness({ sectorId: 'sector_helios_prime', pos: { x: 1482, z: -467 }, stations: [station] });
+  h.state.simTime = 7.5;
+  h.state.tick = 450;
+  const runtime = Object.create(bindPlants({ pl105Standoff }));
+  try {
+    runtime.init({ state: h.state, bus: h.bus, helpers: h.helpers, registry: { get: () => null } });
+    advance(h.state, runtime, 2, 1 / 60);
+    assert.equal(h.helpers.spawned.length, 0, 'no distant pair to spawn and immediately shelve');
+    h.state.world.currentSectorId = 'sector_tethys_junction';
+    Object.assign(h.state.entities.get(h.state.playerId).pos, { x: 11400, z: 6985 });
+    advance(h.state, runtime, 3, 1 / 60);
+    assert.equal(ownedOf(h.helpers, 'plantsPl105').length, 2);
+  } finally { runtime.destroy(); }
+});
 
 test('PL-105: a queued merge spawns one Customs/Pitborn pair nose to nose at the gate', () => {
   const station = stationFixture('station_customs', { x: 0, z: 0 }, 'S');
