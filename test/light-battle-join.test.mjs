@@ -157,7 +157,8 @@ function rewards(chain = null) {
   const awards = [];
   bus.on('run:awardRequested', (p) => awards.push(p));
   survivalRewards.init({ state, bus, helpers: {}, registry: { get: () => chain && Object.assign(chain, { state }) } });
-  const kill = rows => battle._tellKills.call({ state, bus }, rows, null, 'run');
+  const source = Object.assign(Object.create(battle), { state, bus });
+  const kill = rows => source._tellKills(rows, null, 'run');
   return { bus, state, awards, kill };
 }
 const dead = (credited, cause = 'direct') => ({ kind: 'wasp_swarmer', cause, credited, x: 0, z: 0, level: 1,
@@ -224,7 +225,8 @@ test('Adventure: a witnessed light kill moves standing, and a hostile row pays t
   bus.on('light:killed', (p) => lootShards._onLightKilled.call(loot, p));
   const row = { credited: true, key: 'light:0:0', factionId: 'faction_reach', shipClass: 'gunship', bountyCr: 240,
     cause: 'direct', threat: threatReward('fodder'), x: 1, z: 2 };
-  battle._tellKills.call({ state, bus }, [row, { ...row, key: 'light:1:0', credited: false }],
+  const source = Object.assign(Object.create(battle), { state, bus });
+  source._tellKills([row, { ...row, key: 'light:1:0', credited: false }],
     state.world.currentSectorId, 'campaign');
   factions.applyRep = applyRep;
   factions.destroy?.();

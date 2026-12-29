@@ -209,8 +209,8 @@ test('kill bookkeeping: pay follows the ship law and drops count past the Brood 
   survivalRewards.init({ state, bus, helpers: {}, registry: { get: () => null } });
   const row = (cause, credited) => ({ kind: 'wasp_swarmer', cause, credited, x: 0, z: 0, level: 1,
     threat: { credits: 10, baseScore: 100 } });
-  battle._tellKills.call({ state, bus },
-    [row('direct', true), row('terrain', true), row('direct', false), row('self', false)], null, 'run');
+  const source = Object.assign(Object.create(battle), { state, bus });
+  source._tellKills([row('direct', true), row('terrain', true), row('direct', false), row('self', false)], null, 'run');
   const kill = awards.find((a) => a.reason === 'kill');
   assert.equal(kill.xp, 3 + Math.round(3 * 2.5));
   assert.equal(kill.score, 200);
@@ -305,13 +305,13 @@ test('a credited Adventure kill pays the recovery fee; a run and an unowned deat
   const self = { state: { run: null, meta: { seed: 7 } }, bus: { emit: (name, p) => paid.push([name, p]) } };
   const rows = [true, false].map((credited, slot) => ({ credited, key: `light:${slot}:0`, shipClass: 'fighter',
     cause: 'direct', threat: { credits: 10, baseScore: 100 }, x: 1, z: 2 }));
-  const source = { state: self.state, bus: createBus() };
+  const source = Object.assign(Object.create(battle), { state: self.state, bus: createBus() });
   source.bus.on('light:killed', receipt => lootShards._onLightKilled.call(self, receipt));
-  battle._tellKills.call(source, rows, null, 'campaign');
+  source._tellKills(rows, null, 'campaign');
   assert.equal(paid.length, 1);
   assert.equal(paid[0][0], 'economy:grantCredits');
   assert.ok(paid[0][1].amount > 0);
   self.state.run = { kind: 'survival' };
-  battle._tellKills.call(source, rows, null, 'run');
+  source._tellKills(rows, null, 'run');
   assert.equal(paid.length, 1);
 });
