@@ -10,6 +10,7 @@
 // per cast, <= 1 distortion lens per cast; two draws total for the whole kit.
 import * as THREE from 'three';
 import { weaponImpactGrammarFor } from '../../../data/vfxProfiles.js';
+import { motionReducedFromSettings } from '../../vfxAccessibility.js';
 import { SparkField, sparkSpec, SPARK_SHAPE, SPARK_ADD, SPARK_HELD } from './sparkField.js';
 import { ShockShell, shellSpec, SHELL_MODE } from './shockShell.js';
 import { ForceSheetField, sheetSpec, SHEET_KIND } from './forceSheets.js';
@@ -94,7 +95,7 @@ const POWER_REDUCTION = Object.freeze([
 function reducedFlags(state) {
   const v = state && state.settings && state.settings.video;
   const a = state && state.settings && state.settings.accessibility;
-  const motion = v?.motionReduce || a?.reducedMotion || a?.motionReduce || a?.motionPreference === 'reduce';
+  const motion = motionReducedFromSettings(state?.settings) || a?.reducedMotion || a?.motionReduce;
   const flash = v?.flashReduce || a?.flashReduce || a?.reducedFlash;
   return POWER_REDUCTION[(motion ? 1 : 0) | (flash ? 2 : 0)];
 }
