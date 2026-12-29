@@ -142,11 +142,15 @@ test('determinism smoke: zero ambient-time/DOM tokens in any plants module sourc
   assert.deepEqual(hits, [], `ambient-time/DOM tokens found (file:line):\n${hits.join('\n')}`);
 });
 
-test('plantsRuntime registers every standalone plant module (116)', () => {
+test('plantsRuntime registers every standalone plant module', () => {
+  // Lifecycle owner plus shared utilities. bolusCargo only supplies the
+  // custody predicate for the Shelf and Fixed Rope, both counted below.
+  const shared = new Set(['plantsRuntime.js', 'towWatch.js', 'radioObserverMercy.js',
+    'playerImpulse.js', 'plantOffer.js', 'bolusCargo.js']);
   const files = [
     ...readdirSync(PLANTS_DIR).filter((f) => f.endsWith('.js')).map((f) => f),
     ...readdirSync(join(PLANTS_DIR, 'mercies')).filter((f) => f.endsWith('.js')).map((f) => 'mercies/' + f),
-  ].filter((f) => f !== 'plantsRuntime.js' && f !== 'towWatch.js' && f !== 'radioObserverMercy.js' && f !== 'playerImpulse.js' && f !== 'plantOffer.js');   // playerImpulse.js/plantOffer.js: shared helpers (7d8e4ea1b10/f5a0e5b421), not plants
+  ].filter(f => !shared.has(f));
   const expected = files.length - OPS_MODULES.length; // towWatch/radioObserverMercy already filtered out above
   assert.equal(PLANT_COUNT, expected, `plantsRuntime lists all ${expected} standalone plants`);
   assert.equal(typeof plantsRuntime.init, 'function');

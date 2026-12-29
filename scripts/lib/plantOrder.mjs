@@ -308,4 +308,5 @@ export const plantOrder = [
   ['windowWarmer', 'windowWarmerPlant'],
   ['yourWake', 'yourWakePlant'],
   ['worldEventsPlant', 'worldEventsPlant'],
+  ['passageWork', 'passageWork'],
 ];
