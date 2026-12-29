@@ -44,6 +44,9 @@ export function createChaseTrackpad(send, bridge = globalThis.window?.spacefaceT
     const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2;
     if (!origin || a.id !== origin.a || b.id !== origin.b) {
       release();
+      // The desktop can retry capture on focus without a new subscription.
+      fallback = false;
+      scrollAt = -Infinity;
       origin = { a: a.id, b: b.id, x, y, dx, dy };
       return;
     }

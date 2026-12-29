@@ -215,6 +215,40 @@ test('a missing Precision API reports the fallback once and still permits two-fi
   assert.equal(warned, 1);
 });
 
+test('a recovered Precision pair takes over from scroll and hands aim back without interrupting fire', () => {
+  const { state, host, fly } = rig();
+  state.settings.gameplay.chaseTrackpad = 'precision';
+  let read;
+  const pad = createChaseTrackpad(d => host.ingestLaneDomEvent(d), { subscribe(fn) { read = fn; } });
+  const mouse = (type, x) => host.ingestLaneDomEvent({ type, button: 0, clientX: x, clientY: 34 });
+  const pair = x => [{ id: 1, x, y: 0 }, { id: 2, x: x + 20, y: 0 }];
+  const swipe = { deltaMode: 0, deltaX: 20, deltaY: 0 };
+  pad.tick('precision', 0);
+  read(null);
+  assert.equal(pad.wheel(swipe, 5), true);
+  pad.tick('precision', 10);
+  mouse('mousedown', 30);
+  mouse('mousemove', 37);
+  fly();
+  assert.ok(state.input.turnIntent < 0 && state.input.fire);
+  assert.equal(host._screen.x, 37);
+  read(pair(0));
+  read(pair(14));
+  pad.tick('precision', 150);
+  fly();
+  assert.equal(state.input.turnIntent, 1, 'the scroll timeout cannot centre a recovered physical stick');
+  read([]);
+  mouse('mousemove', 53);
+  fly();
+  assert.equal(state.input.turnIntent, 0);
+  assert.equal(host._screen.x, 53);
+  assert.equal(state.input.fire, true);
+  assert.equal(pad.wheel(swipe, 160), false, 'ordinary scrolling returns after lift');
+  mouse('mouseup', 53);
+  fly();
+  assert.equal(state.input.fire, false);
+});
+
 test('manual chase converts W/S to dive/climb and A/D to bank plus physical steering', () => {
   for (const sign of [-1, 1]) {
     const { state, ship, fly } = rig();
