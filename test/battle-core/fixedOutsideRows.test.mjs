@@ -189,7 +189,14 @@ test('fixed outside rows match the old writer bit for bit over 120 steps of hall
     r.rock.pos.x += 2; r.rock.pos.z -= 1;
     if (step === 30) r.rock.pos.y = 5;
     if (step >= 20 && step < 30) r.wallB.pos.x += 15;
+    if (step === 31) r.wallB.data.levelSolidBox.hx = 7;
+    if (step === 32) r.wallB.data.levelSolidBox.hz = 30;
     if (step === 35) r.wallA.team = 7;
+    if (step === 36) r.wallA.physicsBody.collisionProxyManifest = {
+      ...r.wallA.physicsBody.collisionProxyManifest, referenceRadius: 'dockRadius',
+    };
+    if (step === 37) r.wallA.data.dockRadius = 60;
+    if (step === 38) delete r.wallA.data.dockRadius;
     if (step === 40) r.billet.data.craneHeld = true;
     if (step === 46) r.billet.data.craneHeld = false;
     if (step === 50) stampAssistChain(r.rock, { rootActorId: 1, rootVerb: 'ram',
@@ -246,4 +253,29 @@ test('fixed outside rows match the old writer bit for bit over 120 steps of hall
   assert.ok(Math.abs(seen.hx86 - 14) < 0.01, `the reused object\u2019s new wall has half width 14 (got ${seen.hx86})`);
   assert.notEqual(seen.x86, seen.x84, 'the reused object\u2019s rows follow its new pose');
   assert.equal(seen.rockPlough110, 0, 'the lightened rock stops ploughing once its chain has expired');
+});
+
+test('only changed shape slots are exported again, local to each outside buffer', () => {
+  const { state, pilot, wallB } = makeRoom(), table = makeTable();
+  const system = Object.assign(Object.create(battle), { _outside: [], registry: null });
+  const out = table.world.out;
+  let writes = 0;
+  out.O_HX = new Proxy(out.O_HX, { set(column, i, x) { writes++; column[i] = x; return true; } });
+  const write = () => system._writeOutside(table, state, pilot, pilot);
+  write();
+  const slot = system._outside.indexOf(wallB);
+  assert.equal(writes, system._outside.length);
+  writes = 0;
+  table.origin.x += 100;
+  write();
+  assert.equal(out.O_X[slot], wallB.pos.x - 100);
+  assert.equal(writes, 0);
+  wallB.data.levelSolidBox.hx = 11;
+  write();
+  assert.equal(writes, 1);
+  assert.equal(out.O_HX[slot], 11);
+  table.world.out = makeTable().world.out;
+  write();
+  assert.equal(table.world.out.O_HX[slot], 11);
+  assert.equal(table.world.out.O_COS[0], 1, 'disc defaults are initialized in a fresh buffer');
 });

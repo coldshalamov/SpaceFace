@@ -573,6 +573,8 @@ export const battle = {
     list.length = 0;
     const carriers = this._haulRows ??= [];
     carriers.length = 0;
+    let shapesBySlot = exportedShapes.get(out);
+    if (!shapesBySlot) exportedShapes.set(out, shapesBySlot = []);
     this._unseen = 0;
     // Every row goes through here. `s` is one solid shape of a wall, or null for a disc; a split wall's `first` row alone
     // carries what the entity is counted or spent for.
@@ -594,16 +596,21 @@ export const battle = {
         beam = material === 'sensor' || material === 'massline_sensor' ? 0 : 1;
       }
       out.O_BEAM[i] = beam;
-      out.O_HX[i] = s ? s.hx : 0;
-      out.O_HZ[i] = s ? s.hz : 0;
-      out.O_COS[i] = s ? s.cos : 1;
-      out.O_SIN[i] = s ? s.sin : 0;
+      // Blood only reads these columns. A new wall shape or a change to/from a disc (null)
+      // rewrites all seven. Position, radius, glue and ownership still change independently.
+      if (shapesBySlot[i] !== s) {
+        out.O_HX[i] = s ? s.hx : 0;
+        out.O_HZ[i] = s ? s.hz : 0;
+        out.O_COS[i] = s ? s.cos : 1;
+        out.O_SIN[i] = s ? s.sin : 0;
+        out.O_ROUND[i] = s?.round || 0;
+        out.O_STONE[i] = s?.stone ? stoneDeckOffset(table.world, s.stone) : 0;
+        out.O_SCALE[i] = s?.scale || 0;
+        shapesBySlot[i] = s;
+      }
       out.O_INVM[i] = invMass;
       out.O_KIND[i] = kind;
       out.O_HAUL[i] = 0;
-      out.O_ROUND[i] = s?.round || 0;
-      out.O_STONE[i] = s?.stone ? stoneDeckOffset(table.world, s.stone) : 0;
-      out.O_SCALE[i] = s?.scale || 0;
       out.O_TEAM[i] = e.team || 0;
       out.O_CREDIT[i] = credit;
       out.O_RAM[i] = ram;
@@ -698,6 +705,7 @@ export const battle = {
         out.O_BEAM[i] = 0; // a wreck, even on a stone core
       }
     }
+    shapesBySlot.length = list.length;
     h[L.H_ON] = list.length;
   },
 
@@ -1051,24 +1059,30 @@ function heightOf(e) {
  * body's own turn. No manifest primitives: the declared axis-aligned box. No box data: no shapes.
  */
 const wallShapeCache = new WeakMap();
+const exportedShapes = new WeakMap();
+const noWallShapes = Object.freeze([]);
 
 function wallShapes(e) {
-  const box = e.data?.foundryHallBox || e.data?.levelSolidBox || e.data?.vaultBulkhead
-    || (e.dressingResident && e.data);
-  if (!box) return [];
+  const data = e.data;
+  const box = data?.foundryHallBox || data?.levelSolidBox || data?.vaultBulkhead || (e.dressingResident && data);
+  if (!box) return noWallShapes;
   // Walls stand still for thousands of steps; resolving and borrowing primitives every step is the
-  // waste. The cache key is everything the shapes depend on: pose, radius, and both manifest slots.
+  // waste. Keep dimensions by value since a room can resize an existing box.
   const hit = wallShapeCache.get(e);
-  if (hit && hit.x === e.pos.x && hit.z === e.pos.z && hit.rot === (Number.isFinite(e.rot) ? e.rot : 0)
+  const rot = Number.isFinite(e.rot) ? e.rot : 0;
+  if (hit && hit.x === e.pos.x && hit.z === e.pos.z && hit.rot === rot
     && hit.radius === e.radius && hit.own === e.physicsBody?.collisionProxyManifest
-    && hit.named === e.data?.collisionProxy && hit.box === box) return hit.shapes;
+    && hit.named === data.collisionProxy && hit.box === box && hit.hx === box.hx && hit.hz === box.hz
+    && hit.dockRadius === data.dockRadius && hit.bearing === data.corridorBearingDeg
+    && hit.dressing === e.dressingResident && hit.place === data.placeId && hit.scale === data.passageStoneScale) return hit.shapes;
   const manifest = resolveCollisionProxyManifest(e) || e.physicsBody?.collisionProxyManifest || null;
   const remember = (shapes) => {
-    wallShapeCache.set(e, { x: e.pos.x, z: e.pos.z, rot: Number.isFinite(e.rot) ? e.rot : 0, radius: e.radius,
-      own: e.physicsBody?.collisionProxyManifest, named: e.data?.collisionProxy, box, shapes });
+    wallShapeCache.set(e, { x: e.pos.x, z: e.pos.z, rot, radius: e.radius,
+      own: e.physicsBody?.collisionProxyManifest, named: data.collisionProxy, box, hx: box.hx, hz: box.hz,
+      dockRadius: data.dockRadius, bearing: data.corridorBearingDeg, dressing: e.dressingResident,
+      place: data.placeId, scale: data.passageStoneScale, shapes });
     return shapes;
   };
-  const rot = Number.isFinite(e.rot) ? e.rot : 0;
   if (e.dressingResident && e.data.passageStoneScale) {
     // Positive extents opt into swept wall handling. The actual contact
     // surface comes from the mesh planes, never a bounding box.
