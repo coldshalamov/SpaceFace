@@ -58,13 +58,21 @@ test('Foundry motion shows native welds and painted moving hulls and rejects a m
   for (let i = 0; i < preCaptureSteps + holdFrames; i++) {
     pilot(i);
     step(1);
-    if (i === 0) {
-      journal.requestRebuild('initial');
-      review.publish(journal);
-      assert.equal(getActivePoseFeed(), null);
-      assert.ok(journal.rebuildFrom(state.entityList, state.tick));
-    }
+    if (i === 0) journal.requestRebuild('world-stills');
     review.publish(journal);
+    if (i === 0) {
+      assert.equal(journal.needsRebuild(), false);
+      const first = getActivePoseFeed();
+      assert.ok(first?.active);
+      journal.requestRebuild('world-stills-final');
+      review.publish(journal);
+      assert.equal(journal.needsRebuild(), false);
+      const final = getActivePoseFeed();
+      assert.ok(final?.active);
+      assert.notEqual(final, first);
+      review.publish(journal);
+      assert.equal(getActivePoseFeed(), final);
+    }
     fence.publish(world, state.simTime, 1, getActivePoseFeed());
     swarm.update(fence.pair, { x: 0, z: 0 }, true, !!state.settings.video.motionReduce, camera);
     if (i >= preCaptureSteps && (i + 1 - preCaptureSteps) % (holdFrames / strip) === 0) review.picture(owner, true);

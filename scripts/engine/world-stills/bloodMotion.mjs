@@ -8,6 +8,7 @@ import { LIGHT_MARK_RGB } from '../../../src/render/lightSwarm.js';
 import { fillCommittedLine } from '../../../src/runtime/combatLineFrames.js';
 import { setSteeringView } from '../../../src/ui/racingControls.js';
 import { resolveSteeringView } from '../../../src/systems/racingSteer.js';
+import { collectJournalPresentationEntities } from '../../../src/world/journalEntities.js';
 
 export function bloodMotion(c, pl) {
   const { state } = c, { brood, pack, bus } = c.system('battle');
@@ -50,8 +51,12 @@ function reviewBattle(state) {
   let lastTick, lastEnd;
   return {
     publish(journal) {
-      // The renderer rebuilds the journal on the first prepare. Never publish the empty prefix.
-      if (journal?.needsRebuild() || journal?.getRebuildInProgress()) return;
+      // Direct stills bypass the presentation runner. Both prepare and the final
+      // motion reset request a fresh journal, even on the same simulation tick.
+      if (journal?.getRebuildInProgress()) return;
+      if (journal?.needsRebuild() && !journal.rebuildFrom(collectJournalPresentationEntities(state), state.tick)) {
+        throw new Error('Foundry motion could not rebuild the presentation journal');
+      }
       const end = journal?.getWriteSequence();
       if (lastTick === state.tick && lastEnd === end) return;
       writer.writeTick(state, state.tick, state.simTime, 0, journal);
