@@ -124,17 +124,15 @@ test('a busy checkout can advance without replacing the commit under test', () =
 test('a live integration owner keeps its marker and a dead owner can be replaced', t => {
   const dir = mkdtempSync(join(tmpdir(), 'sf-integration-lock-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const marker = join(dir, 'runner.lock');
-  writeFileSync(marker, JSON.stringify({ pid: 41, token: 'live' }));
+  const { path: marker } = acquireIntegrationLock(dir, { pid: 41, token: 'live' });
   assert.equal(acquireIntegrationLock(dir, { pid: 42, token: 'blocked', isAlive: pid => pid === 41 }), null);
   assert.equal(JSON.parse(readFileSync(marker, 'utf8')).token, 'live');
 
-  writeFileSync(marker, JSON.stringify({ pid: 41, token: 'dead' }));
   const lock = acquireIntegrationLock(dir, { pid: 42, token: 'new', isAlive: () => false });
-  assert.equal(lock.path, marker);
-  assert.equal(JSON.parse(readFileSync(marker, 'utf8')).token, 'new');
-  releaseIntegrationLock(lock);
   assert.equal(existsSync(marker), false);
+  assert.equal(JSON.parse(readFileSync(lock.path, 'utf8')).token, 'new');
+  releaseIntegrationLock(lock);
+  assert.equal(existsSync(lock.path), false);
 });
 
 test('an old owner cannot release a replacement marker and only one live owner wins', t => {
@@ -147,6 +145,23 @@ test('an old owner cannot release a replacement marker and only one live owner w
   assert.equal(JSON.parse(readFileSync(first.path, 'utf8')).token, 'first');
   releaseIntegrationLock(first);
   assert.equal(existsSync(first.path), false);
+});
+
+test('a slow dead-owner check cannot steal a new winner’s lock', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'sf-integration-race-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const old = acquireIntegrationLock(dir, { pid: 41 });
+  let winner;
+  const slow = acquireIntegrationLock(dir, { pid: 42, isAlive(pid) {
+    if (pid !== 41) return true;
+    releaseIntegrationLock(old);
+    winner = acquireIntegrationLock(dir, { pid: 43 });
+    return false;
+  } });
+  assert.ok(winner);
+  assert.equal(slow, null);
+  assert.equal(JSON.parse(readFileSync(winner.path, 'utf8')).pid, 43);
+  releaseIntegrationLock(winner);
 });
 
 test('two integration processes contending for one marker produce one winner and one busy skip', async t => {

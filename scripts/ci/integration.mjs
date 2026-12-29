@@ -2,8 +2,8 @@
 // The installed copy runs outside the worktree. A checkout edit cannot change a running gate.
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { appendFileSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
 
@@ -25,61 +25,51 @@ const INTEGRATION_LOCK = 'runner.lock';
 
 function processAlive(pid) {
   if (!Number.isSafeInteger(pid) || pid <= 0) return false;
-  try { process.kill(pid, 0); return true; } catch { return false; }
+  try { process.kill(pid, 0); return true; } catch (e) { return e.code !== 'ESRCH'; }
 }
 
-/**
- * Serialize write-mode runners, including manually started or older scheduled copies.
- * The task's MultipleInstances policy is not a process-wide contract: a second task,
- * shell, or already-running copy can still reach the remote push together with this one.
- * A marker is enough here; the owner closes the descriptor immediately and releases the
- * marker in finally. A dead owner's marker is renamed away before a new one is created,
- * so two cleaners cannot delete a replacement lock.
- */
-export function acquireIntegrationLock(state, { pid = process.pid, token = `${pid}-${Date.now()}-${randomUUID()}`, isAlive = processAlive } = {}) {
+// Publish a complete, nonempty directory in one rename. A slow cleanup
+// can only unlink the unique marker it inspected, never the next owner's.
+// This covers scheduled and manual writers, including a crash during release.
+function retireMarker(path) {
+  try { rmSync(path); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  try { rmdirSync(dirname(path)); }
+  catch (e) { if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(e.code)) throw e; }
+}
+
+export function acquireIntegrationLock(state, { pid = process.pid, token = randomUUID(), isAlive = processAlive } = {}) {
   mkdirSync(state, { recursive: true });
-  const path = join(state, INTEGRATION_LOCK);
-  for (let attempt = 0; attempt < 4; attempt++) {
-    try {
-      const fd = openSync(path, 'wx');
-      try { writeFileSync(fd, JSON.stringify({ pid, token, startedAt: new Date().toISOString() })); }
-      finally { closeSync(fd); }
-      return Object.freeze({ path, token });
-    } catch (error) {
-      if (error.code !== 'EEXIST') throw error;
+  const dir = join(state, INTEGRATION_LOCK);
+  const ready = mkdtempSync(dir + '.');
+  const marker = randomUUID() + '.json';
+  try {
+    writeFileSync(join(ready, marker), JSON.stringify({ pid, token }));
+    for (let attempt = 0; attempt < 4; attempt++) {
+      try {
+        renameSync(ready, dir);
+        return Object.freeze({ path: join(dir, marker), token });
+      } catch (e) {
+        if (!['EEXIST', 'ENOTEMPTY', 'EPERM', 'EACCES'].includes(e.code)) throw e;
+      }
+      try {
+        const names = readdirSync(dir);
+        if (!names.length) { retireMarker(join(dir, marker)); continue; }
+        if (names.length !== 1 || !names[0].endsWith('.json')) return null;
+        const old = join(dir, names[0]);
+        if (isAlive(json(old).pid)) return null;
+        retireMarker(old);
+      } catch (e) { if (e.code !== 'ENOENT') throw e; }
     }
-    let owner;
-    try { owner = json(path); } catch (error) {
-      // An owner writes and closes the marker synchronously. A transient unreadable or
-      // malformed marker is safer to treat as busy than to steal from a live process.
-      if (error.code === 'ENOENT') continue;
-      return null;
-    }
-    if (processAliveOwner(owner, isAlive)) return null;
-    const retired = `${path}.${pid}.${Date.now()}.${attempt}.stale`;
-    try {
-      renameSync(path, retired);
-      rmSync(retired, { force: true });
-    } catch (error) {
-      if (error.code === 'ENOENT') continue;
-      throw error;
-    }
+    return null;
+  } finally {
+    if (existsSync(ready)) retireMarker(join(ready, marker));
   }
-  return null;
-}
-
-function processAliveOwner(owner, isAlive) {
-  return owner && Number.isSafeInteger(owner.pid) && owner.pid > 0 && isAlive(owner.pid);
 }
 
 export function releaseIntegrationLock(lock) {
   if (!lock?.path || !lock.token) return;
-  try {
-    const owner = json(lock.path);
-    if (owner?.token === lock.token) rmSync(lock.path, { force: true });
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-  }
+  try { if (json(lock.path).token === lock.token) retireMarker(lock.path); }
+  catch (e) { if (e.code !== 'ENOENT') throw e; }
 }
 
 export function selectRuns(list, ref, sha) {
