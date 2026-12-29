@@ -41,6 +41,24 @@ test('brief respects live steering controls and ignores other targets with simil
   assert.equal(flightBrief({}, { ...target, id:'zone_hangar' }), '');
 });
 
+test('the next visit shows only earned times for this passage and this route', () => {
+  const site = FLIGHT_PASSAGES[0], flags = { [site.id + '_flank_cs']:385 };
+  const state = { story:{ flags } };
+  assert.match(flightBrief(state, zone(site)), /Overhead[\s\S]*Best 3.85s[\s\S]*3D Chase/);
+  assert.doesNotMatch(flightBrief(state, zone(FLIGHT_PASSAGES[1])), /Best/);
+  flags[site.id + '_dive_cs'] = '<svg>';
+  assert.equal(flightBrief(state, zone(site)).match(/Best/g)?.length, 1);
+});
+
+test('only the four shift entrances offer work and name the bound scanner control', () => {
+  const state = { settings:{ controls:{ bindings:{ scanPulse:['KeyP'] } } } };
+  const jobs = [...FLIGHT_PASSAGES, ...WRECK_VAULTS]
+    .map(site => flightBrief(state, zone(site))).filter(html => html.includes('gm-fb-job'));
+  assert.deepEqual(jobs.map(html => /gm-fb-job"><b>([^<]+)/.exec(html)[1]).sort(),
+    ['Knock Test', 'Night Dispatch', 'Night Dispatch', 'Prime the Beds']);
+  for (const html of jobs) assert.match(html, /Scan \(P\) at the entrance/);
+});
+
 test('selecting a flight plan keeps the same working symbol key and restores it when browsing ordinary stations', t => {
   const dom = installDom();
   t.after(() => dom.restore());

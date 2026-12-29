@@ -768,6 +768,8 @@ ${F} .gm-fb-stud { fill:${GOLD_HOT}; }
 ${F} .gm-fb-inner { stroke:#75dfff; stroke-width:6; }
 ${F} .gm-fb-keys { font-size:13px; line-height:1.45; }
 ${F} .gm-fb-bank-note { color:#ff9ec1; margin:0 0 6px; }
+${F} .gm-fb-job { border-left:2px solid ${GOLD}; margin-top:8px; padding-left:8px; }
+${F} .gm-fb-job b { color:${GOLD_TEXT}; }
 @media (forced-colors:active) {
   ${F} .gm-fb-plan svg path { stroke:CanvasText; }
   ${F} .gm-fb-plan svg .gm-fb-bridge { stroke:LinkText; stroke-dasharray:28 6; }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FLIGHT_PASSAGES, passagePoint, PASSAGE_ENTRY, PASSAGE_EXIT, PASSAGE_DEPTH } from '../src/data/flightPassages.js';
+import { FLIGHT_PASSAGES, passagePoint, passageBest, PASSAGE_ENTRY, PASSAGE_EXIT, PASSAGE_DEPTH } from '../src/data/flightPassages.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { chartZoneAt } from '../src/data/sectorZones.js';
 import { sectorLocalToGlobalForSector, sectorMembershipAtGlobal } from '../src/data/sectorCoordinates.js';
@@ -18,6 +18,8 @@ import { resolveCollisionProxyManifest } from '../src/data/collisionProxyManifes
 import { approachPassage, materializePassage } from '../src/world/flightPassageLayout.js';
 import { observePassage } from '../src/world/flightPassageRun.js';
 import { dropDressingSector } from '../src/world/dressingTable.js';
+import { admitReceipt } from '../src/ui/hudAttention.js';
+import { missions } from '../src/systems/missions.js';
 
 function rig(site) {
   const state = createGameState(47), bus = createBus(), helpers = {};
@@ -206,6 +208,38 @@ test('either direction pays through the real resource owners, including a swept 
     traverse(f, reverse ? level.reverse() : level, 0);
     assert.equal(events.at(-1)?.route, 'flank', site.name);
     assert.equal(amount(), 55);
+  }
+});
+
+test('the entrance can be studied at rest, then a timed low pass posts a readable callout and a saved record', () => {
+  const site = FLIGHT_PASSAGES[0];
+  const f = rig(site), credits = instrument(f), calls = [];
+  const { state, bus } = f;
+  bus.on('toast', payload => calls.push(payload));
+  assert.equal(passageBest(state, site, 'dive'), 0);
+  for (let i = 0; i < 674; i++) traverse(f, [approach], 0);
+  traverse(f, [approach, exit], PASSAGE_DEPTH, 125);
+  assert.equal(calls.length, 1);
+  const best = passageBest(state, site, 'dive');
+  assert.ok(best > 280 && best < 300);
+  assert.match(calls[0].text, /^Dive 2\.\d{2}s \+boost$/);
+  assert.equal(admitReceipt({ ...calls[0], state, combat:true }).admit, true);
+  traverse(f, [exit, approach], PASSAGE_DEPTH, 210);
+  const faster = passageBest(state, site, 'dive');
+  assert.ok(faster > 0 && faster < best);
+  assert.equal(credits.length, 1, 'the time improves during the recharge without paying twice');
+  assert.match(calls[1].text, /best$/);
+  traverse(f, [approach, exit], PASSAGE_DEPTH, 115);
+  assert.equal(passageBest(state, site, 'dive'), faster);
+  assert.doesNotMatch(calls[2].text, /best|boost/);
+  traverse(f, [exit, ...site.flank.slice().reverse(), approach], 0, 130);
+  assert.ok(passageBest(state, site, 'flank') > best);
+  const save = Object.assign(Object.create(missions), f.ctx).serialize();
+  const resume = rig(site);
+  Object.assign(Object.create(missions), resume.ctx).deserialize(JSON.parse(JSON.stringify(save)));
+  for (const route of ['dive','flank']) {
+    assert.equal(passageBest(resume.state, site, route), passageBest(state, site, route));
+    assert.equal(passageBest(resume.state, FLIGHT_PASSAGES[1], route), 0);
   }
 });
 

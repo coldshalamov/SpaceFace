@@ -36,7 +36,15 @@ export const PASSAGE_ENTRY = -260;
 export const PASSAGE_EXIT = 240;
 export const PASSAGE_APPROACH = 335;
 export const PASSAGE_DEPTH = -45;
+export const PASSAGE_REFILL = Object.freeze({ dive:0.35, flank:0.2 });
 export const DEG = Math.PI / 180;
+
+// The optional counters ride with the existing story flags. A pilot with
+// no times set, including an older save, has no entries to initialize.
+export function passageBest(state, site, route) {
+  const value = state.story?.flags?.[site.id + '_' + route + '_cs'];
+  return Number.isSafeInteger(value) && value > 0 ? value : 0;
+}
 
 export function passagePoint(site, x, z) {
   return { x: site.center[0] + site.cos * x - site.sin * z,

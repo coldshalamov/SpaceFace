@@ -1,4 +1,4 @@
-import { PASSAGE_APPROACH, PASSAGE_ENTRY, PASSAGE_EXIT } from '../data/flightPassages.js';
+import { PASSAGE_APPROACH, PASSAGE_ENTRY, PASSAGE_EXIT, PASSAGE_REFILL, passageBest } from '../data/flightPassages.js';
 import { isRacingCorridorSession } from './racingCorridor.js';
 
 // An attempt belongs to the currently mounted structure and this life only.
@@ -8,7 +8,6 @@ const awards = new WeakMap();
 const MOUTH = 72;
 const WINDOW = 16;
 const RECHARGE = 12;
-const RESOURCE = { charge: 'capacitor', boost: 'boost', shield: 'shield' };
 
 export function openPassage(active, site, first, vault) {
   // Gather once at mount, never walk the sector dressing for a beam tick.
@@ -76,21 +75,34 @@ export function belowPassage(state, ship) {
 export function takePassageCredit(state, event, resource) {
   if (!event || awards.get(state) !== event || event.resource !== resource) return 0;
   awards.delete(state);
-  return event.route === 'dive' ? 0.35 : 0.2;
+  return PASSAGE_REFILL[event.route];
+}
+
+function level(pilot, resource) {
+  if (resource === 'boost') return pilot.boost?.energy;
+  return resource === 'charge' ? pilot.cap : pilot.shield;
 }
 
 function finish(state, bus, a, route) {
   a.dir = 0;
-  if (state.simTime - a.lastAward < RECHARGE) return;
-  a.lastAward = state.simTime;
+  const cs = Math.round((state.simTime - a.start) * 100);
+  const best = passageBest(state, a.site, route);
+  const improved = cs > 0 && (!best || cs < best);
+  if (improved && state.story?.flags) state.story.flags[a.site.id + '_' + route + '_cs'] = cs;
   const resource = a.site.tactic;
-  const event = { id: a.site.id, route, resource, playerId: state.playerId };
-  awards.set(state, event);
-  try { bus.emit('flight:passage', event); }
-  finally { awards.delete(state); }
-  const line = route === 'dive' ? 'Low pass' : 'Outside line';
-  bus.emit('toast', { kind: 'success', ttl: 2.6,
-    text: a.site.name + ' · ' + line + ' · ' + RESOURCE[resource] + ' pulse' });
+  const before = level(a.pilot, resource);
+  if (state.simTime - a.lastAward >= RECHARGE) {
+    a.lastAward = state.simTime;
+    const event = { id: a.site.id, route, resource, playerId: state.playerId };
+    awards.set(state, event);
+    try { bus.emit('flight:passage', event); }
+    finally { awards.delete(state); }
+  }
+  const bonus = level(a.pilot, resource) > before;
+  const title = route === 'dive' ? 'Dive' : 'Flank';
+  const result = bonus ? ' +' + resource : improved ? ' best' : '';
+  bus.emit('toast', { kind:'stunt', channel:'stunt', ttl:2.6,
+    text:title + ' ' + (cs / 100).toFixed(2) + 's' + result });
 }
 
 function segmentNear(a, x, z, px, pz, radius) {
@@ -127,6 +139,10 @@ export function observePassage(state, bus) {
     a.beams = a.turns = 0;
   } else {
     const forward = a.dir === 1;
+    // The approach is a staging area. Changing views or choosing a line
+    // here shouldn't run down the clock. Time only the gap between gates.
+    const start = forward ? PASSAGE_ENTRY : PASSAGE_EXIT;
+    if (!a.beams && !a.turns && x * x + (z - start) ** 2 <= MOUTH * MOUTH) a.start = now;
     const span = spans[forward ? a.beams : spans.length - a.beams - 1];
     if (span && (a.z - span[2]) * a.dir < 0 && (z - span[2]) * a.dir >= 0) {
       const t = (span[2] - a.z) / (z - a.z);

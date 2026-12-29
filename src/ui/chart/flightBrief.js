@@ -1,7 +1,8 @@
-import { PASSAGE_BY_SECTOR, PASSAGE_ENTRY, PASSAGE_EXIT } from '../../data/flightPassages.js';
+import { PASSAGE_BY_SECTOR, PASSAGE_ENTRY, PASSAGE_EXIT, PASSAGE_REFILL, passageBest } from '../../data/flightPassages.js';
 import { VAULT_BY_SECTOR } from '../../data/wreckVaults.js';
+import { passageJobFor } from '../../data/passageJobs.js';
 import { getPromptDevice, promptLabel, VIEW_CLICK_LABEL } from '../bindings.js';
-import { chaseIntro } from '../controlPrompts.js';
+import { chaseIntro, verbChipKey } from '../controlPrompts.js';
 import { escapeMapHtml as esc } from './chartPlaces.js';
 
 // Through the entrance looking forward, +Z is up the paper and +X to port.
@@ -27,6 +28,12 @@ function plan(site) {
 const power = { charge:'capacitor', boost:'boost', shield:'shields' };
 const bank = { shot:'Bank a shot off the pink plate.', load:'Bounce freight off the pink plate.' };
 
+function split(state, site, route) {
+  const best = passageBest(state, site, route);
+  const label = Math.round(PASSAGE_REFILL[route] * 100) + '% ' + power[site.tactic];
+  return label + (best ? `<br>Best ${(best / 100).toFixed(2)}s` : '');
+}
+
 export function flightBrief(state, target) {
   if (target?.kind !== 'zone') return '';
   const site = [PASSAGE_BY_SECTOR[target.sectorId], VAULT_BY_SECTOR[target.sectorId]]
@@ -34,11 +41,15 @@ export function flightBrief(state, target) {
   if (!site) return '';
   const device = getPromptDevice();
   const view = device === 'kbm' ? VIEW_CLICK_LABEL + ' or ' + promptLabel('steeringView') : promptLabel('steeringView');
-  const outside = site.flank ? 'Gold turns · +20% ' + power[site.tactic] : 'Weave around the ends of the walls.';
-  const inside = site.flank ? 'Dive on blue · +35% ' + power[site.tactic] : 'Only the blue beams have room below.';
+  const job = passageJobFor(site);
+  const scan = device === 'touch' ? '' : verbChipKey(state, 'scanPulse');
+  const pulse = scan ? 'Scan (' + esc(scan) + ')' : 'Scan';
+  const outside = site.flank ? 'Gold turns · +' + split(state, site, 'flank') : 'Weave around the ends of the walls.';
+  const inside = site.flank ? 'Dive on blue · +' + split(state, site, 'dive') : 'Only the blue beams have room below.';
   return `<div class="gm-flight-preview">
     <div class="gm-ins-target-name">${esc(site.name)}</div>
     <div class="gm-fb-lead">${esc(site.reason)}</div>
+    ${job ? `<div class="gm-fb-job"><b>${esc(job.name)}</b> · ${pulse} at the entrance to ${esc(job.prompt)}.</div>` : ''}
     <div class="gm-fb-plan">
       ${plan(site)}
       <div>
@@ -47,7 +58,8 @@ export function flightBrief(state, target) {
       </div>
     </div>
     ${site.bank ? `<div class="gm-fb-bank-note">${bank[site.bank.kind]}</div>` : ''}
-    <div class="gm-fb-keys"><b>${esc(view)}</b> switch view<br>${esc(chaseIntro(state, device))}</div>
+    <div class="gm-fb-keys"><b>${esc(view)}</b> switch view<br>${esc(chaseIntro(state, device))}
+      ${!site.flank && !job ? `<br>${pulse} for a cargo contact.` : ''}</div>
   </div>`;
 }
 
