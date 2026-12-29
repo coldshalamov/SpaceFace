@@ -1,0 +1,182 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createSimulation } from '../src/core/sim.js';
+import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
+import { physics } from '../src/core/physics.js';
+import { FLIGHT_PASSAGES, passagePoint } from '../src/data/flightPassages.js';
+import { NEW_GAME } from '../src/data/newGameDefaults.js';
+import { sectorLocalToGlobalForSector, RESIDENCY_TIER } from '../src/data/sectorCoordinates.js';
+import { SECTORS } from '../src/data/sectors.js';
+import { actions } from '../src/systems/actions.js';
+import { cargo } from '../src/systems/cargo.js';
+import { collisionConsequences } from '../src/systems/collisionConsequences.js';
+import { combat } from '../src/systems/combat.js';
+import { input } from '../src/systems/input.js';
+import { masslineImpacts } from '../src/systems/masslineImpacts.js';
+import { masslineThrow } from '../src/systems/masslineThrow.js';
+import { mining } from '../src/systems/mining.js';
+import { salvageActions } from '../src/systems/salvageActions.js';
+import { makeShipEntitySpec, fittingsFromDefaultModules } from '../src/systems/ships.js';
+import { tetherGameplay } from '../src/systems/tetherGameplay.js';
+import { world } from '../src/systems/world.js';
+import { materializePassage } from '../src/world/flightPassageLayout.js';
+
+// Stage a fitted starter beside the surveyed load. Only the flight cases run
+// physics. Save checks round-trip the world owner's JSON into a fresh simulation.
+function rig(site, { flying = false, saved } = {}) {
+  const flight = flying
+    ? [input, actions, physics, combat, tetherGameplay, masslineThrow, collisionConsequences, masslineImpacts]
+    : [];
+  const sim = createSimulation({ seed: 4242, systems: [...flight, world, mining, salvageActions, cargo],
+    updateOrder: flight });
+  const { state, registry, bus } = sim;
+  const sector = SECTORS.find(s => s.id === site.sectorId);
+  const owner = registry.get('world');
+  state.mode = 'flight';
+  state.settings.gameplay.controlScheme = 'pilot';
+  state.settings.gameplay.physicsBackend = 'rapier-dynamic';
+  state.player.cargo.capVolume = NEW_GAME.cargoCapacity;
+  state.world.currentSectorId = sector.id;
+  if (saved) owner.deserialize(JSON.parse(JSON.stringify(saved)));
+  const active = state.world.activeSector = owner._emptySectorBag();
+  const [, x, z] = site.load;
+  const near = passagePoint(site, x - Math.sign(x) * (flying ? 30 : 50), z);
+  const ship = sim.spawn(makeShipEntitySpec(NEW_GAME.shipId, {
+    isPlayer: true, team: 0, player: state.player, factionId: 'faction_free',
+    pos: sectorLocalToGlobalForSector(near, sector.id),
+    fittings: fittingsFromDefaultModules(NEW_GAME.shipId, NEW_GAME.fittedModules.slice()),
+  }));
+  state.playerId = ship.id;
+  if (saved) owner._rematerializeSectorRecords(sector.id, active, RESIDENCY_TIER.FULL, { restoreDurableRecords: true });
+  materializePassage(owner, sector, active);
+  bus.flush();
+  const load = state.entityList.find(e => e.alive && e.data?.oneOffId === site.id + '_load');
+  const pickups = () => state.entityList.filter(e => e.alive && e.type === 'pickup');
+  const copies = id => state.entityList.filter(e => e.alive &&
+    (e.data?.worldRecordId === id || e.data?.oneOffId === site.id + '_load'));
+  function dispose() {
+    registry.get('physics')?._disableSg02DynamicAuthority();
+    sim.dispose();
+  }
+  return { sim, owner, ship, load, pickups, copies, beam: registry.get('mining'), dispose };
+}
+
+async function throwLoad(site, f) {
+  const { sim, ship, load } = f, { state, registry } = sim;
+  const released = [];
+  sim.bus.on('massline:throw', event => released.push(event));
+  assert.equal(await registry.get('physics').prepareBackend(state, {}), true);
+  const send = event => registry.get('input').ingestLaneDomEvent(event);
+  const point = { ...load.pos, active: true, screenX: 960, screenY: 320 };
+  send({ type: 'pointermove', clientX: 960, clientY: 320 });
+  send({ type: 'cursorProjection', ...load.pos, tetherPointer: point });
+  sim.step();
+  function tapF() {
+    send(flightKeyDownDescriptor(state, { code: 'KeyF' }, () => point));
+    sim.step();
+    send(flightKeyUpDescriptor({ code: 'KeyF' }));
+    sim.step();
+  }
+  tapF();
+  assert.equal(state.player.tether.targetId, load.id, site.name);
+  const start = { ...load.pos };
+  // Propulsion on the pilot alone. The native Line has to accelerate the cargo.
+  const pull = -Math.sign(site.load[1]) * ship.mass * 3.4;
+  for (let i = 0; i < 28; i++) {
+    sim.helpers.combatPhysics.applyImpulse({
+      entityId: ship.id, impulse: { x: pull * site.cos, z: pull * site.sin },
+    });
+    sim.step();
+  }
+  assert.ok(Math.hypot(load.pos.x - start.x, load.pos.z - start.z) > 3, site.name);
+  tapF();
+  sim.runTicks(2);
+  assert.equal(state.player.tether.active, false, site.name);
+  assert.deepEqual(released.map(e => e.payloadId), [load.id], site.name);
+  assert.equal(released[0].payloadGeneration, load.occupantGeneration);
+}
+
+test('F grabs, pulls and throws each passage prize, and a moved prize returns once at its saved pose', async () => {
+  for (const site of FLIGHT_PASSAGES) {
+    const f = rig(site, { flying: true });
+    let saved, pos;
+    const id = f.load.data.worldRecordId;
+    try {
+      await throwLoad(site, f);
+      pos = { ...f.load.pos };
+      saved = f.owner.serialize();
+    } finally { f.dispose(); }
+    const back = rig(site, { saved });
+    try {
+      assert.equal(back.copies(id).length, 1, site.name);
+      assert.equal(back.load.data.worldRecordId, id);
+      assert.deepEqual({ ...back.load.pos }, pos, site.name);
+      assert.equal(back.load.mass, site.load[3]);
+    } finally { back.dispose(); }
+  }
+});
+
+test('a released Freight Lift tub strikes a crossing pirate and credits the pilot for the damage', async () => {
+  const site = FLIGHT_PASSAGES.find(s => s.sectorId === NEW_GAME.startingSectorId);
+  const f = rig(site, { flying: true }), { sim, load, ship } = f;
+  try {
+    await throwLoad(site, f);
+    // A perpendicular crossing 0.46 s down the free-flight path, behind the pilot.
+    const target = sim.spawn(makeShipEntitySpec('ship_kestrel', {
+      team: 1, factionId: 'faction_pirates', rot: site.rot - Math.PI / 2,
+      pos: { x: load.pos.x + 0.46 * load.vel.x - 48 * site.sin,
+        z: load.pos.z + 0.46 * load.vel.z + 48 * site.cos },
+    }));
+    target.data.ai = { hostileTeams: [0] };
+    Object.assign(target.vel, { x: 104 * site.sin, z: -104 * site.cos });
+    const damage = [];
+    sim.bus.on('combat:damage', event => damage.push(event));
+    sim.runTicks(41);
+    assert.ok(damage.some(e => e.targetId === target.id && e.impactorId === load.id
+      && e.attackerId === ship.id && e.applied > 0 && e.origin.kind === 'collision'));
+  } finally { f.dispose(); }
+});
+
+test('an interrupted cut releases nothing, each finished cut pays its manifest once even across reloads', () => {
+  const tool = { dps: 18, range: 180, directToCargo: false };
+  for (const site of FLIGHT_PASSAGES) {
+    const [, , , , , commodity, amount] = site.load;
+    const f = rig(site), id = f.load.data.worldRecordId;
+    let interrupted, claimed;
+    try {
+      assert.equal(f.load.data.salvageAction.label, 'Unseal Cargo');
+      f.sim.state.player.targetId = f.load.id;
+      f.beam._runPlayerBeam(f.ship, tool, 3, f.sim.state);
+      assert.equal(f.load.data.salvageTimeLeft, 3, site.name);
+      assert.equal(f.pickups().length, 0, site.name);
+      assert.equal(f.load.alive, true, site.name);
+      interrupted = f.owner.serialize();
+    } finally { f.dispose(); }
+    const back = rig(site, { saved: interrupted });
+    try {
+      const { beam, load, ship, sim } = back;
+      assert.equal(back.copies(id).length, 1, site.name);
+      assert.deepEqual(load.data.salvagePool, { [commodity]: amount });
+      sim.state.player.targetId = load.id;
+      beam._runPlayerBeam(ship, tool, 6, sim.state);
+      // Even a stale drain against the spent body must not issue a second batch.
+      beam._drainWreck(ship, load, 18, 6);
+      assert.equal(back.copies(id).length, 0, site.name);
+      assert.equal(back.pickups().length, 1, site.name);
+      const [batch] = back.pickups();
+      assert.equal(batch.data.worldLoadSource.recordId, id);
+      assert.equal(batch.data.commodityId, commodity, site.name);
+      assert.equal(batch.data.amount, amount, site.name);
+      assert.equal(beam._collectPickupViaEvent(batch, ship).accepted, amount, site.name);
+      assert.equal(sim.state.player.cargo.items[commodity], amount);
+      assert.equal(back.pickups().length, 0);
+      claimed = back.owner.serialize();
+      assert.equal(claimed.records.byId[id].retentionClass, 'permanent');
+      assert.equal(claimed.records.byId[id].alive, false);
+    } finally { back.dispose(); }
+    const revisit = rig(site, { saved: claimed });
+    try {
+      assert.equal(revisit.copies(id).length, 0, site.name);
+    } finally { revisit.dispose(); }
+  }
+});
