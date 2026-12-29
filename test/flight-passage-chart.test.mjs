@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
+import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
 import { physics } from '../src/core/physics.js';
 import { FLIGHT_PASSAGES, PASSAGE_BY_SECTOR } from '../src/data/flightPassages.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
@@ -216,6 +217,7 @@ test('N, / and Enter frame a local passage without replacing the tracked job unt
 // Focus on the charted departure corridor and the real solid site. Keep ambient
 // encounters, traffic and unrelated sector spawns out of this repeatable run.
 for (const site of sites) flyTo(site);
+flyTo(PASSAGE_BY_SECTOR.sector_helios_prime, { x:1400, z:-520, rot:Math.PI / 2 }, 'New Game', true);
 for (const id of ['sector_helios_prime', 'sector_ceres_belt', 'sector_the_bolus']) {
   const site = PASSAGE_BY_SECTOR[id];
   const station = sectors[id].stations[0];
@@ -225,7 +227,7 @@ for (const id of ['sector_helios_prime', 'sector_ceres_belt', 'sector_the_bolus'
   flyTo(site, { x, z }, 'near ' + station.name);
 }
 
-function flyTo(site, origin = { x: 0, z: 0 }, from = 'the sector origin') {
+function flyTo(site, origin = { x: 0, z: 0 }, from = 'the sector origin', dive = false) {
   const sid = site.sectorId;
   test('fly to ' + site.name + ' from ' + from, async t => {
     const zoneWorld = { ...world, update(_dt, state) {
@@ -240,7 +242,7 @@ function flyTo(site, origin = { x: 0, z: 0 }, from = 'the sector origin') {
     const start = toGlobal(site, origin);
     const entry = toGlobal(site, site.entry);
     const player = sim.spawn(makeShipEntitySpec('ship_kestrel', {
-      isPlayer: true, player: state.player, pos: start, rot: 0,
+      isPlayer: true, player: state.player, pos: start, rot: origin.rot || 0,
     }));
     state.playerId = player.id;
     const owner = sim.registry.get('world');
@@ -273,10 +275,25 @@ function flyTo(site, origin = { x: 0, z: 0 }, from = 'the sector origin') {
     assert.equal(state.nav.autopilot.active, false, 'the pilot has control again');
     assert.ok(atArrival >= 30 && atArrival <= 60, 'handed back at ' + atArrival + ' WU');
     assert.ok(remaining < 72, 'coasted outside the entrance to ' + remaining + ' WU');
+    const angle = player.rot - site.rot - Math.PI / 2;
+    assert.ok(Math.cos(angle) > 0.999, 'facing away from the dive by ' + Math.acos(Math.cos(angle)) * 180 / Math.PI);
+    const lateral = (player.pos.x - entry.x) * site.cos + (player.pos.z - entry.z) * site.sin;
+    const behind = (player.pos.x - entry.x) * site.sin - (player.pos.z - entry.z) * site.cos;
+    assert.ok(Math.abs(lateral) <= 8 && behind >= 25 && behind < 55, 'missed the run-in ' + [lateral, behind]);
     assert.ok(Math.hypot(player.vel.x, player.vel.z) < 12, 'ship settled after handback');
     assert.ok(entered.some(row => row.zoneId === zoneId(site) && row.reason === site.reason));
     assert.equal(state.world.currentZone?.name, site.name);
     assert.deepEqual(hits, []);
     assert.equal(credit.length, 0);
+    if (dive) {
+      Object.assign(state.settings.gameplay, { steeringView:'racing', steeringViewChosen:true, controlScheme:'pilot' });
+      const keys = sim.registry.get('input');
+      keys.ingestLaneDomEvent(flightKeyDownDescriptor(state, { code:'KeyW' }));
+      for (let i = 0; i < 600 && !credit.length; i++) sim.step(SIM_DT);
+      keys.ingestLaneDomEvent(flightKeyUpDescriptor({ code:'KeyW' }));
+      assert.deepEqual(hits, []);
+      assert.deepEqual(credit.map(c => [c.id, c.route]), [[site.id, 'dive']],
+        'W from the handoff should clear the crane without steering');
+    }
   });
 }

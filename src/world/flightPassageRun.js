@@ -22,6 +22,26 @@ function currentAttempt(state) {
   return a && a.first.alive !== false && a.site.sectorId === state.world.currentSectorId ? a : null;
 }
 
+// At the end of a charted approach the bearing from the station can point
+// directly away from the wreck. Use the hull's normal heading and lateral
+// thrusters to line up thirty-eight units outside the lights. No position
+// writes or view changes. Unrelated waypoints still stop on their own terms.
+export function passageFinalApproach(state, ship, target, speed) {
+  const a = currentAttempt(state);
+  if (!a || target.entity != null) return null;
+  const site = a.site.name === target.label ? a.site : a.vault?.name === target.label ? a.vault : null;
+  if (!site) return null;
+  const { cos, sin, rot, offset = 0 } = site;
+  const x = a.first.pos.x + offset * cos - PASSAGE_ENTRY * sin;
+  const z = a.first.pos.z + offset * sin + PASSAGE_ENTRY * cos;
+  if ((target.x - x) ** 2 + (target.z - z) ** 2 > 1) return null;
+  const dx = x + sin * 38 - ship.pos.x, dz = z - cos * 38 - ship.pos.z;
+  const d = Math.hypot(dx, dz), heading = rot + Math.PI / 2;
+  if (d < 6 && speed < 4 && Math.cos(ship.rot - heading) > 0.9998 && Math.abs(ship.angVel || 0) < 0.06) return null;
+  const gain = Math.min(1.1, 34 / Math.max(d, 1));
+  return { velocity: { x: dx * gain, z: dz * gain }, heading };
+}
+
 export function mountedPassageRows(state, center, radius) {
   const a = currentAttempt(state);
   if (!a || state.mode !== 'flight' || isRacingCorridorSession(state)

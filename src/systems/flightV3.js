@@ -48,7 +48,7 @@ export { stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { raceGridHolding } from './racingSteer.js';
 import { consumePrecisionBoostIntent } from './racingPrecision.js';
-import { takePassageCredit } from '../world/flightPassageRun.js';
+import { passageFinalApproach, takePassageCredit } from '../world/flightPassageRun.js';
 import { entityNeedsFlightStep } from '../world/activityAdmission.js';
 import { PLANET_SITE } from '../data/planets.js';
 import { breakHomingLocks } from './countermeasures.js';
@@ -1888,6 +1888,17 @@ function resolveAutopilotInput(host, entity, rawInput, input, dt, state, profile
   const underPlanetPull = !perimeterLeg && state?.planet?.active && center
     && state?.world?.currentSectorId === PLANET_SITE.sectorId
     && Math.hypot(target.x - center.x, target.z - center.z) < PLANET_SITE.bands.influence;
+  if (!perimeterLeg && dist < 72 && speed < 48) {
+    const rendezvous = passageFinalApproach(state, entity, target, speed);
+    if (rendezvous) {
+      const aligned = { ...input, throttle: 0, strafe: 0, turn: 0, boost: false, brake: false, rendezvous };
+      autopilot.status = 'braking';
+      autopilot.distance = dist;
+      const telemetry = { dist, arrivalRadius, braking: true, avoiding: false, target, status: 'braking' };
+      syncAutopilotInput(state, aligned, telemetry);
+      return { active: true, input: aligned, telemetry };
+    }
+  }
   if (dist <= arrivalRadius && speed < 11 && underPlanetPull) {
     if (!autopilot.arrivalHolding) {
       autopilot.arrivalHolding = true;
