@@ -1,5 +1,5 @@
 Package {
     name: "battle"
     version: "0.1.0"
-    ffi: Ffi { symbols: ["fb_fly", "bt_reset", "bt_spawn", "bt_free", "bt_shift", "bt_begin", "bt_hold", "bt_release", "bt_grid", "bt_regrid", "bt_disc", "bt_nearest", "bt_line", "bt_first", "bt_sight", "bt_think", "bt_attack", "bt_shots", "bt_hit", "bt_collide", "bt_move", "bt_push", "bt_reap", "bt_publish", "bt_zones", "bt_status", "bt_anger", "bt_saucer", "bt_whip"] }
+    ffi: Ffi { symbols: ["fb_fly", "bt_reset", "bt_spawn", "bt_free", "bt_shift", "bt_begin", "bt_hold", "bt_release", "bt_grid", "bt_regrid", "bt_disc", "bt_nearest", "bt_line", "bt_first", "bt_sight", "bt_think", "bt_attack", "bt_shots", "bt_hit", "bt_collide", "bt_move", "bt_push", "bt_reap", "bt_publish", "bt_zones", "bt_status", "bt_anger", "bt_saucer", "bt_whip", "bt_strike"] }
 }

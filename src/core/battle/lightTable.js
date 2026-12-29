@@ -7,7 +7,7 @@ import * as L from './battleLayout.js';
 const SHARED_ARGS = 24;
 const REQUIRED = Object.freeze({ reset: 1, shift: 2, begin: 0, spawn: 8, grid: 0, regrid: 0, disc: 3, nearest: 3, line: 5, first: 8, think: 0, attack: 0,
   zones: 0, collide: 0, free: 1, anger: 4, move: 0, shots: 0, status: 0, reap: 0, hit: 5, push: 5,
-  hold: 1, release: 8, saucer: 8, whip: 10 });
+  hold: 1, release: 8, saucer: 8, whip: 10, strike: 15 });
 /** Seconds a shove stays the pilot's: the same claim hurt() gives a wound (layout.blood). */
 export const CREDIT_S = 5;
 
@@ -89,6 +89,12 @@ export function createLightTable({ kinds, seed = 1 } = {}) {
     disc(x, z, r) {
       const count = world.call.disc(x - origin.x, z - origin.z, r);
       return Array.from(world.found.subarray(0, count));
+    },
+    /** The killed slots are in world.found until the next query, in disc order. */
+    strikeDisc(x, z, radius, dv, fling, edge, damage, tangent, fullRadius, cause, credited, tumble) {
+      const counts = world.call.strike(origin.x, origin.z, x, z, radius, dv, fling, edge, damage,
+        tangent, Math.hypot(1, tangent), fullRadius, cause, credited ? CREDIT_S : 0, tumble);
+      return { hits: counts >>> 16, killed: counts & 0xffff };
     },
     nearest(x, z, r) { return world.call.nearest(x - origin.x, z - origin.z, r); },
     /** Live enemy and mine rows a circle of radius r touches moving along the line, as of the last grid, first

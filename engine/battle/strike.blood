@@ -1,0 +1,61 @@
+namespace battle
+
+// The same two-component scaling as Math.hypot. Stay in world-space f64
+// through the surface test and falloff; only push and hit take f32 values.
+priv fn strike_distance(x: f64, z: f64) -> f64 {
+    let scale = x.abs().max(z.abs())
+    if scale == 0.0 { 0.0 } else {
+        let a = x / scale
+        let d = z / scale
+        (a * a + d * d).sqrt() * scale
+    }
+}
+
+/// Uncapped circular strike. Reuse the grid query and the ordinary push and
+/// hit doors, preserving damage events in grid order. Compact deaths into the
+/// consumed part of the answer; the caller reads them before its next query.
+@export("bt_strike") pub fn strike(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], mut e: [f32], mut g: [u32], c: [f32], p: [f32], ox: f64, oz: f64, x: f64, z0: f64, radius: f64, dv: f64, fling: f32, edge: f64, damage: f64, tangent: f64, norm: f64, full: f64, cause: u32, credit: f32, tumble: f32) -> u32 {
+    let count = disc(h, f, b, u, k, o, q, z, e, mut g, c, p, (x - ox).to_f32(), (z0 - oz).to_f32(), radius.to_f32())
+    let n = h[H_BCAP].to_u64()
+    let out = g_out(h)
+    let claimed: u32 = if credit > 0.0 { 1 } else { 0 }
+    let hits: u32 = 0
+    let killed: u32 = 0
+    for j in 0..count.to_u64() {
+        let slot = g[out + j]
+        let i = slot.to_u64()
+        if !open_to_hit(n, u, i) { continue }
+        let dx = b[X * n + i].to_f64() + ox - x
+        let dz = b[Z * n + i].to_f64() + oz - z0
+        let d = strike_distance(dx, dz)
+        let r = b[RAD * n + i].to_f64()
+        if d > radius + r { continue }
+        hits += 1
+        // bombSurfaceFalloff: linear from the near side to the rim.
+        let fall = (1.0 - (d - r.max(0.0)).max(0.0) / radius).max(0.0)
+        let share = edge + (1.0 - edge) * fall
+        let speed = dv * share
+        if speed != 0.0 {
+            let nx: f64 = if d > 0.0001 { dx / d } else { 0.0 }
+            let nz: f64 = if d > 0.0001 { dz / d } else { 1.0 }
+            let vx = ((nx - nz * tangent) / norm * speed).to_f32()
+            let vz = ((nz + nx * tangent) / norm * speed).to_f32()
+            push(h, f, mut b, u, k, o, q, z, e, g, c, p, slot, vx, vz, fling, credit)
+            if tumble > 0.0 {
+                b[TUMBLE * n + i] = b[TUMBLE * n + i].max(tumble)
+                b[SPIN * n + i] = (b[SEED * n + i] - 0.5) * 4.0
+            }
+        }
+        if damage > 0.0 {
+            let strength = if full > 0.0 && radius > full { (share * radius / (radius - full)).min(1.0) } else { share }
+            let gen = u[GEN * n + i]
+            let _ = hit(mut h, f, mut b, mut u, k, o, q, z, mut e, g, c, p, slot, gen, (damage * strength).to_f32(), cause, claimed)
+            if (u[FLAGS * n + i] & FLAG_DEAD) != 0 {
+                g[out + killed.to_u64()] = slot
+                killed += 1
+            }
+        }
+    }
+    // Two 16-bit counts. Both are bounded by the table's capacity (4096).
+    (hits << 16) | killed
+}

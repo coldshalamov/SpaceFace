@@ -77,6 +77,18 @@ export function createPackFront(io) {
     const credited = io.credited(ownerId);
     if (!credited && !anyone) return NO_STRIKE;
     const blast = cause === 'explosive';
+    // Uncapped radial effects have no per-row selection or status callbacks.
+    // Keep cones, nearest-N cuts and status lists on their ordered path below.
+    if (!dir && maxHits === Infinity && (!statuses || statuses.length === 0) && t.world.caps.bodies <= 0xffff) {
+      const result = t.strikeDisc(pos.x, pos.z, radius, dv, blast ? Math.max(flingS, LIGHT_BLAST.flingS) : flingS,
+        edge, damage, tangent, fullRadius, causeOf(cause), credited, blast ? LIGHT_BLAST.tumbleS : 0);
+      if (blast && result.killed && io.blastKill) {
+        // A listener may immediately run another query and spend the answer buffer.
+        const slots = t.world.found.slice(0, result.killed);
+        for (const i of slots) io.blastKill(i, t.world.mark.GEN[i], { x: pos.x, z: pos.z });
+      }
+      return result;
+    }
     const found = [];
     for (const i of t.disc(pos.x, pos.z, radius)) {
       if (!targetable(t, i)) continue;
