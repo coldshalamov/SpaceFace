@@ -1,16 +1,17 @@
 {
-  "base": "5fa25e34e2e8e19b875644491d15202e7f71d7e1",
+  "base": "1779924da7cf28e7de919f6009f2c56ca8d64f70",
   "candidates": [
-    "e332a089812f94c034cd24af728c851d17ac0ad2",
-    "aaea8e87f77cf022734773f28a50a523397c664c",
-    "1c1f0e0e48640f4a80ead6adebe0b0dadb9221eb",
-    "bcd43250b39276d23b59d2ac8e887bc63332f97c",
-    "bc6805ac9f3c8f4ad227c89917baf42f1bce19a0",
-    "d328b64978c5a85ff28cb2c0be7bbe32a0cffe03"
+    "1779924da7cf28e7de919f6009f2c56ca8d64f70",
+    "b4c33c60d8a6411bcaaf8df3539c0d75a17ea370",
+    "1f0c26f31e484e656a8f9129bcc1a423261dde7e",
+    "5a048e7eec5ecfd91ce85bd90841733574bf464c",
+    "29d532ef07735a954c5ef2b6333ba29c5075ff3a",
+    "c718cfa91e71a1bdab50a38087e1db21715b49bb",
+    "fcd47c15b5cb0df4b65ac046637ee8814c2fa51f"
   ],
   "cases": [
-    "blood100",
-    "blood500"
+    "blood300",
+    "wave12-ships20"
   ],
   "mode": "confirm",
   "tests": []
