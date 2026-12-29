@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { COMBAT_ENSURE_PER_TICK, COMBAT_RESCAN_SLICES } from '../src/combat/kernel.js';
+import { scalarHitToDamagePacket } from '../src/combat/damage.js';
+import { CRYO_LOCK_STATUS_ID } from '../src/combat/cryoLock.js';
+import { SHATTER_SHARD_COUNT } from '../src/combat/emergentPrimitives.js';
+import { livePiecesFit, peekPendingSlam, PHYSICAL_BREAKUP_LAW, reserveFracture } from '../src/systems/hullFracture.js';
+import { stampOccupantGeneration } from '../src/core/entity.js';
+import { SG02_SYNC_NATIVE_MINT_BUDGET } from '../src/core/physics/nativeBudgets.js';
 import { trackPloughReleases } from '../src/combat/ploughFlight.js';
 import { core } from '../src/core/coreSystem.js';
 import { createBus } from '../src/core/eventBus.js';
@@ -177,4 +183,110 @@ test('held hits present contact immediately and settle damage, chain credit and 
   assert.equal(impactTarget.hull, 0);
   assert.deepEqual(ploughKills, [contact.pos]);
   assert.equal(state.massline2.plough.speed[rock.id], 140);
+});
+
+function lateImpact({ frozen = false, staleLock = false, hull = 4 } = {}) {
+  const h = setup();
+  const { state, bus, helpers, spawn, runSystems, combatSystem } = h;
+  const player = spawn({ isPlayer: true, team: 0 });
+  state.playerId = player.id;
+  const rock = spawn({ type: 'asteroid', pos: { x: 150, z: 0 }, mass: 500, radius: 24 });
+  for (let i = 0; i < COMBAT_ENSURE_PER_TICK; i++) spawn();
+  const victim = spawn({ hull, hullMax: hull, mass: 16, radius: 12, pos: { x: 100, z: 0 } });
+  runSystems();
+  assert.equal(state.combat.entities[victim.id], undefined);
+  const owner = Object.create(collisionConsequences);
+  owner.init({ state, bus, helpers, registry: { get: name => name === 'combat' ? combatSystem : null } });
+  const kernel = combatSystem.kernel;
+  if (frozen) {
+    // A previous packet is ahead of the freeze. Warming this hull cannot let
+    // the shattering contact jump the queue.
+    const tiny = scalarHitToDamagePacket({ damage: 1, damageType: 'kinetic', source: { kind: 'weapon' } });
+    assert.equal(kernel.routeDamage({ targetId: victim.id, attackerId: player.id, packet: tiny }).deferred, true);
+    kernel.capabilities(victim.id);
+    state.combat.entities[victim.id].statuses[CRYO_LOCK_STATUS_ID] = { stacks: 1, expiresTick: state.tick + 60 };
+    if (staleLock) stampOccupantGeneration(state, victim);
+  }
+  const kills = [], shards = [];
+  bus.on('entity:killed', p => {
+    if (p.id === victim.id) kills.push({ ...p, slam: peekPendingSlam(state, victim.id, state.tick) });
+  });
+  bus.on('combat:shattered', p => shards.push(p.count));
+  const tick = state.tick;
+  owner._resolveContact(victim, rock, {
+    pos: { x: 105, z: 0 }, normal: { x: 1, z: 0 }, preSolveClosingSpeed: 50,
+    tick, kind: 'contact', aId: victim.id, bId: rock.id,
+  }, 4000, tick, { actorId: player.id, weaponId: null, tag: 'telekinesis', appliedTick: tick }, false);
+  assert.equal(victim.alive, true);
+  assert.equal(kills.length, 0);
+  assert.equal(peekPendingSlam(state, victim.id), null, 'no note for unrelated damage while the contact waits');
+  assert.ok(livePiecesFit(state, PHYSICAL_BREAKUP_LAW.livePieceCap), 'nothing reserved across a tick');
+  return { ...h, player, victim, kills, shards, tick };
+}
+
+test('held collision arms its own slam at the lethal packet and preserves the original pose and credit', () => {
+  const h = lateImpact();
+  h.victim.pos.x += 25;
+  h.advanceClock(); h.step();
+  assert.equal(h.kills.length, 1);
+  assert.equal(h.kills[0].killerId, h.player.id);
+  assert.equal(h.kills[0].tick, h.tick);
+  assert.equal(h.kills[0].slam?.pos.x, 100);
+  assert.equal(h.kills[0].slam?.closingSpeed, 50);
+});
+
+test('held frozen impact pays for the shards when the killing packet lands', () => {
+  const h = lateImpact({ frozen: true });
+  h.advanceClock(); h.step();
+  assert.equal(h.kills.length, 1);
+  assert.equal(h.kills[0].shattered, true);
+  assert.deepEqual(h.shards, [SHATTER_SHARD_COUNT]);
+  assert.equal(h.state.entityList.filter(p => p.data?.shatterOf === h.victim.id).length, SHATTER_SHARD_COUNT);
+});
+
+test('a refused ring falls back to a normal lethal slam without suppressing wreckage', () => {
+  const h = lateImpact({ frozen: true });
+  h.advanceClock();
+  const full = reserveFracture(h.state, SG02_SYNC_NATIVE_MINT_BUDGET);
+  assert.ok(full);
+  h.step();
+  full.cancel();
+  assert.equal(h.kills.length, 1);
+  assert.notEqual(h.kills[0].shattered, true);
+  assert.equal(h.kills[0].slam?.closingSpeed, 50);
+  assert.deepEqual(h.shards, []);
+});
+
+test('a recycled slot does not freeze its new occupant with the previous lock', () => {
+  const h = lateImpact({ frozen: true, staleLock: true });
+  h.advanceClock(); h.step();
+  assert.equal(h.kills.length, 1);
+  assert.notEqual(h.kills[0].shattered, true);
+  assert.equal(h.kills[0].slam?.closingSpeed, 50);
+  assert.deepEqual(h.shards, []);
+});
+
+test('load and target reuse drop held effects, source reuse cannot inherit the earlier credit', () => {
+  for (const change of ['load', 'target', 'attacker']) {
+    const h = lateImpact({ frozen: true });
+    if (change === 'load') h.bus.emit('save:loaded', {});
+    else stampOccupantGeneration(h.state, change === 'target' ? h.victim : h.player);
+    h.advanceClock(); h.step();
+    if (change === 'attacker') {
+      assert.equal(h.kills.length, 1);
+      assert.equal(h.kills[0].killerId, null);
+    } else {
+      assert.equal(h.victim.hull, 4);
+      assert.deepEqual(h.kills, []);
+      assert.deepEqual(h.shards, []);
+      assert.ok(livePiecesFit(h.state, PHYSICAL_BREAKUP_LAW.livePieceCap));
+    }
+  }
+});
+
+test('a surviving held impact cannot arm a later unrelated fracture', () => {
+  const h = lateImpact({ hull: 10000 });
+  h.advanceClock(); h.step();
+  assert.ok(h.victim.hull > 0 && h.victim.hull < 10000);
+  assert.equal(peekPendingSlam(h.state, h.victim.id), null);
 });

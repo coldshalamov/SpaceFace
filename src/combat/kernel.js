@@ -144,11 +144,16 @@ export function createCombatKernel(ctx, options = {}) {
       const contactTick = payload.packet?.source?.collisionPresentation?.tick ?? state.tick;
       const held = { ...cloneData(payload), hitTick: payload.hitTick ?? contactTick,
         hitSimTime: payload.hitSimTime ?? state.simTime };
-      const hit = { target, payload: held, queuedTick: state.tick, onApplied: null };
+      const attacker = payload.attackerId == null ? null : getEntity(payload.attackerId);
+      const hit = { target, generation: occupantGenerationOf(target), attacker, attackerGeneration: occupantGenerationOf(attacker),
+        payload: held, queuedTick: state.tick, apply: null, onApplied: null };
       heldHits.push(hit);
       held.impactPresented = presentHeldHit(target, held, contactTick);
       return {
         ok: true, deferred: true, targetId: target.id, attackerId: payload.attackerId ?? null,
+        // The collision owner arms one-hit state only across the actual damage
+        // call. A cancelled hit never reserves a body or leaves a death note.
+        aroundApply(callback) { hit.apply = callback; },
         onApplied(callback) { hit.onApplied = callback; },
       };
     }
@@ -409,10 +414,18 @@ export function createCombatKernel(ctx, options = {}) {
     let kept = 0;
     for (let i = 0; i < count; i++) {
       const hit = heldHits[i];
-      if (!hit.target.alive || getEntity(hit.target.id) !== hit.target) continue;
+      const payload = hit.payload;
+      if (!hit.target.alive || getEntity(payload.targetId) !== hit.target
+        || occupantGenerationOf(hit.target) !== hit.generation) continue;
       if (hit.queuedTick === state.tick || !admitCombatant(hit.target)) heldHits[kept++] = hit;
       else {
-        const result = routeDamageNow(hit.payload);
+        const source = payload.attackerId == null ? null : getEntity(payload.attackerId);
+        if (source && (source !== hit.attacker || occupantGenerationOf(source) !== hit.attackerGeneration)) {
+          payload.attackerId = null;
+        }
+        const result = hit.apply
+          ? hit.apply(payload.packet, payload.attackerId, () => routeDamageNow(payload))
+          : routeDamageNow(payload);
         hit.onApplied?.(result);
       }
     }

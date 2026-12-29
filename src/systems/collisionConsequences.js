@@ -74,10 +74,13 @@ import { adventureFittedRank } from '../data/pilotAdventure.js';
 import { collectAttackModifiers } from '../combat/adventureAttackReaders.js';
 import { cryoLockStacksFromRuntime } from '../combat/cryoLock.js';
 import { shatterFrozen } from '../combat/emergentPrimitives.js';
+import { combatantRuntimeForEntity } from '../combat/runtime.js';
 import {
+  armCapturedSlam,
   clearPendingSlam,
   closingSpeedFromImpact,
   consumeBreakup,
+  consumePendingSlamIfFresh,
   hotDebrisContactScale,
   holdAttachedPlatingLifetimes,
   isSlamFractureCandidate,
@@ -1038,7 +1041,7 @@ export const collisionConsequences = {
     // hot-debris stamp/vel, none of which the pilot-kill flush below rewrites (that routes
     // damage at the target and queues impulses; hot stamps are written at spawn).
     const scaledImpact = scaledImpactForHotDebris(receipt, other, state);
-    let shatterPlan = null, ring = null;
+    let shatterPlan = null, ring = null, displacedSlam = null;
     // SIM-SHATTER-LEAVES-A-HULL: a frozen ship the pilot's haul breaks by its strength
     // rule (pilot.haul, from _haulBreak in a Swarm run) dies by the ordinary haul break
     // and leaves its ordinary wreck, which sticks to the haul. No shard ring is planned
@@ -1056,7 +1059,7 @@ export const collisionConsequences = {
       } else if (plan) {
         shatterPlan = plan;
         ring = reserveFracture(state, shatterPlan.count, { removals: 1 });
-        if (ring) clearPendingSlam(state, target);
+        if (ring) displacedSlam = consumePendingSlamIfFresh(state, target.id, tick);
         else shatterPlan = null;
       }
     }
@@ -1071,11 +1074,11 @@ export const collisionConsequences = {
     // arms the existing hull-burst fling, before the contact's own damage is routed.
     // A haul break is this contact's own kill, so it carries the contact's facts and counts as its
     // damage: the pay, the tricks and the words all read a rope kill off them.
-    let haulKill = null;
+    let haulKill = null, pilotKillResult = null;
     // From here to the shard ring below, whatever is born is something this break left behind.
     this._breakingHaul = pilot.haul ? other : null;
     if (pilot.kill) {
-      const pilotKillResult = this._routePilotCollisionKill(
+      pilotKillResult = this._routePilotCollisionKill(
         target, pilot.kill.attackerId, pilot.kill.sourceKind, tick, pilot.kill.structuralCap, shatterPresentation,
         pilot.haul ? this._contactSourceFacts(target, other, receipt, chainContact) : null,
         pilot.haul ? this._ballTag(target, other, tick, pilot.haul) : null);
@@ -1087,6 +1090,7 @@ export const collisionConsequences = {
     }
     let damage = shatterContactDamageOf(other) ?? scaledImpact;
     if (damage > 0 && !mawCollisionDamageAllowed(state, target, other, receipt)) damage = 0;
+    const ordinaryDamage = damage;
     // A shattered hull dies by the shatter even when the impact alone would have left it a
     // few hull points: lift the routed packet to cover hull plus shield so the one authored
     // blow — not a second contact — is the kill.
@@ -1102,9 +1106,21 @@ export const collisionConsequences = {
       ? this._routeImpactDamage(target, other, receipt, damage, chainContact, shatterPresentation, pilot.haul)
       : null;
     const damageResult = haulKill || ownDamage;
+    if (pilotKillResult?.deferred || ownDamage?.deferred) {
+      // Only the packet that actually kills may leave a slam or spend a ring.
+      // Keep the pose, never the pooled contact or a reservation across ticks.
+      ring?.cancel();
+      const settle = this._heldImpact(target, other, receipt, {
+        slam: displacedSlam || consumePendingSlamIfFresh(state, target.id, tick),
+        plan: shatterPlan, haul: !!pilot.haul, haulFrozenBreak, damage,
+        ordinary: shatterPlan && lineProtectedImpactDamage(state, target, other, receipt, Math.min(damage, ordinaryDamage)),
+      });
+      if (pilotKillResult?.deferred) pilotKillResult.aroundApply(settle);
+      if (ownDamage?.deferred) ownDamage.aroundApply(settle);
+    }
     // Resistances can still leave a shattered hull standing after the lifted packet; one
     // reinforcement through the same damage writer finishes the authored shatter death.
-    if (shatterPlan && damageResult && damageResult.ok === true && target.alive !== false) {
+    if (shatterPlan && damageResult?.ok === true && !damageResult.deferred && target.alive !== false) {
       const leftNow = Math.max(0, finite(target.hull)) + Math.max(0, finite(target.shield));
       if (leftNow > 0) {
         this._routeImpactDamage(target, other, receipt, Math.max(damage, leftNow * 2 + 1), chainContact, shatterPresentation);
@@ -1117,20 +1133,7 @@ export const collisionConsequences = {
     this._maybeLastStandRepair(entityById(state, state.playerId), receipt, ownDamage);
     // The shard ring spawns only once the lethal hit is confirmed: a plan whose routed
     // packets the Line cap (or resistances) held survivable leaves the hull whole.
-    if (ring && target.alive === false) {
-      consumeBreakup(target);
-      spawnShatterShards(this, { victim: target, plan: shatterPlan, admission: ring });
-    } else {
-      ring?.cancel();
-      // The haul left the wreck (no breakup consumed, no shards spawned); the ice
-      // still bursts for eye and ear as a count-0 shatter at the ship's position.
-      if (haulFrozenBreak && haulKill && target.alive === false) {
-        this.bus?.emit?.('combat:shattered', {
-          pos: { x: finite(target.pos && target.pos.x), z: finite(target.pos && target.pos.z) },
-          count: 0,
-        });
-      }
-    }
+    if (ring || haulFrozenBreak) this._finishFrozenBreak(target, shatterPlan, ring, haulFrozenBreak && haulKill);
     this._breakingHaul = null;
     if (target.alive !== false) clearPendingSlam(state, target);
 
@@ -1193,8 +1196,62 @@ export const collisionConsequences = {
           provenance: receipt.provenance,
         });
       }
-      if (!shatterPlan) this._maybeTearOffPlating(target, receipt, damageResult, tick);
+    if (!shatterPlan && !damageResult?.deferred) this._maybeTearOffPlating(target, receipt, damageResult, tick);
     }
+  },
+
+  _finishFrozenBreak(target, plan, ring, frozenHaul) {
+    if (target.alive !== false) { ring?.cancel(); return; }
+    if (ring) {
+      consumeBreakup(target);
+      spawnShatterShards(this, { victim: target, plan, admission: ring });
+    } else if (frozenHaul) {
+      // The haul leaves a wreck and a burst, never a second ring of pieces.
+      this.bus?.emit?.('combat:shattered', { pos: { x: finite(target.pos?.x), z: finite(target.pos?.z) }, count: 0 });
+    }
+  },
+
+  _heldImpact(target, other, receipt, { slam, plan, haul, haulFrozenBreak, damage, ordinary }) {
+    const state = this.state;
+    const sourceId = other.id;
+    const sourceLife = other.occupantGeneration;
+    const victimLife = target.occupantGeneration;
+    const sameSource = () => other.occupantGeneration === sourceLife && entityById(state, sourceId) === other;
+    return (packet, attackerId, apply) => {
+      const previous = this._breakingHaul;
+      const structural = packet.flags?.structuralHull;
+      const ring = plan && reserveFracture(state, plan.count, { removals: 1 });
+      if (plan && !ring) {
+        delete packet.source.shattered;
+        if (!structural) packet.channels.kinetic = ordinary;
+      }
+      if (slam && !ring) armCapturedSlam(state, target, { ...slam, tick: state.tick });
+      this._breakingHaul = haul && sameSource() ? other : null;
+      try {
+        const result = apply();
+        if (target.occupantGeneration !== victimLife) return result;
+        // As on a warm hull, reinforce only a real, resisted hit. The admitted
+        // packet retains its contact attribution and cannot requeue itself.
+        if (ring && !structural && result?.ok && target.alive !== false && sameSource()) {
+          const left = Math.max(0, finite(target.hull)) + Math.max(0, finite(target.shield));
+          if (left > 0) {
+            packet.channels.kinetic = lineProtectedImpactDamage(state, target, other, receipt, Math.max(damage, left * 2 + 1));
+            apply();
+          }
+        }
+        if (target.occupantGeneration !== victimLife) return result;
+        if (ring || haulFrozenBreak) this._finishFrozenBreak(target, plan, ring, haulFrozenBreak);
+        if (attackerId === state.playerId) {
+          this._maybeLastStandRepair(entityById(state, state.playerId), structural ? { provenance: { actorId: attackerId } } : receipt, result);
+        }
+        if (!plan && !structural) this._maybeTearOffPlating(target, receipt, result, state.tick);
+        return result;
+      } finally {
+        this._breakingHaul = previous;
+        ring?.cancel();
+        if (slam && target.occupantGeneration === victimLife) clearPendingSlam(state, target);
+      }
+    };
   },
 
   /**
@@ -1850,9 +1907,7 @@ function entityById(state, id) {
 // fh2 tk-shatter: is this body carrying a live cryo lock at the contact tick? Reads the
 // combat runtime the status owner wrote (never creates combat state).
 function hasActiveCryoLock(state, entity, tick) {
-  const runtime = state && state.combat && state.combat.entities
-    ? state.combat.entities[String(entity && entity.id)] : null;
-  return cryoLockStacksFromRuntime(runtime, tick) > 0;
+  return cryoLockStacksFromRuntime(combatantRuntimeForEntity(state, entity), tick) > 0;
 }
 
 // fh2 tk-shatter: a cryo shard striking a body deals its stamped share of the shattering

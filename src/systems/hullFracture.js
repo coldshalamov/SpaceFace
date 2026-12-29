@@ -518,18 +518,12 @@ export function notePendingSlam(state, target, slam = {}) {
   const closingSpeed = Number(slam.closingSpeed);
   if (!isSlamFractureCandidate(target, closingSpeed)) return false;
   const tick = Math.max(0, Math.trunc(finite(slam.tick)));
-  const { slams } = fractureLedger(state);
-  pruneStalePendingSlams(slams, tick);
-  if (slams.size >= PENDING_SLAM_KEY_CAP) {
-    const oldest = slams.keys().next();
-    if (oldest && !oldest.done) slams.delete(oldest.value);
-  }
   // Keep the material point, never the borrowed contact receipt. Some
   // collision producers only know the two centers, so use the struck face.
   const contact = slam.contact;
   const point = Number.isFinite(contact?.x) && Number.isFinite(contact.z)
     && Math.hypot(contact.x - target.pos?.x, contact.z - target.pos?.z) > 1e-4 ? contact : slam.striker;
-  slams.set(lifeKey(target.id, target.occupantGeneration), {
+  return armCapturedSlam(state, target, {
     victimId: target.id,
     victimGeneration: target.occupantGeneration,
     rot: finite(target.rot),
@@ -544,6 +538,18 @@ export function notePendingSlam(state, target, slam = {}) {
     mass: Math.max(0.1, finite(ownMassOf(state, target), 1)),
     radius: Math.max(1, finite(target.radius, 7)),
   });
+}
+
+/** A held hit keeps the original material point and motion, even if the victim has since moved. */
+export function armCapturedSlam(state, target, note) {
+  if (target.id !== note.victimId || target.occupantGeneration !== note.victimGeneration) return false;
+  const { slams } = fractureLedger(state);
+  pruneStalePendingSlams(slams, note.tick);
+  if (slams.size >= PENDING_SLAM_KEY_CAP) {
+    const oldest = slams.keys().next();
+    if (oldest && !oldest.done) slams.delete(oldest.value);
+  }
+  slams.set(lifeKey(target.id, target.occupantGeneration), note);
   return true;
 }
 
