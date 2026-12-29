@@ -40,6 +40,7 @@ import {
   globalToSectorLocalForSector, sectorLocalToGlobalForSector, sectorGlobalOrigin, sectorMembershipAtGlobal, SECTOR_ORIGIN_LATTICE_WU,
 } from '../../data/sectorCoordinates.js';
 import { zonesForSector, zoneTypeMeta, zoneThreat, zoneAt } from '../../data/sectorZones.js';
+import { isRacingCorridorSession } from '../../world/racingCorridor.js';
 import { PLANET_SITE, anvilOrchardFramePosition } from '../../data/planets.js';
 import { auditEdgeKey, gateAuditCatalogEntry, gateTransitClosed, tideBand } from '../../data/worldPressure.js';
 import { activeDriveForState, routeEdgeDist, ROUTE_BASE_FUEL } from '../../systems/routePlanner.js';
@@ -1983,20 +1984,37 @@ function planetaryApproach(center, playerPos) {
   return { x: center.x + dx / distance * radius, z: center.z + dz / distance * radius };
 }
 
+// A passage or vault keeps its sector's encounter type. Index its activity
+// separately so a pilot needn't guess its name or wait for a hazard report.
+const PASSAGE_CHART = { label: 'Flight passage', terms: 'passages overhead dive' };
+const VAULT_CHART = { label: 'Wreck vault', terms: 'vaults maze' };
+function flightSite(zone) {
+  if (typeof zone?.id !== 'string') return null;
+  if (zone.id.startsWith('zone_passage_')) return PASSAGE_CHART;
+  if (zone.id.startsWith('zone_vault_')) return VAULT_CHART;
+  return null;
+}
+
 export function systemZoneTarget(zone, sectorId, playerPos = null) {
   if (!zone || !sectorId) return null;
   const pos = sectorLocalToGlobalForSector({ x: zone.x, z: zone.z }, sectorId);
   const isAnvil = zone.id === PLANET_SITE.zoneId && sectorId === PLANET_SITE.sectorId;
   const approach = isAnvil ? planetaryApproach(pos, playerPos) : null;
+  const activity = flightSite(zone);
   return { kind: 'zone', id: zone.id, sectorId, x: pos.x, z: pos.z,
     drawPos: { x: zone.x, z: zone.z }, radius: zone.radius, name: zone.name,
     factionId: zone.factionId, threat: zone.threat, chartNote: zone.reason,
+    ...(activity ? {
+      searchText: [activity.terms, zone.reason, zone.name?.replaceAll('’', "'"), zone.name?.replaceAll('’', '')].join(' '),
+      // Hand back inside the 72 WU start lights, before either route diverges.
+      courseArrivalRadius: 56,
+    } : {}),
     // Generic zone arrival stops inside Anvil's atmosphere. The authored planet has a
     // separate perimeter fix; an unrecognized planetary zone remains inspection-only.
     ...(isAnvil && approach ? { coursePos: approach, courseArrivalRadius: 80,
       courseLabel: `${zone.name} · outer approach`, planetaryApproach: true }
       : zone.type === 'planetary_mass' ? { courseDisabled: true } : {}),
-    detail: `${zone.hazard ? 'Hazard' : 'Zone'} · ${zone.typeLabel} · threat ${zone.threat || 0}` };
+    detail: `${activity?.label || (zone.hazard ? 'Hazard' : 'Zone')} · ${zone.typeLabel} · threat ${zone.threat || 0}` };
 }
 
 function breakwaterChartTargets(state, sectorId) {
@@ -2051,7 +2069,9 @@ function worldEventChartTargets(state, sectorId) {
 
 function systemZones(state, sid) {
   // Zones (labeled, tinted, threat-ranked regions).
-  return zonesForSector(sid).map((z) => {
+  const zones = zonesForSector(sid);
+  const arena = (state?.run?.kind === 'survival' && state.run.phase !== 'inactive') || isRacingCorridorSession(state);
+  return (arena ? zones.filter(z => !flightSite(z)) : zones).map((z) => {
     const meta = zoneTypeMeta(z.type);
     const c = z.center || { x: 0, z: 0 };
     return {
@@ -2849,7 +2869,7 @@ export function resolveGalaxyMapPrimaryAction(state, target) {
   let label = 'Track Target';
   if (target.kind === 'station') label = 'Set Waypoint';
   else if (target.kind === 'claim') label = 'Set Base Waypoint';
-  else if (target.kind === 'zone') label = 'Align Autopilot';
+  else if (target.kind === 'zone') label = flightSite(target) ? 'Fly to entrance' : 'Align Autopilot';
   else if (target.kind === 'waypoint') label = 'Track Waypoint';
   else if (target.kind === 'bearing') label = 'Set Bearing';
   return { kind: 'waypoint', label, coursePayload };
@@ -4068,13 +4088,13 @@ function gatherPlaces(state, level, curSecId, claimsSystem, isHostile, events, g
     if (p.chartNote) target.chartNote = p.chartNote;
     targets.push(target);
   }
-  // Named danger rings already have a public selectable zone target on SYSTEM. Expose that
-  // exact target in search, without indexing anonymous generated clutter. A named lane the
+  // Named danger rings and flight sites already have a selectable zone target on SYSTEM.
+  // Expose that exact target in search, without indexing generated clutter. A named lane the
   // station boards flagged joins them (inf-lane-chatter-chart): the headline names the lane, so
   // the pilot who heard it can type that name and land on the ring.
   for (const zone of directory ? [] : systemZones(state, sid)) {
     if (!zone.authoredName) continue;
-    if (!zone.hazard && !(zone.chatter && zone.chatter.flagged)) continue;
+    if (!flightSite(zone) && !zone.hazard && !(zone.chatter && zone.chatter.flagged)) continue;
     const target = systemZoneTarget(zone, curSecId, playerEntity(state)?.pos);
     if (target && !zone.hazard && zone.chatter && zone.chatter.mapTag) {
       target.detail = `${target.detail} · ${zone.chatter.mapTag}`;
@@ -6029,21 +6049,14 @@ _stepAnimation(now, dtSec = 0) {
     // Only Overview consumes the per-kind model below. Building its route, market and mission
     // markup on every animation frame while another tab is visible discards all of that work.
     // Selection and navigation controls still project fresh state on every inspector update.
+    const primary = resolveGalaxyMapPrimaryAction(state, t);
+    const buttonLabel = primary?.label || (t.kind === 'rumor' ? 'Manual Search Area' : 'Track Target');
     if (this._activeTab && this._activeTab !== 'place') {
-      const primary = resolveGalaxyMapPrimaryAction(state, t);
-      let label = 'Track Target';
-      if (t.kind === 'sector') label = primary?.label || 'Plot Course';
-      else if (t.kind === 'station' || t.kind === 'gate') label = primary?.label || 'Set Waypoint';
-      else if (t.kind === 'claim') label = 'Set Base Waypoint';
-      else if (t.kind === 'rumor') label = 'Manual Search Area';
-      else if (t.kind === 'zone') label = 'Align Autopilot';
-      else if (t.kind === 'waypoint') label = 'Track Waypoint';
-      this._paintInspectorBody(state, detailsEl, btn, null, label, primary);
+      this._paintInspectorBody(state, detailsEl, btn, null, buttonLabel, primary);
       return;
     }
 
     let html = '';
-    let buttonLabel = 'Track Target';
 
     if (t.kind === 'sector') {
       const sectorId = t.sectorId || t.id;
@@ -6210,11 +6223,6 @@ _stepAnimation(now, dtSec = 0) {
         }
       }
 
-      {
-        const primary = resolveGalaxyMapPrimaryAction(state, t);
-        buttonLabel = primary && primary.label ? primary.label : 'Plot Course';
-      }
-
     } else if (t.kind === 'station' || t.kind === 'gate') {
       const faction = factionNameOf(t.factionId);
       const color = factionColorOf(t.factionId);
@@ -6291,14 +6299,8 @@ _stepAnimation(now, dtSec = 0) {
           missionMapGeometry(state, relevantMission), chartGoal(state));
       }
 
-      {
-        const primary = resolveGalaxyMapPrimaryAction(state, t);
-        buttonLabel = primary && primary.label ? primary.label : 'Set Waypoint';
-      }
-
     } else if (t.kind === 'claim') {
       html += claimInspectorHtml(t);
-      buttonLabel = 'Set Base Waypoint';
     } else if (t.kind === 'rumor') {
       html += `
         <div class="gm-ins-section">
@@ -6313,7 +6315,6 @@ _stepAnimation(now, dtSec = 0) {
           <div class="gm-ins-note">${escapeMapHtml(t.objective || 'Fly the area manually and pulse the scanner. No waypoint is set.')}</div>
         </div>
       `;
-      buttonLabel = 'Manual Search Area';
     } else if (t.kind === 'zone') {
       html += `
         <div class="gm-ins-section">
@@ -6350,7 +6351,6 @@ _stepAnimation(now, dtSec = 0) {
       `;
         }
       }
-      buttonLabel = 'Align Autopilot';
     } else if (t.kind === 'waypoint') {
       const player = playerEntity(state);
       const dist = player && Number.isFinite(t.x) && Number.isFinite(t.z)
@@ -6375,14 +6375,12 @@ _stepAnimation(now, dtSec = 0) {
         </div>
 
       `;
-      buttonLabel = 'Track Waypoint';
     } else if (t.poiType === 'breakwater_spur') {
       html += `<div class="gm-ins-section">
         <div class="gm-ins-kind">Breakwater Spur</div>
         <div class="gm-ins-target-name">${escapeMapHtml(t.stageLabel || 'Loading frame')}</div>
         <div class="gm-ins-note">${escapeMapHtml(t.statusLine || '')}</div>
       </div>`;
-      buttonLabel = 'Track Target';
     } else {
       // General contact
       const contactDist = player && Number.isFinite(t.x) && Number.isFinite(t.z)
@@ -6407,14 +6405,9 @@ _stepAnimation(now, dtSec = 0) {
           <div class="gm-ins-row"><span>Speed</span><span class="gm-ins-row-val">${formatSpeed(contactSpeed)}</span></div>
         </div>
       `;
-      buttonLabel = 'Track Target';
     }
 
-    // SLICE C: the per-kind detail above is the OVERVIEW body. Every other tab renders its own
-    // depth for the same selection, one at a time — the selection detail is no longer the only
-    // thing the panel can show, and it is no longer stacked underneath everything else either.
-    this._paintInspectorBody(state, detailsEl, btn, html, buttonLabel,
-      resolveGalaxyMapPrimaryAction(state, t));
+    this._paintInspectorBody(state, detailsEl, btn, html, buttonLabel, primary);
   },
 
   /**
@@ -8220,6 +8213,14 @@ _stepAnimation(now, dtSec = 0) {
     if (goal && goal.sectorId) items.push({ group: 'Go to', label: `Goal · ${goal.label || 'Objective'}`, sub: sectorNameOf(state, goal.sectorId), run: () => this._focusSectorById(goal.sectorId) });
     const here = currentSectorId(state);
     if (here) items.push({ group: 'Go to', label: 'Your sector', sub: sectorNameOf(state, here), run: () => this._focusSectorById(here) });
+    // The empty / palette teaches the local names. Selecting one only frames
+    // the site. Committing a different course stays a separate, explicit act.
+    for (const zone of systemZones(state, here)) {
+      const activity = flightSite(zone);
+      if (!activity) continue;
+      items.push({ group: 'Go to', label: zone.name, sub: activity.label,
+        run: () => this._selectSearchTarget(systemZoneTarget(zone, here)) });
+    }
     if (frames.frameShipAndDestination && frames.frameShipAndDestination.available) items.push({ group: 'Go to', label: 'Zoom: ship and destination', key: '0', run: () => this._activateFraming('frame-both') });
     if (frames.returnToShip && frames.returnToShip.available) items.push({ group: 'Go to', label: 'Return to ship', run: () => this._activateFraming('return-to-ship') });
     const level = this._activeLevel();

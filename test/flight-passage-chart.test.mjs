@@ -1,0 +1,261 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createGameState } from '../src/core/gameState.js';
+import { createBus } from '../src/core/eventBus.js';
+import { createSimulation, SIM_DT } from '../src/core/sim.js';
+import { physics } from '../src/core/physics.js';
+import { FLIGHT_PASSAGES, PASSAGE_BY_SECTOR } from '../src/data/flightPassages.js';
+import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
+import { SECTORS } from '../src/data/sectors.js';
+import { WRECK_VAULTS } from '../src/data/wreckVaults.js';
+import { flightV3 } from '../src/systems/flightV3.js';
+import { input } from '../src/systems/input.js';
+import { makeShipEntitySpec } from '../src/systems/ships.js';
+import { world } from '../src/systems/world.js';
+import { installDom, dispatch } from './helpers/mini-dom.mjs';
+import { rankPlaces } from '../src/ui/chart/chartPlaces.js';
+import { createUiInput } from '../src/ui/input.js';
+import { materializePassage } from '../src/world/flightPassageLayout.js';
+import { observePassage } from '../src/world/flightPassageRun.js';
+import { configureRacingCorridorSession } from '../src/world/racingCorridor.js';
+
+// The chart reads DOM availability once when its module is evaluated.
+const dom = installDom();
+const { buildSystemModel, chartScreen, getSearchTargets, mapSearchMatches, mapSearchTargetPriority,
+  resolveGalaxyMapPrimaryAction, systemZoneTarget } = await import('../src/ui/chart/chartScreen.js');
+dom.restore();
+
+const sectors = Object.fromEntries(SECTORS.map(s => [s.id, s]));
+const sites = [...FLIGHT_PASSAGES, ...WRECK_VAULTS];
+const toGlobal = (site, point) => sectorLocalToGlobalForSector(point, site.sectorId);
+const zoneId = site => 'zone_' + site.id;
+const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
+function flight(state, site) {
+  state.mode = 'flight';
+  state.run = { kind: 'adventure' };
+  state.world.currentSectorId = site.sectorId;
+  state.world.sectors = sectors;
+  state.world.discovery = { [site.sectorId]: { discovered: true, visitedCount: 1 } };
+}
+
+function systemPick(state, site) {
+  const model = buildSystemModel(state, site.sectorId);
+  const zone = model.zones.find(z => z.id === zoneId(site));
+  assert.ok(zone, site.name + ' appears on the system map');
+  return systemZoneTarget(zone, site.sectorId, state.entities.get(state.playerId)?.pos);
+}
+
+test('local passages and vaults can be found by name or activity with overlays off, apart from the station directory', () => {
+  for (const site of sites) {
+    const state = createGameState(49);
+    flight(state, site);
+    const vault = site.id.startsWith('vault_');
+    const terms = vault ? ['vault', 'maze'] : ['passage', 'dive'];
+    const stem = vault ? 'zone_vault_' : 'zone_passage_';
+    const pick = systemPick(state, site);
+    assert.equal(pick.chartNote, site.reason);
+    assert.deepEqual(pick.drawPos, site.entry);
+    const action = resolveGalaxyMapPrimaryAction(state, pick);
+    assert.equal(action.kind, 'waypoint');
+    assert.equal(action.label, 'Fly to entrance');
+    assert.deepEqual(action.coursePayload.pos, toGlobal(site, site.entry));
+    assert.equal(action.coursePayload.arrivalRadius, 56);
+    for (const level of ['local', 'system', 'galaxy']) {
+      const targets = getSearchTargets(state, level, site.sectorId, null, null, false);
+      const local = targets.filter(target => target.id?.startsWith?.(stem));
+      assert.deepEqual(local, [pick], 'only the current sector site of that kind is listed');
+      for (const query of [site.name, site.name.replaceAll('’', "'"), ...terms]) {
+        assert.ok(mapSearchMatches(local[0], query), site.name + ' missing for ' + query);
+      }
+      assert.equal(rankPlaces(targets, '', 'repair', site.sectorId, null)
+        .some(target => target.kind === 'zone'), false);
+    }
+    state.run = { kind: 'survival', phase: 'active' };
+    assert.equal(getSearchTargets(state, 'system', site.sectorId).some(hit => hit.id === zoneId(site)), false);
+  }
+});
+
+test('temporary circuit sessions never advertise absent passages or vaults', t => {
+  const state = createGameState(49);
+  const site = WRECK_VAULTS[0];
+  flight(state, site);
+  state.world.sectors = structuredClone(sectors);
+  configureRacingCorridorSession(state, true);
+  t.after(() => configureRacingCorridorSession(state, false));
+  const targets = getSearchTargets(state, 'system', site.sectorId);
+  assert.equal(targets.some(hit => /^zone_(passage|vault)_/.test(hit.id)), false);
+  configureRacingCorridorSession(state, false);
+  assert.ok(systemPick(state, site));
+});
+
+test('N, / and Enter frame a local passage without replacing the tracked job until the pilot commits', t => {
+  const env = installDom();
+  const doc = env.document, oldWindow = globalThis.window;
+  const originalDraw = chartScreen._draw;
+  const keys = [];
+  doc.addEventListener = (type, fn) => { if (type === 'keydown') keys.push(fn); };
+  doc.removeEventListener = () => {};
+  doc.activeElement = doc.body;
+  globalThis.window = { addEventListener() {}, removeEventListener() {}, innerWidth: 1366, innerHeight: 768, devicePixelRatio: 1 };
+  t.after(() => {
+    chartScreen._draw = originalDraw;
+    if (chartScreen._visible) chartScreen.onHide();
+    env.restore();
+    globalThis.window = oldWindow;
+  });
+  const state = createGameState(49), bus = createBus();
+  const site = PASSAGE_BY_SECTOR.sector_ceres_belt;
+  flight(state, site);
+  const player = { id: 1, type: 'ship', alive: true, isPlayer: true, pos: toGlobal(site, { x: 0, z: 0 }), vel: { x: 0, z: 0 } };
+  state.entities.set(1, player);
+  state.playerId = player.id;
+  state.ui.trackedMissionId = 'job';
+  state.missions.active = [{ id: 'job', title: 'Bring back ore', destSectorId: site.sectorId }];
+  const original = state.nav.waypoint = {
+    kind: 'mission', missionId: 'job', label: 'Bring back ore', sectorId: site.sectorId, pos: { ...player.pos },
+  };
+  const root = doc.createElement('div');
+  doc.body.appendChild(root);
+  const select = root.querySelector.bind(root);
+  root.querySelector = selector => {
+    const el = select(selector);
+    if (selector === 'canvas') el.getContext = () => null;
+    if (selector === '.gm-search-input' && !el.select) { el.select = () => {}; el.value = ''; }
+    return el;
+  };
+  const courses = [];
+  bus.on('ui:setCourse', course => courses.push(course));
+  let top = null;
+  const manager = { isOpen: () => !!top, top: () => top,
+    pushScreen(id) { top = id; chartScreen.onShow(ctx); return true; },
+    popScreen() { top = null; chartScreen.onHide(); },
+  };
+  const ctx = { state, bus, registry: { get: () => null }, screenManager: manager };
+  // Exercise the shipped markup, place finder, search handler and course button.
+  // Only the canvas painter is outside this controller test.
+  chartScreen._draw = () => {};
+  chartScreen.mount(root, ctx);
+  const controls = createUiInput(ctx, manager);
+  t.after(() => controls.dispose());
+  const key = (key, target) => ({ key, target, preventDefault() {}, stopPropagation() {} });
+  const open = { ...key('n', doc.body), code: 'KeyN' };
+  for (const listener of keys) listener(open);
+  assert.equal(top, 'galaxyMap');
+  assert.equal(chartScreen._activeLevel(), 'system');
+  assert.match(root.textContent, /\/ · Ctrl K/);
+  const search = root.querySelector('.gm-search-input');
+  assert.equal(chartScreen.onKey(key('/', root), ctx), true);
+  assert.ok(doc.activeElement === search, 'slash moves focus to search');
+  dispatch(search, 'focus');
+  const menu = root.querySelector('#gm-place-results');
+  assert.match(menu.textContent, /Flight passage/);
+  assert.match(menu.textContent, /Goal/);
+  assert.ok(menu.textContent.indexOf('Goal') < menu.textContent.indexOf(site.name));
+  search.value = 'dive copper';
+  dispatch(search, 'input');
+  assert.match(menu.textContent, /Drill Gallery/);
+  // mini-dom implements closest() for one selector at a time.
+  for (const el of [search, root.querySelector('#gm-set-course-btn')]) {
+    const closest = el.closest.bind(el);
+    el.closest = list => list.split(',').map(s => closest(s.trim())).find(Boolean) || null;
+  }
+  assert.equal(chartScreen.onKey(key('n', search), ctx), false, 'the chart leaves typed letters to the field');
+  for (const listener of search.listeners.keydown) listener(key('Enter', search));
+  assert.equal(chartScreen._selectedTarget.id, zoneId(site));
+  assert.ok(distance(chartScreen._camera.focusGlobal, toGlobal(site, site.entry)) < 1e-4);
+  assert.match(root.querySelector('.gm-inspector-details').textContent, /Round the rock shoulder/);
+  const primary = root.querySelector('#gm-set-course-btn');
+  assert.equal(primary.textContent, 'Fly to entrance');
+  assert.ok(doc.activeElement === primary, 'selecting a result moves focus to its primary action');
+  assert.equal(courses.length, 0);
+  assert.equal(state.nav.waypoint, original);
+  assert.equal(chartScreen.onKey(key('Enter', primary), ctx), false, 'native button owns Enter');
+  primary.click();
+  assert.equal(courses.length, 1);
+  assert.deepEqual(courses[0].pos, toGlobal(site, site.entry));
+  assert.equal(courses[0].autopilot, true);
+  assert.equal(state.ui.trackedMissionId, 'job');
+  assert.equal(top, null);
+
+  // In a sector with a side vault the pilot can also pick its name directly.
+  const vault = WRECK_VAULTS[0];
+  flight(state, vault);
+  player.pos = toGlobal(vault, { x: 0, z: 0 });
+  manager.pushScreen('galaxyMap');
+  assert.equal(chartScreen.onKey(key('/', root), ctx), true);
+  dispatch(search, 'focus');
+  const row = [...menu.querySelectorAll('[data-pal]')].find(el => el.textContent.includes(vault.name));
+  assert.ok(row, vault.name + ' in local suggestions');
+  row.click();
+  assert.equal(chartScreen._selectedTarget.id, zoneId(vault));
+  assert.ok(distance(chartScreen._camera.focusGlobal, toGlobal(vault, vault.entry)) < 1e-4);
+  assert.equal(courses.length, 1, 'browsing a second site issues no course');
+});
+
+// Focus on the charted departure corridor and the real solid site. Keep ambient
+// encounters, traffic and unrelated sector spawns out of this repeatable run.
+for (const site of sites) flyTo(site);
+for (const id of ['sector_helios_prime', 'sector_ceres_belt', 'sector_the_bolus']) {
+  const site = PASSAGE_BY_SECTOR[id];
+  const station = sectors[id].stations[0];
+  const scale = 200 / distance(site.entry, station.pos);
+  const x = station.pos.x + (site.entry.x - station.pos.x) * scale;
+  const z = station.pos.z + (site.entry.z - station.pos.z) * scale;
+  flyTo(site, { x, z }, 'near ' + station.name);
+}
+
+function flyTo(site, origin = { x: 0, z: 0 }, from = 'the sector origin') {
+  const sid = site.sectorId;
+  test('fly to ' + site.name + ' from ' + from, async t => {
+    const zoneWorld = { ...world, update(_dt, state) {
+      this._tickZoneLabel(state);
+      observePassage(state, this.bus);
+    } };
+    const sim = createSimulation({ seed: 543, systems: [zoneWorld, input, flightV3, physics] });
+    t.after(() => sim.dispose());
+    const { state, bus } = sim;
+    flight(state, site);
+    state.settings.gameplay.physicsBackend = 'rapier-dynamic';
+    const start = toGlobal(site, origin);
+    const entry = toGlobal(site, site.entry);
+    const player = sim.spawn(makeShipEntitySpec('ship_kestrel', {
+      isPlayer: true, player: state.player, pos: start, rot: 0,
+    }));
+    state.playerId = player.id;
+    const owner = sim.registry.get('world');
+    const active = state.world.activeSector = owner._emptySectorBag();
+    materializePassage(owner, sectors[sid], active);
+    assert.equal(active.dressing.filter(row => row.passageId === site.id).length, site.bars.length);
+    assert.equal(await sim.registry.get('physics').prepareBackend(state, { reset: true }), true);
+    const entered = [], hits = [], credit = [];
+    bus.on('world:zoneEntered', row => entered.push(row));
+    bus.on('flight:passage', row => credit.push(row));
+    bus.on('physics:impact', e => { if (e.aId === player.id || e.bId === player.id) hits.push([e.tick,
+      e.preSolveClosingSpeed, e.aId === player.id ? e.bId : e.aId]); });
+    const places = getSearchTargets(state, 'system', sid);
+    const hitsByName = rankPlaces(places, site.name, '', sid, player.pos, target => mapSearchTargetPriority(state, target));
+    assert.equal(hitsByName[0]?.id, zoneId(site));
+    const screen = Object.assign(Object.create(chartScreen), { _ctx: { state, bus }, _selectedTarget: hitsByName[0] });
+    screen._activateSelectedCourse();
+    assert.equal(state.nav.autopilot.active, true);
+    let arrival = -1, atArrival = 0;
+    for (let i = 0; i < 1500; i++) {
+      sim.step(SIM_DT);
+      if (state.nav.autopilot.status === 'arrived' && arrival < 0) {
+        arrival = i;
+        atArrival = distance(player.pos, entry);
+      }
+      if (arrival >= 0 && i - arrival >= 90) break;
+    }
+    const remaining = distance(player.pos, entry);
+    assert.ok(arrival >= 0, 'autopilot status ' + state.nav.autopilot.status);
+    assert.equal(state.nav.autopilot.active, false, 'the pilot has control again');
+    assert.ok(atArrival >= 30 && atArrival <= 60, 'handed back at ' + atArrival + ' WU');
+    assert.ok(remaining < 72, 'coasted outside the entrance to ' + remaining + ' WU');
+    assert.ok(Math.hypot(player.vel.x, player.vel.z) < 12, 'ship settled after handback');
+    assert.ok(entered.some(row => row.zoneId === zoneId(site) && row.reason === site.reason));
+    assert.deepEqual(hits, []);
+    assert.equal(credit.length, 0);
+  });
+}
