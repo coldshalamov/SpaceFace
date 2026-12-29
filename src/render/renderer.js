@@ -21511,17 +21511,29 @@ export const render = {
           // path above. A busy round on a busy machine lands ships late, several in a row,
           // so only a picture still changing after eight rebuilds is a Retry.
           const opening = getLoadSession(this).opening;
-          if ((opening.staleRecaptures || 0) >= 8 && !opening.staleRecapture) {
+          const jump = opening.liveArrival?.attempt === requirement?.deferredAttempt() && opening.liveArrival;
+          if (jump && !jump.current()) return false;
+          const canCapture = typeof this.state.render.captureOpeningSubmissionPlanSteps === 'function';
+          if (!opening.staleRecapture && ((opening.staleRecaptures || 0) >= 8 || (jump && !canCapture))) {
+            // A live jump has no pending launch to retry. Never replay an old
+            // launch or expose an unverified sector. Offer the player a way back.
+            const error = jump
+              ? Object.assign(new Error('Destination picture could not be captured'), { code: 'SECTOR_PICTURE_FAILED' })
+              : Object.assign(new Error('Opening attachment kept changing before first submit'), { code: 'OPENING_KEPT_CHANGING' });
+            const enterSerial = this.state.world?.enterSerial;
             requirement?.invalidateReceipts();
-            requirement?.fail('submission', Object.assign(
-              new Error('Opening attachment kept changing before first submit'), { code: 'OPENING_KEPT_CHANGING' }));
+            if (requirement?.fail('submission', error) && jump && requirement.isCurrent()) {
+              this.bus.emit('render:sectorArrivalFailed', {
+                ...key, enterSerial, stage: 'submission', code: error.code, error: error.message,
+              });
+            }
             return false;
           }
-          if (!opening.staleRecapture && typeof this.state.render.captureOpeningSubmissionPlanSteps === 'function') {
+          if (!opening.staleRecapture && canCapture) {
             opening.staleRecaptures = (opening.staleRecaptures || 0) + 1;
             const pictureSession = getLoadSession(this.state);
             const attempt = requirement?.deferredAttempt();
-            const current = () => getLoadSession(this.state) === pictureSession
+            const current = () => (!jump || jump.current()) && getLoadSession(this.state) === pictureSession
               && getLoadRequirement(pictureSession) === requirement && requirement?.deferredAttempt() === attempt;
             const recapture = (async () => {
               const steps = this.state.render.captureOpeningSubmissionPlanSteps();
@@ -21764,6 +21776,7 @@ export const render = {
     if (openingSession && openingSession === getLoadSession(this)) {
       const requirement = getLoadRequirement(openingSession);
       if (!requirement || requirement.submittedKey()) {
+        openingSession.opening.liveArrival = null;
         releaseOpeningPlan(openingSession.picture.plan);
         releaseOpeningResourceRoster(openingSession);
       }
@@ -22629,16 +22642,25 @@ export async function armSectorArrivalPublishRelease(owner, capturePlan, current
   }
   // The session survives a jump, but programs owned by the departed sector can
   // be disposed. Capture the destination before the sector shell lets flight resume.
-  if (capturePlan && (session.picture.receipt || session.opening.arrivalCaptureMissing)) {
+  const live = Number.isFinite(session.paint.firstPlayableFrameAt);
+  let captureError;
+  if (capturePlan && (live || session.picture.receipt || session.opening.arrivalCaptureMissing)) {
     const stale = () => !current() || session.aborted || owner._contextLost || state.render.contextLost
       || (state.mode !== 'flight' && state.mode !== 'paused');
     const run = createSectorStepRunner(state, stale,
       createSlicedYield(yieldToBrowser, { sliceMs: OPENING_CENSUS_SLICE_MS }));
-    const plan = await run('arrivalPlan', capturePlan());
-    if (stale()) return owner;
-    const receipt = plan?.complete && await run('arrivalReceipt', createOpeningSubmissionReceiptSteps(
-      owner.renderer, plan, { scene: owner.scene, programMaterials: owner._renderGraph?.openingProgramMaterials?.() || [] },
-    ));
+    let plan, receipt;
+    try {
+      plan = await run('arrivalPlan', capturePlan());
+      if (stale()) return owner;
+      receipt = plan?.complete && await run('arrivalReceipt', createOpeningSubmissionReceiptSteps(
+        owner.renderer, plan, { scene: owner.scene, programMaterials: owner._renderGraph?.openingProgramMaterials?.() || [] },
+      ));
+    } catch (error) {
+      // Even the construction of a census can throw. Retire the departed
+      // receipt and arm the same bounded recapture before reporting the fault.
+      captureError = error;
+    }
     if (stale()) return owner;
     session.picture.plan = plan || null;
     session.picture.receipt = receipt || null;
@@ -22660,7 +22682,9 @@ export async function armSectorArrivalPublishRelease(owner, capturePlan, current
   } else {
     requirement.beginArrivalFrame();
   }
+  session.opening.liveArrival = live ? captureDeferredArrival(state, session, requirement) : null;
   armOpeningPublication(state, session, requirement);
+  if (captureError) throw captureError;
   return owner;
 }
 

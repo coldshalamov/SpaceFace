@@ -1242,6 +1242,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     release.raf = requestUiFrame(check);
   }
   function hide({ completed = true, releaseAfterReveal = false, submitted = false, dissolve = false } = {}) {
+    if (startupFailure?.arrivalSession) return;
     const tStart = now();
     const flipped = visible();
     if (releaseAfterReveal && requirementWatch) endedRequirements.add(requirementWatch.requirement);
@@ -1474,6 +1475,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
   }
   function clearStartupFailure({ dismiss = false } = {}) {
     if (!startupFailure) return false;
+    if (startupFailure.arrivalSession && startupFailure.arrivalSession === getLoadSession(renderOwner())) releaseHoldNow();
     startupFailure = null;
     removeFailurePane();
     activeStage = null;
@@ -1497,8 +1499,10 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       ?? failure.error ?? payload.message ?? failure.message ?? payload.causes?.[0];
     const message = messageValue && typeof messageValue === 'object' && 'message' in messageValue
       ? String(messageValue.message) : String(messageValue ?? 'No technical detail was provided.');
-    const headline = code === 'SIM_WORKER_UNAVAILABLE' ? 'The ship stopped answering.' : "That launch didn't take.";
-    const body = backOnly ? 'Go back to the menu and launch again.' : 'Try it again, or go back to the menu.';
+    const headline = code === 'SECTOR_PICTURE_FAILED' ? 'This sector could not be shown.'
+      : code === 'SIM_WORKER_UNAVAILABLE' ? 'The ship stopped answering.' : "That launch didn't take.";
+    const body = code === 'SECTOR_PICTURE_FAILED' ? 'Flight is paused. Returning to the menu may lose unsaved progress.'
+      : backOnly ? 'Go back to the menu and launch again.' : 'Try it again, or go back to the menu.';
     const stageLabel = trimmed(payload.stageLabel) || (code === 'LOAD_STALLED' ? requirementWords({ stage }) : '');
     // SF_TEXTURE_BUDGET carries { used, requested, limit }: keep it on the pane so the probe
     // log shows how far over the preset the ledger was, not just that it refused.
@@ -1518,14 +1522,15 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
   }
   function showStartupFailure(payload = {}) {
     if (disposed || !eventMatchesCurrentGeneration(payload)) return false;
-    const backOnly = payload.code === 'SIM_WORKER_UNAVAILABLE' && payload.retryable === false;
+    const arrival = payload.code === 'SECTOR_PICTURE_FAILED';
+    const backOnly = arrival || (payload.code === 'SIM_WORKER_UNAVAILABLE' && payload.retryable === false);
     if (backOnly) clearStartupFailure();
     if (startupFailure) return false;
     // Continue fails through its own door, which names every late failure the same way. Put back
     // the code and stage the requirement reported.
     const raised = requirementFailure;
     requirementFailure = null;
-    if (raised && raised.generation === state?.render?.admissionRunGeneration && payload.code !== 'SIM_WORKER_UNAVAILABLE') {
+    if (!arrival && raised && raised.generation === state?.render?.admissionRunGeneration && payload.code !== 'SIM_WORKER_UNAVAILABLE') {
       payload = { ...payload, ...raised, originalMessage: raised.error };
     }
     // B5: retain (do not cancel) the failed requirement until the player
@@ -1539,6 +1544,11 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     cancelRevealWait(); clearWork(); accumulator = null; pendingWork = null; session++;
 
     startupFailure = startupFailureCopy(payload, { backOnly });
+    if (arrival) {
+      startupFailure.arrivalSession = getLoadSession(state.render);
+      retainedFailedRequirement = startupFailure.arrivalSession.currentRequirement();
+      setFlightVeilHold(state.render, true);
+    }
     removeWorkerEscape();
     stallWatch.stop();
     resetStall();
@@ -1702,6 +1712,17 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       }
     }),
     bus.on('game:startFailed', (payload = {}) => { launchLoadingEdge = true; showStartupFailure(payload); }),
+    // Flight has already started. The old launch intent may describe another
+    // run, so only this failed visit can ask the player to return to the menu.
+    bus.on('render:sectorArrivalFailed', (payload) => {
+      if (startupFailure || state.mode !== 'flight' || payload?.code !== 'SECTOR_PICTURE_FAILED'
+        || payload.enterSerial !== state.world?.enterSerial || payload.arrival !== state.world?.currentSectorId
+        || payload.contextEpoch !== (state.contextRestoreSeq ?? null)) return;
+      const req = getLoadSession(state.render).currentRequirement();
+      if (req?.isCurrent() && req.matchesKey(payload) && req.verdict().failure?.code === payload.code) {
+        showStartupFailure(payload);
+      }
+    }),
     bus.on('game:new', resetForNewSession),
     bus.on('game:load', resetForNewSession),
     bus.on('game:exitToMenu', () => {

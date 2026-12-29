@@ -1352,6 +1352,49 @@ test('a startup failure cancels an uncovered reveal before its world submit', (t
   }
 });
 
+test('a failed live jump pauses until Back without replaying the last launch', async () => {
+  const f = fixture('flight');
+  f.state.world = { currentSectorId: 'ceres', enterSerial: 7 };
+  f.state.contextRestoreSeq = 2;
+  const presenter = await makePresenter(f);
+  try {
+    presenter.hide({ completed: false });
+    const load = getLoadSession(f.state.render);
+    const payload = { generation: 3, arrival: 'ceres', contextEpoch: 2, enterSerial: 7,
+      code: 'SECTOR_PICTURE_FAILED', stage: 'submission', error: 'failed capture' };
+    const req = load.beginRequirement(payload);
+    req.fail('submission', Object.assign(new Error(payload.error), { code: payload.code }));
+    const holds = [];
+    f.state.render.onFlightVeilHoldChanged = value => holds.push(value);
+    for (const stale of [{ generation: 2 }, { enterSerial: 6 }, { arrival: 'helios' }, { contextEpoch: 1 }]) {
+      f.bus.emit('render:sectorArrivalFailed', { ...payload, ...stale });
+    }
+    assert.equal(f.overlay.querySelector('[data-startup-failure]'), null);
+    assert.deepEqual(holds, []);
+    f.bus.emit('render:sectorArrivalFailed', payload);
+    const pane = f.overlay.querySelector('[data-startup-failure]');
+    assert.ok(pane);
+    assert.match(pane.querySelector('.sf-state__fills').textContent, /unsaved progress/i);
+    assert.equal(pane.getAttribute('data-startup-diagnostic'), 'failed capture');
+    const buttons = pane.querySelectorAll('button');
+    assert.deepEqual(buttons.map(b => b.textContent), ['Back to menu']);
+    presenter.hide({ completed: false });
+    assert.deepEqual(holds, [true]);
+    assert.equal(f.bus.events.some(e => e.name === 'game:exitToMenu'), false);
+    buttons[0].dispatch('click');
+    assert.deepEqual(holds, [true, false]);
+    assert.equal(f.bus.events.some(e => ['game:retryStart', 'game:startFailed'].includes(e.name)), false);
+    assert.equal(f.bus.events.filter(e => e.name === 'game:exitToMenu').length, 1);
+    assert.equal(f.bus.events.at(-1).payload.id, 'mainMenu');
+    assert.equal(f.overlay.querySelector('[data-startup-failure]'), null);
+    assert.equal(req.snapshot().cancelled, 'back');
+    f.bus.emit('game:load', { slot: 'latest' });
+    assert.equal(getLoadSession(f.state.render).veil.holdsSim, false);
+  } finally {
+    presenter.destroy(); globalThis.document = f.priorDocument;
+  }
+});
+
 test('startup failure stays visible through late progress, menu and save-error events with explicit recovery actions', async () => {
   const f = fixture();
   const presenter = await makePresenter(f);
