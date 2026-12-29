@@ -164,7 +164,9 @@ export const missionSpawningOps = {
     // cargo-interactable view on Continue instead of respawning the capsule. Authored starter
     // buoys are payloads too; the living-actor view deliberately excludes that type.
     const starterBuoy = m.type === 'tow_recovery' && m.params?.starterJobId === 'starter_pelican' && authoredStarterSite(m);
-    const useJobView = isCampaign47aB2Rescue(m) || starterBuoy;
+    // Split Manifest's two nets are payloads too. Keep the same live pair when
+    // the sector-enter pass follows acceptance or the driver ensures the cast.
+    const useJobView = isCampaign47aB2Rescue(m) || starterBuoy || m.type === SPLIT_MANIFEST_TYPE;
     // Single-pass producer join (chunked restore only): the sector pass walks each
     // view and the rock domain once and buckets bodies by durable mission identity,
     // so this adopt filters only its own bucket instead of re-walking every living

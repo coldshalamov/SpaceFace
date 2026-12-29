@@ -41,6 +41,7 @@ import { nestOutcomeReceipt } from '../data/nestVisit.js';
 import { BEAT_HINT, BEAT_TRIGGER, BRANCH_CHAIN_COUNT, BRANCH_CHAIN_TYPE, BRANCH_FACTION, BRANCH_INTRO_BY_BRANCH, CONTRACT_47A_B0_TAG, CONTRACT_47A_B1_TAG, CONTRACT_47A_B2_TAG, CONTRACT_47A_B3_TAG, CONTRACT_47A_SAMPLE_ID, CONTRACT_CLAIM_CUT_PERIOD_S, CONTRACT_CLAIM_FLEE_RANGE_WU, CONTRACT_CLAIM_ORBIT_RAD_PER_S, CONTRACT_CLAIM_PLAYER_RANGE_WU, CONTRACT_CLAIM_SCAN_LABEL, CONTRACT_CLAIM_WORK_RANGE_WU, HOME_FACTION, MISSION_WRECK_COLLISION_MASK, SECTOR_BY_ID, STATION_INFO, STORY_SIGNAL_BY_KIND, TYPE_BY_ID, campaign47aOutcomeKey, campaign47aRouteKind, contractClaimSiteMission, isCapitalBossMission, isStoryBranchIntroOffer, missionHostileSpawnPos, mulberryLocal, normalizeMissionReceipts, normalizeSetPieceSettlements, salvagePoolUnits, setPieceCauseOf, setPieceEventFields, CONTRACT_47A_REWARD_CR } from './missionShared.js';
 import { crucibleScreenIsLive } from '../missions/corridorOpeningReadModel.js';
 import { QUIET_BERTH_TUNING, QUIET_BERTH_TYPE, SPLIT_MANIFEST_LOTS, SPLIT_MANIFEST_TUNING, SPLIT_MANIFEST_TYPE, YARD_CUES, splitManifestNetOffset, splitManifestWreckOffset, yardSinkPos } from '../data/yardContracts.js';
+import { refreshYardTow, restoreYardTug, yardDeliveryFocus } from '../missions/forgeYardApproach.js';
 import { missionIdentityOf } from '../world/worldRecords.js';
 import { passengerBeatLine } from '../data/barks.js';
 import { MISSION_TUNING, STORY_BEATS, STORY_BRANCH_INTRO_TAG } from '../data/missions.js';
@@ -735,8 +736,10 @@ export const missionStoryOps = {
     return null;
   },
 
-  /** Waypoint focus: nearest unresolved net, else the lighter, else null → dock marker. */
+  /** Follow the cargo until latched, then the delivery approach. */
   _yardWorkFocus(m) {
+    const delivery = yardDeliveryFocus(this, m);
+    if (delivery) return delivery;
     const player = this.state.entities && this.state.entities.get(this.state.playerId);
     if (m.type === QUIET_BERTH_TYPE) {
       const lighter = this._yardBody(m, 'lighter');
@@ -796,15 +799,15 @@ export const missionStoryOps = {
     if (grant <= 0) { this._noteMissionSpawnDeferred(m, want, 0); return; }
     const rng = nextRng(0);
     let spawned = 0;
-    let slotIndex = 0;
     const bind = (ent, slotKey) => {
       if (!ent) return false;
       if (budget && typeof budget.bindEntity === 'function') budget.bindEntity(ent.id, requester);
       ent.data = ent.data || {};
       ent.data.yardWorkOf = String(m.id);
       ent.data.yardSlotKey = slotKey;
-      this._stampMissionTargetIdentity(ent, m, slotIndex++);
-      ent.data.missionTargetSlot = slotIndex - 1;
+      const slot = slotKey === 'urgent' ? 0 : slotKey === 'heavy' ? 1 : 2;
+      this._stampMissionTargetIdentity(ent, m, slot);
+      ent.data.missionTargetSlot = slot;
       m.targetEntityIds.push(ent.id);
       spawned++;
       return true;
@@ -903,6 +906,7 @@ export const missionStoryOps = {
       const e = this.state.entities.get(id);
       return e && e.alive !== false;
     });
+    restoreYardTug(this, m);
     params.yardLighterState = params.yardLighterState || 'pending';
     const want = (params.yardLighterState === 'pending' && !this._yardBody(m, 'lighter') ? 1 : 0)
       + (this._yardBody(m, 'tug') ? 0 : 1);
@@ -914,7 +918,6 @@ export const missionStoryOps = {
     const rng = nextRng(0);
     const berth = this._yardBerthPos(m) || sinkPos;
     let spawned = 0;
-    let slotIndex = 0;
     // The lighter: drive-dead under load, wedged between the apron and the berth ring.
     if (params.yardLighterState === 'pending' && !this._yardBody(m, 'lighter') && spawned < grant) {
       const pools = params.yardPools || {};
@@ -956,8 +959,8 @@ export const missionStoryOps = {
         if (budget && typeof budget.bindEntity === 'function') budget.bindEntity(ent.id, requester);
         ent.data.yardWorkOf = String(m.id);
         ent.data.yardSlotKey = 'lighter';
-        this._stampMissionTargetIdentity(ent, m, slotIndex++);
-        ent.data.missionTargetSlot = slotIndex - 1;
+        this._stampMissionTargetIdentity(ent, m, 0);
+        ent.data.missionTargetSlot = 0;
         m.targetEntityIds.push(ent.id);
         spawned++;
       } else if (budget && typeof budget.releaseSome === 'function') {
@@ -967,8 +970,8 @@ export const missionStoryOps = {
     // The yard tug: an ordinary worker hull on a two-point apron shuttle, hirable by hail.
     if (!this._yardBody(m, 'tug') && spawned < grant) {
       let ent = null;
-      const a = { x: berth.x - 120, z: berth.z + 80 };
-      const b = { x: sinkPos.x + 60, z: sinkPos.z - 160 };
+      const a = { x: berth.x + 25, z: berth.z + 244 };
+      const b = { x: berth.x + 90, z: berth.z - 20 };
       try {
         ent = helpers.spawnEntity({
           type: 'ship',
@@ -999,8 +1002,8 @@ export const missionStoryOps = {
         // ordinary npcJobs runtime — a hired tow lease is the SF-138 door.
         ent.data.yardWorkOf = String(m.id);
         ent.data.yardSlotKey = 'tug';
-        this._stampMissionTargetIdentity(ent, m, slotIndex++);
-        ent.data.missionTargetSlot = slotIndex - 1;
+        this._stampMissionTargetIdentity(ent, m, 1);
+        ent.data.missionTargetSlot = 1;
         m.targetEntityIds.push(ent.id);
         const npcJobs = helpers.npcJobs;
         if (npcJobs && typeof npcJobs.assign === 'function') {
@@ -1034,6 +1037,7 @@ export const missionStoryOps = {
    *  Every lot resolved settles the contract on the shares actually landed. */
   _driveSplitManifest(m, index, state) {
     if ((state.world && state.world.currentSectorId) !== m.destSectorId) return;
+    refreshYardTow(this, m);
     const params = m.params || (m.params = {});
     const sinkPos = this._yardSinkPos(m);
     if (!sinkPos) return;
@@ -1058,7 +1062,7 @@ export const missionStoryOps = {
       const d = Math.hypot(net.pos.x - sinkPos.x, net.pos.z - sinkPos.z);
       if (d > SPLIT_MANIFEST_TUNING.dockRange) continue;
       const fast = lot.key !== 'urgent'
-        || (now - (Number(params.yardContactAt) || now)) <= (Number(params.fastWindowS) || SPLIT_MANIFEST_LOTS.urgent.fastWindowS);
+        || (now - Number(params.yardContactAt ?? now)) <= (Number(params.fastWindowS) || SPLIT_MANIFEST_LOTS.urgent.fastWindowS);
       lots[lot.key] = lot.key === 'urgent' && !fast ? 'delivered_late' : 'delivered';
       params[`yardUnits_${lot.key}`] = units;
       m.objectiveProgress = (m.objectiveProgress || 0) + 1;
@@ -1103,6 +1107,7 @@ export const missionStoryOps = {
   /** Per-tick: the lighter parked inside the berth ring settles the contract. */
   _driveQuietBerth(m, index, state) {
     if ((state.world && state.world.currentSectorId) !== m.destSectorId) return;
+    refreshYardTow(this, m);
     const params = m.params || (m.params = {});
     if (params.yardLighterState && params.yardLighterState !== 'pending') return;
     const lighter = this._yardBody(m, 'lighter');

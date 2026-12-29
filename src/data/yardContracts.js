@@ -23,6 +23,7 @@
  */
 
 import { SECTOR_BY_ID } from './sectors.js';
+import { sectorLocalToGlobalForSector } from './sectorCoordinates.js';
 
 // --- Stable ids --------------------------------------------------------------
 
@@ -80,7 +81,7 @@ export const QUIET_BERTH_TUNING = {
   rewardCr: 700,
   berthOffset: { x: 210, z: -90 },   // berth ring, sector-offset from the yard sink
   berthRange: 170,                   // the hull parked inside this ring counts as berthed
-  spawnOffset: { x: -95, z: 130 },   // where the dead lighter materializes, wedged off-dock
+  spawnOffset: { x: 30, z: 250 },    // on the apron side of the station, clear of the dock face
   load: { cmdtyId: 'cmdty_comp_hullplate', qty: 5, lotId: 'yard-qb-load' },
   mass: 46,
   radius: 12,
@@ -98,9 +99,9 @@ export const YARD_CUES = {
   splitManifest: {
     title: 'Two Nets Inbound',
     offerLine: 'Freighter broke up on final. Nets caught the load — one is medical, one is not.',
-    brief: 'The urgent net is medical freight — land it before it goes worthless. '
-      + 'The heavy net is dense; it will fight the tow. Save one fast, work both, '
-      + 'or strip the wreck later — every unit is paid by what lands on our pad.',
+    brief: `Bring in the medical net by the broken freighter within ${SPLIT_MANIFEST_LOTS.urgent.fastWindowS} seconds of first contact for full pay. `
+      + 'Late freight still pays. Find the heavy net off the west edge of the slag field. '
+      + 'Work both or strip the wreck while you’re out there.',
     settleFull: 'Both nets on the pad. The yard pays full.',
     settlePartial: 'One net landed. The manifest closes on what was saved.',
     settleLate: 'The medical lot came in late — partial rate.',
@@ -131,15 +132,16 @@ export function yardSinkPos() {
     ? sector.stations.find((s) => s && s.id === YARD_SINK_STATION_ID)
     : null;
   return (station && station.pos && Number.isFinite(station.pos.x) && Number.isFinite(station.pos.z))
-    ? { x: station.pos.x, z: station.pos.z }
+    ? sectorLocalToGlobalForSector(station.pos, YARD_SECTOR_ID)
     : null;
 }
 
-// Authored net offsets, sector-local relative to the sink.
+// A quick pull past the broken freighter, or a long, straight, heavy haul
+// down the slag field's west shoulder. Leave a runout at each net.
 const NET_OFFSETS = {
-  urgent: { x: -640, z: 480 },
-  heavy: { x: 720, z: -560 },
-  wreck: { x: -140, z: 700 },
+  urgent: { x: -95, z: 470 },
+  heavy: { x: -385, z: -965 },
+  wreck: { x: -285, z: 490 },
 };
 
 export function splitManifestNetOffset(kind) {
