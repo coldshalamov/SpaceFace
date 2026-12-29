@@ -342,7 +342,8 @@ export class ActionPrimitiveComposer {
       const axis=a+Math.PI/2,lip=r*.62;
       const x=s.x+Math.cos(a)*lip,z=s.z+Math.sin(a)*lip;
       for(let side=-1;side<=1;side+=2){
-        const at=side*(w*.45+gap*w*1.15);
+        const travel=side<0&&!reduced?1-smooth(age/.089):gap;
+        const at=side*(w*.45+travel*w*1.15);
         this._piece(6,x,z,axis,at-w*.55,at+w*.55,w*.38,w*.46,-w*.44,0,0,
           seed+side,alpha,1,-.1,.85);
       }
@@ -391,9 +392,9 @@ export class ActionPrimitiveComposer {
         0,0,0,seed,light*(reduced?1:smooth((progress-.23)/.25)),1,-.1,1.35);
       if(reduced)return;
       for(let i=0;i<3;i++){
-        const t=clamp((progress-.08*i)*1.45);
+        const t=clamp((progress-.041*i*i)*(1.88-i*.16));
         if(t<=0||t>=1)continue;
-        const head=seat*(1-(1-t)*(1-t));
+        const head=seat*t*(.46+.54*t);
         const tail=head-reach*(.52-.09*i)*(1-t);
         const offset=(i===0?0:i===1?-1:1)*width*3.8*(1-t);
         this._piece(2,s.x,s.z,a,tail,head,width*(1-.19*i),width*.8,
@@ -443,14 +444,17 @@ export class ActionPrimitiveComposer {
       // Unequal tributaries feed INTO the real weapon-side contact. A loaded
       // throat forms later; there is no identical branching sculpture above the ship.
       for(let i=0;i<3;i++){
-        const heading=a+(i-1)*.68,reach=r*(.66+i*.14),local=smooth((age-i*.09)/.15);
+        const delay=i===0?0:i===1?.068:.158;
+        const charge=smooth((age-delay)/.22);
+        const close=reduced?0:charge*.22;
+        const heading=a+(i-1)*(.68-close),reach=r*(.66+i*.14-close),local=smooth((age-delay)/.15);
         const x=s.x+Math.cos(heading)*reach,z=s.z+Math.sin(heading)*reach;
         this._piece(5,x,z,heading+Math.PI,0,reach,w*.23,w*.32,(i-1)*w*.34,0,0,
-          seed+i*1.7,alpha*local*.60,clamp((age-i*.09)/.2),cutoff+i*.09,.88);
+          seed+i*1.7,alpha*local*(.60-.21*charge),clamp((age-delay)/.2),cutoff+i*.09,.88);
       }
       for(let side=-1;side<=1;side+=2)this._piece(6,s.x,s.z,a+Math.PI/2,
         -w*.55,w*.55,w*.21,w*.32,w*.09,side*w*.36,0,seed+side,
-        alpha*smooth((age-.20)/.18)*.72,1,cutoff+.12,.72);
+        alpha*smooth((age-.20)/.18)*.86,1,cutoff+.12,1.09);
       return;
     }
     if(s.event==='ai:formationBroken'){
@@ -485,7 +489,11 @@ export class ActionPrimitiveComposer {
       const failed=verb==='travel-fail',blocked=verb==='travel-block';
       const release=verb==='travel-release',cooling=verb==='travel-cool';
       for(let side=-1;side<=1;side+=2){
-        const flank=r*(1.08+.10*Math.sin(seed+side));
+        // A ship radius is a bounding sphere. Charge just outside the
+        // beam of the hull, then vent from the same two shoulders.
+        // A hostile interdiction still needs to surround the whole ship.
+        const close = !blocked && (!failed || s.kind==='travel.jump.failed');
+        const flank=r*((close?.61:1.08)+.051*Math.sin(seed+side));
         const x=s.x-Math.sin(a)*flank*side,z=s.z+Math.cos(a)*flank*side;
         const delay=side<0?0:.07,local=smooth((age-delay)/.14);
         const peel=reduced?0:smooth((progress-.48)/.45);
@@ -494,9 +502,9 @@ export class ActionPrimitiveComposer {
           // still pushes across the hull, and only a launch throws exhaust.
           const retract=reduced?.76:smooth((age-delay)/.44);
           const tip=r*(.82-1.27*retract);
-          this._piece(6,x,z,a,-r*.75,tip,w*.63,w*.52,side*w*.45,0,0,
+          this._piece(6,x,z,a,-r*.75,tip,w*.32,w*.29,side*w*.26,0,0,
             seed+side,alpha*local,1,-.1,1.05-.69*retract);
-          this._piece(3,x,z,a,tip-r*.16,tip,w*.74,w*.34,0,0,0,
+          this._piece(3,x,z,a,tip-r*.19,tip,w*.46,w*.28,0,0,0,
             seed+side*2.2,alpha*local*(1-.62*retract),1,-.1,1.1-.6*retract);
         }else if(failed||blocked){
           this._piece(4,x,z,a+(side<0?Math.PI:0),-.72,.55,w*.8,w*1.1,0,0,
@@ -505,18 +513,23 @@ export class ActionPrimitiveComposer {
           this._piece(1,x,z,a+side*1.35,0,r*1.35,w*.62,w*.74,w*side*.5,0,0,
             seed+side*2.2,alpha*local*.78,feed,cutoff+side*.10,.82);
         }else if(release){
-          this._piece(1,x,z,a+Math.PI,-r*.20,r*2.7,w*.95,w*.80,w*side*.68,
-            side*peel*w*.5,0,seed+side*2.1,alpha*local,feed,cutoff+side*.08,1.35);
-          this._piece(5,x,z,a,-r*.65,r*.95,w*.38,w*.52,side*w*.45,0,0,
+          // Discharge down each charged rail. Hot exhaust passes the
+          // drive, detaches and outlives the rail on that side.
+          const shed=reduced?0:smooth((progress-.31-delay)/.59);
+          const aft=r*(2.41+.37*side);
+          this._piece(1,x,z,a+Math.PI,r*.36+aft*shed*.75,aft*(1+.42*shed),
+            w*(.49-.34*shed),w*.36,-w*side*.55,-side*peel*w*.54,0,seed+side*2.1,
+            alpha*local,feed,cutoff+side*.08,1.35-.61*shed);
+          this._piece(5,x,z,a,-r*.84,r*.60,w*.14,w*.19,side*w*.24,0,0,
             seed+side,alpha*local*.60,feed,cutoff+.12,.9);
         }else{
           // Full-size seats energize in staggered patches. The later cross-flow only
           // appears once both sides have loaded; cooling sheds light rather than shrinking.
-          this._piece(6,x,z,a,-r*.75,r*.82,w*.63,w*.56,side*w*.45,0,0,
+          this._piece(6,x,z,a,-r*.79,r*(.64+side*.08),w*.26,w*.22,side*w*.27,0,0,
             seed+side,alpha*local,feed,cutoff+side*.07,cooling?.26:1.05);
           const cross=smooth((age-.19-delay)/.18);
-          this._piece(5,x,z,a+side*.23,-r*.26,r*.93,w*.40,w*.44,side*w*.62,
-            side*w*.35,0,seed+side*2.7,alpha*cross*(cooling?.3:.88),feed,cutoff+.16,1.2);
+          this._piece(5,x,z,a+side*.09,-r*.53,r*(.73-side*.08),w*.12,w*.17,side*w*.26,
+            -side*w*.43,0,seed+side*2.7,alpha*cross*(cooling?.3:.88),feed,cutoff+.16,1.2);
         }
       }
       if(release)this._matter(s,age,reduced,'cone',a+Math.PI,r*2.2,
@@ -575,7 +588,8 @@ export class ActionPrimitiveComposer {
           (i-.5)*w*.76,0,i*2.8,alpha*(spent?.58:.91),spent?1:fill,cutoff+(i*.11),spent?.24:.8);
       }
       // The working seam crosses the deposited area; its cooling trail is separate.
-      const scan=reduced?.44:(Math.sin(flowTime*3.1+seed)*.5+.5);
+      const scan=reduced?.44:grind||harvest||spent
+        ? smooth((age-.018)/.31) : (.5+.5*Math.sin(flowTime*3.1+seed));
       this._piece(5,s.x,s.z,axis,-r*.5+scan*r*.35,r*.1+scan*r*.35,w*.43,w*.32,w*.42,
         (scan-.5)*w*.9,0,seed,alpha*(spent?.32:1),feed,cutoff,grind?1.6:1.05);
       // Grind throws two unequal filings along the cut. Yield draws

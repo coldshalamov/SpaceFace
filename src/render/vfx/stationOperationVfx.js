@@ -136,7 +136,7 @@ export class StationOperationVfx {
     if(this.particleOptions.reducedMotion||s._heldAge!=null||s.profile.id==='repair_drone'||s.profile.id==='ore-cut')return;
     // A completed handoff makes one crossing and seats between the jaws.
     // Continuous loaders cycle with a short dwell between loads.
-    const stroke=s.type==='job'?clamp(age/(s.recipe.life*.68)):((age*.68+s.seed*.3)%1);
+    const stroke=s.type==='job'?clamp(age/(s.recipe.life*.68)):((age*.68)%1);
     const from=smooth(stroke/.90)*.84,to=Math.min(1,from+.16);
     p.piece(2,x,z,angle,len*from,len*to,width*.7,width*.5,0,0,0,3,
       alpha*smooth(stroke/.12)*(1-smooth((stroke-.82)/.18)),feed,-.1,heat*1.25);
@@ -190,7 +190,8 @@ export class StationOperationVfx {
       this._connection(s,s.x,s.z,dx,dz,w*.50,alpha,feed,cut,.8);
       // The weld pool brightens between the closing jaws, never midway
       // along the supply line. A stalled arm cannot strike a new arc.
-      const gap=held?.18:1-smooth((age*s.profile.cadenceHz)%1);
+      const cycle=(age*s.profile.cadenceHz)%1;
+      const gap=held?.18:1-smooth(cycle/.49)+smooth((cycle-.86)/.14);
       if(!held)p.piece(3,dx,dz,normal+Math.PI/2,-w*.42,w*.42,w*.72,w*.44,0,0,0,3,
         alpha*(1-gap),feed,cut,flash?.78:1.36);
       for(let i=0;i<2;i++)p.piece(3,dx,dz,normal+Math.PI/2,-w*1.4,w*1.4,w*.70,w*.30,0,(i-.5)*w*.7,0,
@@ -200,11 +201,17 @@ export class StationOperationVfx {
         const at=side*w*gap;
         p.piece(5,dx,dz,normal+Math.PI/2,at-w*.22,at+w*.22,w*.32,w*.28,0,0,0,side,alpha,feed,cut,1.2);
       }
-      if(!held&&progress<.87)p._matter(s,age,false,'repair',normal,w*1.4,dx,dz);
+      if(!held&&gap<.45&&progress<.87)p._matter(s,age,false,'repair',normal,w*1.4,dx,dz);
     }else if(n.kind==='cargo_tractor'){
       this._surface(s.station,s.x,s.z,this.a,true);this._connection(s,this.a.x,this.a.z,s.x,s.z,w*.68,alpha,feed,cut,.9);
-      for(let side=-1;side<=1;side+=2)p.piece(6,s.x,s.z,a,-w,w,w*.4,w*.35,w*.4,side*w*.7,0,side,
-        alpha,clamp(feed-.13),cut+(side+1)*.08,.7);
+      // Seat the same packet the loader actually sent. Release the near
+      // jaw first, then set both jaws before the next stroke.
+      const cycle=(age*.68)%1;
+      for(let side=-1;side<=1;side+=2){
+        const close=held?0:smooth((cycle-.65-side*.018)/.18)*(1-smooth((cycle-.93)/.07));
+        p.piece(6,s.x,s.z,a,-w,w,w*.4,w*.35,w*.4,side*w*(.82-.43*close),0,side,
+          alpha,clamp(feed-.13),cut+(side+1)*.08,.65+.33*close);
+      }
     }else if(n.kind==='sensor_sweep'){
       this._surface(s.station,s.x,s.z,this.a,true);s.x=this.a.x;s.z=this.a.z;s.y=this.a.y;
       const axis=Math.atan2(f.z-s.z,f.x-s.x),scan=held?0:Math.sin(age*1.8+s.seed)*.18;

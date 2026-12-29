@@ -688,7 +688,18 @@ function tickCoil(root, now, reduced) {
     }
   }
   const crawlOn = now < c.crawlUntil || c.warmFrames > 0;
-  for (const mesh of c.crawls) if (!crawlOn) mesh.visible = false;
+  for (let k = 0; k < c.crawls.length; k++) {
+    const mesh = c.crawls[k];
+    if (!crawlOn || reduced) { mesh.visible = false; continue; }
+    if (!mesh.visible) continue;
+    // A leader strikes from one pole, briefly bridges, then burns off
+    // from its source. Cut the existing index range without uploading it.
+    const left = c.crawlUntil - now, age = (charged ? .12 : .15) - left - k * .019;
+    const segments = CRAWL_POINTS - 1;
+    const head = Math.ceil(segments * Math.min(1, Math.max(0, age / .042)));
+    const tail = Math.floor(segments * Math.min(1, Math.max(0, 1 - left / .046)));
+    mesh.geometry.setDrawRange(tail * 6, Math.max(0, head - tail) * 6);
+  }
   tickStorm(c, reduced ? 0 : now, reduced);
   if (c.warmFrames > 0) c.warmFrames -= 1;
 }

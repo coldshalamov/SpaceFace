@@ -756,7 +756,7 @@ export function createLivingPointer() {
   // The long axis follows the local tangent. Face its serrations towards
   // the lens, so they still read when we're looking down a taut Line.
   const gripAxis = new THREE.Vector3(), gripSide = new THREE.Vector3();
-  let gripSize = 1;
+  let gripSize = 1, gripAge = 0, gripWasOn = false;
   function alignGrip(g) {
     const { right, up } = F;
     const x = right.x * g.dx + right.y * g.dy + right.z * g.dz;
@@ -783,7 +783,11 @@ export function createLivingPointer() {
       return;
     }
     const side = j & 1 ? -1 : 1, k = j >> 1, u = k / (CLAW / 2 - 1);
-    const flex = still ? 0 : 0.06 * Math.sin(F.t * 4.3 - u * 2) * (1 - g.load);
+    // Close from root to tip, one jaw a fraction ahead of the other.
+    // The central eye and the aiming point never leave their actual seats.
+    const settle = Math.max(0, gripAge - .045 * u - (side < 0 ? .027 : 0));
+    const catchFlex = still || settle > .42 ? 0 : .54 * Math.exp(-15 * settle) * Math.cos(24 * settle);
+    const flex = still ? 0 : catchFlex + .037 * Math.sin(F.t * 2.6 - u * 2) * (1 - g.load);
     const spread = side * gripSize * (1 - 0.30 * g.load + flex);
     const along = (talonAlong[k] + talonAlong[k + 1]) * gripSize * 0.5;
     const wide = (talonWide[k] + talonWide[k + 1]) * spread * 0.5;
@@ -1014,6 +1018,8 @@ export function createLivingPointer() {
   function draw(frame) {
     F = frame;
     const { core: c, ship: s } = F, dt = F.dt;
+    gripAge = F.grip.on && gripWasOn ? Math.min(1, gripAge + dt) : 0;
+    gripWasOn = F.grip.on;
     uniforms.uRes.value.set(F.width, F.height);
     if (F.reduced || F.asleep) { visitT = -1; chaseOn = false; }
     if (F.pilotView > 0) visitT = -1;
@@ -1159,7 +1165,7 @@ export function createLivingPointer() {
   function visit() { visitT = 0; quiet = 0; visitTurn = -visitTurn; }
 
   /** Put every loose grain at the ship, or straight in its place. */
-  function settle() { for (let i = 0; i < GRAINS; i++) { run[i] = 1; if (role[i] !== LOOSE) { owner[role[i]][slot[i]] = -1; role[i] = LOOSE; } } moved = false; visitT = -1; chaseOn = false; }
+  function settle() { gripWasOn = false; gripAge = 0; for (let i = 0; i < GRAINS; i++) { run[i] = 1; if (role[i] !== LOOSE) { owner[role[i]][slot[i]] = -1; role[i] = LOOSE; } } moved = false; visitT = -1; chaseOn = false; }
 
   return {
     mesh, geometry, material, uniforms, draw, settle, visit, projectLaunch,

@@ -276,11 +276,12 @@ export class WeaponDischargePool {
       const spread=(s.variant==='flak'?.27:.12)*(.55+Math.min(1,t*4));
       const stroke=Math.max(0,1-t/.55);
       const kick=-w*.34*stroke*stroke;
+      const vent=Math.max(.18,1-Math.abs(t-.34)*1.78);
       this._strip(s,-spread*hand,0,.1,length*.86,w*.21,1,0,0,0,-1,kick);
       this._strip(s,spread*.7*hand,0,.05,length,w*.29,1,0,0,0,-1,kick);
       this._strip(s,spread*1.5*hand,0,.1,length*.65,w*.14,1,0,0,0,-1,kick);
-      this._strip(s,-1.17*hand,0,.08,w*(hand>0?1.95:1.14),w*.19,1,0,0,0,-1,kick);
-      this._strip(s,1.06*hand,0,.08,w*(hand>0?1.02:1.57),w*.24,1,0,0,0,-1,kick);
+      this._strip(s,-1.17*hand,0,.08,w*(hand>0?1.95:1.14)*vent,w*.19,1,0,0,0,-1,kick);
+      this._strip(s,1.06*hand,0,.08,w*(hand>0?1.02:1.57)*vent,w*.24,1,0,0,0,-1,kick);
       this._strip(s,.04,0,.1,length*1.07,w*.09,1,0,0,0,-1,kick);
       // Hard machined bar behind the bore: the moving part the blast escapes past.
       this.style=1;
@@ -472,32 +473,41 @@ export class WeaponDischargePool {
       this._strip(s,0,0,.08,length*.7,w*.18);
     }
   }
-  _impactStrips(s,w,length){
+  _impactStrips(s,w,length,reduced){
     const beat=impactBeat(s.variant);
     this.heat=IMPACT_HEAT;
     this.style=beat.style;
     this.color=this.impactTint.setRGB(s.tr,s.tg,s.tb);
     const lean=Math.max(-1,Math.min(1,s.slant))*.55;
     const shield=s.kind===IMPACT_KIND.SHIELD;
+    const kinetic=!shield && beat===IMPACT_BEATS.kinetic;
+    const pulse=!shield && beat===IMPACT_BEATS.coherent;
+    const t=reduced?.24:Math.min(1,s.age/s.life);
+    // The contact is over before the ejecta have cleared the plate.
+    const strike=1-Math.min(1,Math.max(0,(t-.1)*3.7));
+    if(kinetic||pulse)length*=.72+.28*strike;
     // Contact first: one short hard slit exactly at the surface point. It is the sharp impulse;
     // everything after it is aftermath and must not share its terminal plane.
-    this._strip(s,lean*.25,0,.05,length*(beat.style===4?.42:.34),w*(beat.style===4?.10:.15));
+    this._strip(s,lean*.25,0,.05,length*(pulse?.10+.21*strike:kinetic?.12+.17*strike:beat.style===4?.42:.34),w*(beat.style===4?.10:.15));
     // Hot seat: the first frames of a hit are a fat, short, lean-aligned bar at the contact, not a
     // hairline. It is a tapered blade (never a disc or card) and it cools with the same envelope,
     // so the eye gets one bright anchor to hang the slit, fan and ring on at the chase camera.
     this._strip(s,lean*.25,0,.04,length*.2,w*(shield?.30:.36),1,0,0,0,-1,0);
     // A hard hull contact sheds one bright ping along the reflected approach. This is a
     // short outward spark path after the hit, not a claim that the shot bounced with damage.
-    if (!shield && Number.isFinite(s.approachX) && Number.isFinite(s.approachZ)) {
+    if (!shield && !pulse && Number.isFinite(s.approachX) && Number.isFinite(s.approachZ)) {
       const nx = this.yawCos, nz = this.yawSin;
       const dot = s.approachX * nx + s.approachZ * nz;
       const rx = s.approachX - 2 * dot * nx;
       const rz = s.approachZ - 2 * dot * nz;
       if (Math.hypot(rx, rz) > 1e-5) {
         const ping = Math.atan2(rz, rx);
-        this._strip(s, ping - .05, 0, .04, length * (.50 + salt(s.seed, 41) * .12),
+        // Angles in this batch are relative to the already rotated normal.
+        const skim = ping - s.angle;
+        const reach = kinetic ? .29+.18*strike : .50;
+        this._strip(s, skim - .05, 0, .04, length * (reach + salt(s.seed, 41) * .12),
           w * (.075 + salt(s.seed, 42) * .02), 1, 0, w * .07, 0, -1, 0);
-        this._strip(s, ping + .13, 0, .03, length * (.20 + salt(s.seed, 43) * .08),
+        this._strip(s, skim + .13, 0, .03, length * (.14 + salt(s.seed, 43) * .08),
           w * .040, 1, 0, -w * .08, 0, -1, 0);
       }
     }
@@ -506,22 +516,32 @@ export class WeaponDischargePool {
       const grain=salt(s.seed,k);
       const lift=(salt(s.seed,k+5)-.5)*w*.3;
       const width=w*beat.bladeWidth*(.7+.6*salt(s.seed,k+9));
-      if (!shield && beat===IMPACT_BEATS.coherent) {
-        // The split aperture leaves a long incision and a short parallel
-        // return. Keep daylight between them at the normal flight zoom.
-        const reach=(k===0?.54:.25)+.10*grain;
-        this._strip(s,lean+fan*.045,0,.10+w*.06,length*reach*beat.reach,
-          width,1,fan*w*.18,lift);
+      if (pulse) {
+        // The ionized surface races in both directions along the tangent.
+        // Follow the bend of the facet, with a shorter return on one side.
+        const side=k===0?-1:1;
+        const reach=length*(k===0?.79:.423)*(.74+.26*Math.min(1,t*4));
+        const angle=-1.06+lean*.23+fan*.035;
+        const run=reach*(.04+.52*t);
+        this.style=6;
+        // Keep the return on the exposed side of convex receivers.
+        this._strip(s,angle,k===0?angle-.44:angle-.94-grain*.16,-side*run,-side*reach,
+          width*1.48,0,fan*w*.15,lift+w*.21,0,-1,k===0?w*.06:w*.28);
+      } else if (kinetic) {
+        // Short, separated facets and one torn glint. The solid that
+        // continues past the end of this flash belongs to FragmentBursts.
+        const face=lean*1.48+fan*beat.spread+(grain-.5)*.22;
+        const exit=length*(.19+.31*grain+(k===1?.12:0));
+        const end=exit*(.46+1.26*t);
+        this.style=5;
+        this.heat=.88+.33*strike;
+        this._strip(s,face,0,end*(.17+.58*t),end,width*(k===1?1.03:.69),1,0,lift);
       } else {
-        // A kinetic graze shears bigger chips off one side. Vary both
-        // the exit angle and the length so the fan never stamps a trident.
-        const spall=!shield && beat===IMPACT_BEATS.kinetic;
-        const reach=spall ? (.30+.53*grain+(k===1?.22:0)) : .42+.58*grain;
-        const angle=lean+fan*beat.spread+(spall?(grain-.5)*.29:0);
-        this._strip(s,angle,0,.10+w*.06,length*reach*beat.reach,width,1,0,lift);
+        this._strip(s,lean+fan*beat.spread,0,.10+w*.06,length*(.42+.58*grain)*beat.reach,width,1,0,lift);
       }
     }
     // Partial pressure ring, age-driven outward front — not a full circle, not a bubble.
+    this.style=beat.style;
     const ringWidth=shield?Math.max(beat.ringWidth,.22):beat.ringWidth;
     this.heat=IMPACT_RING_HEAT;
     this._strip(s,-.85+lean*.4,.85+lean*.4,w*beat.ring*.45,w*beat.ring,ringWidth,0,0,0,1,s.age/s.life);
@@ -585,7 +605,7 @@ export class WeaponDischargePool {
       if(s.role===SURFACE_ROLE.IMPACT){
         const e=sampleImpactLifecycle(s.age,s.life,reducedMotion,this.envelope);
         this.opacity=s.opacity*e.opacity*exposure;
-        this._impactStrips(s,s.width*e.width,s.length*e.length);
+        this._impactStrips(s,s.width*e.width,s.length*e.length,reducedMotion);
       }else{
         const e=sampleDischargeLifecycle(s.age,s.life,reducedMotion,this.envelope);
         this.opacity=s.opacity*e.opacity*exposure;

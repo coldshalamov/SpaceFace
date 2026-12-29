@@ -205,9 +205,27 @@ export class FragmentBursts {
     }
   }
 
-  spawnMiningEjecta(x, y, z, nx, ny, nz, count = 8, hint) {
+  // A projectile can take a chip without fracturing the whole object.
+  // Seed from the shot and inherit the velocity of the point that was hit.
+  spawnStrikeChip(x, y, z, nx, ny, nz, ax, ay, az, body, hit, seed) {
+    if (this.reduced || !body?.pos) return 0;
+    const material = body.type === 'asteroid'
+      ? resolveFragmentFamily(body.data?.materialId || body.data?.oreType) === 'ice' ? ICE_GRIT : MINING
+      : METAL;
+    const omega = body.angVel || 0;
+    const source = this.chipSource ??= {};
+    source.vx = (body.vel?.x || 0) - omega * (hit.z - body.pos.z);
+    source.vz = (body.vel?.z || 0) + omega * (hit.x - body.pos.x);
+    source.targetVelocityY = body.vel?.y || 0;
+    const dot = Math.min(0, nx*ax + ny*ay + nz*az);
+    // Favor the normal at a square strike and the tangent at a graze.
+    return this._burst(material, x, y, z, ax - 2*dot*nx, ay - 2*dot*ny, az - 2*dot*nz,
+      this.budget || material === METAL ? 1 : 2, false, seed, source);
+  }
+
+  spawnMiningEjecta(x, y, z, nx, ny, nz, count = 8, hint, motion = null) {
     return this._burst(resolveFragmentFamily(hint) === 'ice' ? ICE : MINING,
-      x, y, z, nx, ny, nz, this._count(count));
+      x, y, z, nx, ny, nz, this._count(count), false, 0, motion);
   }
 
   spawnCollisionSpall(x, y, z, nx, ny, nz, count = 12, hint) {

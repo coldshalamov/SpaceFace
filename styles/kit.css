@@ -334,7 +334,7 @@ html.sf-reduce-motion .k-word:active { transform: none; }
 /* §7 motion */
 .k-in { opacity: 0; transform: translate(var(--k-in-x, 0px), var(--k-in-y, 0px)); }
 .k-in.k-in--go { opacity: 1; transform: none;
-  transition: opacity var(--k-d-settle) var(--k-ease), transform var(--k-d-settle) var(--k-ease);
+  transition: opacity var(--k-d-focus) ease-out, transform var(--k-d-settle) cubic-bezier(.17,.79,.24,1);
   transition-delay: var(--k-in-delay, 0ms); }
 .k-in--left   { --k-in-x: calc(-1 * var(--k-shift)); }
 .k-in--right  { --k-in-x: var(--k-shift); }
@@ -342,7 +342,8 @@ html.sf-reduce-motion .k-word:active { transform: none; }
 .k-in--bottom { --k-in-y: var(--k-shift); }
 .k-in--stamp  { --k-in-y: calc(4px * var(--k-s)); }
 .k-out { opacity: 0 !important; transition: opacity var(--k-d-settle) var(--k-ease); }
- html.sf-reduce-motion { --k-d-focus: 0ms; --k-d-settle: 0ms; --k-d-temp: 0ms; } 
+/* A preference change during a stagger must immediately expose the row. */
+html.sf-reduce-motion .k-in { opacity: 1; transform: none; transition: none; }
 html.sf-reduce-motion { --k-d-focus: 0ms; --k-d-settle: 0ms; --k-d-temp: 0ms; }
 
 /* Task A additions */

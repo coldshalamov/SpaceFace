@@ -52,11 +52,13 @@ export function sustainShovePower(fx, state) {
       const load = sheetLoad(fx, state, echo, i);
       const base = echo.heading + i * TAU / SHOVE_LOOK.frontPieces;
       const angle = base + (load ? Math.sin(echo.loads[i].angle - base) * load * 0.42 : 0);
-      const span = SHOVE_LOOK.arcSpan * (0.32 + 0.18 * travel + 0.16 * load);
+      // Unequal banks share the same arrival radius and distortion heading.
+      const bank = unit(echo.seed, 20 + i);
+      const span = SHOVE_LOOK.arcSpan * (0.19 + 0.19 * bank + 0.12 * travel + 0.23 * load);
       const depth = compression * (8 + 7 * travel) * (0.65 + 0.35 * fade + 0.28 * load);
       emitSustainedSheet(fx, echo.x, 0.8, echo.z, angle, radius, radius,
         depth, depth, 3 + 2 * fade, span, 3.1, 2.15, 1.1, SHEET_KIND.BOW_WALL,
-        1.2, 0.65, 0.24, 0.42, 0.26 + 0.64 * fade + 0.35 * load, unit(echo.seed, 20 + i), 1, -1);
+        1.2, 0.65, 0.24, 0.42, 0.16 + (0.38 + 0.28 * bank) * fade + 0.56 * load, bank, 1, -1);
     }
     const light = echo.light;
     light.x = echo.gx + front * echo.frontX;

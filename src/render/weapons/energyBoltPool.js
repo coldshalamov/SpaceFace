@@ -401,7 +401,10 @@ const FRAGMENT_SHADER = /* glsl */`
       float pulseTip = smoothstep(.0,.13,vAlong) * (1.0 - smoothstep(.88,1.0,vAlong));
       float pulseHead = smoothstep(.40,.76,vAlong);
       float shed = boltWave(vAlong*3.1-boltClock*2.2+vVariation.x*6.28318);
-      float lip = boltStrand(across - (.57 + .13 * shed), .13);
+      // Paired lips close at the charged nose. The wake narrows
+      // upstream without changing the projectile coverage envelope.
+      float pinch = smoothstep(.70,.98,vAlong);
+      float lip = boltStrand(across - (.32 + .31 * pulseHead + .10 * shed) * (1. - .78 * pinch), .145);
       float surge = .97 + uBoltFlicker * .07 * boltWave(across*.7+boltClock*2.2);
       body = (sheath*.16 + lip*(.34 + pulseHead*1.22)
         + core*(.32 + pulseHead*.56)*surge) * pulseTip;
@@ -409,9 +412,13 @@ const FRAGMENT_SHADER = /* glsl */`
     } else if (vVariant < 2.5) {
       // Kinetic sabot with a hard nose and a propellant tail.
       float nose = smoothstep(.55,1.0,vAlong);
-      float diamonds = .82 + uBoltFlicker * .18 * boltWave(vAlong*46.0-boltClock*55.0);
+      // Cold flying slug, hot driving band, separated propellant wake.
+      float band = boltStrand(vAlong - .73,.082);
+      float wake = smoothstep(.04,.42,vAlong) * (1. - smoothstep(.54,.72,vAlong));
+      float diamonds = .84 + .16 * uBoltFlicker * boltWave(vAlong*34.-boltClock*23.);
       float needle = core * core;
-      body = (needle*1.5 + sheath*.28)*diamonds*(.75+nose*.9);
+      body = needle * (1.12 + nose*.84) + sheath*(.09 + band*.72 + wake*.19*diamonds);
+      body *= smoothstep(.0,.21,vAlong);
       col = mix(col, vec3(1.0), needle*nose*.95);
       col = mix(col, vSheath, (1.0-smoothstep(.0,.5,vAlong))*.85);
     } else if (vVariant < 3.5) {

@@ -264,6 +264,7 @@ void main() {
     width = min(width * (1.0 - 0.34*u*u), max(0.0, fB.y-radius));
     world.xz += ray * radius + normal * (width * v);
     world.y += fC.z * u + v * width * 0.11;
+    heightRatio = fC.w; // load on this sector, from the actual contact
   } else {
     // PLUME_SHEET (6): wind-ripped deck dust/grit/smoke sheet (fF.z >= 0) or volumetric boiling fireball lobe (fF.z < 0).
     float heading = fB.x;
@@ -294,7 +295,7 @@ void main() {
   float fadeIn = isSustained ? 1.0 : mix(0.72, 1.0, smoothstep(0.0, 0.04, t));
   vColor = vec4(mix(fD.rgb, fE.rgb, t) * fadeIn, cool);
   if (kind > 6.5 && kind < 7.5) {
-    vec3 dye = mix(fD.rgb, vec3(1.30,0.24,2.30), smoothstep(0.15,0.78,u+seed*0.28-v*0.3));
+    vec3 dye = mix(fD.rgb, vec3(0.48,0.65,2.25), smoothstep(0.24,0.90,u+seed*0.28-v*0.3));
     vColor.rgb = mix(dye, fE.rgb, smoothstep(0.62,1.0,u));
   }
   vMeta = vec4(kind, t, seed, matter);
@@ -534,8 +535,8 @@ void main() {
       // Occluding iris, two broken escapement tracks and a hot inner lip.
       float ang = atan(p.y, p.x);
       float turn = ang + clock * 0.42;
-      float blade = sin(7.0*turn + 10.0*r + seed*9.0);
-      float rim = 0.373 + 0.027*blade;
+      float blade = sin(3.0*turn + 8.0*r + seed*9.0) * 0.74 + sin(8.0*turn + seed*21.0) * 0.26;
+      float rim = 0.318 + 0.054*blade;
       float lip = 1.0-smoothstep(0.009,0.026+aa,abs(r-rim));
       float corona = exp(-abs(r-rim)*9.0);
       float cut = smoothstep(-0.36,0.12,sin(5.0*turn+r*5.0));
@@ -544,7 +545,8 @@ void main() {
       float skirt = (1.0-smoothstep(0.02,0.095+aa,abs(r-fold))) * cut;
       darkBody = (1.0-smoothstep(0.28,0.71,r))*matter;
       pigmentCol = vec3(0.007,0.002,0.025);
-      hot = lip*0.94 + corona*(0.13+0.09*blade) + track*0.44 + skirt*0.36;
+      float caustic = smoothstep(-0.51,0.92,cos(turn*2.0 + 3.0*r) + blade*0.28);
+      hot = lip*(0.19+caustic*1.23) + corona*(0.06+0.055*blade) + track*0.19 + skirt*0.24;
       pigmentCol += vec3(0.13,0.006,0.29)*corona;
       hdrCap = 2.6;
     } else {
@@ -574,8 +576,14 @@ void main() {
     float veil = max(0.0,1.0-q*q);
     float fade = smoothstep(0.0,0.24,u)*(1.0-smoothstep(0.91,1.0,u))*(1.0-smoothstep(0.68,1.0,abs(v)));
     float glow = veil*veil*(0.05+silk*silk*0.4);
-    hot = fade*(seam*(0.72+eddy*0.49)+detail*(lace*(0.24+0.44*eddy)+bank*0.39+glow))*(0.52+0.59*u);
-    darkBody = fade * veil * matter * 0.62 * detail;
+    // Gaps travel with the material. A caught body opens a hot
+    // shoulder at the outer end while the rest of the field stays thin.
+    float clump = smoothstep(0.34,0.68,eddy*0.69+silk*0.31);
+    float bite = heightR * (1.0-smoothstep(0.0,0.27,abs(u-0.15)));
+    float glint = clamp(clump*clump + bite, 0.0, 1.0);
+    hot = fade * (seam*(0.13+1.17*glint) + detail*(lace*(0.05+0.59*clump)
+      + bank*glint*0.48 + glow*(0.22+0.72*glint))) * (0.62+0.52*u+bite);
+    darkBody = fade * veil * matter * (0.19+0.54*glint) * detail;
     pigmentCol = vec3(0.017,0.006,0.045);
   } else {
     // PLUME_SHEET (6): wind-ripped deck dust/grit/smoke (speed >= 0) OR volumetric boiling fireball (speed < 0).

@@ -3070,6 +3070,7 @@
     "renderSceneAdds": {
       "kind": "count",
       "counts": {
+        "src/render/vfx/breakawayHardware.js": 1,
         "src/render/arenaSets/arenaStageSet.js": 1,
         "src/render/arenaSets/foundrySet.js": 1,
         "src/render/arenaSets/spaceStageSet.js": 1,
@@ -3377,5 +3378,5 @@
       }
     }
   },
-  "changeReason": "The four ice clamps at Haumea and the current at Triton share one nearby instanced mesh and unlit material. At most one draw is mounted, with no dynamic lights or new clocks."
+  "changeReason": "Damage can now detach up to three visible fittings, each with at most three borrowed skins. One mounting site lets them coast after their ship moves or retires. The new VFX code tracks contact, release and cleanup for those parts, tools and powers without adding simulation objects."
 }

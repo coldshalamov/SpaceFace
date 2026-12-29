@@ -247,14 +247,18 @@ function windings(line, frame) {
   // More turns of thicker stock as the reel grows. Even at rank three the
   // tightest lay has six samples per turn. Leave room to see between the runs.
   const turns = Math.min(2.6, 1.05 + span / 135) + 0.4 * reelRank;
-  const radius = halfWidth * (3.45 - 1.76 * load + 0.26 * reelRank);
+  // Under tension the helices bed into the cable. The load end stays
+  // legible as a short splayed fitting even with the midpoint pulled flat.
+  const slack = (1 - load) ** 2;
+  const radius = halfWidth * (1.23 + 2.23 * slack + .33 * reelRank);
+  const returnAt = frame.returnAt ?? -1;
   const gauge = 1 + 0.32 * reelRank;
   const other = (FILAMENT_STEPS + 1) * 2;
   let step = 1;
   for (let i = 0; i <= FILAMENT_STEPS; i++) {
     const u = i / FILAMENT_STEPS;
     step = pointOnLine(line, u, step);
-    const phase = (u * turns - travel * 4) * Math.PI * 2;
+    const phase = (u * turns - travel * 4 + .21 * slack * (u - u * u)) * Math.PI * 2;
     const envelope = Math.min(1, Math.min(u, 1 - u) * 6);
     // N is the screen-wide normal. N cross T is the near side of the
     // circular section, including on the rising run out from the keel.
@@ -262,14 +266,16 @@ function windings(line, frame) {
     // Crane builds a stout eye at the load end. It takes up more bots as
     // the weight comes on, then closes all the way down to the real hook.
     const eyelet = crane ? Math.max(0, 1 - Math.abs(u - 0.79) * 5) * (0.65 + load) : 0;
-    const r = Math.min(span * 0.065, radius + halfWidth * eyelet) * envelope;
+    const claw = Math.max(0, 1 - Math.abs(u - .894) * 9) * (.37 + load * .64);
+    const wave = Math.max(0, 1 - Math.abs(u - returnAt) * 6);
+    const r = Math.min(span * .065, radius + halfWidth * (eyelet + claw + 1.42 * wave * wave)) * envelope;
     const across = Math.sin(phase) * r;
     const depth = near * r;
     const { x, y, z, tx, tz, nx, ny, nz } = at;
     const dx = nx * across + (ny * tz * runRatio - nz * riseRatio) * depth;
     const dy = ny * across + (nz * tx - nx * tz) * runRatio * depth;
     const dz = nz * across + (nx * riseRatio - ny * tx * runRatio) * depth;
-    const width = halfWidth * envelope * (gauge + 1.6 * eyelet);
+    const width = halfWidth * envelope * (gauge * (.75 + .25 * slack) + 1.6 * eyelet + .36 * claw + .45 * wave);
     // A slimmer back half lets the pale central cord occlude the return
     // even though all three spans are in the same transparent draw.
     stationAt(vertex + other, x + dx, y + dy, z + dz, width * (0.25 + 0.15 * near), 10 + u);
@@ -396,7 +402,8 @@ export function addRope(line, frame, index = 0) {
     const out = (b < 0.5 ? -1 : 1) * wide * (0.25 + scatter(i, 3) * 0.75) + sway * wide * 0.16;
     // Born at one end and spent at the other, never popping.
     const life = Math.min(1, Math.min(u, 1 - u) * 9);
-    grain(line, u, out, halfWidth * (0.34 + 0.4 * scatter(i, 4)) * life, 2);
+    const collect = u + load * .72 * u * (1 - u);
+    grain(line, collect, out, halfWidth * (0.34 + 0.4 * scatter(i, 4)) * life, 2);
   }
   // The bite: where the cord takes hold of the body.
   if (of !== ROPE_OF.PILOT) grain(line, 1, 0, half * (2 + load * 0.9), 6);

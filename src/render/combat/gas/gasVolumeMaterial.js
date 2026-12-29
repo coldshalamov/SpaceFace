@@ -291,7 +291,14 @@ const FRAGMENT = /* glsl */`
     float end = min(farV.x, min(farV.y, farV.z));
     if (end <= begin) discard;
 
-    float steps = clamp(vSteps, 3.0, ${MAX_MARCH_STEPS}.0);
+    // Short chords through the corners of the proxy were paying for a
+    // full-diameter ray. Integrate the actual interval with an integer
+    // sample count so the last midpoint never leaves the film. Keep the
+    // centre at native quality and the full extinction along each ray.
+    float chord = (end - begin) / max(0.01, max(vBoxMax.x - vBoxMin.x,
+      max(vBoxMax.y - vBoxMin.y, vBoxMax.z - vBoxMin.z)));
+    float coverage = mix(0.46, 1.0, smoothstep(0.08, 0.95, chord));
+    float steps = clamp(floor(vSteps * coverage + 0.5), 3.0, ${MAX_MARCH_STEPS}.0);
     float stride = (end - begin) / steps;
     float cellToFilm = 1.0 / GRID;
     vec3 detailOffset = vec3(vSeed * 3.7, vSeed * 1.9, vSeed * 2.3);

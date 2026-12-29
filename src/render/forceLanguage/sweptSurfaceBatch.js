@@ -312,9 +312,10 @@ void main(){
   vFieldReach=cycle?length(relative)/max(iFinish.w,0.001):0.0;
   vCycle=vec4(cycle ? iBehavior.x : 0.0,release,counterflow?-motionTime*.73:motionTime,iBehavior.y);
   vResponse=vec2(mature,contactResponse);
-  // Weapon sources keep the smooth, fully hot surface they already ship: the machined channel and
-  // the cool-structure channel are lifecycle-only, so a 24-float legacy descriptor is unchanged.
+  // The 24-float legacy layout leaves the heat channel empty.
   vMaterial=vec4(cycle ? iBehavior.w : 1.0, cycle ? floor(iPivot.z) : 0.0, cycle ? iPivot.w : 1.0, 0.0);
+  // Full weapon descriptors carry the artist's explicit source gain.
+  if(!cycle && iPivot.w>0.0) vMaterial.z=iPivot.w;
   vUv=vec2(t,across); vTint=iTint;
   vFlow=vec4(iMotion.x,iMotion.y,iMotion.w,burstCone?1.0:iFinish.x);
   vFront=(radial||conveyor ? smoothstep(0.0,0.13,phase)*(1.0-smoothstep(0.76,1.0,phase)) : 1.0)*(cycle?1.0:iFinish.z)*envelope;
@@ -459,6 +460,23 @@ void main(){
   float coverage=boundary?0.36+0.5*max(fold,rim):0.57+0.43*max(fold,rim);
   vec3 color=pigment*body+emission;
   float alpha=edge*tips*reveal*vTint.a*vFront*coverage;
+  if(!boundary && vFlow.z>4.5){
+    if(vFlow.z<5.5){
+      // A torn, faceted shard: dark flat, brief metallic cut edge and
+      // an asymmetric chipped tip. No extra noise fetch or pass.
+      float plane=v+abs(t-.41)*1.8-.54;
+      float facet=smoothstep(-.08,.09,plane);
+      float glint=1.0-smoothstep(.0,.19,abs(plane));
+      color=mix(vec3(.055,.064,.082),vTint.rgb*.46,facet)
+        +(vTint.rgb*1.28+vec3(.52,.4,.26))*(glint+rim*.62)*uFlash*heat;
+      alpha*=1.-smoothstep(.48,.97,abs(v+.26*t)+.43*abs(t-.35));
+    }else{
+      float ray=strand(v+.16*wandering,.183);
+      float fork=strand(v-.68*smoothstep(.45,.96,t),.095);
+      color=(vTint.rgb*(.38+.84*fold+ray*2.42+fork*1.42)+vec3(.54,.81,1.)*ray)*uFlash*heat;
+      alpha*=.46+.54*max(max(ray,fork),fold);
+    }
+  }
   if(alpha<0.003)discard;
   gl_FragColor=vec4(color,alpha);
   #include <colorspace_fragment>

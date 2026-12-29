@@ -217,7 +217,7 @@ export class MasslineReleaseMatter {
       if(this.ending!=='loaded'||speed<1e-4){this.batch.end();return this.mesh.visible;}
     }
     for(let i=0;i<3;i++){
-      const delay=i*.045,elapsed=Math.max(0,age-delay),side=i===1?-1:1;
+      const delay=i===2?.086:i*.029,elapsed=Math.max(0,age-delay),side=i===1?-1:1;
       const feed=clamp(elapsed/.11),cut=clamp((elapsed-.17-i*.025)/(.47-i*.04))-.10;
       const cool=1-smooth((elapsed-.37-i*.025)/.43),alpha=smooth(elapsed/.045)*cool*(flash?.58:1);
       if(alpha<.005)continue;
@@ -225,8 +225,11 @@ export class MasslineReleaseMatter {
       // body radii, capped in world units; each fold peels and drains separately.
       const flank=side*r*(i===2?.48:.82),rear=r*(i===2?.88:.40);
       const x=s.x-c*rear*cp-sn*flank,z=s.z-sn*rear*cp+c*flank,y=s.y+rear*sp;
-      const length=clamp(Math.min(speed*.18,r*(1.45+i*.31)),1,21);
-      const peel=reduced?0:(1-Math.exp(-motion*(2.6+i*.7)))*w*side*(.55+i*.16);
+      // After the kick each stream necks down and leaves a clear
+      // approach to the next collision. Heavy throws keep the leading edge.
+      const runOut=reduced?1:1-.55*smooth((elapsed-.16)/.36);
+      const length=clamp(Math.min(speed*.18,r*(1.84-i*.37+.26*this.score))*runOut,1,21);
+      const peel=reduced?0:(1-Math.exp(-motion*(4.2+i*.7)))*w*side*(.42+i*.28);
       p.piece(1,x,z,a+Math.PI+side*(.12+i*.045),0,length,w*(1-i*.17),w*(.9-i*.14),
         side*w*(.44+i*.13),peel,0,i*2.1,alpha,feed,cut,1.25+this.score*.38-i*.15,y,cp,sp);
       p.piece(2,x,z,a+Math.PI+side*.20,length*.22,length*.62,w*.52,w*.42,side*w*.30,

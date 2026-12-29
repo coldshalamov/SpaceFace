@@ -667,6 +667,16 @@ export function onMasslineInstrument(host, event, payload) {
     if (pos) payload = { ...payload, pos };
   }
   const tether = host.state && host.state.player && host.state.player.tether;
+  // The bite and parting crack belong at the fitting. Some attachment
+  // receipts carry an identity only. Never pan onto a reused slot or
+  // retain a live position object in a queued voice or caption.
+  if ((event === 'attach' || event === 'break' || event === 'release') && !payload?.pos && payload?.targetId != null) {
+    const body = host.state?.entities?.get?.(payload.targetId);
+    if (body?.pos && body.alive !== false && (payload.targetGeneration == null
+        || body.occupantGeneration === payload.targetGeneration)) {
+      payload = { ...payload, pos: { ...body.pos } };
+    }
+  }
   // fh2-mix-heavy-tow-attach: mass AT ATTACH only, resolved on this event tick (never per
   // frame). The tether:attached payload names the body but carries no mass, so read the
   // live target's mass first, then the mirror's FB-079 lookup; absent either is the bare

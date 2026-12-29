@@ -4690,7 +4690,10 @@ export function hulkEmberIntensityAt(ageS) {
   if (age > HULK_EMBER_SECONDS) return 0;
   if (age >= HULK_EMBER_SECONDS) return HULK_EMBER_FLOOR;
   const u = age / HULK_EMBER_SECONDS;
-  return HULK_EMBER_PEAK + (HULK_EMBER_FLOOR - HULK_EMBER_PEAK) * u;
+  // The exposed skin gives up most of its light in the first second.
+  // Thick material retains a much darker ember until the hull is cold.
+  const heat = (1 - u) * (.32 + .68 * (1 - u) ** 5);
+  return HULK_EMBER_FLOOR + (HULK_EMBER_PEAK - HULK_EMBER_FLOOR) * heat;
 }
 
 // Each wreck owns its paint and its ember, and the crowd draw reads both from the wreck's own row: every wreck of a

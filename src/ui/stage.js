@@ -150,8 +150,12 @@ export function createStage(ctx = {}) {
     s.visible.push(rec);
     flowFor(s).appendChild(rec.el);
     try {
-      if (reducedMotion()) cut(null, rec.el, { state: 'stage-show' });
-      else settle(rec.el, { from: s.def.enter, state: 'stage-show' });
+      // A warning must be readable on the interrupting frame. A displaced
+      // reward can resume without performing a second entrance.
+      if (rec.shown || reducedMotion() || stagePriority(rec.severity) >= SEV_RANK.danger) {
+        cut(null, rec.el, { state: 'stage-show' });
+      } else rec.cancelEntrance = settle(rec.el, { from: s.def.enter, state: 'stage-show' });
+      rec.shown = true;
     } catch (_) { /* motion is cosmetic — the item still shows without it */ }
     // Deferred items (queued behind a hold) run their mount-side effects here — a dialog that
     // waited behind a screen still claims its initial focus when the seat finally takes it.
@@ -169,6 +173,8 @@ export function createStage(ctx = {}) {
     if (vi >= 0) {
       s.visible.splice(vi, 1);
       rec.visible = false;
+      rec.cancelEntrance?.();
+      rec.cancelEntrance = null;
       // keepEl leaves the element in the lane for a host-owned exit beat (a toast's fade) —
       // the seat is still freed, so the promoted item enters while the leaver goes out.
       if (rec.el && rec.el.parentNode && !keepEl) rec.el.parentNode.removeChild(rec.el);
@@ -248,6 +254,9 @@ export function createStage(ctx = {}) {
       // G16-03 FIFO: a same-id, same-priority refresh swaps content under the old record's
       // arrival sequence and place — repeated refreshes never postpone it behind a rival.
       rec.seq = prior.seq;
+      rec.shown = prior.shown;
+      if (rec.el === prior.el) rec.cancelEntrance = prior.cancelEntrance;
+      else prior.cancelEntrance?.();
       const vi = s.visible.indexOf(prior);
       if (vi >= 0) {
         s.visible[vi] = rec;
@@ -335,6 +344,7 @@ export function createStage(ctx = {}) {
       if (activeStage === api) activeStage = null;
       for (const s of slots.values()) {
         for (const rec of [...s.visible, ...s.queue]) {
+          rec.cancelEntrance?.();
           if (rec.el && rec.el.parentNode) rec.el.parentNode.removeChild(rec.el);
         }
         s.visible.length = 0;

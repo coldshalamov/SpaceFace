@@ -426,8 +426,11 @@ function updateWake(wake, tick, reduced, scene, ox, oz, marks) {
       layoutChanged = true;
     }
     // The ring cools from white-hot through orange to out: green and blue fall faster than red.
-    const fade = (1 - age / WAKE_LIFETIME) * (reduced ? 0.60 : 0.90);
-    mesh.setColorAt(live, color.setRGB(fade, fade * fade, fade * fade * fade));
+    const fresh = 1 - age / WAKE_LIFETIME;
+    // A brief exposed cut leaves a longer, much duller red edge, then char.
+    const fade = fresh * (reduced ? .60 : .90);
+    const core = fade * fade * (.45 + .55 * fresh * fresh);
+    mesh.setColorAt(live, color.setRGB(fade, core, core * fade));
     live += 1;
   }
 

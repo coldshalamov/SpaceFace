@@ -493,6 +493,7 @@ import { CauseMarkLayer } from './vfx/causeMarks.js';
 import { StationNightLightLayer } from './vfx/stationNightLights.js';
 import { collectHullWounds, resolveWoundBeat, resolveWoundMetalHeat, woundWorldPoint } from './vfx/woundSmoke.js';
 import { WOUND_METAL_HEAT_S } from './vfx/woundSmoke.js';
+import { BreakawayHardware, breaksFitting } from './vfx/breakawayHardware.js';
 import { DAMAGE_EMIT_CAP, bodyDamageTier, hitFlashLevel, tierEmitRates, seed01, seedSigned, reflectAxis, BODY_TIER_SPARKS, BODY_TIER_FIRE,
   HIT_TONE_ARMOR, HIT_TONE_HULL, HIT_TONE_PLAYER } from './vfx/bodyHitRead.js';
 import { bindHullRupture, hullHitFlashBook, HULL_COOLING_S, noteRankUpFlash } from './hullHitFlash.js';
@@ -3148,6 +3149,7 @@ export const vfx = {
       // The two loaded-matter owners retain global anchors and local GPU descriptors.
       this._masslineReleaseArc?.matter?.reproject(ox, oz);
       this._apexFlare?.reproject(ox, oz);
+      this._looseHardware?.reproject(ox, oz);
       this._targetReticle?.reproject(ox, oz);
       for (let i = 0; i < this._detonationCount; i++) {
         for (let part = this._pendingDetonations[i].first; part; part = part.nextHeld) {
@@ -3997,6 +3999,13 @@ export const vfx = {
     const normalAngle = Math.atan2(nz, nx);
     const ship = tgt?.type === 'ship' || tgt?.type === 'drone' || tgt?.type === 'freighter'
       || p.isPlayer || (!tgt && p.cueTargetId != null);
+    if (ship && breaksFitting(p, tgt) && !this._leanEffects?.fragments?.budget && !motionReducedFromSettings(this.state?.settings)) {
+      const root = this.state?.render?.meshes?.get(p.targetId) || tgt.view?.root;
+      if (root?.visible && !this._tableVfxCulled(pos.x, pos.z)) {
+        const rig = this._looseHardware ??= new BreakawayHardware();
+        rig.launch(this._scene, root, tgt, this._t || 0, nx, nz);
+      }
+    }
     if (ship && normalSigned) {
       const r = tgt?.radius || p.cueTargetRadius || p.targetRadius || 8;
       const cx = p.presentedTargetX ?? tgt?.pos?.x ?? p.cueTargetX ?? (pos.x - nx * r);
@@ -5448,6 +5457,10 @@ export const vfx = {
       if (input.targetVelocity) input.targetVelocity = { ...input.targetVelocity };
       input.angVel = Number.isFinite(live?.angVel) ? live.angVel : 0;
       input.rot = Number.isFinite(live?.rot) ? live.rot : NaN;
+      // Carry the killed hull's role through the hold. A reused id may
+      // already belong to a completely different ship when the beat fires.
+      input.trafficRole = live?.data?.trafficRole || live?.data?.role || live?.data?.shipClass
+        || live?.ai?.role || p.trafficRole || p.type;
       input.krakenPieces = krakenPieces ?? !!ironKrakenDeathProfile(p, live);
       this._noteKillHandoff(p, pos);
       p = { ...p, pos: { ...pos }, destructionInput: input };
@@ -5686,6 +5699,7 @@ export const vfx = {
   },
 
   _resetPendingDetonations() {
+    this._looseHardware?.clear();
     if (!this._pendingDetonations) return;
     for (let i = 0; i < this._detonationCount; i++) releaseKillHold(this._pendingDetonations[i], this._freeKillParts);
     if (this._heldShots) this._heldShots.length = 0;
@@ -5882,7 +5896,7 @@ export const vfx = {
         && typeof this.state.entities.get === 'function' && p && p.id != null
         ? this.state.entities.get(p.id) : null;
       const killedData = (killedEntity && killedEntity.data) || null;
-      const killedRole = String((killedData && (killedData.trafficRole || killedData.role || killedData.shipClass))
+      const killedRole = String(input.trafficRole || (killedData && (killedData.trafficRole || killedData.role || killedData.shipClass))
         || (killedEntity && killedEntity.ai && killedEntity.ai.role) || '').toLowerCase();
       const cargoShare = /haul|trade|freight|transport|barge|tanker|miner/.test(killedRole) ? 0.55 : 0;
       if (mineralSource) {
@@ -6672,7 +6686,7 @@ export const vfx = {
 
     const shaderShared = {
       time: { value: 0 }, flow: { value: 1 }, power: { value: 0 }, motion: { value: 1 },
-      verb: { value: 0 }, stop: { value: -1 }, seed: { value: 0 },
+      verb: { value: 0 }, stop: { value: -1 }, seed: { value: 0 }, delivery: { value: -10 },
       contactRadius: { value: 5 }, targetRadius: { value: 6 }, embed: { value: 0 },
       start: { value: new THREE.Vector3() }, end: { value: new THREE.Vector3() },
       coreRadius: { value: 0.8 }, sheathRadius: { value: 2.5 },
@@ -6684,6 +6698,7 @@ export const vfx = {
       mesh, glow, active: false, t: 0, attack: 0, release: 0, serial: 0, sparkAcc: 0,
       sourceAnchor: { x: 0, z: 0 }, targetAnchor: { x: 0, z: 0 },
       socketPoint: new THREE.Vector3(), sourceSocket: null, color: '#60d0ff', shaderShared,
+      pointVelocity: { x: 0, z: 0 },
     };
   },
 
@@ -6706,10 +6721,16 @@ export const vfx = {
     beam.release = 0;
     beam.active = true;
     beam.cutContact = null;
+    beam.lip = null;
+    beam.chipAt = -1;
+    beam.work = 0;
+    beam.shaderShared.delivery.value = -10;
     this._miningBeam.targetId = (p && p.targetId) || null;
     this._miningBeam.verb = (p && p.verb) || 'extract';
     beam.shaderShared.verb.value = beam.verb === 'cut' ? 1 : beam.verb === 'repair' ? 2 : beam.verb === 'transfer' ? 3 : 0;
     const target = p && p.targetId ? this._ent(p.targetId) : null;
+    beam.targetGeneration = occupantGenerationOf(target);
+    beam.sourceGeneration = occupantGenerationOf(this.helpers?.player?.() || this._ent(this.state.playerId));
     let col = '#60d0ff';
     if (this._miningBeam.verb === 'cut') {
       col = '#fffaf0';
@@ -6751,7 +6772,10 @@ export const vfx = {
     } else beam.attack = Math.min(1, beam.attack + dt / MINING_BEAM_ATTACK_S);
     const player = this.helpers?.player?.() || this._ent(this.state.playerId);
     const target = beam.targetId ? this._ent(beam.targetId) : null;
-    if (!player?.alive || !target?.alive) { this._onMiningStop(); return; }
+    // Cooling follows the same two machines. A replacement body in the
+    // same slot must never pull either end of a dying conduit across space.
+    if (!player?.alive || !target?.alive || occupantGenerationOf(target) !== beam.targetGeneration
+        || occupantGenerationOf(player) !== beam.sourceGeneration) { this._onMiningStop(); return; }
     const alpha = this._renderInterpolationAlpha();
     const source = presentedAnchorXZ(player, alpha, beam.sourceAnchor, -1, this.state);
     const destination = presentedAnchorXZ(target, alpha, beam.targetAnchor, -1, this.state);
@@ -6785,28 +6809,33 @@ export const vfx = {
     const start = this._toLocalXZ(sxG, szG, this._spawnLocalXZ);
     const end = this._toLocalXZ(txG, tzG, this._entityLocalXZ);
     beam.shaderShared.start.value.set(start.x, sy, start.z);
-    beam.shaderShared.end.value.set(end.x, 1.5, end.z);
+    beam.shaderShared.end.value.set(end.x, (target.pos?.y ?? 1.5) + (beam.cutContact?.dy ?? 0), end.z);
     const verb = beam.verb || 'extract';
     // Substantial three-dimensional channels, independent of arrival/cutoff. The shader moves
     // material through them and articulates the receiving surface, including the cooling tail.
-    // A tight beam, not a searchlight: a thin hot core in a narrow sheath; the CONTACT carries the
-    // energy (kit: hot point, chips and sparks at the rock), so the line itself stays slim.
-    beam.shaderShared.coreRadius.value = verb === 'cut' ? 0.7 : verb === 'repair' ? 0.9 : 0.8;
-    beam.shaderShared.sheathRadius.value = verb === 'cut' ? 1.2 : verb === 'repair' ? 1.5 : 1.4;
+    // Energy collects on the work face. The transit stays narrow.
+    beam.shaderShared.coreRadius.value = verb === 'cut' ? .46 : verb === 'repair' ? .75 : verb === 'transfer' ? .81 : .56;
+    beam.shaderShared.sheathRadius.value = verb === 'cut' ? .93 : verb === 'repair' ? 1.27 : verb === 'transfer' ? 1.32 : 1.1;
     // One contact cadence for all tools. The conduit owns the continuous
     // work face, including reduced motion and the cooling tail.
     // Match the conduit shader's 130 ms outbound front. Extraction starts here.
-    if (beam.active && !beam.shaderShared.embed.value && !reduced && dt > 0 && (verb === 'extract' || beam.t >= 0.13)) {
+    const cutting = verb !== 'extract' || !beam.cutContact || beam.t - beam.lastCut <= .14;
+    if (beam.active && cutting && !beam.shaderShared.embed.value && !reduced && dt > 0 && (verb === 'extract' || beam.t >= 0.13)) {
       beam.sparkAcc += dt;
       if (beam.sparkAcc >= 0.06) {
         beam.sparkAcc %= 0.06;
         const workX = sxG - txG, workZ = szG - tzG;
         const chord = Math.hypot(workX, workZ);
+        const outlet = beam.pointVelocity;
+        const spin = target.angVel || 0;
+        outlet.x = (target.vel?.x || 0) - spin * (tzG - destination.z);
+        outlet.z = (target.vel?.z || 0) + spin * (txG - destination.x);
         if (chord > 0.001) this._ensurePowerFx()?.miningContact(txG, tzG, workX / chord, workZ / chord,
-          verb, beam.serial + Math.floor(beam.t / 0.06), accessibility.flashOpacityScale, target.vel);
+          verb, beam.serial + Math.floor(beam.t / 0.06), accessibility.flashOpacityScale, outlet,
+          beam.shaderShared.end.value.y, beam.work, beam.t > .085 && !!beam.cutContact);
       }
     }
-    beam.shaderShared.contactRadius.value = Math.max(3.6, Math.min(8, r * .65));
+    beam.shaderShared.contactRadius.value = Math.max(3.6, Math.min(8, r * .65)) * (1 + .28 * beam.work);
     beam.shaderShared.targetRadius.value = r;
     beam.mesh.visible = beam.glow.visible = true;
     beam.mesh.material.opacity = verb === 'cut' ? .82 : .72;
@@ -8960,8 +8989,13 @@ export const vfx = {
     if (live) readRopeBuild(rope.plain || remote || bolusStyle ? null : this.state, phase, rope);
     if (masslineA11y.animateMotion) {
       rope.drift += step;
-      rope.travel += step * (0.02 + 0.16 * l) * (rope.hummingbird ? 1.3 : 1);
+      // The shuttle takes up slack, then settles. Reeling still feeds the line.
+      rope.travel += step * (.024 + .054 * (1 - l) + .12 * cable.reelGlow) * (rope.hummingbird ? 1.3 : 1);
     }
+    // The first pull reaches the hook and sends a short mechanical reply.
+    // No recurring pulse on a steady hold, and no extra draw or clock.
+    rope.returnAt = live && masslineA11y.animateMotion && nickRun >= .85 && nickRun < 1.43
+      ? 1 - (nickRun - .85) / .58 : -1;
     uniforms.uRopeFlow.value.set((rope.drift * 0.73 + rope.travel * 4) % 1,
       live && !rope.plain && masslineA11y.animatePulse ? Math.max(stored, cable.windowGlow, 0.55 * cable.reelGlow) : 0);
     writeMasslineRope(cable.core, cable.centerline, rope, this.state.render?.camera?.matrixWorld?.elements);
@@ -9605,7 +9639,22 @@ export const vfx = {
     const beam = this._miningBeam;
     if (beam?.active && p?.sourceEntityId === this.state.playerId && p.targetId === beam.targetId
       && Number.isFinite(p.contactLocal?.x) && Number.isFinite(p.contactLocal?.z)) {
-      beam.cutContact = p.contactLocal;
+      if (beam.targetGeneration !== occupantGenerationOf(this._ent(p.targetId))) return;
+      const cut = beam.cutContact ??= {};
+      cut.x = p.contactLocal.x;
+      cut.z = p.contactLocal.z;
+      cut.dy = p.contactPos?.y == null ? 0 : p.contactPos.y - (this._ent(p.targetId)?.pos?.y ?? 1.5);
+      beam.lastCut = beam.t;
+      if (p.contactPos) {
+        const lip = beam.lip ??= {};
+        lip.x = p.contactPos.x; lip.z = p.contactPos.z;
+        lip.y = p.contactPos.y ?? this._ent(p.targetId)?.pos?.y ?? .3;
+      }
+      beam.work = p.seamHit ? Math.min(1, .36 + (p.cutBonusPct || 0) / 100) : 0;
+      // The drill can report work on every fixed step, including several
+      // in one picture. Follow every bite, spend debris once per chip.
+      if (beam.t < beam.chipAt) return;
+      beam.chipAt = beam.t + (p.seamHit ? .069 : .112);
     }
     const pos = this._posFrom(p, null);
     if (!pos) return;
@@ -9620,30 +9669,35 @@ export const vfx = {
       const dx = miner.pos.x - pos.x, dz = miner.pos.z - pos.z;
       if (dx * dx + dz * dz > 1) backA = Math.atan2(dz, dx);
     }
+    const rock = targetId != null ? this._ent(targetId) : null;
+    const height = pos.y ?? rock?.pos?.y ?? .3;
+    const spin = rock?.angVel || 0;
+    const vx = (rock?.vel?.x || 0) - spin * (pos.z - (rock?.pos?.z ?? pos.z));
+    const vz = (rock?.vel?.z || 0) + spin * (pos.x - (rock?.pos?.x ?? pos.x));
+    const seedBase = hash32(p.sourceEntityId, targetId, p.tick ?? this.state?.tick);
+    const pick = (seedBase & 255) / 255;
+    const rich = p.seamHit === true;
     const pool = this._leanEffects;
     if (pool && !this._tableVfxCulled(pos.x, pos.z)) {
       const local = this._toLocalXZ(pos.x, pos.z, this._spawnLocalXZ);
-      const count = this._isReduced() ? 3 : 5;
+      const count = this._isReduced() ? 2 : p.seamHit === false ? 3 : 5;
       for (let i = 0; i < count; i++) {
         const seed = hash32(p.sourceEntityId, targetId, p.tick ?? this.state?.tick, i);
         const jitter = (seed & 255) / 255;
         const a = backA == null ? jitter * Math.PI * 2
-          : backA + (i % 2 ? 0.65 : -0.65) + (jitter - 0.5) * 0.3;
+          : backA + ((i < 3) === (pick < .5) ? .78 : -.54) + (jitter - .5) * .66;
         const speed = 16 + ((seed >>> 8) & 255) / 255 * 18;
-        pool.spawnSpark(local.x, 0.2, local.z, Math.cos(a) * speed, 3 + i, Math.sin(a) * speed, seed);
+        pool.spawnSpark(local.x, height, local.z, vx + Math.cos(a) * speed, 2 + i * jitter, vz + Math.sin(a) * speed, seed);
       }
     }
-    // Bright contact flash — bigger, punchier
-    this._spawnSprite(SPR_FLASH, pos.x, 0, pos.z, 0.18, 2.8, 5.8, 0.85, 0.0, col, 0, 0);
-    // Drifting dust / debris cloud
-    this._spawnSprite(SPR_PUFF, pos.x, 0, pos.z, 0.55, 2.2, 5.0, 0.55, 0.0, col,
-      (Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9);
-    // Thermal-fracture steam: as the ore body cracks, superheated vapor vents from the vein
-    // faces. Count and size scale with fracture progress — a fresh rock barely hisses while a
-    // nearly-spent one visibly strains toward the shatter. Deterministic vein angles, cosmetic
-    // velocity jitter.
+    // Keep the hot point at the bite. The colder dust is already free.
+    this._spawnSprite(SPR_FLASH, pos.x, height, pos.z, .095, rich ? 2.4 : 1.6, rich ? 4.8 : 3, .64, 0, col, vx, vz);
+    const out = (backA ?? 0) + (pick - .5) * 1.3;
+    this._spawnSprite(SPR_PUFF, pos.x, height, pos.z, .39 + .19 * pick, 1.3, 3.8, .37, 0, col,
+      vx + Math.cos(out) * 9, vz + Math.sin(out) * 9);
+    // A steam jet inherits the velocity at its rotating vein.
     const steamTargetId = targetId;
-    const steamRock = steamTargetId != null ? this._ent(steamTargetId) : null;
+    const steamRock = rock;
     if (steamRock && steamRock.pos) {
       const rd = steamRock.data || {};
       const fracture = resolveFractureProgress(
@@ -9653,19 +9707,21 @@ export const vfx = {
       if (fracture > 0.05) {
         const pattern = resolveVeinFracturePattern(steamTargetId, fracture, _veinPatternScratch);
         const rockR = steamRock.radius || 8;
-        const nSteam = Math.min(4, 1 + Math.floor(fracture * 3.999));
+        const nSteam = this._isReduced() ? 1 : 1 + Math.floor(fracture * 1.999);
         for (let k = 0; k < nSteam; k++) {
-          const vein = pattern.veins[k % pattern.veins.length];
+          const vein = pattern.veins[(k + (seedBase >>> 8)) % pattern.veins.length];
           if (vein.open <= 0.05) continue;
-          const vdx = Math.cos(vein.angle);
-          const vdz = Math.sin(vein.angle);
+          const angle = vein.angle + (rock.rot || 0);
+          const vdx = Math.cos(angle), vdz = Math.sin(angle);
+          const rim = rockR * .92;
+          const vent = 5 + fracture * (6 + pick * 4);
           this._spawnSprite(SPR_PUFF,
-            pos.x + vdx * rockR * 0.35, 0.35, pos.z + vdz * rockR * 0.35,
-            0.7 + Math.random() * 0.4,
+            rock.pos.x + vdx * rim, height, rock.pos.z + vdz * rim,
+            .48 + pick * .26,
             0.9 + fracture * 1.1, 2.8 + fracture * 2.2,
             0.28 + vein.open * 0.22, 0.0, '#e8f2f8',
-            vdx * (5 + fracture * 9) + (Math.random() - 0.5) * 3,
-            vdz * (5 + fracture * 9) + (Math.random() - 0.5) * 3);
+            (rock.vel?.x || 0) + vdx * vent - spin * vdz * rim,
+            (rock.vel?.z || 0) + vdz * vent + spin * vdx * rim);
         }
       }
     }
@@ -9675,7 +9731,9 @@ export const vfx = {
       const local = this._toLocalXZ(pos.x, pos.z, this._spawnLocalXZ);
       const nx = backA != null ? Math.cos(backA) : 0;
       const nz = backA != null ? Math.sin(backA) : 1;
-      this._leanEffects.fragments.spawnMiningEjecta(local.x, 0.3, local.z, nx, 0.4, nz, 8, p.oreType);
+      const motion = this._miningMotion ??= {};
+      motion.vx = vx; motion.vz = vz;
+      this._leanEffects.fragments.spawnMiningEjecta(local.x, height, local.z, nx, .4, nz, rich ? 6 : 4, p.oreType, motion);
     }
     // IMPACTS: the worked face. A CUT has no ignition beat anywhere in its sheet -- the heat is the
     // cut, not a fire -- and its two ejecta beats stage so the second is slower and duller than the
@@ -9683,14 +9741,14 @@ export const vfx = {
     // is a real signed direction, so the chips leave toward it and never into the rock. This adds
     // no radial reward flash of any kind.
     if (backA != null) {
-      _impactOpts.vx = 0; _impactOpts.vy = 0; _impactOpts.vz = 0;
-      _impactOpts.serial = hashVfxId('mine:' + String(targetId));
+      _impactOpts.vx = vx; _impactOpts.vy = 0; _impactOpts.vz = vz;
+      _impactOpts.serial = seedBase;
       _impactOpts.targetId = targetId ?? null;
       _impactOpts.eventClass = 'cut';
       _impactOpts.priority = 0.4;
       _impactOpts.hero = false;
       this._composeImpact(
-        pos.x, 0.25, pos.z, Math.cos(backA), 0, Math.sin(backA), true,
+        pos.x, height, pos.z, Math.cos(backA), 0, Math.sin(backA), true,
         0.1, 'rock', 2.4, _impactOpts,
       );
     }
@@ -9720,7 +9778,7 @@ export const vfx = {
           )
           : 0;
         this._weaponPresenter.stampMiningScar(
-          targetId, scarLocal.x, 0.3, scarLocal.z, nx, 0.4, nz, 1.7, 1.0,
+          targetId, scarLocal.x, height, scarLocal.z, nx, 0.4, nz, 1.7, 1.0,
           markKindForMaterial('rock'),
           scarFracture,
         );
@@ -9730,21 +9788,38 @@ export const vfx = {
 
   _onMiningYield(p) {
     if (!this._scene) return;
-    const pos = this._posFrom(p, null);
+    let pos = this._posFrom(p, null);
     if (!pos) return;
     const col = oreColor(p.commodityId);
     const qty = p.qty || 1;
-    // The calved mineral carries the reward. One fracture flare and dust body accompany
-    // the lit chips; no second white-to-ore firework or decorative expanding ring.
-    this._spawnSprite(SPR_FLASH, pos.x, 0, pos.z, 0.35, 3.4, 7.0, 0.95, 0.0, col, 0, 0);
-    this._spawnSprite(SPR_PUFF, pos.x, 0, pos.z, 0.6, 3.0, 7.0, 0.45, 0.0, col, 0, 0);
+    // Mining reports the centre of the deposit. Use the current bite only
+    // for that miner, that body and that cut. Free drops still own their
+    // trip through space. No delivery pulse for a full hold or loose ore.
+    const beam = this._miningBeam;
+    let rock = null;
+    if (beam?.active && beam.verb === 'extract' && p.minerId != null && p.minerId === this.state.playerId
+        && beam.lip && beam.t - beam.lastCut <= .14) {
+      const body = this._ent(beam.targetId);
+      if (body?.alive && body.pos && occupantGenerationOf(body) === beam.targetGeneration
+          && (p.targetId != null ? p.targetId === body.id : Math.hypot(pos.x-body.pos.x, pos.z-body.pos.z) <= (body.radius || 8))) {
+        rock = body;
+        pos = beam.lip;
+        if (p.acceptedAmount > 0 && beam.t - beam.shaderShared.delivery.value >= .24) {
+          beam.shaderShared.delivery.value = beam.t;
+        }
+      }
+    }
+    const y = pos.y ?? .3, spin = rock?.angVel || 0;
+    const vx = (rock?.vel?.x || 0) - spin * (pos.z - (rock?.pos?.z ?? pos.z));
+    const vz = (rock?.vel?.z || 0) + spin * (pos.x - (rock?.pos?.x ?? pos.x));
+    this._spawnSprite(SPR_FLASH, pos.x, y, pos.z, .17, 2.4, 4.8, .76, 0, col, vx, vz);
+    this._spawnSprite(SPR_PUFF, pos.x, y, pos.z, .54, 2.5, 5.8, .41, 0, col, vx, vz);
     if (this._gas) {
-      const rock = this._miningBeam ? this._ent(this._miningBeam.targetId) : null;
-      const rockPos = rock && rock.pos ? rock.pos : null;
+      const rockPos = rock?.pos || null;
       const rockR = Math.max(3, (rock && rock.radius) || 8);
       this._gas.emitFractureDust({
         x: pos.x,
-        y: 0.3,
+        y,
         z: pos.z,
         heading: rockPos ? Math.atan2(pos.z - rockPos.z, pos.x - rockPos.x) : 0,
         severity: Math.min(1, 0.32 + qty * 0.07),
@@ -9759,7 +9834,10 @@ export const vfx = {
     this._eventLight({ x: pos.x, z: pos.z }, 'mining', { severity: 'yield', color: col });
     if (this._leanEffects?.fragments) {
       const local = this._toLocalXZ(pos.x, pos.z, this._spawnLocalXZ);
-      this._leanEffects.fragments.spawnMiningEjecta(local.x, 0.3, local.z, 0, 1, 0, Math.min(12, 4 + qty), p.commodityId);
+      const direction = rock ? Math.atan2(pos.z - rock.pos.z, pos.x - rock.pos.x) : 0;
+      this._leanEffects.fragments.spawnMiningEjecta(local.x, y, local.z,
+        rock ? Math.cos(direction) : 0, rock ? .34 : 1, rock ? Math.sin(direction) : 0,
+        Math.min(12, 4 + qty), p.commodityId, rock && this._miningMotion);
     }
   },
 
@@ -11084,6 +11162,10 @@ export const vfx = {
       ? 0
       : readOwnedExceptionalSpeed(this.state);
     this._updatePendingDetonations();
+    if (this._looseHardware?.live) {
+      if (motionReducedFromSettings(this.state?.settings)) this._looseHardware.clear();
+      else this._looseHardware.update(this._t);
+    }
     if (this._weaponPresenter) {
       const render = this.state && this.state.render;
       const activeGraph = activeWeaponRenderGraph(this.state);
@@ -11348,28 +11430,35 @@ export const vfx = {
       const bx = lip?.x ?? e.pos.x + ca * breach;
       const by = lip?.y ?? ((e.pos.y || 0) + .5);
       const bz = lip?.z ?? e.pos.z + sa * breach;
-      const wobble = () => (Math.random() - 0.5) * 1.2;
+      // A parcel inherits the velocity at the vent, including the spin
+      // of the whole wreck. It no longer gets left behind at world rest.
+      const spin = e.angVel || 0;
+      const vx = (e.vel?.x || 0) - spin * (bz - e.pos.z);
+      const vz = (e.vel?.z || 0) + spin * (bx - e.pos.x);
+      const vy = e.vel?.y || 0;
+      const wobble = seedSigned(e.id, slot, 9) * .55;
+      const pressure = .88 + .24 * seed01(e.id, slot, 11);
       // The pressure vent was always here: pale gas drifting outward as the hull cools.
       this._spawnSprite(SPR_PUFF,
         bx, by, bz,
         1.6, 0.9, 3.6, 0.20, 0.0, '#cfe8ff',
-        ca * 1.6 + wobble(), sa * 1.6 + wobble(), 1, null, undefined, up * 1.6);
+        vx + ca * 1.6 - sa * wobble, vz + sa * 1.6 + ca * wobble, 1, null, undefined, vy + up * 1.6);
       // The fire of one aboard a haul is out while it hangs there.
       if (pic.burn > 0.02 && !this._isHauled(e)) {
         // Open flame: a combustion body licking out along the breach azimuth. SPR_COMBUSTION
         // carries its own accessibility scaling inside _spawnSprite — no extra dimming here.
         this._spawnSprite(SPR_COMBUSTION,
           bx, by, bz,
-          0.7 + Math.random() * 0.7, (0.9 + 0.5 * pic.burn) * rs, 3.2 * rs,
+          1.06 * pressure, (0.9 + 0.5 * pic.burn) * rs, 3.2 * rs,
           0.55 * pic.burn, 0, '#ff8a3c',
-          ca * 2.2, sa * 2.2, 1.3, a, undefined, up * 2.2);
+          vx + ca * 2.2, vz + sa * 2.2, 1.3, a, undefined, vy + up * 2.2);
         // Dark smoke — normal-blended so it reads against the void while the metal is hot.
         if (pic.smoke > 0.05) {
           this._spawnSprite(SPR_PUFF,
             bx, by + .4, bz,
-            2.0 + Math.random(), 1.1 * rs, 4.6 * rs,
+            2.46 * pressure, 1.1 * rs, 4.6 * rs,
             0.34 * pic.smoke, 0, '#17110d',
-            ca * 1.1 + wobble() * 0.5, sa * 1.1 + wobble() * 0.5, 1, null, undefined, up * 1.1);
+            vx + ca * 1.1 - sa * wobble * .5, vz + sa * 1.1 + ca * wobble * .5, 1, null, undefined, vy + up * 1.1);
         }
         // Embers: hot flecks thrown off the breach while the fire is live.
         if (pic.burn > 0.4 && this._leanEffects) {
@@ -11378,7 +11467,7 @@ export const vfx = {
           const speed = 7 + seed01(e.id, slot, 2) * 6;
           const local = this._toLocalXZ(bx, bz, this._spawnLocalXZ);
           this._leanEffects.spawnEmber(local.x, by - .1, local.z,
-            Math.cos(ea) * speed, 18 + seed01(e.id, slot, 3) * 8, Math.sin(ea) * speed, seed);
+            vx + Math.cos(ea) * speed, vy + 8 + seed01(e.id, slot, 3) * 7, vz + Math.sin(ea) * speed, seed);
         }
       }
       emitted++;

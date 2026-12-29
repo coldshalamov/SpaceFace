@@ -104,6 +104,14 @@ function grindingContacts(fx, rows, tick) {
       const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, distance = Math.hypot(dx, dz);
       const sumRadius = (a.radius || 8) + (b.radius || 8);
       if (!(distance > 0.01) || distance > sumRadius + 3.0) continue;
+      const relativeX = (b.vel?.x || 0) - (a.vel?.x || 0);
+      const relativeZ = (b.vel?.z || 0) - (a.vel?.z || 0);
+      const slip = (relativeZ * dx - relativeX * dz) / distance;
+      const press = -(relativeX * dx + relativeZ * dz) / distance;
+      const work = Math.min(1, (Math.abs(slip) + Math.max(0, press)) / 45);
+      // Settled material rides in the scoop. Rubbing or closing faces
+      // shed small chips with the velocity of the moving pinch point.
+      if (work < .025 && fx.plow.gripped) continue;
       emittedPairs++;
       const share = (a.radius || 8) / sumRadius;
       const local = fx._toLocal(a.pos.x + dx * share, a.pos.z + dz * share), x = local.x, z = local.z;
@@ -111,12 +119,12 @@ function grindingContacts(fx, rows, tick) {
       const seed = Math.imul(tick, 31) ^ Math.imul(a.id, 53) ^ Math.imul(b.id, 97);
       const tx = -dz / distance, tz = dx / distance;
       for (let side = -1; side <= 1; side += 2) {
-        const speed = 75 + 115 * unit(seed, side + 2);
+        const speed = (32 + 73 * unit(seed, side + 2)) * (.48 + work * .52);
         const jitter = (unit(seed, side + 7) - 0.5) * 0.45;
-        const vx = (tx * side + (dx / distance) * jitter) * speed;
-        const vz = (tz * side + (dz / distance) * jitter) * speed;
+        const vx = (a.vel?.x || 0) + relativeX * share + (tx * side + dx / distance * jitter) * speed;
+        const vz = (a.vel?.z || 0) + relativeZ * share + (tz * side + dz / distance * jitter) * speed;
         fx._spark(x, y, z, vx, 14 + 10 * unit(seed, side + 11), vz,
-          fx.time, 0.28, 2.1, 0.45, 1.5, 0.08,
+          fx.time, .12 + .074 * work, 1.35, .39, 1.5, .08,
           rimSparkColor.r * 4.6, rimSparkColor.g * 4.6, rimSparkColor.b * 4.6,
           rimSparkColor.r * 1.1, rimSparkColor.g * 0.7, rimSparkColor.b * 0.2,
           SPARK_SHAPE.STREAK, SPARK_ADD);
@@ -218,7 +226,7 @@ export function sustainPlowPower(fx, state, hashString) {
   }
   const light = fx._plowLightSpec || (fx._plowLightSpec = { color: PLOW_LOOK.color, intensity: 14 });
   light.x = player.pos.x + dx * bow; light.y = y + 8; light.z = player.pos.z + dz * bow;
-  light.intensity = 14; light.radius = cone.radius; light.until = t + 1 / 30;
+  light.intensity = 6 + 8 * load; light.radius = cone.radius; light.until = t + 1 / 30;
   powerLight(fx, fx.plow.lightKey || (fx.plow.lightKey = `plow:${state.playerId}`), light);
   // Thin open leading-edge ridge showing live cone reach without filling the cone or closing a ring.
   emitSustainedSheet(fx, scoop.x, scoop.y, scoop.z, heading, cone.radius, cone.radius,
@@ -235,6 +243,7 @@ export function sustainPlowPower(fx, state, hashString) {
   }
   if (fx.plow.lastGrindTick !== tick) {
     grindingContacts(fx, rows, tick);
+    if (tick % 3 === 0) fx.plow.gripped = rows.length > 1;
     fx.plow.lastGrindTick = tick;
   }
   fx.stats.plowHeldBodies = rows.length;

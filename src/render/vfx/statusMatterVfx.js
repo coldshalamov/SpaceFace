@@ -271,6 +271,7 @@ export class StatusMatterVfx {
       const started=vent.startedTick??0;
       if(slot.ventTick===started)return true;
       slot.ventTick=started;
+      slot.jet=null;
       const c=Math.cos(slot.angle),sn=Math.sin(slot.angle);
       const wx=finite(vent.x,slot.x)-slot.x,wz=finite(vent.z,slot.z)-slot.z;
       slot.ventSide=vent.side===-1?-1:1;
@@ -533,21 +534,38 @@ export class StatusMatterVfx {
         }
       }
     }else if(s.kind==='vent'){
-      // Keep the throat on the puncture, with one parcel separating and
-      // thinning in its wake. A repair stops the feed before the residue fades.
-      const ventClock=cold?Math.max(0,s.stopped-s.born):clock;
-      const axis=s.angle+Math.atan2(s.ventLz||s.ventSide*.01,s.ventLx);
-      const cutoff=cold?retired*1.3-.1:-.1;
+      // The throat turns with the plate. Free gas beyond the lip has a
+      // separate world-space endpoint, so a turn shears the stream.
       this._at(s,s.ventLx,s.ventLz);
+      const axis=s.angle+Math.atan2(s.ventLz||s.ventSide*.01,s.ventLx);
       const x=this.pose.x,z=this.pose.z;
-      p.piece(2,x,z,axis,-scale*.09,scale*(reduced?.34:.59),scale*.12,scale*.10,
-        scale*.05*s.ventSide,0,0,seed,alpha*(reduced?.42:.72),smooth(age/.16),cutoff,cold?.05:.45);
+      const j=s.jet??={x,z,t:now,tailX:x,tailZ:z,axis,run:0,first:true};
+      const dt=now-j.t,moved=Math.hypot(x-j.x,z-j.z);
+      const jump=dt<0||dt>.25||moved>scale*6||j.first;
+      if(!cold){
+        if(dt>0||jump)j.run=jump?0:j.run+(Math.min(1,moved/(dt*scale*9))-j.run)*(1-Math.exp(-dt*14));
+        const lag=reduced||jump?1:1-Math.exp(-dt*6.7);
+        const reach=scale*(1.08+.23*j.run);
+        j.tailX+=(x+Math.cos(axis)*reach-j.tailX)*lag;
+        j.tailZ+=(z+Math.sin(axis)*reach-j.tailZ)*lag;
+        j.x=x;j.z=z;j.axis=axis;j.first=false;
+      }
+      j.t=now;
+      const cutoff=cold?retired*1.42-.1:-.1;
+      const pressure=.62+.38*(1-smooth(age/.36));
+      const mouth=scale*(reduced?.34:.46);
+      if(!cold||retired<.3)p.piece(2,j.x,j.z,j.axis,-scale*.06,mouth,scale*.086,scale*.076,
+        scale*.025*s.ventSide,0,0,seed,alpha*pressure*(reduced?.42:.82),smooth(age/.09),
+        cold?retired*4-.1:-.1,cold?.05:.45);
       if(!reduced){
-        const lap=(ventClock*.87+s.seed)%1,drift=smooth(lap);
-        const start=scale*(.18+drift*.60);
-        p.piece(2,x,z,axis,start,start+scale*(.50+drift*.35),scale*(.12+drift*.12),scale*.14,
-          s.ventSide*scale*.18*drift,0,0,seed+2.1,alpha*.63*Math.sin(Math.PI*lap),
-          smooth((age-.06)/.22),cutoff,cold?.05:.33);
+        const ox=j.x+Math.cos(j.axis)*mouth*.61,oz=j.z+Math.sin(j.axis)*mouth*.61;
+        const tx=j.tailX-ox,tz=j.tailZ-oz;
+        const len=Math.min(scale*2.45,Math.hypot(tx,tz));
+        const wind=Math.atan2(tz,tx);
+        const spread=scale*(.155-.048*j.run);
+        const peel=scale*s.ventSide*(.094+.044*Math.sin(clock*3.8+seed));
+        if(len>scale*.1)p.piece(2,ox,oz,wind,0,len,spread,spread*.77,peel,0,0,seed+2.1,
+          alpha*(.45+.16*j.run),smooth((age-.02)/.18),cutoff,cold?.04:.27);
       }
     }else if(s.kind==='metalHeat'){
       // Low, broken oxide islands. Fixed gaps expose the plating between pits.

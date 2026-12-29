@@ -34,7 +34,7 @@ export function installToolConduitShader(material, shared, role) {
       uSfBeamTime: shared.time, uSfBeamFlow: shared.flow, uSfBeamPower: shared.power,
       uSfBeamStart: shared.start, uSfBeamEnd: shared.end,
       uSfBeamRadius: role === 'core' ? shared.coreRadius : shared.sheathRadius,
-      uSfBeamMotion: shared.motion,
+      uSfBeamMotion: shared.motion, uSfBeamDelivery: shared.delivery,
       uSfBeamVerb: shared.verb, uSfBeamStop: shared.stop, uSfBeamSeed: shared.seed,
       uSfBeamContact: shared.contactRadius, uSfBeamTarget: shared.targetRadius, uSfBeamEmbed: shared.embed,
     });
@@ -58,6 +58,10 @@ export function installToolConduitShader(material, shared, role) {
         float spread=uSfBeamRadius*(.16+.72*belly),thickness=uSfBeamRadius*(.24+.13*belly);
         if(uSfBeamVerb>.5&&uSfBeamVerb<1.5){phase=id*2.0944+.10*sin(t*15.0-time*6.0);spread*=.27;thickness*=1.25;}
         if(uSfBeamVerb>1.5&&uSfBeamVerb<2.5){phase=id*2.0944+t*2.8+sin(time*.9+id)*.25;spread*=.5+t*.9;}
+        // A tight extraction path opens onto the cut, then collapses at
+        // the collector. Cargo moves in separated, parallel carriers.
+        if(uSfBeamVerb<.5){spread*=.33+.75*t*t;phase=id*2.0944+seed+t*.75;}
+        if(uSfBeamVerb>2.5){spread*=.78;phase=id*2.0944+seed;}
         float section=v*3.14159265;
         vec3 radial=side*cos(phase)+up*sin(phase),tangent=side*-sin(phase)+up*cos(phase);
         normal=radial*cos(section)+tangent*sin(section);
@@ -90,7 +94,7 @@ export function installToolConduitShader(material, shared, role) {
     `);
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
       varying vec2 vSfBeam;varying vec3 vSfMember;varying float vSfFacing;
-      uniform float uSfBeamTime,uSfBeamFlow,uSfBeamPower,uSfBeamMotion,uSfBeamVerb,uSfBeamStop;
+      uniform float uSfBeamTime,uSfBeamFlow,uSfBeamPower,uSfBeamMotion,uSfBeamVerb,uSfBeamStop,uSfBeamDelivery;
       float sfWave(float p){return mix(.5,.5+.5*sin(p),1.0-smoothstep(.8,3.14,fwidth(p)));}
       float sfBand(float d,float w){float p=fwidth(d),f=sqrt(w*w+p*p*.65);return exp(-d*d/(f*f))*w/f;}
     `).replace('#include <color_fragment>', `#include <color_fragment>
@@ -113,6 +117,29 @@ export function installToolConduitShader(material, shared, role) {
         body=.13+.08*packet;
         crest=.045+sfBand(v-.30*sin(t*8.0-time*2.8+id),.21)*pow(packet,4.0);
       }
+      if(uSfBeamVerb<.5){
+        float age=uSfBeamTime-uSfBeamDelivery;
+        if(kind<.5){
+          // A quiet live chord. One intake travels home on acceptance.
+          float u=age*5.-id*.037;
+          float front=u*(.56+.44*u);
+          float ore=sfBand(travel-front,.086+.017*id)*uSfBeamMotion;
+          body=.17+.09*packet+.67*ore;
+          crest=.042+.075*fold+ore*(.34+.66*fold);
+          packet=.22+.18*packet+.57*ore;
+        }else if(kind>1.5){
+          float seat=sfBand(age-mix(.06,.211,uSfBeamMotion),.045);
+          crest=.14*crest+seat*.82;
+          packet=.35+.61*seat;
+        }
+      }else if(kind<.5 && uSfBeamVerb>2.5){
+        float feed=travel*(1.33-.41*travel)-time*.91+seed*.17;
+        float slug=sfBand(fract(feed+.5+id*.027)-.5,.058+.016*id);
+        float knot=sfBand(fract(feed+.23-id*.019)-.5,.021);
+        body=.095+.055*packet+.39*slug;
+        crest=(slug*.94+knot*.45)*(.32+.68*fold);
+        packet=.15+slug*.74+knot*.36;
+      }
       // Six overlapping work strips share one exposure. Keep a narrow hot
       // ridge on each fold instead of bleaching the entire receiving face.
       float heat=arrival*cooling*uSfBeamPower;
@@ -129,5 +156,5 @@ export function installToolConduitShader(material, shared, role) {
       diffuseColor.a*=edge*(.24+packet*.45+crest*.25)*arrival*cooling;
     `);
   };
-  material.customProgramCacheKey = () => `sf-tool-work-surface-v6-${role}`;
+  material.customProgramCacheKey = () => `sf-tool-work-surface-v8-${role}`;
 }

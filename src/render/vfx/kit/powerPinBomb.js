@@ -87,12 +87,15 @@ export function emitPinStakeCast(fx, p, state) {
   bolt(fx, p.from, p.to, Math.max(1 / 60, Math.min(0.5, Number.isFinite(flight) ? flight : 0.14)), pinKey(p), p.targetId || 1);
 }
 
-function landingSparks(fx, pos, seed) {
+function landingSparks(fx, pos, seed, heading) {
   const local = fx._toLocal(pos.x, pos.z), x = local.x, z = local.z;
   for (let i = 0; i < 16; i++) {
-    const a = unit(seed, i) * TAU, speed = 35 + 85 * unit(seed, 20 + i);
+    // Two unequal bites along the entry plane, then the quiet held jaws.
+    const a = heading == null ? unit(seed, i) * TAU
+      : heading + (i % 3 ? 1.03 : -1.11) + (unit(seed, i) - .5) * .82;
+    const speed = 24 + 59 * unit(seed, 20 + i);
     fx._spark(x, (pos.y || 0) + 4.5, z, Math.cos(a) * speed, 0, Math.sin(a) * speed,
-      fx.time, 0.18, 0.8, 0.2, 3, 0.035, pr, pg, pb,
+      fx.time, .085 + .065 * unit(seed, i + 43), .94, .2, 3, .035, pr, pg, pb,
       pr * 0.25, pg * 0.25, pb * 0.25, SPARK_SHAPE.STREAK, SPARK_ADD);
   }
 }
@@ -111,7 +114,7 @@ export function emitPinStaked(fx, p, state, seed) {
   const pos = { x: p.pos.x, y: p.pos.y ?? ent?.pos.y ?? 0, z: p.pos.z };
   fx.activeStakes.set(p.targetId, { targetId: p.targetId, pos,
     born: fx.time, endAt, heading, generation: ent?.generation, pulseUntil: fx.time + PIN_LANDING_LIGHT_SECONDS });
-  if (!fx.reduced.motion && !fx.reduced.flash) landingSparks(fx, pos, seed);
+  if (!fx.reduced.motion && !fx.reduced.flash) landingSparks(fx, pos, seed, heading);
   flare(fx, pinKey(p), pos, fx.reduced.flash ? 2.5 : 10, PIN_LANDING_LIGHT_SECONDS);
 }
 
@@ -160,7 +163,7 @@ function drawStake(fx, state, st, index) {
     const a = heading + (i === 1 ? Math.PI : i === 2 ? Math.PI / 2 : 0);
     const pressure = load * Math.cos(a - brace);
     const length = 4 + 2 * Math.max(0, pressure);
-    const offset = radius + 5 * (1 - seat);
+    const offset = radius + 5 * (1 - seat * seat);
     emitSustainedSheet(fx, ex, bodyY + lift, ez, a, offset, offset,
       length, length, fx.reduced.flash ? 1.5 : 2.4, 1.6, pr, pg, pb, SHEET_KIND.CLAMP_VANE, pr, pg, pb,
       0.8, seat * (fx.reduced.flash ? 0.45 : 0.75 + pressure * 0.2), i * 0.21, 1, 1);
@@ -168,7 +171,7 @@ function drawStake(fx, state, st, index) {
   // The armored braid carries the three traveling glints on the current hull pose.
   emitSustainedSheet(fx, sx, top, sz, ax, anchorTop + 2.5, az,
     1.8, 1.5, 0, 0, pr, pg, pb, SHEET_KIND.TENSION_CABLE,
-    pr, pg, pb, 0.65, 0.96, index * 0.17, 2 + strain * 2, strain * 2);
+    pr, pg, pb, 0.65, 0.96, index * 0.17, fx.reduced.motion ? 0 : 2 * strain, strain * 2);
   const pulse = !fx.reduced.flash && fx.time < (cache?.pulseUntil || 0);
   flare(fx, pinKey(st), st.pos, pulse ? 10 : 2.5 + strain * 2, 1 / 30, anchorTop + 4);
   return true;
@@ -434,19 +437,24 @@ export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
   // All thrown fragments retain the host velocity plus their kick; no cosmetic drag erases it.
   const sparks = Math.ceil(40 * scale), chips = Math.ceil(24 * scale), dust = Math.ceil(12 * scale);
   // Preserve the original seed offsets for retained chips and dust.
-  const fraction = Math.max(0.25, share);
+  const fraction = nearby ? Math.max(.12, share * .74) : 1;
+  const splitAxis = Math.hypot(vx, vz) > 1 ? Math.atan2(vz, vx) : unit(seed, 142) * TAU;
   const keepSparks = Math.ceil(sparks * fraction), keepChips = Math.ceil(chips * fraction);
   const keep = keepSparks + keepChips + Math.ceil(dust * fraction);
   for (let j = 0; j < keep; j++) {
     const grain = j >= keepSparks + keepChips, chip = !grain && j >= keepSparks;
     const i = j + (grain || chip ? sparks - keepSparks : 0) + (grain ? chips - keepChips : 0);
-    const angle = unit(seed, 150 + i) * TAU;
-    const speed = (chip ? 90 : grain ? 38 : 170) + unit(seed, 250 + i) * (chip ? 140 : grain ? 60 : 280);
+    // Fast streaks leave in small packs where the casing split.
+    // Slow dust fills the gaps. A cluster of bombs must leave flight lanes.
+    const scatter = unit(seed, 150 + i);
+    const angle = grain ? scatter * TAU
+      : splitAxis + (i % 3 === 0 ? 0 : i % 3 === 1 ? 2.42 : -1.37) + (scatter - .5) * (chip ? 1.65 : .67);
+    const speed = (chip ? 90 : grain ? 31 : 96) + unit(seed, 250 + i) ** 2 * (chip ? 92 : grain ? 48 : 214);
     // Narrow cooling splinters catch the light at different angles.
     const glint = chip ? .22 + unit(seed, 340 + i) ** 3 : 0;
     fx._spark(x, y + (chip ? 2.5 : 1.5), z, vx + Math.cos(angle) * speed, vy, vz + Math.sin(angle) * speed,
-      t, chip ? 2.2 : grain ? 1.4 : 0.6, chip ? .58 + glint * .54 : grain ? .78 : 0.8,
-      chip ? .32 : 0.22, 0, chip ? 0.012 : 0.035,
+      t, chip ? 2.2 : grain ? 1.4 : .23 + .24 * scatter, chip ? .65 + glint * .62 : grain ? .78 : .68,
+      chip ? .32 : 0.22, 0, chip ? 0.012 : 0.023,
       chip ? glint : grain ? 0.3 : 4, chip ? glint * .45 : grain ? 0.23 : 1.8, chip ? glint * .14 : grain ? 0.17 : 0.35,
       0.15, 0.1, 0.075, chip ? SPARK_SHAPE.CHIP : grain ? SPARK_SHAPE.GRAIN : SPARK_SHAPE.STREAK,
       chip || grain ? SPARK_MATTER : SPARK_ADD);

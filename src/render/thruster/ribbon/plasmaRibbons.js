@@ -156,6 +156,7 @@ const JET_FRAME = /* glsl */`
   uniform float uCurve;         // how hard each sheet is curled across its width
   uniform float uBoost;
   uniform float uDash;
+  uniform float uDrive;
 
   // Lagged centerline (exhaustLag.js). When uUseLag is 0 the jet is the straight nozzle-local
   // extrusion it always was; the plasma stream binds the world-space spine it integrates from the
@@ -268,6 +269,13 @@ const RIBBON_VERT = JET_FRAME + /* glsl */`
     // changes shape as it travels rather than scrolling rigidly like a conveyor belt.
     float flow = s * uAxialFreq - uTime * uFlowRate * (0.82 + seedA * 0.42);
     float evo = uTime * 0.65 + seedC * 47.0;
+    // The throat and path are fitted hardware. Only the gas shears.
+    // Offset eddies per bell, retaining the same spent trail on a turn.
+    #ifdef USE_INSTANCING
+      float bell = float(gl_InstanceID);
+      flow += bell * 2.17;
+      evo += bell * 4.71;
+    #endif
 
     // A luminous annulus pinches into a column just behind the lip. Keep the
     // first sheets nearly concentric so we can see into it from the chase view.
@@ -281,7 +289,10 @@ const RIBBON_VERT = JET_FRAME + /* glsl */`
     float breakup = smoothstep(uCoherence, min(uCoherence * 3.5 + 0.22, 1.0), s);
     float fan = mix(1.0, 0.30 + seedA * 1.7, breakup);
     float throat = 1.0 - smoothstep(0.0, 0.19, s);
-    float compression = 0.83 + 0.17 * cos(s * 24.0 - 0.45);
+    // Under load the first compression cells open and shift downstream.
+    // As the valve closes the expanding tail loses the tight standing folds.
+    float pressure = min(1., .81 * uDrive + .33 * uBoost);
+    float compression = .83 + (.075 + .095 * pressure) * cos(s * (28. - 6. * pressure) - .45);
     float radius = mix(coreR * compression + uSpread * pow(s, 0.7) * fan * 1.3,
       lipR, throat);
 
@@ -290,8 +301,8 @@ const RIBBON_VERT = JET_FRAME + /* glsl */`
     // machined, engine-specific signature the generic compression term cannot give. Zero
     // amplitude leaves the column exactly as shipped.
     float sAbs = uJetLength * s;
-    float shock = uShockAmp * (1.0 + uBoost * uShockBoostGain)
-      * exp(-sAbs * uShockDecay) * cos(sAbs * uShockFreq - 0.45);
+    float shock = uShockAmp * (.34 + .66 * pressure) * (1.0 + uBoost * uShockBoostGain)
+      * exp(-sAbs * uShockDecay) * cos(sAbs * uShockFreq * (1.16 - .19 * pressure) - .45);
     radius *= 1.0 + shock;
 
     // Kelvin-Helmholtz roll-up: the shear layer curls into rings that grow as they convect. Amplitude

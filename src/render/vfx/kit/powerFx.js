@@ -684,7 +684,7 @@ export class PowerFx {
   }
 
   // The shader owns the hot face. Only displaced or arriving matter is emitted here.
-  miningContact(gx, gz, nx, nz, verb, seed, gain, velocity) {
+  miningContact(gx, gz, nx, nz, verb, seed, gain, velocity, height = 2, load = 0, sustained = false) {
     const { x, z } = this._toLocal(gx, gz);
     const vx = velocity?.x || 0, vz = velocity?.z || 0;
     if (verb === 'transfer' || verb === 'repair') {
@@ -694,7 +694,7 @@ export class PowerFx {
       for (let side = -1; side <= 1; side += 2) {
         const dx = feed ? nx * 9 - nz * side * 1.4 : -nz * side * 6;
         const dz = feed ? nz * 9 + nx * side * 1.4 : nx * side * 6;
-        this._spark(x + dx, 2, z + dz, vx - dx / 0.12, 0, vz - dz / 0.12,
+        this._spark(x + dx, height, z + dz, vx - dx / 0.12, 0, vz - dz / 0.12,
           this.time, 0.12, feed ? 1.3 : 0.8, 0.32, 0, 0.032,
           0.6 * gain, 2.6 * gain, (feed ? 4 : 1.7) * gain,
           0.5 * gain, gain, gain, SPARK_SHAPE.STREAK, SPARK_ADD);
@@ -703,19 +703,19 @@ export class PowerFx {
     }
     const cut = verb === 'cut';
     const base = Math.atan2(nz, nx);
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < (cut || !sustained ? 4 : load > 0 ? 3 : 2); i++) {
       const jitter = unit(seed, i) - 0.5;
       const a = base + (cut ? (i % 2 ? 1 : -1) * 1.22 + jitter * 0.4 : jitter * 1.5);
-      const speed = (cut ? 100 : 55) + 110 * unit(seed, i + 10);
-      this._spark(x, 2, z, vx + Math.cos(a) * speed, 0, vz + Math.sin(a) * speed,
-        this.time, cut ? 0.23 : 0.16, 1.3, 0.35, 5, 0.04,
+      const speed = (cut ? 84 : 37 + load * 30) + 67 * unit(seed, i + 10);
+      this._spark(x, height, z, vx + Math.cos(a) * speed, 0, vz + Math.sin(a) * speed,
+        this.time, cut ? 0.17 : 0.125, 1.1, 0.35, 5, 0.04,
         (cut ? 5 : 2.8) * gain, 2.6 * gain, (cut ? 0.7 : 2.3) * gain,
         gain, 0.4 * gain, 0.12 * gain, SPARK_SHAPE.STREAK, SPARK_ADD);
     }
     if (!cut) {
       const a = base + (unit(seed, 20) - 0.5) * 1.2;
-      this._spark(x, 2, z, vx + Math.cos(a) * 60, 0, vz + Math.sin(a) * 60, this.time,
-        0.7, 1.8, 1.4, 1.6, 0.004, 0.55, 0.45, 0.38, 0.3, 0.27, 0.25, SPARK_SHAPE.CHIP, 0.8);
+      this._spark(x, height, z, vx + Math.cos(a) * 60, 0, vz + Math.sin(a) * 60, this.time,
+        0.47, 1.5, 1.12, 1.6, 0.004, 0.55, 0.45, 0.38, 0.3, 0.27, 0.25, SPARK_SHAPE.CHIP, 0.8);
     }
   }
 

@@ -158,9 +158,11 @@ function stepDust(fx, dt, reduced) {
     // Even the dark tail falls and respawns in seed order. Only the front
     // of the stream needs a pose, and every returning row gets a fresh one.
     if (i >= live) continue;
-    const speed = gravityDustSpeed(m.r, reach, fx.charge);
+    // Orient along the actual inward velocity plus tangential drift.
+    const speed = v;
+    const tangent = m.swirl * 70;
 
-    pose.rotation.set(0, -(m.a + Math.PI) - 0.5 * m.swirl, 0);
+    pose.rotation.set(0, -m.a + Math.atan2(tangent, speed), 0);
     pose.scale.set(Math.max(0.001, m.len * (0.45 + speed / 220)), 0.501, 0.501);
     // Keep the whole streak, including the box corners, inside the pull.
     const center = Math.min(m.r, reach - .5 * (pose.scale.x + pose.scale.z));
@@ -171,7 +173,8 @@ function stepDust(fx, dt, reduced) {
     dust.setMatrixAt(i, pose.matrix);
     const near = Math.max(0, 1 - m.r / (reach * 0.7));
     const edge = Math.min(1, (reach - m.r) / (reach * 0.35));
-    const k = edge * (0.05 + near * near * 0.42) * glowGain * (0.7 + 0.5 * fx.charge);
+    const capture = Math.min(1, Math.max(0, (m.r - throat) / (throat * .46)));
+    const k = capture * edge * (.049 + near * near * .52) * glowGain * (.7 + .5 * fx.charge);
     dust.setColorAt(i, tint.setRGB(k * (0.25 + near * 0.45), k * (0.6 + near * 0.2), k));
   }
   dust.count = live;

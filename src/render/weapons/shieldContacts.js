@@ -50,9 +50,11 @@ function frontSpread(u, stagger) {
 
 function contactRadiance(u, s) {
   if (u >= 1) return 0;
-  const beats = 2.6 + 0.9 * s.stagger;
-  const ring = 0.5 + 0.5 * Math.cos(u * beats * 2 * Math.PI);
-  const beat = 0.80 + 0.20 * Math.pow(ring, 1.6);
+  // One impulse, one travelling shoulder of return current. A breach
+  // cannot ring after the circuit has opened.
+  const offset = (u - .31 - s.stagger * .09) * 6.1;
+  const rebound = Math.max(0, 1 - offset * offset);
+  const beat = s.broken ? 1 : .76 + .24 * (Math.max(0, 1 - 6 * u) + rebound * rebound);
   return Math.min(SHIELD_RADIANCE_CAP, s.peak * (s.low ? SHIELD_LOW_GAIN : 1)
     * Math.pow(1 - u, s.broken ? 4 : 1.35) * beat);
 }

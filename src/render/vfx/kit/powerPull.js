@@ -23,31 +23,61 @@ export function emitPullPower(fx, gx, gz, R, fieldId, state, { seed }) {
   fx.wells.set(id, well);
 }
 
+const caught = { pos: {} };
+
 // A ribbon carries the whole current, including its fine upstream dust. The
 // distance coordinate is shared by the leading edge, filaments and release.
 function drawIntake(fx, w, gain, drain, state) {
   const { inputs, primitives, shape, motion, material, path, reduced } = w.recipe || PULL;
   const moving = fx.reduced.motion ? reduced.motion : fx.budgetActive ? 0.55 : 1;
   const spin = w.seed & 1 ? 1 : -1;
-  const phase = w.seed % 628 * 0.01 + spin * (fx.time - w.born) * motion.spinRadS * moving;
+  const age = Math.max(0, fx.time - w.born);
+  // The cast gives the material an initial turn. A held well settles instead
+  // of sweeping across new bodies on every revolution of a clock.
+  const phase = w.releaseAt != null ? w.heading : w.seed % 628 * 0.01 + spin * (1 - Math.exp(-age * 3.4)) * motion.spinRadS * moving;
   w.heading = phase;
-  // An inward path empties towards its throat; the far end of the current goes first.
   const outer = w.R * (path === 'inward' ? 1 - drain * drain : 1);
   const breath = motion.throatRest + gain * (1 - motion.throatRest);
   const throat = Math.min(inputs.radiusWU.throatMaxWU, w.R * inputs.radiusWU.throatFraction)
-    * (1 + (breath - 1) * moving);
+    * (1 + (breath - 1) * moving) * .76;
   const { edge, hot } = material;
   for (let i = 0; i < shape.reaches.length; i++) {
     const seed = unit(w.seed, i);
-    const reach = outer * shape.reaches[i];
-    if (reach < throat * 0.6) continue;
-    const load = sheetLoad(fx, state, w, i);
-    const base = phase + i * 1.571 + seed * 0.55;
-    const angle = base + (load ? Math.sin(w.loads[i].angle - base) * load * 0.36 : 0);
-    emitSustainedSheet(fx, w.x, 1, w.z, angle, reach, throat * shape.mouthFraction,
-      Math.min(shape.bankMaxWU, reach * shape.bankFraction * (1 + 0.32 * load)), spin * (shape.twist - i * 0.43), 4, 0,
+    // Hold the final contact frame during shutdown. No lookup against
+    // a retired occupant, no kick back to the empty search pattern.
+    const grip = w.loads?.[i];
+    const released = w.releaseAt != null;
+    const load = released ? grip?.lastLoad || 0 : sheetLoad(fx, state, w, i, caught);
+    if (grip && !released) {
+      grip.lastLoad = load;
+      if (load) {
+        grip.x = caught.pos.x - w.gx;
+        grip.z = caught.pos.z - w.gz;
+        grip.y = (caught.pos.y || 0) + caught.radius * .26;
+        grip.seat = Math.hypot(grip.x, grip.z) - caught.radius * .58;
+      }
+    }
+    // A connected thread takes its direction, outer lip and height from
+    // the displayed receiver. No body search or VFX-generated impulse.
+    const body = load && grip;
+    const dx = body ? body.x : 0, dz = body ? body.z : 0;
+    const seat = body ? Math.max(throat, body.seat) : 0;
+    const bite = Math.min(1, load * 2);
+    const free = outer * shape.reaches[i] * (.86 + seed * .14);
+    const reach = free + (Math.min(outer, seat + throat * .33) - free) * bite;
+    if (reach < throat * .6) continue;
+    const base = phase + i * 1.571 + (seed - .5) * .82;
+    const delta = body ? (Math.atan2(dz, dx) - base) % (2 * Math.PI) : 0;
+    const angle = base + (delta > Math.PI ? delta - Math.PI * 2
+      : delta < -Math.PI ? delta + Math.PI * 2 : delta) * bite;
+    const bend = spin * (shape.twist - i * .43) * (.36 + .24 * seed) * (1 - .8 * bite);
+    const rise = body ? body.y : 1;
+    const y = 1 + (rise - 1) * bite;
+    const gather = fx.reduced.motion ? gain : Math.min(1, gain * (1.65 - seed * .65));
+    emitSustainedSheet(fx, w.x, y, w.z, angle, reach, throat * shape.mouthFraction,
+      Math.min(shape.bankMaxWU, reach * shape.bankFraction * (.53 + .24 * seed + .18 * load)), bend, 5 - y, bite,
       edge[0], edge[1], edge[2], SHEET_KIND[primitives.stream], hot[0], hot[1], hot[2],
-      0.4, gain * (1 - 0.095 * i + 0.32 * load), seed, 0.76 + seed * 0.43, 1);
+      .4, gather * (.5 - i * .058 + .66 * load), seed, .58 + seed * .59, 1);
   }
   emitSustainedSheet(fx, w.x, 6, w.z, phase, throat, throat,
     1, spin * 0.17, 0, 0, hot[0], hot[1], hot[2], SHEET_KIND[primitives.throat],

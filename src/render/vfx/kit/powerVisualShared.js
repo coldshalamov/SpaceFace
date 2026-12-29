@@ -104,11 +104,11 @@ export function showFieldContacts(fx, state, packet) {
 
 // The solver staggers continuous receipts over six steps. Modulate only the
 // existing sheet in that sector. Never re-emit a strike from a retained load.
-export function sheetLoad(fx, state, field, i) {
+export function sheetLoad(fx, state, field, i, out = receiver) {
   const load = field.loads?.[i];
   if (!load || field.releaseAt != null) return 0;
   const fade = 1 - (fx.time - load.time) / 0.14;
-  if (fade <= 0 || powerBody(state, load.id, receiver)?.generation !== load.generation) return 0;
+  if (fade <= 0 || powerBody(state, load.id, out)?.generation !== load.generation) return 0;
   return fade * Math.min(1, Math.log1p(load.dv) * 0.55);
 }
 

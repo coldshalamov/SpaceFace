@@ -588,6 +588,20 @@ export class WeaponVfxPresenter {
       now, lastAt: this._lastPlayerSurfaceSplashAt, active: activeSurfaceSplashes,
       targetRadius: targetEntity?.radius,
     }) : null;
+    // One small piece escaping a player hit survives the light. Shield
+    // interception, stale occupants and area damage never punch out metal.
+    if (!hitShield && recipe.variant === 'autocannon' && payload.ownerId != null
+        && payload.ownerId === this.state?.playerId && targetEntity?.alive !== false
+        && (seated || heroRock) && (heroRock || targetEntity?.type === 'ship')
+        && (payload.targetGeneration == null || payload.targetGeneration === targetEntity?.occupantGeneration)
+        && (payload.damage == null || payload.damage > 0) && !payload.splash
+        && !reducedMotionProfile(a11y) && !this._lightCulled(pos.x, pos.z, .4)
+        && (this._lastChip == null || now < this._lastChip || now - this._lastChip >= .085)) {
+      const count = gpuParticlePoolForScene(this.scene)?.fragments?.spawnStrikeChip?.(
+        seated ? plate.sceneX : world.x, seated ? plate.sceneY : y, seated ? plate.sceneZ : world.z,
+        nx, ny, nz, ax, ay, az, targetEntity, pos, payload.projectileId ?? this.state.tick);
+      if (count) this._lastChip = now;
+    }
     if (splashPlan && seated) {
       const captured = plate;
       const slot = this.scorches.spawn({
@@ -757,6 +771,7 @@ export class WeaponVfxPresenter {
     this.wellDistortion.clear();
     this.lights.clear();
     clearShieldContacts();
+    this._lastChip = null;
     // Pair particle reset with its clock so the first new-world emission is not erased by a
     // second rewind reset or aged by an old scene's elapsed time.
     this._lastPlayerSurfaceSplashAt = -Infinity;

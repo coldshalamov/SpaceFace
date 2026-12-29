@@ -1,5 +1,5 @@
 import { entityLocalPointToWorld } from '../combat/geometry.js';
-import { modelTruthRowForEntity } from '../data/modelTruth.js';
+import { modelTruthRow, modelTruthRowForEntity } from '../data/modelTruth.js';
 import { fittedSocketLocal, ropeEndFromRow } from '../data/modelTruthMounts.js';
 import { RENDER_GROUP_OVERFLOW } from '../core/renderTable.js';
 import {
@@ -43,7 +43,12 @@ export function visualLineMount(body, local, pilotEnd = false) {
   if (!local?.x && !local?.z) {
     // A centre-of-mass joint avoids steering a tow. Draw from its authored
     // socket (or measured aft hardpoint), in hull space before presentation.
-    const row = modelTruthRowForEntity(body);
+    // A salvaged ship can carry only its former hull ID. Its collision
+    // sphere can extend far outside the beam of the wreck. Keep a centre
+    // joint on the solver, but draw the line to the surviving fairlead.
+    const hull = body.type === 'wreck' && (body.data?.shipId || body.data?.wreckOf);
+    const row = modelTruthRowForEntity(body)
+      || (typeof hull === 'string' && modelTruthRow(hull));
     if (!row) return local;
     let cached = towMounts.get(body);
     if (cached?.row !== row || cached.radius !== body.radius) {
