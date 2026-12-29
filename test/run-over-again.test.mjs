@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import { RESULTS_DEATH_DELAY_S } from '../src/systems/survivalResults.js';
 import { AGAIN_PREROLL } from '../src/ui/loadingPresenter.js';
 import { mountRunOverKeys, crucibleResultsScreen } from '../src/ui/screens/crucible.js';
-import { swarmPlaySetup, buildSwarmAgainRequest, requestCrucibleRun, clearCrucibleSetup } from '../src/ui/crucibleLaunch.js';
+import { swarmPlaySetup, swarmResumeSetup, buildSwarmAgainRequest, requestCrucibleRun, clearCrucibleSetup } from '../src/ui/crucibleLaunch.js';
+import { createBus } from '../src/core/eventBus.js';
 import { fakeDom, findButtons } from './helpers/fake-dom.mjs';
 import { createSimulation } from '../src/core/sim.js';
 import { runSession } from '../src/systems/runSession.js';
@@ -189,6 +190,48 @@ test('Enter and R each fire Again once; Space never does', () => {
   assert.equal(pressKeys(['Enter']), 1);
   assert.equal(pressKeys(['r']), 1);
   assert.equal(pressKeys([' ']), 0);
+});
+
+test('Again after Resume keeps the opening gun, never the saved wave or purchased fit', t => {
+  t.after(clearCrucibleSetup);
+  const bus = createBus(), launches = [];
+  bus.on('game:new', opts => launches.push(opts.crucibleSetup));
+  const play = swarmPlaySetup({ hullId: 'ship_hornet', arenaId: FOUNDRY_ARENA_ID, gunDefId: 'wpn_pulse_laser_s' });
+  const saved = swarmPlaySetup({ hullId: play.hullId, arenaId: play.arenaId, gunDefId: 'wpn_autocannon_s' });
+  assert.notDeepEqual(saved.loadout, play.loadout);
+  const record = { wave: 3, seed: 4242, arenaId: play.arenaId, ship: { defId: play.hullId, loadout: saved.loadout },
+    run: { wave: 2, credits: 99, modifiers: [{ ...play.loadout[0], startingEquipment: true }],
+      telemetry: { threats: ['thick_pack'], swarmTerms: { dare: 'no_guns' } } } };
+  assert.ok(requestCrucibleRun(bus, swarmResumeSetup(record), 'swarm'));
+  assert.equal(launches[0].survivalSetup.wave, 3);
+  assert.deepEqual(launches[0].survivalSetup.loadout, saved.loadout);
+  assert.deepEqual(launches[0].swarmResume, record);
+  for (let i = 1; i <= 2; i++) {
+    const retry = buildSwarmAgainRequest(i === 1 ? null : { outcome: 'defeat' });
+    assert.ok(requestCrucibleRun(bus, retry.setup, retry.ruleset));
+    assert.equal(launches[i].survivalSetup.wave, 1);
+    assert.equal(launches[i].survivalSetup.seed, play.seed);
+    assert.deepEqual(launches[i].survivalSetup.loadout, play.loadout);
+    assert.equal(launches[i].zeroScrapOpening, true);
+    assert.deepEqual(launches[i].swarmThreats, ['thick_pack']);
+    assert.deepEqual(launches[i].swarmTerms, { dare: 'no_guns' });
+    assert.ok(!launches[i].swarmResume);
+  }
+  assert.equal(record.wave, 3);
+  assert.ok(requestCrucibleRun(bus, swarmResumeSetup({ ...record, practice: true }), 'swarm'));
+  const drill = buildSwarmAgainRequest().setup;
+  assert.equal(drill.practice, true);
+  assert.equal(drill.seed, record.seed, 'a resumed practice course keeps its seed');
+  assert.equal(drill.wave, 1);
+  const weekly = { ...record, run: { wave: 2, arenaMutators: ['gravity_slalom'] } };
+  assert.ok(requestCrucibleRun(bus, swarmResumeSetup(weekly), 'swarm'));
+  const retry = buildSwarmAgainRequest().setup;
+  assert.equal(retry.seed, record.seed);
+  assert.equal(retry.weeklyMutatorId, 'gravity_slalom');
+  assert.deepEqual(retry.challengeMutators, ['gravity_slalom']);
+  assert.equal(launches.at(-1).challengeMutators, undefined, 'resume applies saved rules only');
+  assert.ok(requestCrucibleRun(bus, { ...play, wave: 11 }, 'swarm'));
+  assert.equal(buildSwarmAgainRequest().setup.wave, 11, 'intentional checkpoint start remains repeatable');
 });
 
 test('a same-arena Again is one game:new through the ordinary route, same room', () => {

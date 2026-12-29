@@ -8,7 +8,7 @@ import {
   CRUCIBLE_RESUME_STORAGE_KEY, loadCrucibleMeta, swarmResumeFor, useCrucibleMetaStorage,
 } from '../src/systems/survivalRecords.js';
 import { SURVIVAL_CLEANUP_TICKS, WAVE_CLEARED_SEAM } from '../src/systems/survivalRun.js';
-import { requestCrucibleRun, swarmPlaySetup, swarmResumeSetup } from '../src/ui/crucibleLaunch.js';
+import { buildSwarmAgainRequest, requestCrucibleRun, swarmPlaySetup, swarmResumeSetup } from '../src/ui/crucibleLaunch.js';
 import { openPlayerProfile } from '../src/save/store/playerProfile.js';
 import { campaignStore } from './helpers/campaignStore.mjs';
 import { saveWriterHarness } from './helpers/save-worker-bundle.mjs';
@@ -89,6 +89,14 @@ test('quit at the break, reopen the Swarm door and resume that round, then lose 
   assert.equal(await store.swarm().read('resume'), null, 'neither the slot nor its backup survives defeat');
   assert.deepEqual(await store.campaignIds(), []);
   second.close();
+  const again = await launch(t, host, buildSwarmAgainRequest().setup);
+  enterRound(again);
+  assert.equal(again.h.state.run.wave, 1);
+  assert.equal(again.h.state.run.credits, 0);
+  assert.equal(again.h.state.run.xp, 0);
+  assert.deepEqual(again.h.state.run.pilot.nodes, []);
+  assert.equal(await store.swarm().read('resume'), null);
+  again.close();
 });
 
 test('erasing Adventure through the save owner preserves medals, settings and Swarm progress', async t => {

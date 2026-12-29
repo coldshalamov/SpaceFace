@@ -20,9 +20,9 @@ import { applyWeaponsColdLoadout } from '../systems/survivalMutators.js';
 import { buildSandboxLaunchConfig, requestSandboxGame } from './sandbox/sandboxSetup.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { decodeSwarmCourse } from '../data/swarmQuickStart.js';
-import { loadCrucibleMeta, saveCrucibleMeta, normalizeBestLine, roundProgress } from '../systems/survivalRecords.js';
+import { dailySeedForDateKey, isUtcDateKey, loadCrucibleMeta, saveCrucibleMeta, normalizeBestLine, roundProgress } from '../systems/survivalRecords.js';
 import { BLOCK_RULESET } from '../systems/survivalRun.js';
-import { POWERED_CONVEYOR_RULESET } from '../data/survivalMutators.js';
+import { CRUCIBLE_WEEKLY_ROTATION, POWERED_CONVEYOR_RULESET } from '../data/survivalMutators.js';
 import { swarmArcadeSeedFor, swarmRoomFor } from '../data/swarmLadder.js';
 import {
   rememberedSwarmArenaId, rememberedSwarmStakeId, storedSwarmStakeId, SWARM_DOOR_PICK_KEY, SWARM_LAST_STAKE_KEY,
@@ -337,12 +337,18 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
   const zeroScrapOpening = resolved === SWARM_RULESET && setup.zeroScrapOpening === true;
   const openingLesson = resolved === SWARM_RULESET && setup.openingLesson === true && !practice
     && !dailyDateKey && !weeklyMutatorId && !challengeMutators.length && ghostHash == null;
+  // Resume needs the saved wave and fitted purchases exactly once. Remember the door's
+  // opening kit for Again, even when the result has not yet reached the page.
+  const swarmResume = resolved === SWARM_RULESET && setup.resume && typeof setup.resume === 'object'
+    ? setup.resume : undefined;
+  const opening = swarmResume ? retryOpeningForResume(launchSetup, swarmResume) : launchSetup;
+  if (!opening) return false;
   lastSetup = {
-    ...launchSetup,
+    ...opening,
     ruleset: resolved,
-    loadout: (launchSetup.loadout || []).map((entry) => ({ ...entry })),
+    loadout: (opening.loadout || []).map((entry) => ({ ...entry })),
     ...(openingLesson ? { openingLesson: true } : {}),
-    ...(practice ? { practice: true } : {}),
+    ...(practice || swarmResume?.practice === true ? { practice: true } : {}),
   };
   if (dailyDateKey) lastSetup.dailyDateKey = dailyDateKey;
   if (weeklyMutatorId) lastSetup.weeklyMutatorId = weeklyMutatorId;
@@ -362,7 +368,7 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
     practice,
     dailyDateKey,
     weeklyMutatorId,
-    challengeMutators: lastSetup.challengeMutators,
+    challengeMutators: Array.isArray(setup.challengeMutators) ? challengeMutators : undefined,
     challengeRuleset,
     ghostHash,
     swarmStake,
@@ -371,7 +377,7 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
     zeroScrapOpening,
     // SAVE-AND-SOAK-1 Part B: the door's Resume word sends the interrupted run's record —
     // it rides beside the setup like the stake and lands on run:beginRequested.
-    swarmResume: setup.resume && typeof setup.resume === 'object' ? setup.resume : undefined,
+    swarmResume,
   });
   requestSandboxGame(bus, config);
   bumpRunsStarted();
@@ -428,6 +434,28 @@ function bumpRunsStarted() {
     meta.runsStarted = swarmRunsStarted(meta) + 1;
     saveCrucibleMeta(meta);
   } catch { /* the counter is optional */ }
+}
+
+// The current fit may contain purchases or may have lost the original free gun.
+// Older slots without a starter receipt use the same compatible gun as the door.
+function retryOpeningForResume({ seed, hullId, arenaId }, { run }) {
+  const starter = Array.isArray(run?.modifiers) && run.modifiers.find(m => m?.startingEquipment);
+  const facts = run?.telemetry;
+  const opening = swarmPlaySetup({ seed, hullId, arenaId, gunDefId: starter?.defId, stake: facts?.swarmStake });
+  if (!opening) return null;
+  const threats = normalizeThreatIds(facts?.threats);
+  if (threats.length) opening.swarmThreats = threats;
+  const dare = facts?.swarmTerms?.dare;
+  if (typeof dare === 'string') opening.swarmTerms = { dare };
+  if (isUtcDateKey(facts?.dailyDateKey) && dailySeedForDateKey(facts.dailyDateKey) === seed) {
+    opening.dailyDateKey = facts.dailyDateKey;
+  }
+  if (Number.isInteger(facts?.ghostHash)) opening.ghostHash = facts.ghostHash;
+  const mutators = crucibleChallengeMutators(run?.arenaMutators);
+  if (mutators.length) opening.challengeMutators = mutators;
+  const weekly = mutators.find(id => CRUCIBLE_WEEKLY_ROTATION.includes(id));
+  if (weekly) opening.weeklyMutatorId = weekly;
+  return opening;
 }
 
 /** Launch setup for the round named by the live Swarm checkpoint. */
