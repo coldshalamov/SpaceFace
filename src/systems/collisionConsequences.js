@@ -53,6 +53,8 @@ import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js'
 import { isRepairCanisterEntity } from '../core/pickupKind.js';
 import { isBilletStrike } from '../data/foundryArenaPlan.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
+import { snapshotNativePhysicsImpact } from '../core/physics.js';
+import { passageLoadSurface } from '../world/passageBank.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import {
   isPloughing, trackPloughReleases, ploughKill, spendPloughCarry, PLOUGH_MIN_SPEED,
@@ -336,7 +338,19 @@ export const collisionConsequences = {
     if (!state || state.mode !== 'flight' || payload.consequenceKernelVersion !== 1) return;
     const a = entityById(state, payload.aId);
     const b = entityById(state, payload.bId);
-    if (!a || !b || a === b || a.alive === false || b.alive === false) return;
+    if (!a || !b) {
+      // Rhea's catcher returns its own released tank. Keep the dressing out
+      // of damage, assists and the ordinary two-entity consequence path.
+      const body = a || b;
+      const face = passageLoadSurface(state, body, payload);
+      const impact = face && snapshotNativePhysicsImpact(payload);
+      if (impact && this._thrownByPlayer(body) && activeThrownCarry(state, body)
+        && !(state.player?.tether?.active && state.player.tether.targetId === body.id)) {
+        this._tellLoadBank(body, face, impact, state.tick);
+      }
+      return;
+    }
+    if (a === b || a.alive === false || b.alive === false) return;
     // CX-093: repair canisters heal on impact rather than dealing kinetic collision damage.
     if (isRepairCanisterEntity(a) || isRepairCanisterEntity(b)) return;
     const currentTick = nonNegativeTick(state.tick);
@@ -397,7 +411,13 @@ export const collisionConsequences = {
     // The existing bank writer tops up only missing normal speed and emits one
     // impact cue per contact cluster. Fitted Bounce continues to spend its own hits.
     const state = this.state;
-    if (state?.world?.adventureArenaSites?.activeRicochetSite === FORGE.arenaId
+    if (surface.dressingResident && surface.data?.passageBank === 'load' && !(body.carry?.bounce > 0)) {
+      const len = Math.hypot(nx, nz);
+      // Leave enough speed to cross the chute. A faster fitted rebound
+      // already solved by the physics owner never receives a second kick.
+      if (len > 0) this._bankOffWall(body, surface, nx / len, nz / len,
+        Math.min(speed * 0.55, 120), payload, tick);
+    } else if (state?.world?.adventureArenaSites?.activeRicochetSite === FORGE.arenaId
       && state.world.currentSectorId === FORGE.sectorId && state.run?.kind !== 'survival'
       && !(body.carry?.bounce > 0) && body.physicsBody?.dynamic === true && FORGE_LOADS.has(body.type)
       && body.pos && distSqXZ(body.pos, FORGE.center) <= ADVENTURE_ARENA_SITE_RADIUS ** 2) {

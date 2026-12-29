@@ -4,6 +4,7 @@
 
 import { queueProjectileContinuation } from '../core/physicsAuthority.js';
 import { projectileAtContact } from '../core/projectileFlight.js';
+import { passageShotSurface } from '../world/passageBank.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { occupantGenerationOf } from '../core/entity.js';
@@ -101,7 +102,7 @@ export function tryGunnerRicochet(state, payload) {
   if (!projectile || projectile.type !== 'projectile' || projectile.alive === false) return false;
   const data = projectile.data || (projectile.data = {});
   if (data.kind !== 'bullet' || data.gunnerRicochetSpent === true) return false;
-  const target = entities.get(payload.targetId);
+  const target = entities.get(payload.targetId) || passageShotSurface(state, payload);
   if (!isSurfaceTarget(target)) return false;
   const receipt = payload.receipt;
   if (!isSurfaceContactReceipt(receipt)) return false;

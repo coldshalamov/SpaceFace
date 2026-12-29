@@ -15,10 +15,10 @@ import { friendlyFireRefuses, scalarHitToDamagePacket } from '../combat/damage.j
 import { killRewardOrigin } from '../combat/killPayout.js';
 import { createVictimRewardRng, isShardVictimType, missionOwnsReward, runOwnsReward } from '../combat/rewardEligibility.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
-import { opticBeamHit, opticMaterialOf, planArcWireContact } from '../combat/opticField.js';
+import { opticBeamHit, opticMaterialOf, OPTIC_RAY_RADIUS, planArcWireContact } from '../combat/opticField.js';
 import { activeWebChords, noteArcWireShot } from '../combat/tetherWebs.js';
 import { markDirty, hasDirty, DIRTY } from '../core/dirtyJournal.js';
-import { takePassageCredit } from '../world/flightPassageRun.js';
+import { mountedPassageRows, takePassageCredit } from '../world/flightPassageRun.js';
 import { weakPointForEntity, isHitInWeakArc } from '../data/weakPoints.js';
 import { buildDefeatReceipt, buildRecoveryPlan, lawfulStationInSector,
   liveStationPosition } from '../combat/playerDefeat.js';
@@ -33,7 +33,7 @@ import { noteActivityEntityDied, noteActivityEntitySpawned } from '../world/acti
 import { assignPilotSeat } from './shipControlTransfer.js';
 import { recoveryOperationId } from '../combat/recoveryOperation.js';
 import { isEnvironmentalBody } from '../core/physicalResponse.js';
-import { forEachDressingRow } from '../world/dressingTable.js';
+import { forEachDressingRow, getDressingRow, isSolidDressingRow } from '../world/dressingTable.js';
 import { WPN } from './enemySpawnSpec.js';
 import { clearanceFootprint, findSwarmLocalSeat, sweptDiscsOverlap } from './swarmSafety.js';
 import { isRepairCanisterEntity, repairCanisterHealAmount } from '../core/pickupKind.js';
@@ -1730,6 +1730,13 @@ export const combat = {
         }
       }
       const target = opticE || bestE;
+      if (target?.dressingResident && (target.data?.passageId || target.data?.vaultId)) {
+        // Structure stops the ray at the measured skin. A bank plate
+        // only returns projectiles. Neither admits damage or a target lock.
+        stopBeam(beam, opticE ? opticT : bestT);
+        beam.blocked = true;
+        continue;
+      }
       if (target && !state.entities.get(target.id)) {
         const admitted = admitBeamTarget(this, state, target);
         if (!admitted) {
@@ -1833,7 +1840,7 @@ function stopBeam({ from, to }, t) {
 
 function beamEnvironmentCandidates(host, state, beam, dx, dz, len2, radius, disc) {
   const ax = beam.from.x, az = beam.from.z;
-  return queryPhysicalBodies(state, host._beamQueryCenter, radius,
+  const bodies = queryPhysicalBodies(state, host._beamQueryCenter, radius,
     host.helpers, host._beamEnvScratch, {
       liveCandidates: disc,
       includeAnchored: false,
@@ -1850,6 +1857,20 @@ function beamEnvironmentCandidates(host, state, beam, dx, dz, len2, radius, disc
         return px * px + pz * pz <= rr * rr;
       },
     });
+  // The normal gather excludes static dressing. Only nearby mounted passage
+  // and vault pieces join this ray's existing first-surface race.
+  const rows = mountedPassageRows(state, host._beamQueryCenter, radius);
+  if (!rows) return bodies;
+  for (const ref of rows) {
+    const row = getDressingRow(state, ref.id);
+    if (!isSolidDressingRow(row) || row.physicsBody?.dynamic !== false
+      || (row.data?.passageId || row.data?.vaultId) !== ref.passageId) continue;
+    const t = Math.max(0, Math.min(1, ((row.pos.x - ax) * dx + (row.pos.z - az) * dz) / len2));
+    const px = row.pos.x - (ax + dx * t), pz = row.pos.z - (az + dz * t);
+    const reach = row.radius + (beam.rayRadius ?? OPTIC_RAY_RADIUS);
+    if (px * px + pz * pz <= reach * reach) bodies.push(row);
+  }
+  return bodies;
 }
 
 function admitBeamTarget(host, state, target) {

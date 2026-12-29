@@ -1,4 +1,5 @@
-import { PASSAGE_ENTRY, PASSAGE_EXIT } from '../data/flightPassages.js';
+import { PASSAGE_APPROACH, PASSAGE_ENTRY, PASSAGE_EXIT } from '../data/flightPassages.js';
+import { isRacingCorridorSession } from './racingCorridor.js';
 
 // An attempt belongs to the currently mounted structure and this life only.
 // A reload midway through a pass doesn't pay the exit. Either end is a start.
@@ -10,13 +11,27 @@ const RECHARGE = 12;
 const RESOURCE = { charge: 'capacitor', boost: 'boost', shield: 'shield' };
 
 export function openPassage(active, site, first, vault) {
-  attempts.set(active, { site, first, vault, lastAward: -Infinity, dir: 0 });
+  // Gather once at mount, never walk the sector dressing for a beam tick.
+  const rows = active.dressing.filter(d => d.passageId === site.id || (vault && d.passageId === vault.id));
+  attempts.set(active, { site, first, vault, rows, lastAward: -Infinity, dir: 0 });
 }
 
 function currentAttempt(state) {
   const bag = state.world?.activeSector;
   const a = bag && attempts.get(bag);
   return a && a.first.alive !== false && a.site.sectorId === state.world.currentSectorId ? a : null;
+}
+
+export function mountedPassageRows(state, center, radius) {
+  const a = currentAttempt(state);
+  if (!a || state.mode !== 'flight' || isRacingCorridorSession(state)
+    || (state.run?.kind === 'survival' && state.run.phase !== 'inactive')) return null;
+  if (center) {
+    const dx = center.x - a.first.pos.x, dz = center.z - a.first.pos.z;
+    const reach = radius + PASSAGE_APPROACH + Math.abs(a.vault?.offset || 0);
+    if (dx * dx + dz * dz > reach * reach) return null;
+  }
+  return a.rows;
 }
 
 // Keep a pilot who releases W or switches views under a beam from being

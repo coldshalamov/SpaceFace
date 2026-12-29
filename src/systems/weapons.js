@@ -46,6 +46,7 @@ import {
 import { mulberry32FromContinuation, wrapAngle } from '../core/rng.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { projectileAtContact } from '../core/projectileFlight.js';
+import { passageShotSurface } from '../world/passageBank.js';
 import {
   resolveWeaponImpulseForHit,
   recordImpulseProvenance,
@@ -2518,7 +2519,8 @@ export const weapons = {
     }
     const target = payload.brood || (payload.targetId != null && this.helpers && this.helpers.getEntity
       ? this.helpers.getEntity(payload.targetId)
-      : (state.entities && state.entities.get && state.entities.get(payload.targetId)));
+      : (state.entities && state.entities.get && state.entities.get(payload.targetId)))
+      || passageShotSurface(state, payload);
     if (target && !targetGenerationMatches(payload, target)) return;
     const tick = Number.isInteger(state.tick) ? state.tick : 0;
     const chain = live.spec?.propagation?.chain;

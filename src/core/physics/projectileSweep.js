@@ -97,7 +97,11 @@ export function heightSweep(hit, target, manifest, start, end, radius, reach, mo
     // Proxies have real gaps and forks. Intersect their height interval
     // first, then sweep the authored boundary on just the surviving chord.
     let half = reach;
-    if (target.type === 'ship' || target.type === 'drone') {
+    if (target.dressingResident && target.data?.passageKeel > 0) {
+      // A suspended deck's admission radius covers its full span in XZ.
+      // The surveyed keel is the vertical limit for both beams and bolts.
+      half = Math.min(reach, radius + target.data.passageKeel);
+    } else if (target.type === 'ship' || target.type === 'drone') {
       const p = resolveCraftProportions(target);
       const bank = Math.abs(Math.sin(target.bank || 0));
       const pitch = Math.abs(Math.sin(target.pitch || 0));
