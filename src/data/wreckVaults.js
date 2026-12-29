@@ -56,7 +56,9 @@ const plans = [
       ['gantry', -183, -203, -183, -16], ['gantry', -183, -8, -183, 183],
       ['gantry', 186, -188, 186, -18], ['gantry', 186, -12, 186, 195],
       ['panel', -69, -216, -69, -48], ['panel', 70, -199, 70, -62],
-      ['wall', -68, 41, -68, 206], ['wall', 69, 38, 69, 209],
+      // Flare the loading pocket. A short line has room to take up slack
+      // beside Lot 31 before the tug turns back through the cross-aisle.
+      ['wall', -68, 41, -68, 206], ['wall', 48, 38, 69, 209],
       ['rail', -73, -107, 74, -107, LOW], ['rail', -70, 129, 71, 129, LOW],
       ['cage', -148, 92, -108, 92], ['cage', 104, 145, 148, 145],
       ['arm', 74, -62, 183, -62], ['arm', -180, 183, -75, 183],
