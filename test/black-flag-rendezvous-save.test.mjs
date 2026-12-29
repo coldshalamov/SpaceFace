@@ -8,6 +8,7 @@ import { world } from '../src/systems/world.js';
 import { save } from '../src/save/saveSystem.js';
 import { fnv1a } from '../src/save/checksum.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
+import { ensureWorldRecords, normalizeRecord, recordShouldRematerialize } from '../src/world/worldRecords.js';
 
 function boot(t){
   const sim=createSimulation({seed:4242,systems:[ships,cargo,flightV3,save],updateOrder:[]});
@@ -71,4 +72,60 @@ test('ordinary static and durable-body navigation keep their existing save/resto
     }
     assert.equal(h.messages.some(text=>/Replot the recovery course/.test(text)),false);
   }
+});
+
+// H3 Arm A+B (world custody): when shipjack takes custody, the living-world
+// slot must end exactly once — traffic record tombstoned as custody-lost (not
+// destroyed hull), its npc job released, the physical body kept as the single
+// shipjack-owned hull — and the tombstone must survive a save round-trip
+// without rematerializing a twin or re-releasing the job.
+test('H3: world custody transfer tombstones the traffic record, releases its job once, and survives save without a twin hull',t=>{
+  const h=boot(t),target=h.target;
+  const recordId='traffic:h3-courier',jobId=`job:${recordId}`,vesselId='vessel:h3-prize';
+  const bag=ensureWorldRecords(h.state.world);
+  bag.byId[recordId]=normalizeRecord({recordId,kind:'npc',sectorId:'sector_helios_prime',pos:{x:1473,z:-258},type:'ship',outcome:'active',alive:true,jobId},recordId);
+  assert.ok(bag.byId[recordId],'seeded traffic record normalizes');
+  target.data.worldRecordId=recordId;target.data.vesselId=vesselId;target.data.jobId=jobId;
+  h.state.npcJobs={byId:{[jobId]:{job:{id:jobId},entityId:target.id,entityRef:target}}};
+  const releases=[];
+  h.navigation.helpers={npcJobs:{release:id=>{
+    releases.push(id);const entry=h.state.npcJobs.byId[id];if(!entry)return false;
+    const ent=h.state.entities.get(entry.entityId);
+    if(ent&&ent.data?.jobId===id)delete ent.data.jobId;
+    delete h.state.npcJobs.byId[id];return true;
+  }}};
+  const bodiesFor=()=>h.state.entityList.filter(e=>e.alive&&e.type==='ship'&&(e.data?.vesselId===vesselId||e.data?.worldRecordId===recordId));
+  assert.equal(bodiesFor().length,1);
+  assert.equal(recordShouldRematerialize(bag.byId[recordId],'FULL'),true,'live traffic record could rematerialize before custody');
+  assert.equal(h.navigation.transferRecordToVesselCustody(target.id,vesselId),true);
+  const rec=h.state.world.records.byId[recordId];
+  assert.equal(rec.outcome,'destroyed');assert.equal(rec.alive,false);
+  assert.equal(rec.extra?.custodyOutcome,'custody_transferred','slot ended by custody, hull itself unharmed');
+  assert.equal(recordShouldRematerialize(rec,'FULL'),false,'custody slot can never rematerialize a twin');
+  assert.deepEqual(releases,[jobId],'npc job released exactly once');
+  assert.equal(h.state.npcJobs.byId[jobId],undefined,'no orphan job remains by id');
+  assert.equal(target.data.jobId,undefined);
+  assert.equal(target.data.persistenceOwner,'shipjack');
+  assert.equal(target.alive,true);assert.ok(target.hull>0,'physical hull stays alive through custody transfer');
+  assert.equal(bodiesFor().length,1,'one living body for the vessel/record after transfer');
+  const tombstone=JSON.parse(JSON.stringify(rec));
+  assert.equal(h.navigation.transferRecordToVesselCustody(target.id,vesselId),true,'stale second custody call stays harmless');
+  assert.deepEqual(releases,[jobId],'second call does not re-release the job');
+  assert.deepEqual(JSON.parse(JSON.stringify(h.state.world.records.byId[recordId])),tombstone);
+  h.roundTrip();
+  const restored=h.state.world.records.byId[recordId];
+  assert.ok(restored,'tombstone survives the save envelope');
+  assert.equal(restored.outcome,'destroyed');assert.equal(restored.alive,false);
+  assert.equal(restored.extra?.custodyOutcome,'custody_transferred');
+  assert.equal(recordShouldRematerialize(restored,'FULL'),false);
+  assert.equal(bodiesFor().length,1,'no twin body after reload');
+  const restoredBody=bodiesFor()[0];
+  assert.equal(restoredBody.data.vesselId,vesselId);
+  assert.equal(restoredBody.data.persistenceOwner,'shipjack');
+  assert.equal(h.state.npcJobs?.byId?.[jobId],undefined,'released job does not resurrect on load');
+  assert.equal(h.navigation.transferRecordToVesselCustody(restoredBody.id,vesselId),true);
+  assert.deepEqual(releases,[jobId],'post-reload stale custody repeat releases nothing again');
+  assert.equal(h.state.world.records.byId[recordId].outcome,'destroyed');
+  assert.equal(bodiesFor().length,1);
+  t.diagnostic(`H3 WORLD CUSTODY: record ${recordId} active+rematerializable → transferRecordToVesselCustody tombstones it (destroyed/custody_transferred, rematerialize=false), releases ${jobId} once, body ${vesselId} alive shipjack-owned → repeat + save/reload + repeat: releases=${releases.length}, bodies=1, tombstone intact.`);
 });

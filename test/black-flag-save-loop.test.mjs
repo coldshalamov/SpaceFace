@@ -167,3 +167,131 @@ test('illicit Blackbird keeps both bodies and cargo across real Continue, then r
   assert.equal(h.state.player.shipjack.yardReceipts.filter(r=>r.operationId===extraction.payload.operationId).length,1);
   t.diagnostic(`SOURCE INTEGRATION: coerce Blackbird after real drive disable → secure disputed custody → transfer physical helm, leave Hitch with 7 iron → save/load → reverse into retained Hitch → receive at ${h.receiverId}; honest yard refuses title → unload 2 electronics → repair governor ${repaired.receipt.amount} cr → extract same governor ${extraction.receipt.quote.amount} cr → save/load → replay repair/extraction; credits ${after}, owned hulls 2, unique governor 1 at condition 1, Blackbird drive missing and title disputed.`);
 });
+
+// H3 Arm A+B+D: one registry title, one employer wage and one living body per
+// vessel across saves before handoff / after receipt / after settlement.
+// The contract legitimately keeps two bodies (starter + prize); a stale replay
+// of the committed handoff must not switch, pay or spawn anything.
+test('H3: Blackbird saves before handoff, after receipt and after settlement keep one title, one wage, one body per vessel; stale handoff replay after reload is a no-op',t=>{
+  const h=boot('black_flag_blackbird');t.after(()=>h.sim.dispose());
+  const id=h.vessel.vesselId;
+  const counts=()=>{
+    const v=vessel(h.state,id);
+    return {registry:Object.keys(h.state.player.shipjack.vesselsById).filter(k=>k===id).length,
+      ownedRows:h.state.player.ownedShips.filter(s=>s.vesselId===id).length,
+      bodies:h.state.entityList.filter(e=>e.alive&&e.type==='ship'&&e.data?.vesselId===id).length,
+      receipts:(h.state.player.shipControlTransfers?.receipts||[]).filter(r=>r.vesselId===id).length,
+      credits:h.state.player.credits,title:v?.title,originalOwner:v?.originalOwner,recognizedOwner:v?.recognizedOwner,
+      finished:h.state.missions.blackFlagJobs?.byVessel[id]?.finished||[]};
+  };
+  const noOrphanJobs=label=>{
+    const live=new Set(Object.keys(h.state.player.shipjack.vesselsById));
+    for(const key of Object.keys(h.state.missions.blackFlagJobs?.byVessel||{}))assert.ok(live.has(key),`${label}: job row ${key} has a vessel`);
+    const rows=[...Object.values(h.state.missions.boards||{}).flatMap(b=>b.slots||[]),...(h.state.missions.active||[])]
+      .filter(m=>m.source==='blackFlag');
+    for(const row of rows)assert.ok(live.has(row.params?.vesselId),`${label}: mission row ${row.id} references a live vessel`);
+  };
+  secure(h);
+  const before=counts();
+  assert.deepEqual({...before,credits:0}, {registry:1,ownedRows:1,bodies:1,receipts:0,credits:0,title:'disputed',originalOwner:h.row.ownerId,recognizedOwner:h.row.ownerId,finished:[]});
+  assert.notEqual(h.state.entities.get(h.state.playerId).data.vesselId,id,'pilot still aboard the starter before handoff');
+  h.roundTrip('h3-blackbird-before-handoff');
+  assert.deepEqual(counts(),before,'save before handoff preserves title, owners, body and rows');
+  assert.equal(h.state.player.ownedShips.find(s=>s.vesselId===id).cargo.items.cmdty_electronics,2);
+  noOrphanJobs('before handoff');
+  h.advance(2);
+  h.command('transfer');h.advance(2.1);
+  const receipt=h.state.player.shipControlTransfers.receipts.find(r=>r.vesselId===id);
+  assert.ok(receipt,JSON.stringify(h.state.player.shipControlTransfers));
+  const starterVesselId=h.state.player.ownedShips.find(s=>s.vesselId!==id)?.vesselId;
+  assert.ok(starterVesselId&&starterVesselId!==id);
+  const afterReceipt=counts();
+  assert.equal(afterReceipt.receipts,1);assert.equal(afterReceipt.credits,h.startingCredits+600,'employer wage paid once at the committed handoff');
+  assert.deepEqual(afterReceipt.finished,['blackbird_prize']);
+  assert.equal(h.state.player.ownedShips[h.state.player.activeShipIndex].vesselId,id);
+  assert.equal(h.state.player.cargo.items.cmdty_electronics,2);
+  assert.equal(h.state.player.ownedShips.find(s=>s.vesselId===starterVesselId).cargo.items.cmdty_ore_iron,7);
+  const bothBodies=()=>h.state.entityList.filter(e=>e.alive&&e.type==='ship'&&[id,starterVesselId].includes(e.data?.vesselId));
+  assert.equal(bothBodies().length,2,'Arm D: starter and prize bodies both stay after handoff');
+  assert.equal(new Set(bothBodies().map(e=>e.data.vesselId)).size,2);
+  h.roundTrip('h3-blackbird-after-receipt');
+  assert.deepEqual(counts(),afterReceipt,'save after receipt changes no title, wage, body or row');
+  assert.equal(bothBodies().length,2);
+  assert.equal(h.state.player.cargo.items.cmdty_electronics,2);
+  noOrphanJobs('after receipt');
+  // Arm B: replay the stale physical handoff three ways; nothing may move.
+  const prizeBody=h.state.entities.get(h.state.playerId);
+  const replay=h.get('ships').captureAndTransfer({targetId:prizeBody.id,targetGeneration:prizeBody.data.shipjackGeneration,vesselId:id,operationId:receipt.operationId});
+  assert.equal(replay.ok,true);assert.equal(replay.replayed,true,'same operationId returns the terminal receipt');
+  const conflict=h.get('ships').captureAndTransfer({targetId:prizeBody.id,targetGeneration:prizeBody.data.shipjackGeneration,vesselId:starterVesselId,operationId:receipt.operationId});
+  assert.equal(conflict.ok,false);assert.equal(conflict.reason,'operation_identity_conflict');
+  h.bus.emit('ship:controlTransferred',receipt);
+  assert.deepEqual(counts(),afterReceipt,'stale handoff replays after reload switch nothing and pay nothing');
+  assert.equal(h.state.playerId,prizeBody.id);
+  assert.equal(bothBodies().length,2);
+  // Settlement: reverse to the retained starter, receive the prize, strip the governor.
+  const starterBody=bothBodies().find(e=>e.data.vesselId===starterVesselId);
+  assert.equal(h.get('ships').captureAndTransfer({targetId:starterBody.id,targetGeneration:starterBody.data.shipjackGeneration,vesselId:starterVesselId,operationId:'h3:blackbird:reverse'}).ok,true);
+  h.dock();
+  const parkedIndex=h.state.player.ownedShips.findIndex(s=>s.vesselId===id);
+  h.bus.emit('ui:transferParkedCargo',{shipIndex:parkedIndex,direction:'load'});
+  assert.equal(h.state.player.cargo.items.cmdty_electronics,2);
+  assert.equal(h.state.player.credits,h.startingCredits+600,'no second employer wage at the berth');
+  const prize=h.state.player.ownedShips[parkedIndex],slot=prize.fittings.findIndex(d=>d==='unique_blackbird_governor');
+  assert.ok(slot>=0);const governorId=prize.fittedInstances[slot].instanceId;
+  const repaired=h.yard('repair_module','h3:blackbird:repair',{slotIndex:slot});
+  const extraction=h.yard('extract','h3:blackbird:extract',{slotIndex:slot});
+  h.undock();h.advance(19);h.dock();h.advance(SIM_DT);
+  assert.ok(h.state.player.moduleInventory.find(m=>m.instanceId===governorId));
+  const settled=counts();
+  assert.equal(settled.credits,h.startingCredits+600+repaired.receipt.amount+extraction.receipt.quote.amount);
+  assert.equal(settled.title,before.title);assert.equal(settled.originalOwner,before.originalOwner);assert.equal(settled.recognizedOwner,before.recognizedOwner);
+  assert.equal(settled.bodies,0,'berthed prize carries no live body; the single registry row and owned row carry it');
+  assert.equal(bothBodies().length,1,'only the starter body is live while the prize is berthed');
+  h.roundTrip('h3-blackbird-after-settlement');
+  assert.deepEqual(counts(),settled,'save after settlement preserves the settled title, wage and bodies');
+  h.dock();
+  assert.equal(h.get('shipjack').command(extraction.payload).ok,true);
+  assert.equal(h.get('shipjack').command(repaired.payload).ok,true);
+  h.bus.emit('ship:controlTransferred',receipt);
+  assert.deepEqual(counts(),settled,'post-settlement replays of yard and handoff receipts pay nothing');
+  assert.equal(h.state.player.moduleInventory.filter(m=>m.instanceId===governorId).length,1);
+  assert.equal(h.state.player.cargo.items.cmdty_ore_iron,7);
+  assert.equal(h.state.player.cargo.items.cmdty_electronics,2);
+  noOrphanJobs('after settlement');
+  t.diagnostic(`H3 SAVE-LOOP: before-handoff save ${JSON.stringify(before)} → handoff+600 → after-receipt save identical → stale captureAndTransfer replay replayed=true, cross-vessel reuse operation_identity_conflict, stale controlTransferred emit no-op → settlement credits ${settled.credits} → after-settlement save identical, yard replays pay nothing; bodies prize+starter=2 in flight, starter-only while prize berthed, title ${settled.title}.`);
+});
+
+// H3 Arm A (mid-crossing save): the registry keeps no serializable halfway
+// handoff (model.js normalize drops transferStartedAt). A save taken during
+// the two-second crossing must abandon it cleanly — no receipt, no wage, no
+// switch — and a fresh crossing after reload must complete exactly once.
+test('H3: save during the Blackbird airlock crossing abandons the halfway handoff cleanly; a fresh crossing after reload completes once',t=>{
+  const h=boot('black_flag_blackbird');t.after(()=>h.sim.dispose());
+  secure(h);const id=h.vessel.vesselId;
+  h.command('transfer');
+  const attempt=h.state.player.shipjack.custodyAttempts[id];
+  assert.ok(attempt?.transferStartedAt!=null,'crossing is live before the save');
+  assert.equal((h.state.player.shipControlTransfers?.receipts||[]).filter(r=>r.vesselId===id).length,0);
+  h.roundTrip('h3-blackbird-mid-crossing');
+  const restored=h.state.player.shipjack.custodyAttempts[id];
+  assert.ok(!restored?.transferStartedAt,'halfway crossing is not serialized');
+  assert.equal(restored?.phase,'secured','custody itself survives the load');
+  h.advance(2.1);
+  assert.notEqual(h.state.entities.get(h.state.playerId).data.vesselId,id,'abandoned crossing does not seize the helm after reload');
+  assert.equal((h.state.player.shipControlTransfers?.receipts||[]).filter(r=>r.vesselId===id).length,0);
+  assert.equal(h.state.player.credits,h.startingCredits,'no wage for an uncommitted handoff');
+  assert.equal(h.state.entityList.filter(e=>e.alive&&e.type==='ship'&&e.data?.vesselId===id).length,1);
+  assert.equal(h.state.player.ownedShips.filter(s=>s.vesselId===id).length,1);
+  h.advance(2);
+  h.command('transfer');h.advance(2.1);
+  assert.equal(h.state.entities.get(h.state.playerId).data.vesselId,id,'fresh crossing completes after reload');
+  assert.equal((h.state.player.shipControlTransfers?.receipts||[]).filter(r=>r.vesselId===id).length,1);
+  assert.equal(h.state.player.credits,h.startingCredits+600);
+  h.roundTrip('h3-blackbird-recrossed');
+  h.advance(1);
+  assert.equal((h.state.player.shipControlTransfers?.receipts||[]).filter(r=>r.vesselId===id).length,1);
+  assert.equal(h.state.player.credits,h.startingCredits+600);
+  assert.equal(vessel(h.state,id).title,'disputed');
+  t.diagnostic('H3 MID-CROSSING: transfer started → save/load drops transferStartedAt (phase secured kept) → crossing window passes with pilot aboard starter, receipts 0, credits unchanged → fresh transfer after reload completes once (+600) → second save keeps receipts 1.');
+});

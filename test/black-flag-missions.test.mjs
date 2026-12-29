@@ -211,3 +211,73 @@ test('Claim War recognizes compensated title only through its canonical yard rec
   assert.equal(b.state.player.credits,1400);
   assert.ok(!blackFlagOffers(b.state).some(o=>o.params.blackFlagPattern==='claim_resolution'));
 });
+
+// H3 Arm A (missions level): a save taken after acceptance but before the
+// physical handoff receipt must keep the job attached to its vessel, and the
+// receipt after reload must pay the employer wage exactly once. Replaying
+// the same receipt afterwards (Arm B) pays nothing.
+test('H3: save before the Blackbird handoff receipt keeps the job on its vessel and the post-reload receipt pays once',()=>{
+  const b=boot('black_flag_blackbird'),m=b.accept('blackbird_prize');b.scan();
+  assert.equal(m.status,'active');assert.equal(b.state.player.credits,1000);
+  const saved=JSON.parse(JSON.stringify(b.host.serialize()));b.host.deserialize(saved);b.bus.emit('save:loaded',{});
+  const restored=b.state.missions.active.find(x=>x.params?.vesselId===b.vessel.vesselId&&x.params?.blackFlagPattern==='blackbird_prize');
+  assert.ok(restored,'active prize job survives the missions envelope on its vessel');
+  assert.equal(restored.status,'active');assert.equal(b.state.player.credits,1000);assert.equal(b.completed.length,0);
+  const receipt={ok:true,vesselId:b.vessel.vesselId,operationId:'h3:physical:transfer:1'};
+  b.state.player.shipControlTransfers={version:1,receipts:[receipt]};b.bus.emit('ship:controlTransferred',receipt);
+  assert.equal(b.state.player.credits,1600);assert.equal(b.completed.length,1);
+  assert.deepEqual(b.state.missions.blackFlagJobs.byVessel[b.vessel.vesselId].finished,['blackbird_prize']);
+  b.bus.emit('ship:controlTransferred',receipt);b.bus.emit('ship:controlTransferred',receipt);
+  assert.equal(b.state.player.credits,1600,'stale receipt replays after reload pay nothing');
+  assert.equal(b.completed.length,1);
+  assert.ok(!blackFlagOffers(b.state).some(o=>o.params.vesselId===b.vessel.vesselId&&o.params.blackFlagPattern==='blackbird_prize'));
+});
+
+// H3 Arms B+C: replaying the first vessel's committed handoff must leave its
+// title and wage untouched while a second vessel settles independently on
+// its own title and wage, before and after a missions save round-trip.
+test('H3: stale Blackbird handoff replays pay nothing while a second vessel settles on its own title and wage',()=>{
+  const b=boot('black_flag_blackbird'),m1=b.accept('blackbird_prize');b.scan();
+  const receipt={ok:true,vesselId:b.vessel.vesselId,operationId:'h3:v1:transfer:1'};
+  b.state.player.shipControlTransfers={version:1,receipts:[receipt]};b.bus.emit('ship:controlTransferred',receipt);
+  assert.equal(m1.status,'completed');assert.equal(b.state.player.credits,1600);assert.equal(b.completed.length,1);
+  const v1={title:b.vessel.title,custodian:b.vessel.custodian,kind:b.vessel.location.kind,
+    finished:[...b.state.missions.blackFlagJobs.byVessel[b.vessel.vesselId].finished]};
+  b.bus.emit('ship:controlTransferred',receipt);b.bus.emit('ship:controlTransferred',receipt);
+  assert.equal(b.state.player.credits,1600,'double stale replay of the first handoff pays nothing');
+  assert.equal(b.completed.length,1);
+  const saved=JSON.parse(JSON.stringify(b.host.serialize()));b.host.deserialize(saved);b.bus.emit('save:loaded',{});
+  b.bus.emit('ship:controlTransferred',receipt);
+  assert.equal(b.state.player.credits,1600);assert.equal(b.completed.length,1);
+  // Second vessel in the same registry: Empty Seat, settled by claimant return.
+  const row2=BLACK_FLAG_ENCOUNTER_BY_ID.get('black_flag_empty_seat');
+  const body2=makeEntity({...makeShipEntitySpec(row2.defId,{fittings:fittingsFromDefaultModules(row2.defId,row2.fitted),team:2,pos:{x:340,z:60}}),id:3});
+  b.state.entities.set(body2.id,body2);b.state.entityList.push(body2);
+  const v2=admitVessel(b.state,body2,{origin:row2.id,name:row2.name,ownerId:row2.ownerId,profile:'civilian',legalCategory:row2.legalCategory});
+  v2.condition.hull=row2.condition;b.sj.encounters[row2.id]={admitted:true,vesselId:v2.vesselId};
+  b.sj.custodyAttempts[v2.vesselId]={scanned:true,phase:'probed'};
+  b.bus.emit('shipjack:actionCommitted',{vesselId:v2.vesselId,action:'scan',operationId:'h3:v2:scan'});
+  const offer2=blackFlagOffers(b.state,{vesselId:v2.vesselId}).find(o=>o.params.blackFlagPattern==='intact_return');
+  assert.ok(offer2,'second vessel commissions its own intact-return job');
+  b.host._onExternalBoardOffer(offer2);assert.equal(b.host.acceptMission(offer2.id),true);
+  const m2=b.state.missions.active.find(x=>x.params?.vesselId===v2.vesselId&&x.status==='active');
+  assert.ok(m2);
+  v2.claimResolved=true;v2.title='returned';v2.location.kind='returned';v2.location.stationId=row2.stationId;
+  const receipt2={ok:true,action:'return',vesselId:v2.vesselId,operationId:'h3:v2:yard:return',stationId:row2.stationId};
+  b.sj.yardReceipts ||= [];b.sj.yardReceipts.push(receipt2);b.bus.emit('shipjack:settled',receipt2);
+  assert.equal(m2.status,'completed');assert.equal(b.state.player.credits,1900,'second vessel pays its own 300 wage exactly once');
+  assert.equal(b.completed.length,2);assert.notEqual(b.completed[1].missionId,b.completed[0].missionId);
+  assert.equal(b.completed[1].completionMethod,'intact_claimant_return');
+  const v1Now=b.sj.vesselsById[b.vessel.vesselId];
+  assert.equal(v1Now.title,v1.title,'first vessel title untouched by the second settlement');
+  assert.equal(v1Now.custodian,v1.custodian);assert.equal(v1Now.location.kind,v1.kind);
+  assert.deepEqual(b.state.missions.blackFlagJobs.byVessel[b.vessel.vesselId].finished,v1.finished);
+  assert.deepEqual(b.state.missions.blackFlagJobs.byVessel[v2.vesselId].finished,['intact_return']);
+  assert.equal(b.sj.vesselsById[v2.vesselId].title,'returned');
+  assert.ok(!blackFlagOffers(b.state).some(o=>o.params.vesselId===b.vessel.vesselId&&o.params.blackFlagPattern==='blackbird_prize'));
+  assert.ok(!blackFlagOffers(b.state).some(o=>o.params.vesselId===v2.vesselId&&o.params.blackFlagPattern==='intact_return'));
+  for(const key of Object.keys(b.state.missions.blackFlagJobs.byVessel))assert.ok(b.sj.vesselsById[key],`job row ${key} references a live vessel`);
+  b.bus.emit('shipjack:settled',receipt2);b.bus.emit('ship:controlTransferred',receipt);
+  assert.equal(b.state.player.credits,1900,'replaying both stale receipts after both settlements pays nothing');
+  assert.equal(b.completed.length,2);
+});
