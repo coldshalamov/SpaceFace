@@ -653,10 +653,17 @@ function stampCursorWorld(d, aimSample) {
   d.cursorWorld = world;
 }
 
-export function flightMouseUpDescriptor(event, aimSample) {
+export function flightMouseUpDescriptor(event, aimSample, pointer) {
   const down = mouseDownAt[event.button];
   mouseDownAt[event.button] = null;
   const d = { type: 'mouseup', button: event.button, timeStamp: event.timeStamp };
+  if (pointer) {
+    d.clientX = pointer.clientX;
+    d.clientY = pointer.clientY;
+    d.overFlightCanvas = pointer.overFlightCanvas;
+    d.modalBlocked = pointer.modalBlocked;
+    d.neutralize = pointer.neutralize;
+  }
   stampCursorWorld(d, aimSample);
   if (down && Number.isFinite(event.clientX) && Number.isFinite(event.clientY)
       && Math.hypot(event.clientX - down.x, event.clientY - down.y) <= MOUSE_TAP_MAX_TRAVEL_PX) d.tap = true;
@@ -830,15 +837,23 @@ export function bindFlightInput({ state, bus, emit, sampleAim, cursorAim, captur
   const capture = inputCapture(windowTarget);
   let canvas = globalThis.document?.getElementById?.('gl-canvas') || null;
   const pointer = e => flightPointerDescriptor(e, canvas, state, captureWorld);
+  function mousePosition(e) {
+    const position = pointer(e);
+    // A modal must still deliver releases without moving the flight cursor.
+    if (!position.neutralize) beforeMouseEdge?.(position, e);
+    return position;
+  }
+  // An in-bounds miss is already a complete answer. Outside the canvas a
+  // right drag still needs its ground endpoint, but never a Rope pick.
+  const fallbackAim = p => p.neutralize || (p.overFlightCanvas && captureWorld) ? null : cursorAim;
   const leave = () => emit({ type: 'tetherPointerLeave' });
   const detach = bindFlightPointerSurface({
     bus, canvas, windowTarget, suppressContextMenu: true,
     onCanvasChanged(replacement) { canvas = replacement; leave(); },
     onMouseDown(e) {
       if (capture.syncFocus()) return;
-      const position = pointer(e);
-      beforeMouseEdge?.(position, e);
-      emit(flightMouseDownDescriptor(e, canvas, position, state, cursorAim));
+      const position = mousePosition(e);
+      emit(flightMouseDownDescriptor(e, canvas, position, state, fallbackAim(position)));
     },
     onPointerLeave: leave,
     onMouseCancel() {
@@ -862,9 +877,8 @@ export function bindFlightInput({ state, bus, emit, sampleAim, cursorAim, captur
       emit(pointer(e));
     },
     mouseUp(e) {
-      const position = pointer(e);
-      if (beforeMouseEdge) beforeMouseEdge(position, e);
-      const up = flightMouseUpDescriptor(e, position.cursorWorld || cursorAim);
+      const position = mousePosition(e);
+      const up = flightMouseUpDescriptor(e, position.cursorWorld || fallbackAim(position), position);
       up.capturedAt = eventCaptureWallMs(e);
       finishMouseUp?.(up);
       emit(up);

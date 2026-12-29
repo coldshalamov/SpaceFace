@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
 import { applyFlightKeyEvent, input } from '../src/systems/input.js';
-import { flightMouseDownDescriptor } from '../src/core/inputCapture.js';
+import { bindFlightInput, flightMouseDownDescriptor } from '../src/core/inputCapture.js';
 import { shouldNeutralizeFlightInput } from '../src/data/inputCapturePredicates.js';
 import { createMasslineInputGrammar } from '../src/systems/masslineInputGrammar.js';
 import { createLaneTouchReducer } from '../src/systems/mobile/laneTouchReducer.js';
@@ -29,6 +29,74 @@ function makeDomInputState() {
     },
   };
 }
+
+function workerMouse(t) {
+  const dom = installFakeInputDom();
+  const state = makeDomInputState(), bus = createBus(), host = Object.create(input);
+  host.init({ state, bus, helpers: {} });
+  const canvas = dom.canvasTarget;
+  canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600 });
+  let cursor, hit = null;
+  const rays = [], events = [];
+  const project = (x = cursor?.clientX, y = cursor?.clientY) => {
+    rays.push([x, y]);
+    return hit;
+  };
+  const unbind = bindFlightInput({
+    state, bus, workerLane: true, captureWorld: project, cursorAim: project,
+    beforeMouseEdge(position) { cursor = position; },
+    emit(d) { events.push(d); host.ingestLaneDomEvent(d); },
+  });
+  t.after(() => { unbind(); host.destroy(); dom.restore(); });
+  return {
+    state, host, rays, events, cursor: () => cursor,
+    down(button = 0) { canvas.dispatch('mousedown', { button, target: canvas, clientX: 640, clientY: 120 }); },
+    up(button = 0, x = 640) { dom.windowTarget.dispatch('mouseup', { button, target: canvas, clientX: x, clientY: 120 }); },
+    aim(world) { hit = world; },
+  };
+}
+
+test('worker click misses project once per edge and a hit carries release coordinates and the picked life', t => {
+  const mouse = workerMouse(t);
+  mouse.down(); mouse.up();
+  assert.deepEqual(mouse.rays, [[640, 120], [640, 120]]);
+  mouse.aim({ x: 42, z: -17, pickId: 91, pickGeneration: 3 });
+  mouse.down(); mouse.up(0, 642);
+  assert.equal(mouse.rays.length, 4);
+  assert.equal(mouse.events.at(-1).tap, true);
+  assert.deepEqual(mouse.host._laneTetherPointer,
+    { x: 42, z: -17, active: true, screenX: 642, screenY: 120, pickId: 91, pickGeneration: 3 });
+});
+
+test('a modal mouseup releases fire without seating a new cursor on the world behind the screen', t => {
+  const mouse = workerMouse(t);
+  mouse.aim({ x: 9, z: -6 });
+  mouse.down();
+  assert.equal(mouse.host._m0, true);
+  const cursor = mouse.cursor();
+  mouse.state.ui = { screenStack: ['pause'] };
+  mouse.aim({ x: 42, z: -17 });
+  mouse.up(0, 100);
+  assert.equal(mouse.host._m0, false);
+  assert.equal(mouse.rays.length, 1, 'no projection for a blocked release');
+  assert.equal(mouse.cursor(), cursor, 'the next worker frame retains the flight pointer');
+  assert.equal(mouse.events.at(-1).modalBlocked, true);
+  assert.equal(mouse.events.at(-1).neutralize, true);
+  assert.equal(mouse.events.at(-1).cursorWorld, undefined);
+  assert.deepEqual(mouse.host._laneCursorProjection, { x: 9, z: -6 });
+  assert.equal(mouse.host._laneTetherPointer.screenX, 640);
+});
+
+test('a right drag out of bounds keeps its endpoint without making it a Rope target', t => {
+  const mouse = workerMouse(t);
+  mouse.aim({ x: 20, z: 40 });
+  mouse.down(2);
+  mouse.aim({ x: 200, z: 60 });
+  mouse.up(2, 900);
+  assert.deepEqual(mouse.rays, [[640, 120], [900, 120]]);
+  assert.deepEqual(mouse.host._laneCursorProjection, { x: 200, z: 60 });
+  assert.equal(mouse.host._laneTetherPointer, null);
+});
 
 test('flight pointer listeners move to the replacement canvas and dispose with the input owner', () => {
   const dom = installFakeInputDom();
