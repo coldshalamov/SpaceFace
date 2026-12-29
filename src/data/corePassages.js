@@ -155,10 +155,11 @@ export const CORE_PASSAGES = [
   },
   {
     sectorId: 'sector_ashfall_reach', name: 'Cracked Moon',
+    trap: { kind: 'blast', bars: [4, 7], radius: 128 },
     crest: [[-133, 84, 28], [-20, 129, 24], [154, 46, 23]],
     crestCue: 'Climb over the shell. Start down before the middle rib.',
     center: [3400, 700], angle: -75, type: 'anomaly_deep',
-    reason: 'Fight around the shell for circuitry or dive beneath all three ribs to recharge your capacitor.',
+    reason: 'Shoot hot slag to throw a pursuer into the shell. Flank for circuitry or dive beneath all three ribs for charge.',
     bars: [
       ['hulk', 0, 0, 205, 0],
       ['truss', 0, -100, 146, 0],

@@ -4,7 +4,8 @@ export const FRONTIER_PASSAGES = [
   {
     sectorId: 'sector_nyx_march', name: 'Blackglass Stays',
     center: [-1040, -420], angle: 72, type: 'derelict_field',
-    reason: 'Circle the masts for a courier recorder or dive under both stays to recharge your capacitor.',
+    trap: { kind: 'drain', bars: [2, 3, 4], radius: 120 },
+    reason: 'Shoot a blue drum near a pursuer to drain its shields. Recover the recorder or dive under both stays for charge.',
     bars: [
       ['spar', 0, 0, 184, 0],
       ['rail', 0, 108, 150, 0],

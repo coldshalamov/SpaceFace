@@ -11,6 +11,7 @@ import { hash32 } from '../core/rng.js';
 import { isSwarmRun } from '../core/runState.js';
 import { haulKeepIds, ownMassOf } from '../combat/haulState.js';
 import { getCombatKernel } from '../combat/kernel.js';
+import { hitPassageTrap } from '../combat/passageTraps.js';
 import { friendlyFireRefuses, scalarHitToDamagePacket } from '../combat/damage.js';
 import { killRewardOrigin } from '../combat/killPayout.js';
 import { createVictimRewardRng, isShardVictimType, missionOwnsReward, runOwnsReward } from '../combat/rewardEligibility.js';
@@ -847,6 +848,7 @@ export const combat = {
       return { ok: false, reason: 'target_docked', targetId, attackerId: ownerId == null ? null : ownerId };
     }
     const target = this.state.entities.get(targetId);
+    if (!target && ownerId === this.state.playerId) hitPassageTrap(this, hit);
     if (hit.targetGeneration != null && hit.targetGeneration !== target?.occupantGeneration) {
       return { ok: false, reason: 'target_replaced', targetId, attackerId: ownerId ?? null };
     }

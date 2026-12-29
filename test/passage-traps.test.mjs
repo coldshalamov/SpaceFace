@@ -1,0 +1,208 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { solveAimLeadPoint } from '../src/combat/aimAssist.js';
+import { readRecentImpulseProvenance } from '../src/combat/impulseKernel.js';
+import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
+import { physics } from '../src/core/physics.js';
+import { createSimulation } from '../src/core/sim.js';
+import { PASSAGE_BY_SECTOR, passagePoint } from '../src/data/flightPassages.js';
+import { NEW_GAME } from '../src/data/newGameDefaults.js';
+import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
+import { SECTORS } from '../src/data/sectors.js';
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
+import { actions } from '../src/systems/actions.js';
+import { aiPorts } from '../src/systems/aiPorts.js';
+import { collisionConsequences } from '../src/systems/collisionConsequences.js';
+import { combat } from '../src/systems/combat.js';
+import { encounterDirector } from '../src/systems/encounterDirector.js';
+import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
+import { flightV3 } from '../src/systems/flightV3.js';
+import { input } from '../src/systems/input.js';
+import { missions } from '../src/systems/missions.js';
+import { scanner } from '../src/systems/scanner.js';
+import { fittingsFromDefaultModules, makeShipEntitySpec } from '../src/systems/ships.js';
+import { spawnBudget } from '../src/systems/spawnBudget.js';
+import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
+import { tetherGameplay } from '../src/systems/tetherGameplay.js';
+import { tumbleStates } from '../src/systems/tumbleStates.js';
+import { weapons } from '../src/systems/weapons.js';
+import { world } from '../src/systems/world.js';
+import { materializePassage } from '../src/world/flightPassageLayout.js';
+
+const ash = PASSAGE_BY_SECTOR.sector_ashfall_reach;
+const nyx = PASSAGE_BY_SECTOR.sector_nyx_march;
+const range = (a, b) => Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z);
+
+// Nyx starts with just the pilot and a loose load. At Ashfall the fixture
+// places an inbound sector-level raider. Neither fixture creates a shot,
+// moves a body after spawn or writes an impact.
+async function visit(t, site, { east = false, enemy, foes, still = false } = {}) {
+  const flight = [input, scanner, ...(still ? [] : [createTacticalAISystem(), aiPorts]), actions, flightV3, physics,
+    combat, tetherGameplay, collisionConsequences, tumbleStates, weapons, encounterDirector];
+  const sim = createSimulation({ seed: 4242, systems: [...flight, spawnBudget, world, missions], updateOrder: flight });
+  const { registry, state, bus } = sim;
+  t.after(() => { registry.get('physics')._disableSg02DynamicAuthority(); sim.dispose(); });
+  state.mode = 'flight';
+  state.settings.gameplay.controlScheme = 'pilot';
+  state.settings.gameplay.physicsBackend = 'rapier-dynamic';
+  state.world.currentSectorId = site.sectorId;
+  state.world.sectors = Object.fromEntries(SECTORS.map(s => [s.id, s]));
+  const owner = registry.get('world');
+  const active = state.world.activeSector = owner._emptySectorBag();
+  const at = (x, z) => sectorLocalToGlobalForSector(passagePoint(site, x, z), site.sectorId);
+  const pilot = sim.spawn(makeShipEntitySpec(NEW_GAME.shipId, {
+    isPlayer: true, team: 0, player: state.player, factionId: 'faction_free',
+    pos: site === nyx ? at(76, -65) : east ? at(139, 6) : at(-147, -100),
+    rot: site.rot + (site === nyx ? Math.PI : -Math.PI / 2),
+    fittings: fittingsFromDefaultModules(NEW_GAME.shipId, NEW_GAME.fittedModules.slice()),
+  }));
+  state.playerId = pilot.id;
+  materializePassage(owner, state.world.sectors[site.sectorId], active);
+  bus.emit('sector:enter', { sectorId: site.sectorId });
+  bus.flush();
+  const load = state.entityList.find(e => e.data?.oneOffId === site.id + '_load');
+  const bar = i => state.world.dressing.rows.find(e => e.data?.worldRecordId === site.id + '/structure/' + i);
+  const ships = (foes || (enemy ? [east ? [140, -282] : [-148, 156]] : [])).map(([x, z, tweak]) => {
+    const spec = makeEnemySpawnSpec(enemy || 'corsair_raider', 10, at(x, z), {
+      startedTick: state.tick, zoneId: 'zone_' + site.id, noFireResponseWindowS: .6,
+    });
+    spec.rot = Math.atan2(pilot.pos.z - spec.pos.z, pilot.pos.x - spec.pos.x);
+    Object.assign(spec.data.ai, { squadId: 'pursuer', sectorId: site.sectorId, hostileTeams: [pilot.team], forcePlayerTarget: true });
+    spec.data.combat.targetId = pilot.id;
+    tweak?.(spec);
+    return sim.spawn(spec);
+  });
+  assert.equal(await registry.get('physics').prepareBackend(state, {}), true);
+  const hits = [], damage = [], cues = [], toasts = [], impacts = [], kills = [];
+  bus.on('projectile:hit', e => hits.push({ by: e.ownerId, to: e.targetId, tick: state.tick }));
+  bus.on('combat:damage', e => damage.push({ ...e, tick: state.tick }));
+  bus.on('entity:killed', e => kills.push({ id: e.id, by: e.killerId, tick: state.tick }));
+  bus.on('physics:impact', e => {
+    if (e.preSolveClosingSpeed > 15) impacts.push({ a: e.aId, b: e.bId, tick: state.tick, speed: e.preSolveClosingSpeed });
+  });
+  bus.on('toast', e => toasts.push(e.text));
+  bus.on('presentation:vfxCue', e => {
+    if (e.id.startsWith('passage.')) cues.push({ ...e, tick: state.tick, sent: !projectBridgeEvent('presentation:vfxCue', e).dropped });
+  });
+  const send = e => registry.get('input').ingestLaneDomEvent(e);
+  const key = (code, down, pointer) => send(down ? flightKeyDownDescriptor(state, { code }, () => pointer)
+    : flightKeyUpDescriptor({ code }));
+  const tap = code => {
+    const pointer = { ...load.pos, active: true, screenX: 960, screenY: 320 };
+    send({ type: 'pointermove', clientX: 960, clientY: 320 });
+    send({ type: 'cursorProjection', ...load.pos, tetherPointer: pointer });
+    sim.step();
+    key(code, true, pointer);
+    sim.step();
+    key(code, false);
+    sim.step();
+  };
+  function fire(i, target) {
+    const cursorWorld = { ...(target ? solveAimLeadPoint(pilot, target, 480) : bar(i).pos), active: true };
+    const point = { clientX: 530 + i * 20, clientY: 320, overFlightCanvas: true };
+    send({ type: 'pointermove', ...point });
+    send({ type: 'cursorProjection', ...cursorWorld });
+    send({ type: 'mousedown', ...point, button: 0, cursorWorld });
+    sim.step();
+    send({ type: 'mouseup', ...point, button: 0, cursorWorld });
+  }
+  return { sim, state, pilot, load, bar, ships, key, tap, fire, hits, damage, cues, toasts, impacts, kills };
+}
+
+test('Blackglass Stays · draw a real broadcast Corsair behind the drum, drain it and shoot around cover', async t => {
+  const { sim, state, pilot, load, bar, key, tap, fire, hits, damage, cues, toasts } = await visit(t, nyx);
+  tap('KeyC');
+  tap('KeyF');
+  assert.equal(state.player.tether?.targetId, load.id);
+  sim.runTicks(480);
+  tap('KeyC');
+  const foe = state.entityList.find(e => e.alive && e.data?.lootTableId === 'corsair_raider');
+  assert.equal(foe.data.combat.targetId, pilot.id);
+  const shield = foe.shield, hull = foe.hull, drum = bar(2);
+  assert.ok(shield > 0 && range(foe, drum) > nyx.trap.radius);
+  sim.runTicks(8);
+  tap('KeyF');
+  sim.runTicks(2);
+  key('KeyW', true);
+  sim.runTicks(90);
+  fire(2);
+  sim.runTicks(31);
+  key('KeyW', false);
+  key('KeyX', true);
+  const charge = nyx.id + '_trap_2_ready';
+  assert.ok(hits.some(e => e.by === pilot.id && e.to === drum.id));
+  assert.ok(toasts.some(s => s.includes('Draw a shielded attacker')));
+  assert.equal(state.story.flags[charge], undefined, 'a premature shot does not spend the drum');
+  sim.runTicks(323);
+  assert.ok(range(foe, drum) < nyx.trap.radius);
+  fire(2);
+  sim.runTicks(24);
+  assert.equal(foe.shield, 0);
+  assert.equal(foe.hull, hull);
+  assert.equal(damage[0]?.shieldDamage, shield);
+  assert.equal(damage[0].origin.id, nyx.id);
+  assert.equal(damage[0].attackerId, pilot.id);
+  assert.equal(cues[0]?.id, 'passage.blackglass');
+  assert.equal(cues[0].sent, true);
+  assert.equal(cues[0].targetId, foe.id);
+  fire(-1, foe);
+  sim.runTicks(61);
+  assert.ok(hits.some(e => e.by === foe.id && e.to === drum.id), 'the spent drum is still physical cover');
+  assert.ok(damage.some(e => e.origin.kind === 'weapon' && e.targetId === foe.id && e.shieldDamage === 0 && e.applied > 0));
+  assert.equal(cues.length, 1);
+  const missions = sim.registry.get('missions');
+  const save = JSON.parse(JSON.stringify(missions.serialize()));
+  assert.ok(save.story.flags[charge] > state.simTime + 14);
+  missions.deserialize(save);
+  assert.equal(state.story.flags[charge], save.story.flags[charge]);
+  assert.equal(state.story.flags[nyx.id + '_trap_3_ready'], undefined, 'other drums still have their charge');
+});
+
+test('Cracked Moon · a well timed pulse vents the slag and the actual next rib strike kills a chasing Wasp', async t => {
+  const { sim, state, pilot, bar, ships: [foe], fire, hits, damage, cues, impacts, kills } =
+    await visit(t, ash, { enemy: 'wasp_swarmer' });
+  sim.runTicks(82);
+  fire(4);
+  sim.runTicks(19);
+  const shot = hits.find(e => e.by === pilot.id && e.to === bar(4).id);
+  assert.ok(shot && foe.alive);
+  const cause = readRecentImpulseProvenance(foe, state.tick, 75, true);
+  assert.equal(cause?.tag, 'slag_vent');
+  assert.equal(cause.actorId, pilot.id);
+  assert.equal(cause.appliedTick, shot.tick);
+  assert.equal(cues[0]?.id, 'passage.slagVent');
+  assert.equal(cues[0].sent, true);
+  assert.ok(!damage.some(e => e.targetId === foe.id), 'the shot and resulting shove do no direct damage');
+  sim.runTicks(80);
+  const wall = impacts.find(e => [e.a, e.b].includes(foe.id) && [e.a, e.b].includes(bar(0).id));
+  assert.ok(wall?.speed > 100 && wall.tick > shot.tick);
+  const injuries = damage.filter(e => e.targetId === foe.id);
+  assert.equal(injuries.length, 1);
+  assert.deepEqual([injuries[0].tick, injuries[0].origin.kind, injuries[0].origin.id], [wall.tick, 'collision', 'structure']);
+  assert.deepEqual(kills, [{ by: pilot.id, id: foe.id, tick: wall.tick }]);
+  t.diagnostic('Pulse at ' + shot.tick + ', Wasp hit the hulk at ' + wall.tick + ' at ' + wall.speed.toFixed(2));
+});
+
+test('Cracked Moon · the same pulse a little earlier pushes the Wasp clear without a kill', async t => {
+  const { sim, ships: [foe], fire, damage, cues, kills } = await visit(t, ash, { enemy: 'wasp_swarmer' });
+  sim.runTicks(58);
+  fire(4);
+  sim.runTicks(123);
+  assert.equal(cues[0]?.id, 'passage.slagVent');
+  assert.ok(foe.alive && !damage.some(e => e.targetId === foe.id));
+  assert.equal(kills.length, 0);
+});
+
+test('Cracked Moon · the east vent buys space while the Reaver keeps its shields', async t => {
+  const { sim, pilot, bar, ships: [foe], fire, damage, cues, hits } = await visit(t, ash, { east: true, enemy: 'reaver_pirate' });
+  const shield = foe.shield;
+  sim.runTicks(87);
+  const near = range(pilot, foe);
+  fire(7);
+  sim.runTicks(130);
+  assert.ok(hits.some(e => e.by === pilot.id && e.to === bar(7).id));
+  assert.equal(cues[0]?.id, 'passage.slagVent');
+  assert.ok(range(pilot, foe) > near + 175);
+  assert.equal(foe.shield, shield);
+  assert.ok(!damage.some(e => e.targetId === foe.id));
+});

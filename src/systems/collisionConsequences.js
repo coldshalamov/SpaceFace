@@ -54,6 +54,7 @@ import { isRepairCanisterEntity } from '../core/pickupKind.js';
 import { isBilletStrike } from '../data/foundryArenaPlan.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { passageLoadSurface } from '../world/passageBank.js';
+import { takeSlagImpact } from '../combat/passageTraps.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import {
   isPloughing, trackPloughReleases, ploughKill, spendPloughCarry, PLOUGH_MIN_SPEED,
@@ -338,9 +339,14 @@ export const collisionConsequences = {
     const a = entityById(state, payload.aId);
     const b = entityById(state, payload.bId);
     if (!a || !b) {
+      const body = a || b;
+      if (body?.type === 'ship' || body?.type === 'drone') {
+        const slam = takeSlagImpact(this, body, payload);
+        if (slam) this._routeImpactDamage(body, slam.rib, slam.receipt);
+        return;
+      }
       // Rhea's catcher returns its own released tank. Keep the dressing out
       // of damage, assists and the ordinary two-entity consequence path.
-      const body = a || b;
       const face = passageLoadSurface(state, body, payload);
       const impact = face && this.registry?.get?.('physics')?.snapshotNativePhysicsImpact?.(payload);
       if (impact && this._thrownByPlayer(body) && activeThrownCarry(state, body)
