@@ -381,6 +381,24 @@ test('S5: after meeting steel the diver stops dead and recovers', () => {
   assert.ok(r.recoverAt.speed < 1, 'velocity zeroed (speed ' + r.recoverAt.speed.toFixed(2) + ')');
 });
 
+test('a ward can save the diver at slam speed, but the wall still ends the dash on contact', () => {
+  const w = generic([0, 0]);
+  const i = enemy(w, 2, 58, 0, -1, 0);
+  kindRow(w, 2, { SLAM: 100 });
+  w.mark.WARD[i] = 1 << L.C_CRASH;
+  w.mark.PHASE[i] = L.STRIKE;
+  w.body.CLOCK[i] = w.body.PLAN[i] = 0.5;
+  setBox(w, 1, 40, 0, 4, 60); // Face x 44, diver radius 12. A 260 wu/s step crosses x 56.
+  w.h[L.H_ON] = 2;
+  const events = step(w);
+  assert.equal(w.mark.CLASS[i], L.ENEMY);
+  assert.ok(Math.abs(w.body.X[i] - 56) < 0.01, 'stopped at the near face');
+  assert.equal(w.mark.PHASE[i], L.RECOVER, 'no strike left to land');
+  assert.equal(Math.hypot(w.body.VX[i], w.body.VZ[i]), 0);
+  assert.ok(w.body.CLOCK[i] > 0);
+  assert.equal(events.some(e => e[0] === L.E_DIED || e[0] === L.E_STRIKE), false);
+});
+
 test('S6: a sawblade reflects off steel and keeps its cruise', () => {
   const rad = rowOf('sawblade').RADIUS;
   const r = newRoom('sawblade', { at: [[90, 0]], world: open() });

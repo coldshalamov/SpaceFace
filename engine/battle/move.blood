@@ -501,7 +501,9 @@ priv fn shove_out(mut h: [u32], f: [f32], o: [f32], mut e: [f32], w: u64, jx: f3
                             if (u[FLAGS * n + i] & FLAG_DEAD) != 0 {
                                 tell(mut h, mut e, E_CRASH, i.to_f32(), u[GEN * n + i].to_f32(), cx, cz, sj.to_f32(), hit_into, b[HULL * n + i])
                             }
-                        } else {
+                        }
+                        // A ward or linker can save the hull, but steel ends every surviving dive.
+                        if (u[FLAGS * n + i] & FLAG_DEAD) == 0 {
                             vx = 0.0
                             vz = 0.0
                             u[PHASE * n + i] = RECOVER
