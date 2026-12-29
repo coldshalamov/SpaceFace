@@ -186,6 +186,37 @@ function approachingTug() {
   return { route, pilot, load, state, rock, tug };
 }
 
+test('the warned specialist slides around the rock between the pilot and a departing spindle', () => {
+  // Integration 1966a5d887, reload tick 18813. The warning reported these rounded
+  // poses, not the asteroid sizes. Check both ends of the common-rock size range.
+  for (const radius of [6, 14]) {
+    const { route, pilot, load, state, tug } = approachingTug();
+    Object.assign(pilot, { pos: { x: 625, z: -128 }, vel: { x: 6, z: -1 }, radius: 14 });
+    Object.assign(load, { pos: { x: 653, z: -96 }, vel: { x: 15, z: 37 } });
+    tug.vel = { x: 1, z: -1 };
+    for (const [id, x, z, vx, vz] of [[14, 636, -113, 1, 2], [12, 642, -140, 14, 7], [31, 603, -122, 0, 0]]) {
+      const rock = { id, type: 'asteroid', alive: true, radius, pos: { x, z }, vel: { x: vx, z: vz } };
+      state.entities.set(id, rock);
+      state.entityList.push(rock);
+    }
+    ensureCombatState(state).attachments.byId.line = {
+      state: 'active', ownerId: pilot.id, targetId: load.id, loadRatio: .8, nearBreakWarned: true,
+    };
+    const relief = route.steer(18813, {});
+    assert(!relief.brake && Math.hypot(relief.moveX, relief.moveZ) > .2);
+    assert(11 * relief.moveX + 15 * relief.moveZ <= 1e-9, 'do not thrust into asteroid 14');
+    assert(9 * relief.moveX + 38 * relief.moveZ > 0, 'still reduce slip against the spindle');
+    // A departing or non-solid rock at the same coordinates cannot pin the pilot.
+    const blocker = state.entities.get(14);
+    blocker.vel = { x: 30, z: 60 };
+    const clear = route.steer(18814, {});
+    assert(clear.moveX > 0 && clear.moveZ > .5);
+    blocker.vel = { x: 1, z: 2 };
+    blocker.collides = false;
+    assert.deepEqual(route.steer(18815, {}), clear);
+  }
+});
+
 test('47-A specialist holds the spindle at a physical berth instead of coasting away', () => {
   const { route, pilot, load, rock } = approachingTug();
   // Endurance 52447651981, tick 30623. The load made it to the tug,

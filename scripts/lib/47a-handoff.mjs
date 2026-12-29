@@ -6,6 +6,7 @@ import { findSwarmLocalSeat } from '../../src/systems/swarmSafety.js';
 import { readCombatTrace } from '../../src/combat/trace.js';
 import { playerTetherLink } from '../../src/combat/attachments.js';
 import { SIM_DT } from '../../src/core/clock.js';
+import { entityIndexLane } from '../../src/core/entityIndexRead.js';
 import { LINE_ENVELOPE } from '../../src/core/constraints/masslineController.js';
 import { getDressingRow, isSolidDressingRow } from '../../src/world/dressingTable.js';
 import { modelTruthPlanarRadius } from '../../src/data/modelTruth.js';
@@ -188,9 +189,31 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
           // Only close the free space between the hulls, at most at tow speed.
           const span = Math.hypot(rx, rz);
           const gap = Math.max(0, span - ship.radius - load.radius);
-          const close = Math.min(TOW_SPEED, gap / (LINE_ENVELOPE.warningTicks * SIM_DT)) / (span || 1);
+          const seconds = LINE_ENVELOPE.warningTicks * SIM_DT;
+          const close = Math.min(TOW_SPEED, gap / seconds) / (span || 1);
           dx = load.vel.x - ship.vel.x + rx * close;
           dz = load.vel.z - ship.vel.z + rz * close;
+          // A rock can be behind the tow midpoint but still between pilot and spindle.
+          // Cap the closing velocity at its face, keeping the tangential correction.
+          let excess = 0, cutX = 0, cutZ = 0;
+          for (const rock of entityIndexLane(state, 'asteroids') ?? state.entityList) {
+            if (rock.type !== 'asteroid' || !rock.alive || rock.collides === false || rock.physicsBody === false) continue;
+            const x = rock.pos.x - ship.pos.x, z = rock.pos.z - ship.pos.z;
+            const along = x * rx + z * rz;
+            if (along <= 0 || along >= span * span) continue;
+            const reach = ship.radius + (rock.physicsBody?.radius ?? rock.radius);
+            if (Math.abs(x * rz - z * rx) >= reach * span) continue;
+            const distance = Math.hypot(x, z);
+            const inward = ((ship.vel.x + dx - rock.vel.x) * x + (ship.vel.z + dz - rock.vel.z) * z) / distance;
+            const over = inward - Math.max(0, distance - reach) / seconds;
+            if (over > excess) {
+              excess = over;
+              cutX = x * over / distance;
+              cutZ = z * over / distance;
+            }
+          }
+          dx -= cutX;
+          dz -= cutZ;
           effort += Math.min(.5, Math.max(0, Math.hypot(dx, dz) - TOW_SPEED) / (4 * TOW_SPEED));
         }
         const scale = effort / (Math.hypot(dx, dz) || 1);
