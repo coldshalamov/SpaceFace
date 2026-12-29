@@ -129,7 +129,7 @@ import { buildAlienGrowthProp } from './faunaVisuals.js'; // Alien Ecology â€
 import { buildMachineProp } from './machineVisuals.js'; // Verge-Layer machine structures (doc 07)
 import { authoredPartCacheKey, dropWedgedAuthoredTasks, invalidateFailedAuthoredAssets, loadAuthoredPart, peekSettledAuthoredRecords } from './assetLoader.js';
 import { STATION_KIT_OVERLAY_FILE_BY_FACTION, TRADE_HUB_OVERLAY_FILE_BY_FACTION } from '../data/stationKitOverlays.js';
-import { detachBoundaryResolvingMarker, installBoundaryResolvingMarker, packagedPropSpec } from './visualOverrides.js';
+import { optimizeStaticBatchesForRoot } from './staticMeshMerge.js';
 import { getAssetResidency } from './residencyManager.js';
 import { attachAuthoredMotionDriver, attachAuthoredMotionDriverSteps, bindInstanceMotion, bindInstanceMotionSteps, compileInstanceMotion } from './authoredMotion.js';
 import { lampShareToken, instanceLampPhase } from './lampBus.js';
@@ -183,7 +183,7 @@ import { fitDriveSeats } from './ships/driveSeats.js';
 import { attachRetroMounts, isPairedRetroNozzle, sharedRetroHardwareMaterial, sharedRetroIdleHotMaterial } from './thruster/retroMounts.js';
 import { attachPlaceHlod, attachStationHlod } from './hlod.js';
 import { freezeStaticChildMatrices, freezeStaticChildMatricesSteps, freezeStaticTransformRootMarked, installStaticLodLeafMatrixUpdate } from './staticChildMatrices.js';
-import { createDetonatorDartFuse, optimizeStaticBatchesForRoot } from './visualFactory.js';
+import { createDetonatorDartFuse } from './hullLamps.js';
 import { attachLodState } from './lod.js';
 import {
   canInstallWholeShipLodFamily,
@@ -243,6 +243,8 @@ import { bindPlowRimDrawHandback, unbindPlowRimDrawHandback } from './forceLangu
 import { stampOpeningSubmissionPackage } from './openingSubmissionPlan.js';
 export { authoredSurfaceTintRole };
 import { stampSharedMaterialRole } from './sharedMaterialRoles.js';
+// Keep the remaining circular dependency after the independent assets so they can load in earlier waves.
+import { detachBoundaryResolvingMarker, installBoundaryResolvingMarker, packagedPropSpec } from './visualOverrides.js';
 
 const flightRenderPackages = createFlightRenderPackageCache();
 // A composed root is reusable only when it has no renderer-owned package/instance slots. Those

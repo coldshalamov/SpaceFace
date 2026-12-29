@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFile } from 'node:fs/promises';
 import * as THREE from 'three';
 
-import { mergeRigidOpaqueAcrossRoot } from '../src/render/visualFactory.js';
+import { mergeRigidOpaqueAcrossRoot, optimizeStaticBatchesForRoot } from '../src/render/visualFactory.js';
 
 function plate(material, x, name = 'plate') {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 0.1, 1), material);
@@ -50,8 +49,14 @@ test('greeble plates do not merge into the hull bucket', () => {
   assert.equal(after.length, 2);
 });
 
-test('live station/place optimize path runs the across-root merge', async () => {
-  const source = await readFile(new URL('../src/render/visualFactory.js', import.meta.url), 'utf8');
-  assert.match(source, /export function optimizeStaticBatchesForRoot/);
-  assert.match(source, /mergeRigidOpaqueAcrossRoot\(root\)/);
+test('live station/place optimize path runs the across-root merge', () => {
+  const root = new THREE.Group();
+  const material = new THREE.MeshStandardMaterial();
+  for (const x of [-2, 2]) root.add(new THREE.Group().add(plate(material, x)));
+  assert.equal(optimizeStaticBatchesForRoot(root), root);
+  const meshes = [];
+  root.traverse(o => { if (o.isMesh) meshes.push(o); });
+  assert.equal(meshes.length, 1);
+  assert.equal(meshes[0].parent, root);
+  assert.equal(meshes[0].userData.staticMerge, true);
 });

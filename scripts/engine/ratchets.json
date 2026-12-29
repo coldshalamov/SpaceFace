@@ -3215,6 +3215,7 @@
         "src/render/foundryBillet.js": 2,
         "src/render/harbourUnderlay.js": 1,
         "src/render/heroRig.js": 1,
+        "src/render/hullLamps.js": 2,
         "src/render/ironKrakenAttackVfx.js": 2,
         "src/render/killcamStage.js": 1,
         "src/render/kilnbackVisuals.js": 1,
@@ -3288,7 +3289,7 @@
         "src/render/vfx/monofilamentBlade.js": 1,
         "src/render/vfx/statusMatterVfx.js": 3,
         "src/render/vfx/strangeCargoLook.js": 1,
-        "src/render/visualFactory.js": 93,
+        "src/render/visualFactory.js": 91,
         "src/render/visualOverrides.js": 2,
         "src/render/weapons/contactMarks.js": 1,
         "src/render/weapons/distortionField.js": 1,
@@ -3378,5 +3379,5 @@
       }
     }
   },
-  "changeReason": "Damage can now detach up to three visible fittings, each with at most three borrowed skins. One mounting site lets them coast after their ship moves or retires. The new VFX code tracks contact, release and cleanup for those parts, tools and powers without adding simulation objects."
+  "changeReason": "Move the two existing lamp materials from visualFactory to hullLamps to split the renderer loading batch. Total material count is unchanged."
 }
