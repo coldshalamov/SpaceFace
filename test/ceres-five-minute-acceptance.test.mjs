@@ -20,6 +20,7 @@ import {
   canonicalGapProjection,
   ceresPreContinueLegReserveTicks,
   ceresPointPulseDuration,
+  ceresPublicCourseLookahead,
   ceresTurnPulseDuration,
   ceresHostileOpportunityPass,
   ceresLawfulServiceClassificationPass,
@@ -3322,6 +3323,42 @@ test('public pocket approach completes only after the hull is settled inside the
     headingError: 0,
     speed: 0,
   }).kind, 'invalid', 'missing distance cannot coerce to a completed zero-distance approach');
+});
+
+test('Ceres public transit turns around a physical blocker and brakes inside its stopping envelope', () => {
+  const lookahead = ceresPublicCourseLookahead({
+    playerPos: { x: 0, z: 0 },
+    playerVel: { x: 80, z: 0 },
+    playerRadius: 16,
+    targetPos: { x: 1_000, z: 0 },
+    obstacles: [{ id: 'ninth-mouth-door', x: 400, z: -20, radius: 22 }],
+  });
+  assert.equal(lookahead.blocker.id, 'ninth-mouth-door');
+  assert.ok(lookahead.blocker.correctionRad > 0,
+    'a blocker on the negative lateral side must select the positive passing side');
+  assert.equal(chooseCeresPocketApproachAction({
+    distanceWU: 1_000,
+    headingError: 0,
+    speed: 80,
+    courseLookahead: lookahead,
+  }, { allowBoost: false }).kind, 'turn',
+  'the public controller must begin a bounded look-ahead turn before the prop is near the hull');
+
+  const brakeLookahead = ceresPublicCourseLookahead({
+    playerPos: { x: 0, z: 0 },
+    playerVel: { x: 80, z: 0 },
+    playerRadius: 16,
+    targetPos: { x: 1_000, z: 0 },
+    obstacles: [{ id: 'ninth-mouth-door', x: 100, z: 0, radius: 22 }],
+  });
+  assert.equal(brakeLookahead.blocker.brakeRequired, true);
+  assert.equal(chooseCeresPocketApproachAction({
+    distanceWU: 1_000,
+    headingError: 0,
+    speed: 80,
+    courseLookahead: brakeLookahead,
+  }, { allowBoost: false }).kind, 'decelerate',
+  'the same controller must brake before a blocker enters its kinetic stopping envelope');
 });
 
 test('Working Seam egress disables dash-shaped boost without changing generic approaches', () => {
@@ -7995,10 +8032,27 @@ async function runSeed47ToolkitCameraReposition() {
     let headingError = Math.atan2(dz, dx) - player.rot;
     while (headingError > Math.PI) headingError -= Math.PI * 2;
     while (headingError < -Math.PI) headingError += Math.PI * 2;
+    const obstacles = state.entityList.flatMap((entity) => {
+      if (!entity || entity.id === player.id || entity.alive === false || entity.collides === false) return [];
+      const data = entity.data || {};
+      if (data.heistNinthDoor !== true && data.terrainAnchor !== true) return [];
+      const radius = entity.physicsBody?.radius ?? entity.radius;
+      if (!Number.isFinite(entity.pos?.x) || !Number.isFinite(entity.pos?.z)
+          || !Number.isFinite(radius)) return [];
+      return [{ id: entity.id, x: entity.pos.x, z: entity.pos.z, radius }];
+    });
     return {
       distanceWU: Math.hypot(dx, dz),
       headingError,
       speed: Math.hypot(player.vel.x, player.vel.z),
+      courseLookahead: ceresPublicCourseLookahead({
+        playerPos: player.pos,
+        playerVel: player.vel,
+        playerRadius: player.radius,
+        targetPos: target.targetPos,
+        obstacles,
+        brakeAccel: player.data?.derived?.propulsion?.reverseAccel,
+      }),
     };
   };
   let boostPulses = 0;

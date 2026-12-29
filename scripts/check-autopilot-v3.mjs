@@ -36,6 +36,7 @@ import {
   CERES_TOOLKIT_ROUTE_RESERVE_TICKS,
   CERES_TOOLKIT_TRANSIT_HANDOFF_RESERVE_TICKS,
   CERES_TOOLKIT_TRANSIT_ESCAPE_RADIUS_WU,
+  ceresPublicCourseLookahead,
   ceresPreContinueLegReserveTicks,
   chooseCeresPocketApproachAction,
   planCeresToolkitTransitHandoff,
@@ -872,10 +873,27 @@ async function runProductionRecoveredCeresCorridorScenario() {
       let headingError = Math.atan2(dz, dx) - player.rot;
       while (headingError > Math.PI) headingError -= Math.PI * 2;
       while (headingError < -Math.PI) headingError += Math.PI * 2;
+      const obstacles = state.entityList.flatMap((entity) => {
+        if (!entity || entity.id === player.id || entity.alive === false || entity.collides === false) return [];
+        const data = entity.data || {};
+        if (data.heistNinthDoor !== true && data.terrainAnchor !== true) return [];
+        const radius = entity.physicsBody?.radius ?? entity.radius;
+        if (!Number.isFinite(entity.pos?.x) || !Number.isFinite(entity.pos?.z)
+            || !Number.isFinite(radius)) return [];
+        return [{ id: entity.id, x: entity.pos.x, z: entity.pos.z, radius }];
+      });
       return {
         distanceWU: Math.hypot(dx, dz),
         headingError,
         speed: Math.hypot(player.vel.x, player.vel.z),
+        courseLookahead: ceresPublicCourseLookahead({
+          playerPos: player.pos,
+          playerVel: player.vel,
+          playerRadius: player.radius,
+          targetPos: pos,
+          obstacles,
+          brakeAccel: player.data?.derived?.propulsion?.reverseAccel,
+        }),
       };
     };
     const runFixedTickApproach = (pos, arrivalRadius, maxPulses = 220) => {

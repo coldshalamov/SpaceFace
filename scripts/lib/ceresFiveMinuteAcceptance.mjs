@@ -3892,6 +3892,95 @@ export function planCeresToolkitTransitHandoff({
   });
 }
 
+const CERES_PUBLIC_LOOKAHEAD_MAX_WU = 760;
+const CERES_PUBLIC_LOOKAHEAD_MIN_WU = 180;
+const CERES_PUBLIC_LOOKAHEAD_MARGIN_MIN_WU = 18;
+const CERES_PUBLIC_LOOKAHEAD_MARGIN_MAX_WU = 42;
+const CERES_PUBLIC_BRAKE_ACCEL_WU_S2 = 60;
+const CERES_PUBLIC_BRAKE_RESPONSE_S = 0.2;
+
+/**
+ * Find a physical, forward course blocker for the fixed-tick public controller.
+ *
+ * The public keyboard route cannot read Flight V3's private avoidance guidance, so it publishes
+ * the same small piece of geometry here: a body that is inside the current target chord, plus the
+ * heading correction needed to pass it. The margin grows with current speed to account for the
+ * distance travelled while a turn pulse takes effect; it is a clearance margin, not collision
+ * immunity. Callers still exercise the normal physics body and collision consequence path.
+ */
+export function ceresPublicCourseLookahead({
+  playerPos,
+  playerVel,
+  playerRadius = 0,
+  targetPos,
+  obstacles = [],
+  brakeAccel = CERES_PUBLIC_BRAKE_ACCEL_WU_S2,
+} = {}) {
+  const finite = (value) => typeof value === 'number' && Number.isFinite(value);
+  if (![playerPos?.x, playerPos?.z, targetPos?.x, targetPos?.z].every(finite)) {
+    return Object.freeze({ horizonWU: 0, blocker: null });
+  }
+  const dx = targetPos.x - playerPos.x;
+  const dz = targetPos.z - playerPos.z;
+  const distanceWU = Math.hypot(dx, dz);
+  if (!(distanceWU > 1e-6)) return Object.freeze({ horizonWU: 0, blocker: null });
+  const baseX = dx / distanceWU;
+  const baseZ = dz / distanceWU;
+  const perpX = -baseZ;
+  const perpZ = baseX;
+  const speed = Math.hypot(
+    finite(playerVel?.x) ? playerVel.x : 0,
+    finite(playerVel?.z) ? playerVel.z : 0,
+  );
+  const horizonWU = Math.min(
+    CERES_PUBLIC_LOOKAHEAD_MAX_WU,
+    Math.max(CERES_PUBLIC_LOOKAHEAD_MIN_WU, speed * 3.2 + distanceWU * 0.24),
+  );
+  const marginWU = Math.max(
+    CERES_PUBLIC_LOOKAHEAD_MARGIN_MIN_WU,
+    Math.min(CERES_PUBLIC_LOOKAHEAD_MARGIN_MAX_WU, speed * 0.28),
+  );
+  const ownRadius = Math.max(0, finite(playerRadius) ? playerRadius : 0);
+  const acceleration = Math.max(1, finite(brakeAccel) ? brakeAccel : CERES_PUBLIC_BRAKE_ACCEL_WU_S2);
+  const stoppingDistanceWU = speed * speed / (2 * acceleration)
+    + speed * CERES_PUBLIC_BRAKE_RESPONSE_S;
+  let blocker = null;
+  for (const obstacle of Array.isArray(obstacles) ? obstacles : []) {
+    if (!obstacle || !finite(obstacle.x) || !finite(obstacle.z)) continue;
+    const ox = obstacle.x - playerPos.x;
+    const oz = obstacle.z - playerPos.z;
+    const alongWU = ox * baseX + oz * baseZ;
+    if (!(alongWU > 0) || alongWU > Math.min(distanceWU, horizonWU)) continue;
+    const lateralWU = ox * perpX + oz * perpZ;
+    const obstacleRadius = Math.max(0, finite(obstacle.radius) ? obstacle.radius : 0);
+    const clearanceWU = ownRadius + obstacleRadius + marginWU;
+    if (Math.abs(lateralWU) > clearanceWU) continue;
+    const side = lateralWU < -1 ? 1 : lateralWU > 1 ? -1 : (baseX >= 0 ? 1 : -1);
+    const correctionRad = side * Math.min(
+      0.48,
+      Math.max(0.1, Math.atan2(clearanceWU, Math.max(alongWU, 1)) + 0.08),
+    );
+    const candidate = Object.freeze({
+      id: obstacle.id ?? null,
+      alongWU,
+      lateralWU,
+      clearanceWU,
+      correctionRad,
+      stoppingDistanceWU,
+      brakeRequired: alongWU <= stoppingDistanceWU + clearanceWU,
+    });
+    if (!blocker || candidate.alongWU < blocker.alongWU) blocker = candidate;
+  }
+  return Object.freeze({ horizonWU, blocker });
+}
+
+function wrapCeresHeadingError(value) {
+  let result = value;
+  while (result > Math.PI) result -= Math.PI * 2;
+  while (result < -Math.PI) result += Math.PI * 2;
+  return result;
+}
+
 export function chooseCeresPocketApproachAction(status, {
   arrivalRadiusWU = 90,
   allowBoost = true,
@@ -3914,6 +4003,35 @@ export function chooseCeresPocketApproachAction(status, {
     return Object.freeze({
       kind: 'settle',
       key: 'Digit0',
+      boost: false,
+    });
+  }
+  const blocker = status?.courseLookahead?.blocker;
+  if (blocker) {
+    if (blocker.brakeRequired && speed > 45) {
+      return Object.freeze({
+        kind: 'decelerate',
+        key: 'KeyS',
+        durationMs: 100,
+        boost: false,
+      });
+    }
+    // Keep the body on the chosen passing side until the look-ahead chord is clear. The next
+    // normal heading pulse resumes only after the physical blocker leaves the forward envelope.
+    const avoidanceError = wrapCeresHeadingError(headingError + blocker.correctionRad);
+    if (Math.abs(avoidanceError) > 0.08) {
+      const turnMagnitude = Math.abs(avoidanceError);
+      return Object.freeze({
+        kind: 'turn',
+        key: avoidanceError > 0 ? 'KeyD' : 'KeyA',
+        durationMs: turnMagnitude > 0.45 ? 80 : turnMagnitude > 0.2 ? 40 : 20,
+        boost: false,
+      });
+    }
+    return Object.freeze({
+      kind: 'thrust',
+      key: 'KeyW',
+      durationMs: 160,
       boost: false,
     });
   }
@@ -4020,7 +4138,7 @@ async function readCeresLiveCohortCameraSnapshot(page, authorityRows) {
 }
 
 async function readCeresPocketApproachStatus(page, point, terminalTick) {
-  return page.evaluate(({ targetPoint, routeEndTick }) => {
+  const observed = await page.evaluate(({ targetPoint, routeEndTick }) => {
     const state = window.SF?.state;
     const player = state?.entities?.get(state.playerId);
     if (!player?.pos) return { missing: true, tick: Number(state?.tick) };
@@ -4044,6 +4162,18 @@ async function readCeresPocketApproachStatus(page, point, terminalTick) {
       z: finiteNumber(player.vel?.z),
     };
     const velocityValid = velocity.x != null && velocity.z != null;
+    const obstacles = [];
+    for (const entity of state.entityList || []) {
+      if (!entity || entity.id === player.id || entity.alive === false || entity.collides === false) continue;
+      const data = entity.data || {};
+      if (data.heistNinthDoor !== true && data.terrainAnchor !== true) continue;
+      const x = finiteNumber(entity.pos?.x);
+      const z = finiteNumber(entity.pos?.z);
+      const radius = finiteNumber(entity.physicsBody?.radius ?? entity.radius);
+      if (x == null || z == null || radius == null) continue;
+      obstacles.push({ id: entity.id, x, z, radius });
+    }
+    const propulsion = player.data?.derived?.propulsion || player.flightModel || {};
     const speed = velocityValid ? Math.hypot(velocity.x, velocity.z) : null;
     return {
       tick: Number(state.tick),
@@ -4058,6 +4188,9 @@ async function readCeresPocketApproachStatus(page, point, terminalTick) {
       playerAlive: player.alive !== false && Number(player.hull) > 0,
       playerPos: { x: playerX, z: playerZ },
       playerVel: velocity,
+      playerRadius: finiteNumber(player.radius),
+      brakeAccel: finiteNumber(propulsion.reverseAccel ?? propulsion.maxBrakeAccel),
+      obstacles,
       mode: state.mode || null,
       autopilot: state.nav?.autopilot ? {
         active: state.nav.autopilot.active === true,
@@ -4071,6 +4204,18 @@ async function readCeresPocketApproachStatus(page, point, terminalTick) {
       } : null,
     };
   }, { targetPoint: point, routeEndTick: terminalTick });
+  if (observed.missing) return observed;
+  return {
+    ...observed,
+    courseLookahead: ceresPublicCourseLookahead({
+      playerPos: observed.playerPos,
+      playerVel: observed.playerVel,
+      playerRadius: observed.playerRadius,
+      targetPos: point,
+      obstacles: observed.obstacles,
+      brakeAccel: observed.brakeAccel,
+    }),
+  };
 }
 
 export async function settleCeresPocketApproach(page, {
