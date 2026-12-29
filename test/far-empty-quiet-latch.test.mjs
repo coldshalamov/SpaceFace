@@ -15,6 +15,7 @@ import {
   insertFarActor,
   ensureFarActorTable,
   getFarActor,
+  queryFarActors,
   farActorCensus,
   farActorCandidateCount,
   farActorTableRadius,
@@ -210,4 +211,112 @@ test('sector replacement reseeds and prunes retired candidates', () => {
   assert.ok(getFarActor(state, fresh.id));
   assert.equal(getFarActor(state, carried.id), null, 'the retired candidate never shelves');
   assert.equal(farActorCandidateCount(state), 0, 'no stale candidate survives the reseed');
+});
+
+// T4 candidate visits on the tick lane, counted with the suite's existing
+// counter: farActorCandidateCount after each tick plus that tick's shelved
+// count is the number of candidates the loop visited (no candidate is pruned
+// without shelving in these fixtures). Steady state: visits == count before.
+test('T4 tick arms A-C: candidate visits over 60 ticks — empty, one relevant, 1,000 unrelated', () => {
+  const { state, helpers, bus } = boot();
+
+  // A: empty world pays zero candidate visits per tick.
+  for (let t = 0; t < 60; t++) {
+    step(state, helpers, bus);
+    assert.equal(farActorCandidateCount(state), 0, `empty tick ${t}`);
+  }
+  assert.equal(farActorCensus(state).farActors, 0);
+
+  // B: one relevant far actor costs exactly one visit, on its shelving tick.
+  const ship = spawnFarShip(helpers, 12000);
+  const first = step(state, helpers, bus);
+  assert.equal(first.shelved, 1);
+  assert.equal(farActorCandidateCount(state) + first.shelved, 1, 'one candidate visit on the shelving tick');
+  assert.ok(getFarActor(state, ship.id));
+  for (let t = 0; t < 59; t++) {
+    step(state, helpers, bus);
+    assert.equal(farActorCandidateCount(state), 0, `one-actor steady tick ${t}`);
+  }
+  assert.equal(farActorCensus(state).farActors, 1);
+
+  // C: 1,000 unrelated exact-tier ships are never candidates, so the
+  // maintained set stays empty and no per-tick rescan visits them.
+  const c = boot();
+  for (let i = 0; i < 1000; i++) {
+    spawnFarShip(c.helpers, 40 + (i % 50) * 20, SIM_TIER.S1_NEAR);
+  }
+  for (let t = 0; t < 60; t++) {
+    step(c.state, c.helpers, c.bus);
+    assert.equal(farActorCandidateCount(c.state), 0, `unrelated tick ${t}`);
+  }
+  assert.equal(farActorCensus(c.state).farActors, 0);
+  assert.equal(c.state.entities.size, 1001, 'unrelated ships stay live and unshelved');
+});
+
+test('T4 tick arm D: candidate added after 60 quiet ticks shelves and answers on the very next tick', () => {
+  const { state, helpers, bus } = boot();
+  for (let t = 0; t < 60; t++) {
+    step(state, helpers, bus);
+    assert.equal(farActorCandidateCount(state), 0, `quiet tick ${t}`);
+  }
+  const origin = { x: 12000, z: 0 };
+  assert.deepEqual(queryFarActors(state, origin, 200), [], 'nothing to find before it lands');
+
+  const ship = spawnFarShip(helpers, 12000);
+  const r = step(state, helpers, bus);
+  assert.equal(r.shelved, 1, 'shelves on the very next tick — no rescan delay');
+  assert.equal(farActorCandidateCount(state) + r.shelved, 1, 'exactly one candidate visit that tick');
+  assert.ok(getFarActor(state, ship.id));
+  assert.deepEqual(
+    queryFarActors(state, origin, 200).map((rec) => rec.id),
+    [ship.id],
+    'the next query already includes it',
+  );
+});
+
+test('T4 measurement pin: eligible candidates are visited every tick until shelved', () => {
+  // The candidate loop cannot skip an eligible actor: pilot motion can make
+  // any of them shelf-eligible this tick. Pin the current linear cost;
+  // a distance-indexed lane would lower these counts deliberately.
+  const { state, helpers, bus } = boot();
+  for (let i = 0; i < 1000; i++) spawnFarShip(helpers, 12000 + i * 10);
+  for (let t = 0; t < 60; t++) {
+    const before = farActorCandidateCount(state);
+    const r = step(state, helpers, bus);
+    const visits = farActorCandidateCount(state) + r.shelved;
+    assert.equal(r.shelved, 6, `tick ${t}: shelving cap`);
+    assert.equal(visits, 1000 - 6 * t, `tick ${t}: every carried candidate visited`);
+    if (t > 0) assert.equal(before, visits, `tick ${t}: steady-state visits equal pre-tick count`);
+  }
+  assert.equal(farActorCandidateCount(state), 640);
+});
+
+test('T4 measurement pin: promotion sweep visits every shelved row every tick', () => {
+  // tickFarActors walks table.rows to advance drift and test promotion, so
+  // a tick with only far-away rows still touches each row once (pos.x read).
+  // Pin the count; de-scanning the sweep would lower it deliberately.
+  const { state, helpers, bus } = boot();
+  const table = ensureFarActorTable(state);
+  const touched = new Set();
+  for (let i = 0; i < 40; i++) {
+    const id = 3000 + i;
+    const cell = { x: 200000 + (i % 10) * 400, z: 200000 + Math.floor(i / 10) * 400 };
+    const rec = {
+      id, type: 'ship', alive: true, farResident: true,
+      pos: { get x() { touched.add(id); return cell.x; }, get z() { return cell.z; } },
+      vel: { x: 0, z: 0 }, radius: 8, lastExactT: 0, virtualizedAt: 0, data: {},
+    };
+    table.rows.push(rec);
+    table.byId.set(rec.id, rec);
+  }
+  table.grid = null;
+  ensureFarActorTable(state);
+  for (let t = 0; t < 60; t++) {
+    touched.clear();
+    const r = step(state, helpers, bus);
+    assert.equal(r.restored, 0, `tick ${t}: nothing promotes from 200k wu away`);
+    assert.equal(touched.size, 40, `tick ${t}: sweep visits == shelved row count`);
+    assert.equal(farActorCandidateCount(state), 0);
+  }
+  assert.equal(farActorCensus(state).farActors, 40, 'rows persist; no budget pass fires');
 });
