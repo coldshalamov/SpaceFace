@@ -241,6 +241,42 @@ test('a cleared mark shines mint, the next mark brightens and the far threshold 
   view.dispose();
 });
 
+test('each of the five drum faces and crowns seals independently, even after Continue and a view change', () => {
+  const state = createGameState(918), scene = new THREE.Scene();
+  const site = FLIGHT_PASSAGES.find(s => s.id === 'passage_phoebe_echo');
+  state.mode = 'flight';
+  state.world.currentSectorId = site.sectorId;
+  state.playerId = 27;
+  state.entities.set(27, { id: 27, alive: true, pos: sectorLocalToGlobalForSector(site.entry, site.sectorId) });
+  const view = createPassageView(scene, state);
+  const drums = site.bars.filter(b => b[0] === 'drum');
+  const color = new THREE.Color(), m = new THREE.Matrix4();
+  let revision;
+  for (const mask of [5, 7, 15, 31, 0]) {
+    state.story.flags.passage_phoebe_echo_drums = mask;
+    state.settings.gameplay.steeringViewChosen = true;
+    state.settings.gameplay.steeringView = mask === 7 ? 'racing' : 'overhead';
+    view.frame();
+    const batch = scene.children[0], sealed = new Array(5).fill(0);
+    assert.equal(scene.children.length, 1);
+    for (let i = 0; i < batch.count; i++) {
+      batch.getColorAt(i, color);
+      if (color.getHex() !== 0x98ffde) continue;
+      batch.getMatrixAt(i, m);
+      const slot = drums.findIndex(([, x, z, length]) =>
+        Math.abs(m.elements[12] - x) <= length * .51 && Math.abs(m.elements[14] - z) <= length * .2);
+      assert.ok(slot >= 0);
+      sealed[slot]++;
+    }
+    assert.deepEqual(sealed, drums.map((_, i) => mask & (1 << i) ? 8 : 0));
+    assert.ok(!revision || batch.instanceColor.version > revision);
+    revision = batch.instanceColor.version;
+    view.frame();
+    assert.equal(batch.instanceColor.version, revision);
+  }
+  view.dispose();
+});
+
 test('only the fired drum or slag goes dark, including a return during its recharge', () => {
   const state = createGameState(912);
   const scene = new THREE.Scene();

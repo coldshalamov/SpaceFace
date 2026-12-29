@@ -290,14 +290,17 @@ function instruct(plant, run) {
 // Use the Rope owner's live release receipt. A bare event, a slow drop,
 // the cockpit or a different wreck crossing the light cannot sound the shaft.
 function thrown(plant, event) {
-  const { run, state } = plant;
-  if ((run?.job.site !== auger && run?.job.site !== cradle) || !run.load || !event) return;
+  const { state } = plant;
+  if (!event || (!plant.run && state.world.currentSectorId !== cradle.sectorId)) return;
   const shot = state.massline2?.throw?.lastThrow;
+  const run = plant.run || freeStrike(plant, shot?.payloadId, shot?.cut?.attachmentId);
+  if ((run?.job.site !== auger && run?.job.site !== cradle) || !run.load) return;
   if (!shot?.physicsEarned || !shot.cut?.accepted || shot.cut.reason !== 'tether_cut'
       || shot.releaseId !== event.releaseId || shot.tick !== state.tick
       || shot.cut?.attachmentId !== run.line || shot.payloadId !== run.load.id || shot.payloadGeneration !== run.gen
       || !live(state, run.load, run.gen) || (run.job.site === auger && distXZ(run.load.pos, run.goal) <= RING)) return;
   run.shot = shot;
+  if (run.job.site === cradle) plant.cast = run;
 }
 
 function absorb(state, body, fraction, source) {
@@ -431,10 +434,24 @@ function cut(plant, e) {
   message(plant, run, `Hard yank · ${ropeKey(state)} latch again and coast with the load`);
 }
 
+// The first strike closes the timed shift. Keep playing the instrument
+// with the Line or another throw, without a return trip or a new marker.
+function freeStrike(plant, id, line) {
+  const { state } = plant;
+  if (line == null || !kept(plant, STRUCK)) return;
+  const load = state.entities.get(id);
+  if (!eligible(state, load, cradle)) return;
+  const p = pilotFor(state);
+  if (p) return { p, life: p.occupantGeneration, load, gen: load.occupantGeneration, line, job: JOBS[cradle.sectorId] };
+}
+
 function strike(plant, hit) {
-  const { run, state } = plant;
-  if (run?.job.site !== cradle || !run.load || hit?.contactAdmitted !== true || hit.backend !== 'rapier-dynamic'
-      || hit.tick !== state.tick || !bellhopRings(hit.impulse)) return;
+  const { state } = plant;
+  if (state.world.currentSectorId !== cradle.sectorId || hit?.contactAdmitted !== true
+      || hit.backend !== 'rapier-dynamic' || hit.tick !== state.tick || !bellhopRings(hit.impulse)) return;
+  const rope = state.player.tether;
+  const run = plant.run || (rope?.active ? freeStrike(plant, rope.targetId, rope.attachmentId) : plant.cast);
+  if (run?.job.site !== cradle || !run.load) return;
   const { load, p, gen } = run;
   const first = hit.aId === load.id;
   if ((!first && hit.bId !== load.id) || (first ? hit.aGeneration : hit.bGeneration) !== gen
@@ -442,19 +459,24 @@ function strike(plant, hit) {
       || !eligible(state, load, cradle)) return;
   const held = heldLoad(state, p, cradle);
   if (held ? held !== load || state.player.tether.attachmentId !== run.line
-    : !run.shot || state.simTime - run.shot.time > 7 || load.data.lastThrowerId !== p.id) return;
+    : !run.shot || state.simTime < run.shot.time || state.simTime - run.shot.time > 7 || load.data.lastThrowerId !== p.id) return;
   const row = getDressingRow(state, first ? hit.bId : hit.aId);
   if (!isSolidDressingRow(row) || row.physicsBody?.dynamic !== false || row.homeSectorId !== cradle.sectorId
       || row.data?.passageId !== cradle.id || distXZ(row.pos, load.pos) > row.radius + load.radius + 12
       || !mountedPassageRows(state)?.some(d => d.id === row.id && d.passageId === cradle.id)) return;
   const n = DRUMS.findIndex(d => d.key === row.data.worldRecordId);
-  if (n < 0) return;
-  const mask = keep(plant, STRUCK, (kept(plant, STRUCK) | 0) | (1 << n));
+  if (n < 0 || state.tick - (plant.rung[n] ?? -Infinity) < 24) return;
+  plant.rung[n] = state.tick;
+  const previous = kept(plant, STRUCK) | 0;
+  const mask = keep(plant, STRUCK, previous | (1 << n));
   const count = DRUMS.filter((_, i) => mask & (1 << i)).length;
   plant.bus.emit('audio:cue', { id: 'sfx_discovery_plate_note', position: { ...row.pos }, gain: 0.5, rate: 0.8 + n * 0.1 });
-  const tuner = livePhoebeChimeFloor(state);
-  finish(plant, run, `Drums ${count}/5`);
-  if (tuner) message(plant, run, `CB-9 · ${direction(p.pos, tuner.pos)}`);
+  if (plant.run) finish(plant, run, `Drums ${count}/5`);
+  else if (mask !== previous) plant.bus.emit('toast', { kind: 'stunt', channel: 'stunt', ttl: 2.6, text: `Drums ${count}/5` });
+  if (mask === previous) return;
+  if (!previous) return message(plant, run, 'Keep swinging · ring the four pink drums');
+  const tuner = count === DRUMS.length && livePhoebeChimeFloor(state);
+  if (tuner) message(plant, run, `All five · try CB-9 · ${direction(p.pos, tuner.pos)}`);
 }
 
 // The middle deck is barely 100 m from the outer two. The alarm circles
@@ -507,12 +529,16 @@ export const passageWork = {
     beginEncounter(this, ctx);
     this.registry = ctx.registry;
     this.sequence = 0;
+    this.rung = [];
+    this.cast = null;
     const on = listen(this);
     on('scan:pulse', e => onScan(this, e));
     on('massline:throw', e => thrown(this, e));
     on('tether:broken', e => cut(this, e));
     on('physics:impact', e => strike(this, e));
-    on('sector:exit', () => { this._stop(); this.offered = false; });
+    const leave = () => { this._stop(); this.offered = false; this.rung.length = 0; this.cast = null; };
+    on('sector:exit', leave);
+    on('save:loaded', leave);
   },
   _stop() {
     if (!this.run) return;
@@ -524,6 +550,7 @@ export const passageWork = {
   destroy() {
     unsubscribe(this);
     this._stop();
+    this.cast = null;
     this.offered = false;
     this.registry = null;
   },

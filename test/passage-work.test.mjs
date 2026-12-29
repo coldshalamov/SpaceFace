@@ -620,7 +620,7 @@ test('Eris brings the real freight pod past the baffle and practices a deliberat
 });
 
 async function hitDrum(t, thrown) {
-  const { sim, state, site, load, ring, rep, logs, pulse, rope, pos, go, steer, status, local, finishes } = await room(t, PHOEBE);
+  const { sim, state, site, load, ring, rep, logs, pulse, rope, pos, go, steer, status, local, finishes, send, messages } = await room(t, PHOEBE);
   const tones = [], hits = [];
   sim.bus.on('audio:cue', e => { if (e.id === 'sfx_discovery_plate_note') tones.push(e); });
   sim.bus.on('physics:impact', e => {
@@ -649,13 +649,31 @@ async function hitDrum(t, thrown) {
   assert.ok(finishes.some(r => /^Drums 1\/5 /.test(r.text) && r.combat));
   const mask = state.story.flags.passage_phoebe_echo_drums;
   assert.ok(mask > 0 && (mask & (mask - 1)) === 0);
+  if (!thrown) {
+    const best = state.story.flags.passage_phoebe_echo_shift_best_ms;
+    assert.ok(messages.some(m => m.includes('Keep swinging')));
+    send(flightKeyDownDescriptor(state, { code: 'BracketLeft' }));
+    sim.runTicks(90);
+    send(flightKeyUpDescriptor({ code: 'BracketLeft' }));
+    // Double back over the same drum, then sweep the next face on one line.
+    for (const [x, z] of [[-149,102],[-143,120],[-119,148],[-149,111],[-176,63],[-179,-45]]) {
+      go(pos(x, z), 10, 56);
+    }
+    assert.equal(state.player.tether.targetId, load.id, status());
+    assert.ok(!ring(), status());
+    assert.equal(new Set(tones.map(tone => tone.rate)).size, 2, status());
+    assert.equal(state.story.flags.passage_phoebe_echo_drums.toString(2).split('1').length - 1, 2);
+    assert.ok(messages.includes('Drums 2/5'));
+    assert.equal(finishes.length, 1, 'only the first drum closed a timed run');
+    assert.equal(state.story.flags.passage_phoebe_echo_shift_best_ms, best);
+  }
   for (const k of [BELLHOP.progressFlag, BELLHOP.sungFlag, BELLHOP.paidFlag]) assert.equal(state.story.flags[k], undefined);
   assert.deepEqual([rep, logs], [[], []]);
   assert.ok(!state.encounterDirector?.stats?.livedSeen?.scene_struck_bell);
 }
 
 test('a thrown crystal hitting a drum sounds once and leaves CB-9 alone', t => hitDrum(t, true));
-test('a held crystal can play a drum with the Line still attached', t => hitDrum(t, false));
+test('a held crystal can play different drums after the first finish without losing the Line', t => hitDrum(t, false));
 
 test('Ward Nine makes a quiet deck-height slalom possible without alarms', async t => {
   const { sim, state, site, ring, rep, logs, pulse, pos, go, status, messages } =

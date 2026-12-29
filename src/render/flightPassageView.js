@@ -23,6 +23,7 @@ const CREST = 0x9dff72;
 const ARC = 0x24eaff;
 const VENT = 0xff6220;
 const BRINE = 0x98ffde;
+const FORK = 0xf080e3;
 
 function nearestSquare(site, x, z) {
   const vault = VAULT_BY_SECTOR[site.sectorId];
@@ -321,6 +322,26 @@ function mountLights(root, site) {
       }
     }
   }
+  // Five tuning forks, open toward the crystal. A struck drum closes
+  // the fork across its crown and its face so the set reads in both views.
+  const drums = [];
+  if (site.id === 'passage_phoebe_echo') {
+    for (const [key, x, z, length] of site.bars) {
+      if (key !== 'drum') continue;
+      const top = .29 * length + 1.25, front = x + .5 * length;
+      const start = count, width = Math.max(2.7, .085 * length);
+      bar(x - .18 * length, top, z, width, width, .42 * length, 0, FORK);
+      bar(front, -.17 * length, z, width, width, .42 * length, 0, FORK);
+      for (const side of [-1, 1]) {
+        const zz = z + side * .16 * length;
+        bar(x + .085 * length, top, zz, .66 * length, width, width, 0, FORK);
+        bar(front, .065 * length, zz, width, .56 * length, width, 0, FORK);
+      }
+      bar(x + .35 * length, top, z, width, width, .42 * length, 0, DARK);
+      bar(front, .26 * length, z, width, width, .42 * length, 0, DARK);
+      drums.push({ start, end: count, bit: 1 << drums.length, rung: false });
+    }
+  }
   // A broken lightning stroke over the drum, a pair of hot vents
   // pointing into the kill zone. Their colour belongs to the fixture.
   const traps = [];
@@ -375,7 +396,7 @@ function mountLights(root, site) {
   root.instanceColor.needsUpdate = true;
   root.computeBoundingSphere();
   root.rotation.y = -site.rot;
-  return { levelCount, chaseCount: count, traps, mouths, fences,
+  return { levelCount, chaseCount: count, traps, mouths, fences, drums,
     base: root.instanceColor.array.slice(0, count*3), color, dir: 0 };
 }
 
@@ -409,6 +430,20 @@ function signalGates(batch, lights, signal) {
     for (const i of mouths[side]) batch.setColorAt(i, color);
   }
   batch.instanceColor.needsUpdate = true;
+}
+
+function signalDrums(batch, lights, state) {
+  const mask = state.story?.flags?.passage_phoebe_echo_drums | 0;
+  for (const drum of lights.drums) {
+    const rung = !!(drum.bit & mask);
+    if (drum.rung === rung) continue;
+    drum.rung = rung;
+    for (let i = drum.start; i < drum.end; i++) {
+      const color = rung ? lights.color.setHex(BRINE) : lights.color.fromArray(lights.base, i * 3);
+      batch.setColorAt(i, color);
+    }
+    batch.instanceColor.needsUpdate = true;
+  }
 }
 
 function signalCharge(batch, traps, state) {
@@ -687,6 +722,7 @@ export function createPassageView(scene, state, renderer) {
       root.count = chase ? lights.chaseCount : lights.levelCount;
       const signal = state.passageLampView;
       if (signal || lights.dir) signalGates(root, lights, signal?.id === site.id ? signal : null);
+      if (lights.drums.length) signalDrums(root, lights, state);
       if (lights.traps.length) signalCharge(root, lights.traps, state);
       root.visible = true;
       if (echo) echo.visible = false;
