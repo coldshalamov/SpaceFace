@@ -137,10 +137,11 @@ const MACHINE = 1 << 0, SPECIALIST = 1 << 1, RIDER = 1 << 2, RUCKUS = 1 << 3, SC
   SCANNED = 1 << 5, STORY_PROP = 1 << 6, ECOLOGY = 1 << 7, NEMESIS = 1 << 8, COUNTERMEASURE = 1 << 9,
   AI = 1 << 10, ACTOR_SLOT = 1 << 11, NINTH_MOUTH = 1 << 12, LANTERN_WARD = 1 << 13, MAW = 1 << 14,
   ORCHARD = 1 << 15, JETTISON = 1 << 16, MODULE = 1 << 17, FRAME = 1 << 18, SWITCHYARD_CAR = 1 << 19,
-  MACHINERY = 1 << 20, CHARACTER = 1 << 21, SHIFT = 1 << 22;
+  MACHINERY = 1 << 20, CHARACTER = 1 << 21, SHIFT = 1 << 22, CHIME = 1 << 23;
 const COLD_KEYS = new Map([
   ['authoredCharacter', CHARACTER],
   ['passageShift', SHIFT],
+  ['bellhopCrystal', CHIME],
   ['machine', MACHINE], ['swarmSpecialist', SPECIALIST], ['lootTableId', SPECIALIST], ['enemyTypeId', SPECIALIST],
   ['swarmAffix', RIDER], ['swarmAffix2', RIDER], ['ruckusPart', RUCKUS], ['scanLabel', SCAN_LABEL],
   ['scanned', SCANNED], ['storyPropKind', STORY_PROP], ['ecology', ECOLOGY], ['nemesis', NEMESIS],
@@ -232,6 +233,7 @@ function writeColdVitals(e, krakenFrame, state, set, previous, diff = false) {
     if (has & SCAN_LABEL && typeof data.scanLabel === 'string') set('dataScanLabel', data.scanLabel);
     // Wreck concealment reads data.scanned — it flips after spawn, so it rides vitals like scanLabel.
     if (has & SCANNED && data.scanned !== undefined) set('dataScanned', data.scanned === true);
+    if (has & CHIME && type === 'debris' && data.bellhopCrystal === true) set('dataBellhopTuned', data.bellhopTuned === true);
     // The same lamp changes function from pickup to receiver. A null
     // pickup explicitly clears the last pointer on the page.
     if (has & SHIFT && type === 'beacon' && data.passageShift) {

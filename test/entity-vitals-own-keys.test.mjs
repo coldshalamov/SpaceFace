@@ -16,6 +16,7 @@ test('each optional fact comes through from a data bag that carries only its own
     ['asteroid', { scanLabel: 'Ore' }, 'dataScanLabel'],
     ['wreck', { scanned: false }, 'dataScanned'],
     ['beacon', { passageShift: true }, 'dataShiftPickup'],
+    ['debris', { bellhopCrystal: true }, 'dataBellhopTuned'],
     ['beacon', { storyPropKind: 'claim_beacon', expireAt: 5 }, 'dataBeaconExpireAt'],
     ['prop', { ecology: {} }, 'ecologyDisguised'],
     ['ship', { nemesis: true }, 'nemesisLivingHullJson'],

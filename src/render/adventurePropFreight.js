@@ -358,7 +358,41 @@ function leakingLid(k) {
   for (const z of [-.256, .256]) k.box(PALE, -.678, .041, z, 1.096, .027, .055);
 }
 
+// The crown reads from above. The bronze yoke and long prisms sit proud
+// of its waist for a pilot lining up a rock at the height of the ice.
+function chimeCrystal(k) {
+  const azure = [.22, 1.59, 3.45], ice = [1.7, 3.36, 4.4];
+  k.disc(azure, 0, -.4, 0, .046, .83, .475, 6);
+  k.disc(ice, 0, .39, 0, .475, .75, .148, 6);
+  k.disc(INK, 0, .016, 0, .515, .176, .515, 6);
+  k.disc(GOLD, 0, .021, 0, .529, .064, .529, 6);
+  k.hoop(COPPER, 0, .042, 0, .79, .052, false, 14);
+  for (const s of sides) {
+    k.strut(STEEL, [s * .43, .036, 0], [s * .8, .036, 0], .074, .103);
+    k.strut(GOLD, [s * .766, .076, 0], [s * .63, .43, 0], .094, .029);
+    k.strut(azure, [s * .7, -.044, 0], [s * .606, -.486, 0], .122, .02);
+  }
+  for (let i = -2; i <= 2; i++) {
+    const a = i * Math.PI / 6;
+    k.box(PALE, .787 * Math.sin(a), .114, .787 * Math.cos(a), .095, .084, .208, a);
+  }
+}
+
+function chimeLight(k) {
+  k.hoop(PALE, 0, .154, 0, .57, .026, false, 14);
+  k.disc(PALE, 0, .184, .752, .144, .122, .088, 5);
+  k.disc(PALE, 0, .809, 0, .144, .134, .023, 6);
+}
+
 export const clueDebris = {
+  bellhopCrystal: { name: 'Choir chime', body: chimeCrystal, detail: chimeLight, glow: 0x6bfaff,
+    pose: (m, d) => {
+      // Low to high across the five marks. A tuned collar rises and opens.
+      const i = THREE.MathUtils.clamp(d.bellhopCrystalIndex ?? 2, 0, 4);
+      m.rotation.y = (i - 2) * Math.PI / 6;
+      m.scale.setScalar(d.bellhopTuned ? 1.21 : 1);
+      m.position.y = d.bellhopTuned ? .055 : 0;
+    } },
   pl13SednaCache: cache('Sedna cold cache', IRON, JADE),
   pl14DoNotTilt: { name: 'Upright-only tank', body: k => pressurePod(k, GOLD), detail: k => {
     for (const x of [-.096, .096]) k.stroke(GOLD, .538, .031, [x, .018, x, -.205, x - .053, -.14, x, -.205, x + .058, -.14]);

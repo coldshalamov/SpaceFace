@@ -86,6 +86,7 @@ test('lights, heat, shutters, locks, lettering and balance follow their own acto
     ['jobHotPlate', { workingHeat: 1 }, { workingHeat: .1 }],
     ['tumblerVaultClamp', { bolted: true }, { bolted: false }],
     ['pl24Container', {}, { doorShut: true }],
+    ['bellhopCrystal', { bellhopCrystalIndex: 4 }, { bellhopCrystalIndex: 4, bellhopTuned: true }],
     ['plantsPl175Tag', {}, { plusAdded: true }],
   ]) {
     const e = { type: clueDebris[flag] ? 'debris' : 'prop', radius: 9, data: { [flag]: true, ...from } };
@@ -106,6 +107,26 @@ test('lights, heat, shutters, locks, lettering and balance follow their own acto
     assert.ok(body.matrixWorld.equals(rigid), flag + ' housing stayed put');
     assert.ok(peer.matrixWorld.equals(before), flag + ' other actor unaffected');
   }
+});
+
+test('the five Choir chimes share their metalwork, show five pitches and open on the live worker reply', async t => {
+  const { workerIntentLane } = await import('./helpers/workerIntentLane.mjs');
+  const { bellhopCrystalSpec } = await import('../src/systems/bellhop.js');
+  const { page, worker, flush } = await workerIntentLane(t);
+  const bodies = Array.from({ length: 5 }, (_, i) => worker.runtime.spawn(bellhopCrystalSpec(i, false)));
+  await flush();
+  const actors = bodies.map(b => page.state.entities.get(b.id));
+  const meshes = actors.map(e => mount(e).children[0].children);
+  const lights = meshes.map(pair => pair[1]);
+  assert.equal(new Set(meshes.map(([m]) => m.geometry)).size, 1);
+  assert.equal(new Set(lights.map(m => m.geometry)).size, 1);
+  assert.equal(new Set(lights.map(m => m.rotation.y)).size, 5);
+  assert.ok(lights.every(m => m.scale.x === 1));
+  for (const b of bodies) b.data.bellhopTuned = true;
+  await flush();
+  for (const light of lights) light.onBeforeRender();
+  assert.ok(lights.every(m => m.scale.x > 1));
+  assert.ok(actors.every(e => e.data.bellhopTuned && !('dataBellhopTuned' in e)));
 });
 
 test('arena owners, packaged bodies, abstract markers and unknown debris never acquire story art', () => {

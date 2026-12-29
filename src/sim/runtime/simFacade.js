@@ -89,6 +89,9 @@ function foldRiderTell(row, fields, life = row.occupantGeneration) {
 // Story props change scanner text as work progresses after their spawn; the scanned flag flips
 // on the same path and gates wreck identity concealment on the read model.
 function foldScanLabel(row, fields) {
+  if (typeof fields.dataBellhopTuned === 'boolean' && row.type === 'debris' && row.data?.bellhopCrystal === true) {
+    row.data.bellhopTuned = fields.dataBellhopTuned;
+  }
   if (row.type === 'beacon' && row.data?.passageShift) {
     if (fields.dataShiftPickup !== undefined) row.data.passagePickupId = fields.dataShiftPickup;
     if (fields.dataShiftLife !== undefined) row.data.passagePickupLife = fields.dataShiftLife;
@@ -745,6 +748,7 @@ const VITAL_FOLD_ALL = VITAL_FOLD_CHARACTER | VITAL_FOLD_BOOST | VITAL_FOLD_MACH
   | VITAL_FOLD_CERES_WORKFLEET | VITAL_FOLD_PHASE_BLINK | VITAL_FOLD_FRONTIER | VITAL_FOLD_SWITCHYARD;
 const VITAL_FOLD_ONLY = new Set(['ceresCradlePublic', 'ceresWorkfleetPublic', 'orchardPodPublic', 'ruckusVisualPose', 'phaseBlink',
   'characterControls', 'dataShiftPickup', 'dataShiftLife', 'dataShiftDeck', 'dataShiftPace', 'dataShiftHint', 'dataFunnelHint',
+  'dataBellhopTuned',
   'frontierLife', 'frontierRaised', 'frontierSnapped', 'frontierDx', 'frontierDz',
   'switchyardLife', 'switchyardDerailed',
   'heliosCuttingActive', 'heliosCuttingLife', 'heliosCuttingJobId', 'heliosCuttingRecordId',
