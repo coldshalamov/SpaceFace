@@ -405,7 +405,7 @@ export function starterBuoyRouteFocus(m, state) {
           : 'Rope the lit buoy beyond the tanker at Checkpoint Niner.' };
   if (held) return { label: 'Helios — buoy receiving berth', stationId: 'station_helios',
     sectorId: m.destSectorId,
-    reason: ready ? 'Dock with the buoy in the berth and the line attached.'
+    reason: ready ? 'Dock at Helios with buoy in berth and line attached.'
       : 'This ticket requires a Pelican with Heavy-Duty Winch.' };
   return { ...base, targetEntityId: buoy.id, pos: { x: buoy.pos.x, z: buoy.pos.z },
     reason: ready ? order.objective : 'Use a Pelican with Heavy-Duty Winch to recover the buoy.' };
