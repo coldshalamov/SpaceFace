@@ -1746,7 +1746,20 @@ function checkChange(root, parent, tree, stats, failures) {
 export function changeFailures({ root, base, candidate, indexed = false }) {
   const failures = [];
   if (indexed) {
-    checkChange(root, base, candidate, git('-C', root, 'diff-tree', '-r', '--no-renames', '--numstat', base, candidate, '--', 'src', LIMITS), failures);
+    // A clean two-parent merge imports a series of changes. Check each one
+    // under the same rule as CI, then charge only edits to the automatic
+    // merge here. The staged blob checks still inspect every changed path.
+    const mergeFile = path.resolve(root, git('-C', root, 'rev-parse', '--git-path', 'MERGE_HEAD'));
+    const incoming = fs.existsSync(mergeFile) && fs.readFileSync(mergeFile, 'utf8').trim();
+    let parent = base;
+    if (incoming && /^[a-f0-9]{40,64}$/.test(incoming)) {
+      failures.push(...changeFailures({ root, base, candidate: incoming }));
+      const merged = spawnSync('git', ['-C', root, 'merge-tree', '--write-tree', '--no-messages', base, incoming],
+        { encoding: 'utf8', windowsHide: true });
+      // On conflicts or older Git versions keep the original first-parent check.
+      if (merged.status === 0 && /^[a-f0-9]{40,64}$/.test(merged.stdout.trim())) parent = merged.stdout.trim();
+    }
+    checkChange(root, parent, candidate, git('-C', root, 'diff-tree', '-r', '--no-renames', '--numstat', parent, candidate, '--', 'src', LIMITS), failures);
     return failures;
   }
   // GitHub supplies the start of the push or PR. A standalone export checks the tip

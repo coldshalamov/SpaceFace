@@ -755,6 +755,34 @@ test('count only flight collection entries without executing the generated modul
   assert.throws(() => measureFlightPrograms('export const collection = [...more];'));
 });
 
+test('a merge charges each incoming commit once and still checks edits made during landing', t => {
+  const { dir: root, git, write } = gitFixture(t);
+  const add = (name, count) => {
+    write('src/' + name + '.js', 'tick();\n'.repeat(count));
+    git('add', '--', 'src');
+  };
+  add('base', 1);
+  git('commit', '-qm', 'base');
+  const base = git('rev-parse', 'HEAD');
+  git('checkout', '-qb', 'work');
+  add('first', 200);
+  git('commit', '-qm', 'first');
+  add('second', 220);
+  git('commit', '-qm', 'second');
+  const incoming = git('rev-parse', 'HEAD');
+  add('oversized', 350);
+  git('commit', '-qm', 'oversized');
+  git('checkout', '-q', '--detach', base);
+  const check = () => changeFailures({ root, base, candidate: git('write-tree'), indexed: true });
+  git('merge', '--no-ff', '--no-commit', incoming);
+  assert.deepEqual(check(), []);
+  add('duringMerge', 301);
+  assert.match(check().join('\n'), /301 net source lines/);
+  git('merge', '--abort');
+  git('merge', '--no-ff', '--no-commit', 'work');
+  assert.match(check().join('\n'), /350 net source lines/);
+});
+
 test('growth, new exceptions and removed limits need an explanation even when totals fall', () => {
   const limits = counts => ({ threeDomAllowlist: [], coreCycles: [], rows: { largeFiles: { kind: 'count', counts } } });
   const old = limits({ a: 8, b: 3 });
