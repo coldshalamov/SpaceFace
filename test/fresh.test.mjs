@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, globSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
-import { eventSurfaceInput, graphDocumentInput, products, shaderText } from '../scripts/fresh.mjs';
+import { checkGeneratedUpdate, eventSurfaceInput, graphDocumentInput, mergeGeneratedRows, products, shaderText } from '../scripts/fresh.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 
@@ -51,6 +51,58 @@ test('editing a declared source in a temp copy is reported stale and repairs wit
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test('a catalogue change and new load hints settle in one generation pass', () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'sf-fresh-waves-'));
+  const put = (file, text) => {
+    mkdirSync(dirname(join(tmp, file)), { recursive: true });
+    writeFileSync(join(tmp, file), text);
+  };
+  try {
+    put('scripts/fresh.mjs', readFileSync(join(ROOT, 'scripts/fresh.mjs')));
+    const ids = ['localization', 'event-surface', 'game-graph', 'modulepreload'];
+    const only = '--only=' + ids.join(',');
+    for (const row of products.filter(p => ids.includes(p.id))) {
+      for (const file of [...row.inputs, ...row.outputs]) {
+        if (!file.includes('*')) put(file, '');
+      }
+    }
+    // Use the real dependency hashes with tiny, deterministic generators.
+    const write = "import { writeFileSync as put } from 'node:fs';\n";
+    put('scripts/extract-localization.mjs', write +
+      "put('src/localization/catalogs/en-US.generated.json', '{}');put('src/localization/catalogs/readiness.generated.js', 'ready');");
+    put('scripts/lib/eventSurfaceCensus.mjs', "export function renderForwardSetModule() { return 'events'; }");
+    put('scripts/gen-game-graph-waves.mjs', write +
+      "put('src/ui/gameGraphWaves.js','// <generated:waves>new imports// </generated:waves>');put('src/ui/gameGraphModules.js','list');");
+    const page = text => '<title>Play</title><!-- modulepreload:registry:begin -->' + text + '<!-- modulepreload:registry:end -->';
+    put('index.html', page('before'));
+    put('scripts/sync-modulepreload.mjs', write + "put('index.html'," + JSON.stringify(page('after')) + ");");
+    const run = freshIn(tmp, '--write', only);
+    assert.equal(run.status, 0, run.stderr);
+    const clean = freshIn(tmp, '--check', only);
+    assert.equal(clean.status, 0, clean.stderr);
+    put('index.html', page('after').replace('Play', 'Resume'));
+    assert.equal(freshIn(tmp, '--check', '--only=localization').status, 1, 'authored copy still invalidates');
+    put('src/localization/catalogs/readiness.generated.js', 'edited');
+    assert.equal(freshIn(tmp, '--check', '--only=event-surface').status, 1, 'generated source still invalidates downstream');
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('a committed export preserves a different concurrent file or manifest record', () => {
+  const old = { inputs: 'a', outputs: '1' }, next = { inputs: 'b', outputs: '2' };
+  checkGeneratedUpdate('catalog', old, { ...old }, next);
+  checkGeneratedUpdate('catalog', old, { ...next }, next);
+  assert.throws(() => checkGeneratedUpdate('catalog', old, { ...old, inputs: 'c' }, next), /catalog/);
+  assert.throws(() => checkGeneratedUpdate('index.html', 'old', 'edited', 'built'), /index.html/);
+  assert.throws(() => checkGeneratedUpdate('new.js', null, 'created', 'built'), /new.js/);
+  assert.throws(() => checkGeneratedUpdate('deleted.js', 'old', null, 'built'), /deleted.js/);
+  const base = { catalog: old, graph: old };
+  const late = { inputs: 'c', outputs: '3' };
+  assert.deepEqual(mergeGeneratedRows(base, { ...base, graph: late }, { catalog: next }), { graph: late, catalog: next });
+  assert.throws(() => mergeGeneratedRows(base, { ...base, catalog: late }, { catalog: next }), /catalog/);
 });
 
 test('every declared output exists', () => {

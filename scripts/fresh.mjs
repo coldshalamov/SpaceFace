@@ -23,6 +23,7 @@ import {
 } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const MANIFEST = 'scripts/fresh-manifest.json';
@@ -146,8 +147,17 @@ export const products = [
       writeArgs: writeFlag, after: ['save-schema'], seconds: 60,
       inputs: ['scripts/make-landing-profile.mjs', 'src/data/saveVersion.js', 'src/save/store/sfsCodec.js'],
     }),
+  // The boot graph weighs the generated catalogues. Finish them before
+  // event discovery and the import waves, or a write invalidates itself.
+  product('localization', ['src/localization/catalogs/en-US.generated.json', 'src/localization/catalogs/readiness.generated.js'],
+    'scripts/extract-localization.mjs', {
+      after: ['system-bindings', 'archetypes', 'encounters', 'flavor', 'economy'], writeArgs: writeFlag, seconds: 11,
+      inputs: ['scripts/extract-localization.mjs', 'scripts/lib/localizationInventory.mjs',
+        'scripts/localization-surfaces.json', 'scripts/localization-exemptions.json', 'index.html',
+        'src/localization/pipeline.js', 'src/**'],
+    }),
   product('event-surface', ['src/core/mainToSimEventSurface.js'], 'scripts/lib/eventSurfaceCensus.mjs', {
-    after: ['system-bindings', 'encounters', 'flavor', 'economy', 'asset-index'], seconds: 92,
+    after: ['localization', 'asset-index'], seconds: 92,
     writeArgs: ['--forward-set'],
     inputs: ['scripts/lib/eventSurfaceCensus.mjs', 'scripts/lib/eventSurfaceScan.mjs', 'scripts/lib/eventSurfaceSubscriptions.mjs', 'src/**'],
     render: async ([path]) => new Map([[path, (await import('./lib/eventSurfaceCensus.mjs?forward')).renderForwardSetModule()]]),
@@ -162,15 +172,8 @@ export const products = [
     inputs: ['scripts/sync-modulepreload.mjs', 'scripts/gen-game-graph-waves.mjs',
       'index.html', 'src/**'],
   }),
-  product('localization', ['src/localization/catalogs/en-US.generated.json', 'src/localization/catalogs/readiness.generated.js'],
-    'scripts/extract-localization.mjs', {
-      after: ['modulepreload', 'encounters', 'flavor', 'economy'], writeArgs: writeFlag, seconds: 11,
-      inputs: ['scripts/extract-localization.mjs', 'scripts/lib/localizationInventory.mjs',
-        'scripts/localization-surfaces.json', 'scripts/localization-exemptions.json', 'index.html',
-        'src/localization/pipeline.js', 'src/**'],
-    }),
   product('module-map', ['docs/MODULE_MAP.md'], 'scripts/build-module-map.mjs', {
-    after: ['localization'], seconds: 2,
+    after: ['modulepreload'], seconds: 2,
     inputs: ['scripts/build-module-map.mjs', 'src/**'],
   }),
   product('code-index', ['docs/EVENT_ROUTING.md', 'docs/SYSTEM_REGISTRY.md'], 'scripts/build-code-index.mjs', {
@@ -369,12 +372,16 @@ export function eventSurfaceInput(js) {
 }
 function digestPaths(paths, source, productId) {
   const hash = createHash('sha256');
+  const skipImports = productId === 'event-surface' || productId === 'localization';
   for (const path of paths) {
-    if (productId === 'event-surface' && path === 'src/ui/gameGraphModules.js') continue;
+    // Generated import lists and hints contain no player copy. Hash their
+    // surrounding authored text, and still verify every generated output.
+    if (skipImports && path === 'src/ui/gameGraphModules.js') continue;
+    if (productId === 'localization' && path === 'src/core/mainToSimEventSurface.js') continue;
     let digest;
-    if (productId === 'event-surface' && path === 'src/ui/gameGraphWaves.js') {
+    if (skipImports && path === 'src/ui/gameGraphWaves.js') {
       digest = sha256(eventSurfaceInput(source.readText(path)));
-    } else if (productId === 'game-graph' && path === 'index.html') {
+    } else if ((productId === 'game-graph' || productId === 'localization') && path === 'index.html') {
       digest = sha256(graphDocumentInput(source.readText(path)));
     } else digest = source.digestOf(path);
     hash.update(path + '\0' + (digest ?? 'missing') + '\n');
@@ -608,33 +615,57 @@ async function writeHead(ref, { only, cheap, also }) {
     if (res.status !== 0) throw new Error('rebuild in committed export failed (exit ' + res.status + ')');
     const head = new HeadSource(ref);
     const source = new WorkTreeSource(cleanRoot);
-    let copied = 0;
+    const copies = [];
     const original = head.manifest();
     const built = loadManifestRows(cleanRoot);
-    const local = loadManifestRows(ROOT);
-    let updated = false;
+    const checkout = new WorkTreeSource(ROOT);
+    const updates = {};
     for (const row of rows) {
       const id = row.id;
-      // An untouched row in the export has no say over a neighbour's pending work.
-      if (built[id]?.inputs === original[id]?.inputs && built[id]?.outputs === original[id]?.outputs) continue;
-      local[id] = built[id];
-      updated = true;
+      if (!built[id]) continue;
+      // A damaged file may rebuild to its original digest without a manifest edit.
+      if (!isDeepStrictEqual(built[id], original[id])) updates[id] = built[id];
       const paths = expandPatterns(row.outputs, source);
       head.prefetch(paths);
       for (const path of paths) {
-        if (source.digestOf(path) !== head.digestOf(path)) {
-          mkdirSync(dirname(join(ROOT, path)), { recursive: true });
-          copyFileSync(join(cleanRoot, path), join(ROOT, path));
-          copied++;
-        }
+        const before = head.digestOf(path), next = source.digestOf(path);
+        if (before === next) continue;
+        const current = checkout.digestOf(path);
+        checkGeneratedUpdate(path, before, current, next);
+        if (current !== next) copies.push({ path, before, next });
       }
     }
-    if (updated) { saveManifestRows(ROOT, local); copied++; }
-    console.log('[fresh] copied ' + copied + ' rebuilt file(s) from committed export');
+    // Check the entire batch, then re-read each destination at publication.
+    // In particular, never write back unrelated rows from an earlier read.
+    const updated = Object.keys(updates).length > 0;
+    const latest = () => mergeGeneratedRows(original, loadManifestRows(ROOT), updates);
+    if (updated) latest();
+    const live = new WorkTreeSource(ROOT);
+    for (const { path, before, next } of copies) {
+      checkGeneratedUpdate(path, before, live.digestOf(path), next);
+      mkdirSync(dirname(join(ROOT, path)), { recursive: true });
+      copyFileSync(join(cleanRoot, path), join(ROOT, path));
+    }
+    if (updated) saveManifestRows(ROOT, latest());
+    console.log('[fresh] copied ' + (copies.length + Number(updated)) + ' rebuilt file(s) from committed export');
     return 0;
   } finally {
     try { rmSync(base, { recursive: true, force: true }); }
     catch { console.error('[fresh] warning: could not remove export ' + base); }
+  }
+}
+
+export function mergeGeneratedRows(original, current, updates) {
+  for (const [id, next] of Object.entries(updates)) {
+    checkGeneratedUpdate(id, original[id], current[id], next);
+  }
+  return { ...current, ...updates };
+}
+
+// A different result since the export began belongs to a concurrent writer.
+export function checkGeneratedUpdate(name, before, current, next) {
+  if (!isDeepStrictEqual(current, before) && !isDeepStrictEqual(current, next)) {
+    throw new Error('Preserving a concurrent change to ' + name + '. Rebuild from the updated sources.');
   }
 }
 
