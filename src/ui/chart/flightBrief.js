@@ -118,7 +118,7 @@ export function flightBrief(state, target) {
   const inside = site.flank ? 'Dive on blue · +' + split(state, site, 'dive') : 'Only the blue beams have room below.';
   return `<div class="gm-flight-preview">
     <div class="gm-ins-target-name">${esc(site.name)}</div>
-    ${remote ? `<div class="gm-fb-lead"><b>${esc(target.destinationName)}</b> · Plot Course, then Engage Route. On arrival, select this site again to fly to its entrance.</div>` : ''}
+    ${remote ? `<div class="gm-fb-lead"><b>${esc(target.destinationName)}</b> · Plot Course, then Engage Route to fly all the way to the white entrance lights.</div>` : ''}
     <div class="gm-fb-lead">${esc(site.reason)}</div>
     ${job ? `<div class="gm-fb-job"><b>${esc(job.name)}</b> · ${pulse} at the entrance to ${esc(job.prompt)}.</div>` : ''}
     <div class="gm-fb-plan">

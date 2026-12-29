@@ -315,6 +315,29 @@ export function isFlightZone(id) {
   return FLIGHT_ZONE_IDS.has(id);
 }
 
+// The same local fix used by the Freight Spine can follow the last jump.
+// Look up the entrance here so a remote plot cannot inject a flight vector.
+// A local leg costs no jump, toll or fuel and survives normal route saves.
+export function withFlightApproach(route, zoneId) {
+  if (!route || !isFlightZone(zoneId)) return route;
+  const last = route.legs?.at(-1);
+  if (!last || last.from === last.to) return route;
+  const zone = FLIGHT_ZONES[last.to]?.find(z => z.id === zoneId);
+  if (!zone) return route;
+  const target = sectorLocalToGlobalForSector(zone.center, last.to);
+  const approach = { from:last.to, to:last.to, target, label:zone.name, arrivalRadius:56,
+    fuel:0, charge:0, interdict:0 };
+  return { ...route, legs:[...route.legs, approach] };
+}
+
+export function flightRouteZone(leg) {
+  if (!leg?.target || leg.from !== leg.to) return null;
+  const zone = FLIGHT_ZONES[leg.to]?.find(z => z.name === leg.label);
+  if (!zone) return null;
+  const fix = sectorLocalToGlobalForSector(zone.center, leg.to);
+  return fix.x === leg.target.x && fix.z === leg.target.z ? zone : null;
+}
+
 // ─────────────────────────────── user content (PQ-172.00) ───────────────────────────────
 // User-dropped JSON place records are ordinary authored zones in the ordinary zone schema — the
 // same seam authoredPlaces.js documents, sourced from the mounted user content directory. A place

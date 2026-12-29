@@ -41,7 +41,7 @@ import { BODY_SPECIALIZATION_BY_ID } from '../../data/claimableBodies.js';
 import {
   globalToSectorLocalForSector, sectorLocalToGlobalForSector, sectorGlobalOrigin, sectorMembershipAtGlobal, SECTOR_ORIGIN_LATTICE_WU,
 } from '../../data/sectorCoordinates.js';
-import { zonesForSector, zoneTypeMeta, zoneThreat, zoneAt, chartZonesForSector, chartZoneAt } from '../../data/sectorZones.js';
+import { zonesForSector, zoneTypeMeta, zoneThreat, zoneAt, chartZonesForSector, chartZoneAt, flightRouteZone } from '../../data/sectorZones.js';
 import { isRacingCorridorSession } from '../../world/racingCorridor.js';
 import { PLANET_SITE, anvilOrchardFramePosition } from '../../data/planets.js';
 import { auditEdgeKey, gateAuditCatalogEntry, gateTransitClosed, tideBand } from '../../data/worldPressure.js';
@@ -2703,7 +2703,8 @@ export function commitCoursePayload(state, target) {
   const destination = courseTarget?.sectorId || courseTarget?.targetSectorId;
   if (payload?.pos && destination && destination !== currentSectorId(state)
       && courseTarget.kind !== 'gate' && courseTarget.kind !== 'sector') {
-    return { type: 'sector', sectorId: destination, path: null, label: payload.label };
+    return { type: 'sector', sectorId: destination, path: null, label: payload.label,
+      ...(courseTarget.kind === 'zone' && flightSite(courseTarget) ? { flightZoneId:courseTarget.id } : {}) };
   }
   if (payload && target && target.stable) {
     const liveId = resolveCourseEntityId(state, target);
@@ -2963,7 +2964,7 @@ export function resolveGalaxyMapPlotAction(state, target) {
     // ALWAYS the sector payload, never the positional one. `world._onSetCourse` NULLS `nav.route`
     // when it is handed a `pos` (it treats that as a local autopilot fix), so plotting through a
     // positional payload would wipe the very route it just planned.
-    coursePayload: { type: 'sector', sectorId, path: null, label: target.name || sectorId },
+    coursePayload: primary?.coursePayload?.flightZoneId ? primary.coursePayload : { type: 'sector', sectorId, path: null, label: target.name || sectorId },
     // True when the primary action ALREADY is this exact plot, so a secondary control can hide
     // instead of rendering a second button that does the same thing.
     redundant: !!(primary && primary.kind === 'route' && primary.targetSectorId === sectorId),
@@ -3123,7 +3124,7 @@ export function emitGalaxyMapPrimaryAction(bus, action) {
   }
   if (action.kind === 'berth') { bus.emit('nav:flyToBerth', { stationId: action.stationId }); return true; }
   if (!action.coursePayload) return false;
-  if (action.coursePayload.type === 'sector' && action.coursePayload.sectorId) {
+  if (action.coursePayload.type === 'sector' && action.coursePayload.sectorId && !action.coursePayload.flightZoneId) {
     bus.emit('world:requestRoute', { targetSectorId: action.coursePayload.sectorId, mode: 'fuel' });
   }
   bus.emit('ui:setCourse', action.coursePayload);
@@ -3224,12 +3225,12 @@ export function resolveRouteEngageAction(state, selection = null) {
   }
   const fuelBlock = driveFuelBlock(state, nav.route.legs?.[0]);
   if (fuelBlock) return { ...hidden, visible: true, reason: fuelBlock };
-  const legs = routeLegCount(nav.route);
+  const legs = routeLegCount(nav.route), entrance = flightRouteZone(nav.route.legs?.at(-1));
   return {
     visible: true,
     enabled: true,
     label: mapControlLabel('engage'),
-    reason: legs ? `${counted(legs, 'leg', 'legs')} plotted — ready to fly` : 'Route plotted — ready to fly',
+    reason: entrance ? `${counted(legs, 'leg', 'legs')} to ${entrance.name} entrance` : legs ? `${counted(legs, 'leg', 'legs')} plotted — ready to fly` : 'Route plotted — ready to fly',
     event: 'nav:engageRoute',
   };
 }
@@ -5023,11 +5024,10 @@ export const chartScreen = {
         const alt = closest('[data-rail-alt]');
         if (alt && state && chartScreen._ctx.bus) {
           const route = state.nav && state.nav.route;
-          const dest = route && Array.isArray(route.legs) && route.legs.length
-            ? route.legs[route.legs.length - 1].to : null;
-          // Re-plot only. Engaging stays a separate, explicit act (ADR D6) — selecting a cheaper
-          // path must never silently start flying it.
-          if (dest) chartScreen._ctx.bus.emit('world:requestRoute', { targetSectorId: dest, mode: alt.getAttribute('data-rail-alt') });
+          const last = route?.legs?.at(-1), entrance = flightRouteZone(last);
+          // Re-plot only. A different lane still leads to the selected entrance.
+          if (last?.to) chartScreen._ctx.bus.emit('world:requestRoute', { targetSectorId:last.to,
+            mode:alt.getAttribute('data-rail-alt'), ...(entrance && { flightZoneId:entrance.id }) });
           chartScreen._updateRailSections(state);
         }
       });
@@ -7851,7 +7851,7 @@ _stepAnimation(now, dtSec = 0) {
     }
     const dest = target.dest;
     const route = state.nav && state.nav.route;
-    const plottedLegs = route && Array.isArray(route.legs) ? route.legs : null;
+    const plottedLegs = flightRouteZone(route?.legs?.at(-1)) ? route.legs.slice(0, -1) : route?.legs;
     const world = this._ctx && this._ctx.registry && typeof this._ctx.registry.get === 'function'
       ? this._ctx.registry.get('world') : null;
     if (!world || typeof world.computeRoute !== 'function') {

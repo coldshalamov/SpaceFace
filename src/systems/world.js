@@ -119,7 +119,7 @@ import { makeEnemySpawnSpec } from './combat.js';
 import {
   findClearSpawnPoint, markFieldRockAtRest, resolveClearSpawnPos, spawnPointIsClear,
 } from './spawnClearance.js';
-import { planZoneSpawns, chartZoneAt, zoneThreat, zonesForSector, throughlineAmbushSeat, oppositeZoneFlank } from '../data/sectorZones.js';
+import { planZoneSpawns, chartZoneAt, zoneThreat, zonesForSector, throughlineAmbushSeat, oppositeZoneFlank, withFlightApproach } from '../data/sectorZones.js';
 import { NINER_BASTION } from '../data/sectorVisualProfiles.js'; // the finite bastion owns its patrol role in its sector
 import {
   CERES_ACTIVITY_POCKETS,
@@ -7644,8 +7644,8 @@ export const world = {
   },
 
   // route planning (Dijkstra) — handles world:requestRoute / ui:setCourse
-  _onRequestRoute({ targetSectorId, mode }) {
-    const route = this.computeRoute(targetSectorId, mode || 'fuel');
+  _onRequestRoute({ targetSectorId, mode, flightZoneId }) {
+    const route = withFlightApproach(this.computeRoute(targetSectorId, mode || 'fuel'), flightZoneId);
     this.state.nav.route = route;
     this.state.nav.autoTravel = !!route;
     this.bus?.emit('nav:routeChanged', { targetSectorId, legs: route?.legs?.length || 0 });
@@ -7809,7 +7809,7 @@ export const world = {
         return this.state.nav.route || null;
       }
     }
-    const route = this.computeRoute(sectorId, 'fuel');
+    const route = withFlightApproach(this.computeRoute(sectorId, 'fuel'), payload.missionId == null ? payload.flightZoneId : null);
     if (route && payload.missionId != null) route.missionId = payload.missionId;
     this.state.nav.route = route;
     this.state.nav.autoTravel = true;

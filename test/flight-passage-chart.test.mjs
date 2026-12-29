@@ -8,7 +8,7 @@ import { physics } from '../src/core/physics.js';
 import { FLIGHT_PASSAGES, PASSAGE_BY_SECTOR } from '../src/data/flightPassages.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
-import { chartZoneAt, chartZonesForSector, isFlightZone, zoneAt, zonesForSector } from '../src/data/sectorZones.js';
+import { chartZoneAt, chartZonesForSector, flightRouteZone, isFlightZone, withFlightApproach, zoneAt, zonesForSector } from '../src/data/sectorZones.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { WRECK_VAULTS } from '../src/data/wreckVaults.js';
 import { actions } from '../src/systems/actions.js';
@@ -19,6 +19,8 @@ import { scanner } from '../src/systems/scanner.js';
 import { fittingsFromDefaultModules, makeShipEntitySpec } from '../src/systems/ships.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { world } from '../src/systems/world.js';
+import { routeFollower } from '../src/systems/routeFollower.js';
+import { save } from '../src/save/saveSystem.js';
 import { installDom, dispatch } from './helpers/mini-dom.mjs';
 import { rankPlaces } from '../src/ui/chart/chartPlaces.js';
 import { flightBrief } from '../src/ui/chart/flightBrief.js';
@@ -30,7 +32,8 @@ import { configureRacingCorridorSession } from '../src/world/racingCorridor.js';
 // The chart reads DOM availability once when its module is evaluated.
 const dom = installDom();
 const { buildSystemModel, chartScreen, getSearchTargets, mapSearchMatches, mapSearchTargetPriority,
-  resolveGalaxyMapPrimaryAction, systemZoneTarget } = await import('../src/ui/chart/chartScreen.js');
+  emitGalaxyMapPrimaryAction, resolveGalaxyMapPlotAction, resolveGalaxyMapPrimaryAction,
+  resolveRouteEngageAction, systemZoneTarget } = await import('../src/ui/chart/chartScreen.js');
 dom.restore();
 
 const sectors = Object.fromEntries(SECTORS.map(s => [s.id, s]));
@@ -103,7 +106,7 @@ test('local passages and vaults can be found by name or activity with overlays o
   }
 });
 
-test('from Helios, known flight sites plot a sector only, then offer their real entrance on arrival', () => {
+test('from Helios, each known flight site adds its local entrance to the plotted jumps without steering', () => {
   const state = createGameState(49);
   const home = PASSAGE_BY_SECTOR.sector_helios_prime;
   flight(state, home);
@@ -126,16 +129,90 @@ test('from Helios, known flight sites plot a sector only, then offer their real 
     if (site.id === 'passage_phoebe_echo') assert.ok(mapSearchMatches(remote, 'Sound Check'));
     const action = resolveGalaxyMapPrimaryAction(state, remote);
     assert.equal(action.kind, 'route');
-    assert.deepEqual(action.coursePayload, { type:'sector', sectorId:site.sectorId, path:null, label:site.name });
+    assert.deepEqual(action.coursePayload, { type:'sector', sectorId:site.sectorId, path:null,
+      label:site.name, flightZoneId:zoneId(site) });
+    assert.deepEqual(resolveGalaxyMapPlotAction(state, remote).coursePayload, action.coursePayload);
+    const jump = { from:home.sectorId, to:site.sectorId, fuel:17 };
+    const route = { legs:[jump], totalHops:1, totalFuel:17 };
+    const trip = withFlightApproach(route, zoneId(site));
+    assert.equal(trip.totalHops, 1);
+    assert.equal(trip.totalFuel, 17);
+    assert.equal(trip.legs.length, 2);
+    assert.equal(route.legs.length, 1);
+    assert.equal(flightRouteZone(trip.legs[1])?.id, zoneId(site));
+    assert.equal(withFlightApproach(route, zoneId(home)), route);
+    assert.equal(withFlightApproach(route, 'zone_vault_unknown'), route);
     const arrived = createGameState(49);
     flight(arrived, site);
     assert.doesNotMatch(flightBrief(arrived, remote), /Engage Route/);
     const local = resolveGalaxyMapPrimaryAction(arrived, remote);
     assert.equal(local.label, 'Fly to entrance');
     assert.deepEqual(local.coursePayload.pos, toGlobal(site, site.entry));
+    assert.deepEqual(trip.legs[1].target, local.coursePayload.pos);
+    assert.equal(trip.legs[1].arrivalRadius, local.coursePayload.arrivalRadius);
   }
   state.run = { kind:'survival', phase:'active' };
   assert.deepEqual(matches('Lockjaw Quarry'), []);
+});
+
+test('Engage, manual interruption and Continue keep the selected quarry distinct from the ring in Pallas', () => {
+  const state = createGameState(49), bus = createBus();
+  const home = PASSAGE_BY_SECTOR.sector_helios_prime, site = WRECK_VAULTS[0];
+  flight(state, home);
+  state.world.discovery.sector_ceres_belt = {discovered:true};
+  state.playerId = 1;
+  state.entities.set(1, {id:1, alive:true, pos:{x:200,z:0}, vel:{x:0,z:0}, rot:0, radius:7});
+  const follower = Object.create(routeFollower);
+  follower.init({state, bus});
+  const step = () => { bus.flush(); follower.update(SIM_DT, state); bus.flush(); };
+  const owner = Object.assign(Object.create(world), {state,bus});
+  bus.on('ui:setCourse', p => owner._onSetCourse(p));
+  const pick = zone => getSearchTargets(state, 'system', home.sectorId).find(row => row.id === zoneId(zone));
+  const remote = pick(site);
+  const plot = target => { emitGalaxyMapPrimaryAction(bus, resolveGalaxyMapPrimaryAction(state, target)); step(); };
+  plot(remote);
+  const nav = () => state.nav;
+  assert.equal(nav().autopilot.active, false);
+  assert.equal(nav().route.totalHops, 2);
+  assert.equal(nav().route.legs.length, 3);
+  assert.match(resolveRouteEngageAction(state, remote).reason, /Lockjaw Quarry entrance/);
+  follower.engage();
+  step();
+  plot(pick(PASSAGE_BY_SECTOR[site.sectorId]));
+  assert.equal(nav().executor.engaged, false);
+  assert.equal(resolveRouteEngageAction(state).label, 'Engage Route');
+  follower.engage();
+  assert.equal(nav().executor.legs.at(-1).label, 'Broken Stone Ring');
+  plot(remote);
+  follower.engage();
+  step();
+  for (const sectorId of ['sector_ceres_belt',site.sectorId]) {
+    state.world.currentSectorId = sectorId;
+    bus.emit('sector:enter', {sectorId});
+    step();
+  }
+  assert.equal(nav().executor.legIndex, 2);
+  assert.equal(nav().autopilot.label, site.name);
+  nav().autopilot.active = false;
+  bus.emit('nav:autopilot', {status:'manual'});
+  step();
+  const file = Object.assign(Object.create(save), {state,bus});
+  const saved = file._serializeNav();
+  state.nav = {};
+  file._restoreNav(saved);
+  bus.emit('save:loaded', {});
+  step();
+  assert.equal(nav().executor.engaged, false);
+  assert.equal(nav().autopilot.active, false);
+  follower.engage();
+  step();
+  assert.deepEqual(nav().autopilot.target, toGlobal(site, site.entry));
+  assert.equal(nav().autopilot.arrivalRadius, 56);
+  bus.emit('nav:autopilot', {status:'arrived'});
+  step();
+  assert.equal(nav().executor.status, 'arrived');
+  assert.equal(nav().route, null);
+  assert.equal(nav().autopilot.active, false);
 });
 
 test('temporary circuit sessions never advertise absent passages or vaults', t => {

@@ -276,6 +276,7 @@ function executorLegsMatchRoute(executor, plottedLegs) {
     const plan = plottedLegs[i], leg = stored[i];
     if (!plan || !leg) return false;
     if (plan.from !== leg.fromSectorId || plan.to !== leg.toSectorId) return false;
+    if (plan.target && (plan.target.x !== leg.target?.x || plan.target.z !== leg.target?.z)) return false;
   }
   return true;
 }
