@@ -5,7 +5,17 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { catalogueCommitLimitMiB, isHeadlessCommand, takeHeadlessSlot } from '../scripts/lib/headlessSlots.mjs';
+import { catalogueCommitLimitMiB, isHeadlessCommand, sourceProbeLimitMiB, takeHeadlessSlot } from '../scripts/lib/headlessSlots.mjs';
+
+test('a source probe stays exclusive without reserving a battle', () => {
+  const probe = [process.execPath, '--input-type=module', '-e', 'const m=await import("./src/save/saveSystem.js"); console.log(Object.keys(m))'];
+  assert.equal(sourceProbeLimitMiB(probe), 2048);
+  assert.equal(isHeadlessCommand(probe), false);
+  for (const source of ['await import("playwright")', 'await import("./src/ui/browser.js")',
+    probe[3] + '; await import("node:child_process")']) {
+    assert.equal(sourceProbeLimitMiB(probe.with(3, source)), 0);
+  }
+});
 
 test('a localization write keeps the exclusive lock without waiting for battle memory', () => {
   for (const cmd of [

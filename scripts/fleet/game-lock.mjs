@@ -23,7 +23,9 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { GAME_LOCK_DIR as DIR, GAME_LOCK_PATH as LOCK, GAME_LOCK_OWNER_ENV as OWNER_ENV,
   inheritedOwnerHoldsLock, readClaim, readLock, samePath, stale } from '../lib/gameLockOwnership.mjs';
-import { catalogueCommitLimitMiB, isHeadlessCommand, isSimulationCommand, takeHeadlessSlot } from '../lib/headlessSlots.mjs';
+import {
+  catalogueCommitLimitMiB, isHeadlessCommand, isPlainNodeSource, isSimulationCommand, sourceProbeLimitMiB, takeHeadlessSlot,
+} from '../lib/headlessSlots.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const QUEUE = join(DIR, 'game-queue');
@@ -302,7 +304,7 @@ function plainScript() {
   if (!overlay || !/^(?:.*[\\/])?node(?:\.exe)?$/i.test(inner[0])) return false;
   const file = inner.slice(1).find((a) => !a.startsWith('-'));
   if (!file || !/\.[cm]?js$/.test(file)) return false;
-  try { return !/playwright|puppeteer|chromium|electron|blender|child_process|browser|headless/i.test(readFileSync(file, 'utf8')); } catch { return false; }
+  try { return isPlainNodeSource(readFileSync(file, 'utf8')); } catch { return false; }
 }
 const pureSim = plainScript() || isSimulationCommand(inner);
 // One replay at a time peaks under 1 GB (27 recorded 23 Dec, 580 to 927 MiB); it need not hold three.
@@ -427,7 +429,7 @@ if (windows && held) {
     : [executable, ...executionCmd.slice(1)].map(quoteWindowsArg).join(' ');
   childEnv[WINDOWS_ENV] = JSON.stringify({ path: focused ? null : LOCK, owner: held, stopPath, jobPath, commandLine,
     commitLimitMiB: focused ? Math.min(4096, commitLimitMiB || (oneReplay ? 1536 : pureSim ? 3072 : 2048))
-      : commitLimitMiB || catalogueCommitLimitMiB(inner),
+      : commitLimitMiB || catalogueCommitLimitMiB(inner) || (overlay ? sourceProbeLimitMiB(inner) : 0),
     // Wait for the minimum working set or decline the launch.
     roomWaitMs: Math.max(0, Number(process.env.SF_LOCK_ROOM_WAIT_S ?? 600) || 0) * 1000 });
   child = spawn(WINDOWS_HOST, WINDOWS_ARGS, childOptions);

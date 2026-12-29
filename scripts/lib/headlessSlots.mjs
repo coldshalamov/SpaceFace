@@ -38,6 +38,19 @@ export function catalogueCommitLimitMiB(cmd) {
   return (node || npm) && cmd.at(-1) === '--only=localization' ? 3072 : 0;
 }
 
+export function isPlainNodeSource(source) {
+  return !/playwright|puppeteer|chromium|electron|blender|child_process|browser|headless/i.test(source);
+}
+
+// Keep eval under the exclusive lock. A source inspection through own-tree
+// should not reserve the working set of a rendered battle for ten minutes.
+export function sourceProbeLimitMiB(cmd) {
+  if (!isNode(cmd[0]) || cmd.length !== 4 || cmd[1] !== '--input-type=module'
+    || !['-e', '--eval'].includes(cmd[2])) return 0;
+  const source = cmd[3];
+  return /\bimport\(\s*['"]\.\/src\//.test(source) && isPlainNodeSource(source) ? 2048 : 0;
+}
+
 export function isHeadlessCommand(cmd) {
   const a = Array.isArray(cmd) ? cmd.map(String) : [];
   if (!a.length) return false;
