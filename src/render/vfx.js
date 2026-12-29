@@ -1,3 +1,7 @@
+import { PLAYER_FACING_CONTACT_PRIORITY_FLOOR, SPR_COMBUSTION, SPR_FLASH, SPR_PUFF, _arcadeStructuralBurstReq, _impactOpts, _tableLookAtScratch, collisionVisualEntity, hashVfxId, resolveMasslineAccessibilityPolicy } from './vfx/handlers/shared.js';
+import { onDamage, onFloorLanding, onPhysicsImpact, onCollision, onArcadeBankShot, onLawHeatChanged, onBombDetonated, onShockwavePass, onBombFieldEnded, onBombDestroyed, onCollisionConsequence, onCollisionDebris, onCollisionTearOff, onMineStruck, onMineTurned, onCrushed, onWeaponVent, onCombatTumbled } from './vfx/handlers/weaponHandlers.js';
+import { onLawHeatScan, onPickup } from './vfx/handlers/powerHandlers.js';
+import { onRopeCatch, onRopeLaunch, onChainContactPayload, onTumbleRecovering, onTumbleRecovered } from './vfx/handlers/ropeHandlers.js';
 import { npcPropulsionVisible } from './npcPropulsionOwnership.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';
 import { getLoadSession } from '../core/loadSession.js';
@@ -102,9 +106,6 @@ import {
 import { presentedAlpha, readPresentedLinePose, readPresentedPose } from './presentedFrameRecord.js';
 import { structuralActorIsSuperseded, representativeActorForId } from './representativeCombatActors.js';
 import { drawnBody } from './frameView.js';
-const _hitDrawnBody = { pos: { x: 0, y: 0, z: 0 } };
-const _tumbleVent = { x: 0, y: 0, z: 0, ax: 0, ay: 0, az: 0 };
-const _settleDrawnBody = { pos: { x: 0, z: 0 } };
 const _trailDrawnBody = { pos: { x: 0, z: 0 } };
 import { tetherVisualRadius, visualLineMount } from '../runtime/combatLineFrames.js';
 import { discEmitter, SAUCER_ID, SAUCER_WEAPON_SLOTS } from '../data/saucer.js';
@@ -156,7 +157,6 @@ import {
   MINE_STRIKE_PRIORITY,
 } from './vfx/mineStrikeRead.js';
 // The strike scrape's fixed scatter fan (radians off the contact bearing).
-const MINE_STRIKE_SCATTER_FAN = Object.freeze([-0.45, 0.1, 0.6]);
 import {
   isWreckResolveMoment,
   wreckResolvePlan,
@@ -184,7 +184,6 @@ import {
   GHOST_RESOLVE_PRIORITY,
 } from './vfx/ghostResolveRead.js';
 // The crush spark fan (radians off the closing bearing) — fixed, no per-event randomness.
-const CRUSH_SPARK_FAN = Object.freeze([-0.7, -0.25, 0.2, 0.65]);
 // The ghost melt's fixed dissolve drift directions (radians) — no per-event randomness.
 const GHOST_MELT_FAN = Object.freeze([0.4, 1.9, 3.4, 4.9]);
 import { damageLayer, KILL_HOLD_S, strikeAxes } from './feel.js';
@@ -497,9 +496,6 @@ import { BreakawayHardware, breaksFitting } from './vfx/breakawayHardware.js';
 import { DAMAGE_EMIT_CAP, bodyDamageTier, hitFlashLevel, tierEmitRates, seed01, seedSigned, reflectAxis, BODY_TIER_SPARKS, BODY_TIER_FIRE,
   HIT_TONE_ARMOR, HIT_TONE_HULL, HIT_TONE_PLAYER } from './vfx/bodyHitRead.js';
 import { bindHullRupture, hullHitFlashBook, HULL_COOLING_S, noteRankUpFlash } from './hullHitFlash.js';
-const _bodyReflectOut = { x: 0, z: 0 };
-const _strike = {};
-const _struckSpot = { x: 0, z: 0, r: 0, tone: 0 };
 import { resolveLineShieldSustain, resolveLatchShieldBite } from './vfx/lineShieldBite.js';
 import { BeaconLampLayer } from './beaconLampLife.js';
 import {
@@ -632,7 +628,6 @@ let effectGeneration = 0;
 // derived band must clear the authored impact/collision preset rows (0.6/0.75) or a busy NPC fight
 // can out-prioritize the hit that is landing on the player. Explosions and shield breaks (0.9+)
 // still outrank it, so the event hierarchy stays honest.
-export const PLAYER_FACING_CONTACT_PRIORITY_FLOOR = 0.78;
 
 /**
  * The WANTED search boundary is a painted line on the flight plane, not a wall:
@@ -754,39 +749,13 @@ const CONTACT_SPARK_COOLDOWN_TICKS = 6;
 const COLLISION_PRESENTATION_CACHE_CAP = 128;
 
 
-function isCollisionEntityId(value) {
-  return (typeof value === 'number' && Number.isFinite(value))
-    || (typeof value === 'string' && value.length > 0);
-}
 
-function isProductionPhysicsImpactReceipt(payload) {
-  if (!payload || (payload.backend !== 'rapier-dynamic' && payload.backend !== 'custom')) return false;
-  if (payload.consequenceKernelVersion !== 1
-    || !Number.isFinite(payload.tick) || payload.tick < 0
-    || !isCollisionEntityId(payload.aId) || !isCollisionEntityId(payload.bId)
-    || String(payload.aId) === String(payload.bId)
-    || !payload.pos || !Number.isFinite(payload.pos.x) || !Number.isFinite(payload.pos.z)
-    || !Number.isFinite(payload.impulse) || !(payload.impulse > 0)) return false;
-  return true;
-}
 
-function isLegacyCollisionReceipt(payload) {
-  if (!payload
-    || !isCollisionEntityId(payload.aId) || !isCollisionEntityId(payload.bId)
-    || String(payload.aId) === String(payload.bId)
-    || !payload.pos || !Number.isFinite(payload.pos.x) || !Number.isFinite(payload.pos.z)) return false;
-  const hasImpulse = Number.isFinite(payload.impulse) && payload.impulse > 0;
-  const hasDeltaMomentum = Number.isFinite(payload.dp) && payload.dp > 0;
-  return hasImpulse || hasDeltaMomentum;
-}
 
 // Sprite "kinds" — drive how a pooled sprite ages (scale/opacity curve).
-const SPR_FLASH = 0;   // punch-out flash (muzzle, impact, explosion core): scale grows, opacity fades
 const SPR_RING = 1;    // expanding shockwave / shield ripple ring: radius eases out, opacity fades
-const SPR_PUFF = 2;    // soft drifting puff (dust, smoke): gentle grow + drift, opacity fades
 const SPR_FRESNEL = 3; // shield-hit fresnel ripple: bright rim ring that snaps to size then fades
 const _bankAway = { x: 0, z: 0 };
-const SPR_COMBUSTION = 4; // asymmetric flame body: irregular edge, directional aspect, fast core-to-sheath fade
 const SPR_PRESSURE = 5; // a wave on the flight plane, sized by its travelling diameter
 const IMPULSE_SHOVE_RENDER_CAP = 8;
 
@@ -822,42 +791,8 @@ export function resolveBloomRadianceScale(video = null) {
   return BLOOM_SOURCE_RADIANCE;
 }
 
-const MASSLINE_A11Y_FULL = Object.freeze({
-  animateMotion: true,
-  animatePulse: true,
-  motionAmplitudeScale: 1,
-  pulseScale: 1,
-  radianceScale: 1,
-  opacityScale: 1,
-});
-const MASSLINE_A11Y_MOTION = Object.freeze({
-  ...MASSLINE_A11Y_FULL,
-  animateMotion: false,
-  animatePulse: false,
-  motionAmplitudeScale: 0,
-  pulseScale: 0,
-});
-const MASSLINE_A11Y_FLASH = Object.freeze({
-  ...MASSLINE_A11Y_FULL,
-  animatePulse: false,
-  pulseScale: 0,
-  radianceScale: 0.62,
-  opacityScale: 0.72,
-});
-const MASSLINE_A11Y_BOTH = Object.freeze({
-  ...MASSLINE_A11Y_FLASH,
-  animateMotion: false,
-  motionAmplitudeScale: 0,
-});
 
 /** Shared, allocation-free policy for both Massline render paths. */
-export function resolveMasslineAccessibilityPolicy(settings) {
-  const profile = resolveVfxAccessibilityProfile(settings);
-  if (profile.id === 'reduced-motion-and-flash') return MASSLINE_A11Y_BOTH;
-  if (profile.id === 'reduced-motion') return MASSLINE_A11Y_MOTION;
-  if (profile.id === 'reduced-flash') return MASSLINE_A11Y_FLASH;
-  return MASSLINE_A11Y_FULL;
-}
 
 // ---- Massline presentation (grammar §9.2 / §9.2.1) ----
 // The cable takes its colour from the rated load. These cues animate the pull and release.
@@ -1000,8 +935,6 @@ const DOCTRINE_TELL_KIND = Object.freeze({
 const DOCTRINE_TELL_MIN_LIFE = 0.5;
 const DOCTRINE_TELL_PULSE = 0.11;
 const _lootIntakePose = { x: 0, y: 0, z: 0, rot: 0 };
-const _tableLookAtScratch = { x: 0, z: 0 };
-const _shockwavePose = { x: 0, y: 0, z: 0, rot: 0 };
 // Weapon-scar identity scratch: parse the striking weapon's core color once per noted hit.
 const _weaponScarColor = new THREE.Color();
 const _weaponScarRgb = [0, 0, 0];
@@ -1020,44 +953,12 @@ const _veinPatternScratch = {
   veins: [{ angle: 0, open: 0 }, { angle: 0, open: 0 }, { angle: 0, open: 0 }],
 };
 
-function hashVfxId(id) {
-  return hash32(String(id || ''));
-}
 const _arcadeStructuralCullPos = { x: 0, z: 0 };
 // Resident default options for _composeImpact, so a contact allocates nothing.
 const _emptyImpactOpts = Object.freeze({
   vx: 0, vy: 0, vz: 0, serial: 0, targetId: null, eventClass: undefined, priority: 0.5, hero: false,
 });
-const _impactOpts = {
-  angVel: 0, rot: NaN, splitRadius: 0,
-  vx: 0, vy: 0, vz: 0, serial: 0, targetId: null, eventClass: undefined, priority: 0.5, hero: false,
-};
 // Mortal-blow contact plan scratch (mortalBlowRead.js) — refilled per killing-blow receipt.
-const _mortalBlowPlan = {
-  mortal: false, measured: false, exitX: 0, exitZ: 0, exitRadius: 0,
-  flashSize: 0, flashLife: 0, pierceLife: 0, lightSeverity: 'mortal',
-};
-const _arcadeStructuralBurstReq = {
-  x: 0,
-  z: 0,
-  y: NaN,
-  classId: 'ordinary',
-  radius: 6,
-  dirX: 0,
-  dirZ: 0,
-  hasDir: 0,
-  velX: 0,
-  velY: 0,
-  velZ: 0,
-  priority: DEFAULT_VFX_ADMISSION_PRIORITY,
-  cause: 'kill',
-  victimId: null,
-  axisAngle: 0,
-  magnitude: 1,
-  dv: 0,
-  terrain: 0,
-  hero: 0,
-};
 // Causal grammar families whose raw receipts already own a physical voice elsewhere on the bus
 // (entity:killed, tether:broken, physics:impact/collision, ricochet continuations). Their semantic
 // cues still travel the audio lanes for observability, but playback stays suppressed — the same
@@ -3962,302 +3863,7 @@ export const vfx = {
       this._impactPartialAdmission = false;
     }
   },
-  _onDamage(p) {
-    if (!this._scene) return;
-    const contact = this._contactReceipt(p);
-    if (contact?.damageReceived) return;
-    if (contact) {
-      contact.damageReceived = true;
-      if (!contact.hitReceived || contact.pendingHit) {
-        contact.layers = { shieldDamage: p.shieldDamage, armorDamage: p.armorDamage,
-          hullDamage: p.hullDamage, before: p.before, after: p.after };
-      }
-      if (contact.pendingHit) {
-        const pending = contact.pendingHit;
-        contact.pendingHit = null;
-        this._onProjectileHit({ ...pending, ...contact.layers });
-        contact.layers = null;
-      }
-    }
-    const pos = p.bolt ? p.pos : this._posFrom(p, p.targetId);
-    if (!pos) return;
-    const tgt = collisionVisualEntity(this, p.targetId, p.targetGeneration);
-    if (p.beamContact && !this.state.render?.combatBeams?.active) this._seatCut(p.beamContact);
-    const layer = damageLayer(p);
-    if (!layer) return;
-    const fid = tgt?.factionId || p.factionId || null;
-    const impactProfile = resolveImpactPresentationProfile(p.weaponId, p);
-    const ion = isIonStrike(impactProfile);
-    const { nx, nz, ax, az } = strikeAxes(p,
-      p.presentedTargetX ?? tgt?.pos?.x ?? p.cueTargetX, p.presentedTargetZ ?? tgt?.pos?.z ?? p.cueTargetZ, _strike);
-    // Surface and centre are separate. A high ship can take a hit at deck
-    // height. Keep the sparks at that point and discharge the shell around its hub.
-    const cy = p.presentedTargetY ?? tgt?.pos?.y ?? p.cueTargetY;
-    const y = Number.isFinite(pos.y) ? pos.y : p.receipt?.point?.y ?? cy ?? 0;
-    const vy = tgt?.vel?.y || 0;
-    const normalSigned = !!(nx || nz);
-    const normalAngle = Math.atan2(nz, nx);
-    const ship = tgt?.type === 'ship' || tgt?.type === 'drone' || tgt?.type === 'freighter'
-      || p.isPlayer || (!tgt && p.cueTargetId != null);
-    if (ship && breaksFitting(p, tgt) && !this._leanEffects?.fragments?.budget && !motionReducedFromSettings(this.state?.settings)) {
-      const root = this.state?.render?.meshes?.get(p.targetId) || tgt.view?.root;
-      if (root?.visible && !this._tableVfxCulled(pos.x, pos.z)) {
-        const rig = this._looseHardware ??= new BreakawayHardware();
-        rig.launch(this._scene, root, tgt, this._t || 0, nx, nz);
-      }
-    }
-    if (ship && normalSigned) {
-      const r = tgt?.radius || p.cueTargetRadius || p.targetRadius || 8;
-      const cx = p.presentedTargetX ?? tgt?.pos?.x ?? p.cueTargetX ?? (pos.x - nx * r);
-      const cz = p.presentedTargetZ ?? tgt?.pos?.z ?? p.cueTargetZ ?? (pos.z - nz * r);
-      // The receipt's contact sits on the drawn plate. A long hull struck on its beam is far
-      // narrower than its bounding radius, so the flank read starts there whenever the receipt
-      // carries a real surface point, and falls back to the radius only for a centre-seated tick.
-      const onPlate = Math.hypot(pos.x - cx, pos.z - cz) > r * .3;
-      // The shield owns its glass. A solid hit flares the plates round the spot it struck.
-      if (layer !== 'shield' && tgt) {
-        // How much of the ship this blow took decides how far along the hull it glows.
-        const bite = tgt.hullMax > 0 ? Math.min(1, (p.applied || p.amount || 0) / tgt.hullMax * 3) : .4;
-        // A slender hull is a third as wide as its radius: far enough in, and wide enough, to reach its plates.
-        _struckSpot.x = onPlate ? pos.x - cx : nx * r * .5;
-        _struckSpot.z = onPlate ? pos.z - cz : nz * r * .5;
-        _struckSpot.r = r * (.7 + .6 * bite);
-        _struckSpot.tone = p.attackerId === this.state.playerId ? HIT_TONE_PLAYER
-          : layer === 'armor' ? HIT_TONE_ARMOR : HIT_TONE_HULL;
-        hullHitFlashBook.noteHit(tgt.id, worldNowFor(this.state), .7 + .3 * bite,
-          tgt.occupantGeneration, _struckSpot);
-      }
-      // A projectile can arrive on either side of its settled damage. Whichever
-      // draws the measured fan first consumes this contact's one spark budget.
-      if (!contact?.sparksPictured) {
-        if (contact) contact.sparksPictured = true;
-        reflectAxis(ax, az, nx, nz, _bodyReflectOut);
-        const reach = this._isReduced() ? .6 : 1;
-        const seat = layer === 'shield' ? r : r * .8;
-        const solidOnPlate = onPlate && layer !== 'shield';
-        this._impactParticleCone(solidOnPlate ? pos.x : cx + nx * seat, solidOnPlate ? pos.z : cz + nz * seat,
-          Math.atan2(_bodyReflectOut.z, _bodyReflectOut.x), .75, 22 * reach, 68 * reach,
-          Math.min(10, 3 + (p.applied || p.amount || 0) / 8) * reach,
-          hash32(p.attackerId, p.targetId, p.tick ?? this.state.tick), y + 0.3, ion);
-      }
-    } else if (!ship && tgt && layer !== 'shield' && !p.bolt && !p.beamContact && p.weaponId !== 'wpn_incinerator_m') {
-      const share = tgt.hullMax > 0 ? Math.min(1, .45 + (p.amount || 0) / tgt.hullMax * 4) : .7;
-      const sizeScale = tgt.radius > 40 ? Math.max(.25, 40 / tgt.radius) : 1;
-      hullHitFlashBook.noteHit(tgt.id, worldNowFor(this.state), share * sizeScale, tgt.occupantGeneration);
-    }
-    if (impactProfile.family === 'beam') {
-      if (this._combatBeams && p.weaponId !== 'wpn_incinerator_m') this._combatBeams.retarget(p, this._t);
-      const cueKey = p.weaponId === 'wpn_incinerator_m' && p.origin?.beamKey
-        ? `${String(p.attackerId)}:thermal-hit:${p.origin.beamKey}`
-        : `${String(p.attackerId)}:${String(p.targetId)}:${String(p.weaponId)}`;
-      const now = Number(this.state && worldNowFor(this.state)) || this._t;
-      if (!p.brokeShield && now < (this._beamDamageCueNext.get(cueKey) || 0)) return;
-      this._beamDamageCueNext.set(cueKey, now + 0.08);
-      if ((p.beamContact || p.weaponId === 'wpn_incinerator_m') && !p.shieldAbsorbed && !p.brokeShield) {
-        // The heat-specific work face is seated by the authoritative ray receipt, not by
-        // generic projectile breach flashes every tick. Keep a real combat feedback cue.
-        if (p.hullHit) this._emitJuiceCue('combat.damage.hull', p, 1);
-        else if (p.armorHit) this._emitJuiceCue('combat.damage.armor', p, 1);
-        return;
-      }
-    }
-    // The contact's own receipt decides admission. `combat:damage` carries the attacker/target
-    // pair, so a player-caused or player-target hit derives the high priority its player deserves,
-    // while an NPC-on-NPC or terrain tick keeps the ambient band.
-    const admission = deriveVfxAdmissionMetadata(p || {}, this.state);
-    const playerContact = isPlayerFacingVfxAdmission(admission);
-    const contactPriority = playerContact
-      ? Math.max(admission.admissionPriority, PLAYER_FACING_CONTACT_PRIORITY_FLOOR)
-      : admission.admissionPriority;
-    // Damage dispatch nests inside the projectile event. Reserve the solid
-    // picture for that bolt even when damage arrives first or the mesh is absent.
-    const primaryPicture = !p.bolt && !p.beamContact && p.weaponId !== 'wpn_incinerator_m';
-    // NOTE: on combat:damage, `p.type` is the DAMAGE type (kinetic/energy/…), not a shield flag — so
-    // the shield branch keys off `shieldAbsorbed` (authoritative: true when any shield HP absorbed
-    // damage this hit) plus `brokeShield` (shield HP just hit zero). Both trigger shield VFX.
-    if (p.shieldAbsorbed || p.brokeShield || layer === 'shield') {
-      this._emitJuiceCue('combat.damage.shield', p, p.brokeShield ? 2 : 1);
-      const col = this._shieldColor(fid);
-      const r = (tgt && tgt.radius) || 8;
-      const cx = p.presentedTargetX ?? tgt?.pos?.x ?? p.cueTargetX ?? pos.x;
-      const cz = p.presentedTargetZ ?? tgt?.pos?.z ?? p.cueTargetZ ?? pos.z;
-      const centerY = cy ?? y;
-      const reducedFlash = this._isReduced();
-
-      // Bulk depletion without a measured direction has no local strike.
-      if (tgt && normalSigned) {
-        const splash = planPlayerShieldSplash(p, tgt, { x: nx, z: nz }, { x: ax, z: az });
-        addShieldContact(tgt.id, nx, 0.12, nz, 1, splash);
-      }
-      if (p.brokeShield) {
-        // Ships tear at the struck flank only. Reserve the bulk discharge
-        // for non-craft shields.
-        if (primaryPicture && !ship) {
-          if (!reducedFlash) {
-            this._emitContactLight(
-              contact, { x: cx, y: centerY, z: cz }, 'shield', { severity: 'break' },
-              playerContact ? contactPriority : undefined,
-            );
-          }
-          // The shield's energy glass shares the same bounded, GPU-aged shard pool as the
-          // rest of the fight. Positions are world coordinates; the pool applies its own origin.
-          this._c0.set('#9fefff'); this._c1.set('#1684b8');
-          const shardCount = reducedFlash ? 8 : 28;
-          for (let k = 0; k < shardCount; k++) {
-            const a = (k / shardCount) * Math.PI * 2;
-            const speed = reducedFlash ? 35 + Math.random() * 30 : 140 + Math.random() * 120;
-            this._spawnParticle(cx, cz, Math.cos(a) * speed, Math.sin(a) * speed,
-              0.5, 1.1, 0.05, this._c0, this._c1, 0.9, centerY + 0.35, vy, a, 2.2, contactPriority);
-          }
-          if (!reducedFlash) {
-            this._spawnSprite(SPR_PUFF, cx, centerY + 0.35, cz, 0.32, r * 0.3, r * 0.9,
-              0.36, 0, '#9fefff', 0, 0, 1, 0, contactPriority, vy);
-          }
-        }
-        this._c0.set(col); this._c1.set('#102040');
-        const bn = Math.max(8, Math.round(14 * (this._burst || 1)));
-        for (let k = 0; k < bn; k++) {
-          const a = normalAngle + (Math.random() - 0.5) * 2.5;
-          const dist = r * (0.78 + Math.random() * 0.3);
-          const sp = 24 + Math.random() * 34;
-          this._spawnParticle(cx + Math.cos(a) * dist, cz + Math.sin(a) * dist,
-            Math.cos(a) * sp, Math.sin(a) * sp, 0.36, 2.0, 0.0, this._c0, this._c1, 2.0, y, vy);
-        }
-        for (let k = 0; k < 5; k++) {
-          const a = normalAngle - 1.25 + k * 0.62 + Math.random() * 0.16;
-          const tx = -Math.sin(a);
-          const tz = Math.cos(a);
-          this._spawnProjectileTrailStreak(cx + Math.cos(a) * r * 0.75, y + 0.22, cz + Math.sin(a) * r * 0.75,
-            0.28, 0.12, r * (0.45 + Math.random() * 0.28), 0.58, col,
-            0, 0, tx, tz, undefined, vy, 0);
-        }
-      } else if (tgt && !ship) {
-        // Ordinary shield receipt is the contact scar only. A second streak reads as a second hit.
-        if (!reducedFlash) {
-          this._emitContactLight(
-            contact, { x: pos.x, y, z: pos.z }, 'shield', { severity: 'contact', color: col },
-            playerContact ? contactPriority : undefined,
-          );
-        }
-      }
-    }
-    if (layer === 'shield') return;
-    if (p.armorHit) this._emitJuiceCue('combat.damage.armor', p, 1);
-    if (p.armorHit && primaryPicture) {
-      // IMPACTS: armour is the hard-surface case. A signed normal is legitimate here — a projectile
-      // contact normal really does face the side the round came from — so the spall fan is
-      // reflected off the ACTUAL incoming path rather than blown symmetrically off the surface.
-      // The `_impactParticleCone` fallback below runs only if the structural mount is unavailable;
-      _impactOpts.vx = (p.approach && Number(p.approach.x)) || 0;
-      _impactOpts.vy = p.approach?.y || 0;
-      _impactOpts.vz = (p.approach && Number(p.approach.z)) || 0;
-      _impactOpts.serial = hashVfxId(String(p.attackerId) + ':' + String(p.targetId));
-      _impactOpts.targetId = p.targetId ?? null;
-      _impactOpts.eventClass = undefined;
-      // Legacy authored floor, lifted by the receipt's derived priority. A player contact never
-      // loses to an ambient one; an ambient tick keeps exactly the band it had.
-      _impactOpts.priority = Math.max(0.45, contactPriority);
-      _impactOpts.hero = false;
-      this._impactPartialAdmission = playerContact;
-      const armorAmount = Number.isFinite(p.armorDamage) ? p.armorDamage : (Number(p.amount) || 0);
-      const armored = this._composeImpact(
-        pos.x, y + 0.18, pos.z, nx, 0, nz, true,
-        impactSeverityForAmount(armorAmount, impactProfile),
-        impactMaterialForTarget(tgt, 'armor'),
-        impactRadiusWU((tgt && tgt.radius) || 6, armorAmount, impactProfile), _impactOpts, ion,
-      );
-      this._impactPartialAdmission = false;
-      if (!ship && !armored && !playerContact && normalSigned && !contact?.sparksPictured) {
-        // The cone is the mount-unavailable fallback; with no measured axis it would aim at a
-        // fabricated +X, so a directionless armor tick refuses it (SFQ-B183). A player contact
-        // never falls back to this fixed-palette cone: its own group admission keeps the primary
-        // structure, and a fully saturated pool draws residue instead of a generic replacement.
-        const count = Math.max(5, Math.min(10, Math.round(8 * (this._burst || 1))));
-        this._impactParticleCone(pos.x, pos.z, normalAngle, 0.82, 24, 56, count,
-          hash32(p.attackerId, p.targetId, p.tick ?? this.state?.tick), y + 0.3, ion);
-      }
-      this._spawnProjectileTrailStreak(pos.x, y + 0.16, pos.z, 0.17, 0.18, 2.2,
-        0.44, '#b7aa96', 0, 0, nx, nz, undefined, vy, 0);
-      if (!ship && !this._isReduced()) {
-        this._emitContactLight(
-          contact, { x: pos.x, y, z: pos.z }, 'graze', undefined,
-          playerContact ? contactPriority : undefined,
-        );
-      }
-    }
-    if (p.hullHit) this._emitJuiceCue('combat.damage.hull', p, 1);
-    if (p.hullHit && primaryPicture) {
-      if (ion) {
-        // Brief, collimated blue-white cut at the measured contact. The
-        // projectile route already has its own seated discharge surface.
-        this._spawnSprite(SPR_FLASH, pos.x, y + 0.3, pos.z, 0.105, 1.85, 0.55,
-          0.92, 0, '#60eaff', nx * 5, nz * 5, 3.15, normalAngle, contactPriority, vy);
-      } else if (impactProfile.family !== 'missile') {
-        this._spawnSprite(SPR_PUFF, pos.x + nx * 0.3, y, pos.z + nz * 0.3,
-          0.58, 1.2, 3.8, 0.48, 0.0, '#292521', nx * 5, nz * 5,
-          2.2, normalAngle, undefined, vy);
-        this._spawnSprite(SPR_COMBUSTION, pos.x, y + 0.14, pos.z, 0.22, 0.55, 1.35,
-          0.42, 0, impactProfile.family === 'plasma' ? '#ff6a24' : '#d87332',
-          nx * 2, nz * 2, 1.7, normalAngle, undefined, vy);
-      }
-      // IMPACTS: a hull penetration is a BREACH — the event's subject is the hole. Hot interior
-      // vents out of it and a torn flap stays on the rim, instead of another orange spray.
-      _impactOpts.vx = (p.approach && Number(p.approach.x)) || 0;
-      _impactOpts.vy = p.approach?.y || 0;
-      _impactOpts.vz = (p.approach && Number(p.approach.z)) || 0;
-      _impactOpts.serial = hashVfxId(String(p.attackerId) + ':h:' + String(p.targetId));
-      _impactOpts.targetId = p.targetId ?? null;
-      _impactOpts.eventClass = undefined;
-      _impactOpts.priority = Math.max(0.55, contactPriority);
-      _impactOpts.hero = false;
-      this._impactPartialAdmission = playerContact;
-      const hullAmount = Number.isFinite(p.hullDamage) ? p.hullDamage : (Number(p.amount) || 0);
-      const breached = this._composeImpact(
-        pos.x, y + 0.2, pos.z, nx, 0, nz, true,
-        impactSeverityForAmount(hullAmount, impactProfile),
-        impactMaterialForTarget(tgt, 'hull'),
-        impactRadiusWU((tgt && tgt.radius) || 6, hullAmount, impactProfile), _impactOpts, ion,
-      );
-      this._impactPartialAdmission = false;
-      if (!ship && !breached && !playerContact && normalSigned && !contact?.sparksPictured) {
-        reflectAxis(ax, az, nx, nz, _bodyReflectOut);
-        const coneAngle = Math.atan2(_bodyReflectOut.z, _bodyReflectOut.x);
-        this._impactParticleCone(pos.x, pos.z, coneAngle, 0.95, 9, 24,
-          Math.max(3, Math.round(5 * (this._burst || 1))), hash32(p.attackerId, p.targetId, p.tick ?? this.state?.tick), y + 0.3, ion);
-      }
-    }
-    if (p.hullHit) {
-      const mortal = isMortalBlowContact(p);
-      const exit = p.exitPoint;
-      const dx = exit?.x - pos.x, dz = exit?.z - pos.z;
-      const dy = Number.isFinite(exit?.y) ? exit.y - y : 0;
-      const distance = dy ? Math.hypot(dx, dy, dz) : Math.hypot(dx, dz);
-      const reported = Number.isFinite(exit?.x) && Number.isFinite(exit?.z) && distance > 1e-6;
-      if (mortal || reported) {
-        const victimRadius = (tgt && tgt.radius) || 8;
-        resolveMortalBlowPlan({
-          targetRadius: victimRadius,
-          amount: Number(p.amount) || 0,
-          overkill: Math.max(0, (Number(p.amount) || 0) - (Number(p.before && p.before.hull) || 0)),
-          normalX: nx, normalZ: nz,
-          approachX: p.approach && Number(p.approach.x),
-          approachZ: p.approach && Number(p.approach.z),
-        }, _mortalBlowPlan);
-        if (reported) {
-          const ex = dx / distance, ez = dz / distance;
-          this._showBoltExit(p, exit, ex, ez, distance, victimRadius, _mortalBlowPlan.pierceLife,
-            playerContact ? contactPriority : undefined, dy / distance, y);
-        }
-      }
-      if (!ship && (primaryPicture || mortal) && !this._isReduced()) {
-        this._emitContactLight(
-          contact, { x: pos.x, y, z: pos.z }, 'impact',
-          { severity: mortal ? 'mortal' : 'hull' },
-          playerContact ? contactPriority : undefined,
-        );
-      }
-    }
-  },
+  _onDamage(...a) { return onDamage(this, ...a); },
 
   _onPresentationCue(p) {
     if (!this._scene || !p) return;
@@ -5168,23 +4774,7 @@ export const vfx = {
 
   // FLOOR-GRAVITY-1: a landing is a contact with the deck: the same pooled contact matter as a
   // terrain graze, its severity from the body's real momentum into the floor.
-  _onFloorLanding(p) {
-    if (!p || !(p.speed > 0) || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return false;
-    const receipt = this._floorLandingReceipt || (this._floorLandingReceipt = {
-      pos: { x: 0, y: 0, z: 0 }, normal: { x: 1, z: 0 }, aId: null, bId: null, tick: 0,
-      dp: 0, impulse: 0, preSolveClosingSpeed: 0, surface: 'terrain', floorLanding: true,
-    });
-    const serial = (Number(p.entityId) || 0) * 0.618 + (Number(this.state && this.state.tick) || 0) * 0.37;
-    receipt.pos.x = p.x; receipt.pos.y = Number.isFinite(p.y) ? p.y : 0; receipt.pos.z = p.z;
-    receipt.normal.x = Math.cos(serial); receipt.normal.z = Math.sin(serial);
-    receipt.aId = p.entityId ?? null;
-    receipt.tick = Number(this.state && this.state.tick) || 0;
-    const mass = Number.isFinite(p.mass) && p.mass > 0 ? p.mass : 16;
-    receipt.dp = p.speed * mass * 0.5;
-    receipt.impulse = receipt.dp;
-    receipt.preSolveClosingSpeed = p.speed;
-    return this._emitLowCollisionContact(receipt);
-  },
+  _onFloorLanding(...a) { return onFloorLanding(this, ...a); },
 
   _emitLowCollisionContact(p) {
     if (!this._scene || !p || !p.pos) return false;
@@ -5337,19 +4927,9 @@ export const vfx = {
     return emitted;
   },
 
-  _onPhysicsImpact(p) {
-    // Shipping SG-02/Rapier publishes only this versioned receipt. Custom station contact also
-    // publishes only this receipt; ordinary custom contact follows it with legacy `collision`, which
-    // the shared pair/tick cooldown consumes rather than drawing twice.
-    if (!isProductionPhysicsImpactReceipt(p) || !this._admitLowCollisionContact(p)) return false;
-    this._drawThrownBlow(p);
-    return this._emitLowCollisionContact(p);
-  },
+  _onPhysicsImpact(...a) { return onPhysicsImpact(this, ...a); },
 
-  _onCollision(p) {
-    if (!isLegacyCollisionReceipt(p) || !this._admitLowCollisionContact(p)) return false;
-    return this._emitLowCollisionContact(p);
-  },
+  _onCollision(...a) { return onCollision(this, ...a); },
 
   _krakenDebrisOptions() {
     const options = this._ironKrakenDebrisOptions || (this._ironKrakenDebrisOptions = {});
@@ -6001,42 +5581,7 @@ export const vfx = {
     return this._admitAndSpawnArcadeStructural(eventName, p);
   },
 
-  _onArcadeBankShot(p, eventName) {
-    if (!this._scene || !p) return false;
-    const pos = p.receipt?.point || this._posFrom(p, p.targetId ?? p.id);
-    if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return false;
-    const approach = p.outgoing || p.approach || p.direction || p.dir || null;
-    const req = _arcadeStructuralBurstReq;
-    req.x = pos.x;
-    req.z = pos.z;
-    req.y = Number.isFinite(pos.y) ? pos.y : NaN;
-    req.classId = 'ordinary';
-    req.radius = Math.max(2, Number(p.radius) || 4);
-    if (approach && Number.isFinite(approach.x) && Number.isFinite(approach.z)) {
-      req.dirX = approach.x;
-      req.dirZ = approach.z;
-      req.hasDir = 1;
-    } else {
-      req.dirX = 0;
-      req.dirZ = 0;
-      req.hasDir = 0;
-    }
-    req.velX = 0;
-    req.velY = 0;
-    req.velZ = 0;
-    req.victimId = p.targetId ?? p.id;
-    req.axisAngle = 0;
-    req.magnitude = Math.max(0.6, Number(p.magnitude) || 1);
-    req.dv = 0;
-    req.terrain = 0;
-    const material = p.material || p.receipt?.material;
-    const contactKind = material === 'mirror' ? 'mirror' : material === 'bank_stone' ? 'bank' : null;
-    // Player bolts draw the measured turn at the committed contact. Keep
-    // the bank sound and material response, without a second random fan.
-    const measured = eventName === 'combat:bounceContinued' && p.projectileId != null
-      && p.ownerId === this.state?.playerId && p.outgoing;
-    return this._admitAndSpawnArcadeStructural(eventName, p, !measured, contactKind);
-  },
+  _onArcadeBankShot(...a) { return onArcadeBankShot(this, ...a); },
 
   _onArcadeStructuralPresentationCue(p) {
     const pos = (p && p.position) || this._posFrom(p, p && (p.targetId ?? p.sourceId));
@@ -6420,35 +5965,9 @@ export const vfx = {
   // event-light pool. Never writes heat/law state. No full-screen flash path.
   // -------------------------------------------------------------------------
 
-  _onLawHeatScan(payload) {
-    this._wakeVfx('lawHeatTelegraph');
-    if (!this._lawHeatTelegraph) return false;
-    this._lawHeatWakeSeq = (this._lawHeatWakeSeq | 0) + 1;
-    this._lawHeatQuietEmpty = false;
-    const p = payload && typeof payload === 'object' ? { ...payload } : {};
-    const state = this.state;
-    // Resolve scanned hull position from authoritative entity truth when the payload omits pos.
-    if (!(p.pos && Number.isFinite(p.pos.x) && Number.isFinite(p.pos.z))) {
-      const targetId = p.targetId != null
-        ? p.targetId
-        : (state && state.playerId != null ? state.playerId : null);
-      if (p.targetId == null && targetId != null) p.targetId = targetId;
-      const ent = targetId != null ? this._ent(targetId) : null;
-      if (ent && ent.pos) p.pos = { x: ent.pos.x || 0, z: ent.pos.z || 0 };
-    } else if (p.targetId == null && state && state.playerId != null) {
-      p.targetId = state.playerId;
-    }
-    const nowS = state && Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : this._t || 0;
-    return this._lawHeatTelegraph.acceptScan(p, nowS);
-  },
+  _onLawHeatScan(...a) { return onLawHeatScan(this, ...a); },
 
-  _onLawHeatChanged(payload) {
-    this._wakeVfx('lawHeatTelegraph');
-    if (!this._lawHeatTelegraph) return null;
-    this._lawHeatWakeSeq = (this._lawHeatWakeSeq | 0) + 1;
-    this._lawHeatQuietEmpty = false;
-    return this._lawHeatTelegraph.acceptHeat(payload || {});
-  },
+  _onLawHeatChanged(...a) { return onLawHeatChanged(this, ...a); },
 
   _updateLawHeatTelegraph(dt) {
     if (!this._lawHeatTelegraph) return 0;
@@ -6851,11 +6370,7 @@ export const vfx = {
     return { ship, still: !policy.animateMotion, opacity: policy.opacityScale };
   },
 
-  _onRopeCatch(p) {
-    const view = p?.catchDv ? this._trickView('Reel') : null;
-    const anchor = view && this._ent(p.targetId);
-    if (anchor?.pos) presentCatch(this, view, view.ship, anchor, p.catchDv);
-  },
+  _onRopeCatch(...a) { return onRopeCatch(this, ...a); },
 
   _onBladeStruck(p) {
     // Any hull can carry a blade (Swarm's Plating 3), so the receipt is the only gate.
@@ -6888,26 +6403,7 @@ export const vfx = {
 
   // The launch impulse follows pilot velocity, even when the nose is pointed
   // across the orbit. The streak quad is centred, so put its head at the stern.
-  _onRopeLaunch(p) {
-    if (!(p?.launchDv > 0) || !this._leanEffects) return;
-    const trick = this._trickView('Fling');
-    if (trick) return presentFling(this, trick, trick.ship, p.velocity?.x, p.velocity?.z, p.launchDv);
-    const policy = resolveMasslineAccessibilityPolicy(this.state.settings);
-    if (!policy.animateMotion) return;
-    const ship = this._ent(this.state.playerId);
-    const vx = p.velocity?.x, vz = p.velocity?.z;
-    const speed = Math.hypot(vx, vz);
-    if (!ship?.alive || !ship.pos || !Number.isFinite(speed) || speed <= 0) return;
-    const stern = this._wakeTrailSocketWorldPose(ship);
-    const back = (ship.radius || 4) * 0.85;
-    const x = stern?.x ?? ship.pos.x - Math.cos(ship.rot || 0) * back;
-    const z = stern?.z ?? ship.pos.z - Math.sin(ship.rot || 0) * back;
-    const dx = vx / speed, dz = vz / speed;
-    const length = Math.min(62, 18 + p.launchDv * 0.4);
-    this._spawnProjectileTrailStreak(x - dx * length * 0.5, stern?.y ?? 0.4, z - dz * length * 0.5,
-      p.razor ? 0.45 : 0.30, Math.max(2, back * 0.7), length, policy.opacityScale, '#cbfaff',
-      dx * (speed + p.launchDv), dz * (speed + p.launchDv), dx, dz, 1);
-  },
+  _onRopeLaunch(...a) { return onRopeLaunch(this, ...a); },
 
   // The player's Line (masslineRope.js): one buffer, one draw.
   // -------------------------------------------------------------------------
@@ -7730,34 +7226,7 @@ export const vfx = {
       && (!wake.carry || (body.carry === wake.carry && this.state.tick < wake.carry.expiresTick));
   },
 
-  _onChainContactPayload(p, victimIdField) {
-    const chain = this._masslineChainReadout;
-    const record = chain && chain.record;
-    if (!record || !record.active || record.phase === 'resolved' || !p) return false;
-    if (record.thrownId == null || p.targetId !== record.thrownId
-      || !this._liveChainContact(record, p.targetGeneration)) return false;
-    const pos = p.pos;
-    if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return false;
-    // The accepted contact point anchors the node; the record's incoming approach
-    // (unit vector, else normalized relative velocity) orients its tick.
-    const approach = p.approach;
-    let dirX = 0;
-    let dirZ = 0;
-    if (approach && Number.isFinite(approach.x) && Number.isFinite(approach.z)) {
-      dirX = approach.x;
-      dirZ = approach.z;
-    } else {
-      const vel = p.vel;
-      const speed = vel && Math.hypot(Number(vel.x), Number(vel.z));
-      if (speed > 1e-6) { dirX = vel.x / speed; dirZ = vel.z / speed; }
-    }
-    return masslineChainNoteContact(record, {
-      victimId: p[victimIdField],
-      x: pos.x, y: pos.y ?? this._apexFlare.body.pos.y, z: pos.z,
-      dirX, dirZ,
-      nowS: this._t,
-    }) >= 0;
-  },
+  _onChainContactPayload(...a) { return onChainContactPayload(this, ...a); },
 
   _onChainPhysicsImpact(p) {
     const chain = this._masslineChainReadout;
@@ -9263,44 +8732,15 @@ export const vfx = {
     return drop;
   },
 
-  _onBombDetonated(p) {
-    if (this._smallSweep) this._matchBlastPressure(p);
-    if (p && p.pos && Number.isFinite(p.pos.x) && Number.isFinite(p.pos.z)) this._bombFlashDropped(p);
-    return this._emitBombMaterial('bombs:detonated', p);
-  },
+  _onBombDetonated(...a) { return onBombDetonated(this, ...a); },
 
   // One surface read per body the shockwave front overtakes: a small ring + directional
   // shimmer along the push, the visual counterpart of the sweep's graded shove. The sim
   // already moved the body; this is the wave's arrival mark, kept deliberately cheap
   // (two sprites, table draw distance, reduced-motion drops the particles).
-  _onShockwavePass(p) {
-    if (!this._scene || !p || p.level == null || getLoadSession(this.state?.render)?.holds.vfxFrozen === true) return;
-    const body = this._ent(p.targetId);
-    if (!body?.pos || body.alive === false) return;
-    const pos = readPresentedPose(body, this.state, _shockwavePose);
-    if (!Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return;
-    const player = this._ent(this.state?.playerId);
-    if (player && player.pos) {
-      const look = tableLookAtDelta(this.state, player.pos, pos, _tableLookAtScratch);
-      if (!shouldDrawTableVfx(look.x, look.z, this._tableVfxDrawWu || tableVfxDrawWuFromState(this.state))) return;
-    }
-    const reduced = this._isReduced();
-    const tumble = p.level === 'tumble';
-    const dirX = Number(p.dirX) || 0;
-    const dirZ = Number(p.dirZ) || 0;
-    const size = Math.max(2.4, (Number(body.radius) || 6) * 2.1);
-    const angle = (dirX || dirZ) ? Math.atan2(dirZ, dirX) : 0;
-    const vy = body.vel?.y || 0;
-    this._spawnSprite(SPR_FLASH, pos.x, pos.y + 0.12, pos.z,
-      reduced ? 0.14 : 0.20, size * 0.28, size * 0.7, tumble ? 0.42 : 0.28, 0, '#b8d8ff', dirX * 12, dirZ * 12, 2.4, angle, 0.72, vy);
-    if (!reduced && (dirX || dirZ)) {
-      this._spawnSprite(SPR_PUFF, pos.x + dirX * (Number(body.radius) || 6) * 0.5, pos.y + 0.1,
-        pos.z + dirZ * (Number(body.radius) || 6) * 0.5,
-        0.2, size * 0.22, 0.06, tumble ? 0.34 : 0.2, 0, '#e8f2ff', dirX * 26, dirZ * 26, 1, null, 0.66, vy);
-    }
-  },
-  _onBombFieldEnded(p) { return this._emitBombMaterial('bombs:fieldEnded', p); },
-  _onBombDestroyed(p) { return this._emitBombMaterial('bombs:destroyed', p); },
+  _onShockwavePass(...a) { return onShockwavePass(this, ...a); },
+  _onBombFieldEnded(...a) { return onBombFieldEnded(this, ...a); },
+  _onBombDestroyed(...a) { return onBombDestroyed(this, ...a); },
 
   // Shared retained surface pool for received compression, reflected material and subsystem
   // state. Each construction uses the native contact/body; no camera-trauma value becomes WU.
@@ -9359,159 +8799,7 @@ export const vfx = {
     return req;
   },
 
-  _onCollisionConsequence(p) {
-    if (!this._scene || !p || !p.pos) return false;
-    const realControl = p.control === 'stagger' || p.control === 'tumble';
-    const realDamage = Math.max(0, Number(p.impactDamage) || 0) > 0;
-    if (!realControl && !realDamage) return false;
-    this._rememberMediumCollision(p);
-    if (this._emitCombatContact('consequence', p)) {
-      // The seat drew. The class and the scar still have to land on the hull the player sees.
-      const seatAngle = this._collisionContactAxis(p);
-      const seatNx = Math.cos(seatAngle);
-      const seatNz = Math.sin(seatAngle);
-      const seatDp = Number(p && p.exchangedMomentum)
-        || Number(p && p.dp)
-        || Math.abs(Number(p && p.impulse))
-        || 0;
-      const seatSeverity = Math.max(0.06, Math.min(0.95, 0.06 + seatDp / 14000));
-      this._noteHullScarFromContact(p, -seatNz, seatNx, seatSeverity);
-      // No impact-beats composition at the seat. The collision receipt's structural answer is the
-      // ONE family burst below — arcs and shards on a tumble, nothing on a stagger (the arbiter's
-      // verdict; a stag composing a graze sheet here leaked blades the family does not own). And
-      // every consequence-bearing contact carries a physics:impact sibling whose low-contact rung
-      // already owns the graze/slam/breakup matter ladder, so a seat compose double-spawned the
-      // pools for real contacts. Matter seat, scar, light and throw spray still draw.
-      // SFQ-B183 — a signed throw names which way the contact THREW the hull: this additive fan
-      // draws only the thrown side at the receipt contact point, so the shove's displacement has
-      // a visible cause before the drift begins. Unsigned receipts draw nothing — no direction,
-      // no fan.
-      const seatThrow = collisionThrowRead(p);
-      if (seatThrow.signed) this._spawnCollisionThrowSpray(p, seatThrow);
-      // Keep receipt admission/audio and the separate physical debris event. Geometry
-      // now maps body extent and closing speed, never dimensionless camera trauma.
-      if (p.control === 'tumble') {
-        // A tumble still requests its structural shear on top of the contact seat — the
-        // collision family owns opposed arcs and shards (no blades), same as the bank rung
-        // that draws contact matter AND its burst. The request fields must be filled here:
-        // _arcadeStructuralBurstReq is module-level scratch that otherwise carries whatever
-        // the previous burst caller left behind.
-        this._fillCollisionStructuralReq(p);
-        this._admitAndSpawnArcadeStructural('combat:collisionConsequence', p);
-      }
-      const light = collisionImpactLight(p);
-      const collisionAdmission = this._collisionAdmission(p, seatSeverity);
-      this._eventLight(p.pos, 'collision', {
-        severity: p.surface === 'terrain' ? 'terrain' : undefined,
-        peak: light.intensity,
-        distance: light.range,
-        ...(isPlayerFacingVfxAdmission(collisionAdmission)
-          ? { priority: collisionAdmission.admissionPriority } : null),
-      });
-      return true;
-    }
-    const pos = p.pos;
-    const acc = resolveVfxAccessibilityProfile(this.state && this.state.settings);
-    const reduced = acc.flashOpacityScale < 1;
-    // §22 B5: the slam's size reads the pre-solve closing speed, not the solver-capped share —
-    // a 150 WU/s ram must not draw a 40 WU/s nudge's flash.
-    const dv = collisionDisplayDeltaV(p);
-    const hard = p.control === 'tumble';
-    const magnitude = collisionImpactMagnitude(p);
-    const authoredScale = magnitude;
-    const scale = magnitude * acc.flashSizeScale;
-    const op = acc.flashOpacityScale;
-    const axisAngle = this._collisionContactAxis(p);
-    const axisX = Math.cos(axisAngle), axisZ = Math.sin(axisAngle);
-    const tx = -axisZ, tz = axisX;
-    const terrain = p.surface === 'terrain';
-    // SFQ-B183 — the axis stays the presentation spine. Without a signed throw, the opposed bars
-    // and tangent fans present the receipted contact axis without pretending either normal half
-    // is outward. With one, the fan collapses to the thrown side: the spray names the direction
-    // the hull was actually thrown, and nothing is drawn on the unthrown half.
-    const fallbackThrow = collisionThrowRead(p);
-    const sides = fallbackThrow.signed
-      ? [Math.sign(Math.cos(fallbackThrow.angle) * axisX + Math.sin(fallbackThrow.angle) * axisZ) || 1]
-      : [-1, 1];
-    const puffsPerSide = reduced ? 1 : (hard ? 3 : 2);
-    for (const side of sides) {
-      this._spawnSprite(SPR_FLASH,
-        pos.x + axisX * side * 0.08 * authoredScale, 0,
-        pos.z + axisZ * side * 0.08 * authoredScale,
-        0.10, 1.1 * authoredScale, 3.4 * authoredScale, 0.9, 0.0,
-        terrain ? '#ffe9c4' : '#dfefff', axisX * side * 6, axisZ * side * 6,
-        2.6, axisAngle);
-      for (let k = 0; k < puffsPerSide; k++) {
-        const spread = (k - (puffsPerSide - 1) * 0.5) * 0.5;
-        const vx = axisX * side * (10 + dv * 0.4) + tx * spread * 14;
-        const vz = axisZ * side * (10 + dv * 0.4) + tz * spread * 14;
-        this._spawnSprite(SPR_PUFF,
-          pos.x + axisX * side * 0.10, 0.05, pos.z + axisZ * side * 0.10,
-          0.5 + 0.2 * scale, 1.6 * scale, 4.2 * scale,
-          0.42 * op, 0.0, terrain ? '#c9a878' : '#aac4e0', vx, vz,
-          1.8, Math.atan2(vz, vx));
-      }
-      // Reduced settings shorten travel/count/opacity but retain both explicit axis halves.
-      this._spawnProjectileTrailStreak(
-        pos.x + axisX * side * 0.06, 0.18, pos.z + axisZ * side * 0.06,
-        reduced ? 0.24 : (hard ? 0.44 : 0.34),
-        (reduced ? 0.07 : 0.10) * scale,
-        (reduced ? 1.8 : (hard ? 4.8 : 3.4)) * scale,
-        (reduced ? 0.28 : 0.60) * op,
-        terrain ? '#f0d0a0' : '#d4e6f5',
-        axisX * side * (reduced ? 4 : 10), axisZ * side * (reduced ? 4 : 10),
-        axisX * side, axisZ * side,
-      );
-    }
-    // impact_concussion port (VFX NEXT recipe, axis-only branch): the compressed core flash
-    // COLLAPSES (size0 > size1) against the expanding compression bars above — the timing split
-    // that keeps a heavy slam from reading as one soft blob — and a genuinely slower, dimmer
-    // second front pair trails the lead bars (two fronts at different speeds turn "a ring" into
-    // "a shock"). Bilateral like every element here: the SG-02 receipt licenses no side. Full
-    // motion only — the reduced profile keeps the accepted bilateral bar pair alone, and the
-    // SPR_FLASH auto transform applies its opacity/size scaling exactly once, same as the bars.
-    if (!reduced) {
-      this._spawnSprite(SPR_FLASH,
-        pos.x, 0.24, pos.z,
-        0.10, 3.4 * authoredScale, 1.1 * authoredScale, 0.92, 0.0,
-        '#ffffff', 0, 0, 1, axisAngle);
-      for (const side of [-1, 1]) {
-        this._spawnSprite(SPR_FLASH,
-          pos.x + axisX * side * 0.14 * authoredScale, 0.20,
-          pos.z + axisZ * side * 0.14 * authoredScale,
-          0.34, 1.2 * authoredScale, 3.8 * authoredScale, 0.34, 0.0,
-          terrain ? '#e8c49a' : '#b8cfe8', 0, 0, 3.0, axisAngle);
-      }
-    }
-    if (acc.eventLightPeakScale > 0) {
-      const light = collisionImpactLight(p);
-      const fallbackAdmission = this._collisionAdmission(p);
-      this._eventLight({ x: pos.x, z: pos.z }, 'collision', {
-        severity: terrain ? 'terrain' : undefined,
-        peak: light.intensity,
-        distance: light.range,
-        ...(isPlayerFacingVfxAdmission(fallbackAdmission)
-          ? { priority: fallbackAdmission.admissionPriority } : null),
-      });
-    }
-    this._fillCollisionStructuralReq(p);
-    // A stagger is a control, not a structural hit. The arbiter already refuses it.
-    // A tumble uses that one admitted family (opposed arcs and shards, no blades).
-    // A second impact sheet here was drawing blades the family does not own.
-    let slammed = false;
-    if (hard) {
-      slammed = this._admitAndSpawnArcadeStructural('combat:collisionConsequence', p);
-    }
-    if (!slammed && hard && this._leanEffects?.fragments) {
-      const local = this._toLocalXZ(pos.x, pos.z, this._spawnLocalXZ);
-      this._leanEffects.fragments.spawnCollisionSpall(
-        local.x, 0.2, local.z,
-        axisX, 0.4, axisZ,
-        reduced ? 8 : 16,
-      );
-    }
-    return true;
-  },
+  _onCollisionConsequence(...a) { return onCollisionConsequence(this, ...a); },
 
   // SFQ-B183 — the one-sided displacement read, shared by the seat and fallback rungs of
   // _onCollisionConsequence. Streaks and dust leave ALONG the signed throw, anchored at the
@@ -9558,69 +8846,12 @@ export const vfx = {
   // Deterministic paired debris from the receipt. The contact axis is oriented aId→bId now
   // (SFQ-B183), but the aftermath stays deliberately bilateral: chips fly both ways off a
   // compression, and a debris half chosen by pair order would still be causality theater.
-  _onCollisionDebris(p) {
-    if (!this._scene || !p || !p.pos || !this._consumeMediumCollision(p)) return false;
-    const acc = resolveVfxAccessibilityProfile(this.state && this.state.settings);
-    const count = Math.max(0, Math.min(18, Math.round(Number(p.count) || 0)));
-    if (count <= 0) return false;
-    const pos = p.pos;
-    const baseAng = this._collisionContactAxis(p);
-    const terrain = p.surface === 'terrain';
-    this._c0.set(terrain ? '#d8c090' : '#c4d8ec');
-    this._c1.set(terrain ? '#6a4a28' : '#33506e');
-    const scaledCount = Math.max(1, Math.round(count * (acc.flashOpacityScale < 1 ? 0.5 : 1)));
-    const emit = Math.min(18, Math.max(2, Math.ceil(scaledCount / 2) * 2));
-    const serial = this._collisionPatternSerial(p);
-    for (let pair = 0; pair < emit / 2; pair++) {
-      const offset = explosionPatternSigned(serial, 'terrain-spall', pair, 23) * 0.7;
-      const speed = 24 + explosionPattern01(serial, 'terrain-spall', pair, 24) * 60;
-      const life = 0.3 + explosionPattern01(serial, 'terrain-spall', pair, 25) * 0.35;
-      for (let half = 0; half < 2; half++) {
-        const angle = baseAng + offset + half * Math.PI;
-        this._spawnParticle(pos.x, pos.z, Math.cos(angle) * speed, Math.sin(angle) * speed,
-          life, 1.2, 0.0, this._c0, this._c1, 2.2, 0, 0, angle,
-          acc.flashOpacityScale < 1 ? 1.8 : 2.8);
-      }
-    }
-    return true;
-  },
+  _onCollisionDebris(...a) { return onCollisionDebris(this, ...a); },
 
   // Plating actually leaving a hull (collisionConsequences spawned the physical shards) gets a
   // darker, heavier burst than spall: dense metal chips along the contact axis plus a few short
   // smoking streaks. The tumbling debris bodies carry the persistent read — this sells the shear.
-  _onCollisionTearOff(p) {
-    if (!this._scene || !p || !p.pos) return false;
-    const acc = resolveVfxAccessibilityProfile(this.state && this.state.settings);
-    const reduced = acc.flashOpacityScale < 1;
-    const momentum = Math.max(0, Number(p.momentum) || 0);
-    const heat = Math.min(1, momentum / 22000);
-    const baseAng = this._collisionContactAxis({ aId: p.victimId, otherId: null, normal: p.normal });
-    const axisX = Math.cos(baseAng), axisZ = Math.sin(baseAng);
-    const tx = -axisZ, tz = axisX;
-    const serial = this._collisionPatternSerial({ aId: p.victimId, bId: p.victimId, tick: p.tick });
-    this._c0.set('#e8ecff');
-    this._c1.set('#4a3f2e');
-    const chips = reduced ? 3 : 4 + Math.round(heat * 4);
-    for (let i = 0; i < chips; i++) {
-      const side = i % 2 === 0 ? -1 : 1;
-      const spread = explosionPatternSigned(serial, 'tearoff', i, 31) * 0.55;
-      const speed = (16 + explosionPattern01(serial, 'tearoff', i, 32) * 30) * (0.7 + heat * 0.6);
-      const angle = baseAng + side * (0.5 + spread);
-      this._spawnParticle(
-        p.pos.x, p.pos.z, Math.cos(angle) * speed, Math.sin(angle) * speed,
-        0.45 + heat * 0.35, 1.6, 0.0, this._c0, this._c1, 2.8, 0, 0, angle, reduced ? 2.0 : 3.2,
-      );
-    }
-    for (const side of [-1, 1]) {
-      this._spawnProjectileTrailStreak(
-        p.pos.x + axisX * side * 0.1, 0.2, p.pos.z + axisZ * side * 0.1,
-        reduced ? 0.3 : 0.5, 0.09, (reduced ? 2.2 : 4.0) * (0.7 + heat * 0.6),
-        (reduced ? 0.3 : 0.55) * acc.flashOpacityScale,
-        '#caa06a', axisX * side * 8, axisZ * side * 8, tx * side, tz * side,
-      );
-    }
-    return true;
-  },
+  _onCollisionTearOff(...a) { return onCollisionTearOff(this, ...a); },
 
   ...createDoctrineTellMethods({
     DOCTRINE_TELL_KIND,
@@ -9989,55 +9220,12 @@ export const vfx = {
   // 3:1; the ordinary snap/blast receipts the same tick already carry the explosion side.
   // The body may be dead by the time the bus delivers (it took the blast), so its live
   // position is a courtesy read, not a gate — the receipt's mine position is the truth.
-  _onMineStruck(p) {
-    if (!isMineStrikeMoment(p) || !this._scene) return;
-    const pos = p.pos;
-    const body = p.bodyId != null ? this._ent(p.bodyId) : null;
-    const contact = (body && body.pos && Number.isFinite(body.pos.x) && Number.isFinite(body.pos.z))
-      ? {
-        x: pos.x + (body.pos.x - pos.x) * 0.5,
-        z: pos.z + (body.pos.z - pos.z) * 0.5,
-      }
-      : pos;
-    const along = (body && body.pos && Number.isFinite(body.pos.x) && Number.isFinite(body.pos.z))
-      ? Math.atan2(contact.z - pos.z, contact.x - pos.x)
-      : null;
-    const hue = mineStrikeHue(p.custody);
-    const plan = mineStrikePlan(p.speed, hue, along);
-    const vent = mineStrikeColorCss(hue);
-    this._spawnSprite(SPR_FLASH, contact.x, 0.4, contact.z, plan.contact.life, plan.contact.size0,
-      plan.contact.size1, plan.contact.op0, 0.0, plan.contact.color, 0, 0, 1,
-      plan.contact.along, MINE_STRIKE_PRIORITY);
-    if (plan.scrape) {
-      // Sparks scatter downrange of the throw on a fixed fan (no per-event randomness —
-      // the same strike replays the same scrape).
-      for (let i = 0; i < MINE_STRIKE_SCATTER_FAN.length; i++) {
-        const bearing = along + MINE_STRIKE_SCATTER_FAN[i];
-        this._spawnSprite(SPR_PUFF, contact.x, 0.3, contact.z, plan.scrape.life, plan.scrape.size0,
-          plan.scrape.size1, plan.scrape.op0, 0.0, vent,
-          Math.cos(bearing) * plan.scrape.drift,
-          Math.sin(bearing) * plan.scrape.drift,
-          1, null, MINE_STRIKE_PRIORITY);
-      }
-    }
-    this._spawnSprite(SPR_FLASH, contact.x, 0.5, contact.z, plan.star.life, plan.star.size0,
-      plan.star.size1, plan.star.op0, 0.0, plan.star.color, 0, 0, 1, null, MINE_STRIKE_PRIORITY);
-    this._eventLight({ x: contact.x, z: contact.z }, 'impact',
-      { color: vent, peak: plan.light.peak, distance: plan.light.distance });
-  },
+  _onMineStruck(...a) { return onMineStruck(this, ...a); },
 
   // inf-fence-strike-read: the field-turned mine claims the pilot's side — one quiet claim
   // beat in the armed/claim cyan on the mine itself. Nothing exploded yet; this is the
   // allegiance flip the band line names, on the glass.
-  _onMineTurned(p) {
-    if (!isMineTurnMoment(p) || !this._scene) return;
-    const pos = p.pos;
-    const plan = mineTurnPlan();
-    this._spawnSprite(SPR_FLASH, pos.x, 0.5, pos.z, plan.claim.life, plan.claim.size0,
-      plan.claim.size1, plan.claim.op0, 0.0, plan.claim.color, 0, 0, 1, null, MINE_STRIKE_PRIORITY);
-    this._eventLight({ x: pos.x, z: pos.z }, 'impact',
-      { color: plan.claim.color, peak: plan.light.peak, distance: plan.light.distance });
-  },
+  _onMineTurned(...a) { return onMineTurned(this, ...a); },
 
   // inf-wreck-resolve-read: the first pulse that resolves a derelict lands at the hull.
   // The landing beat is the pulse arriving (ring out from the contact, white-hot core); the
@@ -10072,44 +9260,7 @@ export const vfx = {
   // died of it) the kill star, because a crush that empties a hull is the room's signature
   // death. routeDamage precedes the emit, so a dead target IS the crush kill. The victim's
   // entity survives as a record even when dead — its position is the receipt's truth.
-  _onCrushed(p) {
-    // A bank off a wall draws itself where it hit (combat:wallBank).
-    if (!isCrushMoment(p) || p.bounceSpeed > 0 || !this._scene) return;
-    const victim = p.entityId != null ? this._ent(p.entityId) : null;
-    const pos = victim && victim.pos && Number.isFinite(victim.pos.x) && Number.isFinite(victim.pos.z)
-      ? victim.pos
-      : null;
-    if (!pos) return;
-    const killed = victim.alive === false;
-    const vx = Number.isFinite(victim.vel?.x) ? victim.vel.x : 0;
-    const vz = Number.isFinite(victim.vel?.z) ? victim.vel.z : 0;
-    const moving = Math.hypot(vx, vz) > 1;
-    const along = moving ? Math.atan2(vz, vx) : null;
-    const reduced = this._isReduced();
-    const plan = crushPlan(p.speed, p.damage, killed, along, reduced);
-    const steel = crushColorCss(crushHue());
-    // A bearing flattens the pop along the closing axis; without one it stays round rather
-    // than lying about a direction it does not know.
-    this._spawnSprite(SPR_FLASH, pos.x, 0.4, pos.z, plan.pop.life, plan.pop.size0,
-      plan.pop.size1, plan.pop.op0, 0.0, plan.pop.color, 0, 0,
-      along == null ? 1 : 2.2, plan.pop.along, CRUSH_PRIORITY);
-    if (plan.sparks) {
-      for (let i = 0; i < CRUSH_SPARK_FAN.length; i++) {
-        const bearing = along + CRUSH_SPARK_FAN[i];
-        this._spawnSprite(SPR_PUFF, pos.x, 0.3, pos.z, plan.sparks.life, plan.sparks.size0,
-          plan.sparks.size1, plan.sparks.op0, 0.0, steel,
-          Math.cos(bearing) * plan.sparks.drift,
-          Math.sin(bearing) * plan.sparks.drift,
-          1, null, CRUSH_PRIORITY);
-      }
-    }
-    if (plan.kill) {
-      this._spawnSprite(SPR_FLASH, pos.x, 0.5, pos.z, plan.kill.life, plan.kill.size0,
-        plan.kill.size1, plan.kill.op0, 0.0, plan.kill.color, 0, 0, 1, null, CRUSH_PRIORITY);
-    }
-    this._eventLight({ x: pos.x, z: pos.z }, plan.light.kind,
-      { severity: killed ? 'crush' : null, color: steel, peak: plan.light.peak, distance: plan.light.distance });
-  },
+  _onCrushed(...a) { return onCrushed(this, ...a); },
 
   // A bank reads on the wall, not on the ship: sparks both ways along the face it hit, a glare lying
   // flat on it and streaks that carry the slide. Size is the energy of the blow. A hit on a ship or a
@@ -10305,37 +9456,7 @@ export const vfx = {
     });
   },
 
-  _onWeaponVent(payload) {
-    if (!this._scene || !payload || payload.phase !== 'start') return;
-    const owner = this._ent(payload.ownerId);
-    if (!owner || !owner.pos) return;
-    // Lateral sheets when the overflow ribbon pool is live. Puffs stay only if that
-    // pool was never built — a missing helper, not a second art language on top.
-    if (!this._admitOverflowVent(owner)) {
-      const heading = Number.isFinite(owner.rot) ? owner.rot : 0;
-      for (const sgn of [1, -1]) {
-        const jetAngle = heading + sgn * (Math.PI / 2);
-        const jvx = Math.cos(jetAngle) * 32;
-        const jvz = Math.sin(jetAngle) * 32;
-        for (let k = 0; k < 4; k++) {
-          this._spawnSprite(SPR_PUFF, owner.pos.x, 0.2, owner.pos.z,
-            0.55 + Math.random() * 0.2, 1.2, 3.5, 0.45, 0.0,
-            '#e2ecf8', jvx + (Math.random() - 0.5) * 8, jvz + (Math.random() - 0.5) * 8,
-            2.0, jetAngle);
-        }
-      }
-    }
-    if (this._weaponPresenter && this._weaponPresenter.distortion) {
-      this._weaponPresenter.distortion.spawn({
-        x: owner.pos.x,
-        y: 0.3,
-        z: owner.pos.z,
-        radius: (owner.radius || 5) * 2.2,
-        strength: 0.6,
-        life: 1.8,
-      });
-    }
-  },
+  _onWeaponVent(...a) { return onWeaponVent(this, ...a); },
 
   /**
    * Production family plume owns the player always, plus NPCs sticky-bound from the
@@ -10408,146 +9529,18 @@ export const vfx = {
 
   // Successful pickup receipts are consumed by the native ActionVfx route. Keeping this adapter
   // as a no-op prevents a second legacy flash/trail from stacking over the receipt composition.
-  _onPickup(p) {
-    // Native ActionVfx handles successful pickup receipts.
-  },
+  _onPickup(...a) { return onPickup(this, ...a); },
 
   _onShipRcsPulse(p) {
     return presentShipRcsPulse(this, p, SHIP_MANEUVER_VFX_HELPERS);
   },
 
   // Damage owns the flash and sparks. Tumble has no layer information.
-  _onCombatTumbled(p) {
-    if (!this._scene || !p || p.victimId == null) return;
-    if (this.state && p.victimId === this.state.playerId) return;
-    const now = Number(this.state && worldNowFor(this.state)) || 0;
-    if (this.state && this.state.render) {
-      const evMap = this.state.render.tumbleEvents || (this.state.render.tumbleEvents = new Map());
-      const startedAt = Number.isFinite(p.startedAt) ? p.startedAt : now;
-      const until = Number.isFinite(p.until) ? p.until : (startedAt + Math.max(0.2, Number(p.durationS) || 1.2));
-      evMap.set(p.victimId, {
-        mode: 'tumbling',
-        cause: typeof p.cause === 'string' ? p.cause : null,
-        attackerId: p.attackerId == null ? null : p.attackerId,
-        startedAt,
-        until,
-        spin: Number.isFinite(p.spin) ? p.spin : 0,
-        flipSpin: Number.isFinite(p.flipSpin) ? p.flipSpin : (Number.isFinite(p.spin) ? p.spin : 0),
-        leverArm: Number.isFinite(p.leverArm) ? p.leverArm : null,
-        inDurationS: Number.isFinite(p.inDurationS) ? p.inDurationS : 0.133,
-        dirX: Number.isFinite(p.dirX) ? p.dirX : NaN,
-        dirZ: Number.isFinite(p.dirZ) ? p.dirZ : NaN,
-        hitSide: p.hitSide === -1 ? -1 : 1,
-        phase: 'in',
-      });
-    }
-    const tgt = drawnBody(this.state, p.victimId, _hitDrawnBody);
-    if (!tgt || !tgt.alive || !tgt.pos) return;
-    const r = Math.max(4, Number(tgt.radius) || 10);
-    const reduced = this._isReduced();
-    const tick = (this.state && this.state.tick | 0) || 0;
-    const hullScale = Math.max(0.9, Math.min(2.4, r / 12));
-    const { x: aftX, y: aftY, z: aftZ, ax, ay, az } = tumbleVentPose(this, tgt, p.hitSide, _tumbleVent);
-    const svx = (tgt.vel && Number(tgt.vel.x)) || 0;
-    const svy = (tgt.vel && Number(tgt.vel.y)) || 0;
-    const svz = (tgt.vel && Number(tgt.vel.z)) || 0;
-    this._spawnSprite(
-      SPR_PUFF, aftX, aftY, aftZ,
-      0.38, r * 0.34, r * 0.95,
-      reduced ? 0.34 : 0.62, 0, '#857d76',
-      svx * 0.25 - ax * 18, svz * 0.25 - az * 18,
-      1, null, undefined, svy * 0.25 - ay * 18,
-    );
-    this._c0.set('#ffb464');
-    this._c1.set('#302a26');
-    const coughCount = reduced ? 2 : 4;
-    for (let k = 0; k < coughCount; k++) {
-      const spread = seedSigned(tgt.id, tick + k, 241) * 0.55;
-      const c = Math.cos(spread), s = Math.sin(spread);
-      const esp = (18 + seed01(tgt.id, tick + k, 251) * 28) * (0.75 + hullScale * 0.25);
-      this._spawnParticle(
-        aftX, aftZ,
-        svx * 0.2 + (az * s - ax * c) * esp,
-        svz * 0.2 - (az * c + ax * s) * esp,
-        0.30 + k * 0.05, 1.55 * hullScale, 0.3 * hullScale,
-        this._c0, this._c1, 2.2, aftY, 0.5 + svy * 0.2 - ay * esp,
-      );
-    }
-  },
+  _onCombatTumbled(...a) { return onCombatTumbled(this, ...a); },
 
-  _onTumbleRecovering(p) {
-    if (!p || p.victimId == null || !this.state || !this.state.render) return;
-    if (p.victimId === this.state.playerId) return;
-    const now = Number(worldNowFor(this.state)) || 0;
-    const evMap = this.state.render.tumbleEvents || (this.state.render.tumbleEvents = new Map());
-    const startedAt = Number.isFinite(p.startedAt) ? p.startedAt : now;
-    const durationS = Math.max(0.1, Number.isFinite(p.recoveryS) ? p.recoveryS : 0.9);
-    const until = Number.isFinite(p.recoverUntil) ? p.recoverUntil : (startedAt + durationS);
-    evMap.set(p.victimId, {
-      mode: 'recover',
-      startedAt,
-      until,
-      durationS,
-      pulseCount: Number.isFinite(p.pulseCount) ? Math.max(2, Math.min(3, p.pulseCount | 0)) : 2,
-      arrestFrac: Number.isFinite(p.arrestFrac) ? p.arrestFrac : 0.68,
-      flipSign: p.flipSign === -1 ? -1 : 1,
-      yawSign: p.yawSign === -1 ? -1 : 1,
-      initialSpin: Number.isFinite(p.initialSpin) ? p.initialSpin : 0,
-    });
-    this._tumbleBodyQuietEmpty = false;
-  },
+  _onTumbleRecovering(...a) { return onTumbleRecovering(this, ...a); },
 
-  _onTumbleRecovered(p) {
-    if (!p || p.victimId == null) return;
-    const evMap = this.state && this.state.render && this.state.render.tumbleEvents;
-    if (evMap) evMap.delete(p.victimId);
-    if (!this._scene || !this.state || p.victimId === this.state.playerId) return;
-    const poseEnt = drawnBody(this.state, p.victimId, _settleDrawnBody);
-    if (!poseEnt?.pos || !recoveryDriveOnline(this.state, poseEnt)) return;
-    // Clear settle confirmation beat: brief stern drive relight + twin cold-gas trim vents so
-    // the player reads the exact moment a tumbled ship locks back onto its helm.
-    const pos = poseEnt.pos;
-    const vel = poseEnt.vel;
-    const r = Math.max(4, poseEnt.radius || 8);
-    const hullScale = Math.max(0.85, Math.min(2.4, r / 10));
-    const rot = Number(poseEnt.rot) || 0;
-    const cf = Math.cos(rot);
-    const sf = Math.sin(rot);
-    const rx = -sf;
-    const rz = cf;
-    const reduced = this._isReduced();
-    const vx = (vel && Number.isFinite(vel.x)) ? vel.x : 0;
-    const vz = (vel && Number.isFinite(vel.z)) ? vel.z : 0;
-    const sternX = pos.x - cf * r * 0.82;
-    const sternZ = pos.z - sf * r * 0.82;
-    this._spawnSprite(
-      SPR_FLASH, sternX, 0.55, sternZ,
-      0.13, 2.2 * hullScale, 5.2 * hullScale,
-      reduced ? 0.44 : 0.84, 0, '#d8f4ff',
-      vx * 0.35 - cf * 14, vz * 0.35 - sf * 14, 1.8, rot + Math.PI,
-    );
-    const jetLen = (reduced ? 6.0 : 10.5) * hullScale;
-    const jetW = (reduced ? 0.42 : 0.68) * hullScale;
-    this._spawnProjectileTrailStreak(
-      sternX - cf * jetLen * 0.45, 0.42, sternZ - sf * jetLen * 0.45,
-      0.16, jetW, jetLen,
-      reduced ? 0.45 : 0.88, '#9be8ff',
-      vx * 0.35 - cf * 44, vz * 0.35 - sf * 44,
-      -cf, -sf, 0.82,
-    );
-    if (!reduced) {
-      this._c0.set('#e8f7ff'); this._c1.set('#3b6078');
-      for (let side = -1; side <= 1; side += 2) {
-        this._spawnParticle(
-          pos.x + cf * r * 0.42 + rx * side * r * 0.42,
-          pos.z + sf * r * 0.42 + rz * side * r * 0.42,
-          vx * 0.4 + rx * side * 20, vz * 0.4 + rz * side * 20,
-          0.22, 1.5 * hullScale, 0.35 * hullScale,
-          this._c0, this._c1, 2.6, 0.5, 0.4,
-        );
-      }
-    }
-  },
+  _onTumbleRecovered(...a) { return onTumbleRecovered(this, ...a); },
 
   _onShipDeathPop(p) {
     if (!this._scene || !p) return;
@@ -15338,14 +14331,6 @@ function sameTetherIdentity(a, b) {
   return a === b || (a != null && b != null && String(a) === String(b));
 }
 
-function collisionVisualEntity(owner, id, generation) {
-  if (generation == null) return owner._ent(id);
-  const actor = representativeActorForId(owner.state, id);
-  if (actor) return actor.occupantGeneration === generation ? actor : null;
-  const entity = owner._ent(id);
-  return entity?.occupantGeneration === generation && entity.alive !== false
-    && !structuralActorIsSuperseded(owner.state, entity) ? entity : null;
-}
 
 function exactLineEntity(owner, id, generation) {
   const actor = representativeActorForId(owner.state, id);

@@ -344,8 +344,9 @@ test('three verbs in one moment keep a shape and a duplicate flash is dropped', 
   assert.equal(duplicateBombDropsFlash(secondBomb), true);
   assert.equal(secondBomb.shape, true);
   const vfx = readFileSync(new URL('../src/render/vfx.js', import.meta.url), 'utf8');
-  const bombAt = vfx.indexOf('_onBombDetonated(p) {');
-  const bombBody = vfx.slice(bombAt, vfx.indexOf('_onBombFieldEnded(p)', bombAt));
+  const weaponHandlers = readFileSync(new URL('../src/render/vfx/handlers/weaponHandlers.js', import.meta.url), 'utf8');
+  const bombAt = weaponHandlers.indexOf('onBombDetonated(vfx, p) {');
+  const bombBody = weaponHandlers.slice(bombAt, weaponHandlers.indexOf('onBombFieldEnded(', bombAt));
   assert.doesNotMatch(bombBody, /if\s*\(\s*!gate\.drawSprites\s*\)\s*return false/);
   assert.match(bombBody, /_emitBombMaterial\('bombs:detonated'/);
   const actionAt = vfx.indexOf('_onActionVfx(name, payload) {');

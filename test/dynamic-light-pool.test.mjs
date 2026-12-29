@@ -166,7 +166,8 @@ test('the flight scene mounts at most seven constant lights', () => {
 });
 
 import { bindNocturneScene, sceneLightPool } from '../src/render/nocturne/bridge.js';
-import { vfx, PLAYER_FACING_CONTACT_PRIORITY_FLOOR } from '../src/render/vfx.js';
+import { vfx } from '../src/render/vfx.js';
+import { PLAYER_FACING_CONTACT_PRIORITY_FLOOR } from '../src/render/vfx/handlers/shared.js';
 import { EVENT_LIGHT_GAIN } from '../src/render/vfxColorLightDirector.js';
 
 function effectHost(scene) {

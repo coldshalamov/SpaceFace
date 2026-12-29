@@ -8,7 +8,8 @@ import {
   explosionScheduleFor,
 } from '../src/render/combat/phasedExplosions.js';
 
-const source = readFileSync(new URL('../src/render/vfx.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const source = (readFileSync(new URL('../src/render/vfx.js', import.meta.url), 'utf8')
+  + readFileSync(new URL('../src/render/vfx/handlers/shared.js', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 // ae4a84d220 ([FND:FX-41] fuel explosion staged ignition...) deliberately replaced the
 // inline per-phase bodies in the presentation module: rupture/pressure/causal structural
 // beats now route to ExplosionRupture sheets (src/render/combat/explosionRupture.js) and

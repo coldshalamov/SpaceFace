@@ -13,7 +13,8 @@ import {
   impulseCharges,
 } from '../src/systems/impulseCharges.js';
 
-const source = readFileSync(new URL('../src/render/vfx.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const source = (readFileSync(new URL('../src/render/vfx.js', import.meta.url), 'utf8')
+  + readFileSync(new URL('../src/render/vfx/handlers/shared.js', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const flashKind = Number(source.match(/const SPR_FLASH = (\d+);/)[1]);
 const ringKind = Number(source.match(/const SPR_RING = (\d+);/)[1]);
 

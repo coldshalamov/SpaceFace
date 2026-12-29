@@ -9,7 +9,8 @@ import * as THREE from 'three';
 import { createBus } from '../src/core/eventBus.js';
 import { vfx } from '../src/render/vfx.js';
 
-const source = readFileSync(new URL('../src/render/vfx.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const source = (readFileSync(new URL('../src/render/vfx.js', import.meta.url), 'utf8')
+  + readFileSync(new URL('../src/render/vfx/handlers/shared.js', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const flashKind = Number(source.match(/const SPR_FLASH = (\d+);/)?.[1]);
 const PLAYER_ID = 1;
 const TARGET_ID = 9;

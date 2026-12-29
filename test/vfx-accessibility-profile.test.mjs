@@ -18,9 +18,9 @@ import {
   RIBBON_DISCONTINUITY_MAX_WU,
   RIBBON_NPC_OWNER_CAP,
   eventLightPoolSizeFor,
-  resolveMasslineAccessibilityPolicy,
   vfx,
 } from '../src/render/vfx.js';
+import { resolveMasslineAccessibilityPolicy } from '../src/render/vfx/handlers/shared.js';
 
 test('event-light shader structure stays invariant across live accessibility and quality settings', () => {
   assert.equal(eventLightPoolSizeFor({ particleQuality: 'high', motionReduce: false }), EVENT_LIGHT_BUDGET);

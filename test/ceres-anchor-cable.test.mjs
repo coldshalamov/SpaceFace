@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { NpcCableFx } from '../src/render/combat/npcCableFx.js';
-import { resolveMasslineAccessibilityPolicy } from '../src/render/vfx.js';
+import { resolveMasslineAccessibilityPolicy } from '../src/render/vfx/handlers/shared.js';
 import { createGameState } from '../src/core/gameState.js';
 
 test('borrowed Ceres cable uses the resident pool, follows both sockets, and retires on cast-off', t => {

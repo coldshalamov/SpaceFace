@@ -7,7 +7,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { NpcCableFx } from '../src/render/combat/npcCableFx.js';
 import { noteBodyDrawn, shouldSubmitEntityMesh } from '../src/render/entityMeshVisibility.js';
 import { ROPE_OF } from '../src/systems/scannerReadModel.js';
-import { resolveMasslineAccessibilityPolicy } from '../src/render/vfx.js';
+import { resolveMasslineAccessibilityPolicy } from '../src/render/vfx/handlers/shared.js';
 
 function tow(t) {
   const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.5, 4000);
