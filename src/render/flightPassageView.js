@@ -22,6 +22,7 @@ const BANK = 0xff6276;
 const CREST = 0x9dff72;
 const ARC = 0x24eaff;
 const VENT = 0xff6220;
+const BRINE = 0x98ffde;
 
 function nearestSquare(site, x, z) {
   const vault = VAULT_BY_SECTOR[site.sectorId];
@@ -263,7 +264,7 @@ function mountLights(root, site) {
       bar(vault.offset + side * 43, -5, PASSAGE_ENTRY + 4, 3, 11, 3, 0, LAMP);
     }
     for (const [i, [, x, z, length, yaw, low]] of vault.bars.entries()) {
-      if (!low) continue;
+      if (!low || vault.vents) continue;
       for (const side of [-1, 1]) {
         if (i === vault.swingArm) {
           // The pilot can dive here on the way in. The same two lamps
@@ -276,18 +277,26 @@ function mountLights(root, site) {
           2.8, 2.8, 28, yaw * DEG, BLUE);
       }
     }
-    // Two alternating windows at level flight. A pair of rising mint
-    // strokes under the intake points to a matching crown above the bow.
+    // Ignore the off-centre kit pivot here. The ice intake opens on the
+    // ship's axis. A rising string leads the eye to the lip while its
+    // crown is still above the top of the windscreen.
     for (const vent of vault.vents || []) {
       const z = vault.bars[vent.index][2];
       for (const side of [-1, 1]) {
         bar(vault.offset + vent.side + side * 23, 0, z, 17, 3, 3, side * .58, GOLD);
         if (vent.y < 0) {
           bar(vault.offset + side * 28, vent.y, z - 28, 3, 3, 18, 0, BLUE);
-          bar(vault.offset + side * 27, vent.y + 6, z + 25, 3, 17, 3, 0, 0x98ffde);
+          const slope = new THREE.Matrix4().makeRotationY(-Math.PI/2);
+          for (let i = 0; i < 4; i++) {
+            const step = 24 + 66*i;
+            m.makeRotationX(-.418).multiply(slope).scale(size.set(26, 2.5, 2.5));
+            m.setPosition(vault.offset + side * (28 + 2*i), vent.y + step*.445, z + step);
+            root.setMatrixAt(count, m);
+            root.setColorAt(count++, color.setHex(BRINE));
+          }
         } else {
-          bar(vault.offset + side * 35, vent.y, z, 4, 62, 4, 0, 0x98ffde);
-          bar(vault.offset + side * 21, vent.y + 34, z, 33, 4, 4, 0, 0x98ffde);
+          bar(vault.offset + side * 35, vent.y - 7, z, 4, 62, 4, 0, BRINE);
+          bar(vault.offset + side * 21, vent.y + 25, z, 33, 4, 4, 0, BRINE);
         }
       }
     }
@@ -382,7 +391,7 @@ const HOLD_PAINT = {
   vault_orcus_shadow: [0x343556, 0xffdc88],
   vault_nereid_shoal: [0x30517c, 0x70deff],
   vault_eunomia_gulf: [0x693d41, 0xff8d71],
-  vault_veil_nebula: [0x24666b, 0x98ffde],
+  vault_veil_nebula: [0x24666b, BRINE],
 };
 
 function mountHold(vault, root) {
@@ -499,6 +508,22 @@ function mountHold(vault, root) {
         }
       }
       panel(-hx,hx,-6,-1,hz+.1,hz-.5,steel,.6,.17);
+      if (side === -1 && vault.vents?.[1].index === order) {
+        // A backlit depth gauge on the face of the stranded bow. Its two
+        // chevrons sit above the approaching hull even at maximum depth.
+        const u = x;
+        panel(u-29,u+29,-70,-7,hz+1,hz+1,steel,.12,.18);
+        for (const d of [-1,1]) {
+          for (let k = 0; k < 8; k++) {
+            const v = u + 26*d, h = -66 + k*8;
+            panel(v-1,v+1,h,h+5,hz+1.1,hz+1.1,strip,.28+.1*k);
+          }
+          for (const h of [-58, -36]) {
+            const v = u + d*15;
+            panel(v-4,v+4,h,h+18,hz+1.2,hz+1.2,strip,.63,1.7,-d*15);
+          }
+        }
+      }
       for (const d of [-1,1]) {
         const u = d*(hx - 4);
         panel(u-1,u+1,-56,-42,hz+.9,hz+.9,strip,.6,1.8);

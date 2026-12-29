@@ -162,6 +162,20 @@ test('the light batch follows rebasing, leaves ordinary flight alone and never l
     const vault = VAULT_BY_SECTOR[id];
     assert.equal(colours.filter(c => c === 0xce94ff).length, vault ? 2 : 0);
     if (vault) {
+      if (vault.vents) {
+        const m = new THREE.Matrix4(), trails = [[], []];
+        colours.forEach((color, i) => {
+          if (color !== 0x98ffde) return;
+          batch.getMatrixAt(i, m);
+          const local = m.elements[12] - vault.offset;
+          if (m.elements[14] < 100) trails[Number(local > 0)].push([local, m.elements[13], m.elements[14]]);
+        });
+        assert.deepEqual(trails.map(t => t.length), [4, 4]);
+        for (const [i, [x, y, z]] of trails[0].entries()) {
+          assert.deepEqual(trails[1][i], [-x, y, z], 'centre the rising lights on the opening');
+          if (i) assert.ok(y > trails[0][i-1][1] && z > trails[0][i-1][2]);
+        }
+      }
       pilot.pos = at(vault.offset, PASSAGE_ENTRY);
       assert.equal(passageApproach(state, pilot), 1);
       pilot.pos = at(vault.offset * 2, 0);
