@@ -53,7 +53,6 @@ import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js'
 import { isRepairCanisterEntity } from '../core/pickupKind.js';
 import { isBilletStrike } from '../data/foundryArenaPlan.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
-import { snapshotNativePhysicsImpact } from '../core/physics.js';
 import { passageLoadSurface } from '../world/passageBank.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import {
@@ -343,7 +342,7 @@ export const collisionConsequences = {
       // of damage, assists and the ordinary two-entity consequence path.
       const body = a || b;
       const face = passageLoadSurface(state, body, payload);
-      const impact = face && snapshotNativePhysicsImpact(payload);
+      const impact = face && this.registry?.get?.('physics')?.snapshotNativePhysicsImpact?.(payload);
       if (impact && this._thrownByPlayer(body) && activeThrownCarry(state, body)
         && !(state.player?.tether?.active && state.player.tether.targetId === body.id)) {
         this._tellLoadBank(body, face, impact, state.tick);

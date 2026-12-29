@@ -230,6 +230,9 @@ function unsubscribePhysics(host) {
 
 export const physics = {
   name: 'physics',
+  // Let synchronous contact consumers validate a receipt with its issuing
+  // owner without pulling the entire solver into their module graph.
+  snapshotNativePhysicsImpact,
   // The snapshot payload is a freshly allocated plain object (base64 string + handle map);
   // nothing in it aliases live WASM state, so the defensive save clone is unnecessary.
   saveSnapshotOwned: true,
