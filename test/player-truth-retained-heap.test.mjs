@@ -36,10 +36,23 @@ test('a thousand dense Racing frames retain numeric storage without a heap objec
       }
       global.gc();
       const after = process.memoryUsage();
+      // A process-wide arrayBuffers delta also counts unrelated import buffers
+      // reclaimed between the two GCs. Count the storage the trace still owns.
+      const buffers = new Set();
+      for (const { e } of trace.samples) {
+        const first = e[0], last = e.at(-1);
+        if (e.length !== 1300 || !(first instanceof Float64Array)
+          || first.buffer !== last.buffer || first.byteOffset !== 0
+          || last.byteOffset + last.byteLength !== first.buffer.byteLength
+          || first.buffer.byteLength !== e.length * 12 * Float64Array.BYTES_PER_ELEMENT) {
+          throw new Error('Incomplete packed frame');
+        }
+        buffers.add(first.buffer);
+      }
       console.log(JSON.stringify({ frames: trace.samples.length,
         lastId: trace.samples.at(-1).e.at(-1)[0],
         heapMiB: (after.heapUsed - before.heapUsed) / 1048576,
-        numericBytes: after.arrayBuffers - before.arrayBuffers }));
+        numericBytes: [...buffers].reduce((sum, buffer) => sum + buffer.byteLength, 0) }));
     `], { cwd: new URL('..', import.meta.url), encoding: 'utf8', timeout: 30000 });
   assert.equal(child.status, 0, child.stderr);
   const measured = JSON.parse(child.stdout.trim());
