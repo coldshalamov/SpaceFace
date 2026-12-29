@@ -589,10 +589,11 @@ test('cosmetic VFX follow the live table, not a 1500 WU horizon', () => {
 
 test('VFX owners use the live table for station work, seams, jobs and loot wakes', async () => {
   const { readFile } = await import('node:fs/promises');
-  const [host, station, jobs, loot] = await Promise.all([
+  const [host, station, jobs, loot, worldUpdates, ropeUpdates, trailUpdates] = await Promise.all([
     'vfx.js', 'vfx/stationOperationVfx.js', 'vfx/npcJobSignatureMethods.js', 'vfx/lootWake.js',
+    'vfx/updates/worldUpdates.js', 'vfx/updates/ropeUpdates.js', 'vfx/updates/trailUpdates.js',
   ].map(path => readFile(new URL(`../src/render/${path}`, import.meta.url), 'utf8')));
-  const seams = host.slice(host.indexOf('_updateSeamMarkers(dt) {'), host.indexOf('const seamLocked'));
+  const seams = worldUpdates.slice(worldUpdates.indexOf('updateSeamMarkers(vfx, dt) {'), worldUpdates.indexOf('const seamLocked'));
   assert.match(seams, /tableVfxDrawWuFromState\(/);
   assert.match(seams, /tableLookAtOrigin\(/);
   assert.match(seams, /shouldDrawTableVfx\(/);
@@ -603,11 +604,15 @@ test('VFX owners use the live table for station work, seams, jobs and loot wakes
   }
   assert.doesNotMatch(station, /VFX_STATION_SIDE_EVENT_DRAW_RANGE = 1500/);
   assert.doesNotMatch(jobs, /NPC_JOB_SIGNATURE_DRAW_RANGE \* NPC_JOB_SIGNATURE_DRAW_RANGE/);
-  assert.match(host, /drawLootWake\(this,/);
+  assert.match(ropeUpdates, /drawLootWake\(vfx,/);
   assert.match(loot, /shouldDrawLootMagnetTrail\(/);
   assert.match(loot, /lootMagnetFocusDelta\(/);
   assert.doesNotMatch(loot, /LOOT_MAGNET_DRAW_RANGE \* LOOT_MAGNET_DRAW_RANGE/);
   assert.doesNotMatch(host, /Math\.min\(\s*this\._tableVfxDrawWu/);
+  for (const updates of [worldUpdates, ropeUpdates, trailUpdates]) {
+    assert.doesNotMatch(updates, /Math\.min\(\s*vfx\._tableVfxDrawWu/,
+      'moved passes keep the live-table fallback, never a clamped field');
+  }
 });
 
 test('instance far cull follows the table, not a 9000 WU horizon', async () => {

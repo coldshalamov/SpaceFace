@@ -242,10 +242,10 @@ test('a required body that is still pending is not a lockable on-glass target', 
 test('reverse brake is one volumetric retro family with no leftover needle trail stacked on it', () => {
   assert.equal(typeof PLAYER_RETRO_VOLUME_RECIPE.id, 'string');
   assert.ok(PLAYER_RETRO_VOLUME_RECIPE.lengthWU > 0);
-  const vfx = readFileSync(resolve(ROOT, 'src/render/vfx.js'), 'utf8');
-  const start = vfx.indexOf('  _updateRetroVolume(player, actuators, dt, a11y'); // the method also takes an allocation argument now
-  const end = vfx.indexOf('  _hideEnergyPlumes() {');
-  assert.ok(start >= 0 && end > start, 'shipped reverse path must remain in vfx.js');
+  const vfx = readFileSync(resolve(ROOT, 'src/render/vfx/updates/trailUpdates.js'), 'utf8');
+  const start = vfx.indexOf('export function updateRetroVolume(vfx, player, actuators, dt, a11y'); // the pass also takes an allocation argument now
+  const end = vfx.indexOf('export function updateStatusAttachedVfx(', start);
+  assert.ok(start >= 0 && end > start, 'shipped reverse path must remain in trailUpdates.js');
   const body = vfx.slice(start, end);
   assert.match(body, /PLAYER_RETRO_VOLUME_RECIPE/);
   assert.match(body, /volume\.update\(/);

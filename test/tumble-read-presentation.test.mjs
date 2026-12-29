@@ -25,7 +25,8 @@ import * as THREE from 'three';
 import { createBus } from '../src/core/eventBus.js';
 import { resolveTumbleBodyLanguage } from '../src/render/masslinePresentation.js';
 import { createMasslineCenterline, writeMasslineCenterline } from '../src/render/masslineCableSurface.js';
-import { vfx, writeTetherVisualEndpoints } from '../src/render/vfx.js';
+import { vfx } from '../src/render/vfx.js';
+import { writeTetherVisualEndpoints } from '../src/render/vfx/handlers/shared.js';
 import { emitTumbleTrail, tumblePlumeStutterOn } from '../src/render/vfx/shipManeuverVfx.js';
 
 const SPR_FLASH = 0;

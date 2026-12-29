@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { createVisualFactory, invalidateVisualFactoryCaches, setFactoryPresentationNow } from '../src/render/visualFactory.js';
 import { createCrowdDraw } from '../src/render/instanceLayer/bodyArchetypes.js';
 import { createPickupMotionTracker } from './helpers/pickupMotionHarness.mjs';
-import { lootTrailColorFor } from '../src/render/vfx.js';
+import { lootTrailColorFor } from '../src/render/vfx/handlers/shared.js';
 import { SWARM_DROP_DEFS, SWARM_DROP_KIND } from '../src/data/swarmDrops.js';
 
 globalThis.__SF_VISUAL_FACTORY_THROW__ = true;

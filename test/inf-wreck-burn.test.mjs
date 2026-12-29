@@ -72,7 +72,7 @@ test('smoke outlives nothing: it never rises and never outlives the cooling wind
 });
 
 test('the live wisp owner consumes the sim stamp and shapes the burn at the breach', () => {
-  const vfx = readFileSync(new URL('../src/render/vfx.js', import.meta.url), 'utf8');
+  const vfx = readFileSync(new URL('../src/render/vfx/updates/trailUpdates.js', import.meta.url), 'utf8');
   assert.match(vfx, /resolveWreckAgeS\(e\.data, simTime\)/,
     'the wisp cadence reads the wreck entity own kill stamp');
   assert.match(vfx, /wreckBurnPicture\(ageS, _wreckBurnScratch\)/);

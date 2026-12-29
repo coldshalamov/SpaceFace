@@ -11,11 +11,8 @@ import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js
 import { createBus } from '../src/core/eventBus.js';
 import { getPropulsionProfile } from '../src/core/flight/propulsionCatalog.js';
 import { mulberry32 } from '../src/core/rng.js';
-import {
-  MONOFILAMENT_BLADE_TAUT_RATIO,
-  vfx,
-  writeTetherVisualEndpoints,
-} from '../src/render/vfx.js';
+import { MONOFILAMENT_BLADE_TAUT_RATIO, vfx } from '../src/render/vfx.js';
+import { writeTetherVisualEndpoints } from '../src/render/vfx/handlers/shared.js';
 import { NPC_LINE_CUT_TAUT_RATIO, tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { DT, stubCombatPhysics } from './helpers/masslinePhysics.mjs';
 

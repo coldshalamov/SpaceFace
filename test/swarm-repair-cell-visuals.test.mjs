@@ -14,7 +14,8 @@ import { COMMODITIES } from '../src/data/commodities.js';
 import { SWARM_BROOD_FAMILIES } from '../src/data/swarmBrood.js';
 import { SWARM_BROOD_LATE_FAMILIES } from '../src/data/swarmBroodLate.js';
 import { createVisualFactory, invalidateVisualFactoryCaches } from '../src/render/visualFactory.js';
-import { lootTrailColorFor, vfx } from '../src/render/vfx.js';
+import { vfx } from '../src/render/vfx.js';
+import { lootTrailColorFor } from '../src/render/vfx/handlers/shared.js';
 
 globalThis.__SF_VISUAL_FACTORY_THROW__ = true;   // a wiring bug must fail the test, not fall back
 

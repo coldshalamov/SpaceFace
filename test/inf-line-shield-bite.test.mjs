@@ -111,7 +111,7 @@ test('the bite lands on the live contact wire the shield shell samples', () => {
 });
 
 test('the live owners are wired: latch bite, break bite and sustained strain all feed the shell', () => {
-  const vfx = readFileSync(new URL('../src/render/vfx.js', import.meta.url), 'utf8');
+  const vfx = readFileSync(new URL('../src/render/vfx/updates/ropeUpdates.js', import.meta.url), 'utf8');
   const events = readFileSync(new URL('../src/render/vfx/tetherCableEventMethods.js', import.meta.url), 'utf8');
   assert.match(events, /import \{ addShieldContact \} from '\.\.\/weapons\/shieldContacts\.js';/);
   // FX-34 seated-socket call shape, replacing the old `resolveLatchShieldBite(target, ship.x,
@@ -122,7 +122,7 @@ test('the live owners are wired: latch bite, break bite and sustained strain all
     'FX-34: the latch handler bites the shielded target at the seated socket (p.targetX/Z), else the owner pos');
   assert.match(events, /LINE_SHIELD_BREAK_STRENGTH/,
     'a break under load lands its own bite');
-  assert.match(vfx, /resolveLineShieldSustain\(\s*this\._causeNow\(\), this\._lineShieldBiteAt/,
+  assert.match(vfx, /resolveLineShieldSustain\(\s*vfx\._causeNow\(\), vfx\._lineShieldBiteAt/,
     'the latch-rim frame read sustains the strain bite');
 });
 

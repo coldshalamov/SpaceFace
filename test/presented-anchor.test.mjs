@@ -8,7 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { beginPresentedAnchorFrame, endPresentedAnchorFrame, presentedAnchorRot, presentedAnchorXZ } from '../src/render/presentedAnchor.js';
-import { writeTetherVisualEndpoints } from '../src/render/vfx.js';
+import { writeTetherVisualEndpoints } from '../src/render/vfx/handlers/shared.js';
 
 const DT = 1 / 60;
 

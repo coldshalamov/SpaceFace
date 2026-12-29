@@ -14,12 +14,8 @@ import {
   resolveVfxAccessibilityProfile,
   BIG_FLASH_FRACTION, BIG_FLASHES_PER_SECOND, createFlashBudget,
 } from '../src/render/vfxAccessibility.js';
-import {
-  RIBBON_DISCONTINUITY_MAX_WU,
-  RIBBON_NPC_OWNER_CAP,
-  eventLightPoolSizeFor,
-  vfx,
-} from '../src/render/vfx.js';
+import { eventLightPoolSizeFor, vfx } from '../src/render/vfx.js';
+import { RIBBON_DISCONTINUITY_MAX_WU, RIBBON_NPC_OWNER_CAP } from '../src/render/vfx/handlers/shared.js';
 import { resolveMasslineAccessibilityPolicy } from '../src/render/vfx/handlers/shared.js';
 
 test('event-light shader structure stays invariant across live accessibility and quality settings', () => {

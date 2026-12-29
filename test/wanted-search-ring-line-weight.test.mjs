@@ -15,7 +15,8 @@ import * as THREE from 'three';
 
 import { createBus } from '../src/core/eventBus.js';
 import { heat, heatLevelFor, heatRadiusForLevel } from '../src/systems/heat.js';
-import { vfx, WANTED_RING_LINE_HALF_WU, wantedRingRimHalfWidth } from '../src/render/vfx.js';
+import { vfx } from '../src/render/vfx.js';
+import { WANTED_RING_LINE_HALF_WU, wantedRingRimHalfWidth } from '../src/render/vfx/handlers/shared.js';
 
 const PLAYER_ID = 1;
 

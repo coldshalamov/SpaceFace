@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { vfx, MINING_BEAM_RELEASE_S } from '../src/render/vfx.js';
+import { vfx } from '../src/render/vfx.js';
+import { MINING_BEAM_RELEASE_S } from '../src/render/vfx/handlers/shared.js';
 
 function fixture() {
   const system = Object.create(vfx);

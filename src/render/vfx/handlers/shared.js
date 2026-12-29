@@ -6,6 +6,12 @@ import { resolveVfxAccessibilityProfile } from '../../vfxAccessibility.js';
 // Shared scratch and helpers for the vfx event handlers, moved out of vfx.js
 // (STRUCT-SPLIT-VFX-HANDLERS-COMBAT). Verbatim; vfx.js imports back what it uses.
 
+import { assertDynamicBufferOwnerWritable, commitDynamicBufferOwner, markDynamicBufferItems } from '../../dynamicBufferRanges.js';
+import { LEGACY_RCS_SOCKET_KEY } from '../../thruster/bodySockets.js';
+import { readPresentedLinePose } from '../../presentedFrameRecord.js';
+import { tetherVisualRadius, visualLineMount } from '../../../runtime/combatLineFrames.js';
+import { globalShipMicroMotion } from '../../shipMicroMotion.js';
+import { projectHullSocket } from '../../instanceLayer/poseOffsets.js';
 export const PLAYER_FACING_CONTACT_PRIORITY_FLOOR = 0.78;
 
 export const SPR_COMBUSTION = 4; // asymmetric flame body: irregular edge, directional aspect, fast core-to-sheath fade
@@ -178,3 +184,285 @@ export const weaponImpacts = createWeaponImpactVfxMethods({
   hashVfxId,
   resolveRicochet,
 });
+
+export function richEngineTrailsEnabled(video) {
+  if (!video || video.engineTrails === false) return false;
+  if (video.particleQuality === 'low' || video.motionReduce) return false;
+  return true;
+}
+
+export const DYING_STAGED_CAP = 6;
+
+export const RIBBON_NPC_OWNER_CAP = 24;
+
+export function thrusterSocketFor(ctx, e, role) {
+  if (typeof ctx._queryBodySockets === 'function') {
+    const list = ctx._queryBodySockets(e, role);
+    if (list) return list.length ? list[0] : null;
+  }
+  const key = LEGACY_RCS_SOCKET_KEY[role];
+  if (!key || typeof ctx._rcsSocketObjects !== 'function') return null;
+  const cache = ctx._rcsSocketObjects(e);
+  return (cache && cache[key]) || null;
+}
+
+export function socketViewFor(socket, e) {
+  if (!socket || socket.isBodySocketPose === true) return null;
+  return e && e.view;
+}
+
+export function releaseKillHold(rec, free) {
+  while (rec.first) {
+    const part = rec.first;
+    rec.first = part.nextHeld;
+    part.removeFromParent();
+    part.geometry = part.material = part.nextHeld = null;
+    free.push(part);
+  }
+  rec.showShot = false;
+  rec.p = null;
+}
+
+export const LOOT_MAGNET_MAX_TRAILED = 24;
+
+export function writeTetherVisualEndpoints(source, target, remote, out, alpha = 1, state = null, cable = null) {
+  if (!source || !target || !out || !source.pos || !target.pos) return false;
+  if (!cable) TETHER_SOURCE_ANCHOR.misses = TETHER_TARGET_ANCHOR.misses = 3;
+  const a = readPresentedLinePose(source, alpha, state, cable?.sourcePose || TETHER_SOURCE_ANCHOR);
+  const b = readPresentedLinePose(target, alpha, state, cable?.targetPose || TETHER_TARGET_ANCHOR);
+  const sourceX = a.x, sourceZ = a.z;
+  const targetX = b.x, targetZ = b.z;
+  if (!Number.isFinite(sourceX) || !Number.isFinite(sourceZ)
+    || !Number.isFinite(targetX) || !Number.isFinite(targetZ)) return false;
+
+  let ax;
+  let az;
+  const socketA = presentedLineSocket(state, source, remote, true, a, cable);
+  out.ay = a.y + (socketA?.y || 0);
+  if (socketA) {
+    ax = sourceX + socketA.x;
+    az = sourceZ + socketA.z;
+  } else if (remote) {
+    const sourceDx = targetX - sourceX;
+    const sourceDz = targetZ - sourceZ;
+    const sourceDistance = Math.hypot(sourceDx, sourceDz);
+    if (!cable && !(sourceDistance > 1e-6)) return false;
+    const reach = tetherVisualRadius(source) * 0.88;
+    const scale = cable ? Math.min(0.5, reach / sourceDistance) : reach / sourceDistance;
+    ax = sourceX + sourceDx * scale;
+    az = sourceZ + sourceDz * scale;
+  } else {
+    const radius = Number.isFinite(source.radius) && source.radius > 0 ? source.radius : 6;
+    const offset = radius;
+    ax = sourceX + Math.cos(a.rot) * offset;
+    az = sourceZ + Math.sin(a.rot) * offset;
+  }
+
+  const targetDx = targetX - ax;
+  const targetDz = targetZ - az;
+  const targetDistance = Math.hypot(targetDx, targetDz);
+  if (!cable && !(targetDistance > 1e-6)) return false;
+  const dirX = targetDistance > 0 ? targetDx / targetDistance : 1;
+  const dirZ = targetDistance > 0 ? targetDz / targetDistance : 0;
+  const targetRadius = tetherVisualRadius(target);
+  const socketB = presentedLineSocket(state, target, remote, false, b, cable);
+  out.by = b.y + (socketB?.y || 0);
+  out.socket = !!socketB;
+  const inset = cable ? Math.min(targetRadius * 0.88, targetDistance * 0.95) : targetRadius * 0.88;
+  const bx = targetX + (socketB ? socketB.x : -dirX * inset);
+  const bz = targetZ + (socketB ? socketB.z : -dirZ * inset);
+  const chordX = bx - ax;
+  const chordZ = bz - az;
+  const chord = Math.max(1e-6, Math.hypot(chordX, chordZ));
+  // Overlapping visual radii can reverse the surface chord even though its magnitude is non-zero.
+  // Treat that as degenerate so the break cannot emit two stacked or inverted endpoint bursts.
+  if (!cable && chordX * dirX + chordZ * dirZ <= 1e-6) return false;
+
+  out.ax = ax;
+  out.az = az;
+  out.bx = bx;
+  out.bz = bz;
+  out.dirX = chordX / chord;
+  out.dirZ = chordZ / chord;
+  out.chord = chord;
+  out.targetRadius = targetRadius;
+  return true;
+}
+
+export function masslineReleaseFlashReduced(settings) {
+  const video = settings && settings.video;
+  const accessibility = settings && settings.accessibility;
+  return !!((video && video.flashReduce)
+    || (accessibility && (accessibility.flashReduce || accessibility.reducedFlash)));
+}
+
+export const _trailDrawnBody = { pos: { x: 0, z: 0 } };
+
+export const VFX_POWER_PREVIEW_HZ = 15;
+
+export function hideCue(record) {
+  if (!record) return;
+  clearCueParts(record);
+  record.key = record.tint = record.plans = record.zonePlans = null;
+  record.scratch.indexCount = 0;
+  record.mesh.visible = false;
+  record.mesh.material.opacity = 0;
+  record.mesh.geometry.setDrawRange(0, 0);
+}
+
+export function cueChanged(host, record, fields, x, z, frameLocal = false) {
+  const world = host.state.world;
+  fields.push(world?.currentSectorId, world?.enterSerial,
+    record.dynamicBufferOwner?.coordinator?.diagnostics.contextRestores);
+  const prev = record.key;
+  if (prev && prev.length === fields.length && fields.every((value, i) => value === prev[i])) return false;
+  clearCueParts(record);
+  record.key = fields;
+  const local = frameLocal ? { x, z } : host._toLocalXZ(x, z, {});
+  record.mesh.position.set(local.x, 0, local.z);
+  return true;
+}
+
+export const WANTED_RING_LINE_HALF_WU = 2.2;
+
+function presentedLineSocket(state, entity, remote, source, pose, cable) {
+  if (!state || entity.id == null) return null;
+  const committed = state.render?.combatLine;
+  const packet = committed?.managed && committed.tether;
+  const line = packet || (remote ? state.player?.remoteMassline : state.player?.tether);
+  let x, y, z;
+  if (cable && !cable.wasActive) {
+    // The guarded release fade still belongs to the just-cut fittings.
+    x = pose.mountX; y = pose.mountY; z = pose.mountZ;
+  } else if (committed?.cut || !line?.active || line.targetId == null) {
+    return null;
+  } else if (packet) {
+    const end = source ? line.source : line.target;
+    const world = source ? line.sourceAnchor : line.targetAnchor;
+    if (!world || end?.id !== entity.id || end.occupantGeneration !== entity.occupantGeneration) return null;
+    const dx = world.x - end.pos.x, dz = world.z - end.pos.z;
+    const yaw = end.rot ?? 0;
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    x = c * dx + s * dz;
+    y = (world.y || 0) - (end.pos.y || 0);
+    z = c * dz - s * dx;
+  } else {
+    const a = state.combat?.attachments?.byId?.[line.attachmentId];
+    const id = source ? (remote ? line.sourceId : state.playerId) : line.targetId;
+    if (id != null && entity.id !== id) return null;
+    if (a) {
+      if (a.state !== 'active' || (source ? a.ownerId : a.targetId) !== entity.id) return null;
+      const generation = source ? a.ownerGeneration : a.targetGeneration;
+      if (generation != null && generation !== entity.occupantGeneration) return null;
+    }
+    const local = visualLineMount(entity, source ? a?.sourceAnchorLocal : a?.targetAnchorLocal, source && !remote);
+    x = local?.x; y = local?.y; z = local?.z;
+  }
+  if (cable?.wasActive) {
+    pose.mountX = x; pose.mountY = y; pose.mountZ = z;
+  }
+  if (!Number.isFinite(x) || !Number.isFinite(z) || x * x + z * z + (y || 0) ** 2 < 1e-6) return null;
+  const rec = globalShipMicroMotion.peekRecord(entity.id);
+  const local = rec && rec.generation === entity.occupantGeneration && (rec.mountHull || rec.fragmentPose)
+    ? rec.localPose : null;
+  return projectHullSocket(TETHER_SOCKET, x, z, pose.rot, entity.presentation?.tumble || entity, local, y || 0);
+}
+
+function clearCueParts(record) {
+  const root = record.mesh;
+  for (let i = root.children.length - 1; i >= 0; i--) {
+    const part = root.children[i];
+    root.remove(part);
+    // The root owns the shared buffers. Release only the child binding state.
+    part.geometry.setIndex(null);
+    part.geometry.deleteAttribute('position');
+    part.geometry.deleteAttribute('color');
+    part.geometry.dispose();
+  }
+}
+
+const TETHER_SOURCE_ANCHOR = { x: 0, z: 0 };
+
+const TETHER_TARGET_ANCHOR = { x: 0, z: 0 };
+
+export const RIBBON_DISCONTINUITY_MAX_WU = 640;
+
+export function lootTrailColorFor(e) {
+  const data = (e && e.data) || {};
+  if (e && e.type === 'payload') return '#4fbf8f';
+  if (data.kind === 'swarm_repair' || data.swarmRepair === true) return LOOT_TRAIL_SWARM_REPAIR;
+  if (data.kind === 'swarm_drop' || data.swarmDrop === true) return '#ffd24a';
+  if (data.kind === 'credits' || data.kind === 'credit_chip') return '#ffcc44';
+  return oreColor(data.commodityId);
+}
+
+export const MINING_BEAM_RELEASE_S = 0.98;
+
+export function wantedRingRimHalfWidth(radiusWu) {
+  const r = Number.isFinite(radiusWu) && radiusWu > 0 ? radiusWu : 1;
+  return WANTED_RING_LINE_HALF_WU / r;
+}
+
+const LOOT_TRAIL_SWARM_REPAIR = '#84ffd2';
+
+const TETHER_SOCKET = {};
+
+export const DYING_FIRE_AT = 0.65;
+
+export const DYING_SPARK_AT = 0.35;
+
+export function commitLineStrip(record, indexCount) {
+  const owner = record.dynamicBufferOwner;
+  if (owner?.disposed) return;
+  assertDynamicBufferOwnerWritable(owner);
+  const geo = record.mesh.geometry;
+  const vertices = indexCount / 6 * 4;
+  if (vertices) {
+    const source = record.scratch || record;
+    stageLineAttribute(owner, 0, geo.attributes.position, source.positions, vertices);
+    if (source.colors) stageLineAttribute(owner, 1, geo.attributes.color, source.colors, vertices);
+  }
+  geo.setDrawRange(0, indexCount);
+  commitDynamicBufferOwner(owner, vertices);
+}
+
+export function publishCue(record, vertices, dirty, opacity, recolor = true) {
+  const { mesh, dynamicBufferOwner: owner } = record;
+  mesh.material.opacity = opacity;
+  mesh.visible = true;
+  if (!dirty && !recolor) return;
+  if (owner && !owner.invalid) {
+    if (dirty) markDynamicBufferItems(owner, 0, 0, vertices);
+    markDynamicBufferItems(owner, 1, 0, vertices);
+    commitDynamicBufferOwner(owner, vertices);
+  } else {
+    if (dirty) mesh.geometry.attributes.position.needsUpdate = true;
+    mesh.geometry.attributes.color.needsUpdate = true;
+  }
+}
+
+export function scaleTint(record, start, end, level) {
+  const colors = record.scratch.colors;
+  for (let i = start; i < end; i++) colors[i] = record.tint[i] * level;
+}
+
+function stageLineAttribute(owner, binding, attribute, source, vertices) {
+  const dst = attribute.array;
+  let first = -1;
+  let dirty = false;
+  for (let v = 0; v < vertices; v++) {
+    const i = v * 3;
+    if (dst[i] === source[i] && dst[i + 1] === source[i + 1] && dst[i + 2] === source[i + 2]) {
+      if (first >= 0) markDynamicBufferItems(owner, binding, first, v - first);
+      first = -1;
+      continue;
+    }
+    if (first < 0) first = v;
+    dirty = true;
+    dst[i] = source[i];
+    dst[i + 1] = source[i + 1];
+    dst[i + 2] = source[i + 2];
+  }
+  if (first >= 0) markDynamicBufferItems(owner, binding, first, vertices - first);
+  if (!owner && dirty) attribute.needsUpdate = true;
+}
