@@ -290,13 +290,23 @@ check('firstFlight control-hint wall is deferred until B0 is complete/silent', (
 // ── 4. Voice: one concise tutorial beat ───────────────────────────────────────
 
 check('tutorial voice is a single chokepoint with one B0 beat line', () => {
-  assert.match(ONBOARDING_SRC, /_sayTutorial\(text,\s*\{\s*visual\s*=\s*true\s*\}\s*=\s*\{\}\)/,
-    'single tutorial-voice chokepoint');
-  assert.match(
-    ONBOARDING_SRC,
-    /channel:\s*'tutorial'[\s\S]{0,80}id:\s*'tutorial:beat'/,
-    'B0 entry voice uses the tutorial channel with stable beat id (one voice at a time)',
-  );
+  const spoken = [], events = [];
+  const host = Object.assign(Object.create(onboarding), {
+    state: { simTime: 3, onboarding: {} },
+    bus: { emit: type => events.push(type) },
+    helpers: { voice: { say: line => { spoken.push(line); return true; } } },
+  });
+  const text = 'Thrust until the speed shows 40 m/s.';
+  const valid = () => host.state.simTime < 6;
+  host._sayTutorial(text, { valid });
+  assert.deepEqual(events, ['tutorial:say'], 'one announcement and no duplicate toast');
+  assert.equal(spoken.length, 1, 'one visual line by default');
+  assert.equal(spoken[0].text, text);
+  assert.equal(spoken[0].channel, 'tutorial');
+  assert.equal(spoken[0].id, 'tutorial:beat');
+  assert.equal(spoken[0].valid(), true);
+  host.state.simTime = 7;
+  assert.equal(spoken[0].valid(), false, 'the voice can withdraw a stale instruction');
   assert.match(
     ONBOARDING_SRC,
     /_sayTutorial\(ob\.beatAction,\s*\{\s*visual:\s*!persistentObjectiveOwnsLine\s*\}\)/,
