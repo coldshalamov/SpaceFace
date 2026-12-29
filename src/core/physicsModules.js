@@ -10,7 +10,7 @@ export const PHYSICS_ASSETS = Object.freeze({
   // Built by scripts/engine/build-battle.mjs, which also writes this hash.
   battle: Object.freeze({
     source: 'src/core/battle/battle.wasm', destination: 'battle.wasm',
-    sha256: 'fab4a5cea7316563686065d49a479666c8136eb0497609c21eae49276afdc63b',
+    sha256: '2ad4fd4895a2fcd56ded2b39bcc639689208e59a8dbc476c4fe0d671044d94f8',
   }),
 });
 
