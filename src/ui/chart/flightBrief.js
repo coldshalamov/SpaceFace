@@ -44,6 +44,22 @@ function split(state, site, route) {
   return label + (best ? `<br>Best ${(best / 100).toFixed(2)}s` : '');
 }
 
+// A top view would stack both Chase lines on top of one another. This side
+// elevation reads left to right and shows where to start the descent.
+function crestBrief(state, site) {
+  if (!site.crest) return '';
+  const path = site.crest.map(([z, y]) => `${z} ${-y}`).join(' ');
+  return `<div class="gm-fb-crest">
+    <svg viewBox="-305 -175 580 242" fill="none" aria-hidden="true">
+      <path d="M-290 0H255" stroke="currentColor" opacity=".45" stroke-width="4" stroke-dasharray="12 10"/>
+      ${site.spans.map(([, , z]) => `<path d="M${z} -17v34" stroke="#75dfff" stroke-width="20"/>`).join('')}
+      <path d="M-297 0L${path} 245 0" stroke="currentColor" opacity=".6" stroke-width="6"/>
+      ${site.crest.map(([z, y, r]) => `<ellipse cx="${z}" cy="${-y}" rx="11" ry="${r}" stroke="currentColor" stroke-width="8"/>`).join('')}
+    </svg>
+    <div><b>Green hoops · +${split(state, site, 'crest')}</b><br>${esc(site.crestCue)}</div>
+  </div>`;
+}
+
 export function flightBrief(state, target) {
   if (target?.kind !== 'zone') return '';
   const site = [PASSAGE_BY_SECTOR[target.sectorId], VAULT_BY_SECTOR[target.sectorId]]
@@ -59,7 +75,7 @@ export function flightBrief(state, target) {
   const inside = site.flank ? 'Dive on blue · +' + split(state, site, 'dive') : 'Only the blue beams have room below.';
   return `<div class="gm-flight-preview">
     <div class="gm-ins-target-name">${esc(site.name)}</div>
-    ${remote ? `<div class="gm-fb-lead"><b>${esc(target.destinationName)}</b> · Plot a course to the sector. On arrival, select this site again to fly to its entrance.</div>` : ''}
+    ${remote ? `<div class="gm-fb-lead"><b>${esc(target.destinationName)}</b> · Plot Course, then Engage Route. On arrival, select this site again to fly to its entrance.</div>` : ''}
     <div class="gm-fb-lead">${esc(site.reason)}</div>
     ${job ? `<div class="gm-fb-job"><b>${esc(job.name)}</b> · ${pulse} at the entrance to ${esc(job.prompt)}.</div>` : ''}
     <div class="gm-fb-plan">
@@ -70,6 +86,7 @@ export function flightBrief(state, target) {
       </div>
     </div>
     ${site.bank ? `<div class="gm-fb-bank-note">${bank[site.bank.kind]}</div>` : ''}
+    ${crestBrief(state, site)}
     <div class="gm-fb-keys"><b>${esc(view)}</b> switch view<br>${esc(chaseIntro(state, device))}
       ${!site.flank && !job ? `<br>${pulse} for a cargo contact.` : ''}</div>
   </div>`;

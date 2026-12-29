@@ -109,7 +109,7 @@ test('from Helios, known flight sites plot a sector only, then offer their real 
   assert.equal(matches('Shadow Orrery').length, 0, 'the fog still hides a remote maze');
   const [quarry] = matches('maze Pallas');
   assert.equal(quarry.name, 'Lockjaw Quarry');
-  assert.match(flightBrief(state, quarry), /Pallas Drift.*Plot a course/);
+  assert.match(flightBrief(state, quarry), /Pallas Drift.*Plot Course, then Engage Route/);
   assert.doesNotMatch(flightBrief(state, quarry), /Lapidary hopper/);
   for (const site of sites.filter(s => s.sectorId !== home.sectorId)) {
     state.world.discovery[site.sectorId] = { discovered:true, visitedCount:1 };
@@ -121,7 +121,7 @@ test('from Helios, known flight sites plot a sector only, then offer their real 
     assert.deepEqual(action.coursePayload, { type:'sector', sectorId:site.sectorId, path:null, label:site.name });
     const arrived = createGameState(49);
     flight(arrived, site);
-    assert.doesNotMatch(flightBrief(arrived, remote), /Plot a course/);
+    assert.doesNotMatch(flightBrief(arrived, remote), /Engage Route/);
     const local = resolveGalaxyMapPrimaryAction(arrived, remote);
     assert.equal(local.label, 'Fly to entrance');
     assert.deepEqual(local.coursePayload.pos, toGlobal(site, site.entry));

@@ -31,7 +31,7 @@ import { entityWeaponBlocked } from '../combat/runtime.js';
 import { laneWriteSetting } from '../core/simLaneSharedCommands.js';
 import { activeSteerLock, resolveSteeringView, racingRigOf } from '../systems/racingSteer.js';
 import { createRacingCameraBlend, launchCameraHeading, stepRacingCameraBlend, followFlightHeight, swingRide } from './racingCameraBlend.js';
-import { lowPassageEye, passageApproach } from './flightPassageView.js';
+import { frameCrest, lowPassageEye, passageApproach } from './flightPassageView.js';
 import {
   clampFocusOffsetToScreenFraction,
   clampFocusToCentralView,
@@ -1572,6 +1572,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         playerSpeed > 18 || state.input?.fire || state.input?.manualFlightInput || state.input?.moveX || state.input?.moveZ,
         reduced || stern || _deathCam || _fieldBuildBlend > .05 || directorOwnsComposition || c.zoom !== SWARM_ZOOM.rest);
       racingRigOf(state && state.settings, _racingRig);
+      if (stern && !reduced) frameCrest(state, p, _racingRig);
       _racingRig.distance = Math.max(_racingRig.distance, hullRadius * 2.2);
       _racingRig.height = Math.max(_racingRig.height, hullRadius * 0.8);
       _racingMotion.vx = p && p.vel ? p.vel.x : NaN;

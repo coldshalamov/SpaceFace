@@ -768,6 +768,9 @@ ${F} .gm-fb-stud { fill:${GOLD_HOT}; }
 ${F} .gm-fb-inner { stroke:#75dfff; stroke-width:6; }
 ${F} .gm-fb-keys { font-size:13px; line-height:1.45; }
 ${F} .gm-fb-bank-note { color:#ff9ec1; margin:0 0 6px; }
+${F} .gm-fb-crest { display:grid; grid-template-columns:46% 1fr; align-items:center; gap:8px; font-size:13px; margin:0 0 8px; }
+${F} .gm-fb-crest svg, ${F} .gm-fb-crest b { color:#acff86; }
+${F} .gm-fb-crest svg { width:100%; }
 ${F} .gm-fb-job { border-left:2px solid ${GOLD}; margin-top:8px; padding-left:8px; }
 ${F} .gm-fb-job b { color:${GOLD_TEXT}; }
 @media (forced-colors:active) {

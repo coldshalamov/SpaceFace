@@ -41,6 +41,19 @@ test('brief respects live steering controls and ignores other targets with simil
   assert.equal(flightBrief({}, { ...target, id:'zone_hangar' }), '');
 });
 
+test('green hoop elevations show the real change of height and keep a separate best', () => {
+  for (const site of FLIGHT_PASSAGES) {
+    const html = flightBrief({ story: { flags: { [site.id + '_crest_cs']: 314 } } }, zone(site));
+    assert.equal(html.includes('Green hoops'), !!site.crest);
+    if (!site.crest) continue;
+    assert.match(html, /Green hoops · \+50% .*<br>Best 3\.14s/);
+    assert.ok(html.includes(site.crestCue));
+    for (const [z, y, r] of site.crest) {
+      assert.ok(html.includes(`<ellipse cx="${z}" cy="${-y}" rx="11" ry="${r}"`));
+    }
+  }
+});
+
 test('the next visit shows only earned times for this passage and this route', () => {
   const site = FLIGHT_PASSAGES[0], flags = { [site.id + '_flank_cs']:385 };
   const state = { story:{ flags } };

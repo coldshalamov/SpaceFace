@@ -4,7 +4,7 @@ import { VAULT_BY_SECTOR } from '../data/wreckVaults.js';
 import { SHIP_SILHOUETTES } from '../data/shipSilhouettes.js';
 import { sectorGlobalOrigin } from '../data/sectorCoordinates.js';
 import { readFrameOrigin } from './frameCoordinates.js';
-import { activeAuthoredRace, resolveSteeringView } from '../systems/racingSteer.js';
+import { activeAuthoredRace, RACING_RIG_DEFAULT, resolveSteeringView } from '../systems/racingSteer.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
 
 // A pair of gold studs marks the next bend, two blue rails descend to
@@ -16,6 +16,7 @@ const LAMP = 0xe6faff;
 const DARK = 0x365777;
 const SALVAGE = 0xce94ff;
 const BANK = 0xff6276;
+const CREST = 0x9dff72;
 
 function nearestSquare(site, x, z) {
   const vault = VAULT_BY_SECTOR[site.sectorId];
@@ -46,6 +47,26 @@ export function passageApproach(state, pilot, framing) {
     framing.passageZ = site.cos * run * .32 * mix;
   }
   return mix;
+}
+
+// From the default stern rig the top of a crest would start above the
+// windscreen. Ease the rig back and sight along the deck at either mouth.
+// Steering, pitch, pointer and the solid-clearance solver keep their owners.
+export function frameCrest(state, p, rig) {
+  const site = PASSAGE_BY_SECTOR[state.world?.currentSectorId];
+  if (!site?.crest || !p?.pos || p.pos.y < -45 || state.settings?.gameplay?.racingRigCustom
+      || rig.distance !== RACING_RIG_DEFAULT.distance || rig.height !== RACING_RIG_DEFAULT.height
+      || rig.lookAhead !== RACING_RIG_DEFAULT.lookAhead || !passageApproach(state, p)) return;
+  const sector = sectorGlobalOrigin(site.sectorId);
+  const dx = p.pos.x - sector.x - site.center[0], dz = p.pos.z - sector.z - site.center[1];
+  const x = dx * site.cos + dz * site.sin, z = dz * site.cos - dx * site.sin;
+  const align = -Math.sign(z) * Math.sin(p.rot - site.rot);
+  const t = Math.min(1, (Math.abs(z) - 35) / 182, (505 - Math.abs(z)) / 172,
+    (125 - Math.abs(x)) / 91, (align - 0.6) * 3, 1 + (p.pos.y || 0) / 45);
+  if (!(t > 0)) return;
+  const ease = t * t * (3 - 2 * t);
+  rig.distance += 45 * ease;
+  rig.lookAhead += 130 * ease;
 }
 
 // Keep the stern eye below the structure on a committed dive. Pitch and
@@ -170,11 +191,25 @@ function mountLights(root, site) {
       }
     }
   }
+  // In Chase the green line rises above the blue dive and returns toward
+  // the deck. Leave gaps between the lights so the pilot can aim through
+  // them. Keep these last so the overhead rig can omit them in one count.
+  const levelCount = count;
+  for (const [z, altitude, radius] of site.crest || []) {
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4;
+      m.makeRotationZ(a + Math.PI / 2).scale(size.set(radius * 0.52, 2.3, 2.3));
+      m.setPosition(Math.cos(a) * radius, altitude + Math.sin(a) * radius, z);
+      root.setMatrixAt(count, m);
+      root.setColorAt(count++, color.setHex(CREST));
+    }
+  }
   root.count = count;
   root.instanceMatrix.needsUpdate = true;
   root.instanceColor.needsUpdate = true;
   root.computeBoundingSphere();
   root.rotation.y = -site.rot;
+  return { levelCount, chaseCount: count };
 }
 
 // Only paint the pixels hidden by something nearer than the hull. The
@@ -218,7 +253,7 @@ function hullEcho(path) {
 
 export function createPassageView(scene, state, renderer) {
   const origin = {};
-  let root, current, echo, hull;
+  let root, current, echo, hull, lights;
   const eye = new THREE.Vector3(), center = new THREE.Vector3(), size = new THREE.Vector3();
   function releaseEcho() {
     if (!echo) return;
@@ -265,14 +300,16 @@ export function createPassageView(scene, state, renderer) {
           root.raycast = () => {};
           scene.add(root);
         }
-        mountLights(root, site);
+        lights = mountLights(root, site);
         current = site;
       }
       readFrameOrigin(state, origin);
       root.position.set(x - origin.x, 0, z - origin.z);
+      const chase = (site.crest || pilot.pos.y < -19) && resolveSteeringView(state) === 'racing';
+      root.count = chase ? lights.chaseCount : lights.levelCount;
       root.visible = true;
       if (echo) echo.visible = false;
-      if (!renderer || !(pilot.pos.y < -19) || resolveSteeringView(state) === 'racing') return;
+      if (!renderer || !(pilot.pos.y < -19) || chase) return;
       const id = pilot.data?.defId;
       if (hull !== id) {
         releaseEcho();

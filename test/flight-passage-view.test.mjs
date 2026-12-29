@@ -11,7 +11,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { createChaseCamera } from '../src/render/camera.js';
 import { beginWorldFrame, resetWorldFrame } from '../src/render/worldFrame.js';
 
-function entranceFrame(site, zoom = 144, quiet = false) {
+function entranceFrame(site, zoom = 144, quiet = false, chase = false, custom = false) {
   const at = (x,z) => sectorLocalToGlobalForSector(passagePoint(site, x, z), site.sectorId);
   const ship = { id:1, type:'ship', alive:true, isPlayer:true, team:0, radius:10, maxSpeed:153,
     pos:at(0, PASSAGE_ENTRY - 38), vel:{ x:0, z:0 }, rot:site.rot + Math.PI/2, flags:{}, data:{} };
@@ -21,6 +21,10 @@ function entranceFrame(site, zoom = 144, quiet = false) {
     camera:{zoom, tilt:60}, settings:{video:{fov:50, motionReduce:quiet}},
     render:{}, input:{}, tick:0, simTime:0,
   };
+  if (chase) {
+    state.camera.zoomView = 'racing';
+    state.settings.gameplay = { steeringView:'racing', steeringViewChosen:true, racingRigCustom:custom };
+  }
   const rig = createChaseCamera(state, { innerWidth:1440, innerHeight:900 });
   rig.snapToPlayer();
   beginWorldFrame({ presentedS:0, jumped:true });
@@ -31,14 +35,28 @@ function entranceFrame(site, zoom = 144, quiet = false) {
     rig.follow(beginWorldFrame({ wallDt:1/60, presentedS:state.simTime, history }), 1, ship.pos);
   }
   rig.obj.updateMatrixWorld(true);
-  const project = (x,z) => {
+  const project = (x,z,y=0) => {
     const pt = at(x,z);
-    const v = new THREE.Vector3(pt.x, 0, pt.z).project(rig.obj);
+    const v = new THREE.Vector3(pt.x, y, pt.z).project(rig.obj);
     return Math.max(Math.abs(v.x), Math.abs(v.y));
   };
   return { player:project(0,PASSAGE_ENTRY - 38), bend:project(...site.flank[0]),
+    ...(chase ? { hoops:site.crest.map(([z,y]) => project(0,z,y)) } : {}),
     obstruction:project(0,site.spans[0][2]), distance:state.camera.displayedZoom };
 }
+
+test('Chase shows the first green hoop and the blue dive together on the default approach', t => {
+  t.after(resetWorldFrame);
+  for (const site of FLIGHT_PASSAGES.filter(s => s.crest)) {
+    const frame = entranceFrame(site, 144, false, true);
+    assert.ok(frame.player < .6 && frame.obstruction < .95, site.name);
+    assert.ok(frame.hoops.every(h => h < .94), site.name + ' at ' + frame.hoops);
+    const custom = entranceFrame(site, 144, false, true, true);
+    const quiet = entranceFrame(site, 144, true, true);
+    assert.ok(Math.abs(quiet.player - custom.player) < .001);
+    assert.ok(Math.abs(frame.player - custom.player) > .01);
+  }
+});
 
 test('overhead arrival shows the first bend and the blocked line before the pilot has to choose', t => {
   t.after(resetWorldFrame);
@@ -112,6 +130,28 @@ test('the light batch follows rebasing, leaves ordinary flight alone and never l
       colours.push(color.getHex());
     }
     assert.equal(colours.filter(c => c === 0xff6276).length, site.bank ? 4 : 0);
+    assert.equal(colours.includes(0x9dff72), false, 'high lights leave overhead combat clear');
+    if (site.crest) {
+      state.settings.gameplay.steeringView = 'racing';
+      state.settings.gameplay.steeringViewChosen = true;
+      view.frame();
+      assert.equal(batch.count, colours.length + 8 * site.crest.length);
+      assert.ok(batch.geometry.index.count / 3 * batch.count < 16000);
+      const m = new THREE.Matrix4();
+      for (const [index, [z, y, r]] of site.crest.entries()) {
+        for (let i = 0; i < 8; i++) {
+          const slot = colours.length + index * 8 + i;
+          batch.getMatrixAt(slot, m);
+          batch.getColorAt(slot, color);
+          assert.equal(color.getHex(), 0x9dff72);
+          assert.equal(m.elements[14], z);
+          assert.ok(Math.abs(Math.hypot(m.elements[12], m.elements[13] - y) - r) < 0.001);
+        }
+      }
+      state.settings.gameplay.steeringView = 'overhead';
+      view.frame();
+      assert.equal(batch.count, colours.length);
+    }
     const vault = VAULT_BY_SECTOR[id];
     assert.equal(colours.filter(c => c === 0xce94ff).length, vault ? 2 : 0);
     if (vault) {

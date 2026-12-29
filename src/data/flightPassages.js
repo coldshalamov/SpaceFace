@@ -2,6 +2,8 @@
 // A bar is [model, x, z, length along the mesh's X axis, yaw in degrees].
 // A load is [model, x, z, tonnes, name, commodity, units]. All offsets are in
 // the site's own frame. A pilot following +Z enters at the charted end.
+// A crest is a sequence of [z, altitude, radius] lit apertures above the
+// centreline. All must be crossed in order. They have no collision surface.
 import { deepFreeze } from '../core/deepFreeze.js';
 import { CORE_PASSAGES } from './corePassages.js';
 import { FRONTIER_PASSAGES } from './frontierPassages.js';
@@ -36,7 +38,7 @@ export const PASSAGE_ENTRY = -260;
 export const PASSAGE_EXIT = 240;
 export const PASSAGE_APPROACH = 335;
 export const PASSAGE_DEPTH = -45;
-export const PASSAGE_REFILL = Object.freeze({ dive:0.35, flank:0.2 });
+export const PASSAGE_REFILL = Object.freeze({ dive:0.35, flank:0.2, crest:0.5 });
 export const DEG = Math.PI / 180;
 
 // The optional counters ride with the existing story flags. A pilot with

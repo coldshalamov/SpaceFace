@@ -136,6 +136,8 @@ export const CORE_PASSAGES = [
   },
   {
     sectorId: 'sector_veil_nebula', name: 'Ice Breakwater',
+    crest: [[-144, 79, 30], [27, 130, 26], [156, 60, 28]],
+    crestCue: 'Rise over the ice, then dip toward the second rail.',
     center: [2600, 2600], angle: -45, type: 'anomaly_deep',
     reason: 'Follow the ice around the breakwater for water or dive beneath the rails for boost.',
     bars: [
@@ -153,6 +155,8 @@ export const CORE_PASSAGES = [
   },
   {
     sectorId: 'sector_ashfall_reach', name: 'Cracked Moon',
+    crest: [[-133, 84, 28], [-20, 129, 24], [154, 46, 23]],
+    crestCue: 'Climb over the shell. Start down before the middle rib.',
     center: [3400, 700], angle: -75, type: 'anomaly_deep',
     reason: 'Fight around the shell for circuitry or dive beneath all three ribs to recharge your capacitor.',
     bars: [

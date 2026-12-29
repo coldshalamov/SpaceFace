@@ -86,6 +86,8 @@ export const FRONTIER_PASSAGES = [
   },
   {
     sectorId: 'sector_haumea_rift', name: 'The Blue Crevasse',
+    crest: [[-152, 73, 26], [-54, 114, 25], [146, 20, 26]],
+    crestCue: 'Rise above the first collar and drop toward the ice.',
     center: [1260, -1020], angle: -129, type: 'mining_belt',
     reason: 'Follow the ice to a probe pack or dive under both drill collars to recharge your capacitor.',
     bars: [
@@ -152,6 +154,8 @@ export const FRONTIER_PASSAGES = [
   },
   {
     sectorId: 'sector_proteus_well', name: 'The False Floor',
+    crest: [[-143, 84, 27], [15, 127, 23], [157, 53, 23]],
+    crestCue: 'Crest the nearer deck and skim the far one.',
     center: [850, 460], angle: -34, type: 'ambush_lane',
     reason: 'Circle the wreck for a sounding case or dive under both decks to recharge your capacitor.',
     bars: [
@@ -168,6 +172,8 @@ export const FRONTIER_PASSAGES = [
   },
   {
     sectorId: 'sector_triton_wake', name: 'Needle Wake',
+    crest: [[-125, 92, 27], [-23, 85, 23], [145, -6, 26]],
+    crestCue: 'Tip over early to cross the wake at deck height.',
     center: [800, 1240], angle: -33, type: 'trade_lane',
     reason: 'Bank past the ice teeth for a helium flask or dive under the narrow fin for boost.',
     bars: [
@@ -201,6 +207,8 @@ export const FRONTIER_PASSAGES = [
   },
   {
     sectorId: 'sector_sedna_dark', name: 'Lamplighter’s Turn',
+    crest: [[-162, 73, 28], [-57, 116, 27], [150, 27, 27]],
+    crestCue: 'Climb past two lamps and dive to catch the last.',
     center: [860, 860], angle: -72, type: 'anomaly_deep',
     reason: 'Follow the drums for a reserve cell or dive under the last span for boost toward the Arc.',
     bars: [

@@ -99,7 +99,7 @@ function finish(state, bus, a, route) {
     finally { awards.delete(state); }
   }
   const bonus = level(a.pilot, resource) > before;
-  const title = route === 'dive' ? 'Dive' : 'Flank';
+  const title = route === 'crest' ? 'Crest' : route === 'dive' ? 'Dive' : 'Flank';
   const result = bonus ? ' +' + resource : improved ? ' best' : '';
   bus.emit('toast', { kind:'stunt', channel:'stunt', ttl:2.6,
     text:title + ' ' + (cs / 100).toFixed(2) + 's' + result });
@@ -124,7 +124,7 @@ export function observePassage(state, bus) {
   }
   const dx = p.pos.x - a.first.pos.x, dz = p.pos.z - a.first.pos.z;
   if (dx * dx + dz * dz > 380 * 380) { a.dir = 0; return; }
-  const { cos, sin, spans, flank } = a.site;
+  const { cos, sin, spans, flank, crest } = a.site;
   const x = dx * cos + dz * sin, z = dz * cos - dx * sin, y = p.pos.y || 0;
   const now = state.simTime;
   if (a.dir && (p !== a.pilot || p.occupantGeneration !== a.life || now - a.start > WINDOW
@@ -136,13 +136,13 @@ export function observePassage(state, bus) {
     a.pilot = p;
     a.life = p.occupantGeneration;
     a.start = now;
-    a.beams = a.turns = 0;
+    a.beams = a.turns = a.hoops = 0;
   } else {
     const forward = a.dir === 1;
     // The approach is a staging area. Changing views or choosing a line
     // here shouldn't run down the clock. Time only the gap between gates.
     const start = forward ? PASSAGE_ENTRY : PASSAGE_EXIT;
-    if (!a.beams && !a.turns && x * x + (z - start) ** 2 <= MOUTH * MOUTH) a.start = now;
+    if (!a.beams && !a.turns && !a.hoops && x * x + (z - start) ** 2 <= MOUTH * MOUTH) a.start = now;
     const span = spans[forward ? a.beams : spans.length - a.beams - 1];
     if (span && (a.z - span[2]) * a.dir < 0 && (z - span[2]) * a.dir >= 0) {
       const t = (span[2] - a.z) / (z - a.z);
@@ -150,8 +150,17 @@ export function observePassage(state, bus) {
     }
     const turn = flank[forward ? a.turns : flank.length - a.turns - 1];
     if (turn && Math.abs(y) <= 20 && segmentNear(a, x, z, turn[0], turn[1], 48)) a.turns++;
+    // The ship centre must pierce each light in its own plane. A near pass
+    // in the flat map or a flight along the ceiling cannot collect the line.
+    const hoop = crest && crest[forward ? a.hoops : crest.length - a.hoops - 1];
+    if (hoop && (a.z - hoop[0]) * a.dir < 0 && (z - hoop[0]) * a.dir >= 0) {
+      const t = (hoop[0] - a.z) / (z - a.z);
+      const side = a.x + (x - a.x) * t, rise = a.y + (y - a.y) * t - hoop[1];
+      if (side * side + rise * rise <= hoop[2] * hoop[2]) a.hoops++;
+    }
     if (segmentNear(a, x, z, 0, forward ? PASSAGE_EXIT : PASSAGE_ENTRY, MOUTH)) {
-      if (a.beams === spans.length) finish(state, bus, a, 'dive');
+      if (crest && a.hoops === crest.length) finish(state, bus, a, 'crest');
+      else if (a.beams === spans.length) finish(state, bus, a, 'dive');
       else if (a.turns === flank.length) finish(state, bus, a, 'flank');
       else a.dir = 0;
     }

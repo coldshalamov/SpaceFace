@@ -196,11 +196,11 @@ function instrument(f) {
 function traverse(f, points, y, speed = 168) {
   const { ship, at, state, bus } = f;
   for (let i = 0; i < points.length; i++) {
-    const [x0, z0] = points[i - 1] || points[i], [x1, z1] = points[i];
+    const [x0, z0, y0 = y] = points[i - 1] || points[i], [x1, z1, y1 = y] = points[i];
     const count = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) * 30 / speed));
     for (let j = 1; j <= count; j++) {
       const t = j / count;
-      Object.assign(ship.pos, at(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t), { y });
+      Object.assign(ship.pos, at(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t), { y:y0 + (y1 - y0) * t });
       state.simTime += 1 / 30;
       state.tick += 2;
       observePassage(state, bus);
@@ -257,6 +257,32 @@ test('the entrance can be studied at rest, then a timed low pass posts a readabl
   for (const route of ['dive','flank']) {
     assert.equal(passageBest(resume.state, site, route), passageBest(state, site, route));
     assert.equal(passageBest(resume.state, FLIGHT_PASSAGES[1], route), 0);
+  }
+});
+
+test('a crest needs the height and width of each green aperture in order, in either direction', () => {
+  const crests = FLIGHT_PASSAGES.filter(site => site.crest);
+  assert.equal(crests.length, 6);
+  for (const site of crests) for (const reverse of [false, true]) {
+    const path = [approach, ...site.crest.map(([z, y]) => [0, z, y]), exit];
+    if (reverse) path.reverse();
+    const f = rig(site), events = instrument(f);
+    // A collision-free cruise high above the deck is not the manoeuvre.
+    traverse(f, [path[0], path.at(-1)], 143);
+    assert.equal(events.length, 0, site.name);
+    const miss = path.map(p => [...p]);
+    miss[2][0] = 38;
+    traverse(f, miss, 0);
+    assert.equal(events.length, 0);
+    miss[2][0] = 0;
+    miss[2][2] -= 40;
+    traverse(f, miss, 0);
+    assert.equal(events.length, 0);
+    traverse(f, path, 0, 440);
+    assert.equal(events[0]?.route, 'crest', site.name);
+    assert.equal(f.ship.shield + f.ship.cap + f.ship.boost.energy, 50);
+    assert.ok(passageBest(f.state, site, 'crest') > 0);
+    assert.equal(passageBest(f.state, site, 'dive'), 0);
   }
 });
 
