@@ -1,0 +1,269 @@
+// A single close-range light kit for AN-1 and the survey foil. Positions
+// come from the same clamp and current geometry used by the simulation.
+import * as THREE from 'three';
+import { holdfastCatchSpeed, holdfastClampSpot } from '../characters/holdfastRules.js';
+import { HOLDFAST } from '../data/holdfast.js';
+import { TRITON_WAKE as wake, wakeSlope, wakeWidth, wakeZ } from '../data/tritonWake.js';
+import { activeRaceMission } from '../systems/racingSteer.js';
+import { readFrameOrigin } from './frameCoordinates.js';
+
+const ICE = 0x79faff, BLUE = 0x3592d4, TEAL = 0x277fa0, GOLD = 0xffb142;
+const JADE = 0x66ffac, STEEL = 0x446279, DARK = 0x1d354d, WHITE = 0xfffef1;
+const EDGE = 0x8799ac;
+const RAD = Math.PI / 2;
+const CAPACITY = 400;
+
+// Extrude a chamfered strip. A narrow bevel catches the worklight, the
+// underside stays blue. Bake that relief once for every lamp and spar.
+function casting() {
+  const outline = [[-.39,-.5],[.39,-.5],[.5,-.19],[.5,.19],[.39,.5],[-.39,.5],[-.5,.19],[-.5,-.19]];
+  const vertices = [], shades = [], indices = [];
+  const point = (i, y, scale, light) => {
+    const [x, z] = outline[i % 8];
+    vertices.push(x * scale, y, z * scale);
+    shades.push(light * .91, light, light * 1.06);
+  };
+  for (let i = 0; i < 8; i++) {
+    const n = vertices.length / 3, l = .66 + .29 * Math.cos(i * Math.PI / 4);
+    for (const k of [i, i + 1]) {
+      point(k, -.5, 1, l * .28);
+      point(k, .22, 1, l);
+      point(k, .5, .82, l * 1.65);
+    }
+    indices.push(n,n+1,n+4, n,n+4,n+3, n+1,n+2,n+5, n+1,n+5,n+4);
+  }
+  for (const top of [false, true]) {
+    const n = vertices.length / 3;
+    for (let i = 0; i < 8; ++i) point(i, top ? .5 : -.5, top ? .82 : 1, top ? 1.09 - i * .018 : .48);
+    for (let i = 1; i < 7; ++i) {
+      if (top) indices.push(n, n + i + 1, n + i);
+      else indices.push(n, n + i, n + i + 1);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(shades, 3));
+  geometry.setIndex(indices);
+  return geometry;
+}
+
+function makeLights(scene, site) {
+  const mesh = new THREE.InstancedMesh(casting(), new THREE.MeshBasicMaterial({
+    vertexColors: true, toneMapped: false,
+  }), CAPACITY);
+  mesh.name = site === HOLDFAST ? 'AN-1 · four ice jaws' : 'Triton · the inner curl';
+  mesh.frustumCulled = false; // Dynamic bounds. Proximity checked before mounting.
+  mesh.count = 0;
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.raycast = () => {};
+  const pose = new THREE.Matrix4(), bank = new THREE.Matrix4(), scale = new THREE.Vector3();
+  const anchor = site.post || site.start, ink = new THREE.Color();
+  function box(color, x, y, z, w, h, d, yaw = 0, roll = 0) {
+    if (mesh.count >= CAPACITY) return;
+    pose.makeRotationY(-yaw);
+    if (roll) pose.multiply(bank.makeRotationZ(roll));
+    pose.scale(scale.set(w, h, d)).setPosition(x - anchor.x, y, z - anchor.z);
+    mesh.setMatrixAt(mesh.count, pose);
+    mesh.setColorAt(mesh.count++, ink.setHex(color));
+  }
+  scene.add(mesh);
+  return { mesh, box, anchor, site, origin: {}, next: -1, ice: [], occupied: [] };
+}
+
+export function disposeFrontierLandmark(renderer) {
+  const mesh = renderer._frontierLandmark?.mesh;
+  if (!mesh) return;
+  mesh.removeFromParent();
+  mesh.geometry.dispose();
+  mesh.material.dispose();
+  mesh.dispose();
+  renderer._frontierLandmark = null;
+}
+
+function iceBeacon(box, e, anchored) {
+  const { x, z } = e.pos;
+  const fragment = e.data.holdfastFragment;
+  if (fragment && e.data.trialConsumed) return;
+  const light = fragment ? GOLD : anchored ? JADE : ICE;
+  const y = (e.pos.y || 0);
+  // Offset crystal facets and the lifting collar, all bound to live ice.
+  for (let i = -1; i <= 1; ++i) {
+    const side = i * 4;
+    const h = i === 0 ? 21 : i < 0 ? 11 : 15;
+    box(i ? TEAL : BLUE, x + side, y + 3, z - side, 5, h, 6, .8, -i * .28);
+    box(light, x + side * 1.28, y + 3 + h / 2, z - side * .7, 3.5, 2, 3, .8, -i * .28);
+    box(ICE, x + side - 1.8, y + 3, z - side - 2, .74, h - 1, .74, .8, -i * .28);
+  }
+  for (let i = 0; i < 4; i++) {
+    const a = i * RAD + .8, r = fragment ? 16 : 13;
+    box(light, x + r * Math.cos(a), y + 1, z + r * Math.sin(a), 10, 2, 2, a + RAD);
+  }
+}
+
+function jaws(view, state, p) {
+  const { box, occupied } = view;
+  occupied.length = 0;
+  const pilotLine = state.player?.tether;
+  const seats = state.world.activeSector?.holdfastSeats;
+  let ice;
+  for (const id of view.ice) {
+    const e = state.entities.get(id);
+    if (!e?.alive || !(e.data?.holdfastSpire || e.data?.holdfastFragment)) continue;
+    if (e.data.holdfastFragment && state.story?.flags?.[HOLDFAST.paidFlag] && !state.story.flags[HOLDFAST.waitingFlag]) continue;
+    const seat = seats ? seats.findIndex(row => row && row[0] === id && row[1] === (e.occupantGeneration ?? null))
+      : e.data.holdfastAnchored ? e.data.holdfastClamp : -1;
+    if (seat >= 0) occupied[seat] = true;
+    else if (pilotLine?.active && pilotLine.targetId === id) ice = e;
+    iceBeacon(box, e, seat >= 0);
+  }
+  const robot = state.entities.get(view.robot);
+  if (!robot?.alive || !robot.data?.holdfast) return;
+  const loaded = (state.story?.flags?.[HOLDFAST.crackFlag] || 0) / HOLDFAST.crackMax;
+  // The socket lights project down the lip as you dive. No abrupt
+  // switch when the ship crosses the upper edge of the bank.
+  const y = -5 + Math.max(-69, Math.min(0, (p.pos.y || 0) * 1.12));
+  const r = HOLDFAST.seatRadius;
+  for (let i = 0; i < HOLDFAST.clampCount; ++i) {
+    const pad = holdfastClampSpot(i, robot.pos), { x, z } = pad;
+    const ready = !occupied[i] && ice && holdfastCatchSpeed(ice, pad, false) != null;
+    const color = occupied[i] ? JADE : ready ? WHITE : GOLD;
+    // Four jogged stages of the crack. Red travels out from the robot as
+    // the strain rises. Leave a clear survey line across each socket.
+    for (let k = 1; k <= 5; ++k) {
+      const full = loaded >= (5 * (i + 1) - k + 1) / 20;
+      box(full ? 0xff5c36 : STEEL, x + 43 + k * 9, y, z + (k % 2 ? 3 : -1), 10, .9, 1.75, k % 2 ? .4 : -.4);
+    }
+    for (let k = 0; k < 16; ++k) {
+      const a = k * Math.PI / 8, c = Math.cos(a), s = Math.sin(a);
+      const dx = x + r * c, dz = z + r * s;
+      box(color, dx, y, dz, k % 2 ? 8 : 15, .7, ready ? 2.5 : 1.15, a + RAD);
+      if (k % 4 !== 0) continue;
+      box(DARK, dx + 6 * c, y - 2, dz + 6 * s, 22, 4.3, 11, a + RAD);
+      box(STEEL, dx + 5 * c, y + .9, dz + 5 * s, 14, 3, 7, a + RAD);
+      box(EDGE, dx + 4 * c, y + 2, dz + 4 * s, 9, 2.8, 5, a + RAD);
+      box(color, dx + 2 * c, y + 3.7, dz + 2 * s, 7, .7, 1.6, a + RAD);
+      for (const dir of [-1, 1]) {
+        const fx = dx + 3 * c - s * dir * 8, fz = dz + 3 * s + c * dir * 8;
+        box(EDGE, fx, y + .8, fz, 10, 2.6, 3.8, a);
+        box(color, fx - c * 3, y + 2.2, fz - s * 3, 3, .7, 2.4, a);
+      }
+      if (occupied[i]) box(JADE, x + c * 31, y, z + s * 31, 15, 2, 3, a);
+    }
+    // The ice trails the camera in Chase. Its release cue repeats down
+    // both lips of the jaw, where a low pilot can still see it.
+    for (const sign of [-1, 1]) {
+      for (let k = 1; k <= 4; ++k) {
+        const z1 = z + sign * (60 + k * 24);
+        for (const side of [-1, 1]) {
+          box(ready ? WHITE : occupied[i] ? TEAL : (k === 4 ? GOLD : EDGE),
+            x + side * 34, y, z1, ready ? 16 : 8, ready ? 2 : .8, ready ? 3 : 1.25, side * sign * .65);
+        }
+      }
+    }
+  }
+}
+
+function wave(view, state, now, reduced) {
+  const { box } = view;
+  // Keep the intake in the tight overhead crop, even when both outer
+  // spars fall outside it. The double white arrows mark the tow pocket.
+  for (let i = 1; i < 7; ++i) {
+    const x = wake.start.x - 33 * i;
+    for (const s of [-1, 1]) {
+      box(i === 3 ? WHITE : TEAL, x, -4, wake.start.z + s * 24, 12, 1.2, 2, -s * .6);
+      if (i === 3) box(ICE, x - 6, -4, wake.start.z + s * 24, 10, 1, 1, -s * .6);
+    }
+  }
+  // Broken, travelling wavelets on the two faces of the water. The
+  // stationary ribs stay readable with motion or flash reduction.
+  const flow = reduced ? 0 : (now * 1.6) % 1;
+  for (let i = 0; i < 28; ++i) {
+    const x = wake.start.x + (i + flow) * wake.length / 28;
+    const z = wakeZ(x), a = Math.atan(wakeSlope(x));
+    const out = x > wake.start.x + wake.cut;
+    for (const s of [-1, 1]) {
+      const side = s * (i % 2 ? 38 : 45);
+      box(out ? GOLD : (i % 3 ? TEAL : ICE), x, -7, z + side, 22, .9, 1.7, a - s * .34);
+      box(out ? GOLD : BLUE, x, -72, z + side, 13, 1.5, 2, a - s * .5);
+      if (i % 2) {
+        const rim = s * wakeWidth(x) * .88;
+        box(out ? GOLD : ICE, x, -27, z + rim, 50, .75, .98, a);
+        box(out ? GOLD : 0x9881ff, x, -60, z + rim, 57, 1.25, 1.1, a);
+      }
+    }
+  }
+  for (const gate of [0, 270, 560, wake.cut, wake.length]) {
+    const x = wake.start.x + gate;
+    const z = wakeZ(x), a = Math.atan(wakeSlope(x));
+    const color = gate >= wake.cut ? GOLD : gate === 0 ? WHITE : ICE;
+    for (const side of [-1, 1]) {
+      const z1 = z + side * wakeWidth(x);
+      box(DARK, x, -31, z1, 6, 79, 6, a, -.2);
+      box(EDGE, x + 3, -31, z1, 1.6, 78, 2, a, -.2);
+      box(color, x - 2.9, -31, z1, 1.2, 78, 2, a, -.2);
+      for (let k = 0; k < 4; ++k) {
+        const x1 = x - 7 + k * 4.6, y = -65 + k * 23;
+        box(STEEL, x1, y, z1, 12, 6, 9, a);
+        box(color, x1 - 1, y, z1 - side * 6, 3, 1.75, 9, a);
+      }
+      box(color, x + 9, 8, z1 - side * 15, 22, 1.5, 2, a - side * .6);
+      box(color, x - 8, -70, z1 - side * 15, 22, 1.5, 2, a - side * .6);
+      if (gate >= wake.cut) {
+        for (let i = 1; i <= 9; ++i) {
+          const edge = z + side * (wakeWidth(x) - 16 * i);
+          box(GOLD, x, -5, edge, 2.2, 1.25, 8, a);
+          box(GOLD, x, -72, edge, 2.2, 1.25, 8, a);
+        }
+      }
+    }
+  }
+  const e = state.entities.get(view.foil);
+  if (!e?.alive || !e.data?.tritonFoil) return;
+  const { x, z } = e.pos;
+  const yaw = Math.atan2(e.vel.z, e.vel.x || 1), c = Math.cos(yaw), s = Math.sin(yaw);
+  for (const dir of [-1, 1]) {
+    const dx = x - c * 5 - s * dir * 16, dz = z - s * 5 + c * dir * 16;
+    box(TEAL, dx, 1, dz, 23, 3, 7, yaw + dir * 2);
+    box(WHITE, dx, 3, dz, 23, 1.4, 1.5, yaw + dir * 2);
+    box(EDGE, dx - c * 2, 1, dz - s * 2, 18, 3.4, 2, yaw + dir * 2);
+  }
+}
+
+export function presentFrontierLandmark(renderer, now) {
+  const { state, scene } = renderer;
+  const sector = state.world?.currentSectorId;
+  const site = sector === HOLDFAST.sectorId ? HOLDFAST : sector === wake.sectorId ? wake : null;
+  let view = renderer._frontierLandmark;
+  if (view && view.site !== site) { disposeFrontierLandmark(renderer); view = null; }
+  const p = state.entities?.get(state.playerId);
+  const anchor = site?.post || site?.start;
+  if (!scene || !site || !p?.alive || state.mode !== 'flight' || state.ui?.docked
+      || (state.run?.kind !== 'adventure' && state.run?.kind !== 'campaign')
+      || Math.hypot(p.pos.x - anchor.x + (site === HOLDFAST ? 320 : -580), p.pos.z - anchor.z) > 1180
+      || activeRaceMission(state)) {
+    if (view) view.mesh.visible = false;
+    return;
+  }
+  if (!view) view = renderer._frontierLandmark = makeLights(scene, site);
+  const { mesh, origin } = view;
+  readFrameOrigin(state, origin);
+  mesh.position.set(anchor.x - origin.x, 0, anchor.z - origin.z);
+  mesh.visible = true;
+  if (now >= view.next || now < view.next - .2) {
+    view.ice.length = 0;
+    view.robot = view.foil = null;
+    for (const e of state.entityList || []) {
+      if (!e?.alive) continue;
+      if (e.data?.holdfast) view.robot = e.id;
+      if (e.data?.holdfastSpire || e.data?.holdfastFragment) view.ice.push(e.id);
+      if (e.data?.tritonFoil) view.foil = e.id;
+    }
+    view.next = now + .2;
+  }
+  mesh.count = 0;
+  if (site === HOLDFAST) jaws(view, state, p);
+  else wave(view, state, now, state.settings?.video?.motionReduce || state.settings?.video?.flashReduce
+    || state.settings?.accessibility?.flashReduce);
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+}

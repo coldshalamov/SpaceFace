@@ -1,0 +1,147 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { holdfastClampSpot } from '../src/characters/holdfastRules.js';
+import { HOLDFAST } from '../src/data/holdfast.js';
+import { TRITON_WAKE } from '../src/data/tritonWake.js';
+import { createHoldfast, holdfastSpec, holdfastSpireSpec, holdfastFragmentSpec } from '../src/systems/holdfast.js';
+import { applyDomainPathUpdate, createDomainDiffer } from '../src/sim/runtime/simReadModel.js';
+import { disposeFrontierLandmark, presentFrontierLandmark } from '../src/render/frontierLandmarkView.js';
+
+function view(site) {
+  const origin = site.post || site.start;
+  const scene = new THREE.Scene();
+  const pilot = { id: 1, pos: { ...origin }, alive: true };
+  const state = {
+    playerId: pilot.id, player: {}, mode: 'flight', run: { kind: 'adventure' },
+    world: { currentSectorId: site.sectorId, frameOrigin: { ...origin } },
+    story: { flags: {} }, settings: { video: {} }, missions: { active: [] },
+    entities: new Map([[pilot.id, pilot]]), entityList: [pilot],
+  };
+  const add = (spec) => {
+    const e = { ...spec, alive: true, id: state.entityList.length + 1 };
+    state.entities.set(e.id, e);
+    state.entityList.push(e);
+    return e;
+  };
+  const r = { state, scene };
+  let now = 0;
+  function frame() {
+    presentFrontierLandmark(r, now += .25);
+    if (!r._frontierLandmark) return null;
+    const { mesh } = r._frontierLandmark;
+    assert.ok(mesh.count <= mesh.instanceMatrix.count);
+    assert.ok(mesh.instanceMatrix.array.every(Number.isFinite));
+    return mesh;
+  }
+  return { r, scene, state, pilot, add, frame };
+}
+
+function countInk(mesh, hex) {
+  const color = new THREE.Color();
+  let matches = 0;
+  for (let i = 0; i < mesh.count; i++) {
+    mesh.getColorAt(i, color);
+    if (color.getHex() === hex) matches++;
+  }
+  return matches;
+}
+
+test('Haumea jaws read the actual catch, occupancy, crack and uncollected fragment in one draw', () => {
+  const { r, scene, state, pilot, add, frame } = view(HOLDFAST);
+  const robot = add(holdfastSpec());
+  const stock = Array.from({ length: 6 }, (_, i) => add(holdfastSpireSpec(i)));
+  const pad = holdfastClampSpot(0);
+  const mesh = frame();
+  assert.equal(mesh.visible, true);
+  assert.equal(scene.children.length, 1);
+  assert.equal(countInk(mesh, 0xfffef1), 0);
+  const e = stock[0];
+  state.player.tether = { active: true, targetId: e.id };
+  e.pos = { x: pad.x, z: pad.z - 90 };
+  e.vel.z = -100;
+  assert.equal(countInk(frame(), 0xfffef1), 0);
+  e.vel.z = 100;
+  assert.ok(countInk(frame(), 0xfffef1) >= 16);
+  pilot.pos.y = -19.9;
+  const top = frame().instanceMatrix.array.slice();
+  pilot.pos.y = -20.1;
+  assert.ok(frame().instanceMatrix.array.every((n, i) => Math.abs(n - top[i]) < .5), 'continuous descent');
+  pilot.pos.y = -63;
+  assert.ok(countInk(frame(), 0xfffef1) >= 16);
+  state.story.flags[HOLDFAST.crackFlag] = 50;
+  assert.equal(countInk(frame(), 0xff5c36), 10);
+  for (let i = 0; i < 4; i++) {
+    Object.assign(stock[i].data, { holdfastAnchored: true, holdfastClamp: i });
+  }
+  assert.equal(countInk(frame(), 0xfffef1), 0);
+  assert.ok(countInk(mesh, 0x66ffac) > 60);
+  const before = countInk(mesh, 0xffb142);
+  const piece = add(holdfastFragmentSpec(HOLDFAST.post, robot.id, 10));
+  assert.ok(countInk(frame(), 0xffb142) > before);
+  piece.data.trialConsumed = true;
+  assert.equal(countInk(frame(), 0xffb142), before);
+  state.world.frameOrigin.x += 311;
+  assert.equal(frame().position.x, -311);
+  state.world.currentSectorId = 'sector_helios';
+  assert.equal(frame(), null);
+  assert.equal(r._frontierLandmark, null);
+  assert.equal(scene.children.length, 0);
+});
+
+test('worker projection carries a seated, dislodged or replaced spire without respawning its mesh', () => {
+  const { state, add, frame } = view(HOLDFAST);
+  add(holdfastSpec());
+  const ice = add(holdfastSpireSpec(0));
+  ice.occupantGeneration = 47;
+  const server = { ...state, world: { ...state.world, activeSector: {} }, tick: 1, simTime: 0 };
+  const spire = { ...ice, data: { ...ice.data }, pos: holdfastClampSpot(0) };
+  server.entityList = server.entityList.map(e => e === ice ? spire : e);
+  const owner = createHoldfast(), differ = createDomainDiffer(), domains = new Map();
+  owner.init({ state: server });
+  function publish() {
+    owner.update(.5, server);
+    for (let i = 0; i < 15; ++i) {
+      const changes = differ.diff(server, server.tick++).updates;
+      for (const u of changes) applyDomainPathUpdate(domains, structuredClone(u));
+    }
+    state.world.activeSector = domains.get('world.activeSector');
+    return countInk(frame(), 0x66ffac);
+  }
+  assert.ok(publish() > 20);
+  assert.equal(ice.data.holdfastAnchored, undefined, 'spawn metadata remains a snapshot');
+  ice.occupantGeneration = 48;
+  assert.equal(countInk(frame(), 0x66ffac), 0, 'recycled id');
+  ice.occupantGeneration = 47;
+  spire.pos = { ...ice.pos };
+  assert.equal(publish(), 0);
+  Object.assign(ice.data, { holdfastAnchored: true, holdfastClamp: 0 });
+  state.player.tether = { active: true, targetId: ice.id };
+  ice.pos = holdfastClampSpot(0);
+  ice.pos.z -= 75;
+  ice.vel.z = 100;
+  assert.ok(countInk(frame(), 0xfffef1) >= 16, 'an old seated spawn can be caught again after slipping');
+  owner.destroy();
+});
+
+test('Wake lighting stays local, binds the live foil and stops travelling with reduced motion', () => {
+  const { r, state, pilot, add, frame, scene } = view(TRITON_WAKE);
+  pilot.pos.x -= 3000;
+  assert.equal(frame(), null);
+  pilot.pos.x += 3000;
+  const mesh = frame(), n = mesh.count;
+  assert.ok(n > 0);
+  const before = mesh.instanceMatrix.array.slice();
+  assert.notDeepEqual(frame().instanceMatrix.array, before);
+  state.settings.video.motionReduce = true;
+  const resting = frame().instanceMatrix.array.slice();
+  assert.deepEqual(frame().instanceMatrix.array, resting);
+  const foil = add({ pos: { ...TRITON_WAKE.start }, vel: { x: 0, z: 0 }, data: { tritonFoil: true } });
+  assert.ok(frame().count > n);
+  foil.alive = false;
+  assert.equal(frame().count, n);
+  state.missions.active.push({ status: 'active', type: 'race', params: {} });
+  assert.equal(frame().visible, false);
+  disposeFrontierLandmark(r);
+  assert.equal(scene.children.length, 0);
+});

@@ -26,8 +26,8 @@ export function holdfastSpireSpot(index, post = HOLDFAST.post) {
 /** The teeth never aim the ice. On a good cut they bleed its incoming
  *  speed, leaving it to coast the last metres. Reserve a little chord
  *  for the half-second census to see it inside the physical seat. */
-export function holdfastCatchSpeed(entity, socketPos) {
-  if (!entity?.alive || !entity.data?.holdfastSpire || entity.data.holdfastAnchored
+export function holdfastCatchSpeed(entity, socketPos, anchored = entity?.data?.holdfastAnchored) {
+  if (!entity?.alive || !entity.data?.holdfastSpire || anchored
       || !finiteXZ(entity.pos) || !finiteXZ(entity.vel) || !finiteXZ(socketPos)) return null;
   const dx = socketPos.x - entity.pos.x, dz = socketPos.z - entity.pos.z;
   const d = Math.hypot(dx, dz);

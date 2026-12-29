@@ -34,6 +34,18 @@ function brakeIce(spire, toSpeed, tick) {
   queuePhysicsImpulse(spire, { x: vx * scale, z: vz * scale }, { tick });
 }
 
+// Debris ships its metadata at spawn. Keep just the four lit sockets in
+// the active-sector mirror so a released or recycled spire cannot stay green.
+function showSeats(state, spires) {
+  const bag = state.world?.activeSector;
+  if (!bag) return;
+  const seats = Array(HOLDFAST.clampCount).fill(null);
+  for (const e of spires) {
+    if (e?.alive && e.data.holdfastAnchored) seats[e.data.holdfastClamp] = [e.id, occupantGenerationOf(e)];
+  }
+  bag.holdfastSeats = seats;
+}
+
 export function holdfastSpec() {
   return {
     type: 'drone',
@@ -274,6 +286,7 @@ export function createHoldfast() {
         snap = this._snapshot();
       }
       this._housekeep(snap.spires);
+      showSeats(this.state, snap.spires);
       // A trip or load retires transient debris. Restore only a previously
       // earned, still uncollected payment. Legacy paid receipts stay spent.
       const waiting = flags?.[HOLDFAST.paidFlag] === true && flags[HOLDFAST.waitingFlag] === true;
@@ -381,6 +394,7 @@ export function createHoldfast() {
       // RIFT HELD — every socket claimed while the robot stands. The flag is the
       // durable receipt; the fragment pays once ever; later re-holds speak the verb.
       const full = this._claimedOf(spires).size >= HOLDFAST.clampCount;
+      showSeats(s, spires);
       if (full && flags[HOLDFAST.heldFlag] !== true) {
         flags[HOLDFAST.heldFlag] = true;
         if (flags[HOLDFAST.paidFlag] !== true) {
