@@ -18,13 +18,31 @@ import { BELLHOP } from '../data/bellhop.js';
 import { PHOEBE_CHIME_POST, phoebePracticeRecognition, livePhoebeTuner } from '../data/phoebePracticeConnection.js';
 import {
   bellhopCrystalSpot, bellhopNoteOf, bellhopRings, bellhopStrikeResult,
-  bellhopStepLine, bellhopDriftHome,
+  bellhopStepLine, bellhopDriftHome, chimeReturnImpulse,
 } from '../characters/bellhopRules.js';
+import { findActiveAttachment } from '../combat/attachments.js';
+import { isHeldBody } from '../combat/heldBodyGrip.js';
+import { pilotJustThrew } from '../combat/haulState.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { occupantGenerationOf } from '../core/entity.js';
 
 // The five fixed crystals keep a pentatonic glass voice, even after tuning.
 const CHIME_RATES = Object.freeze([1, 2 ** (2 / 12), 2 ** (4 / 12), 2 ** (7 / 12), 2 ** (9 / 12)]);
+const SEATS = Array.from({ length: BELLHOP.crystalCount }, (_, i) => bellhopCrystalSpot(i, PHOEBE_CHIME_POST));
+
+function chimeLabel(i, tuned) {
+  return 'Chime · pitch ' + (i + 1) + (tuned ? ' · tuned' : ' · nudge or throw a rock');
+}
+
+function touching(pilot, crystal) {
+  return pilot?.alive && crystal?.alive && Math.hypot(pilot.pos.x - crystal.pos.x, pilot.pos.z - crystal.pos.z)
+    < (pilot.radius || 0) + crystal.radius + 24;
+}
+
+function playedByPilot(state, body) {
+  return body.id === state.playerId || isHeldBody(state, body)
+    || (body.data?.lastThrowerId === state.playerId && pilotJustThrew(state, body));
+}
 
 export function bellhopSpec() {
   return {
@@ -45,7 +63,7 @@ export function bellhopSpec() {
 export function bellhopCrystalSpec(index, tuned) {
   return {
     type: 'debris',
-    pos: { ...bellhopCrystalSpot(index, PHOEBE_CHIME_POST) }, vel: { x: 0, z: 0 },
+    pos: { ...SEATS[index] }, vel: { x: 0, z: 0 },
     radius: 14, mass: 240, hull: 320, hullMax: 320,
     homeSectorId: BELLHOP.sectorId,
     data: {
@@ -53,9 +71,7 @@ export function bellhopCrystalSpec(index, tuned) {
       bellhopTuned: tuned === true,
       runtimeOwner: 'bellhop', parentType: 'story_prop',
       callsign: tuned ? 'CHIME CRYSTAL — TUNED' : 'CHIME CRYSTAL',
-      scanLabel: tuned
-        ? 'chime crystal — tuned; it holds its note now'
-        : 'chime crystal — a real strike rings it',
+      scanLabel: chimeLabel(index, tuned),
       scannerSignalKind: 'anomaly',
       homeSectorId: BELLHOP.sectorId,
     },
@@ -68,6 +84,8 @@ export function createBellhop() {
     init(ctx) {
       this.destroy();
       this.state = ctx.state; this.bus = ctx.bus; this.helpers = ctx.helpers || {};
+      this.registry = ctx.registry;
+      this._resting = null;
       this._unsubs = [];
       this._announced = false; this._practiceRecognition = null;
       this._lastRing = new Map(); // entity -> tick — bounce debounce, per visit
@@ -157,6 +175,7 @@ export function createBellhop() {
       return spawned;
     },
     _sync() {
+      this._resting = null;
       if (!this.state?.story) return;
       if (!this._adventure()) { this._removeOwned(); return; }
       const flags = this._flags();
@@ -169,10 +188,19 @@ export function createBellhop() {
         snap = this._owned();
       }
       this._housekeep(snap.crystals);
+      // Continue may restore the ship still touching the note just earned.
+      // Wait for daylight between them before that hull can play it again.
+      const step = flags?.[BELLHOP.progressFlag];
+      if (step > 0 && step < BELLHOP.song.length) {
+        const last = snap.crystals.find(e => bellhopNoteOf(e) === BELLHOP.song[step - 1]);
+        if (touching(this._entity(this.state.playerId), last)) this._resting = last;
+      }
       if (!gone && !this._announced) {
         this._announced = true;
         const sung = flags?.[BELLHOP.sungFlag] === true;
-        this._say('bellhop_announce', sung ? BELLHOP.repriseLine : BELLHOP.announce, 9);
+        const hint = step > 0 && step < BELLHOP.song.length
+          ? 'CB-9 remembers ' + step + ' of five. ' + bellhopStepLine(step - 1) : BELLHOP.announce;
+        this._say('bellhop_announce', sung ? BELLHOP.repriseLine : hint, 9);
       }
     },
     /** A struck crystal is a rung note. The physics event names both bodies;
@@ -195,11 +223,16 @@ export function createBellhop() {
           || Math.hypot(crystal.pos.x-PHOEBE_CHIME_POST.x, crystal.pos.z-PHOEBE_CHIME_POST.z) > 1000) return;
       const note = bellhopNoteOf(crystal);
       const tick = Number(this.state?.tick) || 0;
+      const striker = crystal === a ? b : a;
+      if (striker.id === this.state.playerId && this._resting === crystal) return;
       if (tick - (this._lastRing.get(crystal) ?? -Infinity) < BELLHOP.ringDebounceTicks) return;
       this._lastRing.set(crystal, tick);
       // The real crystal sounds independently of its judge and reward ledger.
       this.bus?.emit('audio:cue', { id: 'sfx_discovery_plate_note',
         position: { x: crystal.pos.x, z: crystal.pos.z }, gain: 0.5, rate: CHIME_RATES[note] });
+      // Traffic rings the physical bell but cannot play or spoil the pilot's phrase.
+      if (!playedByPilot(this.state, striker) && !playedByPilot(this.state, crystal)) return;
+      if (striker.id === this.state.playerId && touching(striker, crystal)) this._resting = crystal;
       const robot = livePhoebeTuner(this.state, this._robot());
       if (!robot) return; // A missing/unavailable tuner cannot judge a phrase remotely.
       const flags = this._flags();
@@ -218,7 +251,10 @@ export function createBellhop() {
       // The phrase landed — the song holds. The fee pays once ever; the tuned
       // stamps ride the crystals so a re-hung spare comes back holding its note.
       flags[BELLHOP.sungFlag] = true;
-      for (const e of this._crystals()) e.data.bellhopTuned = true;
+      for (const e of this._crystals()) {
+        e.data.bellhopTuned = true;
+        e.data.scanLabel = chimeLabel(bellhopNoteOf(e), true);
+      }
       if (flags[BELLHOP.paidFlag] !== true) {
         flags[BELLHOP.paidFlag] = true;
         this.bus?.emit('economy:grantCredits', { amount: BELLHOP.payCr, reason: 'bellhop:song' });
@@ -245,6 +281,17 @@ export function createBellhop() {
       if (!s || !this._adventure()) return;
       const snap = this._owned();
       const spawned = this._housekeep(snap.crystals);
+      if (this._resting && !touching(this._entity(s.playerId), this._resting)) this._resting = null;
+      for (const crystal of snap.crystals) {
+        const seat = SEATS[bellhopNoteOf(crystal)];
+        const impulse = chimeReturnImpulse(crystal, seat, dt);
+        if (!impulse || crystal.data.runtimeOwner !== 'bellhop' || crystal.data.homeSectorId !== BELLHOP.sectorId
+            || Math.hypot(crystal.pos.x - seat.x, crystal.pos.z - seat.z) > 4500
+            || crystal.data.custodyOwner || crystal.data.npcTowedByJobId != null
+            || isHeldBody(s, crystal) || pilotJustThrew(s, crystal)
+            || findActiveAttachment(this.registry?.get?.('combat')?.kernel?.attachments, crystal)) continue;
+        queuePhysicsImpulse(crystal, impulse, { tick: s.tick });
+      }
       // A housekeep spawn announced live listeners that may have taken the
       // tuner down or stood a second one up; the old _robot() read after
       // housekeep saw that. Re-read only on a spawn tick.

@@ -52,6 +52,22 @@ export function bellhopStepLine(position, lines = BELLHOP.stepLines) {
   return lines[i];
 }
 
+/** Damped suspension for a hanging chime. Let a hit swing it off its seat.
+ *  Limit both the acceleration and the return speed so recovery from a long
+ *  tow cannot turn the chime into a second projectile. */
+export function chimeReturnImpulse(body, seat, dt) {
+  if (!(dt > 0) || !Number.isFinite(dt) || !(body?.mass > 0) || !Number.isFinite(body.mass)
+      || !finiteXZ(body.pos) || !finiteXZ(body.vel) || !finiteXZ(seat)) return null;
+  const dx = seat.x - body.pos.x, dz = seat.z - body.pos.z;
+  const distance = Math.hypot(dx, dz);
+  if (distance < .1 && Math.hypot(body.vel.x, body.vel.z) < .04) return null;
+  // Critical damping near the seat, easing into a 24 m/s return further out.
+  const gain = distance > 24 ? 24 / distance : 1;
+  const x = dx * gain - body.vel.x, z = dz * gain - body.vel.z;
+  const factor = body.mass * Math.min(dt, 1 / 15) * Math.min(4, 100 / Math.max(1, Math.hypot(x, z)));
+  return { x: x * factor, z: z * factor };
+}
+
 /** Station-keeping: the drone holds its post on the chime floor; shoved off it
  *  walks home through the impulse membrane — a delta-v for the caller to scale
  *  by mass, never a vel write. */

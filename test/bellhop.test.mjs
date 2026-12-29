@@ -8,7 +8,7 @@ import { PHOEBE_CHIME_POST } from '../src/data/phoebePracticeConnection.js';
 import { BELLHOP } from '../src/data/bellhop.js';
 import {
   bellhopCrystalSpot, bellhopNoteOf, bellhopRings, bellhopStrikeResult,
-  bellhopStepLine, bellhopDriftHome,
+  bellhopStepLine, bellhopDriftHome, chimeReturnImpulse,
 } from '../src/characters/bellhopRules.js';
 import { createBellhop, bellhopSpec, bellhopCrystalSpec } from '../src/systems/bellhop.js';
 import { createBus } from '../src/core/eventBus.js';
@@ -153,6 +153,66 @@ test('a shattered crystal is re-hung — raw before the song, tuned after', () =
   c2.alive = false;
   sys.update(0.5, state);
   assert.equal(byNote(state, 1).data.bellhopTuned, true, 'a spare hung after the song is already tuned');
+});
+
+test('a passing ship can sound the next chime but cannot judge for the pilot, a thrown rock can', () => {
+  const { state, sys, bus, helpers, grants } = fixture();
+  const first = byNote(state, BELLHOP.song[0]), next = byNote(state, BELLHOP.song[1]);
+  const traffic = helpers.spawnEntity({ type: 'ship', data: {} });
+  const stone = helpers.spawnEntity({ type: 'asteroid', data: { lastThrowerId: 7, thrownByPlayerUntil: 102 } });
+  const cues = [];
+  bus.on('audio:cue', e => cues.push(e));
+  state.player.pos = { ...first.pos };
+  ring(bus, state, first);
+  bus.emit('save:loaded');
+  sys.update(1 / 60);
+  ring(bus, state, first);
+  assert.equal(state.story.flags.bellhop_progress, 1, 'leaving a restored contact is not a second strike');
+  bus.emit('physics:impact', impact(state, next.id, traffic.id, { impulse: 1200 }));
+  assert.equal(cues.length, 2, 'the traffic is audible');
+  assert.equal(state.story.flags.bellhop_progress, 1);
+  state.tick += BELLHOP.ringDebounceTicks;
+  state.player.pos = { ...PHOEBE_CHIME_POST };
+  sys.update(1 / 60);
+  bus.emit('physics:impact', impact(state, stone.id, next.id, { impulse: 240 }));
+  assert.equal(state.story.flags.bellhop_progress, 2);
+  ring(bus, state, first);
+  assert.equal(state.story.flags.bellhop_progress, 0, 'a separate wrong strike still resets');
+  assert.equal(grants.length, 0);
+});
+
+test('a loose chime swings home under bounded impulses, without fighting the Rope or pulling a legacy body', () => {
+  const { state, sys } = fixture();
+  const bell = byNote(state, 0), home = { ...bell.pos }, dt = 1 / 60;
+  const step = () => { sys.update(dt); return consumePhysicsCommand(bell)?.impulses?.[0]; };
+  assert.equal(step(), undefined);
+  bell.pos.x -= 20;
+  state.player.tether = { active: true, targetId: bell.id };
+  assert.equal(step(), undefined);
+  state.player.tether.active = false;
+  bell.data.thrownByPlayerUntil = state.simTime + 4;
+  assert.equal(step(), undefined);
+  state.simTime += 5;
+  assert.ok(step().x > 0);
+  assert.equal(bell.vel.x, 0);
+  bell.pos = { ...BELLHOP.post };
+  assert.equal(step(), undefined);
+  bell.pos = { ...home };
+  bell.vel = { x: -27, z: -40 };
+  let max = 0;
+  for (let tick = 0; tick < 360; tick++) {
+    const p = chimeReturnImpulse(bell, home, dt);
+    if (p) {
+      assert.ok(Math.hypot(p.x, p.z) <= 100 * bell.mass * dt + 1e-8);
+      bell.vel.x += p.x / bell.mass;
+      bell.vel.z += p.z / bell.mass;
+    }
+    bell.pos.x += bell.vel.x * dt;
+    bell.pos.z += bell.vel.z * dt;
+    max = Math.max(max, Math.hypot(home.x - bell.pos.x, home.z - bell.pos.z));
+  }
+  assert.ok(max > 5 && max < 24);
+  assert.ok(Math.hypot(home.x - bell.pos.x, home.z - bell.pos.z) < .15);
 });
 
 test('drift-home rides the impulse membrane, never vel', () => {

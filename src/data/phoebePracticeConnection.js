@@ -31,7 +31,7 @@ export function phoebeChimeStatus(state) {
   const count = Number.isInteger(raw) && raw > 0 && raw < BELLHOP.song.length ? raw : 0;
   return count
     ? { key: `notes_${count}`, text: `CB-9 remembers ${count} of five notes in your current phrase. Continue with the next crystal; a wrong note restarts the phrase.` }
-    : { key: 'untuned', text: 'CB-9 tends five chime crystals. Strike them in the right order and follow the tuner’s calls; a wrong note restarts the phrase.' };
+    : { key: 'untuned', text: 'Nudge the middle crystal or throw a rock at it. Read the five marks from low to high. Follow CB-9’s calls. A wrong note restarts the phrase.' };
 }
 
 export function livePhoebeChimeFloor(state, candidate) {
