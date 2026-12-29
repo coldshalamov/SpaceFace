@@ -278,16 +278,8 @@ export const battle = {
     const speed = Math.hypot(load.vel.x, load.vel.z);
     if (speed < BROOD_WHIP_BAT_SPEED) return;
     const ax = player.pos.x, az = player.pos.z, sx = load.pos.x - ax, sz = load.pos.z - az;
-    const len2 = sx * sx + sz * sz;
-    if (len2 < 1e-6) return;
     const half = 2 * Math.max(1, load.data?.broodRemain?.whipMult || 1);
-    this._eachBrood((i) => {
-      const x = table.x(i), z = table.z(i);
-      const at = Math.max(0, Math.min(1, ((x - ax) * sx + (z - az) * sz) / len2));
-      if (Math.hypot(x - ax - sx * at, z - az - sz * at) > half + table.world.body.RAD[i]) return;
-      if (speed >= BROOD_WHIP_KILL_SPEED) table.crush(i, 2 * table.world.body.HULL[i], L.C_ROPE, true);
-      else table.push(i, load.vel.x * 0.55, load.vel.z * 0.55, 0, true);
-    });
+    table.whip(ax, az, sx, sz, half, load.vel.x * 0.55, load.vel.z * 0.55, speed >= BROOD_WHIP_KILL_SPEED);
   },
 
   /** What the pilot's wells and repulsors did to the Brood this step, as bt_zones told it while pushing. */
@@ -425,9 +417,6 @@ export const battle = {
         return out;
       },
       clear: () => this._clearBrood(),
-      cull: (x, z, beyond) => this._eachBrood((i, t) => {
-        if (Math.hypot(t.x(i) - x, t.z(i) - z) >= beyond) t.free(i);
-      }),
       /** Tie a Tendril link behind another, or to a point. A link that broke off stays loose. */
       chain: (ticket, lead, tie = true) => {
         const i = row(ticket);
@@ -449,13 +438,9 @@ export const battle = {
         if (i >= 0) this._table.crush(i, 2 * this._table.world.body.HULL[i], L.C_SHOT, true);
         else if (ticket) ticket.gone = true;
       },
-      /** The saucer's pack: every body eases toward `speed` at the disc, past its own top speed. */
-      disc: (x, z, speed, share, wall) => this._eachBrood((i, t) => {
-        const dx = x - t.x(i), dz = z - t.z(i);
-        const d = Math.hypot(dx, dz);
-        if (wall > 0 && d < wall) t.crush(i, 2 * t.world.body.HULL[i], L.C_BLAST, true);
-        else if (d > 24) t.push(i, (dx / d * speed - t.world.body.VX[i]) * share, (dz / d * speed - t.world.body.VZ[i]) * share, 0.1, false);
-      }),
+      /** The saucer's surviving pack, including accepted births still waiting for a slot. */
+      disc: (x, z, speed, share, wall, beyond = 0) =>
+        (this._table?.saucer(x, z, speed, share, wall, beyond) ?? 0) + this._queuedBroodCount(),
       anger: (x, z) => this._table?.anger(x, z, BROOD_AGGRESSION.radius, BROOD_AGGRESSION.seconds),
       /** The Domino legendary's shove. Returns how many moved. */
       shove: (center) => {
@@ -491,9 +476,16 @@ export const battle = {
 
   /** Alive or waiting to be born. The light ledger must not wait on these. */
   _broodCount() {
-    let n = 0;
+    let n = this._queuedBroodCount();
     this._eachBrood(() => n++);
-    if (this._queue.length) for (const q of this._queue) if (q.kind >= this.kinds().broodFirst) n++;
+    return n;
+  },
+
+  _queuedBroodCount() {
+    if (!this._queue.length) return 0;
+    const first = this.kinds().broodFirst;
+    let n = 0;
+    for (const q of this._queue) if (q.kind >= first) n++;
     return n;
   },
 

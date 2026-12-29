@@ -7,7 +7,7 @@ import * as L from './battleLayout.js';
 const SHARED_ARGS = 24;
 const REQUIRED = Object.freeze({ reset: 1, shift: 2, begin: 0, spawn: 8, grid: 0, regrid: 0, disc: 3, nearest: 3, line: 5, first: 8, think: 0, attack: 0,
   zones: 0, collide: 0, free: 1, anger: 4, move: 0, shots: 0, status: 0, reap: 0, hit: 5, push: 5,
-  hold: 1, release: 8 });
+  hold: 1, release: 8, saucer: 8, whip: 10 });
 /** Seconds a shove stays the pilot's: the same claim hurt() gives a wound (layout.blood). */
 export const CREDIT_S = 5;
 
@@ -60,6 +60,11 @@ export function createLightTable({ kinds, seed = 1 } = {}) {
     free: (slot) => world.call.free(slot),
     /** The Brood in reach of a point rushes the pilot for a while. */
     anger: (x, z, reach, seconds) => world.call.anger(x - origin.x, z - origin.z, reach, seconds),
+    // The pass compares world positions in f64, including right on a wall or rope's edge.
+    saucer: (x, z, speed, share, wall, beyond) =>
+      world.call.saucer(origin.x, origin.z, x, z, speed, share, wall, beyond),
+    whip: (x, z, sx, sz, half, dvx, dvz, kill) =>
+      world.call.whip(origin.x, origin.z, x, z, sx, sz, half, dvx, dvz, kill ? 1 : 0),
     /** Enemies in the table, dead-but-unburied included: a wave is not clear until they are told. */
     enemies: () => h[L.H_ENEMIES],
     /** Rows of any class: a mine outlives the enemy that dropped it. */

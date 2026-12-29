@@ -814,6 +814,62 @@ pub fn brood_acid(mut h: [u32], f: [f32], k: [f32], o: [f32], q: [f32], mut e: [
     }
 }
 
+// These two actions run before the grid is built. Walk live Brood in slot order, including new births.
+priv fn br_active(u: [u32], n: u64, i: u64, first: u32) -> bool {
+    u[CLASS * n + i] == ENEMY && u[KIND * n + i] >= first && (u[FLAGS * n + i] & FLAG_DEAD) == 0
+}
+
+/// Cull stragglers, steer the pack at the saucer or burst it as the departure wall passes.
+/// The wave planner needs just the survivor count. World geometry stays f64 until the shove.
+@export("bt_saucer") pub fn saucer(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], mut e: [f32], g: [u32], c: [f32], p: [f32], ox: f64, oz: f64, x: f64, z0: f64, speed: f64, share: f64, wall: f64, beyond: f64) -> u32 {
+    let n = h[H_BCAP].to_u64()
+    let first = f[F_REPORTKIND].to_u32()
+    let count: u32 = 0
+    for i in 0..h[H_BHIGH].to_u64() {
+        if !br_active(u, n, i, first) { continue }
+        let dx = x - (b[X * n + i].to_f64() + ox)
+        let dz = z0 - (b[Z * n + i].to_f64() + oz)
+        let d = (dx * dx + dz * dz).sqrt()
+        if beyond > 0.0 && d >= beyond {
+            free_one(mut h, f, b, mut u, k, o, q, z, mut e, g, c, p, i.to_u32())
+            continue
+        }
+        if d < wall {
+            let _ = hurt(mut h, mut b, mut u, mut e, k, i, 2.0 * b[HULL * n + i], C_BLAST, true)
+            if (u[FLAGS * n + i] & FLAG_DEAD) != 0 { continue }
+        } else if d > 24.0 {
+            let dvx = ((dx / d * speed - b[VX * n + i].to_f64()) * share).to_f32()
+            let dvz = ((dz / d * speed - b[VZ * n + i].to_f64()) * share).to_f32()
+            push(h, f, mut b, u, k, o, q, z, e, g, c, p, i.to_u32(), dvx, dvz, 0.1, 0.0)
+        }
+        count += 1
+    }
+    count
+}
+
+/// Brood swept by the Rope itself. No cap on hits, including bodies at either end.
+@export("bt_whip") pub fn whip(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], mut e: [f32], g: [u32], c: [f32], p: [f32], ox: f64, oz: f64, ax: f64, az: f64, sx: f64, sz: f64, half: f64, dvx: f32, dvz: f32, kill: u32) {
+    let len2 = sx * sx + sz * sz
+    if len2 < 0.000001 { return }
+    let n = h[H_BCAP].to_u64()
+    let first = f[F_REPORTKIND].to_u32()
+    for i in 0..h[H_BHIGH].to_u64() {
+        if !br_active(u, n, i, first) { continue }
+        let dx = b[X * n + i].to_f64() + ox - ax
+        let dz = b[Z * n + i].to_f64() + oz - az
+        let at = ((dx * sx + dz * sz) / len2).max(0.0).min(1.0)
+        let ex = dx - sx * at
+        let ez = dz - sz * at
+        let r = half + b[RAD * n + i].to_f64()
+        if ex * ex + ez * ez > r * r { continue }
+        if kill != 0 {
+            let _ = hurt(mut h, mut b, mut u, mut e, k, i, 2.0 * b[HULL * n + i], C_ROPE, true)
+        } else {
+            push(h, f, mut b, u, k, o, q, z, e, g, c, p, i.to_u32(), dvx, dvz, 0.0, 5.0)
+        }
+    }
+}
+
 /// The relay was struck: every brood body in reach rushes the pilot.
 @export("bt_anger") pub fn anger(h: [u32], f: [f32], mut b: [f32], u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], e: [f32], g: [u32], c: [f32], p: [f32], x: f32, z0: f32, reach: f32, seconds: f32) {
     let n = h[H_BCAP].to_u64()

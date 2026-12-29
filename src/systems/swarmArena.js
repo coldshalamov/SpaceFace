@@ -1007,9 +1007,8 @@ export const swarmArena = {
       holdFire: (ticket) => rows()?.holdFire(ticket),
       live: () => rows()?.live() || [],
       clear: () => rows()?.clear(),
-      cull: (x, z, beyond) => rows()?.cull(x, z, beyond),
       anger: (x, z) => rows()?.anger(x, z),
-      disc: (x, z, speed, share, wall) => rows()?.disc(x, z, speed, share, wall),
+      disc: (x, z, speed, share, wall, beyond) => rows()?.disc(x, z, speed, share, wall, beyond) ?? 0,
     });
     bindSwarmPressureContext({
       getAlive: () => liveCohortCount(this.state),

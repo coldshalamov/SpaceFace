@@ -481,9 +481,8 @@ export function createBroodWaves(io) {
       // What the disc leaves behind is gone, and a pack cut in half brings the next one in. On departure the
       // field goes out as a wall and every body it crosses bursts.
       if (leaving) discWall += DISC_WALL_WU_S * DT;
-      else if (spawnRequested) io.cull(player.pos.x, player.pos.z, DISC_LOST_WU);
-      io.disc(player.pos.x, player.pos.z, DISC_DIVE_WU_S, BROOD_DRAG_PER_S * DT, leaving ? discWall : 0);
-      const alive = io.live().length;
+      const alive = io.disc(player.pos.x, player.pos.z, DISC_DIVE_WU_S, BROOD_DRAG_PER_S * DT,
+        leaving ? discWall : 0, !leaving && spawnRequested ? DISC_LOST_WU : 0);
       if (!leaving && spawnRequested && !pendingPlan && alive < SAUCER_POPULATION / 2) {
         pendingPlan = [{ id: 'mite', count: SAUCER_POPULATION - alive }];
         discGate += 3;
