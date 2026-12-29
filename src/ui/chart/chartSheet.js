@@ -88,6 +88,12 @@ ${C} .gm-search-input.k-input:focus { background:linear-gradient(0deg, transpare
    the space under the header keep every row inside the card. Desktop only; the phone sheet owns
    its full-width panel. */
 ${DESK} .gm-search-results { width:min(460px, calc(100vw - 28px)) !important; max-height:min(560px, calc(100dvh - 190px)) !important; }
+/* Keep map labels behind the list while scrolling through flight sites. */
+${DESK} .gm-search-results:has(.gm-place-filter[data-place-service="flight"][aria-pressed="true"]) {
+  -webkit-mask-image:none !important; mask-image:none !important; background:var(--dp-metal-1) !important;
+  max-height:min(674px, calc(100dvh - 154px)) !important; scrollbar-gutter:stable;
+  border:1px solid var(--dp-rule-hi) !important; padding:8px 10px !important;
+}
 ${DESK} .gm-search-item :is(.gm-search-item-name, .gm-search-item-detail, .gm-search-services) { min-width:0 !important; overflow-wrap:anywhere !important; }
 ${DESK} .gm-search-item .gm-search-place > * { min-width:0 !important; }
 ${C} .gm-weather { text-shadow:0 1px 12px rgb(5 7 10 / .8); }
