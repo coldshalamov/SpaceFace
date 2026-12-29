@@ -139,11 +139,41 @@ function segmentNear(a, x, z, px, pz, radius) {
   return (px - a.x - dx * t) ** 2 + (pz - a.z - dz * t) ** 2 <= radius * radius;
 }
 
+// The worker counts the actual crossings. The lamp batch only needs an
+// update at a gate, even if presentation skipped the whole crossing.
+function signalLamps(state, a) {
+  const prior = state.passageLampView;
+  if (!a?.dir || !(a.beams || a.turns || a.hoops)) {
+    if (prior) state.passageLampView = null;
+    return;
+  }
+  const { site, dir, beams, turns, hoops } = a;
+  if (prior?.id === site.id && prior.dir === dir && prior.beams === beams
+      && prior.turns === turns && prior.hoops === hoops) return;
+  state.passageLampView = { id: site.id, dir, beams, turns, hoops };
+}
+
+function missedGate(bus, a) {
+  // Count from the end the pilot entered. A crossing in ordinary open
+  // flight is quiet unless they already took a gate or clipped its edge.
+  // At some wrecks a climb starts on the same axis as the level path.
+  // Taking that first hoop is stronger evidence than crossing a shared turn.
+  const word = a.hoops && a.hoops >= a.beams ? 'hoop' : a.beams ? 'beam'
+    : a.turns ? 'turn' : a.near;
+  if (!word) return;
+  const n = word === 'turn' ? a.turns : word === 'hoop' ? a.hoops : a.beams;
+  bus.emit('toast', { kind:'stunt', channel:'stunt', ttl:2.2, text:'Missed ' + word + ' ' + (n + 1) });
+}
+
 // Fixed sim observations, never render frames. Test the swept crossing of
 // every physical beam so a high-speed pass can't skip the hard one.
 export function observePassage(state, bus) {
   const a = currentAttempt(state);
-  if (!a) return;
+  if (a) samplePassage(state, bus, a);
+  if (a?.dir || state.passageLampView) signalLamps(state, a);
+}
+
+function samplePassage(state, bus, a) {
   if (a.arm && !a.arm.open) moveConveyor(state, a.arm);
   const p = state.entities.get(state.playerId);
   if (!p?.alive || !p.pos || p.flags?.docked || state.mode !== 'flight'
@@ -166,6 +196,7 @@ export function observePassage(state, bus) {
     a.life = p.occupantGeneration;
     a.start = now;
     a.beams = a.turns = a.hoops = 0;
+    a.near = null;
   } else {
     const forward = a.dir === 1;
     // The approach is a staging area. Changing views or choosing a line
@@ -175,7 +206,9 @@ export function observePassage(state, bus) {
     const span = spans[forward ? a.beams : spans.length - a.beams - 1];
     if (span && (a.z - span[2]) * a.dir < 0 && (z - span[2]) * a.dir >= 0) {
       const t = (span[2] - a.z) / (z - a.z);
-      if (Math.abs(a.x + (x - a.x) * t) <= 42 && a.y + (y - a.y) * t <= -34) a.beams++;
+      const side = Math.abs(a.x + (x - a.x) * t), depth = -(a.y + (y - a.y) * t);
+      if (side <= 42 && depth >= 34) a.beams++;
+      else if (side < 62 && depth > 20) a.near = 'beam';
     }
     const turn = flank[forward ? a.turns : flank.length - a.turns - 1];
     if (turn && Math.abs(y) <= 20 && segmentNear(a, x, z, turn[0], turn[1], 48)) a.turns++;
@@ -186,12 +219,16 @@ export function observePassage(state, bus) {
       const t = (hoop[0] - a.z) / (z - a.z);
       const side = a.x + (x - a.x) * t, rise = a.y + (y - a.y) * t - hoop[1];
       if (side * side + rise * rise <= hoop[2] * hoop[2]) a.hoops++;
+      else if (side * side + rise * rise < (hoop[2] + 18) ** 2) a.near = 'hoop';
     }
     if (segmentNear(a, x, z, 0, forward ? PASSAGE_EXIT : PASSAGE_ENTRY, MOUTH)) {
       if (crest && a.hoops === crest.length) finish(state, bus, a, 'crest');
       else if (a.beams === spans.length) finish(state, bus, a, 'dive');
       else if (a.turns === flank.length) finish(state, bus, a, 'flank');
-      else a.dir = 0;
+      else {
+        missedGate(bus, a);
+        a.dir = 0;
+      }
     }
   }
   a.x = x;

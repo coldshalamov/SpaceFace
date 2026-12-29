@@ -22,6 +22,7 @@ import { observePassage } from '../src/world/flightPassageRun.js';
 import { dropDressingSector } from '../src/world/dressingTable.js';
 import { admitReceipt } from '../src/ui/hudAttention.js';
 import { missions } from '../src/systems/missions.js';
+import { workerIntentLane } from './helpers/workerIntentLane.mjs';
 
 function rig(site) {
   const state = createGameState(47), bus = createBus(), helpers = {};
@@ -297,6 +298,56 @@ test('the entrance can be studied at rest, then a timed low pass posts a readabl
   }
 });
 
+test('the flight worker sends each earned light once, from either end, and clears an interrupted run', async t => {
+  const { page, worker, flush } = await workerIntentLane(t);
+  const { state, registry, runtime } = worker, site = FLIGHT_PASSAGES[2];
+  state.mode = page.state.mode = 'flight';
+  state.world.currentSectorId = site.sectorId;
+  const owner = registry.get('world');
+  const active = state.world.activeSector = owner._emptySectorBag();
+  const at = (x, z) => sectorLocalToGlobalForSector(passagePoint(site, x, z), site.sectorId);
+  const ship = runtime.spawn(makeShipEntitySpec(NEW_GAME.shipId, {
+    isPlayer: true, player: state.player, team: 0, pos: at(0, PASSAGE_ENTRY),
+  }));
+  state.playerId = ship.id;
+  materializePassage(owner, SECTORS.find(s => s.id === site.sectorId), active);
+  const f = { state, ship, at, bus:worker.bus };
+  for (const dir of [1, -1]) {
+    traverse(f, [dir > 0 ? approach : exit, [0, -dir * 56]], -62, 420);
+    await flush();
+    const first = state.passageLampView;
+    assert.deepEqual(page.state.passageLampView, { id:site.id, dir, beams:1, turns:0, hoops:0 });
+    traverse(f, [[0, -dir * 52]], -62);
+    assert.equal(state.passageLampView, first);
+    traverse(f, [[0, -dir * 52], [0, dir * 62]], -62);
+    await flush();
+    assert.equal(page.state.passageLampView.beams, 2);
+    state.nav.autopilot.active = true;
+    observePassage(state, worker.bus);
+    await flush();
+    assert.equal(page.state.passageLampView, null);
+    state.nav.autopilot.active = false;
+  }
+});
+
+test('the first missed gate counts from the entrance without treating ordinary flyovers as attempts', () => {
+  for (const reverse of [false, true]) {
+    const site = FLIGHT_PASSAGES[2], f = rig(site), events = instrument(f), calls = [];
+    const start = reverse ? exit : approach, end = reverse ? approach : exit;
+    f.bus.on('toast', e => calls.push(e));
+    traverse(f, [start, end], 80);
+    traverse(f, [end, start], -29);
+    assert.deepEqual(calls.map(e => e.text), ['Missed beam 1']);
+    const d = reverse ? -1 : 1;
+    traverse(f, [start, [0, -d*70], [57, 0], [0, d*70], end], -56);
+    const bends = reverse ? [...site.flank].reverse() : site.flank;
+    traverse(f, [start, bends[0], [0, 35], bends[3], end], 0);
+    assert.deepEqual(calls.map(e => e.text), ['Missed beam 1', 'Missed beam 2', 'Missed turn 2']);
+    assert.ok(calls.every(e => admitReceipt({ ...e, state:f.state, combat:true }).admit));
+    assert.equal(events.length, 0);
+  }
+});
+
 test('a crest needs the height and width of each green aperture in order, in either direction', () => {
   const crests = FLIGHT_PASSAGES.filter(site => site.crest);
   assert.equal(crests.length, 6);
@@ -308,8 +359,11 @@ test('a crest needs the height and width of each green aperture in order, in eit
     traverse(f, [path[0], path.at(-1)], 143);
     assert.equal(events.length, 0, site.name);
     const miss = path.map(p => [...p]);
+    const messages = [];
+    f.bus.on('toast', e => messages.push(e.text));
     miss[2][0] = 38;
     traverse(f, miss, 0);
+    assert.equal(messages.at(-1), 'Missed hoop 2');
     assert.equal(events.length, 0);
     miss[2][0] = 0;
     miss[2][2] -= 40;

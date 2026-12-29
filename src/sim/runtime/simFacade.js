@@ -1115,6 +1115,8 @@ export const DOMAIN_MIRROR_KEYS = Object.freeze([
   // KINETIC CATALYSTS: the bounded public view (armed relays, capture orbits, echo
   // charges, links) drives the renderer's swept-surface batch on the presenting lane.
   'kineticCatalystsPublic',
+  // Direction and three gate counts. No crew, bodies, record or clock.
+  'passageLampView',
   'replay.latestPoseSample', 'mercyServicePublic', 'wreckCourtPublic',
   // leaf-path mirrors (root stays on the facade; only the subtree ships)
   'flightRuntime.angularIntent',
