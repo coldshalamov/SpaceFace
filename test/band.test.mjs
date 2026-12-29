@@ -7,6 +7,7 @@ import { BAND_PARTS, placeParts, tracksAt } from '../src/audio/placePatterns.js'
 import { bandScene, roundWind } from '../src/audio/bandScore.js';
 import { MODES } from '../src/audio/scoreDirector.js';
 import { PLACE_SCORES } from '../src/data/scoreSheet.js';
+import { scoreSheetFor, checkScorePack, STEM_ROLES } from '../src/audio/scoreStems.js';
 
 /** A gain whose automation can be read back at any time: enough of an AudioParam for setTarget. */
 function param(value = 0) {
@@ -20,7 +21,7 @@ function param(value = 0) {
   };
 }
 
-function rig(place = 'helios_core') {
+function rig(place = 'helios_core', options = {}) {
   const notes = [];
   const node = (extra = {}) => ({ connect(to) { this.to = to; return to; }, disconnect() {}, ...extra });
   const ctx = {
@@ -36,7 +37,7 @@ function rig(place = 'helios_core') {
     createBufferSource() {
       return node({
         playbackRate: param(1),
-        start(t) { this.started = true; notes.push({ t, voice: this.buffer.voice, src: this }); },
+        start(t, offset) { this.started = true; notes.push({ t, offset, voice: this.buffer.voice, src: this }); },
         stop(t) {
           // A browser refuses this, and one refusal silenced every string and bass in the band.
           assert.ok(this.started, 'a note is stopped only after it has been started');
@@ -54,7 +55,7 @@ function rig(place = 'helios_core') {
     requestBandPcm: (voice) => ({ then(fn) { mark = voice; fn([new Float32Array(8)]); mark = null; } }),
   };
   const facts = { mode: 'round', haul: 0 };
-  const band = createBand({ ctx, out: node(), client, conduct: (f) => Object.assign(f, facts) });
+  const band = createBand({ ctx, out: node(), client, conduct: (f) => Object.assign(f, facts), ...options });
   band.setPlace(place);
   const run = (seconds) => {
     const until = ctx.currentTime + seconds;
@@ -64,6 +65,90 @@ function rig(place = 'helios_core') {
   const level = (name, t = ctx.currentTime) => band.desk[name].dry.gain.at(t);
   return { band, ctx, facts, notes, run, level };
 }
+
+function pack(id) {
+  const layers = Object.fromEntries(STEM_ROLES.map(role => [role, { file: `assets/audio/music/${role}.wav`, gain: 0.2 }]));
+  return { ...scoreSheetFor(id), layers, bars: 8 };
+}
+
+test('a late four-part recording joins in phase, follows the haul and leaves the release hole empty', async () => {
+  const id = 'helios_core';
+  const packs = { [id]: pack(id) };
+  const { seconds } = checkScorePack(id, packs[id]);
+  const loadRecording = async () => ({ duration: Math.round(seconds * 48000) / 48000, numberOfChannels: 2 });
+  const { band, facts, notes, run, ctx } = rig(id, { packs, loadRecording });
+  run(4.4);
+  await band.recordingsReady;
+  run(0.2);
+  const loops = () => notes.filter(n => n.src.loop);
+  assert.equal(loops().length, 4);
+  for (const { t, offset, src } of loops()) {
+    assert.ok(Math.abs(t - (10.12 + 3 * band.timing.barS)) < 1e-6);
+    assert.ok(Math.abs(offset / src.playbackRate.value - 3 * band.timing.barS) < 1e-6);
+    assert.ok(Math.abs(src.buffer.duration / src.playbackRate.value - seconds) < 1e-6);
+  }
+  const danger = loops()[2].src.to.gain;
+  assert.equal(danger.at(ctx.currentTime + 2), 0);
+  facts.haul = 8;
+  run(2);
+  assert.ok(danger.at(ctx.currentTime) > 0);
+  assert.equal(band.recordings.targets.lift, 1);
+  assert.ok(band.drop());
+  run(band.timing.barS);
+  for (const n of loops()) assert.equal(n.src.to.gain.at(ctx.currentTime), 0);
+  run(6);
+  assert.ok(danger.at(ctx.currentTime) > 0);
+  band.announce('unknown');
+  assert.equal(danger.at(ctx.currentTime), 0);
+  run(10);
+  facts.mode = 'silent';
+  run(0.2);
+  assert.equal(danger.at(ctx.currentTime), 0);
+  facts.mode = 'boss';
+  run(3);
+  assert.ok(danger.at(ctx.currentTime) > 0);
+  band.kill();
+  assert.equal(danger.at(ctx.currentTime), 0);
+  assert.equal(loops().length, 4, 'no restarts for scene or volume changes');
+  band.destroy();
+  assert.ok(loops().every(n => n.src.stopped === ctx.currentTime));
+});
+
+test('one invalid layer leaves the whole procedural band running, with no repeated fetches', async () => {
+  const id = 'helios_core';
+  const packs = { [id]: pack(id) };
+  const { seconds } = checkScorePack(id, packs[id]);
+  let calls = 0;
+  const { band, notes, facts, run } = rig(id, { packs, loadRecording: async () => ({
+    duration: ++calls === 3 ? seconds + 0.05 : seconds, numberOfChannels: 1,
+  }) });
+  await band.recordingsReady;
+  facts.haul = 6;
+  run(5);
+  assert.equal(calls, 3);
+  assert.equal(band.recordings.status, 'fallback');
+  assert.match(band.recordings.error, /danger.wav/);
+  assert.ok(notes.some(n => n.voice === 'anvil'));
+  assert.ok(!notes.some(n => n.src.loop));
+  band.destroy();
+});
+
+test('a sector change cancels the previous decode even if the decoder returns later', async () => {
+  const packs = { helios_core: pack('helios_core') };
+  let resolve, signal;
+  const loadRecording = (ctx, file, token) => new Promise(done => { resolve = done; signal = token; });
+  const { band, notes, run } = rig('helios_core', { packs, loadRecording });
+  const pending = band.recordingsReady;
+  band.setPlace('cryo_drift');
+  run(0.1);
+  assert.ok(signal.aborted);
+  resolve({});
+  await pending;
+  run(3);
+  assert.equal(band.recordings.status, 'procedural');
+  assert.ok(!notes.some(n => n.src.loop));
+  band.destroy();
+});
 
 test('the haul brings the band in one part at a time, and heavier under a bigger one', () => {
   const round = (haul, more = {}) => arrange({ mode: 'round', haul, barsSinceChain: Infinity, ...more });

@@ -199,6 +199,9 @@ export function createAudioSession() {
     // --- adaptive music: back to calm; the dirty flag makes the next frame derive the new
     // context from live state (docked lands instantly there, the rest through the normal hold) ---
     musicState: 'calm',
+    _scoreWorkUntil: -Infinity,
+    _scoreDiscoveryUntil: -Infinity,
+    _scoreArrivalUntil: -Infinity,
     threat: 0,
     _stateSince: 0,               // wallclock when current music state started
     _pendingState: null,

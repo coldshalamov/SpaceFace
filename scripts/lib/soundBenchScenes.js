@@ -132,13 +132,25 @@ export function musicScene(place) {
       events: pitRound(place),
     };
   }
-  const mood = (state) => (env) => { env.audio.rt.musicState = state; };
   return {
-    about: 'Travelling, hunted from 40 s, a fight from 52 s, over at 72 s, docked at 84 s.',
+    about: 'Arrival, mining at 14 s, discovery at 27 s, one hunter at 40 s, two at 52 s, clear at 72 s, docked at 84 s, undock at 90 s.',
     seconds: 96,
+    prepare: world,
+    step(env, t) {
+      if (t < (env.data.nextRead || 0)) return;
+      env.data.nextRead = t + 0.1;
+      env.audio._recomputeMusic(t);
+    },
     events: [
       at(0.02, (env) => env.bus.emit('sector:enter', { sectorId: place })),
-      at(40, mood('tense')), at(52, mood('combat')), at(72, mood('calm')), at(84, mood('docked')),
+      at(14, (env) => emit(env, 'mining:start', { minerId: PLAYER, targetId: 201 })),
+      at(21, (env) => emit(env, 'mining:stop', { minerId: PLAYER, targetId: 201 })),
+      at(27, (env) => emit(env, 'discovery:plateUnlocked', { sectorId: place, poiId: 'bench' })),
+      at(40, (env) => hunter(env, 101, 40, 220)),
+      at(52, (env) => hunter(env, 102, -160, 240)),
+      at(72, (env) => { for (const id of [101, 102]) env.state.entities.get(id).alive = false; }),
+      at(84, (env) => { env.state.ui.docked = true; }),
+      at(90, (env) => { env.state.ui.docked = false; }),
     ],
   };
 }

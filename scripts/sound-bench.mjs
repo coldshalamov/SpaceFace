@@ -34,6 +34,7 @@ export function parseArgs(argv) {
     else if (key === 'out' && value) args.out = value;
     else if (key === 'music-seconds' && Number(value) > 0) args.musicSeconds = Number(value);
     else if (key === 'list' && value === undefined) args.list = true;
+    else if (key === 'check-sync' && value === undefined) args.checkSync = true;
     else throw new Error(`unknown argument: ${arg}`);
   }
   return args;
@@ -254,6 +255,13 @@ async function main() {
     server = await startBenchServer();
     const { chromium } = await loadPlaywright();
     browser = await chromium.launch({ headless: true, executablePath: process.env.SF_CHROMIUM || undefined });
+    if (args.checkSync) {
+      const { checkScoreSync } = await import('./audio/score-sync.mjs');
+      const probe = await browser.newPage();
+      try { await checkScoreSync(probe, server.baseUrl, encodeWav); }
+      finally { await probe.close(); }
+      if (!args.only) return 0;
+    }
     const pageLog = [];
     const url = `${server.baseUrl}${PAGE_PATH}`;
     let context = null;
@@ -262,6 +270,9 @@ async function main() {
       await context?.close();
       context = await browser.newContext();
       page = await context.newPage();
+      page.on('response', response => {
+        if (response.status() >= 400) pageLog.push(`${response.status()} ${response.url()}`);
+      });
       page.on('pageerror', (error) => pageLog.push(String(error.message || error)));
       page.on('console', (msg) => {
         if (msg.type() === 'error' || msg.type() === 'warning') pageLog.push(msg.text().slice(0, 300));
@@ -310,6 +321,7 @@ async function main() {
         loop: result.loop,
         sample: result.sample || undefined,
         about: result.about,
+        score: result.score?.length ? result.score : undefined,
         cues: job.kind === 'scene' ? result.cues : undefined,
         errors: result.errors.length ? result.errors : undefined,
         flags: flagsFor({ ...meter, refused: result.refused, sampleMissing: result.sampleMissing, errors: result.errors }),

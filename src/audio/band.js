@@ -10,6 +10,8 @@ import { BAND_PARTS, placeParts, scaleStep, tracksAt } from './placePatterns.js'
 import { BAND_STINGS, bossFigure } from './bandStings.js';
 import { PLACE_SCORES, placeTiming } from '../data/scoreSheet.js';
 import { sharedAudioPcmWorkerClient } from './audioPcmWorkerClient.js';
+import { SCORE_PACKS } from './scoreStems.js';
+import { createScoreLayerPlayer } from './scoreLayerPlayer.js';
 
 export const BAND_AHEAD_S = 0.6;
 export const BAND_TICK_MS = 100;
@@ -122,6 +124,19 @@ export function arrange(f, out = silent()) {
       out.harmony = bar % RADIO_CYCLE_BARS < RADIO_CYCLE_BARS - 4 ? 1.2 : 0;
       out.lead = bar % RADIO_CYCLE_BARS < RADIO_ON_BARS ? 1.4 : 0;
       return out;
+    case 'arrival':
+    case 'discovery':
+      out.harmony = 0.85;
+      out.lead = f.mode === 'discovery' ? 1.45 : 1.05;
+      out.clock = f.mode === 'discovery' ? 0.45 : 0;
+      return out;
+    case 'departure':
+      out.harmony = 1; out.clock = 0.55;
+      return out;
+    case 'work':
+      // Let machinery and the low strings carry the pulse. Drums still mean danger.
+      out.harmony = 0.8; out.clock = 0.6; out.bass = 0.48;
+      return out;
     case 'aftermath':
       out.harmony = 0.9;
       return out;
@@ -162,7 +177,8 @@ function noteEnded() {
  * @param {AudioNode} options.out      the music bus
  * @param {AudioNode} options.stingOut where stings go: they are the game speaking, not the radio
  */
-export function createBand({ ctx, out, stingOut = out, conduct = null, client = sharedAudioPcmWorkerClient() }) {
+export function createBand({ ctx, out, stingOut = out, conduct = null, client = sharedAudioPcmWorkerClient(),
+  packs = SCORE_PACKS, loadRecording }) {
   const samples = new Map();
   const wanted = [];
   const halls = new Map();
@@ -172,6 +188,8 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
   let drawing = false;
   let timer = null;
   let place = null;
+  let recordingId = null;
+  let selected = null;
   let score = null;
   let timing = null;
   let parts = null;
@@ -221,6 +239,7 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
     front = wall;
   }
   const hall = ctx.createConvolver ? ctx.createConvolver() : null;
+  const layers = Object.keys(packs).length ? createScoreLayerPlayer(ctx, front, packs, loadRecording) : null;
   if (hall) { hall.normalize = false; hall.connect(front); }
   const stingHall = ctx.createConvolver ? ctx.createConvolver() : null;
   if (stingHall) { stingHall.normalize = false; stingHall.connect(said); }
@@ -363,9 +382,11 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
     return Math.ceil(stepAt(t) / size) * size;
   }
 
-  function setPlace(id, { mode = PLACE_SCORES[id].mode, key = PLACE_SCORES[id].tonic, bpm = PLACE_SCORES[id].bpm } = {}) {
+  function setPlace(id, { mode = PLACE_SCORES[id].mode, key = PLACE_SCORES[id].tonic, bpm = PLACE_SCORES[id].bpm, id: location = id } = {}) {
     const name = `${id}:${mode}:${key}:${bpm}`;
-    if (place === name) return;
+    if (place === name && recordingId === location) return;
+    recordingId = location;
+    selected = undefined;
     const now = ctx.currentTime;
     // The old place finishes its bar; the new one starts on that line.
     const start = place == null ? now + 0.12 : Math.max(now + 0.05, timeOf(line('bar')));
@@ -433,9 +454,18 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
     facts.slam = now >= slamAt - 0.03 && now < slamAt + SLAM_BARS * timing.barS - 0.15;
     facts.embers = now >= slamAt && now < slamAt + (SLAM_BARS + EMBER_BARS) * timing.barS - 0.15;
     arrange(facts, target);
+    if (layers) {
+      const menu = facts.mode === 'title' || facts.mode === 'door' || facts.mode === 'over';
+      const wanted = menu ? null : facts.mode === 'silent' ? selected ?? null : recordingId;
+      if (wanted !== selected) {
+        selected = wanted;
+        layers.select(selected, menu ? now : origin, timing);
+      }
+    }
     if (facts.mode === 'silent') {
       // A pause in the middle of a stop: the stroke that would have ended it is not played over the menu.
       takeBack();
+      layers?.cut();
       for (const part of Object.values(desk)) if (part.open) shut(part, now, 0.02);
       return;
     }
@@ -453,6 +483,7 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
       glide(master.gain, LOUD, 0.05, now);
       return;
     }
+    layers?.follow(facts, target, timeOf(line('beat')), timeOf(line('bar')));
     for (const name of PARTS) seat(desk[name], name === 'wind' ? Number(target.wind > 0) : target[name], now);
     for (const name in HEFT) grow(desk[name], target[HEFT[name]]);
     // The fifth wreck opens the fuzz.
@@ -466,6 +497,7 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
   /** Everyone stops at `cut`, the band says `name` together from `t0`, and it is let ring. */
   function signOff(name, t0, beats, cut = ctx.currentTime) {
     takeBack();
+    layers?.cut(cut);
     for (const part of Object.values(desk)) if (part.open) shut(part, cut, 0.02);
     heldUntil = t0 + beats * timing.beatS;
     band.sting(name, t0);
@@ -605,6 +637,8 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
     get timing() { return timing; },
     get score() { return score; },
     get place() { return place; },
+    get recordings() { return layers?.inspect() ?? { status: 'procedural' }; },
+    get recordingsReady() { return layers?.ready; },
     get mode() { return scaleMode; },
     get bar() { return timing ? barAt(ctx.currentTime) : 0; },
     /** Every instrument asked for has been drawn. */
@@ -631,6 +665,7 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
       const now = ctx.currentTime;
       if (!timing || now - dropFrom < DROP_REST_S || now < heldUntil) return false;
       dropFrom = now;
+      layers?.cut();
       for (const part of Object.values(desk)) shut(part, now, 0.004);
       open(desk.bass, 0.8, line('beat', now + DROP_HOLE_S));
       if (desk.bass.filter) glide(desk.bass.filter.frequency, 3400, 0.05, now);
@@ -656,6 +691,7 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
       const at = timeOf(step);
       if (!falling) {
         takeBack();
+        layers?.cut();
         for (const part of Object.values(desk)) shut(part, now, 0.006);
         const steps = Math.ceil(figure.beats * timing.stepsPerBeat / timing.stepsPerBar) * timing.stepsPerBar;
         heldUntil = timeOf(step + steps) - 0.2;
@@ -712,6 +748,7 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
     kill(seconds = 1.6) {
       const now = ctx.currentTime;
       takeBack();
+      layers?.cut();
       heldUntil = now + seconds;
       for (const part of Object.values(desk)) shut(part, now, 0.012);
       aim(said.gain, 0, now, 0.012, now);
@@ -723,6 +760,7 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
 
     destroy() {
       stopped = true;
+      layers?.destroy();
       band.rest();
       wanted.length = 0;
       samples.clear();

@@ -263,6 +263,7 @@ export function createScoreDirector(options = {}) {
     mem.frame = Object.freeze({
       schema: SCORE_DIRECTOR_SCHEMA,
       phase,
+      pendingPhase: mem.pendingPhase,
       boss,
       previousPhase: prevPhase,
       changed: phase !== prevPhase,

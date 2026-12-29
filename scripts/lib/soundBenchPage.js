@@ -109,6 +109,7 @@ async function renderPlan(plan) {
   const off = new OfflineAudioContext(2, Math.ceil(plan.seconds * RATE), RATE);
   const native = patchContext(off);
   const cues = [];
+  const score = [];
   const errors = [];
   const ownPlay = Object.prototype.hasOwnProperty.call(audio, 'play') ? audio.play : null;
   const livePlay = audio.play;
@@ -124,7 +125,11 @@ async function renderPlan(plan) {
     const env = { audio, state, bus, ctx: off, cues, data: {} };
     audio._ensureContext();
     if (!audio.rt.ctx) throw new Error('the audio system refused to build its graph (muted?)');
-    if (plan.solo && audio.rt.bandBed) {
+    if (plan.musicOnly) {
+      // Keep the actual place director and threat readers running, solo the score and its stings.
+      audio.rt.ambientBus.disconnect();
+      audio.rt.engineBus.disconnect();
+    } else if (plan.solo && audio.rt.bandBed) {
       // The place's ambient bed would sit under every solo sound.
       audio.rt.bandBed.destroy();
       audio.rt.bandBed = null;
@@ -146,6 +151,17 @@ async function renderPlan(plan) {
         while (next < events.length && events[next].at <= t + 1e-9) events[next++].run(env);
         plan.step?.(env, t);
         if (plan.frames !== false) audio.update(STEP_S, clock.now());
+        if (plan.music && audio.rt.band) {
+          const band = audio.rt.band;
+          const { mode, haul, slam } = band.facts;
+          const recordings = band.recordings;
+          const last = score.at(-1);
+          if (!last || last.mode !== mode || last.haul !== haul || last.slam !== slam
+              || last.recordings.status !== recordings.status) {
+            score.push({ at: +t.toFixed(3), mode, haul, slam, bar: band.bar, recordings, parts: { ...band.target } });
+            if (recordings.status === 'fallback') errors.push(recordings.error);
+          }
+        }
       } catch (error) {
         if (errors.length < 8) errors.push(String(error && error.stack || error).slice(0, 600));
       }
@@ -154,13 +170,15 @@ async function renderPlan(plan) {
     for (let k = 1; k * STEP_FRAMES < off.length; k++) {
       native.suspend(k * STEP_S).then(async () => {
         frame();
+        // File I/O uses real time. Hold the offline clock while a newly selected pack decodes.
+        if (plan.music && audio.rt.band?.recordings.status === 'loading') await audio.rt.band.recordingsReady;
         // Worklet messages (the engine voice) travel between threads; give them a turn.
         if (plan.settle) await wait(0);
         native.resume();
       });
     }
     const buffer = await off.startRendering();
-    return { channels: [buffer.getChannelData(0), buffer.getChannelData(1)], cues, errors };
+    return { channels: [buffer.getChannelData(0), buffer.getChannelData(1)], cues, errors, score };
   } finally {
     if (ownPlay) audio.play = ownPlay; else delete audio.play;
     try { audio.destroy(); } catch (error) { errors.push(String(error)); }
@@ -230,6 +248,7 @@ export async function render({ id, kind, seed, musicSeconds }) {
   return {
     ...job.out,
     elementary: elementaryStatus,
+    score: result.score,
     cues: result.cues,
     errors: result.errors,
     channels: await Promise.all(result.channels.map(toBase64)),

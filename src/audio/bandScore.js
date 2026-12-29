@@ -3,13 +3,13 @@
 // `rt._pitPhase` is the run as the ear knows it: null outside Swarm, then round, boss or run_over.
 
 import { createBand, DROP_AT_COUNT } from './band.js';
-import { foldTonic, resolveScoreIdentity, STATE_HOLD_S } from './scoreDirector.js';
+import { ARRIVAL_S, STATE_HOLD_S } from './scoreDirector.js';
+import { scoreSheetFor } from './scoreStems.js';
 import { keyCaptionOn } from './recipeCaptions.js';
 import { PIT_HOME, PLACE_SCORES, pitPlace, pitRoomIdentity } from '../data/scoreSheet.js';
 import { swarmCourseFor } from '../data/swarmCourse.js';
 import { SWARM_RULESET } from '../data/swarmRuleset.js';
 
-const ROAD_HOME = 'sector_helios_prime';
 const WIND_SHARE = 0.35;
 const WIND_SECONDS = 20;
 const LEVEL_GAP_S = 1.2;
@@ -32,7 +32,7 @@ export function roundWind(p) {
 }
 
 /** The scene the band is playing under, from the screen on top, the run, and the road. */
-export function bandScene(screen, rt) {
+export function bandScene(screen, rt, now = 0) {
   if (screen === 'mainMenu' || screen === 'newGame') return 'title';
   if (screen === 'crucible') return 'door';
   if (screen === 'crucibleResults' || rt._pitPhase === 'run_over') return 'over';
@@ -41,7 +41,16 @@ export function bandScene(screen, rt) {
   if (rt.musicState === 'docked') return 'dock';
   if (rt.musicState === 'combat') return rt._themeMatrix?.state === 'boss' ? 'boss' : 'fight';
   if (rt.musicState === 'tense') return 'threat';
-  return rt.bandBed?.scoreFrame?.phase === 'aftermath' ? 'aftermath' : 'travel';
+  const frame = rt.bandBed?.scoreFrame;
+  const phase = frame?.phase;
+  // A confirmed clear releases the combat latch immediately. Don't open the travel lead
+  // during the room director's short debounce on the way to the aftermath.
+  if (phase === 'aftermath' || frame?.pendingPhase === 'aftermath') return 'aftermath';
+  if (now < rt._scoreDiscoveryUntil) return 'discovery';
+  if (now < rt._scoreWorkUntil) return 'work';
+  if (phase === 'arrival' || now < rt._scoreArrivalUntil) return 'arrival';
+  if (phase === 'departure' || phase === 'work') return phase;
+  return 'travel';
 }
 
 /** Put the band on the right sheet: a Swarm room, the title's Foundry, or a sector of the road. */
@@ -49,17 +58,22 @@ function seatBand(host, band, scene) {
   const rt = host.rt;
   if (scene === 'title' || scene === 'door') { band.setPlace(PIT_HOME); return; }
   if (rt._pitPhase || scene === 'over') { band.setPlace(pitPlace(host.state?.run?.arenaId)); return; }
-  const sector = rt._themeSectorId;
-  if (sector && Object.hasOwn(PLACE_SCORES, sector)) { band.setPlace(sector); return; }
-  const key = resolveScoreIdentity(sector);
-  band.setPlace(ROAD_HOME, { mode: key.mode, key: foldTonic(key.tonic), bpm: PLACE_SCORES[ROAD_HOME].bpm + 2 * key.tempo });
+  const sheet = scoreSheetFor(rt._themeSectorId);
+  band.setPlace(sheet.pattern, sheet);
 }
 
 /** Called by the band ten times a second, before it decides anything. */
 export function conductBand(host, band, facts) {
   const rt = host.rt;
   const screens = host.state?.ui?.screenStack;
-  const scene = bandScene(screens?.[screens.length - 1], rt);
+  const now = host.state?.simTime ?? 0;
+  const tether = host.state?.player?.tether;
+  // A brief loss of contact with the rock, or slack in a turn, shouldn't stop the player.
+  if (!rt._pitPhase && (tether?.active && tether.load >= 0.55
+      || (rt._wantMining?.minerId != null && rt._wantMining.minerId === host.state?.playerId))) {
+    rt._scoreWorkUntil = now + 4;
+  }
+  const scene = bandScene(screens?.[screens.length - 1], rt, now);
   // Mode names travel with the facts; a silenced bus means nobody needs to play at all.
   facts.mode = rt._mineIntent?.musicSilenced ? 'silent' : scene;
   if (facts.mode === 'silent' && band.place) return;
@@ -139,6 +153,16 @@ export function bindBandScore(host, bus) {
   const live = () => (host.rt && !host.rt._destroyed ? host.rt : null);
   const on = (event, fn) => bus.on(event, (payload) => { const rt = live(); if (rt) fn(rt, payload || {}); });
 
+  // The host resets the place director on a jump. Capture the arrival on the fresh session.
+  on('sector:enter', (rt) => { rt._scoreArrivalUntil = host.state.simTime + ARRIVAL_S; });
+  on('discovery:plateUnlocked', (rt, { sectorId }) => {
+    if (!rt._pitPhase && (!sectorId || sectorId === rt._themeSectorId)) {
+      rt._scoreDiscoveryUntil = host.state.simTime + 8;
+    }
+  });
+  on('salvage:cutComplete', (rt, { minerId }) => {
+    if (minerId != null && minerId === host.state.playerId) rt._scoreWorkUntil = host.state.simTime + 6;
+  });
   on('run:started', (rt, run) => {
     rt._pitPhase = run.kind === 'survival' && run.ruleset === SWARM_RULESET ? 'round' : null;
     rt._pitRound = rt._pitPhase ? newRound() : null;

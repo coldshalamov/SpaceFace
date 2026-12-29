@@ -1624,8 +1624,6 @@ export const audio = {
       if (outcome === 'defeat' || outcome === 'aborted') this._resetPitCues(true);
       this.rt._swarmChain = 0;
     });
-    // After the resets above: the band reads the run as they leave it.
-    bindBandScore(this, bus);
     // Salvage plate unlock: hydraulic release hiss + the freed panel's clunk. The spark shower is
     // vfx-owned (salvage:cutComplete subscription there); this is its sound.
     bus.on('salvage:cutComplete', (p) => {
@@ -1804,6 +1802,8 @@ export const audio = {
       this._markMusicDirty();
     };
     bus.on('sector:enter', onSectorEnter);
+    // The band reads the run and sector after their session resets.
+    bindBandScore(this, bus);
     // A Swarm arena is its own sector identity. It emits swarm:arenaEntered instead of
     // sector:enter, so the theme matrix and encounter memory must reset on it too.
     bus.on('swarm:arenaEntered', (p) => {
@@ -2717,9 +2717,6 @@ export const audio = {
       // falls back to full-synth while its designed layer fetches. The LRU budget keeps
       // the whole library resident anyway, so this only moves the decode earlier.
       rt._samples.prefetchTier(1);
-      // X4 #3: the five 16 s authored stems are tier 2 and are NOT force-acquired here. Each one
-      // is fetched+decoded the first time its state is actually heard (`_setMusicState`), so a
-      // menu dwell no longer pays ~10 MB of decoded music for a state the player has not reached.
     }
 
     this._applySettings();
