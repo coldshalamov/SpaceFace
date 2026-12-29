@@ -184,7 +184,8 @@ export const FRONTIER_PASSAGES = [
   },
   {
     sectorId: 'sector_eunomia_gulf', name: 'The Leaning Yard',
-    center: [-1400, -100], angle: 94, type: 'derelict_field',
+    // Keep the Dead Letter approach out of the Ledger Plate's radiation.
+    center: [-1680, -100], angle: 94, type: 'derelict_field',
     reason: 'Round the liners for a loose hull plate or dive under the keel to recharge your capacitor.',
     bars: [
       ['hulk', 0, 0, 195, 0],

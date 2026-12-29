@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FLIGHT_PASSAGES, passagePoint, passageBest, PASSAGE_ENTRY, PASSAGE_EXIT, PASSAGE_DEPTH } from '../src/data/flightPassages.js';
 import { SECTORS } from '../src/data/sectors.js';
+import { WRECK_VAULTS } from '../src/data/wreckVaults.js';
 import { chartZoneAt } from '../src/data/sectorZones.js';
 import { sectorLocalToGlobalForSector, sectorMembershipAtGlobal } from '../src/data/sectorCoordinates.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
@@ -74,6 +75,22 @@ test('every sector charts the open mouth and mounts one physical, recoverable lo
 
 const still = { x: 0, y: 0, z: 0 };
 const approach = [0, PASSAGE_ENTRY], exit = [0, PASSAGE_EXIT];
+
+test('pilots can wait at the chart handoff and study the entrance clear of the local burn', () => {
+  for (const site of [...FLIGHT_PASSAGES, ...WRECK_VAULTS]) {
+    const sector = SECTORS.find(s => s.id === site.sectorId);
+    for (const zone of sector.hazards || []) {
+      if (zone.type !== 'radiation' || !zone.center) continue;
+      // The flight director brakes 38 m before the white lights. Cover
+      // the entire starting circle to allow for coasting and large hulls.
+      for (const z of [PASSAGE_ENTRY - 38, PASSAGE_ENTRY, ...(site.flank ? [PASSAGE_EXIT] : [])]) {
+        const pt = passagePoint(site, 0, z);
+        const clearance = Math.hypot(pt.x - zone.center.x, pt.z - zone.center.z) - zone.radius;
+        assert.ok(clearance >= 72, site.name + ' at ' + z + ' has ' + clearance + ' m');
+      }
+    }
+  }
+});
 
 test('Adventure spends no remote body IDs on entry and opens each run once on approach, clear of fixed terrain', () => {
   const state = createGameState(73311), bus = createBus(), helpers = {};
