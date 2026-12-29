@@ -5,6 +5,7 @@ import { RUCKUS } from '../data/ruckus.js';
 import { hullEnvelopeWu } from '../data/collisionProxyManifests.js';
 import { markAuxRowDirty } from '../world/auxRowJournal.js';
 import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
+import { physicalObstacleBody, queryNearbyPhysicalObstacles } from '../core/physicalObstacleQuery.js';
 import { isScrapSweeperJob } from './scrapSweeperOps.js';
 // Row 413 extraction — methods moved verbatim out of traffic.js;
 // spread back onto the traffic object, so `this` still binds to the system at call time.
@@ -106,6 +107,28 @@ const REAR_APPROACH_YIELD_MAX_STRAFE = 1;
 
 function trafficRadius(entity) {
   return Math.max(0, numberOr(entity && (entity.radius || entity.physicsBody?.radius), 0));
+}
+
+// A laden hull has to clear solid yard structures as well as parked ships.
+// Keep the same nearest-obstacle steering and query only its local approach.
+const haulContacts = [], haulBounds = [];
+function loadedHaulGoal(state, entity, target) {
+  const radius = trafficRadius(entity);
+  const horizon = 6 * TRAFFIC_ROLES.ore_carrier.speed + radius;
+  const nearby = queryNearbyPhysicalObstacles(state, entity.pos, horizon, haulContacts);
+  let count = 0;
+  for (const e of nearby) {
+    if (e === entity || e === target || !e?.collides
+        || (e.type !== 'ship' && e.type !== 'drone' && e.type !== 'fx')) continue;
+    const body = physicalObstacleBody(e, haulBounds, count, entity);
+    if (!body) continue;
+    if (body !== e) body.collides = true; // Only a detached dressing bound needs this flag.
+    nearby[count++] = body;
+  }
+  nearby.length = count;
+  const goal = avoidObstacle(entity, target.pos, nearby, radius - RUCKUS.radius);
+  nearby.length = 0;
+  return goal;
 }
 
 function ordinaryTrafficYieldCandidate(entity, allowUnstamped) {
@@ -1073,9 +1096,7 @@ export const trafficRoleOps = {
     rec.carrying = loaded;
     const steer = (target, reach, around = false) => {
       const distance = Math.hypot(target.pos.x - entity.pos.x, target.pos.z - entity.pos.z);
-      // The long loaded haul goes round a hull parked across it; pushing straight wedged the barge.
-      const goal = around ? avoidObstacle(entity, target.pos, indexedShipLikeScan(state),
-        (entity.radius || 0) - RUCKUS.radius) : target.pos;
+      const goal = around ? loadedHaulGoal(state, entity, target) : target.pos;
       const dx = goal.x - entity.pos.x, dz = goal.z - entity.pos.z;
       const span = Math.max(1, Math.hypot(dx, dz));
       const close = distance <= reach;
