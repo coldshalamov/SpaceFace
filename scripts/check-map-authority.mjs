@@ -28,6 +28,7 @@ import {
   LEVEL_LOCAL_AT,
   LEVEL_SYSTEM_AT,
 } from '../src/ui/chart/chartScreen.js';
+import { pumpUiFrame, uiFrameClockBusy } from '../src/ui/uiFrameClock.js';
 import {
   missionMapAction,
   tradeRouteMapAction,
@@ -301,35 +302,43 @@ function read(rel) {
   assert.equal(viewMissionOnly.cams.galaxy.cy, -200);
 }
 
-// onShow re-entry must cancel prior rAF handle (idempotent loop startup)
+// Reopening a chart must unsubscribe the old view from the shared UI clock.
 {
-  const cancelled = [];
-  const prevCancel = globalThis.cancelAnimationFrame;
   const prevRaf = globalThis.requestAnimationFrame;
-  globalThis.cancelAnimationFrame = (id) => { cancelled.push(id); };
-  // HAS_DOC is false in Node — onShow still must cancel a leftover handle before early return.
-  chartScreen._animFrame = 4242;
-  chartScreen._visible = true;
-  const rafState = {
+  const prevStep = chartScreen._stepAnimation;
+  const state = {
     ui: {},
     playerId: 0,
     entities: new Map(),
     world: { currentSectorId: 'sector_helios_prime' },
   };
-  setMapOpenIntent(rafState, { focus: MAP_FOCUS.SYSTEM, source: 'test-raf' });
-  chartScreen.onShow({ state: rafState });
-  assert.ok(cancelled.includes(4242), 'onShow must cancel prior animation frame before restart');
-  assert.equal(chartScreen._animFrame, null, 'headless onShow leaves no live rAF after cancel');
-  // Second re-show with a synthetic handle still cancels (no stack).
-  chartScreen._animFrame = 7777;
-  setMapOpenIntent(rafState, { focus: MAP_FOCUS.LOCAL, source: 'test-raf-2' });
-  chartScreen.onShow({ state: rafState });
-  assert.ok(cancelled.includes(7777), 're-show must cancel the previous handle again');
-  chartScreen.onHide();
-  if (prevCancel) globalThis.cancelAnimationFrame = prevCancel;
-  else delete globalThis.cancelAnimationFrame;
-  if (prevRaf) globalThis.requestAnimationFrame = prevRaf;
-  else delete globalThis.requestAnimationFrame;
+  let steps = 0;
+  // Let _wake pass its browser guard, but drive frames from the real host clock.
+  globalThis.requestAnimationFrame = () => assert.fail('chart started a separate frame loop');
+  chartScreen._stepAnimation = () => { steps++; return true; };
+  try {
+    chartScreen.onShow({ state });
+    for (const focus of [MAP_FOCUS.SYSTEM, MAP_FOCUS.LOCAL]) {
+      const before = steps;
+      chartScreen._wake();
+      chartScreen._wake();
+      pumpUiFrame(16 * (before + 1));
+      assert.equal(steps, before + 1, 'repeated wake must register exactly one animation');
+      setMapOpenIntent(state, { focus, source: 'test-clock' });
+      chartScreen.onShow({ state });
+      // Headless onShow stops the old animation before returning without a canvas.
+      assert.equal(uiFrameClockBusy(), false, 're-show must release the previous animation');
+      assert.equal(chartScreen._animFrame, null, 're-show must clear the subscription');
+    }
+    chartScreen._wake();
+    assert.equal(uiFrameClockBusy(), true);
+  } finally {
+    chartScreen.onHide();
+    chartScreen._stepAnimation = prevStep;
+    if (prevRaf) globalThis.requestAnimationFrame = prevRaf;
+    else delete globalThis.requestAnimationFrame;
+  }
+  assert.equal(uiFrameClockBusy(), false, 'hiding the chart must release its animation');
 }
 
 // Mission Log policy → galaxyMap + focus (not legacy screens)
@@ -435,8 +444,8 @@ assert.match(galaxyMapSrc, /export function resolveMapOpenTarget/,
   'galaxyMap must expose pure mission/station target resolution for checks');
 assert.match(galaxyMapSrc, /_selectedTarget\s*=\s*view\.openTarget/,
   'onShow must apply resolved openTarget as selection');
-assert.match(galaxyMapSrc, /cancelAnimationFrame\(this\._animFrame\)/,
-  'onShow/onHide must cancel the animation frame handle');
+assert.doesNotMatch(galaxyMapSrc, /\b(?:request|cancel)AnimationFrame\s*\(/,
+  'chart animations must use the shared UI clock');
 
 // Keyboard N = LOCAL, M = GALAXY
 assert.match(uiInputSrc, /BINDINGS\.localmap\.key[\s\S]*openGalaxyMap\([\s\S]*MAP_FOCUS\.LOCAL/,
