@@ -1746,20 +1746,29 @@ function checkChange(root, parent, tree, stats, failures) {
 export function changeFailures({ root, base, candidate, indexed = false }) {
   const failures = [];
   if (indexed) {
-    // A clean two-parent merge imports a series of changes. Check each one
-    // under the same rule as CI, then charge only edits to the automatic
-    // merge here. The staged blob checks still inspect every changed path.
+    // Check the incoming commits as CI does. Charge clean paths against Git's
+    // merge, and only conflicted paths against our parent. Conflict markers
+    // must never count as deleted source or be parsed as ratchets JSON.
     const mergeFile = path.resolve(root, git('-C', root, 'rev-parse', '--git-path', 'MERGE_HEAD'));
     const incoming = fs.existsSync(mergeFile) && fs.readFileSync(mergeFile, 'utf8').trim();
     let parent = base;
+    let conflicts = [];
     if (incoming && /^[a-f0-9]{40,64}$/.test(incoming)) {
       failures.push(...changeFailures({ root, base, candidate: incoming }));
-      const merged = spawnSync('git', ['-C', root, 'merge-tree', '--write-tree', '--no-messages', base, incoming],
+      const merged = spawnSync('git', ['-C', root, 'merge-tree', '--write-tree', '--name-only', '-z', '--no-messages', base, incoming],
         { encoding: 'utf8', windowsHide: true });
-      // On conflicts or older Git versions keep the original first-parent check.
-      if (merged.status === 0 && /^[a-f0-9]{40,64}$/.test(merged.stdout.trim())) parent = merged.stdout.trim();
+      const [tree, ...paths] = (merged.stdout || '').split('\0');
+      // Fall back to the first parent on unsupported Git or incomplete output.
+      if (/^[a-f0-9]{40,64}$/.test(tree) && paths.at(-1) === ''
+          && (merged.status === 0 || (merged.status === 1 && paths.length > 1))) {
+        parent = tree;
+        conflicts = paths.filter(p => p === LIMITS || p.startsWith('src/'));
+      }
     }
-    checkChange(root, parent, candidate, git('-C', root, 'diff-tree', '-r', '--no-renames', '--numstat', parent, candidate, '--', 'src', LIMITS), failures);
+    const stats = (from, paths) => git('-C', root, 'diff-tree', '-r', '--no-renames', '--numstat', from, candidate, '--', ...paths);
+    const clean = stats(parent, ['src', LIMITS, ...conflicts.map(p => ':(exclude,literal)' + p)]);
+    const resolved = conflicts.length ? stats(base, conflicts.map(p => ':(literal)' + p)) : '';
+    checkChange(root, conflicts.includes(LIMITS) ? base : parent, candidate, clean + '\n' + resolved, failures);
     return failures;
   }
   // GitHub supplies the start of the push or PR. A standalone export checks the tip

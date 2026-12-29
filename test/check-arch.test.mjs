@@ -783,6 +783,38 @@ test('a merge charges each incoming commit once and still checks edits made duri
   assert.match(check().join('\n'), /350 net source lines/);
 });
 
+test('a conflict charges only the resolution and any extra work, preserving the limits check', t => {
+  const { dir: root, git, write } = gitFixture(t);
+  const limits = 'scripts/engine/ratchets.json';
+  const stage = (label, count = 0, allow = []) => {
+    write('src/both.js', label + '();\n' + 'tick();\n'.repeat(count));
+    write(limits, JSON.stringify({ label, rows: {}, coreCycles: [], threeDomAllowlist: allow }));
+    git('add', '--', 'src', limits);
+  };
+  stage('original');
+  git('commit', '-qm', 'original');
+  git('checkout', '-qb', 'topic');
+  write('src/first.js', 'first();\n'.repeat(200));
+  stage('incoming');
+  git('commit', '-qm', 'first');
+  write('src/second.js', 'second();\n'.repeat(200));
+  git('add', '--', 'src');
+  git('commit', '-qm', 'second');
+  git('checkout', '-q', '--detach', 'HEAD~2');
+  stage('local');
+  git('commit', '-qm', 'local');
+  const base = git('rev-parse', 'HEAD');
+  const check = () => changeFailures({ root, base, candidate: git('write-tree'), indexed: true });
+  assert.throws(() => git('merge', '--no-ff', '--no-commit', 'topic'));
+  stage('resolved');
+  assert.deepEqual(check(), []);
+  write('src/extra.js', 'extra();\n'.repeat(150));
+  stage('resolved', 151);
+  assert.match(check().join('\n'), /301 net source lines/);
+  stage('resolved', 0, ['src/escape.js']);
+  assert.match(check().join('\n'), /explain the raised limit/);
+});
+
 test('growth, new exceptions and removed limits need an explanation even when totals fall', () => {
   const limits = counts => ({ threeDomAllowlist: [], coreCycles: [], rows: { largeFiles: { kind: 'count', counts } } });
   const old = limits({ a: 8, b: 3 });
