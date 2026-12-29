@@ -22,8 +22,9 @@ import * as THREE from '../../node_modules/three/build/three.module.js';
 import { resolveDockDeny } from '../../src/ui/dockDenyBanner.js';
 import { buildSlotList, makeShipEntitySpec, fittingsFromDefaultModules } from '../../src/systems/ships.js';
 import { SHIPS } from '../../src/data/ships.js';
+import { MODULES } from '../../src/data/modules.js';
 import { NEW_GAME } from '../../src/data/newGameDefaults.js';
-import { sweptDiskContact } from '../../src/combat/masslineReleaseGeometry.js';
+import { solveCadenceRelease } from '../../src/combat/masslineReleaseGeometry.js';
 import { isMasslineLatchedPickup } from '../../src/systems/mining.js';
 import { readCadencePair } from '../../src/systems/masslineControlLaw.js';
 
@@ -32,6 +33,7 @@ const ASPECT = 16 / 9, FOV = 50, TILT = 60;
 const SEED = 4242;
 const STATION = 'station_helios';
 const SWING_DRIVE = 'mod_swing_drive_s';
+const FIRST_HAUL_PRICE = MODULES.find(m => m.id === SWING_DRIVE).shopOffers[STATION].price;
 const BEAT_ORDER = ['raid', 'throw_kill', 'collect', 'patrol_in_frame', 'dock', 'buy_fit', 'undock_fitted'];
 
 function camForFocus(focus, zoom) {
@@ -282,12 +284,13 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
   // it: walking a ghost's stale velocity forward spends the catch on a meeting that never was.
   const SHELF_TIERS = new Set(['S2_ABSTRACT', 'S3_DORMANT', 'S4_AGGREGATE']);
   const shelfFrozen = (e) => !!(e && e.activity && SHELF_TIERS.has(e.activity.simTier));
-  const readVel = (e) => (shelfFrozen(e) ? { x: 0, z: 0 } : (e.vel || { x: 0, z: 0 }));
 
   // What the thrown payload should meet. The release solver has a 6 s contact horizon, so the
   // aim must sit within ~6×relativeSpeed of the PAYLOAD — the nearest aimable body wins.
   let pinnedAimId = null;
-  const AIMABLE = new Set(['ship', 'drone', 'asteroid', 'station', 'wreck', 'payload']);
+  // Save the captured hull for a substantial target. A scout drone can
+  // dodge during the flight and takes the pilot off the main encounter.
+  const AIMABLE = new Set(['ship', 'asteroid', 'station', 'wreck', 'payload']);
   function throwAimTarget() {
     const payload = payloadId != null ? state.entities.get(payloadId) : null;
     const ref = (payload && payload.pos) || player.pos;
@@ -319,74 +322,25 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
     return best;
   }
 
-  // A released payload keeps its velocity — the throw's physics is the cut, not the aim. Solve
-  // the swept-disk contact against every body in reach; cut the tick the ray crosses a victim.
+  // The Rope releases immediately. Use its actual exit vector and swept
+  // hulls, not a second orbit predictor. A ship can dodge a long flight.
   function firstHitScan(payload) {
-    const pv = payload.vel || { x: 0, z: 0 };
-    const rel = Math.hypot(pv.x, pv.z);
-    if (rel < 60) return null; // below lethal throw speed for a light raider
-    const pr = Math.max(0, payload.radius || 0);
-    let best = null;
-    for (const e of state.entityList || []) {
-      if (!e || e.alive === false || e.id === playerId || e.id === payload.id) continue;
-      if (!e.pos || !AIMABLE.has(e.type)) continue;
-      if (shelfFrozen(e)) continue; // shelf hulls do not collide — never a victim the ray can meet
-      if ((e.radius || 0) < 10) continue;
-      const d = dist(e.pos, payload.pos);
-      if (d > 2200) continue;
-      const ev = readVel(e);
-      const c = sweptDiskContact(
-        e.pos.x - payload.pos.x, e.pos.z - payload.pos.z,
-        ev.x - pv.x, ev.z - pv.z,
-        pr + Math.max(0, e.radius || 0), 8);
-      if (c.valid && c.hit && (best == null || c.impactTime < best.c.impactTime)) best = { e, c };
+    const speed = Math.hypot(payload.vel.x, payload.vel.z);
+    if (speed < 150) return null;
+    let first = null;
+    for (const e of state.entityList) {
+      if (!e?.pos || e.alive === false || e.collides === false || e.id === playerId || e.id === payload.id
+          || !AIMABLE.has(e.type) || shelfFrozen(e) || dist(e.pos, payload.pos) > 2200) continue;
+      const c = solveCadenceRelease(payload, e, { horizon: 2.5 });
+      if (!c.onSolution || (first && first.c.impactTime <= c.impactTime)) continue;
+      first = { e, c };
     }
-    return best;
-  }
-
-  // A confident hand cuts on its own read, not only the solver's beep: walk the freed hull
-  // (ballistic after the cut) and the victim (its OWN measured acceleration, not a
-  // constant-velocity promise) forward, and cut the tick the two trajectories actually meet
-  // inside the contact pad. The solver's window certifies the crossing for a steady target;
-  // this read is what a pilot sees on a braking one — and it only trusts a meeting a live
-  // ship cannot steer out of.
-  const swingCutTrack = new Map(); // victimId -> recent [{t,vx,vz}] — the measured accel source
-  const SWING_CUT_MIN_SPEED = 150;   // below the lethal band a meeting is a nudge
-  const SWING_CUT_MAX_D = 700;       // beyond this the forward read is a guess, not a call
-  const SWING_CUT_PAD_SLACK = 12;
-  const num = (v) => (Number.isFinite(v) ? v : 0);
-  function swingCutRead(payload, victim) {
-    if (!victim || !victim.pos || !victim.vel) return false;
-    let hist = swingCutTrack.get(victim.id);
-    if (!hist) { hist = []; swingCutTrack.set(victim.id, hist); }
-    const vvel = readVel(victim);
-    hist.push({ t: state.simTime, vx: num(vvel.x), vz: num(vvel.z) });
-    while (hist.length && state.simTime - hist[0].t > 0.75) hist.shift();
-    const pv = payload.vel || { x: 0, z: 0 };
-    const payV = Math.hypot(pv.x, pv.z);
-    const d = dist(payload.pos, victim.pos);
-    if (payV < SWING_CUT_MIN_SPEED || d > SWING_CUT_MAX_D || d < 40) return false;
-    const oldest = hist[0];
-    const spanS = oldest ? Math.max(1 / 60, state.simTime - oldest.t) : 0;
-    const ax = oldest ? (num(vvel.x) - oldest.vx) / spanS : 0;
-    const az = oldest ? (num(vvel.z) - oldest.vz) / spanS : 0;
-    const pad = (payload.radius || 0) + (victim.radius || 0) + SWING_CUT_PAD_SLACK;
-    let hx = payload.pos.x, hz = payload.pos.z, hvx = pv.x, hvz = pv.z;
-    let vx = victim.pos.x, vz = victim.pos.z, vvx = num(vvel.x), vvz = num(vvel.z);
-    let best = Infinity, bestT = Infinity;
-    const stepS = 1 / 15, horizonS = Math.min(4, d / payV + 1.5);
-    for (let tt = stepS; tt <= horizonS; tt += stepS) {
-      hx += hvx * stepS; hz += hvz * stepS;
-      // a freed hull flies ballistic — no post-release bleed in the current physics
-      vx += vvx * stepS; vz += vvz * stepS;
-      vvx += ax * stepS; vvz += az * stepS;
-      const sep = Math.hypot(vx - hx, vz - hz);
-      if (sep < best) { best = sep; bestT = tt; } else if (sep > best + 5) break;
-    }
-    // A freed hull is a live ship that steers out of the read — only a meeting close in time
-    // survives its curve. A static victim holds still for the whole flight.
-    const staticV = victim.type === 'asteroid' || victim.type === 'station' || victim.type === 'wreck';
-    return best < pad && (staticV || bestT <= 1.3);
+    if (!first) return null;
+    const { e, c } = first;
+    // Drifting wrecks and powered craft can both change course before arrival.
+    if (e.type !== 'asteroid' && e.type !== 'station' && c.impactTime > 0.5) return null;
+    // A grazing impact loses too little speed to be a useful throw.
+    return c.clearance >= (payload.radius + e.radius) / 3 ? first : null;
   }
 
   function tryEmergencyDock() {
@@ -411,7 +365,7 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
   const beat = (name, extra) => { beats.push({ name, t: state.simTime, ...(extra || {}) }); log(`BEAT ${name} @${state.simTime.toFixed(1)}`, extra || ''); };
   let phase = 'wait_raid';
   let lastPhase = phase;
-  let payloadId = null, haulerId = null, swingStart = null, armPressedAt = null, throwTries = 0;
+  let payloadId = null, haulerId = null, swingStart = null, throwTries = 0;
   let docked = false, bought = false, collectTargetId = null, resumePhase = null, lastPos = null;
   let lastFrameOrigin = null, lastAct = null, sweepCovered = false, flyMin = null;
   // Zero-accept embargo: a target parked in contact range that yields nothing for a few
@@ -436,13 +390,13 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
     lawIds = new Set(lawResponders(state).map(e => e.id));
     masslineIdle();
     input.fire = false;
-    input.actions.throwArm = false;
     // the DOM adapter publishes a fresh packet every tick; the autopilot's own writes must
     // not persist and read back as "manual input" (which would disengage it next tick)
     input.moveX = 0; input.moveZ = 0; input.turnIntent = 0;
     input.boost = false; input.brake = false;
     input.actions.brake = false;
     input.aimIntentActive = false;
+    input.tetherPointer = null;
 
     if (phase !== lastPhase) { log(`  -> phase ${lastPhase} => ${phase} t=${t.toFixed(1)}`); lastPhase = phase; }
 
@@ -574,10 +528,10 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
       if (t - phaseStart > 240) { log('raid never fired'); phase = 'fail_raid'; break; }
     } else if (phase === 'latch') {
       pinnedAimId = null; // a pin belongs to the throw that earned it — never survives a cycle
-      swingCutTrack.clear(); // same for a victim's measured motion — last cycle's target is gone
       let target = payloadId != null ? state.entities.get(payloadId) : null;
       if (!target || target.alive === false) {
-        const alt = raiders().filter(e => (e.mass || 1e9) < player.mass).sort((a, b) => a.mass - b.mass)[0];
+        const alt = raiders().filter(e => e.data?.ai?.encounterRole === 'raider' && (e.mass || 1e9) < player.mass)
+          .sort((a, b) => a.mass - b.mass)[0];
         payloadId = alt ? alt.id : null; target = alt || null;
         if (!payloadId) { phase = 'fail_no_payload'; break; }
       }
@@ -590,6 +544,11 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
         masslineCmd({ cut: true }); // wrong body — drop it and keep hunting
       } else {
         const d = steerTo(target, { arrivalRadius: 60 });
+        // Flying at a raider doesn't put the pointer on it. Supply the
+        // device point and let real acquisition choose the body under it.
+        input.aimWorld = { x: target.pos.x, z: target.pos.z };
+        input.aimIntentActive = true;
+        input.tetherPointer = { ...input.aimWorld, active: true };
         const acq = state.masslineAcquisition && state.masslineAcquisition.selected;
         if (acq && acq.status === 'ready' && acq.targetId === payloadId) {
           masslineCmd({ latch: true, phase: 'latch' });
@@ -621,7 +580,7 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
         log(`  swing end t=${t.toFixed(1)}: payload ${payloadId} dead/absent alive=${payload && payload.alive}`);
         for (const e of events.slice(-12)) log(`    ${e.t.toFixed(2)} ${e.ev} ${e.p ? JSON.stringify(e.p).slice(0, 200) : ''}`);
         if (releasedAt == null) {
-          payloadId = null; armPressedAt = null; swingStart = null; expectedVictimId = null;
+          payloadId = null; swingStart = null; expectedVictimId = null;
           phase = 'latch';
         } else { phase = 'post_throw'; }
         phaseStart = t; continue;
@@ -681,74 +640,20 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
       masslineCmd({ lineControl: true, lineLength: overspeed ? 1 : -1, orbitDirection: orbitSign, pump: !overspeed });
       if (swingStart == null) swingStart = t;
       const scan = firstHitScan(payload);
-      // The solver's window certifies a crossing on constant velocity; a hand sees the
-      // victim brake. When the swing's own forward read says the freed hull actually meets
-      // a body — the ray-crossed one, or one closing into the path — cut now rather than
-      // wait for a beep aimed at where the target was.
-      {
-        const cands = [];
-        if (scan && scan.e && scan.e.id !== payloadId) cands.push(scan.e);
-        for (const e of state.entityList || []) {
-          if (!e || e.alive === false || e.id === payloadId || e.id === playerId || !e.pos || !e.vel) continue;
-          if (e.type !== 'ship' && e.type !== 'drone' && e.type !== 'asteroid') continue;
-          if (e === scan?.e) continue;
-          if (shelfFrozen(e)) continue;
-          if (dist(payload.pos, e.pos) <= SWING_CUT_MAX_D) cands.push(e);
-        }
-        let cutVictim = null;
-        for (const e of cands) { if (swingCutRead(payload, e)) { cutVictim = e; break; } }
-        if (cutVictim) {
-          const pv = payload.vel || {};
-          log(`  CUT ON READ t=${t.toFixed(1)} victim=${cutVictim.id}:${cutVictim.type} payV=${Math.hypot(pv.x || 0, pv.z || 0).toFixed(0)}`);
-          expectedVictimId = cutVictim.id; flyMin = null;
-          pinnedAimId = cutVictim.id;
-          state.player.targetId = cutVictim.id;
-          input.aimWorld = { x: cutVictim.pos.x, z: cutVictim.pos.z };
-          input.aimIntentActive = true;
-          masslineCmd({ cut: true });
-          // No continue: the cut packet must stay live through this iteration's runTicks —
-          // a continue burns the tick and masslineIdle() wipes the flag unread.
-          phase = 'post_throw'; phaseStart = t;
-        }
-      }
-      if (phase === 'swing' && (taut || t - swingStart > 12)) { phase = 'release'; phaseStart = t; }
-      if (phase === 'release') {
-        // The freed hull is a live ship that brakes to recover — a window certified on a far
-        // aim fires a ray that lands where nothing is. A hand waits for the swing's own read:
-        // arm only while the release ray already crosses a body whose meeting is close enough
-        // that the victim cannot steer off it, and pin the aim there so the solver's certified
-        // cut is the same meeting the scan measured. Ships get the tightest read (they
-        // manoeuvre through a long flight); a rock holds still — the throw just arrives
-        // slower and the light payload still dies on it.
-        const tof = scan ? scan.c.impactTime : Infinity;
-        const tofCap = scan && (scan.e.type === 'ship' || scan.e.type === 'drone') ? 1.5 : 2.5;
-        const honestHit = scan && tof <= tofCap && vtNow >= 150 && !overspeed;
-        if (taut && armPressedAt == null && honestHit) {
-          pinnedAimId = scan.e.id;
-          input.aimWorld = { x: scan.e.pos.x, z: scan.e.pos.z };
-          input.aimIntentActive = true;
-          state.player.targetId = scan.e.id;
-          log(`  TAUT THROW t=${t.toFixed(1)} phase=${String(tether.phase)} scan=${scan.e.id}:${scan.e.type}@${scan.c.impactTime.toFixed(2)}s`);
-          input.actions.throwArm = true; armPressedAt = t;
-          expectedVictimId = scan.e.id; flyMin = null; // ballistics decide; the scan only names it
-        } else if (!taut && t - phaseStart > 25 && scan && armPressedAt == null) {
-          // fallback: the ballistic cut — the released payload keeps its velocity and
-          // dies on whatever the ray crosses. Still a real throw-kill, un-attributed.
-          input.aimWorld = { x: scan.e.pos.x, z: scan.e.pos.z };
-          input.aimIntentActive = true;
-          state.player.targetId = scan.e.id;
-          expectedVictimId = scan.e.id; flyMin = null;
-          input.actions.throwArm = true; armPressedAt = t;
-          log(`  BALLISTIC THROW -> ${scan.e.id}:${scan.e.type} impact in ${scan.c.impactTime.toFixed(2)}s`);
-        }
-        if (i % 15 === 0) {
-          log(`  release dbg t=${t.toFixed(1)} phase=${String(tether.phase)} tangency=${pair.tangency.toFixed(2)} vt=${pair.tangentialSpeed.toFixed(0)} taut=${!!taut}`);
-        }
-        if (t - phaseStart > 30) {
-          throwTries += 1;
-          if (throwTries > 4) { log('release window never came'); phase = 'fail_release'; break; }
-          armPressedAt = null; swingStart = null; phase = 'swing'; phaseStart = t;
-        }
+      if (scan) {
+        expectedVictimId = scan.e.id;
+        flyMin = null;
+        state.player.targetId = scan.e.id;
+        input.aimWorld = { x: scan.e.pos.x, z: scan.e.pos.z };
+        input.aimIntentActive = true;
+        log('  CUT', t.toFixed(2), expectedVictimId, scan.e.type, scan.c.impactTime.toFixed(2));
+        masslineCmd({ cut: true });
+        phase = 'post_throw'; phaseStart = t;
+      } else if (phase === 'swing' && (taut || t - swingStart > 12)) {
+        phase = 'release'; phaseStart = t;
+      } else if (phase === 'release' && t - phaseStart > 30) {
+        if (++throwTries > 4) { phase = 'fail_release'; break; }
+        swingStart = null; phase = 'swing'; phaseStart = t;
       }
     } else if (phase === 'post_throw') {
       // Track the flyby: min distance from the freed hull to its named victim, so a miss
@@ -785,15 +690,23 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
           log(`    evt ${e.t.toFixed(2)} ${e.ev} ${JSON.stringify(e.p).slice(0, 180)}`);
         // survived the meeting — re-latch the same payload if it's still alive
         const live = state.entities.get(payloadId);
-        if (live && live.alive !== false) { armPressedAt = null; expectedVictimId = null; releasedAt = null; phase = 'latch'; phaseStart = t; }
+        if (live && live.alive !== false) { expectedVictimId = null; releasedAt = null; phase = 'latch'; phaseStart = t; }
         else { phase = 'fail_no_kill'; break; }
       } else if (t - phaseStart > 20) {
         const tether = state.player.tether;
-        armPressedAt = null; swingStart = null; releasedAt = null;
+        swingStart = null; releasedAt = null;
         if (tether && tether.active && tether.targetId === payloadId) { phase = 'swing'; phaseStart = t; }
         else { phase = 'latch'; phaseStart = t; }
       }
     } else if (phase === 'collect' || phase === 'collect2') {
+      // The first haul is banked. Don't spend another 90 seconds sweeping
+      // empty space while the responding patrol flies out of reach.
+      if (beats.some(b => b.name === 'collect') && state.player.credits >= FIRST_HAUL_PRICE) {
+        input.fireGroup = 0;
+        phase = beats.some(b => b.name === 'patrol_in_frame') ? 'fly_dock' : 'survive_patrol';
+        phaseStart = t;
+        continue;
+      }
       // banked-but-returned: the collect beat can land inside defend; on resume this
       // phase re-enters with a fresh timer — promote instead of letting the timer
       // report fail_collect on an already-earned beat.
@@ -955,6 +868,7 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
       const patrolBeat = beats.find(b => b.name === 'patrol_in_frame');
       if (patrolBeat) {
         input.fire = false; input.fireGroup = 0;
+        if (state.player.credits >= FIRST_HAUL_PRICE) { phase = 'fly_dock'; phaseStart = t; continue; }
         const remaining = (state.entityList || []).filter(e => e && e.alive !== false && e.id !== playerId
           && e.type === 'ship' && e.pos && dist(e.pos, player.pos) < 1500 && isHostileToPlayer(e));
         if (remaining.length === 0 && !sweepCovered) {
@@ -977,7 +891,9 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
         const l = Math.hypot(dx, dz) || 1;
         steerTo({ pos: { x: cover.pos.x + (dx / l) * 380, z: cover.pos.z + (dz / l) * 380 } }, { arrivalRadius: 90 });
       } else if (cover) {
-        steerTo(cover, { arrivalRadius: cover.type === 'station' ? 60 : 120 });
+        // Parking 120 units out leaves the responder outside the frame.
+        // Approach the same patrol under the regular safe stand-off rule.
+        steerTo(cover, { arrivalRadius: cover.type === 'station' ? 60 : 30 });
       }
       if (threats.length) aimAndFire(threats[0], 450);
       if (i % 90 === 0) log(`  survive dbg t=${t.toFixed(1)} resp=${responders.length} near=${threats.length ? threats[0].id : '-'} hull=${player.hull}`);
