@@ -72,8 +72,10 @@ export const PQ020_CERES_ADDITIVE_DRESSING_SCHEMA =
   'spaceface.pq020-ceres-additive-dressing.v1';
 // 74ec1f6445 seated a derelict scavenger clear of the gate. Count the live
 // hull here. The compatibility test reconstructs both earlier costs.
+// CONTENT-MILL-VAULT seated the First Vault cache at the Mill mouth; the
+// compatibility test reverses that delta before the earlier reconstructions.
 export const PQ020_EXPECTED_STRUCTURAL_COST_DIGEST =
-  'fc422d818b01ba1cb44050b208335128a418f0c1776a605f0eabec416d09e252';
+  '1f0b78599d6bd06cad92d1ec7faa7a223a7701c287d843c9c150f74651eb53e8';
 
 const EXPECTED_ADDITIVE_WORLD_SITE_IDS = Object.freeze([CINDER_SLUICE_SITE_ID, CERES_SHIPBREAK_SITE_ID]);
 const EXPECTED_ADDITIVE_DRESSING_CENSUSES = Object.freeze({

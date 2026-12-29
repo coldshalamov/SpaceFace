@@ -22,15 +22,15 @@
    "outputs": "70b446291996ccf7c7cd885f5217bf629f92ded47317259a37bb13e25315495e"
   },
   "archetypes": {
-   "inputs": "836d7d465c4e725d0560f36eb06e41c156686be346857025ba5b7fc47e612897072d052d4695e61a95100ebd1e19763fd21d40cada9cbeda1505d56e15664f85",
-   "outputs": "81fa5fe73811951d2d4f190a09b0c2de7f8df2a85ad8af80dbe40bb0e90ef716"
+   "inputs": "8e965b6e2a9a51051899e2e408eb2e3883b5dfc1dcf47717a443a4e811ebab1c920566877a934d385983495cdcd8e0ea9cf2e3b7ebf7efaee05b7d59b66ac1d7",
+   "outputs": "d8e0610b62adabda2668930e7d3fe74090416cc7b8ec445599ee692dba97b5f1"
   },
   "encounters": {
    "inputs": "47c840ca86efc22b6db5b5ddb67d16b85a775a9e15689c12609eff7143905465",
    "outputs": "d7f29467570204fc60a032c195086979d7ac8ef35c37267ac65d1e9c168b6fa1"
   },
   "flavor": {
-   "inputs": "f9716f1350742515a6d71efd24fd93db7735664e231f56b60c2d59098aa42de5",
+   "inputs": "db326b009206bcdb56aeec9cda20cca006f568ed384f70456b4e7b8031a2986c",
    "outputs": "396dc4d0d35569d89ad76e0ddca61e2bd36a5fbac2e4c462f4713679b3ace4a6"
   },
   "cas-headers": {
@@ -58,28 +58,28 @@
    "outputs": "0026d5ecb4e4c10bb09264f1fc6bd196c7bf5f2d89a003150cbcb553a9c08aaa"
   },
   "localization": {
-   "inputs": "f290570198510b414f057e789cd8688d87cefdc431161307ece1495846424d15",
-   "outputs": "8b452eef71249ca22099a3e3c6cad868d0ef694cddc4dd4e3a1febc7508ee9f3"
+   "inputs": "22c90a0f3449a67bd86f787df7758d51823ca63c286bb6f255cc4ae45962877f",
+   "outputs": "2fe62f6a9b55dfcbfe4a40cdb3254245c808a3ea0b13c1be3edda4b02061c4f0"
   },
   "event-surface": {
-   "inputs": "663ed5444200976377a5f17cceeacfa1a97fef28ad1eafe85043fed298ffad89",
+   "inputs": "79f51bd67927c9def155c81e58d49fbe49d1b7ddac633a510c306810a8a0a4db",
    "outputs": "e17a044fa9e0afe1602e6877eef86b19ae5cb1cfb830f5d9990ed1f65e910a84"
   },
   "game-graph": {
-   "inputs": "783799dfe378bd0fe107e0a46b58f26bed5d911ebeadaf26b926531f8868365e",
-   "outputs": "ee34792f701bf7374d21d6eb00168fd864f26ab4b0047eefda9b767a0bbadd66"
+   "inputs": "4ae4449435bcfd21e4f4f8811db28444ad871682986f8959677233e89e9c3bf6",
+   "outputs": "acb4ff64d1dafc558b818443590b7d55ed440e8ab53337e8f14b8b110b655ef5"
   },
   "modulepreload": {
-   "inputs": "296abe380fa04cb445f31b735435b8054fa1c358aff09bd16697befa5e02d5ff",
+   "inputs": "41eaf1c2fd0fc1eb33b24cb85c2950a6d8cb79c3834dd93be8bd931a3bf9ff19",
    "outputs": "22eb3ef07f38bb8e6899bb9f655f2e369df3a38cb27baf1cda79986aa555ca66"
   },
   "module-map": {
-   "inputs": "d15cd78ac21605c6d435b07c59dffebd72904061c9108d2dcf65a15c199226c6",
+   "inputs": "4ab8e0b2643ace95a2f93d8d90822b5cf48730ca87979a655b8497a6ac4299e2",
    "outputs": "af3806e474744537194d9d65deef486dff699c980a11dff8396b378d0945e0ef"
   },
   "code-index": {
-   "inputs": "0ac4254d50b00e87602c080ec76a0ff29fe1268d7dc4fb515d558278cb7411d1",
-   "outputs": "43ede4db494e785dc3eafd25c274900177d1b0123c8b1c4aa9dbcac050d178b5"
+   "inputs": "22d900f50b42e7bc44dcbe9ca907c077e82232cd3ee8eff327c4e4fd4c987ad4",
+   "outputs": "56fbe2a7c24075ae1ee987485b0b0fc32f83effc11f6f12a9c31369053b8c5a1"
   },
   "foundry-props": {
    "inputs": "d484b6d7c62076b35ca1271b8fe318f105b940f42c93b66c7d2fbc88d110822a",

@@ -10,7 +10,7 @@ import {
 const SITE_ID = 'world_site_wreck_cathedral';
 const PLACE_ID = 'place_landmark_wreck_cathedral';
 const EXPECTED_STRUCTURAL_COST_DIGEST =
-  'fc422d818b01ba1cb44050b208335128a418f0c1776a605f0eabec416d09e252';
+  '1f0b78599d6bd06cad92d1ec7faa7a223a7701c287d843c9c150f74651eb53e8';
 const PRIOR_DERELICT_STRUCTURAL_COST_DIGEST =
   '5da3a278cff522586f44ef06c67fe861f1a2ef108cc1c854d78cd38c5217986e';
 const PRIOR_VIGIL_STRUCTURAL_COST_DIGEST =
@@ -126,11 +126,11 @@ test('PQ-020 structural-cost fingerprint is deterministic and headed-only fields
 
   assert.equal(first.structuralCost.scope, 'sector_ceres_belt:seed47:one-fixed-tick');
   assert.deepEqual(first.structuralCost.entities, {
-    total: 65,
-    byType: { asteroid: 6, fauna: 26, fx: 22, ship: 5, station: 6 },
-    collidable: 33,
+    total: 68,
+    byType: { asteroid: 6, fauna: 26, fx: 23, ship: 7, station: 6 },
+    collidable: 35,
   });
-  assert.equal(first.structuralCost.colliders, 369);
+  assert.equal(first.structuralCost.colliders, 416);
   assert.equal(first.structuralCost.worldSite.siteId, SITE_ID);
   assert.equal(first.structuralCost.worldSite.materializedEntities, 15);
   assert.equal(first.structuralCost.worldSite.shelvedEntities, 14);
@@ -230,12 +230,21 @@ test('PQ-020 validator fails closed on topology, structural, map, and evidence-s
   // The opposite flank now admits this one scavenger. Its actual collision
   // shape must explain the entire increase over the previous census.
   const prior = structuredClone(snapshot);
-  assert.deepEqual(prior.derelictShips, [{
-    id: 'wr_npc_ae2d0762', hull: 'ship_wasp',
-    entities: 1, byType: { ship: 1 }, collidable: 1, colliders: 24,
-  }]);
-  const [ship] = prior.derelictShips;
+  assert.deepEqual(prior.derelictShips, [
+    { id: 'wr_npc_d28f17c', hull: 'ship_drifter', entities: 1, byType: { ship: 1 }, collidable: 1, colliders: 23 },
+    { id: 'wr_npc_5860aaa8', hull: 'ship_drifter', entities: 1, byType: { ship: 1 }, collidable: 1, colliders: 23 },
+  ]);
+  // The prior era seated one Wasp scavenger; the vault cache shifted the seating stream.
+  const ship = { entities: 1, byType: { ship: 1 }, collidable: 1, colliders: 24 };
   const cost = prior.structuralCost;
+  // Reverse CONTENT-MILL-VAULT first: the First Vault cache materializes one
+  // landmark body and its payoff pod (fx 1, ship 2, collidable 2, 47 colliders).
+  cost.authored.pois -= 1;
+  cost.entities.total -= 3;
+  cost.entities.byType.fx -= 1;
+  cost.entities.byType.ship -= 2;
+  cost.entities.collidable -= 2;
+  cost.colliders -= 47;
   cost.entities.total -= ship.entities;
   cost.entities.byType.ship -= ship.byType.ship;
   cost.entities.collidable -= ship.collidable;

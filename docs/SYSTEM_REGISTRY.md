@@ -191,7 +191,7 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | tallyho | [systems/tallyho.js](../src/systems/tallyho.js) | worker | 145 | calendar / 30 | 30 | 5 |
 | tare | [systems/tare.js](../src/systems/tare.js) | worker | 146 | calendar / 30 | 1 | 4 |
 | lamplighter | [systems/lamplighter.js](../src/systems/lamplighter.js) | worker | 147 | calendar / 30 | 5 | 4 |
-| shepherd12 | [systems/shepherd12.js](../src/systems/shepherd12.js) | worker | 148 | calendar / 30 | 1 | 4 |
+| shepherd12 | [systems/shepherd12.js](../src/systems/shepherd12.js) | worker | 148 | calendar / 30 | 1 | 8 |
 | quill | [systems/quill.js](../src/systems/quill.js) | worker | 149 | calendar / 30 | 21 | 4 |
 | holdfast | [systems/holdfast.js](../src/systems/holdfast.js) | worker | 150 | calendar / 30 | 1 | 8 |
 | bellhop | [systems/bellhop.js](../src/systems/bellhop.js) | worker | 151 | calendar / 30 | 3 | 5 |

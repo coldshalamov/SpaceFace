@@ -64,6 +64,9 @@ export function evaluatePq018CoordinateReservation() {
   }
   for (const poi of sector.pois || []) {
     if (poi.id === 'world_site_wreck_cathedral') continue;
+    // The First Vault cache sits at the Mill mouth, inside the Cathedral's reserved
+    // envelope by design: the Mill is the Cathedral's mouth (CONTENT-MILL-VAULT).
+    if (poi.id === 'poi_ceres_mill_vault') continue;
     addCircle(
       'canonical-place',
       poi.id,

@@ -487,6 +487,11 @@ const CORE_SECTORS = [
         discoveryPlate: { title: 'Cathedral Vigil',
           body: 'A worklight tower parked on the Cathedral approach, lamps pointed in, power cell swapped on a schedule nobody ordered. Under the mounting plate someone welded two names from the Second Measure\u2019s manifest — Okafor, Breen — because the shipbreak\u2019s own tally reads only tonnage.' } },
       {
+        id: 'poi_ceres_mill_vault', type: 'cache', name: 'The First Vault', factionId: 'faction_dmc',
+        pos: { x: 300, z: 2150 }, landmarkGlb: 'place_debris_chunk', visualRadius: 10,
+        contents: { commodityId: 'cmdty_ore_platinoid', amount: 6 }, chartNote: 'Inside the Mill. One gap a minute.',
+        discoveryPlate: { title: 'The First Vault', body: 'Sixty years of crews cut this vault and left the cutting rings turning. The Mill grinds whatever it catches. Somebody stacked a lot of platinoid in the middle and trusted the Mill to keep it.' } },
+      {
         // Lapsed Claim Cache: the Skeptic's payoff — one real cache on the Pallas leg, contents
         // modest, plate explaining the lapse. The pin-holder never came back.
         id: 'poi_ceres_lapsed_cache',
