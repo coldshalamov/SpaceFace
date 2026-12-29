@@ -3355,7 +3355,8 @@ export const world = {
         : { x: Math.cos(cang) * cR, z: Math.sin(cang) * cR };
       const center = this._toGlobal(centerLocal, sector.id);
       const clusterR = fdef.clusterRadius || params.clusterRadius || 450;
-      const astIds = [];
+      const astIds = []; // Give teardown the partial field before the first rock yield.
+      active.fields.push({ id: fdef.id, type: fdef.type, center: { x: center.x, z: center.z }, asteroidIds: astIds });
       const arrangement = arranger && arranger.createField(fdef, center, clusterR);
       const authoredGeologyPlaceId = authoredGeologyPlaceForField(fdef);
       for (let i = 0; i < count; i++) {
@@ -3419,7 +3420,6 @@ export const world = {
       if (fdef.count !== 0) {
         this._ensureRockLadderBedrock(sector, fdef, params, centerLocal, clusterR, count, astIds);
       }
-      active.fields.push({ id: fdef.id, type: fdef.type, center: { x: center.x, z: center.z }, asteroidIds: astIds });
     }
   },
 

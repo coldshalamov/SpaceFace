@@ -1,7 +1,6 @@
 // G11-04 — a deferred neighbor drain superseded mid-materialize must stop before it can
 // spawn, write a tier/metadata, publish its bag, or emit a residency receipt. The
-// replacement enter's bag stays FULL and authoritative; everything the stale pass minted
-// is released.
+// replacement enter's bag stays FULL and authoritative, including any stations it adopted.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -60,14 +59,16 @@ test('a superseded queued-neighbor drain stops before spawn, tier write, publish
   // Drive the deferred drain into the queued neighbor's materialize: spawn phases mint
   // live entities across yields while the bag is not yet published.
   const aliveBeforeDrain = new Set(aliveIds(state));
+  const field = state.world.asteroidField;
+  const priorRocks = new Set(field.rocks);
   const drain = world._drainResidencyQueueChunks();
-  let staleSpawned = [];
-  for (let i = 0; i < 8 && staleSpawned.length === 0; i++) {
-    const step = drain.next();
-    assert.equal(step.done, false, 'drain suspends inside materialization');
-    staleSpawned = aliveIds(state).filter((id) => !aliveBeforeDrain.has(id));
-  }
-  assert.ok(staleSpawned.length > 0, 'materialize phase spawned bodies before the yield');
+  assert.equal(world._pendingResidency[0].sectorId, CERES);
+  assert.equal(drain.next().value, 'materialize:stations');
+  assert.equal(drain.next().value, 'materialize:field-rocks');
+  const partial = state.entityList.filter(e => e.alive && !aliveBeforeDrain.has(e.id));
+  const partialRocks = new Set(field.rocks.filter(rock => !priorRocks.has(rock)));
+  assert.ok(partial.some(e => e.type === 'asteroid'), 'live bodies were minted before the yield');
+  assert.ok(partialRocks.size, 'compact rocks were minted before the yield');
 
   // Supersede: a new sector entry mints a fresh epoch and a fresh residency queue while the
   // old generator is parked at the yield — the repro's exact interleaving.
@@ -78,6 +79,9 @@ test('a superseded queued-neighbor drain stops before spawn, tier write, publish
   assert.equal(recAfterEnter.tier, RESIDENCY_TIER.FULL);
   assert.notEqual(world._pendingResidency.length, 0, 'replacement plan minted its own queue');
   const aliveAfterEnter = new Set(aliveIds(state));
+  const adopted = partial.filter(e => newBag.stations.some(st => st.id === e.id));
+  assert.ok(adopted.length, 'the replacement adopted the stations it found');
+  const expectedRocks = field.rocks.filter(rock => !partialRocks.has(rock));
 
   // Resume the stale generator to completion. Every check it now meets must refuse.
   while (!drain.next().done) { /* drain to completion */ }
@@ -90,11 +94,19 @@ test('a superseded queued-neighbor drain stops before spawn, tier write, publish
   assert.equal(state.world.residentSectors[CERES].tier, RESIDENCY_TIER.FULL,
     'stale drain must not downgrade the active tier');
 
-  // Everything the stale pass minted is released; nothing else was added or lost.
-  const staleSpawnedSet = new Set(staleSpawned);
+  // The winner reuses stations, while the discarded field must leave neither live
+  // bodies nor compact rows behind. Compare objects to catch a recycled id.
+  for (const e of adopted) assert.equal(state.entities.get(e.id), e);
+  const staleSpawnedSet = new Set(partial.filter(e => !adopted.includes(e)).map(e => e.id));
   const expectedAlive = [...aliveAfterEnter].filter((id) => !staleSpawnedSet.has(id)).sort((a, b) => a - b);
   assert.deepEqual(aliveIds(state).sort((a, b) => a - b), expectedAlive,
     'stale partials reclaimed and no extra bodies left behind');
+  assert.deepEqual(field.rocks.map(rock => rock.id), expectedRocks.map(rock => rock.id));
+  for (const rock of partialRocks) {
+    assert.equal(rock.alive, false);
+    assert.equal(field.byId.has(rock.id), false);
+    assert.ok(!field.grid.get(rock._cell)?.includes(rock));
+  }
 
   // No stale residency receipt: arrival-slice only fires when a live queue empties.
   assert.equal(residencyEvents.filter((p) => p.reason === 'arrival-slice').length, 0,
