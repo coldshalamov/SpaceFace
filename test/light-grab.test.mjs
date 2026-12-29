@@ -10,6 +10,7 @@ import * as L from '../src/core/battle/battleLayout.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { buildAcquisitionSnapshot } from '../src/systems/tetherAcquisition.js';
 import { lightGrabOf } from '../src/core/battle/lightGrab.js';
+import { isRecovering, isTumbling } from '../src/combat/tumbleStatus.js';
 import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
 
 function swarmOptions() {
@@ -486,7 +487,14 @@ test('right-drag a box over rows and left-drag an arrow, through the mouse: they
   // The box may also lift a loose barrel that drifted in.
   assert.equal(state.player.telekinesis.lastCast?.ids.filter((id) => fullShips().some((e) => e.id === id)).length, 3, 'thrown');
   for (let i = 0; i < 1500 && fullShips().length; i++) await step(1);
-  assert.equal(fullShips().length, 0);
+  const pending = fullShips();
+  assert.equal(pending.length, 0, pending.length ? JSON.stringify(pending.map(e => ({
+    id: e.id, row: e.data.lightRow, speed: Math.hypot(e.vel.x, e.vel.z), position: [e.pos.x, e.pos.z],
+    carry: e.carry?.expiresTick, tick: state.tick, time: state.simTime,
+    thrownUntil: e.data.thrownByPlayerUntil, orbitUntil: e.data.orbitThrownUntil,
+    lifting: h.registry.get('telekinesis')._boxLives.has(e.id),
+    tumbling: isTumbling(state, e), recovering: isRecovering(state, e),
+  }))) : undefined);
 });
 
 test('a grabbed piece is drawn with the light lump it was', async () => {
