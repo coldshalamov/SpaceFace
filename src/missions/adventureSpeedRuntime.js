@@ -181,7 +181,9 @@ function stepCargoPassage(params, { events, player, simTime, setPiece }) {
   const left = state.deadlineElapsedS == null ? null : Math.max(0, state.deadlineElapsedS - elapsed);
   let hint;
   if (thermal) hint = `PAYLOAD ${Math.round(state.temperature)}° · QUALITY ${Math.round(state.quality)}% · ${config.thermal.units - state.spoiledUnits}/${config.thermal.units} PACKS`
-    + (setPiece?.sheltered ? ` · COOLING: ${setPiece.shelterName || 'solid cover'}` : ' · EXPOSED: shelter east of solid cover');
+    + (setPiece?.sheltered ? ` · COOLING · ${setPiece.shelterName || 'solid cover'}`
+      : setPiece?.shadeBearing ? ` · EXPOSED · SHADE ${setPiece.shadeBearing} ${setPiece.shadeDistance} m`
+        : ' · EXPOSED · Take cover on the west side');
   else hint = setPiece?.attached ? `POD IN TOW · ${Math.round(Number(setPiece.podSpeed) || 0)} m/s · Handoff below ${config.finishSpeedLimit} m/s`
     : 'ATTACH MASSLINE TO EVACUATION POD · The pod must cross every gate';
   if (left != null) hint += ` · ${left.toFixed(1)}s TRANSFER WINDOW`;

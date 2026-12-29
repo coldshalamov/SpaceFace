@@ -33,8 +33,8 @@ export const ADVENTURE_SPEED_CONTRACTS = Object.freeze([
   Object.freeze({
     id: 'speed_helios_cold_chain', levelId: 'level_textile_outbound', kind: 'thermal',
     title: 'The Cold Chain', reward_cr: 2400, routeGateCount: 8,
-    brief: 'Carry eight sealed medical packs through the belt. Radiation arrives from the west: shelter on the east side of rocks, wrecks or stations to cool the load. Boost and travel burn heat it faster. Heat above 75 damages quality and spoils real packs; deliver what survives before the corridor closes.',
-    summary: 'Medical delivery. Trade a fast exposed burn for cooling behind solid cover; temperature and pack quality are shown in flight.',
+    brief: 'Carry eight sealed medical packs through the belt. Radiation comes from the east. Cool the load on the west side of a rock, wreck or station. Watch for SHADE to find a nearby pocket. Boost and travel burn heat the packs faster. Above 75° they start to spoil. Deliver what survives before the corridor closes.',
+    summary: 'Medical delivery. Race across open space or duck behind solid cover. Watch temperature and pack quality in flight.',
     initialWindowS: 20, referenceSpeed: 100, gateGraceS: 4,
     failureReason: 'speed_cold_chain_expired', failureText: 'The medical corridor closed. The sealed load has been recalled; Helios can issue a fresh delivery.',
   }),
@@ -100,7 +100,7 @@ export function adventureSpeedOfferFor(id) {
     params.adventureSpeed.thermal = { units: 8, startTemperature: 20, safeTemperature: 75,
       exposedHeatPerS: 1.5, burnHeatPerS: 5, coolingPerS: 12, qualityLossPerS: 4,
       shelterReachWU: 180, radiationDirection: { x: 1, z: 0 } };
-    params.adventureSpeedHint = 'Eight sealed medical packs aboard. Reach the start; east sides of solid cover cool the load.';
+    params.adventureSpeedHint = 'Eight medical packs aboard. Reach the start. Cool them on the west side of solid cover.';
     params.raceLease = false;
   }
   if (row.kind === 'rescue') {

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { missions } from '../src/systems/missions.js';
+import { world } from '../src/systems/world.js';
 import { combat } from '../src/systems/combat.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
 import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
@@ -21,6 +22,8 @@ import { raceGateGlobals } from '../src/data/raceLevels.js';
 import { gateApproach } from '../src/systems/racingGeometry.js';
 import { stepAdventureSpeed } from '../src/missions/adventureSpeedRuntime.js';
 import { thermalShelterFor } from '../src/missions/adventureSpeedSetPieces.js';
+import { insertAsteroidFieldRock } from '../src/world/asteroidField.js';
+import { playerBearingLetter } from '../src/core/playerCompass.js';
 
 const clone = value => JSON.parse(JSON.stringify(value));
 const gateEvent = (gateIndex, elapsedS, finished = false) => ({ gateIndex, elapsedS, finished, lap: 0 });
@@ -94,6 +97,120 @@ test('thermal delivery loads real sealed packs, loses only spoiled units, then d
     h.host._completeMission(m, -1); assert.equal(h.grants.length, 1);
     assert.equal(h.state.missions.adventureSpeedCompleted.speed_helios_cold_chain, true);
   } finally { h.close(); }
+});
+
+test('Cold Chain pilots can spot and coast into a field rock’s shadow without touching the rock', async () => {
+  const h = fixture(), native = await createSg02DynamicBodyOwner({ publishTelemetry: false, fixedDt: 1 / 60 });
+  try {
+    const m = h.accept(), gates = raceGateGlobals(m.params), a = gateApproach(gates, 0);
+    const rock = insertAsteroidFieldRock(h.state, { radius: 20, hull: 120,
+      pos: { x: gates[0].x + a.nx * 210 - 95, z: gates[0].z + a.nz * 210 } });
+    const version = h.state.world.asteroidField.version;
+    h.player.pos.set(gates[0].x - a.nx * 60, 0, gates[0].z - a.nz * 60);
+    h.player.vel.set(a.nx * 24, 0, a.nz * 24);
+    native.syncFromEntities(h.state.entityList);
+    let advice, hottest = 0, closest = Infinity;
+    for (let tick = 0; tick < 660; tick++) {
+      h.state.tick++; h.state.simTime += 1 / 60;
+      native.step(1 / 60, h.state.tick); buildStepSpatialQuery(h.state); h.drive(m);
+      if (m.params.nextGate !== 1) continue;
+      const hint = m.params.adventureSpeedHint;
+      if (hint.includes('EXPOSED') && hint.includes('SHADE')) advice ||= hint;
+      hottest = Math.max(hottest, m.params.payloadTemperature);
+      closest = Math.min(closest, Math.hypot(h.player.pos.x - rock.pos.x, h.player.pos.z - rock.pos.z));
+    }
+    assert.equal(m.params.nextGate, 1, 'the ship flew through the first gate');
+    assert.ok(closest > 90 && closest < 130, 'the pilot remained well clear of contact range');
+    assert.match(m.params.adventureSpeedHint, /COOLING/);
+    assert.match(advice || '', /SHADE E \d+ m/, 'the approach points to the pocket along the course');
+    assert.equal(playerBearingLetter(h.player.pos.x - rock.pos.x, h.player.pos.z - rock.pos.z), 'W');
+    assert.match(h.offer.brief, /west side/i);
+    assert.ok(hottest > 24 && m.params.payloadTemperature < hottest - 10);
+    assert.equal(h.state.world.asteroidField.version, version);
+    assert.equal(rock.liveEntityId, null);
+    assert.equal(h.state.entities.has(rock.id), false);
+    assert.equal(m.status, 'active'); assert.equal(h.grants.length, 0);
+  } finally { native.dispose(); h.close(); }
+});
+
+test('Cold Chain cover follows a drifting field record and retires it on promotion or destruction', () => {
+  const h = fixture(); try {
+    const c = h.offer.params.adventureSpeed.thermal;
+    const rock = insertAsteroidFieldRock(h.state, {
+      radius: 20, pos: { x: -1100, z: 0 }, vel: { x: 10, z: 0 }, hull: 200 });
+    assert.equal(thermalShelterFor(h.state, h.player, c), null);
+    h.state.simTime += 100;
+    assert.equal(thermalShelterFor(h.state, h.player, c)?.id, rock.id);
+    assert.equal(rock.pos.x, -1100, 'sampling a shadow never advances the body');
+    rock.liveEntityId = 999;
+    assert.equal(thermalShelterFor(h.state, h.player, c), null);
+    rock.liveEntityId = null; rock.collides = false;
+    assert.equal(thermalShelterFor(h.state, h.player, c), null);
+    rock.collides = true; rock.alive = false;
+    assert.equal(thermalShelterFor(h.state, h.player, c), null);
+  } finally { h.close(); }
+});
+
+test('Cold Chain does not aim the pilot through a second rock to reach shade', () => {
+  const h = fixture(); try {
+    const c = h.offer.params.adventureSpeed.thermal;
+    insertAsteroidFieldRock(h.state, { pos: { x: -95, z: 150 }, radius: 20, hull: 200 });
+    const read = () => {
+      const guide = {};
+      assert.equal(thermalShelterFor(h.state, h.player, c, [], [], guide), null);
+      return guide.shadeBearing;
+    };
+    assert.equal(read(), 'N');
+    h.player.vel.set(0, 0, -40);
+    assert.equal(read(), undefined, 'the pilot already passed the pocket');
+    h.player.vel.set(0, 0, 0);
+    const obstruction = insertAsteroidFieldRock(h.state, { pos: { x: 0, z: 75 }, radius: 8, hull: 100 });
+    assert.equal(read(), undefined, 'a small solid can obstruct the route without casting usable shade');
+    obstruction.alive = false;
+    assert.equal(read(), 'N');
+  } finally { h.close(); }
+});
+
+test('Cold Chain in Helios 91026 has a clear flight past the ore tub into real belt shade', async () => {
+  const h = fixture('speed_helios_cold_chain', [world]);
+  const native = await createSg02DynamicBodyOwner({ publishTelemetry: false, fixedDt: 1 / 60 });
+  try {
+    const { state, player } = h, sector = h.sim.registry.get('world');
+    sector.enterSector('sector_helios_prime');
+    const m = h.accept(), c = m.params.adventureSpeed.thermal;
+    // Approach the first gate, pass south of the loose ore tub and coast
+    // into the claim. The native pilot only supplies bounded thrust.
+    const route = [[1150, 70], [1040, 32], [912, 56]];
+    player.pos.set(1700, 0, 185); player.vel.set(0, 0, 0);
+    native.syncFromEntities(state.entityList);
+    let leg = 0, advice, shade, entryTemperature;
+    for (let tick = 0; tick < 1100; tick++) {
+      const [x, z] = route[leg], dx = x - player.pos.x, dz = z - player.pos.z;
+      const d = Math.hypot(dx, dz), gain = Math.min(.9, 56 / Math.max(.01, d));
+      const ax = (dx * gain - player.vel.x) * 2, az = (dz * gain - player.vel.z) * 2;
+      const impulse = player.mass / 60 * Math.min(1, 28 / Math.max(.01, Math.hypot(ax, az)));
+      native.applyImpulse({ entityId: player.id, impulse: { x: ax * impulse, z: az * impulse } });
+      state.tick++; state.simTime += 1 / 60;
+      native.step(1 / 60, state.tick);
+      assert.ok(!native.drainContactImpacts().some(hit => hit.aId === player.id || hit.bId === player.id));
+      buildStepSpatialQuery(state); sector._tickAsteroidFieldInteractions(state); h.drive(m);
+      if (d < 16 && leg < route.length - 1) leg++;
+      if (m.params.nextGate !== 2) continue;
+      const hint = m.params.adventureSpeedHint;
+      if (!shade && hint.includes('SHADE')) advice ||= hint;
+      if (!shade && hint.includes('COOLING')) {
+        const shelter = thermalShelterFor(state, player, c);
+        shade = state.world.asteroidField.byId.get(shelter?.id);
+        entryTemperature = m.params.payloadTemperature;
+      }
+    }
+    assert.equal(m.params.nextGate, 2);
+    assert.match(advice || '', /SHADE (SE|E) \d+ m/, 'continue into the belt instead of doubling back for the tub');
+    assert.ok(shade?.fieldResident && shade.liveEntityId == null, 'ordinary field rock, still undisturbed');
+    assert.ok(entryTemperature - m.params.payloadTemperature > 10);
+    assert.equal(m.params.adventureSpeedState.spoiledUnits, 0);
+    assert.equal(m.status, 'active'); assert.equal(h.grants.length, 0);
+  } finally { native.dispose(); h.close(); }
 });
 
 test('thermal temperature is partition independent; shelter direction and solid eligibility are real', () => {

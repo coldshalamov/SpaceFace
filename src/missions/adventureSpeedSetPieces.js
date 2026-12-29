@@ -1,7 +1,11 @@
 // Physical/cargo observations for mission-owned speed sections. All motion stays with physics.
 import { raceGateGlobals } from '../data/raceLevels.js';
 import { gateApproach } from '../systems/racingGeometry.js';
-import { queryNearbyEntities } from '../core/spatialQuery.js';
+import { hasStepSpatialQuery, queryNearbyEntities, queryStepCandidates, STEP_MASK } from '../core/spatialQuery.js';
+import { playerBearingLetter } from '../core/playerCompass.js';
+import { physicalBodyCollisionRadius, queryAsteroidField } from '../world/asteroidField.js';
+import { segmentDistanceSquared } from '../world/arranger.js';
+import { ballisticDrift } from '../world/worldCatchup.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { attachmentBindsOccupant } from '../combat/attachments.js';
 import { releasableContractUnits } from '../systems/cargo.js';
@@ -14,26 +18,73 @@ const speed = e => Number.isFinite(e?.vel?.x) && Number.isFinite(e?.vel?.z) ? Ma
 const owns = (entity, missionId) => (entity?.data?.persistenceOwner === OWNER && entity.data.speedRescueMissionId === missionId)
   || (entity?.data?.persistenceOwner === HUNTER_OWNER && entity.data.speedHunterMissionId === missionId);
 
-/** Radiation travels along direction; the lee side of an actual solid body is a cooling pocket. */
-export function thermalShelterFor(state, player, config, nearby = []) {
+// Sample the same drift a field rock will have on contact. Looking for shade
+// must never promote a rock, reschedule its drift or move its stored pose.
+function coverPos(body, now) {
+  const dt = body.fieldResident ? now - body.lastExactT : 0;
+  if (!(dt > 0) || (!body.vel?.x && !body.vel?.z)) return body.pos;
+  return ballisticDrift(body.pos, body.vel, body.rot, body.angVel, dt).pos;
+}
+
+function clearApproach(player, target, bodies, now) {
+  const clearance = physicalBodyCollisionRadius(player) + 6;
+  for (const body of bodies) {
+    if (body === player || !body?.alive || !body.pos || !body.collides || body.type === 'projectile') continue;
+    const radius = physicalBodyCollisionRadius(body) + clearance;
+    if (segmentDistanceSquared(coverPos(body, now), player.pos, target) <= radius * radius) return false;
+  }
+  return true;
+}
+
+/** Radiation travels along direction. Only the lee side of a solid body cools a load. */
+export function thermalShelterFor(state, player, config, nearby = [], fieldRows = [], guide = null) {
   if (!player?.pos || !config) return null;
   const dir = config.radiationDirection || { x: 1, z: 0 }, length = Math.hypot(dir.x, dir.z) || 1;
   const nx = dir.x / length, nz = dir.z / length, reach = Math.max(0, Number(config.shelterReachWU) || 180);
-  for (const e of queryNearbyEntities(state, player.pos, reach + 500, nearby)) {
-    if (!e?.alive || !e.pos || e.collides === false || !['asteroid', 'station', 'wreck'].includes(e.type)) continue;
+  const now = state.simTime || 0, field = state.world?.asteroidField;
+  const bodies = hasStepSpatialQuery(state)
+    ? queryStepCandidates(state, player.pos, reach + 500, nearby, STEP_MASK.COLLIDERS | STEP_MASK.FOOTPRINT)
+    : queryNearbyEntities(state, player.pos, reach + 500, nearby);
+  // The ordinary belt stays in its field grid until struck. Its cells index
+  // stored positions, so include any possible drift since the last update.
+  if (field?.grid) {
+    const age = Math.max(0, now - (field.minDriftRockLastExactT ?? now));
+    const drift = age * (field.maxRockSpeed || 0);
+    for (const row of queryAsteroidField(state, player.pos, reach + 500 + drift, fieldRows)) bodies.push(row);
+  }
+  const vx = player.vel?.x || 0, vz = player.vel?.z || 0;
+  const cruising = vx * vx + vz * vz > 10 ** 2;
+  let best = 240 ** 2, pocket = null;
+  for (const e of bodies) {
+    if (!e?.alive || !e.pos || e.collides === false || e.physicsBody === false
+      || (e.type !== 'asteroid' && e.type !== 'station' && e.type !== 'wreck')) continue;
     const radius = Math.max(0, Math.min(500, Number(e.radius) || 0));
     if (radius < 12) continue;
-    const dx = player.pos.x - e.pos.x, dz = player.pos.z - e.pos.z;
+    const pos = coverPos(e, now), dx = player.pos.x - pos.x, dz = player.pos.z - pos.z;
     const along = dx * nx + dz * nz, across = Math.abs(dx * -nz + dz * nx);
     if (along >= radius && along <= radius + reach && across <= radius * 0.9) {
       return { id: e.id, name: e.data?.name || (e.type === 'asteroid' ? 'rock shelter' : `${e.type} shelter`) };
     }
+    // Aim well inside the shadow, never at the hull or through another rock.
+    if (!guide) continue;
+    const offset = radius + Math.min(75, reach / 2);
+    const distance2 = (along - offset) ** 2 + across ** 2;
+    if (distance2 >= best) continue;
+    const target = { x: pos.x + nx * offset, z: pos.z + nz * offset };
+    // Under way, skip a pocket we just passed. Once slow, allow a turn back.
+    if (cruising && (target.x - player.pos.x) * vx + (target.z - player.pos.z) * vz < 0) continue;
+    if (!clearApproach(player, target, bodies, now)) continue;
+    best = distance2; pocket = target;
+  }
+  if (pocket) {
+    guide.shadeBearing = playerBearingLetter(pocket.x - player.pos.x, pocket.z - player.pos.z);
+    guide.shadeDistance = Math.round(Math.sqrt(best) / 5) * 5;
   }
   return null;
 }
 
 export function createAdventureSpeedSetPieces(ctx) {
-  const { state, helpers = {}, bus } = ctx, bindings = new Map(), nearby = [];
+  const { state, helpers = {}, bus } = ctx, bindings = new Map(), nearby = [], fieldRows = [];
   const offs = [];
   const listen = (name, fn) => { const off = bus?.on?.(name, fn); if (typeof off === 'function') offs.push(off); };
   function cleanup(missionOrId, reason = 'speed_section_closed') {
@@ -170,10 +221,11 @@ export function createAdventureSpeedSetPieces(ctx) {
     const player = state.entities?.get(state.playerId);
     if (kind === 'listening') return player?.alive ? prepareListener(mission, sample, player) : { sample, context: null };
     if (kind === 'thermal') {
-      const shelter = thermalShelterFor(state, player, p.adventureSpeed.thermal, nearby);
-      return { sample, context: { sheltered: !!shelter, shelterName: shelter?.name || null,
-        cargoUnits: releasableContractUnits(state, mission),
-        burning: !!player?.flags?.boosting || state.input?.travelDrive?.state === 'engaged' } };
+      const context = { cargoUnits: releasableContractUnits(state, mission),
+        burning: !!player?.flags?.boosting || state.input?.travelDrive?.state === 'engaged' };
+      const shelter = thermalShelterFor(state, player, p.adventureSpeed.thermal, nearby, fieldRows, context);
+      context.sheltered = !!shelter; context.shelterName = shelter?.name || null;
+      return { sample, context };
     }
     const row = podFor(mission);
     if (!row || !player?.alive || !(row.body.hull > 0)) return { sample: { ...sample, prev: null }, context: { failureReason: 'speed_rescue_pod_lost' } };
