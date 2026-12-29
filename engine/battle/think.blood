@@ -222,19 +222,44 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
             wz -= dz / d * base
         }
 
-        // Wedged: far short of where it wants to be and hardly moving (a pocket of rocks, a knot of bodies). It tries
-        // round one way for a while, then the other; its own drift is no guide, or it would rock in the pocket.
-        // On a walk round walls it knows the way: trying the other would take it back.
-        let jammed = !detour && d - ring > 40.0 && (vx * vx + vz * vz) < base * base * 0.09
+        // Solids near this square (bt_grid listed them). Too many to list: every one is looked at.
+        let cell = sol_at + (sol_of(z0, f[F_GZ]) * 32 + sol_of(x, f[F_GX])).to_u64()
+        let listed = g[sol_at] != SOL_NONE
+        let first: u64 = if listed { g[cell].to_u64() } else { 0 }
+        // The last square's end is the first start of nothing: the counted total.
+        let last: u64 = if listed { g[cell + 1].to_u64() } else { h[H_ON].to_u64() }
+        // From a standstill even an empty lane looks like a jam. Reserve the escape turn for
+        // a solid actually across the approach. A row on a mapped detour already has its turn.
         let lean: f32 = 1.0
-        if jammed {
-            side = if fract(tick.to_f32() / 480.0 + gh) < 0.5 { 1.0 } else { -1.0 }
-            let ahead = (wx * wx + wz * wz).sqrt() + 0.001
-            let ox = -wz / ahead * side * base
-            let oz = wx / ahead * side * base
-            wx = wx * 0.4 + ox
-            wz = wz * 0.4 + oz
-            lean = 0.0
+        if !detour && d - ring > 40.0 && vx * vx + vz * vz < base * base * 0.09 {
+            let blocked = false
+            let shoulder: f32 = 0.0
+            for s in first..last {
+                let at = if listed { g[sol_list + s].to_u64() } else { s }
+                if o[O_KIND * m + at] < 2.0 { continue }
+                let ex = o[O_X * m + at] - x
+                let ez = o[O_Z * m + at] - z0
+                let forward = ex * ux + ez * uz
+                let reach = o[O_R * m + at] + r
+                if forward < 0.0 || forward > reach + SOL_LOOK { continue }
+                let across = -ex * uz + ez * ux
+                if across.abs() > reach + SOL_LOOK { continue }
+                shoulder += across
+                if !blocked && across.abs() < reach + PAD {
+                    blocked = solid_entry(o, m, at, x, z0, ux * SOL_LOOK, uz * SOL_LOOK, r + PAD) <= 1.0
+                }
+            }
+            if blocked {
+                // Turn away from the bulk of the wall. Only alternate when both sides look alike.
+                side = if shoulder.abs() > PAD { if shoulder > 0.0 { -1.0 } else { 1.0 } }
+                    else if fract(tick.to_f32() / 480.0 + gh) < 0.5 { 1.0 } else { -1.0 }
+                let ahead = (wx * wx + wz * wz).sqrt() + 0.001
+                let ox = -wz / ahead * side * base
+                let oz = wx / ahead * side * base
+                wx = wx * 0.4 + ox
+                wz = wz * 0.4 + oz
+                lean = 0.0
+            }
         }
         // Everything near: elbow room and slipping past from light bodies, steering round outside solids.
         let wl = (wx * wx + wz * wz).sqrt() + 0.001
@@ -379,12 +404,6 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
             wz = ez / el * go + sepz * squeeze * base
         }
 
-        // Solids near this square (bt_grid listed them). Too many to list: every one is looked at.
-        let cell = sol_at + (sol_of(z0, f[F_GZ]) * 32 + sol_of(x, f[F_GX])).to_u64()
-        let listed = g[sol_at] != SOL_NONE
-        let first: u64 = if listed { g[cell].to_u64() } else { 0 }
-        // The last square's end is the first start of nothing: the counted total.
-        let last: u64 = if listed { g[cell + 1].to_u64() } else { h[H_ON].to_u64() }
         for s in first..last {
             let at = if listed { g[sol_list + s].to_u64() } else { s }
             let reach = o[O_R * m + at] + r

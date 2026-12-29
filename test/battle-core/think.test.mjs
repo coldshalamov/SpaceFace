@@ -1,7 +1,7 @@
 // bt_think, judged with every real pass running (was build/A1/proof.mjs, which moved the rows in JavaScript).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { open as load, crowd as fill, player as place, step as real, enemies as live, digest, checker, DT, L } from './sim.mjs';
+import { open as load, crowd as fill, player as place, step as real, enemies as live, digest, checker, room, enemy, DT, L } from './sim.mjs';
 
 const open = () => load();
 // A1's crowd: the pilot can be anywhere, the grid follows.
@@ -39,6 +39,29 @@ export function inRock(w) {
   return n / a.length;
 }
 
+test('a slow launch turns aside only for a blocked approach and chooses the clear end', () => {
+  function launch(rocks = [], narrow = false) {
+    const w = room(open(), { at: [0, 0] });
+    const i = enemy(w, 1, 300, 0);
+    for (const z of rocks) {
+      const j = w.h[L.H_ON]++;
+      w.out.O_X[j] = 100; w.out.O_Z[j] = z;
+      w.out.O_R[j] = narrow ? 100 : 22; w.out.O_KIND[j] = 4;
+      if (narrow) {
+        w.out.O_HX[j] = 98; w.out.O_HZ[j] = 6; w.out.O_COS[j] = 1;
+      }
+    }
+    w.call.begin(); w.call.grid(); w.call.think();
+    return [w.body.AX[i], w.body.AZ[i]];
+  }
+  const clear = launch();
+  assert.ok(-clear[0] > Math.abs(clear[1]), 'a lone stationary ship accelerates mostly toward the pilot');
+  assert.deepEqual(launch([65], true), clear, 'a clear path through the broad radius of a narrow box stays clear');
+  const wall = [0, 40, 80, 120, 160];
+  assert.ok(launch(wall)[1] < 0, 'go below the wall');
+  assert.ok(launch(wall.map(z => -z))[1] > 0, 'the same ship goes above the mirrored wall');
+});
+
 const missed = [];
 test('think: crowd shape, rocks, runner, repeat', async () => {
 const check = checker(), floor = checker();   // floor: a kept A1 floor the joined core misses (LOG.md)
@@ -55,7 +78,7 @@ const field = (rocks) => {
 };
 let { w } = field(0);
 const openNear = onRing(w);
-floor('open: 90% within ring +/- 150 after 10 s', onRing(w) >= 0.9, pc(onRing(w)));
+floor('open: 90% within ring +/- 150 after 10 s', openNear >= 0.9, pc(openNear));
 check('open: no 60 degree slice over a third', slice(w) <= 1 / 3, pc(slice(w)));
 let g = gaps(w);
 check('open: mean nearest gap at least 0.95 of the two radii', g.mean >= 0.95, g.mean.toFixed(3));
@@ -81,7 +104,8 @@ const before = slice(w);
 run(w, 14);
 check('a one-sided wave wraps round (no slice over a third after 14 s)', slice(w) <= 1 / 3, `${pc(before)} at the start, ${pc(slice(w))} after`);
 const arrivedNear = onRing(w);
-floor('and it has arrived (80% within ring +/- 150, under 1% beyond 600)', onRing(w) >= 0.8 && live(w).filter((i) => dist(w, i) > 600).length < 5, `${pc(onRing(w))}, ${live(w).filter((i) => dist(w, i) > 600).length} beyond 600`);
+const far = live(w).filter((i) => dist(w, i) > 600).length;
+check('and it has arrived (80% within ring +/- 150, under 1% beyond 600)', arrivedNear >= 0.8 && far < 5, `${pc(arrivedNear)}, ${far} beyond 600`);
 
 // ---- the player runs at 160 a second (kind speeds here are 120 and 140)
 w = crowd(open(), 500);
@@ -89,7 +113,7 @@ run(w, 10, runner);
 let p = runner(10);
 const behind = live(w).map((i) => dist(w, i, p)).sort((a, b) => a - b);
 const runnerMedian = behind[behind.length >> 1];
-floor('follows a runner: median distance under 350 after 10 s', behind[behind.length >> 1] < 350, `median ${behind[behind.length >> 1].toFixed(0)}, 90th ${behind[Math.floor(behind.length * 0.9)].toFixed(0)}`);
+check('follows a runner: median distance under 350 after 10 s', runnerMedian < 350, `median ${runnerMedian.toFixed(0)}, 90th ${behind[Math.floor(behind.length * 0.9)].toFixed(0)}`);
 check('follows a runner: within ring +/- 150 (floor 40%; the pack trails a runner it can barely outpace)', onRing(w, p) >= 0.4, pc(onRing(w, p)));
 check('still out of the rocks while running (under 2%)', inRock(w) < 0.02, pc(inRock(w)));
 
@@ -102,7 +126,7 @@ let by16 = 0;
 const pastWall = () => live(w).filter((i) => w.body.X[i] < 400).length / 200;
 run(w, 20, undefined, (at) => { if (++n % 15 === 0) worst = Math.max(worst, inRock(w)); if (at >= 16 && !by16) by16 = pastWall(); });
 const wallPast = pastWall();
-floor('flows round a wall: 90% past it after 20 s', pastWall() >= 0.9, `${pc(pastWall())} (at 16 s ${pc(by16)})`);
+check('flows round a wall: 90% past it after 20 s', wallPast >= 0.9, `${pc(wallPast)} (at 16 s ${pc(by16)})`);
 check('without going through it (worst moment under 3%)', worst < 0.03, pc(worst));
 
 // ---- a big rock dead ahead of one body
@@ -173,17 +197,11 @@ const a = await long(7), b = await long(7), c = await long(8);
 check('3,000 steps repeat to the same digest', a.d === b.d, `${a.d} ${b.d}`);
 check('two seeds differ', a.d !== c.d, `${a.d} ${c.d}`);
 check('no NaN, no lost events/spawns/shots, every missing body told dead', a.bad === 0 && c.bad === 0 && a.lost.every((v) => v === 0) && a.live + a.died === 500, `bad ${a.bad}, lost ${a.lost}, live ${a.live} + died ${a.died}`);
-// REGRESSION GUARDS, not the A1 floors (those are kept unchanged above and reported as todo): these only stop the
-// four missed numbers getting worse than they are today (84.2%, 78.9%, median 362, 83.0%) without the suite saying so.
+// The open-field 90% target remains visible even while it misses. Keep its earlier hard floor.
 check('guard: open field within ring not below 82%', openNear >= 0.82, pc(openNear));
-check('guard: one-sided arrival not below 76%', arrivedNear >= 0.76, pc(arrivedNear));
-check('guard: runner median not over 380', runnerMedian <= 380, runnerMedian.toFixed(0));
-check('guard: past the wall not below 78%', wallPast >= 0.78, pc(wallPast));
 assert.deepEqual(check.bad, []);
   missed.push(...floor.bad);
 });
 
-// Not loosened and not passing (LOG.md has the numbers before and after): 500 solid bodies cannot all stand inside
-// ring + 150; 200 take longer than 20 s round a wall; one wedge of arrivals and the runner's median sit just outside.
-// Shown as todo so the numbers stay in every run. The runner median passed on the joined core as handed over.
+// The one-sided arrival, runner and wall now have hard checks above.
 test('think: A1 floors the joined core misses', { todo: 'see LOG.md' }, () => { assert.deepEqual(missed, []); });
