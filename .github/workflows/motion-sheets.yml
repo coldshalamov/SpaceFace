@@ -1,6 +1,7 @@
 # Draws the motion scenes (scripts/engine/world-stills/motionStages.mjs), nine pictures to a sheet, one runner each,
 # so movement can be looked at in both views without a graphics card or a laptop with room to spare.
 #   git push origin <commit>:refs/heads/motion-sheets/<name>      (or: gh workflow run motion-sheets.yml -f commit=<commit>)
+#   gh workflow run motion-sheets.yml --ref foundation/integration -f commit=<commit> -f blood=true
 #   gh run download <run> --dir <folder>
 # It judges nothing. Somebody has to look.
 name: motion sheets
@@ -11,6 +12,10 @@ on:
       commit:
         description: Commit to draw
         required: true
+      blood:
+        description: Draw only the Blood battle in the Foundry
+        type: boolean
+        default: false
   push:
     branches: ['motion-sheets/**']
 
@@ -22,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scene: [column-topple, column-topple-chase, strafe, strafe-chase, minigun, minigun-chase, to-chase, to-overhead]
+        scene: ${{ fromJSON(inputs.blood && '["blood"]' || '["column-topple","column-topple-chase","strafe","strafe-chase","minigun","minigun-chase","to-chase","to-overhead"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
