@@ -137,12 +137,8 @@ const AUTOPILOT_BERTH_SETTLE_SPEED = 1.2;
 // spend it slowly instead of treating it as ordinary thruster overspeed. Cloaking similarly
 // weakens neutral counter-thrust only while the pilot is genuinely coasting; explicit brake and
 // any translation input keep full authority.
+// A dash, self-sling and external launch all earn the same one-second window.
 const MASSLINE_SLING_TAG_S = 1.0;
-// Travel Burn requirement 5 (atlas D5): a dash is an earned-momentum verb like the self-sling, so
-// its overspeed is tagged for the same window and spends itself through the governor's exponential
-// decay instead of being slammed flat by the overspeed brake. One grammar for all three verbs —
-// "thrust sets speed, boost raises the cap, dash injects impulse, burn ramps the cap".
-const TRAVEL_DASH_TAG_S = 1.0;
 const MASSLINE_SLING_DECAY_TAU_S = 6.0;
 const MASSLINE_EARNED_ASSIST_SCALE = 0.24;
 // Launches whose speed is already baked into velocity before this adapter runs. The kernel
@@ -168,6 +164,21 @@ export const MASSLINE_FLIGHT_TUNING = Object.freeze({
   CLOAK_COAST_ASSIST_SCALE,
 });
 export const FLIGHT_V3_TRAVEL_TUNING = Object.freeze({ TRAVEL_BURN_DRAIN_MULT });
+
+// The player save already carries this optional simulation deadline. Older
+// saves have no window. A restore never replays a gesture or a launch.
+function earnedMomentumUntil(state) {
+  const until = state.player?.earnedMomentumUntil;
+  if (until === undefined) return 0;
+  const now = finite(state.simTime, 0);
+  if (Number.isFinite(until) && until > now && until <= now + MASSLINE_SLING_TAG_S) return until;
+  delete state.player.earnedMomentumUntil;
+  return 0;
+}
+
+function clearEarnedMomentum(state) {
+  if (state.player) delete state.player.earnedMomentumUntil;
+}
 
 // THE ROLL (FND-PLAY-BREAK-ROLL): flight's one dodge, from minute one. One press (Space, RB), or on a
 // pad or touch the move stick flicked past 0.9 twice the same way, snaps the ship a full roll one
@@ -416,12 +427,6 @@ export const flightV3 = {
     // the retired legacy controller so a held key does not re-boost immediately after a menu dismiss.
     this._prevBoost = false;
     this._suppressBoostUntilRelease = false;
-    this._masslineSlingUntil = 0;
-    // Dash-earned momentum window (simTime seconds). Instance state, not sim state: it is derived
-    // presentation-free input tagging, so it must not enter the save or the sim snapshot.
-    this._dashEarnedUntil = 0;
-    // Same window for a well fling, concussion shove, aft-drop blast, or hard bounce.
-    this._launchEarnedUntil = 0;
     this._launchProvenanceKey = null;
     this._swingCommit = null;
     // Swept-hull advisory face latch (SF-012): which advisory state the bus last saw. Derived
@@ -461,19 +466,19 @@ export const flightV3 = {
         const boost = normalizeBoostResource(player);
         boost.energy = Math.min(boost.max, boost.energy + credit);
       });
-      this.bus.on('save:loaded', () => {
+      const resetFlight = reason => {
         this._clearAngularIntent();
-        this._masslineSlingUntil = 0;
-        this._dashEarnedUntil = 0;
-        this._launchEarnedUntil = 0;
+        if (reason === 'load') earnedMomentumUntil(this.state);
+        else clearEarnedMomentum(this.state);
         this._launchProvenanceKey = null;
         this._clearSwingCommit();
         this._resetSweptHullLatch();
         this._sanitizeAllRuntime();
         this._cancelPlayerBoostOnRestore();
-        this._setFlightMode('manual', 'load');
-      });
-      this.bus.on('game:started', () => { this._clearAngularIntent(); this._masslineSlingUntil = 0; this._dashEarnedUntil = 0; this._launchEarnedUntil = 0; this._launchProvenanceKey = null; this._clearSwingCommit(); this._resetSweptHullLatch(); this._sanitizeAllRuntime(); this._cancelPlayerBoostOnRestore(); this._setFlightMode('manual', 'new-game'); });
+        this._setFlightMode('manual', reason);
+      };
+      this.bus.on('save:loaded', () => resetFlight('load'));
+      this.bus.on('game:started', () => resetFlight('new-game'));
       // A berthed hold is a live command that must end with the berth: E opens the station, and
       // the next undock is the pilot's own flight, never a lingering park servo.
       this.bus.on('dock:docked', () => {
@@ -508,11 +513,16 @@ export const flightV3 = {
       });
       this.bus.on('physics:impact', (payload) => {
         if (!payload || payload.playerInvolved !== true) return;
+        const id = this.state.playerId;
+        if ((payload.aId != null || payload.bId != null) && payload.aId !== id && payload.bId !== id) return;
+        const life = payload.aId === id ? payload.aGeneration : payload.bGeneration;
+        if (life != null && life !== this.state.entities.get(id)?.occupantGeneration) return;
         this._breakBurnOnWall(payload);
         if (!(payload.preSolveClosingSpeed >= COLLISION_CONSEQUENCE_LIMITS.tumbleDeltaV)) return;
         this._armLaunchEarned(this.state);
       });
       this.bus.on('player:death', () => {
+        clearEarnedMomentum(this.state);
         this._clearAngularIntent();
         this._clearSwingCommit();
         this._endBurn(this.state.entities.get(this.state.playerId), 0);
@@ -526,13 +536,10 @@ export const flightV3 = {
         const boost = normalizeBoostResource(player);
         boost.energy = Math.min(boost.max, boost.energy + refund * Math.min(1, p.launchDv / LET_GO_FULL_REFUND_DV));
       });
-      this.bus.on('player:respawn', () => { this._clearAngularIntent(); this._clearSwingCommit(); });
-      this.bus.on('ship:controlChanging', () => { this._clearAngularIntent(); this._clearSwingCommit(); });
+      this.bus.on('player:respawn', () => { this._clearAngularIntent(); this._clearSwingCommit(); clearEarnedMomentum(this.state); });
+      this.bus.on('ship:controlChanging', () => { this._clearAngularIntent(); this._clearSwingCommit(); clearEarnedMomentum(this.state); });
       this.bus.on('tether:latched', () => this._setFlightMode('manual', 'tether'));
-      this.bus.on('massline:selfSling', () => {
-        const now = finite(this.state && this.state.simTime, 0);
-        this._masslineSlingUntil = Math.max(this._masslineSlingUntil, now + MASSLINE_SLING_TAG_S);
-      });
+      this.bus.on('massline:selfSling', () => this._armLaunchEarned(this.state));
     }
   },
 
@@ -771,7 +778,7 @@ export const flightV3 = {
       input.throttle = 1;
     } else if (freeBoost && input.throttle === 0 && input.strafe === 0) input.throttle = 1;
     profile = boostProfile(profile, entity, state, dt, boosting, freeBoost && input.throttle > 0);
-    applyMasslineFlightModifiers(input, state, this._masslineSlingUntil, this._dashEarnedUntil, this._launchEarnedUntil);
+    applyMasslineFlightModifiers(input, state, earnedMomentumUntil(state));
     // Velocity-vectoring assist (design/FEEL_CONTRACT.md §C; docs/TUNING_JOBS.md job 1). A
     // player-only shaping seam like the feel envelope: NPC intents never carry the key, so their
     // kernel results are unchanged. Off while a rope is live (the rope owns the swing and the
@@ -925,8 +932,9 @@ export const flightV3 = {
   },
 
   _armLaunchEarned(state) {
-    const now = finite(state && state.simTime, 0);
-    this._launchEarnedUntil = Math.max(finite(this._launchEarnedUntil, 0), now + MASSLINE_SLING_TAG_S);
+    const hull = state?.entities?.get?.(state.playerId);
+    if (!state?.player || !hull || hull.alive === false || hull.flags?.defeated) return;
+    state.player.earnedMomentumUntil = finite(state.simTime, 0) + MASSLINE_SLING_TAG_S;
   },
 
   // Flight steps before weapons and fields, so a hit recorded this tick is visible next step.
@@ -1173,10 +1181,7 @@ export const flightV3 = {
     // The dash impulse is queued through physics authority above, so by the time the pure kernel
     // runs it is already baked into `body.vel` and is indistinguishable from any other overspeed.
     // Tagging the window here is the only place the "this velocity was earned" fact exists.
-    this._dashEarnedUntil = Math.max(
-      finite(this._dashEarnedUntil, 0),
-      finite(state && state.simTime, 0) + TRAVEL_DASH_TAG_S
-    );
+    if (e && state?.entities?.get?.(state.playerId) === e) this._armLaunchEarned(state);
     if (e && state && e.id === state.playerId && driveScale <= DAMAGED_DRIVE_AUTHORITY_FLOOR + 1e-4) {
       const runtime = state.combat && state.combat.entities && state.combat.entities[String(e.id)];
       const drive = runtime && runtime.subsystems && runtime.subsystems.subsystem_drive;
