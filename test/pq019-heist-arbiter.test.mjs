@@ -565,3 +565,158 @@ test('the module is pure: no candidate, receipt, or effect depends on wall time 
   while (Date.now() === start) { /* cross a real millisecond boundary */ }
   assert.equal(build(), first);
 });
+
+// ── H4 — one terminal heist fact ─────────────────────────────────────────────────────────────────
+//
+// Both-orders admission against the authored precedence (HEIST_TERMINAL_PRECEDENCE, heistArbiter.js)
+// and the tick rule in compareCandidates: causalTick ascending FIRST (earliest causal fact wins
+// across ticks), then terminal precedence at one tick, then candidateId. Possession is a separate
+// nonterminal lane and never competes with a terminal candidate.
+
+test('H4-A loss vs possession in both orders selects the loss exactly once, with no transfer', () => {
+  const losses = ['payload_destroyed', 'lawful_confiscation', 'unresolved_absent', 'expired'];
+  // [possessionTick, lossTick] — same tick, loss earlier, loss later.
+  const relations = [[50, 50], [45, 40], [40, 45]];
+  for (const lossKind of losses) {
+    for (const [possessionTick, lossTick] of relations) {
+      const pair = [
+        report('possession', 'massline', possessionTick),
+        report(lossKind, `src_${lossKind}`, lossTick),
+      ];
+      for (const order of permutations(pair)) {
+        const a = arb();
+        for (const input of order) {
+          assert.equal(submitCandidate(a, input).accepted, true,
+            `${input.kind}@${input.causalTick} must be admitted before any step`);
+        }
+        const stepTick = Math.max(possessionTick, lossTick) + 1;
+        const out = stepArbiter(a, stepTick);
+        assert.equal(out.possession, null,
+          `${lossKind} must suppress the possession lane (possession@${possessionTick}, loss@${lossTick})`);
+        assert.equal(out.receipt.outcome, lossKind,
+          `loss ${lossKind}@${lossTick} vs possession@${possessionTick} must select the loss`);
+        assert.equal(out.receipt.causalTick, lossTick);
+        const inv = arbiterInvariants(a);
+        assert.equal(inv.terminalReceiptCount, 1);
+        assert.equal(inv.receiverCommitCount, 0, 'no receiver transfer may be journalled by selection');
+        assert.equal(inv.economyRewardCount, 0, 'no payout may be journalled by selection');
+        assert.equal(inv.missionSettlementCount, 0);
+        // A possession report arriving after the decision cannot re-open or transfer anything.
+        const late = submitCandidate(a, report('possession', 'massline', stepTick + 5));
+        assert.equal(late.accepted, false);
+        assert.equal(late.reason, 'journal_frozen');
+        const again = stepArbiter(a, stepTick + 6);
+        assert.equal(again.receipt.receiptId, out.receipt.receiptId);
+        assert.equal(arbiterInvariants(a).terminalReceiptCount, 1);
+      }
+    }
+  }
+});
+
+test('H4-B abandonment vs loss in both orders follows tick first, then precedence (abandoned last)', () => {
+  const cases = [
+    // [abandonedTick, lossKind, lossTick, expectedOutcome, expectedTick]
+    [30, 'payload_destroyed', 30, 'payload_destroyed', 30],
+    [30, 'unresolved_absent', 30, 'unresolved_absent', 30],
+    [29, 'payload_destroyed', 30, 'abandoned', 29],
+    [30, 'payload_destroyed', 29, 'payload_destroyed', 29],
+    [30, 'lawful_confiscation', 30, 'lawful_confiscation', 30],
+  ];
+  for (const [abandonedTick, lossKind, lossTick, expected, expectedTick] of cases) {
+    const pair = [
+      report('abandoned', 'ui:abandonMission', abandonedTick),
+      report(lossKind, `src_${lossKind}`, lossTick),
+    ];
+    for (const order of permutations(pair)) {
+      const a = arb();
+      for (const input of order) assert.equal(submitCandidate(a, input).accepted, true);
+      const out = stepArbiter(a, Math.max(abandonedTick, lossTick) + 1);
+      assert.equal(out.receipt.outcome, expected,
+        `abandoned@${abandonedTick} vs ${lossKind}@${lossTick} must select ${expected}`);
+      assert.equal(out.receipt.causalTick, expectedTick);
+      assert.equal(arbiterInvariants(a).terminalReceiptCount, 1);
+      assert.equal(arbiterInvariants(a).economyRewardCount, 0);
+    }
+  }
+});
+
+test('H4-C an earlier causal tick arriving second (inside the open window) beats a later stronger report', () => {
+  for (const earlyTick of [45, 41]) {
+    const a = arb();
+    applyTransition(a, 'launched');
+    submitCandidate(a, report('possession', 'massline', 40));
+    const firstStep = stepArbiter(a, 41);
+    assert.equal(firstStep.receipt, null, 'possession alone never decides');
+    assert.equal(a.phase, 'possessed');
+    assert.equal(a.decidedThroughTick, 40);
+
+    // Arrival order is the reverse of causal order: the tick-50 destruction arrives FIRST.
+    assert.equal(submitCandidate(a, report('payload_destroyed', 'combat', 50)).accepted, true);
+    assert.equal(submitCandidate(a, report('expired', 'clock', earlyTick)).accepted, true,
+      `tick ${earlyTick} is still inside the open window (decidedThroughTick 40)`);
+    // The boundary itself is closed: tick 40 arrives after its window shut.
+    const stale = submitCandidate(a, report('fenced_success', 'fence_receiver', 40));
+    assert.equal(stale.accepted, false);
+    assert.equal(stale.reason, 'stale_tick');
+    assert.equal(a.rejected.at(-1).reason, 'stale_tick');
+    assert.equal(a.rejected.at(-1).causalTick, 40);
+
+    const decided = stepArbiter(a, 51);
+    assert.equal(decided.receipt.outcome, 'expired',
+      `earliest causal tick ${earlyTick} must beat the tick-50 payload_destroyed despite precedence`);
+    assert.equal(decided.receipt.causalTick, earlyTick);
+  }
+});
+
+test('H4-C same-tick tie broken by precedence when the weaker report arrives first', () => {
+  const a = arb();
+  // Weakest first, strongest second, identical tick: arrival order must not matter.
+  submitCandidate(a, report('abandoned', 'ui:abandonMission', 30));
+  submitCandidate(a, report('fenced_success', 'fence_receiver', 30));
+  submitCandidate(a, report('lawful_confiscation', 'patrol_a', 30));
+  const out = stepArbiter(a, 31);
+  assert.equal(out.receipt.outcome, 'lawful_confiscation');
+  assert.equal(out.receipt.causalTick, 30);
+});
+
+test('H4-D a prepared terminal has paid nothing; completing it pays each effect exactly once', () => {
+  const a = arb();
+  submitCandidate(a, report('fenced_success', 'fence_receiver', 20));
+  const prepared = prepareTerminal(a, 21);
+  assert.equal(prepared.prepared, true);
+  assert.equal(prepared.receipt.status, 'prepared');
+  assert.equal(a.phase, 'resolution_pending');
+  // Prepare-only state: decided, but no owner effect has landed — in any slot.
+  const before = arbiterInvariants(a);
+  assert.equal(before.terminalReceiptCount, 1);
+  assert.equal(before.terminalStatus, 'prepared');
+  for (const slot of HEIST_EFFECT_SLOTS) {
+    assert.equal(effectApplied(a, prepared.receipt.effectKeys[slot]), false,
+      `${slot} must not be applied by prepare alone`);
+  }
+  assert.equal(before.receiverCommitCount, 0);
+  assert.equal(before.economyRewardCount, 0);
+  assert.equal(before.missionSettlementCount, 0);
+  assert.equal(before.capsuleProjectionCount, 0);
+
+  // Completing after a save boundary still lands each effect exactly once.
+  const resumed = roundTrip(a);
+  assert.equal(resumed.receipt.receiptId, prepared.receipt.receiptId);
+  assert.equal(commitTerminal(resumed, prepared.receipt.receiptId).committed, true);
+  assert.equal(commitTerminal(resumed, prepared.receipt.receiptId).reason, 'already_committed');
+  assert.equal(prepareTerminal(resumed, 22).reason, 'already_prepared');
+  for (const slot of HEIST_EFFECT_SLOTS) {
+    const key = prepared.receipt.effectKeys[slot];
+    assert.equal(recordEffect(resumed, key, { effectId: `h4_${slot}`, tick: 22 }).applied, true, slot);
+    const replay = recordEffect(resumed, key, { effectId: `h4_replay_${slot}`, tick: 99 });
+    assert.equal(replay.applied, false, `${slot} replay must be refused`);
+    assert.equal(replay.reason, 'already_recorded');
+    assert.equal(replay.record.effectId, `h4_${slot}`, 'the first record stays authoritative');
+  }
+  const inv = arbiterInvariants(resumed);
+  assert.equal(inv.terminalReceiptCount, 1);
+  assert.equal(inv.receiverCommitCount, 1);
+  assert.equal(inv.economyRewardCount, 1);
+  assert.equal(inv.missionSettlementCount, 1);
+  assert.equal(inv.capsuleProjectionCount, 1);
+});

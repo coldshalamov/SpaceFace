@@ -1241,7 +1241,7 @@
         "src/systems/mining.js": 4062,
         "src/systems/missionObjectiveOps.js": 3856,
         "src/systems/missionStoryOps.js": 3830,
-        "src/systems/missions.js": 6732,
+        "src/systems/missions.js": 6737,
         "src/systems/npcJobsRuntime.js": 7471,
         "src/systems/onboarding.js": 4571,
         "src/systems/swarmBrood.js": 4741,
@@ -3371,5 +3371,5 @@
       }
     }
   },
-  "changeReason": "Law verdicts join act chains by stable victim identity; generation-scoped fallback for id-less victims (P4)."
+  "changeReason": "Flight-mode heist abandonment defers its arbiter drive one step so same-tick facts compete (H4)."
 }

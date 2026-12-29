@@ -2742,6 +2742,11 @@ export const missions = {
       // Decide at tick + 1: the arbiter never decides in the tick a report arrived. The explicit
       // decision tick matters because `update()` is frozen while docked, and the Mission Log's
       // abandon button is a docked surface.
+      // H4: in FLIGHT, don't drive inline — a same-tick physical fact (fence
+      // contact) may still be submitted later this tick and must compete by
+      // precedence. The next step's drive loop decides it. Docked, nothing
+      // competes (sim frozen), so drive now as before.
+      if (!state.mode || state.mode === 'flight') return true;
       this._driveHeist(m, i, { decisionTick: (state.tick | 0) + 1 });
       return true;
     }

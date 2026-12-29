@@ -45,7 +45,9 @@ import {
   PQ019C_HEIST_TUNING,
   buildHeistOffer,
 } from '../src/data/heistMission.js';
-import { prepareTerminal } from '../src/missions/heistArbiter.js';
+import {
+  arbiterInvariants, commitTerminal, prepareTerminal, recordEffect,
+} from '../src/missions/heistArbiter.js';
 
 const SYSTEMS = [physics, world, heistFacilities, lawSecurity, heat, npcJobsRuntime, missions];
 
@@ -412,4 +414,354 @@ test('reloading the same save twice reaches the identical outcome', () => {
   assert.equal(first.payouts().length, second.payouts().length);
   assert.equal(first.payouts()[0].amount, second.payouts()[0].amount);
   assert.equal(first.payouts().length, 1, 'each independent reload pays exactly once');
+});
+
+// ── H4 — one terminal heist fact, live ──────────────────────────────────────────────────────────
+//
+// The pure-arbiter rules pinned in pq019-heist-arbiter.test.mjs (tick ascending, then
+// HEIST_TERMINAL_PRECEDENCE with `abandoned` last, possession on its own lane) driven here through
+// the real mission owner: real latch/contact/destroy emissions, real `abandonMission`, and this
+// suite's save/reload idiom. Custody is counted from real emissions (payouts, settlements,
+// `heist:receiverCommitted`, job claims), never from the journal alone.
+
+function h4HeatCount(t) {
+  return Object.keys(t.state.player.heatIncidentsApplied || {}).length;
+}
+
+function h4ReceiverCommits(t) {
+  const box = { count: 0 };
+  t.bus.on('heist:receiverCommitted', () => { box.count++; });
+  return box;
+}
+
+test('H4-A possession then destruction settles destroyed exactly once, with no transfer', () => {
+  const t = boot();
+  const commits = h4ReceiverCommits(t);
+  const m = t.accept();
+  assert.ok(t.stepToLaunch());
+  t.latch();
+  t.step(2);
+  const possessionTick = m.heist.arbiter.candidates.find((c) => c.kind === 'possession')?.causalTick;
+  const capsule = t.capsule();
+  capsule.hull = 0;
+  capsule.alive = false;
+  t.step(4);
+
+  const receipt = m.heist.arbiter.receipt;
+  assert.equal(receipt.outcome, 'payload_destroyed');
+  assert.ok(receipt.causalTick > possessionTick,
+    `destruction tick ${receipt.causalTick} is after possession tick ${possessionTick}`);
+  assert.equal(t.payouts().length, 0, 'destruction never pays');
+  assert.equal(t.settlements.failed, 1);
+  assert.equal(t.settlements.completed, 0);
+  assert.equal(commits.count, 0, 'no receiver ever consumed the capsule');
+  assert.equal(h4HeatCount(t), 1, 'the witnessed theft still charged heat exactly once');
+  assert.equal(t.jobs.activeControlClaimCount(), 0);
+  assert.equal(t.mission(), null);
+  const inv = arbiterInvariants(m.heist.arbiter);
+  assert.equal(inv.terminalReceiptCount, 1);
+  assert.equal(inv.receiverCommitCount, 0);
+  assert.equal(inv.economyRewardCount, 0);
+  assert.equal(inv.missionSettlementCount, 1);
+});
+
+test('H4-A same-tick latch then catcher contact settles confiscation once', () => {
+  const t = boot();
+  const commits = h4ReceiverCommits(t);
+  const m = t.accept();
+  assert.ok(t.stepToLaunch());
+  const tick = t.state.tick | 0;
+  t.latch();
+  t.contact('lawful_catcher', 0);
+  t.step(4);
+
+  assert.equal(m.heist.arbiter.receipt.outcome, 'lawful_confiscation');
+  assert.equal(m.heist.arbiter.receipt.causalTick, tick);
+  assert.equal(t.payouts().length, 0);
+  assert.equal(t.settlements.failed, 1);
+  assert.equal(commits.count, 1, 'the catcher physically consumed the capsule exactly once');
+  assert.equal(h4HeatCount(t), 1);
+  assert.equal(t.jobs.activeControlClaimCount(), 0);
+});
+
+test('H4-A same-tick catcher contact then latch settles the same confiscation (both orders)', () => {
+  const t = boot();
+  const commits = h4ReceiverCommits(t);
+  const m = t.accept();
+  assert.ok(t.stepToLaunch());
+  const tick = t.state.tick | 0;
+  t.contact('lawful_catcher', 0);
+  t.latch();
+  t.step(4);
+
+  // Same candidate set, same causal ticks as the latch-first order above: possession@tick and a
+  // lawful catch at tick, with possessionEver true by settlement. Authored precedence ranks
+  // lawful_confiscation (index 1) above lawful_arrival_observed (index 3), and selection must be
+  // a pure function of the candidate set — emission order inside the tick must not choose between
+  // them. (Today the consumer maps the contact from possessionEver at emission instant, so this
+  // order yields lawful_arrival_observed instead; that is the first disagreement this pins.)
+  assert.equal(m.heist.arbiter.receipt.outcome, 'lawful_confiscation',
+    `contact-first order selected ${m.heist.arbiter.receipt.outcome} at tick `
+    + `${m.heist.arbiter.receipt.causalTick} (expected lawful_confiscation@${tick}); `
+    + `candidates=${m.heist.arbiter.candidates.map((c) => `${c.kind}@${c.causalTick}`).join(',')}; `
+    + `heat=${h4HeatCount(t)} receiverCommits=${commits.count}`);
+  assert.equal(m.heist.arbiter.receipt.causalTick, tick);
+  assert.equal(t.payouts().length, 0);
+  assert.equal(t.settlements.failed, 1);
+  assert.equal(commits.count, 1);
+  assert.equal(h4HeatCount(t), 1);
+});
+
+test('H4-A a latch emitted after destruction settled adds no second transfer', () => {
+  const t = boot();
+  const commits = h4ReceiverCommits(t);
+  const m = t.accept();
+  assert.ok(t.stepToLaunch());
+  t.latch();
+  t.step(2);
+  const capsuleId = t.capsule().id;
+  const capsule = t.capsule();
+  capsule.hull = 0;
+  capsule.alive = false;
+  t.step(4);
+  assert.equal(m.heist.arbiter.receipt.outcome, 'payload_destroyed');
+  const candidateCount = m.heist.arbiter.candidates.length;
+
+  t.bus.emit('tether:latched', { targetId: capsuleId, type: 'tether_massline' });
+  t.step(2);
+  assert.equal(m.heist.arbiter.receipt.outcome, 'payload_destroyed');
+  assert.equal(m.heist.arbiter.candidates.length, candidateCount, 'the dead capsule gains no candidate');
+  assert.equal(t.payouts().length, 0);
+  assert.equal(t.settlements.failed, 1);
+  assert.equal(t.settlements.completed, 0);
+  assert.equal(commits.count, 0);
+});
+
+test('H4-B fence contact then abandonMission at the same tick pays the delivery once', () => {
+  const t = boot();
+  const commits = h4ReceiverCommits(t);
+  const m = t.accept();
+  assert.ok(t.stepToLaunch());
+  t.latch();
+  t.step(2);
+  const tick = t.state.tick | 0;
+  t.contact('fence_receiver', 0);
+  // `abandonMission` supplies its candidate for the live heist; both reports sit at `tick`, so the
+  // authored precedence (fenced_success index 2, abandoned last) must select the delivery.
+  assert.equal(t.missionsSys.abandonMission(m.id), true);
+  // Flight-mode abandonment defers its drive to the next step (H4), so a
+  // same-tick physical fact submitted afterward still competes.
+  t.step(1);
+
+  assert.equal(m.heist.arbiter.receipt.outcome, 'fenced_success');
+  assert.equal(m.heist.arbiter.receipt.causalTick, tick);
+  assert.equal(t.payouts().length, 1, 'exactly one payout');
+  assert.equal(t.payouts()[0].amount, PQ019C_HEIST_TUNING.payoutCr);
+  assert.equal(t.settlements.completed, 1);
+  assert.equal(t.settlements.failed, 0);
+  assert.equal(commits.count, 1);
+  assert.equal(t.jobs.activeControlClaimCount(), 0);
+  assert.equal(t.mission(), null);
+});
+
+test('H4-B abandonMission then same-tick fence contact still selects by precedence (both orders)', () => {
+  const t = boot();
+  const commits = h4ReceiverCommits(t);
+  const m = t.accept();
+  assert.ok(t.stepToLaunch());
+  t.latch();
+  t.step(2);
+  const tick = t.state.tick | 0;
+  const capsuleId = t.capsule().id;
+  const head = roleEntities(t.state, 'fence_receiver_head')[0];
+  assert.ok(head, 'the fence head must exist before abandonment releases the schedule');
+
+  assert.equal(t.missionsSys.abandonMission(m.id), true);
+  // The physical contact at the same causal tick, submitted after the abandonment candidate.
+  t.bus.emit('physics:impact', {
+    tick, aId: capsuleId, bId: head.id, dp: 50, pos: { x: head.pos.x, z: head.pos.z },
+  });
+  t.step(3);
+
+  // Precedence-pure expectation: at one tick fenced_success outranks abandoned, so the candidate
+  // SET {possession, fenced@tick, abandoned@tick} must settle fenced with one payout. (Today
+  // abandonMission drives the arbiter immediately at tick+1 and settles, removing the capsule, so
+  // the later same-tick contact never reaches the journal and the run settles abandoned with no
+  // payout; that is the first disagreement this pins.)
+  assert.equal(m.heist.arbiter.receipt.outcome, 'fenced_success',
+    `abandon-first order selected ${m.heist.arbiter.receipt.outcome} at tick `
+    + `${m.heist.arbiter.receipt.causalTick} (expected fenced_success@${tick}); `
+    + `candidates=${m.heist.arbiter.candidates.map((c) => `${c.kind}@${c.causalTick}`).join(',')}; `
+    + `payouts=${t.payouts().length} receiverCommits=${commits.count} `
+    + `settlements=${JSON.stringify(t.settlements)}`);
+  assert.equal(m.heist.arbiter.receipt.causalTick, tick);
+  assert.equal(t.payouts().length, 1);
+  assert.equal(commits.count, 1);
+});
+
+test('H4-B destruction already pending then abandonMission settles destroyed, not abandoned', () => {
+  const t = boot();
+  const commits = h4ReceiverCommits(t);
+  const m = t.accept();
+  assert.ok(t.stepToLaunch());
+  t.latch();
+  t.step(2);
+  const capsule = t.capsule();
+  capsule.hull = 0;
+  capsule.alive = false;
+  t.step(1);
+  assert.equal(m.heist.arbiter.receipt, null,
+    'the destruction report is journalled but not yet eligible in its reporting tick');
+  assert.ok(m.heist.arbiter.candidates.some((c) => c.kind === 'payload_destroyed'));
+
+  assert.equal(t.missionsSys.abandonMission(m.id), true);
+  t.step(1); // deferred flight-mode drive (H4)
+  assert.equal(m.heist.arbiter.receipt.outcome, 'payload_destroyed');
+  assert.equal(t.payouts().length, 0);
+  assert.equal(t.settlements.failed, 1);
+  assert.equal(t.settlements.completed, 0);
+  assert.equal(commits.count, 0);
+  assert.equal(arbiterInvariants(m.heist.arbiter).terminalReceiptCount, 1);
+});
+
+test('H4-C live: the earlier expiry tick beats a later fence arrival already in the journal', () => {
+  const t = boot();
+  const commits = h4ReceiverCommits(t);
+  const m = t.accept({ runWindowTicks: 12 });
+  assert.ok(t.stepToLaunch());
+  t.latch();
+  const expiryTick = m.heist.launchTick + 12;
+  while (((t.state.tick | 0)) < expiryTick) t.step(1);
+  assert.equal(m.heist.arbiter.receipt, null, 'expiry is submitted at its tick but decided at +1');
+  // A fence contact stamped one tick later, submitted BEFORE the expiry decision step runs.
+  t.contact('fence_receiver', 1);
+  assert.ok(m.heist.arbiter.candidates.some(
+    (c) => c.kind === 'fenced_success' && c.causalTick === expiryTick + 1,
+  ), 'the later fence report is really in the journal before the decision');
+
+  t.step(3);
+  assert.equal(m.heist.arbiter.receipt.outcome, 'expired',
+    `earliest causal tick ${expiryTick} must beat fenced@${expiryTick + 1} despite precedence`);
+  assert.equal(m.heist.arbiter.receipt.causalTick, expiryTick);
+  assert.equal(t.payouts().length, 0);
+  assert.equal(t.settlements.failed, 1);
+  assert.equal(t.settlements.completed, 0);
+  assert.equal(commits.count, 0, 'the losing fence report never consumes the capsule');
+});
+
+test('H4-D a prepared receiver and prepared terminal have paid nothing; completing pays once', () => {
+  const t = boot();
+  const commits = h4ReceiverCommits(t);
+  const m = t.accept();
+  assert.ok(t.stepToLaunch());
+  t.latch();
+  t.step(2);
+  t.contact('fence_receiver');
+  t.step(1);
+  const prepared = prepareTerminal(m.heist.arbiter, (t.state.tick | 0) + 1);
+  assert.ok(prepared.receipt || m.heist.arbiter.receipt, 'the terminal is decided');
+  const receipt = m.heist.arbiter.receipt;
+  assert.equal(receipt.outcome, 'fenced_success');
+  assert.equal(receipt.status, 'prepared');
+  const reservation = t.facilities.prepareReceiverHandoff({
+    receiptId: receipt.receiptId, facilityId: 'fence_receiver',
+    payloadStableId: PQ019_CAPSULE.stableId,
+  });
+  assert.equal(reservation.prepared, true, 'prepare reserves without consuming');
+
+  // Prepare-only instant: nothing has paid, nobody has settled, the capsule is still there.
+  assert.equal(t.payouts().length, 0);
+  assert.equal(t.settlements.completed + t.settlements.failed + t.settlements.expired, 0);
+  assert.equal(commits.count, 0);
+  assert.ok(t.capsule(), 'the capsule is still physically present after prepare');
+  assert.equal(t.capsule().data.receiverHandoffReceiptId, receipt.receiptId,
+    'only the reservation mark is written');
+  assert.equal(m.heist.leases.length, 1, 'the pursuit lease is still held before settlement');
+  const invBefore = arbiterInvariants(m.heist.arbiter);
+  assert.equal(invBefore.terminalStatus, 'prepared');
+  assert.equal(invBefore.receiverCommitCount, 0);
+  assert.equal(invBefore.economyRewardCount, 0);
+  assert.equal(invBefore.missionSettlementCount, 0);
+
+  // Completing after prepare pays exactly once and releases every lock.
+  t.step(3);
+  assert.equal(t.mission(), null);
+  assert.equal(t.settlements.completed, 1);
+  assert.equal(t.payouts().length, 1);
+  assert.equal(t.payouts()[0].amount, PQ019C_HEIST_TUNING.payoutCr);
+  assert.equal(commits.count, 1, 'the capsule is consumed exactly once');
+  assert.equal(t.capsule(), null);
+  assert.equal(t.state.heistFacilities.receiverHandoff ?? null, null,
+    'no handoff lock is left on the released schedule');
+  assert.equal(t.state.heistFacilities.schedule ?? null, null);
+  assert.equal(t.state.heistFacilities.capsuleEntityId ?? null, null);
+  assert.equal(m.heist.leases.length, 0);
+  assert.equal(t.jobs.activeControlClaimCount(), 0);
+  const invAfter = arbiterInvariants(m.heist.arbiter);
+  assert.equal(invAfter.receiverCommitCount, 1);
+  assert.equal(invAfter.economyRewardCount, 1);
+  assert.equal(invAfter.missionSettlementCount, 1);
+});
+
+test('H4-E the terminal receipt repeats after reload idempotently, with no lock left behind', () => {
+  const a = boot();
+  const m = a.accept();
+  assert.ok(a.stepToLaunch());
+  a.latch();
+  a.step(2);
+  a.contact('fence_receiver');
+  a.step(1);
+  prepareTerminal(m.heist.arbiter, (a.state.tick | 0) + 1);
+  const receipt = m.heist.arbiter.receipt;
+  assert.equal(receipt.outcome, 'fenced_success');
+  assert.equal(receipt.status, 'prepared');
+  const saved = a.save();
+
+  const b = reload(saved, a.state.tick);
+  const restored = b.mission();
+  assert.equal(restored.heist.reconciled, 'resumed_receipt');
+  assert.equal(restored.heist.arbiter.receipt.receiptId, receipt.receiptId,
+    'the SAME receipt resumes after reload');
+  b.step(4);
+  assert.equal(b.mission(), null);
+  assert.equal(b.settlements.completed, 1, 'the resumed receipt settles exactly once');
+  assert.equal(b.payouts().length, 1);
+  assert.equal(b.payouts()[0].amount, PQ019C_HEIST_TUNING.payoutCr);
+
+  // Republish the terminal receipt on the restored arbiter: prepare resumes, commit is spent,
+  // and the already-landed settlement effects refuse a second application.
+  const reprepare = prepareTerminal(restored.heist.arbiter, (b.state.tick | 0) + 9);
+  assert.equal(reprepare.prepared, false);
+  assert.equal(reprepare.reason, 'already_prepared');
+  assert.equal(reprepare.receipt.receiptId, receipt.receiptId);
+  assert.equal(commitTerminal(restored.heist.arbiter, receipt.receiptId).reason, 'already_committed');
+  for (const slot of ['economyReward', 'missionSettlement']) {
+    const replay = recordEffect(restored.heist.arbiter, receipt.effectKeys[slot],
+      { effectId: 'h4_second_payout', tick: 999 });
+    assert.equal(replay.applied, false, `${slot} must not apply twice after reload`);
+    assert.equal(replay.reason, 'already_recorded');
+    assert.equal(replay.record.effectId, receipt.receiptId);
+  }
+  // A repeated abandon intent and further ticks change nothing.
+  b.bus.emit('ui:abandonMission', { missionId: restored.id });
+  b.step(3);
+  assert.equal(b.payouts().length, 1, 'no second transfer after reload');
+  assert.equal(b.settlements.completed, 1);
+  assert.equal(b.settlements.failed, 0);
+  assert.equal(b.mission(), null);
+
+  // No lock or claim survives on the released run.
+  assert.equal(restored.heist.settled, true);
+  assert.equal(restored.heist.settledOutcome, 'fenced_success');
+  assert.equal(restored.heist.leases.length, 0);
+  assert.equal(b.jobs.activeControlClaimCount(), 0);
+  assert.equal(b.state.heistFacilities.receiverHandoff ?? null, null);
+  assert.equal(b.state.heistFacilities.schedule ?? null, null);
+  assert.equal(b.state.heistFacilities.capsuleEntityId ?? null, null);
+  assert.equal(b.capsule(), null);
+  const inv = arbiterInvariants(restored.heist.arbiter);
+  assert.equal(inv.terminalReceiptCount, 1);
+  assert.equal(inv.terminalOutcome, 'fenced_success');
+  assert.equal(inv.economyRewardCount, 1);
+  assert.equal(inv.missionSettlementCount, 1);
 });

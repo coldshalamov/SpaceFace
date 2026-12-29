@@ -48,6 +48,8 @@
 
 import {
   createArbiter,
+  candidateIdFor,
+  compareCandidates,
   submitCandidate,
   stepArbiter,
   prepareTerminal,
@@ -419,6 +421,30 @@ export const heistMissionRuntime = {
       sourceStableId: 'tetherGameplay',
       proof: { holder: HEIST_OFFENDER_STABLE_ID },
     });
+    // H4: a catcher contact submitted EARLIER this same tick was mapped
+    // arrival-vs-confiscation from possessionEver at ITS emission instant
+    // (still false then). The latch fact now proves custody ever passed to
+    // the offender, so re-map that same-tick contact to confiscation —
+    // emission order within the tick must not flip the terminal.
+    if (first && record.arbiter && Array.isArray(record.arbiter.candidates)) {
+      let remapped = false;
+      for (const c of record.arbiter.candidates) {
+        if (c.kind === 'lawful_arrival_observed' && c.causalTick === tick
+          && typeof c.sourceStableId === 'string' && c.sourceStableId.startsWith('heistFacilities:')
+          && c.proof && c.proof.custodyReceiptId) {
+          delete record.arbiter.candidateIds[c.candidateId];
+          c.kind = 'lawful_confiscation';
+          c.proof = { ...c.proof, possessionEver: true };
+          c.candidateId = candidateIdFor({
+            missionId: c.missionId, payloadStableId: c.payloadStableId,
+            kind: c.kind, causalTick: c.causalTick, sourceStableId: c.sourceStableId,
+          });
+          record.arbiter.candidateIds[c.candidateId] = true;
+          remapped = true;
+        }
+      }
+      if (remapped) record.arbiter.candidates.sort(compareCandidates);
+    }
     if (first) {
       sayHeistCue(ctx, record, 'possessed');
       // PERMISSION IS NOT POSSESSION. A lawful recovery contract IS the permission to take the load,
