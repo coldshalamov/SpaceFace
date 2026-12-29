@@ -168,12 +168,12 @@ vShield = aShield;`);
     if (plates) shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
 attribute float platePose;
-attribute vec3 plateOpen, plateFold, plateOpenNormal, plateFoldNormal;`)
+attribute vec4 plateOpen, plateFold, plateOpenNormal;`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
 vec2 flex = max(vec2(platePose, -platePose), 0.0);
-objectNormal += flex.x * plateOpenNormal + flex.y * plateFoldNormal;`)
+objectNormal += flex.x * plateOpenNormal.xyz + flex.y * vec3(plateOpen.w, plateFold.w, plateOpenNormal.w);`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-transformed += flex.x * plateOpen + flex.y * plateFold;`);
+transformed += flex.x * plateOpen.xyz + flex.y * plateFold.xyz;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <color_pars_fragment>', `#include <color_pars_fragment>\n${LIFE_FRAGMENT}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -191,7 +191,7 @@ totalEmissiveRadiance += (vShield.x * 0.6 + vShield.y) * vec3(0.04, 0.3, 1.1) * 
 totalEmissiveRadiance += vLife.y * vec3(1.0, 0.86, 0.72) * (0.3 + 1.2 * lightRim);`);
   };
   const key = material.customProgramCacheKey?.() ?? '';
-  material.customProgramCacheKey = () => `${key}|sf-light-life-3${plates ? '|plates' : ''}`;
+  material.customProgramCacheKey = () => `${key}|sf-light-life-4${plates ? '|plates' : ''}`;
   return material;
 }
 

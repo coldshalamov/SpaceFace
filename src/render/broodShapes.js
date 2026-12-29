@@ -60,6 +60,9 @@ export function broodHullGeometry(name) {
   g.scale(...scale);
   // Build both shoulder poses in dart space, before applying each family's
   // stretch. All copies of a corner move together. Recompute the facet normals.
+  // A driver allows 16 vertex inputs and this body needs them all, so the folded normal rides in the spare fourth
+  // number of the other three.
+  const deltas = [];
   for (const open of [true, false]) {
     const target = new THREE.BufferGeometry();
     const out = rest.clone();
@@ -80,9 +83,17 @@ export function broodHullGeometry(name) {
       out.array[j] -= g.attributes.position.array[j];
       lit.array[j] -= g.attributes.normal.array[j];
     }
-    g.setAttribute(open ? 'plateOpen' : 'plateFold', out);
-    g.setAttribute(open ? 'plateOpenNormal' : 'plateFoldNormal', lit);
+    deltas.push(out.array, lit.array);
   }
+  const [open, openNormal, fold, foldNormal] = deltas;
+  [['plateOpen', open], ['plateFold', fold], ['plateOpenNormal', openNormal]].forEach(([name, xyz], k) => {
+    const packed = new Float32Array(rest.count * 4);
+    for (let i = 0; i < rest.count; i++) {
+      packed.set(xyz.subarray(i * 3, i * 3 + 3), i * 4);
+      packed[i * 4 + 3] = foldNormal[i * 3 + k];
+    }
+    g.setAttribute(name, new THREE.BufferAttribute(packed, 4));
+  });
   return g;
 }
 

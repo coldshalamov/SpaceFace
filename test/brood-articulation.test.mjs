@@ -1,10 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Scene, ShaderLib } from 'three';
+import * as THREE from 'three';
 import { createLightSwarm } from '../src/render/lightSwarm.js';
-import { LIGHT_SKIN } from '../src/data/lightSkins.js';
+import { ensureLightHullBytes } from '../src/render/lightHulls.js';
+import { FLIGHT_CAPABILITY_PROFILES, flightProgramFactory } from '../src/render/programTable.js';
+import { LIGHT_SKIN, LIGHT_SKIN_NAMES } from '../src/data/lightSkins.js';
+import { createCaptureRenderer } from '../scripts/engine/flight-programs.mjs';
+import { vertexSlots } from './helpers/glsl-samplers.mjs';
 import { drawRows, lightBody } from './helpers/lightRows.mjs';
 
+const { Scene, ShaderLib } = THREE;
 const skin = LIGHT_SKIN['brood:charger'];
 const charger = (phase = 1, gen = 0) => lightBody({
   slot: 2, x: 3, z: 4, skin, phase, pattern: 1, warn: .6, tx: 60, tz: 4, reach: 10,
@@ -68,5 +73,23 @@ test('reduced motion holds its tell and the body shader flexes lit shoulders wit
         assert.equal(Math.hypot(delta.getX(i), delta.getY(i), delta.getZ(i)), 0);
       }
     }
+  }
+});
+
+test('every live light body links inside the 16 vertex inputs a graphics driver allows', async t => {
+  const swarm = createLightSwarm(new Scene(), { hullBytes: await ensureLightHullBytes() });
+  t.after(() => swarm.dispose());
+  const skins = [skin, LIGHT_SKIN_NAMES.findIndex(name => name && !name.startsWith('brood:'))];
+  drawRows(swarm, skins.map((at, slot) => lightBody({ slot, x: slot * 9, skin: at })), 1);
+  for (const id of ['desktop', 'phone']) {
+    const { renderer, gl } = createCaptureRenderer(THREE, FLIGHT_CAPABILITY_PROFILES[id], flightProgramFactory);
+    const vertex = [];
+    const { shaderSource } = gl;
+    gl.shaderSource = (shader, source) => { if (/attribute vec\d aShield/.test(source)) vertex.push(source); shaderSource(shader, source); };
+    const scene = new Scene();
+    scene.add(...skins.map(at => swarm.batches.bodies[at].mesh.clone()));
+    renderer.compile(scene, new THREE.PerspectiveCamera());
+    assert.equal(vertex.length, 2, 'one hull and one plated Brood: ' + vertex.map(vertexSlots));
+    for (const source of vertex) assert.ok(vertexSlots(source) <= 16, `${id}: ${vertexSlots(source)} of 16 vertex inputs`);
   }
 });
