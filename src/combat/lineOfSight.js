@@ -9,7 +9,7 @@ import { modelTruthProxyRowForEntity } from '../data/modelTruth.js';
 import { isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { collidesFlipEpoch, entityIndexVersion } from '../world/livingWorldViews.js';
 import { sweepCompactHullInto } from '../core/collisionProxySweep.js';
-import { heightSweep } from '../core/physics/projectileSweep.js';
+import { heightSweep, measuredPoiCover } from '../core/physics/projectileSweep.js';
 import { isFloorLawBody } from '../data/arenaFloorLaw.js';
 import { finiteXZ } from '../core/math.js';
 // Scalar, allocation-free geometry (ENGINE spikes): these run thousands of times per tick under
@@ -305,6 +305,7 @@ function witnessRowBlocks(rec, observer, ignored, observerPos, destination, mx, 
   const dxm = entity.pos.x - mx, dzm = entity.pos.z - mz;
   const bound = halfLen + rec.reach;
   if (dxm * dxm + dzm * dzm > bound * bound) return false;
+  if (volley && measuredPoiCover(entity)) return volleyHitsBody(entity, rec.reach, volley);
   if (volley && entity.type === 'asteroid' && !isFloorLawBody(entity) && !entity.data?.sensorBlocking
     && !entity.data?.opticStructureId && isDynamicPhysicsBodyEntity(entity)) return volleyHitsBody(entity, rec.reach, volley);
   if (pointSegmentDistance(entity.pos, observerPos, destination) > rec.reach) return false;
@@ -360,7 +361,9 @@ function clearSegment(state, observer, destination, ignored, volley) {
   // covers pos±reach with reach <= cell, so any possible blocker has its own center inside
   // this square — the cell containing it is visited. Superset of the bound test, identical
   // verdict once each returned row re-runs the full chain.
-  const span = halfLen + WITNESS_SPATIAL_CELL;
+  // A pitched muzzle socket or its intercept can fall in a neighbouring
+  // cell. Fixed wrecks need the same chord as mobile cover.
+  const span = dynamicHalf + WITNESS_SPATIAL_CELL;
   const gx0 = Math.floor((mx - span) / WITNESS_SPATIAL_CELL);
   const gx1 = Math.floor((mx + span) / WITNESS_SPATIAL_CELL);
   const gz0 = Math.floor((mz - span) / WITNESS_SPATIAL_CELL);
@@ -375,7 +378,7 @@ function clearSegment(state, observer, destination, ignored, volley) {
       for (const rec of bucket) {
         if (rec._wq === stamp) continue;
         rec._wq = stamp;
-        if (witnessRowBlocks(rec, observer, ignored, observer.pos, destination, mx, mz, halfLen)) return false;
+        if (witnessRowBlocks(rec, observer, ignored, observer.pos, destination, mx, mz, dynamicHalf, volley)) return false;
       }
     }
   }

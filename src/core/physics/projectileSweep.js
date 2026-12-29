@@ -60,6 +60,15 @@ export function projectileSweepLimitInto(out, projectile, start, end) {
   return true;
 }
 
+// A landmark may be wide enough to hide behind and still have open water
+// under its keel. The world owner stamps height only on opted-in model skins.
+export function measuredPoiCover(body) {
+  const data = body.data;
+  return body.type === 'fx' && data?.poi === true && data.sensorBlocking === true
+    && data.sensorHalfHeight > 0 && Number.isFinite(data.sensorHalfHeight)
+    && !!data.placeId && data.collisionProxy === 'skin:' + data.placeId;
+}
+
 // All sweep callers reuse these temporaries synchronously. The ship's vertical
 // travel is relative to the bolt for this tick only. The exit query and the
 // point test for a previous pierce use the current, stationary hull.
@@ -106,6 +115,8 @@ export function heightSweep(hit, target, manifest, start, end, radius, reach, mo
       // A suspended deck's admission radius covers its full span in XZ.
       // The surveyed keel is the vertical limit for both beams and bolts.
       half = Math.min(reach, radius + target.data.passageKeel);
+    } else if (measuredPoiCover(target)) {
+      half = Math.min(reach, radius + target.data.sensorHalfHeight);
     } else if (target.type === 'ship' || target.type === 'drone') {
       const p = resolveCraftProportions(target);
       const bank = Math.abs(Math.sin(target.bank || 0));
