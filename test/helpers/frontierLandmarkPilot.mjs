@@ -32,11 +32,11 @@ export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 // Enter the actual sector, then stage one starting pose. Only input
 // descriptors move the ship from here. Never reposition a spire.
-export async function fly(t, sectorId, view, start, rot, seed = 4242, listeners = []) {
-  const play = [input, autoTargetAssist, actions, flightV3, environmentalMachinery, fields,
+export async function fly(t, sectorId, view, start, rot, seed = 4242, listeners = [], fight = {}) {
+  const play = [input, autoTargetAssist, fight.ai, actions, flightV3, fight.ports, fight.weapons, environmentalMachinery, fields,
     physics, combat, tetherGameplay, masslineThrow, collisionConsequences, masslineImpacts,
-    scanner, lineProgression, asteroidSites, world];
-  const resident = sectorId === SHEPHERD12.sectorId ? shepherd12 : holdfast;
+    scanner, lineProgression, asteroidSites, world].filter(Boolean);
+  const resident = fight.board || (sectorId === SHEPHERD12.sectorId ? shepherd12 : holdfast);
   const phase = calendarCohortTickMod(resident.name);
   const sim = createSimulation({ seed, systems: [...play, terrainAnchors, resident, ...listeners], updateOrder: play });
   const { state, bus, registry } = sim;
@@ -50,7 +50,7 @@ export async function fly(t, sectorId, view, start, rot, seed = 4242, listeners 
     steeringView: view, steeringViewChosen: true });
   const local = pos => globalToSectorLocalForSector(pos, sectorId);
   const pilot = sim.spawn(makeShipEntitySpec(NEW_GAME.shipId, {
-    isPlayer: true, team: 0, factionId: 'faction_free', player: state.player, pos: start, rot,
+    isPlayer: true, team: 0, factionId: 'faction_free', player: state.player, pos: fight.arrival || start, rot,
     fittings: fittingsFromDefaultModules(NEW_GAME.shipId, NEW_GAME.fittedModules.slice()),
   }));
   state.playerId = pilot.id;
