@@ -557,7 +557,7 @@ export const physics = {
   deserialize(payload, options = {}) {
     this._nativeRestoreLease = null;
     this._pendingSg02Snapshot = payload && typeof payload === 'object' ? payload : null;
-    this._pendingAnchoredRecoil = sanitizeAnchoredRecoil(payload?.anchoredRecoil);
+    this._pendingAnchoredRecoil = sanitizeAnchoredRecoil(payload?.anchoredRecoil, payload?.frameOrigin);
     this._nativeRestorePending = true;
     this._nativeRestoreDeferred = options.deferNative === true;
     this._nativeRestoreContext = null;
@@ -2080,7 +2080,13 @@ function collectAnchoredRecoil(state) {
   return out;
 }
 
-function sanitizeAnchoredRecoil(rows) {
+// SG-02 publishes the local spring position as a float before returning to world coordinates.
+function matchesRecoilPose(rest, offset, pose, origin = 0) {
+  return Number.isFinite(rest) && Number.isFinite(origin)
+    && (rest + offset === pose || Math.fround(rest + offset - origin) + origin === pose);
+}
+
+function sanitizeAnchoredRecoil(rows, origin) {
   if (!Array.isArray(rows)) return null;
   const out = new Map();
   for (const row of rows) {
@@ -2091,7 +2097,10 @@ function sanitizeAnchoredRecoil(rows) {
       ? { x: row.pose.x, z: row.pose.z, vx: row.pose.vx, vz: row.pose.vz }
       : null;
     if (pose && ![pose.x, pose.z, pose.vx, pose.vz].every(Number.isFinite)) continue;
-    out.set(row.key, { key: row.key, x, z, vx, vz, pose });
+    const rest = pose && matchesRecoilPose(row.rest?.x, x, pose.x, origin?.x)
+      && matchesRecoilPose(row.rest?.z, z, pose.z, origin?.z)
+      ? { x: row.rest.x, z: row.rest.z } : null;
+    out.set(row.key, { key: row.key, x, z, vx, vz, pose, rest });
   }
   return out.size ? out : null;
 }
@@ -2103,12 +2112,13 @@ function applyAnchoredRecoil(rows, entities, state) {
     const key = anchoredRecoilKey(entity);
     const row = key && rows.get(key);
     if (!row) continue;
-    const catalogAnchor = state && restoredCatalogStationAnchor(state, entity);
+    // Reactive matter carries the already displaced pose in its saved entity row.
+    // Regenerated bodies and relocated fixtures still own their current spawn point.
+    const carried = entity.data?.persistenceOwner === 'reactiveMatter' && entity.data.reactiveMatter?.anchored === true
+      && row.pose && entity.pos?.x === row.pose.x && entity.pos?.z === row.pose.z;
+    const anchor = (state && restoredCatalogStationAnchor(state, entity)) || (carried && row.rest);
     entity.physicsBody.anchorRecoil = {
-      // Rest is the regenerated spawn pose — authored data may have moved since the save.
-      // A saved catalog carrier already has its recoiled pose, not that spawn pose.
-      // Its restore-scoped catalog anchor prevents accumulating the offset every Continue.
-      rest: catalogAnchor ? { ...catalogAnchor }
+      rest: anchor ? { ...anchor }
         : { x: Number.isFinite(entity.pos?.x) ? entity.pos.x : 0, z: Number.isFinite(entity.pos?.z) ? entity.pos.z : 0 },
       x: row.x, z: row.z, vx: row.vx, vz: row.vz,
       settled: false,

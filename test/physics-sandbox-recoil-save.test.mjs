@@ -6,6 +6,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 import { MIGRATIONS } from '../src/save/migrations.js';
+import { installReactiveEntity } from '../src/systems/reactiveMatter.js';
 
 const DT = 1 / 60;
 const clone = value => JSON.parse(JSON.stringify(value));
@@ -48,6 +49,52 @@ function restoreThrough(payload, rig2, context = {}) {
 async function settle(owner, ticks = 600) {
   for (let i = 0; i < ticks; i++) owner.step(DT);
 }
+
+test('the saved magnetic sorter keeps the same spring origin and next step across repeated Continue', async () => {
+  const sector = 'sector_helios_prime', rest = { x: 1324, z: -868 };
+  const sorter = pos => installReactiveEntity({ entities: new Map(), world: { currentSectorId: sector } }, {
+    id: 355, key: `reactive:${sector}:crane`, modelId: 'anchor_bumper', x: pos.x, z: pos.z,
+  }, { spawnEntity: spec => spec });
+  const yard = async crane => {
+    const pilot = { id: 1, type: 'ship', isPlayer: true, alive: true, pos: { x: 1300, z: -900 }, physicsBody: false };
+    const arena = await rig([pilot, crane]);
+    arena.state.playerId = pilot.id;
+    arena.state.world.currentSectorId = sector;
+    return arena;
+  };
+  const original = sorter(rest);
+  const source = await yard(original);
+  try {
+    queuePhysicsImpulse(original, { x: -80, z: -60 });
+    source.owner.step(DT);
+    let payload = source.system.serialize();
+    for (let cycle = 0; cycle < 3; cycle++) {
+      // Reactive matter restores its live, already displaced position from the entity row.
+      const carried = sorter(payload.anchoredRecoil[0].pose);
+      const target = await yard(carried);
+      try {
+        restoreThrough(payload, target);
+        assert.deepEqual(carried.physicsBody.anchorRecoil.rest, rest);
+        source.owner.step(DT);
+        target.owner.step(DT);
+        assert.deepEqual(carried.pos, original.pos);
+        assert.deepEqual(carried.vel, original.vel);
+        payload = target.system.serialize();
+      } finally { target.owner.dispose(); }
+    }
+    for (const mode of ['missing rest', 'inconsistent rest', 'relocated']) {
+      const copy = clone(payload), row = copy.anchoredRecoil[0];
+      if (mode === 'missing rest') delete row.rest;
+      if (mode === 'inconsistent rest') row.rest.x += 100;
+      const spawn = { x: row.pose.x + (mode === 'relocated' ? 10 : 0), z: row.pose.z };
+      const carried = sorter(spawn), target = await yard(carried);
+      try {
+        restoreThrough(copy, target);
+        assert.deepEqual(carried.physicsBody.anchorRecoil.rest, spawn, mode);
+      } finally { target.owner.dispose(); }
+    }
+  } finally { source.owner.dispose(); }
+});
 
 test('a mid-recoil station resumes its offset and settles to the regenerated rest pose', async () => {
   const station = stationEntity(1, 'station_alpha', 500, -200);
