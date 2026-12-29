@@ -12,7 +12,7 @@ const tells=o=>assert.ok(o.detail.includes(o.guidance.instruction),'the radio li
 test('earned original lamp Seat, original barge rescue, Continue and sector return',async t=>{
  let r;
  try {
-  r=await scene();const {rt,s,p,key,step,input,entity,physics,jobs}=r;
+  r=await scene();const {rt,s,p,key,step,aim,entity,physics,jobs}=r;
   const timing={arrival:s.simTime};let lamp=entity('lamp:0');const original={id:lamp.id,life:lamp.occupantGeneration,identity:lamp.data.ninthMouthIdentity,pos:{...lamp.pos}};
   const rock=entity('fallen_rock'),barge0=entity('barge');let rockShiftDiag=null,bargeHit=null,prevBvx=barge0.vel.x,prevBvz=barge0.vel.z;
   const watchRock=()=>{
@@ -24,7 +24,6 @@ test('earned original lamp Seat, original barge rescue, Continue and sector retu
    prevBvx=barge0.vel.x;prevBvz=barge0.vel.z;};
   t.diagnostic('Scene0 '+JSON.stringify({rockShifted:s.npcJobs?.ceresNinthMouth?.rockShifted,rock:localPoint(rock.pos),barge:localPoint(barge0.pos),bargeVel:{x:barge0.vel.x,z:barge0.vel.z},debris:s.entityList.filter(e=>e.data?.ninthMouthDebris).length}));
   const motion=e=>({pos:{x:e.pos.x,z:e.pos.z},vel:{x:e.vel.x,z:e.vel.z},rot:e.rot,angVel:e.angVel});
-  const aim=e=>{input.ingestLaneDomEvent({type:'mousemove',clientX:320,clientY:240,movementX:1,movementY:0});input.ingestLaneDomEvent({type:'cursorProjection',x:e.pos.x,z:e.pos.z});step(2);};
   const tap=c=>{key(c,true);step(1);key(c,false);step(6);};
   const clear=()=>{for(const k of ['KeyW','KeyS','KeyQ','KeyE','Digit0'])key(k,false);};
   const move=(x,z,max=3000)=>{for(let n=0;n<max;n++){const q=localPoint(p.pos),dx=x-q.x,dz=z-q.z;const vx=Math.max(-10,Math.min(10,dx*1.5)),vz=Math.max(-10,Math.min(10,dz*1.5));key('KeyS',p.vel.x<vx-1);key('KeyW',p.vel.x>vx+1);key('KeyQ',p.vel.z<vz-1);key('KeyE',p.vel.z>vz+1);key('Digit0',Math.hypot(dx,dz)<3);step(1);if(Math.hypot(dx,dz)<2&&Math.hypot(p.vel.x,p.vel.z)<1)break;}clear();key('Digit0',true);step(120);key('Digit0',false);};
