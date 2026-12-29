@@ -1,5 +1,6 @@
 import { mulberry32 } from '../core/rng.js';
 import { CRUSHER_CYCLE } from './arenaModuleLibrary.js';
+import { foundryFurnitureShape } from './foundryFurniture.js';
 import { foundryPlateShape } from './foundryPlate.js';
 import { FOUNDRY_BAYS, FOUNDRY_CRUSHER_PRESS, FOUNDRY_HALL_START,
   FOUNDRY_OBSTACLE_KINDS, FOUNDRY_START_PRESS_ID, foundryHallDefinition } from './foundryHall.js';
@@ -72,8 +73,9 @@ export const FOUNDRY_CRANE = Object.freeze({
 /**
  * The Powered Conveyor trial's current, laid over the Foundry's bank room: the world sluice's cone
  * (CINDER_SLUICE_FIELD, radius 620 / strength 150) with its mouth 200 WU upstream of `at` on `lane`,
- * so the combat lane is inside the wedge. Returns the cone field and the current toy the room and the
- * law dressing draw. Pure.
+ * so the combat lane is inside the wedge. The first bank intercepts the
+ * workpiece downstream. Angle its face back across the fight, off the
+ * pilot's starting pocket. Leave the other two plates on their seeded ring.
  */
 export function planPoweredConveyor({ at = { x: 0, z: 0 }, lane = { x: 1, z: 0 } } = {}) {
   const apex = { x: at.x + lane.x * -200, z: at.z + lane.z * -200 };
@@ -90,7 +92,13 @@ export function planPoweredConveyor({ at = { x: 0, z: 0 }, lane = { x: 1, z: 0 }
     halfAngleRad: CINDER_SLUICE_FIELD.halfAngleRad, edgeSoftRad: CINDER_SLUICE_FIELD.edgeSoftRad,
     poweredCycle: true,
   };
-  return { field, toy };
+  const along = Math.sqrt(3) / 2;
+  const bank = {
+    id: FOUNDRY_BANK_IDS[0],
+    pos: point(at, lane.x * 128 + lane.z * 14, lane.z * 128 - lane.x * 14),
+    normal: { x: -lane.x * along + lane.z * 0.5, z: -lane.z * along - lane.x * 0.5 },
+  };
+  return { field, toy, bank };
 }
 
 /**
@@ -234,6 +242,31 @@ function hallRam(press, start, cycle, firstWarningDelayS, shop = false) {
 
 export const FOUNDRY_BANK_IDS = Object.freeze(['foundry_plate_1', 'foundry_plate_2', 'foundry_plate_3']);
 const BANK = foundryPlateShape({ halfWidth: 48, referenceRadius: 26 });
+
+// In the open Block yard a seeded plate can occupy a shutter's starting
+// pose. Check the two axes of each actual box. The shutter strokes inward,
+// so slide only an intersecting bank outward, still facing the pilot.
+export function clearBlockShutterStarts(toys) {
+  for (const door of toys) {
+    if (door.kind !== 'shutter') continue;
+    const { body, scale } = foundryFurnitureShape(door);
+    const hx = body.width * scale / 2, hz = body.depth * scale / 2;
+    for (const bank of toys) {
+      if (bank.kind !== 'plate') continue;
+      const dx = door.pos.x - bank.pos.x, dz = door.pos.z - bank.pos.z;
+      const n = bank.normal, nx = Math.abs(n.x), nz = Math.abs(n.z);
+      const depth = dx * n.x + dz * n.z;
+      if (Math.abs(depth) >= BANK.halfDepth + nx * hx + nz * hz
+        || Math.abs(dx * n.z - dz * n.x) >= BANK.halfWidth + nz * hx + nx * hz
+        || Math.abs(dx) >= hx + nx * BANK.halfDepth + nz * BANK.halfWidth
+        || Math.abs(dz) >= hz + nz * BANK.halfDepth + nx * BANK.halfWidth) continue;
+      // Keep four metres in hand if the shutter turns on the return stroke.
+      const move = BANK.halfDepth + Math.hypot(hx, hz) + 4 - depth;
+      bank.pos = point(bank.pos, -n.x * move, -n.z * move);
+    }
+  }
+}
+
 const PLATE_RADIUS_WU = BANK.radius;
 /** The widest Swarm hull's collision radius (src/data/ships.js). */
 const SPAWN_HULL_RADIUS_WU = 45;

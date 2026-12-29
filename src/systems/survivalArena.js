@@ -86,6 +86,7 @@ import { CRYO_LOCK_DURATION_TICKS, CRYO_LOCK_STATUS_ID } from '../combat/cryoLoc
 import { BURNING_STATUS_ID, resolveThermalShock } from '../combat/thermalShock.js';
 import { isSwarmRuleset } from './survivalSwarm.js';
 import { POWERED_CONVEYOR_RULESET } from '../data/survivalMutators.js';
+import { resolveActionLabel } from '../data/inputBindingLabels.js';
 import {
   ARENA_TOY_DT,
   ARENA_TOY_HAZARDS,
@@ -111,7 +112,7 @@ import { plannedSwarmCourse } from '../data/swarmCourse.js';
 import {
   ARENA_ROOM_OWNER, FOUNDRY_BILLET, isBilletStrike,
   alongBearing, foundryCraneTrolleyZ, planArenaFurnitureFrame, planFoundryToys, point,
-  planPoweredConveyor, stepPoweredConveyor,
+  clearBlockShutterStarts, planPoweredConveyor, stepPoweredConveyor,
 } from '../data/foundryArenaPlan.js';
 import {
   foundryPlateShape, foundryPlateProxy, predictFoundryPlateContact,
@@ -384,8 +385,8 @@ function authoredRoomFrame(toys) {
 export function planArenaInstall(args) {
   if (args && args.ruleset === POWERED_CONVEYOR_RULESET && args.arenaId === FOUNDRY_ARENA_ID
     && SURVIVAL_ARENA_PHASES.includes(args.arenaPhase)) {
-    // Keep the proven bank room and replace only its law. The offset leaves the pilot's
-    // starting position in a quiet side pocket; the current never cages a slow build.
+    // Bring one bank into the flow. The offset leaves the pilot's starting
+    // position in a quiet side pocket, even on a slow build.
     const install = planArenaInstallBody({ ...args, arenaPhase: 'idle', bossRoom: null });
     const at = args.anchor || { x: 0, z: 0 };
     const lane = gateBearing('front');
@@ -393,9 +394,11 @@ export function planArenaInstall(args) {
     const center = point(at, across.x * ROOM_SOLID_PILOT_CLEARANCE * 2,
       across.z * ROOM_SOLID_PILOT_CLEARANCE * 2);
     const conveyor = planPoweredConveyor({ at: center, lane });
+    const bank = install.toys.find(toy => toy.id === conveyor.bank.id);
+    if (bank) Object.assign(bank, conveyor.bank);
     const current = conveyor.field;
     install.phase = args.arenaPhase;
-    install.note = 'Powered conveyor: warning, downstream surge, then calm. Carry foes into the plates or hold the quiet sides. No rig required.';
+    install.note = 'The conveyor feeds the tilted bank. Push a foe into the stream or hold the quiet side.';
     install.fields = [{ ...current, poweredStrength: current.strength, strength: 0 }];
     install.toys.push(conveyor.toy);
     return finalizeInstall(install);
@@ -918,6 +921,7 @@ function planArenaInstallBody({
   // phase fields (which stay exactly as authored below). Unknown phases returned early — inert.
   if (arenaId === FOUNDRY_ARENA_ID) {
     out.toys = planFoundryToys({ phase, at, lane, across, spin, wave, seed, hall, machines });
+    if (!hall && ruleset === 'block') clearBlockShutterStarts(out.toys);
   }
 
   return decorateBossRoom(finalizeInstall(out), bossRoom);
@@ -1252,9 +1256,12 @@ export const survivalArena = {
         if (applied && this._lawId === POWERED_CONVEYOR_RULESET && this._conveyorPhase !== cycle.phase) {
           this._conveyorPhase = cycle.phase;
           if (cycle.phase === 'surge') this._emit('audio:cue', { id: 'sfx_field_deploy_cone', gain: 0.4 });
-          this._emit('toast', { text: `Conveyor ${cycle.phase}: ${cycle.phase === 'surge'
-            ? 'downstream carries; the sides stay quiet' : cycle.phase === 'warning'
-              ? 'pulse incoming; watch the workpiece' : 'power off; momentum remains'}`, kind: 'info', ttl: 2 });
+          const cue = cycle.phase === 'surge' ? 'Send a foe into the flow. The sides stay quiet.'
+            : cycle.phase === 'calm' ? 'Power off. Cargo keeps moving.'
+              : this._wave === 1 && elapsed < cycle.periodS
+                ? resolveActionLabel(st, 'tether', { empty: 'Line' }) + ' to rope the stone or watch it bank.'
+                : 'Line up a shot at the tilted plate.';
+          this._emit('toast', { text: `Conveyor ${cycle.phase} · ${cue}`, kind: 'info', ttl: 2 });
         }
       }
     } else if (this._lawId === CRYO_ARENA_ID) {
