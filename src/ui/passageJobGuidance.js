@@ -11,7 +11,10 @@ import { activeRaceMission } from '../systems/racingSteer.js';
 import { discoveredPassageSite } from './passageLoadGuidance.js';
 
 const lights = [];
-const jobHere = state => passageJobFor(PASSAGE_BY_SECTOR[state?.world?.currentSectorId]);
+function jobHere(state) {
+  const id = state?.world?.currentSectorId;
+  return passageJobFor(PASSAGE_BY_SECTOR[id]) || passageJobFor(VAULT_BY_SECTOR[id]);
+}
 
 // A charted entrance remains plotted while the pilot works. Use the shift
 // title on its own moving marker instead of reusing that old entrance label.
@@ -24,6 +27,11 @@ function sameEntrance(course, site, job) {
       || course.missionId || course.courseMissionId || passageJobFor(site) !== job) return false;
   const entry = sectorLocalToGlobalForSector(site.entry, site.sectorId);
   return Math.hypot(entry.x - course.pos?.x, entry.z - course.pos?.z) < 1;
+}
+
+function wardHint(d) {
+  const speed = d.passagePace === 'quiet' ? 'below 150' : d.passagePace === 'loud' ? '150+' : 'below 150 or 150+';
+  return `Deck ${d.passageDeck}/3 · ${speed} m/s`;
 }
 
 export function passageJobWaypoint(state, course) {
@@ -45,6 +53,9 @@ export function passageJobWaypoint(state, course) {
   if (cargo && cargo.occupantGeneration === d.passagePickupLife && discoveredPassageSite(state, cargo) === site) mark = cargo;
   const action = mark !== light ? `${resolveActionLabel(state, 'tether')} latch ${site.load[4]}`
     : id === 'sector_nereid_shoal' ? `${resolveActionLabel(state, 'scanPulse')} pulse inside gold`
+    : id === 'sector_io_reach' ? wardHint(d)
+    : id === 'sector_eris_margin' ? `${resolveActionLabel(state, 'tether')} cut slack inside gold`
+    : id === 'sector_phoebe_echo' ? 'Strike any drum with the load'
     : id === 'sector_hyperion_cut' ? 'Throw a weight through gold' : 'Hold the tow inside gold';
   return {
     kind: 'passage-shift', label: job.name, reason: action, sectorId: id,

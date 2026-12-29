@@ -6,6 +6,9 @@ const jobs = Object.freeze({
   vault_nereid_shoal: night,
   passage_hyperion_cut: Object.freeze({ name: 'Knock Test', prompt: 'throw a drill weight' }),
   passage_charon_expanse: Object.freeze({ name: 'Prime the Beds', prompt: 'test the pump' }),
+  passage_eris_margin: Object.freeze({ name: 'Soft Cut', prompt: 'practice a slack release' }),
+  passage_phoebe_echo: Object.freeze({ name: 'Sound Check', prompt: 'ring a drum with cargo' }),
+  vault_io_reach: Object.freeze({ name: 'Quiet Ward', prompt: 'sneak or sound three alarms' }),
 });
 
 export function passageJobFor(site) {

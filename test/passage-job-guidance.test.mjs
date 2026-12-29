@@ -17,9 +17,10 @@ import { createHud, resolveFlightGuidance, resolveFlightObjectiveCommand } from 
 import { resolveMinimapObjective } from '../src/ui/chart/chartMinimap.js';
 import { materializePassage } from '../src/world/flightPassageLayout.js';
 
-test('only four entrances offer a shift, including both Nereid thresholds', () => {
+test('only seven entrances offer a shift, including both Nereid thresholds and only the vault at Io', () => {
   const offered = [...FLIGHT_PASSAGES, ...WRECK_VAULTS].filter(passageJobFor);
-  assert.deepEqual(offered.map(s => s.name).sort(), ['Broken Auger', 'Drowned Signal House', 'Garden Trellis', 'The Sunken Quay']);
+  assert.deepEqual(offered.map(s => s.name).sort(), ['Broken Auger', 'Drowned Signal House', 'Garden Trellis',
+    'Runner’s Elbow', 'The Bell Cradle', 'The Sunken Quay', 'Ward Nine']);
   for (const site of offered) assert.ok(passageJobFor(site).prompt.length < 30);
 });
 

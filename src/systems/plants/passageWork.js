@@ -3,6 +3,8 @@
 import { beginEncounter, keep, kept, listen, unsubscribe } from '../plantSupport.js';
 import { actor, spawnActor } from '../plantLane.js';
 import { activeRaceMission } from '../racingSteer.js';
+import { MOORING_TUNING, mooringAlarmHit } from './mooringAlarms.js';
+import { bellhopRings } from '../../characters/bellhopRules.js';
 import { rookBoothEligible } from '../../characters/rookRules.js';
 import { entityIndexLane } from '../../core/entityIndexRead.js';
 import { finiteXZ, distXZ } from '../../core/math.js';
@@ -12,9 +14,11 @@ import { PASSAGE_BY_SECTOR, passagePoint } from '../../data/flightPassages.js';
 import { resolveActionLabel } from '../../data/inputBindingLabels.js';
 import { bodyMassT } from '../../data/lineProgression.js';
 import { passageJobFor } from '../../data/passageJobs.js';
+import { livePhoebeChimeFloor } from '../../data/phoebePracticeConnection.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { VAULT_BY_SECTOR } from '../../data/wreckVaults.js';
 import { worldLoadRecovery } from '../../data/worldOneOffs.js';
+import { getDressingRow, isSolidDressingRow } from '../../world/dressingTable.js';
 import { mountedPassageRows } from '../../world/flightPassageRun.js';
 import { stableRecordId } from '../../world/worldRecords.js';
 
@@ -25,6 +29,21 @@ const quay = PASSAGE_BY_SECTOR.sector_nereid_shoal;
 const radio = VAULT_BY_SECTOR[quay.sectorId];
 const auger = PASSAGE_BY_SECTOR.sector_hyperion_cut;
 const garden = PASSAGE_BY_SECTOR.sector_charon_expanse;
+const elbow = PASSAGE_BY_SECTOR.sector_eris_margin;
+const cradle = PASSAGE_BY_SECTOR.sector_phoebe_echo;
+const ward = VAULT_BY_SECTOR.sector_io_reach;
+// A separate practice record keeps the Drift Choir and CB-9 stories local to
+// their authors. The clean threshold is checked against LAST_POD in the tests.
+const PRACTICE_CUT_IMPULSE = 900;
+export function softCut(impulse) {
+  return Number.isFinite(impulse) && Math.abs(impulse) <= PRACTICE_CUT_IMPULSE;
+}
+const DRUMS = cradle.bars.flatMap(([kind, x, z], i) => kind === 'drum'
+  ? [{ key: cradle.id + '/structure/' + i, pos: point(cradle, x, z) }] : []);
+const STRUCK = cradle.id + '_drums';
+const DECKS = ward.bars.filter(b => b[5]).map(([, x, z]) => point(ward, x < 0 ? 82 : -82, z));
+const WARD_CENTER = point(ward, 0, 0);
+const deckSample = p => ({ x: p.pos.x, z: p.pos.z, vx: p.vel.x, vz: p.vel.z });
 const JOBS = {
   [quay.sectorId]: {
     site: quay, ...passageJobFor(quay), factionId: 'faction_free',
@@ -43,9 +62,18 @@ const JOBS = {
     mouths: [mouth(garden)], goal: point(garden, -36, -431),
     log: 'The pump still holds pressure. Salvors near the colony barge may need a hand with their sealed scrubber kits.',
   },
+  [elbow.sectorId]: {
+    site: elbow, ...passageJobFor(elbow), mouths: [mouth(elbow)], goal: point(elbow, 45, 235),
+  },
+  [cradle.sectorId]: {
+    site: cradle, ...passageJobFor(cradle), mouths: [mouth(cradle)],
+  },
+  [ward.sectorId]: {
+    site: ward, ...passageJobFor(ward), mouths: [mouth(ward)], goal: DECKS[0],
+  },
 };
 
-const timingKey = job => `${job.site.id}_shift_best_ms`;
+const timingKey = (job, pace) => `${job.site.id}_${pace || 'shift'}_best_ms`;
 const scanKey = state => resolveActionLabel(state, 'scanPulse', { empty: 'Scanner pulse' });
 const ropeKey = state => resolveActionLabel(state, 'tether', { empty: 'Line' });
 const live = (state, body, life) => body?.alive === true && state.entities.get(body.id) === body
@@ -101,10 +129,12 @@ function heldLoad(state, p, site) {
 }
 
 function ring(plant, run, pos) {
+  const radius = run.job.site === ward ? 100 : run.job.site === cradle ? 35 : RING;
   return spawnActor(plant, {
     type: 'beacon', pos: { ...pos }, vel: { x: 0, z: 0 }, radius: 6, mass: 1e6, hull: 1, hullMax: 1,
     collides: false, physicsBody: false, homeSectorId: run.job.site.sectorId,
-    data: { circuitMark: true, ringRadius: RING, visualRadius: RING, masslineTetherable: false, scanLabel: run.job.name,
+    data: { circuitMark: true, ringRadius: radius, visualRadius: radius, masslineTetherable: false, scanLabel: run.job.name,
+      passageDeck: run.deck,
       homeSectorId: run.job.site.sectorId, parentType: 'story_prop', passageShift: true,
       passagePilotId: run.p.id, passagePilotLife: run.life },
   });
@@ -115,18 +145,18 @@ function message(plant, run, text, kind = 'info') {
   plant.bus.emit('toast', { kind, text: `${run.job.name} · ${text}`, ttl: 5 });
 }
 
-function finish(plant, run) {
+function finish(plant, run, practice) {
   const { state, bus } = plant, { job } = run;
   const time = Math.max(1, Math.round((state.simTime - run.start) * 1000));
-  const key = timingKey(job), best = kept(plant, key);
+  const key = timingKey(job, run.pace), best = kept(plant, key);
   plant._stop();
   if (!best || time < best) keep(plant, key, time);
-  if (!best) {
+  if (!best && job.factionId) {
     bus.emit('faction:repDelta', { factionId: job.factionId, delta: 2, reason: job.site.id + '_shift' });
     bus.emit('comms:log', { from: job.name, text: job.log, t: state.simTime });
   }
-  const result = !best ? 'report filed' : time < best ? 'new best' : `best ${(best / 1000).toFixed(1)}s`;
-  const outcome = job.site === auger ? 'weight caught' : job.site === garden ? 'beds primed' : 'echo resolved';
+  const result = !best ? (practice ? 'first run' : 'report filed') : time < best ? 'new best' : `best ${(best / 1000).toFixed(1)}s`;
+  const outcome = practice || (job.site === auger ? 'weight caught' : job.site === garden ? 'beds primed' : 'echo resolved');
   message(plant, run, `${outcome} · ${(time / 1000).toFixed(1)}s · ${result}`, 'good');
 }
 
@@ -144,7 +174,16 @@ function onScan(plant, pulse) {
     const i = job.mouths.findIndex(pt => distXZ(pt, p.pos) <= HERE);
     if (i < 0) return;
     run = { job, p, life: p.occupantGeneration, start: state.simTime, mouth: i };
-    run.light = ring(plant, run, job.goal || job.fixes[i]);
+    if (job.site === ward) {
+      run.deck = 1;
+      run.last = deckSample(p);
+    }
+    if (job.site === cradle) {
+      const mask = kept(plant, STRUCK) | 0;
+      // Nearest unplayed drum to the crystal. Any physical drum counts.
+      run.goal = (DRUMS.findLast((d, n) => !(mask & (1 << n))) || DRUMS.at(-1)).pos;
+    } else run.goal = job.goal || job.fixes[i];
+    run.light = ring(plant, run, run.goal);
     if (!run.light) return;
     plant.run = run;
     plant.offered = true;
@@ -165,6 +204,13 @@ function instruct(plant, run) {
   const { state } = plant, { job, p } = run;
   const light = actor(state, run.light);
   const aim = direction(p.pos, light.pos);
+  if (job.site === ward) {
+    if (!run.pace) {
+      const dive = resolveActionLabel(state, 'forward'), boost = resolveActionLabel(state, 'boost');
+      return message(plant, run, `all below 150 m/s or all 150+ · in Chase, ${dive} dive 1s before ${boost} boost`);
+    }
+    return message(plant, run, `deck ${run.deck}/3 · ${aim} · stay ${run.pace === 'quiet' ? 'below 150' : 'at 150+'} m/s`);
+  }
   if (job.site === quay) {
     const goal = run.chaseAt != null ? 'catch the moving echo' : run.mouth ? 'far end of Sunken Quay' : 'far end of Signal House';
     return message(plant, run, `${goal} · ${aim} · pulse ${scanKey(state)} inside gold`);
@@ -176,7 +222,7 @@ function instruct(plant, run) {
     const rows = entityIndexLane(state, 'wrecks') || state.entities.values();
     for (const body of rows) {
       if (body.data?.scanned && body.data.oneOffId === job.site.id + '_load' && eligible(state, body, job.site)
-          && distXZ(body.pos, job.mouths[0]) < 520 && distXZ(body.pos, job.goal) > RING + 90) {
+          && inReach(run, body)) {
         light.data.passagePickupId = body.id;
         light.data.passagePickupLife = body.occupantGeneration;
         return message(plant, run, `${line} latch the ${job.site.load[4]} · ${direction(p.pos, body.pos)}`);
@@ -185,6 +231,8 @@ function instruct(plant, run) {
     return message(plant, run, `${line} bring a loose 15–94 t wreck to the passage`);
   }
   const action = job.site === auger ? `clear the drum · ${line} release toward gold at 25 m/s or faster`
+    : job.site === elbow ? `tow into gold · ease off, then ${line} cut`
+    : job.site === cradle ? `swing into any drum or ${line} throw · gold marks one`
     : `tow into gold at 45 m/s or less · ${resolveActionLabel(state, 'brake')} brake for 2s`;
   message(plant, run, `${action} · ${aim}`);
 }
@@ -193,12 +241,12 @@ function instruct(plant, run) {
 // the cockpit or a different wreck crossing the light cannot sound the shaft.
 function thrown(plant, event) {
   const { run, state } = plant;
-  if (run?.job.site !== auger || !run.load || !event) return;
+  if ((run?.job.site !== auger && run?.job.site !== cradle) || !run.load || !event) return;
   const shot = state.massline2?.throw?.lastThrow;
   if (!shot?.physicsEarned || !shot.cut?.accepted || shot.cut.reason !== 'tether_cut'
       || shot.releaseId !== event.releaseId || shot.tick !== state.tick
       || shot.cut?.attachmentId !== run.line || shot.payloadId !== run.load.id || shot.payloadGeneration !== run.gen
-      || !live(state, run.load, run.gen) || distXZ(run.load.pos, run.job.goal) <= RING) return;
+      || !live(state, run.load, run.gen) || (run.job.site === auger && distXZ(run.load.pos, run.goal) <= RING)) return;
   run.shot = shot;
 }
 
@@ -207,15 +255,20 @@ function absorb(state, body, fraction, source) {
   queuePhysicsImpulse(body, { x: -body.vel.x * scale, z: -body.vel.z * scale }, { tick: state.tick, source });
 }
 
+function inReach(run, body) {
+  if (run.job.site === elbow || run.job.site === cradle) return distXZ(body.pos, run.job.mouths[0]) < 650;
+  return distXZ(body.pos, run.job.mouths[0]) < 520 && distXZ(body.pos, run.goal) > RING + 90;
+}
+
 function tow(plant, run) {
   const { state } = plant, { job, p } = run;
   const held = heldLoad(state, p, job.site);
   if (held && (!run.load || run.line !== state.player.tether.attachmentId)
-      && distXZ(held.pos, job.goal) > RING + 90 && distXZ(held.pos, job.mouths[0]) < 520) {
+      && inReach(run, held)) {
     run.load = held;
     run.gen = held.occupantGeneration;
     run.line = state.player.tether.attachmentId;
-    run.still = run.shot = null;
+    run.still = run.shot = run.relaxed = null;
     instruct(plant, run);
   }
   if (!run.load) return;
@@ -224,8 +277,9 @@ function tow(plant, run) {
     run.load = null;
     return;
   }
-  const distance = distXZ(body.pos, job.goal), speed = Math.hypot(body.vel.x, body.vel.z);
-  if (job.site === auger && run.shot && !held && now - run.shot.time <= 7) {
+  const distance = distXZ(body.pos, run.goal), speed = Math.hypot(body.vel.x, body.vel.z);
+  if (run.shot && !held && now - run.shot.time <= 7) {
+    if (job.site === cradle) return;
     if (distance <= RING && speed >= 25) {
       // The test head catches the bucket. It stays here for another throw or a salvage cut.
       absorb(state, body, 1, 'plants:passageWork:drill');
@@ -238,6 +292,13 @@ function tow(plant, run) {
     message(plant, run, 'Line clear · bring a load back to the passage to retry');
     return;
   }
+  if (job.site === elbow && distance <= RING) {
+    const relaxed = softCut(state.combat.attachments.byId[run.line].lastImpulse);
+    if (run.relaxed !== relaxed || now >= run.remind) {
+      run.relaxed = relaxed;
+      message(plant, run, relaxed ? `Line slack · ${ropeKey(state)} cut now` : 'Line tight · coast alongside the load');
+    }
+  } else run.relaxed = null;
   if (job.site !== garden) return;
   if (distance > RING || speed > 45) { run.still = null; return; }
   // A slack line lets the arm orbit indefinitely, even with a stopped ship.
@@ -251,6 +312,86 @@ function tow(plant, run) {
   } else if (now - run.still >= 2) finish(plant, run);
 }
 
+// The attachment is still in the combat roster during the break callback.
+// Match both lives and this tick's recorded release before reading the load.
+function cut(plant, e) {
+  const { run, state } = plant;
+  if (run?.job.site !== elbow || !run.load || e?.attachmentId !== run.line || e.reason !== 'tether_cut') return;
+  const a = state.combat?.attachments?.byId?.[run.line];
+  if (a?.state !== 'broken' || a.brokenTick !== state.tick || a.breakReason !== e.reason
+      || a.lastImpulse !== e.impulse || !Number.isFinite(e.impulse) || a.id !== e.attachmentId
+      || a.ownerId !== run.p.id || e.actorId !== a.ownerId || e.ownerId !== a.ownerId
+      || a.ownerGeneration !== run.life || e.ownerGeneration !== run.life
+      || a.targetId !== run.load.id || e.targetId !== run.load.id
+      || a.targetGeneration !== run.gen || e.targetGeneration !== run.gen
+      || pilotFor(state) !== run.p || run.p.occupantGeneration !== run.life
+      || !live(state, run.load, run.gen) || !eligible(state, run.load, elbow)
+      || distXZ(run.load.pos, run.goal) > RING) return;
+  const load = Math.abs(e.impulse);
+  if (softCut(load)) return finish(plant, run, `clean release · load ${Math.ceil(load)}/${PRACTICE_CUT_IMPULSE}`);
+  run.load = null;
+  message(plant, run, `Hard yank · ${ropeKey(state)} latch again and coast with the load`);
+}
+
+function strike(plant, hit) {
+  const { run, state } = plant;
+  if (run?.job.site !== cradle || !run.load || hit?.contactAdmitted !== true || hit.backend !== 'rapier-dynamic'
+      || hit.tick !== state.tick || !bellhopRings(hit.impulse)) return;
+  const { load, p, gen } = run;
+  const first = hit.aId === load.id;
+  if ((!first && hit.bId !== load.id) || (first ? hit.aGeneration : hit.bGeneration) !== gen
+      || pilotFor(state) !== p || p.occupantGeneration !== run.life || !live(state, load, gen)
+      || !eligible(state, load, cradle)) return;
+  const held = heldLoad(state, p, cradle);
+  if (held ? held !== load || state.player.tether.attachmentId !== run.line
+    : !run.shot || state.simTime - run.shot.time > 7 || load.data.lastThrowerId !== p.id) return;
+  const row = getDressingRow(state, first ? hit.bId : hit.aId);
+  if (!isSolidDressingRow(row) || row.physicsBody?.dynamic !== false || row.homeSectorId !== cradle.sectorId
+      || row.data?.passageId !== cradle.id || distXZ(row.pos, load.pos) > row.radius + load.radius + 12
+      || !mountedPassageRows(state)?.some(d => d.id === row.id && d.passageId === cradle.id)) return;
+  const n = DRUMS.findIndex(d => d.key === row.data.worldRecordId);
+  if (n < 0) return;
+  const mask = keep(plant, STRUCK, (kept(plant, STRUCK) | 0) | (1 << n));
+  const count = DRUMS.filter((_, i) => mask & (1 << i)).length;
+  plant.bus.emit('audio:cue', { id: 'sfx_discovery_plate_note', position: { ...row.pos }, gain: 0.5, rate: 0.8 + n * 0.1 });
+  const tuner = livePhoebeChimeFloor(state);
+  const lead = tuner ? ` · CB-9 ${direction(p.pos, tuner.pos)}` : '';
+  finish(plant, run, `drum ${n + 1} · ${count}/5 rung${lead}`);
+}
+
+// The middle deck is barely 100 m from the outer two. The alarm circles
+// overlap, so only a forward crossing of each deck's own plane can count.
+function checkDeck(plant, run, light, last) {
+  const { p } = run;
+  const { cos, sin } = ward;
+  const along = pos => (pos.z - light.pos.z) * cos - (pos.x - light.pos.x) * sin;
+  const a = along(last), b = along(p.pos);
+  if (!(a < 0 && b >= 0)) return;
+  const f = -a / (b - a);
+  const x = last.x + (p.pos.x - last.x) * f, z = last.z + (p.pos.z - last.z) * f;
+  if (Math.abs((x - WARD_CENTER.x) * cos + (z - WARD_CENTER.z) * sin) > 130
+      || distXZ({ x, z }, light.pos) > MOORING_TUNING.alarmRadiusWu) {
+    plant._stop();
+    return message(plant, run, 'Missed a gate · scan at Ward Nine to retry');
+  }
+  // Ambient plants sample at 6 Hz. Judge the speed at the crossing, even
+  // if the pilot brakes before the next sample arrives.
+  const vel = { x: last.vx + (p.vel.x - last.vx) * f, z: last.vz + (p.vel.z - last.vz) * f };
+  const hit = mooringAlarmHit({ pos: { x, z }, vel }, { pos: light.pos, radius: 0 });
+  const pace = hit ? 'loud' : 'quiet';
+  if (hit) plant.bus.emit('audio:cue', { id: 'warning', position: { ...light.pos }, gain: 0.42, rate: 1.6 });
+  if (run.pace && pace !== run.pace) {
+    plant._stop();
+    return message(plant, run, 'Mixed speeds · cross all three below 150 m/s or all at 150+');
+  }
+  light.data.passagePace = run.pace = pace;
+  if (run.deck === DECKS.length) return finish(plant, run, hit ? 'all three alarms' : 'all three asleep');
+  Object.assign(light.pos, DECKS[run.deck]);
+  light.data.passageDeck = ++run.deck;
+  // A tuned ship at full burn can cross two gates in one plant sample.
+  if (along(p.pos) >= 0) checkDeck(plant, run, light, last);
+}
+
 export const passageWork = {
   name: 'passageWork', modes: ['flight'], sectors: Object.freeze(Object.keys(JOBS)),
   init(ctx) {
@@ -260,6 +401,8 @@ export const passageWork = {
     const on = listen(this);
     on('scan:pulse', e => onScan(this, e));
     on('massline:throw', e => thrown(this, e));
+    on('tether:broken', e => cut(this, e));
+    on('physics:impact', e => strike(this, e));
     on('sector:exit', () => { this._stop(); this.offered = false; });
   },
   _stop() {
@@ -283,6 +426,13 @@ export const passageWork = {
       if (!this.offered && p && job.mouths.some(pt => distXZ(p.pos, pt) <= HERE)) {
         this.offered = true;
         const best = kept(this, timingKey(job));
+        if (job.site === ward) {
+          const records = ['quiet', 'loud'].map(pace => {
+            const time = kept(this, timingKey(job, pace));
+            return time ? ` · ${pace} ${(time / 1000).toFixed(1)}s` : '';
+          });
+          return message(this, { job }, `pulse ${scanKey(state)} here to ${job.prompt}${records.join('')}`);
+        }
         message(this, { job }, `pulse ${scanKey(state)} here to ${job.prompt}${best ? ' · best ' + (best / 1000).toFixed(1) + 's' : ''}`);
       }
       return;
@@ -294,7 +444,11 @@ export const passageWork = {
       this._stop();
       return message(this, run, 'Shift over · pulse at the entrance to retry');
     }
-    if (job.site !== quay) tow(this, run);
+    if (job.site === ward) {
+      checkDeck(this, run, light, run.last);
+      run.last = deckSample(p);
+    }
+    else if (job.site !== quay) tow(this, run);
     else if (run.chaseAt != null) Object.assign(light.pos, echoAt(state.simTime - run.chaseAt));
     if (this.run && !(run.load && run.shot) && state.simTime >= run.remind) instruct(this, run);
   },

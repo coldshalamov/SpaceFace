@@ -4,13 +4,15 @@ import { createSimulation } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
 import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
 import { distXZ } from '../src/core/math.js';
+import { BELLHOP } from '../src/data/bellhop.js';
+import { LAST_POD } from '../src/data/encounters/1311-eris-last-pod.js';
 import { PASSAGE_BY_SECTOR, passagePoint } from '../src/data/flightPassages.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { VAULT_BY_SECTOR } from '../src/data/wreckVaults.js';
 import { bindPlants, loadPlants } from '../src/runtime/plantRuntime.js';
-import { passageWork } from '../src/systems/plants/passageWork.js';
+import { passageWork, softCut } from '../src/systems/plants/passageWork.js';
 import { actions } from '../src/systems/actions.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { combat } from '../src/systems/combat.js';
@@ -29,31 +31,33 @@ import { resolveMinimapObjective } from '../src/ui/chart/chartMinimap.js';
 import { materializePassage } from '../src/world/flightPassageLayout.js';
 
 const SHOAL = 'sector_nereid_shoal', CUT = 'sector_hyperion_cut', EXPANSE = 'sector_charon_expanse';
+const IO = 'sector_io_reach', ERIS = 'sector_eris_margin', PHOEBE = 'sector_phoebe_echo';
 
 // Fixed-step, real scanner and Rope, including the native shape of every beam.
 // The test pilot gets steering impulses. The loose piece gets none from the test.
-async function room(t, id, bindings = {}, spare = false) {
+async function room(t, id, bindings = {}, spare = false, chase = false, start = -260) {
   const work = Object.create(passageWork);
   const plants = bindPlants([work]);
-  const flight = [input, actions, ...(spare ? [flightV3] : []), physics, combat, tetherGameplay, masslineThrow, collisionConsequences,
+  const flight = [input, actions, ...(spare || chase ? [flightV3] : []), physics, combat, tetherGameplay, masslineThrow, collisionConsequences,
     masslineImpacts, scanner, plants];
   const sim = createSimulation({ seed: 4242, systems: [...flight, world, factions], updateOrder: flight });
   const { state, bus, registry } = sim;
   t.after(() => { registry.get('physics')._disableSg02DynamicAuthority(); sim.dispose(); });
-  const site = PASSAGE_BY_SECTOR[id], vault = VAULT_BY_SECTOR[id];
+  const vault = VAULT_BY_SECTOR[id], site = id === IO ? vault : PASSAGE_BY_SECTOR[id];
   const pos = (x, z, base = site) => sectorLocalToGlobalForSector(passagePoint(base, x, z), id);
   state.mode = 'flight';
   state.run = { kind: 'adventure' };
   state.ui.corridorFirstDocked = true;
   state.settings.gameplay.controlScheme = 'pilot';
+  if (chase) Object.assign(state.settings.gameplay, { steeringView: 'racing', steeringViewChosen: true });
   state.settings.controls.bindings = bindings;
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
   state.world.currentSectorId = id;
   const owner = registry.get('world');
   const active = state.world.activeSector = owner._emptySectorBag();
   const ship = sim.spawn(makeShipEntitySpec(NEW_GAME.shipId, {
-    isPlayer: true, team: 0, player: state.player, factionId: 'faction_free', pos: pos(0, -260),
-    rot: spare ? site.rot - Math.PI / 2 : 0,
+    isPlayer: true, team: 0, player: state.player, factionId: 'faction_free', pos: pos(0, start),
+    rot: spare ? site.rot - Math.PI / 2 : chase ? site.rot + Math.PI / 2 : 0,
     fittings: fittingsFromDefaultModules(NEW_GAME.shipId, NEW_GAME.fittedModules.slice()),
   }));
   state.playerId = ship.id;
@@ -112,10 +116,10 @@ async function room(t, id, bindings = {}, spare = false) {
   sim.runTicks(15);
   assert.equal(ring(), undefined);
   assert.ok(messages.at(-1)?.includes('pulse ' + (bindings.scanPulse?.[0]?.slice(3) || 'C') + ' here'));
-  return { sim, state, ship, site, load, ring, messages, rep, logs, flings, pulse, rope, pos, vault, go, steer, status, send };
+  return { sim, state, ship, site, load, ring, messages, rep, logs, flings, pulse, rope, pos, vault, go, steer, status, send, local };
 }
 
-test('only the Adventure door registers the three jobs, once even in a combined simulation', async () => {
+test('only the Adventure door registers the jobs, once even in a combined simulation', async () => {
   for (const [door, count] of [['flight', 1], ['swarm', 0], [null, 1]]) {
     const { children } = await loadPlants(door);
     assert.equal(children.filter(c => c === passageWork).length, count);
@@ -294,4 +298,148 @@ test('Charon after salvage, using only the stock C, F, W and X controls with a l
   assert.equal(rep.length, 1, status());
   assert.ok(load.alive && distXZ(load.pos, goal) < 84);
   assert.equal(state.player.tether.targetId, load.id);
+});
+
+test('Soft Cut teaches exactly the clean load of the real Last Pod', () => {
+  const limit = LAST_POD.cleanCutMaxImpulse;
+  for (const i of [limit - 1, limit, -limit, 0]) assert.ok(softCut(i));
+  for (const i of [null, undefined, NaN, limit + 1, -limit - 1]) assert.ok(!softCut(i));
+});
+
+test('Eris brings the real freight pod past the baffle and practices a deliberate cut without story credit', async t => {
+  const { sim, state, site, load, ring, rep, logs, pulse, rope, pos, go, steer, status, messages } = await room(t, ERIS);
+  pulse();
+  const goal = { ...ring().pos };
+  for (const [x, z] of [...site.flank, [-35, 77]]) go(pos(x, z));
+  rope();
+  assert.equal(state.player.tether?.targetId, load.id, status());
+  assert.equal(load.mass, 55);
+  go(pos(16, 132), 10, 34);
+  for (let i = 0; i < 900 && !(distXZ(load.pos, goal) < 77 && messages.at(-1)?.includes('cut now')); i++) {
+    steer(pos(60, 267), 29);
+  }
+  assert.ok(distXZ(load.pos, goal) <= 84, status());
+  const broken = [];
+  sim.bus.on('tether:broken', e => broken.push(e));
+  const a = state.combat.attachments.byId[state.player.tether.attachmentId];
+  sim.bus.emit('tether:broken', { ...a, actorId: a.ownerId, attachmentId: a.id, reason: 'tether_cut', impulse: 0 });
+  assert.ok(ring(), 'a pretend cut on a live line cannot qualify');
+  assert.ok(messages.some(m => m.includes('cut now')), status());
+  rope();
+  assert.equal(broken.at(-1)?.reason, 'tether_cut', status());
+  assert.ok(Math.abs(broken.at(-1).impulse) <= 900, status());
+  assert.equal(ring(), undefined, status());
+  assert.ok(state.story.flags.passage_eris_margin_shift_best_ms > 0);
+  assert.deepEqual([rep, logs], [[], []]);
+  for (const k of [LAST_POD.flagBells, LAST_POD.flagChair, LAST_POD.flagBarSilentUntil]) assert.equal(state.story.flags[k], undefined);
+});
+
+async function hitDrum(t, thrown) {
+  const { sim, state, site, load, ring, rep, logs, pulse, rope, pos, go, steer, status, local } = await room(t, PHOEBE);
+  const tones = [], hits = [];
+  sim.bus.on('audio:cue', e => { if (e.id === 'sfx_discovery_plate_note') tones.push(e); });
+  sim.bus.on('physics:impact', e => {
+    if (e.aId === load.id || e.bId === load.id) hits.push([local(load), Math.round(e.impulse)]);
+  });
+  pulse();
+  for (const [x, z] of [...site.flank, [36,115]]) go(pos(x, z));
+  rope();
+  assert.equal(state.player.tether?.targetId, load.id, status());
+  assert.equal(load.mass, 24);
+  const aim = pos(-248, 120);
+  for (let i = 0; i < 400 && local(load)[0] > -45; i++) steer(aim, 64);
+  assert.ok(ring(), status());
+  const drum = state.world.dressing.rows.find(row => row.data.worldRecordId === site.id + '/structure/4');
+  const contact = { contactAdmitted: true, backend: 'rapier-dynamic', tick: state.tick, impulse: 44,
+    aId: load.id, aGeneration: load.occupantGeneration, bId: drum.id };
+  sim.bus.emit('physics:impact', contact);
+  assert.equal(tones.length, 0, 'a remote pulse cannot hit a physical drum');
+  if (thrown) rope();
+  const turn = thrown ? pos(-120, 17) : pos(-154, 75);
+  for (let i = 0; i < 275 && ring(); i++) steer(turn, 90);
+  assert.ok(!ring(), status() + JSON.stringify(hits.slice(-3)));
+  assert.equal(tones.length, 1);
+  assert.equal(!!state.player.tether.active, !thrown);
+  assert.ok(state.story.flags.passage_phoebe_echo_shift_best_ms > 0);
+  const mask = state.story.flags.passage_phoebe_echo_drums;
+  assert.ok(mask > 0 && (mask & (mask - 1)) === 0);
+  for (const k of [BELLHOP.progressFlag, BELLHOP.sungFlag, BELLHOP.paidFlag]) assert.equal(state.story.flags[k], undefined);
+  assert.deepEqual([rep, logs], [[], []]);
+  assert.ok(!state.encounterDirector?.stats?.livedSeen?.scene_struck_bell);
+}
+
+test('a thrown crystal hitting a drum sounds once and leaves CB-9 alone', t => hitDrum(t, true));
+test('a held crystal can play a drum with the Line still attached', t => hitDrum(t, false));
+
+test('Ward Nine makes a quiet deck-height slalom possible without alarms', async t => {
+  const { sim, state, site, ring, rep, logs, pulse, pos, go, status, messages } =
+    await room(t, IO, { forward: ['KeyJ'], boost: ['KeyK'] });
+  state.nav.waypoint = { kind: 'zone', label: site.name, pos: pos(0, -260) };
+  const alarms = [];
+  sim.bus.on('audio:cue', e => { if (e.id === 'warning') alarms.push(e); });
+  pulse();
+  assert.equal(resolveFlightGuidance(state).waypoint.presentationEntityId, ring().id);
+  for (const [x, z] of [[92,-157],[102,-105],[92,-63]]) go(pos(x, z), 9, 65);
+  assert.ok(messages.some(m => m.includes('J dive 1s before K boost')), status());
+  assert.match(resolveFlightGuidance(state).waypoint.reason, /Deck 2\/3 · below 150/);
+  for (const [x, z] of [[-100,-55],[-100,52],[98,54],[100,165],[-41,170]]) go(pos(x, z), 9, 65);
+  assert.ok(!ring(), status());
+  assert.ok(state.story.flags.vault_io_reach_quiet_best_ms > 0);
+  assert.equal(state.story.flags.vault_io_reach_loud_best_ms, undefined);
+  assert.deepEqual([rep, logs, alarms], [[], [], []]);
+});
+
+async function wardDive(t, start, delay) {
+  const { sim, state, ship, site, ring, rep, logs, pulse, pos, status, send, local } = await room(t, IO, {}, false, true, start);
+  const alarms = [], speeds = [], depths = [], contacts = [], loud = delay != null;
+  sim.bus.on('audio:cue', e => { if (e.id === 'warning') alarms.push(e); });
+  sim.bus.on('physics:impact', e => {
+    if (e.aId === ship.id || e.bId === ship.id) contacts.push([local(ship), Math.round(ship.pos.y), Math.round(e.impulse)]);
+  });
+  pulse();
+  send(flightKeyDownDescriptor(state, { code: 'KeyW' }));
+  const center = pos(0, 0), gates = [-110, 0, 108];
+  for (let i = 0; i < 460; i++) {
+    if (i === delay) send(flightKeyDownDescriptor(state, { code: 'ShiftLeft' }));
+    sim.step();
+    const z = (ship.pos.z - center.z) * site.cos - (ship.pos.x - center.x) * site.sin;
+    if (z >= gates[speeds.length]) {
+      speeds.push(Math.round(Math.hypot(ship.vel.x, ship.vel.z)));
+      depths.push(Math.round(ship.pos.y));
+    }
+    if (z >= 245) break;
+  }
+  for (const code of ['KeyW', 'ShiftLeft']) send(flightKeyUpDescriptor({ code }));
+  const report = JSON.stringify({ speeds, depths, contacts: contacts.slice(0, 2), alarms: alarms.length }) + status();
+  t.diagnostic(report);
+  assert.ok(speeds.length === 3 && speeds.every(s => loud ? s >= 150 : s < 150), report);
+  assert.ok(depths.every(d => d < -25), report);
+  assert.equal(alarms.length, loud ? 3 : 0, report);
+  assert.ok(!ring(), report);
+  assert.ok(state.story.flags[`vault_io_reach_${loud ? 'loud' : 'quiet'}_best_ms`] > 0);
+  assert.equal(state.story.flags[`vault_io_reach_${loud ? 'quiet' : 'loud'}_best_ms`], undefined);
+  assert.equal(contacts.length, 0, report);
+  assert.deepEqual([rep, logs], [[], []]);
+}
+
+test('the starter Kestrel clears Ward Nine quietly with W alone from the chart handoff',
+  t => wardDive(t, -298, null));
+test('give the starter Kestrel one second to dive, then boost to wake all three decks',
+  t => wardDive(t, -298, 60));
+test('the loud dive still works from the white threshold on a shorter lead',
+  t => wardDive(t, -260, 45));
+
+test('a quiet first deck and loud second deck give feedback without credit for either route', async t => {
+  const { sim, state, ship, site, ring, pulse, pos, status, send, messages } = await room(t, IO, {}, false, true, -298);
+  pulse();
+  send(flightKeyDownDescriptor(state, { code: 'KeyW' }));
+  const center = pos(0, 0);
+  const z = () => (ship.pos.z - center.z) * site.cos - (ship.pos.x - center.x) * site.sin;
+  for (let i = 0; i < 320 && z() < -88; i++) sim.step();
+  assert.equal(ring().data.passagePace, 'quiet');
+  send(flightKeyDownDescriptor(state, { code: 'ShiftLeft' }));
+  for (let i = 0; i < 300 && ring(); i++) sim.step();
+  assert.ok(!ring(), status());
+  assert.match(messages.at(-1), /Mixed speeds/);
+  for (const k of ['loud', 'quiet']) assert.ok(!state.story.flags[`vault_io_reach_${k}_best_ms`]);
 });
