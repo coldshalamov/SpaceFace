@@ -432,7 +432,7 @@ const REGION_KEPLER = freezeRegion({
         factionId: 'faction_reach',
         size: 'M',
         services: ['black_market', 'repair', 'refuel', 'missions'],
-        chartNote: 'The Bazaar under the capsized Void-Reach trades stolen cargo for surplus. Fly north from the berth, then west to the Flight Deck’s gold wires.',
+        chartNote: 'Fence cargo under Void-Reach. Fly north, then west to the Flight Deck’s gold wires.',
         repGated: true,
       },
     ],

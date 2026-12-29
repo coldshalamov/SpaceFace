@@ -85,7 +85,7 @@ export const NORTH_SECTORS = Object.freeze([
         factionId: 'faction_dmc',
         size: 'M',
         services: Object.freeze(['trade', 'ore_buy', 'refuel', 'repair', 'missions']),
-        chartNote: 'We buy scorched ore. Escort is thin. CN-2 pays for raiders brought down inside the blue rail by the Sker gate.',
+        chartNote: 'We buy scorched ore. CN-2 pays for raiders downed inside the blue rail by the Sker gate.',
       }),
     ]),
     fields: Object.freeze([
