@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { FLIGHT_PASSAGES, PASSAGE_ENTRY, passagePoint } from '../src/data/flightPassages.js';
+import { FLIGHT_PASSAGES, PASSAGE_ENTRY, PASSAGE_EXIT, passagePoint } from '../src/data/flightPassages.js';
 import { VAULT_BY_SECTOR, WRECK_VAULTS } from '../src/data/wreckVaults.js';
 import { sectorGlobalOrigin, sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { buildAuthoredPlaceProp, resolvePlaceFileForEntity } from '../src/render/partsLibrary.js';
@@ -195,6 +195,50 @@ test('the light batch follows rebasing, leaves ordinary flight alone and never l
   view.dispose();
   view.dispose();
   assert.equal(scene.children.length, 0);
+});
+
+test('a cleared mark shines mint, the next mark brightens and the far threshold takes the winning colour', () => {
+  const state = createGameState(47), scene = new THREE.Scene();
+  const view = createPassageView(scene, state);
+  state.mode = 'flight';
+  state.playerId = 7;
+  const m = new THREE.Matrix4(), c = new THREE.Color();
+  for (const [key, n, tint, lamps] of [['turns', 4, 0xffb453, 2], ['beams', 3, 0x53ccff, 10], ['hoops', 3, 0x9dff72, 8]]) {
+    const site = key === 'hoops' ? FLIGHT_PASSAGES.find(s => s.crest) : FLIGHT_PASSAGES[2];
+    const id = state.world.currentSectorId = site.sectorId;
+    state.entities.set(7, { id:7, alive:true, pos:sectorLocalToGlobalForSector(site.entry,id) });
+    Object.assign(state.settings.gameplay, { steeringView:'racing', steeringViewChosen:true });
+    view.frame();
+    const [batch] = scene.children;
+    const base = batch.instanceColor.array.slice();
+    function at(tint, levelOnly = false) {
+      const positions = [];
+      for (let i = 0; i < batch.count; i++) {
+        batch.getColorAt(i, c);
+        batch.getMatrixAt(i, m);
+        if (c.getHex() === tint && (!levelOnly || m.elements[13] === 0)) positions.push(m.elements[14]);
+      }
+      return positions;
+    }
+    for (const dir of [-1, 1]) {
+      state.passageLampView = { id:site.id, dir, beams:0, turns:0, hoops:0, [key]:1 };
+      view.frame();
+      const version = batch.instanceColor.version;
+      assert.equal(at(0x84ffde).length, lamps);
+      assert.ok(at(0x84ffde).every(z => z*dir < 0));
+      assert.ok(batch.instanceColor.array.some((x,i) => x > 1 && base[i] <= 1));
+      view.frame();
+      assert.equal(batch.instanceColor.version, version);
+      state.passageLampView[key] = n;
+      view.frame();
+      assert.equal(at(0x84ffde).length, n * lamps);
+      assert.equal(at(tint,true).filter(z => z === (dir > 0 ? PASSAGE_EXIT : PASSAGE_ENTRY)).length, 2);
+      state.passageLampView = null;
+      view.frame();
+      assert.deepEqual(batch.instanceColor.array, base);
+    }
+  }
+  view.dispose();
 });
 
 test('only the fired drum or slag goes dark, including a return during its recharge', () => {

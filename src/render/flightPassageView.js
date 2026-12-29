@@ -210,6 +210,7 @@ function navigationLamp() {
 function mountLights(root, site) {
   const m = new THREE.Matrix4(), color = new THREE.Color();
   const size = new THREE.Vector3();
+  const fences = [], mouths = [[], []];
   let count = 0;
   function bar(x, y, z, w, h, d, yaw, tint) {
     if (d > w && d > h) m.makeRotationY(-yaw - Math.PI / 2).scale(size.set(d, h, w));
@@ -226,6 +227,7 @@ function mountLights(root, site) {
     for (const side of [-1, 1]) {
       // Wide white threshold, open through the centre. Dots get closer
       // to the keel and descend with the approach, in either direction.
+      mouths[Number(sign > 0)].push(count);
       bar(side * 46, 0, mouth, 19, 1.8, 2, side * sign * 0.21, LAMP);
       bar(side * 37, -3, mouth, 2, 7, 2, 0, BLUE);
       for (let i = 1; i <= 4; i++) {
@@ -235,7 +237,8 @@ function mountLights(root, site) {
       }
     }
   }
-  for (const [, , z] of site.spans) {
+  for (const [i, [, , z]] of site.spans.entries()) {
+    const start = count;
     for (const side of [-1, 1]) {
       bar(side * 34, -60, z, 2.5, 2, 27, 0, BLUE);
       for (const end of [-1, 1]) {
@@ -243,6 +246,7 @@ function mountLights(root, site) {
         bar(side * 34, -46, z + end * 14, 2.6, 4, 2.6, 0, LAMP);
       }
     }
+    fences.push({ key: 'beams', i, n: site.spans.length, start, end: count, tint: BLUE });
   }
   const path = [[0, PASSAGE_ENTRY], ...site.flank, [0, PASSAGE_EXIT]];
   for (let i = 1; i < path.length; i++) {
@@ -253,9 +257,11 @@ function mountLights(root, site) {
       bar(px + (x - px) * j / n, -6, pz + (z - pz) * j / n, 9, 1.7, 1.8, yaw, GOLD);
     }
     if (i === path.length - 1) continue;
+    const start = count;
     for (const side of [-1, 1]) {
       bar(x - Math.sin(yaw) * side * 16, -6, z + Math.cos(yaw) * side * 16, 10, 2.7, 2.7, yaw - side * 0.42, GOLD);
     }
+    fences.push({ key: 'turns', i: i-1, n: site.flank.length, start, end: count, tint: GOLD });
   }
   const vault = VAULT_BY_SECTOR[site.sectorId];
   if (vault) {
@@ -353,7 +359,8 @@ function mountLights(root, site) {
   // the deck. Leave gaps between the lights so the pilot can aim through
   // them. Keep these last so the overhead rig can omit them in one count.
   const levelCount = count;
-  for (const [z, altitude, radius] of site.crest || []) {
+  for (const [j, [z, altitude, radius]] of (site.crest || []).entries()) {
+    const start = count;
     for (let i = 0; i < 8; i++) {
       const a = i * Math.PI / 4;
       m.makeRotationZ(a + Math.PI / 2).scale(size.set(radius * 0.52, 2.3, 2.3));
@@ -361,13 +368,47 @@ function mountLights(root, site) {
       root.setMatrixAt(count, m);
       root.setColorAt(count++, color.setHex(CREST));
     }
+    fences.push({ key: 'hoops', i: j, n: site.crest.length, start, end: count, tint: CREST });
   }
   root.count = count;
   root.instanceMatrix.needsUpdate = true;
   root.instanceColor.needsUpdate = true;
   root.computeBoundingSphere();
   root.rotation.y = -site.rot;
-  return { levelCount, chaseCount: count, traps };
+  return { levelCount, chaseCount: count, traps, mouths, fences,
+    base: root.instanceColor.array.slice(0, count*3), color, dir: 0 };
+}
+
+// The old light stays visible behind the pilot. The next one draws the
+// eye, then the white exit takes on the colour of the finished line.
+// Rewrite only the existing marks, never a trap, tool or search light.
+function signalGates(batch, lights, signal) {
+  const dir = signal?.dir || 0;
+  if (dir === lights.dir && (!dir || (signal.beams === lights.beams &&
+      signal.hoops === lights.hoops && signal.turns === lights.turns))) return;
+  lights.dir = dir;
+  lights.beams = signal?.beams;
+  lights.hoops = signal?.hoops;
+  lights.turns = signal?.turns;
+  const { color, base, mouths } = lights;
+  let exit;
+  for (const gate of lights.fences) {
+    const n = signal?.[gate.key] || 0;
+    const rank = dir < 0 ? gate.n - gate.i : gate.i + 1;
+    if (n === gate.n) exit = gate.tint;
+    for (let i = gate.start; i < gate.end; i++) {
+      color.fromArray(base, i*3);
+      if (n >= rank) color.setHex(0x84ffde);
+      else if (n && n + 1 === rank) color.multiplyScalar(1.7);
+      batch.setColorAt(i, color);
+    }
+  }
+  for (let side = 0; side < 2; side++) {
+    const cleared = exit && side === Number(dir > 0);
+    color.setHex(cleared ? exit : LAMP);
+    for (const i of mouths[side]) batch.setColorAt(i, color);
+  }
+  batch.instanceColor.needsUpdate = true;
 }
 
 function signalCharge(batch, traps, state) {
@@ -644,6 +685,8 @@ export function createPassageView(scene, state, renderer) {
       root.position.set(x - origin.x, 0, z - origin.z);
       const chase = (site.crest || pilot.pos.y < -19) && resolveSteeringView(state) === 'racing';
       root.count = chase ? lights.chaseCount : lights.levelCount;
+      const signal = state.passageLampView;
+      if (signal || lights.dir) signalGates(root, lights, signal?.id === site.id ? signal : null);
       if (lights.traps.length) signalCharge(root, lights.traps, state);
       root.visible = true;
       if (echo) echo.visible = false;
