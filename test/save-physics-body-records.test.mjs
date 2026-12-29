@@ -204,6 +204,26 @@ test('saved poses win over coincident spawn nudges and the line binds to the pub
   } finally { owner.dispose(); }
 });
 
+test('a planar reload preserves the exact native heading and still corrects a one-ULP yaw change', async t => {
+  const entities = [actor(1, 0, 0, { rot: Math.PI / 2 }), actor(2, 40, 0, { rot: 0.5 })];
+  const owner = await world(entities);
+  t.after(() => owner.dispose());
+  const heading = id => {
+    const q = owner.records.get(id).body.rotation();
+    return [q.y, q.w];
+  };
+  const original = entities.map(e => heading(e.id));
+  const records = clone(owner.exportBodyRecords());
+  const loaded = clone(entities);
+  loaded[1].rot += 2 ** -24; // Next f32 after 0.5, enough to move the native rotation.
+  assert.notEqual(Math.fround(-Math.sin(loaded[1].rot / 2)), original[1][0]);
+  owner.rebuildWorldFromEntities(loaded, { bodyRecords: records, bodyRecordsTick: 12, entityIdRemap: identity([1, 2]) });
+  owner.syncFromEntities(loaded);
+  assert.equal(loaded[1].rot, entities[1].rot);
+  assert.deepEqual(heading(2), original[1], 'a regenerated body takes the saved heading');
+  assert.deepEqual(heading(1), original[0], 'an unchanged descriptor must not be normalized twice');
+});
+
 test('reload rebuilds Rapier on the one path and replays identically N times', async () => {
   const ents = field(60), source = await world(ents);
   try {

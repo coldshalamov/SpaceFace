@@ -368,6 +368,7 @@ function restoreBodyRecords(owner, restore, originals, originalContracts, entiti
     const local = globalToFrame(saved, owner._frameOrigin, {});
     const wy = boundedYawRate(saved.wy);
     const staged = rec.entity;
+    const yawChanged = staged.rot !== saved.yaw;
     original.restored = true;
     staged.pos.x = saved.x;
     staged.pos.z = saved.z;
@@ -383,7 +384,9 @@ function restoreBodyRecords(owner, restore, originals, originalContracts, entiti
     const y = floorBody ? f?.y ?? finite(bodyTranslation(rec.body, _vecReadScratch).y) : 0;
     const vy = floorBody ? f?.vy ?? finite(bodyLinvel(rec.body, _vecReadScratch).y) : 0;
     setBodyTranslationXYZ(rec.body, local.x, y, local.z);
-    if (!floorBody) setBodyYaw(rec.body, saved.yaw);
+    // The planar descriptor already used staged.rot. Rapier's setter normalizes
+    // its f32 quaternion again, shifting even an untouched quarter turn by one ULP.
+    if (!floorBody && yawChanged) setBodyYaw(rec.body, saved.yaw);
     invalidatePreStepYaw(rec);
     setBodyLinvelXYZ(rec.body, saved.vx, vy, saved.vz);
     if (!floorBody) setBodyAngvelXYZ(rec.body, 0, -wy, 0);
