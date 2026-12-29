@@ -1710,7 +1710,7 @@ export const heistFacilities = {
     const takesCustody = custodyHead
       && (facilityId === 'fence_receiver' || variant.custody === 'contact');
     // SF-147: a hard knock sheds a sealed unit as a real pod — physical loss of load, not a flag.
-    if (!takesCustody) this._maybeEjectShipmentUnit(capsule, impact);
+    if (!takesCustody) this._maybeEjectShipmentUnit(capsule, impact, head);
     if (!custodyHead) return;
     // CONTACT CUSTODY IS FACILITY-SPECIFIC. A capture-fork variant never takes custody from a touch
     // of the catcher head — that head is the fork's rear stop and only the fork kernel settles a
@@ -1848,7 +1848,7 @@ export const heistFacilities = {
    * real pod beside the capsule. The capsule's `shipmentUnits` count is the durable load ledger —
    * the fence pays for units that actually arrive, not for the manifest the shell once claimed.
    */
-  _maybeEjectShipmentUnit(capsule, impact) {
+  _maybeEjectShipmentUnit(capsule, impact, striker) {
     const units = Number(capsule.data?.shipmentUnits) || 0;
     if (units <= 0) return;
     // A load authored as ONE unit is indivisible — there is no partial-load version of a
@@ -1858,20 +1858,23 @@ export const heistFacilities = {
     const tick = Math.max(0, Math.trunc(finite(impact.tick, this.state.tick)));
     if (capsule.data.lastUnitEjectTick === tick) return; // one unit per hard hit
     capsule.data.lastUnitEjectTick = tick;
-    capsule.data.shipmentUnits = units - 1;
     const scheduleId = capsule.data.launchScheduleId;
     const index = (Number(capsule.data.shipmentUnitsTotal) || units) - (units - 1);
-    const angle = ((index * 2.399963) % (Math.PI * 2)); // deterministic spread per unit
+    // Leave the far side of the shell with its velocity. Spawning inside the
+    // contact patch let the first loose pod knock the rest out on the next tick.
+    const dx = capsule.pos.x - striker.pos.x, dz = capsule.pos.z - striker.pos.z;
+    const angle = Math.atan2(dz, dx) + Math.sin(index * 2.399963) * 0.3;
+    // The spread stays within 0.3 radians, retaining at least 95% of the separation.
+    const gap = PQ019_SHIPMENT_UNIT.radius + 2
+      + Math.max(capsule.radius, finite(striker.radius) - 0.95 * Math.hypot(dx, dz));
+    const nx = Math.cos(angle), nz = Math.sin(angle);
     const pod = this.helpers.spawnEntity({
       type: 'payload',
       factionId: capsule.factionId,
       ownerId: capsule.ownerId,
       team: Number.isFinite(capsule.team) ? capsule.team : 2,
-      pos: { x: impact.pos?.x ?? capsule.pos.x, z: impact.pos?.z ?? capsule.pos.z },
-      vel: {
-        x: (capsule.vel?.x || 0) * 0.85 + Math.cos(angle) * 8,
-        z: (capsule.vel?.z || 0) * 0.85 + Math.sin(angle) * 8,
-      },
+      pos: { x: capsule.pos.x + nx * gap, z: capsule.pos.z + nz * gap },
+      vel: { x: finite(capsule.vel?.x) + nx * 8, z: finite(capsule.vel?.z) + nz * 8 },
       radius: PQ019_SHIPMENT_UNIT.radius,
       mass: PQ019_SHIPMENT_UNIT.mass,
       hull: PQ019_SHIPMENT_UNIT.hull,
@@ -1909,6 +1912,7 @@ export const heistFacilities = {
       },
     });
     if (!pod) return;
+    capsule.data.shipmentUnits = units - 1;
     this.bus.emit('heist:shipmentUnit', Object.freeze({
       event: 'unit_ejected',
       scheduleId,
@@ -3770,8 +3774,8 @@ export const heistFacilities = {
     let created = 0;
     for (const post of HOT_RETURN_MONITORS.posts) {
       const row = owned.monitorPosts[post.id] || (owned.monitorPosts[post.id] = { entityId: null });
-      let entity = entityIsAlive(this.state, row.entityId)
-        || this._findMonitorPost(post.id);
+      const prior = getDressingRow(this.state, row.entityId);
+      let entity = prior?.alive && prior.data?.heistMonitorId === post.id ? prior : this._findMonitorPost(post.id);
       if (!entity) {
         entity = insertDressingRow(this.state, {
           type: 'fx',
@@ -3782,6 +3786,10 @@ export const heistFacilities = {
             heistFacilityId: 'hot_return_monitor',
             heistMonitorId: post.id,
             heistFacilityRole: 'monitor_post',
+            // Reuse the Junction's six-unit buoy at cargo-lane scale. The
+            // post remains a sensor, never a new solid across the route.
+            placeId: 'place_interdiction_buoy', placeRadius: 30,
+            role: 'world_site_root', placeScale: 7,
             runtimeOwner: 'heistFacilities',
             sectorId: PQ019_HEIST_SECTOR_ID,
             homeSectorId: PQ019_HEIST_SECTOR_ID,

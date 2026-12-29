@@ -617,10 +617,13 @@ export const COUNTERWEIGHT_SCENE = Object.freeze({
 // crosses their field. Whether a scan means anything (a re-raised theft, fresh pursuit) is the
 // mission's reading of the payload's provenance; the post itself just reports what crossed.
 export const HOT_RETURN_MONITORS = Object.freeze({
+  // Early turn through the freight yard crosses all three. Stay on the
+  // lawful arc past Ridge, peel off before the catcher and pass outside
+  // the red tally gate to take the longer, unmonitored side of the shoal.
   posts: Object.freeze([
-    Object.freeze({ id: 'monitor_ridge', name: 'Concord Monitor — Ridge', localPos: Object.freeze({ x: 500, z: -1100 }), factionId: 'faction_scn' }),
-    Object.freeze({ id: 'monitor_hollow', name: 'Concord Monitor — Hollow', localPos: Object.freeze({ x: -420, z: -560 }), factionId: 'faction_scn' }),
-    Object.freeze({ id: 'monitor_shoal', name: 'Concord Monitor — Shoal', localPos: Object.freeze({ x: -880, z: -60 }), factionId: 'faction_scn' }),
+    Object.freeze({ id: 'monitor_ridge', name: 'Concord Monitor — Ridge', localPos: Object.freeze({ x: 465, z: -1070 }), factionId: 'faction_scn' }),
+    Object.freeze({ id: 'monitor_hollow', name: 'Concord Monitor — Hollow', localPos: Object.freeze({ x: -210, z: -555 }), factionId: 'faction_scn' }),
+    Object.freeze({ id: 'monitor_shoal', name: 'Concord Monitor — Shoal', localPos: Object.freeze({ x: -753, z: -137 }), factionId: 'faction_scn' }),
   ]),
   /** A payload inside this radius is scanned — bounded by authored spacing, not by luck. */
   radiusWu: 420,

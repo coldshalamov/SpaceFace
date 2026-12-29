@@ -24,6 +24,7 @@
 import {
   BREAKAWAY_THIRD_SHIFT_VARIANT_ID,
   HEIST_CAPSULE_RUN_VARIANT_ID,
+  HOT_RETURN_MONITORS,
   PQ019_OBSERVE,
 } from './heistFacilities.js';
 
@@ -54,9 +55,9 @@ export const HEIST_CASE_FILE = Object.freeze({
     }),
     casedAt: 3,
     methods: Object.freeze([
-      'Fly the arc — meet the capsule in the open between throw and catch.',
+      `Fly the arc and turn early for the yard shortcut. Three Concord buoys scan cargo within ${HOT_RETURN_MONITORS.radiusWu} units.`,
       'Work the corridor — the shell sheds transfer pods along the lane; collect what drops.',
-      'Case file full — hit it on the fence-side leg. You know the receiver, the cadence, and the crew route. Pick the moment.',
+      'Case file full — stay on the fence-side leg past Ridge. Cut between Customs and the yard. Pass south of the red tally gate and take Shoal wide.',
     ]),
   }),
   third_shift: Object.freeze({
