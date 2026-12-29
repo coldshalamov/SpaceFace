@@ -16,7 +16,7 @@ export const runtime = Object.freeze({
     if (typeof yard.discover !== 'function') { d.abort(live, 'yard_discovery_unavailable'); return; }
     const result = yard.discover({ source: 'encounter', encounterId: live.id });
     if (result === false || result?.ok === false) { d.abort(live, result?.reason || 'yard_not_ready'); return; }
-    if (yard.offerCatalog?.() === false) yard.offerDirections?.();
+    yard.invite?.({ remote: true });
     // Discovery is a receipt, not a timed mission. The persistent yard remains after resolution.
     d.resolve(live, 'discovered', { speak: false });
   },

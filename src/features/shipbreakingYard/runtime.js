@@ -13,6 +13,7 @@ import { distXZOrInfinity } from '../../core/math.js';
 
 const now = state => Number.isFinite(state.simTime) ? state.simTime : 0;
 const position = entity => entity?.pos ? { x: entity.pos.x, z: entity.pos.z } : null;
+const APRON_RANGE = 180;
 const WHY = Object.freeze({
   stale_offer: 'That work ticket changed. Inspect it again before committing.',
   wrong_mode: 'The shipbreaking yard is available in Adventure flight.',
@@ -36,6 +37,12 @@ const WHY = Object.freeze({
   component_changed: 'The selected original changed. Inspect the current part again.',
 });
 
+// A background refresh updates a visible ticket but cannot open one.
+function postOffer(owner, row, origin = 'pilot') {
+  if (!row.refreshOnly) owner._offerOrigin = origin;
+  owner.bus.emit('shipbreakingYard:offer', row);
+}
+
 /** Adventure coordinator. Owns only the yard ledger/read model. All bodies, constraints,
  * damage, money and market stock still pass through their existing canonical owners. */
 export const shipbreakingYard = {
@@ -46,14 +53,18 @@ export const shipbreakingYard = {
     this.ctx = ctx; this.state = ctx.state; this.bus = ctx.bus; this.helpers = ctx.helpers || {};
     this.registry = ctx.registry; this._subs = []; this._busy = false; this._restoring = false;
     this._retirePending = false;
-    this._needsHydrate = true; this._nextRead = 0; this._nextOffer = 0; this._nextPartRead = 0; this._inside = false;
+    this._needsHydrate = true; this._nextRead = 0; this._nextOffer = 0; this._nextPartRead = 0; this._greeted = false;
     this._selectedModuleId = null; this._selectedJobId = null; this._beacon = null;
+    this._offerOrigin = null; this._incomingLock = false;
     this._layouts = new Map();
     this._row = normalizeYardState(ctx.state.shipbreakingYard, ctx.state.meta?.seed || 1);
     this.state.shipbreakingYard = this._row;
     this.physics = createYardPhysics(ctx);
     const on = (event, fn) => this._subs.push(this.bus.on(event, fn));
     on('shipbreakingYard:action', payload => this.command(payload || {}));
+    on('combat:lockChanged', event => {
+      if (event?.targetId == null || event.targetId === this.state.playerId) this._incomingLock = !!event?.locked;
+    });
     on('scan:completed', payload => {
       if (!this._local()) return;
       // The production pulse reports targetId:null; selected/tethered identity is explicit
@@ -67,18 +78,20 @@ export const shipbreakingYard = {
         }
       }
       if (entity?.data?.persistenceOwner === 'shipbreakingYard') {
-        const job = this.getJob(entity.data.shipbreakingJobId);
+        // The receiving beacon has no job id. Looking up undefined would
+        // select the active claim and ask to inspect a nonexistent module.
+        const job = entity.data.shipbreakingJobId && this.getJob(entity.data.shipbreakingJobId);
         if (job) this.inspectPart(entity.data.shipbreakingModuleId, job.id);
         else this.offerCatalog();
       } else if (entity?.data?.stationId === SITE.stationId) {
         const known = this._row.discovered || this.discover({ source: 'station-scan' }).ok;
         if (known && !this.offerCatalog()) this.offerDirections();
-      } else if (this._row.discovered && distXZOrInfinity(this._player()?.pos, this.receiver()) < 180) this.offerCatalog();
+      } else if (this._row.discovered && distXZOrInfinity(this._player()?.pos, this.receiver()) < APRON_RANGE) this.offerCatalog();
     });
     on('sector:exit', () => this._leaveSector());
-    on('sector:enter', () => { this._needsHydrate = true; this._nextRead = 0; this._inside = false; });
+    on('sector:enter', () => { this._needsHydrate = true; this._nextRead = 0; this._greeted = false; });
     on('save:restoring', () => {
-      this._restoring = true; this.physics.resetBindings(); this._beacon = null; this.close();
+      this._restoring = true; this._incomingLock = false; this.physics.resetBindings(); this._beacon = null; this.close();
       this._publish();
     });
     on('save:loaded', () => this.afterContinue());
@@ -128,7 +141,31 @@ export const shipbreakingYard = {
     this.bus.emit('shipbreakingYard:cue', { kind, id: extra.id || kind, pos: position(entity) || this._row.anchor,
       at: now(this.state), ...extra });
   },
-  close() { this.bus?.emit('shipbreakingYard:close', {}); },
+  close() { this._offerOrigin = null; this.bus?.emit('shipbreakingYard:close', {}); },
+
+  // The Pallas charge point sits inside discovery range. Stopping there
+  // isn't a visit. Keep the slips visible but wait for a free, slow pilot
+  // by the actual scale or a berth. Explicit scans and decisions bypass this.
+  _availableForHail() {
+    const { nav, jump, player } = this.state;
+    const v = this._player()?.vel;
+    return !this._incomingLock && !nav?.executor?.engaged && !nav?.autopilot?.active
+      && jump?.state !== 'CHARGING' && jump?.state !== 'JUMPING' && !player?.tether?.active
+      && Math.hypot(v?.x || 0, v?.y || 0, v?.z || 0) <= SITE.receiverSpeed * 3;
+  },
+  _onApron() {
+    const p = this._player().pos, a = this._row.anchor;
+    return distXZOrInfinity(p, this.receiver()) <= APRON_RANGE
+      || SITE.berthOffsets.some(o => Math.hypot(p.x - a.x - o.x, p.z - a.z - o.z) <= APRON_RANGE);
+  },
+  invite({ remote = false } = {}) {
+    if (!this._local() || !this._row.discovered || !this._row.anchor || this._greeted || this._offerOrigin
+      || now(this.state) < this._nextOffer || !this._availableForHail()) return false;
+    if (!this._onApron()) return remote && !this._near() && this.offerDirections('remote');
+    this._greeted = true;
+    this._nextOffer = now(this.state) + 30;
+    return this.offerCatalog('approach');
+  },
 
   _ensureAnchor() {
     if (this._row.anchor) return true;
@@ -183,7 +220,7 @@ export const shipbreakingYard = {
     this._materialize();
     if (first) {
       this._touch(); this._cue('discovered');
-      this._say('Ceres shipbreaking yard. Three claimed hulls; inspect freely. Intact machinery pays the yard, scrap feeds the Ceres market.');
+      this._say('Ceres shipbreaking yard. Slow by a wreck or scan the receiving scale to inspect three hulls for free.');
     }
     this._publish();
     return this._result(true, null, { discovered: first });
@@ -208,31 +245,31 @@ export const shipbreakingYard = {
     this._needsHydrate = pending;
   },
 
-  offerDirections() {
+  offerDirections(origin = 'pilot') {
     if (!this._local() || !this._row.discovered || !this._row.anchor) return false;
     this._selectedModuleId = null; this._selectedJobId = null;
     const range = Math.round(distXZOrInfinity(this._player().pos, this.receiver()));
-    this.bus.emit('shipbreakingYard:offer', { kind: 'catalog', revision: this._row.revision,
+    postOffer(this, { kind: 'catalog', revision: this._row.revision,
       title: 'CERES SHIPBREAKERS · OPEN FOR WORK',
       detail: `The receiving scale is ${range} m away, off Ceres station’s working apron. Three retired hulls await inspection. You can look before paying.`,
-      actions: [{ id: 'course', label: 'MARK THE YARD RECEIVING SCALE' }, { id: 'leave', label: 'KEEP FLYING', cancel: true }] });
+      actions: [{ id: 'course', label: 'MARK THE YARD RECEIVING SCALE' }, { id: 'leave', label: 'KEEP FLYING', cancel: true }] }, origin);
     return true;
   },
 
-  offerCatalog() {
+  offerCatalog(origin = 'pilot') {
     if (!this._near() || !this._row.discovered) return false;
     this._selectedModuleId = null; this._selectedJobId = null;
     this._observeAll();
     const jobs = YARD_LAYOUT_IDS.map(id => this.getJob(id)).filter(Boolean);
     const firstShift = jobs.find(job => job.layoutId === 'lark' && job.status === 'offered'
       && job.variant >= 6 && job.variant <= 11 && this._row.cycles.lark === 0);
-    this.bus.emit('shipbreakingYard:offer', { kind: 'catalog', revision: this._row.revision,
+    postOffer(this, { kind: 'catalog', revision: this._row.revision,
       title: 'CERES · SHIPBREAKING YARD', detail: 'Inspect a retired wreck before paying. '
         + (firstShift ? 'The LARK refit lot has an 18t motor and a 16t relay cassette. ' : '')
         + 'A damaged part earns less; every original you deliver is paid separately. You may leave unfinished work and return.',
       actions: jobs.map(job => ({ id: 'inspect', layoutId: job.layoutId,
         label: `${this._layout(job).title} · ${job.status === 'offered' ? `${this._layout(job).fee} cr claim` : job.status.toUpperCase()}`,
-        title: `${this._layout(job).summary} Likely remaining value ${this._remainingValue(job)} cr.` })).concat([{ id: 'leave', label: 'LEAVE WITHOUT SPENDING', cancel: true }]) });
+        title: `${this._layout(job).summary} Likely remaining value ${this._remainingValue(job)} cr.` })).concat([{ id: 'leave', label: 'LEAVE WITHOUT SPENDING', cancel: true }]) }, origin);
     return true;
   },
 
@@ -256,7 +293,7 @@ export const shipbreakingYard = {
       actions.push({ id: 'inspect-part', moduleId: module.id, label: `${module.label} · ${yardPartValue(module, job.modules[module.id])} cr` });
     }
     actions.push({ id: 'catalog', label: 'OTHER WRECKS' }, { id: 'leave', label: 'LEAVE THIS TICKET OPEN', cancel: true });
-    this.bus.emit('shipbreakingYard:offer', { kind: 'inspect', revision: this._row.revision, jobId: job.id,
+    postOffer(this, { kind: 'inspect', revision: this._row.revision, jobId: job.id,
       title: `${layout.title} · ${layout.difficulty}`, detail: `${layout.summary} ${layout.conditionLabel}. Claim ${layout.fee} cr; likely remaining ${remaining} cr; already recovered ${job.recoveredCr} cr. ${layout.strategy}`,
       actions: actions.slice(0, 9) });
     this._publish(); return this._result(true, null, { jobId: job.id });
@@ -326,7 +363,7 @@ export const shipbreakingYard = {
       + (delivery && !delivery.ok ? WHY[delivery.reason] || delivery.reason : '')
       + (!claimed ? ' Inspect and claim this lot before working it.' : '')
       + (spec.fragile ? ' Fragile machinery: collisions and gunfire reduce its intact price.' : '');
-    this.bus.emit('shipbreakingYard:offer', { kind: 'work', revision: this._row.revision, jobId: job.id,
+    postOffer(this, { kind: 'work', revision: this._row.revision, jobId: job.id,
       moduleId, targetId: entity?.id, title: spec.label, detail: text, actions, refreshOnly });
     this._publish(); return this._result(true, null, { status, condition, valueCr: yardPartValue(spec, record), targetId: entity?.id });
   },
@@ -529,7 +566,7 @@ export const shipbreakingYard = {
       const reason = this._gate(revision, job, true);
       if (reason) return this._result(false, reason);
       this._selectedModuleId = null;
-      this.bus.emit('shipbreakingYard:offer', { kind: 'confirm-abandon', revision: this._row.revision, jobId: job.id,
+      postOffer(this, { kind: 'confirm-abandon', revision: this._row.revision, jobId: job.id,
         title: 'Close this wreck claim?', detail: `You keep ${job.recoveredCr} cr already paid. Remaining originals are relinquished; the ${job.paidCr} cr claim is not refunded. Parking keeps the claim instead.`,
         actions: [{ id: 'forfeit', label: 'RELINQUISH REMAINING ORIGINALS' }, { id: 'park', label: 'PARK AND KEEP MY CLAIM' },
           { id: 'leave', label: 'CANCEL', cancel: true }] });
@@ -561,7 +598,7 @@ export const shipbreakingYard = {
     if (closeout) actions.unshift({ id: 'park', label: 'PARK CLAIM · KEEP EARNINGS' });
     else actions.push({ id: 'park', label: 'PARK THIS WORK' });
     actions.push({ id: 'abandon', label: 'CLOSE CLAIM…' }, { id: 'leave', label: 'BACK TO FLYING', cancel: true });
-    this.bus.emit('shipbreakingYard:offer', { kind: 'work', revision: this._row.revision, jobId: job.id,
+    postOffer(this, { kind: 'work', revision: this._row.revision, jobId: job.id,
       title: `${layout.title} · WORK TICKET`, detail: `${closeout?.detail || advice?.detail || layout.strategy} Recovered ${job.recoveredCr} cr; ${this._remainingValue(job)} cr still intact. Scan any original to inspect its remaining connections.`, actions });
     return this._result(true);
   },
@@ -632,7 +669,7 @@ export const shipbreakingYard = {
     for (const job of Object.values(this._row.jobs)) {
       this._capture(job); if (job.status === 'working') job.status = 'parked'; this.physics.shelve(job);
     }
-    this._row.activeJobId = null; this._removeBeacon(); this._needsHydrate = true; this._inside = false;
+    this._row.activeJobId = null; this._removeBeacon(); this._needsHydrate = true; this._greeted = false;
     this.close(); this._publish();
   },
   _removeBeacon() {
@@ -689,9 +726,11 @@ export const shipbreakingYard = {
         }
       }
     }
-    if (near && !this._inside && now(state) >= this._nextOffer) { this.offerCatalog(); this._nextOffer = now(state) + 30; }
-    if (!near && this._inside) this.close();
-    this._inside = near;
+    if (!near && this._greeted) { this.close(); this._greeted = false; }
+    else if ((this._offerOrigin === 'approach' || this._offerOrigin === 'remote')
+      && (!this._availableForHail() || (this._offerOrigin === 'approach' && !this._onApron()))) this.close();
+    if (near && this._offerOrigin) this._greeted = true;
+    if (near && !this._greeted) this.invite();
     if (now(state) >= this._nextRead) { this._publish(); this._nextRead = now(state) + .1; }
     if (this._selectedModuleId && this._selectedJobId && now(state) >= this._nextPartRead) {
       this._nextPartRead = now(state) + .3;
@@ -710,7 +749,7 @@ export const shipbreakingYard = {
     this._selectedModuleId = null; this._selectedJobId = null; this.close();
   },
   afterContinue() {
-    this._restoring = false; this._needsHydrate = true; this._nextRead = 0; this._nextOffer = 0; this._inside = false;
+    this._restoring = false; this._needsHydrate = true; this._nextRead = 0; this._nextOffer = 0; this._greeted = false;
     this._publish();
   },
   newGame() {
@@ -718,8 +757,8 @@ export const shipbreakingYard = {
     for (const job of Object.values(this._row.jobs)) this.physics.shelve(job);
     this._removeBeacon(); this.physics.resetBindings(); this._row = freshYardState(this.state.meta?.seed || 1);
     this.state.shipbreakingYard = this._row; this._restoring = false; this._busy = false;
-    this._retirePending = false;
-    this._needsHydrate = true; this._nextRead = 0; this._nextOffer = 0; this._inside = false;
+    this._retirePending = false; this._incomingLock = false;
+    this._needsHydrate = true; this._nextRead = 0; this._nextOffer = 0; this._greeted = false;
     this._selectedModuleId = null; this._selectedJobId = null; this.close(); this._publish();
   },
   destroy() {
