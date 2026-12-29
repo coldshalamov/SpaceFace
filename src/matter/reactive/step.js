@@ -138,6 +138,22 @@ function heatAndQueueReactions(world, bodies, contacts, dt, out) {
   }
 }
 
+// Restore just the outstanding field calculation. Advancing the material
+// clock here would repeat heat, reactions, cues and salvage.
+export function restoreMagneticPulls(world, pending) {
+  // Legacy saves have no outstanding pairs. Recompute from the law, never
+  // import a force vector or transfer a pull to newly arrived cargo.
+  const { dt, pairs } = pending || {};
+  if (!Number.isFinite(dt) || dt < BUDGET.dtMin || dt > BUDGET.dtMax
+    || !Array.isArray(pairs) || !pairs.length || pairs.length > BUDGET.maxBodies * BUDGET.maxMachines) return null;
+  const out = { impulses: [], cues: [], anchorRecoil: [], lawEvals: 0 };
+  planFerro(world, [...world.bodies.values()].sort(byId), dt, out);
+  const impulses = out.impulses.filter(p =>
+    typeof p.bodyId === 'string' && typeof p.anchorId === 'string'
+    && pairs.some(pair => pair?.bodyId === p.bodyId && pair.anchorId === p.anchorId));
+  return impulses.length ? { dt, impulses } : null;
+}
+
 function planFerro(world, bodies, dt, out) {
   const machines = [...world.machines.values()].sort(byId).filter(machine => machine.enabled);
   for (let i = 0; i < bodies.length; i++) {

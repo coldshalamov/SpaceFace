@@ -7,6 +7,7 @@
 import { queryTagged, queryVersion, registerEntityTag, tagVersionKey } from '../core/entityQuery.js';
 import { makeEntity } from '../core/entity.js';
 import {
+  hasPendingAnchoredPhysicsImpulse,
   prepareExternalPhysicsImpulse,
   queuePhysicsImpulse,
   syncDerivedPhysicsMass,
@@ -22,7 +23,7 @@ import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { ADHESIVE, ADHESIVE_LINES } from '../data/reactiveMatter/adhesive.js';
 import { modelById } from '../data/reactiveMatter/models.js';
 import { refreshAdhesiveCoat, stepAdhesive } from '../matter/reactive/adhesive.js';
-import { stepReactiveMatter } from '../matter/reactive/step.js';
+import { restoreMagneticPulls, stepReactiveMatter } from '../matter/reactive/step.js';
 import { balanceFracture, inheritFractureCredit, reserveFracture } from './hullFracture.js';
 import { entityLocalPointToWorld } from '../combat/geometry.js';
 import { removeCargo } from './cargo.js';
@@ -641,6 +642,7 @@ export const reactiveMatter = {
         if (this.pending.length > 128) this.pending.shift();
       }));
       this._off.push(ctx.bus.on('sector:exit', () => this._clearLive()));
+      this._off.push(ctx.bus.on('save:loaded', () => this._resumePulls()));
       this._off.push(ctx.bus.on('game:new', () => this.newGame()));
     }
   },
@@ -737,6 +739,7 @@ export const reactiveMatter = {
       state.reactiveMatterCues = EMPTY_CUES;
     }
     state.reactiveMatterLast = result;
+    this._lastPulls = result;
     return result;
   },
 
@@ -775,7 +778,29 @@ export const reactiveMatter = {
     this._sceneSector = sectorId;
   },
 
+  // The loaded roster exists before the first physics solve. Waiting for
+  // update() here would put the sorter one physics step behind the crate.
+  _resumePulls() {
+    const state = this.state, world = state.reactiveMatterWorld;
+    const pending = this._pendingPulls;
+    if (!pending) return;
+    this._pendingPulls = null;
+    const live = this._live.sync(state);
+    const resumed = [];
+    for (const pull of pending.impulses) {
+      const crane = live.get(state, pull.anchorId), cargo = live.get(state, pull.bodyId);
+      if (!crane || crane.isPlayer || crane.data?.persistenceOwner !== 'reactiveMatter'
+        || crane.data.reactiveMachine?.key !== pull.anchorId || !world.machines.get(pull.anchorId)?.anchored
+        || !cargo || cargo.isPlayer || cargo.data?.persistenceOwner !== 'reactiveMatter'
+        || cargo.data.reactiveMatter?.key !== pull.bodyId) continue;
+      queuePair(state, live, world, pull, pending.dt);
+      resumed.push(pull);
+    }
+    this._lastPulls = { dt: pending.dt, impulses: resumed };
+  },
+
   _clearLive() {
+    this._lastPulls = this._pendingPulls = null;
     const world = this.state?.reactiveMatterWorld;
     const rows = this._live.sync(this.state).rows;
     if (world) syncBodies(world, rows);
@@ -789,15 +814,27 @@ export const reactiveMatter = {
 
   serialize() {
     const world = ensureWorld(this.state);
-    syncBodies(world, this._live.sync(this.state).rows);
+    const live = this._live.sync(this.state);
+    syncBodies(world, live.rows);
     const saved = saveReactiveWorld(world);
     saved.bodies = saved.bodies.filter((body) => body.role !== 'observer');
+    // Physics ran before the sorter. A save can fall between the matched
+    // impulses being issued and both bodies consuming them on the next tick.
+    const last = this._pendingPulls || this._lastPulls;
+    const pairs = [];
+    for (const { source, bodyId, anchorId } of last?.impulses || []) {
+      if (source !== 'ferro' || typeof bodyId !== 'string' || typeof anchorId !== 'string') continue;
+      const anchor = live.get(this.state, anchorId);
+      if (this._pendingPulls || (anchor && hasPendingAnchoredPhysicsImpulse(anchor))) pairs.push({ bodyId, anchorId });
+    }
+    if (pairs.length) saved.pendingFerro = { dt: last.dt, pairs };
     return saved;
   },
 
   deserialize(data) {
     this._clearLive();
     this.state.reactiveMatterWorld = loadReactiveWorld(data);
+    this._pendingPulls = restoreMagneticPulls(this.state.reactiveMatterWorld, data?.pendingFerro);
     this._sceneSector = null;
   },
 

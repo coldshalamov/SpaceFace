@@ -35,6 +35,67 @@ test('Adventure habitat uses real numeric entities and one equal/opposite anchor
   f.sim.dispose();
 });
 
+test('Continue carries one undelivered magnet pull to the same pair, even across a second save', t => {
+  const a = fixture(), b = fixture();
+  t.after(() => { a.sim.dispose(); b.sim.dispose(); });
+  a.sim.runTicks(1);
+  const take = f => {
+    const bodies = f.state.entityList.filter(e => e.alive !== false && e.data?.persistenceOwner === 'reactiveMatter');
+    const crate = bodies.find(e => e.data.reactiveMatter.modelId === 'ferro_crate');
+    const crane = bodies.find(e => e.data.reactiveMachine);
+    return [consumePhysicsCommand(crate)?.impulses.map(({ x, z }) => [x, z]), consumeAnchoredPhysicsImpulse(crane)];
+  };
+  const saved = structuredClone(a.system.serialize());
+  const original = take(a);
+  assert.equal(original[0].length, 1);
+  assert.ok(original[1].x < 0);
+  b.system.deserialize(saved);
+  b.system.deserialize(structuredClone(b.system.serialize()));
+  b.system._place();
+  b.sim.bus.emit('save:loaded', {});
+  b.sim.bus.emit('save:loaded', {});
+  const resaved = b.system.serialize();
+  assert.deepEqual(resaved.pendingFerro, saved.pendingFerro);
+  assert.deepEqual(take(b), original);
+  b.system.deserialize(resaved);
+  b.system._place();
+  b.sim.bus.emit('save:loaded', {});
+  assert.deepEqual(take(b), original);
+  assert.deepEqual(take(b), [undefined, null]);
+  const spent = a.system.serialize();
+  b.system.deserialize(spent);
+  b.system._place();
+  b.sim.bus.emit('save:loaded', {});
+  assert.deepEqual(take(b), [undefined, null], 'consumed pulls stay consumed');
+});
+
+test('a saved pull excludes late arrivals, duplicate entries and invalid timing', t => {
+  const a = fixture(), b = fixture();
+  t.after(() => { a.sim.dispose(); b.sim.dispose(); });
+  a.sim.runTicks(1);
+  const crane = a.state.entityList.find(e => e.data?.reactiveMachine);
+  const late = { key: 'late', modelId: 'ferro_crate', x: crane.pos.x + 3, z: crane.pos.z };
+  installReactiveEntity(a.state, late, a.sim.helpers);
+  const saved = a.system.serialize();
+  assert.ok(saved.bodies.some(row => row.id === late.key));
+  const { pairs } = saved.pendingFerro;
+  assert.equal(pairs.length, 1);
+  pairs.push({ ...pairs[0] });
+  b.system.deserialize(saved);
+  b.system._place();
+  const added = installReactiveEntity(b.state, late, b.sim.helpers);
+  b.sim.bus.emit('save:loaded', {});
+  assert.equal(consumePhysicsCommand(added), null);
+  const original = b.state.entityList.find(e => e.data?.reactiveMatter?.key === pairs[0].bodyId);
+  assert.equal(consumePhysicsCommand(original).impulses.length, 1);
+  for (const pendingFerro of [undefined, { dt: 1e9, pairs }, { dt: saved.pendingFerro.dt, pairs: [{ bodyId: 1, anchorId: 2 }] }]) {
+    b.system.deserialize({ ...saved, pendingFerro });
+    b.system._place();
+    b.sim.bus.emit('save:loaded', {});
+    assert.equal(b.system.serialize().pendingFerro, undefined);
+  }
+});
+
 test('a saved demo tape never commands the real Adventure player', () => {
   const f = fixture();
   f.state.reactiveMatterDemo = { tape: [{ from: 0, to: 100, thrust: 1, heading: 0, brake: 1 }] };
