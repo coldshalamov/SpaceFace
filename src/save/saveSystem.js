@@ -3349,6 +3349,8 @@ export const save = {
         }
         subset._stableKey = stableEntityKeyOf(saved);
         subset._occupantGeneration = Number.isSafeInteger(saved.occupantGeneration) ? saved.occupantGeneration : null;
+        if (saved.type === 'wreck' && !saved.flags?.persistent && d.worldRecordId == null
+            && subset._occupantGeneration > 0) subset._transientWreck = true;
         state.restoreRuntimeStamps.set(saved.id, subset);
       }
       if (saved.type !== 'station') continue;
@@ -4601,7 +4603,13 @@ export const save = {
       if (ref.kind === 'worldJob') return resolveWorldJobCombatRef(state, ref, incomingJobs);
       if (ref.kind === 'persistent') {
         const mapped = entityIdRemap && entityIdRemap.get(String(ref.saveId));
-        return mapped != null && state.entities?.has(mapped) ? mapped : null;
+        const entity = mapped != null && state.entities?.get(mapped);
+        if (!entity) return null;
+        // The saved id can be remapped. A reused slot cannot inherit a timed wreck's pin.
+        const stamp = state.restoreRuntimeStamps?.get(Number(ref.saveId));
+        if (stamp?._transientWreck && (!entity.alive || entity.type !== 'wreck' || entity.data?.lightRow
+            || entity.occupantGeneration !== stamp._occupantGeneration)) return null;
+        return mapped;
       }
       return null;
     };

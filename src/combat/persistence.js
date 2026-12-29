@@ -162,7 +162,7 @@ function soleResident(state, id) {
   }
   return found;
 }
-import { occupantGenerationOf } from '../core/entity.js';
+import { occupantGenerationOf, occupantLifeOf } from '../core/entity.js';
 
 export const COMBAT_SAVE_SCHEMA_VERSION = 1;
 const CINDER_TOW_REF = 'cinderAftermath';
@@ -234,7 +234,7 @@ export function serializeCombatState(state, savedCarriers, savedBodies) {
     schemaVersion: COMBAT_SAVE_SCHEMA_VERSION,
     combatSchemaVersion: COMBAT_SCHEMA_VERSION,
     statusNextPendingSeq: positiveInteger(combat && combat.statusNextPendingSeq, 1),
-    entities: serializeCombatants(combat, refs),
+    entities: serializeCombatants(combat, refs, state, savedBodies),
     actions: serializeActions(combat, refs, savedAttachmentIds),
     attachments,
     // A save written mid-defeat is legal (the defeated wreck serializes deliberately), so the
@@ -690,11 +690,24 @@ function resolveCeresAttachmentEntity(state, ref, leases, custody = true) {
   return entity;
 }
 
-function serializeCombatants(combat, refs) {
+function serializeCombatants(combat, refs, state, savedBodies) {
   const out = [];
   const entities = combat && combat.entities && typeof combat.entities === 'object' ? combat.entities : {};
+  // Timed wrecks can survive Continue without a world record. Keep their field
+  // statuses on the exact saved life. Do not enroll them as action or line endpoints.
+  let savedWrecks;
+  for (const row of savedBodies || []) {
+    if (row?.type !== 'wreck' || refs.has(entityKey(row.id))) continue;
+    const runtime = entities[row.id], live = state.entities?.get(row.id);
+    const life = occupantLifeOf(row);
+    if (!life || !live?.alive || live.type !== 'wreck' || live.data?.lightRow || ceresAttachmentRef(live)
+        || live.occupantGeneration !== life || runtime?.occupantGeneration !== life
+        || runtime.entityId !== row.id) continue;
+    if (!runtime.pendingStatuses?.length && !Object.keys(runtime.statuses || {}).length) continue;
+    (savedWrecks ??= new Set()).add(entityKey(row.id));
+  }
   for (const key of Object.keys(entities).sort(compareEntityKeys)) {
-    const ref = refs.get(entityKey(key));
+    const ref = refs.get(key) || (savedWrecks?.has(key) && { kind: 'persistent', saveId: key });
     if (!ref) continue;
     const runtime = clonePlain(entities[key]);
     if (!runtime || typeof runtime !== 'object') continue;
