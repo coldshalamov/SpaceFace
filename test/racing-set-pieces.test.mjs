@@ -123,6 +123,9 @@ for (const level of RACE_LEVELS) test(`native race pack has a legal route throug
           }));
           const serviceRight = shutterDef.serviceLateralWU - cue.serviceWidthWU / 2;
           assert.ok(mostLeft <= serviceRight, `physical shutter retains the entire ${cue.serviceWidthWU}WU service cut`);
+          assert.ok(Math.hypot(body.pos.x - cue.waitPos.x, body.pos.z - cue.waitPos.z)
+            > cue.waitRadiusWU + player.radius + Math.SQRT2 * body.radius,
+          'the entire refuge clears the moving shutter even on the largest hull');
           assert.ok(cue.serviceWidthWU >= 2 * player.radius + 16, 'largest hull has passing clearance');
           assert.ok(shutterDef.serviceLateralWU + player.radius <= mission.params.gateRadiusWU);
         }
@@ -146,6 +149,8 @@ for (const level of RACE_LEVELS) test(`native race pack has a legal route throug
     assert.equal(ports.inspect().acceptedManeuvers, 0, 'tactical AI never acquires race helm authority');
     if (refuge) assert.ok(Math.hypot(player.pos.x - refuge.waitPos.x, player.pos.z - refuge.waitPos.z) < 0.1,
       'waiting ship remains safe while the actual pack and hazard pass');
+    if (refuge) assert.equal(warnings.filter(event => event.id === refuge.id && event.warningS >= 8).length, 1,
+      'the scheduled hazard gives one full eight-second approach warning');
     for (const event of warnings) assert.ok(Math.abs(event.countdownS - event.warningS) < DT + 1e-6, 'full notice precedes movement');
     if (level.course.courseId.includes('helios')) assert.ok([...motion.values()].some(row => row.kind === 'crossing' && row.distance > 130));
     if (shutterDef) {

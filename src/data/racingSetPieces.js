@@ -30,8 +30,10 @@ export const RACING_SET_PIECES = Object.freeze({
       ['return_knuckle', 'quarry_hook'],
       ['return_knuckle', 'quarry_hook'],
     ),
+    // Let the freighter clear the fast inside approach before the pack
+    // rolls off Return Knuckle. Faster pilots can still beat it across.
     crossing: Object.freeze({ id: 'textile_workfleet', name: 'Textile workfleet crossing',
-      legIndex: 10, fraction: 0.6, warningS: 8, startsAtS: 42, lateralWU: 82,
+      legIndex: 10, fraction: 0.6, warningS: 8, startsAtS: 39, lateralWU: 82,
       waitBackWU: 185, waitRadiusWU: 42, hullId: 'ship_mule' }),
   }),
   circuit_tethys_tally: Object.freeze({
@@ -44,11 +46,13 @@ export const RACING_SET_PIECES = Object.freeze({
       ['berth_hook', 'tally_pivot'],
       ['tally_pivot', 'berth_hook'],
     ),
+    // Put the refuge beyond the entry turn where the pack fans left. Keep
+    // the full twenty-second closure over the lead group at the later cut.
     shutter: Object.freeze({ id: 'tally_customs_shutter', name: 'Tally customs shutter',
-      legIndex: 6, fraction: 0.5, warningS: 8, startsAtS: 12, opensAtS: 32,
+      legIndex: 6, fraction: 0.7, warningS: 8, startsAtS: 15, opensAtS: 35,
       openLateralWU: -116, closedLateralWU: -52, radiusWU: 25, mass: 600,
       maxAccelWU: 8, maxSpeedWU: 12, serviceLateralWU: 32, serviceWidthWU: 96,
-      waitBackWU: 100, waitRadiusWU: 40 }),
+      waitBackWU: 110, waitRadiusWU: 40 }),
   }),
   circuit_veil_wash: Object.freeze({
     anchors: Object.freeze([
