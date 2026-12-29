@@ -185,9 +185,13 @@ export function partitionUpdateSystems(systems, { state = null, bus = null, comp
   if (state && typeof state === 'object') {
     clockRecords.set(state, freshRecord(Number(state.simTime), resolveActiveSimMode(state)));
   }
-  function resetClocks() {
+  function resetClocks(afterRestore = false) {
     if (state && typeof state === 'object') {
-      clockRecords.set(state, freshRecord(Number(state.simTime), resolveActiveSimMode(state)));
+      // A save can finish restoring before the flight picture is ready. Loading
+      // runs no game clock. Keep the restored time and bind the mode on entry,
+      // before the first post-load step can replace the baseline with tick + 1.
+      const mode = afterRestore && state.mode === 'loading' ? null : resolveActiveSimMode(state);
+      clockRecords.set(state, freshRecord(Number(state.simTime), mode));
     } else {
       clockRecords = new WeakMap();
     }
@@ -213,6 +217,8 @@ export function partitionUpdateSystems(systems, { state = null, bus = null, comp
     if (!record) {
       record = freshRecord(seeded ? Number(host.simTime) : NaN, mode, seeded);
       clockRecords.set(host, record);
+    } else if (record.mode === null) {
+      record.mode = mode;
     } else if (record.mode !== mode) {
       markReseed(record, record.mode, mode);
       record.mode = mode;
@@ -224,7 +230,7 @@ export function partitionUpdateSystems(systems, { state = null, bus = null, comp
   const clockUnsubscribes = [];
   if (bus && typeof bus.on === 'function' && state && typeof state === 'object') {
     for (const eventName of ['game:new', 'save:restoring', 'save:loaded']) {
-      const unsubscribe = bus.on(eventName, resetClocks);
+      const unsubscribe = bus.on(eventName, () => resetClocks(eventName === 'save:loaded'));
       if (typeof unsubscribe === 'function') clockUnsubscribes.push(unsubscribe);
     }
   }

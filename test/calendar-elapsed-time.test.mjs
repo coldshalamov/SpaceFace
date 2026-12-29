@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
-import { partitionUpdateSystems } from '../src/core/catchupPolicy.js';
+import { partitionUpdateSystems, updateQueueForThisStep } from '../src/core/catchupPolicy.js';
 import { createSimulation } from '../src/core/sim.js';
 import { CALENDAR_CLOCK_IDS } from '../src/runtime/authoritativeSystemManifest.js';
 import { crafting } from '../src/systems/crafting.js';
@@ -136,6 +136,29 @@ test('game:new and save events reset the calendar clock baseline so restores nev
   assert.equal(partitions.updateDt(cal, 1 / 60, state), 0.5,
     'a reset across the load boundary yields only post-reset elapsed time');
   partitions.dispose();
+});
+
+test('Continue keeps all six ticks of the first NPC work turn after flight admission', t => {
+  const bus = createBus();
+  const state = { runtime: { profileId: 'production' }, mode: 'flight', simTime: 42, tick: 2520 };
+  const jobs = stub('npcJobsRuntime', []);
+  const partitions = partitionUpdateSystems([jobs], { state, bus });
+  t.after(() => partitions.dispose());
+  const dt = 1 / 60;
+  partitions.updateDt(jobs, dt, state);
+  bus.emit('save:restoring');
+  Object.assign(state, { mode: 'loading', tick: 450, simTime: 450 * dt });
+  bus.emit('save:loaded', { visualGatePending: true });
+  state.mode = 'flight';
+  const turns = [];
+  for (let tick = 451; tick <= 462; tick++) {
+    state.tick = tick;
+    state.simTime = tick * dt;
+    if (updateQueueForThisStep(partitions, state).includes(jobs)) {
+      turns.push([tick, Math.round(partitions.updateDt(jobs, dt, state) / dt)]);
+    }
+  }
+  assert.deepEqual(turns, [[456, 6], [462, 6]]);
 });
 
 test('a partition without state or bus still queues and uses fixed dt on its first call', () => {
