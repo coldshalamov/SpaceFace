@@ -12,6 +12,7 @@ import { placeSeatCss } from '../placeBackdrop.js';
 import { PLATE, QUIET, STENCIL } from './houseParts.js';
 
 const F = '.sf-play[data-stage="bay"]';
+const CHOICE = `${F}[data-first="false"]:has([data-pick="arena"]:not([hidden]))`;
 const WIDE = '@media (min-width:1000px) and (min-height:600px)';
 
 const buildStyles = () => `
@@ -162,6 +163,22 @@ ${WIDE} {
   ${F} .sf-play-pick__opt { font-size:17px !important; }
   ${F} .sf-play__go-word { font-size:21px !important; }
   ${F}[data-first="true"] { --wall:24cqh !important; }
+  ${CHOICE} { --wall:clamp(355px,46cqh,445px) !important; }
+}
+
+/* Keep the arena tip once a second room is open, even on a short wall. */
+@media (width < 1000px), (height <= 760px) {
+  ${CHOICE} .sf-play__pitch { margin:4px 0 6px !important; }
+  ${F} [data-pick="arena"] .sf-play-pick__line {
+    display:block !important; grid-area:3 / 1 / 4 / -1 !important; padding:0 0 4px !important;
+    color:rgb(243 234 214 / .85) !important; font:400 clamp(13px, 1.5cqw, 15px)/1.25 var(--dp-face-read, sans-serif) !important;
+  }
+}
+@media (orientation:landscape) and (height <= 435px) {
+  ${CHOICE} .sf-play__title { font-size:clamp(28px,8cqh,36px) !important; }
+  ${CHOICE} .sf-play__picks { gap:0 !important; }
+  ${CHOICE} .sf-play-pick { padding-block:0 !important; }
+  ${CHOICE} .sf-play__go { margin-top:4px !important; }
 }
 
 }

@@ -357,9 +357,9 @@ const signatureLine = (arenaId) =>
  * not finished get no card and no tile here.
  */
 export const ARENA_DESCRIPTIONS = Object.freeze({
-  helios_core: Object.freeze(['Madame Kiln’s Foundry', 'Hard banks, tight gaps and moving machinery. Turn pursuit into a pile-up.', signatureLine('helios_core')]),
-  lagrange_crucible: Object.freeze(['Lagrange Rift', 'A collapsed core and a burning planet pull the fight around the room. Sling round the core, throw enemies into its throat, and raid the vault on the far side.', signatureLine('lagrange_crucible')]),
-  cryo_drift: Object.freeze(['Cryo Graveyard', 'Three heated hulks stand in a frozen channel. Bowl boulders down the ice, whip the spires, and knock frozen hulls into the reactor plume.', signatureLine('cryo_drift')]),
+  helios_core: Object.freeze(['Madame Kiln’s Foundry', 'Swing a rock past the centre post. Dodge fire behind the west bank.', signatureLine('helios_core')]),
+  lagrange_crucible: Object.freeze(['Lagrange Rift', 'Tow ore through the split keel. Release sideways near the star to sling it back faster.', signatureLine('lagrange_crucible')]),
+  cryo_drift: Object.freeze(['Cryo Graveyard', 'Drift between the reactor halves to regain control. Knock frozen ships into the plume.', signatureLine('cryo_drift')]),
 });
 
 /**
