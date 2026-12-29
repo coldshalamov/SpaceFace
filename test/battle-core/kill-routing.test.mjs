@@ -10,6 +10,33 @@ import { installAdventureXp } from '../../src/world/adventureXp.js';
 import { createRunState } from '../../src/core/runState.js';
 import { survivalRewards } from '../../src/systems/survivalRewards.js';
 
+test('crash receipts use the last contact of the exact life, including a held-body fallback', () => {
+  const state = createGameState(47), bus = createBus(), pilot = { id: 1, type: 'ship' };
+  state.entities.set(1, pilot);
+  state.playerId = 1;
+  const meta = [{ id: 'ship', role: 'fighter', threat: { credits: 1, baseScore: 1 } }];
+  const system = Object.assign(Object.create(battle), {
+    state, bus, kinds: () => ({ meta, broodFirst: 1 }),
+    packs: { adventure: () => true, died: () => null },
+    _outside: [pilot, { id: 2, type: 'wreck' }], _how: new Map([['5:1', 'thrown']]),
+  });
+  let receipt;
+  bus.on('light:killed', p => { receipt = p; });
+  system._drain({ origin: { x: 0, z: 0 }, world: { drain(tell) {
+    const crash = (s, g, other) => tell(L.E_CRASH, s, g, 0, 0, other, 70, 8, 0);
+    const death = (s, g, paid = 1) => tell(L.E_DIED, s, g, 0, 0, L.C_CRASH, paid, 0, 0);
+    crash(3, 0xffffff, 1); crash(3, 0xffffff, 0); // the last hit was a ram
+    crash(3, 0, 1); // same slot after the generation wraps
+    crash(259, 0, 0); // same generation, cannot alias slot 3 through a 32-bit shift
+    crash(4, 1, -1); // a wall or another row
+    crash(7, 1, 0);
+    death(3, 0xffffff); death(3, 0); death(259, 0); death(4, 1); death(5, 1); death(6, 1);
+    death(7, 1, 0); // a pilot contact alone does not grant a kill
+  } } });
+  assert.deepEqual(receipt.rows.map(r => r.how), ['ram', 'thrown', 'ram', 'thrown', 'thrown', null, null]);
+  assert.equal(receipt.count, 6);
+});
+
 test('light kills keep the sector of the battle step and reach one live faction owner', t => {
   const bus = createBus(), state = createGameState(47);
   const from = 'sector_sker_haven';

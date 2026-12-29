@@ -85,6 +85,9 @@ export const LIGHT_LAW = Object.freeze({
 });
 const BURNING = STATUS_DEFS.find((d) => d.id === 'status_burning');
 
+// The generation is 24 bits (layout.blood). Use arithmetic so slots above 255 keep their high bits.
+const contactKey = (slot, gen) => slot * 0x1000000 + gen;
+
 /** Settings that never change after boot, written once when the table is made: bt_reset clears h and g, never f,
  *  and the Blood passes only read these slots (engine/battle/table.blood reset; zones/move/status/brood reads). */
 function writeConstantSettings(f, broodFirst) {
@@ -757,9 +760,7 @@ export const battle = {
     const world = table.world, state = this.state, origin = table.origin, list = this._outside;
     const meta = this.kinds().meta;
     const dead = [];
-    const how = new Map();
-    const met = new Map();
-    const spent = new Set();
+    let met, spent;
     const run = state.run;
     const inRound = run?.phase === 'active' && state.mode === 'flight';
     const first = this.kinds().broodFirst;
@@ -771,14 +772,21 @@ export const battle = {
     // Adventure's rows are a raid's own: their blasts and bites pass its ships by, and land softer on the pilot.
     const raid = this.packs.adventure();
     const own = (target, team) => raid && target !== pilot && target.team === team;
+    const spares = (target, team) => target === pilot && team === pilot.team;
     const toPilot = (target) => (raid && target === pilot ? LIGHT_PACK.damageToPilot : 1);
     world.drain((type, slot, gen, x, z, a, b, c, kind, dx, dz, team) => {
-      const wx = x + origin.x, wz = z + origin.z;
       // A listener ended the run while the list was being read: the rest belongs to a table that is gone.
       if (this._epoch !== epoch) return;
+      if (type === L.E_CRASH) {
+        // A recorded null means a wall or another row. No record means a grabbed body may own the kill.
+        const other = a >= 0 ? list[a] : null;
+        (met ??= new Map()).set(contactKey(slot, gen), other ?? null);
+        if (other) this._thrownWreck(table, other, b, spent ??= new Set());
+        return;
+      }
+      const wx = x + origin.x, wz = z + origin.z;
       // A row told this step may already be buried or reborn: who did it rides in the event, never in the row.
       const pattern = meta[kind]?.pattern || 'hit';
-      const spares = (target) => target === pilot && team === pilot.team;
       // The old Brood only ran while a round was live: its rows hurt nobody between rounds.
       const brood = (type === L.E_STRIKE || type === L.E_BLAST) && kind >= first;
       if (brood && !inRound) return;
@@ -787,7 +795,7 @@ export const battle = {
       const family = teller >= first ? meta[teller]?.id.split(':')[0] : null;
       if (type === L.E_STRIKE) {
         const target = list[a];
-        if (target && !spares(target) && !own(target, team)) {
+        if (target && !spares(target, team) && !own(target, team)) {
           const ram = pattern === 'RAM' || pattern === 'SAW';
           // Contact from a blade, a dash or the Tendril's body pays the run ledger's ram scale.
           const scaled = ram || family === 'tendril';
@@ -799,16 +807,10 @@ export const battle = {
         }
       } else if (type === L.E_SHOTHIT) {
         const target = list[a];
-        if (target && !spares(target)) {
+        if (target && !spares(target, team)) {
           this._hurtOutside(target, b * toPilot(target), wx, wz, 'light_shot');
           this._shove(target, { x: dx, z: dz }, c);
         }
-      } else if (type === L.E_CRASH) {
-        // What it met: the pilot's hull, something of his making, or (-1) another row or a wall.
-        const other = a >= 0 ? list[a] : null;
-        met.set(`${slot}:${gen}`, other);
-        if (other) this._thrownWreck(table, other, b, spent);
-        how.set(`${slot}:${gen}`, other === pilot && pilot ? 'ram' : 'thrown');
       } else if (type === L.E_HURT) {
         // Only the pilot's own work is printed, as for ships in Swarm (dx carries that on a hurt row).
         if (dx > 0 && meta[kind]?.role !== 'none' && meta[kind]?.role !== 'brood' && b !== L.C_SELF && b !== L.C_CLEAR && a > 0) this._addHurt(wx, wz, a);
@@ -821,7 +823,7 @@ export const battle = {
         for (let i = 0; i < list.length; i++) {
           if (world.out?.O_KIND[i] > 2) continue;
           const e = list[i];
-          if ((e.type !== 'ship' && e.type !== 'drone') || spares(e) || own(e, team)) continue;
+          if ((e.type !== 'ship' && e.type !== 'drone') || spares(e, team) || own(e, team)) continue;
           // A lobbed splash (no body of its own) is aimed at the pilot and takes nobody else.
           if (family && slot < 0 && e !== pilot) continue;
           const reach = a + (e.radius || 6);
@@ -855,8 +857,8 @@ export const battle = {
         // The row may already be reborn: take everything from the event.
         const died = meta[c];
         const tag = this.packs.died(slot, gen);
+        const struck = a === L.C_CRASH ? met?.get(contactKey(slot, gen)) : undefined;
         if (a !== L.C_CLEAR && died?.role === 'brood') {
-          const struck = met.get(`${slot}:${gen}`);
           let cause = a === L.C_ROPE ? 'collision' : CAUSE_NAMES[a] || 'direct';
           // Ploughed or hit by something moving is a collision; flung into something still is the terrain.
           if (a === L.C_CRASH && struck && Math.hypot(struck.vel?.x || 0, struck.vel?.z || 0) >= LIGHT_LAW.bowl) cause = 'collision';
@@ -864,8 +866,12 @@ export const battle = {
           broodDead.push({ id: died.id.split(':')[0], cause, credited: b > 0, x: wx, z: wz, threat: died.threat,
             key: `light:${slot}:${gen}`, vel: { x: dx, z: dz }, blast: this._blastKills?.get(`${slot}:${gen}`) || null });
         } else if (a !== L.C_CLEAR && died && died.role !== 'none') {
-          dead.push({ kind: died.id, cause: CAUSE_NAMES[a] || 'direct', credited: b > 0, x: wx, z: wz,
-            how: b > 0 && a === L.C_CRASH ? how.get(`${slot}:${gen}`) || this._how.get(`${slot}:${gen}`) || null : null,
+          let how = null;
+          if (b > 0 && a === L.C_CRASH) {
+            if (struck === undefined) how = this._how.get(`${slot}:${gen}`) || null;
+            else how = struck && struck === pilot ? 'ram' : 'thrown';
+          }
+          dead.push({ kind: died.id, cause: CAUSE_NAMES[a] || 'direct', credited: b > 0, x: wx, z: wz, how,
             key: `light:${slot}:${gen}`, level: died.level, threat: died.threat, role: died.role,
             factionId: died.factionId, bountyCr: died.bountyCr, shipClass: died.shipClass, mass: died.mass,
             // A pack row stands for its encounter's fighters: their faction, and a share of what they are worth.
