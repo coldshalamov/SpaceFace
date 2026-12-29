@@ -405,19 +405,30 @@ function mountLights(root, site) {
 // Rewrite only the existing marks, never a trap, tool or search light.
 function signalGates(batch, lights, signal) {
   const dir = signal?.dir || 0;
+  const cargo = signal?.load;
   if (dir === lights.dir && (!dir || (signal.beams === lights.beams &&
-      signal.hoops === lights.hoops && signal.turns === lights.turns))) return;
+      signal.hoops === lights.hoops && signal.turns === lights.turns &&
+      cargo?.beams === lights.loadBeams && cargo?.hoops === lights.loadHoops &&
+      cargo?.turns === lights.loadTurns))) return;
   lights.dir = dir;
+  lights.loadBeams = cargo?.beams;
+  lights.loadHoops = cargo?.hoops;
+  lights.loadTurns = cargo?.turns;
   lights.beams = signal?.beams;
   lights.hoops = signal?.hoops;
   lights.turns = signal?.turns;
   const { color, base, mouths } = lights;
   let exit;
   for (const gate of lights.fences) {
-    const n = signal?.[gate.key] || 0;
+    const pilot = signal?.[gate.key] || 0;
+    const load = cargo?.[gate.key] ?? pilot;
     const rank = dir < 0 ? gate.n - gate.i : gate.i + 1;
-    if (n === gate.n) exit = gate.tint;
+    if (pilot === gate.n && load === gate.n) exit = gate.tint;
+    // One half of the mark per body. Never tell a hauler the whole gate
+    // is clear while the load is still rounding the turn.
+    const middle = (gate.start + gate.end) / 2;
     for (let i = gate.start; i < gate.end; i++) {
+      const n = i < middle ? pilot : load;
       color.fromArray(base, i*3);
       if (n >= rank) color.setHex(0x84ffde);
       else if (n && n + 1 === rank) color.multiplyScalar(1.7);
@@ -426,7 +437,8 @@ function signalGates(batch, lights, signal) {
   }
   for (let side = 0; side < 2; side++) {
     const cleared = exit && side === Number(dir > 0);
-    color.setHex(cleared ? exit : LAMP);
+    const ready = cargo && side === Number(dir < 0);
+    color.setHex(cleared ? exit : ready ? 0x84ffde : LAMP);
     for (const i of mouths[side]) batch.setColorAt(i, color);
   }
   batch.instanceColor.needsUpdate = true;

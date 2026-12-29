@@ -188,7 +188,7 @@ export function flightBrief(state, target) {
     ${reply ? `<div class="gm-fb-lead"><b>Optional pursuit</b> · ${pulse} again on a signalling tow to call a ${esc(reply.name)}.</div>` : ''}
     <div class="gm-fb-keys"><b>${esc(view)}</b> switch view<br>${esc(chaseIntro(state, device))}
       ${!site.flank && !job ? `<br>${pulse} for a cargo contact.` : ''}</div>
-    ${flown ? '<div class="gm-fb-lead"><b>Tow trial</b> · Bring 15 t or more back through the same lights as your ship. Stay attached. Heaviest wins, then fastest.</div>' : ''}
+    ${flown ? '<div class="gm-fb-lead"><b>Tow trial</b> · Tow 15 t or more into the white lights until they turn mint. Take both through every gate. Each body lights half. Stay attached. Heaviest wins, then fastest.</div>' : ''}
   </div>`;
 }
 

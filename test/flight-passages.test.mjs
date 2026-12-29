@@ -293,12 +293,20 @@ test('the last body through stops the tow clock, with one refill and no credit f
       state.simTime += 1 / 30;
       state.tick += 2;
       observePassage(state, bus);
+      if (z === -260) assert.deepEqual(state.passageLampView?.load, { beams:0, turns:0, hoops:0 });
+      if (z === -85) {
+        assert.equal(state.passageLampView.beams, 1);
+        assert.equal(state.passageLampView.load.beams, 0);
+      }
       if (z === 180) {
         assert.equal(events.length, 1);
         assert.deepEqual(read(), prior || null, 'pilot alone cannot finish for the trailing load');
+        if (!fault) assert.equal(state.passageLampView.load.beams, 3);
+        if (fault === 'cut') assert.equal(state.passageLampView, null);
       }
     }
     assert.equal(events.length, 1);
+    if (fault === 'skip') assert.ok(calls.some(e => e.text === 'Tow missed 2'));
     if (!fault) {
       const tow = calls.find(e => e.text.startsWith('Tow '));
       assert.ok(tow);
@@ -378,6 +386,26 @@ test('the flight worker sends each earned light once, from either end, and clear
     assert.equal(page.state.passageLampView, null);
     state.nav.autopilot.active = false;
   }
+  const load = state.entityList.find(e => e.data?.oneOffId === site.id + '_load');
+  const id = 461;
+  state.player.tether = { active:true, targetId:load.id, attachmentId:id };
+  state.combat.attachments.byId[id] = { id, state:'active', ownerId:ship.id,
+    ownerGeneration:ship.occupantGeneration, targetId:load.id, targetGeneration:load.occupantGeneration };
+  for (let z = -260; z <= -80; z += 10) {
+    Object.assign(load.pos, at(0, z - 40), { y:-62 });
+    traverse(f, [[0, z]], -62);
+  }
+  await flush();
+  assert.equal(page.state.passageLampView.beams, 1);
+  assert.deepEqual(page.state.passageLampView.load, { beams:0, turns:0, hoops:0 });
+  Object.assign(load.pos, at(0, -85), { y:-62 });
+  traverse(f, [[0, -55]], -62);
+  await flush();
+  assert.equal(page.state.passageLampView.load.beams, 1);
+  state.player.tether.active = false;
+  observePassage(state, worker.bus);
+  await flush();
+  assert.equal(page.state.passageLampView.load, undefined);
 });
 
 test('the first missed gate counts from the entrance without treating ordinary flyovers as attempts', () => {

@@ -144,14 +144,18 @@ function segmentNear(a, x, z, px, pz, radius) {
 // update at a gate, even if presentation skipped the whole crossing.
 function signalLamps(state, a) {
   const prior = state.passageLampView;
-  if (!a?.dir || !(a.beams || a.turns || a.hoops)) {
+  const tow = a?.tow;
+  if (!tow && (!a?.dir || !(a.beams || a.turns || a.hoops))) {
     if (prior) state.passageLampView = null;
     return;
   }
-  const { site, dir, beams, turns, hoops } = a;
+  const { site, beams, turns, hoops } = a;
+  const dir = a.dir || tow.dir;
   if (prior?.id === site.id && prior.dir === dir && prior.beams === beams
-      && prior.turns === turns && prior.hoops === hoops) return;
+      && prior.turns === turns && prior.hoops === hoops && prior.load?.beams === tow?.beams
+      && prior.load?.turns === tow?.turns && prior.load?.hoops === tow?.hoops) return;
   state.passageLampView = { id: site.id, dir, beams, turns, hoops };
+  if (tow) state.passageLampView.load = { beams:tow.beams, turns:tow.turns, hoops:tow.hoops };
 }
 
 function missedGate(bus, a) {
@@ -311,7 +315,11 @@ function trackFreight(state, a) {
 function finishFreight(state, bus, a) {
   const f = a.tow;
   a.tow = null;
-  if (f.crossed !== f.route) return;
+  if (f.crossed !== f.route) {
+    const gate = f.route === 'crest' ? f.hoops : f.route === 'dive' ? f.beams : f.turns;
+    bus.emit('toast', { kind:'stunt', channel:'stunt', ttl:2.6, text:'Tow missed ' + (gate + 1) });
+    return;
+  }
   const flags = state.story?.flags;
   const cs = Math.round((state.simTime - a.start) * 100);
   if (!flags || !(cs > 0)) return;

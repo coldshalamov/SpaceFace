@@ -99,7 +99,7 @@ test('the first finish reveals a return challenge and each light line keeps its 
   const site = FLIGHT_PASSAGES[0], flags = {}, state = { story:{ flags } };
   assert.doesNotMatch(flightBrief(state, zone(site)), /Tow trial/);
   flags[site.id + '_dive_cs'] = 497;
-  assert.match(flightBrief(state, zone(site)), /Tow trial.*15 t/);
+  assert.match(flightBrief(state, zone(site)), /Tow trial.*15 t.*mint.*lights half/);
   flags[site.id + '_dive_tow_t'] = 24;
   flags[site.id + '_dive_tow_cs'] = 523;
   flags[site.id + '_flank_tow_t'] = '<svg>';
