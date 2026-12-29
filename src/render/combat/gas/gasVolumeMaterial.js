@@ -173,6 +173,12 @@ const VERTEX = /* glsl */`
   uniform vec2 uPixelRange;    // projected diameter in px that maps to min / max samples
 
   void main() {
+    // The final alpha is opacity times absorption, which is at most one.
+    // Cull the proxy before marching when even solid smoke would discard.
+    if (aGasScale.w < 0.004) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
+    }
     float count = max(1.0, aGasFilm.y);
     float span = count - 1.0;
     float phase = clamp(aGasTint.w, 0.0, 1.0);
@@ -257,16 +263,16 @@ const FRAGMENT = /* glsl */`
   }
 
   // Square-root companding in the bake keeps tenuous edges alive in four bits; undo it here.
-  vec2 gasDensity(vec3 p, float cell) {
-    vec3 uvw = (0.5 + clamp(p, 0.0, 1.0) * (GRID - 1.0) + gasCellOrigin(cell) * GRID) / FILM_DIMS;
+  vec2 gasDensity(vec3 p, vec3 cellOrigin) {
+    vec3 uvw = (0.5 + clamp(p, 0.0, 1.0) * (GRID - 1.0) + cellOrigin * GRID) / FILM_DIMS;
     vec2 d = textureLod(uDensityFilm, uvw, 0.0).rg;
     return d * d;
   }
 
   /** Baked displacement in grid cells per frame interval. */
-  vec3 gasMotion(vec3 p, float cell) {
+  vec3 gasMotion(vec3 p, vec3 cellOrigin) {
     vec3 uvw = (0.5 + clamp(p, 0.0, 1.0) * (MOTION_GRID - 1.0)
-      + gasCellOrigin(cell) * MOTION_GRID) / MOTION_DIMS;
+      + cellOrigin * MOTION_GRID) / MOTION_DIMS;
     return (textureLod(uMotionField, uvw, 0.0).rgb * 2.0 - 1.0) * uMotionMax;
   }
 
@@ -292,6 +298,8 @@ const FRAGMENT = /* glsl */`
 
     // Family and frame interval are constant along the ray. These textures
     // have one level, so reads inside divergent steps use explicit LOD zero.
+    vec3 cellA = gasCellOrigin(vCells.x);
+    vec3 cellB = gasCellOrigin(vCells.y);
     bool burning = family == 0;
     vec3 key = uKeyDirection * 0.055;
     vec2 transport = vec2(vBlend, 1.0 - vBlend) * cellToFilm;
@@ -306,7 +314,7 @@ const FRAGMENT = /* glsl */`
 
       // Sub-voxel structure: the cell's own solved motion field, tiled, used as a domain warp.
       vec3 tiled = fract(p * shape.w + detailOffset);
-      vec3 detailFlow = gasMotion(tiled, vCells.x);
+      vec3 detailFlow = gasMotion(tiled, cellA);
       p += detailFlow * shape.z;
 
       // Test the warped location, just as the soft edge below does.
@@ -320,10 +328,10 @@ const FRAGMENT = /* glsl */`
 
       // Motion-vector frame interpolation: walk each frame toward the other along its own baked
       // transport before blending. A straight cross-dissolve of two volumes boils; this does not.
-      vec3 m0 = gasMotion(p, vCells.x);
-      vec3 m1 = gasMotion(p, vCells.y);
-      vec2 fieldA = gasDensity(p - m0 * transport.x, vCells.x);
-      vec2 fieldB = gasDensity(p + m1 * transport.y, vCells.y);
+      vec3 m0 = gasMotion(p, cellA);
+      vec3 m1 = gasMotion(p, cellB);
+      vec2 fieldA = gasDensity(p - m0 * transport.x, cellA);
+      vec2 fieldB = gasDensity(p + m1 * transport.y, cellB);
       vec2 field = mix(fieldA, fieldB, vBlend);
 
       float density = field.r;
@@ -343,8 +351,8 @@ const FRAGMENT = /* glsl */`
 
         // Two taps along one fixed key. Bounded single scattering reveals the baked lobes and
         // cavities as rounded masses; it is not a flat opacity mask.
-        float nearBlocker = gasDensity(p + key, vCells.x).r;
-        float farBlocker = gasDensity(p + key * 2.4, vCells.x).r;
+        float nearBlocker = gasDensity(p + key, cellA).r;
+        float farBlocker = gasDensity(p + key * 2.4, cellA).r;
         float blocker = nearBlocker + farBlocker;
         float light = exp(-blocker * look.x);
         float painted = 0.08 + 0.42 * smoothstep(0.16, 0.40, light)

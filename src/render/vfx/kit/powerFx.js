@@ -1111,7 +1111,8 @@ export class PowerFx {
   }
 
   /** Sustain live fields with directional flow sparks instead of floor circles (owner 2026-11-23). */
-  _sustain(state) {
+  _sustain(state, player) {
+    let overlap = 0;
     const list = state && state.fields && state.fields.active;
     const t = this.time;
     const arenaFlow = this._arenaFlow || (this._arenaFlow = new Map());
@@ -1121,6 +1122,11 @@ export class PowerFx {
         if (!f || (f.kind !== 'repulsor' && f.kind !== 'well' && f.kind !== 'seed') || !f.center || !(f.radius > 0)) continue;
         const id = String(f.id);
         const { x, z } = this._toLocal(f.center.x, f.center.z);
+        if (player?.pos && overlap < 2) {
+          const dx = player.pos.x - f.center.x, dz = player.pos.z - f.center.z;
+          const r2 = f.radius * f.radius;
+          overlap += Math.max(0, Math.min(1, (1 - (dx * dx + dz * dz) / r2) * 3));
+        }
         const echo = this.echoes.get(id);
         if (echo) { echo.x = x; echo.z = z; echo.alive = true; }
         // Arena-planted wells and repulsors read through subtle directional flow streaks inside
@@ -1149,6 +1155,7 @@ export class PowerFx {
         }
       }
     }
+    this.sheets.setTraffic(Math.max(overlap - 1, state?.render?.incomingBoltPressure || 0));
     this.stats.boundaries = 0;
     for (const [id, echo] of this.echoes) {
       if (!echo.alive) { if (this.time - echo.born > 0.5) this.echoes.delete(id); continue; }
@@ -1240,7 +1247,7 @@ export class PowerFx {
     this.shells.time = this.time;
     this.sheets.time = this.time;
     this.sheets.beginSustained();
-    this._sustain(state);
+    this._sustain(state, player);
     sustainShovePower(this, state);
     this._sustainWells(state);
     this._sustainPin(state);

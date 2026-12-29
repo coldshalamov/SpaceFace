@@ -335,6 +335,32 @@ export class ActionPrimitiveComposer {
     const family=s.recipe.primitive||actionPrimitiveForVerb(verb);
     const cutoff=s.recipe.continuous?clamp((progress-.50)*2.2)-.1:clamp((progress-.62)*2.9)-.1;
     const feed=clamp(age/(.10+s.seed*.07));
+    if(s.kind==='mining.cargo.full'){
+      // Opposed doors stop against a solid crossbar on the miner. Nothing
+      // crosses the bar, even on the last frame of the warning.
+      const gap=reduced?0:1-smooth(age/.13);
+      const axis=a+Math.PI/2,lip=r*.62;
+      const x=s.x+Math.cos(a)*lip,z=s.z+Math.sin(a)*lip;
+      for(let side=-1;side<=1;side+=2){
+        const at=side*(w*.45+gap*w*1.15);
+        this._piece(6,x,z,axis,at-w*.55,at+w*.55,w*.38,w*.46,-w*.44,0,0,
+          seed+side,alpha,1,-.1,.85);
+      }
+      this._piece(3,x,z,axis,-w*1.24,w*1.24,w*.27,w*.30,0,0,0,seed,alpha*(1-gap),1,-.1,.98);
+      return;
+    }
+    if(s.kind==='mining.heat.overheated'){
+      // A hot tool stays seated. Scorched metal recedes from the tip back
+      // to the mount without emitting a vent or claiming ore.
+      const residual=1-smooth(progress);
+      for(let side=-1;side<=1;side+=2){
+        this._piece(3,s.x,s.z,a,r*.16,r*.95,w*.44,w*.38,side*w*.14,side*w*.63,0,
+          seed+side,alpha*.85,1,-.1,.4+residual*.45);
+        this._piece(5,s.x,s.z,a,r*.28,r*(reduced?.92:.62+.35*residual),w*.26,w*.29,
+          side*w*.12,side*w*.66,0,seed+side,alpha*residual,1,-.1,.54+.90*residual);
+      }
+      return;
+    }
     if(s.event==='optic:contact'){
       // The projectiles carry the long flight. Leave a thin hot caustic
       // where each child actually escaped; the family cap can yield fewer
@@ -463,7 +489,16 @@ export class ActionPrimitiveComposer {
         const x=s.x-Math.sin(a)*flank*side,z=s.z+Math.cos(a)*flank*side;
         const delay=side<0?0:.07,local=smooth((age-delay)/.14);
         const peel=reduced?0:smooth((progress-.48)/.45);
-        if(failed||blocked){
+        if(s.kind==='travel.jump.failed'){
+          // The charged rails unwind into their stern mounts. Interdiction
+          // still pushes across the hull, and only a launch throws exhaust.
+          const retract=reduced?.76:smooth((age-delay)/.44);
+          const tip=r*(.82-1.27*retract);
+          this._piece(6,x,z,a,-r*.75,tip,w*.63,w*.52,side*w*.45,0,0,
+            seed+side,alpha*local,1,-.1,1.05-.69*retract);
+          this._piece(3,x,z,a,tip-r*.16,tip,w*.74,w*.34,0,0,0,
+            seed+side*2.2,alpha*local*(1-.62*retract),1,-.1,1.1-.6*retract);
+        }else if(failed||blocked){
           this._piece(4,x,z,a+(side<0?Math.PI:0),-.72,.55,w*.8,w*1.1,0,0,
             r*(.35+(1-Math.exp(-Math.max(0,flowTime-delay)*4))*.9),seed+side,
             alpha*local,1,cutoff+side*.08,blocked?1.5:1.1);

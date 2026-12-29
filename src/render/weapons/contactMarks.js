@@ -56,6 +56,26 @@ export function heatForWeaponVariant(variant) {
   return 0.8;
 }
 
+// The slot owns how long a wound stays on the ship. The weapon owns how
+// quickly it loses heat. Reuse the sign of aMark.x for metal only.
+const DENT = Object.freeze({ profile: -1, heatLife: 1.1, fracture: 0.28 });
+const BURN = Object.freeze({ profile: -2, heatLife: 3.4, fracture: 0.34 });
+const CUT = Object.freeze({ profile: -3, heatLife: 2.2, fracture: 0.30 });
+const PULSE = Object.freeze({ profile: -2, heatLife: 1.5, fracture: 0.14 });
+
+export function metalScarForVariant(variant) {
+  switch (variant) {
+    case 'thermal-bolt':
+    case 'torpedo':
+    case 'vector-mine':
+    case 'missile': return BURN;
+    case 'siege-lance':
+    case 'continuous-beam': return CUT;
+    case 'pulse-bolt': return PULSE;
+    default: return DENT;
+  }
+}
+
 /**
  * What kind of mark a contact leaves. Before this, every scar in the game — a slug through a hull,
  * a mining head working an ore face, a chip off an ice body — was the same molten blackbody gouge.
@@ -204,7 +224,32 @@ const FRAGMENT_SHADER = /* glsl */`
     col = mix(col, vec3(0.022, 0.012, 0.009), rim * 0.86);
     float alpha = (scorch * 0.85 + rim * 0.45) * vOpacity;
 
-    if (vKind > 0.5) {
+    if (vKind < -0.5) {
+      // The deformation survives the heat. Grazing strikes inherit the
+      // plate-local tangent, so the lips turn with the receiver.
+      float wear = vFracture;
+      float edge = 0.28 + wear * 0.19;
+      float profile = r;
+      float cracks = 0.0;
+      if (vKind < -2.5) {
+        profile = length(vec2(d.x * 0.62, d.y * 1.95)) + wob * 0.05;
+      } else if (vKind < -1.5) {
+        // Blistered pool with a bead of melt settled around its perimeter.
+        profile = r + wob * 0.065;
+        edge += 0.09;
+      } else {
+        profile = length(vec2(d.x * 0.88, d.y * 1.22)) + wob * 0.10;
+        cracks = radialCracks(d, r, wear, vSeed) * wear;
+      }
+      float aa = clamp(fwidth(profile), 0.045, 0.30);
+      float lip = 1.0 - smoothstep(0.02, 0.09 + aa, abs(profile - edge));
+      float pit = 1.0 - smoothstep(edge - aa, edge + aa, profile);
+      float top = clamp(0.42 + d.y + wob * 0.31, 0.0, 1.0);
+      vec3 cold = vec3(0.019, 0.015, 0.018) + vec3(0.40, 0.38, 0.34) * top * lip;
+      float hot = vHeat * max(cracks, pit * 0.82 + lip * 0.35);
+      col = mix(cold, scorchBlackbody(hot), smoothstep(0.0, 0.19, hot));
+      alpha = max(max(pit, lip), max(scorch * 0.68, cracks)) * vOpacity;
+    } else if (vKind > 0.5 && vKind < 4.0) {
       float cracks = radialCracks(d, r, vFracture, vSeed);
       if (vKind < 1.5) {
         // GOUGE. Rock does not melt, it chips: a dark shadowed rim around a FRESH pale face that
@@ -564,14 +609,15 @@ export class HullScorchPool {
       && (spec.markKind == null || spec.markKind === CONTACT_MARK_KINDS.scorch)) {
       s.life = Math.max(ENEMY_HULL_SCORCH_MIN_LIFE_S, finiteOr(spec.life, 4));
     }
-    s.heatLife = spec.heatLife || 0;
+    s.metalProfile = spec.metal?.profile || 0;
+    s.heatLife = spec.metal?.heatLife || spec.heatLife || 0;
     s.age = 0;
     s.opacity = Math.max(0, finiteOr(spec.opacity, 1));
     s.heat0 = Math.min(1, Math.max(0, finiteOr(spec.heat, 0.8)));
     // Default 0 (scorch) and 0 (fresh) keep every existing caller's mark exactly as it was.
     s.markKind = Math.max(0, Math.min(6, Math.round(finiteOr(spec.markKind, 0))));
     s.surfaceSplash = spec.surfaceSplash === true;
-    s.fracture = Math.min(1, Math.max(0, finiteOr(spec.fracture, 0)));
+    s.fracture = Math.min(1, Math.max(0, finiteOr(spec.fracture, spec.metal?.fracture || 0)));
     s.seed = Number.isFinite(spec.seed) ? spec.seed : weaponEffectSeed(`${s.targetId}:${++this._spawnSerial}`);
     s.r = finiteOr(spec.r, 0.2);
     s.g = finiteOr(spec.g, 0.55);
@@ -676,7 +722,7 @@ export class HullScorchPool {
         s.cutKey != null ? 0 : s.stretch);
       this.color.setXYZ(drawn, s.r, s.g, s.b);
       this.mark.setXYZ(drawn,
-        s.surfaceSplash ? s.markKind + Math.min(0.98, s.age / s.life * 0.98) : s.markKind,
+        s.surfaceSplash ? s.markKind + Math.min(0.98, s.age / s.life * 0.98) : s.markKind || s.metalProfile,
         s.fracture, s.seed);
       if (s.part && pose?.anchor) {
         const part = s.part;

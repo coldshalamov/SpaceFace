@@ -337,7 +337,7 @@ export function sustainLiveCharges(fx, state) {
     const age = time - burst.born;
     if (age >= BOMB_LIGHT_SECONDS) { fx._bombBursts.delete(id); continue; }
     sourceLight(fx, `bomb:${id}`, burst.x, (burst.y || 0) + 16, burst.z, '#ffb35c',
-      0.3 + (fx.reduced.flash ? 12 : 65) * Math.pow(1 - age / BOMB_LIGHT_SECONDS, 2),
+      0.3 + (fx.reduced.flash ? 12 : 65) * burst.share * Math.pow(1 - age / BOMB_LIGHT_SECONDS, 2),
       burst.radius, burst.born + BOMB_LIGHT_SECONDS);
   }
 }
@@ -383,21 +383,26 @@ export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
   // layers against a quarter of the 720p raster, including nearby smoke
   // still in the transient ring long after its light has expired.
   const pixelSize = fx.host.wuPerPx?.(x, z);
-  const covered = pixelSize > 0 ? fx.sheets.plumeAreaNear(x, z, R, t) : 0;
+  const covered = fx.sheets.plumeAreaNear(x, z, R, t);
+  const nearby = fx.sheets.recentBlastCount;
+  const share = 1 / (1 + nearby);
   const room = pixelSize > 0
     ? (230400 * pixelSize * pixelSize - covered) / Math.max(1, Math.PI * R * R) : 11;
-  const allowance = Math.floor(room);
+  const allowance = Math.min(Math.floor(room), nearby > 1 ? 4 : nearby ? 6 : 11);
   // Even the last hot lobe can fill the chase view. Spend the remaining
   // projected area on its opacity while the sparks keep their full contrast.
-  const fill = Math.max(0.16, Math.min(1, room));
+  const fill = Math.max(0.16, Math.min(1, room, Math.sqrt(share)));
   const lobes = Math.max(3, Math.min(7, allowance - 1));
   const smoke = Math.max(1, Math.min(4, allowance - lobes));
   for (let i = 0; i < lobes; i++) {
     const angle = unit(seed, 10 + i) * TAU;
     const reach = i === 0 ? 0 : R * (0.14 + 0.15 * unit(seed, 30 + i));
+    // An overlapping shoulder is local turbulence. Only the core needs
+    // to shade the full diameter of the fireball.
+    const width = nearby && i !== 0 ? R * 0.67 : R;
     emitSheet(fx, x, y + 1 + (i % 3) * 0.8, z, t + (i % 3) / 120,
       angle, 0, reach, 0.32 + 0.14 * unit(seed, 40 + i),
-      R * 0.42, R * 1.04, R * 0.44, R * 1.12,
+      width * 0.42, width * 1.04, width * 0.44, width * 1.12,
       3.6, 1.15, 0.19, SHEET_KIND.PLUME_SHEET,
       0.65, 0.12, 0.025, 0.8, 0.94 * fill, unit(seed, 50 + i), -2.1, 2.4);
   }
@@ -410,7 +415,7 @@ export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
       0.035, 0.032, 0.03, 0.92, 0.68 * fill, unit(seed, 80 + i), 0.8, 2.1);
   }
   // The shock reaches separate pieces of plating: outward dust and seam sparks, never a loop.
-  const fronts = fx.reduced.motion ? 4 : 8;
+  const fronts = fx.reduced.motion || nearby ? 4 : 8;
   const sweep = riseSq ? Math.sqrt(Math.max(0, frontReach * frontReach - riseSq)) : frontReach;
   for (let i = 0; deck != null && sweep > R * .1 && i < fronts; i++) {
     const angle = (i + 0.21 * unit(seed, 90 + i)) / fronts * TAU;
@@ -428,9 +433,14 @@ export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
   }
   // All thrown fragments retain the host velocity plus their kick; no cosmetic drag erases it.
   const sparks = Math.ceil(40 * scale), chips = Math.ceil(24 * scale), dust = Math.ceil(12 * scale);
-  for (let i = 0; i < sparks + chips + dust; i++) {
+  // Preserve the original seed offsets for retained chips and dust.
+  const fraction = Math.max(0.25, share);
+  const keepSparks = Math.ceil(sparks * fraction), keepChips = Math.ceil(chips * fraction);
+  const keep = keepSparks + keepChips + Math.ceil(dust * fraction);
+  for (let j = 0; j < keep; j++) {
+    const grain = j >= keepSparks + keepChips, chip = !grain && j >= keepSparks;
+    const i = j + (grain || chip ? sparks - keepSparks : 0) + (grain ? chips - keepChips : 0);
     const angle = unit(seed, 150 + i) * TAU;
-    const chip = i >= sparks && i < sparks + chips, grain = i >= sparks + chips;
     const speed = (chip ? 90 : grain ? 38 : 170) + unit(seed, 250 + i) * (chip ? 140 : grain ? 60 : 280);
     // Narrow cooling splinters catch the light at different angles.
     const glint = chip ? .22 + unit(seed, 340 + i) ** 3 : 0;
@@ -446,13 +456,13 @@ export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
   }
   if (opts?.light !== false) {
     fx._bombBursts ||= new Map();
-    fx._bombBursts.set(id, { born: t, x: gx, y, z: gz, radius: Math.max(300, R * 6) });
-    sourceLight(fx, `bomb:${id}`, gx, y + 16, gz, '#ffb35c', fx.reduced.flash ? 12.3 : 65.3,
+    fx._bombBursts.set(id, { born: t, x: gx, y, z: gz, share, radius: Math.max(300, R * 6) });
+    sourceLight(fx, `bomb:${id}`, gx, y + 16, gz, '#ffb35c', 0.3 + (fx.reduced.flash ? 12 : 65) * share,
       Math.max(300, R * 6), t + BOMB_LIGHT_SECONDS);
   }
   if (!kill) fx._chargeHosts?.delete(id);
   // Existing opaque-scene refraction follows the pressure, without a luminous radial sprite.
-  if (!fx.reduced.motion) fx.host.distortion?.({ x, y: y + 1, z, radius: R * 1.1, strength: 0.7, life: 0.2 });
+  if (!fx.reduced.motion && !nearby) fx.host.distortion?.({ x, y: y + 1, z, radius: R * 1.1, strength: 0.7, life: 0.2 });
 }
 
 // ---- the bought strikes (systems/swarmCallins.js) ----

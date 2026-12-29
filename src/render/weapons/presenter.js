@@ -15,7 +15,7 @@ import { HeavyImpactVfx } from './heavyImpactVfx.js';
 import { WeaponRibbonPool } from './ribbonPool.js';
 import { DistortionField, DISTORTION_MODE, POWER_LENS_MAX_PIXELS } from './distortionField.js';
 import { WeaponLightPool } from './weaponLights.js';
-import { HullScorchPool, heatForWeaponVariant, CONTACT_MARK_KINDS, onVisiblePlate } from './contactMarks.js';
+import { HullScorchPool, heatForWeaponVariant, metalScarForVariant, CONTACT_MARK_KINDS, onVisiblePlate } from './contactMarks.js';
 import { createScarHistory, noteHullScorchStrike, resetScarHistory, SCAR_HISTORY_AFTER_HITS } from './scarHistory.js';
 import { resolveScarSkid, scarSkidSize } from './scarDirection.js';
 import { findScarSeat, reinforceScarSeat } from './scarSeats.js';
@@ -608,6 +608,7 @@ export class WeaponVfxPresenter {
       // the discharge fan slants with, stored hull-local, zeroed to the legacy mark on failure.
       const scorch = this._flashSpec(recipe.hull.scorchLife, 1.8, 1.15, 1);
       const heat = heatForWeaponVariant(recipe.variant) * a11y.flashOpacityScale;
+      const metal = metalScarForVariant(recipe.variant);
       const skidSize = scarSkidSize(scorch.size0, scorch.size1, skid.stretch, this._scarSkidSize ||= {});
       const captured = plate;
       // SCAR SEATS — a strike landing inside an existing kept seat is absorbed by that wound
@@ -623,6 +624,10 @@ export class WeaponVfxPresenter {
       if (seatIndex >= 0 && this.scorches.slots[seatIndex].part === captured.part) {
         this.scorches.slots[seatIndex].heat0 = heat;
         reinforceScarSeat(this.scorches.slots[seatIndex], captured.x, captured.y, captured.z);
+        const seat = this.scorches.slots[seatIndex];
+        seat.heatLife = metal.heatLife;
+        seat.metalProfile = metal.profile;
+        seat.fracture = Math.min(1, seat.fracture + metal.fracture);
       } else if (captured.attached) {
         // SCAR HISTORY — a hull under sustained fire keeps its last marks: once the book counts
         // SCAR_HISTORY_AFTER_HITS bare-hull strikes, this and later hits cool to charcoal and
@@ -658,7 +663,7 @@ export class WeaponVfxPresenter {
           stretch: skid.stretch,
           life: history.persistent ? history.life : scorch.life,
           opacity: scorch.opacity0,
-          heat,
+          heat, metal,
           persistent: history.persistent === true,
           r: _color.r,
           g: _color.g,
@@ -762,7 +767,8 @@ export class WeaponVfxPresenter {
     this._presenterQuietEmpty = false;
   }
 
-  _publishProjectileSample(count, pursuing = 0, other = 0, trails = 0) {
+  _publishProjectileSample(count, pursuing = 0, other = 0, trails = 0, incoming = 0) {
+    if (this.state?.render) this.state.render.incomingBoltPressure = incoming;
     const sample = this.projectileSample;
     sample.trails.length = trails;
     sample.pursuingPlayer.length = pursuing;
@@ -910,7 +916,9 @@ export class WeaponVfxPresenter {
     const budget = POOL_CAPS.bolts;
     const busyAt = budget.cap * budget.busyFraction;
     const crowded = entities.length > busyAt;
-    let hostileCount = 0;
+    let hostileCount = 0, incoming = 0;
+    const clearance = Math.max(8, Number(player?.radius) || 10);
+    const nearSq = (7 * clearance) ** 2;
     // Owned exceptional-speed scalar, shared per update: the player's own fire earns a
     // longer, wider connected wake (the same contract the trail-plan path applies).
     const exceptionalSpeed = this._contextExceptionalSpeed
@@ -935,9 +943,9 @@ export class WeaponVfxPresenter {
       const entity = held ? heldShots[i - entities.length] : entities[i];
       if (held && entity.projectileId != null && this.bolts.byEntity.has(entity.projectileId)) continue;
       if (!entity || !entity.alive || entity.type !== 'projectile') continue;
-      const hostile = crowded && !entity.terminal && entity.ownerId !== state?.playerId
+      const hostile = !entity.terminal && entity.ownerId !== state?.playerId
         && (player?.team == null || entity.team !== player.team);
-      if (hostile) hostileCount++;
+      if (crowded && hostile) hostileCount++;
       const recipe = projectileRecipe(entity);
       const prev = entity.prevPos || entity.pos;
       const committed = !!(entity.latestPos && (entity.weaponDrawKey || entity.visualRecipe));
@@ -1109,6 +1117,17 @@ export class WeaponVfxPresenter {
       const ax = vx / speed;
       const ay = vy / speed;
       const az = vz / speed;
+      // Use the displayed bolt pose. A distant barrage, a retiring sweep or
+      // a shot travelling away should never punch a hole in the player's VFX.
+      if (hostile && !held && player?.pos && incoming < 1 && boltHueFamily(entity.team) === 'warm') {
+        const dx = player.pos.x - currX, dy = (player.pos.y || 0) - y, dz = player.pos.z - currZ;
+        const distanceSq = dx * dx + dy * dy + dz * dz;
+        const along = dx * ax + dy * ay + dz * az;
+        if (distanceSq < nearSq && along > 0) {
+          const missSq = Math.max(0, distanceSq - along * along);
+          incoming = Math.max(incoming, (1 - distanceSq / nearSq) * Math.max(0, 1 - missSq / (9 * clearance * clearance)));
+        }
+      }
       const streakSeconds = Math.max(0, recipe.flight.dashLength * lodScale)
         / PROJECTILE_STREAK_REFERENCE_SPEED;
       let travelAtHead = Infinity;
@@ -1160,7 +1179,7 @@ export class WeaponVfxPresenter {
       this.bolts.writeBolt(bolt);
     }
     if (state?.render) state.render.projectilePressure = hostileCount > busyAt;
-    this._publishProjectileSample(count, pursuing, other, trails);
+    this._publishProjectileSample(count, pursuing, other, trails, incoming);
     if (fades) fadeRetiredBolts(this, fades, accessibilityProfile);
     for (const entityId of this.ribbons.byEntity.keys()) {
       if (!sample.byId.get(entityId)?.ribbon) this.ribbons.release(entityId);

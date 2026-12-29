@@ -10,6 +10,7 @@ import {
   STATUS_ATTACHED_PINNED_ID, STATUS_ATTACHED_UNMOORED_ID,
   STATUS_ATTACHED_VENT_ID, matterKindForStatusId,
 } from '../statusAttachedVfx.js';
+import { motionReducedFromSettings } from '../vfxAccessibility.js';
 import { readPresentedPose } from '../presentedFrameRecord.js';
 import { createActionSurfaceBatch, ActionPrimitiveComposer } from './actionPrimitives.js';
 import { ForceParticleFlow } from './forceParticleFlow.js';
@@ -221,7 +222,7 @@ export class StatusMatterVfx {
     this.slots=Array.from({length:STATUS_CAP+SINK_CAP},()=>({alive:false,id:null,entity:null,statusId:null,
       kind:null,recipe:null,seed:0,born:0,last:0,stopped:-1,expiresTick:0,stacks:1,particlePulse:-1,
       x:0,y:0,z:0,angle:0,hx:1,hz:1,top:0,hullY:0,axis:0,speed:0,opacity:1,truth:null,
-      ventSide:0,ventLx:0,ventLz:0,detail:null}));
+      ventSide:0,ventLx:0,ventLz:0,ventTick:null,detail:null}));
     this.live=0;this.time=0;this.disposed=false;
     this.stats={live:0,surfaces:0,particles:0,powered:0,dropped:0};
   }
@@ -245,7 +246,7 @@ export class StatusMatterVfx {
       if(!slot.alive)this.live++;
       slot.alive=true;slot.id=body.id;slot.entity=body;slot.generation=body.occupantGeneration;slot.statusId=statusId;slot.kind=kind;
       slot.recipe=RECIPES[kind];slot.seed=seedOf(body.id,statusId);slot.born=now;
-      slot.stopped=-1;slot.particlePulse=-1;
+      slot.stopped=-1;slot.particlePulse=-1;slot.ventTick=null;
     }
     slot.last=now;slot.expiresTick=active.expiresTick;slot.stacks=clamp(finite(active.stacks,1),1,3);
     const data=body.data;
@@ -265,10 +266,13 @@ export class StatusMatterVfx {
       if(!vent||typeof vent!=='object')return false;
       const slot=this._touch(body,id,kind,VENT_ACTIVE,state);
       if(!slot)return false;
-      // Stamp the hit seat in hull-local frame so the draw breathes from where
-      // the hull was actually hurt, even as the ship turns.
+      // A renewed receipt still contains the ORIGINAL world hit. Bind its
+      // offset once per wound, even when a new worker snapshot copied the latch.
+      const started=vent.startedTick??0;
+      if(slot.ventTick===started)return true;
+      slot.ventTick=started;
       const c=Math.cos(slot.angle),sn=Math.sin(slot.angle);
-      const wx=(Number(vent.x)||0)-slot.x,wz=(Number(vent.z)||0)-slot.z;
+      const wx=finite(vent.x,slot.x)-slot.x,wz=finite(vent.z,slot.z)-slot.z;
       slot.ventSide=vent.side===-1?-1:1;
       slot.ventLx=c*wx+sn*wz;slot.ventLz=-sn*wx+c*wz;
       return !!slot;
@@ -444,15 +448,14 @@ export class StatusMatterVfx {
     const alpha=smooth(age/.065)*(1-smooth(retired))*(flash?.52:1);
     const heat=cold?.12*(1-retired):1;
     const p=this.composer;
+    let wind=s.angle+Math.PI;
     if(s.kind==='burn'){
-      // Three fixed damage seats feed unequal rolling tongues. Stack count controls
-      // the sustained inferno, not merely a hidden number in the status bag.
       const burnLoad = clamp((s.stacks - 1) / 2);
       const burnScale = 0.86 + burnLoad * 0.46;
       // All three vents share the same apparent wind. The otherwise
       // unused reach channel (-1) selects the burning fold or wet patch.
       const vx=finite(s.entity.vel?.x),vz=finite(s.entity.vel?.z);
-      const wind=!cold&&vx*vx+vz*vz>9?Math.atan2(-vz,-vx):s.angle+Math.PI;
+      if(!cold&&!reduced&&vx*vx+vz*vz>9)wind=Math.atan2(-vz,-vx);
       // Three fixed damage seats feed unequal rolling tongues. A tongue sheds its
       // downstream edge and renews locally; neither the hull mark nor the assembly spins.
       for(let i=0;i<3;i++){
@@ -462,11 +465,14 @@ export class StatusMatterVfx {
         const spread=burnLoad*(.16+i*.095);
         p.piece(3,x,z,s.angle,-scale*.34,scale*(.32+spread),scale*(.24+spread*.42),scale*.075,0,0,0,i*2.3,
           alpha*.84,arrival,cut,heat*.42);
+        // A small burn has one main jet and two smouldering seats. More
+        // feed opens the other jets without moving the existing wound.
         if(cold)continue;
+        const supply=i===0?1:.26+.74*Math.min(1,burnLoad*(i===1?2:1.3));
         const fold=Math.sin(clock*(2.8+i*.57)+seed+i*1.9);
-        p.piece(1,x,z,wind+(i-1)*.26,-scale*.08,scale*(1.25+i*.23)*burnScale,
-          scale*(.28+i*.035)*burnScale,scale*(.48+i*.07)*burnScale,scale*.21*fold,0,-1,i*2.3,
-          alpha*(.74+i*.07),arrival,-.1,1.15+burnLoad*.44+fold*.14);
+        p.piece(1,x,z,wind+(i-1)*.26,-scale*.08,scale*(1.25+i*.23)*burnScale*supply,
+          scale*(.28+i*.035)*burnScale*supply,scale*(.48+i*.07)*burnScale*supply,scale*.21*fold*supply,0,-1,i*2.3,
+          alpha*(.74+i*.07)*supply,arrival,-.1,1.15+burnLoad*.44+fold*.14);
       }
     }else if(s.kind==='goo'){
       // Adjacent lenticular deposits have unequal wet rims and redistribute thickness
@@ -527,17 +533,21 @@ export class StatusMatterVfx {
         }
       }
     }else if(s.kind==='vent'){
-      // PIC-31 — a hurt hull breathes pale gas from the stamped hit seat: two
-      // parcels peel outward along the wound direction on staggered cycles and
-      // fade, so a loaded vent reads before it is repaired. Reduced motion
-      // holds one dim seat mark. Cutoff (repair/death) retires through the
-      // same fade every other kind uses. Hull-seated geometry, never a halo.
-      for(let i=0;i<2;i++){
-        const lap=reduced?.45:(clock*(.5+i*.13)+seed+i*.47)%1,drift=lap*lap*(3-2*lap);
-        this._at(s,s.ventLx*(1+drift*.8),s.ventLz*(1+drift*.8));
-        p.piece(2,this.pose.x,this.pose.z,s.angle+(s.ventSide<0?-1:1)*(.5+.3*drift),-scale*.10,scale*(.5+.22*drift),
-          scale*.11,scale*.08,(s.ventSide<0?-1:1)*scale*.16*drift,0,0,seed+i*2.1,
-          alpha*(reduced?.42:.62*(1-drift*.72)),smooth((age-i*.06)/.22),cold?retired*1.3-.1:-.1,cold?.05:.3);
+      // Keep the throat on the puncture, with one parcel separating and
+      // thinning in its wake. A repair stops the feed before the residue fades.
+      const ventClock=cold?Math.max(0,s.stopped-s.born):clock;
+      const axis=s.angle+Math.atan2(s.ventLz||s.ventSide*.01,s.ventLx);
+      const cutoff=cold?retired*1.3-.1:-.1;
+      this._at(s,s.ventLx,s.ventLz);
+      const x=this.pose.x,z=this.pose.z;
+      p.piece(2,x,z,axis,-scale*.09,scale*(reduced?.34:.59),scale*.12,scale*.10,
+        scale*.05*s.ventSide,0,0,seed,alpha*(reduced?.42:.72),smooth(age/.16),cutoff,cold?.05:.45);
+      if(!reduced){
+        const lap=(ventClock*.87+s.seed)%1,drift=smooth(lap);
+        const start=scale*(.18+drift*.60);
+        p.piece(2,x,z,axis,start,start+scale*(.50+drift*.35),scale*(.12+drift*.12),scale*.14,
+          s.ventSide*scale*.18*drift,0,0,seed+2.1,alpha*.63*Math.sin(Math.PI*lap),
+          smooth((age-.06)/.22),cutoff,cold?.05:.33);
       }
     }else if(s.kind==='metalHeat'){
       // Low, broken oxide islands. Fixed gaps expose the plating between pits.
@@ -580,10 +590,11 @@ export class StatusMatterVfx {
     if(s.kind==='burn'&&!cold&&!reduced&&age>.06){
       const pulse=Math.floor(age/.16);
       if(pulse>s.particlePulse){
-        s.particlePulse=pulse;this._at(s,-s.hx*.23,s.hz*.30);
+        const seat=s.stacks<2?0:pulse%3;
+        s.particlePulse=pulse;this._at(s,s.hx*(-.40+seat*.32),s.hz*(seat===1?-1:1)*(.26+s.seed*.18));
         if(this.toLocal)this.toLocal(this.pose.x,this.pose.z,this.local);else{this.local.x=this.pose.x;this.local.z=this.pose.z;}
         const b=this.burst;b.x=this.local.x;b.z=this.local.z;b.y=s.top+.25;
-        b.dx=-Math.cos(s.angle);b.dz=-Math.sin(s.angle);b.radius=scale*.9;
+        b.dx=Math.cos(wind);b.dz=Math.sin(wind);b.radius=scale*.9;
         b.seed=s.seed+pulse*.381966;b.count=flash?1:Math.min(4,1+s.stacks);b.life=.25;b.strength=flash?.32:.64;
         this.particles.emit(b);
       }
@@ -595,7 +606,7 @@ export class StatusMatterVfx {
     const dt=Math.max(0,now-this.time);this.time=now;
     if(!this.live&&!this.particles.live)return 0;
     const video=state.settings?.video,a11y=state.settings?.accessibility;
-    const reduced=!!(video?.motionReduce||a11y?.reducedMotion||a11y?.motionReduce);
+    const reduced=motionReducedFromSettings(state.settings)||!!(a11y?.reducedMotion||a11y?.motionReduce);
     const flash=!!(video?.flashReduce||a11y?.flashReduce||a11y?.reducedFlash);
     this.options.reducedMotion=reduced;this.options.reducedFlash=flash;
     if(reduced)this.particles.clear();else this.particles.update(dt,this.options);

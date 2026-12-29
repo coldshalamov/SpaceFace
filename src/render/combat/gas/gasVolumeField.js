@@ -119,6 +119,8 @@ class GasVolumeField {
 
     this._active = new Int32Array(CAPACITY);
     this._order = new Int32Array(CAPACITY);
+    this._distanceSq = new Float64Array(CAPACITY);
+    this._reuse = false;
     this._free = new Int32Array(CAPACITY);
     for (let i = 0; i < CAPACITY; i++) this._free[i] = CAPACITY - 1 - i;
     this._freeCount = CAPACITY;
@@ -180,6 +182,7 @@ class GasVolumeField {
     const next = !!active;
     if (this._budgetActive === next) return;
     this._budgetActive = next;
+    this._reuse = false;
     const stepRange = this.material && this.material.uniforms && this.material.uniforms.uStepRange;
     if (stepRange && stepRange.value && typeof stepRange.value.set === 'function') {
       if (next) stepRange.value.set(VFX_BUDGET.gasMinSteps, VFX_BUDGET.gasMaxSteps);
@@ -193,6 +196,7 @@ class GasVolumeField {
     if (this._freeCount <= 0) return -1;
     const slot = this._free[--this._freeCount];
     this._active[this._liveCount++] = slot;
+    this._reuse = false;
     this._familyLive[familyIndex]++;
     this._familyIndex[slot] = familyIndex;
     return slot;
@@ -345,6 +349,7 @@ class GasVolumeField {
     const ox = Number.isFinite(dx) ? dx : 0;
     const oz = Number.isFinite(dz) ? dz : 0;
     if (ox === 0 && oz === 0) return;
+    this._reuse = false;
     for (let cursor = 0; cursor < this._liveCount; cursor++) {
       const slot = this._active[cursor];
       this._x[slot] += ox; this._z[slot] += oz;
@@ -354,6 +359,7 @@ class GasVolumeField {
 
   clear() {
     while (this._liveCount > 0) this._retire(this._liveCount - 1);
+    this._reuse = false;
     this._lastSimTime = null;
     if (this._writtenCount !== 0) {
       assertDynamicBufferOwnerWritable(this.dynamicBufferOwner);
@@ -388,6 +394,16 @@ class GasVolumeField {
     const camY = camera && camera.position ? camera.position.y : 0;
     const camZ = camera && camera.position ? camera.position.z : 0;
 
+    // A paused or repeated picture can still change exposure, camera,
+    // budget, origin or population. Only exposure is uniform-only.
+    this.material.uniforms.uRadiance.value = this._radiance;
+    if (step === 0 && this._reuse && this._camX === camX && this._camY === camY && this._camZ === camZ) {
+      return this._writtenCount;
+    }
+    this._reuse = false;
+    this._camX = camX;
+    this._camY = camY;
+    this._camZ = camZ;
     let cursor = 0;
     let ordered = 0;
     while (cursor < this._liveCount) {
@@ -401,7 +417,10 @@ class GasVolumeField {
       const dy = this._y[slot] - camY;
       const dz = this._z[slot] - camZ;
       const distSq = dx * dx + dy * dy + dz * dz;
-      if (distSq <= family.drawRangeWu * family.drawRangeWu) this._order[ordered++] = slot;
+      if (distSq <= family.drawRangeWu * family.drawRangeWu) {
+        this._distanceSq[slot] = distSq;
+        this._order[ordered++] = slot;
+      }
       cursor++;
     }
     if (ordered === 0) {
@@ -418,13 +437,11 @@ class GasVolumeField {
     // between adjacent frames so it is near-linear in practice.
     for (let a = 1; a < ordered; a++) {
       const slot = this._order[a];
-      const ax = this._x[slot] - camX, ay = this._y[slot] - camY, az = this._z[slot] - camZ;
-      const aDist = ax * ax + ay * ay + az * az;
+      const aDist = this._distanceSq[slot];
       let b = a - 1;
       while (b >= 0) {
         const prev = this._order[b];
-        const px = this._x[prev] - camX, py = this._y[prev] - camY, pz = this._z[prev] - camZ;
-        if (px * px + py * py + pz * pz >= aDist) break;
+        if (this._distanceSq[prev] >= aDist) break;
         this._order[b + 1] = this._order[b];
         b--;
       }
@@ -468,8 +485,8 @@ class GasVolumeField {
         this._occX[slot], this._occY[slot], this._occZ[slot], this._occR[slot]);
     }
 
-    this.material.uniforms.uRadiance.value = this._radiance;
     this._publish(drawLimit);
+    this._reuse = true;
     this._writtenCount = drawLimit;
     return drawLimit;
   }

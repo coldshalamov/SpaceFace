@@ -300,7 +300,7 @@ const FRAGMENT = /* glsl */`
 uniform float uTime;
 uniform float uMotion;
 uniform float uFlash;
-uniform vec4 uPlayer; // scene-local player xz, y, protection radius
+uniform vec4 uPlayer; // xz in scene space, y = nearby traffic, w = player radius
 
 varying vec2 vUv;
 varying vec4 vColor;
@@ -355,6 +355,13 @@ void main() {
   vec3 pigmentCol = vColor.rgb * 0.015;
   bool protectPlayer = false;
 
+  // Open negative space only around the threatened ship. The leading lip,
+  // spiral seam and fine threads still carry the direction of the force.
+  float detail = 1.0;
+  if (uPlayer.y > 0.0 && (kind < 1.5 || kind > 6.5)) {
+    vec2 d = vWorldPos.xz - uPlayer.xz;
+    detail -= 0.76 * uPlayer.y * (1.0 - smoothstep(4.0, 49.0, dot(d,d) / (uPlayer.w*uPlayer.w)));
+  }
   if (kind < 0.5) {
     // BOW_WALL: razor-crisp leading compression lip + dark pressure trough + turbulent swept wake.
     protectPlayer = true;
@@ -376,10 +383,11 @@ void main() {
     float edgeCut = smoothstep(0.0, 0.22, u + (n1 - 0.5) * 0.16) * (1.0 - smoothstep(0.78, 1.0, u + (n1 - 0.5) * 0.16));
     float crestLift = 0.80 + 0.38 * heightR;
     if (strain < 0.0) crestLift *= 0.52 + 0.68 * sin(3.14159265*u);
-    hot = (lip * (1.18 + 0.65 * n2) + subLip + wakeGrad * wisps * 0.34) * crestLift * edgeCut * (0.45 + 0.55 * breakup);
-    darkBody = (wakeGrad * wisps * 0.60 + trough * 0.78) * breakup * endSoft * matter * 0.64;
+    hot = (lip * (1.18 + 0.65 * n2) + detail * (subLip + wakeGrad * wisps * 0.34)) * crestLift * edgeCut * (0.45 + 0.55 * breakup);
+    darkBody = (wakeGrad * wisps * 0.60 + trough * 0.78) * breakup * endSoft * matter * 0.64 * detail;
     hdrCap = 3.6;
   } else if (kind < 1.5) {
+    protectPlayer = true;
     // FLANK_CURTAIN: single silky, tapered turbulent energy/gravity stream (NO 3-rail toothpaste!).
     float ends = smoothstep(0.0, 0.18, u) * (1.0 - smoothstep(0.84, 1.0, u));
     float advect = u * 9.0 - clock * speed * 4.0 + seed * 13.7;
@@ -397,8 +405,8 @@ void main() {
     float flowPulse = 0.45 + 0.55 * pow(clamp(0.5 + 0.5 * sin(advect * 2.1 + n1 * 3.6), 1e-4, 1.0), 2.0);
     // Stream intensifies naturally toward destination (u -> 1) or tapers cleanly.
     float focus = 0.55 + 0.55 * smoothstep(0.15, 0.85, u);
-    hot = ((filament * 0.78 + fineThread) * flowPulse + veil * 0.28) * focus * ends;
-    darkBody = veil * (1.0 - filament * 0.5) * ends * matter * 0.52;
+    hot = ((filament * 0.78 + fineThread) * flowPulse + veil * 0.28 * detail) * focus * ends;
+    darkBody = veil * (1.0 - filament * 0.5) * ends * matter * 0.52 * detail;
     hdrCap = 2.6;
   } else if (kind < 2.5 && speed < 0.0) {
     // Two shared rails carry a quiet pulse outwards. Each four-span grip
@@ -541,8 +549,8 @@ void main() {
     float veil = max(0.0,1.0-q*q);
     float fade = smoothstep(0.0,0.24,u)*(1.0-smoothstep(0.91,1.0,u))*(1.0-smoothstep(0.68,1.0,abs(v)));
     float glow = veil*veil*(0.05+silk*silk*0.4);
-    hot = fade*(seam*(0.72+eddy*0.49)+lace*(0.24+0.44*eddy)+bank*0.39+glow)*(0.52+0.59*u);
-    darkBody = fade * veil * matter * 0.62;
+    hot = fade*(seam*(0.72+eddy*0.49)+detail*(lace*(0.24+0.44*eddy)+bank*0.39+glow))*(0.52+0.59*u);
+    darkBody = fade * veil * matter * 0.62 * detail;
     pigmentCol = vec3(0.017,0.006,0.045);
   } else {
     // PLUME_SHEET (6): wind-ripped deck dust/grit/smoke (speed >= 0) OR volumetric boiling fireball (speed < 0).
@@ -610,7 +618,9 @@ void main() {
 
   if (protectPlayer && uPlayer.w > 0.0) {
     float dPlayer = length(vWorldPos.xz - uPlayer.xz);
-    float keepClear = mix(0.16, 1.0, smoothstep(uPlayer.w * 0.75, uPlayer.w * 2.1, dPlayer));
+    float keepClear = mix(0.16 - 0.13 * uPlayer.y, 1.0,
+      smoothstep(uPlayer.w * (0.75 + 0.45 * uPlayer.y), uPlayer.w * (2.1 + 0.8 * uPlayer.y), dPlayer));
+    if (kind > 0.5 && kind < 1.5) keepClear = mix(1.0, keepClear, uPlayer.y);
     col *= keepClear;
     totalAlpha *= keepClear;
   }
@@ -854,6 +864,11 @@ export class ForceSheetField {
     else u.set(0, 0, 0, 0);
   }
 
+  setTraffic(pressure) {
+    const u = this.material.uniforms.uPlayer.value;
+    u.y = u.w > 0 ? Math.min(1, Math.max(0, pressure)) : 0;
+  }
+
   /** Reset frame-immediate sustained slice before running per-frame sustain emitters. */
   beginSustained() {
     this.sustainedCursor = 0;
@@ -922,14 +937,20 @@ export class ForceSheetField {
   // A blast admission reads only this fixed-size ring. The maximum sheet
   // width approximates the footprint over its life, including delayed births.
   plumeAreaNear(x, z, radius, time) {
-    const [origin, , shape, material] = this.arrays;
+    const [origin, path, shape, material, , style] = this.arrays;
+    this.recentBlastCount = 0;
     let area = 0;
     for (let i = 0; i < this.highWater; i++) {
       if (this.endTimes[i] <= time) continue;
       const o = (this.transientBase + i) * STRIDE;
       if (material[o + 3] !== SHEET_KIND.PLUME_SHEET) continue;
       const r = Math.max(shape[o], shape[o + 1]);
-      if ((origin[o] - x) ** 2 + (origin[o + 2] - z) ** 2 < (r + radius) ** 2) area += Math.PI * r * r;
+      if ((origin[o] - x) ** 2 + (origin[o + 2] - z) ** 2 >= (r + radius) ** 2) continue;
+      area += Math.PI * r * r;
+      // Keep scheduled smoke in the area budget, but count just one hot
+      // centre per detonation for the much shorter flash and debris budget.
+      const age = time - origin[o + 3];
+      if (style[o + 2] < 0 && path[o + 2] === 0 && age >= -0.0001 && age < 0.22) this.recentBlastCount++;
     }
     return area;
   }

@@ -131,10 +131,15 @@ export class StationOperationVfx {
     const angle=Math.atan2(tz-z,tx-x),age=Math.max(0,this.time-s.born),p=this.composer;
     for(let side=-1;side<=1;side+=2)p.piece(2,x,z,angle,0,len,width,width*.6,width*.18,0,side,side*2,
       alpha,feed,cutoff+(side+1)*.04,heat);
-    if(this.particleOptions.reducedMotion||s._heldAge!=null)return;
-    const at=(age*.68+s.seed*.3)%1,from=clamp(at),to=Math.min(1,from+.23);
+    // Only a load in transit gets a travelling packet. A repair drone
+    // conducts to its fixed weld, a cutter answers at the ore face.
+    if(this.particleOptions.reducedMotion||s._heldAge!=null||s.profile.id==='repair_drone'||s.profile.id==='ore-cut')return;
+    // A completed handoff makes one crossing and seats between the jaws.
+    // Continuous loaders cycle with a short dwell between loads.
+    const stroke=s.type==='job'?clamp(age/(s.recipe.life*.68)):((age*.68+s.seed*.3)%1);
+    const from=smooth(stroke/.90)*.84,to=Math.min(1,from+.16);
     p.piece(2,x,z,angle,len*from,len*to,width*.7,width*.5,0,0,0,3,
-      alpha*Math.sin(Math.PI*from),feed,-.1,heat*1.25);
+      alpha*smooth(stroke/.12)*(1-smooth((stroke-.82)/.18)),feed,-.1,heat*1.25);
   }
   _idleFace(s,angle,flash){
     const p=this.composer;p.slot=s;
@@ -183,10 +188,14 @@ export class StationOperationVfx {
       this._surface(s.station,s.x,s.z,this.a,true);
       const dx=this.a.x,dz=this.a.z,normal=this.a.angle;s.y=this.a.y;
       this._connection(s,s.x,s.z,dx,dz,w*.50,alpha,feed,cut,.8);
+      // The weld pool brightens between the closing jaws, never midway
+      // along the supply line. A stalled arm cannot strike a new arc.
+      const gap=held?.18:1-smooth((age*s.profile.cadenceHz)%1);
+      if(!held)p.piece(3,dx,dz,normal+Math.PI/2,-w*.42,w*.42,w*.72,w*.44,0,0,0,3,
+        alpha*(1-gap),feed,cut,flash?.78:1.36);
       for(let i=0;i<2;i++)p.piece(3,dx,dz,normal+Math.PI/2,-w*1.4,w*1.4,w*.70,w*.30,0,(i-.5)*w*.7,0,
         i*2.8,alpha,clamp(feed-i*.16),cut+i*.12,.75);
       // Opposed weld tips close on the contact once per working stroke.
-      const gap=held?.18:1-smooth((age*s.profile.cadenceHz)%1);
       for(let side=-1;side<=1;side+=2){
         const at=side*w*gap;
         p.piece(5,dx,dz,normal+Math.PI/2,at-w*.22,at+w*.22,w*.32,w*.28,0,0,0,side,alpha,feed,cut,1.2);
@@ -226,17 +235,23 @@ export class StationOperationVfx {
     if(!s.hasTarget){this._idleFace(s,s.source.rot,flash);return;}
     if(s.profile.id==='transfer'||s.profile.id==='ore-cut'){
       const cadence=reduced?s.profile.reducedCadenceHz:s.profile.cadenceHz;
-      const bite=Math.max(0,finite(s.native.pulse,1)-1),sinceBite=Math.max(0,age-bite/cadence);
-      const supply=s.profile.id==='ore-cut'?(.22+.78*Math.exp(-sinceBite*16)):1;
+      const bites=finite(s.native.pulse),sinceBite=Math.max(0,age-(bites-1)/cadence);
+      const hot=bites>0?(reduced?.55:Math.exp(-sinceBite*(flash?7:16))):0;
+      const supply=s.profile.id==='ore-cut'?(.19+.81*hot):1;
       this._connection(s,s.sx,s.sz,s.x,s.z,w*.74,alpha*supply,feed,cut,s.profile.id==='ore-cut'?1.2:.95);
       if(s.profile.id==='transfer'){
         for(let side=-1;side<=1;side+=2)p.piece(6,s.x,s.z,s.angle+Math.PI/2,-w,w,w*.42,w*.35,-w*.30,
           side*w*.6,0,side,alpha,clamp(feed-.18),cut+(side+1)*.1,.72);
       }else{
         p.piece(3,s.x,s.z,s.angle+Math.PI/2,-w*1.3,w*1.3,w*.9,w*.32,0,0,0,0,alpha,feed,cut,.75);
-        const work=reduced?.4:.5+.5*Math.sin(age*9);
-        p.piece(5,s.x,s.z,s.angle+Math.PI/2,-w+w*work,w*.3+w*work,w*.36,w*.32,w*.3,0,0,2,
-          alpha,feed,cut,1.3);
+        // Fresh bite at the end of the cut, cooling swarf just behind it.
+        // An idle tool leaves a kerf without a moving light or flying chips.
+        if(bites>0){
+          const seam=s.angle+Math.PI/2,at=reduced?0:w*(clamp((bites-1+sinceBite*cadence)/(s.recipe.life*cadence))*2-1);
+          p.piece(3,s.x,s.z,seam,at-w*.62,at+w*.12,w*.48,w*.28,0,0,0,1,alpha*(.24+hot*.51),1,cut,.45+hot*.43);
+          p.piece(5,s.x,s.z,seam,at-w*.20,at+w*.31,w*.41,w*.34,w*.15,0,0,2,alpha*hot,1,cut,1.4);
+          if(hot>.18)p._matter(s,age,reduced,'heat',a,s.radius*1.7,s.x+Math.cos(seam)*at,s.z+Math.sin(seam)*at);
+        }
       }
     }else if(s.profile.id==='salvage'){
       const cadence=reduced?s.profile.reducedCadenceHz:s.profile.cadenceHz;
@@ -268,7 +283,6 @@ export class StationOperationVfx {
         i*2.1,alpha,clamp(feed-i*.20),cut+i*.10,.88);
     }
     if(s.profile.id==='transfer')p._matter(s,age,reduced,'transfer',a,Math.hypot(s.x-s.sx,s.z-s.sz),s.sx,s.sz);
-    else if(s.profile.id==='ore-cut')p._matter(s,age,reduced,'heat',a,s.radius*1.7);
   }
   update(state,drawWu){
     if(this.disposed)return 0;const now=finite(worldNowFor(state),this.time),dt=Math.max(0,now-this.time);
