@@ -12,6 +12,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { missions as missionsBase } from '../src/systems/missions.js';
+import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { MISSION_TUNING } from '../src/data/missions.js';
 
@@ -173,6 +174,89 @@ test('a mid-step fault still flushes what the step already published', () => {
   assert.throws(() => system.update(1 / 60, system.state), /drive fault/);
   const updates = bus.events.filter((e) => e.type === 'mission:updated');
   assert.equal(updates.length, 1, 'try/finally delivers the made publication, then rethrows');
+});
+
+test('M5: terminal facts stay immediate during the step, ahead of the coalesced flush', () => {
+  const { system, bus } = bootSystem(() => {
+    system.bus.emit('mission:updated', { missionId: 'm_1', objectiveProgress: 1 });
+    system.bus.emit('mission:expired', { missionId: 'm_2' });
+    system.bus.emit('mission:accepted', { missionId: 'm_2' });
+  });
+
+  system.update(1 / 60, system.state);
+
+  const types = bus.events.map((e) => e.type);
+  assert.deepEqual(types, ['mission:expired', 'mission:accepted', 'mission:updated'],
+    'terminal facts deliver inline in publication order; only mission:updated waits for the flush');
+});
+
+test('M5: a throwing flush observer cannot break the flush, leak into the next step, or block acceptance', () => {
+  const state = createGameState(471);
+  state.mode = 'flight';
+  state.simTime = 1200;
+  state.player.credits = 1000;
+  state.player.cargo = { items: {}, usedVolume: 0, usedMass: 0, capVolume: 40 };
+  state.missions = { config: { refreshSec: 600, maxActive: 8 }, nextId: 2,
+    active: [{ id: 'm_1', status: 'active', type: 'escort', params: {}, targetEntityIds: [] }],
+    boards: {}, receipts: [], completedLog: [] };
+  const realBus = createBus();
+  const system = Object.create(missionsBase);
+  system.init({ state, bus: realBus, helpers: {}, registry: null });
+  const seen = [];
+  let armedThrow = true;
+  realBus.on('mission:updated', (payload) => {
+    seen.push(payload.missionId);
+    if (armedThrow && payload.missionId === 'm_1') { armedThrow = false; throw new Error('observer fault'); }
+  });
+  system._updateStep = () => {
+    system.bus.emit('mission:updated', { missionId: 'm_1', objectiveProgress: 1 });
+    system.bus.emit('mission:updated', { missionId: 'm_2', objectiveProgress: 1 });
+    system.bus.emit('mission:updated', { missionId: 'm_1', twist: 'spooked' });
+  };
+
+  // The bus isolates listener faults: the flush completes its whole batch.
+  system.update(1 / 60, state);
+  assert.deepEqual(seen, ['m_1', 'm_2'], 'a failing observer loses only its own reaction, not the batch');
+
+  // The next step inherits no pending messages from the faulted flush.
+  system._updateStep = () => {};
+  system.update(1 / 60, state);
+  assert.deepEqual(seen, ['m_1', 'm_2'], 'nothing redelivers on the following step');
+
+  // And the next ordinary acceptance still succeeds after the fault.
+  state.missions.boards = { station_helios: { refreshEpoch: 0, slots: [{
+    id: 'post-fault-freight', stationId: 'station_helios', type: 'cargo_delivery',
+    title: 'After the fault', params: { cmdtyId: 'cmdty_food', qty: 1 },
+    preloadedCargo: false, collateral_cr: 0, reward_cr: 10,
+  }] } };
+  system._ensureMissionTargets = () => {};
+  system.trackMission = () => true;
+  system._emitMissionTargetProjection = () => {};
+  system._maybeSetBranch = () => {};
+  system._startLongReadObjective = () => {};
+  system._startWreckBoundStageObjective = () => {};
+  const activeBefore = state.missions.active.length;
+  assert.equal(system.acceptMission('post-fault-freight'), true, 'acceptance works after a flush fault');
+  assert.equal(state.missions.active.length, activeBefore + 1, 'exactly one new contract accepted');
+  assert.equal(state.missions.active.at(-1).title, 'After the fault');
+});
+
+test('M5: a docked early return still flushes the step, and the next flight step starts empty', () => {
+  const { system, bus } = bootSystem(() => {
+    system.bus.emit('mission:updated', { missionId: 'm_1', objectiveProgress: 1 });
+    // Stands for the dock-frozen early return inside the real _updateStep.
+  });
+  system.state.mode = 'docked';
+
+  system.update(1 / 60, system.state);
+
+  assert.equal(bus.events.filter((e) => e.type === 'mission:updated').length, 1,
+    'publications made before the docked return flush normally');
+  system.state.mode = 'flight';
+  system._updateStep = () => {};
+  system.update(1 / 60, system.state);
+  assert.equal(bus.events.filter((e) => e.type === 'mission:updated').length, 1,
+    'the next step inherits no pending messages');
 });
 
 test('a bus without the façade (the pre-change test pattern) still runs the step', () => {
