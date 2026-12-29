@@ -691,9 +691,8 @@ export function createResidencyManager(options = {}) {
   const textureDrawnBodies = new WeakSet();
   const textureRefusedBodies = new WeakSet();
   const textureFaultRows = new Map();
-  // The texture version whose upload was queued or proven. A `needsUpdate` bump (a replacement
-  // map, a context restore) makes the entry stale and the texture queueable again; a proven,
-  // unchanged upload is never re-queued.
+  // Only retain a completed version when there is no GPU stamp. The renderer
+  // can evict a map without changing its CPU version.
   const textureQueuedVersion = new WeakMap();
   // A texture whose pixels never arrived must not be re-attempted every frame (three warns per
   // call); retries back off to roughly twice a second until the map decodes or the draw fails open.
@@ -703,19 +702,10 @@ export function createResidencyManager(options = {}) {
   const textureFrameBodies = new Set();
   let textureFrameRun = 0;
   let textureFrameCensusActive = true;
-  let textureRequestBatch = [];
+  const textureRequestBatch = new Set();
   let textureRequestScheduled = false;
-  let texturePreupload = [];
+  const texturePreupload = new Set();
   let texturePreuploadInFlight = false;
-
-  function forgetTextureUpload(texture) {
-    if (texture && textureQueuedVersion.get(texture) === texture.version) {
-      textureQueuedVersion.delete(texture);
-    }
-    if (texture) {
-      textureUploadRetry.set(texture, { version: texture.version, at: clock() + TEXTURE_UPLOAD_RETRY_MS });
-    }
-  }
 
   function texturePixelsExist(texture) {
     if (!texture) return false;
@@ -728,7 +718,7 @@ export function createResidencyManager(options = {}) {
   function textureUploadQueueable(texture) {
     if (!texture || texture.isTexture !== true) return false;
     if (textureQueuedVersion.get(texture) === texture.version) return false;
-    if (isTextureResident && isTextureResident(texture)) return false;
+    if (isTextureResident && textureUploadProven(texture)) return false;
     const retry = textureUploadRetry.get(texture);
     return !(retry && retry.version === texture.version && retry.at > clock());
   }
@@ -741,24 +731,53 @@ export function createResidencyManager(options = {}) {
     return texturePixelsExist(texture);
   }
 
-  function noteTextureUploaded(batch) {
-    counters.textureUploads += batch.length;
-    for (let i = 0; i < batch.length; i++) {
-      const texture = batch[i];
-      // A pass over a map whose pixels never arrived is not a proof: the next fault (or a
-      // preupload of the same asset) retries after the backoff instead of being deduped away.
-      if (textureUploadProven(texture)) {
-        textureQueuedVersion.set(texture, texture.version);
-        textureUploadRetry.delete(texture);
-      } else {
-        forgetTextureUpload(texture);
-      }
+  function wakeTexturePreupload() {
+    if (!disposed && texturePreupload.size && !texturePreuploadInFlight && typeof onTextureRequest === 'function') {
+      try { onTextureRequest(); } catch (_) { /* next tick retries */ }
     }
   }
 
-  function noteTextureUploadFailed(batch) {
-    // A failed pass must be retryable: the guard's next fault re-queues the same version.
-    for (let i = 0; i < batch.length; i++) forgetTextureUpload(batch[i]);
+  // Maps are mutable. Read the current version at submission and settle just
+  // that version, even if another pass has since queued a replacement.
+  function submitTextureBatch(queue, max, urgent) {
+    if (disposed || !queue.size) return false;
+    const batch = [], versions = [];
+    for (const texture of queue) {
+      queue.delete(texture);
+      if (isTextureResident && textureUploadProven(texture)) {
+        textureQueuedVersion.delete(texture);
+        continue;
+      }
+      textureQueuedVersion.set(texture, texture.version);
+      batch.push(texture);
+      versions.push(texture.version);
+      if (batch.length >= max) break;
+    }
+    if (!batch.length) return false;
+    if (!urgent) texturePreuploadInFlight = true;
+    function finish(success) {
+      if (disposed) return;
+      if (!urgent) texturePreuploadInFlight = false;
+      for (let i = 0; i < batch.length; i++) {
+        const texture = batch[i], version = versions[i];
+        if (texture.version !== version || textureQueuedVersion.get(texture) !== version) continue;
+        if (success && textureUploadProven(texture)) {
+          counters.textureUploads++;
+          if (isTextureResident) textureQueuedVersion.delete(texture);
+          textureUploadRetry.delete(texture);
+        } else {
+          textureQueuedVersion.delete(texture);
+          textureUploadRetry.set(texture, { version, at: clock() + TEXTURE_UPLOAD_RETRY_MS });
+        }
+      }
+      wakeTexturePreupload();
+    }
+    try {
+      Promise.resolve(requestTextures(batch, { urgent })).then(() => finish(true), () => finish(false));
+    } catch (_) {
+      finish(false);
+    }
+    return true;
   }
 
   /** Queue exact textures for one off-frame upload pass (batched: one pass per frame burst). */
@@ -766,27 +785,16 @@ export function createResidencyManager(options = {}) {
     if (!requestTextures || !texture || texture.isTexture !== true) return false;
     // A refused draw outranks the drip: move its map to the front of the urgent batch even if
     // the proactive lane already queued it, so a body on the glass never waits behind a warm.
-    const preuploadIndex = texturePreupload.indexOf(texture);
-    if (preuploadIndex >= 0) texturePreupload.splice(preuploadIndex, 1);
-    if (preuploadIndex < 0 && !textureUploadQueueable(texture)) return false;
+    if (!texturePreupload.delete(texture) && !textureUploadQueueable(texture)) return false;
     textureQueuedVersion.set(texture, texture.version);
-    textureRequestBatch.push(texture);
+    if (textureRequestBatch.has(texture)) return false;
+    textureRequestBatch.add(texture);
     counters.textureUploadRequests += 1;
     if (textureRequestScheduled) return true;
     textureRequestScheduled = true;
     Promise.resolve().then(() => {
       textureRequestScheduled = false;
-      const batch = textureRequestBatch;
-      textureRequestBatch = [];
-      if (!batch.length) return undefined;
-      return Promise.resolve(requestTextures(batch, { urgent: true }))
-        .then(() => noteTextureUploaded(batch), () => noteTextureUploadFailed(batch))
-        .finally(() => {
-          // The drip paused while an urgent pass owned the lane; hand it its next tick.
-          if (texturePreupload.length > 0 && typeof onTextureRequest === 'function') {
-            try { onTextureRequest(); } catch (_) { /* next tick retries */ }
-          }
-        });
+      if (!submitTextureBatch(textureRequestBatch, Infinity, true)) wakeTexturePreupload();
     });
     return true;
   }
@@ -801,17 +809,15 @@ export function createResidencyManager(options = {}) {
     let added = 0;
     for (let i = 0; i < textures.length; i++) {
       const texture = textures[i];
-      if (!texture || texture.isTexture !== true) continue;
       if (!textureUploadQueueable(texture)) continue;
       textureQueuedVersion.set(texture, texture.version);
-      texturePreupload.push(texture);
+      if (textureRequestBatch.has(texture) || texturePreupload.has(texture)) continue;
+      texturePreupload.add(texture);
       added += 1;
     }
     if (added > 0) {
       counters.texturePreuploads += added;
-      if (!texturePreuploadInFlight && typeof onTextureRequest === 'function') {
-        try { onTextureRequest(); } catch (_) { /* a scheduler error must not lose the queue */ }
-      }
+      wakeTexturePreupload();
     }
     return added;
   }
@@ -824,28 +830,12 @@ export function createResidencyManager(options = {}) {
     if (disposed || !requestTextures || texturePreuploadInFlight) return false;
     const max = Math.max(1, Math.floor(Number(maxTextures)) || 1);
     // A texture the guard also refused meanwhile waits on the immediate lane instead.
-    if (textureRequestBatch.length > 0) return false;
-    const batch = [];
-    while (texturePreupload.length > 0 && batch.length < max) {
-      const texture = texturePreupload.shift();
-      if (!texture || textureQueuedVersion.get(texture) !== texture.version) continue;
-      batch.push(texture);
-    }
-    if (!batch.length) return false;
-    texturePreuploadInFlight = true;
-    Promise.resolve(requestTextures(batch, { urgent: false }))
-      .then(() => noteTextureUploaded(batch), () => noteTextureUploadFailed(batch))
-      .finally(() => {
-        texturePreuploadInFlight = false;
-        if (texturePreupload.length > 0 && typeof onTextureRequest === 'function') {
-          try { onTextureRequest(); } catch (_) { /* next tick retries */ }
-        }
-      });
-    return true;
+    if (textureRequestBatch.size) return false;
+    return submitTextureBatch(texturePreupload, max, false);
   }
 
   function hasTexturePreuploads() {
-    return texturePreupload.length > 0 || texturePreuploadInFlight;
+    return texturePreupload.size > 0 || texturePreuploadInFlight;
   }
 
   /**
@@ -1569,6 +1559,9 @@ export function createResidencyManager(options = {}) {
   function dispose() {
     if (disposed) return false;
     disposed = true;
+    textureRequestBatch.clear();
+    texturePreupload.clear();
+    texturePreuploadInFlight = false;
     for (const root of Array.from(pendingRoots)) releaseRoot(root);
     pendingRoots.length = 0;
     pendingSet.clear();
@@ -1664,7 +1657,7 @@ export function createResidencyManager(options = {}) {
       textureUploadRequests: counters.textureUploadRequests,
       textureUploads: counters.textureUploads,
       texturePreuploads: counters.texturePreuploads,
-      texturePreuploadPending: texturePreupload.length,
+      texturePreuploadPending: texturePreupload.size,
       textureFailOpen: counters.textureFailOpen,
       textureFaults: [...textureFaultRows.values()]
         .sort((a, b) => (b.drawn + b.refused) - (a.drawn + a.refused)).slice(0, 16),

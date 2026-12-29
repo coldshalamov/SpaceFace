@@ -174,3 +174,104 @@ test('a detached bank map is proven by the renderer stamp, not by its released m
   versions.delete(banked);
   assert.equal(manager.preuploadTextures([banked]), 1, 'a re-versioned map is new work');
 });
+
+test('a map edited while queued uses one slot and only its latest version reaches the device', async () => {
+  const calls = [];
+  const manager = createResidencyManager({
+    requestTextures: (maps, { urgent }) => { calls.push([urgent, ...maps.map(m => [m.name, m.version])]); },
+  });
+  const warm = texture('warm'), visible = texture('visible');
+  const refuse = () => manager.noteTextureFault({}, {}, { texture: visible, reason: 'not-uploaded' });
+  manager.preuploadTextures([warm, visible]);
+  warm.version++;
+  visible.version++;
+  manager.preuploadTextures([warm, visible]);
+  refuse();
+  visible.version++;
+  refuse();
+  await flush();
+  assert.equal(manager.drainTexturePreuploads(4), true);
+  await flush();
+  assert.deepEqual(calls, [[true, ['visible', 3]], [false, ['warm', 2]]]);
+  assert.equal(manager.snapshot().textureUploads, 2);
+});
+
+test('an old pass can neither certify a replacement map nor back off its pending upload', async () => {
+  for (const fail of [false, true]) {
+    const map = texture('moved');
+    const first = Promise.withResolvers();
+    const versions = [];
+    const manager = createResidencyManager({
+      requestTextures: ([m]) => { versions.push(m.version); if (versions.length === 1) return first.promise; },
+    });
+    manager.preuploadTextures([map]);
+    manager.drainTexturePreuploads();
+    map.version++;
+    if (fail) manager.preuploadTextures([map]);
+    if (fail) first.reject(new Error('old image failed')); else first.resolve();
+    await flush();
+    if (!fail) assert.equal(manager.preuploadTextures([map]), 1, 'the replacement has no proof yet');
+    assert.equal(manager.drainTexturePreuploads(), true, 'a stale error cannot lose the replacement');
+    await flush();
+    assert.deepEqual(versions, [1, 2]);
+  }
+});
+
+test('a retired device drops the urgent microtask, warm backlog and late completion', async () => {
+  const first = Promise.withResolvers();
+  let uploads = 0, wakes = 0;
+  const manager = createResidencyManager({
+    requestTextures: () => { uploads++; return first.promise; },
+    onTextureRequest: () => { wakes++; },
+  });
+  manager.preuploadTextures([texture('started'), texture('queued')]);
+  manager.drainTexturePreuploads(1);
+  manager.noteTextureFault({}, {}, { texture: texture('urgent'), reason: 'not-uploaded' });
+  manager.dispose();
+  const wakesAtLoss = wakes;
+  first.resolve();
+  await flush();
+  assert.equal(uploads, 1, 'only the submission that began before disposal may run');
+  assert.equal(wakes, wakesAtLoss);
+  assert.equal(manager.snapshot().textureUploads, 0);
+  assert.equal(manager.snapshot().texturePreuploadPending, 0);
+  assert.equal(manager.hasTexturePreuploads(), false);
+});
+
+test('another uploader can satisfy a queued map and eviction makes the same version eligible again', async () => {
+  const map = texture('shared');
+  let resident = false, uploads = 0;
+  const manager = createResidencyManager({
+    isTextureResident: () => resident,
+    requestTextures: () => { resident = true; uploads++; },
+  });
+  manager.preuploadTextures([map]);
+  resident = true;
+  assert.equal(manager.drainTexturePreuploads(), false, 'no device work remains after a shared warm');
+  for (let i = 0; i < 2; i++) {
+    resident = false;
+    assert.equal(manager.preuploadTextures([map]), 1);
+    assert.equal(manager.drainTexturePreuploads(), true);
+    await flush();
+    assert.equal(manager.preuploadTextures([map]), 0);
+  }
+  assert.equal(uploads, 2, 'one upload per eviction');
+});
+
+test('a synchronous upload error releases the lane and retries after the ordinary backoff', async () => {
+  const map = texture('retry');
+  let now = 0, attempts = 0;
+  const manager = createResidencyManager({
+    now: () => now,
+    requestTextures: () => { if (++attempts === 1) throw new Error('renderer unavailable'); },
+  });
+  manager.preuploadTextures([map]);
+  manager.drainTexturePreuploads();
+  await flush();
+  assert.equal(manager.preuploadTextures([map]), 0);
+  now += 401;
+  assert.equal(manager.preuploadTextures([map]), 1);
+  assert.equal(manager.drainTexturePreuploads(), true);
+  await flush();
+  assert.equal(attempts, 2);
+});
