@@ -484,14 +484,9 @@ function isArenaWreckSectorId(sectorId) {
   return typeof sectorId === 'string' && sectorId.startsWith(ARENA_SECTOR_PREFIX);
 }
 
-// Where a kill happening right now belongs: an explicit payload sector, else the live arena,
-// else the adventure sector. The arena outranks a stale currentSectorId left over from a run
-// transition.
+// Offscreen kills name their own sector. Otherwise use the field we can materialize.
 function sectorIdFrom(state, payload) {
-  return payload && payload.sectorId
-    || arenaWreckSectorId(state)
-    || state && state.world && state.world.currentSectorId
-    || null;
+  return payload?.sectorId || currentWreckFieldId(state);
 }
 
 // The field id that counts as "here" for immediate materialization.
@@ -735,7 +730,10 @@ function killMarkerAddress(state, payload, entity) {
   if (!SHIPLIKE_TYPES.has(type)) return null;
   const victimId = entity && entity.id != null ? entity.id : payload && payload.id;
   if (victimId == null || victimId === state.playerId) return null;
-  const sectorId = sectorIdFrom(state, payload);
+  // Combat reports the ship's home or last world sector for credit. A live
+  // Swarm hull must leave its ammunition in the arena where it was killed.
+  const arena = entity?.data?.runCohort === SURVIVAL_COHORT_TAG && arenaWreckSectorId(state);
+  const sectorId = arena || sectorIdFrom(state, payload);
   if (!sectorId) return null;
   const pos = posFrom(payload, entity);
   if (!pos) return null;

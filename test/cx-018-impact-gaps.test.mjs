@@ -125,7 +125,8 @@ function makeSwarmRig() {
     autoFire: false,
   };
 
-  state.run = createRunState({ kind: 'survival', ruleset: SWARM_RULESET, seed: 1818, arenaId: 'helios_core' });
+  state.run = createRunState({ kind: 'survival', ruleset: SWARM_RULESET, seed: 1818 });
+  state.run.arenaId = 'helios_core';
   state.run.phase = 'active';
   state.run.wave = 1;
   noteSwarmPilotAction(state);
@@ -230,6 +231,10 @@ test('CX-018 Gap 2: gun-killed Wasp leaves a latchable, throwable hulk within 1 
       origin: { kind: 'weapon', weaponId: 'wpn_pulse_laser_s' },
     });
     assert.equal(wasp1.alive, false, 'Wasp #1 died to gunfire');
+    const kill = rig.events.find(e => e.name === 'entity:killed' && e.payload.id === wasp1.id);
+    assert.equal(kill.payload.sectorId, 'arena_helios_core', 'combat attribution retains the originating sector');
+    assert.deepEqual(Object.keys(rig.state.aftermathWrecks.bySector), ['arena:helios_core'],
+      'the physical body belongs to the live arena even when the receipt names a sector');
 
     // Step 1: drain deferred spawn lane (lifetimeSweep runs on the same/first step).
     rig.helpers.drainDeferred();
