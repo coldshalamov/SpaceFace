@@ -63,13 +63,13 @@ test('the next visit shows only earned times for this passage and this route', (
   assert.equal(flightBrief(state, zone(site)).match(/Best/g)?.length, 1);
 });
 
-test('the nine shift entrances offer work and name the bound scanner control', () => {
+test('the ten shift entrances offer work and name the bound scanner control', () => {
   const state = { settings:{ controls:{ bindings:{ scanPulse:['KeyP'] } } } };
   const jobs = [...FLIGHT_PASSAGES, ...WRECK_VAULTS]
     .map(site => flightBrief(state, zone(site))).filter(html => html.includes('gm-fb-job'));
   assert.deepEqual(jobs.map(html => /gm-fb-job"><b>([^<]+)/.exec(html)[1]).sort(),
     ['Afterimage', 'Knock Test', 'Night Dispatch', 'Night Dispatch', 'Prime the Beds',
-      'Quiet Ward', 'Return to Sender', 'Soft Cut', 'Sound Check']);
+      'Quiet Ward', 'Return to Sender', 'Soft Cut', 'Sound Check', 'Thread the Jaw']);
   for (const html of jobs) assert.match(html, /Scan \(P\) at the entrance/);
 });
 

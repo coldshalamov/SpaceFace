@@ -51,8 +51,9 @@ export function passageJobWaypoint(state, course) {
   let mark = light;
   const d = light.data;
   const cargo = d.passagePickupId == null ? null : state.entities.get(d.passagePickupId);
-  if (cargo && cargo.occupantGeneration === d.passagePickupLife && discoveredPassageSite(state, cargo) === site) mark = cargo;
-  const action = mark !== light ? `${resolveActionLabel(state, 'tether')} latch ${site.load[4]}`
+  const pickup = cargo && cargo.occupantGeneration === d.passagePickupLife && discoveredPassageSite(state, cargo);
+  if (pickup && passageJobFor(pickup) === job) mark = cargo;
+  const action = mark !== light ? `${resolveActionLabel(state, 'tether')} latch ${pickup.load[4]}`
     : id === 'sector_nereid_shoal' ? `${resolveActionLabel(state, 'scanPulse')} pulse inside gold`
     : id === 'sector_io_reach' ? wardHint(d)
     : d.vaultHint ? d.vaultHint

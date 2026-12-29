@@ -33,6 +33,9 @@ const garden = PASSAGE_BY_SECTOR.sector_charon_expanse;
 const elbow = PASSAGE_BY_SECTOR.sector_eris_margin;
 const cradle = PASSAGE_BY_SECTOR.sector_phoebe_echo;
 const ward = VAULT_BY_SECTOR.sector_io_reach;
+const quarry = VAULT_BY_SECTOR.sector_pallas_drift;
+const pit = point(quarry, 0, 0);
+const WEIGH_SPEED = 60;
 // A separate practice record keeps the Drift Choir and CB-9 stories local to
 // their authors. The clean threshold is checked against LAST_POD in the tests.
 const PRACTICE_CUT_IMPULSE = 900;
@@ -73,6 +76,11 @@ const JOBS = {
   },
   [ward.sectorId]: {
     site: ward, ...passageJobFor(ward), mouths: [mouth(ward)], goal: DECKS[0],
+  },
+  [quarry.sectorId]: {
+    site: quarry, ...passageJobFor(quarry), mouths: [mouth(quarry)], goal: mouth(quarry),
+    factionId: 'faction_mts', radius: 72,
+    log: 'Drift Market accepts the weigh slip. Keep the load. RAVEL takes on pilots who can juggle three at once.',
   },
 };
 
@@ -186,7 +194,7 @@ function onScan(plant, pulse) {
       // Nearest unplayed drum to the crystal. Any physical drum counts.
       run.goal = (DRUMS.findLast((d, n) => !(mask & (1 << n))) || DRUMS.at(-1)).pos;
     } else run.goal = job.goal || job.fixes[i];
-    run.light = ring(plant, run, run.goal);
+    run.light = ring(plant, run, job.site === quarry ? pit : run.goal);
     if (!run.light) return;
     plant.run = run;
     if (job.site === exchange) run.stopShot = plant.bus.on('projectile:hit', e => stamp(plant, e));
@@ -227,6 +235,18 @@ function instruct(plant, run) {
   const line = ropeKey(state);
   light.data.passagePickupId = null;
   light.data.passagePickupLife = null;
+  if (job.site === quarry) {
+    Object.assign(light.pos, run.load ? run.goal : pit);
+    if (run.load && run.advice) {
+      light.data.vaultHint = run.advice;
+      return message(plant, run, run.advice);
+    }
+    light.data.vaultHint = run.load ? `Tow freight into gold · ≤${WEIGH_SPEED} m/s` : 'Bring a loose 15–94 t wreck inside';
+    if (run.load) {
+      const reel = resolveActionLabel(state, 'reelIn', { empty: 'Winch' });
+      return message(plant, run, `${light.data.vaultHint} · ${reel} reel in for tight turns`);
+    }
+  }
   if (!run.load) {
     const rows = entityIndexLane(state, 'wrecks') || state.entities.values();
     for (const body of rows) {
@@ -237,7 +257,7 @@ function instruct(plant, run) {
         return message(plant, run, `${line} latch the ${job.site.load[4]} · ${direction(p.pos, body.pos)}`);
       }
     }
-    return message(plant, run, `${line} bring a loose 15–94 t wreck to the passage`);
+    return message(plant, run, job.site === quarry ? light.data.vaultHint : `${line} bring a loose 15–94 t wreck to the passage`);
   }
   const action = job.site === auger ? `clear the drum · ${line} release toward gold at 25 m/s or faster`
     : job.site === elbow ? `tow into gold · ease off, then ${line} cut`
@@ -265,6 +285,13 @@ function absorb(state, body, fraction, source) {
 }
 
 function inReach(run, body) {
+  if (run.job.site === quarry) {
+    // The cargo must start behind the first conveyor. A spare hull outside
+    // the quarry or a pile beside the weighing station cannot count.
+    const dx = body.pos.x - pit.x, dz = body.pos.z - pit.z;
+    const z = dz * quarry.cos - dx * quarry.sin;
+    return z > -55 && z < 156 && Math.abs(dx * quarry.cos + dz * quarry.sin) < 155;
+  }
   if (run.job.site === elbow || run.job.site === cradle) return distXZ(body.pos, run.job.mouths[0]) < 650;
   return distXZ(body.pos, run.job.mouths[0]) < 520 && distXZ(body.pos, run.goal) > RING + 90;
 }
@@ -278,12 +305,14 @@ function tow(plant, run) {
     run.gen = held.occupantGeneration;
     run.line = state.player.tether.attachmentId;
     run.still = run.shot = run.relaxed = null;
+    run.advice = null;
     instruct(plant, run);
   }
   if (!run.load) return;
   const body = run.load, now = state.simTime;
   if (!live(state, body, run.gen) || (held !== body && !eligible(state, body, job.site))) {
     run.load = null;
+    if (job.site === quarry) instruct(plant, run);
     return;
   }
   const distance = distXZ(body.pos, run.goal), speed = Math.hypot(body.vel.x, body.vel.z);
@@ -298,7 +327,19 @@ function tow(plant, run) {
   }
   if (held !== body || run.line !== state.player.tether.attachmentId) {
     run.load = null;
+    if (job.site === quarry) return instruct(plant, run);
     message(plant, run, 'Line clear · bring a load back to the passage to retry');
+    return;
+  }
+  if (job.site === quarry) {
+    const atScale = distance <= job.radius;
+    if (atScale && speed <= WEIGH_SPEED) return finish(plant, run, 'freight weighed');
+    const advice = atScale ? `Brake · load above ${WEIGH_SPEED} m/s`
+      : distXZ(p.pos, run.goal) <= job.radius ? 'Keep pulling · freight still outside' : null;
+    if (run.advice !== advice) {
+      run.advice = advice;
+      instruct(plant, run);
+    }
     return;
   }
   if (job.site === elbow && distance <= RING) {

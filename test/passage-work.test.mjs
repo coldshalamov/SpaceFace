@@ -35,6 +35,7 @@ import { materializePassage } from '../src/world/flightPassageLayout.js';
 const SHOAL = 'sector_nereid_shoal', CUT = 'sector_hyperion_cut', EXPANSE = 'sector_charon_expanse';
 const IO = 'sector_io_reach', ERIS = 'sector_eris_margin', PHOEBE = 'sector_phoebe_echo';
 const GULF = 'sector_eunomia_gulf', ORCUS = 'sector_orcus_shadow';
+const PALLAS = 'sector_pallas_drift';
 
 // Fixed-step, real scanner and Rope, including the native shape of every beam.
 // The test pilot gets steering impulses. The loose piece gets none from the test.
@@ -127,6 +128,52 @@ test('only the Adventure door registers the jobs, once even in a combined simula
     const { children } = await loadPlants(door);
     assert.equal(children.filter(c => c === passageWork).length, count);
   }
+});
+
+test('Thread the Jaw weighs the hopper at the exit, leaves it on the Line and gives back the course', async t => {
+  const { sim, state, site, load, ring, rep, pulse, rope, pos, go, status, send, messages, local } =
+    await room(t, PALLAS, { tether: ['KeyJ'], reelIn: ['KeyK'] });
+  const original = state.nav.waypoint = { kind: 'zone', label: site.name, pos: pos(0, -260) };
+  pulse();
+  sim.runTicks(18);
+  const goal = () => resolveFlightGuidance(state).waypoint;
+  assert.equal(goal().presentationEntityId, load.id, status());
+  assert.match(goal().reason, /J latch Lapidary hopper/);
+  assert.equal(rep.length, 0, 'ship alone at the threshold');
+  const path = [[90,-135],[122,-90],[128,128],[-118,130],[-124,2],[-88,6]];
+  for (const [x, z] of path) go(pos(x, z), 9, 64);
+  rope();
+  sim.runTicks(12);
+  assert.equal(state.player.tether.targetId, load.id, status());
+  assert.equal(goal().presentationEntityId, ring().id, status());
+  assert.match(goal().reason, /Tow freight.*60 m\/s/);
+  assert.ok(messages.some(m => m.includes('K reel in')), status());
+  send(flightKeyDownDescriptor(state, { code:'KeyK' }));
+  sim.runTicks(105);
+  send(flightKeyUpDescriptor({ code:'KeyK' }));
+  for (const [x, z] of path.slice(0,-1).reverse()) go(pos(x, z), 10, 40);
+  assert.equal(rep.length, 0, status());
+  go(pos(0, -300), 10, 40);
+  assert.equal(ring(), undefined, status());
+  assert.equal(rep.length, 1);
+  assert.equal(rep[0].factionId, 'faction_mts');
+  assert.ok(state.story.flags.vault_pallas_drift_shift_best_ms > 0);
+  assert.ok(local(load)[1] < -185);
+  assert.ok(load.alive && load.data.salvagePool.cmdty_gem_emerald === 1);
+  assert.ok(state.player.tether.active && state.player.tether.targetId === load.id);
+  assert.equal(goal(), original);
+});
+
+test('a spare already beside the Lockjaw scale has never come out of the quarry', async t => {
+  const { sim, state, ring, rep, load, pulse, rope, status } = await room(t, PALLAS, {}, true);
+  pulse();
+  rope();
+  sim.runTicks(50);
+  assert.equal(state.player.tether.targetId, load.id, status());
+  assert.match(resolveFlightGuidance(state).waypoint.reason, /Bring a loose/);
+  assert.ok(ring());
+  assert.equal(rep.length, 0);
+  assert.equal(state.story.flags.vault_pallas_drift_shift_best_ms, undefined);
 });
 
 test('Afterimage needs a real patch of light, then two seconds in the shadow of the spar', async t => {
