@@ -1730,6 +1730,8 @@ export const world = {
     // requests capacity. Structural residents stay materialized, so there is no empty-world frame,
     // while the shared ship cap remains true even inside this synchronous handoff.
     const retiredBags = new Map();
+    const strippedFull = [];
+    try {
     for (const [id, previousTier] of previousTiers) {
       // Stripping FULL extras despawns combat/dressing — same nested-enter exposure.
       if (abort()) return;
@@ -1737,6 +1739,7 @@ export const world = {
       if (previousTier === RESIDENCY_TIER.FULL && nextTier !== RESIDENCY_TIER.FULL) {
         const bag = state.world.sectorContents[id];
         this._stripSectorFullExtras(id);
+        strippedFull.push(id);
         if (bag && nextTier === RESIDENCY_TIER.REDUCED) retiredBags.set(id, bag);
       }
     }
@@ -1804,6 +1807,16 @@ export const world = {
       }));
     }
 
+    } catch (err) {
+      // Preparation failed after the early strip: never leave a completed
+      // sector FULL-meta over a stripped bag. Rebuild each stripped sector
+      // from its durable records/recipes (the proven recovery path), then
+      // surface the original failure.
+      for (const id of strippedFull) {
+        try { this._promoteSectorToFull(id); } catch { /* keep restoring the rest */ }
+      }
+      throw err;
+    }
     if (abort()) return;
     this.bus.emit('world:residency', {
       sectors: Object.keys(state.world.residentSectors).sort().map((sectorId) => ({
@@ -2106,6 +2119,29 @@ export const world = {
   _abandonSectorMaterialize(sectorId, active, spawnedIds) {
     const state = this.state;
     const ids = new Set(spawnedIds || []);
+    // A newer winner may have adopted this loser's still-live structural
+    // bodies (station/gate existing-body searches) into the published bag.
+    // Abandonment reclaims only bodies no published bag references anymore.
+    const published = state.world && state.world.sectorContents
+      ? state.world.sectorContents[sectorId] : null;
+    if (published && published !== active) {
+      const keep = new Set();
+      const keepFrom = (v) => {
+        if (Number.isSafeInteger(v)) keep.add(v);
+        else if (v && typeof v === 'object') {
+          if (Number.isSafeInteger(v.id)) keep.add(v.id);
+          if (Number.isSafeInteger(v.entityId)) keep.add(v.entityId);
+        }
+      };
+      for (const key of ['stations', 'gates', 'enemies', 'opticStructureIds']) {
+        for (const v of published[key] || []) keepFrom(v);
+      }
+      for (const row of published.dressing || []) keepFrom(row);
+      for (const row of published.worldOneOffSpins || []) keepFrom(row);
+      for (const f of published.fields || []) for (const id of (f && f.asteroidIds) || []) keepFrom(id);
+      keepFrom(published.boss && published.boss.entityId);
+      for (const id of keep) ids.delete(id);
+    }
     const collect = (v) => { if (Number.isSafeInteger(v)) ids.add(v); };
     for (const f of (active && active.fields) || []) {
       for (const id of (f && f.asteroidIds) || []) collect(id);
