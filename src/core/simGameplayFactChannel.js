@@ -33,7 +33,7 @@ export function killFactClaimId(lifecycleGeneration, payload) {
 //   $p  the legacy payload itself when it was not a plain object (null, an array, a primitive, a
 //       vitals patch that was not an object). The record payload is then { ...extra, $e, $p }.
 //   $nf values the ring's JSON tail cannot carry, at any depth: { path: 'NaN' | 'Infinity' |
-//       '-Infinity' | 'undefined' }, path = keys joined by U+001F ('' = the wrapped $p itself).
+//       '-Infinity' | 'undefined' | missing array indices }. Keys join with U+001F ('' = $p itself).
 // entity:killed payloads also carry `claimId` (killFactClaimId), which the KILL schema encodes
 // as binary data. Only the ordered journal dispatches the gameplay claim.
 //
@@ -116,25 +116,38 @@ function nonFiniteCode(value) {
 const PATH_SEPARATOR = '\u001f';
 const MAX_WALK_DEPTH = 32;
 
+function fieldPath(path, depth) {
+  let key = path[0];
+  for (let i = 1; i <= depth; i++) {
+    key = key === '' ? String(path[i]) : key + PATH_SEPARATOR + path[i];
+  }
+  return key;
+}
+
 // Share one key stack across nested fields of a payload. Most vectors and
 // arrays contain only ordinary values, so encode a path only on actual loss.
 function lostValues(value, path, depth, lost) {
   const code = nonFiniteCode(value);
   if (code !== null) {
-    let key = path[0];
-    for (let i = 1; i <= depth; i++) {
-      key = key === '' ? String(path[i]) : key + PATH_SEPARATOR + path[i];
-    }
-    (lost ??= {})[key] = code;
+    (lost ??= {})[fieldPath(path, depth)] = code;
     return lost;
   }
   if (value === null || typeof value !== 'object' || depth >= MAX_WALK_DEPTH) return lost;
   const next = depth + 1;
   if (Array.isArray(value)) {
+    // JSON turns both an absent slot and an explicit undefined into null.
+    // Share the path across all empty slots of a preallocated history.
+    let missing;
     for (let i = 0; i < value.length; i++) {
+      const item = value[i];
+      if (item === undefined && !Object.hasOwn(value, i)) {
+        (missing ??= []).push(i);
+        continue;
+      }
       path[next] = i;
-      lost = lostValues(value[i], path, next, lost);
+      lost = lostValues(item, path, next, lost);
     }
+    if (missing) (lost ??= {})[fieldPath(path, depth)] = missing;
   } else if (leanPlainObject(value)) {
     for (const key in value) {
       if (!Object.hasOwn(value, key)) continue;
@@ -148,7 +161,7 @@ function lostValues(value, path, depth, lost) {
 /**
  * The record payload for one legacy value. A plain object: a shallow copy plus `extra` keys, with
  * `envelope` under $e when given. Anything else: { ...extra, $e: { ...envelope, w: 1 }, $p: value }.
- * Values JSON cannot carry (NaN, +-Infinity, undefined, at any depth) are listed under $nf by path
+ * Values JSON cannot carry (NaN, +-Infinity, undefined, sparse slots) are listed under $nf by path
  * so restoreLeanPayload puts them back. Never mutates its input.
  */
 export function leanPayload(value, envelope = null, extra = null) {
@@ -184,15 +197,27 @@ export function leanPayload(value, envelope = null, extra = null) {
 
 const NONFINITE_VALUES = Object.freeze({ NaN, Infinity, '-Infinity': -Infinity, undefined });
 
+function restoreValue(current, code) {
+  if (!Array.isArray(code)) return NONFINITE_VALUES[code];
+  if (Array.isArray(current)) {
+    for (const index of code) if (Number.isInteger(index)) delete current[index];
+  }
+  return current;
+}
+
 function restorePaths(root, lost, wrapped) {
   for (const path in lost) {
-    if (!Object.hasOwn(lost, path) || !Object.hasOwn(NONFINITE_VALUES, lost[path])) continue;
-    const value = NONFINITE_VALUES[lost[path]];
-    if (path === '' && wrapped) { root = value; continue; }
+    if (!Object.hasOwn(lost, path)) continue;
+    const code = lost[path];
+    if (!Array.isArray(code) && !Object.hasOwn(NONFINITE_VALUES, code)) continue;
+    if (path === '' && wrapped) { root = restoreValue(root, code); continue; }
     const keys = path.split(PATH_SEPARATOR);
     let parent = root;
     for (let i = 0; i < keys.length - 1 && parent !== null && typeof parent === 'object'; i++) parent = parent[keys[i]];
-    if (parent !== null && typeof parent === 'object') parent[keys[keys.length - 1]] = value;
+    if (parent !== null && typeof parent === 'object') {
+      const key = keys[keys.length - 1];
+      parent[key] = restoreValue(parent[key], code);
+    }
   }
   return root;
 }

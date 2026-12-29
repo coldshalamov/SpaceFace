@@ -252,6 +252,7 @@ const SPAWN_A = {
   v: 2, entityId: 31, occupantGeneration: 4, type: 'ship', alive: true, team: 1, factionId: null,
   x: 1.5, y: 0, z: -2, vx: 0, vz: 0, rot: 0.5, radius: 12, callsign: 'Kite', isPlayer: false,
   dressingSourceIdentity: undefined, flags: { elite: true }, bodyMassT: Infinity,
+  data: { history: { values: new Array(12) } },
 };
 const SPAWN_GONE = { v: 2, entityId: 77, occupantGeneration: 9, type: 'asteroid', alive: true };
 // The player after a fit change: no birth this turn, only a VISUAL record and a spawn-info refresh.
@@ -510,6 +511,18 @@ test('leanPayload never mutates the legacy value and restores wrapped values', (
   assert.deepStrictEqual(back, { payload: nested, envelope: { entityId: 4 } }, 'nested values JSON drops come back');
   const wrappedVitals = restoreLeanPayload(JSON.parse(JSON.stringify(leanPayload(null, null, { entityId: 9 }))), ['entityId']);
   assert.deepStrictEqual(wrappedVitals, { payload: null, envelope: { w: 1, entityId: 9 } });
+});
+
+test('leanPayload preserves sparse slots separately from explicit undefined and null', () => {
+  const sparse = new Array(12);
+  sparse[1] = undefined;
+  sparse[2] = null;
+  sparse[5] = [42, , NaN];
+  for (const value of [sparse, { data: { history: { values: sparse } } }]) {
+    const encoded = leanPayload(value);
+    const { payload } = restoreLeanPayload(JSON.parse(JSON.stringify(encoded)));
+    assert.deepStrictEqual(payload, value);
+  }
 });
 
 test('leanPayload reads a plain getter once and keeps exact U+001F $nf paths through JSON', () => {
