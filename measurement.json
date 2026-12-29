@@ -1,13 +1,16 @@
 {
-  "base": "a3c548ddca0bc990f675d3bd6977235c20a40201",
+  "base": "5fa25e34e2e8e19b875644491d15202e7f71d7e1",
   "candidates": [
     "5fa25e34e2e8e19b875644491d15202e7f71d7e1"
   ],
   "cases": [
     "blood100",
     "blood300",
-    "blood500"
+    "blood500",
+    "wave20-ships20",
+    "wave12-ships20",
+    "adventure"
   ],
-  "mode": "confirm",
+  "mode": "profile",
   "tests": []
 }
