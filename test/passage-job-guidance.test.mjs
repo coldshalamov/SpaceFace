@@ -20,12 +20,12 @@ import { resolveMinimapObjective } from '../src/ui/chart/chartMinimap.js';
 import { materializePassage } from '../src/world/flightPassageLayout.js';
 import { observePassage } from '../src/world/flightPassageRun.js';
 
-test('ten entrances offer nine shifts, with both Nereid thresholds starting the same run', () => {
+test('eleven entrances offer ten shifts, with both Nereid thresholds starting the same run', () => {
   const offered = [...FLIGHT_PASSAGES, ...WRECK_VAULTS].filter(passageJobFor);
   assert.deepEqual(offered.map(s => s.name).sort(), ['Broken Auger', 'Dead Letter Exchange',
     'Drowned Signal House', 'Garden Trellis', 'Lockjaw Quarry', 'Runner’s Elbow', 'Shadow Orrery',
-    'The Bell Cradle', 'The Sunken Quay', 'Ward Nine']);
-  assert.equal(new Set(offered.map(passageJobFor)).size, 9);
+    'The Bell Cradle', 'The Blowhole', 'The Sunken Quay', 'Ward Nine']);
+  assert.equal(new Set(offered.map(passageJobFor)).size, 10);
   assert.equal(passageJobFor(PASSAGE_BY_SECTOR.sector_nereid_shoal),
     passageJobFor(WRECK_VAULTS.find(s => s.sectorId === 'sector_nereid_shoal')));
   for (const site of offered) assert.ok(passageJobFor(site).prompt.length < 30);

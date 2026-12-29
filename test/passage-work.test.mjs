@@ -246,6 +246,86 @@ test('a spare already beside the Lockjaw scale has never come out of the quarry'
   assert.equal(state.story.flags.vault_pallas_drift_shift_best_ms, undefined);
 });
 
+test('Second Wind hears the low intake and high lip from the helm using W then S', async t => {
+  const { sim, ship, state, status, ring, rep, pulse, send, local } =
+    await room(t, 'sector_veil_nebula', {}, false, true, -298);
+  const contacts = [];
+  sim.bus.on('physics:impact', e => {
+    if (e.aId === ship.id || e.bId === ship.id) contacts.push(e.tick);
+  });
+  pulse();
+  assert.match(resolveFlightGuidance(state).waypoint.reason, /pull up/);
+  send(flightKeyDownDescriptor(state, { code: 'KeyW' }));
+  for (let i = 0; i < 200 && local(ship)[1] < -182; i++) sim.step();
+  send(flightKeyUpDescriptor({ code: 'KeyW' }));
+  assert.ok(ship.pos.y < -42);
+  send(flightKeyDownDescriptor(state, { code: 'KeyS' }));
+  for (let i = 0; i < 110 && local(ship)[1] < -102; i++) sim.step();
+  assert.match(resolveFlightGuidance(state).waypoint.reason, /Climb above/);
+  assert.equal(rep.length, 0);
+  for (let i = 0; i < 240 && local(ship)[1] < 184; i++) sim.step();
+  send(flightKeyUpDescriptor({ code: 'KeyS' }));
+  assert.ok(ship.pos.y > 36, status());
+  assert.deepEqual(contacts, []);
+  assert.ok(state.story.flags.vault_veil_nebula_rise_best_ms > 0, status());
+  assert.equal(state.story.flags.vault_veil_nebula_weave_best_ms, undefined);
+  assert.equal(rep.length, 1);
+  assert.equal(ring(), undefined);
+});
+
+test('Second Wind has an independent level record through the two alternating gaps', async t => {
+  const { state, status, go, pos, ring, ship, pulse, rep } = await room(t, 'sector_veil_nebula');
+  pulse();
+  assert.match(resolveFlightGuidance(state).waypoint.reason, /near gold/);
+  for (const a of [[91,-230], [110,-158], [90,-95]]) go(pos(...a));
+  assert.match(resolveFlightGuidance(state).waypoint.reason, /far gold/);
+  for (const a of [[-86,27], [-107,107], [-97,177]]) go(pos(...a));
+  assert.equal(ship.pos.y, 0);
+  assert.equal(ring(), undefined, status());
+  assert.equal(rep.length, 1);
+  assert.ok(state.story.flags.vault_veil_nebula_weave_best_ms > 0);
+  assert.equal(state.story.flags.vault_veil_nebula_rise_best_ms, undefined);
+});
+
+test('the pilot can pull up after the intake and finish through the far gap in overhead', async t => {
+  const { sim, state, ship, status, ring, send, pulse, local, go, pos } =
+    await room(t, 'sector_veil_nebula', {}, false, true, -298);
+  pulse();
+  const hits = [];
+  sim.bus.on('physics:impact', e => { if (e.aId === ship.id || e.bId === ship.id) hits.push(e.tick); });
+  send(flightKeyDownDescriptor(state, { code:'KeyW' }));
+  for (let i = 0; i < 220 && local(ship)[1] < -202; i++) sim.step();
+  send(flightKeyUpDescriptor({ code:'KeyW' }));
+  send(flightKeyDownDescriptor(state, { code:'KeyS' }));
+  for (let i = 0; i < 200 && ship.pos.y < -17; i++) sim.step();
+  send(flightKeyUpDescriptor({ code:'KeyS' }));
+  assert.match(ring().data.vaultHint, /Climb/);
+  const beacon = ring().id;
+  state.settings.gameplay.steeringView = 'overhead';
+  send(flightKeyDownDescriptor(state, { code:'KeyX' }));
+  sim.runTicks(96);
+  send(flightKeyUpDescriptor({ code:'KeyX' }));
+  assert.equal(ring().id, beacon, 'the same shift follows the change of view');
+  assert.match(resolveFlightGuidance(state).waypoint.reason, /far gold/);
+  for (const a of [[-98,40], [-107,112], [-91,161]]) go(pos(...a));
+  assert.deepEqual(hits, [], status());
+  assert.equal(ring(), undefined, status());
+  assert.ok(state.story.flags.vault_veil_nebula_mixed_best_ms > 0);
+  assert.equal(state.story.flags.vault_veil_nebula_rise_best_ms, undefined);
+  assert.equal(state.story.flags.vault_veil_nebula_weave_best_ms, undefined);
+});
+
+test('passing outside the broken ship earns neither gate nor standing', async t => {
+  const { state, go, pos, ring, pulse, rep, messages } = await room(t, 'sector_veil_nebula');
+  pulse();
+  go(pos(248,-255));
+  go(pos(248,-91));
+  assert.equal(ring(), undefined);
+  assert.match(messages.at(-1), /Missed the opening/);
+  assert.equal(rep.length, 0);
+  assert.ok(!Object.keys(state.story.flags).some(k => k.startsWith('vault_veil_nebula_')));
+});
+
 test('Afterimage needs a real patch of light, then two seconds in the shadow of the spar', async t => {
   const { sim, state, ship, ring, rep, pulse, pos, go, steer, status } = await room(t, ORCUS);
   pulse();

@@ -39,6 +39,8 @@ test('the ice survey labels both level openings and distinguishes the rise from 
   }
   assert.match(html, /both gold gaps/);
   assert.match(html, /Start climbing/);
+  const flags = { vault_veil_nebula_rise_best_ms: 5230, vault_veil_nebula_mixed_best_ms: 7890 };
+  assert.match(flightBrief({ story:{ flags } }, zone(site)), /breach 5\.23s · mixed 7\.89s/);
 });
 
 test('a signalling tow shows the optional pursuer until answered, without revealing the cargo', () => {
@@ -93,13 +95,13 @@ test('the next visit shows only earned times for this passage and this route', (
   assert.equal(flightBrief(state, zone(site)).match(/Best/g)?.length, 1);
 });
 
-test('the ten shift entrances offer work and name the bound scanner control', () => {
+test('the eleven shift entrances offer work and name the bound scanner control', () => {
   const state = { settings:{ controls:{ bindings:{ scanPulse:['KeyP'] } } } };
   const jobs = [...FLIGHT_PASSAGES, ...WRECK_VAULTS]
     .map(site => flightBrief(state, zone(site))).filter(html => html.includes('gm-fb-job'));
   assert.deepEqual(jobs.map(html => /gm-fb-job"><b>([^<]+)/.exec(html)[1]).sort(),
     ['Afterimage', 'Knock Test', 'Night Dispatch', 'Night Dispatch', 'Prime the Beds',
-      'Quiet Ward', 'Return to Sender', 'Soft Cut', 'Sound Check', 'Thread the Jaw']);
+      'Quiet Ward', 'Return to Sender', 'Second Wind', 'Soft Cut', 'Sound Check', 'Thread the Jaw']);
   for (const html of jobs) assert.match(html, /Scan \(P\) at the entrance/);
 });
 

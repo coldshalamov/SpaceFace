@@ -15,6 +15,7 @@ const jobs = Object.freeze({
   vault_io_reach: Object.freeze({ name: 'Quiet Ward', prompt: 'sneak or sound three alarms' }),
   vault_eunomia_gulf: Object.freeze({ name: 'Return to Sender', prompt: 'shoot both drums in order' }),
   vault_orcus_shadow: Object.freeze({ name: 'Afterimage', prompt: 'move from light into shadow' }),
+  vault_veil_nebula: Object.freeze({ name: 'Second Wind', prompt: 'fly both pressure gates' }),
 });
 
 export function passageJobFor(site) {

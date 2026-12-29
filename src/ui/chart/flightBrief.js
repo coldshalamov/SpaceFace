@@ -32,12 +32,12 @@ export function flightSearch(zone, sid, activity) {
 
 function jobRecord(state, site) {
   const flags = state.story?.flags;
-  const pace = site.id === 'vault_io_reach' ? ['quiet', 'loud'] : [''];
+  const pace = site.vents ? ['weave', 'rise', 'mixed'] : site.id === 'vault_io_reach' ? ['quiet', 'loud'] : [''];
   const marks = [];
   for (const key of pace) {
     const time = flags?.[passageTimeKey(site, key)];
     if (Number.isSafeInteger(time) && time > 0) {
-      marks.push((key || 'Best') + ' ' + (time / 1000).toFixed(2) + 's');
+      marks.push((key === 'rise' ? 'breach' : key || 'Best') + ' ' + (time / 1000).toFixed(2) + 's');
     }
   }
   if (site.id === 'passage_phoebe_echo') {

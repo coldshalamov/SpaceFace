@@ -2,7 +2,7 @@
 // The gold ring is a sight, never a collider, target, course or cargo owner.
 import { beginEncounter, keep, kept, listen, unsubscribe } from '../plantSupport.js';
 import { actor, spawnActor } from '../plantLane.js';
-import { activeRaceMission } from '../racingSteer.js';
+import { activeRaceMission, resolveSteeringView } from '../racingSteer.js';
 import { MOORING_TUNING, mooringAlarmHit } from './mooringAlarms.js';
 import { bellhopRings } from '../../characters/bellhopRules.js';
 import { rookBoothEligible } from '../../characters/rookRules.js';
@@ -21,7 +21,8 @@ import { worldLoadRecovery } from '../../data/worldOneOffs.js';
 import { getDressingRow, isSolidDressingRow } from '../../world/dressingTable.js';
 import { mountedPassageRows, swingQuarryArm } from '../../world/flightPassageRun.js';
 import { stableRecordId } from '../../world/worldRecords.js';
-import { darkroom, exchange, exposePlate, orrery, postOffice, postOfficeHit, vaultSignalHint } from '../vaultSignals.js';
+import { blowhole, darkroom, exchange, exposePlate, iceSignal, orrery, postOffice,
+  postOfficeHit, sampleIceGate, vaultSignalHint } from '../vaultSignals.js';
 
 const RING = 84;
 const mouth = site => sectorLocalToGlobalForSector(site.entry, site.sectorId);
@@ -52,6 +53,11 @@ const deckSample = p => ({ x: p.pos.x, z: p.pos.z, vx: p.vel.x, vz: p.vel.z });
 const JOBS = {
   [exchange.sectorId]: { ...postOffice, ...passageJobFor(exchange) },
   [orrery.sectorId]: { ...darkroom, ...passageJobFor(orrery) },
+  [blowhole.sectorId]: {
+    site: blowhole, ...passageJobFor(blowhole), mouths: [mouth(blowhole)], radius: 40,
+    factionId: 'faction_free',
+    log: 'The research station has your pressure trace. The rays in the mineral crescent respond to silence. Give them twelve quiet seconds.',
+  },
   [quay.sectorId]: {
     site: quay, ...passageJobFor(quay), factionId: 'faction_free',
     mouths: [mouth(quay), mouth(radio)],
@@ -192,7 +198,10 @@ function onScan(plant, pulse) {
       run.deck = 1;
       run.last = deckSample(p);
     }
-    if (job.site === cradle) {
+    if (job.site === blowhole) {
+      sampleIceGate(run);
+      run.goal = iceSignal(run, resolveSteeringView(state) === 'racing');
+    } else if (job.site === cradle) {
       const mask = kept(plant, STRUCK) | 0;
       // Nearest unplayed drum to the crystal. Any physical drum counts.
       run.goal = (DRUMS.findLast((d, n) => !(mask & (1 << n))) || DRUMS.at(-1)).pos;
@@ -533,6 +542,22 @@ export const passageWork = {
     if (job.site === ward) {
       checkDeck(this, run, light, run.last);
       run.last = deckSample(p);
+    }
+    else if (job.site === blowhole) {
+      const note = sampleIceGate(run);
+      if (note === 'miss') {
+        this._stop();
+        return message(this, run, 'Missed the opening · scan at the violet lights to retry');
+      }
+      if (note && note !== 'next') {
+        run.pace = note;
+        return finish(this, run, note === 'rise' ? 'Breach' : note === 'weave' ? 'Weave' : 'Mixed');
+      }
+      const steep = resolveSteeringView(state) === 'racing';
+      if (note || steep !== run.steep) {
+        Object.assign(light.pos, iceSignal(run, steep));
+        run.remind = state.simTime;
+      }
     }
     else if (job.site === orrery) {
       if (exposePlate(state, run, light)) return finish(this, run, 'Developed');
