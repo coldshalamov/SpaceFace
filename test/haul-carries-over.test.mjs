@@ -169,6 +169,21 @@ test('a rock on the Rope keeps its speed as well, and only the one he threw is a
   assert.ok(heard.alert.some(p => p.key === 'swarm-throw-carried'));
 });
 
+// Physics can take speed off on either side of a card. Isolate the room's own
+// settle, too, so even a small change in either velocity component is visible.
+function watchSettles(h, bodies) {
+  const arena = h.runtime.getSystem('swarmArena'), settle = arena._settleRoom;
+  const snapshot = () => new Map(bodies.filter(e => e.alive).map(e => [e, [e.vel.x, e.vel.z]]));
+  const stops = new Map();
+  arena._settleRoom = function (...args) {
+    const before = snapshot();
+    const result = settle.apply(this, args);
+    stops.set(h.state.tick, { before, after: snapshot() });
+    return result;
+  };
+  return { stops, restore() { arena._settleRoom = settle; } };
+}
+
 // The room takes its own crates away and stops the loose rocks, so either could end a throw.
 for (const kind of ['crate', 'rock']) test(`a haul on a ${kind}, in the air as the round ends, flies on until it bursts`, async t => {
   const h = await boot(t), { state, player, heard } = h;
@@ -185,7 +200,8 @@ for (const kind of ['crate', 'rock']) test(`a haul on a ${kind}, in the air as t
   h.push(core, PACE, 0);
   h.step();
   h.fire();
-  const [{ count }] = heard['haul:launched'], speeds = new Map();
+  const [{ count, radius }] = heard['haul:launched'], speeds = new Map();
+  const { stops, restore } = watchSettles(h, [core]);
   assert.ok(count >= 3);
   let flew = 0;
   const watch = () => {
@@ -193,14 +209,24 @@ for (const kind of ['crate', 'rock']) test(`a haul on a ${kind}, in the air as t
     flew++;
     speeds.set(state.tick, speed(core));
   };
-  // A collision can clear the round while the pilot is still releasing the
-  // Rope. Sample flight before accepting the card even in that case.
+  // Planning stops ordinary rocks, including one coasting beside the haul.
+  // Take the card clear of them so the following step measures free flight.
+  const clearOfRocks = () => state.entityList.every(e => e === core || e.type !== 'asteroid'
+    || e.alive === false || e.collides === false
+    || Math.hypot(e.pos.x - core.pos.x, e.pos.z - core.pos.z) > radius + e.radius + speed(core) * DT);
   watch();
-  h.nextRound(watch, () => flew >= 2);
+  h.nextRound(watch, () => {
+    assert.ok(state.haulFlying, 'the throw reaches open space before it bursts');
+    return flew >= 2 && clearOfRocks();
+  });
+  restore();
   assert.deepEqual([core.alive, core.data.roomOwner], [true, undefined]);
   // It may still be up as round two starts.
   for (let i = 0; i < HAUL.flightTicks && state.haulFlying; i++) { h.step(); watch(); }
   const { tick } = heard['run:wavePlanned'][0], [before, after] = [tick - 1, tick + 1].map(at => speeds.get(at));
+  const settled = stops.get(tick);
+  assert.ok(settled?.before.has(core), 'planning settles the room with the haul in flight');
+  assert.deepEqual(settled.after.get(core), settled.before.get(core), 'planning preserved both velocity components');
   t.diagnostic(`in the air for ${flew} ticks after the round was cleared, ${before?.toFixed(0)} to ${after?.toFixed(0)} WU/s as the next is planned`);
   assert.ok(flew > 10, 'the end of the round does not take it out of the air');
   assert.ok(before > 20 && Math.abs(after - before) < 0.05 * before, `nor does the next one stop it: ${before} to ${after}`);
@@ -215,18 +241,7 @@ test('a haul that bursts just before a round, or just before the card, is stoppe
     h.gather(crate, 7);
     // The bodies, not their ids: one that breaks on a wall gives its number to the next ship in.
     const ships = state.haul.ships.map(ship => state.entities.get(ship.id));
-    // Physics runs before the room settles. A wall impact on the same tick can
-    // legitimately remove speed. Measure the real settle itself, without a
-    // neighboring solver step, and require exact velocity on both axes.
-    const arena = h.runtime.getSystem('swarmArena'), settle = arena._settleRoom;
-    const snapshot = () => new Map(ships.filter(e => e.alive).map(e => [e, [e.vel.x, e.vel.z]]));
-    const stops = new Map();
-    arena._settleRoom = function (...args) {
-      const before = snapshot();
-      const result = settle.apply(this, args);
-      stops.set(state.tick, { before, after: snapshot() });
-      return result;
-    };
+    const { stops, restore } = watchSettles(h, ships);
     // After the card, use the nearby machine bed to split the haul just before
     // play resumes. Before the card, throw away from the pilot.
     const out = v => {
@@ -250,7 +265,7 @@ test('a haul that bursts just before a round, or just before the card, is stoppe
     }, () => stop === 'run:waveStarted' || (state.tick >= heard['haul:burst'][0]?.tick + 8 && apart())
       // Or soon all the same, before the pieces have had time to pile into a wall or a wreck.
       || state.tick >= heard['haul:burst'][0]?.tick + 16);
-    arena._settleRoom = settle;
+    restore();
     const { tick } = heard[stop][0];
     const { before, after } = stops.get(tick);
     assert.ok(heard['haul:burst'].length === 1 && heard['haul:burst'][0].tick < tick, `${name}: it bursts first`);
