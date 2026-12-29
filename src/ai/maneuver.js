@@ -549,7 +549,7 @@ export class ManeuverPlanner {
         desired = applyShipCollisionAvoidance(desired, selfPose, contactSource.ships, intent, this.seed, entityId, tick, runtime, this.config, target);
       }
     }
-    desired = applyObstacleAvoidance(desired, selfPose, contactSource.obstacles, intent, this.config, huntTarget);
+    desired = applyObstacleAvoidance(desired, selfPose, contactSource.obstacles, intent, this.config, huntTarget, runtime);
     if (desired.obstacleAvoidance === true && reflex) {
       reflex = null; // a rock in the dodge cone owns the hull
       runtime.lastReflex = null;
@@ -735,7 +735,8 @@ export class ManeuverPlanner {
     // intercept deliberately has weak strafe, which left two braking wings
     // sliding together even when the planner had chosen opposite shoulders.
     const lateralBurst = isLateralBurst(reflex) || choreoDodge || desired.shipCrossing === true;
-    const strafeAuthority = matching ? 1 : lateralBurst
+    // A carrier blocked while matching a moving slot still needs its lateral drive to clear the hull.
+    const strafeAuthority = matching || (intent.matchFormationVelocity && runtime.dressingBlocker != null) ? 1 : lateralBurst
       ? Math.max(strafeAuthorityForKind(kind), config.reflexStrafeAuthority)
       : strafeAuthorityForKind(kind);
     const emergencyManeuver = desired.obstacleAvoidance || desired.obstacleBrake
@@ -1639,7 +1640,11 @@ function maneuverSeeksContact(kind) {
   return kind === ManeuverKind.FORMATION || kind === ManeuverKind.INTERCEPT || tetherApproach(kind);
 }
 
-function applyObstacleAvoidance(desired, self, contacts, intent, config, huntTarget) {
+function applyObstacleAvoidance(desired, self, contacts, intent, config, huntTarget, runtime) {
+  // Keep steering off the same face until clear. One tick of thrust breaks
+  // the stall but releasing the detour then would drive straight back into it.
+  const recovering = runtime.dressingBlocker;
+  if (recovering != null) delete runtime.dressingBlocker;
   if (!contacts.length) return desired;
   const dir = unit2(desired.x, desired.z, Math.cos(self.rot), Math.sin(self.rot));
   const dirX = dir.x, dirZ = dir.z;
@@ -1666,7 +1671,8 @@ function applyObstacleAvoidance(desired, self, contacts, intent, config, huntTar
     // Reject contacts behind the ship before checking velocity/radius (~50% culled in 4 flops).
     let cx = contact.pos.x, cz = contact.pos.z, boxRadius = -1;
     if (levelBox) {
-      const box = levelBox(contact.id);
+      const box = levelBox(contact.id, self, speed < config.stationarySpeed || recovering === contact.id,
+        intent.matchFormationVelocity);
       // A cleared repair or destroyed piece can outlive its collider in
       // perception memory. Do not substitute the old bounding disc for it.
       if (box === false) continue;
@@ -1700,6 +1706,7 @@ function applyObstacleAvoidance(desired, self, contacts, intent, config, huntTar
     obstacleX = cx; obstacleZ = cz;
   }
   if (!obstacle) return desired;
+  if (levelBox && obstacle.tags?.includes('cold_dressing')) runtime.dressingBlocker = obstacle.id;
   // A two-unit nudge cannot alter a 600-unit seek vector. More importantly, tracked
   // maneuvers use desiredPos/desiredVel, so changing only x/z never changed their thrust.
   // Route the physical controller toward the near shoulder of the blocking collider.

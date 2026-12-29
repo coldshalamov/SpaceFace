@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { createTacticalAISystem, shapeAdventureSenseManeuverRequest } from '../src/systems/tacticalAI.js';
 import { ADVENTURE_LEASH_WU, LOST_PLAYER_RETURN_S, SENSE_STATE, evaluateAdventureSense } from '../src/ai/adventureSenses.js';
 import { PALLET_JACK } from '../src/data/palletJack.js';
+import { dressingBlocksManeuver } from '../src/core/physicalObstacleQuery.js';
 
-function fixture({ specialist = true, interval = 2, sensed = null } = {}) {
+function fixture({ specialist = true, interval = 2, sensed = null, contacts = [], production = false } = {}) {
   const actor = { id: 2, type: 'ship', alive: true, team: 1, pos: { x: 0, z: 0 },
     vel: { x: 0, z: 0 }, rot: 0, radius: 20, data: { ai: { passive: false },
       intent: { fire: false }, combat: {}, weapons: [],
@@ -13,13 +14,13 @@ function fixture({ specialist = true, interval = 2, sensed = null } = {}) {
   const state = { tick: 0, simTime: 0, playerId: 1, player: { heat: 0 },
     entities: new Map([[actor.id, actor]]), entityList: [actor], combat: { trace: { events: [] } } };
   const requests = []; let selections = 0;
-  const tactical = createTacticalAISystem({ seed: 79,
+  const options = { seed: 79,
     config: { runtime: { decisionIntervalTicks: interval, memberBatchSize: 1, memberBatchSpreadTicks: 3 }, trace: { enabled: false } },
     sensors: { frameFor(entityId, tick) { return { tick, self: { id: entityId, team: 1,
       pos: sensed?.pos ?? actor.pos, vel: sensed?.vel ?? actor.vel, rot: sensed?.rot ?? actor.rot,
       radius: actor.radius, hullFraction: 1,
       energyFraction: 1, heatFraction: 0, disabled: false, tethered: false,
-      capabilities: ['drive'], subsystemFractions: {}, activity: null, roe: 'hold_fire', combatDoctrineId: null }, contacts: [], events: [] }; } },
+      capabilities: ['drive'], subsystemFractions: {}, activity: null, roe: 'hold_fire', combatDoctrineId: null }, contacts, events: [] }; } },
     roster: { listSquads(tick) { return [{ id: 'pallet-fixture', doctrine: 'patrol', faction: 'fixture', tick,
       members: [{ id: actor.id, capabilities: ['drive'], combatDoctrineId: null, team: 1,
         alive: true, pos: actor.pos, passive: false, playerId: 1, playerTeam: 0,
@@ -27,8 +28,11 @@ function fixture({ specialist = true, interval = 2, sensed = null } = {}) {
     maneuver: { request(value) { requests.push(value); return true; } },
     actionPortFactory: () => ({ list: () => { selections++; return []; }, canStart: () => ({ ok: false }), start: () => null,
       status: () => 'idle', interrupt: () => true }),
-  });
-  tactical.init({ state, bus: null, helpers: {} });
+  };
+  const { sensors: aiSensors, roster: aiRoster, maneuver: aiManeuver, ...defaults } = options;
+  if (production) defaults.config.enemyMind = { enabled: false };
+  const tactical = createTacticalAISystem(production ? defaults : options);
+  tactical.init({ state, bus: null, helpers: production ? { aiSensors, aiRoster, aiManeuver } : {} });
   return { actor, state, tactical, requests, selections: () => selections,
     step() { state.tick++; state.simTime = state.tick / 60; tactical.update(1 / 60, state); return requests.at(-1); } };
 }
@@ -69,6 +73,66 @@ test('a cached distant sensor frame cannot drive the tug through a matching live
     assert.equal(request.goal.selfX, 100);
     assert.equal(sensed.pos.x, 91, 'the tactical frame stays untouched');
   } finally { h.tactical.destroy(); }
+});
+
+function freightCourse(row, initialSpeed = 0) {
+  // Ceres contact at the stall. The solid centre is 16 across, 32 ahead.
+  const rock = { id: 3, kind: 'hazard', tags: ['cold_dressing', 'solid'], alive: true, valid: true,
+    visible: true, pos: { x: 16, z: 32 }, vel: { x: 0, z: 0 }, radius: 42, planarRadius: 42 };
+  const h = fixture({ contacts: [rock], production: true, interval: 1 });
+  try {
+    h.state.world = { currentSectorId: 'sector_ceres_belt', dressing: { byId: new Map() } };
+    if (row) h.state.world.dressing.byId.set(rock.id, { ...rock, type: 'fx', collides: true,
+      physicsBody: { shape: 'ball', material: 'station', radius: rock.radius, dynamic: false }, ...row });
+    const view = h.actor.data.palletJack;
+    h.actor.rot = view.faceAngle = Math.PI / 2;
+    view.flightPoint = { x: 67, z: 300 };
+    view.flightVelocity.z = 60;
+    h.actor.vel.z = initialSpeed;
+    const first = h.step().goal;
+    h.actor.vel.z = 5;
+    const moving = h.step().goal;
+    h.state.world.dressing.byId.clear();
+    const removed = h.step().goal;
+    return { first, moving, removed };
+  } finally { h.tactical.destroy(); }
+}
+
+test('a tug pinned by a solid outside the combat roster steers off its face while the freight drifts', () => {
+  const { first, moving, removed } = freightCourse({});
+  assert.equal(first.strafe, 1, 'the planned clearance needs the full lateral drive');
+  assert.ok(first.pointX < 0, 'steer around the left shoulder of the rock');
+  assert.ok(first.pointZ > 0, 'keep moving along the freight lane');
+  assert.ok(moving.pointX < 0, 'keep the detour when the first thrust breaks the stall');
+  assert.equal(removed.pointX, 67, 'a retired obstacle releases the detour on the next decision');
+  assert.equal(freightCourse({}, 60).first.pointX, 67, 'a passing tug stays on its course');
+});
+
+test('a stale dressing contact cannot steer a tug around a missing, distant or ghost body', () => {
+  for (const row of [null, { alive: false }, { collides: false }, { homeSectorId: 'another' }, { pos: { x: 160, z: 320 } },
+    { physicsBody: { shape: 'ball', material: 'massline_sensor', radius: 42, dynamic: false } }]) {
+    const { first } = freightCourse(row);
+    assert.equal(first.pointX, 67);
+    assert.equal(first.pointZ, 300);
+  }
+});
+
+test('a moving slot avoids a passage monolith only if the braking path intersects its live 3D hull', () => {
+  const rock = { id: 3, type: 'fx', alive: true, collides: true, pos: { x: 0, z: 80 }, rot: 0, radius: 36,
+    physicsBody: { shape: 'ball', material: 'station', radius: 36, dynamic: false },
+    data: { placeId: 'place_rock_silicate_monolith', passageStoneScale: 3 } };
+  const tug = { id: 2, pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, z: 60 }, radius: 20, flightModel: { reverseAccel: 30 } };
+  const state = { world: { dressing: { byId: new Map([[rock.id, rock]]) } }, entities: new Map([[tug.id, tug]]) };
+  const blocks = () => dressingBlocksManeuver(state, rock.id, tug, false, true);
+  assert.equal(blocks(), true, '60 units of braking travel reach the stone');
+  assert.equal(dressingBlocksManeuver(state, rock.id, tug, false, false), false, 'ordinary steering stays unchanged');
+  tug.pos.y = 125;
+  assert.equal(blocks(), false, 'passing above the same planar footprint is clear');
+  tug.pos.y = 0;
+  tug.vel.z = -60;
+  assert.equal(blocks(), false, 'moving away');
+  tug.vel.z = 30;
+  assert.equal(blocks(), false, '15 units of braking travel stop short');
 });
 
 test('ordinary pilots keep their normal idle squad maneuver', () => {

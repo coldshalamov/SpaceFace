@@ -1,9 +1,10 @@
 // Read-only physical obstacles across the core-entity and cold-dressing domains.
 import { queryNearbyEntities } from './spatialQuery.js';
 import { physicsBodyNativeReady, resolvePhysicsBodySpec } from './physicsAuthority.js';
+import { stoneSweep } from './physics/passageStone.js';
 import { PHYSICS_MATERIALS } from '../data/physicsMaterials.js';
 import { resolveCollisionProxyManifest, proxyOuterRadiusWu, proxyScaleFor } from '../data/collisionProxyManifests.js';
-import { DRESSING_TABLE_SCHEMA, dressingStaticLayerFor } from '../world/dressingTable.js';
+import { DRESSING_TABLE_SCHEMA, dressingStaticLayerFor, getDressingRow } from '../world/dressingTable.js';
 
 function nativeDressingSpec(e) {
   if (!e || e.alive === false || !e.pos || e.collides === false || !physicsBodyNativeReady(e)
@@ -87,6 +88,36 @@ export function physicalObstacleBody(e, bounds, index, relativeTo = null) {
 const COHORTS = new WeakMap();
 const EMPTY = Object.freeze([]);
 
+function inSector(row, sectorId) {
+  const home = row.homeSectorId || row.data?.homeSectorId;
+  return !sectorId || !home || home === sectorId;
+}
+
+const stoneHit = {};
+
+// Perception can outlive a collider. Revalidate one contact against the
+// same sector and body rules as the sensor's full roster.
+export function dressingBlocksManeuver(state, id, self, recovering, matching) {
+  if (!recovering && !matching) return false;
+  const row = getDressingRow(state, id);
+  if (row?.collides !== true || !inSector(row, state.world.currentSectorId) || !nativeDressingSpec(row)) return false;
+  const reach = physicalObstacleRadius(row) + self.radius;
+  const dx = row.pos.x - self.pos.x, dz = row.pos.z - self.pos.z;
+  const distanceSq = dx * dx + dz * dz;
+  // The outer radius can span open lanes. Use it only to free a stalled hull.
+  if (recovering && distanceSq <= reach * reach) return true;
+  if (!matching || !row.data?.passageStoneScale) return false;
+  // A moving slot can carry the tug into a sloped face without stopping.
+  // Sweep its actual braking distance against the same facets as native contact.
+  const hull = state.entities.get(self.id);
+  const brake = hull?.flightModel?.reverseAccel, v = hull?.vel;
+  if (!(brake > 0) || !v || dx * v.x + dz * v.z <= 0) return false;
+  const speed = Math.hypot(v.x, v.z);
+  const scale = speed / (2 * brake);
+  if (distanceSq > (reach + speed * scale) ** 2) return false;
+  return stoneSweep(stoneHit, row, hull.pos, v.x * scale, (v.y || 0) * scale, v.z * scale, self.radius);
+}
+
 // Dressing insertion/removal and home/pose changes are journalled by table.version.
 // The physics owner already caches the ordered solid-row roster; reuse it so a query
 // or sight ray does not rescan every non-solid row in the table. Live admission,
@@ -132,8 +163,7 @@ export function currentSolidDressingRows(state) {
     cache.cohort.length = 0;
     if (!useSolidLayer) {
       for (const row of table.rows) {
-        const home = row?.homeSectorId || row?.data?.homeSectorId;
-        if (row && (!sectorId || !home || home === sectorId)) cache.cohort.push(row);
+        if (row && inSector(row, sectorId)) cache.cohort.push(row);
       }
     }
   }
@@ -146,8 +176,7 @@ export function currentSolidDressingRows(state) {
       for (let i = 0; i < statics.length; i++) {
         const row = statics[i];
         if (!row) continue;
-        const home = row.homeSectorId || (row.data && row.data.homeSectorId);
-        if (sectorId && home && home !== sectorId) continue;
+        if (!inSector(row, sectorId)) continue;
         cache.solid.push(row);
       }
     }

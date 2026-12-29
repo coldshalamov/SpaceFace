@@ -15,6 +15,7 @@ import { adventureManeuverFor, coreActionPort } from '../ai/core/actions.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';
 import { queryStepCraft } from '../core/spatialQuery.js';
+import { dressingBlocksManeuver } from '../core/physicalObstacleQuery.js';
 import { activeSwarmSpaceLevel, spaceCapitalLeg } from './swarmSpaceLevelRuntime.js';
 import { spaceLevelRoute } from '../data/swarmSpaceLevels.js';
 import { foundryBoxApproach, foundryBoxBlocks, foundryGateApproach, foundryGatehouseBay, foundryHallRoute } from '../data/foundryHall.js';
@@ -444,14 +445,18 @@ export function createTacticalAISystem({
   }
   // A closed level's fixed piece by id: its axis-aligned footprint (shared scratch, read at once).
   const levelBoxScratch = { x: 0, z: 0, hx: 0, hz: 0 };
-  function levelBox(id) {
+  function levelBox(id, self, recovering, matching) {
     const live = ctxRef && ctxRef.state;
     const entity = live && live.entities && id != null ? live.entities.get(id) : null;
     // A zero-g level's authored hull writes the same axis-aligned footprint contract under
     // `levelSolidBox`; the steering path does not care which room produced it.
     const box = entity && entity.data && (entity.data.foundryHallBox || entity.data.levelSolidBox);
     // False invalidates a stale contact. Null means the shape is a normal disc.
-    if (live?.entities && id != null && (!entity || entity.alive === false || entity.collides === false)) return false;
+    // Solid dressing can own a live collider outside the entity roster.
+    if (live?.entities && id != null && !entity) {
+      return dressingBlocksManeuver(live, id, self, recovering, matching) ? null : false;
+    }
+    if (entity && (entity.alive === false || entity.collides === false)) return false;
     if (!box || !entity.pos) return null;
     levelBoxScratch.x = entity.pos.x;
     levelBoxScratch.z = entity.pos.z;
