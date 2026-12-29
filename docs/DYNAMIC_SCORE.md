@@ -12,6 +12,12 @@ The audio worker draws one stereo part at a time, at 24 kHz. At 76 BPM the four 
 
 The bench traces report `source: orbit` for synthesized layers and `source: wav` for a recording. A scheduled start may be in the future. Check the audio as well as the trace. Run `npm test -- src/audio/orbitScore.js test/orbit-score.test.mjs` for duration, channel, level, seam, fallback and sector-change checks.
 
+## Playing the tether
+
+With a wreck attached, hold a steady tow, swing it faster, then reverse. The rope sound still follows tension. The extra synth reads angular speed from the current latch and glides up to two octaves in the local scale. The phaser sweeps once per turn, following the wreck's bearing. It affects the sequencer and the rising voice only. Release leaves the beat and the loop positions intact.
+
+Run `node scripts/fleet/game-lock.mjs run -- node scripts/sound-bench.mjs --only=bed_spin,fight_rope_throw` to hear it. The first scene holds load at 80%, accelerates at 4 s, turns around at 13 s and lets go at 17 s. The second includes the rope, engine and impact. The score trace's `spinHz` gives the pitch target, with zero for inactive. Tune the speed curve and sweep in [spinPhaser.js](../src/audio/spinPhaser.js).
+
 ## First recording session
 
 **Helios Prime** uses A Dorian, 92 BPM, straight 4/4. Eight bars last 20.869565 seconds. Cut each part to **1,001,739 frames at 48 kHz**, starting at the same downbeat. Ask for handles beyond both ends to allow a clean edit. The game's clean guitar changes roots every two bars, moving up 0, 5, 10 and 7 semitones from A. Check against the actual band even if a model reports the right key and tempo.

@@ -5,6 +5,7 @@
 import { createBand, DROP_AT_COUNT } from './band.js';
 import { ARRIVAL_S, STATE_HOLD_S } from './scoreDirector.js';
 import { scoreSheetFor } from './scoreStems.js';
+import { readSpin } from './spinPhaser.js';
 import { keyCaptionOn } from './recipeCaptions.js';
 import { PIT_HOME, PLACE_SCORES, pitPlace, pitRoomIdentity } from '../data/scoreSheet.js';
 import { swarmCourseFor } from '../data/swarmCourse.js';
@@ -68,6 +69,7 @@ export function conductBand(host, band, facts) {
   const screens = host.state?.ui?.screenStack;
   const now = host.state?.simTime ?? 0;
   const tether = host.state?.player?.tether;
+  readSpin(host.state, facts);
   // A brief loss of contact with the rock, or slack in a turn, shouldn't stop the player.
   if (!rt._pitPhase && (tether?.active && tether.load >= 0.55
       || (rt._wantMining?.minerId != null && rt._wantMining.minerId === host.state?.playerId))) {

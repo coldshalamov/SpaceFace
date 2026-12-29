@@ -1,5 +1,6 @@
 import { runtimeAssetUrl } from '../core/runtimeAssetUrl.js';
 import { checkScorePack, scoreLevels, ORBIT_RATE, ORBIT_BARS, ORBIT_TRIMS } from './scoreStems.js';
+import { createSpinPhaser } from './spinPhaser.js';
 
 async function loadRecording(ctx, file, signal) {
   const response = await fetch(runtimeAssetUrl(file, import.meta.url), { signal });
@@ -21,6 +22,7 @@ export function createScoreLayerPlayer(ctx, out, packs, load = loadRecording, cl
   const levels = {};
 
   function cut(at = ctx.currentTime) {
+    active?.spin?.release(at, 0.005);
     stop(fading, at + 0.025);
     fading = [];
     for (const row of active?.playing || []) {
@@ -36,6 +38,7 @@ export function createScoreLayerPlayer(ctx, out, packs, load = loadRecording, cl
     const now = ctx.currentTime;
     stop(fading, now);
     fading = active?.playing || [];
+    active?.spin?.release(now);
     active?.controller.abort();
     active = null;
     if (!fading.length) return;
@@ -85,6 +88,7 @@ export function createScoreLayerPlayer(ctx, out, packs, load = loadRecording, cl
 
   function fail(take, error) {
     if (active !== take) return;
+    take.spin?.destroy();
     stop(take.playing, ctx.currentTime);
     take.playing = [];
     take.buffers = null;
@@ -110,7 +114,10 @@ export function createScoreLayerPlayer(ctx, out, packs, load = loadRecording, cl
       const source = ctx.createBufferSource();
       const node = ctx.createGain();
       node.gain.value = 0;
-      node.connect(out);
+      const spin = role === 'motion' && ctx.createOscillator && ctx.createPeriodicWave && ctx.createBiquadFilter
+        ? createSpinPhaser(ctx, node, out, take.id) : null;
+      if (spin) take.spin = spin;
+      else node.connect(out);
       source.connect(node);
       source.buffer = buffer;
       source.loop = true;
@@ -119,8 +126,9 @@ export function createScoreLayerPlayer(ctx, out, packs, load = loadRecording, cl
       source.playbackRate.value = ratio;
       const row = { source, gain: node.gain, role, trim, level: 0 };
       source.onended = () => {
+        spin?.destroy();
         source.disconnect();
-        node.disconnect();
+        if (!spin) node.disconnect();
         source.onended = null;
         const index = fading.indexOf(row);
         if (index >= 0) fading.splice(index, 1);
@@ -139,6 +147,9 @@ export function createScoreLayerPlayer(ctx, out, packs, load = loadRecording, cl
     try {
       if (take.status === 'ready') start(take, bar);
       scoreLevels(facts, parts, levels);
+      const singing = ctx.currentTime >= take.start && (levels.motion || levels.bed)
+        && !['aftermath', 'breath', 'dock', 'encore'].includes(facts.mode);
+      take.spin?.follow(singing ? facts.spin : 0, facts.sweep);
       for (const row of take.playing) {
         const level = levels[row.role];
         if (level === row.level) continue;
@@ -161,10 +172,12 @@ export function createScoreLayerPlayer(ctx, out, packs, load = loadRecording, cl
       return {
         id: active?.id, status: active?.status || 'procedural', error: active?.error,
         start: active?.start, source: active?.source,
+        spinHz: active?.spin?.hz || 0,
         targets: Object.fromEntries((active?.playing || []).map(row => [row.role, row.level])),
       };
     },
     destroy() {
+      active?.spin?.destroy();
       active?.controller.abort();
       stop(active?.playing || [], ctx.currentTime);
       stop(fading, ctx.currentTime);

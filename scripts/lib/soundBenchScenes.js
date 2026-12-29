@@ -8,6 +8,7 @@
 import { presentationOrchestrator } from '../../src/systems/presentationOrchestrator.js';
 import { survivalArenaById, survivalArenaSpawn } from '../../src/data/survivalArenas.js';
 import { resolveThrowWhoosh } from '../../src/presentation/throwWhoosh.js';
+import { masslineTelemetry } from '../../src/systems/masslineTelemetry.js';
 
 const PLAYER = 1;
 const PLAYER_GUN = 'wpn_pulse_laser_s';
@@ -177,6 +178,43 @@ export const SCENES = {
     events: [],
   }),
 
+  bed_spin: () => ({
+    about: 'Helios score alone. Same loaded line throughout. Start spinning at 4 s, crest at 10 s, ease off, accelerate in reverse from 13 s, release at 17 s.',
+    seconds: 21, place: 'sector_helios_prime', musicOnly: true, engine: false, settle: false, frames: false,
+    prepare(env) {
+      world(env, { vel: { x: 0, z: 0 } });
+      body(env, 201, 'asteroid', 100, 0, { team: null, mass: 140, radius: 16 });
+      env.data.line = Object.create(masslineTelemetry);
+      env.data.line.init(env);
+      env.state.player.tether = { active: true, phase: 'loaded', targetId: 201, restLength: 100, load: 0.8, strain: 0.45 };
+    },
+    step(env, t) {
+      // Feed the real telemetry reader a circular trajectory. Keep load and radius fixed.
+      const omega = t < 10 ? Math.max(0, (t - 4) * 0.5) : t < 17 ? 13 - t : 0;
+      const dt = t - (env.data.last || 0);
+      const angle = (env.data.angle || 0) + omega * dt;
+      env.data.last = t;
+      env.data.angle = angle;
+      const rock = env.state.entities.get(201);
+      rock.pos.x = Math.cos(angle) * 100;
+      rock.pos.z = Math.sin(angle) * 100;
+      rock.vel.x = -omega * rock.pos.z;
+      rock.vel.z = omega * rock.pos.x;
+      env.data.line.update(dt, env.state);
+      if (t >= (env.data.nextRead || 0)) {
+        env.data.nextRead = t + 0.1;
+        env.audio?._recomputeMusic(t);
+      }
+    },
+    events: [
+      at(0.02, (env) => env.bus.emit('sector:enter', { sectorId: 'sector_helios_prime' })),
+      at(17, (env) => {
+        env.state.player.tether.active = false;
+        emit(env, 'tether:released', { targetId: 201 });
+      }),
+    ],
+  }),
+
   fight_heavy_kill: () => ({
     about: 'Under throttle with two hunters on you and the fight music in: your pulse laser strips a heavy ship (shield, then armor, then hull) while it shoots back, and it dies at 9 s.',
     seconds: 13,
@@ -201,12 +239,14 @@ export const SCENES = {
 
   fight_rope_throw: () => ({
     about: 'Rope a rock at 2 s, reel and wind it up, let go at the crest at 6 s; it hits a hunter at 6.75 s and kills it.',
-    seconds: 11,
+    seconds: 11, place: 'sector_helios_prime',
     prepare(env) {
       world(env);
       body(env, 201, 'asteroid', 70, 110, { team: null, mass: 140, radius: 16 });
       hunter(env, 102, -120, 320);
       hunter(env, 103, 200, 300);
+      env.data.line = Object.create(masslineTelemetry);
+      env.data.line.init(env);
     },
     step(env, t) {
       const tether = env.state.player.tether;
@@ -219,8 +259,12 @@ export const SCENES = {
       const angle = (t - 2) * (t - 2) * 0.55;
       rock.pos.x = Math.cos(angle) * 130;
       rock.pos.z = Math.sin(angle) * 130;
+      rock.vel.x = -rock.pos.z * (t - 2) * 1.1;
+      rock.vel.z = 60 + rock.pos.x * (t - 2) * 1.1;
+      env.data.line.update(0.016, env.state);
     },
     events: [
+      at(0.02, (env) => env.bus.emit('sector:enter', { sectorId: 'sector_helios_prime' })),
       at(2.0, (env) => {
         env.state.player.tether = {
           ...env.state.player.tether, active: true, phase: 'capture', targetId: 201, load: 0.12, strain: 0.12,

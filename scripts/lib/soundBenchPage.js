@@ -157,7 +157,7 @@ async function renderPlan(plan) {
           const recordings = band.recordings;
           const last = score.at(-1);
           if (!last || last.mode !== mode || last.haul !== haul || last.slam !== slam
-              || last.recordings.status !== recordings.status) {
+              || last.recordings.status !== recordings.status || last.recordings.spinHz !== recordings.spinHz) {
             score.push({ at: +t.toFixed(3), mode, haul, slam, bar: band.bar, recordings, parts: { ...band.target } });
             if (recordings.status === 'fallback') errors.push(recordings.error);
           }
