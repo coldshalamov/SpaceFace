@@ -10,6 +10,8 @@ import {
 const SITE_ID = 'world_site_wreck_cathedral';
 const PLACE_ID = 'place_landmark_wreck_cathedral';
 const EXPECTED_STRUCTURAL_COST_DIGEST =
+  'fc422d818b01ba1cb44050b208335128a418f0c1776a605f0eabec416d09e252';
+const PRIOR_DERELICT_STRUCTURAL_COST_DIGEST =
   '5da3a278cff522586f44ef06c67fe861f1a2ef108cc1c854d78cd38c5217986e';
 const PRIOR_VIGIL_STRUCTURAL_COST_DIGEST =
   'bbbaa92bc34892cb7011bf95eea76a937eeb07a83936a712710e83180f1abcde';
@@ -124,11 +126,11 @@ test('PQ-020 structural-cost fingerprint is deterministic and headed-only fields
 
   assert.equal(first.structuralCost.scope, 'sector_ceres_belt:seed47:one-fixed-tick');
   assert.deepEqual(first.structuralCost.entities, {
-    total: 64,
-    byType: { asteroid: 6, fauna: 26, fx: 22, ship: 4, station: 6 },
-    collidable: 32,
+    total: 65,
+    byType: { asteroid: 6, fauna: 26, fx: 22, ship: 5, station: 6 },
+    collidable: 33,
   });
-  assert.equal(first.structuralCost.colliders, 345);
+  assert.equal(first.structuralCost.colliders, 369);
   assert.equal(first.structuralCost.worldSite.siteId, SITE_ID);
   assert.equal(first.structuralCost.worldSite.materializedEntities, 15);
   assert.equal(first.structuralCost.worldSite.shelvedEntities, 14);
@@ -225,9 +227,24 @@ test('PQ-020 structural-cost fingerprint is deterministic and headed-only fields
 test('PQ-020 validator fails closed on topology, structural, map, and evidence-schema drift', async () => {
   const snapshot = await buildPq020CeresTopologySnapshot();
 
-  // Reverse only the VIGIL model change. Every other cost input must
-  // reproduce the exact historical fingerprint, including every body.
+  // The opposite flank now admits this one scavenger. Its actual collision
+  // shape must explain the entire increase over the previous census.
   const prior = structuredClone(snapshot);
+  assert.deepEqual(prior.derelictShips, [{
+    id: 'wr_npc_ae2d0762', hull: 'ship_wasp',
+    entities: 1, byType: { ship: 1 }, collidable: 1, colliders: 24,
+  }]);
+  const [ship] = prior.derelictShips;
+  const cost = prior.structuralCost;
+  cost.entities.total -= ship.entities;
+  cost.entities.byType.ship -= ship.byType.ship;
+  cost.entities.collidable -= ship.collidable;
+  cost.colliders -= ship.colliders;
+  const oldSeat = validatePq020CeresTopologySnapshot(prior);
+  assert.equal(oldSeat.pass, false);
+  assert.equal(oldSeat.structuralCostDigest, PRIOR_DERELICT_STRUCTURAL_COST_DIGEST);
+
+  // Reverse b55215d54a as well to verify the original VIGIL fingerprint.
   assert.equal(prior.structuralCost.worldSite.releaseSha256,
     'd9443531bb672cf47aef05ff1b61bbc9e1c03eb470516a976ebcf29d26b79dab');
   prior.structuralCost.worldSite.releaseSha256 = '677f7751c16382871715288524834bed4161cce3a377df9c3c9899bfd828f1fe';

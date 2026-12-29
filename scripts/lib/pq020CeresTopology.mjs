@@ -70,10 +70,10 @@ export const PQ020_CERES_ADDITIVE_WORLD_SITES_SCHEMA =
   'spaceface.pq020-ceres-additive-world-sites.v2';
 export const PQ020_CERES_ADDITIVE_DRESSING_SCHEMA =
   'spaceface.pq020-ceres-additive-dressing.v1';
-// b55215d54a rebuilt VIGIL 09. The compatibility test proves that its
-// release SHA is the only difference in the core. Drill Gallery is additive.
+// 74ec1f6445 seated a derelict scavenger clear of the gate. Count the live
+// hull here. The compatibility test reconstructs both earlier costs.
 export const PQ020_EXPECTED_STRUCTURAL_COST_DIGEST =
-  '5da3a278cff522586f44ef06c67fe861f1a2ef108cc1c854d78cd38c5217986e';
+  'fc422d818b01ba1cb44050b208335128a418f0c1776a605f0eabec416d09e252';
 
 const EXPECTED_ADDITIVE_WORLD_SITE_IDS = Object.freeze([CINDER_SLUICE_SITE_ID, CERES_SHIPBREAK_SITE_ID]);
 const EXPECTED_ADDITIVE_DRESSING_CENSUSES = Object.freeze({
@@ -296,6 +296,7 @@ export async function buildPq020CeresTopologySnapshot() {
       ),
     },
     structuralCost: harness.structuralCost,
+    derelictShips: harness.derelictShips,
     additiveWorldSites: harness.additiveWorldSites,
     additiveDressing: harness.additiveDressing,
     requiresHeaded: headedEvidenceStubs(),
@@ -537,6 +538,7 @@ export function validatePq020CeresTopologySnapshot(snapshot) {
     deterministicEffects: snapshot?.deterministicEffects || null,
     rejectedStaleProposal: stale,
     structuralCost: snapshot?.structuralCost || null,
+    derelictShips: snapshot?.derelictShips || [],
     additiveWorldSites: snapshot?.additiveWorldSites || null,
     additiveDressing: snapshot?.additiveDressing || null,
     requiresHeaded: snapshot?.requiresHeaded || null,
@@ -719,6 +721,9 @@ async function buildHeadlessCeresHarness({ sector, cathedralManifest, cathedralB
     );
     return {
       structuralCost,
+      derelictShips: entities
+        .filter(e => e.type === 'ship' && e.data?.ai?.zoneId === 'zone_ceres_derelict')
+        .map(e => ({ id: worldRecordId(e), hull: e.data.defId, ...censusLiveEntities([e]) })),
       additiveWorldSites,
       additiveDressing,
       systemModel,
