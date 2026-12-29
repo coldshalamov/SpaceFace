@@ -19,11 +19,11 @@ const rivalAnchors = (mira, rook, sable) => Object.freeze({
 export const RACING_SET_PIECES = Object.freeze({
   circuit_helios_belt: Object.freeze({
     anchors: Object.freeze([
-      // G18-06: latch inside 100 WU of the gate so the rope is short enough to load on the
-      // hook exit, and hold it 140 WU down the outgoing leg so the redirect pays out.
-      // Seed 4242 Hard: paired advantage 0.248 s -> 1.217 s, all six laps faster.
-      anchor('quarry_hook', 'Quarry Hook', 6, { entryBackWU: 100, releaseAheadWU: 140 }),
-      anchor('return_knuckle', 'Return Knuckle', 9),
+      // Catch a short Line at the quarry. Mira can load it and still cut
+      // before the switchback. Rook carries his speed through the wider
+      // Knuckle, where a later release clears the crossing on the way out.
+      anchor('quarry_hook', 'Quarry Hook', 6, { entryBackWU: 70, releaseAheadWU: 145 }),
+      anchor('return_knuckle', 'Return Knuckle', 9, { entryBackWU: 125, releaseAheadWU: 165 }),
     ]),
     rivalAnchors: rivalAnchors(
       ['quarry_hook', 'return_knuckle'],
@@ -39,7 +39,9 @@ export const RACING_SET_PIECES = Object.freeze({
   circuit_tethys_tally: Object.freeze({
     anchors: Object.freeze([
       anchor('tally_pivot', 'Tally Pivot', 7),
-      anchor('berth_hook', 'South Berth Hook', 10),
+      // The long berth exit lets the pack run out the slack it carries
+      // through the apex. A cut at 60 WU spent the whole bend coasting.
+      anchor('berth_hook', 'South Berth Hook', 10, { releaseAheadWU: 215 }),
     ]),
     rivalAnchors: rivalAnchors(
       ['tally_pivot', 'berth_hook'],

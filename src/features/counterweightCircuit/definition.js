@@ -239,7 +239,9 @@ export const COUNTERWEIGHT_EVENTS = Object.freeze([
     bodies: [
       { role: 'load', kind: 'load', ...LOAD_POD, local: { x: 270, z: -20 } },
       { role: 'counterweight', kind: 'static', asset: 'place_rock_metallic_ore_boulder', file: 'places/place_rock_metallic_ore_boulder.glb', radius: 20, local: { x: 400, z: -20 }, label: 'Counterweight' },
-      { role: 'cradle', kind: 'static', ...RECEIVER, local: { x: 760, z: -20 },
+      // The load carries a little sideways motion after the gate. Offset the
+      // mouth by 6 WU so a clean swing meets the back support squarely.
+      { role: 'cradle', kind: 'static', ...RECEIVER, local: { x: 760, z: -26 },
         zone: { ...RECEIVER_ZONE, label: 'Final cradle' } },
     ],
     gate: { pos: { x: 570, z: -20 }, axis: { x: 0, z: 1 }, halfWidth: 30, label: 'Release gate' },
