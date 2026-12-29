@@ -1045,7 +1045,9 @@ export async function establishAuthoredShipCoverageView(cdp, options = {}) {
         x: evidence.input.x, y: evidence.input.y, deltaX: 0, deltaY: evidence.input.deltaY });
       evidence.acknowledgedWheelInputs++;
     }
-    evidence.requestedCoverageView = await collectAuthoredGateSnapshot(cdp);
+    evidence.requestedCoverageView = options.observeExpandedView
+      ? await options.observeExpandedView(evidence.expectedRequestedZoom)
+      : await collectAuthoredGateSnapshot(cdp);
     const actualZoom = evidence.requestedCoverageView.view.requestedZoom;
     assert.ok(Math.abs(actualZoom - evidence.expectedRequestedZoom) < 1e-6,
       `public wheel input must actually establish the declared coverage zoom (expected ${evidence.expectedRequestedZoom}, got ${actualZoom})`);
@@ -1054,6 +1056,16 @@ export async function establishAuthoredShipCoverageView(cdp, options = {}) {
     error.authoredShipCoverageView = evidence;
     throw error;
   }
+}
+
+// Also serialized into the page. The untouched camera is never a coverage sample.
+function shipGateReady(snapshot, minimum, zoom) {
+  return !!snapshot && snapshot.playerState === 'authored'
+    && snapshot.presentedShipCount >= minimum
+    && snapshot.authoredShipCount === snapshot.presentedShipCount
+    && snapshot.presentationUnknownCount === 0
+    && (zoom == null || (snapshot.mode === 'flight' && Number.isFinite(snapshot.view?.requestedZoom)
+      && Math.abs(snapshot.view.requestedZoom - zoom) < 1e-6));
 }
 
 export async function waitForAuthoredShips(cdp, options = {}) {
@@ -1072,38 +1084,60 @@ export async function waitForAuthoredShips(cdp, options = {}) {
   try {
   cdp.setStage('authored ship admission', admissionTimeoutMs);
   let coverageElapsedMs = 0;
+  let expandedZoom = null, firstObservation = null, coverage = null;
   if (typeof options.prepareCoverageView === 'function') {
     operation = 'coverage-view-setup';
-    await options.prepareCoverageView({ now, sleep: pause, deadlineMs: startedAtMs + admissionTimeoutMs });
+    coverage = await options.prepareCoverageView({
+      now, sleep: pause, deadlineMs: startedAtMs + admissionTimeoutMs,
+      async observeExpandedView(zoom) {
+        expandedZoom = zoom;
+        firstObservation = await collectAuthoredReport(cdp, zoom);
+        return firstObservation.snapshot;
+      },
+    });
     coverageElapsedMs = now() - startedAtMs;
   }
   const remainingAdmissionMs = admissionTimeoutMs - (now() - startedAtMs);
   assert.ok(remainingAdmissionMs > 0, 'authored ship coverage setup exhausted the original admission deadline');
+  if (typeof options.prepareCoverageView === 'function') {
+    assert.ok(firstObservation && coverage?.acknowledgedWheelInputs === 5
+      && coverage.requestedCoverageView === firstObservation.snapshot
+      && expandedZoom === coverage.expectedRequestedZoom,
+      'coverage needs the live observation after all five acknowledged wheel inputs');
+  }
   deadline = await waitForAuthoredAssetDeadline({
     timeoutMs: remainingAdmissionMs,
     pollIntervalMs: 50,
     now, sleep: pause,
-    onPoll: () => { operation = 'admission-render'; return forceShipRender(cdp); },
+    onPoll: () => {
+      if (firstObservation) return;
+      operation = 'admission-render';
+      return forceShipRender(cdp);
+    },
     sample: async () => {
       operation = 'admission-snapshot';
-      const snapshot = await collectAuthoredGateSnapshot(cdp);
+      // The first post-wheel frame can be the only frame with three ships.
+      // Consume it once, before advancing the scene or starting the catalog.
+      const observation = firstObservation || (expandedZoom == null
+        ? { snapshot: await collectAuthoredGateSnapshot(cdp) }
+        : await collectAuthoredReport(cdp, expandedZoom));
+      firstObservation = null;
+      const { snapshot } = observation;
+      report = observation.report || null;
+      if (report) lastReportCompletedAtMs = now();
       lastGateReply = { completedAtMs: now(), snapshot };
       return snapshot;
     },
-    isReady: (snapshot) => !!(
-      snapshot
-      && snapshot.playerState === 'authored'
-      && snapshot.presentedShipCount >= MIN_AUTHORED_SHIPS
-      && snapshot.authoredShipCount === snapshot.presentedShipCount
-      && snapshot.presentationUnknownCount === 0
-    ),
+    isReady: snapshot => shipGateReady(snapshot, MIN_AUTHORED_SHIPS, expandedZoom)
+      && (expandedZoom == null || (!!report && report.tick === snapshot.tick
+        && report.requestedZoom === snapshot.view.requestedZoom)),
   });
   const diagnosticsStartedAtMs = reportStartedAtMs = now();
   console.log('[authored-assets] authored ship report');
   cdp.setStage('authored ship report', reportTimeoutMs);
   operation = 'report-collection';
-  report = await collectAdmittedAuthoredReport(cdp, deadline.passed, { now });
-  lastReportCompletedAtMs = now();
+  report = await collectAdmittedAuthoredReport(cdp, deadline.passed, { now, admittedReport: deadline.passed && report });
+  lastReportCompletedAtMs ??= now();
   for (let attempt = 0; attempt < 50; attempt++) {
     if (!deadline.passed) break;
     const applicability = assessAuthoredPackagePoolApplicability(report);
@@ -1121,6 +1155,8 @@ export async function waitForAuthoredShips(cdp, options = {}) {
     await forceShipRender(cdp);
     operation = 'retry-snapshot';
     const latest = await collectAuthoredReport(cdp);
+    if (expandedZoom != null) assert.ok(Math.abs(latest.requestedZoom - expandedZoom) < 1e-6,
+      'ship evidence retry left the expanded public wheel view');
     latest.loaderDiagnostics = report.loaderDiagnostics;
     report = latest;
     lastReportCompletedAtMs = now();
@@ -1353,6 +1389,12 @@ function collectAuthoredGateSnapshot(cdp) {
   return evalJson(cdp, `(async () => {
     const state = window.SF && window.SF.state || null;
     const THREE = state?.render?.scene && state.render.camera ? await import('three') : null;
+    return ${authoredGateExpression()};
+  })()`);
+}
+
+function authoredGateExpression() {
+  return `(() => {
     const presentation = (${createAuthoredPresentationReader.toString()})(THREE, state?.render?.camera, state?.render?.scene);
     const hasPresentedSurface = root => presentation.hasPresentedSurface(root);
     const ships = state && Array.isArray(state.entityList)
@@ -1390,24 +1432,33 @@ function collectAuthoredGateSnapshot(cdp) {
         matrixWorldInverse: state?.render?.camera?.matrixWorldInverse?.elements?.slice(0, 16) || null,
       },
     };
-  })()`);
+  })()`;
 }
 
-export async function collectAuthoredReport(cdp) {
+export async function collectAuthoredReport(cdp, expandedZoom = null) {
+  // Resolve all modules before observing the world. The gate and detailed report
+  // then read one live picture synchronously, with no await or render in between.
+  const gate = expandedZoom == null ? 'const snapshot = null;' : `
+    const snapshot = ${authoredGateExpression()};
+    if (!(${shipGateReady.toString()})(snapshot, ${MIN_AUTHORED_SHIPS}, ${JSON.stringify(expandedZoom)})) {
+      return { snapshot, report: null };
+    }`;
   return evalJson(cdp, `(async () => {
     const requiredPlayerModularSlots = ${JSON.stringify(REQUIRED_PLAYER_MODULAR_SLOTS)};
     const requiredPlayerWholeShipSlots = ${JSON.stringify(REQUIRED_PLAYER_WHOLE_SHIP_SLOTS)};
     const authoredBodyProof = ${JSON.stringify(AUTHORED_BODY_PROOF)};
-    const sf = window.SF || null;
-    const state = sf && sf.state || null;
+    const [THREE, policy, batch, parts] = window.SF?.state?.render?.scene ? await Promise.all([
+      import('three'), import('./src/render/rigidOpaqueBatchPolicy.js'),
+      import('./src/render/materialBatchKey.js'), import('./src/render/partsLibrary.js'),
+    ]) : [null, {}, {}, {}];
+    const { isRigidOpaqueBatchableSurface, rigidOpaqueMaterialProgramKey } = policy;
+    const { instancePoolIdentity } = batch;
+    const { visitAuthoredInstancePoolOwnerSlots } = parts;
+    const state = window.SF?.state || null;
     const scene = state && state.render && state.render.scene || null;
-    const THREE = state?.render?.scene && state.render.camera ? await import('three') : null;
+    ${gate}
     const presentation = (${createAuthoredPresentationReader.toString()})(THREE, state?.render?.camera, state?.render?.scene);
     const hasPresentedSurface = root => presentation.hasPresentedSurface(root);
-    const { isRigidOpaqueBatchableSurface, rigidOpaqueMaterialProgramKey } = scene
-      ? await import('./src/render/rigidOpaqueBatchPolicy.js') : {};
-    const { instancePoolIdentity } = scene ? await import('./src/render/materialBatchKey.js') : {};
-    const { visitAuthoredInstancePoolOwnerSlots } = scene ? await import('./src/render/partsLibrary.js') : {};
     const inspectPoolEligibility = ${inspectLegacyPackagePoolEligibility.toString()};
     const loaderDiagnostics = { available: false, skipped: true, error: 'collected in the explicit authored asset catalog step' };
     const ships = state && Array.isArray(state.entityList)
@@ -1486,12 +1537,13 @@ export async function collectAuthoredReport(cdp) {
     const repeatedPackageShipPoolKeys = packageShipPoolRoots.filter((entry) => (
       entry.roots.filter(isFrequentShipRoot).length >= 2
     )).map((entry) => entry.key);
-    return {
+    const report = {
       presentationUnknownCount: presentation.unknownCount(),
       presentationUnknownReasons: presentation.unknownReasons(),
       mode: state && state.mode || null,
       tick: state && state.tick || 0,
       playerId: state && state.playerId || null,
+      requestedZoom: state?.camera?.zoom ?? null,
       shipCount: ships.length,
       presentedShipCount: presentedShips.length,
       authoredShipCount: authoredShips.length,
@@ -1509,6 +1561,7 @@ export async function collectAuthoredReport(cdp) {
       authoredShips,
       ships: reports,
     };
+    return snapshot ? { snapshot, report } : report;
 
     function inspectShip(entity, state) {
       const root = entity.mesh || (entity.view && entity.view.root) || null;
@@ -1931,7 +1984,7 @@ export async function collectAdmittedAuthoredReport(cdp, admissionPassed, option
   }
   cdp.setStageLabel('authored ship report snapshot');
   snapshotStartedAtMs = now();
-  const report = await collectAuthoredReport(cdp);
+  const report = options.admittedReport || await collectAuthoredReport(cdp);
   if (loaderDiagnostics) report.loaderDiagnostics = loaderDiagnostics;
   return report;
   } catch (error) {

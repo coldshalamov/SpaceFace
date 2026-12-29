@@ -669,7 +669,7 @@ test('gate evidence caps ship/state/job/text records and labels missing roots wi
 });
 
 
-function coverageInputFixture({ blocked = false, unsafe = false } = {}) {
+function coverageInputFixture({ blocked = false, unsafe = false, loadModule } = {}) {
   const f = presentationFixture();
   f.root.userData.authoredAssetState = unsafe ? 'loading' : 'authored';
   f.scene.updateMatrixWorld(true);
@@ -687,9 +687,9 @@ function coverageInputFixture({ blocked = false, unsafe = false } = {}) {
     assert.equal(method, 'Runtime.evaluate');
     const evaluate = new Function('window', 'loadProbeModule',
       `return ${parameters.expression.replaceAll('import(', 'loadProbeModule(')}`);
-    return { result: { value: await evaluate({ SF: { state } }, async name => {
+    return { result: { value: await evaluate({ SF: { state } }, loadModule || (async name => {
       assert.equal(name, 'three'); return THREE;
-    }) } };
+    })) } };
   } };
   return { state, events, cdp, captureDefaultView: async () => events.push('default-screenshot') };
 }
@@ -707,6 +707,92 @@ test('coverage actor retains untouched default safety and screenshot before five
   f.state.render.camera.projectionMatrix.elements[0] = 999;
   assert.notEqual(result.defaultView.view.projectionMatrix[0], 999, 'original camera observation is detached');
   assert.equal(f.state.entityList.length, 1, 'actor never injects a population');
+});
+
+// Run the actual serialized observers against a live Three scene. Only one
+// expanded camera reply gets three ships. The next CDP call sees just one.
+function transientShipCoverage({ eligible = 1, late = false, stale = false, catalogFails = false } = {}) {
+  const { state, cdp, captureDefaultView } = coverageInputFixture({
+    loadModule: name => name === 'three' ? THREE : import('../' + name),
+  });
+  const hull = 'assets/ships/release/parts/wholeships/drifter.glb';
+  const root = state.entityList[0].mesh;
+  Object.assign(root.userData, { authoredAssetMode: 'release', authoredSlots: { hull: [hull] } });
+  root.children[0].userData.spacefacePartUrl = hull;
+  for (const x of [-6, 6]) {
+    const mesh = root.clone();
+    mesh.position.x = x;
+    state.render.scene.add(mesh);
+    state.entityList.push({ id: state.entityList.length + 1, type: 'ship', alive: true, mesh });
+  }
+  state.render.scene.updateMatrixWorld(true);
+  let now = 0, wheels = 0, sample = 0, stage, coverage;
+  const catalog = [];
+  const send = cdp.send;
+  cdp.setStage = cdp.setStageLabel = name => { stage = name; };
+  cdp.send = async (method, params) => {
+    if (method === 'Input.dispatchMouseEvent') wheels++;
+    if (stage.startsWith('authored asset ')) {
+      catalog.push(stage);
+      const value = stage === 'authored asset catalog'
+        ? { available: !catalogFails, release: true, entries: [{ url: hull, wholeShip: true }] }
+        : { loaded: true, assetId: 'drifter' };
+      return { result: { value: JSON.stringify(value) } };
+    }
+    const expanded = wheels === 5 && method === 'Runtime.evaluate' && params.returnByValue;
+    if (expanded) {
+      state.tick = ++sample === eligible ? 2197 : 3907;
+      for (const ship of state.entityList.slice(1)) ship.mesh.visible = sample === eligible;
+    }
+    const reply = await send(method, params);
+    if (expanded) {
+      if (stale && sample === eligible) {
+        const observation = JSON.parse(reply.result.value);
+        observation.report.tick--;
+        reply.result.value = JSON.stringify(observation);
+      }
+      if (late) now = 101;
+      state.tick = 3907;
+      for (const ship of state.entityList.slice(1)) ship.mesh.visible = false;
+    }
+    return reply;
+  };
+  const run = () => waitForAuthoredShips(cdp, {
+    now: () => now, sleep: ms => { now += ms; }, admissionTimeoutMs: 100,
+    prepareCoverageView: async budget => {
+      coverage = await establishAuthoredShipCoverageView(cdp, { ...budget, captureDefaultView });
+      return coverage;
+    },
+  });
+  return { run, state, catalog, coverage: () => coverage };
+}
+
+test('full authored proof belongs to the first eligible wheel view, even if it lasts one reply', async () => {
+  for (const eligible of [1, 2]) {
+    const f = transientShipCoverage({ eligible });
+    const report = await f.run();
+    assert.equal(f.coverage().defaultView.presentedShipCount, 3);
+    assert.equal(f.coverage().requestedCoverageView.presentedShipCount, eligible === 1 ? 3 : 1);
+    assert.equal(f.state.tick, 3907);
+    assert.equal(report.tick, 2197);
+    assert.equal(report.presentedShipCount, 3);
+    assert.equal(report.authoredShipCount, 3);
+    assert.ok(report.ships.every(ship => ship.presented && ship.authoredBodyProof.ok));
+    assert.equal(report.authoredDeadline.elapsedMs, eligible === 1 ? 0 : 50);
+    assert.equal(report.loaderDiagnostics.wholeShipLoadedCount, 1);
+    assert.equal(f.catalog.length, 2, 'both the catalog and its asset were checked');
+  }
+});
+
+test('default-only, stale and late evidence cannot pass, and an eligible report cannot bypass the catalog', async () => {
+  for (const options of [{ eligible: 0 }, { eligible: 3 }, { stale: true }, { late: true }]) {
+    const f = transientShipCoverage(options);
+    await assert.rejects(f.run(), /original admission deadline|timeout waiting for authored GLB ships/);
+    assert.deepEqual(f.catalog, []);
+  }
+  const f = transientShipCoverage({ catalogFails: true });
+  await assert.rejects(f.run(), /authored catalog diagnostics failed/);
+  assert.deepEqual(f.catalog, ['authored asset catalog']);
 });
 
 test('blocked wheel input fails setup while retaining original view, rather than assuming coverage zoom', async () => {
