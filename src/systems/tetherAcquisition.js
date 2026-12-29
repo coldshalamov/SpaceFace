@@ -11,6 +11,7 @@ import {
 } from '../combat/masslineTargetScoring.js';
 import { effectiveTetherMaxLength, latchReachAllowance, withinLatchReach } from '../combat/attachments.js';
 import { occupantGenerationOf } from '../core/entity.js';
+import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { contextualAttachmentWorlds, towAnchorAtCenterOfMass } from './attachmentWorlds.js';
 import { hasStepSpatialQuery, queryNearbyEntities } from '../core/spatialQuery.js';
 import {
@@ -172,10 +173,7 @@ export function buildAcquisitionSnapshot(host, player, def, state, intent, admis
       pointed = lightGrabOf(state)?.under(pointer, pointed) || pointed;
     } else {
       const candidates = acquireCandidates(state, pointer, maxLength, host._targetScratch ||= []);
-      const field = queryAsteroidField(state, pointer, maxLength, host._fieldTargetScratch ||= []);
-      const exactGather = beginExactCandidateGather(host);
-      for (const rock of field) appendExactCandidateOnce(candidates, rock, exactGather);
-      releaseExactCandidateGather(exactGather);
+      appendFieldCandidates(host, state, candidates, pointer, maxLength);
       lightGrabOf(state)?.near(pointer, maxLength, candidates);
       pointed = pickTetherPointerTarget(candidates, pointer, player, state, host.helpers?.worldToScreen);
     }
@@ -588,6 +586,7 @@ function masslineObstructedInner(host, state, player, target, mode, report, requ
     // sitting dead centre on the line stands in for the aimed target in the ranked set (the sight
     // shows it before the press), and a named target (rover drill, Twin Bridle pair) is never
     // swapped or refused by a rock.
+    if (mode === 'named' && !request.obstacles) request.obstacles = indexedTypeScan(state, 'stations');
     if (isAsteroidMasslineObstructed(request) === true) return true;
     if (mode !== 'ranked') return false;
     const rock = report.rock;
@@ -602,8 +601,10 @@ function masslineObstructedInner(host, state, player, target, mode, report, requ
  * obstruct those segments. The ranking pass handles denials separately. Injected obstruction
  * providers retain the original obstacle batch. The returned scratch is for synchronous use.
  */
-export function collectAcquisitionObstacles(host, state, player, candidates, maxLength, admissionSource = null) {
+export function collectAcquisitionObstacles(host, state, player, candidates, maxLength, admissionSource = null,
+  mode = admissionSource ? 'named' : 'ranked') {
   const useReachableBounds = typeof host.helpers?.isMasslineObstructed !== 'function';
+  if (useReachableBounds && mode === 'named') return indexedTypeScan(state, 'stations');
   const scratch = host._obstructionScratch || (host._obstructionScratch = []);
   const bounds = host._obstructionBounds || (host._obstructionBounds = { minX: 0, minZ: 0, maxX: 0, maxZ: 0 });
   let minX = Infinity;
@@ -758,6 +759,14 @@ function beginExactCandidateGather(host) {
   const ids = host._candidateIdSet || (host._candidateIdSet = new Set());
   ids.clear();
   return { ids, seeded: false };
+}
+
+export function appendFieldCandidates(host, state, candidates, point, radius) {
+  const hits = queryAsteroidField(state, point, radius, host._fieldTargetScratch ||= []);
+  if (!hits.length) return;
+  const gather = beginExactCandidateGather(host);
+  for (const rock of hits) appendExactCandidateOnce(candidates, rock, gather);
+  releaseExactCandidateGather(gather);
 }
 
 function appendExactCandidateOnce(candidates, entity, gather) {

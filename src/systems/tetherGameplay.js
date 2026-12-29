@@ -12,7 +12,7 @@
 import { positive, clampNumber } from '../core/math.js';
 import {
   TWIN_BRIDLE_SETUP_S, playerTetherSpoolOut, buildAcquisitionSnapshot, lessonRockForPress,
-  liveTetherPointer, pointerAcquisitionSnapshot, lineTarget, acquireCandidates,
+  liveTetherPointer, pointerAcquisitionSnapshot, lineTarget, acquireCandidates, appendFieldCandidates,
   validateAcquisitionTarget, acquisitionCursorActive, latchGraceScale, CURSOR_LATCH_GRACE_MAX,
   collectAcquisitionObstacles, isAttachable, acquisitionModeFor, pointerPrefers, distance2d,
   finite, ACQUIRE_TYPES, masslineObstructed, contextualRemoteAttachmentWorlds,
@@ -43,7 +43,7 @@ import { carryFractureSocket, contextualAttachmentWorlds } from './attachmentWor
 export { contextualAttachmentWorlds } from './attachmentWorlds.js';
 import { hitContactGeometry, publishHitstunImpulse, signedHitSide } from '../combat/impulseKernel.js';
 import { hasStepSpatialQuery, queryNearbyEntities, queryStepCandidates, STEP_MASK } from '../core/spatialQuery.js';
-import { promoteAsteroidFieldRock, queryAsteroidField } from '../world/asteroidField.js';
+import { promoteAsteroidFieldRock } from '../world/asteroidField.js';
 import { lightGrabOf } from '../core/battle/lightGrab.js';
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { isSwarmRun } from '../core/runState.js';
@@ -1384,14 +1384,12 @@ export const tetherGameplay = {
     const maxLength = effectiveTetherMaxLength(def, player, state);
     const entities = acquireCandidates(state, player.pos, maxLength + COMMAND_ACQUIRE_PAD,
       this._targetScratch ||= []);
-    if (fallback) {
-      for (const rock of queryAsteroidField(state, player.pos, maxLength + COMMAND_ACQUIRE_PAD,
-        this._fieldTargetScratch ||= [])) appendExactCandidate(entities, rock);
-    }
+    if (fallback) appendFieldCandidates(this, state, entities, player.pos, maxLength + COMMAND_ACQUIRE_PAD);
     const rows = lightGrabOf(state);
     rows?.near(player.pos, maxLength + COMMAND_ACQUIRE_PAD, entities);
     if (fallback?.aim?.active) rows?.near(fallback.aim, maxLength, entities);
-    const obstacles = collectAcquisitionObstacles(this, state, player, entities, maxLength);
+    const mode = fallback ? 'named' : 'ranked';
+    const obstacles = collectAcquisitionObstacles(this, state, player, entities, maxLength, null, mode);
     const aim = fallback?.aim;
     const point = aim?.active && Number.isFinite(aim.x) && Number.isFinite(aim.z) ? aim : player.pos;
     let nearest = { distance: Infinity, offset: Infinity, range: Infinity, entity: null };
@@ -1403,7 +1401,7 @@ export const tetherGameplay = {
       const distance = Math.max(0, offset - Math.max(0, finite(entity.radius)));
       const range = distance2d(player.pos, entity.pos);
       if (!pointerPrefers(distance, offset, range, entity, nearest)) continue;
-      if (validateAcquisitionTarget(this, player, entity, def, state, obstacles, null, fallback ? 'named' : 'ranked', maxLength)) continue;
+      if (validateAcquisitionTarget(this, player, entity, def, state, obstacles, null, mode, maxLength)) continue;
       if (fallback?.attachments.targetSocketBlocker?.(def.id, entity.id)) continue;
       nearest = { distance, offset, range, entity };
     }
@@ -1645,7 +1643,7 @@ export const tetherGameplay = {
       this._lastLatchDenial = { reason: 'no-target', maxLength };
       return null;
     }
-    const obstacles = collectAcquisitionObstacles(this, state, player, [entity], maxLength);
+    const obstacles = collectAcquisitionObstacles(this, state, player, [entity], maxLength, null, 'named');
     const refusal = validateAcquisitionTarget(this, player, entity, def, state, obstacles, null, 'named');
     if (refusal) {
       this._lastLatchDenial = { reason: refusal, targetId: entity.id, maxLength };
@@ -3610,11 +3608,6 @@ function invalidateAcquisitionReceipt(state, reason) {
     },
     reason,
   };
-}
-
-function appendExactCandidate(candidates, entity) {
-  if (!entity || candidates.some((candidate) => candidate && candidate.id === entity.id)) return;
-  candidates.push(entity);
 }
 
 function masslineTargetLabel(target) {

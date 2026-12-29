@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import * as scoring from '../src/combat/masslineTargetScoring.js';
 const { rankMasslineIntent } = scoring;
 import { isAttachable, tetherGameplay } from '../src/systems/tetherGameplay.js';
+import { masslineObstructed } from '../src/systems/tetherAcquisition.js';
 import { createBus } from '../src/core/eventBus.js';
 import { flightKeyDownDescriptor } from '../src/core/inputCapture.js';
 import { masslineHud, masslineHudInputsUnchanged } from '../src/ui/masslineHud.js';
@@ -198,6 +199,23 @@ test('a Massline press honors active pointer paint instead of a stale receipt or
   assert.equal(h.created[0].targetId, h.decoy.id,
     'active pointer paint must win without borrowing persistent gun/UI target authority');
   assert.equal(h.latched.length, 1);
+});
+
+test('a named pick checks station hulls without scanning dormant rock positions', () => {
+  const pilot = player(), pick = target(2, 'ship', 180, 0);
+  let reads = 0;
+  const rock = target(3, 'asteroid', 80, 0, { radius: 16 });
+  const pos = rock.pos;
+  Object.defineProperty(rock, 'pos', { get() { reads++; return pos; } });
+  const state = { entityList: [pilot, pick], world: { asteroidField: { rocks: [rock] } } };
+  const ends = { sourceWorld: pilot.pos, targetWorld: pick.pos };
+  const blocked = mode => masslineObstructed({}, state, pilot, pick, ends, null, mode);
+  assert.equal(blocked('named'), false);
+  assert.equal(reads, 0);
+  assert.equal(blocked('ranked'), true);
+  assert.ok(reads > 0);
+  state.entityList.push(target(4, 'station', 100, 0, { radius: 22 }));
+  assert.equal(blocked('named'), true);
 });
 
 test('stations and planets are valid physical Massline anchors when deliberately painted', () => {
