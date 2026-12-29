@@ -241,12 +241,15 @@ test('finding the wreck notes the cargo bill once, and paying it returns the dis
     cargo: { cmdty_ore_iron: 10 },
     pos: { x: 5000, z: 0 },
   });
+  assert.ok(Number.isSafeInteger(victim.occupantGeneration) && victim.occupantGeneration > 0);
+  const key = `entity:${victim.id}:g${victim.occupantGeneration}`;
   kill(run, victim);
   const repAfterUnseen = rec.rep;
   assert.equal(run.law.composedDisposition().some((row) => row.kind === 'restitution'), false,
     'nobody saw it, so the bill waits with the wreck');
   assert.ok(repAfterUnseen > -150, 'an unwitnessed kill does not by itself make the faction hostile');
-  const pending = run.state.lawSecurity.unreportedKills[`entity:${victim.id}`];
+  const pending = run.state.lawSecurity.unreportedKills[key];
+  assert.equal(run.state.lawSecurity.unreportedKills[`entity:${victim.id}`], undefined);
   assert.equal(pending.forPerson, 'Ivo Pell');
   assert.equal(pending.restitutionCr, IRON_UNIT * 10);
 

@@ -6,6 +6,7 @@ import test from 'node:test';
 import { createSimulation } from '../src/core/sim.js';
 import { hash32 } from '../src/core/rng.js';
 import { cargo } from '../src/systems/cargo.js';
+import { salvage } from '../src/systems/salvage.js';
 import { recoveryEncounter, recoveryPowerSurprise } from '../src/systems/recoveryEncounter.js';
 import { salvageActions } from '../src/systems/salvageActions.js';
 import { recoveryCustodyView, recoveryStabilizationText } from '../src/ui/recoveryEncounterPrompt.js';
@@ -336,9 +337,27 @@ test('save sidecar preserves an in-progress decision and rebinds a new entity id
     'decision prompt resumes on the first post-load flight tick');
 });
 
+test('Continue clears old salvage identities before rebuild and keeps the newly planned wrecks', t => {
+  const sim = createSimulation({ seed: 4401, systems: [salvage] });
+  t.after(() => sim.dispose());
+  const { state, bus } = sim;
+  state.salvage.points = [{ entityId: 71 }];
+  state.salvage.plannedSectorId = 'old';
+  state.salvage.sortPockets = [{ id: 'stale' }];
+  bus.emit('save:restoring', {});
+  assert.deepEqual(state.salvage.points, []);
+  assert.equal(state.salvage.plannedSectorId, null);
+  assert.deepEqual(state.salvage.sortPockets, []);
+  const rebuilt = { entityId: 83 };
+  state.salvage.points.push(rebuilt);
+  state.salvage.plannedSectorId = 'new';
+  bus.emit('save:loaded', {});
+  assert.equal(state.salvage.points[0], rebuilt);
+  assert.equal(state.salvage.plannedSectorId, 'new');
+});
+
 test('save and registry wiring preserve semantic sidecars before world rebuild', async () => {
   const saveSource = readFileSync(new URL('../src/save/saveSystem.js', import.meta.url), 'utf8');
-  const salvageSource = readFileSync(new URL('../src/systems/salvage.js', import.meta.url), 'utf8');
   await import('../src/save/saveSystem.js');
   const { saveSectionTable } = await import('../src/save/registry.js');
   const section = saveSectionTable('slot').find(row => row.key === 'recoveryEncounters');
@@ -350,8 +369,6 @@ test('save and registry wiring preserve semantic sidecars before world rebuild',
   assert.equal(section.capture(owner, {}), payload);
   assert.equal(section.restore(owner, payload), payload);
   assert.ok(saveSource.includes("yield* restore('recoveryEncounters')"));
-  assert.match(salvageSource, /bus\.on\('save:restoring'/);
-  assert.doesNotMatch(salvageSource, /bus\.on\('save:loaded'[\s\S]{0,180}salvage\.points\s*=\s*\[\]/);
   const registryOrder = ['salvageActions', 'survivorPod', 'recoveryEncounter', 'factions']
     .map(name => PRODUCTION_INIT_ORDER.indexOf(name));
   assert.equal(registryOrder.every((index) => index >= 0), true, 'all recovery authorities are registered');
