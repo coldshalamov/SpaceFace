@@ -56,6 +56,17 @@ function flight(t) {
   return { sim, state, owner, job, body, player, bus, registry, lines, hook, drop };
 }
 
+// H5 helpers (w2b-mission-settle idiom): a plain board offer + board-membership probe,
+// reused by the capacity/abandonment arms below without duplicating w2b's M2 arms.
+const plainOffer = (id) => ({
+  id, type: 'cargo_delivery', stationId: 'station_helios', factionId: 'faction_mts',
+  params: { cmdtyId: 'cmdty_salvage_electronics', qty: 1 }, reward_cr: 700, collateral_cr: 0, riskTier: 1,
+  destStationId: 'station_beltout', destSectorId: 'sector_ceres_belt', distance: 1200,
+  title: 'Plain haul ' + id, source: 'careerContract', preloadedCargo: true,
+});
+const boardHas = (state, offerId) => Object.values(state.missions.boards)
+  .flatMap((board) => board.slots || []).some((offer) => offer.id === offerId);
+
 test('broken tow holds position for 120 seconds and returns the same body, first retry free, later charge capped', t => {
   const { state, owner, job, body, bus, lines, drop } = flight(t);
   const quoted = job.reward_cr;
@@ -105,4 +116,219 @@ test('berth recovery and Leave tow keep the ticket, Abandon still cancels perman
   bus.emit('ui:abandonMission', { missionId: job.id });
   assert.equal(state.missions.active.includes(job), false);
   assert.equal(job.status, 'failed');
+});
+
+// H5-A: the authored 120 s fallback boundary on contract state only. returnAt is stamped
+// at drop time (missionObjectiveOps _offerTowRetry: now + 120) and _returnDroppedTow
+// fires when simTime >= returnAt: just under, the ticket is recoverable and unsettled;
+// at the boundary the body comes back but the ticket stays retryable — not resumed,
+// not settled — until the pilot tracks it again.
+test('H5-A: just under 120 s the ticket is recoverable and unsettled; at 120 s the fallback returns the body once and leaves it retryable', t => {
+  const { state, owner, job, body, bus, lines, drop } = flight(t);
+  const terminal = [];
+  bus.on('mission:failed', (p) => terminal.push(['failed', p.missionId]));
+  bus.on('mission:expired', (p) => terminal.push(['expired', p.missionId]));
+  const origin = { x: body.pos.x, z: body.pos.z };
+  body.pos.x += 900;
+  drop();
+  const returnAt = job.params.towRetry.returnAt;
+  assert.equal(returnAt - state.simTime, 120, 'returnAt is stamped exactly 120 s past the break');
+  assert.equal(job.status, 'active');
+  assert.equal(job.params.towRetry.phase, 'retryable');
+  assert.equal(job.deadline_s, null, 'the deadline rests while retryable');
+  assert.equal(state.ui.trackedMissionId, job.id);
+
+  state.simTime = returnAt - 1;
+  owner.update(1 / 60, state);
+  assert.equal(body.pos.x, origin.x + 900, 'fallback has not fired just under the boundary');
+  assert.equal(job.params.towRetry.returnAt, returnAt);
+  assert.equal(job.status, 'active', 'recoverable, not settled');
+  assert.equal(state.missions.receipts.length, 0);
+  assert.deepEqual(terminal, []);
+
+  state.simTime = returnAt;
+  owner.update(1 / 60, state);
+  assert.equal(body.pos.x, origin.x, 'fallback fires at exactly returnAt (>= boundary)');
+  assert.equal(body.pos.z, origin.z);
+  assert.equal(job.params.towRetry.returnAt, null, 'the return clock is spent');
+  assert.equal(job.params.towRetry.phase, 'retryable', 'still recoverable: fallback does not resume the attempt');
+  assert.equal(job.deadline_s, null, 'still resting until tracked again');
+  assert.equal(job.status, 'active', 'fallback does not settle the ticket');
+  assert.deepEqual(job.targetEntityIds, [body.id]);
+  assert.equal(state.missions.receipts.length, 0);
+  assert.deepEqual(terminal, []);
+  assert.equal(lines.length, 2);
+  assert.match(lines[1], /brought your tow back to pickup/);
+
+  owner.update(1 / 60, state);
+  assert.equal(body.pos.x, origin.x, 'a second tick at the boundary does not re-fire the fallback');
+  assert.equal(lines.length, 2, 'no second fallback popup');
+  assert.equal(state.missions.receipts.length, 0);
+});
+
+// H5-B (recovery arm): after the fallback, tracking resumes the same ticket and it
+// settles on its own terms — one miss is free, so the full quoted reward pays.
+test('H5-B recovery: after the fallback the resumed ticket completes on its own first-miss terms', t => {
+  const { state, job, body, bus, drop, owner } = flight(t);
+  const quoted = job.reward_cr;
+  body.pos.x += 900;
+  drop();
+  state.simTime = job.params.towRetry.returnAt;
+  owner.update(1 / 60, state);
+  bus.emit('ui:trackMission', { missionId: job.id });
+  assert.equal(job.params.towRetry.phase, 'running', 'tracking resumes the rested attempt');
+  assert.equal(job.reward_cr, quoted, 'first miss carries no discount');
+  const before = state.player.credits;
+  Object.assign(body.pos, { x: 80, z: 40 });
+  bus.emit('massline:throw', { payloadId: body.id, aimTargetId: null });
+  assert.equal(job.status, 'completed');
+  assert.equal(state.player.credits, before + settleContractClauses(job).rewardCr);
+  assert.equal(state.missions.receipts.filter((r) => r.missionId === job.id).length, 1);
+  assert.equal(state.missions.receipts.find((r) => r.missionId === job.id).outcome, 'completed');
+});
+
+// H5-B (abandonment arm): the same break + fallback prefix, settled by explicit
+// abandonment instead. The old ticket fails plainly once (no mutation successor for
+// 'abandoned'), its body is swept once, and the boarded replacement is left intact
+// to take the vacated slot as the chosen (tracked) mission.
+test('H5-B abandonment: explicit abandon after fallback fails the old ticket once and leaves the boarded replacement intact in the vacated slot', t => {
+  const { state, owner, job, body, bus, drop } = flight(t);
+  body.pos.x += 900;
+  drop();
+  state.simTime = job.params.towRetry.returnAt;
+  owner.update(1 / 60, state);
+  bus.emit('ui:trackMission', { missionId: job.id });
+  bus.emit('mission:offered', plainOffer('offer_h5_abandon_repl'));
+
+  bus.emit('ui:abandonMission', { missionId: job.id });
+  assert.equal(job.status, 'failed');
+  assert.equal(state.missions.active.includes(job), false);
+  assert.equal(body.alive, false, 'the old marker body is swept on settlement');
+  assert.deepEqual(job.targetEntityIds, []);
+  const receipts = state.missions.receipts.filter((r) => r.missionId === job.id);
+  assert.equal(receipts.length, 1);
+  assert.equal(receipts[0].outcome, 'failed');
+  assert.equal(receipts[0].reason, 'abandoned');
+  assert.equal(state.missions.active.some((m) => m.mutatedFromMissionId === job.id), false,
+    'abandonment mints no mutation successor');
+
+  assert.equal(owner.acceptMission('offer_h5_abandon_repl'), true, 'the vacated slot takes the kept replacement');
+  const replacement = state.missions.active.find((m) => m.sourceOfferId === 'offer_h5_abandon_repl');
+  assert.ok(replacement);
+  owner.trackMission(replacement.id);
+  const credits = state.player.credits;
+  owner.update(1 / 60, state);
+  owner.update(1 / 60, state);
+  assert.equal(state.missions.active.includes(replacement), true, 'replacement intact after extra ticks');
+  assert.equal(state.ui.trackedMissionId, replacement.id, 'chosen mission unchanged');
+  assert.equal(state.missions.receipts.filter((r) => r.missionId === job.id).length, 1, 'no double release of the old ticket');
+  assert.equal(body.alive, false);
+  assert.equal(state.player.credits, credits);
+});
+
+// H5-C: max-active replacement. At capacity the tow break and its 120 s fallback
+// neither free nor lose the slot — the ticket rests retryable in its slot and the
+// boarded replacement stays refused but kept. When the resumed ticket then expires
+// on its restored deadline, _expireMissionBody's mutation successor is preserved
+// in the vacated slot (retiringMissionId path), the old body is released once, and
+// the chosen successor stays tracked and intact.
+test('H5-C: at max active capacity the tow fallback neither frees nor loses the slot; expiry after resume preserves the successor in the vacated slot', t => {
+  const { state, owner, job, body, bus, drop } = flight(t);
+  const expired = [];
+  bus.on('mission:expired', (p) => expired.push(p.missionId));
+  state.missions.config.maxActive = 2;
+  bus.emit('mission:offered', plainOffer('offer_h5_filler'));
+  assert.equal(owner.acceptMission('offer_h5_filler'), true);
+  bus.emit('mission:offered', plainOffer('offer_h5_repl'));
+  assert.equal(owner.acceptMission('offer_h5_repl'), false, 'replacement refused at capacity');
+  assert.equal(boardHas(state, 'offer_h5_repl'), true, 'refused replacement stays boarded');
+  job.deadline_s = state.simTime + 5; // short rested deadline: remaining is read at the break
+
+  body.pos.x += 900;
+  drop();
+  const trackedBeforeFallback = state.ui.trackedMissionId;
+  state.simTime = job.params.towRetry.returnAt - 1;
+  owner.update(1 / 60, state);
+  assert.equal(owner.acceptMission('offer_h5_repl'), false, 'still refused just under the fallback');
+  state.simTime = job.params.towRetry.returnAt;
+  owner.update(1 / 60, state);
+  assert.equal(job.status, 'active', 'fallback leaves the ticket resting in its slot');
+  assert.equal(job.params.towRetry.phase, 'retryable');
+  assert.equal(state.missions.active.length, 2, 'capacity unchanged by the fallback');
+  assert.equal(state.ui.trackedMissionId, trackedBeforeFallback, 'chosen mission untouched by the fallback');
+  assert.equal(owner.acceptMission('offer_h5_repl'), false, 'fallback frees no slot for the replacement');
+  assert.equal(boardHas(state, 'offer_h5_repl'), true);
+
+  bus.emit('ui:trackMission', { missionId: job.id });
+  assert.equal(job.deadline_s, state.simTime + job.params.towRetry.remaining, 'resume restores the rested deadline');
+  state.simTime = job.deadline_s;
+  owner.update(1 / 60, state);
+  assert.equal(job.status, 'expired');
+  assert.deepEqual(expired, [job.id], 'old ticket expires exactly once');
+  const successor = state.missions.active.find((m) => m.mutatedFromMissionId === job.id);
+  assert.ok(successor, 'restitution successor preserved in the vacated slot at capacity');
+  assert.equal(successor.mutationTag, 'restitution');
+  assert.equal(state.missions.active.length, 2, 'log refills to maxActive, never over');
+  assert.equal(body.alive, false, 'old marker body released on settlement');
+  assert.deepEqual(job.targetEntityIds, []);
+  assert.equal(state.missions.receipts.filter((r) => r.missionId === job.id).length, 1);
+  assert.equal(owner.acceptMission('offer_h5_repl'), false, 'successor holds the slot; replacement still refused');
+  assert.equal(boardHas(state, 'offer_h5_repl'), true, 'replacement still kept on the board');
+
+  owner.trackMission(successor.id);
+  owner.update(1 / 60, state);
+  owner.update(1 / 60, state);
+  assert.equal(state.missions.active.includes(successor), true, 'successor intact after extra ticks');
+  assert.equal(state.ui.trackedMissionId, successor.id, 'chosen mission intact');
+  assert.deepEqual(expired, [job.id], 'no double release of the old ticket');
+  assert.equal(body.alive, false);
+});
+
+// H5-D: repeat after a sector return (suite idiom: flip currentSectorId and emit
+// sector:enter, synthetic payloads carry no enterEpoch). The rested clock and the
+// fallback outcome must be identical after leaving and returning, with no
+// double-release when the ticket is then abandoned.
+test('H5-D: leave-and-return sector between break and fallback repeats the same outcome with no double release', t => {
+  const { state, owner, job, body, bus, drop } = flight(t);
+  const origin = { x: body.pos.x, z: body.pos.z };
+  body.pos.x += 900;
+  drop();
+  const returnAt = job.params.towRetry.returnAt;
+
+  state.world.currentSectorId = 'sector_ceres_belt';
+  bus.emit('sector:enter', { sectorId: 'sector_ceres_belt' });
+  state.world.currentSectorId = 'sector_helios_prime';
+  bus.emit('sector:enter', { sectorId: 'sector_helios_prime' });
+  assert.equal(job.params.towRetry.returnAt, returnAt, 'rested clock survives the sector return');
+  assert.equal(job.params.towRetry.phase, 'retryable');
+  assert.equal(job.status, 'active');
+  assert.equal(body.alive, true);
+  assert.equal(body.pos.x, origin.x + 900, 'sector return alone does not fire the fallback early');
+
+  state.simTime = returnAt - 1;
+  owner.update(1 / 60, state);
+  assert.equal(body.pos.x, origin.x + 900, 'still holding just under the boundary after return');
+  state.simTime = returnAt;
+  owner.update(1 / 60, state);
+  assert.equal(body.pos.x, origin.x, 'same fallback outcome after sector return');
+  assert.equal(body.pos.z, origin.z);
+  assert.equal(job.params.towRetry.phase, 'retryable');
+  assert.equal(state.missions.receipts.length, 0, 'still unsettled after the fallback');
+
+  bus.emit('ui:trackMission', { missionId: job.id });
+  assert.equal(owner.abandonMission(job.id), true);
+  assert.equal(job.status, 'failed');
+  assert.equal(body.alive, false, 'old marker released on settlement');
+  bus.emit('mission:offered', plainOffer('offer_h5_sector_repl'));
+  assert.equal(owner.acceptMission('offer_h5_sector_repl'), true, 'vacated slot takes the replacement after return');
+  const replacement = state.missions.active.find((m) => m.sourceOfferId === 'offer_h5_sector_repl');
+  assert.ok(replacement);
+  owner.trackMission(replacement.id);
+  owner.update(1 / 60, state);
+  owner.update(1 / 60, state);
+  assert.equal(state.missions.active.includes(replacement), true);
+  assert.equal(state.ui.trackedMissionId, replacement.id, 'chosen mission intact');
+  assert.equal(state.missions.receipts.filter((r) => r.missionId === job.id).length, 1, 'no double release after sector return');
+  assert.equal(state.missions.receipts.find((r) => r.missionId === job.id).outcome, 'failed');
+  assert.equal(body.alive, false);
 });
