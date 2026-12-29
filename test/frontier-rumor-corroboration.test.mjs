@@ -35,6 +35,20 @@ function realState(seed) {
   return state;
 }
 
+// Leave the named caches unsurveyed. Adding a POI elsewhere must not change
+// which evidence this pilot can buy. Stations still roll and sell real cards.
+function cacheSurvey(...unknown) {
+  const state = realState(4707);
+  for (const sector of SECTORS) {
+    const pois = {};
+    for (const poi of sector.pois || []) {
+      if (poi.type === 'cache' && !unknown.includes(poi.id)) pois[poi.id] = { discovered: true };
+    }
+    state.world.discovery[sector.id] = { pois };
+  }
+  return state;
+}
+
 function findOffer(state, predicate, days = 40) {
   for (let day = 0; day < days; day++) {
     state.simTime = day * FRONTIER_RUMOR_DAY_SECONDS;
@@ -195,7 +209,7 @@ test('K3-A exact replay: one card delivered three times on its day stays one rec
 });
 
 test('K3-A three independent stations naming one cache form one group of three (threshold is two records)', () => {
-  const state = realState(4707);
+  const state = cacheSurvey('poi_ceres_lapsed_cache');
   state.simTime = 0;
   const stations = ['station_forge', 'station_hyperion_cut', 'station_hyperion_claim'];
   const offers = stations.map((stationId) => frontierRumorOffer(state, stationId));
@@ -222,7 +236,7 @@ test('K3-A three independent stations naming one cache form one group of three (
 });
 
 test('K3-A replayed across days: one station naming one cache on three days counts once, not three corroborations', () => {
-  const state = realState(4707);
+  const state = cacheSurvey('poi_nereid_cache');
   const offers = [0, 24, 37].map((day) => {
     state.simTime = day * FRONTIER_RUMOR_DAY_SECONDS;
     return frontierRumorOffer(state, 'station_beltout');
@@ -265,7 +279,7 @@ test('K3-A sensor replay: one owned post naming one hunter sector on three days 
 });
 
 test('K3-B past their offer day, reloaded purchased cards still corroborate and confirm on arrival (no authored card TTL)', () => {
-  const state = realState(4707);
+  const state = cacheSurvey('poi_ceres_lapsed_cache');
   state.simTime = 0;
   const stations = ['station_forge', 'station_hyperion_cut'];
   const offers = stations.map((stationId) => frontierRumorOffer(state, stationId));
@@ -302,15 +316,15 @@ test('K3-B past their offer day, reloaded purchased cards still corroborate and 
 });
 
 test('K3-C different destinations stay separate records through day advance and reload', () => {
-  const state = realState(4707);
+  const state = cacheSurvey('poi_ceres_lapsed_cache', 'poi_nereid_cache');
   state.simTime = 0;
   const ceres = frontierRumorOffer(state, 'station_forge');
-  const nereid = frontierRumorOffer(state, 'station_beltout');
+  const nereid = frontierRumorOffer(state, 'station_reach');
   assert.ok(ceres && nereid, 'fixture needs one card per destination on day 0');
   assert.notEqual(`${ceres.sectorId}:${ceres.targetId}`, `${nereid.sectorId}:${nereid.targetId}`, 'legitimately different clues');
   withWorld(state, () => {
     assert.equal(world._onPurchaseFrontierRumor({ rumorId: ceres.id, stationId: 'station_forge' }), true);
-    assert.equal(world._onPurchaseFrontierRumor({ rumorId: nereid.id, stationId: 'station_beltout' }), true);
+    assert.equal(world._onPurchaseFrontierRumor({ rumorId: nereid.id, stationId: 'station_reach' }), true);
   });
 
   state.simTime = 2 * FRONTIER_RUMOR_DAY_SECONDS;
