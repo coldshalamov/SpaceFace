@@ -246,3 +246,92 @@ test('a shielded latch seats one directional bite without a second structural bu
   assert.ok(scar.dirs[2] < -.9 && Math.abs(scar.dirs[0]) < .001);
   assert.deepEqual(families, [null, null]);
 });
+
+// FX-26: one durable outcome per life. A replayed kill fact for a dead life must
+// not record (or suppress) the replacement occupant of a recycled id, in either
+// the generation-stamped lane shape or the unstamped in-process shape.
+test('FX-26: replayed kill facts reject on the dead life without suppressing the later occupant', () => {
+  const { state, player, leader, wingmate } = harness();
+  const bus = createBus();
+  const outcomes = [];
+  bus.on('combat:outcome', (payload) => outcomes.push(payload));
+  const outcomeSystem = Object.create(combatOutcome);
+  outcomeSystem.init({ state, bus, helpers: {} });
+  try {
+    leader.occupantGeneration = 1;
+    wingmate.occupantGeneration = 1;
+    const forId = (id) => outcomes.filter((p) => p.entityId === id);
+
+    // Generation-stamped lane shape.
+    const stamped = { id: leader.id, killerId: player.id, type: 'ship', pos: { x: 12, z: -3 },
+      tick: 120, simTime: 2, cueTargetGeneration: 1 };
+    bus.emit('entity:killed', stamped);
+    assert.equal(forId(leader.id).length, 1);
+    assert.equal(state.combatOutcome.byEntity[leader.id].occupantGeneration, 1);
+
+    const replacement = ship(leader.id, 1, { name: 'Next Hull', x: 60 });
+    replacement.occupantGeneration = 2;
+    state.entities.set(replacement.id, replacement);
+    bus.emit('entity:killed', { ...stamped }); // late duplicate of the dead life
+    assert.equal(forId(leader.id).length, 1, 'the stale duplicate mints no second outcome');
+    assert.equal(state.combatOutcome.byEntity[leader.id].occupantGeneration, 1,
+      'the replacement occupant is not recorded as the dead life');
+
+    state.simTime = 5;
+    bus.emit('entity:killed', { id: leader.id, killerId: player.id, type: 'ship', pos: { x: 60, z: 0 },
+      tick: 300, simTime: 5, cueTargetGeneration: 2 });
+    assert.equal(forId(leader.id).length, 2, 'the later occupant own death still records');
+    assert.equal(state.combatOutcome.byEntity[leader.id].occupantGeneration, 2);
+
+    // Unstamped in-process shape: verbatim replay vs the replacement own death.
+    const plain = { id: wingmate.id, killerId: player.id, type: 'ship', pos: { x: 30, z: 0 },
+      tick: 120, simTime: 2 };
+    bus.emit('entity:killed', plain);
+    assert.equal(forId(wingmate.id).length, 1);
+    const nextWingmate = ship(wingmate.id, 1, { name: 'Wing Two', x: 90 });
+    nextWingmate.occupantGeneration = 2;
+    state.entities.set(nextWingmate.id, nextWingmate);
+    bus.emit('entity:killed', { ...plain });
+    assert.equal(forId(wingmate.id).length, 1, 'the unstamped verbatim replay is rejected');
+    state.simTime = 8;
+    bus.emit('entity:killed', { id: wingmate.id, killerId: player.id, type: 'ship', pos: { x: 90, z: 0 },
+      tick: 480, simTime: 8 });
+    assert.equal(forId(wingmate.id).length, 2, 'the unstamped later occupant still records');
+
+    // Reset sweeps retire bodies without a death: no outcome record, ever.
+    // A fresh victim (no prior receipt) proves the guard itself, not dedupe.
+    const swept = ship(21, 1, { name: 'Swept Hull', x: 120 });
+    swept.occupantGeneration = 1;
+    state.entities.set(swept.id, swept);
+    bus.emit('entity:killed', { id: swept.id, killerId: player.id, type: 'ship',
+      pos: { x: 120, z: 0 }, tick: 481, simTime: 8.1, reason: 'reset' });
+    assert.equal(forId(swept.id).length, 0, 'a reset-reason fact creates no kill outcome');
+    assert.equal(state.combatOutcome.byEntity[swept.id], undefined, 'no receipt is minted for a sweep');
+    bus.emit('entity:killed', { id: nextWingmate.id, killerId: player.id, type: 'ship',
+      pos: { x: 90, z: 0 }, tick: 481, simTime: 8.1, reason: 'reset' });
+    assert.equal(forId(nextWingmate.id).length, 2, 'a reset-reason fact creates no kill outcome');
+
+    // Fled-then-died: the death lands on the flee receipt, and its identity is
+    // what later rejects a verbatim replay after the id changes hands.
+    const fled = ship(22, 1, { name: 'Breaks Off', x: 150 });
+    fled.occupantGeneration = 1;
+    state.entities.set(fled.id, fled);
+    bus.emit('ai:flee', { id: fled.id, killerId: player.id });
+    assert.equal(forId(fled.id).length, 1, 'the flee receipt lands first');
+    const fledDeath = { id: fled.id, killerId: player.id, type: 'ship', pos: { x: 150, z: 0 },
+      tick: 500, simTime: 9 };
+    bus.emit('entity:killed', fledDeath);
+    const fledReplacement = ship(fled.id, 1, { name: 'Next Breaker', x: 180 });
+    fledReplacement.occupantGeneration = 2;
+    state.entities.set(fledReplacement.id, fledReplacement);
+    bus.emit('entity:killed', { ...fledDeath });
+    assert.equal(forId(fled.id).length, 1, 'the fled-then-died duplicate is rejected after recycle');
+    assert.equal(state.combatOutcome.byEntity[fled.id].occupantGeneration, 1);
+    state.simTime = 12;
+    bus.emit('entity:killed', { id: fled.id, killerId: player.id, type: 'ship', pos: { x: 180, z: 0 },
+      tick: 720, simTime: 12 });
+    assert.equal(forId(fled.id).length, 2, 'the replacement own death still records');
+  } finally {
+    outcomeSystem.destroy();
+  }
+});

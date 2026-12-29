@@ -115,6 +115,34 @@ function outcomeText(record, thrownVerb) {
   }
 }
 
+// The life a kill fact names, when the lane stamped one: the committed
+// snapshot's cueTargetGeneration, or the payload's own occupant/target stamp.
+function killPayloadGeneration(payload) {
+  if (!payload) return null;
+  for (const generation of [payload.cueTargetGeneration, payload.targetGeneration, payload.occupantGeneration]) {
+    if (Number.isSafeInteger(generation) && generation > 0) return generation;
+  }
+  return null;
+}
+
+// Restore/reset sweeps retire bodies without a death: they never record a kill.
+const KILL_RESET_REASONS = new Set(['save_restore', 'reset', 'game_reset', 'run_reset']);
+
+// A replayed duplicate repeats its death fields verbatim; a later occupant's own
+// death does not. The remembered identity lives beside the record (transient),
+// so the durable outcome schema does not grow a field.
+function killDeathIdentity(payload, id) {
+  if (!payload) return null;
+  const hasTime = payload.tick != null || payload.simTime != null;
+  const pos = payload.pos;
+  const hasPos = !!pos && Number.isFinite(pos.x) && Number.isFinite(pos.z);
+  // Without a time or a place, two different deaths read identical; stay inert.
+  if (!hasTime && !hasPos) return null;
+  return [id, payload.killerId ?? '', payload.tick ?? '', payload.simTime ?? '',
+    hasPos ? pos.x : '', hasPos ? pos.z : ''].join('|');
+}
+const killDeathIdentities = new WeakMap();
+
 function sameOccupant(record, entity) {
   if (!record || !entity) return false;
   const live = occupantGenerationOf(entity);
@@ -197,7 +225,7 @@ function compactRecord(state, entity, payload, outcome, reason, sourceEvent, ent
   return {
     schemaVersion: STATE_VERSION,
     entityId: id,
-    occupantGeneration: occupantGenerationOf(entity),
+    occupantGeneration: occupantGenerationOf(entity) ?? killPayloadGeneration(payload),
     outcome,
     reason: reason || outcome,
     tick: state.tick || 0,
@@ -378,7 +406,27 @@ export const combatOutcome = {
   },
 
   _killed(payload) {
+    if (payload && KILL_RESET_REASONS.has(payload.reason)) return;
     const entity = entityFor(this.state, payload.id);
+    const generation = killPayloadGeneration(payload);
+    const liveGeneration = entity ? occupantGenerationOf(entity) : null;
+    if (generation != null && liveGeneration != null && liveGeneration !== generation) {
+      // The fact names a life the recycled id no longer carries. Record it
+      // against the dead life alone, never the replacement occupant: a
+      // replayed duplicate then dedupes on the recorded life instead of
+      // killing the new ship, and the new ship's own death still records.
+      if (!isCandidate(null, this.state, payload)) return;
+      this._record(null, payload, 'killed', 'entity:killed', 'entity:killed');
+      return;
+    }
+    if (generation == null && entity) {
+      // Unstamped fact: a verbatim replay of the recorded death arriving
+      // after the id changed hands is a duplicate, not the replacement's end.
+      const prior = this.state.combatOutcome?.byEntity?.[payload.id];
+      if (prior && (prior.outcome === 'killed' || prior.dead === true) && !sameOccupant(prior, entity)
+        && killDeathIdentities.get(prior) != null
+        && killDeathIdentities.get(prior) === killDeathIdentity(payload, payload.id)) return;
+    }
     if (!isCandidate(entity, this.state, payload)) return;
     this._record(entity, payload, 'killed', 'entity:killed', 'entity:killed');
   },
@@ -428,6 +476,12 @@ export const combatOutcome = {
       // The receipt stays one object, but this death is now the latest salvage.
       if (sourceEvent === 'entity:killed') {
         prior.dead = true;
+        // A death landing on an earlier receipt (fled/disabled first) is still
+        // this life's death identity for later duplicate rejection.
+        if (payload) {
+          const identity = killDeathIdentity(payload, id);
+          if (identity != null && !killDeathIdentities.has(prior)) killDeathIdentities.set(prior, identity);
+        }
         // A trimmed receipt is still in byEntity and would block this death. Put it
         // back at the end so the latest destruction is the salvage again.
         const priorIndex = own.outcomes.indexOf(prior);
@@ -442,6 +496,10 @@ export const combatOutcome = {
     }
     const record = compactRecord(state, entity, payload, outcome, reason, sourceEvent, entityId);
     own.byEntity[id] = record;
+    if (outcome === 'killed' && payload) {
+      const identity = killDeathIdentity(payload, id);
+      if (identity != null) killDeathIdentities.set(record, identity);
+    }
     own.outcomes.push(record);
     if (own.outcomes.length > MAX_OUTCOMES) own.outcomes.splice(0, own.outcomes.length - MAX_OUTCOMES);
     if (this.bus && typeof this.bus.emit === 'function') {

@@ -434,3 +434,30 @@ test('a reverse-batch volley coalesces in sequence order through a declined disp
   assert.deepEqual(seen.map((r) => r.s), [1, 4, 5, 6, 8], 'whole-volley redelivery after completion replays nothing');
   assert.deepEqual(volley, originals, 'the caller envelopes are still untouched after a full consume');
 });
+
+test('FX-26: a duplicated kill batch paints once, and the recycled id life paints again', () => {
+  const producer = createRequiredCombatOutcomeProducer();
+  producer.reset(4);
+  const kill = (generation, tick) => ({
+    kind: 'entity:killed', tick, world: 'Ceres', run: 7,
+    payload: { id: 40, killerId: 21, type: 'ship', cueTargetGeneration: generation, pos: { x: 10, z: 0 } },
+  });
+  producer.capture(kill(1, 37));
+  producer.seal(coverage(4, 37, 11, 1));
+  const first = structuredClone(producer.pending());
+  const dispatched = [];
+  const consumer = createRequiredCombatOutcomeConsumer({ dispatch: (record) => dispatched.push(record) });
+  consumer.accept(first);
+  consumer.accept(structuredClone(first)); // duplicate delayed reply (credit retry)
+  consumer.cover(coverage(4, 37, 11, 1));
+  assert.equal(dispatched.length, 1, 'one committed death picture per life');
+  assert.equal(dispatched[0].payload.cueTargetGeneration, 1);
+  assert.equal(producer.ack({ epoch: 4, sequence: 1 }), true);
+
+  producer.capture(kill(2, 90));
+  producer.seal(coverage(4, 90, 12, 2));
+  consumer.accept(structuredClone(producer.pending()));
+  consumer.cover(coverage(4, 90, 12, 2));
+  assert.equal(dispatched.length, 2, 'the later occupant is not suppressed by the duplicate');
+  assert.equal(dispatched[1].payload.cueTargetGeneration, 2);
+});
