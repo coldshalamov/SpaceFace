@@ -63,7 +63,7 @@ export function createChaseTrackpad(send, bridge = globalThis.window?.spacefaceT
     generation++;
     mode = 'off';
     fallback = false;
-    off?.();
+    try { off?.(); } catch { /* A disconnected desktop must still centre the helm. */ }
     off = null;
     origin = null;
     scrollAt = -Infinity;
@@ -79,7 +79,14 @@ export function createChaseTrackpad(send, bridge = globalThis.window?.spacefaceT
         if (mode === 'precision') {
           const token = ++generation;
           if (!bridge?.subscribe) contacts(null);
-          else off = bridge.subscribe(points => { if (token === generation) contacts(points); });
+          else {
+            try {
+              off = bridge.subscribe(points => { if (token === generation) contacts(points); });
+            } catch {
+              generation++; // Ignore a listener installed before the bridge failed.
+              contacts(null);
+            }
+          }
         }
       }
       if ((mode === 'scroll' || fallback) && now - scrollAt > 90) set(0, 0);

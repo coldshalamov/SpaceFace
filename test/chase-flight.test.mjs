@@ -222,6 +222,23 @@ test('a missing Precision API reports the fallback once and still permits two-fi
   assert.equal(warned, 1);
 });
 
+test('a desktop bridge failure still releases the helm and leaves scroll usable', () => {
+  const messages = [];
+  let stale;
+  const fail = () => { throw new Error('desktop disconnected'); };
+  const pad = createChaseTrackpad(d => messages.push(d), {
+    subscribe(fn) { if (stale) { stale = fn; fail(); } stale = fn; return fail; },
+  });
+  pad.tick('precision', 0);
+  pad.stop();
+  assert.equal(messages.at(-1).cancel, true);
+  pad.tick('precision', 1);
+  stale([{ id: 1, x: 0, y: 0 }, { id: 2, x: 10, y: 0 }]);
+  pad.wheel({ deltaMode: 0, deltaX: 20, deltaY: 0 }, 5);
+  pad.tick('precision', 10);
+  assert.ok(messages.at(-1).turn < 0);
+});
+
 test('a recovered Precision pair takes over from scroll and hands aim back without interrupting fire', () => {
   const { state, host, fly } = rig();
   state.settings.gameplay.chaseTrackpad = 'precision';
