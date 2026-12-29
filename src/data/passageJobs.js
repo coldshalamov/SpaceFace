@@ -19,3 +19,9 @@ const jobs = Object.freeze({
 export function passageJobFor(site) {
   return Object.hasOwn(jobs, site?.id) ? jobs[site.id] : null;
 }
+
+export function passageTimeKey(site, pace) {
+  // Night Dispatch crosses between its two entrances in either direction.
+  const id = passageJobFor(site) === night ? 'passage_nereid_shoal' : site.id;
+  return id + '_' + (pace || 'shift') + '_best_ms';
+}

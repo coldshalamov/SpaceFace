@@ -13,7 +13,7 @@ import { playerBearingLetter } from '../../core/playerCompass.js';
 import { PASSAGE_BY_SECTOR, passagePoint } from '../../data/flightPassages.js';
 import { resolveActionLabel } from '../../data/inputBindingLabels.js';
 import { bodyMassT } from '../../data/lineProgression.js';
-import { passageJobFor } from '../../data/passageJobs.js';
+import { passageJobFor, passageTimeKey } from '../../data/passageJobs.js';
 import { livePhoebeChimeFloor } from '../../data/phoebePracticeConnection.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { VAULT_BY_SECTOR } from '../../data/wreckVaults.js';
@@ -85,7 +85,6 @@ const JOBS = {
   },
 };
 
-const timingKey = (job, pace) => `${job.site.id}_${pace || 'shift'}_best_ms`;
 const scanKey = state => resolveActionLabel(state, 'scanPulse', { empty: 'Scanner pulse' });
 const ropeKey = state => resolveActionLabel(state, 'tether', { empty: 'Line' });
 const live = (state, body, life) => body?.alive === true && state.entities.get(body.id) === body
@@ -160,7 +159,7 @@ function message(plant, run, text, kind = 'info') {
 function finish(plant, run, practice) {
   const { state, bus } = plant, { job } = run;
   const time = Math.max(1, Math.round((state.simTime - run.start) * 1000));
-  const key = timingKey(job, run.pace), best = kept(plant, key);
+  const key = passageTimeKey(job.site, run.pace), best = kept(plant, key);
   plant._stop();
   if (!best || time < best) keep(plant, key, time);
   if (!best && job.factionId) {
@@ -509,10 +508,10 @@ export const passageWork = {
       if (this.offered && p && job.mouths.every(pt => distXZ(p.pos, pt) > 200)) this.offered = false;
       if (!this.offered && p && job.mouths.some(pt => distXZ(p.pos, pt) <= HERE)) {
         this.offered = true;
-        const best = kept(this, timingKey(job));
+        const best = kept(this, passageTimeKey(job.site));
         if (job.site === ward) {
           const records = ['quiet', 'loud'].map(pace => {
-            const time = kept(this, timingKey(job, pace));
+            const time = kept(this, passageTimeKey(job.site, pace));
             return time ? ` · ${pace} ${(time / 1000).toFixed(1)}s` : '';
           });
           return message(this, { job }, `pulse ${scanKey(state)} here to ${job.prompt}${records.join('')}`);

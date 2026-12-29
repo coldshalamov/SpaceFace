@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FLIGHT_PASSAGES } from '../src/data/flightPassages.js';
 import { WRECK_VAULTS } from '../src/data/wreckVaults.js';
-import { fitFlightBrief, flightBrief } from '../src/ui/chart/flightBrief.js';
+import { chartedFlights, fitFlightBrief, flightBrief } from '../src/ui/chart/flightBrief.js';
 import { installDom } from './helpers/mini-dom.mjs';
 
 const zone = site => ({ kind:'zone', sectorId:site.sectorId, id:'zone_' + site.id });
@@ -71,6 +71,32 @@ test('the ten shift entrances offer work and name the bound scanner control', ()
     ['Afterimage', 'Knock Test', 'Night Dispatch', 'Night Dispatch', 'Prime the Beds',
       'Quiet Ward', 'Return to Sender', 'Soft Cut', 'Sound Check', 'Thread the Jaw']);
   for (const html of jobs) assert.match(html, /Scan \(P\) at the entrance/);
+});
+
+test('the chart remembers both paces, both ends of Night Dispatch and the actual drums struck', () => {
+  const state = { story:{ flags:{
+    vault_pallas_drift_shift_best_ms: 29324,
+    vault_io_reach_quiet_best_ms: 6350, vault_io_reach_loud_best_ms: 2240,
+    passage_nereid_shoal_shift_best_ms: 7501,
+    passage_phoebe_echo_drums: 0b01001, passage_phoebe_echo_shift_best_ms: 5100,
+    passage_eris_margin_shift_best_ms: '<img>',
+  } } };
+  const list = chartedFlights(state, FLIGHT_PASSAGES.map(s => ({ id:s.sectorId })), (z, sectorId) => ({ id:z.id, sectorId }));
+  const byId = id => list.find(r => r.id === 'zone_' + id)?.detail;
+  for (const [id, mark] of [
+    ['vault_pallas_drift', 'Best 29.32s'], ['vault_io_reach', 'quiet 6.35s · loud 2.24s'],
+    ['passage_nereid_shoal', 'Best 7.50s'], ['vault_nereid_shoal', 'Best 7.50s'],
+    ['passage_phoebe_echo', '2/5 rung · Best 5.10s'],
+  ]) {
+    const site = [...FLIGHT_PASSAGES, ...WRECK_VAULTS].find(s => s.id === id);
+    assert.ok(flightBrief(state, zone(site)).includes(mark), id);
+    assert.ok(byId(id).includes(mark), id);
+  }
+  assert.doesNotMatch(byId('passage_eris_margin'), /Best|<img>/);
+  const cradle = FLIGHT_PASSAGES.find(s => s.id === 'passage_phoebe_echo');
+  const drawing = flightBrief(state, zone(cradle));
+  assert.deepEqual([...drawing.matchAll(/<circle cx="(\d+)" cy="(-?\d+)" r="15" fill="#ffe085"/g)]
+    .map(m => m.slice(1)), [['202', '129'], ['180', '-120']]);
 });
 
 test('selecting a flight plan keeps the same working symbol key and restores it when browsing ordinary stations', t => {

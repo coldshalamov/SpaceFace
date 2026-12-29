@@ -1,6 +1,6 @@
 import { PASSAGE_BY_SECTOR, PASSAGE_ENTRY, PASSAGE_EXIT, PASSAGE_REFILL, PASSAGE_ZONES, passageBest } from '../../data/flightPassages.js';
 import { VAULT_BY_SECTOR, VAULT_ZONES } from '../../data/wreckVaults.js';
-import { passageJobFor } from '../../data/passageJobs.js';
+import { passageJobFor, passageTimeKey } from '../../data/passageJobs.js';
 import { isFlightZone } from '../../data/sectorZones.js';
 import { getPromptDevice, promptLabel, VIEW_CLICK_LABEL } from '../bindings.js';
 import { chaseIntro, verbChipKey } from '../controlPrompts.js';
@@ -28,6 +28,25 @@ export function flightSearch(zone, sid, activity) {
     .filter(Boolean).join(' ');
 }
 
+function jobRecord(state, site) {
+  const flags = state.story?.flags;
+  const pace = site.id === 'vault_io_reach' ? ['quiet', 'loud'] : [''];
+  const marks = [];
+  for (const key of pace) {
+    const time = flags?.[passageTimeKey(site, key)];
+    if (Number.isSafeInteger(time) && time > 0) {
+      marks.push((key || 'Best') + ' ' + (time / 1000).toFixed(2) + 's');
+    }
+  }
+  if (site.id === 'passage_phoebe_echo') {
+    const mask = flags?.[site.id + '_drums'];
+    const drums = site.bars.filter(([key]) => key === 'drum');
+    const rung = drums.filter((_, i) => mask & (1 << i)).length;
+    if (rung) marks.unshift(rung + '/' + drums.length + ' rung');
+  }
+  return marks.join(' · ');
+}
+
 // Reuse the exact selectable entrance. Browsing another sector must not touch
 // its residents or teach the pilot the identity of an unscanned cargo contact.
 export function chartedFlights(state, sectors, makeTarget) {
@@ -44,7 +63,11 @@ export function chartedFlights(state, sectors, makeTarget) {
       if (remote) target.destinationName = destination;
       const job = passageJobFor(site);
       const details = [remote ? destination : 'Here', flightSite(z).label];
-      if (job) details.push(job.name);
+      if (job) {
+        details.push(job.name);
+        const record = jobRecord(state, site);
+        if (record) details.push(record);
+      }
       else if (site.crest) details.push('Green hoops');
       else if (site.bank) details.push(site.bank.kind === 'shot' ? 'Bank Shot' : 'Bank a load');
       if (site.flank) {
@@ -61,11 +84,20 @@ export function chartedFlights(state, sectors, makeTarget) {
 
 // Through the entrance looking forward, +Z is up the paper and +X to port.
 // Read the actual beams and bends. A cargo contact is the scanner's to reveal.
-function plan(site) {
+function plan(state, site) {
   const strokes = site.bars.map(([, x, z, length, yaw, low], index) => {
     const kind = site.bank?.index === index ? 'bank' : (site.flank ? x === 0 : low) ? 'bridge' : 'wall';
     return `<path class="gm-fb-${kind}" transform="translate(${-x} ${-z}) rotate(${yaw})" d="M${-length/2} 0h${length}"/>`;
   });
+  if (site.id === 'passage_phoebe_echo') {
+    const mask = state.story?.flags?.[site.id + '_drums'];
+    let n = 0;
+    for (const [kind, x, z] of site.bars) {
+      if (kind !== 'drum') continue;
+      const rung = mask & (1 << n++);
+      strokes.push(`<circle cx="${-x}" cy="${-z}" r="15" fill="${rung ? '#ffe085' : '#152237'}" stroke="#ffe085" stroke-width="6"/>`);
+    }
+  }
   if (site.flank) {
     const turns = site.flank.map(([x, z]) => `${-x} ${-z}`).join(' ');
     strokes.push(`<path class="gm-fb-outer" d="M0 ${-PASSAGE_ENTRY} L${turns} 0 ${-PASSAGE_EXIT}"/>`,
@@ -111,6 +143,7 @@ export function flightBrief(state, target) {
   const device = getPromptDevice();
   const view = device === 'kbm' ? VIEW_CLICK_LABEL + ' or ' + promptLabel('steeringView') : promptLabel('steeringView');
   const job = passageJobFor(site);
+  const record = job && jobRecord(state, site);
   const remote = target.destinationName && target.sectorId !== state.world?.currentSectorId;
   const scan = device === 'touch' ? '' : verbChipKey(state, 'scanPulse');
   const pulse = scan ? 'Scan (' + esc(scan) + ')' : 'Scan';
@@ -120,9 +153,9 @@ export function flightBrief(state, target) {
     <div class="gm-ins-target-name">${esc(site.name)}</div>
     ${remote ? `<div class="gm-fb-lead"><b>${esc(target.destinationName)}</b> · Plot Course, then Engage Route to fly all the way to the white entrance lights.</div>` : ''}
     <div class="gm-fb-lead">${esc(site.reason)}</div>
-    ${job ? `<div class="gm-fb-job"><b>${esc(job.name)}</b> · ${pulse} at the entrance to ${esc(job.prompt)}.</div>` : ''}
+    ${job ? `<div class="gm-fb-job"><b>${esc(job.name)}</b> · ${pulse} at the entrance to ${esc(job.prompt)}.${record ? '<br>' + record : ''}</div>` : ''}
     <div class="gm-fb-plan">
-      ${plan(site)}
+      ${plan(state, site)}
       <div>
         <b class="gm-fb-high">Overhead</b>${outside}
         <b class="gm-fb-low">3D Chase</b>${inside}
