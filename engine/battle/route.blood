@@ -283,7 +283,10 @@ pub fn way(h: [u32], f: [f32], o: [f32], g: [u32], x: f32, z: f32) -> (f32, f32,
     let barred = false
     for i in 0..looks {
         let t = i.to_f32() / looks.to_f32()
-        if !barred && walk_of(g[map + (cell_of(z + toz * t, gz, cols) * cols + cell_of(x + tox * t, gx, cols)).to_u64()]) == SHUT { barred = true }
+        if walk_of(g[map + (cell_of(z + toz * t, gz, cols) * cols + cell_of(x + tox * t, gx, cols)).to_u64()]) == SHUT {
+            barred = true
+            break
+        }
     }
     if !barred || (away < SOL_LOOK && clear_line(h, f, o, g, x, z, tox, toz, 1.0)) { return (0.0, 0.0, 0.0) }
     let far = walk_of(g[map + (row * cols + col).to_u64()])

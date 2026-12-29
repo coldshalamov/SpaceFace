@@ -24,18 +24,24 @@ priv fn unit01(n: u32) -> f32 { (std.u32.wrapping_mul(n, 2654435761) >> 8).to_f3
 
 /// How far off a solid is, if it stands in the way: (dx, dz) points from me to its centre, `reach` is both radii,
 /// (wx, wz) is where I want to go and (rx, rz) where I am going, both as that body sees them. NONE = clear.
-priv fn blocks(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32, look: f32) -> f32 {
+priv fn blocks(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32, look: f32,
+    still: bool, wish_len: f32, path_len: f32) -> f32 {
     // Most solids are neither near enough nor ahead: refuse those before any square root.
     let dd = dx * dx + dz * dz
     let far = reach + look
     if dd >= far * far || (dd >= (reach + PAD) * (reach + PAD) && dx * wx + dz * wz <= 0.0 && dx * rx + dz * rz <= 0.0) { return NONE }
     let gap = dd.sqrt() - reach
     if gap >= look { return NONE }
-    let wl = (wx * wx + wz * wz).sqrt() + 0.001
-    let rl = (rx * rx + rz * rz).sqrt() + 0.001
-    let wish_hits = dx * wx + dz * wz > 0.0 && (dx * wz - dz * wx).abs() < (reach + PAD) * wl
-    let path_hits = dx * rx + dz * rz > 0.0 && (dx * rz - dz * rx).abs() < reach * rl
-    if wish_hits || path_hits || gap < PAD { gap } else { NONE }
+    if gap < PAD { return gap }
+    if dx * wx + dz * wz > 0.0 {
+        let wl = if still { wish_len } else { (wx * wx + wz * wz).sqrt() }
+        if (dx * wz - dz * wx).abs() < (reach + PAD) * (wl + 0.001) { return gap }
+    }
+    if dx * rx + dz * rz > 0.0 {
+        let rl = if still { path_len } else { (rx * rx + rz * rz).sqrt() }
+        if (dx * rz - dz * rx).abs() < reach * (rl + 0.001) { return gap }
+    }
+    NONE
 }
 
 /// Away from a solid I am all but touching: 0 at PAD off it, 1 at its skin, more inside. Every such solid counts,
@@ -301,8 +307,12 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
                 if item >= IS_OUT { continue }
                 let j = item.to_u64()
                 if j == i || c[C_CLASS * w + s] == 4.0 || (u[FLAGS * n + j] & FLAG_DEAD) != 0 { continue }
-                let dist = dd.sqrt() + 0.001
                 let want = ((r + c[C_R * w + s]) * room).min(CELL)
+                let approach = if ex * hx + ez * hz > 0.0 { (vx - b[VX * n + j]) * ex + (vz - b[VZ * n + j]) * ez } else { 0.0 }
+                // Neither parting nor passing. At CELL or less the 0.001 below
+                // covers the rounding of the squared bound at the exact edge.
+                if dd >= want * want && approach <= 0.0 { continue }
+                let dist = dd.sqrt() + 0.001
                 if dist < want {
                     let push = (want - dist) / want * (1.0 + 2.0 * (want - dist) / want)
                     // The crowd parts for a body coming through to touch.
@@ -318,8 +328,8 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
                     }
                 }
                 // Closing on somebody ahead: both step to their own right and slide past.
-                if ex * hx + ez * hz > 0.0 {
-                    let closing = ((vx - b[VX * n + j]) * ex + (vz - b[VZ * n + j]) * ez) / dist
+                if approach > 0.0 {
+                    let closing = approach / dist
                     if closing > 0.0 { slip += (1.0 - dist / CELL) * (closing / base).min(1.0) }
                 }
             }
@@ -405,6 +415,10 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
             wz = ez / el * go + sepz * squeeze * base
         }
 
+        // The crowd just changed the wish. Every stationary obstacle sees
+        // the same new vector and the same path (lean is either 0 or 1).
+        let wish_len = if first < last { (wx * wx + wz * wz).sqrt() } else { 0.0 }
+        let path_len = if lean == 0.0 { 0.0 } else { vl }
         for s in first..last {
             let at = if listed { g[sol_list + s].to_u64() } else { s }
             let reach = o[O_R * m + at] + r
@@ -426,11 +440,13 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
             let (sx1, sz1) = shove(ex, ez, feel, side)
             off_x += sx1
             off_z += sz1
-            let gap0 = blocks(wx - ovx, wz - ovz, ex, ez, feel, (vx - ovx) * lean, (vz - ovz) * lean, look.min(near_gap))
+            let still = ovx == 0.0 && ovz == 0.0
+            let gap0 = blocks(wx - ovx, wz - ovz, ex, ez, feel, (vx - ovx) * lean, (vz - ovz) * lean, look.min(near_gap),
+                still, wish_len, path_len)
             let gap: f32 = if gap0 < NONE || !is_box { gap0 } else {
                 let wrx = wx - ovx
                 let wrz = wz - ovz
-                let wl2 = (wrx * wrx + wrz * wrz).sqrt()
+                let wl2 = if still { wish_len } else { (wrx * wrx + wrz * wrz).sqrt() }
                 let toward = ex0 * wrx + ez0 * wrz > 0.0
                 let t = if toward && wl2 > 0.001 && sd <= look + r { solid_entry(o, m, at, x, z0, wrx / wl2 * look, wrz / wl2 * look, r) } else { 2.0 }
                 if t <= 1.0 { t * look } else { NONE }
