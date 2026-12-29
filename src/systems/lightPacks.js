@@ -39,6 +39,8 @@ export function createLightPacks(battle) {
   // A held or reused slot must never inherit another lifetime's escape turn.
   // Leaving packs do not enter saves. Track progress only while leaving.
   const departures = new WeakMap();
+  // Reuse only the numeric slots. The outside list and each ship's allegiance can change every step.
+  const defenderSlots = [];
 
   const lowerClaim = (packId) => { const pack = packs.get(packId); if (pack) pack.claim--; }; // a row gone for good
   const state = () => battle.state;
@@ -264,7 +266,7 @@ export function createLightPacks(battle) {
         for (let i = pack.pending.length - 1; i >= 0; i--)
           if (!queued.has(pack.pending[i])) { pack.pending.splice(i, 1); pack.claim--; }
       }
-      let foes = null;
+      let defenders = -1;
       for (const [slot, rec] of tags) {
         if (mark.GEN[slot] !== rec.gen || !mark.CLASS[slot]) { tags.delete(slot); lowerClaim(rec.packId); continue; }
         const pack = packs.get(rec.packId);
@@ -278,10 +280,14 @@ export function createLightPacks(battle) {
         }
         const pattern = kinds[mark.KIND[slot]].pattern;
         if (mark.SERIAL[slot] % P.preyEvery || (pattern !== 'GUN' && pattern !== 'SNIPE')) continue;
-        foes ||= outside.map((e, i) => ({ e, i })).filter(({ e, i }) => i > 0 && defends(e));
+        if (defenders < 0) {
+          defenders = 0;
+          for (let i = 1; i < outside.length; i++) if (defends(outside[i])) defenderSlots[defenders++] = i;
+        }
         let best = P.preyWu * P.preyWu;
         const x = body.X[slot] + table.origin.x, z = body.Z[slot] + table.origin.z;
-        for (const { e, i } of foes) {
+        for (let j = 0; j < defenders; j++) {
+          const i = defenderSlots[j], e = outside[i];
           const d = (e.pos.x - x) ** 2 + (e.pos.z - z) ** 2;
           if (d < best) { best = d; mark.OWNERID[slot] = i + 1; }
         }

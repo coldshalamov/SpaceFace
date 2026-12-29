@@ -60,6 +60,38 @@ const PACK = (over = {}) => ({ id: 'raid1', factionId: 'faction_reach', share: 0
   left: 0, next: LIGHT_PACK.max - (over.left ?? 0), wave: 2, wait: 5, rows: [ROW()], ...over });
 const SECTION = (packs) => ({ v: 1, packs });
 
+test('restored gunners target current defenders in outside order and never reuse last step’s slots', () => {
+  const f = fakeBattle();
+  f.player.team = 0;
+  f.packs.install(f.packs.restoreData(SECTION([PACK({ rows: [ROW(0), ROW(1), ROW(2)] })])));
+  const [a, b, c] = f.birthAll().map(row => row.slot);
+  f.mark.SERIAL = new Uint32Array(f.mark.CLASS.length);
+  f.mark.OWNERID = new Uint32Array(f.mark.CLASS.length);
+  f.mark.SERIAL[a] = LIGHT_PACK.preyEvery;
+  f.mark.SERIAL[b] = 2 * LIGHT_PACK.preyEvery;
+  f.mark.SERIAL[c] = 1; // this gunner stays on the pilot
+  f.body.X[b] += 120;
+  const ally = offset => ({ type: 'ship', team: 0, data: { weapons: ['gun'] },
+    pos: { x: f.table.x(a) + offset, z: f.table.z(a) } });
+  const left = ally(-100), right = ally(100), passive = ally(0);
+  passive.data.ai = { passive: true };
+  const outside = [f.player, passive, left, { type: 'asteroid' }, right];
+  function targets() {
+    f.packs.steer(f.table, outside);
+    return [a, b, c].map(i => f.mark.OWNERID[i]);
+  }
+  assert.deepEqual(targets(), [3, 5, 0], 'equal distance favours the first eligible ship');
+  outside.splice(1, 4, right, left);
+  assert.deepEqual(targets(), [2, 2, 0], 'the same two ships changed slots');
+  right.team = 1;
+  assert.deepEqual(targets(), [3, 3, 0], 'a teammate is no longer prey');
+  left.alive = false;
+  assert.deepEqual(targets(), [0, 0, 0], 'no defenders remain');
+  outside.length = 1;
+  outside.push(ally(-LIGHT_PACK.preyWu));
+  assert.deepEqual(targets(), [0, 0, 0], 'the range limit is exclusive');
+});
+
 test('serialize: nothing left is absent; live rows round to 1/100 and 1/10; wait counts down', () => {
   const f = fakeBattle();
   assert.equal(f.packs.serialize(), undefined, 'no pack, no section');
