@@ -1,5 +1,5 @@
 import { occupantGenerationOf } from '../core/entity.js';
-import { activeOwnedShip, FIRST_BOARD_BUOY, isFirstBoardBuoy, shipCarriesModule } from '../data/starterJobs.js';
+import { activeOwnedShip, FIRST_BOARD_BUOY, isFirstBoardBuoy, OUTER_YARD_ORDER, shipCarriesModule, STARTER_WORKDAY_VERSION, starterPhysicalOrder } from '../data/starterJobs.js';
 import { HITCH_HOPPER_LOCAL, HITCH_HOPPER_RADIUS_WU } from '../data/claimableBodies.js';
 import { forEachFieldRock } from '../world/livingWorldViews.js';
 import { ActivityKind, normalizeActivity, RulesOfEngagement } from '../ai/doctrine.js';
@@ -85,7 +85,7 @@ export function holdGlassFreight(owner, m, lead, state) {
 
 // Authored places, not another mission owner. Existing mission targets own custody,
 // destruction, delivery, payment and durable reattachment.
-export const STARTER_WORKDAY_VERSION = 1;
+export { STARTER_WORKDAY_VERSION };
 export const STARTER_WORK_SITES = Object.freeze({
   // Rows follow the step order; `type` finds the row for a job taken under an older order.
   starter_hitch: Object.freeze([
@@ -95,7 +95,7 @@ export const STARTER_WORK_SITES = Object.freeze({
       brief: 'Kessler needs dock plates. Cut 2 iron at Helios. Scoop your own chips. If the rock runs dry, hail the seam cutter and pick Mark first iron.' },
     { type: 'demolition', label: 'Toll tower', line: 'Throw a rock through the toll tower', pos: { x: -1500, z: -300 }, radius: 350,
       brief: 'Two raiders guard the toll tower off Helios. Knock it down. A solid hit with a rock or a raider pays 40% extra.' },
-    { type: 'rescue_under_fire', label: 'Outer Yard — life pods', line: 'Tow either pod to Helios or clear the raiders and reel one in', pos: { x: -1760, z: -1260 }, radius: 300,
+    { type: 'rescue_under_fire', label: 'Outer Yard — life pods', line: OUTER_YARD_ORDER.objective, pos: { x: -1760, z: -1260 }, radius: 300,
       brief: 'Wren is out in the open. Tern is behind the Outer Yard hulk. Tow either pod to Helios or drop both raiders and reel one in.',
       rescue: {
         poiId: 'poi_helios_yard',
@@ -368,15 +368,15 @@ export function playerReleasedClaimBuoy(state, buoy, receipt) {
 // an old latchedTargetId saved in mission params. The tether owner clears its mirror
 // on release; the attachment record proves the current player still holds this body.
 export function starterBuoyRouteFocus(m, state) {
+  if (m?.status !== 'active' || m.type !== 'tow_recovery') return null;
   const claim = isFirstBoardBuoy(m);
+  const order = starterPhysicalOrder(m);
+  if (!order || (!claim && m.params.starterJobId !== 'starter_pelican')) return null;
   const site = claim ? FIRST_BOARD_BUOY : authoredStarterSite(m);
-  if (!site || m?.status !== 'active' || (!claim && (m.source !== 'starterJob'
-    || m.type !== 'tow_recovery' || m.destStationId !== 'station_helios'
-    || m.params.starterJobId !== 'starter_pelican' || !Number.isInteger(m.params.starterStep)
-    || m.params.requiredModule !== 'mod_winch_hd'))) return null;
+  if (!site) return null;
   const base = { label: site.label, stationId: null, sectorId: m.destSectorId };
   if (state?.world?.currentSectorId !== m.destSectorId) {
-    return { ...base, reason: `Return to Helios Prime to recover ${site.label}.` };
+    return { ...base, reason: 'Return to Helios Prime to recover the buoy.' };
   }
   let buoy = null;
   for (const id of m.targetEntityIds || []) {
@@ -405,9 +405,8 @@ export function starterBuoyRouteFocus(m, state) {
           : 'Rope the lit buoy beyond the tanker at Checkpoint Niner.' };
   if (held) return { label: 'Helios — buoy receiving berth', stationId: 'station_helios',
     sectorId: m.destSectorId,
-    reason: `Dock at Helios with ${site.label} inside the berth and the winch line attached.`
-      + (ready ? '' : ' This ticket requires a Pelican with Heavy-Duty Winch fitted.') };
+    reason: ready ? 'Dock with the buoy in the berth and the line attached.'
+      : 'This ticket requires a Pelican with Heavy-Duty Winch.' };
   return { ...base, targetEntityId: buoy.id, pos: { x: buoy.pos.x, z: buoy.pos.z },
-    reason: ready ? `Winch ${site.label}, then bring it back to Helios.`
-      : `Locate ${site.label}. Use a Pelican with Heavy-Duty Winch fitted to recover it.` };
+    reason: ready ? order.objective : 'Use a Pelican with Heavy-Duty Winch to recover the buoy.' };
 }

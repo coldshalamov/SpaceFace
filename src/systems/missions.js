@@ -250,7 +250,7 @@ import { towClassMassFor } from './shipCapabilities.js';
 import { playerWreckMarker } from './aftermathWrecks.js';
 import { SECTORS, dangerTier } from '../data/sectors.js';
 import {
-  activeOwnedShip, isFirstBoardBuoy,
+  activeOwnedShip, starterPhysicalOrder,
   nextStarterStep,
   starterJobForShip,
   shipCarriesModule,
@@ -3416,7 +3416,7 @@ export const missions = {
       if (pod && base.stationId) {
         const berth = this._liveStation(base.stationId);
         return { ...base, ...(berth ? { pos: { x: berth.pos.x, z: berth.pos.z } } : {}),
-          reason: 'Pod on the Rope. Run it home, or clear the raiders and reel it in' };
+          reason: starterPhysicalOrder(m)?.attached || 'Tow the pod home or clear the raiders and reel it in' };
       }
       if (target) {
         const authored = authoredDefinitionOf(m);
@@ -3433,7 +3433,7 @@ export const missions = {
         // stationId here makes the HUD resolve the station before this target's position.
         return { ...base, stationId: null,
           label: target.data?.name || target.data?.scanLabel || target.name || title,
-          targetEntityId: target.id, pos: { x: target.pos.x, z: target.pos.z }, reason };
+          targetEntityId: target.id, pos: { x: target.pos.x, z: target.pos.z }, reason: starterPhysicalOrder(m)?.objective || reason };
       }
       return base;
     }
@@ -4905,11 +4905,11 @@ export const missions = {
         if (this._tryPhysicalDockComplete(m, i)) continue;
         const authored = authoredDefinitionOf(m);
         this.bus.emit('toast', {
-          text: authored
+          text: starterPhysicalOrder(m)?.objective || (authored
             ? (authored.brief || 'Finish the physical job — two ways through')
             : t === 'tow_recovery'
-              ? (m.source === 'blackLineRecovery' || isFirstBoardBuoy(m) ? missionNavReason(m) : 'Yard: latch the slag core on your tow line and bring it in')
-              : 'Dock with the life pod still on your tow line',
+              ? (m.source === 'blackLineRecovery' ? missionNavReason(m) : 'Yard: latch the slag core on your tow line and bring it in')
+              : 'Dock with the life pod still on your tow line'),
           kind: 'warn',
           ttl: 3,
         });

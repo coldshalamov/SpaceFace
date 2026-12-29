@@ -38,6 +38,7 @@ for (const step of [1, 2, 3]) {
     latch(s,e); const inbound = nav(m,s);
     assert.equal(inbound.stationId,'station_helios'); assert.equal(inbound.targetEntityId,undefined);
     assert.equal(inbound.pos,undefined); assert.match(inbound.reason,/line attached/);
+    assert.ok(outbound.reason.length <= 56 && inbound.reason.length <= 56);
     s.player.tether.active = false; m.params.latchedTargetId = e.id;
     assert.equal(nav(m,s).stationId,null,'stale mission latch cannot claim custody');
     delete m.params.latchedTargetId; latch(s,e);
@@ -83,7 +84,9 @@ test('hull or fit switch keeps physical route readable without granting tow elig
     const {m,e,s}=setup();mutate(s);
     assert.equal(isOriginalStarterBuoyTow(s,e),false);
     assert.equal(nav(m,s).targetEntityId,e.id);assert.match(nav(m,s).reason,/Pelican with Heavy-Duty Winch/);
+    assert.ok(nav(m,s).reason.length <= 56);
     latch(s,e);assert.equal(nav(m,s).stationId,'station_helios');assert.match(nav(m,s).reason,/requires a Pelican/);
+    assert.ok(nav(m,s).reason.length <= 56);
   }
 });
 test('ordinary, legacy, malformed and other branch work never opts into authored buoy routing',()=>{

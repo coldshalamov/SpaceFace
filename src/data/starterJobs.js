@@ -242,7 +242,7 @@ export const FIRST_BOARD_BUOY = Object.freeze({
   id: 'first_board_rope', version: 1, label: 'Drifting claim buoy', mass: 18,
   pos: Object.freeze({ x: -336, z: 598 }), drift: Object.freeze({ x: 1.1, z: 1.7 }),
   brief: 'Find the lit buoy beyond the tanker at Checkpoint Niner. The gravity range pulls it away. Rope it, then tow or sling it into the Helios yard.',
-  objective: 'Tow the claim buoy to Helios Station, or sling it into the yard',
+  objective: 'Tow the claim buoy to Helios or sling it into the yard',
 });
 
 // Older accepted tickets have a rolled slag core or freighter with its own terms.
@@ -251,6 +251,34 @@ export function isFirstBoardBuoy(m) {
     && m.destSectorId === 'sector_helios_prime' && m.destStationId === 'station_helios'
     && m.params?.firstBoardId === FIRST_BOARD_BUOY.id && m.params.firstBoardVerb === 'rope'
     && m.params.claimBuoyVersion === FIRST_BOARD_BUOY.version && !m.params.starterJobId;
+}
+
+export const STARTER_WORKDAY_VERSION = 1;
+export const OUTER_YARD_ORDER = Object.freeze({
+  objective: 'Tow a pod to Helios or beat both raiders and reel it in',
+  attached: 'Dock with the pod or beat both raiders and reel it in',
+});
+const CLAIM_BUOY = Object.freeze({ load: 'claim buoy', objective: FIRST_BOARD_BUOY.objective });
+const CLAIM_BOULDER = Object.freeze({ load: 'claim boulder',
+  objective: 'Rope the boulder into the hopper or dock with it in tow.' });
+const WINCH_BUOY = Object.freeze({ load: 'lane buoy',
+  objective: 'Winch the buoy to Helios. Dock with the line attached.' });
+
+// Starter tickets inherit a rolled tow variant. Its generic cargo and delivery
+// methods do not describe the actual body that the work site supplies.
+export function starterPhysicalOrder(m) {
+  if (isFirstBoardBuoy(m)) return CLAIM_BUOY;
+  if (m?.source !== 'starterJob' || m.destStationId !== 'station_helios'
+    || m.destSectorId !== 'sector_helios_prime') return null;
+  const p = m.params;
+  if (m.type === 'tow_recovery' && p?.starterJobId === 'starter_hitch') return CLAIM_BOULDER;
+  if (p?.starterWorkdayVersion !== STARTER_WORKDAY_VERSION) return null;
+  if (m.type === 'tow_recovery' && p.starterJobId === 'starter_pelican'
+    && p.requiredModule === 'mod_winch_hd' && Number.isInteger(p.starterStep)
+    && starterJobForShip('ship_pelican').steps[p.starterStep - 1]?.type === m.type) return WINCH_BUOY;
+  if (m.type === 'rescue_under_fire' && p.starterJobId === 'starter_hitch'
+    && p.rescueFrameId === 'poi_helios_yard') return OUTER_YARD_ORDER;
+  return null;
 }
 
 export const FIRST_BOARD_TICKETS = Object.freeze([

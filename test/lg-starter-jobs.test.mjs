@@ -14,6 +14,7 @@ import {
   playerRamPlateImpact,
 } from '../src/systems/collisionConsequences.js';
 import { missions } from '../src/systems/missions.js';
+import { missionNavReason, MISSION_MUTATIONS } from '../src/systems/missionShared.js';
 import { fittingsFromDefaultModules, getDerivedStats } from '../src/systems/ships.js';
 import { missionCommandBrief, objectiveText } from '../src/ui/screens/missionLog.js';
 import { resolveWaypointPresentationPosition } from '../src/ui/navigationWaypoint.js';
@@ -107,6 +108,22 @@ function finish(h, mission) {
     return;
   }
   if (mission.type === 'tow_recovery') {
+    const pelican = mission.params.starterJobId === 'starter_pelican';
+    const object = pelican ? /buoy/i : /boulder/i;
+    const order = objectiveText(mission);
+    assert.ok(order.length <= 56);
+    assert.equal(order, missionNavReason(mission));
+    assert.match(order, pelican ? /winch.*buoy.*Helios.*attached/i : /boulder.*hopper/i);
+    assert.match(h.missionsSys._missionWaypoint(mission).reason, object);
+    assert.match(MISSION_MUTATIONS.core_lost.brief('Helios', mission), object);
+    assert.match(MISSION_MUTATIONS.core_lost.toast('Recovery', mission), object);
+    if (pelican) {
+      const legacy = { ...mission, params: { ...mission.params, starterWorkdayVersion: undefined } };
+      assert.doesNotMatch(objectiveText(legacy), /buoy/i);
+      assert.doesNotMatch(missionNavReason(legacy), /buoy/i);
+    }
+    const notices = [];
+    const off = h.sim.bus.on('toast', row => notices.push(row.text));
     const core = (mission.targetEntityIds || [])
       .map((id) => h.state.entities.get(id))
       .find((entity) => entity && entity.alive !== false);
@@ -115,18 +132,32 @@ function finish(h, mission) {
     core.pos.x = station.pos.x;
     core.pos.z = station.pos.z;
     h.sim.bus.emit('dock:docked', { stationId: mission.destStationId });
+    off();
+    assert.ok(notices.some(text => object.test(text)), JSON.stringify(notices));
+    assert.ok(!notices.some(text => /slag core/i.test(text)));
     assert.equal(stillActive(h, mission), true, 'a loose core at the berth does not pay the winch job');
     h.sim.bus.emit('tether:latched', { targetId: core.id });
     h.sim.bus.emit('dock:docked', { stationId: mission.destStationId });
     return;
   }
   if (mission.type === 'rescue_under_fire') {
+    const order = objectiveText(mission);
+    assert.ok(order.length <= 56);
+    assert.match(order, /[Tt]ow.*pod.*Helios.*or.*both raiders.*reel/);
+    assert.equal(h.missionsSys._missionWaypoint(mission).reason, order);
     const pod = mission.targetEntityIds.map((id) => h.state.entities.get(id))
       .find((entity) => entity?.data?.physicalRole === 'life_pod');
     assert.ok(pod, 'a pod is out there');
     h.sim.bus.emit('dock:docked', { stationId: mission.destStationId });
     assert.equal(stillActive(h, mission), true, 'coming home without a pod does not pay');
     h.sim.bus.emit('tether:latched', { targetId: pod.id });
+    const prevTether = h.state.player.tether;
+    h.state.player.tether = { active: true, targetId: pod.id };
+    const home = h.missionsSys._missionWaypoint(mission);
+    assert.equal(home.stationId, mission.destStationId);
+    assert.match(home.reason, /Dock.*pod.*both raiders.*reel/);
+    assert.ok(home.reason.length <= 56);
+    h.state.player.tether = prevTether;
     h.sim.bus.emit('dock:docked', { stationId: mission.destStationId });
     assert.equal(stillActive(h, mission), true, 'a pod still out at the hulk does not pay');
     const station = homeStation(h, mission);

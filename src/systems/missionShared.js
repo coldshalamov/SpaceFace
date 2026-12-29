@@ -22,7 +22,7 @@ import { COMMODITIES , COMMODITY_BY_ID as CMDTY_BY_ID } from '../data/commoditie
 import { stationMinRepFor } from '../data/dockDeny.js';
 import { hash32 } from '../core/rng.js';
 import { FRONTIER_FIRST_NAMES, FRONTIER_LAST_NAMES, PASSENGER_WHY_LINES } from '../data/barks.js';
-import { FIRST_BOARD_BUOY, isFirstBoardBuoy, starterRamSentence } from '../data/starterJobs.js';
+import { starterPhysicalOrder, starterRamSentence } from '../data/starterJobs.js';
 import { SUBSYSTEM_BY_ID } from '../data/combatDefs.js';
 import { Masks } from '../core/entity.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
@@ -553,10 +553,16 @@ export const MISSION_MUTATIONS = Object.freeze({
   core_lost: Object.freeze({
     type: 'salvage_retrieval',
     tag: 'recovery',
-    toast: (title, m) => isFirstBoardBuoy(m) ? `The claim buoy broke up. ${title}.`
-      : `The core broke up in transit — the scatter still pays. Recovery contract live: ${title}.`,
-    brief: (homeName, m) => isFirstBoardBuoy(m) ? `The claim buoy broke up. ${homeName} still pays for the pieces.`
-      : `The slag core broke up on the line. The scatter still pays at ${homeName}.`,
+    toast: (title, m) => {
+      const load = starterPhysicalOrder(m)?.load;
+      return load ? `The ${load} broke up. ${title}.`
+        : `The core broke up in transit — the scatter still pays. Recovery contract live: ${title}.`;
+    },
+    brief: (homeName, m) => {
+      const load = starterPhysicalOrder(m)?.load;
+      return load ? `The ${load} broke up. ${homeName} still pays for the pieces.`
+        : `The slag core broke up on the line. The scatter still pays at ${homeName}.`;
+    },
   }),
   // FB-068 — another crew (or the rocks) took the objective down. The contract voids fairly
   // (deposit back, no penalty — handled by the 'failed_external' branch in _failMission) and
@@ -995,7 +1001,8 @@ export function sectorDistanceWu(aSectorId, bSectorId) {
 }
 
 export function missionNavReason(m, station, sector) {
-  if (isFirstBoardBuoy(m)) return FIRST_BOARD_BUOY.objective;
+  const order = starterPhysicalOrder(m);
+  if (order) return order.objective;
   const p = m && m.params || {};
   const commodity = p.cmdtyId && CMDTY_BY_ID.get(p.cmdtyId);
   const cargo = commodity ? commodity.name : 'cargo';
