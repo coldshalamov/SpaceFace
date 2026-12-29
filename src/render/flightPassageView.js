@@ -78,6 +78,93 @@ export function lowPassageEye(pose, shipY, mix, approach) {
   pose.eyeY += Math.min(0, shipY + 11 - pose.eyeY) * t;
 }
 
+// The general roof solver pulls *back* above a building. Below the floor
+// of a wreck that can put the camera a whole room behind an opaque wall.
+// Test the short arm from the presented hull against the actual lower deck
+// rectangles. The other structures still use the ordinary roof query.
+const lowerDecks = new WeakMap();
+function wreckWalls(site) {
+  let walls = lowerDecks.get(site);
+  if (walls) return walls;
+  walls = [];
+  const origin = sectorGlobalOrigin(site.sectorId);
+  for (const bar of site.bars) {
+    const [kind, x, z, , yaw, open] = bar;
+    if (open) continue;
+    const { hx, hz } = vaultBulkhead(bar, modelTruthRow(PASSAGE_MODELS[kind]));
+    const a = site.rot + yaw * DEG;
+    walls.push({
+      x: origin.x + site.center[0] + x * site.cos - z * site.sin,
+      z: origin.z + site.center[1] + x * site.sin + z * site.cos,
+      c: Math.cos(a), s: Math.sin(a), hx: hx + 2, hz: hz + 2,
+    });
+  }
+  lowerDecks.set(site, walls);
+  return walls;
+}
+
+// Slab entry on the pilot-to-eye segment. The projection is convex so we
+// can reject a clear axis before dividing, including an exactly parallel ray.
+function freeArm(wall, x, z, dx, dz) {
+  const u = (x - wall.x) * wall.c + (z - wall.z) * wall.s;
+  const du = dx * wall.c + dz * wall.s;
+  if (Math.min(u, u + du) > wall.hx || Math.max(u, u + du) < -wall.hx) return 1;
+  const v = (z - wall.z) * wall.c - (x - wall.x) * wall.s;
+  const dv = dz * wall.c - dx * wall.s;
+  if (Math.min(v, v + dv) > wall.hz || Math.max(v, v + dv) < -wall.hz) return 1;
+  const a = du < 0 ? wall.hx : -wall.hx, b = dv < 0 ? wall.hz : -wall.hz;
+  const start = Math.max(0, du ? (a - u) / du : 0, dv ? (b - v) / dv : 0);
+  const end = Math.min(1, du ? (-a - u) / du : 1, dv ? (-b - v) / dv : 1);
+  return start <= end ? start : 1;
+}
+
+export function seatWreckEye(state, seat, anchor, origin, pose, dt, mix) {
+  const site = mix > 0 && anchor.y < -20 && VAULT_BY_SECTOR[state.world?.currentSectorId];
+  if (!site) return null;
+  const sector = sectorGlobalOrigin(site.sectorId);
+  const x = anchor.x + origin.x, z = anchor.z + origin.z;
+  if ((x - sector.x - site.center[0]) ** 2 + (z - sector.z - site.center[1]) ** 2 > 360 ** 2
+      || state.mode !== 'flight' || state.ui?.docked || state.run?.kind === 'survival'
+      || isRacingCorridorSession(state) || activeAuthoredRace(state)) return null;
+  const dx = pose.eyeX - anchor.x, dz = pose.eyeZ - anchor.z;
+  let arm = 1, gap = 58;
+  for (const wall of wreckWalls(site)) {
+    arm = Math.min(arm, freeArm(wall, x, z, dx, dz));
+    if (mix < 1) {
+      const u = Math.abs((x - wall.x) * wall.c + (z - wall.z) * wall.s) - wall.hx;
+      const v = Math.abs((z - wall.z) * wall.c - (x - wall.x) * wall.s) - wall.hz;
+      gap = Math.min(gap, Math.max(0, u, v));
+    }
+  }
+  if (mix < 1) {
+    // Turn in the pocket above the pilot, not on an orbit through all
+    // the neighbouring cells. Keep both ends of a view change continuous.
+    const pocket = Math.min(1, gap / Math.max(1, Math.hypot(dx, dz)));
+    const a = Math.min(1, mix / .56);
+    const b = Math.max(0, (mix - .74) / .26);
+    arm = 1 - (1 - pocket) * a*a*(3-2*a) + (arm - pocket) * b*b*(3-2*b);
+  }
+  arm = Math.max(.02, arm);
+  // Withdraw immediately from a closing wall. Ease back out when the pilot
+  // turns clear so the horizon doesn't jump each time a doorpost passes.
+  if (seat.vaultId === site.id && seat.arm < arm && mix > .74) {
+    arm = Math.min(arm, 1 - (1 - seat.arm) * Math.exp(-Math.max(0, dt) * 7));
+    if (arm > .9995) arm = 1;
+  }
+  seat.arm = arm;
+  if (arm < 1) {
+    const tight = 1 - arm;
+    pose.eyeX = anchor.x + dx * arm;
+    pose.eyeZ = anchor.z + dz * arm;
+    // Look over the stern in close quarters. Keep the eye below the next
+    // beam, and keep the horizon pointing down the pilot's line of flight.
+    pose.eyeY += tight * Math.max(0, Math.min(-27, anchor.y + 37) - pose.eyeY);
+    pose.lookX = anchor.x + (pose.lookX - anchor.x) * arm;
+    pose.lookZ = anchor.z + (pose.lookZ - anchor.z) * arm;
+  }
+  return site.id;
+}
+
 // Recess a glass tube between two chamfered collars. The six facets take
 // different amounts of bounce light. The exposed filament catches a bright
 // streak from above and both sides, even when there is no local light.

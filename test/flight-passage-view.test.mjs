@@ -5,10 +5,11 @@ import { FLIGHT_PASSAGES, PASSAGE_ENTRY, passagePoint } from '../src/data/flight
 import { VAULT_BY_SECTOR, WRECK_VAULTS } from '../src/data/wreckVaults.js';
 import { sectorGlobalOrigin, sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { buildAuthoredPlaceProp, resolvePlaceFileForEntity } from '../src/render/partsLibrary.js';
-import { createPassageView, lowPassageEye, passageApproach } from '../src/render/flightPassageView.js';
+import { createPassageView, lowPassageEye, passageApproach, seatWreckEye } from '../src/render/flightPassageView.js';
 import { passageBarSpec } from '../src/world/flightPassageLayout.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createChaseCamera } from '../src/render/camera.js';
+import { cameraRoofAt } from '../src/render/cameraClearanceGuard.js';
 import { beginWorldFrame, resetWorldFrame } from '../src/render/worldFrame.js';
 
 function entranceFrame(site, zoom = 144, quiet = false, chase = false, custom = false) {
@@ -80,13 +81,19 @@ test('every solid resolves to a packaged placement or a measured procedural mesh
       assert.equal(!!prop.data.passageKeel, low, site.name);
       if (low) assert.ok(prop.radius >= span / 2, key + ' needs projectile coverage to both tips');
       const file = resolvePlaceFileForEntity(prop);
-      if (file && built.has(key + low)) continue;
+      const family = key + low + !!site.walls;
+      if (file && built.has(family)) continue;
       const root = buildAuthoredPlaceProp(prop);
       assert.ok(root, prop.data.placeId + ' missing visual factory admission');
-      built.add(key + low);
+      built.add(family);
       if (low) {
         assert.equal(root.userData.cameraPassage(0, -43), true, key);
         assert.equal(root.userData.cameraPassage(0, -3), false, key);
+      } else if (site.walls) {
+        const admit = pilot => root.userData.cameraPassage(0,-54,0,0,0,0,pilot);
+        assert.equal(admit(null), false);
+        assert.equal(admit({vaultId:'another'}), false);
+        assert.equal(admit({vaultId:site.id}), true);
       } else assert.equal(root.userData.cameraPassage, undefined);
       if (file) {
         assert.ok(file.endsWith(prop.data.placeId + '.glb'), file);
@@ -218,6 +225,111 @@ test('a wreck has one opaque set of lower decks, with blue gaps, flush ends and 
   }
   view.dispose();
   assert.equal(disposals, WRECK_VAULTS.length);
+});
+
+test('the low Chase eye stays on the pilot side of all six wreck interiors, including after rebasing', () => {
+  const scene = new THREE.Scene(), state = createGameState(118);
+  state.mode = 'flight';
+  state.playerId = 71;
+  const pilot = { id:71, alive:true };
+  state.entities.set(71, pilot);
+  const view = createPassageView(scene, state);
+  const ray = new THREE.Raycaster(), offset = new THREE.Vector3(), hits = [];
+  for (const site of WRECK_VAULTS) {
+    state.world.currentSectorId = site.sectorId;
+    const origin = state.world.frameOrigin = sectorGlobalOrigin(site.sectorId);
+    pilot.pos = sectorLocalToGlobalForSector(passagePoint(site, 0, 0), site.sectorId);
+    view.frame();
+    scene.updateMatrixWorld(true);
+    const hold = scene.getObjectByName('Wreck lower decks');
+    const blocked = (pilot, pose) => {
+      ray.ray.origin.set(pose.eyeX, pose.eyeY, pose.eyeZ);
+      offset.subVectors(pilot, ray.ray.origin);
+      ray.far = offset.length();
+      ray.ray.direction.copy(offset).normalize();
+      hits.length = 0;
+      THREE.Mesh.prototype.raycast.call(hold, ray, hits);
+      return hits.length > 0;
+    };
+    let hidden = 0;
+    for (const i of site.bars.keys()) {
+      const row = passageBarSpec(site,i), wall = row.data.vaultBulkhead;
+      if (!wall) continue;
+      const u = -Math.sin(row.rot), v = Math.cos(row.rot);
+      for (const d of [-1,1]) {
+        const p = new THREE.Vector3(row.pos.x-origin.x+u*d*(wall.hz+28), -69, row.pos.z-origin.z+v*d*(wall.hz+28));
+        const pose = { eyeX:p.x-u*d*95, eyeZ:p.z-v*d*95, eyeY:-58, lookX:p.x+u*d*21, lookZ:p.z+v*d*21 };
+        if (!blocked(p, pose)) continue;
+        hidden++;
+        const seat = {};
+        assert.equal(seatWreckEye(state,seat,p,origin,pose,1/60,0), null);
+        assert.equal(seatWreckEye(state,seat,p,origin,pose,1/60,1), site.id);
+        assert.ok(seat.arm < 1);
+        assert.equal(blocked(p,pose), false, [site.name,i,d]);
+      }
+    }
+    assert.ok(hidden >= 8, site.name);
+  }
+  view.dispose();
+});
+
+test('switching views under the quarry roof never sends the lens outside the chamber to look through its wall', t => {
+  t.after(resetWorldFrame);
+  const site = WRECK_VAULTS[0];
+  const at = (x,z) => sectorLocalToGlobalForSector(passagePoint(site, x, z), site.sectorId);
+  // Actual position at the exit turn while hauling the Lapidary hopper.
+  const ship = { id:1, type:'ship', isPlayer:true, alive:true, flags:{}, data:{}, radius:14, maxSpeed:153,
+    pos:{...at(-20,-115), y:-69}, vel:{x:0,z:0}, rot:site.rot-7*Math.PI/180 };
+  const state = {
+    mode:'flight', run:{kind:'adventure'}, playerId:1, player:{}, entities:new Map([[1,ship]]),
+    world:{currentSectorId:site.sectorId}, render:{}, input:{}, camera:{zoom:144,tilt:60},
+    settings:{video:{fov:50},gameplay:{steeringView:'overhead',steeringViewChosen:true}},
+  };
+  const scene = new THREE.Scene(), view = createPassageView(scene, state);
+  t.after(() => view.dispose());
+  view.frame();
+  scene.updateMatrixWorld(true);
+  const decks = scene.getObjectByName('Wreck lower decks');
+  const owner = { _meshes:new Map(), _meshesVersion:1 };
+  // Use each prop's real camera admission with its measured wall footprint.
+  for (const i of site.bars.keys()) {
+    const spec = passageBarSpec(site,i), wall = spec.data.vaultBulkhead;
+    const prop = buildAuthoredPlaceProp({id:i+10,type:'fx',...spec});
+    const root = new THREE.Group();
+    root.position.set(spec.pos.x,0,spec.pos.z);
+    root.rotation.y = -spec.rot;
+    Object.assign(root.userData, {kind:'wreck', authoredAssetState:'authored', cameraPassage:prop.userData.cameraPassage});
+    root.add(new THREE.Mesh(new THREE.BoxGeometry(wall ? 2*wall.hx : site.bars[i][3],
+      wall ? wall.top*2 : 28, wall ? wall.hz*2 : 24)));
+    root.updateMatrixWorld(true);
+    owner._meshes.set(i,root);
+  }
+  const clearance = () => {};
+  clearance.roofAt = (x,z,pad) => cameraRoofAt(owner,x,z,pad);
+  const cam = createChaseCamera(state,{innerWidth:1280,innerHeight:720});
+  cam.snapToPlayer();
+  resetWorldFrame();
+  beginWorldFrame({presentedS:0,jumped:true});
+  let previous, nearest = Infinity;
+  for (let tick=1; tick<=225; tick++) {
+    state.tick = tick;
+    state.simTime = tick/60;
+    state.camera.zoomView = state.settings.gameplay.steeringView = tick>45 && tick<=145 ? 'racing' : 'overhead';
+    const history = {count:1,ticks:[{tick,simTime:state.simTime,rate:1}]};
+    cam.follow(beginWorldFrame({wallDt:1/60,presentedS:state.simTime,history}),1,ship.pos,clearance);
+    cam.obj.updateMatrixWorld(true);
+    const eye = cam.obj.position, p = new THREE.Vector3().copy(ship.pos);
+    const dir = p.clone().sub(eye), hits = [];
+    nearest = Math.min(nearest, dir.length());
+    const ray = new THREE.Raycaster(eye,dir.normalize(),0,p.distanceTo(eye));
+    THREE.Mesh.prototype.raycast.call(decks,ray,hits);
+    assert.equal(hits.length,0,'wall across sightline at ' + tick);
+    if (previous && tick>45) assert.ok(eye.distanceTo(previous)<30,'camera jump at ' + tick);
+    assert.ok(Math.abs(p.project(cam.obj).y)<.64, 'keep the whole ship on screen at ' + tick);
+    previous = eye.clone();
+  }
+  assert.ok(nearest < 50);
+  assert.equal(state.camera.viewMix,0);
 });
 
 test('the stern eye stays below the beam on a dive without displacing the pilot or raising a lower custom camera', () => {

@@ -31,7 +31,7 @@ import { entityWeaponBlocked } from '../combat/runtime.js';
 import { laneWriteSetting } from '../core/simLaneSharedCommands.js';
 import { activeSteerLock, resolveSteeringView, racingRigOf } from '../systems/racingSteer.js';
 import { createRacingCameraBlend, launchCameraHeading, stepRacingCameraBlend, followFlightHeight, swingRide } from './racingCameraBlend.js';
-import { frameCrest, lowPassageEye, passageApproach } from './flightPassageView.js';
+import { frameCrest, lowPassageEye, passageApproach, seatWreckEye } from './flightPassageView.js';
 import {
   clampFocusOffsetToScreenFraction,
   clampFocusToCentralView,
@@ -546,7 +546,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   let _viewPush = 0;
   const _racingRig = {};
   const _racingMotion = { vx: NaN, vz: NaN };
-  const _racingAnchor = { x: 0, z: 0 };
+  const _racingAnchor = { x: 0, z: 0, vaultId: null, arm: 1 };
   const _overheadPose = {};
   const seatFoundry = createFoundryArrival();
   const _racingPose = {};
@@ -639,6 +639,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     _framingView.snap = true;
     resetCameraGlide(_glide);
     _racingBlend.mix = 0;
+    _racingAnchor.vaultId = null;
     _exceptionalHold = 0;
     _anchorHoldValid = false;
     computeOffset(_dynamicZoom);
@@ -1591,11 +1592,17 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         launching == null ? _racingMotion : null);
       // BOTH views use the same predictive solid-clearance solver. The stern rig is anchored
       // to the presented hull, not the overhead camera's velocity/threat-biased focus.
-      const lookY = behind && launching == null ? followFlightHeight(pose, _playerLocalScratch,
+      let lookY = behind && launching == null ? followFlightHeight(pose, _playerLocalScratch,
         p.pitch, _racingBlend.mix, reduced) : 0;
       if (behind && launching == null && _playerLocalScratch.y < -20) {
         lowPassageEye(pose, _playerLocalScratch.y, _racingBlend.mix, passageApproach(state, p));
       }
+      const hold = behind && launching == null && _playerLocalScratch.y < -20
+        ? seatWreckEye(state, _racingAnchor, _playerLocalScratch, _frameOriginScratch, pose, frameDt, _racingBlend.mix) : null;
+      if (hold && !_racingAnchor.vaultId) resetCameraGlide(_glide);
+      _racingAnchor.vaultId = hold;
+      // Keep the ship in frame as the lens descends past the deck.
+      if (hold) lookY += (_playerLocalScratch.y - lookY) * 4 * _racingBlend.mix * (1 - _racingBlend.mix);
       let camX = pose.eyeX, camY = pose.eyeY - lookY, camZ = pose.eyeZ;
       if (typeof clearanceAt === 'function' && typeof clearanceAt.roofAt === 'function') {
         const rx = camX - pose.lookX, rz = camZ - pose.lookZ;

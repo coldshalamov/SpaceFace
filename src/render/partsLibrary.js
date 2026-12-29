@@ -2739,8 +2739,9 @@ export function wrapShipWithAuthoredParts(entity, fallbackRoot, options = {}) {
 
 export function buildAuthoredPlaceProp(entity, options = {}) {
   function allowLowEye(root) {
-    const keel = entity?.data?.passageKeel;
-    if (root && keel > 0) root.userData.cameraPassage = (_x, y) => y < root.position.y - keel - 2;
+    const { passageKeel: keel, vaultId } = entity?.data || {};
+    if (root && (keel > 0 || vaultId)) root.userData.cameraPassage = (_x, y, _z, _u, _v, _pad, pilot) =>
+      (keel > 0 && y < root.position.y - keel - 2) || !!(vaultId && pilot?.vaultId === vaultId);
     return root;
   }
   const placeFile = placeFileForEntity(entity);
