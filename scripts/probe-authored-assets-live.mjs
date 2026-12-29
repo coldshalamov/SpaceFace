@@ -179,7 +179,9 @@ try {
     throw new Error(`${err.message}; pageIssues=${JSON.stringify(issues)}`);
   }
   enterStage('startup trace and seeded game intent');
-  await installStartupTrace(cdp);
+  // Title already owns these renderer modules. Bind the reader now, before
+  // five dynamic imports can consume the one eligible in-flight picture.
+  const [preparedReaderId] = await Promise.all([prepareLiveShipReader(cdp), installStartupTrace(cdp)]);
 
   await evalVoid(cdp, `(() => {
     try { window.__SF_STARTUP_FAILURE_OBSERVER__ = (${observeStartupFailureEvents.toString()})(window.SF); } catch (_) {}
@@ -207,7 +209,7 @@ try {
   const startTick = playable.tick;
 
   enterStage('authored ship admission');
-  const report = await waitForAuthoredShips(cdp, { prepareCoverageView: async (budget) => {
+  const report = await waitForAuthoredShips(cdp, { preparedReaderId, prepareCoverageView: async (budget) => {
     shipCoverageView = await establishAuthoredShipCoverageView(cdp, budget);
     return shipCoverageView;
   } });
@@ -1030,7 +1032,8 @@ export async function establishAuthoredShipCoverageView(cdp, options = {}) {
   try {
     while (true) {
       assert.ok(now() < deadlineMs, 'default startup readiness exhausted the original admission deadline');
-      evidence.defaultView = await collectAuthoredGateSnapshot(cdp);
+      evidence.defaultView = options.observeDefaultView
+        ? await options.observeDefaultView() : await collectAuthoredGateSnapshot(cdp);
       evidence.firstDefaultView ||= evidence.defaultView;
       const initial = evidence.defaultView;
       assert.equal(initial.presentationUnknownCount, 0, 'default startup presentation must be measurable');
@@ -1102,7 +1105,7 @@ export async function waitForAuthoredShips(cdp, options = {}) {
   let deadline = null, report = null, lastGateReply = null;
   let reportStartedAtMs = null, lastReportCompletedAtMs = null, retryStartedAtMs = null;
   let operation = 'admission', retryAttempts = 0;
-  let readerId = null;
+  let readerId = options.preparedReaderId ?? null;
   try {
   cdp.setStage('authored ship admission', admissionTimeoutMs);
   let coverageElapsedMs = 0;
@@ -1111,18 +1114,14 @@ export async function waitForAuthoredShips(cdp, options = {}) {
     operation = 'coverage-view-setup';
     coverage = await options.prepareCoverageView({
       now, sleep: pause, deadlineMs: startedAtMs + admissionTimeoutMs,
+      observeDefaultView: readerId ? async () => (await readPreparedShips(cdp, readerId)).snapshot : null,
       async prepareExpandedView(zoom) {
         expandedZoom = zoom;
-        const { result, exceptionDetails } = await cdp.send('Runtime.evaluate', {
-          expression: authoredReportReader(zoom), awaitPromise: true,
-        });
-        if (exceptionDetails) throw new Error(describeException(exceptionDetails));
-        assert.ok(result?.objectId && result.type === 'function', 'live ship reader was not prepared');
-        readerId = result.objectId;
+        readerId ||= await prepareLiveShipReader(cdp);
       },
       async observeExpandedView(zoom) {
         assert.ok(readerId && zoom === expandedZoom, 'wheel observation needs its prepared reader');
-        firstObservation = await readPreparedShips(cdp, readerId);
+        firstObservation = await readPreparedShips(cdp, readerId, zoom);
         return firstObservation.snapshot;
       },
     });
@@ -1151,7 +1150,7 @@ export async function waitForAuthoredShips(cdp, options = {}) {
       // Consume it once, before advancing the scene or starting the catalog.
       const observation = firstObservation || (expandedZoom == null
         ? { snapshot: await collectAuthoredGateSnapshot(cdp) }
-        : await readPreparedShips(cdp, readerId));
+        : await readPreparedShips(cdp, readerId, expandedZoom));
       firstObservation = null;
       const { snapshot } = observation;
       report = observation.report || null;
@@ -1370,7 +1369,7 @@ function collectCriticalStationSnapshot(cdp) {
 
 // Passive, bounded evidence retained with each already-requested gate reply. Never load assets,
 // update matrices, drain queues or infer that a nonpresented body is necessarily unadmitted.
-export function createAuthoredGateEvidence(scene, render, owner) {
+export function createAuthoredGateEvidence(scene, render, owner, describeQueue) {
   const rows = [], states = Object.create(null);
   let shipCount = 0, otherStates = 0, textTruncated = false;
   const text = value => {
@@ -1406,6 +1405,7 @@ export function createAuthoredGateEvidence(scene, render, owner) {
     },
     snapshot() {
       const cached = scene?.userData?.authoredUpgradeDiagnostics;
+      const scheduler = describeQueue?.(scene);
       const jobs = Array.isArray(cached?.jobs) ? cached.jobs : [];
       // Cached diagnostics describe started/settled jobs, NOT queued/held scheduler state.
       const recentJobs = jobs.slice(-8).map(job => ({
@@ -1420,7 +1420,8 @@ export function createAuthoredGateEvidence(scene, render, owner) {
         reconciling: owner ? !!owner._reconcileIter : null,
         shipRowsTruncated: shipCount > rows.length, textTruncated,
         queue: cached ? { source: 'cached-started-job-diagnostics',
-          pendingAndHoldStateAvailable: false,
+          pendingAndHoldStateAvailable: scheduler?.present === true,
+          scheduler: scheduler?.present ? scheduler : undefined,
           activeJobs: number(cached.activeJobs), activeAdmissionSlots: number(cached.activeAdmissionSlots),
           recentJobs, jobRowsTruncated: jobs.length > recentJobs.length,
         } : null,
@@ -1473,12 +1474,13 @@ function collectAuthoredGateSnapshot(cdp) {
   })()`);
 }
 
-function authoredGateExpression() {
+function authoredGateExpression(withScheduler = false) {
   return `(() => {
     const presentation = (${createAuthoredPresentationReader.toString()})(THREE, state?.render?.camera, state?.render?.scene);
     const hasPresentedSurface = root => presentation.hasPresentedSurface(root);
     const evidence = (${createAuthoredGateEvidence.toString()})(
-      state?.render?.scene, state?.render, window.SF?.registry?.get?.('render'));
+      state?.render?.scene, state?.render, window.SF?.registry?.get?.('render'),
+      ${withScheduler ? 'parts.describeAuthoredUpgradeQueue' : 'null'});
     let authoredShipCount = 0;
     let presentedShipCount = 0;
     let playerState = 'missing';
@@ -1515,11 +1517,20 @@ export async function collectAuthoredReport(cdp, expandedZoom = null) {
   return evalJson(cdp, `${authoredReportReader(expandedZoom)}.then(read => read())`);
 }
 
-async function readPreparedShips(cdp, objectId) {
+export async function prepareLiveShipReader(cdp) {
+  const { result, exceptionDetails } = await cdp.send('Runtime.evaluate', {
+    expression: authoredReportReader(), awaitPromise: true,
+  });
+  if (exceptionDetails) throw new Error(describeException(exceptionDetails));
+  assert.ok(result?.objectId && result.type === 'function', 'live ship reader was not prepared');
+  return result.objectId;
+}
+
+async function readPreparedShips(cdp, objectId, zoom) {
   const { result, exceptionDetails } = await cdp.send('Runtime.callFunctionOn', {
     objectId, returnByValue: true,
     functionDeclaration: `function () {
-      const start = performance.now(), observation = this();
+      const start = performance.now(), observation = this(${JSON.stringify(zoom)});
       observation.snapshot.readMs = Math.round(performance.now() - start);
       return JSON.stringify(observation);
     }`,
@@ -1531,29 +1542,30 @@ async function readPreparedShips(cdp, objectId) {
 function authoredReportReader(expandedZoom) {
   // Resolve all modules before observing the world. The gate and detailed report
   // then read one live picture synchronously, with no await or render in between.
-  const gate = expandedZoom == null ? 'const snapshot = null;' : `
-    const snapshot = ${authoredGateExpression()};
-    if (!(${shipGateReady.toString()})(snapshot, ${MIN_AUTHORED_SHIPS}, ${JSON.stringify(expandedZoom)})) {
+  const prepare = expandedZoom === undefined;
+  const gate = expandedZoom === null ? 'const snapshot = null;' : `
+    const snapshot = ${authoredGateExpression(true)};
+    if (!Number.isFinite(zoom) || !(${shipGateReady.toString()})(snapshot, ${MIN_AUTHORED_SHIPS}, zoom)) {
       return { snapshot, report: null };
     }`;
   return `(async () => {
     const requiredPlayerModularSlots = ${JSON.stringify(REQUIRED_PLAYER_MODULAR_SLOTS)};
     const requiredPlayerWholeShipSlots = ${JSON.stringify(REQUIRED_PLAYER_WHOLE_SHIP_SLOTS)};
     const authoredBodyProof = ${JSON.stringify(AUTHORED_BODY_PROOF)};
-    const [THREE, policy, batch, parts, renderer] = window.SF?.state?.render?.scene ? await Promise.all([
+    const [THREE, policy, batch, parts, renderer] = ${prepare} || window.SF?.state?.render?.scene ? await Promise.all([
       import('three'), import('./src/render/rigidOpaqueBatchPolicy.js'),
       import('./src/render/materialBatchKey.js'), import('./src/render/partsLibrary.js'),
-      ${shipOwnerModule()},
+      ${prepare ? "import('./src/render/renderer.js')" : shipOwnerModule()},
     ]) : [null, {}, {}, {}, null];
     const { isRigidOpaqueBatchableSurface, rigidOpaqueMaterialProgramKey } = policy;
     const { instancePoolIdentity } = batch;
     const { visitAuthoredInstancePoolOwnerSlots } = parts;
     // Only modules and static probe policy survive between calls. Always read
     // the live world after input, even if the worker replaced the whole state.
-    return function readShips() {
+    return function readShips(zoom = ${JSON.stringify(expandedZoom)}) {
     const state = window.SF?.state || null;
     const scene = state && state.render && state.render.scene || null;
-    const ships = (${presentedShips.toString()})(state, renderer);
+    const ships = (${presentedShips.toString()})(state, state?.render?.meshes || state?.render?.combatActors?.active ? renderer : null);
     ${gate}
     const presentation = (${createAuthoredPresentationReader.toString()})(THREE, state?.render?.camera, state?.render?.scene);
     const hasPresentedSurface = root => presentation.hasPresentedSurface(root);

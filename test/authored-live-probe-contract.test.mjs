@@ -14,6 +14,7 @@ import {
   collectAuthoredReport,
   createAuthoredPresentationReader,
   createAuthoredGateEvidence,
+  prepareLiveShipReader,
   waitForAuthoredShips,
   establishAuthoredShipCoverageView,
   inspectLegacyPackagePoolEligibility,
@@ -854,7 +855,7 @@ function transientShipCoverage({ eligible = 1, late = false, stale = false, cata
         : { loaded: true, assetId: 'drifter' };
       return { result: { value: JSON.stringify(value) } };
     }
-    const expanded = method === 'Runtime.callFunctionOn';
+    const expanded = method === 'Runtime.callFunctionOn' && wheels > 0;
     if (expanded) {
       assert.equal(wheels, 5);
       if (failRead) { now += 45; throw new Error('CDP stalled'); }
@@ -874,15 +875,34 @@ function transientShipCoverage({ eligible = 1, late = false, stale = false, cata
     }
     return reply;
   };
-  const run = () => waitForAuthoredShips(cdp, {
+  const run = preparedReaderId => waitForAuthoredShips(cdp, {
+    preparedReaderId,
     now: () => now, sleep: ms => { now += ms; }, admissionTimeoutMs: 100,
     prepareCoverageView: async budget => {
       coverage = await establishAuthoredShipCoverageView(cdp, { ...budget, captureDefaultView });
       return coverage;
     },
   });
-  return { run, state, events, catalog, coverage: () => coverage };
+  return { run, state, cdp, events, catalog, coverage: () => coverage };
 }
+
+test('title can bind the observer with no scene or roster, then sample both live views without importing again', async () => {
+  const f = transientShipCoverage();
+  const { render, entityList } = f.state;
+  f.cdp.setStage('startup trace and seeded game intent');
+  Object.defineProperty(f.state, 'render', { configurable: true, get() { assert.fail('read title renderer'); } });
+  Object.defineProperty(f.state, 'entityList', { configurable: true, get() { assert.fail('read title roster'); } });
+  const reader = await prepareLiveShipReader(f.cdp);
+  Object.defineProperty(f.state, 'render', { value: render });
+  Object.defineProperty(f.state, 'entityList', { value: entityList });
+  const report = await f.run(reader);
+  assert.deepEqual(f.events, ['Runtime.evaluate', 'Runtime.callFunctionOn', 'default-screenshot',
+    ...Array(5).fill('Input.dispatchMouseEvent'), 'Runtime.callFunctionOn', 'Runtime.releaseObject']);
+  assert.equal(f.coverage().defaultView.tick, 424);
+  assert.equal(f.coverage().requestedCoverageView.tick, 2197);
+  assert.equal(report.tick, 2197);
+  assert.equal(report.presentedShipCount, 3);
+});
 
 test('full authored proof belongs to the first eligible wheel view, even if it lasts one reply', async () => {
   for (const eligible of [1, 2]) {
