@@ -75,7 +75,7 @@ function compile(engine, tools, work) {
   const src = join(work, 'src');
   mkdirSync(src);
   for (const name of sources(engine)) writeFileSync(join(src, name), text(join(engine, name)));
-  execFileSync(tools.blood, ['build', 'battle', '--target', 'wasm32-unknown-unknown', '--emit', 'cdylib', '--opt', '3', '-o', 'battle.wasm'], {
+  execFileSync(tools.blood, ['build', 'battle', '--target', 'wasm32-unknown-unknown', '--emit', 'cdylib', '--opt', '2', '-o', 'battle.wasm'], {
     cwd: src, stdio: 'inherit',
     env: { ...process.env, BLOOD_DB: join(work, 'store'), LOCALAPPDATA: join(work, 'cache'), BLOOD_CC: tools.clang, BLOOD_WASM_LD: tools['wasm-ld'] },
   });
