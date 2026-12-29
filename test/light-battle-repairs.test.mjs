@@ -210,8 +210,10 @@ test('a wound the pilot gives the body is still his when it is a row again', asy
   const body = grab.take(idOf(slot));
   await step(1);
   h.bus.emit('combat:damage', { targetId: body.id, attackerId: state.playerId });
-  assert.ok(w.body.CREDIT[slot] > 0, 'claimed');
-  await settled();
+  // While held, the body owns the claim. Check the live row after the handoff.
+  grab.giveBack(body.id);
+  assert.equal(w.mark.CLASS[slot], L.ENEMY);
+  assert.ok(table().claimed(slot), 'pilot damage survived the return to the swarm');
 });
 
 test('no enemy the Rope can take carries a ward a body would not honour', async () => {
