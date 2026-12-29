@@ -13,6 +13,7 @@ import { economy } from '../src/systems/economy.js';
 import { factions } from '../src/systems/factions.js';
 import { heat } from '../src/systems/heat.js';
 import { lawSecurity } from '../src/systems/lawSecurity.js';
+import { occupantGenerationOf } from '../src/core/entity.js';
 
 const SEED = 83083;
 const SECTOR = 'sector_tethys_junction';
@@ -107,7 +108,10 @@ test('mid-session load of another slot: the re-discovered wreck earns its standi
   const victim = hauler(run, { name: 'Ivo Pell', pos: { x: 5000, z: 0 } });
   kill(run, victim);
   const repPending = rep(run, 'faction_free');
-  assert.ok(run.state.lawSecurity.unreportedKills[`entity:${victim.id}`],
+  const victimGen = occupantGenerationOf(victim);
+  const victimKey = victim.data.worldRecordId || victim.data.stationId
+    || `entity:${victim.id}${victimGen != null ? `:g${victimGen}` : ''}`;
+  assert.ok(run.state.lawSecurity.unreportedKills[victimKey],
     'the unwitnessed kill waits pending with the wreck');
   markWreck(run, victim, 'aft_f83_ivo');
 
