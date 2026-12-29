@@ -1,0 +1,221 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { FLIGHT_PASSAGES, passagePoint, PASSAGE_ENTRY, PASSAGE_EXIT, PASSAGE_DEPTH } from '../src/data/flightPassages.js';
+import { SECTORS } from '../src/data/sectors.js';
+import { zoneAt } from '../src/data/sectorZones.js';
+import { sectorLocalToGlobalForSector, sectorMembershipAtGlobal } from '../src/data/sectorCoordinates.js';
+import { NEW_GAME } from '../src/data/newGameDefaults.js';
+import { createBus } from '../src/core/eventBus.js';
+import { createGameState } from '../src/core/gameState.js';
+import { core } from '../src/core/coreSystem.js';
+import { world } from '../src/systems/world.js';
+import { combat } from '../src/systems/combat.js';
+import { makeShipEntitySpec } from '../src/systems/ships.js';
+import { flightV3 } from '../src/systems/flightV3.js';
+import { stepChaseFlight, levelChaseFlight } from '../src/core/flight/chaseFlight.js';
+import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
+import { resolveCollisionProxyManifest } from '../src/data/collisionProxyManifests.js';
+import { materializePassage } from '../src/world/flightPassageLayout.js';
+import { observePassage } from '../src/world/flightPassageRun.js';
+import { dropDressingSector } from '../src/world/dressingTable.js';
+
+function rig(site) {
+  const state = createGameState(47), bus = createBus(), helpers = {};
+  const ctx = { state, bus, helpers };
+  Object.create(core).init(ctx);
+  const sys = Object.assign(Object.create(world), ctx);
+  const sector = SECTORS.find(s => s.id === site.sectorId);
+  state.mode = 'flight';
+  state.world.currentSectorId = sector.id;
+  state.world.sectors = { [sector.id]: sector };
+  const active = state.world.activeSector = sys._emptySectorBag();
+  const at = (x, z) => sectorLocalToGlobalForSector(passagePoint(site, x, z), sector.id);
+  const ship = helpers.spawnEntity(makeShipEntitySpec(NEW_GAME.shipId, {
+    isPlayer: true, pos: at(0, PASSAGE_ENTRY), rot: site.rot + Math.PI / 2,
+  }));
+  state.playerId = ship.id;
+  materializePassage(sys, sector, active);
+  const rows = state.world.dressing.rows;
+  const load = state.entityList.find(e => e.data?.oneOffId === site.id + '_load');
+  return { state, ctx, ship, active, rows, load, at, sys, sector, bus };
+}
+
+test('every sector charts the open mouth and mounts one physical, recoverable load with its own stable ID', () => {
+  assert.deepEqual(FLIGHT_PASSAGES.map(s => s.sectorId).sort(), SECTORS.map(s => s.id).sort());
+  assert.equal(new Set(FLIGHT_PASSAGES.map(s => s.name)).size, SECTORS.length);
+  for (const site of FLIGHT_PASSAGES) {
+    const { rows, at, sys, sector, active, state, load } = rig(site);
+    assert.equal(zoneAt(site.sectorId, site.entry.x, site.entry.z)?.id, 'zone_' + site.id);
+    assert.equal(site.spans[0][1], 0);
+    assert.deepEqual(site.bars[0].slice(1, 3), [0, 0]);
+    assert.ok(site.flank.length >= 2);
+    assert.ok(['shield', 'boost', 'charge'].includes(site.tactic));
+    materializePassage(sys, sector, active);
+    assert.equal(rows.length, site.bars.length);
+    for (const [i, row] of rows.entries()) {
+      const [, x, z] = site.bars[i];
+      const pt = passagePoint(site, x, z);
+      assert.ok(Math.hypot(pt.x, pt.z) + row.radius < sector.worldRadius, site.name);
+      assert.deepEqual(row.pos, at(x, z));
+      assert.ok(row.collides && resolveCollisionProxyManifest(row), row.data.worldRecordId);
+      assert.equal(!!row.data.passageKeel, x === 0);
+    }
+    assert.equal(load.mass, site.load[3]);
+    assert.ok(load.data.masslineTetherable && load.data.worldRecordId && load.mass < 100);
+    assert.equal(load.data.salvagePool[site.load[5]], site.load[6]);
+    assert.equal(state.entityList.filter(e => e.type === 'wreck').length, 1);
+    assert.equal(dropDressingSector(state, sector.id), site.bars.length);
+  }
+});
+
+const still = { x: 0, y: 0, z: 0 };
+const approach = [0, PASSAGE_ENTRY], exit = [0, PASSAGE_EXIT];
+
+test('full Adventure entry leaves each course clear of unrelated fixed terrain and anchored work', () => {
+  const state = createGameState(73311), bus = createBus(), helpers = {};
+  state.mode = 'flight';
+  state.meta.seed = 73311;
+  const ctx = { state, bus, helpers, registry: null };
+  Object.create(core).init(ctx);
+  const pilot = helpers.spawnEntity(makeShipEntitySpec(NEW_GAME.shipId, {
+    isPlayer: true, pos: { x: 0, z: 0 },
+  }));
+  state.playerId = pilot.id;
+  const sys = Object.create(world);
+  sys.init(ctx);
+  const blocked = [];
+  for (const site of FLIGHT_PASSAGES) {
+    sys.enterSector(site.sectorId);
+    const rows = state.world.dressing.rows;
+    assert.equal(rows.filter(e => e.data.passageId === site.id).length, site.bars.length);
+    const points = [approach, ...site.flank, exit, approach].map(([x, z]) =>
+      sectorLocalToGlobalForSector(passagePoint(site, x, z), site.sectorId));
+    for (const p of points) {
+      if (!state.world.sectors[site.sectorId].interiorHost) assert.equal(sectorMembershipAtGlobal(p), site.sectorId);
+    }
+    for (const e of [...rows, ...state.entityList, ...(state.world.asteroidField?.rocks || [])]) {
+      if (!e.pos || e.alive === false || e.collides === false || e.physicsBody === false
+        || e.type === 'ship' || e.data?.passageId || e.data?.oneOffId === site.id + '_load') continue;
+      for (let i = 1; i < points.length; i++) {
+        const a = points[i - 1], b = points[i], dx = b.x - a.x, dz = b.z - a.z;
+        const x = e.pos.x - a.x, z = e.pos.z - a.z;
+        const t = Math.min(1, Math.max(0, (x * dx + z * dz) / (dx * dx + dz * dz)));
+        if (Math.hypot(x - t * dx, z - t * dz) < (e.radius || 0) + 16) {
+          blocked.push([site.name, i, e.data?.name || e.type]);
+          break;
+        }
+      }
+    }
+  }
+  assert.deepEqual(blocked, []);
+});
+
+test('Rapier Kestrel hits every horizontal span at combat height, clears the dive and each turn of the bypass', async () => {
+  const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false });
+  const problems = [];
+  let revision = 0;
+  try {
+    for (const site of FLIGHT_PASSAGES) {
+      const { ship, rows, load, at } = rig(site);
+      const route = [approach, ...site.flank, exit];
+      function cast(a, b, height) {
+        const start = at(...a), end = at(...b);
+        const v = { x: end.x - start.x, y: 0, z: end.z - start.z };
+        const pilot = { ...ship, pos: start, id: 900000 + ++revision, rot: Math.atan2(v.z, v.x) };
+        owner.syncFromEntityLayers(rows, [pilot, load], revision, null, { budgetMints: false });
+        const hull = owner.records.get(pilot.id);
+        assert.equal(hull.proxyId, 'skin:ship_kestrel:polygon');
+        const hits = [];
+        for (const e of [...rows, load]) {
+          const rec = owner.records.get(e.id);
+          assert.ok(rec?.colliders.length, site.name + ' ' + e.id);
+          if (rec.colliders.some(c => hull.colliders.some(h => {
+            const pos = h.translation();
+            pos.y += height;
+            return c.castShape(still, h.shape, pos, h.rotation(), v, 0, 1, true);
+          }))) hits.push(e.data.worldRecordId);
+        }
+        return hits;
+      }
+      const level = cast(approach, exit, 0);
+      if (level.length !== site.spans.length) problems.push([site.name, 'level', level]);
+      const low = cast(approach, exit, PASSAGE_DEPTH);
+      if (low.length) problems.push([site.name, 'dive', low]);
+      for (let i = 1; i < route.length; i++) {
+        const hits = cast(route[i - 1], route[i], 0);
+        if (hits.length) problems.push([site.name, 'turn', i, hits]);
+      }
+      // A later sector may reuse the same numeric IDs. Retire the old bodies.
+      owner.syncFromEntityLayers([], [], ++revision, null, { budgetMints: false });
+    }
+  } finally { owner.dispose(); }
+  assert.deepEqual(problems, []);
+});
+
+function instrument(f) {
+  Object.create(flightV3).init(f.ctx);
+  Object.create(combat).init(f.ctx);
+  Object.assign(f.ship, { shield: 0, shieldMax: 100, cap: 0, capMax: 100, boost: { energy: 0, max: 100 } });
+  const events = [];
+  f.bus.on('flight:passage', e => events.push(e));
+  return events;
+}
+
+function traverse(f, points, y, speed = 168) {
+  const { ship, at, state, bus } = f;
+  for (let i = 0; i < points.length; i++) {
+    const [x0, z0] = points[i - 1] || points[i], [x1, z1] = points[i];
+    const count = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) * 30 / speed));
+    for (let j = 1; j <= count; j++) {
+      const t = j / count;
+      Object.assign(ship.pos, at(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t), { y });
+      state.simTime += 1 / 30;
+      state.tick += 2;
+      observePassage(state, bus);
+    }
+  }
+}
+
+test('either direction pays through the real resource owners, including a swept fast pass, with no echo or instant farming', () => {
+  for (const site of FLIGHT_PASSAGES) for (const reverse of [false, true]) {
+    const f = rig(site), events = instrument(f);
+    const path = reverse ? [exit, approach] : [approach, exit];
+    const amount = () => f.ship.shield + f.ship.cap + f.ship.boost.energy;
+    traverse(f, path, PASSAGE_DEPTH, 530);
+    assert.equal(events[0]?.route, 'dive', site.name);
+    assert.equal(amount(), 35);
+    f.bus.emit('flight:passage', events[0]);
+    assert.equal(amount(), 35);
+    traverse(f, path.reverse(), PASSAGE_DEPTH);
+    assert.equal(amount(), 35);
+    f.state.simTime += 20;
+    const level = [approach, ...site.flank, exit];
+    traverse(f, reverse ? level.reverse() : level, 0);
+    assert.equal(events.at(-1)?.route, 'flank', site.name);
+    assert.equal(amount(), 55);
+  }
+});
+
+test('a flyover, skipping a turn, teleport and a dead hull do not count', () => {
+  const f = rig(FLIGHT_PASSAGES[2]), events = instrument(f);
+  traverse(f, [approach, exit], 70);
+  traverse(f, [exit, [-290, 5], approach], 0);
+  traverse(f, [approach, exit], PASSAGE_DEPTH, 30000);
+  f.ship.alive = false;
+  traverse(f, [exit, approach], PASSAGE_DEPTH);
+  assert.deepEqual(events, []);
+});
+
+test('release and switching overhead beneath a roof hold depth until the trailing edge clears', () => {
+  const f = rig(FLIGHT_PASSAGES[2]), { ship, state, at } = f;
+  Object.assign(ship.pos, at(0, 0), { y: -52 });
+  ship.vel.y = 0;
+  for (let i = 0; i < 60; i++) {
+    if (i < 30) stepChaseFlight(ship, state, { turn: 0 }, 0, 1 / 60, 1);
+    else levelChaseFlight(ship, 1 / 60, state);
+    assert.equal(ship.vel.y, 0);
+  }
+  Object.assign(ship.pos, at(...exit));
+  levelChaseFlight(ship, 1 / 60, state);
+  assert.ok(ship.vel.y > 0);
+});

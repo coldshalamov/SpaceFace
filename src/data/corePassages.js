@@ -18,7 +18,7 @@ export const CORE_PASSAGES = [
   },
   {
     sectorId: 'sector_ceres_belt', name: 'Drill Gallery',
-    center: [-520, -1500], angle: -139, type: 'mining_belt',
+    center: [-300, -1600], angle: -139, type: 'mining_belt',
     reason: 'Round the rock shoulder for copper or dive below the two braces to restore shields.',
     bars: [
       ['truss', 0, 0, 174, 0],

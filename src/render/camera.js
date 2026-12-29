@@ -31,6 +31,7 @@ import { entityWeaponBlocked } from '../combat/runtime.js';
 import { laneWriteSetting } from '../core/simLaneSharedCommands.js';
 import { activeSteerLock, resolveSteeringView, racingRigOf } from '../systems/racingSteer.js';
 import { createRacingCameraBlend, launchCameraHeading, stepRacingCameraBlend, followFlightHeight, swingRide } from './racingCameraBlend.js';
+import { lowPassageEye, passageApproach } from './flightPassageView.js';
 import {
   clampFocusOffsetToScreenFraction,
   clampFocusToCentralView,
@@ -1250,6 +1251,11 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         // off only when nothing is within nearLeaveWU, so a ship on the line never pumps it.
         _framingView.nearZoomFloor = swarmNearFloor(state, p, c.zoom,
           _framing.nearZoomOn ? SWARM_ZOOM.nearLeaveWU : SWARM_ZOOM.nearRangeWU);
+        if (!_framingView.racing && !_deathCam && !_framingView.motionReduced
+            && currentBaseZoom === DEFAULT_ZOOM && !_industrialZoomRevision && !_framingView.nearZoomFloor) {
+          const approach = passageApproach(state, p);
+          if (approach > 0) _framingView.nearZoomFloor = DEFAULT_ZOOM + 88 * approach;
+        }
         _framing.nearZoomOn = _framingView.nearZoomFloor > 0;
         _framingView.options = resolveCameraFramingOptions(state, _framingView.options);
         // Legacy compatibility: an explicit lookAhead of 0 disabled the old lead and is still
@@ -1580,6 +1586,9 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       // to the presented hull, not the overhead camera's velocity/threat-biased focus.
       const lookY = behind && launching == null ? followFlightHeight(pose, _playerLocalScratch,
         p.pitch, _racingBlend.mix, reduced) : 0;
+      if (behind && launching == null && _playerLocalScratch.y < -20) {
+        lowPassageEye(pose, _playerLocalScratch.y, _racingBlend.mix, passageApproach(state, p));
+      }
       let camX = pose.eyeX, camY = pose.eyeY - lookY, camZ = pose.eyeZ;
       if (typeof clearanceAt === 'function' && typeof clearanceAt.roofAt === 'function') {
         const rx = camX - pose.lookX, rz = camZ - pose.lookZ;

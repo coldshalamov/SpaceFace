@@ -3586,6 +3586,10 @@ function wrapPlacePropWithAuthoredPart(entity, fallbackRoot, placeFile, options 
   if (geologySkin) delete boundary.userData.asteroidInstanceBody;
   boundary.userData.kind = 'place';
   boundary.userData.placeId = entity.data && entity.data.placeId || placeFile.replace(/^places\//, '').replace(/\.glb$/, '');
+  // Only this span can admit a low stern eye. A high camera and the
+  // other hulls on the same ray still go through the normal roof walk.
+  const keel = entity.data?.passageKeel;
+  if (keel > 0) boundary.userData.cameraPassage = (_x, y) => y < boundary.position.y - keel - 2;
   // POI places carry declared authored draw size in data.placeTargetRadius â€” the compose draws
   // the envelope at ~2x it (resolvePlaceDrawScale's poi targetScale), so it is a tight upper
   // bound for the pending-bounds stamp, never overestimating like a census radius would.

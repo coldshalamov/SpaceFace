@@ -4,6 +4,7 @@ import { arenaFloorLawFor } from '../../data/arenaFloorLaw.js';
 import { isPlayerSaucer } from '../../data/saucer.js';
 import { activeRaceMission, activeSteerLock, resolveSteeringView } from '../../systems/racingSteer.js';
 import { isRacingCorridorSession } from '../../world/racingCorridor.js';
+import { belowPassage } from '../../world/flightPassageRun.js';
 
 // A contract can put the camera at the stern without changing its planar helm.
 // Resolve the requested view, never the yaw or blend of the camera following it.
@@ -61,7 +62,7 @@ export function stepChaseFlight(entity, state, input, pitchIntent, dt, authority
   const heading = finite(entity.rot);
   const forward = finite(entity.vel.x) * Math.cos(heading) + finite(entity.vel.z) * Math.sin(heading);
   const climb = Math.sin(entity.pitch) * clampNumber(forward + 36, 36, 116);
-  const recenter = clampNumber(-y * 1.3, -54, 54);
+  const recenter = belowPassage(state, entity) ? 0 : clampNumber(-y * 1.3, -54, 54);
   const push = Math.max(0, cushion * 0.08 - room) * 3;
   const desired = pitch ? climb - Math.sign(pitch) * push : recenter;
   entity.vel.y = clampNumber(damp(finite(entity.vel.y), desired, 13, dt),
@@ -82,11 +83,15 @@ export function stepChaseFlight(entity, state, input, pitchIntent, dt, authority
   if (!input.throttle) input.throttle = finite(entity._chaseThrottle) * Math.cos(entity.pitch);
 }
 
-export function levelChaseFlight(entity, dt) {
+export function levelChaseFlight(entity, dt, state) {
   if (!entity._chaseFlight) return;
   entity._chaseThrottle = 0;
   entity.pitch = damp(finite(entity.pitch), 0, 12, dt);
   const y = finite(entity.pos.y);
+  if (state && belowPassage(state, entity)) {
+    entity.vel.y = damp(finite(entity.vel.y), 0, 20, dt);
+    return;
+  }
   // Bleed into the overhead return without reversing the whole climb in a
   // single tick. Keep the last approach monotonic at low simulation rates.
   const toward = -Math.sign(y);

@@ -106,6 +106,7 @@ import { installShaderLinkReporter, rebindShaderLinkReporter, reportLinkFailure 
 import { surveyorSurfaceRendererLifecycle } from './surveyorSurfaceLibrary.js';
 import { createBufferResizeDiagnostic, installBatchedMeshFailureDiagnostic, captureBatchedMeshFailure, installTextureUploadFailureDiagnostic } from './bufferResizeDiagnostic.js';
 import { createRacingCourseView } from './racingCourseView.js';
+import { createPassageView } from './flightPassageView.js';
 import { pickDecodeRunwayCandidatesSteps } from './decodeRunwayPick.js';
 import { entityVisualCullRadius, resetDrawnCullPassBudget, visualCameraRadius } from './visualCullRadius.js';
 import {
@@ -7450,6 +7451,8 @@ export const render = {
     const scene = new THREE.Scene();
     this._racingCourseView?.dispose();
     this._racingCourseView = createRacingCourseView(scene, state);
+    this._passageView?.dispose();
+    this._passageView = createPassageView(scene, state);
     // PERF item 18: the scene graph is refreshed exactly once per frame in _renderPostRoute,
     // before whichever post route draws. RenderGraph's AO path renders this scene twice per
     // frame; with the flag on, every render pass re-walked every Object3D.
@@ -12887,6 +12890,8 @@ export const render = {
     this.vf?.clearReadyPackagedBodies?.('renderer-destroyed');
     this._racingCourseView?.dispose();
     this._racingCourseView = null;
+    this._passageView?.dispose();
+    this._passageView = null;
     try { this._contextRestoreReceipt?.cancel?.(); } catch (_) { /* best effort */ }
     this._contextRestoreReceipt = null;
     // Never strand a context-loss pause on a dead renderer: teardown is not recovery, but the
@@ -20904,6 +20909,7 @@ export const render = {
 
   _readPresentedPicture(clock, presentationFrame) {
     this._racingCourseView?.frame();
+    this._passageView?.frame();
     this._notePicturePresent(presentationFrame);
     this._presentationFrame = presentationFrame;
     tryPresentedCall(this, 'pose-age', tailPoseAge);

@@ -1217,7 +1217,7 @@
         "src/core/simLaneMain.js": 3795,
         "src/data/audioRecipes.js": 5615,
         "src/render/floorMarks.js": 3532,
-        "src/render/partsLibrary.js": 19451,
+        "src/render/partsLibrary.js": 19453,
         "src/render/pipelineReadiness.js": 4704,
         "src/render/renderer.js": 23411,
         "src/render/residencyManager.js": 9833,
@@ -1248,7 +1248,7 @@
         "src/systems/tetherGameplay.js": 4300,
         "src/systems/traffic.js": 5114,
         "src/systems/weapons.js": 4619,
-        "src/systems/world.js": 9419,
+        "src/systems/world.js": 9427,
         "src/ui/asteroid/asteroidRenderer3d.js": 8856,
         "src/ui/asteroid/asteroidScreen.js": 3728,
         "src/ui/chart/chartMarks.js": 4313,
@@ -3092,6 +3092,7 @@
         "src/render/farPlaneLife.js": 3,
         "src/render/fleetLook.js": 1,
         "src/render/flightCook.js": 1,
+        "src/render/flightPassageView.js": 1,
         "src/render/floorMarks.js": 1,
         "src/render/forceLanguage/bombFlowSurface.js": 1,
         "src/render/forceLanguage/emergentPayloadPresentation.js": 1,
@@ -3239,6 +3240,7 @@
         "src/render/post/spaceRenderGraph.js": 1,
         "src/render/precompile.js": 11,
         "src/render/proceduralPlaces.js": 11,
+        "src/render/flightPassageView.js": 1,
         "src/render/racingCourseView.js": 6,
         "src/render/racingDraftView.js": 1,
         "src/render/racingGhostView.js": 1,
@@ -3371,5 +3373,5 @@
       }
     }
   },
-  "changeReason": "Settlement cleanup sweeps Continue-restored carriers of departing mission records (J2)."
+  "changeReason": "Charted passages in 25 sectors share one instanced light mesh and one material. World mounts it alongside reusable salvage and the place boundary admits the camera under the actual beam."
 }

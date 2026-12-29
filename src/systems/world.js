@@ -48,7 +48,7 @@ import { makeCatalogStationSpawnSpec } from './catalogStationSpawnSpec.js';
 import { separateSkinOverlaps } from '../data/modelTruth.js';
 import { createSectorArranger } from '../world/arranger.js';
 import { ARRANGEMENT_VERSION, readArrangementVersion } from '../data/sectorCompositions.js';
-import { WORLD_ONE_OFFS, crackerRunLoadRecovery } from '../data/worldOneOffs.js'; // PQ-143.02 six texture one-offs
+import { WORLD_ONE_OFFS, worldLoadRecovery } from '../data/worldOneOffs.js';
 import { VX_FREE_DRIVE_SECTOR_ID, VX_FREE_DRIVE_POI, vxFreeDrivePoisFor,
   vxFreeDriveReservationsFor, vxFreeDriveStructuresFor, vxFreeDriveMarkersFor }
   from '../data/vxFreeDriveRing.js'; // VX-02 — the Cracker Run free-drive ring
@@ -215,6 +215,8 @@ import {
 import { markAuxRowDirty, markAuxRowRemoved } from '../world/auxRowJournal.js';
 import { stampSolidDressing } from '../world/solidDressing.js';
 import { lanternWardReservations, materializeLanternWardDressing } from '../world/lanternWardDressing.js';
+import { materializePassage, passageReservation } from '../world/flightPassageLayout.js';
+import { observePassage } from '../world/flightPassageRun.js';
 import { isRacingCorridorSession, racingCorridorSceneryShift, racingOneOffSeat } from '../world/racingCorridor.js';
 import { requestDecodeRunwayPromote, resetWorldPresentationTables } from '../world/presentationSources.js';
 import {
@@ -952,7 +954,7 @@ export const world = {
     }));
     this._unsubs.push(bus.on('salvage:completed', (p) => {
       const entity = p && this.state.entities.get(p.wreckId);
-      const recovery = crackerRunLoadRecovery(entity);
+      const recovery = worldLoadRecovery(entity);
       if (!recovery || entity.alive !== false || entity.data?._salvaged !== true
           || entity.occupantGeneration !== p.sourceGeneration
           || entity.data.worldRecordId !== p.worldRecordId
@@ -3182,6 +3184,7 @@ export const world = {
     if (readArrangementVersion(this.state.world.arrangementVersion, ARRANGEMENT_VERSION) === 0) return null;
     const reservations = [];
     reservations.push(...lanternWardReservations(this, sector, active));
+    passageReservation(this.state, sector.id, reservations);
     // Machine adapters materialize after scatter; reserve the same authored envelopes
     // used by ladder bedrock before any native body can be born inside their skins.
     for (const machine of killMachinesForSector(sector.id)) {
@@ -3626,6 +3629,7 @@ export const world = {
     }
     // Keep fresh ladder bedrock out of the same authored lanes as arranged scatter.
     reserveHitchTurn(sector.id, p => this._toGlobal(p, sector.id), blockers);
+    passageReservation(this.state, sector.id, blockers);
     blockers.push(...vxFreeDriveReservationsFor(sector.id,
       (localPos) => this._toGlobal(localPos, sector.id)));
     const ruckusYard = sector.pois?.find(poi => poi.runtimeOwner === 'ruckus');
@@ -4237,6 +4241,7 @@ export const world = {
     const aborted = () => !!(stale && stale());
     if (sector && sector.interiorHost) {
       materializeBolus(this, sector, active);
+      materializePassage(this, sector, active);
       yield 'materialize:bolus';
       return;
     }
@@ -4277,6 +4282,7 @@ export const world = {
     // The Unclosed sits in the ossuary's empty slot. Same dressing pass, after the
     // sane machines, so a second _spawnDressing drain cannot double-spawn it.
     materializeFoldAberrant(this, sector, active);
+    materializePassage(this, sector, active);
   },
 
   // PQ-143.02 "six texture one-offs": memorable, non-systemic set pieces from
@@ -4285,10 +4291,10 @@ export const world = {
   // with the rest of the sector's dressing on deactivation), and a record may carry a slow
   // `spin` the tick loop advances. Anchors: 'station'/'gate' rows of the sector's own anchors,
   // sector-local.
-  _spawnWorldOneOffs(sector, active) {
-    for (const oneOff of WORLD_ONE_OFFS) {
+  _spawnWorldOneOffs(sector, active, localLoad = null) {
+    for (const oneOff of localLoad ? [localLoad] : WORLD_ONE_OFFS) {
       if (oneOff.sectorId !== sector.id) continue;
-      const anchorPos = this._oneOffAnchorPos(sector, oneOff.anchor);
+      const anchorPos = localLoad ? { x: 0, z: 0 } : this._oneOffAnchorPos(sector, oneOff.anchor);
       if (!anchorPos) continue;
       // Anchor rows are sector-local; entities and dressing rows live galactic-global
       // (D176: without the hop every non-origin sector's one-offs spawned local-as-global,
@@ -4389,6 +4395,7 @@ export const world = {
       }
       this._spawnOneOffOfferings(oneOff, pos, sector, active);
     }
+    if (localLoad) return;
     this._spawnHeliosRopeCache(sector, active);
     this._spawnKettleLinePayoff(sector, active);
     this._spawnCachePayoffs(sector, active);
@@ -4497,7 +4504,7 @@ export const world = {
       masslineTetherable: true,
     });
     this._stampHomeSector(ent, sector.id);
-    if (oneOff.materialRecovery) {
+    if (oneOff.materialRecovery && !ent.data.authoredSalvagePool) {
       // Recovery is atomic: an intact original has paid no contents. A terminal
       // original never reaches this decoration path (_spawnWorldOneOffs guards it).
       const { commodityId, amount } = oneOff.materialRecovery;
@@ -6116,6 +6123,7 @@ export const world = {
     this._applyDockCollar(dt, state);
     this._applyFuelWeep(dt, state);
     if (observeTick) this._tickZoneLabel(state);
+    if (observeTick) observePassage(state, this.bus);
     if (observeTick) this._tickPOIScan(state);
     this._tickWorldOneOffSpin(dt, state);
     this._tickAsteroidFieldInteractions(state);

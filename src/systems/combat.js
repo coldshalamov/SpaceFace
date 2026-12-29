@@ -18,6 +18,7 @@ import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { opticBeamHit, opticMaterialOf, planArcWireContact } from '../combat/opticField.js';
 import { activeWebChords, noteArcWireShot } from '../combat/tetherWebs.js';
 import { markDirty, hasDirty, DIRTY } from '../core/dirtyJournal.js';
+import { takePassageCredit } from '../world/flightPassageRun.js';
 import { weakPointForEntity, isHitInWeakArc } from '../data/weakPoints.js';
 import { buildDefeatReceipt, buildRecoveryPlan, lawfulStationInSector,
   liveStationPosition } from '../combat/playerDefeat.js';
@@ -430,6 +431,22 @@ export const combat = {
     // Every subscription that can create work for the per-tick walk also drops the quiet
     // latch; the journal/index signals inside update() are the redundant second wake.
     const wakeQuiet = () => { this._combatQuiet = null; };
+    ctx.bus.on('flight:passage', event => {
+      const shield = event?.resource === 'shield';
+      const fraction = takePassageCredit(this.state, event, shield ? 'shield' : 'charge');
+      if (!fraction) return;
+      const player = this.state.entities.get(this.state.playerId);
+      const pool = shield ? 'shield' : 'cap';
+      const max = shield ? player.shieldMax : player.capMax;
+      if (!(max > 0) || !Number.isFinite(player[pool]) || player[pool] >= max) return;
+      wakeQuiet();
+      const wasDown = player[pool] <= 0;
+      player[pool] = Math.min(max, player[pool] + fraction * max);
+      markDirty(this.state, player.id, DIRTY.COMBAT);
+      if (shield && wasDown && player.shield > 0) {
+        this.bus.emit('shieldRestored', { combatantId: player.id, pos: combatEventPosition(player.pos) });
+      }
+    });
     ctx.bus.on('projectile:hit', (p) => { wakeQuiet(); this.onHit(p); });
     ctx.bus.on('tether:whipImpact', (p) => { wakeQuiet(); this.onWhipImpact(p || {}); });
     ctx.bus.on('dock:docked', (p) => {

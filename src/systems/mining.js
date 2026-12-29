@@ -3,7 +3,7 @@ import { unclaimedCargoPodOwnerId } from './lawSecurity.js';
 import { prospectorDeepYieldMult, prospectorYieldMult, prospectorBeamHeatScale, prospectorSeamRampCap } from '../data/pilotWork.js';
 import {applyFundedBeamRepair, beamRepairReserve, beamRepairScrap} from './beamRepairResources.js';
 import { isHeliosClaimCutter } from './heliosClaimOpening.js';
-import { crackerRunLoadRecovery } from '../data/worldOneOffs.js';
+import { worldLoadRecovery } from '../data/worldOneOffs.js';
 import { stableRecordId } from '../world/worldRecords.js';
 import { inheritWinnowSplit } from '../world/vestaWinnowRecovery.js';
 import { inheritCharonSupplySplit } from '../world/charonSalvageSupply.js';
@@ -1770,7 +1770,7 @@ export const mining = {
         || srcEnt.id !== opts.worldLoadSource.sourceId
         || srcEnt.occupantGeneration !== opts.worldLoadSource.sourceGeneration
         || srcEnt.data?.worldRecordId !== opts.worldLoadSource.recordId
-        || !crackerRunLoadRecovery(srcEnt) || srcEnt.data.physicalCustodyOnly === true
+        || !worldLoadRecovery(srcEnt) || srcEnt.data.physicalCustodyOnly === true
         || srcEnt.alive === false)) {
       // Admission cannot pay an occupant that changed during a spawn callback.
       if (pickup && this.state.entities.get(pickup.id) === pickup) pickup.alive = false;
@@ -2379,7 +2379,7 @@ export const mining = {
   _drainWreck(player, wreck, dps, dt) {
     if (wreck?.data?.physicalCustodyOnly === true) return 0;
     if (isCeresWorkfleetHardware(wreck)) return 0;
-    const recovery = crackerRunLoadRecovery(wreck);
+    const recovery = worldLoadRecovery(wreck);
     if (recovery) return this._recoverRingLoad(player, wreck, recovery, dps, dt);
     const d = wreck.data || (wreck.data = {});
     const sourceKey = typeof d.salvageSourceKey === 'string' ? d.salvageSourceKey : null;
@@ -2537,7 +2537,7 @@ export const mining = {
           || record.alive === false || record.outcome === 'destroyed' || record.outcome === 'defeated'))
         || this._recoveringRingLoad === wreck) return 0;
     // Reuse the existing wreck beam work. Nothing leaves the loaded mesh or its
-    // 24t native body until the final cut admits the entire ordinary pickup.
+    // native body until the final cut admits the entire ordinary pickup.
     if (d.salvageTimeLeft == null) d.salvageTimeLeft = SALVAGE_TIME_DEFAULT;
     if (d._total == null) d._total = recovery.amount;
     if (d._carry == null) d._carry = 0;

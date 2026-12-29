@@ -48,6 +48,7 @@ export { stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { raceGridHolding } from './racingSteer.js';
 import { consumePrecisionBoostIntent } from './racingPrecision.js';
+import { takePassageCredit } from '../world/flightPassageRun.js';
 import { entityNeedsFlightStep } from '../world/activityAdmission.js';
 import { PLANET_SITE } from '../data/planets.js';
 import { breakHomingLocks } from './countermeasures.js';
@@ -446,6 +447,12 @@ export const flightV3 = {
     };
 
     if (this.bus && typeof this.bus.on === 'function') {
+      this.bus.on('flight:passage', event => {
+        const fraction = takePassageCredit(this.state, event, 'boost');
+        if (!fraction) return;
+        const boost = normalizeBoostResource(this.state.entities.get(this.state.playerId));
+        boost.energy = Math.min(boost.max, boost.energy + fraction * boost.max);
+      });
       this.bus.on('flight:racePrecision', (intent) => {
         const credit = consumePrecisionBoostIntent(this.state, intent);
         if (!(credit > 0)) return;
@@ -571,7 +578,7 @@ export const flightV3 = {
       player._wasBoosting = player.flags.boosting;
     } else if (player) {
       settleBank(player, dt);
-      levelChaseFlight(player, dt);
+      levelChaseFlight(player, dt, state);
       this._cancelPlayerBoost(player);
       cancelPhaseBlink(player);
       this._clearSwingCommit();
@@ -651,7 +658,7 @@ export const flightV3 = {
     if (chase) {
       stepChaseFlight(entity, state, input, rawInput?.pitchIntent, dt, cryoScale);
     } else {
-      levelChaseFlight(entity, dt);
+      levelChaseFlight(entity, dt, state);
     }
     const pinballBoostRequest = maneuvers?.heroManeuverBoost;
     const pinballBoostActive = currentManeuver(pinballBoostRequest, entity, state)

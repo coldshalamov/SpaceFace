@@ -3,7 +3,7 @@
 // Wreck salvage should read as a puzzle verb, not just asteroid mining with a different mesh. This
 // file is pure data plus pure helpers: parentType/wreck metadata -> action readout and deterministic
 // salvage pool. The system layer annotates entities and handles timers.
-import { crackerRunLoadRecovery, CRACKER_RUN_LOAD_RECOVERY } from './worldOneOffs.js';
+import { worldLoadRecovery, CRACKER_RUN_LOAD_RECOVERY } from './worldOneOffs.js';
 
 export const SALVAGE_ACTIONS = Object.freeze({
   cut_panel: Object.freeze({
@@ -56,7 +56,13 @@ export function actionById(id) {
 }
 
 export function actionForWreck(entity) {
-  if (crackerRunLoadRecovery(entity)) return LOAD_RECOVERY_ACTION;
+  const load = worldLoadRecovery(entity);
+  if (load === CRACKER_RUN_LOAD_RECOVERY) return LOAD_RECOVERY_ACTION;
+  if (load) return {
+    ...SALVAGE_ACTIONS.cut_panel, verb: 'unseal cargo', label: 'Unseal Cargo',
+    hint: 'Hold the beam to recover the whole load, or keep it intact for the Rope.',
+    pool: { [load.commodityId]: load.amount },
+  };
   const data = entity && entity.data || {};
   const parentType = data.parentType || data.kind || data.poiType || 'debris';
   if (data.unstableReactor === true || (data.unstableReactor && typeof data.unstableReactor === 'object') || parentType === 'reactor') {

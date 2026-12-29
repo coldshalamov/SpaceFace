@@ -5,6 +5,7 @@ import { sectorLocalToGlobalForSector } from './sectorCoordinates.js';
 import { BOLUS_ZONES } from './theBolus.js';
 import { appendAuthoredZones, ZONE_CERES_THROUGHLINE } from './authoredPlaces.js';
 import { HELIOS_PRACTICE_YARD } from './heliosPracticeYard.js';
+import { PASSAGE_ZONES } from './flightPassages.js';
 import {
   userContentCandidates, claimUserContentId, acceptUserContent, rejectUserContent,
 } from './userContent.js';
@@ -376,7 +377,7 @@ function mergeUserPlaces(base) {
   return appendAuthoredZones(base, additions);
 }
 
-export const SECTOR_ZONES = mergeUserPlaces(AUTHORED_SECTOR_ZONES);
+export const SECTOR_ZONES = mergeUserPlaces(appendAuthoredZones(AUTHORED_SECTOR_ZONES, PASSAGE_ZONES));
 
 /** All zones for a sector (empty array if the sector has no authored zones → legacy behaviour). */
 export function zonesForSector(sectorId) {

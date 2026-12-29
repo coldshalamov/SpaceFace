@@ -19,6 +19,8 @@
 // props only (verified by test/world-one-offs.test.mjs against the packaged GLBs); no new art,
 // no owner call.
 
+import { PASSAGE_BY_SECTOR, PASSAGE_MODELS } from './flightPassages.js';
+
 // The whole loaded tub is dismantled in one admitted batch: 20t of ore,
 // with its remaining 4t consumed as container/processing loss. No empty tub.
 export const CRACKER_RUN_LOAD_RECOVERY = Object.freeze({ commodityId: 'cmdty_ore_iron', amount: 25 });
@@ -867,6 +869,19 @@ export function crackerRunLoadRecovery(entity) {
     && d.identityKey === 'worldOneOff:oneoff_cracker_loose_ore_tub'
     && d.placeId === 'place_ore_bulk_container' && d.homeSectorId === 'sector_helios_prime'
     ? CRACKER_RUN_LOAD_RECOVERY : null;
+}
+
+// A beam may consume the sealed piece only as a whole. Resolve its original
+// manifest, including when a pilot has hauled it away from its spawn point.
+export function worldLoadRecovery(entity) {
+  const d = entity?.data;
+  if (entity?.type !== 'wreck' || !d?.worldOneOff) return null;
+  const site = PASSAGE_BY_SECTOR[d.homeSectorId];
+  if (site && d.worldOneOff === true && d.oneOffId === site.id + '_load'
+      && d.identityKey === 'worldOneOff:' + d.oneOffId && d.placeId === PASSAGE_MODELS[site.load[0]]) {
+    return site.recovery;
+  }
+  return crackerRunLoadRecovery(entity);
 }
 
 // The courier one-off ("a courier far too fast") is not a prop: it is a named lane contact

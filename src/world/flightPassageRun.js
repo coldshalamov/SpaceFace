@@ -1,0 +1,107 @@
+import { PASSAGE_ENTRY, PASSAGE_EXIT } from '../data/flightPassages.js';
+
+// An attempt belongs to the currently mounted structure and this life only.
+// A reload midway through a pass doesn't pay the exit. Either end is a start.
+const attempts = new WeakMap();
+const awards = new WeakMap();
+const MOUTH = 72;
+const WINDOW = 16;
+const RECHARGE = 12;
+const RESOURCE = { charge: 'capacitor', boost: 'boost', shield: 'shield' };
+
+export function openPassage(active, site, first) {
+  attempts.set(active, { site, first, lastAward: -Infinity, dir: 0 });
+}
+
+function currentAttempt(state) {
+  const bag = state.world?.activeSector;
+  const a = bag && attempts.get(bag);
+  return a && a.first.alive !== false && a.site.sectorId === state.world.currentSectorId ? a : null;
+}
+
+// Keep a pilot who releases W or switches views under a beam from being
+// driven up into it. A positive pitch command still belongs to the pilot.
+export function belowPassage(state, ship) {
+  if (!(ship.pos.y < -25)) return false;
+  const a = currentAttempt(state);
+  if (!a) return false;
+  const { cos, sin, spans } = a.site;
+  const dx = ship.pos.x - a.first.pos.x, dz = ship.pos.z - a.first.pos.z;
+  const x = dx * cos + dz * sin, z = dz * cos - dx * sin;
+  return Math.abs(x) < 130 && z > spans[0][2] - 80 && z < spans[spans.length - 1][2] + 80;
+}
+
+// Only the current synchronous crossing can supply credit, to one owner.
+// A recorded event played again after the bus returns has no authority.
+export function takePassageCredit(state, event, resource) {
+  if (!event || awards.get(state) !== event || event.resource !== resource) return 0;
+  awards.delete(state);
+  return event.route === 'dive' ? 0.35 : 0.2;
+}
+
+function finish(state, bus, a, route) {
+  a.dir = 0;
+  if (state.simTime - a.lastAward < RECHARGE) return;
+  a.lastAward = state.simTime;
+  const resource = a.site.tactic;
+  const event = { id: a.site.id, route, resource, playerId: state.playerId };
+  awards.set(state, event);
+  try { bus.emit('flight:passage', event); }
+  finally { awards.delete(state); }
+  const line = route === 'dive' ? 'Low pass' : 'Outside line';
+  bus.emit('toast', { kind: 'success', ttl: 2.6,
+    text: a.site.name + ' · ' + line + ' · ' + RESOURCE[resource] + ' pulse' });
+}
+
+function segmentNear(a, x, z, px, pz, radius) {
+  const dx = x - a.x, dz = z - a.z;
+  const t = Math.max(0, Math.min(1, ((px - a.x) * dx + (pz - a.z) * dz) / (dx * dx + dz * dz || 1)));
+  return (px - a.x - dx * t) ** 2 + (pz - a.z - dz * t) ** 2 <= radius * radius;
+}
+
+// Fixed sim observations, never render frames. Test the swept crossing of
+// every physical beam so a high-speed pass can't skip the hard one.
+export function observePassage(state, bus) {
+  const a = currentAttempt(state);
+  if (!a) return;
+  const p = state.entities.get(state.playerId);
+  if (!p?.alive || !p.pos || p.flags?.docked || state.mode !== 'flight'
+    || state.jump?.state === 'JUMPING' || state.player?.autopilot?.active) {
+    a.dir = 0;
+    return;
+  }
+  const dx = p.pos.x - a.first.pos.x, dz = p.pos.z - a.first.pos.z;
+  if (dx * dx + dz * dz > 380 * 380) { a.dir = 0; return; }
+  const { cos, sin, spans, flank } = a.site;
+  const x = dx * cos + dz * sin, z = dz * cos - dx * sin, y = p.pos.y || 0;
+  const now = state.simTime;
+  if (a.dir && (p !== a.pilot || p.occupantGeneration !== a.life || now - a.start > WINDOW
+    || now < a.time || now - a.time > 0.2 || (x - a.x) ** 2 + (z - a.z) ** 2 > 130 ** 2)) a.dir = 0;
+  if (!a.dir) {
+    const at = z < 0 ? PASSAGE_ENTRY : PASSAGE_EXIT;
+    if (x * x + (z - at) ** 2 > MOUTH * MOUTH) return;
+    a.dir = z < 0 ? 1 : -1;
+    a.pilot = p;
+    a.life = p.occupantGeneration;
+    a.start = now;
+    a.beams = a.turns = 0;
+  } else {
+    const forward = a.dir === 1;
+    const span = spans[forward ? a.beams : spans.length - a.beams - 1];
+    if (span && (a.z - span[2]) * a.dir < 0 && (z - span[2]) * a.dir >= 0) {
+      const t = (span[2] - a.z) / (z - a.z);
+      if (Math.abs(a.x + (x - a.x) * t) <= 42 && a.y + (y - a.y) * t <= -34) a.beams++;
+    }
+    const turn = flank[forward ? a.turns : flank.length - a.turns - 1];
+    if (turn && Math.abs(y) <= 20 && segmentNear(a, x, z, turn[0], turn[1], 48)) a.turns++;
+    if (segmentNear(a, x, z, 0, forward ? PASSAGE_EXIT : PASSAGE_ENTRY, MOUTH)) {
+      if (a.beams === spans.length) finish(state, bus, a, 'dive');
+      else if (a.turns === flank.length) finish(state, bus, a, 'flank');
+      else a.dir = 0;
+    }
+  }
+  a.x = x;
+  a.y = y;
+  a.z = z;
+  a.time = now;
+}
