@@ -41,7 +41,7 @@ import { buildEndgameBoardOffers, buildMissionBoardContract, getDeepReachOperati
 import { actAdvancingTypes, currentAct, offerAdvancesAct } from '../story/campaign47a/storySpine.js';
 import { hasAshCacheStoryClearance } from '../story/campaign47a/ashCacheAccess.js';
 import { deepReachBriefing } from '../story/campaign47a/deepReachBriefing.js';
-import { activeOwnedShip, firstBoardActive, FIRST_BOARD_TICKETS, nextStarterStep, openingTicketSettled, shipCarriesModule, starterEpisodeOfferIdsReady, starterJobStepsDone } from '../data/starterJobs.js';
+import { activeOwnedShip, firstBoardActive, FIRST_BOARD_BUOY, FIRST_BOARD_TICKETS, nextStarterStep, openingTicketSettled, shipCarriesModule, starterEpisodeOfferIdsReady, starterJobStepsDone } from '../data/starterJobs.js';
 import { capFirstHourFactionIds, firstHourFactionAllowed } from '../data/factionPresence.js';
 import { ADVENTURE_EPISODES, validateEpisode } from '../data/adventureEpisodes.js';
 import { episodeRewardQuote } from './adventureEpisodes.js';
@@ -54,6 +54,20 @@ import { sayHeistCue } from '../missions/heistMissionRuntime.js';
 import { offerMixWeight } from '../data/missions.js';
 import { setPieceCauseOf, CONTRACT_47A_REWARD_CR } from './missionShared.js';
 import { isHaulerSideLot } from './cargoCustody.js';
+
+// Roll the ordinary board slot, then replace the whole procedural load and its
+// clauses. Otherwise some seeds advertise a freighter bound for another sector.
+function postClaimBuoy(offer) {
+  const site = FIRST_BOARD_BUOY;
+  offer.params = { firstBoardId: site.id, firstBoardVerb: 'rope', claimBuoyVersion: site.version,
+    massU: site.mass, bodyRadius: 10, scanLabel: site.label.toUpperCase(),
+    physicalVerb: 'tow', completionMethods: ['tow_in', 'sling_in'] };
+  offer.brief = offer.summary = site.brief;
+  offer.distance = 0; // one yard, no inter-station leg
+  delete offer.economyTerms;
+  delete offer.clauses;
+  delete offer.riskNote;
+}
 
 /** fh2-u-journey-acts: procedural types that rehearse the current act's verbs carry this
  *  multiplier inside the one weighted pick (`_pickType`). Arrangement, not a lock: a
@@ -1744,6 +1758,12 @@ export const missionBoardOps = {
     for (const row of rows) {
       const named = (offer) => offer && offer.params && offer.params.firstBoardId === row.id;
       const existing = offers.find(named);
+      if (row.id === FIRST_BOARD_BUOY.id && existing?.source === 'firstBoard'
+        && existing.type === 'tow_recovery' && existing.params.claimBuoyVersion == null
+        && !active.some(named)) {
+        postClaimBuoy(existing);
+        posted = true;
+      }
       if (existing?.source === 'firstBoard' && Number.isFinite(existing.expiresAtEpoch)) {
         delete existing.expiresAtEpoch;
         posted = true;
@@ -1762,6 +1782,7 @@ export const missionBoardOps = {
       offer.params = offer.params || {};
       offer.params.firstBoardId = row.id;
       offer.params.firstBoardVerb = row.verb;
+      if (row.id === FIRST_BOARD_BUOY.id) postClaimBuoy(offer);
       if (row.requiredModule) offer.params.requiredModule = row.requiredModule;
       if (row.runnerName) {
         offer.params.markName = row.runnerName;

@@ -250,7 +250,7 @@ import { towClassMassFor } from './shipCapabilities.js';
 import { playerWreckMarker } from './aftermathWrecks.js';
 import { SECTORS, dangerTier } from '../data/sectors.js';
 import {
-  activeOwnedShip,
+  activeOwnedShip, isFirstBoardBuoy,
   nextStarterStep,
   starterJobForShip,
   shipCarriesModule,
@@ -4908,7 +4908,7 @@ export const missions = {
           text: authored
             ? (authored.brief || 'Finish the physical job — two ways through')
             : t === 'tow_recovery'
-              ? (m.source === 'blackLineRecovery' ? missionNavReason(m) : 'Yard: latch the slag core on your tow line and bring it in')
+              ? (m.source === 'blackLineRecovery' || isFirstBoardBuoy(m) ? missionNavReason(m) : 'Yard: latch the slag core on your tow line and bring it in')
               : 'Dock with the life pod still on your tow line',
           kind: 'warn',
           ttl: 3,
@@ -6199,7 +6199,7 @@ export const missions = {
               ? `Your wreck holds the manifest — recover it for ${homeName}`
               : `Recover what the wreck left — ${homeName}`,
         brief: typeof descriptor.brief === 'function'
-          ? descriptor.brief(homeName)
+          ? descriptor.brief(homeName, m)
           : descriptor.tag === 'salvage'
           ? `The convoy is gone. Its wreck is still on the drift with an unstable core; tow it clear, vent it, or strip it before it bursts — ${homeName} pays for what comes back.`
           : descriptor.tag === 'cooked'

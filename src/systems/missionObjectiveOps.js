@@ -6,7 +6,7 @@ import { isWeighingOperation, isWeighingCasualty } from '../missions/weighingWor
 import { isMawWorksite, acceptMawImpact, loseMawBody, hasMawReceiving, mawAtReceiver, prepareMawReceipt } from '../missions/mawWorksite.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { landmarkRecoveryRef } from '../data/landmarkMissions.js';
-import { authoredStarterSite, starterBuoySpec, starterMiningReceiptMatches, isOriginalStarterBuoyTow, playerHoldsStarterBuoy } from '../missions/starterWorkday.js';
+import { authoredStarterSite, starterBuoySpec, starterMiningReceiptMatches, isOriginalStarterBuoyTow, playerHoldsStarterBuoy, rememberClaimBuoyGrip, playerReleasedClaimBuoy } from '../missions/starterWorkday.js';
 import { authoredCinderRoute, observeCinderKill, cinderExtrasSatisfied, acceptCinderRookReceipt, driveCinderRoute } from '../missions/cinderRoute.js';
 import { recordFurnaceAftermathFact, prepareFurnaceSettlement } from '../missions/furnaceWorksiteRuntime.js';
 import { resolveClearSpawnPos } from './spawnClearance.js';
@@ -26,9 +26,9 @@ import { makeEnemySpawnSpec } from './combat.js';
 import { setPieceFacilityWorldPos } from './heistFacilities.js';
 import { capitalBossEncounter } from '../data/encounters/capital-boss.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
-import { aroundBerth, BULK_HAUL_TYPE, CAPITAL_SUBSYSTEM_ORDER, CHOIR_RETURN_RADIUS_WU, CLEAN_PHYSICAL_RELEASE, CONTRACT_47A_B0_TAG, CONTRACT_47A_B2_CUSTODY_REEL_WU, CONTRACT_47A_B2_SCAN_RADIUS_WU, CONTRACT_47A_B2_TAG, CONTRACT_47A_SAMPLE_ID, LONG_READ_RUMOR_EVENT, MISSION_WRECK_COLLISION_MASK, PHYSICAL_BERTH_WU, PHYSICAL_ROLE, PHYSICAL_TYPE_SET, SECTOR_BY_ID, SET_PIECE_DISPOSITION_OBJECTIVES, SET_PIECE_RECOVERY_OBJECTIVES, STATION_INFO, STORY_LATCH_DOCK_SLACK_WU, THROWN_MASS_SUBSYSTEM_DAMAGE, ashfallBlockadeDoorPos, ashfallCacheApproachPos, authoredDefinitionOf, authoredEncounterOf, authoredMethodFor, b2RescueActorForRole, b2RescueActorIdentity, b2RescueActorIndexFromEntity, b6DeploymentPayload, bountyTargetLost, campaign47aOutcomeKey, campaign47aRouteKind, capitalBossAdjustedPlacement, capitalSubsystemWorldPos, completedMissionTargetSlots, convoyClientVoice, distSq, ensureB2RescueActorOutcomes, escortLossSite, externalTargetLoss, isCampaign47aB2Rescue, isCapitalBossMission, isMutationRecovery, missionHostileSpawnPos, missionObservesClauseEvent, mutationWreckRouting, outsideBerth, outsideMissionPortSafety, physicalRoleOf, setPieceCauseOf } from './missionShared.js';
+import { aroundBerth, authoredRescuePosition, rescuePodSpec, BULK_HAUL_TYPE, CAPITAL_SUBSYSTEM_ORDER, CHOIR_RETURN_RADIUS_WU, CLEAN_PHYSICAL_RELEASE, CONTRACT_47A_B0_TAG, CONTRACT_47A_B2_CUSTODY_REEL_WU, CONTRACT_47A_B2_SCAN_RADIUS_WU, CONTRACT_47A_B2_TAG, CONTRACT_47A_SAMPLE_ID, LONG_READ_RUMOR_EVENT, MISSION_WRECK_COLLISION_MASK, PHYSICAL_BERTH_WU, PHYSICAL_ROLE, PHYSICAL_TYPE_SET, SECTOR_BY_ID, SET_PIECE_DISPOSITION_OBJECTIVES, SET_PIECE_RECOVERY_OBJECTIVES, STATION_INFO, STORY_LATCH_DOCK_SLACK_WU, THROWN_MASS_SUBSYSTEM_DAMAGE, ashfallBlockadeDoorPos, ashfallCacheApproachPos, authoredDefinitionOf, authoredEncounterOf, authoredMethodFor, b2RescueActorForRole, b2RescueActorIdentity, b2RescueActorIndexFromEntity, b6DeploymentPayload, bountyTargetLost, campaign47aOutcomeKey, campaign47aRouteKind, capitalBossAdjustedPlacement, capitalSubsystemWorldPos, completedMissionTargetSlots, convoyClientVoice, distSq, ensureB2RescueActorOutcomes, escortLossSite, externalTargetLoss, isCampaign47aB2Rescue, isCapitalBossMission, isMutationRecovery, missionHostileSpawnPos, missionObservesClauseEvent, mutationWreckRouting, outsideBerth, outsideMissionPortSafety, physicalRoleOf, setPieceCauseOf } from './missionShared.js';
 import { findLivingWorldActorStation } from '../missions/corridorOpeningReadModel.js';
-import { activeOwnedShip, shipCarriesModule, starterJobForShip, starterRamKill } from '../data/starterJobs.js';
+import { activeOwnedShip, isFirstBoardBuoy, shipCarriesModule, starterJobForShip, starterRamKill } from '../data/starterJobs.js';
 import { isBlindPass } from '../missions/starterWaspRoute.js';
 import { YARD_WRIT, yardWritFor, yardWritObjective } from '../careers/origins/hunterOriginData.js';
 import { HITCH_CLAIM_STAGE } from '../data/claimableBodies.js';
@@ -2117,24 +2117,6 @@ export const missionObjectiveOps = {
       m.targetEntityIds.push(ent.id);
       return ent;
     };
-    const authoredRescuePos = (actor, actorIndex, fallback) => {
-      if (!b2Rescue || !actor) return fallback;
-      const layout = Array.isArray(actor.stagingByIndex) ? actor.stagingByIndex[actorIndex] : null;
-      const forwardWu = Number(layout && layout.forwardWu);
-      const sideWu = Number(layout && layout.sideWu);
-      if (!Number.isFinite(forwardWu) || !Number.isFinite(sideWu)) return fallback;
-      const player = this.state.entities && this.state.entities.get(this.state.playerId);
-      const heading = player && Number.isFinite(Number(player.rot)) ? Number(player.rot) : 0;
-      const c = Math.cos(heading), s = Math.sin(heading);
-      const pos = {
-        x: px + c * forwardWu - s * sideWu,
-        z: pz + s * forwardWu + c * sideWu,
-      };
-      // Keep hostiles out of station/gate protection; if an authored flank is protected, retain
-      // the established hostile spawn rule for that escort.
-      if (actor.hostile && !outsideMissionPortSafety(this.state, pos)) return fallback;
-      return pos;
-    };
     if (m.type === 'tow_recovery' && have.core < wantCore) {
       const durableSlot = nextSlot();
       const rng = nextRng(durableSlot);
@@ -2281,36 +2263,8 @@ export const missionObjectiveOps = {
           : 180 + rng() * 70;
         const podActor = rescuePodActor || {};
         const defaultPos = { x: px + Math.cos(ang) * r, z: pz + Math.sin(ang) * r };
-        const pos = authoredRescuePos(podActor, i, defaultPos);
-        spawnAt(durableSlot, {
-          // rescuePriority selects the existing released place_47a_rescue_capsule.glb body.
-          type: b2Rescue ? 'payload' : 'wreck',
-          team: 2,
-          pos,
-          vel: { x: 0, z: 0 },
-          rot: rng() * Math.PI * 2,
-          radius: Number(podActor.radius) || 7,
-          mass: Number(podActor.mass) || 10,
-          hull: Number(podActor.hull) || 36,
-          hullMax: Number(podActor.hull) || 36,
-          collides: true,
-          ...(b2Rescue ? {} : { collisionMask: MISSION_WRECK_COLLISION_MASK }),
-          physicsBody: { shape: 'capsule', mass: Number(podActor.mass) || 10 },
-          ...(b2Rescue ? { flags: { persistent: true, durable: true, missionPinned: true } } : {}),
-          data: {
-            missionTag: m.id,
-            physicalRole: PHYSICAL_ROLE.POD,
-            ...(b2Rescue ? {
-              rescuePriority: true,
-              distressBeacon: true,
-              packagedPropFile: 'places/place_47a_rescue_capsule.glb',
-              packagedPropSlot: 'place',
-              missionActorId: b2RescueActorIdentity(m, podActor, i),
-            } : { proportions: WRECK_COLLIDER_PROPORTIONS }),
-            scanLabel: podActor.scanLabel || 'LIFE POD',
-            tetherable: true,
-          },
-        });
+        const pos = authoredRescuePosition(this.state, px, pz, b2Rescue && podActor, i, defaultPos);
+        spawnAt(durableSlot, rescuePodSpec(m, podActor, i, pos, rng() * Math.PI * 2));
       }
     }
     // FB-067: picket/escort bodies spawn for ANY type whose variant rows them in. A demolition
@@ -2341,7 +2295,7 @@ export const missionObjectiveOps = {
             ? { x: px + Math.cos(ang) * (300 + rng() * 100), z: pz + Math.sin(ang) * (300 + rng() * 100) }
             : (missionHostileSpawnPos(this.state, anchor, rng) || { x: px + 400, z: pz + 200 });
         const escortActor = rescueEscortActor || {};
-        const pos = authoredRescuePos(escortActor, i, defaultPos);
+        const pos = authoredRescuePosition(this.state, px, pz, b2Rescue && escortActor, i, defaultPos);
         const spec = makeEnemySpawnSpec(escortActor.archetype || 'wasp_swarmer', Math.round((lvLo + lvHi) / 2), pos, {
           startedTick: this.state?.tick,
         });
@@ -2871,6 +2825,7 @@ export const missionObjectiveOps = {
         || m.objectiveProgress >= m.objectiveTarget || !m.targetEntityIds.includes(target.id)) continue;
       m.params.latchedTargetId = target.id;
       m.params.latchedRole = PHYSICAL_ROLE.SLAG_CORE;
+      if (m.source === 'firstBoard' && isFirstBoardBuoy(m)) rememberClaimBuoyGrip(this.state, target);
       this._refreshTrackedMissionNav(m);
       return;
     }
@@ -2885,7 +2840,8 @@ export const missionObjectiveOps = {
     const e = this.state.entities.get(targetId);
     if (!e || e.alive === false || physicalRoleOf(e) !== role) return null;
     if (!m.targetEntityIds || !m.targetEntityIds.includes(e.id)) return null;
-    if (m.params?.starterWorkdayVersion === 1 && m.params.starterJobId === 'starter_pelican'
+    if (((m.params?.starterWorkdayVersion === 1 && m.params.starterJobId === 'starter_pelican')
+      || (m.source === 'firstBoard' && isFirstBoardBuoy(m)))
       && (!isOriginalStarterBuoyTow(this.state, e) || !playerHoldsStarterBuoy(this.state, e))) return null;
     return e;
   },
@@ -2893,7 +2849,8 @@ export const missionObjectiveOps = {
   _entityNearDestBerth(entity, m) {
     if (!entity || !entity.pos) return false;
     const berth = this._missionBerthPos(m);
-    if (m.source === 'blackLineRecovery' && (!berth || this.state.world?.currentSectorId !== m.destSectorId)) return false;
+    if ((m.source === 'blackLineRecovery' || (m.source === 'firstBoard' && isFirstBoardBuoy(m)))
+      && (!berth || this.state.world?.currentSectorId !== m.destSectorId)) return false;
     if (!berth) return this.state.world && this.state.world.currentSectorId === m.destSectorId;
     return Math.hypot((entity.pos.x || 0) - (berth.x || 0), (entity.pos.z || 0) - (berth.z || 0))
       <= PHYSICAL_BERTH_WU;
@@ -3320,6 +3277,11 @@ export const missionObjectiveOps = {
         if (storyDock) return false;
       }
       const loose = this._physicalTargetOf(m, PHYSICAL_ROLE.SLAG_CORE);
+      // A cut outside the yard can still coast home. A never-handled drifting
+      // beacon in the berth (or a stale tether mirror) is not such a delivery.
+      if (m.source === 'firstBoard' && isFirstBoardBuoy(m)
+        && (!loose || !isOriginalStarterBuoyTow(this.state, loose)
+          || m.params.claimBuoyReleased !== loose.data.worldRecordId)) return false;
       if (loose && (storyDock
         ? this._entityAtStoryDestDock(loose, m)
         : this._entityNearDestBerth(loose, m))) {
@@ -3379,6 +3341,10 @@ export const missionObjectiveOps = {
       // A foreign latch never stamps a rope leg: _playerLatchedTo falls back to this stamp when
       // the player tether is null, so stamping it would let a foreign latch deliver via dock.
       const ropeForeignLatch = (m.params.towHome || this._ropeDeliverStage(m)) && !this._ropeLatchFromPlayer(p);
+      if (m.source === 'firstBoard' && isFirstBoardBuoy(m)) {
+        delete m.params.claimBuoyReleased;
+        if (!ropeForeignLatch) rememberClaimBuoyGrip(this.state, target);
+      }
       if (!ropeForeignLatch && m.params.towRetry) {
         this._resumeTow(m);
         m.params.towRetry.returnAt = null;
@@ -3477,9 +3443,11 @@ export const missionObjectiveOps = {
       // where the latch happened.
       if (this._ropeDeliverStage(m)) {
         if (this._skillTow && this._skillTow.targetId === p.targetId) this._skillTow = null;
-        this._refreshTrackedMissionNav(m);
-        this.bus.emit('mission:updated', { missionId: m.id, targetEntityId: p.targetId });
+      } else if (!(m.source === 'firstBoard' && isFirstBoardBuoy(m))) {
+        continue;
       }
+      this._refreshTrackedMissionNav(m);
+      this.bus.emit('mission:updated', { missionId: m.id, targetEntityId: p.targetId });
     }
   },
 
@@ -3506,6 +3474,12 @@ export const missionObjectiveOps = {
       if (!m.targetEntityIds || !m.targetEntityIds.includes(targetId)) continue;
       const core = this.state.entities.get(targetId);
       if (!core || physicalRoleOf(core) !== PHYSICAL_ROLE.SLAG_CORE) continue;
+      if (m.source === 'firstBoard' && isFirstBoardBuoy(m)) {
+        if (!playerReleasedClaimBuoy(this.state, core, p)) continue;
+        m.params.claimBuoyReleased = core.data.worldRecordId;
+        if (this._entityNearDestBerth(core, m)) this._completePhysical(m, i, 'sling_in');
+        continue;
+      }
       const clean = !p.classification || CLEAN_PHYSICAL_RELEASE.has(p.classification);
       const storyDock = this._usesStoryDestDock(m);
       const atBerth = storyDock
@@ -3549,6 +3523,9 @@ export const missionObjectiveOps = {
       }
       if (m.type === 'tow_recovery') {
         if (!m.targetEntityIds || !m.targetEntityIds.includes(p.payloadId)) continue;
+        // The rated release above names the exact occupant. An unqualified
+        // throw receipt cannot settle a second, unrelated recovery.
+        if (m.source === 'firstBoard' && isFirstBoardBuoy(m)) continue;
         const core = this.state.entities.get(p.payloadId);
         if (!core || physicalRoleOf(core) !== PHYSICAL_ROLE.SLAG_CORE) continue;
         const storyDock = this._usesStoryDestDock(m);

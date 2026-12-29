@@ -236,10 +236,26 @@ export function starterEpisodeOfferIdsReady(state) {
 // stamps STARTER_TICKET_OFFERED and builds the board), so "after the ticket" here reads that same
 // landed starter-step state.
 export const FIRST_BOARD_DONE_TICKETS = 3;
+// The buoy drifts across the far shoulder of Mass of Another Age (-220, 560).
+// A straight pull toward Helios catches the bow. Either flank has room for the line.
+export const FIRST_BOARD_BUOY = Object.freeze({
+  id: 'first_board_rope', version: 1, label: 'Drifting claim buoy', mass: 18,
+  pos: Object.freeze({ x: -336, z: 598 }), drift: Object.freeze({ x: 1.1, z: 1.7 }),
+  brief: 'Find the lit buoy beyond the tanker at Checkpoint Niner. The gravity range pulls it away. Rope it, then tow or sling it into the Helios yard.',
+  objective: 'Tow the claim buoy to Helios Station, or sling it into the yard',
+});
+
+// Older accepted tickets have a rolled slag core or freighter with its own terms.
+export function isFirstBoardBuoy(m) {
+  return m?.source === 'firstBoard' && m.type === 'tow_recovery'
+    && m.destSectorId === 'sector_helios_prime' && m.destStationId === 'station_helios'
+    && m.params?.firstBoardId === FIRST_BOARD_BUOY.id && m.params.firstBoardVerb === 'rope'
+    && m.params.claimBuoyVersion === FIRST_BOARD_BUOY.version && !m.params.starterJobId;
+}
 
 export const FIRST_BOARD_TICKETS = Object.freeze([
   Object.freeze({
-    id: 'first_board_rope', verb: 'rope', type: 'tow_recovery', factionId: 'faction_scn',
+    id: FIRST_BOARD_BUOY.id, verb: 'rope', type: 'tow_recovery', factionId: 'faction_scn',
     title: 'Rope the drifting claim buoy home', rewardCr: 520,
   }),
   Object.freeze({

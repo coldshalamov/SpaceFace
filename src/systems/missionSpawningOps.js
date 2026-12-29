@@ -44,7 +44,7 @@ import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { QUIET_PASSAGE, evaluatePassengerHeatProximity } from '../data/heatLure.js';
 import { ESCORT_TURN_DELAY_S, PHYSICAL_ROLE, PHYSICAL_TYPE_SET, SECTOR_BY_ID, authoredDefinitionOf, authoredEncounterOf, b2RescueActorCount, b2RescueActorForRole, b2RescueActorIdentity, b2RescueActorIndexFromEntity, completedMissionTargetSlots, contractClaimSiteMission, convoyWreckPocket, driveDisabledRuntime, ensureB2RescueActorOutcomes, isCampaign47aB2Rescue, isMutationRecovery, lowestVacantSlot, missionHostileSpawnPos, missionStoryTargetSpawnPos, mulberryLocal, physicalRoleOf, stableEntityId, wrapAngleLocal } from './missionShared.js';
 import { RECORD_KIND, ensureWorldRecords, missionIdentityOf, stableRecordId } from '../world/worldRecords.js';
-import { starterRamHail } from '../data/starterJobs.js';
+import { isFirstBoardBuoy, starterRamHail } from '../data/starterJobs.js';
 import { QUIET_BERTH_TYPE, SPLIT_MANIFEST_TYPE } from '../data/yardContracts.js';
 import { AUTHORED_SET_PIECE_TYPE, CAPITAL_BOSS_TYPE } from '../data/missions.js';
 import { QUIET_APPROACH_RANGE_WU } from '../data/missionConditions.js';
@@ -164,9 +164,12 @@ export const missionSpawningOps = {
     // cargo-interactable view on Continue instead of respawning the capsule. Authored starter
     // buoys are payloads too; the living-actor view deliberately excludes that type.
     const starterBuoy = m.type === 'tow_recovery' && m.params?.starterJobId === 'starter_pelican' && authoredStarterSite(m);
+    const claimBuoy = m.source === 'firstBoard' && isFirstBoardBuoy(m);
+    const claimKey = claimBuoy && `mission:${m.id}:0`;
+    const claimRecord = claimBuoy && stableRecordId(this.state.meta?.seed || 1, m.destSectorId, RECORD_KIND.MISSION_TARGET, claimKey);
     // Split Manifest's two nets are payloads too. Keep the same live pair when
     // the sector-enter pass follows acceptance or the driver ensures the cast.
-    const useJobView = isCampaign47aB2Rescue(m) || starterBuoy || m.type === SPLIT_MANIFEST_TYPE;
+    const useJobView = isCampaign47aB2Rescue(m) || starterBuoy || claimBuoy || m.type === SPLIT_MANIFEST_TYPE;
     // Single-pass producer join (chunked restore only): the sector pass walks each
     // view and the rock domain once and buckets bodies by durable mission identity,
     // so this adopt filters only its own bucket instead of re-walking every living
@@ -300,6 +303,11 @@ export const missionSpawningOps = {
       if (starterBuoy && (e.type !== 'payload' || e.data?.physicalRole !== PHYSICAL_ROLE.SLAG_CORE
         || e.data?.starterWorkdayVersion !== m.params.starterWorkdayVersion
         || e.data?.starterJobId !== m.params.starterJobId || e.data?.starterStep !== m.params.starterStep)) return false;
+      if (claimBuoy && (e.type !== 'payload' || e.data?.physicalRole !== PHYSICAL_ROLE.SLAG_CORE
+        || e.data.firstBoardId !== m.params.firstBoardId || e.data.claimBuoyVersion !== m.params.claimBuoyVersion
+        || e.data.identityKey !== claimKey || e.data.worldRecordId !== claimRecord
+        || missionTargetSlotOf(e, m.id) !== 0 || e.data.starterJobId
+        || [e.homeSectorId, e.sectorId, e.data.homeSectorId, e.data.sectorId].some(id => id && id !== m.destSectorId))) return false;
       const mid = missionIdentityOf(e);
       return mid != null && String(mid) === String(cinderTargetOwner(m));
     });
@@ -333,6 +341,7 @@ export const missionSpawningOps = {
         if (Number.isInteger(slot) && slot >= 0 && slot < 3) e.alive = false;
         continue;
       }
+      if (claimBuoy && usedSlots.has(slot)) continue;
       if (slot == null || usedSlots.has(slot)) slot = lowestVacantSlot(usedSlots);
       usedSlots.add(slot);
       // Re-stamp durable mission identity if rematerialize omitted a field. Never compact a

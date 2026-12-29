@@ -1,5 +1,5 @@
 import { occupantGenerationOf } from '../core/entity.js';
-import { activeOwnedShip, shipCarriesModule } from '../data/starterJobs.js';
+import { activeOwnedShip, FIRST_BOARD_BUOY, isFirstBoardBuoy, shipCarriesModule } from '../data/starterJobs.js';
 import { HITCH_HOPPER_LOCAL, HITCH_HOPPER_RADIUS_WU } from '../data/claimableBodies.js';
 import { forEachFieldRock } from '../world/livingWorldViews.js';
 import { ActivityKind, normalizeActivity, RulesOfEngagement } from '../ai/doctrine.js';
@@ -198,25 +198,38 @@ export function nearestMiningResourceFace(state, { sectorId, center, commodityId
 }
 
 export function starterBuoySpec(m, toGlobal) {
+  if (isFirstBoardBuoy(m)) {
+    return buoyBody(m.id, FIRST_BOARD_BUOY, toGlobal(FIRST_BOARD_BUOY.pos, m.destSectorId), {
+      firstBoardId: FIRST_BOARD_BUOY.id, claimBuoyVersion: FIRST_BOARD_BUOY.version,
+    });
+  }
   const site = authoredStarterSite(m);
   if (!site || m.type !== 'tow_recovery' || m.params.starterJobId !== 'starter_pelican') return null;
+  return buoyBody(m.id, site, toGlobal(site.pos, m.destSectorId), {
+    starterJobId: m.params.starterJobId, starterStep: m.params.starterStep, starterWorkdayVersion: STARTER_WORKDAY_VERSION,
+  });
+}
+function buoyBody(missionId, site, pos, identity) {
   return {
-    type: 'payload', team: 2, pos: toGlobal(site.pos, m.destSectorId), vel: { ...site.drift },
+    type: 'payload', team: 2, pos, vel: { ...site.drift },
     rot: 0, radius: 10, mass: site.mass, hull: 220, hullMax: 220, collides: true,
     physicsBody: { radius: 10, mass: site.mass, dynamic: true, ccd: true },
-    data: { missionTag: m.id, name: site.label, scanLabel: site.label.toUpperCase(),
+    data: { missionTag: missionId, name: site.label, scanLabel: site.label.toUpperCase(),
       tetherable: true, tetherPayload: true, placeId: 'place_lane_beacon',
       packagedPropFile: 'places/place_lane_beacon.glb', packagedPropSlot: 'place',
       packagedPropRadius: 10, worldSiteTargetable: true,
-      starterJobId: m.params.starterJobId, starterStep: m.params.starterStep, starterWorkdayVersion: STARTER_WORKDAY_VERSION },
+      ...identity },
   };
 }
 
 // Only this known authored body may cross the durable-record seam. Never deserialize a spec.
 export function starterBuoyRecordMarker(entity) {
   const d = entity?.data;
-  if (entity?.type !== 'payload' || d?.physicalRole !== 'slag_core'
-    || d.starterWorkdayVersion !== STARTER_WORKDAY_VERSION
+  if (entity?.type !== 'payload' || d?.physicalRole !== 'slag_core') return null;
+  if (d.firstBoardId === FIRST_BOARD_BUOY.id && d.claimBuoyVersion === FIRST_BOARD_BUOY.version && !d.starterJobId) {
+    return { version: FIRST_BOARD_BUOY.version, jobId: FIRST_BOARD_BUOY.id, step: 1, role: 'slag_core' };
+  }
+  if (d.starterWorkdayVersion !== STARTER_WORKDAY_VERSION
     || d.starterJobId !== 'starter_pelican' || !Number.isInteger(d.starterStep)
     || d.starterStep < 1 || d.starterStep > 3) return null;
   return { version: STARTER_WORKDAY_VERSION, jobId: d.starterJobId, step: d.starterStep, role: 'slag_core' };
@@ -226,8 +239,10 @@ export function isStarterBuoyRecord(rec) {
   return rec?.kind === 'mission_target' && rec.type === 'payload'
     && rec.sectorId === 'sector_helios_prime' && !!rec.missionId
     && rec.identityKey === `mission:${rec.missionId}:0`
-    && marker?.version === STARTER_WORKDAY_VERSION && marker.jobId === 'starter_pelican'
-    && marker.role === 'slag_core' && Number.isInteger(marker.step) && marker.step >= 1 && marker.step <= 3;
+    && marker?.role === 'slag_core'
+    && ((marker.version === STARTER_WORKDAY_VERSION && marker.jobId === 'starter_pelican'
+      && Number.isInteger(marker.step) && marker.step >= 1 && marker.step <= 3)
+      || (marker.version === FIRST_BOARD_BUOY.version && marker.jobId === FIRST_BOARD_BUOY.id && marker.step === 1));
 }
 
 // Persistent attached bodies may be restored directly from a save instead of the world-record
@@ -236,17 +251,18 @@ export function isStarterBuoyRecord(rec) {
 export function starterBuoySavedMass(spec, rec) {
   if (!isStarterBuoyRecord(rec)) return null;
   const marker = starterBuoyRecordMarker(spec), d = spec?.data, recorded = rec.extra.starterWorkdayBuoy;
-  if (!marker || marker.step !== recorded.step || d?.worldRecordId !== rec.recordId
+  if (!marker || marker.jobId !== recorded.jobId || marker.step !== recorded.step || d?.worldRecordId !== rec.recordId
     || d.identityKey !== rec.identityKey || d.missionId !== rec.missionId || d.missionTag !== rec.missionId
     || d.missionTargetSlot !== 0 || !spec.physicsBody || typeof spec.physicsBody !== 'object') return null;
-  return starterWorkSite(marker.jobId, marker.step)?.mass ?? null;
+  return marker.jobId === FIRST_BOARD_BUOY.id ? FIRST_BOARD_BUOY.mass : starterWorkSite(marker.jobId, marker.step)?.mass ?? null;
 }
 export function starterBuoyFromRecord(rec) {
   if (!isStarterBuoyRecord(rec)) return null;
   const marker = rec.extra.starterWorkdayBuoy;
-  const m = { id: rec.missionId, type: 'tow_recovery', destSectorId: rec.sectorId,
-    params: { starterWorkdayVersion: marker.version, starterJobId: marker.jobId, starterStep: marker.step } };
-  const spec = starterBuoySpec(m, () => ({ ...rec.pos }));
+  const spec = marker.jobId === FIRST_BOARD_BUOY.id
+    ? buoyBody(rec.missionId, FIRST_BOARD_BUOY, { ...rec.pos }, { firstBoardId: marker.jobId, claimBuoyVersion: marker.version })
+    : starterBuoySpec({ id: rec.missionId, type: 'tow_recovery', destSectorId: rec.sectorId,
+      params: { starterWorkdayVersion: marker.version, starterJobId: marker.jobId, starterStep: marker.step } }, () => ({ ...rec.pos }));
   spec.vel = { ...rec.vel }; spec.rot = rec.rot; spec.angVel = rec.angVel;
   if (Number.isFinite(rec.hull)) spec.hull = rec.hull;
   if (Number.isFinite(rec.hullMax)) spec.hullMax = rec.hullMax;
@@ -269,12 +285,13 @@ function activeStarterBuoyMission(state, entity) {
   const marker=starterBuoyRecordMarker(entity),data=entity.data;
   if (!marker || (entity.homeSectorId || data.homeSectorId) !== 'sector_helios_prime'
     || data.missionTargetSlot !== 0 || !data.worldRecordId) return null;
+  const claim = marker.jobId === FIRST_BOARD_BUOY.id;
   const mission=state.missions?.active?.find(m=>m.status==='active'&&m.type==='tow_recovery'
     &&m.id===data.missionId&&m.id===data.missionTag&&m.destSectorId==='sector_helios_prime'
-    &&m.params?.starterWorkdayVersion===marker.version&&m.params.starterJobId===marker.jobId
-    &&m.params.starterStep===marker.step&&m.params.requiredModule==='mod_winch_hd');
+    && (claim ? isFirstBoardBuoy(m) : (m.params?.starterWorkdayVersion===marker.version&&m.params.starterJobId===marker.jobId
+    &&m.params.starterStep===marker.step&&m.params.requiredModule==='mod_winch_hd')));
   if (!mission || data.identityKey!==`mission:${mission.id}:0`) return null;
-  const site=authoredStarterSite(mission);
+  const site=claim ? FIRST_BOARD_BUOY : authoredStarterSite(mission);
   return site && entity.radius===10 && entity.mass===site.mass
     && data.packagedPropFile==='places/place_lane_beacon.glb' ? mission : null;
 }
@@ -290,7 +307,7 @@ export function isOriginalStarterBuoyTow(state, entity) {
   return !!(lease&&mission&&lease.state===state&&lease.generation===occupantGenerationOf(entity)
     &&lease.missionId===mission.id&&lease.recordId===entity.data.worldRecordId
     &&lease.identity===entity.data.identityKey&&mission.targetEntityIds?.includes(entity.id)
-    &&ship?.defId==='ship_pelican'&&shipCarriesModule(ship,'mod_winch_hd'));
+    &&(isFirstBoardBuoy(mission) || (ship?.defId==='ship_pelican'&&shipCarriesModule(ship,'mod_winch_hd'))));
 }
 
 // Navigation and dock settlement use the same current physical custody. A saved
@@ -308,15 +325,36 @@ export function playerHoldsStarterBuoy(state, buoy) {
     && attachment.ownerGeneration === playerGeneration && attachment.targetGeneration === buoyGeneration);
 }
 
+// A rated cut arrives after the attachment is gone. Remember the two current
+// occupants while it is live, including a line the save owner just reattached.
+const claimGrips = new WeakMap();
+export function rememberClaimBuoyGrip(state, buoy) {
+  if (!isOriginalStarterBuoyTow(state, buoy) || !playerHoldsStarterBuoy(state, buoy)) return;
+  claimGrips.set(buoy, { player: state.entities.get(state.playerId),
+    ownerGeneration: occupantGenerationOf(state.entities.get(state.playerId)),
+    targetGeneration: occupantGenerationOf(buoy) });
+}
+
+export function playerReleasedClaimBuoy(state, buoy, receipt) {
+  const grip = claimGrips.get(buoy);
+  if (!grip || receipt?.sourceId !== state.playerId || receipt.targetId !== buoy.id
+    || receipt.targetGeneration !== grip.targetGeneration || grip.targetGeneration !== occupantGenerationOf(buoy)
+    || grip.player !== state.entities.get(state.playerId) || grip.ownerGeneration !== occupantGenerationOf(grip.player)
+    || !isOriginalStarterBuoyTow(state, buoy) || playerHoldsStarterBuoy(state, buoy)) return false;
+  claimGrips.delete(buoy);
+  return receipt.deliberate === true;
+}
+
 // Presentation only. Read the mission's admitted original, never a copied marker or
 // an old latchedTargetId saved in mission params. The tether owner clears its mirror
 // on release; the attachment record proves the current player still holds this body.
 export function starterBuoyRouteFocus(m, state) {
-  const site = authoredStarterSite(m);
-  if (!site || m?.status !== 'active' || m.source !== 'starterJob'
+  const claim = isFirstBoardBuoy(m);
+  const site = claim ? FIRST_BOARD_BUOY : authoredStarterSite(m);
+  if (!site || m?.status !== 'active' || (!claim && (m.source !== 'starterJob'
     || m.type !== 'tow_recovery' || m.destStationId !== 'station_helios'
     || m.params.starterJobId !== 'starter_pelican' || !Number.isInteger(m.params.starterStep)
-    || m.params.requiredModule !== 'mod_winch_hd') return null;
+    || m.params.requiredModule !== 'mod_winch_hd'))) return null;
   const base = { label: site.label, stationId: null, sectorId: m.destSectorId };
   if (state?.world?.currentSectorId !== m.destSectorId) {
     return { ...base, reason: `Return to Helios Prime to recover ${site.label}.` };
@@ -337,6 +375,15 @@ export function starterBuoyRouteFocus(m, state) {
   const ship = activeOwnedShip(state);
   const ready = ship?.defId === 'ship_pelican' && shipCarriesModule(ship, 'mod_winch_hd');
   const held = playerHoldsStarterBuoy(state, buoy);
+  if (claim) return held
+    ? { label: 'Helios — buoy receiving berth', stationId: m.destStationId, sectorId: m.destSectorId,
+      reason: 'Boost between the wrecks or swing wide. Dock with the buoy or sling it into the Helios yard.' }
+    : { ...base, targetEntityId: buoy.id, pos: { x: buoy.pos.x, z: buoy.pos.z },
+      reason: m.params.claimBuoyReleased === buoy.data.worldRecordId
+        ? 'Buoy loose. Rope it again or dock once it reaches the Helios yard.'
+        : state.world.adventureArenaSites?.activeSiteId === 'lagrange_crucible'
+          ? 'Gravity is pulling the buoy away. Cut across its path and Rope it.'
+          : 'Rope the lit buoy beyond the tanker at Checkpoint Niner.' };
   if (held) return { label: 'Helios — buoy receiving berth', stationId: 'station_helios',
     sectorId: m.destSectorId,
     reason: `Dock at Helios with ${site.label} inside the berth and the winch line attached.`

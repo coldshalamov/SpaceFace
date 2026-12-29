@@ -22,9 +22,10 @@ import { COMMODITIES , COMMODITY_BY_ID as CMDTY_BY_ID } from '../data/commoditie
 import { stationMinRepFor } from '../data/dockDeny.js';
 import { hash32 } from '../core/rng.js';
 import { FRONTIER_FIRST_NAMES, FRONTIER_LAST_NAMES, PASSENGER_WHY_LINES } from '../data/barks.js';
-import { starterRamSentence } from '../data/starterJobs.js';
+import { FIRST_BOARD_BUOY, isFirstBoardBuoy, starterRamSentence } from '../data/starterJobs.js';
 import { SUBSYSTEM_BY_ID } from '../data/combatDefs.js';
 import { Masks } from '../core/entity.js';
+import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 import {
   TICK_CONDITION_IDS, serializableMissionCondition, missionConditionById, TWIST_MUTATIONS,
 } from '../data/missionConditions.js';
@@ -223,6 +224,52 @@ export function b2RescueActorCount(mission, actor, paramName) {
 export function b2RescueActorIdentity(mission, actor, index) {
   if (!mission || !actor || !actor.actorId || !Number.isInteger(index) || index < 0) return null;
   return `${String(mission.id)}:${actor.actorId}:${index + 1}`;
+}
+
+// 47-A lays its rescue relative to the arriving pilot. Ordinary crews keep
+// their rolled pocket, including a hostile whose flank would enter a port.
+export function authoredRescuePosition(state, px, pz, actor, index, fallback) {
+  if (!actor) return fallback;
+  const layout = Array.isArray(actor.stagingByIndex) ? actor.stagingByIndex[index] : null;
+  const forwardWu = Number(layout && layout.forwardWu);
+  const sideWu = Number(layout && layout.sideWu);
+  if (!Number.isFinite(forwardWu) || !Number.isFinite(sideWu)) return fallback;
+  const player = state.entities && state.entities.get(state.playerId);
+  const heading = player && Number.isFinite(Number(player.rot)) ? Number(player.rot) : 0;
+  const c = Math.cos(heading), s = Math.sin(heading);
+  const pos = {
+    x: px + c * forwardWu - s * sideWu,
+    z: pz + s * forwardWu + c * sideWu,
+  };
+  return actor.hostile && !outsideMissionPortSafety(state, pos) ? fallback : pos;
+}
+
+export function rescuePodSpec(m, actor, index, pos, rot) {
+  const b2Rescue = isCampaign47aB2Rescue(m);
+  const mass = Number(actor.mass) || 10;
+  const hull = Number(actor.hull) || 36;
+  return {
+    type: b2Rescue ? 'payload' : 'wreck',
+    team: 2, pos, vel: { x: 0, z: 0 }, rot,
+    radius: Number(actor.radius) || 7,
+    mass, hull, hullMax: hull, collides: true,
+    ...(b2Rescue ? {} : { collisionMask: MISSION_WRECK_COLLISION_MASK }),
+    physicsBody: { shape: 'capsule', mass },
+    ...(b2Rescue ? { flags: { persistent: true, durable: true, missionPinned: true } } : {}),
+    data: {
+      missionTag: m.id,
+      physicalRole: PHYSICAL_ROLE.POD,
+      ...(b2Rescue ? {
+        rescuePriority: true,
+        distressBeacon: true,
+        packagedPropFile: 'places/place_47a_rescue_capsule.glb',
+        packagedPropSlot: 'place',
+        missionActorId: b2RescueActorIdentity(m, actor, index),
+      } : { proportions: WRECK_COLLIDER_PROPORTIONS }),
+      scanLabel: actor.scanLabel || 'LIFE POD',
+      tetherable: true,
+    },
+  };
 }
 
 export function b2RescueActorIndexFromEntity(mission, entity, actor, role) {
@@ -502,8 +549,10 @@ export const MISSION_MUTATIONS = Object.freeze({
   core_lost: Object.freeze({
     type: 'salvage_retrieval',
     tag: 'recovery',
-    toast: (title) => `The core broke up in transit — the scatter still pays. Recovery contract live: ${title}.`,
-    brief: (homeName) => `The slag core broke up on the line. The scatter still pays at ${homeName}.`,
+    toast: (title, m) => isFirstBoardBuoy(m) ? `The claim buoy broke up. ${title}.`
+      : `The core broke up in transit — the scatter still pays. Recovery contract live: ${title}.`,
+    brief: (homeName, m) => isFirstBoardBuoy(m) ? `The claim buoy broke up. ${homeName} still pays for the pieces.`
+      : `The slag core broke up on the line. The scatter still pays at ${homeName}.`,
   }),
   // FB-068 — another crew (or the rocks) took the objective down. The contract voids fairly
   // (deposit back, no penalty — handled by the 'failed_external' branch in _failMission) and
@@ -942,6 +991,7 @@ export function sectorDistanceWu(aSectorId, bSectorId) {
 }
 
 export function missionNavReason(m, station, sector) {
+  if (isFirstBoardBuoy(m)) return FIRST_BOARD_BUOY.objective;
   const p = m && m.params || {};
   const commodity = p.cmdtyId && CMDTY_BY_ID.get(p.cmdtyId);
   const cargo = commodity ? commodity.name : 'cargo';

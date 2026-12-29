@@ -8,7 +8,7 @@ import { CONTRACT_47A_B0_TAG, prettyType, titleCaseWords } from '../../data/cont
 export { playerFacingContractTitle, prettyType, titleCaseWords } from '../../data/contractTitle.js';
 import { worksObjectiveLine } from '../../data/worksContractWords.js';
 import { commodityDisplayName } from '../commodityNames.js';
-import { starterRamSentence } from '../../data/starterJobs.js';
+import { FIRST_BOARD_BUOY, isFirstBoardBuoy, starterRamSentence } from '../../data/starterJobs.js';
 import { yardWritObjective } from '../../careers/origins/hunterOriginData.js';
 import { unsatisfiedRequiredConditions } from '../../data/contractClauses.js';
 import { CONTRACT_47A_B0_BODY } from '../../data/narrative.js';
@@ -208,6 +208,7 @@ export function objectiveText(m) {
     // so the HUD tracker, local map, log and station Contracts all read as one instruction
     // instead of a bare "0/1".
     case 'tow_recovery': {
+      if (isFirstBoardBuoy(m)) return FIRST_BOARD_BUOY.objective;
       const load = p.variant === 'drift_hulk' ? 'dead freighter' : 'slag core';
       return m.destStationId
         ? `Tow the ${load} to ${dest}, or sling it into the yard`
