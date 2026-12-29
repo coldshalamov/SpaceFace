@@ -7,6 +7,7 @@ import { noteNozzleCommand } from './flight/nozzleCommand.js';
 import { isFixedRoomWall } from './entityQuery.js';
 import { planarProxyPrismHalfHeight, planarProxyObbHalfHeight } from './planarProxyGeometry.js';
 import { mergeConvexPlanarFan } from './convexPlanarFan.js';
+import { stoneCollider } from './physics/passageStone.js';
 export { planarProxyPrismHalfHeight, planarProxyObbHalfHeight } from './planarProxyGeometry.js';
 // SG-02 dynamic body owner.
 //
@@ -3541,11 +3542,11 @@ function convexPlanarParts(manifest, scale) {
   return parts;
 }
 
-// Compound planar collision proxies (PQ-008 / SF-08 → F18). Manifest primitives are authored in
-// normalized station-local units and become a bounded static collider set on the fixed body. The
-// body transform (station pos/rot) composes at the body level, so primitives stay entity-local.
-// This runs ONCE at record creation — never per frame.
+// Compound primitives use local coordinates. Build once on record creation.
 function buildCompoundProxyColliderDescs(R, entity, manifest, material, spec, captureContactImpacts = true, parameters = {}) {
+  if (entity.dressingResident && entity.data?.passageStoneScale) {
+    return [dressCollider(R, stoneCollider(R, entity), entity, spec, material, captureContactImpacts)];
+  }
   const scale = proxyScaleFor(entity, manifest);
   const hasConvexHull = typeof R.ColliderDesc.convexHull === 'function';
   // Authored assemblies retain their physical gaps. One union hull would fill the

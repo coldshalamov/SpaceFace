@@ -342,7 +342,7 @@ function clearSegment(state, observer, destination, ignored, volley) {
     if (!(reach > 0)) continue;
     // Check the actual bolt chord against both ends of a measured obstacle.
     // A low target beyond the deck can still be screened by its front lip.
-    const pitched = volley && (row.data?.passageKeel > 0 || row.data?.vaultBulkhead);
+    const pitched = volley && (row.data?.passageKeel > 0 || row.data?.vaultBulkhead || row.data?.passageStoneScale);
     const dx = row.pos.x - mx, dz = row.pos.z - mz, bound = (pitched ? dynamicHalf : halfLen) + reach;
     if (dx * dx + dz * dz > bound * bound) continue;
     if (pitched) {

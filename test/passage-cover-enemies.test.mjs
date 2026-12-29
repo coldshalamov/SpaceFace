@@ -175,3 +175,22 @@ test('the ice near the Drowned Signal House screens fire at the bottom of a dive
   assert.ok(room.state.world.dressing.rows.some(r => r.id === room.hits[0] && r.data.vaultBulkhead));
   assert.deepEqual(room.damage, []);
 });
+
+test('a pilot can duck behind the Ice Breakwater or sink below the same floe to exchange fire', async t => {
+  const site = PASSAGE_BY_SECTOR.sector_veil_nebula;
+  for (const y of [-12, -50]) {
+    const room = await mount(t, site, 170, -86, y);
+    const { intent, shoot } = gunner(room, 170, -206, y);
+    shoot();
+    if (y === -12) {
+      assert.equal(intent.fireBlockReason, 'line_of_sight_blocked');
+      assert.equal(room.hits.length, 1);
+      assert.ok(room.state.world.dressing.rows.some(r => r.id === room.hits[0] && r.data.passageStoneScale));
+      assert.deepEqual(room.damage, []);
+    } else {
+      assert.equal(intent.fire, true, intent.fireBlockReason);
+      assert.deepEqual(room.hits, [room.pilot.id]);
+      assert.equal(room.damage.length, 1);
+    }
+  }
+});

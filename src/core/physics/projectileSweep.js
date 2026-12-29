@@ -1,6 +1,7 @@
 import { projectileTravelLimit } from '../../combat/projectileFlight.js';
 import { sweepCollisionProxyInto } from '../collisionProxySweep.js';
 import { resolveCraftProportions } from '../craftProportions.js';
+import { stoneSweep } from './passageStone.js';
 
 // Horizontal coordinates can be backed by the native flight columns. Height
 // lives on the same projectile across bound and body-backed ammunition.
@@ -72,7 +73,9 @@ export function heightSweep(hit, target, manifest, start, end, radius, reach, mo
   const vertical = wall ? wall.halfY + radius : reach;
   if ((sy > vertical && ey > vertical) || (sy < -vertical && ey < -vertical)) return false;
   const dx = end.x - start.x, dz = end.z - start.z, dy = ey - sy;
-  if (!manifest) {
+  if (target.dressingResident && target.data?.passageStoneScale) {
+    if (!stoneSweep(hit, target, start, dx, dy, dz, radius)) return false;
+  } else if (!manifest) {
     // Shields and ordinary ball colliders get an exact swept sphere. A
     // vertical graze can leave the projectile directly below the target.
     const x = start.x - target.pos.x, z = start.z - target.pos.z;

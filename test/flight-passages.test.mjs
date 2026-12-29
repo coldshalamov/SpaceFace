@@ -16,6 +16,7 @@ import { flightV3 } from '../src/systems/flightV3.js';
 import { stepChaseFlight, levelChaseFlight } from '../src/core/flight/chaseFlight.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { resolveCollisionProxyManifest } from '../src/data/collisionProxyManifests.js';
+import { heightSweep } from '../src/core/physics/projectileSweep.js';
 import { approachPassage, materializePassage } from '../src/world/flightPassageLayout.js';
 import { observePassage } from '../src/world/flightPassageRun.js';
 import { dropDressingSector } from '../src/world/dressingTable.js';
@@ -182,6 +183,42 @@ test('Rapier Kestrel hits every horizontal span at combat height, clears the div
     }
   } finally { owner.dispose(); }
   assert.deepEqual(problems, []);
+});
+
+test('the monoliths stop ships and fire at the same faces above and below the combat plane', async () => {
+  const owner = await createSg02DynamicBodyOwner({ publishTelemetry:false });
+  let revision = 0, stones = 0;
+  try {
+    for (const site of FLIGHT_PASSAGES) {
+      const rows = rig(site).rows.filter(row => row.data.passageStoneScale);
+      if (!rows.length) continue;
+      owner.syncFromEntityLayers(rows, [], ++revision, null, { budgetMints:false });
+      for (const row of rows) {
+        const tag = row.data.worldRecordId;
+        const rec = owner.records.get(row.id);
+        assert.equal(rec.colliders.length, 1, tag);
+        const manifest = resolveCollisionProxyManifest(row);
+        stones++;
+        for (const f of [-1.1, -.4, 0, .4, 1.1]) {
+          const y = f * row.radius;
+          const start = { x:row.pos.x - 120, y, z:row.pos.z - 90 };
+          const end = { x:row.pos.x + 120, y, z:row.pos.z + 90 };
+          const ray = new owner.RAPIER.Ray(start, { x:.8, y:0, z:.6 });
+          const native = rec.colliders[0].castRayAndGetNormal(ray, 300, true);
+          const bolt = {};
+          const hit = heightSweep(bolt, row, manifest, start, end, 0, row.radius, false);
+          assert.equal(hit, Math.abs(f) < 1, tag);
+          assert.equal(!!native, hit, tag);
+          if (!hit) continue;
+          // Float32 world coordinates, including sectors far from the origin.
+          assert.ok(Math.abs(native.timeOfImpact - bolt.t * 300) < .25, tag + ' ' + f);
+          assert.ok(Math.abs(Math.hypot(bolt.nx, bolt.ny, bolt.nz) - 1) < .0001, tag);
+        }
+      }
+      owner.syncFromEntityLayers([], [], ++revision, null, { budgetMints:false });
+    }
+  } finally { owner.dispose(); }
+  assert.equal(stones, 42);
 });
 
 function instrument(f) {

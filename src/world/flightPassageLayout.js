@@ -108,6 +108,7 @@ export function passageBarSpec(site, i) {
     };
   } else {
     stampSolidDressing(data, { radius });
+    if (key === 'stone' || key === 'ice' || key === 'slag') data.passageStoneScale = scale;
   }
   return { pos, radius, rot: site.rot + yaw * DEG, homeSectorId: site.sectorId,
     collides: true, physicsBody, data };
