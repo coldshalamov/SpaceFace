@@ -446,7 +446,11 @@ function main(args) {
     if (write) {
       const latest = remote();
       assert(master === latest.master && staged === latest.staged, 'Remote advanced during checks. Retry next tick.');
-      git('push', 'origin', sha + ':' + ref);
+      // The unattended job already uses gh for this repo. Desktop credential
+      // helpers can wait on an invisible dialog even with terminal prompts off.
+      git('-c', 'credential.https://github.com.helper=',
+        '-c', 'credential.https://github.com.helper=!gh auth git-credential',
+        'push', 'origin', sha + ':' + ref);
       publish((promote ? 'Published ' : 'Testing ') + sha + ' on ' + ref + (issues.length ? '\nPrevious batch: ' + issues.join('\n') : ''));
     } else publish(['Would ' + line, ...issues].join('\n'));
   } catch (error) {
