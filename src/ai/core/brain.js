@@ -2030,7 +2030,10 @@ export class AICoreBrain {
       const length = Math.hypot(radial, tangent) * dist;
       goalX = (toPx * radial - toPz * tangent) / length;
       goalZ = (toPz * radial + toPx * tangent) / length;
-      aim = arch.attack !== 'wake_pass';
+      // The Jackal lays its announced trail along its velocity. Turning the
+      // gun back to the pilot only after release misses the whole pass.
+      aim = arch.attack !== 'wake_pass'
+        || (!!pairs && (doctrine?.phase === 'wake_cue' || doctrine?.phase === 'mine_drop'));
       // A hull that must plant (the Anchor) eases onto its post.
       if (holdsPost && !arch.strikeSpeedMult) speed *= clamp(Math.abs(dist - post) / 60, 0.15, 1);
     } else if (rec.phase === PACK_PHASE.STRIKE && arch.attack !== 'gun_hold') {
@@ -2124,6 +2127,9 @@ export class AICoreBrain {
       goalX = rx / rl; goalZ = rz / rl;
       weight = 1.4 * w.goal; width = 0.2;
       speed = huntingApproach ? huntSpeed : cruise;
+      // A screen follows the doorway first. Looking through it can reject
+      // both free shoulders of a packmate standing in the opening.
+      if (pairs && screen && arch.attack === 'screen') holdGap = rl;
       aim = false;
       routed = true;
     }
@@ -2152,10 +2158,8 @@ export class AICoreBrain {
       if (cl > spread) addInterest(interest, cx / cl, cz / cl, w.cohesion * 0.5 * Math.min(1, (cl - spread) / 200));
     }
 
-    // A returning Warden has a finite post, like a gate guard. Looking past
-    // it with cruising clearance can close both shoulders around a packmate.
-    if (screen && !routed && pairs && doctrine?.phase === 'screen_approach'
-        && e.data.swarmSpecialist?.kind === 'warden'
+    // After the doorway, either guard closes on its finite screen post.
+    if (screen && !routed && pairs && arch.attack === 'screen' && doctrine?.phase === 'screen_approach'
         && (diveReach ?? pairReach(toPx, toPz, pairs.dive)) > 1) holdGap = screenGap;
     const governorTop = huntingApproach ? huntSpeed : cruise;
     const ttc = this._steerHazards(rec, tick, ex, ez, evx, evz, radius, speed, holdGap, governorTop);

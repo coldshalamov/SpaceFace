@@ -33,24 +33,28 @@ function steer({ blocked, routed, holding, inside, adventure, escort } = {}) {
   return { brain, request: rec.req };
 }
 
-test('a returning Warden rounds the ally toward its post instead of backing out of the doorway', () => {
-  const { brain, request } = steer();
-  const { choice, screenPoint, danger } = brain;
-  assert.ok(choice.x * screenPoint.x + choice.z * screenPoint.z > 0, 'close on the screen point');
-  assert.ok(choice.x < 0 && choice.z < 0 && choice.danger === 0, 'take the clear left shoulder');
-  assert.ok(danger[12] > 0.5, 'the direct path through the ally stays blocked');
-  assert.equal(request.brake, false);
-});
+for (const escort of [false, true]) for (const routed of [false, true]) {
+  const leg = (escort ? 'PD escort' : 'Warden') + ' approaching its ' + (routed ? 'doorway' : 'post');
+  test(leg + ' rounds the ally instead of backing away', () => {
+    const { brain, request } = steer({ escort, routed });
+    const { choice, screenPoint, danger } = brain;
+    const goal = routed ? brain.routePoint : screenPoint;
+    assert.ok(choice.x * goal.x + choice.z * goal.z > 0, 'close on the actual goal');
+    assert.ok(choice.x < 0 && choice.z < 0 && choice.danger === 0, 'take the clear left shoulder');
+    assert.ok(danger[12] > 0.5, 'the direct path through the ally stays blocked');
+    assert.equal(request.brake, false);
+  });
 
-test('a wall across the same approach still demands immediate braking', () => {
-  const { brain, request } = steer({ blocked: true });
-  assert.equal(request.brake, true);
-  assert.equal(brain.danger[12], 1);
-});
+  test(leg + ' still brakes immediately for a wall', () => {
+    const { brain, request } = steer({ escort, routed, blocked: true });
+    assert.equal(request.brake, true);
+    assert.equal(brain.danger[12], 1);
+  });
+}
 
-test('ordinary wall clearance stays in force away from an off-screen Warden approach', () => {
-  for (const mode of ['inside', 'holding', 'routed', 'adventure', 'escort']) {
-    const { brain } = steer({ [mode]: true });
+test('ordinary wall clearance stays in force away from an off-screen guard approach', () => {
+  for (const escort of [false, true]) for (const mode of ['inside', 'holding', 'adventure']) {
+    const { brain } = steer({ escort, [mode]: true });
     assert.ok(brain.danger[9] > 0.3, mode + ' still keeps its berth from the left wall');
   }
 });
