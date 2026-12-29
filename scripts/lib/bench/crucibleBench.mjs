@@ -23,6 +23,8 @@ import { readPhysicsTelemetry } from '../../../src/core/physicsAuthority.js';
 import { PLAYER_CONTACT_EVENT_BRIDGE_TICKS } from '../../../src/core/sg02DynamicBodyOwner.js';
 import { resolveGovernedCombatSpeed } from '../../../src/core/flight/propulsionCatalog.js';
 import { entityWeaponBlocked } from '../../../src/combat/runtime.js';
+import { effectiveProjectileSpeed } from '../../../src/combat/tetherFireControl.js';
+import { binding } from '../../../src/data/inputBindingLabels.js';
 import { WEAPONS } from '../../../src/data/weapons.js';
 import { ENEMY_TYPES } from '../../../src/data/enemies.js';
 import { makeEnemySpawnSpec } from '../../../src/systems/combat.js';
@@ -2759,6 +2761,27 @@ const DUEL_DEFAULT_TICK_CAP = 3600; // 60 s of sim — long enough for a real fi
 const DUEL_ALLY_ARCHETYPE = 'corsair_raider';
 const DUEL_ENEMY_BY_ID = new Map(ENEMY_TYPES.map((row) => [row.id, row]));
 
+// The kernel reuses damage receipts inside a tick. Record who hit whom at emit
+// time, before the next shot can replace the attacker's ID or weapon.
+export function recordDuelEvents(bus, tick) {
+  let pending = [];
+  bus.observe(({ kind, type, payload }) => {
+    if (kind !== 'emit') return;
+    const event = { tick: tick(), ev: type, payload };
+    if (payload && (type === 'combat:damage' || type === 'entity:killed')) {
+      event.payload = { ...payload };
+      if (payload.origin) event.payload.origin = { ...payload.origin };
+      if (payload.pos) event.payload.pos = { ...payload.pos };
+    }
+    pending.push(event);
+  });
+  return () => {
+    const events = pending;
+    pending = [];
+    return events;
+  };
+}
+
 export async function simulateCrucibleDuel({
   archetypeId,
   enemyWing = 1,
@@ -2776,14 +2799,9 @@ export async function simulateCrucibleDuel({
   const def = DUEL_ENEMY_BY_ID.get(archetypeId);
   if (!def) throw new Error(`simulateCrucibleDuel: unknown archetype "${archetypeId}"`);
 
-  const log = [];
-  const raw = createBus();
+  const bus = createBus();
   let _state = null;
-  const bus = Object.create(raw);
-  bus.emit = (ev, payload) => {
-    log.push({ tick: _state ? (_state.tick | 0) : -1, ev, payload });
-    return raw.emit(ev, payload);
-  };
+  const drainEvents = recordDuelEvents(bus, () => _state?.tick ?? -1);
   const aim = { x: 0, z: 0 };
   const runtime = createAuthoritativeRuntime({
     profileId: 'production',
@@ -2905,13 +2923,12 @@ export async function simulateCrucibleDuel({
     const verbCadence = 30 + Math.floor(rng() * 30);
     const prevVerbs = new Set();
     const verbTrace = [];
-    let logCursor = 0;
     let lastAction = null;
     const lastActionOn = new Map();
     const collisionVictims = new Set();
     const duel = {
       archetypeId, enemyWing, playerWing, seed,
-      resolveTick: null, stopReason: 'tick_cap',
+      stopReason: 'tick_cap',
       firstPlayerDamageTick: null, firstEnemyFireTick: null,
       distSamples: 0, distSum: 0, distMin: Infinity, distMax: 0,
       distBuckets: [0, 0, 0, 0, 0], // 0-150, 150-300, 300-450, 450-600, 600+
@@ -2928,21 +2945,19 @@ export async function simulateCrucibleDuel({
     const hostileInFrame = createHostileInFrameSampler();
 
     const t0 = wallNow();
-    let t = 0;
     const cap = Number.isFinite(tickCap) ? Math.max(0, tickCap | 0) : DUEL_DEFAULT_TICK_CAP;
-    for (; t < cap; t++) {
+    for (let t = 0; t < cap; t++) {
       const player = playerEntity(state) || spawned;
       driveDuelPilot({ tick: t, state, player, inputSys, aim, loadoutId, verbCadence, enemies: enemyIds });
       runtime.step(SIM_DT);
       const tick = state.tick | 0;
       const playerAfter = playerEntity(state) || player;
 
-      const newEvents = log.slice(logCursor);
-      logCursor = log.length;
+      const newEvents = drainEvents();
       for (const ev of newEvents) ingestDuelEvent(ev, duel, state, {
         allyIds, enemyIds, lastActionOn, lastAction, collisionVictims,
       });
-      if (onTick) onTick({ state, tick, t, events: newEvents, player: playerAfter });
+      if (onTick) onTick({ state, tick, t, events: newEvents, player: playerAfter, allyIds, enemyIds });
 
       lastAction = sampleIssuedVerbs(state, prevVerbs, tick, verbTrace, lastAction, producedActions);
 
@@ -2975,10 +2990,12 @@ export async function simulateCrucibleDuel({
         const e = state.entities.get(id);
         if (e && e.alive !== false) { anyAlive = true; break; }
       }
-      if (!anyAlive) { duel.stopReason = 'wing_dead'; duel.resolveTick = tick; break; }
+      if (!anyAlive) { duel.stopReason = 'wing_dead'; break; }
     }
     const wallMs = elapsedMs(t0);
-    if (duel.stopReason !== 'wing_dead') duel.resolveTick = t;
+    // A death breaks the loop before t increments. Report the completed step
+    // on the same clock as its events, including a death on the first step.
+    const ticks = state.tick | 0;
 
     const inFrame = summarizeHostileInFrame(hostileInFrame);
     disposeHostileInFrameSampler(hostileInFrame);
@@ -2987,9 +3004,9 @@ export async function simulateCrucibleDuel({
       duel: {
         archetypeId, enemyWing, playerWing, seed, arenaId, loadoutId,
         stopReason: duel.stopReason,
-        ticks: t,
-        fightSeconds: round2(t / 60),
-        ttkSeconds: duel.deaths.length ? round2(duel.resolveTick / 60) : null,
+        ticks,
+        fightSeconds: round2(ticks / 60),
+        ttkSeconds: duel.deaths.length ? round2(ticks / 60) : null,
         timeToFirstPlayerDamageS: duel.firstPlayerDamageTick != null ? round2(duel.firstPlayerDamageTick / 60) : null,
         timeToFirstEnemyFireS: duel.firstEnemyFireTick != null ? round2(duel.firstEnemyFireTick / 60) : null,
         meanEngagementDistanceWU: duel.distSamples ? round2(duel.distSum / duel.distSamples) : null,
@@ -2998,9 +3015,9 @@ export async function simulateCrucibleDuel({
         distanceProfile: duel.distSamples
           ? duel.distBuckets.map((n) => round3(n / duel.distSamples))
           : null,
-        passesPerMinute: duel.passes / Math.max(1 / 60, t / 3600),
+        passesPerMinute: duel.passes / Math.max(1 / 60, ticks / 3600),
         enemyFireEvents: duel.enemyFireEvents,
-        enemyFirePerMinute: round2(duel.enemyFireEvents / Math.max(1 / 60, t / 3600)),
+        enemyFirePerMinute: round2(duel.enemyFireEvents / Math.max(1 / 60, ticks / 3600)),
         enemyHitsOnPlayer: duel.enemyHitsOnPlayer,
         playerDamageTaken: round2(duel.playerDamageTaken),
         playerDamageDealt: round2(duel.playerDamageDealt),
@@ -3025,7 +3042,7 @@ export async function simulateCrucibleDuel({
 }
 
 /** The duel pilot: same grammar as the swarm pilot, but it targets the named enemy wing. */
-function driveDuelPilot({ tick, state, player, inputSys, aim, loadoutId, verbCadence, enemies }) {
+export function driveDuelPilot({ tick, state, player, inputSys, aim, loadoutId, verbCadence, enemies }) {
   inputSys._keys = inputSys._keys || Object.create(null);
   for (const k of Object.keys(inputSys._keys)) inputSys._keys[k] = false;
   inputSys._m0 = false;
@@ -3040,26 +3057,28 @@ function driveDuelPilot({ tick, state, player, inputSys, aim, loadoutId, verbCad
   }
   if (!best) return;
   const phase = tick % VERB_PERIOD;
-  const gunPoint = interceptPoint(player, best, PHYSICS_PROJ_SPEED);
+  const mount = player.data?.weapons?.[0];
+  const speed = effectiveProjectileSpeed(state, player, mount, B3B_WEAPONS_BY_ID.get(mount?.defId),
+    { fallback: PHYSICS_PROJ_SPEED });
+  const gunPoint = interceptPoint(player, best, speed);
   aim.x = gunPoint.x;
   aim.z = gunPoint.z;
   const toAim = Math.atan2(aim.z - player.pos.z, aim.x - player.pos.x);
   const err = wrapAngle(toAim - player.rot);
   if (Math.abs(err) > 0.12) {
-    press(inputSys, err > 0 ? BIND.yawRight : BIND.yawLeft);
+    press(inputSys, binding(state, err > 0 ? 'yawRight' : 'yawLeft'));
   }
   if (bestD > RANGE) {
-    press(inputSys, BIND.forward);
+    press(inputSys, binding(state, 'forward'));
   } else if (bestD < RANGE * 0.45) {
-    press(inputSys, BIND.brake);
+    press(inputSys, binding(state, 'brake'));
   }
   if (Math.abs(err) < 0.35 && bestD < 620) {
     inputSys._m0 = true;
   }
   if (loadoutId === 'massline_rig') {
-    if (phase === verbCadence) press(inputSys, BIND.tether);
-    if (phase > verbCadence && phase < verbCadence + 40) press(inputSys, BIND.tether);
-    if (phase === verbCadence + 70) press(inputSys, BIND.chargeThrow);
+    if (phase >= verbCadence && phase < verbCadence + 40) press(inputSys, binding(state, 'tether'));
+    if (phase === verbCadence + 70) press(inputSys, binding(state, 'chargeThrow'));
   }
 }
 
