@@ -301,27 +301,46 @@ test('cast and cleanup exemption requires the actual current finite Tann owner',
  }finally{f.close();}
 });
 
-test('actual civilian alarm owns escape until its owner expires it, then recovery resumes',async()=>{
- const {stepWinnowRecovery}=await import('../src/world/vestaWinnowRecovery.js');
- const f=await vestaWinnowRecoveryFixture();try{
- const e=f.tann,b=f.state.traffic.vestaWinnowRecovery.batches[0],rec=f.record;
- e.data.jobId=null;e.data.vestaWinnowRecovery={batchId:b.id,saved:{persistent:true}};
- e.data.itinerary={kind:'vesta_winnow_recovery',batchId:b.id,destinationStationId:'station_forge'};
- b.carrierId=e.data.worldRecordId;b.phase='collect';
- e.data.cargoManifest={finiteSource:'vesta_winnow_recovery',manifestId:`${b.id}:load`,freighterKey:b.carrierId,lotId:b.id,lines:[],totalQty:0,totalValue:0};rec.manifest=e.data.cargoManifest;
- f.owner._recordViolence(e.pos.x+10,e.pos.z,null,null,f.state.simTime);
- assert.equal(f.owner._reactCivilianViolence(e,rec,[],f.state),true);
- assert.equal(e.data.violenceAlarmed,true);assert.equal(e.data.intent.boost,true);
- const escape=structuredClone(e.data.intent);stepWinnowRecovery(f.owner,e,rec);
- assert.deepEqual(e.data.intent,escape,'active actual alarm is not suppressed');
- f.state.simTime+=100;
- assert.equal(f.owner._reactCivilianViolence(e,rec,[],f.state),false);
- assert.equal(e.data.violenceAlarmed,false);assert.equal(rec.violenceAlarmed,false);
- // 4b9cd64be0: a cocky pilot keeps the load and runs ('hold_cargo_flee') instead of dumping.
- assert.equal(e.data.civilianReaction,'hold_cargo_flee','historical reaction intentionally remains');
- stepWinnowRecovery(f.owner,e,rec);
- assert.equal(e.data.intent.vestaWinnowOwned,true);assert.equal(e.data.intent.boost,false);
- }finally{f.close();}
+test('actual civilian alarm owns escape until its owner expires it, then recovery resumes', async () => {
+  const { stepWinnowRecovery } = await import('../src/world/vestaWinnowRecovery.js');
+  // Sector spawn order changes Tann's numeric id and thus the seeded temperament.
+  // Exercise both real reactions with a fresh carrier and traffic record each time.
+  for (const [personality, reaction] of [['cocky', 'hold_cargo_flee'], ['panicky', 'dump_cargo']]) {
+    const f = await vestaWinnowRecoveryFixture();
+    try {
+      const e = f.tann, b = f.state.traffic.vestaWinnowRecovery.batches[0], rec = f.record;
+      e.data.pilotPersonality = personality;
+      e.data.jobId = null;
+      e.data.vestaWinnowRecovery = { batchId: b.id, saved: { persistent: true } };
+      e.data.itinerary = { kind: 'vesta_winnow_recovery', batchId: b.id, destinationStationId: 'station_forge' };
+      b.carrierId = e.data.worldRecordId;
+      b.phase = 'collect';
+      e.data.cargoManifest = { finiteSource: 'vesta_winnow_recovery', manifestId: `${b.id}:load`,
+        freighterKey: b.carrierId, lotId: b.id, lines: [], totalQty: 0, totalValue: 0 };
+      rec.manifest = e.data.cargoManifest;
+
+      f.owner._recordViolence(e.pos.x + 10, e.pos.z, null, null, f.state.simTime);
+      assert.equal(f.owner._reactCivilianViolence(e, rec, [], f.state), true);
+      assert.equal(e.data.violenceAlarmed, true);
+      assert.equal(rec.violenceAlarmed, true);
+      assert.equal(e.data.intent.boost, true);
+      assert.equal(e.data.civilianReaction, reaction);
+      assert.equal(rec.civilianReaction, reaction);
+      const escape = structuredClone(e.data.intent);
+      stepWinnowRecovery(f.owner, e, rec);
+      assert.deepEqual(e.data.intent, escape, 'active actual alarm is not suppressed');
+
+      f.state.simTime += 100;
+      assert.equal(f.owner._reactCivilianViolence(e, rec, [], f.state), false);
+      assert.equal(e.data.violenceAlarmed, false);
+      assert.equal(rec.violenceAlarmed, false);
+      assert.equal(e.data.civilianReaction, reaction, 'historical reaction intentionally remains');
+      assert.equal(rec.civilianReaction, reaction);
+      stepWinnowRecovery(f.owner, e, rec);
+      assert.equal(e.data.intent.vestaWinnowOwned, true);
+      assert.equal(e.data.intent.boost, false);
+    } finally { f.close(); }
+  }
 });
 
 test('waiting area brakes and holds with hysteresis without changing cargo admission',async()=>{
