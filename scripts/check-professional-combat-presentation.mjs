@@ -16,13 +16,25 @@ import {
 } from '../src/presentation/combatChoreography.js';
 import { presentationOrchestrator } from '../src/systems/presentationOrchestrator.js';
 import { PRESENTATION_AUDIO_CUE_BY_ID, presentationAdapters } from '../src/systems/presentationAdapters.js';
-import { AUDIO_RECIPE_BY_ID, resolveAudioCueRecipeId, resolveWeaponAudioSignature } from '../src/audio/audioSystem.js';
+import { AUDIO_RECIPE_BY_ID, resolveAudioCueRecipeId } from '../src/audio/recipeIndex.js';
+import { resolveWeaponAudioSignature } from '../src/audio/combatVoicePolicy.js';
 import { DOCTRINE_AUDIO_SIGNATURES } from '../src/data/doctrineAudioSignatures.js';
+import { ENEMY_TELLS } from '../src/data/enemyJobs.js';
+import { DOCTRINE_TELEGRAPH_TICKS, DETONATOR_TELEGRAPH_TICKS } from '../src/ai/combatDoctrine.js';
+import { bindBombAudio, syncBombBlinkTicks } from '../src/audio/bombAudio.js';
+import { combatHandlers } from '../src/audio/handlers/combat.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const choreography = validateCombatChoreography();
 assert(choreography.ok, choreography.issues.join('\n'));
-assert.equal(DOCTRINE_IDS.length, 3, 'all three live combat doctrines need choreography');
+const extraRuns = [
+  [5, 'brawler_commit', 'engine_flare', 'engine_flare', 'breakaway', 'reform'],
+  [6, 'escort_screen', 'screen_deploy', 'engine_flare', 'regroup', 'screen_approach'],
+  [7, 'detonator_run', 'fuse_cue', 'detonator_fuse', 'breakaway', 'reform'],
+];
+assert.deepEqual([...DOCTRINE_IDS].sort(), [
+  'interceptor_flyby', 'tether_control_raider', 'ranged_disengager', ...extraRuns.map((run) => run[1]),
+].sort(), 'every live doctrine needs an exercised attack cycle');
 assert.equal(doctrinePhaseStage('interceptor_flyby', 'extend'), 'break');
 assert.equal(doctrinePhaseStage('interceptor_flyby', 'reform'), 'withdraw');
 assert.equal(doctrinePhaseStage('tether_control_raider', 'escape'), 'break');
@@ -36,10 +48,10 @@ assert(recipes.ok, recipes.issues.join('\n'));
 const state = {
   playerId: 1,
   tick: 100,
-  simTime: 100 / 60,
+  get simTime() { return this.tick / 60; },
   settings: { video: { motionReduce: false }, accessibility: { flashReduce: false, highContrast: false } },
   entities: new Map([
-    [1, { id: 1, alive: true, team: 1, radius: 5, pos: { x: 0, y: 0, z: 0 } }],
+    [1, { id: 1, type: 'ship', alive: true, occupantGeneration: 1, team: 1, radius: 5, pos: { x: 0, y: 0, z: 0 } }],
     [2, { id: 2, alive: true, team: 2, radius: 5, pos: { x: 80, y: 0, z: 0 } }],
     [3, { id: 3, alive: true, team: 2, radius: 5, pos: { x: -90, y: 0, z: 20 } }],
     [4, { id: 4, alive: true, team: 2, radius: 5, pos: { x: 140, y: 0, z: -40 } }],
@@ -51,6 +63,9 @@ const applied = [];
 const vfx = [];
 const alerts = [];
 const audioCues = [];
+const rawVoices = [];
+const ear = { state, rt: {}, play: id => rawVoices.push(id), _markMusicDirty() {}, _emitPresentationCaption() {} };
+bus.on('ai:telegraph', p => combatHandlers._onDoctrineTelegraphAudio.call(ear, p), { committedPresentation: true });
 bus.on('presentation:cue', (payload) => cues.push(payload));
 bus.on('presentation:cueApplied', (payload) => applied.push(payload));
 bus.on('presentation:vfxCue', (payload) => vfx.push(payload));
@@ -65,7 +80,7 @@ bus.emit('ai:telegraph', {
   doctrineId: 'interceptor_flyby',
   phase: 'engine_flare',
   kind: 'engine_flare',
-  durationTicks: 30,
+  durationTicks: DOCTRINE_TELEGRAPH_TICKS,
   tick: state.tick,
 });
 bus.flush();
@@ -131,7 +146,7 @@ assert(cues.some((cue) => cue.id === 'combat.doctrine.withdraw' && cue.tags.incl
 state.tick++;
 bus.emit('ai:telegraph', {
   entityId: 3, targetId: 1, doctrineId: 'tether_control_raider', phase: 'spool_cue',
-  kind: 'attach_spool', durationTicks: 30, tick: state.tick,
+  kind: 'attach_spool', durationTicks: DOCTRINE_TELEGRAPH_TICKS, tick: state.tick,
 });
 bus.flush();
 state.tick++;
@@ -159,7 +174,7 @@ bus.flush();
 state.tick++;
 bus.emit('ai:telegraph', {
   entityId: 4, targetId: 1, doctrineId: 'ranged_disengager', phase: 'charge_cue',
-  kind: 'weapon_charge', durationTicks: 30, tick: state.tick,
+  kind: 'weapon_charge', durationTicks: DOCTRINE_TELEGRAPH_TICKS, tick: state.tick,
 });
 bus.flush();
 state.tick++;
@@ -184,23 +199,67 @@ bus.emit('ai:doctrinePhase', {
 });
 bus.flush();
 
+// The Swarm Dart announces its job and carries a live fuse until the missed run breaks off.
+const clicks = [];
+const bombs = { state, rt: {}, play: (id, options) => clicks.push({ id, ...options }) };
+bindBombAudio(bombs, bus);
+for (const [entityId, doctrineId, phase, kind, exit, recovery] of extraRuns) {
+  const dart = doctrineId === 'detonator_run';
+  const pos = { x: 20 * entityId, z: -35 };
+  state.entities.set(entityId, { id: entityId, alive: true, team: 2, pos, occupantGeneration: 2,
+    data: dart ? { runCohort: 'survival', enemyTypeId: 'detonator_dart' } : {} });
+  const pair = { entityId, targetId: 1, doctrineId, sourceGeneration: 2, targetGeneration: 1,
+    sourceX: pos.x, sourceZ: pos.z, targetX: 0, targetZ: 0 };
+  state.tick++;
+  const before = cues.length;
+  bus.emit('ai:telegraph', { ...pair, phase, kind, tick: state.tick,
+    durationTicks: dart ? DETONATOR_TELEGRAPH_TICKS : DOCTRINE_TELEGRAPH_TICKS });
+  bus.flush();
+  assert.deepEqual(cues.slice(before).map(c => c.id), ['combat.doctrine.setup', 'combat.doctrine.telegraph']);
+  assert.equal(audioCues.at(-1).position.x, pos.x);
+  if (dart) {
+    assert.equal(syncBombBlinkTicks(bombs), 1);
+    assert.deepEqual(clicks[0].position, pos);
+  } else {
+    state.tick += DOCTRINE_TELEGRAPH_TICKS;
+    bus.emit('combat:fire', { ownerId: entityId, weaponId: 'pulse', origin: pos, dir: { x: -1, z: 0 } });
+    bus.flush();
+    assert.equal(cues.at(-1).id, 'combat.doctrine.action');
+  }
+  for (const next of [exit, recovery]) {
+    state.tick++;
+    bus.emit('ai:doctrinePhase', { ...pair, phase: next, tick: state.tick, fireWindow: false });
+    bus.flush();
+    assert.equal(cues.at(-1).id, next === exit ? 'combat.doctrine.break' : 'combat.doctrine.withdraw');
+    assert.equal(cues.at(-1).sourceId, entityId);
+  }
+  if (dart) {
+    state.tick += 60;
+    assert.equal(syncBombBlinkTicks(bombs), 0, 'a missed Dart must stop ticking before its fuse expires');
+  }
+}
+
+const setups = new Set();
 for (const doctrineId of DOCTRINE_IDS) {
   for (const stage of ['setup', 'break', 'withdraw']) {
-    const semanticId = `presentation.combat.${doctrineId}.${stage}`;
+    const semanticId = doctrineId === 'detonator_run'
+      ? (stage === 'setup' ? ENEMY_TELLS.burst.voice : PRESENTATION_AUDIO_CUE_BY_ID[`combat.doctrine.${stage}`])
+      : `presentation.combat.${doctrineId}.${stage}`;
     const recipeId = resolveAudioCueRecipeId(semanticId);
     assert(AUDIO_RECIPE_BY_ID[recipeId], `${semanticId} must resolve to a concrete doctrine recipe`);
     assertFiniteRecipe(recipeId);
-    assert(audioCues.some((cue) => cue.id === semanticId), `${semanticId} must be audible in its truthful phase`);
+    if (stage === 'setup') setups.add(recipeId);
+    assert(audioCues.some((cue) => cue.id === semanticId && cue.cueId === `combat.doctrine.${stage}`),
+      `${semanticId} must be audible in its truthful phase`);
   }
 }
-assert.equal(new Set(DOCTRINE_IDS.map((id) => resolveAudioCueRecipeId(`presentation.combat.${id}.setup`))).size, 3,
-  'the three doctrine setups must remain aurally distinct');
+assert.equal(setups.size, DOCTRINE_IDS.length, 'all doctrine setups must remain aurally distinct');
 assert(audioCues.filter((cue) => cue.cueId && cue.cueId.startsWith('combat.doctrine.')).every((cue) => cue.duck === false),
   'routine doctrine choreography must not duck music');
 const weaponSignatures = DOCTRINE_IDS.map((doctrineId) => resolveWeaponAudioSignature({
   weaponId: 'pulse', doctrineId,
 }, state));
-assert.equal(new Set(weaponSignatures.map((signature) => signature.rate)).size, 3,
+assert.equal(new Set(weaponSignatures.map((signature) => signature.rate)).size, DOCTRINE_IDS.length,
   'physical gun commit must retain distinct doctrine rate identity without a stacked semantic voice');
 for (const doctrineId of DOCTRINE_IDS) {
   assert(AUDIO_RECIPE_BY_ID[DOCTRINE_AUDIO_SIGNATURES[doctrineId].recipeId], `${doctrineId} setup recipe must remain authored`);
@@ -210,7 +269,7 @@ for (const doctrineId of DOCTRINE_IDS) {
 state.tick++;
 bus.emit('ai:telegraph', {
   entityId: 4, targetId: 1, doctrineId: 'ranged_disengager', phase: 'charge_cue',
-  kind: 'weapon_charge', durationTicks: 30, tick: state.tick,
+  kind: 'weapon_charge', durationTicks: DOCTRINE_TELEGRAPH_TICKS, tick: state.tick,
 });
 bus.flush();
 const doctrineAudioBeforeFlee = audioCues.filter((cue) => cue.cueId && cue.cueId.startsWith('combat.doctrine.')).length;
@@ -327,18 +386,20 @@ assert.equal(hits.length, 1, 'a true collision must remain a hit, not a near mis
 assert.equal(nearMisses.length, 1);
 
 const vfxSource = readFileSync(resolve(ROOT, 'src/render/vfx.js'), 'utf8');
-// The doctrine telegraph handler lives in the combat handler module audioSystem.js delegates to.
-const audioSource = readFileSync(resolve(ROOT, 'src/audio/handlers/combat.js'), 'utf8');
 assert(vfxSource.includes("id === 'combat.near_miss'"), 'VFX needs a bounded near-miss style');
 assert(!vfxSource.includes('} else if (p.armorHit)'), 'penetrating damage must be able to show shield and armor layers');
 assert(!vfxSource.includes('} else if (p.hullHit)'), 'penetrating damage must be able to show armor and hull layers');
-const rawTelegraphBody = audioSource.slice(
-  audioSource.indexOf('  _onDoctrineTelegraphAudio(p) {'),
-  audioSource.indexOf('  _onCommittedClearRelease() {'),
-);
-assert(rawTelegraphBody.length > 0, 'the doctrine telegraph handler must be found in src/audio/handlers/combat.js');
-assert(!rawTelegraphBody.includes('this.play('),
-  'raw ai:telegraph may maintain encounter pressure but presentation must own its only audible voice');
+assert(ear.rt._doctrineThreatUntil > state.simTime, 'the attack sequence still registers as combat pressure');
+assert.deepEqual(rawVoices, [], 'ordinary telegraphs must not double their normalized warning');
+// SurvivalWave and tacticalAI also send targetless warnings. Only the raw handler voices those.
+const normalized = audioCues.length;
+for (let repeat = 0; repeat < 2; repeat++) {
+  bus.emit('ai:telegraph', { entityId: 3, kind: 'pack_call', doctrineId: 'pack_call', durationTicks: 180, tick: state.tick });
+  bus.emit('ai:telegraph', { entityId: 4, kind: 'engine_flare', phase: 'incoming_mass', durationTicks: 48, tick: state.tick });
+  bus.flush();
+}
+assert.deepEqual(rawVoices, ['sfx_pack_call_horn', 'sfx_ui_alert'], 'each live warning has a single owner');
+assert.equal(audioCues.length, normalized, 'the adapter must not duplicate targetless warnings');
 for (const rel of ['src/presentation/combatChoreography.js', 'src/systems/presentationOrchestrator.js']) {
   const source = readFileSync(resolve(ROOT, rel), 'utf8');
   for (const forbidden of ['document.', 'window.', 'THREE.', 'Date.now', 'Math.random']) {
