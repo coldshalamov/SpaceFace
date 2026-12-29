@@ -6,6 +6,7 @@ import { finiteXZ } from '../core/math.js';
 import { playerBearingLetter } from '../core/playerCompass.js';
 import { tareMatches, tareTargetAt, tareWeighable } from '../characters/tareRules.js';
 import { PASSAGE_BY_SECTOR } from '../data/flightPassages.js';
+import { passageBroadcast } from '../data/passageBroadcast.js';
 import { resolveActionLabel } from '../data/inputBindingLabels.js';
 import { commodityCatalogLegality } from '../data/salvageLegality.js';
 import { sectorMembershipAtGlobal } from '../data/sectorCoordinates.js';
@@ -88,6 +89,8 @@ export function passageLoadRead(state, entity) {
     : displayedPlayerLine(state) ? `${line} release current load first` : `${line} latch`;
   const cut = beam ? `Hold ${beam} to dismantle for ${material}` : `${material} · Bind mining beam in Settings`;
   const scale = scaleAdvice(state, live);
-  const note = [scale, rope, cut].filter(Boolean).join(' · ');
+  const pulse = passageBroadcast(state, site.id) && resolveActionLabel(state, 'scanPulse');
+  const reply = pulse ? `Optional · ${pulse} again while towing calls a Corsair` : '';
+  const note = [scale, rope, reply, cut].filter(Boolean).join(' · ');
   return { name: site.load[4], classLine: passageLoadClass(live), material, note };
 }

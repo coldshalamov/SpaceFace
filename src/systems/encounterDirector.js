@@ -154,12 +154,11 @@ import {
   updateAmbientPredation,
 } from '../ai/ambientPredation.js';
 import {
-  lootSweepOnEscortDown,
-  lootSweepPickupCollected,
-  sweepStaleLootSweeps,
-  tickLootSweeps,
+  lootSweepOnEscortDown, lootSweepPickupCollected,
+  sweepStaleLootSweeps, tickLootSweeps,
 } from '../ai/lootSweep.js';
 import { tickTowedLurePursuits } from '../ai/towedLure.js';
+import { installPassagePursuit } from './passagePursuit.js';
 import { tickPatrolBaits } from './patrolBait.js';
 import {
   tickImpoundGrudge,
@@ -399,6 +398,7 @@ export const encounterDirector = {
         this._routeToSelfRegistered('scanPulse', p);
       });
       this.bus.on('tether:attached', (p) => this._routeToSelfRegistered('tetherAttached', p));
+      installPassagePursuit(this, ensureDirectorState, encounterPacingBlockReason);
       this.bus.on('ship:captured', (p) => this._routeToScript('weirAmbush', 'acquired', p?.targetId));
       this.bus.on('ship:controlTransferred', (p) => this._routeToScript('weirAmbush', 'acquired', p?.toId));
       this.bus.on('tether:broken', (p) => this._routeToSelfRegistered('tetherBroken', p));
