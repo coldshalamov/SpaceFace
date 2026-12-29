@@ -40,6 +40,10 @@ Other builders work from local `master`. Commit only your edits there with
 If a file already has someone else's edits, consider
 [own-commit](scripts/fleet/own-commit.sh) before editing. Board commits include `[FND:<id>]`.
 
+For generated files in a shared checkout, try
+`node scripts/fresh.mjs --write --head --only=localization --own=src/data/sectors.js`.
+It rebuilds from the commit plus the named sources, without a linked worktree.
+
 The queue handles pushes to `foundation/integration` and GitHub `master`.
 `node scripts/ci/integration.mjs --status` shows progress.
 Paid launches, Play and releases need the owner's go-ahead.

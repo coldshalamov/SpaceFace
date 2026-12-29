@@ -4,7 +4,7 @@ import { cpSync, existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, rmS
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
-import { checkGeneratedUpdate, eventSurfaceInput, graphDocumentInput, mergeGeneratedRows, products, shaderText } from '../scripts/fresh.mjs';
+import { checkGeneratedUpdate, eventSurfaceInput, graphDocumentInput, mergeGeneratedRows, overlaySources, products, shaderText } from '../scripts/fresh.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 
@@ -89,6 +89,25 @@ test('a catalogue change and new load hints settle in one generation pass', () =
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test('source overlays isolate edits, additions and deletions and detect races', t => {
+  const tmp = mkdtempSync(join(tmpdir(), 'sf-fresh-own-'));
+  t.after(() => rmSync(tmp, { recursive: true, force: true }));
+  const work = join(tmp, 'work'), out = join(tmp, 'out');
+  for (const root of [work, out]) {
+    mkdirSync(join(root, 'src'), { recursive: true });
+    for (const name of ['mine.js', 'other.js']) writeFileSync(join(root, 'src', name), root);
+  }
+  writeFileSync(join(work, 'src/new.js'), 'new');
+  writeFileSync(join(out, 'src/old.js'), 'old');
+  const verify = overlaySources(work, out, ['src/mine.js', 'src/new.js', 'src/old.js']);
+  const files = globSync('src/*.js', { cwd: out }).sort();
+  assert.deepEqual(files.map(path => readFileSync(join(out, path), 'utf8')), [work, 'new', out]);
+  verify();
+  writeFileSync(join(work, 'src/new.js'), 'later');
+  assert.throws(verify, /changed during rebuild/);
+  assert.throws(() => overlaySources(work, out, ['src/../../mine.js']), /exact source/);
 });
 
 test('a committed export preserves a different concurrent file or manifest record', () => {

@@ -18,7 +18,7 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
-  copyFileSync, existsSync, globSync, mkdirSync, mkdtempSync,
+  copyFileSync, existsSync, globSync, lstatSync, mkdirSync, mkdtempSync,
   readFileSync, rmSync, statSync, writeFileSync,
 } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -569,7 +569,7 @@ function exportHead(ref, rows) {
     const tar = process.platform === 'win32'
       ? join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
     // Source-derived products need only the runtime and their declared outputs.
-    const paths = rows.every(row => ['audio-worklet', 'save-schema', 'event-surface', 'game-graph', 'modulepreload',
+    const paths = rows.every(row => ['flavor', 'audio-worklet', 'save-schema', 'event-surface', 'game-graph', 'modulepreload',
       'code-index', 'module-map', 'localization'].includes(row.id))
       ? ['src', 'scripts', 'vendor', 'package.json', 'package-lock.json', 'index.html',
         'assets/cooked/archetypes.index.json', 'assets/wreck-court/variants.json',
@@ -596,13 +596,49 @@ function exportHead(ref, rows) {
   });
 }
 
-async function writeHead(ref, { only, cheap, also }) {
+// Overlay only named source files in the disposable export. No shared Git
+// index, worktree registration, asset checkout or dependency junction.
+export function overlaySources(root, target, files) {
+  const snapshots = new Map();
+  for (const file of files) {
+    const parts = file.split('/');
+    if (parts[0] !== 'src' || !/\.(?:m?js|json)$/.test(file)
+        || parts.some(p => !/^[\w.-]+$/.test(p) || p === '.' || p === '..')) {
+      throw new Error('--own needs exact source paths under src/: ' + file);
+    }
+    for (const base of [root, target]) {
+      let path = base;
+      for (const part of parts) {
+        path = join(path, part);
+        if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error('Linked input: ' + file);
+      }
+    }
+    const src = join(root, file), dest = join(target, file);
+    const bytes = existsSync(src) ? readFileSync(src) : null;
+    if (bytes === null) rmSync(dest); // An intentional deletion must exist at the selected commit.
+    else {
+      mkdirSync(dirname(dest), { recursive: true });
+      writeFileSync(dest, bytes);
+    }
+    snapshots.set(src, bytes);
+  }
+  return () => {
+    for (const [src, bytes] of snapshots) {
+      if (!isDeepStrictEqual(bytes, existsSync(src) ? readFileSync(src) : null)) {
+        throw new Error('Source changed during rebuild: ' + src);
+      }
+    }
+  };
+}
+
+async function writeHead(ref, { only, cheap, also, own }) {
   const rows = selectRows(only);
   // Another builder can commit while the generators run. Compare against the same snapshot.
   ref = execFileSync('git', ['rev-parse', '--verify', '--end-of-options', ref + '^{commit}'],
     { cwd: ROOT, encoding: 'utf8' }).trim();
   const { base, cleanRoot } = await exportHead(ref, rows);
   try {
+    const verifyInputs = overlaySources(ROOT, cleanRoot, own);
     const args = ['--write'];
     if (cheap) args.push('--cheap');
     if (also) args.push('--also=' + also.join(','));
@@ -639,6 +675,7 @@ async function writeHead(ref, { only, cheap, also }) {
     // In particular, never write back unrelated rows from an earlier read.
     const updated = Object.keys(updates).length > 0;
     const latest = () => mergeGeneratedRows(original, loadManifestRows(ROOT), updates);
+    verifyInputs();
     if (updated) latest();
     const live = new WorkTreeSource(ROOT);
     for (const { path, before, next } of copies) {
@@ -669,7 +706,7 @@ export function checkGeneratedUpdate(name, before, current, next) {
   }
 }
 
-const USAGE = 'Usage: node scripts/fresh.mjs [--check | --write] [--cheap [--also=id,...]] [--head[=ref]] [--only=id,...] [--stale-for=path,...]';
+const USAGE = 'Usage: node scripts/fresh.mjs [--check | --write] [--cheap [--also=id,...]] [--head[=ref]] [--only=id,...] [--own=src/path.js,...] [--stale-for=path,...]';
 
 async function main(args) {
   let writeIt = false;
@@ -678,6 +715,7 @@ async function main(args) {
   let only = null;
   let also = null;
   let staleFor = null;
+  const own = [];
   for (const arg of args) {
     if (arg === '--check') { /* default */ }
     else if (arg === '--write') writeIt = true;
@@ -685,9 +723,13 @@ async function main(args) {
     else if (arg === '--head') headRef = 'HEAD';
     else if (arg.startsWith('--head=')) headRef = arg.slice(7) || 'HEAD';
     else if (arg.startsWith('--only=')) only = arg.slice(7).split(',').filter(Boolean);
+    else if (arg.startsWith('--own=')) own.push(...arg.slice(6).split(','));
     else if (arg.startsWith('--also=')) also = selectRows(arg.slice(7).split(',').filter(Boolean)).map(row => row.id);
     else if (arg.startsWith('--stale-for=')) staleFor = arg.slice(12).split(',').filter(Boolean);
     else throw new Error(USAGE);
+  }
+  if (own.length && (!writeIt || !headRef || !only?.length || staleFor || only.includes('landing-profile'))) {
+    throw new Error('--own requires --write --head --only=<products> and cannot stamp a landing profile');
   }
   if (staleFor) {
     const source = new WorkTreeSource(ROOT);
@@ -701,7 +743,7 @@ async function main(args) {
     if (touched.length) console.log(touched.join(','));
     return 0;
   }
-  if (writeIt && headRef) return writeHead(headRef, { only, cheap, also });
+  if (writeIt && headRef) return writeHead(headRef, { only, cheap, also, own });
   if (writeIt) return writeWorkTree(ROOT, { only, cheap, also });
   const rows = selectRows(only);
   if (headRef) {
