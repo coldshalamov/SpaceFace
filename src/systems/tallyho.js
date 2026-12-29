@@ -207,7 +207,7 @@ function tallyhoQuarryCandidate(state, e) {
   // possession after the call. CN-2 can score a pilot's work there but a
   // licensed gun must never bolt or kill another owner's cast for them.
   if (e.flags?.missionPinned || d.missionId || d.missionTag || d.storyTarget || d.encounter
-      || d.namedCaptainId || d.authoredCharacter || d.boss || d.bossId
+      || d.namedCaptainId || d.authoredCharacter || d.boss
       || d.surrenderRecovery || d.nonlethalCustody) return false;
   const ai = d.ai;
   if (ai?.passive || ai?.lawful || ai?.surrendered || e.team === 0 || e.team === 2) return false;
