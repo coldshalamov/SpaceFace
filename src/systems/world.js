@@ -2804,6 +2804,23 @@ export const world = {
     const rec = bag && bag.byId && worldRecordId != null ? bag.byId[worldRecordId] : null;
     if (!rec || rec.jobId == null) return false;
     if (jobId != null && rec.jobId !== jobId) return false;
+    // Release only when no remaining mission still needs the record (W2): a
+    // mission may reference it through params before any capture stamps
+    // missionId onto the record itself, and the live body's own stamp counts.
+    const state = this.state;
+    const live = state && state.entities && typeof state.entities.get === 'function'
+      ? [...state.entities.values()].find((e) => e && e.data && e.data.worldRecordId === worldRecordId)
+      : null;
+    if (live && live.data && (live.data.missionId || live.data.missionTag)) return false;
+    const activeMissions = state && state.missions && Array.isArray(state.missions.active) ? state.missions.active : [];
+    const missionNeeds = activeMissions.some((m) => {
+      if (!m || m.status === 'completed' || m.status === 'failed' || m.status === 'expired') return false;
+      if (m.targetRecordId === worldRecordId || m.worldRecordId === worldRecordId || m.subjectRecordId === worldRecordId) return true;
+      const params = m.params && typeof m.params === 'object' ? m.params : {};
+      return Object.values(params).some((v) => v === worldRecordId)
+        || Object.values(params).some((v) => Array.isArray(v) && v.includes(worldRecordId));
+    });
+    if (missionNeeds) return false;
     // upsertRecord's retention latch intentionally never relaxes; this hook is the one writer
     // that may, and only for the job anchor it owns.
     const demoted = normalizeRecord({ ...rec, jobId: null, retentionClass: null });

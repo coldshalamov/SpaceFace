@@ -1248,7 +1248,7 @@
         "src/systems/tetherGameplay.js": 4300,
         "src/systems/traffic.js": 5114,
         "src/systems/weapons.js": 4619,
-        "src/systems/world.js": 9329,
+        "src/systems/world.js": 9346,
         "src/ui/asteroid/asteroidRenderer3d.js": 8856,
         "src/ui/asteroid/asteroidScreen.js": 3728,
         "src/ui/chart/chartMarks.js": 4313,
@@ -3371,5 +3371,5 @@
       }
     }
   },
-  "changeReason": "missions.destroy drains the black-flag generation through the shared teardown routine and retains failed offs for retry."
+  "changeReason": "Job-anchor release checks remaining missions and the live body stamp before demoting retention (W2)."
 }
