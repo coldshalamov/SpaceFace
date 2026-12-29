@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { DEG, PASSAGE_BY_SECTOR, PASSAGE_ENTRY, PASSAGE_EXIT, PASSAGE_MODELS } from '../data/flightPassages.js';
+import {
+  DEG, PASSAGE_BY_SECTOR, PASSAGE_ENTRY, PASSAGE_EXIT, PASSAGE_MODELS, passageTrapKey, passageTrapSpent,
+} from '../data/flightPassages.js';
 import { VAULT_BY_SECTOR, vaultBulkhead } from '../data/wreckVaults.js';
 import { modelTruthRow } from '../data/modelTruth.js';
 import { SHIP_SILHOUETTES } from '../data/shipSilhouettes.js';
@@ -18,6 +20,8 @@ const DARK = 0x365777;
 const SALVAGE = 0xce94ff;
 const BANK = 0xff6276;
 const CREST = 0x9dff72;
+const ARC = 0x24eaff;
+const VENT = 0xff6220;
 
 function nearestSquare(site, x, z) {
   const vault = VAULT_BY_SECTOR[site.sectorId];
@@ -189,7 +193,9 @@ function navigationLamp() {
       }
       if (i) {
         const b = pos.length / 3 - 4;
-        indices.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
+        // At each tip two adjacent vertices have converged to a point.
+        if (i > 1) indices.push(b, b + 2, b + 1);
+        if (i < profile.length - 1) indices.push(b + 1, b + 2, b + 3);
       }
     }
   }
@@ -285,6 +291,40 @@ function mountLights(root, site) {
       }
     }
   }
+  // A broken lightning stroke over the drum, a pair of hot vents
+  // pointing into the kill zone. Their colour belongs to the fixture.
+  const traps = [];
+  for (const i of site.trap?.bars || []) {
+    const [key, x, z, length] = site.bars[i];
+    const bounds = modelTruthRow(PASSAGE_MODELS[key]).bounds;
+    const h = bounds.max[1] * length / bounds.size[0] + 1.2;
+    const start = count;
+    const arc = site.trap.kind === 'drain';
+    if (arc) {
+      for (const side of [-1, 1]) {
+        bar(x, h, z + side * length * 0.16, length * 0.5, 3.9, 3.9, -0.81, ARC);
+        bar(x + side * length * 0.45, 0, z, 3.5, h * 1.7, 3.5, 0, ARC);
+      }
+      bar(x, h, z, length * 0.39, 3.9, 3.9, 0, ARC);
+    } else {
+      const toward = x > 0 ? -1 : 1;
+      const vertical = new THREE.Matrix4().makeRotationZ(Math.PI / 2);
+      for (const side of [-1, 1]) {
+        bar(x, h, z + side * length * 0.15, length * 0.62, 5.6, 5.6, -side * toward * 0.57, VENT);
+        // The cap disappears on a level approach. Carry its heat down
+        // both pitched shoulders of the slag, in either direction of travel.
+        m.makeRotationX(-side * 0.68).multiply(vertical)
+          .scale(size.set(.49, .099, .099).multiplyScalar(length));
+        for (const offset of [-.09, .135]) {
+          m.setPosition(x + length * offset, length * .23, z + side * length * .337);
+          root.setMatrixAt(count, m);
+          root.setColorAt(count++, color.setHex(VENT));
+        }
+      }
+    }
+    traps.push({ start, end: count, ready: passageTrapKey(site, i),
+      tint: arc ? ARC : VENT, spent: false });
+  }
   // In Chase the green line rises above the blue dive and returns toward
   // the deck. Leave gaps between the lights so the pilot can aim through
   // them. Keep these last so the overhead rig can omit them in one count.
@@ -303,7 +343,18 @@ function mountLights(root, site) {
   root.instanceColor.needsUpdate = true;
   root.computeBoundingSphere();
   root.rotation.y = -site.rot;
-  return { levelCount, chaseCount: count };
+  return { levelCount, chaseCount: count, traps };
+}
+
+function signalCharge(batch, traps, state) {
+  for (const marker of traps) {
+    const spent = passageTrapSpent(state, marker.ready);
+    if (marker.spent === spent) continue;
+    marker.spent = spent;
+    const color = new THREE.Color(spent ? DARK : marker.tint);
+    for (let i = marker.start; i < marker.end; i++) batch.setColorAt(i, color);
+    batch.instanceColor.needsUpdate = true;
+  }
 }
 
 // The structure below a wreck is a single opaque draw. Raised ribs, vents
@@ -552,6 +603,7 @@ export function createPassageView(scene, state, renderer) {
       root.position.set(x - origin.x, 0, z - origin.z);
       const chase = (site.crest || pilot.pos.y < -19) && resolveSteeringView(state) === 'racing';
       root.count = chase ? lights.chaseCount : lights.levelCount;
+      if (lights.traps.length) signalCharge(root, lights.traps, state);
       root.visible = true;
       if (echo) echo.visible = false;
       if (!renderer || !(pilot.pos.y < -19) || chase) return;

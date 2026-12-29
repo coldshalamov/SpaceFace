@@ -183,6 +183,58 @@ test('the light batch follows rebasing, leaves ordinary flight alone and never l
   assert.equal(scene.children.length, 0);
 });
 
+test('only the fired drum or slag goes dark, including a return during its recharge', () => {
+  const state = createGameState(912);
+  const scene = new THREE.Scene();
+  state.mode = 'flight';
+  const pilot = { id: 997, alive: true };
+  state.playerId = pilot.id;
+  state.entities.set(pilot.id, pilot);
+  const view = createPassageView(scene, state);
+  const traps = FLIGHT_PASSAGES.filter(s => s.trap);
+  assert.deepEqual(traps.map(site => site.trap.kind).sort(), ['blast', 'drain']);
+  for (const site of traps) {
+    state.world.currentSectorId = site.sectorId;
+    pilot.pos = sectorLocalToGlobalForSector(site.entry, site.sectorId);
+    const arc = site.trap.kind === 'drain';
+    const tint = arc ? 0x24eaff : 0xff6220;
+    const key = site.id + '_trap_' + site.trap.bars[0] + '_ready';
+    state.simTime = 110;
+    state.story.flags[key] = 117;
+    view.frame();
+    const batch = scene.children[0];
+    const color = new THREE.Color(), m = new THREE.Matrix4();
+    function lit() {
+      const result = [];
+      for (let i = 0; i < batch.count; i++) {
+        batch.getColorAt(i, color);
+        if (color.getHex() !== tint) continue;
+        batch.getMatrixAt(i, m);
+        result.push(m.elements[12]);
+      }
+      return result;
+    }
+    const each = arc ? 5 : 6;
+    assert.equal(lit().length, (site.trap.bars.length - 1) * each);
+    const x = site.bars[site.trap.bars[0]][1];
+    assert.ok(!lit().includes(x));
+    const rev = batch.instanceColor.version;
+    state.simTime = 116.99;
+    view.frame();
+    assert.equal(batch.instanceColor.version, rev, 'no continuous colour upload');
+    state.simTime = 117;
+    view.frame();
+    assert.equal(lit().length, site.trap.bars.length * each);
+    assert.ok(lit().includes(x));
+    assert.equal(batch.instanceColor.version, rev + 1);
+    state.story.flags[key] = 133;
+    view.frame();
+    assert.equal(batch.instanceColor.version, rev + 2);
+    assert.ok(!lit().includes(x));
+  }
+  view.dispose();
+});
+
 test('a wreck has one opaque set of lower decks, with blue gaps, flush ends and one shared material', () => {
   const state = createGameState(834), scene = new THREE.Scene();
   const pilot = { id: 367, alive: true };

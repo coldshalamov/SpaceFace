@@ -48,6 +48,15 @@ export function passageBest(state, site, route) {
   return Number.isSafeInteger(value) && value > 0 ? value : 0;
 }
 
+// The shot and the lamp read the same deadline, including on Continue.
+export function passageTrapKey(site, index) {
+  return site.id + '_trap_' + index + '_ready';
+}
+
+export function passageTrapSpent(state, key) {
+  return state.simTime < state.story?.flags?.[key];
+}
+
 export function passagePoint(site, x, z) {
   return { x: site.center[0] + site.cos * x - site.sin * z,
     z: site.center[1] + site.sin * x + site.cos * z };
