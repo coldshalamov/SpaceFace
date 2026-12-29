@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { assessJobs, compare, failures, inspect, nextAction, screenHistory, selectRuns, statusText, verifyCensus, verifyReviewedMerges, workflowRevisions } from '../scripts/ci/integration.mjs';
+import { assessJobs, compare, evidence, failures, inspect, nextAction, screenHistory, selectRuns, statusText, verifyCensus, verifyReviewedMerges, workflowRevisions } from '../scripts/ci/integration.mjs';
 import { createHash } from 'node:crypto';
 
 // Named tips make the exact ancestry explicit. Import all commits in one process.
@@ -176,6 +176,85 @@ test('missing evidence holds publication and still directs builders to the other
     return { cases: row.baseline ? [] : [['test/flight.mjs', 'case', 'wrong']], extra: [] };
   });
   assert.deepEqual(issues, ['Could not verify check 0: missing report', 'all-tests 1: 1 differences\ntest/flight.mjs']);
+});
+
+function evidenceCache(t) {
+  const root = mkdtempSync(join(tmpdir(), 'sf-evidence-test-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  return root;
+}
+
+test('a transient job or log read retries only that request and keeps the actual failed case', t => {
+  const cache = evidenceCache(t);
+  const row = { databaseId: 41, attempt: 2, workflowName: 'check', conclusion: 'failure' };
+  const at = '2026-01-01T10:00:00Z';
+  const step = { name: 'Validate Orchard worker Continue', startedAt: at, completedAt: at, conclusion: 'failure' };
+  let views = 0, logs = 0, downloads = 0;
+  const result = evidence(cache, row, (...args) => {
+    if (args[0] === 'api') {
+      assert.deepEqual(args, ['api', 'repos/coldshalamov/SpaceFace/actions/jobs/73/logs', '--allow-escape-sequences']);
+      if (!logs++) throw Error('gh: Bad Gateway (HTTP 502)');
+      return ['not ok 1 - lost pose', '# fail 1', '# cancelled 0'].map(line => at + ' ' + line).join('\n');
+    }
+    if (args[1] === 'view') {
+      assert.deepEqual(args, ['run', 'view', '41', '--json', 'jobs']);
+      if (!views++) throw Object.assign(Error('spawnSync gh'), { code: 'ETIMEDOUT' });
+      return JSON.stringify({ jobs: [{ databaseId: 73, name: 'static', conclusion: 'failure', steps: [step] }] });
+    }
+    assert.deepEqual(args.slice(0, -1), ['run', 'download', '41', '--pattern', 'check-report-*', '--dir']);
+    downloads++;
+    for (const [group, total] of Object.entries({ static: 3, sim: 4, browser: 8, feel: 1 })) {
+      for (let index = 1; index <= total; index++) {
+        const dir = join(args.at(-1), 'check-report-' + group + (total > 1 ? '-' + index : ''), 'run');
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(join(dir, 'report.json'), JSON.stringify({ group, shard: { index, total },
+          commandCount: 1, results: [{ ok: true }], failingCount: 0 }));
+      }
+    }
+  });
+  assert.deepEqual([views, logs, downloads], [2, 2, 1]);
+  assert.deepEqual(result, { cases: [], extra: [['check', 'static', step.name, 'lost pose']] });
+  assert.deepEqual(evidence(cache, row, () => assert.fail('already cached')), result);
+});
+
+test('unavailable reads stop at two and access errors never retry or cache a result', t => {
+  const cache = evidenceCache(t);
+  const row = { databaseId: 42, attempt: 1, workflowName: 'all-tests', conclusion: 'success' };
+  for (const [failure, limit] of [
+    ['{"jobs":[]}', 2], ['', 2], [Error('connection reset by peer'), 2],
+    [Object.assign(Error('Command failed: gh run view'), { status: 1, stdout: '', stderr: '' }), 2],
+    [Error('Bad credentials (HTTP 401)'), 1], [Error('HTTP 403'), 1], [Error('HTTP 429'), 1],
+    [Error('secondary rate limit (HTTP 503)'), 1], [Object.assign(Error('timeout'), { status: 4 }), 1],
+    [Error('invalid flag'), 1],
+  ]) {
+    let requests = 0;
+    assert.throws(() => evidence(cache, row, () => {
+      requests++;
+      if (failure instanceof Error) throw failure;
+      return failure;
+    }), failure instanceof Error ? failure : /No jobs/);
+    assert.equal(requests, limit, String(failure));
+    assert.deepEqual(readdirSync(cache), []);
+  }
+});
+
+test('partial downloads cannot complete one another or populate the evidence cache', t => {
+  const cache = evidenceCache(t), dirs = [];
+  const row = { databaseId: 43, attempt: 1, workflowName: 'all-tests', conclusion: 'success' };
+  assert.throws(() => evidence(cache, row, (...args) => {
+    if (args[1] === 'view') return '{"jobs":[{"conclusion":"success"}]}';
+    const dir = args.at(-1);
+    dirs.push(dir);
+    for (let i = 1; i <= 14; i++) {
+      if ((i === 1) !== (dirs.length === 1)) continue;
+      mkdirSync(join(dir, 'failures-' + i));
+      writeFileSync(join(dir, 'failures-' + i, 'failures-' + i + '.jsonl'), '{"finished":true,"failed":0}');
+    }
+    if (dirs.length === 1) throw Error('unexpected EOF');
+  }), /ENOENT.*failures-1[\\/]/);
+  assert.equal(new Set(dirs).size, 2);
+  assert.ok(dirs.every(dir => !existsSync(dir)));
+  assert.deepEqual(readdirSync(cache), []);
 });
 
 test('two commands sharing a timestamp never borrow a failure or the next TAP footer', () => {

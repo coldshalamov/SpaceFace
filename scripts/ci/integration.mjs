@@ -17,7 +17,7 @@ const run = (cmd, args) => execFileSync(cmd, args, {
   stdio: ['ignore', 'pipe', 'pipe'],
 }).trim();
 const git = (...args) => run('git', args);
-const gh = (...args) => run('gh', [...args, '--repo', repo]);
+const gh = (...args) => run('gh', args[0] === 'api' ? args : [...args, '--repo', repo]);
 const json = path => JSON.parse(readFileSync(path, 'utf8'));
 const assert = (ok, why) => { if (!ok) throw Error(why); };
 
@@ -142,28 +142,58 @@ function runs(ref, sha) {
     '--limit', '50', '--json', 'workflowName,headBranch,headSha,event,status,conclusion,databaseId,attempt')), ref, sha);
 }
 
-function evidence(folder, row) {
+// A completed run can briefly have no jobs or logs. Retry the individual
+// read once, never the evidence checks or a write to GitHub.
+function readResult(read, missing) {
+  let value;
+  try {
+    value = read();
+  } catch (error) {
+    const why = [error.code, error.stderr || error.message].join(' ');
+    if (error.status === 4 || /HTTP (401|403|429)|rate[-_ ]?limit|too many requests|authenticat|auth login|bad credentials/i.test(why)) throw error;
+    const network = /ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|timeout|timed out|deadline exceeded/i.test(why)
+      || /connection (reset|refused)|error connecting|could not resolve host|unexpected EOF/i.test(why);
+    const unavailable = /HTTP 5\d\d|logs? not (available|found)|no artifacts found/i.test(why)
+      || (error.status === 1 && error.stderr === '' && !error.stdout);
+    if (!network && !unavailable) throw error;
+  }
+  if (value == null) value = read();
+  assert(value != null, missing);
+  return value;
+}
+
+export function evidence(folder, row, request = gh) {
   const id = String(row.databaseId);
   const name = row.workflowName;
   const cache = join(folder, id + '-' + row.attempt + '.json');
   if (existsSync(cache)) return json(cache);
-  const jobs = JSON.parse(gh('run', 'view', id, '--json', 'jobs')).jobs;
-  assert(jobs.length > 0, 'No jobs for ' + id);
-  const extra = assessJobs(name, jobs, jobId => run('gh',
-    ['api', 'repos/' + repo + '/actions/jobs/' + jobId + '/logs', '--allow-escape-sequences']));
+  const jobs = readResult(() => {
+    const rows = JSON.parse(request('run', 'view', id, '--json', 'jobs') || '{}')?.jobs;
+    return Array.isArray(rows) && rows.length ? rows : null;
+  }, 'No jobs for ' + id);
+  const extra = assessJobs(name, jobs, jobId => readResult(() => {
+    const path = 'repos/' + repo + '/actions/jobs/' + jobId + '/logs';
+    return request('api', path, '--allow-escape-sequences') || null;
+  }, 'No log for job ' + jobId));
   const temp = mkdtempSync(join(tmpdir(), 'sf-artifacts-'));
+  let cases;
   try {
     const pattern = { check: 'check-report-*', 'all-tests': 'failures-*', endurance: 'endurance-*' }[name];
-    gh('run', 'download', id, '--pattern', pattern, '--dir', temp);
+    const dir = readResult(() => {
+      // A failed download can leave a subset of the shards behind.
+      const target = mkdtempSync(join(temp, 'attempt-'));
+      request('run', 'download', id, '--pattern', pattern, '--dir', target);
+      return readdirSync(target).length ? target : null;
+    }, 'No artifacts for ' + id);
     const source = name === 'endurance' ? git('show', row.headSha + ':.github/workflows/endurance.yml') : '';
-    const cases = failures(temp, name, source);
+    cases = failures(dir, name, source);
     assert((cases.length > 0 || extra.length > 0) === (row.conclusion === 'failure'), 'Unexplained result ' + id);
-    const data = { cases, extra };
-    writeFileSync(cache, JSON.stringify(data));
-    return data;
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
+  const data = { cases, extra };
+  writeFileSync(cache, JSON.stringify(data));
+  return data;
 }
 
 export function compare(reference, candidate) {
