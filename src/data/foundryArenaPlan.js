@@ -261,7 +261,7 @@ const COVER_BANKS = [
 ];
 const BOSS_BANK = { x: 271, z: -140, dx: 11, dz: 8 };
 
-function bankSeat(at, hall, phase, spin, i, u, v) {
+function bankSeat(at, hall, phase, wave, spin, i, u, v) {
   const bearing = spin + (i / FOUNDRY_BANK_IDS.length) * TAU + (u - 0.5) * 0.5;
   const distance = 240 + v * 70;
   if (hall) {
@@ -272,7 +272,9 @@ function bankSeat(at, hall, phase, spin, i, u, v) {
       for (let k = 0; k < 6; k++, angle += TAU / 6) {
         const x = Math.cos(angle) * distance, z = Math.sin(angle) * distance;
         // Leave the painted Kiln 7 wreck a free tow out of the court.
-        if (x <= (z > -36 ? -270 : -252) && z >= -100 && z <= 75) return point(at, x, z);
+        // Leave a wider return on the round with the spill crate. A
+        // loaded swing must still clear the rocks in the starting court.
+        if (x <= (z > -36 ? -270 : -252) && z >= -100 && z <= 75) return point(at, wave === 1 ? x - 10 : x, z);
       }
     }
     const rail = phase === 'loose_plate' ? COVER_BANKS[i]
@@ -330,7 +332,7 @@ export function planFoundryToys({ phase, at, lane, across, spin, wave, seed, hal
   const rng = mulberry32((arenaStreamSeed(seed, wave) ^ FOUNDRY_TOY_SALT) >>> 0);
   const toys = [];
   for (let i = 0; i < FOUNDRY_BANK_IDS.length; i++) {
-    const pos = bankSeat(at, hall, phase, spin, i, rng(), rng());
+    const pos = bankSeat(at, hall, phase, wave, spin, i, rng(), rng());
     const length = Math.hypot(pos.x - at.x, pos.z - at.z) || 1;
     toys.push({
       id: FOUNDRY_BANK_IDS[i],
