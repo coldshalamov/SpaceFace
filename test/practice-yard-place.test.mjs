@@ -6,6 +6,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
+import { surfaceContactFromBodies } from '../src/core/surfaceContact.js';
+import { compileAttackSpec } from '../src/combat/attackSpec.js';
+import { createLineage } from '../src/combat/attackLineage.js';
+import { resolveLiveAttackHit } from '../src/combat/attackHit.js';
+import { WEAPON_BY_ID } from '../src/data/weapons.js';
 import {
   HELIOS_PRACTICE_YARD as YARD,
   practiceYardMouthCenter,
@@ -88,6 +93,75 @@ function fixture({ sector = YARD.sectorId, runKind = 'adventure', playerPos = nu
   const popupsFrom = (sender) => popups.filter((p) => p.sender === sender);
   return { state, bus, sys, player, bodies, bodyOf, tick, popups, cues, propCalls, popupsFrom };
 }
+
+test('every lap and fitting lane clears the pilot, crusher intake, rack and other drones', () => {
+  const mouth = practiceYardMouthCenter();
+  const obstacles = [
+    { x: 0, z: 0, radius: 14 },
+    { x: mouth.x - YARD.center.x, z: mouth.z - YARD.center.z, radius: YARD.crusher.mouthRadius },
+    { ...YARD.board.offset, radius: 18 },
+    ...YARD.throwables.map(slot => ({ ...slot.offset, radius: slot.radius })),
+  ];
+  function checkLayout(name, points, radius) {
+    for (const [i, { x, z }] of points.entries()) {
+      assert.ok(Math.hypot(x, z) + radius < YARD.radius, name);
+      for (const other of obstacles) {
+        assert.ok(Math.hypot(other.x - x, other.z - z) > radius + other.radius, name);
+      }
+      for (const other of points.slice(0, i)) {
+        assert.ok(Math.hypot(other.x - x, other.z - z) > radius * 2, name);
+      }
+    }
+  }
+  // Bounded corrective thrust allows the faster targets to run wide.
+  checkLayout('courses', YARD.drills.map(d => d.offset), YARD.orbitRadius + YARD.droneRadius + 12);
+  for (const [name, trial] of Object.entries(YARD.trials)) {
+    checkLayout(name, trial.offsets.map(([x, z]) => ({ x, z })), YARD.droneRadius);
+  }
+});
+
+test('the three bank lanes reflect a fitted bolt at the drone behind the pilot', () => {
+  const f = fixture({ playerPos: YARD.center });
+  f.bus.emit('dock:undocked', { committed: true, practiceTrial: 'bank' });
+  f.tick();
+  const drones = f.state.entityList.filter(e => e.data?.practiceYardTarget);
+  assert.equal(drones.length, 3);
+  const weapon = WEAPON_BY_ID.get('wpn_pulse_laser_s');
+  const { spec } = compileAttackSpec({ weaponId: weapon.id, modifiers: [['mod_bank_shot', 1]] });
+  for (const [i, slot] of ['rock_a', 'rock_b', 'rock_c'].entries()) {
+    const rock = f.bodyOf(slot);
+    const drone = drones[i];
+    const x = rock.pos.x + rock.physicsBody.radius;
+    const gap = drone.pos.x - x;
+    assert.ok(gap / 2 > f.player.radius + drone.radius);
+    assert.ok(gap * 1.5 < Math.min(weapon.range, WEAPON_BY_ID.get('unique_mirrorjaw_pulse').range));
+    const projectile = { id: i + 1, vel: { x: -weapon.projSpeed, z: 0 }, pos: { x, z: rock.pos.z } };
+    const receipt = surfaceContactFromBodies(projectile, rock, { normal: { x: 1, z: 0 } }, f.state.tick);
+    const runtime = createLineage({ spec, createdTick: f.state.tick - 1, sourceEntityId: f.player.id });
+    const hit = resolveLiveAttackHit({ spec, runtime, projectile, target: rock, tick: f.state.tick, payload: { receipt } });
+    assert.equal(hit.consume, false, hit.reason);
+    assert.equal(runtime.remaining.bounces, 0);
+    assert.ok(projectile.vel.x > 0);
+    assert.ok(Math.abs(projectile.pos.z + gap * projectile.vel.z / projectile.vel.x - drone.pos.z) < drone.radius);
+  }
+  assert.equal(f.bodyOf('crate_a').data.surfaceMaterial, undefined);
+});
+
+test('saved practice stones regain the bank surface without replacing the moved stone', () => {
+  const f = fixture();
+  f.tick();
+  const rock = f.bodyOf('rock_b');
+  f.bus.emit('save:restoring');
+  delete rock.data.surfaceMaterial;
+  rock.alive = true;
+  rock.pos.x += 50;
+  f.state.entities.set(rock.id, rock);
+  f.bus.emit('save:loaded');
+  f.tick();
+  assert.equal(f.bodyOf('rock_b'), rock);
+  assert.equal(rock.data.surfaceMaterial, 'bank_stone');
+  assert.equal(f.bodies().length, YARD.throwables.length);
+});
 
 test('the yard materializes charted beside Helios with free throwables, a crusher, and one hail', () => {
   const f = fixture();

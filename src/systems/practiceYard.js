@@ -24,6 +24,7 @@ import { HELIOS_PRACTICE_YARD, practiceYardMouthCenter, practiceYardSlotPos } fr
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { finiteXZ } from '../core/math.js';
+import { withBankStone } from '../core/surfaceContact.js';
 
 const YARD = HELIOS_PRACTICE_YARD;
 const ROCK_TYPE_ID = 'ast_common_rock';
@@ -63,7 +64,9 @@ export function practiceYardThrowableSpec(slotDef) {
     hull: ROCK_HULL, hullMax: ROCK_HULL, collides: true,
     homeSectorId: YARD.sectorId,
     physicsBody: { dynamic: true, radius: asteroidColliderRadius(ROCK_TYPE_ID, slotDef.radius), mass: slotDef.mass },
-    data: {
+    // Only training props reflect a fitted Bank Shot. Ore fields keep their
+    // normal surface law, and ordinary shots still consume on first contact.
+    data: withBankStone({
       typeId: ROCK_TYPE_ID, size: slotDef.radius, tier: 1, tierCap: 1,
       oreHP: ROCK_HULL, oreHPMax: ROCK_HULL,
       yieldU: 0, pctEjected: 0, respawnSec: 0,
@@ -71,8 +74,8 @@ export function practiceYardThrowableSpec(slotDef) {
       masslineTetherable: true,
       runtimeOwner: 'practiceYard',
       homeSectorId: YARD.sectorId,
-      scanLabel: 'Practice stone · free · latch, swing, release',
-    },
+      scanLabel: 'Practice stone · swing, throw or bank a shot',
+    }),
   };
 }
 
@@ -217,6 +220,7 @@ export function createPracticeYard() {
         const slot = this._slots.get(e.data.practiceYardSlot);
         if (!slot || slot.entity) continue;
         if (s.entities && typeof s.entities.get === 'function' && s.entities.get(e.id) !== e) continue;
+        if (slot.def.kind === 'rock') withBankStone(e.data);
         slot.entity = e;
         slot.generation = occupantGenerationOf(e);
         slot.respawnAtS = null;
@@ -327,8 +331,8 @@ export function createPracticeYard() {
             type: 'drone', team: 2, name: `Practice drone — ${course}`,
             pos: { x: YARD.center.x + (offset ? offset[0] : def.offset.x),
               z: YARD.center.z + (offset ? offset[1] : def.offset.z) },
-            vel: { x: 0, z: 0 }, radius: 9, mass: 30, hull: 35, hullMax: 35,
-            collides: true, physicsBody: { dynamic: true, radius: 9, mass: 30 },
+            vel: { x: 0, z: 0 }, radius: YARD.droneRadius, mass: 30, hull: 35, hullMax: 35,
+            collides: true, physicsBody: { dynamic: true, radius: YARD.droneRadius, mass: 30 },
             data: { kind: 'practice_target', practiceYardTarget: def.id, homeSectorId: YARD.sectorId,
               scanLabel: `Practice drone · ${course} · harmless` },
           });
@@ -347,9 +351,9 @@ export function createPracticeYard() {
           continue;
         }
         // Follow a circular course with bounded corrective thrust through the physics owner.
-        const phase = now * def.speed / 55;
-        const x = YARD.center.x + def.offset.x + Math.cos(phase) * 55;
-        const z = YARD.center.z + def.offset.z + Math.sin(phase) * 55;
+        const phase = now * def.speed / YARD.orbitRadius;
+        const x = YARD.center.x + def.offset.x + Math.cos(phase) * YARD.orbitRadius;
+        const z = YARD.center.z + def.offset.z + Math.sin(phase) * YARD.orbitRadius;
         const vx = -Math.sin(phase) * def.speed + (x - e.pos.x) * 0.8;
         const vz = Math.cos(phase) * def.speed + (z - e.pos.z) * 0.8;
         const physics = this.helpers?.combatPhysics;

@@ -29,9 +29,8 @@ export const HELIOS_PRACTICE_YARD = Object.freeze({
   center: Object.freeze(sectorLocalToGlobalForSector(CENTER_LOCAL, HELIOS_PRACTICE_YARD_SECTOR_ID)),
   radius: 280,
   threat: 0,
-  reason: 'A Concord-kept yard south-east of the starter seam: free stones and crates '
-    + 'to latch, swing and throw, and a crusher that eats what you feed it. Nothing '
-    + 'here is priced, mined or for sale.',
+  reason: 'Beat your drone times south-east of the starter seam. Try Bank Shot on the west stones '
+    + 'or swing a free crate into the east crusher. Nothing here is priced, mined or for sale.',
   // The yard materializes when a pilot is genuinely approaching (scope range), so a
   // deterministic replay that never comes near pays nothing and spawns nothing.
   materializeRadius: 700,
@@ -70,22 +69,28 @@ export const HELIOS_PRACTICE_YARD = Object.freeze({
     Object.freeze({ slot: 'crate_b', kind: 'crate', name: 'Practice crate', offset: Object.freeze({ x: 20, z: 180 }), radius: 11, mass: 80 }),
   ]),
   board: Object.freeze({ offset: Object.freeze({ x: -40, z: -210 }), readRadius: 75 }),
+  // The south, west and north loops leave the centre open for the pilot
+  // and keep the east intake out of the throw at every point of a lap.
+  orbitRadius: 55,
+  droneRadius: 9,
   drills: Object.freeze([
-    Object.freeze({ id: 'slow', name: 'Slow course', speed: 18, offset: Object.freeze({ x: 30, z: -100 }) }),
-    Object.freeze({ id: 'medium', name: 'Medium course', speed: 32, offset: Object.freeze({ x: 90, z: 0 }) }),
-    Object.freeze({ id: 'fast', name: 'Fast course', speed: 48, offset: Object.freeze({ x: 15, z: 90 }) }),
+    Object.freeze({ id: 'slow', name: 'Slow course', speed: 18, offset: Object.freeze({ x: 56, z: -146 }) }),
+    Object.freeze({ id: 'medium', name: 'Medium course', speed: 32, offset: Object.freeze({ x: -99, z: -5 }) }),
+    Object.freeze({ id: 'fast', name: 'Fast course', speed: 48, offset: Object.freeze({ x: 109, z: 108 }) }),
   ]),
   // Same three drones, no course timer. Offsets leave the crusher and rack clear.
   trials: Object.freeze({
-    punt: { offsets: [[-60, -35], [10, -35], [80, -35]],
+    punt: { offsets: [[-85, -60], [-12, -60], [61, -60]],
       cue: 'Knockback lane. Hit the lead drone into the other two. No motors, no prizes.' },
-    bank: { offsets: [[-20, -95], [65, 45], [-35, 95]],
-      cue: 'Bank Shot. Skim a stone on the west rack into a drone behind you.' },
+    // Three short east-west banks. Even the 240 WU Mirrorjaw can fly both
+    // legs from the gap without relying on extra flight after a bounce.
+    bank: { offsets: [[-72, 80], [-102, -40], [-32, -150]],
+      cue: 'Bank Shot. Slip between a west rack stone and its drone. Shoot straight west to hit the drone behind you.' },
     pierce: { offsets: [[55, -70], [55, 0], [55, 70]],
       cue: 'Piercing Core. Line up north to south and put a bolt through the row.' },
-    volley: { offsets: [[75, -35], [75, 0], [75, 35]],
+    volley: { offsets: [[61, -35], [61, 0], [61, 35]],
       cue: 'Fire down the middle. Watch how many hulls one trigger pull catches.' },
-    throw: { offsets: [[100, -90], [100, 0], [100, 90]],
+    throw: { offsets: [[66, -98], [66, 0], [66, 98]],
       cue: 'Grab a stone from the west rack. Put it through the east line.' },
   }),
   drillTargets: 3,
