@@ -9,9 +9,23 @@ import test from 'node:test';
 
 import { MODULES } from '../src/data/modules.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
-import { runOpeningSliceA6 } from '../tools/agentic/a6OpeningSlice.mjs';
+import { firstHitScan, runOpeningSliceA6 } from '../tools/agentic/a6OpeningSlice.mjs';
 
 const BEAT_ORDER = ['raid', 'throw_kill', 'collect', 'patrol_in_frame', 'dock', 'buy_fit', 'undock_fitted'];
+
+test('A6 release waits for a clear throw past a scout drone', () => {
+  // The opening Wasp would cross the drone in 1.27 s and reach the rock in 1.91 s.
+  const wasp = { id: 2, radius: 8, pos: { x: 0, z: 0 }, vel: { x: 200, z: 0 } };
+  const rock = { id: 3, type: 'asteroid', radius: 9, pos: { x: 399, z: 0 } };
+  const drone = { id: 4, type: 'drone', radius: 15, pos: { x: 277, z: 0 }, collides: true };
+  const scan = (...entities) => firstHitScan(wasp, entities, 1)?.e;
+  assert.equal(scan(rock, drone), undefined);
+  assert.equal(scan(drone, rock), undefined);
+  assert.equal(scan({ ...drone, pos: { x: 65, z: 0 } }), undefined, 'a nearby drone is never the aim');
+  assert.equal(scan({ ...drone, pos: { x: 430, z: 0 } }, rock), rock);
+  assert.equal(scan({ ...drone, collides: false }, rock), rock);
+  assert.equal(scan({ ...drone, activity: { simTier: 'S3_DORMANT' } }, rock), rock);
+});
 
 test('A6 opening slice plays all seven beats in order on seed 4242', { timeout: 900_000 }, async () => {
   const result = await runOpeningSliceA6({ seed: 4242 });

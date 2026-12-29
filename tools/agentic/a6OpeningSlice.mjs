@@ -50,6 +50,40 @@ function inFrame(cam, p) {
 }
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
+// A shelved far actor is a real hull in space but a kinematic-frozen one: its mirrored vel
+// is the row's last measured drift, not motion it is doing now — and it carries no live
+// collider, so a freed hull flies straight through it. Read it as static and never cut on
+// it: walking a ghost's stale velocity forward spends the catch on a meeting that never was.
+const SHELF_TIERS = new Set(['S2_ABSTRACT', 'S3_DORMANT', 'S4_AGGREGATE']);
+const shelfFrozen = (e) => !!(e && e.activity && SHELF_TIERS.has(e.activity.simTier));
+
+// Save the captured hull for a substantial target. A scout drone can
+// dodge during the flight and takes the pilot off the main encounter.
+const AIMABLE = new Set(['ship', 'asteroid', 'station', 'wreck', 'payload']);
+
+// The Rope releases immediately. Use its actual exit vector and swept
+// hulls, not a second orbit predictor. A ship can dodge a long flight.
+export function firstHitScan(payload, entities, playerId) {
+  const speed = Math.hypot(payload.vel.x, payload.vel.z);
+  if (speed < 150) return null;
+  let first = null, droneAt = Infinity;
+  for (const e of entities) {
+    if (!e?.pos || e.alive === false || e.collides === false || e.id === playerId || e.id === payload.id
+        || (e.type !== 'drone' && !AIMABLE.has(e.type)) || shelfFrozen(e) || dist(e.pos, payload.pos) > 2200) continue;
+    const c = solveCadenceRelease(payload, e, { horizon: 2.5 });
+    if (!c.onSolution || (first && first.c.impactTime <= c.impactTime)) continue;
+    // A scout still deflects the throw if we cross its hull before the intended hit.
+    if (e.type === 'drone') droneAt = Math.min(droneAt, c.impactTime);
+    else first = { e, c };
+  }
+  if (!first || droneAt < first.c.impactTime) return null;
+  const { e, c } = first;
+  // Drifting wrecks and powered craft can both change course before arrival.
+  if (e.type !== 'asteroid' && e.type !== 'station' && c.impactTime > 0.5) return null;
+  // A grazing impact loses too little speed to be a useful throw.
+  return c.clearance >= (payload.radius + e.radius) / 3 ? first : null;
+}
+
 const WATCHED_EVENTS = [
   'encounter:spawned', 'tether:attached', 'tether:detached', 'tether:broke', 'tether:broken',
   'tether:released', 'tether:cut', 'tether:releaseRated', 'tether:nearBreak', 'entity:killed',
@@ -278,19 +312,9 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
     return d;
   }
 
-  // A shelved far actor is a real hull in space but a kinematic-frozen one: its mirrored vel
-  // is the row's last measured drift, not motion it is doing now — and it carries no live
-  // collider, so a freed hull flies straight through it. Read it as static and never cut on
-  // it: walking a ghost's stale velocity forward spends the catch on a meeting that never was.
-  const SHELF_TIERS = new Set(['S2_ABSTRACT', 'S3_DORMANT', 'S4_AGGREGATE']);
-  const shelfFrozen = (e) => !!(e && e.activity && SHELF_TIERS.has(e.activity.simTier));
-
   // What the thrown payload should meet. The release solver has a 6 s contact horizon, so the
   // aim must sit within ~6×relativeSpeed of the PAYLOAD — the nearest aimable body wins.
   let pinnedAimId = null;
-  // Save the captured hull for a substantial target. A scout drone can
-  // dodge during the flight and takes the pilot off the main encounter.
-  const AIMABLE = new Set(['ship', 'asteroid', 'station', 'wreck', 'payload']);
   function throwAimTarget() {
     const payload = payloadId != null ? state.entities.get(payloadId) : null;
     const ref = (payload && payload.pos) || player.pos;
@@ -320,27 +344,6 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
     }
     if (best) pinnedAimId = best.id;
     return best;
-  }
-
-  // The Rope releases immediately. Use its actual exit vector and swept
-  // hulls, not a second orbit predictor. A ship can dodge a long flight.
-  function firstHitScan(payload) {
-    const speed = Math.hypot(payload.vel.x, payload.vel.z);
-    if (speed < 150) return null;
-    let first = null;
-    for (const e of state.entityList) {
-      if (!e?.pos || e.alive === false || e.collides === false || e.id === playerId || e.id === payload.id
-          || !AIMABLE.has(e.type) || shelfFrozen(e) || dist(e.pos, payload.pos) > 2200) continue;
-      const c = solveCadenceRelease(payload, e, { horizon: 2.5 });
-      if (!c.onSolution || (first && first.c.impactTime <= c.impactTime)) continue;
-      first = { e, c };
-    }
-    if (!first) return null;
-    const { e, c } = first;
-    // Drifting wrecks and powered craft can both change course before arrival.
-    if (e.type !== 'asteroid' && e.type !== 'station' && c.impactTime > 0.5) return null;
-    // A grazing impact loses too little speed to be a useful throw.
-    return c.clearance >= (payload.radius + e.radius) / 3 ? first : null;
   }
 
   function tryEmergencyDock() {
@@ -639,7 +642,7 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
       const overspeed = vtNow > 450;
       masslineCmd({ lineControl: true, lineLength: overspeed ? 1 : -1, orbitDirection: orbitSign, pump: !overspeed });
       if (swingStart == null) swingStart = t;
-      const scan = firstHitScan(payload);
+      const scan = firstHitScan(payload, state.entityList, playerId);
       if (scan) {
         expectedVictimId = scan.e.id;
         flyMin = null;
