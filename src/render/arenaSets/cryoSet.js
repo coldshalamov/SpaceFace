@@ -23,7 +23,7 @@ function shelterApproachChevrons(level) {
       const angle = bearing + side * halfOpening;
       const radius = island.warmRadius - 12;
       return {
-        x: island.x + Math.cos(angle) * radius,
+        x: island.x + Math.cos(angle) * radius, y: -16,
         z: island.z + Math.sin(angle) * radius,
         yaw: Math.PI - angle,
         lengthWu: 9,
@@ -32,13 +32,35 @@ function shelterApproachChevrons(level) {
   });
 }
 
+// The liner's rescue launch ran from the ice pile to the split reactor.
+// Give the pilot a bearing before the slide. The lamps converge on the
+// existing pair at the warm lip, below the plume's southern edge on the map.
+function rescueLights(level) {
+  const reactor = level.islands.reactor;
+  const approach = [
+    [-750, 475], [-690, 420], [-568, 471], [-426, 490], [-250, 496],
+    [-61, 516], [133, 541], [322, 580], [516, 617],
+  ];
+  const lamps = approach.map(([x, z], i) => {
+    const [nx, nz] = approach[i + 1] || [reactor.x, reactor.z];
+    return { x, z, y: -16, yaw: Math.atan2(z - nz, nx - x), lengthWu: 12 };
+  });
+  // Once the pilot has grip, either hold the channel or turn behind the
+  // freighter. Each pair brackets an exit, leaving its centre unlit.
+  for (const side of [-1, 1]) {
+    lamps.push({ x: reactor.x - 55, z: reactor.z + side * 59, y: -16, yaw: 0, lengthWu: 10 },
+      { x: 830 + side * 49, z: 806, y: -16, yaw: -Math.PI / 2, lengthWu: 10 });
+  }
+  return lamps;
+}
+
 export function createCryoSet(scene, opts = {}) {
   const level = spaceLevelFor('cryo_drift', { x: 0, z: 0 });
   // Salvage beacons bracket each sheltered approach and point into full-grip flight.
   // Their amber arms share the existing perimeter instance batch.
   const set = createSpaceStageSet(scene, 'cryo_drift', level, {
     ...opts,
-    approachChevrons: shelterApproachChevrons(level),
+    approachChevrons: [...shelterApproachChevrons(level), ...rescueLights(level)],
   });
   const frame = set.frame;
   const dispose = set.dispose;

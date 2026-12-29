@@ -389,7 +389,7 @@ function mountCircuitSignage(ctx, parent, rows) {
  * `opts.gates`: [{ pos, dir, id }] — the authored Jump-Ring hangs over a riveted sill whose toothed
  * lip and light bar face the room. Nothing stands in the opening: nothing there would stop a ship.
  * `opts.markedCorridor` is an authored passage with two endpoints; `opts.approachChevrons`
- * are optional stage-local tips `{ x, z, yaw, lengthWu }` pointing along their rotated local +X.
+ * are optional stage-local tips `{ x, y, z, yaw, lengthWu }` pointing along their rotated local +X.
  */
 export function mountPerimeterGatesAndBuoys(ctx, opts = {}) {
   const gates = Array.isArray(opts.gates) ? opts.gates : [];
@@ -465,7 +465,7 @@ export function mountPerimeterGatesAndBuoys(ctx, opts = {}) {
     for (const side of [-1, 1]) {
       const yaw = tip.yaw + side * Math.PI / 5;
       // The forward ends meet at the supplied tip. Both arms stay in the buoy instance batch.
-      pipRows.push([tip.x - Math.cos(yaw) * length / 2, 34, tip.z + Math.sin(yaw) * length / 2,
+      pipRows.push([tip.x - Math.cos(yaw) * length / 2, tip.y ?? 34, tip.z + Math.sin(yaw) * length / 2,
         length, length * 5 / 24, length / 6, accentHex, yaw]);
     }
   }

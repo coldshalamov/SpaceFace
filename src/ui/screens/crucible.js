@@ -358,8 +358,8 @@ const signatureLine = (arenaId) =>
  */
 export const ARENA_DESCRIPTIONS = Object.freeze({
   helios_core: Object.freeze(['Madame Kiln’s Foundry', 'Swing a rock past the centre post. Dodge fire behind the west bank.', signatureLine('helios_core')]),
-  lagrange_crucible: Object.freeze(['Lagrange Rift', 'Tow ore through the split keel. Release sideways near the star to sling it back faster.', signatureLine('lagrange_crucible')]),
-  cryo_drift: Object.freeze(['Cryo Graveyard', 'Drift between the reactor halves to regain control. Knock frozen ships into the plume.', signatureLine('cryo_drift')]),
+  lagrange_crucible: Object.freeze(['Lagrange Rift', 'Boost through the split keel with ore. Let go at the double blue arrow to sling it back.', signatureLine('lagrange_crucible')]),
+  cryo_drift: Object.freeze(['Cryo Graveyard', 'Follow amber lights to the reactor for grip. Throw frozen ships into the plume.', signatureLine('cryo_drift')]),
 });
 
 /**

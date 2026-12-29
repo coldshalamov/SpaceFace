@@ -343,13 +343,17 @@ test('the live stage graph mounts the ice planet, amber plume and cathedral guid
     assert.deepEqual(guides, [[900, 34, -1822.5], [900, 34, -1657.5],
       [1500, 34, -1822.5], [1500, 34, -1657.5]], 'both pairs flank the translated east–west opening');
     const buoys = stage.root.getObjectByName('space-arena-buoy-pips');
-    assert.equal(buoys.count, 32, 'six shelter chevrons share the perimeter draw');
     const anchoredLevel = spaceLevelFor(ARENA, stage.center);
     const shelterNames = ['liner', 'cathedral', 'reactor'];
+    const perimeter = stage.diagnostics().buoys;
+    const firstLamp = perimeter + 4 * shelterNames.length;
+    const firstExit = firstLamp + 9 * 2;
+    assert.equal(perimeter, 20);
+    assert.equal(buoys.count, firstExit + 8, 'shelters, rescue route and both exits share the perimeter draw');
     for (let i = 0; i < shelterNames.length; i++) {
       const island = worldPoint(CRYO_ISLANDS[shelterNames[i]], stage.center);
       for (let side = 0; side < 2; side++) {
-        const arm = 20 + i * 4 + side * 2;
+        const arm = perimeter + i * 4 + side * 2;
         buoys.getMatrixAt(arm, matrix);
         const tip = buoys.localToWorld(new THREE.Vector3(0.5, 0, 0).applyMatrix4(matrix));
         const tail = buoys.localToWorld(new THREE.Vector3(-0.5, 0, 0).applyMatrix4(matrix));
@@ -359,6 +363,40 @@ test('the live stage graph mounts the ice planet, amber plume and cathedral guid
         assert.ok(anchoredLevel.solids.every(solid => hullDistance(tip, solid) > 24),
           'the lights lead through a free approach');
       }
+    }
+    function marker(i) {
+      buoys.getMatrixAt(i, matrix);
+      const tip = buoys.localToWorld(new THREE.Vector3(0.5, 0, 0).applyMatrix4(matrix));
+      const along = new THREE.Vector3(1, 0, 0).transformDirection(matrix);
+      buoys.getMatrixAt(i + 1, matrix);
+      const other = buoys.localToWorld(new THREE.Vector3(0.5, 0, 0).applyMatrix4(matrix));
+      assert.ok(tip.distanceTo(other) < 0.001 && tip.y < 0, 'both arms meet below the Rope');
+      return { tip, along: along.add(new THREE.Vector3(1, 0, 0).transformDirection(matrix)).normalize() };
+    }
+    function straight(a, b) {
+      for (let step = 0; step <= 24; step++) {
+        const p = a.clone().lerp(b, step / 24);
+        assert.notEqual(anchoredLevel.zoneAt(p.x, p.z), 'hot', 'the rescue lights avoid the exhaust');
+        assert.ok(anchoredLevel.solids.every(s => hullDistance(p, s) > 40), 'a pilot fits between the wrecks');
+      }
+    }
+    const route = Array.from({ length: 9 }, (_, i) => marker(firstLamp + 2 * i));
+    const start = worldPoint(CRYO_START, stage.center);
+    assert.ok(Math.hypot(start.x - route[0].tip.x, start.z - route[0].tip.z) < 90);
+    for (const [i, { tip, along }] of route.entries()) {
+      const next = route[i + 1]?.tip || marker(firstExit).tip.lerp(marker(firstExit + 4).tip, 0.5);
+      assert.ok(along.dot(next.clone().sub(tip).normalize()) > 0.999);
+      straight(tip, next);
+    }
+    const reactor = perimeter + 4 * shelterNames.indexOf('reactor');
+    const lip = marker(reactor).tip.lerp(marker(reactor + 2).tip, 0.5);
+    for (const i of [firstExit, firstExit + 2]) {
+      const a = marker(i), b = marker(i + 4);
+      assert.ok(a.along.dot(b.along) > 0.999 && a.tip.distanceTo(b.tip) > 90);
+      const exit = a.tip.lerp(b.tip, 0.5);
+      assert.equal(anchoredLevel.zoneAt(exit.x, exit.z), 'insulated', 'the turn comes at full grip');
+      straight(lip, exit);
+      straight(exit, exit.clone().addScaledVector(a.along, 240));
     }
     stage.root.traverse((node) => {
       if (node.geometry) {

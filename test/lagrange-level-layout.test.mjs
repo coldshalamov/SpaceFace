@@ -31,6 +31,7 @@ import {
   lagrangeRidePath,
   lagrangeSlingshotRead,
   planLagrangeSpaceInstall,
+  startLagrangeRide,
 } from '../src/systems/lagrangeCrucible.js';
 
 const ARENA = 'lagrange_crucible';
@@ -358,7 +359,8 @@ function assertApproachChevrons(stage) {
   const branchArms = 6;
   const westArms = runwayArms + 2 * branchArms;
   const coveArms = 8;
-  assert.equal(batch.count - first, westArms + coveArms, 'both routes share the perimeter draw');
+  const returnArms = 16;
+  assert.equal(batch.count - first, westArms + coveArms + returnArms, 'all three routes share the perimeter draw');
   const level = spaceLevelFor(ARENA);
   const gate = level.gates.find(value => value.id === 'crucible-gate-west');
   const arm = new Matrix4();
@@ -430,6 +432,34 @@ function assertApproachChevrons(stage) {
         `the ore approach stays at least 60 WU clear of ${hull.id}`);
     }
     from = tip;
+  }
+
+  // Read the drawn route, including the corner off the supply trail and
+  // the whole keel crossing. The bigger double arrow must offer a real sling.
+  const back = [];
+  for (let i = 0; i < returnArms; i += 2) {
+    const marker = readApproachChevron(batch, first + westArms + coveArms + i, arm, i < returnArms - 4 ? 10 : 15);
+    const { tip, heading } = marker;
+    const dir = { x: tip.x - from.x, z: tip.z - from.z };
+    assert.ok(dir.x < 0 && heading.x < 0 && tip.y < 0, 'the low return points west under the tow');
+    if (back.length) assert.ok(back.at(-1).heading.dot(new Vector3(dir.x, 0, dir.z).normalize()) > 0.999);
+    const halfLength = Math.hypot(dir.x, dir.z) / 2;
+    for (const hull of level.solids) {
+      assert.equal(runwayOverlapsSolid({ pos: from, dir }, hull, halfLength, 0, 60), false,
+        `the return leaves clearance for a loaded swing past ${hull.id}`);
+    }
+    back.push(marker);
+    from = tip;
+  }
+  assert.ok(back.at(-1).tip.distanceTo(back.at(-2).tip) < 30);
+  for (const { tip, heading } of back.slice(-2)) {
+    // A long tow can trail the ship. Allow a late cut too, 0.3 s at 600 WU/s.
+    for (const trail of [-180, 0, 60, 120]) {
+      const pos = tip.clone().addScaledVector(heading, -trail);
+      assert.equal(lagrangeSlingshotRead({ pos, vel: heading }).multiplier, 1.6);
+      assert.ok(startLagrangeRide(pos.x - LAGRANGE_CORE.x, pos.z - LAGRANGE_CORE.z,
+        heading.x * 600, heading.z * 600), 'the physical release owner admits the ride');
+    }
   }
 }
 
