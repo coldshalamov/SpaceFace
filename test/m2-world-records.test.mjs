@@ -966,3 +966,269 @@ test('real entity:killed path mints an ambient-classifiable tombstone', () => {
   assert.equal(isAmbientTombstoneWorldRecord(tombstone), true,
     'the real kill path produces a record the tombstone lane can bound');
 });
+
+// ── D2: actor lifecycle permutation test ────────────────────────────────────────────────────
+// Legal sequences of mark / shelve / revisit / transfer / unload / kill / Continue over two
+// named actors, checked against a tiny independent model after EVERY action. No production
+// behaviour is modelled here beyond the action contracts below; each action drives a real
+// world funnel:
+//   mark     world.upsertWorldRecord(live)        src/systems/world.js:2803
+//   shelve   world._setSectorTier(RECORD_ONLY)    src/systems/world.js:2987 -> 2467
+//   revisit  enterSector(CERES) + enterSector(HELIOS) (leave-and-return materialization)
+//   transfer world.transferRecordToVesselCustody  src/systems/world.js:2963 (shipjack stamps
+//            data.vesselId first, as src/systems/shipjack.js:268's registry does)
+//   unload   helpers.removeEntity(id,{immediate,reason:'virtualize'}) src/core/coreSystem.js:687
+//   kill     live: bus 'entity:killed' -> world._onDurableEntityKilled src/systems/world.js:946
+//            shelved: world.markWorldRecordDestroyed       src/systems/world.js:2953
+//   continue world.serialize -> JSON -> world.deserialize -> enterSector(HELIOS)
+// Model per actor: {owner: world|record|shipjack, status: live|terminal,
+// terminalReason: destroyed|custody_transferred, lastAcceptedTransfer}. Invariants compared
+// after every action: at most one live carrier per recordId; owner changes only where the
+// model transitions it; a terminal actor never resurrects and its terminal triple
+// (outcome/alive/custodyOutcome) never changes again (the no-second-terminal-payment proxy
+// in this bare world harness, which pays no economy reward).
+
+function d2Prng(seed) {
+  let a = (seed ^ 0x9e3779b9) >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function d2Drain(world) {
+  for (let i = 0; i < 512; i++) {
+    let more = false;
+    if (world._activeContinuousEnter && world._drainContinuousSectorEnter(1024)) more = true;
+    if (world._activeEnter && !world._activeEnter.done) {
+      world._drainDeferredSectorEnter(1024, false);
+      more = more || !world._activeEnter.done;
+    }
+    if (world._pendingResidency && world._pendingResidency.length) {
+      world._drainResidencyQueue(1024);
+      more = more || world._pendingResidency.length > 0;
+    }
+    if (!more) return;
+  }
+}
+
+function d2Inject(ctx, key, dx, dz) {
+  const { state, world, helpers } = ctx;
+  world.enterSector(HELIOS);
+  d2Drain(world);
+  const o = sectorGlobalOrigin(HELIOS);
+  const bag = state.world.sectorContents[HELIOS];
+  const actor = helpers.spawnEntity({
+    type: 'ship', team: 1, factionId: 'faction_reach',
+    pos: { x: o.x + dx, z: o.z + dz }, vel: { x: 0, z: 0 }, rot: 0.2,
+    radius: 6, mass: 15, hull: 55, hullMax: 80, collides: true,
+    data: {
+      defId: 'ship_hornet', enemyTypeId: 'reaver_pirate', level: 2, homeSectorId: HELIOS,
+    },
+  });
+  actor.homeSectorId = HELIOS;
+  world._assignDurableRecordId(actor, HELIOS, RECORD_KIND.NPC, `d2:${key}`, bag);
+  bag.enemies.push(actor.id);
+  return { key, recordId: actor.data.worldRecordId, vesselId: `vessel_d2_${key}` };
+}
+
+function d2ModelActor(injected) {
+  return {
+    ...injected,
+    owner: 'world',
+    status: 'live',
+    terminalReason: null,
+    terminalTriple: null,
+    lastAcceptedTransfer: null,
+  };
+}
+
+function d2Carriers(state, recordId) {
+  return state.entityList.filter((e) => e && e.alive && e.data && e.data.worldRecordId === recordId);
+}
+
+// Returns null when real state matches the model, else a precise mismatch description.
+function d2Compare(ctx, models, tier) {
+  const bag = ensureWorldRecords(ctx.state.world);
+  const realTier = ctx.state.world.residentSectors?.[HELIOS]?.tier;
+  if (realTier !== tier) return `tier: expected ${tier}, actual ${realTier}`;
+  for (const m of models) {
+    const rec = bag.byId[m.recordId];
+    if (!rec) return `${m.key}: record ${m.recordId} missing from bag`;
+    const carriers = d2Carriers(ctx.state, m.recordId);
+    if (carriers.length > 1) {
+      return `${m.key}: ${carriers.length} live carriers (ids ${carriers.map((c) => c.id).join(',')}), expected at most 1`;
+    }
+    const custody = rec.extra?.custodyOutcome || null;
+    if (m.status === 'live') {
+      if (rec.alive !== true || rec.outcome !== 'active') {
+        return `${m.key}: live actor record is ${rec.outcome}/alive=${rec.alive}, expected active/true`;
+      }
+      if (custody) return `${m.key}: live actor carries custodyOutcome=${custody}`;
+      const expectedCarriers = m.owner === 'world' ? 1 : 0;
+      if (carriers.length !== expectedCarriers) {
+        return `${m.key}: owner=${m.owner} expects ${expectedCarriers} live carriers, actual ${carriers.length}`;
+      }
+      if (carriers.length === 1 && carriers[0].data.persistenceOwner === 'shipjack') {
+        return `${m.key}: world-owned carrier stamped persistenceOwner=shipjack`;
+      }
+    } else {
+      if (rec.alive !== false || rec.outcome !== 'destroyed') {
+        return `${m.key}: terminal(${m.terminalReason}) record is ${rec.outcome}/alive=${rec.alive}, expected destroyed/false (resurrection)`;
+      }
+      const expectedCustody = m.terminalReason === 'custody_transferred' ? 'custody_transferred' : null;
+      if (custody !== expectedCustody) {
+        return `${m.key}: terminal custodyOutcome=${custody}, expected ${expectedCustody}`;
+      }
+      if (m.terminalReason === 'destroyed' && carriers.length !== 0) {
+        return `${m.key}: destroyed actor has ${carriers.length} live carriers (resurrection)`;
+      }
+      if (m.terminalReason === 'custody_transferred') {
+        for (const c of carriers) {
+          if (c.data.persistenceOwner !== 'shipjack') {
+            return `${m.key}: transferred slot has a non-shipjack carrier id=${c.id} own=${c.data.persistenceOwner}`;
+          }
+          if (m.lastAcceptedTransfer && c.data.vesselId !== m.lastAcceptedTransfer.vesselId) {
+            return `${m.key}: shipjack carrier vesselId=${c.data.vesselId}, expected ${m.lastAcceptedTransfer.vesselId}`;
+          }
+        }
+      }
+      const triple = `${rec.outcome}/${rec.alive}/${custody}`;
+      if (m.terminalTriple && triple !== m.terminalTriple) {
+        return `${m.key}: terminal triple changed ${m.terminalTriple} -> ${triple} (second terminal payment)`;
+      }
+    }
+  }
+  return null;
+}
+
+function d2LegalActions(models, tier) {
+  const legal = [];
+  for (const m of models) {
+    if (m.owner === 'world' && m.status === 'live') {
+      legal.push(`mark:${m.key}`, `transfer:${m.key}`, `unload:${m.key}`, `kill:${m.key}`);
+    } else if (m.owner === 'record' && m.status === 'live') {
+      legal.push(`kill:${m.key}`);
+    }
+  }
+  if (tier === RESIDENCY_TIER.FULL) legal.push('shelve');
+  if (tier === RESIDENCY_TIER.RECORD_ONLY || models.some((m) => m.status === 'live' && m.owner === 'record')) {
+    legal.push('revisit');
+  }
+  legal.push('continue');
+  return legal;
+}
+
+// Applies one action to the real systems, then mirrors it in the model. Returns a mismatch
+// string (refused transfer) or null; the caller compares model vs real after every action.
+function d2Apply(ctx, models, tierBox, action, actionIndex) {
+  const { state, world, helpers, bus } = ctx;
+  const byKey = (key) => models.find((m) => m.key === key);
+  const carrierOf = (m) => d2Carriers(state, m.recordId)[0] || null;
+  const [verb, key] = action.split(':');
+  if (verb === 'mark') {
+    world.upsertWorldRecord(carrierOf(byKey(key)));
+  } else if (verb === 'shelve') {
+    world._setSectorTier(HELIOS, RESIDENCY_TIER.RECORD_ONLY, { reason: 'd2-shelve' });
+    d2Drain(world);
+    tierBox.tier = RESIDENCY_TIER.RECORD_ONLY;
+    for (const m of models) if (m.owner === 'world') m.owner = 'record';
+  } else if (verb === 'revisit') {
+    world.enterSector(CERES);
+    d2Drain(world);
+    world.enterSector(HELIOS);
+    d2Drain(world);
+    tierBox.tier = RESIDENCY_TIER.FULL;
+    for (const m of models) if (m.status === 'live' && m.owner === 'record') m.owner = 'world';
+  } else if (verb === 'transfer') {
+    const m = byKey(key);
+    const carrier = carrierOf(m);
+    carrier.data.vesselId = m.vesselId;
+    const ok = world.transferRecordToVesselCustody(carrier.id, m.vesselId);
+    if (ok !== true) return `${key}: transferRecordToVesselCustody returned ${ok}, expected true`;
+    m.owner = 'shipjack';
+    m.status = 'terminal';
+    m.terminalReason = 'custody_transferred';
+    m.terminalTriple = 'destroyed/false/custody_transferred';
+    m.lastAcceptedTransfer = { vesselId: m.vesselId, actionIndex };
+  } else if (verb === 'unload') {
+    const m = byKey(key);
+    helpers.removeEntity(carrierOf(m).id, { immediate: true, reason: 'virtualize' });
+    m.owner = 'record';
+  } else if (verb === 'kill') {
+    const m = byKey(key);
+    if (m.owner === 'world') {
+      const carrier = carrierOf(m);
+      carrier.alive = false;
+      bus.emit('entity:killed', { id: carrier.id, type: 'ship', killerId: state.playerId });
+    } else {
+      world.markWorldRecordDestroyed(m.recordId, { outcome: 'destroyed' });
+    }
+    m.owner = 'record';
+    m.status = 'terminal';
+    m.terminalReason = 'destroyed';
+    m.terminalTriple = 'destroyed/false/null';
+  } else if (verb === 'continue') {
+    const ser = world.serialize();
+    const copy = JSON.parse(JSON.stringify(ser));
+    world.deserialize({
+      currentSectorId: HELIOS, coordinateSchema: 'global_v1', records: copy.records, discovery: copy.discovery,
+    });
+    world.enterSector(HELIOS);
+    d2Drain(world);
+    tierBox.tier = RESIDENCY_TIER.FULL;
+    for (const m of models) if (m.status === 'live' && m.owner === 'record') m.owner = 'world';
+  }
+  return null;
+}
+
+function d2Run(seed, maxActions = 40) {
+  const ctx = bootWorld(seed);
+  const { state, world } = ctx;
+  const alpha = d2ModelActor(d2Inject(ctx, 'alpha', 180, 90));
+  const beta = d2ModelActor(d2Inject(ctx, 'beta', 260, 140));
+  world._commitSectorDurableRecords(HELIOS, { reason: 'd2-setup' });
+  const models = [alpha, beta];
+  const tierBox = { tier: RESIDENCY_TIER.FULL };
+  const prefix = [];
+  const baseline = d2Compare(ctx, models, tierBox.tier);
+  assert.equal(baseline, null, `D2 seed ${seed} baseline: ${baseline}`);
+  const rng = d2Prng(seed);
+  const seen = {};
+  for (let step = 0; step < maxActions; step++) {
+    // Terminal verbs wait until step 10 (a legal subset) so the walk first explores the
+    // live-owned verbs; with no delay both actors die in the first draws on some seeds.
+    const legal = d2LegalActions(models, tierBox.tier)
+      .filter((a) => step >= 10 || !(a.startsWith('kill:') || a.startsWith('transfer:')));
+    // Weight not-yet-used actions and terminal-capable verbs so each seed's walk exercises
+    // the whole alphabet instead of degenerating into shelve/continue churn after a kill.
+    const pool = [];
+    for (const a of legal) {
+      const weight = (seen[a] || 0) === 0 ? 4 : 1;
+      for (let i = 0; i < weight; i++) pool.push(a);
+      if (a.startsWith('kill:') || a.startsWith('transfer:')) pool.push(a, a);
+    }
+    const action = pool[Math.floor(rng() * pool.length)];
+    prefix.push(action);
+    seen[action] = (seen[action] || 0) + 1;
+    const refused = d2Apply(ctx, models, tierBox, action, step + 1);
+    const mismatch = refused || d2Compare(ctx, models, tierBox.tier);
+    assert.equal(mismatch, null,
+      `D2 seed ${seed} prefix ${JSON.stringify(prefix)} action=${action}: ${mismatch}`);
+  }
+  return { prefix, models, tier: tierBox.tier };
+}
+
+for (const seed of [47, 205, 4242, 73311]) {
+  test(`D2 seed ${seed} prefix permutations match the independent model after every action`, (t) => {
+    const { prefix, models } = d2Run(seed);
+    const counts = {};
+    for (const a of prefix) counts[a] = (counts[a] || 0) + 1;
+    t.diagnostic(`seed=${seed} actions=${prefix.length} counts=${JSON.stringify(counts)}`
+      + ` final=${models.map((m) => `${m.key}:${m.owner}/${m.status}${m.terminalReason ? `(${m.terminalReason})` : ''}`).join(' ')}`);
+    t.diagnostic(`prefix=${JSON.stringify(prefix)}`);
+  });
+}
