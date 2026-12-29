@@ -63,7 +63,7 @@ const AIMABLE = new Set(['ship', 'asteroid', 'station', 'wreck', 'payload']);
 
 // The Rope releases immediately. Use its actual exit vector and swept
 // hulls, not a second orbit predictor. A ship can dodge a long flight.
-export function firstHitScan(payload, entities, playerId) {
+export function firstHitScan(payload, entities, playerId, hostile) {
   const speed = Math.hypot(payload.vel.x, payload.vel.z);
   if (speed < 150) return null;
   let first = null, droneAt = Infinity;
@@ -78,6 +78,9 @@ export function firstHitScan(payload, entities, playerId) {
   }
   if (!first || droneAt < first.c.impactTime) return null;
   const { e, c } = first;
+  // A passing freighter or patrol blocks the shot. Keep swinging until the
+  // path clears instead of throwing at it or aiming through it.
+  if (e.type === 'ship' && !hostile?.(e)) return null;
   // The cut arrives on the next simulation tick. Do not drop the load
   // for a meeting already in progress by the time the pilot lets go.
   if (c.impactTime <= DT) return null;
@@ -136,7 +139,12 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
   const { state, bus } = runtime;
 
   const events = [];
-  for (const ev of WATCHED_EVENTS) bus.on(ev, (p) => events.push({ t: state.simTime, ev, p }));
+  const lostInSwing = p => p.id === payloadId
+    && (p.killerId == null || p.killerId === payloadId || p.killerId === playerId)
+    && (p.provenance?.kind === 'collision' || p.provenance?.weaponId === 'massline');
+  for (const ev of WATCHED_EVENTS) bus.on(ev, p => {
+    events.push({ t: state.simTime, ev, p: bus.snapshotPayload(ev, p) });
+  });
 
   // D60 writer attribution: wrap every system's update and flag the one that moves the
   // player >300 u in a single call — the silent teleport leaves no event trail, but the
@@ -590,8 +598,7 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
         // Terrain slams attribute to the victim itself; whip/meeting kills attribute to the
         // player. A shooter's bullet is not the throw — never credit weapons fire.
         const kill = events.slice().reverse().find(e => e.ev === 'entity:killed' && e.p
-          && e.p.id === payloadId && t - e.t <= 3
-          && (e.p.killerId == null || e.p.killerId === payloadId || e.p.killerId === playerId));
+          && e.t >= phaseStart && t - e.t <= 3 && lostInSwing(e.p));
         if (kill) {
           log(`  mid-swing kill t=${t.toFixed(1)}: payload ${payloadId} died on the line (killer=${kill.p.killerId})`);
           beat('throw_kill', { victim: kill.p.id, expected: expectedVictimId, killerId: kill.p.killerId, payload: payloadId, via: 'mid_swing' });
@@ -633,7 +640,7 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
       input.turnIntent = swingTurn;
       masslineCmd({ lineControl: true, lineLength: overspeed ? 1 : -1 });
       if (swingStart == null) swingStart = t;
-      const scan = firstHitScan(payload, state.entityList, playerId);
+      const scan = firstHitScan(payload, state.entityList, playerId, isHostileToPlayer);
       if (scan) {
         expectedVictimId = scan.e.id;
         flyMin = null;
@@ -670,7 +677,7 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
       // Require both the actual pair's impact and the kill's Massline cause.
       const kill = events.find(({ ev, p, t: at }) => {
         if (ev !== 'entity:killed' || !p || releasedAt == null || at < releasedAt || at > releasedAt + 12) return false;
-        if (p.id === payloadId) return p.killerId == null || p.killerId === payloadId || p.killerId === playerId;
+        if (p.id === payloadId) return lostInSwing(p);
         if (p.killerId !== playerId && p.killerId !== payloadId) return false;
         if (p.provenance?.weaponId !== 'massline') return false;
         if (Math.abs(struckAt.get(p.id) - at) < DT / 2) return true;

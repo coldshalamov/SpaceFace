@@ -27,6 +27,9 @@ test('A6 release waits for a clear throw past a scout drone', () => {
   assert.equal(scan({ ...drone, pos: { x: 430, z: 0 } }, rock), rock);
   assert.equal(scan({ ...drone, collides: false }, rock), rock);
   assert.equal(scan({ ...drone, activity: { simTier: 'S3_DORMANT' } }, rock), rock);
+  const ship = { ...drone, type: 'ship', pos: { x: 65, z: 0 } };
+  assert.equal(firstHitScan(wasp, [rock, ship], 1, () => false), null, 'do not fire through a friendly');
+  assert.equal(firstHitScan(wasp, [ship, rock], 1, e => e === ship)?.e, ship);
 });
 
 test('A6 opening slice plays all seven beats in order on seed 4242', { timeout: 900_000 }, async () => {

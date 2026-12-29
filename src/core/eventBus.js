@@ -508,10 +508,9 @@ export function createBus() {
       dispatchImpactRange(fns, payload, event, 'presentation');
       return;
     }
-    const snapshot = payloadSnapshots.get(event);
     const slice = presentationSlicePool.pop() || { event: null, payload: null, fns: null, index: 0 };
     slice.event = event;
-    slice.payload = snapshot ? snapshot(payload) : payload;
+    slice.payload = snapshotPayload(event, payload);
     slice.fns = fns;
     slice.index = 0;
     const priority = PRESENTATION_PRIORITY_EVENTS.has(event);
@@ -573,6 +572,12 @@ export function createBus() {
     slice.fns = null;
     slice.index = 0;
     presentationSlicePool.push(slice);
+  }
+
+  // Deferred listeners and replay observers must not retain a pooled record.
+  function snapshotPayload(event, payload) {
+    const snapshot = payloadSnapshots.get(event);
+    return snapshot ? snapshot(payload) : payload;
   }
 
   // Emitter-side pooled-payload contract: registers the snapshot a deferred tail should read.
@@ -1183,7 +1188,7 @@ export function createBus() {
     setEmitSliceBudget, drainEmitSlice, pendingEmitSliceCount, cancelSlicedEmits,
     setEmitSliceSuspended, flushSlicedEmits,
     claimPresentationDrain, drainPresentationTail, pendingPresentationCount,
-    setPayloadSnapshot, setPayloadRelease,
+    setPayloadSnapshot, setPayloadRelease, snapshotPayload,
     beginStep, drainStepDeferred, endStep, pendingStepDeferredCount,
     beginSpawnedBatchWindow, endSpawnedBatchWindow,
     withInitModeScope, setDispatchMode, getDispatchMode,

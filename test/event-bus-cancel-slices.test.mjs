@@ -75,6 +75,8 @@ test('slice cancellation preserves deferred ordinary events and presentation sna
   for (let i = 0; i < 12; i++) bus.on('save:loaded', () => {});
   bus.queue('ordinary', 'queued');
   const payload = { value: 'before' };
+  const recorded = [];
+  bus.on('visual', p => recorded.push(bus.snapshotPayload('visual', p)));
   bus.emit('visual', payload);
   payload.value = 'after';
   bus.emit('save:loaded', 'failed');
@@ -88,6 +90,7 @@ test('slice cancellation preserves deferred ordinary events and presentation sna
   payload.value = 'later';
   bus.drainPresentationTail();
   assert.deepEqual(presented, ['before', 'after'], 'snapshot registration also survives');
+  assert.deepEqual(recorded, [{ value: 'before' }, { value: 'after' }], 'recordings keep each dispatch');
 });
 
 test('reentrant cancellation stops the active drain without discarding a newer sliced emit', t => {
