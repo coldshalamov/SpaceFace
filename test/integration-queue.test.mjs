@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve as pathResolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
-import { assessJobs, compare, evidence, failures, inspect, nextAction, screenHistory, selectRuns, statusText, verifyCensus, verifyReviewedMerges, workflowRevisions } from '../scripts/ci/integration.mjs';
+import { acquireIntegrationLock, assessJobs, compare, evidence, failures, inspect, nextAction, releaseIntegrationLock, screenHistory, selectRuns, statusText, verifyCensus, verifyReviewedMerges, workflowRevisions } from '../scripts/ci/integration.mjs';
 import { createHash } from 'node:crypto';
 
 // Named tips make the exact ancestry explicit. Import all commits in one process.
@@ -118,6 +119,56 @@ test('a busy checkout can advance without replacing the commit under test', () =
   assert.equal(nextAction({ ...refs, status: 'blocked' }), 'stage');
   assert.equal(nextAction({ ...refs, master: 'b' }), 'stage');
   assert.equal(nextAction({ ...refs, master: 'c' }), 'current');
+});
+
+test('a live integration owner keeps its marker and a dead owner can be replaced', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'sf-integration-lock-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const marker = join(dir, 'runner.lock');
+  writeFileSync(marker, JSON.stringify({ pid: 41, token: 'live' }));
+  assert.equal(acquireIntegrationLock(dir, { pid: 42, token: 'blocked', isAlive: pid => pid === 41 }), null);
+  assert.equal(JSON.parse(readFileSync(marker, 'utf8')).token, 'live');
+
+  writeFileSync(marker, JSON.stringify({ pid: 41, token: 'dead' }));
+  const lock = acquireIntegrationLock(dir, { pid: 42, token: 'new', isAlive: () => false });
+  assert.equal(lock.path, marker);
+  assert.equal(JSON.parse(readFileSync(marker, 'utf8')).token, 'new');
+  releaseIntegrationLock(lock);
+  assert.equal(existsSync(marker), false);
+});
+
+test('an old owner cannot release a replacement marker and only one live owner wins', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'sf-integration-lock-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const first = acquireIntegrationLock(dir, { pid: 51, token: 'first', isAlive: () => false });
+  assert.ok(first);
+  assert.equal(acquireIntegrationLock(dir, { pid: 52, token: 'second', isAlive: () => true }), null);
+  releaseIntegrationLock({ path: first.path, token: 'wrong' });
+  assert.equal(JSON.parse(readFileSync(first.path, 'utf8')).token, 'first');
+  releaseIntegrationLock(first);
+  assert.equal(existsSync(first.path), false);
+});
+
+test('two integration processes contending for one marker produce one winner and one busy skip', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'sf-integration-lock-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const worker = join(dir, 'worker.mjs');
+  const integration = JSON.stringify(pathToFileURL(pathResolve('scripts/ci/integration.mjs')).href);
+  writeFileSync(worker, `
+    import { acquireIntegrationLock, releaseIntegrationLock } from ${integration};
+    const lock = acquireIntegrationLock(process.argv[2]);
+    process.stdout.write(lock ? 'won' : 'busy');
+    if (lock) setTimeout(() => { releaseIntegrationLock(lock); process.exit(0); }, 500);
+  `);
+  const run = () => new Promise((done, reject) => {
+    const child = spawn(process.execPath, [worker, dir], { cwd: pathResolve('..'), windowsHide: true });
+    let output = '', error = '';
+    child.stdout.on('data', chunk => { output += chunk; });
+    child.stderr.on('data', chunk => { error += chunk; });
+    child.once('error', reject);
+    child.once('close', code => code === 0 ? done(output.trim()) : reject(Error(error || `worker exited ${code}`)));
+  });
+  assert.deepEqual((await Promise.all([run(), run()])).sort(), ['busy', 'won']);
 });
 
 test('a new run cannot erase a blocked batch while repairs are in flight', () => {

@@ -1,8 +1,8 @@
 // Test one immutable, committed master prefix at a time. Only --tick can advance master.
 // The installed copy runs outside the worktree. A checkout edit cannot change a running gate.
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { appendFileSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
@@ -20,6 +20,67 @@ const git = (...args) => run('git', args);
 const gh = (...args) => run('gh', args[0] === 'api' ? args : [...args, '--repo', repo]);
 const json = path => JSON.parse(readFileSync(path, 'utf8'));
 const assert = (ok, why) => { if (!ok) throw Error(why); };
+
+const INTEGRATION_LOCK = 'runner.lock';
+
+function processAlive(pid) {
+  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
+  try { process.kill(pid, 0); return true; } catch { return false; }
+}
+
+/**
+ * Serialize write-mode runners, including manually started or older scheduled copies.
+ * The task's MultipleInstances policy is not a process-wide contract: a second task,
+ * shell, or already-running copy can still reach the remote push together with this one.
+ * A marker is enough here; the owner closes the descriptor immediately and releases the
+ * marker in finally. A dead owner's marker is renamed away before a new one is created,
+ * so two cleaners cannot delete a replacement lock.
+ */
+export function acquireIntegrationLock(state, { pid = process.pid, token = `${pid}-${Date.now()}-${randomUUID()}`, isAlive = processAlive } = {}) {
+  mkdirSync(state, { recursive: true });
+  const path = join(state, INTEGRATION_LOCK);
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      const fd = openSync(path, 'wx');
+      try { writeFileSync(fd, JSON.stringify({ pid, token, startedAt: new Date().toISOString() })); }
+      finally { closeSync(fd); }
+      return Object.freeze({ path, token });
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+    }
+    let owner;
+    try { owner = json(path); } catch (error) {
+      // An owner writes and closes the marker synchronously. A transient unreadable or
+      // malformed marker is safer to treat as busy than to steal from a live process.
+      if (error.code === 'ENOENT') continue;
+      return null;
+    }
+    if (processAliveOwner(owner, isAlive)) return null;
+    const retired = `${path}.${pid}.${Date.now()}.${attempt}.stale`;
+    try {
+      renameSync(path, retired);
+      rmSync(retired, { force: true });
+    } catch (error) {
+      if (error.code === 'ENOENT') continue;
+      throw error;
+    }
+  }
+  return null;
+}
+
+function processAliveOwner(owner, isAlive) {
+  return owner && Number.isSafeInteger(owner.pid) && owner.pid > 0 && isAlive(owner.pid);
+}
+
+export function releaseIntegrationLock(lock) {
+  if (!lock?.path || !lock.token) return;
+  try {
+    const owner = json(lock.path);
+    if (owner?.token === lock.token) rmSync(lock.path, { force: true });
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+}
 
 export function selectRuns(list, ref, sha) {
   return [...core, ...broad].map(name => {
@@ -350,7 +411,17 @@ function main(args) {
       writeFileSync(summary, new Date().toISOString() + ' ' + statusText(value, prior) + '\n');
     }
   };
+  let lock = null;
   try {
+    if (write) {
+      lock = acquireIntegrationLock(state);
+      if (!lock) {
+        // Another runner owns the remote snapshot and status file. This is an expected
+        // skip, not a failed integration result; leave the last actionable status intact.
+        console.log('Busy: another integration runner is active');
+        return;
+      }
+    }
     assert(git('remote', 'get-url', '--push', '--all', 'origin') === 'https://github.com/' + repo + '.git', 'Unexpected push destination');
     const { master, staged } = remote();
     if (review) {
@@ -391,6 +462,8 @@ function main(args) {
   } catch (error) {
     publish('Held: ' + error.message.split('\n')[0].slice(0, 240));
     process.exitCode = 1;
+  } finally {
+    releaseIntegrationLock(lock);
   }
 }
 
