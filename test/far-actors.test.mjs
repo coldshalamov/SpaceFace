@@ -994,3 +994,228 @@ test('a moving hauler shelves, returns once with its record, shelves again and r
   assert.equal(state.entities.get(farId)?.data.worldRecordId, 'wr_far_cycle');
   assert.equal(getFarActor(state, farId), null);
 });
+
+// T2 Arm A: shelve a moving hauler with a job and a budget-bound slot, save/restore
+// the shelf, saturate the promotion budget, and request promotion twice. Both
+// refusals must leave row and job intact and recoverable; freeing one slot then
+// promotes body+job together with a single catch-up, and a repeat request at the
+// same simTime must not advance the body again.
+test('a saturated budget refuses a shelved moving hauler twice without consuming its row or job, then one freed slot promotes body and job together with one catch-up', () => {
+  const { state, helpers, bus, player } = boot();
+  const sectorId = 'sector_helios_prime';
+  state.world.currentSectorId = sectorId;
+  const jobs = Object.create(npcJobsRuntime);
+  jobs.init({ state, helpers, bus, registry: null });
+  const budget = makeBudgetApi(state);
+  helpers.spawnBudget = budget;
+  // The registered system wires this in init(); the bare API does not self-subscribe.
+  bus.on('entity:destroyed', (p) => budget.releaseEntity(p && p.id));
+
+  const cargo = { lines: [{ id: 'ore', qty: 7 }] };
+  const spec = makeShipEntitySpec('ship_mule', { pos: { x: 8000, z: 0 }, team: 2 });
+  // Routine-convoy residency keys on the wr_convoy_ record prefix (convoyResidency.js).
+  Object.assign(spec.data, { trafficRole: 'hauler', worldRecordId: 'wr_convoy_t2',
+    homeSectorId: sectorId, sectorId, cargoManifest: cargo, captainId: 'captain:t2' });
+  const ship = helpers.spawnEntity(spec);
+  const id = ship.id;
+  const requester = 'world:ambient:sector_helios_prime';
+  budget.request(1, requester);
+  assert.ok(budget.bindEntity(id, requester));
+  const jobId = helpers.npcJobs.assign(ship, {
+    kind: 'hauler', sectorId, speed: 60, commissionS: 1, loadS: 1, departS: 1,
+    route: [{ id: 'a', pos: { x: 8000, z: 0 } }, { id: 'b', pos: { x: 2000, z: 0 } }],
+    payload: { manifest: cargo },
+  });
+  assert.equal(jobId, 'job:wr_convoy_t2');
+
+  tickFarActors(state, helpers, bus);
+  bus.flush();
+  assert.equal(state.entities.has(id), false, 'the hauler shelves out of the combat list');
+  assert.equal(state.npcJobs.byId[jobId].entityId, null, 'shelving unbinds the job from the live body');
+  assert.equal(budget.current(), 0, 'virtualize released the live-bound slot');
+  assert.equal(getFarActor(state, id).budgetRequester, requester,
+    'the shelved row remembers the requester it must re-acquire');
+
+  for (let t = 1; t <= 3; t++) {
+    state.tick++;
+    state.simTime = t;
+    jobs.update(1, state);
+    tickFarActors(state, helpers, bus);
+  }
+  const save = JSON.parse(JSON.stringify({ jobs: jobs.serialize(), far: serializeFarActorTable(state.world.farActors) }));
+  restoreFarActorTable(state, save.far);
+  jobs.deserialize(save.jobs);
+  const restoredRow = getFarActor(state, id);
+  assert.ok(restoredRow, 'the shelved row restores from the save payload');
+  assert.equal(restoredRow.budgetRequester, requester, 'the budget requester survives shelf save/restore');
+  assert.equal(restoredRow.jobId, jobId);
+
+  // Saturate every remaining promotion slot with an unrelated requester. (The
+  // jobs updates above legitimately spawned lantern-ward bodies holding slots,
+  // so fill relative to available() rather than assuming an empty ledger.)
+  const slotsToFill = budget.available();
+  assert.equal(budget.request(slotsToFill, 'fixture:saturated'), slotsToFill);
+  assert.equal(budget.available(), 0);
+  assert.equal(budget.current(), budget.max());
+  const jobProgressAfterRestore = state.npcJobs.byId[jobId].job.progress;
+
+  state.tick++;
+  state.simTime = 63;
+  player.pos.x = 4400;
+  const refused1 = tickFarActors(state, helpers, bus);
+  assert.equal(refused1.restored, 0, 'a saturated budget refuses promotion');
+  const rowAfterRefusal1 = getFarActor(state, id);
+  assert.ok(rowAfterRefusal1, 'the refused row stays shelved for a later retry');
+  assert.equal(state.world.farActors.rows.length, 1);
+  assert.equal(state.entities.has(id), false, 'no live body appears on refusal');
+  assert.equal(state.npcJobs.byId[jobId].entityId, null, 'the job stays present but unbound on refusal');
+  assert.equal(state.npcJobs.byId[jobId].job.progress, jobProgressAfterRestore,
+    'a refusal does not advance the job');
+  assert.equal(budget.current(), budget.max(), 'a refusal leaks no slot');
+  const poseAfterRefusal1 = { ...rowAfterRefusal1.pos };
+
+  const refused2 = tickFarActors(state, helpers, bus);
+  assert.equal(refused2.restored, 0, 'the second saturated request is refused too');
+  const rowAfterRefusal2 = getFarActor(state, id);
+  assert.ok(rowAfterRefusal2, 'the row is still recoverable after the second refusal');
+  assert.deepEqual(rowAfterRefusal2.pos, poseAfterRefusal1,
+    'a second refusal at the same simTime does not move the row again');
+  assert.equal(rowAfterRefusal2.lastExactT, 63);
+
+  // Release exactly one slot and retry at the same simTime.
+  assert.equal(budget.releaseSome('fixture:saturated', 1), 1);
+  assert.equal(budget.available(), 1);
+  const retry = tickFarActors(state, helpers, bus);
+  assert.ok(retry.restored >= 1, 'the retry promotes once a slot frees');
+  const body = state.entities.get(id);
+  assert.ok(body, 'the body returns under its own id');
+  assert.equal(body.pos.x, poseAfterRefusal1.x,
+    'the promoted body sits at the single caught-up pose — no double advance');
+  assert.equal(body.pos.z, poseAfterRefusal1.z);
+  assert.equal(body.data.worldRecordId, 'wr_convoy_t2');
+  assert.equal(body.data.jobId, jobId, 'the promoted body carries its job id');
+  assert.equal(getFarActor(state, id), null, 'the far row is consumed only on successful admission');
+  assert.equal(state.world.farActors.rows.length, 0);
+  assert.equal(state.world.farActors.byJobId.has(jobId), false);
+  const entry = state.npcJobs.byId[jobId];
+  assert.ok(entry, 'the job survives the transfer');
+  assert.equal(Object.keys(state.npcJobs.byId).length, 1, 'exactly one job entry remains');
+  assert.equal(entry.entityId, body.id, 'the job binding follows the promoted body');
+  assert.equal(entry.entityRef, body);
+  assert.equal(budget.ownerForEntity(body.id), requester, 'the re-acquired slot binds to the original requester');
+  assert.equal(budget.current(), budget.max());
+
+  // Another request at the same simTime returns the same body without advancing it.
+  const again = promoteFarActor(state, id, helpers);
+  assert.equal(again, body, 'a repeat request returns the same live body');
+  assert.equal(body.pos.x, poseAfterRefusal1.x, 'the repeat request does not advance the body again');
+  assert.equal(body.pos.z, poseAfterRefusal1.z);
+  assert.equal(state.entityList.filter((e) => e.alive !== false
+    && e.data?.worldRecordId === 'wr_convoy_t2').length, 1, 'no twin beside the promoted body');
+});
+
+// T2 Arm B: a promotion carrying a stale expected identity is refused without
+// consuming the shelved row, and the row still promotes under its true identity.
+test('a stale expected identity refuses promotion without consuming the shelved row, and the row still promotes under its true identity', () => {
+  const { state, helpers } = boot();
+  const ship = spawnShip(helpers, {
+    pos: { x: 12000, z: 0 },
+    data: { trafficRole: 'hauler', homeSectorId: 'sector_ceres_belt',
+      worldRecordId: 'wr_t2_true_target' },
+  });
+  ship.vel = { x: 10, z: 0 };
+  ship.activity = { simTier: SIM_TIER.S3_DORMANT, pinnedExact: false, lastExactT: 0 };
+  const id = ship.id;
+  const row = insertFarActor(state, ship, 0, helpers);
+  helpers.removeEntity(id, { immediate: true, reason: 'virtualize' });
+  assert.equal(state.entities.has(id), false);
+
+  state.simTime = 5;
+  const stale = { kind: 'worldRecord', worldRecordId: 'wr_t2_stale_target' };
+  assert.equal(promoteFarActor(state, id, helpers, stale), null,
+    'a stale expected identity refuses direct promotion');
+  assert.equal(getFarActor(state, id), row, 'the stale refusal does not consume the row');
+  assert.equal(row.alive, true);
+  assert.equal(state.world.farActors.rows.length, 1);
+  assert.deepEqual(row.pos, { x: 12000, z: 0 }, 'the stale refusal does not catch the row up');
+  assert.equal(row.lastExactT, 0);
+  assert.equal(state.entities.has(id), false, 'no body is spawned on a stale refusal');
+
+  assert.equal(promoteFarActorForTargetIdentity(state, stale,
+    { type: 'ship', sectorId: 'sector_ceres_belt' }, helpers), null,
+    'a stale identity finds no row to promote');
+  assert.equal(getFarActor(state, id), row, 'the row remains after the targeted stale refusal');
+
+  const body = promoteFarActorForTargetIdentity(state,
+    { kind: 'worldRecord', worldRecordId: 'wr_t2_true_target' },
+    { type: 'ship', sectorId: 'sector_ceres_belt' }, helpers);
+  assert.ok(body, 'the true identity still promotes after stale refusals');
+  assert.equal(body.data.worldRecordId, 'wr_t2_true_target');
+  assert.ok(Math.abs(body.pos.x - 12050) < 0.01,
+    `one catch-up carries the body to ~12050, got ${body.pos.x}`);
+  assert.equal(getFarActor(state, id), null,
+    'the row is consumed only by the successful true-identity promotion');
+  assert.equal(state.world.farActors.rows.length, 0);
+});
+
+// T2 Arm C: the shelved row's numeric id is now held by a foreign live body.
+// Identity-carrying promotion must not adopt or consume the wrong body, the
+// original row stays recoverable through a wrong-identity attempt, and the
+// true-identity promotion recovers the original actor under a fresh id while
+// the foreign body remains untouched.
+test('true-identity promotion does not adopt a foreign body holding the shelved numeric id, and recovers the original actor under a fresh id', () => {
+  const { state, helpers } = boot();
+  const original = spawnShip(helpers, {
+    pos: { x: 12000, z: 0 },
+    data: { trafficRole: 'hauler', homeSectorId: 'sector_ceres_belt',
+      worldRecordId: 'wr_t2_original' },
+  });
+  original.vel = { x: 10, z: 0 };
+  original.activity = { simTier: SIM_TIER.S3_DORMANT, pinnedExact: false, lastExactT: 0 };
+  const id = original.id;
+  const row = insertFarActor(state, original, 0, helpers);
+  helpers.removeEntity(id, { immediate: true, reason: 'virtualize' });
+  assert.equal(state.entities.has(id), false);
+
+  // A foreign actor now holds the shelved numeric id (suite explicit-id idiom).
+  const foreign = spawnShip(helpers, {
+    id, pos: { x: 200, z: 0 },
+    data: { trafficRole: 'hauler', homeSectorId: 'sector_ceres_belt',
+      worldRecordId: 'wr_t2_foreign' },
+    activity: { simTier: SIM_TIER.S1_NEAR, pinnedExact: false },
+  });
+  assert.equal(foreign.id, id);
+  assert.equal(state.entities.get(id), foreign);
+
+  state.simTime = 5;
+  // The foreign body's own identity is not a shelf-row identity: refuse, and
+  // leave the original row recoverable.
+  assert.equal(promoteFarActorForTargetIdentity(state,
+    { kind: 'worldRecord', worldRecordId: 'wr_t2_foreign' },
+    { type: 'ship', sectorId: 'sector_ceres_belt' }, helpers), null,
+    'the foreign live identity does not adopt the shelved row');
+  assert.equal(getFarActor(state, id), row, 'the original row remains recoverable');
+  assert.equal(state.entities.get(id), foreign, 'the foreign body is untouched by the refusal');
+
+  const recovered = promoteFarActorForTargetIdentity(state,
+    { kind: 'worldRecord', worldRecordId: 'wr_t2_original' },
+    { type: 'ship', sectorId: 'sector_ceres_belt' }, helpers);
+  assert.ok(recovered, 'the true identity recovers the original actor');
+  assert.notEqual(recovered, foreign, 'promotion must not adopt the foreign body');
+  assert.notEqual(recovered.id, id, 'the recovered body must not take the foreign-held numeric id');
+  assert.equal(recovered.data.worldRecordId, 'wr_t2_original');
+  assert.ok(Math.abs(recovered.pos.x - 12050) < 0.01,
+    `one catch-up carries the recovered body to ~12050, got ${recovered.pos.x}`);
+  assert.equal(state.entities.get(id), foreign, 'the foreign body remains at the reused id');
+  assert.equal(foreign.alive, true);
+  assert.equal(foreign.data.worldRecordId, 'wr_t2_foreign');
+  assert.equal(foreign.pos.x, 200, 'the foreign body never moved');
+  assert.equal(foreign.pos.z, 0);
+  assert.equal(getFarActor(state, id), null,
+    'the original row is consumed only by the successful true-identity promotion');
+  assert.equal(state.world.farActors.rows.length, 0);
+  assert.equal(state.entityList.filter((e) => e.alive !== false
+    && e.data?.worldRecordId === 'wr_t2_original').length, 1, 'exactly one recovered original body');
+  assert.equal(state.entityList.filter((e) => e.alive !== false
+    && e.data?.worldRecordId === 'wr_t2_foreign').length, 1, 'exactly one foreign body remains');
+});
