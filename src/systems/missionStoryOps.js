@@ -1378,6 +1378,18 @@ export const missionStoryOps = {
         if (budget && typeof budget.releaseEntity === 'function') budget.releaseEntity(e.id);
       }
     });
+    // J2: a Continue crossing can restore the carrier body while the runtime
+    // target list is empty (the durable record carries the claim). Sweep those
+    // live carriers too when their record is departing and still stamped with
+    // this mission; released hulls above were unstamped, and shared records
+    // belong to a surviving contract.
+    forEachLivingWorldActor(this.state, (e) => {
+      if (!e || !e.data || e.data.worldRecordId == null) return;
+      if (!departingRecordIds.has(e.data.worldRecordId)) return;
+      if (sharedRecordIds.has(e.data.worldRecordId) || releasedRecordIds.has(e.data.worldRecordId)) return;
+      if (String(missionIdentityOf(e)) !== String(m.id)) return;
+      targetIds.add(e.id);
+    });
     for (const id of targetIds) {
       if (sharedIds.has(id)) continue; // another live contract still owns this subject
       const e = this.state.entities.get(id);
