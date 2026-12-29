@@ -5,10 +5,14 @@ import { CINDER_SLUICE_LOCAL_POS, CINDER_SLUICE_SITE_ID } from './environmentalM
 import { sectorLocalToGlobalForSector } from './sectorCoordinates.js';
 import { freezeAll as freezeDeep } from '../core/deepFreeze.js';
 
+export const ADVENTURE_ARENA_SITE_RADIUS = 520;
+
 export const ADVENTURE_ARENA_SITES = freezeDeep([
   {
     arenaId: 'helios_core',
     law: 'ricochet',
+    reboundShare: 0.45,
+    reboundSpeedCap: 120,
     siteId: 'zone_vesta_forge',
     name: 'The Forge',
     sectorId: 'sector_vesta_forge',

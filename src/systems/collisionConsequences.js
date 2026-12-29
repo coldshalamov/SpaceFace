@@ -1,4 +1,4 @@
-import { finite, clampNumber } from '../core/math.js';
+import { finite, clampNumber, distSqXZ } from '../core/math.js';
 import { isLagrangeSlingshot } from './lagrangeCrucible.js';
 // PQ-009 / SF-09: contact momentum -> combat and control consequences.
 //
@@ -14,6 +14,7 @@ import { currentChainWreckWitness, HAUL_BALL_TAG, HAUL_THROW_TAG, isThrownMassTa
 import { isHostileForAI } from '../ai/engagementAuthority.js';
 import { isHostileToPlayer } from './scannerReadModel.js';
 import { ROCK_STREAM_FRONT } from '../data/environmentalMachinery.js';
+import { ADVENTURE_ARENA_SITE_RADIUS, ADVENTURE_ARENA_WORLD_SITES } from '../data/adventureArenaSites.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { isRecovering, readTumbleStatus } from '../combat/tumbleStatus.js';
 import { bodyLife, evidenceForConsequenceLive } from '../combat/stuntEvidence.js';
@@ -119,6 +120,8 @@ const TOW_FLAIL_MASS_PER_POINT = 400;
 const TOW_FLAIL_MAX_MULT = 2.4;
 
 const DAMAGEABLE_MOTION = new Set(['ship', 'drone']);
+const FORGE = ADVENTURE_ARENA_WORLD_SITES.find((site) => site.law === 'ricochet');
+const FORGE_LOADS = new Set(['asteroid', 'rock', 'boulder', 'chunk', 'debris', 'wreck']);
 // The pilot's Adventure wall damage lands at most once per half second (the arena's pace).
 const WALL_STING_COOLDOWN_TICKS = 30;
 
@@ -384,14 +387,26 @@ export const collisionConsequences = {
     this._resolveContact(a, b, payload, exchangedMomentum, tick, causalProvenance, false);
   },
 
-  /** A thrown rock or wreck rings the wall it hits, as a ship does. The solver alone answers it. */
+  /** A thrown load rings a fixed wall. At the Forge, the wall also returns loose debris. */
   _tellLoadBank(body, surface, payload, tick) {
     const speed = finite(payload.preSolveClosingSpeed);
-    if (!body.carry || DAMAGEABLE_MOTION.has(body.type) || surface.physicsBody?.dynamic !== false
-      || speed < PLOUGH_MIN_SPEED) return;
+    if (surface.physicsBody?.dynamic !== false || speed < PLOUGH_MIN_SPEED || DAMAGEABLE_MOTION.has(body.type)) return;
     const sign = body.id === payload.bId ? 1 : -1;
-    this._tellWallBank(this._wallBankOf(body), body, surface,
-      finite(payload.normal?.x) * sign, finite(payload.normal?.z) * sign, 0, payload, tick);
+    const nx = finite(payload.normal?.x) * sign;
+    const nz = finite(payload.normal?.z) * sign;
+    // The existing bank writer tops up only missing normal speed and emits one
+    // impact cue per contact cluster. Fitted Bounce continues to spend its own hits.
+    const state = this.state;
+    if (state?.world?.adventureArenaSites?.activeRicochetSite === FORGE.arenaId
+      && state.world.currentSectorId === FORGE.sectorId && state.run?.kind !== 'survival'
+      && !(body.carry?.bounce > 0) && body.physicsBody?.dynamic === true && FORGE_LOADS.has(body.type)
+      && body.pos && distSqXZ(body.pos, FORGE.center) <= ADVENTURE_ARENA_SITE_RADIUS ** 2) {
+      const len = Math.hypot(nx, nz);
+      if (len > 0) this._bankOffWall(body, surface, nx / len, nz / len,
+        Math.min(speed * FORGE.reboundShare, FORGE.reboundSpeedCap), payload, tick);
+    } else if (body.carry) {
+      this._tellWallBank(this._wallBankOf(body), body, surface, nx, nz, 0, payload, tick);
+    }
   },
 
   hasPlayerContactCause(a, b, tick) {

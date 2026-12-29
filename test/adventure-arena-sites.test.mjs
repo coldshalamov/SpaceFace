@@ -138,7 +138,7 @@ test('pull law shoves bodies toward the midpoint and energises the saddle core',
   assert.ok((core.data.energisedUntil || 0) >= state.simTime, 'saddle core stamps energisedUntil');
 });
 
-test('ricochet law amplifies restitution on loose rocks inside The Forge', () => {
+test('Forge banking belongs to the site and leaves no lasting bonus on cargo', () => {
   const site = siteById('helios_core');
   const state = makeState({ sectorId: site.sectorId, playerPos: { ...site.center } });
   const bus = makeBus();
@@ -148,9 +148,11 @@ test('ricochet law amplifies restitution on loose rocks inside The Forge', () =>
   };
   state.entities.set(60, rock);
   updateAdventureArenaSites(state, bus, 1 / 60, null);
-  assert.equal(rock.data.forgeRicochetAmp, true);
-  assert.ok(rock.data.restitutionBonus > 0);
+  assert.deepEqual(rock.data, {});
   assert.equal(state.world.adventureArenaSites.activeRicochetSite, 'helios_core');
+  state.ui.docked = true;
+  updateAdventureArenaSites(state, bus, 1 / 60, null);
+  assert.equal(state.world.adventureArenaSites.activeRicochetSite, null);
 });
 
 test('freeze_control locks the cold quadrant and thermal shock fires on a cold-to-hot crossing', () => {
@@ -166,8 +168,9 @@ test('freeze_control locks the cold quadrant and thermal shock fires on a cold-t
   updateAdventureArenaSites(state, bus, 1 / 60, null);
   assert.ok((body.data.cryoLockUntil || 0) >= state.simTime, 'cold quadrant stamps cryoLockUntil');
   assert.ok(body.data.cryoColdStampS != null, 'cold visit recorded');
-  const speedAfterCold = Math.hypot(body.vel.x, body.vel.z);
-  assert.ok(speedAfterCold < 8, 'cold drag slows the body');
+  assert.equal(body.vel.x, 8, 'cold drag never edits the pose published by physics');
+  const drag = consumePhysicsCommand(body).impulses[0];
+  assert.ok(drag.x < 0 && drag.x > -8 * body.mass && drag.z === 0);
 
   // Now jump the same body into the hot quadrant within the shock window.
   body.pos.x = site.center.x + 40;
@@ -176,6 +179,7 @@ test('freeze_control locks the cold quadrant and thermal shock fires on a cold-t
   updateAdventureArenaSites(state, bus, 1 / 60, null);
   assert.ok((body.data.thermalShockUntil || 0) >= state.simTime, 'thermal shock burst fires');
   assert.equal(bus.find('adventureArenaSite:thermalShock').length, 1);
+  assert.equal(consumePhysicsCommand(body).impulses[0].x, 30 * body.mass);
 });
 
 test('thermal shock can fire again once the 1 s cooldown elapses', () => {
