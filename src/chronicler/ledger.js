@@ -334,10 +334,17 @@ export function pruneMemory(memory, views, now) {
   // `stories[].nodes[]`: two individually-legal configs (many small stories, few large ones) can
   // each sit under `maxStories` while together exceeding MAX_RETAINED_FACTS by a wide margin.
   let facts = 0;
-  for (const story of memory.stories) facts += story.nodes.length;
-  const over = Math.max(memory.stories.length - memory.config.maxStories,
-    facts - MAX_RETAINED_FACTS, 0);
-  if (over <= 0) return [];
+  let newestNodeSeq = -1;
+  for (const story of memory.stories) {
+    facts += story.nodes.length;
+    for (const node of story.nodes) {
+      const seq = Number(String(node.id || '').split(':').pop());
+      if (Number.isFinite(seq) && seq > newestNodeSeq) newestNodeSeq = seq;
+    }
+  }
+  const storyOver = memory.stories.length - memory.config.maxStories;
+  const factOver = facts - MAX_RETAINED_FACTS;
+  if (storyOver <= 0 && factOver <= 0) return [];
   const scored = memory.stories.map(story => {
     const view = views.get(story.id);
     const agePenalty = Math.min(35, Math.max(0, now - story.updatedAt) / 600);
@@ -359,14 +366,34 @@ export function pruneMemory(memory, views, now) {
     // purpose: the archive is bounded and ties break on age, so a cited story still ages out.
     const citedBonus = story.announcedRevision > 0 || story.newsRevision > 0 || story.radioRevision > 0
       ? CITED_BONUS : 0;
+    // K2: the newest headline fact and stories carrying unresolved
+    // (pending-parent) facts are the archive's latest meaning — they evict
+    // only after every unprotected story is gone. Headline-scoped: the
+    // newest node of an ordinary fresh chain is not protected (it would
+    // displace cited evidence every prune).
+    const hasUnresolved = story.nodes.some((n) => n.parentStatus === 'pending');
+    const hasNewest = story.nodes.some((n) => n.stage === 'story'
+      && Number(String(n.id || '').split(':').pop()) === newestNodeSeq);
     return {
       story,
       score: (view?.score || 0) - agePenalty + activeBonus + citedBonus,
       incubating,
+      protected: hasUnresolved || hasNewest ? 1 : 0,
     };
-  }).sort((a, b) => a.incubating - b.incubating || a.score - b.score
+  }).sort((a, b) => a.protected - b.protected || a.incubating - b.incubating || a.score - b.score
     || a.story.updatedAt - b.story.updatedAt || a.story.sequence - b.story.sequence);
-  const remove = new Set(scored.slice(0, over).map(r => r.story.id));
+  // Evict in scored order until BOTH bounds hold — story excess and fact
+  // excess are different currencies; evicting `over` stories for a fact
+  // overflow loses whole stories of meaning (K2).
+  const remove = new Set();
+  let removeFacts = 0;
+  for (const r of scored) {
+    const storiesLeft = memory.stories.length - remove.size;
+    if (storiesLeft <= memory.config.maxStories && facts - removeFacts <= MAX_RETAINED_FACTS) break;
+    if (r.protected) break; // only protected stories remain: tolerate overflow
+    remove.add(r.story.id);
+    removeFacts += r.story.nodes.length;
+  }
   const droppedDedupe = [];
   memory.stories = memory.stories.filter(s => {
     if (!remove.has(s.id)) return true;

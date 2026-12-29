@@ -182,3 +182,156 @@ test('a soak archive round-trips through serialize/deserialize byte-for-byte', (
   assert.deepEqual(h.system.serialize(), saved,
     'a bounded archive must survive its own save boundary unchanged');
 });
+
+// ── K2 (plans/first-hour/ADVENTURE_WORLD.md) — archive limits without losing the latest meaning ──
+// Adversary arms: cross the MAX_RETAINED_FACTS ceiling by one and by a full batch through the real
+// harness path, then save/restore/append. Required retained facts per the card: the newest headline,
+// its causal references, and unresolved (pending-parent) facts. No production fix lives here: a
+// failing assertion IS the shrunk defect. Ceiling rule under test: pruneMemory whole-story eviction
+// (ledger.js) with over = max(stories-maxStories, facts-MAX_RETAINED_FACTS) read as a STORY count.
+const K2_CONFIG = {
+  maxStories: 256, maxFactsPerStory: 96, maxPending: 512, factsPerUpdate: 128,
+  incubationSeconds: 0, settleSeconds: 3600, publishNews: false, offerRadio: false,
+};
+const k2Facts = (h) => h.system.serialize().stories.flatMap(s => s.nodes);
+function k2Marker(h, i, prefix = 'k2') {
+  const t = 10 + i * 10;
+  chain(h, { t, suffix: `-${prefix}${i}` });
+  for (let k = 0; k < 9; k++) {
+    h.emit(t, 'chronicler:provenance', { receiptId: `cargo-${prefix}-${i}-${k}`, stage: 'recovered',
+      source: { kind: 'marker', id: `aft-morrow-${prefix}${i}` }, actorId: 1, commodityId: 'cmdty_salvage',
+      qty: 1, sectorId: 'helios', visibility: 'public' });
+  }
+  h.step(t + 1);
+}
+/** 256 stories x 16 facts = exactly MAX_RETAINED_FACTS facts, nextFact 4097. */
+function k2AtCap(h) {
+  for (let i = 0; i < 256; i++) k2Marker(h, i);
+  const saved = h.system.serialize();
+  assert.equal(k2Facts(h).length, MAX_RETAINED_FACTS, `fixture must sit exactly at the ceiling, got ${k2Facts(h).length}`);
+  assert.equal(saved.stories.length, 256);
+  assert.equal(saved.nextFact, MAX_RETAINED_FACTS + 1);
+  return saved;
+}
+const k2Orphan = (h, t) => {
+  h.at(t);
+  return h.system.capture('chronicler:provenance', { receiptId: 'cargo-orphan-k2', stage: 'recovered',
+    source: { kind: 'marker', id: 'aft-morrow-orphan-none' }, actorId: 1, commodityId: 'cmdty_salvage',
+    qty: 1, sectorId: 'helios', visibility: 'public' });
+};
+const k2Headline = (h, t, markerId) => {
+  h.at(t);
+  return h.system.capture('news:headline', { headline: 'K2 NEWEST HEADLINE MARKER', kind: 'aftermath', markerId });
+};
+
+test('K2-A cross by one: newest headline, unresolved fact and causal chain survive at the ceiling', () => {
+  const h = harness(K2_CONFIG, 4242);
+  k2AtCap(h);
+
+  const orphanId = k2Orphan(h, 3000);
+  h.step(3001);
+  const orphan = k2Facts(h).find(f => f.id === orphanId);
+  assert.ok(orphan, `unresolved fact ${orphanId} lost crossing the ceiling by one (retained=${k2Facts(h).length}, storiesEvicted=${h.system.diagnostics().storiesEvicted})`);
+  assert.equal(orphan.parentStatus, 'pending');
+
+  const headlineId = k2Headline(h, 3010, 'aft-k2new');
+  h.step(3011);
+  const headline = k2Facts(h).find(f => f.id === headlineId);
+  assert.ok(headline, `newest headline ${headlineId} lost crossing the ceiling by one (retained=${k2Facts(h).length}, storiesEvicted=${h.system.diagnostics().storiesEvicted})`);
+  assert.equal(headline.details.note, 'K2 NEWEST HEADLINE MARKER');
+
+  const base = h.system.serialize().nextFact;
+  chain(h, { t: 4000, suffix: '-k2last' });
+  h.step(4001);
+  const chainFacts = k2Facts(h).filter(f => f.seq >= base && f.seq < base + 7);
+  assert.equal(chainFacts.length, 7,
+    `newest causal chain truncated: retained seqs ${chainFacts.map(f => f.id).join(',')}`);
+  assert.ok(chainFacts.filter(f => f.stage !== 'kill').every(f => f.parentStatus === 'resolved'),
+    `causal refs unresolved: ${chainFacts.map(f => `${f.id}:${f.stage}:${f.parentStatus}`).join(',')}`);
+  const chainStory = h.system.serialize().stories.find(s => s.nodes.some(f => f.seq === base));
+  assert.ok(chainStory.nodes.filter(f => f.seq >= base && f.seq < base + 7).length === 7
+    && chainStory.edges.length >= 6,
+    `chain split across eviction in ${chainStory.id}: ${chainStory.nodes.length} nodes, ${chainStory.edges.length} edges`);
+
+  // Whole-story eviction cannot split a causal proof, so crossing by one
+  // fact lands below the ceiling by up to one story — never above it.
+  assert.ok(k2Facts(h).length <= MAX_RETAINED_FACTS && k2Facts(h).length > MAX_RETAINED_FACTS - 96,
+    `retained=${k2Facts(h).length} after +1/+1/+7 crossings, ceiling=${MAX_RETAINED_FACTS}`);
+  assert.equal(h.system.serialize().nextFact, base + 7, 'next ID must stay monotonic, never reused');
+  const retainedIds = k2Facts(h).map(f => f.id);
+  assert.equal(new Set(retainedIds).size, retainedIds.length, 'duplicate fact id retained after crossing');
+  assert.ok(k2Facts(h).every(f => f.seq < base + 7), 'retained fact minted past nextFact');
+});
+
+test('K2-B cross by a full batch: retained stays at the ceiling, newest batch intact, no quadratic step', () => {
+  const h = harness(K2_CONFIG, 4242);
+  k2AtCap(h);
+
+  for (let i = 0; i < 8; i++) {
+    const t = 3000 + i * 10;
+    chain(h, { t, suffix: `-kb${i}` });
+    for (let k = 0; k < 9; k++) {
+      h.emit(t, 'chronicler:provenance', { receiptId: `cargo-kb-${i}-${k}`, stage: 'recovered',
+        source: { kind: 'marker', id: `aft-morrow-kb${i}` }, actorId: 1, commodityId: 'cmdty_salvage',
+        qty: 1, sectorId: 'helios', visibility: 'public' });
+    }
+  }
+  const started = performance.now();
+  h.step(3100);
+  const elapsedMs = performance.now() - started;
+
+  const batchBase = MAX_RETAINED_FACTS + 1;
+  const newest = k2Facts(h).filter(f => f.seq >= batchBase + 112 && f.seq < batchBase + 128);
+  assert.equal(newest.length, 16, `newest batch marker lost facts: retained=${newest.length} of 16`);
+  assert.ok(k2Facts(h).length <= MAX_RETAINED_FACTS && k2Facts(h).length > MAX_RETAINED_FACTS - 96,
+    `batch crossing retained=${k2Facts(h).length}, ceiling=${MAX_RETAINED_FACTS}, stories=${h.system.serialize().stories.length}, storiesEvicted=${h.system.diagnostics().storiesEvicted}`);
+  assert.ok(h.system.serialize().stories.length <= 256);
+  assert.equal(h.system.serialize().nextFact, MAX_RETAINED_FACTS + 129);
+  assert.ok(elapsedMs < 5000, `batch step took ${elapsedMs.toFixed(1)}ms — quadratic blowup at the ceiling`);
+});
+
+test('K2-C save/restore/append after crossing: required facts and next ID continue the sequence', () => {
+  const h = harness(K2_CONFIG, 4242);
+  k2AtCap(h);
+  const lostHeadlineId = k2Headline(h, 3000, 'aft-k2new');
+  h.step(3001);
+  const crossedNextFact = h.system.serialize().nextFact;
+
+  const saved = JSON.parse(JSON.stringify(h.system.serialize()));
+  h.system.deserialize(saved);
+  assert.equal(JSON.stringify(h.system.serialize()), JSON.stringify(saved),
+    'restored crossed archive differs from its save');
+  assert.equal(h.system.serialize().nextFact, crossedNextFact,
+    `nextFact moved across restore: ${h.system.serialize().nextFact} != ${crossedNextFact}`);
+
+  const appendedId = k2Headline(h, 4000, 'aft-k2afterrestore');
+  assert.equal(appendedId, `ch:f:${crossedNextFact}`,
+    `append after restore minted ${appendedId}, expected ch:f:${crossedNextFact} (no reuse of ${lostHeadlineId})`);
+  h.step(4001);
+  const headline = k2Facts(h).find(f => f.id === appendedId);
+  assert.ok(headline, `post-restore newest headline ${appendedId} lost (retained=${k2Facts(h).length}, storiesEvicted=${h.system.diagnostics().storiesEvicted})`);
+  assert.ok(k2Facts(h).length <= MAX_RETAINED_FACTS && k2Facts(h).length > MAX_RETAINED_FACTS - 96,
+    `post-append retained=${k2Facts(h).length} (whole-story eviction may land below the ceiling)`);
+  assert.equal(h.system.serialize().nextFact, crossedNextFact + 1);
+  assert.ok(h.system.serialize().stories.every(s => s.sequence < h.system.serialize().nextStory),
+    'restored story sequence does not advance past nextStory');
+});
+
+test('K2-D below-limit archive round-trips byte-for-byte, twice', () => {
+  const h = harness(K2_CONFIG, 4242);
+  for (let i = 0; i < 10; i++) k2Marker(h, i);
+  const orphanId = k2Orphan(h, 500);
+  const headlineId = k2Headline(h, 510, 'aft-k2below');
+  h.step(511);
+  assert.ok(k2Facts(h).length < MAX_RETAINED_FACTS, 'fixture must stay below the ceiling');
+
+  const saved = JSON.parse(JSON.stringify(h.system.serialize()));
+  const expected = JSON.stringify(saved);
+  h.system.deserialize(JSON.parse(expected));
+  assert.equal(JSON.stringify(h.system.serialize()), expected, 'first restore changed a below-limit archive');
+  h.system.deserialize(JSON.parse(expected));
+  assert.equal(JSON.stringify(h.system.serialize()), expected, 'second restore changed a below-limit archive');
+  assert.equal(k2Facts(h).find(f => f.id === orphanId)?.parentStatus, 'pending');
+  assert.equal(k2Facts(h).find(f => f.id === headlineId)?.details.note, 'K2 NEWEST HEADLINE MARKER');
+  assert.equal(h.system.serialize().nextFact, saved.nextFact);
+});
