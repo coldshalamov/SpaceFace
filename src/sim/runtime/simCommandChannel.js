@@ -49,6 +49,7 @@
 // Pure module: no argv reads, no self-execute, no process-global mutation.
 
 import { createInputRing } from '../../core/inputRing.js';
+import { epochNowMs } from '../../core/wallNow.js';
 import { applyInput, applyTapeCommands } from './simScenarioDriver.js';
 import { applyRemoteTimeEffectsSnapshot } from '../../core/timeEffects.js';
 import {
@@ -233,9 +234,20 @@ export function applySimCommandEnvelope(env, ctx) {
         }
         return { type: SIM_COMMAND_TYPES.MODE, ack: { ok, mode: p && p.mode } };
       }
-    case SIM_COMMAND_TYPES.DOM:
-      if (typeof ctx.ingestDomEvent === 'function') ctx.ingestDomEvent(p && p.d);
+    case SIM_COMMAND_TYPES.DOM: {
+      if (typeof ctx.ingestDomEvent === 'function') {
+        // Only the opt-in latency witness attaches this shared scratch space.
+        // Publish elapsed microseconds first, then the earliest possible response tick.
+        const probe = (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && env.inputTiming;
+        if (probe) Atomics.store(probe, 0, Math.round((epochNowMs() - p.d.capturedAt) * 1000));
+        const delivered = ctx.ingestDomEvent(p && p.d);
+        if (probe && delivered) {
+          Atomics.store(probe, 1, Math.round((epochNowMs() - p.d.capturedAt) * 1000));
+          Atomics.store(probe, 2, state.tick + 1);
+        }
+      }
       return { type: SIM_COMMAND_TYPES.DOM };
+    }
     case SIM_COMMAND_TYPES.KEEPALIVE:
       // Sim-owned wall-clock keepalive: the freeze starves the worker of steps,
       // so the main realm ships its frame dt and the worker's registry runs

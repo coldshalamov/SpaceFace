@@ -3,9 +3,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { installInputLatencyWitness, summarizeInputLatency } from '../scripts/measure-input-latency.mjs';
+import { applySimCommandEnvelope, createSimCommandRing } from '../src/sim/runtime/simCommandChannel.js';
+import { flightKeyDownDescriptor } from '../src/core/inputCapture.js';
 
-test('latency witness requires trusted new input and a brighter accepted same-life nozzle', () => {
+test('latency witness requires trusted new input and a brighter accepted same-life nozzle', t => {
   let time = 0;
+  t.mock.method(performance, 'now', () => time);
   const events = new Map();
   const player = { id: 5, alive: true, occupantGeneration: 4 };
   const render = stageLoadSession({ frameCap: 60, 'paint.firstPlayableFrameAt': 0, admissionRunGeneration: 2, presentedContextGeneration: 1, worldSubmittedFrames: 0 });
@@ -25,16 +28,46 @@ test('latency witness requires trusted new input and a brighter accepted same-li
     addEventListener: (name, callback) => events.set(name, callback),
     removeEventListener: name => events.delete(name),
   };
-  const key = (name, isTrusted = true) => events.get(name)({ code: 'KeyW', isTrusted, timeStamp: time });
-  const draw = (glow, gap = 17) => {
+  const wire = createSimCommandRing(() => 7);
+  let commandSequence = 0;
+  const key = (name, isTrusted = true, stop = null) => {
+    const event = { code: 'KeyW', isTrusted, timeStamp: time };
+    events.get(name)(event);
+    if (name !== 'keydown' || stop === 'before-dispatch') return;
+    wire.pushControl(flightKeyDownDescriptor(state, event));
+    const commands = wire.drain();
+    window.__SF_WORLD_DRAW_WITNESS__.dispatch(commands, ++commandSequence, time + 1);
+    if (!isTrusted) assert.equal(commands[0].inputTiming, undefined);
+    if (stop === 'before-worker') return;
+    const start = time;
+    time += 4;
+    applySimCommandEnvelope(structuredClone(commands[0]), {
+      state: { tick: render.worldSubmittedFrames },
+      ingestDomEvent(d) {
+        assert.equal(d.inputTiming, undefined, 'diagnostics cannot enter the replayed descriptor');
+        time++;
+        return stop !== 'suppressed';
+      },
+    });
+    time = start;
+  };
+  const draw = (glow, gap = 17, overrides = {}) => {
     time += gap;
     render.worldSubmittedFrames++;
     uniforms.uDrive.value = glow;
-    window.__SF_WORLD_DRAW_WITNESS__(render);
+    const picture = { lifecycleGeneration: 7, admissionGeneration: 2, playerId: 5,
+      epoch: 1, sequence: render.worldSubmittedFrames, coverageTick: render.worldSubmittedFrames,
+      timeOrigin: performance.timeOrigin, monotonicMs: time - 4, ...overrides };
+    const observe = window.__SF_WORLD_DRAW_WITNESS__;
+    time -= 2;
+    observe.snapshot(picture, 4);
+    time += 2;
+    observe(render);
+    observe.submitted(picture);
   };
 
   assert.equal(runInNewContext(`(${installInputLatencyWitness})({ rate: 60 })`, {
-    window, document, performance: { now: () => time },
+    window, document, performance,
   }), 'armed');
   const witness = window.__SF_INPUT_LATENCY_WITNESS__;
   draw(0.040);
@@ -51,14 +84,43 @@ test('latency witness requires trusted new input and a brighter accepted same-li
   draw(0.035);
   assert.equal(witness.result(), null, 'a held key with no visual response does not qualify');
   draw(0.16);
-  assert.equal(witness.take().latencyMs, 51);
+  const first = witness.take();
+  assert.equal(first.latencyMs, 51);
+  assert.deepEqual({ ...first.route }, {
+    sequence: 2, commandSequence: 2, lifecycle: 7, playerId: 5, life: 4,
+    dispatchDelayMs: 1, workerWaitMs: 3, inputFoldMs: 1, foldToPictureMs: 42,
+    snapshotWaitMs: 2, presentationMs: 2, repeatedPictures: 0,
+    firstTick: 4, coveredTick: 5, pictureTick: 6, pictureSequence: 6,
+  });
 
   key('keyup', false);
   state.input.moveZ = 0;
   draw(0.21);
   draw(0.21);
   assert.equal(witness.ready(), false, 'synthetic release cannot rearm the witness');
+  for (const [stop, reason] of [['before-dispatch', 'input-not-dispatched'],
+    ['before-worker', 'input-not-consumed'], ['suppressed', 'input-not-consumed'], [null, 'forward-picture-missing']]) {
+    key('keyup');
+    state.input.moveZ = 0;
+    draw(0.04);
+    draw(0.03);
+    witness.arm();
+    key('keydown', true, stop);
+    state.input.moveZ = 1;
+    draw(0.22, 17, { lifecycleGeneration: 6 });
+    draw(0.26, 17, { epoch: 2 });
+    draw(0.27, 17, { sequence: 2 });
+    const old = { coverageTick: 1, sequence: 1 };
+    draw(0.28, 17, old);
+    draw(0.32, 17, old);
+    assert.equal(witness.result(), null, 'an old or unrelated picture must not earn a response');
+    const miss = witness.take();
+    assert.equal(miss.status, 'timeout');
+    assert.equal(miss.reason, reason);
+    if (miss.route) assert.equal(miss.route.repeatedPictures, 1);
+  }
   key('keyup');
+  state.input.moveZ = 1;
   state.input.moveZ = 1;
   draw(0.20);
   draw(0.20);
@@ -128,6 +190,7 @@ test('latency report censors timeouts and flags a starved requested frame cap', 
   assert.equal(interrupted.medianMs, 20);
   assert.equal(interrupted.p95Ms, null);
   assert.equal(interrupted.timeouts, 1);
+  assert.equal(interrupted.missedEdges, 1);
   assert.equal(interrupted.unattempted, 1);
   assert.equal(interrupted.cadenceQualified, false);
   assert.equal(interrupted.meetsTargets, false);

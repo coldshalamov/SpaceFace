@@ -271,6 +271,31 @@ async function workerFlight(t) {
   return { state, sim, step };
 }
 
+test('the measured flight envelope reports the first worker tick that can show thrust', async t => {
+  const f = liveTransportLane(t);
+  const { state, step } = await workerFlight(t);
+  const probe = new Int32Array(new SharedArrayBuffer(12));
+  const original = globalThis.__SF_WORLD_DRAW_WITNESS__;
+  t.after(() => {
+    if (original) globalThis.__SF_WORLD_DRAW_WITNESS__ = original;
+    else delete globalThis.__SF_WORLD_DRAW_WITNESS__;
+  });
+  globalThis.__SF_WORLD_DRAW_WITNESS__ = {
+    dispatch(commands) {
+      for (const env of commands) if (env.p?.d?.code === 'KeyW') env.inputTiming = probe;
+    },
+  };
+  laneDomEvent({ type: 'keydown', code: 'KeyW', pressed: true, capturedAt: performance.timeOrigin + performance.now() });
+  const commands = structuredClone(f.commands().flatMap(message => message.commands));
+  assert.equal(Atomics.load(probe, 2), 0, 'dispatch alone cannot mark consumption');
+  await step(0, commands);
+  assert.equal(Atomics.load(probe, 2), state.tick + 1);
+  assert.ok(Atomics.load(probe, 1) >= Atomics.load(probe, 0));
+  await step(1);
+  assert.equal(state.input.moveZ, 1);
+  assert.equal(state.tick, Atomics.load(probe, 2));
+});
+
 test('down and up survive back pressure and a pose', async t => {
   const f = liveTransportLane(t);
   f.state.timeScale = 0;

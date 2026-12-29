@@ -1314,6 +1314,9 @@ function buildLane({
     const picture = currentWindowFlightPicture(combatDrawObservation, drawAdmissionGeneration(),
       lifecycleGeneration, combatDrawRetiredEpoch);
     const actor = combatActorView?.byId.get(picture?.playerId);
+    if (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) {
+      globalThis.__SF_WORLD_DRAW_WITNESS__?.snapshot?.(picture, actor?.occupantGeneration);
+    }
     const packetAt = actor?.isPlayer === true && combatActorView.owns(actor.id, actor.occupantGeneration)
       && picture && combatActorView.epoch === picture.epoch && Number.isFinite(timeOrigin)
       ? picture.timeOrigin + picture.monotonicMs - timeOrigin : null;
@@ -3053,6 +3056,9 @@ function buildLane({
     postedDirectives++;
     workerClockCommandFlight ??= commandFlight;
     supervisor.sync();
+    if (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) {
+      globalThis.__SF_WORLD_DRAW_WITNESS__?.dispatch?.(commands, commandSequence, sentMs);
+    }
     try { channel.post(msg); }
     catch (error) { failLane(String(error), 'clock-command'); }
   }
@@ -3265,6 +3271,9 @@ function buildLane({
     },
     onPictureSubmitted(receipt) {
       if (laneClosed || !ready || !currentDrawAdmission() || !receipt) return;
+      if (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) {
+        globalThis.__SF_WORLD_DRAW_WITNESS__?.submitted?.(receipt);
+      }
       noteFlightPictureInputs(receipt);
       if (requiredOutcomes?.cover(outcomeCoverageWithPresentedClock(receipt))) acknowledgeRequiredOutcomes();
     },

@@ -29,6 +29,7 @@ export function installInputLatencyWitness({ rate, key = '__SF_INPUT_LATENCY_WIT
       || !player?.alive || !Number.isSafeInteger(life) || !Number.isFinite(render?.loadSession?.paint?.firstPlayableFrameAt)
       || !Number.isSafeInteger(token) || !renderer || !vfx) return 'flight-not-ready';
   if (render.frameCap !== rate) return 'effective-frame-cap-mismatch';
+  if (typeof SharedArrayBuffer !== 'function' || !Number.isFinite(performance.timeOrigin)) return 'worker-timing-unavailable';
 
   const intervals = [];
   const raster = render.readWorldRaster?.();
@@ -53,6 +54,9 @@ export function installInputLatencyWitness({ rate, key = '__SF_INPUT_LATENCY_WIT
   let held = false;
   let current = null;
   let interruption = null;
+  let snapshot = null;
+  let pendingDraw = null;
+  let previousPicture = null;
 
   function ready() {
     return !held && neutralDraws >= 2 && performance.now() - lastDrawAt < 150;
@@ -77,12 +81,47 @@ export function installInputLatencyWitness({ rate, key = '__SF_INPUT_LATENCY_WIT
     return interruption;
   }
 
+  // The draw callback runs inside the renderer. Only the subsequent presentation
+  // receipt proves that the host accepted this same worker picture.
   function observe(drawRender) {
+    pendingDraw = drawRender === render ? { frame: render.worldSubmittedFrames, at: performance.now() } : null;
+  }
+
+  observe.dispatch = (commands, commandSequence, sentMs) => {
+    if (current?.atMs == null || current.probe) return;
+    const env = commands.find(({ t, p }) => t === 'dom' && p?.d?.type === 'keydown'
+      && p.d.code === 'KeyW' && !p.d.repeat && !p.d.blocked
+      && p.d.capturedAt === performance.timeOrigin + current.atMs);
+    if (!env) return;
+    // The scratch buffer belongs only to this measured envelope and never enters
+    // the input descriptor, simulation state, replay, or regular worker protocol.
+    current.probe = env.inputTiming = new Int32Array(new SharedArrayBuffer(12));
+    current.route = { sequence: env.seq, commandSequence, lifecycle: env.run,
+      dispatchDelayMs: sentMs - current.atMs };
+  };
+
+  const samePicture = (a, b) => a != null && b != null && a.epoch === b.epoch && a.sequence === b.sequence
+    && a.lifecycleGeneration === b.lifecycleGeneration && a.coverageTick === b.coverageTick;
+
+  observe.snapshot = (picture, generation) => {
+    if (!picture || generation !== life || picture.playerId !== player.id || picture.admissionGeneration !== admission) {
+      snapshot = null;
+    } else if (!samePicture(picture, snapshot)) {
+      // The shared reader reuses its header, so copy the identifiers at acceptance.
+      snapshot = { ...picture, readAt: performance.now() };
+    }
+  };
+
+  observe.submitted = receipt => {
     try {
-      if (drawRender !== render || inspect()) return;
-      const frame = render.worldSubmittedFrames;
-      if (!Number.isSafeInteger(frame) || frame <= lastFrame) return;
-      const at = performance.now();
+      const draw = pendingDraw;
+      pendingDraw = null;
+      if (!draw || draw.frame !== render.worldSubmittedFrames || inspect() || !samePicture(snapshot, receipt)) return;
+      const { frame, at } = draw;
+      if (!Number.isSafeInteger(frame) || frame <= lastFrame || receipt.playerId !== player.id
+          || receipt.admissionGeneration !== admission) return;
+      if (current?.atMs != null && samePicture(previousPicture, receipt)) current.repeatedPictures++;
+      previousPicture = receipt;
       if (lastDrawAt !== null) intervals.push(at - lastDrawAt);
       lastDrawAt = at;
       lastFrame = frame;
@@ -124,6 +163,15 @@ export function installInputLatencyWitness({ rate, key = '__SF_INPUT_LATENCY_WIT
       }
       if (!held || !forward || current?.atMs == null || current.result || !current.baseline
           || frame <= current.baseline.frame || at < current.atMs || at - current.atMs > responseTimeoutMs) return;
+      const { route, probe } = current;
+      const firstTick = probe && Atomics.load(probe, 2);
+      if (!firstTick || snapshot.lifecycleGeneration !== route.lifecycle || snapshot.coverageTick < firstTick
+          || snapshot.epoch !== current.baseline.epoch || snapshot.sequence <= current.baseline.sequence) return;
+      const arrived = Atomics.load(probe, 0) / 1000;
+      const consumed = Atomics.load(probe, 1) / 1000;
+      const committed = snapshot.timeOrigin - performance.timeOrigin + snapshot.monotonicMs;
+      if (!Number.isFinite(committed) || committed < current.atMs + consumed) return;
+      current.coveredTick ??= snapshot.coverageTick;
       // A moving ship or a residual jet alone cannot qualify. The submitted bell must
       // brighten beyond both preceding released frames while the new key is still held.
       if (glow < 0.025 || glow - current.baseline.glow < 0.025) return;
@@ -131,17 +179,23 @@ export function installInputLatencyWitness({ rate, key = '__SF_INPUT_LATENCY_WIT
         status: 'submitted', keydownAtMs: current.atMs, submittedAtMs: at,
         latencyMs: at - current.atMs, worldFrame: frame, baselineFrame: current.baseline.frame,
         baselineGlow: current.baseline.glow, submittedGlow: glow,
+        route: { ...route, playerId: player.id, life, firstTick, coveredTick: current.coveredTick,
+          pictureTick: snapshot.coverageTick, pictureSequence: snapshot.sequence,
+          repeatedPictures: current.repeatedPictures, workerWaitMs: arrived - route.dispatchDelayMs,
+          inputFoldMs: consumed - arrived, foldToPictureMs: committed - current.atMs - consumed,
+          snapshotWaitMs: snapshot.readAt - committed, presentationMs: at - snapshot.readAt },
       };
     } catch (error) {
       fail(`observer-error: ${String(error?.message || error).slice(0, 160)}`);
     }
-  }
+  };
 
   function keydown(event) {
     if (!event.isTrusted || event.repeat || event.code !== 'KeyW') return;
     if (current && current.atMs == null) {
       current.atMs = event.timeStamp;
-      current.baseline = ready() ? { frame: lastFrame, glow: neutralGlow } : null;
+      current.baseline = ready() ? { frame: lastFrame, glow: neutralGlow,
+        epoch: previousPicture.epoch, sequence: previousPicture.sequence } : null;
     }
     held = true;
     neutralDraws = 0;
@@ -165,18 +219,22 @@ export function installInputLatencyWitness({ rate, key = '__SF_INPUT_LATENCY_WIT
 
   window[key] = {
     ready: () => inspect() || ready(),
-    arm() { current = { atMs: null, baseline: null, result: null }; },
+    arm() { current = { atMs: null, baseline: null, result: null, repeatedPictures: 0 }; },
     result: () => (inspect() ? { status: 'interrupted', reason: interruption } : current?.result),
     take() {
       let result = current?.result ?? null;
       if (!result && inspect()) result = { status: 'interrupted', reason: interruption };
       if (!result) {
         const missing = current?.atMs == null ? 'trusted-keydown-missing'
-          : !current.baseline ? 'released-baseline-lost' : null;
+          : !current.baseline ? 'released-baseline-lost'
+          : !current.probe ? 'input-not-dispatched'
+          : !Atomics.load(current.probe, 2) ? 'input-not-consumed'
+          : !current.coveredTick ? 'forward-picture-missing' : null;
         const saturated = !missing && current.baseline.glow >= 0.95
           && (current.maxGlow ?? 0) - current.baseline.glow < 0.025;
         result = {
           status: 'timeout', keydownAtMs: current?.atMs ?? null,
+          route: current?.route ? { ...current.route, repeatedPictures: current.repeatedPictures } : null,
           reason: missing ?? (saturated ? 'saturated-nozzle-baseline' : 'no-brighter-nozzle-submission'),
           ...(current?.baseline ? {
             baselineFrame: current.baseline.frame,
@@ -226,6 +284,7 @@ export function summarizeInputLatency({ rate, requested, samples, intervals = []
     boundary: 'trusted browser KeyW down to accepted world submission of a brighter player nozzle',
     rate, requested, attempted: samples.length, submitted: submitted.length,
     timeouts: samples.filter(row => row.status === 'timeout').length,
+    missedEdges: samples.length - submitted.length,
     responseTimeoutMs: RESPONSE_TIMEOUT_MS,
     unattempted: Math.max(0, requested - samples.length), interruption, settings, releaseBaseline,
     medianMs, p95Ms, medianTargetMs: periodMs + 8, p95TargetMs: periodMs * 2,
