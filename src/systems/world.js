@@ -3127,6 +3127,9 @@ export const world = {
     const next = sectorMembershipAtGlobal(player.pos, CORRIDOR_SECTOR_IDS);
     const current = state.world.currentSectorId;
     if (!next || next === current) { this._membershipCandidate = null; return; }
+    // An arena boot deliberately has no campaign catalog. A point inside
+    // Helios on the map doesn't by itself authorize streaming that sector.
+    if (!current && !state.world.sectors?.[next]) { this._membershipCandidate = null; return; }
     if (this._activeContinuousEnter && this._activeContinuousEnter.toSectorId === next
       && this._activeContinuousEnter.world === state.world) return;
     // Only auto-switch when both current and next are corridor (or current is unset/corridor).

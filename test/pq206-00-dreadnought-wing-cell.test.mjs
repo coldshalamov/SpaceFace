@@ -80,6 +80,16 @@ async function runDreadnoughtWingCell(seed) {
     archetypeId: ARCHETYPE_ID, enemyWing: 2, playerWing: 2, seed,
     tickCap: TICK_CAP, arenaId: 'helios_core', loadoutId: LOADOUT_ID,
     onTick(frame) {
+      // This fixed encounter has no reinforcements. A recycled wing slot
+      // must not let a passing Adventure freighter into the damage ledger.
+      if (frame.tick === 1 || frame.tick % 60 === 0) {
+        for (const ship of frame.state.entities.values()) {
+          if (ship.type !== 'ship' && ship.type !== 'freighter') continue;
+          assert.ok(ship.type === 'ship' && (ship.id === frame.state.playerId
+            || frame.allyIds.has(ship.id) || frame.enemyIds.has(ship.id)),
+          `unexpected ${ship.type} #${ship.id} in the duel at tick ${frame.tick}`);
+        }
+      }
       for (const event of frame.events) {
         if (event.ev === 'combat:damage' || event.ev === 'entity:killed' || event.ev === 'player:death') {
           events.push(event);

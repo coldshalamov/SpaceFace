@@ -2813,6 +2813,7 @@ export async function simulateCrucibleDuel({
   const runtime = createAuthoritativeRuntime({
     profileId: 'production',
     nodeSafeOnly: true,
+    slots: { door: 'swarm' },
     seed,
     bus,
     helpers: { raycastToPlane: () => ({ x: aim.x, z: aim.z }) },
@@ -2840,6 +2841,9 @@ export async function simulateCrucibleDuel({
     let arena;
     let spawned;
     {
+      // The duel supplies its own wings. Use the empty arena world with
+      // live combat, without Lab refills or a survival wave planner.
+      runtime.getSystem('world').newGame({ campaign: false });
       unlockAllTech(state.player, shipsSys, economySys);
       starter = COMBAT_LAB_STARTER_PACKAGES.find((s) => s.id === loadoutId);
       arena = COMBAT_LAB_ARENAS.find((a) => a.id === arenaId);

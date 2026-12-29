@@ -99,6 +99,21 @@ function settleEnters(w) {
   }
 }
 
+test('a sectorless arena stays empty while a campaign can acquire its first sector', () => {
+  const h = makeHarness({ probe: -800 });
+  h.state.world.currentSectorId = null;
+  h.state.world.sectors = {};
+  h.tickAt(0, -800);
+  h.tickAt(60, -800);
+  settleEnters(h.w);
+  assert.equal(h.calls.length, 0);
+  h.state.world.sectors[h.from] = { id: h.from };
+  h.tickAt(61, -800);
+  h.tickAt(80, -800);
+  settleEnters(h.w);
+  assert.equal(h.state.world.currentSectorId, h.from);
+});
+
 test('membership holds deep inside the current cell', () => {
   const h = makeHarness({ probe: -800 });
   h.tickAt(0, -800);
