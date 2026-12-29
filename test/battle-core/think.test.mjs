@@ -62,6 +62,22 @@ test('a slow launch turns aside only for a blocked approach and chooses the clea
   assert.ok(launch(wall.map(z => -z))[1] > 0, 'the same ship goes above the mirrored wall');
 });
 
+test('a far corner of a diagonal approach cannot pick the escape turn', () => {
+  function launch(far) {
+    const w = room(open(), { at: [0, 0] });
+    const i = enemy(w, 1, 350, 350);
+    function rock(x, z) {
+      const j = w.h[L.H_ON]++;
+      w.out.O_X[j] = x; w.out.O_Z[j] = z; w.out.O_R[j] = 22; w.out.O_KIND[j] = 4;
+    }
+    rock(275, 225); // in the path, slightly off-centre
+    if (far) rock(-70, 350); // 420 away, but only 297 along each rotated axis
+    w.call.begin(); w.call.grid(); w.call.think();
+    return [w.body.AX[i], w.body.AZ[i]];
+  }
+  assert.deepEqual(launch(true), launch(false));
+});
+
 const missed = [];
 test('think: crowd shape, rocks, runner, repeat', async () => {
 const check = checker(), floor = checker();   // floor: a kept A1 floor the joined core misses (LOG.md)

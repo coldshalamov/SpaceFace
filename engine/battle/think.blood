@@ -239,11 +239,12 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
                 if o[O_KIND * m + at] < 2.0 { continue }
                 let ex = o[O_X * m + at] - x
                 let ez = o[O_Z * m + at] - z0
-                let forward = ex * ux + ez * uz
                 let reach = o[O_R * m + at] + r
-                if forward < 0.0 || forward > reach + SOL_LOOK { continue }
+                // Match the grid's reach even on diagonals. A rotated square would let
+                // distant corners influence the turn depending on cell boundaries or list overflow.
+                let far = reach + SOL_LOOK
+                if ex * ex + ez * ez >= far * far || ex * ux + ez * uz < 0.0 { continue }
                 let across = -ex * uz + ez * ux
-                if across.abs() > reach + SOL_LOOK { continue }
                 shoulder += across
                 if !blocked && across.abs() < reach + PAD {
                     blocked = solid_entry(o, m, at, x, z0, ux * SOL_LOOK, uz * SOL_LOOK, r + PAD) <= 1.0
