@@ -5991,6 +5991,17 @@ export const world = {
     if (!offer) return false;
     const own = this._frontierRumorState();
     if (own.byId[offer.id]) return true;
+    // K3: dedupe by durable source + destination, not the day-scoped offer
+    // id — the same source re-offered on a later day (or a sensor replay
+    // against the same body) must not mint a second record that then
+    // corroborates itself. Already-owned: no charge, no second receipt.
+    const sameDurableRumor = (row) => row && row.phase === 'rumored'
+      && row.source === offer.source
+      && (row.sourceStationId || null) === (offer.sourceStationId || null)
+      && (row.sourceBodyId || null) === (offer.sourceBodyId || null)
+      && row.sectorId === offer.sectorId
+      && row.targetId === offer.targetId;
+    if (Object.values(own.byId).some(sameDurableRumor)) return true;
     if (charge) {
       const credits = Math.max(0, Math.floor(Number(this.state.player && this.state.player.credits) || 0));
       if (credits < offer.price) {

@@ -171,3 +171,49 @@ test('PQ-048.20 return action selects Tethys through the normal map without crea
   assert.equal(tethysCodexReturnIntent(state, plate), null, 'a non-contacted lead gets no fabricated return action');
   assert.equal(openTethysCodexReturn({ state, bus }, plate), false);
 });
+
+test('K3-B a purchased Tethys hint and a confirmed discovery are different facts in state', () => {
+  const state = contactedTethysState();
+  const payload = {
+    signalId: `signal:poi:${DISCOVERY.poiId}`,
+    sectorId: DISCOVERY.sectorId,
+    sourceId: DISCOVERY.poiId,
+  };
+  const platesForPoi = () => explorationDiscoveryPlates(state).filter((entry) => entry.poiId === DISCOVERY.poiId);
+  const discoveryPoi = () => state.world.discovery?.[DISCOVERY.sectorId]?.pois?.[DISCOVERY.poiId];
+
+  // Hint only: the durable rumor record exists, but no arrival fact has landed.
+  state.world.discovery = {};
+  state.world.frontierRumors.byId[DISCOVERY.rumorId].phase = 'rumored';
+  assert.equal(state.world.frontierRumors.byId[DISCOVERY.rumorId].phase, 'rumored', 'the purchased hint fact is stored');
+  assert.equal(discoveryPoi(), undefined, 'a hint writes no discovery fact');
+  assert.deepEqual(platesForPoi(), [], 'a hint projects no Codex discovery plate');
+  assert.equal(tethysCodexTargetForCompletion(state, payload), null, 'a rumored hint alone names no completion target');
+
+  // Arrival only: physical discovery facts land while the rumor is still just rumored.
+  state.world.discovery[DISCOVERY.sectorId] = {
+    discovered: true,
+    visitedCount: 1,
+    fieldsDepleted: {},
+    pois: {
+      [DISCOVERY.poiId]: {
+        discovered: true,
+        identified: true,
+        investigated: true,
+        investigatedAt: state.simTime,
+      },
+    },
+  };
+  assert.ok(discoveryPoi()?.investigated, 'the arrival fact is stored separately from the hint');
+  assert.equal(platesForPoi().length, 1, 'arrival facts project the discovery plate');
+  assert.equal(
+    tethysCodexTargetForCompletion(state, payload), null,
+    'arrival without contact still names no Codex return target — three distinct facts, none implies another',
+  );
+
+  // Contacted: only now does the completion hand off to the persisted plate.
+  state.world.frontierRumors.byId[DISCOVERY.rumorId].phase = 'contacted';
+  assert.deepEqual(tethysCodexTargetForCompletion(state, payload), {
+    sectorId: DISCOVERY.sectorId, poiId: DISCOVERY.poiId,
+  });
+});
