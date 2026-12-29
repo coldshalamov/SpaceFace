@@ -817,46 +817,62 @@ export const battle = {
       }
     });
     this._how.clear();
-    if (dead.length && this._epoch === epoch) this._tellKills(dead);
-    if (broodDead.length && this._epoch === epoch) this._tellBrood(broodDead);
+    if ((dead.length || broodDead.length) && this._epoch === epoch) this._tellDead(dead, broodDead, epoch);
     this._blastKills?.clear();
   },
 
-  /** The step's Brood dead, in the receipts the old engine sent: kills by cause, pay, fall places, wrecks. */
-  _tellBrood(rows) {
-    const state = this.state, run = state.run;
-    const wave = run?.wave || 0;
-    const canPay = isSwarmRuleset(run?.ruleset) && run.phase === 'active' && state.mode === 'flight';
-    for (const cause of SWARM_BROOD_KILL_CAUSES) {
-      const batch = rows.filter((r) => r.cause === cause);
-      if (!batch.length) continue;
-      const paid = canPay ? batch.filter((r) => r.credited) : [];
-      const credits = paid.reduce((n, r) => n + r.threat.credits, 0);
-      const score = paid.reduce((n, r) => n + r.threat.baseScore, 0);
-      // A blast's dead sample the blast centre (row 53); a chain of ordinary deaths keeps the first death's place.
-      const blast = batch.find((r) => r.blast)?.blast;
-      this.bus?.emit('swarm:broodKills', { count: paid.length, removedCount: batch.length,
-        environmentalCount: batch.filter((r) => !r.credited).length, cause,
-        pos: blast ? { x: blast.x, z: blast.z } : { x: batch[0].x, z: batch[0].z },
-        positions: batch.map((r) => ({ x: r.x, z: r.z })), credits, score, wave });
-      // Read after the kills: the chain has already counted them.
-      const mult = this.registry?.get?.('swarmChain')?.livePayMultiplier?.() ?? 1;
-      const xp = Math.round(paid.length * SWARM_BROOD_KILL_XP * swarmKillPayMultiplier(mult));
-      if (credits > 0 || score > 0 || xp > 0) {
-        this.bus?.emit('run:awardRequested', { credits, score, xp, reason: 'brood', wave,
-          killReward: killRewardOrigin(null, { x: paid[0].x, z: paid[0].z }, paid.length, 1) });
+  /** The one cause tally: per-cause counts and places, and every paid row in order. */
+  _countDead(rows) {
+    const byCause = new Map(), paid = [];
+    for (const row of rows) {
+      let b = byCause.get(row.cause);
+      if (!b) byCause.set(row.cause, b = { count: 0, removedCount: 0, environmentalCount: 0, credits: 0, score: 0,
+        cause: row.cause, first: row, last: row, blast: null, positions: [] });
+      b.removedCount++; b.last = row; b.positions.push({ x: row.x, z: row.z });
+      if (row.blast && !b.blast) b.blast = row.blast;
+      if (row.credited) { b.count++; b.credits += row.threat.credits; b.score += row.threat.baseScore; b.firstPaid ??= row; paid.push(row); }
+      else b.environmentalCount++;
+    }
+    return { byCause, paid };
+  },
+
+  /** Both lists in the order they were always told: light first (its listeners pay and credit factions), then Brood by cause. */
+  _tellDead(dead, broodDead, epoch) {
+    const run = this.state.run, wave = run?.wave || 0;
+    if (dead.length) {
+      const { byCause, paid } = this._countDead(dead);
+      this.bus?.emit('light:killed', { wave, count: paid.length, removedCount: dead.length, rows: dead,
+        batches: [...byCause.values()].map((b) => ({ count: b.count, removedCount: b.removedCount, environmentalCount: b.environmentalCount,
+          cause: b.cause, pos: { x: b.last.x, z: b.last.z }, credits: b.credits, score: b.score, wave })) });
+      // Domino shoves from where the paid dead fell; it already listens for this.
+      if (paid.length && isSwarmRuleset(run?.ruleset) && run.phase === 'active')
+        this.bus?.emit('swarm:broodDeathPositions', { wave, deaths: deadPositions(paid) });
+    }
+    if (broodDead.length && this._epoch === epoch) {
+      const broodRun = this.state.run, broodWave = broodRun?.wave || 0;
+      const canPay = isSwarmRuleset(broodRun?.ruleset) && broodRun.phase === 'active' && this.state.mode === 'flight';
+      const { byCause, paid } = this._countDead(broodDead);
+      for (const cause of SWARM_BROOD_KILL_CAUSES) {
+        const b = byCause.get(cause);
+        if (!b) continue;
+        const n = canPay ? b.count : 0, credits = canPay ? b.credits : 0, score = canPay ? b.score : 0;
+        // A blast's dead sample the blast centre (row 53); a chain of ordinary deaths keeps the first death's place.
+        this.bus?.emit('swarm:broodKills', { count: n, removedCount: b.removedCount, environmentalCount: b.environmentalCount, cause,
+          pos: b.blast ? { x: b.blast.x, z: b.blast.z } : { x: b.first.x, z: b.first.z }, positions: b.positions, credits, score, wave: broodWave });
+        // Read after the kills: the chain has already counted them.
+        const xp = Math.round(n * SWARM_BROOD_KILL_XP * swarmKillPayMultiplier(this.registry?.get?.('swarmChain')?.livePayMultiplier?.() ?? 1));
+        if (credits > 0 || score > 0 || xp > 0)
+          this.bus?.emit('run:awardRequested', { credits, score, xp, reason: 'brood', wave: broodWave,
+            killReward: killRewardOrigin(null, { x: b.firstPaid.x, z: b.firstPaid.z }, n, 1) });
       }
-    }
-    const fallen = rows.filter((r) => r.credited);
-    if (fallen.length && canPay) {
-      this.bus?.emit('swarm:broodDeathPositions', { wave, deaths: fallen.map((r) => ({ key: r.key, pos: { x: r.x, z: r.z } })) });
-    }
-    for (const r of rows) {
-      const rem = FAMILY.get(r.id)?.remains;
-      if (!rem) continue;
-      this.bus?.emit('swarm:broodRemains', { familyId: r.id, kind: rem.kind, name: rem.name, mass: rem.mass,
-        radius: rem.radius, splashRadius: rem.splashRadius || 0, glueS: rem.glueS || 0, whipMult: rem.whipMult || 1,
-        pos: { x: r.x, z: r.z }, vel: r.vel, wave });
+      if (paid.length && canPay)
+        this.bus?.emit('swarm:broodDeathPositions', { wave: broodWave, deaths: deadPositions(paid) });
+      for (const r of broodDead) {
+        const rem = FAMILY.get(r.id)?.remains;
+        if (!rem) continue;
+        this.bus?.emit('swarm:broodRemains', { familyId: r.id, kind: rem.kind, name: rem.name, mass: rem.mass, radius: rem.radius,
+          splashRadius: rem.splashRadius || 0, glueS: rem.glueS || 0, whipMult: rem.whipMult || 1, pos: { x: r.x, z: r.z }, vel: r.vel, wave: broodWave });
+      }
     }
   },
 
@@ -890,33 +906,6 @@ export const battle = {
     const groups = [...this._hurt.values()].sort((p, q) => q.amount - p.amount).slice(0, LIGHT_NUMBERS.most);
     this._hurt.clear();
     this.bus?.emit('light:hurt', { groups });
-  },
-
-  /** One event for the whole step's dead. `batches` is the Brood's own receipt shape, one per cause. */
-  _tellKills(rows) {
-    const run = this.state.run;
-    const wave = run?.wave || 0;
-    const byCause = new Map();
-    for (const row of rows) {
-      let batch = byCause.get(row.cause);
-      if (!batch) byCause.set(row.cause, batch = { count: 0, removedCount: 0, environmentalCount: 0,
-        cause: row.cause, pos: { x: 0, z: 0 }, credits: 0, score: 0, wave });
-      batch.removedCount++;
-      batch.pos.x = row.x;
-      batch.pos.z = row.z;
-      if (row.credited) {
-        batch.count++;
-        batch.credits += row.threat.credits;
-        batch.score += row.threat.baseScore;
-      } else batch.environmentalCount++;
-    }
-    this.bus?.emit('light:killed', { wave, count: rows.reduce((n, r) => n + (r.credited ? 1 : 0), 0),
-      removedCount: rows.length, rows, batches: [...byCause.values()] });
-    // Domino shoves from where the paid dead fell; it already listens for this.
-    const paid = rows.filter((r) => r.credited);
-    if (paid.length && isSwarmRuleset(run?.ruleset) && run.phase === 'active') {
-      this.bus?.emit('swarm:broodDeathPositions', { wave, deaths: paid.map((r) => ({ key: r.key, pos: { x: r.x, z: r.z } })) });
-    }
   },
 
   _hurtOutside(target, damage, x, z, sourceId) {
@@ -959,6 +948,9 @@ export const battle = {
     return this.registry?.get?.('swarmArena')?.creditsBroodHit?.(ownerId) === true;
   },
 };
+
+/** Paid rows as the domino listener reads them: key and fall place. */
+function deadPositions(paid) { return paid.map((r) => ({ key: r.key, pos: { x: r.x, z: r.z } })); }
 
 function friendlyShip(e, playerTeam) {
   return (e.type === 'ship' || e.type === 'drone') && e.team === playerTeam;
