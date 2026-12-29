@@ -173,6 +173,50 @@ function approachingBeacon() {
   return { route, pilot, load, state, beacon };
 }
 
+function approachingTug() {
+  const { pilot, load, state, bus, rock } = crossingTow();
+  rock.alive = false;
+  const tug = { id: 315, type: 'ship', alive: true, radius: 22, pos: { x: 815, z: 95 },
+    vel: { x: 0, z: 0 }, data: { scenarioActorId: 'official_recovery_tug' } };
+  state.entities.set(tug.id, tug);
+  state.entityList.push(tug);
+  state.scenario = { enteredBeatIds: ['recovery_tug'] };
+  const route = create47aEncounter({ state, bus }, tug.data.scenarioActorId,
+    { hostileCombatFire: 2 }, { snapshot: () => [] });
+  return { route, pilot, load, state, rock, tug };
+}
+
+test('47-A specialist holds the spindle at a physical berth instead of coasting away', () => {
+  const { route, pilot, load, rock } = approachingTug();
+  // Endurance 52447651981, tick 30623. The load made it to the tug,
+  // then left before the resolution beat. Model a coasting, reeled pair.
+  load.pos = { x: 841, z: 60 };
+  pilot.pos = { x: 878, z: 45 };
+  pilot.vel.x = load.vel.x = 1;
+  const hold = route.steer(30624, {});
+  assert.equal(hold.brake, true);
+  assert.equal(Math.hypot(hold.moveX, hold.moveZ), 0);
+  pilot.vel.x = -1;
+  assert(!route.steer(30636, {}).brake, 'never brake against a separating load');
+  pilot.vel.x = 1;
+  Object.assign(rock, { alive: true, pos: { x: 975, z: 67 } });
+  const dodge = route.steer(30648, {});
+  assert(!dodge.brake && Math.abs(dodge.moveZ) > .12, 'yield to an incoming rock even while holding');
+});
+
+test('47-A surrender tracks the spindle even when the midpoint has already arrived', () => {
+  const { route, pilot, load, tug } = approachingTug();
+  pilot.pos = { x: tug.pos.x + 72, z: tug.pos.z };
+  load.pos = { x: tug.pos.x + 112, z: tug.pos.z };
+  assert(route.steer(30624, {}).moveX < -.12, 'pull the load to the berth before parking');
+
+  // The same campaign at tick 36108. Keep recovering both axes after a shove.
+  Object.assign(pilot, { pos: { x: 1042, z: -6 }, vel: { x: -5, z: 2 } });
+  Object.assign(load, { pos: { x: 1079, z: -21 }, vel: { x: -5, z: 3 } });
+  const recover = route.steer(36108, {});
+  assert(!recover.brake && recover.moveX < -.12 && recover.moveZ > 0);
+});
+
 test('a distant handoff uses the tow’s momentum and slows down at the berth', () => {
   const { route, pilot, load, beacon } = approachingBeacon();
   for (const body of [pilot, load]) {

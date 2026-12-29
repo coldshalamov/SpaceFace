@@ -213,21 +213,28 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
       const distance = Math.hypot(dx, dz);
       // Cross the sector at cruise once the handoff opens. Start slowing
       // five seconds out so both ends settle short of the occupied berth.
-      const standOff = handoff ? (goal.collides === false ? 0 : 96) : 24;
-      const gap = Math.max(0, distance - standOff);
+      const berth = handoff && goal.collides !== false;
+      const standOff = handoff ? (berth ? 96 : 0) : 24;
+      // Keep steering the pair around the solid receiver, but do not park
+      // before the trailing spindle reaches it. The contract measures the load.
+      const loadDistance = berth ? Math.hypot(target.x - load.pos.x, target.z - load.pos.z) : 0;
+      const gap = Math.max(0, Math.max(distance, loadDistance) - standOff);
       const speed = Math.min(waiting ? 6 : handoff ? TOW_SPEED * 2 : TOW_SPEED, gap / 5);
       // Use the pad brake to spend shared overspeed. Never brake the ship
       // against a load moving the other way or a line already under strain.
-      if (!released && metrics.hostileCombatFire && Math.hypot(tow.vx, tow.vz) > Math.max(speed, TOW_SPEED) * 1.5
-          && ship.vel.x * load.vel.x + ship.vel.z * load.vel.z > 0) {
-        stick = { ...input, moveX: 0, moveZ: 0, brake: true };
-        return stick;
-      }
+      const together = !released && metrics.hostileCombatFire && ship.vel.x * load.vel.x + ship.vel.z * load.vel.z > 0;
+      const overspeed = together && Math.hypot(tow.vx, tow.vz) > Math.max(speed, TOW_SPEED) * 1.5;
       const approach = speed / (distance || 1);
       const course = { x: dx * approach, z: dz * approach };
-      if (!released && metrics.hostileCombatFire) {
+      if (!overspeed && !released && metrics.hostileCombatFire) {
         const radius = Math.hypot(tow.x - ship.pos.x, tow.z - ship.pos.z) + Math.max(ship.radius, load.radius);
         clearTowCourse(state, tow, radius, course, handoff, ship, load);
+      }
+      // Even 1 WU/s of drift carries the pair 90 WU between the last two
+      // beats. Hold the pad brake at berth unless traffic calls for a dodge.
+      if (overspeed || (berth && together && !gap && !course.x && !course.z)) {
+        stick = { ...input, moveX: 0, moveZ: 0, brake: true };
+        return stick;
       }
       const vx = course.x - tow.vx, vz = course.z - tow.vz;
       const error = Math.hypot(vx, vz);
