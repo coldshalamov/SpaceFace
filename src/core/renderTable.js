@@ -1254,20 +1254,17 @@ export function createRenderTableReader(descriptor, options = {}) {
         break;
       }
     }
-    // Replies can release a pose in read() after the frame clock has
-    // sampled. A busy worker may lap it again before the next callback.
-    // The display still owns that complete, untorn copy. Let the clock
-    // catch up to it without treating a held picture as a new publication.
-    const s = pose.snapshot;
-    if (!out.count && s.valid && prefixReady) {
+    // The event drain can accept a complete copy between animation frames.
+    // If the worker laps it before the next draw, the clock and read() must
+    // both use that copy, even if the display still shows the launch frame.
+    const s = lastLatest;
+    if (!out.count && prefixReady && canHold(s)) {
       const p = Atomics.load(header, H_NEWEST);
       const base = (p % slotCount) * stride;
       if (slots[base + S_PUBLISH] === p && slots[base + S_EPOCH] === s.epoch
           && slots[base + S_LIFECYCLE] === s.lifecycleGeneration
           && s.epoch === Atomics.load(header, H_EPOCH)
-          && untorn(Atomics.load(header, H_SEQ), p)
-          && prefixReady(s.requiredDurableSequence, s.ringSeq,
-            s.combat?.epoch || 0, s.combat?.outcomeSequence || 0)) {
+          && untorn(Atomics.load(header, H_SEQ), p)) {
         const stamp = ticks[0] ??= {};
         stamp.publish = s.publish;
         stamp.simTime = s.simTime;
@@ -1305,7 +1302,9 @@ export function createRenderTableReader(descriptor, options = {}) {
   }
 
   function canHold(slot) {
-    return slot?.valid && slot.epoch === releasedEpoch && slot.lifecycleGeneration === releasedLife;
+    return slot?.valid && slot.epoch === releasedEpoch && slot.lifecycleGeneration === releasedLife
+      && (!prefixReady || prefixReady(slot.requiredDurableSequence, slot.ringSeq,
+        slot.combat?.epoch || 0, slot.combat?.outcomeSequence || 0));
   }
 
   /** latest(out) -> out { slot, epoch, rowsOverflowed, advanced } ; out.slot null until a tick lands. */
@@ -1337,11 +1336,10 @@ export function createRenderTableReader(descriptor, options = {}) {
     if (tore) stats.tornSkips++;
     out.advanced = false;
     out.torn = tore;
-    out.slot = pair && pose.snapshot.valid ? pose.snapshot : lastLatest;
-    if (!canHold(out.slot)) {
-      out.slot = null;
-      if (pair) out.previous = null;
-    }
+    out.slot = canHold(lastLatest) ? lastLatest : null;
+    // latest() from the event drain copies just one endpoint. Never pair it
+    // with an unrelated predecessor from the previous draw.
+    if (pair && out.slot !== pose.snapshot) out.previous = null;
     out.epoch = out.slot?.epoch ?? 0;
     out.rowsOverflowed = Atomics.load(header, H_OVERFLOWED);
     return out;
@@ -1371,11 +1369,12 @@ export function createRenderTableReader(descriptor, options = {}) {
       }
       const { publishA, publishB, timeA, timeB } = selection;
       if (publishA == null || publishB == null) return null;
-      const held = publishA === publishB && pose.snapshot.valid && pose.snapshot.publish === publishA
-        && pose.snapshot.simTime === timeA && timeA === timeB;
+      const copy = pose.snapshot.publish === publishA ? pose.snapshot : lastLatest;
+      const held = publishA === publishB && copy?.valid && copy.publish === publishA
+        && copy.simTime === timeA && timeA === timeB;
       if (!held && !acquire(publishA, publishB, timeA, timeB)) return null;
-      const slotA = held ? pose.snapshot : cache[publishA % slotCount];
-      const slotB = held ? pose.snapshot : cache[publishB % slotCount];
+      const slotA = held ? copy : cache[publishA % slotCount];
+      const slotB = held ? copy : cache[publishB % slotCount];
       if (slotA.tick !== selection.a || slotB.tick !== selection.b || slotA.epoch !== slotB.epoch
           || slotA.lifecycleGeneration !== slotB.lifecycleGeneration) return null;
       out.slotA = slotA;

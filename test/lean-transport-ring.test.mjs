@@ -24,6 +24,7 @@ import {
   createRenderTable,
   createRenderTableReader,
   createRenderTableWriter,
+  RENDER_ROW,
 } from '../src/core/renderTable.js';
 import {
   createRequiredCombatOutcomeConsumer,
@@ -1232,4 +1233,57 @@ test('LIFE-27: one stable picture survives delayed delivery, an empty turn and a
   assert.ok(rig.transport.frameBudgetMs() > nominal);
   drainAllTransport(rig.transport);
   assert.equal(rig.transport.readTable().tick, 20);
+});
+
+test('the next draw catches up to the last complete off-frame read when the worker laps the table', () => {
+  const descriptor = createRenderTable({ capacity: 1 });
+  const writer = createRenderTableWriter(descriptor);
+  const reader = createRenderTableReader(descriptor);
+  const rig = life27Rig(8192, 0, reader);
+  reader.setPrefixReady(rig.transport.prefixReady);
+  const pilot = { id: 1, type: 'ship', pos: { x: 0, z: 0 }, occupantGeneration: 1 };
+  const state = { entities: new Map([[1, pilot]]), playerId: 1 };
+  let tick = 0;
+  const turn = () => {
+    writer.beginTurn();
+    for (let i = 0; i < 4; i++) {
+      pilot.pos.z = ++tick;
+      writer.writeTick(state, tick, tick / 60, tick * 20);
+    }
+    const msg = rig.publisher.publish(life27Reply(tick, 100 + tick, tick, []), false);
+    writer.sealTurn(rig.publisher.stats.durableSequence, rig.producer.seq);
+    return msg;
+  };
+  writer.writeTick(state, 0, 0, 0);
+  assert.equal(reader.read(0).snapshot.tick, 0);
+  for (let draw = 1; draw <= 3; draw++) {
+    if (draw === 2) {
+      drainAllTransport(rig.transport);
+      assert.equal(reader.read(300).previous.tick, tick - 1, 'normal draw has an adjacent pair');
+    }
+    // A timer catches up between slow frames. The next eight ticks then arrive
+    // before their durable messages, overwriting the whole shared ring.
+    rig.transport.receiveDurable(turn());
+    drainAllTransport(rig.transport);
+    const accepted = rig.transport.readTable();
+    assert.equal(accepted.tick, tick);
+    const pending = [turn(), turn()];
+    const { ticks, count } = reader.readFrameTicks({});
+    assert.equal(count, 1);
+    const { tick: t, simTime, publish } = ticks[0];
+    assert.equal(t, accepted.tick, 'clock uses the last complete copy, never a pending turn');
+    const selection = { a: t, b: t, alpha: 1, publishA: publish, publishB: publish, timeA: simTime, timeB: simTime };
+    reader.retainFramePair(selection);
+    const pose = reader.read(draw * 200);
+    assert.equal(pose.advanced, true);
+    assert.equal(pose.snapshot.tick, t);
+    assert.equal(pose.previous, null, 'a single accepted copy cannot inherit the previous pair');
+    assert.equal(pose.snapshot.rows[RENDER_ROW.Z], t);
+    assert.equal(reader.bracket(null, {}, selection).slotB.tick, t);
+    assert.equal(reader.read(draw * 200 + 5).advanced, false);
+    assert.equal(pose.snapshot.advancedAtMs, draw * 200);
+    for (const msg of pending) rig.transport.receiveDurable(msg);
+  }
+  drainAllTransport(rig.transport);
+  assert.equal(reader.read(800).snapshot.tick, tick, 'latest turn becomes visible once its messages arrive');
 });
