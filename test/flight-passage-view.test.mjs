@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { FLIGHT_PASSAGES, PASSAGE_ENTRY, passagePoint } from '../src/data/flightPassages.js';
-import { WRECK_VAULTS } from '../src/data/wreckVaults.js';
+import { VAULT_BY_SECTOR, WRECK_VAULTS } from '../src/data/wreckVaults.js';
 import { sectorGlobalOrigin, sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { buildAuthoredPlaceProp, resolvePlaceFileForEntity } from '../src/render/partsLibrary.js';
 import { createPassageView, lowPassageEye, passageApproach } from '../src/render/flightPassageView.js';
@@ -58,6 +58,24 @@ test('the light batch follows rebasing, leaves ordinary flight alone and never l
     assert.deepEqual(scene.children.map(n => n.uuid), [batch.uuid]);
     assert.ok(batch.visible && batch.isInstancedMesh && batch.count >= 32 && batch.count <= batch.instanceMatrix.count);
     assert.deepEqual(batch.position.toArray(), [site.center[0]+222, 0, site.center[1]-42]);
+    assert.ok(batch.material.vertexColors && batch.geometry.getAttribute('color'));
+    assert.ok(batch.geometry.index.count / 3 * batch.count < 16000);
+    const colours = [];
+    const color = new THREE.Color();
+    for (let i = 0; i < batch.count; i++) {
+      batch.getColorAt(i, color);
+      colours.push(color.getHex());
+    }
+    assert.equal(colours.filter(c => c === 0xff6276).length, site.bank ? 4 : 0);
+    const vault = VAULT_BY_SECTOR[id];
+    assert.equal(colours.filter(c => c === 0xce94ff).length, vault ? 2 : 0);
+    if (vault) {
+      pilot.pos = at(vault.offset, PASSAGE_ENTRY);
+      assert.equal(passageApproach(state, pilot), 1);
+      pilot.pos = at(vault.offset * 2, 0);
+      view.frame();
+      assert.ok(batch.visible, vault.name + ' is approached from its outer side');
+    }
     pilot.pos = at(0, 1380);
     view.frame();
     assert.equal(passageApproach(state, pilot), 0);

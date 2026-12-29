@@ -4,6 +4,7 @@ import { createSimulation } from '../src/core/sim.js';
 import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
 import { physics } from '../src/core/physics.js';
 import { FLIGHT_PASSAGES, passagePoint } from '../src/data/flightPassages.js';
+import { WRECK_VAULTS } from '../src/data/wreckVaults.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
 import { sectorLocalToGlobalForSector, RESIDENCY_TIER } from '../src/data/sectorCoordinates.js';
 import { SECTORS } from '../src/data/sectors.js';
@@ -96,8 +97,8 @@ async function throwLoad(site, f) {
   assert.equal(released[0].payloadGeneration, load.occupantGeneration);
 }
 
-test('F grabs, pulls and throws each passage prize, and a moved prize returns once at its saved pose', async () => {
-  for (const site of FLIGHT_PASSAGES) {
+test('F grabs, pulls and throws each passage and vault prize, and a moved prize returns once at its saved pose', async () => {
+  for (const site of [...FLIGHT_PASSAGES, ...WRECK_VAULTS]) {
     const f = rig(site, { flying: true });
     let saved, pos;
     const id = f.load.data.worldRecordId;
@@ -139,7 +140,7 @@ test('a released Freight Lift tub strikes a crossing pirate and credits the pilo
 
 test('an interrupted cut releases nothing, each finished cut pays its manifest once even across reloads', () => {
   const tool = { dps: 18, range: 180, directToCargo: false };
-  for (const site of FLIGHT_PASSAGES) {
+  for (const site of [...FLIGHT_PASSAGES, ...WRECK_VAULTS]) {
     const [, , , , , commodity, amount] = site.load;
     const f = rig(site), id = f.load.data.worldRecordId;
     let interrupted, claimed;

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { PASSAGE_BY_SECTOR, PASSAGE_ENTRY, PASSAGE_EXIT } from '../data/flightPassages.js';
+import { DEG, PASSAGE_BY_SECTOR, PASSAGE_ENTRY, PASSAGE_EXIT } from '../data/flightPassages.js';
+import { VAULT_BY_SECTOR } from '../data/wreckVaults.js';
 import { sectorGlobalOrigin } from '../data/sectorCoordinates.js';
 import { readFrameOrigin } from './frameCoordinates.js';
 import { activeAuthoredRace } from '../systems/racingSteer.js';
@@ -8,10 +9,19 @@ import { isRacingCorridorSession } from '../world/racingCorridor.js';
 // A pair of gold studs marks the next bend, two blue rails descend to
 // the belly of the hull. All lamps are local to one set, with no per-lamp
 // scene nodes, updates, point lights, transparent layers or shadow passes.
-const GOLD = 0xffba43;
-const BLUE = 0x42caff;
+const GOLD = 0xffb453;
+const BLUE = 0x53ccff;
 const LAMP = 0xe6faff;
-const DARK = 0x28506c;
+const DARK = 0x365777;
+const SALVAGE = 0xce94ff;
+const BANK = 0xff6276;
+
+function nearestSquare(site, x, z) {
+  const vault = VAULT_BY_SECTOR[site.sectorId];
+  const d = x * x + z * z;
+  if (!vault) return d;
+  return Math.min(d, (x - vault.offset * site.cos) ** 2 + (z - vault.offset * site.sin) ** 2);
+}
 
 // Keep the rig's own zoom spring and all manual controls. The entrance gets
 // a longer sightline to the first turn in the default Adventure composition.
@@ -23,7 +33,7 @@ export function passageApproach(state, pilot) {
   const sector = sectorGlobalOrigin(id);
   const x = pilot.pos.x - sector.x - site.center[0];
   const z = pilot.pos.z - sector.z - site.center[1];
-  const d2 = x * x + z * z;
+  const d2 = nearestSquare(site, x, z);
   if (d2 >= 650 ** 2 || isRacingCorridorSession(state) || activeAuthoredRace(state)) return 0;
   const t = Math.min(1, (650 - Math.sqrt(d2)) / 360);
   return t * t * (3 - 2 * t);
@@ -37,17 +47,53 @@ export function lowPassageEye(pose, shipY, mix, approach) {
   pose.eyeY += Math.min(0, shipY + 11 - pose.eyeY) * t;
 }
 
+// Recess a glass tube between two chamfered collars. The six facets take
+// different amounts of bounce light. The exposed filament catches a bright
+// streak from above and both sides, even when there is no local light.
+function navigationLamp() {
+  const profile = [
+    [-0.5, 0, 0.23], [-0.49, 0.33, 0.72], [-0.45, 0.5, 0.18], [-0.36, 0.5, 0.08],
+    [-0.33, 0.41, 0.48], [-0.31, 0.32, 0.07], [-0.3, 0.32, 1.15],
+  ];
+  for (let i = profile.length - 1; i >= 0; i--) {
+    const [x, r, l] = profile[i];
+    profile.push([-x, r, l]);
+  }
+  const pos = [], colors = [], indices = [];
+  for (let j = 0; j < 6; j++) {
+    const shade = [0.78, 1.8, 0.78, 0.43, 0.65, 0.43][j];
+    for (let i = 0; i < profile.length; i++) {
+      const [x, r, l] = profile[i];
+      for (const angle of [j * Math.PI / 3, (j + 1) * Math.PI / 3]) {
+        pos.push(x, r * Math.sin(angle), r * Math.cos(angle));
+        const light = shade * l;
+        colors.push(light * 0.91, light, light * 1.12);
+      }
+      if (i) {
+        const b = pos.length / 3 - 4;
+        indices.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  g.setIndex(indices);
+  return g;
+}
+
 function mountLights(root, site) {
   const m = new THREE.Matrix4(), color = new THREE.Color();
+  const size = new THREE.Vector3();
   let count = 0;
   function bar(x, y, z, w, h, d, yaw, tint) {
-    m.makeRotationY(-yaw);
-    m.scale(size.set(w, h, d));
+    if (d > w && d > h) m.makeRotationY(-yaw - Math.PI / 2).scale(size.set(d, h, w));
+    else if (h > w) m.makeRotationZ(Math.PI / 2).scale(size.set(h, w, d));
+    else m.makeRotationY(-yaw).scale(size.set(w, h, d));
     m.setPosition(x, y, z);
     root.setMatrixAt(count, m);
     root.setColorAt(count++, color.setHex(tint));
   }
-  const size = new THREE.Vector3();
   const first = site.spans[0][2], last = site.spans[site.spans.length - 1][2];
   for (const sign of [-1, 1]) {
     const mouth = sign < 0 ? PASSAGE_ENTRY : PASSAGE_EXIT;
@@ -55,12 +101,12 @@ function mountLights(root, site) {
     for (const side of [-1, 1]) {
       // Wide white threshold, open through the centre. Dots get closer
       // to the keel and descend with the approach, in either direction.
-      bar(side * 46, 0, mouth, 19, 1.8, 2, 0, LAMP);
+      bar(side * 46, 0, mouth, 19, 1.8, 2, side * sign * 0.21, LAMP);
       bar(side * 37, -3, mouth, 2, 7, 2, 0, BLUE);
       for (let i = 1; i <= 4; i++) {
         const t = i / 5;
         bar(side * (37 - 9 * t), -8 - 51 * t, mouth + (edge - mouth) * t,
-          2.2, 1.8, 10, 0, BLUE);
+          1.75, 1.7, 10, 0, BLUE);
       }
     }
   }
@@ -79,11 +125,40 @@ function mountLights(root, site) {
     const yaw = Math.atan2(z - pz, x - px);
     const n = Math.ceil(Math.hypot(z - pz, x - px) / 46);
     for (let j = 1; j < n; j++) {
-      bar(px + (x - px) * j / n, -9, pz + (z - pz) * j / n, 9, 1.6, 2, yaw, GOLD);
+      bar(px + (x - px) * j / n, -6, pz + (z - pz) * j / n, 9, 1.7, 1.8, yaw, GOLD);
     }
     if (i === path.length - 1) continue;
     for (const side of [-1, 1]) {
-      bar(x - Math.sin(yaw) * side * 15, -8, z + Math.cos(yaw) * side * 15, 7, 4, 3, yaw, GOLD);
+      bar(x - Math.sin(yaw) * side * 16, -6, z + Math.cos(yaw) * side * 16, 10, 2.7, 2.7, yaw - side * 0.42, GOLD);
+    }
+  }
+  const vault = VAULT_BY_SECTOR[site.sectorId];
+  if (vault) {
+    for (const side of [-1, 1]) {
+      bar(vault.offset + side * 54, 0, PASSAGE_ENTRY, 26, 3, 3, -side * 0.32, SALVAGE);
+      bar(vault.offset + side * 43, -5, PASSAGE_ENTRY + 4, 3, 11, 3, 0, LAMP);
+    }
+    for (const [, x, z, length, yaw, low] of vault.bars) {
+      if (!low) continue;
+      for (const side of [-1, 1]) {
+        const along = side * Math.min(length * 0.24, 33);
+        bar(vault.offset + x + along * Math.cos(yaw * DEG), -48, z + along * Math.sin(yaw * DEG),
+          2.8, 2.8, 28, yaw * DEG, BLUE);
+      }
+    }
+  }
+  if (site.bank) {
+    const [, x, z, length, yaw] = site.bars[site.bank.index];
+    const a = yaw * DEG;
+    // Pink chevrons on the two ends, facing the centre of the bank.
+    for (const sign of [-1, 1]) {
+      const along = sign * length * 0.38;
+      for (const side of [-1, 1]) {
+        const across = side * 4;
+        // The conveyor's top rail sits at 7.5 over its 28.15 WU reference span.
+        bar(x + along * Math.cos(a) - across * Math.sin(a), 0.28 * length,
+          z + along * Math.sin(a) + across * Math.cos(a), 13, 2.6, 2.6, a + sign * side * 0.8, BANK);
+      }
     }
   }
   root.count = count;
@@ -107,15 +182,15 @@ export function createPassageView(scene, state) {
       }
       const sector = sectorGlobalOrigin(site.sectorId);
       const x = sector.x + site.center[0], z = sector.z + site.center[1];
-      if ((pilot.pos.x - x) ** 2 + (pilot.pos.z - z) ** 2 > 1050 ** 2
+      if (nearestSquare(site, pilot.pos.x - x, pilot.pos.z - z) > 1050 ** 2
           || isRacingCorridorSession(state) || activeAuthoredRace(state)) {
         if (root) root.visible = false;
         return;
       }
       if (site !== current) {
         if (!root) {
-          root = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1),
-            new THREE.MeshBasicMaterial({ toneMapped: false }), 128);
+          root = new THREE.InstancedMesh(navigationLamp(),
+            new THREE.MeshBasicMaterial({ toneMapped: false, vertexColors: true }), 128);
           root.name = 'Passage running lights';
           root.raycast = () => {};
           scene.add(root);
