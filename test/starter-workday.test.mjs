@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { starterWorkSite, authoredStarterSite, starterBuoySpec, starterMiningFocus, starterMiningReceiptMatches, starterBuoyFromRecord, isStarterBuoyRecord, STARTER_WORKDAY_VERSION, registerStarterBuoyTow } from '../src/missions/starterWorkday.js';
 import { activeOwnedShip, nextStarterStep, shipCarriesModule, starterJobStepsDone } from '../src/data/starterJobs.js';
+import { SPLIT_MANIFEST_TYPE } from '../src/data/yardContracts.js';
 import * as cinderRoute from '../src/missions/cinderRoute.js';
 import * as weighingWorksite from '../src/missions/weighingWorksite.js';
 import * as tenderHaul from '../src/missions/tenderHaul.js';
@@ -20,7 +21,7 @@ import { finite, positive, clampNumber } from '../src/core/math.js';
 const src = p => readFileSync(new URL('../'+p, import.meta.url),'utf8');
 const loadOps = (p, name, deps) => {
  deps={forEachFieldRock,registerStarterBuoyTow,isSpineBreakOperation,loseMawBody,...weighingWorksite,...tenderHaul,...deps};
- if(p==='src/systems/missionSpawningOps.js')deps={...cinderRoute,registerMassScaleTow,...deps};
+ if(p==='src/systems/missionSpawningOps.js')deps={...cinderRoute,registerMassScaleTow,SPLIT_MANIFEST_TYPE,...deps};
  const code=src(p).replace(/\r\n/g,'\n').replace(/^import[\s\S]*?;\n/gm,'').replace(`export const ${name}`,`const ${name}`).replace(/^export const /gm,'const ').replace(/^export function /gm,'function ').replace(/^export \{[^;]*\};?\n/gm,'');
  return Function(...Object.keys(deps),code+`;return ${name};`)(...Object.values(deps));
 };
