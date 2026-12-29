@@ -1893,7 +1893,9 @@ function buildLane({
       return rpcPromise;
     }
     const queued = pushLaneCommand(envelopeRing, d);
-    flushDirectives({ enteringHold: d.kind === 'timeEffects' && d.enteringHold });
+    const clockEdge = d.kind === 'timeEffects' ? d.holdChanged
+      : d.kind === 'mode' && (d.mode === 'paused' || d.mode === 'flight');
+    flushDirectives({ clockEdge });
     return queued;
   }
 
@@ -2947,7 +2949,7 @@ function buildLane({
   }
 
   
-  function flushDirectives({ projectCursor = false, frame = false, enteringHold = false } = {}) {
+  function flushDirectives({ projectCursor = false, frame = false, clockEdge = false } = {}) {
     if (laneClosed || !ready) return;
     // LIFE-34B I2: while candidate-frozen nothing posts behind the stop —
     // ring contents and owed steps wait for resumeFromCandidate's flush.
@@ -2959,11 +2961,10 @@ function buildLane({
       frameSamplePending = true;
     }
     if (projectCursor) cursorProjectionPending = true;
-    // Send both edges of a flight hold past a slow reply. Once held, ordinary
-    // updates still queue in order until the worker replies or the last hold lifts.
-    const liveFlight = workerClockRequested && state.mode === 'flight' && (state.timeScale > 0 || enteringHold);
-    const releasingFlight = blurReleasePending && state.mode === 'flight';
-    if (workerClockCommandFlight && !liveFlight && !releasingFlight) {
+    // The mode mirror can still say paused while Resume is in the queue.
+    // Send transitions and key releases in order without waiting for that mirror.
+    const liveFlight = workerClockRequested && state.mode === 'flight' && state.timeScale > 0;
+    if (workerClockCommandFlight && !liveFlight && !clockEdge && !blurReleasePending) {
       if (queuedOperation) supervisor.sync();
       return;
     }

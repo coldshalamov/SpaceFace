@@ -5,7 +5,7 @@ import { syncFocusLossHold } from '../src/core/focusLossHold.js';
 import { createLoadSession } from '../src/core/loadSession.js';
 import { createRunTransitionGuard } from '../src/core/runTransitionGuard.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
-import { laneDomEvent, laneRpc, uninstallSimCommandSink } from '../src/core/simLaneCommands.js';
+import { laneDomEvent, laneRpc, laneSetMode, uninstallSimCommandSink } from '../src/core/simLaneCommands.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { createLaneProgressPublisher } from '../src/runtime/laneSimulationService.js';
 import { createSimTestHost } from '../src/testing/simTestHost.js';
@@ -448,6 +448,23 @@ test('clock commands send the time-effects snapshot only when it changes, across
   assert.equal(batches[4].timeEffectsSnapshot, undefined);
   assert.equal(batches[5].timeEffectsSnapshot, undefined);
   assert.deepEqual(batches.slice(4).map(batch => batch.commands[0].p.d.type), ['keydown', 'keyup']);
+});
+
+test('pause and resume reach the worker before the mode mirror or clock reply catches up', t => {
+  const f = fixture(t);
+  const effects = createTimeEffects(f.state);
+  effects.set('ui:pausing-screen', { scale: 0 });
+  laneSetMode(f.state, f.bus, 'paused');
+  const modes = () => f.commands().flatMap(m => m.commands.map(c => c.p?.mode).filter(Boolean));
+  assert.deepEqual(modes(), ['paused']);
+  f.state.mode = 'paused';
+  laneDomEvent({ type: 'blur' });
+  assert.equal(f.commands().at(-1).commands.at(-1).p.d?.type, 'blur');
+  laneSetMode(f.state, f.bus, 'flight');
+  effects.clear('ui:pausing-screen');
+  assert.deepEqual(modes(), ['paused', 'flight']);
+  assert.equal(f.commands().at(-1).timeScale, 1);
+  assert.equal(f.state.mode, 'paused', 'only the worker changes the mirrored mode');
 });
 
 test('first picture release wakes flight immediately, but never lifts a concurrent hold', async t => {

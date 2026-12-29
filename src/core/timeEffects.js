@@ -182,7 +182,7 @@ export function createTimeEffects(state) {
     return next;
   }
 
-  function publishLocal(enteringHold = false) {
+  function publishLocal(holdChanged = false) {
     const local = {};
     requests.forEach(({ holdUntilMs, ...request }, source) => {
       // Page and worker performance.now() have different origins.
@@ -190,7 +190,7 @@ export function createTimeEffects(state) {
       local[source] = Object.freeze(request);
     });
     snapshot = Object.freeze({ generation, revision: ++revision, requests: Object.freeze(local) });
-    laneTimeEffectsSnapshot(snapshot, enteringHold);
+    laneTimeEffectsSnapshot(snapshot, holdChanged);
   }
 
   function applyLocal(changed) {
@@ -198,7 +198,7 @@ export function createTimeEffects(state) {
     // revision it sends, especially when the first picture releases flight.
     const wasAdvancing = effectiveScale > 0;
     const next = applyMinimum();
-    if (changed) publishLocal(wasAdvancing && next === 0);
+    if (changed) publishLocal(wasAdvancing !== (next > 0));
     return next;
   }
 
