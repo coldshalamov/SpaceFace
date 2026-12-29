@@ -271,12 +271,17 @@ export const worldEventsPlant = {
     }
 
     const now = state.simTime;
+    this._stampAnnounceClock(now);
     for (const row of worldEventsForSector(sector)) {
       const stager = this.stagers[row.id];
       stager?.resident?.(kit, row, dt);
       const occ = worldEventOccurrence(row, now);
       if (!occ) continue;
-      if (now >= occ.liveStartT - row.announceS && now < occ.liveEndT && this._first(occ.key + ':a')) {
+      // K5: a time jump past the live window (or into another occurrence)
+      // must retire the staged cast — 'after' only ends the SAME key, so
+      // a jumped-over cast would otherwise be orphaned forever.
+      if (this._live && this._live.row === row && this._live.key !== occ.key) this._end(false);
+      if (now >= occ.liveStartT - row.announceS && now < occ.liveEndT && this._first(occ.key + ':a') && this._notAnnouncedDurably(occ.key, now)) {
         kit.say(row.sender, row.announce);
         // The radio call is sector-wide and lanes run thousands of world units:
         // positional voices are culled past ~1140wu, so the bell is cued at the
@@ -295,6 +300,32 @@ export const worldEventsPlant = {
         this._end(true);
       }
     }
+  },
+
+  // K5: the announce latch must survive a same-interval load (plants
+  // restart transiently) without suppressing a genuine rollback
+  // re-announce. The durable record stamps the spoken occurrence AND the
+  // last clock the runner saw: suppressed only while now has not gone
+  // backwards past that clock (same-interval load / forward jump);
+  // a reboot at an earlier time is a rollback and may speak again.
+  _stampAnnounceClock(now) {
+    const prior = this.kit.flag('worldEventAnnounceState');
+    // Monotonic within a life: never lower the clock here — the announce
+    // check must still see the pre-reboot clock to detect a rollback.
+    if (prior && Number.isFinite(prior.clock) && prior.clock >= now) return;
+    this.kit.setFlag('worldEventAnnounceState', {
+      key: prior && prior.key ? prior.key : null,
+      at: prior && Number.isFinite(prior.at) ? prior.at : null,
+      clock: now,
+    });
+  },
+
+  _notAnnouncedDurably(key, now) {
+    const prior = this.kit.flag('worldEventAnnounceState');
+    if (prior && prior.key === key && Number.isFinite(prior.at) && prior.at <= now
+      && Number.isFinite(prior.clock) && prior.clock <= now) return false;
+    this.kit.setFlag('worldEventAnnounceState', { key, at: now, clock: now });
+    return true;
   },
 
   _first(key) {

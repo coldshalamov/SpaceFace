@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { rushHourAt, stationFirstWatchOffsetS, stationShiftAt } from '../src/data/worldCalendar.js';
 import {
-  WORLD_EVENTS, WORLD_EVENT_BY_ID, WORLD_EVENT_DAY_S, WORLD_EVENT_SECTORS,
+  WORLD_EVENTS, WORLD_EVENT_BY_ID, WORLD_EVENT_DAY_S, WORLD_EVENT_SECTORS, WORLD_EVENT_SOON_S,
   worldEventsForSector, worldEventOccurrence, worldEventLeadPos, worldEventPathHeading,
   worldEventShopRowsForStation,
 } from '../src/data/worldEvents.js';
@@ -118,5 +118,151 @@ test('radio and chart words have no digits and radio calls fit three sentences',
     for (const label of Object.values(row.chart)) {
       if (label !== null) assert.doesNotMatch(label, /\d/, row.id);
     }
+  }
+});
+
+// K5: one regional clock across long absences. The timetable oracle below is
+// derived only from the authored row fields (firstDay/everyDays/offsetS), so
+// "next scheduled event" is checked independently of the occurrence reader.
+function nextScheduledLive(sectorId, t) {
+  let best = null;
+  for (const row of worldEventsForSector(sectorId)) {
+    for (let day = row.firstDay; day < 400; day++) {
+      if ((day - row.firstDay) % row.everyDays !== 0) continue;
+      const liveStartT = day * WORLD_EVENT_DAY_S + row.offsetS;
+      if (liveStartT <= t) continue;
+      if (!best || liveStartT < best.liveStartT) {
+        best = { id: row.id, day, key: row.id + ':' + day, liveStartT };
+      }
+      break; // days ascend: the first future start is this row's earliest
+    }
+  }
+  return best;
+}
+
+test('every row crosses soon, live and after on its exact boundary ticks', () => {
+  for (const row of WORLD_EVENTS) {
+    const day = row.firstDay + row.everyDays * 3;
+    const leadS = Math.max(WORLD_EVENT_SOON_S, row.announceS);
+    const liveStartT = day * WORLD_EVENT_DAY_S + row.offsetS;
+    const liveEndT = liveStartT + row.liveS;
+    const key = row.id + ':' + day;
+    const soonStart = worldEventOccurrence(row, liveStartT - leadS);
+    assert.equal(soonStart?.key, key, row.id + ' soon start');
+    assert.equal(soonStart?.phase, 'soon', row.id + ' soon start phase');
+    assert.equal(worldEventOccurrence(row, liveStartT - 1)?.phase, 'soon', row.id + ' liveStart-1');
+    assert.deepEqual(worldEventOccurrence(row, liveStartT), {
+      day, key, phase: 'live', liveStartT, liveEndT, elapsedS: 0,
+    }, row.id + ' liveStart');
+    assert.equal(worldEventOccurrence(row, liveEndT - 1)?.phase, 'live', row.id + ' liveEnd-1');
+    const after = worldEventOccurrence(row, liveEndT);
+    assert.equal(after?.key, key, row.id + ' liveEnd key');
+    assert.equal(after?.phase, 'after', row.id + ' liveEnd phase');
+    assert.equal(after?.elapsedS, row.liveS, row.id + ' liveEnd elapsed');
+
+    const nextDay = day + row.everyDays;
+    const nextKey = row.id + ':' + nextDay;
+    const nextLiveStartT = nextDay * WORLD_EVENT_DAY_S + row.offsetS;
+    const afterEndT = liveEndT + row.afterS;
+    if (afterEndT <= nextLiveStartT - leadS) {
+      assert.equal(worldEventOccurrence(row, afterEndT - 1)?.key, key, row.id + ' afterEnd-1');
+      assert.notEqual(worldEventOccurrence(row, afterEndT)?.key, key, row.id + ' afterEnd');
+    } else {
+      // Tomorrow's preview takes over before today's aftermath window closes.
+      assert.equal(worldEventOccurrence(row, afterEndT - 1)?.phase, 'soon', row.id + ' afterEnd-1 preview');
+      assert.equal(worldEventOccurrence(row, afterEndT - 1)?.key, nextKey, row.id + ' afterEnd-1 next');
+      assert.equal(worldEventOccurrence(row, afterEndT)?.key, nextKey, row.id + ' afterEnd next');
+    }
+    assert.equal(worldEventOccurrence(row, nextLiveStartT - 1)?.phase, 'soon', row.id + ' next liveStart-1');
+    assert.equal(worldEventOccurrence(row, nextLiveStartT - 1)?.key, nextKey, row.id + ' next liveStart-1 key');
+    assert.equal(worldEventOccurrence(row, nextLiveStartT)?.phase, 'live', row.id + ' next liveStart');
+    assert.equal(worldEventOccurrence(row, nextLiveStartT)?.key, nextKey, row.id + ' next liveStart key');
+  }
+});
+
+test('opening exemptions are per row: each first preview starts on its own tick', () => {
+  const firstSoonById = {
+    helios_candle_barge: 1200, helios_customs_comb: 1440, helios_spine_grab: 3240,
+    ceres_long_change: 1331, ceres_rock_rain: 1500, ceres_walkout: 1710,
+    vesta_ingot_train: 1200, vesta_blow_down: 1450, vesta_scrap_bell: 2080,
+    io_the_wake: 1260,
+  };
+  for (const row of WORLD_EVENTS) {
+    const firstSoon = firstSoonById[row.id];
+    const leadS = Math.max(WORLD_EVENT_SOON_S, row.announceS);
+    assert.equal(typeof firstSoon, 'number', row.id + ' has a pinned first preview');
+    assert.equal(worldEventOccurrence(row, firstSoon - 1), null, row.id + ' before first preview');
+    assert.deepEqual(worldEventOccurrence(row, firstSoon), {
+      day: row.firstDay, key: row.id + ':' + row.firstDay, phase: 'soon',
+      liveStartT: firstSoon + leadS, liveEndT: firstSoon + leadS + row.liveS, elapsedS: -leadS,
+    }, row.id + ' first preview');
+    assert.equal(firstSoon + leadS, row.firstDay * WORLD_EVENT_DAY_S + row.offsetS, row.id + ' first live start');
+  }
+});
+
+test('the next scheduled event in each sector is the earliest future live start', () => {
+  for (const sectorId of WORLD_EVENT_SECTORS) {
+    const probes = [0, 1199, 1200, 10 * WORLD_EVENT_DAY_S];
+    for (const row of worldEventsForSector(sectorId)) {
+      const firstLive = row.firstDay * WORLD_EVENT_DAY_S + row.offsetS;
+      probes.push(firstLive - 1, firstLive, firstLive + row.liveS, firstLive + row.liveS + row.afterS);
+    }
+    for (const t of probes) {
+      const next = nextScheduledLive(sectorId, t);
+      assert.ok(next && next.liveStartT > t, sectorId + ' next after ' + t);
+      const occ = worldEventOccurrence(WORLD_EVENT_BY_ID[next.id], next.liveStartT);
+      assert.equal(occ?.key, next.key, sectorId + ' next at ' + t + ' -> ' + next.key);
+      assert.equal(occ?.phase, 'live', sectorId + ' next phase at ' + t);
+      assert.equal(occ?.liveStartT, next.liveStartT, sectorId + ' next liveStartT at ' + t);
+      assert.equal(occ?.elapsedS, 0, sectorId + ' next elapsed at ' + t);
+    }
+  }
+});
+
+test('no sector has two live or announcing events at once through day eighty', () => {
+  for (const sectorId of WORLD_EVENT_SECTORS) {
+    const rows = worldEventsForSector(sectorId);
+    let maxLive = 0;
+    let maxAnnouncing = 0;
+    for (let t = 0; t < 81 * WORLD_EVENT_DAY_S; t++) {
+      let live = 0;
+      let announcing = 0;
+      const who = [];
+      for (const row of rows) {
+        const occ = worldEventOccurrence(row, t);
+        if (occ?.phase === 'live') { live++; who.push(row.id + ':live'); }
+        if (occ && t >= occ.liveStartT - row.announceS && t < occ.liveEndT) {
+          announcing++;
+          who.push(row.id + ':announce');
+        }
+      }
+      maxLive = Math.max(maxLive, live);
+      maxAnnouncing = Math.max(maxAnnouncing, announcing);
+      assert.ok(live <= 1, sectorId + ' two live at ' + t + ': ' + who.join(','));
+      assert.ok(announcing <= 1, sectorId + ' two announcing at ' + t + ': ' + who.join(','));
+    }
+    assert.equal(maxLive, 1, sectorId + ' live concurrency ceiling reached exactly once');
+    assert.equal(maxAnnouncing, 1, sectorId + ' announce concurrency ceiling reached exactly once');
+  }
+});
+
+test('each berth first watch turns on its own offset tick', () => {
+  const offsets = {
+    station_ceres: 296, station_helios: 512, station_coalition: 458, station_forge: 47,
+  };
+  for (const [stationId, off] of Object.entries(offsets)) {
+    assert.equal(stationFirstWatchOffsetS(stationId), off, stationId + ' offset');
+    const before = stationShiftAt(stationId, off - 1);
+    assert.equal(before.index, 2, stationId + ' before index');
+    assert.equal(before.id, 'third', stationId + ' before watch');
+    assert.equal(before.watchDay, 0, stationId + ' before watchDay');
+    assert.ok(before.ending, stationId + ' before ending');
+    const at = stationShiftAt(stationId, off);
+    assert.equal(at.index, 0, stationId + ' at index');
+    assert.equal(at.id, 'first', stationId + ' at watch');
+    assert.equal(at.watchDay, 1, stationId + ' at watchDay');
+    assert.equal(at.dayFrac, 0, stationId + ' at dayFrac');
+    assert.equal(stationShiftAt(stationId, off + WORLD_EVENT_DAY_S).watchDay, 2, stationId + ' next watchDay');
+    assert.equal(stationShiftAt(stationId, off + WORLD_EVENT_DAY_S).index, 0, stationId + ' next index');
   }
 });

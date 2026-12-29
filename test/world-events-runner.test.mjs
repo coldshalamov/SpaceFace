@@ -308,3 +308,155 @@ test('the scrap bell pays once per occurrence across a save taken after the pay'
   assert.deepEqual(pays, [250, 250], 'a new game pays its own occurrence once');
   assert.equal(messages.filter(m => m.text === bellLine).length, 3);
 });
+
+// K5: one regional clock across long absences.
+
+test('a long jump lands on the current occurrence only and the next boundary still fires', t => {
+  const { at, inst, state, messages } = harness(t);
+  const calls = stageBarge(inst);
+  at(1400); // helios_candle_barge:2 live (1320..1535), announce window already open
+  assert.deepEqual(messages.map(p => p.text), [
+    "Candle barge out of Coalition for the Array. All lanes hold still till it's by.",
+  ]);
+  // One jump to day 16/17 Helios time: the live row there is the customs comb
+  // (day 16: 9960..10110). No missed barge/customs tick replays.
+  at(10000);
+  assert.equal(messages.length, 2, 'only the landing occurrence announces');
+  assert.equal(messages[1].text, 'Customs line forming off the Ceres gate. Hold your course, open your hold.');
+  assert.equal(calls.filter(c => c[0] === 'start').length, 1, 'no barge restart for missed days 3..16');
+  assert.ok(!messages.some(p => p.text === 'Barge is at the Array. Lanes are open.'),
+    'the day-2 after line is not replayed after the jump');
+  at(10300); // customs:16 after (10110..10410); barge:17 announce window opens (10320-20)
+  at(10320); // barge:17 live start, exact tick
+  at(10534); // barge:17 liveEnd-1
+  assert.equal(messages.length, 4, 'no after line before the exact liveEnd tick');
+  const liveCasket = state.entityList.find(b => b.data?.worldEvent === 'helios_candle_barge:17');
+  assert.ok(liveCasket?.alive, 'the landing occurrence cast is still staged and unresolved at liveEnd-1');
+  at(10535); // barge:17 liveEnd, exact tick
+  assert.deepEqual(messages.map(p => p.text), [
+    "Candle barge out of Coalition for the Array. All lanes hold still till it's by.",
+    'Customs line forming off the Ceres gate. Hold your course, open your hold.',
+    "Candle barge out of Coalition for the Array. All lanes hold still till it's by.",
+    "Corridor's swept. Carry on.",
+    'Barge is at the Array. Lanes are open.',
+  ]);
+  assert.deepEqual(calls, [
+    ['start', 80], ['update', 80, DT, DT], ['stop', true],
+    ['start', 0], ['update', 0, DT, DT], ['update', 214, DT, DT], ['stop', true],
+  ], 'barge:2 stops silently at the jump; barge:17 runs its full exact window');
+});
+
+test('jumping past the live window retires the previous cast instead of leaving it staged', t => {
+  const { at, inst, state, messages } = harness(t);
+  const calls = stageBarge(inst);
+  at(1400);
+  const casket = state.entityList[1];
+  assert.equal(casket.data.worldEvent, 'helios_candle_barge:2');
+  // Continuous play retires this cast at 1535 (liveEnd). A single jump to the
+  // next occurrence's soon window (1800, barge:3) must reconcile to the same
+  // empty state, not leave barge:2 bodies staged under barge:3's preview.
+  at(1800);
+  assert.deepEqual(calls, [
+    ['start', 80], ['update', 80, DT, DT], ['stop', true],
+  ], 'barge:2 stop at the first tick past its live window (jump landed 1800)');
+  assert.equal(inst.kit.owned.size, 0, 'no owned barge:2 bodies remain at 1800');
+  assert.equal(state.entities.has(casket.id), false, 'barge:2 casket removed at 1800');
+  assert.equal(messages.length, 1, 'barge:3 announce window (1900) has not opened at 1800');
+});
+
+test('loading into the same announce interval does not announce or cue again', t => {
+  const { at, inst, state, bus, helpers, messages, cues } = harness(t);
+  inst.stagers = {};
+  at(1300);
+  at(1310);
+  assert.equal(messages.length, 1, 'barge:2 announced once before the save');
+  assert.equal(cues.length, 1);
+  const savedFlags = JSON.parse(JSON.stringify(state.story.flags));
+  startOver(inst, { state, bus, helpers }); // the load path: teardown + boot again
+  inst.stagers = {};
+  state.story.flags = savedFlags; // what the save restores; simTime is still 1310
+  at(1310);
+  assert.equal(messages.length, 1,
+    'same-interval load at tick 1310 must not re-announce helios_candle_barge:2, got ' + messages.length);
+  assert.equal(cues.length, 1, 'same-interval load at tick 1310 must not re-cue, got ' + cues.length);
+  at(1311);
+  assert.equal(messages.length, 1, 'still only once on the next tick');
+});
+
+test('loading into the same live interval restages the cast once and retires it once', t => {
+  const { at, inst, state, bus, helpers, messages } = harness(t);
+  const key = 'helios_candle_barge:2';
+  const staged = () => state.entityList.filter(b => b.data?.worldEvent === key);
+  at(1400);
+  const before = staged();
+  assert.ok(before.length >= 2, 'convoy staged before the save, got ' + before.length);
+  startOver(inst, { state, bus, helpers });
+  at(1400);
+  const after = staged();
+  assert.equal(after.length, before.length, 'one restaged cast after the load, not a doubled one');
+  assert.ok(after.every(b => !before.some(old => old.id === b.id)), 'pre-load bodies were retired by the teardown');
+  const marker = messages.length;
+  at(1535);
+  assert.equal(staged().length, 0, 'the restaged cast retires at liveEnd');
+  assert.deepEqual(messages.slice(marker).map(p => p.text), [
+    'Barge is at the Array. Lanes are open.',
+  ], 'exactly one after line for the loaded occurrence');
+});
+
+test('new game resets the spoken latch and the opening exemption holds again', t => {
+  const VESTA = 'sector_vesta_forge';
+  const { at, inst, state, bus, helpers, messages } = harness(t);
+  inst.stagers = {};
+  at(1300);
+  assert.equal(messages.length, 1, 'barge:2 announced in the old campaign');
+  // New Game on the retained host: fresh flags, clock back to zero, plant restarted.
+  state.story.flags = {};
+  state.simTime = 0;
+  startOver(inst, { state, bus, helpers });
+  inst.stagers = {};
+  at(1199);
+  assert.equal(messages.length, 1, 'no preview in the opening two days of the new campaign');
+  state.world.currentSectorId = VESTA;
+  at(1199);
+  at(1200);
+  assert.equal(messages.length, 1, 'Vesta opening preview (ingot soon at 1200) does not announce early');
+  state.world.currentSectorId = HELIOS;
+  at(1300);
+  assert.equal(messages.length, 2, 'barge:2 announces fresh in the new campaign');
+  assert.equal(messages[1].text, messages[0].text);
+  at(1310);
+  assert.equal(messages.length, 2, 'and only once in the new campaign');
+});
+
+test('two regions interleaved keep independent latches and one live cast each', t => {
+  const { at, inst, state, messages } = harness(t, HELIOS);
+  const calls = [];
+  const mk = () => ({
+    start(kit, occ) { calls.push(['start', occ.key, occ.elapsedS]); },
+    update() {},
+    stop(kit, occ) { calls.push(['stop', occ.key]); },
+  });
+  inst.stagers = { helios_candle_barge: mk(), ceres_long_change: mk() };
+  const step = (sectorId, now) => { state.world.currentSectorId = sectorId; at(now); };
+  step(HELIOS, 1300); // barge:2 announce window opens
+  step(CERES, 1436); // long_change:2 announce window opens (1451-15)
+  step(CERES, 1451); // long_change:2 live start
+  step(HELIOS, 1500); // back mid-barge (elapsed 180); no second barge announce
+  step(HELIOS, 1535); // barge:2 exact liveEnd
+  step(CERES, 1560); // back mid-long-change (elapsed 109); no second long announce
+  step(CERES, 1571); // long_change:2 exact liveEnd
+  assert.deepEqual(messages.map(p => p.text), [
+    "Candle barge out of Coalition for the Array. All lanes hold still till it's by.",
+    'Long change. Watch off the Mill, fresh watch at the turn.',
+    'Barge is at the Array. Lanes are open.',
+    'Fresh watch on the Mill.',
+  ]);
+  assert.deepEqual(calls, [
+    ['start', 'ceres_long_change:2', 0],
+    ['stop', 'ceres_long_change:2'],
+    ['start', 'helios_candle_barge:2', 180],
+    ['stop', 'helios_candle_barge:2'],
+    ['start', 'ceres_long_change:2', 109],
+    ['stop', 'ceres_long_change:2'],
+  ]);
+});

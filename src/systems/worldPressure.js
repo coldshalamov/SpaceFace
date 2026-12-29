@@ -125,8 +125,21 @@ export const worldPressure = {
     const simTime = Number(s.simTime) || 0;
     const day = calendarDay(simTime);
     if (day !== own.lastDay) {
+      // K5: a long absence (jump/load far ahead) must apply EVERY missed
+      // day's step in order — one step for a multi-day jump left tide,
+      // audits and the Slow Gray permanently behind the stepped control.
+      // Each missed day steps at its own day-start clock so authored
+      // timestamps (gate announcedAt/closedAt) land on schedule.
+      const from = own.lastDay;
       own.lastDay = day;
-      this._dailyStep(s, day, simTime);
+      if (day > from) {
+        const steps = Math.min(day - from, 10000);
+        for (let d = from + 1; d <= from + steps; d++) {
+          this._dailyStep(s, d, d * CAL_DAY_S);
+        }
+      } else {
+        this._dailyStep(s, day, simTime);
+      }
     }
     // Scaffolds materialize when the player is standing in an audited sector;
     // the check is cheap enough for the 2 Hz clock.
