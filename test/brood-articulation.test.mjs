@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Scene, ShaderLib } from 'three';
+import { BufferGeometry, Scene, ShaderLib } from 'three';
 import { createLightSwarm } from '../src/render/lightSwarm.js';
 import { LIGHT_SKIN } from '../src/data/lightSkins.js';
 import { drawRows, lightBody } from './helpers/lightRows.mjs';
@@ -41,6 +41,38 @@ test('armour winds up, sweeps back and follows its occupant across packed rows',
   assert.equal(pose.getX(0), Math.fround(-.62), 'the next occupant starts in its own pose');
   frame([charger(1, 1)], 1.25, 2);
   assert.equal(pose.getX(0), open, 'reloading at the same tick cannot inherit plate motion');
+});
+
+test('lit Brood poses fit sixteen vertex inputs and both reconstruct the moved facets', t => {
+  const swarm = createLightSwarm(new Scene());
+  t.after(() => swarm.dispose());
+  drawRows(swarm, [charger()], 1);
+  const { mesh } = swarm.batches.bodies[skin], g = mesh.geometry;
+  // The production flight program also binds one UV, colour, a tangent
+  // and normal, even on geometry that supplies only a subset of them.
+  const slots = new Set([...Object.keys(g.attributes), 'position', 'normal', 'color', 'uv', 'tangent']);
+  assert.ok(slots.size + 4 + Number(!!mesh.instanceColor) <= 16, [...slots].join(', '));
+  const { position, normal, plateOpen, plateFold, plateNormals } = g.attributes;
+  const shader = { uniforms: {}, vertexShader: ShaderLib.standard.vertexShader, fragmentShader: ShaderLib.standard.fragmentShader };
+  mesh.material.onBeforeCompile(shader);
+  assert.match(shader.vertexShader, /vec3\(plateNormals\.xy, plateOpen\.w\)/);
+  assert.match(shader.vertexShader, /vec3\(plateNormals\.zw, plateFold\.w\)/);
+  for (const [i, delta] of [plateOpen, plateFold].entries()) {
+    const moved = position.clone();
+    for (let v = 0; v < moved.count; v++) moved.setXYZ(v, position.getX(v) + delta.getX(v),
+      position.getY(v) + delta.getY(v), position.getZ(v) + delta.getZ(v));
+    const target = new BufferGeometry().setAttribute('position', moved).setIndex(g.index);
+    target.computeVertexNormals();
+    const expected = target.attributes.normal;
+    for (let v = 0; v < moved.count; v++) {
+      const j = v * 4 + i * 2;
+      const error = Math.hypot(normal.getX(v) + plateNormals.array[j] - expected.getX(v),
+        normal.getY(v) + plateNormals.array[j + 1] - expected.getY(v),
+        normal.getZ(v) + delta.getW(v) - expected.getZ(v));
+      assert.ok(error < .00001, 'facet ' + v + ' in pose ' + i + ' drifted by ' + error);
+    }
+    target.dispose();
+  }
 });
 
 test('reduced motion holds its tell and the body shader flexes lit shoulders without moving nose or keel', t => {

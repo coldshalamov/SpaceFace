@@ -58,6 +58,11 @@ export function broodHullGeometry(name) {
   const rest = g.attributes.position.clone();
   const scale = scaleOf(skin);
   g.scale(...scale);
+  // The instanced flight surface can already occupy ten vertex locations.
+  // Pack both poses' 12 floats into three vec4s, leaving three slots for
+  // the per-instance pose, hull life and shields on a 16-location device.
+  const normals = new THREE.BufferAttribute(new Float32Array(rest.count * 4), 4);
+  g.setAttribute('plateNormals', normals);
   // Build both shoulder poses in dart space, before applying each family's
   // stretch. All copies of a corner move together. Recompute the facet normals.
   for (const open of [true, false]) {
@@ -76,12 +81,16 @@ export function broodHullGeometry(name) {
     target.scale(...scale);
     target.computeVertexNormals();
     const lit = target.attributes.normal;
-    for (let j = 0; j < out.array.length; j++) {
-      out.array[j] -= g.attributes.position.array[j];
-      lit.array[j] -= g.attributes.normal.array[j];
+    const delta = new THREE.BufferAttribute(new Float32Array(rest.count * 4), 4);
+    const p = g.attributes.position, n = g.attributes.normal;
+    for (let i = 0; i < rest.count; i++) {
+      delta.setXYZW(i, out.getX(i) - p.getX(i), out.getY(i) - p.getY(i),
+        out.getZ(i) - p.getZ(i), lit.getZ(i) - n.getZ(i));
+      const j = 4 * i + (open ? 0 : 2);
+      normals.array[j] = lit.getX(i) - n.getX(i);
+      normals.array[j + 1] = lit.getY(i) - n.getY(i);
     }
-    g.setAttribute(open ? 'plateOpen' : 'plateFold', out);
-    g.setAttribute(open ? 'plateOpenNormal' : 'plateFoldNormal', lit);
+    g.setAttribute(open ? 'plateOpen' : 'plateFold', delta);
   }
   return g;
 }
