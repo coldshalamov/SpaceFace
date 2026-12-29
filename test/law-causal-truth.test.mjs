@@ -172,6 +172,13 @@ function civilianVictim(run, pos = { x: 80, z: 0 }, factionId = 'faction_free') 
   });
 }
 
+// Capture the spawn identity before the law receives the kill. A recycled
+// slot may keep its number, but it must never inherit this occupant's case.
+function expectedSpawnedVictimKey({ id, occupantGeneration }) {
+  assert.ok(Number.isSafeInteger(occupantGeneration) && occupantGeneration > 0);
+  return `entity:${id}:g${occupantGeneration}`;
+}
+
 function classedVictim(run, pos, victimClass, factionId = 'faction_free') {
   return run.sim.spawn({
     type: 'ship', team: 2, factionId,
@@ -399,12 +406,13 @@ test('an unwitnessed kill comes back through the wreck\'s black box — once, no
 
   // A kill in deep space: no lawful eyes, no civilian eyes — the law records a pending case.
   const victim = civilianVictim(run, { x: 5000, z: 0 });
+  const key = expectedSpawnedVictimKey(victim);
   run.bus.emit('entity:killed', killPayload(run, victim, { presentation: KINETIC }));
   assert.equal(run.state.player.heat, 0, 'unwitnessed: no charge yet');
   const pending = run.state.lawSecurity.unreportedKills;
   // The docket keys on the victim's STABLE id (the same basis as reportId), never the bare
   // runtime id — a recycled entity number can never collide the case with a stranger's wreck.
-  assert.ok(pending && pending[`entity:${victim.id}`],
+  assert.deepEqual(Object.keys(pending), [key],
     'the unwitnessed kill is retained as a bounded pending case keyed by stable identity');
 
   // The victim's wreck persists with durable provenance: the black box names the killer.
@@ -433,6 +441,7 @@ test('an unwitnessed kill comes back through the wreck\'s black box — once, no
   assert.equal(receipt.kind, 'unlawful_kill');
   assert.equal(receipt.evidence, 'wreck_provenance');
   assert.equal(receipt.markerId, markerId);
+  assert.equal(receipt.reportId, `kill:${key}`);
   assert.ok(run.state.player.heat >= WANTED_THRESHOLD,
     `the discovered murder convicts (${run.state.player.heat}) — the scene was quiet, the hulk was not`);
   assert.ok(run.state.factions.faction_free.rep < repStart - 10,
@@ -582,8 +591,8 @@ test('an unwitnessed kill survives a save/load boundary — the wreck still conv
   // Session A: the kill nobody saw becomes a pending case; the save seam must carry it.
   const a = boot([lawSecurity, factions, heat, scanner]);
   const victim = civilianVictim(a, { x: 5000, z: 0 });
+  const key = expectedSpawnedVictimKey(victim);
   a.bus.emit('entity:killed', killPayload(a, victim, { presentation: KINETIC }));
-  const key = `entity:${victim.id}`;
   assert.ok(a.state.lawSecurity.unreportedKills[key], 'the pending case is recorded');
   assert.equal(a.state.player.heat, 0, 'unwitnessed: not yet convicted');
 
@@ -622,6 +631,7 @@ test('an unwitnessed kill survives a save/load boundary — the wreck still conv
   b.sim.step();
 
   assert.equal(b.receipts.length, 1, 'the restored case convicts on the first resolve');
+  assert.equal(b.receipts[0].reportId, `kill:${key}`);
   assert.equal(b.receipts[0].discovery, true, 'the receipt still says how the law learned');
   assert.equal(b.receipts[0].kind, 'unlawful_kill');
   assert.ok(b.state.player.heat >= WANTED_THRESHOLD,
@@ -647,10 +657,13 @@ test('a recycled victim id cannot cross-charge an unrelated wreck', () => {
 
   // The kill nobody saw files a pending case under the victim's STABLE id.
   const victim = civilianVictim(run, { x: 5000, z: 0 });
+  const key = expectedSpawnedVictimKey(victim);
   run.bus.emit('entity:killed', killPayload(run, victim, { presentation: KINETIC }));
   const killTick = run.state.tick | 0;
-  assert.ok(run.state.lawSecurity.unreportedKills[`entity:${victim.id}`],
-    'the record-less victim files under the entity:<id> fallback');
+  const pending = run.state.lawSecurity.unreportedKills[key];
+  assert.equal(pending?.reportId, `kill:${key}`);
+  assert.equal(run.state.lawSecurity.unreportedKills[`entity:${victim.id}`], undefined,
+    'a spawned victim must never file under a bare reusable slot');
 
   // Runtime ids recycle: a LATER, unrelated death wears the same number. Its black box dates a
   // different kill — even naming the player as killer it must bind no charge.
@@ -667,7 +680,7 @@ test('a recycled victim id cannot cross-charge an unrelated wreck', () => {
     'wreck_scan');
   assert.equal(stranger, null, 'a recycled id at a foreign kill tick binds nothing');
   assert.equal(run.receipts.length, 0, 'no charge minted for the stranger');
-  assert.ok(run.state.lawSecurity.unreportedKills[`entity:${victim.id}`],
+  assert.equal(run.state.lawSecurity.unreportedKills[key], pending,
     'the real pending case is untouched by the stranger\'s wreck');
 
   // The victim's own hulk — same recycled id, the case's own tick — still convicts.
@@ -680,6 +693,7 @@ test('a recycled victim id cannot cross-charge an unrelated wreck', () => {
     { wreckId: null, markerId: 'aft_test_recycled_own', pos: { x: 5000, z: 0 } },
     'wreck_scan');
   assert.ok(own && own.accepted === true, 'the victim\'s own wreck still convicts');
+  assert.equal(own.reportId, `kill:${key}`);
   assert.equal(own.kind, 'unlawful_kill');
   assert.equal(run.receipts.length, 1);
 
