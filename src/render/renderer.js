@@ -9432,7 +9432,15 @@ export const render = {
       const ownsPackage = (...args) => current()
         && (typeof caller.isActive !== 'function' || !!caller.isActive(...args));
       ownsPackage.ownerKey = caller.isActive?.ownerKey ?? caller.isActive ?? device;
-      ownsPackage.ownerSnapshot = caller.isActive?.ownerSnapshot;
+      // Forward the actual GPU and attachment gates too. A live caller on its
+      // own says nothing about an upload captured for a previous fitted root.
+      if (typeof caller.isActive?.ownerSnapshot === 'function') {
+        ownsPackage.ownerSnapshot = () => ({
+          gpuPassCurrent: gpuPass.current(),
+          fittedLifeLost: life.invalidatedBy(),
+          ...caller.isActive.ownerSnapshot(),
+        });
+      }
       admissionOptions = { ...admissionOptions, isActive: ownsPackage };
       const coverStrictAdmission = (inner) => (
         admissionOptions.strict === true ? settleDescendantAdmissions(inner, subject) : inner

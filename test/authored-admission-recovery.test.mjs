@@ -66,6 +66,42 @@ test('a title specimen can finish its upload during Adventure handover, but only
   assert.equal(packageLife.current(), false);
 });
 
+test('an upload identifies its stale attachment even when the actor and run are still live', () => {
+  const entity = { id: 531, occupantGeneration: 1, alive: true };
+  const state = { render: {}, world: {}, entities: new Map([[entity.id, entity]]) };
+  const root = new THREE.Group(), subject = new THREE.Group(), draw = new THREE.Group();
+  root.userData.presentationEntityId = entity.id;
+  root.userData.presentationOccupantGeneration = 1;
+  root.add(subject);
+  subject.add(draw);
+  const life = captureFittedLife(state, subject);
+  const check = (reason, item) => {
+    assert.equal(life.current(item), reason === null);
+    assert.equal(life.invalidatedBy(item), reason);
+  };
+  check(null, draw);
+  subject.remove(draw);
+  check('draw-detached', draw);
+  check(null);
+  root.remove(subject);
+  check('attachment');
+  root.add(subject);
+  root.userData.presentationOccupantGeneration++;
+  check('binding');
+  root.userData.presentationOccupantGeneration--;
+  root.userData.loadoutFingerprint = 'refit';
+  check('outfit');
+  delete root.userData.loadoutFingerprint;
+  entity.appearanceRevision = 2;
+  check('appearance');
+  entity.occupantGeneration++;
+  check('occupant');
+  state.entities.set(entity.id, { ...entity });
+  check('entity');
+  state.world.enterSerial = 1;
+  check('run-or-world');
+});
+
 function freshRuntime() {
   return { assets: new Map(), failures: new Map(), retiring: false };
 }

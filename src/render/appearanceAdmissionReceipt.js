@@ -63,30 +63,33 @@ export function captureFittedLife(state, subject, resolveEntity, actor = null, s
   const packageFit = data?.playerFlightPackage?.metadata?.fitKey;
   const shipRecipe = data?.presentationShipRecipeKey;
   const parent = subject?.parent;
-  return {
-    root,
-    current(draw = subject) {
-      if (draw !== subject) {
-        let node = draw;
-        while (node && node !== subject) node = node.parent;
-        if (!node) return false;
-      }
-      const live = root?.userData;
-      return state.render === render && render?.admissionRunGeneration === admission
-        // The title can hand its still-mounted specimen to the opening.
-        // Never transfer a bound entity or change a package's attachment.
-        && (stockMounted && id == null ? stockMounted()
-          : state.run === run && state.world === world && world?.enterSerial === enter)
-        && subject?.parent === parent && fittedRoot(subject) === root
-        && live?.presentationEntityId === boundId && live?.presentationOccupantGeneration === boundGeneration
-        && live?.loadoutFingerprint === fingerprint && live?.presentationShipRecipeKey === shipRecipe
-        && live?.playerFlightPackage?.metadata?.fitKey === packageFit
-        && lookup() === entity && (!entity || (entity.alive !== false
-          && entity.occupantGeneration === generation && (boundGeneration == null || boundGeneration === generation)
-          && entity.visualRecipe === recipe && entity.appearanceRevision === revision
-          && (fit == null || playerFlightFitKey(entity) === fit)));
-    },
-  };
+  // Describe the first failed test from the actual guard. A live actor can
+  // outlast the attachment, binding or outfit that started this upload.
+  function invalidatedBy(draw = subject) {
+    if (draw !== subject) {
+      let node = draw;
+      while (node && node !== subject) node = node.parent;
+      if (!node) return 'draw-detached';
+    }
+    const live = root?.userData;
+    if (state.render !== render || render?.admissionRunGeneration !== admission) return 'renderer';
+    // Only an unbound specimen still mounted in the title group can cross runs.
+    if (stockMounted && id == null) {
+      if (!stockMounted()) return 'stock';
+    } else if (state.run !== run || state.world !== world || world?.enterSerial !== enter) return 'run-or-world';
+    if (subject?.parent !== parent || fittedRoot(subject) !== root) return 'attachment';
+    if (live?.presentationEntityId !== boundId || live?.presentationOccupantGeneration !== boundGeneration) return 'binding';
+    if (live?.loadoutFingerprint !== fingerprint || live?.presentationShipRecipeKey !== shipRecipe
+      || live?.playerFlightPackage?.metadata?.fitKey !== packageFit) return 'outfit';
+    if (lookup() !== entity) return 'entity';
+    if (!entity) return null;
+    if (entity.alive === false || entity.occupantGeneration !== generation
+      || (boundGeneration != null && boundGeneration !== generation)) return 'occupant';
+    if (entity.visualRecipe !== recipe || entity.appearanceRevision !== revision
+      || (fit != null && playerFlightFitKey(entity) !== fit)) return 'appearance';
+    return null;
+  }
+  return { root, invalidatedBy, current: draw => invalidatedBy(draw) === null };
 }
 
 // "The owner of this admission went away" is one event, whichever layer noticed it first:
