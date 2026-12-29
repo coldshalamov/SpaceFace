@@ -73,11 +73,15 @@ public static class SpaceFaceGameJob
             // A Swarm fight commits 4.5 to 5.5 GiB. Started on the scraps the tests left over it dies
             // halfway and wastes its turn, so wait a while for room; a run of tests waits for its
             // share the same way instead of failing. The limits below still decide.
-            ulong wanted = Math.Min(commitLimitMiB > 0 ? 1024UL : GameShareMiB, requested);
+            // Focused jobs are capped at 4096 MiB by game-lock.mjs. Setting
+            // a larger ceiling on a browser run must not turn it into a test
+            // that starts with only 1 GiB available.
+            bool reserveGame = commitLimitMiB == 0 || requested > 4096UL;
+            ulong wanted = Math.Min(reserveGame ? GameShareMiB : 1024UL, requested);
             // While a full game waits here, its share counts as taken: without that every new run of
             // tests takes what the last one gave back, and the game starts on scraps or is turned away
             // after an hour in the queue (23 Dec). The marker goes with this process, however it ends.
-            waiting = commitLimitMiB > 0 ? null : HoldRoom(jobPath, nonce);
+            waiting = reserveGame ? HoldRoom(jobPath, nonce) : null;
             var roomWait = System.Diagnostics.Stopwatch.StartNew();
             bool reportedWait = false;
             while (roomWait.ElapsedMilliseconds < roomWaitMs)
@@ -99,7 +103,7 @@ public static class SpaceFaceGameJob
                 safeCommit = LeaveRoomToGrow(jobPath, Math.Min(AvailableCommitMiB(memory) - CommitReserveMiB,
                     ToMiB(memory.PhysicalAvailable, memory.PageSize) - PhysicalReserveMiB));
             }
-            if (safeCommit < Math.Min(1024UL, requested))
+            if (safeCommit < wanted)
                 return ReportHostPressure("only " + safeCommit + " MiB of job commit above the host reserve");
             if (reportedWait)
                 Console.Error.WriteLine("[game-lock] Memory wait ended after " + (roomWait.ElapsedMilliseconds / 1000) + " s.");
@@ -121,7 +125,7 @@ public static class SpaceFaceGameJob
                     {
                         ulong hostMiB = ToMiB(memory.PhysicalTotal, memory.PageSize);
                         ulong remaining = RemainingBudget(jobPath, Math.Max(1024UL, hostMiB / 3), waiting != null);
-                        if (remaining < Math.Min(1024UL, requested))
+                        if (remaining < wanted)
                             return ReportHostPressure("only " + remaining + " MiB left in the shared job budget");
                         jobCommitMiB = Math.Min(jobCommitMiB, remaining);
                         var limits = new LimitInformation();

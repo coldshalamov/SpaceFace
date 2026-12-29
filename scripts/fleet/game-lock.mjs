@@ -429,7 +429,7 @@ if (windows && held) {
   childEnv[WINDOWS_ENV] = JSON.stringify({ path: focused ? null : LOCK, owner: held, stopPath, jobPath, commandLine,
     commitLimitMiB: focused ? Math.min(4096, commitLimitMiB || (oneReplay ? 1536 : pureSim ? 3072 : 2048))
       : commitLimitMiB || catalogueCommitLimitMiB(inner),
-    // How long a run waits for enough memory before it takes what there is.
+    // Wait for the minimum working set or decline the launch.
     roomWaitMs: Math.max(0, Number(process.env.SF_LOCK_ROOM_WAIT_S ?? 600) || 0) * 1000 });
   child = spawn(WINDOWS_HOST, WINDOWS_ARGS, childOptions);
 } else {
