@@ -274,7 +274,7 @@ export function markLagrangeSlingshot(body, now) {
 // out to where he let go. There the sling throws it on along his own throw, LAGRANGE_SLINGSHOT_MULTIPLIER
 // times as fast as he let it go. It falls out of the ride if something stops it or turns it back.
 export const LAGRANGE_RIDE_MIN_SPEED = 45;
-/** How near the core it falls. The containment jaws start about 430 out, so a full haul clears them. */
+/** How near the core it falls. The ride dives well inside the containment jaws. */
 export const LAGRANGE_RIDE_RADIUS = 300;
 /** It goes round at least this fast, so a slow load is back in a few seconds too. */
 export const LAGRANGE_RIDE_SPEED = 460;

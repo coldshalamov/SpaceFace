@@ -53,11 +53,13 @@ export const LAUNCH_TOTEM_ROOMS = Object.freeze({
     totems: Object.freeze([spot('launch_west', -280, 1100), spot('launch_east', 280, 1100)]),
     posts: Object.freeze([spot('swing_west', -110, 940), spot('swing_east', 110, 940)]),
   }),
-  // The jaws behind them are what a pilot swings off here, and the shot bends round the core.
+  // Stagger the pair inside the sling's 300 WU return path. The old 290 WU
+  // posts caught a returning load from round seven onward. The full spin
+  // still leaves the pilot's centre outside even the swollen 155 WU throat.
   lagrange_crucible: Object.freeze({
     bounces: 0,
     clearOfCore: 130,
-    totems: Object.freeze([spot('launch_north', -1050, -290), spot('launch_south', -1050, 290)]),
+    totems: Object.freeze([spot('launch_north', -1108, -226), spot('launch_south', -992, 226)]),
     posts: Object.freeze([]),
   }),
 });

@@ -114,17 +114,21 @@ function roomSetpieces() {
       id: 'place_radiator_bank', instance: 'spine-radiator', x: 300, z: 360, yaw: 1.13, fit: 150,
       solidMode: 'solid', extra: { spaceStructure: 'radiator' },
     }),
+    // Turn both mouths toward the star. The old diagonal tips bit through the
+    // slingshot band. A 500 WU orbit now clears even the full routing boxes,
+    // with room to cut inside either jaw or take the crossing out of the well.
+    ...[-1, 1].map(side => solidsForSetpiece({
+      id: 'place_sedna_ringworld_arc', instance: side < 0 ? 'jaw-north' : 'jaw-south',
+      x: LAGRANGE_CORE.x, z: LAGRANGE_CORE.z + side * 772, yaw: -side * Math.PI / 2, fit: 420,
+      solidMode: 'solid', extra: {
+        spaceStructure: 'containment-jaw', collisionProxyManifest: RIM_ARC_PROXY,
+        // Match spaceRimSetpieces' Three.js to native yaw conversion for the concave proxy.
+        normal: { x: -side, z: 0 },
+      },
+    })),
+    // The moored pier leaves a 110 WU shoulder for a loaded pass through the Forge.
     solidsForSetpiece({
-      id: 'place_sedna_ringworld_arc', instance: 'jaw-north', x: -1050, z: -760, yaw: 0.35, fit: 540,
-      solidMode: 'solid', extra: { spaceStructure: 'containment-jaw' },
-    }),
-    solidsForSetpiece({
-      id: 'place_sedna_ringworld_arc', instance: 'jaw-south', x: -1050, z: 760, yaw: Math.PI - 0.35, fit: 540,
-      solidMode: 'solid', extra: { spaceStructure: 'containment-jaw' },
-    }),
-    // The moored pier sits beside the forge's approach, leaving its shop 75 WU clear.
-    solidsForSetpiece({
-      id: 'place_drill_platform_cold', instance: 'vault-pier', x: -1720, z: -160, yaw: 0, fit: 170,
+      id: 'place_drill_platform_cold', instance: 'vault-pier', x: LAGRANGE_FORGE.x, z: -195, yaw: 0, fit: 170,
       solidMode: 'solid', extra: { spaceStructure: 'vault-pier' },
     }),
   ];

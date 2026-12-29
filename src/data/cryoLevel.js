@@ -79,16 +79,20 @@ function islandSolids() {
       id: 'place_worklight_tower', x: -920, z: 1000, yaw: 0, fit: 76,
       solidMode: 'disc', extra: { spaceStructure: 'liner-light', warmRadius: 420 },
     }),
+    // Follow the warm approach lights straight through the split reactor.
+    // Three overlapping hulls used to block this line. The 180 WU passage
+    // gives full helm for a turn toward the plume or an escape between the
+    // freighter and the detached radiator toward the southern launch posts.
     solidsForSetpiece({
-      id: 'place_io_reach_wreck', x: 1020, z: 640, yaw: -0.3, fit: 300,
+      id: 'place_io_reach_wreck', x: 1095, z: 350, yaw: -0.3, fit: 300,
       solidMode: 'disc', extra: { spaceStructure: 'reactor-wreck', warmRadius: 330 },
     }),
     solidsForSetpiece({
-      id: 'place_quiessence_freighter_c', x: 1120, z: 760, yaw: 0.2, fit: 320,
+      id: 'place_quiessence_freighter_c', x: 1080, z: 940, yaw: 0.2, fit: 300,
       solidMode: 'disc', extra: { spaceStructure: 'reactor-hulk', warmRadius: 330 },
     }),
     solidsForSetpiece({
-      id: 'place_radiator_bank', x: 900, z: 720, yaw: 0.6, fit: 150,
+      id: 'place_radiator_bank', x: 660, z: 905, yaw: Math.PI / 2, fit: 150,
       solidMode: 'disc', extra: { spaceStructure: 'reactor-radiator', warmRadius: 330 },
     }),
   ];

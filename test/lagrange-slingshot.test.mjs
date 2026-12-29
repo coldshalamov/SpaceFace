@@ -91,18 +91,19 @@ import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { activeSwarmSpaceLevel } from '../src/systems/swarmSpaceLevelRuntime.js';
 import { stampPlayerThrow } from '../src/systems/collisionConsequences.js';
 import { forecastThrow } from '../src/data/throwForecast.js';
+import { placeEntity } from '../src/sim/runtime/simScenarioDriver.js';
 
-/** Round 1 of the real room: its plates, its two pulls and the real solver. The pilot sits at the launch. */
-async function openRoom(t) {
+/** Real room, its plates, its two pulls and the real solver. The pilot sits at the launch. */
+async function openRoom(t, wave = 1) {
   const sim = createSimulation({ seed: 4, systems: [survivalArena, fields, collisionConsequences, physics, swarmArena] });
   const { state, bus, registry } = sim, solver = registry.get('physics');
   t.after(() => { solver._disableSg02DynamicAuthority(); sim.dispose(); });
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
   state.run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: 4 });
-  Object.assign(state.run, { arenaId: 'lagrange_crucible', wave: 1, phase: 'active' });
+  Object.assign(state.run, { arenaId: 'lagrange_crucible', wave, phase: 'active' });
   state.playerId = sim.spawn(makeShipEntitySpec('ship_kestrel', { isPlayer: true, team: 0, pos: { x: 80, z: 220 }, player: state.player })).id;
-  bus.emit('run:wavePlanned', { wave: 1, plan: planWave({ seed: 4, arenaId: 'lagrange_crucible', wave: 1 }), tick: 0 });
+  bus.emit('run:wavePlanned', { wave, plan: planWave({ seed: 4, arenaId: 'lagrange_crucible', wave }), tick: 0 });
   assert.ok(await solver.prepareBackend(state, { reset: true }));
   for (const e of state.entityList) if (e.type === 'asteroid' || e.type === 'wreck') e.alive = false;
   const step = n => { for (let i = 0; i < n; i++) sim.step(SIM_DT); };
@@ -144,6 +145,33 @@ test('wherever in the band a load is let go, it goes round clear of the jaws and
     assert.deepEqual(h.rides, [body.id], 'the picture is told once');
     h.step(200);
     assert.deepEqual([h.rides.length, h.slings.length], [1, 1], 'one lap a throw, one kick');
+    body.alive = false;
+    h.step(1);
+  }
+});
+
+test('in round seven the two solid launch posts leave the return path clear in both directions', async t => {
+  const h = await openRoom(t, 7);
+  const poles = h.state.entityList.filter(e => e.alive !== false && e.data?.launchPost === 'totem');
+  assert.equal(poles.length, 2);
+  const core = activeSwarmSpaceLevel(h.state).vortex;
+  const pilot = h.state.entities.get(h.state.playerId);
+  for (const way of [-1, 1]) {
+    // Fly up beside the throw. A pilot still at the far launch can leave
+    // a newly placed north-side payload outside the active physics area.
+    placeEntity(pilot, core.x + 180, core.z + way * 500, Math.PI);
+    h.step(2);
+    h.slings.length = h.rides.length = 0;
+    const body = h.load(500, way * Math.PI / 2, 250, { way });
+    for (let i = 0; i < 540 && !h.slings.includes(body.id); i++) {
+      h.step(1);
+      for (const pole of poles) {
+        assert.ok(Math.hypot(body.pos.x - pole.pos.x, body.pos.z - pole.pos.z) > body.radius + pole.radius,
+          'the load keeps its line past the post');
+      }
+    }
+    assert.deepEqual(h.rides, [body.id]);
+    assert.deepEqual(h.slings, [body.id], 'the loaded sling comes back around');
     body.alive = false;
     h.step(1);
   }

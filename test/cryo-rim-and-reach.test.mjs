@@ -3,7 +3,9 @@ import test from 'node:test';
 import { makeEntity } from '../src/core/entity.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
+import { writePhysicsControl } from '../src/core/physicsAuthority.js';
 import { createRunState } from '../src/core/runState.js';
+import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { SWARM_ARCADE_SEEDS } from '../src/data/swarmLadder.js';
 import { spaceDebrisPocketAt, spaceLevelFor } from '../src/data/swarmSpaceLevels.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
@@ -118,5 +120,35 @@ test('the fitted rim leaves the four gate gaps and gives every other slot a soli
     if (slots.has(slot)) continue;
     const angle = 2 * Math.PI * (slot + 0.25) / 39;
     assert.ok(level.gates.some(gate => Math.hypot(2100 * Math.cos(angle) - gate.pos.x, 1580 * Math.sin(angle) - gate.pos.z) < 500));
+  }
+});
+
+test('Hitch and Wasp can coast through both reactor cuts while the wreck itself stops a straight run', async t => {
+  const { state, helpers, level } = openCryo(t);
+  const walls = state.entityList.filter(body => body.data?.spaceSetpieceId);
+  assert.equal(walls.length, level.solids.length);
+  const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false });
+  t.after(() => owner.dispose());
+  const coast = { mode: 'tumbling', force: { x: 0, y: 0, z: 0 }, torque: { x: 0, y: 0, z: 0 }, source: 'hitstun_free' };
+  for (const chasing of [false, true]) {
+    for (const [x, z, vx, vz, steps, clear] of [
+      [430, 640, 600, 0, 100, true],
+      [830, 640, 0, 600, 46, true],
+      [430, 350, 600, 0, 100, false],
+    ]) {
+      const pos = { x: level.at.x + x, z: level.at.z + z };
+      const spec = chasing ? makeEnemySpawnSpec('wasp_swarmer', 1, pos)
+        : makeShipEntitySpec('ship_kestrel', { isPlayer: true, pos });
+      const hull = helpers.spawnEntity({ ...spec, rot: Math.atan2(vz, vx), vel: { x: vx, z: vz } });
+      owner.syncFromEntities([...walls, hull]);
+      for (let i = 0; i < steps; i++) {
+        writePhysicsControl(hull, coast);
+        owner.step(DT, ++state.tick);
+      }
+      const error = Math.hypot(hull.pos.x - level.at.x - x - vx * DT * steps,
+        hull.pos.z - level.at.z - z - vz * DT * steps);
+      assert.ok(clear ? error < 1 : error > 200, `run from ${x},${z} ends ${error} WU off course`);
+      helpers.removeEntity(hull.id);
+    }
   }
 });

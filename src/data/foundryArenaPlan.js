@@ -1,7 +1,7 @@
 import { mulberry32 } from '../core/rng.js';
 import { CRUSHER_CYCLE } from './arenaModuleLibrary.js';
 import { foundryPlateShape } from './foundryPlate.js';
-import { FOUNDRY_BAYS, FOUNDRY_CRUSHER_PRESS, FOUNDRY_GATEHOUSE, FOUNDRY_GATE_FACE_X, FOUNDRY_HALL_START,
+import { FOUNDRY_BAYS, FOUNDRY_CRUSHER_PRESS, FOUNDRY_HALL_START,
   FOUNDRY_OBSTACLE_KINDS, FOUNDRY_START_PRESS_ID, foundryHallDefinition } from './foundryHall.js';
 import { gateBearing } from './swarmArenaLayout.js';
 import { FOUNDRY_PRESS_TIMING, FOUNDRY_PRESS_TRAP } from './foundryMachineCycle.js';
@@ -232,71 +232,36 @@ function hallRam(press, start, cycle, firstWarningDelayS, shop = false) {
   };
 }
 
-/** True when hall-local (x, z) is on the gatehouse or in its door's apron (plate radius padded). */
-function onGatehouseApron(x, z) {
-  const g = FOUNDRY_GATEHOUSE;
-  const pad = 70;
-  const lo = Math.min(g.x - g.hx, FOUNDRY_GATE_FACE_X - g.dir * 150) - pad;
-  const hi = Math.max(g.x + g.hx, FOUNDRY_GATE_FACE_X - g.dir * 150) + pad;
-  return x >= lo && x <= hi && Math.abs(z - g.z) <= g.hz + pad;
-}
-
-// The round-one pilot is seated in the start pocket; a bank plate that lands on it covers the
-// ship (its slab is wider than the hull) and, before this rule, the ring of plates could stand
-// right on the spawn (the plates are seeded before the pilot is lifted in, so the runtime
-// clearOfPilot push never applies). A plate keeps the packet's hull-plus-40 margin off it.
 export const FOUNDRY_BANK_IDS = Object.freeze(['foundry_plate_1', 'foundry_plate_2', 'foundry_plate_3']);
 const BANK = foundryPlateShape({ halfWidth: 48, referenceRadius: 26 });
 const PLATE_RADIUS_WU = BANK.radius;
-/** The widest Swarm hull's collision radius (src/data/ships.js); the ring clears that one too. */
+/** The widest Swarm hull's collision radius (src/data/ships.js). */
 const SPAWN_HULL_RADIUS_WU = 45;
 export const FOUNDRY_SPAWN_PLATE_CLEAR_WU = PLATE_RADIUS_WU + SPAWN_HULL_RADIUS_WU + 40;
-
-/** True when hall-local (x, z) is close enough to the start pocket to hide the pilot. */
-function onStartPocket(x, z) {
-  const dx = x - FOUNDRY_HALL_START.x;
-  const dz = z - FOUNDRY_HALL_START.z;
-  return dx * dx + dz * dz < FOUNDRY_SPAWN_PLATE_CLEAR_WU * FOUNDRY_SPAWN_PLATE_CLEAR_WU;
-}
-
-function onCrusherPress(x, z) {
-  const press = FOUNDRY_CRUSHER_PRESS;
-  const { hx, hz } = FOUNDRY_OBSTACLE_KINDS.press;
-  const dx = Math.max(0, Math.abs(x - press.x) - hz);
-  const dz = Math.max(0, Math.abs(z - press.z) - hx);
-  return dx * dx + dz * dz < PLATE_RADIUS_WU ** 2;
-}
-
-/** True when a bank plate at hall-local (x, z) would stand over the crane's drop or the Escapement. */
-function onHallMachine(x, z) {
-  for (const m of [FOUNDRY_CRANE, FOUNDRY_ESCAPEMENT]) {
-    if ((x - m.x) ** 2 + (z - m.z) ** 2 < (PLATE_RADIUS_WU + m.radius + 20) ** 2) return true;
-  }
-  return false;
-}
-
 /** The capital the gatehouse bay is authored for (src/data/foundryHall.js, the bay's own note). */
 const BOSS_RADIUS_WU = 60;
 /** A plate clears the capital's hull as it comes in: no slab in the straight run from the gate. */
 export const FOUNDRY_BOSS_LANE_PLATE_CLEAR_WU = BOSS_RADIUS_WU + PLATE_RADIUS_WU;
 
-/** True when hall-local (x, z) stands in the capital's straight lane from the gate to the centre. */
-function onGateLane(hall, x, z) {
-  const door = hall && hall.gateDoor;
-  if (!door || !door.local) return false;
-  // A capital may carry straight out to the start before turning down toward the hearth.
-  if (Math.hypot(x, z - Math.max(0, Math.min(FOUNDRY_HALL_START.z, z))) < FOUNDRY_BOSS_LANE_PLATE_CLEAR_WU) {
-    return true;
+// A broadside across the hearth and a split bank flanking the north stockpile.
+// Behind the launch posts the northern pair can turn a shot back into the pack
+// without clipping the direct launch to the hearth. Rotating three plates away
+// from the same gate used to stack them on one face.
+// Each bank has its own short rail. Both layouts consume the same two draws per plate.
+const HALL_BANK_RAILS = [
+  { x: -360, z: -22, dx: 12, dz: 35 },
+  { x: -175, z: -580, dx: 20, dz: 14 },
+  { x: 175, z: -580, dx: 20, dz: 14 },
+];
+
+function bankSeat(at, hall, spin, i, u, v) {
+  if (hall) {
+    const rail = HALL_BANK_RAILS[i];
+    return point(at, rail.x + (2 * u - 1) * rail.dx, rail.z + (2 * v - 1) * rail.dz);
   }
-  const ax = door.local.x;
-  const az = door.local.z;
-  const dx = -ax;
-  const dz = -az;
-  const lengthSq = dx * dx + dz * dz;
-  const t = lengthSq > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / lengthSq)) : 0;
-  const nx = ax + dx * t;
-  const nz = az + dz * t;
-  return Math.hypot(x - nx, z - nz) < FOUNDRY_BOSS_LANE_PLATE_CLEAR_WU;
+  // Open yards have no gatehouse or totems. Keep their original ring and seed mapping.
+  const bearing = spin + (i / FOUNDRY_BANK_IDS.length) * TAU + (u - 0.5) * 0.5;
+  return alongBearing(at, { x: Math.cos(bearing), z: Math.sin(bearing) }, 240 + v * 70);
 }
 
 
@@ -346,22 +311,7 @@ export function planFoundryToys({ phase, at, lane, across, spin, wave, seed, hal
   const rng = mulberry32((arenaStreamSeed(seed, wave) ^ FOUNDRY_TOY_SALT) >>> 0);
   const toys = [];
   for (let i = 0; i < FOUNDRY_BANK_IDS.length; i++) {
-    let bearing = spin + (i / FOUNDRY_BANK_IDS.length) * TAU + (rng() - 0.5) * 0.5;
-    const distance = 240 + rng() * 70;
-    let pos = alongBearing(at, { x: Math.cos(bearing), z: Math.sin(bearing) }, distance);
-    // FOUNDRY-HALL-1: in the closed level a plate never stands on the gatehouse, in the mouth
-    // round one pours out of, on the start pocket the pilot is lifted into, or in the capital's
-    // straight run in from the gate; it swings a sixth of a turn round the room instead (no
-    // extra RNG).
-    for (let k = 0; hall && k < 5
-      && (onGatehouseApron(pos.x - at.x, pos.z - at.z)
-        || onStartPocket(pos.x - at.x, pos.z - at.z)
-        || onCrusherPress(pos.x - at.x, pos.z - at.z)
-        || onHallMachine(pos.x - at.x, pos.z - at.z)
-        || onGateLane(hall, pos.x - at.x, pos.z - at.z)); k++) {
-      bearing += TAU / 6;
-      pos = alongBearing(at, { x: Math.cos(bearing), z: Math.sin(bearing) }, distance);
-    }
+    const pos = bankSeat(at, hall, spin, i, rng(), rng());
     const length = Math.hypot(pos.x - at.x, pos.z - at.z) || 1;
     toys.push({
       id: FOUNDRY_BANK_IDS[i],
