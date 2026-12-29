@@ -28,7 +28,7 @@ const ID = /^light:(\d+):(\d+)$/;
 const BURNING_ID = 'status_burning';
 
 export function createLightBodies(battle) {
-  /** body id -> { body, slot, gen, cls, calm, creditUntil } */
+  // Entity numbers and Blood slots recycle independently.
   const held = new Map();
   const records = new Map();
   let recordsTick = -1;
@@ -224,7 +224,9 @@ export function createLightBodies(battle) {
 
   /** The body for a row, made now. A second taker in the same step gets the same one. null = leave the row be. */
   function take(id) {
-    for (const entry of held.values()) if (id === `light:${entry.slot}:${entry.gen}`) return entry.body;
+    for (const entry of held.values()) {
+      if (id === `light:${entry.slot}:${entry.gen}` && current(entry)) return entry.body;
+    }
     const t = table();
     const found = record(id);
     const spawn = battle.helpers.spawnEntity;
@@ -245,8 +247,26 @@ export function createLightBodies(battle) {
     // Held before the spawn is told, or a listener would see the enemy twice.
     t.hold(slot);
     let made = null;
+    // The core publishes the new occupant, then settles ownership before
+    // announcing it. A spawn listener can kill or release it synchronously.
+    function bind(entity) {
+      made = entity;
+      budget?.bindEntity(made.id, requester);
+      const displaced = held.get(made.id);
+      if (displaced) retire(displaced);
+      held.set(made.id, { body: made, life: made.occupantGeneration, slot, gen, cls, calm: 0,
+        creditUntil: (state().simTime || 0) + body.CREDIT[slot] });
+      records.delete(id);
+      carryFire(made, slot);
+      carryTumble(made, slot);
+      moveLock(state(), id, made);
+    }
     try {
-      made = spawn(spec);
+      if (battle.helpers.spawnEntityBatch) battle.helpers.spawnEntityBatch([spec], ([e]) => bind(e));
+      else {
+        const e = spawn(spec);
+        if (e) bind(e);
+      }
     } finally {
       if (!made) {
         t.release(slot, { x: found.pos.x, z: found.pos.z, vx: body.VX[slot], vz: body.VZ[slot],
@@ -254,15 +274,8 @@ export function createLightBodies(battle) {
         budget?.releaseSome(requester, 1);
       }
     }
-    if (!made) return null;
-    budget?.bindEntity(made.id, requester);
-    // Blood skips held rows, including their countdowns. A grab must not pause kill credit.
-    held.set(made.id, { body: made, slot, gen, cls, calm: 0, creditUntil: (state().simTime || 0) + body.CREDIT[slot] });
-    records.delete(id);
-    carryFire(made, slot);
-    carryTumble(made, slot);
-    moveLock(state(), id, made);
-    return made;
+    const entry = made && held.get(made.id);
+    return current(entry) && entry.body === made ? made : null;
   }
 
   function kernel() {
@@ -354,23 +367,40 @@ export function createLightBodies(battle) {
     // The lock and the missiles on the body follow it back into the row.
     const row = entry.cls === L.ENEMY ? aim(`light:${i}:${entry.gen}`) : null;
     if (row) moveLock(state(), e.id, row);
-    remove(e, 'light_row');
+    remove(entry, 'light_row');
   }
 
   /** The body leaves with no kill, pay, wreck or sound: only the core's own removal. */
-  function remove(e, reason) {
-    if (state().entities.get(e.id) !== e) return;
+  function remove(entry, reason) {
+    const e = entry.body;
+    if (state().entities.get(e.id) !== e || entry.life !== e.occupantGeneration) return;
     const attachments = battle.registry?.get?.('combat')?.kernel?.attachments;
     for (const line of attachments?.listForEntity?.(e.id) || []) {
       if (line.state === 'active') attachments.breakAttachment(line, reason, null);
     }
-    battle.helpers.removeEntity?.(e.id, { immediate: true, reason });
+    if (state().entities.get(e.id) === e && entry.life === e.occupantGeneration) {
+      battle.helpers.removeEntity?.(e.id, { immediate: true, reason });
+    }
   }
 
   const sameRow = (entry) => {
     const { mark } = table().world;
     return mark.GEN[entry.slot] === entry.gen && mark.CLASS[entry.slot] === L.HELD;
   };
+
+  function current(entry) {
+    return !!entry && entry.body.alive !== false && entry.life === entry.body.occupantGeneration
+      && state().entities.get(entry.body.id) === entry.body && !!table() && sameRow(entry);
+  }
+
+  // A core removal can recycle the ID before settle runs. Retire only the
+  // old slot, never remove the new ship or transfer a kill to it.
+  function retire(entry) {
+    const e = entry.body;
+    if (!sameRow(entry)) return remove(entry, 'light_stale');
+    if (entry.life === e.occupantGeneration && e.alive === false && !(e.hull > 0)) bury(entry, L.C_SHOT, false);
+    else table().free(entry.slot);
+  }
 
   /** A row the pilot's work (or nobody's) ends: marked dead where the body is, and buried by the next reap. */
   function bury(entry, cause, credited) {
@@ -393,9 +423,9 @@ export function createLightBodies(battle) {
     inCone,
 
     /** Damage on a held body: a hit of the pilot's still counts for him once it is a row again. */
-    struck(targetId, attackerId) {
+    struck(targetId, attackerId, generation) {
       const entry = held.get(targetId);
-      if (entry && table() && sameRow(entry) && battle._credited(attackerId)) {
+      if (current(entry) && (generation == null || generation === entry.life) && battle._credited(attackerId)) {
         entry.creditUntil = (state().simTime || 0) + CREDIT_S;
       }
     },
@@ -403,7 +433,7 @@ export function createLightBodies(battle) {
     /** A take that came to nothing: back into the row at once. */
     giveBack(id) {
       const entry = held.get(id);
-      if (!entry || !sameRow(entry)) return;
+      if (!current(entry)) return;
       held.delete(id);
       demote(entry);
     },
@@ -411,13 +441,9 @@ export function createLightBodies(battle) {
     /** Each step, before the rows look around. */
     settle() {
       for (const [id, entry] of held) {
-        const e = entry.body;
-        if (!sameRow(entry)) { held.delete(id); remove(e, 'light_stale'); continue; }
-        if (state().entities.get(id) !== e || e.alive === false) {
-          // Something other than combat took it. Dead counts, unpaid; merely removed leaves nothing.
+        if (!current(entry)) {
           held.delete(id);
-          if (e.alive === false && !(e.hull > 0)) bury(entry, L.C_SHOT, false);
-          else table().free(entry.slot);
+          retire(entry);
           continue;
         }
         entry.calm = busy(entry) ? 0 : entry.calm + 1;
@@ -428,7 +454,7 @@ export function createLightBodies(battle) {
     /** combat.kill asks first. true = this was a grabbed row and it has been dealt with. */
     died(e, killerId, lethal = {}) {
       const entry = held.get(e.id);
-      if (!entry || entry.body !== e || !table() || !sameRow(entry)) return false;
+      if (!current(entry) || entry.body !== e) return false;
       held.delete(e.id);
       const s = state();
       const thrown = playerOwnsBody(s, e);
@@ -449,10 +475,10 @@ export function createLightBodies(battle) {
     /** Grabbed enemies still to be beaten: a wave is not clear while one is on the Rope. */
     heldEnemies() {
       let n = 0;
-      for (const entry of held.values()) if (entry.cls === L.ENEMY) n++;
+      for (const entry of held.values()) if (entry.cls === L.ENEMY && current(entry)) n++;
       return n;
     },
-    isHeld: (id) => held.has(id),
+    isHeld: (id) => current(held.get(id)),
 
     /** A held row as its BODY now stands (for the save): position, speed, heading, hull, shield, fire. Pure read. */
     bodyFacts(slot, gen) {
@@ -461,7 +487,7 @@ export function createLightBodies(battle) {
       for (const entry of held.values()) {
         if (entry.slot !== slot || entry.gen !== gen || entry.cls !== L.ENEMY) continue;
         const e = entry.body;
-        if (e.alive === false || state().entities.get(e.id) !== e) return null;
+        if (!current(entry)) return null;
         const rot = e.rot || 0, burn = burnSeconds(e);
         return { x: e.pos.x, z: e.pos.z, vx: e.vel?.x || 0, vz: e.vel?.z || 0,
           hx: Math.cos(rot), hz: Math.sin(rot),
@@ -474,7 +500,7 @@ export function createLightBodies(battle) {
     /** The table is about to be emptied: every body made from it goes with it. */
     reset() {
       // By object, never by id: after a load that number may be someone else's.
-      for (const entry of held.values()) remove(entry.body, 'light_reset');
+      for (const entry of held.values()) remove(entry, 'light_reset');
       held.clear();
       records.clear();
       aims.clear();

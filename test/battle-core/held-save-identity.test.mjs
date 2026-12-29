@@ -8,6 +8,7 @@ import { ENEMY } from '../../src/core/battle/battleLayout.js';
 import { createSg02DynamicBodyOwner } from '../../src/core/sg02DynamicBodyOwner.js';
 import { physics } from '../../src/core/physics.js';
 import { battle } from '../../src/systems/battle.js';
+import { combat } from '../../src/systems/combat.js';
 import { save } from '../../src/save/saveSystem.js';
 import { validatePhysicsSavePayload } from '../../src/save/physicsSaveValidation.js';
 
@@ -51,6 +52,64 @@ async function heldRaider(t, credit = 0, count = 1) {
   assert.ok(held?.data.lightRow);
   return { state, ship, pilot, fight, campaign, physicsOwner, held, table, slot, bus: ctx.bus };
 }
+
+test('a reused ship number cannot inherit a grip, a kill or an abandoned Blood slot', async t => {
+  const { state, fight, held, ship, table, slot, pilot, bus } = await heldRaider(t, 0, 2);
+  const { CLASS, GEN } = table.world.mark;
+  const old = `light:${slot}:${GEN[slot]}`;
+  fight.helpers.removeEntity(held.id);
+  const replacement = ship(80);
+  replacement.occupantGeneration++;
+  assert.equal(replacement.id, held.id);
+  assert.equal(fight.bodies.isHeld(replacement.id), false);
+  assert.equal(fight.bodies.take(old), null);
+  fight.bodies.giveBack(replacement.id);
+  assert.equal(state.entities.get(replacement.id), replacement);
+  fight.helpers.removeEntity(replacement.id);
+  const next = CLASS.indexOf(ENEMY);
+  const taken = fight.bodies.take(`light:${next}:${GEN[next]}`);
+  assert.equal(taken.id, held.id);
+  assert.notEqual(GEN[slot], held.data.lightRow.gen);
+  bus.emit('combat:damage', { targetId: taken.id, targetGeneration: replacement.occupantGeneration, attackerId: pilot.id });
+  assert.equal(fight.serialize().packs[0].rows[0][10], 0);
+  assert.ok(fight.bodies.died(taken, null));
+  assert.equal(table.claimed(next), false);
+});
+
+test('a spawn listener can kill a grabbed raider before take returns', async t => {
+  const { fight, held, table, pilot, bus, state } = await heldRaider(t, 0, 3);
+  const { CLASS, GEN } = table.world.mark;
+  const slot = CLASS.indexOf(ENEMY);
+  let paid = 0, nested;
+  bus.on('light:killed', p => { paid += p.count; });
+  fight.helpers.spawnEntityBatch = (specs, settle) => {
+    const bodies = specs.map(fight.helpers.spawnEntity);
+    settle(bodies);
+    if (bodies[0].data.lightRow.slot === slot) {
+      combat.kill.call({ state, bus, helpers: fight.helpers }, bodies[0], pilot.id);
+      const next = CLASS.indexOf(ENEMY);
+      nested = fight.bodies.take(`light:${next}:${GEN[next]}`);
+      assert.equal(nested.id, bodies[0].id);
+    }
+    return bodies;
+  };
+  assert.equal(fight.bodies.take(`light:${slot}:${GEN[slot]}`), null);
+  assert.equal(paid, 1);
+  assert.equal(fight.bodies.heldEnemies(), 2);
+  assert.ok(fight.bodies.isHeld(nested.id));
+  assert.ok(fight.bodies.isHeld(held.id));
+});
+
+test('a retired Blood slot cannot turn a temporary hull into a full ship kill', async t => {
+  const { state, fight, held, table, slot, pilot, bus } = await heldRaider(t);
+  let kills = 0;
+  bus.on('entity:killed', () => kills++);
+  table.free(slot);
+  combat.kill.call({ state, bus, helpers: fight.helpers }, held, pilot.id);
+  fight.bodies.settle();
+  assert.equal(kills, 0);
+  assert.equal(state.entities.has(held.id), false);
+});
 
 test('a held raider saves only as a free pack member, never as a second native body at a reusable ID', async t => {
   const { state, ship, pilot, fight, campaign, physicsOwner, held } = await heldRaider(t);

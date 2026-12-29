@@ -1030,7 +1030,11 @@ export const combat = {
     }
     if (!t.alive) return;
     // A body grabbed out of the light swarm dies as its row: paid and counted once, by the light rules.
-    if (d.lightRow && lightGrabOf(state)?.died(t, killerId, lethal)) return;
+    if (d.lightRow) {
+      // A retired row has no full-ship bounty or wreck, even during teardown.
+      lightGrabOf(state)?.died(t, killerId, lethal);
+      return;
+    }
     if (d.orbitHeld && !lethal.shattered && this.registry?.get('telekinesis')?.shatterOrbitPlate(t) === false) {
       t.hull = 1;
       return;

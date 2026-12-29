@@ -173,7 +173,7 @@ export const battle = {
     this.helpers.lightTable = () => this._table;
     if (typeof this.bus?.on !== 'function') return;
     // Flying across a sector line is no new place: nothing on screen may vanish for it.
-    this._unsubs.push(this.bus.on('combat:damage', (p) => this.bodies.struck(p?.targetId, p?.attackerId)));
+    this._unsubs.push(this.bus.on('combat:damage', p => this.bodies.struck(p?.targetId, p?.attackerId, p?.targetGeneration)));
     for (const name of RESETS) this._unsubs.push(this.bus.on(name, (p) => {
       if (p?.continuous || p?.noTeleport) return;
       // save:loaded resets first (it would clear the stash); the rows are placed right after, in this same handler.
@@ -184,6 +184,7 @@ export const battle = {
 
   destroy() {
     unbindLightGrab(this.state, this.bodies);
+    this.bodies?.reset();
     this._epoch = (this._epoch || 0) + 1;
     this._deadGenerations?.clear();
     for (const off of this._unsubs || []) if (typeof off === 'function') off();
