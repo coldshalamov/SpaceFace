@@ -71,9 +71,12 @@ import {
 import { applyWorksFurnaceHeat } from '../../render/industrialMaterialFamilies.js';
 import {
   collectStartupGeometries, collectStartupGeometryDrawables, collectStartupTextures,
-  createWorksOpeningGate, rendererProgramCacheKeys, runWorksPresentedFrame,
-  warmWorksOpeningPrograms, worksPresentedFrameLinkedKeys, yieldToBrowser,
+  rendererProgramCacheKeys, yieldToBrowser,
 } from '../../render/residencyManager.js';
+import {
+  createWorksOpeningGate, runWorksPresentedFrame,
+  warmWorksOpeningPrograms, worksPresentedFrameLinkedKeys,
+} from './worksPresentedFrame.js';
 import {
   armGeometryGpuResidentLedger,
   detachedGeometryUploadPending,

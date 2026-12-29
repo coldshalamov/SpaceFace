@@ -6,13 +6,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { worksGraphWarm } from '../src/ui/asteroid/asteroidRenderer3d.js';
 
+import { rendererProgramCacheKeys } from '../src/render/residencyManager.js';
 import {
   createWorksOpeningGate,
-  rendererProgramCacheKeys,
   runWorksPresentedFrame,
   warmWorksOpeningPrograms,
   worksPresentedFrameLinkedKeys,
-} from '../src/render/residencyManager.js';
+} from '../src/ui/asteroid/worksPresentedFrame.js';
 
 const POST_KEYS = ['works-post-cas', 'works-post-composite', 'works-post-downsample'];
 const COLOR_KEY = 'works-rock-color';
