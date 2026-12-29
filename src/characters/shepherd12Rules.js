@@ -50,6 +50,40 @@ export function shepherd12Shy(entity, center = SHEPHERD12.flockCenter, radius = 
   return Math.hypot(entity.pos.x - center.x, entity.pos.z - center.z) > radius;
 }
 
+/** Three arcs turn with the actual patrol, including when a passing
+ *  ship knocks it off its leg. The broken coil cannot pull from outside. */
+export function shepherd12Shelter(azimuth, bearing) {
+  const n = SHEPHERD12.shelterCount;
+  return Math.cos(n * (azimuth - bearing)) >= Math.cos(n * SHEPHERD12.shelterHalfAngle) - 1e-10;
+}
+
+export function shepherd12Bearing(pos) {
+  const c = SHEPHERD12.flockCenter;
+  return Math.atan2(pos.z - c.z, pos.x - c.x);
+}
+
+/** A straight, imminent entry through a white arc. Only a cut arms a
+ *  catch. The census still has to find the same strut inside the ring. */
+export function shepherd12Cast(e, drone) {
+  if (!shepherd12Member(e) || !finiteXZ(e.pos) || !finiteXZ(e.vel)
+      || !drone?.alive || !finiteXZ(drone.pos)) return false;
+  const { x: vx, z: vz } = e.vel;
+  const speed = Math.hypot(vx, vz);
+  if (speed > SHEPHERD12.castLimit || speed <= SHEPHERD12.homeSpeed) return false;
+  const x = e.pos.x - SHEPHERD12.flockCenter.x, z = e.pos.z - SHEPHERD12.flockCenter.z;
+  const r = SHEPHERD12.flockRadius;
+  const b = -x * vx - z * vz, a = speed * speed;
+  const remaining = x * x + z * z - r * r;
+  // A cut can still catch the inner lip while the two rails straddle it.
+  if (b <= 0 || Math.hypot(x, z) < r - 36) return false;
+  const chord = b * b - a * remaining;
+  // Leave enough chord for at least one half-second census.
+  if (chord < (a * .3) ** 2) return false;
+  const t = Math.max(0, (b - Math.sqrt(chord)) / a);
+  return t <= SHEPHERD12.castSeconds &&
+    shepherd12Shelter(Math.atan2(z + t * vz, x + t * vx), shepherd12Bearing(drone.pos));
+}
+
 /** How many members the sector still owes: the authored count minus the live
  *  ones. Violence and salvage thin the flock; the tide replaces it — a member
  *  lost is a member the ring owes back as a new stray. */

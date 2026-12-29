@@ -14,15 +14,18 @@
 // fragment (one-off event seams: init / deferred sector-enter / save:loaded /
 // newGame), the flock/stride ledgers in story flags, the patrol walk through the
 // impulse membrane, and the calendar census that counts shy members home. Nothing
-// here reads or writes entity.vel — the shepherd is a live dynamic body, so its
-// patrol goes through queuePhysicsImpulse.
+// here writes entity.vel — patrol and shelter braking use queuePhysicsImpulse.
 import { SHEPHERD12 } from '../data/shepherd12.js';
 import {
   shepherd12MemberSpot, shepherd12StraySpot, shepherd12FragmentSpot, shepherd12Member,
   shepherd12Shy, shepherd12MemberOwed, shepherd12PatrolLeg, shepherd12PatrolDeltaV,
-  shepherd12ShyLine, shepherd12HomeLine,
+  shepherd12ShyLine, shepherd12HomeLine, shepherd12Cast,
 } from '../characters/shepherd12Rules.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
+import { occupantGenerationOf } from '../core/entity.js';
+import { playerBearingLetter } from '../core/playerCompass.js';
+import { resolveActionLabel } from '../data/inputBindingLabels.js';
+import { activeRaceMission } from './racingSteer.js';
 import { VERGE_LINE_TRIAL } from '../data/factions/vergelayers.js';
 
 export function shepherd12Spec() {
@@ -62,6 +65,8 @@ export function shepherd12MemberSpec(index, straySeq) {
     data: {
       shepherdFlock: true, shepherdMemberIndex: index,
       runtimeOwner: 'shepherd_12', parentType: 'story_prop',
+      combatProfileId: 'combat_profile_tether_anchor', masslineTetherable: true,
+      displayName: 'Flock strut',
       callsign: 'FLOCK MEMBER',
       scanLabel: 'tide debris — one of the flock SHEPHERD-12 counts',
       scannerSignalKind: 'salvage',
@@ -78,6 +83,8 @@ export function shepherd12FragmentSpec(spot, robotId, simTime) {
     homeSectorId: SHEPHERD12.sectorId,
     data: {
       shepherdFragment: true, runtimeOwner: 'shepherd_12', parentType: 'story_prop',
+      combatProfileId: 'combat_profile_tether_anchor', masslineTetherable: true,
+      displayName: 'Measure Fragment',
       callsign: 'MEASURE FRAGMENT',
       scanLabel: 'Measure Engine fragment — counted. Rope it: your Rope goes up a Class',
       scannerSignalKind: 'anomaly',
@@ -98,6 +105,8 @@ export function createShepherd12() {
       this.state = ctx.state; this.bus = ctx.bus; this.helpers = ctx.helpers || {};
       this._unsubs = [];
       this._announced = false;
+      this._casts = new Map();
+      this._tow = this._guided = null;
       this._shy = new Set();   // member objects currently counted out
       this._leg = null;        // which patrol leg it is walking (re-derived on seam)
       const on = (event, fn) => {
@@ -105,6 +114,8 @@ export function createShepherd12() {
       };
       const seam = () => {
         this._announced = false;
+        this._casts.clear();
+        this._tow = this._guided = null;
         this._shy = new Set();
         this._leg = null;
       };
@@ -115,13 +126,97 @@ export function createShepherd12() {
       on('save:loaded', () => { seam(); this._sync(); });
       on('game:newGame', () => { seam(); this._sync(); });
       on('entity:killed', (p) => this._onKilled(p));
+      on('tether:latched', p => this._takeLine(p));
+      on('tether:cut', p => this._cast(p));
+      on('tether:released', () => { this._tow = null; });
+      on('tether:broke', () => { this._tow = null; });
       this._sync();
     },
     destroy() {
       for (const off of this._unsubs || []) off();
       this._unsubs = [];
       this._shy = new Set();
+      this._casts?.clear();
+      this._tow = null;
       this._removeOwned();
+    },
+    _takeLine(p) {
+      const state = this.state;
+      if (p?.sourceId !== state?.playerId || !this._adventure()) return;
+      this._tow = null;
+      const e = this._entity(p.targetId);
+      if (!e?.alive || occupantGenerationOf(e) !== p.targetGeneration) return;
+      if (e.data?.shepherdFragment && this._flags()?.[SHEPHERD12.waitingFlag]) {
+        delete this._flags()[SHEPHERD12.waitingFlag];
+      }
+      if (!shepherd12Member(e)) return;
+      this._casts.delete(e);
+      if (activeRaceMission(state) || !this._robot()) return;
+      this._tow = { e, life: p.targetGeneration };
+      this._guided = e;
+      const key = resolveActionLabel(state, 'tether', { empty: 'Line' });
+      const brake = resolveActionLabel(state, 'brake', { empty: 'Brake' });
+      this._say('shepherd12_guide_' + state.tick, `${brake} brake inside the ring or ${key} cast when the strut shines white.`, 5);
+    },
+    _cast(p) {
+      const grip = this._tow;
+      this._tow = null;
+      if (!grip || !this._adventure() || !grip.e.alive || grip.e.id !== p?.targetId
+          || this._entity(p.targetId) !== grip.e || occupantGenerationOf(grip.e) !== grip.life
+          || activeRaceMission(this.state)) return;
+      if (!shepherd12Shy(grip.e) || shepherd12Cast(grip.e, this._robot())) {
+        this._casts.set(grip.e, { life: grip.life, until: this.state.simTime + SHEPHERD12.castSeconds + .5 });
+      }
+    },
+    _settle(s) {
+      const c = SHEPHERD12.flockCenter;
+      const tow = this._tow, line = s.player?.tether;
+      // A free-swinging load otherwise overtakes a braking pilot and
+      // punches through the formation. In the ring, hold the airbrake
+      // to feather the strut too. Outside, the Line behaves as usual.
+      if (tow && s.input?.brake && line?.active && line.targetId === tow.e.id && !activeRaceMission(s)) {
+        const e = tow.e;
+        if (shepherd12Member(e) && this._entity(e.id) === e && occupantGenerationOf(e) === tow.life
+            && Math.hypot(e.pos.x - c.x, e.pos.z - c.z) <= SHEPHERD12.flockRadius) {
+          const v = Math.hypot(e.vel.x, e.vel.z);
+          if (v > 0) {
+            const k = -e.mass * Math.min(1, 130 / v);
+            queuePhysicsImpulse(e, { x: e.vel.x * k, z: e.vel.z * k }, { tick: s.tick });
+          }
+        }
+      }
+      for (const [e, cast] of this._casts) {
+        if (!shepherd12Member(e) || this._entity(e.id) !== e || occupantGenerationOf(e) !== cast.life
+            || s.simTime > cast.until || activeRaceMission(s)
+            || (s.player?.tether?.active && s.player.tether.targetId === e.id)) {
+          this._casts.delete(e);
+          continue;
+        }
+        if (Math.hypot(e.pos.x - c.x, e.pos.z - c.z) > SHEPHERD12.flockRadius) continue;
+        this._casts.delete(e);
+        // One local brake. It cannot aim a cast or force the count.
+        if (e.mass > 0 && Math.hypot(e.vel?.x, e.vel?.z) <= SHEPHERD12.castLimit) {
+          queuePhysicsImpulse(e, { x: -e.vel.x * e.mass, z: -e.vel.z * e.mass }, { tick: s.tick });
+        }
+      }
+    },
+    _guide(s, shy, fragment) {
+      const p = this._entity(s.playerId);
+      if (s.mode !== 'flight' || !p?.alive || !p.pos || p.flags?.docked || s.player?.tether?.active || this._casts.size
+          || s.nav?.autopilot?.active || activeRaceMission(s)) return;
+      let goal, range = 1150;
+      const waiting = s.story?.flags?.[SHEPHERD12.waitingFlag];
+      for (const e of waiting ? [fragment] : shy) {
+        if (!e?.alive || !e.pos) continue;
+        const d = Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z);
+        if (d < range) { range = d; goal = e; }
+      }
+      if (!goal || (this._guided && !waiting && shy.has(this._guided)) || this._guided === goal) return;
+      this._guided = goal;
+      const bearing = playerBearingLetter(goal.pos.x - p.pos.x, goal.pos.z - p.pos.z);
+      const key = resolveActionLabel(s, 'tether', { empty: 'Line' });
+      const name = waiting ? 'gold fragment for a Line Class' : 'amber strut';
+      this._say('shepherd12_find_' + s.tick, `${key} rope the ${name} · ${bearing} ${Math.ceil(range)} m.`, 6);
     },
     _flags() {
       const flags = this.state?.story?.flags;
@@ -149,14 +244,15 @@ export function createShepherd12() {
     // shepherd in list order (the _robot pick) and every live member in
     // list order (the _members filter), same predicates — one walk, not two.
     _snapshot() {
-      let robot = null;
+      let robot = null, fragment = null;
       const members = [];
       for (const e of this.state?.entityList || []) {
         if (!e?.alive) continue;
         if (robot === null && e.data?.shepherd12 === true) robot = e;
+        if (e.data?.shepherdFragment) fragment = e;
         if (shepherd12Member(e)) members.push(e);
       }
-      return { robot, members };
+      return { robot, members, fragment };
     },
     _removeOwned() {
       for (const e of this.state?.entityList || []) {
@@ -240,6 +336,9 @@ export function createShepherd12() {
         snap = this._snapshot();
       }
       this._housekeep(snap.members);
+      if (flags?.[SHEPHERD12.paidFlag] && flags[SHEPHERD12.waitingFlag] && !gone && snap.robot?.alive && !snap.fragment) {
+        this.helpers.spawnEntity?.(shepherd12FragmentSpec(shepherd12FragmentSpot(), snap.robot.id, this.state.simTime));
+      }
       if (!gone && !this._announced) {
         this._announced = true;
         this._say('shepherd12_announce', SHEPHERD12.announce, 9);
@@ -298,10 +397,12 @@ export function createShepherd12() {
       // counted once per shy→whole transition via the durable whole flag, so a
       // quiet census never re-speaks a flock already reported.
       const members = kept.members;
+      this._settle(s);
       const shyNow = new Set(members.filter((m) => shepherd12Shy(m)));
       const cameHome = [...this._shy].filter((m) => !shyNow.has(m));
       this._shy = shyNow;
       const stillOut = shyNow.size;
+      this._guide(s, shyNow, snap.fragment);
       if (stillOut > 0) {
         const wasWhole = flags.shepherd_whole === true;
         flags.shepherd_whole = false;
@@ -320,6 +421,7 @@ export function createShepherd12() {
       const first = flags[SHEPHERD12.paidFlag] !== true;
       if (first) {
         flags[SHEPHERD12.paidFlag] = true;
+        flags[SHEPHERD12.waitingFlag] = true;
         if (this.helpers.spawnEntity) {
           this.helpers.spawnEntity(shepherd12FragmentSpec(
             shepherd12FragmentSpot(), robot.id, s.simTime));

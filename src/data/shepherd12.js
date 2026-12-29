@@ -30,6 +30,11 @@ export const SHEPHERD12 = Object.freeze({
   // Members drift — a stray still screaming through the edge is mid-throw, not
   // counted home until it settles inside the ring.
   homeSpeed: 30,
+  // Three bright shelter arcs travel with the lamp on the patrol hull.
+  shelterCount: 3,
+  shelterHalfAngle: Math.PI / 7,
+  castSeconds: 1.55,
+  castLimit: 230,
   // The shepherd itself is broken: it cannot pull the flock, so it walks the ring's
   // edge on a slow patrol, steering through the impulse membrane like every live
   // body — never a vel write. Patrol = the visible work of a herder that cannot herd.
@@ -44,11 +49,12 @@ export const SHEPHERD12 = Object.freeze({
   // story flags: flocks counted, the fragment paid once, the shepherd's durability.
   flocksFlag: 'shepherd_flocks',
   paidFlag: 'shepherd_paid',
+  waitingFlag: 'shepherd_fragment_waiting',
   goneFlag: 'shepherd_gone',
   waveFlag: 'shepherd_nextWaveAt',
   sender: 'SHEPHERD-12',
   callsign: 'SHEPHERD-12',
-  announce: 'SHEPHERD-12 on the tide. The flock is shy and my coil is dead. Push the strays home and I will say the count true.',
+  announce: 'SHEPHERD-12 on the Tide. The flock is shy and my coil is dead. Bring the amber struts inside the ring. Under 30 m/s, please.',
   // Canon payoff line: "FLOCK: PRESENT."
   flockPresent: 'FLOCK: PRESENT.',
   flockShy: 'FLOCK: SHY — {strays} OUT.',

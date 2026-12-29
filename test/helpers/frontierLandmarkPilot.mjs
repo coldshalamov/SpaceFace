@@ -5,6 +5,8 @@ import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../../src/core/i
 import { globalToSectorLocalForSector } from '../../src/data/sectorCoordinates.js';
 import { SECTORS } from '../../src/data/sectors.js';
 import { NEW_GAME } from '../../src/data/newGameDefaults.js';
+import { SHEPHERD12 } from '../../src/data/shepherd12.js';
+import { CALENDAR_CLOCK_PERIOD_TICKS, calendarCohortTickMod } from '../../src/sim/schedule.js';
 import { actions } from '../../src/systems/actions.js';
 import { asteroidSites } from '../../src/systems/asteroidSites.js';
 import { autoTargetAssist } from '../../src/systems/autoTargetAssist.js';
@@ -19,6 +21,7 @@ import { lineProgression } from '../../src/systems/lineProgression.js';
 import { masslineImpacts } from '../../src/systems/masslineImpacts.js';
 import { masslineThrow } from '../../src/systems/masslineThrow.js';
 import { scanner } from '../../src/systems/scanner.js';
+import { shepherd12 } from '../../src/systems/shepherd12.js';
 import { fittingsFromDefaultModules, makeShipEntitySpec } from '../../src/systems/ships.js';
 import { terrainAnchors } from '../../src/systems/terrainAnchors.js';
 import { tetherGameplay } from '../../src/systems/tetherGameplay.js';
@@ -33,7 +36,9 @@ export async function fly(t, sectorId, view, start, rot, seed = 4242) {
   const play = [input, autoTargetAssist, actions, flightV3, environmentalMachinery, fields,
     physics, combat, tetherGameplay, masslineThrow, collisionConsequences, masslineImpacts,
     scanner, lineProgression, asteroidSites, world];
-  const sim = createSimulation({ seed, systems: [...play, terrainAnchors, holdfast], updateOrder: play });
+  const resident = sectorId === SHEPHERD12.sectorId ? shepherd12 : holdfast;
+  const phase = calendarCohortTickMod(resident.name);
+  const sim = createSimulation({ seed, systems: [...play, terrainAnchors, resident], updateOrder: play });
   const { state, bus, registry } = sim;
   t.after(() => { registry.get('physics')._disableSg02DynamicAuthority(); sim.dispose(); });
   state.mode = 'flight';
@@ -62,7 +67,7 @@ export async function fly(t, sectorId, view, start, rot, seed = 4242) {
   function step(ticks = 1) {
     for (let i = 0; i < ticks; i++) {
       sim.step();
-      if (state.tick % 30 === 0) registry.get('holdfast').update(0.5, state);
+      if (state.tick % CALENDAR_CLOCK_PERIOD_TICKS === phase) registry.get(resident.name).update(0.5, state);
     }
   }
   assert.ok(await registry.get('physics').prepareBackend(state, { reset: true }));

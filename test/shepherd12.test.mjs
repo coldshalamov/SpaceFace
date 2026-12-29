@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { SHEPHERD12 } from '../src/data/shepherd12.js';
 import {
   shepherd12MemberSpot, shepherd12StraySpot, shepherd12Shy, shepherd12MemberOwed,
-  shepherd12PatrolLeg, shepherd12PatrolDeltaV,
+  shepherd12PatrolLeg, shepherd12PatrolDeltaV, shepherd12Cast, shepherd12Shelter,
 } from '../src/characters/shepherd12Rules.js';
 import {
   createShepherd12, shepherd12Spec, shepherd12MemberSpec, shepherd12FragmentSpec,
@@ -173,6 +173,67 @@ test('the shepherd walks the ring through the impulse membrane, never a vel writ
   const go = impulses(r);
   assert.equal(go.length, 1, 'one queued impulse per census pass');
   assert.ok(Math.abs(Math.hypot(go[0].x, go[0].z) - SHEPHERD12.patrolSpeed * r.mass) < 1e-6);
+});
+
+test('only an inbound player cut through a lit shelter can brake the same strut inside the ring', () => {
+  for (const kind of ['lit', 'dark', 'wrongHand', 'broken', 'recycled', 'late', 'overSpeed', 'race']) {
+    const { state, sys, bus } = fixture();
+    const e = strays(state)[0], c = SHEPHERD12.flockCenter, lamp = robot(state);
+    const angle = SHEPHERD12.strayBearingStart, vx = Math.cos(angle), vz = Math.sin(angle);
+    e.occupantGeneration = 8;
+    const speed = kind === 'overSpeed' ? 300 : 120;
+    e.vel = { x: -vx * speed, z: -vz * speed };
+    if (kind === 'dark') lamp.pos = { x: c.x, z: c.z + SHEPHERD12.patrolRadius };
+    assert.equal(shepherd12Cast(e, lamp), kind !== 'dark' && kind !== 'overSpeed');
+    const line = { sourceId: kind === 'wrongHand' ? 999 : state.playerId, targetId: e.id, targetGeneration: 8 };
+    bus.emit('tether:latched', line);
+    if (kind === 'broken') bus.emit('tether:broke', line);
+    bus.emit('tether:cut', line);
+    sys.update(.5, state);
+    assert.equal(impulses(e).length, 0, 'nothing brakes outside the lip');
+    if (kind === 'recycled') e.occupantGeneration++;
+    if (kind === 'race') state.missions = { active: [{ type: 'race', status: 'active' }] };
+    state.simTime += kind === 'late' ? 3 : 1.5;
+    e.pos = { x: c.x + vx * 420, z: c.z + vz * 420 };
+    sys.update(.5, state);
+    const applied = impulses(e);
+    assert.equal(applied.length, Number(kind === 'lit'), kind);
+    assert.equal(shepherd12Shy(e), true);
+    if (kind === 'lit') {
+      assert.equal(applied[0].x, -e.mass * e.vel.x);
+      assert.equal(applied[0].z, -e.mass * e.vel.z);
+      sys.update(.5, state);
+      assert.equal(impulses(e).length, 0);
+    }
+  }
+  assert.equal(shepherd12Shelter(0, Math.PI * 2 - .1), true);
+  assert.equal(shepherd12Shelter(0, Math.PI / 3), false);
+});
+
+test('the paid fragment waits across a departure until the pilot ropes it once', () => {
+  const { state, sys, bus } = fixture();
+  const leave = () => {
+    state.world.currentSectorId = 'sector_io_reach';
+    bus.emit('sector:enter', { sectorId: state.world.currentSectorId });
+    assert.equal(frags(state).length, 0);
+    state.world.currentSectorId = SHEPHERD12.sectorId;
+    bus.emit('sector:enter', { sectorId: SHEPHERD12.sectorId });
+    bus.emit('save:loaded', {});
+  };
+  for (const e of strays(state)) home(e);
+  sys.update(.5, state);
+  leave();
+  assert.equal(frags(state).length, 1);
+  const e = frags(state)[0];
+  e.occupantGeneration = 55;
+  const take = { sourceId: state.playerId, targetId: e.id, targetGeneration: 55 };
+  bus.emit('tether:latched', { ...take, targetGeneration: 54 });
+  assert.ok(state.story.flags[SHEPHERD12.waitingFlag]);
+  bus.emit('tether:latched', take);
+  leave();
+  assert.equal(frags(state).length, 0);
+  assert.equal(state.story.flags[SHEPHERD12.flocksFlag], 1);
+  assert.equal(state.story.flags[SHEPHERD12.paidFlag], true);
 });
 
 test('pure rules: spots deterministic, shy gate honest, owed count floors at zero', () => {

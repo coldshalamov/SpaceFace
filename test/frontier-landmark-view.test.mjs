@@ -4,12 +4,15 @@ import * as THREE from 'three';
 import { holdfastClampSpot } from '../src/characters/holdfastRules.js';
 import { HOLDFAST } from '../src/data/holdfast.js';
 import { TRITON_WAKE } from '../src/data/tritonWake.js';
+import { SHEPHERD12 } from '../src/data/shepherd12.js';
+import { shepherd12Spec, shepherd12MemberSpec, shepherd12FragmentSpec } from '../src/systems/shepherd12.js';
+import { shepherd12FragmentSpot, shepherd12Cast } from '../src/characters/shepherd12Rules.js';
 import { createHoldfast, holdfastSpec, holdfastSpireSpec, holdfastFragmentSpec } from '../src/systems/holdfast.js';
 import { applyDomainPathUpdate, createDomainDiffer } from '../src/sim/runtime/simReadModel.js';
 import { disposeFrontierLandmark, presentFrontierLandmark } from '../src/render/frontierLandmarkView.js';
 
 function view(site) {
-  const origin = site.post || site.start;
+  const origin = site.post || site.start || site.flockCenter;
   const scene = new THREE.Scene();
   const pilot = { id: 1, pos: { ...origin }, alive: true };
   const state = {
@@ -144,4 +147,48 @@ test('Wake lighting stays local, binds the live foil and stops travelling with r
   assert.equal(frame().visible, false);
   disposeFrontierLandmark(r);
   assert.equal(scene.children.length, 0);
+});
+
+test('the Tide projects a live patrol shelter, brake approach and earned fragment in one draw', () => {
+  const { pilot, state, frame, add, scene } = view(SHEPHERD12);
+  const d = add(shepherd12Spec());
+  const struts = Array.from({ length: SHEPHERD12.flockCount }, (_, i) => add(shepherd12MemberSpec(i)));
+  const e = struts[0], theta = SHEPHERD12.strayBearingStart;
+  const c = SHEPHERD12.flockCenter;
+  pilot.pos = { x: e.pos.x - Math.cos(theta) * 90, z: e.pos.z - Math.sin(theta) * 90 };
+  state.player.tether = { active: true, targetId: e.id };
+  const mesh = frame(), low = countInk(mesh, 0xfffef1);
+  assert.equal(scene.children.length, 1);
+  assert.ok(mesh.count > 80 && mesh.count < 340);
+  assert.ok(countInk(mesh, 0xff8129) >= 15);
+  e.vel = { x: -100 * Math.cos(theta), z: -100 * Math.sin(theta) };
+  assert.ok(shepherd12Cast(e, d));
+  assert.ok(countInk(frame(), 0xfffef1) >= low + 11);
+  pilot.pos.y = -63;
+  frame();
+  const color = new THREE.Color();
+  for (let i = mesh.count - 6; i < mesh.count; ++i) {
+    mesh.getColorAt(i, color);
+    assert.equal(color.getHex(), 0xfffef1, 'a white cue stays ahead of the lowered nose');
+    assert.equal(mesh.instanceMatrix.array[i * 16 + 13], -69);
+  }
+  d.pos = { x: c.x, z: c.z + SHEPHERD12.patrolRadius };
+  assert.equal(shepherd12Cast(e, d), false);
+  frame();
+  for (let i = mesh.count - 6; i < mesh.count; ++i) {
+    mesh.getColorAt(i, color);
+    assert.equal(color.getHex(), 0xff8129, 'the moving patrol leaves the cast outside its shelter');
+  }
+  const green = countInk(mesh, 0x66ffac);
+  e.pos = { ...c };
+  e.vel = { x: 0, z: 0 };
+  assert.ok(countInk(frame(), 0x66ffac) > green);
+  state.player.tether.active = false;
+  add(shepherd12FragmentSpec(shepherd12FragmentSpot(), d.id, 45));
+  state.story.flags[SHEPHERD12.waitingFlag] = true;
+  assert.ok(countInk(frame(), 0xffb142) > 0);
+  delete state.story.flags[SHEPHERD12.waitingFlag];
+  assert.equal(countInk(frame(), 0xffb142), 0);
+  d.alive = false;
+  assert.equal(frame().count, 0);
 });

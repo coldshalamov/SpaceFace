@@ -1,8 +1,10 @@
-// A single close-range light kit for AN-1 and the survey foil. Positions
-// come from the same clamp and current geometry used by the simulation.
+// AN-1, the Tide and the survey foil share one close-range light kit.
+// The shapes take their positions and cues from the simulation rules.
 import * as THREE from 'three';
 import { holdfastCatchSpeed, holdfastClampSpot } from '../characters/holdfastRules.js';
+import { shepherd12Bearing, shepherd12Cast, shepherd12Shelter, shepherd12Shy } from '../characters/shepherd12Rules.js';
 import { HOLDFAST } from '../data/holdfast.js';
+import { SHEPHERD12 as tide } from '../data/shepherd12.js';
 import { TRITON_WAKE as wake, wakeSlope, wakeWidth, wakeZ } from '../data/tritonWake.js';
 import { activeRaceMission } from '../systems/racingSteer.js';
 import { readFrameOrigin } from './frameCoordinates.js';
@@ -51,13 +53,13 @@ function makeLights(scene, site) {
   const mesh = new THREE.InstancedMesh(casting(), new THREE.MeshBasicMaterial({
     vertexColors: true, toneMapped: false,
   }), CAPACITY);
-  mesh.name = site === HOLDFAST ? 'AN-1 · four ice jaws' : 'Triton · the inner curl';
+  mesh.name = site === HOLDFAST ? 'AN-1 · four ice jaws' : site === tide ? 'The Tide · three shelters' : 'Triton · the inner curl';
   mesh.frustumCulled = false; // Dynamic bounds. Proximity checked before mounting.
   mesh.count = 0;
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.raycast = () => {};
   const pose = new THREE.Matrix4(), bank = new THREE.Matrix4(), scale = new THREE.Vector3();
-  const anchor = site.post || site.start, ink = new THREE.Color();
+  const anchor = site.post || site.start || site.flockCenter, ink = new THREE.Color();
   function box(color, x, y, z, w, h, d, yaw = 0, roll = 0) {
     if (mesh.count >= CAPACITY) return;
     pose.makeRotationY(-yaw);
@@ -67,7 +69,7 @@ function makeLights(scene, site) {
     mesh.setColorAt(mesh.count++, ink.setHex(color));
   }
   scene.add(mesh);
-  return { mesh, box, anchor, site, origin: {}, next: -1, ice: [], occupied: [] };
+  return { mesh, box, anchor, site, origin: {}, next: -1, loads: [], occupied: [] };
 }
 
 export function disposeFrontierLandmark(renderer) {
@@ -106,7 +108,7 @@ function jaws(view, state, p) {
   const pilotLine = state.player?.tether;
   const seats = state.world.activeSector?.holdfastSeats;
   let ice;
-  for (const id of view.ice) {
+  for (const id of view.loads) {
     const e = state.entities.get(id);
     if (!e?.alive || !(e.data?.holdfastSpire || e.data?.holdfastFragment)) continue;
     if (e.data.holdfastFragment && state.story?.flags?.[HOLDFAST.paidFlag] && !state.story.flags[HOLDFAST.waitingFlag]) continue;
@@ -159,6 +161,74 @@ function jaws(view, state, p) {
             x + side * 34, y, z1, ready ? 16 : 8, ready ? 2 : .8, ready ? 3 : 1.25, side * sign * .65);
         }
       }
+    }
+  }
+}
+
+function shepherd(view, state, p) {
+  const { box, anchor } = view;
+  const drone = state.entities.get(view.robot);
+  if (!drone?.alive || !drone.data?.shepherd12) return;
+  const bearing = shepherd12Bearing(drone.pos), r = tide.flockRadius;
+  // Silver water between indigo strips. The same friction line reads
+  // across the upper glass and just under the lowest dive.
+  for (let i = 0; i < 84; ++i) {
+    const a = i * Math.PI / 42;
+    const lit = shepherd12Shelter(a, bearing);
+    const x = anchor.x + r * Math.cos(a), z = anchor.z + r * Math.sin(a);
+    box(lit ? WHITE : 0x9182ff, x, -5, z, lit ? 31 : 19, 1, lit ? 3.4 : 1.55, a + RAD);
+    box(lit ? WHITE : 0x7569cf, x, -71, z, lit ? 29 : 13, 2, 2.2, a + RAD);
+  }
+  for (let arm = 0; arm < tide.shelterCount; ++arm) {
+    const heading = bearing + arm * 2 * Math.PI / tide.shelterCount;
+    for (const side of [-1, 1]) {
+      const a = heading + side * tide.shelterHalfAngle, c = Math.cos(a), s = Math.sin(a);
+      const x = anchor.x + r * c, z = anchor.z + r * s;
+      box(DARK, x, -32, z, 6, 82, 8, a, .17);
+      box(ICE, x + c * 3, -32, z + s * 3, 1.8, 80, 4, a, .17);
+      for (let i = 0; i < 3; ++i) {
+        const d = i * 6 - 6, y = -32 - i * 30 + 30;
+        box(EDGE, x + d * c, y, z + d * s, 13, 4, 11, a);
+        box(WHITE, x + d * c + s * 9 * side, y, z + d * s - c * 9 * side, 5, 2, 10, a);
+      }
+    }
+  }
+  const line = state.player?.tether;
+  const waiting = state.story?.flags?.[tide.waitingFlag];
+  let held, heldLight, nearest, range = Infinity;
+  for (const id of view.loads) {
+    const e = state.entities.get(id);
+    if (!e?.alive || !(e.data?.shepherdFlock || (waiting && e.data?.shepherdFragment))) continue;
+    const piece = e.data.shepherdFragment, shy = shepherd12Shy(e);
+    const selected = line?.active && line.targetId === id;
+    const lit = selected && shepherd12Cast(e, drone);
+    const color = piece ? GOLD : lit ? WHITE : shy ? 0xff8129 : JADE;
+    const { x, z } = e.pos, y = e.pos.y || 0;
+    const a = shepherd12Bearing(e.pos), c = Math.cos(a), s = Math.sin(a);
+    box(STEEL, x, y, z, 8, 6, 20, a);
+    box(color, x, y + 3, z, 4, 2, 18, a);
+    for (const side of [-1, 1]) {
+      box(color, x + side * s * 11, y + 2, z - side * c * 11, 14, 4, 3, a, side * .12);
+      if (shy || piece) box(color, x - c * 17 + side * s * 4, y, z - s * 17 - side * c * 4,
+        12, 1.4, 3, a - side * .75);
+    }
+    if (selected) { held = e; heldLight = color; }
+    if (!(waiting ? piece : shy)) continue;
+    const d = Math.hypot(x - p.pos.x, z - p.pos.z);
+    if (d < range) { nearest = e; range = d; }
+  }
+  // A local bearing to the next stray. When towing, lay the same cue
+  // ahead of the nose so a pilot can time a cast with the load behind.
+  if (held?.data.shepherdFragment || (line?.active && !held)) return;
+  const target = held ? anchor : nearest?.pos;
+  if (!target || (!held && range < 70)) return;
+  const a = Math.atan2(target.z - p.pos.z, target.x - p.pos.x);
+  const c = Math.cos(a), s = Math.sin(a), y = (p.pos.y || 0) - 6;
+  for (let i = 0; i < 3; ++i) {
+    const d = 43 + i * 21;
+    for (const side of [-1, 1]) {
+      box(heldLight || (waiting ? GOLD : 0xff8129), p.pos.x + c * d - s * side * 6, y,
+        p.pos.z + s * d + c * side * 6, 13, 1, 2.4, a - side * .7);
     }
   }
 }
@@ -232,14 +302,14 @@ function wave(view, state, now, reduced) {
 export function presentFrontierLandmark(renderer, now) {
   const { state, scene } = renderer;
   const sector = state.world?.currentSectorId;
-  const site = sector === HOLDFAST.sectorId ? HOLDFAST : sector === wake.sectorId ? wake : null;
+  const site = sector === HOLDFAST.sectorId ? HOLDFAST : sector === wake.sectorId ? wake : sector === tide.sectorId ? tide : null;
   let view = renderer._frontierLandmark;
   if (view && view.site !== site) { disposeFrontierLandmark(renderer); view = null; }
   const p = state.entities?.get(state.playerId);
-  const anchor = site?.post || site?.start;
+  const anchor = site?.post || site?.start || site?.flockCenter;
   if (!scene || !site || !p?.alive || state.mode !== 'flight' || state.ui?.docked
       || (state.run?.kind !== 'adventure' && state.run?.kind !== 'campaign')
-      || Math.hypot(p.pos.x - anchor.x + (site === HOLDFAST ? 320 : -580), p.pos.z - anchor.z) > 1180
+      || Math.hypot(p.pos.x - anchor.x + (site === HOLDFAST ? 320 : site === wake ? -580 : 0), p.pos.z - anchor.z) > 1180
       || activeRaceMission(state)) {
     if (view) view.mesh.visible = false;
     return;
@@ -250,18 +320,20 @@ export function presentFrontierLandmark(renderer, now) {
   mesh.position.set(anchor.x - origin.x, 0, anchor.z - origin.z);
   mesh.visible = true;
   if (now >= view.next || now < view.next - .2) {
-    view.ice.length = 0;
+    view.loads.length = 0;
     view.robot = view.foil = null;
     for (const e of state.entityList || []) {
       if (!e?.alive) continue;
-      if (e.data?.holdfast) view.robot = e.id;
-      if (e.data?.holdfastSpire || e.data?.holdfastFragment) view.ice.push(e.id);
+      if (site === tide ? e.data?.shepherd12 : e.data?.holdfast) view.robot = e.id;
+      if (site === tide ? e.data?.shepherdFlock || e.data?.shepherdFragment
+        : e.data?.holdfastSpire || e.data?.holdfastFragment) view.loads.push(e.id);
       if (e.data?.tritonFoil) view.foil = e.id;
     }
     view.next = now + .2;
   }
   mesh.count = 0;
   if (site === HOLDFAST) jaws(view, state, p);
+  else if (site === tide) shepherd(view, state, p);
   else wave(view, state, now, state.settings?.video?.motionReduce || state.settings?.video?.flashReduce
     || state.settings?.accessibility?.flashReduce);
   mesh.instanceMatrix.needsUpdate = true;
