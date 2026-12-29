@@ -11,7 +11,7 @@ export function navigationFrameHtml({ lensChipsHtml = '', hintRowsHtml = '', lay
           <input type="text" class="gm-search-input k-input" placeholder="Find a place or service" aria-label="Find a place or service" aria-controls="gm-place-results" spellcheck="false" autocomplete="off" />
           <button class="gm-places-btn" type="button" aria-controls="gm-place-finder" aria-expanded="false">Browse</button>
           <div class="gm-search-results k-rows" id="gm-place-finder" aria-label="Places and services" hidden>
-            <div class="gm-place-filters" role="group" aria-label="Station services"></div>
+            <div class="gm-place-filters" role="group" aria-label="Flight sites and station services"></div>
             <div class="gm-place-list-title" role="status"></div>
             <div id="gm-place-results"></div>
           </div>

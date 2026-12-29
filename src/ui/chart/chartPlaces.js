@@ -3,6 +3,7 @@ import { counted } from '../numberFormat.js';
 import { mapControlAttrs } from './chartInput.js';
 
 const SERVICE_ICON_PATHS = Object.freeze({
+  flight: '<path d="M4 18V7h4M20 18V7h-4M9 15l3-7 3 7-3-1-3 1Z"/>',
   trade: '<path d="M7 8h10l-3-3M17 16H7l3 3"/>',
   shipyard: '<path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/>',
   repair: '<path d="M15.5 5.5a4.2 4.2 0 0 0-5.7 5L5 15.3 8.7 19l4.8-4.8a4.2 4.2 0 0 0 5-5.7l-3 3-2.6-2.6Z"/>',
@@ -131,8 +132,10 @@ export function mountPlaceFinder(rootEl, screen, findPlaces) {
   const title = rootEl.querySelector('.gm-place-list-title');
   const results = rootEl.querySelector('#gm-place-results') || popup;
   if (filters) {
-    filters.innerHTML = ['', ...PLACE_SERVICES].map((id) =>
-      `<button type="button" class="gm-place-filter" data-place-service="${id}" aria-pressed="${!id}">${id ? serviceIconSvg(id) : ''}${id ? SERVICE_WORDS[id] : 'All stations'}</button>`).join('');
+    filters.innerHTML = ['', 'flight', ...PLACE_SERVICES].map((id) => {
+      const label = id === 'flight' ? 'Flight sites' : id ? SERVICE_WORDS[id] : 'All stations';
+      return `<button type="button" class="gm-place-filter" data-place-service="${id}" aria-pressed="${!id}">${id ? serviceIconSvg(id) : ''}${label}</button>`;
+    }).join('');
   }
   const buttons = filters?.querySelectorAll('[data-place-service]') || [];
   let service = '';
@@ -173,11 +176,14 @@ export function mountPlaceFinder(rootEl, screen, findPlaces) {
     }
     if (title) {
       title.textContent = q ? counted(list.length, 'match', 'matches')
+        : service === 'flight' ? counted(list.length, 'flight site', 'flight sites') + ' · local first'
         : service ? `${SERVICE_WORDS[service]} · ${counted(list.length, 'station', 'stations')}`
           : 'Charted stations · nearest first';
     }
     results.innerHTML = list.length ? list.map(mapSearchItemHtml).join('')
-      : `<p class="gm-search-empty">${q ? 'No results found. Try a station name or a service like fuel.' : 'No charted stations offer this service.'}</p>`;
+      : `<p class="gm-search-empty">${q ? 'No results found. Try a station name or a service like fuel.'
+        : service === 'flight' ? 'No flight sites in this mode.' : 'No charted stations offer this service.'}</p>`;
+    results.scrollTop = 0;
     popup.hidden = false;
     browse?.setAttribute('aria-expanded', 'true');
     rows = results.children;

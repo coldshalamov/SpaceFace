@@ -1,5 +1,5 @@
-import { PASSAGE_BY_SECTOR, PASSAGE_ENTRY, PASSAGE_EXIT, PASSAGE_REFILL, passageBest } from '../../data/flightPassages.js';
-import { VAULT_BY_SECTOR } from '../../data/wreckVaults.js';
+import { PASSAGE_BY_SECTOR, PASSAGE_ENTRY, PASSAGE_EXIT, PASSAGE_REFILL, PASSAGE_ZONES, passageBest } from '../../data/flightPassages.js';
+import { VAULT_BY_SECTOR, VAULT_ZONES } from '../../data/wreckVaults.js';
 import { passageJobFor } from '../../data/passageJobs.js';
 import { isFlightZone } from '../../data/sectorZones.js';
 import { getPromptDevice, promptLabel, VIEW_CLICK_LABEL } from '../bindings.js';
@@ -13,6 +13,50 @@ const VAULT_CHART = { label: 'Wreck vault', terms: 'vaults maze' };
 export function flightSite(zone) {
   if (!isFlightZone(zone?.id)) return null;
   return zone.id.startsWith('zone_passage_') ? PASSAGE_CHART : VAULT_CHART;
+}
+
+function siteFor(id, sid) {
+  if (typeof id !== 'string') return null;
+  const site = id.startsWith('zone_passage_') ? PASSAGE_BY_SECTOR[sid] : VAULT_BY_SECTOR[sid];
+  return site && 'zone_' + site.id === id ? site : null;
+}
+
+export function flightSearch(zone, sid, activity) {
+  const site = siteFor(zone.id, sid), job = passageJobFor(site);
+  return [activity.terms, zone.reason, zone.name?.replaceAll('’', "'"), zone.name?.replaceAll('’', ''),
+    site?.crest && 'crest climb green hoops', site?.bank && 'bank pink ricochet', job?.name, job?.prompt]
+    .filter(Boolean).join(' ');
+}
+
+// Reuse the exact selectable entrance. Browsing another sector must not touch
+// its residents or teach the pilot the identity of an unscanned cargo contact.
+export function chartedFlights(state, sectors, makeTarget) {
+  const here = state.world?.currentSectorId;
+  const targets = [];
+  for (const sector of sectors) {
+    for (const zones of [PASSAGE_ZONES, VAULT_ZONES]) {
+      const z = zones[sector.id]?.[0];
+      if (!z) continue;
+      const site = siteFor(z.id, sector.id);
+      const remote = sector.id !== here;
+      const destination = sector.name || sector.id;
+      const target = makeTarget({ ...z, ...z.center, typeLabel:destination }, sector.id);
+      if (remote) target.destinationName = destination;
+      const job = passageJobFor(site);
+      const details = [remote ? destination : 'Here', flightSite(z).label];
+      if (job) details.push(job.name);
+      else if (site.crest) details.push('Green hoops');
+      else if (site.bank) details.push(site.bank.kind === 'shot' ? 'Bank Shot' : 'Bank a load');
+      if (site.flank) {
+        const lines = site.crest ? ['flank', 'dive', 'crest'] : ['flank', 'dive'];
+        const flown = lines.filter(route => passageBest(state, site, route)).length;
+        if (flown) details.push(flown + '/' + lines.length + ' flown');
+      }
+      target.detail = details.join(' · ');
+      targets.push(target);
+    }
+  }
+  return targets.sort((a, b) => Number(b.sectorId === here) - Number(a.sectorId === here));
 }
 
 // Through the entrance looking forward, +Z is up the paper and +X to port.
@@ -62,8 +106,7 @@ function crestBrief(state, site) {
 
 export function flightBrief(state, target) {
   if (target?.kind !== 'zone') return '';
-  const site = [PASSAGE_BY_SECTOR[target.sectorId], VAULT_BY_SECTOR[target.sectorId]]
-    .find(s => s && target.id === 'zone_' + s.id);
+  const site = siteFor(target.id, target.sectorId);
   if (!site) return '';
   const device = getPromptDevice();
   const view = device === 'kbm' ? VIEW_CLICK_LABEL + ' or ' + promptLabel('steeringView') : promptLabel('steeringView');

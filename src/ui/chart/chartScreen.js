@@ -5,7 +5,7 @@ import { expeditionSignpostsForSector } from '../../data/expeditionSignposts.js'
 import { getSalvageTenderMapMarkers, filterSalvageTenderMapContacts } from '../../features/salvageTender/readModel.js';
 import { crackerRunWorkLoadRead, isCrackerRunWorkLoad } from '../crackerRunGuidance.js';
 import { discoveredPassageSite, isPassageLoad, passageLoadRead } from '../passageLoadGuidance.js';
-import { fitFlightBrief, flightBrief, flightSite } from './flightBrief.js';
+import { chartedFlights, fitFlightBrief, flightBrief, flightSearch, flightSite } from './flightBrief.js';
 import { commodityDisplayName } from '../commodityNames.js';
 import { stationServiceGaps } from '../dockArrival.js';
 import { factionBerthStatusLine } from '../dockArrival.js';
@@ -41,7 +41,7 @@ import { BODY_SPECIALIZATION_BY_ID } from '../../data/claimableBodies.js';
 import {
   globalToSectorLocalForSector, sectorLocalToGlobalForSector, sectorGlobalOrigin, sectorMembershipAtGlobal, SECTOR_ORIGIN_LATTICE_WU,
 } from '../../data/sectorCoordinates.js';
-import { zonesForSector, zoneTypeMeta, zoneThreat, zoneAt, chartZonesForSector, chartZoneAt, isFlightZone } from '../../data/sectorZones.js';
+import { zonesForSector, zoneTypeMeta, zoneThreat, zoneAt, chartZonesForSector, chartZoneAt } from '../../data/sectorZones.js';
 import { isRacingCorridorSession } from '../../world/racingCorridor.js';
 import { PLANET_SITE, anvilOrchardFramePosition } from '../../data/planets.js';
 import { auditEdgeKey, gateAuditCatalogEntry, gateTransitClosed, tideBand } from '../../data/worldPressure.js';
@@ -2001,7 +2001,7 @@ export function systemZoneTarget(zone, sectorId, playerPos = null) {
     drawPos: { x: zone.x, z: zone.z }, radius: zone.radius, name: zone.name,
     factionId: zone.factionId, threat: zone.threat, chartNote: zone.reason,
     ...(activity ? {
-      searchText: [activity.terms, zone.reason, zone.name?.replaceAll('’', "'"), zone.name?.replaceAll('’', '')].join(' '),
+      searchText: flightSearch(zone, sectorId, activity),
       // Hand back inside the 72 WU start lights, before either route diverges.
       courseArrivalRadius: 56,
     } : {}),
@@ -4095,15 +4095,10 @@ function gatherPlaces(state, level, curSecId, claimsSystem, isHostile, events, g
   // same query after the player leaves the station's live sector. Static records are admitted
   // only behind the charted-sector boundary; current-system points above retain their live
   // position and order, and their station ids suppress the matching catalog fallback.
+  if (!directory && showsFlightSites(state)) {
+    targets.push(...chartedFlights(state, charted.filter(s => s.id !== sid), systemZoneTarget));
+  }
   for (const sector of charted) {
-    if (!directory && sector.id !== sid && showsFlightSites(state)) {
-      for (const z of chartZonesForSector(sector.id)) {
-        if (!isFlightZone(z.id)) continue;
-        const target = systemZoneTarget({ ...z, ...z.center, typeLabel: sector.name }, sector.id);
-        target.destinationName = sector.name;
-        targets.push(target);
-      }
-    }
     const stations = Array.isArray(sector.stations) ? sector.stations : SECTOR_BY_ID.get(sector.id)?.stations || [];
     for (const station of stations) {
       const stationId = String(station?.id || '');
@@ -5123,6 +5118,10 @@ export const chartScreen = {
     const search = mountPlaceFinder(rootEl, this, (query, service) => {
       const state = this._ctx?.state;
       if (!state) return null;
+      if (!query && service === 'flight') {
+        const known = sectorRecords(state).filter(s => s?.id && isSectorCharted(state, s));
+        return showsFlightSites(state) ? chartedFlights(state, known, systemZoneTarget) : [];
+      }
       const sectorId = currentSectorId(state);
       const goal = query ? activeMapGoal(state) : null;
       const targets = gatherPlaces(state, query ? this._activeLevel() : 'system', sectorId,

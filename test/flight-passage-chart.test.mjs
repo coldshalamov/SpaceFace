@@ -116,6 +116,9 @@ test('from Helios, known flight sites plot a sector only, then offer their real 
     const found = matches(site.name).filter(t => t.id === zoneId(site));
     assert.equal(found.length, 1, site.name);
     const [remote] = found;
+    if (site.crest) assert.ok(mapSearchMatches(remote, 'green hoops'), site.name);
+    if (site.bank) assert.ok(mapSearchMatches(remote, 'pink bank'), site.name);
+    if (site.id === 'passage_phoebe_echo') assert.ok(mapSearchMatches(remote, 'Sound Check'));
     const action = resolveGalaxyMapPrimaryAction(state, remote);
     assert.equal(action.kind, 'route');
     assert.deepEqual(action.coursePayload, { type:'sector', sectorId:site.sectorId, path:null, label:site.name });
@@ -245,6 +248,34 @@ test('N, / and Enter frame a local passage without replacing the tracked job unt
   assert.equal(chartScreen._selectedTarget.id, zoneId(vault));
   assert.ok(distance(chartScreen._camera.focusGlobal, toGlobal(vault, vault.entry)) < 1e-4);
   assert.equal(courses.length, 1, 'browsing a second site issues no course');
+
+  // Start from Browse without having to know a site's name. A result goes
+  // through the same selector as a typed query, with no commitment to fly.
+  state.story.flags.passage_pallas_drift_flank_cs = 270;
+  const browse = root.querySelector('.gm-places-btn');
+  const filters = [...root.querySelectorAll('[data-place-service]')];
+  const flightSites = filters.find(el => el.dataset.placeService === 'flight');
+  const stations = filters.find(el => el.dataset.placeService === '');
+  assert.equal(flightSites.textContent.trim(), 'Flight sites');
+  browse.click();
+  assert.doesNotMatch(menu.textContent, /Lockjaw Quarry/);
+  flightSites.click();
+  const displayed = chartScreen._searchResultsList;
+  const near = PASSAGE_BY_SECTOR[vault.sectorId];
+  assert.deepEqual(displayed.slice(0, 2).map(item => item.id), [zoneId(near), zoneId(vault)]);
+  assert.equal(displayed.length, sites.filter(s => sectors[s.sectorId].charted || s.sectorId === vault.sectorId).length);
+  assert.match(menu.textContent, /Here · Flight passage · 1\/2 flown/);
+  assert.match(menu.textContent, /Freight Lift Apron/);
+  assert.doesNotMatch(menu.textContent, /Shadow Orrery|Lapidary hopper/);
+  stations.click();
+  assert.ok(chartScreen._searchResultsList.length);
+  assert.ok(chartScreen._searchResultsList.every(item => item.kind === 'station'));
+  flightSites.click();
+  menu.querySelector('.gm-search-item').click();
+  assert.equal(chartScreen._selectedTarget.id, zoneId(near));
+  assert.equal(primary.textContent, 'Fly to entrance');
+  assert.equal(courses.length, 1);
+  assert.equal(state.ui.trackedMissionId, 'job');
 });
 
 // Focus on the charted departure corridor and the real solid site. Keep ambient
