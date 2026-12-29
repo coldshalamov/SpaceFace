@@ -6,6 +6,25 @@ import { ciMatrixSourceCommand } from '../scripts/lib/ciGateGraph.mjs';
 
 const { classifyCommandResult } = ciReport;
 
+test('a retained camera dump cannot bury a ship admission failure in the queue', () => {
+  const fault = 'Error: [authored-assets] authored ship admission / Runtime.evaluate: no CDP reply within 2652 ms';
+  const snapshot = { tick: 3841, authoredShipCount: 2, presentedShipCount: 2,
+    evidence: { assetStates: { 'awaiting-authored-admission': 7 }, queue: { activeAdmissionSlots: 2 } } };
+  const result = (data, extra) => ciReport.createCommandResult({
+    def: { id: 'check-assets-live' }, code: 1,
+    stderr: `[authored-assets] retained coverage view ${'x'.repeat(25000)}\r\n[authored-assets] retained ship diagnostics ${data}\r\n${fault}`,
+    ...extra,
+  });
+  const row = result(JSON.stringify({ lastGateReply: { snapshot } }));
+  assert.equal(row.ok, false);
+  assert.equal(row.reason, row.classification.evidence);
+  assert.match(row.reason, /no CDP reply.*tick 3841.*2\/2 presented.*7 awaiting.*2 active slots/);
+  assert.ok(row.reason.length < 260);
+  assert.equal(result('{truncated').reason, fault);
+  assert.equal(result('null').reason, fault);
+  assert.equal(result('{}', { timedOut: true }).reason, 'timed out');
+});
+
 const packageScripts = JSON.parse(
   readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
 ).scripts || {};

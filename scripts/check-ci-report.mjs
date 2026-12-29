@@ -565,7 +565,7 @@ export function createCommandResult({
     signal,
     timedOut,
     durationMs: normalizedDurationMs,
-    reason: ['visual_failure', 'incomplete_soak'].includes(classification.category) ? classification.evidence
+    reason: ['visual_failure', 'incomplete_soak', 'asset_admission'].includes(classification.category) ? classification.evidence
       : summarizeReason({ code, signal, timedOut, stdout, stderr, structured: parsedStructured }),
     classification,
     artifactPath,
@@ -736,6 +736,10 @@ function classifyBaseFailure({ id, command, code, signal, timedOut, stdout, stde
     const finding = visualFailure(stdout);
     if (finding) return diagnostic('visual_failure', 'high', finding);
   }
+  if (id === 'check-assets-live') {
+    const evidence = assetAdmissionFailure(stderr);
+    if (evidence) return diagnostic('asset_admission', 'high', evidence);
+  }
   if (/(?:stale|out[- ]of[- ]date)\s+(?:source\s+)?pin\b|\bsource pin\b.*(?:stale|mismatch|does not match)|\b(?:commit|source) pin\b.*(?:stale|mismatch|does not match)/i.test(text)) {
     return diagnostic('stale_source_pin', 'high', matchingEvidence(text, /source pin|commit pin|stale/i));
   }
@@ -770,6 +774,27 @@ function classifyBaseFailure({ id, command, code, signal, timedOut, stdout, stde
     'low',
     trimEvidence(firstNonEmptyLine(text) || `exited with code ${code}`),
   );
+}
+
+// The probe writes camera matrices before the error. Keep those in the log,
+// not in every queue comparison. Report only the last completed observation.
+function assetAdmissionFailure(stderr) {
+  const error = stderr?.match(/^Error: \[authored-assets\] authored ship admission[^\r\n]*/m)?.[0];
+  if (!error) return null;
+  const data = stderr.match(/^\[authored-assets\] retained ship diagnostics ([^\r\n]+)/m)?.[1];
+  if (!data) return error;
+  let snapshot;
+  try { snapshot = JSON.parse(data).lastGateReply?.snapshot; } catch { return error; }
+  if (!Number.isInteger(snapshot?.tick)) return error;
+  const details = [error, `last reply at tick ${snapshot.tick}`];
+  if (Number.isInteger(snapshot.authoredShipCount) && Number.isInteger(snapshot.presentedShipCount)) {
+    details.push(`${snapshot.authoredShipCount}/${snapshot.presentedShipCount} presented ships authored`);
+  }
+  const waiting = snapshot.evidence?.assetStates?.['awaiting-authored-admission'];
+  if (Number.isInteger(waiting)) details.push(`${waiting} awaiting admission`);
+  const slots = snapshot.evidence?.queue?.activeAdmissionSlots;
+  if (Number.isInteger(slots)) details.push(`${slots} active slots reported`);
+  return details.join(' | ');
 }
 
 function classifyFlakeEvidence(attempts) {
