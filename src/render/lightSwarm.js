@@ -57,6 +57,7 @@ export const LIGHT_TRAIL_SECONDS = 0.1;
 export const LIGHT_TRAIL_MIN_SPEED = 60;
 const TRAIL_MAX_RADII = 5;
 const SEEN_RADII = 8; // room for the longest wake, the plume and the shadow of a body just outside the picture
+const HULL_SEEN_SLACK = 0.05; // wu, over a hull's own ball: what float32 instance matrices can round away
 const WHITE = [1, 1, 1];
 // A Swarm run draws each enemy at its sheet scale (partsLibrary's swarmScaledDrawEntity). Light hulls follow, so a
 // body grabbed into a full one keeps its size. Draw only: what is hit stays the row's radius.
@@ -294,7 +295,7 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
 
   let hulls = null;
   const bodies = new Array(LIGHT_SKIN_NAMES.length).fill(null); // by skin number; 0 is never used
-  const stats = { bodies: 0, shots: 0, marks: 0, glows: 0, trails: 0, unseen: 0, droppedBodies: 0, droppedMarks: 0, badSkins: 0, snapped: 0 };
+  const stats = { bodies: 0, shots: 0, marks: 0, glows: 0, trails: 0, unseen: 0, hidden: 0, droppedBodies: 0, droppedMarks: 0, badSkins: 0, snapped: 0 };
   const markBatches = [marks.disc, marks.lane, marks.jaws, marks.ring, marks.blade];
   const shared = [...markBatches, glow, trails, ...bolts, lobs];
   for (const batch of shared) prepare?.(batch.mesh);
@@ -343,6 +344,9 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
     batch.shield = shield.array;
     batch.look = broodLook(LIGHT_SKIN_NAMES[skin]);
     batch.stretch = hull ? null : broodShadowStretch(LIGHT_SKIN_NAMES[skin]);
+    // Only a file hull is held to its own outline. It casts no shadow. The Brood's shapes lay floorMarks' contact
+    // shadows from their instance list, which a body just off the picture still throws into it: they stay wide.
+    batch.ball = hull ? hull.geometry.boundingSphere : null;
     if (batch.stretch) casters.batches.push(batch);
     prepare?.(batch.mesh);
     return (bodies[skin] = batch);
@@ -389,11 +393,14 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
   /**
    * `pair` is the display fence's { slotA, slotB, alpha }; `origin` is the frame's {x,z}, subtracted from the
    * global position of everything; `swarmRun` picks the Swarm draw scales, `reducedMotion` stills the mood pulses.
-   * With a `camera`, bodies outside its picture are left out; their warnings are not.
+   * With a `camera`, bodies outside its picture are left out; their warnings are not. A hull that cannot reach the
+   * picture is left out too (stats.hidden), while its plume, wake, fire and link light are still drawn.
    * Returns true when anything is drawn.
    */
   function update(pair, origin, swarmRun = false, reducedMotion = false, camera = null) {
     if (warming) return false;
+    // The chase camera has moved since the last draw refreshed its matrices; the hull test has no margin to hide that.
+    camera?.updateMatrixWorld();
     seen = camera && view.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
       camera.coordinateSystem, camera.reversedDepth);
     scales = swarmRun;
@@ -403,6 +410,7 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
     for (let i = 0; i < shared.length; i++) shared[i].count = 0;
     stats.snapped = 0;
     stats.unseen = 0;
+    stats.hidden = 0;
     const b = pair?.slotB;
     if (b && (b.lightCount || b.lightShotCount)) {
       const a = pair.slotA;
@@ -571,34 +579,49 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
         ux = ux * cp - wx * sp; uy = uy * cp; uz = uz * cp - wz * sp;
         wx = nx; wy = ny; wz = nz;
       }
-      const i = batch.count++;
       const size = scales ? radius * SWARM_DRAW_SCALE[skin] : radius;
-      cells[0] = wx * size; cells[1] = wy * size; cells[2] = wz * size; cells[3] = 0;
-      cells[4] = ux * size; cells[5] = uy * size; cells[6] = uz * size; cells[7] = 0;
-      cells[8] = rx * size; cells[9] = ry * size; cells[10] = rz * size; cells[11] = 0;
-      cells[12] = x; cells[13] = y; cells[14] = z; cells[15] = 1;
-      put(batch.poses, batch.matrices, i, 16);
-      // Instance colour is paint only: a hurt hull goes dull, its lamps stay lit. A wind-up glows at full.
-      const tell = kind === CLASS_ENEMY && phase === PHASE_WINDUP ? look?.windup : null;
-      const wound = tell ? 1 : 0.55 + 0.45 * hull;
-      if (look) {
-        const base = tell || look.rgb, flush = BROOD_FLUSH_RGB[mood];
-        const w = flush ? broodFlushWeight(mood, now, (slot * 0.6180339887) % 1, calm) : 0;
-        putColor(batch, i, (flush ? base[0] + (flush[0] - base[0]) * w : base[0]) * wound,
-          (flush ? base[1] + (flush[1] - base[1]) * w : base[1]) * wound,
-          (flush ? base[2] + (flush[2] - base[2]) * w : base[2]) * wound);
-      } else putColor(batch, i, wound, wound, wound);
       const linked = (state & STATE_LINKED) !== 0;
-      const life = batch.life, sh = batch.shield;
-      cells[0] = engine[slot];
-      cells[1] = flash;
-      cells[2] = burn;
-      cells[3] = (state & STATE_COLD) ? Math.max(0.35, cold) : 0;
-      put(batch.extra[0], life, i, 4);
-      cells[0] = shield;
-      cells[1] = linked ? 1 : 0;
-      cells[2] = (slot * 0.6180339887) % 1 + (tell ? 2 : 0); // flicker phase; 2 on top says "winding up"
-      put(batch.extra[1], sh, i, 3);
+      // The hull's ball, carried through the same basis as its vertices: drawn size, off-centre shape, lean,
+      // tumble, height and the between-ticks place are all in it.
+      let shown = true;
+      const ball = batch.ball;
+      if (seen && ball) {
+        const c = ball.center;
+        bound.center.set(x + (wx * c.x + ux * c.y + rx * c.z) * size, y + (wy * c.x + uy * c.y + ry * c.z) * size,
+          z + (wz * c.x + uz * c.y + rz * c.z) * size);
+        // A heading that is not quite a unit long stretches the hull by its length.
+        bound.radius = ball.radius * size * Math.max(1, Math.sqrt(fx * fx + fz * fz)) + HULL_SEEN_SLACK;
+        shown = seen.intersectsSphere(bound);
+      }
+      if (!shown) stats.hidden++;
+      else {
+        const i = batch.count++;
+        cells[0] = wx * size; cells[1] = wy * size; cells[2] = wz * size; cells[3] = 0;
+        cells[4] = ux * size; cells[5] = uy * size; cells[6] = uz * size; cells[7] = 0;
+        cells[8] = rx * size; cells[9] = ry * size; cells[10] = rz * size; cells[11] = 0;
+        cells[12] = x; cells[13] = y; cells[14] = z; cells[15] = 1;
+        put(batch.poses, batch.matrices, i, 16);
+        // Instance colour is paint only: a hurt hull goes dull, its lamps stay lit. A wind-up glows at full.
+        const tell = kind === CLASS_ENEMY && phase === PHASE_WINDUP ? look?.windup : null;
+        const wound = tell ? 1 : 0.55 + 0.45 * hull;
+        if (look) {
+          const base = tell || look.rgb, flush = BROOD_FLUSH_RGB[mood];
+          const w = flush ? broodFlushWeight(mood, now, (slot * 0.6180339887) % 1, calm) : 0;
+          putColor(batch, i, (flush ? base[0] + (flush[0] - base[0]) * w : base[0]) * wound,
+            (flush ? base[1] + (flush[1] - base[1]) * w : base[1]) * wound,
+            (flush ? base[2] + (flush[2] - base[2]) * w : base[2]) * wound);
+        } else putColor(batch, i, wound, wound, wound);
+        const life = batch.life, sh = batch.shield;
+        cells[0] = engine[slot];
+        cells[1] = flash;
+        cells[2] = burn;
+        cells[3] = (state & STATE_COLD) ? Math.max(0.35, cold) : 0;
+        put(batch.extra[0], life, i, 4);
+        cells[0] = shield;
+        cells[1] = linked ? 1 : 0;
+        cells[2] = (slot * 0.6180339887) % 1 + (tell ? 2 : 0); // flicker phase; 2 on top says "winding up"
+        put(batch.extra[1], sh, i, 3);
+      }
 
       if (engine[slot] > 0.06) {
         const long = radius * (0.3 + 0.9 * engine[slot]);

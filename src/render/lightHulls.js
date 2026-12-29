@@ -10,17 +10,25 @@ export function createLightHullMaterial() {
   // Both sides: cutting a hull down to a few hundred triangles leaves open seams, and the far wall has to show through them.
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, metalness: 1, roughness: 1, side: THREE.DoubleSide });
   material.name = 'LightHull';
+  // The paint stays bytes on the chip and is decoded here, once a vertex: colour = (byte/255)^2, glow = 8 (byte/255)^2.
+  // color = paint rgb + metalness, aGlow = glow rgb + roughness. color_vertex has already multiplied vColor by
+  // color once, so one more multiply squares it, and alpha (the metalness byte) is put back to 1.
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <color_pars_vertex>', '#include <color_pars_vertex>\nattribute vec3 aGlow;\nattribute vec2 aSurface;\nvarying vec3 vGlow;\nvarying vec2 vSurface;')
-      .replace('#include <color_vertex>', '#include <color_vertex>\nvGlow = aGlow;\nvSurface = aSurface;');
+      .replace('#include <color_pars_vertex>', '#include <color_pars_vertex>\nattribute vec4 aGlow;\nvarying vec3 vGlow;\nvarying vec2 vSurface;')
+      // lightSwarm hangs its life terms on the `vSurface = aSurface;` line.
+      .replace('#include <color_vertex>', `#include <color_vertex>
+vColor = vec4(vColor.rgb * color.rgb, 1.0);
+vGlow = 8.0 * (aGlow.rgb * aGlow.rgb);
+vec2 aSurface = vec2(color.a, aGlow.a);
+vSurface = aSurface;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <color_pars_fragment>', '#include <color_pars_fragment>\nvarying vec3 vGlow;\nvarying vec2 vSurface;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * vSurface.y;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metalness * vSurface.x;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow;');
   };
-  material.customProgramCacheKey = () => 'sf-light-hull-1';
+  material.customProgramCacheKey = () => 'sf-light-hull-2';
   return material;
 }
 
@@ -34,24 +42,24 @@ export function createLightHulls(buffer, material = createLightHullMaterial()) {
     const pos = new Int16Array(buffer, start, verts * 3);
     const index = new Uint16Array(buffer.slice(start + verts * 6, start + verts * 6 + tris * 6));
     const paint = new Uint8Array(buffer, start + verts * 6 + tris * 6, verts * 8);
-    const position = new Float32Array(verts * 3), color = new Float32Array(verts * 3), glow = new Float32Array(verts * 3), surface = new Float32Array(verts * 2);
+    const position = new Float32Array(verts * 3), color = new Uint8Array(verts * 4), glow = new Uint8Array(verts * 4);
     for (let i = 0; i < verts; i++) {
       for (let k = 0; k < 3; k++) {
         position[i * 3 + k] = pos[i * 3 + k] / 16384;
-        color[i * 3 + k] = (paint[i * 8 + k] / 255) ** 2;
-        glow[i * 3 + k] = 8 * (paint[i * 8 + 3 + k] / 255) ** 2;
+        color[i * 4 + k] = paint[i * 8 + k];
+        glow[i * 4 + k] = paint[i * 8 + 3 + k];
       }
-      surface[i * 2] = paint[i * 8 + 6] / 255;
-      surface[i * 2 + 1] = paint[i * 8 + 7] / 255;
+      color[i * 4 + 3] = paint[i * 8 + 6]; // metalness
+      glow[i * 4 + 3] = paint[i * 8 + 7]; // roughness
     }
     const geometry = new THREE.BufferGeometry();
     geometry.name = 'LightHull_' + name;
     geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
-    geometry.setAttribute('color', new THREE.BufferAttribute(color, 3));
-    geometry.setAttribute('aGlow', new THREE.BufferAttribute(glow, 3));
-    geometry.setAttribute('aSurface', new THREE.BufferAttribute(surface, 2));
+    geometry.setAttribute('color', new THREE.BufferAttribute(color, 4, true));
+    geometry.setAttribute('aGlow', new THREE.BufferAttribute(glow, 4, true));
     geometry.setIndex(new THREE.BufferAttribute(index, 1));
-    // Flat shading ignores these, but the shadow shader normalises the normal: a missing one gives NaN.
+    // Flat shading lights each face from screen derivatives, but the vertex shader still reads these to offset the
+    // received-shadow lookup (shadow.normalBias): dropping them would move the shadows on the hulls.
     geometry.computeVertexNormals();
     geometry.computeBoundingBox();
     geometry.computeBoundingSphere();

@@ -1838,6 +1838,9 @@ async function collectProceduralScenarios(THREE, repoRoot, { backgroundRenderer 
       const lambert = (vertexColors = false) => new THREE.MeshLambertMaterial({ map: new THREE.Texture(), vertexColors });
       return [
         m.makeFoundryStoredLightMaterial(lambert(), foundryLighting, { floor: true, floorLightResponse: 1, lambert: true }),
+        // Floor paint: the one floor surface that cuts holes, so it has its own program.
+        m.makeFoundryStoredLightMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), foundryLighting,
+          { floor: true, floorLightResponse: 0.35, lambert: true }),
         m.makeFoundryStoredLightMaterial(lambert(true), foundryLighting, { wornSteel: steelTexture, lambert: true }),
         m.makeFoundryStoredLightMaterial(lambert(true), foundryLighting, { wornSteel: steelTexture, lambert: true, instanceTint: true }),
         m.makeFoundryStoredLightMaterial(lambert(), foundryLighting, { lambert: true }),

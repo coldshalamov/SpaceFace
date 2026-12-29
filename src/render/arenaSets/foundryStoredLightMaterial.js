@@ -377,10 +377,15 @@ const floorMap = /* glsl */`
   }
 #endif
 `;
-const floorColor = /* glsl */`
+// Floor paint alone cuts holes. A program holding a cut gives up the chip's early depth test, so only the paint's
+// program has one, and it cuts before any light is worked out. The footprint is taken first: derivatives need it.
+const paintChipCut = /* glsl */`
+  // Boots and hulls have chipped the paint back to the plate.
+  if (0.55 * foundryGrain(foundryDeckXZ * vec2(1.3, 0.7)) + 0.45 * foundryGrain(foundryDeckXZ * vec2(0.16, 0.07) + 11.0) > 0.5) discard;`;
+const floorColor = chipped => /* glsl */`
   float foundryOpen = 1.0;
   vec3 foundryFire = vec3(0.0);
-  vec2 foundryPixel = fwidth(foundryDeckXZ);
+  vec2 foundryPixel = fwidth(foundryDeckXZ);${chipped ? paintChipCut : ''}
   #include <color_fragment>
   if (foundryFloorLightResponse > 1.0) diffuseColor.rgb *= foundryPlatePaint(foundryPaint.rgb, foundryPixel);
   if (vFoundryWork.x > 0.5) {
@@ -401,6 +406,8 @@ export function makeFoundryStoredLightMaterial(source, lighting, {
   const material = lambert
     ? new THREE.MeshLambertMaterial(parameters)
     : new THREE.MeshStandardMaterial({ ...parameters, roughness: 0.82, metalness: 0.12, envMapIntensity: 0 });
+  // Fixed for the material's life, so the two floor programs can be chosen here.
+  const chipped = floor && floorLightResponse < 0.5;
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, lighting.uniforms);
     const transformUniform = 'uniform mat4 foundryWorldToHall;';
@@ -433,7 +440,10 @@ float foundryFinish(vec2 at, float footprint) {
 }
 ${floorFragmentPars}${shader.fragmentShader}`
         .replace('#include <map_fragment>', floorMap)
-        .replace('#include <color_fragment>', floorColor)
+        .replace('#include <color_fragment>', floorColor(chipped))
+        // The shared flight program gives every lit surface a switched-off alpha test, and its `discard` costs the
+        // early depth test even so. No floor material sets an alpha test: take the chunk out before the fold.
+        .replace('#include <alphatest_fragment>', '')
         .replace('#include <lights_fragment_begin>', ownLightsBegin)
         // No environment: the scene's IBL (deep-space map) is not part of a closed hall.
         .replace('#include <lights_fragment_maps>', '')
@@ -482,10 +492,6 @@ ${floorFragmentPars}${shader.fragmentShader}`
               // stay on clean, exposed metal and never span the seams or machinery.
               totalEmissiveRadiance += (sheen + flash * (0.022 + 0.045 * grazing))
                 * polish * (0.5 + brush) * foundryOpen * (1.0 - foundryOccHere.g);
-            } else if (foundryFloorLightResponse < 0.5) {
-              // Floor paint: boots and hulls have chipped it back to the plate.
-              float chip = 0.55 * foundryGrain(foundryDeckXZ * vec2(1.3, 0.7)) + 0.45 * foundryGrain(foundryDeckXZ * vec2(0.16, 0.07) + 11.0);
-              if (chip > 0.5) discard;
             }
             vec3 foundryIrradiance = (foundryHemisphere(vec3(0.0, 1.0, 0.0)) * (foundryFloorLightResponse > 1.0 ? 2.0 : 1.0) * mix(0.55, 1.0, crane) * foundryOpen
               + deckLight.rgb * foundryFloorLightResponse * wear
@@ -618,7 +624,7 @@ ${shader.fragmentShader}`
         `);
     }
   };
-  material.customProgramCacheKey = () => floor ? 'foundry-stored-floor-lit/night'
+  material.customProgramCacheKey = () => floor ? `foundry-stored-floor-lit/night${chipped ? '/chipped' : ''}`
     : `foundry-stored-structure-lit/${!!wornSteel}${instanceTint ? '/instance-tint-sheet' : ''}/grey-slate/night`;
   return material;
 }
