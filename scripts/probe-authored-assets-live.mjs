@@ -209,7 +209,7 @@ try {
   const startTick = playable.tick;
 
   enterStage('authored ship admission');
-  const report = await waitForAuthoredShips(cdp, { preparedReaderId, prepareCoverageView: async (budget) => {
+  const report = await waitForAuthoredShips(cdp, { preparedReaderId, inPage: true, prepareCoverageView: async (budget) => {
     shipCoverageView = await establishAuthoredShipCoverageView(cdp, budget);
     return shipCoverageView;
   } });
@@ -1166,7 +1166,7 @@ export async function waitForAuthoredShips(cdp, options = {}) {
   console.log('[authored-assets] authored ship report');
   cdp.setStage('authored ship report', reportTimeoutMs);
   operation = 'report-collection';
-  report = await collectAdmittedAuthoredReport(cdp, deadline.passed, { now, admittedReport: deadline.passed && report });
+  report = await collectAdmittedAuthoredReport(cdp, deadline.passed, { now, inPage: options.inPage, admittedReport: deadline.passed && report });
   lastReportCompletedAtMs ??= now();
   for (let attempt = 0; attempt < 50; attempt++) {
     if (!deadline.passed) break;
@@ -2105,7 +2105,83 @@ export async function collectAdmittedAuthoredReport(cdp, admissionPassed, option
   }
 }
 
-export async function collectAuthoredLoaderDiagnostics(cdp, { now = () => performance.now() } = {}) {
+// Keep the loader and the renderer in the live page. Dispatching one CDP
+// evaluation per file let expensive software-rendered frames stall each
+// admission. The same bounded scan also works over individual CDP requests
+// for diagnostics that need a transport deadline on each URL.
+async function readShipCatalog() {
+  const state = window.SF && window.SF.state || null;
+  const renderer = state && state.render && state.render.renderer || null;
+  if (!renderer) return { available: false, error: 'renderer unavailable' };
+  const [assetLoader, partsLibrary, releaseMode] = await Promise.all([
+    import('./src/render/assetLoader.js'),
+    import('./src/render/partsLibrary.js'),
+    import('./src/render/releaseMode.js'),
+  ]);
+  const runtime = await assetLoader.getAuthoredAssetRuntimeInfo(renderer);
+  const contract = partsLibrary.PART_LIBRARY_CONTRACT || {};
+  const release = releaseMode.isReleaseAssetMode();
+  const partRoot = release ? contract.releaseRoot : contract.root;
+  const slots = contract.slots || {};
+  const wholeShipFiles = [...new Set((typeof partsLibrary.shipArchetypesForPrecompile === 'function'
+    ? partsLibrary.shipArchetypesForPrecompile() : [])
+    .map((entry) => entry && entry.wholeShipFile)
+    .filter((file) => file && (typeof partsLibrary.isPackagedLiveWholeShipFile !== 'function'
+      || partsLibrary.isPackagedLiveWholeShipFile(file))))];
+  const entries = Object.entries(slots).flatMap(([slot, files]) => (files || []).map((file) => ({
+    slot, file, url: String(partRoot || 'assets/ships/parts/') + file, wholeShip: false,
+  })));
+  for (const file of wholeShipFiles) entries.push({
+    slot: 'hull', file, url: String(partRoot || 'assets/ships/parts/') + file, wholeShip: true,
+  });
+  return { available: true, runtime, release, partRoot, entries };
+}
+
+async function readShipAsset(entry) {
+  const state = window.SF && window.SF.state || null;
+  const renderer = state && state.render && state.render.renderer || null;
+  if (!renderer) return { loaded: false, unavailable: 'renderer unavailable' };
+  const assetLoader = await import('./src/render/assetLoader.js');
+  const record = await assetLoader.loadAuthoredPart(entry.url, {
+    renderer, slot: entry.slot, optional: true,
+  });
+  if (record) return { loaded: true, assetId: record.assetId || null,
+    primitiveCount: record.primitives ? record.primitives.length : 0,
+    markerCount: record.markers ? record.markers.length : 0 };
+  const diagnostic = await assetLoader.getAuthoredAssetDiagnostic(renderer,
+    entry.url, entry.slot);
+  return { loaded: false, name: diagnostic && diagnostic.name || 'LoadFailure',
+    message: diagnostic && diagnostic.message || 'asset returned no authored blueprint' };
+}
+
+export async function collectAuthoredLoaderDiagnostics(cdp, { now = () => performance.now(), inPage = false } = {}) {
+  cdp.setStageLabel('authored asset catalog');
+  if (!inPage) {
+    return scanShipCatalog(() => evalJson(cdp, `(${readShipCatalog})()`),
+      entry => evalJson(cdp, `(${readShipAsset})(${JSON.stringify(entry)})`),
+      AUTHORED_CATALOG_CONCURRENCY, now, null, entry => cdp.setStageLabel(`authored asset ${entry.url}`));
+  }
+
+  // Keep progress even if the page stops replying. This listener only records
+  // evidence and never renews the command timeout or the report deadline.
+  const tag = 'spaceface:catalog-progress';
+  let progress = null;
+  const off = cdp.onMessage(msg => {
+    if (msg.method !== 'Runtime.consoleAPICalled' || msg.params?.args?.[0]?.value !== tag) return;
+    try { progress = JSON.parse(msg.params.args[1].value); } catch { /* ignore malformed diagnostics */ }
+  });
+  try {
+    return await evalJson(cdp, `(${scanShipCatalog})(${readShipCatalog}, ${readShipAsset},
+      ${AUTHORED_CATALOG_CONCURRENCY}, () => performance.now(),
+      progress => console.debug(${JSON.stringify(tag)}, JSON.stringify(progress)))`);
+  } catch (error) {
+    return { available: false, error: error.message, progress };
+  } finally {
+    off();
+  }
+}
+
+async function scanShipCatalog(describe, load, concurrency, now, record, label) {
   const startedAtMs = now();
   const progress = {
     catalogElapsedMs: null,
@@ -2125,34 +2201,7 @@ export async function collectAuthoredLoaderDiagnostics(cdp, { now = () => perfor
   const elapsedMs = () => Math.max(0, now() - startedAtMs);
   const roundedMs = (value) => Math.round(value * 100) / 100;
   try {
-    cdp.setStageLabel('authored asset catalog');
-    const catalog = await evalJson(cdp, `(async () => {
-      const state = window.SF && window.SF.state || null;
-      const renderer = state && state.render && state.render.renderer || null;
-      if (!renderer) return { available: false, error: 'renderer unavailable' };
-      const [assetLoader, partsLibrary, releaseMode] = await Promise.all([
-        import('./src/render/assetLoader.js'),
-        import('./src/render/partsLibrary.js'),
-        import('./src/render/releaseMode.js'),
-      ]);
-      const runtime = await assetLoader.getAuthoredAssetRuntimeInfo(renderer);
-      const contract = partsLibrary.PART_LIBRARY_CONTRACT || {};
-      const release = releaseMode.isReleaseAssetMode();
-      const partRoot = release ? contract.releaseRoot : contract.root;
-      const slots = contract.slots || {};
-      const wholeShipFiles = [...new Set((typeof partsLibrary.shipArchetypesForPrecompile === 'function'
-        ? partsLibrary.shipArchetypesForPrecompile() : [])
-        .map((entry) => entry && entry.wholeShipFile)
-        .filter((file) => file && (typeof partsLibrary.isPackagedLiveWholeShipFile !== 'function'
-          || partsLibrary.isPackagedLiveWholeShipFile(file))))];
-      const entries = Object.entries(slots).flatMap(([slot, files]) => (files || []).map((file) => ({
-        slot, file, url: String(partRoot || 'assets/ships/parts/') + file, wholeShip: false,
-      })));
-      for (const file of wholeShipFiles) entries.push({
-        slot: 'hull', file, url: String(partRoot || 'assets/ships/parts/') + file, wholeShip: true,
-      });
-      return { available: true, runtime, release, partRoot, entries };
-    })()`);
+    const catalog = await describe();
     progress.catalogElapsedMs = roundedMs(elapsedMs());
     if (!catalog || !catalog.available) {
       progress.elapsedMs = roundedMs(elapsedMs());
@@ -2160,50 +2209,38 @@ export async function collectAuthoredLoaderDiagnostics(cdp, { now = () => perfor
     }
     progress.totalEntries = catalog.entries.length;
 
+    const active = new Map();
     const loaded = [];
     const wholeShipLoaded = [];
     const failures = [];
     const wholeShipFailures = [];
     let nextIndex = 0;
     let firstFailure = null;
-    let activeEvaluations = 0;
     const runWorker = async () => {
       while (!firstFailure) {
         const index = nextIndex++;
         if (index >= catalog.entries.length) return;
         const entry = catalog.entries[index];
-        cdp.setStageLabel(`authored asset ${entry.url}`);
+        label?.(entry);
         const assetStartedAtMs = now();
         let result;
-        activeEvaluations++;
+        active.set(index, entry.url);
+        if (record && (index < concurrency || index % 8 === 0)) {
+          record({ ...progress, active: [...active.values()], elapsedMs: roundedMs(elapsedMs()) });
+        }
         try {
-          result = await evalJson(cdp, `(async () => {
-        const state = window.SF && window.SF.state || null;
-        const renderer = state && state.render && state.render.renderer || null;
-        if (!renderer) return { loaded: false, unavailable: 'renderer unavailable' };
-        const assetLoader = await import('./src/render/assetLoader.js');
-        const record = await assetLoader.loadAuthoredPart(${JSON.stringify(entry.url)}, {
-          renderer, slot: ${JSON.stringify(entry.slot)}, optional: true,
-        });
-        if (record) return { loaded: true, assetId: record.assetId || null,
-          primitiveCount: record.primitives ? record.primitives.length : 0,
-          markerCount: record.markers ? record.markers.length : 0 };
-        const diagnostic = await assetLoader.getAuthoredAssetDiagnostic(renderer,
-          ${JSON.stringify(entry.url)}, ${JSON.stringify(entry.slot)});
-        return { loaded: false, name: diagnostic && diagnostic.name || 'LoadFailure',
-          message: diagnostic && diagnostic.message || 'asset returned no authored blueprint' };
-      })()`);
+          result = await load(entry);
         } catch (error) {
           if (!firstFailure) {
             firstFailure = { error, index, url: entry.url };
             progress.failedEntryIndex = index + 1;
             progress.failedUrl = entry.url;
             progress.failedAssetMs = roundedMs(Math.max(0, now() - assetStartedAtMs));
-            progress.inFlightAtFailure = Math.max(0, activeEvaluations - 1);
+            progress.inFlightAtFailure = Math.max(0, active.size - 1);
           }
           return;
         } finally {
-          activeEvaluations--;
+          active.delete(index);
           if (firstFailure && index !== firstFailure.index) progress.drainedInFlight++;
         }
         const assetElapsedMs = roundedMs(Math.max(0, now() - assetStartedAtMs));
@@ -2233,7 +2270,7 @@ export async function collectAuthoredLoaderDiagnostics(cdp, { now = () => perfor
         }
       }
     };
-    await Promise.all(Array.from({ length: Math.min(AUTHORED_CATALOG_CONCURRENCY, catalog.entries.length) }, runWorker));
+    await Promise.all(Array.from({ length: Math.min(concurrency, catalog.entries.length) }, runWorker));
     if (firstFailure) throw firstFailure.error;
     const declaredPartCount = catalog.entries.filter((entry) => !entry.wholeShip).length;
     const wholeShipDeclaredCount = catalog.entries.length - declaredPartCount;

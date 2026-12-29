@@ -192,6 +192,44 @@ test('authored catalog diagnostics aggregate successful and failed part and whol
   assert.equal(report.progress.failedUrl, null);
 });
 
+test('live catalog checks every entry in one page command and detaches its progress listener', async () => {
+  const renderer = {}, seen = [];
+  const files = Array.from({ length: 11 }, (_, i) => i + '.glb');
+  const modules = {
+    PART_LIBRARY_CONTRACT: { releaseRoot: '/parts/', slots: { hull: files } },
+    isReleaseAssetMode: () => true,
+    getAuthoredAssetRuntimeInfo: async () => ({}),
+    loadAuthoredPart(url, options) {
+      assert.equal(options.renderer, renderer);
+      seen.push(url);
+      return { assetId: url };
+    },
+  };
+  let calls = 0, listener, last;
+  const report = await collectAuthoredLoaderDiagnostics({
+    setStageLabel() {},
+    onMessage(fn) { listener = fn; return () => { listener = null; }; },
+    async send(method, { expression }) {
+      calls++;
+      assert.equal(method, 'Runtime.evaluate');
+      const value = await runInNewContext(expression.replaceAll('import(', 'loadModule('), {
+        window: { SF: { state: { render: { renderer } } } }, performance,
+        loadModule: () => modules,
+        console: { debug(tag, json) {
+          last = JSON.parse(json);
+          listener({ method: 'Runtime.consoleAPICalled', params: { args: [{ value: tag }, { value: json }] } });
+        } },
+      });
+      return { result: { value } };
+    },
+  }, { inPage: true });
+  assert.equal(calls, 1);
+  assert.equal(listener, null);
+  assert.equal(report.loadedCount, files.length);
+  assert.equal(last.totalEntries, files.length);
+  assert.deepEqual(seen, files.map(file => '/parts/' + file));
+});
+
 test('a stalled catalog asset reports its URL, elapsed time and completed progress without a passive read', async () => {
   const entries = [
     ...Array.from({ length: 5 }, (_, index) => ({
