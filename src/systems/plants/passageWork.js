@@ -18,6 +18,7 @@ import { livePhoebeChimeFloor } from '../../data/phoebePracticeConnection.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { VAULT_BY_SECTOR } from '../../data/wreckVaults.js';
 import { worldLoadRecovery } from '../../data/worldOneOffs.js';
+import { freightClearance } from '../masslineControlLaw.js';
 import { getDressingRow, isSolidDressingRow } from '../../world/dressingTable.js';
 import { mountedPassageRows, swingQuarryArm } from '../../world/flightPassageRun.js';
 import { stableRecordId } from '../../world/worldRecords.js';
@@ -37,7 +38,7 @@ const ward = VAULT_BY_SECTOR.sector_io_reach;
 const quarry = VAULT_BY_SECTOR.sector_pallas_drift;
 const pit = point(quarry, 0, 0);
 const WEIGH_SPEED = 60;
-const PIT_LINE = 32;
+const pitLine = run => Math.max(32, Math.ceil(freightClearance(run.p, run.load)));
 // A separate practice record keeps the Drift Choir and CB-9 stories local to
 // their authors. The clean threshold is checked against LAST_POD in the tests.
 const PRACTICE_CUT_IMPULSE = 900;
@@ -261,7 +262,7 @@ function instruct(plant, run) {
         return message(plant, run, light.data.vaultHint);
       }
       if (!run.arm && p.pos.y < -35 && distXZ(p.pos, pit) < 115) {
-        light.data.vaultHint = `${reel} reel to ${PIT_LINE} m to open the chute`;
+        light.data.vaultHint = `${reel} reel to ${pitLine(run)} m to open the chute`;
         return message(plant, run, light.data.vaultHint);
       }
       return message(plant, run, `${light.data.vaultHint} · ${reel} reel in for tight turns`);
@@ -354,7 +355,7 @@ function tow(plant, run) {
   if (job.site === quarry) {
     if (!run.arm && p.pos.y < -35 && distXZ(p.pos, pit) < 115 && inReach(run, body)) {
       const paidOut = state.combat.attachments.byId[run.line].restLength;
-      if (paidOut > 0 && paidOut <= PIT_LINE) {
+      if (paidOut > 0 && paidOut <= pitLine(run)) {
         run.arm = swingQuarryArm(state);
         if (run.arm) instruct(plant, run);
       }

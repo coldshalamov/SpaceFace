@@ -24,7 +24,7 @@ import { materializePassage } from '../src/world/flightPassageLayout.js';
 
 // Stage a fitted starter beside the surveyed load. Only the flight cases run
 // physics. Save checks round-trip the world owner's JSON into a fresh simulation.
-function rig(site, { flying = false, saved } = {}) {
+function rig(site, { flying = false, saved, hull = NEW_GAME.shipId } = {}) {
   const flight = flying
     ? [input, actions, physics, combat, tetherGameplay, masslineThrow, collisionConsequences, masslineImpacts]
     : [];
@@ -41,11 +41,11 @@ function rig(site, { flying = false, saved } = {}) {
   if (saved) owner.deserialize(JSON.parse(JSON.stringify(saved)));
   const active = state.world.activeSector = owner._emptySectorBag();
   const [, x, z] = site.load;
-  const near = passagePoint(site, x - Math.sign(x) * (flying ? 30 : 50), z);
-  const ship = sim.spawn(makeShipEntitySpec(NEW_GAME.shipId, {
+  const near = passagePoint(site, x - Math.sign(x) * (flying && hull === NEW_GAME.shipId ? 30 : 50), z);
+  const ship = sim.spawn(makeShipEntitySpec(hull, {
     isPlayer: true, team: 0, player: state.player, factionId: 'faction_free',
     pos: sectorLocalToGlobalForSector(near, sector.id),
-    fittings: fittingsFromDefaultModules(NEW_GAME.shipId, NEW_GAME.fittedModules.slice()),
+    fittings: fittingsFromDefaultModules(hull, NEW_GAME.fittedModules.slice()),
   }));
   state.playerId = ship.id;
   if (saved) owner._rematerializeSectorRecords(sector.id, active, RESIDENCY_TIER.FULL, { restoreDurableRecords: true });
@@ -120,6 +120,23 @@ test('F grabs, pulls and throws each passage and vault prize, and a moved prize 
       assert.deepEqual({ ...back.load.pos }, pos, site.name);
       assert.equal(back.load.mass, site.load[3]);
     } finally { back.dispose(); }
+  }
+});
+
+test('holding reel in on a freight drum leaves room for the pilot and cargo at full draw', async () => {
+  const site = WRECK_VAULTS.at(-1);
+  for (const hull of [NEW_GAME.shipId, 'ship_ironback']) {
+    const f = rig(site, { flying: true, hull }), { sim, ship, load } = f, { state } = sim;
+    try {
+      await grabLoad(site, f);
+      const line = state.combat.attachments.byId[state.player.tether.attachmentId];
+      const start = line.restLength;
+      sim.registry.get('input').ingestLaneDomEvent(flightKeyDownDescriptor(state, { code: 'BracketLeft' }));
+      sim.runTicks(120);
+      assert.equal(state.player.tether.targetId, load.id);
+      assert.ok(line.restLength < start, hull);
+      assert.equal(line.restLength, ship.radius + load.radius, hull);
+    } finally { f.dispose(); }
   }
 });
 

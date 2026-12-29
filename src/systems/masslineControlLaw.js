@@ -31,6 +31,12 @@ export function createCadenceWinch() {
   return { version: CADENCE_VERSION, velocity: 0, appliedWork: 0, lastDelta: 0 };
 }
 
+// Diving freight rides at the pilot's depth. Stop drawing the two centres
+// together once their hulls meet, or the winch fights the contact solver.
+export function freightClearance(pilot, load) {
+  return load?.data?.towLift ? positive(pilot?.radius, 0) + positive(load.radius, 0) : 0;
+}
+
 export function cadenceAxis(value) {
   const a = clampNumber(finite(value), -1, 1);
   const u = Math.max(0, (Math.abs(a) - MASSLINE_CADENCE.deadzone) / (1 - MASSLINE_CADENCE.deadzone));

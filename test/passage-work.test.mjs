@@ -41,7 +41,7 @@ const PALLAS = 'sector_pallas_drift';
 
 // Fixed-step, real scanner and Rope, including the native shape of every beam.
 // The test pilot gets steering impulses. The loose piece gets none from the test.
-async function room(t, id, bindings = {}, spare = false, chase = false, start = -260) {
+async function room(t, id, bindings = {}, spare = false, chase = false, start = -260, hull = NEW_GAME.shipId) {
   const work = Object.create(passageWork);
   const plants = bindPlants([work]);
   const flight = [input, actions, ...(spare || chase ? [flightV3] : []), physics, combat, tetherGameplay, masslineThrow, collisionConsequences,
@@ -61,10 +61,10 @@ async function room(t, id, bindings = {}, spare = false, chase = false, start = 
   state.world.currentSectorId = id;
   const owner = registry.get('world');
   const active = state.world.activeSector = owner._emptySectorBag();
-  const ship = sim.spawn(makeShipEntitySpec(NEW_GAME.shipId, {
+  const ship = sim.spawn(makeShipEntitySpec(hull, {
     isPlayer: true, team: 0, player: state.player, factionId: 'faction_free', pos: pos(0, start),
     rot: spare ? site.rot - Math.PI / 2 : chase ? site.rot + Math.PI / 2 : 0,
-    fittings: fittingsFromDefaultModules(NEW_GAME.shipId, NEW_GAME.fittedModules.slice()),
+    fittings: fittingsFromDefaultModules(hull, NEW_GAME.fittedModules.slice()),
   }));
   state.playerId = ship.id;
   materializePassage(owner, SECTORS.find(s => s.id === id), active);
@@ -174,9 +174,9 @@ test('Thread the Jaw weighs the hopper at the exit, leaves it on the Line and gi
   assert.equal(goal(), original);
 });
 
-test('Lockjaw pit winch swings the live conveyor for a Chase extraction only after the pilot reels in', async t => {
+async function openQuarry(t, hull) {
   const { sim, state, ship, site, load, ring, rep, pulse, rope, status, send, messages, local } =
-    await room(t, PALLAS, { reelIn: ['KeyK'] }, false, true, -298);
+    await room(t, PALLAS, { reelIn: ['KeyK'] }, false, true, -298, hull);
   const arm = state.world.dressing.rows.find(row => row.data.worldRecordId === site.id + '/structure/' + site.swingArm);
   const held = new Set();
   function key(code, down) {
@@ -204,16 +204,25 @@ test('Lockjaw pit winch swings the live conveyor for a Chase extraction only aft
   assert.ok(ship.pos.y < -35, status());
   rope();
   advance(10);
-  assert.ok(messages.some(m => m.includes('K reel to 32')), status());
+  const stop = hull === 'ship_ironback' ? 36 : 32;
+  assert.ok(messages.some(m => m.includes('K reel to ' + stop)), status());
   assert.equal(arm.rot, site.rot);
   key('KeyK', true);
-  advance(36);
+  advance(hull === 'ship_ironback' ? 48 : 36);
   key('KeyK', false);
   assert.ok(arm.rot < site.rot && arm.rot > site.rot - Math.PI / 2, status());
   assert.equal(rep.length, 0, 'opening the arm is not the delivery');
   advance(105);
   assert.ok(ring().data.vaultHint.includes('Chute open'), status());
   assert.equal(arm.rot, site.rot - Math.PI / 2);
+  return { state, site, ship, load, rep, status, local, key, advance };
+}
+
+test('the Ironback can open the quarry at full draw without grinding the hopper against its hull',
+  async t => { await openQuarry(t, 'ship_ironback'); });
+
+test('Lockjaw pit winch swings the live conveyor for a Chase extraction only after the pilot reels in', async t => {
+  const { state, site, ship, load, rep, status, local, key, advance } = await openQuarry(t, NEW_GAME.shipId);
   // Turn under brake. Follow the blue lights, allowing for lateral drift from the hopper.
   for (let i = 0; i < 980 && !rep.length; i++) {
     const [x, z, speed] = local(ship);

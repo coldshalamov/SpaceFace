@@ -56,7 +56,7 @@ import { specialistPlanByEnemyId } from '../ai/specialistPlans.js';
 import { lineSweepContact } from './masslineImpacts.js';
 import { bodyMassT } from '../data/lineProgression.js';
 
-import { createCadenceWinch, stepCadenceWinch, readCadencePair, rateCadenceTechnique } from './masslineControlLaw.js';
+import { createCadenceWinch, stepCadenceWinch, readCadencePair, rateCadenceTechnique, freightClearance } from './masslineControlLaw.js';
 // FB-013 — the copy owner for first-use lines. Pure data (no DOM, no Three.js), the same module
 // onboarding's _showHint speaks through, so a head's line and a rail line share one vocabulary.
 import { firstUseLine } from '../onboarding/firstUse.js';
@@ -1863,7 +1863,7 @@ export const tetherGameplay = {
     const reelRate = baseReelRate * modReel * hullRule(this.state, player, 'reelRateMult');
     const maxStep = positive(reelRate, 0) * Math.max(0, finite(dt));
     if (!(maxStep > 0)) return { changed: false, reason: 'reel_unavailable', attachment };
-    const minLength = positive(def.minLength, 0);
+    const minLength = Math.max(positive(def.minLength, 0), Math.min(attachment.restLength, freightClearance(player, target)));
     // PT-FIX-C item 2 / rigger_long_reel — the winch pays out to the policy's ONE scaled number
     // (attachments.js already folds the pilot's reach into tetherPolicy.maxLength). Only the
     // def fallback is scaled here, so a live policy is never doubled.
