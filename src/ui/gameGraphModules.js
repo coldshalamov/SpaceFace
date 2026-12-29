@@ -607,6 +607,8 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../data/deniableAftermath.js",
   "../data/fences.js",
   "../shipjack/market.js",
+  "../data/passageStoneHulls.js",
+  "../core/physics/passageStone.js",
   "../core/physicalObstacleQuery.js",
   "../core/physics/projectileSweep.js",
   "../combat/lineOfSight.js",
