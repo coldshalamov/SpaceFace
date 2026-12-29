@@ -10116,19 +10116,16 @@ async function upgradeBoundary(boundary, fallbackRoot, entity, renderer, scene, 
 
 async function handleAuthoredBoundaryAdmissionError(boundary, entity, renderer, swapped, error, authored = null, options = {}, installedDisposer = null) {
   const admissionEpoch = options && options.admissionEpoch;
-  // A queued cancellation settles outside this underlying continuation. Dispose only this
-  // detached result; boundary-owned slots/disposers may now belong to a replacement admission.
+  // Publication precedes the yield that retires the fallback. That wait can
+  // reject before the caller receives the swap result. Never clear the hull
+  // already handed to this boundary, even when its admission was cancelled.
+  swapped ||= authored?.root?.parent === boundary && publishedShipSceneByBoundary.has(boundary);
   if (!isAuthoredAdmissionBoundaryCurrent(options) || options.asyncAdmission?.signal.aborted) {
     if (!swapped && authored) await disposePreparedAuthoredShip(authored);
     return;
   }
-  // A stall-aborted run keeps executing â€” promises cannot cancel â€” and its abandoned
-  // continuation can throw after a fresh epoch committed the boundary. Cleanup legs are
-  // already epoch/identity-guarded; the verdict writes were not: an unguarded mark or
-  // 'unavailable' would overwrite the committed 'authored' state, delete the fresh run's
-  // deferred publish, and drop the live ship off lock lists. Epoch mismatch alone misses an
-  // aborted run whose boundary never re-minted â€” staleAuthoredRunVerdict covers both; cleanup
-  // always runs regardless.
+  // Late cleanup may still own a detached result. Its verdict must never
+  // overwrite a newer admission, including a retry within the same epoch.
   const staleRunVerdict = staleAuthoredRunVerdict(boundary, options);
   if (!swapped) {
     const retainMountedShip = !staleRunVerdict && hasMountedAuthoredShip(boundary)
