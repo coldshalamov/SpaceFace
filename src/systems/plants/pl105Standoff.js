@@ -165,7 +165,7 @@ export function createPl105Standoff() {
     /** One queued merge per shift while the border gate is the anchor. */
     update(dt, state) {
       const s = state || this.state;
-      if (!s || s.mode !== 'flight') return;
+      if (s?.mode !== 'flight' || s.world?.currentSectorId !== this.sectors[0]) return;
       const now = this._now();
       this._accum += Math.max(0, Number(dt) || 0);
       if (this._accum < 1) return;             // 1 Hz — no per-frame work

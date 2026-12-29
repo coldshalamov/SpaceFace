@@ -88,6 +88,34 @@ function tugBoot() {
 
 // ─── Row 26 · PL-09 recovery tug ───
 
+test('PL-09: Continue between scans dispatches on the same turn as uninterrupted flight', () => {
+  const h = tugBoot();
+  const s = h.state;
+  const wreck = h.helpers.spawnEntity({ type: 'wreck', pos: { x: 50, z: 0 }, data: { wreck: true, killedAtS: 0 } });
+  h.helpers.spawnEntity({ type: 'ship', pos: { x: 40, z: 0 }, data: {} });
+  const scan = time => {
+    s.simTime = time;
+    h.inst.update(1 / 60, s);
+  };
+  scan(10.5); // Not yet old enough to tow. Next check due at 12.5.
+  s.simTime = 11.5;
+  const saved = structuredClone(s.story);
+  scan(12.125);
+  scan(12.5);
+  assert.equal(h.npc.granted.length, 1);
+  startOver(h.inst, h);
+  s.story = saved;
+  s.simTime = 11.5;
+  h.bus.emit('save:loaded', {});
+  scan(11.625);
+  scan(12.125);
+  assert.equal(h.npc.granted.length, 1, 'no early dispatch or revived lease');
+  scan(12.5);
+  assert.equal(h.npc.granted.length, 2);
+  assert.equal(h.npc.granted[1].targetId, wreck.id);
+  h.inst.destroy();
+});
+
 test('PL-09: New Game clears the tug memory — the next tick scans and dispatches again', () => {
   const h = tugBoot();
   const wreck = h.helpers.spawnEntity({
