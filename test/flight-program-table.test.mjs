@@ -612,6 +612,36 @@ test('shared surface sources retain their layout, normals and per-material unifo
   assert.equal(painted.flightMaterialBlock, plain.flightMaterialBlock);
 });
 
+test('physical meshes on the native vertex layout never inherit the yard or bomb branches', () => {
+  const shader = THREE.ShaderLib.physical;
+  // Cracked Moon, looking back past the vent. Three supplies morph normals
+  // and two position targets here, without an instance matrix or vertex tint.
+  const shapes = [
+    { morphTargets:true, morphNormals:true, morphTargetsCount:2, morphTextureStride:2, vertexTangents:true },
+    { skinning:true }, { instancingMorph:true, instancing:true },
+    { vertexUv1s:true }, { vertexUv2s:true }, { vertexUv3s:true },
+  ];
+  for (const shape of [...shapes, {}]) {
+    const p = { ...shader, uniforms:THREE.UniformsUtils.clone(shader.uniforms),
+      shaderID:'physical', map:false, normalMap:false, alphaTest:false, opaque:true, ...shape };
+    flightProgramFactory.select(p);
+    flightProgramFactory.bind(p, null, spacefaceProgramSourceKey);
+    const recipe = flightProgramFactory.sourceParameters(p);
+    if (!Object.keys(shape).length) {
+      assert.equal(recipe.flightSurface, 'body');
+      assert.ok(recipe.flightLayout);
+      continue;
+    }
+    assert.doesNotMatch(recipe.vertexShader, /vYardPlate/);
+    assert.doesNotMatch(recipe.fragmentShader, /bombLight = vColor/);
+    assert.equal(recipe.map, false);
+    assert.equal(recipe.normalMap, false);
+    assert.equal(recipe.alphaTest, false);
+    assert.equal(recipe.opaque, true);
+    assert.equal(recipe.morphTargetsCount, shape.morphTargetsCount);
+  }
+});
+
 test('bare flight carriers skip coat lighting without splitting lacquered families', () => {
   const bare = new Set(['body-instance', 'illustrated-instance', 'triplanar-instance', 'triplanar', 'parallax']);
   for (const p of flightProgramFactory.declaredPrograms()) {

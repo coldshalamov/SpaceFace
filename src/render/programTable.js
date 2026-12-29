@@ -151,7 +151,12 @@ export function useStockProgram(material) {
 // recipe is shared. In particular, changing targets must still rebind the output
 // conversion and changing geometry must still select the correct tangent basis.
 export function selectFlightProgram(p) {
-  if (p.defines?.[STOCK_PROGRAM_DEFINE] !== undefined) {
+  // The combined physical family reads instanceMatrix in the yard branch
+  // and vColor in the bomb branch, even on a mode that never takes either.
+  // Three's native morph, skin and extra-UV layouts need their own source.
+  // Select it before folding maps or alpha, as for a link retry.
+  if (p.defines?.[STOCK_PROGRAM_DEFINE] !== undefined
+      || (p.shaderID === 'physical' && stockVertexLayout(p))) {
     p.flightStock = true;
     return;
   }
