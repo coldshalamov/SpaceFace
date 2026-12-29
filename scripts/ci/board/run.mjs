@@ -31,19 +31,32 @@ export function driver(text) {
   return text;
 }
 
+// Run one script byte for byte in both disposable trees. A newer candidate
+// may add a benchmark mode (e.g. light enemies) that the base never had.
+// Profiles depend on matching instrumentation and light fixtures on both rigs.
+export function pairedDriver(base,candidate,{light,tail}={}) {
+  const code=driver(base);
+  const same=code===driver(candidate);
+  if (light) assert(code.includes('lightHeld'), 'No Blood support in the base driver');
+  if (light || tail) assert(same, 'Profiles and light fixtures need matching benchmark versions');
+  return {code,same};
+}
+
 function runCase(row,{axis,tests=[]}) {
   const samples=[];
   const packet={ row, samples, cpu:cpus()[0]?.model, node:process.version };
   const file='result.json';
   try {
     const config=scenes[row.id], budget=modes[row.mode];
-    let first;
-    for (const cwd of ['base','candidate']) {
+    const arms=['base','candidate'];
+    for (const cwd of arms) {
       assert.equal(execFileSync('git',['rev-parse','HEAD'],{cwd,encoding:'utf8'}).trim(),row[cwd]);
-      const code=driver(readFileSync(cwd+'/scripts/bench-sim-fight.mjs','utf8'));
-      if (first) assert(first === code, 'Benchmark code differs. Compare commits with the same driver.');
-      if (config.light) assert(code.includes('lightHeld'), 'No Blood support in this driver');
-      first=code;
+    }
+    const source=cwd=>readFileSync(cwd+'/scripts/bench-sim-fight.mjs','utf8');
+    const {code,same}=pairedDriver(source('base'),source('candidate'),{light:config.light,tail:budget.tail});
+    packet.driver=row.base;
+    if (!same) console.log('Using the base benchmark for both arms',row.base);
+    for (const cwd of arms) {
       writeFileSync(cwd+'/scripts/.measure-worker.mjs',code,{flag:'wx'});
     }
     if(axis) {
