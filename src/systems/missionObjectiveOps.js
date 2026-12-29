@@ -5,6 +5,7 @@ import { isSlateCore, slateCoreAtReceiver, prepareSlateReceipt } from '../missio
 import { isWeighingOperation, isWeighingCasualty } from '../missions/weighingWorksite.js';
 import { isMawWorksite, acceptMawImpact, loseMawBody, hasMawReceiving, mawAtReceiver, prepareMawReceipt } from '../missions/mawWorksite.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
+import { landmarkRecoveryRef } from '../data/landmarkMissions.js';
 import { authoredStarterSite, starterBuoySpec, starterMiningReceiptMatches, isOriginalStarterBuoyTow, playerHoldsStarterBuoy } from '../missions/starterWorkday.js';
 import { authoredCinderRoute, observeCinderKill, cinderExtrasSatisfied, acceptCinderRookReceipt, driveCinderRoute } from '../missions/cinderRoute.js';
 import { recordFurnaceAftermathFact, prepareFurnaceSettlement } from '../missions/furnaceWorksiteRuntime.js';
@@ -1125,8 +1126,7 @@ export const missionObjectiveOps = {
       const player = this.state.entities && this.state.entities.get(this.state.playerId);
       if (!target || !player || !target.pos || !player.pos) continue;
       const maxRangeWu = Math.max(1, Math.min(300, Number(probe.maxRangeWu) || 300));
-      const signalKind = typeof probe.signalKind === 'string' && probe.signalKind
-        ? probe.signalKind : 'archive';
+      const signalKind = typeof probe.signalKind === 'string' && probe.signalKind ? probe.signalKind : 'archive';
       if (distSq(target.pos, player.pos) > maxRangeWu * maxRangeWu) continue;
       const signal = payload.signals.find((row) => row
         && String(row.entityId) === String(target.id)
@@ -1147,7 +1147,7 @@ export const missionObjectiveOps = {
         missionId: mission.id,
         sectorId: probe.sectorId,
         poiId: probe.poiId,
-        targetRef: probe.targetRef || null,
+        targetRef: landmarkRecoveryRef(probe),
         signalId: signal.id || null,
         artifact: { ...artifact },
         returnedAt,

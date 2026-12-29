@@ -577,6 +577,34 @@ export function validateLandmarkQuestOffer(offer) {
     && Number(offer.minRep) === definition.minRep;
 }
 
+// Accepted offers keep their original ids across saves. Two offices use a
+// different local catalogue number from the one printed on the landmark.
+function probeDefinition(probe) {
+  const q = LANDMARK_QUEST_BY_ID.get(probe?.questId);
+  return q && probe.sectorId === q.sectorId && probe.poiId === q.poiId
+    && probe.targetRef === q.targetRef && probe.artifact?.id === q.artifact.id
+    && probe.signalKind === (q.signalKind || 'archive') ? q : null;
+}
+
+export function landmarkRecoveryRef(probe) {
+  const q = probeDefinition(probe);
+  if (q === KEPLER_SURPLUS_MOVE) return 'landmark_c8_flight_deck';
+  if (q === PROTEUS_WELL_SOUNDING) return 'landmark_c10_funnel';
+  return probe?.targetRef || null;
+}
+
+export function activeLandmarkProbe(jobs, sectorId, poiId) {
+  if (!Array.isArray(jobs) || !poiId) return null;
+  for (const job of jobs) {
+    if (job?.source !== LANDMARK_QUEST_SOURCE || job.status !== 'active'
+      || job.type !== 'recon_scan' || job.destSectorId !== sectorId) continue;
+    const probe = job.params?.landmarkProbe;
+    if (probe?.poiId === poiId && probe.sectorId === sectorId && !probe.returned
+      && job.sourceOfferId === probe.questId && probeDefinition(probe)) return probe;
+  }
+  return null;
+}
+
 export default CAVED_SHAFT_PROBE;
 
 /** C6-only journal projection. No board, discovery, mission or saved state is written here. */

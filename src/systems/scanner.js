@@ -6,7 +6,9 @@ import { LANTERN_WARD_REPAIR_ACTION, isLanternWardNessa } from '../data/lanternW
 // Consumes the locked input edge `state.input.actions.scanPulse` and annotates live entities with
 // plain data fields that UI/render layers can read. No wall-clock; durations are simTime-based.
 // Ghost reveal uses entity-keyed deterministic streams (hash32), not ambient Math.random.
-import { SHARD_SPHERE_SONG } from '../data/landmarkMissions.js';
+import { activeLandmarkProbe, SHARD_SPHERE_SONG } from '../data/landmarkMissions.js';
+import { activeSectorBag } from '../world/activeSectorBag.js';
+import { getDressingRow } from '../world/dressingTable.js';
 import { asteroidScanGlyph } from '../data/mining.js';
 import { mothlightScannerReading } from '../data/mothlight.js';
 import { borrowedVoiceScannerReading } from './borrowedVoice.js';
@@ -1137,14 +1139,24 @@ function collectSignalCandidates(state, sectorId, origin, nearby = [], profile =
     });
   }
 
+  const surveys = state.missions?.active;
+  const surveying = surveys?.length && activeSectorBag(state.world, sectorId);
   for (const poi of active && active.pois || []) {
     if (!poi) continue;
-    const entity = state.entities && state.entities.get && state.entities.get(poi.id);
+    const probe = surveying && activeLandmarkProbe(surveys, sectorId, poi.poiId);
+    const entity = state.entities?.get?.(poi.id) || (probe && getDressingRow(state, poi.id));
     const entityData = entity && entity.data || {};
+    // A hired probe can reread an already investigated landmark. Only the
+    // accepted job and its live, close carrier get this return. Passive
+    // charts and other visits retain the ordinary signal and discovery rules.
+    const reading = probe && entity?.alive && entity.pos && entityData.poiId === poi.poiId
+      && entityData.sectorId === sectorId && distXZDefaulted(origin, entity.pos) <= Math.min(300, probe.maxRangeWu)
+      && (!(poi.requiresTriangulation || entityData.requiresTriangulation)
+        || poi.anomalyTriangulated || entityData.anomalyTriangulated);
     const explicitKind = String(poi.scannerSignalKind || entityData.scannerSignalKind || '').trim().toLowerCase();
-    if (!(poi.hidden || String(poi.type || '').toLowerCase() === 'anomaly'
+    if (!(reading || poi.hidden || String(poi.type || '').toLowerCase() === 'anomaly'
       || Object.hasOwn(SIGNAL_KIND_PRIORITY, explicitKind))) continue;
-    const kind = signalKindForPoi(poi, entityData);
+    const kind = reading ? probe.signalKind : signalKindForPoi(poi, entityData);
     if (!kind) continue;
     const pos = entity && entity.pos || poi.pos;
     if (!pos) continue;
@@ -1163,9 +1175,10 @@ function collectSignalCandidates(state, sectorId, origin, nearby = [], profile =
       triangulated: poi.anomalyTriangulated === true || entityData.anomalyTriangulated === true,
       triangulation: poi.triangulation || entityData.triangulation || null,
       resonanceScanResponse: entityData.resonanceScanResponse === true,
-      repeatableScannerSignal: entityData.repeatableScannerSignal === true,
+      repeatableScannerSignal: reading || entityData.repeatableScannerSignal === true,
       manualInvestigation: poi.manualInvestigation === true || entityData.manualInvestigation === true,
       signalPriority: scannerSignalPriorityFor(poi, entityData),
+      surveyReading: !!reading,
     });
   }
 
@@ -1828,6 +1841,7 @@ export const scanner = {
     // (authored 3 or omitted) is what the suite tightens — see effectiveAnomalyRequiredPings.
     const pingReduction = sumFittedModuleMod(state, 'anomalyPingReduction');
     const rows = [];
+    let readings;
     for (const candidate of raw) {
       const resonanceSignal = candidate.resonanceScanResponse === true
         && isResonanceObeliskSignal(sectorId, candidate.sourceId);
@@ -2039,11 +2053,16 @@ export const scanner = {
         }
       }
       own.records[record.id] = record;
-      rows.push(record);
+      // The mission owner consumes the same six returns as the pilot. A
+      // completed census must still fit beside the seventeen memorial hulls.
+      if (candidate.surveyReading) (readings ||= []).push(record);
+      else rows.push(record);
     }
     rows.sort(compareSignalRows);
     pruneSignalRecords(own);
-    return visibleSignalRows(rows, 6);
+    // Reserve space without stealing the headline from a distress call.
+    return readings ? visibleSignalRows(readings.concat(rows), 6).sort(compareSignalRows)
+      : visibleSignalRows(rows, 6);
   },
 
   _trackSignal(payload) {
