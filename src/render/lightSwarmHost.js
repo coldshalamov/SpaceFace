@@ -10,18 +10,27 @@ import { bigSwarmOn } from '../core/bigSwarmFlag.js';
 // hull bytes already decoded, so nothing waits on a file in flight.
 export function ensureLightSwarm(owner, warn) {
   if (owner._lightSwarm || !owner.scene) return owner._lightSwarm;
-  owner._lightSwarm = createLightSwarm(owner.scene, {
+  const { scene, state } = owner, render = state.render;
+  let swarm;
+  // Shared meshes prepare inside the constructor, before the swarm is assigned.
+  const current = () => owner.scene === scene && owner.state === state && state.render === render
+    && (!swarm || owner._lightSwarm === swarm);
+  swarm = createLightSwarm(scene, {
     hullBytes: lightHullBytes(),
     // In flight a mesh built late compiles through the paced admission; behind the veil warm() does it.
-    prepare: (mesh) => {
-      if (owner.state?.mode !== 'flight') return;
+    prepare: async (mesh) => {
+      if (!current() || state.mode !== 'flight') return;
       // An empty mesh can be refused; an unheard rejection would reach the player as an error.
-      Promise.resolve(owner.state.render?.compileObjectPipelines?.(mesh))
-        .catch((error) => warn('light-swarm-compile-failed', '[render] light swarm compile failed', error));
+      try {
+        await render?.compileObjectPipelines?.(mesh);
+      } catch (error) {
+        if (current()) warn('light-swarm-compile-failed', '[render] light swarm compile failed', error);
+      }
     },
   });
-  if (owner.state.render) owner.state.render.lightSwarm = owner._lightSwarm;
-  return owner._lightSwarm;
+  owner._lightSwarm = swarm;
+  if (render) render.lightSwarm = swarm;
+  return swarm;
 }
 // With the big swarm on, hulls are read, built, compiled and uploaded while the loading screen is still up, so
 // the first enemy seen costs nothing. A failure leaves the swarm to compile in flight; it never stops a launch.

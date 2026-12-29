@@ -408,6 +408,19 @@ test('renderer: a mesh refused in flight is a warning, never an unhandled reject
   assert.equal(owner.state.render.lightSwarm, owner._lightSwarm);
 });
 
+test('a retired in-flight compile cannot use up the next swarm warning', async t => {
+  let fail;
+  const pending = new Promise((_, reject) => { fail = reject; });
+  const { owner, warnings, warn } = rendererSide({ compile: () => pending });
+  const old = ensureLightSwarm(owner, warn);
+  t.after(() => old.dispose());
+  owner._lightSwarm = null;
+  owner.state.render = {};
+  fail(new Error('retired carrier'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(warnings, []);
+});
+
 test('renderer: the loading screen warms every mesh, and only when the big swarm is on', async () => {
   const seen = [];
   const { owner, warnings, warn } = rendererSide({ compile: async (mesh, options) => { assert.equal(options.openingRequired, true); seen.push(mesh.name); } });
