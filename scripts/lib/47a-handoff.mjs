@@ -168,7 +168,7 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
       // A restored line is already live. No fresh latch event is required,
       // and the previous pilot sample belongs to the old pair of bodies.
       const line = !released && playerTetherLink(state);
-      const easing = line?.loadRatio > .5;
+      const easing = line?.nearBreakWarned || line?.loadRatio > .5;
       if (!easing && stick && tick % 12 && lastShip === player() && lastShip?.alive
           && (released || (lastLoad?.alive && state.entities.get(lastLoad.id) === lastLoad))) return stick;
       const ship = player(), load = released ? ship : actor(SPINDLE), goal = targetId && actor(targetId);
@@ -180,17 +180,20 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
       // Neutral holds the ship against the coasting load. Instead close the
       // opening gap while the tension gauge climbs, then resume the course.
       if (easing) {
-        // In a fast swing the load can cross the entire bow during one
-        // warning. Aim for the relative position at the end of that span.
-        const lead = line.nearBreakWarned ? LINE_ENVELOPE.warningTicks * SIM_DT : 0;
         const rx = load.pos.x - ship.pos.x, rz = load.pos.z - ship.pos.z;
-        const vx = load.vel.x - ship.vel.x, vz = load.vel.z - ship.vel.z;
-        const dx = rx + vx * lead, dz = rz + vz * lead;
-        // A quarter stick cannot catch a load pulling away at twice cruise
-        // speed within one warning. Back off as soon as the gap starts closing.
-        const separating = (rx * vx + rz * vz) / (Math.hypot(rx, rz) || 1);
-        const catchUp = lead ? Math.min(.5, Math.max(0, separating) / (4 * TOW_SPEED)) : 0;
-        const scale = (.25 + catchUp) / (Math.hypot(dx, dz) || 1);
+        let dx = rx, dz = rz, effort = .25;
+        if (line.nearBreakWarned) {
+          // Match both velocity components. A fast crossing can have zero
+          // radial speed, yet pull the rope taut on the far side in one tick.
+          // Only close the free space between the hulls, at most at tow speed.
+          const span = Math.hypot(rx, rz);
+          const gap = Math.max(0, span - ship.radius - load.radius);
+          const close = Math.min(TOW_SPEED, gap / (LINE_ENVELOPE.warningTicks * SIM_DT)) / (span || 1);
+          dx = load.vel.x - ship.vel.x + rx * close;
+          dz = load.vel.z - ship.vel.z + rz * close;
+          effort += Math.min(.5, Math.max(0, Math.hypot(dx, dz) - TOW_SPEED) / (4 * TOW_SPEED));
+        }
+        const scale = effort / (Math.hypot(dx, dz) || 1);
         stick = null;
         return { ...input, moveX: dx * scale, moveZ: dz * scale };
       }

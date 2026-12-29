@@ -120,6 +120,30 @@ test('an overload warning leads the spindle instead of accelerating a wide swing
     'still close the gap but counter the sideways separation');
 });
 
+test('a warned pilot cancels sideways slip throughout the warning, including a brief slack tick', () => {
+  // First warnings of the courier and specialist in endurance 52441995696.
+  for (const [tick, x, z, vx, vz, lx, lz, lvx, lvz] of [
+    [7976, 111, -254, 44, -124, 152, -228, 4, -10],
+    [16329, 261, -368, 14, 22, 220, -369, -35, -23],
+  ]) {
+    const { route, pilot, load, state } = crossingTow();
+    Object.assign(pilot, { pos: { x, z }, vel: { x: vx, z: vz } });
+    Object.assign(load, { pos: { x: lx, z: lz }, vel: { x: lvx, z: lvz } });
+    const line = { state: 'active', ownerId: pilot.id, targetId: load.id,
+      loadRatio: 1, nearBreakWarned: true };
+    state.combat.attachments = { byId: { line } };
+    for (const dt of [0, 1]) {
+      if (dt) line.loadRatio = .2;
+      const { moveX, moveZ, brake } = route.steer(tick + dt, {});
+      const effort = Math.hypot(moveX, moveZ);
+      const along = (lvx - vx) * moveX + (lvz - vz) * moveZ;
+      assert(!brake && effort > .5 && effort <= 1 && along > 0);
+      const slip = Math.abs((lvx - vx) * moveZ - (lvz - vz) * moveX) / effort;
+      assert(slip <= 12, `tick ${tick + dt}: no more than tow speed left across the thrust axis`);
+    }
+  }
+});
+
 test('restoring a tow discards the old course and reads the restored winch without a new latch', () => {
   const { route, pilot, load, state, rock } = crossingTow();
   rock.alive = false;
