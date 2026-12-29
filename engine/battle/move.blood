@@ -53,10 +53,10 @@ fn cut(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32
     let rz = vz - b[VZ * n + j]
     if rx * rx + rz * rz < fast || (remain && vx * vx + vz * vz < fast) { return }
     let credited = b[CREDIT * n + i] > 0.0 || b[CREDIT * n + j] > 0.0
-    // Don't plough a pursuer with an unclaimed husk already moving away.
-    // Deliberate throws, chain credit and the saw's own cut keep their contact rule.
-    if remain && !credited && b[FLUNG * n + i] <= 0.0 && b[FLUNG * n + j] <= 0.0 {
-        if vx * nx + vz * nz < f[F_BOWL] || rx * nx + rz * nz < f[F_BOWL] { return }
+    // A prior hit on the victim does not arm the other body's husk.
+    // A thrown victim may itself close the gap, but separation is no blow.
+    if remain && b[CREDIT * n + i] <= 0.0 && b[FLUNG * n + i] <= 0.0 {
+        if rx * nx + rz * nz < f[F_BOWL] || (b[FLUNG * n + j] <= 0.0 && vx * nx + vz * nz < f[F_BOWL]) { return }
     }
     let glue = k[ki + K_GLUE]
     if remain && glue > 0.0 {
@@ -300,11 +300,10 @@ priv fn shove_out(mut h: [u32], f: [f32], o: [f32], mut e: [f32], w: u64, jx: f3
                     let brittle = touching && (k[u[KIND * n + i].to_u64() * K_W + K_BITS].to_u32() & B_BRITTLE) != 0
                     let ploughed = touching && plough > 0.0 && u[CLASS * n + i] == ENEMY && (brittle || b[HULL * n + i] < o[O_PLOUGHHULL * m + w]) && ux * ux + uz * uz >= plough * plough
                         && (ux - b[VX * n + i]) * (ux - b[VX * n + i]) + (uz - b[VZ * n + i]) * (uz - b[VZ * n + i]) >= plough * plough
-                    // In Adventure a loose rock or wreck must drive into the hull. Sliding past
-                    // or pulling apart still resolves the overlap below. Keep throws and Brood contact kills.
-                    if ploughed && f[F_UNCAUSED] > 0.0 && kind == 3.0 && !owned && !brittle
-                        && b[CREDIT * n + i] <= 0.0 && b[FLUNG * n + i] <= 0.0 {
-                        ploughed = ux * nx + uz * nz >= plough
+                    // An unclaimed ship, rock or wreck in Adventure needs an actual impact.
+                    // The victim's credit affects who gets paid, never whether a graze kills.
+                    if ploughed && f[F_UNCAUSED] > 0.0 && (kind == 2.0 || kind == 3.0) && !owned && !brittle {
+                        ploughed = (b[FLUNG * n + i] > 0.0 || ux * nx + uz * nz >= plough)
                             && (vox - b[VX * n + i]) * nx + (voz - b[VZ * n + i]) * nz >= plough
                     }
                     if ploughed {
@@ -356,10 +355,11 @@ priv fn shove_out(mut h: [u32], f: [f32], o: [f32], mut e: [f32], w: u64, jx: f3
                             }
                             vox = ux + dvx
                             voz = uz + dvz
-                            // Anything dynamic that is itself moving into it at bowling speed hits like a ball, whoever
-                            // set it moving (today's plough law); credit only decides who is paid. A parked ship is not.
+                            // The host withholds plough from light unclaimed debris. Keep its
+                            // impulse above, but don't start a chain of tumbling ships with it.
                             let bowl = f[F_BOWL]
-                            let moving = wo > 0.0 && bowl > 0.0 && ram > 0.0 && ux * nx + uz * nz >= bowl
+                            let chip = f[F_UNCAUSED] > 0.0 && kind == 3.0 && !owned && plough <= 0.0
+                            let moving = !chip && wo > 0.0 && bowl > 0.0 && ram > 0.0 && ux * nx + uz * nz >= bowl
                             let flung = b[FLUNG * n + i] > 0.0
                             let loose = flung || b[TUMBLE * n + i] > 0.0
                             let own = loose && b[CREDIT * n + i] > 0.0

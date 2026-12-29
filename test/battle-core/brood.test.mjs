@@ -27,9 +27,11 @@ test('what kills each family, one wound at a time', () => {
 });
 
 test('a drifting husk crushes by impact, never just by being fast while moving away', () => {
-  function meet(vx, vz, targetVx, thrown = false) {
+  function meet(vx, vz, targetVx, thrown = false, targetCredit = 0, targetFlung = 0) {
     const r = newRoom('sawblade'), i = r.slots[0], { body, mark, call } = r.w;
     body.VX[i] = targetVx;
+    body.CREDIT[i] = targetCredit;
+    body.FLUNG[i] = targetFlung;
     const piece = r.spawn('remain:husk_shards', 195, 0);
     call.push(piece, vx, vz, thrown ? 1 : 0, thrown ? 5 : 0);
     call.grid(); call.collide();
@@ -39,6 +41,9 @@ test('a drifting husk crushes by impact, never just by being fast while moving a
   assert.deepEqual(meet(0, 39, 0), [false, false], 'sliding past');
   assert.deepEqual(meet(39, 0, 100), [false, false], 'target escaping');
   assert.deepEqual(meet(39, 0, 0), [true, false], 'incoming husk');
+  assert.deepEqual(meet(0, 39, 0, false, 1), [false, true], 'credit on the blade cannot arm a passing husk');
+  assert.deepEqual(meet(39, 0, 100, false, 1, 1), [false, true], 'thrown blade is pulling away');
+  assert.deepEqual(meet(39, 0, 0, false, 1), [true, true], 'real impact carries the existing claim');
   assert.deepEqual(meet(39, 0, 0, true), [true, true], 'a player throw still pays');
 });
 

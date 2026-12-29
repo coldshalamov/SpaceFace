@@ -24,15 +24,17 @@ function step(w, visit = () => {}, think = true) {
 
 test('Adventure loose-body plough requires inward motion against the light hull', () => {
   const w = world();
-  function brush(vx, vz, { ship = 0, owned = false, flung = false, brittle = false, swarm = false } = {}) {
+  function brush(vx, vz, { ship = 0, owned = false, flung = false, brittle = false, swarm = false,
+    tagged = false, kind = 3 } = {}) {
     room(w, { player: [-300, 0] });
     w.f[L.F_UNCAUSED] = swarm ? 0 : 1;
     kindRow(w, 1, { RADIUS: 12, CRASHSPEED: 30, HULL: 16, BITS: brittle ? L.B_BRITTLE : 0 });
     // One unit of overlap. The contact normal is +X, so Z only slides across the hull.
     const i = spawn(w, 71, 0, ship, 0);
+    if (tagged) w.body.CREDIT[i] = 4;
     if (flung) { w.body.FLUNG[i] = 1; w.body.CREDIT[i] = 2; }
     w.h[L.H_ON] = 2;
-    const rock = { KIND: 3, X: 0, Z: 0, R: 60, VX: vx, VZ: vz, INVM: 1 / 1600, RAM: 1,
+    const rock = { KIND: kind, X: 0, Z: 0, R: 60, VX: vx, VZ: vz, INVM: 1 / 1600, RAM: 1,
       CREDIT: +owned, PLOUGH: 26, PLOUGHHULL: 20 };
     for (const [key, val] of Object.entries(rock)) w.out[`O_${key}`][1] = val;
     w.call.begin(); w.call.grid(); w.call.collide();
@@ -48,10 +50,44 @@ test('Adventure loose-body plough requires inward motion against the light hull'
   assert.deepEqual(brush(1, 39), safe, 'grazing despite high total speed');
   assert.deepEqual(brush(26, 0), kill, 'head-on at the threshold');
   assert.deepEqual(brush(39, 0), kill, 'hard impact');
+  const marked = { ...safe, paid: true };
+  assert.deepEqual(brush(0, 39, { tagged: true }), marked, 'a previous hit does not turn a graze into a crush');
+  assert.deepEqual(brush(-39, 0, { tagged: true }), marked, 'the rock is leaving a wounded hull');
+  assert.deepEqual(brush(-39, 0, { flung: true, ship: 100 }), marked, 'separating even after a throw');
+  assert.deepEqual(brush(39, 0, { tagged: true }), { ...kill, paid: true }, 'a true follow-up hit still pays');
+  assert.deepEqual(brush(0, 39, { kind: 2 }), safe, 'a heavy allied ship slides past');
+  assert.deepEqual(brush(39, 0, { kind: 2 }), kill, 'a heavy allied ship hits head-on');
   assert.deepEqual(brush(0, 39, { owned: true }), { ...kill, paid: true }, 'player throw');
   assert.deepEqual(brush(-39, 0, { ship: -100, flung: true }), { ...kill, paid: true }, 'flung ship');
   assert.deepEqual(brush(0, 39, { brittle: true }), kill, 'brittle Brood');
   assert.deepEqual(brush(0, 39, { swarm: true }), kill, 'Swarm contact law');
+});
+
+test('a loose chip cannot start a bowling chain in an Adventure raid', () => {
+  const w = world();
+  function chip({ owned = false, swarm = false } = {}) {
+    room(w, { player: [-300, 0] });
+    w.f[L.F_UNCAUSED] = swarm ? 0 : 1;
+    kindRow(w, 1, { RADIUS: 12, MASS: 16, HULL: 16, CRASHSPEED: 30, CRASHHURT: 0.12 });
+    const i = spawn(w, 16, 0);
+    w.body.HULL[i] = 1;
+    // A one-ton fragment. The host admits a player throw at any mass,
+    // but no unclaimed debris below the plough mass.
+    w.h[L.H_ON] = 2;
+    const piece = { KIND: 3, X: 0, Z: 0, R: 5, VX: 150, VZ: 0, INVM: 1, RAM: 1,
+      CREDIT: +owned, PLOUGH: owned ? 26 : 0, PLOUGHHULL: 20 };
+    for (const [key, val] of Object.entries(piece)) w.out[`O_${key}`][1] = val;
+    w.call.begin(); w.call.grid(); w.call.collide();
+    return { hull: w.body.HULL[i], tumble: w.body.TUMBLE[i], vx: w.body.VX[i], paid: w.body.CREDIT[i] > 0 };
+  }
+  const loose = chip();
+  assert.equal(loose.hull, 1, 'an ordinary chip cannot finish a wounded hull');
+  assert.equal(loose.tumble, 0, 'no second-hand ball');
+  assert.ok(loose.vx > 0, 'it still transfers momentum');
+  const thrown = chip({ owned: true });
+  assert.equal(thrown.hull, 0);
+  assert.equal(thrown.paid, true, 'a player throw still carries its claim');
+  assert.equal(chip({ swarm: true }).hull, 0, 'Swarm keeps its contact law');
 });
 
 test('move: collide, move, push, reap', async () => {
