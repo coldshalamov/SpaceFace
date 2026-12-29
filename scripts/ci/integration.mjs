@@ -29,8 +29,21 @@ export function selectRuns(list, ref, sha) {
   });
 }
 
+// Artifact names use the zero-based index in the run's own matrix. Only the
+// two reviewed layouts are valid. Never infer a smaller matrix from missing files.
+function enduranceGroups(source) {
+  const lanes = Array.from(source.matchAll(/^\s*- \{ group: (\w+), shard: (\d+\/\d+) \}\s*$/gm),
+    ([, group, shard]) => group + ':' + shard);
+  const campaign = lanes.length - 3;
+  const expected = Array.from({ length: campaign }, (_, i) => 'campaign:' + (i + 1) + '/' + campaign);
+  expected.push('visual:1/2', 'visual:2/2', 'residency:1/1');
+  assert((campaign === 5 || campaign === 6) && lanes.every((lane, i) => lane === expected[i]),
+    'Unrecognized endurance matrix');
+  return { campaign, visual: 2 };
+}
+
 // Keep exact case identities and reasons. Duplicate failures count. A missing shard is never a pass.
-export function failures(dir, workflow) {
+export function failures(dir, workflow, enduranceSource = '') {
   const result = [];
   if (workflow === 'all-tests') {
     for (let i = 1; i <= 14; i++) {
@@ -44,8 +57,9 @@ export function failures(dir, workflow) {
       }
     }
   } else {
-    const groups = workflow === 'check' ? { static: 3, sim: 4, browser: 8, feel: 1 } : { campaign: 5, visual: 2 };
+    const groups = workflow === 'check' ? { static: 3, sim: 4, browser: 8, feel: 1 } : enduranceGroups(enduranceSource);
     let index = 0;
+    let soaks = 0;
     for (const [group, count] of Object.entries(groups)) {
       for (let i = 1; i <= count; i++) {
         const folder = workflow === 'check' ? 'check-report-' + group + (count > 1 ? '-' + i : '') : 'endurance-' + group + '-' + index++;
@@ -56,11 +70,13 @@ export function failures(dir, workflow) {
         assert(r.group === group && (count === 1 || (r.shard.index === i && r.shard.total === count))
           && r.results.length > 0 && r.results.length === r.commandCount
           && r.results.filter(x => !x.ok).length === r.failingCount, 'Incomplete ' + folder);
+        if (group === 'campaign') soaks += r.results.filter(x => x.id === 'check-save-growth-dock-trade').length;
         for (const item of r.results) if (!item.ok) {
           result.push([group, item.id, item.reason, item.classification?.category || '']);
         }
       }
     }
+    if (groups.campaign === 6) assert(soaks === 1, 'Missing or duplicate dock/trade campaign');
   }
   return result;
 }
@@ -139,7 +155,8 @@ function evidence(folder, row) {
   try {
     const pattern = { check: 'check-report-*', 'all-tests': 'failures-*', endurance: 'endurance-*' }[name];
     gh('run', 'download', id, '--pattern', pattern, '--dir', temp);
-    const cases = failures(temp, name);
+    const source = name === 'endurance' ? git('show', row.headSha + ':.github/workflows/endurance.yml') : '';
+    const cases = failures(temp, name, source);
     assert((cases.length > 0 || extra.length > 0) === (row.conclusion === 'failure'), 'Unexplained result ' + id);
     const data = { cases, extra };
     writeFileSync(cache, JSON.stringify(data));

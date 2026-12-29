@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { assessJobs, compare, failures, inspect, nextAction, selectRuns, statusText, verifyCensus, verifyReviewedMerges } from '../scripts/ci/integration.mjs';
@@ -118,4 +118,38 @@ test('a lost or truncated shard cannot turn an incomplete run green', t => {
   assert.throws(() => failures(dir, 'all-tests'), /Incomplete/);
   shard(14, done);
   assert.deepEqual(failures(dir, 'all-tests'), []);
+});
+
+test('endurance compares legacy and current campaign reports with their own visual indexes', t => {
+  const root = mkdtempSync(join(tmpdir(), 'sf-endurance-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const current = readFileSync(new URL('../.github/workflows/endurance.yml', import.meta.url), 'utf8');
+  const legacy = current.replace(/^.*group: campaign, shard: 6\/6.*$/m, '').replaceAll('/6 }', '/5 }');
+  const soak = 'check-save-growth-dock-trade';
+  function report(n, group, index, id, ok = true) {
+    const offset = group === 'campaign' ? 0 : n;
+    const dir = join(root, String(n), 'endurance-' + group + '-' + (offset + index - 1), 'run');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'report.json'), JSON.stringify({
+      group, shard: { index, total: group === 'campaign' ? n : 2 },
+      results: [{ id, ok, reason: 'failed' }], commandCount: 1, failingCount: ok ? 0 : 1,
+    }));
+  }
+  const read = (n, source) => failures(join(root, String(n)), 'endurance', source);
+  for (const n of [5, 6]) {
+    for (let i = 1; i <= 5; i++) report(n, 'campaign', i, 'pilot-' + i);
+    report(n, 'visual', 1, 'flight');
+    report(n, 'visual', 2, 'ship', false);
+  }
+  const visual = ['visual', 'ship', 'failed', ''];
+  assert.deepEqual(read(5, legacy), [visual]);
+  assert.throws(() => read(5, current), /Incomplete/);
+  assert.throws(() => read(6, current), /ENOENT/);
+  report(6, 'campaign', 6, 'pilot-1');
+  assert.throws(() => read(6, current), /Missing or duplicate/);
+  report(6, 'campaign', 6, soak, false);
+  assert.deepEqual(read(6, current), [['campaign', soak, 'failed', ''], visual]);
+  report(6, 'campaign', 1, soak);
+  assert.throws(() => read(6, current), /Missing or duplicate/);
+  assert.throws(() => read(6, current.replace('shard: 6/6', 'shard: 6/7')), /Unrecognized/);
 });
