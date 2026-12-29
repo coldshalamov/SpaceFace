@@ -141,6 +141,22 @@ test('mobile bridge aim is already world-space when the worker reads it', () => 
   } finally { f.dispose(); }
 });
 
+test('local overhead aim and F use canvas coordinates while the HUD keeps client pixels', () => {
+  const f = padFixture(0, 'overhead');
+  try {
+    f.state.input.autoFire = false;
+    f.aim(0, 0);
+    const pointerViewport = () => ({ left: 90, top: 30, width: 800, height: 400 });
+    f.owner._inputContext.registry = new Map([['ui', { worldObject: { pointerViewport } }]]);
+    f.owner.helpers.raycastToPlane = ({ x, y }) => ({ x: 100 * x, z: -100 * y });
+    domPointerMoveEvent(f.owner, { clientX: 690, clientY: 130, overFlightCanvas: true });
+    const { aimWorld, tetherPointer, pointerScreen } = f.aim(0, 0);
+    assert.deepEqual([aimWorld.x, aimWorld.z], [50, -50]);
+    assert.deepEqual([tetherPointer.x, tetherPointer.z], [50, -50]);
+    assert.deepEqual([pointerScreen.x, pointerScreen.y], [690, 130]);
+  } finally { f.dispose(); }
+});
+
 test('a stationary mouse keeps its real point through switching until a deliberate move', () => {
   for (const worker of [false,true]) {
     const f = padFixture(0,'overhead');

@@ -798,14 +798,20 @@ function syncPointerScreen(state, x, y) {
   pointerScreen.active = true;
 }
 
+function worldPointer(host) {
+  return host._inputContext?.registry?.get?.('ui')?.worldObject;
+}
+
+function pointerNdc(host, x, y, out) {
+  const rect = host.helpers?.raycastToPlane && worldPointer(host)?.pointerViewport?.();
+  const { width, height, left = 0, top = 0 } = rect || viewportSize();
+  out.x = width > 0 ? (x - left) / width * 2 - 1 : 0;
+  out.y = height > 0 ? 1 - (y - top) / height * 2 : 0;
+}
+
 function centeredPointer() {
   const { width, height } = viewportSize();
-  return {
-    width,
-    height,
-    cx: width * 0.5,
-    cy: height * 0.5,
-  };
+  return { width, height, cx: width * 0.5, cy: height * 0.5 };
 }
 
 function neutralAutoTargetVector() {
@@ -987,12 +993,10 @@ function capturePointerWorldForHost(host, clientX, clientY, over = host._tetherP
   if (!over || host.state?.mode !== 'flight' || host.state.input?.autoFire
       || shouldNeutralizeFlightInput(host.state, modalInputActive())) return null;
   if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return null;
-  const { width, height } = viewportSize();
   let x, y, z;
   if (typeof host.helpers?.raycastToPlane === 'function') {
     const ndc = host._captureNdc || (host._captureNdc = { x: 0, y: 0 });
-    ndc.x = width > 0 ? clientX / width * 2 - 1 : 0;
-    ndc.y = height > 0 ? 1 - clientY / height * 2 : 0;
+    pointerNdc(host, clientX, clientY, ndc);
     const hit = host.helpers.raycastToPlane(ndc, host._captureHit || (host._captureHit = { x: 0, z: 0 }));
     if (Number.isFinite(hit?.x) && Number.isFinite(hit?.z)) { x = hit.x; y = hit.y; z = hit.z; }
   } else if (host._laneCursorProjection) {
@@ -1002,7 +1006,7 @@ function capturePointerWorldForHost(host, clientX, clientY, over = host._tetherP
   if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
   const world = { x, z, active: true };
   if (Number.isFinite(y)) world.y = y;
-  const pick = host._inputContext?.registry?.get?.('ui')?.worldObject?.pointerPick?.(clientX, clientY);
+  const pick = worldPointer(host)?.pointerPick?.(clientX, clientY);
   if (pick) {
     world.pickId = pick.pickId ?? null;
     world.pickGeneration = pick.pickGeneration ?? null;
@@ -1038,7 +1042,6 @@ export function domPointerMoveEvent(host, d = {}) {
     host._tetherPointerOnCanvas = d.overFlightCanvas;
     if (!d.overFlightCanvas && !d.cursorWorld) host._laneTetherPointer = null;
   }
-  const geometry = centeredPointer();
   if (host.state && host.state.input && host.state.input.autoFire) {
     if (d.neutralize === true || d.uiCommand === true) return;
     // Dynamic combat-stick input records from the mousemove stream ONLY. Browsers
@@ -1056,6 +1059,7 @@ export function domPointerMoveEvent(host, d = {}) {
       host._combatStickPilotRun = host.state.run;
       host._combatStickPilotWave = host.state.run.wave;
     }
+    const geometry = centeredPointer();
     host._screen.x = geometry.cx;
     host._screen.y = geometry.cy;
     host._screen.active = true;
@@ -1065,8 +1069,7 @@ export function domPointerMoveEvent(host, d = {}) {
     host._screen.x = d.clientX;
     host._screen.y = d.clientY;
     host._screen.active = true;
-    host._ndc.x = (host._screen.x / geometry.width) * 2 - 1;
-    host._ndc.y = -(host._screen.y / geometry.height) * 2 + 1;
+    pointerNdc(host, d.clientX, d.clientY, host._ndc);
   }
   syncPointerScreen(host.state, host._screen.x, host._screen.y);
   // Ignore a duplicate compatibility move and accumulate sub-pixel travel. A click

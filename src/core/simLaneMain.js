@@ -2780,10 +2780,10 @@ function buildLane({
   }
 
   function raycastCursor(sx = cursorScreen.x, sy = cursorScreen.y, physical = false) {
-    // Camera/galactic-origin geometry belongs to presentation. The worker has
-    // no renderer raycast helper: recompute at every presentation/input boundary,
-    // even when the cursor has not moved, and ship changed world coordinates.
-    // Within one presented picture the ray is shared/cached by its frame id.
+    // Keep absolute CSS coordinates on the wire. Only the presented ray is canvas-relative.
+    const rect = sx != null && registry?.get?.('ui')?.worldObject?.pointerViewport?.();
+    if (rect) return cursorRay.screenToGround(sx - rect.left, sy - rect.top,
+      rect.width, rect.height, state, physical, presentedFrameId(state));
     const size = viewportSize(cursorViewport);
     return cursorRay.screenToGround(sx, sy, size.w, size.h, state, physical, presentedFrameId(state));
   }

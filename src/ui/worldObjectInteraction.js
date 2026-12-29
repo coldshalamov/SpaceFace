@@ -524,7 +524,9 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     hidePreview();
   }
 
-  function refreshViewport() {
+  // Input rays and hull picks share one CSS rectangle, including a docked or inset canvas.
+  function pointerViewport() {
+    if (!viewportDirty && viewportObserved) return viewport;
     const rect = (canvas && typeof canvas.getBoundingClientRect === 'function')
       ? canvas.getBoundingClientRect() : null;
     if (rect && rect.width > 0 && rect.height > 0) {
@@ -539,6 +541,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
       viewport.top = 0;
     }
     viewportDirty = false;
+    return viewport;
   }
 
   function markViewportDirty() {
@@ -592,7 +595,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     // the two callers cannot keep evicting each other's stationary ray.
     const samePixel = sampled && Math.floor(sampled.x) === Math.floor(x) && Math.floor(sampled.y) === Math.floor(y);
     if (samePixel && frame != null && sampled.frame === frame) return sampled.pick;
-    if (viewportDirty || !viewportObserved) refreshViewport();
+    pointerViewport();
     let entity = samePixel && sampled.pick.pickId != null ? presentableSubject(state, sampled.pick.pickId) : null;
     if (!samePixel || sampled.meshes !== meshes || picker.expired() || movedSincePick(camera, entity)) {
       pickCount++;
@@ -1054,6 +1057,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
   return {
     tick,
     pointerPick,
+    pointerViewport,
     // Only a real hull contact can supply depth. An acquisition margin may
     // offer a convenient rope catch, but never bends a manually aimed bolt.
     pointerSurface(x, y) {

@@ -605,6 +605,45 @@ test('F on a scaled display ropes through the drawn mark and flashes it', async 
   assert.deepEqual(receipts, [drawn.id], 'the worker latched from the drawn mark, not from a fresh pick');
 });
 
+test('an offset high-DPI canvas keeps aim, tag and first rope on the displayed wreck during zoom', async t => {
+  const scene = await pointerScene(t, spawn => ({
+    wreck: spawn('wreck', 132, -40, 18),
+    pebble: spawn('asteroid', 104, -40, 6),
+  }), 1.5);
+  const { canvas, camera, draw, dispatch, events, ui, state, targets: { wreck }, flush } = scene;
+  const left = 90, top = 30, width = 1280, height = 720;
+  canvas.width = width * 2;
+  canvas.height = height * 2;
+  canvas.getBoundingClientRect = () => ({ left, top, width, height, right: left + width, bottom: top + height });
+  draw();
+  // Inside the wreck, though closer to the pebble's centre.
+  const { x, y } = scene.helpers.worldToScreen({ x: 116, z: -40 });
+  for (const type of ['pointermove', 'mousemove']) {
+    const event = { type, target: canvas, pointerType: 'mouse', clientX: x + left, clientY: y + top };
+    dispatch(events, event);
+    dispatch(canvas, event);
+  }
+  draw();
+  assert.equal(ui.worldObject.diagnostics().hoverId, wreck.id);
+  assert.equal(scene.mark?.selected.targetId, wreck.id);
+  dispatch(events, { type: 'keydown', target: scene.doc.body, code: 'KeyF', key: 'KeyF', repeat: false });
+  camera.zoom = 2;
+  camera.updateProjectionMatrix();
+  camera.position.x -= 36;
+  camera.updateMatrixWorld();
+  await flush();
+  const aim = state.input.aimWorld;
+  assert.ok(Math.hypot(aim.x - 116, aim.z + 40) < 1e-5, JSON.stringify(aim));
+  assert.equal(state.player.tether.targetId, wreck.id);
+  assert.deepEqual(scene.receipts, [scene.mark.id]);
+  const columns = { attachmentCapacity: 1, attachments: new Float64Array(COMBAT_DRAW_ATTACHMENT.STRIDE) };
+  const view = createCommittedLineView();
+  view.apply({ epoch: 1, tick: state.tick, attachments: columns.attachments, attachmentCount: fillCommittedLine(state, columns, 0) });
+  assert.equal(view.tether.targetGeneration, wreck.occupantGeneration);
+  const end = view.tether.targetAnchor;
+  assert.ok(Math.hypot(end.x - wreck.pos.x, end.z - wreck.pos.z) <= wreck.radius + 1e-5);
+});
+
 test('F keeps the drawn rock and the presented aim while the camera slides before the next picture', async t => {
   const scene = await pointerScene(t, spawn => ({
     marked: spawn('asteroid', 150, -60, 18),
