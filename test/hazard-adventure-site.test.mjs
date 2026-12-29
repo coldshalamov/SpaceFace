@@ -5,6 +5,9 @@ import { getCombatKernel } from '../src/combat/kernel.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
 import { updateAdventureArenaSites } from '../src/systems/adventureArenaSites.js';
 import { HAZARD_TOTEM_TAG } from '../src/data/hazardTotems.js';
+import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
+
+const forge = (x, z) => sectorLocalToGlobalForSector({ x, z }, 'sector_vesta_forge');
 
 function fixture(t) {
   const sim = createSimulation({ seed: 11, systems: [survivalArena] });
@@ -13,7 +16,7 @@ function fixture(t) {
   helpers.combatPhysics = { createAttachment: () => ({ id: 'joint' }), cutAttachment: () => true };
   state.mode = 'flight';
   state.world.currentSectorId = 'sector_vesta_forge';
-  const player = sim.spawn({ type: 'ship', team: 0, isPlayer: true, pos: { x: -1300, z: 720 },
+  const player = sim.spawn({ type: 'ship', team: 0, isPlayer: true, pos: forge(-1300, 720),
     vel: { x: 0, z: 0 }, radius: 14, mass: 36, hull: 300, hullMax: 300 });
   state.playerId = player.id;
   const arena = sim.registry.get('survivalArena');
@@ -32,9 +35,13 @@ test('the Forge site creates one persistent coil only on entry, never in Helios'
   assert.equal(h.coils().length, 0);
   h.state.world.currentSectorId = 'sector_vesta_forge';
   h.tick();
+  assert.equal(h.coils().length, 0, 'a local chart coordinate cannot create a coil in open space');
+  h.player.pos = forge(-480, 720);
+  h.tick();
   const [coil] = h.coils();
   assert.ok(coil);
   assert.equal(coil.data.hazardTotemSpot, 'arc_yard');
+  assert.deepEqual({ x: coil.pos.x, z: coil.pos.z }, { x: -260, z: 17204 });
   h.player.pos.x += 800;
   h.tick();
   h.player.pos.x -= 800;
@@ -47,7 +54,7 @@ test('the Forge site creates one persistent coil only on entry, never in Helios'
 
 test('the Adventure coil accepts the real Line and charges in open space', (t) => {
   const h = fixture(t);
-  h.player.pos = { x: -480, z: 720 };
+  h.player.pos = forge(-480, 720);
   h.tick();
   const [coil] = h.coils();
   const modes = [];
@@ -76,12 +83,12 @@ test('the yard coil moves on the Line under Adventure Rapier physics', async (t)
   state.input.actions = { brake: false, boost: false, fire: false, tetherFire: false, tetherCut: false };
   state.input.axes = { moveX: 0, moveY: 0, strafe: 0, thrust: 0, turn: 0 };
   const player = runtime.spawn(makeShipEntitySpec('ship_hornet', { isPlayer: true, player: state.player,
-    pos: { x: -330, z: 820 }, factionId: 'faction_free' }));
+    pos: forge(-330, 820), factionId: 'faction_free' }));
   state.playerId = player.id;
   const world = runtime.getSystem('world');
   world.newGame();
   world.enterSector('sector_vesta_forge', {});
-  world.relocatePlayerInSector({ x: -330, z: 820 }, { reason: 'yard-coil-test' });
+  world.relocatePlayerInSector(forge(-330, 820), { reason: 'yard-coil-test' });
   assert.equal(await runtime.getSystem('physics').prepareBackend(state, { reset: true }), true);
   updateAdventureArenaSites(state, bus, DT, runtime.ctx?.helpers);
   const coil = state.entityList.find((e) => e.data?.hazardTotemSpot === 'arc_yard');

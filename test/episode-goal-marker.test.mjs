@@ -22,7 +22,7 @@ import { resolveEpisodeGoal } from '../src/ui/mapAuthority.js';
 import { resolveMinimapObjective } from '../src/ui/chart/chartMinimap.js';
 import { resolveFlightGuidance, flightDestinationSurface, episodeObjectiveSource, objectiveMarkerLine, objectiveTravelReadout } from '../src/ui/hud.js';
 import { chartScreen } from '../src/ui/chart/chartScreen.js';
-import { ADVENTURE_ARENA_SITES } from '../src/data/adventureArenaSites.js';
+import { activeAdventureArenaSiteAt } from '../src/systems/adventureArenaSites.js';
 
 const HELIOS = 'sector_helios_prime';
 const VESTA = 'sector_vesta_forge';
@@ -129,16 +129,17 @@ test('same-sector: the accepted yard raid becomes the GOAL at its authored site 
     state.world.currentSectorId = VESTA;
     const markers = episodeRingMarkers({ state });
     assert.equal(markers.length, 1, 'live producer: one accepted, uncleared ring marker');
-    const site = ADVENTURE_ARENA_SITES.find((entry) => entry.siteId === markers[0].siteId);
+    assert.deepEqual(markers[0].center, { x: -480, z: 720 }, 'the chart retains its local marker');
     const source = episodeObjectiveSource(state, markers);
     assert.ok(source, 'the HUD goal source resolves the episode');
     assert.equal(source.kind, 'episode-site');
     assert.equal(source.episodeId, 'episode_yard_raid');
-    assert.deepEqual({ ...source.pos }, { ...site.center }, 'the fix IS the authored centre, never invented');
+    assert.deepEqual(source.pos, { x: -480, z: 17104 }, 'the flight fix includes the Vesta sector origin');
+    assert.equal(activeAdventureArenaSiteAt(state, source.pos)?.siteId, markers[0].siteId);
     assert.equal(source.radiusWu, 900);
     const view = resolveFlightGuidance(state);
     assert.ok(view.goal, 'the sector-only story hint left by the board yields to the accepted raid');
-    assert.deepEqual(view.goal.pos, site.center);
+    assert.deepEqual(view.goal.pos, source.pos);
     assert.notEqual(view.goal, view.berth, 'the posting station cannot absorb a raid site');
     const scope = resolveMinimapObjective(state, null, view);
     assert.equal(scope.travel, view.goal.travel);
@@ -291,6 +292,10 @@ test('priority: the just-taken episode is the current mission, yard raid then sl
     const source = episodeObjectiveSource(state);
     assert.equal(source.episodeId, 'episode_sluice_run', 'tracking the sluice makes ITS gate the goal');
     assert.equal(source.kind, 'episode-gate');
+    state.world.currentSectorId = CERES_BELT;
+    const sluiceFix = episodeObjectiveSource(state);
+    assert.deepEqual(sluiceFix.pos, { x: -10338, z: 6942 });
+    assert.equal(activeAdventureArenaSiteAt(state, sluiceFix.pos)?.arenaId, 'cinder_sluice');
   } finally {
     sim.dispose();
   }

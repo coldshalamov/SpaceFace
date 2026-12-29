@@ -8,7 +8,7 @@ import { ships, buildSlotList } from '../src/systems/ships.js';
 import { SHIPS } from '../src/data/ships.js';
 import { MODULES } from '../src/data/modules.js';
 import { updateAdventureEpisodes } from '../src/systems/adventureEpisodes.js';
-import { ADVENTURE_ARENA_SITES } from '../src/data/adventureArenaSites.js';
+import { ADVENTURE_ARENA_WORLD_SITES } from '../src/data/adventureArenaSites.js';
 import { adventureRigQuote, compileFittedAttackSpec } from '../src/combat/adventureAttackReaders.js';
 import { telekinesisMaxBoxes } from '../src/data/telekinesis.js';
 import { pilotNodeReading, readPilotTree } from '../src/ui/screens/pilotTree.js';
@@ -56,7 +56,7 @@ test('a rig bought once stacks with the Yard rank in a second slot for free, and
   assert.equal(slots.length, 3);
   state.world.currentSectorId = 'sector_vesta_forge';
   state.mode = 'flight';
-  const site = ADVENTURE_ARENA_SITES.find(s => s.siteId === 'zone_vesta_forge');
+  const site = ADVENTURE_ARENA_WORLD_SITES.find(s => s.siteId === 'zone_vesta_forge');
   const player = helpers.spawnEntity({ pos: { ...site.center }, hull: 100, hullMax: 100 });
   state.playerId = player.id;
   updateAdventureEpisodes(state, bus, 1 / 60, helpers);

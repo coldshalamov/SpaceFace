@@ -6,7 +6,7 @@ import { audio } from '../src/audio/audioSystem.js';
 import { createDockIntent } from '../src/core/dockIntent.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { ADVENTURE_ARENA_SITES } from '../src/data/adventureArenaSites.js';
+import { ADVENTURE_ARENA_WORLD_SITES } from '../src/data/adventureArenaSites.js';
 import { ADVENTURE_EPISODES } from '../src/data/adventureEpisodes.js';
 import { MISSION_TUNING } from '../src/data/missionsData.js';
 import { updateAdventureEpisodes } from '../src/systems/adventureEpisodes.js';
@@ -106,7 +106,7 @@ function dockWithPassengerContracts(h, count) {
 test('the live episode clear puts Kiln, the payout and one hero stinger on the speaker strip', (t) => {
   const h = mount(t);
   const [row] = ADVENTURE_EPISODES;
-  const site = ADVENTURE_ARENA_SITES.find((entry) => entry.siteId === row.siteId);
+  const site = ADVENTURE_ARENA_WORLD_SITES.find((entry) => entry.siteId === row.siteId);
   h.state.entities.get(1).pos = { ...site.center };
   const cast = [];
   const helpers = {

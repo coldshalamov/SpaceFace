@@ -12,9 +12,9 @@
 // stays outside every activation radius.
 
 import { distSqXZ } from '../core/math.js';
-import { ADVENTURE_ARENA_SITES } from '../data/adventureArenaSites.js';
+import { ADVENTURE_ARENA_WORLD_SITES } from '../data/adventureArenaSites.js';
 import { dynamicBodiesNear, shove } from './environmentBodies.js';
-import { cinderSluicePhase, CINDER_SLUICE_SITE_ID } from '../data/environmentalMachinery.js';
+import { CINDER_SLUICE_FIELD } from '../data/environmentalMachinery.js';
 import { updateAdventureEpisodes } from './adventureEpisodes.js';
 
 export const ADVENTURE_ARENA_SITE_RADIUS = 520;
@@ -41,13 +41,13 @@ function siteWorldBag(state) {
   return fresh;
 }
 
-/** The site whose activation radius contains `pos` in the player's current sector, or null. */
+/** The site whose activation radius contains the global `pos` in the player's sector, or null. */
 export function activeAdventureArenaSiteAt(state, pos) {
   if (!state || !pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return null;
   const sectorId = state.world && state.world.currentSectorId;
   if (!sectorId) return null;
   const r2 = ADVENTURE_ARENA_SITE_RADIUS * ADVENTURE_ARENA_SITE_RADIUS;
-  for (const site of ADVENTURE_ARENA_SITES) {
+  for (const site of ADVENTURE_ARENA_WORLD_SITES) {
     if (site.sectorId !== sectorId) continue;
     if (distSqXZ(pos, site.center) <= r2) return site;
   }
@@ -178,16 +178,11 @@ function tickConductSite(state, site, bodies, bus) {
 }
 
 // —— cinder_sluice: the cone current itself stays with environmentalMachinery, the single
-// force writer for that machine. This layer harmonizes: it reads the shared phase and
-// records downstream/upstream passage deeds instead of pushing anything.
-function tickCurrentSiteDeeds(state, site, bag) {
-  const player = state.entities && typeof state.entities.get === 'function'
-    ? state.entities.get(state.playerId) : null;
-  if (!player || !player.pos || !player.vel) return;
-  if (distSqXZ(player.pos, site.center) > ADVENTURE_ARENA_SITE_RADIUS * ADVENTURE_ARENA_SITE_RADIUS) return;
-  const record = state.sites && state.sites.worldById && state.sites.worldById[CINDER_SLUICE_SITE_ID];
-  const phase = cinderSluicePhase(record || null, Number(state.simTime) || 0);
-  const dir = phase && phase.dir ? phase.dir : { x: 1, z: 0 };
+// force writer for that machine. Count motion along the authored axis, including
+// its tilt towards Helios. The phase clock only supplies timing and strength.
+function tickCurrentSiteDeeds(player, bag) {
+  if (!player.vel) return;
+  const dir = CINDER_SLUICE_FIELD.dir;
   const along = player.vel.x * dir.x + player.vel.z * dir.z;
   if (along > 12) {
     bag.deeds.cinderDownstreamRuns = (bag.deeds.cinderDownstreamRuns || 0) + 1;
@@ -215,6 +210,7 @@ export function updateAdventureArenaSites(state, bus, dt, helpers) {
 
   const bag = siteWorldBag(state);
   const site = activeAdventureArenaSiteAt(state, player.pos);
+  if (bag.activeRicochetSite && site?.law !== 'ricochet') bag.activeRicochetSite = null;
   if (!site) {
     if (bag.activeSiteId != null) bag.activeSiteId = null;
     return;
@@ -238,6 +234,10 @@ export function updateAdventureArenaSites(state, bus, dt, helpers) {
     }
   }
   if (docked) return;
+  if (site.law === 'current') {
+    tickCurrentSiteDeeds(player, bag);
+    return;
+  }
 
   const bodies = dynamicBodiesNear(state, site.center, ADVENTURE_ARENA_SITE_RADIUS);
   switch (site.law) {
@@ -252,9 +252,6 @@ export function updateAdventureArenaSites(state, bus, dt, helpers) {
       break;
     case 'conduct':
       tickConductSite(state, site, bodies, bus);
-      break;
-    case 'current':
-      tickCurrentSiteDeeds(state, site, bag);
       break;
     default:
       break;

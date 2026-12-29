@@ -23,14 +23,14 @@
 // of the ring, so neither check may hide behind the site gate.
 
 import { ADVENTURE_EPISODES, episodeForSite } from '../data/adventureEpisodes.js';
-import { ADVENTURE_ARENA_SITES } from '../data/adventureArenaSites.js';
+import { ADVENTURE_ARENA_WORLD_SITES } from '../data/adventureArenaSites.js';
 import { applyFirstHourDefaults } from '../data/firstHourProfileKeys.js';
 import { adventureRigQuote } from '../combat/adventureAttackReaders.js';
 import { composeEncounter } from './encounterComposer.js';
 import { makeEnemySpawnSpec } from './enemySpawnSpec.js';
 import { occupantGenerationOf } from '../core/entity.js';
 
-const SITE_BY_ID = new Map(ADVENTURE_ARENA_SITES.map((site) => [site.siteId, site]));
+const SITE_BY_ID = new Map(ADVENTURE_ARENA_WORLD_SITES.map((site) => [site.siteId, site]));
 const FAR_RIM_FRACTION = 0.8;
 const RIM_ARC_STEP_RAD = 0.18;
 const APPROACH_SPEED_WU_S = 90;

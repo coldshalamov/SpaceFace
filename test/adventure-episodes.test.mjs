@@ -8,8 +8,8 @@ import test from 'node:test';
 
 import { updateAdventureArenaSites } from '../src/systems/adventureArenaSites.js';
 import { ADVENTURE_EPISODES } from '../src/data/adventureEpisodes.js';
-import { ADVENTURE_ARENA_SITES } from '../src/data/adventureArenaSites.js';
-import { CINDER_SLUICE_LOCAL_POS } from '../src/data/environmentalMachinery.js';
+import { ADVENTURE_ARENA_WORLD_SITES } from '../src/data/adventureArenaSites.js';
+import { CINDER_SLUICE_GLOBAL_POS } from '../src/data/environmentalMachinery.js';
 import {
   starterEpisodeOfferReady, starterEpisodeOfferIdsReady, sluiceRunEpisodeOfferReady,
 } from '../src/data/starterJobs.js';
@@ -84,7 +84,7 @@ function makeHelpers(state) {
 }
 
 function yardSite() {
-  return ADVENTURE_ARENA_SITES.find((s) => s.siteId === 'zone_vesta_forge');
+  return ADVENTURE_ARENA_WORLD_SITES.find((s) => s.siteId === 'zone_vesta_forge');
 }
 
 function castOf(state, episodeId) {
@@ -101,6 +101,38 @@ function killAll(state, episodeId, exceptLast = false) {
   for (const entity of victims) entity.alive = false;
   return victims;
 }
+
+test('both live episode rings and their far-rim enemies share the global flight frame', () => {
+  for (const [id, x, z, localX, localZ] of [
+    ['episode_yard_raid', -480, 17104, -480, 720],
+    ['episode_sluice_run', -10338, 6942, 1950, -1250],
+  ]) {
+    const row = ADVENTURE_EPISODES.find((episode) => episode.id === id);
+    const episodes = id === 'episode_sluice_run' ? { episode_yard_raid: { clearedAt: 45 } } : {};
+    const state = makeState({ sectorId: row.sectorId, episodes });
+    const helpers = makeHelpers(state);
+    const bus = makeBus();
+    const flyTo = (px, pz) => {
+      state.entities.get(1).pos = { x: px, z: pz };
+      updateAdventureArenaSites(state, bus, 1 / 60, helpers);
+    };
+    flyTo(localX, localZ);
+    flyTo(x, z + 901);
+    assert.equal(bus.find('episode:spawned').length, 0, id);
+    flyTo(x, z + 900);
+    assert.equal(bus.find('episode:spawned').length, 1, id);
+    assert.equal(bus.find('adventureArenaSite:entered').length, 0, 'the law starts closer than the fight');
+    const cast = castOf(state, id);
+    assert.equal(cast.length, 6);
+    for (const enemy of cast) {
+      assert.ok(enemy.pos.z < z, 'each hull waits across the site from the approaching pilot');
+      assert.ok(Math.abs(Math.hypot(enemy.pos.x - x, enemy.pos.z - z) - 720) < 1e-6);
+    }
+    flyTo(x, z + 520);
+    assert.equal(bus.find('adventureArenaSite:entered')[0].payload.siteId, row.siteId);
+    assert.equal(bus.find('episode:spawned').length, 1, 'entering the inner law does not duplicate the cast');
+  }
+});
 
 test('yard raid: nothing outside the ring, one far-rim cast on entry, clear once, board stops offering', () => {
   const row = ADVENTURE_EPISODES.find((r) => r.id === 'episode_yard_raid');
@@ -194,7 +226,7 @@ test('sluice run: the yard clear gates the ring, then the cast fields and clears
   const bus = makeBus();
   const helpers = makeHelpers(state);
   const player = state.entities.get(1);
-  player.pos = { x: CINDER_SLUICE_LOCAL_POS.x + 400, z: CINDER_SLUICE_LOCAL_POS.z };
+  player.pos = { x: CINDER_SLUICE_GLOBAL_POS.x + 400, z: CINDER_SLUICE_GLOBAL_POS.z };
 
   updateAdventureArenaSites(state, bus, 1 / 60, helpers);
   assert.equal(bus.find('episode:spawned').length, 0, 'no yard clear, no sluice spawn');

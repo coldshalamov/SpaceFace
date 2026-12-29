@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { checkpointFlight } from './helpers/checkpoint-flight.mjs';
 import { campaignStore } from './helpers/campaignStore.mjs';
 import { ADVENTURE_EPISODES } from '../src/data/adventureEpisodes.js';
-import { ADVENTURE_ARENA_SITES } from '../src/data/adventureArenaSites.js';
+import { ADVENTURE_ARENA_WORLD_SITES } from '../src/data/adventureArenaSites.js';
 import { adventureFittedRank, normalizeAdventurePilot } from '../src/data/pilotAdventure.js';
 import { SWARM_RANK_BOUNCE_ID, swarmRankCapFor } from '../src/data/swarmRanks.js';
 import { updateAdventureEpisodes } from '../src/systems/adventureEpisodes.js';
@@ -12,7 +12,7 @@ import { runSession } from '../src/systems/runSession.js';
 import { episodeBoardPresentation, episodeDossierHtml } from '../src/ui/station/screens/contracts.js';
 
 const cinder = ADVENTURE_EPISODES.find(row => row.id === 'episode_sluice_run');
-const site = ADVENTURE_ARENA_SITES.find(row => row.siteId === cinder.siteId);
+const site = ADVENTURE_ARENA_WORLD_SITES.find(row => row.siteId === cinder.siteId);
 const cap = swarmRankCapFor(SWARM_RANK_BOUNCE_ID);
 
 for (const capped of [true, false]) test('Cinder pays the posted purse and ' +

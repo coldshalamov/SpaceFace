@@ -13,6 +13,7 @@ import { economy } from '../src/systems/economy.js';
 import { missions } from '../src/systems/missions.js';
 import { fragileCargo } from '../src/systems/fragileCargo.js';
 import { episodeRingMarkers } from '../src/ui/chart/chartObjective.js';
+import { sectorGlobalOrigin, sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { flightDestinationSurface, resolveFlightObjectiveCommand } from '../src/ui/hud.js';
 
 const HELIOS = 'sector_helios_prime';
@@ -60,8 +61,9 @@ test('in-sector: the tracked yard raid reads distance and ETA to its site centre
     state.nav.waypoint = null;
     const markers = episodeRingMarkers({ state });
     assert.equal(markers.length, 1, 'live producer: one accepted, uncleared ring marker');
-    const centre = markers[0].center;
+    const centre = sectorLocalToGlobalForSector(markers[0].center, VESTA);
     const player = state.entities.get(state.playerId);
+    player.pos = { ...sectorGlobalOrigin(VESTA) };
     const dist = Math.hypot(centre.x - player.pos.x, centre.z - player.pos.z);
     const speed = 60;
     player.vel = {
@@ -73,7 +75,7 @@ test('in-sector: the tracked yard raid reads distance and ETA to its site centre
     const dest = flightDestinationSurface(state, command);
     assert.equal(dest.show, true, `tracker shows for the tracked episode (owner=${command.owner}, line=${JSON.stringify(dest.line)})`);
     assert.doesNotMatch(dest.line, /ROUTE PENDING/, `tracker names the goal's readings in-sector (owner=${command.owner}, line=${JSON.stringify(dest.line)})`);
-    // 865 m to the shipped yard-raid centre from the spawn point, ETA at 60 m/s closing.
+    // 865 m from Vesta's origin to the yard-raid centre, ETA at 60 m/s closing.
     assert.match(dest.line, /865 m|0\.9 km/, `real distance to the site centre (line=${JSON.stringify(dest.line)})`);
     assert.match(dest.line, /ETA 14s/, `real ETA at the closing speed (line=${JSON.stringify(dest.line)})`);
   } finally {

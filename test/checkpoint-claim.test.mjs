@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { campaignFlight } from './helpers/campaignStore.mjs';
 import { ADVENTURE_EPISODES } from '../src/data/adventureEpisodes.js';
-import { ADVENTURE_ARENA_SITES } from '../src/data/adventureArenaSites.js';
+import { ADVENTURE_ARENA_WORLD_SITES } from '../src/data/adventureArenaSites.js';
 import { adventureFittedRank } from '../src/data/pilotAdventure.js';
 import { updateAdventureEpisodes } from '../src/systems/adventureEpisodes.js';
 import { addCargo } from '../src/systems/cargo.js';
@@ -13,7 +13,7 @@ const raid = ADVENTURE_EPISODES.find(row => row.id === 'episode_yard_raid');
 const rank = s => adventureFittedRank(s.player.pilot, 'gunner_plus_shot');
 function clear(h) {
   const { sim, state } = h;
-  const site = ADVENTURE_ARENA_SITES.find(site => site.siteId === raid.siteId);
+  const site = ADVENTURE_ARENA_WORLD_SITES.find(site => site.siteId === raid.siteId);
   state.world.currentSectorId = raid.sectorId;
   state.entities.get(state.playerId).pos = { ...site.center };
   const tick = () => updateAdventureEpisodes(state, sim.bus, 1 / 60, { spawnEntity: spec => sim.spawn(spec) });

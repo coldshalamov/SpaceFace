@@ -21,7 +21,7 @@ import { createSimulation } from '../src/core/sim.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
 import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
 import { updateAdventureEpisodes } from '../src/systems/adventureEpisodes.js';
-import { ADVENTURE_ARENA_SITES } from '../src/data/adventureArenaSites.js';
+import { ADVENTURE_ARENA_WORLD_SITES } from '../src/data/adventureArenaSites.js';
 import { activityForEncounterSpawn, setEntityDoctrine } from '../src/ai/doctrine.js';
 import { isCorePackCandidate } from '../src/ai/core/brain.js';
 
@@ -45,7 +45,7 @@ function sector(t) {
 
 test('Adventure episode wasps fly with the pack brain once committed', (t) => {
   const { sim, state, pilot } = sector(t);
-  const site = ADVENTURE_ARENA_SITES.find((s) => s.siteId === 'zone_vesta_forge');
+  const site = ADVENTURE_ARENA_WORLD_SITES.find((s) => s.siteId === 'zone_vesta_forge');
   assert.ok(site, 'yard raid site ships');
 
   // Cross the 900 WU ring from its edge: the runner fields the cast at the far rim.

@@ -7,7 +7,8 @@ import {
   activeAdventureArenaSiteAt,
   ADVENTURE_ARENA_SITE_RADIUS,
 } from '../src/systems/adventureArenaSites.js';
-import { ADVENTURE_ARENA_SITES } from '../src/data/adventureArenaSites.js';
+import { ADVENTURE_ARENA_SITES, ADVENTURE_ARENA_WORLD_SITES } from '../src/data/adventureArenaSites.js';
+import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 
 function makeBus() {
   const events = [];
@@ -38,15 +39,37 @@ function makeState({ sectorId, playerPos, run = null, docked = false } = {}) {
 }
 
 function siteById(arenaId) {
-  return ADVENTURE_ARENA_SITES.find((s) => s.arenaId === arenaId);
+  return ADVENTURE_ARENA_WORLD_SITES.find((s) => s.arenaId === arenaId);
 }
 
-test('all five authored sites resolve inside their own sectors', () => {
+test('all five laws start at their real flight positions and stop outside their own 520 WU boundary', () => {
+  // Independently pin the actual entity positions. Helios is the only zero-origin sector.
+  const expected = {
+    helios_core: { x: -480, z: 17104 },
+    lagrange_crucible: { x: -500, z: 800 },
+    cinder_sluice: { x: -10338, z: 6942 },
+    cryo_drift: { x: -540, z: 15904 },
+    storm_lattice: { x: 760, z: -620 },
+  };
+  assert.equal(ADVENTURE_ARENA_SITES.length, Object.keys(expected).length);
   for (const site of ADVENTURE_ARENA_SITES) {
-    const state = makeState({ sectorId: site.sectorId, playerPos: { ...site.center } });
-    const active = activeAdventureArenaSiteAt(state, site.center);
-    assert.ok(active, `${site.arenaId} active at its centre`);
-    assert.equal(active.arenaId, site.arenaId);
+    const center = expected[site.arenaId];
+    const state = makeState({ sectorId: site.sectorId, playerPos: { ...center } });
+    const active = activeAdventureArenaSiteAt(state, center);
+    assert.equal(active?.arenaId, site.arenaId);
+    assert.deepEqual(active.center, center);
+    assert.equal(activeAdventureArenaSiteAt(state, { x: center.x + 520, z: center.z }), active);
+    assert.equal(activeAdventureArenaSiteAt(state, { x: center.x + 521, z: center.z }), null);
+    if (site.sectorId !== 'sector_helios_prime') {
+      assert.equal(activeAdventureArenaSiteAt(state, site.center), null, 'raw chart fix cannot trigger a law');
+    }
+    const bus = makeBus();
+    updateAdventureArenaSites(state, bus, 1 / 60, null);
+    assert.equal(bus.find('adventureArenaSite:entered')[0].payload.siteId, site.siteId);
+    state.entities.get(1).pos.x += 521;
+    updateAdventureArenaSites(state, bus, 1 / 60, null);
+    assert.equal(state.world.adventureArenaSites.activeSiteId, null);
+    if (site.law === 'ricochet') assert.equal(state.world.adventureArenaSites.activeRicochetSite, null);
   }
 });
 
@@ -103,10 +126,8 @@ test('pull law shoves bodies toward the midpoint and energises the saddle core',
   };
   state.entities.set(50, rock);
   updateAdventureArenaSites(state, bus, 1 / 60, null);
-  // Impulse goes through the physics-authority queue when present; in the bare harness the
-  // fallback is direct velocity. Either way the x-velocity now points at the midpoint.
-  const vx = rock.vel.x + (rock._queuedImpulseX || 0);
-  assert.ok(vx < 0 || (rock.vel.x === 0 && true), `pull direction correct (vx=${rock.vel.x})`);
+  const impulse = consumePhysicsCommand(rock).impulses[0];
+  assert.ok(impulse.x < 0 && impulse.z === 0, 'saddle pulls the rock towards the range midpoint');
   // A body inside the saddle core gets the axial throw and the energised stamp.
   const core = {
     id: 51, type: 'asteroid', pos: { x: site.center.x + 5, z: site.center.z },
@@ -218,11 +239,18 @@ test('cinder_sluice harmonizes by tracking passage deeds, never double-driving t
   const state = makeState({ sectorId: site.sectorId, playerPos: { ...site.center } });
   const bus = makeBus();
   const player = state.entities.get(1);
-  player.vel = { x: 30, z: 0 }; // fast along +x — downstream on the default cone axis
+  // The slightly tilted current gives even a vertical crossing a downstream component.
+  player.vel = { x: 0, z: -100 };
   updateAdventureArenaSites(state, bus, 1 / 60, null);
   const bag = state.world.adventureArenaSites;
   assert.equal(bag.activeSiteId, 'cinder_sluice');
-  assert.ok((bag.deeds.cinderDownstreamRuns || 0) >= 1, 'downstream passage recorded');
+  assert.equal(bag.deeds.cinderDownstreamRuns, 1);
+  player.vel = { x: 0, z: 100 };
+  updateAdventureArenaSites(state, bus, 1 / 60, null);
+  assert.equal(bag.deeds.cinderUpstreamRuns, 1);
+  player.vel = { x: 18, z: 98 }; // almost perpendicular to the cone
+  updateAdventureArenaSites(state, bus, 1 / 60, null);
+  assert.deepEqual(bag.deeds, { cinderDownstreamRuns: 1, cinderUpstreamRuns: 1 });
 });
 
 test('docked players discover but take no physics', () => {

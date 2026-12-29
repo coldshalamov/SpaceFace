@@ -2,6 +2,7 @@
 // Pure frozen data. Coordinates are sector-local. No new atlas places: every site already exists.
 
 import { CINDER_SLUICE_LOCAL_POS, CINDER_SLUICE_SITE_ID } from './environmentalMachinery.js';
+import { sectorLocalToGlobalForSector } from './sectorCoordinates.js';
 import { freezeAll as freezeDeep } from '../core/deepFreeze.js';
 
 export const ADVENTURE_ARENA_SITES = freezeDeep([
@@ -70,6 +71,13 @@ export const ADVENTURE_ARENA_SITES = freezeDeep([
 export const ADVENTURE_ARENA_SITE_BY_ARENA = freezeDeep(
   Object.fromEntries(ADVENTURE_ARENA_SITES.map((row) => [row.arenaId, row])),
 );
+
+// The chart owns sector-local markers. Flight triggers, forces, casts and totems all
+// compare against global entity positions. Resolve once and keep stable site identities.
+export const ADVENTURE_ARENA_WORLD_SITES = freezeDeep(ADVENTURE_ARENA_SITES.map((site) => ({
+  ...site,
+  center: sectorLocalToGlobalForSector(site.center, site.sectorId),
+})));
 
 export const ADVENTURE_LIVE_ARENA_IDS = Object.freeze([
   'helios_core',

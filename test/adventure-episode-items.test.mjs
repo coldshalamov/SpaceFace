@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { updateAdventureEpisodes } from '../src/systems/adventureEpisodes.js';
-import { ADVENTURE_ARENA_SITES } from '../src/data/adventureArenaSites.js';
+import { ADVENTURE_ARENA_WORLD_SITES } from '../src/data/adventureArenaSites.js';
 import { runSession } from '../src/systems/runSession.js';
 import { bandRadio } from '../src/systems/bandRadio.js';
 import { readProfileSettings } from '../src/core/graphicsProfileBootstrap.js';
@@ -22,7 +22,7 @@ import { adventureFittedRank } from '../src/data/pilotAdventure.js';
     ['episode_sluice_run', 'sector_ceres_belt', 'world_site_ceres_cinder_sluice', 'gunner_bounce'],
   ]) {
     state.world.currentSectorId = sector;
-    player.pos = { ...ADVENTURE_ARENA_SITES.find((site) => site.siteId === siteId).center };
+    player.pos = { ...ADVENTURE_ARENA_WORLD_SITES.find((site) => site.siteId === siteId).center };
     updateAdventureEpisodes(state, bus, 1 / 60, helpers);
     const cast = [...state.entities.values()].filter((entity) => entity.data?.episodeId === episode);
     assert.ok(cast.length > 0);

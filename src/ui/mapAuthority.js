@@ -11,7 +11,7 @@ import {
   formatAddressLabel,
 } from '../core/deepSpaceAddress.js';
 import { frameBoth, framePreset, MAP_PRESET_SPAN_WU } from './chart/chartInput.js';
-import { sectorGlobalOrigin } from '../data/sectorCoordinates.js';
+import { sectorGlobalOrigin, sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { formatDistance } from './units.js';
 import { counted } from './numberFormat.js';
 
@@ -633,7 +633,8 @@ export function resolveEpisodeGoal(input = {}) {
     return Object.freeze({
       ...base,
       kind: 'episode-site',
-      pos: Object.freeze(center),
+      // Chart centres are sector-local. Both flight cameras and the tracker read global fixes.
+      pos: Object.freeze(sectorLocalToGlobalForSector(center, currentSectorId)),
       gateSectorId: null,
       gateLabel: null,
     });

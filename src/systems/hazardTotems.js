@@ -47,7 +47,7 @@ import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { isHostileToPlayer } from './scannerReadModel.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
-import { ADVENTURE_ARENA_SITES } from '../data/adventureArenaSites.js';
+import { ADVENTURE_ARENA_WORLD_SITES } from '../data/adventureArenaSites.js';
 import { foundryHallFieldSpot } from '../data/foundryHall.js';
 import {
   HAZARD_SPOTS_BY_ARENA,
@@ -456,7 +456,7 @@ export function createHazardTotemDirector(ctx) {
   }
 
   function onSiteEntered({ siteId } = {}) {
-    const site = ADVENTURE_ARENA_SITES.find((row) => row.siteId === siteId
+    const site = ADVENTURE_ARENA_WORLD_SITES.find((row) => row.siteId === siteId
       && row.sectorId === state.world?.currentSectorId);
     if (!site || !HAZARD_SPOTS_BY_SITE[siteId] || state.run?.kind === 'survival') return;
     if (hall && hall !== site) release();
@@ -1034,7 +1034,7 @@ export function createHazardTotemDirector(ctx) {
           combos.clear();
           if (hall?.siteId) { for (const rec of coils) closeBell(rec); coils = []; hall = null; }
           const activeId = state.world?.adventureArenaSites?.activeSiteId;
-          const site = ADVENTURE_ARENA_SITES.find((row) => row.sectorId === state.world?.currentSectorId
+          const site = ADVENTURE_ARENA_WORLD_SITES.find((row) => row.sectorId === state.world?.currentSectorId
             && HAZARD_SPOTS_BY_SITE[row.siteId]
             && (row.arenaId === activeId || HAZARD_SPOTS_BY_SITE[row.siteId].some((spot) =>
               state.entityList.some((body) => body?.alive !== false && body?.data?.hazardTotemSpot === spot.id))));

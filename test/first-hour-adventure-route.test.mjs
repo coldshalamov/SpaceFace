@@ -16,7 +16,7 @@ import { updateAdventureArenaSites } from '../src/systems/adventureArenaSites.js
 import { makeBudgetApi } from '../src/systems/spawnBudget.js';
 import { fittingsFromDefaultModules, stationShopOffer } from '../src/systems/ships.js';
 import { ADVENTURE_EPISODES } from '../src/data/adventureEpisodes.js';
-import { ADVENTURE_ARENA_SITES } from '../src/data/adventureArenaSites.js';
+import { ADVENTURE_ARENA_WORLD_SITES } from '../src/data/adventureArenaSites.js';
 import { MODULES } from '../src/data/modules.js';
 import { NEW_GAME, NEW_GAME_STARTERS } from '../src/data/newGameDefaults.js';
 import { SECTOR_BY_ID } from '../src/data/sectors.js';
@@ -78,7 +78,7 @@ function harness(t) {
     cast(id) { return [...state.entities.values()].filter((e) => e.data?.episodeId === id); },
     // Cross a ring the way a pilot does, kill the cast through the runner, return the pay.
     clearEpisode(row) {
-      const site = ADVENTURE_ARENA_SITES.find((s) => s.siteId === row.siteId);
+      const site = ADVENTURE_ARENA_WORLD_SITES.find((s) => s.siteId === row.siteId);
       const p = state.entities.get(state.playerId);
       state.world.currentSectorId = row.sectorId;
       p.pos = { x: site.center.x + row.ring.radiusWu + 1100, z: site.center.z };
@@ -171,7 +171,7 @@ test('adventure first hour in order: rope, raider, Helios ticket, yard raid, slu
   assert.ok(state.missions.active.some((m) => m.params?.episodeId === yard.id), 'live accept took the episode');
   h.undock();
   state.world.currentSectorId = yard.sectorId;
-  const site = ADVENTURE_ARENA_SITES.find((s) => s.siteId === yard.siteId);
+  const site = ADVENTURE_ARENA_WORLD_SITES.find((s) => s.siteId === yard.siteId);
   const source = episodeObjectiveSource(state, episodeRingMarkers({ state }));
   assert.equal(source.episodeId, yard.id);
   assert.deepEqual({ ...source.pos }, { ...site.center });
