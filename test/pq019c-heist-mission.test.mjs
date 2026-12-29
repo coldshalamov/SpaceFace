@@ -373,8 +373,16 @@ test('abandoning a heist settles through the arbiter, never behind its back', ()
   const t = scene();
   const m = t.accept();
   t.step(2);
+  const tick = t.state.tick;
   t.bus.emit('ui:abandonMission', { missionId: m.id });
+  // A fence contact can still compete until the flight step closes.
+  assert.equal(m.heist.arbiter.receipt, null);
+  assert.equal(t.counts.missionFailedCount, 0);
+  assert.equal(t.mission(), m);
+  assert.ok(m.heist.arbiter.candidates.some(c => c.kind === 'abandoned' && c.causalTick === tick));
+  t.step(1);
   assert.equal(m.heist.arbiter.receipt.outcome, 'abandoned');
+  assert.equal(m.heist.arbiter.receipt.causalTick, tick);
   const inv = t.invariants(m);
   assertPacketInvariants(inv, { outcome: 'abandoned', witnessedTheft: false });
   assert.equal(t.counts.missionFailedCount, 1);

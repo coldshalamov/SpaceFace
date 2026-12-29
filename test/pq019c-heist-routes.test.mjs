@@ -483,5 +483,9 @@ test('the expiry, absence and abandonment outcomes each speak their own line', (
   const cm = c.accept();
   c.step(2);
   c.bus.emit('ui:abandonMission', { missionId: cm.id });
+  assert.ok(!c.cueMoments().includes('abandoned'), 'no announcement before the flight arbiter decides');
+  c.step(1);
   assert.ok(c.cueMoments().includes('abandoned'));
+  c.step(1);
+  assert.equal(c.cueMoments().filter(moment => moment === 'abandoned').length, 1);
 });
