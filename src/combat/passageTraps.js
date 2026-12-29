@@ -5,8 +5,10 @@ import { projectileAtContact } from '../core/projectileFlight.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { isSurfaceContactReceipt } from '../core/surfaceContact.js';
 import { PASSAGE_BY_SECTOR, passageTrapKey, passageTrapSpent } from '../data/flightPassages.js';
+import { bossOf } from '../systems/capitalBossRecord.js';
 import { getDressingRow, isSolidDressingRow } from '../world/dressingTable.js';
 import { mountedPassageRows } from '../world/flightPassageRun.js';
+import { canFightInPassage } from '../world/passageActivity.js';
 import { publishBlastShove } from './blastShove.js';
 import { AWARENESS, classifyContact, isSurrenderedContact, RELATION } from './contactClassifier.js';
 import { readRecentImpulseProvenance, terrainCrumpleDamage } from './impulseKernel.js';
@@ -23,9 +25,7 @@ const launched = new WeakMap();
 
 function liveSite(state) {
   const site = PASSAGE_BY_SECTOR[state.world?.currentSectorId];
-  if (site?.trap && state.mode === 'flight' && state.run?.kind === 'adventure'
-      && !state.physicsVenue?.active && !state.scenario?.active && state.jump?.state !== 'JUMPING'
-      && state.world.activeSector && state.story?.flags) return site;
+  if (site?.trap && canFightInPassage(state)) return site;
 }
 
 function pursuers(state, row, trap) {
@@ -33,7 +33,7 @@ function pursuers(state, row, trap) {
   const out = [];
   for (const e of nearby) {
     if ((e.type !== 'ship' && e.type !== 'drone') || e.id === state.playerId || !e.alive || !e.collides
-        || e.flags?.docked || !e.pos || e.data?.boss || e.data?.isBoss || e.data?.encounterBoss || e.data?.missionBoss
+        || e.flags?.docked || !e.pos || e.data?.scenarioActorId || bossOf(e) || e.data?.encounterBoss
         || isSurrenderedContact(e) || !isDynamicPhysicsBodyEntity(e)) continue;
     const dx = e.pos.x - row.pos.x, dz = e.pos.z - row.pos.z, dy = (e.pos.y || 0) - (row.pos.y || 0);
     const distance = Math.hypot(dx, dz);
@@ -89,7 +89,7 @@ export function takeSlagImpact(owner, body, hit) {
   const pilot = state.entities.get(state.playerId);
   if (site?.trap.kind !== 'blast' || !pilot?.alive || pilot.flags?.docked
       || pilot.id !== launch.pilotId || pilot.occupantGeneration !== launch.life
-      || !body.alive || body.occupantGeneration !== launch.victim || isSurrenderedContact(body)
+      || !body.alive || body.occupantGeneration !== launch.victim || bossOf(body) || isSurrenderedContact(body)
       || state.tick - launch.tick > SLAM_TICKS) {
     pending.delete(body);
     return;

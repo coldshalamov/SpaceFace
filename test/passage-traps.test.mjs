@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import scenarioContract from '../src/data/scenarios/47a.scenario.json' with { type: 'json' };
 import { solveAimLeadPoint } from '../src/combat/aimAssist.js';
 import { readRecentImpulseProvenance } from '../src/combat/impulseKernel.js';
 import { createBus } from '../src/core/eventBus.js';
@@ -13,6 +14,7 @@ import { SECTORS } from '../src/data/sectors.js';
 import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import { actions } from '../src/systems/actions.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
+import { bossOf, stampBoss } from '../src/systems/capitalBossRecord.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { combat } from '../src/systems/combat.js';
 import { encounterDirector } from '../src/systems/encounterDirector.js';
@@ -21,6 +23,7 @@ import { flightV3 } from '../src/systems/flightV3.js';
 import { input } from '../src/systems/input.js';
 import { missions } from '../src/systems/missions.js';
 import { scanner } from '../src/systems/scanner.js';
+import { scenarioRuntime } from '../src/systems/scenarioRuntime.js';
 import { fittingsFromDefaultModules, makeShipEntitySpec } from '../src/systems/ships.js';
 import { spawnBudget } from '../src/systems/spawnBudget.js';
 import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
@@ -31,6 +34,7 @@ import { world } from '../src/systems/world.js';
 import { passageLoadRead } from '../src/ui/passageLoadGuidance.js';
 import { createToasts } from '../src/ui/toasts.js';
 import { materializePassage } from '../src/world/flightPassageLayout.js';
+import { bindPassageActivity, canFightInPassage } from '../src/world/passageActivity.js';
 import { installDom, textOf } from './helpers/arenaCommsDocument.mjs';
 
 const ash = PASSAGE_BY_SECTOR.sector_ashfall_reach;
@@ -63,8 +67,9 @@ function assertFlightText(state, receipts, match) {
 // moves a body after spawn or writes an impact.
 async function visit(t, site, { east = false, enemy, foes, still = false, from } = {}) {
   const flight = [input, scanner, ...(still ? [] : [createTacticalAISystem(), aiPorts]), actions, flightV3, physics,
-    combat, tetherGameplay, collisionConsequences, tumbleStates, weapons, encounterDirector];
-  const sim = createSimulation({ seed: 4242, systems: [...flight, spawnBudget, world, missions], updateOrder: flight });
+    combat, tetherGameplay, collisionConsequences, tumbleStates, weapons, encounterDirector, scenarioRuntime];
+  const sim = createSimulation({ seed: 4242, systems: [...flight, spawnBudget, world, missions],
+    updateOrder: flight, helpers: { scenarioContract } });
   const { registry, state, bus } = sim;
   t.after(() => { registry.get('physics')._disableSg02DynamicAuthority(); sim.dispose(); });
   state.mode = 'flight';
@@ -137,6 +142,7 @@ async function visit(t, site, { east = false, enemy, foes, still = false, from }
 test('Blackglass Stays · draw a real broadcast Corsair behind the drum, drain it and shoot around cover', async t => {
   const { sim, state, pilot, load, bar, key, tap, fire, hits, damage, cues, toasts } = await visit(t, nyx);
   tap('KeyC');
+  assert.equal(state.scenario.active.id, scenarioContract.id, 'the regular Adventure worker installs 47-A too');
   tap('KeyF');
   assert.equal(state.player.tether?.targetId, load.id);
   sim.runTicks(480);
@@ -241,6 +247,7 @@ test('Cracked Moon · a warned switchgear broadcast tempts one Wasp across the t
   const budget = sim.helpers.spawnBudget;
   const count = budget.current(), startHull = load.hull;
   tap('KeyC');
+  assert.equal(state.scenario.active.id, scenarioContract.id);
   assert.match(passageLoadRead(state, load).note, /C again while towing calls a Wasp/);
   tap('KeyF');
   assertFlightText(state, toasts, /Quiet tow · C again calls a Wasp/);
@@ -317,7 +324,23 @@ test('Blackglass Stays · only the nearest shield arcs and the three drums charg
   assert.ok(state.story.flags[recharge] > next);
 });
 
-test('Cracked Moon · a vent ignores screened, low, disengaged, surrendered, friendly and boss hulls', async t => {
+test('Cracked Moon · the same shot leaves the sector Dreadnought in place', async t => {
+  const { sim, state, pilot, bar, ships: [boss], fire, hits, cues } = await visit(t, ash, {
+    still: true, enemy: 'dreadnought_boss',
+    foes: [[-330, 8, spec => stampBoss(spec, { kind: 'sector', name: spec.name, mode: 'adventure' })]],
+  });
+  assert.equal(bossOf(boss).kind, 'sector');
+  assert.equal(boss.data.combat.targetId, pilot.id);
+  assert.ok(Math.hypot(boss.pos.x - bar(4).pos.x, boss.pos.z - bar(4).pos.z) < ash.trap.radius);
+  fire(4);
+  sim.runTicks(48);
+  assert.ok(hits.some(e => e.by === pilot.id && e.to === bar(4).id));
+  assert.equal(cues.length, 0);
+  assert.equal(state.story.flags[ash.id + '_trap_4_ready'], undefined);
+  assert.equal(readRecentImpulseProvenance(boss, state.tick, 75, true), null);
+});
+
+test('Cracked Moon · a vent ignores screened, low, disengaged, surrendered, friendly and named encounter hulls', async t => {
   const { sim, state, pilot, bar, ships, fire, hits, cues, toasts } = await visit(t, ash, {
     still: true,
     foes: [
@@ -367,4 +390,22 @@ test('Cracked Moon · the Reaver can skip across two ribs, only its first driven
   assert.equal(paid[0].attackerId, pilot.id);
   assert.equal(paid[0].tick, ribs[0].tick);
   assert.ok(paid[0].shieldDamage > 90 && foe.shield > 0);
+});
+
+test('an authored launch reserves its cast, while normal New Game and Continue can both use the scenery', () => {
+  const state = { mode: 'flight', run: { kind: 'adventure' }, story: { flags: {} },
+    world: { activeSector: {} }, scenario: { active: { id: scenarioContract.id } } };
+  const bus = createBus();
+  bindPassageActivity({ state, bus });
+  const check = (event, payload, expected) => {
+    bus.emit(event, payload);
+    bus.flush();
+    assert.equal(canFightInPassage(state), expected);
+  };
+  check('game:started', { scenario: scenarioContract.id }, false);
+  check('game:started', { newGamePlus: false }, true);
+  check('game:started', { harness: true }, false);
+  check('save:loaded', {}, true);
+  state.run.kind = 'survival';
+  assert.equal(canFightInPassage(state), false);
 });

@@ -10,6 +10,7 @@ import { worldLoadRecovery } from '../data/worldOneOffs.js';
 import { VAULT_BY_SECTOR } from '../data/wreckVaults.js';
 import { openingHostileQuiet } from '../onboarding/openingQuiet.js';
 import { mountedPassageRows } from '../world/flightPassageRun.js';
+import { bindPassageActivity, canFightInPassage } from '../world/passageActivity.js';
 import { stableRecordId } from '../world/worldRecords.js';
 import { makeEnemySpawnSpec } from './enemySpawnSpec.js';
 import { firstHaulProtectionActive } from './firstHaulProtection.js';
@@ -21,9 +22,8 @@ const range = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const point = (site, x, z) => sectorLocalToGlobalForSector(passagePoint(site, x, z), site.sectorId);
 
 function receiver(state, attachmentId) {
-  if (state.mode !== 'flight' || state.physicsVenue?.active || state.jump?.state === 'JUMPING'
-    || state.scenario?.active || !state.story?.flags || !state.world?.activeSector
-    || !Number.isFinite(state.meta?.seed) || (attachmentId == null && !state.player?.tether?.active)) return;
+  if (!canFightInPassage(state) || !Number.isFinite(state.meta?.seed)
+      || (attachmentId == null && !state.player?.tether?.active)) return;
   const link = playerTetherLink(state, attachmentId);
   if (!link || link.defId !== 'tether_standard') return;
   const load = state.entities.get(link.targetId), pilot = state.entities.get(state.playerId);
@@ -82,6 +82,7 @@ function launch(owner, { pilot, site, beacon }) {
 }
 
 export function installPassagePursuit(owner, ensureDirectorState, encounterPacingBlockReason) {
+  bindPassageActivity(owner);
   function admit(tow) {
     const state = owner.state, dir = ensureDirectorState(state), now = state.simTime;
     if (owner._saveRestoring || raceLeaseActive(state) || openingHostileQuiet(state)
