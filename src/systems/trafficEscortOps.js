@@ -1,4 +1,6 @@
 import { entityIndexMarked } from '../core/entityIndexRead.js';
+import { computeAutopilotGuidance } from './flightV3.js';
+import { ceresTenderLane, ceresTenderLeaseId } from './ceresTenderLane.js';
 import { admitWinnowRecovery } from '../world/vestaWinnowRecovery.js';
 // Row 413 extraction — methods moved verbatim out of traffic.js;
 // spread back onto the traffic object, so `this` still binds to the system at call time.
@@ -1247,6 +1249,7 @@ export const trafficEscortOps = {
   // them through npcJobsRuntime after combat truth says the drive is back.
 
   _resetCeresTenderServiceRuntime() {
+    this._ceresTenderGuidance = null;
     this._ceresTenderServiceImpairmentActor = null;
     this._ceresTenderServiceRepairActor = null;
   },
@@ -1327,7 +1330,7 @@ export const trafficEscortOps = {
   },
 
   _ceresTenderServiceClaimId(incident, role) {
-    return `ceres-tender-service:${incident.incidentId}:${role}`;
+    return ceresTenderLeaseId(incident, role);
   },
 
   _claimCeresTenderServiceControl(incident, pair, role) {
@@ -1473,6 +1476,33 @@ export const trafficEscortOps = {
     const targetDistance = Math.hypot(targetDx, targetDz);
     const aim = targetDistance > 0.0001 ? Math.atan2(targetDz, targetDx) : tender.rot || 0;
     if (!Number.isFinite(targetDistance)) return { ok: false, holding: false };
+    if (incident.schema === CERES_TENDER_SERVICE_INCIDENT_SCHEMA) {
+      const outbound = ceresTenderLane(tender, miner);
+      let rendezvous = outbound;
+      if (!outbound) {
+        const guidance = this._ceresTenderGuidance ||= {};
+        const course = computeAutopilotGuidance(this.state, tender,
+          { x: targetX, z: targetZ, entity: miner }, targetDistance, 3, guidance);
+        const speed = Math.min(course.avoiding ? 40 : 78, targetDistance * 0.48,
+          Math.sqrt(24 * targetDistance));
+        // Match the disabled ship's drift on final approach. Adding its
+        // entire transverse velocity across the belt cuts the corner into
+        // the patrol path, and can cancel the avoidance turn altogether.
+        const match = Math.min(1, 180 / Math.max(1, targetDistance));
+        const x = (miner.vel?.x || 0) * match + course.x * speed;
+        const z = (miner.vel?.z || 0) * match + course.z * speed;
+        rendezvous = { velocity: { x, z }, heading: aim };
+      }
+      const relativeSpeed = Math.hypot((tender.vel?.x || 0) - (miner.vel?.x || 0),
+        (tender.vel?.z || 0) - (miner.vel?.z || 0));
+      const holding = !outbound && targetDistance <= 3 && relativeSpeed <= 4;
+      const intent = this._routeIntent(tender, 0, holding ? 0 : 1, false, rendezvous.heading, holding);
+      // Flight's moving-frame servo uses the tender's RCS in both axes.
+      // A PulsePlate brake would fire the plate through the work site.
+      if (intent) intent.rendezvous = rendezvous;
+      this._routeIntent(miner, 0, 0, false, miner.rot || 0, true);
+      return { ok: true, holding, standoff, distance: currentDistance };
+    }
     if (targetDistance <= 3) {
       this._routeIntent(tender, 0, 0, false, aim, true);
       this._routeIntent(miner, 0, 0, false, miner.rot || 0, true);

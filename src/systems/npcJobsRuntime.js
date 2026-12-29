@@ -93,6 +93,7 @@ import { isHostileForAI } from '../ai/engagementAuthority.js';
 import { isPlayerWanted } from './heat.js';
 import { hullEnvelopeWu } from '../data/collisionProxyManifests.js';
 import { computeAutopilotGuidance } from './flightV3.js';
+import { ceresTenderCalloutOwnsFlight, ceresTenderJobTarget } from './ceresTenderLane.js';
 import { DRIVE_FAMILIES, resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import {
   CERES_ACTIVITY_POCKETS,
@@ -1266,7 +1267,7 @@ export const npcJobsRuntime = {
         // PQ-195.04: read-only berth service projection for the flight HUD and focused tests.
         berthStatus: () => this.berthStatus(),
         lanternWardStatus: () => this.lanternWardStatus(),
-        ceresTenderOwnsFlight: (entity) => this._ceresTenderOwnsFlight(entity),
+        ceresTenderOwnsFlight: (entity) => this._ceresTenderOwnsFlight(entity, true),
         // INF-WF01: read-only crew-response projection for focused tests (detached scalars).
         crewResponseOwnsFlight: (entity) => this._crewResponseOwnsFlight(entity),
         crewResponse: () => {
@@ -4766,7 +4767,7 @@ export const npcJobsRuntime = {
   // The authenticated ordinary refinery service owns FlightV3, not ambient loiter AI.
   // Reuse its existing lifecycle-bound actor/entry/route authority. External leases
   // deliberately yield this guard to their own controllers (including crew rescue).
-  _ceresTenderOwnsFlight(entity) {
+  _ceresTenderOwnsFlight(entity, includeCallout = false) {
     if (!entity || this.state.world?.currentSectorId !== CERES_ACTIVITY_SECTOR_ID) return false;
     const authority = this._ensureCeresRealTargetAuthority();
     const binding = authority.tender;
@@ -4788,7 +4789,9 @@ export const npcJobsRuntime = {
       this._clearCeresRealTargetsForJob(binding.jobId, false);
       return false;
     }
-    return !entry.control && entry.job.phase !== NPC_JOB_PHASE.COMPLETE;
+    if (entry.job.phase === NPC_JOB_PHASE.COMPLETE) return false;
+    if (!entry.control) return true;
+    return includeCallout && ceresTenderCalloutOwnsFlight(this.state.traffic?.ceresTenderServiceIncident, entry, entity);
   },
 
   // A real service stop, shared by steering and the existing physical-arrival gate.
@@ -4798,20 +4801,8 @@ export const npcJobsRuntime = {
       || entry.job.phase === NPC_JOB_PHASE.FLEE) return null;
     const waypoint = this._ceresRealTargetWaypoint(entry.job);
     if (!waypoint?.pos) return null;
-    const binding = this._currentCeresRealTargetBinding(entry, entity);
-    if (binding) {
-      const client = binding.targetRef;
-      const dx = entity.pos.x - client.pos.x, dz = entity.pos.z - client.pos.z;
-      const distance = Math.hypot(dx, dz);
-      const standoff = Math.max(binding.spec.standoffWU,
-        Math.max(0, entity.radius || 0) + Math.max(0, client.radius || 0) + 12);
-      const ux = distance > .0001 ? dx / distance : Math.cos(entity.rot || 0);
-      const uz = distance > .0001 ? dz / distance : Math.sin(entity.rot || 0);
-      return { pos: { x: client.pos.x + ux * standoff, z: client.pos.z + uz * standoff },
-        vel: client.vel, reach: 2 };
-    }
-    // A missing client still has its authored fallback; no immortal stalled service job.
-    return { pos: waypoint.pos, reach: 2 };
+    return ceresTenderJobTarget(this.state.traffic?.ceresTenderServiceIncident, entry, entity, waypoint,
+      this._currentCeresRealTargetBinding(entry, entity));
   },
 
   _currentCeresRealTargetBinding(entry, entity) {
@@ -5394,6 +5385,11 @@ export const npcJobsRuntime = {
       // Leases and FLEE take precedence over Ceres' live escort and work targets.
       if (this._tryDriveCeresEscortFormation(entry, entity)) return;
       const tenderTarget = this._ceresTenderPhysicalTarget(entry, entity);
+      if (tenderTarget?.inbound) {
+        const intent = this._writeIntent(entity, 0, 1, false, tenderTarget.inbound.heading);
+        if (intent) intent.rendezvous = tenderTarget.inbound;
+        return;
+      }
       if (tenderTarget) { this._driveLivingAdventureWorker(entry, entity, tenderTarget); return; }
       if (this._tryDriveCeresRealTarget(entry, entity)) return;
     }

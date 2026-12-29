@@ -2404,6 +2404,16 @@ export const trafficCausalChainOps = {
         }
         break;
       }
+      // A miner's wear is a planned call-out. Let the yard tender finish the
+      // current weld and come back to its berth before disabling the next
+      // customer's drive. Keep the pending link and its seed, including on
+      // Continue. Emergency leases and a missing tender retain their own rules.
+      if (def.id === 'ev_tender_services_miner' && this._causalIsCeres()) {
+        const tender = this._ceresCausalActorBySlot(CERES_TENDER_SLOT_ID)?.entity;
+        const job = tender && this.state.npcJobs?.byId?.[tender.data.jobId]?.job;
+        if (job?.routeIndex === 1 && (job.phase === NPC_JOB_PHASE.WORK || job.phase === NPC_JOB_PHASE.RETURN)
+          && this.helpers.npcJobs?.ceresTenderOwnsFlight?.(tender)) break;
+      }
       this._startCeresCausalEvent(def, simTime);
       chain.nextIndex += 1;
     }
