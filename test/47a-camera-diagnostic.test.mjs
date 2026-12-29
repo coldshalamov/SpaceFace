@@ -7,6 +7,15 @@ import { captureStationHandoffScreenshot } from '../scripts/lib/stationHandoffDi
 
 // Normalize line endings: a Windows autocrlf checkout reads the script with CRLF and the block regex below is LF-anchored.
 const source = (await readFile(new URL('../scripts/check-47a-live-cold-open.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
+test('the live cold open requests its event trace before the worker boots', () => {
+  const builder = source.match(/function withDebugFlight\(url\) \{[\s\S]+?\n\}/)?.[0];
+  assert.ok(builder);
+  const withDebugFlight = new Function(`return (${builder})`)();
+  const url = new URL(withDebugFlight('http://127.0.0.1:8124/'));
+  assert.equal(url.searchParams.get('debug'), 'flight');
+  assert.equal(url.searchParams.get('simLane'), 'worker');
+  assert.equal(url.searchParams.get('trace'), '1');
+});
 const start = source.indexOf('  try {\n    const diagnostic = await captureFlightPicturePair');
 const end = source.indexOf('\n\n  console.log(`47-A live cold open OK', start);
 assert.ok(start >= 0 && end > start, 'the 47-A route owns its optional picture diagnostic');

@@ -33,10 +33,8 @@ try {
   graphicsObserver = observeGraphicsMessages(page);
 
   await page.goto(withDebugFlight(server.baseUrl), { waitUntil: 'domcontentloaded' });
-  // Boot liveness on a contended runner: cooperative startup yields, so the SF surface can take
-  // tens of seconds to appear. AUTHORED_START_TIMEOUT_MS budgets the wait without asserting boot speed.
-  await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus && window.SF.eventTrace, null, { timeout: AUTHORED_START_TIMEOUT_MS });
   try {
+    await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus && window.SF.eventTrace, null, { timeout: AUTHORED_START_TIMEOUT_MS });
     await page.evaluate(`(() => {
       try { window.__SF_STARTUP_FAILURE_OBSERVER__ = (${observeStartupFailureEvents.toString()})(window.SF); } catch (_) {}
       window.SF.eventTrace.clear();
@@ -365,6 +363,8 @@ async function reachable(url) {
 function withDebugFlight(url) {
   const u = new URL(url);
   u.searchParams.set('debug', 'flight');
+  // main.js installs eventTrace only on explicit opt-in, even in a debug build.
+  u.searchParams.set('trace', '1');
   // This probe reads authoritative scenario state and stages the onboarding time boundary
   // on the worker lane — the only simulation that ships.
   u.searchParams.set('simLane', 'worker');
