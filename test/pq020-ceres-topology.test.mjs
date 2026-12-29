@@ -10,6 +10,8 @@ import {
 const SITE_ID = 'world_site_wreck_cathedral';
 const PLACE_ID = 'place_landmark_wreck_cathedral';
 const EXPECTED_STRUCTURAL_COST_DIGEST =
+  '5da3a278cff522586f44ef06c67fe861f1a2ef108cc1c854d78cd38c5217986e';
+const PRIOR_VIGIL_STRUCTURAL_COST_DIGEST =
   'bbbaa92bc34892cb7011bf95eea76a937eeb07a83936a712710e83180f1abcde';
 
 function pocket(receipt, id) {
@@ -222,6 +224,16 @@ test('PQ-020 structural-cost fingerprint is deterministic and headed-only fields
 
 test('PQ-020 validator fails closed on topology, structural, map, and evidence-schema drift', async () => {
   const snapshot = await buildPq020CeresTopologySnapshot();
+
+  // Reverse only the VIGIL model change. Every other cost input must
+  // reproduce the exact historical fingerprint, including every body.
+  const prior = structuredClone(snapshot);
+  assert.equal(prior.structuralCost.worldSite.releaseSha256,
+    'd9443531bb672cf47aef05ff1b61bbc9e1c03eb470516a976ebcf29d26b79dab');
+  prior.structuralCost.worldSite.releaseSha256 = '677f7751c16382871715288524834bed4161cce3a377df9c3c9899bfd828f1fe';
+  const oldRelease = validatePq020CeresTopologySnapshot(prior);
+  assert.equal(oldRelease.pass, false);
+  assert.equal(oldRelease.structuralCostDigest, PRIOR_VIGIL_STRUCTURAL_COST_DIGEST);
 
   const cathedralDrift = structuredClone(snapshot);
   cathedralDrift.cathedral.local.x += 1;

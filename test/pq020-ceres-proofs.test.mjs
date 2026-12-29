@@ -166,9 +166,14 @@ test('PQ-020 static content materializes exactly once across re-entry and save -
     assert.equal(snapshot.beaconEntities, 1, 'the beacon must materialize exactly once');
     assert.equal(snapshot.beaconEntityIds.length, 1);
     assert.equal(snapshot.cathedralEntities, 15);
-    // 4 core zones + throughline + Prism Gallery + Closed Refinery (360ebb40b6d, af734e085b5).
-    // Re-pinned 2026-10-18 (D215): the proof pinned 5 from before those deliberate additions.
-    assert.equal(snapshot.zoneCount, 7);
+    assert.deepEqual(snapshot.zoneIds, [
+      'zone_ceres_ambush', 'zone_ceres_belt', 'zone_ceres_closed_refinery', 'zone_ceres_derelict',
+      'zone_ceres_prism_gallery', 'zone_ceres_refinery', 'zone_ceres_throughline',
+    ]);
+    assert.equal(snapshot.zoneCount, snapshot.zoneIds.length);
+    // Drill Gallery is a chart landmark. It must never change the seeded
+    // ambient district rolls or disappear on re-entry.
+    assert.deepEqual(snapshot.mapZoneIds, [...snapshot.zoneIds, 'zone_passage_ceres_belt']);
   }
   assert.equal(report.staticContentMaterializesExactlyOnce, true);
 

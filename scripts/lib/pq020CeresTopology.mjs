@@ -70,10 +70,10 @@ export const PQ020_CERES_ADDITIVE_WORLD_SITES_SCHEMA =
   'spaceface.pq020-ceres-additive-world-sites.v2';
 export const PQ020_CERES_ADDITIVE_DRESSING_SCHEMA =
   'spaceface.pq020-ceres-additive-dressing.v1';
-// VIGIL 09 after retiling. Substituting the prior release SHA produces
-// the previous digest exactly. The 345 core colliders are unchanged.
+// b55215d54a rebuilt VIGIL 09. The compatibility test proves that its
+// release SHA is the only difference in the core. Drill Gallery is additive.
 export const PQ020_EXPECTED_STRUCTURAL_COST_DIGEST =
-  'bbbaa92bc34892cb7011bf95eea76a937eeb07a83936a712710e83180f1abcde';
+  '5da3a278cff522586f44ef06c67fe861f1a2ef108cc1c854d78cd38c5217986e';
 
 const EXPECTED_ADDITIVE_WORLD_SITE_IDS = Object.freeze([CINDER_SLUICE_SITE_ID, CERES_SHIPBREAK_SITE_ID]);
 const EXPECTED_ADDITIVE_DRESSING_CENSUSES = Object.freeze({
