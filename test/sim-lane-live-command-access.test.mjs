@@ -522,6 +522,23 @@ for (const warm of [true, false]) {
   });
 }
 
+test('a hold cannot hide a step between two unacknowledged commands', t => {
+  const f = fixture(t);
+  const { runner } = f.lane;
+  laneDomEvent({ type: 'keydown', code: 'KeyW' });
+  const press = f.commands().at(-1);
+  runner.stepOnce();
+  const step = f.commands().at(-1);
+  assert.equal(step.steps, 1);
+  createTimeEffects(f.state).set('ui:pausing-screen', { scale: 0 });
+  assert.ok(f.commands().at(-1).commandSequence > step.commandSequence);
+  f.reply({ commandSequence: press.commandSequence });
+  assert.equal(runner.readWorldRun().expectsProgress, true);
+  f.reply({ commandSequence: step.commandSequence });
+  assert.equal(runner.readWorldRun().expectsProgress, false);
+  assert.equal(f.lane.getDiagnostics().workerClockCommandInFlight, true);
+});
+
 test('a worker still silent after resume reports the oldest hold and the newer release', t => {
   const f = timedFixture(t);
   const effects = createTimeEffects(f.state);

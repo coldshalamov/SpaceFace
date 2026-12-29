@@ -658,6 +658,9 @@ function buildLane({
   // command cannot close or invalidate its replacement.
   let workerClockCommandFlight = null;
   let workerClockLatestCommandFlight = null;
+  // The latest explicit step may be between the oldest and newest fences.
+  // A cumulative ACK through it covers all earlier steps, even on a hold.
+  let pendingStepFlight = null;
   let sentTimeEffectsSnapshot;
   let sentTimeEffectsLifecycleGeneration = -1;
   let hasLabSpeed = false;
@@ -1095,7 +1098,7 @@ function buildLane({
   function laneWorldRun(picture = null) {
     worldOwners.clockActive = workerClockRequested;
     worldOwners.operation = !!(pendingRestore || postedRpcs.size || queuedOperation);
-    worldOwners.explicitStep = workerClockCommandFlight?.explicitStep === true;
+    worldOwners.explicitStep = pendingStepFlight !== null;
     worldOwners.picture = picture;
     return readWorldRunState(state, worldOwners, worldRun);
   }
@@ -1721,25 +1724,21 @@ function buildLane({
   function serviceFrameBoundary() {
     const now = nowMs();
     replyFramePumpAtMs = now;
-    // Pull every reply the worker has published into the shared ring before anything reads
-    // the mirror. This runs inside the animation-frame callback, so delivery never depends
-    // on the task queue. The budgeted drain that follows applies them, and the frame's own
-    // directive flush sends the one cumulative ACK.
     if (ready && !laneClosed && now - freezeSampledAtMs >= FREEZE_SAMPLE_MS) {
       freezeSampledAtMs = now;
       try { freezeSample(); } catch (_) { /* recorder only */ }
     }
   }
 
-
   function releaseWorkerClockCommand(appliedCommandSequence) {
     const flight = workerClockCommandFlight;
     if (!flight || !Number.isSafeInteger(appliedCommandSequence)
       || appliedCommandSequence < flight.commandSequence) return false;
+    if (pendingStepFlight && appliedCommandSequence >= pendingStepFlight.commandSequence) pendingStepFlight = null;
     // Keep the newer command fence until the cumulative ACK covers it.
     const latest = workerClockLatestCommandFlight;
     if (latest && appliedCommandSequence < latest.commandSequence) {
-      workerClockCommandFlight = latest;
+      workerClockCommandFlight = pendingStepFlight ?? latest;
       supervisor.sync();
       return false;
     }
@@ -3052,11 +3051,11 @@ function buildLane({
       commandSequence,
       timeScale: msg.timeScale,
       sentMs,
-      explicitStep: msg.steps > 0,
       ops: Array.isArray(msg.commands)
         ? msg.commands.slice(0, 12).map((command) => command?.t || '?') : [],
     };
     workerClockLatestCommandFlight = commandFlight;
+    if (msg.steps > 0) pendingStepFlight = commandFlight;
     postedDirectives++;
     workerClockCommandFlight ??= commandFlight;
     supervisor.sync();
@@ -3762,6 +3761,7 @@ function buildLane({
     if (!retired) try { resetFlightPictureHold(); } catch (_) { /* teardown */ }
     workerClockCommandFlight = null;
     workerClockLatestCommandFlight = null;
+    pendingStepFlight = null;
     channel.shutdown(nextToken(), laneError);
     return true;
   }
