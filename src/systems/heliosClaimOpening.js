@@ -3,6 +3,7 @@
 import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { openRichSeamOpportunity, richSeamOpportunityReadout } from './fieldDepletion.js';
 import { indexedTypeScan, isFieldRockEntity } from '../world/livingWorldViews.js';
+import { resourceBodyIdentityKey } from '../world/resourceBodyRecords.js';
 
 export const HELIOS_CLAIM_OPENING = Object.freeze({
   sectorId: 'sector_helios_prime', fieldId: 'f_helios_starter',
@@ -14,6 +15,30 @@ export const HELIOS_CLAIM_OPENING = Object.freeze({
 const visualEpochs = new WeakMap();
 let nextVisualEpoch = 0;
 const fieldFaces = new WeakMap();
+
+export function heliosFaceKey(rock) {
+  const d = rock?.data, sector = rock?.homeSectorId || d?.homeSectorId || d?.sectorId;
+  const slot = d?.activityObjectSlotId || d?.asteroidSlotId || d?.slotId;
+  if (sector !== HELIOS_CLAIM_OPENING.sectorId || d?.fieldId !== HELIOS_CLAIM_OPENING.fieldId
+    || slot == null || slot === '') return null;
+  return resourceBodyIdentityKey(sector, d.fieldId, slot, d.sourceSeed);
+}
+
+export function starterRockDrift(rock) {
+  return rock?.vel ? Math.hypot(rock.vel.x || 0, rock.vel.z || 0) : 0;
+}
+
+const HELIOS_STARTER_ROCK_MAX_DRIFT = 20;
+export function starterRockMineable(rock) {
+  if (!rock || rock.alive === false || rock.type !== 'asteroid' || !rock.pos || !rock.data) return false;
+  const d = rock.data;
+  if (d.fieldId !== HELIOS_CLAIM_OPENING.fieldId || !(d.oreHP > 0)) return false;
+  // Only a lattice cell has opticStructureId. Ordinary metallic and
+  // crystalline faces can carry the same opticMaterial surface tag.
+  if (d.siteAnchored || d.isChunk || d.respawnAt != null
+    || (typeof d.opticStructureId === 'string' && d.opticStructureId)) return false;
+  return starterRockDrift(rock) <= HELIOS_STARTER_ROCK_MAX_DRIFT;
+}
 
 function isHeliosClaimFace(rock) {
   return rock?.data?.fieldId === HELIOS_CLAIM_OPENING.fieldId

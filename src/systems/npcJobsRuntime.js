@@ -4,7 +4,7 @@ import { cinderglassJobTrafficTarget, cinderglassJobTrafficDt } from '../feature
 import { pallasShiftOwnsMovement } from '../data/pallasWorkShift.js';
 import { pallasSeamTarget, pallasSeamMeasurement, stepPallasSeamCut, forgetPallasSeamLife } from './pallasSeamWork.js';
 import { pallasSeamRole, pallasSeamRecordRole } from '../data/pallasSeamWork.js';
-import { heliosClaimAwaitingWitness } from './heliosClaimOpening.js';
+import { heliosClaimAwaitingWitness, heliosFaceKey, starterRockDrift, starterRockMineable } from './heliosClaimOpening.js';
 import { heliosCutterReturnPace, installHeliosCuttingCourtesy, stepHeliosCuttingCourtesy } from './heliosCuttingCourtesy.js';
 import { installHeliosSharedCut, stepHeliosSharedCut } from './heliosSharedCut.js';
 import { orchardTowIntercept } from './orchardTowIntercept.js';
@@ -112,7 +112,6 @@ import {
 import { berthWorkerRecordId } from './heistFacilities.js';
 import { entityIndexLaneVersion, findLivingWorldActor, forEachFieldRock, indexedShipLikeScan, forEachLivingWorldActor, indexedWorldRecordEntity, isLivingWorldActor, registerEntityWorldRecordId } from '../world/livingWorldViews.js';
 import { getAsteroidFieldRock, promoteAsteroidFieldRock } from '../world/asteroidField.js';
-import { resourceBodyIdentityKey } from '../world/resourceBodyRecords.js';
 import { requestActivityReclassify } from '../world/activityAdmission.js';
 import {
   PRIORITY_COURIER_JOB_SCHEMA,
@@ -243,10 +242,8 @@ const ROUTE_HOLD_DISTRESS_S = 60;
 // One barge in the Helios starter field. The shift is a slice of the job's own WORK phase:
 // long enough for the live beam to bite, short enough that it stops while the rock is still a rock.
 const HELIOS_STARTER_SECTOR_ID = 'sector_helios_prime';
-const HELIOS_STARTER_FIELD_ID = 'f_helios_starter';
 const HELIOS_STARTER_MINER_SHIFT_S = 6;
 const HELIOS_SEAM_MINER_SLOT_ID = 'helios_seam_miner';
-const HELIOS_STARTER_ROCK_MAX_DRIFT = 20;
 // A face still moving this fast this far from its mark has been knocked loose: work another one.
 const HELIOS_STARTER_ROCK_CHASE_DRIFT = 4;
 const HELIOS_STARTER_ROCK_CHASE_WU = 48;
@@ -797,41 +794,12 @@ function ensureHeliosMinerBeam(entity) {
   return data.miningBeam;
 }
 
-// Optic lattice cells are not ore — the lattice marker is opticStructureId. Ordinary ore also
-// carries an opticMaterial surface tag ('metal'/'diamond') from environmentSurfaceData; refusing
-// on the tag made metallic/crystalline seam faces invisible to the shift cutter (D227, see mining.js).
-function isOpticLatticeCellData(data) {
-  return !!(data && typeof data.opticStructureId === 'string' && data.opticStructureId);
-}
-
-function heliosFaceKey(rock) {
-  const d = rock?.data, sector = rock?.homeSectorId || d?.homeSectorId || d?.sectorId;
-  const slot = d?.activityObjectSlotId || d?.asteroidSlotId || d?.slotId;
-  if (sector !== HELIOS_STARTER_SECTOR_ID || d?.fieldId !== 'f_helios_starter'
-    || slot == null || slot === '') return null;
-  return resourceBodyIdentityKey(sector, d.fieldId, slot, d.sourceSeed);
-}
-
 function heliosFaceBinding(entry) {
   const b = entry?.job?.payload?.heliosWorkFace;
   return b?.version === 1 && b.jobId === entry.job.id && b.worldRecordId === entry.worldRecordId
     && entry.job.kind === NPC_JOB_KIND.MINER && entry.sectorId === HELIOS_STARTER_SECTOR_ID
     && typeof b.identityKey === 'string' && b.identityKey.length <= 512
     && b.identityKey.startsWith(`${HELIOS_STARTER_SECTOR_ID}:f_helios_starter:`) ? b : null;
-}
-
-function starterRockDrift(rock) {
-  return rock?.vel ? Math.hypot(rock.vel.x || 0, rock.vel.z || 0) : 0;
-}
-
-function starterRockMineable(rock) {
-  if (!rock || rock.alive === false || rock.type !== 'asteroid' || !rock.pos || !rock.data) return false;
-  if (rock.data.fieldId !== HELIOS_STARTER_FIELD_ID || !(rock.data.oreHP > 0)) return false;
-  if (rock.data.siteAnchored || isOpticLatticeCellData(rock.data) || rock.data.respawnAt != null) return false;
-  if (rock.data.isChunk) return false;
-  // A face knocked loose and tumbling away is no longer a seam; a cutter chasing it leaves the claim.
-  if (rock.vel && Math.hypot(rock.vel.x || 0, rock.vel.z || 0) > HELIOS_STARTER_ROCK_MAX_DRIFT) return false;
-  return true;
 }
 
 function allowsMasslineBody(entity) {
@@ -4015,7 +3983,20 @@ export const npcJobsRuntime = {
   },
 
   _asteroidForFieldWaypoint(waypoint) {
-    if (!waypoint || typeof waypoint.id !== 'string' || !waypoint.id.startsWith('field:')) return null;
+    if (!waypoint || typeof waypoint.id !== 'string') return null;
+    if (!waypoint.id.startsWith('field:')) {
+      // A claim route names its slot, even when the worker cuts a spare
+      // face while waiting for the survey. Only its own live mark binds.
+      const record = this._heliosStarterMinerRecordId;
+      const entry = record && this.state.npcJobs?.byId?.['job:' + record];
+      const miner = entry && this.state.entities.get(entry.entityId);
+      if (!miner?.alive || miner !== entry.entityRef || !entry.job.materialized || entry.job.corrupt
+        || miner.data?.worldRecordId !== record || miner.data.jobId !== entry.job.id
+        || miner.data.minerShiftRockId !== this._heliosStarterRockId
+        || this._heliosCutWaypoint(entry.job)?.waypoint !== waypoint) return null;
+      const rock = this.state.entities.get(this._heliosStarterRockId);
+      return starterRockMineable(rock) ? rock : null;
+    }
     const raw = waypoint.id.slice(6);
     const numeric = Number(raw);
     const live = this.state.entities && this.state.entities.get
@@ -4310,11 +4291,7 @@ export const npcJobsRuntime = {
     if (!field || (!field.authored && entry.heliosLegacyFaceUnbound)) return null;
     // Authored claim marks keep their catalog id and transient live binding.
     // Ordinary faces additionally verify the durable resource identity across Continue.
-    const rock = field.authored
-      ? (entry.worldRecordId === this._heliosStarterMinerRecordId && this._heliosStarterRockId != null
-        && this.state.entities && this.state.entities.get
-        ? this.state.entities.get(this._heliosStarterRockId) : null)
-      : this._asteroidForFieldWaypoint(field.waypoint);
+    const rock = this._asteroidForFieldWaypoint(field.waypoint);
     const binding = !field.authored && heliosFaceBinding(entry);
     if (!field.authored && entry.job.payload?.heliosWorkFace
       && (!binding || heliosFaceKey(rock) !== binding.identityKey)) return null;
@@ -4361,7 +4338,7 @@ export const npcJobsRuntime = {
     return true;
   },
 
-  _holdHeliosStarterMinerBeam(entry, entity, step) {
+  _holdHeliosStarterMinerBeam(entry, entity, step, startProgress = entry?.job?.progress) {
     if (!this._heliosStarterMinerRecordId
       || !entry || entry.worldRecordId !== this._heliosStarterMinerRecordId
       || !entity || !entity.data) return;
@@ -4370,7 +4347,11 @@ export const npcJobsRuntime = {
     const job = entry.job;
     if (!job || job.corrupt || job.phase !== NPC_JOB_PHASE.WORK) { stop(); return; }
     const workS = Math.max(finite(job.workS, NPC_MINER_BASE_WORK_S), 1e-3);
-    if (finite(job.progress, 0) >= HELIOS_STARTER_MINER_SHIFT_S / workS) { stop(); return; }
+    // The NPC clock can straddle the end of the cut. Spend only the part of
+    // this interval inside the first six seconds of work on the live face.
+    const workStart = finite(startProgress, 0) * workS;
+    step = Math.min(step, HELIOS_STARTER_MINER_SHIFT_S - workStart);
+    if (!(step > 1e-9)) { stop(); return; }
     const rock = this.state.entities && this.state.entities.get
       ? this.state.entities.get(this._heliosStarterRockId)
       : null;
@@ -4385,7 +4366,10 @@ export const npcJobsRuntime = {
     if (Math.hypot(entity.pos.x - rock.pos.x, entity.pos.z - rock.pos.z)
       > beam.range + (rock.radius || 0)) { stop(); return; }
     mining.applyMining(rock.id, beam.dps || BEAM_MK1.dps, step, entity.id);
-    entry.heliosBeamS = (entry.heliosBeamS || 0) + step;
+    // The live worker carries the measured beam through Continue. A fresh
+    // shift begins at zero, even when the previous shift used the same hull.
+    const priorBeam = finite(entry.heliosBeamS, finite(entity.data.minerShiftBeamS, 0));
+    entry.heliosBeamS = Math.min(workStart, Math.max(0, priorBeam)) + step;
     entity.data.minerShiftBeamS = entry.heliosBeamS;
     entity.data.minerShiftActive = true;
     entity.data.minerShiftRockId = rock.id;
@@ -4601,7 +4585,8 @@ export const npcJobsRuntime = {
       const approachingSeam = !claimedBeforeAdvance && starterRock && entity.pos
         && Math.hypot(entity.pos.x - starterRock.pos.x, entity.pos.z - starterRock.pos.z)
           > BEAM_MK1.range + (starterRock.radius || 0);
-      const activeFace = starterRock && finite(entry.job.progress, 0)
+      const cutProgress = starterMiner && entry.job.phase === NPC_JOB_PHASE.WORK ? finite(entry.job.progress, 0) : 0;
+      const activeFace = starterRock && cutProgress
         < HELIOS_STARTER_MINER_SHIFT_S / Math.max(finite(entry.job.workS, NPC_MINER_BASE_WORK_S), 1e-3)
         ? starterRock : null;
       const cuttingCourtesy = starterMiner && stepHeliosCuttingCourtesy(this, entry, entity, activeFace, step);
@@ -4715,7 +4700,11 @@ export const npcJobsRuntime = {
       entity.data.jobPhase = entry.job.phase;
       entity.data.jobProgress = Number.isFinite(entry.job.progress) ? entry.job.progress : 0;
       const claimed = !!entry.control;
-      if (!claimed) this._holdHeliosStarterMinerBeam(entry, entity, cuttingCourtesy || sharedCut || pendingHeliosFace ? 0 : step);
+      if (!claimed && starterMiner) {
+        // The job clock also holds for a crossing, a shared face or a braced crew.
+        const worked = (entry.job.progress - cutProgress) * entry.job.workS;
+        this._holdHeliosStarterMinerBeam(entry, entity, Math.min(step, worked), cutProgress);
+      }
       if (!claimed) stepPallasSeamCut(this, entry, entity, step);
 
       // A tug's load is a real attachment owned by the combat/physics authority. Bind it only after
@@ -7296,7 +7285,12 @@ export const npcJobsRuntime = {
         // nobody left alive to release it. That is a permanently frozen patrol. Dropping the lease
         // on load is the only fail-safe answer, and it is why activeJobControlClaimsAfterTerminal
         // is trivially 0 across any reload.
-        lastAdvanceSimT: finite(entry.lastAdvanceSimT, 0),
+        // A save between cutter ticks is still at the live face. Charging
+        // this fraction as time away on Continue would spend work while
+        // the pilot has the cut, with no corresponding change to the rock.
+        lastAdvanceSimT: entry.entityId != null && job.materialized && job.phase === NPC_JOB_PHASE.WORK
+          && job.kind === NPC_JOB_KIND.MINER && entry.worldRecordId && entry.worldRecordId === this._heliosStarterMinerRecordId
+          ? this.state.simTime : finite(entry.lastAdvanceSimT, 0),
       };
       // SF-138: a live tow hire does NOT resume after load either (it rides the same dropped
       // lease) — but the fee was already billed, so the save must carry enough to settle the

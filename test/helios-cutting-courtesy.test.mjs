@@ -64,6 +64,50 @@ test('the ordinary job lowers the beam and holds finite cutting time while the p
   } finally { f.close(); }
 });
 
+test('a coarse job tick spends the last fraction of a cut on exactly the same face', () => {
+  const f = fixture();
+  try {
+    f.p.pos.z = 100;
+    f.tick();
+    for (let i = 0; i < 58; i++) f.sim.step(.1);
+    const before = f.rock.data.oreHP;
+    f.sim.step(.1);
+    const remaining = 6 - f.worker.data.minerShiftBeamS;
+    const rate = (before - f.rock.data.oreHP) / .1;
+    assert.ok(remaining > 0 && remaining < .1 && rate > 0);
+    const last = f.rock.data.oreHP;
+    f.sim.step(.1);
+    assert.ok(Math.abs(f.worker.data.minerShiftBeamS - 6) < 1e-8);
+    assert.ok(Math.abs(last - f.rock.data.oreHP - remaining * rate) < 1e-8);
+    const after = f.rock.data.oreHP;
+    f.sim.step(.1);
+    assert.equal(f.rock.data.oreHP, after);
+    assert.equal(f.worker.data.minerShiftActive, false);
+  } finally { f.close(); }
+});
+
+test('the live claim keeps its named mark and a save between job ticks spends no extra cutting time', () => {
+  const f = fixture();
+  try {
+    const entry = f.entry, mark = entry.job.route[1];
+    mark.id = 'helios_seam_ore_face';
+    mark.targetRef = 'field:slot:helios_seam_ore_face';
+    assert.equal(f.jobs._asteroidForFieldWaypoint(mark), f.rock);
+    assert.equal(f.jobs._asteroidForFieldWaypoint({ ...mark }), null, 'a copied mark has no worker');
+    f.tick(12);
+    const stamp = entry.lastAdvanceSimT;
+    f.s.simTime += DT;
+    const save = () => f.jobs.serialize().byId[entry.job.id];
+    assert.equal(save().lastAdvanceSimT, f.s.simTime);
+    assert.equal(entry.lastAdvanceSimT, stamp);
+    assert.equal(f.rock.data.oreHP, 600);
+    entry.entityId = null;
+    entry.job.materialized = false;
+    assert.equal(save().lastAdvanceSimT, stamp, 'an away crew keeps its original time anchor');
+    assert.equal(f.jobs._asteroidForFieldWaypoint(mark), null);
+  } finally { f.close(); }
+});
+
 test('only the actual current Helios WORK corridor yields, never a hull beyond the rock or a leased worker', () => {
   for (const change of [f => f.p.pos.x = -100, f => f.p.pos.x = 300, f => f.p.pos.z = 100,
     f => f.entry.control = {}, f => f.entry.towAssist = {}, f => f.entry.job.phase = 'return',
