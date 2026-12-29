@@ -7,6 +7,7 @@ import { FixedStepClock, nextFixedStepDeadline, SIM_DT, CLOCK_WORK_BUDGET_MS, MA
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { laneDomEvent } from '../src/core/simLaneCommands.js';
+import { createChaseTrackpad } from '../src/ui/chaseTrackpad.js';
 import { buildSimInitParts, createRenderTableExpansionCoordinator, SimWorkerHost } from '../src/runtime/simWorkerChannel.js';
 import { createRenderTable } from '../src/core/renderTable.js';
 import { SHIPPED_WEAPONS } from '../src/data/weapons.js';
@@ -1239,6 +1240,19 @@ test('LIFE-34: freeze holds A at its completed tick, suppresses controls, resume
   await f.until(120);
   const runner = f.lane.runner;
   assert.equal(runner.isCandidateFrozen(), false);
+  let contact;
+  const pad = createChaseTrackpad(laneDomEvent, { subscribe(read) { contact = read; } });
+  const pair = (x, dx = 10, dy = 0) => [{ id: 1, x: x - dx, y: -dy }, { id: 2, x: x + dx, y: dy }];
+  pad.tick('precision', f.now());
+  contact(pair(0));
+  contact(pair(15));
+  pad.tick('precision', f.now());
+  runner.prepareWithoutAdvance();
+  await f.settle();
+  await f.until(160);
+  const gestures = () => f.appliedCommands.map(({ command }) => command.p?.d)
+    .filter(d => d?.type === 'chaseStick').map(d => [d.turn, d.pitch, d.roll, d.cancel]);
+  assert.deepEqual(gestures(), [[1, 0, 0, false]], 'the original pilot is holding a turn');
   const tickAtFreeze = f.state.tick;
   const receipt = runner.freezeForCandidate();
   await f.settle();
@@ -1257,9 +1271,12 @@ test('LIFE-34: freeze holds A at its completed tick, suppresses controls, resume
   const frozenSteps = f.clock.stepCount;
   const frozenEntities = f.state.entities;
   const pointerFrame = f.state.render?.flightPointer;
-  laneDomEvent({ type: 'chaseStick', turn: 0.5, pitch: 0, roll: 0 });
-  laneDomEvent({ type: 'chaseStick', turn: 0, pitch: 0, roll: 1 });
-  laneDomEvent({ type: 'chaseStick', turn: 0, pitch: 0, roll: 0 });
+  contact(pair(-15));
+  pad.tick('precision', f.now());
+  contact(pair(0, 6, 8)); // Centre both axes in the rejected twist, then lift.
+  contact([]);
+  contact([]);
+  pad.tick('precision', f.now());
   laneDomEvent({ type: 'keydown', code: 'KeyF', pressed: true, timeStamp: 500 });
   runner.prepareWithoutAdvance();
   await f.settle();
@@ -1284,8 +1301,7 @@ test('LIFE-34: freeze holds A at its completed tick, suppresses controls, resume
   const resumed = f.appliedCommands.map(({ command }) => command.p?.d)
     .filter(d => d?.code === 'KeyF' && d?.timeStamp === 600);
   assert.equal(resumed.length, 1, 'the next command after resume applies exactly once');
-  const gestures = f.appliedCommands.map(({ command }) => command.p?.d).filter(d => d?.type === 'chaseStick');
-  assert.deepEqual(gestures.map(d => [d.turn, d.pitch, d.roll, d.cancel]), [[0, 0, 0, true]],
+  assert.deepEqual(gestures().slice(1), [[0, 0, 0, true]],
     'the old pilot can release during staging without accepting steering or a roll');
 });
 

@@ -22,6 +22,9 @@ export function createChaseTrackpad(send, bridge = globalThis.window?.spacefaceT
     changed = false;
   }
   function release() {
+    // A frozen lane may have rejected the twist that centred both axes.
+    // Send the physical lift once, without cancelling an accepted roll.
+    if (origin) changed = true;
     origin = null;
     rolled = false;
     set(0, 0);

@@ -147,7 +147,11 @@ test('a twist rolls once in the chosen direction, including twist and lift in a 
     const { state, host, fly } = rig();
     state.settings.gameplay.chaseTrackpad = 'precision';
     let read;
-    const pad = createChaseTrackpad(d => host.ingestLaneDomEvent(d), { subscribe(fn) { read = fn; } });
+    const messages = [];
+    const pad = createChaseTrackpad(d => {
+      messages.push([d.turn, d.pitch, d.roll, d.cancel]);
+      host.ingestLaneDomEvent(d);
+    }, { subscribe(fn) { read = fn; } });
     pad.tick('precision', 0);
     const pair = (x,y) => [{ id: 1, x: -x, y: -y }, { id: 2, x, y }];
     read(pair(20, 0));
@@ -157,6 +161,9 @@ test('a twist rolls once in the chosen direction, including twist and lift in a 
     read(pair(10, sign * 10).reverse());
     read(pair(2, sign * 16));
     read([]);
+    read([]);
+    assert.deepEqual(messages, [[0, 0, sign, false], [0, 0, 0, false]],
+      'the first lift centres once without cancelling the queued roll');
     fly();
     assert.equal(state.input[sign > 0 ? 'breakRight' : 'breakLeft'], true);
     assert.equal(state.input[sign < 0 ? 'breakRight' : 'breakLeft'], undefined);
