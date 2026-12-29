@@ -79,7 +79,8 @@ const ORIGINAL_LINES = new Map([
   ['local_hush_01', 'A world-shaped gap enters the receiver.'],
   ['local_hush_02', 'Carrier absent. Static absent. Nothing to tune.'],
   ['local_hush_03', 'Gain rises. The silence stays level.'],
-  ['local_hush_04', "Signal resumes beyond the Hush's orbital shadow."],
+  // d23c0b42c2 renamed this landmark on the chart and over the radio. Its source ID stays put.
+  ['local_hush_04', "Signal resumes beyond the Quiet Moon's orbital shadow."],
   ['local_obelisk_02', 'Carrier bears no callsign. The interval is a countdown.'],
   ['local_obelisk_03', 'Vael patrol chatter drops every word near the anomaly.'],
   ['local_obelisk_04', "The dark companion answers in your hull's own band."],
