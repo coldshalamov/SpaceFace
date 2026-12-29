@@ -862,3 +862,12 @@ export function normalizeControlBindings(bindings) {
 // diverges). Gesture fields (_boostHoldT, _dashCandidate, _burnActive) stay transient:
 // a double-tap may not span a save, and _burnActive is re-derived every tick anyway.
 export const BOOST_SIM_STATE_KEYS = new Set(['_burnT', '_burnCdT', '_burnDir', '_burnBleed', '_boostArmed']);
+
+
+export function freezeInventoryPage(page) {
+  if (page && typeof page === 'object' && !Object.isFrozen(page)) {
+    for (const key in page) freezeInventoryPage(page[key]);
+    Object.freeze(page);
+  }
+  return page;
+}

@@ -78,8 +78,23 @@ console.log(`PASS ${passed} compost receiver owner groups; ${coreOnly?'explicit 
 // The full browser restore scheduler/native physics are NOT replaced or claimed by this probe.
 const saveSource=source('src/save/saveSystem.js');
 const sanitizeSource=source('src/save/sanitize.js');
-function method(name){const start=saveSource.indexOf(`  ${name}(`);assert(start>=0,name);const end=saveSource.indexOf('\n  },',start);assert(end>start,name);return saveSource.slice(start,end+5)}
-function fn(name){const src=sanitizeSource.includes(`function ${name}(`)?sanitizeSource:saveSource;const start=src.indexOf(`function ${name}(`);assert(start>=0,name);return src.slice(start,src.indexOf('\n}',start)+2)}
+const entitiesSource=source('src/save/sections/entities.js');
+const entropySectionSource=source('src/save/sections/entropy.js');
+function sectionMethod(sectionSrc,sectionFn,name){
+  const start=sectionSrc.indexOf(`function ${sectionFn}(`);assert(start>=0,sectionFn);
+  let depth=0,end=start,saw=false;
+  for(let i=sectionSrc.indexOf('{',start);i<sectionSrc.length;i++){const c=sectionSrc[i];if(c==='{'){depth++;saw=true}else if(c==='}'&&saw&&--depth===0){end=i;break}}
+  return sectionSrc.slice(start,end+1)
+    .replace(`function ${sectionFn}(save, `,`${name}(`)
+    .replace(`function ${sectionFn}(save)`,`${name}()`)
+    .replace(/\bsave\./g,'this.').replace(/\(save\)/g,'(this)').replace(/\(save,/g,'(this,').replace(/, save([,)])/g,', this$1')+',';
+}
+function method(name){
+  if(name==='_serializeEntities')return sectionMethod(entitiesSource,'serializeEntities',name);
+  if(name==='_spawnPersistentEntities')return sectionMethod(entitiesSource,'spawnPersistentEntities',name);
+  if(name==='_serializeEntropy')return sectionMethod(entropySectionSource,'serializeEntropy',name);
+  const start=saveSource.indexOf(`  ${name}(`);assert(start>=0,name);const end=saveSource.indexOf('\n  },',start);assert(end>start,name);return saveSource.slice(start,end+5)}
+function fn(name){const src=sanitizeSource.includes(`function ${name}(`)?sanitizeSource:(entitiesSource.includes(`function ${name}(`)?entitiesSource:saveSource);const start=src.indexOf(`function ${name}(`);assert(start>=0,name);return src.slice(start,src.indexOf('\n}',start)+2)}
 const savePorts={console,Map,Set,Object,Array,Number,Math,
  isRestoredCatalogStation:C.isRestoredCatalogStation,restoredCatalogStation:C.restoredCatalogStation,bindRestoredCatalogStation:C.bindRestoredCatalogStation,
  isUnsafePlainKey:k=>k==='__proto__'||k==='constructor'||k==='prototype',
@@ -90,10 +105,11 @@ const savePorts={console,Map,Set,Object,Array,Number,Math,
  rigWorkshopSavePlanEntry:()=>['rigWorkshop',()=>null],
  shipbreakingYardSavePlanEntry:()=>['shipbreakingYard',()=>null],
  indexedWorldRecordEntity:()=>{throw Error('unexpected world-record port')},worldLedgerHoldsId:()=>false,nowMs:()=>0,
- SAVE_IMPORT_MAX_PERSISTENT_ENTITIES:10000,RESTORE_YIELD_SLICE_MS:8};
+ haulOwnBody:()=>{},isLaneInfrastructureBody:()=>false,finiteY:v=>v,stampCatalogWitness:()=>{},hasCatalogWitness:()=>false,legacyStableEntityKeyOf:()=>null,RESTORE_YIELD_SLICE_MS:16,
+ SAVE_IMPORT_MAX_PERSISTENT_ENTITIES:10000};
 const saveContext=vm.createContext(savePorts);
 const constants=['TRANSIENT_ENTITY_SAVE_KEYS','TRANSIENT_ENTITY_FLAGS','TRANSIENT_PLAYER_FLAGS','BOOST_SIM_STATE_KEYS'].map(n=>{const from=sanitizeSource.includes(`const ${n} = `)?sanitizeSource:saveSource;const start=from.indexOf(`const ${n} = `);assert(start>=0,n);return from.slice(start,from.indexOf(';',start)+1)}).join('\n');
-const functions=['plainEntity','shouldSkipEntitySaveKey','attachSavedActivity','sanitizeEntityFlagsForSave','sanitizeBoostForSave','clonePlain','foldNestedSection','worldCaptureLinks','captureSaveSection'].map(fn).join('\n');
+const functions=['plainEntity','shouldSkipEntitySaveKey','isTransientSavedEntity','isPlantStoryPropEntity','isRestagedRoadsideShip','attachSavedActivity','sanitizeEntityFlagsForSave','sanitizeBoostForSave','clonePlain','foldNestedSection','worldCaptureLinks','captureSaveSection'].map(fn).join('\n');
 // The save section table is the one capture list. Evaluate its real source INSIDE saveContext (imports and exports stripped, never imported natively) so the stub ports above still apply to the section captures.
 const runIdentitySource=source('src/core/runIdentity.js').replace(/^export /gm,'');
 const sectionRegistrySource=source('src/save/sectionRegistry.js').replace(/^import [^;]*;\s*$/gm,'').replace(/^export /gm,'');

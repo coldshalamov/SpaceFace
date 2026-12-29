@@ -57,10 +57,10 @@ test('the projection depends only on persisted plain-data mission fields', () =>
   }
   // The wholesale clone the claim rests on: _serializeMissions does not project or prune
   // missions before persisting them.
-  const source = readFileSync(new URL('../src/save/saveSystem.js', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../src/save/sections/missions.js', import.meta.url), 'utf8');
   assert.match(
     source,
-    /_serializeMissions\(\) \{\s*\n\s*return \{ missions: clonePlain\(this\.state\.missions\)/,
+    /serializeMissions\(save\) \{\s*\n\s*return \{ missions: clonePlain\(save\.state\.missions\)/,
     'missions must be serialized wholesale for the wording to agree after load',
   );
 });

@@ -340,9 +340,9 @@ test('scanner sidecar preserves completion across save/load without duplicate re
 });
 
 test('save system serializes and restores the scanner sidecar through registry authority', () => {
-  const source = readFileSync(new URL('../src/save/saveSystem.js', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../src/save/sections/signalInvestigation.js', import.meta.url), 'utf8');
   assert.match(process.getBuiltinModule('fs').readFileSync(new URL('../src/save/sectionTable.js', import.meta.url), 'utf8'), /def\('signalInvestigation', .*?save\._serializeSignalInvestigation\(\)/);
-  assert.match(source, /_restoreSignalInvestigation\(data\) \{[\s\S]*?this\._callDeserialize\('scanner',\s*data\)/,
+  assert.match(source, /restoreSignalInvestigation\(save, data\) \{[\s\S]*?save\._callDeserialize\('scanner',\s*data\)/,
     'section restore hands the sidecar bag to the scanner owner');
   assert.doesNotMatch(source, /state\.signalInvestigation\s*=\s*data\.signalInvestigation/,
     'save restore never bypasses scanner normalization');

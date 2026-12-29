@@ -1,25 +1,38 @@
-import { appendStoresToManifest } from '../systems/shipStores.js';
 import { normalizeGearCollection } from '../systems/stationGear.js';
 import { freeProjectileSlot, projectileStoreFor } from '../core/projectileFlight.js';
-import { normalizeJunoRivalCreditedIds, normalizeJunoRivalLedger } from '../missions/junoRivalLedger.js';
-import { normalizeChampionBountyLedger } from '../missions/championBountyLedger.js';
-import { isDetachedCapitalPlate } from '../combat/capitalPlatePersistence.js';
 import { AUTO_SLOTS, slotAddress, slotName } from './saveSlots.js';
 import { createCampaignQueue } from './store/saveIoWorker.js';
-import { cinderglassJobFlagsForSave } from '../features/cinderglassJob/physical.js';
-import { normalizeSurveyMemory } from '../data/surveyCartography.js';
 import { preMigrationSaveIssue, savedContentIssue } from './saveContentCheck.js';
 import {
   adventureSaveIssue,
   buildSlotSummary,
   compareOccupiedSlotNewestFirst,
-  isUnsafePlainKey,
   isSaveSlotId as isSaveSlotIdPure,
   selectLatestOccupiedSlot as selectLatestOccupiedSlotPure,
 } from './saveSlotIdentity.js';
-import { FMT, navString, normalizeMissionSavePayload } from './slotCard.js';
-import { normalizeRestorableData, finiteY, sanitizeEntityFlagsForSave, sanitizeBoostForSave, clonePlain, sanitizeNavState, navEntityId, sanitizeRestoredSettings, TRANSIENT_ENTITY_SAVE_KEYS } from './sanitize.js';
+import { FMT } from './slotCard.js';
+import { normalizeRestorableData, finiteY, clonePlain, sanitizeRestoredSettings, freezeInventoryPage } from './sanitize.js';
 import { writeWriteOwner, writeCancelStepWrites, writeSave, writeSaveAsync, writeRunPacedSaveChain, writeCampaignRequest, writeSnapshot, writeSaveTiming, writePushAutosaveSlice, writePublishSaveResult, writeRecordSaveTiming, writeSaveJumpInProgress, writeRefuseSaveBoundary, writeNoteWritePending, writeNoteWriteOutcome, writeEmitSaveTimingError, writeRequestExitAutosave, writeRequestAutosave, writeRequestOpeningAutosave, writeScheduleAutosaveWork, writeAutosaveCalm, writeFlushAutosave, writeStartAutosaveEncoding, writeBeginRunEpoch, writeBeginRestoreSequence, writeCancelActiveAutosave, writeAutosaveJobCurrent, writeOpenSaveRequest, writeReleaseSaveRequest, writeCancelSaveRequests, writeRequestSaveWorker, writeFailAutosave, writePublishRecovery, AUTOSAVE_SLOT, AUTOSAVE_DEBOUNCE_MS, EXIT_SAVE_DEADLINE_MS, workNowMs } from './writer.js';
+import { serializeMeta, restoreMeta, restoreSimClock } from './sections/meta.js';
+import { serializeEntropy, restoreEntropy } from './sections/entropy.js';
+import { serializeNativePhysics } from './sections/nativePhysics.js';
+import { serializePlayer, restorePlayer, restorePlayerTetherReference } from './sections/player.js';
+import { serializeCargo, restoreCargo } from './sections/cargo.js';
+import { serializeMissions, restoreMissions, restoreMissionsChunked } from './sections/missions.js';
+import { serializeAutomation, restoreAutomation } from './sections/automation.js';
+import { serializeCrafting, restoreCrafting } from './sections/crafting.js';
+import { serializeScreenMemory, restoreScreenMemory } from './sections/screenMemory.js';
+import { serializeWatchlist, restoreWatchlist } from './sections/watchlist.js';
+import { serializeWorldNews, restoreWorldNews } from './sections/worldNews.js';
+import { serializeSignalInvestigation, restoreSignalInvestigation } from './sections/signalInvestigation.js';
+import { serializeNav, restoreNav, restoreTrackedMissionFromNav } from './sections/nav.js';
+import { serializeBoundedMemory, SAVE_MEMORY_MAX_BYTES } from './sections/boundedMemory.js';
+import { serializeEncounterDirector } from './sections/encounterDirector.js';
+import { serializeFlight, restoreFlight } from './sections/flight.js';
+import { serializeSettings, restoreSettings } from './sections/settings.js';
+import { serializeEntities, restoreEntityIdAllocator, restoreEntitySteps, restoreCeresEntityReferences, spawnPersistentEntities, RESTORE_YIELD_SLICE_MS, attachSavedActivity } from './sections/entities.js';
+import { restoreCombat, restoreCombatSteps, restoreCapitalBossFights, restoreCapitalBossFightsChunked } from './sections/combat.js';
+import { restoreScenario } from './sections/scenario.js';
 export { slotCardFromEnvelopeData, resolveSlotModeWord } from './slotCard.js';
 export { runMigrations } from './migrations.js';
 import { readOrchardSaveSection, orchardHistoryFitsTick } from '../data/anvilOrchard.js';
@@ -30,34 +43,18 @@ import { configureRacingCorridorSession } from '../world/racingCorridor.js';
 import { fnv1a } from './checksum.js';
 import { restoredTacticalBindings } from './tacticalBindings.js';
 import { normalizeShipjack } from '../shipjack/model.js';
-import { DEFAULT_CONFIG as CHRONICLER_CONFIG, MAX_RETAINED_FACTS } from '../chronicler/schema.js';
-import {
-  PROVENANCE_CHAIN_CAP, PROVENANCE_NODE_CAP, PROVENANCE_OPEN_INCIDENT_CAP,
-} from '../systems/provenanceLedger.js';
-import { FENCES } from '../data/fences.js';
 import { runMigrations, CURRENT_VERSION, migrateDrillSection } from './migrations.js';
-import { createScreenMemory } from '../ui/screenMemory.js';
-import { normalizeWatchlist } from './watchlist.js';
 import { AI_CONTRACT_VERSION } from '../ai/contracts.js';
-import { captureEntropy, restoreEntropy } from './sectionRegistry.js';
 import { NEW_GAME } from '../data/newGameDefaults.js';
-import { starterBuoySavedMass } from '../missions/starterWorkday.js';
-import { restoreCombatState, restoreCombatStateSteps, resolveWorldJobCombatRef, hasPendingCeresWorkfleetAttachments,
-  resumeCeresWorkfleetAttachments, cancelPendingCeresWorkfleetAttachments, restoreCinderTowAttachment,
-  ceresWorkfleetEntityRef, ceresWorkfleetRefKey, resolveCeresWorkfleetEntityRef, ceresWorkfleetHostileAttachmentOwners, ceresWorkfleetIncomingSavedOwnerIds } from '../combat/persistence.js';
-import { resolveCapitalBossRoleBinding } from '../missions/capitalBossSpawn.js';
-import { isHostileToPlayer } from '../systems/scannerReadModel.js';
-import { haulOwnBody } from '../combat/haulState.js';
-import { pendingStuntBodyIds } from '../combat/stuntEvidence.js';
-import { pendingProjectileBodyIds } from '../combat/stuntProjectileEvidence.js';
-import { stationLifeSaveProjection } from '../systems/stationContactLoadBoundary.js';
-import { isLaneInfrastructureBody } from '../systems/travelLanes.js';
+import {
+  restoreCombatState,
+  cancelPendingCeresWorkfleetAttachments,
+  ceresWorkfleetEntityRef,
+} from '../combat/persistence.js';
 import { fittingsFromDefaultModules, makeShipEntitySpec } from '../systems/ships.js';
 import { createTimeEffects } from '../core/timeEffects.js';
 import { laneCommandSink } from '../core/simLaneCommands.js';
 import { beginFocusLossSaveWrite, endFocusLossSaveWrite } from '../core/focusLossHold.js';
-import { stampIronmanLatch } from './ironmanChoice.js';
-import { defaultPlayer } from '../core/gameState.js';
 import {
   normalizeGlassPreset,
   normalizeRacingRigSetting,
@@ -65,15 +62,13 @@ import {
   profileSettingsSnapshot as pickProfileSettings,
 } from './profileSettings.js';
 import { isSafeSlotThumbnail } from './slotCardFields.js';
-import { clearEntityRuntime, worldLedgerHoldsId, scrubRestoredNumericFields } from '../core/entity.js';
+import { clearEntityRuntime } from '../core/entity.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { assignPilotSeat } from '../systems/shipControlTransfer.js';
 import { resetEntityTransforms } from '../core/transformTable.js';
-import { indexedWorldRecordEntity } from '../world/livingWorldViews.js';
 import { RESTORED_ROCK_LIFE_BASE } from '../core/runIdentity.js';
-import { dropAsteroidFieldStableKeys } from '../world/asteroidField.js';
-import { stableEntityKeyOf, legacyStableEntityKeyOf } from '../core/stableEntityIdentity.js';
-import { createCatalogStationRestore, restoredCatalogStation, isRestoredCatalogStation, bindRestoredCatalogStation, stampCatalogWitness, hasCatalogWitness } from './catalogStationRestore.js';
+import { stableEntityKeyOf } from '../core/stableEntityIdentity.js';
+import { createCatalogStationRestore } from './catalogStationRestore.js';
 import {
   buildNewGamePlusCandidate,
   buildNewGamePlusOverlay,
@@ -105,7 +100,6 @@ import {
   migrateDamageNumbersProfile,
   readProfileSettings,
 } from '../core/graphicsProfileBootstrap.js';
-import { POWER_VERBS, savedCodesForPower } from '../data/powerVerbBindings.js';
 import {
   decodeSaveEnvelopeText,
   readSaveVersion,
@@ -145,23 +139,8 @@ const LS_PREFIX = STORAGE_KEYS.savePrefix;
 export { SAVE_IMPORT_MAX_BYTES, SAVE_IMPORT_MAX_PERSISTENT_ENTITIES };
 export { SAVE_IMPORT_MAX_DEPTH, SAVE_IMPORT_MAX_NODES, SAVE_IMPORT_MAX_COLLECTION_ITEMS,
   SAVE_IMPORT_LIMITS } from './saveWorker.js';
-// UTF-8 allowances per retained record, including its JSON keys and graph references.
-// Reserve 1 MiB for the focused soak's non-memory state; this is not a cap on possessions
-// or the physics snapshot. The independent import/write ceiling still covers the full save.
-const SAVE_MEMORY_MAX_BYTES = Object.freeze({
-  chronicler: (MAX_RETAINED_FACTS + CHRONICLER_CONFIG.maxPending) * 1024
-    + CHRONICLER_CONFIG.maxSeen * 128 + CHRONICLER_CONFIG.maxProfiles * 1024
-    + CHRONICLER_CONFIG.maxLegends * 1024,
-  provenance: PROVENANCE_CHAIN_CAP * (PROVENANCE_NODE_CAP * 1024 + 512)
-    + PROVENANCE_OPEN_INCIDENT_CAP * 256,
-  fences: FENCES.length * 1024,
-});
-const SAVE_MEMORY_TEXT_ENCODER = new TextEncoder();
 export const SAVE_MEMORY_SOAK_MAX_BYTES = 1024 * 1024
   + SAVE_MEMORY_MAX_BYTES.chronicler + SAVE_MEMORY_MAX_BYTES.provenance + SAVE_MEMORY_MAX_BYTES.fences;
-// Restore-route persistent respawn batch: spawn order is unchanged; the window only bounds
-// how much spawn work runs between presentation yields inside the chunked restore.
-const RESTORE_PERSISTENT_SPAWN_BATCH = 16;
 // Entities cleared per restore yield — a dispose-mesh fan-out sits behind each destroy emit.
 const RESTORE_ENTITY_CLEAR_BATCH = 16;
 // Unload-home cadence: in calm flight a fresh snapshot lands through the ordinary autosave
@@ -701,13 +680,7 @@ export const save = {
    * The physics section: the owner's body records (schema 5) plus entity-side recoil. A pure read of
    * tables the owner already keeps, so it costs about a millisecond and the same on every save (R27).
    */
-  _serializeNativePhysics() {
-    const timings = this._activePacedSave?.liveQuickCapture?.serializerTimings;
-    const started = timings ? workNowMs() : 0;
-    const physics = this._callSerialize('physics');
-    if (timings) timings.push({ key: 'physics.export', ms: workNowMs() - started });
-    return physics;
-  },
+  _serializeNativePhysics(...a) { return serializeNativePhysics(this, ...a); },
 
   capture() {
     try { return { ok: true, data: this.serializeData() }; }
@@ -761,9 +734,7 @@ export const save = {
     return !!(state && (state.mode === 'paused' || shouldSkipFullTickSystems(state)));
   },
 
-  _serializeEntropy() {
-    return captureEntropy(this);
-  },
+  _serializeEntropy(...a) { return serializeEntropy(this, ...a); },
 
   /** Assemble the full versioned envelope around a serialized data payload. */
   serialize(slot, encoding = null) {
@@ -773,65 +744,21 @@ export const save = {
     return { ...this._saveDescriptor(slot, data), checksum: fnv1a(json), data };
   },
 
-  _serializeMeta() {
-    const m = this.state.meta;
-    return {
-      version: CURRENT_VERSION,
-      seed: m.seed,
-      playtimeS: Math.floor(m.playtimeS || 0),
-      createdAt: m.createdAt || '',
-      lastSavedAt: new Date().toISOString(),
-    };
-  },
+  _serializeMeta(...a) { return serializeMeta(this, ...a); },
 
-  _restoreEntropy(entropy) {
-    restoreEntropy(this, entropy);
-  },
+  _restoreEntropy(...a) { return restoreEntropy(this, ...a); },
 
   // player meta record (core/ships/economy fields) — credits/cargo/combat config live here (§3.5).
   // Cargo gets its own key (§4.5), so it is dropped from the player blob to avoid duplication.
-  _serializePlayer() {
-    // Rollback transfers the detached inventory straight back to gameplay.
-    const player = serializePlayerRecord(this.state, this._rollbackCaptureActive ? null : this._modulePages);
-    if (player.shipjack) this.registry?.get('shipjack')?.projectFleetVessels(player.shipjack);
-    return player;
-  },
+  _serializePlayer(...a) { return serializePlayer(this, ...a); },
 
-  _serializeCargo() {
-    const c = this.state.player.cargo || {};
-    // One manifest on disk. Cargo separates stores from freight when the hold is restored.
-    const out = {
-      items: clonePlain(c.items || {}),
-      capVolume: c.capVolume,
-      capMass: c.capMass,
-    };
-    if (Array.isArray(c.slots)) out.slots = appendStoresToManifest(clonePlain(c.slots), c.items);
-    if (Number.isFinite(c.slotCount)) out.slotCount = c.slotCount;
-    if (Array.isArray(c.richLots) && c.richLots.length) out.richLots = clonePlain(c.richLots);
-    // Hull-burst overhaul slice D: the salvage bay rides the cargo record as an OPTIONAL key (absent = empty), so old
-    // saves load unchanged and a save without one is byte-identical to before.
-    const bay = this.state.player.salvageBay;
-    if (bay && bay.items && Object.keys(bay.items).length) {
-      out.salvageBay = { items: clonePlain(bay.items) };
-      if (Array.isArray(bay.slots)) out.salvageBay.slots = clonePlain(bay.slots);
-    }
-    // W-CAST-HANDS row 542 (Drift): the fractional sun-sublimation progress rides the cargo record
-    // as an OPTIONAL key (absent = nothing ever melted), so a save without one is byte-identical.
-    if (c.moisture && typeof c.moisture === 'object' && Object.keys(c.moisture).length) out.moisture = clonePlain(c.moisture);
-    return out;
-  },
+  _serializeCargo(...a) { return serializeCargo(this, ...a); },
 
-  _serializeMissions() {
-    return { missions: clonePlain(this.state.missions), story: clonePlain(this.state.story) };
-  },
+  _serializeMissions(...a) { return serializeMissions(this, ...a); },
 
-  _serializeAutomation() {
-    return clonePlain(this.state.automation);
-  },
+  _serializeAutomation(...a) { return serializeAutomation(this, ...a); },
 
-  _serializeCrafting() {
-    return clonePlain(this.state.crafting || { queues: {} });
-  },
+  _serializeCrafting(...a) { return serializeCrafting(this, ...a); },
 
   // ── J4 screen state memory (build map §11.12) ──────────────────────────────────────────────
   //
@@ -842,168 +769,37 @@ export const save = {
   // The cap and eviction policy §11.12's trap demands are declared in src/ui/screenMemory.js and
   // enforced on the WRITE path, so this serializer cannot be handed an unbounded bag. It re-screens
   // anyway: the save file is the wrong place to discover something slipped through.
-  _serializeScreenMemory() {
-    return createScreenMemory(this.state).serialize();
-  },
+  _serializeScreenMemory(...a) { return serializeScreenMemory(this, ...a); },
 
   /** Restore the bags. Must run AFTER the transient state.ui reset (docked / dockedStationId /
    *  trackedMissionId are nulled on load), or that pass would run against a half-built ui object. */
-  _restoreScreenMemory(raw) {
-    // SFQ-B228: not a registry system, so the wrapper cannot fetch it — annotate inline.
-    try {
-      createScreenMemory(this.state).deserialize(raw);
-    } catch (err) {
-      throw this._annotateRegion(err, 'screenMemory');
-    }
-  },
+  _restoreScreenMemory(...a) { return restoreScreenMemory(this, ...a); },
 
   /** PQ-183.01 watch list. normalizeWatchlist re-screens every field, so a hand-edited save
    *  cannot smuggle an unbounded or mistyped bag into state.ui. */
-  _serializeWatchlist() {
-    return normalizeWatchlist(this.state && this.state.ui && this.state.ui.watchlist);
-  },
-  _restoreWatchlist(raw) {
-    if (!this.state.ui || typeof this.state.ui !== 'object') this.state.ui = {};
-    this.state.ui.watchlist = normalizeWatchlist(raw);
-  },
+  _serializeWatchlist(...a) { return serializeWatchlist(this, ...a); },
+  _restoreWatchlist(...a) { return restoreWatchlist(this, ...a); },
 
   /** The worldNews bag — chart memory + world-beat dedupe keys. Plain JSON, bounded on write. */
-  _serializeWorldNews() {
-    const bag = this.state.worldNews;
-    if (!bag || typeof bag !== 'object') return null;
-    const pickMap = (value) => (value && typeof value === 'object' && !Array.isArray(value))
-      ? clonePlain(value)
-      : null;
-    return {
-      schemaVersion: 1,
-      markers: Array.isArray(bag.markers)
-        ? clonePlain(bag.markers.filter((row) => row && row.id).slice(-48))
-        : [],
-      starved: pickMap(bag.starved) || {},
-      sectorSnap: pickMap(bag.sectorSnap),
-      claimLegs: pickMap(bag.claimLegs),
-      // Older bulletins can carry nested details. The writer may encode
-      // them after flight resumes, so detach the bounded rows at capture.
-      dockLines: Array.isArray(bag.dockLines) ? clonePlain(bag.dockLines.slice(-12)) : [],
-      lastDigest: Number.isFinite(bag.lastDigest) ? bag.lastDigest : null,
-      legendDay: Number.isFinite(bag.legendDay) ? bag.legendDay : null,
-    };
-  },
+  _serializeWorldNews(...a) { return serializeWorldNews(this, ...a); },
 
   /** Replace the previous timeline's chart memory. An absent or invalid section starts an empty bag. */
-  _restoreWorldNews(raw) {
-    const state = this.state;
-    state.worldNews = {};
-    if (!raw || typeof raw !== 'object') return;
-    const bag = state.worldNews;
-    if (Array.isArray(raw.markers)) {
-      bag.markers = raw.markers
-        .filter((row) => row && typeof row === 'object' && typeof row.id === 'string')
-        .slice(-48)
-        .map((row) => clonePlain(row));
-    }
-    if (raw.starved && typeof raw.starved === 'object' && !Array.isArray(raw.starved)) {
-      bag.starved = clonePlain(raw.starved);
-    }
-    if (raw.sectorSnap && typeof raw.sectorSnap === 'object') bag.sectorSnap = clonePlain(raw.sectorSnap);
-    if (raw.claimLegs && typeof raw.claimLegs === 'object') bag.claimLegs = clonePlain(raw.claimLegs);
-    if (Array.isArray(raw.dockLines)) bag.dockLines = raw.dockLines.slice(-12);
-    if (Number.isFinite(raw.lastDigest)) bag.lastDigest = raw.lastDigest;
-    if (Number.isFinite(raw.legendDay)) bag.legendDay = raw.legendDay;
-    // The chart lives on the page, outside the worker's state. Stage only the
-    // restored fields there until save:restoreCommitted accepts this load.
-    this.bus?.emit('save:worldNewsRestored', bag);
-  },
+  _restoreWorldNews(...a) { return restoreWorldNews(this, ...a); },
 
-  _serializeSignalInvestigation() {
-    const snapshot = this._callSerialize('scanner');
-    if (snapshot) return snapshot;
-    // Scanner owns this saved namespace; headless/absent-owner captures use the same shelf.
-    return { ...clonePlain(this.state.signalInvestigation || {}),
-      wreckSurvey: this._callSerialize('scanReveal') || normalizeSurveyMemory(this.state.scanReveal) };
-  },
+  _serializeSignalInvestigation(...a) { return serializeSignalInvestigation(this, ...a); },
 
-  _restoreSignalInvestigation(data) {
-    if (this.registry?.get?.('scanner')) this._callDeserialize('scanner', data);
-    else {
-      this.state.signalInvestigation = clonePlain(data || {});
-      this._callDeserialize('scanReveal', data?.wreckSurvey);
-    }
-  },
+  _restoreSignalInvestigation(...a) { return restoreSignalInvestigation(this, ...a); },
 
-  _serializeNav(links) {
-    return sanitizeNavState(navWithStableEntityIdentity(this.state, links));
-  },
+  _serializeNav(...a) { return serializeNav(this, ...a); },
 
-  _serializeBoundedMemory(key) {
-    const owner = key === 'provenance' ? 'provenanceLedger' : key;
-    const snapshot = this._callSerialize(owner) || clonePlain(this.state[key] || {});
-    if (this._rollbackCaptureActive) return snapshot;
-    // Owners return detached snapshots. Never invoke the live archive's pruning policy here.
-    const fields = key === 'chronicler'
-      ? [['stories', 'updatedAt'], ['seen'], ['recallKeys'], ['profiles', 'lastAt'],
-        ['legends', 'formedAt'], ['pending', 't']]
-      : [['chains', 't', -1]]; // Provenance stores newest first, including same-tick chains.
-    trimSaveMemory(snapshot, SAVE_MEMORY_MAX_BYTES[key], fields, () => {
-      if (key === 'chronicler') {
-        if (!snapshot.stories?.some(s => s.id === snapshot.activeWanted)) snapshot.activeWanted = null;
-      } else {
-        const ids = new Set((snapshot.chains || []).map(c => c.id));
-        for (const [id, info] of Object.entries(snapshot.openIncidents || {})) {
-          if (!ids.has(info.chainId)) delete snapshot.openIncidents[id];
-        }
-      }
-    });
-    return snapshot;
-  },
+  _serializeBoundedMemory(...a) { return serializeBoundedMemory(this, ...a); },
 
   /** Campaign-director durable subset. Never live encounters/squads/entity ids (§ownership). */
-  _serializeEncounterDirector() {
-    const d = this.state.encounterDirector;
-    if (!d || typeof d !== 'object') return {};
-    const nestVisit = this.helpers?.captureNestVisit ? this.helpers.captureNestVisit() : d.nestVisit;
-    const snapshot = clonePlain({
-      ...(nestVisit !== undefined ? { nestVisit } : {}),
-      named: d.named || {},
-      receipts: Array.isArray(d.receipts) ? d.receipts.slice(-12) : [],
-      cooldowns: d.cooldowns || {},
-      stats: d.stats || {},
-    });
-    this.registry?.get('encounterDirector')?.projectEncounterStats(snapshot.stats);
-    const fences = snapshot.stats.fences;
-    if (fences?.byId && !this._rollbackCaptureActive) {
-      const rows = Object.entries(fences.byId).sort((a, b) =>
-        (a[1]?.lastChangeEpoch || 0) - (b[1]?.lastChangeEpoch || 0)
-        || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
-      for (const [id] of rows) {
-        if (SAVE_MEMORY_TEXT_ENCODER.encode(JSON.stringify(fences)).byteLength <= SAVE_MEMORY_MAX_BYTES.fences) break;
-        delete fences.byId[id];
-      }
-    }
-    return snapshot;
-  },
+  _serializeEncounterDirector(...a) { return serializeEncounterDirector(this, ...a); },
 
-  _serializeFlight() {
-    const flight = this.state.flight || {};
-    const mode = flight.mode === 'cruise' || flight.mode === 'lane' ? flight.mode : 'manual';
-    return {
-      mode,
-      previousMode: 'manual',
-      modeReason: 'save',
-      modeChangedTick: Number.isFinite(flight.modeChangedTick) ? flight.modeChangedTick : 0,
-    };
-  },
+  _serializeFlight(...a) { return serializeFlight(this, ...a); },
 
-  _serializeSettings() {
-    // H15: runtimeProfile is a build-time/runtime selection, not save state.
-    // Exclude it so a legacy save cannot relabel a production runtime (or vice versa).
-    const settings = clonePlain(this.state.settings);
-    if (settings && settings.gameplay && Object.prototype.hasOwnProperty.call(settings.gameplay, 'runtimeProfile')) {
-      delete settings.gameplay.runtimeProfile;
-    }
-    stampIronmanLatch(settings, this.state && this.state.simTime);
-    return settings;
-  },
+  _serializeSettings(...a) { return serializeSettings(this, ...a); },
 
   _readProfileSettings() {
     return readProfileSettings(this._profile);
@@ -1039,97 +835,7 @@ export const save = {
   // stations/asteroids/NPCs still regenerate; the entity rows below carry only actors play has
   // made durable (world records, job/mission bindings, touched resources, engaged hostiles) plus
   // the few finite physical bodies called out inline. Positions as {x,z}, no mesh.
-  _serializeEntities(links) {
-    const state = this.state;
-    let player = null;
-    const persistent = [];
-    const ceresWorkfleetRefs = new Map();
-    const stuntBodies = pendingStuntBodyIds(state);
-    const ceresHostileOwners = ceresWorkfleetHostileAttachmentOwners(state);
-    for(const id of pendingProjectileBodyIds(state))stuntBodies.add(id);
-    const keepHeight = state.depthBoxes?.length > 0;
-    for (const live of state.entityList) {
-      const e = links?.carriers.get(live.id) || live;
-      const isPlayer = e.id === state.playerId;
-      // A defeated wreck must still serialize. Skipping it writes player:null and poisons the slot.
-      if (!isPlayer && !e.alive && !stuntBodies.has(e.id)) continue;
-      // A grabbed row's body is never saved: the table it belongs to is not.
-      if (e.data?.lightRow) continue;
-      const finiteRef = !isPlayer && ceresWorkfleetEntityRef(e);
-      if (finiteRef) {
-        ceresWorkfleetRefs.set(ceresWorkfleetRefKey(finiteRef), { saveId: String(e.id),
-          saveEntityId: e.id, occupantGeneration: e.occupantGeneration ?? null, ref: finiteRef });
-        continue;
-      }
-      // Live projectiles ride the persistent list without being flagged persistent: the
-      // ballistic flight budget keeps a round collidable for many seconds, so a save/continue
-      // that dropped every in-flight shot would silently lose real combat state. Restore keeps
-      // their finite ttl and leaves them transient.
-      const liveProjectile = e.type === 'projectile';
-      // A live gyre ball is the same class: a player-launched in-flight damage dealer
-      // carrying its own data.despawnAt deadline (plus gyreLaunchMeta kill credit) — a
-      // continue that dropped it would silently lose a 2400t bowling ball mid-flight.
-      // (Held/mid-hold clumps are intentionally NOT serialized: a save is allowed to
-      // interrupt the beam — the snagged body resumes its authored life on continue.)
-      const gyreBall = !!(e.data && e.data.gyreLaunched);
-      // A torn plate is finite physical salvage. Save its current body, not a fresh
-      // recipe from the score's attached:false receipt; keep sector retirement intact.
-      const capitalPlate = isDetachedCapitalPlate(e);
-      // The Helios–Tethys chain's beacons and haulers are live lane furniture the sector
-      // rebuild never regenerates, and their owner only runs on the calendar clock. Without a
-      // row they vanish on Continue and return one beacon per 30-tick run under new ids.
-      const laneBody = !isPlayer && isLaneInfrastructureBody(e);
-      // Even an untouched belt rock must return with its planted charge. The
-      // ordinary persistent row supplies the saved-id bridge on load.
-      // A half-crushed rock must resume its accumulated time in the Mill.
-      const deltaActor = !isPlayer && (e.id === links?.drillAsteroidId
-        || (e.type === 'asteroid' && Number(e.data?.millPinchS) > 0)
-        || adventureDeltaEntityPersistent(state, e));
-      // Finite world-owned actors (missions, onboarding cast, pickups, plant story props,
-      // optic cells, ecology/machine props, reactive/spectrum bodies) carry live state the
-      // sector rebuild cannot regenerate byte-identically. Save them as transient rows so
-      // Continue reclaims their ids and their owners adopt rather than respawn them.
-      const transientWorldBody = !isPlayer && persistent.length < SAVE_IMPORT_MAX_PERSISTENT_ENTITIES
-        && isTransientSavedEntity(e);
-      if (!isPlayer && !liveProjectile && !gyreBall && !capitalPlate && !laneBody && !deltaActor && !transientWorldBody && !(e.flags && e.flags.persistent) && !stuntBodies.has(e.id) && !ceresHostileOwners.has(e.id)) continue;
-      // Validation metadata for dependent saved cognition, never authority to reuse a live life.
-      const row = plainEntity(e, isPlayer, keepHeight);
-      row.occupantGeneration = e.occupantGeneration ?? null;
-      if (isPlayer && e._flightFrame && typeof e._flightFrame === 'object') {
-        const frameTravel = {};
-        if (Number.isFinite(e._flightFrame.travelCap)) frameTravel.travelCap = e._flightFrame.travelCap;
-        if (Number.isFinite(e._flightFrame.travelCeiling)) frameTravel.travelCeiling = e._flightFrame.travelCeiling;
-        if (Object.keys(frameTravel).length) row._flightFrameTravel = frameTravel;
-      }
-      const own = haulOwnBody(state, live);
-      if (own) {
-        const { despawnAt, ...body } = own;
-        Object.assign(row, clonePlain(body));
-        if (row.data) row.data.despawnAt = despawnAt;
-      }
-      const stableEntityKey = stableEntityKeyOf(e);
-      if (stableEntityKey) row.stableEntityKey = stableEntityKey;
-      if (isPlayer) player ??= row;
-      else persistent.push(row);
-    }
-    for (const entry of this._ceresEntityReferenceRestore?.pending?.values() || []) {
-      const key = ceresWorkfleetRefKey(entry.ref);
-      if (!ceresWorkfleetRefs.has(key)) ceresWorkfleetRefs.set(key, { saveId: entry.alias, ref: clonePlain(entry.ref) });
-    }
-    return {
-      player,
-      persistent,
-      ceresWorkfleetRefs: [...ceresWorkfleetRefs.values()],
-      simTime: state.simTime,
-      tick: state.tick,
-      // Entity-id allocator state. freeIds order is load-bearing: allocateEntityId pops from
-      // the tail, so a save/continue that resumes with a different recycle list assigns
-      // different ids to the same post-load spawns and the sim hash diverges.
-      freeIds: Array.isArray(state.freeIds) ? state.freeIds.slice() : [],
-      nextEntityId: Number.isSafeInteger(state.nextEntityId) ? state.nextEntityId : null,
-      nextOccupantGeneration: Number.isSafeInteger(state.nextOccupantGeneration) ? state.nextOccupantGeneration : null,
-    };
-  },
+  _serializeEntities(...a) { return serializeEntities(this, ...a); },
 
   _callSerialize(name, ...args) {
     const sys = this.registry && this.registry.get && this.registry.get(name);
@@ -3550,63 +3256,11 @@ export const save = {
       ...(hadPendingRunTransition ? { superseded: true } : null) };
   },
 
-  _restoreMeta(m) {
-    if (!m) return;
-    const meta = this.state.meta;
-    if (typeof m.seed === 'number') meta.seed = m.seed >>> 0;
-    // Finite, non-negative, and bounded — a corrupt 1e308/negative playtime corrupts the
-    // HUD readout and any cadence derived from it.
-    if (Number.isFinite(m.playtimeS) && m.playtimeS >= 0 && m.playtimeS < 1e9) meta.playtimeS = m.playtimeS;
-    if (m.createdAt) meta.createdAt = m.createdAt;
-    if (m.lastSavedAt) meta.lastSavedAt = m.lastSavedAt;
-    meta.version = CURRENT_VERSION;
-  },
+  _restoreMeta(...a) { return restoreMeta(this, ...a); },
 
-  _restoreSimClock(data) {
-    const state = this.state;
-    const entities = data && data.entities;
-    const simTime = entities && entities.simTime;
-    const tick = entities && entities.tick;
-    state.simTime = Number.isFinite(simTime) && simTime >= 0 ? simTime : 0;
-    state.tick = Number.isFinite(tick) && tick >= 0 ? Math.floor(tick) : 0;
-    state.accumulator = 0;
-    state.days = Math.max(0, Math.floor(state.simTime / 600));
-  },
+  _restoreSimClock(...a) { return restoreSimClock(this, ...a); },
 
-  *_restoreEntitySteps(entities, { data, entityIdRemap }) {
-    // 10. restore persistent saved actors after sector regeneration, which despawns non-player
-    // entities from the previous live sector. Spawn order (and therefore ids/entityList order)
-    // is identical to the monolithic call — the batch window only inserts presentation
-    // yields so a mature save's respawn does not freeze the loading bar in one chunk.
-    const rawPersistent = entities && entities.persistent;
-    const transientCeresOwners=ceresWorkfleetIncomingSavedOwnerIds(data.combat);
-    // Older stunt saves carried finite owner bodies in the generic list. Treat those exact
-    // rows as references too; the incoming site/world records still own their body state.
-    const legacyFinite = Array.isArray(rawPersistent) ? rawPersistent.filter(e => ceresWorkfleetEntityRef(e)) : [];
-    const savedPersistent = Array.isArray(rawPersistent)
-      ? rawPersistent.filter(e => !ceresWorkfleetEntityRef(e)) : rawPersistent;
-    if (Array.isArray(savedPersistent)) {
-      let nextSpawnIndex = 0;
-      do {
-        nextSpawnIndex = this._spawnPersistentEntities(savedPersistent, entityIdRemap, {
-          startIndex: nextSpawnIndex,
-          limit: RESTORE_PERSISTENT_SPAWN_BATCH,
-          clearStale: nextSpawnIndex === 0,
-          transientCeresOwners,
-        });
-        this._reportRestoreProgress(0.20, 'Restoring traffic and contacts');
-        yield 'persistent-spawned';
-      } while (nextSpawnIndex < savedPersistent.length);
-    } else {
-      this._spawnPersistentEntities(savedPersistent, entityIdRemap);
-      this._reportRestoreProgress(0.20, 'Restoring traffic and contacts');
-      yield 'persistent-spawned';
-    }
-    this._restoreEntityIdAllocator(entities);
-
-    this._restoreCeresEntityReferences(entities?.ceresWorkfleetRefs, legacyFinite, entityIdRemap);
-    yield 'entity-refs-restored';
-  },
+  *_restoreEntitySteps(...a) { yield* restoreEntitySteps(this, ...a); },
 
   /**
    * Restore the entity-id allocator after every respawn has claimed its saved id. freeIds
@@ -3615,364 +3269,35 @@ export const save = {
    * filtered out — allocateEntityId already skips live/ledger-held ids at pop time, this
    * just keeps the list itself identical to the pre-save one.
    */
-  _restoreEntityIdAllocator(entities) {
-    const state = this.state;
-    if (!entities || typeof entities !== 'object') return;
-    const live = state.entities instanceof Map ? state.entities : null;
-    const savedFree = Array.isArray(entities.freeIds) ? entities.freeIds : [];
-    const free = [];
-    const seen = new Set();
-    for (const id of savedFree) {
-      // < MAX_SAFE_INTEGER: allocation sets nextEntityId = id + 1, which must stay safe or
-      // the next allocateEntityId throws.
-      if (!Number.isSafeInteger(id) || id < 1 || id >= Number.MAX_SAFE_INTEGER || seen.has(id)) continue;
-      if (live && live.has(id)) continue;
-      if (worldLedgerHoldsId(state.world, id)) continue;
-      seen.add(id);
-      free.push(id);
-    }
-    state.freeIds.length = 0;
-    state.freeIds.push(...free);
-    if (Number.isSafeInteger(entities.nextEntityId) && entities.nextEntityId > 0
-        && entities.nextEntityId < Number.MAX_SAFE_INTEGER) {
-      state.nextEntityId = entities.nextEntityId;
-    }
-    if (Number.isSafeInteger(entities.nextOccupantGeneration) && entities.nextOccupantGeneration > 0
-        && entities.nextOccupantGeneration < Number.MAX_SAFE_INTEGER) {
-      // Continue may reuse numeric entity IDs, but every newly constructed occupant
-      // needs a fresh lifetime. Replaying an older save must not rewind the fence.
-      const liveGeneration = Number.isSafeInteger(state.nextOccupantGeneration)
-        && state.nextOccupantGeneration > 0 ? state.nextOccupantGeneration : 1;
-      state.nextOccupantGeneration = Math.max(liveGeneration, entities.nextOccupantGeneration);
-    }
-  },
+  _restoreEntityIdAllocator(...a) { return restoreEntityIdAllocator(this, ...a); },
 
   // Reconstruction (not live play): assign credits/cargo directly — routing through
   // economy:grantCredits / faction:repDelta would double-count (advisor #7).
-  _restorePlayer(p) {
-    if (!p) return; // missing key → keep newGame defaults
-    const player = this.state.player;
-    // Optional property facts replace as one record; older slots cannot inherit later custody.
-    delete player.shipjack;
-    delete player.shipControlTransfers;
-    delete player.moduleSales;
-    delete this.state.shipjack;
-    const cargo = player.cargo; // preserved; restored separately (§4.5 cargo key)
-    // The snapshot is laid over the SAME defaults a New Game starts from, never over what the run
-    // being left accumulated. Layering it on the live record kept every property the snapshot
-    // omits (research firsts, hot-customs flags, debt clocks, a nested bag's extra counters), so
-    // loading an earlier save inherited progress from the later run and a first-time discovery
-    // could no longer pay: its grant key was still on the ledger. The record is rebuilt in place
-    // because other owners hold the object itself.
-    const fresh = defaultPlayer();
-    for (const key of Object.keys(player)) {
-      if (key === 'cargo' || Object.hasOwn(fresh, key) || Object.hasOwn(p, key)) continue;
-      delete player[key];
-    }
-    for (const key of Object.keys(fresh)) {
-      if (key !== 'cargo') player[key] = fresh[key];
-    }
-    for (const k in p) {
-      if (k === 'cargo' || isUnsafePlainKey(k)) continue;
-      const incoming = p[k];
-      const base = fresh[k];
-      // Shallow-merge nested bags over the default so an older save cannot drop newer default
-      // keys (hints, massSeed); a bag with no default is the save's alone.
-      if (
-        incoming && typeof incoming === 'object' && !Array.isArray(incoming)
-        && base && typeof base === 'object' && !Array.isArray(base)
-      ) {
-        player[k] = Object.assign({}, base, incoming);
-        continue;
-      }
-      player[k] = incoming;
-    }
-    player.cargo = cargo;
-  },
+  _restorePlayer(...a) { return restorePlayer(this, ...a); },
 
-  _restoreCargo(c) {
-    const cargo = this.state.player.cargo;
-    if (!c) return;
-    // The slot list is the record. v24 saves carry it; anything older arrived through the
-    // migration with slots already packed. A crafted/absent list falls back to the items map,
-    // which the cargo owner packs into slots on first touch — same law, nothing lost.
-    if (Array.isArray(c.slots)) {
-      cargo.slots = clonePlain(c.slots).filter((s) => s && typeof s.commodityId === 'string'
-        && Number.isFinite(s.qty) && s.qty > 0)
-        .map((s) => ({ commodityId: s.commodityId, qty: Math.floor(s.qty) }));
-    } else if (Object.hasOwn(cargo, 'slots')) delete cargo.slots;
-    if (typeof c.slotCount === 'number' && c.slotCount > 0) cargo.slotCount = Math.floor(c.slotCount);
-    if (Array.isArray(cargo.slots)) {
-      const items = {};
-      for (const s of cargo.slots) items[s.commodityId] = (items[s.commodityId] || 0) + s.qty;
-      cargo.items = items;
-    } else {
-      cargo.items = c.items || {};
-    }
-    if (typeof c.capVolume === 'number') cargo.capVolume = c.capVolume;
-    if (typeof c.capMass === 'number') cargo.capMass = c.capMass;
-    if (Array.isArray(c.richLots)) cargo.richLots = clonePlain(c.richLots);
-    else if (Object.hasOwn(cargo, 'richLots')) delete cargo.richLots;
-    if (c.salvageBay && typeof c.salvageBay === 'object' && (c.salvageBay.items || Array.isArray(c.salvageBay.slots))) {
-      // usedVolume is a cache: the cargo owner recomputes it from the slots right after the restore.
-      const bay = {
-        items: c.salvageBay.items && typeof c.salvageBay.items === 'object' ? clonePlain(c.salvageBay.items) : {},
-        usedVolume: 0,
-      };
-      if (Array.isArray(c.salvageBay.slots)) {
-        bay.slots = clonePlain(c.salvageBay.slots).filter((s) => s && typeof s.commodityId === 'string'
-          && Number.isFinite(s.qty) && s.qty > 0)
-          .map((s) => ({ commodityId: s.commodityId, qty: Math.floor(s.qty) }));
-      }
-      this.state.player.salvageBay = bay;
-    } else if (Object.hasOwn(this.state.player, 'salvageBay')) delete this.state.player.salvageBay;
-    // Drift moisture-loss accumulator (row 542): restored or cleared with the cargo record, same
-    // optional-key law as salvageBay — a save that never melted leaves no key behind.
-    if (c.moisture && typeof c.moisture === 'object' && !Array.isArray(c.moisture)) cargo.moisture = clonePlain(c.moisture);
-    else if (Object.hasOwn(cargo, 'moisture')) delete cargo.moisture;
-  },
+  _restoreCargo(...a) { return restoreCargo(this, ...a); },
 
-  _restoreFlight(flight) {
-    const mode = flight && (flight.mode === 'cruise' || flight.mode === 'lane') ? flight.mode : 'manual';
-    this.state.flight = {
-      mode,
-      previousMode: 'manual',
-      modeReason: 'load',
-      modeChangedTick: Number.isFinite(flight && flight.modeChangedTick) ? flight.modeChangedTick : 0,
-    };
-  },
+  _restoreFlight(...a) { return restoreFlight(this, ...a); },
 
-  _restoreMissions(d) {
-    if (!d) return;
-    const payload = normalizeMissionSavePayload(d);
-    const sys = this.registry && this.registry.get && this.registry.get('missions');
-    if (sys && typeof sys.deserialize === 'function') {
-      // SFQ-B228: through the wrapper so a throw names the region on the receipt.
-      this._callDeserialize('missions', payload);
-      return;
-    }
-    if (payload.boards || payload.active || payload.completedLog || payload.receipts) {
-      this.state.missions.boards = payload.boards || {};
-      this.state.missions.active = payload.active || [];
-      this.state.missions.completedLog = payload.completedLog || [];
-      this.state.missions.receipts = Array.isArray(payload.receipts) ? payload.receipts.slice(0, 10) : [];
-      this.state.missions.nextId = payload.nextId || 1;
-      this.state.missions.config = payload.config || null;
-    }
-    // fh2-u-juno-rival fallback (no missions system registered): Juno's
-    // ledger + dedupe ride the same payload; absent on old saves.
-    if (Array.isArray(payload.junoRivalLedger) && payload.junoRivalLedger.length) {
-      this.state.missions.junoRivalLedger = normalizeJunoRivalLedger(payload.junoRivalLedger)
-        .map((row) => ({ ...row }));
-    } else {
-      delete this.state.missions.junoRivalLedger;
-    }
-    if (Array.isArray(payload.junoRivalCreditedIds) && payload.junoRivalCreditedIds.length) {
-      this.state.missions.junoRivalCreditedIds = normalizeJunoRivalCreditedIds(payload.junoRivalCreditedIds);
-    } else {
-      delete this.state.missions.junoRivalCreditedIds;
-    }
-    // fh2-u-champion-bounties (fix) fallback (no missions system registered):
-    // the champion bounty ledger rides the same payload; absent on old saves.
-    const championBountyLedger = normalizeChampionBountyLedger(payload.championBountyLedger);
-    if (Object.keys(championBountyLedger).length) {
-      this.state.missions.championBountyLedger = championBountyLedger;
-    } else {
-      delete this.state.missions.championBountyLedger;
-    }
-    if (payload.story) this.state.story = payload.story;
-  },
+  _restoreMissions(...a) { return restoreMissions(this, ...a); },
 
   // Async-lane twin: drives the system's chunked deserialize when present so boards/active
   // sections can paint between generator boundaries; falls back to the sync path unchanged.
-  *_restoreMissionsChunked(d) {
-    if (!d) return;
-    const payload = normalizeMissionSavePayload(d);
-    const sys = this.registry && this.registry.get && this.registry.get('missions');
-    if (sys && typeof sys.deserializeChunked === 'function') {
-      // SFQ-B228: through the wrapper so a throw names the region on the receipt.
-      yield* this._callDeserializeChunked('missions', payload);
-      return;
-    }
-    this._restoreMissions(d);
-  },
+  *_restoreMissionsChunked(...a) { yield* restoreMissionsChunked(this, ...a); },
 
-  _restoreScenario(d) {
-    const sys = this.registry && this.registry.get && this.registry.get('scenarioRuntime');
-    if (sys && typeof sys.deserialize === 'function') {
-      // SFQ-B228: through the wrapper so a throw names the region on the receipt.
-      this._callDeserialize('scenarioRuntime', d);
-      return;
-    }
-    if (d && typeof d === 'object') this.state.scenario = clonePlain(d);
-  },
+  _restoreScenario(...a) { return restoreScenario(this, ...a); },
 
-  _restoreAutomation(d) {
-    if (!d) return;
-    const sys = this.registry && this.registry.get && this.registry.get('automation');
-    if (sys && typeof sys.deserialize === 'function') {
-      // SFQ-B228: through the wrapper so a throw names the region on the receipt.
-      this._callDeserialize('automation', d);
-      return;
-    }
-    this.state.automation = d;
-  },
+  _restoreAutomation(...a) { return restoreAutomation(this, ...a); },
 
-  _restoreCrafting(d) {
-    const payload = d || { queues: {} };
-    const sys = this.registry && this.registry.get && this.registry.get('crafting');
-    if (sys && typeof sys.deserialize === 'function') {
-      // SFQ-B228: through the wrapper so a throw names the region on the receipt.
-      this._callDeserialize('crafting', payload);
-      return;
-    }
-    this.state.crafting = clonePlain(payload);
-  },
+  _restoreCrafting(...a) { return restoreCrafting(this, ...a); },
 
-  _restorePlayerTetherReference(d, entityIdRemap) {
-    // Input and flight run before tetherGameplay re-adopts its private cache. Bind
-    // the saved mirror only through its exact restored player attachment and save ref.
-    const state = this.state;
-    const tether = state.player?.tether;
-    if (tether?.active === true) {
-      const id = tether.attachmentId;
-      const saved = typeof id === 'string' ? d?.attachments?.byId?.[id] : null;
-      const cinderWreck = restoreCinderTowAttachment(state, d, this.registry?.get?.('aftermathWrecks'), entityIdRemap);
-      const attachment = typeof id === 'string' ? state.combat?.attachments?.byId?.[id] : null;
-      const savedTarget = saved?.targetRef?.kind === 'persistent' ? saved.targetRef.saveId : null;
-      const semanticKey = ceresWorkfleetRefKey(saved?.targetRef);
-      const semanticTarget = cinderWreck || (semanticKey ? resolveCeresWorkfleetEntityRef(state, saved.targetRef) : null);
-      const mappedTarget = semanticTarget ? semanticTarget.id
-        : savedTarget != null && entityIdRemap instanceof Map ? entityIdRemap.get(String(savedTarget)) : null;
-      const player = state.entities?.get?.(state.playerId);
-      const target = mappedTarget != null ? state.entities?.get?.(mappedTarget) : null;
-      const mirrorMatches = tether.targetId === mappedTarget || (semanticTarget
-        ? !(entityIdRemap instanceof Map) || !entityIdRemap.has(String(tether.targetId))
-          || entityIdRemap.get(String(tether.targetId)) === mappedTarget
-        : savedTarget != null && String(tether.targetId) === String(savedTarget));
-      if (saved && saved.id === id && saved.ownerRef?.kind === 'player' && mirrorMatches
-          && attachment?.id === id && attachment.state === 'active' && attachment.ownerId === state.playerId
-          && attachment.targetId === mappedTarget && player && target && player !== target
-          && player.alive !== false && target.alive !== false
-          && Number.isSafeInteger(player.occupantGeneration) && player.occupantGeneration > 0
-          && Number.isSafeInteger(target.occupantGeneration) && target.occupantGeneration > 0
-          && attachment.ownerGeneration === player.occupantGeneration
-          && attachment.targetGeneration === target.occupantGeneration) {
-        tether.targetId = mappedTarget;
-        this.registry?.get?.('missions')?.restoreTowCustody?.(target);
-      } else {
-        // A stale or unproven mirror must not steer toward a reused raw entity id.
-        tether.active = false;
-        tether.targetId = null;
-        tether.attachmentId = null;
-      }
-    }
-  },
+  _restorePlayerTetherReference(...a) { return restorePlayerTetherReference(this, ...a); },
 
-  _restoreCombat(d, entityIdRemap) {
-    const it = this._restoreCombatSteps(d, entityIdRemap);
-    let r;
-    while (!(r = it.next()).done) { /* synchronous lane runs the whole chain */ }
-    return r.value;
-  },
+  _restoreCombat(...a) { return restoreCombat(this, ...a); },
 
-  *_restoreCombatSteps(d, entityIdRemap, incomingJobs = null) {
-    const state = this.state;
-    const resolveEntityRef = (ref) => {
-      if (!ref || typeof ref !== 'object') return null;
-      if (ref.kind === 'player') return state.playerId || null;
-      if (ref.kind === 'worldJob') return resolveWorldJobCombatRef(state, ref, incomingJobs);
-      if (ref.kind === 'persistent') {
-        const mapped = entityIdRemap && entityIdRemap.get(String(ref.saveId));
-        const entity = mapped != null && state.entities?.get(mapped);
-        if (!entity) return null;
-        // The saved id can be remapped. A reused slot cannot inherit a timed wreck's pin.
-        const stamp = state.restoreRuntimeStamps?.get(Number(ref.saveId));
-        if (stamp?._transientWreck && (!entity.alive || entity.type !== 'wreck' || entity.data?.lightRow
-            || entity.occupantGeneration !== stamp._occupantGeneration)) return null;
-        return mapped;
-      }
-      return null;
-    };
-    this._cancelCeresAttachmentRestore();
-    yield* restoreCombatStateSteps(state, d, resolveEntityRef, { deferCeresAttachments: true });
-    if (!hasPendingCeresWorkfleetAttachments(state)) return;
-    const token = { state, combat: state.combat, sequence: this._restoreSequence,
-      runEpoch: this._runEpoch, ready: false, off: [] };
-    this._ceresAttachmentRestore = token;
-    const resume = () => {
-      if (this._ceresAttachmentRestore !== token || this.state !== token.state
-          || state.combat !== token.combat || this._restoreSequence !== token.sequence
-          || this._runEpoch !== token.runEpoch || !token.ready) return;
-      resumeCeresWorkfleetAttachments(state);
-      if (!hasPendingCeresWorkfleetAttachments(state)) this._cancelCeresAttachmentRestore();
-    };
-    token.resume = resume;
-    for (const event of ['entity:spawned', 'entity:destroyed', 'entity:killed',
-      'tether:attached', 'ceresWorkfleet:interrupted', 'save:loaded']) {
-      const off = this.bus?.on?.(event, resume);
-      if (typeof off === 'function') token.off.push(off);
-    }
-  },
+  *_restoreCombatSteps(...a) { yield* restoreCombatSteps(this, ...a); },
 
-  _restoreCeresEntityReferences(savedRefs, legacyBodies, remap) {
-    this._cancelCeresEntityReferenceRestore();
-    if (savedRefs != null && (!Array.isArray(savedRefs) || savedRefs.length > 4)) {
-      throw new Error('invalid_ceres_reference_table');
-    }
-    const reject = saveId => {
-      if (saveId && !remap.has(saveId)) remap.set(saveId, `ceres-ref:rejected:${saveId}`);
-    };
-    const rows = [...(savedRefs || []),
-      ...legacyBodies.map(entity => ({ saveId: String(entity.id), ref: ceresWorkfleetEntityRef(entity) }))];
-    const ids = new Map(), keys = new Map(), candidates = new Map();
-    for (const row of rows) {
-      const key = ceresWorkfleetRefKey(row?.ref), saveId = String(row?.saveId ?? '');
-      const alias = `ceres-ref:${key}`;
-      if (!key || !(saveId === alias || /^[1-9]\d*$/.test(saveId) && Number.isSafeInteger(Number(saveId)))) {
-        reject(saveId); continue;
-      }
-      const pair = `${saveId}|${key}`;
-      if (candidates.has(pair)) continue;
-      ids.set(saveId, (ids.get(saveId) || 0) + 1); keys.set(key, (keys.get(key) || 0) + 1);
-      const ref = row.ref.kind === 'worldRecord' ? { kind: 'worldRecord', recordId: row.ref.recordId }
-        : { kind: 'worldSite', siteId: row.ref.siteId, payloadId: row.ref.payloadId, worldObjectId: row.ref.worldObjectId };
-      candidates.set(pair, { saveId, alias, ref });
-    }
-    const pending = new Map();
-    for (const entry of candidates.values()) {
-      const key = ceresWorkfleetRefKey(entry.ref);
-      if (ids.get(entry.saveId) !== 1 || keys.get(key) !== 1) { reject(entry.saveId); continue; }
-      if (remap.has(entry.saveId)) continue;
-      remap.set(entry.saveId, entry.alias);
-      pending.set(key, entry);
-    }
-    if (!pending.size) return;
-    const token = { state: this.state, sequence: this._restoreSequence, runEpoch: this._runEpoch,
-      pending, remap, ready: false, observersReady: false, off: [] };
-    this._ceresEntityReferenceRestore = token;
-    token.resume = () => {
-      if (this._ceresEntityReferenceRestore !== token || this.state !== token.state
-          || this._restoreSequence !== token.sequence || this._runEpoch !== token.runEpoch || !token.ready) return;
-      const rebound = new Map(), dropped = [];
-      for (const [key, entry] of pending) {
-        const entity = resolveCeresWorkfleetEntityRef(token.state, entry.ref);
-        if (entity == null) continue;
-        pending.delete(key);
-        if (entity === false) { dropped.push(entry.alias); continue; }
-        remap.set(entry.saveId, entity.id); remap.set(entry.alias, entity.id);
-        rebound.set(entry.alias, entity.id);
-      }
-      if (token.observersReady && (rebound.size || dropped.length)) {
-        this.registry?.get?.('stuntGrammar')?.resumeBodyReferences?.(rebound, dropped);
-      }
-      if (!pending.size) this._cancelCeresEntityReferenceRestore();
-    };
-    for (const event of ['entity:spawned', 'entity:destroyed', 'entity:killed', 'save:loaded']) {
-      const off = this.bus?.on?.(event, token.resume);
-      if (typeof off === 'function') token.off.push(off);
-    }
-  },
+  _restoreCeresEntityReferences(...a) { return restoreCeresEntityReferences(this, ...a); },
 
   _resumeCeresEntityReferences() {
     const token = this._ceresEntityReferenceRestore;
@@ -4020,43 +3345,11 @@ export const save = {
    * role keys resolve the new ids. A fight whose boss did not rematerialize stays unresolved/
    * suspended (absence is not a kill); rebind is only called when a COMPLETE binding exists.
    */
-  _restoreCapitalBossFights(snapshot) {
-    for (const _ of this._restoreCapitalBossFightsChunked(snapshot)) { /* sync lane: inline */ }
-  },
+  _restoreCapitalBossFights(...a) { return restoreCapitalBossFights(this, ...a); },
 
   // Generator twin: each fight record's reconcile/rebind is atomic, so yields sit only between
   // records — order and RNG consumption stay identical in both restore lanes.
-  *_restoreCapitalBossFightsChunked(snapshot) {
-    if (snapshot == null) return;
-    const sys = this.registry && this.registry.get && this.registry.get('capitalBossEncounters');
-    if (!sys || typeof sys.restore !== 'function') {
-      throw new Error('Capital boss save present but the capitalBossEncounters owner is missing');
-    }
-    sys.restore(snapshot);
-    const state = this.state;
-    const fights = (state.capitalBossEncounters && state.capitalBossEncounters.fights) || {};
-    const missionsSys = this.registry && this.registry.get && this.registry.get('missions');
-    for (const record of Object.values(fights)) {
-      // Mission owner reconciles its numeric target ids and the two issuance ledgers against the
-      // durable actor/wing keys at the same point the score rebinds.
-      if (missionsSys && typeof missionsSys.reconcileCapitalBossOwner === 'function') {
-        try {
-          missionsSys.reconcileCapitalBossOwner(record);
-        } catch (error) {
-          console.error('[save] capital boss mission reconcile', record && record.fightId, error);
-        }
-      }
-      if (!record.terminal) {
-        const binding = resolveCapitalBossRoleBinding({
-          record,
-          targetId: state.playerId,
-          entities: state.entityList || [],
-        });
-        if (binding && typeof sys.rebind === 'function') sys.rebind(record.fightId, binding);
-      }
-      yield 'capital-boss-fight';
-    }
-  },
+  *_restoreCapitalBossFightsChunked(...a) { yield* restoreCapitalBossFightsChunked(this, ...a); },
 
   // SG-06 reinforcement squads are announced, then queued on transient encounter owner state that
   // the load path rebuilds empty. The caller's data.ai._calledReinforcements latch persists on its
@@ -4110,67 +3403,11 @@ export const save = {
     }
   },
 
-  _restoreSettings(d) {
-    if (!d) return;
-    // Deep-merge so new nested defaults absent from an old save survive (forward-compat).
-    const saveSettings = migrateDefaultShadowsProfile(migrateGameMotionDefault(migrateDefaultMutedAudioProfile(
-      migrateDamageNumbersProfile(migrateCaptureDefaultProfile(migrateOneSetOfKeysProfile(clonePlain(d)))),
-    )));
-    let restored = sanitizeRestoredSettings(mergeProfileSettings(this.state.settings, saveSettings));
-    const profile = migrateDefaultShadowsProfile(migrateGameMotionDefault(migrateDefaultMutedAudioProfile(
-      migrateDamageNumbersProfile(migrateCaptureDefaultProfile(migrateOneSetOfKeysProfile(this._readProfileSettings()))),
-    )));
-    if (profile) {
-      restored = sanitizeRestoredSettings(mergeProfileSettings(restored, profile));
-      // FB-005: rumble level is profile-scoped and never persisted inside a save slot. The
-      // profile merge normally wins outright; when the profile predates the setting, the save's
-      // copy must not leak through either — the shipped default stands.
-      const profileHaptics = profile.accessibility && profile.accessibility.haptics;
-      if (profileHaptics !== 'off' && profileHaptics !== 'low' && profileHaptics !== 'full'
-        && restored.accessibility) {
-        restored.accessibility.haptics = 'full';
-      }
-    }
-    // The flight resolver and the settings editor must see the same migrated
-    // seats. In particular [] is an explicit unbind, not a request for an alias.
-    for (const map of [restored.controls.bindings, restored.controls.gamepad.bindings]) {
-      if (!map || typeof map !== 'object' || Array.isArray(map)) continue;
-      for (const verb of POWER_VERBS) {
-        if (Object.hasOwn(map, verb)) continue;
-        const inherited = savedCodesForPower(map, verb);
-        if (inherited !== undefined) map[verb] = inherited;
-      }
-    }
-    this.state.settings = restored;
-    // Under the whole-sim lane, state.settings is main-owned and NOT mirrored:
-    // this wholesale restore must be replayed main-side or the facade answers
-    // stale reads. `settings:restored` bridges worker→main (clone the merge —
-    // live objects never cross the lane).
-    if (this.bus && typeof this.bus.emit === 'function') {
-      try { this.bus.emit('settings:restored', { settings: clonePlain(restored) }); } catch (e) {}
-    }
-  },
+  _restoreSettings(...a) { return restoreSettings(this, ...a); },
 
-  _restoreTrackedMissionFromNav() {
-    const wp = this.state.nav && this.state.nav.waypoint;
-    const ui = this.state.ui;
-    if (!ui || !wp || wp.kind !== 'mission' || wp.missionId == null) return;
-    const active = this.state.missions && this.state.missions.active;
-    if (Array.isArray(active) && active.some((m) => m && m.id === wp.missionId && m.status === 'active')) {
-      ui.trackedMissionId = wp.missionId;
-    }
-  },
+  _restoreTrackedMissionFromNav(...a) { return restoreTrackedMissionFromNav(this, ...a); },
 
-  _restoreNav(d) {
-    const restored = sanitizeNavState(d, { forRestore: true });
-    this.state.nav = restored;
-    if (this.bus && typeof this.bus.emit === 'function') {
-      this.bus.emit('nav:waypoint', restored.waypoint || null);
-      if (restored.autopilot && restored.autopilot.status === 'rendezvous-replot') {
-        this.bus.emit('toast', { text: 'Replot the recovery course — the saved burn was chasing a moving ship.', kind: 'info', ttl: 4 });
-      }
-    }
-  },
+  _restoreNav(...a) { return restoreNav(this, ...a); },
 
   // SFQ-B228: the restore walk is the only place that knows which region's data refused to
   // come back, so a throwing deserialize is annotated with `.region` before it propagates.
@@ -4311,208 +3548,7 @@ export const save = {
     if (entity.type !== 'station' && Number.isSafeInteger(saved.occupantGeneration)) entity.occupantGeneration = saved.occupantGeneration;
   },
 
-  _spawnPersistentEntities(savedList, entityIdRemap = null, batch = null) {
-    if (!Array.isArray(savedList)) return 0;
-    if (savedList.length > SAVE_IMPORT_MAX_PERSISTENT_ENTITIES) {
-      throw new Error('persistent_entity_limit');
-    }
-    const state = this.state;
-    const startIndex = batch && Number.isSafeInteger(batch.startIndex) && batch.startIndex > 0
-      ? Math.min(batch.startIndex, savedList.length)
-      : 0;
-    const limit = batch && Number.isFinite(batch.limit) ? Math.max(0, batch.limit) : Infinity;
-    // Sector regen deliberately keeps flags.persistent actors alive, so on load they are still
-    // standing when the saved copies arrive. The envelope is authoritative: clear the survivors
-    // first or every save→load roundtrip spawns a duplicate generation (save size grew ~+40KB
-    // per quick-load in the release soak until the 5MB localStorage quota refused writes).
-    if (!batch || batch.clearStale !== false) {
-      const removeEntity = this.helpers && this.helpers.removeEntity;
-      if (typeof removeEntity === 'function') {
-        // The envelope is authoritative even when regeneration has not stamped its durable
-        // shells persistent yet. Match the incoming stable identities directly; flag timing
-        // otherwise leaves a regenerated twin beside the saved carrier.
-        const incomingRecordIds = new Set();
-        const incomingStableKeys = new Set();
-        for (const saved of savedList) {
-          if (!saved || typeof saved !== 'object') continue;
-          const recordId = saved.data && saved.data.worldRecordId;
-          if (recordId != null) incomingRecordIds.add(recordId);
-          // Derive the key from the row's own data: rows written before shard keys split
-          // carry one shared boulder key for every shard of a fractured boulder.
-          const stableKey = stableEntityKeyOf(saved) || saved.stableEntityKey;
-          if (stableKey) incomingStableKeys.add(stableKey);
-          // A broken boulder's shards stand for it: the saved world has no whole boulder, so its
-          // regenerated twin and dormant field row are consumed here, never respawned beside them.
-          // This only sweeps; it never names a carrier for the collapse below.
-          const parentKey = legacyStableEntityKeyOf(saved);
-          if (parentKey) incomingStableKeys.add(parentKey);
-        }
-        const staleIds = [];
-        if (!this._restoreStableEntityCarriers) this._restoreStableEntityCarriers = new Map();
-        for (const e of state.entityList) {
-          if (!e || e.id === state.playerId || e.isPlayer) continue;
-          if (isRestoredCatalogStation(state, e)) continue;
-          const persistent = (e.flags && e.flags.persistent) || (e.data && e.data.persistent) || hasCatalogWitness(e);
-          const recordId = e.data && e.data.worldRecordId;
-          const stableKey = stableEntityKeyOf(e);
-          // The saved row is the truth for anything the player could have moved, damaged or
-          // bound: a regenerated twin (flagged or not) is removed here and the envelope row
-          // respawns the carrier with its saved body. Adopting the twin instead would skip the
-          // saved row and reset a towed wreck or a convoy to its regenerated state on Continue.
-          if (persistent || (recordId != null && incomingRecordIds.has(recordId))
-            || (stableKey && incomingStableKeys.has(stableKey))) staleIds.push(e.id);
-        }
-        for (const id of staleIds) removeEntity(id, { immediate: true, reason: 'save_restore' });
-        // Restored persistent asteroids do not arrive through promoteAsteroidFieldRock, so the
-        // regenerated dormant field row would otherwise survive beside the envelope body and
-        // promote a twin on a later approach. The envelope is authoritative: consume those rows
-        // once, keyed by the same stable identity the live stale sweep uses.
-        dropAsteroidFieldStableKeys(state, incomingStableKeys);
-      }
-    }
-    const end = Math.min(savedList.length, startIndex + limit);
-    // The batch is slice-bounded as well as count-bounded: each spawn pays clonePlain +
-    // spawnEntity + the synchronous entity:spawned fan-out, so 16 station-size records can
-    // exceed the restore driver's frame gate as one indivisible stretch. Always run at
-    // least one spawn per call so the batch loop cannot spin.
-    const sliceStart = nowMs();
-    let spawnIndex = startIndex;
-    for (; spawnIndex < end; spawnIndex++) {
-      if (spawnIndex > startIndex && nowMs() - sliceStart >= RESTORE_YIELD_SLICE_MS) break;
-      const saved = savedList[spawnIndex];
-      if (!saved || typeof saved !== 'object') continue;
-      const restoredStation = restoredCatalogStation(state, saved);
-      if (restoredStation) {
-        this._stampSavedRuntimeKeys?.(restoredStation, saved);
-        // The restore stamp is load scaffolding: the saved row wins for the flag too.
-        if (!restoredStation.flags || typeof restoredStation.flags !== 'object') restoredStation.flags = {};
-        if (saved.flags?.persistent === true) restoredStation.flags.persistent = true;
-        else if (saved.flags?.persistent === false) restoredStation.flags.persistent = false;
-        else delete restoredStation.flags.persistent; stampCatalogWitness(restoredStation);
-        if (entityIdRemap && saved.id != null) entityIdRemap.set(String(saved.id), restoredStation.id);
-        continue;
-      }
-      const spec = clonePlain(saved);
-      delete spec._isPlayer; delete spec.projectedWorldRecordId;
-      // Wrong-typed numerics survive clonePlain — makeEntity copies spec fields verbatim.
-      scrubRestoredNumericFields(spec);
-      const starterRecordId = spec.data?.worldRecordId;
-      const starterRecord = starterRecordId == null ? null : state.world?.records?.byId?.[starterRecordId];
-      const starterMass = starterBuoySavedMass(spec, starterRecord);
-      if (starterMass != null) {
-        spec.mass = starterMass;
-        spec.physicsBody.mass = starterMass;
-      }
-      // One live hull per worldRecordId: an envelope written by a leaking build can hold
-      // several saved copies for one durable record — later copies collapse onto the first
-      // respawned carrier and their saved ids still remap for referents (combat targets,
-      // deployable owner/host refs). The record rematerialize is deferred separately via
-      // state.restoreEnvelopeRecordIds, so the only carrier met here is an earlier copy.
-      const recordId = spec.data && spec.data.worldRecordId;
-      if (recordId != null) {
-        const carrier = indexedWorldRecordEntity(state, recordId);
-        if (carrier && carrier.id !== state.playerId) {
-          if (!carrier.flags || typeof carrier.flags !== 'object') carrier.flags = {};
-          // Persistent latches across copies: a later transient duplicate
-          // must not downgrade the first carrier's durable mark (W5).
-          if (saved.flags?.persistent === true) carrier.flags.persistent = true;
-          this._stampSavedRuntimeKeys?.(carrier, saved);
-          if (entityIdRemap && saved.id != null) entityIdRemap.set(String(saved.id), carrier.id);
-          continue;
-        }
-      }
-      // A payload the chunked rebuild already spawned sits at its saved id (POI cargo):
-      // adopt that body instead of minting a second one at a fresh id.
-      if (saved.type === 'payload' && Number.isSafeInteger(saved.id)) {
-        const occupant = state.entities && state.entities.get(saved.id);
-        // Never another saved crate that merely took this number earlier in the same pass:
-        // adopting that one would overwrite it and lose this one.
-        if (occupant && occupant.alive !== false && occupant.type === 'payload'
-          && !this._restoredBodies?.has(occupant)
-          && stableEntityKeyOf(occupant) === stableEntityKeyOf(saved)) {
-          if (saved.pos && occupant.pos) {
-            occupant.pos.set(saved.pos.x || 0, finiteY(saved.pos), saved.pos.z || 0);
-            if (occupant.prevPos) occupant.prevPos.copy(occupant.pos);
-          }
-          if (saved.vel && occupant.vel) occupant.vel.set(saved.vel.x || 0, finiteY(saved.vel), saved.vel.z || 0);
-          this._stampSavedRuntimeKeys?.(occupant, saved);
-          if (entityIdRemap) entityIdRemap.set(String(saved.id), occupant.id);
-          continue;
-        }
-      }
-      // Reclaim the saved id when it is still free. entityList order at save time is not id
-      // order (dead bodies leave swap-removed holes), so sequential re-allocation silently
-      // permutes survivor ids and breaks save→load→continue state parity. The spawn helper
-      // treats a positive spec.id as a reservation and falls back when it is taken.
-      // A ledger placeholder row restored from the envelope is not a live occupant:
-      // the saved row reclaims its id and later materialization overwrites the row.
-      const reclaimableLedger = state.restoreReservedEntityIds instanceof Set
-        && state.restoreReservedEntityIds.has(spec.id);
-      if (!(Number.isSafeInteger(spec.id) && spec.id > 0 && spec.id < Number.MAX_SAFE_INTEGER
-          && !(state.entities && state.entities.has(spec.id))
-          && (!worldLedgerHoldsId(state.world, spec.id) || reclaimableLedger))) {
-        delete spec.id;
-      }
-      const isProjectile = spec.type === 'projectile';
-      // A restored gyre ball is transient too — it's a different type but the same
-      // class of in-flight damage dealer, and the whole sim (snag/pull/suck guards,
-      // sector regen wipe) relies on live bodies never carrying flags.persistent.
-      const isGyreBall = !!(spec.data && spec.data.gyreLaunched);
-      const isCapitalPlate = isDetachedCapitalPlate(spec);
-      // A saved lane beacon or hauler is live lane furniture, not a durable actor.
-      const isLaneBody = isLaneInfrastructureBody(spec);
-      if (!isProjectile && !isGyreBall && (!Number.isFinite(spec.ttl) || spec.ttl <= 0)) spec.ttl = Infinity;
-      // Transient bodies qualify afresh on every save without becoming permanent.
-      const keepPersistent = saved.flags?.persistent === true && !isProjectile && !isGyreBall
-        && !isCapitalPlate && !isLaneBody;
-      spec.flags = Object.assign({}, spec.flags, { noInterp: true });
-      if (keepPersistent) spec.flags.persistent = true;
-      else if (saved.flags?.persistent === false) spec.flags.persistent = false;
-      else delete spec.flags.persistent;
-      // A saved hostile constraint owner is included by its live attachment, not promoted to a durable actor.
-      if(batch?.transientCeresOwners?.has(String(saved.id))&&saved.flags?.persistent!==true)delete spec.flags.persistent;
-      if (isProjectile && entityIdRemap) {
-        const mappedOwner = spec.ownerId != null ? entityIdRemap.get(String(spec.ownerId)) : null;
-        if (mappedOwner != null) spec.ownerId = mappedOwner;
-        const target = spec.data && spec.data.targetId;
-        if (target != null) {
-          const mappedTarget = entityIdRemap.get(String(target));
-          if (mappedTarget != null) spec.data.targetId = mappedTarget;
-        }
-      }
-      // Stable identity names one world thing, not a generation of copies. Envelopes written
-      // before the dormant-row consume fix can already carry duplicate generations; collapse
-      // them onto the first restored carrier while preserving their id remap for references.
-      const stableKey = stableEntityKeyOf(spec) || spec.stableEntityKey;
-      if (stableKey) {
-        if (!this._restoreStableEntityCarriers) this._restoreStableEntityCarriers = new Map();
-        const carrier = this._restoreStableEntityCarriers.get(stableKey);
-        if (carrier && state.entities.get(carrier.id) === carrier) {
-          this._stampSavedRuntimeKeys?.(carrier, saved);
-          if (entityIdRemap && saved.id != null) entityIdRemap.set(String(saved.id), carrier.id);
-          continue;
-        }
-      }
-      const savedActivity = spec.activity;
-      delete spec.activity;
-      const e = this.helpers.spawnEntity(spec);
-      (this._restoredBodies ||= new WeakSet()).add(e);
-      // Ordinary spawns construct planar vectors. Restore the saved vertical
-      // components before the first native sync, including interpolation history.
-      if (Number.isFinite(spec.pos?.y)) e.prevPos.y = e.pos.y = spec.pos.y;
-      if (Number.isFinite(spec.vel?.y)) e.vel.y = spec.vel.y;
-      attachSavedActivity(e, savedActivity);
-      bindRestoredCatalogStation(state, saved, e); if (isRestoredCatalogStation(state, e)) stampCatalogWitness(e);
-      this._stampSavedRuntimeKeys?.(e, saved);
-      state.nextEntityId = Math.max(state.nextEntityId, e.id + 1);
-      if (stableKey) {
-        if (!this._restoreStableEntityCarriers) this._restoreStableEntityCarriers = new Map();
-        this._restoreStableEntityCarriers.set(stableKey, e);
-      }
-      if (entityIdRemap && saved.id != null) entityIdRemap.set(String(saved.id), e.id);
-    }
-    return spawnIndex;
-  },
+  _spawnPersistentEntities(...a) { return spawnPersistentEntities(this, ...a); },
 
   _applySavedVitals(saved) {
     if (!saved) return;
@@ -4754,7 +3790,6 @@ export { preflightSaveImport };
 
 // Async-lane restore chunks share one frame boundary per slice of real work (~1 frame at
 // 60 Hz): cheap chunks skip their scheduled rAF entirely, heavy chunks still breathe.
-const RESTORE_YIELD_SLICE_MS = 16;
 
 function restoreErrorMessage(error) {
   if (error && typeof error.message === 'string' && error.message) return error.message;
@@ -4789,239 +3824,29 @@ export { readSaveVersion };
 // Finite transient rows re-admitted by the same predicate on every save. These are live
 // world-owned actors whose owner state lives elsewhere (flags, world records, world tables),
 // so a sector rebuild regenerates a twin or omits them unless the row reclaims the id.
-function isPlantStoryPropEntity(entity) {
-  const d = entity && entity.data;
-  if (!d) return false;
-  // Only owners that adopt restored prop rows on Continue. Other plants restage.
-  return d.plantsPl195X === true || d.plantsPl274Hatch === true || d.plantsPl274Mug === true
-    || d.plantsPl205Hull === true || d.plantsPl230Window === true
-    || d.plantsPl273Sill === true || d.plantsPl273Bell === true || d.plantsPl273Dish === true
-    || d.plantsPl264Light === true || d.plantsPl180Board === true || d.pl16Mark === true
-    || d.plantsPl360Chalk === true;
-}
 
 // Roadside scenes restart on a load and restage these; a saved hull has no owner left and piles up.
-function isRestagedRoadsideShip(d) {
-  return d.plantsPl103Bus === true || d.plantsFarBerthTug === true || d.plantsWreckTug === true
-    || d.plantsWorseOne === true || d.plantsWrongWayTug === true;
-}
 
-function isTransientSavedEntity(entity) {
-  const d = entity && entity.data;
-  const type = entity && entity.type;
-  if (!d || typeof d !== 'object') return type === 'pickup';
-  if (type === 'pickup') return true;
-  if (d.contract47aSample === true) return true;
-  if (d.rescue === true || d.onboarding === true) return true;
-  if (isPlantStoryPropEntity(entity)) return true;
-  // A detached, timed fragment and a sector resident can both be moving under tow.
-  // Active event casts restart and must not acquire a second, saved copy.
-  if (type === 'wreck' && d.physicalBreakup === true && d.fractureOf != null
-    && Number.isFinite(entity.ttl) && entity.ttl > 0) return true;
-  if ((type === 'wreck' || type === 'ship') && d.transientSector === true
-    && typeof d.worldEvent === 'string' && d.worldEvent.startsWith('resident:')) return true;
-  if (d.persistenceOwner === 'reactiveMatter' || d.persistenceOwner === 'spectrum') return true;
-  if (type === 'asteroid' && typeof d.opticStructureId === 'string') return true;
-  if (type === 'drone' && typeof d.identityKey === 'string' && d.identityKey.startsWith('character_')) return true;
-  if (d.storyPropKind === 'portrait_buoy' || d.portraitBuoy === true) return true;
-  if (type === 'ship' && (d.trafficRole != null || d.worldRecordId != null)) return !isRestagedRoadsideShip(d);
-  if (type === 'fauna' && d.ecology && d.ecology.faunaKey != null && d.ecology.faunaKey === d.ecology.siteId) return true;
-  if (type === 'machine' && d.machine && d.machine.siteId != null) return true;
-  if (type === 'station') return true;
-  // POI-owned cargo (memorial freight) regenerates at the restore tick unless its row
-  // rides the envelope; the respawn payload-occupant collapse adopts the rebuilt twin.
-  if (type === 'payload' && typeof d.ownerId === 'string') return true;
-  if (type === 'asteroid' && d.asteroidSlotId != null) return true;
-  if (d.killMachineAnvilId != null) return true;
-  return false;
-}
 
-function adventureDeltaEntityPersistent(state, entity) {
-  if (!entity || !stableEntityKeyOf(entity)) return false;
-  const data = entity.data || {};
-  const flags = entity.flags || {};
-  if (data.worldRecordId != null || data.jobId != null || data.missionId != null
-    || flags.persistent === true || flags.missionPinned === true || flags.spawnedOnce === true
-    || data.spawnedOnce === true) return true;
-  if (entity.type === 'asteroid' && (data.resourceBodyId != null || data.authoredBoulderId != null
-    || data.tethered === true || data.displaced === true || data.tracked === true
-    || data.playerModified === true || data.missionOwned === true)) return true;
-  if ((entity.type === 'ship' || entity.type === 'drone') && entity.alive !== false) {
-    const player = state.entities && state.entities.get(state.playerId);
-    if (player && player.pos && entity.pos && isHostileToPlayer(entity, player.team, state)) {
-      const combat = data.combat || {};
-      const dx = entity.pos.x - player.pos.x;
-      const dz = entity.pos.z - player.pos.z;
-      if (combat.targetId === state.playerId || combat.lockTarget === state.playerId
-        || dx * dx + dz * dz <= 1000 * 1000) return true;
-    }
-  }
-  return false;
-}
 
-function plainEntity(e, isPlayer, keepHeight = false) {
-  const out = {};
-  for (const k in e) {
-    if (shouldSkipEntitySaveKey(k)) continue;
-    const v = e[k];
-    if ((k === 'pos' || k === 'vel') && v) {
-      out[k] = { x: v.x, z: v.z };
-    } else if (k === 'flags') {
-      const flags = sanitizeEntityFlagsForSave(cinderglassJobFlagsForSave(e), isPlayer);
-      if (Object.keys(flags).length) out.flags = flags;
-    } else if (k === 'boost') {
-      const boost = sanitizeBoostForSave(v);
-      if (boost !== undefined) out.boost = boost;
-    } else if (v && typeof v === 'object' && typeof v.x === 'number' && typeof v.z === 'number' && v.isVector3) {
-      out[k] = { x: v.x, z: v.z };
-    } else if (k === 'ttl' && !Number.isFinite(v)) {
-      continue;
-    } else if (typeof v === 'function') {
-      continue;
-    } else {
-      out[k] = clonePlain(v);
-    }
-  }
-  // Flights use the existing optional depth coordinates. Ordinary rows keep the
-  // compact XZ vectors. The Foundry floor restores loose bodies natively.
-  if ((isPlayer && e._chaseFlight) || e.data?.towLift) keepHeight = true;
-  if (!out.pos && e.pos) out.pos = { x: e.pos.x, z: e.pos.z };
-  if (!out.vel && e.vel) out.vel = { x: e.vel.x, z: e.vel.z };
-  const y = keepHeight ? finiteY(e.pos) : 0, vy = keepHeight ? finiteY(e.vel) : 0;
-  if (y || vy) {
-    if (out.pos) out.pos.y = y;
-    if (out.vel) out.vel.y = vy;
-  }
-  // The residency stamp is attached non-enumerable (activityRuntime.attachStamp), so the for..in
-  // above never sees it — yet its tier hysteresis decides physics-body membership on the first
-  // post-load classification. Persist it explicitly; restore re-attaches the live shape.
-  if (e.activity && typeof e.activity === 'object') {
-    const savedActivity = clonePlain(e.activity);
-    if (savedActivity && Object.keys(savedActivity).length) out.activity = savedActivity;
-  }
-  out._isPlayer = !!isPlayer;
-  return out;
-}
 
-function shouldSkipEntitySaveKey(key) {
-  return isUnsafePlainKey(key) || key.charAt(0) === '_' || TRANSIENT_ENTITY_SAVE_KEYS.has(key);
-}
 
 // Re-attach a saved residency stamp with the exact live shape from activityRuntime.attachStamp:
 // non-enumerable so snapshots/JSON keep ignoring it, writable/configurable so the classifier can
 // restamp. Absent in older saves → no-op; the entity just classifies historyless as before.
-function attachSavedActivity(entity, savedActivity) {
-  if (!entity || !savedActivity || typeof savedActivity !== 'object') return;
-  Object.defineProperty(entity, 'activity', {
-    value: savedActivity,
-    writable: true,
-    configurable: true,
-    enumerable: false,
-  });
-}
 
 
 
 
-function freezeInventoryPage(page) {
-  if (page && typeof page === 'object' && !Object.isFrozen(page)) {
-    for (const key in page) freezeInventoryPage(page[key]);
-    Object.freeze(page);
-  }
-  return page;
-}
 
-// The JSON cloner detaches provenance objects. Compare those bounded values
-// in checksum order so a fresh copy alone doesn't dirty the module.
-function sameInventoryValue(a, b) {
-  if (a === b) return true;
-  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
-  if (Array.isArray(a) !== Array.isArray(b) || a.length !== b.length) return false;
-  const keys = Object.keys(a);
-  const prior = Object.keys(b);
-  return keys.length === prior.length && keys.every((key, i) =>
-    key === prior[i] && sameInventoryValue(a[key], b[key]));
-}
 
 // Loose modules move between the hold and fittings. Pin by instance, not by
 // slot, and read its fields once. A changed field starts a replacement before
 // writing it. Nested provenance and condition records still use the JSON cloner.
-function captureModulePage(item, pages) {
-  if (!item || typeof item !== 'object' || Array.isArray(item)) return clonePlain(item);
-  const previous = pages.get(item);
-  const keys = previous && Object.keys(previous);
-  let page = previous ? null : {};
-  let n = 0;
-  function copyPrefix() {
-    page = {};
-    for (let i = 0; i < n; i++) page[keys[i]] = previous[keys[i]];
-  }
-  for (const key in item) {
-    if (isUnsafePlainKey(key)) continue;
-    const value = clonePlain(item[key]);
-    if (value === undefined) continue;
-    if (!page && (keys[n] !== key || !sameInventoryValue(previous[key], value))) copyPrefix();
-    if (page) page[key] = value;
-    n++;
-  }
-  if (!page && n === keys.length) return previous;
-  if (!page) copyPrefix();
-  pages.set(item, freezeInventoryPage(page));
-  return page;
-}
 
-function serializePlayerRecord(state, pages) {
-  const source = state?.player || {};
-  const out = {};
-  for (const key in source) {
-    // Cargo and salvage share their own section. Station news is projected
-    // below. Aim, charge and the scanner's hail mirror are transient.
-    if (key === 'cargo' || key === 'salvageBay' || key === 'stationLife'
-        || key === 'telekinesis' || key === 'launchTotem' || key === 'aimLead' || key === 'hullMark' || key === 'hailTargetId'
-        || isUnsafePlainKey(key)) continue;
-    const value = source[key];
-    const copy = pages && key === 'moduleInventory' && Array.isArray(value)
-      ? Object.freeze(value.map(item => captureModulePage(item, pages)))
-      : clonePlain(value);
-    if (copy !== undefined) out[key] = copy;
-  }
-  if (Object.prototype.hasOwnProperty.call(out, 'loadoutPresets') && !Array.isArray(out.loadoutPresets)) {
-    out.loadoutPresets = [];
-  } else if (!Object.prototype.hasOwnProperty.call(out, 'loadoutPresets')
-    && state && state.meta && state.meta.createdAt === 'schema-fixture') {
-    out.loadoutPresets = [];
-  }
-  // stationContacts owns these durable station stories; the player envelope carries their
-  // bounded projection, consumed back into the native stationLife owner on Continue.
-  const stationNews = stationLifeSaveProjection(state && state.stationLife, state && state.simTime);
-  if (Object.keys(stationNews.rescueNotices).length || Object.keys(stationNews.deeds).length) {
-    out.stationLife = stationNews;
-  }
-  return out;
-}
 
 // Drop whole records, oldest first within each collection (history before the current inbox).
 // Measure each removed row once; re-stringifying a full archive for every eviction is quadratic.
-function trimSaveMemory(snapshot, maxBytes, fields, repair) {
-  let size = SAVE_MEMORY_TEXT_ENCODER.encode(JSON.stringify(snapshot)).byteLength;
-  if (size <= maxBytes) return;
-  for (const [key, timeKey, tieOrder = 1] of fields) {
-    const rows = snapshot[key];
-    if (!Array.isArray(rows)) continue;
-    const oldest = rows.map((row, index) => ({ row, index }))
-      .sort((a, b) => (timeKey ? (a.row[timeKey] || 0) - (b.row[timeKey] || 0) : 0)
-        || tieOrder * (a.index - b.index));
-    const dropped = new Set();
-    for (const { row, index } of oldest) {
-      if (size <= maxBytes) break;
-      dropped.add(index);
-      size -= SAVE_MEMORY_TEXT_ENCODER.encode(JSON.stringify(row)).byteLength + (rows.length > dropped.size ? 1 : 0);
-    }
-    snapshot[key] = rows.filter((_, index) => !dropped.has(index));
-    repair();
-    if (size <= maxBytes) break;
-  }
-}
 
 // Deep-clone to plain JSON, stripping functions / Maps / Sets / THREE objects and sanitizing
 // non-finite numbers (NaN/Infinity → 0) so JSON round-trips cleanly (§ risks: serialization purity).
@@ -5127,40 +3952,6 @@ const SAVED_RUNTIME_STAMP_KEYS = ['npcTowAttachmentId', 'npcTowJobId', 'npcTowed
 
 
 
-function navWithStableEntityIdentity(state, links) {
-  const nav = clonePlain(state?.nav || {});
-  // Distress scenes are transient and their live coordinator is not saved. Retain
-  // the destination they borrowed without changing the pilot's current live mark.
-  // Resolve one owned lease only; another transient mark is rejected below.
-  if (nav.waypoint?.kind === 'distress_assist') {
-    const live = state.encounterDirector?.live?.[nav.waypoint.encounterId];
-    nav.waypoint = live?.script === 'distress' && live.id === nav.waypoint.encounterId
-      && live.data?.markSaved === true ? clonePlain(live.data.previousWaypoint) : null;
-  }
-  for (const target of [nav.waypoint, nav.autopilot]) {
-    if (!target || typeof target !== 'object') continue;
-    // The stamped bind is the truth — it was proven at arm time and re-proven every tick.
-    // Reading the durable id off the stamp keeps the save honest after the bound body
-    // rematerializes: targetEntityId can still name a dead slot, or worse a recycled occupant
-    // whose record would persist a wrong-body bind (review).
-    const stableKey = navString(target.stable && target.stable.key);
-    if (stableKey && stableKey.startsWith('record:')) {
-      const recordId = navString(stableKey.slice('record:'.length));
-      if (recordId) {
-        target.targetWorldRecordId = recordId;
-        continue;
-      }
-    }
-    const runtimeId = navEntityId(target.targetEntityId);
-    if (!runtimeId) continue;
-    let entity = state?.entities?.get?.(target.targetEntityId) || null;
-    if (!entity && /^\d+$/.test(runtimeId)) entity = state?.entities?.get?.(Number(runtimeId)) || null;
-    if (entity) entity = links?.carriers.get(entity.id) || entity;
-    const worldRecordId = navString(entity?.data?.worldRecordId);
-    if (worldRecordId) target.targetWorldRecordId = worldRecordId;
-  }
-  return nav;
-}
 
 // Profile sidecars share the save namespace, but can never be game-load targets.
 export function isSaveSlotId(slot) {
