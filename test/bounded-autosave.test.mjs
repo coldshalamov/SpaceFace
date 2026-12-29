@@ -660,10 +660,11 @@ test('crowded-flight probe enforces the save system 12ms serializer and capture-
 });
 
 test('production scheduler prefers prompt hops and never arms a 250ms idle deadline per work item', () => {
-  const source = fs.readFileSync(new URL('../src/save/saveSystem.js', import.meta.url), 'utf8');
+  const source = fs.readFileSync(new URL('../src/save/saveSystem.js', import.meta.url), 'utf8')
+    + fs.readFileSync(new URL('../src/save/writer.js', import.meta.url), 'utf8');
   assert.match(
     source,
-    /_scheduleAutosaveWork\s*\(\s*callback\s*,\s*retry\s*=\s*false\s*,\s*delayMs\s*=\s*undefined\s*\)\s*\{[\s\S]*?return setTimeout\(callback,\s*Number\.isFinite\(delayMs\) \? delayMs : \(retry \? 120 : 0\)\);/,
+    /writeScheduleAutosaveWork\s*\(\s*save\s*,\s*callback\s*,\s*retry\s*=\s*false\s*,\s*delayMs\s*=\s*undefined\s*\)\s*\{[\s\S]*?return setTimeout\(callback,\s*Number\.isFinite\(delayMs\) \? delayMs : \(retry \? 120 : 0\)\);/,
     'production autosave hops must use prompt setTimeout(0) scheduling (retry keeps 120ms backoff; the calm-gate retry passes its own 1000ms delay)',
   );
   assert.doesNotMatch(

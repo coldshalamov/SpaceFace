@@ -1333,6 +1333,23 @@ function findSaveMethods(node) {
   }
 }
 findSaveMethods(saveAst);
+// _beginRestoreSequence/_cancelSaveRequests moved to writer.js (STRUCT-SPLIT-SAVE-WRITER):
+// take their real bodies from there, reversing the this. -> save. transform.
+const writerSource = readFileSync(new URL('../src/save/writer.js', import.meta.url), 'utf8');
+for (const name of ['_beginRestoreSequence', '_cancelSaveRequests']) {
+  const writerName = 'write' + name.replace(/^_/, '').charAt(0).toUpperCase() + name.replace(/^_/, '').slice(1);
+  const start = writerSource.indexOf(`function ${writerName}(`);
+  assert.ok(start >= 0, writerName);
+  let depth = 0, end = start;
+  for (let i = writerSource.indexOf('{', start); i < writerSource.length; i++) {
+    if (writerSource[i] === '{') depth++;
+    else if (writerSource[i] === '}' && --depth === 0) { end = i; break; }
+  }
+  saveMethods[name] = writerSource.slice(start, end + 1)
+    .replace(`function ${writerName}(save, `, `function ${name}(`)
+    .replace(`function ${writerName}(save)`, `function ${name}()`)
+    .replace(/\bsave\./g, 'this.');
+}
 function realRestoreFixture(f) {
   const boundary = deferred();
   const events = [];

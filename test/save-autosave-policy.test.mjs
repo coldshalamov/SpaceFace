@@ -13,7 +13,8 @@ import { campaignStore } from './helpers/campaignStore.mjs';
 let disk;
 test.beforeEach(async t => { disk = await campaignStore(t); });
 
-const SOURCE = fs.readFileSync(new URL('../src/save/saveSystem.js', import.meta.url), 'utf8');
+const SOURCE = fs.readFileSync(new URL('../src/save/saveSystem.js', import.meta.url), 'utf8')
+  + fs.readFileSync(new URL('../src/save/writer.js', import.meta.url), 'utf8');
 
 function memoryStorage() {
   const values = new Map();
@@ -210,7 +211,7 @@ test('the hostile scan runs once per attempt and every retry waits 1000 ms', asy
   const retryDelays = h.delays.slice(first);
   assert.equal(retryDelays.length, 6);
   assert.ok(retryDelays.every((d) => d === 1000), `every calm retry waits 1000 ms: ${retryDelays}`);
-  assert.match(SOURCE, /_scheduleAutosaveWork\(\(\) => this\._flushAutosave\(job\), true, AUTOSAVE_CALM_RETRY_MS\)/,
+  assert.match(SOURCE, /save\._scheduleAutosaveWork\(\(\) => save\._flushAutosave\(job\), true, AUTOSAVE_CALM_RETRY_MS\)/,
     'the gate retries through the scheduler with the calm delay, never per frame');
   assert.doesNotMatch(SOURCE.slice(SOURCE.indexOf('  update(dt, state) {'), SOURCE.indexOf('  update(dt, state) {') + 700),
     /_autosaveCalm|isHostileToPlayer/, 'update() runs no hostile scan per frame');
@@ -330,8 +331,8 @@ test('partial host: a forced job with no player entity runs and never throws in 
 }, { realPlayer: false }));
 
 test('exit-to-menu and tab-close saves are not routed through the calm gate', () => {
-  const start = SOURCE.indexOf('  requestExitAutosave(options = {}) {');
-  const body = SOURCE.slice(start, SOURCE.indexOf('\n  },', start));
+  const start = SOURCE.indexOf('function writeRequestExitAutosave(save, options = {}) {');
+  const body = SOURCE.slice(start, SOURCE.indexOf('\n  }\n', start));
   assert.doesNotMatch(body, /_autosaveCalm|requestAutosave\(/,
     'a quit during a fight must still write: the exit path never waits for calm');
 });

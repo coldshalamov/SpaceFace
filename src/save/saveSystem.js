@@ -17,8 +17,9 @@ import {
   isSaveSlotId as isSaveSlotIdPure,
   selectLatestOccupiedSlot as selectLatestOccupiedSlotPure,
 } from './saveSlotIdentity.js';
-import { FMT, navString, normalizeMissionSavePayload, slotCardFromEnvelopeData } from './slotCard.js';
+import { FMT, navString, normalizeMissionSavePayload } from './slotCard.js';
 import { normalizeRestorableData, finiteY, sanitizeEntityFlagsForSave, sanitizeBoostForSave, clonePlain, sanitizeNavState, navEntityId, sanitizeRestoredSettings, TRANSIENT_ENTITY_SAVE_KEYS } from './sanitize.js';
+import { writeWriteOwner, writeCancelStepWrites, writeSave, writeSaveAsync, writeRunPacedSaveChain, writeCampaignRequest, writeSnapshot, writeSaveTiming, writePushAutosaveSlice, writePublishSaveResult, writeRecordSaveTiming, writeSaveJumpInProgress, writeRefuseSaveBoundary, writeNoteWritePending, writeNoteWriteOutcome, writeEmitSaveTimingError, writeRequestExitAutosave, writeRequestAutosave, writeRequestOpeningAutosave, writeScheduleAutosaveWork, writeAutosaveCalm, writeFlushAutosave, writeStartAutosaveEncoding, writeBeginRunEpoch, writeBeginRestoreSequence, writeCancelActiveAutosave, writeAutosaveJobCurrent, writeOpenSaveRequest, writeReleaseSaveRequest, writeCancelSaveRequests, writeRequestSaveWorker, writeFailAutosave, writePublishRecovery, AUTOSAVE_SLOT, AUTOSAVE_DEBOUNCE_MS, EXIT_SAVE_DEADLINE_MS, workNowMs } from './writer.js';
 export { slotCardFromEnvelopeData, resolveSlotModeWord } from './slotCard.js';
 export { runMigrations } from './migrations.js';
 import { readOrchardSaveSection, orchardHistoryFitsTick } from '../data/anvilOrchard.js';
@@ -87,7 +88,6 @@ import { ORBIT_ASSIST_STRENGTH } from '../core/flight/orbitAssist.js';
 import { HOLD_TO_TOGGLE_ACTIONS } from '../systems/input.js';
 import {
   SAVE_JOURNAL_EVENT,
-  acknowledgeSaveSnapshotBoundary,
   captureSaveSnapshotBoundary,
   createSaveDirtyJournal,
   shouldSerializeDuringPresent,
@@ -137,7 +137,6 @@ import { wallNowMs as nowMs } from '../core/wallNow.js';
 import { positive } from '../core/math.js';
 
 const LS_PREFIX = STORAGE_KEYS.savePrefix;
-const AUTOSAVE_SLOT = 'auto';
 // Import limits are deliberately generous relative to current saves (which are normally well
 // below 1 MiB) while bounding parser, migration, and restore work before any recursive operation.
 // The byte ceiling matches the loopback store's request ceiling, and the entity ceiling leaves
@@ -165,7 +164,6 @@ export const SAVE_MEMORY_SOAK_MAX_BYTES = 1024 * 1024
 const RESTORE_PERSISTENT_SPAWN_BATCH = 16;
 // Entities cleared per restore yield — a dispose-mesh fan-out sits behind each destroy emit.
 const RESTORE_ENTITY_CLEAR_BATCH = 16;
-const AUTOSAVE_DEBOUNCE_MS = 10000; // ≤1 autosave write per 10s (§4.5)
 // Unload-home cadence: in calm flight a fresh snapshot lands through the ordinary autosave
 // writer every 30 s of playtime, so closing the window or quitting loses at most ~30 s of calm
 // progress (the interval autosave alone defaults to two minutes). Cadence is sim
@@ -175,11 +173,7 @@ const UNLOAD_HOME_PUSH_PLAYTIME_S = 30;
 // calm second: no hostile within 1,000 world units, not mid-dock, not in a raid. A blocked job
 // retries once per second (one scan per attempt, never per frame) with no cap, so it writes at the
 // first calm second however long the fight lasts. Exit-to-menu and tab-close saves bypass this.
-const AUTOSAVE_CALM_RADIUS_WU = 1000;
-const AUTOSAVE_CALM_RETRY_MS = 1000;
 const AUTOSAVE_PAYMENT_MIN_CR = 5000; // a payment or purchase of at least this many credits saves
-const AUTOSAVE_TARGET_SLICE_MS = 8;
-const AUTOSAVE_HARD_SLICE_MS = 12;
 // Resume the next restore slice in a separate task after the arming one — a
 // callback resolving inline lands the whole next generator leg inside the task
 // that armed it (same class of seam compilePresentSlice's background post
@@ -213,10 +207,6 @@ function postRestoreTask(callback) {
     setTimeout(fire, 0);
   }
 }
-const SAVE_WORKER_TIMEOUT_MS = 4000;
-// Match the desktop shell's quit deadline (electron/main.cjs). Never start
-// another durability cycle after the shell has handed control back.
-const EXIT_SAVE_DEADLINE_MS = 30_000;
 
 export const save = {
   name: 'save',
@@ -422,10 +412,7 @@ export const save = {
 
   // Capture before the first callback or wait. A later save to a different
   // slot doesn't supersede this one. A new run, restore or same-slot write does.
-  _writeOwner(slot) {
-    return { slot, slotEpoch: this.slotEpoch(slot), runEpoch: this._runEpoch,
-      restoreSequence: this._restoreSequence };
-  },
+  _writeOwner(...a) { return writeWriteOwner(this, ...a); },
 
   _writeOwnerCurrent(owner) {
     return owner.runEpoch === this._runEpoch && owner.restoreSequence === this._restoreSequence
@@ -511,10 +498,7 @@ export const save = {
     }
   },
 
-  _cancelStepWrites() {
-    if (this._stepWrites) for (const request of this._stepWrites) request.resolve(false);
-    this._stepWrites = null;
-  },
+  _cancelStepWrites(...a) { return writeCancelStepWrites(this, ...a); },
 
   quarantineAuthority() {
     this._saveStepOpen = false;
@@ -1164,394 +1148,41 @@ export const save = {
 
   // Synchronous callers ask whether the request was accepted. Only the worker
   // receipt resolves durability and publishes save:completed.
-  save(slot = 'quick', options = {}) {
-    if (this._campaignSaveSuppressed() || !this._hasPlayerEntity() || this._restoring || this._saveJumpInProgress()) return false;
-    this._lastSaveDurability = this.saveAsync(slot, options);
-    return true;
-  },
+  save(...a) { return writeSave(this, ...a); },
 
-  saveAsync(slot, options = {}, batch = null) {
-    if (this._campaignSaveSuppressed()) return Promise.resolve(false);
-    slot ||= 'quick';
-    this._campaignId ??= crypto.randomUUID();
-    try {
-      const target = slotAddress(slot, this._campaignId);
-      if (target.campaignId !== this._campaignId || (AUTO_SLOTS.includes(target.slot) && target.slot !== 'auto'))
-        throw new Error('Wrong campaign');
-      slot = target.slot;
-    } catch {
-      this.bus.emit('save:error', { slot, reason: 'invalid_slot' });
-      return Promise.resolve(false);
-    }
-    const reason = options.reason || (slot === AUTOSAVE_SLOT ? 'autosave' : 'manual');
-    const autosave = !!options.autosave || slot === AUTOSAVE_SLOT;
-    const started = nowMs();
-    if (this._refuseSaveBoundary({ slot, reason, autosave, started })) return Promise.resolve(false);
-    if (!autosave && this._autosavePending) this._autosavePending = null;
-    if (!this._hasPlayerEntity()) {
-      const timing = this._saveTiming({ slot, reason, autosave, started, ok: false, failure: 'no_player' });
-      this._recordSaveTiming(timing);
-      this._emitSaveTimingError(timing);
-      return Promise.resolve(false);
-    }
-    if (this._saveStepOpen) {
-      const writes = this._stepWrites ??= [];
-      const receipt = Promise.withResolvers();
-      writes.push({ ...this._writeOwner(slot), options, ...receipt });
-      return receipt.promise;
-    }
+  saveAsync(...a) { return writeSaveAsync(this, ...a); },
 
-    const state = this.state;
-    const prior = reason === 'exit_to_menu' || (batch && batch.lastSlot && batch.lastSlot !== slot)
-      ? this._activePacedSave?.promise : null;
-    if (batch) batch.lastSlot = slot;
-    const job = { ...this._writeOwner(slot), reason, autosave, started, superseded: false, prior };
-    if (!prior && this._activePacedSave) {
-      this._activePacedSave.superseded = true;
-      this._releaseCapture(this._activePacedSave);
-    }
-    this._activePacedSave = job;
-    if (autosave) this._cancelActiveAutosave('superseded');
-    this.bus.emit('save:started', { slot, reason, autosave });
-    if (this._activePacedSave !== job || this.state !== state || job.runEpoch !== this._runEpoch
-        || job.restoreSequence !== this._restoreSequence) {
-      if (this._activePacedSave === job) this._activePacedSave = null;
-      return Promise.resolve(false);
-    }
-    this._noteWritePending(slot, reason, autosave);
-    job.pendingWrite = state.save?.pendingWrite;
-    beginFocusLossSaveWrite(state);
-    const chain = this._runPacedSaveChain(job, options, batch);
-    // Exposed so callers/tests that need the write's settlement can await it —
-    // the emit-driven routes deliberately ignore it (the receipts carry the outcome).
-    job.promise = chain;
-    return chain;
-  },
+  _runPacedSaveChain(...a) { return writeRunPacedSaveChain(this, ...a); },
 
-  async _runPacedSaveChain(job, options, batch) {
-    const { slot, reason, autosave, started } = job;
-    // The serialized realm is captured once — init()/run teardowns rebind this.state
-    // and this.bus, and the chain must keep reading the state it snapshotted.
-    const state = this.state;
-    let holdsFocusLoss = true;
-    const samples = [];
-    const serializerTimings = [];
-    const abortReason = () => {
-      if (this.state !== state || job.runEpoch !== this._runEpoch
-          || job.restoreSequence !== this._restoreSequence) return 'stale';
-      if (job.superseded || !this._writeOwnerCurrent(job)) return 'superseded';
-      if (this._restoring) return 'restoring';
-      return null;
-    };
-    const fail = (failure, write = null, extra = {}) => {
-      // A stale-epoch abort owes no receipt: the realm that heard save:started is
-      // already torn down — the new session must not inherit a save:error it never made.
-      if (failure === 'stale') {
-        if (job.pendingWrite && state.save?.pendingWrite === job.pendingWrite) {
-          state.save.pendingWrite = null;
-        }
-        return false;
-      }
-      const timing = this._saveTiming({
-        slot, reason, autosave, started, ok: false, failure,
-        blockingSamples: samples.length ? samples : null,
-        serializerTimings,
-        ...extra,
-      });
-      this._publishSaveResult(slot, null, write || { ok: false, reason: failure }, timing);
-      // The superseding job already re-emitted save:started/_noteWritePending — the
-      // aborted chain's terminal receipt must not leave the durable pending row cleared.
-      if (failure === 'superseded' && this._activePacedSave && this._activePacedSave !== job) {
-        const active = this._activePacedSave;
-        this._noteWritePending(active.slot, active.reason, active.autosave);
-      }
-      return false;
-    };
-    try {
-      const initialFailure = abortReason();
-      if (initialFailure) return fail(initialFailure);
-      if (this._saveJumpInProgress()) return fail('jump_in_progress');
-      const captureStarted = workNowMs();
-      try {
-        job.liveQuickCapture = { serializerTimings };
-        this._captureSnapshot(job, options, {}, batch);
-      } catch (err) {
-        const rr = abortReason();
-        if (rr) return fail(rr);
-        this._reportCaptureFailure(err, slot);
-        console.error('[save] serialize failed', err);
-        return fail(err.code === 'invalid_capture_plan' ? err.code : 'serialize_failed');
-      } finally {
-        job.liveQuickCapture = null;
-        endFocusLossSaveWrite(state);
-        holdsFocusLoss = false;
-      }
-      const serializeMs = workNowMs() - captureStarted;
-      const physicsMs = serializerTimings.reduce((total, sample) => total + sample.ms, 0);
-      serializerTimings.push({ key: 'otherSaveReaders', ms: Math.max(0, serializeMs - physicsMs) });
-      samples.push({ phase: 'serialize', ms: serializeMs });
-      if (job.prior && !(await job.prior)) return fail('pending-save-failed');
-      const t = nowMs();
-      // A queued write can outlive its original journal boundary. Reuse
-      // sealed bytes if still current. Only an exit has no later autosave
-      // that could carry changes arriving during the write itself.
-      const exiting = reason === 'exit_to_menu';
-      let retryWorker = exiting;
-      let write;
-      for (;;) {
-        if (this._saveClient?.reconnecting) await this._saveClient.reconnecting;
-        const before = abortReason();
-        if (before) return fail(before);
-        if (exiting && nowMs() - started >= EXIT_SAVE_DEADLINE_MS) return fail('exit-save-timeout');
-        try {
-          const refreshStarted = workNowMs();
-          if (this._captureStale(job.capture)) {
-            // A new snapshot needs a legal save boundary of its own.
-            if (this._saveJumpInProgress()) return fail('jump_in_progress');
-            if (!this._hasPlayerEntity()) return fail('no_player');
-            this._refreshCapture(job, options, batch, serializerTimings, state);
-            samples.push({ phase: 'serialize', ms: workNowMs() - refreshStarted });
-            const stale = abortReason();
-            if (stale) return fail(stale);
-          }
-        } catch (err) {
-          const stale = abortReason();
-          if (stale) return fail(stale);
-          this._reportCaptureFailure(err, slot);
-          return fail(err.code === 'invalid_capture_plan' ? err.code : 'serialize_failed');
-        }
-        const capture = job.capture;
-        write = await this._writeSnapshot(capture.descriptor, capture.data, capture.options);
-        const after = abortReason();
-        if (after) return fail(after);
-        if (retryWorker && write.reason === 'save_worker_failed') {
-          retryWorker = false;
-          continue;
-        }
-        if (!exiting || !write.ok || !this._captureStale(capture)) break;
-      }
-      const { descriptor, snapshotBoundary } = job.capture;
-      const timing = this._saveTiming({ slot, reason, autosave, started, serializeMs,
-        writeMs: nowMs() - t, workerRoundtripMs: nowMs() - t, bytes: write.bytes,
-        ok: write.ok, failure: write.reason, blockingSamples: samples, serializerTimings });
-      if (!this._publishSaveResult(slot, descriptor, write, timing)) return false;
-      acknowledgeSaveSnapshotBoundary(this._dirtyJournal, snapshotBoundary);
-      return true;
-    } finally {
-      this._releaseCapture(job);
-      if (holdsFocusLoss) endFocusLossSaveWrite(state);
-      if (this._activePacedSave === job) this._activePacedSave = null;
-    }
-  },
+  _campaignRequest(...a) { return writeCampaignRequest(this, ...a); },
 
-  async _campaignRequest(payload) {
-    if (!this._saveClient) {
-      const store = this.helpers?.saveFileStore;
-      if (!store) throw new Error('Campaign storage unavailable');
-      return this._directCampaignIo(store, payload);
-    }
-    return new Promise((resolve, reject) => {
-      if (!this._requestSaveWorker('file', payload, response => resolve(response.result), reject,
-        { timeoutMs: 30000 })) reject(new Error('save_worker_failed'));
-    });
-  },
+  _writeSnapshot(...a) { return writeSnapshot(this, ...a); },
 
-  async _writeSnapshot(descriptor, data, options = {}) {
-    if (this._campaignSaveSuppressed()) return { ok: false, reason: 'temporary_session' };
-    this._campaignId ??= crypto.randomUUID();
-    try {
-      const card = slotCardFromEnvelopeData(descriptor.slot, { ...descriptor, data });
-      const { label, thumbnail } = options;
-      return await this._campaignRequest({ op: 'write', campaignId: this._campaignId,
-        slot: descriptor.slot, descriptor, data, card, options: { label, thumbnail } });
-    } catch (error) {
-      const reason = error.message === 'save_worker_failed' ? 'save_worker_failed'
-        : error.message === 'Newer save schema' ? 'newer_version'
-        : /quota/i.test(error.message) ? 'quota' : error.message === 'superseded' ? 'superseded' : 'write_failed';
-      return { ok: false, reason };
-    }
-  },
+  _saveTiming(...a) { return writeSaveTiming(this, ...a); },
 
-  _saveTiming({ slot, reason, autosave, started, serializeMs = 0, writeMs = 0, stringifyMs = 0, storageMs = 0, indexMs = 0, backupMs = 0, readbackMs = 0, verifyMs = 0, workerSetupMs = 0, workerDispatchMs = 0, workerRoundtripMs = 0, captureStartedAtMs = null, captureEndedAtMs = null, bytes = 0, ok = true, failure = null, blockingSlicesMs = null, blockingSamples = null, serializerTimings = null, slowSerializer = null }) {
-    const elapsedMs = roundSaveMs(nowMs() - started);
-    const samples = Array.isArray(blockingSamples)
-      ? blockingSamples.map((entry) => ({
-        phase: String(entry && entry.phase || 'unattributed'),
-        ms: Number(entry && entry.ms),
-      })).filter((entry) => Number.isFinite(entry.ms) && entry.ms >= 0)
-      : (Array.isArray(blockingSlicesMs)
-        ? blockingSlicesMs.map((ms) => ({ phase: 'unattributed', ms: Number(ms) }))
-        : [{ phase: 'elapsed', ms: elapsedMs }]);
-    const slices = samples.map(({ ms }) => ms);
-    const totalBlockingMs = slices.reduce((sum, value) => sum + value, 0);
-    const maxBlockingSliceMs = slices.length ? Math.max(...slices) : 0;
-    const maxBlockingSample = samples.reduce((best, entry) => (
-      !best || entry.ms > best.ms ? entry : best
-    ), null);
-    const measuredSerializers = Array.isArray(serializerTimings)
-      ? serializerTimings.filter((entry) => entry && Number.isFinite(Number(entry.ms))) : [];
-    const maxSerializer = measuredSerializers.reduce((best, entry) => (
-      !best || Number(entry.ms) > Number(best.ms) ? entry : best
-    ), null);
-    const observedTargetMet = maxBlockingSliceMs <= AUTOSAVE_TARGET_SLICE_MS;
-    const observedHardLimitMet = maxBlockingSliceMs <= AUTOSAVE_HARD_SLICE_MS;
-    return {
-      slot,
-      reason: ok ? reason : (failure || reason),
-      trigger: reason,
-      autosave: !!autosave,
-      ok: !!ok,
-      failure,
-      // Elapsed includes safe idle/task gaps; CPU and max slice expose actual main-thread cost.
-      elapsedMs,
-      // Backward-compatible field name. This is the sum of synchronous wall/block observations,
-      // not OS CPU accounting (high-resolution sync wall clock). Worker round-trip gaps are never included.
-      totalCpuMs: totalBlockingMs,
-      totalBlockingMs,
-      maxBlockingSliceMs,
-      maxBlockingPhase: maxBlockingSample ? maxBlockingSample.phase : 'none',
-      observedTargetMet,
-      observedHardLimitMet,
-      blockingSamples: samples.map(({ phase, ms }) => ({ phase, ms })),
-      maxSerializerMs: maxSerializer ? Number(maxSerializer.ms) : 0,
-      slowSerializer: slowSerializer
-        || (maxSerializer && Number(maxSerializer.ms) > AUTOSAVE_HARD_SLICE_MS
-          ? maxSerializer.key : null),
-      serializerTimings: measuredSerializers.map((entry) => ({
-        key: String(entry.key), ms: Number(entry.ms),
-      })),
-      serializeMs: roundSaveMs(serializeMs),
-      writeMs: roundSaveMs(writeMs),
-      stringifyMs: roundSaveMs(stringifyMs),
-      storageMs: roundSaveMs(storageMs),
-      indexMs: roundSaveMs(indexMs),
-      backupMs: roundSaveMs(backupMs),
-      readbackMs: roundSaveMs(readbackMs),
-      verifyMs: roundSaveMs(verifyMs),
-      workerSetupMs: roundSaveMs(workerSetupMs),
-      workerDispatchMs: roundSaveMs(workerDispatchMs),
-      workerRoundtripMs: roundSaveMs(workerRoundtripMs),
-      captureStartedAtMs: Number.isFinite(Number(captureStartedAtMs))
-        ? roundSaveMs(Number(captureStartedAtMs)) : null,
-      captureEndedAtMs: Number.isFinite(Number(captureEndedAtMs))
-        ? roundSaveMs(Number(captureEndedAtMs)) : null,
-      bytes: Math.max(0, bytes | 0),
-    };
-  },
+  _pushAutosaveSlice(...a) { return writePushAutosaveSlice(this, ...a); },
 
-  _pushAutosaveSlice(owner, phase, ms) {
-    const value = Number(ms);
-    if (!owner || !Number.isFinite(value) || value < 0) return;
-    const slices = Array.isArray(owner.blockingSlices) ? owner.blockingSlices : owner.slices;
-    if (Array.isArray(slices)) slices.push(value);
-    if (!Array.isArray(owner.blockingSamples)) owner.blockingSamples = [];
-    owner.blockingSamples.push({ phase, ms: value });
-  },
+  _publishSaveResult(...a) { return writePublishSaveResult(this, ...a); },
 
-  _publishSaveResult(slot, envelope, write, timing) {
-    this._recordSaveTiming(timing);
-    if (!write?.ok) {
-      timing.hadPrevious = !!write?.hadPrevious;
-      this._emitSaveTimingError(timing);
-      return false;
-    }
-    this._erasedPlayer = null;
-    this._currentFile = write.slot;
-    this.state.save.currentSlot = slot;
-    this.state.meta.lastSavedAt = envelope.savedAt;
-    this._noteWriteOutcome(slot, timing);
-    if (write.backupSavedAt) this.bus.emit('save:backup', {
-      slot, source: 'previous_generation', savedAt: write.backupSavedAt,
-    });
-    this.bus.emit('save:completed', { ...timing, savedAt: envelope.savedAt,
-      campaignId: this._campaignId, fileSlot: write.slot });
-    return true;
-  },
+  _recordSaveTiming(...a) { return writeRecordSaveTiming(this, ...a); },
 
-  _recordSaveTiming(timing) {
-    const perf = this.state && this.state.perfRuntime;
-    if (perf && typeof perf.recordSave === 'function') perf.recordSave(timing);
-  },
+  _saveJumpInProgress(...a) { return writeSaveJumpInProgress(this, ...a); },
 
-  _saveJumpInProgress() {
-    const jump = this.state?.jump;
-    // World serializes a confirmed Ashfall ending as its committed return, including the fare.
-    return (jump?.state === 'CHARGING' || jump?.state === 'JUMPING')
-      && !(jump._unfiled === true && jump._unfiledConfirmed === true);
-  },
-
-  _refuseSaveBoundary({ slot, reason, autosave, started }, { pending = false } = {}) {
-    const failure = this._restoring ? 'restoring' : this._saveJumpInProgress() ? 'jump_in_progress' : null;
-    if (!failure) return false;
-    const timing = this._saveTiming({ slot, reason, autosave, started, ok: false, failure });
-    this._recordSaveTiming(timing);
-    this._emitSaveTimingError(timing, { clearPending: pending || failure !== 'jump_in_progress' });
-    return true;
-  },
+  _refuseSaveBoundary(...a) { return writeRefuseSaveBoundary(this, ...a); },
 
   // SF-281 — durable write receipt on state.save. The toast fades; pending/durable/failed must
   // remain readable on the state record so any surface (pause sheet, save browser, HUD) can
   // tell "saving now" from "saved" from "save failed" without replaying events. Only real write
   // outcomes land here: load errors stay on their own save:error payload, and a superseded
   // autosave is a cancellation — the slot keeps its previous generation, nothing was lost.
-  _noteWritePending(slot, trigger, autosave) {
-    const bag = this.state && this.state.save;
-    if (!bag || typeof bag !== 'object') return;
-    bag.pendingWrite = {
-      slot: slot || 'quick',
-      trigger: trigger || null,
-      autosave: !!autosave,
-      at: nowMs(),
-      simTime: Number.isFinite(this.state.simTime) ? this.state.simTime : null,
-    };
-  },
+  _noteWritePending(...a) { return writeNoteWritePending(this, ...a); },
 
-  _noteWriteOutcome(slot, timing, { clearPending = true } = {}) {
-    const bag = this.state && this.state.save;
-    if (!bag || typeof bag !== 'object' || !timing) return;
-    // A superseded write is a recorded cancellation, not an outcome: the receipt belongs to a
-    // dead writer and must neither clear the live writer's pending marker nor stamp a failure.
-    if (timing.failure === 'superseded') return;
-    if (timing.autosave) this._failedAutosavePlaytimeS = timing.ok ? null : this.state.meta?.playtimeS;
-    if (clearPending && bag.pendingWrite && bag.pendingWrite.slot === slot) bag.pendingWrite = null;
-    const at = nowMs();
-    const simTime = Number.isFinite(this.state.simTime) ? this.state.simTime : null;
-    if (timing.ok) {
-      bag.lastWriteOk = {
-        slot,
-        trigger: timing.trigger || null,
-        autosave: timing.autosave === true,
-        bytes: Number.isFinite(timing.bytes) ? timing.bytes : 0,
-        at,
-        simTime,
-      };
-      bag.lastWriteFailure = null;
-      bag.consecutiveWriteFailures = 0;
-      return;
-    }
-    bag.lastWriteFailure = {
-      slot,
-      trigger: timing.trigger || null,
-      reason: timing.failure || 'save_failed',
-      autosave: timing.autosave === true,
-      at,
-      simTime,
-    };
-    bag.consecutiveWriteFailures = (Number.isSafeInteger(bag.consecutiveWriteFailures)
-      ? bag.consecutiveWriteFailures : 0) + 1;
-  },
+  _noteWriteOutcome(...a) { return writeNoteWriteOutcome(this, ...a); },
 
   // Save-error emissions on the write path carry _saveTiming receipts; record the durable
   // outcome BEFORE subscribers run so a listener that reads state.save inside its save:error
   // handler sees the settled result rather than a stale pending row.
-  _emitSaveTimingError(timing, options) {
-    this._noteWriteOutcome(timing && timing.slot, timing, options);
-    if (timing?.failure === 'newer_version') {
-      if (this._newerWriteNotices.has(timing.slot)) return;
-      this._newerWriteNotices.add(timing.slot);
-    }
-    if (this.bus && typeof this.bus.emit === 'function') this.bus.emit('save:error', timing);
-  },
+  _emitSaveTimingError(...a) { return writeEmitSaveTimingError(this, ...a); },
 
   async listSlots() {
     const cards = await this._campaignRequest({ op: 'list', campaignId: this._campaignId });
@@ -1696,366 +1327,48 @@ export const save = {
     return (!!this._erasedPlayer && this._erasedPlayer === this.state?.player) || this._campaignSaveSuppressed();
   },
 
-  requestExitAutosave(options = {}) {
-    if (this._campaignAutosaveSuppressed()) return false;
-    if (this._restoring) return false;
-    const state = this.state;
-    if (!state) return false;
-    if (this._playerDead) return false;
-    const jump = state.jump;
-    if (jump && (jump.state === 'CHARGING' || jump.state === 'JUMPING')) return false;
-    // Already at the menu with nothing to write (a second exit request in the same click).
-    if (state.mode === 'menu') return false;
-
-    // A queued autosave is strictly older than the state we are about to write, so drop it
-    // instead of paying for a second full write a few frames later. Its already-scheduled
-    // callback carries the stale token and becomes a no-op, same as the manual-save supersede.
-    if (this._autosavePending) this._autosavePending = null;
-
-    return options.paced === true
-      ? this.saveAsync(AUTOSAVE_SLOT, { reason: 'exit_to_menu' })
-      : this.save(AUTOSAVE_SLOT, { reason: 'exit_to_menu' });
-  },
+  requestExitAutosave(...a) { return writeRequestExitAutosave(this, ...a); },
 
   /** Debounced autosave to slot 'auto'. Never mid-jump, never while restoring / dead / not flying. */
-  requestAutosave(_reason, options = {}) {
-    if (this._campaignAutosaveSuppressed()) return false;
-    const state = this.state;
-    if (this._restoring) return false;
-    if (state.mode !== 'flight') return false;
-    if (this._playerDead) return false; // death/respawn pending (combat signals via events)
-    const pending = this._autosavePending;
-    if (pending || this._autosaveInFlight) {
-      // A forced checkpoint (undock/jump/respawn) must not be swallowed by a non-forced job waiting
-      // for a calm second: promote the pending job in place. Object identity is what the flush
-      // chain checks, so the promoted job rides the already-scheduled hop. Force never skips the
-      // calm gate; it only skips the debounce and wins this promotion.
-      if (pending && !pending.force && options.force && !this._autosaveInFlight) {
-        pending.force = true;
-        pending.reason = _reason || pending.reason;
-        return true;
-      }
-      return false;
-    }
-    const now = nowMs();
-    if (!options.force && now - this._lastAutosaveAt < AUTOSAVE_DEBOUNCE_MS) return false;
-    const job = {
-      ...this._writeOwner(AUTOSAVE_SLOT),
-      reason: _reason || 'autosave',
-      force: !!options.force,
-      requestedAt: now,
-      requestedSimTime: Number.isFinite(state.simTime) ? state.simTime : 0,
-    };
-    this._autosavePending = job;
-    try {
-      if (this._saveStepOpen) job.atStepEnd = true;
-      else this._scheduleAutosaveWork(() => this._flushAutosave(job));
-      return true;
-    } catch (err) {
-      this._autosavePending = null;
-      const timing = this._saveTiming({
-        slot: AUTOSAVE_SLOT,
-        reason: job.reason,
-        autosave: true,
-        started: job.requestedAt,
-        ok: false,
-        failure: 'schedule_failed',
-      });
-      this._recordSaveTiming(timing);
-      this._emitSaveTimingError(timing);
-      return false;
-    }
-  },
+  requestAutosave(...a) { return writeRequestAutosave(this, ...a); },
 
   /** Once-per-run opening autosave; the guard latches only on an accepted request. */
-  _requestOpeningAutosave() {
-    if (this._openingAutosaveRequested) return false;
-    if (!this.requestAutosave('opening', { force: true })) return false;
-    this._openingAutosaveRequested = true;
-    return true;
-  },
+  _requestOpeningAutosave(...a) { return writeRequestOpeningAutosave(this, ...a); },
 
-  _scheduleAutosaveWork(callback, retry = false, delayMs = undefined) {
-    return setTimeout(callback, Number.isFinite(delayMs) ? delayMs : (retry ? 120 : 0));
-  },
+  _scheduleAutosaveWork(...a) { return writeScheduleAutosaveWork(this, ...a); },
 
   /**
    * Calm gate for every automatic autosave: { ok, why }. Cheapest checks first, then ONE pass over
    * the entities (no allocation) for a live hostile ship or drone within AUTOSAVE_CALM_RADIUS_WU.
    * Never throws: partial hosts (no player, no entity table) read as calm so a forced job still runs.
    */
-  _autosaveCalm() {
-    const state = this.state;
-    if (!state) return { ok: true, why: null };
-    const phase = state.dockingCorridor && state.dockingCorridor.phase;
-    if (phase === 'corridor' || phase === 'capture') return { ok: false, why: 'mid_dock' };
-    const ob = state.onboarding;
-    if (ob && ob.raid && ob.raid.active && !ob.finished) return { ok: false, why: 'raid' };
-    if (!this._hasPlayerEntity() || !state.entities || typeof state.entities.values !== 'function') {
-      return { ok: true, why: null };
-    }
-    const player = state.entities.get(state.playerId);
-    const pos = player && player.pos;
-    if (!pos) return { ok: true, why: null };
-    const px = pos.x;
-    const pz = pos.z;
-    const limit = AUTOSAVE_CALM_RADIUS_WU * AUTOSAVE_CALM_RADIUS_WU;
-    const playerId = state.playerId;
-    for (const e of state.entities.values()) {
-      if (!e || e.id === playerId || e.alive === false || !e.pos) continue;
-      if (e.type !== 'ship' && e.type !== 'drone') continue;
-      const dx = e.pos.x - px;
-      const dz = e.pos.z - pz;
-      if (dx * dx + dz * dz > limit) continue;
-      if (isHostileToPlayer(e, player.team, state)) return { ok: false, why: 'hostile' };
-    }
-    return { ok: true, why: null };
-  },
+  _autosaveCalm(...a) { return writeAutosaveCalm(this, ...a); },
 
-  _flushAutosave(job) {
-    if (!job || this._autosavePending !== job || this._autosaveInFlight) return false;
-    if (this._saveStepOpen) {
-      job.atStepEnd = true;
-      return true;
-    }
-    if (!this._writeOwnerCurrent(job) || this._campaignAutosaveSuppressed()) {
-      if (this._autosavePending === job) this._autosavePending = null;
-      return false;
-    }
-    const state = this.state;
-    const jumpBusy = state.jump && (state.jump.state === 'CHARGING' || state.jump.state === 'JUMPING');
-    if (this._restoring || this._playerDead || jumpBusy || state.mode === 'paused') {
-      this._scheduleAutosaveWork(() => this._flushAutosave(job), true);
-      return false;
-    }
-    if (state.mode !== 'flight') {
-      this._autosavePending = null;
-      return false;
-    }
+  _flushAutosave(...a) { return writeFlushAutosave(this, ...a); },
 
-    // Calm gate: every automatic autosave (forced ones too) waits for a calm second.
-    if (!this._autosaveCalm().ok) {
-      this._scheduleAutosaveWork(() => this._flushAutosave(job), true, AUTOSAVE_CALM_RETRY_MS);
-      return false;
-    }
+  _startAutosaveEncoding(...a) { return writeStartAutosaveEncoding(this, ...a); },
 
-    this._autosavePending = null;
-    this._autosaveInFlight = true;
-    this._activeAutosaveJob = job;
-    job.generation = ++this._autosaveGeneration;
-    this.bus.emit('save:started', { slot: AUTOSAVE_SLOT, reason: job.reason, autosave: true });
-    if (!this._autosaveJobCurrent(job)) return false;
-    this._noteWritePending(AUTOSAVE_SLOT, job.reason, true);
-    if (!this._hasPlayerEntity()) {
-      const timing = this._saveTiming({
-        slot: AUTOSAVE_SLOT, reason: job.reason, autosave: true, started: job.requestedAt,
-        ok: false, failure: 'no_player', blockingSlicesMs: [0],
-      });
-      this._autosaveInFlight = false;
-      this._activeAutosaveJob = null;
-      return this._publishSaveResult(AUTOSAVE_SLOT, null, { ok: false }, timing);
-    }
+  _beginRunEpoch(...a) { return writeBeginRunEpoch(this, ...a); },
 
+  _beginRestoreSequence(...a) { return writeBeginRestoreSequence(this, ...a); },
 
-    const capture = {
-      blockingSamples: [], serializerTimings: [], captureStartedAtMs: workNowMs(),
-    };
-    try {
-      this._captureSnapshot(job, {}, capture);
-    } catch (error) {
-      this._reportCaptureFailure(error, AUTOSAVE_SLOT);
-      return this._failAutosave(job, error.code === 'invalid_capture_plan' ? error.code : 'serialize_failed',
-        capture, workNowMs() - capture.captureStartedAtMs);
-    }
-    capture.captureEndedAtMs = workNowMs();
-    capture.serializeMs = capture.captureEndedAtMs - capture.captureStartedAtMs;
-    this._pushAutosaveSlice(capture, 'capture', capture.serializeMs);
-    // Only detached data crosses this hop, even when the writer is reconnecting.
-    try {
-      this._scheduleAutosaveWork(() => this._startAutosaveEncoding(job));
-    } catch {
-      return this._failAutosave(job, 'schedule_failed', capture);
-    }
-    return true;
-  },
+  _cancelActiveAutosave(...a) { return writeCancelActiveAutosave(this, ...a); },
 
-  async _startAutosaveEncoding(job) {
-    if (!this._autosaveJobCurrent(job)) return false;
-    try {
-      if (this._saveClient?.reconnecting) await this._saveClient.reconnecting;
-    } catch {
-      return this._autosaveJobCurrent(job) && this._failAutosave(job, 'save_worker_failed', job.capture);
-    }
-    if (!this._autosaveJobCurrent(job)) return false;
-    const capture = job.capture;
-    const { descriptor, data } = capture;
-    const started = nowMs();
-    const pending = this._writeSnapshot(descriptor, data);
-    capture.workerDispatchMs = nowMs() - started;
-    this._pushAutosaveSlice(capture, 'snapshot_dispatch', capture.workerDispatchMs);
-    const write = await pending;
-    if (!this._autosaveJobCurrent(job)) return false;
-    const elapsed = nowMs() - started;
-    const timing = this._saveTiming({ ...capture, slot: AUTOSAVE_SLOT, reason: job.reason,
-      autosave: true, started: job.requestedAt, writeMs: elapsed, workerRoundtripMs: elapsed,
-      bytes: write.bytes, ok: write.ok, failure: write.reason });
-    this._autosaveInFlight = false;
-    this._activeAutosaveJob = null;
-    this._releaseCapture(job);
-    if (!this._publishSaveResult(AUTOSAVE_SLOT, descriptor, write, timing)) return false;
-    acknowledgeSaveSnapshotBoundary(this._dirtyJournal, capture.snapshotBoundary);
-    this.state.save.lastAutosaveAt = this._lastAutosaveAt = nowMs();
-    this._lastAutosavePlaytime = descriptor.playtimeS;
-    return true;
-  },
+  _autosaveJobCurrent(...a) { return writeAutosaveJobCurrent(this, ...a); },
 
-  _beginRunEpoch(_reason = 'run') {
-    this._loggedTemporarySave = false;
-    if (this.state && this.state.save) this.state.save.lastRecovery = null;
-    this._cancelCeresEntityReferenceRestore();
-    this._cancelCeresAttachmentRestore();
-    this._cancelActiveAutosave('superseded');
-    this._failedAutosavePlaytimeS = null;
-    if (this._activePacedSave) this._activePacedSave.superseded = true;
-    const current = Number.isSafeInteger(this._runEpoch) ? this._runEpoch : 0;
-    this._runEpoch = current + 1;
-    this._autosaveGeneration = (Number.isSafeInteger(this._autosaveGeneration)
-      ? this._autosaveGeneration : 0) + 1;
-    this._openingAutosaveRequested = false;
-    this._autosavePending = null;
-    if (this._dirtyJournal) {
-      if (typeof this._dirtyJournal.reset === 'function') this._dirtyJournal.reset();
-      else if (typeof this._dirtyJournal.clear === 'function') this._dirtyJournal.clear();
-    }
-    this._cancelSaveRequests();
-    return this._runEpoch;
-  },
+  _openSaveRequest(...a) { return writeOpenSaveRequest(this, ...a); },
 
-  _beginRestoreSequence() {
-    this._cancelCeresEntityReferenceRestore();
-    this._cancelCeresAttachmentRestore();
-    this._cancelActiveAutosave('superseded');
-    this._failedAutosavePlaytimeS = null;
-    this._openingAutosaveRequested = false;
-    const previous = Number.isSafeInteger(this._restoreSequence) ? this._restoreSequence : 0;
-    this._restoreSequence = previous + 1;
-    this._cancelSaveRequests();
-    return this._restoreSequence;
-  },
+  _releaseSaveRequest(...a) { return writeReleaseSaveRequest(this, ...a); },
 
-  _cancelActiveAutosave(reason = 'superseded') {
-    const job = this._activeAutosaveJob || this._autosavePending;
-    this._autosavePending = null;
-    if (!job) return false;
-    if (this._autosaveInFlight || this._activeAutosaveJob === job) {
-      return this._failAutosave(job, reason, job.capture || null);
-    }
-    const timing = this._saveTiming({
-      slot: AUTOSAVE_SLOT,
-      reason: job.reason,
-      autosave: true,
-      started: job.requestedAt,
-      ok: false,
-      failure: reason,
-      blockingSlicesMs: [0],
-    });
-    this._recordSaveTiming(timing);
-    this._emitSaveTimingError(timing);
-    return false;
-  },
+  _cancelSaveRequests(...a) { return writeCancelSaveRequests(this, ...a); },
 
-  _autosaveJobCurrent(job) {
-    return !!(job && !job.superseded && this._autosaveInFlight
-      && job.generation === this._autosaveGeneration
-      && job.runEpoch === this._runEpoch);
-  },
+  _requestSaveWorker(...a) { return writeRequestSaveWorker(this, ...a); },
 
-  _openSaveRequest() {
-    const request = this._saveClient?.openRequest(++this._saveWorkerRequestId);
-    if (!request) return null;
-    this._activeSaveRequests.add(request);
-    return request;
-  },
-
-  _releaseSaveRequest(request) {
-    this._activeSaveRequests.delete(request);
-    request.close();
-  },
-
-  _cancelSaveRequests() {
-    this._abortCaptures();
-    for (const request of [...this._activeSaveRequests || []]) request.supersede();
-  },
-
-  _requestSaveWorker(type, payload, onResult, onFailure, options = {}) {
-    const worker = this._openSaveRequest();
-    if (!worker) return false;
-    const id = this._saveWorkerRequestId;
-    const roundtripStartedAtMs = nowMs();
-    let settled = false;
-    const finish = (callback, value) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timeout);
-      this._releaseSaveRequest(worker);
-      if (typeof options.onRoundtrip === 'function') {
-        try { options.onRoundtrip(Math.max(0, nowMs() - roundtripStartedAtMs)); } catch (error) {}
-      }
-      callback(value);
-    };
-    const timeout = setTimeout(() => finish(onFailure, new Error('save_worker_timeout')),
-      Number.isFinite(options.timeoutMs) && options.timeoutMs > 0 ? options.timeoutMs : SAVE_WORKER_TIMEOUT_MS);
-    worker.supersede = () => finish(onFailure, new Error('superseded'));
-    worker.onmessage = (event) => {
-      const message = event && event.data;
-      if (!message || message.id !== id || message.type === 'error') {
-        finish(onFailure, new Error(message && message.reason || 'save_worker_failed'));
-        return;
-      }
-      finish(onResult, message);
-    };
-    worker.onerror = () => finish(onFailure, new Error('save_worker_failed'));
-    try { worker.postMessage({ id, type, payload }); }
-    catch (error) { finish(onFailure, error); }
-    return true;
-  },
-
-  _failAutosave(job, failure, capture, finalSliceMs = 0) {
-    const timing = this._saveTiming({
-      slot: AUTOSAVE_SLOT,
-      reason: job.reason,
-      autosave: true,
-      started: job.requestedAt,
-      serializeMs: capture && capture.serializeMs || 0,
-      ok: false,
-      failure,
-      blockingSlicesMs: [...(capture && capture.blockingSlices || []), finalSliceMs],
-      blockingSamples: [
-        ...(capture && capture.blockingSamples || []),
-        { phase: failure || 'autosave_failure', ms: finalSliceMs },
-      ],
-      serializerTimings: capture && capture.serializerTimings,
-      slowSerializer: capture && capture.slowSerializer,
-      workerSetupMs: capture && capture.workerSetupMs,
-      workerDispatchMs: capture && capture.workerDispatchMs,
-      workerRoundtripMs: capture && capture.workerRoundtripMs,
-      captureStartedAtMs: capture && capture.captureStartedAtMs,
-      captureEndedAtMs: capture && capture.captureEndedAtMs,
-    });
-    this._autosaveInFlight = false;
-    if (this._activeAutosaveJob === job) this._activeAutosaveJob = null;
-    if (job) this._releaseCapture(job);
-    return this._publishSaveResult(AUTOSAVE_SLOT, null, { ok: false, reason: failure }, timing);
-  },
+  _failAutosave(...a) { return writeFailAutosave(this, ...a); },
 
   // ── load (read a slot) ──────────────────────────────────────────────────────────────────────
 
-  _publishRecovery(receipt) {
-    // The save screen is mounted lazily. Keep the last accepted load's receipt
-    // on transient save state so title Continue can explain its repair later.
-    if (this.state && this.state.save) this.state.save.lastRecovery = { ...receipt };
-    this.bus.emit('save:recovered', receipt);
-  },
+  _publishRecovery(...a) { return writePublishRecovery(this, ...a); },
 
   load(slot, options) { return this.loadAsync(slot, options); },
 
@@ -5448,18 +4761,7 @@ function restoreErrorMessage(error) {
   return String(error || 'unknown_restore_error');
 }
 
-// Named separately from end-to-end elapsed measurement so every synchronous autosave phase uses one
-// consistent high-resolution clock. This is deliberately wall/block time: browsers expose no
-// portable per-thread CPU clock, and Windows' Node CPU clocks advance in ~15 ms quanta (which can
-// report either 0 ms or a full tick for sub-millisecond work). A synchronous task occupies the frame
-// for its full wall interval; asynchronous worker round-trip time is measured separately with nowMs().
-function workNowMs() {
-  return nowMs();
-}
 
-function roundSaveMs(value) {
-  return Number.isFinite(value) ? Math.round(value * 1000) / 1000 : 0;
-}
 
 // Exported for the migration-ladder proof (test/fb-migration-ladder.test.mjs) — the named
 // rejection contract lives on this one reader.

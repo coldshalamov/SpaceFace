@@ -184,7 +184,7 @@
         "test/boot-fonts-ready.test.mjs": 1,
         "test/boot-sim-worker-failure.test.mjs": 1,
         "test/borrowed-voice-recovery-guidance.test.mjs": 1,
-        "test/bounded-autosave.test.mjs": 1,
+        "test/bounded-autosave.test.mjs": 2,
         "test/bounded-warm-root-park.test.mjs": 1,
         "test/bracket-model.test.mjs": 1,
         "test/bracket.test.mjs": 3,
@@ -506,7 +506,7 @@
         "test/line-shift-tab-swarm-wasp-at-cursor-worker.test.mjs": 1,
         "test/line-throw-then-f-ropes-cursor-rock-worker.test.mjs": 1,
         "test/line-wreck-shift-tab-hold-f-worker.test.mjs": 1,
-        "test/live-sector-cook-owner-runtime.test.mjs": 3,
+        "test/live-sector-cook-owner-runtime.test.mjs": 4,
         "test/living-hull-presentation.test.mjs": 1,
         "test/load-finalizer-bounded-waits.test.mjs": 4,
         "test/load-session.test.mjs": 1,
@@ -745,7 +745,7 @@
         "test/runtime-asset-lod-policy.test.mjs": 1,
         "test/runtime-frame-sample.test.mjs": 4,
         "test/ruud.test.mjs": 3,
-        "test/save-autosave-policy.test.mjs": 1,
+        "test/save-autosave-policy.test.mjs": 2,
         "test/save-cold-card-default-facade.test.mjs": 1,
         "test/save-file-store.test.mjs": 1,
         "test/save-load-standing-mounted.test.mjs": 1,
@@ -1226,7 +1226,7 @@
         "src/render/spaceBackground.js": 4416,
         "src/render/vfx.js": 15712,
         "src/render/visualFactory.js": 8413,
-        "src/save/saveSystem.js": 5895,
+        "src/save/saveSystem.js": 5197,
         "src/systems/aftermathWrecks.js": 4050,
         "src/systems/alienEcology.js": 4354,
         "src/systems/asteroidSites.js": 5653,
@@ -1396,7 +1396,7 @@
         "worker helpers.raycastToPlane in src/systems/mobile/view.js": 1,
         "worker helpers.reactiveMatterLab in src/systems/reactiveMatter.js": 1,
         "worker helpers.registry in src/systems/capitalBossEncounters.js": 1,
-        "worker helpers.saveFileStore in src/save/saveSystem.js": 1,
+        "worker helpers.saveFileStore in src/save/writer.js": 1,
         "worker helpers.screenToWorldDirection in src/systems/input.js": 1,
         "worker helpers.warmSectorFullExtras in src/systems/world.js": 1,
         "worker registry.ui in src/systems/input.js": 1,
@@ -3379,5 +3379,5 @@
       }
     }
   },
-  "changeReason": "Move the two existing lamp materials from visualFactory to hullLamps to split the renderer loading batch. Total material count is unchanged."
+  "changeReason": "STRUCT-SPLIT-SAVE-WRITER: save write/autosave methods moved from saveSystem.js to writer.js; bounded-autosave, save-autosave-policy and live-sector-cook tests now also read writer.js, so their testsReadingSource counts rise by one each. No new source-reading tests."
 }
