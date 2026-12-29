@@ -3359,6 +3359,44 @@ test('Ceres public transit turns around a physical blocker and brakes inside its
     courseLookahead: brakeLookahead,
   }, { allowBoost: false }).kind, 'decelerate',
   'the same controller must brake before a blocker enters its kinetic stopping envelope');
+
+  const rearAnchorLookahead = ceresPublicCourseLookahead({
+    playerPos: { x: 0, z: 0 },
+    playerVel: { x: 41.78, z: 0 },
+    playerRadius: 16,
+    // The target chord points away from the anchor. This is the observed settle geometry where
+    // forward-only avoidance has already dropped the second anchor from its blocker list.
+    targetPos: { x: 0, z: -20 },
+    obstacles: [{
+      id: 'authored-second-anchor',
+      slotId: 'ceres_ambush_collision_anchor',
+      x: 37.65,
+      z: 6.37,
+      radius: 12.386358419433233,
+    }],
+  });
+  assert.equal(rearAnchorLookahead.blocker, null,
+    'the regression fixture must remain outside the forward blocker envelope');
+  assert.ok(rearAnchorLookahead.secondAnchorHullGapWU < 10,
+    'the regression fixture must represent the lost hard hull margin');
+  assert.deepEqual(chooseCeresPocketApproachAction({
+    distanceWU: 20,
+    headingError: 0,
+    speed: 41.78,
+    courseLookahead: rearAnchorLookahead,
+  }), {
+    kind: 'decelerate',
+    key: 'KeyS',
+    durationMs: 100,
+    boost: false,
+  }, 'settle must keep braking once a rearward second-anchor clearance is inside the hard margin');
+  assert.equal(chooseCeresPocketApproachAction({
+    distanceWU: 20,
+    headingError: 0,
+    speed: 41.78,
+    courseLookahead: rearAnchorLookahead,
+  }, { settleOnArrival: false }).kind, 'complete',
+  'live-intercept handoff keeps its explicit no-settle completion contract');
 });
 
 test('Working Seam egress disables dash-shaped boost without changing generic approaches', () => {
@@ -8044,7 +8082,13 @@ async function runSeed47ToolkitCameraReposition() {
       const radius = entity.physicsBody?.radius ?? entity.radius;
       if (!Number.isFinite(entity.pos?.x) || !Number.isFinite(entity.pos?.z)
           || !Number.isFinite(radius)) return [];
-      return [{ id: entity.id, x: entity.pos.x, z: entity.pos.z, radius }];
+      return [{
+        id: entity.id,
+        slotId: data.activityCollisionAnchorSlotId ?? null,
+        x: entity.pos.x,
+        z: entity.pos.z,
+        radius,
+      }];
     });
     return {
       distanceWU: Math.hypot(dx, dz),

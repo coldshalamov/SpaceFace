@@ -3898,6 +3898,8 @@ const CERES_PUBLIC_LOOKAHEAD_MARGIN_MIN_WU = 24;
 const CERES_PUBLIC_LOOKAHEAD_MARGIN_MAX_WU = 52;
 const CERES_PUBLIC_BRAKE_ACCEL_WU_S2 = 60;
 const CERES_PUBLIC_BRAKE_RESPONSE_S = 0.2;
+const CERES_PUBLIC_HARD_HULL_GAP_WU = 10;
+const CERES_PUBLIC_SECOND_ANCHOR_SLOT_ID = 'ceres_ambush_collision_anchor';
 
 /**
  * Find a physical, forward course blocker for the fixed-tick public controller.
@@ -3918,12 +3920,14 @@ export function ceresPublicCourseLookahead({
 } = {}) {
   const finite = (value) => typeof value === 'number' && Number.isFinite(value);
   if (![playerPos?.x, playerPos?.z, targetPos?.x, targetPos?.z].every(finite)) {
-    return Object.freeze({ horizonWU: 0, blocker: null });
+    return Object.freeze({ horizonWU: 0, blocker: null, secondAnchorHullGapWU: Infinity });
   }
   const dx = targetPos.x - playerPos.x;
   const dz = targetPos.z - playerPos.z;
   const distanceWU = Math.hypot(dx, dz);
-  if (!(distanceWU > 1e-6)) return Object.freeze({ horizonWU: 0, blocker: null });
+  if (!(distanceWU > 1e-6)) {
+    return Object.freeze({ horizonWU: 0, blocker: null, secondAnchorHullGapWU: Infinity });
+  }
   const baseX = dx / distanceWU;
   const baseZ = dz / distanceWU;
   const perpX = -baseZ;
@@ -3945,14 +3949,21 @@ export function ceresPublicCourseLookahead({
   const stoppingDistanceWU = speed * speed / (2 * acceleration)
     + speed * CERES_PUBLIC_BRAKE_RESPONSE_S;
   let blocker = null;
+  let secondAnchorHullGapWU = Infinity;
   for (const obstacle of Array.isArray(obstacles) ? obstacles : []) {
     if (!obstacle || !finite(obstacle.x) || !finite(obstacle.z)) continue;
     const ox = obstacle.x - playerPos.x;
     const oz = obstacle.z - playerPos.z;
+    const obstacleRadius = Math.max(0, finite(obstacle.radius) ? obstacle.radius : 0);
+    if (obstacle.slotId === CERES_PUBLIC_SECOND_ANCHOR_SLOT_ID) {
+      secondAnchorHullGapWU = Math.min(
+        secondAnchorHullGapWU,
+        Math.hypot(ox, oz) - ownRadius - obstacleRadius,
+      );
+    }
     const alongWU = ox * baseX + oz * baseZ;
     if (!(alongWU > 0) || alongWU > Math.min(distanceWU, horizonWU)) continue;
     const lateralWU = ox * perpX + oz * perpZ;
-    const obstacleRadius = Math.max(0, finite(obstacle.radius) ? obstacle.radius : 0);
     const clearanceWU = ownRadius + obstacleRadius + marginWU;
     if (Math.abs(lateralWU) > clearanceWU) continue;
     const side = lateralWU < -1 ? 1 : lateralWU > 1 ? -1 : (baseX >= 0 ? 1 : -1);
@@ -3971,7 +3982,7 @@ export function ceresPublicCourseLookahead({
     });
     if (!blocker || candidate.alongWU < blocker.alongWU) blocker = candidate;
   }
-  return Object.freeze({ horizonWU, blocker });
+  return Object.freeze({ horizonWU, blocker, secondAnchorHullGapWU });
 }
 
 function wrapCeresHeadingError(value) {
@@ -3995,6 +4006,24 @@ export function chooseCeresPocketApproachAction(status, {
       || !Number.isFinite(speed) || speed < 0
       || !Number.isFinite(arrivalRadiusWU) || arrivalRadiusWU <= 0) {
     return Object.freeze({ kind: 'invalid' });
+  }
+  const secondAnchorHullGapWU = status?.courseLookahead?.secondAnchorHullGapWU;
+  const nearSecondAnchorDuringSettle = settleOnArrival !== false
+    && distanceWU <= arrivalRadiusWU
+    && speed > 1
+    && Number.isFinite(secondAnchorHullGapWU)
+    && secondAnchorHullGapWU <= CERES_PUBLIC_HARD_HULL_GAP_WU
+      + Math.max(2, speed * CERES_PUBLIC_BRAKE_RESPONSE_S);
+  if (nearSecondAnchorDuringSettle) {
+    // The second authored anchor can be just behind the target chord while the hull is still
+    // moving toward the camera gate. Keep the hard stage margin predictive: a short reverse pulse
+    // is safer than entering Digit0 settle after the anchor has already left the forward envelope.
+    return Object.freeze({
+      kind: 'decelerate',
+      key: 'KeyS',
+      durationMs: 100,
+      boost: false,
+    });
   }
   const blocker = status?.courseLookahead?.blocker;
   if (blocker) {
@@ -4175,7 +4204,13 @@ async function readCeresPocketApproachStatus(page, point, terminalTick) {
       const z = finiteNumber(entity.pos?.z);
       const radius = finiteNumber(entity.physicsBody?.radius ?? entity.radius);
       if (x == null || z == null || radius == null) continue;
-      obstacles.push({ id: entity.id, x, z, radius });
+      obstacles.push({
+        id: entity.id,
+        slotId: data.activityCollisionAnchorSlotId ?? null,
+        x,
+        z,
+        radius,
+      });
     }
     const propulsion = player.data?.derived?.propulsion || player.flightModel || {};
     const speed = velocityValid ? Math.hypot(velocity.x, velocity.z) : null;
