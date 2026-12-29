@@ -52,6 +52,7 @@ import {
   createWakeEelFinsGeometry,
   createWakeEelGlowGeometry,
 } from './openFaunaBatch2Geometry.js';
+import { bindFaunaAnatomy } from './faunaArticulation.js';
 import { readFaunaMotion } from '../data/faunaMotionRead.js';
 
 const TISSUE = 0x9aa08e;
@@ -1632,7 +1633,7 @@ export function installFaunaMotion(root, initialEntity, species, colors) {
       baseScale: c.scale.clone(),
     });
   }
-  const rootBaseScale = root.scale.clone();
+  const pose = bindFaunaAnatomy(root, childBases, species, initialEntity);
 
   const emissiveEntries = [];
   const seenMaterials = new Set();
@@ -1656,81 +1657,10 @@ export function installFaunaMotion(root, initialEntity, species, colors) {
     root.userData.faunaMotionRead = motion;
     root.userData.faunaDriveState = driveState;
 
-    if (motion === 'defense' || driveState === 'charge') {
-      // CHARGING: Aggressive lowered forward pitch, flared quills/appendages, surge forward, rapid warning glow pulse
-      const flare = reduced ? 0.35 : 0.35 + Math.sin(now * 5) * 0.08;
-      const heave = reduced ? 0 : Math.sin(now * 5) * 0.1;
-      const surge = reduced ? 0.3 : 0.3 + Math.sin(now * 5) * 0.15;
-      root.rotation.x = -0.16 + (reduced ? 0 : Math.sin(now * 5) * 0.03);
-      root.scale.set(rootBaseScale.x * 0.94, rootBaseScale.y * (reduced ? 1.05 : 1.05 + Math.sin(now * 5) * 0.04), rootBaseScale.z * 1.12);
-
-      for (const cb of childBases) {
-        cb.mesh.position.y = cb.basePos.y + heave;
-        cb.mesh.position.z = cb.basePos.z + surge;
-        cb.mesh.position.x = cb.basePos.x;
-        cb.mesh.rotation.y = cb.baseRot.y;
-
-        if (cb.name === 'br_quill' || cb.name === 'gb_leg' || cb.mesh !== root.children[0]) {
-          cb.mesh.rotation.x = cb.baseRot.x - flare;
-          cb.mesh.scale.set(cb.baseScale.x * 1.25, cb.baseScale.y * 1.25, cb.baseScale.z * 1.25);
-        } else {
-          cb.mesh.rotation.x = cb.baseRot.x;
-          cb.mesh.scale.copy(cb.baseScale);
-        }
-      }
-
-      const glowFactor = reducedFlash ? 1.8 : 1.6 + Math.sin(now * 6) * 0.5;
-      for (const entry of emissiveEntries) {
-        entry.mat.emissiveIntensity = entry.baseIntensity * glowFactor;
-      }
-    } else if (motion === 'retreat' || driveState === 'flee') {
-      // FLEEING: Sleek flattened tuck, quills pinned back, lateral thrashing propulsion, lowered glow
-      const tuck = 0.35;
-      const heave = reduced ? -0.2 : -0.2 + Math.sin(now * 10) * 0.08;
-      const thrashYaw = reduced ? 0 : Math.sin(now * 10) * 0.12;
-      const thrashX = reduced ? 0 : Math.cos(now * 10) * 0.18;
-      root.rotation.x = 0.08;
-      root.scale.set(rootBaseScale.x * 0.88, rootBaseScale.y * 0.82, rootBaseScale.z * 1.05);
-
-      for (const cb of childBases) {
-        cb.mesh.position.y = cb.basePos.y + heave;
-        cb.mesh.position.z = cb.basePos.z;
-        cb.mesh.position.x = cb.basePos.x + thrashX;
-        cb.mesh.rotation.y = cb.baseRot.y + thrashYaw;
-
-        if (cb.name === 'br_quill' || cb.name === 'gb_leg' || cb.mesh !== root.children[0]) {
-          cb.mesh.rotation.x = cb.baseRot.x + tuck;
-          cb.mesh.scale.set(cb.baseScale.x * 0.85, cb.baseScale.y * 0.85, cb.baseScale.z * 0.85);
-        } else {
-          cb.mesh.rotation.x = cb.baseRot.x;
-          cb.mesh.scale.copy(cb.baseScale);
-        }
-      }
-
-      const glowFactor = reducedFlash ? 0.6 : 0.5 + Math.sin(now * 12) * 0.2;
-      for (const entry of emissiveEntries) {
-        entry.mat.emissiveIntensity = entry.baseIntensity * glowFactor;
-      }
-    } else {
-      // DRIFTING / QUIET: Calm resting posture, gentle breathing heave, quills at rest
-      const heave = reduced ? 0 : Math.sin(now * 1.2) * 0.18;
-      const breath = reduced ? 1.0 : 1.0 + Math.sin(now * 1.2) * 0.03;
-      root.rotation.x = reduced ? 0 : Math.sin(now * 1.2) * 0.02;
-      root.scale.set(rootBaseScale.x * breath, rootBaseScale.y * breath, rootBaseScale.z * breath);
-
-      for (const cb of childBases) {
-        cb.mesh.position.y = cb.basePos.y + heave;
-        cb.mesh.position.z = cb.basePos.z;
-        cb.mesh.position.x = cb.basePos.x;
-        cb.mesh.rotation.y = cb.baseRot.y;
-        cb.mesh.rotation.x = cb.baseRot.x;
-        cb.mesh.scale.copy(cb.baseScale);
-      }
-
-      const glowFactor = reducedFlash ? 1.0 : 0.9 + Math.sin(now * 1.2) * 0.2;
-      for (const entry of emissiveEntries) {
-        entry.mat.emissiveIntensity = entry.baseIntensity * glowFactor;
-      }
+    const level = pose(now, motion, reduced, state != null);
+    const pulse = reducedFlash || reduced ? 0 : Math.sin(now * 2.4 + (Number(live.id) || 0)) * .12;
+    for (const entry of emissiveEntries) {
+      entry.mat.emissiveIntensity = entry.baseIntensity * (level + pulse);
     }
   };
 
@@ -1761,20 +1691,6 @@ export function buildFaunaMesh(entity) {
       root.userData.updateAuthoredMotion(entity, 0, {}, null);
     }
     if (root.userData.kelpLink) installKelpStrandFacing(root, entity);
-    if (root.userData.rayWings && typeof root.userData.updateAuthoredMotion === 'function') {
-      const baseMotion = root.userData.updateAuthoredMotion;
-      const wings = root.userData.rayWings;
-      root.userData.updateAuthoredMotion = (current, now = 0, a11y = {}, state = null) => {
-        baseMotion(current, now, a11y, state);
-        const drive = current?.data?.ecology?.driveState || 'drift';
-        const reduced = a11y?.reducedMotion === true;
-        const amp = reduced ? 0 : drive === 'flee' ? 0.16 : drive === 'charge' ? 0.12 : 0.05;
-        const flap = Math.sin(now * (drive === 'flee' ? 3.8 : 1.2)) * amp;
-        wings[0].rotation.x = flap;
-        wings[1].rotation.x = -flap;
-      };
-      root.userData.updateAuthoredMotion(entity, 0, {}, null);
-    }
   }
   return root;
 }

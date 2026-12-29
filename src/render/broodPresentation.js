@@ -18,7 +18,7 @@ import { clamp01 } from '../core/math.js';
 import * as THREE from 'three';
 import { createRowPublisher } from './dynamicBufferRanges.js';
 import { SWARM_BROOD_MAX, SWARM_BROOD_FAMILIES, BROOD_SPITTER_SPLASH_RADIUS, BROOD_SPITTER_POOL_RADIUS,
-  BROOD_SPITTER_WINDUP_S, BROOD_CHARGER_DASH_SPEED, BROOD_CHARGER_DASH_MAX_S,
+  BROOD_SPITTER_WINDUP_S, BROOD_CHARGER_DASH_SPEED, BROOD_CHARGER_DASH_MAX_S, BROOD_CHARGER_WINDUP_S,
   BROOD_CASCADE_NONE, BROOD_CASCADE_PANIC, BROOD_CASCADE_AGGRESSION, BROOD_CASCADE_GRIEF,
   TENDRIL_SEG_MAX, TENDRIL_SEG_RADIUS } from '../data/swarmBrood.js';
 import { SWARM_BROOD_LATE_FAMILIES, SWARM_BROOD_STRAINS } from '../data/swarmBroodLate.js';
@@ -181,6 +181,80 @@ function buildBroodBodyGeometry() {
     tri([2.52, 0.22, side * 0.10, 4.1], [0.95, 0.94, side * 0.13, 2.3], [0.94, 0.28, side * 0.77, 3.2]);
   }
   return build();
+}
+
+// Keep the nose and keel pinned. Open the shoulders for the tell and sweep
+// them back for the pass. Move every copy of a corner (including the belly
+// seam) together and light the new facets with their own normals.
+function bindBroodPlates(mesh, capacity) {
+  const g = mesh.geometry;
+  const { position, normal } = g.attributes;
+  g.morphTargetsRelative = true;
+  g.morphAttributes.position = [];
+  g.morphAttributes.normal = [];
+  for (const open of [true, false]) {
+    const target = new THREE.BufferGeometry();
+    const out = position.clone();
+    for (let i = 0; i < position.count; i++) {
+      const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+      const span = Math.max(0, (Math.abs(z) - .8) / 1.5);
+      const ridge = x < 0 && y > .5 ? 1 : 0;
+      out.setXYZ(i, x + span * (open ? .62 : -.85),
+        y + span * (open ? .83 : .39) + ridge * (open ? .54 : -.21),
+        z * (1 + span * (open ? .19 : -.38)));
+    }
+    target.setAttribute('position', out);
+    target.computeVertexNormals();
+    const lit = target.attributes.normal;
+    for (let j = 0; j < out.array.length; j++) {
+      out.array[j] -= position.array[j];
+      lit.array[j] -= normal.array[j];
+    }
+    g.morphAttributes.position.push(out);
+    g.morphAttributes.normal.push(lit);
+  }
+  // Allocate against capacity once, before the first sparse publication.
+  const sample = { morphTargetInfluences: new Float32Array(2) };
+  mesh.count = capacity;
+  mesh.setMorphAt(0, sample);
+  mesh.count = 0;
+  const current = new Float32Array(capacity);
+  const seeds = new Float32Array(capacity).fill(NaN);
+  const stamps = new Float64Array(capacity);
+  let dirty = false;
+  return {
+    place(row, slot, family, phase, timer, seed, time, still) {
+      const speed = family?.speed || 30;
+      const cycle = time * (3.1 + speed * .083) + seed;
+      let target = still || MACHINE_SET.has(family) ? 0
+        : (.34 * Math.sin(cycle) + .085 * Math.sin(2 * cycle)) * (family?.id === 'glassback' ? .4 : 1);
+      if (phase === 1) {
+        const duration = family?.id === 'spitter' ? BROOD_SPITTER_WINDUP_S : BROOD_CHARGER_WINDUP_S;
+        const wind = clamp01(1 - (timer || 0) / duration);
+        target = still ? .65 : .32 + .68 * wind * wind * (3 - 2 * wind);
+      } else if (phase === 2 || phase === 4) target = phase === 2 ? -1 : -.62;
+      const dt = time - stamps[slot];
+      const cut = still || dt < 0 || dt > .25 || seeds[slot] !== Math.fround(seed);
+      const blend = cut ? 1 : -Math.expm1(-dt * (phase === 2 ? 42 : 17));
+      const value = current[slot] + (target - current[slot]) * blend;
+      current[slot] = value;
+      stamps[slot] = time;
+      seeds[slot] = seed;
+      const weights = sample.morphTargetInfluences;
+      weights[0] = Math.max(0, value);
+      weights[1] = Math.max(0, -value);
+      const data = mesh.morphTexture.image.data;
+      const at = row * 3;
+      if (data[at] !== 1 || data[at + 1] !== weights[0] || data[at + 2] !== weights[1]) {
+        mesh.setMorphAt(row, sample);
+        dirty = true;
+      }
+    },
+    publish() {
+      if (dirty) mesh.morphTexture.needsUpdate = true;
+      dirty = false;
+    },
+  };
 }
 
 // Floor marks and beams are one stock material: the shape and its light are in the vertices.
@@ -456,6 +530,7 @@ export function createBroodPresentation(scene, capacity = SWARM_BROOD_MAX) {
     color: 0xffffff, roughness: 0.62, metalness: 0.18, vertexColors: true,
     emissive: new THREE.Color(0.22, 0.05, 0.02), emissiveIntensity: 0.25, side: THREE.DoubleSide,
   }), capacity, 2, true);
+  const plates = bindBroodPlates(body.mesh, capacity);
   const jawGeo = buildJawGeometry();
   const jaws = createBatch(scene, 'brood-marks', jawGeo, markMaterial(0xffffff, 0.95), RING_CAP, 6, true);
   const acidTint = new THREE.Color(0x6cff9a), weldTint = new THREE.Color(0x6ae2ff);
@@ -466,7 +541,7 @@ export function createBroodPresentation(scene, capacity = SWARM_BROOD_MAX) {
     color: 0x8affb0, emissive: new THREE.Color(0.15, 0.5, 0.2),
     emissiveIntensity: 0.5, vertexColors: true, roughness: 0.35,
   }), LOB_CAP, 3);
-  const chain = createBatch(scene, 'tendril', bodyGeo, new THREE.MeshStandardMaterial({
+  const chain = createBatch(scene, 'tendril', buildBroodBodyGeometry(), new THREE.MeshStandardMaterial({
     color: 0xffffff, roughness: 0.55, metalness: 0.22, vertexColors: true,
     emissive: new THREE.Color(0.18, 0.09, 0.03), emissiveIntensity: 0.3, side: THREE.DoubleSide,
   }), SEG_CAP, 2, true);
@@ -486,7 +561,7 @@ export function createBroodPresentation(scene, capacity = SWARM_BROOD_MAX) {
       batch.mesh.dispose();
       batch.mesh.material.dispose();
     }
-    for (const batch of [body, jaws, acid, dash, lobs, links]) batch.mesh.geometry.dispose();
+    for (const batch of [body, jaws, acid, dash, lobs, chain, links]) batch.mesh.geometry.dispose();
   }
 
   function writeRing(index, x, z, radius) {
@@ -516,6 +591,7 @@ export function createBroodPresentation(scene, capacity = SWARM_BROOD_MAX) {
         // Sim headings turn +X toward +Z, opposite Three's positive Y rotation.
         const hostY = phase[i] === 4 /* BROOD_PHASE_LATCHED */ ? victimY : 0;
         body.place(written, px[i], hostY + 0.6 + bob, pz[i], -heading[i], sx, sy, sz);
+        plates.place(written, i, drawn, phase[i], timer?.[i], seedPhase[i], simTime, reduced);
         const palette = phase[i] === 1 && windup ? windup : colors;
         const base = palette[affix?.[i]] || palette[0];
         const flush = cascade && cascade !== BROOD_CASCADE_NONE
@@ -542,6 +618,7 @@ export function createBroodPresentation(scene, capacity = SWARM_BROOD_MAX) {
         } else if ((drawn.repairs || drawn.assembles) && weldN < RING_CAP) weldSlots[weldN++] = i;
       }
     }
+    plates.publish();
     body.publish(written);
     dash.publish(laneN);
 
