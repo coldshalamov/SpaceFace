@@ -177,3 +177,31 @@ test('bt_first: earliest by (time, slot), skips left out, a stale generation fal
   grid();
   assert.equal(pack.sweep({ from, to, radius: 0, projectile: bolt })?.slot, c);
 });
+
+test('a recycled projectile cannot commit an old sweep or inherit its predecessor’s hits', () => {
+  room();
+  const a = put(60, 0), b = put(120, 0);
+  grid();
+  const projectile = { id: 38, occupantGeneration: 100, type: 'projectile', alive: true };
+  const door = createPackFront({ table: () => table, credited: () => true, getEntity: () => projectile });
+  const sweep = () => door.sweep({ from, to, projectile });
+  const commit = hit => door.commit(hit, { projectileId: projectile.id, ownerId: 1, damage: 5 });
+  const old = sweep();
+  assert.equal(old.slot, a);
+  assert.ok(commit(old).ok);
+  const next = sweep();
+  assert.equal(next.slot, b);
+  projectile.occupantGeneration++;
+  assert.equal(commit(next).ok, false, 'a late hit cannot be charged to the replacement');
+  assert.equal(world.body.HULL[b], 100);
+  const fresh = sweep();
+  assert.equal(fresh.slot, a, 'the new bolt can hit the first body again');
+  assert.ok(commit(fresh).ok);
+  assert.equal(commit(fresh).ok, false);
+  assert.equal(world.body.HULL[a], 90);
+  const pending = sweep();
+  assert.equal(pending.slot, b);
+  projectile.alive = false;
+  assert.equal(commit(pending).ok, false);
+  assert.equal(world.body.HULL[b], 100, 'a retired bolt cannot hit again');
+});

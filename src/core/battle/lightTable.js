@@ -94,11 +94,17 @@ export function createLightTable({ kinds, seed = 1 } = {}) {
     /** Live enemy and mine rows a circle of radius r touches moving along the line, as of the last grid, first
      *  touched first. Returns how many: the i-th is world.found[i], met at world.times[i] (0..1 of the line). */
     line: (x0, z0, x1, z1, r) => world.call.line(x0 - origin.x, z0 - origin.z, x1 - origin.x, z1 - origin.z, r),
-    /** The single earliest bullet hit along the line (catch radii counted), slot or -1; `skips` slots are
-     *  left out. The time is world.times[0]. The skips are written where disc answers go, so found is spent. */
-    first(x0, z0, x1, z1, r, skips = [], y0 = 0, y1 = 0) {
-      world.found.set(skips, 0);
-      return world.call.first(x0 - origin.x, z0 - origin.z, x1 - origin.x, z1 - origin.z, r, skips.length, y0, y1) - 1;
+    /** Earliest bullet contact (catch radii counted), slot or -1. Time is world.times[0].
+     *  Skips are explicit slots or a piercing shot's slot → generation map. This spends found. */
+    first(x0, z0, x1, z1, r, skips = null, y0 = 0, y1 = 0) {
+      let count = 0;
+      if (skips instanceof Map) {
+        for (const [i, gen] of skips) if (mark.GEN[i] === gen) world.found[count++] = i;
+      } else if (skips?.length) {
+        world.found.set(skips, 0);
+        count = skips.length;
+      }
+      return world.call.first(x0 - origin.x, z0 - origin.z, x1 - origin.x, z1 - origin.z, r, count, y0, y1) - 1;
     },
     x: (i) => body.X[i] + origin.x,
     z: (i) => body.Z[i] + origin.z,

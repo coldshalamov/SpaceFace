@@ -49,13 +49,10 @@ export function createPackFront(io) {
 
   const finiteXZ = (p) => !!p && Number.isFinite(p.x) && Number.isFinite(p.z);
 
-  /** Rows a line crosses, first met first. Copied out: a hit may run a listener that asks for another line. */
-  function onLine(t, from, to, radius) {
-    const n = t.line(from.x, from.z, to.x, to.z, radius);
-    const { found, times } = t.world;
-    const hits = new Array(n);
-    for (let i = 0; i < n; i++) hits[i] = { i: found[i], t: times[i] };
-    return hits;
+  /** Piercing belongs to this shot's life, even if a projectile shell is reused. */
+  function priorHits(projectile) {
+    const shot = projectile && struckBy.get(projectile);
+    return shot && shot.id === projectile.id && shot.life === projectile.occupantGeneration ? shot.rows : null;
   }
 
   /** What a status on a blast does to a row: fire, a slow, loss of control. */
@@ -173,10 +170,15 @@ export function createPackFront(io) {
       let hits = 0, killed = 0;
       if (t && finiteXZ(from) && finiteXZ(to) && damage > 0) {
         const credited = io.credited(ownerId);
-        for (const { i } of onLine(t, from, to, radius).slice(0, maxTargets)) {
-          t.hit(i, damage, causeOf(cause), credited);
-          hits++;
-          if (t.dead(i)) killed++;
+        const n = t.line(from.x, from.z, to.x, to.z, radius);
+        if (n) {
+          // A hit can run another query. Copy just the slots this cut will use, in native order.
+          const slots = t.world.found.subarray(0, n).slice(0, maxTargets);
+          for (const i of slots) {
+            t.hit(i, damage, causeOf(cause), credited);
+            hits++;
+            if (t.dead(i)) killed++;
+          }
         }
       }
       return { hits, killed };
@@ -195,8 +197,8 @@ export function createPackFront(io) {
       const t = active();
       if (!t) return null;
       const { from, to, radius = 0 } = request;
-      const first = onLine(t, from, to, radius)[0];
-      return first ? target(t, first.i) : null;
+      const n = t.line(from.x, from.z, to.x, to.z, radius);
+      return n ? target(t, t.world.found[0]) : null;
     },
 
     strikeTarget(id, request = {}) {
@@ -240,21 +242,14 @@ export function createPackFront(io) {
       const t = active();
       const { from, to, radius = 0, projectile = null } = request;
       if (!t || !finiteXZ(from) || !finiteXZ(to)) return null;
-      const struck = projectile ? struckBy.get(projectile) : null;
-      const skips = [];
-      if (struck) {
-        for (const key of struck) {
-          const at = key.lastIndexOf(':');
-          const i = Number(key.slice(0, at));
-          if (t.world.mark.GEN[i] === Number(key.slice(at + 1))) skips.push(i);
-        }
-      }
-      const slot = t.first(from.x, from.z, to.x, to.z, radius, skips, from.y, to.y);
+      const slot = t.first(from.x, from.z, to.x, to.z, radius, priorHits(projectile), from.y, to.y);
       if (slot < 0) return null;
       const time = t.world.times[0];
       out.ok = true;
       out.wave = null;
       out.kind = 'light';
+      out.projectileId = projectile?.id;
+      out.projectileGeneration = projectile?.occupantGeneration;
       out.slot = slot;
       out.life = t.world.mark.GEN[slot];
       out.t = time;
@@ -268,18 +263,25 @@ export function createPackFront(io) {
       const { projectileId, ownerId, damage, sourceId, damageType } = request;
       const t = active();
       const projectile = projectileId == null ? null : io.getEntity(projectileId);
-      if (!t || !projectile || projectile.type !== 'projectile') return { ok: false, reason: 'stale_light_contact' };
-      const i = candidate.slot, key = `${i}:${candidate.life}`;
-      let struck = struckBy.get(projectile);
-      if (!t.live(i, candidate.life) || struck?.has(key)) return { ok: false, reason: 'stale_light_life' };
+      if (!t || !projectile || projectile.type !== 'projectile' || projectile.alive === false
+        || (candidate.projectileId != null && candidate.projectileId !== projectileId)
+        || (candidate.projectileGeneration != null && candidate.projectileGeneration !== projectile.occupantGeneration)) {
+        return { ok: false, reason: 'stale_light_contact' };
+      }
+      const i = candidate.slot;
+      let struck = priorHits(projectile);
+      if (!t.live(i, candidate.life) || struck?.get(i) === candidate.life) return { ok: false, reason: 'stale_light_life' };
       if (!(damage > 0)) return { ok: false, reason: 'invalid_damage' };
       const contact = target(t, i);
       const hullBefore = t.world.body.HULL[i];
       t.hit(i, damage, L.C_SHOT, io.credited(ownerId));
       const fire = burnOf(projectile.data?.damagePacket);
       if (fire.seconds > 0) t.burn(i, fire.seconds, fire.heat);
-      if (!struck) struckBy.set(projectile, struck = new Set());
-      struck.add(key);
+      if (!struck) {
+        struck = new Map();
+        struckBy.set(projectile, { id: projectile.id, life: projectile.occupantGeneration, rows: struck });
+      }
+      struck.set(i, candidate.life);
       const hullAfter = t.world.body.HULL[i];
       return { ok: true, projectileId, ownerId: ownerId ?? null, sourceId: sourceId || null,
         damageType: damageType || null, wave: null, targetKind: 'light', targetId: contact.id,

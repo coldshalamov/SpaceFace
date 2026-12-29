@@ -119,3 +119,22 @@ test('cuts and bolts: nearest first, four a cut, never one body twice for a bolt
   }
   assert.deepEqual(seen, slots);
 });
+
+test('a beam keeps its own ordered prefix across a nested query and needs no time records', () => {
+  room();
+  const slots = Array.from({ length: 16 }, (_, n) => put(80 + n * 20, 0));
+  world.call.grid();
+  const from = { x: OX, z: OZ }, to = { x: OX + 460, z: OZ };
+  const struck = [];
+  const nested = { ...table, world: { ...world, get times() { assert.fail('only bolts need times'); } },
+    hit(i, ...rest) {
+      struck.push(i);
+      const reverse = door.targetOnLine({ from: to, to: from });
+      assert.equal(reverse.id, `light:${slots.at(-1)}:${world.mark.GEN[slots.at(-1)]}`);
+      return table.hit(i, ...rest);
+    },
+  };
+  const door = createPackFront({ table: () => nested, credited: () => true });
+  assert.deepEqual(door.line({ from, to, damage: 1, maxTargets: 3 }), { hits: 3, killed: 0 });
+  assert.deepEqual(struck, slots.slice(0, 3));
+});
