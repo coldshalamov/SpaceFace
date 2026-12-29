@@ -64,7 +64,7 @@ function trackpadFlight(t) {
   };
   let at = { clientX: 640, clientY: 400 };
   return {
-    ...flight, win, canvas, zooms, send,
+    ...flight, win, doc, ui, canvas, zooms, send,
     glide(clientX, clientY) { at = { clientX, clientY }; send(win, 'mousemove', { ...at, movementX: 1, movementY: 0 }); },
     tapDown() { send(canvas, 'pointerdown', { ...at, button: 0, buttons: 1 }); send(canvas, 'mousedown', { ...at, button: 0, buttons: 1 }); },
     tapUp() { send(win, 'pointerup', { ...at, button: 0, buttons: 0 }); send(win, 'mouseup', { ...at, button: 0, buttons: 0 }); },
@@ -79,6 +79,38 @@ function assertNoLineOrThrow(state, acts, why) {
   assert.ok(!acts.throwArm && !acts.chargeThrow, `${why}: no throw`);
   assert.equal(state.input.telekinesisEdges?.length ?? 0, 0, `${why}: no cast`);
 }
+
+test('a touch-generated mouse echo and a held shot cannot break the pointer lock', t => {
+  const { doc, state, bus, send } = trackpadFlight(t);
+  state.player.targetId = 2;
+  const breaks = [];
+  bus.on('ui:selectBreak', dir => breaks.push(dir));
+  const drag = props => send(doc, 'mousemove', { movementX: 200, movementY: 0, buttons: 0, ...props });
+  drag({ sourceCapabilities: { firesTouchEvents: true } });
+  assert.equal(breaks.length, 0, 'compatibility mouse events belong to the thumb');
+  drag({ buttons: 1 });
+  assert.equal(breaks.length, 0, 'a held shot moved onto the game from elsewhere');
+  send(doc, 'mousedown', { button: 0, buttons: 1 });
+  drag();
+  assert.deepEqual(breaks, [{ x: 1, y: 0 }], 'an outside release cannot strand the pointer');
+});
+
+test('native blur without a DOM event drops pointer stretch and ignores background motion', t => {
+  const { doc, ui, state, bus, send } = trackpadFlight(t);
+  state.player.targetId = 2;
+  const breaks = [];
+  bus.on('ui:selectBreak', dir => breaks.push(dir));
+  const drag = movementX => send(doc, 'mousemove', { movementX, movementY: 0, buttons: 0 });
+  drag(120);
+  ui.onShellFocus(false);
+  drag(200);
+  assert.equal(breaks.length, 0);
+  ui.onShellFocus(true);
+  drag(80);
+  assert.equal(breaks.length, 0, 'a partial drag from before blur has been discarded');
+  drag(120);
+  assert.deepEqual(breaks, [{ x: 1, y: 0 }]);
+});
 
 test('PQ-164.02 trackpad glide aims the Line, F latches and cuts it, a tap fires once', (t) => {
   const { state, line, step, key, glide, tapDown, tapUp } = trackpadFlight(t);

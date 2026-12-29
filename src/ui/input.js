@@ -26,7 +26,7 @@ import {
   setGamepadGlyphSet,
   getGamepadCaptureHandler,
 } from './bindings.js';
-import { pageGamepads, publishGamepad, registerScreenHandler, selectedWorldSiteTarget, sendChaseStick } from '../core/inputCapture.js';
+import { isTouchPointer, pageGamepads, publishGamepad, registerScreenHandler, selectedWorldSiteTarget, sendChaseStick } from '../core/inputCapture.js';
 import { isChaseFlight } from '../core/flight/chaseFlight.js';
 import { createChaseTrackpad } from './chaseTrackpad.js';
 import { wallNowMs } from '../core/wallNow.js';
@@ -1449,20 +1449,24 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
   // The pointer leash: while a lock is shown, pointer motion stretches an elastic offset from the lock
   // point that springs back when the pointer is still; only a long drag lets go (src/ui/pointerLeash.js).
   const leash = createPointerLeash();
-  let leashButtons = 0;
   function leashLive() {
     const p = state.player;
-    return state.mode === 'flight' && p && p.targetId != null && p.telekinesis?.phase !== 'aim'
+    return !pads.blurred && state.mode === 'flight' && p && p.targetId != null && p.telekinesis?.phase !== 'aim'
       && !state.input?.autoFire && !(screenManager && screenManager.isOpen && screenManager.isOpen());
   }
   function onLeashPointer(ev) {
-    if (!leashLive() || ev.type !== 'mousemove' || (leashButtons & 1)) return;
+    // The press or release may have happened outside the window. The motion
+    // carries the current buttons, and touch echoes already belong to the deck.
+    if (!leashLive() || ev.type !== 'mousemove' || (ev.buttons & 1) || isTouchPointer(ev)) return;
     const w = window.innerWidth || 0;
     const h = window.innerHeight || 0;
     const dir = movePointerLeash(leash, ev.movementX || 0, ev.movementY || 0, leashBreakPx(w, h));
     if (dir) bus.emit('ui:selectBreak', dir);
   }
-  const onLeashButtons = (ev) => { leashButtons = ev.buttons | 0; };
+  function cancelPointerGestures() {
+    trackpad?.stop();
+    resetPointerLeash(leash);
+  }
   function tickLeash(dt) {
     const render = state.render;
     if (!leashLive()) {
@@ -1527,16 +1531,13 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     onResize: onFlightHudResize,
     onFocus() { if (!nativeFocus) pads.focus(); },
     onBlur() {
-      trackpad?.stop();
-      leashButtons = 0;
-      resetPointerLeash(leash);
+      cancelPointerGestures();
       if (!nativeFocus) onPadBlur();
     },
     onMouseMove: onLeashPointer,
     onPointerCapture(ev, type) {
       if (isUiInteractionFenced(state)) return onBlackoutPointerEvent(ev);
       if (type === 'pointerdown') clearGamepadFocus(ev);
-      if (type === 'mousedown' || type === 'mouseup') onLeashButtons(ev);
       if (type === 'mousedown') { preventFlightHudMouseFocus(ev); switchViewOnWheelClick(ev); }
     },
   });
@@ -2175,7 +2176,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     doDock, undock, tick,
     onShellFocus(focused) {
       nativeFocus = true;
-      if (!focused) trackpad?.stop();
+      if (!focused) cancelPointerGestures();
       if (focused) pads.focus();
       else onPadBlur();
     },
