@@ -65,10 +65,10 @@ test('Mounted snare lens and inward streaks agree at depth, preserve zero and re
     wellDistortion: lens, state, _wellLocal: {}, toLocalXZ: (x, z, out) => Object.assign(out, { x: x - 12, z }),
   });
   const heights = [];
-  const fx = Object.assign(Object.create(PowerFx.prototype), {
-    time: 1, castFields: new Set(), echoes: new Map(), _toLocal: (x, z) => ({ x, z }),
-    reduced: { motion: false }, p: {}, sparks: { emit: p => heights.push(p.y) }, stats: { particles: 0 },
-  });
+  const fx = new PowerFx(new THREE.Scene());
+  fx.time = 1;
+  const emit = fx.sparks.emit.bind(fx.sparks);
+  fx.sparks.emit = p => { heights.push(p.y); return emit(p); };
   try {
     presenter._syncWellDistortion({});
     assert.equal(lens.pos.getX(0), 2);
@@ -90,5 +90,5 @@ test('Mounted snare lens and inward streaks agree at depth, preserve zero and re
     assert.equal(fieldEmitterHeight(well, state), 0, 'a replacement ship is not the snare');
     assert.equal(fieldEmitterHeight({ ...well, ownerId: 1, sourceId: 3 }, state), 0, 'deployed wells stay planted');
     assert.equal(fieldEmitterHeight({ ...well, kind: 'cone', id: 'field_cone_npc_2' }, state), -40);
-  } finally { lens.dispose(); }
+  } finally { fx.dispose(); lens.dispose(); }
 });
