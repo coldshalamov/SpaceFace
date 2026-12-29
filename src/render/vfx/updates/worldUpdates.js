@@ -18,12 +18,12 @@ import { TetherWebFx } from '../../combat/tetherWebFx.js';
 import { createDockingCradle, createDockingCradleGeometry, DOCKING_CRADLE_HOT_TINT, liveDockingReadout, updateDockingCradle as updateDockingCradleLib, writeDockingCradleGeometry } from '../../dockingCradle.js';
 import { registerDynamicBufferOwner, assertDynamicBufferOwnerWritable, commitDynamicBufferOwner, markDynamicBufferItems } from '../../dynamicBufferRanges.js';
 import { createPlumeMaterial, createPlumeVolume, updateEnergyMaterial } from '../../energy/energyMaterials.js';
-import { createMasslineCenterline } from '../../masslineCableSurface.js';
-import { createMasslineChainReadout, createMasslineChainReadoutGeometry } from '../../masslineChainReadout.js';
-import { MASSLINE_CABLE_AMBER, MASSLINE_CABLE_BLUE, resolveMasslineCableProfile } from '../../masslinePresentation.js';
-import { createMasslineReleaseArcPlan } from '../../masslineReleaseArc.js';
-import { createMasslineRopeMaterial, createMasslineRopeSurface } from '../../masslineRope.js';
-import { MASSLINE_SWING_TRACE_CAPACITY, MASSLINE_SWING_TRACE_REACH_RAD, createMasslineSwingTrace, createMasslineSwingTraceGeometry, createSwingHaul } from '../../masslineSwingTrace.js';
+
+
+
+
+
+
 import { createPowerPreview } from '../../powerPreview.js';
 import { readPresentedPose } from '../../presentedFrameRecord.js';
 import { RockCuePresentation } from '../../rockCuePresentation.js';
@@ -1394,113 +1394,6 @@ export function initMiningBeam(vfx) {
     };
   }
 
-export function initTetherCable(vfx) {
-    if (!vfx._scene) return;
-    const core = createMasslineRopeSurface();
-    const mesh = new THREE.Mesh(core.geometry, createMasslineRopeMaterial());
-    mesh.name = mesh.material.name;
-    mesh.frustumCulled = false;
-    mesh.renderOrder = 10;
-    mesh.visible = false;
-    vfx._scene.add(mesh);
-    // Binding 0 = position, 1 = aAlong, the order the surface commits in. Only the live prefix uploads.
-    core.dynamicBufferOwner = registerDynamicBufferOwner(vfx._scene, {
-      id: 'vfx-tether-core',
-      mesh,
-      attributes: [
-        { name: 'position', attribute: core.geometry.attributes.position },
-        { name: 'aAlong', attribute: core.geometry.attributes.aAlong },
-      ],
-    });
-
-    vfx._tetherCable = {
-      mesh, core,
-      centerline: createMasslineCenterline(),
-      overloadMix: 0,
-      // Resident scratch so the frame path stays allocation-free.
-      profile: resolveMasslineCableProfile({}),
-      profileInput: { load: 0, taut: false, bowMagnitude: 0 },
-      curveFrame: { ax: 0, az: 0, dx: 0, dz: 0, px: 0, pz: 0, segments: 1, slackBow: 0 },
-      ropeFrame: { halfWidth: 0, load: 0, fray: 0, drift: 0, travel: 0 },
-      wasActive: false,
-      lastSourceId: null,
-      lastTargetId: null,
-      lastSourceGeneration: null,
-      lastTargetGeneration: null,
-      lastAttachmentId: null,
-      lastRemote: false,
-      lastEpoch: null,
-      view: {},
-      sourcePose: { misses: 3 },
-      targetPose: { misses: 3 },
-      endpointScratch: {
-        ax: 0, az: 0, bx: 0, bz: 0,
-        dirX: 1, dirZ: 0, chord: 0, targetRadius: 4,
-      },
-      fade: 0,            // 0..1 visibility envelope (release = fade out, latch = snap in)
-      bowSide: 1,
-      bow: 0,             // the arc as it hangs now, world units, signed
-      bowSpeed: 0,
-      nickAge: Infinity,  // seconds since the last nick of light left the hull
-      warningBeat: 0,
-      carried: 0,         // the load the rope has settled under; a jump above it sends a nick
-      strainSmooth: 0,
-      loadSmooth: 0,
-      reelGlow: 0,
-      windowGlow: 0,
-      sparkAcc: 0,        // framerate-independent spark-shed accumulator
-    };
-    vfx._tetherColorCool = new THREE.Color(MASSLINE_CABLE_BLUE);
-    vfx._tetherColorHot = new THREE.Color(MASSLINE_CABLE_AMBER);
-    vfx._tetherColorWhite = new THREE.Color('#e6fdff');
-  }
-
-export function initMasslineReleaseArc(vfx) {
-    if (!vfx._scene) return;
-    const matter = new MasslineReleaseMatter(vfx._scene,
-      (x, z, out) => vfx._toLocalXZ(x, z, out), 'SF_MasslineReceiverLoad');
-    vfx._masslineReleaseArc = {
-      mesh: matter.mesh,
-      matter,
-      plan: createMasslineReleaseArcPlan(),
-      aimPose: { x: 0, y: 0, z: 0, rot: 0 },
-      input: {
-        active: false,
-        releaseTarget: null,
-        liveTarget: null,
-        predictor: null,
-        classification: null,
-        releaseScore: 0,
-        radiusPadding: 4,
-        y: 1.5,
-        reducedMotion: false,
-        reducedFlash: false,
-      },
-      postTarget: {
-        kind: 'entity', source: 'release-rated', targetId: null, rot: 0,
-        pos: { x: NaN, y: NaN, z: NaN }, radius: 0,
-      },
-      fade: 0,
-      ratingAge: Infinity,
-      ratingLife: 0,
-      ratingTargetId: null,
-      ratingClassification: null,
-      ratingScore: 0,
-    };
-  }
-
-export function initMasslineSwingTrace(vfx) {
-    if (!vfx._scene) return;
-    const trace = createMasslineSwingTrace(MASSLINE_SWING_TRACE_CAPACITY);
-    const scratch = createMasslineSwingTraceGeometry();
-    vfx._masslineSwingTrace = {
-      ...createCueStrip(vfx._scene, 'massline-swing-trace', scratch, 7, { gain: 1.25, staged: true }),
-      trace, haul: createSwingHaul(), samplePos: { x: 0, y: 0, z: 0, rot: 0 },
-      look: { nowS: 0, lifeS: 1, eye: null, reachRad: MASSLINE_SWING_TRACE_REACH_RAD, fade: 0, y: 1.35, width: 6, brightness: 0.3 },
-    };
-    vfx._swingTraceQuietIdle = false;
-  }
-
 export function initPowerPreview(vfx) {
     vfx._throwSeat = { x: 0, z: 0, cos: 1, sin: 0, level: 0, fade: 0, reach: 0, stands: false, reducedFlash: false };
     if (!vfx._scene) return;
@@ -1534,22 +1427,6 @@ export function initTargetReticle(vfx) {
     });
     // Debug handle for the live-page probe.
     try { globalThis.__sfReticle = vfx._targetReticle; } catch (_) { /* frozen global */ }
-  }
-
-export function initMasslineChainReadout(vfx) {
-    if (!vfx._scene || vfx._masslineChainReadout) return;
-    const record = createMasslineChainReadout();
-    const scratch = createMasslineChainReadoutGeometry(record.capacity);
-    vfx._masslineChainReadout = {
-      ...createCueStrip(vfx._scene, 'massline-chain-readout', scratch, 7, { gain: 1, opacity: 0.85, staged: true }),
-      record,
-      plan: {
-        visible: false, phase: 'idle', fade: 0, markerWu: 0, segWidthWu: 0, y: 0,
-        nodeCount: 0, resolved: false, hasAftermath: false,
-        wreckEntityId: null, aftermathX: NaN, aftermathY: NaN, aftermathZ: NaN,
-      },
-      wreckPos: { x: 0, y: 0, z: 0, rot: 0 },
-    };
   }
 
 export function initMonofilamentBlade(vfx) {
@@ -1695,7 +1572,7 @@ export function initRibbonTrails(vfx) {
 
 const FREIGHT_LANE_QUADS = 16;
 
-function createCueStrip(scene, name, scratch, order, { gain = 1.1, opacity = 0, staged = false, map = null } = {}) {
+export function createCueStrip(scene, name, scratch, order, { gain = 1.1, opacity = 0, staged = false, map = null } = {}) {
   const geometry = new THREE.BufferGeometry();
   const attribute = data => new THREE.BufferAttribute(staged ? new Float32Array(data.length) : data, 3)
     .setUsage(THREE.DynamicDrawUsage);

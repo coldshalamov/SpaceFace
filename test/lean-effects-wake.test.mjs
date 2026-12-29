@@ -716,3 +716,35 @@ test('registered lane, storm and cradle retain positions while danger and lock p
     assert.equal(cue.key, null);
   }
 });
+
+// FX-23-LINE: scene replacement (destroy) disposes the line buffers exactly
+// once, and no line wake callback runs afterwards.
+test('FX-23-LINE: scene replacement disposes the line buffers once and their wakes retire', () => {
+  const owner = makeOwner();
+  const { system } = owner;
+  const log = instrument(system);
+  try {
+    const buffers = [];
+    for (const slot of ['_tetherCable', '_masslineSwingTrace', '_masslineChainReadout']) {
+      const mesh = system[slot]?.mesh;
+      assert.ok(mesh, `${slot} buffer exists after init`);
+      let disposed = 0;
+      const original = mesh.geometry.dispose.bind(mesh.geometry);
+      mesh.geometry.dispose = () => { disposed += 1; original(); };
+      buffers.push({ slot, count: () => disposed });
+    }
+    system.destroy();
+    for (const b of buffers) assert.equal(b.count(), 1, `${b.slot} geometry disposed exactly once`);
+    assert.equal(system.destroy(), false, 'a second destroy is a no-op');
+    for (const b of buffers) assert.equal(b.count(), 1, `${b.slot} still disposed exactly once`);
+    log.clear();
+    owner.state.simTime += 1 / 60;
+    owner.state.tick++;
+    system.update(1 / 60);
+    for (const method of ['_updateTetherCable', '_updateMasslineSwingTrace', '_updateMasslineChainReadout', '_updateMasslineReleaseArc', '_updateMasslineLatchRim']) {
+      assert.equal(log.get(method)?.called ?? 0, 0, `${method} does not wake after destroy`);
+    }
+  } finally {
+    system.destroy?.();
+  }
+});

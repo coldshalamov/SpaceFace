@@ -9,7 +9,7 @@ import { SURVIVOR_EJECT_CUE_ID, SURVIVOR_EJECT_FLARE_PLAN, SURVIVOR_EJECT_PRIORI
 import { ignitionPose, presentShipBoost, presentShipDash, presentShipRcsPulse } from '../shipManeuverVfx.js';
 import { ironKrakenDeathProfile } from '../../ironKrakenDebris.js';
 import { ironKrakenProfileFor } from '../../../data/ironKraken.js';
-import { masslineChainBindWreckEntity } from '../../masslineChainReadout.js';
+
 import { occupantGenerationOf } from '../../../core/entity.js';
 import { presentBurn } from '../shipTrickVfx.js';
 import { resolveKillBeat, scaleDeathExplosionRadius } from '../../../data/killBeat.js';
@@ -110,14 +110,6 @@ export function onDyingHullRuptured(vfx, p) {
 
 export function onDyingHullLost(vfx, p) {
     if (p) vfx._removeDyingTrail(p.wreckId);
-  }
-
-export function onChainEntitySpawned(vfx, p) {
-    const chain = vfx._masslineChainReadout;
-    const record = chain && chain.record;
-    if (!record || !record.active || record.aftermathMarkerId == null) return false;
-    const entity = p && (p.entity || (p.id != null ? vfx._ent(p.id) : null));
-    return masslineChainBindWreckEntity(record, entity);
   }
 
 export function onSurvivorPodEjected(vfx, p) {

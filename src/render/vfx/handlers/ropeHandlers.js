@@ -3,65 +3,15 @@
 // vfx.js keeps one-line delegates; subscriptions dispatch through them.
 
 import { drawnBody } from '../../frameView.js';
-import { masslineChainNoteContact } from '../../masslineChainReadout.js';
-import { presentCatch, presentFling } from '../shipTrickVfx.js';
+
+import { presentCatch } from '../shipTrickVfx.js';
 import { recoveryDriveOnline } from '../shipManeuverVfx.js';
 import { worldNowFor } from '../../worldFrame.js';
-import { SPR_FLASH, resolveMasslineAccessibilityPolicy } from './shared.js';
+import { SPR_FLASH } from './shared.js';
 export function onRopeCatch(vfx, p) {
     const view = p?.catchDv ? vfx._trickView('Reel') : null;
     const anchor = view && vfx._ent(p.targetId);
     if (anchor?.pos) presentCatch(vfx, view, view.ship, anchor, p.catchDv);
-  }
-
-export function onRopeLaunch(vfx, p) {
-    if (!(p?.launchDv > 0) || !vfx._leanEffects) return;
-    const trick = vfx._trickView('Fling');
-    if (trick) return presentFling(vfx, trick, trick.ship, p.velocity?.x, p.velocity?.z, p.launchDv);
-    const policy = resolveMasslineAccessibilityPolicy(vfx.state.settings);
-    if (!policy.animateMotion) return;
-    const ship = vfx._ent(vfx.state.playerId);
-    const vx = p.velocity?.x, vz = p.velocity?.z;
-    const speed = Math.hypot(vx, vz);
-    if (!ship?.alive || !ship.pos || !Number.isFinite(speed) || speed <= 0) return;
-    const stern = vfx._wakeTrailSocketWorldPose(ship);
-    const back = (ship.radius || 4) * 0.85;
-    const x = stern?.x ?? ship.pos.x - Math.cos(ship.rot || 0) * back;
-    const z = stern?.z ?? ship.pos.z - Math.sin(ship.rot || 0) * back;
-    const dx = vx / speed, dz = vz / speed;
-    const length = Math.min(62, 18 + p.launchDv * 0.4);
-    vfx._spawnProjectileTrailStreak(x - dx * length * 0.5, stern?.y ?? 0.4, z - dz * length * 0.5,
-      p.razor ? 0.45 : 0.30, Math.max(2, back * 0.7), length, policy.opacityScale, '#cbfaff',
-      dx * (speed + p.launchDv), dz * (speed + p.launchDv), dx, dz, 1);
-  }
-
-export function onChainContactPayload(vfx, p, victimIdField) {
-    const chain = vfx._masslineChainReadout;
-    const record = chain && chain.record;
-    if (!record || !record.active || record.phase === 'resolved' || !p) return false;
-    if (record.thrownId == null || p.targetId !== record.thrownId
-      || !vfx._liveChainContact(record, p.targetGeneration)) return false;
-    const pos = p.pos;
-    if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return false;
-    // The accepted contact point anchors the node; the record's incoming approach
-    // (unit vector, else normalized relative velocity) orients its tick.
-    const approach = p.approach;
-    let dirX = 0;
-    let dirZ = 0;
-    if (approach && Number.isFinite(approach.x) && Number.isFinite(approach.z)) {
-      dirX = approach.x;
-      dirZ = approach.z;
-    } else {
-      const vel = p.vel;
-      const speed = vel && Math.hypot(Number(vel.x), Number(vel.z));
-      if (speed > 1e-6) { dirX = vel.x / speed; dirZ = vel.z / speed; }
-    }
-    return masslineChainNoteContact(record, {
-      victimId: p[victimIdField],
-      x: pos.x, y: pos.y ?? vfx._apexFlare.body.pos.y, z: pos.z,
-      dirX, dirZ,
-      nowS: vfx._t,
-    }) >= 0;
   }
 
 export function onTumbleRecovering(vfx, p) {

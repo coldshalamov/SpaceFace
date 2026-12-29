@@ -1,14 +1,14 @@
-import { onShipDropIn, onKilled, onDyingHullBegin, onDyingHullRuptured, onDyingHullLost, onChainEntitySpawned, onSurvivorPodEjected, onBossPieceTorn, onThrust, onBoost, onDash, onShipRcsPulse, onShipDeathPop, emitJuiceCue } from './vfx/handlers/shipDeathHandlers.js';
+import { onShipDropIn, onKilled, onDyingHullBegin, onDyingHullRuptured, onDyingHullLost, onSurvivorPodEjected, onBossPieceTorn, onThrust, onBoost, onDash, onShipRcsPulse, onShipDeathPop, emitJuiceCue } from './vfx/handlers/shipDeathHandlers.js';
 import { onCallinStrike, onBroodBurst, onBroodKills } from './vfx/handlers/swarmHandlers.js';
-import { onArcadeWebGlContextLost, onProjectileHit, onPresentationCue, onDirectMiningPresentationCue, onDirectTravelPresentationCue, onDestroyed, onArcadeCausalReceipt, onArcadeStructuralPresentationCue, onStationSideEvent, onCeresJobActionReceipt, onMiningStart, onMiningStop, onBladeStruck, onHullTrick, onChainPhysicsImpact, onChainEntityKilled, onChainWreckRecorded, onHazardBoundary, onFreightLaneWarning, onJumpArriveGateEmergence, onCruiseCharging, onCruiseEngaged, onCruiseDropped, onChargeDetonated, onLightBlast, onAsteroidShatter, onWreckResolved, onGhostResolved, onGhostEscaped, onEnvironmentDetonated, onSalvageCutComplete, onSalvageCompleted, onActionVfx, onHaulSlam, onMiningTick, onMiningYield } from './vfx/handlers/worldHandlers.js';
+import { onArcadeWebGlContextLost, onProjectileHit, onPresentationCue, onDirectMiningPresentationCue, onDirectTravelPresentationCue, onDestroyed, onArcadeCausalReceipt, onArcadeStructuralPresentationCue, onStationSideEvent, onCeresJobActionReceipt, onMiningStart, onMiningStop, onBladeStruck, onHullTrick, onHazardBoundary, onFreightLaneWarning, onJumpArriveGateEmergence, onCruiseCharging, onCruiseEngaged, onCruiseDropped, onChargeDetonated, onLightBlast, onAsteroidShatter, onWreckResolved, onGhostResolved, onGhostEscaped, onEnvironmentDetonated, onSalvageCutComplete, onSalvageCompleted, onActionVfx, onHaulSlam, onMiningTick, onMiningYield } from './vfx/handlers/worldHandlers.js';
 import { updateDyingHulls, updateHullDustWake, updateEngineWash, updateApexFlare, updateWreckWisps, updateDamageVenting, updateEnergy, updateEnergyPlume, updateProductionRcs, updateEnemyAllocatedThrusters, updateRetroVolume, updateStatusAttachedVfx, updateTumbleBodyLanguageVfx, updateEngineFeelPuffs, updateRibbonTrails, initEnergy, emitDyingSputter, emitReverseNozzleTrail, emitEngineTrail, emitSeekerTells, emitProjectileTrails, emitTrails, emitDamageSmoke } from './vfx/updates/trailUpdates.js';
-import { updateCauseMarks, updatePendingDetonations, updateMasslineReleaseArc, updateMasslineLatchRim, updateVerbMarks, updatePowerPreview, updateMasslineSwingTrace, updateMasslineChainReadout, updateMonofilamentBlade as updateMonofilamentBladePass, updateTetherCable, updatePowerFx, updateFieldGeometry, updateGyreSnare, updateGyrePayloadLight, updateLootMagnet, updateMomentumSinkPresentation, updateEnergyMassline, initFieldGeometry, initGyreSnare } from './vfx/updates/ropeUpdates.js';
-import { updateTransitSweep, updateStationSideEvents, updateStationOperationVfx, updateStationNightLights, updateBeaconLampLife, updateCeresJobActionVfx, updateLawHeatTelegraph, updateMiningBeam, updateWantedSearchRing, updateCustomsWeirLines, updateRouteRibbon, updateHeldThrow, updateDockingCradle as updateDockingCradlePass, updateStormRead, updateStormZones, updateFreightLane, updateBerthLights, updateHaulRims, updateSalvageLamp, updateGateEmergence, updateSeamMarkers, updateThrownBodyTails, updateShipMarkers, updateProBuildPresentations, updatePlanetSkim, updateEnvironmentMaterialVfx, initPools, initCombatBeams, initArcadeStructural, initWeaponPresenter, initMiningBeam, initTetherCable, initMasslineReleaseArc, initMasslineSwingTrace, initPowerPreview, initTelekinesisVfx, initTargetReticle, initMasslineChainReadout, initMonofilamentBlade, initDockingCradle, initStormZones, initFreightLane, initBerthSplat, initSalvageLamp, initApexFlare, initSeamMarkers, initPlanetSkim, initRibbonTrails, emitKillFlash, emitGasAftermath, emitCeresJobActionVfx, emitGasAblation } from './vfx/updates/worldUpdates.js';
+import { updateCauseMarks, updatePendingDetonations, updateVerbMarks, updatePowerPreview, updateMonofilamentBlade as updateMonofilamentBladePass, updatePowerFx, updateFieldGeometry, updateGyreSnare, updateGyrePayloadLight, updateLootMagnet, updateMomentumSinkPresentation, updateEnergyMassline, initFieldGeometry, initGyreSnare } from './vfx/updates/ropeUpdates.js';
+import { updateTransitSweep, updateStationSideEvents, updateStationOperationVfx, updateStationNightLights, updateBeaconLampLife, updateCeresJobActionVfx, updateLawHeatTelegraph, updateMiningBeam, updateWantedSearchRing, updateCustomsWeirLines, updateRouteRibbon, updateHeldThrow, updateDockingCradle as updateDockingCradlePass, updateStormRead, updateStormZones, updateFreightLane, updateBerthLights, updateHaulRims, updateSalvageLamp, updateGateEmergence, updateSeamMarkers, updateThrownBodyTails, updateShipMarkers, updateProBuildPresentations, updatePlanetSkim, updateEnvironmentMaterialVfx, initPools, initCombatBeams, initArcadeStructural, initWeaponPresenter, initMiningBeam, initPowerPreview, initTelekinesisVfx, initTargetReticle, initMonofilamentBlade, initDockingCradle, initStormZones, initFreightLane, initBerthSplat, initSalvageLamp, initApexFlare, initSeamMarkers, initPlanetSkim, initRibbonTrails, emitKillFlash, emitGasAftermath, emitCeresJobActionVfx, emitGasAblation } from './vfx/updates/worldUpdates.js';
 import { VFX_SALVO_SECTIONS } from './vfx/salvoSections.js';
 import { PLAYER_FACING_CONTACT_PRIORITY_FLOOR, SPR_COMBUSTION, SPR_FLASH, SPR_PUFF, _arcadeStructuralBurstReq, _impactOpts, _tableLookAtScratch, collisionVisualEntity, resolveMasslineAccessibilityPolicy, EMPTY_TRAIL_SOCKETS, SPR_RING, weaponImpacts, richEngineTrailsEnabled, RIBBON_NPC_OWNER_CAP, thrusterSocketFor, socketViewFor, releaseKillHold, LOOT_MAGNET_MAX_TRAILED, writeTetherVisualEndpoints, hideCue, cueChanged, commitLineStrip, publishCue, scaleTint, PROJECTILE_TRAIL_DIAG_CLASSES } from './vfx/handlers/shared.js';
 import { onDamage, onFloorLanding, onPhysicsImpact, onCollision, onArcadeBankShot, onLawHeatChanged, onBombDetonated, onShockwavePass, onBombFieldEnded, onBombDestroyed, onCollisionConsequence, onCollisionDebris, onCollisionTearOff, onMineStruck, onMineTurned, onCrushed, onWeaponVent, onCombatTumbled, emitLowCollisionContact, emitBombMaterial, emitCombatContact, emitContactLight } from './vfx/handlers/weaponHandlers.js';
 import { onLawHeatScan, onPickup } from './vfx/handlers/powerHandlers.js';
-import { onRopeCatch, onRopeLaunch, onChainContactPayload, onTumbleRecovering, onTumbleRecovered } from './vfx/handlers/ropeHandlers.js';
+import { onRopeCatch, onTumbleRecovering, onTumbleRecovered } from './vfx/handlers/ropeHandlers.js';
 import { npcPropulsionVisible } from './npcPropulsionOwnership.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';
 import { getLoadSession } from '../core/loadSession.js';
@@ -37,6 +37,7 @@ import { StationOperationVfx } from './vfx/stationOperationVfx.js';
 
 import { createDoctrineTellMethods } from './vfx/doctrineTellVfx.js';
 import { createTetherCableEventMethods } from './vfx/tetherCableEventMethods.js';
+import { createLinePresentationMethods } from './vfx/linePresentation.js';
 import { createNpcJobSignatureMethods } from './vfx/npcJobSignatureMethods.js';
 import { createPresentedSockets, buildPresentedSockets, tumbleVentPose } from './vfx/presentedSockets.js';
 import { StatusMatterVfx } from './vfx/statusMatterVfx.js';
@@ -256,7 +257,7 @@ import { registerDynamicBufferOwner, replaceDynamicBufferAttribute, unregisterDy
 
 import { resolveRcsFirings, resolveActuatorScale, mainDriveDemand } from './rcsJets.js';
 import { PROPULSION_PROFILES } from '../core/flight/propulsionCatalog.js';
-import { resolveForceNeonScale, resolveTetherCableView } from './masslinePresentation.js';
+import { resolveForceNeonScale } from './masslinePresentation.js';
 
 
 
@@ -282,7 +283,7 @@ export {
 };
 
 
-import { SWING_HAUL_EVENTS, clearSwingHaul, resetMasslineSwingTrace } from './masslineSwingTrace.js';
+import { SWING_HAUL_EVENTS, clearSwingHaul } from './masslineSwingTrace.js';
 
 
 
@@ -292,7 +293,7 @@ import { hasPowerDeck, showFieldContacts } from './vfx/kit/powerVisualShared.js'
 import { pinEngineDrive } from './vfx/kit/powerPinBomb.js';
 
 import { powerHeld, throwInHand } from '../data/powerPreview.js';
-import { CHAIN_READOUT_WINDOW_S, resetMasslineChainReadout, masslineChainNoteRelease, masslineChainNoteContact, masslineChainNoteAftermath, masslineChainBindMarker } from './masslineChainReadout.js';
+import { masslineChainNoteRelease, masslineChainNoteContact, masslineChainNoteAftermath, masslineChainBindMarker } from './masslineChainReadout.js';
 import { liveDockingReadout, releaseDockingCradle, resetDockingCradle } from './dockingCradle.js';
 
 
@@ -1440,12 +1441,9 @@ export const vfx = {
     releaseVfxDynamicBufferOwner(this._seamMarkers && this._seamMarkers.dynamicBufferOwner);
     // The resident strip owners detach here too, while the scene coordinator still exists;
     // their geometries are disposed by the roots below.
-    releaseVfxDynamicBufferOwner(this._tetherCable?.core?.dynamicBufferOwner);
     for (const slot of this._worldSegmentSlots || []) {
       releaseVfxDynamicBufferOwner(this[slot] && this[slot].dynamicBufferOwner);
     }
-    releaseVfxDynamicBufferOwner(this._masslineSwingTrace && this._masslineSwingTrace.dynamicBufferOwner);
-    releaseVfxDynamicBufferOwner(this._masslineChainReadout && this._masslineChainReadout.dynamicBufferOwner);
     releaseVfxDynamicBufferOwner(this._dockingCradle && this._dockingCradle.dynamicBufferOwner);
     releaseVfxDynamicBufferOwner(this._stormZones && this._stormZones.dynamicBufferOwner);
     releaseVfxDynamicBufferOwner(this._freightLane && this._freightLane.dynamicBufferOwner);
@@ -1528,12 +1526,11 @@ export const vfx = {
     disposeVfxRoot(this._miningBeam && this._miningBeam.glow, disposeState);
     this._lineHardware?.dispose();
     this._lineHardware = null;
-    disposeVfxRoot(this._tetherCable?.mesh, disposeState);
+    this._disposeLinePresentation(disposeState);
     for (const slot of this._worldSegmentSlots || []) {
       disposeVfxRoot(this[slot]?.mesh, disposeState);
       this[slot] = null;
     }
-    invokeVfxDisposer(this._masslineReleaseArc?.matter, 'Massline receiver load');
     invokeVfxDisposer(this._apexFlare, 'Massline apex release');
     invokeVfxDisposer(this._gateAperture, 'Jump gate induction');
     disposeVfxRoot(this._monofilamentBlade && this._monofilamentBlade.mesh, disposeState);
@@ -1551,8 +1548,6 @@ export const vfx = {
     this._powerPreview = null;
     this._powerPreviewPlan = null;
     disposeVfxRoot(this._seamMarkers && this._seamMarkers.mesh, disposeState);
-    disposeVfxRoot(this._masslineSwingTrace && this._masslineSwingTrace.mesh, disposeState);
-    disposeVfxRoot(this._masslineChainReadout && this._masslineChainReadout.mesh, disposeState);
     disposeVfxRoot(this._dockingCradle && this._dockingCradle.mesh, disposeState);
     disposeVfxRoot(this._stormZones && this._stormZones.mesh, disposeState);
     disposeVfxRoot(this._freightLane && this._freightLane.mesh, disposeState);
@@ -4605,12 +4600,8 @@ export const vfx = {
 
   // The launch impulse follows pilot velocity, even when the nose is pointed
   // across the orbit. The streak quad is centred, so put its head at the stern.
-  _onRopeLaunch(...a) { return onRopeLaunch(this, ...a); },
-
   // The player's Line (masslineRope.js): one buffer, one draw.
   // -------------------------------------------------------------------------
-  _initTetherCable(...a) { return initTetherCable(this, ...a); },
-
   _ensureWorldSegment(slot, color) {
     if (this[slot]) return this[slot];
     if (!this._scene) return null;
@@ -4752,53 +4743,6 @@ export const vfx = {
   // The pure planner consumes only the transient releaseTarget + existing predictor/rating truth;
   // this adapter owns Three.js buffers, frame-local projection, fade, and accessibility.
   _masslineReleaseArc: null,
-  _initMasslineReleaseArc(...a) { return initMasslineReleaseArc(this, ...a); },
-
-  _resetMasslineReleaseArc() {
-    this._resetMasslineReleaseToken();
-    const arc = this._masslineReleaseArc;
-    if (!arc) return;
-    arc.fade = 0;
-    arc.ratingAge = Infinity;
-    arc.ratingLife = 0;
-    arc.ratingTargetId = null;
-    arc.ratingClassification = null;
-    arc.ratingScore = 0;
-    clearMasslineReleaseTarget(arc.postTarget);
-    arc.matter.clear();
-    // Pin the drained state on the mesh itself, not only inside the batch: a save/sector boundary
-    // must never leave a visible echo behind. The draw path re-arms both fields on the next live
-    // release — batch.end() sets visible = count > 0 and commitDynamicBufferOwner writes
-    // mesh.count — so this cannot stick the arc hidden. geometry.drawRange is deliberately NOT
-    // touched: nothing re-arms it, and a zero drawRange would silence this instanced surface
-    // permanently.
-    arc.mesh.visible = false;
-    arc.mesh.count = 0;
-  },
-
-  _resetMasslineReleaseToken() {
-    const token = this._masslineReleaseToken;
-    if (!token) return;
-    token.active = false;
-    token.targetId = null;
-    token.sourceId = null;
-    token.tick = null;
-  },
-
-  _masslineReleaseArcActive() {
-    const arc = this._masslineReleaseArc;
-    if (!arc) return false;
-    if (arc.fade > 0.001 || arc.ratingAge < arc.ratingLife) return true;
-    const tether = this.state.player && this.state.player.tether;
-    const throwState = this.state.massline2 && this.state.massline2.throw;
-    return !!(tether && tether.active
-      && throwState && throwState.armed
-      && throwState.releaseTarget
-      && throwState.solution && throwState.solution.valid === true);
-  },
-
-  _updateMasslineReleaseArc(...a) { return updateMasslineReleaseArc(this, ...a); },
-
   // -------------------------------------------------------------------------
   // Massline swing trace — the luminous arc of where the tethered body has just swept.
   // Not the predictor's release annulus and not a projectile trail: this is the flail head's
@@ -4806,11 +4750,6 @@ export const vfx = {
   // -------------------------------------------------------------------------
   _masslineSwingTrace: null,
   _monofilamentBlade: null,
-
-  _initMasslineSwingTrace(...a) { return initMasslineSwingTrace(this, ...a); },
-
-  // This wake channel now drives only the shield contact on a strained cable.
-  _updateMasslineLatchRim(...a) { return updateMasslineLatchRim(this, ...a); },
 
   _powerFx: null,
   _shipMarkers: null,
@@ -4842,30 +4781,6 @@ export const vfx = {
   // Light the ship at the end only when this throw would break it.
   _updateHeldThrow(...a) { return updateHeldThrow(this, ...a); },
 
-  _resetMasslineSwingTrace() {
-    const st = this._masslineSwingTrace;
-    if (!st) return;
-    resetMasslineSwingTrace(st.trace);
-    st.mesh.visible = false;
-    st.mesh.material.opacity = 0;
-    commitLineStrip(st, 0);
-    this._swingTraceQuietIdle = false;
-  },
-
-  // Cheap dirty wake for quiet swing-trace latch — player/remote tether live only.
-  // False-wake falls through to one full update and re-latches when empty.
-  _swingTraceQuietMaybeAwake() {
-    const player = this.state && this.state.player;
-    if (!player) return false;
-    const pt = player.tether;
-    if (pt && pt.active && pt.targetId != null) return true;
-    const rt = player.remoteMassline;
-    if (rt && rt.active && rt.sourceId != null && rt.targetId != null) return true;
-    return false;
-  },
-
-  _updateMasslineSwingTrace(...a) { return updateMasslineSwingTrace(this, ...a); },
-
   // -------------------------------------------------------------------------
   // Massline chain readout — one thrown body's accepted ancestry (release -> contacts ->
   // resolving kill) as a bounded world-anchored trace. Follows a physical chain across
@@ -4873,44 +4788,6 @@ export const vfx = {
   // size is zoom-compensated, and the aftermath rides the resolved wreck entity.
   // -------------------------------------------------------------------------
   _masslineChainReadout: null,
-
-  _initMasslineChainReadout(...a) { return initMasslineChainReadout(this, ...a); },
-
-  _resetMasslineChainReadout() {
-    const chain = this._masslineChainReadout;
-    if (!chain) return;
-    resetMasslineChainReadout(chain.record);
-    chain.mesh.visible = false;
-    commitLineStrip(chain, 0);
-  },
-
-  _updateMasslineChainReadout(...a) { return updateMasslineChainReadout(this, ...a); },
-
-  // Receipts can arrive between scheduled wake updates. Only the first contact
-  // of the still-owned release may append a node, even within one dispatch.
-  _liveChainContact(record, generation) {
-    const wake = this._apexFlare;
-    if (!wake?.active || wake.chain !== record || record.phase !== 'flying'
-      || record.nodeCount !== 1 || wake.targetId !== record.thrownId
-      || this._t - record.lastEventS > CHAIN_READOUT_WINDOW_S
-      || wake.releaseState !== this.state || this._t < wake.slot.born) return false;
-    const body = this._ent(record.thrownId);
-    return !!body && body === wake.body && body.id === wake.targetId && body.alive !== false
-      && body.occupantGeneration === wake.generation
-      && (generation == null || generation === wake.generation)
-      && Number.isFinite(body.pos?.x) && Number.isFinite(body.pos?.z)
-      && (!wake.carry || (body.carry === wake.carry && this.state.tick < wake.carry.expiresTick));
-  },
-
-  _onChainContactPayload(...a) { return onChainContactPayload(this, ...a); },
-
-  _onChainPhysicsImpact(...a) { return onChainPhysicsImpact(this, ...a); },
-
-  _onChainEntityKilled(...a) { return onChainEntityKilled(this, ...a); },
-
-  _onChainWreckRecorded(...a) { return onChainWreckRecorded(this, ...a); },
-
-  _onChainEntitySpawned(...a) { return onChainEntitySpawned(this, ...a); },
 
   // The blade shares the cable's pitched mounts and drops immediately on slack or release.
   _initMonofilamentBlade(...a) { return initMonofilamentBlade(this, ...a); },
@@ -5258,8 +5135,6 @@ export const vfx = {
       roots: [cable.mesh] };
   },
 
-  _updateTetherCable(...a) { return updateTetherCable(this, ...a); },
-
   // -------------------------------------------------------------------------
   // Mining seam markers (GDD §5.1): asteroids carry 1-4 fracture seams (asteroid.data.seams,
   // deterministic) where beam yield is 100% vs 35% off-seam — this layer makes them AIMABLE.
@@ -5283,6 +5158,13 @@ export const vfx = {
     releaseCutMark,
     sameTetherIdentity,
     writeTetherVisualEndpoints,
+  }),
+
+  ...createLinePresentationMethods({
+    clearMasslineReleaseTarget,
+    disposeVfxRoot,
+    invokeVfxDisposer,
+    releaseVfxDynamicBufferOwner,
   }),
 
   // Cruise state juice (spec2/02 §1 + §3), sharing the same directional travel grammar as jumps.
@@ -6392,19 +6274,6 @@ export const vfx = {
       && (this._miningBeam.active || this._miningBeam.release > 0));
   },
 
-  _tetherCableActive() {
-    const cable = this._tetherCable;
-    if (!cable) return false;
-    if (cable.fade > 0.001) return true;
-    const view = resolveTetherCableView(
-      this.state.player && this.state.player.tether,
-      this.state.player && this.state.player.remoteMassline,
-      this.state.render?.combatLine,
-      cable.view,
-    );
-    return !!(view.tether && view.tether.active);
-  },
-
   // Seam markers read the page's retained asteroid view; _updateSeamMarkers filters
   // to the live table disc (shouldDrawTableVfx) without keeping a second grid on the page.
   _seamMarkerCandidates(state) {
@@ -6483,25 +6352,6 @@ export const vfx = {
   _energyLiveForWake() {
     if (this._energyWakeActive()) return true;
     return !!(this._energy && this._energy.ribbon && this._energy.ribbon.visible);
-  },
-
-  _masslineAttachmentActive() {
-    const player = this.state.entities && this.state.entities.get(this.state.playerId);
-    if (!player || !player.alive) return false;
-    const attachments = this.state.combat
-      && this.state.combat.attachments
-      && this.state.combat.attachments.byId;
-    if (!attachments) return false;
-    for (const key in attachments) {
-      const a = attachments[key];
-      if (!a || a.state !== 'active') continue;
-      if (a.ownerId === player.id && this._tetherCable) continue;
-      if (a.ownerId !== player.id && a.targetId !== player.id) continue;
-      const otherId = a.ownerId === player.id ? a.targetId : a.ownerId;
-      const other = this.state.entities.get(otherId);
-      if (other && other.alive) return true;
-    }
-    return false;
   },
 
   _energyLineRelevant() {

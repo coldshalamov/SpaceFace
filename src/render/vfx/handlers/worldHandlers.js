@@ -19,7 +19,7 @@ import { impactMaterialForTarget, isQuietRemoval } from '../../../presentation/c
 import { impactRadiusWU, impactSeverityForAmount } from '../impactFeel.js';
 import { isIonStrike } from '../weaponImpactVfx.js';
 import { markKindForMaterial } from '../../weapons/contactMarks.js';
-import { masslineChainBindMarker, masslineChainNoteAftermath, masslineChainNoteContact } from '../../masslineChainReadout.js';
+
 import { occupantGenerationOf } from '../../../core/entity.js';
 import { presentAnchor, presentBowl, presentBroadside, presentCurve, presentMark, presentPlate, presentTrawl } from '../shipTrickVfx.js';
 import { readWeaponContact } from '../../combat/impactRead.js';
@@ -600,54 +600,6 @@ export function onHullTrick(vfx, p) {
       const goal = vfx._ent(p.markId);
       if (goal?.pos) presentCurve(vfx, view, body, goal);
     }
-  }
-
-export function onChainPhysicsImpact(vfx, p) {
-    const chain = vfx._masslineChainReadout;
-    const record = chain && chain.record;
-    if (!record || !record.active || record.phase === 'resolved' || !p) return false;
-    if (record.thrownId == null) return false;
-    const pos = p.pos;
-    if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return false;
-    let victimId = null;
-    if (p.aId === record.thrownId) victimId = p.bId;
-    else if (p.bId === record.thrownId) victimId = p.aId;
-    else return false;
-    if (!vfx._liveChainContact(record, p.aId === record.thrownId ? p.aGeneration : p.bGeneration)) return false;
-    const n = p.normal;
-    return masslineChainNoteContact(record, {
-      victimId,
-      x: pos.x, y: pos.y ?? vfx._apexFlare.body.pos.y, z: pos.z, dirY: n?.y,
-      dirX: n && Number.isFinite(n.x) ? n.x : 0,
-      dirZ: n && Number.isFinite(n.z) ? n.z : 0,
-      nowS: vfx._t,
-    }) >= 0;
-  }
-
-export function onChainEntityKilled(vfx, p) {
-    const chain = vfx._masslineChainReadout;
-    const record = chain && chain.record;
-    if (!record || !record.active || record.phase === 'resolved' || !p) return false;
-    // The thrown body dying unresolved ends the ancestry without an aftermath node.
-    if (p.id === record.thrownId) {
-      record.phase = 'resolved';
-      record.resolvedS = vfx._t;
-      return true;
-    }
-    const pos = p.pos;
-    if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return false;
-    return masslineChainNoteAftermath(record, {
-      victimId: p.id,
-      x: pos.x, y: pos.y ?? vfx._ent(p.id)?.pos?.y, z: pos.z,
-      nowS: vfx._t,
-    });
-  }
-
-export function onChainWreckRecorded(vfx, marker) {
-    const chain = vfx._masslineChainReadout;
-    const record = chain && chain.record;
-    if (!record || !marker) return false;
-    return masslineChainBindMarker(record, marker.markerId, marker.victimId);
   }
 
 export function onHazardBoundary(vfx, p, entering) {
