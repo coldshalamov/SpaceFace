@@ -33,7 +33,7 @@ const CERES_NPC_AUTHORITY=Symbol('ceres-site-operation');
 // (generateDrillField + cleared list) to recompute machine contact rings with no live session —
 // the contact ring (brief §1) is sacred: hollowing a neighbor permanently costs that contact.
 import { generateDrillField, applyClearedTiles, applyFlaggedTiles, applyRubbleTiles, normalizeClearedTiles, tileIndex, drillSessionTarget, recordPackedFill, DRILL_CONST, EMPTY_TILE } from './drill.js';
-import { resolveBoreFamily, FILL_TILE } from './drillFieldModel.js';
+import { resolveBoreLayout, FILL_TILE } from './drillFieldModel.js';
 import { markFieldRockAtRest } from './spawnClearance.js';
 import { applySealedDeadDropCap, sealedDeadDropCapMissing } from './boreDeadDrop.js';
 import { addCargo, removeCargo, sellableCargoQuantity, slotFitFor } from './cargo.js';
@@ -251,8 +251,8 @@ export function adoptRockBoreFamily(site, ent) {
   const data = ent && ent.data;
   if (typeof site.boreFamily !== 'string' || !site.boreFamily) {
     site.boreFamily = Number.isFinite(site.boreSeed) && !(data && data.boreFamily)
-      ? resolveBoreFamily({ boreSeed: site.boreSeed })
-      : resolveBoreFamily(data);
+      ? resolveBoreLayout({ boreSeed: site.boreSeed })
+      : resolveBoreLayout(data);
   }
   if (data && !data.boreFamily) data.boreFamily = site.boreFamily;
   return site.boreFamily;
@@ -2817,7 +2817,7 @@ export const asteroidSites = {
     const field = rtExisting
       ? rtExisting.field
       : generateDrillField(((Number.isFinite(ent.data?.boreSeed) ? ent.data.boreSeed : ent.id) >>> 0) || 1,
-        resolveBoreFamily(ent.data));
+        resolveBoreLayout(ent.data));
     if (!site && ent.data?.drillCleared) applyClearedTiles(field, ent.data.drillCleared);
 
     let col = anchorCol;

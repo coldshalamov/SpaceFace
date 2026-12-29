@@ -2,7 +2,7 @@
 // No init/update/production/materialization authority is reachable through this module.
 // Runtime reconciliation operates only on caller-owned records: the native owner supplies its
 // durable record; the public mirror boundary below first clones that one site's save-safe data.
-import { COLS, ROWS, generateDrillField, resolveBoreFamily, normalizeClearedTiles, applyClearedTiles, applyFlaggedTiles, applyRubbleTiles, applyFillMarks, FILL_TILE, tileIndex, entryShaftIndex } from './drillFieldModel.js';
+import { COLS, ROWS, generateDrillField, resolveBoreLayout, normalizeClearedTiles, applyClearedTiles, applyFlaggedTiles, applyRubbleTiles, applyFillMarks, FILL_TILE, tileIndex, entryShaftIndex } from './drillFieldModel.js';
 import { applySealedDeadDropCap, sealedDeadDropCapMissing } from './boreDeadDrop.js';
 import { PACKED_FILL, SITE_MACHINE_BY_ID, SITE_RECIPE_BY_ID, SITE_BALANCE, classifySiteSpecialization } from '../data/sites.js';
 import { siteSeating, neighbourLift, buildRockReport } from './siteReport.js';
@@ -196,7 +196,7 @@ function seatingStamp(site, dd) {
     .filter((m) => m != null)
     .map((m) => `${m.defId}@${m.col},${m.row}:${m.mode || ''}`).sort().join('|');
   return [
-    seed, resolveBoreFamily(site),
+    seed, resolveBoreLayout(site),
     norm(site.cleared),
     norm(effectiveFlagList(site, dd, 'drillVented')),
     norm(effectiveFlagList(site, dd, 'drillScars')),
@@ -252,7 +252,7 @@ export const asteroidSiteReadMethods = {
   /** The rock as this claim knows it: generated from the seed, then every saved list applied. */
   _rockField(site) {
     const seed = Number.isFinite(site.boreSeed) ? site.boreSeed : site.asteroidId;
-    const field = generateDrillField((seed >>> 0) || 1, resolveBoreFamily(site));
+    const field = generateDrillField((seed >>> 0) || 1, resolveBoreLayout(site));
     applyClearedTiles(field, site.cleared);
     // A fallen slab is rock again, painted after the cleared list reopens the cell.
     paintStructuralFalls(field, site.structure);

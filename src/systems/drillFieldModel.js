@@ -500,15 +500,28 @@ export function geologyFamilyForRock(typeId) {
   return Object.hasOwn(ROCK_GEOLOGY, typeId) ? typeId : LEGACY_GEOLOGY_FAMILY;
 }
 
-/**
- * The family a rock record generates with. A stamped family is final. A rock that was bored before
- * families existed (it has a seed but no stamp) keeps the interior its tunnels were cut in. Only a
- * rock nobody has touched takes the geology of its type.
- */
-export function resolveBoreFamily(record, typeId = null) {
+// The existing string stamp also identifies the generation used at first entry.
+// Old family stamps and the earlier seed-only layout must both rebuild exactly.
+const FAULT_LAYOUT = 'faults-v1/';
+function baseFamily(stamp) {
+  if (typeof stamp !== 'string' || !stamp.startsWith(FAULT_LAYOUT)) return stamp;
+  const family = stamp.slice(FAULT_LAYOUT.length);
+  return Object.hasOwn(ROCK_GEOLOGY, family) ? family : stamp;
+}
+
+/** Stable layout key used by the live bore and its off-site reconstruction. */
+export function resolveBoreLayout(record, typeId = null) {
   if (record && typeof record.boreFamily === 'string' && record.boreFamily) return record.boreFamily;
   if (record && Number.isFinite(record.boreSeed)) return LEGACY_GEOLOGY_FAMILY;
-  return geologyFamilyForRock(typeId != null ? typeId : record && record.typeId);
+  const family = geologyFamilyForRock(typeId != null ? typeId : record && record.typeId);
+  // Some early records retained worked cells without a generation stamp.
+  if (record?.drillCleared?.length || record?.cleared?.length) return family;
+  return family === LEGACY_GEOLOGY_FAMILY ? family : FAULT_LAYOUT + family;
+}
+
+/** Material identity for the cockpit assay, host stone, and board labels. */
+export function resolveBoreFamily(record, typeId = null) {
+  return baseFamily(resolveBoreLayout(record, typeId));
 }
 
 /**
@@ -670,19 +683,103 @@ function generateRockFormations(geologySeed, profile, w, h) {
   return field;
 }
 
+// A cut in the host rock offers a cheaper way around an intact feature.
+// The rover still has to bore each cell. [0, 0] is the decision point, one
+// step from a real seam, pocket or cave. Every segment is four-way walkable.
+function faultPlan(family, rng) {
+  const reach = 2 + Math.floor(rng() * 3);
+  const drop = 2 + Math.floor(rng() * 2);
+  switch (family) {
+    case 'ast_common_rock': // Follow the shallow fork or take the iron in its centre.
+      return { depth: .16, target: 'vein', cuts: [
+        [[-reach, -1], [-reach, 0], [reach, 0], [reach, -1]], [[0, 0], [0, drop]],
+      ] };
+    case 'ast_metallic': // Two landings in the basalt leave an ore face for an extractor.
+      return { depth: .47, target: 'vein', cuts: [
+        [[-reach, -drop], [-reach, 0], [0, 0], [0, drop], [reach, drop], [reach, drop + 2]],
+      ] };
+    case 'ast_icy': // A horseshoe around a gas pocket, or vent through its crown.
+      return { depth: .38, target: 'gas', cuts: [
+        [[-reach, -drop], [-reach, 0], [reach, 0], [reach, -drop]],
+      ] };
+    case 'ast_crystalline': // Two flutes run down beside the steep seams, joined at the foot.
+      return { depth: .55, target: 'vein', face: [-1, 0], cuts: [
+        [[0, -reach], [0, reach], [drop, reach], [drop, 1 - reach]],
+      ] };
+    case 'ast_gas_cloud': // Approach the pocket on the inside turn or take the long switchback.
+      return { depth: .58, target: 'gas', cuts: [
+        [[-2, -drop], [-2, 0], [reach, 0], [reach, 2], [-1, 2], [-1, 4]],
+      ] };
+    case 'ast_rare_exotic': // A loop leaves an intact column for a machine beside a deep cave.
+      return { depth: .79, target: 'cave', cuts: [
+        [[-2, -drop], [-2, 0], [reach, 0], [reach, drop], [-2, drop], [-2, 0]],
+      ] };
+  }
+}
+
+function addFaultRoute(field, family, seed) {
+  const rng = seededDrillRng(hash32(seed, 'fault-route'));
+  const plan = faultPlan(family, rng);
+  if (!plan) return;
+  const w = field.length, h = field[0].length;
+  const [fx, fy] = plan.face || [0, -1];
+  const path = [];
+  for (const [start, ...turns] of plan.cuts) {
+    let [x, y] = start;
+    path.push(start);
+    for (const [tx, ty] of turns) {
+      while (x !== tx || y !== ty) {
+        x += Math.sign(tx - x);
+        y += Math.sign(ty - y);
+        path.push([x, y]);
+      }
+    }
+  }
+
+  // Score complete placements only. Prefer a hard stretch beside the
+  // intended feature and near the working depth. Dense pockets occasionally
+  // need the next available seam instead. Never cut through the loot itself.
+  let best = null;
+  for (let c = 0; c < w; c++) for (let r = 3; r < h; r++) {
+    const tile = field[c][r];
+    const kind = tile.cave ? 'cave' : tile.type;
+    if (kind !== plan.target && kind !== 'vein') continue;
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+      const col = c - sx * fx, row = r - sy * fy;
+      let score = (kind === plan.target ? h : 0) - Math.abs(r - h * plan.depth) + rng() * 3;
+      if (family === 'ast_common_rock') score -= Math.abs(c - w / 2);
+      for (const [x, y] of path) {
+        const at = row + sy * y;
+        const t = field[col + sx * x]?.[at];
+        if (at < 3 || !t || t.cave || (t.type !== 'rock' && t.type !== 'dirt')) {
+          score = -Infinity;
+          break;
+        }
+        score += t.fault ? -1 : (t.type === 'rock' ? .45 : 0);
+      }
+      if (score > (best?.score ?? -Infinity)) best = { col, row, sx, sy, score };
+    }
+  }
+  if (best) for (const [x, y] of path) markFault(field, best.col + best.sx * x, best.row + best.sy * y);
+}
+
 /**
- * Pure interior geology generator. The seed identifies the individual asteroid; `family` is a
- * stable family label for callers that have one. Independent seeded streams build the multi-octave
+ * Pure interior geology generator. The seed identifies the individual asteroid, and the layout
+ * stamp selects its formation rules. Independent seeded streams build the multi-octave
  * host strata, sealed gas pockets, and anisotropic vein walks, so changing one formation count does
  * not consume ambient simulation randomness or alter any payout/tier rule.
  */
-export function generateFormations(seed, family = DEFAULT_GEOLOGY_FAMILY, width = COLS, height = ROWS) {
+export function generateFormations(seed, layout = DEFAULT_GEOLOGY_FAMILY, width = COLS, height = ROWS) {
   const w = Math.max(1, Math.trunc(Number(width) || COLS));
   const h = Math.max(4, Math.trunc(Number(height) || ROWS));
   const asteroidSeed = (seed | 0) || 1;
+  const family = baseFamily(layout);
   const rockProfile = Object.hasOwn(ROCK_GEOLOGY, family) ? ROCK_GEOLOGY[family] : null;
   if (rockProfile) {
-    return generateRockFormations(hash32(asteroidSeed, String(family), w, h, 'drill-geology-v2'), rockProfile, w, h);
+    const geologySeed = hash32(asteroidSeed, String(family), w, h, 'drill-geology-v2');
+    const field = generateRockFormations(geologySeed, rockProfile, w, h);
+    if (layout !== family) addFaultRoute(field, family, geologySeed);
+    return field;
   }
   const geologySeed = hash32(asteroidSeed, String(family || DEFAULT_GEOLOGY_FAMILY), w, h, 'drill-geology-v1');
   const field = buildStrata(geologySeed, w, h);

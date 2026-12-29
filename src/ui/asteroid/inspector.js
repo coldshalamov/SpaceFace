@@ -418,6 +418,10 @@ export function tileLensModel({
   } else if (tile.fill) {
     body = 'Packed by you: reads as matrix to machines';
   }
+  if (tile.fault && !tile.cracked && !tile.rubble && !tile.cave) {
+    if (type === 'rock') body = 'Fast cut · Leave three to brace a heavy machine';
+    if (type === 'dirt') body = 'Fast cut · Keep for silicate production';
+  }
   if (anomaly && anomaly.status !== 'breached') {
     body = sentenceCase(`${anomaly.name} · tap for aura or breach`);
   }

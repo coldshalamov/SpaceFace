@@ -1137,6 +1137,20 @@ export function worksHostStone(family) { return HOST_STONE[family] || HOST_STONE
 // reads as the hard band in every body.
 const HOST_STONE_SHARE = Object.freeze({ matrix: 1, metal: 0.8, basalt: 0.55 });
 
+// Multiply the host tint in place on both initial build and live cell updates.
+// Packed fill is pale cast stone. Cracked ceilings always outrank geological faults.
+export function applyWorksGeologyTint(tile, out) {
+  if (tile && tile.cracked) { out.r = Math.min(1, out.r * 1.35 + 0.16); out.g *= 0.62; out.b *= 0.55; }
+  else if (tile && tile.fill) {
+    const grey = (out.r + out.g + out.b) / 3;
+    out.r = grey * 0.70; out.g = grey * 0.90; out.b = grey * 1.24;
+  }
+  else if (tile && tile.rubble) { out.r *= 0.7; out.g *= 0.66; out.b *= 0.62; }
+  else if (tile && tile.fault) { out.r *= 0.55; out.g *= 0.5; out.b *= 0.62; }
+  else if (tile && tile.rich) { out.r = Math.min(1, out.r * 1.28 + 0.1); out.g *= 1.06; out.b *= 0.5; }
+  return out;
+}
+
 // The one classifier. Returns null only for a cell that is not there.
 function materialIdFor(tile) {
   if (!tile || tile.type === 'empty') return null;
@@ -4456,19 +4470,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   // seam warms toward gold — legible before the lens ever opens (law §6.4).
   function cellTint(c, r, tile, bucket, out) {
     rockInstanceColor(c, r, bucket, out);
-    if (tile && tile.cracked) { out.r = Math.min(1, out.r * 1.35 + 0.16); out.g *= 0.62; out.b *= 0.55; }
-    // Packed fill is cast stone: paler and flatter than the native rock it sits in, so a block the
-    // player set reads as made, not as a cave-in.
-    else if (tile && tile.fill) {
-      // The tint multiplies a warm rust albedo, so "pale" has to pull red down and blue up
-      // hard before the face stops reading as native rock (a near-white tint changed nothing).
-      const grey = (out.r + out.g + out.b) / 3;
-      out.r = grey * 0.70; out.g = grey * 0.90; out.b = grey * 1.24;
-    }
-    else if (tile && tile.rubble) { out.r *= 0.7; out.g *= 0.66; out.b *= 0.62; }
-    else if (tile && tile.fault) { out.r *= 0.55; out.g *= 0.5; out.b *= 0.62; }
-    else if (tile && tile.rich) { out.r = Math.min(1, out.r * 1.28 + 0.1); out.g *= 1.06; out.b *= 0.5; }
-    return out;
+    return applyWorksGeologyTint(tile, out);
   }
 
   function setRockMatrix(c, r, carved, dig = 0) {
