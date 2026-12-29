@@ -76,6 +76,7 @@ function readBoard({req,report}) {
       ...(r.verdict==='diverged'?['unmatched workload']:[r.p95Delta+'%',r.cpuDelta+'%']),r.p99,r.over+'%'];
     console.log(r.key,r.value??'',r.verdict,...fields);
     if(r.profile?.length) console.log('  profile',r.profile.map(p=>p.id+' '+p.p95+' ('+p.delta+')').join(', '));
+    for(const p of r.cpuSites?.slice(0,6) || []) console.log('  CPU self',p.percent+'%',p.site);
     if(req.mode==='confirm'&&r.p95)console.log('  pair changes',r.p95.join(', '));
   }
   if(req.mode!=='profile')console.log(shortlist(report).join('\n'));

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {matrix,suites,score,tune,shortlist} from '../scripts/ci/board/model.mjs';
-import {collect,driver,markdown,pairedDriver} from '../scripts/ci/board/run.mjs';
+import {collect,cpuSites,driver,markdown,pairedDriver} from '../scripts/ci/board/run.mjs';
 import {request} from '../scripts/ci/measure.mjs';
 
 const req={base:'a'.repeat(40), candidates:['b'.repeat(40)],cases:['adventure'],mode:'confirm'};
@@ -34,6 +34,21 @@ test('the GitHub configuration allows only explicit QA submissions and no write 
   assert.match(yml,/push:\s+branches: \[qa\/measurement-board\]/);
   assert.match(yml,/permissions:\s+contents: read/);
   assert.doesNotMatch(yml,/contents: write|secrets\.|pull_request_target|self-hosted/);
+});
+test('profiling counts self samples across stacks and never instruments timing comparisons',()=>{
+  const hit=(url,functionName,hitCount)=>({callFrame:{url,functionName,lineNumber:8},hitCount});
+  const root='file:///home/runner/work/SpaceFace/SpaceFace/candidate/';
+  const game=hit(root+'src/core/physics.js','step',3);
+  assert.deepEqual(cpuSites([game,game,hit('','(idle)',90),hit('','(garbage collector)',1),
+    hit('node:internal','overhead',3)]),[
+    {site:'src/core/physics.js:9 step',hits:6,percent:60},
+    {site:'v8 (garbage collector)',hits:1,percent:10},
+  ]);
+  const base=readFileSync(new URL('../scripts/bench-sim-fight.mjs',import.meta.url),'utf8');
+  assert.doesNotMatch(driver(base),/cpuSession/);
+  const {code}=pairedDriver(base,base,{tail:true});
+  assert.match(code,/if \(i === WARM\) \{\s+await cpuSession\.post\('Profiler.start'\)/);
+  assert.ok(code.indexOf('Profiler.stop')>code.indexOf('times.push(dt)'));
 });
 test('twenty workloads or ten configurations twice, no arbitrary commands or traversal',()=>{
   assert.equal(matrix({...req,cases:suites.sweep}).length,20);
