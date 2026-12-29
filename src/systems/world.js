@@ -3671,7 +3671,7 @@ export const world = {
   },
 
   _resourceBodyRetentionOptions() {
-    return { npcJobs: this._resourceBodyRestoreJobs || this.state?.npcJobs };
+    return { npcJobs: this._resourceBodyRestoreJobs || this.state?.npcJobs, seed: this.state?.meta?.seed };
   },
 
   finishResourceBodyRestore() {

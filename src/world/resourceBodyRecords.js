@@ -4,6 +4,7 @@
 
 import { copyRecordValue as clonePlain } from '../core/jsonTree.js';
 import { hash32 } from '../core/rng.js';
+import { RECORD_KIND, stableRecordId } from './worldRecordIdentity.js';
 
 export const RESOURCE_BODY_SCHEMA_ID = 'spaceface.resourceBodyRecords.v2';
 export const RESOURCE_BODY_SCHEMA_VERSION = 2;
@@ -354,6 +355,24 @@ export function deserializeResourceBodyBag(data, opts = {}) {
   return normalizeResourceBodyBag(data, opts);
 }
 
+// The Independent Seam miner books an untouched rock before the first cut.
+// Continue rebuilds the belt before workers relink, so a live entity id
+// cannot prove that booking. Match both durable identities in the saved job.
+function bookedPallasSeam(bag, seed, id, entry) {
+  const { job, sectorId, worldRecordId } = entry;
+  const p = job.payload;
+  if (!Number.isSafeInteger(seed) || sectorId !== 'sector_pallas_drift' || entry.kind !== 'miner' || entry.transient
+    || job.corrupt || job.id !== id || id !== `job:${worldRecordId}`
+    || !['commission', 'transit', 'approach', 'work', 'flee', 'return', 'unload'].includes(job.phase)
+    || p.pallasSeamFinished || p.pallasSeamUnavailable || p.pallasSeamWaiting
+    || worldRecordId !== stableRecordId(seed, sectorId, RECORD_KIND.CONVOY, 'pallas:activity:pallas_seam_miner')) return false;
+  const rock = bag.byId?.[p.pallasSeamSource];
+  return rock?.outcome === 'active' && rock.depletedAtT == null
+    && rock.recordId === p.pallasSeamSource && rock.sectorId === sectorId && rock.fieldId === 'f_pallas_1' && !!rock.slotId
+    && (rock.sourceSeed ?? null) === p.pallasSeamSourceSeed
+    && rock.identityKey === resourceBodyIdentityKey(sectorId, rock.fieldId, rock.slotId, rock.sourceSeed);
+}
+
 // Derive protection from the actual live or saved job bag.
 // This is not written onto the resource and disappears as soon as the job is released.
 function resourceRetentionOptions(bag, opts) {
@@ -363,6 +382,8 @@ function resourceRetentionOptions(bag, opts) {
   const ids = new Set();
   for (const [id, entry] of Object.entries(jobs)) {
     const job = entry?.job, source = job?.payload?.prospectorField;
+    if (job?.kind === 'miner' && typeof job.payload?.pallasSeamSource === 'string'
+        && bookedPallasSeam(bag, opts.seed, id, entry)) ids.add(job.payload.pallasSeamSource);
     if (!source || job.kind !== 'surveyor' || job.corrupt || job.id !== id
         || !['commission', 'transit', 'approach', 'work', 'flee'].includes(job.phase)
         || !entry.worldRecordId || id !== `job:${entry.worldRecordId}`
