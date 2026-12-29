@@ -243,25 +243,44 @@ const BOSS_RADIUS_WU = 60;
 /** A plate clears the capital's hull as it comes in: no slab in the straight run from the gate. */
 export const FOUNDRY_BOSS_LANE_PLATE_CLEAR_WU = BOSS_RADIUS_WU + PLATE_RADIUS_WU;
 
-// A broadside across the hearth and a split bank flanking the north stockpile.
-// Behind the launch posts the northern pair can turn a shot back into the pack
-// without clipping the direct launch to the hearth. Rotating three plates away
-// from the same gate used to stack them on one face.
-// Each bank has its own short rail. Both layouts consume the same two draws per plate.
+// The west broadside, the open end of the west aisle and a return off
+// the north stockpile. Leave both launch-to-hearth lines clear. Rotating
+// three plates away from the same gate used to stack them on one face.
 const HALL_BANK_RAILS = [
-  { x: -360, z: -22, dx: 12, dz: 35 },
-  { x: -175, z: -580, dx: 20, dz: 14 },
+  { x: -282, z: -10, dx: 10, dz: 72 },
+  { x: -446, z: -270, dx: 14, dz: 14 },
   { x: 175, z: -580, dx: 20, dz: 14 },
 ];
+// Loose cover brings the west face up to the edge of the floor pad.
+// A capital gets a third face on the crusher flank, out of its run
+// from the door. Keep that flank empty on the coil's normal tow route.
+const COVER_BANKS = [
+  { x: -470, z: -35, dx: 10, dz: 20 },
+  { x: -247, z: -52, dx: 4, dz: 4 },
+  { x: -175, z: -580, dx: 20, dz: 14 },
+];
+const BOSS_BANK = { x: 271, z: -140, dx: 11, dz: 8 };
 
-function bankSeat(at, hall, spin, i, u, v) {
+function bankSeat(at, hall, phase, spin, i, u, v) {
+  const bearing = spin + (i / FOUNDRY_BANK_IDS.length) * TAU + (u - 0.5) * 0.5;
+  const distance = 240 + v * 70;
   if (hall) {
-    const rail = HALL_BANK_RAILS[i];
+    // Retain the seeded broadside where the wheel meets the open aisle
+    // between the gatehouse and hearth. Otherwise use the short rail.
+    if (i === 0 && phase !== 'loose_plate') {
+      let angle = bearing;
+      for (let k = 0; k < 6; k++, angle += TAU / 6) {
+        const x = Math.cos(angle) * distance, z = Math.sin(angle) * distance;
+        // Leave the painted Kiln 7 wreck a free tow out of the court.
+        if (x <= (z > -36 ? -270 : -252) && z >= -100 && z <= 75) return point(at, x, z);
+      }
+    }
+    const rail = phase === 'loose_plate' ? COVER_BANKS[i]
+      : i === 2 && phase === 'boss' ? BOSS_BANK : HALL_BANK_RAILS[i];
     return point(at, rail.x + (2 * u - 1) * rail.dx, rail.z + (2 * v - 1) * rail.dz);
   }
   // Open yards have no gatehouse or totems. Keep their original ring and seed mapping.
-  const bearing = spin + (i / FOUNDRY_BANK_IDS.length) * TAU + (u - 0.5) * 0.5;
-  return alongBearing(at, { x: Math.cos(bearing), z: Math.sin(bearing) }, 240 + v * 70);
+  return alongBearing(at, { x: Math.cos(bearing), z: Math.sin(bearing) }, distance);
 }
 
 
@@ -311,7 +330,7 @@ export function planFoundryToys({ phase, at, lane, across, spin, wave, seed, hal
   const rng = mulberry32((arenaStreamSeed(seed, wave) ^ FOUNDRY_TOY_SALT) >>> 0);
   const toys = [];
   for (let i = 0; i < FOUNDRY_BANK_IDS.length; i++) {
-    const pos = bankSeat(at, hall, spin, i, rng(), rng());
+    const pos = bankSeat(at, hall, phase, spin, i, rng(), rng());
     const length = Math.hypot(pos.x - at.x, pos.z - at.z) || 1;
     toys.push({
       id: FOUNDRY_BANK_IDS[i],

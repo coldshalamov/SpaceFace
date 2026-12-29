@@ -2,12 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { planFoundryFurniture, planFoundryRockStockpiles } from '../src/data/foundryArenaPlan.js';
 import { planFoundryHall } from '../src/data/foundryHall.js';
+import { foundryPlateShape } from '../src/data/foundryPlate.js';
 import { LAUNCH_TOTEM, LAUNCH_TOTEM_ROOMS } from '../src/data/launchTotems.js';
 import { swarmCourseFor } from '../src/data/swarmCourse.js';
 import { swarmFloorKeepClear } from '../src/data/swarmFloor.js';
 import { SWARM_ARCADE_SEEDS } from '../src/data/swarmLadder.js';
 import { spaceLevelFor, spaceLevelRoute } from '../src/data/swarmSpaceLevels.js';
 import { applyCryoDrift, planCryoSpaceInstall } from '../src/systems/cryoDriftArena.js';
+import { PL93_TUNING } from '../src/systems/plants/pl93KilnSeven.js';
 import {
   LAGRANGE_SLINGSHOT_MULTIPLIER, LAGRANGE_STAR, startLagrangeRide, stepLagrangeRide,
 } from '../src/systems/lagrangeCrucible.js';
@@ -37,6 +39,7 @@ test('Foundry leaves three separate bank faces and two ways past the swing post 
   const hall = planFoundryHall({ at });
   const pads = swarmFloorKeepClear('helios_core');
   const rocks = planFoundryRockStockpiles(hall).flatMap(pile => pile.spots);
+  const kiln = world(PL93_TUNING.wreckOffset.x, PL93_TUNING.wreckOffset.z);
   const { posts: [post], totems } = LAUNCH_TOTEM_ROOMS.helios_core;
   for (const seed of [SWARM_ARCADE_SEEDS.helios_core, 4242, 1, 13304]) {
     for (let wave = 1; wave <= 30; wave++) {
@@ -44,7 +47,12 @@ test('Foundry leaves three separate bank faces and two ways past the swing post 
       const toys = planFoundryFurniture({ hall, seed, wave, arenaPhase: phase, machines });
       const plates = toys.filter(t => t.kind === 'plate');
       assert.equal(plates.length, 3);
-      for (const { pos, radius } of plates) {
+      for (const plate of plates) {
+        const { pos, radius, normal } = plate;
+        // The painted wreck sits beside a slanted plate. Check the physical
+        // slab to leave Kiln 7 free to move towards the hearth on a first pull.
+        const depth = (kiln.x - pos.x) * normal.x + (kiln.z - pos.z) * normal.z;
+        assert.ok(depth > foundryPlateShape(plate).halfDepth + 16, 'Kiln 7 starts clear of every bank face');
         for (const other of plates) if (other.pos !== pos) {
           assert.ok(distance(pos, other.pos) >= radius + other.radius + 90, 'a wide hull fits between the banks');
         }
