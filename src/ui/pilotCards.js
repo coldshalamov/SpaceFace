@@ -512,6 +512,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     root.append(heldStrip, kilnStrip, status, bar);
   } else root.appendChild(status);
   if (host && typeof host.appendChild === 'function') host.appendChild(root);
+  doc.body?.classList?.add('sf-pilot-cards'); // the teaching lane and pin stand down while a hand is open
 
   let lastDevice, lastPadRevision;
   const cardKeys = [];
@@ -867,6 +868,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     closed = true;
     while (unsubs.length) { try { unsubs.pop()(); } catch { /* a bus already torn down */ } }
     if (root.parentNode) root.parentNode.removeChild(root);
+    if (!doc.querySelector?.('[data-pilot-cards]')) doc.body?.classList?.remove('sf-pilot-cards');
   }
 
   render();

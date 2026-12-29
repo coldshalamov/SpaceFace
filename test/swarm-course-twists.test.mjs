@@ -43,8 +43,9 @@ const ARENA = FOUNDRY_ARENA_ID;
 const SEED = 4242;
 
 /** Full sim-side boot: arena (freight+floor directors), wave owner, twist owner, kernel. */
-function boot(wave, { ruleset = SWARM_RULESET, fly = false } = {}) {
+function boot(wave, { ruleset = SWARM_RULESET, fly = false, bigSwarm = false } = {}) {
   const state = createGameState(SEED);
+  if (bigSwarm) state.settings.gameplay.lightSwarm = true;
   const rawBus = createBus();
   const emitted = [];
   const bus = {
@@ -664,5 +665,13 @@ test('Quiet: forty silent seconds on the chip, then every gate opens at once', (
     assert.ok(spawnTimes.at(-1) - spawnTimes[0] <= 1.05, 'and the rest are in within a second');
     assert.ok(spawnTimes[0] >= 40, 'the flood owes the hold its forty seconds first');
     assert.ok(h.state.render.swarmTwistChip == null, 'the silence lets go the moment the flood lands');
+  } finally { h.destroy(); }
+});
+
+test('Quiet in the big swarm: the crowd does not wait, so no forty seconds are counted down', () => {
+  const h = boot(29, { fly: true, bigSwarm: true });
+  try {
+    h.tickUntil(1);
+    assert.ok(h.state.render?.swarmTwistChip == null);
   } finally { h.destroy(); }
 });

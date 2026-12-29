@@ -2521,11 +2521,11 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   missionTracker.append(mtDetailsButton, mtDetails);
   const setMissionDetails = (open, returnFocus = false) => {
     mtDetails.hidden = !open;
+    mtDetails.ownerDocument?.documentElement?.toggleAttribute?.('data-mission-details', !!open); // read by the phone sheets
     mtDetailsButton.setAttribute('aria-expanded', String(open));
     if (open) mtDetailsClose.focus?.();
     else if (returnFocus) mtDetailsButton.focus?.();
-    flightTextObstaclesStale = true;
-    alertLanePlacementStale = true;
+    flightTextObstaclesStale = alertLanePlacementStale = true;
     invalidateReceiptLane();
   };
   // Ctrl-drag belongs to the tracker, not its interactive disclosure or scroll surface.
@@ -4039,9 +4039,8 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     // reserve their screen boxes so a FLYBY chip sits clear of them instead of over the words.
     const haloRecords = threatHalo.records;
     if (haloRecords && Array.isArray(haloRecords.hostiles)) {
-      const hostiles = haloRecords.hostiles;
-      for (let i = 0; i < hostiles.length; i++) {
-        const box = haloEdgeTagScreenBox(hostiles[i], HALO_TAG_TELL_PAD);
+      for (const record of haloRecords.hostiles.concat(haloRecords.groups || [])) { // the swarm's arrows too
+        const box = haloEdgeTagScreenBox(record, HALO_TAG_TELL_PAD);
         if (box) reserved.push(tellBlockerAt(reserved.length, box.x, box.y, box.width, box.height));
       }
     }
@@ -5155,6 +5154,12 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     // and distance are not re-derived here on top of the halo and contact-mark passes. Its rows
     // are the same domain both paths walked (the shipLike bucket, or entityList without an
     // index); wrecks and dressing rows keep their own buckets.
+    const crowd = state.render?.lightCrowd; // light enemies count as contacts, without a line each
+    if (crowd?.total) {
+      hostileContacts += crowd.total;
+      if (crowd.nearest < OVERVIEW_HOSTILE_DISARM_R) stillNear = true;
+      if (crowd.nearest < OVERVIEW_HOSTILE_REVEAL_R) nearbyHostile = true;
+    }
     const index = state.entityIndex;
     const indexed = !!(entityIndexReady(state)
       && Array.isArray(index.shipLike) && Array.isArray(index.wrecks));
@@ -5174,6 +5179,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     _overviewIdScratch = _knownContactIds;
     _knownContactIds = curIds;
     visibleCount = finishRoster(contacts, visibleCount, limit, cinder, omitted);
+    omitted.threat += crowd?.total || 0; // the swarm has no rows of its own
 
     // Arm inside 2600. Stand down after a full second with nobody inside
     // 2900, so the ring and lamp stay steady through a turn at the boundary.
@@ -5184,10 +5190,10 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     threatRing.threat = _threatNearLatch ? 'near' : (hostileContacts ? 'contact' : 'clear');
     setAttr(root, 'data-threat', threatRing.threat);
 
-    roster.eligibleContactCount = visibleCount;
+    roster.eligibleContactCount = visibleCount + (crowd?.total ? 1 : 0);
     if (!mountContactRoster(rightDock, elOverview, minimap.el, contactRosterVisible(roster))) return;
     // Hold a briefly empty roster so the bottom-anchored target card stays put.
-    if (!visibleCount) {
+    if (!roster.eligibleContactCount) {
       if (nowMs > _overviewEmptyAllowedAt) setDisplay(elOverview, false);
       return;
     }

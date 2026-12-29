@@ -121,7 +121,8 @@ export function previewPowerDepthScale(state, power) {
   return depthForTicks(Math.max(0, state.tick - grip.tick) || 0);
 }
 
-// Only the casting tick shares this sink with the later Brood force pass.
+
+// Only the casting tick shares this sink with the battle step's Brood contacts.
 // Lives outside the entity table must never be resolved as ship ids.
 export const broodPowerPass = new WeakMap();
 

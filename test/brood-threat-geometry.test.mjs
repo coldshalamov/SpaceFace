@@ -1,86 +1,76 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createBroodPresentation } from '../src/render/broodPresentation.js';
-import { SWARM_BROOD_FAMILIES } from '../src/data/swarmBrood.js';
-import { SWARM_BROOD_LATE_FAMILIES } from '../src/data/swarmBroodLate.js';
-import { SWARM_MACHINE_FAMILIES } from '../src/data/swarmMachine.js';
+import { createLightSwarm } from '../src/render/lightSwarm.js';
+import { broodLook } from '../src/render/broodShapes.js';
+import { LIGHT_SKIN } from '../src/data/lightSkins.js';
+import { lightBody, drawRows } from './helpers/lightRows.mjs';
 
-const families = [...SWARM_BROOD_FAMILIES, ...SWARM_BROOD_LATE_FAMILIES, ...SWARM_MACHINE_FAMILIES];
-const family = id => families.findIndex(def => def.id === id);
-
-test('the two salvage channels clamp the moving wreck, leaving attack jaws for acid even at capacity', t => {
-  const scene = new THREE.Scene();
-  const p = createBroodPresentation(scene);
-  t.after(() => p.dispose());
-  const view = { cap: 3, aliveCount: 3, alive: [1, 1, 1], px: [0, 0, 1], pz: [0, 0, 1],
-    heading: [0, 0, 1], phase: [1, 1, 1], seedPhase: [0, 0, 0], timer: [3, 5, .4],
-    teleX: [12, 0, -70], teleZ: [0, 28, 90], family: ['repair_drone', 'assembler', 'spitter'].map(family) };
-  const update = () => p.update(view, 0, { reducedMotion: true });
-  const row = i => new THREE.Matrix4().fromArray(p.rings.instanceMatrix.array, i * 16).elements;
-  const tint = i => new THREE.Color().fromBufferAttribute(p.rings.instanceColor, i).getHex();
-  update();
-  assert.equal(scene.children.length, 9);
-  assert.equal(p.rings.count, 3);
-  assert.equal(tint(0), 0x6cff9a);
-  assert.equal(tint(1), 0x6ae2ff);
-  assert.equal(tint(2), tint(1));
-  assert.equal(row(0)[12], -70);
-  assert.equal(row(1)[12], 6);
-  assert.equal(row(2)[14], 14);
-  assert.ok(Math.abs(row(2)[2] * Math.SQRT2 - 28) < 1e-5);
-  view.teleX[0] = -16;
-  view.timer[0] = 0;
-  update();
-  assert.equal(row(1)[12], -8);
-  assert.ok(Math.abs(row(1)[10]) < 3 && row(1)[0] < 0);
-  view.phase[0] = view.phase[1] = 0;
-  update();
-  assert.equal(p.rings.count, 1);
-  const full = p.rings.instanceMatrix.count;
-  view.cap = view.aliveCount = full;
-  for (const key of ['alive', 'phase', 'timer']) view[key] = Array(full).fill(1);
-  for (const key of ['px', 'pz', 'heading', 'seedPhase', 'teleX', 'teleZ']) view[key] = Array(full).fill(0);
-  view.family = Array(full).fill(family('repair_drone'));
-  Object.assign(view, { lobCount: 1, lobAlive: [1], lobTurned: [0], lobX: [0], lobZ: [0],
-    lobT: [.5], lobTotal: [1], lobTX: [123], lobTZ: [234] });
-  update();
-  assert.equal(p.rings.count, full);
-  assert.equal(row(0)[12], 123);
-  assert.equal(tint(0), 0x6cff9a, 'live acid cannot be hidden behind salvage channels');
-});
+const P_SPIT = 3, P_BEAM = 8, P_SALVAGE = 9, WINDUP = 1, STRIKE = 2;
+const turret = LIGHT_SKIN['brood:beam_turret'];
 
 function crosses(mesh, x, y, z) {
+  mesh.boundingSphere = null; // raycast keeps the first one it computes
   const ray = new THREE.Raycaster(new THREE.Vector3(x, y, z), new THREE.Vector3(0, -Math.sign(y), 0));
   return ray.intersectObject(mesh).length > 0;
 }
 
 test('Brood threats remain visible under the flight plane in one pass', t => {
-  const p = createBroodPresentation(new THREE.Scene(), 1);
+  const p = createLightSwarm(new THREE.Scene());
   t.after(() => p.dispose());
-  for (const mesh of [p.rings, p.lanes, p.pools, p.mlinks, p.mbeams, p.mauras]) {
+  for (const { mesh } of Object.values(p.batches.marks)) {
     assert.equal(mesh.material.side, THREE.DoubleSide, mesh.name);
     assert.equal(mesh.material.forceSinglePass, true, mesh.name);
   }
-  const beam = { x: 0, z: 0, a0: 0, a1: Math.PI / 2, state: 0, range: 80, width: 5 };
-  p.update({ beams: [beam] }, 0);
-  assert.equal(p.mbeams.count, 2);
-  assert.ok(crosses(p.mbeams, 31, -10, 0.3));
-  assert.ok(crosses(p.mbeams, 0.3, -10, 31));
-  assert.ok(!crosses(p.mbeams, 31, -10, 1));
+  // Aimed so that one edge of the warned arc lies along +X.
+  const arc = broodLook('brood:beam_turret').arc, half = arc / 2;
+  drawRows(p, [lightBody({ skin: turret, pattern: P_BEAM, phase: WINDUP, tx: 80 * Math.cos(half), tz: 80 * Math.sin(half), reach: 5 })]);
+  const lanes = p.batches.marks.lane.mesh;
+  assert.equal(lanes.count, 2);
+  const turned = (x, z) => [x * Math.cos(arc) - z * Math.sin(arc), x * Math.sin(arc) + z * Math.cos(arc)];
+  const [ex, ez] = turned(31, 0.3);
+  assert.ok(crosses(lanes, 31, -10, 0.3));
+  assert.ok(crosses(lanes, ex, -10, ez));
+  assert.ok(!crosses(lanes, 31, -10, 1));
 });
 
 test('live Machine sweep shows its physical radius on both sides and stops at cover', t => {
-  const p = createBroodPresentation(new THREE.Scene(), 1);
+  const p = createLightSwarm(new THREE.Scene());
   t.after(() => p.dispose());
-  const beam = { x: 0, z: 0, a0: -1, a1: 1, t: 1, total: 2, state: 1, range: 80, width: 5 };
-  p.update({ beams: [beam], victimY: -8 }, 0);
-  assert.equal(p.mbeams.count, 1);
+  // The row's target is where the beam stops; its reach is what burns, each side.
+  drawRows(p, [lightBody({ skin: turret, pattern: P_BEAM, phase: STRIKE, tx: 80, tz: 0, reach: 5 })], 1, { lightHostY: -8 });
+  const lanes = p.batches.marks.lane.mesh;
+  assert.equal(lanes.count, 1);
   for (const y of [-10, 10]) {
     for (const sign of [-1, 1]) {
-      assert.ok(crosses(p.mbeams, 31, y, sign * 4.9));
-      assert.ok(!crosses(p.mbeams, 31, y, sign * 5.1));
+      assert.ok(crosses(lanes, 31, y, sign * 4.9));
+      assert.ok(!crosses(lanes, 31, y, sign * 5.1));
     }
-    assert.ok(!crosses(p.mbeams, 80.1, y, 1));
+    assert.ok(!crosses(lanes, 80.1, y, 1));
   }
+});
+
+test('a welder clamps the span to its moving wreck in cyan; acid landings keep their own green', t => {
+  const p = createLightSwarm(new THREE.Scene());
+  t.after(() => p.dispose());
+  const jaws = p.batches.marks.jaws.mesh;
+  const pose = (i) => new THREE.Matrix4().fromArray(jaws.instanceMatrix.array, i * 16).elements;
+  const hue = (i) => new THREE.Color().fromBufferAttribute(jaws.instanceColor, i).getHex();
+  const drone = LIGHT_SKIN['brood:repair_drone'], spitter = LIGHT_SKIN['brood:spitter'];
+  const show = (warn, tx, phase = WINDUP) => drawRows(p, [
+    lightBody({ slot: 0, skin: drone, pattern: P_SALVAGE, phase, warn, tx, tz: 0 }),
+    lightBody({ slot: 1, skin: spitter, pattern: P_SPIT, phase: WINDUP, warn: 0.5, tx: -70, tz: 90, reach: 18 })]);
+  show(0, 40);
+  assert.equal(jaws.count, 2);
+  assert.equal(hue(0), 0x6ae2ff);
+  assert.equal(hue(1), 0x6cff9a);
+  assert.equal(pose(0)[12], 20);
+  assert.ok(Math.abs(pose(0)[0] * Math.SQRT2 - 40) < 1e-4, 'the teeth reach from welder to wreck');
+  const wide = pose(0)[10];
+  show(1, -16); // the wreck slid to the other side and the weld is about to land
+  assert.equal(pose(0)[12], -8);
+  assert.ok(Math.abs(pose(0)[10]) < wide && pose(0)[0] < 0);
+  show(1, -16, 0);
+  assert.equal(jaws.count, 1, 'an idle welder marks nothing');
+  assert.ok(broodLook('brood:repair_drone').windup && broodLook('brood:assembler').windup);
 });

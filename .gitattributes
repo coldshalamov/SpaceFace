@@ -32,3 +32,8 @@ assets/ships/release/render-packages/**/render-package.json text eol=lf
 src/render/renderPackageManifest.js text eol=lf
 # The page verifies the exact model census bytes against the release SHA-256.
 src/data/modelTruthCensus.json text eol=lf
+
+# The battle core's source hash and committed wasm must be the same bytes on every checkout.
+engine/battle/* text eol=lf
+src/core/battle/battleLayout.js text eol=lf
+src/core/battle/battle.wasm binary

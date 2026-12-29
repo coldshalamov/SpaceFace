@@ -116,7 +116,8 @@ test('the pilot and refit keep their own service panels through damage, death an
     fitServicePlates(refit, refit, entity);
     const clean = refit.getObjectByName(name).geometry;
     assert.equal(hardware.geometry, clean);
-    assert.ok(clean.drawRange.count < 12000, defId);
+    assert.ok(clean.index.count < 12000, defId);
+    assert.equal(clean.drawRange.count, Infinity, 'a ranged plate cannot share a carrier');
     assert.ok(clean.boundingSphere.radius > 0 && clean.boundingSphere.radius < 600, defId);
     const standard = THREE.ShaderLib.standard;
     const shader = { vertexShader: standard.vertexShader, fragmentShader: standard.fragmentShader, uniforms: {} };
@@ -131,8 +132,8 @@ test('the pilot and refit keep their own service panels through damage, death an
       const current = hardware.geometry;
       if (hull === 100) assert.equal(current, clean, defId);
       else if (hull === 0) assert.equal(current, before, 'a kill cannot put the panels back on');
-      else assert.ok(current.drawRange.count > 0 && current.drawRange.count < before.drawRange.count, defId);
-      assert.equal(current.index, clean.index);
+      else assert.ok(current.index.count > 0 && current.index.count < before.index.count, defId);
+      assert.deepEqual(current.index.array, clean.index.array.subarray(0, current.index.count));
       assert.equal(current.attributes.position, clean.attributes.position);
       assert.equal(refit.getObjectByName(name).geometry, clean);
       before = current;

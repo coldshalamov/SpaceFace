@@ -742,7 +742,7 @@ test('canonical save envelope cold-restores installed machines and partially pai
     const iterator = saver._serializeDataSteps();
     let step;
     do { step = iterator.next(); } while (!step.done);
-    assert.deepEqual(Object.keys(step.value), plan.map(([key]) => key), 'both captures preserve checksum key order');
+    assert.deepEqual(Object.keys(step.value), plan.map(([key]) => key).filter((key) => key !== 'lightPacks'), 'both captures preserve checksum key order');
     assert.deepEqual(step.value.salvageTender, envelope.data.salvageTender);
     assert.equal(envelope.data.entities.persistent.filter(e => e.data?.persistenceOwner === 'salvageTender').length, 4);
   } finally { source.close(); }

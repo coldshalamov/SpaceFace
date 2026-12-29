@@ -31,7 +31,7 @@ import { ENEMY_BY_ID } from '../data/enemies.js';
 import { SURVIVAL_TEMPLATE_BLOCK } from '../data/survivalActs.js';
 import { physicalProblemFromPackages, shippedQuestionFor } from '../data/survivalWaves.js';
 import { SWARM_CHAMPION_LEAD_WAVES, swarmNextBossFor } from '../data/swarmMode.js';
-import { swarmCourseFor } from '../data/swarmCourse.js';
+import { swarmCourseFor, swarmCourseWords } from '../data/swarmCourse.js';
 import { SWARM_AFFIX_BY_ID } from '../data/swarmThreats.js';
 import { liveSurvivalRun, liveSwarmRun, swarmLuckSeed } from '../core/runState.js';
 import { hash32 } from '../core/rng.js';
@@ -347,7 +347,7 @@ export function swarmCircuitClosingLine(circuit) {
                   : 'Break the pack.';
 }
 
-export function waveOpeningLine(wave, plan, bearingWordFor = null, arenaId = null) {
+export function waveOpeningLine(wave, plan, bearingWordFor = null, arenaId = null, state = null) {
   const packages = packagesOf(plan);
   if (!Number.isInteger(wave) || wave < 1 || packages.length === 0) return null;
   const bearingWord = (pkg) => {
@@ -397,7 +397,8 @@ export function waveOpeningLine(wave, plan, bearingWordFor = null, arenaId = nul
     // the authored name ("ROUND 7 — Long Shots.") instead of the faceless "Wave 7." A
     // Circuit round keeps the old heading — its own stage line names the journey — and the
     // open ladder past the win has no authored names to wear.
-    const course = circuit ? null : swarmCourseFor(wave, arenaId);
+    const authored = circuit ? null : swarmCourseFor(wave, arenaId);
+    const course = swarmCourseWords(authored, state?.settings, state?.run);
     const heading = course ? `ROUND ${wave} — ${course.name}.` : `Wave ${wave}.`;
     const closing = swarmCircuitClosingLine(circuit);
     // The first-run lesson names what is on the field, not the held pack: one hull, the first thing
@@ -406,7 +407,9 @@ export function waveOpeningLine(wave, plan, bearingWordFor = null, arenaId = nul
     // spills a crate; in the other rooms the first load is any rock on the floor.
     if (plan.openingLesson) {
       const load = arenaId == null || arenaId === FOUNDRY_ARENA_ID ? 'the crate' : 'a rock';
-      return `${heading} One hostile. Swing ${load} into it before the pack arrives.`;
+      // The big swarm replaces the lesson's one hull with the crowd, which is already on its way.
+      return course !== authored ? `${heading} Swing ${load} into them.`
+        : `${heading} One hostile. Swing ${load} into it before the pack arrives.`;
     }
     const namecheck = newcomer ? ` ${newcomer} is new.` : '';
     if (swarm.boss) {
@@ -829,7 +832,7 @@ export const survivalAnnounce = {
     // a blast door (round one: the gatehouse east of the start pocket), not the gate id's vector.
     const arenaId = this.state.run?.arenaId;
     const line = waveOpeningLine(wave, this._plan,
-      (pkg) => gateBearingWordFor(this.state, wave, pkg), arenaId);
+      (pkg) => gateBearingWordFor(this.state, wave, pkg), arenaId, this.state);
     // 'objective' (60) — this IS the objective nudge: it yields to danger and story, and outranks
     // enemy chatter. voiceArbiter.js:41.
     const spoke = this._say('objective', `survival:w${wave}:open`, line, 6);
@@ -843,7 +846,8 @@ export const survivalAnnounce = {
       // SWARM-FIRST-RUN-1 — read in the room the player is in (an arena with no lane never
       // hears the lane line).
       const swarm = this._plan && this._plan.swarm;
-      const course = swarm && !swarm.circuit ? swarmCourseFor(wave, arenaId) : null;
+      const course = swarm && !swarm.circuit
+        ? swarmCourseWords(swarmCourseFor(wave, arenaId), this.state.settings, this.state.run) : null;
       if (course && typeof course.twist === 'string' && course.twist.length > 0) {
         this._say('objective', `survival:w${wave}:twist`, course.twist, 6);
       }

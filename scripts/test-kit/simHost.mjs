@@ -37,6 +37,9 @@ export async function bootSimHost({ seed = 47, boot = { kind: 'adventure' }, sce
     if (h.onDirective) h.onDirective(directive, commands, h.state.timeScale);
     const reply = await lane.tick(directive);
     ackEnd = (reply && reply.journal && reply.journal.end) ?? (reply && reply.rebuild && reply.rebuild.end) ?? ackEnd;
+    // The page drains these after every tick; left alone, the 128-edge ledger fills and the next trigger pull throws.
+    const receipts = h.input?.peekFlightActionReceipts?.();
+    if (receipts?.length) h.input.acknowledgeFlightActions(receipts.at(-1).sequence);
     return reply;
   };
   h.step = (n) => h.send(n);

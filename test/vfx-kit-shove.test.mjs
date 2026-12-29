@@ -6,9 +6,9 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { PowerFx, shoveFrontDelay, SHOVE_FRONT_S, POWER_FIELD_MAX_RADIUS } from '../src/render/vfx/kit/powerFx.js';
 import { showFieldContacts } from '../src/render/vfx/kit/powerVisualShared.js';
-import { SparkField, sparkSpec, SPARK_SHAPE } from '../src/render/vfx/kit/sparkField.js';
+import { sparkSpec, SPARK_SHAPE } from '../src/render/vfx/kit/sparkLook.js';
+import { createKitSparks } from '../src/render/vfx/gpuParticlePool.js';
 import { SHEET_KIND } from '../src/render/vfx/kit/forceSheets.js';
-import { ShockShell } from '../src/render/vfx/kit/shockShell.js';
 import { FieldForcePresentation } from '../src/render/forceLanguage/fieldForcePresentation.js';
 
 function host() {
@@ -40,17 +40,20 @@ function accepted(fx, s, fieldId, kind, body, dx, dz) {
     generation: body.occupantGeneration, dx, dz }] });
 }
 
-test('kit energy adds light: sparks are premultiplied (ONE, ONE_MINUS_SRC_ALPHA), fronts additive — never normal-blended cloth', () => {
-  const sparks = new SparkField(new THREE.Scene(), { capacity: 8 });
-  const shells = new ShockShell(new THREE.Scene(), { capacity: 4 });
+const arcs = (fx) => {
+  const D = fx.sheets.arrays[3];
+  let n = 0;
+  for (let i = 0; i < fx.sheets.sustainedCursor; i++) if (D[i * 4 + 3] === SHEET_KIND.BOUNDARY_ARC) n++;
+  return n;
+};
+
+test('kit energy adds light: sparks are premultiplied (ONE, ONE_MINUS_SRC_ALPHA) — never normal-blended cloth', () => {
+  const sparks = createKitSparks(new THREE.Scene(), { capacity: 8 });
   assert.equal(sparks.material.blending, THREE.CustomBlending);
   assert.equal(sparks.material.blendSrc, THREE.OneFactor);
   assert.equal(sparks.material.blendDst, THREE.OneMinusSrcAlphaFactor);
-  assert.equal(shells.material.blending, THREE.CustomBlending);
-  assert.equal(shells.material.blendSrc, THREE.OneFactor, 'fronts add their full colour (not scaled by a zero alpha)');
-  assert.equal(shells.material.blendDst, THREE.OneFactor);
   assert.equal(sparks.material.depthWrite, false);
-  sparks.dispose(); shells.dispose();
+  sparks.dispose();
 });
 
 test('Shove casts a ring-free front to the TRUE field edge with a frame-0 peak, sparks, kicked dust and one light (no rings around things, owner 2026-11-23)', () => {
@@ -60,7 +63,7 @@ test('Shove casts a ring-free front to the TRUE field edge with a frame-0 peak, 
   fx.update(0, s);
   fx.onFieldDeployed({ fieldId: 'f1', kind: 'repulsor', center: { x: 50, z: -20 }, radius: 170 }, s);
   assert.equal(fx.stats.casts, 1);
-  assert.equal(fx.stats.shells, 0, 'no rings around things, owner 2026-11-23');
+  assert.equal(arcs(fx), 0, 'no rings around things, owner 2026-11-23');
   assert.equal(fx.stats.particles, 0, 'FX-30: an empty cast sheds no speculative deck dust — material comes only from accepted contact packets');
   assert.equal(h.calls.light.length, 1, 'one HeroLight per cast');
   assert.ok(h.calls.light[0].peak >= 8, 'the cast spike is a real flash, not a glow');
@@ -106,11 +109,11 @@ test('arena machinery repulsors are not casts and draw no floor circles (no ring
   assert.equal(fx.stats.casts, 0);
   s.fields.active = [{ id: 'arena', kind: 'repulsor', center: { x: 0, z: 0 }, radius: 360 }];
   fx.update(0.016, s);
-  assert.equal(fx.shells.held.size, 0, 'no rings around things, owner 2026-11-23');
+  assert.equal(arcs(fx), 0, 'no rings around things, owner 2026-11-23');
   assert.ok(fx.stats.particles > 0, 'planted repulsor emits directional flow sparks instead of a ring');
   s.fields.active = [];
   s.simTime += 0.016; fx.update(0.016, s);
-  assert.equal(fx.shells.held.size, 0);
+  assert.equal(arcs(fx), 0);
   fx.dispose();
 });
 
@@ -174,7 +177,7 @@ test('Pull sustains sheet intake on empty space and drains the last arc on relea
   fx.onFieldDeployed({ fieldId: 'w1', kind: 'well', center: { x: 0, z: 0 }, radius: 190 }, s);
   s.fields.active = [{ id: 'w1', kind: 'well', center: { x: 0, z: 0 }, radius: 190 }];
   s.simTime += 1 / 60; s.tick++; fx.update(1 / 60, s);
-  assert.equal(fx.stats.shells, 0, 'no rings around things, owner 2026-11-23');
+  assert.equal(arcs(fx), 0, 'no rings around things, owner 2026-11-23');
   // The old rule admitted sixteen inward spiral motes per 0.2 s as speculative matter.
   // FX-30 clauses 2-3 retire cast-well motes: with no accepted samples the well sheds no
   // particles, and the inward current lives in the ACCRETION sheets' advection instead.
@@ -227,7 +230,7 @@ test('the hose and the cannon look as different as they play: pin-pricks vs a wa
   fx.gunImpact('hose', 0, 0, 1, 0, false, false);
   const hose = fx.stats.particles;
   assert.ok(hose <= 6, `a hose round is a fizz (${hose} particles)`);
-  assert.equal(fx.stats.shells, 0);
+  assert.equal(arcs(fx), 0);
   assert.equal(h.calls.light.length, 0, 'no light per hose round');
   fx.gunImpact('thump', 0, 0, 1, 0, false, false);
   assert.ok(fx.stats.particles - hose >= 30, 'the cannon throws a real burst');
@@ -266,13 +269,13 @@ test('Plow: the two bow rails and cargo grip share a light with the launch', () 
   s.fields.active = [{ id: 'cone', kind: 'cone', center: { x: 0, z: 0 }, dir: { x: 1, z: 0 }, radius: 260, halfAngleRad: 0.56, ownerId: 1 }];
   s.fields.plow = { held: [{ id: 5, f: 60, l: 10 }] };
   fx.update(0.016, s);
-  assert.equal(fx.shells.held.size, 0, 'no concentric arcs or per-rock rings, owner 2026-11-23');
+  assert.equal(arcs(fx), 0, 'no concentric arcs or per-rock rings, owner 2026-11-23');
   assert.equal(fx.stats.plowArcSegments, 8, 'two two-span rails and one four-span cargo grip');
   assert.equal(fx.sheets.sustainedCursor, 11, 'two prong markers, one open leading edge and eight ribbon spans');
   assert.equal(fx._powerLights.size, 1);
   s.fields.plow.held = []; s.fields.active = [];
   s.simTime += 0.016; fx.update(0.016, s);
-  assert.equal(fx.shells.held.size, 0);
+  assert.equal(arcs(fx), 0);
   const beforeLaunch = fx.stats.particles;
   fx.plowLaunched({ count: 1, ids: [5], dir: { x: 1, z: 0 }, speed: 180, energisedUntil: s.simTime + 2 }, s);
   assert.equal(fx._powerLights.size, 1, 'launch refreshes the retained source at the bow');
@@ -309,7 +312,7 @@ test('split guns hit with their own grammar, not the autocannon look', () => {
   const before = fx.stats.particles;
   for (let i = 0; i < 6; i++) { s.simTime += 0.1; fx.update(0.1, s); }
   assert.ok(fx.stats.particles > before, 'the mortar pull ends in a pop');
-  // No rings around things (owner 2026-11-23): tells, level-up, node pick, pin, and thump emit zero ShockShell rings.
+  // No rings around things (owner 2026-11-23): tells, level-up, node pick, pin, and thump emit zero boundary rings.
   const player = { id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 }, radius: 10, rot: 0 };
   const s2 = state({ entities: new Map([[1, player]]), entityList: [player] });
   fx.telegraph({ entityId: 1, targetId: 1, phase: 'incoming_mass', durationTicks: 30 }, s2);
@@ -318,6 +321,6 @@ test('split guns hit with their own grammar, not the autocannon look', () => {
   fx.pinLanding({ seedId: 1, pos: { x: 40, z: 0 } }, false);
   fx.pinLanding({ seedId: 1, pos: { x: 40, z: 0 } }, true);
   fx.gunImpact('thump', 20, 0, 1, 0, false, true);
-  assert.equal(fx.shells.highWater, 0, 'no rings around things, owner 2026-11-23');
+  assert.equal(arcs(fx), 0, 'no rings around things, owner 2026-11-23');
   fx.dispose();
 });

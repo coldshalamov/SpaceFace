@@ -533,6 +533,7 @@ for (const cause of ['grab', 'death']) test('Choir breaks once on ' + cause + ' 
 test('the live post draws only its outer shoulder, then loses every stroke immediately on grab', async () => {
   const { Scene } = await import('three');
   const { PowerFx } = await import('../src/render/vfx/kit/powerFx.js');
+  const { SHEET_KIND } = await import('../src/render/vfx/kit/forceSheets.js');
   const { createDoctrineTellMethods } = await import('../src/render/vfx/doctrineTellVfx.js');
   const { state, bus, phases, step, anchor, post } = choir();
   const fx = new PowerFx(new Scene());
@@ -540,17 +541,23 @@ test('the live post draws only its outer shoulder, then loses every stroke immed
   bus.on('ai:doctrinePhase', p => presenter._onDoctrineTellPhase(p));
   presenter._onDoctrineTellPhase(phases[0]);
   fx.update(1 / 60, state);
-  const shells = fx.shells;
-  assert.equal(shells.held.size, 3);
-  for (const i of shells.held.values()) {
-    const start = shells.arrays[3][4 * i + 1], span = shells.arrays[3][4 * i + 2];
+  // The post's three held arcs are BOUNDARY_ARC sheets: B = arc start, radius, arc span.
+  const arcs = () => {
+    const [, B, , D] = fx.sheets.arrays;
+    return Array.from({ length: fx.sheets.sustainedCursor }, (_, i) => i)
+      .filter(i => D[4 * i + 3] === SHEET_KIND.BOUNDARY_ARC)
+      .map(i => ({ start: B[4 * i], radius: B[4 * i + 1], span: B[4 * i + 2] }));
+  };
+  assert.equal(arcs().length, 3);
+  for (const { start, radius, span } of arcs()) {
+    assert.equal(radius, 28);
     for (const a of [start, start + span]) assert.ok(Math.cos(a) * post.nx + Math.sin(a) * post.nz > 0);
   }
   state.player = { tether: { active: true, attachmentId: 4 } };
   state.combat = { attachments: { byId: { 4: { id: 4, ownerId: state.playerId, state: 'active',
     targetId: anchor.id, targetGeneration: anchor.generation } } } };
   step();
-  assert.equal(shells.held.size, 0);
-  assert.equal(shells.arrays[2][3], 0);
+  fx.update(1 / 60, state);
+  assert.equal(arcs().length, 0);
   fx.dispose();
 });

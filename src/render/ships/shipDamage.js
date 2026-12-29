@@ -1,5 +1,6 @@
 // All hulls share the body damage ladder, armor displacement and reversible
 // shedding. Kestrel's procedural hero has bespoke lights and drive instability.
+import * as THREE from 'three';
 import { BODY_TIER_FRACTIONS, BODY_TIER_SMOKE, bodyDamageStateName, bodyDamageTier, lampFlicker, lampFlickerStep, sleepingHull } from '../vfx/bodyHitRead.js';
 import { bindLooseFittings } from './looseFittings.js';
 
@@ -10,6 +11,23 @@ export const DAMAGE_STATES = Object.freeze({
   CRITICAL: { id: 'critical', min: BODY_TIER_FRACTIONS[2] },
   DESTRUCTION: { id: 'destruction', min: -Infinity },
 });
+
+// A damaged fitting keeps the first `count` indices of the whole one. Each tier owns that
+// prefix rather than a draw range: the crowd draw only seats whole geometries, so a ranged
+// plate cost every ship its own draw.
+export function damageTierViews(whole, counts) {
+  whole.userData.spacefaceSharedAsset = true;
+  return counts.map((count) => {
+    if (count === whole.index.count) return whole;
+    const view = new THREE.BufferGeometry();
+    for (const [name, attribute] of Object.entries(whole.attributes)) view.setAttribute(name, attribute);
+    view.setIndex(new THREE.BufferAttribute(whole.index.array.subarray(0, count), 1));
+    view.boundingBox = whole.boundingBox;
+    view.boundingSphere = whole.boundingSphere;
+    view.userData.spacefaceSharedAsset = true;
+    return view;
+  });
+}
 
 // Resolve the current damage-state id from a hull fraction in [0,1] — the shared body ladder.
 export function damageStateFor(hullFrac) {

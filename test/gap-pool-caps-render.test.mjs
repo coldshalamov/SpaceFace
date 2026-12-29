@@ -13,7 +13,7 @@ test('live render producers register and bound their pools while retiring old ma
   const debris = particles.fragments;
   for (let i = 0; i < 200; i++) marks.addStrikeScorch(i * 20, 0);
   for (let i = 0; i < 1000; i++) particles.spawnSpark(0, 0, 0, 0, 0, 0, i);
-  for (let i = 0; i < 30; i++) debris.spawnCollisionSpall(0, 0, 0, 1, 0, 0, 20);
+  for (let i = 0; i < 90; i++) debris.spawnCollisionSpall(0, 0, 0, 1, 0, 0, 20);
   let caps = checkPoolCaps(scene);
   assert.deepEqual(Object.keys(caps).sort(), ['debris', 'decals', 'particles']);
   for (const pool of Object.values(caps)) assert.equal(pool.over, 0);
@@ -21,10 +21,10 @@ test('live render producers register and bound their pools while retiring old ma
   assert.ok(caps.particles.count > 0);
   assert.ok(caps.debris.count > 0);
   assert.equal(caps.decals.cap, 120);
-  assert.equal(caps.particles.cap, 600);
-  assert.equal(caps.debris.cap, 300);
+  assert.equal(caps.particles.cap, 2400);
+  assert.equal(caps.debris.cap, 900);
   assert.ok(particles.families.stone.data.some((v, i) => i % 32 === 28 && v > -9999));
-  assert.ok(particles.families.spark.data.some((v, i) => i % 32 === 28 && v > -9999));
+  assert.equal(particles.liveCount('spark'), particles.families.spark.capacity, 'the newest sparks took the oldest');
   const particleSpawns = particles.stats.spawns;
   for (let i = 0; i < 50; i++) { marks.ring.step(0.05); particles.advance(0.05); particles.commit(); }
   caps = checkPoolCaps(scene);

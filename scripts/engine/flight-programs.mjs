@@ -1826,13 +1826,7 @@ async function collectProceduralScenarios(THREE, repoRoot, { backgroundRenderer 
     new m.ForceSheetField(scene);
     return scene;
   });
-  await use('shockShell', async () => {
-    const scene = new THREE.Scene();
-    const m = await R('vfx/kit/shockShell.js');
-    new m.ShockShell(scene);
-    return scene;
-  });
-  await use('sparkField', async () => (await R('vfx/kit/sparkField.js')).createSparkMaterial());
+  await use('sparkField', async () => (await R('vfx/kit/sparkLook.js')).createSparkMaterial());
   await use('shipMarkers', async () => (await R('vfx/kit/shipMarkers.js')).createMarkerMaterial());
   await use('fireHazard', async () => (await R('vfx/hazardFireVfx.js')).createFireHazardPrewarmGroup());
   await use('heatHazard', async () => (await R('vfx/hazardHeatVfx.js')).createHeatHazardPrewarmGroup());
@@ -1922,6 +1916,9 @@ async function collectProceduralScenarios(THREE, repoRoot, { backgroundRenderer 
       const lambert = (vertexColors = false) => new THREE.MeshLambertMaterial({ map: new THREE.Texture(), vertexColors });
       return [
         m.makeFoundryStoredLightMaterial(lambert(), foundryLighting, { floor: true, floorLightResponse: 1, lambert: true }),
+        // Floor paint: the one floor surface that cuts holes, so it has its own program.
+        m.makeFoundryStoredLightMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), foundryLighting,
+          { floor: true, floorLightResponse: 0.35, lambert: true }),
         m.makeFoundryStoredLightMaterial(lambert(true), foundryLighting, { wornSteel: steelTexture, lambert: true }),
         m.makeFoundryStoredLightMaterial(lambert(true), foundryLighting, { wornSteel: steelTexture, lambert: true, instanceTint: true }),
         m.makeFoundryStoredLightMaterial(lambert(), foundryLighting, { lambert: true }),

@@ -17,6 +17,7 @@ import {
   collectMasslineObstructionRocks, isMasslineObstructed as isAsteroidMasslineObstructed,
   queryAsteroidField,
 } from '../world/asteroidField.js';
+import { lightGrabOf } from '../core/battle/lightGrab.js';
 import { isHostileToPlayer } from './scannerReadModel.js';
 import { resolveEntitySelection } from '../ui/sim/stableSelection.js';
 import { isMassSeedTetherEligible } from './massSeed.js';
@@ -78,7 +79,8 @@ export function lineTarget(state, id) {
   if (id == null) return null;
   // The sim list also holds spent Swarm wrecks. Distant traffic and dormant
   // rocks live in the same world tables the submitted picture resolves.
-  return state.entities?.get?.(id) || resolveWorldPresentationEntity(state, id);
+  return state.entities?.get?.(id) || resolveWorldPresentationEntity(state, id)
+    || lightGrabOf(state)?.record(id) || state.render?.rowBody?.(id) || null;
 }
 
 export const LINE_EDGE_PX = 48;
@@ -166,12 +168,15 @@ export function buildAcquisitionSnapshot(host, player, def, state, intent, admis
           && pointer.pickGeneration !== occupantGenerationOf(pointed)))) {
         return { ...emptyAcquisitionSnapshot('target-lost', intent), aim: pointer };
       }
+      // Light enemies have no mesh for the view to pick. After the check above, which is about what it did pick.
+      pointed = lightGrabOf(state)?.under(pointer, pointed) || pointed;
     } else {
       const candidates = acquireCandidates(state, pointer, maxLength, host._targetScratch ||= []);
       const field = queryAsteroidField(state, pointer, maxLength, host._fieldTargetScratch ||= []);
       const exactGather = beginExactCandidateGather(host);
       for (const rock of field) appendExactCandidateOnce(candidates, rock, exactGather);
       releaseExactCandidateGather(exactGather);
+      lightGrabOf(state)?.near(pointer, maxLength, candidates);
       pointed = pickTetherPointerTarget(candidates, pointer, player, state, host.helpers?.worldToScreen);
     }
     if (!pointed && !('pickId' in pointer) && state.player?.targetKind === 'object') pointed = lockedBody(state);
@@ -209,6 +214,7 @@ export function buildAcquisitionSnapshot(host, player, def, state, intent, admis
   appendExactCandidateOnce(candidates, lockedKind(state, lockedBody(state)) === 'object' ? lockedBody(state) : null, exactGather);
   appendExactCandidateOnce(candidates, routeId != null && state.entities?.get ? state.entities.get(routeId) : null, exactGather);
   releaseExactCandidateGather(exactGather);
+  lightGrabOf(state)?.near(player.pos, queryRadius, candidates);
 
   // One obstacle batch for every candidate's prospective segment: the dormant field is walked
   // once per snapshot instead of once per candidate. In Twin Bridle's second press the segments

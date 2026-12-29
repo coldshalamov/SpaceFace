@@ -1,4 +1,5 @@
 import { nav } from '../screenNavigation.js';
+import { bigSwarmOn } from '../../core/bigSwarmFlag.js';
 import { menuBackLabel } from '../orrery/menuPrint.js';
 import { paneBuilder, syncChecklistBead } from '../views/settingsControls.js';
 import { preferredSteeringView, racingRigOf, RACING_RIG_DEFAULT } from '../../systems/racingSteer.js';
@@ -1323,6 +1324,12 @@ export const settingsScreen = {
       rowToggle('Tutorial hints', () => g.tutorialHints, (v) => this._set(ctx, 'gameplay', 'tutorialHints', v));
       // Damage numbers are on by default; floatingText suppresses on `=== false`.
       rowToggle('Damage numbers', () => g.damageNumbers !== false, (v) => this._set(ctx, 'gameplay', 'damageNumbers', v));
+      rowToggle('Big swarm (experimental)', () => bigSwarmOn(s), (v) => {
+        // Off means off, even in a launch that asked for it in the address.
+        if (!v && g.bigSwarmLaunch) this._set(ctx, 'gameplay', 'bigSwarmLaunch', false, false);
+        this._set(ctx, 'gameplay', 'lightSwarm', v);
+      });
+      build.note('Swarm rounds bring hundreds of light enemies. Starts with your next round.');
       // Installed content packs (PQ-172.00): JSON the loader validated at boot. Content is
       // read-only here — mods are installed by dropping files into the content directory.
       const mods = listUserMods();

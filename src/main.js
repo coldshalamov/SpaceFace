@@ -45,6 +45,7 @@ import { createWorkerRestartSession, installGameStartRecovery, trackWorkerRecove
 import { installWorkerContinueTransition } from './runtime/workerContinueTransition.js';
 import { acquireSaveTabLock } from './runtime/tabLock.js';
 import { installStartupJournal } from './core/startupJournal.js';
+import { applyBigSwarmFlag } from './core/bigSwarmFlag.js';
 import { laneCommandSink, laneInputWrite, laneRemoveEntity, laneRpc, laneSetMode, laneWriteSetting } from './core/simLaneCommands.js';
 import {
   newGameDoor,
@@ -1129,6 +1130,9 @@ async function bootBody(handoff = null) {
         }, 300);
       }
     }
+    // ?bigSwarm=1 turns the big light swarm on for this launch (src/core/bigSwarmFlag.js). Before the routes
+    // below, so a run they start already has it.
+    if (typeof location !== 'undefined') applyBigSwarmFlag(state, location.search, laneWriteSetting);
     // Dev-only Swarm round jump (G17-01): `?swarmRound=N` skips the title and launches a
     // Swarm run whose first wave is round N — the workbench route builders use to see round
     // 20+ without playing twenty rounds. `?swarmArena=<id or door name>` picks the room; the

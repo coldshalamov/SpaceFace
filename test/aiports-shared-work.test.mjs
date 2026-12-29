@@ -29,6 +29,22 @@ test('maneuver numbers track durable profiles across cruise, refits and differen
   assert.equal(retained.model.mainAccel, 7);
 });
 
+test('the maneuver reader takes every saved model number the public profile takes', () => {
+  const read = createFlightProfileReader();
+  const numbers = Object.keys(resolveFlightProfile({ flightModel: {} }).model)
+    .filter((key) => key !== 'flightClass' && key !== 'authoredFlightModel');
+  const hull = { id: 4, thrust: 31, turnRate: 2.5, mass: 9, drag: 1.4, maxSpeed: 90, bankFactor: 0.4 };
+  const check = (flightModel) => {
+    const { model, ...expected } = resolveFlightProfile({ ...hull, flightModel });
+    assert.deepEqual(read({ ...hull, flightModel }), expected);
+  };
+  for (const key of numbers) {
+    for (const value of [0, -0, -3, 0.125, 2.75, NaN, undefined, null]) check({ [key]: value });
+    check(Object.defineProperty({}, key, { value: 5, enumerable: true }));
+  }
+  check(Object.fromEntries(numbers.map((key, i) => [key, 1 + i / 7])));
+});
+
 test('recent hits reuse projections while changed damage and disabled systems replace them', t => {
   const sim = createSimulation({ seed: 421, systems: [combat, aiPorts] });
   t.after(() => sim.dispose());

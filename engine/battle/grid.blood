@@ -1,0 +1,215 @@
+namespace battle
+
+// The one neighbour search (job F1). Counting sort into 48-unit cells over a window that follows the player.
+// Bodies move before the shots do, so take WHO from the grid and WHERE from b. c is only for quick rejects.
+
+@export("bt_grid") pub fn grid(mut h: [u32], f: [f32], b: [f32], u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], e: [f32], mut g: [u32], mut c: [f32], p: [f32]) {
+    tally(mut h, f, b, u, o, mut g)
+    solids(h, f, o, mut g)
+    route(h, f, o, mut g)
+    fill(h, b, u, o, mut g, mut c)
+}
+
+/// After reap: rebuild the lists of bodies for the questions asked between steps, and advance the walking map
+/// its second time, as the old second bt_grid did. The solids list is not rebuilt: o does not change inside a
+/// step, so the one bt_grid built is still exact. (Both advances before think would let think see a map the
+/// old order finished only after reap.)
+@export("bt_regrid") pub fn regrid(mut h: [u32], f: [f32], b: [f32], u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], e: [f32], mut g: [u32], mut c: [f32], p: [f32]) {
+    tally(mut h, f, b, u, o, mut g)
+    route(h, f, o, mut g)
+    fill(h, b, u, o, mut g, mut c)
+}
+
+/// Count live bodies and small outside bodies into their cells; big outside bodies go to the big list.
+priv fn tally(mut h: [u32], f: [f32], b: [f32], u: [u32], o: [f32], mut g: [u32]) {
+    let n = h[H_BCAP].to_u64()
+    let m = h[H_OCAP].to_u64()
+    let cols = h[H_COLS].to_i32()
+    let cells = (cols * cols).to_u64()
+    let where_ = g_cells(h)
+    let big = g_big(h)
+    for i in 0..cells + 2 { g[i] = 0 }
+    let count: u32 = 0
+    for i in 0..h[H_BHIGH].to_u64() {
+        let class = u[CLASS * n + i]
+        if class != 0 && class != HELD {
+            let at = (cell_of(b[Z * n + i], f[F_GZ], cols) * cols + cell_of(b[X * n + i], f[F_GX], cols)).to_u32()
+            g[where_ + i] = at
+            g[at.to_u64() + 1] += 1
+            count += 1
+        }
+    }
+    let nbig: u32 = 0
+    for i in 0..h[H_ON].to_u64() {
+        if o[O_R * m + i] > BIG_R {
+            g[big + nbig.to_u64()] = i.to_u32()
+            nbig += 1
+        } else {
+            let at = (cell_of(o[O_Z * m + i], f[F_GZ], cols) * cols + cell_of(o[O_X * m + i], f[F_GX], cols)).to_u32()
+            g[where_ + n + i] = at
+            g[at.to_u64() + 1] += 1
+            count += 1
+        }
+    }
+    h[H_GN] = count
+    h[H_BIGN] = nbig
+}
+
+/// Prefix sums, then fill backwards: cell a starts at g[a + 1] and rows inside a cell keep slot order.
+priv fn fill(h: [u32], b: [f32], u: [u32], o: [f32], mut g: [u32], mut c: [f32]) {
+    let n = h[H_BCAP].to_u64()
+    let m = h[H_OCAP].to_u64()
+    let w = n + m
+    let cols = h[H_COLS].to_i32()
+    let cells = (cols * cols).to_u64()
+    let items = g_items(h)
+    let where_ = g_cells(h)
+    for i in 0..cells { g[i + 1] += g[i] }
+    let i = h[H_ON].to_u64()
+    while i > 0 {
+        i -= 1
+        if !(o[O_R * m + i] > BIG_R) {
+            let a = g[where_ + n + i].to_u64()
+            let at = g[a + 1] - 1
+            g[a + 1] = at
+            let s = at.to_u64()
+            g[items + s] = IS_OUT + i.to_u32()
+            c[C_X * w + s] = o[O_X * m + i]
+            c[C_Z * w + s] = o[O_Z * m + i]
+            c[C_R * w + s] = o[O_R * m + i]
+            c[C_CLASS * w + s] = 10.0 + o[O_KIND * m + i]
+        }
+    }
+    i = h[H_BHIGH].to_u64()
+    while i > 0 {
+        i -= 1
+        let class = u[CLASS * n + i]
+        if class != 0 && class != HELD {
+            let a = g[where_ + i].to_u64()
+            let at = g[a + 1] - 1
+            g[a + 1] = at
+            let s = at.to_u64()
+            g[items + s] = i.to_u32()
+            c[C_X * w + s] = b[X * n + i]
+            c[C_Z * w + s] = b[Z * n + i]
+            c[C_R * w + s] = b[RAD * n + i]
+            c[C_CLASS * w + s] = class.to_f32()
+        }
+    }
+}
+
+/// Every solid (ship, rock, wreck, structure; not the pilot) listed in each coarse square it can matter to: its own
+/// size, the widest body and the longest look ahead.
+priv fn solids(h: [u32], f: [f32], o: [f32], mut g: [u32]) {
+    let m = h[H_OCAP].to_u64()
+    let at = g_solid(h)
+    let cells = SOL_COLS * SOL_COLS
+    let list = at + cells + 1
+    for i in 0..cells + 1 { g[at + i] = 0 }
+    let total: u64 = 0
+    // Counted first, then filled backwards: each square ends up in outside-index order.
+    for i in 0..h[H_ON].to_u64() {
+        if o[O_KIND * m + i] >= 2.0 {
+            let x = o[O_X * m + i]
+            let z0 = o[O_Z * m + i]
+            let reach = o[O_R * m + i] + MAX_R + SOL_LOOK
+            for row in sol_of(z0 - reach, f[F_GZ])..=sol_of(z0 + reach, f[F_GZ]) {
+                for col in sol_of(x - reach, f[F_GX])..=sol_of(x + reach, f[F_GX]) {
+                    g[at + (row * 32 + col).to_u64()] += 1
+                    total += 1
+                }
+            }
+        }
+    }
+    if total > SOL_CAP { g[at] = SOL_NONE }
+    else {
+        for i in 1..cells + 1 { g[at + i] += g[at + i - 1] }
+        let i = h[H_ON].to_u64()
+        while i > 0 {
+            i -= 1
+            if o[O_KIND * m + i] >= 2.0 {
+                let x = o[O_X * m + i]
+                let z0 = o[O_Z * m + i]
+                let reach = o[O_R * m + i] + MAX_R + SOL_LOOK
+                for row in sol_of(z0 - reach, f[F_GZ])..=sol_of(z0 + reach, f[F_GZ]) {
+                    for col in sol_of(x - reach, f[F_GX])..=sol_of(x + reach, f[F_GX]) {
+                        let cell = at + (row * 32 + col).to_u64()
+                        g[cell] -= 1
+                        g[list + g[cell].to_u64()] = i.to_u32()
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Items of the cells c0..=c1 on one row: positions lo..hi in g[items..] and in c. Columns must already be clamped.
+pub fn span(h: [u32], g: [u32], row: i32, c0: i32, c1: i32) -> (u64, u64) {
+    let cols = h[H_COLS].to_i32()
+    let cells = (cols * cols).to_u64()
+    let lo = g[(row * cols + c0).to_u64() + 1]
+    let last = (row * cols + c1).to_u64()
+    let hi = if last + 2 <= cells { g[last + 2] } else { h[H_GN] }
+    (lo.to_u64(), hi.to_u64())
+}
+
+/// Every live, unburied light body touching a disc, written as slots into g[g_out..] in slot-independent grid order.
+/// Classes stay whole (the Rope's grab doors take pieces from this answer); who may be hurt by a blast is
+/// packFront's filter. Buried rows are passed over, as in open_to_hit.
+/// Returns how many. JavaScript reads them at once; the next query overwrites them.
+@export("bt_disc") pub fn disc(h: [u32], f: [f32], b: [f32], u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], e: [f32], mut g: [u32], c: [f32], p: [f32], x: f32, z0: f32, r: f32) -> u32 {
+    let n = h[H_BCAP].to_u64()
+    let cols = h[H_COLS].to_i32()
+    let items = g_items(h)
+    let out = g_out(h)
+    let reach = r + MAX_R + CELL
+    let c0 = cell_of(x - reach, f[F_GX], cols)
+    let c1 = cell_of(x + reach, f[F_GX], cols)
+    let count: u32 = 0
+    for row in cell_of(z0 - reach, f[F_GZ], cols)..=cell_of(z0 + reach, f[F_GZ], cols) {
+        let (lo, hi) = span(h, g, row, c0, c1)
+        for s in lo..hi {
+            let i = g[items + s]
+            if i < IS_OUT {
+                let j = i.to_u64()
+                let dx = b[X * n + j] - x
+                let dz = b[Z * n + j] - z0
+                let gap = r + b[RAD * n + j]
+                if dx * dx + dz * dz <= gap * gap && u[CLASS * n + j] != 0 && u[CLASS * n + j] != HELD && (u[FLAGS * n + j] & FLAG_DEAD) == 0 && u[PHASE * n + j] != BURIED {
+                    g[out + count.to_u64()] = i
+                    count += 1
+                }
+            }
+        }
+    }
+    count
+}
+
+/// The nearest live enemy inside r of a point, or -1. Equal distance: the older serial.
+@export("bt_nearest") pub fn nearest(h: [u32], f: [f32], b: [f32], u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], e: [f32], g: [u32], c: [f32], p: [f32], x: f32, z0: f32, r: f32) -> i32 {
+    let n = h[H_BCAP].to_u64()
+    let cols = h[H_COLS].to_i32()
+    let items = g_items(h)
+    let reach = r + CELL
+    let c0 = cell_of(x - reach, f[F_GX], cols)
+    let c1 = cell_of(x + reach, f[F_GX], cols)
+    let best = r * r
+    let found: i32 = -1
+    for row in cell_of(z0 - reach, f[F_GZ], cols)..=cell_of(z0 + reach, f[F_GZ], cols) {
+        let (lo, hi) = span(h, g, row, c0, c1)
+        for s in lo..hi {
+            let i = g[items + s]
+            if i < IS_OUT {
+                let j = i.to_u64()
+                let dx = b[X * n + j] - x
+                let dz = b[Z * n + j] - z0
+                let dd = dx * dx + dz * dz
+                if u[CLASS * n + j] == ENEMY && open_to_hit(n, u, j) && (dd < best || (dd == best && (found < 0 || u[SERIAL * n + j] < u[SERIAL * n + found.to_u64()]))) {
+                    best = dd
+                    found = i.to_i32()
+                }
+            }
+        }
+    }
+    found
+}

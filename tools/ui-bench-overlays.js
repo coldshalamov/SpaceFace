@@ -179,6 +179,48 @@ KINDS.set('swarm-edges', async B => {
   B.el(canvas.el);
 });
 
+/**
+ * The light swarm on the real flight HUD: rows made by the same fixture the Node tests use and read by the
+ * game's own reader, so the band, the group arrows, the counts, the scope's density and the damage totals in
+ * the photograph are the ones the game would draw.
+ */
+const crowdKind = (rows) => async (B) => {
+  const [{ createLightCrowd, readLightCrowd }, { crowdFixtureSlot }] = await Promise.all([
+    import('../src/render/lightCrowd.js'), import('./lightCrowdFixture.js')]);
+  const plate = await runPlate(B, { wave: 12, phase: 'active' });
+  const player = B.state.entities.get(B.state.playerId);
+  // The snipers stand past the corner of any bench viewport at its 0.5 px a wu, inside the reader's range.
+  const slot = crowdFixtureSlot(rows, player.pos, 7, 2350);
+  const render = B.state.render ||= {};
+  const crowd = render.lightCrowd = createLightCrowd();
+  readLightCrowd(crowd, slot, player);
+  B.bus.emit('run:waveProgress', { wave: 12, remaining: rows, total: Math.round(rows * 1.4), completionKind: 'cohort' });
+  // One frame measures the screen's reach, the next reading counts what lies past it.
+  advance(B, .05);
+  readLightCrowd(crowd, slot, player);
+  const x = player.pos.x, z = player.pos.z;
+  const groups = [[-90, 60, 84], [140, -40, 132], [10, 20, 46], [-220, -120, 57]]
+    .map(([dx, dz, amount]) => ({ x: x + dx, z: z + dz, amount }));
+  B.bus.emit('light:hurt', { groups });
+  // A total lives under a second and the bench runs on past that before the shutter: keep feeding them, and
+  // keep the reading fresh, as the game would.
+  const hud = B.benchHud, frame = hud?.frame;
+  let frames = 0;
+  if (frame) {
+    hud.frame = (dt) => {
+      if (++frames % 8 === 0) B.bus.emit('light:hurt', { groups });
+      readLightCrowd(crowd, slot, player);
+      return frame.call(hud, dt);
+    };
+  }
+  advance(B, .2);
+  plate.update(B.state);
+  B.release(() => { if (frame) hud.frame = frame; delete B.state.render.lightCrowd; });
+  return `${crowd.total} light enemies, ${crowd.dangerCount} about to land`;
+};
+KINDS.set('swarm-crowd-100', crowdKind(100));
+KINDS.set('swarm-crowd-500', crowdKind(500));
+
 KINDS.set('swarm-roped-hit', async B => {
   await runPlate(B, { wave: 4 });
   const { swarmJuice } = await import('../src/systems/swarmJuice.js');

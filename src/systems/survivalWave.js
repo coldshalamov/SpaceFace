@@ -16,7 +16,10 @@
 // Never writes state.run (runSession is the sole writer) and never touches campaign economy.
 
 import { mulberry32 } from '../core/rng.js';
-import { plannedSwarmCourse } from '../data/swarmCourse.js';
+import { bigSwarmOn } from '../core/bigSwarmFlag.js';
+import { LIGHT_ARC, LIGHT_KIND_IDS, waveLightCount } from '../data/lightKinds.js';
+import { swarmRosterFor } from '../data/swarmMode.js';
+import { plannedSwarmCourse, swarmCourseFor } from '../data/swarmCourse.js';
 import { liveSurvivalRun, WAVE_CLEARED_SEAM } from '../core/runState.js';
 import {
   SWARM_SPAWN_RETRY_TICKS,
@@ -78,6 +81,9 @@ import {
 import { setEntityDoctrine } from '../ai/doctrine.js';
 import { breakSwarmGuard } from '../ai/swarmSpecialistRuntime.js';
 import { requestActivityReclassify } from '../world/activityAdmission.js';
+
+/** The light swarm draws its own seeded stream, clear of the ship stream's indices. */
+const LIGHT_STREAM = 5000;
 
 export const SURVIVAL_WAVE_OWNER_PREFIX = 'survival-wave:';
 // The retired Gauntlet's wave-30 Regent fight id. Nothing in the Swarm mints it any more; the
@@ -380,6 +386,7 @@ export const survivalWave = {
     this._unsubs.push(this.bus.on('entity:killed', (p) => this._onEntityKilled(p)));
     // combat:damage is synchronous and runs before the lethal check.
     this._unsubs.push(this.bus.on('combat:damage', (p) => this._holdLessonHull(p)));
+    this._unsubs.push(this.bus.on('light:killed', (p) => this._onLightKilled(p)));
     // C01-05 — a `rideFreight` schedule entry owes its bodies to the next freight string:
     // when one departs, its members are the arrival seats.
     this._unsubs.push(this.bus.on('freight:departed', (p) => this._onFreightDeparted(p)));
@@ -429,6 +436,7 @@ export const survivalWave = {
     this._dispatchDue();
     this._shapeSwarmFire();
     this._reinforceSwarm(run);
+    this._dispatchLight(run);
     this._sweepFlares();
     this._commitLastThree();
     this._commitStragglers();
@@ -580,6 +588,7 @@ export const survivalWave = {
         0,
       );
     }
+    this._planLight(run, wave);
     this._publishThreat();
   },
 
@@ -627,6 +636,7 @@ export const survivalWave = {
       });
     }
     this._dispatchDue();
+    this._dispatchLight(run);
     this._shapeSwarmFire();
     this._publishWaveProgress({ force: true });
     this._checkCleared(run);
@@ -2523,6 +2533,87 @@ export const survivalWave = {
     return this._census().actionable;
   },
 
+  /**
+   * The light swarm (settings.gameplay.lightSwarm): the round's light kinds leave the ship schedule and its
+   * stream and arrive as rows instead, in far larger numbers. Champions, debuts, walls, named and freight
+   * bodies stay ships. With the switch off this returns at once and the round is untouched.
+   */
+  _planLight(run, wave) {
+    const swarm = this._swarm;
+    if (!bigSwarmOn(this.state.settings) || !this.helpers?.pack) return;
+    if (!swarm || swarm.circuit || !(swarm.killTarget > 0) || run.telemetry?.saucerFlight) return;
+    const isLight = (id) => LIGHT_KIND_IDS.includes(id);
+    const stays = (entry) => !isLight(entry.enemyId) || entry.champion === true || entry.debut === true
+      || entry.wall === true || entry.rideFreight === true || !!entry.characterScoreId;
+    const roster = Array.isArray(swarm.roster) && swarm.roster.length ? swarm.roster : swarmRosterFor(wave);
+    const weigh = (list) => list.reduce((sum, e) => sum + (Number(e.weight) || 0), 0);
+    const lightRoster = roster.filter((e) => isLight(e.enemyId));
+    const shipRoster = roster.filter((e) => !isLight(e.enemyId));
+    const taken = this._pending.filter((item) => !stays(item.entry));
+    this._pending = this._pending.filter((item) => stays(item.entry));
+    // The Choir is won by finding its singer, and only a ship can sing: the first zealot stays one.
+    if (swarmCourseFor(wave, run.arenaId)?.twistId === 'choir' && !this._pending.length) {
+      const at = taken.findIndex((item) => item.entry.enemyId === 'choir_zealot');
+      if (at >= 0) {
+        const { index, entry } = taken[at];
+        this._pending.push({ index, entry: { ...entry, count: 1 } });
+        taken[at] = { index, entry: { ...entry, count: entry.count - 1 } };
+      }
+    }
+    // The opening beat waits for a first ship to fall. With none left to open it, the crowd opens the round.
+    if (this._openingBeat && !this._pending.some((item) => item.entry.afterOpeningBeat !== true)) this._openingBeat = null;
+    const scheduledShips = this._pending.reduce((n, item) => n + (item.entry.count || 0), 0);
+    const all = weigh(roster);
+    const lightShare = all > 0 ? weigh(lightRoster) / all : 1;
+    const ships = shipRoster.length
+      ? Math.max(scheduledShips, Math.round(swarm.killTarget * (1 - lightShare))) : scheduledShips;
+    swarm.roster = shipRoster.length ? shipRoster : roster;
+    this._plannedBodies = ships + this._carriedAdmitted;
+    const kinds = lightRoster.length ? lightRoster
+      : taken.map((item) => ({ enemyId: item.entry.enemyId, weight: item.entry.count || 1 }));
+    this._light = { total: waveLightCount(wave), sent: 0, dead: 0, arc: 0, nextAt: 0,
+      roster: kinds.length ? kinds : [{ enemyId: 'wasp_swarmer', weight: 1 }] };
+    // The pay ledger shares out what the replaced ships would have paid, so it must know how many and which.
+    const takenCount = taken.reduce((n, item) => n + (item.entry.count || 0), 0);
+    this.bus.emit('light:planned', { wave, total: this._light.total, level: swarmLevel(wave),
+      replaced: Math.max(takenCount, swarm.killTarget - ships),
+      mix: this._light.roster.map((e) => ({ role: e.role, weight: Number(e.weight) || 1 })) });
+  },
+
+  /** One arc at the normal arrival distance, on a bearing the run's seed picks. */
+  _dispatchLight(run) {
+    const light = this._light;
+    if (!light || light.sent >= light.total || this._cursor < light.nextAt || this._openingBeat) return;
+    const player = this.state.entities?.get?.(this.state.playerId);
+    if (!player?.pos) return;
+    const rng = mulberry32(swarmStreamSeed(run.seed, this._wave, LIGHT_STREAM + light.arc));
+    const bearing = rng() * Math.PI * 2;
+    const total = light.roster.reduce((sum, e) => sum + (Number(e.weight) || 1), 0);
+    const size = Math.min(LIGHT_ARC.size, light.total - light.sent);
+    for (let i = 0; i < size; i++) {
+      let roll = rng() * total, pick = light.roster[0];
+      for (const entry of light.roster) {
+        roll -= Number(entry.weight) || 1;
+        if (roll <= 0) { pick = entry; break; }
+      }
+      const angle = bearing + (rng() - 0.5) * LIGHT_ARC.spreadRad;
+      const reach = this._spawnDistance + rng() * LIGHT_ARC.depthWu;
+      this.helpers.pack.spawn({ enemyId: pick.enemyId, swarm: true,
+        x: player.pos.x + Math.cos(angle) * reach, z: player.pos.z + Math.sin(angle) * reach });
+    }
+    light.sent += size;
+    light.arc += 1;
+    light.nextAt = Math.max(0, this._cursor) + LIGHT_ARC.gapTicks;
+  },
+
+  _lightOwed() {
+    return !!this._light && (this._light.sent < this._light.total || this.helpers.pack.count() > 0);
+  },
+
+  _onLightKilled(payload) {
+    if (this._light) this._light.dead = Math.min(this._light.total, this._light.dead + (payload?.removedCount || 0));
+  },
+
   _checkCleared(run) {
     if (this._cleared || !this._active) return;
     if (!this._swarm) {
@@ -2561,6 +2652,7 @@ export const survivalWave = {
     // Corpses can linger after resolving. A timed round leaves survivors in the room.
     if (this._swarm.killTarget) {
       if (this._admittedTotal < this._plannedBodies || this._pendingBodies() > 0 || this._actionableCohortCount() > 0) return;
+      if (this._lightOwed()) return;
       this._retireDisabledLeftovers();
     } else if (kind === 'survive'
       ? this._elapsedTicks() < this._durationTicks
@@ -2571,6 +2663,8 @@ export const survivalWave = {
   _finishWave(run, circuitKind, lost, secured) {
     const swarm = this._swarm;
     const spec = swarm?.circuit;
+    // Brood hold no round open: pay for any that died this step before the round stops being live.
+    this.helpers?.broodRows?.settle?.();
     this._cleared = true;
     this._active = false;
     // Final progress comes before the clear receipt. Listeners can read the closed wave.
@@ -2666,6 +2760,7 @@ export const survivalWave = {
     this._admittedTotal = 0;
     this._requestedTotal = 0;
     this._plannedBodies = 0;
+    this._light = null;
     this._resolved = 0;
     this._carriedAdmitted = 0;
     this._spawnDistance = SURVIVAL_SPAWN_DISTANCE;
@@ -2816,13 +2911,15 @@ export const survivalWave = {
       return;
     }
     if (this._plan?.swarm?.killTarget > 0) {
-      const remaining = Math.max(0, this._plannedBodies - this._resolved);
+      const light = this._light;
+      const total = this._plannedBodies + (light ? light.total : 0);
+      const remaining = Math.max(0, total - this._resolved - (light ? light.dead : 0));
       if (!force && remaining === this._lastProgressSecond) return;
       this._lastProgressSecond = remaining;
       this._emit('run:waveProgress', {
         wave: this._wave,
         remaining,
-        total: this._plannedBodies,
+        total,
         completionKind: 'cohort',
         objectiveKind: this._plan?.objective?.kind || 'resolve_hostiles',
         objectivePopulation: this._plan?.objective?.population || 'ships',

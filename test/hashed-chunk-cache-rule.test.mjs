@@ -97,7 +97,7 @@ test('every chunk the linker names is long-cached on the web and the desktop ser
   const stable = [...entries, 'index.html', RELEASE_RECEIPT_FILE, 'ui/bootEntry.js',
     ...RUNTIME_WORKERS.map(spec => spec.output),
     ...RELEASE_COPY_MAPPINGS.map(mapping => mapping.destination).filter(path => !path.includes('/') && /\.\w+$/.test(path))];
-  assert.ok(stable.includes('crowd_core.wasm') && stable.some(path => path.startsWith('workers/')), String(stable));
+  assert.ok(stable.includes('battle.wasm') && stable.some(path => path.startsWith('workers/')), String(stable));
   for (const name of stable) {
     assert.equal(isHashedChunkPath(name), false, `${name} is a stable name`);
     assert.doesNotMatch(webCache(name), /immutable/, `vercel.json must not pin ${name}`);

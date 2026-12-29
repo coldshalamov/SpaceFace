@@ -36,9 +36,9 @@ import {
 import { pickupCustodyAllowsCollector } from './pickupCustody.js';
 import { combatEventPosition } from '../combat/combatEventPosition.js';
 import { isRepairCanisterEntity } from './pickupKind.js';
-import { arenaFloorLawFor, isFloorLawBody } from '../data/arenaFloorLaw.js';
+import { isFloorLawBody } from '../data/arenaFloorLaw.js';
 import { isRedBarrel } from '../data/redBarrel.js';
-import { activeFoundryHall } from '../systems/foundryHallRuntime.js';
+import { resolveArenaFloorLaw } from '../systems/foundryHallRuntime.js';
 import {
   ensureActivityClassified,
   resetActivityRuntimeForRestore,
@@ -77,7 +77,7 @@ import {
 } from '../world/farActorTable.js';
 import { dressingStaticLayerFor, getDressingRow } from '../world/dressingTable.js';
 import { flyProjectiles, projectileStoreFor, projectileStoreOf, projectileRadius, projectileDamage, stampHitBolt } from './projectileFlight.js';
-import { preloadLaneCore } from './crowdCore/loader.js';
+import { preloadBattleCore } from './battle/battleCore.js';
 import { observeAppliedImpulse } from '../combat/stuntEvidence.js';
 const projectileFlightDefaults = {
   steps: 1, substeps: 6, h: 0, ox: 0, oz: 0, fly: null, store: null,
@@ -549,7 +549,8 @@ export const physics = {
         const current = (id, rec) => owner.records.get(id) === rec && rec.entity.id === id
           && rec.entity.alive !== false && !recordBelongsToPriorLife(rec, rec.entity);
         for (const pair of this._impactContacts.values()) {
-          if (!current(pair.aId, pair.a) || !current(pair.bId, pair.b)) continue;
+          if (!current(pair.aId, pair.a) || !current(pair.bId, pair.b)
+            || !Object.hasOwn(payload.bodies, pair.aId) || !Object.hasOwn(payload.bodies, pair.bId)) continue;
           const a = String(pair.aId), b = String(pair.bId);
           const speed = pair.tick === this.state.tick ? Math.max(0, pair.closingSpeed) : 0;
           contacts.push(a < b ? [a, b, speed] : [b, a, speed]);
@@ -737,12 +738,12 @@ export const physics = {
 
   async prepareBackend(state, options = {}) {
     // Synchronous headless simulations also use the native flight columns.
-    // Worker hosts have already claimed them before constructing this state.
+    // Worker hosts have already loaded them before constructing this state.
     const receipt = this.helpers.nativeReceipt;
     const current = () => this.state === state && this.helpers.nativeReceipt === receipt
       && this.helpers.nativeWorldCurrent?.() !== false;
     if (!current()) return false;
-    if (!receipt) await preloadLaneCore();
+    if (!receipt) await preloadBattleCore();
     if (!current()) return false;
     const reset = options.reset === true;
     if (options.sg02Snapshot && typeof options.sg02Snapshot === 'object') {
@@ -1505,6 +1506,8 @@ export const physics = {
     const weapons = this.registry?.get?.('weapons');
     const visited = this._projectileVisited;
     const swarmArena = this.registry?.get?.('swarmArena');
+    // The one door to light enemies, in every mode.
+    const pack = this.helpers?.pack;
     const swarmRoundIsLive = state?.mode === 'flight' && state.run?.kind === 'survival'
       && state.run.phase === 'active' && state.run.ruleset === 'swarm';
     const sweepOne = (proj, boundSlot) => {
@@ -1555,13 +1558,13 @@ export const physics = {
         // An entity already overlapping at the start wins every Brood tie.
         // Only the pilot and credited allies can strike the pack.
         let broodCandidate = null;
-        if (swarmRoundIsLive && (!bestTarget || this._bestSegmentHitScratch.t > 0)
-          && typeof swarmArena?.queryBroodProjectileHit === 'function'
-          && (proj.ownerId === state.playerId || swarmArena.creditsBroodHit?.(proj.ownerId))) {
+        if ((swarmRoundIsLive || pack?.any()) && (!bestTarget || this._bestSegmentHitScratch.t > 0)
+          && pack
+          && (proj.ownerId === state.playerId || swarmArena?.creditsBroodHit?.(proj.ownerId) || pack.takesShot?.(proj.ownerId))) {
           const request = this._broodSweepRequestScratch;
           request.radius = radius;
           request.projectile = proj;
-          broodCandidate = swarmArena.queryBroodProjectileHit(request, this._broodHitScratch);
+          broodCandidate = pack.sweep(request, this._broodHitScratch);
         }
         // Linked shield pylons (packet 06): a hostile round stops at the first panel crossing on this
         // SAME path. The shared geometry read decides (relation-selective: the owner's and allies'
@@ -1602,13 +1605,14 @@ export const physics = {
           const previousX = proj.pos.x, previousZ = proj.pos.z;
           proj.pos.x = broodCandidate.x;
           proj.pos.z = broodCandidate.z;
-          const brood = swarmArena.commitBroodProjectileHit(broodCandidate, {
+          const contact = {
             projectileId: proj.id,
             ownerId: proj.ownerId,
             damage: projectileDamageOf(proj),
             sourceId: proj.data?.weaponId || null,
             damageType: proj.data?.damageType || null,
-          });
+          };
+          const brood = pack.commit(broodCandidate, contact);
           if (brood?.ok === true) {
             this._diag.sweptProjectileHits++;
             struck = brood.target;
@@ -2721,21 +2725,4 @@ function segmentCircleHitInto(out, start, end, center, radius, entry) {
   out.x = cx + nx * radius; out.z = cz + nz * radius;
   out.nx = nx; out.nz = nz;
   return true;
-}
-
-// FLOOR-GRAVITY-1: the live arena's floor law with the hall's anchor and extents, or null. The
-// Foundry's law applies only inside a live Foundry Swarm run with its hall fixed;
-// every other place (open space) has no law.
-const FLOOR_LAW_CACHE = new WeakMap();
-export function resolveArenaFloorLaw(state) {
-  const hall = activeFoundryHall(state);
-  if (!hall || !hall.at) return null;
-  const base = arenaFloorLawFor(state.run && state.run.arenaId);
-  if (!base) return null;
-  const cached = FLOOR_LAW_CACHE.get(hall);
-  if (cached && cached.base === base) return cached.law;
-  const law = Object.freeze({ ...base, floorTopY: hall.floorTopY ?? base.floorTopY,
-    at: Object.freeze({ x: hall.at.x, z: hall.at.z }), halfX: hall.halfX, halfZ: hall.halfZ });
-  FLOOR_LAW_CACHE.set(hall, { base, law });
-  return law;
 }

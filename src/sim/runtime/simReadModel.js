@@ -286,11 +286,14 @@ function projectMarketLive(v) {
   return out;
 }
 
+// With no recent blow the search went through the whole 4096-row ring on every pass.
+const impactReads = new WeakMap();
+
 function projectCombatTraceForPause(v, playerId) {
   if (!isCanonicalObject(v) || !Array.isArray(v.events)) return v;
   return {
     playerId: playerId == null ? null : playerId,
-    latestPlayerImpact: latestPlayerImpactFromTrace(v, playerId),
+    latestPlayerImpact: latestPlayerImpactFromTrace(v, playerId, impactReads),
   };
 }
 
@@ -1062,25 +1065,26 @@ function scheduleDomainPath(metadata, node) {
   metadata.scheduledBytes = node.bytes;
 }
 
-// After a row survives an update unchanged, compare its actual fields first.
-// Keep the snapshot private: neither live writes nor an in-place mirror merge
-// can modify it. Changing rows never build snapshots. Unusual shapes (including
-// cycles) fall back to the canonical signer, as do key order changes.
-function rememberCombatValue(value, depth = 0) {
+// After a row or leaf survives a signing unchanged, compare its actual fields first:
+// that costs a fraction of writing and hashing its canonical text. Keep the snapshot
+// private: neither live writes nor an in-place mirror merge can modify it. Changing
+// values never build snapshots. Unusual shapes (including cycles) fall back to the
+// canonical signer, as do key order changes.
+function rememberValue(value, depth = 0) {
   if (value === null || typeof value !== 'object') return value;
-  if (depth > 10) throw new RangeError('Non-tree combat record');
-  if (Array.isArray(value)) return Array.from(value, v => rememberCombatValue(v, depth + 1));
-  if (!isCanonicalObject(value)) throw new TypeError('Non-record combat value');
+  if (depth > 10) throw new RangeError('Non-tree value');
+  if (Array.isArray(value)) return Array.from(value, v => rememberValue(v, depth + 1));
+  if (!isCanonicalObject(value)) throw new TypeError('Non-record value');
   const keys = Object.keys(value);
-  return { keys, fields: keys.map(k => rememberCombatValue(value[k], depth + 1)) };
+  return { keys, fields: keys.map(k => rememberValue(value[k], depth + 1)) };
 }
 
-function sameCombatValue(value, saved) {
+function sameAsRemembered(value, saved) {
   if (Object.is(value, saved)) return true;
   if (!value || !saved || typeof value !== 'object' || typeof saved !== 'object') return false;
   if (Array.isArray(value)) {
     if (!Array.isArray(saved) || value.length !== saved.length) return false;
-    for (let i = 0; i < value.length; i++) if (!sameCombatValue(value[i], saved[i])) return false;
+    for (let i = 0; i < value.length; i++) if (!sameAsRemembered(value[i], saved[i])) return false;
     return true;
   }
   if (!saved.fields || !isCanonicalObject(value)) return false;
@@ -1088,7 +1092,7 @@ function sameCombatValue(value, saved) {
   if (keys.length !== saved.keys.length) return false;
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i];
-    if (key !== saved.keys[i] || !sameCombatValue(value[key], saved.fields[i])) return false;
+    if (key !== saved.keys[i] || !sameAsRemembered(value[key], saved.fields[i])) return false;
   }
   return true;
 }
@@ -1161,6 +1165,7 @@ export function createDomainDiffer(options = {}) {
       ownerSnapshotSource: undefined,
       combatTraceWatermark: null,
       signedScalar: NO_SIGNED_SCALAR,
+      saved: undefined, // false: signed unchanged once; else a field snapshot of the unchanged leaf; null: cannot have one
       bytes: 0,
       h1: 0,
       h2: 0,
@@ -1212,7 +1217,7 @@ export function createDomainDiffer(options = {}) {
       const old = prior.get(id);
       if (old?.saved) {
         try {
-          if (sameCombatValue(row, old.saved)) {
+          if (sameAsRemembered(row, old.saved)) {
             bytes += (bytes === 4 ? 0 : 1) + old.keySize + old.len;
             continue;
           }
@@ -1223,7 +1228,7 @@ export function createDomainDiffer(options = {}) {
       bytes += (bytes === 4 ? 0 : 1) + keySize + len;
       if (old && old.h1 === h1 && old.h2 === h2 && old.h3 === h3 && old.len === len) {
         if (old.saved !== null && row && typeof row === 'object') {
-          try { old.saved = rememberCombatValue(row); } catch { old.saved = null; }
+          try { old.saved = rememberValue(row); } catch { old.saved = null; }
         }
         continue;
       }
@@ -1380,6 +1385,20 @@ export function createDomainDiffer(options = {}) {
       node.urgentSign = false;
       return;
     }
+    if (node.saved) {
+      let same = false;
+      if (node.lastSign >= 0 && scalar === NO_SIGNED_SCALAR && !sourceChanged && !currentCombatTraceWatermark
+          && (!probeEnabled || node.probeSlot != null)) {
+        try { same = sameAsRemembered(pv, node.saved); } catch { /* a throwing getter still uses canonical semantics */ }
+      }
+      if (same) {
+        stats.signedBytes += node.bytes;
+        node.lastSign = tick;
+        node.urgentSign = false;
+        return;
+      }
+      node.saved = undefined;
+    }
     const roster = path === 'combat.entities' && isCanonicalObject(pv)
       ? signCombatRows(node, pv) : null;
     if (!roster) {
@@ -1392,6 +1411,12 @@ export function createDomainDiffer(options = {}) {
     const sigLen = roster ? roster.bytes : hashScratch.len;
     const changed = roster ? roster.fresh || !!roster.patch : node.lastSign < 0 || sigLen !== node.bytes
       || hashScratch.h1 !== node.h1 || hashScratch.h2 !== node.h2 || hashScratch.h3 !== node.h3;
+    if (node.saved !== null) {
+      // Snapshot on the second quiet signing: a leaf that changes every other pass never builds one.
+      if (changed || roster || scalar !== NO_SIGNED_SCALAR) node.saved = undefined;
+      else if (node.saved === undefined) node.saved = false;
+      else try { node.saved = rememberValue(pv); } catch { node.saved = null; }
+    }
     stats.signedBytes += sigLen;
     node.urgentSign = false;
     node.lastSign = tick;

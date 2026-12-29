@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Scene } from 'three';
 import { PowerFx } from '../src/render/vfx/kit/powerFx.js';
-import { sparkSpec, SPARK_SHAPE } from '../src/render/vfx/kit/sparkField.js';
+import { sparkSpec, SPARK_SHAPE } from '../src/render/vfx/kit/sparkLook.js';
 
 function fixture(type = 'wasp_swarmer', pixel = 0.8) {
   const player = { id: 1, pos: { x: 250, y: 22, z: -100 }, occupantGeneration: 1 };
@@ -47,7 +47,7 @@ test('one live Wasp fork at the current pose across stalls, repeated frames, slo
     assert.equal(rows.length, 3);
     assert.equal(rows.filter(r => r.shape === SPARK_SHAPE.STREAK && r.dx < -12).length, 2);
     assert.ok(rows.every(r => Math.abs(r.x - hull.pos.x + 12 * 0.87) < 0.001));
-    fx.sparks.stream.onUploadCallback();
+    fx.sparks.buffer.onUploadCallback();
   }
   hull.occupantGeneration++;
   fx.update(0, state);

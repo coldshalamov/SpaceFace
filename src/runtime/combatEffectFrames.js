@@ -1,21 +1,15 @@
 // These effects have no entity pose. Publish with the actors instead of the
 // slower domain clock. The first cell names only the sections actually present.
-import { createBroodFrameView, writeBroodFrame } from './broodDrawFrames.js';
 import { createEmergentFrameView, writeEmergentFrame } from './emergentDrawFrames.js';
 import { createCapitalClockView, interpolateCapitalClocks, writeCapitalClocks } from './capitalDrawClocks.js';
 import { recentBoltRetirements, RETIRED_BOLT_CELLS } from '../combat/projectileRetirements.js';
 
-const BROOD = 1, SHOTS = 2, BURST = 4, CLOCKS = 8, RETIRED = 16;
+const SHOTS = 1, BURST = 2, CLOCKS = 4, RETIRED = 8;
 const BURSTS = ['gravity', 'lance', 'grip', 'saucer_horizon'];
 
 export function writeCombatEffects(state, dest) {
-  const brood = state.swarmBrood, wedge = state.hullBurst;
+  const wedge = state.hullBurst;
   let flags = 0, at = 1;
-  if (brood && (brood.aliveCount || brood.poolCount || brood.lobCount || brood.segAliveCount || brood.beams?.length)) {
-    at = writeBroodFrame(brood, dest, at);
-    if (at < 0) return 0;
-    flags |= BROOD;
-  }
   const end = writeEmergentFrame(state.emergent, dest, at);
   if (end !== at) { flags |= SHOTS; at = end; }
   if (wedge?.phase === 'active') {
@@ -38,10 +32,10 @@ export function writeCombatEffects(state, dest) {
 }
 
 function reader() {
-  const brood = createBroodFrameView(), weapons = createEmergentFrameView();
+  const weapons = createEmergentFrameView();
   const active = { picture: weapons.picture }, clocks = createCapitalClockView();
   const wedge = { phase: 'active', kind: null, hits: 0, grip: false };
-  const result = { swarmBrood: null, emergent: null, hullBurst: null };
+  const result = { emergent: null, hullBurst: null };
   const retired = { rows: null, start: 0, end: 0 };
   result.read = ({ data, count }) => {
     const flags = count ? data[0] : 0;
@@ -56,8 +50,7 @@ function reader() {
       }
     }
     let at = 1;
-    if (flags & BROOD) at = brood.read(data, at);
-    if (flags & SHOTS && at > 0) at = weapons.read(data, at);
+    if (flags & SHOTS) at = weapons.read(data, at);
     if (flags & BURST && at > 0) {
       wedge.kind = BURSTS[data[at++]];
       wedge.hits = data[at++];
@@ -66,29 +59,10 @@ function reader() {
     const withClocks = (flags & CLOCKS) && at > 0 && at < count;
     const ok = at === count || withClocks;
     result.capitalDrawClocks = withClocks && clocks.read(data, at) === count ? clocks.view : null;
-    result.swarmBrood = ok && (flags & BROOD) ? brood.view : null;
     result.emergent = ok && (flags & SHOTS) ? active : null;
     result.hullBurst = ok && (flags & BURST) ? wedge : null;
   };
   return result;
-}
-
-function betweenBodies(a, b, t) {
-  // A reused slot or a new wave must appear at its own spawn.
-  if (!a || !b || a.wave !== b.wave) return;
-  for (let i = 0; i < a.cap; i++) {
-    if (!a.alive[i] || !b.alive[i] || a.family[i] !== b.family[i] || a.seedPhase[i] !== b.seedPhase[i]) continue;
-    a.px[i] += t * (b.px[i] - a.px[i]);
-    a.pz[i] += t * (b.pz[i] - a.pz[i]);
-    const da = b.heading[i] - a.heading[i];
-    a.heading[i] += t * (da > Math.PI ? da - 2 * Math.PI : da < -Math.PI ? da + 2 * Math.PI : da);
-  }
-  if (a.lobCount && b.lobCount) for (let i = 0; i < a.lobAlive.length; i++) {
-    if (!a.lobAlive[i] || !b.lobAlive[i] || a.lobT[i] > b.lobT[i] || a.lobTurned[i] !== b.lobTurned[i]) continue;
-    a.lobX[i] += t * (b.lobX[i] - a.lobX[i]);
-    a.lobZ[i] += t * (b.lobZ[i] - a.lobZ[i]);
-    a.lobT[i] += t * (b.lobT[i] - a.lobT[i]);
-  }
 }
 
 function betweenShots(a, b, t, span) {
@@ -117,7 +91,7 @@ export function createCombatEffectView() {
     epoch = generation = undefined;
     shown = next = null;
     presented = NaN;
-    if (state) state.swarmBrood = state.emergent = state.hullBurst = state.capitalDrawClocks = state.boltRetirements = null;
+    if (state) state.emergent = state.hullBurst = state.capitalDrawClocks = state.boltRetirements = null;
     seen = false;
   }
   function accept(frame) {
@@ -146,7 +120,7 @@ export function createCombatEffectView() {
     const old = moment < latest.time && Number.isFinite(previous.time);
     const src = old ? previous : latest;
     if (!src.count) {
-      if (seen) state.swarmBrood = state.emergent = state.hullBurst = state.capitalDrawClocks = state.boltRetirements = null;
+      if (seen) state.emergent = state.hullBurst = state.capitalDrawClocks = state.boltRetirements = null;
       seen = false;
       return;
     }
@@ -158,12 +132,10 @@ export function createCombatEffectView() {
         next.read(latest);
         const span = latest.time - previous.time, t = (moment - previous.time) / span;
         interpolateCapitalClocks(shown.capitalDrawClocks, next.capitalDrawClocks, t);
-        betweenBodies(shown.swarmBrood, next.swarmBrood, t);
         betweenShots(shown.emergent?.picture.projectiles, next.emergent?.picture.projectiles, t, span);
       }
       presented = moment;
     }
-    state.swarmBrood = shown.swarmBrood;
     state.emergent = shown.emergent;
     state.hullBurst = shown.hullBurst;
     state.capitalDrawClocks = shown.capitalDrawClocks;

@@ -119,7 +119,7 @@ test('UI-REVIEW-7 ticker: a scrolling headline dwells at least its scroll time b
 
 test('UI-REVIEW-7 phone sheet: the open sheet rule forces #hud opacity 1 for a dimmed HUD', () => {
   const ruleMatch = MOBILE_FLIGHT_LAYOUT_CSS.match(
-    /:root\[data-sf-mobile="1"\]\[data-sf-mobile-flight="1"\] #hud:has\(\.sf-mt-details:not\(\[hidden\]\)\)\s*\{([^}]+)\}/,
+    /:root\[data-sf-mobile="1"\]\[data-sf-mobile-flight="1"\]\[data-mission-details\]\[data-mission-details\] #hud\s*\{([^}]+)\}/,
   );
   assert.ok(ruleMatch, 'the phone sheet-open rule exists in the live layout CSS');
   const rule = ruleMatch[1];

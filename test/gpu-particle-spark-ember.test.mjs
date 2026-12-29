@@ -16,10 +16,10 @@ function colorAt(record, hex, tolerance) {
   close(record.b, color.b, tolerance);
 }
 
-test('the five families fit exactly 6,000 records and hot spawns reuse the warm buffers', () => {
+test('the five families fit exactly the shared particle budget and hot spawns reuse the warm buffers', () => {
   const smokeSheet = new THREE.DataTexture(new Uint8Array(4), 1, 1);
   const pool = createGpuParticlePool(new THREE.Group(), {
-    shardCapacity: 4000, streakCapacity: 96, puffCapacity: 256, smokeSheet,
+    shardCapacity: 4000, streakCapacity: 4000, puffCapacity: 4000, smokeSheet,
   });
   const families = pool.familyList();
   assert.equal(families.reduce((sum, family) => sum + family.capacity, 0), POOL_CAPS.particles.cap);
@@ -32,9 +32,8 @@ test('the five families fit exactly 6,000 records and hot spawns reuse the warm 
     const spawn = (i) => pool[method](0, 2, 0, 5, 2, 1, hash32('impact', i));
     for (let i = 0; i < capacity; i++) assert.equal(spawn(i), i);
     const first = data.slice(0, GPU_PARTICLE_RECORD_STRIDE);
-    assert.equal(spawn(capacity), -1);
-    first[28] = 0; // the oldest resident starts its retirement fade in place
-    assert.deepEqual(data.slice(0, GPU_PARTICLE_RECORD_STRIDE), first, 'overflow fades the resident before slot reuse');
+    assert.equal(spawn(capacity), 0, 'the newest takes the oldest at once');
+    assert.notDeepEqual(data.slice(0, GPU_PARTICLE_RECORD_STRIDE), first);
     pool.advance(0);
     pool.commit();
     assert.equal(mesh.count, capacity);
@@ -58,7 +57,7 @@ test('the five families fit exactly 6,000 records and hot spawns reuse the warm 
     assert.equal(family.geometry, geometry);
     assert.equal(family.mesh, mesh);
   }
-  assert.equal(pool.stats.dropped, 2);
+  assert.equal(pool.stats.dropped, 0);
   pool.dispose();
   smokeSheet.dispose();
 });

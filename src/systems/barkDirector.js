@@ -1209,6 +1209,8 @@ export const barkDirector = {
     };
     let spoke = false;
     forEachLivingWorldActor(state, (entity) => {
+      // A wreck never speaks; a station (a Swarm wall is one) can only name a stunt it saw.
+      if (entity.type === 'wreck' || (entity.type === 'station' && !adventureStunts(state))) return;
       if (!shouldOwnerThink(state.tick, entity, thinkOpts)) return;
       this._queueKnownStunt(entity);
       const situation = classifyBarkSituation(entity, state);
@@ -2287,8 +2289,7 @@ export const barkDirector = {
       if (pressing || !entity || entity === player || entity.id === exceptId || entity.alive === false || !entity.pos) return;
       const dx = Number(entity.pos.x) - Number(player.pos.x);
       const dz = Number(entity.pos.z) - Number(player.pos.z);
-      if (!(dx * dx + dz * dz <= limit)) return;
-      if (!isHostileToPlayer(entity, team, state)) return;
+      if (!(dx * dx + dz * dz <= limit) || !isHostileToPlayer(entity, team, state)) return;
       const ai = (entity.data && entity.data.ai) || {};
       if (isAttackingPlayer(entity, state, String(ai.fsm || ai.state || ai.mode || '').toLowerCase())) pressing++;
     });

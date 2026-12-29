@@ -1,0 +1,27 @@
+namespace battle
+
+// Bullet flight: the wasm form of flyBatch (src/core/projectileFlight.js), which stays the reference for
+// stores that hold their own columns.
+
+/// Advance `count` bullets `steps` native steps in Rapier's f32 substep arithmetic, p = f32(p + f32(v * h)),
+/// in place in w. Positions and h are rounded to f32 on the way in, so a batch of zero steps still rounds.
+@export("fb_fly") pub fn fly(x: [f64], mut w: [f64], count: u32, steps: u32, substeps: u32, h: f64) {
+    // A row past the capacity would land in the next column without a trap.
+    assert(count.to_u64() <= FULL_FLY_CAP)
+    let dt = h.to_f32()
+    for i in 0..count.to_u64() {
+        let px = w[FULL_W_FLY_X + i].to_f32()
+        let pz = w[FULL_W_FLY_Z + i].to_f32()
+        let ax = w[FULL_W_FLY_VX + i].to_f32()
+        let az = w[FULL_W_FLY_VZ + i].to_f32()
+        // Keep the two loops: flattened, the compiler swaps the add's operands and NaN payloads stop matching.
+        for s in 0..steps {
+            for k in 0..substeps {
+                px = px + ax * dt
+                pz = pz + az * dt
+            }
+        }
+        w[FULL_W_FLY_X + i] = px.to_f64()
+        w[FULL_W_FLY_Z + i] = pz.to_f64()
+    }
+}

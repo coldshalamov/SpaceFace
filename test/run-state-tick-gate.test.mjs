@@ -104,3 +104,19 @@ test('live reads and commits agree on optional, reordered and inherited run fiel
   delete inherited.telemetry;
   check(inherited, false);
 });
+
+test('a fork of a run found clean this tick is clean this tick, and one that is not carries nothing', () => {
+  const run = createRunState();
+  run.telemetry = { deep: { rows: [{ a: 1 }] } };
+  assert.equal(validateRunStateForTick(run, 7).ok, true);
+  const fork = { ...run, style: { ...run.style } };
+  assert.equal(validateRunDelta(fork, ['style'], run, 7).ok, true);
+  // What the walk would have found stays unseen until the next tick, as it does for the run itself.
+  run.telemetry.deep.rows.push(new Map());
+  assert.equal(validateRunStateForTick(fork, 7).ok, true, 'shared with the walk the first run had');
+  assert.equal(validateRunStateForTick(fork, 8).ok, false, 'and walked again next tick');
+  assert.equal(validateRunDelta({ ...fork, style: { bad: () => 1 } }, ['style'], run, 7).ok, false);
+  const late = { ...run, style: { ...run.style } };
+  validateRunDelta(late, ['style'], run, 9);
+  assert.equal(validateRunStateForTick(late, 9).ok, false, 'an older tick proves nothing');
+});

@@ -27,6 +27,7 @@
 //
 // manualAimAuthoritative is the player-facing promise "moving the mouse still matters": false only
 // when something is genuinely overriding the cursor (a hostile on the line, or aim correction > 0).
+import { rowBody } from '../core/battle/lightGrab.js';
 import {
   playerLeadSpeed,
   resolvePlayerGunTarget,
@@ -87,7 +88,7 @@ export function createTargetTruth() {
 function selectionEntity(state, id) {
   const live = state.entities && typeof state.entities.get === 'function' ? state.entities.get(id) : null;
   if (live) return live;
-  return resolveWorldPresentationEntity(state, id);
+  return rowBody(state, id) || resolveWorldPresentationEntity(state, id);
 }
 
 /**

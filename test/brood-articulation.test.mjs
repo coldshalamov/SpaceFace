@@ -1,64 +1,72 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Scene } from 'three';
-import { createBroodPresentation } from '../src/render/broodPresentation.js';
-import { SWARM_BROOD_FAMILIES } from '../src/data/swarmBrood.js';
+import { Scene, ShaderLib } from 'three';
+import { createLightSwarm } from '../src/render/lightSwarm.js';
+import { LIGHT_SKIN } from '../src/data/lightSkins.js';
+import { drawRows, lightBody } from './helpers/lightRows.mjs';
 
-function swarm(t) {
-  const scene = new Scene();
-  const rig = createBroodPresentation(scene, 4);
-  t.after(() => rig.dispose());
-  const view = { cap: 4, aliveCount: 2, alive: [1, 0, 1, 0], px: [1, 0, 3, 0], pz: [2, 0, 4, 0],
-    heading: [0, 0, .35, 0], phase: [0, 0, 1, 0], seedPhase: [1, 2, 3, 4], timer: [0, 0, .3, 0],
-    teleX: [0, 0, 60, 0], teleZ: [0, 0, 4, 0], family: [0, 0, SWARM_BROOD_FAMILIES.findIndex(x => x.id === 'charger'), 0] };
-  const frame = (simTime, reducedMotion = false) => rig.update(view, 1/60, { simTime, reducedMotion });
-  return { rig, view, frame, texture: rig.mesh.morphTexture };
-}
+const skin = LIGHT_SKIN['brood:charger'];
+const charger = (phase = 1, gen = 0) => lightBody({
+  slot: 2, x: 3, z: 4, skin, phase, pattern: 1, warn: .6, tx: 60, tz: 4, reach: 10,
+}).with(1, gen);
 
-test('armour stays on the instanced body, winds up, sweeps back and follows its packed slot', t => {
-  const { rig, view, frame, texture } = swarm(t);
-  const data = texture.image.data;
-  const original = JSON.stringify(view);
-  frame(1);
-  assert.equal(JSON.stringify(view), original);
-  assert.equal(rig.mesh.count, 2);
-  assert.equal(texture.image.height, 4);
-  assert.ok(data[4] > .5 && data[5] === 0 && rig.lanes.count === 1);
-  const held = texture.version;
-  frame(1);
-  assert.equal(texture.version, held);
-  view.alive[0] = 0;
-  view.aliveCount = 1;
-  frame(1);
-  assert.equal(data[1], data[4]);
-  view.phase[2] = 2;
-  frame(1.1);
-  assert.ok(data[2] > .95 && data[1] === 0 && rig.lanes.count === 0);
-  assert.equal(rig.mesh.instanceMatrix.array[12], 3);
-  assert.equal(rig.mesh.instanceMatrix.array[14], 4);
-  view.phase[2] = 3;
-  frame(1.25);
-  assert.ok(data[2] < .5);
-  view.seedPhase[2] = 47;
-  view.phase[2] = 4;
-  frame(1.25);
-  assert.ok(Math.abs(data[2] - .62) < .001, 'replacement does not inherit the old pose');
+test('armour winds up, sweeps back and follows its occupant across packed rows', t => {
+  const swarm = createLightSwarm(new Scene());
+  t.after(() => swarm.dispose());
+  const rows = [lightBody({ slot: 0, skin }), charger()];
+  const original = structuredClone(rows);
+  const frame = (list, time, epoch = 1) => drawRows(swarm, list, time, { epoch }, false);
+  frame(rows, 1);
+  assert.deepEqual(rows, original);
+  const batch = swarm.batches.bodies[skin], lane = swarm.batches.marks.lane;
+  const pose = batch.mesh.geometry.attributes.platePose;
+  assert.equal(batch.mesh.count, 2);
+  const open = pose.getX(1);
+  const lifted = batch.mesh.instanceMatrix.array[16 + 13];
+  assert.ok(Math.abs(lifted - .6) > .01 && Math.abs(lifted - .6) <= .35);
+  assert.ok(open > .5 && lane.count === 2, 'outline and filling amber lane');
+  const held = pose.version;
+  frame(rows, 1);
+  assert.equal(pose.version, held);
+  frame([charger()], 1);
+  assert.equal(pose.getX(0), open);
+  assert.equal(batch.mesh.instanceMatrix.array[13], lifted, 'the bob stays with its slot');
+  frame([charger(2)], 1.1);
+  assert.ok(pose.getX(0) < -.95 && lane.count === 1, 'the remaining dash path stays visible');
+  assert.equal(batch.mesh.instanceMatrix.array[12], 3);
+  assert.equal(batch.mesh.instanceMatrix.array[14], 4);
+  frame([charger(3)], 1.25);
+  assert.ok(pose.getX(0) > -.5 && lane.count === 0);
+  frame([charger(4, 1)], 1.25);
+  assert.equal(pose.getX(0), Math.fround(-.62), 'the next occupant starts in its own pose');
+  frame([charger(1, 1)], 1.25, 2);
+  assert.equal(pose.getX(0), open, 'reloading at the same tick cannot inherit plate motion');
 });
 
-test('reduced motion keeps a steady attack silhouette, and neither shape deforms the nose or belly keel', t => {
-  const { rig, frame, texture } = swarm(t);
-  frame(1, true);
-  const version = texture.version;
-  frame(1.1, true);
-  assert.equal(texture.version, version);
-  assert.ok(texture.image.data[4] > .6);
-  const g = rig.mesh.geometry, pos = g.attributes.position;
-  for (const delta of g.morphAttributes.position) {
+test('reduced motion holds its tell and the body shader flexes lit shoulders without moving nose or keel', t => {
+  const swarm = createLightSwarm(new Scene());
+  t.after(() => swarm.dispose());
+  drawRows(swarm, [charger()], 1);
+  const { mesh } = swarm.batches.bodies[skin], g = mesh.geometry;
+  const pose = g.attributes.platePose, version = pose.version;
+  drawRows(swarm, [charger()], 1.1);
+  assert.equal(pose.version, version);
+  assert.equal(mesh.instanceMatrix.array[13], Math.fround(.6), 'no bob under reduced motion');
+  assert.equal(pose.getX(0), Math.fround(.65));
+  const shader = { uniforms: {}, vertexShader: ShaderLib.standard.vertexShader, fragmentShader: ShaderLib.standard.fragmentShader };
+  mesh.material.onBeforeCompile(shader);
+  assert.match(shader.vertexShader, /objectNormal \+= flex\.x \* plateOpenNormal/);
+  assert.match(shader.vertexShader, /transformed \+= flex\.x \* plateOpen/);
+  assert.equal(swarm.batches.marks.lane.mesh.geometry.attributes.platePose, undefined);
+  const pos = g.attributes.position;
+  const nose = Math.max(...Array.from({ length: pos.count }, (_, i) => pos.getX(i)));
+  const keel = Math.min(...Array.from({ length: pos.count }, (_, i) => pos.getY(i)));
+  for (const delta of [g.attributes.plateOpen, g.attributes.plateFold]) {
+    assert.ok(delta.array.some(v => v !== 0));
     for (let i = 0; i < pos.count; i++) {
-      if (pos.getX(i) === Math.fround(3.1) || pos.getY(i) === -.75) {
+      if (pos.getX(i) === nose || pos.getY(i) === keel) {
         assert.equal(Math.hypot(delta.getX(i), delta.getY(i), delta.getZ(i)), 0);
       }
     }
   }
-  assert.equal(rig.segs.geometry.morphAttributes.position, undefined);
 });

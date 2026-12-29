@@ -346,9 +346,9 @@ test('identity-stable slots preserve survivors; ownership change resets newcomer
 });
 
 test('two-phase full-table: newcomer first cannot steal warmed survivors', () => {
-  const fleet = new FamilyProductionFleet(THREE, { textures: {} });
+  const fleet = new FamilyProductionFleet(THREE, { textures: {}, maxShips: 10 });
   const sockets = [{ x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0 }];
-  const N = fleet.maxShips; // 10
+  const N = fleet.maxShips;
   // Warm full table with entities 1..N
   for (let f = 0; f < 20; f++) {
     fleet.beginFrame(A11Y);

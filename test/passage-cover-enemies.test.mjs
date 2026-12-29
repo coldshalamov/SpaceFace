@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { ObjectiveKind } from '../src/ai/contracts.js';
 import { ActivityKind, RulesOfEngagement, normalizeActivity } from '../src/ai/doctrine.js';
 import { witnessLineOfSight } from '../src/combat/lineOfSight.js';
+import * as L from '../src/core/battle/battleLayout.js';
+import { createLightTable } from '../src/core/battle/lightTable.js';
+import { createPackFront } from '../src/core/battle/packFront.js';
 import { createSimulation } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
 import { PASSAGE_BY_SECTOR, passagePoint } from '../src/data/flightPassages.js';
@@ -123,6 +126,69 @@ for (const [site, x, z] of [[catapult, -80, 0], [quarry, -85, -87], [ward, -70, 
     assert.ok(room.damage.some(([, id, d]) => id === drone.id && d > 0));
   });
 }
+
+// Keep the real passage, mine update, Blood grid and damage path. Only the
+// spawn positions and flight of these two-dimensional rows are scripted.
+async function lightMine(t, thrown = false) {
+  const room = await mount(t, catapult, -80, -150);
+  const system = room.registry.get('mines');
+  const mine = thrown ? room.place(-80, -26) : system.placeMine({
+    pos: room.pos(-80, -26), ownerId: room.pilot.id, armDelayS: 0, telegraph: false,
+  });
+  const table = createLightTable({ kinds: { rows: [null, { HULL: 100, RADIUS: 6, MASS: 10 }] } });
+  table.follow(mine.pos.x, mine.pos.z);
+  table.F[L.F_GX] = table.F[L.F_GZ] = -L.CELL * table.world.caps.cols / 2;
+  system.helpers.pack = createPackFront({ table: () => table, credited: id => id === room.pilot.id });
+  const row = z => {
+    const p = room.pos(-80, z);
+    const slot = table.spawn(1, L.ENEMY, p.x, p.z);
+    return { slot, id: `light:${slot}:${table.world.mark.GEN[slot]}` };
+  };
+  const sense = () => {
+    table.world.call.grid();
+    system.update(1 / 60, room.state);
+    room.sim.bus.flush();
+  };
+  return { mine, row, table, sense, blasts: room.blasts };
+}
+
+test('a pilot mine passes over the nearer screened light ship to hit the exposed one', async t => {
+  const { mine, row, table, sense, blasts } = await lightMine(t);
+  const hidden = row(26); // 52 away, across the keel
+  const exposed = row(-80); // 54 away, on the mine’s side
+  sense();
+  assert.deepEqual(blasts, [[mine.id, exposed.id]]);
+  assert.equal(table.world.body.HULL[hidden.slot], 100);
+  assert.equal(table.world.body.HULL[exposed.slot], 100 - mine.data.blastDamage);
+  assert.equal(table.claimed(exposed.slot), true);
+});
+
+test('a pilot mine counts depth to the light flight plane before it can fire', async t => {
+  const { mine, row, sense, blasts } = await lightMine(t);
+  const light = row(-67);
+  mine.pos.y = -45; // 41 in plan, more than 55 in space
+  sense();
+  assert.deepEqual(blasts, []);
+  mine.pos.y = 0;
+  sense();
+  assert.deepEqual(blasts, [[mine.id, light.id]]);
+});
+
+test('an enemy mine needs a player-thrown light ship at contact depth', async t => {
+  const { mine, row, table, sense, blasts } = await lightMine(t, true);
+  const light = row(-38);
+  table.push(light.slot, 40, 0, 1, false);
+  sense();
+  assert.deepEqual(blasts, [], 'an unclaimed flung ship is not the pilot’s throw');
+  table.push(light.slot, 10, 0, 1, true);
+  mine.pos.y = -15; // 12 in plan, more than 18 in space
+  sense();
+  assert.deepEqual(blasts, []);
+  mine.pos.y = 0;
+  sense();
+  assert.deepEqual(blasts, [[mine.id, light.id]]);
+  assert.equal(table.world.body.HULL[light.slot], 100 - mine.data.blastDamage);
+});
 
 for (const y of [0, -45]) {
   test('Inverted Catapult counts depth in an open mine approach at Y ' + y, async t => {

@@ -21,7 +21,6 @@ import { HEAVY_AS_TERRAIN_MASS, isPlayerCreditedKill } from '../combat/impulseKe
 import { combatEventPosition } from '../combat/combatEventPosition.js';
 import { isRunCombatant, createRewardDeathLedger } from '../combat/rewardEligibility.js';
 import { isHostileToPlayer } from './scanner.js';
-import { SWARM_BROOD_MAX } from '../data/swarmBrood.js';
 import {
   SWARM_DROP_KIND,
   SWARM_DROP_INTERVAL,
@@ -72,6 +71,10 @@ export const swarmDrops = {
 
     this._unsubs.push(this.bus.on('entity:killed', (p) => this._onKilled(p)));
     this._unsubs.push(this.bus.on('swarm:broodKills', (p) => this._onBroodKills(p)));
+    this._unsubs.push(this.bus.on('light:killed', (p) => { for (const b of p.batches) this._onLightKills(b); }));
+    // A light wave stands in for a few dozen ships and earns as many power-ups as they would, however many bodies it has.
+    this._lightShare = 1;
+    this._unsubs.push(this.bus.on('light:planned', (p) => { this._lightShare = p?.total > 0 ? Math.min(1, (p.replaced || 0) / p.total) : 1; }));
     // C01-05 — Black Friday's deal: the twist names the drop id and the spot; the
     // drop owner still owns the spawn, the ledger and the receipt.
     this._unsubs.push(this.bus.on('swarm:dropRequested', (p) => this._onDropRequested(p)));
@@ -213,8 +216,14 @@ export const swarmDrops = {
     if (!run || run.phase !== 'active' || this.state.mode !== 'flight' || !payload) return;
     if (payload.wave !== run.wave) return;
     const count = Number(payload.count);
-    if (!Number.isInteger(count) || count < 1 || count > SWARM_BROOD_MAX) return;
+    if (!Number.isInteger(count) || count < 1) return;
     this._advanceDrops(run, count, null, payload);
+  },
+
+  _onLightKills(batch) {
+    const run = liveSwarmRun(this.state);
+    if (!run || run.phase !== 'active' || this.state.mode !== 'flight' || batch.wave !== run.wave || !(batch.count > 0)) return;
+    this._advanceDrops(run, batch.count * this._lightShare, null, batch);
   },
 
   _advanceDrops(run, count, victim, payload) {

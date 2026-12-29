@@ -304,20 +304,24 @@ export function observeProjectileEmission(state, projectile, owner, { parent = n
     const solution = surfaceSolution(state, entity, surfaceLife, record);
     if (solution) surfaces[id] = solution;
   }
+  const flight = playerShot ? flightSolution(state, record.playerHistory, owner, ownerLife) : null;
+  projectile.data ||= {};
+  projectile.data.stuntProjectile = {
+    revision: 2, lifeId: life.id, originalOwnerId: owner.id, originalOwnerLife: ownerLife.id, emissionTick: state.tick,
+  };
+  // A pilot's shot becomes a stunt only by reflecting off a plate, and that needs his own flying or a plate he had
+  // already moved when he fired (observeProjectileReflection). With neither, keep the stamp and no record.
+  if (playerShot && !flight && !Object.values(surfaces).some(s => s.surfaceDisplacement >= s.surfaceWidth || s.surfaceTurn >= 20)) return null;
   const shot = {
     id: projectile.id, lifeId: life.id, tick: state.tick, ownerId: owner.id, ownerLife: ownerLife.id,
     ownerHostile, pos: point(projectile.pos), velocity: point(projectile.vel),
     expectedVelocity: point(projectile.vel), ownerPos: point(owner.pos), encounterId: ownerLife.encounterId,
-    flight: playerShot ? flightSolution(state, record.playerHistory, owner, ownerLife) : null,
+    flight,
     surfaces, rootId: null, reflections: [], invalid: false,
   };
   bindShotRow(shot, projectile, state);
   if (!record.shots[life.id]) ids.push(life.id);
   record.shots[life.id] = shot;
-  projectile.data ||= {};
-  projectile.data.stuntProjectile = {
-    revision: 2, lifeId: life.id, originalOwnerId: owner.id, originalOwnerLife: ownerLife.id, emissionTick: state.tick,
-  };
   return shot;
 }
 /** Called from the actual applied-impulse observer, never from action/hitstun notifications. */

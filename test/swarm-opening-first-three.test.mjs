@@ -18,6 +18,7 @@ import { applyOpeningLesson, planWave } from '../src/systems/survivalWavePlanner
 import { swarmArena } from '../src/systems/swarmArena.js';
 import { SWARM_COURSE_CAST } from '../src/data/swarmCourseCast.js';
 import { swarmGateFor, resetSwarmPressureState } from '../src/data/swarmMode.js';
+import { fakeBroodRows } from './helpers/broodRows.mjs';
 
 const DT = 1 / 60;
 const ARENA = 'helios_core';
@@ -79,6 +80,7 @@ function room(seed = SEED, wave = 1, { retireToken = 1 } = {}) {
   waveSys.init(ctx);
   const arena = Object.create(swarmArena);
   arena.init(ctx);
+  helpers.broodRows = fakeBroodRows();
   return { state, bus, helpers, events, budget, player, waveSys, arena, ctx };
 }
 
@@ -113,8 +115,7 @@ function liveWasps(h) {
 }
 
 function broodAlive(h) {
-  const engine = h.arena && h.arena._brood;
-  return engine && typeof engine.census === 'function' ? engine.census().alive : -1;
+  return h.helpers.broodRows.count();
 }
 
 // The kill path the real emitters use, minus combat: the killed receipt resolves the

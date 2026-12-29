@@ -224,6 +224,7 @@ export const swarmJuice = {
     this._unsubs.push(this.bus.on('combat:damage', (p) => this._onDamage(p)));
     // SWARM-07 B1 — the Brood tier's room wipes ride the same announcer/popups as ship kills.
     this._unsubs.push(this.bus.on('swarm:broodKills', (p) => this._onBroodKills(p)));
+    this._unsubs.push(this.bus.on('light:killed', (p) => { for (const b of p.batches) this._onBroodKills(b); }));
     this._unsubs.push(this.bus.on('run:wavePlanned', (p) => this._onWavePlanned(p)));
     this._unsubs.push(this.bus.on('run:waveStarted', () => this._onWaveStarted()));
     this._unsubs.push(this.bus.on(WAVE_CLEARED_SEAM, (p) => this._onWaveCleared(p)));

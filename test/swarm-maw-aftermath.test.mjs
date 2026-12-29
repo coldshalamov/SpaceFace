@@ -25,8 +25,6 @@ import { swarmArena, SWARM_WRECK_KEEP } from '../src/systems/swarmArena.js';
 import { sweptDiscsOverlap } from '../src/systems/swarmSafety.js';
 import { resolvePhysicsBodySpec } from '../src/core/physicsAuthority.js';
 import { SWARM_MAW_OFFCUT, SWARM_MAW_OFFCUT_TAG } from '../src/data/swarmMawOffcut.js';
-import { createBroodEngine, BROOD_PHASE_WINDUP } from '../src/systems/swarmBrood.js';
-
 const SEED = 4242;
 const DT = 1 / 60;
 // The offcut rule (capitalBossRuntime.js) is still wave-5 only; the id is built from the wave so no test pins a literal wave-5 fight key.
@@ -362,35 +360,6 @@ test('the offcut holds its lifetime through round six, then releases normally', 
 
 // --- chunk bowling (F31) -----------------------------------------------------------------
 
-function broodFixture({ wave = 6 } = {}) {
-  const state = createGameState(SEED);
-  const raw = createBus();
-  const emitted = [];
-  const bus = {
-    on: raw.on.bind(raw),
-    off: raw.off.bind(raw),
-    once: raw.once.bind(raw),
-    emit(event, payload) { emitted.push({ event, payload }); raw.emit(event, payload); },
-  };
-  const player = { id: state.nextEntityId++, alive: true, type: 'ship',
-    pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: 6, mass: 400, hull: 200, hullMax: 200 };
-  state.entities.set(player.id, player);
-  state.entityList.push(player);
-  state.playerId = player.id;
-  state.entityIndex = { __spacefaceEntityIndexV1: true, ready: true,
-    shipLike: [player], asteroids: [], wrecks: [] };
-  state.run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: SEED });
-  state.run.phase = 'active';
-  state.run.wave = wave;
-  state.mode = 'flight';
-  state.player = state.player || { tether: null };
-  const engine = createBroodEngine({ bus, getState: () => state, fieldList: () => null,
-    routeDamage: () => ({ ok: true }) });
-  engine.prepareWave(state.run, wave);
-  engine.spawnWave(state);
-  return { state, bus, emitted, player, engine };
-}
-
 function bossChunk(state, id, pos, vel) {
   const chunk = { id, alive: true, type: 'wreck', collides: true,
     pos: { x: pos.x, z: pos.z }, vel: { x: vel.x, z: vel.z },
@@ -414,37 +383,6 @@ function stepN(engine, state, n) {
     engine.step(state);
   }
 }
-
-test('a thrown boss chunk bowls through the Brood — the room\'s thrown-body law', () => {
-  const h = broodFixture({ wave: 6 });
-  const bodies = h.engine.census().body;
-  const i = firstAlive(bodies);
-  assert.ok(i >= 0, 'the wave fields bodies');
-  // A chunk crossing the flock at throw speed is a thrown rock under the existing law.
-  bossChunk(h.state, 9400, { x: bodies.px[i], z: bodies.pz[i] }, { x: 60, z: 0 });
-  stepN(h.engine, h.state, 3);
-  assert.equal(bodies.alive[i], 0, 'the thrown chunk kills the body it passes through');
-  const kills = h.emitted.filter((e) => e.event === 'swarm:broodKills'
-    && e.payload.cause === 'collision');
-  assert.ok(kills.length >= 1, 'the kill reads collision (SLUNG), like any thrown rock');
-});
-
-test('a still boss chunk is cover — bodies slide off it, nobody dies on it', () => {
-  const h = broodFixture({ wave: 6 });
-  const bodies = h.engine.census().body;
-  const i = firstAlive(bodies);
-  assert.ok(i >= 0);
-  const chunk = bossChunk(h.state, 9401, { x: bodies.px[i], z: bodies.pz[i] }, { x: 0, z: 0 });
-  // A winding body holds its position while the telegraph speaks: the slide-solve is the
-  // only thing that can move it off the piece.
-  bodies.phase[i] = BROOD_PHASE_WINDUP;
-  bodies.timer[i] = 30;
-  stepN(h.engine, h.state, 10);
-  assert.equal(bodies.alive[i], 1, 'a still piece does not kill on contact');
-  const d = Math.hypot(bodies.px[i] - chunk.pos.x, bodies.pz[i] - chunk.pos.z);
-  assert.ok(d >= chunk.radius * 1.05 - 1e-6,
-    `the body slides off the cover instead of standing inside it (${d})`);
-});
 
 // --- the seed stays the seed --------------------------------------------------------------
 

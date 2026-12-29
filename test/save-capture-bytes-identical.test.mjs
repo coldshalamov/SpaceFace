@@ -38,6 +38,7 @@ for (const name of Object.keys(expected)) {
     keys.splice(keys.indexOf('world') + 1, 0, 'drill');
     // Pirate parley/disengage/rumour sections joined the v34 chain (9e40cc5ec6).
     keys.splice(keys.indexOf('combat') + 1, 0, 'pirateParley', 'pirateDisengage');
+    // A raid's light enemies have a section only while a raid is alive: none here.
     keys.splice(keys.indexOf('encounterDirector') + 1, 0, 'pirateRumor');
     keys.splice(keys.indexOf('entropy'), 0, 'runIds', 'barkDirector');
     assert.deepEqual(got.keys, keys, 'envelope key order (the checksum order)');
@@ -45,7 +46,7 @@ for (const name of Object.keys(expected)) {
     assert.equal(got.stepsSha256, got.sha256, 'tool phase inspection returns the same bytes');
     assert.deepEqual(
       got.yieldLabels.filter(label => !['serialize:drill', 'serialize:pirateParley',
-        'serialize:pirateDisengage', 'serialize:pirateRumor'].includes(label)),
+        'serialize:pirateDisengage', 'serialize:pirateRumor', 'serialize:lightPacks'].includes(label)),
       want.yieldLabels);
   });
 }

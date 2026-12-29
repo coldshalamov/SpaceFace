@@ -1,0 +1,202 @@
+namespace battle
+
+// Lines through the crowd (job F2): every body on a line, and line of sight.
+// Like bt_disc: WHO comes from the grid of the last bt_grid, WHERE from b and o. A body born since then is unseen.
+
+/// First time 0..1 at which a point moving from (fromx, fromz) by (dx, dz) is inside the circle; 2.0 = never.
+/// Starting inside or on the edge is 0. Shots use this too.
+pub fn circle_t(fromx: f32, fromz: f32, dx: f32, dz: f32, x: f32, z0: f32, r: f32) -> f32 {
+    let ox = x - fromx
+    let oz = z0 - fromz
+    let rr = r * r
+    if ox * ox + oz * oz <= rr {
+        0.0
+    } else {
+        let a = dx * dx + dz * dz
+        let along = ox * dx + oz * dz
+        if !(a > 0.0) || !(along > 0.0) {
+            2.0
+        } else {
+            // Measured from the closest approach: the textbook b*b - a*c loses the answer in f32 on long lines.
+            let tc = along / a
+            let px = ox - dx * tc
+            let pz = oz - dz * tc
+            let h2 = rr - (px * px + pz * pz)
+            if !(h2 >= 0.0) {
+                2.0
+            } else {
+                let t = (tc - (h2 / a).sqrt()).max(0.0)
+                if t > 1.0 { 2.0 } else { t }
+            }
+        }
+    }
+}
+
+// How far from the line a body's GRID position can be and still be touched now: the line's radius, the widest
+// body in a cell, and what it may have moved since the grid was built (a whole cell, the same as bt_disc).
+priv fn reach_of(r: f32) -> f32 { r + MAX_R + CELL }
+
+// The widest catch radius a body may have (K_CATCH): a bullet's broad phase must allow for it, the way the
+// shots pass in attack.blood allows for it. One constant, shared by bt_first's reach.
+pub const CATCH_R: f32 = 34.0
+
+priv fn first_row(h: [u32], f: [f32], z0: f32, z1: f32, reach: f32) -> i32 {
+    cell_of(z0.min(z1) - reach, f[F_GZ], h[H_COLS].to_i32())
+}
+
+priv fn last_row(h: [u32], f: [f32], z0: f32, z1: f32, reach: f32) -> i32 {
+    cell_of(z0.max(z1) + reach, f[F_GZ], h[H_COLS].to_i32())
+}
+
+/// Grid items of one row that the line can touch: only the stretch of columns under the part of it in that row.
+priv fn band(h: [u32], f: [f32], g: [u32], row: i32, x0: f32, z0: f32, x1: f32, z1: f32, reach: f32) -> (u64, u64) {
+    let cols = h[H_COLS].to_i32()
+    let dx = x1 - x0
+    let dz = z1 - z0
+    let t0: f32 = 0.0
+    let t1: f32 = 1.0
+    if dz != 0.0 {
+        // cell_of piles everything outside the window into the edge rows, so those rows have no outer edge.
+        let low = if row == 1 { z0.min(z1) - reach } else { f[F_GZ] + row.to_f32() * CELL - reach }
+        let high = if row == cols - 2 { z0.max(z1) + reach } else { f[F_GZ] + (row + 1).to_f32() * CELL + reach }
+        let ta = (low - z0) / dz
+        let tb = (high - z0) / dz
+        t0 = ta.min(tb).max(0.0)
+        t1 = ta.max(tb).min(1.0)
+    }
+    if t0 > t1 {
+        (0u64, 0u64)
+    } else {
+        let xa = x0 + dx * t0
+        let xb = x0 + dx * t1
+        span(h, g, row, cell_of(xa.min(xb) - reach, f[F_GX], cols), cell_of(xa.max(xb) + reach, f[F_GX], cols))
+    }
+}
+
+/// Every open enemy or mine row a circle of radius r touches as it moves along the line, in order of (time,
+/// slot), at the true body radius: the one line answer for beams and cuts (bolts ask bt_first, which also
+/// knows catch radii). Slots go to g[g_out..] (where bt_disc answers go), times to f[F_LINE..]. Returns how
+/// many; past LINE_MAX the latest are dropped.
+@export("bt_line") pub fn line(h: [u32], mut f: [f32], b: [f32], u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], e: [f32], mut g: [u32], c: [f32], p: [f32], x0: f32, z0: f32, x1: f32, z1: f32, r: f32) -> u32 {
+    let n = h[H_BCAP].to_u64()
+    let items = g_items(h)
+    let out = g_out(h)
+    let reach = reach_of(r)
+    let count: u64 = 0
+    for row in first_row(h, f, z0, z1, reach)..=last_row(h, f, z0, z1, reach) {
+        let (lo, hi) = band(h, f, g, row, x0, z0, x1, z1, reach)
+        for s in lo..hi {
+            let i = g[items + s]
+            if i >= IS_OUT { continue }
+            let j = i.to_u64()
+            if !open_to_hit(n, u, j) { continue }
+            let t = circle_t(x0, z0, x1 - x0, z1 - z0, b[X * n + j], b[n + j], r + b[RAD * n + j])
+            if !(t <= 1.0) { continue }
+            // Sorted insert that drops the latest when full: rows are not met in time order.
+            let at = count
+            while at > 0 && (t < f[F_LINE + at - 1] || (t == f[F_LINE + at - 1] && i < g[out + at - 1])) {
+                if at < LINE_MAX {
+                    f[F_LINE + at] = f[F_LINE + at - 1]
+                    g[out + at] = g[out + at - 1]
+                }
+                at -= 1
+            }
+            if at < LINE_MAX {
+                f[F_LINE + at] = t
+                g[out + at] = i
+                if count < LINE_MAX { count += 1 }
+            }
+        }
+    }
+    count.to_u32()
+}
+
+// Rows fly at y=0. A pitched shot can enter a hull after it crosses the projected circle,
+// so rank the actual sphere entries, not the projected winner. Keep the common flat path.
+priv fn bolt_t(x0: f32, z0: f32, dx: f32, dz: f32, y0: f32, y1: f32, cx: f32, cz: f32, r: f32) -> f32 {
+    if y0 == 0.0 && y1 == 0.0 { return circle_t(x0, z0, dx, dz, cx, cz, r) }
+    if y0.min(y1) > r || y0.max(y1) < -r { return 2.0 }
+    let ox = cx - x0
+    let oz = cz - z0
+    let dy = y1 - y0
+    let rr = r * r
+    if ox * ox + oz * oz + y0 * y0 <= rr { return 0.0 }
+    let a = dx * dx + dz * dz + dy * dy
+    let along = ox * dx + oz * dz - y0 * dy
+    if !(a > 0.0) || !(along > 0.0) { return 2.0 }
+    // As in circle_t, measure from the closest approach to keep long shots accurate in f32.
+    let tc = along / a
+    let px = ox - dx * tc
+    let pz = oz - dz * tc
+    let py = y0 + dy * tc
+    let h2 = rr - (px * px + pz * pz + py * py)
+    if !(h2 >= 0.0) { return 2.0 }
+    let t = (tc - (h2 / a).sqrt()).max(0.0)
+    if t > 1.0 { 2.0 } else { t }
+}
+
+/// The single earliest hit for a bullet moving from (x0,y0,z0) to (x1,y1,z1), smallest (time, slot).
+/// A body is met at the wider of its radius and its kind's K_CATCH, so the broad-phase reach allows CATCH_R
+/// (the same allowance the shots pass makes). The caller has written `skips` slots to leave out in
+/// g[g_out..]; they are left there untouched. Returns slot + 1, or 0 for none; the time is in f[F_LINE].
+@export("bt_first") pub fn first(h: [u32], mut f: [f32], b: [f32], u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], e: [f32], g: [u32], c: [f32], p: [f32], x0: f32, z0: f32, x1: f32, z1: f32, r: f32, skips: u32, y0: f32, y1: f32) -> u32 {
+    let n = h[H_BCAP].to_u64()
+    let items = g_items(h)
+    let out = g_out(h)
+    let reach = r + CATCH_R + CELL
+    let best_t: f32 = 2.0
+    let best: u64 = 0 // slot + 1; 0 = none yet
+    for row in first_row(h, f, z0, z1, reach)..=last_row(h, f, z0, z1, reach) {
+        let (lo, hi) = band(h, f, g, row, x0, z0, x1, z1, reach)
+        for s in lo..hi {
+            let i = g[items + s]
+            if i >= IS_OUT { continue }
+            let j = i.to_u64()
+            if !open_to_hit(n, u, j) { continue }
+            let skipped: bool = false
+            for q in 0..skips.to_u64() {
+                if g[out + q] == i { skipped = true }
+            }
+            if skipped { continue }
+            let kr = u[KIND * n + j].to_u64() * K_W
+            let t = bolt_t(x0, z0, x1 - x0, z1 - z0, y0, y1, b[X * n + j], b[n + j], r + b[RAD * n + j].max(k[kr + K_CATCH]))
+            if t <= 1.0 && (t < best_t || (t == best_t && (best == 0 || j + 1 < best))) {
+                best_t = t
+                best = j + 1
+            }
+        }
+    }
+    f[F_LINE] = best_t
+    best.to_u32()
+}
+
+/// 0 if this outside body is a rock, wreck or structure (O_KIND 3 or 4) touching the line, else 1.
+priv fn clear_of(h: [u32], o: [f32], i: u64, x0: f32, z0: f32, x1: f32, z1: f32, r: f32) -> u32 {
+    let m = h[H_OCAP].to_u64()
+    let kind = o[O_KIND * m + i]
+    if (kind == 3.0 || kind == 4.0) && solid_entry(o, m, i, x0, z0, x1 - x0, z1 - z0, r) <= 1.0 { 0 } else { 1 }
+}
+
+/// 1 if nothing solid from outside (rock, wreck, structure) stands on the line, else 0. Light bodies and ships do
+/// not block.
+@export("bt_sight") pub fn sight(h: [u32], f: [f32], b: [f32], u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], e: [f32], g: [u32], c: [f32], p: [f32], x0: f32, z0: f32, x1: f32, z1: f32, r: f32) -> u32 {
+    let items = g_items(h)
+    let big = g_big(h)
+    let reach = reach_of(r)
+    let clear: u32 = 1
+    // The few big ones first: they are not in any cell and block most often.
+    for s in 0..h[H_BIGN].to_u64() {
+        clear = clear & clear_of(h, o, g[big + s].to_u64(), x0, z0, x1, z1, r)
+    }
+    if clear == 1 {
+        for row in first_row(h, f, z0, z1, reach)..=last_row(h, f, z0, z1, reach) {
+            let (lo, hi) = band(h, f, g, row, x0, z0, x1, z1, reach)
+            for s in lo..hi {
+                let i = g[items + s]
+                if i >= IS_OUT { clear = clear & clear_of(h, o, (i - IS_OUT).to_u64(), x0, z0, x1, z1, r) }
+            }
+            if clear == 0 { break }
+        }
+    }
+    clear
+}

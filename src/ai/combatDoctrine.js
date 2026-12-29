@@ -27,6 +27,34 @@ import { phaseGeometry } from './core/geometry.js';
 export { CombatDoctrineId, DOCTRINE_TELEGRAPH_TICKS, doctrineTellTicks, normalizeCombatDoctrineId };
 export { MIN_AI_RESPONSE_WINDOW_S, SWARM_TELL_FLOOR_TICKS } from '../data/aiPhaseTable.js';
 
+/**
+ * What each doctrine reads out of a sensor frame, declared here beside the readers. The sensor
+ * owner builds a pack pilot no more than this. Fortify objectives and tether lines ride along at
+ * every level; rocks, wrecks, pickups, shots and wells only reach ALL. A doctrine with no line
+ * here gets ALL, and test/doctrine-sensor-reads.test.mjs fails if one reads past its line.
+ */
+export const SensorReads = Object.freeze({ ALL: 0, SHIPS: 1, HOSTILES: 2 });
+export const COMBAT_DOCTRINE_READS = Object.freeze({
+  [CombatDoctrineId.INTERCEPTOR_FLYBY]: SensorReads.HOSTILES,
+  [CombatDoctrineId.BRAWLER_COMMIT]: SensorReads.HOSTILES,
+  [CombatDoctrineId.TETHER_CONTROL_RAIDER]: SensorReads.HOSTILES,
+  [CombatDoctrineId.SCISSORWAKE]: SensorReads.HOSTILES,
+  [CombatDoctrineId.FIELD_ANCHOR_CONTROLLER]: SensorReads.HOSTILES,
+  [CombatDoctrineId.RANGED_DISENGAGER]: SensorReads.HOSTILES,
+  [CombatDoctrineId.RANGED_STALKER]: SensorReads.HOSTILES,
+  [CombatDoctrineId.CAPITAL_BROADSIDE]: SensorReads.HOSTILES,
+  [CombatDoctrineId.CAPITAL_BROADSIDE_TOLLMAN]: SensorReads.HOSTILES,
+  [CombatDoctrineId.CAPITAL_BROADSIDE_ALA]: SensorReads.HOSTILES,
+  // Wards, custody and the screen point are friendly hulls.
+  [CombatDoctrineId.ESCORT_SCREEN]: SensorReads.SHIPS,
+  [CombatDoctrineId.SWARM_PACK]: SensorReads.HOSTILES,
+  // The wounded retreat looks for an ally to hide behind, then a rock.
+  [CombatDoctrineId.PACK_PURSUIT]: SensorReads.ALL,
+  [CombatDoctrineId.MINE_LAYER_WAKE]: SensorReads.HOSTILES,
+  [CombatDoctrineId.SHIELD_BREAKER]: SensorReads.HOSTILES,
+  [CombatDoctrineId.DETONATOR_RUN]: SensorReads.HOSTILES,
+});
+
 const STRIKE_CLOSE_CAP_TICKS = 240;
 // SF-2b (#4): an egress leg (extend / breakaway / peel / disengage / escape) must point out of the
 // target's reach: its heading is clamped into a cone of this cosine around the away-from-target
@@ -206,6 +234,17 @@ const DETONATOR = Object.freeze({
 });
 // A live fuse stays marked for the entire armed window, including the final charge.
 export const DETONATOR_TELEGRAPH_TICKS = DOCTRINE_TELEGRAPH_TICKS + DETONATOR.maxTicks;
+/** The clocks a light row borrows from the doctrine its ship flies (data/lightKinds.js). */
+export const DOCTRINE_TIMINGS = Object.freeze({
+  tell: DOCTRINE_TELEGRAPH_TICKS,
+  interceptor: Object.freeze({ range: INTERCEPTOR.range, strikeTicks: INTERCEPTOR.minTicks,
+    recoverTicks: INTERCEPTOR.exitTicks, cooldownTicks: INTERCEPTOR.reformTicks }),
+  // Declared below; read when asked, after the module has loaded.
+  get ranged() {
+    return { strikeTicks: RANGED_FIRE_TICKS, recoverTicks: RANGED_RESET_TICKS, cooldownTicks: RANGED_REPOSITION_TICKS };
+  },
+  mine: Object.freeze({ strikeTicks: MINE_DROP_TICKS, recoverTicks: MINE_DISENGAGE_TICKS, cooldownTicks: MINE_REFORM_TICKS }),
+});
 const ATTACK_RUNS = Object.freeze({
   __proto__: null,
   [CombatDoctrineId.INTERCEPTOR_FLYBY]: INTERCEPTOR,

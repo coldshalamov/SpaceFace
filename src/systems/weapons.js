@@ -1,6 +1,7 @@
 import { solveLeadAngle } from '../combat/leadAngle.js';
 import { combatEventPosition } from '../combat/combatEventPosition.js';
 import { beamPitch, beamTip, flightSocket, isAirborne, launchPitch, solveMountLead } from '../combat/aimAssist.js';
+import { bodyOf, lightGrabOf, rowBody } from '../core/battle/lightGrab.js';
 import { lockedBody } from '../combat/aimPoint.js';
 import { tetheredGunTarget } from '../combat/autoTargetMode.js';
 import { entityIndexFresh, registerEntityTag } from '../core/entityQuery.js';
@@ -313,7 +314,7 @@ function targetGenerationMatches(payload, target) {
 function validAutoAimTarget(state, helpers, player) {
   const autoAim = state.input && state.input.autoAim;
   if (!autoAim || autoAim.targetId == null) return null;
-  const autoTarget = helpers.getEntity(autoAim.targetId);
+  const autoTarget = helpers.getEntity(autoAim.targetId) || rowBody(state, autoAim.targetId);
   if (!autoTarget || autoTarget.alive === false || !autoTarget.pos) {
     state.input.autoAim = null;
     return null;
@@ -977,13 +978,15 @@ export const weapons = {
       // window closes. The field only ever exists after a player kick stamped it.
       const staggered = !!(e.data && Number.isFinite(e.data.kickStaggerUntil)
         && e.data.kickStaggerUntil > (Number.isFinite(state.simTime) ? state.simTime : 0));
-      const firing = !!(intent && intent.fire)
+      let firing = !!(intent && intent.fire)
         && !staggered
         && presentationAllowsPlayerFacingAction(e, state)
         && mothlightAllowsFire(state, e);
+      const atSwarm = firing || staggered || !presentationAllowsPlayerFacingAction(e, state) || !mothlightAllowsFire(state, e) ? null : this.helpers.pack?.defendAim?.(e); // allies shoot a raid's rows
+      firing ||= atSwarm != null;
       if (e.physicsSleeping === true && !firing) continue;
       // NPC aim = its intent aimAngle (already a lead/intercept angle from ai.js). fall back to nose.
-      const aim = intent?.aimAngle ?? (firing ? e.rot : null);
+      const aim = atSwarm ?? intent?.aimAngle ?? (firing ? e.rot : null);
       this._serviceShip(e, firing, false, dt, state, aim, null);
     }
   },
@@ -1298,7 +1301,7 @@ export const weapons = {
       const lureDecoy = missileDecoyAim(d);
       let tgt = (decoy || lureDecoy)
         ? null
-        : (d.targetId != null ? this.helpers.getEntity(d.targetId) : null);
+        : (d.targetId != null ? this.helpers.getEntity(d.targetId) || rowBody(state, d.targetId) : null);
       // A recycled entity id is not yesterday's target. The round stays a physical body.
       if (tgt && !guidanceAcceptsTarget(d, tgt)) tgt = null;
       // A cloaked target dark to THIS seeker bleeds its tracking
@@ -2102,7 +2105,7 @@ export const weapons = {
     const damage = (w.dmg != null ? w.dmg : def.dmg)
       * (e.id === state.playerId ? swarmChainDamageScale(state) : 1)
       * swarmWeaponDamageScale(state, e, w.defId) * drumConeMult;
-    this.helpers?.brood?.strike({ pos: origin, radius: range, dir: { x: Math.cos(dir), z: Math.sin(dir) },
+    this.helpers?.pack?.strike({ pos: origin, radius: range, dir: { x: Math.cos(dir), z: Math.sin(dir) },
       halfAngleDeg: def.coneHalfAngleDeg, damage, ownerId: e.id });
     const knockScale = swarmWeaponImpulseScale(state, e, w.defId);
     const packetView = knockScale !== 1
@@ -2245,6 +2248,7 @@ export const weapons = {
       for (const c of candidates) c.seekKey = String(c.id);
       candidates.sort(seekerOrder);
       for (const c of candidates) seen.add(c.id);
+      if (e.id === state.playerId) for (const r of lightGrabOf(state)?.hostiles(e.pos.x, e.pos.z, range, roots.length) || []) seen.add(r.id);
       if (seen.size) seekTargets = Array.from(seen);
     }
     // Echo (SEED-SW-10): while the run owns the record, a fitted player gun duplicates
@@ -2351,7 +2355,7 @@ export const weapons = {
     // Bullets compensate lateral shooter velocity so the aimed line remains the collision line.
     // Missiles keep full inertial launch; their guidance owns the post-launch correction.
     const seekTarget = isMissile && opts?.seekTargetId != null
-      ? state?.entities?.get?.(opts.seekTargetId) : null;
+      ? bodyOf(state, opts.seekTargetId) : null;
     const pitch = launchPitch(e, muzzle, seekTarget || tgt, playerShot && freeAimPoint(state.input), launchSpeed, isMissile);
     let vel;
     if (isMissile) {
@@ -2517,9 +2521,8 @@ export const weapons = {
       this._attackLive.delete(projectile);
       return;
     }
-    const target = payload.brood || (payload.targetId != null && this.helpers && this.helpers.getEntity
-      ? this.helpers.getEntity(payload.targetId)
-      : (state.entities && state.entities.get && state.entities.get(payload.targetId)))
+    const target = payload.brood || (payload.targetId != null && this.helpers?.getEntity
+      ? this.helpers.getEntity(payload.targetId) : state.entities?.get?.(payload.targetId))
       || passageShotSurface(state, payload);
     if (target && !targetGenerationMatches(payload, target)) return;
     const tick = Number.isInteger(state.tick) ? state.tick : 0;
@@ -2532,8 +2535,8 @@ export const weapons = {
       const scratch = this._attackQueryScratch || (this._attackQueryScratch = []);
       const list = collectAttackCandidates(state, origin, reach, scratch, projectile.ownerId,
         projectile.data?.attackSource?.team ?? projectile.team, projectile.data?.attackSource?.life ?? null);
-      return projectile.ownerId === state.playerId && this.helpers?.brood
-        ? this.helpers.brood.targetsNear(origin, reach, list) : list;
+      return projectile.ownerId === state.playerId && this.helpers?.pack
+        ? this.helpers.pack.targetsNear(origin, reach, list) : list;
     } : null;
     const mine = projectile.ownerId === state.playerId;
     const pinball = mine && swarmPairLive(state.run, 'pinball');
@@ -2823,7 +2826,7 @@ export const weapons = {
         const rr = trigR + (ship.radius || 0);
         if (dx * dx + dz * dz <= rr * rr) { triggered = true; break; }
       }
-      triggered ||= d.ownerId === state.playerId && this.helpers?.brood?.targetsNear(mine.pos, trigR).length > 0;
+      triggered ||= d.ownerId === state.playerId && this.helpers?.pack?.targetsNear(mine.pos, trigR).length > 0;
       if (triggered) this._detonateVectorMine(mine, d, state);
     }
   },
@@ -2838,7 +2841,7 @@ export const weapons = {
     const pos = { x: mine.pos.x, z: mine.pos.z };
     const bodies = queryPhysicalBodies(state, pos, radius, this.helpers, this._wellBodies || (this._wellBodies = []));
     const step = Math.min(dt, 1 / 30);
-    this.helpers?.brood?.strike({ pos, radius, dv: -pull * step, edge: 0, ownerId: d.ownerId });
+    this.helpers?.pack?.strike({ pos, radius, dv: -pull * step, edge: 0, ownerId: d.ownerId });
     for (const body of bodies) {
       if (body === mine) continue;
       const dx = pos.x - body.pos.x, dz = pos.z - body.pos.z;
@@ -2965,7 +2968,7 @@ export const weapons = {
     if (!(pull > 0) || !(dt > 0)) return;
     const bodies = queryPhysicalBodies(state, rec.pos, radius, this.helpers, this._wellBodies || (this._wellBodies = []));
     const step = Math.min(dt, 1 / 30);
-    this.helpers?.brood?.strike({ pos: rec.pos, radius, dv: -pull * step, edge: 0, ownerId: rec.ownerId });
+    this.helpers?.pack?.strike({ pos: rec.pos, radius, dv: -pull * step, edge: 0, ownerId: rec.ownerId });
     for (const body of bodies) {
       if (body.id === rec.ownerId || body.id === state.playerId) continue;
       const dx = rec.pos.x - body.pos.x, dz = rec.pos.z - body.pos.z;
@@ -3216,7 +3219,7 @@ export const weapons = {
       return lockedBody(this.state);
     }
     if (id == null) return null;
-    const t = this.helpers.getEntity(id);
+    const t = this.helpers.getEntity(id) || rowBody(this.state, id);
     return t && t.alive ? t : null;
   },
 
@@ -3993,7 +3996,7 @@ function applyAttackHopDamage(host, projectile, spec, hop) {
   packet.statuses = statuses;
   if (hop.target.type === 'brood') {
     const damage = Object.values(packet.channels).reduce((sum, value) => sum + (Number(value) || 0), 0);
-    helpers.brood.strikeTarget(hop.target.id, { damage, ownerId: projectile.ownerId });
+    helpers.pack.strikeTarget(hop.target.id, { damage, ownerId: projectile.ownerId });
     return;
   }
   helpers.routeCombatDamage({

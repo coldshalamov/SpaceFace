@@ -40,7 +40,7 @@ import { ownsFiniteCharonSupplyManifest } from '../world/charonSalvageSupply.js'
 import { syncEntitySectorMembership } from '../core/entityIndex.js';
 import { peekPendingSlam } from './hullFracture.js';
 import { transferRackLots } from './cargoCustody.js';
-import { createVictimRewardRng, isShardVictimType, missionOwnsReward, runOwnsReward } from '../combat/rewardEligibility.js';
+import { claimLightKills, createVictimRewardRng, isShardVictimType, missionOwnsReward, runOwnsReward, wholeShare } from '../combat/rewardEligibility.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { ensureCombatant } from '../combat/runtime.js';
 import { CRYO_LOCK_STATUS_ID, CRYO_LOCK_DURATION_TICKS } from '../combat/cryoLock.js';
@@ -706,6 +706,7 @@ export const lootShards = {
     this._unsubs = [];
     if (this.bus && typeof this.bus.on === 'function') {
       this._unsubs.push(this.bus.on('entity:killed', (p) => this._onKilled(p || {})));
+      this._unsubs.push(this.bus.on('light:killed', (p) => this._onLightKilled(p)));
       this._unsubs.push(this.bus.on('physics:impact', (p) => this._onPodImpact(p || {})));
       this._unsubs.push(this.bus.on('entity:spawned', ({ entity } = {}) => {
         if (entity?.data?.playerThrownFuse === true) this._fuseQuiet = null;
@@ -1311,6 +1312,26 @@ export const lootShards = {
       reason: 'kill:recovery',
       killReward: killRewardOrigin(victim, victim.pos || payload.pos, 1, recipe.tier),
     });
+  },
+
+  // The same recovery fee a hostile hull pays, for rows that have no hull. A run pays through survivalRewards.
+  _onLightKilled(payload) {
+    const state = this.state;
+    if (!claimLightKills(state, payload, 'recovery')) return;
+    for (const row of payload.rows) {
+      if (!row.credited) continue;
+      const victim = { id: row.key, type: 'ship', data: { shipClass: row.shipClass, stableId: row.identity },
+        pos: { x: row.x, z: row.z } };
+      const recipe = killRewardRecipeFor(victim);
+      let amount = rollHullRecoveryCredits(createVictimRewardRng(state.meta?.seed, victim, SHARD_REWARD_SALT), recipe);
+      if (row.share != null) amount = wholeShare(amount * row.share, row.turn);
+      if (!amount) continue;
+      this.bus.emit('economy:grantCredits', {
+        amount,
+        reason: 'kill:recovery',
+        killReward: killRewardOrigin(victim, victim.pos, 1, recipe.tier),
+      });
+    }
   },
 
   settleBrokenRack(payload, victim, spine, rack) {

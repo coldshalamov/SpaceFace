@@ -373,7 +373,9 @@ function isFieldStatus(payload) {
 // rupture nor an explosion voice belongs to the outgoing roster.
 export function isQuietRemoval(reason) {
   return reason === 'save_restore' || reason === 'run_reset' || reason === 'sector_residency'
-    || reason === 'virtualize' || reason === 'counterweight_retire';
+    || reason === 'virtualize' || reason === 'counterweight_retire'
+    // A grabbed light body going back to its row, or cleared with it.
+    || reason === 'light_row' || reason === 'light_reset';
 }
 
 export function isHeroCausalEvent(eventName, payload) {

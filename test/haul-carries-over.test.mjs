@@ -177,7 +177,8 @@ test('a rock on the Rope keeps its speed as well, and only the one he threw is a
   // Throw once inside the active room, with enough speed to coast across
   // the Foundry floor through both stops. Planning can run synchronously
   // inside run:transitioned, before a new impulse would reach the solver.
-  const thrown = h.rock(-140, 220, 30);
+  // Placed in the room, not beside the pilot: where the gather leaves him decides which fixed rock is in the way.
+  const thrown = h.rock(-140 - player.pos.x, 220 - player.pos.z, 30);
   const launchSpeed = 145;
   h.push(thrown, launchSpeed, 0);
   recordImpulseProvenance(thrown, { actorId: player.id, tag: 'massline_throw', appliedTick: state.tick, magnitude: launchSpeed });
@@ -257,17 +258,17 @@ for (const kind of ['crate', 'rock']) test(`a haul on a ${kind}, in the air as t
   assert.deepEqual(heard['haul:burst'].map(p => p.count), [count], 'it bursts once, with all of them');
 });
 
-test('a haul that bursts just before a round, or just before the card, is stopped nowhere', async t => {
-  // The room stops all it holds twice: as the round is planned, which is when the card goes down, and as it starts.
-  for (const [name, stop] of [['thrown after the card', 'run:waveStarted'], ['thrown before it', 'run:wavePlanned']]) {
+// Dispose one full game before starting the next.
+for (const [name, stop] of [['thrown after the card', 'run:waveStarted'], ['thrown before it', 'run:wavePlanned']]) {
+  test(`a haul that bursts just before a round is stopped nowhere (${name})`, async t => {
     const h = await boot(t), { state, player, heard, crate } = h;
     h.rope(crate);
     h.gather(crate, 7);
     // The bodies, not their ids: one that breaks on a wall gives its number to the next ship in.
     const ships = state.haul.ships.map(ship => state.entities.get(ship.id));
     const { stops, restore } = watchSettles(h, ships);
-    // After the card, use the nearby machine bed to split the haul just before
-    // play resumes. Before the card, throw away from the pilot.
+    // Gather can leave the crate at different distances from the machine bed.
+    // After the card, put a fixed rock in its path. Before it, throw away from the pilot.
     const out = v => {
       if (stop === 'run:waveStarted') return h.push(crate, crate.pos.x < 0 ? -v : v, 0);
       const x = crate.pos.x - player.pos.x, z = crate.pos.z - player.pos.z, d = Math.hypot(x, z);
@@ -283,6 +284,11 @@ test('a haul that bursts just before a round, or just before the card, is stoppe
       if (heard['haul:launched'].length > 0) { if (state.haulFlying) out(200); return; }
       // Held still through the break, and then let go.
       if (!ready()) { h.push(crate, 0, 0); return; }
+      if (stop === 'run:waveStarted') {
+        const gap = 4 * 200 * DT;
+        const offset = (crate.pos.x < 0 ? -1 : 1) * (crate.radius + 9 + gap);
+        h.rock(crate.pos.x - player.pos.x + offset, crate.pos.z - player.pos.z, 30, { dynamic: false });
+      }
       out(200);
       h.step();
       h.fire();
@@ -298,8 +304,8 @@ test('a haul that bursts just before a round, or just before the card, is stoppe
     for (const e of moving) assert.deepEqual(after.get(e), before.get(e), `${name}: room moved ship ${e.id}`);
     const told = heard['swarmArena:debrisCarried'].find(p => p.tick === tick);
     assert.ok(moving.every(e => told?.ids.includes(e.id)), 'and the room says all of them are still in here');
-  }
-});
+  });
+}
 
 test('a bare crate thrown into the last ship outlives it, and one left lying goes with its round', async t => {
   for (const thrown of [true, false]) {
@@ -311,6 +317,8 @@ test('a bare crate thrown into the last ship outlives it, and one left lying goe
       const [last, ...rest] = h.ships();
       // The last ship of the round, not of the first group: give the reserves time to come in.
       alone = rest.length ? 0 : alone + 1;
+      // A neighbour's cook-off must not end the round before he has thrown.
+      if (thrown && last) last.hull = released ? Math.min(last.hull, last.hullMax) : 1e6;
       if (thrown) rest.forEach(h.shoot);
       else h.ships().forEach(h.shoot);
       if (thrown && last && alone > 240) {
@@ -412,14 +420,17 @@ test('the crane\'s billet goes with its round, on the Rope or not', async t => {
   const h = await boot(t, { startWave: 11 }), { state, player } = h;
   const billets = () => state.entityList.filter(e => e.alive !== false && e.data?.propRole === 'billet');
   let billet = null;
-  for (let i = 0; i < 3000 && !billet; i++) { h.step(); billet = billets().find(e => !e.data.craneHeld); }
-  assert.ok(billet, 'the crane has dropped one');
-  // Bring it to the pilot.
+  // Bring one to the pilot. A billet the crane lands on the Brood is spent there, so take the next it drops.
   const far = () => Math.hypot(player.pos.x - billet.pos.x, player.pos.z - billet.pos.z);
-  for (let i = 0; i < 900 && far() > 150; i++) {
-    h.push(billet, 150 * (player.pos.x - billet.pos.x) / far(), 150 * (player.pos.z - billet.pos.z) / far());
+  for (let i = 0; i < 4000; i++) {
+    if (!billet?.alive) billet = billets().find(e => !e.data.craneHeld);
+    if (billet) {
+      if (far() <= 150) break;
+      h.push(billet, 150 * (player.pos.x - billet.pos.x) / far(), 150 * (player.pos.z - billet.pos.z) / far());
+    }
     h.step();
   }
+  assert.ok(billet?.alive, 'the crane has dropped one');
   t.diagnostic(`a billet of ${billet.mass} beside a pilot of ${player.mass}, ${far().toFixed(0)} WU away`);
   h.rope(billet);
   h.bus.emit('run:waveCleared', { wave: 11 });

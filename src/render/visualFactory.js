@@ -1,4 +1,5 @@
 import { foundryFreightMaterial, buildFoundryBillet } from './foundryBillet.js';
+import { lightPieceMesh } from './lightPieceMesh.js';
 import { buildHangingGong, buildHeckler, buildIronJaw, buildJanitor, buildVolatileDrum } from './foundryRoundProps.js';
 import { buildAdventureProp } from './adventurePropVisuals.js';
 export { buildFoundryBillet } from './foundryBillet.js';
@@ -7338,6 +7339,8 @@ export function createVisualFactory({
             return stampBuiltVisual(residentActor('masslineSnareAnchor', endpoint, e, () => buildMasslineSnareAnchorShape(endpoint), bindMasslineSnareAnchor));
           }
           case 'wreck': {
+            const piece = lightPieceMesh(e);
+            if (piece) return stampBuiltVisual(piece);
             const file = wreckPackagedFile(e);
             return stampBuiltVisual(readyPackagedWreck(readyBodies, file, e)
               || attachPackagedBody(freezeStaticPresentation(buildWreck(e), { merge: false }), file, e, readyBodies));

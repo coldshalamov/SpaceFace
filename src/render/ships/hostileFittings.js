@@ -4,6 +4,7 @@ import { Surface } from '../machinedSurface.js';
 import { getGeometry } from '../visualResources.js';
 import { bodyDamageTier } from '../vfx/bodyHitRead.js';
 import { carriageSteel, finishCarriageGeometry, trim } from './carriageFinish.js';
+import { damageTierViews } from './shipDamage.js';
 
 // The broad planes are recognition marks at 30 px. In chase the deep leading
 // faces and canted ends carry the same colours. Sections run out from the hull
@@ -215,7 +216,7 @@ function makeCarriage(tool) {
     // The root uses the opposite winding from the outboard cut.
     face(a, seal, trim.spar, 1, null, true);
   }
-  // Lay the survivors down first. Each damage tier is a shorter draw of
+  // Lay the survivors down first. Each damage tier is a shorter prefix of
   // the same buffers. The centre remains legible even under critical damage.
   panel(1, 0, 3, COAL);
   panel(-1, 0, 3, COAL);
@@ -227,20 +228,7 @@ function makeCarriage(tool) {
   panel(-1, 3, 5, STEEL);
   const whole = skin.geometry(true);
   finishCarriageGeometry(whole, uv);
-  return [skin.indices.length, chipped, wounded, critical].map((count, i) => {
-    const g = i ? new THREE.BufferGeometry() : whole;
-    if (i) {
-      for (const [name, attr] of Object.entries(whole.attributes)) g.setAttribute(name, attr);
-      g.setIndex(whole.index);
-      g.boundingBox = whole.boundingBox;
-      g.boundingSphere = whole.boundingSphere;
-    }
-    g.userData.spacefaceSharedAsset = true;
-    // Keep the intact fitting eligible for shared draws. Only a broken
-    // panel needs a partial draw of the same index buffer on its own ship.
-    if (i) g.setDrawRange(0, count);
-    return g;
-  });
+  return damageTierViews(whole, [skin.indices.length, chipped, wounded, critical]);
 }
 
 function carriageViews(id) {

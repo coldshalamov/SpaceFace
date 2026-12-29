@@ -45,6 +45,7 @@ import { swarmRosterFor } from '../src/data/swarmMode.js';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
 import { noteSwarmPilotAction, swarmPilotHasActed } from '../src/systems/swarmSafety.js';
 import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
+import { fakeBroodRows } from './helpers/broodRows.mjs';
 import { quietWellCenter } from '../src/systems/swarmArena.js';
 
 const DT = 1 / 60;
@@ -136,6 +137,7 @@ function boot() {
   runSession.init(ctx);
   survivalWave.init(ctx);
   survivalRun.init(ctx);
+  helpers.broodRows = fakeBroodRows();
   swarmArena.init(ctx);
   survivalArena.init(ctx);
   return { state, bus, emitted, helpers, budget, spawned, ctx, player, fieldsSys: fields };
@@ -220,7 +222,7 @@ test('swarm-overhaul: a fresh ordinary opening fields its horde immediately with
   assert.equal(h.state.run.score, 0, 'reward before input stays +0');
   assert.equal(swarmPilotHasActed(h.state), false, 'an idle stick has not latched a pilot act');
   assert.equal(named(h.emitted, 'run:waveCleared').length, 0, 'the round did not resolve itself');
-  assert.ok(swarmArena._brood.census().alive > 0, 'ordinary brood remains live while the pilot idles');
+  assert.ok(swarmArena.helpers.broodRows.count() > 0, 'ordinary brood remains live while the pilot idles');
   const arenaFields = fields._kernel && typeof fields._kernel.list === 'function'
     ? fields._kernel.list().filter((f) => String(f.id).startsWith('survival_arena_field'))
     : [];

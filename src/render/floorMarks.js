@@ -22,7 +22,7 @@ import * as THREE from 'three';
 import { collectShadowLeaves, shadowBoxForGeometry, SHADOW_FOOTPRINT_PAD } from './floorFootprints.js';
 export { collectShadowLeaves, shadowBoxForGeometry } from './floorFootprints.js';
 import { createRowPublisher } from './dynamicBufferRanges.js';
-import { createBroodContactPass } from './broodPresentation.js';
+import { broodCastersForScene } from './lightSwarm.js';
 import { haulBurstMet } from './vfx/combatContactVfx.js';
 import { blowStrength } from './vfx/crushRead.js';
 import { bodyDamageTier } from './vfx/bodyHitRead.js';
@@ -66,6 +66,8 @@ export const FLOOR_MARK_DENT_MAX_SIZE_WU = 50;
 // 55% by 40 s and stays there (only a retiring mark ever reaches zero: a totem mark still fades out).
 export const FLOOR_MARK_SCORCH_SMALL_WU = 6;
 export const FLOOR_MARK_SCORCH_HEAVY_WU = 14;
+/** Light-row blasts scorch only while the hall is under this share full. */
+export const LIGHT_BLAST_MARK_SHARE = 0.6;
 export const FLOOR_MARK_SCORCH_BOSS_WU = 28;
 // A light hull sprays cinders about one fighter diameter across. Its pressure
 // front reaches neighbours much farther away than the burning fuel does.
@@ -2800,6 +2802,12 @@ export function createFloorMarksSystem(scene, options = {}) {
     addScorch(pos.x, pos.z, finite(p.blastRadius, finite(p.radius, 34)));
   }
 
+  // Rows go off by the dozen. Their scorches only take room the hall has spare, so they can never push
+  // the pilot's own marks into retirement.
+  function onLightBlast(p) {
+    if (ring.activeCount < ring.capacity * LIGHT_BLAST_MARK_SHARE) onExplosion(p);
+  }
+
   // The Adventure room killers (a sinkhole, a planet's limb, a star's corona). In the Foundry no
   // body dies this way: there a body dies of fire only through its Burning status, which
   // `onEntityKilled` reads.
@@ -2968,6 +2976,7 @@ export function createFloorMarksSystem(scene, options = {}) {
     // impulseCharges publishes both chain:detonated and charge:detonated
     // for each sympathetic link. The charge owns the one physical blast.
     sub('charge:detonated', onExplosion);
+    sub('light:blast', onLightBlast);
     sub('environment:detonated', onExplosion);
     sub('swarm:broodBurst', onExplosion);
     sub('swarm:smartBomb', (p) => onExplosion({ pos: p?.pos, radius: 90 }));
@@ -3213,12 +3222,52 @@ export function createFloorMarksSystem(scene, options = {}) {
     lightSamples += 1;
   }
 
-  const mirrorBrood = createBroodContactPass(scene, poolBucketFor, (bucket, matrices, at, strength) => {
-    _light.shear = 0;
-    _light.strength = strength;
-    trackLight();
-    pushShadow(bucket, matrices, at, 0, 0);
-  }, SHIP_CONTACT_STRENGTH, SHADOW_MIN_STRENGTH, SHADOW_Y_OFFSET);
+  // The Brood are rows, not entities: each drawn body lays a contact only, right beneath it, closing off
+  // skylight with no second projected layer and no work-light lookup an insect. Warnings never cast.
+  const broodClip = new THREE.Matrix4();
+  const broodFrustum = new THREE.Frustum();
+  const broodPatch = new THREE.Sphere();
+  const broodPose = new Float32Array(16);
+  function mirrorBrood(camera) {
+    const casters = broodCastersForScene(scene);
+    if (!casters) return;
+    let bucket = null;
+    for (let n = 0; n < casters.batches.length; n++) {
+      const { mesh, matrices: m, stretch } = casters.batches[n];
+      if (!mesh.visible || mesh.parent !== scene || !mesh.count) continue;
+      if (!bucket) {
+        bucket = poolBucketFor(casters);
+        if (!bucket) return;
+        broodClip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+        broodFrustum.setFromProjectionMatrix(broodClip, camera.coordinateSystem, camera.reversedDepth);
+      }
+      const { span, minY } = bucket.box;
+      for (let at = 0; at < mesh.count * 16; at += 16) {
+        const y = m[at + 13];
+        if (!(y > floorY - 8)) continue;
+        for (let k = 0; k < 3; k++) {
+          broodPose[k] = m[at + k] * stretch[0];
+          broodPose[4 + k] = m[at + 4 + k] * stretch[1];
+          broodPose[8 + k] = m[at + 8 + k] * stretch[2];
+          broodPose[12 + k] = m[at + 12 + k];
+        }
+        const sx2 = broodPose[0] ** 2 + broodPose[2] ** 2;
+        const sz2 = broodPose[8] ** 2 + broodPose[10] ** 2;
+        const span2 = span * span * Math.max(sx2, sz2);
+        // A latched body rises with its host above the normal flight plane.
+        const lift = Math.max(0, y + minY * Math.hypot(broodPose[4], broodPose[5], broodPose[6]));
+        const strength = SHIP_CONTACT_STRENGTH * span2 / (span2 + lift * lift);
+        if (!(strength > SHADOW_MIN_STRENGTH)) continue;
+        broodPatch.center.set(m[at + 12], floorY + SHADOW_Y_OFFSET, m[at + 14]);
+        broodPatch.radius = Math.sqrt(span2);
+        if (!broodFrustum.intersectsSphere(broodPatch)) continue;
+        _light.shear = 0;
+        _light.strength = strength;
+        trackLight();
+        pushShadow(bucket, broodPose, 0, 0, 0);
+      }
+    }
+  }
 
   function syncShadows(entityFrame, asteroidPool, camera) {
     frameStamp += 1;
@@ -3247,11 +3296,8 @@ export function createFloorMarksSystem(scene, options = {}) {
         if (!mesh || !isShadowCasterEntity(entity)) continue;
         // A rock already drawn through the instanced pool casts from there.
         if (record.asteroidInstance && asteroidPool && asteroidPool.byEntity.has(entity.id)) continue;
-        // While admission is pending the visible marker carries its own
-        // scale and bank, even when its meshes have joined the shared batch.
-        const marker = mesh.userData?.resolvingMarker;
-        const poseNode = marker?.visible && marker.userData.admissionStandInHull
-          ? marker : mesh.userData?.hull || mesh;
+        // Ships carry tumble pitch/roll and bank on mesh.userData.hull; free bodies carry their pose on the mesh.
+        const poseNode = (mesh.userData && mesh.userData.hull) || mesh;
         poseNode.updateWorldMatrix(true, false);
         if (!(poseNode.matrixWorld.elements[13] > floorY - 8)) continue;
         const bucket = bucketFor(entity, poseNode);
@@ -3267,7 +3313,7 @@ export function createFloorMarksSystem(scene, options = {}) {
       }
     }
 
-    if (camera?.isCamera) mirrorBrood(camera, floorY);
+    if (camera?.isCamera) mirrorBrood(camera);
     shadowMesh.count = shadowCount;
     shadowMesh.visible = shadowCount > 0;
     publishShadow.flush();

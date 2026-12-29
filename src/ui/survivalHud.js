@@ -855,12 +855,16 @@ export const survivalHud = {
     const showThreat = run.phase === 'active' || run.phase === 'cleanup';
     const waveProgress = this._waveProgress?.wave === run.wave ? this._waveProgress : null;
     const cohortRemaining = waveProgress?.completionKind === 'cohort' ? waveProgress.remaining : census.remaining;
+    // The cohort's own total can be larger: it includes the light swarm, which the run's threat budget does
+    // not. Never smaller than the census, so with no light swarm the bar reads as it always has.
+    const cohortTotal = waveProgress?.completionKind === 'cohort' && waveProgress.total > census.total
+      ? waveProgress.total : census.total;
     if (showThreat) {
       setHidden(dom.threat, false);
       const populationLabel = threatPopulationLabel(run.ruleset, planForWave?.objective);
       setText(dom.threatWord, populationLabel);
-      setText(dom.threatFig, `${cohortRemaining} / ${Math.max(census.total, cohortRemaining)}`);
-      const fill = census.total > 0 ? (census.total - cohortRemaining) / census.total : 1;
+      setText(dom.threatFig, `${cohortRemaining} / ${Math.max(cohortTotal, cohortRemaining)}`);
+      const fill = cohortTotal > 0 ? (cohortTotal - cohortRemaining) / cohortTotal : 1;
       setStyle(dom.threatFill, 'width', `${Math.round(Math.max(0, Math.min(1, fill)) * 100)}%`);
       setAttr(dom.threat, 'aria-label', `${populationLabel.toLowerCase()} remaining`);
       setAttr(dom.threat, 'aria-valuenow', String(cohortRemaining));
@@ -1063,7 +1067,7 @@ export const survivalHud = {
         && (!swarmChainBridge.bossMoveUntil || simTime < swarmChainBridge.bossMoveUntil)
         ? swarmChainBridge.bossMove : '';
       const baseName = liveName || matchingBridge?.name
-        || formatSwarmRoundName(run, fallbackArena);
+        || formatSwarmRoundName(run, fallbackArena, null, st.settings);
       const bossTwists = endlessTwistBannerText(run.wave, planForWave && planForWave.swarm, run.seed);
       v.bossKicker = bossTwists ? `${kicker} · BOSS · ${bossTwists}` : `${kicker} · BOSS`;
       // The boss bar names the champion's affix trick; the round plate keeps the bare boss name.
@@ -1135,7 +1139,7 @@ export const survivalHud = {
           : Math.max(1, run.wave || 1);
         v.roundMode = 'between';
         v.roundKicker = 'NEXT ROUND';
-        v.roundName = endlessTwistBannerText(upcomingWave, null, run.seed) || formatSwarmRoundName(run, fallbackArena, upcomingWave);
+        v.roundName = endlessTwistBannerText(upcomingWave, null, run.seed) || formatSwarmRoundName(run, fallbackArena, upcomingWave, st.settings);
         // Cleanup lasts as long as this wave's own plan says (a Swarm round's is 45 ticks, not the
         // generic 180), so the countdown reaches zero when the next screen actually opens.
         const planCleanupTicks = planForWave && planForWave.completionRules
@@ -1160,7 +1164,7 @@ export const survivalHud = {
         v.roundMode = 'fight';
         v.roundKicker = kicker;
         v.roundName = endlessTwistBannerText(run.wave, planForWave && planForWave.swarm, run.seed)
-          || formatSwarmRoundName(run, fallbackArena);
+          || formatSwarmRoundName(run, fallbackArena, null, st.settings);
         const timedObjective = objectiveKind === 'survive' || objectiveKind === 'hold'
           || objectiveKind === 'reach' || waveProgress?.completionKind === 'duration';
         const cores = waveProgress && waveProgress.completionKind === 'collect'

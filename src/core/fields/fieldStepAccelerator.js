@@ -270,6 +270,7 @@ export function createFieldStepAccelerator() {
 
   const unionCenterScratch = { x: 0, z: 0 };
   const deliveredScratch = { accepted: false, x: 0, y: 0, z: 0 };
+  const provenanceScratch = { actorId: null, tag: '', magnitude: 0, appliedTick: 0 };
   const resultScratch = { queries: 0, affected: 0, accelSum: 0 };
   const metaSummaryScratch = {
     count: 0,
@@ -979,11 +980,13 @@ export function createFieldStepAccelerator() {
       feedback.fields = mf;
 
       if (evidence.provenance && evidence.provenance.actorId != null) {
-        recordImpulseProvenance(e, {
-          ...evidence.provenance,
-          magnitude: Math.hypot(impX, impZ),
-          appliedTick: tick,
-        });
+        // The record copies what it keeps, so one scratch serves every body. Field evidence
+        // carries only these two besides the field's own description.
+        provenanceScratch.actorId = evidence.provenance.actorId;
+        provenanceScratch.tag = evidence.provenance.tag;
+        provenanceScratch.magnitude = Math.hypot(impX, impZ);
+        provenanceScratch.appliedTick = tick;
+        recordImpulseProvenance(e, provenanceScratch);
       }
 
       const kind = first.field.kind;

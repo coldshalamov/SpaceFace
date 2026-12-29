@@ -268,7 +268,7 @@ export function createLaunchTotemDirector(ctx) {
   }
 
   const mites = (pos, radius, dv, damage) => (state.tick % MITE_EVERY === 0
-    && ctx.helpers?.brood?.strike?.({ pos, radius, damage, dv, edge: 0.6, cause: 'collision', ownerId: state.playerId })?.hits) || 0;
+    && ctx.helpers?.pack?.strike?.({ pos, radius, damage, dv, edge: 0.6, cause: 'collision', ownerId: state.playerId })?.hits) || 0;
 
   // ---- on it ----
 

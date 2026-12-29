@@ -37,7 +37,7 @@ test('INF-043: Pull is a current drawn from the true reach and Shove a front thr
   const pull = cast('well'), shove = cast('repulsor');
   try {
     for (const fx of [pull, shove]) {
-      assert.equal(fx.shells.highWater, 0, 'no contracting or expanding rings');
+      assert.equal(sheets(fx).some((s) => s.kind === SHEET_KIND.BOUNDARY_ARC), false, 'no rings');
       assert.equal(fx.sparks.highWater, 0, 'nothing is shed before something is caught');
     }
     const intake = sheets(pull).filter((s) => s.kind === SHEET_KIND.ACCRETION);

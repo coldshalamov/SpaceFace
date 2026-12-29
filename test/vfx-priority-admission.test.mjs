@@ -313,10 +313,9 @@ test('raw kill positions and nested presentation receipts derive safe near/far p
     'malformed position evidence must stay neutral rather than becoming a zero-distance hero cue');
 });
 
-test('saturated lean shard pool fades the oldest resident and queues the replacement', () => {
-  // b8e86142f9 replaced probe-window rejection with fade-before-reuse: a full
-  // family fades its oldest non-immune record and queues the new spawn; the
-  // queued birth (and its stats) lands when the pool clock drains it.
+test('saturated lean shard pool: what matters more is born at once, what matters less waits', () => {
+  // A full family gives up its least important, oldest record. A newcomer that outranks it takes the
+  // slot in the same step; one that does not outrank anything waits and retires nothing.
   const { system } = makeVfxHarness('low');
   const pool = system._leanEffects;
   const family = pool.families.shard;
@@ -325,21 +324,17 @@ test('saturated lean shard pool fades the oldest resident and queues the replace
   assert.equal(pool.liveCount('shard'), capacity);
   assert.equal(pool.stats.spawns, capacity);
 
-  assert.equal(spawnParticle(system, 0.95), null, 'hero work queues behind the fade instead of writing instantly');
-  assert.equal(pool.stats.spawns, capacity, 'a queued spawn is not counted until it births');
-  pool.advance(0.25);
-  assert.equal(pool.liveCount('shard'), capacity, 'the family stays at capacity, not above it');
+  assert.notEqual(spawnParticle(system, 0.95), null, 'hero work does not wait for a fade');
   assert.equal(pool.stats.spawns, capacity + 1);
-  assert.equal(liveLeanPriorities(system, 'shard').filter((priority) => priority === 0.95).length, 1,
-    'the hero record births into the faded slot');
+  assert.equal(pool.liveCount('shard'), capacity, 'the family stays at capacity, not above it');
 
   const dropsBefore = pool.stats.dropped;
-  assert.equal(spawnParticle(system, 0.01), null, 'weaker work also queues behind a fade');
+  assert.equal(spawnParticle(system, 0.01), null, 'weaker work queues');
   pool.advance(0.25);
   assert.equal(pool.stats.dropped, dropsBefore, 'queued work is not counted dropped unless its queued life expires');
-  assert.equal(pool.liveCount('shard'), capacity);
-  assert.equal(liveLeanPriorities(system, 'shard').filter((priority) => priority === 0.01).length, 1,
-    'the queued weak record births into the next faded slot');
+  assert.equal(liveLeanPriorities(system, 'shard').filter((priority) => priority === 0.95).length, 1);
+  assert.equal(liveLeanPriorities(system, 'shard').filter((priority) => priority === 0.1).length, capacity - 1,
+    'the weaker birth retired nothing that matters more');
 });
 
 test('particle quality change keeps the lean shard live records (boot-fixed capacity)', () => {
@@ -533,4 +528,48 @@ test('phased explosions admit by priority then age, default old callers, and dra
   lifecycle.clear();
   assert.equal(lifecycle.activeCount, 0);
   assert.equal(generic.priority, DEFAULT_VFX_ADMISSION_PRIORITY);
+});
+
+test('a mass death pops every kill: a flash and a puff each, none of them a sprite slot', () => {
+  const { system } = makeVfxHarness('low');
+  // The Node harness has no smoke sheet, so both halves land in the two plain batches.
+  const rows = Array.from({ length: 500 }, (_, i) => ({ x: i % 25, z: Math.floor(i / 25) }));
+  system._onBroodKills({ pos: rows[0], positions: rows });
+  system._integrateSprites(1 / 60);
+  const batches = system._spriteBatches;
+  const written = (b) => b?.writeCount || 0;
+  const flashes = written(batches.glow) + written(batches.lo?.glow);
+  const puffs = written(batches.smoke) + written(batches.flip?.smoke);
+  assert.equal(flashes, 500);
+  assert.equal(puffs, 500);
+  assert.equal(system._liveSpriteCount, 0, 'no sprite slot was taken');
+  for (let i = 0; i < 20; i++) system._integrateSprites(1 / 60);
+  assert.equal(system._popCount, 0, 'and all are gone after their quarter second');
+  assert.equal(written(batches.glow) + written(batches.lo?.glow) + written(batches.smoke), 0);
+});
+
+test('the load-time pop warm-up leaves nothing alive and nothing drawn', () => {
+  const { system } = makeVfxHarness('high');
+  const { glow, smoke, lo } = system._spriteBatches;
+  assert.equal(system._popCount, 0);
+  assert.equal(system._popClock, 0);
+  for (const bucket of [glow, smoke, lo.glow]) {
+    assert.equal(bucket.mesh.count, 0, `${bucket.mesh.name} draws nothing`);
+    assert.equal(bucket.writeCount, 0);
+  }
+  assert.ok(system._popSerial === 0 && system._liveSpriteCount === 0);
+});
+
+// The game builds the spark ring before the particle pool, and may rebuild the pool under it.
+test('the kit sparks go on drawing through a particle pool rebuild, in the order the game builds them', () => {
+  const { system, state } = makeVfxHarness('high');
+  const burst = () => {
+    system._powerFx.lightBlast(0, 0, 24);
+    system._powerFx.sparks.update(system._powerFx.time);
+    return system._powerFx.sparks.geometry.instanceCount;
+  };
+  assert.ok(burst() > 0);
+  system._initLeanEffects(state.render.scene);
+  assert.ok(state.render.scene.children.includes(system._powerFx.sparks.mesh));
+  assert.ok(burst() > 0);
 });

@@ -104,6 +104,7 @@ import {
 } from '../map/tacticalMapGrammar.js';
 import { semanticColor, getFlashReduced } from '../accessibility.js';
 import { entityIndexMarked } from '../../core/entityIndexRead.js';
+import { CROWD_CELL_WU, CROWD_GRID } from '../../render/lightCrowd.js';
 import { isHostileToPlayer } from '../../systems/scannerReadModel.js';
 import { heatZoneInCurrentSector } from '../../systems/heat.js';
 import { resolveWaypointPresentationEntity, resolveObjectiveGatePresentation } from '../navigationWaypoint.js';
@@ -552,6 +553,35 @@ function drawPlayerShip(ctx, x, y, screenAngle, velX, velY, size, hull) {
   ctx.lineTo(0, 1.2);
   ctx.stroke();
   ctx.restore();
+}
+
+// Bodies in a cell -> how solid it reads. Three steps, so a whole frame is three fills.
+const CROWD_STEPS = Object.freeze([[1, 0.28], [3, 0.5], [7, 0.78]]);
+export function drawCrowdDensity(ctx, crowd, project, scale, color) {
+  if (!crowd?.total) return 0;
+  const { grid, gridX, gridZ } = crowd;
+  // A gap between cells keeps each one a mark rather than a wash.
+  const size = Math.max(1.5, CROWD_CELL_WU * scale - 0.75);
+  const at = { x: 0, y: 0 };
+  let drawn = 0;
+  ctx.save();
+  ctx.fillStyle = color;
+  for (let step = 0; step < CROWD_STEPS.length; step++) {
+    const [least, alpha] = CROWD_STEPS[step];
+    const below = CROWD_STEPS[step + 1]?.[0] ?? Infinity;
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    for (let i = 0; i < grid.length; i++) {
+      const n = grid[i];
+      if (n < least || n >= below) continue;
+      project(gridX + (i % CROWD_GRID + 0.5) * CROWD_CELL_WU, gridZ + (Math.floor(i / CROWD_GRID) + 0.5) * CROWD_CELL_WU, at);
+      ctx.rect(at.x - size / 2, at.y - size / 2, size, size);
+      drawn++;
+    }
+    ctx.fill();
+  }
+  ctx.restore();
+  return drawn;
 }
 
 function drawVelocityTail(ctx, x, y, dx, dy, color, alpha) {
@@ -1984,6 +2014,9 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       const atRock = !!looseRock && Math.hypot(c.x - looseRock.x, c.y - looseRock.y) < NEUTRAL_CLUSTER_CELL_PX;
       queueClusterCount(c, NEUTRAL_COUNT_INK, atRock ? 1 : 3);
     }
+
+    // The light swarm as a density under the ship marks: world cells, so they hold still as the pilot flies.
+    drawCrowdDensity(ctx, state?.render?.lightCrowd, project, scale, TACTICAL_MAP_PALETTE.hostile);
 
     // 9. Hostiles (12-role silhouettes + velocity tails + sweep phosphor + off-edge rim pins)
     const visibleHostiles = [];

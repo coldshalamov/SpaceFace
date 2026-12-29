@@ -373,6 +373,11 @@ test('floor projectile casts match Rapier time and normal through misses, overla
       assert.equal(castProjectileBall(R, collider, x, y, z, dx, dz, radius, out), !!hit);
       if (hit) assert.deepEqual([out.t, out.nx, out.nz], [hit.time_of_impact, hit.normal2.x, hit.normal2.z]);
     }
+    // A round between two steps does not move. It is still inside what it is crossing, so one crossing pays once:
+    // a railgun round used to kick a 20 t billet on every step it spent inside, up to 409 units/s (round 11, seed 1).
+    assert.equal(castProjectileBall(R, collider, 1, 0, 1, 0, 0, 0.5, out), true, 'inside');
+    assert.equal(castProjectileBall(R, collider, 2.6, 0, 0, 0, 0, 0.5, out), true, 'touching the skin');
+    assert.equal(castProjectileBall(R, collider, 9, 0, 0, 0, 0, 0.5, out), false, 'clear of it');
   } finally { world.free(); }
 });
 

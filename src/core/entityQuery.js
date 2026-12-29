@@ -394,12 +394,37 @@ let lastSeqMap = null;
 let lastSeqMeta = null;
 const SEQ_LIMIT = 2 ** 30;
 const KEY_SPAN = 2 ** 21;
+// Occupants that recently left a core-written Map, so a holder of per-body records can ask
+// whether any of ITS bodies went instead of re-reading every one of them. A reader further
+// behind than the ring, or behind an unexplained change, is told "yes".
+const GONE_CAP = 256;
 
 function peekMapMeta(entities) {
   if (entities === lastSeqMap) return lastSeqMeta;
   const meta = SEQ_BY_MAP.get(entities) || null;
   if (meta) { lastSeqMap = entities; lastSeqMeta = meta; }
   return meta;
+}
+
+function newMapMeta() {
+  return { seq: makeIdColumn(), owner: [], farOwner: null, size: 0, next: 0, gone: [], removed: 0 };
+}
+
+function noteGone(meta, e) { meta.gone[meta.removed++ % GONE_CAP] = e; }
+function noteAnyGone(meta) { meta.removed += GONE_CAP + 1; }
+
+/** Where this Map's removals stand, or -1 when something other than core changed it. */
+export function entityRemovalCursor(entities) {
+  const meta = peekMapMeta(entities);
+  return meta && meta.size === entities.size ? meta.removed : -1;
+}
+
+/** Whether an occupant `test` accepts may have left since `cursor` (from entityRemovalCursor). */
+export function someEntityRemovedSince(entities, cursor, test) {
+  const meta = peekMapMeta(entities);
+  if (!meta || !(meta.removed - cursor <= GONE_CAP)) return true;
+  for (let i = cursor; i < meta.removed; i++) if (test(meta.gone[i % GONE_CAP])) return true;
+  return false;
 }
 
 function stampSequence(meta, e, seq) {
@@ -425,14 +450,20 @@ export function noteEntityMapAdd(entities, e, hadKey) {
     // insertion sequence starts at this entity with no roster scan needed.
     if (!(entities instanceof Map) || entities.size !== 1
         || !e || e.id == null || entities.get(e.id) !== e) return;
-    meta = { seq: makeIdColumn(), owner: [], farOwner: null, size: 0, next: 0 };
+    meta = newMapMeta();
     SEQ_BY_MAP.set(entities, meta);
     lastSeqMap = entities;
     lastSeqMeta = meta;
+  } else if (!hadKey && entities.size === 1 && meta.size !== 0) {
+    // The Map was cleared behind core's back and is filling again.
+    meta.size = 0;
+    noteAnyGone(meta);
   }
   if (hadKey) {
     const id = e && e.id;
     if (id != null && meta.owner[id] === e) return;
+    if (id != null && meta.owner[id] !== undefined) noteGone(meta, meta.owner[id]);
+    else noteAnyGone(meta);
     // Replacing a value for an existing key keeps the key's Map insertion position.
     const seq = id != null ? columnGet(meta.seq, id) : 0;
     if (seq > 0) { stampSequence(meta, e, seq); return; }
@@ -447,7 +478,7 @@ export function noteEntityMapAdd(entities, e, hadKey) {
 export function noteEntityMapDelete(entities, e, deleted) {
   const meta = peekMapMeta(entities);
   if (!meta) return;
-  if (deleted) meta.size--;
+  if (deleted) { meta.size--; noteGone(meta, e); }
   const id = e && e.id;
   if (id >= 0 && id < ID_COLUMN_CAP && Number.isInteger(id) && meta.owner[id] === e) {
     meta.owner[id] = undefined;
@@ -458,9 +489,11 @@ export function noteEntityMapDelete(entities, e, deleted) {
 function restampMapSequences(entities) {
   let meta = SEQ_BY_MAP.get(entities);
   if (!meta) {
-    meta = { seq: makeIdColumn(), owner: [], farOwner: null, size: 0, next: 0 };
+    meta = newMapMeta();
     SEQ_BY_MAP.set(entities, meta);
   }
+  // A restamp means the Map was not followed entry by entry.
+  noteAnyGone(meta);
   let next = 0;
   for (const e of entities.values()) {
     if (e && typeof e === 'object' && e.id != null) stampSequence(meta, e, ++next);

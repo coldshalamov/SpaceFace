@@ -26,8 +26,6 @@ function setup() {
   }
   const shot = { kind: 'arc_caster', alive: true, x: 25, y: 10, z: 0, vx: 240, vy: 0, vz: 0 };
   state.emergent = { hot: true, projectileLive: 1, projectiles: [shot], owners: {}, presentation: [], presentationCount: 0 };
-  state.swarmBrood = { cap: 2, wave: 3, aliveCount: 1, alive: [0, 1], px: [0, 23], pz: [0, 10], heading: [0, 0.6],
-    phase: [0, 1], timer: [0, 0.5], teleX: [0, 18], teleZ: [0, 50], family: [0, 3], seedPhase: [0, 3.3], affix: [0, 1] };
   state.hullBurst = { phase: 'active', kind: 'lance', hits: 1 };
   return { state, page, shot, view, publish, draw: tick => view.present(page, tick / 60) };
 }
@@ -36,43 +34,30 @@ test('the actor clock carries active ordnance and warning rows between the slowe
   const { state, page, shot, publish, draw } = setup();
   const d = createDomainDiffer({ combatDrawTransport: true });
   const update = d.diff(state, 1);
-  assert.equal(update.updates.some(u => ['emergent', 'hullBurst', 'swarmBrood'].includes(u.segs[0])), false);
-  assert.equal(publish().effectCount, 49);
+  assert.equal(update.updates.some(u => ['emergent', 'hullBurst'].includes(u.segs[0])), false);
+  assert.equal(publish().effectCount, 22);
   draw(1);
-  const bodies = page.swarmBrood, shots = page.emergent.picture.projectiles;
+  const shots = page.emergent.picture.projectiles;
   assert.equal(shots[0].x, 25);
   assert.equal(page.hullBurst.kind, 'lance');
   shot.x += 4;
-  state.swarmBrood.px[1] -= 3;
   const second = publish();
   second.effects.fill(0); // the accepted picture must not alias the table reader's recyclable buffer
   draw(1.5);
   assert.equal(shots[0].x, 27);
-  assert.equal(bodies.px[1], 21.5);
   draw(2);
   assert.equal(shots[0].x, 29);
-  assert.equal(bodies.px[1], 20);
-  assert.equal(bodies.alive[0], 0);
-  assert.equal(bodies.teleX[1], 18);
-  assert.equal(bodies.phase[1], 1);
-  state.swarmBrood = { beams: [{ state: 1, x: 22, z: 17, t: 0.3, total: 1, width: 3, range: 20, a0: 0.1, a1: 0.4 }] };
   state.emergent.hot = false;
   state.hullBurst.phase = 'ready';
-  publish();
+  assert.equal(publish().effectCount, 0);
   draw(3);
   assert.equal(page.hullBurst, null);
   assert.equal(page.emergent, null);
-  assert.equal(page.swarmBrood.aliveCount, 0);
-  assert.equal(page.swarmBrood.beams.length, 1);
-  state.swarmBrood = null;
-  assert.equal(publish().effectCount, 0);
-  draw(4);
-  assert.equal(page.swarmBrood, null);
 });
 
 test('hostile cap retirements follow the presented tick and expire without adding idle rows', () => {
   const { state, page, publish, draw } = setup();
-  state.swarmBrood = state.emergent = state.hullBurst = null;
+  state.emergent = state.hullBurst = null;
   assert.equal(publish().effectCount, 0);
   const shot = { id: 15, type: 'projectile', alive: true, team: 1, occupantGeneration: 9001 };
   state.entityList.push(shot);
@@ -95,26 +80,21 @@ test('slot reuse and new admissions cannot stretch the previous battle into this
   const { state, page, shot, publish, draw, view } = setup();
   publish();
   shot.x = 55_000;
-  state.swarmBrood.px[1] = 124;
-  state.swarmBrood.seedPhase[1] = 0.4;
   publish();
   draw(1.5);
   assert.equal(page.emergent.picture.projectiles[0].x, 25);
-  assert.equal(page.swarmBrood.px[1], 23);
   shot.x = 300;
   publish(2);
   draw(2.5);
   assert.equal(page.emergent.picture.projectiles[0].x, 300);
   view.clear(page);
-  assert.equal(page.swarmBrood, null);
   assert.equal(page.emergent, null);
   assert.equal(page.hullBurst, null);
 });
 
-test('simultaneous full ordnance, hardware, beam flash and ram fit alongside a full Brood picture', () => {
+test('simultaneous full ordnance, hardware, beam flash and ram fit in one frame', () => {
   const { state, shot, publish, draw, page } = setup();
   const w = state.emergent;
-  state.swarmBrood = null;
   w.presentationCount = EMERGENT_POOL.presentation;
   w.projectileLive = EMERGENT_POOL.projectiles;
   w.projectiles = Array(w.projectileLive).fill(shot);
@@ -133,7 +113,7 @@ test('simultaneous full ordnance, hardware, beam flash and ram fit alongside a f
   for (let i = 0; i < 100; i++) state.entityList.push({ id: 100 + i, type: 'projectile', alive: true, team: 1, occupantGeneration: 10 + i });
   assert.equal(reserveProjectileCapacity(state, PROJECTILE_LIVE_CAP), 100);
   const packet = publish();
-  assert.ok(packet.effectCount + 1660 <= RENDER_EFFECT_CAPACITY);
+  assert.ok(packet.effectCount <= RENDER_EFFECT_CAPACITY);
   draw(1);
   assert.equal(page.boltRetirements.end - page.boltRetirements.start, 64 * 3);
   assert.equal(page.capitalDrawClocks.count, 3);

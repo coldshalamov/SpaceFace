@@ -151,6 +151,28 @@ test('nothing in the hall is unlit except lamps and signs', t => {
   source.dispose();
 });
 
+test('only the floor paint program cuts holes, and it cuts before the lights', t => {
+  const lit = lighting(t);
+  const source = new THREE.MeshBasicMaterial();
+  const build = options => {
+    const material = makeFoundryStoredLightMaterial(source, lit, { floor: true, lambert: true, ...options });
+    t.after(() => material.dispose());
+    const shader = { ...THREE.ShaderLib.lambert, uniforms: {} };
+    material.onBeforeCompile(shader);
+    return { key: material.customProgramCacheKey(), glsl: shader.fragmentShader };
+  };
+  t.after(() => source.dispose());
+  const paint = build({ floorLightResponse: 0.35 });
+  for (const floorLightResponse of [0.8, 1, 1.9]) {
+    const solid = build({ floorLightResponse });
+    assert.doesNotMatch(solid.glsl, /\bdiscard\b|#include <alphatest_fragment>/);
+    assert.notEqual(solid.key, paint.key);
+  }
+  const cut = paint.glsl.indexOf('discard;');
+  assert.ok(cut > paint.glsl.indexOf('fwidth(foundryDeckXZ)'), 'the footprint is taken before any pixel is cut');
+  assert.ok(cut < paint.glsl.indexOf('#include <lights_fragment_end>'), 'a chipped pixel pays for no lighting');
+});
+
 test('the shader keeps its contract: hemisphere, ramp, event, no rig, no fixed ambient', t => {
   assert.equal(FOUNDRY_HALL_LIGHTS_STRIPPED, true, 'the rig, ambient and spot-light (headlamp, hero rake) loops are stripped from the hall light chunk: the deck is furnace-lit, never a cream disc under every hull');
   const lit = lighting(t);

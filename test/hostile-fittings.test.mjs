@@ -1,3 +1,4 @@
+import { createCrowdDraw } from '../src/render/instanceLayer/bodyArchetypes.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
@@ -141,6 +142,25 @@ test('the Dart fuse seats through the dorsal socket and stays open between the c
   }
 });
 
+test('matching hostiles share one carriage draw at every damage tier', t => {
+  const scene = new THREE.Scene(), crowd = createCrowdDraw(scene);
+  t.after(() => crowd.dispose());
+  const ships = [1, 2, 3].map((id) => {
+    const made = assemble('wasp_swarmer');
+    scene.add(made.root);
+    crowd.bind(made.root, null, id, id, 'ship');
+    return made;
+  });
+  for (const hull of [100, 50, 20, 7]) {
+    for (const { entity, root } of ships) root.userData.updateDamageState({ ...entity, hull, hullMax: 100 }, 1);
+    scene.updateMatrixWorld(true);
+    crowd.sync(ships.map(made => made.root));
+    assert.ok(ships.every(made => crowd.shares(made.carriage)), 'hull ' + hull);
+    const drawn = scene.children.filter(o => o.isInstancedMesh && o.visible && o.geometry.index.count === ships[0].carriage.geometry.index.count);
+    assert.deepEqual(drawn.map(o => o.count), [3], 'hull ' + hull);
+  }
+});
+
 test('a Wasp winds back on the attack clock, closes on capture and sheds only its own corners', () => {
   const { entity, root, carriage } = assemble('wasp_swarmer');
   const wingman = assemble('wasp_swarmer').carriage;
@@ -158,14 +178,14 @@ test('a Wasp winds back on the attack clock, closes on capture and sheds only it
   assert.equal(wingman.position.x, 0);
   show(1.52, { tetherActive: true, tetherTargetId: 7 });
   assert.equal(carriage.position.length(), 0);
-  assert.equal(wingman.geometry.drawRange.count, Infinity);
   let count = wingman.geometry.index.count;
   for (const hull of [50, 20, 7]) {
     root.userData.updateDamageState({ ...entity, hull, hullMax: 100 }, 2);
-    assert.equal(carriage.geometry.index, wingman.geometry.index);
+    assert.deepEqual(carriage.geometry.index.array,
+      wingman.geometry.index.array.subarray(0, carriage.geometry.index.count));
     assert.ok(carriage.geometry.attributes.uv === wingman.geometry.attributes.uv);
-    assert.ok(carriage.geometry.drawRange.count < count);
-    count = carriage.geometry.drawRange.count;
+    assert.ok(carriage.geometry.index.count < count);
+    count = carriage.geometry.index.count;
   }
   assert.ok(count > wingman.geometry.index.count / 2);
 });

@@ -1,6 +1,6 @@
 // ForceSheetField — pooled instanced 3D force geometry for the five powers (POWERS-LOOK-1).
 //
-// Complements SparkField (particles/debris/dust/embers) with pooled instanced draws for sculpted,
+// Complements the spark ring (particles/debris/dust/embers) with pooled instanced draws for sculpted,
 // non-ring 3D force shapes:
 //   - BOW_WALL      (0): curved open 3D pressure front / Plow bulldozer wall / directional shock crest
 //   - FLANK_CURTAIN (1): silky tapered 3D intake stream / bow emitter horn / aerodynamic plasma wake
@@ -36,6 +36,9 @@ export const SHEET_KIND = Object.freeze({
   LENS_THROAT: 5,
   PLUME_SHEET: 6,
   ACCRETION: 7,
+  // A held, hairline arc at a field's true reach (additive light only, never charged to cover).
+  // x0/y0/z0 centre, p1 arc start, p2 radius, p3 arc span, w0 half width.
+  BOUNDARY_ARC: 8,
 });
 
 const U_SEGS = 32;
@@ -243,6 +246,10 @@ void main() {
     vec2 xz = fA.xz + vec2(local.x * ch - local.y * sh, local.x * sh + local.y * ch);
     world = vec3(xz.x, fA.y, xz.y);
     heightRatio = 1.0;
+  } else if (kind > 7.5) {
+    float a = fB.x + u * fB.z;
+    vec2 dir = vec2(cos(a), sin(a));
+    world = fA.xyz + vec3(dir.x, 0.0, dir.y) * (fB.y + v * fC.x);
   } else if (kind > 6.5) {
     // Spiral in radius space. Cross sections follow the curve normal so the
     // stream stays continuous and does not fold over the aperture.
@@ -286,12 +293,14 @@ void main() {
   float cool = isSustained ? 1.0 : mix(pow(max(1e-4, 1.0 - t), 1.35), 1.0 - t * t, matter);
   float fadeIn = isSustained ? 1.0 : mix(0.72, 1.0, smoothstep(0.0, 0.04, t));
   vColor = vec4(mix(fD.rgb, fE.rgb, t) * fadeIn, cool);
-  if (kind > 6.5) {
+  if (kind > 6.5 && kind < 7.5) {
     vec3 dye = mix(fD.rgb, vec3(1.30,0.24,2.30), smoothstep(0.15,0.78,u+seed*0.28-v*0.3));
     vColor.rgb = mix(dye, fE.rgb, smoothstep(0.62,1.0,u));
   }
   vMeta = vec4(kind, t, seed, matter);
   vExtra = vec4(fF.z, fF.w, fF.x, heightRatio);
+  // The boundary arc's tick runs along its own length, so it needs the angle and radius.
+  if (kind > 7.5) vExtra.xy = vec2(fB.x + u * fB.z, fB.y);
   vWorldPos = world;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(world, 1.0);
 }`;
@@ -329,6 +338,12 @@ float fbm2(vec2 p) {
   return noise2(p) * 0.62 + noise2(p * 2.17 + vec2(5.3, -3.1)) * 0.38;
 }
 
+float noise1(float x) {
+  float i = floor(x), f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(fract(sin(i * 127.1) * 43758.5453), fract(sin((i + 1.0) * 127.1) * 43758.5453), f);
+}
+
 float gauss(float x, float w) {
   float d = x / max(w, 1e-4);
   return exp(-d * d);
@@ -346,6 +361,16 @@ void main() {
   float baseAlpha = vExtra.z;
   float heightR = vExtra.w;
   float clock = uMotion > 0.5 ? uTime : 0.25;
+
+  if (kind > 7.5) {
+    // A crisp hairline with a slow travelling tick. Alpha 0 under premultiplied blending: pure light.
+    float line = exp(-v * v * 18.0);
+    float tick = 0.75 + 0.25 * noise1(speed * strain * 0.06 + clock * 0.7);
+    float a = line * tick;
+    if (a < 0.003) discard;
+    gl_FragColor = vec4(vColor.rgb * baseAlpha * a * (uFlash < 1.0 ? 0.55 : 1.0), 0.0);
+    return;
+  }
 
   float hot = 0.0;
   float darkBody = 0.0;
@@ -923,8 +948,11 @@ export class ForceSheetField {
     if (straight && this.trailingCount === 0) this.straightCount++;
     else if (this.straightCount > 0) this.trailingCount++;
     // A held power is the readable picture: always drawn, charged to this frame only.
-    this._project(s);
-    this.ledger.chargeFrame(this.ledger.sheets);
+    // A hairline boundary covers next to nothing and is not charged.
+    if (s.kind !== SHEET_KIND.BOUNDARY_ARC) {
+      this._project(s);
+      this.ledger.chargeFrame(this.ledger.sheets);
+    }
     this.emitted++;
     return i;
   }
@@ -1115,6 +1143,7 @@ export class ForceSheetField {
 
   clear() {
     this.beginSustained();
+    this.time = 0;
     this.prevSustainedCount = 0;
     this.cursor = 0;
     this.highWater = 0;

@@ -370,7 +370,8 @@ test('production capture plan is fixed-tick, worker-encoded, phased, and truthfu
     `production serializer fixture should remain near the observed 473KB envelope, got ${raw.length}`);
   assert.equal(restored.checksum, fnv1a(JSON.stringify(restored.data)));
   assert.equal(restored.data.entities.tick, 72000);
-  assert.deepEqual(Object.keys(restored.data), save._saveCapturePlan().map(([key]) => key));
+  // Every planned section is written, except the light packs, which have none here to write.
+  assert.deepEqual(Object.keys(restored.data), save._saveCapturePlan().map(([key]) => key).filter((key) => key !== 'lightPacks'));
   const durableHistories = [
     restored.data.claims, restored.data.aceMemory, restored.data.lossLedger,
     restored.data.aftermathWrecks, restored.data.fieldDepletion,

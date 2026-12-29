@@ -790,7 +790,9 @@ export const save = {
       }
       const [key, read, phase] = row;
       const before = timings ? workNowMs() : 0;
-      data[key] = read();
+      const value = read();
+      // An absent section has no key, here as in the written file.
+      if (value !== undefined) data[key] = value;
       if (timings) timings.push({ key, ms: workNowMs() - before });
       if (phases && phase) phases.push(...[].concat(phase));
     }
@@ -1105,6 +1107,8 @@ export const save = {
       const isPlayer = e.id === state.playerId;
       // A defeated wreck must still serialize. Skipping it writes player:null and poisons the slot.
       if (!isPlayer && !e.alive && !stuntBodies.has(e.id)) continue;
+      // A grabbed row's body is never saved: the table it belongs to is not.
+      if (e.data?.lightRow) continue;
       const finiteRef = !isPlayer && ceresWorkfleetEntityRef(e);
       if (finiteRef) {
         ceresWorkfleetRefs.set(ceresWorkfleetRefKey(finiteRef), { saveId: String(e.id),
@@ -3895,6 +3899,8 @@ export const save = {
       // durable-merge it (named captains persist; transients rebuild). Absent in old saves → null
       // → the director starts fresh (migration-safe absence handling).
       restore('encounterDirector');
+      // Validates and stashes saved light packs; battle places the rows after its save:loaded reset.
+      restore('lightPacks');
       restore('tensionDirector');
       // Nemesis packet: restore both slices through their owners BEFORE the save:loaded emission
       // so the owners' reconcile handlers run against the restored entity/world state. Unknown

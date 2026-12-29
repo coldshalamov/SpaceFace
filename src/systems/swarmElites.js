@@ -186,6 +186,9 @@ export const swarmElites = {
     this._unsubs.push(this.bus.on('swarm:broodKills', (p) => {
       if (p?.count > 0) this._openGuns(SWARM_OVERCLOCK_MITE_SECONDS);
     }));
+    this._unsubs.push(this.bus.on('light:killed', (p) => {
+      if (p?.count > 0) this._openGuns(SWARM_OVERCLOCK_MITE_SECONDS);
+    }));
     this._unsubs.push(this.bus.on('combat:damage', (p) => this._onRideDamage(p)));
     this._unsubs.push(this.bus.on('combat:damage', (p) => this._onCoverDamage(p)));
     this._unsubs.push(this.bus.on('combat:damage', (p) => this._onDiveDamage(p)));
@@ -598,7 +601,7 @@ export const swarmElites = {
 
   _stampBody(state, run, e) {
     const data = entityData(e);
-    if (!data || data.runCohort !== 'survival') return;
+    if (!data || data.runCohort !== 'survival' || data.lightRow) return;
     const threats = run.telemetry && Array.isArray(run.telemetry.threats) ? run.telemetry.threats : [];
     this._stampAffix(state, run, e, swarmAffixFromWave(threats));
   },
@@ -749,14 +752,19 @@ export const swarmElites = {
         nearestSq = distanceSq;
       }
     });
-    if (!target) return;
-    const pos = { x: target.pos.x, z: target.pos.z };
+    // With no hull to jump to, the arc takes a light enemy.
+    const row = target ? null : this.helpers.pack?.rowIn(victim.pos, SWARM_CHAIN_REACTOR_RANGE);
+    if (!target && !row) return;
+    const pos = { x: (target || row).pos.x, z: (target || row).pos.z };
     const packet = scalarHitToDamagePacket({
       damage: SWARM_CHAIN_REACTOR_DAMAGE, damageType: 'explosive', pos,
       source: { kind: 'chain_reactor', chargeId: 'chain_reactor' },
     });
-    this._emit('charge:detonated', { pos, radius: SWARM_AFFIX_BLAST_RADIUS, hits: [target.id],
+    this.helpers?.pack?.blast({ pos, radius: SWARM_AFFIX_BLAST_RADIUS, edge: 0, damage: SWARM_CHAIN_REACTOR_DAMAGE,
+      ownerId: this.state.playerId });
+    this._emit('charge:detonated', { pos, radius: SWARM_AFFIX_BLAST_RADIUS, hits: target ? [target.id] : [],
       shoves: [], trigger: 'chain_reactor', hostId: victim.id, ownerId: this.state.playerId });
+    if (!target) return;
     route.call(this.helpers, { attackerId: this.state.playerId, targetId: target.id, packet,
       origin: { kind: 'chain_reactor', id: victim.id, links } });
   },
@@ -777,6 +785,8 @@ export const swarmElites = {
     const entities = this.state.entities;
     if (!entities || typeof entities.forEach !== 'function') return;
     const ox = victim.pos.x, oy = Number.isFinite(victim.pos.y) ? victim.pos.y : 0, oz = victim.pos.z;
+    helpers.pack?.blast({ pos: { x: ox, y: oy, z: oz }, radius: SWARM_AFFIX_BLAST_RADIUS, edge: 0.25,
+      damage: SWARM_AFFIX_BLAST_DAMAGE, dv: Math.min(90, SWARM_AFFIX_BLAST_IMPULSE / 10), ownerId: attackerId });
     const hits = [];
     entities.forEach((e) => {
       if (!e || e === victim || e.alive === false || !e.pos) return;

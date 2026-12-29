@@ -5020,9 +5020,7 @@
   "wave": 6,
   "phase": "effects",
   "design": "Implement the ring, fresnel, flash and combustion birth records and use the existing puff and spark families for matching effects. Carry size, drag, phase, opacity, pause and origin rules through the shader and evaluateGpuRecord. Move kit emitters together with the sole CPU integrator. Preserve priority admission, smoke protection, reduced flash and context restore. Leave contact-dependent parcels to FX-13.\n\nPreserve the existing shaped force sheets and thermal flow material. Give analytically moving births one initial position, inherited velocity, local axis, life, drag, spin, scale and stable seed. Advance from the existing presented clock. Split at rebase or discontinuity, never upload every live record per frame. Keep _integrateSprites callable for existing fixtures and the lab as the real shared publication boundary. Consolidate the existing advance call with it so normal play and standalone callers each advance once. A zero delta flushes pending births without ageing. Preserve alias-free teardown and FX-28 coverage accounting when present.",
-  "deletes": [
-    "src/render/vfx/kit/sparkField.js"
-  ],
+  "deletes": [],
   "check": "own-tree: node scripts/test-kit/own-tree.mjs --own=<edited files> -- node --test test/gpu-particle-spark-ember.test.mjs test/gpu-particle-cover-budget.test.mjs test/vfx-kit-force-sheets.test.mjs test/vfx-kit-shove.test.mjs test/sprites-idle-commit-skip.test.mjs test/vfx-priority-admission.test.mjs test/vfx-save-restore-destroy.test.mjs test/context-resource-lifecycle.test.mjs (add one case: a zero-delta _integrateSprites call flushes pending births without ageing them, and a dormant pool issues no upload and no draw). Look: node scripts/ui-bench.mjs --shot=power-rail-tk-ready, open the PNG.",
   "dependsOn": [],
   "parallelSafe": true,
@@ -5052,7 +5050,6 @@
   "files": [
     "src/render/vfx.js",
     "src/render/vfx/gpuParticlePool.js",
-    "src/render/vfx/kit/sparkField.js",
     "src/render/vfx/kit/powerFx.js",
     "src/render/vfx/kit/powerPinBomb.js",
     "src/render/vfx/kit/powerPlow.js",

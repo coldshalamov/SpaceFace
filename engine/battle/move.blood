@@ -1,0 +1,646 @@
+namespace battle
+
+// Motion of the light swarm (job M1): bodies meet, bodies move, bodies are pushed, the dead are buried.
+// Circles with mass. Rapier keeps the player, full ships and structures: here they are only walls that
+// can be shoved a little, told as one impulse each.
+
+const PICKUP_SKIP: u32 = 4
+// Temporary bits in FLAGS, cleared before bt_collide returns. No saved body columns.
+const HIT_HELD_HAUL: u32 = 64
+const HIT_FLYING_HAUL: u32 = 128
+
+/// Takes part in collisions. Dead rows are already gone; pickups must not be pushed about by the swarm.
+fn solid(b: [f32], u: [u32], n: u64, i: u64) -> bool {
+    let class = u[CLASS * n + i]
+    class != 0 && class != HELD && class != PICKUP_SKIP && (u[FLAGS * n + i] & FLAG_DEAD) == 0 && u[PHASE * n + i] != BURIED
+}
+
+/// One body came out of a hard hit. `over` is closing speed past its threshold, `weight` how much of that it takes.
+fn crash(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32], i: u64, closing: f32, over: f32, hurts: f32, weight: f32, caused: bool, credited: bool, against: f32) {
+    let n = h[H_BCAP].to_u64()
+    // A bump nobody caused may wound a little and never kills, or a chasing crowd would wear itself out.
+    let amount = if caused { over * hurts * weight } else { (over * hurts * weight).min(f[F_UNCAUSEDMAX] * b[HULLMAX * n + i]).min((b[HULL * n + i] - 1.0).max(0.0)) }
+    let lost = hurt(mut h, mut b, mut u, mut e, k, i, amount, C_CRASH, credited)
+    if caused { b[TUMBLE * n + i] = b[TUMBLE * n + i].max(f[F_TUMBLE]) }
+    // hurt() claims the body only if it took the wound; a warded or shielded one still flies on as the player's ball.
+    if credited { b[CREDIT * n + i] = b[CREDIT * n + i].max(5.0) }
+    // Picture only: harder hits spin faster, and SEED picks which way.
+    if caused { b[SPIN * n + i] = (b[SEED * n + i] - 0.5) * closing * 0.02 }
+    tell(mut h, mut e, E_CRASH, i.to_f32(), u[GEN * n + i].to_f32(), b[i], b[n + i], against, closing, lost)
+}
+
+/// A direction for two centres on the same spot. Fixed by the pair, so the same run separates the same way.
+fn apart(i: u32, j: u32) -> (f32, f32) {
+    let s = std.u32.wrapping_mul(i, 73856093) ^ std.u32.wrapping_mul(j, 19349663)
+    let x = ((s >> 3) & 1023).to_f32() - 511.5
+    let z = ((s >> 13) & 1023).to_f32() - 511.5
+    let d = (x * x + z * z).sqrt()
+    (x / d, z / d)
+}
+
+/// What `i` does to `j` by arriving fast: a saw cuts it; a thrown remain sticks to it, splashes, or bowls it over.
+fn cut(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32], i: u64, j: u64) {
+    let n = h[H_BCAP].to_u64()
+    let ki = u[KIND * n + i].to_u64() * K_W
+    let bits = k[ki + K_BITS].to_u32()
+    let saw = u[CLASS * n + i] == ENEMY && k[ki + K_PATTERN].to_u32() == P_SAW
+    let remain = u[CLASS * n + i] == PIECE && (bits & B_REMAIN) != 0
+    if (!saw && !remain) || u[CLASS * n + j] != ENEMY || !solid(b, u, n, i) { return }
+    let fast = f[F_BOWL] * f[F_BOWL]
+    let vx = b[VX * n + i]
+    let vz = b[VZ * n + i]
+    let rx = vx - b[VX * n + j]
+    let rz = vz - b[VZ * n + j]
+    if rx * rx + rz * rz < fast || (remain && vx * vx + vz * vz < fast) { return }
+    let credited = b[CREDIT * n + i] > 0.0 || b[CREDIT * n + j] > 0.0
+    let glue = k[ki + K_GLUE]
+    if remain && glue > 0.0 {
+        b[MIRE * n + j] = b[MIRE * n + j].max(glue)
+        b[VX * n + j] = 0.0
+        b[VZ * n + j] = 0.0
+        lethal(mut h, mut b, mut u, mut e, k, i, C_CRASH, credited)
+    } else if saw || (k[u[KIND * n + j].to_u64() * K_W + K_BITS].to_u32() & B_BRITTLE) != 0 {
+        lethal(mut h, mut b, mut u, mut e, k, j, C_CRASH, if saw { b[CREDIT * n + j] > 0.0 } else { credited })
+        // A remain that splashes is used up by the blow; its death does the splashing.
+        if remain && k[ki + K_SHARD] > 0.0 { lethal(mut h, mut b, mut u, mut e, k, i, C_CRASH, credited) }
+    }
+}
+
+/// Light against light: push apart by inverse mass, trade speed, and price the hit.
+fn pair(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32], i: u64, j: u64) {
+    let n = h[H_BCAP].to_u64()
+    let dx = b[X * n + j] - b[X * n + i]
+    let dz = b[Z * n + j] - b[Z * n + i]
+    let reach = b[RAD * n + i] + b[RAD * n + j]
+    let dd = dx * dx + dz * dz
+    if dd < reach * reach && solid(b, u, n, i) && solid(b, u, n, j) {
+        let wi = b[INVM * n + i]
+        let wj = b[INVM * n + j]
+        let sum = wi + wj
+        if sum > 0.0 {
+            let d = dd.sqrt()
+            let nx: f32 = 1.0
+            let nz: f32 = 0.0
+            if d > 0.001 {
+                nx = dx / d
+                nz = dz / d
+            } else {
+                let (ax, az) = apart(i.to_u32(), j.to_u32())
+                nx = ax
+                nz = az
+            }
+            let ki = u[KIND * n + i].to_u64() * K_W
+            let kj = u[KIND * n + j].to_u64() * K_W
+            let bi = k[ki + K_BITS].to_u32()
+            let bj = k[kj + K_BITS].to_u32()
+            if (bi | bj) != 0 && f[F_BOWL] > 0.0 {
+                cut(mut h, f, mut b, mut u, k, mut e, i, j)
+                cut(mut h, f, mut b, mut u, k, mut e, j, i)
+                if !(solid(b, u, n, i) && solid(b, u, n, j)) { return }
+            }
+            // The whole overlap, shared by mass. Half was measured too: 500 on one point were still 9 units deep after 3 s.
+            let push = (reach - d) / sum
+            b[X * n + i] -= nx * push * wi
+            b[Z * n + i] -= nz * push * wi
+            b[X * n + j] += nx * push * wj
+            b[Z * n + j] += nz * push * wj
+            // Speeds toward each other, read BEFORE anything changes them.
+            let toi = b[VX * n + i] * nx + b[VZ * n + i] * nz
+            let toj = -(b[VX * n + j] * nx + b[VZ * n + j] * nz)
+            let closing = toi + toj
+            if closing > 0.0 {
+                let imp = (1.0 + 0.5 * (k[ki + K_BOUNCE] + k[kj + K_BOUNCE])) * closing / sum
+                b[VX * n + i] -= nx * imp * wi
+                b[VZ * n + i] -= nz * imp * wi
+                b[VX * n + j] += nx * imp * wj
+                b[VZ * n + j] += nz * imp * wj
+
+                let flungi = b[FLUNG * n + i] > 0.0
+                let flungj = b[FLUNG * n + j] > 0.0
+                // Out of control: thrown, tumbling, or wreckage of the player's making.
+                let loosei = flungi || b[TUMBLE * n + i] > 0.0 || (u[CLASS * n + i] == PIECE && b[CREDIT * n + i] > 0.0)
+                let loosej = flungj || b[TUMBLE * n + j] > 0.0 || (u[CLASS * n + j] == PIECE && b[CREDIT * n + j] > 0.0)
+                let bowl = f[F_BOWL]
+                // A ball is something out of control that is itself moving into the other one.
+                let balli = bowl > 0.0 && loosei && toi >= bowl && closing >= bowl
+                let ballj = bowl > 0.0 && loosej && toj >= bowl && closing >= bowl
+                // Today's law: a bump nobody caused is just a bump. Without this a chasing crowd kills itself.
+                let caused = flungi || flungj || balli || ballj
+                let share: f32 = if caused { 1.0 } else { f[F_UNCAUSED] }
+                let mine = b[CREDIT * n + i]
+                let theirs = b[CREDIT * n + j]
+                let ci = k[ki + K_CRASHSPEED]
+                let cj = k[kj + K_CRASHSPEED]
+                // Hammer rule (today's thrown-body law): a flung body is not broken by the light bodies it ploughs.
+                let hiti = share > 0.0 && !flungi && (ballj || (ci > 0.0 && closing > ci))
+                let hitj = share > 0.0 && !flungj && (balli || (cj > 0.0 && closing > cj))
+                // Credit moves only with a real hit. A shot enemy brushing a neighbour must not spread the claim.
+                let credited = caused && (mine > 0.0 || theirs > 0.0)
+                if credited && (hiti || hitj || balli || ballj) {
+                    b[CREDIT * n + i] = mine.max(theirs)
+                    b[CREDIT * n + j] = theirs.max(mine)
+                }
+                // weight: 1 between equals, up to 2 against something much heavier, near 0 against a feather.
+                if hiti {
+                    crash(mut h, f, mut b, mut u, k, mut e, i, closing, closing - (if ballj { bowl } else { ci }), k[ki + K_CRASHHURT], share * 2.0 * wi / sum, caused, credited, -1.0)
+                }
+                if hitj {
+                    crash(mut h, f, mut b, mut u, k, mut e, j, closing, closing - (if balli { bowl } else { cj }), k[kj + K_CRASHHURT], share * 2.0 * wj / sum, caused, credited, -1.0)
+                }
+            }
+        }
+    }
+}
+
+/// A crowd must never overpower a ship's own thrust. All its discs share this limit.
+priv fn shove_scale(f: [f32], ship: bool, invm: f32, jx: f32, jz: f32) -> f32 {
+    if ship {
+        let dv = (jx * jx + jz * jz).sqrt() * invm
+        let most = f[F_SHOVE] * f[F_DT]
+        if dv > most { return most / dv }
+    }
+    1.0
+}
+
+priv fn shove_out(mut h: [u32], f: [f32], o: [f32], mut e: [f32], w: u64, jx: f32, jz: f32) {
+    if jx == 0.0 && jz == 0.0 { return }
+    let m = h[H_OCAP].to_u64()
+    let cut = shove_scale(f, o[O_KIND * m + w] <= 2.0, o[O_INVM * m + w], jx, jz)
+    if cut > 0.0 {
+        tell(mut h, mut e, E_SHOVE, 0.0, 0.0, o[O_X * m + w], o[O_Z * m + w], w.to_f32(), jx * cut, jz * cut)
+    }
+}
+
+/// Light against light, then every outside body against the light ones around it.
+@export("bt_collide") pub fn collide(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut o: [f32], q: [f32], z: [f32], mut e: [f32], g: [u32], c: [f32], p: [f32]) {
+    let n = h[H_BCAP].to_u64()
+    let m = h[H_OCAP].to_u64()
+    let cols = h[H_COLS].to_i32()
+    let items = g_items(h)
+    let where_ = g_cells(h)
+
+    // Each pair once: later in my own cells on this row, then all three cells of the next row.
+    for s in 0..h[H_GN].to_u64() {
+        let a = g[items + s]
+        if a < IS_OUT {
+            let i = a.to_u64()
+            // The cell the grid filed it under, not where it is now: bodies move during this pass.
+            let cell = g[where_ + i].to_i32()
+            let cx = cell % cols
+            let cz = cell / cols
+            for row in cz..=cz + 1 {
+                let (first, hi) = span(h, g, row, cx - 1, cx + 1)
+                let lo = if row == cz && first <= s { s + 1 } else { first }
+                for t in lo..hi {
+                    let other = g[items + t]
+                    if other < IS_OUT { pair(mut h, f, mut b, mut u, k, mut e, i, other.to_u64()) }
+                }
+            }
+        }
+    }
+
+    let touched_haul = false
+    let held: u64 = 0
+    let flying: u64 = 0
+    let hx: f32 = 0.0
+    let hz: f32 = 0.0
+    let fx: f32 = 0.0
+    let fz: f32 = 0.0
+    // Outside bodies, big and small alike: each walks the cells it covers. They are not moved here, so the light
+    // body takes the whole correction and the swarm can never squeeze a ship anywhere.
+    for w in 0..h[H_ON].to_u64() {
+        let ox = o[O_X * m + w]
+        let oz = o[O_Z * m + w]
+        let radius = o[O_R * m + w]
+        let wo = o[O_INVM * m + w]
+        let kind = o[O_KIND * m + w]
+        let haul = o[O_HAUL * m + w]
+        let owner = out_owner(haul, w)
+        let ship = o[O_KIND * m + owner] <= 2.0
+        let haul_bit = if haul > 0.0 { HIT_HELD_HAUL } else { HIT_FLYING_HAUL }
+        let ram = o[O_RAM * m + w]
+        let holds = kind == 2.0 && ram <= 0.0 // a ship flying with the swarm: it gives way to him, never moves him
+        let owned = o[O_CREDIT * m + w] > 0.0
+        let plough = o[O_PLOUGH * m + w]
+        let ux = o[O_VX * m + w]
+        let uz = o[O_VZ * m + w]
+        let vox = ux           // its speed as the shoves so far leave it, so fifty bodies do not each stop it dead
+        let voz = uz
+        let jx: f32 = 0.0      // impulse collected on it this step
+        let jz: f32 = 0.0
+        if haul != 0.0 {
+            if haul > 0.0 {
+                held = owner
+                jx = hx
+                jz = hz
+            } else {
+                flying = owner
+                jx = fx
+                jz = fz
+            }
+            let cut = shove_scale(f, ship, wo, jx, jz)
+            vox += jx * wo * cut
+            voz += jz * wo * cut
+        }
+        let far = radius + MAX_R + CELL
+        let c0 = cell_of(ox - far, f[F_GX], cols)
+        let c1 = cell_of(ox + far, f[F_GX], cols)
+        for row in cell_of(oz - far, f[F_GZ], cols)..=cell_of(oz + far, f[F_GZ], cols) {
+            let (lo, hi) = span(h, g, row, c0, c1)
+            for s in lo..hi {
+                let a = g[items + s]
+                if a < IS_OUT {
+                    let i = a.to_u64()
+                    let (nx, nz, depth) = solid_push(o, m, w, b[X * n + i], b[Z * n + i], b[RAD * n + i])
+                    // A hull flying higher than both radii together passes over and touches nothing.
+                    let over = out_y(o, m, w).abs() > radius + b[RAD * n + i]
+                    // Something latched on the player is meant to overlap it.
+                    let touching = depth > 0.0 && solid(b, u, n, i) && !(w == 0 && u[PHASE * n + i] == LATCHED) && !over
+                    // A core and its seats are one moving body. Resolve penetration at every disc,
+                    // but a second overlapping disc cannot spend another impulse or damage the
+                    // same enemy again. A separating contact still leaves an approaching seat free.
+                    if touching && haul != 0.0 {
+                        if (u[FLAGS * n + i] & haul_bit) != 0 {
+                            if b[INVM * n + i] > 0.0 {
+                                b[X * n + i] += nx * depth
+                                b[Z * n + i] += nz * depth
+                            }
+                            continue
+                        }
+                        if (vox - b[VX * n + i]) * nx + (voz - b[VZ * n + i]) * nz > 0.0 {
+                            u[FLAGS * n + i] = u[FLAGS * n + i] | haul_bit
+                            touched_haul = true
+                        }
+                    }
+                    // A thrown glue wreck pins the first enemy it meets and is used up: no blow, no shove.
+                    let glue = o[O_GLUE * m + w]
+                    if touching && glue != 0.0 && u[CLASS * n + i] == ENEMY {
+                        if glue < 0.0 { continue }
+                        if f[F_BOWL] > 0.0 && ux * ux + uz * uz >= f[F_BOWL] * f[F_BOWL] {
+                            if haul != 0.0 {
+                                u[FLAGS * n + i] = u[FLAGS * n + i] | haul_bit
+                                touched_haul = true
+                            }
+                            b[MIRE * n + i] = b[MIRE * n + i].max(glue)
+                            b[VX * n + i] = 0.0
+                            b[VZ * n + i] = 0.0
+                            tell(mut h, mut e, E_SPENT, -1.0, 0.0, b[i], b[n + i], o[O_SALVAGE * m + w], 0.0, 0.0)
+                            o[O_SALVAGE * m + w] = 0.0
+                            o[O_GLUE * m + w] = -1.0
+                            continue
+                        }
+                    }
+                    // Today's plough law: a hull fast enough, and fast against the body, kills a light one outright.
+                    // It goes first and spends nothing: a thrown mass or a ramming ship is not slowed by what it mows.
+                    let brittle = touching && (k[u[KIND * n + i].to_u64() * K_W + K_BITS].to_u32() & B_BRITTLE) != 0
+                    let ploughed = touching && plough > 0.0 && u[CLASS * n + i] == ENEMY && (brittle || b[HULL * n + i] < o[O_PLOUGHHULL * m + w]) && ux * ux + uz * uz >= plough * plough
+                        && (ux - b[VX * n + i]) * (ux - b[VX * n + i]) + (uz - b[VZ * n + i]) * (uz - b[VZ * n + i]) >= plough * plough
+                    if ploughed {
+                        let lost = hurt(mut h, mut b, mut u, mut e, k, i, b[HULL * n + i] + b[SHIELD * n + i], C_CRASH, owned || b[CREDIT * n + i] > 0.0)
+                        // A linker's shield or a ward refused it: the bounce below still applies.
+                        if (u[FLAGS * n + i] & FLAG_DEAD) != 0 {
+                            tell(mut h, mut e, E_CRASH, i.to_f32(), u[GEN * n + i].to_f32(), b[i], b[n + i], w.to_f32(), (ux * ux + uz * uz).sqrt(), lost)
+                        }
+                    }
+                    if touching && !(ploughed && (u[FLAGS * n + i] & FLAG_DEAD) != 0) {
+                        let wi = b[INVM * n + i]
+                        // A planted body does not give way.
+                        if wi > 0.0 {
+                            b[X * n + i] += nx * depth
+                            b[Z * n + i] += nz * depth
+                        }
+                        let closing = (vox - b[VX * n + i]) * nx + (voz - b[VZ * n + i]) * nz
+                        // Meeting stone or hull this hard is death for a brood body, whoever set it moving.
+                        let slam = k[u[KIND * n + i].to_u64() * K_W + K_SLAM]
+                        if slam > 0.0 && closing >= slam && kind >= 3.0 {
+                            // Main's rock credit: the rock is the pilot's (O_CREDIT) or the body carries a claim (row 85).
+                            lethal(mut h, mut b, mut u, mut e, k, i, C_CRASH, owned || b[CREDIT * n + i] > 0.0)
+                            if (u[FLAGS * n + i] & FLAG_DEAD) != 0 {
+                                tell(mut h, mut e, E_CRASH, i.to_f32(), u[GEN * n + i].to_f32(), b[i], b[n + i], w.to_f32(), closing, b[HULL * n + i])
+                                continue
+                            }
+                        }
+                        if closing > 0.0 && wi + wo > 0.0 {
+                            let kr = u[KIND * n + i].to_u64() * K_W
+                            let imp = (1.0 + k[kr + K_BOUNCE]) * closing / (wi + wo)
+                            b[VX * n + i] += nx * imp * wi
+                            b[VZ * n + i] += nz * imp * wi
+                            // Brood move a ship only by an attack (a dash, a clamp): milling round the pilot never drags him off.
+                            if !holds && (kind > 2.0 || (k[kr + K_BITS].to_u32() & B_BROOD) == 0) {
+                                jx -= nx * imp
+                                jz -= nz * imp
+                            }
+                            let dvx = jx * wo
+                            let dvz = jz * wo
+                            // A capped ship only really changes by the cap, so the bodies behind must meet it at
+                            // that speed: otherwise the first two mites of a ram "stop" it and the rest take nothing.
+                            if ship {
+                                let dv = (dvx * dvx + dvz * dvz).sqrt()
+                                let most = f[F_SHOVE] * f[F_DT]
+                                if dv > most {
+                                    dvx *= most / dv
+                                    dvz *= most / dv
+                                }
+                            }
+                            vox = ux + dvx
+                            voz = uz + dvz
+                            // Anything dynamic that is itself moving into it at bowling speed hits like a ball, whoever
+                            // set it moving (today's plough law); credit only decides who is paid. A parked ship is not.
+                            let bowl = f[F_BOWL]
+                            let moving = wo > 0.0 && bowl > 0.0 && ram > 0.0 && ux * nx + uz * nz >= bowl
+                            let flung = b[FLUNG * n + i] > 0.0
+                            let loose = flung || b[TUMBLE * n + i] > 0.0
+                            let own = loose && b[CREDIT * n + i] > 0.0
+                            let share: f32 = if moving || loose { 1.0 } else { f[F_UNCAUSED] }
+                            let limit = if moving { bowl } else { k[kr + K_CRASHSPEED] }
+                            if share > 0.0 && limit > 0.0 && closing > limit {
+                                let credited = (moving && owned) || own
+                                crash(mut h, f, mut b, mut u, k, mut e, i, closing, closing - limit, k[kr + K_CRASHHURT], share * (if moving { ram } else { 1.0 }) * 2.0 * wi / (wi + wo), moving || loose, credited, w.to_f32())
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if haul > 0.0 {
+            hx = jx
+            hz = jz
+        } else if haul < 0.0 {
+            fx = jx
+            fz = jz
+        } else if wo > 0.0 && (jx != 0.0 || jz != 0.0) {
+            shove_out(mut h, f, o, mut e, w, jx, jz)
+        }
+    }
+    shove_out(mut h, f, o, mut e, held, hx, hz)
+    shove_out(mut h, f, o, mut e, flying, fx, fz)
+    if touched_haul {
+        for s in 0..h[H_GN].to_u64() {
+            let a = g[items + s]
+            if a < IS_OUT {
+                let at = FLAGS * n + a.to_u64()
+                u[at] -= u[at] & (HIT_HELD_HAUL | HIT_FLYING_HAUL)
+            }
+        }
+    }
+}
+
+/// Thrust, speed cap, facing, position, walls and every countdown.
+@export("bt_move") pub fn advance(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], mut e: [f32], g: [u32], c: [f32], p: [f32]) {
+    let n = h[H_BCAP].to_u64()
+    let m = h[H_OCAP].to_u64()
+    let dt = f[F_DT]
+    let walls = f[F_MINX] < f[F_MAXX]
+    for i in 0..h[H_BHIGH].to_u64() {
+        let class = u[CLASS * n + i]
+        if class != 0 && class != HELD && (u[FLAGS * n + i] & FLAG_DEAD) == 0 && u[PHASE * n + i] != BURIED {
+            let r = u[KIND * n + i].to_u64() * K_W
+            let tumble = b[TUMBLE * n + i]
+            let flung = b[FLUNG * n + i]
+            let cold = b[COLD * n + i]
+            let mire = b[MIRE * n + i]
+            let phase = u[PHASE * n + i]
+            let flown = (u[FLAGS * n + i] & FLAG_NOSTEER) != 0
+            let dash = phase == STRIKE && k[r + K_PATTERN].to_u32() == P_RAM
+            let ax = b[AX * n + i]
+            let az = b[AZ * n + i]
+            let steering = tumble <= 0.0 && !flown && (ax != 0.0 || az != 0.0)
+            let vx = b[VX * n + i]
+            let vz = b[VZ * n + i]
+            let before = (vx * vx + vz * vz).sqrt()
+            if steering {
+                vx += ax * dt
+                vz += az * dt
+            } else if !flown && !dash {
+                let keep = (1.0 - k[r + K_DRAG] * dt).max(0.0)
+                vx *= keep
+                vz *= keep
+            }
+            // Only enemies have a top speed of their own; wreck pieces and mines coast.
+            if class == ENEMY && tumble <= 0.0 && flung <= 0.0 && !flown {
+                let own = if b[RALLY * n + i] > 0.0 { k[r + K_SPEED] * TOP * 1.5 } else { k[r + K_SPEED] * TOP }
+                let top = (if dash { k[r + K_DASHSPEED] } else { own.max(mood_top(n, b, k, r, i)) }) * (1.0 - cold.max(mire)).max(0.0)
+                // Over its top speed (just thrown, or chilled) it eases down; its own thrust can never add to the excess.
+                let most = if f[F_BLEED] > 0.0 { top.max(before - f[F_BLEED] * dt) } else { top }
+                let speed2 = vx * vx + vz * vz
+                if speed2 > most * most {
+                    let cut = most / speed2.sqrt()
+                    vx *= cut
+                    vz *= cut
+                }
+            }
+
+            // Facing: the warned spot while winding up, held through the strike, otherwise where think wants to look.
+            if tumble <= 0.0 && !flown && (phase == IDLE || phase == WINDUP || phase == RECOVER) {
+                let wx = if phase == WINDUP { b[TELEX * n + i] - b[X * n + i] } else { b[WISHX * n + i] }
+                let wz = if phase == WINDUP { b[TELEZ * n + i] - b[n + i] } else { b[WISHZ * n + i] }
+                let len = (wx * wx + wz * wz).sqrt()
+                if len > 0.001 {
+                    let tx = wx / len
+                    let tz = wz / len
+                    let hx = b[HX * n + i]
+                    let hz = b[HZ * n + i]
+                    let dot = hx * tx + hz * tz
+                    let cross = hx * tz - hz * tx
+                    let step = k[r + K_TURN] * dt
+                    if dot > 0.0 && cross <= step && cross >= -step {
+                        b[HX * n + i] = tx
+                        b[HZ * n + i] = tz
+                    } else {
+                        // A small step sideways, then back to unit length. Dead astern turns left.
+                        let side = if cross < 0.0 { -step } else { step }
+                        let nx = hx - hz * side
+                        let nz = hz + hx * side
+                        let back = 1.0 / (nx * nx + nz * nz).sqrt()
+                        b[HX * n + i] = nx * back
+                        b[HZ * n + i] = nz * back
+                    }
+                }
+            }
+
+            let x = b[X * n + i] + vx * dt
+            let y = b[Z * n + i] + vz * dt
+            // Steel met on this step cuts it short, however fast the body flies: a dive stops (or dies at
+            // slam speed, credited only if already credited) and a sawblade reflects at cruise.
+            if dash || k[r + K_PATTERN].to_u32() == P_SAW {
+                let rad = b[RAD * n + i]
+                let steel: f32 = 2.0
+                let sj: u64 = 0
+                for j in 0..h[H_ON].to_u64() {
+                    if o[O_HX * m + j] <= 0.0 { continue }
+                    let ox = o[O_X * m + j]
+                    let oz = o[O_Z * m + j]
+                    let reach = o[O_R * m + j] + rad
+                    if ox + reach < b[X * n + i].min(x) || ox - reach > b[X * n + i].max(x)
+                        || oz + reach < b[Z * n + i].min(y) || oz - reach > b[Z * n + i].max(y) { continue }
+                    let t = solid_entry(o, m, j, b[X * n + i], b[Z * n + i], vx * dt, vz * dt, rad)
+                    if t >= steel { continue }
+                    if t == 0.0 {
+                        let (nx0, nz0, _) = solid_push(o, m, j, b[X * n + i], b[Z * n + i], rad)
+                        if vx * nx0 + vz * nz0 >= 0.0 { continue }
+                    }
+                    steel = t
+                    sj = j
+                }
+                if steel <= 1.0 {
+                    let cx = b[X * n + i] + vx * dt * steel
+                    let cz = b[Z * n + i] + vz * dt * steel
+                    let (nx, nz, _) = solid_push(o, m, sj, cx, cz, rad)
+                    let hit_into = -(vx * nx + vz * nz)
+                    x = cx
+                    y = cz
+                    if k[r + K_PATTERN].to_u32() == P_SAW {
+                        if hit_into > 0.0 {
+                            vx += 2.0 * hit_into * nx
+                            vz += 2.0 * hit_into * nz
+                        }
+                    } else {
+                        let slam = k[r + K_SLAM]
+                        if slam > 0.0 && hit_into >= slam {
+                            lethal(mut h, mut b, mut u, mut e, k, i, C_CRASH, o[O_CREDIT * m + sj] > 0.0 || b[CREDIT * n + i] > 0.0)
+                            if (u[FLAGS * n + i] & FLAG_DEAD) != 0 {
+                                tell(mut h, mut e, E_CRASH, i.to_f32(), u[GEN * n + i].to_f32(), cx, cz, sj.to_f32(), hit_into, b[HULL * n + i])
+                            }
+                        } else {
+                            vx = 0.0
+                            vz = 0.0
+                            u[PHASE * n + i] = RECOVER
+                            b[CLOCK * n + i] = k[r + K_RECOVER]
+                            b[PLAN * n + i] = k[r + K_RECOVER]
+                        }
+                    }
+                }
+            }
+            let into: f32 = 0.0
+            if walls {
+                let rad = b[RAD * n + i]
+                let bounce = k[r + K_BOUNCE]
+                if x < f[F_MINX] + rad {
+                    x = f[F_MINX] + rad
+                    if vx < 0.0 {
+                        into = into.max(-vx)
+                        vx = -vx * bounce
+                    }
+                } else if x > f[F_MAXX] - rad {
+                    x = f[F_MAXX] - rad
+                    if vx > 0.0 {
+                        into = into.max(vx)
+                        vx = -vx * bounce
+                    }
+                }
+                if y < f[F_MINZ] + rad {
+                    y = f[F_MINZ] + rad
+                    if vz < 0.0 {
+                        into = into.max(-vz)
+                        vz = -vz * bounce
+                    }
+                } else if y > f[F_MAXZ] - rad {
+                    y = f[F_MAXZ] - rad
+                    if vz > 0.0 {
+                        into = into.max(vz)
+                        vz = -vz * bounce
+                    }
+                }
+            }
+            b[X * n + i] = x
+            b[Z * n + i] = y
+            b[VX * n + i] = vx
+            b[VZ * n + i] = vz
+
+            let turned = b[TURNED * n + i] + b[SPIN * n + i] * dt
+            b[TURNED * n + i] = turned - turned.floor()
+            b[TUMBLE * n + i] = (tumble - dt).max(0.0)
+            if tumble > 0.0 && tumble <= dt { b[SPIN * n + i] = 0.0 }
+            b[FLUNG * n + i] = (flung - dt).max(0.0)
+            b[CREDIT * n + i] = (b[CREDIT * n + i] - dt).max(0.0)
+            b[COLD * n + i] = (cold - dt).max(0.0)
+            b[MIRE * n + i] = (mire - dt).max(0.0)
+            if b[LIFE * n + i] > 0.0 { b[LIFE * n + i] -= dt }
+            b[THRUST * n + i] = if steering && k[r + K_ACCEL] > 0.0 { ((ax * ax + az * az).sqrt() / k[r + K_ACCEL]).min(1.0) } else { 0.0 }
+            b[AX * n + i] = 0.0
+            b[AZ * n + i] = 0.0
+
+            // A wall is the unmovable case, so it weighs like one (2). Told after the countdowns so the tumble is whole.
+            let limit = k[r + K_CRASHSPEED]
+            let thrown = flung > 0.0 || tumble > 0.0
+            let share: f32 = if thrown { 1.0 } else { f[F_UNCAUSED] }
+            if share > 0.0 && limit > 0.0 && into > limit {
+                crash(mut h, f, mut b, mut u, k, mut e, i, into, into - limit, k[r + K_CRASHHURT], share * 2.0, thrown, b[CREDIT * n + i] > 0.0, -1.0)
+            }
+        }
+    }
+}
+
+/// A change of speed from outside: a throw, a blast, a field. Flung lifts the speed cap; credit is the player's claim.
+@export("bt_push") pub fn push(h: [u32], f: [f32], mut b: [f32], u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], e: [f32], g: [u32], c: [f32], p: [f32], slot: u32, dvx: f32, dvz: f32, flung: f32, credit: f32) {
+    let n = h[H_BCAP].to_u64()
+    let i = slot.to_u64()
+    if slot < h[H_BHIGH] {
+        let class = u[CLASS * n + i]
+        if class != 0 && class != HELD && (u[FLAGS * n + i] & FLAG_DEAD) == 0 {
+            b[VX * n + i] += dvx
+            b[VZ * n + i] += dvz
+            b[FLUNG * n + i] = b[FLUNG * n + i].max(flung)
+            b[CREDIT * n + i] = b[CREDIT * n + i].max(credit)
+        }
+    }
+}
+
+/// Bury the dead and the run-out: tell each once, break it up, and only then give the rows back.
+@export("bt_reap") pub fn reap(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], mut e: [f32], g: [u32], c: [f32], p: [f32]) {
+    let n = h[H_BCAP].to_u64()
+    for i in 0..h[H_BHIGH].to_u64() {
+        let class = u[CLASS * n + i]
+        if (class == PIECE || class == MINE) && !(b[LIFE * n + i] > 0.0) && (u[FLAGS * n + i] & FLAG_DEAD) == 0 {
+            // Ran out: nobody killed it, so no cause, no pay and no pieces.
+            u[FLAGS * n + i] = u[FLAGS * n + i] | FLAG_DEAD
+            u[CAUSE * n + i] = C_NONE
+            b[CREDIT * n + i] = 0.0
+        }
+    }
+    // Bursts, shards and young first, so that whatever they kill is told and buried with the rest.
+    brood_deaths(mut h, f, mut b, mut u, k, o, mut e, g)
+    // Pieces born below may take a new row past this; they are not looked at until next step.
+    let high = h[H_BHIGH].to_u64()
+    for i in 0..high {
+        let class = u[CLASS * n + i]
+        if class != 0 && class != HELD && (u[FLAGS * n + i] & FLAG_DEAD) != 0 {
+            // EXTRA is this sweep's told mark: the freeing sweep below frees only rows marked here.
+            b[EXTRA * n + i] = 0.0
+            let need: u32 = 1
+            if u[PHASE * n + i] == LATCHED { need = 2 }
+            // No room for E_DIED (and the latch-off before it): not buried this step. The row stays
+            // dead-marked — it cannot act or be hit — and a later reap tells it once, then frees it.
+            if h[H_ECAP] - h[H_EN] < need { continue }
+            let cause = u[CAUSE * n + i]
+            let kind = u[KIND * n + i]
+            let r = kind.to_u64() * K_W
+            let x = b[i]
+            let y = b[n + i]
+            let_go(mut h, b, mut u, mut e, i)
+            let paid = b[CREDIT * n + i] > 0.0 && cause != C_CLEAR && (u[FLAGS * n + i] & FLAG_NOPAY) == 0
+            tell_all(mut h, mut e, E_DIED, i.to_f32(), u[GEN * n + i].to_f32(), x, y, cause.to_f32(), if paid { 1.0 } else { 0.0 }, kind.to_f32(),
+                0.0, b[VX * n + i], b[VZ * n + i], 0.0)
+            b[EXTRA * n + i] = 1.0
+            if cause != C_NONE && cause != C_CLEAR {
+                for piece in 0..k[r + K_PIECES].to_u32() {
+                    // Pieces are dressing: a full table gets fewer of them, not a refused spawn.
+                    if h[H_BFREE] != 0 || h[H_BHIGH] < h[H_BCAP] {
+                        let sx = rnd(mut h) * 2.0 - 1.0
+                        let sz = rnd(mut h) * 2.0 - 1.0
+                        let len = (sx * sx + sz * sz).sqrt() + 0.001
+                        let ux = sx / len
+                        let uz = sz / len
+                        let off = b[RAD * n + i] * 0.5
+                        let slot = born(mut h, mut b, mut u, k, mut e, k[r + K_PIECEKIND].to_u32(), PIECE, x + ux * off, y + uz * off,
+                            b[VX * n + i] + ux * f[F_SPREAD], b[VZ * n + i] + uz * f[F_SPREAD], ux, uz)
+                        if slot >= 0 { b[CREDIT * n + slot.to_u64()] = b[CREDIT * n + i] }
+                    }
+                }
+            }
+        }
+    }
+    for i in 0..high {
+        if (u[FLAGS * n + i] & FLAG_DEAD) != 0 && u[CLASS * n + i] != HELD && b[EXTRA * n + i] != 0.0 { free_row(mut h, mut u, i) }
+    }
+}

@@ -1,8 +1,8 @@
 // Universal transform table + ColumnVec3 (TARGET.md section 1).
 //
 // Fixed-capacity Float64Array columns for every SimVector3 field makeEntity creates:
-// pos, prevPos, vel (x/y/z each). Columns may live in external memory (a crowd-core WASM
-// buffer) via { buffer, byteOffset }; they never grow, so views never detach.
+// pos, prevPos, vel (x/y/z each). Columns may live in external memory (the battle core's WASM
+// memory) via { buffer, byteOffset }; they never grow, so views never detach.
 //
 // ORDER LIST RULE: an intrusive doubly linked list over slots (Int32Array next/prev, head, tail).
 // allocSlot appends at the tail; freeSlot unlinks in O(1) without disturbing anyone else's
@@ -37,7 +37,7 @@ export class TransformTable {
   /** Bytes the f64 columns need, so a caller can carve them out of WASM memory. */
   static byteLength(capacity) { return COLUMN_COUNT * capacity * 8; }
 
-  constructor({ capacity = 4096, buffer = null, byteOffset = 0, slots = null } = {}) {
+  constructor({ capacity = 4096, buffer = null, byteOffset = 0 } = {}) {
     this.capacity = capacity;
     this._carve(buffer || new ArrayBuffer(TransformTable.byteLength(capacity)), byteOffset);
     this._views = new Array(capacity * FIELD_NAMES.length);
@@ -57,12 +57,6 @@ export class TransformTable {
     this._slotGen = new Uint32Array(capacity);
     this._bound = new WeakMap(); // entity -> last bound slot, checked against _owners
     this._owners = new Array(capacity);
-    if (slots) {
-      // Native tables already have an allocator and a spawn-order list.
-      this._next = slots.next;
-      this._live = slots.live;
-      return;
-    }
     this._next = new Int32Array(capacity).fill(-1);
     this._prev = new Int32Array(capacity).fill(-1);
     this._live = new Uint8Array(capacity);
@@ -92,7 +86,10 @@ export class TransformTable {
     if (this._heapSize > 0) s = this._heapPop();
     else if (this._fresh < this.capacity) s = this._fresh++;
     else throw new RangeError('TransformTable full (capacity ' + this.capacity + ')');
-    for (const f of FIELD_NAMES) { const c = this[f]; c.x[s] = 0; c.y[s] = 0; c.z[s] = 0; }
+    const { pos, prevPos, vel } = this; // spelled out: a lookup by field name costs more than the nine stores
+    pos.x[s] = 0; pos.y[s] = 0; pos.z[s] = 0;
+    prevPos.x[s] = 0; prevPos.y[s] = 0; prevPos.z[s] = 0;
+    vel.x[s] = 0; vel.y[s] = 0; vel.z[s] = 0;
     this.entityIds[s] = entityId;
     this._live[s] = 1;
     this._prev[s] = this.tail;
@@ -116,12 +113,17 @@ export class TransformTable {
     return true;
   }
 
-  // Reuse the JS columns after a load just as the native allocator does.
+  // After a load the columns are reused from empty: rows, order links and every number.
   clear() {
     for (const s of this) {
       this._retireSlot(s);
       this._live[s] = 0;
     }
+    for (let c = 0; c < COLUMN_COUNT; c++) {
+      new Float64Array(this.buffer, this.byteOffset + c * this.capacity * 8, this._fresh).fill(0);
+    }
+    this._next.fill(-1, 0, this._fresh);
+    this._prev.fill(-1, 0, this._fresh);
     this.head = this.tail = -1;
     this._heapSize = this._fresh = this.count = 0;
     this._resetPoseJournal();

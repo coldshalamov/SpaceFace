@@ -13,7 +13,8 @@ import {
   SHEET_SUSTAINED_BUDGET,
   sheetSpec,
 } from '../src/render/vfx/kit/forceSheets.js';
-import { SparkField, sparkSpec } from '../src/render/vfx/kit/sparkField.js';
+import { sparkSpec } from '../src/render/vfx/kit/sparkLook.js';
+import { createKitSparks } from '../src/render/vfx/gpuParticlePool.js';
 import { PowerFx, createPowerFxPrecompileGroup } from '../src/render/vfx/kit/powerFx.js';
 import {
   emitBombPower,
@@ -83,7 +84,7 @@ function makeMockFx(scene) {
   const lights = [];
   const distortions = [];
   const fx = {
-    sparks: new SparkField(scene),
+    sparks: createKitSparks(scene),
     sheets: new ForceSheetField(scene),
     p: sparkSpec(),
     sheet: sheetSpec(),
@@ -98,7 +99,7 @@ function makeMockFx(scene) {
     pendingHits: [],
     pin: null,
     plow: null,
-    stats: { casts: 0, particles: 0, shells: 0, sheets: 0, lights: 0, boundaries: 0 },
+    stats: { casts: 0, particles: 0, sheets: 0, lights: 0, boundaries: 0 },
     host: {
       foundryDeck: true,
       toLocal: (x, z, out) => { out.x = x; out.z = z; return out; },
@@ -578,7 +579,7 @@ test('power recipes preserve open fronts, authoritative flight timing, and warme
   const meshes = [];
   preGroup.traverse(mesh => { if (mesh.isMesh) meshes.push(mesh); });
   const names = meshes.map(mesh => mesh.name);
-  assert.ok(names.includes('SF_Kit_SparkField') && names.includes('SF_Kit_ShockShell') && names.includes('SF_Kit_ForceSheets'));
+  assert.ok(names.includes('SF_Kit_SparkField') && names.includes('SF_Kit_ForceSheets'));
   for (const mesh of meshes) {
     assert.equal(mesh.visible, true, `${mesh.name} visible for precompile`);
     assert.ok((mesh.isInstancedMesh ? mesh.count : mesh.geometry.instanceCount) >= 1, `${mesh.name} has a precompile instance`);

@@ -1736,6 +1736,8 @@ export const audio = {
       // under it so the detonation reads as colossal instead of merely loud.
       if (hits >= 4) this._triggerHush({ kind: 'structure', pos: p && p.pos });
     });
+    // Detonator rows go off by the dozen in one step: count them here, sound them once (update).
+    bus.on('light:blast', (p) => this._noteLightBlast(p));
     // The bought strikes. The Lance winds up for as long as it is painted, then lands.
     bus.on('swarm:smartBomb', (p) => {
       this.play('sfx.chargeDetonate', { position: p?.pos, gain: 1, rate: 0.8 });
@@ -2229,9 +2231,35 @@ export const audio = {
     rt._listenerEnter = state.world?.enterSerial;
   },
 
+  _noteLightBlast(p) {
+    const rt = this.rt, pos = p?.pos;
+    if (!rt || !pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return;
+    const b = rt._lightBlasts || (rt._lightBlasts = { count: 0, far: 0, near: { x: 0, z: 0 }, dist: 0, radius: 0 });
+    const at = this._playerPos(), d = Math.hypot(pos.x - at.x, pos.z - at.z);
+    if (!b.count || d < b.dist) { b.dist = d; b.near.x = pos.x; b.near.z = pos.z; }
+    b.radius = Math.max(b.count ? b.radius : 0, Number(p.radius) || 0);
+    b.count++;
+  },
+
+  // One to three voices however many went off: the nearest places them (play() fades them by distance),
+  // a crowd adds weight, not copies.
+  _soundLightBlasts() {
+    const b = this.rt._lightBlasts;
+    if (!b?.count) return;
+    const size = clamp(b.radius / 60, 0.5, 1.2);
+    const gain = clamp(0.3 + 0.2 * size + 0.07 * Math.log2(b.count), 0.3, 0.9);
+    const rate = 1.25 - 0.25 * size;
+    this.play('sfx_explosion_small', { position: b.near, gain, rate });
+    if (b.count >= 4) this.play('sfx_explosion_small', { position: b.near, gain: gain * 0.7, rate: rate * 0.78 });
+    if (b.count >= 16) this.play('sfx_explosion_small', { position: b.near, gain: gain * 0.6, rate: rate * 0.6 });
+    b.count = 0;
+  },
+
   update(dt, nowMs) {
     const rt = this.rt;
     if (!rt || rt._destroyed) return;
+    // Before the gates below, so a suspended page forgets its blasts instead of playing them late.
+    this._soundLightBlasts();
     if (rt._lifecycleSuspended || rt.ctx?.state !== 'running' || rt._resumePromise || rt._resumeAfterLifecycle) return;
     this._frame(dt, nowMs / 1000);
   },

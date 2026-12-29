@@ -136,8 +136,8 @@ export function entityVitalsOf(e, krakenFrame = VITAL_SHADOW_MISSING, state = nu
 const MACHINE = 1 << 0, SPECIALIST = 1 << 1, RIDER = 1 << 2, RUCKUS = 1 << 3, SCAN_LABEL = 1 << 4,
   SCANNED = 1 << 5, STORY_PROP = 1 << 6, ECOLOGY = 1 << 7, NEMESIS = 1 << 8, COUNTERMEASURE = 1 << 9,
   AI = 1 << 10, ACTOR_SLOT = 1 << 11, NINTH_MOUTH = 1 << 12, LANTERN_WARD = 1 << 13, MAW = 1 << 14,
-  ORCHARD = 1 << 15, JETTISON = 1 << 16, MODULE = 1 << 17, FRAME = 1 << 18, SWITCHYARD_CAR = 1 << 19;
-const CHARACTER = 1 << 20, SHIFT = 1 << 21;
+  ORCHARD = 1 << 15, JETTISON = 1 << 16, MODULE = 1 << 17, FRAME = 1 << 18, SWITCHYARD_CAR = 1 << 19,
+  MACHINERY = 1 << 20, CHARACTER = 1 << 21, SHIFT = 1 << 22;
 const COLD_KEYS = new Map([
   ['authoredCharacter', CHARACTER],
   ['passageShift', SHIFT],
@@ -147,14 +147,33 @@ const COLD_KEYS = new Map([
   ['cm', COUNTERMEASURE], ['ai', AI], ['activityActorSlotId', ACTOR_SLOT], ['ninthMouthRole', NINTH_MOUTH],
   ['lanternWardId', LANTERN_WARD], ['mawWorksite', MAW], ['mawSlot', MAW], ['orchardKind', ORCHARD],
   ['playerJettisonOrigin', JETTISON], ['homesteadModule', MODULE], ['homesteadFrame', FRAME],
-  ['switchyardCarId', SWITCHYARD_CAR],
+  ['switchyardCarId', SWITCHYARD_CAR], ['role', MACHINERY], ['ceresWorkfleetRole', MACHINERY], ['itinerary', MACHINERY],
 ]);
+
+// The table asks this of every body every step. A bag seldom gains or loses a field, and finding its
+// keys unchanged costs a third of looking each one up again.
+const coldKeys = new WeakMap();
+
+function coldBits(data) {
+  const seen = coldKeys.get(data);
+  if (seen) {
+    const keys = seen.keys;
+    let i = 0, same = true;
+    for (const key in data) if (key !== keys[i++]) { same = false; break; }
+    if (same && i === keys.length) return seen.bits;
+  }
+  const keys = [];
+  for (const key in data) keys.push(key);
+  const bits = keyBits(data, COLD_KEYS);
+  coldKeys.set(data, { keys, bits });
+  return bits;
+}
 
 function writeColdVitals(e, krakenFrame, state, set, previous, diff = false) {
   const type = e.type;
   const data = e.data && typeof e.data === 'object' ? e.data : null;
   if (data) {
-    const has = keyBits(data, COLD_KEYS);
+    const has = coldBits(data);
     // Identity travels at birth. Only the physical transitions need live updates.
     if (has & SWITCHYARD_CAR && type === 'payload' && data.payloadType === 'switchyard_freight'
         && typeof data.switchyardCarId === 'string') {
@@ -297,7 +316,7 @@ function writeColdVitals(e, krakenFrame, state, set, previous, diff = false) {
     if (mawRadius !== VITAL_SHADOW_MISSING) set('mawPresentationRadius', mawRadius);
     const orchardPod = has & ORCHARD && data.orchardKind === 'pod' ? orchardPodPublicValue(e) : VITAL_SHADOW_MISSING;
     if (orchardPod !== VITAL_SHADOW_MISSING) set('orchardPodPublic', orchardPod);
-    if (isPhysicalMachinery(e)) set('machineryEffectivePublic', machineryEffectivePublic(e, state));
+    if (has & MACHINERY && isPhysicalMachinery(e)) set('machineryEffectivePublic', machineryEffectivePublic(e, state));
     if (has & ORCHARD && data.orchardKind === 'frame') set('orchardFramePosePublic', orchardFramePoseValue(e, state));
     if (type === 'payload' && has & JETTISON && data.playerJettisonOrigin) set('contractSealsPublic', contractSealsValue(data));
   } else if (type === 'mine') {

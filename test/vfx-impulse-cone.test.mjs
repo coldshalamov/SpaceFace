@@ -243,7 +243,7 @@ test('impulse charge producer emits bounded per-hit directions and no spherical 
 // front, fire, soot, sparks) plus a jet of sparks along every shoved body's own push direction.
 function kitBlastAxes(fx) {
   const kit = fx._powerFx;
-  const out = { kit, plusX: false, minusX: false, soot: 0, fronts: 0 };
+  const out = { kit, plusX: false, minusX: false, soot: 0 };
   if (!kit) return out;
   const V = kit.sparks.attrs[1]; const C1 = kit.sparks.attrs[4];
   for (let i = 0; i < kit.sparks.highWater; i++) {
@@ -251,7 +251,6 @@ function kitBlastAxes(fx) {
     if (sp > 1) { if (vx / sp > 0.97) out.plusX = true; if (vx / sp < -0.97) out.minusX = true; }
     if (C1.getW(i) >= 0.8) out.soot++;
   }
-  for (let i = 0; i < kit.shells.highWater; i++) if (kit.shells.arrays[3][i * 4] === 0) out.fronts++;
   return out;
 }
 
@@ -286,7 +285,6 @@ test('live charge handler paints a real blast with causal axes, not sheets or ri
     'charge detonation must not use the old soft ring card');
   const blast = kitBlastAxes(fx);
   assert.ok(blast.kit, 'the VFX kit draws the blast');
-  assert.ok(blast.fronts >= 1, 'a thin shock front races out');
   assert.ok(blast.soot >= 4, 'fire cools into soot that darkens what is behind it');
   assert.ok(blast.plusX && blast.minusX,
     'two opposite victims must produce two real directions, not one invented axis');

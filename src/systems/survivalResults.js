@@ -31,7 +31,7 @@ import { normalizeGameSpeed } from '../core/timeEffects.js';
 import { enemyTellJobFor, ENEMY_JOB_WORDS } from '../data/enemyJobs.js';
 import { SWARM_AFFIX_BY_ID } from '../data/swarmThreats.js';
 import { haulWordFor } from '../data/haul.js';
-import { swarmCourseFor } from '../data/swarmCourse.js';
+import { swarmCourseFor, swarmCourseWords } from '../data/swarmCourse.js';
 import { TRICK_DEFINITIONS, stuntRelay } from '../combat/stuntRecognition.js';
 import { captureKillReplay } from './killReplay.js';
 import { KILLCAM_RELAY_AFTERMATH_SAMPLES, KILLCAM_SAMPLE_STRIDE, killcamSampleSeq, retainedRelayTape } from '../sim/killcamTape.js';
@@ -567,6 +567,7 @@ export const survivalResults = {
     // Brood deaths are not entities — they arrive only as these batched receipts, so without
     // this count the results plate's KILLS reads zero beside a hundred-body chain.
     this._unsubs.push(this.bus.on('swarm:broodKills', (p) => this._onBroodKills(p)));
+    this._unsubs.push(this.bus.on('light:killed', (p) => { for (const b of p.batches) this._onBroodKills(b); }));
     this._unsubs.push(this.bus.on('run:waveStarted', (p) => this._onWaveStarted(p)));
     // O42: game speed is also sampled the moment it changes, not only at the next wave start.
     this._unsubs.push(this.bus.on('settings:changed', (p) => this._onSettingsChanged(p)));
@@ -1695,7 +1696,7 @@ export const survivalResults = {
       if (run.telemetry?.kilnWager) result.kilnWager = { ...run.telemetry.kilnWager };
       const round = Math.max(this._highestEntered, run.wave || 0);
       if (outcome === 'defeat' || (outcome === 'victory' && isSwarmBossWave(round))) {
-        const next = swarmCourseFor(round + 1, run.arenaId);
+        const next = swarmCourseWords(swarmCourseFor(round + 1, run.arenaId), this.state.settings, run);
         const id = receipt?.killerId ?? receipt?.attackerId ?? receipt?.source?.entityId;
         const contact = id != null && (!receipt?.source?.kind || receipt.source.kind === 'contact');
         result.teach = {

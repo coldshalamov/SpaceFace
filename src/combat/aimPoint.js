@@ -14,6 +14,7 @@ import { modelTruthShotOrigin } from '../data/modelTruth.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { concealedFromPlayer, selectionIsRecycled } from './targetIdentity.js';
 import { occupantGenerationOf } from '../core/entity.js';
+import { bodyOf } from '../core/battle/lightGrab.js';
 
 function playerOf(state) {
   return state && state.entities && state.entities.get ? state.entities.get(state.playerId) : null;
@@ -26,7 +27,7 @@ function playerOf(state) {
 export function lockedBody(state) {
   const id = state && state.player && state.player.targetId;
   if (id == null || !state.entities || !state.entities.get) return null;
-  const e = state.entities.get(id);
+  const e = bodyOf(state, id);
   if (!e || e.alive === false || !e.pos) return null;
   if (selectionIsRecycled(state, e)) return null;
   const player = playerOf(state);

@@ -96,7 +96,6 @@ import {
   createProjectileTrailSpawnPlanScratch,
 } from './vfxProfiles.js';
 import { createRenderFrameMembrane } from './frameCoordinates.js';
-import { createBroodPresentation } from './broodPresentation.js';
 import {
   beginPresentedAnchorFrame, endPresentedAnchorFrame, presentedAnchorRot, presentedAnchorXZ,
 } from './presentedAnchor.js';
@@ -298,11 +297,10 @@ import {
 import { markKindForMaterial } from './weapons/contactMarks.js';
 import { ArcadeStructuralFx } from './combat/arcadeStructuralFx.js';
 import { createGasSystem } from './combat/gas/gasVolumeField.js';
-import { createTransientSpriteMethods, SPRITE_CAP } from './vfx/transientSprites.js';
+import { createTransientSpriteMethods, POP_CAP, SPRITE_CAP } from './vfx/transientSprites.js';
 import { createGpuParticlePool } from './vfx/gpuParticlePool.js';
 import {
   VFX_WAKE_PHASE_AFTER,
-  broodProbe,
   buildVfxWakeTable,
   createVfxWakeRegistry,
   indexMembershipEpoch,
@@ -1153,7 +1151,8 @@ const NPC_RIBBON_SEGMENTS = 24;
 const RIBBON_MIN_SAMPLE_SPACING_WU = 2.0;
 const RIBBON_DISCONTINUITY_FLOOR_WU = 160;
 export const RIBBON_DISCONTINUITY_MAX_WU = 640;
-export const RIBBON_NPC_OWNER_CAP = 8;
+// Every ship of a full fight (20) wears its wake, with a few to spare.
+export const RIBBON_NPC_OWNER_CAP = 24;
 // Seam and station-side draw range follow the live table (tableVfxDrawWuFromState).
 // Ambient station movers are event-driven, pooled VFX, posed every frame while a side-event is active.
 // Row 493: the held-key preview re-plans this often; between plans its rings follow their bodies.
@@ -2011,8 +2010,6 @@ export const vfx = {
     this._bombDetonationVfx = null;
     invokeVfxDisposer(this._actionVfx, 'action answers');
     this._actionVfx = null;
-    invokeVfxDisposer(this._broodPresentation, 'swarm brood');
-    this._broodPresentation = null;
     invokeVfxDisposer(this._ironKrakenDebris, 'Iron Kraken death pieces');
     this._ironKrakenDebris = null;
     this._ironKrakenDebrisOptions = null;
@@ -2244,7 +2241,6 @@ export const vfx = {
     };
     for (const mesh of this._leanEffects ? this._leanEffects.meshes() : []) add(mesh);
     add(this._powerFx && this._powerFx.sparks.mesh);
-    add(this._powerFx && this._powerFx.shells.mesh);
     add(this._powerFx?.sheets?.root);
     add(this._shipMarkers && this._shipMarkers.mesh);
     if (this._spriteBatches) for (const bucket of spriteBucketValues(this._spriteBatches)) add(bucket?.mesh);
@@ -2575,7 +2571,6 @@ export const vfx = {
     this._initApexFlare();
     this._gateAperture = new GateAperture(this._scene);
     this._initSeamMarkers();
-    this._initBroodPresentation();
     this._initCombatBeams();
     this._initArcadeStructural();
     this._initFieldGeometry();
@@ -2589,7 +2584,7 @@ export const vfx = {
 
     // Engine jets/history keep their dedicated owners; discrete event effects use this pool.
     this._spriteBatches = createInstancedSpriteBuckets(
-      scene, SPRITE_CAP, undefined, undefined, undefined, undefined, this._vfxTextures?.flipbookTextures,
+      scene, SPRITE_CAP, undefined, undefined, undefined, undefined, this._vfxTextures?.flipbookTextures, POP_CAP,
     );
     // Gas / smoke / dust: combustion aftermath, fracture dust, coolant venting and environmental
     // particulate, each playing its own offline-baked density film. It owns the MATTER only -
@@ -2605,6 +2600,7 @@ export const vfx = {
     this._initSpriteSlots();
     this._initLeanEffects(scene);
     this._syncParticleQuality();
+    this._warmPops();
 
     // Tier-1 pool-capacity events: initial pool construction is the baseline "active capacity".
     const tier1Init = state.perfRuntime && state.perfRuntime.tier1;
@@ -2947,6 +2943,8 @@ export const vfx = {
     // S6: every brood kill winks out — a ≤0.25 s pop on the instanced spark pool at the kill
     // receipt's own position, so the horde visibly thins under your fire.
     add('swarm:broodKills', (p) => this._onBroodKills(p));
+    // Every light body that died pops where it died, not once for the whole step.
+    add('light:killed', (p) => this._popKills(p.rows));
     // inf-mayday-flare: a mayday starts here — the pod tearing clear of a killed crew reads
     // on the glass, not just in the speaker.
     add('survivorPod:ejected', (p) => this._onSurvivorPodEjected(p));
@@ -2971,6 +2969,7 @@ export const vfx = {
     add('cruise:engaged', (p) => this._onCruiseEngaged(p));
     add('cruise:dropped', (p) => this._onCruiseDropped(p));
     add('charge:detonated', (p) => this._onChargeDetonated(p));
+    add('light:blast', (p) => this._onLightBlast(p));
     add('swarm:smartBomb', (p) => this._onCallinStrike('bomb', p));
     add('swarm:callinTelegraph', (p) => this._onCallinStrike('paint', p));
     add('swarm:callinStrike', (p) => this._onCallinStrike('strike', p));
@@ -3128,6 +3127,7 @@ export const vfx = {
           st.x += ox;
           st.z += oz;
         }
+        this._reprojectPops(ox, oz);
       }
       // Trail streaks ride the lean pool's reproject shift above.
       // VFX sources use their own namespace. Weapon flashes shift through the weapon presenter.
@@ -3217,6 +3217,7 @@ export const vfx = {
       while (this._liveSpriteCount > 0) {
         this._retireSprite(this._activeSprites[this._liveSpriteCount - 1]);
       }
+      this._popCount = 0;
       this._spritesPublishedIdle = false;
       this._integrateSprites(0);
     }
@@ -4574,6 +4575,8 @@ export const vfx = {
   // the beat; eligibility lives in arrivalRead.js (pure, headless-tested).
   _onShipDropIn(p) {
     const entity = p && p.entity;
+    // A light enemy taken by the Rope was already on screen: no arrival flash.
+    if (entity?.data?.lightRow) return;
     const plan = arrivalReadForSpawn(entity, {
       simTime: this._causeNow(),
       sectorEnteredAtT: this._dropInEnteredAtT,
@@ -7202,10 +7205,6 @@ export const vfx = {
   },
 
   _telekinesisVfx: null,
-  _resetBroodPresentation() {
-    if (this._broodPresentation) this._broodPresentation.dispose();
-    this._broodPresentation = null;
-  },
   // R3B release window: a preallocated, vertex-coloured annulus around the captured world target.
   // The pure planner consumes only the transient releaseTarget + existing predictor/rating truth;
   // this adapter owns Three.js buffers, frame-local projection, fade, and accessibility.
@@ -7340,31 +7339,6 @@ export const vfx = {
   // -------------------------------------------------------------------------
   _masslineSwingTrace: null,
   _monofilamentBlade: null,
-
-  // -------------------------------------------------------------------------
-  // SWARM-07 B1 — the Brood tier. One InstancedMesh over the sim's flat arrays;
-  // the room's second population costs one draw call. Hidden whenever the run
-  // fields no brood; reduced motion drops the idle bob, never the bodies.
-  // -------------------------------------------------------------------------
-  _broodPresentation: null,
-
-  _initBroodPresentation() {
-    if (!this._scene || this._broodPresentation) return;
-    this._broodPresentation = createBroodPresentation(this._scene);
-  },
-
-  _updateBroodPresentation(dt) {
-    const pres = this._broodPresentation;
-    if (!pres) return false;
-    const state = this.state;
-    const view = state && state.swarmBrood;
-    if (!broodProbe(state)) return pres.update(null, dt, {});
-    const settings = state.settings || null;
-    const video = settings && settings.video;
-    const access = settings && settings.accessibility;
-    const reducedMotion = !!(video && video.motionReduce) || !!(access && access.flashReduce);
-    return pres.update(view, dt, { simTime: worldNowFor(state), reducedMotion });
-  },
 
   _initMasslineSwingTrace() {
     if (!this._scene) return;
@@ -9217,6 +9191,11 @@ export const vfx = {
   },
 
 
+  // A detonator row going off. Page side only: gameplay must not take it for a pilot's charge.
+  _onLightBlast(p) {
+    if (this._scene && p?.pos) this._ensurePowerFx()?.lightBlast(p.pos.x, p.pos.z, p.radius);
+  },
+
   _onCallinStrike(kind, p) {
     if (kind !== 'paint') this._emitJuiceCue('combat.damage.charge', p, kind === 'bomb' ? 4 : 3);
     if (this._scene && p?.pos) this._ensurePowerFx()?.callin(kind, p);
@@ -9913,14 +9892,11 @@ export const vfx = {
   // receipt at the kill centroid, ≤0.25 s, in the family's own acid tones. The bomb family's
   // authored blast keeps _onBroodBurst; this is the dart going out under your fire.
   _onBroodKills(p) {
-    if (!p?.pos || !this._scene) return;
-    const pos = p.pos;
-    const pops = Math.min(3, Math.max(1, Math.trunc(p.count || 0) || Math.trunc(p.removedCount || 0) || 1));
-    for (let i = 0; i < pops; i++) {
-      this._spawnSprite(SPR_FLASH, pos.x, 0.4, pos.z, 0.2, 0.5, 2.1, 0.75, 0.0, '#c8ff70',
-        0, 0, 1, null, BROOD_BURST_PRIORITY);
-      this._spawnSprite(SPR_PUFF, pos.x, 0.3, pos.z, 0.24, 0.6, 1.7, 0.42, 0.0, '#3f6b28',
-        (Math.random() - 0.5) * 2.5, (Math.random() - 0.5) * 2.5, 1, null, BROOD_BURST_PRIORITY);
+    if (!p?.pos) return;
+    if (p.positions) this._popKills(p.positions);
+    else {
+      const pops = Math.min(3, Math.max(1, Math.trunc(p.count || 0) || Math.trunc(p.removedCount || 0) || 1));
+      for (let i = 0; i < pops; i++) this._popKills([p.pos]);
     }
   },
 

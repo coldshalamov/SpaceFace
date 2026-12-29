@@ -1,7 +1,7 @@
 // W-BLOOM (build_map §34 rows 503/504/507/508, bible 03 §1).
 //
 // The Bloom is a fungus that couples nervous systems. This file is the single data spine the
-// ladder's two owners share: the arena-side Brood engine (src/systems/swarmBrood.js) and the
+// ladder's two owners share: the arena-side Brood engine (engine/battle/brood.blood) and the
 // adventure-side bloom runtime (src/systems/faction_bloom.js). It is pure data + pure helpers,
 // like swarmBrood.js and rockSubstances.js: no bus, no state, no RNG source but a stream it is
 // handed. Same (sectorId, tideSeq) always yields the same tide plan.

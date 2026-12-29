@@ -4,7 +4,8 @@ import * as THREE from 'three';
 
 import { VFX_BUDGET, isLowOrIntegratedVfxTarget, isVfxBudgetActive } from '../src/render/vfx/vfxBudget.js';
 import { createGasSystem } from '../src/render/combat/gas/gasVolumeField.js';
-import { SparkField, sparkSpec, SPARK_SHAPE, SPARK_ADD, SPARK_MATTER } from '../src/render/vfx/kit/sparkField.js';
+import { sparkSpec, SPARK_SHAPE, SPARK_ADD, SPARK_MATTER } from '../src/render/vfx/kit/sparkLook.js';
+import { createKitSparks } from '../src/render/vfx/gpuParticlePool.js';
 import { WeaponRibbonPool } from '../src/render/weapons/ribbonPool.js';
 import {
   commitInstancedSpriteBuckets,
@@ -59,8 +60,8 @@ test('GasVolumeField caps raymarch steps and overlapping volumes under vfxBudget
   gas.dispose();
 });
 
-test('SparkField streams only births on both sides of the ring, retaining spans until the draw', () => {
-  const sparks = new SparkField(new THREE.Scene(), { capacity: 8 });
+test('the spark ring streams only births on both sides of the ring, retaining spans until the draw', () => {
+  const sparks = createKitSparks(new THREE.Scene(), { capacity: 8 });
   const p = sparkSpec();
   for (let i = 0; i < 7; i++) sparks.emit(p);
   sparks.update(0);
@@ -70,10 +71,10 @@ test('SparkField streams only births on both sides of the ring, retaining spans 
   sparks.emit(p);
   sparks.emit(p);
   sparks.update(0);
-  assert.deepEqual(stream.updateRanges, [{ start: 7 * 24, count: 24 }, { start: 0, count: 24 }]);
+  assert.deepEqual(stream.updateRanges, [{ start: 0, count: 24 }, { start: 7 * 24, count: 24 }]);
   sparks.emit(p);
   sparks.update(0);
-  assert.deepEqual(stream.updateRanges, [{ start: 7 * 24, count: 24 }, { start: 0, count: 48 }]);
+  assert.deepEqual(stream.updateRanges, [{ start: 0, count: 48 }, { start: 7 * 24, count: 24 }]);
   stream.onUploadCallback();
   const version = stream.version;
   sparks.update(0.1);
@@ -81,8 +82,8 @@ test('SparkField streams only births on both sides of the ring, retaining spans 
   sparks.dispose();
 });
 
-test('SparkField retires wrapped tails at full quality and keeps future births and hidden rows', () => {
-  const sparks = new SparkField(new THREE.Scene(), { capacity: VFX_BUDGET.sparkMaxInstances + 2 });
+test('the spark ring retires wrapped tails at full quality and keeps future births and hidden rows', () => {
+  const sparks = createKitSparks(new THREE.Scene(), { capacity: VFX_BUDGET.sparkMaxInstances + 2 });
   const p = sparkSpec();
   for (let i = 0; i < sparks.capacity; i++) sparks.emit(p);
   sparks.update(0.1);
@@ -97,18 +98,18 @@ test('SparkField retires wrapped tails at full quality and keeps future births a
   sparks.emit(p);
   sparks.update(0.6);
   assert.equal(sparks.geometry.instanceCount, 2, 'only the wrapped prefix and its future birth remain');
-  const version = sparks.stream.version;
+  const version = sparks.buffer.version;
   sparks.update(0.2);
   assert.equal(sparks.geometry.instanceCount, sparks.capacity, 'a clock rewind can reveal the tail');
   sparks.update(1);
   assert.equal(sparks.geometry.instanceCount, 2);
-  assert.equal(sparks.stream.version, version, 'no reupload for time or count changes');
+  assert.equal(sparks.buffer.version, version, 'no reupload for time or count changes');
   sparks.dispose();
 });
 
-test('SparkField trims dead tail and caps active ring and puff/glow overdraw under vfxBudget', () => {
+test('the spark ring trims dead tail and caps active ring and puff/glow overdraw under vfxBudget', () => {
   const scene = new THREE.Scene();
-  const sparks = new SparkField(scene);
+  const sparks = createKitSparks(scene);
   sparks.setBudgetActive(true);
   const p = sparkSpec();
   p.birth = 0; p.life = 0.5; p.size0 = 60; p.size1 = 80; p.shape = SPARK_SHAPE.PUFF; p.blend = SPARK_MATTER;
@@ -183,7 +184,7 @@ test('budgeted shield hits scale at admission and stay inside the shard deck', (
   pool.fragments.budget = true;
   pool.fragments.spawnShieldImpact(0, 0, 0, 0, 1, 0);
   assert.equal(pool.liveCount('shard'), Math.round(VFX_BUDGET.fragmentBurstScale * 10));
-  for (let i = 0; i < 50; i++) pool.fragments.spawnShieldImpact(0, 0, 0, 0, 1, 0);
+  for (let i = 0; i < 150; i++) pool.fragments.spawnShieldImpact(0, 0, 0, 0, 1, 0);
   assert.equal(pool.liveCount('shard'), pool.families.shard.capacity);
   pool.dispose();
 });

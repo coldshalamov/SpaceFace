@@ -5,9 +5,12 @@ import { solveLeadAngle, solveLeadSolution } from './leadAngle.js';
 import { aimTrueProjectileVelocity, effectiveProjectileSpeed } from './tetherFireControl.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { wrapAngle } from '../core/rng.js';
+import { bodyOf, lightGrabOf } from '../core/battle/lightGrab.js';
 
 export const AIM_ASSIST_CONE = 0.16;
 export const AIM_ASSIST_RANGE = 700;
+/** A rival must sit this share of the cone closer to the stick before a swarm pick changes. Chosen. */
+export const AIM_ASSIST_KEEP = 0.25;
 export const AIM_ASSIST_PROFILES = Object.freeze({
   mouse: Object.freeze({ magnetism: 1, friction: 0, angular: true }),
   pad: Object.freeze({ magnetism: 0.35, friction: 0.4 }),
@@ -161,6 +164,16 @@ export function coneAimAssistTarget(state, player, stickAngle, {
     bestDist = dist;
     best = entity;
   }
+  const rows = lightGrabOf(state);
+  if (!rows) return best;
+  const bearing = (e) => Math.abs(wrapAngle(Math.atan2(e.pos.z - player.pos.z, e.pos.x - player.pos.x) - stickAngle));
+  const row = rows.inCone(player.pos.x, player.pos.z, stickAngle, cone, range);
+  if (row && (!best || bearing(row) < bestErr) && isHostileToPlayer(row, player.team, state)) best = row;
+  // In a crowd the closest to the stick changes every step: hold the last one until another is clearly better.
+  const held = bodyOf(state, state.input?.aimAssistTargetId);
+  if (held && best && held !== best && held.alive !== false && (held.lightRow || best.lightRow)
+    && Math.hypot(held.pos.x - player.pos.x, held.pos.z - player.pos.z) <= range
+    && bearing(held) <= cone && bearing(best) > bearing(held) - cone * AIM_ASSIST_KEEP) return held;
   return best;
 }
 

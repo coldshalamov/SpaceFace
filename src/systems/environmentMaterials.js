@@ -506,6 +506,9 @@ export const environmentMaterials = {
         fall: Math.max(0.15, 1 - distance / radius) });
     }
     (state.materialBlasts ||= []).push({ pending, origin: copy(origin), sourceId: body.id, until: num(state.simTime) + BLAST_REACH_S });
+    // The same numbers _drainBlasts gives a hull: 40 damage, 1280 impulse, never under 0.15 of them.
+    this.helpers?.pack?.blast({ pos: body.pos, radius, edge: 0.15, damage: 40, dv: 90,
+      ownerId: origin?.actorId ?? body.id });
     body.data.cooked = true; body.data.destroyed = true;
     body.data.fuelVolatile = 0; body.fuelVolatile = 0; body.hull = 0; body.alive = false;
     this._persist(body);

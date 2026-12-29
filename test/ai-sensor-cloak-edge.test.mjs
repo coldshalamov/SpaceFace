@@ -20,7 +20,7 @@ test('carried pilot turns stay ahead of new arrivals and overflow keeps roster o
   assert.deepEqual(turn(1), [7, 8, 9, 10, 0]);
 });
 
-test('fighter targeting retains cloak fixes and same-team threats while escort and squad see cover', t => {
+test('fighter targeting retains cloak fixes and same-team threats while an escort sees its wards and a squad slot sees cover', t => {
   const sim = createSimulation({ seed: 37, systems: [aiPorts] });
   t.after(() => sim.dispose());
   const { state, helpers } = sim;
@@ -40,7 +40,10 @@ test('fighter targeting retains cloak fixes and same-team threats while escort a
   assert.equal(selectDoctrineTarget('interceptor_flyby', attack)?.id, offender.id);
   assert.ok(state.massline2.cloakTracks.get(fighter.id).has(mate.id));
   assert.ok(!attack.contacts.some(c => c.id === rock.id || c.id === mate.id));
-  for (const id of [escort.id, mate.id]) assert.ok(frames.get(id).contacts.some(c => c.id === rock.id));
+  // An escort's doctrine reads its wards, not cover: its motor finds rocks itself. A squad slot reads everything.
+  assert.ok(frames.get(escort.id).contacts.some(c => c.id === mate.id));
+  assert.ok(!frames.get(escort.id).contacts.some(c => c.id === rock.id));
+  assert.ok(frames.get(mate.id).contacts.some(c => c.id === rock.id));
   const full = helpers.aiSensors.liveFramesFor([fighter.id, escort.id], state.tick, { ephemeral: true });
   assert.equal(selectDoctrineTarget('interceptor_flyby', full.get(fighter.id))?.id, offender.id);
   assert.ok(full.get(fighter.id).contacts.some(c => c.id === mate.id));

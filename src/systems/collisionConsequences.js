@@ -1022,9 +1022,15 @@ export const collisionConsequences = {
     // death cannot steal part of the ring. Only an admitted ring earns lethal damage.
     // Admission reads the Line-protected damage, not the raw impact: a hull held on the
     // player's Line that the cap spares never plans a breakup it cannot die by.
+    // FIGHT-13 — hot capital debris gate: a fresh capital fragment deals the kernel's
+    // debris damage decaying over its authored window; a settled/expired fragment is
+    // salvage and deals none. Ordinary bodies read scale 1 (no behavior change). Read
+    // once: it depends only on the frozen receipt, this step's simTime and the striker's
+    // hot-debris stamp/vel, none of which the pilot-kill flush below rewrites (that routes
+    // damage at the target and queues impulses; hot stamps are written at spawn).
+    const scaledImpact = scaledImpactForHotDebris(receipt, other, state);
     const shatterDamageEarly = mawCollisionDamageAllowed(state, target, other, receipt)
-      ? lineProtectedImpactDamage(state, target, other, receipt,
-          scaledImpactForHotDebris(receipt, other, state)) : 0;
+      ? lineProtectedImpactDamage(state, target, other, receipt, scaledImpact) : 0;
     let shatterPlan = null, ring = null;
     // SIM-SHATTER-LEAVES-A-HULL: a frozen ship the pilot's haul breaks by its strength
     // rule (pilot.haul, from _haulBreak in a Swarm run) dies by the ordinary haul break
@@ -1069,10 +1075,6 @@ export const collisionConsequences = {
         { provenance: { actorId: pilot.kill.attackerId } },
         pilotKillResult);
     }
-    // FIGHT-13 — hot capital debris gate: a fresh capital fragment deals the kernel's
-    // debris damage decaying over its authored window; a settled/expired fragment is
-    // salvage and deals none. Ordinary bodies read scale 1 (no behavior change).
-    const scaledImpact = scaledImpactForHotDebris(receipt, other, state);
     const shardDamage = shatterContactDamageOf(other);
     let damage = mawCollisionDamageAllowed(state, target, other, receipt)
       ? (shardDamage != null ? shardDamage : scaledImpact) : 0;
@@ -1196,6 +1198,8 @@ export const collisionConsequences = {
   _maybeTearOffPlating(target, receipt, damageResult, tick) {
     if (!damageResult || damageResult.ok !== true || target.alive === false) return;
     if (!DAMAGEABLE_MOTION.has(target.type)) return;
+    // A grabbed light body breaks into its row's own pieces, or it would leave salvage behind when it goes back.
+    if (target.data?.lightRow) return;
     const debrisCount = Math.max(0, Number(receipt.debrisCount) || 0);
     if (debrisCount < TEAROFF_MIN_DEBRIS_COUNT) return;
     spawnCollisionTearOff(this, {

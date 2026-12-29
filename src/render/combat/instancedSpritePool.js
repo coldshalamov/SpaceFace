@@ -86,6 +86,7 @@ export function createInstancedSpriteBuckets(
   smokeTexture = glowTexture,
   combustionTexture = glowTexture,
   flipbookTextures = undefined,
+  popCapacity = 0,
 ) {
   if (flipbookTextures != null) {
     for (const family of Object.keys(FLIPBOOK_SHEETS)) {
@@ -96,9 +97,11 @@ export function createInstancedSpriteBuckets(
   }
   const safeCapacity = Math.max(1, Math.floor(capacity || 1));
   const densityTexture = createTransientDensityTexture();
-  const glow = createBucket(scene, 'glow', safeCapacity, glowTexture, THREE.AdditiveBlending, 1.7, null, { tapered: true });
+  // The flash and smoke batches also carry the kill pops, on top of their sprites.
+  const popped = safeCapacity + Math.max(0, popCapacity | 0);
+  const glow = createBucket(scene, 'glow', popped, glowTexture, THREE.AdditiveBlending, 1.7, null, { tapered: true });
   const ring = createBucket(scene, 'ring', safeCapacity, ringTexture, THREE.AdditiveBlending, 1.45);
-  const smoke = createBucket(scene, 'smoke', safeCapacity, densityTexture, THREE.NormalBlending, 1.0);
+  const smoke = createBucket(scene, 'smoke', popped, densityTexture, THREE.NormalBlending, 1.0);
   const combustion = createBucket(
     scene, 'combustion', safeCapacity, densityTexture, THREE.AdditiveBlending, 1.6,
   );
@@ -109,7 +112,7 @@ export function createInstancedSpriteBuckets(
   // surface from uv, so the silhouette follows the same analytic volume, just with fewer rows.
   // Instances are routed by projected size in writeInstancedSpriteFields.
   buckets.lo = {
-    glow: createBucket(scene, 'glowLo', safeCapacity, glowTexture, THREE.AdditiveBlending, 1.7, null, { rows: LOD_ROWS, columns: LOD_COLUMNS, tapered: true }, glow.mesh.material),
+    glow: createBucket(scene, 'glowLo', popped, glowTexture, THREE.AdditiveBlending, 1.7, null, { rows: LOD_ROWS, columns: LOD_COLUMNS, tapered: true }, glow.mesh.material),
     ring: createBucket(scene, 'ringLo', safeCapacity, ringTexture, THREE.AdditiveBlending, 1.45, null, { rows: LOD_ROWS, columns: LOD_COLUMNS }, ring.mesh.material),
   };
   scene.add(buckets.lo.glow.mesh, buckets.lo.ring.mesh);
@@ -128,7 +131,7 @@ export function createInstancedSpriteBuckets(
     buckets.rupture = textureFor('rupture');
     buckets.flip = {
       fire: createBucket(scene, 'flipFire', safeCapacity, textureFor('fire'), THREE.CustomBlending, 1, 'fire', null, null, textureFor('motion')),
-      smoke: createBucket(scene, 'flipSmoke', safeCapacity, textureFor('smoke'), THREE.NormalBlending, 1, 'smoke', null, null, textureFor('motion')),
+      smoke: createBucket(scene, 'flipSmoke', popped, textureFor('smoke'), THREE.NormalBlending, 1, 'smoke', null, null, textureFor('motion')),
       ring: createBucket(scene, 'flipRing', safeCapacity, textureFor('ring'), THREE.AdditiveBlending, 1, 'ring'),
       spark: createBucket(scene, 'flipSpark', safeCapacity, textureFor('spark'), THREE.AdditiveBlending, 1, 'spark'),
     };
@@ -177,10 +180,14 @@ export function resetInstancedSpriteBuckets(buckets) {
   buckets.overdrawArea = 0;
   buckets.budgetDropped = 0;
   if (buckets.cover) { buckets.cover.sprites.begin(); buckets.verdicts.frame++; }
-  for (const b of buckets.films || NO_FILMS) { assertDynamicBufferOwnerWritable(b.dynamicBufferOwner); b.writeCount = 0; }
+  const films = buckets.films || NO_FILMS; // indexed here and below: no iterator or array a frame
+  for (let i = 0; i < films.length; i++) { assertDynamicBufferOwnerWritable(films[i].dynamicBufferOwner); films[i].writeCount = 0; }
   if (buckets.lo) {
     buckets.lo.glow.cooled = 0;
-    for (const b of [buckets.lo.glow, buckets.lo.ring]) { assertDynamicBufferOwnerWritable(b.dynamicBufferOwner); b.writeCount = 0; }
+    assertDynamicBufferOwnerWritable(buckets.lo.glow.dynamicBufferOwner);
+    assertDynamicBufferOwnerWritable(buckets.lo.ring.dynamicBufferOwner);
+    buckets.lo.glow.writeCount = 0;
+    buckets.lo.ring.writeCount = 0;
     buckets.lodStats.lo = 0; buckets.lodStats.hi = 0;
   }
 }
@@ -205,6 +212,21 @@ export function writeInstancedSprite(buckets, bucketKind, sprite) {
     sprite.axis,
     sprite.admissionPriority,
   );
+}
+
+/**
+ * Kill pops are round, short and too small to be worth a cover verdict, so a whole run of them is
+ * written without the ledger or the per-bucket counts: only the buffer's size can refuse one. The
+ * caller fills 13 floats a row into popRows() from bucket.writeCount and then closes the run, which
+ * marks it for upload once rather than a row at a time.
+ */
+export function popRows(bucket) { return bucket.viewRows || bucket.stream.array; }
+
+export function closePopRows(bucket, from) {
+  // A culled view (viewRows) stages its own rows at commit.
+  if (bucket.writeCount > from && !bucket.viewRows) {
+    markDynamicBufferItems(bucket.dynamicBufferOwner, 0, from, bucket.writeCount - from);
+  }
 }
 
 /**
@@ -381,7 +403,8 @@ function installGlowView(scene, bucket) {
       previous.copy(clip);
     } else if (!fresh && !clipped) return;
     clipped = cull;
-    let shown = 0;
+    const data = bucket.stream.array, drawn = mesh.count;
+    let shown = 0, from = -1;
     for (let i = 0; i < total * SPRITE_STRIDE; i += SPRITE_STRIDE) {
       if (cull) {
         volume.center.fromArray(rows, i);
@@ -390,11 +413,27 @@ function installGlowView(scene, bucket) {
         volume.radius = 2.5 * Math.max(rows[i + 3], rows[i + 4]) + .03;
         if (!frustum.intersectsSphere(volume)) continue;
       }
-      stageRow(bucket, shown++, rows, i);
+      const offset = shown * SPRITE_STRIDE;
+      // A hidden slot can have had its pending range clipped by a shorter commit.
+      let changed = shown >= drawn;
+      for (let k = 0; !changed && k < SPRITE_STRIDE; ++k) changed = data[offset + k] !== rows[i + k];
+      if (changed) {
+        for (let k = 0; k < SPRITE_STRIDE; k++) data[offset + k] = rows[i + k];
+        if (from < 0) from = shown;
+      } else if (from >= 0) {
+        markDynamicBufferItems(owner, 0, from, shown - from);
+        from = -1;
+      }
+      shown++;
     }
+    if (from >= 0) markDynamicBufferItems(owner, 0, from, shown - from);
     commitDynamicBufferOwner(owner, shown);
   }
-  bucket.commitView = () => present(true);
+  // `eye` is for warming the culled path at load; a real render hands the hook its own camera.
+  bucket.commitView = (eye = null) => {
+    if (eye) camera = eye;
+    present(true);
+  };
   const hadHook = Object.hasOwn(scene, 'onBeforeRender');
   const prior = scene.onBeforeRender;
   function viewHook(renderer, drawn, eye, target) {
@@ -441,7 +480,8 @@ export function commitInstancedSpriteBuckets(buckets) {
   commitBucket(buckets.ring, ringVis);
   commitBucket(buckets.smoke);
   commitBucket(buckets.combustion);
-  for (const b of buckets.films || NO_FILMS) commitFlipBucket(b);
+  const films = buckets.films || NO_FILMS;
+  for (let i = 0; i < films.length; i++) commitFlipBucket(films[i]);
   if (buckets.lo) { commitBucket(buckets.lo.glow, glowVis); commitBucket(buckets.lo.ring, ringVis); }
 }
 

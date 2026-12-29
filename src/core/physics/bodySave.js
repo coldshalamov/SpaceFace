@@ -20,8 +20,9 @@ import { stampBodySnapshot, boundedYawRate, finite, invalidatePreStepYaw, _vecRe
 export const SG02_BODY_RECORDS_SCHEMA_VERSION = 5;
 
 // Keep attachment and 3D pose work off the cold planar capture path.
-function exportAttachments(lines, attachments, attachmentOrder) {
+function exportAttachments(lines, attachments, attachmentOrder, omitted) {
   for (const [id, attachment] of lines) {
+    if (omitted && (omitted.has(attachment.ownerId) || omitted.has(attachment.targetId))) continue;
     const key = String(id);
     attachments[key] = {
       attachmentId: key,
@@ -66,7 +67,7 @@ export function exportBodyRecords(owner) {
   const bodyOrder = new Array(owner.records.size);
   const attachments = {};
   const attachmentOrder = [];
-  if (owner.attachments.size) exportAttachments(owner.attachments, attachments, attachmentOrder);
+  let omitted;
   // Keep the map's order and keys without allocating an [id, record] pair per body.
   let count = 0, valid = true;
   owner.records.forEach((rec, id) => {
@@ -76,6 +77,12 @@ export function exportBodyRecords(owner) {
       return;
     }
     const entity = rec.entity, key = String(id);
+    // A grabbed light enemy returns as one free pack row. Its temporary hull
+    // and joints must not bind to a different body that gets this ID on load.
+    if (entity.data?.lightRow) {
+      (omitted ??= new Set()).add(id);
+      return;
+    }
     const pos = entity.pos, vel = entity.vel;
     const row = {
       x: finite(pos?.x), z: finite(pos?.z), vx: finite(vel?.x), vz: finite(vel?.z),
@@ -104,6 +111,8 @@ export function exportBodyRecords(owner) {
     bodyOrder[count++] = key;
   });
   if (!valid) return null;
+  bodyOrder.length = count;
+  if (owner.attachments.size) exportAttachments(owner.attachments, attachments, attachmentOrder, omitted);
   return {
     schema: SG02_BODY_RECORDS_SCHEMA_VERSION,
     backend: 'rapier-dynamic',

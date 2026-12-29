@@ -16,6 +16,7 @@ import {
   startLagrangeRide, stepLagrangeRide,
 } from '../src/systems/lagrangeCrucible.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
+import { broodRows } from './helpers/broodRows.mjs';
 import { activeSwarmSpaceLevel } from '../src/systems/swarmSpaceLevelRuntime.js';
 
 /** Round one of Lagrange with the pilot in it, as the game runs it. */
@@ -124,9 +125,9 @@ test('a full star never holds the pilot: he flies out from its very middle', asy
 
 test('it hurts and throws the pilot who stands beside it, and reaches the mites', async t => {
   const h = await round(t);
-  const { state, pilot } = h, { brood } = h.runtime.getSystem('survivalArena').ctx.helpers;
-  const strikes = [], strike = brood.strike;
-  brood.strike = request => { strikes.push(request); return strike(request); };
+  const { state, pilot } = h, { pack } = h.runtime.getSystem('survivalArena').ctx.helpers;
+  const strikes = [], strike = pack.strike;
+  pack.strike = request => { strikes.push(request); return strike(request); };
   h.thrust(true); h.step(20); h.thrust(false);
   h.bus.emit('run:starRequested', { mass: LAGRANGE_STAR.brim });
   h.place(300, 240);
@@ -199,12 +200,13 @@ test('the round waits for the star when its last hull is the last piece', async 
 
 test('live mites go down its throat, and its shove throws the rest further than their own legs could', async t => {
   const h = await round(t);
-  const { state } = h, brood = h.runtime.getSystem('swarmArena')._brood;
+  const { state } = h, brood = broodRows(h.runtime);
   h.thrust(true); h.step(20); h.thrust(false);
   h.place(1000, 500);
   for (let i = 0; i < 3600 && brood.census().alive < 8; i++) { h.place(720, 300); h.step(); }
-  const { body, cap } = brood.census(), slots = [];
-  for (let i = 0; i < cap; i++) if (body.alive[i]) slots.push(i);
+  h.step(); // the last of them are still waiting to be born
+  const { body } = brood.census(), slots = [];
+  for (let i = 0; i < body.alive.length; i++) if (body.alive[i]) slots.push(i);
   t.diagnostic(`${slots.length} mites in round ${state.run.wave}`);
   assert.ok(slots.length >= 8);
   h.bus.emit('run:starRequested', { mass: LAGRANGE_STAR.brim });

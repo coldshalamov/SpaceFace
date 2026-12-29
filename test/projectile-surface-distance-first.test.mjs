@@ -172,7 +172,8 @@ test('volley shots keep separate manoeuvre evidence and follow a same-tick headi
     assert.deepEqual(a.flight, b.flight);
     assert.notEqual(a.flight, b.flight);
     player.vel = { x: 10, z: 0 };
-    assert.equal(fire(302).flight, null);
+    // Without his own flying this shot can never become a stunt, so no record is kept.
+    assert.equal(fire(302), null);
   } finally { releaseProjectileStore(state); }
 });
 
@@ -184,6 +185,10 @@ test('projectile history keeps order and capacity across retirement and restored
     return observeProjectileEmission(state, shot, player);
   };
   try {
+    sampleProjectileEvidence(state, null);
+    player.pos.x += 32;
+    player.vel = { x: 0, z: 10 };
+    state.tick++;
     for (let i = 0; i < 64; i++) assert.ok(fire(300 + i));
     const snapshot = serializeProjectileEvidence(state);
     const retired = state.entities.get(307);

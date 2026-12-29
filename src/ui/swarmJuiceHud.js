@@ -28,7 +28,7 @@ import { projectHullRim } from './flightViewProjection.js';
 import { readIronMawMouth } from '../combat/capitalBossGeometry.js';
 import { HAUL_BALL_TAG, HAUL_THROW_TAG } from '../combat/killCausality.js';
 import { isSwarmRuleset } from '../systems/survivalSwarm.js';
-import { swarmCourseFor } from '../data/swarmCourse.js';
+import { swarmCourseFor, swarmCourseWords } from '../data/swarmCourse.js';
 import { endlessTwistBannerText, resetSwarmChainBridge, swarmChainBridge } from './survivalHud.js';
 import { getStage } from './stage.js';
 import { takeSeat } from './hudSeat.js';
@@ -175,9 +175,9 @@ export function swarmBossDownWord(name, cause = '') {
 }
 
 /** The two strings of a round's title card: its course name, and its number. */
-export function swarmEpisodeTitle(wave, arenaId = null, seed = null) {
+export function swarmEpisodeTitle(wave, arenaId = null, seed = null, settings = null, run = null) {
   return Object.freeze({
-    name: swarmCourseFor(wave, arenaId)?.name || endlessTwistBannerText(wave, null, seed) || 'Deep Water',
+    name: swarmCourseWords(swarmCourseFor(wave, arenaId), settings, run)?.name || endlessTwistBannerText(wave, null, seed) || 'Deep Water',
     kicker: 'Round ' + wave,
   });
 }
@@ -1013,7 +1013,7 @@ export const swarmJuiceHud = {
     if (!p || !Number.isInteger(p.wave) || p.wave < 1) return;
     const now = this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
     const run = this.state?.run;
-    this._title = { kind: 'round', ...swarmEpisodeTitle(p.wave, run?.arenaId, run?.seed), line: '',
+    this._title = { kind: 'round', ...swarmEpisodeTitle(p.wave, run?.arenaId, run?.seed, this.state?.settings, run), line: '',
       hold: p.zone ? SWARM_ZONE_TITLE_S : SWARM_TITLE_S, at: now, shownAt: null };
     // Retire a tally the player already saw. One still waiting behind BOSS DOWN gets its turn.
     if (this._clear?.shownAt != null) {
@@ -1312,7 +1312,7 @@ body.sf-swarm-hud .sf-sj__col { top:max(calc(114px + var(--sf-safe-inset-top, 0p
 .sf-sj__title[data-kind="boss"] .sf-sj__titlekicker { color:var(--sf-ep-lamp); }
 .sf-sj__titleline { margin-top:1.2vh; font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-size:clamp(14px, 2.6vh, 32px); line-height:1.15; text-transform:none; }
-html:not([data-sf-mobile-flight="1"]) #hud:has(.orr-visor__caption:not([hidden])) .sf-sj__title[data-kind="boss"] { bottom:max(24%, 360px); }
+html:not([data-sf-mobile-flight="1"]) #hud[data-power-caption][data-power-caption] .sf-sj__title[data-kind="boss"] { bottom:max(24%, 360px); }
 /* A phone keeps its thumbs and its ship: both cards ride the top. */
 html[data-sf-mobile-flight="1"] .sf-sj__title { top:calc(8px + var(--sf-safe-inset-top, 0px)); bottom:auto; max-width:64vw; }
 html.sf-high-contrast .sf-sj__title, html.sf-high-contrast .sf-sj__title .sf-sj__titlekicker { color:#000; }

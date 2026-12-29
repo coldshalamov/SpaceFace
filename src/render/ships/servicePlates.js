@@ -3,6 +3,7 @@ import { Surface } from '../machinedSurface.js';
 import { gunSteelMaterial } from '../fittedGuns.js';
 import { bodyDamageTier } from '../vfx/bodyHitRead.js';
 import { breachedSide, installHullBreach } from './hullBreach.js';
+import { damageTierViews } from './shipDamage.js';
 
 // The service side of each machine. Coordinates are thousandths of a hull
 // radius, measured on the release shells. X forward, Z starboard. The lids
@@ -25,19 +26,7 @@ function press() {
       for (const n of layers[i].indices) skin.indices.push(offset + n);
       views[i] = skin.indices.length;
     }
-    const full = skin.geometry(true);
-    return views.map((count, i) => {
-      const g = i ? new THREE.BufferGeometry() : full;
-      if (i) {
-        for (const [name, a] of Object.entries(full.attributes)) g.setAttribute(name, a);
-        g.setIndex(full.index);
-        g.boundingSphere = full.boundingSphere;
-        g.boundingBox = full.boundingBox;
-      }
-      g.userData.spacefaceSharedAsset = true;
-      g.setDrawRange(0, count);
-      return g;
-    });
+    return damageTierViews(skin.geometry(true), views);
   }
 
   // Footing below the skin, a bevel catching the key, and occlusion under

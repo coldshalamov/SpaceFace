@@ -57,7 +57,7 @@ test('phone flight: compact never scales the powers arc or MORE below the 44px t
 
 test('phone flight: the open objective DETAILS sheet makes the doctrine tells yield until it closes', () => {
   assert.match(MOBILE_FLIGHT_LAYOUT_CSS,
-    /#hud:has\(\.sf-mt-details:not\(\[hidden\]\)\) \.sf-tells\s*\{[^}]*visibility:\s*hidden!important/,
+    /\[data-mission-details\] #hud \.sf-tells\s*\{[^}]*visibility:\s*hidden!important/,
     'an open details sheet owns its corner; the FLYBY tell never paints over the sheet or Close');
 });
 
@@ -102,12 +102,12 @@ test('phone flight: the open objective DETAILS sheet stacks above the deck throu
   assert.match(sheet, /z-index:\s*var\(--sf-z-sheet,\s*70\)/, 'the open sheet reads the sheet z token');
   assert.doesNotMatch(MOBILE_CSS, /\.mf-power\s*\{[^}]*z-index/, 'no per-key z-index numbers');
   assert.match(MOBILE_FLIGHT_LAYOUT_CSS,
-    /:has\(#sf-objective-details:not\(\[hidden\]\)\) #ui-root\s*\{[^}]*position:\s*absolute!important;\s*z-index:\s*auto!important/,
+    /\[data-mission-details\]:not\(#_\) #ui-root\s*\{[^}]*position:\s*absolute!important;\s*z-index:\s*auto!important/,
     'the open sheet yields the ancestor layers so it can stack above the deck');
   assert.match(MOBILE_FLIGHT_LAYOUT_CSS,
-    /#hud:has\(\.sf-mt-details:not\(\[hidden\]\)\)\s*\{[^}]*z-index:\s*auto!important/);
+    /\[data-mission-details\] #hud\s*\{[^}]*z-index:\s*auto!important/);
   assert.match(MOBILE_FLIGHT_LAYOUT_CSS,
-    /#hud:has\(\.sf-mt-details:not\(\[hidden\]\)\)\s*>\s*\.sf-leftcontext\s*\{[^}]*z-index:\s*auto!important/);
+    /\[data-mission-details\] #hud\s*>\s*\.sf-leftcontext\s*\{[^}]*z-index:\s*auto!important/);
 });
 
 test('phone flight live: the open details sheet covers the deck keys under it, takes their taps, keeps outside keys live, and the closed tell clears the objective card', async (t) => {

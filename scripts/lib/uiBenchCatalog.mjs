@@ -150,6 +150,8 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'swarm-chain', screen: 'crucibleHud', overlay: 'swarm-chain', backdrop: 'foundry' },
   { id: 'swarm-edges', screen: 'crucibleHud', overlay: 'swarm-edges', backdrop: 'foundry' },
   { id: 'swarm-level', screen: 'crucibleHud', overlay: 'swarm-level', backdrop: 'foundry' },
+  { id: 'swarm-crowd-100', screen: 'crucibleHud', overlay: 'swarm-crowd-100', backdrop: 'foundry' },
+  { id: 'swarm-crowd-500', screen: 'crucibleHud', overlay: 'swarm-crowd-500', backdrop: 'foundry' },
   { id: 'swarm-roped-hit', screen: 'crucibleHud', overlay: 'swarm-roped-hit', backdrop: 'foundry' },
   { id: 'swarm-freight', screen: 'crucibleHud', overlay: 'swarm-freight', backdrop: 'foundry' },
   { id: 'swarm-haul-word', screen: 'crucibleHud', overlay: 'swarm-haul-word', backdrop: 'foundry' },

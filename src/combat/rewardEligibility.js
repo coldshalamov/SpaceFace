@@ -1,4 +1,5 @@
 import { hash32, mulberry32 } from '../core/rng.js';
+import { isRunSealed } from '../core/runSeal.js';
 
 export const PLAYER_FIRST_HIT_TRUTH_FIELD = 'playerFirstHitTruth';
 
@@ -38,6 +39,41 @@ export function createVictimRewardRng(seed, victim, salt) {
     String(salt || 'reward'),
     stableRewardVictimIdentity(victim),
   ));
+}
+
+/**
+ * A share of a point as whole points. Each row brings its own rounding (`turn`, spread evenly over its pack), so
+ * a pack's total comes out right with no running remainder that a save would have to carry.
+ */
+export function wholeShare(amount, turn = 0.5) {
+  return Math.sign(amount) * Math.floor(Math.abs(amount) + turn);
+}
+
+// A light row has no dead hull to claim. Each reward owner can use the real
+// battle receipt once, during its synchronous delivery to the issuing world.
+const liveLightKills = new WeakMap();
+
+export function lightKillWallet(state) {
+  if (state.run?.kind === 'survival') return 'run';
+  return isRunSealed(state) || state.physicsVenueSession ? 'sealed' : 'campaign';
+}
+
+export function openLightKillReceipt(battle, receipt) {
+  const { state, _epoch: epoch } = battle;
+  liveLightKills.set(receipt, { state, world: state.world, run: state.run, battle, epoch, paid: new Set() });
+  return () => liveLightKills.delete(receipt);
+}
+
+export function claimLightKills(state, receipt, owner) {
+  const wallet = owner === 'survival' ? 'run' : 'campaign';
+  if (!receipt?.rows?.length || lightKillWallet(state) !== wallet) return false;
+  // Battle is the only issuer. Repackaged rows carry no claim, with or
+  // without a copy of the wallet stamp.
+  const live = liveLightKills.get(receipt);
+  if (!live || receipt.rewardWallet !== wallet || state !== live.state || state.world !== live.world
+      || state.run !== live.run || live.battle._epoch !== live.epoch || live.paid.has(owner)) return false;
+  live.paid.add(owner);
+  return true;
 }
 
 /**

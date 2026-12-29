@@ -194,7 +194,7 @@ test('P8: actual rock material adds a 30% hot rim without an overlay draw and pr
   group.traverseVisible(mesh => {
     if (mesh.isMesh && mesh.geometry?.isInstancedBufferGeometry && mesh.geometry.instanceCount > 0) activeInstancedDraws.push(mesh);
   });
-  assert.equal(activeInstancedDraws.length, 6, 'precompile touches sparks, shells, and all four force draws');
+  assert.equal(activeInstancedDraws.length, 5, 'precompile touches sparks and all four force draws');
   const materials = new Set();
   group.traverse(child => { child.geometry?.dispose(); if (child.material) materials.add(child.material); });
   for (const material of materials) material.dispose();

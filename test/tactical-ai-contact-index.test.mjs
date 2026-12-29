@@ -102,7 +102,7 @@ test('attack pilots in a mixed wing keep the ordered standalone targets and cloa
   const drone = spawn('drone', 0, 150);
   spawn('pickup', 0, 170);
   const post = spawn('station', 0, 200, { swarmFortify: { schemaVersion: 1 } });
-  const read = () => aiSensors.liveFramesFor(pilots, state.tick, { targetMask: 5 });
+  const read = () => aiSensors.liveFramesFor(pilots, state.tick, { reads: [2, 0, 2] });
   for (const cloaked of [false, true]) {
     if (cloaked) {
       state.tick++;
@@ -112,7 +112,7 @@ test('attack pilots in a mixed wing keep the ordered standalone targets and cloa
     assert.ok(mixed.get(pilots[1]).contacts.some(c => c.id === rock.id));
     for (const id of [pilots[0], pilots[2]]) {
       const actual = mixed.get(id).contacts;
-      const solo = aiSensors.liveFramesFor([id], state.tick, { targetMask: 1 });
+      const solo = aiSensors.liveFramesFor([id], state.tick, { reads: [2] });
       assert.deepEqual(actual, solo.get(id).contacts);
       assert.deepEqual(actual.map(c => c.id), [player.id, drone.id, post.id]);
       assert.equal(actual[1].visible, !cloaked);

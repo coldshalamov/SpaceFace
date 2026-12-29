@@ -3,7 +3,7 @@
 import { killRewardOrigin } from '../combat/killPayout.js';
 import { isPlayerCreditedKill, readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { haulKillTag } from '../combat/killCausality.js';
-import { isRunCombatant } from '../combat/rewardEligibility.js';
+import { claimLightKills, isRunCombatant } from '../combat/rewardEligibility.js';
 import { admitStuntThreat, threatReward } from '../combat/stuntScoring.js';
 import { WEAPONS } from '../data/weapons.js';
 import { MODULES } from '../data/modules.js';
@@ -16,11 +16,17 @@ import { bankActive, resetRound, settleCrash } from './stuntCombo.js';
 import { circuitRoundFor } from './survivalCircuit.js';
 import { swarmKillPayMultiplier } from './swarmChain.js';
 import { isSwarmRuleset } from './survivalSwarm.js';
+import { lightThreatClass } from '../data/lightKinds.js';
 import { SWARM_PHYSICAL_CAUSE_WORDS, SWARM_PHYSICAL_WEAPON_CAUSES, SWARM_ROOM_KILL_PAY } from '../data/swarmJuice.js';
 
 export const KILL_XP_BASE = 2;
 export const WAVE_CLEAR_SCORE = 0;
 export const RUN_WALLET = 'run';
+/**
+ * A light wave's base pay, as a share of what the ships it replaced would have paid at base rate. The chain meter counts
+ * bodies, so a crowd runs it about 2.2 times higher than those ships did: 0.7 lands a wave near 1.5 times the old pay.
+ */
+export const LIGHT_PAY_SHARE = 0.7;
 export const killXpFor = level => KILL_XP_BASE + (Number.isInteger(level) && level >= 1 ? level : 1);
 export const killScoreFor = (_level, threatClass = 'fodder') => threatReward(threatClass).baseScore;
 export const chipValueForPlan = () => 10; // cohort lives use the threat table, never an infinite per-spawn purse
@@ -138,11 +144,12 @@ export const survivalRewards = {
   init(ctx) {
     this.destroy(); this.state = ctx.state; this.bus = ctx.bus; this.helpers = ctx.helpers;
     this.registry = ctx.registry;
-    this._unsubs = []; this._plan = null; this._planWave = 0;
+    this._unsubs = []; this._plan = null; this._planWave = 0; this._purse = null;
     this._ensure();
     const handlers = {
       'run:wavePlanned': p => this._onWavePlanned(p),
       'entity:killed': p => this._onEntityKilled(p), 'combat:kill': p => this._onEntityKilled(p),
+      'light:killed': p => this._onLightKilled(p), 'light:planned': p => this._onLightPlanned(p),
       'stunt:trickDetected': () => this._syncBanks(), 'stunt:styleBanked': () => this._syncBanks(),
       'run:waveCleared': p => this._onWaveCleared(p), 'entity:spawned': p => this._onEntitySpawned(p),
       'entity:destroyed': p => this._onEntityDestroyed(p), 'pickup:collected': p => this._onPickupCollected(p),
@@ -172,7 +179,7 @@ export const survivalRewards = {
   },
   _reset() {
     // A dead run's wave plan must never pay into a new run — drop it with the ledgers.
-    this._plan = null; this._planWave = 0;
+    this._plan = null; this._planWave = 0; this._purse = null;
     if (this.state) { this.state.stunts ||= {}; this.state.stunts.rewards = freshRewards(); }
   },
   serialize() { return JSON.parse(JSON.stringify(this._ensure())); },
@@ -281,6 +288,72 @@ export const survivalRewards = {
     }
     this._payStipend();
   },
+  // The light wave's purse: what the replaced ships would have paid (XP, Scrap, stake), times LIGHT_PAY_SHARE.
+  // Each death's slice is then multiplied by the chain tier on the meter and by room pay, as a ship's pay is.
+  // Held here, not in state.stunts.rewards: that bag is rebuilt on game:started, after the first round is planned.
+  // It is never saved, because a Swarm resume replays its round and plans it again.
+  _onLightPlanned(payload) {
+    const run = liveRun(this.state);
+    if (!run || !(payload?.total > 0)) return;
+    const mix = payload.mix || [];
+    const weight = mix.reduce((n, e) => n + e.weight, 0) || 1;
+    const scrap = mix.reduce((n, e) => n + e.weight * threatReward(lightThreatClass(e.role)).credits, 0) / weight;
+    const ships = Math.max(0, payload.replaced || 0) * LIGHT_PAY_SHARE;
+    this._purse = { wave: payload.wave, total: payload.total, dead: 0, owed: { xp: 0, credits: 0 },
+      credits: Math.round(ships * scrap * this._creditScale(run)),
+      xp: Math.round(ships * killXpFor(payload.level)) };
+  },
+  // Light enemies have no body to look up. In a planned wave every death takes the next slice of the purse,
+  // paid if the pilot owns it and forfeit if not, so the slices add to the purse exactly. Score counts every
+  // body. A row with no purse (spawned outside a plan) is paid like the hull it stands for.
+  _onLightKilled(payload) {
+    const run = liveRun(this.state);
+    if (!run || !claimLightKills(this.state, payload, 'survival')) return;
+    const r = this._ensure();
+    const swarm = isSwarmRuleset(run.ruleset);
+    const chain = swarm ? this.registry?.get?.('swarmChain') : null;
+    const chainMult = chain?.state === this.state ? chain.livePayMultiplier() : 1;
+    const purse = swarm && this._purse?.wave === run.wave ? this._purse : null;
+    // Slices are fractions of a coin: the purse keeps what it owes and hands over whole coins, so none is lost.
+    const slice = (pot, mult) => {
+      if (purse.dead > purse.total) return 0;
+      const before = Math.floor(purse.owed[pot] + 1e-6);
+      purse.owed[pot] += purse[pot] * mult / purse.total;
+      return Math.floor(purse.owed[pot] + 1e-6) - before;
+    };
+    let xp = 0, score = 0, credits = 0, paid = 0, last = null, roomPaid = 1;
+    for (const row of payload.rows) {
+      if (purse) purse.dead++;
+      // A dart that spent itself is the wave's own attack: out of the clear share, as for a ship.
+      if (!row.credited && row.cause === 'self') r.waveSelfKills = (r.waveSelfKills || 0) + 1;
+      else r.waveTotalKills = (r.waveTotalKills || 0) + 1;
+      if (row.credited) r.waveCreditedKills = (r.waveCreditedKills || 0) + 1;
+      if (swarm && !row.credited) continue;
+      score += row.credited ? row.threat.baseScore : 0;
+      // The room did it: rock, wall, wreck or another body.
+      const roomPay = swarm && row.cause === 'terrain' ? SWARM_ROOM_KILL_PAY : 1;
+      const payMult = swarmKillPayMultiplier(chainMult, roomPay);
+      roomPaid = Math.max(roomPaid, roomPay);
+      if (purse) {
+        xp += slice('xp', payMult);
+        credits += slice('credits', payMult);
+      } else {
+        xp += Math.round(killXpFor(row.level) * payMult);
+        credits += row.threat.credits * this._creditScale(run) * payMult;
+      }
+      paid++;
+      last = row;
+    }
+    if (!paid) return;
+    const cash = Math.max(0, Math.round(credits));
+    r.baseCash += cash;
+    this._emit('run:awardRequested', {
+      xp, score, reason: 'kill', wave: run.wave,
+      ...(swarm ? { roomPay: roomPaid, credits: cash, killReward: killRewardOrigin(null, { x: last.x, z: last.z }, paid, 1) } : {}),
+    });
+    this._payStipend();
+  },
+
   _dropRunChip(victim, payload, threat, credits) {
     const pos = victim.pos || payload.pos;
     if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return; // entitlement remains collectible at clear

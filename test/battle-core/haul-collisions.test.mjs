@@ -1,0 +1,212 @@
+// The haul has one owner and a moving disc for each seated wreck. Exercise the real
+// haul manifest, outside writer, Blood collision pass and kill receipts without a boot.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { preloadBattleCore } from '../../src/core/battle/battleCore.js';
+import * as L from '../../src/core/battle/battleLayout.js';
+import { HAUL, haulSeat } from '../../src/data/haul.js';
+import { swarmBroodFamily } from '../../src/data/swarmBrood.js';
+import { battle } from '../../src/systems/battle.js';
+import { haul } from '../../src/systems/haul.js';
+
+await preloadBattleCore();
+
+function seatWreck(state, core, wreck) {
+  const seat = haulSeat({ angle: Math.PI / 2, coreRadius: core.radius, radius: wreck.radius, seats: [] });
+  const carry = Object.create(haul);
+  carry._proxies = 0;
+  state.haul = { ships: [] };
+  carry._begin(state, core);
+  state.haul.ships.push({ id: wreck.id, x: seat.x, z: seat.z, radius: wreck.radius, body: { mass: wreck.mass } });
+  carry._rebuildCore(state, state.haul, core);
+  return seat;
+}
+
+function room(t, { type = 'asteroid', released = false, rot = 0, spin = 0, speed = 140 } = {}) {
+  const pilot = { id: 1, type: 'ship', team: 0, alive: true, pos: { x: 0, z: 0 }, mass: 400, radius: 6, vel: { x: 0, z: 0 }, data: {} };
+  const remains = type === 'payload' ? swarmBroodFamily('leecher').remains : null;
+  const { radius, mass } = remains || { radius: 9, mass: 30 };
+  const core = { id: 2, type, team: 1, alive: true, collides: true,
+    pos: { x: 100, z: 0 }, rot, angVel: spin, radius, mass, vel: { x: speed, z: 0 },
+    physicsBody: { radius, dynamic: true, mass, revision: 1 }, data: remains ? { broodRemain: remains } : {} };
+  const wreck = { id: 3, type: 'wreck', alive: true, _haul: 'aboard', collides: false, physicsBody: false,
+    radius: 12, mass: 24, pos: { x: 70, z: 70 }, data: {} };
+  const state = { mode: 'flight', tick: 30, simTime: 0.5, run: { kind: 'survival', ruleset: 'swarm', phase: 'active', wave: 1 },
+    playerId: 1, player: { tether: { active: true, targetId: core.id } }, entityList: [pilot, core, wreck] };
+  state.entities = new Map(state.entityList.map(e => [e.id, e]));
+  const paid = [], hit = [];
+  battle.init({ state, bus: { emit(name, e) { if (name === 'light:killed') paid.push(...e.rows); } },
+    helpers: { routeCombatDamage(e) { hit.push(e.targetId); } } });
+  t.after(() => battle.destroy());
+  const seat = seatWreck(state, core, wreck);
+  if (released) {
+    state.player.tether.active = false;
+    state.haulFlying = state.haul;
+    state.haul = { ships: [] };
+    haul._throw(state, core, speed);
+  }
+  const table = battle._ensureTable();
+  table.follow(0, 0);
+  table.begin();
+  battle._writeSettings(table, 1 / 60, state, pilot, pilot);
+  const write = (rows = table) => battle._writeOutside(rows, state, pilot, pilot);
+  write();
+  function cross(x, z, vx, vz) {
+    const slot = table.spawn(battle.kinds().indexOf('wasp_swarmer', true), L.ENEMY, x, z, vx, vz, -1, 0);
+    table.run();
+    battle._drain(table);
+    return table.dead(slot);
+  }
+  return { table, core, seat, wreck, state, write, paid, hit, cross };
+}
+
+test('the outboard wreck strikes a Wasp that misses the Rope core', t => {
+  const { cross, paid, seat } = room(t);
+  assert.equal(cross(105, seat.z + 7, -60, 0), true);
+  assert.deepEqual(paid.map(row => [row.credited, row.how]), [[true, 'thrown']]);
+});
+
+test('a released haul meeting one Wasp with both circles pays once', t => {
+  const { cross, paid } = room(t, { released: true });
+  assert.equal(cross(105, 8, -60, 0), true);
+  assert.deepEqual(paid.map(row => [row.credited, row.how]), [[true, 'thrown']]);
+});
+
+test('a surviving Reaver crossing the overlap takes one hit per haul, again on a later step', t => {
+  const { table } = room(t, { speed: 100 });
+  const { body, mark, call, drain } = table.world;
+  // Relative speed 160. One step earlier both circles were clear of the r18 Reaver.
+  const slot = table.spawn(battle.kinds().indexOf('reaver_pirate', true), L.ENEMY, 123, 5.5, -60, 0);
+  for (let pass = 0; pass < 2; pass++) {
+    if (pass) table.begin();
+    body.X[slot] = 123; body.Z[slot] = 5.5;
+    body.VX[slot] = -60; body.VZ[slot] = 0;
+    const life = body.HULL[slot] + body.SHIELD[slot];
+    const flags = mark.FLAGS[slot];
+    call.grid();
+    call.collide();
+    assert.equal(mark.FLAGS[slot], flags, 'contact bits do not leak out of the collision pass');
+    const events = [];
+    drain(type => events.push(type));
+    assert.ok(!table.dead(slot) && body.HULL[slot] + body.SHIELD[slot] < life);
+    for (const type of [L.E_HURT, L.E_CRASH, L.E_SHOVE]) {
+      assert.equal(events.filter(e => e === type).length, 1, `step ${pass}, event ${type}`);
+    }
+  }
+});
+
+test('held and flying hauls can both strike the same hull, and reused rows lose their groups', t => {
+  const { table, state, wreck, write } = room(t, { speed: 100, released: true });
+  const second = { id: 4, type: 'asteroid', alive: true, collides: true, radius: 9, mass: 30, rot: 0,
+    pos: { x: 146, z: 11 }, vel: { x: -100, z: 0 }, physicsBody: { ...state.haulFlying.coreBody }, data: {} };
+  const other = { ...wreck, id: 5 };
+  state.entities.set(second.id, second);
+  state.entities.set(other.id, other);
+  state.entityList.push(second, other);
+  state.player.tether = { active: true, targetId: second.id };
+  seatWreck(state, second, other);
+  write();
+  const { out, h, call, drain } = table.world;
+  const groups = () => [...out.O_HAUL.subarray(0, h[L.H_ON])];
+  assert.deepEqual(groups(), [0, -2, 3, -2, 3]);
+  table.spawn(battle.kinds().indexOf('reaver_pirate', true), L.ENEMY, 123, 5.5, -60, 0);
+  call.grid();
+  call.collide();
+  const contacts = [];
+  drain((type, slot, gen, x, z, at) => { if (type === L.E_CRASH) contacts.push(out.O_HAUL[at]); });
+  assert.deepEqual(contacts, [-2, 3]);
+  state.haul = { ships: [] };
+  state.haulFlying = null;
+  write();
+  assert.deepEqual(groups(), [0, 0, 0], 'recycled carriers cannot inherit the old compound');
+});
+
+test('a rotating seat uses its solved point velocity and position even with the core at rest', t => {
+  const { table, core, seat, wreck, cross, paid } = room(t, { rot: Math.PI / 2, spin: 2, speed: 0 });
+  const { out } = table.world;
+  assert.equal(out.O_R[1], Math.fround(HAUL.coreCollider * core.radius));
+  assert.equal(out.O_R[2], Math.fround(HAUL.shipCollider * wreck.radius));
+  assert.equal(out.O_X[2], Math.fround(core.pos.x - seat.z));
+  assert.equal(out.O_VZ[2], Math.fround(-2 * seat.z));
+  assert.equal(cross(76.2, -5, 0, 60), true);
+  assert.equal(paid.filter(row => row.credited).length, 1);
+});
+
+test('the other side of a lopsided haul stays open', t => {
+  const { cross, paid } = room(t);
+  assert.equal(cross(105, -23.8, -60, 0), false);
+  assert.equal(paid.length, 0);
+});
+
+test('a leech payload pins its victim once without a second hit from the attached wreck', t => {
+  const { table, core } = room(t, { type: 'payload' });
+  const { body, out, call, drain } = table.world;
+  const slot = table.spawn(battle.kinds().indexOf('wasp_swarmer', true), L.ENEMY, 105, 4, -60, 0);
+  const life = body.HULL[slot];
+  assert.equal(out.O_GLUE[2], 0);
+  assert.equal(out.O_SALVAGE[2], 0);
+  call.grid();
+  call.collide();
+  const spent = [];
+  drain((type, row, gen, x, z, id) => { if (type === L.E_SPENT) spent.push(id); });
+  assert.deepEqual(spent, [core.id]);
+  assert.equal(body.MIRE[slot], core.data.broodRemain.glueS);
+  assert.equal(body.HULL[slot], life);
+});
+
+test('a live ship’s outboard wreck passes friendly shots and takes the enemy hit for its hull', t => {
+  const { table, core, seat, wreck, hit } = room(t, { type: 'ship', speed: 0 });
+  const { h, shot, call } = table.world;
+  // Both shots sweep through the seat clear of the core. Only its own team's shot keeps flying.
+  for (const team of [core.team, 0]) {
+    const i = h[L.H_QN]++;
+    shot.Q_X[i] = core.pos.x - 14;
+    shot.Q_Z[i] = seat.z;
+    shot.Q_VX[i] = 1800;
+    shot.Q_TEAM[i] = team;
+    shot.Q_LIFE[i] = 1;
+    shot.Q_DAMAGE[i] = 5;
+  }
+  call.grid();
+  call.shots();
+  battle._drain(table);
+  assert.deepEqual(hit, [core.id]);
+  assert.equal(h[L.H_QN], 1);
+  assert.equal(shot.Q_TEAM[0], core.team);
+  assert.ok(shot.Q_X[0] > core.pos.x + wreck.radius);
+});
+
+test('two Wasps shoving the core and its outboard wreck share one ship speed cap', t => {
+  const { table, core, seat } = room(t, { type: 'ship', speed: 0 });
+  const { body, call, drain, f } = table.world;
+  const slots = [0, seat.z].map(z => table.spawn(battle.kinds().indexOf('wasp_swarmer', true),
+    L.ENEMY, core.pos.x + 9, z, -180, 0));
+  call.grid();
+  call.collide();
+  for (const slot of slots) assert.ok(body.VX[slot] > -180, 'both contacts were solved');
+  const rows = [];
+  let jx = 0, jz = 0;
+  drain((type, slot, gen, x, z, row, dx, dz) => {
+    if (type === L.E_SHOVE) { rows.push(row); jx += dx; jz += dz; }
+  });
+  const speed = Math.hypot(jx, jz) / core.mass;
+  const cap = f[L.F_DT] * f[L.F_SHOVE];
+  assert.ok(Math.abs(speed - cap) < 1e-5, `ship gained ${speed}, cap ${cap}`);
+  assert.deepEqual(rows, [1], 'one aggregate impulse goes to the core');
+});
+
+test('a ship carrying a wreck takes one blast, and the extra disc cannot evict another body', t => {
+  const { table, core, hit, state, write } = room(t, { type: 'ship' });
+  assert.equal(table.world.h[L.H_ON], 3);
+  battle._drain({ ...table, world: { ...table.world, drain(tell) {
+    tell(L.E_BLAST, -1, 0, core.pos.x, core.pos.z, 30, 9, 0, 1, 0, 0, 7);
+  } } });
+  assert.deepEqual(hit, [core.id]);
+  const other = { id: 4, type: 'asteroid', alive: true, radius: 4, pos: { x: -60, z: 60 }, mass: 10, data: {} };
+  state.entities.set(other.id, other);
+  state.entityList.push(other);
+  write({ ...table, world: { ...table.world, caps: { ...table.world.caps, outside: 3 } } });
+  assert.equal(table.world.h[L.H_ON], 3);
+  assert.deepEqual(battle._outside.map(e => e.id), [1, 2, 4]);
+  assert.equal(battle._unseen, 1);
+});

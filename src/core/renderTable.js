@@ -10,7 +10,8 @@
 //
 // Layout (one SharedArrayBuffer; `shared: false` mints a plain ArrayBuffer for an in-page sim):
 //   Int32 header [magic, version, capacity, slotCount=8, seq, sealedPublish, epoch, rowsOverflowed,
-//                 beamDrops, tetherDrops, projectileDrops, completedSteps]
+//                 beamDrops, tetherDrops, projectileDrops, completedSteps, beamCap, tetherCap,
+//                 projectileCap, lightCap, lightShotCap, lightDrops]
 //   then slotCount slots, each Float64:
 //     slot header (tick, time, exclusive ring cursor, publication, journal, lifecycle, the last
 //     required durable sequence, and the exact player heartbeat),
@@ -22,6 +23,8 @@
 //       beams       BEAM_CAPACITY x RENDER_BEAM_STRIDE        (combatBeamFrames fillCombatBeamRows)
 //       tether      TETHER_CAPACITY x RENDER_TETHER_STRIDE    (combatLineFrames fillCommittedLine)
 //       projectiles PROJECTILE_CAPACITY x RENDER_PROJECTILE_STRIDE (projectileDrawFrames writer)
+//     and last, the light swarm's picture as packed Float32 (not f64), with its origin x/z and two counts
+//     in the slot header, with the height latched riders are drawn at. It is sized for the whole battle table, never expands and never holds a frame.
 //     Essential overflow (a partial roster, a dropped beam/tether group, or projectiles past the
 //     cap) HOLDS the accepted frame: the slot is stamped invalid and never released as newest, the
 //     drop is counted, and the writer's saved maxima size a private expansion candidate. A sealed
@@ -46,7 +49,7 @@ import { clamp01, finite } from './math.js';
 import { NOZZLE_UNIT, packNozzleCommand } from './flight/nozzleCommand.js';
 
 export const RENDER_TABLE_MAGIC = 0x52544232; // 'RTB2'
-export const RENDER_TABLE_VERSION = 14;
+export const RENDER_TABLE_VERSION = 16;
 export const RENDER_TABLE_SLOTS = 8;
 const HISTORY_TICKS = 4;
 // Doors open with a few hundred actors. The live overflow handshake grows rows
@@ -62,7 +65,16 @@ export const RENDER_PROJECTILE_STRIDE = 25;
 export const RENDER_BEAM_CAPACITY = 64;
 export const RENDER_TETHER_CAPACITY = 2;
 export const RENDER_PROJECTILE_CAPACITY = 1024;
-/** Group overflow bits (slot header cell 11). */
+// The light swarm (engine/battle show.blood). Strides are the battle layout's P_W and PS_W and the
+// capacities are its whole picture (BATTLE_CAPS), so a full table still fits. A test pins the strides.
+export const RENDER_LIGHT_STRIDE = 20;
+export const RENDER_LIGHT_SHOT_STRIDE = 10;
+export const RENDER_LIGHT_CAPACITY = 4096;
+export const RENDER_LIGHT_SHOT_CAPACITY = 4096;
+// Where bt_publish's counts sit in the battle header (layout.blood H_PN, H_QN).
+const BATTLE_H_PN = 17;
+const BATTLE_H_QN = 13;
+/** Group overflow bits (slot header cell 11). The light group deliberately has none: it never holds a frame. */
 export const RENDER_GROUP_OVERFLOW = Object.freeze({ BEAMS: 1, TETHER: 2, PROJECTILES: 4 });
 /** Row field offsets (f64 index within a row). */
 export const RENDER_POSE_ROW = Object.freeze({
@@ -184,7 +196,11 @@ const H_PUBLISHED = 11;
 const H_BEAM_CAPACITY = 12;
 const H_TETHER_CAPACITY = 13;
 const H_PROJECTILE_CAPACITY = 14;
-const HEADER_INTS = 16;
+const H_LIGHT_CAPACITY = 15;
+const H_LIGHT_SHOT_CAPACITY = 16;
+const H_LIGHT_DROPS = 17;
+// Keep even: the f64 slots start right after these ints.
+const HEADER_INTS = 18;
 export const RENDER_HEADER_BYTES = HEADER_INTS * 4;
 const HEADER_BYTES = RENDER_HEADER_BYTES;
 // Float64 slot header cells.
@@ -231,9 +247,14 @@ const S_ACQUISITION_REV = S_ACQUISITION_LENGTH + 1;
 const S_ACQUISITION_SRC = S_ACQUISITION_REV + 1;
 const S_RATE = S_ACQUISITION_SRC + 1;
 const S_DEADLINE_MS = S_RATE + 1;
-const S_EFFECT_LENGTH = S_DEADLINE_MS + 1;
+const S_LIGHT_ROWS = S_DEADLINE_MS + 1;
+const S_LIGHT_SHOTS = S_LIGHT_ROWS + 1;
+const S_LIGHT_X = S_LIGHT_SHOTS + 1;
+const S_LIGHT_Z = S_LIGHT_X + 1;
+const S_LIGHT_HOSTY = S_LIGHT_Z + 1;
+const S_EFFECT_LENGTH = S_LIGHT_HOSTY + 1;
 const S_BYTES = S_EFFECT_LENGTH + 1;
-export const RENDER_EFFECT_CAPACITY = 3584; // 1660 Brood, 1683 ordnance, 43 scores, 4 ram and flags
+export const RENDER_EFFECT_CAPACITY = 1924; // 1683 ordnance, 43 scores, 4 ram and flags, room for spent bolts
 const BLOB_BYTES = 4096;
 const EFFECT_BASE = S_BYTES + BLOB_BYTES * 2 / 8;
 const SLOT_HEADER_F64 = EFFECT_BASE + RENDER_EFFECT_CAPACITY;
@@ -241,7 +262,11 @@ const SLOT_HEADER_F64 = EFFECT_BASE + RENDER_EFFECT_CAPACITY;
 const BEAMS_F64 = RENDER_BEAM_CAPACITY * RENDER_BEAM_STRIDE;
 const TETHER_F64 = RENDER_TETHER_CAPACITY * RENDER_TETHER_STRIDE;
 const PROJECTILES_F64 = RENDER_PROJECTILE_CAPACITY * RENDER_PROJECTILE_STRIDE;
-const GROUPS_F64 = BEAMS_F64 + TETHER_F64 + PROJECTILES_F64;
+// f64 cells that hold `rows` packed f32 rows.
+const f32Cells = (rows, stride) => Math.ceil(rows * stride / 2);
+const GROUPS_F64 = BEAMS_F64 + TETHER_F64 + PROJECTILES_F64
+  + f32Cells(RENDER_LIGHT_CAPACITY, RENDER_LIGHT_STRIDE)
+  + f32Cells(RENDER_LIGHT_SHOT_CAPACITY, RENDER_LIGHT_SHOT_STRIDE);
 
 const PUBLISH_MASK = 0x7fffffff;
 export const RENDER_PUBLISH_MASK = PUBLISH_MASK;
@@ -257,6 +282,8 @@ function resolveGroupCaps(source) {
     beamCapacity: pick(source?.beamCapacity, RENDER_BEAM_CAPACITY),
     tetherCapacity: pick(source?.tetherCapacity, RENDER_TETHER_CAPACITY),
     projectileCapacity: pick(source?.projectileCapacity, RENDER_PROJECTILE_CAPACITY),
+    lightCapacity: pick(source?.lightCapacity, RENDER_LIGHT_CAPACITY),
+    lightShotCapacity: pick(source?.lightShotCapacity, RENDER_LIGHT_SHOT_CAPACITY),
   };
 }
 
@@ -265,12 +292,15 @@ function groupsF64Of(caps) {
     beams: caps.beamCapacity * RENDER_BEAM_STRIDE,
     tether: caps.tetherCapacity * RENDER_TETHER_STRIDE,
     projectiles: caps.projectileCapacity * RENDER_PROJECTILE_STRIDE,
+    light: f32Cells(caps.lightCapacity, RENDER_LIGHT_STRIDE),
+    lightShots: f32Cells(caps.lightShotCapacity, RENDER_LIGHT_SHOT_STRIDE),
   };
 }
 
 function slotStrideF64(capacity, caps = null) {
   const groups = caps ? groupsF64Of(caps) : null;
-  const groupCells = groups ? groups.beams + groups.tether + groups.projectiles : GROUPS_F64;
+  const groupCells = groups
+    ? groups.beams + groups.tether + groups.projectiles + groups.light + groups.lightShots : GROUPS_F64;
   return SLOT_HEADER_F64 + capacity * RENDER_ROW_STRIDE + groupCells;
 }
 
@@ -290,12 +320,13 @@ export function createRenderTable({
   capacity = RENDER_TABLE_DEFAULT_CAPACITY, shared = true,
   beamCapacity = RENDER_BEAM_CAPACITY, tetherCapacity = RENDER_TETHER_CAPACITY,
   projectileCapacity = RENDER_PROJECTILE_CAPACITY,
+  lightCapacity = RENDER_LIGHT_CAPACITY, lightShotCapacity = RENDER_LIGHT_SHOT_CAPACITY,
 } = {}) {
   if (!Number.isSafeInteger(capacity) || capacity < 1) throw new RangeError('render table capacity must be a positive integer');
-  for (const [name, value] of [['beamCapacity', beamCapacity], ['tetherCapacity', tetherCapacity], ['projectileCapacity', projectileCapacity]]) {
+  for (const [name, value] of [['beamCapacity', beamCapacity], ['tetherCapacity', tetherCapacity], ['projectileCapacity', projectileCapacity], ['lightCapacity', lightCapacity], ['lightShotCapacity', lightShotCapacity]]) {
     if (!Number.isSafeInteger(value) || value < 1) throw new RangeError(`render table ${name} must be a positive integer`);
   }
-  const caps = { beamCapacity, tetherCapacity, projectileCapacity };
+  const caps = { beamCapacity, tetherCapacity, projectileCapacity, lightCapacity, lightShotCapacity };
   const useShared = shared && sabAvailable();
   const slotCount = RENDER_TABLE_SLOTS;
   const bytes = renderTableByteLength(capacity, slotCount, caps);
@@ -312,10 +343,15 @@ export function createRenderTable({
   header[H_BEAM_CAPACITY] = beamCapacity;
   header[H_TETHER_CAPACITY] = tetherCapacity;
   header[H_PROJECTILE_CAPACITY] = projectileCapacity;
+  header[H_LIGHT_CAPACITY] = lightCapacity;
+  header[H_LIGHT_SHOT_CAPACITY] = lightShotCapacity;
   const slots = new Float64Array(buffer, HEADER_BYTES);
   const stride = slotStrideF64(capacity, caps);
   for (let s = 0; s < slotCount; s++) slots[s * stride + S_PUBLISH] = -1; // never written
-  return { buffer, capacity, slotCount, shared: useShared, beamCapacity, tetherCapacity, projectileCapacity };
+  return {
+    buffer, capacity, slotCount, shared: useShared, beamCapacity, tetherCapacity, projectileCapacity,
+    lightCapacity, lightShotCapacity,
+  };
 }
 
 /** Bind views over a descriptor or raw buffer; null when the format does not match. */
@@ -333,23 +369,40 @@ function bindTable(descriptorOrBuffer) {
     beamCapacity: header[H_BEAM_CAPACITY],
     tetherCapacity: header[H_TETHER_CAPACITY],
     projectileCapacity: header[H_PROJECTILE_CAPACITY],
+    lightCapacity: header[H_LIGHT_CAPACITY],
+    lightShotCapacity: header[H_LIGHT_SHOT_CAPACITY],
   });
   if (buffer.byteLength !== renderTableByteLength(capacity, slotCount, caps)) return null;
   const groups = groupsF64Of(caps);
+  const stride = slotStrideF64(capacity, caps);
+  const groupsF64 = groups.beams + groups.tether + groups.projectiles;
+  // The light picture is f32 and the slots are f64, so each slot gets its own Float32 views of its cells.
+  const light = [];
+  for (let s = 0; s < slotCount; s++) {
+    const at = HEADER_BYTES + (s * stride + SLOT_HEADER_F64 + capacity * RENDER_ROW_STRIDE + groupsF64) * 8;
+    light.push({
+      rows: new Float32Array(buffer, at, caps.lightCapacity * RENDER_LIGHT_STRIDE),
+      shots: new Float32Array(buffer, at + groups.light * 8, caps.lightShotCapacity * RENDER_LIGHT_SHOT_STRIDE),
+      rowCount: 0, shotCount: 0, originX: 0, originZ: 0,
+    });
+  }
   return {
     buffer,
     header,
     slots: new Float64Array(buffer, HEADER_BYTES),
     capacity,
     slotCount,
-    stride: slotStrideF64(capacity, caps),
+    stride,
+    light,
+    lightCapacity: caps.lightCapacity,
+    lightShotCapacity: caps.lightShotCapacity,
     beamCapacity: caps.beamCapacity,
     tetherCapacity: caps.tetherCapacity,
     projectileCapacity: caps.projectileCapacity,
     beamsF64: groups.beams,
     tetherF64: groups.tether,
     projectilesF64: groups.projectiles,
-    groupsF64: groups.beams + groups.tether + groups.projectiles,
+    groupsF64,
   };
 }
 
@@ -377,6 +430,35 @@ function defaultIsDying(state, e) {
 }
 
 /**
+ * The light group's filler: run bt_publish, then copy each block of the picture with one set. It runs where
+ * the table is written (not inside the battle system) so a body grabbed later in the step is not drawn twice.
+ * Reads `state.battle = { world, origin: { x, z }, hostY }`, world being battleCore.js's; without it the slot holds zero rows.
+ */
+export function fillLightPicture(state, out) {
+  const battle = state.battle;
+  const world = battle?.world;
+  if (!world) return;
+  world.call.publish();
+  const { h, p, caps } = world;
+  // A wasm built for another row width would copy rows across each other and still draw; refuse it instead.
+  if (caps.shots != null && p.length !== caps.picture * RENDER_LIGHT_STRIDE + caps.shots * RENDER_LIGHT_SHOT_STRIDE) {
+    throw new Error('light picture: the battle layout and the render table disagree on a row width');
+  }
+  out.rowCount = h[BATTLE_H_PN];
+  out.shotCount = h[BATTLE_H_QN];
+  // systems/battle.js keeps the origin as { origin: { x, z } }.
+  out.originX = battle.origin?.x ?? battle.originX ?? 0;
+  out.originZ = battle.origin?.z ?? battle.originZ ?? 0;
+  out.hostY = battle.hostY ?? 0;
+  // Counts past the view are reported as they are (the writer counts the drop) but never copied past it.
+  const rows = Math.min(out.rowCount * RENDER_LIGHT_STRIDE, out.rows.length);
+  const shots = Math.min(out.shotCount * RENDER_LIGHT_SHOT_STRIDE, out.shots.length);
+  const shotsAt = caps.picture * RENDER_LIGHT_STRIDE;
+  out.rows.set(p.subarray(0, rows));
+  out.shots.set(p.subarray(shotsAt, shotsAt + shots));
+}
+
+/**
  * Worker (or in-page sim) writer. `writeTick(state, tick, simTime, deadlineMs)` is read-only of sim
  * state and never waits on a reader.
  * options:
@@ -390,6 +472,8 @@ function defaultIsDying(state, e) {
  *   groups { beams, tether, projectiles }   the combat group fillers, each the same function the
  *     committed combat frame calls (fillCombatBeamRows, fillCommittedLine, a projectile draw
  *     writer); they write straight into this slot's group memory inside the seqlock window.
+ *   groups.light(state, view)   the light swarm (fillLightPicture). It sets view's counts and origin. It is
+ *     outside the overflow rule: a throw or an impossible count is counted and never holds the frame.
  * Supplying the live journal to writeTick binds its roster, generation and
  * retirement watermark to the same seqlock as the combat groups.
  *
@@ -438,6 +522,7 @@ export function createRenderTableWriter(descriptor, options = {}) {
     writes: 0, published: 0, overflowHeld: 0, rows: 0, overflowTicks: 0, overflowRows: 0, writeErrors: 0,
     epoch: header[H_EPOCH], membership: 0,
     beams: 0, tether: 0, projectiles: 0, groupDrops: 0, groupErrors: 0,
+    light: 0, lightShots: 0, lightDrops: 0, lightErrors: 0,
     // Observed saved occupancy + cooked maxima: the floor sizes an expansion
     // candidate. Requested counts (even past a cap) only ever raise these.
     maxRows: capacity, maxBeams: table.beamCapacity, maxTether: table.tetherCapacity,
@@ -466,8 +551,10 @@ export function createRenderTableWriter(descriptor, options = {}) {
       let count = 0;
       if (groupFill?.[key]) {
         try {
-          const n = key === 'projectiles' ? groupFill.projectiles(state, views.projectiles).rowCount
-            : key === 'tether' ? groupFill.tether(state, views.tether, 0) : groupFill.beams(state, views.beams);
+          let n = 0;
+          if (key === 'projectiles') n = groupFill.projectiles(state, views.projectiles).rowCount;
+          else if (key === 'tether') n = groupFill.tether(state, views.tether, 0);
+          else if (key === 'beams') n = groupFill.beams(state, views.beams);
           if (Number.isFinite(n) && n > stats[maximum]) stats[maximum] = n;
           if (n > capacity) {
             if (key === 'projectiles') {
@@ -487,6 +574,35 @@ export function createRenderTableWriter(descriptor, options = {}) {
     }
     slots[base + S_GROUP_OVERFLOW] = bits;
     return bits !== 0 || projectileOver;
+  }
+
+  // Not one of the groups above on purpose: it adds nothing to the overflow bits and nothing to the hold
+  // decision (the page refuses any combat slot with a bit set), and it catches its own errors.
+  function writeLight(state, slot, base) {
+    const view = table.light[slot];
+    view.rowCount = view.shotCount = view.originX = view.originZ = view.hostY = 0;
+    let failed = false;
+    if (groupFill?.light) {
+      try {
+        groupFill.light(state, view);
+      } catch {
+        failed = true;
+        stats.lightErrors++;
+        view.rowCount = view.shotCount = 0;
+      }
+    }
+    let rows = view.rowCount, shots = view.shotCount;
+    if (failed || rows > table.lightCapacity || shots > table.lightShotCapacity) {
+      stats.lightDrops++;
+      Atomics.add(header, H_LIGHT_DROPS, 1);
+      rows = Math.min(rows, table.lightCapacity);
+      shots = Math.min(shots, table.lightShotCapacity);
+    }
+    slots[base + S_LIGHT_ROWS] = stats.light = rows;
+    slots[base + S_LIGHT_SHOTS] = stats.lightShots = shots;
+    slots[base + S_LIGHT_X] = finite(view.originX);
+    slots[base + S_LIGHT_Z] = finite(view.originZ);
+    slots[base + S_LIGHT_HOSTY] = finite(view.hostY);
   }
 
   function bumpEpoch() {
@@ -696,6 +812,7 @@ export function createRenderTableWriter(descriptor, options = {}) {
       prevCount = count;
       if (count + dropped > stats.maxRows) stats.maxRows = count + dropped;
       const groupOverflow = writeGroups(state, slot, base);
+      writeLight(state, slot, base);
       // Essential overflow (partial roster, a whole dropped beam/tether group, or
       // projectiles past the cap) holds the accepted frame: this slot is never
       // released as newest, so poses/vitals/shots/beams/lines stay the last good
@@ -860,6 +977,12 @@ function copyGroup(dest, slots, from, length) {
   return dest;
 }
 
+function copyLight(dest, source, length) {
+  if (dest.length < length) dest = new Float32Array(Math.max(length, dest.length * 2));
+  if (length > 0) dest.set(source.subarray(0, length));
+  return dest;
+}
+
 function createSlotCopy() {
   return {
     valid: false,
@@ -885,6 +1008,9 @@ function createSlotCopy() {
     beams: new Float64Array(0),
     tether: new Float64Array(0),
     projectiles: new Float64Array(0),
+    lightCount: 0, lightShotCount: 0, lightOriginX: 0, lightOriginZ: 0, lightHostY: 0,
+    light: new Float32Array(0),
+    lightShots: new Float32Array(0),
     index: null,
     indexOwn: false, // index was built from this copy's own rows (authoritative for it)
   };
@@ -1012,6 +1138,13 @@ export function createRenderTableReader(descriptor, options = {}) {
     const shotBase = lineBase + table.tetherF64;
     entry.tether = copyGroup(entry.tether, slots, lineBase, entry.tetherCount * RENDER_TETHER_STRIDE);
     entry.projectiles = copyGroup(entry.projectiles, slots, shotBase, entry.projectileCount * RENDER_PROJECTILE_STRIDE);
+    entry.lightCount = Math.max(0, Math.min(slots[base + S_LIGHT_ROWS] | 0, table.lightCapacity));
+    entry.lightShotCount = Math.max(0, Math.min(slots[base + S_LIGHT_SHOTS] | 0, table.lightShotCapacity));
+    entry.lightOriginX = slots[base + S_LIGHT_X];
+    entry.lightOriginZ = slots[base + S_LIGHT_Z];
+    entry.lightHostY = slots[base + S_LIGHT_HOSTY];
+    entry.light = copyLight(entry.light, table.light[s].rows, entry.lightCount * RENDER_LIGHT_STRIDE);
+    entry.lightShots = copyLight(entry.lightShots, table.light[s].shots, entry.lightShotCount * RENDER_LIGHT_SHOT_STRIDE);
     entry.combat = null;
     if (slots[base + S_COMBAT] > 0) {
       const frame = entry.frame;
@@ -1408,6 +1541,21 @@ export function createRenderTableReader(descriptor, options = {}) {
     /** Projectile rows published with this tick (COMBAT_DRAW_ROW columns). */
     readProjectiles: (slot, out = {}) => groupOf(slot, out, slot ? slot.projectileCount : 0,
       slot ? slot.projectiles : null, RENDER_PROJECTILE_STRIDE, RENDER_GROUP_OVERFLOW.PROJECTILES),
+    /** The light swarm published with this tick. Positions are relative to originX/originZ (global). */
+    readLight(slot, out = {}) {
+      const ok = !!(slot && slot.valid);
+      out.count = ok ? slot.lightCount : 0;
+      out.shotCount = ok ? slot.lightShotCount : 0;
+      out.data = slot ? slot.light : null;
+      out.shots = slot ? slot.lightShots : null;
+      out.originX = ok ? slot.lightOriginX : 0;
+      out.originZ = ok ? slot.lightOriginZ : 0;
+      out.hostY = ok ? slot.lightHostY : 0;
+      out.stride = RENDER_LIGHT_STRIDE;
+      out.shotStride = RENDER_LIGHT_SHOT_STRIDE;
+      return out;
+    },
+    lightDrops: () => Atomics.load(header, H_LIGHT_DROPS),
     /**
      * Archetype id of body `id` from the same tick as its pose (column ARCHETYPE; an index into
      * archetypeKeys ARCHETYPE_NAMES), or 0 when the row is missing or the body is unnamed.

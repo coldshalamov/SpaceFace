@@ -47,16 +47,26 @@ export function causeFromCombatTraceEvent(event) {
  * This scans the producer-owned event array without cloning or canonicalizing
  * any event. The mirror uses it while creating a tiny presentation snapshot;
  * pause uses it as the compatibility fallback when a full trace is present.
+ *
+ * `memo`, a WeakMap the caller keeps, is for one who asks every pass: the producer only appends to this
+ * array and drops from its front, so rows read last time need no second read.
  */
-export function latestPlayerImpactFromTrace(trace, playerId) {
+export function latestPlayerImpactFromTrace(trace, playerId, memo = null) {
   const events = trace && typeof trace === 'object' ? trace.events : null;
   if (!Array.isArray(events) || playerId == null) return null;
+  const last = memo?.get(events);
+  const read = last?.playerId === playerId ? last.newest : null;
+  let hit = null;
   for (let i = events.length - 1; i >= 0; i--) {
     const event = events[i];
-    if (!event || event.targetId !== playerId) continue;
-    const cause = causeFromCombatTraceEvent(event);
-    if (!cause) continue;
-    return { tick: Number.isFinite(event.tick) ? event.tick : 0, cause };
+    if (read !== null && event === read) {
+      // Sequence numbers rise, so one comparison tells whether the old answer has been dropped since.
+      if (last.hit !== null && last.hit.seq >= events[0].seq) hit = last.hit;
+      break;
+    }
+    if (event && event.targetId === playerId && causeFromCombatTraceEvent(event)) { hit = event; break; }
   }
-  return null;
+  const newest = events[events.length - 1];
+  if (typeof newest?.seq === 'number') memo?.set(events, { playerId, newest, hit });
+  return hit && { tick: Number.isFinite(hit.tick) ? hit.tick : 0, cause: causeFromCombatTraceEvent(hit) };
 }

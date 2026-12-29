@@ -353,7 +353,8 @@ function buildEntityRefs(state, savedCarriers) {
   const list = state && (state.entityList || (state.entities && [...state.entities.values()])) || [];
   for (const live of list) {
     const entity = savedCarriers?.get(live?.id) || live;
-    if (!entity || !entity.alive || entity.id == null) continue;
+    // A grabbed light body is never saved, so neither is its line or combat record.
+    if (!entity || !entity.alive || entity.id == null || entity.data?.lightRow) continue;
     let ref = null;
     if (entity.id === state.playerId) ref = { kind: 'player' };
     else if (ceresAttachmentRef(entity)) continue;

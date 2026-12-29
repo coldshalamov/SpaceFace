@@ -2,6 +2,7 @@
 // combat system: the damage pipeline (shield→armor→hull), shield/cap regen, death + loot +
 // player respawn, and enemy spawn builders. Consumes projectile:hit from physics (ARCHITECTURE §2.3
 // step 8, §4.4). Single source of health mutation for ships/stations/drones.
+import { lightGrabOf } from '../core/battle/lightGrab.js';
 import { HAUL_BALL_TAG, HAUL_THROW_TAG, KillCause, KillSurface } from '../combat/killCausality.js';
 import { combatEventPosition } from '../combat/combatEventPosition.js';
 import { removeCargo } from './cargo.js';
@@ -1028,6 +1029,8 @@ export const combat = {
       return;
     }
     if (!t.alive) return;
+    // A body grabbed out of the light swarm dies as its row: paid and counted once, by the light rules.
+    if (d.lightRow && lightGrabOf(state)?.died(t, killerId, lethal)) return;
     if (d.orbitHeld && !lethal.shattered && this.registry?.get('telekinesis')?.shatterOrbitPlate(t) === false) {
       t.hull = 1;
       return;
@@ -1805,11 +1808,12 @@ export const combat = {
     }
     // The Brood are not entities, so the sweep above never sees them. The pilot's ray cuts the
     // soft bodies between the muzzle and wherever it finally stopped.
-    const arena = this.registry?.get('swarmArena');
-    if (arena?.damageBroodSegment) for (const beam of beams) {
+    const pack = this.helpers?.pack;
+    if (pack) for (const beam of beams) {
       if (beam?.ownerId !== state.playerId || !(beam.dpsThisTick > 0)) continue;
-      arena.damageBroodSegment({ from: beam.from, to: beam.to, radius: BROOD_BEAM_RADIUS,
-        damage: beam.dpsThisTick, ownerId: beam.ownerId, sourceId: beam.weaponId });
+      const cut = { from: beam.from, to: beam.to, radius: BROOD_BEAM_RADIUS,
+        damage: beam.dpsThisTick, ownerId: beam.ownerId, sourceId: beam.weaponId };
+      pack.line(cut);
     }
     // Publish final geometry even for misses and blocked shots. The twin presentation must not
     // infer its endpoints from target damage events (two rays can hit two different surfaces).

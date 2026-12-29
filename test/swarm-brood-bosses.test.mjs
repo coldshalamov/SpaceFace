@@ -27,7 +27,6 @@ import {
   TENDRIL_HEAD_LOOT_ID, TENDRIL_SEG_PER_WORM, TENDRIL_SEG_SPACING,
   SWARM_BROOD_MAX,
 } from '../src/data/swarmBrood.js';
-import { createBroodEngine } from '../src/systems/swarmBrood.js';
 import { SURVIVAL_COHORT_TAG } from '../src/systems/waveMaterialization.js';
 
 const DT = 1 / 60;
@@ -273,40 +272,6 @@ test('the tendril lands as a real capital boss on wave 70', () => {
 
 // --- the body behind the head: the engine's segment chain ---------------------------------
 
-function broodBoot(wave) {
-  const state = createGameState(SEED);
-  state.mode = 'flight';
-  const raw = createBus();
-  const emitted = [];
-  const bus = {
-    on: raw.on.bind(raw),
-    off: raw.off.bind(raw),
-    once: raw.once.bind(raw),
-    emit(event, payload) { emitted.push({ event, payload }); raw.emit(event, payload); },
-  };
-  const damages = [];
-  const player = {
-    id: state.nextEntityId++, alive: true, type: 'ship', team: 0,
-    pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: 6, mass: 400,
-  };
-  state.entities.set(player.id, player);
-  state.entityList.push(player);
-  state.playerId = player.id;
-  state.run = createRunState({ kind: 'survival', ruleset: SWARM_RULESET, seed: SEED });
-  state.run.arenaId = ARENA;
-  state.run.phase = 'active';
-  state.run.wave = wave;
-  const engine = createBroodEngine({
-    bus,
-    getState: () => state,
-    fieldList: () => [],
-    routeDamage: (request) => { damages.push(request); return request; },
-  });
-  engine.prepareWave(state.run, wave);
-  engine.spawnWave(state);
-  return { state, bus, emitted, engine, damages };
-}
-
 function tendrilStep(h, n = 1) {
   for (let i = 0; i < n; i++) {
     h.state.tick += 1;
@@ -325,90 +290,3 @@ function addTendrilHead(h, x = 120, z = 0, vx = -30, vz = 0) {
   h.state.entityList.push(head);
   return head;
 }
-
-test('the tendril wave arms the body — the chain trails the head and never touches the ship budget', () => {
-  const h = broodBoot(70);
-  assert.equal(h.engine.view.tendril, true, 'the wave armed tendril mode');
-  assert.equal(h.engine.view.segAliveCount, 0, 'no chain before the head lands');
-
-  const head = addTendrilHead(h);
-  tendrilStep(h, 1);
-  assert.equal(h.engine.census().tendril.spawned, true, 'the chain laid behind the head');
-  assert.equal(h.engine.view.segAliveCount, TENDRIL_SEG_PER_WORM);
-  // The link contract: slot 0 trails the head, every deeper link trails the one ahead.
-  const { lead, alive } = h.engine.census().segLanes;
-  assert.equal(lead[0], h.engine.view.segLeadHead, 'the first link trails the head');
-  assert.equal(lead[3], 2, 'each deeper link trails the one ahead');
-
-  // The chain follows: move the head and the constraint keeps the authored spacing.
-  head.pos.x -= TENDRIL_SEG_SPACING * 2;
-  tendrilStep(h, 3);
-  const { x, z } = h.engine.census().segLanes;
-  const dx0 = x[0] - head.pos.x;
-  const dz0 = z[0] - head.pos.z;
-  const d0 = Math.sqrt(dx0 * dx0 + dz0 * dz0);
-  assert.ok(Math.abs(d0 - TENDRIL_SEG_SPACING) < 0.5,
-    `the first link holds the authored spacing (got ${d0.toFixed(2)})`);
-  const dx3 = x[3] - x[2];
-  const dz3 = z[3] - z[2];
-  assert.ok(Math.abs(Math.sqrt(dx3 * dx3 + dz3 * dz3) - TENDRIL_SEG_SPACING) < 0.5,
-    'link-to-link spacing holds through the weave');
-  void alive;
-});
-
-test('the sling counter: a rock severs the weave, a mid-link kill splits the body', () => {
-  const h = broodBoot(70);
-  addTendrilHead(h);
-  tendrilStep(h, 1);
-  const { x, z, alive, lead } = h.engine.census().segLanes;
-
-  // A THROWN rock — moving fast relative to the body — kills the link it touches and reads
-  // 'collision' (SLUNG), exactly the room law the flock obeys. Small enough to take exactly
-  // one link: the freed follower advances toward the pilot the same tick it splits, so the
-  // kill reach (radius*1.05 + seg radius) must stay under the 9 wu spacing minus that step.
-  const rock = {
-    id: h.state.nextEntityId++, alive: true, type: 'asteroid',
-    pos: { x: x[4], z: z[4] }, vel: { x: 60, z: 0 }, radius: 2, mass: 3000,
-    collides: true,
-  };
-  h.state.entities.set(rock.id, rock);
-  h.state.entityList.push(rock);
-  tendrilStep(h, 1);
-  assert.equal(alive[4], 0, 'the slung rock killed the link it hit');
-  assert.equal(lead[5], h.engine.view.segLeadFree,
-    'the Centipede rule: the dead link\'s follower now leads a free body');
-  const kills = h.emitted.filter((e) => e.event === 'swarm:broodKills');
-  assert.ok(kills.length > 0, 'the sever paid a brood kill receipt, never entity:killed');
-  assert.equal(h.emitted.filter((e) => e.event === 'entity:killed').length, 0);
-
-  // The thrown rock is spent — pull it out of the freed lead's path so the hunt is the only
-  // thing being measured (a fast rock on the corridor would just sever the next link too).
-  rock.pos.x = 9000;
-  rock.pos.z = 9000;
-
-  // A free body still hunts: the freed lead steers toward the pilot on its own.
-  const px = h.state.entities.get(h.state.playerId).pos.x;
-  const pz = h.state.entities.get(h.state.playerId).pos.z;
-  const dBefore = Math.sqrt((x[5] - px) ** 2 + (z[5] - pz) ** 2);
-  tendrilStep(h, 60);
-  const dAfter = Math.sqrt((x[5] - px) ** 2 + (z[5] - pz) ** 2);
-  assert.ok(dAfter < dBefore, 'the freed body hunts the pilot');
-});
-
-test('the head dying collapses the whole body — the knot comes apart', () => {
-  const h = broodBoot(70);
-  const head = addTendrilHead(h);
-  tendrilStep(h, 1);
-  assert.equal(h.engine.view.segAliveCount, TENDRIL_SEG_PER_WORM);
-  head.alive = false;
-  tendrilStep(h, 1);
-  assert.equal(h.engine.view.segAliveCount, 0, 'the body died with the head');
-  assert.equal(h.engine.census().tendril.done, true, 'the collapse is terminal for the wave');
-  const kills = h.emitted.filter((e) => e.event === 'swarm:broodKills');
-  const collapsed = kills.filter((e) => e.payload.cause === 'direct')
-    .reduce((sum, e) => sum + e.payload.count, 0);
-  assert.equal(collapsed, TENDRIL_SEG_PER_WORM,
-    'every link paid out on the collapse — the head\'s death is the body\'s death');
-  assert.equal(h.emitted.filter((e) => e.event === 'entity:killed').length, 0,
-    'brood deaths never enter the entity kill stream');
-});

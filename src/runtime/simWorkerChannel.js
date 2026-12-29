@@ -18,8 +18,8 @@ export async function compilePhysicsModules({
   const compile = asset => compilePhysicsAsset(asset, runtimeAssetUrl(
     production ? asset.destination : asset.source, moduleUrl, { production, documentBase, releaseBase },
   ));
-  const [rapier, crowd] = await Promise.all([compile(PHYSICS_ASSETS.rapier), compile(PHYSICS_ASSETS.crowd)]);
-  return { build: PHYSICS_BUILD, rapier, crowd };
+  const [rapier, battle] = await Promise.all([compile(PHYSICS_ASSETS.rapier), compile(PHYSICS_ASSETS.battle)]);
+  return { build: PHYSICS_BUILD, rapier, battle };
 }
 
 // ---- init at title (fh2 …07) --------------------------------------------------------

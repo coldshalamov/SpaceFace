@@ -1,0 +1,744 @@
+namespace battle
+
+// Job A2: the attack life of the swarm (bt_attack), its shots (bt_shots, light half) and damage from outside (bt_hit).
+// No cap on how many attack at once (owner's rule). What keeps it fair: a warning before anything can hurt, first
+// waits spread by SEED (born), and rounds spaced in time so a pilot can fly between them.
+//
+// Kind numbers that mean something particular to one pattern:
+//   K_DASHSPEED  ram: dash speed | latch: player speed that throws it off (0 = never) | detonate: speed while fused
+//   K_PUSH       latch: speed it takes from the player per second
+//   K_SHOTS      gun: rounds | mines: mines per strike | latch: how many clamps' braking add up (0 = all)
+//   mine row     K_COOLDOWN: arming time, K_RANGE: trigger distance, K_WINDUP: its warning
+
+// F2's circle_t answers 0 for "starts inside"; shots must tell that apart from "enters at once".
+// A point starts at (px,pz) from the centre and moves (dx,dz). Returns where along the move it enters the circle of
+// radius r (0..1), -1 if it does not, -2 if it starts inside.
+priv fn a2_enter(px: f32, pz: f32, dx: f32, dz: f32, r: f32) -> f32 {
+    if px * px + pz * pz <= r * r { -2.0 } else {
+        let t = circle_t(px, pz, dx, dz, 0.0, 0.0, r)
+        if t <= 1.0 { t } else { -1.0 }
+    }
+}
+
+priv const A2_LUNGE: f32 = 0.75   // share of its speed a clamp closes at, on top of the target's own motion
+
+/// How much gap a clamp's lunge can close over its warning and strike. think holds a ready latcher inside this.
+pub fn a2_reach(speed: f32, windup: f32, strike: f32) -> f32 { speed * A2_LUNGE * (windup + strike) * 0.4 }
+
+/// A clamp's thrust: fly as the target flies plus a closing speed, so a moving pilot can be caught. (dx, dz) is the
+/// way to it, (rvx, rvz) its speed less mine.
+priv fn a2_lunge(dx: f32, dz: f32, rvx: f32, rvz: f32, speed: f32, accel: f32) -> (f32, f32) {
+    let l = (dx * dx + dz * dz).sqrt() + 0.001
+    let ax = (rvx + dx / l * speed * A2_LUNGE) * 6.0
+    let az = (rvz + dz / l * speed * A2_LUNGE) * 6.0
+    let al = (ax * ax + az * az).sqrt()
+    let most = accel * 3.0
+    let fit: f32 = if al > most { most / al } else { 1.0 }
+    (ax * fit, az * fit)
+}
+
+/// Unit vector and length of (x,z). A zero vector keeps the fallback facing.
+priv fn a2_unit(x: f32, z: f32, fx: f32, fz: f32) -> (f32, f32, f32) {
+    let l = (x * x + z * z).sqrt()
+    if l > 0.0001 { (x / l, z / l, l) } else { (fx, fz, 0.0) }
+}
+
+/// One round into the shot table. A full table is counted, never silent.
+priv fn a2_fire(mut h: [u32], mut q: [f32], mut e: [f32], k: [f32], slot: f32, gen: f32, kind: u32, x: f32, z: f32, dx: f32, dz: f32, speed: f32, life: f32, style: f32, tx: f32, tz: f32) {
+    if h[H_QN] >= h[H_QCAP] {
+        h[H_QDROP] = std.u32.wrapping_add(h[H_QDROP], 1)
+    } else {
+        let m = h[H_QCAP].to_u64()
+        let at = h[H_QN].to_u64()
+        let r = kind.to_u64() * K_W
+        for col in 0..Q_COLS { q[col * m + at] = 0.0 }
+        q[Q_X * m + at] = x
+        q[Q_Z * m + at] = z
+        q[Q_VX * m + at] = dx * speed
+        q[Q_VZ * m + at] = dz * speed
+        q[Q_LIFE * m + at] = life
+        q[Q_SPAN * m + at] = life
+        q[Q_DAMAGE * m + at] = k[r + K_DAMAGE]
+        q[Q_R * m + at] = k[r + K_SHOTR]
+        q[Q_TEAM * m + at] = 1.0
+        q[Q_PUSH * m + at] = k[r + K_PUSH]
+        q[Q_STYLE * m + at] = style
+        q[Q_BLAST * m + at] = if style == 2.0 { k[r + K_BLAST] } else { 0.0 }
+        q[Q_KIND * m + at] = kind.to_f32()
+        q[Q_FIRE * m + at] = k[r + K_SHOTFIRE]
+        q[Q_HEAT * m + at] = k[r + K_SHOTHEAT]
+        q[Q_TX * m + at] = tx
+        q[Q_TZ * m + at] = tz
+        h[H_QN] += 1
+        tell(mut h, mut e, E_FIRED, slot, gen, x, z, dx, dz, kind.to_f32())
+    }
+}
+
+/// Give up whatever it was doing. A clamp that lets go must be told, or the player stays braked on screen.
+priv fn a2_drop(mut h: [u32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32], i: u64, broken: bool) {
+    let n = h[H_BCAP].to_u64()
+    if u[PHASE * n + i] == LATCHED {
+        tell(mut h, mut e, E_LATCH, i.to_f32(), u[GEN * n + i].to_f32(), b[X * n + i], b[Z * n + i], 0.0, 0.0, 0.0)
+    }
+    u[PHASE * n + i] = IDLE
+    b[CLOCK * n + i] = 0.0
+    b[PLAN * n + i] = 0.0
+    b[EXTRA * n + i] = 0.0
+    // Broken off from outside, often many on one step: spread by SEED (0.7..1.3, the kind's wait on average) so they
+    // do not all warn again together.
+    let again: f32 = if broken { 0.7 + 0.6 * b[SEED * n + i] } else { 1.0 }
+    b[COOL * n + i] = k[u[KIND * n + i].to_u64() * K_W + K_COOLDOWN] * again
+}
+
+priv fn a2_recover(mut h: [u32], mut b: [f32], mut u: [u32], k: [f32], i: u64) {
+    let n = h[H_BCAP].to_u64()
+    let time = k[u[KIND * n + i].to_u64() * K_W + K_RECOVER]
+    u[PHASE * n + i] = RECOVER
+    b[CLOCK * n + i] = time
+    b[PLAN * n + i] = time
+}
+
+/// Start of a warning: the only way into an attack, so nothing can skip it.
+priv fn a2_warn(mut h: [u32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32], i: u64, pattern: u32) {
+    let n = h[H_BCAP].to_u64()
+    let kind = u[KIND * n + i]
+    let time = k[kind.to_u64() * K_W + K_WINDUP]
+    u[PHASE * n + i] = WINDUP
+    b[CLOCK * n + i] = time
+    b[PLAN * n + i] = time
+    b[EXTRA * n + i] = 0.0
+    if time > 0.0 {
+        tell(mut h, mut e, E_TELL, i.to_f32(), u[GEN * n + i].to_f32(), b[X * n + i], b[n + i], pattern.to_f32(), time, kind.to_f32())
+    }
+}
+
+/// The body's own blast: tell JavaScript, then die. The phase has already moved on, so it can never blast twice.
+priv fn a2_blow(mut h: [u32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32], i: u64) {
+    let n = h[H_BCAP].to_u64()
+    let r = u[KIND * n + i].to_u64() * K_W
+    u[PHASE * n + i] = STRIKE
+    if k[r + K_BLAST] > 0.0 {
+        tell_all(mut h, mut e, E_BLAST, i.to_f32(), u[GEN * n + i].to_f32(), b[X * n + i], b[Z * n + i], k[r + K_BLAST], k[r + K_DAMAGE], k[r + K_PUSH],
+            u[KIND * n + i].to_f32(), 0.0, 0.0, u[TEAM * n + i].to_f32())
+    }
+    let _ = hurt(mut h, mut b, mut u, mut e, k, i, b[HULL * n + i] + b[SHIELD * n + i], C_SELF, false)
+    // A linker's shield or a ward must not keep a body alive that has already gone off.
+    if (u[FLAGS * n + i] & FLAG_DEAD) == 0 {
+        u[FLAGS * n + i] = u[FLAGS * n + i] | FLAG_DEAD
+        u[CAUSE * n + i] = C_SELF
+    }
+}
+
+@export("bt_attack") pub fn attack(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut o: [f32], mut q: [f32], z: [f32], mut e: [f32], g: [u32], c: [f32], p: [f32]) {
+    let n = h[H_BCAP].to_u64()
+    let m = h[H_OCAP].to_u64()
+    let dt = f[F_DT]
+    let hunt = f[F_HUNT] != 0.0
+    // The swarm aims at the hunt point (player or lure); only the real player can be touched.
+    let there = h[H_ON] > 0
+    let px = if there { o[O_X * m] } else { 0.0 }
+    let pz = if there { o[O_Z * m] } else { 0.0 }
+    let pvx = if there { o[O_VX * m] } else { 0.0 }
+    let pvz = if there { o[O_VZ * m] } else { 0.0 }
+    let pr = if there { o[O_R * m] } else { 0.0 }
+    let pspeed = (pvx * pvx + pvz * pvz).sqrt()
+    let ax = f[F_AIMX]
+    let az = f[F_AIMZ]
+    let avx = f[F_AIMVX]
+    let avz = f[F_AIMVZ]
+    let brake: f32 = 0.0
+    let brake_max: f32 = 0.0
+    let stackless = false
+    brood_step(mut h, f, mut b, mut u, k, mut o, mut e, g)
+    let scraping = brood_scrapes(h, o)
+    // Mines born during the walk land in later or freed rows; they start idle and arming, so either order is safe.
+    for i in 0..h[H_BHIGH].to_u64() {
+        let class = u[CLASS * n + i]
+        if class == HELD {
+            if u[PHASE * n + i] != IDLE { a2_drop(mut h, mut b, mut u, k, mut e, i, true) }
+        } else if class == ENEMY || class == MINE {
+            let kind = u[KIND * n + i]
+            let r = kind.to_u64() * K_W
+            // A gunner told to hunt another side (OWNERID: outside index + 1) aims at that body instead.
+            let prey = u[OWNERID * n + i].to_u64()
+            let other = prey > 0 && prey <= h[H_ON].to_u64()
+            let at = if other { prey - 1 } else { 0 }
+            let ax = if other { o[O_X * m + at] } else { f[F_AIMX] }
+            let az = if other { o[O_Z * m + at] } else { f[F_AIMZ] }
+            let avx = if other { o[O_VX * m + at] } else { f[F_AIMVX] }
+            let avz = if other { o[O_VZ * m + at] } else { f[F_AIMVZ] }
+            let pattern = if class == MINE { P_MINES } else { k[r + K_PATTERN].to_u32() }
+            let phase = u[PHASE * n + i]
+            let out = b[TUMBLE * n + i] > 0.0 || b[FLUNG * n + i] > 0.0 || (u[FLAGS * n + i] & (FLAG_DEAD | FLAG_NOSTEER)) != 0
+            let x = b[X * n + i]
+            let y = b[Z * n + i]
+            let rad = b[RAD * n + i]
+            let gen = u[GEN * n + i].to_f32()
+            // Planted, welding and saw rows run their own life in brood_step; a buried one has none yet.
+            if pattern == P_NONE || pattern >= P_BEAM || phase == BURIED {
+            } else if out {
+                if phase != IDLE { a2_drop(mut h, mut b, mut u, k, mut e, i, true) }
+            } else if class == MINE {
+                if phase == IDLE {
+                    b[COOL * n + i] = (b[COOL * n + i] - dt).max(0.0)
+                    let dx = px - x
+                    let dz = pz - y
+                    let near = k[r + K_RANGE] + pr
+                    if hunt && there && b[COOL * n + i] <= 0.0 && dx * dx + dz * dz <= near * near {
+                        b[TELEX * n + i] = x
+                        b[TELEZ * n + i] = y
+                        a2_warn(mut h, mut b, mut u, k, mut e, i, P_MINES)
+                    }
+                } else if phase == WINDUP {
+                    b[TELEX * n + i] = x
+                    b[TELEZ * n + i] = y
+                    b[CLOCK * n + i] -= dt
+                    if b[CLOCK * n + i] <= 0.0 { a2_blow(mut h, mut b, mut u, k, mut e, i) }
+                }
+            } else if phase == IDLE {
+                let dx = ax - x
+                let dz = az - y
+                let dd = dx * dx + dz * dz
+                let range = k[r + K_RANGE]
+                let armed = dd
+                // A coil's reach is small and bodies cannot overlap the pilot here: never less than just off his skin.
+                // Only the coil's arm counts height; the range a body turns at stays flat.
+                if (k[r + K_BITS].to_u32() & B_COILS) != 0 {
+                    range = range.max(rad + f[F_AIMR] + 4.0)
+                    armed = dd + out_y2(o, m, if other { at } else { 0 })
+                }
+                // A ram can start only if its dash reaches the led point, which a fast target moves far from where it is.
+                // A clamp likewise only if its lunge, over the warning and the strike, can close the gap.
+                let ready = armed <= range * range && (pattern != P_LATCH || {
+                    // Approach speed is credited for less time on a shorter lunge, or it warns too far out and falls short.
+                    let credit = ((k[r + K_WINDUP] + k[r + K_STRIKE]) * 0.55 - 0.2).max(0.0).min(0.4)
+                    let lx = dx + (avx - b[VX * n + i]) * credit
+                    let lz = dz + (avz - b[VZ * n + i]) * credit
+                    let far = a2_reach(k[r + K_SPEED], k[r + K_WINDUP], k[r + K_STRIKE]) + rad + f[F_AIMR]
+                    lx * lx + lz * lz <= far * far
+                }) && (pattern != P_RAM || (k[r + K_BITS].to_u32() & B_BROOD) != 0 || {
+                    // A brood pass is announced from its whole authored range, as it always was; the dash may fall short.
+                    let dash = k[r + K_DASHSPEED].max(1.0)
+                    let lead = k[r + K_WINDUP] + dd.sqrt() / dash
+                    let lx = dx + avx * lead
+                    let lz = dz + avz * lead
+                    let far = dash * k[r + K_STRIKE] + rad + f[F_AIMR]
+                    lx * lx + lz * lz <= far * far
+                })
+                // The wait stands still while fire is held, or every body would be due on the same step afterwards.
+                // While it cannot start it runs down only to a floor set by SEED, or a wave flying in from far off
+                // would all warn on the steps they crossed into range.
+                if hunt {
+                    // A kind with its own first wait (brood) keeps it exactly.
+                    let floor_: f32 = if ready || k[r + K_FIRST] > 0.0 { 0.0 } else { k[r + K_COOLDOWN] * 0.65 * b[SEED * n + i] }
+                    let cool = b[COOL * n + i]
+                    if cool > floor_ { b[COOL * n + i] = (cool - dt).max(floor_) }
+                }
+                if hunt && b[COOL * n + i] <= 0.0 && ready {
+                    let d = dd.sqrt()
+                    let speed = k[r + K_SHOTSPEED].max(1.0)
+                    if pattern == P_RAM {
+                        let dash = k[r + K_DASHSPEED].max(1.0)
+                        let lead = k[r + K_WINDUP] + d / dash
+                        let lx = ax + avx * lead - x
+                        let lz = az + avz * lead - y
+                        let (hx, hz, _) = a2_unit(lx, lz, b[HX * n + i], b[HZ * n + i])
+                        let reach = dash * k[r + K_STRIKE]
+                        b[HX * n + i] = hx
+                        b[HZ * n + i] = hz
+                        b[TELEX * n + i] = x + hx * reach
+                        b[TELEZ * n + i] = y + hz * reach
+                        a2_warn(mut h, mut b, mut u, k, mut e, i, pattern)
+                    } else {
+                        // Gun and lob lead a moving target; the sniper's line follows it instead, then locks.
+                        let lead: f32 = if pattern == P_SPIT { k[r + K_WINDUP] + d / speed } else if pattern == P_GUN { d / speed } else { 0.0 }
+                        b[TELEX * n + i] = ax + avx * lead
+                        b[TELEZ * n + i] = az + avz * lead
+                        a2_warn(mut h, mut b, mut u, k, mut e, i, pattern)
+                    }
+                }
+            } else if phase == RECOVER {
+                b[CLOCK * n + i] -= dt
+                if b[CLOCK * n + i] <= 0.0 { a2_drop(mut h, mut b, mut u, k, mut e, i, false) }
+            } else if phase == LATCHED {
+                b[CLOCK * n + i] -= dt
+                let dash = k[r + K_DASHSPEED]
+                if scraping && k[r + K_SCRAPE] > 0.0 && pspeed >= k[r + K_SCRAPE] {
+                    lethal(mut h, mut b, mut u, mut e, k, i, C_CRASH, true)
+                } else if !there || b[CLOCK * n + i] <= 0.0 || (dash > 0.0 && pspeed >= dash) {
+                    tell(mut h, mut e, E_LATCH, i.to_f32(), gen, x, y, 0.0, 0.0, 0.0)
+                    a2_recover(mut h, mut b, mut u, k, i)
+                } else {
+                    // Ride where it bit: HX,HZ still points from the body at the player.
+                    let reach = pr + rad
+                    b[X * n + i] = px - b[HX * n + i] * reach
+                    b[Z * n + i] = pz - b[HZ * n + i] * reach
+                    b[VX * n + i] = pvx
+                    b[VZ * n + i] = pvz
+                    b[AX * n + i] = 0.0
+                    b[AZ * n + i] = 0.0
+                    let take = k[r + K_PUSH] * dt
+                    brake += take
+                    if k[r + K_SHOTS] > 0.0 { brake_max = brake_max.max(take * k[r + K_SHOTS]) } else { stackless = true }
+                }
+            } else {
+                // WINDUP or STRIKE. The clock is first counted down on the step after it is set, so a warning is
+                // never one step short.
+                b[CLOCK * n + i] -= dt
+                let now = phase
+                // Some warnings are called off when the pilot gets away (a fuse, a coil).
+                let leave = k[r + K_CANCEL]
+                let coils = (k[r + K_BITS].to_u32() & B_COILS) != 0
+                if coils { leave = leave.max(rad + f[F_AIMR] + 4.0) }
+                let away = leave > 0.0 && (ax - x) * (ax - x) + (az - y) * (az - y) + (if coils { out_y2(o, m, if other { at } else { 0 }) } else { 0.0 }) > leave * leave
+                let hold = if k[r + K_HOLD] > 0.0 { k[r + K_HOLD] } else { k[r + K_STRIKE] }
+                if phase == WINDUP && away {
+                    a2_drop(mut h, mut b, mut u, k, mut e, i, false)
+                    now = IDLE
+                } else if phase == WINDUP && b[CLOCK * n + i] <= 0.0 {
+                    now = STRIKE
+                    u[PHASE * n + i] = STRIKE
+                    let time = k[r + K_STRIKE]
+                    b[CLOCK * n + i] = time
+                    b[PLAN * n + i] = time
+                    if pattern == P_RAM {
+                        // Braking moved it a little: the dash still ends where the line said, and never turns again.
+                        let (hx, hz, _) = a2_unit(b[TELEX * n + i] - x, b[TELEZ * n + i] - y, b[HX * n + i], b[HZ * n + i])
+                        b[HX * n + i] = hx
+                        b[HZ * n + i] = hz
+                    } else if pattern == P_SPIT {
+                        let tx = b[TELEX * n + i]
+                        let tz = b[TELEZ * n + i]
+                        let (hx, hz, l) = a2_unit(tx - x, tz - y, b[HX * n + i], b[HZ * n + i])
+                        let flight = (l / k[r + K_SHOTSPEED].max(1.0)).max(dt)
+                        a2_fire(mut h, mut q, mut e, k, i.to_f32(), gen, kind, x, y, hx, hz, l / flight, flight, 2.0, tx, tz)
+                        a2_recover(mut h, mut b, mut u, k, i)
+                        now = RECOVER
+                    } else if pattern == P_SNIPE {
+                        let (hx, hz, _) = a2_unit(b[TELEX * n + i] - x, b[TELEZ * n + i] - y, b[HX * n + i], b[HZ * n + i])
+                        a2_fire(mut h, mut q, mut e, k, i.to_f32(), gen, kind, x + hx * rad, y + hz * rad, hx, hz, k[r + K_SHOTSPEED], k[r + K_SHOTLIFE], 0.0, 0.0, 0.0)
+                        a2_recover(mut h, mut b, mut u, k, i)
+                        now = RECOVER
+                    } else if pattern == P_DETONATE {
+                        if (k[r + K_BITS].to_u32() & B_PAYFUSE) != 0 { b[CREDIT * n + i] = b[CREDIT * n + i].max(5.0) }
+                        a2_blow(mut h, mut b, mut u, k, mut e, i)
+                        now = IDLE
+                    } else if pattern == P_LATCH && coils {
+                        // The coil closes where it stands: the pilot is already inside it.
+                        let (hx, hz, _) = a2_unit(px - x, pz - y, b[HX * n + i], b[HZ * n + i])
+                        u[PHASE * n + i] = LATCHED
+                        b[CLOCK * n + i] = hold
+                        b[PLAN * n + i] = hold
+                        b[HX * n + i] = hx
+                        b[HZ * n + i] = hz
+                        tell(mut h, mut e, E_LATCH, i.to_f32(), gen, x, y, 0.0, 1.0, 0.0)
+                        now = LATCHED
+                    }
+                }
+                if now == WINDUP {
+                    if pattern == P_RAM {
+                        let keep = (1.0 - 8.0 * dt).max(0.0)
+                        b[VX * n + i] *= keep
+                        b[VZ * n + i] *= keep
+                        b[AX * n + i] = 0.0
+                        b[AZ * n + i] = 0.0
+                        let (hx, hz, _) = a2_unit(b[TELEX * n + i] - x, b[TELEZ * n + i] - y, b[HX * n + i], b[HZ * n + i])
+                        b[HX * n + i] = hx
+                        b[HZ * n + i] = hz
+                    } else if pattern == P_SNIPE {
+                        // The line follows for the first two thirds and holds for the last: that third is the dodge.
+                        if b[CLOCK * n + i] > b[PLAN * n + i] * (1.0 / 3.0) {
+                            b[TELEX * n + i] = ax
+                            b[TELEZ * n + i] = az
+                        }
+                        let (hx, hz, _) = a2_unit(b[TELEX * n + i] - x, b[TELEZ * n + i] - y, b[HX * n + i], b[HZ * n + i])
+                        b[HX * n + i] = hx
+                        b[HZ * n + i] = hz
+                    } else if pattern == P_GUN {
+                        let (_, _, d) = a2_unit(ax - x, az - y, 0.0, 0.0)
+                        let lead = d / k[r + K_SHOTSPEED].max(1.0)
+                        b[TELEX * n + i] = ax + avx * lead
+                        b[TELEZ * n + i] = az + avz * lead
+                    } else if pattern == P_LATCH && !coils {
+                        b[TELEX * n + i] = ax
+                        b[TELEZ * n + i] = az
+                        let (lx, lz) = a2_lunge(ax - x, az - y, avx - b[VX * n + i], avz - b[VZ * n + i], k[r + K_SPEED], k[r + K_ACCEL])
+                        b[AX * n + i] = lx
+                        b[AZ * n + i] = lz
+                    } else if pattern == P_DETONATE {
+                        let (hx, hz, _) = a2_unit(ax - x, az - y, b[HX * n + i], b[HZ * n + i])
+                        b[TELEX * n + i] = x
+                        b[TELEZ * n + i] = y
+                        b[VX * n + i] = hx * k[r + K_DASHSPEED] * (1.0 - b[COLD * n + i].max(b[MIRE * n + i])).max(0.0)
+                        b[VZ * n + i] = hz * k[r + K_DASHSPEED] * (1.0 - b[COLD * n + i].max(b[MIRE * n + i])).max(0.0)
+                        b[AX * n + i] = 0.0
+                        b[AZ * n + i] = 0.0
+                    }
+                } else if now == STRIKE {
+                    let done = b[CLOCK * n + i] <= 0.0
+                    if pattern == P_RAM {
+                        let hx = b[HX * n + i]
+                        let hz = b[HZ * n + i]
+                        let dash = k[r + K_DASHSPEED] * (1.0 - b[COLD * n + i].max(b[MIRE * n + i])).max(0.0)
+                        b[VX * n + i] = hx * dash
+                        b[VZ * n + i] = hz * dash
+                        b[AX * n + i] = 0.0
+                        b[AZ * n + i] = 0.0
+                        let t = if there { out_entry(o, m, 0, x, y, (hx * dash - pvx) * dt, (hz * dash - pvz) * dt, rad) } else { 2.0 }
+                        // Steel met first eats the pass: bt_move cuts and stops (or kills) the diver there.
+                        let hit0 = t <= 1.0
+                        let hit = hit0 && {
+                            let steel: f32 = 2.0
+                            for j in 0..h[H_ON].to_u64() {
+                                if o[O_HX * m + j] <= 0.0 { continue }
+                                let reach = o[O_R * m + j] + rad
+                                let ex2 = x + hx * dash * dt
+                                let ey2 = y + hz * dash * dt
+                                if o[O_X * m + j] + reach < x.min(ex2) || o[O_X * m + j] - reach > x.max(ex2)
+                                    || o[O_Z * m + j] + reach < y.min(ey2) || o[O_Z * m + j] - reach > y.max(ey2) { continue }
+                                let st = solid_entry(o, m, j, x, y, hx * dash * dt, hz * dash * dt, rad)
+                                if st == 0.0 {
+                                    let (nx, nz, _) = solid_push(o, m, j, x, y, rad)
+                                    if hx * dash * nx + hz * dash * nz >= 0.0 { continue }
+                                }
+                                if st < steel { steel = st }
+                            }
+                            steel > t
+                        }
+                        // Contact ends the dash, so one dash hits once.
+                        if hit {
+                            tell_all(mut h, mut e, E_STRIKE, i.to_f32(), gen, x, y, 0.0, k[r + K_DAMAGE], k[r + K_PUSH],
+                                kind.to_f32(), hx, hz, u[TEAM * n + i].to_f32())
+                        }
+                        if hit || done {
+                            b[VX * n + i] = hx * k[r + K_SPEED]
+                            b[VZ * n + i] = hz * k[r + K_SPEED]
+                            a2_recover(mut h, mut b, mut u, k, i)
+                        }
+                    } else if pattern == P_LATCH {
+                        let (hx, hz, _) = a2_unit(px - x, pz - y, b[HX * n + i], b[HZ * n + i])
+                        b[TELEX * n + i] = ax
+                        b[TELEZ * n + i] = az
+                        let t = if there { out_entry(o, m, 0, x, y, (b[VX * n + i] - pvx) * dt, (b[VZ * n + i] - pvz) * dt, rad) } else { 2.0 }
+                        let dash = k[r + K_DASHSPEED]
+                        if t <= 1.0 && !(dash > 0.0 && pspeed >= dash) {
+                            u[PHASE * n + i] = LATCHED
+                            b[CLOCK * n + i] = hold
+                            b[PLAN * n + i] = hold
+                            b[HX * n + i] = hx
+                            b[HZ * n + i] = hz
+                            tell(mut h, mut e, E_LATCH, i.to_f32(), gen, x, y, 0.0, 1.0, 0.0)
+                            if !(k[r + K_WINDUP] > 0.0) {
+                                tell(mut h, mut e, E_TELL, i.to_f32(), gen, x, y, P_LATCH.to_f32(), 0.0, kind.to_f32())
+                            }
+                        } else if done {
+                            a2_recover(mut h, mut b, mut u, k, i)
+                        } else {
+                            let (lx, lz) = a2_lunge(ax - x, az - y, avx - b[VX * n + i], avz - b[VZ * n + i], k[r + K_SPEED], k[r + K_ACCEL])
+                            b[AX * n + i] = lx
+                            b[AZ * n + i] = lz
+                        }
+                    } else if pattern == P_GUN || pattern == P_MINES {
+                        // K_SHOTS of them, evenly over K_STRIKE; EXTRA counts those already out.
+                        let want = k[r + K_SHOTS].max(1.0)
+                        let span_ = b[PLAN * n + i]
+                        let gone = span_ - b[CLOCK * n + i]
+                        while b[EXTRA * n + i] < want && (done || gone >= b[EXTRA * n + i] * span_ / want) {
+                            b[EXTRA * n + i] += 1.0
+                            if pattern == P_GUN {
+                                let (_, _, d) = a2_unit(ax - x, az - y, 0.0, 0.0)
+                                let lead = d / k[r + K_SHOTSPEED].max(1.0)
+                                let (hx, hz, _) = a2_unit(ax + avx * lead - x, az + avz * lead - y, b[HX * n + i], b[HZ * n + i])
+                                b[TELEX * n + i] = ax + avx * lead
+                                b[TELEZ * n + i] = az + avz * lead
+                                a2_fire(mut h, mut q, mut e, k, i.to_f32(), gen, kind, x + hx * rad, y + hz * rad, hx, hz, k[r + K_SHOTSPEED], k[r + K_SHOTLIFE], 0.0, 0.0, 0.0)
+                            } else {
+                                let mine = k[r + K_MINEKIND].to_u32()
+                                let (wx, wz, _) = a2_unit(b[VX * n + i], b[VZ * n + i], b[HX * n + i], b[HZ * n + i])
+                                let back = rad * 2.0
+                                let slot = born(mut h, mut b, mut u, k, mut e, mine, MINE, x - wx * back, y - wz * back, 0.0, 0.0, 1.0, 0.0)
+                                if slot >= 0 { b[COOL * n + slot.to_u64()] = k[mine.to_u64() * K_W + K_COOLDOWN] }
+                            }
+                        }
+                        if done { a2_recover(mut h, mut b, mut u, k, i) }
+                    } else {
+                        a2_recover(mut h, mut b, mut u, k, i)
+                    }
+                }
+            }
+        }
+    }
+    // One shove for all the clamps together. It can stop the player but never push them backwards.
+    if brake > 0.0 && there && o[O_INVM * m] > 0.0 {
+        let take = if stackless { brake } else { brake.min(brake_max) }
+        let dv = take.min(pspeed)
+        if dv > 0.0 {
+            let impulse = dv / o[O_INVM * m]
+            tell(mut h, mut e, E_SHOVE, 0.0, 0.0, px, pz, 0.0, -(pvx / pspeed) * impulse, -(pvz / pspeed) * impulse)
+        }
+    }
+}
+
+// ---- shots
+
+/// Does this light row stop a shot of this team? Rocks stop everything; pickups and small wreck pieces nothing.
+priv fn a2_stops(u: [u32], n: u64, i: u64, team: u32) -> bool {
+    let class = u[CLASS * n + i]
+    if class == 0 || class == HELD || class == PICKUP || class == PIECE || (u[FLAGS * n + i] & FLAG_DEAD) != 0 || u[PHASE * n + i] == BURIED { false }
+    else { class == ROCK || u[TEAM * n + i] != team }
+}
+
+/// A shot or blast reaching a light body: damage, shove and fire. A linker's shield refuses all three.
+priv fn a2_strike(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32], i: u64, damage: f32, cause: u32, credited: bool, dx: f32, dz: f32, push: f32, fire: f32, heat: f32) {
+    let n = h[H_BCAP].to_u64()
+    let shielded = (u[FLAGS * n + i] & FLAG_SHIELDED) != 0
+    let _ = hurt(mut h, mut b, mut u, mut e, k, i, damage, cause, credited)
+    if !shielded {
+        if b[INVM * n + i] > 0.0 {
+            b[VX * n + i] += dx * push
+            b[VZ * n + i] += dz * push
+        }
+        if fire > 0.0 { let _ = ignite(mut h, f, mut b, u, k, mut e, i, fire, if heat > 0.0 { heat } else { f[F_FIREHEAT] }, 0.0) }
+    }
+}
+
+/// A lob lands on its marked spot. Outside bodies are JavaScript's to hurt (E_BLAST); light ones of the other team here.
+priv fn a2_burst(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], q: [f32], mut e: [f32], g: [u32], at: u64, o_r: f32) {
+    let n = h[H_BCAP].to_u64()
+    let m = h[H_QCAP].to_u64()
+    let cols = h[H_COLS].to_i32()
+    let items = g_items(h)
+    let x = q[Q_TX * m + at]
+    let y = q[Q_TZ * m + at]
+    let radius = q[Q_BLAST * m + at]
+    // Acid is judged on half the pilot's width (today's footprint); JavaScript adds the whole of it.
+    if k[q[Q_KIND * m + at].to_u32().to_u64() * K_W + K_POOL] > 0.0 && h[H_ON] > 0 { radius -= 0.5 * o_r }
+    let damage = q[Q_DAMAGE * m + at]
+    let push = q[Q_PUSH * m + at]
+    let team = q[Q_TEAM * m + at].to_u32()
+    // No body of its own: slot -1.
+    tell_all(mut h, mut e, E_BLAST, -1.0, 0.0, x, y, radius, damage, push,
+        q[Q_KIND * m + at], 0.0, 0.0, q[Q_TEAM * m + at])
+    let reach = radius + MAX_R + 24.0
+    let c0 = cell_of(x - reach, f[F_GX], cols)
+    let c1 = cell_of(x + reach, f[F_GX], cols)
+    for row in cell_of(y - reach, f[F_GZ], cols)..=cell_of(y + reach, f[F_GZ], cols) {
+        let (lo, hi) = span(h, g, row, c0, c1)
+        for s in lo..hi {
+            let item = g[items + s]
+            if item < IS_OUT {
+                let i = item.to_u64()
+                if a2_stops(u, n, i, team) || u[CLASS * n + i] == PIECE {
+                    let dx = b[X * n + i] - x
+                    let dz = b[Z * n + i] - y
+                    let gap = radius + b[RAD * n + i]
+                    if dx * dx + dz * dz <= gap * gap {
+                        let (ux, uz, _) = a2_unit(dx, dz, 1.0, 0.0)
+                        a2_strike(mut h, f, mut b, mut u, k, mut e, i, damage, C_BLAST, team == 0, ux, uz, push, q[Q_FIRE * m + at], q[Q_HEAT * m + at])
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Where along this piece of flight the shot enters an outside body: 0..1, or 2 for not at all. The body is taken
+/// back along its own velocity, so one that ran into the shot counts too.
+priv fn a2_out(h: [u32], o: [f32], j: u64, team: u32, fresh: bool, x: f32, y: f32, sx: f32, sz: f32, back: f32, time: f32, qr: f32) -> f32 {
+    let m = h[H_OCAP].to_u64()
+    let owner = out_owner(o[O_HAUL * m + j], j)
+    if o[O_KIND * m + owner] < 3.0 && o[O_TEAM * m + owner].to_u32() == team { 2.0 } else {
+        let vx = o[O_VX * m + j]
+        let vz = o[O_VZ * m + j]
+        let cx = o[O_X * m + j] - vx * back
+        let cz = o[O_Z * m + j] - vz * back
+        if out_touches_at(o, m, j, cx, cz, x, y, qr) {
+            if fresh { 0.0 } else { 2.0 }
+        } else {
+            let t = out_entry_at(o, m, j, cx, cz, x, y, sx - vx * time, sz - vz * time, qr)
+            if t <= 1.0 { t } else { 2.0 }
+        }
+    }
+}
+
+/// Fly every shot one step. S1 extends this (bounce, walls, the other weapons).
+@export("bt_shots") pub fn shots(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o: [f32], mut q: [f32], z: [f32], mut e: [f32], g: [u32], c: [f32], p: [f32]) {
+    let n = h[H_BCAP].to_u64()
+    let m = h[H_QCAP].to_u64()
+    let cols = h[H_COLS].to_i32()
+    let items = g_items(h)
+    let big = g_big(h)
+    let om = h[H_OCAP].to_u64()
+    let w = n + om
+    let dt = f[F_DT]
+    let at: u64 = 0
+    while at < h[H_QN].to_u64() {
+        let life = q[Q_LIFE * m + at]
+        let gone = false
+        if q[Q_STYLE * m + at] == 2.0 {
+            // Half a step of slack: a flight of a whole number of steps must not land one late.
+            if life - dt <= dt * 0.5 {
+                // A turned lob (Q_DAMAGE 0, see packFront.turnLobs) hurts nobody: no burst, no pool.
+                if !(q[Q_DAMAGE * m + at] > 0.0) {
+                    gone = true
+                } else {
+                    a2_burst(mut h, f, mut b, mut u, k, q, mut e, g, at, if h[H_ON] > 0 { o[O_R * om] } else { 0.0 })
+                    let kr = q[Q_KIND * m + at].to_u32().to_u64() * K_W
+                    if k[kr + K_POOL] > 0.0 {
+                        // The same row lies down where it landed.
+                        q[Q_STYLE * m + at] = 3.0
+                        q[Q_X * m + at] = q[Q_TX * m + at]
+                        q[Q_Z * m + at] = q[Q_TZ * m + at]
+                        q[Q_VX * m + at] = 0.0
+                        q[Q_VZ * m + at] = 0.0
+                        q[Q_R * m + at] = k[kr + K_POOLR]
+                        q[Q_DAMAGE * m + at] = k[kr + K_POOLHURT]
+                        q[Q_LIFE * m + at] = k[kr + K_POOL]
+                    } else {
+                        gone = true
+                    }
+                }
+            } else {
+                q[Q_X * m + at] += q[Q_VX * m + at] * dt
+                q[Q_Z * m + at] += q[Q_VZ * m + at] * dt
+                q[Q_LIFE * m + at] = life - dt
+            }
+        } else if q[Q_STYLE * m + at] == 3.0 {
+            q[Q_LIFE * m + at] = life - dt
+            gone = life - dt <= 0.0
+        } else {
+            let x = q[Q_X * m + at]
+            let y = q[Q_Z * m + at]
+            let vx = q[Q_VX * m + at]
+            let vz = q[Q_VZ * m + at]
+            let qr = q[Q_R * m + at]
+            let team = q[Q_TEAM * m + at].to_u32()
+            let left = life.min(dt).max(0.0)
+            let used: f32 = 0.0
+            // A piercing shot carries on from each hit through the rest of its step.
+            while !gone && used < left {
+                let time = left - used
+                let fx = x + vx * used
+                let fy = y + vz * used
+                let sx = vx * time
+                let sz = vz * time
+                // Bodies have already moved this step: how far each one is taken back to where this piece starts.
+                let back = dt - used
+                let last = q[Q_LAST * m + at].to_u32()
+                let last2 = q[Q_LAST2 * m + at].to_u32()
+                let fresh = last == 0
+                let best: f32 = 2.0
+                let hit: u64 = 0
+                let outside = false
+                // The grid is from before this step's movement, hence the slack round the path.
+                let reach = MAX_R + qr + CATCH_R
+                // The path's box, widened by the slack: the cached copies throw most of a cell out without touching b.
+                let lox = fx.min(fx + sx) - qr - 34.0
+                let hix = fx.max(fx + sx) + qr + 34.0
+                let loz = fy.min(fy + sz) - qr - 34.0
+                let hiz = fy.max(fy + sz) + qr + 34.0
+                let c0 = cell_of(fx.min(fx + sx) - reach, f[F_GX], cols)
+                let c1 = cell_of(fx.max(fx + sx) + reach, f[F_GX], cols)
+                for row in cell_of(fy.min(fy + sz) - reach, f[F_GZ], cols)..=cell_of(fy.max(fy + sz) + reach, f[F_GZ], cols) {
+                    let (lo, hi) = span(h, g, row, c0, c1)
+                    for s in lo..hi {
+                        let cx = c[C_X * w + s]
+                        let cz = c[C_Z * w + s]
+                        let cr = c[C_R * w + s]
+                        if cx + cr < lox || cx - cr > hix || cz + cr < loz || cz - cr > hiz { continue }
+                        let item = g[items + s]
+                        if item >= IS_OUT {
+                            let j = (item - IS_OUT).to_u64()
+                            let t = a2_out(h, o, j, team, fresh, fx, fy, sx, sz, back, time, qr)
+                            if t < best {
+                                best = t
+                                hit = j
+                                outside = true
+                            }
+                        } else {
+                            let i = item.to_u64()
+                            let bvx = b[VX * n + i]
+                            let bvz = b[VZ * n + i]
+                            let t = a2_enter(fx - (b[X * n + i] - bvx * back), fy - (b[Z * n + i] - bvz * back), sx - bvx * time, sz - bvz * time, b[RAD * n + i].max(k[u[KIND * n + i].to_u64() * K_W + K_CATCH]) + qr)
+                            let tt: f32 = if t >= 0.0 { t } else if t == -2.0 && last2 == 0 { 0.0 } else { 2.0 }
+                            if tt < best && a2_stops(u, n, i, team) && u[SERIAL * n + i] != last && u[SERIAL * n + i] != last2 {
+                                best = tt
+                                hit = i
+                                outside = false
+                            }
+                        }
+                    }
+                }
+                for l in 0..h[H_BIGN].to_u64() {
+                    let j = g[big + l].to_u64()
+                    let ox = o[O_X * om + j]
+                    let oz = o[O_Z * om + j]
+                    let big_r = o[O_R * om + j]
+                    if ox + big_r < lox || ox - big_r > hix || oz + big_r < loz || oz - big_r > hiz { continue }
+                    let t = a2_out(h, o, j, team, fresh, fx, fy, sx, sz, back, time, qr)
+                    if t < best {
+                        best = t
+                        hit = j
+                        outside = true
+                    }
+                }
+                if best > 1.0 {
+                    used = left
+                } else {
+                    let hx = fx + sx * best
+                    let hy = fy + sz * best
+                    let damage = q[Q_DAMAGE * m + at]
+                    let push = q[Q_PUSH * m + at]
+                    let (dx, dz, _) = a2_unit(vx, vz, 1.0, 0.0)
+                    if outside {
+                        tell_all(mut h, mut e, E_SHOTHIT, -1.0, 0.0, hx, hy, hit.to_f32(), damage, push,
+                            q[Q_KIND * m + at], dx, dz, q[Q_TEAM * m + at])
+                        gone = true
+                    } else {
+                        let rock = u[CLASS * n + hit] == ROCK
+                        a2_strike(mut h, f, mut b, mut u, k, mut e, hit, damage, C_SHOT, team == 0, dx, dz, push, q[Q_FIRE * m + at], q[Q_HEAT * m + at])
+                        if !rock && q[Q_PIERCE * m + at] >= 1.0 {
+                            q[Q_PIERCE * m + at] -= 1.0
+                            q[Q_LAST2 * m + at] = q[Q_LAST * m + at]
+                            q[Q_LAST * m + at] = u[SERIAL * n + hit].to_f32()
+                            used += time * best
+                        } else {
+                            gone = true
+                        }
+                    }
+                }
+            }
+            if !gone {
+                q[Q_X * m + at] = x + vx * left
+                q[Q_Z * m + at] = y + vz * left
+                q[Q_LIFE * m + at] = life - dt
+                gone = life - dt <= 0.0
+            }
+        }
+        if gone {
+            // Swap-remove: the last shot drops into this place and is flown next.
+            let end = h[H_QN].to_u64() - 1
+            for col in 0..Q_COLS { q[col * m + at] = q[col * m + end] }
+            h[H_QN] -= 1
+        } else {
+            at += 1
+        }
+    }
+    brood_acid(mut h, f, k, o, q, mut e)
+}
+
+/// Damage from outside the passes (JavaScript weapons, the Rope). A handle from a past life does nothing.
+@export("bt_hit") pub fn hit(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], mut e: [f32], g: [u32], c: [f32], p: [f32], slot: u32, gen: u32, amount: f32, cause: u32, credited: u32) -> f32 {
+    let n = h[H_BCAP].to_u64()
+    if slot >= h[H_BHIGH] || u[GEN * n + slot.to_u64()] != gen || cause > C_CLEAR { 0.0 }
+    else {
+        let i = slot.to_u64()
+        // A weapon striking a linker's shield is news; the core's own crashes, fire and zones refuse quietly.
+        let class = u[CLASS * n + i]
+        if class != 0 && class != HELD && (u[FLAGS * n + i] & (FLAG_SHIELDED | FLAG_DEAD)) == FLAG_SHIELDED && cause != C_CLEAR
+            && (u[WARD * n + i] & (1 << cause)) == 0 && amount > 0.0 {
+            tell(mut h, mut e, E_WARDED, i.to_f32(), u[GEN * n + i].to_f32(), b[i], b[n + i], amount, cause.to_f32(), u[KIND * n + i].to_f32())
+        }
+        hurt(mut h, mut b, mut u, mut e, k, i, amount, cause, credited != 0)
+    }
+}

@@ -475,7 +475,7 @@ test('live Foundry deck and steel hooks reuse the prewarmed sources with their o
   const wornSteel = new THREE.Texture();
   t.after(() => { painted.map.dispose(); painted.dispose(); wornSteel.dispose(); });
   const recipes = flightProgramFactory.declaredPrograms();
-  for (const options of [{ floor: true }, { wornSteel }, { wornSteel, instanceTint: true }]) {
+  for (const options of [{ floor: true }, { floor: true, floorLightResponse: 0.35 }, { wornSteel }, { wornSteel, instanceTint: true }]) {
     const material = makeFoundryStoredLightMaterial(painted, lit, { lambert: true, ...options });
     t.after(() => material.dispose());
     const shader = THREE.ShaderLib.lambert;

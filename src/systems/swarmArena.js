@@ -87,10 +87,11 @@ import { OPTIC_LATTICE_SPACING } from '../combat/opticField.js';
 import { withBankStone } from '../core/surfaceContact.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
 import { liveSwarmRun } from '../core/runState.js';
-import { createBroodEngine } from './swarmBrood.js';
+import { createBroodWaves } from './swarmBroodWaves.js';
+import { SWARM_FORTIFY_SCHEMA_VERSION } from '../data/swarmFortify.js';
 import { BANK_STONE_MIN_DISTANCE, BANK_STONE_MAX_DISTANCE } from './swarmBank.js';
 import { OPENING_LESSON_RELEASE_TICKS } from './survivalWave.js';
-import { BROOD_EXPLOSION_EVENTS, BROOD_QUEEN_LOOT_ID, TENDRIL_HEAD_LOOT_ID } from '../data/swarmBrood.js';
+import { BROOD_QUEEN_LOOT_ID, TENDRIL_HEAD_LOOT_ID } from '../data/swarmBrood.js';
 import {
   SWARM_BREATH_SECONDS,
   SWARM_BREATH_TICKS,
@@ -113,6 +114,7 @@ import { compileSwarmOptic } from '../data/swarmOpticArenas.js';
 import { CRYO_ARENA_ID } from './cryoDriftArena.js';
 import {
   LAGRANGE_ARENA_ID, isLagrangeShoved, lagrangeStarAimed, lagrangeStarThroat, markLagrangeRide, markLagrangeSlingshot, startLagrangeRide, stepLagrangeRide, stepLagrangeSlingshot,
+  LAGRANGE_SLINGSHOT_OUTER_RADIUS,
 } from './lagrangeCrucible.js';
 import { stampPlayerThrow } from './collisionConsequences.js';
 import { inheritFractureCredit } from './hullFracture.js';
@@ -147,6 +149,9 @@ const ARENA_SOLID_TYPES = Object.freeze(['asteroid', 'station', 'wreck']);
 const ARENA_HULL_TYPES = Object.freeze(['ship', 'drone']);
 const ARENA_OPTIC_TYPES = Object.freeze(['asteroid', 'wreck', 'station', 'ship', 'drone']);
 const _rideVel = { x: 0, z: 0 };
+// A row is watched this far outside the band, so its way out is seen. Chosen, with how long the kick holds.
+const ROW_SLING_MARGIN_WU = 200;
+const ROW_SLING_FLING_S = 0.6;
 const ARENA_LAGRANGE_TYPES = Object.freeze(['ship', 'drone', 'asteroid', 'wreck', 'debris', 'payload', 'prop']);
 const _arenaTypeScratch = [];
 const _arenaMapScratch = [];
@@ -982,33 +987,29 @@ export const swarmArena = {
     this._law = null;
     this._lawAnnounced = null;
     resetSwarmPressureState();
-    // SWARM-07 B1 — the room's second population. The arena hosts the Brood engine: it reads the
-    // live field kernel through the fields owner's read seam, and its kill/wave receipts leave
-    // through the same bus every other swarm consumer listens on.
-    this._brood = createBroodEngine({
-      bus: this.bus,
-      registry: this.registry,
-      getState: () => this.state,
-      fortifyArrival: () => {
-        const owner = this.registry && this.registry.get ? this.registry.get('swarmFortify') : null;
-        return owner && typeof owner.getArrivalGuards === 'function' ? owner.getArrivalGuards() : null;
+    // The room's second population. The arena plans and places the Brood; its bodies are rows the battle
+    // system owns (helpers.broodRows), which flies them, lets them hurt and tells of their deaths.
+    const rows = () => this.helpers?.broodRows || null;
+    this._brood = createBroodWaves({
+      state: () => this.state,
+      emit: (name, payload) => this.bus?.emit(name, payload),
+      fortify: () => {
+        const owner = this.registry?.get?.('swarmFortify');
+        return typeof owner?.getArrivalGuards === 'function' ? owner.getArrivalGuards() : null;
       },
-      fieldList: () => {
-        const fields = this.registry && this.registry.get ? this.registry.get('fields') : null;
-        return fields && typeof fields.kernelList === 'function' ? fields.kernelList() : null;
-      },
-      // Brood hazards damage the hull through the SAME routed damage owner mines use.
-      routeDamage: (request) => {
-        const helpers = this.helpers;
-        if (helpers && typeof helpers.routeCombatDamage === 'function') {
-          return helpers.routeCombatDamage(request);
-        }
-        const combat = this.registry && this.registry.get ? this.registry.get('combat') : null;
-        if (combat && typeof combat.ensureKernel === 'function') {
-          return combat.ensureKernel().routeDamage(request);
-        }
-        return null;
-      },
+      spawn: (kindId, x, z, member) => rows()?.spawn(kindId, x, z, member) || null,
+      aim: (ticket, dx, dz) => rows()?.aim(ticket, dx, dz),
+      steady: (ticket) => rows()?.steady(ticket),
+      chain: (ticket, lead, tie) => rows()?.chain(ticket, lead, tie),
+      kill: (ticket) => rows()?.kill(ticket),
+      phase: (ticket) => rows()?.phase(ticket) ?? -1,
+      pos: (ticket) => rows()?.pos(ticket) || null,
+      holdFire: (ticket) => rows()?.holdFire(ticket),
+      live: () => rows()?.live() || [],
+      clear: () => rows()?.clear(),
+      cull: (x, z, beyond) => rows()?.cull(x, z, beyond),
+      anger: (x, z) => rows()?.anger(x, z),
+      disc: (x, z, dv, wall) => rows()?.disc(x, z, dv, wall),
     });
     bindSwarmPressureContext({
       getAlive: () => liveCohortCount(this.state),
@@ -1034,21 +1035,6 @@ export const swarmArena = {
     // wave's arenaPhase, its authored note, the install simTime and the live toy specs.
     this._unsubs.push(this.bus.on('survivalArena:installed', (p) => this._onLawInstalled(p)));
     this._unsubs.push(this.bus.on('survivalArena:released', () => { this._law = null; }));
-    // Fire, splash, arcs and call-ins walk entities, and the pack are not entities. This is how each
-    // of them reaches the pack too; outside a live Swarm round every call answers "nothing here".
-    if (this.helpers) {
-      this.helpers.brood = {
-        strike: (request) => this._brood.strike(request),
-        targetOnLine: (request) => this._brood.targetOnLine(request),
-        line: (request) => this._brood.damageSegment(request),
-        strikeTarget: (id, request) => this._brood.strikeTarget(id, request),
-        targetsNear: (pos, range, out) => this._brood.targetsNear(pos, range, out),
-        turnLobs: (pos, radius, speed, home, out) => this._brood.turnLobs(pos, radius, speed, home, out),
-      };
-    }
-    for (const name of BROOD_EXPLOSION_EVENTS) {
-      this._unsubs.push(this.bus.on(name, (p) => this._brood && this._brood.onExplosion(p)));
-    }
     // B-BLOOM aggression — the relay/hit seam: a hit on the brood's relay node (the Queen
     // champion, or the Tendril's head) forwards to the engine, and the authored aggression
     // cascade turns the linked brood on the hitter. The engine owns the law (which ids are
@@ -1109,24 +1095,31 @@ export const swarmArena = {
     resetSwarmPressureState();
   },
 
-  queryBroodProjectileHit(request, out) {
-    return this._brood?.queryProjectileHit?.(request, out) || null;
-  },
-
-  queryBroodTarget(request, out) {
-    return this._brood?.queryNearestDirectTarget?.(request, out) || null;
-  },
-
-  commitBroodProjectileHit(candidate, request) {
-    return this._brood?.commitProjectileHit?.(candidate, request) || { ok: false, reason: 'brood_unavailable' };
-  },
-
+  /** Whether what this source hits counts for the pilot: himself, a living hull on his side, a working fortify base. */
   creditsBroodHit(ownerId) {
-    return this._brood?.creditsHit?.(ownerId) === true;
-  },
-
-  damageBroodSegment(request) {
-    return this._brood?.damageSegment?.(request) || { hits: 0, reason: 'brood_unavailable' };
+    const state = this.state, owner = state.entities?.get?.(ownerId);
+    if (ownerId === state.playerId) return true;
+    if ((owner?.type === 'ship' || owner?.type === 'drone') && owner.alive !== false) {
+      const team = state.entities.get(state.playerId)?.team;
+      return team != null && owner.team === team;
+    }
+    const mark = owner?.data?.swarmFortify;
+    const run = liveSwarmRun(state);
+    if (!(run && owner?.alive === true && owner.hull > 0 && owner.ownerId === state.playerId
+      && owner.type === 'beacon' && mark?.schemaVersion === SWARM_FORTIFY_SCHEMA_VERSION
+      && Number.isInteger(mark.runWave) && mark.runWave > 0 && mark.runWave <= run.wave
+      && Number.isInteger(mark.runToken) && mark.runToken > 0
+      && mark.operational === true && mark.offline !== true)) return false;
+    if (mark.deviceId === 'kinetic_turret') return true;
+    if (mark.deviceId !== 'tesla_pair' || typeof mark.pairId !== 'string' || !mark.pairId
+      || (mark.endpointIndex !== 0 && mark.endpointIndex !== 1)) return false;
+    return (state.entityList || []).some((endpoint) => {
+      const other = endpoint?.data?.swarmFortify;
+      return endpoint !== owner && endpoint?.alive === true && endpoint.hull > 0 && endpoint.type === 'beacon'
+        && endpoint.ownerId === state.playerId && other?.schemaVersion === SWARM_FORTIFY_SCHEMA_VERSION
+        && other.deviceId === 'tesla_pair' && other.pairId === mark.pairId && other.endpointIndex === 1 - mark.endpointIndex
+        && other.operational === true && other.offline !== true;
+    });
   },
 
   /** Refresh only after a meaningful drift, at most once per two simulation seconds. */
@@ -1147,7 +1140,8 @@ export const swarmArena = {
     if (this._beatHold && !this._openingBeatBlocksBrood()) {
       this._releaseBeatBrood();
     }
-    if (this._brood) this._brood.step(state);
+    // The room only counts on while a round is being fought.
+    if (run && run.phase === 'active' && state.mode === 'flight') this._brood?.step(state);
     if (run?.telemetry?.saucerFlight) return;
     // Core's lifetime clock keeps moving through the short, still-visible inter-wave phases.
     // Preserve drawn debris there too; terminal runs keep their ordinary release deadlines.
@@ -1181,9 +1175,32 @@ export const swarmArena = {
     this._supplyFight(run, run.wave);
   },
 
+  /** Rows passing the star are slung as any body is. Only the pass: a thrown one goes round as a full body. */
+  _slingRows(state, level) {
+    const pack = this.helpers?.pack;
+    if (!pack) return;
+    const center = { x: level.at.x + LAGRANGE_CORE.x, z: level.at.z + LAGRANGE_CORE.z };
+    const proxies = this._rowProxies ||= new Map();
+    pack.visit(center, LAGRANGE_SLINGSHOT_OUTER_RADIUS + ROW_SLING_MARGIN_WU, (t, i) => {
+      // Half the rows a step: the pass is measured by the angle gone round, which loses nothing by it.
+      if ((i + state.tick) & 1) return;
+      const gen = t.world.mark.GEN[i];
+      let body = proxies.get(i);
+      if (!body || body.gen !== gen) proxies.set(i, body = { gen, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 } });
+      body.pos.x = t.x(i);
+      body.pos.z = t.z(i);
+      body.vel.x = t.world.body.VX[i];
+      body.vel.z = t.world.body.VZ[i];
+      const dv = stepLagrangeSlingshot(this._slingshotPasses, body, level.at, 1400);
+      // Flung for a moment, or its own top speed would take the kick straight back.
+      if (dv) t.push(i, dv.x, dv.z, ROW_SLING_FLING_S, false);
+    });
+  },
+
   _lagrangeSlingshotTick(state) {
     const level = activeSwarmSpaceLevel(state);
     if (!level || !state.entities) return;
+    this._slingRows(state, level);
     const now = state.simTime || 0, rope = state.player?.tether;
     const heldId = rope?.active ? rope.targetId : null;
     for (const body of queryTypes(state, ARENA_LAGRANGE_TYPES, _arenaMapScratch, 'map')) {
@@ -1290,16 +1307,11 @@ export const swarmArena = {
     return n;
   },
 
-  /**
-   * Row-270 legendary seam: the Domino director asks the Brood owner to shove its own cells,
-   * because only the engine may write its typed buffers. The request is the same geometry the
-   * ship path uses ({ x, z, radiusWu, maxDvWuS }); the engine applies the identical radial
-   * falloff inside its own storage and reports how many cells moved. Dead engine → 0.
-   */
+  /** The Domino director asks for the radial shove; only the battle table may move its rows. */
   applyLegendaryShove(request) {
-    const brood = this._brood;
-    if (!brood || typeof brood.applyLegendaryShove !== 'function') return 0;
-    return brood.applyLegendaryShove(request) || 0;
+    const center = request && (request.center || request);
+    if (!center || !Number.isFinite(center.x) || !Number.isFinite(center.z)) return 0;
+    return this.helpers?.broodRows?.shove(center) || 0;
   },
 
   _onWavePlanned(payload) {

@@ -25,7 +25,7 @@
 // (src/core/clock.js PacingRamp). Sim ticks stay fixed. Deterministic: state.simTime only.
 import { stampPlayerThrow } from './collisionConsequences.js';
 import { createTimeEffects, normalizeGameSpeed, GAME_SPEED_TIME_SOURCE } from '../core/timeEffects.js';
-import { queryPhysicalBodies, deliverPhysicalImpulseDetailed } from '../combat/physicalEffects.js';
+import { PROMOTIONS_PER_TICK, queryPhysicalBodies, deliverPhysicalImpulseDetailed } from '../combat/physicalEffects.js';
 import { readTumbleStatus } from '../combat/tumbleStatus.js';
 import { ensureCombatant } from '../combat/runtime.js';
 import { publishHitstunImpulse, recordImpulseProvenance, signedHitSide } from '../combat/impulseKernel.js';
@@ -358,6 +358,7 @@ export const telekinesis = {
     telekinesisBoxQuery(box, _query);
     queryPhysicalBodies(state, _query.center, _query.radius, this.helpers, _bodies, {
       collisionRadii: true,
+      lightRows: this._lightLift(),
       contains: (body) => telekinesisBoxCatches(box, body),
     });
     for (let i = 0; i < _bodies.length; i++) {
@@ -400,6 +401,7 @@ export const telekinesis = {
     telekinesisBoxQuery(box, _query);
     queryPhysicalBodies(state, _query.center, _query.radius, this.helpers, _bodies, {
       collisionRadii: true,
+      lightRows: this._lightLift(),
       contains: (body) => telekinesisBoxCatches(box, body),
     });
     for (let i = 0; i < _bodies.length; i++) {
@@ -479,6 +481,7 @@ export const telekinesis = {
       telekinesisBoxQuery(box, _query);
       queryPhysicalBodies(state, _query.center, _query.radius, this.helpers, _bodies, {
         collisionRadii: true,
+        lightRows: this._lightLift(),
         contains: (body) => telekinesisBoxCatches(box, body),
       });
       for (let i = 0; i < _bodies.length; i++) {
@@ -490,6 +493,10 @@ export const telekinesis = {
         // A plate gathered into the orbit this cast is held, not thrown with the boxes.
         if (this._orbitHas(tk, body.id)) continue;
         if (!this._sameCatch(body)) continue;
+        // Counted against the lift limit; tick -1 so Cold Grip does not read it as boxed this instant.
+        if (body.data?.lightRow && !this._boxLives.has(body.id)) {
+          this._boxLives.set(body.id, { body, generation: body.occupantGeneration, tick: -1 });
+        }
         salvo.push(salvoMember(player, body, dir));
       }
     }
@@ -585,6 +592,13 @@ export const telekinesis = {
     return total;
   },
 
+  // A box lifts no more light enemies than it can wake rocks in one query, counting the ones already lifted.
+  _lightLift() {
+    let lifted = 0;
+    for (const { body } of this._boxLives.values()) if (body.data?.lightRow) lifted++;
+    return PROMOTIONS_PER_TICK - lifted;
+  },
+
   _sameCatch(body) {
     const captured = this._boxLives.get(body.id);
     return !captured || (captured.body === body && captured.generation === body.occupantGeneration);
@@ -597,6 +611,7 @@ export const telekinesis = {
     telekinesisBoxQuery(box, _query);
     queryPhysicalBodies(state, _query.center, _query.radius, this.helpers, _bodies, {
       collisionRadii: true,
+      lightRows: this._lightLift(),
       contains: (body) => telekinesisBoxCatches(box, body),
     });
     let heldMass = this._orbitHeldMass(state, tk);

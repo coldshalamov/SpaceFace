@@ -30,6 +30,8 @@ import { readPresentedWorldPosition } from '../render/objectHoverFeedback.js';
 import { createScreenProjectionMemo } from './flightViewProjection.js';
 
 const POOL = 56;
+// The light swarm's damage totals: this many at once, and none over the pilot's own hull.
+export const LIGHT_NUMBERS_ON_SCREEN = 4;
 
 // Retained worldToScreen scratch — projection results are consumed synchronously.
 const _ftWorld = { x: 0, y: 0, z: 0 };
@@ -1029,6 +1031,33 @@ export function createFloatingText(ctx, shared = null) {
       { life: big ? 0.95 : 0.72, vy: big ? 58 : 42, damage: amount, damageClass: cls, generation, y,
         playerHit, playerCaused });
   }, { presentation: true });
+  // Light enemies have no hull to hang a number on: the battle system sends a few totals, a few times a second.
+  on('light:hurt', (p) => {
+    for (const g of p?.groups || []) {
+      const amount = Math.round(g.amount);
+      if (!(amount > 0)) continue;
+      // At most a handful on the glass: past that a total grows the nearest number already up.
+      let live = 0, near = null, nearD2 = Infinity;
+      for (const n of nodes) {
+        if (!n.alive || n.damageClass !== 'sf-ft--light') continue;
+        live++;
+        const d2 = (n.wx - g.x) ** 2 + (n.wz - g.z) ** 2;
+        if (d2 < nearD2) { nearD2 = d2; near = n; }
+      }
+      if (live >= LIGHT_NUMBERS_ON_SCREEN) {
+        near.damage += amount;
+        setText(near.label, Math.round(near.damage));
+        near.el.className = 'sf-ft sf-ft--hull' + (near.damage >= 100 ? ' sf-ft--big' : '');
+        if (!wordObserver) near.sizePending = true;
+        // It keeps its place and its life, so steady fire opens fresh totals instead of one that
+        // hops about and climbs for ever.
+        continue;
+      }
+      const big = amount >= 100;
+      spawn(String(amount), 'sf-ft--hull' + (big ? ' sf-ft--big' : ''), g.x, g.z, null,
+        { life: 0.72, vy: 42, damage: amount, damageClass: 'sf-ft--light', playerCaused: true });
+    }
+  }, { presentation: true });
   // Weak-point hit (BP-02): a player shot landed in the target's exposed subsystem arc. Callout at the
   // captured hit point so the bonus reads as skill even after the victim moves.
   // The callout rises faster than the damage numbers (42-58 px/s) so the two never stack on the
@@ -1320,14 +1349,18 @@ export function createFloatingText(ctx, shared = null) {
       let px = s.x + across, py = s.y + riseY, seatFade = 1;
       if (n.entry) { n.entry.x = px; n.entry.y = py; }
       if (n.w > 0 && n.h > 0) {
+        // The crowd's totals keep out of the pilot's way in every mode; in Swarm every number does.
+        const light = n.damageClass === 'sf-ft--light';
         let rects = obstacles, w = n.w, h = n.h;
-        if (n.damage && state.run?.ruleset === 'swarm') {
+        if (light || (n.damage && state.run?.ruleset === 'swarm')) {
           damageRects ??= withPilotClearance(obstacles);
           rects = damageRects;
           w *= sc; h *= sc;
         }
         const seat = seatOutOfRects({ x: px - w / 2, y: py - h / 2, w, h }, rects, { w: vw, h: vh });
         px = seat.x + w / 2; py = seat.y + h / 2; seatFade = seat.fade;
+        // A total with no clear seat is left out rather than printed dim over the ship.
+        if (light && seat.fade < 1) seatFade = 0;
       }
       // Written only after a half-pixel move or a visible scale step; the string is built then.
       const qs = Math.round(sc * 200) / 200;

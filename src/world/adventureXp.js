@@ -12,7 +12,9 @@
 // Scale (agreed with the progression lead): a fighter kill ~10, a job ~60, a sale ~1 per 100 cr
 // of profit, a discovery ~40; hauling and mining pay small, steady amounts so the first mining
 // loop visibly moves the bar.
-const XP = Object.freeze({
+import { claimLightKills, wholeShare } from '../combat/rewardEligibility.js';
+
+export const XP = Object.freeze({
   killMin: 5,
   killPerHull: 1 / 15,      // a 150-hull fighter ≈ 10
   killMax: 80,
@@ -98,6 +100,13 @@ export function installAdventureXp(owner) {
     const hull = Number(e.hullMax) || 150;
     const xp = Math.min(XP.killMax, Math.max(XP.killMin, hull * XP.killPerHull));
     earn(xp, 'kill', `Destroyed ${d.name || e.name || 'a hostile'}`);
+  }));
+  // Light bodies have no hull to read: each carries its share of the fighter it stands for.
+  unsubs.push(bus.on('light:killed', (p) => {
+    if (!claimLightKills(state, p, 'xp')) return;
+    let xp = 0;
+    for (const row of p?.rows || []) if (row.credited && row.xp > 0) xp += wholeShare(row.xp, row.turn);
+    earn(xp, 'kill', 'Cut down a swarm');
   }));
   unsubs.push(bus.on('mission:completed', (p) => {
     if (!p) return;

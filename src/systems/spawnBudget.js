@@ -13,6 +13,7 @@
 //
 // API (via ctx.helpers.spawnBudget):
 //   request(n, requesterId)  -> granted count (0..n), reserves that many slots under requesterId
+//   adopt(requesterId)       -> one slot for a ship already in the fight; never refused
 //   bindEntity(entityId, requesterId) -> binds one reserved slot to a live entity
 //   releaseEntity(entityId)  -> frees the exact entity-bound slot (idempotent)
 //   release(requesterIdOrIds) -> frees all slots for one or more requester ids
@@ -186,6 +187,19 @@ export function makeBudgetApi(state) {
     return grant;
   }
 
+  // Book one slot for a ship that is already in the fight and only changes shape (a grabbed light enemy
+  // becoming a body). Nothing new arrives, so the cap cannot refuse it: `used` may stand above `max`, and
+  // request() grants nothing until it is back under.
+  function adopt(requesterId) {
+    const key = requesterId == null ? '_anon' : String(requesterId);
+    let rec = b.reservations.get(key);
+    if (!rec) { rec = { count: 0, ids: new Set() }; b.reservations.set(key, rec); }
+    rec.count += 1;
+    b.used += 1;
+    touchMintLane();
+    b.mintedThisStep = (b.mintedThisStep | 0) + 1;
+  }
+
   function bindEntity(entityId, requesterId) {
     if (entityId == null) return false;
     const entityKey = String(entityId);
@@ -307,7 +321,7 @@ export function makeBudgetApi(state) {
   }
 
   return {
-    request, bindEntity, releaseEntity, release, releaseSome,
+    request, adopt, bindEntity, releaseEntity, release, releaseSome,
     ownerForEntity, current, available, max, setMax, reset,
     mintAllowance, consumeMint, mintCap, setMintCap,
   };

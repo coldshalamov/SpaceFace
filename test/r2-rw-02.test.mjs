@@ -23,7 +23,6 @@ import {
 } from '../src/ai/towedLure.js';
 import { setEntityDoctrine } from '../src/ai/doctrine.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
-import { createBroodEngine } from '../src/systems/swarmBrood.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
 
@@ -537,88 +536,4 @@ test('RW-02: the hot bell joins the pursuer\'s sensor picture; bystanders hear n
   const cold = sim.helpers.aiSensors.frameFor(pirate.id, 4);
   assert.equal(cold.contacts.some((c) => c.id === bell.id), false,
     'a cooled lure drops out of the picture');
-});
-
-// Blind swarmers: the brood's whole world is the signature scalars cachePlayer feeds it — a hot
-// bell on the pilot's line IS the target. Drive the real engine long enough for the flock to
-// leave its arrival anchor and commit to the signature.
-test('RW-02: blind swarmers steer at the hot bell, not the cold hull', () => {
-  const state = createGameState(4242);
-  const bus = createBus();
-  const player = {
-    id: state.nextEntityId++, alive: true, type: 'ship', pos: { x: 0, z: 0 },
-    vel: { x: 0, z: 0 }, radius: 6, mass: 400, hull: 200, hullMax: 200, data: {},
-  };
-  state.entities.set(player.id, player);
-  state.entityList.push(player);
-  state.playerId = player.id;
-  const bell = {
-    id: state.nextEntityId++, alive: true, type: 'beacon', pos: { x: 260, z: 0 },
-    vel: { x: 0, z: 0 }, radius: 12, mass: 60, hull: 160, hullMax: 160,
-    data: { masslineTetherable: true, lureSignature: 1.0 },
-  };
-  state.entities.set(bell.id, bell);
-  state.entityList.push(bell);
-  state.entityIndex = {
-    __spacefaceEntityIndexV1: true, ready: true,
-    shipLike: [player], asteroids: [],
-  };
-  state.player = { tether: { active: true, targetId: bell.id, phase: 'loaded' } };
-  state.run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: 4242 });
-  state.run.phase = 'active';
-  state.run.wave = 3;
-  state.mode = 'flight';
-
-  const damage = [];
-  const engine = createBroodEngine({
-    bus,
-    getState: () => state,
-    fieldList: () => null,
-    routeDamage: (request) => { damage.push(request); return { ok: true }; },
-  });
-  const DT = 1 / 60;
-  const step = (seconds) => {
-    for (let i = 0; i < Math.round(seconds / DT); i += 1) {
-      state.simTime += DT;
-      state.tick += 1;
-      engine.step(state);
-    }
-  };
-  engine.prepareWave(state.run, 3);
-  engine.spawnWave(state);
-  step(8);
-  const bodies = engine.census().body;
-  const meanDistance = (point) => {
-    let live = 0, sum = 0;
-    for (let i = 0; i < bodies.px.length; i += 1) {
-      if (!bodies.alive[i]) continue;
-      live += 1;
-      sum += Math.hypot(bodies.px[i] - point.x, bodies.pz[i] - point.z);
-    }
-    return { live, mean: live ? sum / live : Infinity };
-  };
-  const hot = { bell: meanDistance(bell.pos), hull: meanDistance(player.pos) };
-  assert.ok(hot.bell.live > 0, 'the flock must field bodies');
-  assert.ok(hot.bell.mean < hot.hull.mean,
-    `the flock must close on the signature (mean ${hot.bell.mean.toFixed(0)} to bell vs ${hot.hull.mean.toFixed(0)} to hull)`);
-
-  // Quiet the bell: the signature hands the pursuit back to the hull on the same tick clock.
-  bell.data.lureSignature = 0;
-  step(8);
-  const cold = { bell: meanDistance(bell.pos), hull: meanDistance(player.pos) };
-  assert.ok(cold.hull.mean < cold.bell.mean,
-    `a cold bell releases the flock to the hull (mean ${cold.hull.mean.toFixed(0)} to hull vs ${cold.bell.mean.toFixed(0)} to bell)`);
-
-  bell.data.lureSignature = 1;
-  state.player.tether = { active: false, targetId: null, phase: 'slack' };
-  step(8);
-  assert.ok(meanDistance(player.pos).mean < meanDistance(bell.pos).mean,
-    'a hot bell on a replacement severed line does not reclaim the flock');
-  const beforeRetether = meanDistance(bell.pos);
-  state.player.tether = { active: true, targetId: bell.id, phase: 'loaded' };
-  step(8);
-  const reattached = meanDistance(bell.pos);
-  assert.ok(reattached.live > 0, 'surviving swarmers remain for the reattachment check');
-  assert.ok(reattached.mean < beforeRetether.mean,
-    `reattaching the hot bell brings surviving swarmers toward it (${beforeRetether.mean.toFixed(0)} to ${reattached.mean.toFixed(0)} wu)`);
 });

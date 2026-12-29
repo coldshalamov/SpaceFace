@@ -21,6 +21,7 @@ import { deliverPhysicalImpulse, schedulePhysicalBlast } from '../src/combat/phy
 import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
 import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
 import { queuePhysicsImpulse, resolvePhysicsBodySpec } from '../src/core/physicsAuthority.js';
+import { broodRows } from './helpers/broodRows.mjs';
 
 const MITE_HP = 400;
 let h, state, brood, helpers, slot, target, seat;
@@ -127,7 +128,7 @@ before(async () => {
   await h.enterFlight({ steps: 1 });
   for (let i = 0; i < 40; i++) { await new Promise((ok) => setImmediate(ok)); await h.send(1); }
   await h.send(0, key('keydown', 'KeyW'));
-  brood = h.registry.get('swarmArena')._brood;
+  brood = broodRows(h.runtime);
   for (let i = 0; i < 400 && !(state.run.phase === 'active' && brood.census().alive > 4); i++) await h.send(4);
   // A hand on the mouse: without it the guns fire down the nose, not at the pointer.
   await h.send(1, key('keyup', 'KeyW'), { kind: 'domEvent', d: { type: 'mousemove', x: 900, y: 500, clientX: 900, clientY: 500 } });

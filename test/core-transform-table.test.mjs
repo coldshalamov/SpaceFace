@@ -1,10 +1,10 @@
-// B1: the lane's crowd core owns state.transforms. One spawn/retire script drives a core-backed
-// table and the JS TransformTable side by side: slots, spawn order and every f64 bit must match.
-// Native claims last for the lifetime of one worker. No other state can take them.
+// B1: the lane's state.transforms columns live in the battle core's memory. One spawn/retire script drives that
+// table and a plain TransformTable side by side: slots, spawn order and every f64 bit must match.
+// The columns are claimed once per world. No other state can take them.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { CoreTransformTable } from '../src/core/crowdCore/coreTransformTable.js';
+import { laneBattle, preloadBattleCore } from '../src/core/battle/battleCore.js';
 import {
   TransformTable, ColumnVec3, ENTITY_TRANSFORM_CAPACITY, createEntityTransforms, resetEntityTransforms,
   releaseEntityTransform, bindEntityTransform,
@@ -19,22 +19,17 @@ let table;
 let buffer0 = null;
 let bytes0 = 0;
 
-test('before the lane core loads, a state gets the JS table', async () => {
+test('before the battle core loads, a state gets the JS table; after, the lane takes its columns', async () => {
   const t = createEntityTransforms();
   assert.equal(t.constructor, TransformTable);
   assert.equal(t.capacity, ENTITY_TRANSFORM_CAPACITY);
-  const { LANE_CORE_CONFIG, laneCore, preloadLaneCore } = await import('../src/core/crowdCore/loader.js');
-  assert.equal(laneCore(), null);
-  const a = preloadLaneCore(), b = preloadLaneCore();
-  core = await a;
-  assert.ok(core, 'lane core loaded');
-  assert.equal(await b, core, 'one instance per lane');
-  assert.equal(laneCore(), core);
-  assert.equal(LANE_CORE_CONFIG.maxXf, ENTITY_TRANSFORM_CAPACITY);
-  assert.equal(core.xf.capacity, ENTITY_TRANSFORM_CAPACITY);
+  assert.equal(laneBattle(), null);
+  core = await preloadBattleCore();
+  assert.equal(laneBattle(), core);
   assert.ok(core.fly.capacity >= 8192, 'flight columns as large as the old private instance');
-  table = new CoreTransformTable(core);
-  buffer0 = core.memory.buffer; bytes0 = core.memoryBytes();
+  table = new TransformTable(core.claimTransformColumns());
+  assert.equal(table.capacity, ENTITY_TRANSFORM_CAPACITY);
+  buffer0 = core.memory.buffer; bytes0 = buffer0.byteLength;
   const { projectileFlightBackend } = await import('../src/core/projectileFlight.js');
   assert.equal(projectileFlightBackend(), 'wasm');
 });
@@ -84,7 +79,6 @@ function assertSame(a, b, label) {
 
 test('a core-backed table matches the JS table slot for slot, order and f64 bits', () => {
   const state = { transforms: table };
-  assert.ok(state.transforms instanceof CoreTransformTable);
   assert.equal(state.transforms.pos.x.buffer, core.memory.buffer, 'columns are core memory');
   const ref = new TransformTable({ capacity: ENTITY_TRANSFORM_CAPACITY });
   const lives = drive([state.transforms, ref], 12000, 9);
@@ -92,15 +86,14 @@ test('a core-backed table matches the JS table slot for slot, order and f64 bits
   // a ColumnVec3 write lands in core memory the core itself reads
   const e = lives[0][0], s = ColumnVec3.slotOf(e.pos);
   e.pos.set(11, 22, 33);
-  const X = core.transformColumns();
-  assert.equal(X.pos.x[s], 11); assert.equal(X.pos.z[s], 33);
-  assert.equal(core.xf.live[s], 1);
+  const cap = ENTITY_TRANSFORM_CAPACITY;
+  assert.equal(core.full.x[s], 11); assert.equal(core.full.x[2 * cap + s], 33);
   // a second state built now (a throwaway, a harness) runs on JS and never touches this one
   const other = createEntityTransforms();
   assert.equal(other.constructor, TransformTable);
   makeEntity({ type: 'ship', pos: { x: -5, z: -5 } }, other);
   assert.equal(e.pos.x, 11);
-  assert.equal(core.memory.buffer, buffer0); assert.equal(core.memoryBytes(), bytes0);
+  assert.equal(core.memory.buffer, buffer0); assert.equal(core.memory.buffer.byteLength, bytes0);
   resetEntityTransforms(state);
 });
 
@@ -130,7 +123,7 @@ test('a second claim is refused without disturbing live rows or future slot orde
   const a = { transforms: table };
   const ref = new TransformTable({ capacity: ENTITY_TRANSFORM_CAPACITY });
   const lives = drive([a.transforms, ref], 4000, 21);
-  assert.throws(() => new CoreTransformTable(core), /already claimed/);
+  assert.throws(() => core.claimTransformColumns(), /already claimed/);
   const b = { transforms: createEntityTransforms() };
   resetEntityTransforms(b);
   assert.equal(b.transforms.constructor, TransformTable);
@@ -166,10 +159,9 @@ test('the core table throws a catchable RangeError when full, and memory never g
   assert.equal(t.freeSlot(0), false);
   assert.equal(t.allocSlot(7), 0);
   core.fly.run(core.fly.capacity, 2, 6, 0.01);
-  core.step(1 / 60);
   resetEntityTransforms({ transforms: t });
-  assert.equal(core.memory.buffer, buffer0, 'the lane core never grew its memory');
-  assert.equal(core.memoryBytes(), bytes0);
+  assert.equal(core.memory.buffer, buffer0, 'the battle world never grew its memory');
+  assert.equal(core.memory.buffer.byteLength, bytes0);
 });
 
 test('a freed row retires every vector, including the ones its entity replaced', () => {

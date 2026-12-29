@@ -18,11 +18,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
 import {
-  BROOD_PHASE_BURIED,
-  BROOD_PHASE_WINDUP,
-  createBroodEngine,
-} from '../src/systems/swarmBrood.js';
-import {
   SWARM_BROOD_FAMILIES,
   SWARM_BROOD_MAX,
   SWARM_BROOD_MIN,
@@ -77,43 +72,6 @@ function broodFold(wave, seed = 4242) {
 }
 
 // --- the engine seam: a real wave's cohort through the runtime owner ---------------------
-
-function bootEngine({ wave = 55, seed = 4242 } = {}) {
-  const state = createGameState(seed);
-  const raw = createBus();
-  const emitted = [];
-  const bus = {
-    on: raw.on.bind(raw),
-    off: raw.off.bind(raw),
-    once: raw.once.bind(raw),
-    emit(event, payload) { emitted.push({ event, payload }); raw.emit(event, payload); },
-  };
-  const player = {
-    id: state.nextEntityId++, alive: true, type: 'ship',
-    pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: 6, mass: 400, hull: 200, hullMax: 200,
-  };
-  const rock = {
-    id: state.nextEntityId++, alive: true, type: 'asteroid', collides: true,
-    pos: { x: 500, z: 0 }, vel: { x: 0, z: 0 }, radius: 18,
-  };
-  state.entities.set(player.id, player);
-  state.entities.set(rock.id, rock);
-  state.entityList.push(player, rock);
-  state.playerId = player.id;
-  state.entityIndex = { __spacefaceEntityIndexV1: true, ready: true, shipLike: [player], asteroids: [rock] };
-  state.run = createRunState({ kind: 'survival', ruleset: 'swarm', seed });
-  state.run.phase = 'active';
-  state.run.wave = wave;
-  state.mode = 'flight';
-  state.player = state.player || { tether: null };
-  const engine = createBroodEngine({
-    bus,
-    getState: () => state,
-    fieldList: () => [],
-    routeDamage: () => ({ ok: true }),
-  });
-  return { state, bus, emitted, player, rock, engine };
-}
 
 function familyIndexOf(id) {
   const late = ['burrower', 'splitter', 'brood_mother', ...BROOD_BAND.map((b) => b.id)];
@@ -170,53 +128,6 @@ test('each band family folds into the cohort at its authored wave — and stays'
         `wave ${w} ${band.id} count ${row.count} outside its cohort`);
     }
   }
-});
-
-test('the runtime owner fields every band family on a deep wave', () => {
-  const h = bootEngine({ wave: 55 });
-  h.engine.prepareWave(h.state.run, 55);
-  h.engine.spawnWave(h.state);
-  for (const band of BROOD_BAND) {
-    const slots = slotsOf(h.engine, familyIndexOf(band.id));
-    assert.ok(slots.length >= 1, `wave 55 spawns no ${band.id}`);
-    assert.ok(slots.length <= band.cohort, `${band.id} exceeds its cohort`);
-  }
-});
-
-test('the debut tell fires through the lane’s own machinery: the gloomcap telegraphs out of the rock', () => {
-  const h = bootEngine({ wave: 37 });
-  const fam = swarmBroodLateFamily('gloomcap');
-  const idx = familyIndexOf('gloomcap');
-  h.engine.prepareWave(h.state.run, 37);
-  h.engine.spawnWave(h.state);
-  const slot = slotsOf(h.engine, idx)[0];
-  assert.ok(slot != null, 'wave 37 fields a gloomcap');
-  assert.equal(h.engine.census().body.phase[slot], BROOD_PHASE_BURIED, 'it sleeps in the rock first');
-
-  // A far pilot walks past: nothing yet. Then one step inside burstRange — the eruption IS
-  // the debut telegraph, and it names the family in the lane's own {bark,line,cue} card.
-  for (let t = 0; t < 30; t++) {
-    h.state.simTime += DT;
-    h.state.tick += 1;
-    h.engine.step(h.state);
-  }
-  assert.ok(
-    !h.emitted.some((e) => e.event === 'swarm:broodTelegraph' && e.payload.familyId === 'gloomcap'),
-    'the sac telegraphed before the pilot was in range',
-  );
-  h.player.pos.x = h.rock.pos.x;
-  h.player.pos.z = h.rock.pos.z + 20;
-  h.state.simTime += DT;
-  h.state.tick += 1;
-  h.engine.step(h.state);
-  const tele = h.emitted.find(
-    (e) => e.event === 'swarm:broodTelegraph' && e.payload.familyId === 'gloomcap',
-  );
-  assert.ok(tele, 'the gloomcap never telegraphed its eruption');
-  assert.equal(tele.payload.line, fam.telegraph.line, 'the tell carries the family’s authored line');
-  assert.equal(tele.payload.bark, fam.telegraph.bark);
-  assert.equal(tele.payload.cue, fam.telegraph.cue);
-  assert.equal(h.engine.census().body.phase[slot], BROOD_PHASE_WINDUP, 'the tell commits the eruption');
 });
 
 test('the announce data carries each new arrival’s identity — per-family authored tells', () => {

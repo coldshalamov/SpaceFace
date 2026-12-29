@@ -5,7 +5,7 @@
 // merged onto the Foundry row by bindRound: any key present in an override
 // replaces the base value for that room only, and keys a room does not name
 // keep reading the Foundry row. Allowed override keys: name, twist, twistId,
-// question, room, kiln, turnOn, flourish, music. A room override that needs
+// question, room, kiln, turnOn, flourish, music, crowd. A room override that needs
 // a phase writes room: { phase, machines } as plain data; bindRound
 // validates it through roomSpec.
 //
@@ -16,7 +16,9 @@ export const SWARM_ROUND_TURN_ON = Object.freeze(['twist', 'half', 'lastFive', '
 export const SWARM_MUSIC_LAYERS = Object.freeze(['pulse', 'bass', 'harmony', 'lead']);
 
 // The spill crate stands on the Foundry's floor only (FOUNDRY_SPILL_CRATE). Elsewhere round 1 is a rock.
-const NO_CRATE = Object.freeze({ twist: 'One gate. Rope a rock.', question: 'Rope a rock, swing it.' });
+// The big swarm's crowd does not come through one gate.
+const NO_CRATE = Object.freeze({ twist: 'One gate. Rope a rock.', question: 'Rope a rock, swing it.',
+  crowd: Object.freeze({ twist: 'Rope a rock.' }) });
 
 // The sixteen room-true twist lines that used to live as
 // SWARM_COURSE_ROOM_LINES in swarmCourse.js — Lagrange speaks of its core

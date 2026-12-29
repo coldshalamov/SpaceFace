@@ -2361,3 +2361,12 @@ test('the detail line counts unique required units and never counts backwards', 
   assert.equal(veil.detail.textContent, '', 'a finished count is not 40 of 40');
   assert.equal(veil.covered(), true);
 });
+
+test('the light swarm is warmed once the sector cook is done, before the first picture', async () => {
+  const { state } = fixture();
+  const order = [];
+  state.render.prepareLiveSectorBeforeFlight = async () => { order.push('cook'); return { skipped: false }; };
+  state.render.warmLightSwarm = async ({ isActive }) => { order.push(`warm ${isActive()}`); };
+  assert.equal(await waitForOpeningFirstPicture(state), true);
+  assert.deepEqual(order, ['cook', 'warm true']);
+});

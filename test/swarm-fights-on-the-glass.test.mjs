@@ -11,6 +11,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
 import { bootFoundrySwarm, DT } from './helpers/foundryHallRuntime.mjs';
+import { fightsOnTheGlass } from './helpers/swarmGlass.mjs';
 
 const { fire, leash, dive } = SWARM_FIGHT_PAIRS;
 const SMALL = new Set(Object.keys(SWARM_PACK_ARCHETYPES));
@@ -142,65 +143,10 @@ test('only a Swarm fighter gets the glass rows, and rounds one and two wait insi
   assert.ok(place(3, 0) >= 120, 'from round three you go to them or bring a bigger haul');
 });
 
-// Round seven also flies the harmless Gold Wasp through the room: the Lancers' business is with the pilot.
+// Snipers and Anchors, which attack seldom, are counted over four rounds in swarm-glass-snipers and swarm-glass-anchors;
+// rounds 11, 13 and 17 are in swarm-fights-on-the-glass-late. Each file has to finish inside GitHub's three minutes.
 // Seed 7 is a round eight whose Jackals sweep out of the picture in the middle of their drop runs.
-for (const [round, kind, runs, shotsAtLeast, seed = 4242] of [[6, 'bruiser_brawler', 4, 6], [7, 'lancer_sniper', 8, 6], [8, 'mine_layer_jackal', 4, 8], [8, 'mine_layer_jackal', 4, 8, 7],
-  [13, 'quiet_ghost', 6, 6], [11, 'warden_escort', 3, 20], [14, 'field_anchor_controller', 3, 1], [17, 'pd_screen_escort', 8, 60]]) {
-  test(`round ${round}${seed === 4242 ? '' : ` (seed ${seed})`}, a pilot who sits still: every ${kind} winds up and fires from inside the picture`, { timeout: 300_000 }, async (t) => {
-    const { runtime, state, bus, player } = await bootFoundrySwarm({ seed, startWave: round });
-    t.after(() => runtime.dispose());
-    const reach = (at, pair) => pairReach(at.x - player.pos.x, at.z - player.pos.z, pair);
-    const lit = [], shots = [], strangers = [];
-    const one = (id) => { const e = state.entities.get(id); return e?.data?.runCohort === 'survival' && kindOf(e) === kind ? e : null; };
-    bus.on('ai:telegraph', (p) => {
-      const e = one(p.entityId);
-      if (!e || p.phase === 'incoming_mass') return;
-      lit.push({ reach: reach(e.pos, dive), tick: state.tick, id: e.id, phase: p.phase,
-        mine: p.mineId, x: e.pos.x - player.pos.x, z: e.pos.z - player.pos.z });
-      if (p.targetId != null && p.targetId !== player.id) strangers.push(p.targetId);
-    });
-    bus.on('combat:fire', (p) => { const e = one(p.ownerId); if (e) shots.push(reach(p.origin || p.pos || e.pos, fire)); });
-    noteSwarmPilotAction(state);
-    let linked = false;
-    // The Anchors come behind the rest of their round, some twenty seconds in.
-    for (let i = 0; i < (round === 14 ? 50 : 40) * 60; i++) {
-      player.hull = player.hullMax; runtime.step(DT);
-      if (kind === 'warden_escort' && i % 30 === 0) linked ||= state.entityList.some((e) => kindOf(e) === kind && e.data.swarmSpecialist?.linkEnergy > 0);
-    }
-    assert.equal(linked, kind === 'warden_escort', 'a Warden on the pack brain still throws its guard link over a packmate');
-    assert.ok(lit.length >= runs && shots.length >= shotsAtLeast, `they wind up and fire (${lit.length} runs, ${shots.length} shots)`);
-    assert.deepEqual(strangers, [], 'every attack is aimed at the pilot');
-    const outside = lit.find(cue => !(cue.reach <= 1.1));
-    if (outside) assert.fail(`lit at ${outside.reach.toFixed(2)} ${JSON.stringify(lit.filter(c => c.id === outside.id))}`);
-    if (kind === 'mine_layer_jackal') {
-      // The placement mark also emits ai:telegraph. It must never stand in for a real windup.
-      const flares = lit.filter(cue => cue.phase === 'wake_cue');
-      assert.ok(flares.length >= runs, `only ${flares.length} wake flares`);
-      for (const cue of flares) assert.ok(pairReach(cue.x, cue.z, fire) <= 1, `wake flare outside the gun line ${JSON.stringify(cue)}`);
-      assert.ok(lit.some(cue => cue.mine != null), 'at least one forecast became a real mine');
-    }
-    // A Jackal's gun shuts at the line; its muzzle can still sit a few units past it as the hull sweeps out.
-    const off = shots.filter((r) => r > 1.05).length;
-    assert.ok(off <= (kind === 'mine_layer_jackal' ? shots.length * 0.15 : 0), `${off} of ${shots.length} from outside`);
-  });
-}
-
-test('an Anchor holds still while it spools, so only a shove breaks its field', { timeout: 300_000 }, async (t) => {
-  const { runtime, state, player } = await bootFoundrySwarm({ startWave: 14 });
-  t.after(() => runtime.dispose());
-  noteSwarmPilotAction(state);
-  const held = new Set(), broken = new Set();
-  for (let i = 0; i < 50 * 60; i++) {
-    player.hull = player.hullMax; runtime.step(DT);
-    for (const e of state.entityList) {
-      const view = kindOf(e) === 'field_anchor_controller' ? e.data.swarmSpecialist : null;
-      if (view?.anchorActive) held.add(`${e.id}:${view.phaseStartedAt}`);
-      if (view?.interrupted) broken.add(`${e.id}:${view.interruptedAt}`);
-    }
-  }
-  assert.ok(held.size >= 3, `the field comes up again and again (${held.size})`);
-  assert.ok(broken.size <= held.size * 0.25, `${broken.size} broke with nobody shoving, ${held.size} held`);
-});
+fightsOnTheGlass([[6, 'bruiser_brawler', 4, 6], [8, 'mine_layer_jackal', 4, 8], [8, 'mine_layer_jackal', 4, 8, 7]]);
 
 test('a guard stands on the pilot\'s side of its ward and swings round him, never through him', () => {
   const pair = SWARM_FIGHT_PAIRS.wait, out = {};

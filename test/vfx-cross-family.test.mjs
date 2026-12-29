@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { ActionPrimitiveComposer, createActionPrimitivePrecompileMesh, createActionSurfaceBatch } from '../src/render/vfx/actionPrimitives.js';
 import { IMPACT_KIND, WeaponDischargePool } from '../src/render/forceLanguage/weaponDischargePool.js';
-import { ShockShell, shellSpec } from '../src/render/vfx/kit/shockShell.js';
+import { ForceSheetField, SHEET_KIND, sheetSpec } from '../src/render/vfx/kit/forceSheets.js';
 import { PlasmaStreamSystem } from '../src/render/thruster/systems/plasmaStream.js';
 import { installDom } from './helpers/mini-dom.mjs';
 import { createRouteBeam } from '../src/ui/effects/routeBeam.js';
@@ -46,29 +46,33 @@ test('short action and discharge surfaces preserve tip samples and cross section
 });
 
 test('a quiet front after a full burst costs one slot, follows its new colour and survives a rewind', t => {
-  const shell = new ShockShell(null);
-  t.after(() => shell.dispose());
-  shell.hold('live', shellSpec());
-  for (let i = 1; i < shell.capacity; i++) shell.emit(shellSpec());
-  shell.update(.1);
-  assert.equal(shell.geometry.instanceCount, shell.capacity);
-  shell.hold('live', { ...shellSpec(), y: 5, b: .25, halfWidth: 3 });
-  shell.update(1, { reducedMotion: true });
-  assert.equal(shell.geometry.instanceCount, 1);
-  assert.equal(shell.arrays[0][1], 5);
-  assert.equal(shell.arrays[1][3], 3);
-  assert.equal(shell.arrays[2][2], .25);
-  assert.equal(shell.material.uniforms.uDrift.value, 0);
-  assert.equal(shell.material.uniforms.uTime.value, 1);
-  shell.update(.2);
-  assert.equal(shell.geometry.instanceCount, shell.capacity);
-  shell.clear();
-  assert.equal(shell.time, 0);
-  assert.equal(shell.update(0), false);
-  assert.equal(shell.geometry.instanceCount, 0);
-  assert.equal(shell.hold('new', shellSpec()), 0);
-  shell.release('new', true);
-  assert.equal(shell.update(.1), false);
+  const field = new ForceSheetField(null, { capacity: 8, sustainedCapacity: 1 });
+  t.after(() => field.dispose());
+  const arc = { ...sheetSpec(), kind: SHEET_KIND.BOUNDARY_ARC, p2: 28, p3: .5 };
+  const visible = () => field.batches.reduce((sum, b) => sum + b.geometry.instanceCount, 0);
+  field.beginSustained();
+  field.emitSustained(arc);
+  for (let i = 0; i < field.transientCapacity; i++) field.emit(sheetSpec());
+  field.update(.1);
+  assert.equal(visible(), field.capacity);
+  field.beginSustained();
+  field.emitSustained({ ...arc, y0: 5, b0: .25, w0: 3 });
+  field.update(1, { reducedMotion: true });
+  assert.equal(visible(), 1);
+  const row = field.sustained.stream.array;
+  assert.deepEqual([row[1], row[8], row[14]], [5, 3, .25], 'height, width and colour reach the GPU');
+  assert.equal(field.material.uniforms.uMotion.value, 0);
+  assert.equal(field.material.uniforms.uTime.value, 1);
+  assert.match(field.material.fragmentShader, /float tick = .*\bclock\b/);
+  field.update(.2);
+  assert.equal(visible(), field.capacity);
+  field.clear();
+  assert.equal(field.time, 0);
+  assert.equal(field.update(0), false);
+  assert.equal(visible(), 0);
+  assert.equal(field.emitSustained(arc), 0);
+  field.beginSustained(); // no refresh in the next frame releases the arc
+  assert.equal(field.update(.1), false);
 });
 
 test('reduced flash and motion quiet the pilot flame without delaying the live nozzle', t => {

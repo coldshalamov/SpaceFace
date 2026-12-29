@@ -170,12 +170,37 @@ function buildRuntimeModel(e, model, retainExtras) {
     // Durable public profiles preserve authored extension fields. The
     // numeric reader must never pin a previous hull's extension graph.
     if (retainExtras) Object.assign(model, saved);
-    else for (const key in saved) {
-      if (Object.hasOwn(model, key) && Object.hasOwn(saved, key)) model[key] = saved[key];
-    }
+    else overlayNumbers(model, saved);
   }
   model.flightClass = flightClass;
   model.authoredFlightModel = saved !== NO_MODEL;
+}
+
+// The reader's copy of a saved model: every number buildRuntimeModel sets, one named read
+// each (walking the saved keys cost several times the rest of the profile). An absent key
+// keeps the hull's number and a stored undefined replaces it, as Object.assign does for the
+// public profile. A new model number needs a line here.
+const own = Object.prototype.propertyIsEnumerable;
+function overlayNumbers(model, saved) {
+  let v;
+  if ((v = saved.mass) !== undefined || own.call(saved, 'mass')) model.mass = v;
+  if ((v = saved.inertia) !== undefined || own.call(saved, 'inertia')) model.inertia = v;
+  if ((v = saved.mainAccel) !== undefined || own.call(saved, 'mainAccel')) model.mainAccel = v;
+  if ((v = saved.reverseAccel) !== undefined || own.call(saved, 'reverseAccel')) model.reverseAccel = v;
+  if ((v = saved.strafeAccel) !== undefined || own.call(saved, 'strafeAccel')) model.strafeAccel = v;
+  if ((v = saved.angularAccel) !== undefined || own.call(saved, 'angularAccel')) model.angularAccel = v;
+  if ((v = saved.angularBrake) !== undefined || own.call(saved, 'angularBrake')) model.angularBrake = v;
+  if ((v = saved.maxYawRate) !== undefined || own.call(saved, 'maxYawRate')) model.maxYawRate = v;
+  if ((v = saved.linearDrag) !== undefined || own.call(saved, 'linearDrag')) model.linearDrag = v;
+  if ((v = saved.lateralDrag) !== undefined || own.call(saved, 'lateralDrag')) model.lateralDrag = v;
+  if ((v = saved.assistStrength) !== undefined || own.call(saved, 'assistStrength')) model.assistStrength = v;
+  if ((v = saved.reverseBrake) !== undefined || own.call(saved, 'reverseBrake')) model.reverseBrake = v;
+  if ((v = saved.maxSpeed) !== undefined || own.call(saved, 'maxSpeed')) model.maxSpeed = v;
+  if ((v = saved.boostMult) !== undefined || own.call(saved, 'boostMult')) model.boostMult = v;
+  if ((v = saved.boostMaxSpeedMult) !== undefined || own.call(saved, 'boostMaxSpeedMult')) model.boostMaxSpeedMult = v;
+  if ((v = saved.normalMaxSpeedMult) !== undefined || own.call(saved, 'normalMaxSpeedMult')) model.normalMaxSpeedMult = v;
+  if ((v = saved.bankMax) !== undefined || own.call(saved, 'bankMax')) model.bankMax = v;
+  if ((v = saved.bankFactor) !== undefined || own.call(saved, 'bankFactor')) model.bankFactor = v;
 }
 
 function inferFlightClass(e) {

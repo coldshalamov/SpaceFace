@@ -362,7 +362,7 @@ registerManifestSource('swarm.player', (ctx) => (ctx.playerShipId
   : []));
 
 // The Brood, its late families and the Machine are crowd bodies drawn by the instance layer
-// (broodPresentation), not enemy hulls: each family is a `brood-body` row (own lane, level API
+// (lightSwarm), not enemy hulls: each family is a `brood-body` row (own lane, level API
 // only, no files) and never an enemy-hull. Every family any wave up to `maxWave` can field.
 registerManifestSource('swarm.brood', (ctx) => {
   const rows = [];

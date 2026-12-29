@@ -27,6 +27,13 @@ They can miss a schematic label colliding with a footer or low contrast on an em
 and three levels of lighting. Keep the instrument face, raised panel and floating dialog
 visually distinct when they stack.
 
+A crowd of light enemies on the flight HUD (band, group arrows, counts, scope density,
+damage totals) has its own states:
+
+```sh
+node scripts/fleet/game-lock.mjs run -- node scripts/ui-bench.mjs --shot=swarm-crowd-100,swarm-crowd-500
+```
+
 ## When the bench is the wrong tool
 
 For `NOT MOUNTABLE`, find the live id with `node scripts/ui-stills.mjs --list` and try

@@ -1,4 +1,5 @@
 // Cabinet presentation consumes copied poses and record metadata. It never steps a live run.
+import { ENEMY, FLAG_DEAD, H_BHIGH } from '../core/battle/battleLayout.js';
 import { yearsWords } from '../data/swarmSentence.js';
 import { cabinetBoardRows, loadCrucibleMeta, submitCabinetInitials, roundProgress,
   utcDateKeyNow, dailySeedForDateKey } from '../systems/survivalRecords.js';
@@ -19,12 +20,13 @@ export function extractCabinetFrame(state, receipts = []) {
   const player = state.entities.get(state.playerId);
   const entities = [...state.entities.values()].filter(e => e.alive !== false && e.pos)
     .sort((a, b) => a.id - b.id);
+  // The light swarm's rows, Brood included.
   const brood = [];
-  const view = state.swarmBrood;
-  for (let slot = 0; slot < (view?.cap || 0) && brood.length < 128; slot += 1) {
-    if (!view.alive[slot]) continue;
-    brood.push({ id: slot, x: quantize(view.px[slot], 10), z: quantize(view.pz[slot], 10),
-      yaw: quantize(view.heading[slot], 1000), family: view.family[slot], phase: view.phase[slot] });
+  const battle = state.battle, world = battle?.world;
+  for (let slot = 0; slot < (world?.h[H_BHIGH] || 0) && brood.length < 128; slot += 1) {
+    if (world.mark.CLASS[slot] !== ENEMY || (world.mark.FLAGS[slot] & FLAG_DEAD)) continue;
+    brood.push({ id: slot, x: quantize(world.body.X[slot] + battle.originX, 10), z: quantize(world.body.Z[slot] + battle.originZ, 10),
+      yaw: quantize(Math.atan2(world.body.HZ[slot], world.body.HX[slot]), 1000), family: world.mark.KIND[slot], phase: world.mark.PHASE[slot] });
   }
   return { tick: state.tick, player: pose(player || {}), round: state.run.wave, score: state.run.score || 0,
     ships: entities.filter(e => e.type === 'ship' && e.id !== state.playerId).slice(0, 16).map(pose),

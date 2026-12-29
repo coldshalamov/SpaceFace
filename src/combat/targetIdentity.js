@@ -18,6 +18,7 @@
 // UI/input-owned (ui/uiRoot.js, simLaneCommands.js); only the lane writer calls `bindSelection`,
 // so a deliberate re-pick of a recycled number re-binds to its new occupant.
 import { targetIdentityGeneration } from '../ai/perception.js';
+import { bodyOf } from '../core/battle/lightGrab.js';
 import { cloakHidesEntityFrom, cloakTimeS } from '../systems/cloak.js';
 
 /** How long a concealed target's "last known" mark survives, in sim seconds. */
@@ -47,9 +48,7 @@ function selectionIdOf(state) {
 }
 
 function entityOf(state, id) {
-  return id != null && state && state.entities && typeof state.entities.get === 'function'
-    ? state.entities.get(id) || null
-    : null;
+  return id == null ? null : bodyOf(state, id) || null;
 }
 
 /** 0 when the body carries no provable token. */

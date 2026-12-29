@@ -28,7 +28,7 @@ import { afterPresent, beginPacedFrame, idlePacedFrames } from '../src/core/pace
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
-import { preloadLaneCore } from '../src/core/crowdCore/loader.js';
+import { preloadBattleCore } from '../src/core/battle/battleCore.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { laneSetMode } from '../src/core/simLaneCommands.js';
 import { mountStartupFailurePresenter } from './helpers/startup-failure-presenter.mjs';
@@ -47,11 +47,11 @@ function bootPhysics() {
   return { sim, state, phys: sim.registry.get('physics') };
 }
 
-// prepareBackend first awaits the crowd core's real WASM preload (no mocked clock reaches it) and
+// prepareBackend first awaits the battle core's real WASM preload (no mocked clock reaches it) and
 // only then arms its deadline timer. Settle that once up front so the mocked ticks below land on
 // the armed timer instead of racing the preload.
 async function settleBackendPreload() {
-  await preloadLaneCore();
+  await preloadBattleCore();
   await settlePromises(32);
 }
 

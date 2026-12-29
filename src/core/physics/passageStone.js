@@ -12,7 +12,7 @@ export function stoneCollider(R, row) {
 // Local unit normals and signed supports. Three shared meshes, no per-bolt
 // or per-instance geometry. Faces point out, so the interior is n·p <= d.
 const planes = new WeakMap();
-function stonePlanes(mesh) {
+export function stonePlanes(mesh) {
   let out = planes.get(mesh);
   if (out) return out;
   const { xyz: v, tris } = mesh;

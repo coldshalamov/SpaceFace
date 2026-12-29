@@ -152,6 +152,7 @@ import { worldClock } from '../systems/worldClock.js';
 import { lineProgression } from '../systems/lineProgression.js';
 import { save } from '../save/saveSystem.js';
 import { haul } from '../systems/haul.js';
+import { battle } from '../systems/battle.js';
 
 function createLookup(options) {
   const flight = !options.door || options.door === 'flight';
@@ -421,6 +422,7 @@ function createLookup(options) {
     ['lineProgression', lineProgression],
     ['save', save],
     ['haul', haul],
+    ['battle', battle],
   ].filter(Boolean), [
     ['tacticalAI', 'aiSlot'],
     ['ai', 'aiSlot'],

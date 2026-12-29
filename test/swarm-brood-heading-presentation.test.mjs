@@ -1,183 +1,146 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {createBus} from '../src/core/eventBus.js';
-import {createGameState} from '../src/core/gameState.js';
-import {createRunState} from '../src/core/runState.js';
-import {createBroodEngine, BROOD_ATTACK_ARRIVAL_S, BROOD_PHASE_LATCHED, BROOD_PHASE_FLOCK} from '../src/systems/swarmBrood.js';
-import {TENDRIL_HEAD_LOOT_ID, SWARM_BROOD_FAMILIES} from '../src/data/swarmBrood.js';
-import {SWARM_BROOD_LATE_FAMILIES} from '../src/data/swarmBroodLate.js';
-import {SWARM_MACHINE_FAMILIES} from '../src/data/swarmMachine.js';
-import {SURVIVAL_COHORT_TAG} from '../src/systems/waveMaterialization.js';
-import {createBroodPresentation} from '../src/render/broodPresentation.js';
-import {vfx} from '../src/render/vfx.js';
+import { createLightSwarm } from '../src/render/lightSwarm.js';
+import { LIGHT_SKIN } from '../src/data/lightSkins.js';
+import { BROOD_FAMILIES } from '../src/data/broodKinds.js';
+import {
+  createRenderTable, createRenderTableWriter, createRenderTableReader, fillLightPicture,
+  RENDER_LIGHT_STRIDE, RENDER_LIGHT_CAPACITY, RENDER_LIGHT_SHOT_CAPACITY, RENDER_LIGHT_SHOT_STRIDE,
+} from '../src/core/renderTable.js';
+import { lightBody, drawRows } from './helpers/lightRows.mjs';
 
-function boot(wave, telemetry = null) {
-  const state=createGameState(4242), player={id:state.nextEntityId++,alive:true,type:'ship',team:0,
-    pos:{x:0,z:0},vel:{x:0,z:0},radius:6,mass:400};
-  state.mode='flight';state.entities.set(player.id,player);state.entityList.push(player);state.playerId=player.id;
-  state.run=createRunState({kind:'survival',ruleset:'swarm',seed:4242});
-  state.run.arenaId='helios_core';state.run.phase='active';state.run.wave=wave;
-  if(telemetry) Object.assign(state.run.telemetry ??= {}, telemetry);
-  const engine=createBroodEngine({bus:createBus(),getState:()=>state,fieldList:()=>[],routeDamage:r=>r});
-  engine.prepareWave(state.run,wave);engine.spawnWave(state);
-  state.simTime+=BROOD_ATTACK_ARRIVAL_S;
-  return {state,engine};
-}
-function present(h) {
-  h.state.swarmBrood=h.engine.view;
-  const scene=new THREE.Scene(),pres=createBroodPresentation(scene,400),owner=Object.create(vfx);
-  owner.state=h.state;owner._broodPresentation=pres;owner._updateBroodPresentation(1/60);
-  return {scene,pres};
-}
+const P_LATCH = 4, P_SPIT = 3, WINDUP = 1, FLOCK = 0, LATCHED = 4;
+const bodies = (swarm, name) => swarm.batches.bodies[LIGHT_SKIN[name]];
 function direction(mesh, index) {
-  const matrix=new THREE.Matrix4();mesh.getMatrixAt(index,matrix);
-  const origin=new THREE.Vector3(0,0,0).applyMatrix4(matrix);
-  return new THREE.Vector3(1,0,0).applyMatrix4(matrix).sub(origin).normalize();
+  const matrix = new THREE.Matrix4(); mesh.getMatrixAt(index, matrix);
+  const origin = new THREE.Vector3(0, 0, 0).applyMatrix4(matrix);
+  return new THREE.Vector3(1, 0, 0).applyMatrix4(matrix).sub(origin).normalize();
 }
-function aligned(mesh,index,angle) {
-  const d=direction(mesh,index);
-  assert.ok(Math.hypot(d.x-Math.cos(angle),d.z-Math.sin(angle))<1e-5,
+function aligned(mesh, index, angle) {
+  const d = direction(mesh, index);
+  assert.ok(Math.hypot(d.x - Math.cos(angle), d.z - Math.sin(angle)) < 1e-5,
     `nose (${d.x},${d.z}) mismatches heading ${angle}`);
 }
-test('a latched leecher rides the ship or hot lure height and drops the offset on release', () => {
-  const {state,engine}=boot(11), view=engine.view;
-  const leecher=SWARM_BROOD_FAMILIES.findIndex(f=>f.id==='leecher');
-  const i=view.family.findIndex((f,j)=>view.alive[j] && f===leecher);
-  assert.ok(i>=0);
-  view.px[i]=8;view.pz[i]=0;
-  const pilot=state.entities.get(state.playerId);
-  pilot.pos.y=0;
-  const pres=createBroodPresentation(new THREE.Scene(),400);
-  function step() {
-    state.simTime+=1/60;state.tick++;engine.step(state);
-    assert.equal(view.phase[i],BROOD_PHASE_LATCHED);
-    return structuredClone(view);
-  }
-  function check(snapshot,expected) {
-    pres.update(snapshot,1/60,{reducedMotion:true});
-    const matrix=new THREE.Matrix4();
-    let written=0;
-    for(let j=0;j<snapshot.cap;j++) {
-      if(!snapshot.alive[j]) continue;
-      pres.mesh.getMatrixAt(written++,matrix);
-      const y=snapshot.phase[j]===BROOD_PHASE_LATCHED ? expected : 0;
-      assert.ok(Math.abs(matrix.elements[13]-(y+0.6))<1e-5);
+const facing = (angle) => ({ hx: Math.cos(angle), hz: Math.sin(angle) });
+
+test('a latched leecher rides the ship or hot lure height and drops the offset on release', t => {
+  const swarm = createLightSwarm(new THREE.Scene());
+  t.after(() => swarm.dispose());
+  // The whole way: state.battle -> fillLightPicture -> the table -> its reader -> the drawn matrix.
+  const table = createRenderTable({ capacity: 4, shared: false });
+  const writer = createRenderTableWriter(table, { groups: { light: fillLightPicture } });
+  const reader = createRenderTableReader(table);
+  const p = new Float32Array(RENDER_LIGHT_CAPACITY * RENDER_LIGHT_STRIDE + RENDER_LIGHT_SHOT_CAPACITY * RENDER_LIGHT_SHOT_STRIDE);
+  const h = new Uint32Array(64);
+  let rows = [];
+  const world = { h, p, caps: { picture: RENDER_LIGHT_CAPACITY }, call: { publish() { h[17] = rows.length; h[13] = 0; p.set(rows.flat()); } } };
+  const battle = { world, origin: { x: 0, z: 0 } };
+  const entities = new Map([[1, { id: 1, occupantGeneration: 1, alive: true, pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0 }]]);
+  let tick = 0;
+  function check(hostY, phase, expected) {
+    tick++;
+    if (hostY === undefined) delete battle.hostY; else battle.hostY = hostY;
+    rows = [lightBody({ skin: LIGHT_SKIN['brood:leecher'], pattern: P_LATCH, phase, x: 8 }),
+      lightBody({ slot: 1, skin: LIGHT_SKIN['brood:leecher'], x: 30 })];
+    writer.writeTick({ tick, simTime: tick / 60, entities, playerId: 1, battle }, tick, tick / 60, 0);
+    const slot = reader.bracket(tick / 60, {}).slotB;
+    swarm.update({ slotA: slot, slotB: slot, alpha: 1 }, { x: 0, z: 0 }, false, true);
+    const { mesh } = bodies(swarm, 'brood:leecher');
+    assert.equal(mesh.count, 2);
+    const matrix = new THREE.Matrix4();
+    for (let j = 0; j < 2; j++) {
+      mesh.getMatrixAt(j, matrix);
+      const y = j === 0 && phase === LATCHED ? expected : 0;
+      assert.ok(Math.abs(matrix.elements[13] - (y + 0.6)) < 1e-5, `body ${j} at ${matrix.elements[13]}, not ${y + 0.6}`);
     }
-    assert.ok(written>1);
   }
-  try {
-    check(step(),0);
-    pilot.pos.y=45;
-    check(step(),45);
-    const lure={id:state.nextEntityId++,alive:true,type:'asteroid',radius:6,pos:{x:0,y:-20,z:0},
-      vel:{x:0,z:0},data:{lureSignature:1}};
-    state.entities.set(lure.id,lure);
-    state.player.tether={active:true,targetId:lure.id};
-    check(step(),-20);
-    state.player.tether.active=false;
-    const released=step();
-    check(released,45);
-    released.phase[i]=BROOD_PHASE_FLOCK;
-    check(released,45);
-    pilot.pos.y=0;
-    check(step(),0);
-  } finally {pres.dispose();}
+  check(undefined, LATCHED, 0); // absent means 0
+  check(45, LATCHED, 45);
+  check(-20, LATCHED, -20);
+  check(45, LATCHED, 45);
+  check(45, FLOCK, 45);
+  check(0, LATCHED, 0);
 });
 
-test('engine-published brood body headings aim the shared +X nose on both slopes', () => {
-  for(const z of [60,-60]) {
-    const h=boot(7);h.state.entities.get(h.state.playerId).pos.z=z;
-    h.state.simTime+=1/60;h.state.tick++;h.engine.step(h.state);
-    const {scene,pres}=present(h);
-    try {
-      const view=h.engine.view;let drawn=0,checked=0;
-      for(let i=0;i<view.cap;i++) {
-        if(!view.alive[i]) continue;
-        assert.equal(pres.mesh.parent,scene);
-        aligned(pres.mesh,drawn++,view.heading[i]);checked++;
-      }
-      assert.ok(checked>0);
-    } finally {pres.dispose();}
-  }
-});
-// Round 70 fields the Tendril in an ordinary run; round 16 is its own round on the Circuit, where
-// it used to arrive as a bare head because the body asked the ordinary wave table.
-const CIRCUIT={version:1,startArenaId:'helios_core',clearedStages:3,revision:4,status:'running',wonAtWave:null,
-  route:['helios_core','lagrange_crucible','cryo_drift','lagrange_crucible'].map((id,i)=>({stage:i+1,arenaId:id,nodeId:id}))};
-test('engine-published Tendril segment heading aims its own shared +X nose', () => {
-  for(const [wave,vz,telemetry] of [[70,30],[70,-30],[16,30,{circuit:CIRCUIT}]]) {
-    const h=boot(wave,telemetry), head={id:h.state.nextEntityId++,alive:true,type:'ship',team:2,
-      pos:{x:120,z:0},vel:{x:-30,z:vz},radius:26,mass:300,
-      data:{lootTableId:TENDRIL_HEAD_LOOT_ID,runCohort:SURVIVAL_COHORT_TAG}};
-    h.state.entities.set(head.id,head);h.state.entityList.push(head);
-    h.state.tick++;h.state.simTime+=1/60;h.engine.step(h.state);
-    assert.ok(h.engine.view.segAliveCount>0);
-    const {scene,pres}=present(h);
-    try {
-      assert.equal(pres.segs.parent,scene);assert.ok(pres.segs.count>0);
-      aligned(pres.segs,0,h.engine.view.segHeading[0]);
-    } finally {pres.dispose();}
+test('published brood body headings aim the shared +X nose on both slopes', t => {
+  for (const z of [60, -60]) {
+    const scene = new THREE.Scene(), swarm = createLightSwarm(scene);
+    t.after(() => swarm.dispose());
+    const angles = [Math.atan2(z, 40), Math.atan2(z, -25)];
+    drawRows(swarm, angles.map((angle, slot) => lightBody({ slot, skin: LIGHT_SKIN['brood:mite'], x: slot * 30, ...facing(angle) })));
+    const { mesh } = bodies(swarm, 'brood:mite');
+    assert.equal(mesh.parent, scene);
+    assert.equal(mesh.count, 2);
+    angles.forEach((angle, i) => aligned(mesh, i, angle));
   }
 });
 
-test('all shared-geometry families retain their scales and turn continuously across pi', () => {
-  const families=[...SWARM_BROOD_FAMILIES,...SWARM_BROOD_LATE_FAMILIES,...SWARM_MACHINE_FAMILIES];
-  const n=families.length, scene=new THREE.Scene(), pres=createBroodPresentation(scene,n);
-  const view={cap:n,aliveCount:n,alive:Array(n).fill(1),px:Array(n).fill(0),pz:Array(n).fill(0),
-    heading:Array(n).fill(Math.PI-0.001),family:families.map((_,i)=>i),phase:Array(n).fill(0),
-    seedPhase:Array(n).fill(0),teleX:Array(n).fill(0),teleZ:Array(n).fill(0),timer:Array(n).fill(0)};
-  try {
-    pres.update(view,1/60,{simTime:1,reducedMotion:true});
-    const before=[];
-    for(let i=0;i<n;i++) {
-      const m=new THREE.Matrix4(),p=new THREE.Vector3(),q=new THREE.Quaternion(),s=new THREE.Vector3();
-      pres.mesh.getMatrixAt(i,m);m.decompose(p,q,s);
-      assert.ok(s.x>0 && s.y>0 && s.z>0, `${families[i].id} retains positive silhouette scales`);
-      before.push({direction:direction(pres.mesh,i),scale:s});
-      aligned(pres.mesh,i,view.heading[i]);
-    }
-    view.heading.fill(-Math.PI+0.001);
-    pres.update(view,1/60,{simTime:2,reducedMotion:true});
-    for(let i=0;i<n;i++) {
-      const m=new THREE.Matrix4(),p=new THREE.Vector3(),q=new THREE.Quaternion(),s=new THREE.Vector3();
-      pres.mesh.getMatrixAt(i,m);m.decompose(p,q,s);
-      assert.ok(s.distanceTo(before[i].scale)<1e-5, `${families[i].id} scale is unchanged`);
-      assert.ok(direction(pres.mesh,i).distanceTo(before[i].direction)<0.003, `${families[i].id} turns continuously`);
-      aligned(pres.mesh,i,view.heading[i]);
-    }
-  } finally {pres.dispose();}
+test('published Tendril segment heading aims its own shared +X nose', t => {
+  for (const vz of [30, -30]) {
+    const scene = new THREE.Scene(), swarm = createLightSwarm(scene);
+    t.after(() => swarm.dispose());
+    const angle = Math.atan2(vz, -30);
+    drawRows(swarm, [lightBody({ skin: LIGHT_SKIN['brood:tendril'], ...facing(angle) })]);
+    const { mesh } = bodies(swarm, 'brood:tendril');
+    assert.equal(mesh.parent, scene);
+    assert.ok(mesh.count > 0);
+    aligned(mesh, 0, angle);
+  }
 });
 
-test('stationary brood and held markers keep their GPU rows, and unsubmitted changes survive a skipped draw', () => {
-  const pres = createBroodPresentation(new THREE.Scene(), 400);
-  const view = {
-    cap: 2, aliveCount: 2, alive: [1, 1], px: [1, 2], pz: [0, 0],
-    heading: [0, 0], family: [0, 1], phase: [0, 1], seedPhase: [0, 0],
-    teleX: [0, 5], teleZ: [0, 10], timer: [0, 0.2],
+test('all shared-geometry families retain their scales and turn continuously across pi', t => {
+  const swarm = createLightSwarm(new THREE.Scene());
+  t.after(() => swarm.dispose());
+  const rows = (angle) => BROOD_FAMILIES.map((def, slot) => lightBody({ slot, skin: LIGHT_SKIN[`brood:${def.id}`], ...facing(angle) }));
+  const read = (def) => {
+    const { mesh } = bodies(swarm, `brood:${def.id}`);
+    const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
+    mesh.getMatrixAt(0, m); m.decompose(p, q, s);
+    return { mesh, direction: direction(mesh, 0), scale: s };
   };
-  const update = () => pres.update(view, 1 / 60, { simTime: 1, reducedMotion: true });
-  try {
-    update();
-    const matrix = pres.mesh.instanceMatrix;
-    const color = pres.mesh.instanceColor;
-    const jaws = pres.rings.instanceMatrix;
-    assert.equal(pres.rings.count, 1);
-    for (const attr of [matrix, color, jaws]) attr.onUploadCallback();
-    const versions = [matrix.version, color.version, jaws.version];
-    update();
-    assert.deepEqual([matrix.version, color.version, jaws.version], versions);
-    view.px[1]++;
-    update();
-    assert.deepEqual(matrix.updateRanges, [{ start: 16, count: 16 }]);
-    view.px[0]++;
-    update();
-    assert.deepEqual(matrix.updateRanges, [{ start: 0, count: 32 }]);
-    assert.equal(color.version, versions[1]);
-    assert.equal(jaws.version, versions[2]);
-    matrix.onUploadCallback();
-    assert.equal(matrix.updateRanges.length, 0);
-  } finally {
-    pres.dispose();
-  }
+  drawRows(swarm, rows(Math.PI - 0.001), 1);
+  const before = BROOD_FAMILIES.map((def) => {
+    const now = read(def);
+    assert.ok(now.scale.x > 0 && now.scale.y > 0 && now.scale.z > 0, `${def.id} retains positive silhouette scales`);
+    // The silhouette's own stretch is in the geometry here, not in the matrix.
+    now.mesh.geometry.computeBoundingBox();
+    const size = now.mesh.geometry.boundingBox.getSize(new THREE.Vector3());
+    assert.ok(size.x > 0 && size.y > 0 && size.z > 0, def.id);
+    aligned(now.mesh, 0, Math.PI - 0.001);
+    return now;
+  });
+  drawRows(swarm, rows(-Math.PI + 0.001), 2);
+  BROOD_FAMILIES.forEach((def, i) => {
+    const now = read(def);
+    assert.ok(now.scale.distanceTo(before[i].scale) < 1e-5, `${def.id} scale is unchanged`);
+    assert.ok(now.direction.distanceTo(before[i].direction) < 0.003, `${def.id} turns continuously`);
+    aligned(now.mesh, 0, -Math.PI + 0.001);
+  });
+});
+
+test('stationary brood and held markers keep their GPU rows, and unsubmitted changes survive a skipped draw', t => {
+  const swarm = createLightSwarm(new THREE.Scene());
+  t.after(() => swarm.dispose());
+  const skin = LIGHT_SKIN['brood:spitter'], x = [1, 2];
+  const update = () => drawRows(swarm, [lightBody({ skin, x: x[0] }),
+    lightBody({ slot: 1, skin, x: x[1], pattern: P_SPIT, phase: WINDUP, warn: 0.2, tx: 5, tz: 10, reach: 12 })]);
+  update();
+  const mesh = bodies(swarm, 'brood:spitter').mesh;
+  const matrix = mesh.instanceMatrix, color = mesh.instanceColor, jaws = swarm.batches.marks.jaws.mesh.instanceMatrix;
+  assert.equal(swarm.batches.marks.jaws.mesh.count, 1);
+  for (const attr of [matrix, color, jaws]) attr.onUploadCallback();
+  const versions = [matrix.version, color.version, jaws.version];
+  update();
+  assert.deepEqual([matrix.version, color.version, jaws.version], versions);
+  x[1]++;
+  update();
+  assert.deepEqual(matrix.updateRanges, [{ start: 16, count: 16 }]);
+  x[0]++;
+  update();
+  assert.deepEqual(matrix.updateRanges, [{ start: 0, count: 32 }]);
+  assert.equal(color.version, versions[1]);
+  assert.equal(jaws.version, versions[2]);
+  matrix.onUploadCallback();
+  assert.equal(matrix.updateRanges.length, 0);
 });

@@ -220,7 +220,7 @@ test('the wake table registers every frame updater and has no legacy branch orac
   const missing = [...new Set(Object.values(UPDATER_METHODS))]
     .filter((name) => !registered.includes(`host.${name}(`));
   assert.deepEqual(missing, [], `updaters without a registered entry: ${missing.join(', ')}`);
-  assert.ok(Object.keys(UPDATER_METHODS).length >= 33);
+  assert.ok(Object.keys(UPDATER_METHODS).length >= 32);
   for (const id of ['trails', 'engineFeelPuffs', 'ribbons', 'projectileTrails', 'seekerTells', 'energy']) {
     assert.ok(table.updaters.some((u) => u.id === id), `${id} is a wake-registry entry`);
   }
@@ -237,7 +237,6 @@ const UPDATER_METHODS = {
   miningBeam: '_updateMiningBeam',
   tetherCable: '_updateTetherCable',
   swingTrace: '_updateMasslineSwingTrace',
-  brood: '_updateBroodPresentation',
   masslineChainReadout: '_updateMasslineChainReadout',
   monofilamentBlade: '_updateMonofilamentBlade',
   dockingCradle: '_updateDockingCradle',
@@ -473,8 +472,6 @@ const WAKE_ROWS = [
     o.state.entities.set(81, a); o.state.entityList.push(a); o.index.asteroids.push(a);
   }, undo: (o) => { o.index.asteroids.length = 0; o.state.entities.delete(81); o.state.entityList.pop(); } },
   { id: 'npcJobSignatures', apply: (o) => { o.state.npcJobs.revision++; } },
-  { id: 'brood', apply: (o) => { o.state.swarmBrood = { aliveCount: 3, alive: null, cap: 0 }; },
-    undo: (o) => { o.state.swarmBrood = { aliveCount: 0 }; } },
   { id: 'statusAttached', apply: (o) => { o.state.combat.statusNextPendingSeq += 1; } },
   { id: 'swingTrace', also: ['monofilamentBlade', 'masslineLatchRim', 'tetherCable', 'masslineReleaseArc'],
     awakeOnly: ['tetherCable', 'masslineReleaseArc'],

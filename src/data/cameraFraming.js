@@ -59,6 +59,13 @@ export const CAMERA_FRAMING_CONFIG = Object.freeze({
     edgeUrgencyBoost: 1.8,    // extra weight for threats nearing the tilted viewport edge (especially -Z)
     maxThreatsConsidered: 24, // bounded work per frame in dense swarms
     reducedMotionScale: 0.60, // functional framing stays readable under reduced motion
+    // The light swarm counts as one mass in the same centroid. Chosen, for the owner to judge.
+    crowd: Object.freeze({
+      weight: 3,            // a big crowd weighs about as much as one attacker about to fire
+      halfMass: 6,          // closeness-weighted bodies at which the crowd has half its pull
+      halfCount: 8,         // bodies on one side at which its edge asks half as far
+      settleS: 0.7,         // ease of the mass, its direction and its edge
+    }),
   }),
 
   // Approach E: fight-extent zoom — smoothly zoom out (over ~0.8 s) when you + active threats

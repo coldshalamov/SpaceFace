@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import { DynamicLightPool } from '../src/render/dynamicLightPool.js';
 import { bindNocturneScene } from '../src/render/nocturne/bridge.js';
 import { vfx } from '../src/render/vfx.js';
-import { FLEET_MAX_SHIPS } from '../src/render/thruster/systems/familyFleet.js';
 import { runProjectileTrailGateEvidenceSync } from '../test/support/projectileTrailHarness.mjs';
 
 // Explicit call (FND-FX-1): vfx.js import no longer runs the projectile-trail evidence.
@@ -339,7 +338,10 @@ function makeHarness(overrides = {}) {
   // count is derived, not hard-coded, so raising the ceiling does not silently turn this
   // into a check that no longer exercises the legacy substrate (which is what a literal
   // 12 did once the fleet became a growable pool).
-  for (let i = 0; i < FLEET_MAX_SHIPS + 2; i++) {
+  // The fleet has no ceiling of its own; state a small one to reach the overflow path.
+  system._initEnergy();
+  system._energy.fleet.maxShips = 64;
+  for (let i = 0; i < 64 + 2; i++) {
     const filler = {
       id: 200 + i,
       type: 'ship',

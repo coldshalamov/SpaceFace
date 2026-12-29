@@ -317,6 +317,7 @@ import {
   createDisplaySample,
   snapshotHasEntityGeneration,
 } from './snapshotFence.js';
+import { drawLightSwarm, readFrameCrowd, warmLightSwarmBehindShell } from './lightSwarmHost.js';
 import { beginFrameRecord, presentedAlpha, readPresentedXZ, sealFrameRecord } from './presentedFrameRecord.js';
 import { getActivePoseFeed } from '../core/simPoseTable.js';
 import { recordPresentedPoseAge, notePoseAgeRebase } from './poseAgeRecorder.js';
@@ -2572,6 +2573,7 @@ function tailContactShadowPool() {
   if (this._contactShadowPool) this._contactShadowPool.floorY = this._floorMarks ? null : (this._foundrySet ? arenaFloorShadowY(this.state) : null);
   syncContactShadowPool(this._contactShadowPool, this._entityFrame);
 }
+function tailLightSwarm() { drawLightSwarm(this, stormWarn); }
 function tailShieldShellClock() { tickShieldShellClock(this._shipAuxPool, this.state); }
 function tailShipAuxPools() { syncShipAuxPools(this._shipAuxPool, this._entityFrame); }
 function tailPoseAge() { return recordPresentedPoseAge(this.state, this._meshes, getActivePoseFeed(), this._presentationWorld); }
@@ -6397,7 +6399,7 @@ const RENDER_STATE_REFERENCE_KEYS = Object.freeze([
   'drainOpeningPipelinePlan', 'captureOpeningGpuResidencyPlan', 'drainOpeningGpuResidencyPlan',
   'resumeDeferredPipelineAdmissions', 'compileCurrentPipelines', 'pendingPipelineAdmissions',
   'isAuthoredPartLibraryUsable', 'authoredVisualReadiness', 'openingAuthoredQueueDiagnostics',
-  'preparePostOpeningPipelines', 'prepareOpeningGpuResources', 'retryAuthoredPartLibrary',
+  'preparePostOpeningPipelines', 'prepareOpeningGpuResources', 'warmLightSwarm', 'retryAuthoredPartLibrary',
   'startupGpuResidency', 'rockSurfaceLibraryReady', 'creatureSkinLibraryReady', 'planetDetailLibraryReady', 'authoredPartLibraryReady',
   'dynamicBufferRanges', 'presentationWorld', 'presentationPublisher', 'presentationQueries',
   'presentationFrame', 'snapshotFence', 'activityFrame', 'entityFrame', 'hlod', 'entityViewSync',
@@ -6894,6 +6896,9 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   owner._contactMovers?.clear();
   owner._snapshotFence?.dispose?.();
   owner._snapshotFence = null;
+  owner._lightSwarm?.dispose();
+  owner._lightSwarm = null;
+  if (owner.state?.render) owner.state.render.lightSwarm = owner.state.render.lightCrowd = owner.state.render.rowBody = owner.state.render.rowsNear = null;
   owner._entityFrame = null;
   owner._entityFrameRebuildPending = false;
   owner._dynamicBuffers = null;
@@ -11772,6 +11777,9 @@ export const render = {
         }
       }
     };
+    // The loading shell calls this after the sector cook, so the environment the hull programs bake against is
+    // the one flight uses. That one call covers Swarm, Adventure and the same-sector restart that keeps the GPU.
+    state.render.warmLightSwarm = ({ isActive } = {}) => warmLightSwarmBehindShell(this, isActive, stormWarn);
     state.render.runArrivalMaterialization = createSectorEnterMaterializer.call(this, {
       RUNTIME_MESH_BUILD_BUDGET,
       // The materializer calls this in finally, including on failure. Only
@@ -21063,6 +21071,7 @@ export const render = {
     }
     const fence = this._snapshotFence;
     if (fence) alpha = fence.sample(worldFrame.gameT, worldFrame.bracket);
+    readFrameCrowd(this);
     // Shared clock for visualFactory self-animation (nav blinkers, spinning gems).
     setFactoryPresentationNow(worldFrame.free ? worldFrame.phase : worldFrame.t);
     const record = beginFrameRecord(this.state, alpha, fence);
@@ -21140,6 +21149,7 @@ export const render = {
       tryPresentedCall(this, 'contact-shadow-pool', tailContactShadowPool);
       tryPresentedCall(this, 'shield-shell-clock', tailShieldShellClock);
       tryPresentedCall(this, 'ship-aux-pools', tailShipAuxPools);
+      tryPresentedCall(this, 'light-swarm', tailLightSwarm);
     }
     const shadowRadius = Number.isFinite(this._frameShadowCastRadius)
       ? this._frameShadowCastRadius

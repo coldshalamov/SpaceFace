@@ -61,7 +61,7 @@ import { POOL_CAPS, registerPool, unregisterPool } from '../../core/poolCaps.js'
 import { FragmentBursts } from './fragmentBursts.js';
 import { spriteOverdrawArea } from '../combat/instancedSpritePool.js';
 import { VFX_COVER_LANE, vfxCoverLane } from '../../presentation/vfxAdmissionPriority.js';
-import { CoverReservations, coverLedgerForScene } from './vfxBudget.js';
+import { CoverReservations, VFX_BUDGET, coverLedgerForScene } from './vfxBudget.js';
 import {
   assertDynamicBufferOwnerWritable,
   commitDynamicBufferOwner,
@@ -72,6 +72,9 @@ import {
   resetDynamicComponentSpan,
   registerDynamicBufferOwner,
 } from '../dynamicBufferRanges.js';
+import {
+  SPARK_ATTRIBUTES, SPARK_CAPACITY, SPARK_HELD, SPARK_SHAPE, SPARK_STRIDE, createSparkMaterial, createSparkQuad,
+} from './kit/sparkLook.js';
 
 /** The legacy integrators' reference step; the closed form is exact at whole multiples of it. */
 export const GPU_PARTICLE_REFERENCE_STEP = 1 / 60;
@@ -118,6 +121,11 @@ const EPOCH_REBASE_S = 900;
 export const GPU_PARTICLE_COVER_CLAMP = 0.6;
 // Priority at which a streak is the thrown-body marker, seated at once by _claim.
 const STREAK_CUE_PRIORITY = 0.9;
+// A kill's burst, or anything done beside the pilot, is at least this important: the newest one takes the
+// oldest of its own rank at once instead of waiting for it to fade.
+const MATTERS_PRIORITY = 0.6;
+// Births waiting for a faded slot. The wait is a fifth of a second, so a long queue is only a long search.
+const PENDING_LIMIT = 600;
 // Screen shapes of the base geometries, per unit size: the round families' octagon (area and
 // corner radius) and the shard sliver's share of its length x width box.
 const OCTAGON_AREA = 2 * (Math.SQRT2 - 1);
@@ -168,6 +176,15 @@ export function particleLifeSize(size0, size1, t) {
 // Smoke/dust billow: fast early dilation, settling tail, per-seed rate so simultaneous puffs never
 // dilate in lockstep.
 export function spritePuffGrowth(t, seed) { return 1 - Math.pow(1 - t, 1.6 + seed); }
+
+/** The least important slot of a full family that ranks below `p`, or -1. */
+function lowestBelow(family, p) {
+  let found = -1, rank = Math.min(p, 1);
+  for (let i = 0; i < family.activeCapacity; i++) {
+    if (family.priority[i] < rank) { found = i; rank = family.priority[i]; }
+  }
+  return found;
+}
 
 /** Both smoke passes collect live slots in draw order, then sort far to near.
  * Equal depths keep their original order, including at the budget cutoff. */
@@ -719,11 +736,6 @@ function boundedCapacity(id, capacity) {
 function createFamily(scene, id, capacity, smokeSheet, solid = null, smokeFlow = null) {
   const cap = solid ? capacity : boundedCapacity(id, capacity);
   const { geometry, material, renderOrder } = solid ?? familySpec(id, smokeSheet, smokeFlow);
-  const buffer = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * STRIDE), STRIDE, 1);
-  buffer.setUsage(THREE.DynamicDrawUsage);
-  for (let k = 0; k < ATTRIBUTE_NAMES.length; k++) {
-    geometry.setAttribute(ATTRIBUTE_NAMES[k], new THREE.InterleavedBufferAttribute(buffer, 4, k * 4));
-  }
   material.uniforms.uGpTime = { value: 0 };
   material.uniforms.uGpStep = { value: GPU_PARTICLE_REFERENCE_STEP };
   material.uniforms.uGpSerialCut = { value: 0 };
@@ -742,39 +754,90 @@ function createFamily(scene, id, capacity, smokeSheet, solid = null, smokeFlow =
   // Flight-only by construction: the lean draw guard (leanDrawProof, C1) may prove it once after a
   // clean draw and then draw it plainly.
   mesh.userData.sfLeanProof = true;
-  if (scene && typeof scene.add === 'function') scene.add(mesh);
-  const owner = registerDynamicBufferOwner(scene, {
-    id: `vfx-gpu-pool-${id}`,
-    mesh,
-    attributes: [{ name: 'records', attribute: buffer }],
-  });
   return {
+    ...createRecordStore(scene, `vfx-gpu-pool-${id}`, mesh, cap, STRIDE, ATTRIBUTE_NAMES),
     id,
-    capacity: cap,
     activeCapacity: cap,
-    mesh,
-    geometry,
     material,
-    buffer,
-    data: buffer.array,
-    owner,
     death: new Float64Array(cap), // absolute death time (pool clock); 0 = never used
     priority: new Float64Array(cap),
+    takenAt: new Float64Array(cap).fill(-1), // the step a full family last reseated the slot
     overflowOrder: null, overflowAt: -1,
     head: 0, fadeHead: 0, priorityHead: 0, cueHead: 0, // monotone cursors per clock step, including overflow
     highWater: 0, // drawn instance count: one past the highest live (or just-written) slot
     anyHidden: false, // some record carries the draw-budget hidden flag
-    committedCount: -1,
-    dirty: createDynamicComponentSpan(buffer.array.length),
-    direct: owner ? null : createRowPublisher(buffer, STRIDE),
     spawned: 0,
   };
+}
+
+// The storage and upload every family of the pool shares, first-fit or ring: one interleaved
+// record buffer, its dirty spans, and the scene's upload coordinator where there is one.
+function createRecordStore(scene, ownerId, mesh, capacity, stride, names) {
+  if (scene && typeof scene.add === 'function') scene.add(mesh);
+  const geometry = mesh.geometry;
+  const buffer = new THREE.InstancedInterleavedBuffer(new Float32Array(capacity * stride), stride, 1);
+  buffer.setUsage(THREE.DynamicDrawUsage);
+  const attrs = names.map((name, k) => {
+    const view = new THREE.InterleavedBufferAttribute(buffer, 4, k * 4);
+    geometry.setAttribute(name, view);
+    return view;
+  });
+  const owner = registerDynamicBufferOwner(scene, {
+    id: ownerId, mesh, attributes: [{ name: 'records', attribute: buffer }],
+  });
+  return {
+    capacity, stride, mesh, geometry, attrs, buffer, data: buffer.array, owner,
+    committedCount: -1,
+    dirty: createDynamicComponentSpan(buffer.array.length),
+    direct: owner ? null : createRowPublisher(buffer, stride),
+  };
+}
+
+/**
+ * Upload the dirty rows below `limit` and set the drawn count. A first-fit family passes its
+ * drawn count as the limit: a retired slot is rewritten before it shows again. A ring passes its
+ * capacity, because a rewind or a raised preset cap can show an older record.
+ */
+function publishRecords(store, active, limit, stats = null) {
+  const { owner, dirty, direct, mesh, stride } = store;
+  let floats = 0;
+  for (let i = 0; i < dirty.ranges.length; i++) {
+    const { start, count } = dirty.ranges[i];
+    const visible = Math.min(count, limit * stride - start);
+    if (visible <= 0) break;
+    if (owner) markDynamicBufferItems(owner, 0, start / stride, visible / stride);
+    else direct.mark(start / stride, visible / stride);
+    floats += visible;
+  }
+  if (dirty.ranges.length) resetDynamicComponentSpan(dirty);
+  if (!floats && store.committedCount === active && mesh.count === active) return;
+  store.committedCount = active;
+  if (owner) commitDynamicBufferOwner(owner, active);
+  else {
+    mesh.count = active;
+    if (floats) direct.flush();
+  }
+  if (floats && stats) {
+    stats.uploads++;
+    stats.uploadFloats += floats;
+  }
+}
+
+function disposeRecordStore(store, material) {
+  // Releasing an owner can throw mid-publication; the coordinator then still owns its callback,
+  // and one failed release must not strand the other families' GL resources.
+  try { store.owner?.release?.(); } catch (_) { /* coordinator keeps the stale callback */ }
+  store.owner = null;
+  store.mesh.parent?.remove(store.mesh);
+  store.mesh.dispose?.();
+  store.geometry.dispose();
+  material.dispose();
 }
 
 // Keep first-fit births together, but don't upload a whole family when a distant
 // expiring slot also changes. The scene coordinator's gap and span limits apply.
 function markDirty(family, slot, count = 1) {
-  markDynamicComponentRange(family.dirty, slot * STRIDE, count * STRIDE);
+  markDynamicComponentRange(family.dirty, slot * family.stride, count * family.stride);
 }
 
 function trimHighWater(family, now) {
@@ -854,6 +917,7 @@ export class GpuParticlePool {
     this.shiftX = 0;
     this.shiftZ = 0;
     this._pendingSpawns = [];
+    this._freeSpawns = []; // waiting-birth records, reused
     this._drainingSpawns = false;
     this._queuedAge = 0;
     this.spawnSerial = 0; // spawns since the clock last moved
@@ -992,7 +1056,8 @@ export class GpuParticlePool {
       this.spawnSerial = 0;
       this.serialCut = 0;
       // Records retire only here, so first fit rescans from the bottom once per move.
-      for (const family of this.familyList()) family.head = family.fadeHead = family.priorityHead = family.cueHead = 0;
+      const list = this._familyList; // indexed: a for..of here is an iterator a frame
+      for (let i = 0; i < list.length; i++) list[i].head = list[i].fadeHead = list[i].priorityHead = list[i].cueHead = 0;
       this.cover.expire(this.clock);
       this._drainSpawns();
     } else {
@@ -1073,15 +1138,25 @@ export class GpuParticlePool {
   _queueSpawn(method, family, args, life, priority = 0) {
     if (!family || this._drainingSpawns || family.owner?.invalid || family.owner?.disposed) return;
     const hero = priority >= 1 || (family.id === 'streak' && priority >= .9);
-    if (this._pendingSpawns.length >= POOL_CAPS.particles.cap) {
-      const victim = this._pendingSpawns.findIndex(row => !row.hero);
+    const queue = this._pendingSpawns;
+    let row = null;
+    if (queue.length >= PENDING_LIMIT) {
+      let victim = 0;
+      while (victim < queue.length && queue[victim].hero) victim++;
       this.stats.dropped++;
-      if (victim < 0 && !hero) return;
-      this._pendingSpawns.splice(Math.max(0, victim), 1);
+      if (victim === queue.length) {
+        if (!hero) return;
+        victim = 0;
+      }
+      // Not copyWithin: on an array of objects it moves them one at a time, milliseconds in a full fight.
+      // The victim is nearly always the head, which shift drops without moving or allocating anything.
+      row = victim === 0 ? queue.shift() : queue.splice(victim, 1)[0];
     }
-    // Snapshot the array-like arguments without iterating each field through the iterator protocol.
-    const copy = Array.prototype.slice.call(args);
-    this._pendingSpawns.push({ method, family, args: copy, queuedAt: this.clock, life, hero });
+    row ||= this._freeSpawns.pop() || { args: [] };
+    row.method = method; row.family = family; row.queuedAt = this.clock; row.life = life; row.hero = hero;
+    row.args.length = args.length;
+    for (let i = 0; i < args.length; i++) row.args[i] = args[i];
+    queue.push(row);
   }
 
   _drainSpawns() {
@@ -1095,7 +1170,7 @@ export class GpuParticlePool {
       for (let i = 0; i < queue.length; i++) {
         const pending = queue[i];
         const age = Math.max(0, this.clock - pending.queuedAt);
-        if (age >= pending.life) { this.stats.dropped++; continue; }
+        if (age >= pending.life) { this.stats.dropped++; this._freeSpawns.push(pending); continue; }
         const family = pending.family;
         while (family.head < family.activeCapacity && family.death[family.head] > this.clock) family.head++;
         if (family.head >= family.activeCapacity
@@ -1107,6 +1182,7 @@ export class GpuParticlePool {
         // cover expiry. A delayed streak must never replay a shot as new.
         this._queuedAge = age;
         this[pending.method](...pending.args);
+        this._freeSpawns.push(pending);
       }
       queue.length = kept;
     } finally {
@@ -1135,19 +1211,28 @@ export class GpuParticlePool {
       if (family.overflowAt !== this.clock) {
         family.overflowAt = this.clock;
         const order = family.overflowOrder ??= Array.from({ length: family.activeCapacity }, (_, i) => i);
-        const d = family.data;
-        order.sort((a, b) => d[a * STRIDE + 3] - d[b * STRIDE + 3]
+        const d = family.data, q = family.priority;
+        // Least important first, oldest first among equals.
+        order.sort((a, b) => q[a] - q[b] || d[a * STRIDE + 3] - d[b * STRIDE + 3]
           || d[a * STRIDE + SERIAL] - d[b * STRIDE + SERIAL]);
       }
       while (family[cursor] < family.activeCapacity) {
         const i = family.overflowOrder[family[cursor]++];
         if (family.priority[i] >= 1 || (family.id === 'streak' && family.priority[i] > p)) continue;
-        if (urgent) { slot = i; break; }
+        // The three cursors walk one order: never take what was born into a full family this step.
+        if (family.takenAt[i] === this.clock) continue;
+        // Something that matters more is born this step, even over a record that is already fading.
+        if (urgent || p > family.priority[i] || (p >= MATTERS_PRIORITY && p === family.priority[i])) { slot = i; break; }
         if (family.data[i * STRIDE + 28] > -9999) continue;
+        // Never retire what matters more than the newcomer: it waits for a natural death.
+        if (p < family.priority[i]) { family[cursor]--; break; }
         this._fade(family, i);
         break;
       }
+      // Every lesser record may have been reseated this step: what matters still beats what matters less.
+      if (slot < 0 && p >= MATTERS_PRIORITY) slot = lowestBelow(family, p);
       if (slot < 0) return -1;
+      family.takenAt[slot] = this.clock;
     }
     family.priority[slot] = p;
     return slot;
@@ -1219,7 +1304,8 @@ export class GpuParticlePool {
     const life = ion ? 0.095 + jitter * 0.105 : 0.25 + jitter * 0.45;
     const width = (ion ? 0.54 : 0.18) + jitter * 0.14;
     const family = this.families.spark;
-    const slot = this._claim(family);
+    // Hit sparks and embers are all one rank: a full family gives up its oldest to the newest.
+    const slot = this._claim(family, MATTERS_PRIORITY);
     if (slot < 0) { this._queueSpawn('spawnSpark', family, arguments, life); return -1; }
     // Ionisation decays in flight. Only physical chips fall and rebound.
     const start = ion ? ION_START : SPARK_START, end = ion ? ION_END : SPARK_END;
@@ -1235,7 +1321,7 @@ export class GpuParticlePool {
     const life = 0.8 + jitter * 1.6;
     const size = 0.24 + jitter * 0.32;
     const family = this.families.ember;
-    const slot = this._claim(family);
+    const slot = this._claim(family, MATTERS_PRIORITY);
     if (slot < 0) { this._queueSpawn('spawnEmber', family, arguments, life); return -1; }
     this._write(family, slot, x, y, z, vx, vy, vz, 0, -EMBER_GRAVITY, 0, 0, life,
       size, size * 0.35, 0, 0, EMBER_START.r, EMBER_START.g, EMBER_START.b, 1,
@@ -1385,7 +1471,11 @@ export class GpuParticlePool {
     this.shiftX += dx;
     this.shiftZ += dz;
     this.ledger.rebase(dx, dz); // one owner moves the shared view; held cells stay where they are
-    for (const pending of this._pendingSpawns) { pending.args[0] += dx; pending.args[2] += dz; }
+    for (const pending of this._pendingSpawns) {
+      // A fragment's arguments lead with its family and type.
+      const at = pending.method === 'spawnFragment' ? 2 : 0;
+      pending.args[at] += dx; pending.args[at + 2] += dz;
+    }
     // Keep the accumulated shift small: fold it into the stored records when it grows.
     if (Math.abs(this.shiftX) > 4096 || Math.abs(this.shiftZ) > 4096) this._foldShift();
   }
@@ -1527,7 +1617,9 @@ export class GpuParticlePool {
   commit() {
     const now = this.clock;
     let anyLive = false;
-    for (const family of this.familyList()) {
+    const list = this._familyList;
+    for (let i = 0; i < list.length; i++) {
+      const family = list[i];
       trimHighWater(family, now);
       if (family.highWater > 0) anyLive = true;
     }
@@ -1535,7 +1627,7 @@ export class GpuParticlePool {
     // Never on a held frame: records stamped this instant must stay at exactly age 0.
     else if (this.clockMoved && this.clock - this.epoch > EPOCH_REBASE_S) this._rebaseEpoch();
     const rel = this.clock - this.epoch;
-    for (const family of this.familyList()) this._commitFamily(family, rel);
+    for (let i = 0; i < list.length; i++) this._commitFamily(list[i], rel);
   }
 
   _commitFamily(family, rel) {
@@ -1551,31 +1643,8 @@ export class GpuParticlePool {
     u.uGpSerialCut.value = this.serialCut;
     u.uGpShift.value.set(this.shiftX, this.shiftZ);
     const active = family.highWater;
-    const { owner, dirty, direct } = family;
-    // Slots retired before the draw need no upload. First-fit always overwrites
-    // them before they can reappear. Earlier undrawn commits stay queued.
-    let floats = 0;
-    for (let i = 0; i < dirty.ranges.length; i++) {
-      const { start, count } = dirty.ranges[i];
-      const visible = Math.min(count, active * STRIDE - start);
-      if (visible <= 0) break;
-      if (owner) markDynamicBufferItems(owner, 0, start / STRIDE, visible / STRIDE);
-      else direct.mark(start / STRIDE, visible / STRIDE);
-      floats += visible;
-    }
-    if (dirty.ranges.length) resetDynamicComponentSpan(dirty);
     family.material.visible = active > 0;
-    if (!floats && family.committedCount === active && family.mesh.count === active) return;
-    family.committedCount = active;
-    if (owner) commitDynamicBufferOwner(owner, active);
-    else {
-      family.mesh.count = active;
-      if (floats) direct.flush();
-    }
-    if (floats) {
-      this.stats.uploads++;
-      this.stats.uploadFloats += floats;
-    }
+    publishRecords(family, active, active, this.stats);
   }
 
   dispose() {
@@ -1585,16 +1654,8 @@ export class GpuParticlePool {
     this.fragments?.dispose();
     if (this.scene) unregisterPool('particles', this._poolOwner, this.scene);
     if (scenePools.get(this.scene) === this) scenePools.delete(this.scene);
-    for (const family of this.familyList()) {
-      // Releasing an owner can throw mid-publication; the coordinator then still owns its callback,
-      // and one failed release must not strand the other families' GL resources.
-      try { family.owner?.release?.(); } catch (_) { /* coordinator keeps the stale callback */ }
-      family.owner = null;
-      family.mesh.parent?.remove(family.mesh);
-      family.mesh.dispose();
-      family.geometry.dispose();
-      family.material.dispose();
-    }
+    const list = this.familyList();
+    for (let i = 0; i < list.length; i++) disposeRecordStore(list[i], list[i].material);
   }
 
   /**
@@ -1730,3 +1791,188 @@ export function evaluateGpuRecord(id, data, slot, time, shiftX = 0, shiftZ = 0, 
 }
 
 export const GPU_PARTICLE_RECORD_STRIDE = STRIDE;
+
+/**
+ * A ring family: the newest birth overwrites the oldest slot, on the owner's clock, with no cover
+ * charge and nothing refused but the preset's soft-sprite limits. Kept apart from the first-fit
+ * families because overlapping soot and glow composite in ring order, births are stamped ahead
+ * of the clock, and a rewind clears the lot. Storage, upload and disposal are the pool's code. Its
+ * user clears, rebases and disposes it: it is made before the pool object and outlives a rebuild.
+ */
+export class GpuRingFamily {
+  constructor(scene, { capacity, name, geometry, material, stride, names, renderOrder }) {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = name;
+    mesh.frustumCulled = false;
+    mesh.renderOrder = renderOrder;
+    mesh.visible = false;
+    mesh.count = 0;
+    geometry.instanceCount = 0;
+    this.store = createRecordStore(scene, `vfx-gpu-ring-${name}-${mesh.id}`, mesh, capacity, stride, names);
+    this.capacity = capacity;
+    this.mesh = mesh;
+    this.geometry = geometry;
+    this.material = material;
+    this.buffer = this.store.buffer;
+    this.attrs = this.store.attrs;
+    this.cursor = 0;
+    this.highWater = 0;
+    this.liveUntil = -1;
+    this.time = 0;
+    this.emitted = 0;
+    this.drawEnd = 0;
+    this.drawLimit = capacity;
+    this.drawTime = 0;
+    this._heldFrame = -1;
+    this._budgetActive = false;
+    // Two allowances a frame, [the pilot and the room, the light crowd], so neither can spend the other's.
+    this._framePuffs = [0, 0];
+    this._frameGlows = [0, 0];
+    this.crowd = false;
+    this.budgetDropped = 0;
+  }
+
+  /** Integrated-GPU / low-preset particle/overdraw budget (fixed per preset). */
+  setBudgetActive(active) {
+    this._budgetActive = !!active;
+  }
+
+  /** Write one particle. Returns the slot index, or -1 if dropped by the frame overdraw budget. */
+  emit(p) {
+    let size0 = p.size0;
+    let size1 = p.size1;
+    let ringCap = this.capacity;
+    if (this._budgetActive) {
+      ringCap = Math.min(this.capacity, VFX_BUDGET.sparkMaxInstances);
+      const lane = this.crowd ? 1 : 0;
+      if (p.shape === SPARK_SHAPE.PUFF) {
+        if (this._framePuffs[lane] >= VFX_BUDGET.sparkMaxPuffsPerFrame) {
+          this.budgetDropped++;
+          return -1;
+        }
+        this._framePuffs[lane]++;
+        if (size0 > VFX_BUDGET.sparkMaxPuffScale) size0 = VFX_BUDGET.sparkMaxPuffScale;
+        if (size1 > VFX_BUDGET.sparkMaxPuffScale) size1 = VFX_BUDGET.sparkMaxPuffScale;
+      } else if (p.shape === SPARK_SHAPE.GLOW) {
+        if (this._frameGlows[lane] >= VFX_BUDGET.sparkMaxGlowsPerFrame) {
+          this.budgetDropped++;
+          return -1;
+        }
+        this._frameGlows[lane]++;
+        if (size0 > VFX_BUDGET.sparkMaxGlowScale) size0 = VFX_BUDGET.sparkMaxGlowScale;
+        if (size1 > VFX_BUDGET.sparkMaxGlowScale) size1 = VFX_BUDGET.sparkMaxGlowScale;
+      }
+    }
+    const i = this.cursor % ringCap;
+    this.cursor = (i + 1) % ringCap;
+    if (i + 1 > this.highWater) this.highWater = i + 1;
+    const d = this.store.data, o = i * this.store.stride;
+    d[o] = p.x; d[o + 1] = p.y; d[o + 2] = p.z; d[o + 3] = p.birth;
+    d[o + 4] = p.vx; d[o + 5] = p.vy; d[o + 6] = p.vz; d[o + 7] = p.life;
+    d[o + 8] = size0; d[o + 9] = size1; d[o + 10] = p.drag === SPARK_HELD ? this._heldFrame : p.drag; d[o + 11] = p.stretch;
+    d[o + 12] = p.r0; d[o + 13] = p.g0; d[o + 14] = p.b0; d[o + 15] = p.shape;
+    d[o + 16] = p.r1; d[o + 17] = p.g1; d[o + 18] = p.b1; d[o + 19] = p.blend;
+    d[o + 20] = p.cx; d[o + 21] = p.cz; d[o + 22] = p.accel; d[o + 23] = p.swirl;
+    markDirty(this.store, i);
+    const end = p.birth + p.life;
+    if (i >= this.drawEnd) this.drawEnd = i + 1;
+    if (end > this.liveUntil) this.liveUntil = end;
+    this.emitted++;
+    return i;
+  }
+
+  /** Upload what was written this frame and advance the clock. */
+  update(time, { reducedFlash = false, budgetActive = null } = {}) {
+    this.time = time;
+    this._framePuffs.fill(0);
+    this._frameGlows.fill(0);
+    if (typeof budgetActive === 'boolean') this._budgetActive = budgetActive;
+    this.material.uniforms.uTime.value = time;
+    // A frame can repeat the same simulation clock (pause, high refresh, hit
+    // stop). Use an exactly representable float32 stamp so old poses go dark.
+    const frame = this._heldFrame;
+    this.material.uniforms.uPlayer.value.y = frame;
+    this._heldFrame = frame <= -16777216 ? -1 : frame - 1;
+    this.material.uniforms.uFlash.value = reducedFlash ? 0.55 : 1;
+    // Once the ring wraps, its historical high water can stay at 4096 for a
+    // whole fight. Retire dead tails on every tier, without repacking or
+    // changing slot order. A rewind or a raised cap can reveal older records.
+    const limit = this._budgetActive ? Math.min(this.capacity, VFX_BUDGET.sparkMaxInstances) : this.capacity;
+    const now = Math.fround(time);
+    if (limit > this.drawLimit || now < this.drawTime) this.drawEnd = this.highWater;
+    this.drawLimit = limit;
+    this.drawTime = now;
+    let drawCount = time < this.liveUntil ? Math.min(limit, this.drawEnd) : 0;
+    const { data, stride } = this.store;
+    while (drawCount) {
+      const start = (drawCount - 1) * stride;
+      // Use the shader's float32 birth, life floor and clock. A future
+      // birth must remain in the draw even though it is invisible today.
+      const age = Math.fround(now - data[start + 3]);
+      const drag = data[start + 10];
+      if ((drag >= 0 || drag === frame) && age < Math.max(Math.fround(1e-3), data[start + 7])) break;
+      drawCount--;
+    }
+    this.geometry.instanceCount = this.drawEnd = drawCount;
+    this._publish(drawCount);
+    return drawCount > 0;
+  }
+
+  _publish(drawCount) {
+    this.mesh.visible = drawCount > 0;
+    const { owner } = this.store;
+    if (owner && (owner.invalid || owner.disposed)) { this.mesh.visible = false; return; }
+    publishRecords(this.store, drawCount, this.capacity);
+  }
+
+  /** Track the player hull in scene-local XZ so close blasts keep the ship silhouette clear. */
+  setPlayer(x, z, radius) {
+    const u = this.material.uniforms.uPlayer.value;
+    if (Number.isFinite(x) && Number.isFinite(z) && radius > 0) u.set(x, u.y, z, radius);
+    else u.set(0, u.y, 0, 0);
+  }
+
+  /** Floating-origin rebase: shift every origin and field centre. */
+  reproject(dx, dz) {
+    if ((!dx && !dz) || !this.highWater) return;
+    const { data, stride } = this.store;
+    for (let i = 0; i < this.highWater * stride; i += stride) {
+      data[i] += dx; data[i + 2] += dz;
+      data[i + 20] += dx; data[i + 21] += dz;
+    }
+    markDirty(this.store, 0, this.highWater);
+    this._publish(this.drawEnd);
+  }
+
+  liveEstimate() {
+    // Particles are written in birth order, so an upper bound is enough for budgets.
+    return this.time < this.liveUntil ? Math.min(this.highWater, this.emitted) : 0;
+  }
+
+  clear() {
+    this.cursor = 0;
+    this.highWater = 0;
+    this.liveUntil = -1;
+    // The visible prefix now starts empty and every future slot is replaced in full.
+    resetDynamicComponentSpan(this.store.dirty);
+    this.drawEnd = 0;
+    this._framePuffs.fill(0);
+    this._frameGlows.fill(0);
+    this.geometry.instanceCount = 0;
+    this._publish(0);
+  }
+
+  dispose() {
+    if (this._disposed) return;
+    this._disposed = true;
+    disposeRecordStore(this.store, this.material);
+  }
+}
+
+/** The VFX kit's sparks, soot and glow (kit/sparkLook.js): one ring, one draw. */
+export function createKitSparks(scene, { capacity = SPARK_CAPACITY, name = 'SF_Kit_SparkField' } = {}) {
+  return new GpuRingFamily(scene, {
+    capacity, name, geometry: createSparkQuad(), material: createSparkMaterial(),
+    stride: SPARK_STRIDE, names: SPARK_ATTRIBUTES, renderOrder: 18,
+  });
+}

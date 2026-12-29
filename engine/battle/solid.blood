@@ -1,0 +1,206 @@
+namespace battle
+
+// Outside shapes: discs (O_HX=0), oriented boxes, rounded passage spans and convex rock faces.
+// JavaScript writes the local axes per primitive. O_R stays the row's bounding radius for the grid and the
+// window tests. Height: only a touch uses it. out_y reads kind 4 fixed bodies as spanning all heights.
+
+// Stone faces are shared by all instances of the same mesh. Each holds a
+// unit deck normal, support, and the factor for a swept sphere's radius.
+priv fn stone_push(o: [f32], base: u64, size: f32, x: f32, z: f32, r: f32) -> (f32, f32, f32) {
+    let best: f32 = 1000000000.0
+    let face = base + 1
+    let n = o[base].to_u32().to_u64()
+    for i in 0..n {
+        let p = base + 1 + i * 4
+        let d = o[p + 2] * size + r * o[p + 3] - x * o[p] - z * o[p + 1]
+        if d < best {
+            best = d
+            face = p
+        }
+    }
+    (o[face], o[face + 1], best)
+}
+
+priv fn stone_entry(o: [f32], base: u64, size: f32, x: f32, z: f32, vx: f32, vz: f32, r: f32) -> f32 {
+    let lo: f32 = 0.0
+    let hi: f32 = 1.0
+    let n = o[base].to_u32().to_u64()
+    for i in 0..n {
+        let p = base + 1 + i * 4
+        let d = o[p + 2] * size + r * o[p + 3] - x * o[p] - z * o[p + 1]
+        let slope = vx * o[p] + vz * o[p + 1]
+        if d < 0.0 {
+            if slope >= 0.0 { return 2.0 }
+            lo = lo.max(d / slope)
+        } else if slope > 0.0 {
+            hi = hi.min(d / slope)
+        }
+        if lo > hi { return 2.0 }
+    }
+    lo
+}
+
+/// The disc supplies the material and point velocity. The carrier owns the team and recoil.
+pub fn out_owner(haul: f32, row: u64) -> u64 {
+    if haul == 0.0 { row } else { haul.abs().to_u32().to_u64() - 1 }
+}
+
+/// The height a touch must reckon with: kind 4 fixed bodies count as 0, everyone else keeps O_Y.
+pub fn out_y(o: [f32], m: u64, j: u64) -> f32 {
+    if o[O_KIND * m + j] == 4.0 { 0.0 } else { o[O_Y * m + j] }
+}
+
+/// Its square, for adding to a squared flat distance.
+pub fn out_y2(o: [f32], m: u64, j: u64) -> f32 {
+    let y = out_y(o, m, j)
+    y * y
+}
+
+/// Slab entry of a point moving (vx, vz) into the box |x| <= hx, |z| <= hz: 0..1, or 2.0 for a miss.
+priv fn sol_box_t(sx: f32, sz: f32, vx: f32, vz: f32, hx: f32, hz: f32) -> f32 {
+    let lo: f32 = 0.0
+    let hi: f32 = 1.0
+    if vx == 0.0 {
+        if sx < -hx || sx > hx { return 2.0 }
+    } else {
+        let a = (-hx - sx) / vx
+        let b = (hx - sx) / vx
+        lo = lo.max(a.min(b))
+        hi = hi.min(a.max(b))
+        if lo > hi { return 2.0 }
+    }
+    if vz == 0.0 {
+        if sz < -hz || sz > hz { return 2.0 }
+    } else {
+        let a = (-hz - sz) / vz
+        let b = (hz - sz) / vz
+        lo = lo.max(a.min(b))
+        hi = hi.min(a.max(b))
+        if lo > hi { return 2.0 }
+    }
+    lo
+}
+
+/// Deepest contact of a disc of radius r at (x, z) with outside body j centred at (cx, cz):
+/// returns unit normal (pointing from the body to the disc) and depth: > 0 touching, r − dist outside,
+/// r + slack inside. The _at form lets a caller back a moving body along its own velocity.
+pub fn solid_push_at(o: [f32], m: u64, j: u64, cx: f32, cz: f32, x: f32, z: f32, radius: f32) -> (f32, f32, f32) {
+    let r = radius + o[O_ROUND * m + j]
+    let dx = x - cx
+    let dz = z - cz
+    if o[O_HX * m + j] == 0.0 {
+        let reach = o[O_R * m + j] + r
+        let d2 = dx * dx + dz * dz
+        if d2 > 0.000000000001 {
+            let d = d2.sqrt()
+            (dx / d, dz / d, reach - d)
+        } else {
+            (1.0, 0.0, reach)
+        }
+    } else {
+        let hx = o[O_HX * m + j]
+        let hz = o[O_HZ * m + j]
+        let c = o[O_COS * m + j]
+        let s = o[O_SIN * m + j]
+        let lx = dx * c + dz * s
+        let lz = -dx * s + dz * c
+        let stone = o[O_STONE * m + j]
+        if stone > 0.0 {
+            let (nx, nz, depth) = stone_push(o, stone.to_u32().to_u64(), o[O_SCALE * m + j], lx, lz, r)
+            return (nx * c - nz * s, nx * s + nz * c, depth)
+        }
+        let qx = lx.max(-hx).min(hx)
+        let qz = lz.max(-hz).min(hz)
+        if lx != qx || lz != qz {
+            let ox = lx - qx
+            let oz = lz - qz
+            let d = (ox * ox + oz * oz).sqrt()
+            if d > 0.000000000001 {
+                let nx = ox / d
+                let nz = oz / d
+                (nx * c - nz * s, nx * s + nz * c, r - d)
+            } else {
+                (c, s, r)
+            }
+        } else if hx - lx.abs() <= hz - lz.abs() {
+            let side: f32 = if lx >= 0.0 { 1.0 } else { -1.0 }
+            (side * c, side * s, r + (hx - lx.abs()))
+        } else {
+            let side: f32 = if lz >= 0.0 { 1.0 } else { -1.0 }
+            (-side * s, side * c, r + (hz - lz.abs()))
+        }
+    }
+}
+
+/// solid_push_at at the body's own centre.
+pub fn solid_push(o: [f32], m: u64, j: u64, x: f32, z: f32, r: f32) -> (f32, f32, f32) {
+    solid_push_at(o, m, j, o[O_X * m + j], o[O_Z * m + j], x, z, r)
+}
+
+/// First time 0..1 along the segment from (x, z) by (dx, dz) that a disc of radius r meets outside
+/// body j centred at (cx, cz); 2.0 = never, 0 = already touching. Boxes take rounded corners, as
+/// primitiveEntry in core/collisionProxySweep.js: two strips and four corner discs.
+pub fn solid_entry_at(o: [f32], m: u64, j: u64, cx: f32, cz: f32, x: f32, z: f32, dx: f32, dz: f32, radius: f32) -> f32 {
+    let r = radius + o[O_ROUND * m + j]
+    if o[O_HX * m + j] == 0.0 {
+        circle_t(x, z, dx, dz, cx, cz, o[O_R * m + j] + r)
+    } else {
+        let hx = o[O_HX * m + j]
+        let hz = o[O_HZ * m + j]
+        let c = o[O_COS * m + j]
+        let s = o[O_SIN * m + j]
+        let px = x - cx
+        let pz = z - cz
+        let sx = px * c + pz * s
+        let sz = -px * s + pz * c
+        let vx = dx * c + dz * s
+        let vz = -dx * s + dz * c
+        let stone = o[O_STONE * m + j]
+        if stone > 0.0 {
+            stone_entry(o, stone.to_u32().to_u64(), o[O_SCALE * m + j], sx, sz, vx, vz, r)
+        } else if r == 0.0 {
+            sol_box_t(sx, sz, vx, vz, hx, hz)
+        } else {
+            let t = sol_box_t(sx, sz, vx, vz, hx + r, hz).min(sol_box_t(sx, sz, vx, vz, hx, hz + r))
+            t.min(circle_t(sx, sz, vx, vz, -hx, -hz, r))
+                .min(circle_t(sx, sz, vx, vz, -hx, hz, r))
+                .min(circle_t(sx, sz, vx, vz, hx, -hz, r))
+                .min(circle_t(sx, sz, vx, vz, hx, hz, r))
+        }
+    }
+}
+
+/// solid_entry_at at the body's own centre.
+pub fn solid_entry(o: [f32], m: u64, j: u64, x: f32, z: f32, dx: f32, dz: f32, r: f32) -> f32 {
+    solid_entry_at(o, m, j, o[O_X * m + j], o[O_Z * m + j], x, z, dx, dz, r)
+}
+
+/// Does a disc of radius r at (x, z) already touch outside body j, height included?
+pub fn out_touches_at(o: [f32], m: u64, j: u64, cx: f32, cz: f32, x: f32, z: f32, r: f32) -> bool {
+    if o[O_HX * m + j] == 0.0 {
+        let reach = o[O_R * m + j] + r
+        let dx = x - cx
+        let dz = z - cz
+        dx * dx + dz * dz + out_y2(o, m, j) <= reach * reach
+    } else {
+        let (_, _, depth) = solid_push_at(o, m, j, cx, cz, x, z, r)
+        depth > 0.0
+    }
+}
+
+/// solid_entry with height: a shot or dash along the deck (y = 0) meets a disc body only within its
+/// 3D reach, so the flat radius shrinks by the body's height. Boxes are kind 4 (all heights).
+pub fn out_entry_at(o: [f32], m: u64, j: u64, cx: f32, cz: f32, x: f32, z: f32, dx: f32, dz: f32, r: f32) -> f32 {
+    if o[O_HX * m + j] == 0.0 {
+        let reach = o[O_R * m + j] + r
+        let flat2 = reach * reach - out_y2(o, m, j)
+        if flat2 <= 0.0 { 2.0 } else if flat2 == reach * reach { circle_t(x, z, dx, dz, cx, cz, reach) } else { circle_t(x, z, dx, dz, cx, cz, flat2.sqrt()) }
+    } else {
+        solid_entry_at(o, m, j, cx, cz, x, z, dx, dz, r)
+    }
+}
+
+/// out_entry_at at the body's own centre.
+pub fn out_entry(o: [f32], m: u64, j: u64, x: f32, z: f32, dx: f32, dz: f32, r: f32) -> f32 {
+    out_entry_at(o, m, j, o[O_X * m + j], o[O_Z * m + j], x, z, dx, dz, r)
+}

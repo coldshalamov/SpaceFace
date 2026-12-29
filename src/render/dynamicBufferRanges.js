@@ -776,7 +776,8 @@ export function createDynamicComponentSpan(componentCapacity) {
 }
 
 export function resetDynamicComponentSpan(span) {
-  span.ranges.length = 0;
+  // Popped, not truncated to 0: truncating drops the array's storage, to be allocated again next frame.
+  while (span.ranges.length) span.ranges.pop();
   span.logicalComponents = 0;
   return span;
 }

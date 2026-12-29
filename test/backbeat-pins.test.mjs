@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PowerFx } from '../src/render/vfx/kit/powerFx.js';
-import { SPARK_SHAPE } from '../src/render/vfx/kit/sparkField.js';
+import { SPARK_SHAPE } from '../src/render/vfx/kit/sparkLook.js';
 import { createDoctrineTellMethods } from '../src/render/vfx/doctrineTellVfx.js';
 
 // fh2-backbeat-pins: a Wasp pack wind-up (ai:telegraph carrying waspWing +

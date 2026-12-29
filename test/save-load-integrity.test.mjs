@@ -257,7 +257,7 @@ test('autosave capture plan includes every serializeData key including entropy',
   save.registry = { get: () => null };
   try {
     const data = save.serializeData();
-    const planKeys = save._saveCapturePlan().map(([key]) => key);
+    const planKeys = save._saveCapturePlan().map(([key]) => key).filter((key) => key !== 'lightPacks'); // absent without a raid
     assert.deepEqual(planKeys, Object.keys(data));
     assert.ok(planKeys.includes('entropy'));
     assert.equal(data.entropy.core.seed0, 47);

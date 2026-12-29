@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { PowerFx, createPowerFxPrecompileGroup } from '../src/render/vfx/kit/powerFx.js';
 import { PIN_COLOR, PIN_LANDING_LIGHT_SECONDS, PIN_WHIP_SECONDS, pinEngineDrive } from '../src/render/vfx/kit/powerPinBomb.js';
 import { SHEET_KIND } from '../src/render/vfx/kit/forceSheets.js';
-import { SPARK_SHAPE } from '../src/render/vfx/kit/sparkField.js';
+import { SPARK_SHAPE } from '../src/render/vfx/kit/sparkLook.js';
 
 function fixture() {
   const body = { id: 7, type: 'ship', alive: true, radius: 14, rot: 0, pos: { x: 100, z: 0 }, vel: { x: 0, z: 0 } };
@@ -30,8 +30,8 @@ test('P6 Pin builds and prewarms existing pooled geometry without a GPU', () => 
     assert.equal(node.material.depthTest, true);
     programs.add(node.material.vertexShader + node.material.fragmentShader);
   }); return programs.size; } };
-  assert.equal(mockRenderer.compile(f.scene), 3);
-  assert.equal(mockRenderer.compile(createPowerFxPrecompileGroup()), 4);
+  assert.equal(mockRenderer.compile(f.scene), 2);
+  assert.equal(mockRenderer.compile(createPowerFxPrecompileGroup()), 3);
   assert.equal(JSON.stringify(f.body), before);
   assert.equal(PIN_COLOR, '#9ff7ff');
   for (let i = 0; i < f.fx.sparks.highWater; i++) assert.notEqual(f.fx.sparks.attrs[3].getW(i), SPARK_SHAPE.GLOW);

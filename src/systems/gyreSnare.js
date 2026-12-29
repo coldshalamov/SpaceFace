@@ -259,6 +259,7 @@ export const gyreSnare = {
     this.state = ctx.state;
     this.bus = ctx.bus;
     this.helpers = ctx.helpers || {};
+    (this.helpers.lightAreas ||= new Map()).set('gyreSnare', (put, _field, state) => this._rowAreas(put, state));
     this._rt = freshRuntime();
     // thrownSeq must never regress across a same-state destroy->init: the pub
     // mirror survives a system reload and consumers latch 'larger than last
@@ -1130,6 +1131,27 @@ export const gyreSnare = {
     if (linDamp > 0 && (vx !== 0 || vz !== 0) && mass > 0) {
       queuePhysicsImpulse(player, { x: -vx * mass * linDamp * dt, y: 0, z: -vz * mass * linDamp * dt }, ev);
     }
+  },
+
+  /** The open beam on the light enemies: they cannot be eaten, so they get the courtesy tug the beam gives any
+   *  body it cannot take (the basin, the wedge down the cone, and the ring round a held clump). */
+  _rowAreas(put, state) {
+    const rt = this._rt;
+    const player = state.entities.get(state.playerId);
+    if (state.mode !== 'flight' || !player?.pos || (rt.phase !== PHASE.BEAM && rt.phase !== PHASE.HOLD)) return;
+    const nose = this._noseDir(player, { x: 1, z: 0 });
+    const maw = this._maw(player, { x: 0, z: 0 });
+    const wake = Math.min(1, rt.beamWake / 0.15);
+    const tug = D.nonAbsorbablePull * wake;
+    put({ x: maw.x, z: maw.z, r: D.basinRadius, pull: D.basinAccel * tug, fall: 1,
+      swirl: D.mawSwirlAccel * rt.swirlBlend * tug, credit: true });
+    const gap = D.noseGap + entityRadius(player);
+    const coneLen = Math.max(1, D.mawDist - gap);
+    put({ x: player.pos.x + nose.x * gap, z: player.pos.z + nose.z * gap, r: coneLen, cone: true, dir: nose, fall: 1,
+      halfAngleRad: Math.atan(Math.max(Math.tan(D.coneHalfAngleRad), D.basinRadius / coneLen)),
+      pull: -D.wedgeAccel * D.wedgeFalloff * wake, credit: true });
+    const core = rt.phase === PHASE.HOLD && !clumpFull(rt) ? this._heldCore(state) : null;
+    if (core) put({ x: core.pos.x, z: core.pos.z, r: this._suckRadius(rt), pull: D.suckAccel * tug, fall: 1, credit: true });
   },
 
   // Body profile for couplingScale — same mass-shrug contract fields read.

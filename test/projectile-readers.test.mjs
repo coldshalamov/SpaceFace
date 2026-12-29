@@ -79,13 +79,24 @@ test('perception, tape and stunt history distinguish two shots that reused both 
     assert.equal(seen[0].pos.x, rows[0].x);
     return rows[0];
   };
+  // Only a shot fired while flying keeps a stunt record.
+  pilot.pos.x = -40;
+  pilot.vel.x = 10;
+  sampleProjectileEvidence(state, sim.bus);
+  pilot.pos.x = 0;
+  pilot.vel.x = 0;
+  pilot.vel.z = 10;
   const first = fire(), slot = first._slot;
   const oldPose = record();
   const saved = serializeProjectileEvidence(state);
   assert.equal(Object.keys(saved.shots).length, 1);
   restoreProjectileEvidence(state, saved);
   sim.helpers.removeEntity(first.id, { immediate: true });
+  state.tick++;
+  sampleProjectileEvidence(state, sim.bus);
   pilot.pos.x = 40;
+  pilot.vel.x = 10;
+  pilot.vel.z = 0;
   const next = fire();
   assert.equal(next.id, first.id);
   assert.equal(next._slot, slot);

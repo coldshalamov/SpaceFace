@@ -67,13 +67,12 @@ function hypot2(ax, az, bx, bz) {
  * (26-42); glass/runway and discovery tests use this or a big hull whose centre
  * is off-screen is culled while its body is still on it.
  */
-export function entityPresenceRadius(entity) {
+export function entityPresenceRadius(entity, data = entity?.data) {
   // Hot path (called per candidate per classify pass): no allocation, no variadic Math.max.
   // Same result as max(0, finite(...) of each envelope field).
   if (!entity) return 0;
   let r = entity.radius;
   r = (typeof r === 'number' && r > 0 && r !== Infinity) ? r : 0;
-  const data = entity.data;
   if (data) {
     let v = data.visualRadius;
     if (typeof v === 'number' && v > r && v !== Infinity) r = v;

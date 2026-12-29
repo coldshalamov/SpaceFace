@@ -13,10 +13,10 @@
 // Rapier) and bodies land a few f32 ulps off the uniform-substep result. Bullets do not reproduce
 // that, by design.
 //
-// `flyBatch` is the part the wasm crowd core also implements (engine/crowd-core, cc_fly_batch); this
-// file is the reference the cargo and node parity tests hold it to.
+// `flyBatch` is the part the battle core also implements (engine/battle/flight.blood, fb_fly); this
+// file is the reference the node parity test holds it to.
 
-import { laneCore } from './crowdCore/loader.js';
+import { laneBattle } from './battle/battleCore.js';
 import { ProjectileStore } from './projectileStore.js';
 import { DEFAULT_MASK, SimVector3 } from './entity.js';
 
@@ -54,12 +54,11 @@ export function wrapAngle(value) {
   return out;
 }
 
-// The lane's wasm crowd core runs the same kernel (engine/crowd-core cc_fly_batch) over its flight
-// columns. The lane core is loaded once (src/core/crowdCore/loader.js preloadLaneCore, awaited by
-// physics.prepareBackend and the new-game boot); until it loads (or if it cannot) the JS reference
-// above runs. Both are bit-equal (test/projectile-flight-parity.test.mjs), so which one ran never
+// The lane's battle world runs the same kernel (fb_fly) over its flight columns. The module is loaded
+// once (preloadBattleCore, awaited by physics.prepareBackend and the new-game boot); until it loads,
+// and for a store that does not hold the lane's columns, the JS reference above runs. Both are bit-equal (test/projectile-flight-parity.test.mjs), so which one ran never
 // changes a replay.
-export function projectileFlightBackend() { return laneCore() ? 'wasm' : 'js'; }
+export function projectileFlightBackend() { return laneBattle() ? 'wasm' : 'js'; }
 
 // Each live simulation world owns one ProjectileStore. Resolve it from the
 // state at every seam instead of sharing one module-level set of columns.

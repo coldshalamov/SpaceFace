@@ -111,10 +111,6 @@ export function readAssistChain(entity, state, opts = EMPTY_OPTS) {
     if (!opts.observeOnly) ASSIST_CHAINS.delete(entity);
     return null;
   }
-  const tumbling = opts.tumbling === true || (state ? isTumbling(state, entity) : false);
-  const maxAgeS = rec.transferUntilTick != null
-    ? (rec.transferUntilTick - rec.startedTick) / 60
-    : ASSIST_CHAIN_WINDOW_S + (tumbling ? ASSIST_CHAIN_TUMBLE_BONUS_S : 0);
   let ageS = 0;
   if (rec.hasSimTime && Number.isFinite(state && state.simTime)) {
     ageS = state.simTime - rec.startedAt;
@@ -122,6 +118,14 @@ export function readAssistChain(entity, state, opts = EMPTY_OPTS) {
     ageS = ((state.tick | 0) - rec.startedTick) / 60;
   } else if (Number.isFinite(state && state.simTime)) {
     ageS = state.simTime - rec.startedAt;
+  }
+  let maxAgeS = ASSIST_CHAIN_WINDOW_S;
+  if (rec.transferUntilTick != null) maxAgeS = (rec.transferUntilTick - rec.startedTick) / 60;
+  // Only a chain past the base window asks whether its body is still tumbling: every body the pilot
+  // ever touched is asked here each step, and the status lookup was most of the price.
+  else if (ageS > ASSIST_CHAIN_WINDOW_S + 1e-6
+      && (opts.tumbling === true || (state ? isTumbling(state, entity) : false))) {
+    maxAgeS += ASSIST_CHAIN_TUMBLE_BONUS_S;
   }
   if (!(ageS >= -1e-6 && ageS <= maxAgeS + 1e-6)) {
     if (!opts.observeOnly) ASSIST_CHAINS.delete(entity);

@@ -1,0 +1,180 @@
+namespace battle
+
+// Birth, death and shifting of rows (job W1/W2). Slots are stable; the free chain is last out, first in.
+
+/// Empty the whole table; capacities (h[0..8]) and the random seed are kept from JavaScript.
+@export("bt_reset") pub fn reset(mut h: [u32], f: [f32], b: [f32], mut u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], e: [f32], mut g: [u32], c: [f32], p: [f32], seed: u32) {
+    forget_route(h, mut g)
+    let n = h[H_BCAP].to_u64()
+    // An old handle must never match a new life, so a cleared row's generation still moves on.
+    for i in 0..h[H_BHIGH].to_u64() {
+        if u[CLASS * n + i] != 0 { u[GEN * n + i] = (u[GEN * n + i] + 1) & 16777215 }
+        u[CLASS * n + i] = 0
+    }
+    for i in 8..H_LEN { h[i] = 0 }
+    h[H_RNG] = if seed == 0 { 1 } else { seed }
+    for i in 0..g_items(h) { g[i] = 0 }
+}
+
+/// A new body copied from its kind row. Returns the slot, or -1 when the table is full.
+pub fn born(mut h: [u32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32], kind: u32, class: u32, x: f32, z: f32, vx: f32, vz: f32, hx: f32, hz: f32) -> i32 {
+    let n = h[H_BCAP].to_u64()
+    let slot: u64 = 0
+    let ok = kind < h[H_KCAP]
+    // Wreckage is dressing: under a quarter of the rows free it is not made, so it can never crowd out an enemy.
+    if class == PIECE && (h[H_BCAP] - h[H_BLIVE]) * 4 < h[H_BCAP] { return -1 }
+    if !ok {
+    } else if h[H_BFREE] != 0 {
+        slot = h[H_BFREE].to_u64() - 1
+        h[H_BFREE] = u[NEXT * n + slot]
+    } else if h[H_BHIGH] < h[H_BCAP] {
+        slot = h[H_BHIGH].to_u64()
+        h[H_BHIGH] += 1
+    } else { ok = false }
+    if !ok {
+        h[H_REFUSED] = std.u32.wrapping_add(h[H_REFUSED], 1)
+        -1
+    } else {
+        let r = kind.to_u64() * K_W
+        for col in 0..B_COLS { b[col * n + slot] = 0.0 }
+        b[X * n + slot] = x
+        b[Z * n + slot] = z
+        b[VX * n + slot] = vx
+        b[VZ * n + slot] = vz
+        b[HX * n + slot] = hx
+        b[HZ * n + slot] = hz
+        b[RAD * n + slot] = k[r + K_RADIUS].min(MAX_R)
+        b[INVM * n + slot] = 1.0 / k[r + K_MASS].max(0.001)
+        b[HULL * n + slot] = k[r + K_HULL]
+        b[HULLMAX * n + slot] = k[r + K_HULL]
+        b[SHIELD * n + slot] = k[r + K_SHIELD]
+        b[LIFE * n + slot] = k[r + K_LIFE]
+        b[SEED * n + slot] = rnd(mut h)
+        // Neighbours born together must not attack together: the first wait is spread over a whole cooldown.
+        b[COOL * n + slot] = k[r + K_COOLDOWN] * (0.35 + 0.65 * b[SEED * n + slot])
+        if k[r + K_FIRST] > 0.0 { b[COOL * n + slot] = k[r + K_FIRST] + k[r + K_SPREAD] * b[SEED * n + slot] }
+        let bits = k[r + K_BITS].to_u32()
+        if (bits & B_ROOTED) != 0 { b[INVM * n + slot] = 0.0 }
+        b[SWELL * n + slot] = k[r + K_SWELL]
+        b[BUDGET * n + slot] = k[r + K_BUDGET]
+        b[BTIMER * n + slot] = k[r + K_EVERY]
+        u[KIND * n + slot] = kind
+        u[CLASS * n + slot] = class
+        u[FLAGS * n + slot] = 0
+        u[PHASE * n + slot] = if (bits & B_BURROWS) != 0 { BURIED } else { IDLE }
+        u[CAUSE * n + slot] = C_NONE
+        u[LINK * n + slot] = 0
+        u[WARD * n + slot] = k[r + K_WARD].to_u32()
+        u[OWNERID * n + slot] = 0
+        u[SQUAD * n + slot] = 0
+        u[SKIN * n + slot] = k[r + K_SKIN].to_u32()
+        u[TEAM * n + slot] = 1
+        h[H_SERIAL] = std.u32.wrapping_add(h[H_SERIAL], 1)
+        u[SERIAL * n + slot] = h[H_SERIAL]
+        h[H_BLIVE] += 1
+        if class == ENEMY { h[H_ENEMIES] += 1 }
+        tell(mut h, mut e, E_BORN, slot.to_f32(), u[GEN * n + slot].to_f32(), x, z, class.to_f32(), kind.to_f32(), 0.0)
+        slot.to_i32()
+    }
+}
+
+/// A clamp comes off the player, whatever ended it: killed, taken over, cleared. JavaScript counts clamps by these.
+pub fn let_go(mut h: [u32], b: [f32], mut u: [u32], mut e: [f32], i: u64) {
+    let n = h[H_BCAP].to_u64()
+    if u[PHASE * n + i] == LATCHED {
+        u[PHASE * n + i] = IDLE
+        tell(mut h, mut e, E_LATCH, i.to_f32(), u[GEN * n + i].to_f32(), b[i], b[n + i], 0.0, 0.0, 0.0)
+    }
+}
+
+/// Give a slot back. The caller has already told the story (reap, demotion, clear).
+pub fn free_row(mut h: [u32], mut u: [u32], i: u64) {
+    let n = h[H_BCAP].to_u64()
+    if u[CLASS * n + i] != 0 {
+        if u[CLASS * n + i] == ENEMY { h[H_ENEMIES] -= 1 }
+        h[H_BLIVE] -= 1
+        u[CLASS * n + i] = 0
+        u[GEN * n + i] = (u[GEN * n + i] + 1) & 16777215
+        u[NEXT * n + i] = h[H_BFREE]
+        h[H_BFREE] = i.to_u32() + 1
+    }
+}
+
+@export("bt_spawn") pub fn spawn(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], mut e: [f32], g: [u32], c: [f32], p: [f32], kind: u32, class: u32, x: f32, z0: f32, vx: f32, vz: f32, hx: f32, hz: f32) -> i32 {
+    born(mut h, mut b, mut u, k, mut e, kind, class, x, z0, vx, vz, hx, hz)
+}
+
+/// Remove one row with no story told (JavaScript took it over, or the room is being cleared).
+@export("bt_free") pub fn free_one(mut h: [u32], f: [f32], b: [f32], mut u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], mut e: [f32], g: [u32], c: [f32], p: [f32], slot: u32) {
+    if slot < h[H_BHIGH] {
+        if u[CLASS * h[H_BCAP].to_u64() + slot.to_u64()] != 0 { let_go(mut h, b, mut u, mut e, slot.to_u64()) }
+        free_row(mut h, mut u, slot.to_u64())
+    }
+}
+
+/// A full body takes this row over (rope, telekinesis). The row keeps its slot, hull and handle but no pass sees it.
+@export("bt_hold") pub fn hold(mut h: [u32], f: [f32], b: [f32], mut u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], mut e: [f32], g: [u32], c: [f32], p: [f32], slot: u32) {
+    let n = h[H_BCAP].to_u64()
+    let i = slot.to_u64()
+    let class = if slot < h[H_BHIGH] { u[CLASS * n + i] } else { 0 }
+    if class == ENEMY || class == PIECE {
+        let_go(mut h, b, mut u, mut e, i)
+        u[CLASS * n + i] = HELD
+        // NEXT only chains free rows, so while held it remembers what to give back.
+        u[NEXT * n + i] = class
+        if class == ENEMY { h[H_ENEMIES] -= 1 }
+    }
+}
+
+/// The full body has settled: the same enemy goes on as a row where the body was.
+@export("bt_release") pub fn release(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], e: [f32], g: [u32], c: [f32], p: [f32], slot: u32, x: f32, z0: f32, vx: f32, vz: f32, hx: f32, hz: f32, hull: f32) {
+    let n = h[H_BCAP].to_u64()
+    let i = slot.to_u64()
+    if slot < h[H_BHIGH] && u[CLASS * n + i] == HELD {
+        u[CLASS * n + i] = u[NEXT * n + i]
+        u[PHASE * n + i] = IDLE
+        if u[CLASS * n + i] == ENEMY { h[H_ENEMIES] += 1 }
+        b[X * n + i] = x
+        b[Z * n + i] = z0
+        b[VX * n + i] = vx
+        b[VZ * n + i] = vz
+        b[HX * n + i] = hx
+        b[HZ * n + i] = hz
+        b[HULL * n + i] = hull
+        b[AX * n + i] = 0.0
+        b[AZ * n + i] = 0.0
+    }
+}
+
+/// The world's origin moved: shift every stored position, waiting events included (words 3 and 4 are x and z).
+@export("bt_shift") pub fn shift(h: [u32], f: [f32], mut b: [f32], u: [u32], k: [f32], o: [f32], mut q: [f32], z: [f32], mut e: [f32], mut g: [u32], c: [f32], p: [f32], dx: f32, dz: f32) {
+    forget_route(h, mut g)
+    let n = h[H_BCAP].to_u64()
+    for i in 0..h[H_BHIGH].to_u64() {
+        b[X * n + i] += dx
+        b[Z * n + i] += dz
+        b[TELEX * n + i] += dx
+        b[TELEZ * n + i] += dz
+        b[MPX * n + i] += dx
+        b[MPZ * n + i] += dz
+        b[GRX * n + i] += dx
+        b[GRZ * n + i] += dz
+    }
+    let m = h[H_QCAP].to_u64()
+    for i in 0..h[H_QN].to_u64() {
+        q[Q_X * m + i] += dx
+        q[Q_Z * m + i] += dz
+        q[Q_TX * m + i] += dx
+        q[Q_TZ * m + i] += dz
+    }
+    for i in 0..h[H_EN].to_u64() {
+        e[i * E_W + 3] += dx
+        e[i * E_W + 4] += dz
+    }
+}
+
+/// Start of a step. JavaScript owns emptying the event list: it reads to the live end (listeners may add rows while
+/// it reads), then sets H_EN to 0. Anything hit between steps is still in the list when the next step begins.
+@export("bt_begin") pub fn begin(mut h: [u32], f: [f32], b: [f32], u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], e: [f32], g: [u32], c: [f32], p: [f32]) {
+    h[H_TICK] = std.u32.wrapping_add(h[H_TICK], 1)
+}

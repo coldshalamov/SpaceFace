@@ -19,6 +19,7 @@ import { plateTakesIt } from '../src/combat/ramBlade.js';
 import { CARD_TRICKS } from '../src/systems/swarmCardTricks.js';
 import { runPilotCardPool } from '../src/data/pilotTree.js';
 import { pilotPowerCooldownScale } from '../src/systems/powerVerbs.js';
+import { broodRows } from './helpers/broodRows.mjs';
 
 const SHOT = 'gunner_plus_shot', BOUNCE = 'gunner_bounce', PIERCE = 'gunner_pierce', FLAME = 'gunner_flame',
   KNOCK = 'bruiser_knockback', PLATING = 'juggernaut_plating', SHIELD = 'juggernaut_shield', RAPID = 'gunner_rapid_fire',
@@ -89,7 +90,7 @@ function mite(dx, dz = 0, hp = 4000, skip = -1) {
 }
 
 /** The pilot kills the one mite that sits at dx. */
-const popMite = (dx) => bus.emit('charge:detonated', { pos: { x: seat.x + dx, z: seat.z }, radius: 14, hits: [], shoves: [], trigger: 'test', ownerId: state.playerId });
+const popMite = (dx) => helpers.pack.strike({ pos: { x: seat.x + dx, z: seat.z }, radius: 14, damage: 1e6, cause: 'explosive', ownerId: state.playerId });
 
 async function until(limit, done, each) {
   for (let i = 0; i < limit; i++) { if (done()) return i; await h.send(1, ...(each?.(i) || [])); }
@@ -122,7 +123,7 @@ before(async () => {
   await h.enterFlight({ steps: 1 });
   for (let i = 0; i < 40; i++) { await new Promise((ok) => setImmediate(ok)); await h.send(1); }
   await h.send(0, key('keydown', 'KeyW'));
-  brood = h.registry.get('swarmArena')._brood;
+  brood = broodRows(h.runtime);
   for (let i = 0; i < 400 && !(state.run.phase === 'active' && brood.census().alive > 6); i++) await h.send(4);
   await h.send(1, key('keyup', 'KeyW'), { kind: 'domEvent', d: { type: 'mousemove', x: 900, y: 500, clientX: 900, clientY: 500 } });
   assert.equal(state.run.phase, 'active');
@@ -179,6 +180,7 @@ test('Shield 2: a kill puts shield back, from a ship and from a mite', async () 
   p.shield = 0;
   mite(60, 0, 1);
   popMite(60);
+  await h.send(2); // the table tells its dead at the next step
   assert.ok(p.shield >= CARD_TRICKS.shieldPerMite, `shield ${p.shield}`);
 });
 
@@ -239,6 +241,7 @@ test('Rapid Fire: a kill opens the guns up, and a held trigger winds them up', a
   state.run.telemetry.overclockUntil = 0;
   mite(60, 0, 1);
   popMite(60);
+  await h.send(2);
   assert.ok(state.run.telemetry.overclockUntil > state.simTime, 'a mite is a kill too');
   await scene(RAPID, RAPID, RAPID);
   let shots = 0;
@@ -596,6 +599,7 @@ test('Pull swallows mite spit and Shove sends it back to where it was spat from'
   assert.ok(!lobs.alive.some((v) => v === 1), 'and is gone');
 
   const back = await spat(SHOVE);
+  pack().hp[back.spitter.slot] = 10; // a spitter's own hull, not the test's thick one
   field('repulsor', 60);
   back.spitter.hold();
   await until(120, () => back.spitter.hp() === 0, () => { back.spitter.hold(); return []; });

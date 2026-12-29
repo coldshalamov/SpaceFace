@@ -216,7 +216,7 @@ const dupOf = new Map();
 for (const g of dupGroups) for (const m of g.members) if (!dupOf.has(m.file)) dupOf.set(m.file, g.id);
 
 // ---------------------------------------------------------------- destination rules
-function crowdCore(f) {
+function coreFamily(f) {
   const p = f.toLowerCase();
   if (/projectile|bullet|beam|missile|weapon|ordnance|\/combat\//.test(p)) return 'core/bullets';
   if (/pickup|loot|cargo/.test(p)) return 'core/pickups';
@@ -236,7 +236,7 @@ function destinationOf(f, kind, heat) {
   const g = dupOf.get(f);
   if (g) return { destination: 'merge:TBD-lead', rule: `member of duplicate group ${g}; survivor undecided` };
   if (heat === 'COLD' || heat === 'WARM') return { destination: 'keep', rule: `${heat}: stays as is` };
-  const core = crowdCore(f);
+  const core = coreFamily(f);
   if (core) return { destination: `port:${core}`, rule: 'HOT crowd family' };
   return { destination: 'TBD-lead', rule: 'HOT, family not recognised' };
 }

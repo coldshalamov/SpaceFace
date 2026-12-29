@@ -8,6 +8,7 @@ import { queryAsteroidField, getAsteroidFieldRock, promoteAsteroidFieldRock,
 import { routeRecoilThroughWinchBrace } from './attachments.js';
 import { hasBlockingPanels, blastOccluded } from './pylonShieldQuery.js';
 import { numberOr } from '../core/math.js';
+import { lightGrabOf } from '../core/battle/lightGrab.js';
 
 // Recoil provenances whose along-line component a taut winch brace (build_map §30.1 RW-01)
 // converts into line load instead of hull velocity. Every other impulse kind is untouched.
@@ -15,7 +16,7 @@ const WINCH_BRACE_RECOIL_TAGS = new Set(['mass_driver_recoil', 'weapon_recoil'])
 
 export { environmentResponse, isEnvironmentalBody } from '../core/physicalResponse.js';
 const RUNTIMES = new WeakMap();
-const PROMOTIONS_PER_TICK = 12;
+export const PROMOTIONS_PER_TICK = 12;
 function runtime(state) {
   let rt = RUNTIMES.get(state);
   if (!rt) { rt = { tick: -1, promoted: 0, blasts: [], lastDrain: -1 }; RUNTIMES.set(state, rt); }
@@ -113,6 +114,14 @@ function gatherPhysicalCandidates(state, center, radius, options) {
       admitCandidate(body, cx, cz, radius, options, seen, out);
     }
     for (let i = 0; i < records.length; i++) admitCandidate(records[i], cx, cz, radius, options, seen, out);
+    // Light enemies only for a caller that says how many it may lift (telekinesis).
+    if (options.lightRows > 0) {
+      const ask = { limit: options.lightRows, accept: (row) => !options.contains || options.contains(row) };
+      // The page has no table: its preview reads the drawn rows by the same rule.
+      const rows = lightGrabOf(state);
+      if (rows) rows.near(center, radius, out, ask);
+      else state.render?.rowsNear?.(center, radius, out, ask);
+    }
     if (options.sort !== false) out.sort((a, b) => ordered(a, b, center));
   } catch (err) {
     releaseGather(scratch);
@@ -139,7 +148,8 @@ export function queryPhysicalBodies(state, center, radius, helpers, out = [], op
       // Visibility/contact queries can choose a recipient before paying the shared promotion
       // budget. Compact bodies remain real blockers even when no physics slot is available.
       const body = state.entities?.get(candidate.id)
-        || (readOnly || options.promote === false ? candidate : promote(state, candidate, helpers, rt));
+        || (readOnly || options.promote === false ? candidate
+          : candidate.lightRow ? lightGrabOf(state)?.take(candidate.id) : promote(state, candidate, helpers, rt));
       if (!eligible(readOnly ? { ...body } : body, options.includeAnchored !== false)
         && !(typeof options.alsoEligible === 'function' && options.alsoEligible(body))) continue;
       out.push(body);
@@ -245,15 +255,18 @@ export function deliverPhysicalAcceleration(state, entity, acceleration, dt, evi
   { scaleEnvironment: false, continuous: true, dt, ...options });
 }
 
-// The Swarm's pack are not entities, so the walk below never finds them. Bombs and impulse charges
-// announce their own detonation, which already breaks the pack; every other blast lands here.
-const PACK_HEARS_THE_DETONATION = new Set(['bomb_blast', 'impulse_charge']);
+// Light enemies are not entities, so the walk below never finds them. Every blast reaches them through here.
+// A bomb or impulse charge ignores sides on ships, so it does on rows. `sparesRows` is a dart's blast, which spares its own side.
+const PACK_BLAST_KINDS = new Set(['bomb_blast', 'impulse_charge']);
 const PACK_MASS = 10;
 const PACK_MAX_SHOVE = 90;
-function strikePack({ center, radius, payload, helpers }) {
-  if (!payload || !helpers?.brood || PACK_HEARS_THE_DETONATION.has(payload.kind)) return;
-  helpers.brood.strike({ pos: center, radius, edge: 0, cause: 'explosive', ownerId: payload.sourceId,
-    damage: numberOr(payload.damage), dv: Math.min(PACK_MAX_SHOVE, numberOr(payload.baseImpulse) / PACK_MASS) });
+function strikePack({ center, radius, payload, helpers, statuses, sparesRows, rowDv, fullRadius }) {
+  if (!payload || sparesRows) return;
+  const request = { pos: center, radius, edge: 0, cause: 'explosive', ownerId: payload.sourceId, statuses, fullRadius,
+    tangent: numberOr(payload.tangentRatio), damage: numberOr(payload.damage),
+    dv: Math.min(PACK_MAX_SHOVE, numberOr(rowDv ?? numberOr(payload.baseImpulse) / PACK_MASS)) };
+  if (PACK_BLAST_KINDS.has(payload.kind)) helpers?.pack?.blast(request);
+  else helpers?.pack?.strike(request);
 }
 
 // Snapshot the recipients at detonation, not their positions on a later tick. Delayed

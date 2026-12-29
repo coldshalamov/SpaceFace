@@ -1,0 +1,343 @@
+namespace battle
+
+// The way round walls. One map over the grid's own squares: how far each is from the pilot on foot, spread outward
+// from him with wall squares shut. A body with a wall on its straight line to him follows the map; with none in the
+// way nothing changes. With no wall about, there is no map and no cost.
+// Squares count 5 to a side and 7 to a diagonal. g[g_route ..]: head | map | map | next in list | one before.
+priv const R_READY: u64 = 0     // a finished map is in use
+priv const R_USED: u64 = 1      // which of the two
+priv const R_GX: u64 = 2        // its corner, in squares
+priv const R_GZ: u64 = 3
+priv const R_BUSY: u64 = 4      // the other is being made
+priv const R_NEXTX: u64 = 5
+priv const R_NEXTZ: u64 = 6
+priv const R_AGE: u64 = 7       // steps since one was begun
+priv const R_FAR: u64 = 8       // the distance being settled
+priv const R_LEFT: u64 = 9      // squares waiting
+priv const R_LISTS: u64 = 16    // 64 waiting lists, by distance; no step costs more than 32
+priv const A_STEP: u32 = 1500
+
+priv const REACH: u32 = 536870911       // 29 bits of distance: this much = not reached
+priv const TIGHT: u32 = 536870912       // a square with a wall's end close by: to be passed only for want of better
+priv const SHUT: u32 = 1073741824       // a wall
+priv const QUEUED: u32 = 2147483648     // waiting its turn
+priv const KEEP: f32 = 5.0              // kept off a wall's ends: more would hide a doorway 60 wide between two squares
+priv const WIDTH: f32 = 10.0            // about a light body's radius
+priv const EVERY: u32 = 16              // steps between looks at walls that may have moved (a door)
+
+priv fn mid(cell: i32, corner: f32) -> f32 { corner + (cell.to_f32() + 0.5) * CELL }
+priv fn before(cell: i32) -> i32 { if cell > 0 { cell - 1 } else { 0 } }
+priv fn after(cell: i32, cols: i32) -> i32 { if cell + 1 < cols { cell + 1 } else { cell } }
+/// A square's distance without its flags; SHUT for a wall.
+priv fn walk_of(v: u32) -> u32 {
+    let w = if v >= QUEUED { v - QUEUED } else { v }
+    if w >= SHUT { SHUT } else if w >= TIGHT { w - TIGHT } else { w }
+}
+priv fn is_tight(v: u32) -> bool {
+    let w = if v >= QUEUED { v - QUEUED } else { v }
+    w >= TIGHT && w < SHUT
+}
+
+/// What a step from (row, col) to (r2, c2) costs. Slanting past a wall's corner is dear: only for a gap with no other way.
+priv fn toll(g: [u32], map: u64, cols: i32, row: i32, col: i32, r2: i32, c2: i32) -> u32 {
+    (if is_tight(g[map + (r2 * cols + c2).to_u64()]) { 15 } else { 0 }) + if r2 == row || c2 == col { 5 }
+    else if (walk_of(g[map + (r2 * cols + col).to_u64()]) == SHUT || walk_of(g[map + (row * cols + c2).to_u64()]) == SHUT) { 17 }
+    else { 7 }
+}
+
+/// Does the straight line from (x, z) by (dx, dz) cross outside body j, a fixed one?
+priv fn crosses(o: [f32], m: u64, j: u64, x: f32, z: f32, dx: f32, dz: f32, pad: f32) -> bool {
+    if o[O_KIND * m + j] != 4.0 { return false }
+    // Most are nowhere near the line: its box against the wall's round first.
+    let r = o[O_R * m + j] + pad
+    let cx = o[O_X * m + j] - x
+    let cz = o[O_Z * m + j] - z
+    if cx < dx.min(0.0) - r || cx > dx.max(0.0) + r || cz < dz.min(0.0) - r || cz > dz.max(0.0) + r { return false }
+    solid_entry(o, m, j, x, z, dx, dz, pad) <= 1.0
+}
+
+priv fn key_of(corner: f32) -> u32 { (corner / CELL + 1000000.0).to_u32() }
+priv fn corner_of(key: u32) -> f32 { (key.to_f32() - 1000000.0) * CELL }
+
+/// Into the waiting list of its distance. Lists are chained both ways, so a square that got nearer can move.
+priv fn wait_in(mut g: [u32], at: u64, cells: u64, cell: u64, far: u32) {
+    let list = at + R_LISTS + (far % 64).to_u64()
+    let next = at + ROUTE_HEAD + 2 * cells
+    let old = g[list]
+    g[next + cell] = old
+    g[next + cells + cell] = 0
+    if old != 0 { g[next + cells + old.to_u64() - 1] = cell.to_u32() + 1 }
+    g[list] = cell.to_u32() + 1
+    g[at + R_LEFT] += 1
+}
+
+priv fn take_out(mut g: [u32], at: u64, cells: u64, cell: u64, far: u32) {
+    let next = at + ROUTE_HEAD + 2 * cells
+    let after_ = g[next + cell]
+    let before_ = g[next + cells + cell]
+    if before_ == 0 { g[at + R_LISTS + (far % 64).to_u64()] = after_ } else { g[next + before_.to_u64() - 1] = after_ }
+    if after_ != 0 { g[next + cells + after_.to_u64() - 1] = before_ }
+    g[at + R_LEFT] -= 1
+}
+
+/// Every step: go on with the map being made, or begin one when he has changed square or some steps have passed. The
+/// crowd uses the last finished one, which knows its own corner, so a big room costs a little each step and never a lump.
+/// Called by bt_grid (before think) and bt_regrid (after reap): the two advances a step, 1500 squares and one
+/// age count each, in the same order the two bt_grid calls did them. Think reads the ready map between them,
+/// so both advances cannot move before think without the crowd seeing a finished map half a step early.
+pub fn route(h: [u32], f: [f32], o: [f32], mut g: [u32]) {
+    advance_map(h, f, o, mut g)
+}
+
+priv fn advance_map(h: [u32], f: [f32], o: [f32], mut g: [u32]) {
+    let m = h[H_OCAP].to_u64()
+    let at = g_route(h)
+    let walls = false
+    for j in 0..h[H_ON].to_u64() {
+        if o[O_KIND * m + j] == 4.0 && o[O_HX * m + j] > 0.0 { walls = true }
+    }
+    if !walls {
+        g[at + R_READY] = 0
+        g[at + R_BUSY] = 0
+        return
+    }
+    let cells = (h[H_COLS] * h[H_COLS]).to_u64()
+    if g[at + R_BUSY] == 0 {
+        g[at + R_AGE] += 1
+        if g[at + R_READY] == 1 && g[at + R_GX] == key_of(f[F_GX]) && g[at + R_GZ] == key_of(f[F_GZ]) && g[at + R_AGE] < EVERY { return }
+        begin_map(h, f, o, mut g, at, cells)
+    }
+    spread(h, mut g, at, cells)
+}
+
+/// The walls and the squares he can step to, on the map not in use.
+priv fn begin_map(h: [u32], f: [f32], o: [f32], mut g: [u32], at: u64, cells: u64) {
+    let m = h[H_OCAP].to_u64()
+    let on = h[H_ON].to_u64()
+    let gx = f[F_GX]
+    let gz = f[F_GZ]
+    let cols = h[H_COLS].to_i32()
+    let map = at + ROUTE_HEAD + (if g[at + R_USED] == 0 { cells } else { 0 })
+    g[at + R_BUSY] = 1
+    g[at + R_NEXTX] = key_of(gx)
+    g[at + R_NEXTZ] = key_of(gz)
+    g[at + R_AGE] = 0
+    g[at + R_FAR] = 0
+    g[at + R_LEFT] = 0
+    for i in 0..64 { g[at + R_LISTS + i] = 0 }
+    let edge = f[F_MAXX] > f[F_MINX]
+    for row in 0..cols {
+        let z = mid(row, gz)
+        let off = edge && (z < f[F_MINZ] || z > f[F_MAXZ])
+        for col in 0..cols {
+            let x = mid(col, gx)
+            g[map + (row * cols + col).to_u64()] = if off || (edge && (x < f[F_MINX] || x > f[F_MAXX])) { SHUT } else { REACH }
+        }
+    }
+    // A wall shuts every square whose middle it covers. However thin, it shuts a band one slanting
+    // step across, so no step gets through.
+    for j in 0..on {
+        if o[O_KIND * m + j] != 4.0 { continue }
+        let ox = o[O_X * m + j]
+        let oz = o[O_Z * m + j]
+        let hx = o[O_HX * m + j]
+        let c = o[O_COS * m + j]
+        let s = o[O_SIN * m + j]
+        let band = CELL * 0.5 * (c.abs() + s.abs()) + 0.1
+        let halfx = (hx + KEEP).max(band)
+        let halfz = (o[O_HZ * m + j] + KEEP).max(band)
+        let round = o[O_R * m + j] + KEEP
+        let r = o[O_R * m + j] + CELL
+        for row in cell_of(oz - r, gz, cols)..=cell_of(oz + r, gz, cols) {
+            let dz = mid(row, gz) - oz
+            for col in cell_of(ox - r, gx, cols)..=cell_of(ox + r, gx, cols) {
+                let dx = mid(col, gx) - ox
+                let lx = (dx * c + dz * s).abs()
+                let lz = (dz * c - dx * s).abs()
+                let away = (dx * dx + dz * dz).sqrt()
+                let cell = map + (row * cols + col).to_u64()
+                if o[O_STONE * m + j] > 0.0 || o[O_ROUND * m + j] > 0.0 {
+                    // A thin span can lie between two rows. Cover a cell
+                    // width even at its tips so a route can round the end.
+                    let pad = if o[O_ROUND * m + j] > 0.0 { band } else { KEEP }
+                    let (_, _, depth) = solid_push(o, m, j, ox + dx, oz + dz, pad)
+                    if depth >= 0.0 { g[cell] = SHUT }
+                    else if g[cell] == REACH && depth >= -WIDTH { g[cell] = TIGHT + REACH }
+                } else if if hx > 0.0 { lx <= halfx && lz <= halfz } else { away <= round } { g[cell] = SHUT }
+                else if g[cell] == REACH && (if hx > 0.0 { lx <= halfx + WIDTH && lz <= halfz + WIDTH } else { away <= round + WIDTH }) {
+                    g[cell] = TIGHT + REACH
+                }
+            }
+        }
+    }
+    // Start from his square, or from those beside it he can see when he is against a wall.
+    let px = f[F_AIMX]
+    let pz = f[F_AIMZ]
+    let pc = cell_of(px, gx, cols)
+    let pr = cell_of(pz, gz, cols)
+    let own = (pr * cols + pc).to_u64()
+    if walk_of(g[map + own]) != SHUT {
+        g[map + own] = QUEUED
+        wait_in(mut g, at, cells, own, 0)
+        return
+    }
+    for row in before(pr)..=after(pr, cols) {
+        for col in before(pc)..=after(pc, cols) {
+            let cell = (row * cols + col).to_u64()
+            if walk_of(g[map + cell]) == SHUT { continue }
+            let clear = true
+            for j in 0..on {
+                if clear && crosses(o, m, j, px, pz, mid(col, gx) - px, mid(row, gz) - pz, 1.0) { clear = false }
+            }
+            if clear {
+                let far: u32 = if row != pr && col != pc { 7 } else { 5 }
+                g[map + cell] = QUEUED + far
+                wait_in(mut g, at, cells, cell, far)
+            }
+        }
+    }
+}
+
+/// Settle the next A_STEP squares, nearest first; each is settled once. The finished map comes into use.
+priv fn spread(h: [u32], mut g: [u32], at: u64, cells: u64) {
+    let cols = h[H_COLS].to_i32()
+    let map = at + ROUTE_HEAD + (if g[at + R_USED] == 0 { cells } else { 0 })
+    let done: u32 = 0
+    while done < A_STEP && g[at + R_LEFT] > 0 {
+        let far = g[at + R_FAR]
+        let first = g[at + R_LISTS + (far % 64).to_u64()]
+        if first == 0 {
+            g[at + R_FAR] = far + 1
+            continue
+        }
+        let here = first.to_u64() - 1
+        take_out(mut g, at, cells, here, far)
+        g[map + here] -= QUEUED
+        done += 1
+        let cell = here.to_i32()
+        let row = cell / cols
+        let col = cell - row * cols
+        for r2 in before(row)..=after(row, cols) {
+            for c2 in before(col)..=after(col, cols) {
+                let to = (r2 * cols + c2).to_u64()
+                let was = walk_of(g[map + to])
+                if was <= far || was == SHUT { continue }
+                let next = far + toll(g, map, cols, row, col, r2, c2)
+                if next < was {
+                    let flag: u32 = if is_tight(g[map + to]) { TIGHT } else { 0 }
+                    if g[map + to] >= QUEUED { take_out(mut g, at, cells, to, was) }
+                    g[map + to] = QUEUED + flag + next
+                    wait_in(mut g, at, cells, to, next)
+                }
+            }
+        }
+    }
+    if g[at + R_LEFT] == 0 {
+        g[at + R_BUSY] = 0
+        g[at + R_READY] = 1
+        g[at + R_USED] = 1 - g[at + R_USED]
+        g[at + R_GX] = g[at + R_NEXTX]
+        g[at + R_GZ] = g[at + R_NEXTZ]
+    }
+}
+
+/// Everything moved: the maps are of another place.
+pub fn forget_route(h: [u32], mut g: [u32]) {
+    let at = g_route(h)
+    g[at + R_READY] = 0
+    g[at + R_BUSY] = 0
+}
+
+/// Is the straight line from (x, z) by (dx, dz) free of walls? Asks only those listed for this neighbourhood.
+priv fn clear_line(h: [u32], f: [f32], o: [f32], g: [u32], x: f32, z: f32, dx: f32, dz: f32, pad: f32) -> bool {
+    let m = h[H_OCAP].to_u64()
+    let sol_at = g_solid(h)
+    let cell = sol_at + (sol_of(z, f[F_GZ]) * 32 + sol_of(x, f[F_GX])).to_u64()
+    let listed = g[sol_at] != SOL_NONE
+    let first: u64 = if listed { g[cell].to_u64() } else { 0 }
+    let last: u64 = if listed { g[cell + 1].to_u64() } else { h[H_ON].to_u64() }
+    let list = sol_at + SOL_COLS * SOL_COLS + 1
+    for s in first..last {
+        if crosses(o, m, if listed { g[list + s].to_u64() } else { s }, x, z, dx, dz, pad) { return false }
+    }
+    true
+}
+
+/// Which way to go from (x, z) and how long the walk is; a length of 0 = straight at him will do.
+pub fn way(h: [u32], f: [f32], o: [f32], g: [u32], x: f32, z: f32) -> (f32, f32, f32) {
+    let at = g_route(h)
+    if g[at + R_READY] == 0 { return (0.0, 0.0, 0.0) }
+    let gx = corner_of(g[at + R_GX])
+    let gz = corner_of(g[at + R_GZ])
+    let cols = h[H_COLS].to_i32()
+    let wide = CELL * cols.to_f32()
+    if x < gx || z < gz || x >= gx + wide || z >= gz + wide { return (0.0, 0.0, 0.0) }
+    let map = at + ROUTE_HEAD + (if g[at + R_USED] == 0 { 0 } else { (h[H_COLS] * h[H_COLS]).to_u64() })
+    let col = cell_of(x, gx, cols)
+    let row = cell_of(z, gz, cols)
+    let tox = f[F_AIMX] - x
+    let toz = f[F_AIMZ] - z
+    // A shut square on the straight line to him? Close by, the walls themselves have the last word.
+    let away = (tox * tox + toz * toz).sqrt()
+    let looks = (away / (CELL * 0.5)).to_u32() + 1
+    let barred = false
+    for i in 0..looks {
+        let t = i.to_f32() / looks.to_f32()
+        if !barred && walk_of(g[map + (cell_of(z + toz * t, gz, cols) * cols + cell_of(x + tox * t, gx, cols)).to_u64()]) == SHUT { barred = true }
+    }
+    if !barred || (away < SOL_LOOK && clear_line(h, f, o, g, x, z, tox, toz, 1.0)) { return (0.0, 0.0, 0.0) }
+    let far = walk_of(g[map + (row * cols + col).to_u64()])
+    if far >= REACH {
+        // Against a wall: the best square beside it that is on this side.
+        far = REACH
+        let bc = col
+        let br = row
+        for r2 in before(row)..=after(row, cols) {
+            for c2 in before(col)..=after(col, cols) {
+                let v = walk_of(g[map + (r2 * cols + c2).to_u64()])
+                if v < far && clear_line(h, f, o, g, x, z, mid(c2, gx) - x, mid(r2, gz) - z, 1.0) {
+                    far = v
+                    bc = c2
+                    br = r2
+                }
+            }
+        }
+        if far >= REACH { return (0.0, 0.0, 0.0) }
+        col = bc
+        row = br
+    }
+    let walk = far.to_f32() * CELL / 5.0
+    // Head for the furthest of the next squares it can see; seeing none, for the middle of this one.
+    let dx = mid(col, gx) - x
+    let dz = mid(row, gz) - z
+    for _ in 0..3 {
+        let best = SHUT
+        let next = far
+        let bc = col
+        let br = row
+        for r2 in before(row)..=after(row, cols) {
+            for c2 in before(col)..=after(col, cols) {
+                let v = walk_of(g[map + (r2 * cols + c2).to_u64()])
+                if v >= far { continue }
+                let whole = v + toll(g, map, cols, row, col, r2, c2)
+                if whole >= best { continue }
+                best = whole
+                next = v
+                bc = c2
+                br = r2
+            }
+        }
+        let ex = mid(bc, gx) - x
+        let ez = mid(br, gz) - z
+        // With room for its whole width, unless the square is a tight one that has to do.
+        let pad: f32 = if is_tight(g[map + (br * cols + bc).to_u64()]) { 1.0 } else { WIDTH }
+        if !clear_line(h, f, o, g, x, z, ex, ez, pad) { break }
+        far = next
+        col = bc
+        row = br
+        dx = ex
+        dz = ez
+    }
+    let d = (dx * dx + dz * dz).sqrt() + 0.001
+    (dx / d, dz / d, walk)
+}

@@ -55,7 +55,10 @@ import {
   sampleLightDirectionField,
   shadowBoxForGeometry,
 } from '../src/render/floorMarks.js';
-import { createBroodPresentation } from '../src/render/broodPresentation.js';
+import { createLightSwarm } from '../src/render/lightSwarm.js';
+import { LIGHT_SKIN } from '../src/data/lightSkins.js';
+import { BROOD_FAMILIES } from '../src/data/broodKinds.js';
+import { lightBody, drawRows } from './helpers/lightRows.mjs';
 import { FOUNDRY_FLOOR_TOP_Y } from '../src/data/foundryHall.js';
 import { createFoundryStoredLightDirection } from '../src/render/arenaSets/foundryStoredLightDirection.js';
 import {
@@ -1659,11 +1662,14 @@ test('brood shadows follow visible body poses, fade with a climbing host and ret
   camera.updateMatrixWorld();
   const fm = createFloorMarksSystem(scene, { footprintBaker: makeStubBaker() });
   t.after(() => fm.dispose());
-  const brood = createBroodPresentation(scene, 2);
-  const view = { cap: 2, aliveCount: 2, alive: [1, 1], family: [0, 0], phase: [0, 0],
-    px: [20, 10000], pz: [5, 0], heading: [0, 0], seedPhase: [0, 0] };
+  const brood = createLightSwarm(scene);
+  const radius = BROOD_FAMILIES[0].radius;
+  const draw = () => drawRows(brood, view.px.map((x, slot) => lightBody({ slot, x, z: view.pz[slot], radius,
+    skin: LIGHT_SKIN['brood:mite'], phase: view.phase[slot], pattern: view.phase[slot] === 4 ? 4 : 0 })),
+    1, { lightHostY: view.victimY });
+  const view = { phase: [0, 0], px: [20, 10000], pz: [5, 0], victimY: 0 };
   const ctx = { active: true, state: { render: { camera } }, entityFrame: { records: [] } };
-  brood.update(view, 0);
+  draw();
   fm.update(0, ctx);
   fm.flushPendingFootprints();
   fm.update(0.1, ctx);
@@ -1677,20 +1683,44 @@ test('brood shadows follow visible body poses, fade with a climbing host and ret
   view.px[0] += 15;
   view.phase[0] = 4;
   view.victimY = 12;
-  brood.update(view, 0);
+  draw();
   fm.update(0, ctx);
   assert.equal(fm.shadowMesh.count, 1);
   assert.ok(Math.abs(rows.array[12] - x - 15) < 1e-4);
   assert.ok(rows.array[11] < strength);
   view.victimY = 10000;
-  brood.update(view, 0);
+  draw();
   fm.update(0, ctx);
   assert.equal(fm.shadowMesh.count, 0);
   view.victimY = 0;
-  brood.update(view, 0);
+  draw();
   fm.update(0, ctx);
   assert.equal(fm.shadowMesh.count, 1);
   brood.dispose();
+  fm.update(0, ctx);
+  assert.equal(fm.shadowMesh.count, 0);
+});
+
+test('brood warnings lay no shadow, and a body far below the deck lays none', (t) => {
+  const scene = new THREE.Scene();
+  const camera = new THREE.OrthographicCamera(-100, 100, 100, -100, 1, 500);
+  camera.position.y = 150;
+  camera.up.set(0, 0, -1);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  const fm = createFloorMarksSystem(scene, { footprintBaker: makeStubBaker() });
+  const brood = createLightSwarm(scene);
+  t.after(() => { fm.dispose(); brood.dispose(); });
+  const ctx = { active: true, state: { render: { camera } }, entityFrame: { records: [] } };
+  const spitter = lightBody({ skin: LIGHT_SKIN['brood:spitter'], pattern: 3, phase: 1, warn: 0.5, tx: 30, tz: 0, reach: 12 });
+  drawRows(brood, [spitter]);
+  assert.ok(brood.stats.marks > 0);
+  fm.update(0, ctx);
+  fm.flushPendingFootprints();
+  fm.update(0.1, ctx);
+  fm.update(0.1, ctx);
+  assert.equal(fm.shadowMesh.count, 1, 'the body casts, its jaws and pool do not');
+  fm.setFloorY(100);
   fm.update(0, ctx);
   assert.equal(fm.shadowMesh.count, 0);
 });

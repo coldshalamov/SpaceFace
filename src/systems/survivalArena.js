@@ -60,6 +60,10 @@
 // registers them on install and applies crusher/current force in update. The Powered Conveyor's
 // cycle is a cheap no-op unless that trial is live.
 
+import { C_CRASH as LIGHT_CRASH } from '../core/battle/battleLayout.js';
+import { slowOf } from '../core/battle/packFront.js';
+import { CRYO_HALF_X, CRYO_HALF_Z } from '../data/cryoLevel.js';
+import { burnOf } from '../data/lightKinds.js';
 import { plateTakesIt } from '../combat/ramBlade.js';
 import { liveSurvivalRun } from '../core/runState.js';
 import { entityIndexFresh, isFixedRoomWall, queryRoomSolid, queryTypes } from '../core/entityQuery.js';
@@ -1132,6 +1136,10 @@ export const survivalArena = {
     this._hall = null;
     this._space = null;
     this._reset();
+    if (ctx.helpers) (ctx.helpers.lightAreas ||= new Map()).set('survivalArena', (put, putField, state) => {
+      // The hall's unbacked currents and surging jaws, as this tick's machines left them.
+      if (liveSurvivalRun(state)) for (const field of this._rowFields || []) putField(field, false);
+    });
     for (const [key, create] of ROOM_DIRECTORS) {
       this[key] = create(ctx);
       this[key].init();
@@ -1220,6 +1228,8 @@ export const survivalArena = {
   // plates bank shots. A missing law id, or no live Survival run, is an immediate no-op.
   update(_dt, state) {
     const st = state || this.state;
+    // Last step's currents and jaws; _tickToys puts back the ones still running.
+    this._rowFields = [];
     // The legendary director ticks ahead of the survival gate on purpose: when the run is gone
     // it must still run once to release its field and drop its pending shoves.
     if (this._legendaries) this._legendaries.update(_dt, st);
@@ -1957,6 +1967,7 @@ export const survivalArena = {
     const ctx = this.ctx;
     if (!room || !ctx || !ctx.state || ctx.state !== state) return;
     this._syncCryoProps(state);
+    this._chillRows(room);
     const bodies = liveArenaBodies(state);
     const lineage = createCryoRoomLineage(state?.tick, state);
     const kernel = getCombatKernel(ctx);
@@ -2028,6 +2039,16 @@ export const survivalArena = {
     }
   },
 
+  /** The room's cold slows the light enemies; its heat burns the ones the pilot put there. */
+  _chillRows(room) {
+    const flame = burnOf({ statuses: [{ id: BURNING_STATUS_ID }] });
+    this._rows()?.visit(room.at, Math.hypot(CRYO_HALF_X, CRYO_HALF_Z), (t, i) => {
+      const zone = cryoZoneAt(room, { x: t.x(i), z: t.z(i) });
+      if (zone === 'cold' || zone === 'shock') t.mire(i, slowOf(CRYO_LOCK_STATUS_ID));
+      else if (zone === 'hot' && t.claimed(i)) t.burn(i, flame.seconds, flame.heat);
+    });
+  },
+
   _spendCryoShock(entity, runtime, kernel, shock, tick) {
     kernel.statuses.clear(entity, runtime, CRYO_LOCK_STATUS_ID, 'thermal_shock');
     kernel.statuses.clear(entity, runtime, BURNING_STATUS_ID, 'thermal_shock');
@@ -2064,7 +2085,34 @@ export const survivalArena = {
     this._installFields(deferred);
   },
 
+  /** The room's prop bodies; rows run into them as into any solid. */
+  roomProps() {
+    return [...(this._roomSolids?.values() || [])].filter((e) => e?.type === 'prop');
+  },
+
+  /** The light enemies' door, only while there are any. */
+  _rows() {
+    const pack = this.ctx?.helpers?.pack;
+    return pack?.any() ? pack : null;
+  },
+
+  /** What a jaw does to the rows: the same verdict as a hull, and in Swarm only for what the pilot put there. */
+  _crushRows(frame, toy, step, state) {
+    const run = liveSurvivalRun(state);
+    const swarm = !!run && isSwarmRuleset(run.ruleset);
+    const reach = (toy.radius || 0) + (toy.anvilRadius || 0);
+    this._rows()?.visit(toy.pos, reach, (t, i) => {
+      const b = t.world.body;
+      const body = { pos: { x: t.x(i), z: t.z(i) }, vel: { x: b.VX[i], z: b.VZ[i] }, mass: 1 / (b.INVM[i] || 1), radius: b.RAD[i] };
+      if (!stepCrusherFrame(frame, body, step, false)?.crushed) return;
+      const sprung = toy.trapAttackerId === state.playerId && frame.clock.trap === true;
+      if (swarm && !t.claimed(i) && !sprung) return;
+      t.hit(i, b.HULL[i] + b.SHIELD[i], LIGHT_CRASH, sprung);
+    });
+  },
+
   _tickToys(dt, state) {
+    this._rowFields = [];
     const toys = this._toys;
     if (!toys || toys.length === 0) return;
     // The opening lesson is a still room: the crushers and currents that shove bodies arrive
@@ -2136,6 +2184,10 @@ export const survivalArena = {
           }
           candidates = all;
         }
+        if (this._rows() && clock.phase === 'surge') {
+          if (!ram && frame.fields) this._rowFields.push(frame.fields[0]);
+          this._crushRows(frame, toy, step, state);
+        }
         const ramReachSq = ram ? (toy.radius + toy.anvilRadius) ** 2 : 0;
         for (const entity of candidates) {
           // A ship aboard a haul has no body: asking for its spec would give it one.
@@ -2172,6 +2224,12 @@ export const survivalArena = {
         const kernel = getCombatKernel(this.ctx);
         const innerSq = toy.innerRadius ** 2;
         const outerSq = toy.outerRadius ** 2;
+        // Rows burn by the room's rule for its own cohort: only what the pilot put here.
+        const flame = burnOf({ statuses: [{ id: BURNING_STATUS_ID }] });
+        this._rows()?.visit(toy.sourceCenter, toy.outerRadius, (t, i) => {
+          const distanceSq = (t.x(i) - toy.sourceCenter.x) ** 2 + (t.z(i) - toy.sourceCenter.z) ** 2;
+          if (distanceSq >= innerSq && distanceSq <= outerSq && t.claimed(i)) t.burn(i, flame.seconds, flame.heat);
+        });
         for (const entity of bodies) {
           const distanceSq = (entity.pos.x - toy.sourceCenter.x) ** 2 + (entity.pos.z - toy.sourceCenter.z) ** 2;
           if (!(distanceSq >= innerSq && distanceSq <= outerSq)) continue;
@@ -2189,6 +2247,7 @@ export const survivalArena = {
         }
       } else if (toy.kind === 'current') {
         const activeFields = currentFields(toy);
+        if (activeFields) this._rowFields.push(activeFields[0]);
         for (let b = 0; b < bodies.length; b++) {
           const entity = bodies[b];
           const body = toyBodyOf(entity);
@@ -2281,6 +2340,16 @@ export const survivalArena = {
       seen.add(entity.id);
       if (!inside.has(entity.id)) tripped = true;
     }
+    // A light enemy the pilot sent into the bed springs it too (outside Swarm, any that is fast enough).
+    this._rows()?.visit({ x: anvilX, z: anvilZ }, Math.hypot(trap.bedHalfX, trap.bedHalfZ), (t, i) => {
+      const b = t.world.body;
+      if (Math.abs(t.x(i) - anvilX) > trap.bedHalfX || Math.abs(t.z(i) - anvilZ) > trap.bedHalfZ
+        || b.VX[i] * b.VX[i] + b.VZ[i] * b.VZ[i] < minSpeedSq || (swarmRoom && !t.claimed(i))) return;
+      if (t.claimed(i)) bedPlayerActorId = playerId;
+      const id = `light:${i}:${t.world.mark.GEN[i]}`;
+      seen.add(id);
+      if (!inside.has(id)) tripped = true;
+    });
     inside.clear();
     for (const id of seen) inside.add(id);
     if ((!tripped && !toy.forgePending) || machineElapsed < trap.armS) return clock;
@@ -2448,6 +2517,10 @@ export const survivalArena = {
       const reach = billet.radius + finite(entity.radius, 0);
       if (dx * dx + dz * dz <= reach * reach && this._billetBlow(billet, entity, state.playerId)) landed = true;
     }
+    this._rows()?.visit({ x: landing.x, z: landing.z }, billet.radius, (t, i) => {
+      t.hit(i, t.world.body.HULL[i] + t.world.body.SHIELD[i], LIGHT_CRASH, true);
+      landed = true;
+    });
     if (landed) this._spendBillet(billet);
   },
 
@@ -3291,6 +3364,7 @@ export const survivalArena = {
     this._pendingRoomImpact = null;
     this._toys = [];
     this._machines = null;
+    this._rowFields = [];
     this._installedFields = [];
     this._plateTheftRunToken = null;
   },

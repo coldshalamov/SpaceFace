@@ -1,0 +1,90 @@
+// With the Big swarm on, round 1 holds sixty, not ten: no round text may state the planned count.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createBus } from '../src/core/eventBus.js';
+import { createRunState } from '../src/core/runState.js';
+import { survivalWave } from '../src/systems/survivalWave.js';
+import { swarmCourseFor, swarmCourseWords } from '../src/data/swarmCourse.js';
+import { survivalAnnounce, waveOpeningLine } from '../src/systems/survivalAnnounce.js';
+import { planWave } from '../src/systems/survivalWavePlanner.js';
+import { formatSwarmRoundName } from '../src/ui/swarmHudLayer.js';
+import { swarmEpisodeTitle } from '../src/ui/swarmJuiceHud.js';
+
+const ON = { gameplay: { lightSwarm: true } };
+const ROOMS = [null, 'helios_core', 'lagrange_crucible', 'cryo_drift'];
+const COUNT = /\b(ten|five|corsair|one gate|one hostile)\b/i;
+const words = (row) => [row.name, row.twist, row.question, row.kiln?.turn, row.kiln?.clear].filter(Boolean).join(' | ');
+
+test('the normal game keeps its words', () => {
+  const one = swarmCourseFor(1);
+  assert.equal(swarmCourseWords(one, { gameplay: {} }, {}), one);
+  assert.equal(one.name, 'Ten Wasps');
+  assert.equal(one.twist, 'Ten Wasps. One crate.');
+  assert.deepEqual(one.kiln, { turn: 'Five left. Make it look easy.', clear: 'Ten. The house has seen worse.' });
+  assert.equal(swarmCourseFor(2).twist, 'Go back for more. A Corsair is coming.');
+});
+
+test('in the big swarm, rounds 1 and 2 state no count in any room', () => {
+  for (const room of ROOMS) {
+    for (const round of [1, 2]) {
+      const row = swarmCourseWords(swarmCourseFor(round, room), ON, {});
+      assert.doesNotMatch(words(row), COUNT, `${room} ${round}`);
+    }
+  }
+  assert.equal(swarmCourseWords(swarmCourseFor(1), ON, {}).twist, 'Wasps. One crate.');
+  assert.equal(swarmCourseWords(swarmCourseFor(1, 'cryo_drift'), ON, {}).twist, 'Rope a rock.', 'no crate there');
+});
+
+test('rounds the crowd does not fill keep their words: a saucer flight, a Circuit stage', () => {
+  const one = swarmCourseFor(1);
+  assert.equal(swarmCourseWords(one, ON, { telemetry: { saucerFlight: true } }), one);
+  assert.equal(swarmCourseWords(one, ON, { telemetry: { circuit: { status: 'running' } } }), one);
+  assert.notEqual(swarmCourseWords(one, ON, { telemetry: { circuit: { status: 'overtime' } } }), one);
+});
+
+test('every reader on screen takes the crowd words', () => {
+  assert.equal(formatSwarmRoundName({ wave: 1 }, 'x', null, ON), 'Wasps');
+  assert.equal(formatSwarmRoundName({ wave: 1 }, 'x', null, { gameplay: {} }), 'Ten Wasps');
+  assert.equal(swarmEpisodeTitle(1, null, 0, ON, {}).name, 'Wasps');
+  const plan = { swarm: { killTarget: 10 }, openingLesson: true,
+    packages: [{ enemyId: 'wasp_swarmer', count: 1, gateGroup: 'front' }] };
+  assert.equal(waveOpeningLine(1, plan, null, null, { settings: ON, run: {} }),
+    'ROUND 1 — Wasps. Swing the crate into them.');
+  assert.match(waveOpeningLine(1, plan, null, null, { settings: { gameplay: {} }, run: {} }),
+    /^ROUND 1 — Ten Wasps\. One hostile\. /);
+});
+
+// The line the room says aloud at round start, through the announcer's own opening.
+function spoken(wave, settings) {
+  const said = {};
+  const plan = planWave({ seed: 7, arenaId: 'helios_core', wave, mode: 'swarm', teachOpening: wave === 1 });
+  survivalAnnounce._speakOpening.call({ state: { settings, run: { arenaId: 'helios_core' }, entities: new Map() }, _plan: plan,
+    _say: (_channel, key, line) => { said[key.split(':')[2]] = line; return true; }, _speakChampionApproach() {} }, wave);
+  return said.twist;
+}
+
+test('the announcer speaks the words that are true for the round', () => {
+  const lines = {
+    1: ['Ten Wasps. One crate.', 'Wasps. One crate.'],
+    2: ['Go back for more. A Corsair is coming.', 'Go back for more.'],
+    11: ['Kill the Warden. The rest go bare.', 'Kill the Wardens. The rest go bare.'],
+    26: ['Two Wardens. Crack one wing first.', 'Wardens. Crack a wing first.'],
+    29: ['Forty quiet seconds. Then every gate opens.', 'No quiet tonight. Here they all come.'],
+  };
+  for (const [wave, [normal, big]] of Object.entries(lines)) {
+    assert.equal(spoken(Number(wave), { gameplay: {} }), normal, `normal ${wave}`);
+    assert.equal(spoken(Number(wave), ON), big, `big swarm ${wave}`);
+  }
+});
+
+test('the Choir keeps one zealot as a ship, because only a ship can be the singer', () => {
+  const run = Object.assign(createRunState({ kind: 'survival', ruleset: 'swarm', seed: 7 }), { phase: 'active', wave: 23, arenaId: 'helios_core' });
+  const bus = createBus();
+  survivalWave.init({ bus, helpers: { pack: { spawn: () => true, count: () => 0 } },
+    state: { mode: 'flight', playerId: 1, simTime: 0, tick: 0, settings: ON, run,
+      entities: new Map([[1, { id: 1, pos: { x: 0, z: 0 }, alive: true }]]) } });
+  bus.emit('run:wavePlanned', { wave: 23, plan: planWave({ seed: 7, arenaId: 'helios_core', wave: 23, mode: 'swarm' }) });
+  assert.deepEqual(survivalWave._pending.map((item) => [item.entry.enemyId, item.entry.count]), [['choir_zealot', 1]]);
+  assert.ok(survivalWave._light.total > 100, 'and the crowd still comes');
+  survivalWave.destroy();
+});

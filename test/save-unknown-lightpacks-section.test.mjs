@@ -1,9 +1,5 @@
-// Blood-boundary (master side): the optional lightPacks section is owned by
-// Claude's battle system in the combined tree. Plain master has no owner for
-// it, so a Blood-authored envelope opened here must still load (raid replans,
-// credits/cargo intact) and be re-savable — with the section dropped, never
-// echoed back as if master understood it. Malformed payloads degrade the same
-// way. See .devshots/blood-foundation/muse.md for the handoff note.
+// A lightPacks section from an earlier Blood build: rows without permanent numbers. The battle system owns the
+// section now and must refuse such a pack whole. The save still loads, pays nothing and does not echo it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { boot } from './fixtures/save-capture-scenarios.mjs';
@@ -17,14 +13,14 @@ const LIGHT_PACKS = {
   }],
 };
 
-test('unknown lightPacks section loads on master and drops on re-save', t => {
+test('a lightPacks section in the older shape loads, and drops on re-save', t => {
   const sim = boot(4242);
   t.after(() => sim.dispose());
   const saver = sim.registry.get('save');
   const creditsBefore = sim.state.player.credits;
 
   const data = JSON.parse(JSON.stringify(saver.serializeData()));
-  assert.equal('lightPacks' in data, false, 'master capture writes no lightPacks section');
+  assert.equal('lightPacks' in data, false, 'no raid, no section');
   data.lightPacks = structuredClone(LIGHT_PACKS);
 
   saver._restore(data, 'quick');
@@ -32,8 +28,8 @@ test('unknown lightPacks section loads on master and drops on re-save', t => {
   sim.runTicks(30);
   assert.equal(sim.state.player.credits, creditsBefore, 'post-load ticks stay settled (raid replan pays nothing)');
 
-  const again = saver.serializeData();
-  assert.equal('lightPacks' in again, false, 'master re-save drops the unowned section instead of echoing it');
+  const again = JSON.parse(JSON.stringify(saver.serializeData()));
+  assert.equal('lightPacks' in again, false, 'the refused pack is not written back');
 });
 
 test('malformed lightPacks payloads are ignored like any unknown section', t => {
