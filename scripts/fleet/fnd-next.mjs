@@ -3,7 +3,8 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { deferredJob as deferred, dirtyFiles, landingChecker, packetChangesPaths, pathsOverlap, readFoundationJobs, reservations, serialResources } from '../../plans/first-hour/fh2-status.mjs';
+import { bloodChanges, bloodNote, deferredJob as deferred, dirtyFiles, landingChecker, packetChangesPaths,
+  pathsOverlap, readFoundationJobs, reservations, serialResources } from '../../plans/first-hour/fh2-status.mjs';
 import { parseDelete } from '../lib/landingDeletes.mjs';
 
 const fleet = '.devshots/fleet';
@@ -96,7 +97,7 @@ export function deliveryBoard(job, files) {
   return files.some(p => /^(?:src\/(?:ui|render|art|audio|presentation|systems\/mobile)|styles|assets|public)(?:\/|$)|\.(?:css|html|glsl|glb)$/i.test(p)) ? 'engine' : board;
 }
 
-export function planBatch({ jobs, landed = new Set(), dirty = [], running = [], queued = [],
+export function planBatch({ jobs, landed = new Set(), dirty = [], blood = [], running = [], queued = [],
   claims = [], width = 3, only = [], worker, board, packet = () => [], turns = false }) {
   if (!Number.isSafeInteger(width) || width < 1) throw Error('Width must be a positive integer');
   if (worker && !['codex', 'deepseek'].includes(worker)) throw Error('Use --worker=codex or --worker=deepseek');
@@ -158,6 +159,8 @@ export function planBatch({ jobs, landed = new Set(), dirty = [], running = [], 
     // one finished camera job once hid some 500 others here. Only a missing prerequisite changes the order.
     const conflict = job.landsDirty === true ? undefined : files.find(p => dirty.some(d => overlaps(p, d)));
     if (conflict) notes.push({ reason: 'dirty', detail: conflict });
+    const sharedBlood = bloodNote(files, blood);
+    if (sharedBlood) notes.push(sharedBlood);
     const alone = job.parallelSafe === false;
     const keys = resources(job, files, turns);
     const clash = locked.find(l => keys.some(k => overlaps(k, l.path)));
@@ -210,7 +213,7 @@ export function pickLive({ width, only = [], claim = false, worker, board, turns
   const pick = claims => {
     // A landed job holds no file and no replay turn, even when its run folder was never closed.
     const { running, queued } = activeWork(jobs.filter(j => !landed.has(j.id)));
-    const result = planBatch({ jobs, landed, dirty: dirtyFiles(), running, queued, claims: claims.filter(c => !landed.has(c.id)),
+    const result = planBatch({ jobs, landed, dirty: dirtyFiles(), blood: bloodChanges(), running, queued, claims: claims.filter(c => !landed.has(c.id)),
       width, only, worker, board, turns, packet: packetChangesPaths });
     if (gitHead() !== head) throw Error('HEAD changed during selection. Run the picker again.');
     return { head, integrated: landed.size, open: jobs.length - landed.size, ...result };
@@ -250,10 +253,14 @@ async function main(args) {
   if (args.includes('--json')) { console.log(JSON.stringify({ ...result, claimed: claim })); return; }
   const { active, picks, blocked, decisions } = result;
   console.log((result.open - result.deferred) + ' in scope · ' + result.deferred + ' deferred · active ' + (active.join(', ') || 'none') + ' · ' + (claim ? 'assigned' : 'preview'));
+  const briefs = args.includes('--briefs') || claim;
   for (const p of picks) {
-    console.log(args.includes('--briefs') || claim ? formatBrief(p, result.head) :
+    console.log(briefs ? formatBrief(p, result.head) :
       [p.id, val('--board') ? p.board : p.role, p.job.outcome || p.job.domain, p.job.title].join('\t'));
-    for (const n of p.notes || []) console.log(`note for ${p.id}: ${n.reason} ${n.detail ? JSON.stringify(n.detail) : ''}`.trimEnd());
+    for (const n of p.notes || []) {
+      if (briefs && n.reason === 'blood-core') continue;
+      console.log(`note for ${p.id}: ${n.reason} ${n.detail ? JSON.stringify(n.detail) : ''}`.trimEnd());
+    }
   }
   if (decisions.length) console.log('Lead must correct the brief before assignment: ' + decisions.map(d => d.id).join(', '));
   if (args.includes('--explain') || val('--only') || !picks.length) {

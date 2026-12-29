@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import test from 'node:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,7 +8,7 @@ import { changeClaims, inheritedPriority, planBatch, validateGraph } from '../sc
 import { formatBrief } from '../scripts/fleet/fnd-packet.mjs';
 import { planEdit } from '../scripts/fleet/fnd-edit.mjs';
 import { readFoundationJobsAt } from '../scripts/lib/landingDeletes.mjs';
-import { assignmentsFor, landingChecker } from '../plans/first-hour/fh2-status.mjs';
+import { assignmentsFor, bloodChanges, landingChecker, packetTextForJob } from '../plans/first-hour/fh2-status.mjs';
 import { STALE_MS, releaseTurn, takeTurn } from '../scripts/fleet/replay-turn.mjs';
 
 const job = (id, files, extra = {}) => ({ id, title: id, design: `Build ${id}`, check: `Check ${id}`, files, ...extra });
@@ -262,6 +263,47 @@ test('a glob job is told of an edited folder, and a second writer of a test is t
   assert.deepEqual(result.picks[0].notes[0].detail, 'src/systems');
   assert.deepEqual(result.picks[2].notes[0].detail, { id: 'B', path: 'test/shared.test.mjs' });
   assert.deepEqual(result.blocked, []);
+});
+
+test('Blood changes appear only on the unmerged side and only for source files', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'fnd-blood-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=fixture', '-c', 'user.email=fixture@example.test',
+    '-c', 'commit.gpgSign=false', '-c', 'core.hooksPath=.git/hooks', ...args], { cwd, stdio: 'pipe' });
+  git('init', '--template=', '-b', 'master');
+  git('commit', '--allow-empty', '-m', 'start');
+  assert.deepEqual(bloodChanges(cwd), []);
+  git('branch', 'blood-core');
+  mkdirSync(join(cwd, 'src'));
+  writeFileSync(join(cwd, 'src', 'menu.js'), 'master');
+  git('add', 'src');
+  git('commit', '-m', 'menu');
+  git('switch', 'blood-core');
+  mkdirSync(join(cwd, 'src'), { recursive: true });
+  writeFileSync(join(cwd, 'src', 'crowd.js'), 'Blood');
+  writeFileSync(join(cwd, 'notes.md'), 'unrelated');
+  git('add', 'src', 'notes.md');
+  git('commit', '-m', 'crowd');
+  assert.deepEqual(bloodChanges(cwd), ['src/crowd.js']);
+  git('switch', 'master');
+  git('merge', '--no-edit', 'blood-core');
+  assert.deepEqual(bloodChanges(cwd), []);
+});
+
+test('Blood overlap advises batch and direct workers without blocking picks or expanding scope', () => {
+  const jobs = [job('A', ['src/combat/*.js']), job('B', ['src/combatExtra/aim.js']),
+    job('C', ['src/shared.js'], { domain: 'engine' })];
+  const blood = ['src/combat/aim.js', 'src/shared.js'];
+  const batch = planBatch({ jobs, blood });
+  assert.deepEqual(ids(batch), ['A', 'B', 'C']);
+  assert.deepEqual(batch.picks.map(p => p.notes?.[0]?.detail), ['src/combat/aim.js', undefined, 'src/shared.js']);
+  assert.deepEqual(batch.picks.map(p => p.resources), planBatch({ jobs }).picks.map(p => p.resources));
+  const named = planBatch({ jobs, blood, only: ['C'] }).picks[0];
+  const brief = formatBrief(named);
+  assert.equal(packetTextForJob(jobs[2], { blood }), brief);
+  assert.match(brief, /Blood also changes src\/shared.js.*BLOOD_FOUNDATION.md/);
+  assert.doesNotMatch(brief, /combat\/aim/);
+  assert.doesNotMatch(packetTextForJob(jobs[2], { blood: [] }), /Blood also changes/);
 });
 
 test('the live foundation resolves every current gameplay group once and each dependency can run', () => {

@@ -159,7 +159,30 @@ export function jobForPacket(jobs, packetId) {
 
 const oneLine = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 
-export function formatBrief({ id, job, files, board = job.board }, head) {
+// Compare only Blood's side of the fork. Once master contains its tip the delta is empty.
+export function bloodChanges(cwd = REPO) {
+  try {
+    return execFileSync('git', ['diff', '--name-only', '--no-renames', '-z',
+      'refs/heads/master...refs/heads/blood-core', '--', 'src/'],
+    { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).split('\0').filter(Boolean);
+  } catch {
+    // Optional local branch, often absent in CI or a shallow checkout.
+    return [];
+  }
+}
+
+export function bloodNote(files, changed) {
+  const hits = changed.filter(path => files.some(file => pathsOverlap(file.toLowerCase(), path.toLowerCase())));
+  if (!hits.length) return;
+  return { reason: 'blood-core', detail: hits.slice(0, 3).join(', ') + (hits.length > 3 ? ' +' + (hits.length - 3) : '') };
+}
+
+function handoff(notes) {
+  const shared = notes.find(n => n.reason === 'blood-core');
+  return shared && 'Blood also changes ' + shared.detail + '. Check plans/first-hour/BLOOD_FOUNDATION.md and coordinate one writer per shared path.';
+}
+
+export function formatBrief({ id, job, files, board = job.board, notes = [] }, head) {
   const outcome = job.player || job.outcome || job.title;
   const creative = ['art', 'ui', 'design', 'sound'].includes(board) && (job.player || job.outcome);
   const bounded = board === 'inference' || board === 'ember';
@@ -171,6 +194,7 @@ export function formatBrief({ id, job, files, board = job.board }, head) {
     ['Number: ' + String(outcome).replace(/\s+/g, ' '), 'Changes: ' + files.join(', '),
       'Budget: ' + (job.budgetMin || 90) + ' minutes', head && 'Base ' + head].filter(Boolean).join('\n'),
     direction,
+    handoff(notes),
     // Avoid anchoring visual and game design to a previous implementation recipe.
     // Keep the complete row discoverable for numbers, source references and special cases.
     !creative && job.design && (bounded ? '## Build\n' : '## Suggested approach\n') + job.design,
@@ -179,10 +203,10 @@ export function formatBrief({ id, job, files, board = job.board }, head) {
     job.deletes?.length && 'Remove these in the same change\n' + job.deletes.map(d => '- ' + d).join('\n'),
     ...(job.builtButOff || []).filter(b => b.remaining).map(b => b.title + ' · ' + b.remaining),
     bounded && job.leadNotes?.join('\n'),
-    'Consider a focused check of the result. For visuals, judge it at play size.',
+    'Run the smallest check that proves the change. Judge visuals at play size. Share full launches across related changes.',
     job.readTests?.length && 'Read-only tests if relevant\n' + job.readTests.join(' '),
     job.movesReplays && 'Mention intentional simulation changes in the commit.',
-    'Commit your paths locally with [FND:' + id + '] only when complete. Leave pushes and Play to the owner.',
+    'Commit checked paths promptly on local master with [FND:' + id + '] for the completed job. The queue handles pushes. Leave Play unchanged.',
   ];
   return sections.filter(Boolean).join('\n\n') + '\n';
 }
@@ -190,8 +214,9 @@ export function formatBrief({ id, job, files, board = job.board }, head) {
 export function packetTextForJob(job, options = {}) {
   const packetId = String(options.packetId || job?.packetId || job?.id || 'packet').replace(/\.md$/, '');
   const files = (job?.files || []).map(String).filter(Boolean);
+  const notes = [bloodNote(files, options.blood ?? bloodChanges())].filter(Boolean);
   // Direct launches and the queue should hand builders the same foundation brief.
-  if (job?.domain) return formatBrief({ id: job.id, job, files: [...new Set([...files, ...(job.tests || [])])] });
+  if (job?.domain) return formatBrief({ id: job.id, job, files: [...new Set([...files, ...(job.tests || [])])], notes });
   const budgetMin = Number(job?.budgetMin);
   const budget = Number.isFinite(budgetMin) && budgetMin > 0 ? Math.round(budgetMin) : 90;
   let briefText = String(job?.design || '').trim();
@@ -206,6 +231,7 @@ export function packetTextForJob(job, options = {}) {
       `Changes: ${files.length ? files.join(', ') : (job?.brief || 'see Brief')}`,
       `Number: ${oneLine(job?.player || job?.outcome || job?.title || packetId)}`,
     ].join('\n'),
+    handoff(notes),
     `## Brief\n${briefText}`,
     (job?.dependsOn?.length ? `DependsOn: ${job.dependsOn.join(', ')}` : ''),
     (job?.deletes?.length ? `## Remove in the same change\n${job.deletes.map((d) => `- ${d}`).join('\n')}` : ''),
