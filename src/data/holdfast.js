@@ -12,11 +12,11 @@ import { sectorLocalToGlobalForSector } from './sectorCoordinates.js';
 
 export const HOLDFAST = Object.freeze({
   sectorId: 'sector_haumea_rift',
-  // The anchor post on the fissure lip, near the Seam-Light's still-burning
-  // worklight (station_haumea_rift 420,-780; the lip's poi reads 0,180).
+  // The southern lip between the Glass Harp and the observatory. Keep
+  // all four banks clear of the streamed ice field's lower rim at z=60.
   // Authored in the sector's own coordinates, placed in the world here.
-  post: Object.freeze(sectorLocalToGlobalForSector({ x: -140, z: 300 }, 'sector_haumea_rift')),
-  // Work west, clear of the Glass Harp's three resonators and the Cracker.
+  post: Object.freeze(sectorLocalToGlobalForSector({ x: -140, z: -260 }, 'sector_haumea_rift')),
+  // Work east, clear of the Glass Harp's three resonators and the Cracker.
   clampCount: 4,
   clampBearing: Math.PI,
   clampSpacing: 140,
@@ -39,7 +39,7 @@ export const HOLDFAST = Object.freeze({
   // previous release. Two outriders can replace a miss or a shattered spire.
   spireCount: 6,
   // [step on the clamp row, offset across its bank]
-  spireBank: Object.freeze([[0, -198], [1, 224], [2, -238], [3, 196], [4, -266], [2, 375]].map(Object.freeze)),
+  spireBank: Object.freeze([[0, -198], [1, 224], [2, -238], [3, 196], [4, -266], [5, 100]].map(Object.freeze)),
   // story flags: the crack meter, the held receipt, the pay, the durability.
   crackFlag: 'holdfast_crack',
   heldFlag: 'holdfast_held',
@@ -48,7 +48,7 @@ export const HOLDFAST = Object.freeze({
   goneFlag: 'holdfast_gone',
   sender: 'HOLDFAST / AN-1',
   callsign: 'AN-1',
-  announce: 'AN-1 west of the fissure. Four clamps are empty. Tow ice at an amber jaw. Cut on white and I’ll brake it.',
+  announce: 'AN-1 south of the Glass Harp. Four clamps are empty. Tow ice at an amber jaw. Cut on white and I’ll brake it.',
   seatLine: 'SPIRE SEATED. THE CRACK GIVES BACK.',
   heldLine: 'RIFT HELD. Rope the gold fragment off the last clamp for a Line Class.',
   // Canon payoff line: "Holding. Holding. Holding."

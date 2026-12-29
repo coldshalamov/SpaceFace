@@ -21,6 +21,9 @@ import {
   holdfastSpireOwed, holdfastDriftHome, holdfastFragmentSpot, holdfastSlipped, holdfastCatchSpeed,
 } from '../characters/holdfastRules.js';
 import { occupantGenerationOf } from '../core/entity.js';
+import { playerBearingLetter } from '../core/playerCompass.js';
+import { resolveActionLabel } from '../data/inputBindingLabels.js';
+import { activeRaceMission } from './racingSteer.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { VERGE_LINE_TRIAL } from '../data/factions/vergelayers.js';
 
@@ -96,12 +99,13 @@ export function createHoldfast() {
       this.state = ctx.state; this.bus = ctx.bus; this.helpers = ctx.helpers || {};
       this._unsubs = [];
       this._announced = false;
+      this._guided = false;
       this._tow = null;
       this._lastT = null; // crack baseline — re-anchored on every seam, never dt-guessed
       const on = (event, fn) => {
         const off = this.bus?.on(event, fn); if (typeof off === 'function') this._unsubs.push(off);
       };
-      const seam = () => { this._announced = false; this._lastT = null; this._tow = null; };
+      const seam = () => { this._announced = this._guided = false; this._lastT = null; this._tow = null; };
       on('sector:enter', () => {
         seam();
         this._sync();
@@ -218,6 +222,21 @@ export function createHoldfast() {
         id, sender: HOLDFAST.sender, category: 'story', text, ttl, persist: false,
       });
     },
+    _guide(s, spires) {
+      const p = this._entity(s.playerId);
+      if (!p?.alive || !p.pos || p.flags?.docked || s.player?.tether?.active || activeRaceMission(s)) return;
+      let ice, range = 240;
+      for (const e of spires) {
+        if (!e?.pos || !e.alive || e.data?.holdfastAnchored) continue;
+        const d = Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z);
+        if (d < range) { range = d; ice = e; }
+      }
+      if (!ice) return;
+      this._guided = true;
+      const key = resolveActionLabel(s, 'tether', { empty: 'Line' });
+      const dir = playerBearingLetter(ice.pos.x - p.pos.x, ice.pos.z - p.pos.z);
+      this._say('holdfast_tow', `${key} rope the blue spire ${dir} ${Math.ceil(range)} m. Tow at amber. ${key} cut on white.`);
+    },
     /** Top the drift stock back to the authored count — a spire the clamps seat
      *  or violence breaks is owed back to the rift, which keeps spalling. Free
      *  seat indexes come from data stamps, never entity ids. */
@@ -300,6 +319,7 @@ export function createHoldfast() {
       if (!robot || !robot.pos) return;
       const flags = this._flags();
       if (!flags) return;
+      if (!this._guided && !flags[HOLDFAST.paidFlag] && s.mode === 'flight') this._guide(s, spires);
       const dv = holdfastDriftHome(robot);
       if (dv && robot.mass > 0) {
         queuePhysicsImpulse(robot, { x: dv.x * robot.mass, z: dv.z * robot.mass }, { tick: s.tick });
