@@ -92,6 +92,44 @@ test('the camera installs the Swarm distance on entry, the wheel choice sticks p
   assert.equal(state.camera.zoom, SWARM_CHASE_ZOOM + 30, "the pilot's Swarm choice sticks for the session");
 });
 
+for (const transition of ['dock', 'swarm']) {
+  test(`a partial zoom gesture cannot switch the view after ${transition}`, () => {
+    const { state, player, camera, follow } = makeFlight({ kind: 'adventure', phase: 'active' });
+    state.settings.gameplay.steeringView = 'overhead';
+    player.prevRot = .25;
+    player.rot = .5;
+    follow();
+    const push = () => camera.applyZoomCommand({ delta: -1.8 });
+    camera.applyZoomCommand({ level: 45 });
+    push();
+    follow();
+    assert.equal(state.camera.viewKind, 'overhead');
+    if (transition === 'dock') {
+      state.ui.docked = true;
+      follow();
+      state.ui.docked = false;
+    } else {
+      state.run = swarmRun();
+      follow();
+      assert.equal(state.camera.zoom, SWARM_CHASE_ZOOM);
+      camera.applyZoomCommand({ level: 45 });
+    }
+    follow();
+    push();
+    follow();
+    assert.equal(state.camera.viewKind, 'overhead', transition);
+    push();
+    follow();
+    assert.equal(state.camera.viewKind, 'racing', 'deliberate squeeze still enters chase');
+    assert.ok(state.camera.viewMix > 0);
+    camera.applyZoomCommand({ delta: 8 });
+    follow();
+    assert.equal(state.camera.viewKind, 'overhead');
+    assert.equal(state.camera.zoom, 45);
+    assert.equal(state.settings.gameplay.steeringView, 'overhead');
+  });
+}
+
 test('a Swarm retry keeps the Swarm distance through the real run reset', async (t) => {
   const page = createBus();
   let opts;

@@ -695,12 +695,14 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     // before this frame: that 144 is the reset's, not the pilot's, so it is never kept.
     const newRun = state.meta !== _doorRun;
     _doorRun = state.meta;
+    // Keep the chosen distance, never an unfinished push past the zoom stop.
+    if (state.ui?.docked) _viewPush = 0;
     if (door === _door && !newRun) {
       _doorRequest[door] = c.zoom;
       return;
     }
     const leaving = _door;
-    if (leaving != null) c.zoomView = null;
+    if (leaving != null) { c.zoomView = null; _viewPush = 0; }
     _door = door;
     if (leaving != null && !newRun) _doorRequest[leaving] = c.zoom;
     // The first door keeps the request the camera was built with (a restored or phone-seeded
