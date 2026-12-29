@@ -68,4 +68,3 @@ export function applyCharacterControls(row, frame, life) {
   row.data[frame.key] = pose;
   row.characterClock = true;
 }
-

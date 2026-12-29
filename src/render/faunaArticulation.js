@@ -175,4 +175,3 @@ export function bindFaunaAnatomy(root, parts, species, entity) {
     return 1 + .7 * defend - .4 * flee + .33 * alert + .2 * feed;
   };
 }
-
