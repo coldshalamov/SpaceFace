@@ -307,13 +307,8 @@ export class Sg02DynamicBodyOwner {
   /** Ask the next sync pass to reconcile every binding once through the reference pose path. */
   reseedWorldPoseBindings() { this._poseReseed = true; }
 
-  /**
-   * Drain the world's pose change list immediately before native sync. Each listed slot is
-   * resolved by transform world, bound entity, occupant generation and slot to the owner's
-   * record; only a displaced tracked body reaches the reference resync (origin + resync
-   * epsilon), so an unchanged resting body pays no pose read or comparison. A stale slot,
-   * lost binding or journal overflow asks for one full reseed instead.
-   */
+  /** Before native sync, compare only displaced bodies of the current generation.
+   * A stale slot, lost binding or journal overflow requests one full reseed. */
   drainWorldPoseChanges(state) {
     const transforms = state && state.transforms;
     if (!transforms || typeof transforms.drainPoseChanges !== 'function') {
@@ -364,14 +359,18 @@ export class Sg02DynamicBodyOwner {
       && world.isLive(slot) && world.entityIds[slot] === id;
   }
 
-  /** A scripted teleport of a live body (physics' world:playerRelocated seam): push the entity's
-   * pose into its native body now instead of at the next sync, so no step in between can write
-   * the body's old pose back over it. False when the entity has no current record here. */
+  /** Commit a scripted teleport before a native step can overwrite it with the old pose. */
   resyncEntityPose(entity) {
     if (!entity || entity.alive === false || !this._bodyPlugins.custody.mutationReady(this)) return false;
     const rec = this.records.get(entity.id);
     if (!rec || rec.entity !== entity || !rec.body || recordBelongsToPriorLife(rec, entity)) return false;
-    return this._maybeResyncBodyPose(rec, entity);
+    const row = this._rowOf(rec);
+    if (!this._maybeResyncBodyPose(rec, entity, row)) return false;
+    // Publish this edit but only resync if another write follows it.
+    if (row >= 0 && this._isTrackedWorldPose(entity, row, entity.id)) {
+      this._poseWorld.notePoseWriteback(this._bodyTable.slot[row]);
+    }
+    return true;
   }
 
   /**

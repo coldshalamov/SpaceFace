@@ -201,6 +201,18 @@ test('owner: the world pose list feeds only displaced tracked bodies and tags wr
     assert.equal(bodyPose.z, -35);
     assert.equal(restReads, 0);
 
+    moved.pos.x = 490;
+    assert.equal(owner.resyncEntityPose(moved), true);
+    owner.drainWorldPoseChanges(state);
+    assert.equal(owner._worldPoseDrained, 0, 'an immediate native write consumed this displacement');
+    moved.pos.x = 500;
+    assert.equal(owner.resyncEntityPose(moved), true);
+    moved.pos.z = 12;
+    owner.drainWorldPoseChanges(state);
+    assert.equal(owner._worldPoseDrained, 1, 'a later world edit in the same tick wins');
+    owner.syncFromEntityLayers([], [moved, rest], 0);
+    assert.equal(movedRec.body.translation().z, 12);
+
     // Solver writeback lists poseStamp for publication but not the world pose log, so the next
     // drain neither resyncs nor wakes the body from its own writeback.
     owner.drainWorldPoseChanges(state);
