@@ -186,6 +186,41 @@ test('Rapier Kestrel hits every horizontal span at combat height, clears the div
   assert.deepEqual(problems, []);
 });
 
+test('the freight and a pilot alongside have a way out to the nearest start, clear of the real hulls', async () => {
+  const owner = await createSg02DynamicBodyOwner({ publishTelemetry:false });
+  let revision = 0;
+  try {
+    for (const site of FLIGHT_PASSAGES) {
+      const { ship, rows, load, at } = rig(site);
+      owner.syncFromEntityLayers(rows, [ship, load], ++revision, null, { budgetMints:false });
+      const body = owner.records.get(ship.id).body.translation();
+      const shapes = rows.flatMap(row => owner.records.get(row.id).colliders);
+      const path = site.towPath;
+      assert.deepEqual(path[0], site.load.slice(1, 3));
+      assert.deepEqual(path.at(-1), [0, site.load[2] > 0 ? PASSAGE_EXIT + 30 : PASSAGE_ENTRY - 30]);
+      let width = Infinity;
+      function check([x, z], [tx, tz]) {
+        // Sample every four metres. Even midway between samples this
+        // reserves at least 22 m about the centre for a 12 m load.
+        const n = Math.ceil(Math.hypot(tx - x, tz - z) / 4);
+        for (let i = 0; i <= n; i++) {
+          const p = at(x + (tx - x) * i/n, z + (tz - z) * i/n);
+          const from = { x:p.x - ship.pos.x + body.x, y:body.y, z:p.z - ship.pos.z + body.z };
+          for (const shape of shapes) {
+            const q = shape.projectPoint(from, true).point;
+            width = Math.min(width, Math.hypot(q.x - from.x, q.y - from.y, q.z - from.z));
+          }
+        }
+      }
+      for (let i = 1; i < path.length; i++) check(path[i - 1], path[i]);
+      const [x, z] = path[0];
+      check([x - 30 * Math.sign(x), z], path[1]);
+      assert.ok(width >= 24, site.name + ' clearance ' + width);
+      owner.syncFromEntityLayers([], [], ++revision, null, { budgetMints:false });
+    }
+  } finally { owner.dispose(); }
+});
+
 test('the monoliths stop ships and fire at the same faces above and below the combat plane', async () => {
   const owner = await createSg02DynamicBodyOwner({ publishTelemetry:false });
   let revision = 0, stones = 0;

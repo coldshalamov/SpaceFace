@@ -17,6 +17,7 @@ export const FRONTIER_PASSAGES = [
       ['spar', 97, 166, 77, -24],
     ],
     load: ['cage', 106, -65, 43, 'Blind courier recorder', 'cmdty_salvage_electronics', 3],
+    towTurn: [48, -119],
     flank: [[-100, -131], [-148, -47], [-129, 127], [-94, 182]], tactic: 'charge',
   },
   {
@@ -47,9 +48,10 @@ export const FRONTIER_PASSAGES = [
       ['truss', -224, 25, 140, 90],
       ['bow', 116, -152, 90, 7],
       ['corvette', 155, -34, 98, 91],
-      ['stern', 138, 150, 101, -18],
+      ['stern', 177, 158, 101, -51],
     ],
     load: ['cage', 119, 62, 72, 'Ejected ordnance rack', 'cmdty_munitions', 1],
+    towTurn: [144, 104],
     flank: [[-132, -147], [-154, -61], [-152, 92], [-123, 167]], tactic: 'boost',
   },
   {
@@ -66,13 +68,14 @@ export const FRONTIER_PASSAGES = [
       ['baffle', 107, 179, 77, 0],
     ],
     load: ['ore', -104, -54, 35, 'Plinth lens', 'cmdty_crystal_lumin', 1],
+    towTurn: [-48, -84],
     flank: [[107, -116], [132, 24], [80, 99], [0, 140]], tactic: 'charge',
   },
   {
     sectorId: 'sector_rhea_cinder', name: 'Slag Catch',
     bank: { index: 3, kind: 'load' },
     center: [-820, -1740], angle: -132, type: 'ambush_lane',
-    reason: 'Draw raiders past the loose quench tank or dive under the chute to restore shields.',
+    reason: 'Dive for shields or bank the quench tank. Lead a pirate west around the chute toward the Sker gate. CN-2 pays for kills inside the blue rail.',
     bars: [
       ['barge', 0, 0, 146, 0],
       ['slag', -106, -149, 56, 0],
@@ -83,6 +86,7 @@ export const FRONTIER_PASSAGES = [
       ['drum', 85, 127, 41, 0],
     ],
     load: ['tank', -97, 45, 79, 'Quench tank', 'cmdty_fuel_cells', 1],
+    towTurn: [-36, 135],
     flank: [[111, -120], [130, 30], [163, 160], [113, 212]], tactic: 'shield',
   },
   {
@@ -118,6 +122,7 @@ export const FRONTIER_PASSAGES = [
       ['cage', 226, 127, 67, 61],
     ],
     load: ['cage', -117, 39, 55, 'Unlogged freight pod', 'cmdty_polymers', 1],
+    towTurn: [-24, 117],
     flank: [[56, -118], [129, -50], [120, 45], [12, 135]], tactic: 'boost',
   },
   {
@@ -169,6 +174,7 @@ export const FRONTIER_PASSAGES = [
       ['spar', -134, 214, 100, 14],
     ],
     load: ['cage', 147, -20, 65, 'Sounding case', 'cmdty_electronics', 1],
+    towTurn: [228, -122],
     flank: [[0, -101], [-146, -51], [-146, 142], [-33, 173]], tactic: 'charge',
   },
   {
@@ -204,6 +210,7 @@ export const FRONTIER_PASSAGES = [
       ['stern', -225, 94, 90, -60],
     ],
     load: ['scrap', 101, 79, 82, 'Licensed plate offcut', 'cmdty_comp_hullplate', 1],
+    towTurn: [48, 133],
     flank: [[-84, -131], [-151, -35], [-152, 39], [-65, 134]], tactic: 'charge',
   },
   {
@@ -238,6 +245,7 @@ export const FRONTIER_PASSAGES = [
       ['rail', 125, 154, 117, 0],
     ],
     load: ['cage', 139, 29, 90, 'Ninety-ton test cage', 'cmdty_refined_metals', 1],
+    towTurn: [24, 131],
     flank: [[0, -95], [-137, -53], [-137, 53], [0, 95]], tactic: 'shield',
   },
   {
@@ -250,11 +258,12 @@ export const FRONTIER_PASSAGES = [
       ['bow', -126, -123, 105, 13],
       ['truss', -186, -44, 92, 112],
       ['spar', -181, 67, 94, 61],
-      ['stern', -127, 167, 91, 32],
+      ['stern', -158, 176, 91, 49],
       ['corvette', 228, -40, 90, 60],
       ['spar', 200, 108, 109, 107],
     ],
     load: ['tank', -111, 46, 49, 'Hauler medical canister', 'cmdty_medical', 1],
+    towTurn: [-120, 100],
     flank: [[127, -115], [142, 18], [127, 154], [9, 190]], tactic: 'shield',
   },
 ];

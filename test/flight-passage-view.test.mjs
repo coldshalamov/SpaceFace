@@ -197,6 +197,53 @@ test('the light batch follows rebasing, leaves ordinary flight alone and never l
   assert.equal(scene.children.length, 0);
 });
 
+test('only the attached local load lights a way out, and the start takes over without another draw', () => {
+  const state = createGameState(47), scene = new THREE.Scene();
+  const view = createPassageView(scene, state);
+  state.mode = 'flight';
+  state.playerId = 7;
+  const countMint = batch => {
+    let n = 0;
+    const c = new THREE.Color();
+    for (let i = 0; i < batch.count; i++) {
+      batch.getColorAt(i, c);
+      if (c.getHex() === 0x84ffde) n++;
+    }
+    return n;
+  };
+  for (const site of FLIGHT_PASSAGES) {
+    const id = state.world.currentSectorId = site.sectorId;
+    const pos = sectorLocalToGlobalForSector(passagePoint(site, ...site.towPath[0]), id);
+    state.entities.set(7, { id:7, alive:true, pos });
+    state.entities.set(11, { id:11, alive:true, data:{ oneOffId:site.id + '_load' } });
+    state.player.tether = { active:true, targetId:8 };
+    state.passageLampView = null;
+    Object.assign(state.settings.gameplay, { steeringView:'racing', steeringViewChosen:true });
+    view.frame();
+    const [batch] = scene.children, plain = batch.count;
+    assert.equal(countMint(batch), 0);
+    state.player.tether.targetId = 11;
+    view.frame();
+    assert.equal(batch.count, plain + 4);
+    assert.equal(countMint(batch), 4, site.name);
+    assert.ok(batch.count <= batch.instanceMatrix.count, site.name);
+    assert.ok(batch.geometry.index.count / 3 * batch.count < 16000, site.name);
+    const version = batch.instanceMatrix.version;
+    view.frame();
+    assert.equal(batch.instanceMatrix.version, version);
+    const first = { beams:0, turns:0, hoops:0 };
+    state.passageLampView = { id:site.id, dir:-Math.sign(site.load[2]), ...first, load:first };
+    view.frame();
+    assert.equal(batch.count, plain);
+    assert.equal(countMint(batch), 2);
+    state.player.tether.active = false;
+    state.passageLampView = null;
+    view.frame();
+    assert.equal(countMint(batch), 0);
+  }
+  view.dispose();
+});
+
 test('a cleared mark shines mint, the next mark brightens and the far threshold takes the winning colour', () => {
   const state = createGameState(47), scene = new THREE.Scene();
   const view = createPassageView(scene, state);

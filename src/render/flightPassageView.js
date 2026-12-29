@@ -177,7 +177,7 @@ export function seatWreckEye(state, seat, anchor, origin, pose, dt, mix) {
 function navigationLamp() {
   const profile = [
     [-0.5, 0, 0.23], [-0.49, 0.33, 0.72], [-0.45, 0.5, 0.18], [-0.36, 0.5, 0.08],
-    [-0.33, 0.41, 0.48], [-0.31, 0.32, 0.07], [-0.3, 0.32, 1.15],
+    [-0.31, 0.32, 0.12], [-0.3, 0.32, 1.15],
   ];
   for (let i = profile.length - 1; i >= 0; i--) {
     const [x, r, l] = profile[i];
@@ -208,7 +208,15 @@ function navigationLamp() {
   return g;
 }
 
-function mountLights(root, site) {
+function guidingFreight(state, site, dx, dz) {
+  const rope = state.player?.tether;
+  if (!rope?.active || state.passageLampView?.load || dx * dx + dz * dz > 360 ** 2) return false;
+  const freight = state.entities.get(rope.targetId);
+  return freight?.alive === true && freight.data?.oneOffId === site.id + '_load'
+    && (dz * site.cos - dx * site.sin) * Math.sign(site.load[2]) > -20;
+}
+
+function mountLights(root, site, guiding) {
   const m = new THREE.Matrix4(), color = new THREE.Color();
   const size = new THREE.Vector3();
   const fences = [], mouths = [[], []];
@@ -376,6 +384,21 @@ function mountLights(root, site) {
     traps.push({ start, end: count, ready: passageTrapKey(site, i),
       tint: arc ? ARC : VENT, spent: false });
   }
+  // Two mint arrows appear when the loose load comes under tension.
+  // Once both bodies reach the start the threshold itself takes over.
+  if (guiding) {
+    function arrow([x, z], [tx, tz], t) {
+      const yaw = Math.atan2(tz - z, tx - x);
+      for (const side of [-1, 1]) {
+        const angle = yaw + side * .58;
+        bar(x + (tx - x)*t - Math.cos(angle)*7, -3, z + (tz - z)*t - Math.sin(angle)*7,
+          16, 2.8, 3, angle, 0x84ffde);
+      }
+    }
+    const path = site.towPath;
+    arrow(path[0], path[1], site.towTurn ? .95 : .39);
+    arrow(path.at(-2), path.at(-1), site.towTurn ? .48 : .71);
+  }
   // In Chase the green line rises above the blue dive and returns toward
   // the deck. Leave gaps between the lights so the pilot can aim through
   // them. Keep these last so the overhead rig can omit them in one count.
@@ -396,7 +419,7 @@ function mountLights(root, site) {
   root.instanceColor.needsUpdate = true;
   root.computeBoundingSphere();
   root.rotation.y = -site.rot;
-  return { levelCount, chaseCount: count, traps, mouths, fences, drums,
+  return { levelCount, chaseCount: count, traps, mouths, fences, drums, guiding,
     base: root.instanceColor.array.slice(0, count*3), color, dir: 0 };
 }
 
@@ -715,6 +738,7 @@ export function createPassageView(scene, state, renderer) {
         if (root) root.visible = false;
         return;
       }
+      const guiding = guidingFreight(state, site, pilot.pos.x - x, pilot.pos.z - z);
       if (site !== current) {
         if (!root) {
           root = new THREE.InstancedMesh(navigationLamp(),
@@ -723,11 +747,12 @@ export function createPassageView(scene, state, renderer) {
           root.raycast = () => {};
           scene.add(root);
         }
-        lights = mountLights(root, site);
         releaseHold();
         hold = mountHold(VAULT_BY_SECTOR[site.sectorId], root);
         current = site;
+        lights = null;
       }
+      if (lights?.guiding !== guiding) lights = mountLights(root, site, guiding);
       readFrameOrigin(state, origin);
       root.position.set(x - origin.x, 0, z - origin.z);
       const chase = (site.crest || pilot.pos.y < -19) && resolveSteeringView(state) === 'racing';

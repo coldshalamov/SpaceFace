@@ -73,6 +73,11 @@ function survey(row) {
   const site = { ...row, id: 'passage_' + row.sectorId.slice(7), rot, cos: Math.cos(rot), sin: Math.sin(rot) };
   site.entry = passagePoint(site, 0, PASSAGE_ENTRY);
   site.exit = passagePoint(site, 0, PASSAGE_EXIT);
+  // Lead the loose piece past the last obstruction and into the wide
+  // part of the starting circle. Leave space for a short rope to follow.
+  site.towPath = [[row.load[1], row.load[2]]];
+  if (row.towTurn) site.towPath.push(row.towTurn);
+  site.towPath.push([0, row.load[2] > 0 ? PASSAGE_EXIT + 30 : PASSAGE_ENTRY - 30]);
   site.recovery = { commodityId: row.load[5], amount: row.load[6] };
   site.spans = row.bars.filter(([, x]) => x === 0).sort((a, b) => a[2] - b[2]);
   return deepFreeze(site);
