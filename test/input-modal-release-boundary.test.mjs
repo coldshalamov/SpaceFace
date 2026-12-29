@@ -71,6 +71,41 @@ function fixture() {
   };
 }
 
+test('Chase receives the subscribed stick through the live input owner and retires it on world changes', t => {
+  const f = fixture();
+  t.after(() => f.cleanup());
+  const { host, state, win } = f;
+  const callbacks = [];
+  let stopped = 0;
+  win.spacefaceTrackpad = { subscribe(read) { callbacks.push(read); return () => stopped++; } };
+  const { ui, manager } = keyboardRoute(f);
+  t.after(() => ui.dispose());
+  Object.assign(state.settings.gameplay, { steeringView: 'racing', chaseTrackpad: 'precision' });
+  const frame = () => { ui.tick(1 / 60); f.tick(); };
+  const pair = x => [{ id: 1, x, y: 0 }, { id: 2, x: x + 20, y: 0 }];
+  frame();
+  assert.equal(callbacks.length, 1);
+  callbacks[0](pair(0));
+  callbacks[0](pair(15));
+  frame();
+  assert.equal(state.input.turnIntent, 1);
+  host.bus.emit('save:loaded', {});
+  assert.equal(stopped, 1);
+  frame();
+  callbacks[0](pair(-15));
+  frame();
+  assert.equal(state.input.turnIntent, 0, 'a late contact must not steer the new pilot');
+  assert.equal(callbacks.length, 2);
+  manager.pushScreen('pause');
+  frame();
+  assert.equal(stopped, 2);
+  callbacks[1](pair(0));
+  callbacks[1](pair(-20));
+  manager.popScreen();
+  frame();
+  assert.equal(state.input.turnIntent, 0, 'no cached movement from a paused screen');
+});
+
 test('a key released inside a modal cannot remain held when flight resumes', () => {
   const f = fixture();
   try {
