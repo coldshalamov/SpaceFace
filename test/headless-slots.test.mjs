@@ -32,12 +32,14 @@ test('replays, the sim checks, ui-bench stills and the test runner are headless;
     ['npm', 'run', 'check:sim'],
     ['npm', 'run', '-s', 'check:sim:quick'],
     ['node', 'scripts/ui-bench.mjs', '--shot=pause'],
+    ['node', 'scripts/check-47a-tactics.mjs', '--case', 'covert_courier', '--reload'],
     ['node', 'scripts/test-kit/own-tree.mjs', '--own=src/ui/a.js', '--', 'node', 'scripts/ui-bench.mjs', '--shot=title'],
     ['node', 'scripts/test-kit/own-tree.mjs', '--own=src/a.js', '--', 'node', 'scripts/engine/behaviour-lock.mjs', 'check'],
     ['node', 'scripts/test-kit/own-tree.mjs', '--own=', '--', 'node', '--import', './scripts/test-kit/register.mjs', '--test', 't.mjs'],
     ['node', 'scripts\\engine\\behaviour-lock.mjs', 'check'],
   ];
   const no = [
+    ['node', 'scripts/check-47a-tactics-browser.mjs'],
     ['node', 'scripts/check-game-playable.mjs'],
     ['npm', 'run', 'check:playable'],
     ['npm', 'run', 'gate:show'],

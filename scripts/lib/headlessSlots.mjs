@@ -21,6 +21,12 @@ const script = (value) => String(value || '').replaceAll('\\', '/').replace(/^\.
 const isNode = (value) => /(^|[\\/])node(\.exe)?$/i.test(String(value || ''));
 const isNpm = (value) => /^npm(\.cmd)?$/i.test(String(value || ''));
 
+// The 47-A pilot launches sf-sim serially, including its Continue leg.
+// Keep both processes under one capped simulation job.
+export function isSimulationCommand(cmd) {
+  return isNode(cmd[0]) && /(?:^|\/)scripts\/(?:bench-sim-fight|sf-sim|check-47a-tactics|engine\/behaviour-lock)\.mjs$/.test(script(cmd[1]));
+}
+
 // A catalogue write still needs exclusive access to the generated manifest.
 // It does not launch a game. Give this exact Node job the simulation budget
 // so Windows doesn't reserve a full battle's 5.5 GiB before it can start.
@@ -41,7 +47,7 @@ export function isHeadlessCommand(cmd) {
       const split = a.indexOf('--', 2);
       return split > 0 && isHeadlessCommand(a.slice(split + 1));
     }
-    if (entry === 'scripts/engine/behaviour-lock.mjs' || entry === 'scripts/sf-sim.mjs') return true;
+    if (isSimulationCommand(a)) return true;
     // ui-bench shoots one screen over a still in headless Chromium: no game boot, so it takes a slot (12-10: it was
     // queueing behind full boots and stalling the whole fleet).
     if (entry === 'scripts/ui-bench.mjs') return true;

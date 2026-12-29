@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { GAME_LOCK_DIR as DIR, GAME_LOCK_PATH as LOCK, GAME_LOCK_OWNER_ENV as OWNER_ENV,
   inheritedOwnerHoldsLock, readClaim, readLock, samePath, stale } from '../lib/gameLockOwnership.mjs';
-import { catalogueCommitLimitMiB, isHeadlessCommand, takeHeadlessSlot } from '../lib/headlessSlots.mjs';
+import { catalogueCommitLimitMiB, isHeadlessCommand, isSimulationCommand, takeHeadlessSlot } from '../lib/headlessSlots.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const QUEUE = join(DIR, 'game-queue');
@@ -304,8 +304,7 @@ function plainScript() {
   if (!file || !/\.[cm]?js$/.test(file)) return false;
   try { return !/playwright|puppeteer|chromium|electron|blender|child_process|browser|headless/i.test(readFileSync(file, 'utf8')); } catch { return false; }
 }
-const pureSim = plainScript() || /^(?:.*[\\/])?node(?:\.exe)?$/i.test(inner[0])
-  && /(?:^|[\\/])scripts[\\/](?:bench-sim-fight|sf-sim|engine[\\/]behaviour-lock)\.mjs$/.test(inner[1] || '');
+const pureSim = plainScript() || isSimulationCommand(inner);
 // One replay at a time peaks under 1 GB (27 recorded 23 Dec, 580 to 927 MiB); it need not hold three.
 const oneReplay = pureSim && /behaviour-lock\.mjs$/.test(inner[1]) && inner.includes('--jobs=1');
 // A bench still or a sound render is one headless page: no game boot. Two at a time, capped, beside the game.
