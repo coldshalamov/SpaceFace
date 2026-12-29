@@ -33,16 +33,19 @@ const ORE_LOAD = Object.freeze({ asset: 'place_ore_bulk_container', file: 'place
 const INSTRUMENT_POD = Object.freeze({ asset: 'place_cargo_pod_hazmat', file: 'places/place_cargo_pod_hazmat.glb', mass: 9, radius: 6.1, hull: 45 });
 
 // â”€â”€ venue structures (permanent fixture bodies, dynamic:false + invuln) â”€â”€â”€â”€â”€â”€
+// Keep the demonstration rigs outside the tow lanes and the return mast
+// past the barge's swept corner. An obstructed apron shifts the entire
+// event by at least 180 WU, including the pilot's first pickup.
 export const VENUE_STRUCTURES = Object.freeze([
   { role: 'registrar', asset: 'place_sensor_mast', file: 'places/place_sensor_mast.glb', radius: 8, local: { x: 0, z: 0 }, kind: 'registrar', label: 'Circuit Registrar' },
   { role: 'lane_beacon_a', asset: 'place_lane_beacon', file: 'places/place_lane_beacon.glb', radius: 4, local: { x: 160, z: 40 }, kind: 'fixture' },
   { role: 'lane_beacon_b', asset: 'place_lane_beacon', file: 'places/place_lane_beacon.glb', radius: 4, local: { x: 160, z: -40 }, kind: 'fixture' },
-  { role: 'rig_derrick', asset: 'place_crusher_module', file: 'places/place_crusher_module.glb', radius: 16, local: { x: 250, z: 80 }, kind: 'fixture', label: 'Demonstration Rig' },
-  { role: 'rig_extractor', asset: 'place_extraction_mast', file: 'places/place_extraction_mast.glb', radius: 16, local: { x: 350, z: -80 }, kind: 'fixture', label: 'Demonstration Rig' },
-  { role: 'rig_core', asset: 'place_ore_sorter', file: 'places/place_ore_sorter.glb', radius: 15, local: { x: 450, z: 70 }, kind: 'fixture', label: 'Demonstration Rig' },
+  { role: 'rig_derrick', asset: 'place_crusher_module', file: 'places/place_crusher_module.glb', radius: 16, local: { x: 250, z: 144 }, kind: 'fixture', label: 'Demonstration Rig' },
+  { role: 'rig_extractor', asset: 'place_extraction_mast', file: 'places/place_extraction_mast.glb', radius: 16, local: { x: 350, z: -128 }, kind: 'fixture', label: 'Demonstration Rig' },
+  { role: 'rig_core', asset: 'place_ore_sorter', file: 'places/place_ore_sorter.glb', radius: 15, local: { x: 450, z: 170 }, kind: 'fixture', label: 'Demonstration Rig' },
   { role: 'light_a', asset: 'place_worklight_tower', file: 'places/place_worklight_tower.glb', radius: 5, local: { x: 100, z: 60 }, kind: 'fixture' },
   { role: 'light_b', asset: 'place_worklight_tower', file: 'places/place_worklight_tower.glb', radius: 5, local: { x: 100, z: -60 }, kind: 'fixture' },
-  { role: 'return_mast', asset: 'place_sensor_mast', file: 'places/place_sensor_mast.glb', radius: 8, local: { x: 680, z: 0 }, kind: 'returnMast', label: 'Return Mast' },
+  { role: 'return_mast', asset: 'place_sensor_mast', file: 'places/place_sensor_mast.glb', radius: 8, local: { x: 708, z: 48 }, kind: 'returnMast', label: 'Return Mast' },
 ]);
 
 // â”€â”€ event bodies â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -177,7 +180,9 @@ export const COUNTERWEIGHT_EVENTS = Object.freeze([
     skill: 'Parking, staging and load switching',
     nextSkill: 'A moving receiver — MOVING BERTH',
     bodies: [
-      { role: 'load_a', kind: 'load', ...LOAD_POD, local: { x: 250, z: 40 } },
+      // A straight first tow leaves the pod on its support while the pilot
+      // doubles back. The wider ore box has a shallow dogleg into shelf B.
+      { role: 'load_a', kind: 'load', ...LOAD_POD, local: { x: 250, z: 60 } },
       { role: 'load_b', kind: 'load', ...ORE_LOAD, local: { x: 250, z: -40 } },
       { role: 'shelf_a', kind: 'static', ...RECEIVER, local: { x: 560, z: 60 },
         zone: { ...RECEIVER_ZONE, label: 'Shelf A' } },
@@ -206,8 +211,13 @@ export const COUNTERWEIGHT_EVENTS = Object.freeze([
     bodies: [
       { role: 'load', kind: 'load', ...LOAD_POD, local: { x: 260, z: 0 } },
       { role: 'barge', kind: 'mobile', ...RECEIVER, mass: 90, radius: 38, hull: 400, label: 'Mobile receiving barge',
-        local: { x: 450, z: 60 },
-        itinerary: { waypoints: [{ x: 450, z: 60 }, { x: 620, z: 60 }, { x: 620, z: -60 }, { x: 450, z: -60 }], speedWu: 6, accelerationWu: 3, brakingWu: 2, dwellS: 3 },
+        local: { x: 456, z: 60 },
+        // The far turn puts the mouth across the tow line. Two seconds to
+        // line up, then match the moving deck on the long return leg.
+        itinerary: {
+          waypoints: [{ x: 456, z: 60 }, { x: 620, z: 60 }, { x: 620, z: -48 }, { x: 456, z: -48 }],
+          speedWu: 6, accelerationWu: 3, brakingWu: 2, dwellS: 2,
+        },
         zone: { ...RECEIVER_ZONE, radius: 40, label: 'Moving receiving bay' } },
     ],
     legs: [

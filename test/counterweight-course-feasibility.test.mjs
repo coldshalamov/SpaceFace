@@ -60,7 +60,13 @@ test('bounded pilot-only Moving Berth approach remains pending without a false a
   const rel=Math.hypot(load.vel.x-barge.vel.x,load.vel.z-barge.vel.z);
   if(!cut && load.pos.x>barge.pos.x-40 && load.pos.x<barge.pos.x-25 && rel<4) {s.input.actions.reelDelta=0;assert.equal(kernel.attachments.cut(line.id,player.id,'tether_cut').ok,true);cut=true;}
  }
- assert.equal(cut,false);assert.equal(owner._attempt()?.fsm.phase,'running');assert.equal(row().records.moving_berth?.paid ?? false,false);
+ assert.equal(cut,false);
+ assert.equal(owner._attempt()?.fsm.phase,'running', JSON.stringify({
+   at:s.simTime,shift:attempt.shift,load:load.pos,barge:barge.pos,pilot:player.pos,
+   hull:load.hull,outcome:row().lastResult,phase:attempt.fsm.phase,
+ }));
+ assert.ok(load.alive !== false && load.hull > 0, 'the original load survives a missed approach');
+ assert.equal(row().records.moving_berth?.paid ?? false,false);
 });
 
 test('Fragile Freight ordered native gates and receiver compose into a scored result',async()=>{

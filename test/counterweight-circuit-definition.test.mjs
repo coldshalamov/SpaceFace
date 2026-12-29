@@ -8,7 +8,8 @@ import {
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { modelTruthRow } from '../src/data/modelTruth.js';
 import { freshEventRecord } from '../src/features/counterweightCircuit/scoring.js';
-import { venueAnchorGlobal } from '../src/features/counterweightCircuit/physical.js';
+import { makeVenueSpec, venueAnchorGlobal, venueGlobalPos } from '../src/features/counterweightCircuit/physical.js';
+import { pickCourseShift } from '../src/features/counterweightCircuit/course.js';
 
 test('seven authored events in order with complete fields', () => {
   assert.equal(COUNTERWEIGHT_EVENTS.length, 7);
@@ -72,4 +73,13 @@ test('venue anchor resolves inside Pallas Drift and courses stay in sector', () 
 test('soft berth medal targets match the brief (40/60/90)', () => {
   const m = COUNTERWEIGHT_EVENT_BY_ID.soft_berth.medals;
   assert.deepEqual({ gold: m.gold, silver: m.silver, bronze: m.bronze }, { gold: 40, silver: 60, bronze: 90 });
+});
+
+test('all seven courses fit the apron without the venue itself displacing a pickup', () => {
+  const state = { entityList: VENUE_STRUCTURES.map(makeVenueSpec) };
+  // Admission checks the barge's entire loop as well as every resting body.
+  // Reserve alternate lanes for foreign traffic obstructing the apron.
+  for (const def of COUNTERWEIGHT_EVENTS) {
+    assert.deepEqual(pickCourseShift(state, def, venueGlobalPos), { x: 0, z: 0 }, def.id);
+  }
 });
