@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { DEG, PASSAGE_BY_SECTOR, PASSAGE_ENTRY, PASSAGE_EXIT } from '../data/flightPassages.js';
-import { VAULT_BY_SECTOR } from '../data/wreckVaults.js';
+import { DEG, PASSAGE_BY_SECTOR, PASSAGE_ENTRY, PASSAGE_EXIT, PASSAGE_MODELS } from '../data/flightPassages.js';
+import { VAULT_BY_SECTOR, vaultBulkhead } from '../data/wreckVaults.js';
+import { modelTruthRow } from '../data/modelTruth.js';
 import { SHIP_SILHOUETTES } from '../data/shipSilhouettes.js';
 import { sectorGlobalOrigin } from '../data/sectorCoordinates.js';
 import { readFrameOrigin } from './frameCoordinates.js';
@@ -212,6 +213,101 @@ function mountLights(root, site) {
   return { levelCount, chaseCount: count };
 }
 
+// The structure below a wreck is a single opaque draw. Raised ribs, vents
+// and the light reflected from the bottom rail share the lamp material.
+// The exposed deck above it comes from the authored place kit.
+const HOLD_PAINT = {
+  vault_pallas_drift: [0x594330, 0xffb446],
+  vault_io_reach: [0x567080, 0x84ffdf],
+  vault_sker_haven: [0x4d365a, 0xe290ff],
+  vault_orcus_shadow: [0x343556, 0xffdc88],
+  vault_nereid_shoal: [0x30517c, 0x70deff],
+  vault_eunomia_gulf: [0x693d41, 0xff8d71],
+};
+
+function mountHold(vault, root) {
+  if (!vault) return null;
+  const positions = [], colors = [], indices = [];
+  const [paint, lamp] = HOLD_PAINT[vault.id];
+  const steel = new THREE.Color(0x40516b), enamel = new THREE.Color(paint);
+  const strip = new THREE.Color(lamp);
+  const glint = steel.clone().lerp(strip, .35);
+  for (const [order, bar] of vault.bars.entries()) {
+    const [key, x, z, , yaw, low] = bar;
+    if (low) continue;
+    const { hx, hz, bottom } = vaultBulkhead(bar, modelTruthRow(PASSAGE_MODELS[key]));
+    const c = Math.cos(yaw * DEG), s = Math.sin(yaw * DEG);
+    const cold = key === 'ice';
+    function vertex(u, y, v, tint, k) {
+      positions.push(vault.offset + x + c * u - s * v, y, z + s * u + c * v);
+      colors.push(tint.r * k, tint.g * k, tint.b * k);
+    }
+    function quad(a, b, d, e, tint, k0, k1 = k0) {
+      const i = positions.length / 3;
+      vertex(...a, tint, k0);
+      vertex(...b, tint, k0);
+      vertex(...d, tint, k1);
+      vertex(...e, tint, k1);
+      indices.push(i, i+1, i+2, i, i+2, i+3);
+    }
+    // Capped at the underside of the machinery. No extra obstacle or
+    // luminous ribbon across the open keel of a blue span.
+    quad([-hx,0,hz], [hx,0,hz], [hx,0,-hz], [-hx,0,-hz], steel, .34);
+    for (const side of [-1, 1]) {
+      const lip = side * hz;
+      const end = side * hx;
+      quad([end,bottom,lip], [end,bottom,-lip], [end,0,-lip], [end,0,lip], enamel, .16, .64);
+      // Keep the two faces wound outwards. Canted seams and narrow bevels
+      // catch light when the pilot looks along the passage at a shallow angle.
+      function panel(a, b, y0, y1, v0, v1, tint, lo, hi = lo, rake = 0) {
+        quad([a*side,y0,v0*side], [b*side,y0,v0*side],
+          [(b+rake)*side,y1,v1*side], [(a+rake)*side,y1,v1*side], tint, lo, hi);
+      }
+      const n = Math.max(1, Math.round(hx / (cold ? 8 : 18)));
+      const pitch = 2 * hx / n;
+      panel(-hx,hx,bottom,0,hz-.6,hz-.6,steel,.08,.28);
+      for (let i = 0; i < n; i++) {
+        const a = -hx + pitch*i, b = a + pitch;
+        const odd = (i + order) % 2;
+        if (cold) {
+          const ridge = a + pitch * (odd ? .64 : .32);
+          panel(a,ridge,bottom,-9,hz-.5,hz,glint,.18,.84);
+          panel(ridge,b-.3,bottom,-9,hz-.5,hz,enamel,.05,.68);
+          panel(ridge-1,ridge,bottom+8,-21,hz,hz+.4,strip,.24,.05,odd ? 2 : -2);
+          continue;
+        }
+        panel(a+1,b-.8,-77,-10,hz-.2,hz-.2,odd ? enamel : steel,.46,.16);
+        panel(a+2,b-2,-74,-64,hz,hz,steel,.12,.51);
+        panel(a+1,a+3,-75,-10,hz+.3,hz+.3,steel,.35,.85);
+        panel(b-4,b-2,-65,-18,hz+.2,hz+.2,steel,.84,.28,7-pitch);
+        panel(a+1,b-1,-12,-8,hz,hz+1,enamel,.8,.36);
+        panel(a+1,b-1,-78,-75,hz-.3,hz+.8,glint,.16,.88);
+        panel(a+4,b-4,-74,-72,hz+.45,hz+.45,strip,.46,1.4);
+        if (key === 'panel' || key === 'gantry') {
+          for (let k = 0; k < 4; k++) {
+            const u = a + 5 + k * 3;
+            panel(u,u+1,-30,-17,hz+.6,hz+.6,enamel,.25,1.2);
+          }
+        }
+      }
+      panel(-hx,hx,-6,-1,hz+.1,hz-.5,steel,.6,.17);
+      for (const d of [-1,1]) {
+        const u = d*(hx - 4);
+        panel(u-1,u+1,-56,-42,hz+.9,hz+.9,strip,.6,1.8);
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(indices);
+  const hold = new THREE.Mesh(geometry, root.material);
+  hold.name = 'Wreck lower decks';
+  hold.raycast = () => {};
+  root.add(hold);
+  return hold;
+}
+
 // Only paint the pixels hidden by something nearer than the hull. The
 // ordinary ship still shows through the slats in a rail, and the solid never
 // changes position, material, or targetability when the pilot swaps views.
@@ -253,7 +349,13 @@ function hullEcho(path) {
 
 export function createPassageView(scene, state, renderer) {
   const origin = {};
-  let root, current, echo, hull, lights;
+  let root, current, echo, hull, lights, hold;
+  function releaseHold() {
+    if (!hold) return;
+    hold.removeFromParent();
+    hold.geometry.dispose();
+    hold = null;
+  }
   const eye = new THREE.Vector3(), center = new THREE.Vector3(), size = new THREE.Vector3();
   function releaseEcho() {
     if (!echo) return;
@@ -301,6 +403,8 @@ export function createPassageView(scene, state, renderer) {
           scene.add(root);
         }
         lights = mountLights(root, site);
+        releaseHold();
+        hold = mountHold(VAULT_BY_SECTOR[site.sectorId], root);
         current = site;
       }
       readFrameOrigin(state, origin);
@@ -326,6 +430,7 @@ export function createPassageView(scene, state, renderer) {
     },
     dispose() {
       if (!root) return;
+      releaseHold();
       releaseEcho();
       hull = null;
       root.removeFromParent();

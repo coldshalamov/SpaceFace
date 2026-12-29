@@ -155,3 +155,23 @@ test('a full-depth wall at the back of Lockjaw still blocks a submerged volley',
     && !r.data.passageKeel));
   assert.deepEqual(room.damage, []);
 });
+
+test('an enemy climbing above the Lockjaw back wall can see and hit a high pilot', async t => {
+  const room = await mount(t, quarry, -100, 230, 91);
+  const { intent, shoot } = gunner(room, -100, 117, 91);
+  assert.equal(intent.fire, true, intent.fireBlockReason);
+  shoot();
+  assert.deepEqual(room.hits, [room.pilot.id]);
+  assert.equal(room.damage.length, 1);
+});
+
+test('the ice near the Drowned Signal House screens fire at the bottom of a dive', async t => {
+  const site = VAULT_BY_SECTOR.sector_nereid_shoal;
+  const room = await mount(t, site, 141, -144, -68);
+  const { intent, shoot } = gunner(room, 141, -271, -68);
+  shoot();
+  assert.equal(intent.fireBlockReason, 'line_of_sight_blocked');
+  assert.equal(room.hits.length, 1);
+  assert.ok(room.state.world.dressing.rows.some(r => r.id === room.hits[0] && r.data.vaultBulkhead));
+  assert.deepEqual(room.damage, []);
+});

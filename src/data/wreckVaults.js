@@ -6,6 +6,20 @@ import { deepFreeze } from '../core/deepFreeze.js';
 import { DEG, PASSAGE_BY_SECTOR, PASSAGE_ENTRY, passagePoint } from './flightPassages.js';
 
 const LOW = true;
+// Deep wrecks retain a rack below their exposed machinery. A shallow model
+// skin alone can be just a few cm thick in native 3D. Survey the mounting
+// plate once in the same units as the machinery and the surrounding flight.
+export function vaultBulkhead([kind, , , length, , low], model) {
+  if (low) return null;
+  const scale = length / model.bounds.size[0];
+  const rock = kind === 'ice' || kind === 'stone' || kind === 'slag';
+  const hx = length * (rock ? .39 : .48);
+  const hz = Math.min(rock ? hx : 25, model.bounds.size[2] * scale * .4);
+  const top = Math.max(4, model.bounds.max[1] * scale * .88);
+  const bottom = -84;
+  return { hx, hz, top, bottom, y: (top + bottom) / 2, halfY: (top - bottom) / 2 };
+}
+
 const plans = [
   {
     sectorId: 'sector_pallas_drift', offset: 535, name: 'Lockjaw Quarry',
@@ -71,7 +85,7 @@ const plans = [
       ['ice', -216, -87, -154, -87], ['barge', -173, 49, -139, 206],
       ['spar', -43, -86, 178, -86, LOW], ['spar', -147, 71, 43, 71, LOW],
       ['ice', 55, -7, 107, -7], ['ice', -117, -22, -76, -22],
-      ['rib', -21, 134, -21, 210],
+      ['rib', -43, 134, -43, 210],
     ],
   },
   {

@@ -340,12 +340,12 @@ function clearSegment(state, observer, destination, ignored, volley) {
     if (row.id === observer.id || ignored.includes(row.id) || !finiteXZ(row.pos)) continue;
     const reach = dressing.reach[di];
     if (!(reach > 0)) continue;
-    // Suspended spans have a measured keel. Check the actual bolt chord:
-    // a low target beyond the deck can still be screened by its front lip.
-    const suspended = volley && row.data?.passageKeel > 0;
-    const dx = row.pos.x - mx, dz = row.pos.z - mz, bound = (suspended ? dynamicHalf : halfLen) + reach;
+    // Check the actual bolt chord against both ends of a measured obstacle.
+    // A low target beyond the deck can still be screened by its front lip.
+    const pitched = volley && (row.data?.passageKeel > 0 || row.data?.vaultBulkhead);
+    const dx = row.pos.x - mx, dz = row.pos.z - mz, bound = (pitched ? dynamicHalf : halfLen) + reach;
     if (dx * dx + dz * dz > bound * bound) continue;
-    if (suspended) {
+    if (pitched) {
       if (volleyHitsBody(row, reach, volley)) return false;
       continue;
     }

@@ -2,7 +2,7 @@ import {
   DEG, PASSAGE_BY_SECTOR, PASSAGE_MODELS, PASSAGE_APPROACH, passagePoint,
 } from '../data/flightPassages.js';
 import { modelTruthRow } from '../data/modelTruth.js';
-import { VAULT_BY_SECTOR } from '../data/wreckVaults.js';
+import { VAULT_BY_SECTOR, vaultBulkhead } from '../data/wreckVaults.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { insertDressingRow } from './dressingTable.js';
 import { stampSolidDressing } from './solidDressing.js';
@@ -71,7 +71,9 @@ export function passageBarSpec(site, i) {
   const drawRadius = model.gameplay.entityRadius * scale;
   // Rail kits size their art from a smaller reference than their actual
   // half-width. Projectile broadphase must still visit both physical tips.
-  const radius = underpass ? Math.max(drawRadius, length / 2) : drawRadius;
+  const wall = site.walls && vaultBulkhead(site.bars[i], model);
+  const radius = wall ? Math.max(drawRadius, Math.hypot(wall.hx, wall.hz))
+    : underpass ? Math.max(drawRadius, length / 2) : drawRadius;
   const pos = sectorLocalToGlobalForSector(passagePoint(site, x, z), site.sectorId);
   const data = {
     name: site.name, placeId, placeRadius: drawRadius, visualRadius: drawRadius, placeScale: 1,
@@ -90,7 +92,13 @@ export function passageBarSpec(site, i) {
     if (site.bank.kind === 'shot') data.surfaceMaterial = 'plate';
   }
   const physicsBody = { dynamic: false, material: 'prop', radius, revision: 0 };
-  if (underpass || data.passageBank) {
+  if (wall) {
+    data.vaultBulkhead = wall;
+    physicsBody.collisionProxyManifest = {
+      schemaVersion: 1, id: data.worldRecordId, referenceRadius: 'radius',
+      primitives: [{ id: 'rack', kind: 'obb', x: 0, z: 0, hx: wall.hx / radius, hz: wall.hz / radius, angleDeg: 0 }],
+    };
+  } else if (underpass || data.passageBank) {
     const half = Math.min(26, model.bounds.size[2] * scale / 2);
     const arm = (length / 2 - half) / radius;
     if (underpass) data.passageKeel = Math.max(half, -model.bounds.min[1] * scale);

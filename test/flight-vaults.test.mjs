@@ -102,6 +102,22 @@ test('Hitch can reach the prize level or dive beneath real bulkheads, then take 
       }
       const end = [0, vault.load[2]];
       assert.ok(sweep(way[0], end, 0).length, vault.name + ' cannot be an empty straightaway');
+      // The room has one collider per visible member. Probe the actual
+      // native body at the dive floor, at the deck and above the roof.
+      for (const [i, row] of rows.entries()) {
+        const physical = owner.records.get(row.id).colliders;
+        assert.equal(physical.length, 1, row.data.worldRecordId);
+        const c = physical[0], p = c.translation(), low = vault.bars[i][5];
+        const localPoint = y => ({ x:p.x, y, z:p.z });
+        assert.equal(c.containsPoint(localPoint(0)), true);
+        assert.equal(c.containsPoint(localPoint(-45)), !low, row.data.worldRecordId);
+        assert.equal(c.containsPoint(localPoint(-72)), !low, row.data.worldRecordId);
+        if (!low) {
+          const top = row.data.vaultBulkhead.top;
+          assert.ok(c.containsPoint(localPoint(top - 1)));
+          assert.ok(!c.containsPoint(localPoint(top + 1)));
+        }
+      }
       for (const [path, y] of [[way,0], [[way[0],end],PASSAGE_DEPTH]]) {
         for (const points of [path, path.slice().reverse()]) for (let i=1;i<points.length;i++) {
           const hits = sweep(points[i-1], points[i], y);

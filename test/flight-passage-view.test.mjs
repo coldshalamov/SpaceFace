@@ -176,6 +176,50 @@ test('the light batch follows rebasing, leaves ordinary flight alone and never l
   assert.equal(scene.children.length, 0);
 });
 
+test('a wreck has one opaque set of lower decks, with blue gaps, flush ends and one shared material', () => {
+  const state = createGameState(834), scene = new THREE.Scene();
+  const pilot = { id: 367, alive: true };
+  state.mode = 'flight';
+  state.playerId = pilot.id;
+  state.entities.set(pilot.id, pilot);
+  const view = createPassageView(scene, state);
+  let disposals = 0;
+  for (const [index, vault] of WRECK_VAULTS.entries()) {
+    state.world.currentSectorId = vault.sectorId;
+    pilot.pos = sectorLocalToGlobalForSector(passagePoint(vault, 0, 0), vault.sectorId);
+    view.frame();
+    const batch = scene.children[0], [hold] = batch.children;
+    assert.equal(batch.children.length, 1);
+    assert.equal(hold.material, batch.material);
+    assert.equal(hold.material.transparent, false);
+    assert.ok(hold.geometry.index.count / 3 < 2450, vault.name);
+    assert.equal(disposals, index);
+    const ray = new THREE.Raycaster();
+    batch.updateMatrixWorld(true);
+    for (const [i, [, x, z,,, low]] of vault.bars.entries()) {
+      const row = passageBarSpec(vault, i);
+      const origin = new THREE.Vector3(row.pos.x, -54, row.pos.z);
+      const offset = new THREE.Vector3(-Math.sin(row.rot), 0, Math.cos(row.rot));
+      ray.set(origin.addScaledVector(offset, -52), offset);
+      // The paint has no pointer action. Probe its triangles directly.
+      const hits = [];
+      THREE.Mesh.prototype.raycast.call(hold, ray, hits);
+      const near = hits.sort((a,b) => a.distance - b.distance)[0];
+      if (low) {
+        assert.ok(!near || Math.abs(near.distance - 52) > 20, [vault.name,x,z]);
+      } else {
+        const wall = row.data.vaultBulkhead;
+        assert.ok(near && near.distance <= 52 - wall.hz + 1, [vault.name,i,near?.distance,wall.hz]);
+      }
+    }
+    hold.geometry.addEventListener('dispose', () => disposals++);
+    view.frame();
+    assert.equal(disposals, index);
+  }
+  view.dispose();
+  assert.equal(disposals, WRECK_VAULTS.length);
+});
+
 test('the stern eye stays below the beam on a dive without displacing the pilot or raising a lower custom camera', () => {
   const pose = { eyeY:-15, focusY:-50 };
   lowPassageEye(pose, -50, 0, 1);

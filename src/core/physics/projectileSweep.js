@@ -65,10 +65,12 @@ export function projectileSweepLimitInto(out, projectile, start, end) {
 const A = {}, B = {};
 export function heightSweep(hit, target, manifest, start, end, radius, reach, moving) {
   const y0 = start.y || 0, y1 = end.y || 0;
-  const by = target.pos.y || 0;
-  const ay = moving && start !== end && Number.isFinite(target.prevPos?.y) ? target.prevPos.y : by;
+  const wall = target.dressingResident && target.data?.vaultBulkhead;
+  const by = (target.pos.y || 0) + (wall ? wall.y : 0);
+  const ay = !wall && moving && start !== end && Number.isFinite(target.prevPos?.y) ? target.prevPos.y : by;
   const sy = y0 - ay, ey = y1 - by;
-  if ((sy > reach && ey > reach) || (sy < -reach && ey < -reach)) return false;
+  const vertical = wall ? wall.halfY + radius : reach;
+  if ((sy > vertical && ey > vertical) || (sy < -vertical && ey < -vertical)) return false;
   const dx = end.x - start.x, dz = end.z - start.z, dy = ey - sy;
   if (!manifest) {
     // Shields and ordinary ball colliders get an exact swept sphere. A
@@ -96,7 +98,7 @@ export function heightSweep(hit, target, manifest, start, end, radius, reach, mo
   } else {
     // Proxies have real gaps and forks. Intersect their height interval
     // first, then sweep the authored boundary on just the surviving chord.
-    let half = reach;
+    let half = vertical;
     if (target.dressingResident && target.data?.passageKeel > 0) {
       // A suspended deck's admission radius covers its full span in XZ.
       // The surveyed keel is the vertical limit for both beams and bolts.

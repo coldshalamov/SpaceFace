@@ -3608,12 +3608,10 @@ function buildCompoundProxyColliderDescs(R, entity, manifest, material, spec, ca
         .setTranslation((ax + bx) * 0.5, 0, (az + bz) * 0.5)
         .setRotation(capsulePlanarQuat(ux, uz));
     } else if (primitive.kind === 'obb') {
-      desc = R.ColliderDesc.cuboid(
-        Math.max(0.01, primitive.hx * scale),
-        planarProxyObbHalfHeight(Math.max(0.01, primitive.hx * scale), Math.max(0.01, primitive.hz * scale)),
-        Math.max(0.01, primitive.hz * scale),
-      )
-        .setTranslation(primitive.x * scale, 0, primitive.z * scale)
+      const wall = entity.dressingResident && entity.data?.vaultBulkhead;
+      const hx = Math.max(0.01, primitive.hx * scale), hz = Math.max(0.01, primitive.hz * scale);
+      desc = R.ColliderDesc.cuboid(hx, wall ? wall.halfY : planarProxyObbHalfHeight(hx, hz), hz)
+        .setTranslation(primitive.x * scale, wall ? wall.y : 0, primitive.z * scale)
         .setRotation(quatFromYaw(finite(primitive.angleDeg) * (Math.PI / 180)));
     }
     if (desc) descs.push(dressCollider(R, desc, entity, spec, material, captureContactImpacts));
