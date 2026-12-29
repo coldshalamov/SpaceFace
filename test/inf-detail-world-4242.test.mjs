@@ -250,7 +250,7 @@ test('seed 4242 a grey rock and an ice rock cut in their own colour, and the sca
   assert.notEqual(oreColor('ast_icy'), '#d8a050');
 
   const host = Object.create(vfx);
-  host._scene = {};
+  host._scene = new THREE.Scene();
   host._burst = 1;
   host.state = { simTime: 1, playerId: 1, entities: new Map(), settings: {} };
   host._c0 = { set(hex) { this.hex = hex; } };
@@ -268,17 +268,21 @@ test('seed 4242 a grey rock and an ice rock cut in their own colour, and the sca
   host._onMiningTick({ pos: { x: 0, z: 0 }, oreType: 'ast_icy' });
   assert.ok(tickColors.length > 0 && tickColors.every((c) => c === '#9fd8e8'));
 
-  const beamColor = { hex: null };
-  host._miningBeam = {
-    active: true,
-    shaderShared: { stop: { value: 0 }, verb: { value: 0 }, seed: { value: 0 } },
-    mesh: { material: { color: { set(hex) { beamColor.hex = hex; } } } },
-    glow: { material: { color: { set() {} } } },
-  };
-  host._ent = (id) => (id === 7 ? { id: 7, data: { typeId: 'ast_icy' }, pos: { x: 1, z: 0 } } : null);
-  host._onMiningStart({ targetId: 7, verb: 'extract' });
-  assert.equal(host._miningBeam.color, '#9fd8e8');
-  assert.equal(beamColor.hex, '#9fd8e8');
+  // Exercise both real materials and the shared shader controls on a live retarget.
+  host._ent = id => host.state.entities.get(id);
+  for (const [id, typeId, hex] of [[6, 'ast_common_rock', '#c8c0a8'], [7, 'ast_icy', '#9fd8e8']]) {
+    host.state.entities.set(id, { id, data: { typeId }, pos: { x: 1, z: 0 } });
+    host._onMiningStart({ targetId: id, verb: 'extract' });
+    const beam = host._miningBeam;
+    assert.equal(beam.color, hex);
+    assert.equal('#' + beam.mesh.material.color.getHexString(), hex);
+    assert.equal('#' + beam.glow.material.color.getHexString(), hex);
+    assert.equal(beam.shaderShared.delivery.value, -10);
+    if (id === 6) beam.shaderShared.delivery.value = 1;
+  }
+  host._miningBeam.mesh.geometry.dispose();
+  host._miningBeam.mesh.material.dispose();
+  host._miningBeam.glow.material.dispose();
 
   const dust = [];
   host._composeImpact = () => true;
