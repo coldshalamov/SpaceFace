@@ -1356,6 +1356,9 @@ export function createAuthoredGateEvidence(scene) {
       else otherStates++;
       if (rows.length >= 32) return;
       rows.push({ id: text(entity.id), assetState: key, presented,
+        generation: number(entity.occupantGeneration),
+        boundId: text(root?.userData?.presentationEntityId),
+        boundGeneration: number(root?.userData?.presentationOccupantGeneration),
         exclusion: presented ? null : !root ? 'missing-root'
           : root.visible === false ? 'root-hidden' : 'no-presented-surface',
         rootVisible: root ? root.visible !== false : null,
@@ -1385,10 +1388,46 @@ export function createAuthoredGateEvidence(scene) {
   };
 }
 
+// Serialized into the page. The structural mirror can lag a packet, including
+// across ID reuse. Match the renderer's current owner once per ID. Never fall
+// back to an entity's old mesh when the renderer has unmounted its root.
+function presentedShips(state, renderer) {
+  const rows = new Map();
+  for (const e of state?.entityList || []) if (e?.type === 'ship') rows.set(e.id, e);
+  const view = state?.render?.combatActors;
+  if (view?.active) for (const e of view.entities.values()) if (e.type === 'ship') rows.set(e.id, e);
+  const meshes = state?.render?.meshes;
+  const world = window.SF?.registry?.get?.('render')?._presentationWorld;
+  const ships = [];
+  for (const [id, mirror] of rows) {
+    const entity = renderer ? renderer.resolveWorldPresentationEntity(state, id) : mirror;
+    if (entity?.type !== 'ship' || entity.alive === false) continue;
+    const root = meshes ? meshes.get(id) : entity.mesh || entity.view?.root;
+    const data = root?.userData;
+    const generation = entity.occupantGeneration ?? world?.handleForEntityId(id)?.sourceGeneration ?? null;
+    const stale = root && ((data?.presentationEntityId != null && data.presentationEntityId !== id)
+      || (data?.presentationOccupantGeneration != null && data.presentationOccupantGeneration !== generation)
+      || (renderer && !renderer.presentationMeshMatchesEntity(entity, root, state)));
+    // Still count a visible wrong-life root against the gate, never as authored.
+    const assetState = stale ? 'wrong-ship-occupant' : data?.authoredAssetState || 'missing-mesh';
+    ships.push({ entity, root, assetState });
+  }
+  return ships;
+}
+
+function shipOwnerModule() {
+  return `window.SF?.state?.render?.meshes || window.SF?.state?.render?.combatActors?.active
+    ? import('./src/render/renderer.js') : null`;
+}
+
 function collectAuthoredGateSnapshot(cdp) {
   return evalJson(cdp, `(async () => {
-    const state = window.SF && window.SF.state || null;
-    const THREE = state?.render?.scene && state.render.camera ? await import('three') : null;
+    const [THREE, renderer] = await Promise.all([
+      window.SF?.state?.render?.scene && window.SF.state.render.camera ? import('three') : null,
+      ${shipOwnerModule()},
+    ]);
+    const state = window.SF?.state || null;
+    const ships = (${presentedShips.toString()})(state, renderer);
     return ${authoredGateExpression()};
   })()`);
 }
@@ -1397,16 +1436,11 @@ function authoredGateExpression() {
   return `(() => {
     const presentation = (${createAuthoredPresentationReader.toString()})(THREE, state?.render?.camera, state?.render?.scene);
     const hasPresentedSurface = root => presentation.hasPresentedSurface(root);
-    const ships = state && Array.isArray(state.entityList)
-      ? state.entityList.filter((entity) => entity && entity.type === 'ship' && entity.alive !== false)
-      : [];
     const evidence = (${createAuthoredGateEvidence.toString()})(state?.render?.scene);
     let authoredShipCount = 0;
     let presentedShipCount = 0;
     let playerState = 'missing';
-    for (const entity of ships) {
-      const root = entity.mesh || entity.view && entity.view.root || null;
-      const assetState = root && root.userData && root.userData.authoredAssetState || 'missing-mesh';
+    for (const { entity, root, assetState } of ships) {
       const presented = hasPresentedSurface(root);
       evidence.add(entity, root, assetState, presented);
       if (presented) presentedShipCount++;
@@ -1447,23 +1481,22 @@ export async function collectAuthoredReport(cdp, expandedZoom = null) {
     const requiredPlayerModularSlots = ${JSON.stringify(REQUIRED_PLAYER_MODULAR_SLOTS)};
     const requiredPlayerWholeShipSlots = ${JSON.stringify(REQUIRED_PLAYER_WHOLE_SHIP_SLOTS)};
     const authoredBodyProof = ${JSON.stringify(AUTHORED_BODY_PROOF)};
-    const [THREE, policy, batch, parts] = window.SF?.state?.render?.scene ? await Promise.all([
+    const [THREE, policy, batch, parts, renderer] = window.SF?.state?.render?.scene ? await Promise.all([
       import('three'), import('./src/render/rigidOpaqueBatchPolicy.js'),
       import('./src/render/materialBatchKey.js'), import('./src/render/partsLibrary.js'),
-    ]) : [null, {}, {}, {}];
+      ${shipOwnerModule()},
+    ]) : [null, {}, {}, {}, null];
     const { isRigidOpaqueBatchableSurface, rigidOpaqueMaterialProgramKey } = policy;
     const { instancePoolIdentity } = batch;
     const { visitAuthoredInstancePoolOwnerSlots } = parts;
     const state = window.SF?.state || null;
     const scene = state && state.render && state.render.scene || null;
+    const ships = (${presentedShips.toString()})(state, renderer);
     ${gate}
     const presentation = (${createAuthoredPresentationReader.toString()})(THREE, state?.render?.camera, state?.render?.scene);
     const hasPresentedSurface = root => presentation.hasPresentedSurface(root);
     const inspectPoolEligibility = ${inspectLegacyPackagePoolEligibility.toString()};
     const loaderDiagnostics = { available: false, skipped: true, error: 'collected in the explicit authored asset catalog step' };
-    const ships = state && Array.isArray(state.entityList)
-      ? state.entityList.filter((entity) => entity && entity.type === 'ship' && entity.alive !== false)
-      : [];
     const instancePools = [];
     const submittedPoolSlotTokens = new Set();
     let staticBatchCount = 0;
@@ -1491,7 +1524,7 @@ export async function collectAuthoredReport(cdp, expandedZoom = null) {
         }
       });
     }
-    const reports = ships.map((entity) => inspectShip(entity, state)).filter(Boolean);
+    const reports = ships.map((ship) => inspectShip(ship, state)).filter(Boolean);
     const presentedShips = reports.filter((entry) => entry.presented);
     const authoredShips = presentedShips.filter((entry) => entry.state === 'authored');
     const player = reports.find((entry) => entry.id === state.playerId) || null;
@@ -1563,8 +1596,7 @@ export async function collectAuthoredReport(cdp, expandedZoom = null) {
     };
     return snapshot ? { snapshot, report } : report;
 
-    function inspectShip(entity, state) {
-      const root = entity.mesh || (entity.view && entity.view.root) || null;
+    function inspectShip({ entity, root, assetState }, state) {
       if (!root || !root.userData) return null;
       const data = root.userData || {};
       const authoredSlots = normalizeSlotMap(data.authoredSlots);
@@ -1656,7 +1688,7 @@ export async function collectAuthoredReport(cdp, expandedZoom = null) {
         presented: hasPresentedSurface(root),
         legacyPackagePoolEligibility: inspectPoolEligibility(root, isRigidOpaqueBatchableSurface, THREE.Object3D.prototype,
           { instancePoolIdentity, rigidOpaqueMaterialProgramKey }),
-        state: data.authoredAssetState || 'unknown',
+        state: assetState,
         mode: data.authoredAssetMode || null,
         compositionId: data.authoredCompositionId || null,
         childNames,
@@ -2196,29 +2228,23 @@ async function installStartupTrace(cdp) {
     const sf = window.SF || null;
     if (!sf || !sf.bus || !sf.state || window.__SF_AUTHORED_ASSET_STARTUP_TRACE__) return;
     const trace = [];
-    const THREE = await import('three');
+    const [THREE, renderer] = await Promise.all([import('three'), import('./src/render/renderer.js')]);
     const snapshot = (label, detail = {}) => {
       const state = sf.state || {};
       const presentation = (${createAuthoredPresentationReader.toString()})(THREE, state.render?.camera, state.render?.scene);
       const hasPresentedSurface = root => presentation.hasPresentedSurface(root);
-      const ships = Array.isArray(state.entityList)
-        ? state.entityList.filter((entity) => entity && entity.type === 'ship' && entity.alive !== false)
-        : [];
+      const ships = (${presentedShips.toString()})(state, renderer);
       const states = {};
       let presentedShipCount = 0;
       let authoredPresentedCount = 0;
-      for (const ship of ships) {
-        const root = ship.mesh || (ship.view && ship.view.root) || null;
-        const assetState = root && root.userData && root.userData.authoredAssetState || 'missing-mesh';
+      for (const { root, assetState } of ships) {
         states[assetState] = (states[assetState] || 0) + 1;
         if (hasPresentedSurface(root)) {
           presentedShipCount++;
           if (assetState === 'authored') authoredPresentedCount++;
         }
       }
-      const player = ships.find((ship) => ship.id === state.playerId) || null;
-      const playerRoot = player && (player.mesh || (player.view && player.view.root)) || null;
-      const playerState = playerRoot && playerRoot.userData && playerRoot.userData.authoredAssetState || 'missing-mesh';
+      const playerState = ships.find(ship => ship.entity.id === state.playerId)?.assetState ?? 'missing-mesh';
       const criticalStations = Array.isArray(state.entityList)
         ? state.entityList.filter((entity) => entity && entity.type === 'station' && entity.alive !== false)
           .map((entity) => {

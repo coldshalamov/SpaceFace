@@ -6,6 +6,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { isRigidOpaqueBatchableSurface, rigidOpaqueMaterialProgramKey } from '../src/render/rigidOpaqueBatchPolicy.js';
 import { instancePoolIdentity } from '../src/render/materialBatchKey.js';
+import { syncRepresentativeCombatActors } from '../src/render/representativeCombatActors.js';
 import {
   assessAuthoredPackagePoolApplicability,
   assessRepeatedAuthoredPackagePoolProof,
@@ -232,6 +233,7 @@ test('presentation reads cached aggregate bounds without populating geometry or 
 async function loadProbeModule(name) {
   switch (name) {
     case 'three': return THREE;
+    case './src/render/renderer.js': return import('../src/render/renderer.js');
     case './src/render/partsLibrary.js': return import('../src/render/partsLibrary.js');
     case './src/render/materialBatchKey.js': return { instancePoolIdentity };
     case './src/render/rigidOpaqueBatchPolicy.js': return { isRigidOpaqueBatchableSurface, rigidOpaqueMaterialProgramKey };
@@ -700,6 +702,88 @@ function coverageInputFixture({ blocked = false, unsafe = false, loadModule } = 
   } };
   return { state, events, cdp, captureDefaultView: async () => events.push('default-screenshot') };
 }
+
+// The renderer binds these three lives by ID, not by either roster's position.
+// The pilot is structural, 531 is newer in the packet and 532 is packet-only.
+function packetCoverage() {
+  const fixture = coverageInputFixture({ loadModule: loadProbeModule });
+  const { state, cdp } = fixture;
+  const pilot = state.entityList[0];
+  const ship = (id, life) => ({ id, type: 'ship', alive: true, occupantGeneration: life, data: { defId: 'ship_' + life } });
+  const hull = (id, life, x) => {
+    const root = pilot.mesh.clone();
+    Object.assign(root.userData, { presentationEntityId: id, presentationOccupantGeneration: life });
+    root.position.x = x;
+    state.render.scene.add(root);
+    return root;
+  };
+  const old = ship(531, 18), a = ship(531, 31), b = ship(532, 32);
+  const left = hull(531, 31, -6), right = hull(532, 32, 6);
+  state.entityList.unshift(old);
+  state.entities = new Map([[1, pilot], [531, old]]);
+  const actors = new Map([[532, b], [531, a]]);
+  state.render.combatActors = { active: true, epoch: 1, entities: actors,
+    owns: (id, life) => actors.get(id)?.occupantGeneration === life };
+  state.render.meshes = new Map([[531, left], [532, right], [1, pilot.mesh]]);
+  state.render.scene.updateMatrixWorld(true);
+  const sample = () => collectAuthoredReport(cdp, state.camera.zoom);
+  return { ...fixture, old, actors, left, right, sample };
+}
+
+test('the live gate and hull proof read the displayed life once, including packet-only ships', async () => {
+  const f = packetCoverage();
+  const { snapshot, report } = await f.sample();
+  assert.equal(snapshot.presentedShipCount, 3);
+  assert.equal(snapshot.authoredShipCount, 3);
+  assert.equal(report.shipCount, 3);
+  assert.deepEqual(report.ships.map(s => [s.id, s.defId]).sort(), [[1, null], [531, 'ship_31'], [532, 'ship_32']]);
+  const coverage = await establishAuthoredShipCoverageView(f.cdp, f);
+  assert.equal(coverage.defaultView.authoredShipCount, 3);
+  assert.equal(coverage.requestedCoverageView.authoredShipCount, 3);
+  f.right.visible = false;
+  const hidden = await f.sample();
+  assert.equal(hidden.snapshot.presentedShipCount, 2);
+  assert.equal(hidden.report, null);
+});
+
+test('a visible old hull cannot pass for a new packet occupant or survive its retirement', async () => {
+  const f = packetCoverage();
+  const owner = { _ensureRepresentativeActor() {}, _retireRepresentativeActor() {} };
+  syncRepresentativeCombatActors(f.state, owner);
+  // Both structural aliases still point at seemingly good, visible roots.
+  f.old.mesh = f.left;
+  const mirror = { ...f.actors.get(532), mesh: f.right };
+  f.state.entityList.push(mirror);
+  f.state.entities.set(mirror.id, mirror);
+  f.left.userData.presentationOccupantGeneration = f.old.occupantGeneration;
+  const stale = await f.sample();
+  assert.equal(stale.snapshot.presentedShipCount, 3, 'a visible mismatched root stays owed');
+  assert.equal(stale.snapshot.authoredShipCount, 2);
+  const row = stale.snapshot.evidence.ships.find(ship => ship.id === '531');
+  assert.deepEqual([row.generation, row.boundGeneration, row.assetState], [31, 18, 'wrong-ship-occupant']);
+  assert.equal(stale.report, null);
+  f.state.render.meshes.delete(f.old.id);
+  assert.equal((await f.sample()).snapshot.presentedShipCount, 2, 'do not borrow a detached alias');
+  f.actors.delete(531);
+  syncRepresentativeCombatActors(f.state, owner);
+  const retired = await f.sample();
+  assert.equal(retired.snapshot.shipCount, 2, 'the structural copy of a retired life stays masked');
+  assert.equal(retired.report, null);
+});
+
+test('equal generations cannot credit a hull bound to a different ID', async () => {
+  const f = packetCoverage();
+  f.actors.get(532).occupantGeneration = f.actors.get(531).occupantGeneration;
+  f.right.userData.presentationOccupantGeneration = f.left.userData.presentationOccupantGeneration;
+  f.state.render.meshes.set(531, f.right);
+  const { snapshot, report } = await f.sample();
+  assert.equal(snapshot.authoredShipCount, 2);
+  assert.equal(report, null);
+  const row = snapshot.evidence.ships.find(ship => ship.id === '531');
+  assert.equal(row.boundId, '532');
+  const failure = await collectAuthoredReport(f.cdp);
+  assert.equal(failure.ships.find(ship => ship.id === 531).state, 'wrong-ship-occupant');
+});
 
 test('coverage actor retains untouched default safety and screenshot before five public wheel inputs', async () => {
   const f = coverageInputFixture();
