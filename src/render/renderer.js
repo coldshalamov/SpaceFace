@@ -1697,7 +1697,19 @@ function runGlassSweptMeshDiscovery(owner, scan) {
   for (let i = cursor; i < end; i++) {
     const swept = list[i % len];
     if (!swept || swept.alive === false || swept._noMesh) continue;
-    if (owner._meshes.has(swept.id) || owner._meshBuildQueuedIds.has(swept.id)) continue;
+    const mounted = owner._meshes.get(swept.id);
+    if (mounted) {
+      // A ship can mount an empty root before its hull is requested. A busy
+      // distance poll advances as little as one row per frame. Share its
+      // deferred request as soon as this sweep finds the ship in view.
+      if (swept.type === 'ship' && mounted.userData?.authoredAssetState === 'awaiting-authored-admission'
+          && !departingMesh(swept, state) && entityIsOnReadableGlassScan(swept, state, scan)
+          && presentationMeshMatchesEntity(swept, mounted, state)) {
+        queueOrRequestAuthoredUpgrade(owner, swept, mounted, state, scan);
+      }
+      continue;
+    }
+    if (owner._meshBuildQueuedIds.has(swept.id)) continue;
     if ((entityIsOnReadableGlassScan(swept, state, scan) || inFlightLead(swept, state, scan))
         && enqueueMeshBuildCandidate(
           swept, owner._meshes, owner._meshBuildQueuedIds, owner._meshBuildQueue)) {

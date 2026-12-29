@@ -17,6 +17,7 @@ import {
 import { insertFarActor } from '../src/world/farActorTable.js';
 import { applyAsteroidFieldPresentationDelta, insertAsteroidFieldRock } from '../src/world/asteroidField.js';
 import { stageLoadSession } from '../src/core/loadSession.js';
+import { afterPresentStats, beginPacedFrame, idlePacedFrames } from '../src/core/pacedSlice.js';
 import { renderAdmissionEnv } from '../src/render/runtime/residencyAdmissionQueries.js';
 
 function entity(id, {
@@ -279,6 +280,57 @@ test('continuous sector handoff defers the seam recovery scan through the visual
 
   assert.equal(serviceRenderMeshResidency(owner, 1 / 60), 'poll');
   assert.deepEqual(calls, ['poll']);
+});
+
+test('zooming out requests a mounted but empty ship before a busy residency poll reaches it', async t => {
+  let now = 1000;
+  t.mock.method(performance, 'now', () => now);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  t.after(idlePacedFrames);
+  const player = entity(1, { type: 'ship' });
+  player.isPlayer = true;
+  const incoming = entity(2, { type: 'ship', x: 270 });
+  const distant = entity(3, { type: 'ship', x: 1600 });
+  const cooked = entity(4, { type: 'ship', x: 200 });
+  const recycled = entity(5, { type: 'ship', x: 190 });
+  const list = [player, incoming, distant, cooked, recycled];
+  const scene = new THREE.Scene();
+  const requested = [];
+  for (const ship of list) {
+    ship.mesh = mesh('hull-' + ship.id);
+    scene.add(ship.mesh);
+    ship.occupantGeneration = 1;
+    Object.assign(ship.mesh.userData, {
+      authoredAssetState: ship.isPlayer || ship === cooked ? 'authored' : 'awaiting-authored-admission',
+      presentationOccupantGeneration: ship === recycled ? 2 : 1,
+      requestAuthoredUpgrade(renderer, scene, options) { requested.push([ship.id, options.admissionVisible]); },
+    });
+  }
+  const state = {
+    mode: 'flight', simTime: 64, playerId: player.id, player: {}, entityList: list,
+    entities: new Map(list.map(e => [e.id, e])), world: { currentSectorId: 'sector_neighbor' },
+    camera: { zoom: 144, liveZoom: 144, fov: 50, aspect: 1.9, tilt: 74 },
+    render: stageLoadSession({ 'paint.firstPlayableFrameAt': 1 }),
+  };
+  const owner = {
+    state, scene, renderer: {}, _meshes: new Map(list.map(e => [e.id, e.mesh])),
+    _meshBuildQueue: [], _meshBuildQueueHead: 0, _meshBuildQueuedIds: new Set(),
+    _residencyPollEpoch: null, _residencyPollIter: (function* () { while (true) { now += 5; yield; } })(),
+  };
+  const service = () => assert.equal(serviceRenderMeshResidency(owner, 1 / 60), 'poll');
+  const before = afterPresentStats().queued;
+  service();
+  assert.equal(afterPresentStats().queued, before, 'nothing awaiting inside the original view');
+  Object.assign(state.camera, { zoom: 289.635435, liveZoom: 563 });
+  service();
+  service();
+  assert.equal(afterPresentStats().queued, before + 1, 'share the request between sweeps');
+  assert.deepEqual(requested, [], 'no synchronous work on the display path');
+  beginPacedFrame();
+  t.mock.timers.tick(0);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(requested, [[incoming.id, true]], 'only the newly visible current owner, once');
+  assert.deepEqual(owner._meshBuildQueue, [], 'keep all mounted roots');
 });
 
 test('an empty mesh queue discovers a dormant rock even while a retained poll is running', t => {
