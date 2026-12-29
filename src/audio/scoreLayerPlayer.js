@@ -1,5 +1,5 @@
 import { runtimeAssetUrl } from '../core/runtimeAssetUrl.js';
-import { checkScorePack, scoreLevels } from './scoreStems.js';
+import { checkScorePack, scoreLevels, ORBIT_RATE, ORBIT_BARS, ORBIT_TRIMS } from './scoreStems.js';
 
 async function loadRecording(ctx, file, signal) {
   const response = await fetch(runtimeAssetUrl(file, import.meta.url), { signal });
@@ -15,7 +15,7 @@ function stop(rows, at) {
 
 // One transport per band. Network completions only publish buffers. The next band tick
 // starts the entire take, including silent tracks, at the same point in the same bar.
-export function createScoreLayerPlayer(ctx, out, packs, load = loadRecording) {
+export function createScoreLayerPlayer(ctx, out, packs, load = loadRecording, client = null) {
   let active = null;
   let fading = [];
   const levels = {};
@@ -65,6 +65,24 @@ export function createScoreLayerPlayer(ctx, out, packs, load = loadRecording) {
     take.status = 'ready';
   }
 
+  async function draw(take) {
+    take.seconds = take.timing.barS * ORBIT_BARS;
+    const buffers = [];
+    for (const [role, trim] of Object.entries(ORBIT_TRIMS)) {
+      const pcm = await client.requestOrbitPcm(take.id, role);
+      if (active !== take) return;
+      const frames = Math.round(take.seconds * ORBIT_RATE);
+      if (!Array.isArray(pcm) || pcm.length !== 2 || pcm.some(ch => ch?.length !== frames)) {
+        throw Error('Orbit part unavailable');
+      }
+      const buffer = ctx.createBuffer(2, pcm[0].length, ORBIT_RATE);
+      pcm.forEach((ch, index) => buffer.getChannelData(index).set(ch));
+      buffers.push({ role, buffer, trim });
+    }
+    take.buffers = buffers;
+    take.status = 'ready';
+  }
+
   function fail(take, error) {
     if (active !== take) return;
     stop(take.playing, ctx.currentTime);
@@ -76,15 +94,18 @@ export function createScoreLayerPlayer(ctx, out, packs, load = loadRecording) {
 
   function select(id, origin, timing) {
     retire(origin);
-    if (!id || !Object.hasOwn(packs, id)) return;
-    const take = { id, origin, timing, controller: new AbortController(), playing: [], status: 'loading' };
+    if (!id) return;
+    const pack = Object.hasOwn(packs, id) ? packs[id] : null;
+    if (!pack && !client?.requestOrbitPcm) return;
+    const take = { id, origin, timing, bars: pack?.bars ?? ORBIT_BARS, source: pack ? 'wav' : 'orbit',
+      controller: new AbortController(), playing: [], status: 'loading' };
     active = take;
-    take.ready = prepare(take, packs[id]).catch(error => fail(take, error));
+    take.ready = (pack ? prepare(take, pack) : draw(take)).catch(error => fail(take, error));
   }
 
   function start(take, at) {
     const bars = Math.round((at - take.origin) / take.timing.barS);
-    const offset = (bars % packs[take.id].bars) * take.timing.barS;
+    const offset = (bars % take.bars) * take.timing.barS;
     for (const { buffer, trim, role } of take.buffers) {
       const source = ctx.createBufferSource();
       const node = ctx.createGain();
@@ -134,11 +155,12 @@ export function createScoreLayerPlayer(ctx, out, packs, load = loadRecording) {
 
   return {
     select, follow, cut,
+    get orbitLive() { return active?.source === 'orbit' && active.status === 'playing' && ctx.currentTime >= active.start - 0.1; },
     get ready() { return active?.ready; },
     inspect() {
       return {
         id: active?.id, status: active?.status || 'procedural', error: active?.error,
-        start: active?.start,
+        start: active?.start, source: active?.source,
         targets: Object.fromEntries((active?.playing || []).map(row => [row.role, row.level])),
       };
     },

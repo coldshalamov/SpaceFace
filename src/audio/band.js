@@ -239,7 +239,8 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
     front = wall;
   }
   const hall = ctx.createConvolver ? ctx.createConvolver() : null;
-  const layers = Object.keys(packs).length ? createScoreLayerPlayer(ctx, front, packs, loadRecording) : null;
+  const layers = Object.keys(packs).length || client.requestOrbitPcm
+    ? createScoreLayerPlayer(ctx, front, packs, loadRecording, client) : null;
   if (hall) { hall.normalize = false; hall.connect(front); }
   const stingHall = ctx.createConvolver ? ctx.createConvolver() : null;
   if (stingHall) { stingHall.normalize = false; stingHall.connect(said); }
@@ -484,7 +485,17 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
       return;
     }
     layers?.follow(facts, target, timeOf(line('beat')), timeOf(line('bar')));
-    for (const name of PARTS) seat(desk[name], name === 'wind' ? Number(target.wind > 0) : target[name], now);
+    for (const name of PARTS) {
+      let level = name === 'wind' ? Number(target.wind > 0) : target[name];
+      // Leave room for the stereo strings and sequencer once they are actually playing.
+      // The wreck count, wind-up, bass drop and stings keep their own articulation.
+      if (layers?.orbitLive) {
+        if (name === 'lead' || name === 'harmony') level *= score.hall === 'road' ? 0.28 : 0.5;
+        if (name === 'clock') level *= 0.54;
+        if (name === 'bass' || name === 'drums') level *= 0.78;
+      }
+      seat(desk[name], level, now);
+    }
     for (const name in HEFT) grow(desk[name], target[HEFT[name]]);
     // The fifth wreck opens the fuzz.
     if (desk.bass.filter) glide(desk.bass.filter.frequency, target.weight < 0.55 ? 1000 : 1400 * 1.7 ** ((target.weight - 0.55) / 0.45), 0.2, now);

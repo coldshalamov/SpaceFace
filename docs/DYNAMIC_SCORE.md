@@ -2,7 +2,15 @@
 
 Start with one flight in Helios Prime. The test is whether you can hear the pilot leave home, get to work, notice something beautiful, and realize someone is following them. The same background should still be recognizable after the fight.
 
-The game already supplies the players, the bar clock and the big stops. The recording catalogue starts empty. No generator, account, API key or network music service runs in the game. The [music direction](../design/bible/areas/music.md) calls for an exact machine underneath slightly unruly human playing. Spend the first takes on textures that are hard to make with the existing band.
+The game already supplies the players, the bar clock and the big stops. No account or network music service runs in the game. The [music direction](../design/bible/areas/music.md) calls for an exact machine underneath slightly unruly human playing. Spend the first takes on textures that are hard to make with the existing band.
+
+## What plays now
+
+[Orbit](../src/audio/orbitScore.js) adds four original parts to the band. A detuned pad swells around the beat. A stereo sequencer comes forward under load. Kick and offbeat bass build with danger. A bowed synth answers on discoveries and big hauls. The sheet supplies the meter, swing and mode. Helios Prime, Ceres, Tethys and all three Swarm rooms have separate eight-bar arrangements. Other sectors borrow the Helios figure in their local key, mode and tempo.
+
+The audio worker draws one stereo part at a time, at 24 kHz. At 76 BPM the four loops use about 18.5 MiB of PCM. The band can start immediately. Once the entire group is ready it joins at the current bar and the band's lead and rhythm section make room for it. No sound files are required. If a worker fails, the band continues at its ordinary levels. A recording in `SCORE_PACKS` replaces the four Orbit parts in that place. The recording catalogue starts empty.
+
+The bench traces report `source: orbit` for synthesized layers and `source: wav` for a recording. A scheduled start may be in the future. Check the audio as well as the trace. Run `npm test -- src/audio/orbitScore.js test/orbit-score.test.mjs` for duration, channel, level, seam, fallback and sector-change checks.
 
 ## First recording session
 

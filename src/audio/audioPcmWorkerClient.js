@@ -55,7 +55,7 @@ export function createAudioPcmWorkerClient(options = {}) {
     worker.addEventListener('message', (event) => {
       const data = event?.data || {};
       if (data.ok === true) {
-        const pcm = data.kind === 'band' ? data.pcm : data.kind === 'bed'
+        const pcm = data.kind === 'band' || data.kind === 'orbit' ? data.pcm : data.kind === 'bed'
           ? (data.pcm instanceof Float32Array ? data.pcm : new Float32Array(data.pcm || []))
           : (data.pcm instanceof Float64Array ? data.pcm : new Float64Array(data.pcm || []));
         settle(data.id, pcm);
@@ -88,6 +88,9 @@ export function createAudioPcmWorkerClient(options = {}) {
   }
 
   return {
+    requestOrbitPcm(place, role) {
+      return request({ kind: 'orbit', place, role });
+    },
     requestBarkPcm(resolved) {
       if (!resolved) return Promise.resolve(null);
       return request({ kind: 'bark', resolved, sampleRate: 16000 });

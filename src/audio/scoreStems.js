@@ -1,9 +1,12 @@
 // Recorded parts play alongside the band. Only list edited, loop-checked, cleared assets here.
-// Empty is a complete procedural score and makes no requests. See docs/DYNAMIC_SCORE.md.
+// Places without a recording use the worker-rendered orbit parts. See docs/DYNAMIC_SCORE.md.
 import { PLACE_SCORES } from '../data/scoreSheet.js';
 import { foldTonic, resolveScoreIdentity, SECTOR_SCORE_IDENTITY } from './scoreDirector.js';
 
 export const SCORE_PACKS = Object.freeze({});
+export const ORBIT_RATE = 24000;
+export const ORBIT_BARS = 8;
+export const ORBIT_TRIMS = Object.freeze({ bed: 0.92, motion: 0.78, danger: 0.83, lift: 0.65 });
 export const STEM_ROLES = Object.freeze(['bed', 'motion', 'danger', 'lift']);
 export const MAX_PACK_BYTES = 48 * 1024 * 1024;
 const ROAD = 'sector_helios_prime';

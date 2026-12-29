@@ -7,16 +7,19 @@
 // The band's instruments and halls (bandKit.js) are drawn here too, one sample a request.
 //
 // Protocol: in { id, kind: 'bed', bedId }, { id, kind: 'bark', resolved, sampleRate } or
-// { id, kind: 'band', voice, drawn }; out { id, ok: true, kind, pcm } with the PCM buffer
-// transferred (a band sample is one array per ear), or { id, ok: false, error }.
+// { id, kind: 'band', voice, drawn } or { id, kind: 'orbit', place, role }.
+// Out { id, ok: true, kind, pcm } with transferred buffers (band and orbit use one array
+// per ear), or { id, ok: false, error }.
 //
 // The file is also importable off-worker for tests: renderAudioPcmRequest is a named export and
 // the listener only registers when a worker global exists.
 import { BAND_VOICES, drawBandHall, drawBandSample } from './bandKit.js';
+import { renderOrbitPart } from './orbitScore.js';
 import { renderBarkUtterancePcm } from './barkVoice.js';
 import { COMPOSED_SECTOR_BEDS, renderComposedSectorBedPcm } from './sectorScoreBeds.js';
 
 export function renderAudioPcmRequest(request = {}) {
+  if (request.kind === 'orbit') return { kind: 'orbit', pcm: renderOrbitPart(request.place, request.role) };
   if (request.kind === 'bed') {
     const bed = Object.hasOwn(COMPOSED_SECTOR_BEDS, request.bedId)
       ? COMPOSED_SECTOR_BEDS[request.bedId]
