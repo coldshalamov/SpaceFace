@@ -25,9 +25,13 @@ import {
 } from '../src/data/sectorCoordinates.js';
 import {
   RECORD_KIND,
+  MAX_HULL_LOSSES,
+  MAX_RECORDS_PER_SECTOR,
+  MAX_RETENTION_RECEIPTS,
   ensureWorldRecords,
   findLiveEntityForRecord,
 } from '../src/world/worldRecords.js';
+import { FRONTIER_RUMOR_RECEIPT_LIMIT } from '../src/data/frontierRumors.js';
 
 const HELIOS = 'sector_helios_prime';
 const CERES = 'sector_ceres_belt';
@@ -500,4 +504,217 @@ test('W1 damaged hull: eviction preserves damaged hull/hullMax instead of reroll
   assertOwnershipPreserved('C mission(control)', snaps.mission, missionBody, state);
   assertNeighborUntouched('C return', ctx);
   assertSceneryNotDurable('C return', ctx);
+});
+
+// ── J3: campaign length — shuttle residue growth over 2 / 8 / 32 returns ────
+// One fixed durable cast (injectScenario: mission NPC, unclaimed ship, Tethys
+// neighbor) shuttles Helios -> Tethys -> Helios. After every return we count
+// live entities, live-index rows, durable world records, pending jobs, bus
+// listener sets on the shuttle path, temporary resource-work leases, event
+// receipts and serialized bytes by section (world.serialize()). Windows land
+// at 2, 8 and 32 returns, always at the same phase (back in Helios FULL).
+// Warm-up is bounded: the first demote captures sector records and the live
+// set settles within the first trips. A residue is what keeps growing every
+// trip after that. Counts must be exact-stable from window 2 on; serialized
+// bytes must plateau (digit-length jitter of a few bytes is not growth — a
+// per-trip residue adds a whole record/section entry, orders more).
+const J3_SHUTTLE_EVENTS = [
+  'sector:enter', 'sector:exit', 'sector:discovered', 'sector:demoted',
+  'sector:membershipCandidate', 'entity:spawned', 'entity:destroyed',
+  'entity:spawnedBatch',
+];
+// Owner: src/systems/world.js RESOURCE_WORK_LEDGER_LIMIT (not exported).
+const J3_RESOURCE_WORK_LEDGER_LIMIT = 64;
+// Serialized-byte jitter allowance: numeric fields crossing a digit boundary
+// (sim-time, ticks) oscillate section length by a byte or two per trip.
+const J3_BYTE_JITTER = 4;
+
+function j3BusCount(bus, event) {
+  const set = bus._listeners && bus._listeners.get(event);
+  return set ? set.size : 0;
+}
+
+function j3Metrics(ctx) {
+  const { state, world, bus, helpers } = ctx;
+  const w = state.world;
+  const bag = ensureWorldRecords(w);
+  const recs = Object.values(bag.byId || {});
+  let recordsHelios = 0;
+  let recordsTethys = 0;
+  for (const rec of recs) {
+    if (rec.homeSectorId === HELIOS) recordsHelios++;
+    else if (rec.homeSectorId === TETHYS) recordsTethys++;
+  }
+  const rw = w.resourceWork || {};
+  const fr = w.frontierRumors || {};
+  let listenerTotal = 0;
+  let listenerEvents = 0;
+  if (bus._listeners) {
+    for (const set of bus._listeners.values()) {
+      listenerTotal += set.size;
+      if (set.size) listenerEvents++;
+    }
+  }
+  const counts = {
+    liveEntities: state.entities ? state.entities.size : -1,
+    aliveEntities: state.entityList
+      ? state.entityList.filter((e) => e && e.alive !== false).length : -1,
+    indexByRecord: state.entityIndex && state.entityIndex.byWorldRecordId
+      ? state.entityIndex.byWorldRecordId.size : -1,
+    indexCountMap: state.entityIndex && state.entityIndex.byWorldRecordIdCount
+      ? state.entityIndex.byWorldRecordIdCount.size : -1,
+    recordsTotal: recs.length,
+    recordsHelios,
+    recordsTethys,
+    pendingResidency: world._pendingResidency ? world._pendingResidency.length : -1,
+    activeEnter: world._activeEnter ? 1 : 0,
+    activeContinuousEnter: world._activeContinuousEnter ? 1 : 0,
+    pendingSpawnJobs: typeof helpers.pendingEntitySpawnJobs === 'function'
+      ? helpers.pendingEntitySpawnJobs() : -1,
+    pendingSpawns: w.pendingSpawns ? Object.keys(w.pendingSpawns).length : -1,
+    npcJobs: state.npcJobs && state.npcJobs.byId
+      ? Object.keys(state.npcJobs.byId).length : -1,
+    residentSectors: w.residentSectors ? Object.keys(w.residentSectors).length : -1,
+    sectorContents: w.sectorContents ? Object.keys(w.sectorContents).length : -1,
+    discovery: w.discovery ? Object.keys(w.discovery).length : -1,
+    retentionReceipts: bag.retentionReceipts ? bag.retentionReceipts.length : 0,
+    hullLosses: bag.hullLosses ? bag.hullLosses.length : 0,
+    resourceWorkLedger: rw.ledger ? rw.ledger.length : -1,
+    resourceWorkDenied: rw.deniedUntilBySector
+      ? Object.keys(rw.deniedUntilBySector).length : -1,
+    resourceWorkSeq: rw.seq ?? -1,
+    frontierReceipts: fr.receipts ? fr.receipts.length : -1,
+    frontierRumors: fr.byId ? Object.keys(fr.byId).length : -1,
+    worldUnsubs: world._unsubs ? world._unsubs.length : -1,
+    listenerTotal,
+    listenerEvents,
+  };
+  for (const ev of J3_SHUTTLE_EVENTS) counts[`lis:${ev}`] = j3BusCount(bus, ev);
+  const saved = world.serialize();
+  const serBytes = {};
+  let serTotal = 0;
+  for (const key of Object.keys(saved)) {
+    const n = JSON.stringify(saved[key] ?? null).length;
+    serBytes[key] = n;
+    serTotal += n;
+  }
+  return { counts, serBytes, serTotal };
+}
+
+test('J3 shuttle growth: 2/8/32 returns keep counts stable and bytes plateaued (no per-trip residue)', () => {
+  const ctx = injectScenario(901);
+  const { state, snaps } = ctx;
+  const series = new Map(); // trip -> metrics, captured at Helios phase
+  for (let trip = 1; trip <= 32; trip++) {
+    state.simTime = (state.simTime || 0) + 2; // exercise ballistic catch-up per trip
+    flyToTethys(ctx);
+    flyToHelios(ctx);
+    series.set(trip, j3Metrics(ctx));
+    if (trip === 2 || trip === 8 || trip === 32) {
+      const at = `J3 window ${trip}`;
+      assert.equal(state.world.currentSectorId, HELIOS, `${at}: back in Helios`);
+      assert.equal(state.world.residentSectors[HELIOS].tier, RESIDENCY_TIER.FULL,
+        `${at}: Helios FULL at window phase`);
+      assert.equal(liveBodyFor(state, snaps.mission.worldRecordId, at), ctx.missionNpc,
+        `${at}: fixed mission actor stays the single live carrier`);
+      liveBodyFor(state, snaps.unclaimed.worldRecordId, at);
+      // Neighbor homes in Tethys (REDUCED at the Helios phase): an NPC record
+      // is record-only there, so identity tracks by record, never >1 carrier.
+      assert.ok(liveCarrierCount(state, snaps.neighbor.worldRecordId) <= 1,
+        `${at}: fixed neighbor never duplicated`);
+      assert.equal(recordSnapshot(state, snaps.neighbor.worldRecordId).hull, snaps.neighbor.hull,
+        `${at}: neighbor record hull preserved`);
+      assertSceneryNotDurable(at, ctx);
+    }
+  }
+  const w2 = series.get(2);
+  const w8 = series.get(8);
+  const w32 = series.get(32);
+  const names = Object.keys(w2.counts);
+  const table = names.map((name) => (
+    `${name}: 2=${w2.counts[name]} 8=${w8.counts[name]} 32=${w32.counts[name]}`)).join('; ');
+  const firstCountTrip = (name) => {
+    for (let trip = 3; trip <= 32; trip++) {
+      if (series.get(trip).counts[name] !== w2.counts[name]) return trip;
+    }
+    return null;
+  };
+  // Pending terminal-transition work must drain to zero and stay there.
+  for (const name of ['pendingResidency', 'activeEnter', 'activeContinuousEnter',
+    'pendingSpawnJobs', 'pendingSpawns', 'npcJobs']) {
+    assert.equal(w8.counts[name], 0, `J3 ${name}: zero pending at window 8 (got ${w8.counts[name]})`);
+    assert.equal(w32.counts[name], 0, `J3 ${name}: zero pending at window 32 (got ${w32.counts[name]})`);
+  }
+  // Every count metric: exact-stable across equal windows (2 -> 8 -> 32).
+  // A per-trip residue fails here naming the metric and its first growing trip.
+  for (const name of names) {
+    assert.equal(w8.counts[name], w2.counts[name],
+      `J3 count ${name} grew/shrank by window 8 (${w2.counts[name]}->${w8.counts[name]}), `
+      + `first trip off window-2 value: ${firstCountTrip(name)}. Table: ${table}`);
+    assert.equal(w32.counts[name], w8.counts[name],
+      `J3 count ${name} grew/shrank by window 32 (${w8.counts[name]}->${w32.counts[name]}), `
+      + `first trip off window-2 value: ${firstCountTrip(name)}. Table: ${table}`);
+  }
+  // Serialized bytes by section: warm-up may step within the first trips
+  // (window 2 -> 8 delta is that bounded step), but the plateau must hold:
+  // window 32 within jitter of window 8, and no trip after warm-up may
+  // exceed the window-8 section size by more than jitter (a residue
+  // ratchets upward every trip and trips this guard).
+  const sections = [...new Set([...Object.keys(w2.serBytes), ...Object.keys(w8.serBytes),
+    ...Object.keys(w32.serBytes)])].sort();
+  const firstByteTrip = (key) => {
+    for (let trip = 4; trip <= 32; trip++) {
+      if ((series.get(trip).serBytes[key] || 0) > (w8.serBytes[key] || 0) + J3_BYTE_JITTER) return trip;
+    }
+    return null;
+  };
+  const byteTable = sections.map((key) => (
+    `${key}: 2=${w2.serBytes[key] || 0} 8=${w8.serBytes[key] || 0} 32=${w32.serBytes[key] || 0}`)).join('; ');
+  for (const key of sections) {
+    assert.ok((w32.serBytes[key] || 0) <= (w8.serBytes[key] || 0) + J3_BYTE_JITTER,
+      `J3 bytes section ${key} kept growing past window 8 `
+      + `(${w8.serBytes[key] || 0}->${w32.serBytes[key] || 0}), first trip over plateau: `
+      + `${firstByteTrip(key)}. Table: ${byteTable}`);
+    assert.equal(firstByteTrip(key), null,
+      `J3 bytes section ${key} exceeded the window-8 plateau at trip ${firstByteTrip(key)}. Table: ${byteTable}`);
+  }
+  assert.ok(w32.serTotal <= w8.serTotal + J3_BYTE_JITTER * sections.length,
+    `J3 serialized total kept growing past window 8 (${w8.serTotal}->${w32.serTotal}). Table: ${byteTable}`);
+  // Retention limits maintained — bounded stores stay bounded, history kept.
+  assert.ok(w32.counts.recordsHelios <= MAX_RECORDS_PER_SECTOR,
+    `J3 Helios records ${w32.counts.recordsHelios} over per-sector cap ${MAX_RECORDS_PER_SECTOR}`);
+  assert.ok(w32.counts.recordsTethys <= MAX_RECORDS_PER_SECTOR,
+    `J3 Tethys records ${w32.counts.recordsTethys} over per-sector cap ${MAX_RECORDS_PER_SECTOR}`);
+  assert.ok(w32.counts.retentionReceipts <= MAX_RETENTION_RECEIPTS,
+    `J3 retention receipts ${w32.counts.retentionReceipts} over cap ${MAX_RETENTION_RECEIPTS}`);
+  assert.ok(w32.counts.hullLosses <= MAX_HULL_LOSSES,
+    `J3 hull losses ${w32.counts.hullLosses} over cap ${MAX_HULL_LOSSES}`);
+  assert.ok(w32.counts.resourceWorkLedger <= J3_RESOURCE_WORK_LEDGER_LIMIT,
+    `J3 resource-work ledger ${w32.counts.resourceWorkLedger} over cap ${J3_RESOURCE_WORK_LEDGER_LIMIT}`);
+  assert.ok(w32.counts.frontierReceipts <= FRONTIER_RUMOR_RECEIPT_LIMIT,
+    `J3 frontier receipts ${w32.counts.frontierReceipts} over cap ${FRONTIER_RUMOR_RECEIPT_LIMIT}`);
+  // A later valid visit still works after 32 returns.
+  const unclaimedRecAt32 = recordSnapshot(state, snaps.unclaimed.worldRecordId);
+  state.simTime = (state.simTime || 0) + 2;
+  flyToTethys(ctx);
+  assert.equal(liveCarrierCount(state, snaps.neighbor.worldRecordId), 1,
+    'J3 final visit: neighbor single carrier at Tethys after 32 returns');
+  flyToHelios(ctx);
+  assert.equal(state.world.residentSectors[HELIOS].tier, RESIDENCY_TIER.FULL,
+    'J3 final visit: Helios FULL after 32 returns');
+  const missionBody = liveBodyFor(state, snaps.mission.worldRecordId, 'J3 final visit');
+  const unclaimedBody = liveBodyFor(state, snaps.unclaimed.worldRecordId, 'J3 final visit');
+  assertVitalsPreserved('J3 final mission', snaps.mission, missionBody, state, null);
+  // Final-visit vitals compare against the window-32 record (the durable
+  // source of truth after 32 trips), not the spawn snapshot: rematerialized
+  // velocity is whatever the last strip captured.
+  assertVitalsPreserved('J3 final unclaimed', {
+    hull: unclaimedRecAt32.hull,
+    hullMax: unclaimedRecAt32.hullMax,
+    vel: unclaimedRecAt32.vel,
+    pos: unclaimedRecAt32.pos,
+  }, unclaimedBody, state, unclaimedRecAt32);
+  assertOwnershipPreserved('J3 final mission', snaps.mission, missionBody, state);
+  assertOwnershipPreserved('J3 final unclaimed', snaps.unclaimed, unclaimedBody, state);
+  assertSceneryNotDurable('J3 final visit', ctx);
 });
