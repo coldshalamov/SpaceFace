@@ -78,6 +78,7 @@ export function fitFlightHardware(group) {
     const geometry = getGeometry('flight-trim:' + id, () => hardware(id));
     const mesh = new THREE.Mesh(geometry, gunSteelMaterial);
     mesh.name = 'FlightTrim_' + id;
+    if (id === 'hornet_tippod_p') mesh.userData.spacefaceTags = { damageRole: 'secondary' };
     mesh.receiveShadow = true;
     pivot.add(mesh);
   }

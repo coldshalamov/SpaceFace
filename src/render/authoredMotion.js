@@ -345,7 +345,7 @@ export function* attachAuthoredMotionDriverSteps(root, entity, controllers) {
   root.userData.activateAuthoredMotionRegistration = activate;
   root.userData.authoredMotionControllers = live;
   // Fit any missing flight hardware before measuring the swept bounds.
-  const flightTrim = live.map(createFlightTrim);
+  const flightTrim = live.map(controller => createFlightTrim(controller, root));
   // Max authored travel each bound pivot can impart, per binding — the cull envelope folds
   // this in lazily (world-space subtree radius at first query, post-fit) so an animated arm
   // can't draw beyond the committed bounds it was measured at rest.

@@ -29,7 +29,7 @@ function follow(servo, target, dt, rate) {
   return servo.value;
 }
 
-export function createFlightTrim(controller) {
+export function createFlightTrim(controller, root) {
   const rig = controller.rigId;
   if (!controller.groups || (rig !== 'kestrel_dish' && rig !== 'wasp' && rig !== 'hornet')) return null;
   const servos = new Map();
@@ -50,6 +50,13 @@ export function createFlightTrim(controller) {
     }
   }
   if (!servos.size) return null;
+
+  // The Hornet sheds its port gun pod on critical damage. Its sliding
+  // collar lives on a different pivot, so follow the existing damage
+  // driver even when reduced motion has parked the flight servos.
+  const port = controller.groups.get('hornet_tippod_p');
+  const collars = port?.nodes.flatMap(node =>
+    node.children.filter(child => child.name === 'FlightTrim_hornet_tippod_p'));
 
   let at, heading, vx, vz, dt, turn, brake, burn, drive;
   let scale = resolveActuatorScale(null);
@@ -93,6 +100,10 @@ export function createFlightTrim(controller) {
   }
 
   function sample(entity, now, a11y) {
+    if (collars) {
+      const shed = root.userData.damageState === 'critical' || entity?.type === 'wreck';
+      for (const collar of collars) collar.visible = !shed;
+    }
     if (!entity || !Number.isFinite(now) || a11y?.reducedMotion || a11y?.motionReduce
         || entity.type === 'wreck' || entity.alive === false || entity.flags?.docked || entity.hull <= 0) {
       reset();

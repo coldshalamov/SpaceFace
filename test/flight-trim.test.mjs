@@ -6,6 +6,7 @@ import { bindAuthoredMotion } from '../src/contracts/motionBank.js';
 import { attachAuthoredMotionDriver } from '../src/render/authoredMotion.js';
 import { createCrowdDraw } from '../src/render/instanceLayer/bodyArchetypes.js';
 import { createShipMicroMotionTracker } from '../src/render/shipMicroMotion.js';
+import { createDamagePose } from '../src/render/ships/shipDamage.js';
 
 const { pilots } = JSON.parse(readFileSync('assets/ships/render-packages/pilots.json'));
 
@@ -108,6 +109,20 @@ test('patrol and faction variants have real moving hardware and never clone it o
     assert.equal(gun.children[0].id, leaf.id);
     detachAgain();
   }
+});
+
+test('the Hornet sheds and restores the collar with its port gun, even with motion reduced', () => {
+  const { root, step, part, detach } = rig('hornet-production-v1');
+  const port = part('hornet_tippod_p').children[0], starboard = part('hornet_tippod_s').children[0];
+  const pod = root.getObjectByName('LOD0_MOTION_HORNET_TIPPOD_P_HOOK_SECONDARY_TIPPOD_Armor');
+  const damage = createDamagePose(root, { secondary: [pod] });
+  damage({ hull: 7, hullMax: 100 });
+  step(.2, true);
+  assert.ok(!pod.visible && !port.visible && starboard.visible);
+  damage({ hull: 100, hullMax: 100 });
+  step(.3);
+  assert.ok(pod.visible && port.visible && starboard.visible);
+  detach();
 });
 
 test('three ships share one hardware draw while the carrier follows each pivot', () => {
