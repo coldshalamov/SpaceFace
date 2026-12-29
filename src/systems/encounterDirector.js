@@ -875,6 +875,8 @@ export const encounterDirector = {
     const dir = ensureDirectorState(this.state);
     if (!shape || dir.live[item.encounterId]) return null;
     const live = makeEncounterLiveRecord(this.state, item, shape, this.now());
+    // Only a reconstructed visit may resume its saved fighters.
+    Object.defineProperty(live, 'restoredFromSave', { value: true });
     dir.live[live.id] = live;
     noteScriptProbeRow(dir, live, +1);
     // Reconstruction is not a new firing: no pressure, spawned/telegraph, or fired counter.

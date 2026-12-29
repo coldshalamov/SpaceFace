@@ -288,6 +288,59 @@ test('a restored combat encounter and its restored fighters share one reinforcem
   assert.equal(f.packs.active, false);
 });
 
+test('only the matching restored director can recall its rows and cancel the next wave', async () => {
+  const { encounterDirector } = await import('../src/systems/encounterDirector.js');
+  const f = fakeBattle(), live = f.state.encounterDirector.live;
+  const sectorId = 'sector_tethys_junction';
+  f.state.world = { currentSectorId: sectorId };
+  const lead = { id: 2, type: 'ship', alive: true, team: 2, factionId: 'faction_reach', pos: { x: 0, z: 5000 } };
+  f.state.entities.set(lead.id, lead);
+  f.packs.install([PACK({ id: 'saved:raid1', left: 30, wait: 0 }), PACK({ id: 'other' })]);
+  const [a, b] = f.birthAll();
+  // The director's save:loaded listener can run after battle's.
+  const owner = encounterDirector.restoreEncounterRecord.call({ state: f.state, now: () => f.state.simTime },
+    { encounterId: 'raid1', sectorId, shapeId: 'cargo_weir_ambush', squadId: 'raid1', ships: [] });
+  owner.phase = 'conflict';
+  owner.ids.push(lead.id);
+  f.packs.update();
+  assert.equal(f.spawned.length, 0, 'the restored lead is still outside reinforcement range');
+  lead.pos.z = 300;
+  f.packs.update();
+  assert.equal(f.spawned.length, LIGHT_PACK.waveSize);
+  assert.ok(f.spawned.every(q => q.z > 0), 'the wave approaches from the live lead');
+  live.other = { ...owner, id: 'other', restoredFromSave: true }; // too late for this restore
+  f.packs.update();
+  delete live.raid1;
+  delete live.other;
+  f.packs.update();
+  assert.equal(f.spawned.length, 0);
+  assert.deepEqual(f.packs.serialize().packs.map(p => p.id), ['saved:other']);
+  assert.equal(f.mark.CLASS[a.slot], L.ENEMY, 'the returning row still has to fly clear');
+  f.packs.died(b.slot, b.gen);
+  f.packs.update();
+  f.table.free = slot => { f.mark.CLASS[slot] = 0; };
+  f.mark.OWNERID = new Uint32Array(f.mark.CLASS.length);
+  f.packs.steer(f.table, [f.player]);
+  assert.equal(f.mark.CLASS[a.slot], 0, 'past the departure boundary, the recalled raider is free');
+  f.packs.update();
+  assert.equal(f.packs.active, false);
+});
+
+test('a mismatched encounter record has no authority over a restored pack', () => {
+  const currentSectorId = 'sector_sker_haven';
+  for (const wrong of [{ restoredFromSave: false }, { id: 'another' }, { sectorId: 'sector_ceres_belt' },
+    { deck: 'civilian' }, { factionId: 'faction_choir' }]) {
+    const f = fakeBattle();
+    f.state.world = { currentSectorId };
+    f.packs.install([PACK()]);
+    f.state.encounterDirector.live.raid1 = { id: 'raid1', sectorId: currentSectorId, deck: 'combat',
+      phase: 'done', restoredFromSave: true, factionId: 'faction_reach', ...wrong };
+    f.packs.update();
+    assert.equal(f.spawned.length, 1);
+    assert.equal(f.packs.serialize().packs[0].id, 'saved:raid1');
+  }
+});
+
 test('unled pack: later waves come in beside its own living rows, then beside the pilot', () => {
   const f = fakeBattle();
   f.packs.install(f.packs.restoreData(SECTION([PACK({ left: 24, wave: 1, wait: 0, rows: [ROW()] })])));
