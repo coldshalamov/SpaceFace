@@ -24,6 +24,7 @@ const routes = {
   vault_orcus_shadow: [[-32,-145],[-96,-135],[-138,-88],[-136,0],[-112,46],[-53,56],[33,57]],
   vault_nereid_shoal: [[-88,-118],[-105,-70],[-48,-28],[15,23],[90,34],[107,86],[98,124]],
   vault_eunomia_gulf: [[0,-170],[60,-120],[94,-89],[88,-43],[5,-19],[-91,51]],
+  vault_veil_nebula: [[92,-232],[110,-169],[90,-102],[-88,30],[-108,118],[-95,184],[8,200]],
 };
 
 function visit(vault) {
@@ -46,8 +47,8 @@ function visit(vault) {
   return { state, at, pilot, rows, prize };
 }
 
-test('six side vaults chart at clear water with their own sealed cargo and no overlapping fixed terrain', () => {
-  assert.equal(WRECK_VAULTS.length, 6);
+test('seven side vaults chart at clear water with their own sealed cargo and no overlapping fixed terrain', () => {
+  assert.equal(WRECK_VAULTS.length, 7);
   const conflicts = [];
   for (const vault of WRECK_VAULTS) {
     const { state, at, rows, prize } = visit(vault);
@@ -90,7 +91,7 @@ test('Hitch can reach the prize level or dive beneath real bulkheads, then take 
       assert.ok(Math.hypot(goal[0] - vault.load[1], goal[1] - vault.load[2]) < 68);
       function sweep(from, to, y) {
         const a = at(...from), b = at(...to);
-        const v = { x:b.x-a.x, y:0, z:b.z-a.z };
+        const v = { x:b.x-a.x, y:(to[2] ?? y) - (from[2] ?? y), z:b.z-a.z };
         const ship = { ...pilot, id:900000 + ++rev, pos:a, rot:Math.atan2(v.z,v.x) };
         owner.syncFromEntityLayers(rows, [ship,prize], rev, null, { budgetMints:false });
         const rec = owner.records.get(ship.id);
@@ -98,7 +99,7 @@ test('Hitch can reach the prize level or dive beneath real bulkheads, then take 
         return obstacles.filter(e => owner.records.get(e.id).colliders.some(c =>
           rec.colliders.some(h => {
             const start = h.translation();
-            start.y += y;
+            start.y += from[2] ?? y;
             return c.castShape(still, h.shape, start, h.rotation(), v, 0, 1, true);
           }))).map(e => obstacles.indexOf(e));
       }
@@ -120,7 +121,9 @@ test('Hitch can reach the prize level or dive beneath real bulkheads, then take 
           assert.ok(!c.containsPoint(localPoint(top + 1)));
         }
       }
-      for (const [path, y] of [[way,0], [[way[0],end],PASSAGE_DEPTH]]) {
+      const dive = vault.vents ? [way[0], [0,-155,-62], [0,95,68], [0,165,85], [0,end[1],56]] : [way[0],end];
+      if (vault.vents) assert.ok(sweep(way[0],end,PASSAGE_DEPTH).length, 'the lip should stop a flat dive');
+      for (const [path, y] of [[way,0], [dive,PASSAGE_DEPTH]]) {
         for (const points of [path, path.slice().reverse()]) for (let i=1;i<points.length;i++) {
           const hits = sweep(points[i-1], points[i], y);
           if (hits.length) problems.push([vault.id, points[i-1], points[i], y, hits]);

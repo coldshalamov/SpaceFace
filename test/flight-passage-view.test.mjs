@@ -279,7 +279,7 @@ test('a wreck has one opaque set of lower decks, with blue gaps, flush ends and 
   assert.equal(disposals, WRECK_VAULTS.length);
 });
 
-test('the low Chase eye stays on the pilot side of all six wreck interiors, including after rebasing', () => {
+test('the low Chase eye stays on the pilot side of every wreck interior, including after rebasing', () => {
   const scene = new THREE.Scene(), state = createGameState(118);
   state.mode = 'flight';
   state.playerId = 71;

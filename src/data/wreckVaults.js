@@ -104,6 +104,22 @@ const plans = [
       ['panel', -182, -25, -71, 9], ['panel', 71, 8, 186, 54],
     ],
   },
+  {
+    sectorId: 'sector_veil_nebula', offset: -535, name: 'The Blowhole',
+    reason: 'A survey boat froze in the ice. Slalom round its two halves, or dive under the blue intake and climb over the broken bow for the sample drum.',
+    load: ['drum', 52, 201, 38, 'Brine sample drum', 'cmdty_ice_water', 6],
+    // Two physical gates. Each has a level bypass and a centre passage
+    // at a different height. The lamps and the crossing judge use this same pair.
+    vents: [{ index: 0, side: 110, y: -54 }, { index: 1, side: -110, y: 79 }],
+    walls: [
+      ['spar', -169, -174, 43, -174, LOW], ['hulk', -45, 125, 131, 125],
+      ['ice', -166, -217, -174, -145], ['panel', -178, -136, -192, -30],
+      ['ice', -195, -40, -192, 36], ['ice', -191, 47, -180, 115],
+      ['stern', -181, 130, -156, 208], ['ice', 181, -219, 191, -142],
+      ['ice', 192, -122, 201, -55], ['wall', 197, -47, 181, 80],
+      ['ice', 165, 70, 149, 147], ['bow', 169, 146, 138, 209],
+    ],
+  },
 ];
 
 function surveyVault(plan) {

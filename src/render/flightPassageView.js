@@ -276,6 +276,21 @@ function mountLights(root, site) {
           2.8, 2.8, 28, yaw * DEG, BLUE);
       }
     }
+    // Two alternating windows at level flight. A pair of rising mint
+    // strokes under the intake points to a matching crown above the bow.
+    for (const vent of vault.vents || []) {
+      const z = vault.bars[vent.index][2];
+      for (const side of [-1, 1]) {
+        bar(vault.offset + vent.side + side * 23, 0, z, 17, 3, 3, side * .58, GOLD);
+        if (vent.y < 0) {
+          bar(vault.offset + side * 28, vent.y, z - 28, 3, 3, 18, 0, BLUE);
+          bar(vault.offset + side * 27, vent.y + 6, z + 25, 3, 17, 3, 0, 0x98ffde);
+        } else {
+          bar(vault.offset + side * 35, vent.y, z, 4, 62, 4, 0, 0x98ffde);
+          bar(vault.offset + side * 21, vent.y + 34, z, 33, 4, 4, 0, 0x98ffde);
+        }
+      }
+    }
   }
   if (site.bank) {
     const [, x, z, length, yaw] = site.bars[site.bank.index];
@@ -367,6 +382,7 @@ const HOLD_PAINT = {
   vault_orcus_shadow: [0x343556, 0xffdc88],
   vault_nereid_shoal: [0x30517c, 0x70deff],
   vault_eunomia_gulf: [0x693d41, 0xff8d71],
+  vault_veil_nebula: [0x24666b, 0x98ffde],
 };
 
 function mountHold(vault, root) {

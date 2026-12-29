@@ -31,6 +31,16 @@ test('every approach drawing follows its actual bends and keel permission, witho
   }
 });
 
+test('the ice survey labels both level openings and distinguishes the rise from the dive', () => {
+  const site = WRECK_VAULTS.find(s => s.vents);
+  const html = flightBrief({}, zone(site));
+  for (const { index, side } of site.vents) {
+    assert.ok(html.includes(`cx="${-side}" cy="${-site.bars[index][2]}"`));
+  }
+  assert.match(html, /both gold gaps/);
+  assert.match(html, /Start climbing/);
+});
+
 test('a signalling tow shows the optional pursuer until answered, without revealing the cargo', () => {
   const flags = {}, state = { story:{ flags } };
   const offered = [];

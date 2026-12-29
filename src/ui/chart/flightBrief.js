@@ -92,6 +92,11 @@ function plan(state, site) {
     const kind = site.bank?.index === index ? 'bank' : (site.flank ? x === 0 : low) ? 'bridge' : 'wall';
     return `<path class="gm-fb-${kind}" transform="translate(${-x} ${-z}) rotate(${yaw})" d="M${-length/2} 0h${length}"/>`;
   });
+  for (const { index, side, y } of site.vents || []) {
+    const z = site.bars[index][2];
+    strokes.push(`<circle class="gm-fb-stud" cx="${-side}" cy="${-z}" r="13"/>`,
+      `<path transform="translate(0 ${-z}) scale(1 ${y < 0 ? -1 : 1})" d="M-22 15L0 -10L22 15" stroke="${y < 0 ? '#53ccff' : '#98ffde'}" stroke-width="10"/>`);
+  }
   if (site.id === 'passage_phoebe_echo') {
     const mask = state.story?.flags?.[site.id + '_drums'];
     let n = 0;
@@ -157,8 +162,10 @@ export function flightBrief(state, target) {
   const scan = device === 'touch' ? '' : verbChipKey(state, 'scanPulse');
   const pulse = scan ? 'Scan (' + esc(scan) + ')' : 'Scan';
   const reply = passageBroadcast(state, site.id);
-  const outside = site.flank ? 'Gold turns · +' + split(state, site, 'flank') : 'Weave around the ends of the walls.';
-  const inside = site.flank ? 'Dive on blue · +' + split(state, site, 'dive') : 'Only the blue beams have room below.';
+  const outside = site.flank ? 'Gold turns · +' + split(state, site, 'flank')
+    : site.vents ? 'Weave through both gold gaps.' : 'Weave around the ends of the walls.';
+  const inside = site.flank ? 'Dive on blue · +' + split(state, site, 'dive')
+    : site.vents ? 'Dive on blue. Start climbing as you reach the spar.' : 'Only the blue beams have room below.';
   return `<div class="gm-flight-preview">
     <div class="gm-ins-target-name">${esc(site.name)}</div>
     ${remote ? `<div class="gm-fb-lead"><b>${esc(target.destinationName)}</b> · Plot Course, then Engage Route to fly to the ${site.flank ? 'white' : 'violet'} entrance lights.</div>` : ''}

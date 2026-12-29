@@ -452,12 +452,18 @@ function flyTo(site, origin = { x: 0, z: 0 }, from = 'the sector origin', dive =
         release('KeyC'); sim.step();
       }
       const dip = site.crest?.[0][1] < 0;
-      if (site.crest) {
+      if (site.vents) {
+        hold('KeyW');
+        for (let i = 0; i < 210 && progress() < 78; i++) sim.step(SIM_DT);
+        release('KeyW');
+        assert.ok(player.pos.y < -38, 'dive into the intake before pulling up');
+      } else if (site.crest) {
         hold(dip ? 'KeyW' : 'KeyS');
         for (let i = 0; i < 300 && progress() < turnOver[sid]; i++) sim.step(SIM_DT);
         release(dip ? 'KeyW' : 'KeyS');
       }
-      hold(dip ? 'KeyS' : 'KeyW');
+      const pitch = dip || site.vents ? 'KeyS' : 'KeyW';
+      hold(pitch);
       for (let i = 0; i < 600 && !credit.length; i++) {
         sim.step(SIM_DT);
         if (site.walls) {
@@ -465,14 +471,15 @@ function flyTo(site, origin = { x: 0, z: 0 }, from = 'the sector origin', dive =
           if (progress() >= 260 + site.load[2] - speed * speed / 240 - 10) break;
         }
       }
-      release(dip ? 'KeyS' : 'KeyW');
+      release(pitch);
       if (site.walls) {
         hold('KeyX');
         sim.runTicks(125);
         release('KeyX');
         const prize = state.entityList.find(e => e.data?.oneOffId === site.id + '_load');
         assert.ok(prize.data.scanned);
-        assert.ok(player.pos.y < -25, 'stay underneath the deck after letting go');
+        if (site.vents) assert.ok(player.pos.y > 36, 'remain above the lip while braking');
+        else assert.ok(player.pos.y < -25, 'stay underneath the deck after letting go');
         const point = { ...prize.pos, active:true, screenX:940, screenY:432 };
         keys.ingestLaneDomEvent({ type:'pointermove', clientX:940, clientY:432 });
         keys.ingestLaneDomEvent({ type:'cursorProjection', ...prize.pos, tetherPointer:point });
