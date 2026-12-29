@@ -42,6 +42,11 @@ const RESTITUTION_DECK_ID = 'restitution-bill';
 const HELIX_DECK_ID = 'helix-docket';
 const SURRENDER_DECK_ID = 'law-surrender';
 
+function creditAmount(value) {
+  return value == null || !Number.isFinite(Number(value)) ? '—'
+    : Math.max(0, Math.round(Number(value))).toLocaleString('en-US');
+}
+
 // The Bureau's instrument causes in the pilot's words.
 const HELIX_CAUSE_WORDS = Object.freeze({
   unlogged_transit: 'unlogged transit',
@@ -65,7 +70,7 @@ export const impoundPayPrompt = {
     this._onSponsorClose = () => getPromptDeck()?.resolveDecision(SPONSOR_DECK_ID);
     this._onSponsorRefused = (p) => {
       if (p?.reason !== 'short') return this._onSponsorClose();
-      const text = `SHORT — the sponsor wants ${p.owedCr} cr`;
+      const text = `SHORT — the sponsor wants ${creditAmount(p.owedCr)} cr`;
       this._bus.emit('toast', { text, kind: 'warn', ttl: 4 });
       getPromptDeck()?.updateDecision(SPONSOR_DECK_ID, { detail: text });
     };
@@ -116,7 +121,7 @@ export const impoundPayPrompt = {
   // The police stop: give up or run. Running sends nothing; the hail comes round again.
   _handleSurrenderOffer(p) {
     const bus = this._bus;
-    const price = Math.max(0, Math.round(Number(p && p.priceCr) || 0)).toLocaleString('en-US');
+    const price = creditAmount(p?.priceCr);
     getPromptDeck()?.offerDecision({
       id: SURRENDER_DECK_ID,
       kind: 'danger',
@@ -138,12 +143,13 @@ export const impoundPayPrompt = {
   // Unlike a fine, a warrant can only be paid while still at its sponsor's berth.
   _handleSponsorOffer({ contractId, name, feeCr }) {
     const bus = this._bus;
+    const price = creditAmount(feeCr);
     getPromptDeck()?.offerDecision({
       id: SPONSOR_DECK_ID, docked: true,
       sender: `${name} LAW DESK`,
-      headline: `SETTLE WARRANT ${feeCr} CR`,
+      headline: `SETTLE WARRANT ${price} CR`,
       choices: [
-        { id: 'pay', label: `PAY ${feeCr} CR` },
+        { id: 'pay', label: `PAY ${price} CR` },
         { id: 'leave', label: 'NOT NOW', cancel: true },
       ],
       onChoose: (choice) => {
@@ -160,19 +166,19 @@ export const impoundPayPrompt = {
     const fine = fines.find((f) => f && f.overdue) || fines[0] || null;
     const warrant = p.warrant && Number.isFinite(Number(p.warrant.costCr)) ? p.warrant : null;
     const choices = [];
+    const amount = creditAmount(fine?.amount);
     if (fine) {
-      const amount = Math.max(0, Math.round(Number(fine.amount) || 0));
       choices.push({ id: `pay:${fine.fineId}`, label: `SETTLE ${amount} CR`, title: 'Pay this instrument in full at the desk. The Bureau does not take part payments.' });
       if (!fine.contested) {
         choices.push({ id: `contest:${fine.fineId}`, label: 'CONTEST', title: 'The clerk hears the appeal once. Won, the instrument is voided; lost, the desk adds its costs.' });
       }
     }
     if (warrant) {
-      const cost = Math.max(0, Math.round(Number(warrant.costCr) || 0));
+      const cost = creditAmount(warrant.costCr);
       choices.push({ id: 'remit', label: `REMIT ${cost} CR`, title: 'Pay off the warrant on your name. The writ cutters stand down.' });
     }
     if (!p.manifestValid) {
-      const fee = Math.max(0, Math.round(Number(p.manifestFeeCr) || 0));
+      const fee = creditAmount(p.manifestFeeCr);
       choices.push({ id: 'manifest', label: `FILE MANIFEST ${fee} CR`, title: 'Declare the hold. While the manifest is on file, an audit reads you clean and pays a rebate.' });
     }
     if (choices.length === 0) { this._dismissHelix(); return; }
@@ -181,7 +187,7 @@ export const impoundPayPrompt = {
     if (!deck) return;
     const count = fines.length;
     const headline = fine
-      ? (count > 1 ? `${count} OPEN INSTRUMENTS` : `INSTRUMENT ${Math.max(0, Math.round(Number(fine.amount) || 0))} CR`)
+      ? (count > 1 ? `${count} OPEN INSTRUMENTS` : `INSTRUMENT ${amount} CR`)
       : warrant ? 'WARRANT ON FILE' : 'FILINGS TAKEN';
     const causeWord = fine ? (HELIX_CAUSE_WORDS[fine.cause] || 'Bureau') : null;
     const detail = fine
@@ -265,7 +271,7 @@ export const impoundPayPrompt = {
     if (!bus || !bus.emit || !p) return;
     if (p.reason === 'short') {
       bus.emit('toast', {
-        text: `SHORT — the bill is ${p.owedCr != null ? p.owedCr : '—'} cr and you hold ${p.credits != null ? p.credits : '—'} cr. Work the yard, or cut the lock.`,
+        text: `SHORT — the bill is ${creditAmount(p.owedCr)} cr and you hold ${creditAmount(p.credits)} cr. Work the yard, or cut the lock.`,
         kind: 'warn', ttl: 4,
       });
     } else {
@@ -308,7 +314,7 @@ export const impoundPayPrompt = {
       }
       if (bus && bus.emit && !p.working) {
         bus.emit('toast', {
-          text: `FINE ASSESSED — ${Math.max(0, Math.round(Number(p.amount) || 0))} cr on a ${p.wantedTier || 'wanted'} warrant. The desk takes your answer on the lane.`,
+          text: `FINE ASSESSED — ${creditAmount(p.amount)} cr on a ${p.wantedTier || 'wanted'} warrant. The desk takes your answer on the lane.`,
           kind: 'warn', ttl: 6,
         });
       }
@@ -320,7 +326,7 @@ export const impoundPayPrompt = {
         bus.emit('toast', {
           text: p.choice === 'work'
             ? 'SHIFT COMPLETE — the desk clears the warrant.'
-            : `FINE PAID — ${Math.max(0, Math.round(Number(p.amount) || 0))} cr. The warrant is clear.`,
+            : `FINE PAID — ${creditAmount(p.amount)} cr. The warrant is clear.`,
           kind: 'law', ttl: 5,
         });
       }
@@ -331,7 +337,7 @@ export const impoundPayPrompt = {
       // The engine said no: short account. The offer still stands — keep the card up.
       if (bus && bus.emit) {
         bus.emit('toast', {
-          text: `SHORT — the fine is ${p.amount != null ? p.amount : '—'} cr. Work the shift or carry the warrant.`,
+          text: `SHORT — the fine is ${creditAmount(p.amount)} cr. Work the shift or carry the warrant.`,
           kind: 'warn', ttl: 4,
         });
       }
@@ -351,7 +357,7 @@ export const impoundPayPrompt = {
     const state = this._state;
     const deck = typeof getPromptDeck === 'function' ? getPromptDeck() : null;
     if (!deck) return;
-    const amount = Math.max(0, Math.round(Number(offer.amount) || 0));
+    const amount = creditAmount(offer.amount);
     const name = stationNameForDeck(offer.stationId) || 'STATION';
     deck.offerDecision({
       id: FINE_DECK_ID,
@@ -436,7 +442,7 @@ export const impoundPayPrompt = {
     const deck = typeof getPromptDeck === 'function' ? getPromptDeck() : null;
     if (!deck) return;
     const choices = bills.map((row) => {
-      const amount = Math.max(0, Math.round(Number(row.remainingCr) || 0));
+      const amount = creditAmount(row.remainingCr);
       const who = row.forPerson ? ` for ${row.forPerson}` : '';
       return {
         id: `pay:${row.causeId}`,
@@ -450,7 +456,7 @@ export const impoundPayPrompt = {
       title: 'Close the card. The bill stays, and nothing is charged.',
     });
     const first = bills[0];
-    const amount = Math.max(0, Math.round(Number(first.remainingCr) || 0));
+    const amount = creditAmount(first.remainingCr);
     deck.offerDecision({
       id: RESTITUTION_DECK_ID,
       kind: 'warn',

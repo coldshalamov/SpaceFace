@@ -111,7 +111,7 @@ body.sf-flight-cursor, body.sf-flight-cursor * { cursor: none !important; }
   opacity: var(--sf-hud-opacity, 1); }
 /* Keep the shield break on the empty track. The touch deck lives beside #ui-root.
    An outline leaves the actual fill, impact teeth and OFFLINE readout visible. */
-@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+@media (forced-colors: none) {
   html:not(.sf-reduce-motion, .sf-reduce-flash) #hud.sf-hud--blowout .orr-visor__reading[data-meter="shield"] .orr-visor__meter,
   html[data-sf-mobile-flight="1"]:not(.sf-reduce-motion, .sf-reduce-flash) #ui-root:has(> #hud.sf-hud--blowout) ~ #sf-touch-overlay .mf-row[data-k="shield"] .mf-scale {
     outline: 2px solid transparent;

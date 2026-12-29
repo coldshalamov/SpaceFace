@@ -26,6 +26,7 @@ test('the docked sponsor offers the posted warrant, refuses a short purse and se
   registry.get('lawSecurity')._syncWantedWarrant(state);
   const warrant = state.lawSecurity.wantedWarrant;
   const { stationId, feeCr, name } = warrant.sponsor;
+  const quotedFee = feeCr.toLocaleString('en-US');
   await flush();
 
   const previous = globalThis.document;
@@ -51,19 +52,19 @@ test('the docked sponsor offers the posted warrant, refuses a short purse and se
   assert.equal(state.ui.docked, true);
   deck.tick();
   assert.ok(deck.hasDecision('law-sponsor'));
-  assert.equal(doc.getElementById('sf-confirm-title').textContent, `SETTLE WARRANT ${feeCr} CR`);
+  assert.equal(doc.getElementById('sf-confirm-title').textContent, `SETTLE WARRANT ${quotedFee} CR`);
   assert.equal(doc.getElementById('sf-confirm-body').textContent, `${name} LAW DESK`);
   const dialog = doc.getElementById('sf-confirm-root');
   assert.equal(dialog.querySelector('.sf-confirm__cancel').textContent, 'NOT NOW');
   const pay = dialog.querySelector('.sf-confirm__ok');
-  assert.equal(pay.textContent, `PAY ${feeCr} CR`);
+  assert.equal(pay.textContent, `PAY ${quotedFee} CR`);
   pay.click();
   t.mock.timers.tick(200); // dialog fade
   await Promise.resolve();
   await flush();
   assert.equal(state.player.credits, 10);
   assert.equal(state.lawSecurity.wantedWarrant, warrant);
-  assert.ok(toasts.includes(`SHORT — the sponsor wants ${feeCr} cr`));
+  assert.ok(toasts.includes(`SHORT — the sponsor wants ${quotedFee} cr`));
   assert.ok(deck.hasDecision('law-sponsor') && isConfirmOpen(), 'the offer remains answerable');
 
   state.player.credits = 20000;

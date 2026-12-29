@@ -13,6 +13,9 @@ import { readFileSync } from 'node:fs';
 
 import { jumpAbortText } from '../src/ui/jumpNotice.js';
 import { bestKnownSellOffers } from '../src/ui/chart/chartScreen.js';
+import { createBus } from '../src/core/eventBus.js';
+import { impoundPayPrompt } from '../src/ui/impoundPayPrompt.js';
+import { getPromptDeck, setPromptDeck } from '../src/ui/promptDeck.js';
 
 test('the jump notice names a four-figure toll grouped', () => {
   const line = jumpAbortText({ reason: 'credits', creditsNeeded: 12450, creditsHeld: 312 });
@@ -38,14 +41,46 @@ test('the chart remembers sell offers grouped, largest first', () => {
   assert.equal(fmt(offers[0].sell), '10,250');
 });
 
+test('law desk cards agree on grouped amounts and keep the original payment intent', t => {
+  const previous = getPromptDeck(), bus = createBus(), prompt = Object.create(impoundPayPrompt);
+  const state = { player: { credits: 2345 }, ui: {}, lawSecurity: {
+    fineOffer: { stationId: 'station_coalition', amount: 12450 },
+  } };
+  const payments = [], messages = [];
+  let card;
+  setPromptDeck({ offerDecision(row) { card = row; }, resolveDecision() {} });
+  t.after(() => { prompt.destroy(); setPromptDeck(previous); });
+  prompt.init({ bus, state });
+  bus.on('toast', row => messages.push(row.text));
+  bus.on('law:fineChoice', row => payments.push(row));
+  bus.emit('law:impoundPayOffer', { owedCr: 12450 });
+  assert.match(card.detail, /12,450 cr.*2,345 cr/);
+  assert.equal(card.choices[0].label, 'PAY 12,450 CR');
+  bus.emit('law:fineAssessed', { offer: true, amount: 12450 });
+  assert.equal(card.headline, 'FINE 12,450 CR');
+  assert.match(card.detail, /12,450 cr.*2,345 cr/);
+  assert.equal(card.choices[0].label, 'PAY 12,450 CR');
+  assert.match(messages.at(-1), /12,450 cr/);
+  card.onChoose('pay');
+  assert.deepEqual(payments, [{ choice: 'pay', stationId: 'station_coalition' }]);
+  assert.equal(state.player.credits, 2345);
+  bus.emit('law:fineAssessed', { choice: 'pay', amount: 12450, shortfall: 10105 });
+  assert.match(messages.at(-1), /12,450 cr/);
+  bus.emit('law:sponsorOffer', { feeCr: 12450, name: 'Sponsor' });
+  assert.equal(card.headline, 'SETTLE WARRANT 12,450 CR');
+  assert.equal(card.choices[0].label, 'PAY 12,450 CR');
+  bus.emit('helix:serviceOffer', { open: true, fines: [{ fineId: 'A', amount: 12450 }],
+    warrant: { costCr: 2220 }, manifestFeeCr: 99 });
+  assert.equal(card.headline, 'INSTRUMENT 12,450 CR');
+  assert.deepEqual(card.choices.map(row => row.label),
+    ['SETTLE 12,450 CR', 'CONTEST', 'REMIT 2,220 CR', 'FILE MANIFEST 99 CR', 'STEP AWAY']);
+});
+
 test('the legal money sites build grouped amounts (source contract)', () => {
   for (const [file, pattern] of [
     ['../src/ui/warrantOfferPrompt.js', /The bounty stands at \$\{owed\.toLocaleString\('en-US'\)\} cr/],
     ['../src/ui/warrantOfferPrompt.js', /label: `PAY \$\{owed\.toLocaleString\('en-US'\)\} CR`/],
     ['../src/ui/warrantOfferPrompt.js', /SHORT — the bounty is \$\{owed\.toLocaleString\('en-US'\)\} cr and you hold \$\{credits\.toLocaleString\('en-US'\)\} cr\./],
-    ['../src/ui/impoundPayPrompt.js', /The bill stands at \$\{owed\.toLocaleString\('en-US'\)\} cr/],
-    ['../src/ui/impoundPayPrompt.js', /label: `PAY \$\{owed\.toLocaleString\('en-US'\)\} CR`/],
-    ['../src/ui/impoundPayPrompt.js', /wire the \$\{amount\.toLocaleString\('en-US'\)\} cr/],
     ['../src/ui/customsPrompt.js', /fined \$\{Math\.max\(0, Math\.round\(fine\)\)\.toLocaleString\('en-US'\)\} cr/],
     ['../src/ui/watchlistHud.js', /\$\{word\} \$\{Number\(target\)\.toLocaleString\('en-US'\)\} cr — quoting \$\{Number\(price\)\.toLocaleString\('en-US'\)\}/],
     ['../src/ui/hudAttention.js', /parts\.push\(`\$\{credits\.toLocaleString\('en-US'\)\} cr`\)/],
