@@ -2004,6 +2004,8 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "fieldBuild/fieldArchitectPanels.js",
   "fieldBuild/fieldBuildMode.js",
   "uiDoors.js",
+  "../data/passageJobs.js",
+  "passageJobGuidance.js",
   "chart/chartCamera.js",
   "map/harborPlan.js",
   "chart/chartStyle.js",
