@@ -19,7 +19,7 @@ import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { VAULT_BY_SECTOR } from '../../data/wreckVaults.js';
 import { worldLoadRecovery } from '../../data/worldOneOffs.js';
 import { getDressingRow, isSolidDressingRow } from '../../world/dressingTable.js';
-import { mountedPassageRows } from '../../world/flightPassageRun.js';
+import { mountedPassageRows, swingQuarryArm } from '../../world/flightPassageRun.js';
 import { stableRecordId } from '../../world/worldRecords.js';
 import { darkroom, exchange, exposePlate, orrery, postOffice, postOfficeHit, vaultSignalHint } from '../vaultSignals.js';
 
@@ -36,6 +36,7 @@ const ward = VAULT_BY_SECTOR.sector_io_reach;
 const quarry = VAULT_BY_SECTOR.sector_pallas_drift;
 const pit = point(quarry, 0, 0);
 const WEIGH_SPEED = 60;
+const PIT_LINE = 32;
 // A separate practice record keeps the Drift Choir and CB-9 stories local to
 // their authors. The clean threshold is checked against LAST_POD in the tests.
 const PRACTICE_CUT_IMPULSE = 900;
@@ -244,6 +245,14 @@ function instruct(plant, run) {
     light.data.vaultHint = run.load ? `Tow freight into gold · ≤${WEIGH_SPEED} m/s` : 'Bring a loose 15–94 t wreck inside';
     if (run.load) {
       const reel = resolveActionLabel(state, 'reelIn', { empty: 'Winch' });
+      if (run.arm && !run.arm.open) {
+        light.data.vaultHint = 'Conveyor turning · wait for the gap';
+        return message(plant, run, light.data.vaultHint);
+      }
+      if (!run.arm && p.pos.y < -35 && distXZ(p.pos, pit) < 115) {
+        light.data.vaultHint = `${reel} reel to ${PIT_LINE} m to open the chute`;
+        return message(plant, run, light.data.vaultHint);
+      }
       return message(plant, run, `${light.data.vaultHint} · ${reel} reel in for tight turns`);
     }
   }
@@ -332,6 +341,19 @@ function tow(plant, run) {
     return;
   }
   if (job.site === quarry) {
+    if (!run.arm && p.pos.y < -35 && distXZ(p.pos, pit) < 115 && inReach(run, body)) {
+      const paidOut = state.combat.attachments.byId[run.line].restLength;
+      if (paidOut > 0 && paidOut <= PIT_LINE) {
+        run.arm = swingQuarryArm(state);
+        if (run.arm) instruct(plant, run);
+      }
+    }
+    if (run.arm?.open && !run.announced) {
+      run.announced = true;
+      actor(state, run.light).data.vaultHint = `Chute open · tow into gold ≤${WEIGH_SPEED} m/s`;
+      plant.bus.emit('audio:cue', { id: 'sfx_rubric_clamp', position: { ...run.arm.row.pos }, gain: .7 });
+      message(plant, run, 'Chute open · turn back between the blue lamps');
+    }
     const atScale = distance <= job.radius;
     if (atScale && speed <= WEIGH_SPEED) return finish(plant, run, 'freight weighed');
     const advice = atScale ? `Brake · load above ${WEIGH_SPEED} m/s`

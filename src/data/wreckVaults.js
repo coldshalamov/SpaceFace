@@ -23,14 +23,15 @@ export function vaultBulkhead([kind, , , length, , low], model) {
 const plans = [
   {
     sectorId: 'sector_pallas_drift', offset: 535, name: 'Lockjaw Quarry',
-    reason: 'Take the long spiral past the drill teeth, or dive under the conveyors. An emerald hopper sits behind the inner return.',
+    reason: 'Follow the spiral to the emerald hopper. On shift, dive into the pit and reel in below deck to swing the exit conveyor aside.',
+    swingArm: 8,
     load: ['ore', -48, 6, 64, 'Lapidary hopper', 'cmdty_gem_emerald', 1],
     walls: [
       ['stone', -194, -190, -131, -190], ['stone', 122, -175, 194, -175],
       ['rib', -181, -151, -181, 24], ['wall', -181, 12, -181, 183],
       ['conduit', -178, 184, 0, 184], ['conduit', -5, 184, 184, 184],
       ['rib', 184, 185, 184, 19], ['wall', 184, 24, 184, -143],
-      ['rail', -183, -87, 12, -87, LOW], ['stone', 8, -88, 66, -88],
+      ['rail', -183, -87, 34, -87, LOW], ['stone', 32, -88, 66, -88],
       ['arm', 67, -98, 67, 72], ['spar', 76, 72, -62, 72, LOW],
     ],
   },

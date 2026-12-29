@@ -1,5 +1,6 @@
 import { PASSAGE_APPROACH, PASSAGE_ENTRY, PASSAGE_EXIT, PASSAGE_REFILL, passageBest } from '../data/flightPassages.js';
 import { isRacingCorridorSession } from './racingCorridor.js';
+import { getDressingRow, markDressingRowYawDirty } from './dressingTable.js';
 
 // An attempt belongs to the currently mounted structure and this life only.
 // A reload midway through a pass doesn't pay the exit. Either end is a start.
@@ -51,6 +52,33 @@ export function mountedPassageRows(state, center, radius) {
     if (dx * dx + dz * dz > reach * reach) return null;
   }
   return a.rows;
+}
+
+// The loaded pit switch turns the live conveyor aside for this visit. The
+// end nearest the load swings toward the exit, away from the cargo hook.
+// Move the same dressing row seen by the renderer, the Rope and gunfire.
+export function swingQuarryArm(state) {
+  const a = currentAttempt(state), vault = a?.vault;
+  if (vault?.swingArm == null) return null;
+  if (a.arm) return a.arm;
+  const key = vault.id + '/structure/' + vault.swingArm;
+  for (const ref of a.rows) {
+    if (ref.passageId !== vault.id) continue;
+    const row = getDressingRow(state, ref.id);
+    if (row?.data.worldRecordId === key && row.alive && row.data.passageKeel > 0) {
+      a.arm = { row, yaw: row.rot, start: state.simTime, open: false };
+      return a.arm;
+    }
+  }
+  return null;
+}
+
+function moveConveyor(state, arm) {
+  if (getDressingRow(state, arm.row.id) !== arm.row || !arm.row.alive) return;
+  const t = Math.min(1, Math.max(0, (state.simTime - arm.start) / 1.6));
+  arm.row.rot = arm.yaw - t * t * (3 - 2*t) * Math.PI / 2;
+  markDressingRowYawDirty(state, arm.row.id);
+  if (t === 1) arm.open = true;
 }
 
 // Keep a pilot who lets go of pitch or changes view from being levelled
@@ -116,6 +144,7 @@ function segmentNear(a, x, z, px, pz, radius) {
 export function observePassage(state, bus) {
   const a = currentAttempt(state);
   if (!a) return;
+  if (a.arm && !a.arm.open) moveConveyor(state, a.arm);
   const p = state.entities.get(state.playerId);
   if (!p?.alive || !p.pos || p.flags?.docked || state.mode !== 'flight'
     || state.jump?.state === 'JUMPING' || state.nav?.autopilot?.active || state.player?.autopilot?.active) {

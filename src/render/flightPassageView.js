@@ -169,9 +169,15 @@ function mountLights(root, site) {
       bar(vault.offset + side * 54, 0, PASSAGE_ENTRY, 26, 3, 3, -side * 0.32, SALVAGE);
       bar(vault.offset + side * 43, -5, PASSAGE_ENTRY + 4, 3, 11, 3, 0, LAMP);
     }
-    for (const [, x, z, length, yaw, low] of vault.bars) {
+    for (const [i, [, x, z, length, yaw, low]] of vault.bars.entries()) {
       if (!low) continue;
       for (const side of [-1, 1]) {
+        if (i === vault.swingArm) {
+          // The pilot can dive here on the way in. The same two lamps
+          // frame the freight chute after the conveyor swings clear.
+          bar(vault.offset - 4 + side * 23, -48, z, 3, 3, 34, 0, BLUE);
+          continue;
+        }
         const along = side * Math.min(length * 0.24, 33);
         bar(vault.offset + x + along * Math.cos(yaw * DEG), -48, z + along * Math.sin(yaw * DEG),
           2.8, 2.8, 28, yaw * DEG, BLUE);

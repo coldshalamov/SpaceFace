@@ -31,6 +31,7 @@ import { weapons } from '../src/systems/weapons.js';
 import { flightDestinationSurface, objectiveMarkerStep, resolveFlightGuidance } from '../src/ui/hud.js';
 import { resolveMinimapObjective } from '../src/ui/chart/chartMinimap.js';
 import { materializePassage } from '../src/world/flightPassageLayout.js';
+import { observePassage } from '../src/world/flightPassageRun.js';
 
 const SHOAL = 'sector_nereid_shoal', CUT = 'sector_hyperion_cut', EXPANSE = 'sector_charon_expanse';
 const IO = 'sector_io_reach', ERIS = 'sector_eris_margin', PHOEBE = 'sector_phoebe_echo';
@@ -159,9 +160,70 @@ test('Thread the Jaw weighs the hopper at the exit, leaves it on the Line and gi
   assert.equal(rep[0].factionId, 'faction_mts');
   assert.ok(state.story.flags.vault_pallas_drift_shift_best_ms > 0);
   assert.ok(local(load)[1] < -185);
+  assert.ok(!messages.some(m => /Conveyor turning|Chute open/.test(m)), 'surface tow leaves the conveyor alone');
   assert.ok(load.alive && load.data.salvagePool.cmdty_gem_emerald === 1);
   assert.ok(state.player.tether.active && state.player.tether.targetId === load.id);
   assert.equal(goal(), original);
+});
+
+test('Lockjaw pit winch swings the live conveyor for a Chase extraction only after the pilot reels in', async t => {
+  const { sim, state, ship, site, load, ring, rep, pulse, rope, status, send, messages, local } =
+    await room(t, PALLAS, { reelIn: ['KeyK'] }, false, true, -298);
+  const arm = state.world.dressing.rows.find(row => row.data.worldRecordId === site.id + '/structure/' + site.swingArm);
+  const held = new Set();
+  function key(code, down) {
+    if (held.has(code) === down) return;
+    if (down) held.add(code);
+    else held.delete(code);
+    send(down ? flightKeyDownDescriptor(state, { code }) : flightKeyUpDescriptor({ code }));
+  }
+  function advance(ticks) {
+    for (let i = 0; i < ticks; i++) {
+      sim.step();
+      if (!(state.tick % 2)) observePassage(state, sim.bus);
+    }
+  }
+  pulse();
+  key('KeyW', true);
+  for (let i = 0; i < 400; i++) {
+    const [, z, v] = local(ship);
+    if (z >= site.load[2] - v * v / 240 - 10) break;
+    advance(1);
+  }
+  key('KeyW', false);
+  key('KeyX', true);
+  for (let i = 0; i < 100 && local(ship)[2] > 1; i++) advance(1);
+  assert.ok(ship.pos.y < -35, status());
+  rope();
+  advance(10);
+  assert.ok(messages.some(m => m.includes('K reel to 32')), status());
+  assert.equal(arm.rot, site.rot);
+  key('KeyK', true);
+  advance(36);
+  key('KeyK', false);
+  assert.ok(arm.rot < site.rot && arm.rot > site.rot - Math.PI / 2, status());
+  assert.equal(rep.length, 0, 'opening the arm is not the delivery');
+  advance(105);
+  assert.ok(ring().data.vaultHint.includes('Chute open'), status());
+  assert.equal(arm.rot, site.rot - Math.PI / 2);
+  // Turn under brake. Follow the blue lights, allowing for lateral drift from the hopper.
+  for (let i = 0; i < 980 && !rep.length; i++) {
+    const [x, z, speed] = local(ship);
+    const drift = ship.vel.x * site.cos + ship.vel.z * site.sin;
+    const dx = (z < -157 ? 0 : -10) - x - drift * .75;
+    const dz = -Math.min(72, Math.max(18, z + (z < -157 ? 287 : 104)));
+    const raw = site.rot + Math.atan2(dz, dx) - ship.rot - ship.angVel * .14;
+    const turn = Math.atan2(Math.sin(raw), Math.cos(raw));
+    const brake = speed > 52 || Math.abs(turn) > .62;
+    key('ArrowRight', turn > .054);
+    key('ArrowLeft', turn < -.054);
+    key('KeyW', speed < 49 && !brake);
+    key('KeyX', brake);
+    advance(1);
+  }
+  assert.equal(rep.length, 1, status());
+  assert.ok(local(load)[1] < -185 && state.player.tether.targetId === load.id, status());
+  assert.equal(ship.shield, ship.shieldMax);
 });
 
 test('a spare already beside the Lockjaw scale has never come out of the quarry', async t => {
