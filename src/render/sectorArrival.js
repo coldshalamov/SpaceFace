@@ -101,7 +101,8 @@ export function createSectorEnterMaterializer({
       this._liveSectorCookGeneration = (this._liveSectorCookGeneration || 0) + 1;
       const touchCensusGeneration = this._liveSectorCookGeneration;
       if (cookOwner) cookOwner.generation = this._liveSectorCookGeneration;
-      const cookStale = captureLiveSectorCookStale();
+      const entryStale = captureLiveSectorCookStale();
+      const cookStale = captureLiveSectorCookStale({ admission: true });
       const cookSuperseded = { skipped: true, reason: 'sector-superseded', sectorId: cookSectorId || null };
       let jumpLedger = null;
       try {
@@ -341,15 +342,17 @@ export function createSectorEnterMaterializer({
         };
       } finally {
         if (this._touchDrawableCensus?.generation === touchCensusGeneration) this._touchDrawableCensus = null;
-        // Entry replacement can supersede this cook without minting another generation.
-        if (!cookStale()) {
-        state.render.liveSectorGpuAdmission = false;
-        getLoadSession(state).roster.liveSectorFirstFlightIds = null;
-        holdAuthoredUpgradeQueueForFirstFlight(scene, { loading: state.mode === 'loading' });
-        freezeOpeningGraphPublication(this);
-        try { console.info(formatOpeningCookLedger(jumpLedger)); } catch { /* diagnostics only */ }
-        // A jump stays in flight, so it explicitly re-arms the publication release.
-        armSectorArrivalPublishRelease(this);
+        // A GPU reset or retry can cancel this admission without replacing the
+        // sector. Retire our work, but only freeze what our submission can release.
+        if (!entryStale()) {
+          state.render.liveSectorGpuAdmission = false;
+          getLoadSession(state).roster.liveSectorFirstFlightIds = null;
+          if (!cookStale()) {
+            holdAuthoredUpgradeQueueForFirstFlight(scene, { loading: state.mode === 'loading' });
+            freezeOpeningGraphPublication(this);
+            try { console.info(formatOpeningCookLedger(jumpLedger)); } catch { /* diagnostics only */ }
+            armSectorArrivalPublishRelease(this);
+          }
         }
       }
     };

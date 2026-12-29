@@ -1038,9 +1038,10 @@ export function createLoadRequirement(session, spec = {}) {
     deferredAttempt() { return release.token; },
     deferredActive(token) { return token === release.token && release.state !== 'cancelled'; },
     deferredStarted(name) { return release.lanes.get(name)?.state === 'done'; },
-    // A same-sector jump can reuse the prepared assets but owes a fresh draw.
+    // A jump can supersede even an unsubmitted visit to this sector. Reuse
+    // prepared assets, never its deferred providers or their captured serial.
     beginArrivalFrame() {
-      if (!requirement.isCurrent() || verdictKind() !== 'ready') return false;
+      if (!requirement.isCurrent() || record.failure || !isPreparedNow()) return false;
       resetRelease();
       record.submitted = null;
       notifyListeners();

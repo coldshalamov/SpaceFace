@@ -134,6 +134,7 @@ test('a queued arrival belongs to the captured sector, session and recovery epoc
 
 const arrivalSource = between(renderer, '    state.render.runArrivalMaterialization = async (...args) => {',
   '    state.render.prepareOpeningGpuResources');
+const guardSource = between(renderer, '    const captureLiveSectorCookStale = ', '    const flightCook = ');
 
 for (const outcome of ['success', 'throw-after-mint', 'skip', 'superseded', 'epoch-changed']) {
   test('arrival materialization release ownership on ' + outcome, async () => {
@@ -158,9 +159,9 @@ for (const outcome of ['success', 'throw-after-mint', 'skip', 'superseded', 'epo
       return result;
     };
     new Function('state', 'materializeArrival', 'getLoadSession', 'getLoadRequirement',
-      'armSectorArrivalPublishRelease', 'captureLiveSectorCookStale', arrivalSource)
+      'armSectorArrivalPublishRelease', 'rendererGenerationIsActive', guardSource + arrivalSource)
       .call(owner, state, materializeArrival, getLoadSession, getLoadRequirement,
-        armSectorArrivalPublishRelease, () => cook => cook !== owner._liveSectorCookGeneration);
+        armSectorArrivalPublishRelease, () => true);
     const pending = state.render.runArrivalMaterialization();
     if (outcome === 'success' || outcome === 'skip') assert.equal(await pending, result);
     else await assert.rejects(pending, caught => caught === error);

@@ -92,8 +92,19 @@ test('Helios → Ceres → Pallas draws the destination after the old sector rel
   session.picture.plan = step.value;
   session.picture.receipt = createOpeningSubmissionReceipt(renderer, step.value);
   session.picture.firstDrawSubmittedAt = session.paint.firstPlayableFrameAt = 123;
+  let resumed = 0;
+  state.render.resumeDeferredPipelineAdmissions = () => { resumed++; };
   await armSectorArrivalPublishRelease(owner);
+  const first = session.currentRequirement();
+  const originalAttempt = first.deferredAttempt();
+  // A second jump to the same sector lands before the first can submit.
+  state.world.enterSerial++;
+  await armSectorArrivalPublishRelease(owner, capture);
+  assert.equal(resumed, 0, 'preparation alone cannot lift the hold');
   assert.equal(owner.drawPreparedFrame(), true);
+  assert.equal(resumed, 1, 'the current serial owns the actual draw');
+  assert.equal(session.holds.firstFlightDeferred, false);
+  assert.equal(first.deferredActive(originalAttempt), false);
   for (const id of ['ceres', 'pallas']) {
     state.world.currentSectorId = id;
     state.world.enterSerial++;

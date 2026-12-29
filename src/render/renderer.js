@@ -10238,19 +10238,27 @@ export const render = {
       await plan.ready;
       return { skipped: !plan.pendingCount, pendingCount: plan.pendingCount };
     };
-    const captureLiveSectorCookStale = () => {
+    const captureLiveSectorCookStale = ({ admission = false } = {}) => {
       const cookWorld = state.world;
       const cookRender = state.render;
       const cookSession = getLoadSession(state);
       const cookEnterSerial = cookWorld && cookWorld.enterSerial;
       const cookSectorId = cookWorld && cookWorld.currentSectorId;
       const cookGeneration = this._liveSectorCookGeneration;
-      return (expectedGeneration = cookGeneration) => !rendererGenerationIsActive()
+      const stale = (expectedGeneration = cookGeneration) => !rendererGenerationIsActive()
         || this.state !== state || state.world !== cookWorld || state.render !== cookRender
         || cookSession.aborted || getLoadSession(state) !== cookSession
         || !cookWorld || cookWorld.enterSerial !== cookEnterSerial
         || cookWorld.currentSectorId !== cookSectorId
         || this._liveSectorCookGeneration !== expectedGeneration;
+      if (!admission) return stale;
+      const prior = getLoadRequirement(cookSession);
+      const attempt = prior?.deferredAttempt();
+      const epoch = state.contextRestoreSeq;
+      const generation = cookRender.admissionRunGeneration;
+      return expected => stale(expected) || getLoadRequirement(cookSession) !== prior
+        || prior?.deferredAttempt() !== attempt || generation !== cookRender.admissionRunGeneration
+        || epoch !== state.contextRestoreSeq;
     };
     const flightCook = createFlightCook(this, {
       state, renderer, scene, cam, captureLiveSectorCookStale,
@@ -11815,16 +11823,9 @@ export const render = {
     });
     const materializeArrival = state.render.runArrivalMaterialization;
     state.render.runArrivalMaterialization = async (...args) => {
-      const session = getLoadSession(this);
-      const prior = getLoadRequirement(session);
-      const attempt = prior?.deferredAttempt();
-      const epoch = state.contextRestoreSeq;
-      const generation = state.render.admissionRunGeneration;
-      const stale = captureLiveSectorCookStale();
+      const stale = captureLiveSectorCookStale({ admission: true });
       const before = this._liveSectorCookGeneration;
-      const current = cook => !stale(cook)
-        && getLoadRequirement(session) === prior && prior?.deferredAttempt() === attempt
-        && generation === state.render.admissionRunGeneration && epoch === state.contextRestoreSeq;
+      const current = cook => !stale(cook);
       const pending = materializeArrival(...args);
       const cook = this._liveSectorCookGeneration;
       const armArrival = () => armSectorArrivalPublishRelease(this,
@@ -22656,7 +22657,7 @@ export async function armSectorArrivalPublishRelease(owner, capturePlan, current
     requirement.completeUnit(id, key);
     requirement.markAttached(key);
     requirement.noteGpuReceipt(key);
-  } else if (requirement.submittedKey()) {
+  } else {
     requirement.beginArrivalFrame();
   }
   armOpeningPublication(state, session, requirement);

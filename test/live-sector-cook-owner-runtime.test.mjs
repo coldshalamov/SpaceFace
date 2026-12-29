@@ -1061,6 +1061,33 @@ test('actual complete renderer normal completion retains order and publishes onc
   assert.equal(f.state.render.liveSectorGpuAdmission, false);
 });
 
+for (const change of ['context epoch', 'admission run', 'requirement', 'attempt']) {
+  test('arrival cook cannot freeze publication across a new ' + change, async () => {
+    const log = [], f = fixture({ collectFirstFlightCookEntitiesSteps: () => census(log) });
+    const session = getLoadSession(f.state);
+    holdArrivalRequirement(f);
+    const prior = session.currentRequirement();
+    prior.markAttached({ contextEpoch: 0 });
+    prior.noteGpuReceipt({ contextEpoch: 0 });
+    f.values.materializeArrival = f.cook;
+    f.state.render.runArrivalMaterialization = evaluate(source.slice(cookNode.start, cookNode.end), f.owner, f.values);
+    const pending = evaluate(pipelineCode, f.owner, f.values);
+    assert.deepEqual(log, [1]);
+    if (change === 'context epoch') f.state.contextRestoreSeq++;
+    if (change === 'admission run') f.state.render.admissionRunGeneration = 2;
+    if (change === 'requirement') session.beginRequirement({ arrival: 'ceres', contextEpoch: 0 });
+    if (change === 'attempt') assert.equal(prior.beginArrivalFrame(), true);
+    const current = session.currentRequirement();
+    const result = await flush(pending, f.frames);
+    assert.equal(result.reason, 'sector-superseded');
+    assert.deepEqual(log, [1, 'closed']);
+    assert.deepEqual(f.marks, [], 'no holds, no release against another owner');
+    assert.equal(session.currentRequirement(), current);
+    assert.equal(session.holds.sectorShellAdmission, false);
+    assert.equal(f.state.render.liveSectorGpuAdmission, false);
+  });
+}
+
 test('arrival pool census shares frames while its exact GPU upload keeps its own frame wait', async t => {
   t.mock.method(performance, 'now', () => 0);
   const scene = new THREE.Scene();
