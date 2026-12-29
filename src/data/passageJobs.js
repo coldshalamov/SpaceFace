@@ -11,6 +11,8 @@ const jobs = Object.freeze({
   passage_eris_margin: Object.freeze({ name: 'Soft Cut', prompt: 'practice a slack release' }),
   passage_phoebe_echo: Object.freeze({ name: 'Sound Check', prompt: 'ring a drum with cargo' }),
   vault_io_reach: Object.freeze({ name: 'Quiet Ward', prompt: 'sneak or sound three alarms' }),
+  vault_eunomia_gulf: Object.freeze({ name: 'Return to Sender', prompt: 'shoot the two sorting drums in order' }),
+  vault_orcus_shadow: Object.freeze({ name: 'Afterimage', prompt: 'expose a plate and carry it into shadow' }),
 });
 
 export function passageJobFor(site) {

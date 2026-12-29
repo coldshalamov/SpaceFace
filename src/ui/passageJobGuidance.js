@@ -55,6 +55,7 @@ export function passageJobWaypoint(state, course) {
   const action = mark !== light ? `${resolveActionLabel(state, 'tether')} latch ${site.load[4]}`
     : id === 'sector_nereid_shoal' ? `${resolveActionLabel(state, 'scanPulse')} pulse inside gold`
     : id === 'sector_io_reach' ? wardHint(d)
+    : d.vaultHint ? d.vaultHint
     : id === FUNNEL_RETURN.sectorId ? d.funnelHint
     : id === 'sector_eris_margin' ? `${resolveActionLabel(state, 'tether')} cut slack inside gold`
     : id === 'sector_phoebe_echo' ? 'Strike any drum with the load'

@@ -21,6 +21,7 @@ import { worldLoadRecovery } from '../../data/worldOneOffs.js';
 import { getDressingRow, isSolidDressingRow } from '../../world/dressingTable.js';
 import { mountedPassageRows } from '../../world/flightPassageRun.js';
 import { stableRecordId } from '../../world/worldRecords.js';
+import { darkroom, exchange, exposePlate, orrery, postOffice, postOfficeHit, vaultSignalHint } from '../vaultSignals.js';
 
 const HERE = 105, RING = 84;
 const mouth = site => sectorLocalToGlobalForSector(site.entry, site.sectorId);
@@ -45,6 +46,8 @@ const DECKS = ward.bars.filter(b => b[5]).map(([, x, z]) => point(ward, x < 0 ? 
 const WARD_CENTER = point(ward, 0, 0);
 const deckSample = p => ({ x: p.pos.x, z: p.pos.z, vx: p.vel.x, vz: p.vel.z });
 const JOBS = {
+  [exchange.sectorId]: { ...postOffice, ...passageJobFor(exchange) },
+  [orrery.sectorId]: { ...darkroom, ...passageJobFor(orrery) },
   [quay.sectorId]: {
     site: quay, ...passageJobFor(quay), factionId: 'faction_free',
     mouths: [mouth(quay), mouth(radio)],
@@ -129,12 +132,12 @@ function heldLoad(state, p, site) {
 }
 
 function ring(plant, run, pos) {
-  const radius = run.job.site === ward ? 100 : run.job.site === cradle ? 35 : RING;
+  const radius = run.job.radius ?? (run.job.site === ward ? 100 : run.job.site === cradle ? 35 : RING);
   return spawnActor(plant, {
     type: 'beacon', pos: { ...pos }, vel: { x: 0, z: 0 }, radius: 6, mass: 1e6, hull: 1, hullMax: 1,
     collides: false, physicsBody: false, homeSectorId: run.job.site.sectorId,
     data: { circuitMark: true, ringRadius: radius, visualRadius: radius, masslineTetherable: false, scanLabel: run.job.name,
-      passageDeck: run.deck,
+      passageDeck: run.deck, vaultHint: vaultSignalHint(run),
       homeSectorId: run.job.site.sectorId, parentType: 'story_prop', passageShift: true,
       passagePilotId: run.p.id, passagePilotLife: run.life },
   });
@@ -186,6 +189,7 @@ function onScan(plant, pulse) {
     run.light = ring(plant, run, run.goal);
     if (!run.light) return;
     plant.run = run;
+    if (job.site === exchange) run.stopShot = plant.bus.on('projectile:hit', e => stamp(plant, e));
     plant.offered = true;
     // Let the scanner finish resolving wrecks before naming a load.
     run.remind = state.simTime;
@@ -204,6 +208,11 @@ function instruct(plant, run) {
   const { state } = plant, { job, p } = run;
   const light = actor(state, run.light);
   const aim = direction(p.pos, light.pos);
+  const hint = vaultSignalHint(run);
+  if (hint) {
+    light.data.vaultHint = hint;
+    return message(plant, run, `${hint} · ${aim}`);
+  }
   if (job.site === ward) {
     if (!run.pace) {
       const dive = resolveActionLabel(state, 'forward'), boost = resolveActionLabel(state, 'boost');
@@ -392,6 +401,17 @@ function checkDeck(plant, run, light, last) {
   if (along(p.pos) >= 0) checkDeck(plant, run, light, last);
 }
 
+function stamp(plant, e) {
+  const { run, state } = plant;
+  if (run?.job.site !== exchange || pilotFor(state) !== run.p || run.p.occupantGeneration !== run.life) return;
+  const light = actor(state, run.light);
+  const reply = postOfficeHit(state, run, e, light);
+  if (!reply) return;
+  if (reply === 'sent') return finish(plant, run, 'letter delivered');
+  if (reply === 'outside') return message(plant, run, 'Fly inside the sorting floor before the second shot');
+  instruct(plant, run);
+}
+
 export const passageWork = {
   name: 'passageWork', modes: ['flight'], sectors: Object.freeze(Object.keys(JOBS)),
   init(ctx) {
@@ -408,6 +428,7 @@ export const passageWork = {
   _stop() {
     if (!this.run) return;
     const light = actor(this.state, this.run.light);
+    this.run.stopShot?.();
     this.run = null;
     if (light?.alive && light.data?.passageShift) this.helpers.removeEntity?.(light.id);
   },
@@ -448,7 +469,11 @@ export const passageWork = {
       checkDeck(this, run, light, run.last);
       run.last = deckSample(p);
     }
-    else if (job.site !== quay) tow(this, run);
+    else if (job.site === orrery) {
+      if (exposePlate(state, run, light)) return finish(this, run, 'plate developed');
+      if (light.data.vaultHint !== vaultSignalHint(run)) run.remind = state.simTime;
+    }
+    else if (job.site !== quay && job.site !== exchange) tow(this, run);
     else if (run.chaseAt != null) Object.assign(light.pos, echoAt(state.simTime - run.chaseAt));
     if (this.run && !(run.load && run.shot) && state.simTime >= run.remind) instruct(this, run);
   },

@@ -11,6 +11,7 @@ import { NEW_GAME } from '../src/data/newGameDefaults.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { VAULT_BY_SECTOR } from '../src/data/wreckVaults.js';
+import { WEAPON_BY_ID } from '../src/data/weapons.js';
 import { bindPlants, loadPlants } from '../src/runtime/plantRuntime.js';
 import { passageWork, softCut } from '../src/systems/plants/passageWork.js';
 import { actions } from '../src/systems/actions.js';
@@ -26,12 +27,14 @@ import { makeShipEntitySpec, fittingsFromDefaultModules } from '../src/systems/s
 import { isAttachable } from '../src/systems/tetherAcquisition.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { world } from '../src/systems/world.js';
+import { weapons } from '../src/systems/weapons.js';
 import { flightDestinationSurface, objectiveMarkerStep, resolveFlightGuidance } from '../src/ui/hud.js';
 import { resolveMinimapObjective } from '../src/ui/chart/chartMinimap.js';
 import { materializePassage } from '../src/world/flightPassageLayout.js';
 
 const SHOAL = 'sector_nereid_shoal', CUT = 'sector_hyperion_cut', EXPANSE = 'sector_charon_expanse';
 const IO = 'sector_io_reach', ERIS = 'sector_eris_margin', PHOEBE = 'sector_phoebe_echo';
+const GULF = 'sector_eunomia_gulf', ORCUS = 'sector_orcus_shadow';
 
 // Fixed-step, real scanner and Rope, including the native shape of every beam.
 // The test pilot gets steering impulses. The loose piece gets none from the test.
@@ -40,10 +43,10 @@ async function room(t, id, bindings = {}, spare = false, chase = false, start = 
   const plants = bindPlants([work]);
   const flight = [input, actions, ...(spare || chase ? [flightV3] : []), physics, combat, tetherGameplay, masslineThrow, collisionConsequences,
     masslineImpacts, scanner, plants];
-  const sim = createSimulation({ seed: 4242, systems: [...flight, world, factions], updateOrder: flight });
+  const sim = createSimulation({ seed: 4242, systems: [...flight, world, factions, ...(id === GULF ? [weapons] : [])], updateOrder: flight });
   const { state, bus, registry } = sim;
   t.after(() => { registry.get('physics')._disableSg02DynamicAuthority(); sim.dispose(); });
-  const vault = VAULT_BY_SECTOR[id], site = id === IO ? vault : PASSAGE_BY_SECTOR[id];
+  const vault = VAULT_BY_SECTOR[id], site = vault && id !== SHOAL ? vault : PASSAGE_BY_SECTOR[id];
   const pos = (x, z, base = site) => sectorLocalToGlobalForSector(passagePoint(base, x, z), id);
   state.mode = 'flight';
   state.run = { kind: 'adventure' };
@@ -124,6 +127,55 @@ test('only the Adventure door registers the jobs, once even in a combined simula
     const { children } = await loadPlants(door);
     assert.equal(children.filter(c => c === passageWork).length, count);
   }
+});
+
+test('Afterimage needs a real patch of light, then two seconds in the shadow of the spar', async t => {
+  const { sim, state, ship, ring, rep, pulse, pos, go, steer, status } = await room(t, ORCUS);
+  pulse();
+  assert.match(resolveFlightGuidance(state).waypoint.reason, /dive under/);
+  // A pilot at the threshold cannot expose the plate from outside.
+  for (let i = 0; i < 135; i++) steer(pos(0, -250));
+  assert.match(ring().data.vaultHint, /dive under/);
+  for (const [x, z] of [[-50,-158],[-119,-120],[-129,-18]]) go(pos(x, z));
+  assert.match(ring().data.vaultHint, /Hide/, status());
+  for (const [x, z] of [[-127,56],[5,54],[6,0]]) go(pos(x, z));
+  assert.match(ring().data.vaultHint, /shadow/, status());
+  assert.equal(rep.length, 0);
+  for (let i = 0; i < 153; i++) steer(pos(6, 0));
+  assert.equal(ring(), undefined, status());
+  assert.equal(rep.length, 1);
+  assert.ok(state.story.flags.vault_orcus_shadow_shift_best_ms > 2000);
+  assert.ok(ship.alive);
+  sim.runTicks(30);
+  assert.equal(rep.length, 1);
+});
+
+test('Return to Sender hears the player’s two real rounds in order and lets the pilot keep the safe', async t => {
+  const { sim, state, ship, load, ring, rep, logs, pulse, pos, go, status } = await room(t, GULF);
+  const gun = sim.registry.get('weapons'), def = WEAPON_BY_ID.get('wpn_pulse_laser_s');
+  const shoot = (owner, target) => {
+    const dir = Math.atan2(target.z - owner.pos.z, target.x - owner.pos.x);
+    gun._spawnProjectile(owner, { defId: def.id }, def, dir, null, false, state, { muzzle: owner.pos });
+    sim.runTicks(42);
+  };
+  pulse();
+  const first = { ...ring().pos };
+  sim.bus.emit('projectile:hit', { ownerId: ship.id, targetId: ring().id, tick: state.tick });
+  const other = sim.spawn(makeShipEntitySpec('ship_kestrel', { team:1, pos:pos(124,-245) }));
+  shoot(other, first);
+  assert.deepEqual({ ...ring().pos }, first);
+  assert.match(resolveFlightGuidance(state).waypoint.reason, /near drum/);
+  shoot(ship, first);
+  assert.match(ring().data.vaultHint, /far drum/, status());
+  const last = { ...ring().pos };
+  shoot(ship, last);
+  assert.equal(rep.length, 0, 'the diagonal arms mask the far drum');
+  for (const [x, z] of [[0,-170],[60,-120],[94,-89],[88,-43],[5,-19],[-40,58]]) go(pos(x, z));
+  shoot(ship, last);
+  assert.equal(ring(), undefined, status());
+  assert.equal(rep.length, 1);
+  assert.match(logs[0].text, /Ledger/);
+  assert.ok(load.alive && load.data.salvagePool.cmdty_luxury_goods === 4);
 });
 
 test('Nereid crosses the vault at deck height, then pursues a live echo and returns to the Quay', async t => {
