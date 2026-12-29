@@ -551,6 +551,89 @@ test('the lane adopts the title worker, then Retry replaces a buffered failure b
   assert.equal(second.terminations, 1);
 });
 
+test('repeated title, flight and Retry leave only the current pilot connected', async t => {
+  const rig = fakeWorkerRig(t), bus = createBus();
+  const options = { ...laneOptions(bus), host: rig.host };
+  let facade, send, stale;
+  for (let turn = 0; turn < 6; turn++) {
+    const channel = rig.start(), worker = channel.raw;
+    const lane = createSimLaneRuntime(options);
+    facade ??= lane;
+    send ??= laneCommandSink();
+    assert.equal(facade === lane && send === laneCommandSink(), true);
+    assert.equal(rig.workers.filter(w => !w.terminated).length, 1);
+    const port = channel.simInitParts.poseChannel.port1;
+    worker.emit({ kind: 'boot' });
+    const init = worker.delivered.find(m => m.kind === 'init');
+    const ready = { kind: 'ready', seq: init.seq,
+      leanTransport: createLeanWorkerHarness({ init, host: null }).ready };
+    stale?.(ready);
+    assert.equal(facade.getDiagnostics().laneReady, false);
+    facade.runner.setClockActive(true);
+    bus.emit('game:new', { seed: 100 + turn });
+    send({ kind: 'domEvent', d: flightKeyDownDescriptor({}, { code: 'KeyW', timeStamp: turn + 1 }) });
+    worker.emit(ready);
+    await facade.readyPromise;
+    const commands = worker.delivered.flatMap(m => m.commands ?? []);
+    assert.equal(commands.filter(c => c.p?.emit === 'game:new').length, 1);
+    assert.equal(commands.filter(c => c.p?.d?.code === 'KeyW').length, 1);
+    const late = worker.onmessage, error = worker.onerror;
+    stale = nextReady => {
+      late({ data: nextReady });
+      error({ message: 'late failure from last flight' });
+      assert.equal(worker.delivered.length, 0);
+    };
+    const pending = assert.rejects(send({ kind: 'rpc', id: 'repeat', op: 'physicsPrep' }));
+    if (turn % 2 === 0) worker.fail('Retry this flight');
+    else {
+      bus.emit('game:exitToMenu', {});
+      facade.close();
+      worker.emit({ kind: 'bye', seq: worker.delivered.at(-1).seq });
+      rig.host.dispose();
+    }
+    await pending;
+    assert.equal(facade.runner.isClosed() && facade.journal.isClosed(), true);
+    assert.equal(rig.workers.filter(w => !w.terminated).length, 0);
+    assert.equal(worker.terminations, 1);
+    for (const group of [channel.pending, channel.pendingRpcs, channel.postedRpcs,
+      channel.timers, channel.messages, channel.errors, bus._listeners]) assert.equal(group.size, 0);
+    assert.equal(channel.cleanup.length + channel.preBoot.length, 0);
+    for (const binding of [laneCommandSink(), rig.host.current, rig.host.pendingAttempt,
+      worker.onmessage, worker.onerror, worker.onmessageerror, port.onmessage, channel.detachBridge,
+      channel.enqueue, channel.simInitParts, channel.byeTimer]) assert.ok(binding == null);
+    worker.delivered.length = 0; // release the fake transport's copy of the transferred buffers
+  }
+});
+
+test('save writer reconnects do not accumulate retired campaign port owners', async t => {
+  const links = [];
+  const rig = fakeWorkerRig(t, {
+    async drain() {},
+    connect(_, fail) {
+      const link = { connected: true, port: {}, close() { link.connected = false; },
+        crash() { link.close(); fail(); } };
+      links.push(link);
+      return link;
+    },
+  });
+  const channel = rig.start(), worker = channel.raw;
+  worker.emit({ kind: 'boot' });
+  channel.post({ kind: 'init', seq: 1 });
+  const owners = channel.cleanup.length;
+  for (let i = 1; i <= 5; i++) {
+    const retired = links.at(-1);
+    retired.crash();
+    await new Promise(setImmediate);
+    retired.crash(); // late failure callback cannot evict the replacement
+    assert.equal(links.filter(link => link.connected).length, 1);
+    assert.equal(worker.delivered.filter(m => m.kind === 'saveWriterFailed').length, i);
+    assert.equal(worker.delivered.filter(m => m.kind === 'savePort').length, i);
+    assert.equal(channel.cleanup.length, owners, 'release only needs to retain the live writer');
+  }
+  rig.host.dispose();
+  assert.ok(links.every(link => !link.connected));
+});
+
 test('Continue Retry reserves a fresh restore before replacement ready and routes its failure', async t => {
   const rig = fakeWorkerRig(t);
   const bus = createBus(), guard = createRunTransitionGuard();

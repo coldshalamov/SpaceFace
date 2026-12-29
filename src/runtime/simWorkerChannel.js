@@ -256,6 +256,7 @@ let nextIncarnation = 0;
 const SHUTDOWN_BYE_GRACE_MS = 400;
 
 class WorkerChannel {
+  #saveWriter = null;
   incarnation = ++nextIncarnation;
   pending = new Map();
   pendingRpcs = new Map();
@@ -342,9 +343,13 @@ class WorkerChannel {
 
   connectSaveWriter(onFailure) {
     const link = this.saveHost.connect({ kind: 'campaigns' }, () => {
-      if (!this.closed) onFailure();
+      if (this.closed || this.#saveWriter !== link) return;
+      this.#saveWriter = null;
+      onFailure();
     });
-    this.cleanup.push(link.close);
+    // A flight may survive many writer crashes. Keep only its live port,
+    // or each old close callback pins the retired client until title.
+    this.#saveWriter = link;
     return link;
   }
 
@@ -372,6 +377,7 @@ class WorkerChannel {
       this.post({ kind: 'savePort', savePort: link.port }, [link.port]);
       attached = true;
     } catch (error) {
+      if (this.#saveWriter === link) this.#saveWriter = null;
       try { link?.close(); } catch { /* the retry below owns recovery */ }
       if (this.closed) return;
       if (attempt < 3) {
@@ -551,6 +557,8 @@ class WorkerChannel {
     if (this.closed) return;
     this.closed = true;
     this.cancelPlayerAttempt(reason || 'channel-released');
+    try { this.#saveWriter?.close(); } catch { /* release every remaining binding */ }
+    this.#saveWriter = null;
     try { this.detachBridge?.(); } catch { /* release every remaining binding */ }
     this.detachBridge = null;
     this.earlyMessage = this.earlyError = null;
