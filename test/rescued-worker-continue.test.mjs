@@ -5,6 +5,29 @@ import {rescuedWorkerMemoryFor,createContactHailOffer,contactHailAvailability} f
 import { boot, SECTOR } from './helpers/rescued-worker-flight.mjs';
 
 function offer(t,hull){t.state.player.targetId=hull.id;t.state.mode='flight';t.state.ui.docked=false;Object.assign(t.state.entities.get(t.state.playerId).pos,hull.pos);const availability=contactHailAvailability(t.state);assert.equal(availability.enabled,true);return createContactHailOffer(t.state,availability,'rhea-hail',t.state.simTime+10);}
+// H2 helpers: durable identity snapshot (excludes lifecycle stamps, the migrated
+// worldRecordId/sourceWorldRecordId pair and the remapped numeric returnedEntityId)
+// and an unrelated living authored worker used as a never-touched control.
+const IDENTITY_FIELDS=['personKey','memoryId','victimId','role','defId','factionId','team','sectorId','persona','ejectedAtS','workplace'];
+const identityOf=(rec)=>Object.fromEntries(IDENTITY_FIELDS.map(k=>[k,structuredClone(rec[k])]));
+const routeIdsOf=(rec)=>rec.workplace.route.map(w=>w.id);
+function controlSnapshot(t){
+ const e=[...t.state.entities.values()].find(x=>x.alive!==false&&x.data?.activityActorSlotId==='rhea_yard_tender');
+ assert.ok(e,'control authored tender exists at boot');
+ const job=t.sim.helpers.npcJobs.get(e.data.jobId)?.job;
+ return {worldRecordId:e.data.worldRecordId,defId:e.data.defId,routeIds:job?.route?.map(w=>w.id)};
+}
+function assertControl(t,snap,label){
+ const bodies=[...t.state.entities.values()].filter(x=>x.alive!==false&&x.data?.worldRecordId===snap.worldRecordId);
+ assert.equal(bodies.length,1,`${label}: exactly one control body`);
+ assert.equal(bodies[0].data.defId,snap.defId,`${label}: control defId`);
+ assert.equal(bodies[0].data.rescuedWorkerPerson,undefined,`${label}: control carries no person stamp`);
+ assert.equal(bodies[0].data.ai?.rescuedWorkerPerson,undefined,`${label}: control ai carries no person stamp`);
+ if(snap.routeIds)assert.deepEqual(t.sim.helpers.npcJobs.get(bodies[0].data.jobId)?.job?.route?.map(w=>w.id),snap.routeIds,`${label}: control route`);
+ const wr=t.state.world.records.byId[snap.worldRecordId];
+ if(wr){assert.notEqual(wr.alive,false,`${label}: control record not tombstoned`);assert.notEqual(wr.outcome,'destroyed',`${label}: control record outcome`);}
+ assert.equal(Object.keys(t.state.player.uniqueWrecks.rescuedWorkers.people).length,1,`${label}: no extra person minted for control`);
+}
 const timeFields=['rescuedAtS','returnDueAtS','returnedAtS','lostAtS','closedAtS','hailAcknowledgedAtS'];
 for(const [label,value,expected] of [['null',null,null],['absent',undefined,null],['zero',0,0],['legacy numeric string','12.5',12.5],['legacy false',false,0],['legacy empty string','',0]]){
  test(`nullable worker event normalization preserves ${label}`,ctx=>{
@@ -57,4 +80,137 @@ for(const value of [null,undefined,0,'3',false,''])test(`workplace optional phas
 });
 for(const [label,timestamp,expected] of [['null',null,25],['zero',0,0],['numeric string','7',7]])test(`rescue receipt ${label} timestamp retains intended meaning`,ctx=>{
  const t=boot(ctx);try{t.state.simTime=25;t.bus.emit('survivorPod:resolved',{id:'rescue:rhea:timestamp',victimId:t.rec().victimId,outcome:'rescued',t:timestamp});assert.equal(t.rec().rescuedAtS,expected);assert.ok(t.rec().returnDueAtS>=70);}finally{t.close();}
+});
+test('H2 journey: one workplace and one person across adrift, pending return, first hail, acknowledged return and later loss',async ctx=>{
+ const t=boot(ctx);try{
+  const control=controlSnapshot(t);
+  const originalTombstone=structuredClone(t.state.world.records.byId[t.recordId]);
+  assert.equal(originalTombstone.outcome,'destroyed');assert.equal(originalTombstone.alive,false);
+  // Stage adrift: workplace captured at casualty, no return activity yet.
+  let rec=t.rec();const adriftIdentity=identityOf(rec);
+  assert.equal(rec.outcome,'adrift');assert.equal(rec.returnDueAtS,null);assert.equal(rec.returnedAtS,null);
+  assert.equal(rec.lostAtS,null);assert.equal(rec.hailAcknowledgedAtS,null);
+  assert.deepEqual(routeIdsOf(rec),['rhea_miner_yard_face','rhea_miner_slag_face']);
+  assert.deepEqual(routeIdsOf(rec),t.route.map(w=>w.id));
+  assert.equal(rec.workplace.sectorId,SECTOR);assert.equal(t.hulls().length,0);
+  assertControl(t,control,'adrift boot');
+  // A1: save while adrift + reload. No epoch-zero return, identity/workplace verbatim.
+  await t.reload();rec=t.rec();
+  assert.deepEqual(identityOf(rec),adriftIdentity,'adrift reload preserves original identity and workplace');
+  assert.equal(rec.outcome,'adrift');assert.equal(rec.returnDueAtS,null);assert.equal(rec.returnedAtS,null);
+  t.host._rescuedWorkers.sync();assert.equal(t.hulls().length,0,'adrift reload cannot return at epoch zero');
+  assertControl(t,control,'adrift reload');
+  // Stage pending return: rescue receipt at t=25 schedules exactly one due time.
+  t.state.simTime=25;t.rescue();rec=t.rec();
+  assert.equal(rec.outcome,'rescued');assert.equal(rec.rescuedAtS,25);assert.equal(rec.memoryId,'rescue:rhea:one');
+  const due=rec.returnDueAtS;assert.ok(due>=70&&due<=25+45+30,`returnDueAtS=${due}`);
+  const pendingIdentity=identityOf(rec);
+  assert.deepEqual(routeIdsOf(rec),t.route.map(w=>w.id));
+  // A2: save while pending + reload (twice). Due verbatim, still no body before due.
+  await t.reload();await t.reload();rec=t.rec();
+  assert.deepEqual(identityOf(rec),pendingIdentity,'pending reloads preserve identity and workplace');
+  assert.equal(rec.outcome,'rescued');assert.equal(rec.rescuedAtS,25);assert.equal(rec.returnDueAtS,due);
+  assert.equal(rec.returnedAtS,null);assert.equal(rec.lostAtS,null);assert.equal(rec.hailAcknowledgedAtS,null);
+  t.state.simTime=due-1;t.host._rescuedWorkers.sync();
+  assert.equal(t.hulls().length,0,'no body before the due tick');assert.equal(t.rec().outcome,'rescued');
+  assertControl(t,control,'pending reloads');
+  // Stage return at the exact due tick: a new body, never a new person.
+  t.state.simTime=due;t.host._rescuedWorkers.sync();rec=t.rec();
+  assert.equal(rec.outcome,'returned');assert.equal(rec.returnedAtS,due);
+  const personKey=rec.personKey,returnRecordId=rec.worldRecordId;
+  assert.equal(returnRecordId,`${personKey}:return`);assert.equal(rec.sourceWorldRecordId,t.recordId);
+  assert.equal(t.hulls().length,1);assert.equal(t.hulls()[0].data.rescuedWorkerPerson,personKey);
+  assert.deepEqual(t.sim.helpers.npcJobs.get(t.hulls()[0].data.jobId).job.route.map(w=>w.id),routeIdsOf(rec),'return job is the captured workplace');
+  assert.deepEqual(identityOf(rec),pendingIdentity,'return migrates the body record, not the person');
+  assert.equal(rec.hailAcknowledgedAtS,null);assert.ok(rescuedWorkerMemoryFor(t.state,t.hulls()[0]),'first remembered hail is earned at return');
+  assertControl(t,control,'returned');
+  // A3: save after return, before any hail + reload. Memory survives Continue.
+  await t.reload();t.state.simTime=Math.max(t.state.simTime,due);t.host._rescuedWorkers.sync();rec=t.rec();
+  assert.deepEqual(identityOf(rec),pendingIdentity,'pre-hail reload preserves identity and workplace');
+  assert.equal(rec.personKey,personKey);assert.equal(rec.worldRecordId,returnRecordId);
+  assert.equal(rec.outcome,'returned');assert.equal(rec.returnedAtS,due);assert.equal(rec.hailAcknowledgedAtS,null);
+  assert.equal(t.hulls().length,1);assert.ok(rescuedWorkerMemoryFor(t.state,t.hulls()[0]),'remembered hail survives the pre-hail Continue');
+  assertControl(t,control,'pre-hail reload');
+  // Stage first hail: offer creation alone latches nothing; the received offer latches once.
+  const hull=t.hulls()[0];const first=offer(t,hull);
+  assert.match(first.lines.join(' '),/YOU PULLED MY POD/);
+  assert.equal(t.rec().hailAcknowledgedAtS,null,'creating an offer does not acknowledge it');
+  const ackAt=t.state.simTime;t.bus.emit('contactHail:offer',first);
+  assert.equal(t.rec().hailAcknowledgedAtS,ackAt);assert.equal(rescuedWorkerMemoryFor(t.state,t.hulls()[0]),null);
+  assertControl(t,control,'first hail');
+  // A4: save after acknowledgement + reload. Ack and return ticks verbatim, hail never replays.
+  await t.reload();t.state.simTime=Math.max(t.state.simTime,due);t.host._rescuedWorkers.sync();rec=t.rec();
+  assert.deepEqual(identityOf(rec),pendingIdentity,'acknowledged reload preserves identity and workplace');
+  assert.equal(rec.outcome,'returned');assert.equal(rec.returnedAtS,due);assert.equal(rec.hailAcknowledgedAtS,ackAt);
+  assert.equal(t.hulls().length,1);assert.equal(rescuedWorkerMemoryFor(t.state,t.hulls()[0]),null);
+  assert.doesNotMatch(offer(t,t.hulls()[0]).lines.join(' '),/YOU PULLED MY POD/,'acknowledged hail never replays');
+  assertControl(t,control,'acknowledged reload');
+  // Stage later loss: the returned body's death is final and charged once.
+  const dead=t.hulls()[0];const lossAt=Math.max(120,t.state.simTime+1);
+  t.state.simTime=lossAt;t.bus.emit('entity:killed',{id:dead.id});dead.alive=false;t.state.entities.delete(dead.id);
+  rec=t.rec();assert.equal(rec.outcome,'lost');assert.equal(rec.lostAtS,lossAt);
+  assert.equal(rec.returnedAtS,due);assert.equal(rec.hailAcknowledgedAtS,ackAt);
+  assert.deepEqual(identityOf(rec),pendingIdentity,'loss preserves the original memory');
+  assert.equal(t.hulls().length,0);assert.equal(Object.keys(t.state.player.uniqueWrecks.rescuedWorkers.people).length,1);
+  assert.equal(t.state.world.records.byId[returnRecordId].outcome,'destroyed','return body tombstone is terminal');
+  assert.equal(t.state.world.records.byId[returnRecordId].alive,false);
+  assert.deepEqual(structuredClone(t.state.world.records.byId[t.recordId]),originalTombstone,'original casualty tombstone untouched through the whole journey');
+  assertControl(t,control,'after loss');
+  // A5: save after loss + reload, then a far-future sync. Nothing revives.
+  await t.reload();rec=t.rec();
+  assert.equal(rec.outcome,'lost');assert.equal(rec.lostAtS,lossAt);assert.equal(rec.returnedAtS,due);assert.equal(rec.hailAcknowledgedAtS,ackAt);
+  assert.deepEqual(identityOf(rec),pendingIdentity,'post-loss reload preserves identity and workplace');
+  t.state.simTime=lossAt+500;t.host._rescuedWorkers.sync();
+  assert.equal(t.hulls().length,0);assert.equal(t.rec().outcome,'lost');assert.equal(t.rec().lostAtS,lossAt);
+  assertControl(t,control,'post-loss reload');
+ }finally{t.close();}
+});
+test('H2 pre-return save: a late load fabricates no epoch-zero return and invents no workplace',async ctx=>{
+ const t=boot(ctx);try{
+  const control=controlSnapshot(t);const adriftIdentity=identityOf(t.rec());
+  await t.reload();let rec=t.rec();
+  assert.deepEqual(identityOf(rec),adriftIdentity,'pre-return reload preserves the captured workplace verbatim');
+  assert.equal(rec.outcome,'adrift');assert.equal(rec.rescuedAtS,null);assert.equal(rec.returnDueAtS,null);assert.equal(rec.returnedAtS,null);
+  t.state.simTime=10000;t.host._rescuedWorkers.sync();rec=t.rec();
+  assert.equal(rec.outcome,'adrift');assert.equal(rec.returnDueAtS,null,'no return stamped at epoch zero after a late load');
+  assert.equal(rec.returnedAtS,null);assert.equal(t.hulls().length,0,'no workplace body invented by the late load');
+  assertControl(t,control,'epoch-zero probe');
+  t.state.simTime=20000;t.rescue();rec=t.rec();
+  assert.equal(rec.rescuedAtS,20000);assert.ok(rec.returnDueAtS>=20045&&rec.returnDueAtS<=20075,`returnDueAtS=${rec.returnDueAtS}`);
+  assert.notEqual(rec.returnDueAtS,0);
+  const due=rec.returnDueAtS;t.state.simTime=due;t.host._rescuedWorkers.sync();rec=t.rec();
+  assert.equal(rec.outcome,'returned');assert.equal(rec.returnedAtS,due);assert.equal(t.hulls().length,1);
+  assert.deepEqual(routeIdsOf(rec),t.route.map(w=>w.id));
+  assertControl(t,control,'late return');
+ }finally{t.close();}
+});
+test('H2 delayed rescue replay after acknowledged worker loss cannot revive them',async ctx=>{
+ const t=boot(ctx);try{
+  const control=controlSnapshot(t);
+  t.state.simTime=10;t.rescue();t.due();assert.equal(t.rec().outcome,'returned');
+  const returnedAt=t.rec().returnedAtS;const pendingIdentity=identityOf(t.rec());
+  await t.reload();t.due();assert.equal(t.hulls().length,1);
+  const hull=t.hulls()[0];const first=offer(t,hull);t.bus.emit('contactHail:offer',first);
+  const ackAt=t.rec().hailAcknowledgedAtS;assert.ok(ackAt!=null);
+  const deadId=hull.id;const lossAt=Math.max(150,t.state.simTime+1);
+  t.state.simTime=lossAt;t.bus.emit('entity:killed',{id:deadId});hull.alive=false;t.state.entities.delete(deadId);
+  assert.equal(t.rec().outcome,'lost');assert.equal(t.rec().lostAtS,lossAt);
+  const returnRecordId=t.rec().worldRecordId;
+  // Replay both receipts a delayed owner could re-deliver, then fire the due sync late.
+  t.bus.emit('survivorPod:resolved',{id:'rescue:rhea:one',victimId:t.rec().victimId,outcome:'rescued',t:t.rec().rescuedAtS});
+  t.bus.emit('survivorPod:ejected',{victimId:t.rec().victimId});
+  t.bus.emit('survivorPod:resolved',{id:'second-rescue',victimId:deadId,outcome:'rescued',t:lossAt});
+  t.bus.emit('survivorPod:ejected',{victimId:deadId});
+  t.state.simTime=lossAt+500;t.host._rescuedWorkers.sync();t.due();
+  const rec=t.rec();assert.equal(rec.outcome,'lost');assert.equal(rec.lostAtS,lossAt);
+  assert.equal(rec.returnedAtS,returnedAt);assert.equal(rec.hailAcknowledgedAtS,ackAt);
+  assert.deepEqual(identityOf(rec),pendingIdentity,'replayed receipts rewrite no identity');
+  assert.equal(t.hulls().length,0,'delayed return cannot revive a lost worker');
+  assert.equal(Object.keys(t.state.player.uniqueWrecks.rescuedWorkers.people).length,1,'no second person minted by replay');
+  assert.equal(t.state.world.records.byId[returnRecordId].outcome,'destroyed');assert.equal(t.state.world.records.byId[returnRecordId].alive,false);
+  assertControl(t,control,'after replay');
+  await t.reload();t.state.simTime=lossAt+900;t.host._rescuedWorkers.sync();
+  assert.equal(t.rec().outcome,'lost');assert.equal(t.rec().lostAtS,lossAt);assert.equal(t.hulls().length,0);
+  assertControl(t,control,'post-replay reload');
+ }finally{t.close();}
 });

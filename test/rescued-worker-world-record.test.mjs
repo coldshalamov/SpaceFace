@@ -2,6 +2,27 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { boot, SECTOR } from './helpers/rescued-worker-flight.mjs';
 
+// H2 control: the unrelated authored yard tender (a looping round, so its job is
+// not scheduled to complete mid-journey) must stay one living, unstamped body
+// with its original route and a non-terminal world record through every arm.
+function controlSnapshot(t){
+ const e=[...t.state.entities.values()].find(x=>x.alive!==false&&x.data?.activityActorSlotId==='rhea_yard_tender');
+ assert.ok(e,'control authored tender exists at boot');
+ const job=t.sim.helpers.npcJobs.get(e.data.jobId)?.job;
+ return {worldRecordId:e.data.worldRecordId,defId:e.data.defId,routeIds:job?.route?.map(w=>w.id)};
+}
+function assertControl(t,snap,label){
+ const bodies=[...t.state.entities.values()].filter(x=>x.alive!==false&&x.data?.worldRecordId===snap.worldRecordId);
+ assert.equal(bodies.length,1,`${label}: exactly one control body`);
+ assert.equal(bodies[0].data.defId,snap.defId,`${label}: control defId`);
+ assert.equal(bodies[0].data.rescuedWorkerPerson,undefined,`${label}: control carries no person stamp`);
+ assert.equal(bodies[0].data.ai?.rescuedWorkerPerson,undefined,`${label}: control ai carries no person stamp`);
+ if(snap.routeIds)assert.deepEqual(t.sim.helpers.npcJobs.get(bodies[0].data.jobId)?.job?.route?.map(w=>w.id),snap.routeIds,`${label}: control route`);
+ const wr=t.state.world.records.byId[snap.worldRecordId];
+ if(wr){assert.notEqual(wr.alive,false,`${label}: control record not tombstoned`);assert.notEqual(wr.outcome,'destroyed',`${label}: control record outcome`);}
+ assert.equal(Object.keys(t.state.player.uniqueWrecks.rescuedWorkers.people).length,1,`${label}: no extra person minted for control`);
+}
+
 
 test('full-world casualty preserves original tombstone while rescued person returns in one durable body',async ctx=>{
  const t=boot(ctx);try{
@@ -95,5 +116,51 @@ test('foreign live holder after migration cannot create duplicate body',ctx=>{co
   t.bus.emit('entity:killed',{id:body.id});body.alive=false;t.state.entities.delete(body.id);
   assert.equal(t.rec().returnedEntityId,null);t.due();
   assert.equal(t.rec().worldRecordId,id);assert.equal(t.rec().outcome,'lost');assert.equal(t.hulls().length,0);
+ }finally{t.close();}
+});
+test('H2 pre-return body death closes the person and the delayed due return cannot revive them',async ctx=>{
+ const t=boot(ctx);try{
+  const control=controlSnapshot(t);
+  const original=structuredClone(t.state.world.records.byId[t.recordId]);
+  assert.equal(original.outcome,'destroyed');assert.equal(original.alive,false);
+  t.state.simTime=20;t.rescue();assert.equal(t.rec().outcome,'rescued');
+  const due=t.rec().returnDueAtS;assert.ok(due>=65&&due<=95,`returnDueAtS=${due}`);
+  const routeIds=t.route.map(w=>w.id);
+  // Admission is refused after the replacement body spawns: the person is still
+  // 'rescued' (never 'returned') when that body dies. The delayed due sync and a
+  // replayed rescue receipt afterwards must not spend a second body.
+  const assign=t.sim.helpers.npcJobs.assign;t.sim.helpers.npcJobs.assign=()=>null;
+  t.state.simTime=due;t.host._rescuedWorkers.sync();
+  assert.equal(t.rec().outcome,'rescued','job refusal leaves the person pre-return');
+  assert.equal(t.rec().returnedAtS,null);assert.equal(t.hulls().length,1);
+  const returnRecordId=t.rec().worldRecordId;
+  assert.equal(returnRecordId,`${t.rec().personKey}:return`);
+  assert.equal(t.rec().sourceWorldRecordId,t.recordId);
+  assert.equal(t.hulls()[0].data.rescuedWorkerPerson,t.rec().personKey);
+  assertControl(t,control,'pre-return admission refused');
+  await t.reload();t.state.simTime=Math.max(t.state.simTime,due);t.host._rescuedWorkers.sync();
+  assert.equal(t.rec().outcome,'rescued');assert.equal(t.rec().returnedAtS,null);
+  assert.equal(t.rec().worldRecordId,returnRecordId);assert.equal(t.hulls().length,1);
+  assertControl(t,control,'pre-return reload');
+  const hull=t.hulls()[0],deadId=hull.id,lossAt=Math.max(150,t.state.simTime+1);
+  t.state.simTime=lossAt;t.bus.emit('entity:killed',{id:deadId});hull.alive=false;t.state.entities.delete(deadId);
+  assert.equal(t.rec().outcome,'lost','pre-return body death is final for the person');
+  assert.equal(t.rec().lostAtS,lossAt);assert.equal(t.rec().returnedAtS,null);
+  t.sim.helpers.npcJobs.assign=assign;
+  t.state.simTime=lossAt+100;t.host._rescuedWorkers.sync();
+  t.bus.emit('survivorPod:resolved',{id:'rescue:rhea:one',victimId:t.rec().victimId,outcome:'rescued',t:20});
+  t.bus.emit('survivorPod:ejected',{victimId:deadId});
+  t.state.simTime=lossAt+200;t.due();
+  assert.equal(t.rec().outcome,'lost');assert.equal(t.rec().lostAtS,lossAt);assert.equal(t.rec().returnedAtS,null);
+  assert.equal(t.hulls().length,0,'delayed due return cannot revive a pre-return death');
+  assert.equal(Object.keys(t.state.player.uniqueWrecks.rescuedWorkers.people).length,1,'no second person minted');
+  assert.deepEqual(t.rec().workplace.route.map(w=>w.id),routeIds,'workplace route survives the loss verbatim');
+  assert.equal(t.state.world.records.byId[returnRecordId].outcome,'destroyed','return body tombstone stays terminal');
+  assert.equal(t.state.world.records.byId[returnRecordId].alive,false);
+  assert.deepEqual(structuredClone(t.state.world.records.byId[t.recordId]),original,'original casualty tombstone untouched');
+  assertControl(t,control,'after delayed replay');
+  await t.reload();t.state.simTime=lossAt+500;t.host._rescuedWorkers.sync();
+  assert.equal(t.rec().outcome,'lost');assert.equal(t.rec().lostAtS,lossAt);assert.equal(t.hulls().length,0);
+  assertControl(t,control,'post-loss reload');
  }finally{t.close();}
 });
