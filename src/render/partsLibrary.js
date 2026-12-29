@@ -6834,10 +6834,7 @@ function abortStalledUpgradeJob(state, job) {
   if (!job || job.lifecycle !== 'in-flight') return false;
   job.lifecycle = 'aborted-stalled';
   job.abortedStalled = true;
-  // The promise's own finally skips the serial decrement once serialSlotReleased reads true â€”
-  // single accounting, even though the abandoned run settles whenever it unwinds. A job whose
-  // slot already released must not decrement twice (the settle watchdog now also aborts those
-  // when their boundary never committed).
+  // Share the release guard with the upload's finally. A staged job may already have yielded its slot.
   if (job.serialSlotReleased !== true) state.inFlight = Math.max(0, state.inFlight - 1);
   job.serialSlotReleased = true;
   state.diagnostics.activeAdmissionSlots = state.inFlight;
@@ -6871,6 +6868,9 @@ function abortStalledUpgradeJob(state, job) {
     job.boundary.userData.authoredReadmissionReason = 'upgrade-stall-abort-detached';
   }
   settleUpgradeJob(job, 'aborted-stalled');
+  // Stop pending decodes and uploads too. Abort listeners run synchronously
+  // and may re-request this boundary, so retire the old owner and promise first.
+  job.admission.abort('Authored upgrade stalled');
   scheduleNextUpgradeFrame(state);
   return true;
 }

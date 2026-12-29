@@ -167,6 +167,49 @@ test('a wedged station admission releases its occupied slot at the stall bound',
   }
 });
 
+test('a stalled upload cancels its signal and can immediately retry on the same boundary', async () => {
+  const pump = fakeDisplayPump();
+  try {
+    const scene = new THREE.Group();
+    const oldWork = deferred(), freshWork = deferred();
+    let oldSignal, freshSignal, retry;
+    const first = stationJob(scene, 'station_retry', ({ options }) => {
+      oldSignal = options.signal;
+      oldSignal.addEventListener('abort', () => {
+        retry = enqueueBoundaryUpgrade(scene, replacement);
+      }, { once: true });
+      return oldWork.promise;
+    });
+    const replacement = { ...first, options: {}, run({ options }) {
+      freshSignal = options.signal;
+      return freshWork.promise;
+    } };
+    const original = enqueueBoundaryUpgrade(scene, first);
+    pump.flushFrame();
+    await flushMicrotasks();
+    pump.clock.now = AUTHORED_ASYNC_DEADLINE_MS;
+    pump.fireTimer(5000);
+    assert.equal((await original).status, 'aborted-stalled');
+    assert.equal(oldSignal.aborted, true, 'the abandoned upload must see cancellation before its next owner check');
+    assert.throws(() => oldSignal.throwIfAborted(), { name: 'AbortError' });
+    assert.ok(retry && retry !== original, 'retry must not join the abandoned promise');
+    pump.flushFrame();
+    await flushMicrotasks();
+    oldWork.reject(new Error('late failure from the abandoned upload'));
+    await flushMicrotasks();
+    assert.notEqual(freshSignal, oldSignal);
+    assert.equal(freshSignal.aborted, false);
+    assert.equal(describeAuthoredUpgradeQueue(scene).inFlight, 1);
+    freshWork.resolve('recovered');
+    assert.equal((await retry).result, 'recovered');
+    const queue = describeAuthoredUpgradeQueue(scene);
+    assert.equal(queue.inFlight, 0);
+    assert.equal(queue.pending, 0);
+  } finally {
+    pump.restore();
+  }
+});
+
 test('an owner that departs mid-flight aborts and marks the boundary for readmission', async () => {
   const pump = fakeDisplayPump();
   try {
