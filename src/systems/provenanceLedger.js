@@ -1,4 +1,5 @@
 import { hash32 } from '../core/rng.js';
+import { occupantGenerationOf } from '../core/entity.js';
 import { REASON_TO_CAUSE } from '../data/repReasons.js';
 import { numberOr } from '../core/math.js';
 import { isPlainObject } from '../core/jsonTree.js';
@@ -603,12 +604,19 @@ function findIncidentByVictim(own, victimId) {
 
 // Mirror of lawSecurity's victimStableIdOf — kept local so the ledger resolves the same door
 // even when the kill's truth receipt never arrives (an unwitnessed kill signs nothing).
+// Keep the fallback identical (incl. occupant generation) or act/incident
+// keys diverge for id-less hulls on recycled slots (P4).
 function killVictimStableId(state, payload) {
   const entity = payload && payload.id != null && state && state.entities
     && typeof state.entities.get === 'function' ? state.entities.get(payload.id) : null;
   const data = entity && entity.data || {};
-  return asString(data.worldRecordId) || asString(data.stationId)
-    || (payload && payload.id != null ? `entity:${payload.id}` : null);
+  const durable = asString(data.worldRecordId) || asString(data.stationId);
+  if (durable) return durable;
+  if (payload && payload.id != null) {
+    const generation = entity ? occupantGenerationOf(entity) : null;
+    return generation != null ? `entity:${payload.id}:g${generation}` : `entity:${payload.id}`;
+  }
+  return null;
 }
 
 function findActByVictim(own, victimId, factionId = null) {

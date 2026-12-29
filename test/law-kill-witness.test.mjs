@@ -351,3 +351,121 @@ test('production combat: hostile encounter kill is clean even in front of the la
   assert.equal(state.player.heat, 0, 'a declared-hostile kill is lawful force — zero heat');
   sim.dispose();
 });
+
+// ── P4: late verdicts, replays, saves and recycled slots ──────────────────────
+// Cause identity at the law door: reportId `kill:<victimStableId>` (worldRecordId ||
+// stationId || `entity:N`), receipt stored under that reportId, incidentReceiptId
+// hashed from (reportId, kind, victimStableId, causalTick). Replays republish the
+// stored receipt; heat refuses a second pricing by reportId.
+
+function stableVictim(run, recId, pos = { x: 80, z: 0 }) {
+  return run.sim.spawn({
+    type: 'ship', team: 2, factionId: 'faction_free',
+    pos: { x: pos.x, z: pos.z }, hull: 40, hullMax: 40, radius: 8,
+    data: { shipClass: 'hauler', ai: { archetype: 'fleeing_trader' }, worldRecordId: recId },
+  });
+}
+
+function recycleSlot(run, occupant, replacement) {
+  run.state.entities.delete(replacement.id);
+  replacement.id = occupant.id;
+  run.state.entities.set(occupant.id, replacement);
+  return replacement;
+}
+
+test('P4-A replaying the same witnessed kill republishes one receipt and prices it once', () => {
+  const run = boot({ withStation: false });
+  const victim = civilianVictim(run);
+  lawfulWitness(run, { x: 140, z: 0 });
+  const p = killPayload(run, victim);
+  run.bus.emit('entity:killed', p);
+  assert.equal(run.receipts.length, 1);
+  const firstId = run.receipts[0].incidentReceiptId;
+  const heatAfter = run.state.player.heat;
+  assert.ok(heatAfter > 0, `witnessed murder prices heat (heat=${heatAfter})`);
+
+  run.bus.emit('entity:killed', p);
+  run.bus.emit('entity:killed', p);
+  assert.equal(new Set(run.receipts.map((r) => r.incidentReceiptId)).size, 1,
+    `replays republish the stored receipt, never a second incident: ${run.receipts.map((r) => r.incidentReceiptId).join(',')}`);
+  assert.ok(run.receipts.every((r) => r.incidentReceiptId === firstId));
+  assert.ok(run.receipts.every((r) => r.reportId === run.receipts[0].reportId));
+  assert.equal(run.state.player.heat, heatAfter, 'heat prices the reportId exactly once');
+  run.sim.dispose();
+});
+
+test('P4-F distinct stable victims reusing one runtime slot earn two charges', () => {
+  const run = boot({ withStation: false });
+  lawfulWitness(run, { x: 140, z: 0 });
+  const v1 = stableVictim(run, 'rec_victim_1');
+  run.bus.emit('entity:killed', killPayload(run, v1));
+  assert.equal(run.receipts.length, 1);
+  const receipt1 = { ...run.receipts[0] };
+  const heat1 = run.state.player.heat;
+  assert.ok(heat1 > 0);
+
+  const v2 = recycleSlot(run, v1, stableVictim(run, 'rec_victim_2', { x: 85, z: 0 }));
+  run.bus.emit('entity:killed', killPayload(run, v2));
+  assert.equal(run.receipts.length, 2);
+  assert.deepEqual({ ...run.receipts[0] }, receipt1, 'the first charge is unchanged by the reuse');
+  assert.equal(run.receipts[0].reportId, 'kill:rec_victim_1');
+  assert.equal(run.receipts[1].reportId, 'kill:rec_victim_2');
+  assert.equal(run.receipts[1].victimStableId, 'rec_victim_2');
+  assert.notEqual(run.receipts[1].incidentReceiptId, receipt1.incidentReceiptId);
+  assert.equal(run.state.player.heat - heat1, heat1, 'the second murder prices the same heat again');
+  assert.equal(Object.keys(run.state.lawSecurity.reportedIncidents).length, 2,
+    'two priced incidents under two reportIds');
+  run.sim.dispose();
+});
+
+test('P4-F a plain hull reusing a charged slot is a second charge, not the first receipt again', () => {
+  const run = boot({ withStation: false });
+  lawfulWitness(run, { x: 140, z: 0 });
+  const v1 = civilianVictim(run); // no worldRecordId — stable id falls back to entity:N
+  run.bus.emit('entity:killed', killPayload(run, v1));
+  assert.equal(run.receipts.length, 1);
+  const heat1 = run.state.player.heat;
+  assert.ok(heat1 > 0);
+  const slot = v1.id;
+
+  const v2 = recycleSlot(run, v1, civilianVictim(run, { x: 85, z: 0 }));
+  assert.equal(v2.id, slot);
+  run.bus.emit('entity:killed', killPayload(run, v2));
+  const distinct = new Set(run.receipts.map((r) => r.incidentReceiptId));
+  assert.equal(distinct.size, 2,
+    `a distinct victim on the recycled slot must mint its own incident (got ${run.receipts.map((r) => r.incidentReceiptId).join(',')}, heat=${run.state.player.heat} vs ${heat1})`);
+  assert.ok(run.state.player.heat > heat1, 'the second murder prices heat again');
+  run.sim.dispose();
+});
+
+test('P4-E a charged receipt restored from a segment save republishes once and does not reprice heat', () => {
+  const run = boot({ withStation: false });
+  lawfulWitness(run, { x: 140, z: 0 });
+  const v1 = stableVictim(run, 'rec_victim_a');
+  run.bus.emit('entity:killed', killPayload(run, v1));
+  assert.equal(run.receipts.length, 1);
+  const incidentId = run.receipts[0].incidentReceiptId;
+  const heatAfter = run.state.player.heat;
+  const lawSnap = JSON.parse(JSON.stringify(run.sim.registry.get('lawSecurity').serialize()));
+  assert.ok(lawSnap.reportedIncidents?.['kill:rec_victim_a'], 'the priced receipt rides the save slice');
+  const playerSnap = JSON.parse(JSON.stringify({
+    heat: run.state.player.heat, bounty: run.state.player.bounty ?? 0,
+    heatIncidentsApplied: run.state.player.heatIncidentsApplied,
+    heatReportsApplied: run.state.player.heatReportsApplied,
+  }));
+  run.sim.dispose();
+
+  const run2 = boot({ withStation: false });
+  run2.sim.registry.get('lawSecurity').deserialize(lawSnap);
+  Object.assign(run2.state.player, playerSnap);
+  lawfulWitness(run2, { x: 140, z: 0 });
+  const v2 = stableVictim(run2, 'rec_victim_a');
+  run2.bus.emit('entity:killed', killPayload(run2, v2));
+  assert.equal(run2.receipts.length, 1, 'the restored charge republishes exactly once');
+  assert.equal(run2.receipts[0].incidentReceiptId, incidentId,
+    'same incidentReceiptId — same reportId, kind, stable victim and causalTick');
+  assert.equal(run2.receipts[0].reportId, 'kill:rec_victim_a');
+  assert.equal(run2.state.player.heat, heatAfter, 'heat is not repriced after reload');
+  assert.equal(Object.keys(run2.state.lawSecurity.reportedIncidents).length, 1);
+  run2.sim.dispose();
+});

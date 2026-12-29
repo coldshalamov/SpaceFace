@@ -1237,7 +1237,7 @@
         "src/systems/encounterScripts.js": 4212,
         "src/systems/fields.js": 4083,
         "src/systems/heistFacilities.js": 3930,
-        "src/systems/lawSecurity.js": 9302,
+        "src/systems/lawSecurity.js": 9308,
         "src/systems/mining.js": 4062,
         "src/systems/missionObjectiveOps.js": 3856,
         "src/systems/missionStoryOps.js": 3830,
@@ -3371,5 +3371,5 @@
       }
     }
   },
-  "changeReason": "Route ownership after mission resets: sector-gated plotted guards, mission-route replotting, course provenance clearing, stale setCourse refusal (M4)."
+  "changeReason": "Law verdicts join act chains by stable victim identity; generation-scoped fallback for id-less victims (P4)."
 }

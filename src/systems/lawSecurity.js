@@ -3514,7 +3514,9 @@ export const lawSecurity = {
       cause: kind,
       outcome: 'kill_validated',
       attackerId: state.playerId,
-      targetId: payload.id,
+      // P4: the ledger joins incidents to acts by stable victim identity;
+      // a numeric targetId is dropped there and the incident never links.
+      targetId: victimStableId,
       stationId: receipt.stationId,
       text: `KILL ADJUDICATED — ${factionLawful ? 'lawful victim' : sustainedAssault ? 'sustained collision attack' : collisionKill ? 'reckless collision kill' : 'non-hostile victim'}; ${counted(witnessStableIds.length, 'witness', 'witnesses')} on record.`,
     });
@@ -8797,11 +8799,15 @@ function findAftermathMarker(state, markerId) {
 /** Stable identity for a kill victim, for the idempotent report key and the receipt. */
 function victimStableIdOf(victim, payload) {
   const data = victim && victim.data || {};
-  const id = data.worldRecordId
-    || data.stationId
-    || (payload && payload.id != null ? `entity:${payload.id}` : null)
-    || (victim && victim.id != null ? `entity:${victim.id}` : null);
-  return id == null ? null : String(id);
+  if (data.worldRecordId || data.stationId) return String(data.worldRecordId || data.stationId);
+  // P4: entity ids recycle — a bare `entity:N` fallback collides for the
+  // next distinct victim on the reused slot and absorbs its charge. The
+  // occupant generation keeps id-less hulls distinct per occupant.
+  const generation = victim ? occupantGenerationOf(victim) : null;
+  const entityId = (payload && payload.id != null ? payload.id : null)
+    ?? (victim && victim.id != null ? victim.id : null);
+  if (entityId == null) return null;
+  return generation != null ? `entity:${entityId}:g${generation}` : `entity:${entityId}`;
 }
 
 /** Defensive deep copy for save-bound state (JSON-safe shapes only; unreadable → null). */
