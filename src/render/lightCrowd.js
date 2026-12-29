@@ -30,6 +30,31 @@ const CLASS_ENEMY = 1, CLASS_PIECE = 2, CLASS_MINE = 3;
 const PHASE_WINDUP = 1, PHASE_STRIKE = 2, PHASE_BURIED = 5;
 const P_RAM = 1, P_GUN = 2, P_LATCH = 4, P_SNIPE = 5;
 
+// Only a validated private copy is immutable. Compare the slot object too:
+// the reader reuses its slots and a replacement reader starts over at one.
+export function lightCopySeq(slot) {
+  return slot?.valid === true && slot.copySeq > 0 ? slot.copySeq : 0;
+}
+
+// Keep the private tick out of the HUD's public data and diagnostics.
+const samples = new WeakMap();
+
+function sharperMood(mood, state) {
+  const m = (state >> 14) & 3;
+  return m && (!mood || m < mood) ? m : mood; // panic over anger over grief
+}
+
+export function lightSwarmMood(slot, crowd) {
+  const sample = crowd && samples.get(crowd);
+  if (sample && sample.slot === slot && sample.copySeq === lightCopySeq(slot)) return sample.mood;
+  // Standalone drawing or no pilot to frame.
+  let mood = 0;
+  for (let at = 7, end = slot.lightCount * RENDER_LIGHT_STRIDE; at < end && mood !== 1; at += RENDER_LIGHT_STRIDE) {
+    mood = sharperMood(mood, slot.light[at]);
+  }
+  return mood;
+}
+
 export function createLightCrowd() {
   return {
     total: 0,                 // enemies alive, at any distance
@@ -105,24 +130,32 @@ function keepDanger(out, x, z, dx, dz, warn, distance, slot, gen) {
 export function readLightCrowd(out, slot, pilot) {
   const rows = slot?.light;
   const count = rows && pilot?.pos ? slot.lightCount | 0 : 0;
+  let sample = samples.get(out);
   if (!count) {
+    if (sample) sample.slot = null;
     if (out.total || out.dangerCount) clearCrowd(out);
     return out;
   }
-  clearCrowd(out);
   const px = pilot.pos.x, pz = pilot.pos.z;
   const hull = Number(pilot.radius) || 6;
+  const { view } = out;
+  const copySeq = lightCopySeq(slot);
+  if (copySeq && sample?.slot === slot && sample.copySeq === copySeq &&
+      sample.x === px && sample.z === pz && sample.hull === hull &&
+      sample.left === view.left && sample.right === view.right && sample.up === view.up && sample.down === view.down) return out;
+  if (sample) sample.slot = null;
+  clearCrowd(out);
   const ox = slot.lightOriginX - px, oz = slot.lightOriginZ - pz;
   const cell = CROWD_CELL_WU;
   out.gridX = (Math.floor(px / cell) - CROWD_GRID / 2) * cell;
   out.gridZ = (Math.floor(pz / cell) - CROWD_GRID / 2) * cell;
   const gx = px - out.gridX, gz = pz - out.gridZ;
-  const { view } = out;
   const viewed = view.left + view.right + view.up + view.down > 0;
   const { count: sectors, near, outline, sideCount, off, offX, offZ, grid, _press: press, _bins: bins } = out;
-  let mass = 0, massX = 0, massZ = 0, total = 0, nearest2 = Infinity;
+  let mass = 0, massX = 0, massZ = 0, total = 0, nearest2 = Infinity, mood = 0;
   for (let at = 0, end = count * RENDER_LIGHT_STRIDE; at < end; at += RENDER_LIGHT_STRIDE) {
     const state = rows[at + 7] | 0;
+    mood = sharperMood(mood, state);
     const kind = state & 7;
     if (kind !== CLASS_ENEMY && kind !== CLASS_MINE) continue; // wreck pieces and pickups are no enemy
     const dx = ox + rows[at + 2], dz = oz + rows[at + 3];
@@ -191,6 +224,12 @@ export function readLightCrowd(out, slot, pilot) {
     while (bin < BINS - 1 && want > bins[side * BINS + bin]) want -= bins[side * BINS + bin++];
     const here = bins[side * BINS + bin];
     out.reach[side] = (bin + (here ? Math.min(1, want / here) : 0)) * BIN_WU;
+  }
+  if (copySeq) {
+    if (!sample) { sample = {}; samples.set(out, sample); }
+    sample.slot = slot; sample.copySeq = copySeq; sample.mood = mood;
+    sample.x = px; sample.z = pz; sample.hull = hull;
+    sample.left = view.left; sample.right = view.right; sample.up = view.up; sample.down = view.down;
   }
   return out;
 }

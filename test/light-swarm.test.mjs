@@ -1,7 +1,7 @@
 // The page module without a GPU: hulls, pairing, hull life, floor warnings, shots, loading and disposal.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ensureLightSwarm, warmLightSwarmBehindShell } from '../src/render/lightSwarmHost.js';
+import { drawLightSwarm, ensureLightSwarm, readFrameCrowd, warmLightSwarmBehindShell } from '../src/render/lightSwarmHost.js';
 import * as THREE from 'three';
 import { createLightSwarm, LIGHT_SKIN_CAPACITY, SNIPE_LOCK } from '../src/render/lightSwarm.js';
 import { createLightHulls, ensureLightHullBytes, lightHullBytes } from '../src/render/lightHulls.js';
@@ -436,6 +436,130 @@ test('renderer: the loading screen warms every mesh, and only when the big swarm
   for (const name of LIGHT_SKIN_NAMES.filter(Boolean)) assert.ok(seen.includes(`sf-light-${name}`), name);
 });
 
+// Count a stable field, not milliseconds. The cache must also distinguish a
+// slot whose arrays the reader has filled again from a fresh reader's slot.
+function countedSlot(tick, copySeq) {
+  let bodies = 0, shots = 0;
+  tick.light = new Proxy(tick.light, { get(rows, key) {
+    if (typeof key === 'string' && Number(key) % S === 7) bodies++;
+    return rows[key];
+  } });
+  tick.lightShots = new Proxy(tick.lightShots, { get(rows, key) {
+    if (typeof key === 'string' && Number(key) % SS === 0) shots++;
+    return rows[key];
+  } });
+  return Object.assign(tick, { valid: true, copySeq, reads: () => [bodies, shots] });
+}
+
+test('camera, HUD and swarm share one mood census and reuse only matching private samples', t => {
+  const swarm = make();
+  t.after(() => swarm.dispose());
+  const pilot = { pos: { x: 0, z: 0 }, radius: 12 };
+  const rows = Array.from({ length: 500 }, (_, slot) => body({ slot, x: slot + 2 }));
+  const sample = countedSlot(tickOf(1, rows, Array.from({ length: 100 }, () => shot())), 1);
+  const pair = { slotA: sample, slotB: sample, alpha: 1 };
+  const state = { render: {}, entities: new Map([[1, pilot]]), playerId: 1 };
+  const owner = { state, _lightSwarm: swarm, _snapshotFence: { pair } };
+  function present() { readFrameCrowd(owner); drawLightSwarm(owner, assert.fail); }
+  present();
+  assert.deepEqual(sample.reads(), [1000, 100], 'one HUD pass and one body pass, no separate mood walk');
+  const crowd = state.render.lightCrowd;
+  assert.equal(crowd.nearest, 2);
+  present();
+  assert.deepEqual(sample.reads(), [1000, 100], 'a held picture touches no row or shot');
+  pilot.pos.x++;
+  present();
+  assert.equal(crowd.nearest, 1);
+  pilot.radius++;
+  present();
+  crowd.view.left = 120;
+  present();
+  assert.deepEqual(sample.reads(), [2500, 100], 'pilot and view changes re-evaluate only the HUD');
+  sample.light[2] = 3;
+  sample.copySeq += 8;
+  present();
+  assert.equal(crowd.nearest, 2);
+  assert.equal(swarm.batches.bodies[1].matrices[12], 3);
+  assert.deepEqual(sample.reads(), [3500, 200]);
+  const next = countedSlot(tickOf(1, [body({ x: 14 })]), sample.copySeq);
+  pair.slotA = pair.slotB = next;
+  present();
+  assert.equal(crowd.total, 1);
+  assert.equal(swarm.batches.bodies[1].matrices[12], 14, 'reader replacement can restart the same sequence');
+  pair.slotA = pair.slotB = null;
+  present();
+  assert.equal(crowd.total + swarm.stats.bodies, 0);
+  pair.slotA = pair.slotB = next;
+  present();
+  assert.deepEqual(next.reads(), [4, 0], 'a cleared picture must repopulate both views');
+});
+
+test('the shared census preserves the sharpest mood across all rows and never colors a later sample', t => {
+  const swarm = make();
+  t.after(() => swarm.dispose());
+  const skin = LIGHT_SKIN['brood:charger'];
+  const rows = [body({ skin, flags: 3 << 14 }), body({ slot: 1, flags: 2 << 14 }), body({ slot: 2, kind: 2, flags: 1 << 14 })];
+  const sample = countedSlot(tickOf(1, rows), 1), pair = { slotB: sample };
+  const state = { render: {}, playerId: 7, entities: new Map([[7, { pos: ORIGIN }]]) };
+  const owner = { state, _lightSwarm: swarm, _snapshotFence: { pair } };
+  const tint = () => swarm.batches.bodies[skin].colors.slice(0, 3);
+  still(swarm, [body({ skin, flags: 1 << 14 })]);
+  const panic = tint();
+  still(swarm, [body({ skin, flags: 3 << 14 })]);
+  const grief = tint();
+  assert.notDeepEqual(panic, grief);
+  readFrameCrowd(owner);
+  drawLightSwarm(owner, assert.fail);
+  assert.deepEqual(tint(), panic, 'a piece still contributes to the pack mood');
+  sample.lightCount = 1;
+  sample.copySeq++;
+  drawLightSwarm(owner, assert.fail);
+  assert.deepEqual(tint(), grief, 'no HUD reading for this tick');
+});
+
+test('the draw key includes both samples, blend, rebase, motion policy and carrier lifetime', async t => {
+  const swarm = createLightSwarm(new THREE.Scene());
+  t.after(() => swarm.dispose());
+  const a = countedSlot(tickOf(1, [body()]), 1);
+  const b = countedSlot(tickOf(1.05, [body({ x: 8 })]), 2);
+  const pair = { slotA: a, slotB: b, alpha: .25 };
+  const origin = { ...ORIGIN };
+  const draw = (...options) => {
+    assert.equal(swarm.update(pair, origin, ...options), true);
+    return swarm.batches.bodies[1].matrices[12];
+  };
+  assert.equal(draw(), 2);
+  const reads = b.reads();
+  assert.equal(draw(), 2);
+  assert.deepEqual(b.reads(), reads);
+  pair.alpha = .75;
+  assert.equal(draw(), 6);
+  a.light[2] = 4; a.copySeq++;
+  assert.equal(draw(), 7);
+  origin.x = 1;
+  assert.equal(draw(), 6);
+  pair.alpha = 1;
+  assert.equal(draw(), 7);
+  const atEnd = b.reads();
+  pair.alpha = 1.2;
+  draw();
+  assert.deepEqual(b.reads(), atEnd, 'the renderer clamps overrun to the newer tick');
+  draw(true);
+  const scaled = b.reads()[0];
+  assert.ok(scaled > atEnd[0]);
+  draw(true, true);
+  assert.ok(b.reads()[0] > scaled);
+  swarm.setHulls(bytes);
+  assert.equal(draw(true, true), 7);
+  await swarm.warm(async () => {});
+  assert.equal(swarm.batches.bodies[1].mesh.count, 0);
+  assert.equal(draw(true, true), 7);
+  assert.equal(swarm.batches.bodies[1].mesh.count, 1);
+  b.valid = false;
+  b.light[2] = 12;
+  assert.equal(draw(true, true), 11, 'an unvalidated slot never takes the reuse path');
+});
+
 test('a body outside the picture is not drawn, but its warning still is, and it comes back as it was', () => {
   const camera = new THREE.PerspectiveCamera(50, 16 / 9, 1, 2000);
   camera.position.set(0, 200, 0);
@@ -443,7 +567,7 @@ test('a body outside the picture is not drawn, but its warning still is, and it 
   camera.lookAt(0, 0, 0);
   camera.updateMatrixWorld();
   const rows = [body({ slot: 1, x: 0 }), body({ slot: 2, x: 900, phase: 1, pattern: 1, tx: 20, warn: 0.5 })];
-  const t = tickOf(1, rows);
+  const t = countedSlot(tickOf(1, rows), 1);
   const swarm = make();
   const draw = (cam) => swarm.update({ slotA: t, slotB: t, alpha: 1 }, ORIGIN, false, false, cam);
   draw(null);
@@ -452,9 +576,13 @@ test('a body outside the picture is not drawn, but its warning still is, and it 
   assert.ok(marks > 0, 'the far one is winding up');
   draw(camera);
   assert.deepEqual([swarm.stats.bodies, swarm.stats.unseen, swarm.stats.marks], [1, 1, marks]);
+  const reads = t.reads();
+  draw(camera);
+  assert.deepEqual(t.reads(), reads);
   camera.position.x = 900;
   camera.updateMatrixWorld();
   draw(camera);
+  assert.ok(t.reads()[0] > reads[0], 'a moving camera still reculls a held tick');
   assert.deepEqual([swarm.stats.bodies, swarm.stats.unseen], [1, 1]);
   swarm.dispose();
 });

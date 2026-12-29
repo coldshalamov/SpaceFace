@@ -16,7 +16,7 @@ import { swarmCharacterFor } from '../data/swarmCharacter.js';
 import { createLightHulls, createLightHullMaterial } from './lightHulls.js';
 import { BOLT_HUE_WARM, BOLT_HUE_COOL } from './weapons/boltHue.js';
 import { shapeBuilder, buildJawGeometry, buildLaneGeometry, buildBladeGeometry, buildLobGeometry } from './floorWarningShapes.js';
-import { drawnRowXZ, LIGHT_SNAP_DISTANCE } from './lightCrowd.js';
+import { drawnRowXZ, LIGHT_SNAP_DISTANCE, lightCopySeq, lightSwarmMood } from './lightCrowd.js';
 
 /** Any one hull can be every row the table publishes: an enemy that can hurt must be seen. */
 export const LIGHT_SKIN_CAPACITY = RENDER_LIGHT_CAPACITY;
@@ -34,8 +34,6 @@ const STATE_TUMBLING = 1024, STATE_LINKED = 2048, STATE_COLD = 4096, STATE_JOINE
 export const SNIPE_LOCK = 2 / 3;
 const STYLE_LOB = 2, STYLE_POOL = 3;
 const P_BEAM = 8, P_SALVAGE = 9, PHASE_BURIED = 5;
-// Bits 14-15 of a row's state: the flock's mood.
-const MOOD_SHIFT = 14;
 
 // The game's warning colours (brood lanes and jaws, doctrine tells), linear.
 const linear = (hex, gain = 1) => new THREE.Color(hex).multiplyScalar(gain).toArray();
@@ -316,6 +314,7 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
   let scales = false;
   // What the camera can see this frame, or null when nobody said: then everything is drawn.
   const view = new THREE.Frustum(), clip = new THREE.Matrix4(), bound = new THREE.Sphere();
+  const last = { clip: new THREE.Matrix4(), a: null, b: null, camera: null };
   let seen = null;
   let calm = false;
 
@@ -375,6 +374,7 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
   }
 
   function clearBodies() {
+    last.a = last.b = last.camera = null;
     casters.batches.length = 0;
     for (let skin = 0; skin < bodies.length; skin++) if (bodies[skin]) { remove(bodies[skin]); bodies[skin] = null; }
   }
@@ -395,6 +395,7 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
    * one far-off instance while it is admitted, because the renderer's residency pass refuses empty carriers.
    */
   async function warm(compile) {
+    last.a = last.b = last.camera = null;
     const all = meshes();
     warming = all;
     for (const mesh of all) {
@@ -423,12 +424,27 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
    * picture is left out too (stats.hidden), while its plume, wake, fire and link light are still drawn.
    * Returns true when anything is drawn.
    */
-  function update(pair, origin, swarmRun = false, reducedMotion = false, camera = null) {
+  function update(pair, origin, swarmRun = false, reducedMotion = false, camera = null, crowd = null) {
     if (warming) return false;
+    const b = pair?.slotB, prev = pair?.slotA;
+    const a = b && prev && prev !== b && prev.epoch === b.epoch && prev.lifecycleGeneration === b.lifecycleGeneration ? prev : null;
+    const paired = !!a;
+    const alpha = paired ? Math.max(0, Math.min(1, pair.alpha)) : 1;
+    const ox = origin?.x || 0, oz = origin?.z || 0;
+    const copyA = lightCopySeq(a), copyB = lightCopySeq(b);
+    const reusable = copyB && (!paired || copyA);
     // The chase camera has moved since the last draw refreshed its matrices; the hull test has no margin to hide that.
     camera?.updateMatrixWorld();
-    seen = camera && view.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
-      camera.coordinateSystem, camera.reversedDepth);
+    if (camera) clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    // A held picture already has the correct poses, warnings and upload ranges.
+    // Comparing the tick alone would freeze interpolation or hide newly visible hulls.
+    if (reusable && last.b === b && last.copyB === copyB && last.a === a && last.copyA === copyA &&
+        last.alpha === alpha && last.ox === ox && last.oz === oz && scales === swarmRun && calm === reducedMotion &&
+        last.camera === camera && (!camera || (last.system === camera.coordinateSystem &&
+          last.reversed === camera.reversedDepth && last.clip.equals(clip)))) return last.drawn;
+    last.a = last.b = last.camera = null;
+    const faults = stats.badSkins + stats.droppedBodies + stats.droppedMarks;
+    seen = camera && view.setFromProjectionMatrix(clip, camera.coordinateSystem, camera.reversedDepth);
     scales = swarmRun;
     calm = reducedMotion;
     // Indexed loops here: a for..of made an iterator a loop, nearly all of this frame's garbage.
@@ -437,11 +453,7 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
     stats.snapped = 0;
     stats.unseen = 0;
     stats.hidden = 0;
-    const b = pair?.slotB;
     if (b && (b.lightCount || b.lightShotCount)) {
-      const a = pair.slotA;
-      const paired = !!a && a !== b && a.epoch === b.epoch && a.lifecycleGeneration === b.lifecycleGeneration;
-      const alpha = paired ? Math.max(0, Math.min(1, pair.alpha)) : 1;
       const tick = paired ? b.simTime - a.simTime : 0;
       const now = b.simTime - tick * (1 - alpha);
       const frame = Math.max(0, Math.min(0.1, now - lastTime));
@@ -450,10 +462,9 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
       lastGeneration = b.lifecycleGeneration;
       lastTime = now;
       time.value = now % 1000;
-      const ox = origin?.x || 0, oz = origin?.z || 0;
       // The height latched riders are drawn at moves with their host, which is posed between the same ticks.
       const hostB = b.lightHostY || 0, hostA = paired ? a.lightHostY || 0 : hostB;
-      drawBodies(a, b, paired, alpha, tick, now, frame, ox, oz, hostA + (hostB - hostA) * alpha);
+      drawBodies(a, b, paired, alpha, tick, now, frame, ox, oz, hostA + (hostB - hostA) * alpha, lightSwarmMood(b, crowd));
       // Shots have no lasting row (the list is compacted), so they are run back along their own velocity.
       drawShots(b, tick * (1 - alpha), ox, oz);
     }
@@ -470,22 +481,27 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
     stats.glows = glow.count;
     stats.trails = trails.count;
     for (let i = 0; i < shared.length; i++) upload(shared[i]);
-    return stats.bodies + stats.shots + stats.marks + stats.glows + stats.trails > 0;
+    const drawn = stats.bodies + stats.shots + stats.marks + stats.glows + stats.trails > 0;
+    if (reusable && faults === stats.badSkins + stats.droppedBodies + stats.droppedMarks) {
+      last.a = a; last.copyA = copyA; last.b = b; last.copyB = copyB;
+      last.alpha = alpha; last.ox = ox; last.oz = oz; last.drawn = drawn;
+      last.camera = camera;
+      if (camera) {
+        last.clip.copy(clip);
+        last.system = camera.coordinateSystem;
+        last.reversed = camera.reversedDepth;
+      }
+    }
+    return drawn;
   }
 
-  function drawBodies(a, b, paired, alpha, tick, now, frame, ox, oz, hostY) {
+  function drawBodies(a, b, paired, alpha, tick, now, frame, ox, oz, hostY, mood) {
     const rows = b.light, prior = paired ? a.light : null;
     const priorEnd = paired ? a.lightCount * RENDER_LIGHT_STRIDE : 0;
     const bx0 = b.lightOriginX - ox, bz0 = b.lightOriginZ - oz;
     const ax0 = paired ? a.lightOriginX - ox : 0, az0 = paired ? a.lightOriginZ - oz : 0;
     const ease = Math.min(1, frame * 14);
     let j = 0; // both ticks list bodies in slot order, so one walk pairs them
-    // One mood for the whole pack, the sharpest any body has: panic over anger over grief.
-    let mood = 0;
-    for (let at = 7, end = b.lightCount * RENDER_LIGHT_STRIDE; at < end; at += RENDER_LIGHT_STRIDE) {
-      const m = (rows[at] >> MOOD_SHIFT) & 3;
-      if (m && (!mood || m < mood)) mood = m;
-    }
     for (let at = 0, end = b.lightCount * RENDER_LIGHT_STRIDE; at < end; at += RENDER_LIGHT_STRIDE) {
       const slot = rows[at];
       while (j < priorEnd && prior[j] < slot) j += RENDER_LIGHT_STRIDE;
