@@ -402,6 +402,9 @@ export const deedRecord = {
     if (!p || !this._isPlayer(p.actorId)) return;
     recordDeed(this.state, {
       kind: 'dock_slam',
+      // K1: receipt identity (station + striker + tick) dedupes replays
+      // around a save instead of minting a fresh seq-suffixed deed.
+      id: `dock_slam:${p.stationId || p.sectorId || this._here()}:${p.actorId}:${Number.isFinite(p.tick) ? p.tick : (this.state.tick | 0)}`,
       sectorId: p.sectorId || this._here(),
       factionId: p.factionId || null,
       stationId: p.stationId || null,
@@ -481,8 +484,18 @@ export const deedRecord = {
     // A lawful hull shot down is the crime; a hostile outlaw is the civic deed. A neutral
     // non-lawful hull (a trader of an independent house) still reads as a crime to the law.
     const kind = lawful || !hostile ? 'kill_lawful' : 'kill_outlaw';
+    // K1: key the deed by the victim's durable identity (world record, else
+    // generation-scoped entity id — numeric ids recycle) so a replayed
+    // receipt around a save cannot mint a second deed.
+    const victimEntity = p.id != null && this.state && this.state.entities
+      && typeof this.state.entities.get === 'function' ? this.state.entities.get(p.id) : null;
+    const victimStableId = (victimEntity && victimEntity.data && victimEntity.data.worldRecordId)
+      || (victimEntity && victimEntity.occupantGeneration != null
+        ? `entity:${p.id}:g${victimEntity.occupantGeneration}` : null)
+      || (p.id != null ? `entity:${p.id}` : null);
     recordDeed(this.state, {
       kind,
+      id: victimStableId ? `${kind}:${victimStableId}` : undefined,
       sectorId: this._here(),
       factionId: p.factionId || null,
       subject: p.victimClass || null,

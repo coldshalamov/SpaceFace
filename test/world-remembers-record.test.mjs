@@ -14,6 +14,10 @@ import {
 } from '../src/systems/deedRecord.js';
 import { deedLine } from '../src/data/deedPhrases.js';
 import { WANTED_TIER } from '../src/systems/heat.js';
+import { recordSectionModel } from '../src/ui/screens/codexRecord.js';
+import { historyTrinketsFor, historyDecalFor, historyGraffitiFor } from '../src/data/historyWear.js';
+import { mostCitedShipDeed, buildShipLedger } from '../src/systems/shipLedger.js';
+import { selectStationSign } from '../src/ui/station/adBoard.js';
 
 function makeCtx(seed) {
   const state = createGameState(seed);
@@ -209,3 +213,168 @@ test('the record survives a plain story clone (save shape) and destroy detaches 
   bus.emit('bounty:cleared', { amount: 100 });
   assert.equal(deedsFor(state, {}).length, 1, 'no writes after destroy');
 });
+
+// ── K1 — a fact remembered once ────────────────────────────────────────────────────────────────
+// save/reload here is the suite's existing save shape: state.story cloned whole (the Record
+// lives under it), restored into a fresh state with the writer re-initialised on it.
+
+function reloadFrom(state, seed) {
+  const restored = makeCtx(seed);
+  restored.state.story = JSON.parse(JSON.stringify(state.story));
+  restored.state.simTime = state.simTime;
+  restored.state.tick = state.tick;
+  return restored;
+}
+
+const idsOf = (state) => deedsFor(state, {}).map((d) => d.id);
+
+for (const seed of SEEDS) {
+  test(`K1-A [${seed}]: the same explicit pod receipt around a save is remembered once`, () => {
+    const receipt = { id: 'survivor:k1-pod', playerAnswered: true, factionId: 'faction_scn', sectorId: 'sector_helios_prime', victimId: 42, t: 310 };
+    const a = makeCtx(seed);
+    a.bus.emit('survivorPod:rescued', receipt);
+    a.bus.emit('survivorPod:rescued', receipt);
+    assert.deepEqual(idsOf(a.state), ['pod:rescued:survivor:k1-pod']);
+    assert.equal(recordDeed(a.state, { kind: 'pod_rescued', id: 'pod:rescued:survivor:k1-pod' }), null, 'direct writer dedupes on the explicit id');
+
+    const b = reloadFrom(a.state, seed);
+    b.bus.emit('survivorPod:rescued', receipt);
+    assert.equal(recordDeed(b.state, { kind: 'pod_rescued', id: 'pod:rescued:survivor:k1-pod' }), null, 'still deduped after reload');
+    assert.deepEqual(idsOf(b.state), ['pod:rescued:survivor:k1-pod']);
+    assert.equal(deedTally(b.state, 'pod_rescued'), 1);
+
+    // A genuinely distinct pod of the same kind is its own deed, even at the same t.
+    b.bus.emit('survivorPod:rescued', { ...receipt, id: 'survivor:k1-pod-2', victimId: 43 });
+    assert.deepEqual(idsOf(b.state), ['pod:rescued:survivor:k1-pod-2', 'pod:rescued:survivor:k1-pod']);
+    assert.equal(deedTally(b.state, 'pod_rescued'), 2);
+  });
+}
+
+test('K1-A: a replayed dock-slam receipt is remembered once across a save (receipt identity, not a time window)', () => {
+  const receipt = { actorId: 1, stationId: 'station_ceres', sectorId: 'sector_ceres_belt', factionId: 'faction_dmc', fineCr: 600, mass: 12, tick: 100 };
+  const a = makeCtx(4242);
+  a.bus.emit('station:slammed', receipt);
+  a.bus.emit('station:slammed', receipt);
+  assert.equal(deedsFor(a.state, {}).length, 1, `pre-save replay minted ${idsOf(a.state).join(', ')}`);
+  const b = reloadFrom(a.state, 4242);
+  b.bus.emit('station:slammed', receipt);
+  assert.deepEqual(idsOf(b.state), idsOf(a.state), 'post-reload replay adds nothing');
+  assert.equal(deedTally(b.state, 'dock_slam'), 1);
+});
+
+test('K1-A: a replayed player-kill receipt is remembered once across a save (victim identity)', () => {
+  const receipt = { id: 70, killerId: 1, type: 'ship', factionId: 'faction_scn', factionLawful: true, targetHostileToPlayer: false, victimClass: 'corvette' };
+  const a = makeCtx(4242);
+  a.bus.emit('entity:killed', receipt);
+  a.bus.emit('entity:killed', receipt);
+  assert.equal(deedsFor(a.state, {}).length, 1, `pre-save replay minted ${idsOf(a.state).join(', ')}`);
+  const b = reloadFrom(a.state, 4242);
+  b.bus.emit('entity:killed', receipt);
+  assert.equal(deedsFor(b.state, {}).length, 1, `post-reload replay minted ${idsOf(b.state).join(', ')}`);
+  assert.equal(deedTally(b.state, 'kill_lawful'), 1);
+});
+
+test('K1-B: genuinely distinct deeds of the same kind stay separate at the same tick', () => {
+  const { state, bus } = makeCtx(4242);
+  bus.emit('entity:killed', { id: 70, killerId: 1, type: 'ship', factionId: 'faction_scn', factionLawful: true, victimClass: 'corvette' });
+  bus.emit('entity:killed', { id: 71, killerId: 1, type: 'ship', factionId: 'faction_scn', factionLawful: true, victimClass: 'frigate' });
+  bus.emit('station:slammed', { actorId: 1, stationId: 'station_ceres', sectorId: 'sector_ceres_belt', factionId: 'faction_dmc', fineCr: 600, mass: 12, tick: 100 });
+  bus.emit('station:slammed', { actorId: 1, stationId: 'station_ceres', sectorId: 'sector_ceres_belt', factionId: 'faction_dmc', fineCr: 700, mass: 14, tick: 101 });
+  assert.equal(deedTally(state, 'kill_lawful'), 2);
+  assert.equal(deedTally(state, 'dock_slam'), 2);
+  assert.equal(new Set(idsOf(state)).size, 4, idsOf(state).join(', '));
+});
+
+for (const seed of SEEDS) {
+  test(`K1-C [${seed}]: player, foreign and unattended-pod controls keep their rules after reload`, () => {
+    const a = makeCtx(seed);
+    // Player deeds: recorded.
+    a.bus.emit('survivorPod:rescued', { id: 'survivor:k1-player', playerAnswered: true, factionId: 'faction_scn', t: 310 });
+    a.bus.emit('survivorPod:abandoned', { id: 'survivor:k1-left', playerLeftIt: true, factionId: 'faction_mts', t: 320 });
+    // Unattended pods: a rescue nobody answered and an abandonment the player did not choose write nothing.
+    a.bus.emit('survivorPod:rescued', { id: 'survivor:k1-unattended' });
+    a.bus.emit('survivorPod:abandoned', { id: 'survivor:k1-unattended-2' });
+    // Captured has no player gate in _onPod today: an unattended capture is recorded (pinned actual).
+    a.bus.emit('survivorPod:captured', { id: 'survivor:k1-captured', factionId: 'faction_mts', captorFactionId: 'faction_reach', t: 330 });
+    // Foreign actors: another pilot's slam and another pilot's kill write nothing here.
+    a.bus.emit('station:slammed', { actorId: 77, stationId: 'station_ceres', fineCr: 600 });
+    a.bus.emit('entity:killed', { id: 70, killerId: 9, type: 'ship', factionId: 'faction_scn' });
+    assert.deepEqual(idsOf(a.state).sort(), ['pod:abandoned:survivor:k1-left', 'pod:captured:survivor:k1-captured', 'pod:rescued:survivor:k1-player']);
+
+    const b = reloadFrom(a.state, seed);
+    // Replays after reload: player receipts dedupe, foreign/unattended still write nothing.
+    b.bus.emit('survivorPod:rescued', { id: 'survivor:k1-player', playerAnswered: true, factionId: 'faction_scn', t: 310 });
+    b.bus.emit('survivorPod:rescued', { id: 'survivor:k1-unattended' });
+    b.bus.emit('survivorPod:abandoned', { id: 'survivor:k1-unattended-2' });
+    b.bus.emit('station:slammed', { actorId: 77, stationId: 'station_ceres', fineCr: 600 });
+    b.bus.emit('entity:killed', { id: 70, killerId: 9, type: 'ship', factionId: 'faction_scn' });
+    assert.deepEqual(idsOf(b.state).sort(), ['pod:abandoned:survivor:k1-left', 'pod:captured:survivor:k1-captured', 'pod:rescued:survivor:k1-player']);
+    assert.deepEqual(peekDeedRecord(b.state).tallies, { pod_abandoned: 1, pod_captured: 1, pod_rescued: 1 });
+  });
+}
+
+function seedThreeDeeds(state) {
+  recordDeed(state, { kind: 'kill_lawful', id: 'k1-kill', sectorId: 'sector_ceres_belt', factionId: 'faction_dmc', subject: 'corvette' });
+  recordDeed(state, { kind: 'pod_rescued', id: 'k1-pod', sectorId: 'sector_ceres_belt', factionId: 'faction_scn' });
+  recordDeed(state, { kind: 'base_destroyed', id: 'k1-base', sectorId: 'sector_ceres_belt', factionId: 'faction_reach', subject: 'pirate_den' });
+  state.ui.dockedStationId = 'station_ceres';
+}
+
+const pureReaders = (state) => ({
+  deeds: () => idsOf(state),
+  notoriety: () => notorietyIn(state, 'sector_ceres_belt'),
+  standing: () => standingWith(state, 'faction_dmc'),
+  pick: () => pickDeedToTell(state, { speakerFactionId: 'faction_dmc', sectorId: 'sector_ceres_belt' })?.id,
+  tally: () => deedTally(state, 'kill_lawful'),
+  codex: () => recordSectionModel(state).rows.map((r) => r.id),
+  trinkets: () => historyTrinketsFor(state).map((t) => t.id),
+  decal: () => historyDecalFor(state),
+  graffiti: () => historyGraffitiFor(state, 'sector_ceres_belt'),
+  mostCited: () => mostCitedShipDeed(state),
+  ledgerTotal: () => buildShipLedger(state).total,
+  sign: () => selectStationSign(state, 'crawl')?.id,
+});
+
+for (const seed of SEEDS) {
+  test(`K1-D [${seed}]: displayed-data readers in either order mint nothing and leave the next sim draw unchanged`, () => {
+    const control = makeCtx(seed); seedThreeDeeds(control.state);
+    const expectedDraw = control.state.rng();
+
+    const orders = [
+      ['deeds', 'notoriety', 'standing', 'pick', 'tally', 'codex', 'trinkets', 'decal', 'graffiti', 'mostCited', 'ledgerTotal', 'sign'],
+      ['sign', 'ledgerTotal', 'mostCited', 'graffiti', 'decal', 'trinkets', 'codex', 'tally', 'pick', 'standing', 'notoriety', 'deeds'],
+    ];
+    const runs = orders.map((order) => {
+      const { state } = makeCtx(seed); seedThreeDeeds(state);
+      const rngBefore = state.rng.getState();
+      const seqBefore = peekDeedRecord(state).seq;
+      const readers = pureReaders(state);
+      const picked = {};
+      for (const key of order) picked[key] = readers[key]();
+      assert.deepEqual(state.rng.getState(), rngBefore, `rng state after reads (${order[0]} first)`);
+      assert.equal(peekDeedRecord(state).seq, seqBefore, 'no deed minted on read');
+      assert.deepEqual(idsOf(state), ['k1-base', 'k1-pod', 'k1-kill']);
+      assert.ok(deedsFor(state, {}).every((d) => d.told === 0), 'pure reads tell nothing');
+      return { picked, next: state.rng() };
+    });
+    assert.deepEqual(runs[1].picked, runs[0].picked, 'either order, same answers');
+    assert.equal(runs[0].next, expectedDraw, 'next simulation draw unaffected by reads');
+    assert.equal(runs[1].next, expectedDraw);
+  });
+
+  test(`K1-D [${seed}]: readers on an empty record create no key and draw nothing`, () => {
+    const { state } = makeCtx(seed);
+    const rngBefore = state.rng.getState();
+    assert.deepEqual(deedsFor(state, {}), []);
+    assert.equal(pickDeedToTell(state, {}), null);
+    assert.equal(notorietyIn(state, 'sector_ceres_belt'), 0);
+    assert.equal(standingWith(state, 'faction_scn'), 0);
+    assert.equal(recordSectionModel(state).empty, true);
+    assert.deepEqual(historyTrinketsFor(state), []);
+    assert.equal(historyDecalFor(state), null);
+    assert.equal(historyGraffitiFor(state, 'sector_ceres_belt'), null);
+    assert.equal(mostCitedShipDeed(state), null);
+    assert.equal('record' in state.story, false, 'readers never create the record');
+    assert.deepEqual(state.rng.getState(), rngBefore);
+  });
+}

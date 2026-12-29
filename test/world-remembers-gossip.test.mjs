@@ -300,3 +300,54 @@ for (const seed of SEEDS) {
     } finally { dispose(h); }
   });
 }
+
+// ── K1-D: gossip consumers query in either order without minting or drawing ──────────────────
+// The news wire's noted stamp and a speaker's told mark are the consumers' own documented
+// writes; what a read must never do is mint a deed or consume the next simulation draw.
+for (const seed of SEEDS) {
+  test(`K1-D [${seed}]: dock vs arrival first — same wire lines, no deed minted, rng untouched`, (t) => {
+    const run = (events) => {
+      const h = boot(seed);
+      t.after(() => dispose(h));
+      recordDeed(h.state, { kind: 'base_destroyed', id: 'k1-gossip-base', sectorId: 'sector_ceres_belt', factionId: 'faction_reach', subject: 'pirate_den' });
+      recordDeed(h.state, { kind: 'pod_rescued', id: 'k1-gossip-pod', sectorId: 'sector_ceres_belt', factionId: 'faction_dmc' });
+      const rngBefore = h.state.rng.getState();
+      const seqBefore = peekDeedRecord(h.state).seq;
+
+      // Pure displayed-data queries around the events: contacts and a hail offer tell nothing.
+      const session = { opener: undefined, told: false };
+      const contacts = generateContacts('station_ceres', h.state, { deedSession: session });
+      assert.deepEqual(contacts.filter((c) => c.deedId).map((c) => c.deedId), ['k1-gossip-pod'], 'exactly one bar speaker carries the deed');
+      assert.deepEqual(h.state.rng.getState(), rngBefore, 'generating contacts draws nothing');
+      assert.equal(peekDeedRecord(h.state).seq, seqBefore, 'generating contacts mints nothing');
+      assert.ok(deedsFor(h.state, {}).every((d) => d.told === 0), 'generating contacts tells nothing');
+      const offer = createContactHailOffer(h.state, patrolAvailability(), 'k1-rng-probe', 400);
+      assert.equal(typeof offer, 'object');
+      assert.deepEqual(h.state.rng.getState(), rngBefore, 'building a hail offer draws nothing');
+      assert.equal(peekDeedRecord(h.state).seq, seqBefore, 'building a hail offer mints nothing');
+
+      for (const ev of events) h.bus.emit(ev.name, ev.payload);
+      // Re-querying the wire in the other order airs nothing twice and still mints nothing.
+      h.bus.emit('dock:docked', { stationId: 'station_ceres' });
+      h.bus.emit('jump:arrive', { sectorId: 'sector_ceres_belt' });
+      assert.deepEqual(h.state.rng.getState(), rngBefore, 'gossip consumers draw nothing');
+      assert.equal(peekDeedRecord(h.state).seq, seqBefore, 'gossip consumers mint no deed');
+      assert.equal(deedsFor(h.state, {}).length, 2);
+      return {
+        wire: newsLog(h).map((r) => r.eventId).sort(),
+        next: h.state.rng(),
+      };
+    };
+    const dockFirst = run([
+      { name: 'dock:docked', payload: { stationId: 'station_ceres' } },
+      { name: 'jump:arrive', payload: { sectorId: 'sector_ceres_belt' } },
+    ]);
+    const arriveFirst = run([
+      { name: 'jump:arrive', payload: { sectorId: 'sector_ceres_belt' } },
+      { name: 'dock:docked', payload: { stationId: 'station_ceres' } },
+    ]);
+    assert.deepEqual(dockFirst.wire, ['deed:news:k1-gossip-base', 'deed:news:k1-gossip-pod']);
+    assert.deepEqual(arriveFirst.wire, dockFirst.wire, 'either order airs the same two lines once');
+    assert.equal(arriveFirst.next, dockFirst.next, 'next simulation draw unchanged by consumer order');
+  });
+}
