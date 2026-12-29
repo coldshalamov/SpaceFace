@@ -38,8 +38,8 @@ for (const name of Object.keys(expected)) {
     keys.splice(keys.indexOf('world') + 1, 0, 'drill');
     // Pirate parley/disengage/rumour sections joined the v34 chain (9e40cc5ec6).
     keys.splice(keys.indexOf('combat') + 1, 0, 'pirateParley', 'pirateDisengage');
-    // A raid's light enemies are their own section; nothing is written for it while no raid is alive.
-    keys.splice(keys.indexOf('encounterDirector') + 1, 0, 'lightPacks', 'pirateRumor');
+    // A raid's light enemies have a section only while a raid is alive: none here.
+    keys.splice(keys.indexOf('encounterDirector') + 1, 0, 'pirateRumor');
     keys.splice(keys.indexOf('entropy'), 0, 'runIds', 'barkDirector');
     assert.deepEqual(got.keys, keys, 'envelope key order (the checksum order)');
     assert.equal(got.planSha256, got.sha256, 'the ordered readers match synchronous capture');

@@ -17,7 +17,7 @@ import { activeSwarmSpaceLevel } from '../src/systems/swarmSpaceLevelRuntime.js'
 /** Round seven of a room with the pilot in it, as the game runs it. */
 async function round(t, arenaId = 'helios_core', startWave = 7) {
   const bus = createBus(), aim = { x: 0, z: 0 };
-  const runtime = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: 4, bus,
+  const runtime = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: 5, bus,
     helpers: { raycastToPlane: () => ({ ...aim }) } });
   t.after(() => { runtime.getSystem('physics')._disableSg02DynamicAuthority?.(); runtime.dispose?.(); });
   const { state } = runtime;
@@ -29,7 +29,7 @@ async function round(t, arenaId = 'helios_core', startWave = 7) {
     pos: spawnPos, rot: 0, team: 0 }));
   state.playerId = pilot.id;
   await runtime.getSystem('physics').prepareBackend(state, { reset: true });
-  bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed: 4, arenaId, startWave });
+  bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed: 5, arenaId, startWave });
   bus.emit('run:loadoutReady', {});
   const step = (n = 1) => { while (n-- > 0) runtime.step(SIM_DT); };
   for (let i = 0; i < 2400 && state.run.phase !== 'active'; i++) step();
