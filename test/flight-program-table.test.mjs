@@ -210,7 +210,8 @@ test('the direct pilot shares each hull program without duplicating the hall lig
   const programs = flightProgramFactory.declaredPrograms();
   for (const family of ['basic', 'body', 'illustrated']) {
     const matches = programs.filter(p => p.surface === family);
-    assert.equal(matches.length, 1, family);
+    // A family with a cut material declares a second program off the same source.
+    assert.equal(new Set(matches.map(p => p.vertexShader + p.fragmentShader)).size, 1, family);
     const [{ vertexShader, fragmentShader }] = matches;
     if (family !== 'basic') {
       assert.equal(vertexShader.match(/vec3 foundryLightAt\(/g)?.length, 1, family);

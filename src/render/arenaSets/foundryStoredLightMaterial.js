@@ -448,9 +448,6 @@ float foundryFinish(vec2 at, float footprint) {
 ${floorFragmentPars}${shader.fragmentShader}`
         .replace('#include <map_fragment>', floorMap)
         .replace('#include <color_fragment>', floorColor(chipped))
-        // The shared flight program gives every lit surface a switched-off alpha test, and its `discard` costs the
-        // early depth test even so. No floor material sets an alpha test: take the chunk out before the fold.
-        .replace('#include <alphatest_fragment>', '')
         .replace('#include <lights_fragment_begin>', ownLightsBegin)
         // No environment: the scene's IBL (deep-space map) is not part of a closed hall.
         .replace('#include <lights_fragment_maps>', '')

@@ -1876,6 +1876,9 @@ async function collectProceduralScenarios(THREE, repoRoot, { backgroundRenderer 
     return res;
   });
 
+  // The one cut material outside the body family: its program is declared, or it links when the crate arrives.
+  await use('spillCrateStencil', async () => (await R('visualFactory.js')).buildFoundrySpillCrate({ radius: 18 }).children[1].material);
+
   // Post-processing render graph passes with exact play passes & output formats.
   try {
     const { SpaceRenderGraph } = await R('post/spaceRenderGraph.js');
@@ -2128,7 +2131,8 @@ export async function bakeFlightPrograms({ repoRoot = REPO_ROOT, places = null, 
     const representatives = new Map();
     for (const scenario of worldScenarios) {
       const hit = familyByMaterial.get(scenario.material);
-      if (!hit || hit.kind !== 'surface') continue;
+      // A cut representative would declare a cut program in every layout of its family.
+      if (!hit || hit.kind !== 'surface' || Number(scenario.material.alphaTest) > 0) continue;
       const existing = representatives.get(hit.family);
       if (!existing || (existing.object && !scenario.object)
           || (hit.family === 'prism' && Number(scenario.material.transmission) > 0 && !(Number(existing.material.transmission) > 0))) {

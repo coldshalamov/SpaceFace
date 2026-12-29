@@ -157,6 +157,8 @@ const RIBBON_TRAIL_FRAG = /* glsl */`
     // aTrailUv.x is physical history: 0 = live nozzle, 1 = oldest retained wake. Flow scroll is
     // independent so animation never re-lights the tail as a solid painted strip.
     float pathT = clamp(vTrailUv.x, 0.0, 1.0);
+    // The tail envelope is zero from here on, so the cut below would drop the pixel after all the noise.
+    if (pathT >= 0.88) discard;
     float along = fract(pathT * 3.15 - uTrailScroll * 1.55);
     float side = vTrailUv.y * 2.0 - 1.0;
     float liquid = trailSampleProcedural(along, side, uTrailTime);
