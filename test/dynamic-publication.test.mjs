@@ -133,6 +133,29 @@ test('bounded ranges bridge pending neighbours and fall back by backing type on 
   assert.deepEqual(texture.updateRanges, [], 'overflow requests a complete image, never a cross-row range');
 });
 
+test('sparse crowd overflow skips the untouched middle on both matrix carriers', () => {
+  for (const store of [new BufferAttribute(new Float32Array(2048 * 16), 16),
+    new DataTexture(new Float32Array(2048 * 16), 128, 64, RGBAFormat, FloatType)]) {
+    const poses = createRowPublisher(store, 16);
+    poses.mark(0, 2048);
+    poses.flush();
+    ack(store);
+    // Hold back the first draw. The ninth edit lands in the middle of the earlier eight.
+    for (const slot of [921, 1, 909, 897, 13, 19, 915, 7]) poses.mark(slot);
+    poses.flush();
+    poses.mark(903);
+    poses.flush();
+    assert.deepEqual(store.updateRanges, [
+      { start: 16, count: 19 * 16 },
+      { start: 897 * 16, count: 25 * 16 },
+    ]);
+    ack(store);
+    poses.mark(2, 9);
+    poses.flush();
+    assert.deepEqual(store.updateRanges, [{ start: 32, count: 9 * 16 }]);
+  }
+});
+
 test('crowd rows retain pending changes across culling and coalesce sequential writes', () => {
   const poses = new BufferAttribute(new Float32Array(128 * 16), 16);
   const rows = createRowPublisher(poses);

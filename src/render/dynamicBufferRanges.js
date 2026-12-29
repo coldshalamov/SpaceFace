@@ -594,25 +594,36 @@ class UploadRanges {
         }
         ranges.length -= after - first - 1;
       }
-    } else if (ranges.length === MAX_UPLOAD_SPANS) {
-      // Too many texture rows require the complete image. Attribute overflow
-      // needs only the occupied interval, never the unused tail.
-      if (width !== Infinity) {
+    } else {
+      // Unpacked texture ranges must stay on a single scanline.
+      if (width !== Infinity && ranges.length === MAX_UPLOAD_SPANS) {
         ranges.length = 0;
         return false;
       }
-      const last = ranges[ranges.length - 1];
-      start = Math.min(start, ranges[0].start);
-      end = Math.max(end, last.start + last.count);
-      first = 0;
-      ranges.length = 1;
-    } else {
       for (let i = ranges.length; i > first; i--) {
         this.write(i, ranges[i - 1].start, ranges[i - 1].count);
       }
     }
     this.write(first, start, end - start);
+    if (ranges.length > MAX_UPLOAD_SPANS) this.compact();
     return true;
+  }
+
+  compact() {
+    const { ranges, start, end } = this;
+    // Only split when skipping one gap saves at least 75% of the bytes
+    // on overflow. Dense motion keeps one bounded upload.
+    for (let i = 1; i < ranges.length; i++) {
+      const left = ranges[i - 1].start + ranges[i - 1].count;
+      const right = ranges[i].start;
+      if ((right - left) * 4 < (end - start) * 3) continue;
+      this.write(0, start, left - start);
+      this.write(1, right, end - right);
+      ranges.length = 2;
+      return;
+    }
+    this.write(0, start, end - start);
+    ranges.length = 1;
   }
 }
 
