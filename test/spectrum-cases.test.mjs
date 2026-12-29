@@ -10,6 +10,7 @@ import { admitReceipt } from '../src/ui/hudAttention.js';
 import { SPECTRUM_CASES, spectrumCaseById } from '../src/data/spectrum/scenarios.js';
 import { DRIFT_SPEED_WU_S } from '../src/data/spectrum/constants.js';
 import { bearingDeg, dirFromBearing, dist2 } from '../src/systems/spectrum/geometry.js';
+import { buildSpectrumFrame } from '../src/render/spectrum/frame.js';
 
 function boot(seed) {
   const sim = createSimulation({ seed, systems: [scanner, spectrum] });
@@ -236,6 +237,23 @@ test('twelve cases, three in each family, no shared layout', () => {
   }
 });
 
+// Listen on the same public rows as the prompt deck throughout each authored
+// solution. A correct solution with no clue to its final action is hard to play.
+const SURVEY_CLUES = {
+  parallax: /triangle/i,
+  tow: /tow the loose relay/i,
+  tone: /estimated drift.*brake/i,
+  match: /estimated.*brake within/i,
+  window: /rock hides|shadow logged/i,
+  spoof: /estimated drift.*brake/i,
+  block: /slab.*brake/i,
+  jam: /curtain logged/i,
+  occult: /brake.*rock/i,
+  dwell: /recorders read.*slow/i,
+  shadow: /arm blocking|sweep logged/i,
+  live: /recording.*drifting/i,
+};
+
 for (const spec of SPECTRUM_CASES) {
   test(`${spec.id} resolves on the scanner pulse path`, () => {
     const run = boot(50311);
@@ -256,6 +274,13 @@ for (const spec of SPECTRUM_CASES) {
     }
     const row = run.events.results.find((payload) => payload.primary && String(payload.primary.id).startsWith('spectrum:'));
     assert.ok(row, 'scanner pulse produced a spectrum return');
+    const survey = run.events.results.map(event => event.primary).filter(result => result?.spectrum);
+    assert.match(survey.map(result => result.detail).join('\n'), SURVEY_CLUES[spec.payoff]);
+    for (const result of survey) {
+      assert.equal(result.fixedPos, undefined);
+      assert.equal(result.spectrum.fix, undefined);
+      if (!result.spectrum.revealed) assert.equal(result.classification, 'UNRESOLVED RETURN');
+    }
     assert.equal(row.primary.manualInvestigation, true);
     const earliest = run.events.results[0].primary;
     if (!earliest.spectrum.revealed) {
@@ -275,6 +300,59 @@ for (const spec of SPECTRUM_CASES) {
     assert.deepEqual(leaked, []);
   });
 }
+
+test('a rejected scan suggests lateral movement without placing an unearned source marker', () => {
+  const run = boot(50311);
+  try {
+    run.bus.emit('spectrum:arm', { caseId: 'spectrum_cold_parallax' });
+    pulseAt(run, 1, { x: 0, z: 0 });
+    pulseAt(run, 12, { x: 20, z: 0 });
+    const view = run.state.spectrumPublic;
+    assert.equal(view.reason, 'baseline_short');
+    assert.equal(view.fixTime, null);
+    assert.match(run.events.results.at(-1).primary.detail, /350 m/);
+    const frame = buildSpectrumFrame(view);
+    assert.equal(frame.ellipse, null);
+    assert.equal(frame.marks.length, 2);
+    const dir = dirFromBearing(view.bearingDeg);
+    for (const [, tip] of frame.marks) {
+      const x = tip.x - view.observer.x, z = tip.z - view.observer.z;
+      assert.ok(Math.abs(x * dir.x + z * dir.z) < 0.01);
+      assert.ok(Math.hypot(x, z) < 60);
+    }
+    pulseAt(run, 24, { x: 440, z: 0 });
+    assert.equal(run.state.spectrumPublic.reason, 'bearing_too_similar');
+    assert.match(run.events.results.at(-1).primary.detail, /8°/);
+    pulseAt(run, 36, { x: 0, z: 620 });
+    assert.deepEqual(buildSpectrumFrame(run.state.spectrumPublic).marks, []);
+  } finally { run.sim.dispose(); }
+});
+
+test('the courier arrow follows a measured velocity briefly and leaves the original uncertainty ring in place', () => {
+  const run = boot(50311);
+  try {
+    run.bus.emit('spectrum:arm', { caseId: 'spectrum_courier_shear' });
+    pulseAt(run, 1, { x: 0, z: 0 });
+    pulseAt(run, 12, { x: 400, z: -240 });
+    assert.deepEqual(buildSpectrumFrame(run.state.spectrumPublic).marks, []);
+    pulseAt(run, 24, { x: 180, z: 420 });
+    pulseAt(run, 36, { x: -320, z: 80 });
+    const view = run.state.spectrumPublic;
+    assert.ok(view.revealed && !view.resolved && view.fixTime > 0);
+    const project = (dt, packet = view) => buildSpectrumFrame(packet, [], view.fixTime + dt);
+    const lead = project(4);
+    assert.deepEqual(lead.ellipse, project(0).ellipse);
+    assert.equal(lead.marks.length, 1);
+    const tip = lead.marks[0][1];
+    assert.equal(tip.x, view.fix.x + view.velocity.x * 4);
+    assert.equal(tip.z, view.fix.z + view.velocity.z * 4);
+    assert.deepEqual(project(-1).marks, []);
+    assert.deepEqual(project(10, { ...view, velocity: { x: 70, z: 0 } }).marks, []);
+    assert.deepEqual(project(16, { ...view, velocity: { x: 10, z: 0 } }).marks, []);
+    assert.deepEqual(project(4, { ...view, revealed: false }).marks, []);
+    assert.deepEqual(project(4, { ...view, resolved: true }).marks, []);
+  } finally { run.sim.dispose(); }
+});
 
 function bodyTruth(spec, elapsed) {
   if (spec.bodyId === 'sled') return spec.sled;

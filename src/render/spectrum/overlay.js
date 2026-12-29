@@ -5,13 +5,17 @@ const NS = 'http://www.w3.org/2000/svg';
 export function mountSpectrumOverlay({ root, state, helpers, screens }) {
   if (!root || typeof document === 'undefined') return null;
   const svg = document.createElementNS(NS, 'svg');
-  svg.setAttribute('aria-label', 'Scanner bearings and earned uncertainty area');
+  svg.setAttribute('aria-label', 'Scanner bearings, sideways survey directions, measured fix and estimated drift arrow');
   svg.setAttribute('role', 'img');
   Object.assign(svg.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', pointerEvents: 'none' });
   const path = document.createElementNS(NS, 'path');
   path.setAttribute('fill', 'none'); path.setAttribute('stroke', 'currentColor');
   path.setAttribute('stroke-width', '1.5'); path.setAttribute('stroke-dasharray', '5 4');
-  svg.append(path); root.append(svg);
+  const guide = document.createElementNS(NS, 'path');
+  guide.setAttribute('fill', 'none'); guide.setAttribute('stroke', '#83e6d5');
+  guide.setAttribute('stroke-width', '2'); guide.setAttribute('stroke-linejoin', 'round');
+  svg.append(path); svg.append(guide); root.append(svg);
+  let hasGuide = false;
   // Display truth lives here, not in a style read-back: the mount never sets display, so the svg
   // starts visible and the first `wantsFrame` owes one more pass to run the hide.
   let shown = true;
@@ -22,7 +26,7 @@ export function mountSpectrumOverlay({ root, state, helpers, screens }) {
   const project = point => helpers?.worldToScreen?.({ x: point.x, y: 0, z: point.z });
   const segment = points => {
     const pixels = points.map(project);
-    if (pixels.some(p => !p || !Number.isFinite(p.x) || !Number.isFinite(p.y))) return '';
+    if (pixels.some(p => !p || p.behind || !Number.isFinite(p.x) || !Number.isFinite(p.y))) return '';
     return pixels.map((p, index) => `${index ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
   };
   return { wantsFrame(st = state) {
@@ -45,7 +49,7 @@ export function mountSpectrumOverlay({ root, state, helpers, screens }) {
     if (passSerial - lastPaintPass < 2) return;
     last = now;
     lastPaintPass = passSerial;
-    const frame = buildSpectrumFrame(view, view.props || []);
+    const frame = buildSpectrumFrame(view, view.props || [], now);
     const lines = frame.rays.map(ray => segment([{ x: ray.x1, z: ray.z1 }, { x: ray.x2, z: ray.z2 }]));
     const rings = frame.silhouettes || [];
     for (let i = 0; i < frame.props.length; i++) {
@@ -59,7 +63,15 @@ export function mountSpectrumOverlay({ root, state, helpers, screens }) {
       }
       lines.push(segment(placed));
     }
-    if (frame.ellipse) lines.push(`${segment(frame.ellipse)} Z`);
+    if (frame.ellipse) {
+      const outline = segment(frame.ellipse);
+      if (outline) lines.push(`${outline} Z`);
+    }
     setAttr(path, 'd', lines.join(' ')); // an unchanged scan skips the write
+    if (frame.marks.length || hasGuide) {
+      const marks = frame.marks.map(segment).join(' ').trim();
+      setAttr(guide, 'd', marks);
+      hasGuide = !!marks;
+    }
   }, dispose() { svg.remove(); } };
 }

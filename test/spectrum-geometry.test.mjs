@@ -24,6 +24,7 @@ import {
   serializeSpectrum,
 } from '../src/systems/spectrum/model.js';
 import { buildSpectrumFrame, spectrumFrameVertexCount } from '../src/render/spectrum/frame.js';
+import { mountSpectrumOverlay } from '../src/render/spectrum/overlay.js';
 import { silhouetteBounds } from '../src/render/spectrum/silhouettes.js';
 import { spectrumCaseById } from '../src/data/spectrum/scenarios.js';
 
@@ -263,6 +264,49 @@ test('focusing the stationary return logs its posterior and keeps the held hull 
   assert.equal(again.area, 25334);
   assert.ok(Math.abs(ellipseRadius(buildSpectrumFrame(again), again.fix) - 90) < 1.5);
   assert.notEqual(again.area, 5448);
+});
+
+test('survey marks pass global fixes to both projections and never mirror behind the chase camera', () => {
+  const documentBefore = globalThis.document;
+  const part = () => ({
+    style: {}, attrs: {}, children: [],
+    setAttribute(k, v) { this.attrs[k] = v; },
+    append(child) { this.children.push(child); },
+    remove() {},
+  });
+  globalThis.document = { createElementNS: part };
+  try {
+    const model = splitWake();
+    applyFocus(model, 'DRIFTING');
+    const view = publicSpectrum(model);
+    const root = part();
+    const center = { x: view.fix.x + 12288, z: view.fix.z - 8192 };
+    const state = { mode: 'flight', spectrumPublic: { ...view, fix: center }, simTime: view.fixTime + 1 };
+    let chase = false, behind = false;
+    const helpers = { worldToScreen({ x, z }) {
+      const dx = x - center.x, dz = z - center.z;
+      return chase ? { x: 400 + dz, y: 300 - dx, behind } : { x: 400 + dx, y: 300 + dz };
+    } };
+    const overlay = mountSpectrumOverlay({ root, state, helpers });
+    const [ring, arrow] = root.children[0].children;
+    const line = (a, b) => `L${a.toFixed(1)},${b.toFixed(1)}`;
+    const paint = () => { overlay.frame(); overlay.frame(); };
+    paint();
+    assert.ok(arrow.attrs.d.includes(line(400 + view.velocity.x, 300 + view.velocity.z)));
+    chase = true;
+    state.simTime += 1;
+    paint();
+    assert.ok(arrow.attrs.d.includes(line(400 + 2 * view.velocity.z, 300 - 2 * view.velocity.x)));
+    behind = true;
+    state.simTime += 1;
+    paint();
+    assert.equal(arrow.attrs.d, '');
+    assert.equal(ring.attrs.d.trim(), '');
+    overlay.dispose();
+  } finally {
+    if (documentBefore === undefined) delete globalThis.document;
+    else globalThis.document = documentBefore;
+  }
 });
 
 test('a widened split-wake posterior omits the ellipse and reports the current area', () => {

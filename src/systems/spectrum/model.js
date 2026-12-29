@@ -530,6 +530,7 @@ export function publicSpectrum(model) {
     focusKey: model.focusKey,
     area: posteriorArea(model, last),
     fix: model.revealed && model.fix ? clonePoint(model.fix) : null,
+    fixTime: model.revealed && model.fix ? model.fixTime : null,
     velocity: model.revealed && model.velocity
       ? { x: round3(model.velocity.x), z: round3(model.velocity.z) }
       : null,

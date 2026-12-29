@@ -14,6 +14,7 @@ import {
   serializeSpectrum,
 } from './model.js';
 import { SPECTRUM_PLACEMENTS } from '../../data/spectrum/placements.js';
+import { surveyHint } from '../../data/spectrum/guidance.js';
 import { spectrumCaseById } from '../../data/spectrum/scenarios.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { adventureSpectrumRecipeForBody } from '../../runtime/adventureSpectrumRecipes.js';
@@ -33,14 +34,10 @@ function rowFromPublic(model, view) {
   const sampleCount = focus ? focus.sampleCount : view.log.length;
   const classification = view.revealed ? view.identity : 'UNRESOLVED RETURN';
   const bits = [];
-  if (view.reason && view.reason !== 'ok') bits.push(view.reason.replace(/_/g, ' '));
   if (focus && focus.motionClass && focus.motionClass !== 'UNKNOWN') bits.push(focus.motionClass.toLowerCase());
   if (focus && focus.contradiction) bits.push('claim disagrees');
   if (focus && focus.echo) bits.push('echo off a charted wall');
-  if (view.reversed) bits.push('lock reversed');
-  if (view.reason === 'jammed') bits.push(`${Math.max(0, Math.round(Number(view.jamWu) || 0))} m to leave the curtain`);
-  if (view.revealed) bits.push('fix held — the case payoff is its own mechanism, not a stop on the mark');
-  else bits.push('move and pulse again');
+  bits.push(surveyHint(view));
   const detail = bits.join('. ').replace(/^\w/, (c) => c.toUpperCase());
   const row = {
     id: `spectrum:${model.caseId}`,
