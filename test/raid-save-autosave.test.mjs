@@ -3,10 +3,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { placeEntity } from '../src/sim/runtime/simScenarioDriver.js';
 import {
-  TIMEOUT, sleep, diskStore, facts, raidHost, freshLoad, finishLoaded, threat, story, shouldHold,
+  TIMEOUT, sleep, diskStore, facts, raidHost, freshLoad, finishLoaded, story, shouldHold,
 } from './helpers/raidSave.mjs';
 
-const measured = {};
+// One real raid, even when just the exit or autosave check is selected.
+let route;
+const measure = () => route ??= exerciseSaves();
 
 async function waitAutoSlot(save, seen) {
   for (let i = 0; i < 200; i++) {
@@ -17,7 +19,7 @@ async function waitAutoSlot(save, seen) {
   return null;
 }
 
-test('ON autosave and exit routes: calm refusal in the fight, then the allowed saves', { timeout: TIMEOUT }, async () => {
+async function exerciseSaves() {
   const disk = await diskStore();
   let a, b, c;
   try {
@@ -36,9 +38,8 @@ test('ON autosave and exit routes: calm refusal in the fight, then the allowed s
     const baseKeys = Object.keys(await a.save.listSlots()).sort().join(',');
     console.log('FACT baseline auto slot', baseKey, 'bytes', baseText.length);
 
-    const log = await story(a);
-    const calmFight = a.save._autosaveCalm?.();
-    console.log('FACT calm gate in fight', JSON.stringify(calmFight));
+    await story(a);
+    assert.deepEqual(a.save._autosaveCalm(), { ok: false, why: 'hostile' });
     assert.equal(a.save.requestAutosave('mission', { force: true }), true, 'autosave accepted, gated at flush');
     a.s.meta.playtimeS = (a.s.meta.playtimeS || 0) + 90; // unload-home push comes due
     a.save.update(1 / 60, a.s);
@@ -61,6 +62,7 @@ test('ON autosave and exit routes: calm refusal in the fight, then the allowed s
 
     await a.stay(1);
     const g2 = a.grab();
+    assert.ok(g2, 'the exit save has a live held raider');
     const exitFacts = facts(a.h, a.s, a.helpers, a.tally, 'before-exit-save');
     const seen = new Set(Object.keys(await a.save.listSlots()));
     const exited = await a.save.requestExitAutosave({ paced: true });
@@ -72,11 +74,11 @@ test('ON autosave and exit routes: calm refusal in the fight, then the allowed s
 
     b = await freshLoad(disk.store, autoKey);
     const autoLoad = facts(b.h, b.s, b.helpers, b.tally, 'autosave-load');
-    const autoEnd = await finishLoaded(b, 'autosave-end');
+    await finishLoaded(b, 'autosave-end');
     b.h.dispose();
     c = await freshLoad(disk.store, exitKey);
     const exitLoad = facts(c.h, c.s, c.helpers, c.tally, 'exit-load');
-    const exitEnd = await finishLoaded(c, 'exit-end');
+    await finishLoaded(c, 'exit-end');
     c.h.dispose();
 
     for (const [name, before, after] of [['autosave', autoFacts, autoLoad], ['exit', exitFacts, exitLoad]]) {
@@ -84,22 +86,21 @@ test('ON autosave and exit routes: calm refusal in the fight, then the allowed s
       assert.equal(after.repReach, before.repReach, `${name} standing carries`);
       assert.ok(after.squadAlive <= before.squadAlive, `${name} dead stays dead (squad ${before.squadAlive} -> ${after.squadAlive})`);
     }
-    measured.autosave = { before: autoFacts, load: autoLoad, end: autoEnd, calmFight, heldDemoted: log.beforeSave.held };
-    measured.exit = { before: exitFacts, load: exitLoad, end: exitEnd };
+    return { autoFacts, autoLoad, exitFacts, exitLoad };
   } finally {
     a?.h.dispose(); b?.h.dispose(); c?.h.dispose();
     await disk.cleanup();
   }
+}
+
+test('ON autosave and exit routes: calm refusal in the fight, then the allowed saves', { timeout: TIMEOUT }, measure);
+
+test('autosave route keeps the raid threat after the allowed save', { timeout: TIMEOUT }, async () => {
+  const { autoFacts, autoLoad } = await measure();
+  shouldHold('autosave', autoFacts, autoLoad);
 });
 
-test('autosave route keeps the raid threat after the allowed save', () => {
-  const m = measured.autosave;
-  assert.ok(m, 'autosave measurement above has not run');
-  shouldHold('autosave', m.before, m.load);
-});
-
-test('exit route keeps the raid threat and the held row', () => {
-  const m = measured.exit;
-  assert.ok(m, 'exit measurement above has not run');
-  shouldHold('exit', m.before, m.load);
+test('exit route keeps the raid threat and the held row', { timeout: TIMEOUT }, async () => {
+  const { exitFacts, exitLoad } = await measure();
+  shouldHold('exit', exitFacts, exitLoad);
 });

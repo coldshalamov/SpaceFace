@@ -1,10 +1,4 @@
-// Adventure raid save continuity, setting on and off, through saveSystem's real entry
-// points: manual saveAsync (saveSystem.js:334 bus route target, :1194), autosave
-// requestAutosave (:1742) behind the calm gate in _flushAutosave (:1857), unload-home
-// push _maybePushUnloadHome (:601, driven by update :588), exit save
-// requestExitAutosave (:1720) / prepareForQuit (:485). Facts are logged as FACT lines;
-// report tables in REPORT.md come from these numbers. raid() is reused from
-// test/battle-core/lightPacks.test.mjs (same boot, stay, kill, slots helpers).
+// Adventure raid continuity through manual save, the calm autosave gate and exit.
 // Load-twice fresh hosts need the shared file store injected the way
 // test/helpers/campaignStore.mjs does for createSimulation hosts.
 import assert from 'node:assert/strict';
@@ -42,12 +36,20 @@ export function wireTally(h, s) {
   return tally;
 }
 
+function reinforcements(battle) {
+  const packs = battle.packs.serialize()?.packs || [];
+  return packs.reduce((count, pack) => count + pack.left, 0);
+}
+
 export function facts(h, s, helpers, tally, label) {
   const live = s.encounterDirector?.live?.[RAID] || null;
   const battle = h.registry.get('battle');
   const t = helpers.lightTable();
   const held = s.entityList.filter((e) => e.data?.lightRow)
-    .map((e) => ({ id: e.id, slot: e.data.lightRow.slot, gen: e.data.lightRow.gen }));
+    .map((e) => {
+      const { slot, gen } = e.data.lightRow;
+      return { id: e.id, slot, gen, identity: battle.packs.tagAt(slot, gen)?.identity };
+    });
   const heldId = held[0]?.id ?? null;
   const attachments = Object.values(s.combat?.attachments?.byId || {});
   const squad = s.entityList.filter((e) => e.alive && e.type === 'ship' && e.data?.ai?.squadId === RAID);
@@ -57,7 +59,7 @@ export function facts(h, s, helpers, tally, label) {
     repReach: s.factions?.faction_reach?.rep,
     phase: live?.phase ?? null, liveIds: live ? [...(live.ids || [])] : null,
     rowsAlive: s.battle?.enemies ?? null, queued: s.battle?.queued ?? null,
-    packsActive: battle?.packs?.active ?? null,
+    left: reinforcements(battle), packsActive: battle.packs.active,
     refused: t ? t.world.h[L.H_REFUSED] : null,
     squadAlive: squad.length, squadIds: squad.map((e) => e.id),
     held, tetherTarget: s.player?.tether?.targetId ?? null,
@@ -67,6 +69,13 @@ export function facts(h, s, helpers, tally, label) {
     tick: s.tick,
   };
   console.log('FACT ' + JSON.stringify(f));
+  // Compare durable identities. A different raider can reuse the same slot.
+  f.free = new Set();
+  for (let i = 0; t && i < t.world.h[L.H_BHIGH]; i++) {
+    if (t.world.mark.CLASS[i] !== L.ENEMY || t.dead(i)) continue;
+    const tag = battle.packs.tagAt(i, t.world.mark.GEN[i]);
+    if (tag) f.free.add(tag.identity);
+  }
   return f;
 }
 
@@ -102,19 +111,20 @@ export async function raidHost({ lightSwarm, store }) {
     for (let i = 0; t && i < t.world.h[L.H_BHIGH]; i++) if (t.world.mark.CLASS[i] === L.ENEMY) out.push(i);
     return out;
   };
-  // pack.left has no accessor (lightPacks.js:120): left==0 observed as flat row
-  // count for 3 s with an empty queue and no refused births.
+  // Wait for the actual last wave. Live counts can stay flat during births,
+  // or keep falling for a minute after every wave has arrived.
   const waitPlateau = async () => {
-    let peak = 0, flat = 0, last = -1;
+    let peak = 0;
     for (let sec = 0; sec < 120; sec++) {
       await stay(1);
       const en = s.battle?.enemies || 0;
       peak = Math.max(peak, en);
-      flat = en >= 100 && en === last && (s.battle?.queued || 0) === 0 ? flat + 1 : 0;
-      last = en;
-      if (flat >= 3) break;
+      if (en >= 100 && s.battle.queued === 0 && reinforcements(h.registry.get('battle')) === 0) {
+        assert.equal(helpers.lightTable().world.h[L.H_REFUSED], 0);
+        return { peak };
+      }
     }
-    return { peak, leftProbe: `rows flat=${flat} queued=${s.battle?.queued} refused=${helpers.lightTable()?.world.h[L.H_REFUSED]}` };
+    assert.fail(`raid never delivered its waves with at least 100 alive (peak ${peak})`);
   };
   const grab = () => {
     const t = helpers.lightTable(), slot = slots()[0];
@@ -167,7 +177,7 @@ export async function finishLoaded(ctx, label) {
   return facts(h, s, helpers, tally, label);
 }
 
-export const threat = (f) => (f.rowsAlive || 0) + (f.queued || 0); // + pack.left, 0 by the plateau probe
+export const threat = (f) => (f.rowsAlive || 0) + (f.queued || 0) + f.left;
 
 export async function story(r, { rows = true } = {}) {
   const log = {};
@@ -206,6 +216,9 @@ export function shouldHold(route, before, after) {
   assert.equal(threat(after), threat(before),
     `${route} threat: before save rows+queued+left=${threat(before)} (rows=${before.rowsAlive} queued=${before.queued}), after load=${threat(after)} (rows=${after.rowsAlive} queued=${after.queued})`);
   if (before.held.length) {
+    for (const row of before.held) {
+      assert.ok(row.identity && after.free.has(row.identity), `${route} restores ${row.identity} free`);
+    }
     assert.equal(after.held.length, 0,
       `${route} held row comes back free: before=${JSON.stringify(before.held)} after=${JSON.stringify(after.held)} rowsAlive=${after.rowsAlive}`);
   }
