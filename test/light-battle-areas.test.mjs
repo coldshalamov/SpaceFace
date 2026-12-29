@@ -180,8 +180,19 @@ test('arena: a current carries, a surging jaw kills what the pilot put there, a 
     survivalArena._tickToys(DT, r.state);
   };
   const [a] = r.rows([300, 0]);
+  // Measure the current against the Wasp's own approach, then isolate the field
+  // on a stationary row. Its thrust alone can almost exactly cancel the current.
+  r.step(2);
+  const chasing = r.body().VX[a];
+  r.place(a, 300, 0);
   tick([{ id: 'c', kind: 'current', center: { x: 260, z: 0 }, dir: { x: 1, z: 0 }, radius: 120, strength: 200 }]);
   r.step(2);
+  assert.ok(chasing < 0 && r.body().VX[a] > chasing + 1, 'the current also carries an active pursuer');
+  r.place(a, 300, 0);
+  const flags = r.helpers.lightTable().world.mark.FLAGS;
+  flags[a] |= L.FLAG_NOSTEER;
+  r.step(2);
+  flags[a] &= ~L.FLAG_NOSTEER;
   assert.ok(r.body().VX[a] > 1, 'carried');
 
   const [mine, stray] = r.rows([600, 0], [600, 20]);
