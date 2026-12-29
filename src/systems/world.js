@@ -5,6 +5,7 @@ import {TALLY_THREE} from '../data/tallyThree.js';
 import {tallyAssessorRecordSpec} from '../world/tallyThreeIdentity.js';
 import { handlePayloadSectorTransition } from '../combat/industrialBeam.js';
 import { installAdventureXp } from '../world/adventureXp.js';
+import { activeSectorBag } from '../world/activeSectorBag.js';
 // World / Sectors / Navigation system (ARCHITECTURE §2.3 step 13, §3.8, design 05).
 //
 // Owns: the sector graph (loaded copy of SECTORS), the active sector's live contents
@@ -1217,10 +1218,8 @@ export const world = {
         pos: e.pos ? { x: e.pos.x, z: e.pos.z } : undefined,
       });
     }
-    // Clear the live boss handle so the active sector knows it's gone.
-    if (this.state.world.activeSector && this.state.world.activeSector.boss) {
-      delete this.state.world.activeSector.boss;
-    }
+    const active = activeSectorBag(this.state.world, sectorId);
+    if (active?.boss?.entityId === e.id) delete active.boss;
     if (newlyDefeated) {
       for (const change of this._applyBossHazardAftermath(sector, poiId)) {
         this.bus.emit('hazard:changed', {
@@ -1252,12 +1251,11 @@ export const world = {
         unlockRec.type = unlock.type || unlockRec.type || null;
         unlockRec.name = unlock.name || unlockRec.name || unlock.id;
 
-        const active = this.state.world.activeSector;
-        if (active && active.id === sectorId) {
+        if (active) {
           const activePoi = (active.pois || []).find((row) => row && row.poiId === unlock.id);
           if (activePoi) {
             activePoi.hidden = false;
-            const entity = this.state.entities.get(activePoi.id);
+            const entity = this._poiCarrier(activePoi.id);
             if (entity && entity.data) entity.data.hidden = false;
           }
         }
@@ -5266,8 +5264,8 @@ export const world = {
   },
 
   _applyBossHazardAftermath(sector, poiId) {
-    const active = this.state.world.activeSector;
-    if (!sector || !active || active.id !== sector.id) return [];
+    const active = activeSectorBag(this.state.world, sector?.id);
+    if (!active) return [];
     const changed = [];
     for (const authored of (sector.hazards || [])) {
       const aftermath = authored.afterBossDefeat;
@@ -8610,12 +8608,12 @@ export const world = {
     rec.triangulatedAt = Number(payload.completedAt) || Number(this.state.simTime) || 0;
     rec.triangulationSampleCount = Math.max(1, Math.floor(Number(payload.sampleCount) || 3));
     rec.type = 'anomaly';
-    const active = this.state.world.activeSector;
-    if (active && active.id === sectorId) {
+    const active = activeSectorBag(this.state.world, sectorId);
+    if (active) {
       const row = (active.pois || []).find((poi) => poi && poi.poiId === poiId);
       if (row) {
         row.anomalyTriangulated = true;
-        const entity = this.state.entities.get(row.id);
+        const entity = this._poiCarrier(row.id);
         if (entity && entity.data) entity.data.anomalyTriangulated = true;
       }
     }
