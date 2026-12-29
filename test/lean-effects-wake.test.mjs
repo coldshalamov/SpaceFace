@@ -549,23 +549,6 @@ test('gated updaters are woken by their source before the frame runs', () => {
   }
 });
 
-test('a lone Brood sweep wakes the renderer until its last beam clears', () => {
-  const table = buildVfxWakeTable();
-  const { host, frame } = engine([table.updaters.find(row => row.id === 'brood')], { brood: table.probes.brood });
-  host._vfxSubsystemLast = {};
-  host._updateBroodPresentation = () => !!host.state.swarmBrood?.beams?.length;
-  frame();
-  assert.deepEqual(frame(), []);
-  host.state.swarmBrood = { aliveCount: 0, beams: [{ state: 1, range: 80 }] };
-  assert.deepEqual(frame(), ['brood'], 'a beam-only worker frame needs no kill event');
-  assert.deepEqual(frame(), ['brood']);
-  host.state.swarmBrood = null;
-  assert.deepEqual(frame(), ['brood'], 'clear the rendered beam once');
-  assert.deepEqual(frame(), []);
-  host.state.swarmBrood = { aliveCount: 0, beams: [] };
-  assert.deepEqual(frame(), [], 'an empty retained list stays asleep');
-});
-
 test('the power probe reads the held power through the injected reader', () => {
   const table = buildVfxWakeTable({ powerHeld: (s) => (s.held ? 'gyre' : null) });
   assert.equal(table.probes.power.read({ held: true }), true);

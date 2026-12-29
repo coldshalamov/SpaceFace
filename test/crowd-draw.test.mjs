@@ -773,6 +773,8 @@ test('Swarm Kestrel and Wasps keep the released parts, paint, private joints and
   const wasp = ships[1].children[0];
   const weapon = wasp.getObjectByName('AttackCarriage_wasp_swarmer');
   const sibling = ships[2].getObjectByName(weapon.name);
+  const intact = sibling.geometry;
+  assert.equal(weapon.geometry, intact);
   const home = weapon.matrixWorld.clone();
   assert.ok(owner._crowdDraw.shares(weapon) && owner._crowdDraw.shares(sibling));
   wasp.userData.hull.userData.setAttackStroke(1);
@@ -784,11 +786,19 @@ test('Swarm Kestrel and Wasps keep the released parts, paint, private joints and
   enemy.hull = 7;
   wasp.userData.updateDamageState(enemy, 7);
   compare();
-  assert.equal(owner._crowdDraw.shares(weapon), false, 'the broken carriage draws just its surviving frame');
+  // Each tier now has a batchable index prefix. A change on one hull
+  // must draw only the survivors without shortening its intact siblings.
+  const broken = weapon.geometry;
+  assert.ok(owner._crowdDraw.shares(weapon));
+  assert.ok(broken.index.count > 0 && broken.index.count < intact.index.count);
+  assert.equal(broken.attributes.position, intact.attributes.position);
+  assert.deepEqual(broken.index.array, intact.index.array.subarray(0, broken.index.count));
+  assert.equal(sibling.geometry, intact);
   assert.ok(owner._crowdDraw.shares(sibling));
   enemy.hull = 100;
   wasp.userData.updateDamageState(enemy, 8);
   compare();
+  assert.equal(weapon.geometry, intact);
   assert.ok(owner._crowdDraw.shares(weapon));
 });
 

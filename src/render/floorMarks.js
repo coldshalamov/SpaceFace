@@ -3296,8 +3296,11 @@ export function createFloorMarksSystem(scene, options = {}) {
         if (!mesh || !isShadowCasterEntity(entity)) continue;
         // A rock already drawn through the instanced pool casts from there.
         if (record.asteroidInstance && asteroidPool && asteroidPool.byEntity.has(entity.id)) continue;
-        // Ships carry tumble pitch/roll and bank on mesh.userData.hull; free bodies carry their pose on the mesh.
-        const poseNode = (mesh.userData && mesh.userData.hull) || mesh;
+        // The visible stand-in can bank and scale independently of the
+        // unfinished fitted hull, even when its leaves draw in a batch.
+        const marker = mesh.userData?.resolvingMarker;
+        const poseNode = marker?.visible && marker.userData.admissionStandInHull
+          ? marker : mesh.userData?.hull || mesh;
         poseNode.updateWorldMatrix(true, false);
         if (!(poseNode.matrixWorld.elements[13] > floorY - 8)) continue;
         const bucket = bucketFor(entity, poseNode);

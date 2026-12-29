@@ -85,6 +85,18 @@ test('a commander, a linker and a magnet stand in rings of their reach', () => {
   assert.equal(marks(swarm.batches.marks.jaws).length, 0);
 });
 
+test('a lone Brood sweep reappears after idle and clears on the first empty worker frame', t => {
+  const swarm = make();
+  t.after(() => swarm.dispose());
+  const lane = swarm.batches.marks.lane;
+  const beam = body({ skin: LIGHT_SKIN['brood:beam_turret'], pattern: L.P_BEAM, phase: L.STRIKE, tx: 80, reach: 5 });
+  for (const [i, active] of [false, false, true, true, false, false, true].entries()) {
+    draw(swarm, active ? [beam] : [], { time: 1 + i / 60 });
+    assert.equal(lane.mesh.count, Number(active), 'frame ' + i);
+    assert.equal(lane.mesh.visible, active);
+  }
+});
+
 test('a beam warns with the two edges of its sweep, then burns at its hit width; a welder marks its wreck', () => {
   const swarm = make(), skin = LIGHT_SKIN['brood:beam_turret'];
   draw(swarm, [body({ skin, pattern: 8, phase: 1, tx: 130, tz: 0, reach: 11 })]);
