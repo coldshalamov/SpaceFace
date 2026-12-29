@@ -136,6 +136,13 @@ function plantWreck(run, victim) {
   return markerId;
 }
 
+function pendingFor(state, victim) {
+  const pending = state.lawSecurity.unreportedKills;
+  assert.ok(Number.isSafeInteger(victim.occupantGeneration) && victim.occupantGeneration > 0);
+  assert.equal(pending[`entity:${victim.id}`], undefined, 'a recycled body id cannot inherit this case');
+  return pending[`entity:${victim.id}:g${victim.occupantGeneration}`];
+}
+
 test('an eyeless lawful kill and an in-ring collision accuse nobody', () => {
   const far = boot({ withStation: false });
   const patrol = shipAt(far, { x: 4000, z: 4000 }, { factionId: 'faction_scn', lawful: true });
@@ -151,8 +158,7 @@ test('an eyeless lawful kill and an in-ring collision accuse nobody', () => {
   assert.equal(farTruth.witnessed, false);
   assert.equal(farTruth.kind, null);
   assert.deepEqual(farTruth.witnessStableIds, []);
-  const pending = far.state.lawSecurity.unreportedKills;
-  const pendingCase = pending && pending[`entity:${patrol.id}`];
+  const pendingCase = pendingFor(far.state, patrol);
   assert.ok(pendingCase, 'the unseen patrol death stays a case');
   assert.equal(pendingCase.kind, 'lawful_kill');
   assert.equal(patrol.alive, false);
@@ -179,7 +185,7 @@ test('an eyeless lawful kill and an in-ring collision accuse nobody', () => {
   assert.equal(ring.receipts.length, 0, 'the ring is not a witness');
   assert.equal(ring.state.player.heat, heatAtRing);
   assert.equal(directReasons(ring.repEvents).length, 0);
-  const ringCase = ring.state.lawSecurity.unreportedKills[`entity:${victim.id}`];
+  const ringCase = pendingFor(ring.state, victim);
   assert.ok(ringCase, 'the collision stays a pending case');
   assert.equal(ringCase.kind, 'reckless_kill');
   assert.equal(ringCase.killCause, KillCause.SHIP_COLLISION);

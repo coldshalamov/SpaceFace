@@ -54,9 +54,11 @@ test('feeding a kill through the factions owner banks tension and lean on the so
     rng: () => 0.5,
     simTime: 0,
   };
-  factions.state = state;
-  // Shooting at Vael (b) on the scn:vael pair leans the pair and raises tension.
-  factions._feedTensionForKill('faction_vael', { x: 0, z: 0 });
+  const owner = Object.assign(Object.create(factions), { state });
+  // A delayed kill still affects Dione after the pilot crosses into a different sector.
+  const originSectorId = state.world.currentSectorId;
+  state.world.currentSectorId = 'sector_sker_haven';
+  owner._feedTensionForKill('faction_vael', originSectorId);
   const c = state.conflicts[PAIR];
   assert.ok(c, 'the southern pair carries a live conflict record after a lane kill');
   assert.equal(c.tension, 1.5, 'a front kill raises tension');
