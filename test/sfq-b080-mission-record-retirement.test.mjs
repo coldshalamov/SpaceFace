@@ -233,6 +233,10 @@ test('M3-A: abandoning job A with its far-evicted target preserves job B and the
   assert.equal(civilian.data?.missionTag ?? null, null, 'M3-A: civilian was not adopted on re-entry');
   assert.equal(h.state.missions.active.some((x) => (x.targetEntityIds || []).includes(civilian.id)), false,
     'M3-A: no remaining job targets the civilian');
+  h.bus.emit('ui:abandonMission', { missionId: other.id });
+  assert.equal(live.find(e => e.data?.worldRecordId === recId).alive, false, 'last claimant retires the original');
+  assert.equal(h.state.world.records.byId[recId].alive, false);
+  assert.equal(civilian.alive, true, 'numeric id reuse must not grant custody to either job');
 });
 
 test('M3-A: a job holding only the durable record reference survives job A far abandonment and the recycled civilian', () => {
@@ -257,6 +261,11 @@ test('M3-A: a job holding only the durable record reference survives job A far a
     'M3-A(params): the shared target rematerializes exactly once on return');
   assert.equal(civilian.alive, true, 'M3-A(params): civilian still lives after sector re-entry');
   assert.equal(civilian.data?.missionTag ?? null, null, 'M3-A(params): civilian was not adopted on re-entry');
+  const returned = live.find(e => e.data?.worldRecordId === recId);
+  h.bus.emit('ui:abandonMission', { missionId: other.id });
+  assert.equal(returned.alive, false, 'the final record-only claimant sweeps the rematerialized actor');
+  assert.equal(h.state.world.records.byId[recId].alive, false, 'the original pin retires on final settlement');
+  assert.equal(civilian.alive, true, 'the recycled civilian still belongs to neither contract');
 });
 
 test('M3-B: completing job B after return then abandoning job A retires the shared actor exactly once', () => {

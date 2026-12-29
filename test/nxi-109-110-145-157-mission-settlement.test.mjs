@@ -127,53 +127,71 @@ test('NXI-110: picking up the freight does not complete the handover; the dock d
   assert.equal(bus.of('cargo:delivered').length, 1, 'delivery event fires exactly at acceptance');
 });
 
-test('NXI-145: cancelling one of two subject-sharing contracts keeps the other reachable', () => {
+function sharedMark(type = 'cargo_delivery') {
   const state = baseState();
-  const { bus } = boot(state);
+  const { bus, sys } = boot(state);
   const mark = { id: 77, type: 'ship', alive: true, data: {}, pos: { x: 0, z: 0 } };
+  if (type === 'demolition') mark.data.physicalRole = 'demolition_tower';
   state.entities.set(77, mark);
   state.entityList.push(mark);
-  const first = deliveryMission({ targetEntityIds: [77] });
-  const second = deliveryMission({ targetEntityIds: [77] });
-  state.missions.active.push(first, second);
+  const first = deliveryMission({ id: 'mA', type, targetEntityIds: [77], reward_cr: 700 });
+  const second = deliveryMission({ id: 'mB', type, targetEntityIds: [77], reward_cr: 900 });
+  sys._stampMissionTargetIdentity(mark, first, 0);
+  assert.equal(mark.data.missionTag, first.id);
+  assert.ok(mark.data.worldRecordId);
+  return { state, bus, mark, first, second };
+}
 
+for (const ownerFirst of [true, false]) {
+  test(`NXI-145: abandoning the ${ownerFirst ? 'original owner' : 'sibling'} preserves the other claim until settlement`, () => {
+    const { state, bus, mark, first, second } = sharedMark();
+    state.missions.active.push(first, second);
+    const [leaving, remaining] = ownerFirst ? [first, second] : [second, first];
+    bus.emit('ui:abandonMission', { missionId: leaving.id });
+    assert.equal(leaving.status, 'failed', 'the cancelled contract settles');
+    assert.equal(mark.alive, true, 'the shared subject survives');
+    assert.equal(remaining.status, 'active', 'the sibling contract is untouched');
+    assert.equal(mark.data.missionTag, first.id, 'the original target identity is stable');
+
+    bus.emit('ui:abandonMission', { missionId: remaining.id });
+    assert.equal(mark.alive, false, 'sole claim swept normally');
+  });
+
+  // NXB-037 — two active jobs may reference one physical subject: observed evidence informs both
+  // contracts, each distinct promised payment settles once, and the body is swept only when the
+  // last live claim releases.
+  test(`NXB-037: one kill settles both contracts once (original owner listed ${ownerFirst ? 'first' : 'last'})`, () => {
+    const { state, bus, mark, first, second } = sharedMark('demolition');
+    state.missions.active.push(...(ownerFirst ? [first, second] : [second, first]));
+
+    const grants = [];
+    bus.on('economy:grantCredits', (p) => grants.push(p));
+
+    bus.emit('entity:killed', { id: 77, killerId: 1, pos: { x: 0, z: 0 } });
+
+    assert.equal(first.status, 'completed', 'first contract settles on the shared evidence');
+    assert.equal(second.status, 'completed', 'second contract settles on the same evidence');
+    const paidA = grants.filter((g) => g.reason === 'mission:mA');
+    const paidB = grants.filter((g) => g.reason === 'mission:mB');
+    assert.equal(paidA.length, 1, 'contract A pays its recorded terms exactly once');
+    assert.equal(paidA[0].amount, 700);
+    assert.equal(paidB.length, 1, 'contract B pays its recorded terms exactly once');
+    assert.equal(paidB[0].amount, 900);
+    assert.equal(mark.alive, false, 'the body sweeps once the last claimant settles');
+  });
+}
+
+test('NXI-145: a recycled civilian cannot inherit a released target claim', () => {
+  const { state, bus, mark, first, second } = sharedMark();
+  state.missions.active.push(first, second);
   bus.emit('ui:abandonMission', { missionId: first.id });
-  assert.equal(first.status, 'failed', 'the cancelled contract settles');
-  assert.equal(mark.alive, true, 'the shared subject survives — the second contract still owns it');
-  assert.equal(second.status, 'active', 'the sibling contract is untouched');
-
-  // And when the last claimant lets go, the body still sweeps (no forever pinning).
+  const civilian = { id: mark.id, type: 'ship', alive: true, data: {}, occupantGeneration: 2 };
+  state.entities.set(civilian.id, civilian);
+  state.entityList[0] = civilian;
   bus.emit('ui:abandonMission', { missionId: second.id });
-  assert.equal(mark.alive, false, 'sole claim swept normally');
-});
-
-// NXB-037 — two active jobs may reference one physical subject: observed evidence informs both
-// contracts, each distinct promised payment settles once, and the body is swept only when the
-// last live claim releases.
-test('NXB-037: one kill settles both contracts that own the mark — each pays once', () => {
-  const state = baseState();
-  const { bus } = boot(state);
-  const mark = { id: 77, type: 'ship', alive: true, data: { physicalRole: 'demolition_tower' }, pos: { x: 0, z: 0 } };
-  state.entities.set(77, mark);
-  state.entityList.push(mark);
-  const first = deliveryMission({ id: 'mA', type: 'demolition', targetEntityIds: [77], reward_cr: 700 });
-  const second = deliveryMission({ id: 'mB', type: 'demolition', targetEntityIds: [77], reward_cr: 900 });
-  state.missions.active.push(first, second);
-
-  const grants = [];
-  bus.on('economy:grantCredits', (p) => grants.push(p));
-
-  bus.emit('entity:killed', { id: 77, killerId: 1, pos: { x: 0, z: 0 } });
-
-  assert.equal(first.status, 'completed', 'first contract settles on the shared evidence');
-  assert.equal(second.status, 'completed', 'second contract settles on the same evidence');
-  const paidA = grants.filter((g) => g.reason === 'mission:mA');
-  const paidB = grants.filter((g) => g.reason === 'mission:mB');
-  assert.equal(paidA.length, 1, 'contract A pays its recorded terms exactly once');
-  assert.equal(paidA[0].amount, 700);
-  assert.equal(paidB.length, 1, 'contract B pays its recorded terms exactly once');
-  assert.equal(paidB[0].amount, 900);
-  assert.equal(mark.alive, false, 'the body sweeps once the last claimant settles');
+  assert.equal(second.status, 'failed');
+  assert.equal(civilian.alive, true);
+  assert.deepEqual(civilian.data, {});
 });
 
 // NXB-037 — a cancelled contract releases only its own sealed reservation (its freight is

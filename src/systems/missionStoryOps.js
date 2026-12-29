@@ -1263,56 +1263,48 @@ export const missionStoryOps = {
         });
       }
     }
-    // NXI-145: a shared subject belongs to every live contract chasing it — settling this one
-    // releases this mission's claim but must not sweep a body the other contract still needs.
-    const sharedIds = new Set();
-    const sharedRecordIds = new Set();
+    // Keep the original mission stamp through demotion and Continue. When its
+    // owner settles first, the surviving contract inherits custody of just this
+    // subject. A recycled numeric slot alone never proves custody.
+    const records = this.state.world?.records?.byId || {};
+    const rows = Object.values(records).filter(Boolean);
+    const recordKey = id => `record:${id}`;
+    const bodyKey = e => e.data?.worldRecordId != null ? recordKey(e.data.worldRecordId)
+      : `body:${e.id}:${e.occupantGeneration ?? ''}`;
+    const owns = (job, key, stamp) => !!stamp
+      && (String(job.id) === stamp || job.params?.sharedTargetStamps?.[key] === stamp);
+    const ownsRecord = (job, rec) => owns(job, recordKey(rec.recordId), String(rec.missionId || rec.missionTag || ''));
+    const ownsBody = e => owns(m, bodyKey(e), missionIdentityOf(e));
+    const departingRecordIds = new Set();
+    for (const rec of rows) if (ownsRecord(m, rec)) departingRecordIds.add(rec.recordId);
+    if (follow?.targetRecordId != null) departingRecordIds.add(follow.targetRecordId);
+    const sharedIds = new Set(), sharedRecordIds = new Set();
     for (const other of this.state.missions.active) {
       if (other === m || other.status !== 'active') continue;
+      const passClaim = (key, stamp) => {
+        if (!owns(m, key, stamp) || owns(other, key, stamp)) return;
+        other.params = { ...other.params, sharedTargetStamps: { ...other.params?.sharedTargetStamps, [key]: stamp } };
+      };
+      const reserve = id => {
+        if (id == null) return;
+        sharedRecordIds.add(id);
+        const rec = records[id];
+        if (rec) passClaim(recordKey(id), String(rec.missionId || rec.missionTag || ''));
+      };
+      let ambiguous = false;
       for (const id of other.targetEntityIds || []) {
         sharedIds.add(id);
         const e = this.state.entities.get(id);
-        if (e && e.data && e.data.worldRecordId != null) sharedRecordIds.add(e.data.worldRecordId);
+        reserve(e?.data?.worldRecordId);
+        if (!targetIds.has(id)) continue;
+        if (e) passClaim(bodyKey(e), missionIdentityOf(e));
+        if (e?.data?.worldRecordId == null) ambiguous = true;
       }
-      const otherFollow = other.params && other.params.poiSignalFollowup;
-      if (otherFollow && otherFollow.targetRecordId != null) sharedRecordIds.add(otherFollow.targetRecordId);
-      // M3: a durable reference held only in params, or a bag row stamped with
-      // the other contract, is a shared claim even when no live occupant
-      // currently resolves the numeric target id.
-      const otherParams = other.params && typeof other.params === 'object' ? other.params : {};
-      for (const key of ['targetRecordId', 'worldRecordId', 'subjectRecordId']) {
-        if (otherParams[key] != null) sharedRecordIds.add(otherParams[key]);
-      }
-      const otherRecords = this.state.world && this.state.world.records && this.state.world.records.byId;
-      if (otherRecords) {
-        for (const rec of Object.values(otherRecords)) {
-          if (rec && String(rec.missionId || rec.missionTag || '') === String(other.id)) sharedRecordIds.add(rec.recordId);
-        }
-      }
-    }
-    // M3: numeric target ids recycle. When another live contract shares a
-    // departing target id whose current occupant carries no durable record
-    // (the recycled heir), the other contract's subject identity is
-    // unresolvable from the occupant — defer destroying the departing
-    // mission's records until that contract settles too.
-    const departingRecordIds = new Set();
-    {
-      const bagById = this.state.world && this.state.world.records && this.state.world.records.byId;
-      if (bagById) {
-        for (const rec of Object.values(bagById)) {
-          if (rec && String(rec.missionId || rec.missionTag || '') === String(m.id)) departingRecordIds.add(rec.recordId);
-        }
-      }
-      if (follow && follow.targetRecordId != null) departingRecordIds.add(follow.targetRecordId);
-      for (const other of this.state.missions.active) {
-        if (other === m || other.status !== 'active') continue;
-        const overlap = (other.targetEntityIds || []).filter((id) => targetIds.has(id));
-        const ambiguous = overlap.some((id) => {
-          const occupant = this.state.entities && this.state.entities.get(id);
-          return !occupant || occupant.data?.worldRecordId == null;
-        });
-        if (ambiguous) for (const rid of departingRecordIds) sharedRecordIds.add(rid);
-      }
+      reserve(other.params?.poiSignalFollowup?.targetRecordId);
+      for (const key of ['targetRecordId', 'worldRecordId', 'subjectRecordId']) reserve(other.params?.[key]);
+      for (const rec of rows) if (ownsRecord(other, rec)) sharedRecordIds.add(rec.recordId);
+      // The original target may be sleeping while its old slot holds a civilian.
+      if (ambiguous) for (const id of departingRecordIds) reserve(id);
     }
     if (follow && !sharedRecordIds.has(follow.targetRecordId)
         && world && typeof world.markWorldRecordDestroyed === 'function') {
@@ -1387,7 +1379,7 @@ export const missionStoryOps = {
       if (!e || !e.data || e.data.worldRecordId == null) return;
       if (!departingRecordIds.has(e.data.worldRecordId)) return;
       if (sharedRecordIds.has(e.data.worldRecordId) || releasedRecordIds.has(e.data.worldRecordId)) return;
-      if (String(missionIdentityOf(e)) !== String(m.id)) return;
+      if (!ownsBody(e)) return;
       targetIds.add(e.id);
     });
     for (const id of targetIds) {
@@ -1397,7 +1389,7 @@ export const missionStoryOps = {
       // only a body that still carries this mission's stamp or one of its
       // departing durable records — never an unstamped occupant.
       if (e && e.alive && e.id !== this.state.playerId
-          && String(missionIdentityOf(e)) !== String(m.id)
+          && !ownsBody(e)
           && !(e.data && e.data.worldRecordId != null && departingRecordIds.has(e.data.worldRecordId))) continue;
       if (e && e.alive && e.id !== this.state.playerId) {
         if (!registryCustody && this._handoffFleeingTarget(e)) {
@@ -1427,10 +1419,8 @@ export const missionStoryOps = {
         if (budget && typeof budget.releaseEntity === 'function') budget.releaseEntity(e.id);
       }
     }
-    const records = this.state.world && this.state.world.records && this.state.world.records.byId;
-    for (const rec of Object.values(records || {})) {
-      if (!rec || String(rec.missionId || rec.missionTag || '') !== String(m.id)
-          || sharedRecordIds.has(rec.recordId)) continue;
+    for (const rec of Object.values(records)) {
+      if (!rec || !ownsRecord(m, rec) || sharedRecordIds.has(rec.recordId)) continue;
       // W-TENDER: a rival queue record releases with the run even when its hull was never live
       // here — the player can settle at the desk while the Gate sector is demoted, so FLAT RATE
       // and COLDER LEDGER exist only as records. Their durable identityKey is the queue slot
