@@ -588,12 +588,15 @@ test('a fitting superseded during transfer skips construction and cannot replace
   }, PILOT_SOURCE_URL, { optional: true, slot: 'fitting', residencyOwner: {} });
   const old = load(f.metadata);
   await f.posted;
+  let retired = false;
+  old.then(() => { retired = true; });
   const replacement = structuredClone(f.metadata);
   replacement.render.sha256 = '9'.repeat(64);
   replacement.contentHash = createHash('sha256')
     .update(stableJsonStringify(renderPackageContentIdentity(replacement))).digest('hex');
   const current = load(replacement);
   await new Promise(resolve => setImmediate(resolve));
+  assert.equal(retired, true, 'the old slot releases its wait without needing the departed worker');
   await f.posts[1].deliver();
   const record = await current;
   await f.posts[0].deliver();
@@ -3022,6 +3025,45 @@ test('ST02 cancelling the first decode consumer leaves the shared transfer and i
     assert.equal(fetchCalls.length, 1);
     assert.equal(transferSignal.aborted, false);
     loaded.release();
+  } finally { loader.dispose(); }
+});
+
+test('the source URL releases a stalled hull transfer when its last consumer leaves, then retries fresh', async () => {
+  const { bytes, metadata } = trianglePackage();
+  const transfers = [];
+  const loader = createRenderPackageLoader({
+    prepasser: { prepass: async () => ({}), promote: () => false, dispose() {} },
+    prepareDecoded: () => ({ url: PILOT_SOURCE_URL }),
+    fetchImpl: async (url, { signal }) => {
+      transfers.push(signal);
+      if (transfers.length === 1) return new Promise(() => {});
+      return { ok: true, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) };
+    },
+  });
+  const runtime = pilotRuntimeFixture(loader);
+  const load = signal => loadAuthoredRenderPackagePilot(runtime, {
+    metadataUrl: metadata, hash: metadata.contentHash, assetId: metadata.assetId,
+  }, PILOT_SOURCE_URL, { signal, slot: 'hull', optional: true, residencyOwner: {} });
+  const warm = new AbortController(), visible = new AbortController();
+  try {
+    const first = load(warm.signal);
+    await sfWaitFor(() => transfers.length === 1);
+    const second = load(visible.signal);
+    warm.abort();
+    assert.equal(await first, null);
+    assert.equal(transfers[0].aborted, false, 'the visible hull still needs this transfer');
+    visible.abort();
+    assert.equal(await second, null);
+    assert.equal(transfers[0].aborted, true, 'no owner remains in either world');
+    assert.equal(runtime.assets.size, 0);
+    const replacement = await load();
+    const instance = replacement.renderPackage.createInstance();
+    const body = instance.nodes.get('fixture.body');
+    assert.equal(body.material.name, 'HullMaterial');
+    assert.deepEqual([...body.geometry.index.array], [0, 1, 2]);
+    instance.dispose();
+    assert.equal(transfers.length, 2);
+    assert.equal(runtime.failures.size, 0);
   } finally { loader.dispose(); }
 });
 

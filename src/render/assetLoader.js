@@ -1702,6 +1702,7 @@ export async function loadAuthoredRenderPackagePilot(runtime, pilot, url, option
     previous.sfSuperseded = true;
     previous.sfUnsubscribePackage?.();
     runtime.assets.delete(cacheKey);
+    previous.sfCancelPackage?.();
     // One source task owns one package lease. Existing mounted instances own their own.
     previous.then(record => record?.renderPackage?.release('source-package-replaced'), () => {});
   }
@@ -1715,8 +1716,12 @@ export async function loadAuthoredRenderPackagePilot(runtime, pilot, url, option
       && WARM_PURPOSE_RESIDENCY_ROLE.test(String(options.residencyRole || '')),
     isResidencyOwnerActive: () => !task.sfSuperseded && authoredConsumerIsActive(options),
   };
-  const task = admitAuthoredAssetTask(runtime, cacheKey, (admission) => (
-    runtime.renderPackages.load(metadataUrl, {
+  const task = admitAuthoredAssetTask(runtime, cacheKey, (admission) => {
+    if (task.sfSuperseded) return null;
+    // The package loader sees one source-URL borrower, even when several worlds
+    // share its fetch. Only the final departure can withdraw that borrower.
+    task.sfCancelPackage = admission.abort;
+    return runtime.renderPackages.load(metadataUrl, {
       // A visible load can overlap hundreds of ambient requests. Only a borrower
       // of this exact model can promote its parse while metadata is in flight.
       getDecodeClass() {
@@ -1736,6 +1741,8 @@ export async function loadAuthoredRenderPackagePilot(runtime, pilot, url, option
       // a live joiner needs the bytes but must not revive the departed creator's retain.
       getSharedDecodeConsumers: () => packageTaskConsumers.get(task) || [],
     }).then((renderPackage) => {
+      task.sfCancelPackage = null;
+      if (admission.signal.aborted) renderPackage?.release('source-package-cancelled');
       admission.assertActive();
       // This outer cache is keyed by source URL while the loader evicts by content hash, and a
       // key only refreshes when the same URL is requested again — so a fulfilled task kept every
@@ -1756,8 +1763,8 @@ export async function loadAuthoredRenderPackagePilot(runtime, pilot, url, option
           if (!optional) warnOnce(cacheKey, `[assetLoader] production render package failed for ${url}`, error);
         }
         return null;
-      })
-  ));
+      });
+  });
   if (!task) return null;
   if (task !== previous) {
     task.sfPackageHash = hash;
@@ -1770,7 +1777,7 @@ export async function loadAuthoredRenderPackagePilot(runtime, pilot, url, option
     if (!consumers) {
       consumers = [];
       packageTaskConsumers.set(task, consumers);
-      const settled = () => { packageTaskConsumers.delete(task); };
+      const settled = () => { task.sfCancelPackage = null; packageTaskConsumers.delete(task); };
       task.then(settled, settled);
     }
     consumers.push(packageConsumer);
@@ -1795,7 +1802,12 @@ export async function loadAuthoredRenderPackagePilot(runtime, pilot, url, option
   let delivered = false;
   try {
     const record = await waitForAuthoredConsumer(task, options).catch((error) => {
-      if (!optional && !runtime.retiring && authoredConsumerIsActive(options)) {
+      if (task.sfCancelPackage && !authoredConsumerIsActive(options)
+          && !packageTaskConsumers.get(task)?.some(consumer => consumer.isResidencyOwnerActive())) {
+        if (runtime.assets.get(cacheKey) === task) runtime.assets.delete(cacheKey);
+        task.sfCancelPackage(error);
+      }
+      if (!optional && !runtime.retiring && !task.sfSuperseded && authoredConsumerIsActive(options)) {
         warnOnce(cacheKey, `[assetLoader] production render package admission ended for ${url}`, error);
       }
       return null;
