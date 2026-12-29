@@ -33,6 +33,7 @@ import { bindFirstHourFelt } from '../ui/firstHourFelt.js';
 import { continueRecap } from '../ui/sim/missionRecap.js';
 import { makeEnemySpawnSpec } from './combat.js';
 import { claimJumperSpec } from '../onboarding/claimJumper.js';
+import { raidApproach } from '../onboarding/raidApproach.js';
 import { readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { activeFieldSnapshot } from './fields.js';
 import { STARTER_TICKET_OFFERED } from '../data/starterJobs.js';
@@ -3577,22 +3578,19 @@ export const onboarding = {
     const player = st.entities && st.entities.get(st.playerId);
     if (!player || !player.pos) return;
     this._removeRaidActors({ wing: opts.wing });
-    // Reuse the rescue wall's bearing so the release line reads: raider between the player and
-    // the big rock, the hauler dressed just off the raider's beam.
     const wall = st.onboarding.openingCast?.asteroid != null
       ? st.entities.get(st.onboarding.openingCast.asteroid)
       : null;
     const ang = wall && wall.pos
       ? Math.atan2(wall.pos.z - player.pos.z, wall.pos.x - player.pos.x)
       : onboardingRandom(st) * TAU;
-    const at = (range, bearing) => ({
-      x: player.pos.x + Math.cos(ang + bearing) * range,
-      z: player.pos.z + Math.sin(ang + bearing) * range,
-    });
     const raiderRange = clinic ? RAID_CLINIC_RAIDER_OFFSET_WU : RAID_RAIDER_OFFSET_WU;
-    const raiderPos = at(raiderRange, 0);
-    const haulerPos = at(RAID_HAULER_OFFSET_WU, 0.5);
-    const raiderSpec = claimJumperSpec(false, raiderPos, st.tick);
+    const approach = raidApproach(st, player, ang, {
+      split: !clinic && !!wall?.pos, raiderRange,
+      rockRange: raiderRange + (clinic ? RAID_CLINIC_ROCK_GAP_WU : RAID_ROCK_GAP_WU),
+      rockRadius: RAID_ROCK_COLLIDER_RADIUS_WU, haulerRange: RAID_HAULER_OFFSET_WU,
+    });
+    const raiderSpec = claimJumperSpec(false, approach.raider, st.tick);
     if (raiderSpec) {
       const raider = this.helpers.spawnEntity(raiderSpec);
       raid.ids.raider = raider && raider.id != null ? raider.id : null;
@@ -3601,7 +3599,7 @@ export const onboarding = {
     // holds fire until the line latches, and once it has fled or died it never returns
     // (raid.wingDone). A kept slot (gun-kill/drift restage) is not re-spawned.
     if (!clinic && !raid.wingDone && raid.ids.wing == null) {
-      const wingSpec = claimJumperSpec(true, at(480, -0.6), st.tick);
+      const wingSpec = claimJumperSpec(true, approach.wing, st.tick);
       if (wingSpec) {
         const wing = this.helpers.spawnEntity(wingSpec);
         raid.ids.wing = wing && wing.id != null ? wing.id : null;
@@ -3609,13 +3607,13 @@ export const onboarding = {
     }
     // A throw-target rock right downrange of the raider: the tow pass distance stays short
     // and readable, and the thrown body always has a solid near its release line.
-    this._spawnRaidThrowRock(raid, at(raiderRange + (clinic ? RAID_CLINIC_ROCK_GAP_WU : RAID_ROCK_GAP_WU), 0));
+    this._spawnRaidThrowRock(raid, approach.rock);
     const hauler = this.helpers.spawnEntity({
       type: 'drone',
       name: 'Nervous Hauler',
       team: 2,
       factionId: 'faction_free',
-      pos: haulerPos,
+      pos: approach.hauler,
       vel: { x: 0, z: 0 },
       radius: 12,
       mass: 260,
