@@ -77,8 +77,9 @@ console.log(`PASS ${passed} compost receiver owner groups; ${coreOnly?'explicit 
 // persistent-entity serializer/reconstructor. Only unrelated subsystem ports are no-op adapters.
 // The full browser restore scheduler/native physics are NOT replaced or claimed by this probe.
 const saveSource=source('src/save/saveSystem.js');
+const sanitizeSource=source('src/save/sanitize.js');
 function method(name){const start=saveSource.indexOf(`  ${name}(`);assert(start>=0,name);const end=saveSource.indexOf('\n  },',start);assert(end>start,name);return saveSource.slice(start,end+5)}
-function fn(name){const start=saveSource.indexOf(`function ${name}(`);assert(start>=0,name);return saveSource.slice(start,saveSource.indexOf('\n}',start)+2)}
+function fn(name){const src=sanitizeSource.includes(`function ${name}(`)?sanitizeSource:saveSource;const start=src.indexOf(`function ${name}(`);assert(start>=0,name);return src.slice(start,src.indexOf('\n}',start)+2)}
 const savePorts={console,Map,Set,Object,Array,Number,Math,
  isRestoredCatalogStation:C.isRestoredCatalogStation,restoredCatalogStation:C.restoredCatalogStation,bindRestoredCatalogStation:C.bindRestoredCatalogStation,
  isUnsafePlainKey:k=>k==='__proto__'||k==='constructor'||k==='prototype',
@@ -91,7 +92,7 @@ const savePorts={console,Map,Set,Object,Array,Number,Math,
  indexedWorldRecordEntity:()=>{throw Error('unexpected world-record port')},worldLedgerHoldsId:()=>false,nowMs:()=>0,
  SAVE_IMPORT_MAX_PERSISTENT_ENTITIES:10000,RESTORE_YIELD_SLICE_MS:8};
 const saveContext=vm.createContext(savePorts);
-const constants=['TRANSIENT_ENTITY_SAVE_KEYS','TRANSIENT_ENTITY_FLAGS','TRANSIENT_PLAYER_FLAGS','BOOST_SIM_STATE_KEYS'].map(n=>{const start=saveSource.indexOf(`const ${n} = `);return saveSource.slice(start,saveSource.indexOf(';',start)+1)}).join('\n');
+const constants=['TRANSIENT_ENTITY_SAVE_KEYS','TRANSIENT_ENTITY_FLAGS','TRANSIENT_PLAYER_FLAGS','BOOST_SIM_STATE_KEYS'].map(n=>{const from=sanitizeSource.includes(`const ${n} = `)?sanitizeSource:saveSource;const start=from.indexOf(`const ${n} = `);assert(start>=0,n);return from.slice(start,from.indexOf(';',start)+1)}).join('\n');
 const functions=['plainEntity','shouldSkipEntitySaveKey','attachSavedActivity','sanitizeEntityFlagsForSave','sanitizeBoostForSave','clonePlain','foldNestedSection','worldCaptureLinks','captureSaveSection'].map(fn).join('\n');
 // The save section table is the one capture list. Evaluate its real source INSIDE saveContext (imports and exports stripped, never imported natively) so the stub ports above still apply to the section captures.
 const runIdentitySource=source('src/core/runIdentity.js').replace(/^export /gm,'');

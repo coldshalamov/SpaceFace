@@ -54,9 +54,10 @@ await catalogEntry.evaluate();
 const catalogRestore=catalogEntry.namespace;
 // Actual Save owner methods, with only allocator/entity ports and irrelevant world-ledger inputs adapted.
 const saveSource=read('--save-source','src/save/saveSystem.js');
-const saveHelpers=project(between(saveSource,'function clonePlain(v) {','function mergePlain(')+'\n'
- +between(saveSource,'function isUnsafePlainKey(key) {','function safeStringify(')+'\n'
- +between(saveSource,'function attachSavedActivity(entity, savedActivity) {','function sanitizeEntityFlagsForSave('),{},['clonePlain','attachSavedActivity']);
+const sanitizeSource=read('--sanitize-source','src/save/sanitize.js');
+const slotCardSource=read('--slot-card-source','src/save/saveSlotIdentity.js');
+const fnFrom=(src,name)=>{const s=src.indexOf(`function ${name}(`);assert(s>=0,name);return src.slice(s,src.indexOf('\n}',s)+2)};
+const saveHelpers=project(fnFrom(sanitizeSource,'clonePlain')+'\n'+fnFrom(slotCardSource,'isUnsafePlainKey')+'\n'+fnFrom(saveSource,'attachSavedActivity'),{},['clonePlain','attachSavedActivity']);
 const saveMethods=vm.runInNewContext('({'+between(saveSource,'  _spawnPlayer(saved, entityIdRemap = null) {','  _applySavedVitals(saved) {')+'})',{
  ...catalogRestore,...saveHelpers,SAVE_IMPORT_MAX_PERSISTENT_ENTITIES:100000,RESTORE_YIELD_SLICE_MS:Infinity,nowMs:()=>0,
  worldLedgerHoldsId:()=>false,indexedWorldRecordEntity:()=>null});

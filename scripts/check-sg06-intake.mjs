@@ -176,9 +176,10 @@ async function assertGatedProductionRegistration() {
   assert(defaultSettings.includes("physicsBackend: 'rapier-dynamic'"), 'default game settings must use SG-02 dynamic authority');
   assert(defaultSettings.includes("aiBackend: 'sg06-tactical'"), 'default game settings must use SG-06 tactical AI');
   const saveSystem = read('src/save/saveSystem.js');
-  assert(saveSystem.includes('s.gameplay.aiBackend = DEFAULT_AI_BACKEND'),
+  const sanitize = read('src/save/sanitize.js');
+  assert(sanitize.includes('s.gameplay.aiBackend = DEFAULT_AI_BACKEND'),
     'save restore must canonicalize SG-06 instead of preserving alternate player-facing AI backend forks');
-  assert(saveSystem.includes("const DEFAULT_AI_BACKEND = 'sg06-tactical'"),
+  assert(sanitize.includes("const DEFAULT_AI_BACKEND = 'sg06-tactical'"),
     'save restore must keep SG-06 tactical AI as the canonical backend id');
   assert(saveSystem.includes('this.state.aiEncounter = { schemaVersion: AI_CONTRACT_VERSION, nextSeq: 1, commands: [] }'),
     'save restore must clear transient SG-06 encounter commands and owner state');

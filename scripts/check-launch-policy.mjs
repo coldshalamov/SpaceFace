@@ -381,7 +381,7 @@ for (const option of ['Custom Controller (legacy)', 'Legacy FSM', 'Rapier Observ
   assert.doesNotMatch(settingsScreen, new RegExp(option.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), `Settings must not expose ${option} as a normal play option`);
 }
 
-const saveSystem = read('src/save/saveSystem.js');
+const saveSystem = read('src/save/saveSystem.js') + read('src/save/sanitize.js');
 assert.match(
   saveSystem,
   /s\.gameplay\.physicsBackend\s*=\s*DEFAULT_PHYSICS_BACKEND;\s*s\.gameplay\.aiBackend\s*=\s*DEFAULT_AI_BACKEND;/s,

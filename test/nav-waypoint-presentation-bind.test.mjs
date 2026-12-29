@@ -108,9 +108,11 @@ test('the presentation bind is runtime-only: the save sanitizer drops it', () =>
   // The whitelist in sanitizeNavWaypoint carries only durable fields; a restored waypoint
   // therefore fails closed to pos exactly like a dead entity. Read the sanitizer's field list
   // so a future whitelist edit that persists the runtime id must update this contract.
-  const source = readFileSync(new URL('../src/save/saveSystem.js', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../src/save/sanitize.js', import.meta.url), 'utf8');
   const fnStart = source.indexOf('function sanitizeNavWaypoint');
   assert.ok(fnStart > 0, 'sanitizeNavWaypoint exists');
-  const fnBody = source.slice(fnStart, source.indexOf('\nfunction ', fnStart + 10));
+  const rest = source.slice(fnStart);
+  const fnEnd = rest.search(/\n(export\s+)?function\s/);
+  const fnBody = fnEnd > 0 ? rest.slice(0, fnEnd) : rest;
   assert.ok(!fnBody.includes('presentationEntityId'), 'presentationEntityId must not be persisted');
 });

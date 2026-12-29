@@ -1226,7 +1226,7 @@
         "src/render/spaceBackground.js": 4416,
         "src/render/vfx.js": 15712,
         "src/render/visualFactory.js": 8413,
-        "src/save/saveSystem.js": 6704,
+        "src/save/saveSystem.js": 5895,
         "src/systems/aftermathWrecks.js": 4050,
         "src/systems/alienEcology.js": 4354,
         "src/systems/asteroidSites.js": 5653,
