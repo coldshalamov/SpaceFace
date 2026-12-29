@@ -247,12 +247,12 @@ function autosaveHarness(t, { cloneFloorMs = 0, advanceTick = false, beforeWrite
   const { port } = link;
   const post = port.postMessage.bind(port);
   port.postMessage = (message, transfer) => {
-    if (message.type === 'file') {
-      posts.push(message.payload);
-      const until = performance.now() + cloneFloorMs;
-      while (performance.now() < until) { /* slow clone fixture */ }
-    }
+    if (message.type !== 'file') return post(message, transfer);
+    posts.push(message.payload);
+    // postMessage already pays for the structured clone. Pad only the remainder.
+    const until = performance.now() + cloneFloorMs;
     post(message, transfer);
+    while (performance.now() < until) { /* slow clone fixture */ }
   };
   const saveClient = createSaveClient(port);
   t.after(async () => {
@@ -692,9 +692,12 @@ test('the worker receives one bounded snapshot, with no repeated per-key clone p
   assert.ok(keyCount >= 29);
   assert.ok(h.scheduledTurns <= Math.ceil(keyCount / 2) + 4);
   assert.equal(h.posts.length, 1);
-  assert.ok(completed.payload.workerDispatchMs >= 6);
-  assert.equal(completed.payload.observedHardLimitMet, true);
-  assertCanonicalSaveData(save, await h.raw());
+  assert.ok(completed.payload.workerDispatchMs >= 6.2);
+  assert.equal(completed.payload.observedHardLimitMet, true,
+    JSON.stringify(completed.payload.blockingSamples));
+  const raw = await h.raw();
+  assertCanonicalSaveData(save, raw);
+  assert.deepEqual(h.posts[0].data, JSON.parse(raw).data);
 });
 
 test('crowded-flight probe keeps listeners and records settle wait for in-flight autosave', () => {
