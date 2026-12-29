@@ -1,7 +1,8 @@
 // W2-TITLE-DWELL-1: the sliced salvo builds the same group as the synchronous one, yielding between sections.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createVfxPrecompileSalvo, buildVfxPrecompileSalvoSliced, VFX_SALVO_SECTION_LABELS } from '../src/render/vfx.js';
+import { createVfxPrecompileSalvo, buildVfxPrecompileSalvoSliced } from '../src/render/vfx.js';
+import { VFX_SALVO_SECTION_LABELS } from '../src/render/vfx/salvoSections.js';
 
 const shape = (g) => g.children.map((c) => `${c.type}:${c.name}`);
 

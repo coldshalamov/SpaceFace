@@ -24,9 +24,9 @@ import {
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-function sliceFn(source, name, nextName) {
-  const start = source.indexOf(`  ${name}(`);
-  const end = source.indexOf(`  ${nextName}(`, start + 1);
+function sliceFn(source, name) {
+  const start = source.indexOf(`export function ${name}(`);
+  const end = source.indexOf('\nexport function ', start + 1);
   assert.ok(start >= 0 && end > start, `${name} source span`);
   return source.slice(start, end);
 }
@@ -59,10 +59,10 @@ test('overflow jet reuses the swept sheet at a lower station count', () => {
 test('player production reverse still admits zero needle sprites', () => {
   assert.equal(reverseNeedleEmissionAllowed(true), false);
   assert.equal(productionPlayerReverseNeedleSprites(), 0);
-  const vfxSource = readFileSync(resolve(ROOT, 'src/render/vfx.js'), 'utf8');
-  assert.match(vfxSource, /reverseNeedleEmissionAllowed\(this\._usesProductionThruster/);
-  const reverseFn = sliceFn(vfxSource, '_emitReverseNozzleTrail', '_onBoost');
-  const driveFn = sliceFn(vfxSource, '_emitEngineTrail', '_ensureOverflowJets');
+  const trailUpdates = readFileSync(resolve(ROOT, 'src/render/vfx/updates/trailUpdates.js'), 'utf8');
+  assert.match(trailUpdates, /reverseNeedleEmissionAllowed\(vfx\._usesProductionThruster/);
+  const reverseFn = sliceFn(trailUpdates, 'emitReverseNozzleTrail');
+  const driveFn = sliceFn(trailUpdates, 'emitEngineTrail');
   assert.doesNotMatch(reverseFn, /_spawnSprite|_spawnParticle/);
   assert.doesNotMatch(driveFn, /_spawnTrailStreak|_spawnSprite|_spawnParticle/);
   const retro = readFileSync(resolve(ROOT, 'src/render/thruster/systems/playerRetroVolume.js'), 'utf8');

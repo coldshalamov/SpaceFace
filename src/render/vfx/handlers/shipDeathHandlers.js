@@ -225,3 +225,17 @@ export function onShipDeathPop(vfx, p) {
 const DYING_TRAIL_CAP = 12;
 
 const DYING_TRAIL_FALLBACK_S = 0.4;
+
+export function emitJuiceCue(vfx, id, p, magnitude = 1) {
+    const pos = vfx._posFrom(p, p && (p.targetId ?? p.entityId ?? p.sourceId ?? p.id));
+    const reduced = vfx._isReduced();
+    vfx.bus.emit('presentation:vfxCue', {
+      id,
+      lane: id.split('.')[0],
+      pos: pos || (p && p.pos) || null,
+      magnitude,
+      flashReduced: reduced,
+    });
+    // entity:killed already has a positioned death voice on the impact timeline.
+    if (id !== 'combat.damage.kill') vfx.bus.emit('audio:cue', { id });
+  }

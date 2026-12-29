@@ -161,7 +161,7 @@ assert.equal(thrusterManifest.generator, 'scripts/generate-thruster-textures.mjs
 assert.equal(thrusterManifest.deterministic, true, 'thruster texture manifest must declare deterministic generation');
 assert(Array.isArray(thrusterManifest.textures) && thrusterManifest.textures.length > 0,
   'thruster texture manifest must list generated textures');
-const vfxSource = text('src/render/vfx.js');
+const vfxSource = text('src/render/vfx/handlers/shared.js');
 assert.match(vfxSource, /collectThrusterTextureIds\(\)/,
   'runtime thruster loading must use the registered recipe texture ids');
 assert.match(vfxSource, /`assets\/fx\/thruster\/\$\{id\}\.png`/,

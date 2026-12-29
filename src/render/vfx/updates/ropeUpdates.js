@@ -1,6 +1,8 @@
 // Per-frame rope update passes, moved out of vfx.js (STRUCT-SPLIT-VFX-UPDATES).
 // Verbatim; vfx.js keeps one-line delegates so per-frame order is unchanged.
 
+import { FieldForcePresentation } from '../../forceLanguage/fieldForcePresentation.js';
+import { GyreSnarePresentation } from '../../forceLanguage/gyreSnarePresentation.js';
 import { representativeActorForId, structuralActorIsSuperseded } from '../../representativeCombatActors.js';
 import { updateMonofilamentBlade as updateMonofilamentBladeLib } from '../monofilamentBlade.js';
 import { powerHeld, powerPreviewPlan } from '../../../data/powerPreview.js';
@@ -786,3 +788,18 @@ function localizeCueStrip(host, { positions, indexCount }) {
     positions[i + 2] = (Number.isFinite(z) ? z : 0) + delta.z;
   }
 }
+
+export function initFieldGeometry(vfx) {
+    if (!vfx._scene || vfx._fieldGeomInitialized) return;
+    vfx._fieldGeom = new FieldForcePresentation(vfx._scene, {
+      toLocal: vfx._combatBeamLocalizer || ((x, z, out) => vfx._toLocalXZ(x, z, out)),
+    });
+    vfx._fieldGeomInitialized = true;
+  }
+
+export function initGyreSnare(vfx) {
+    if (!vfx._scene || vfx._gyreSnareFx) return;
+    vfx._gyreSnareFx = new GyreSnarePresentation(vfx._scene, {
+      toLocal: vfx._combatBeamLocalizer || ((x, z, out) => vfx._toLocalXZ(x, z, out)),
+    });
+  }

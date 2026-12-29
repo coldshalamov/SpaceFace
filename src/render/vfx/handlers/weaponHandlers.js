@@ -2,6 +2,10 @@
 // Zero behaviour change: bodies are the host methods verbatim with this. -> vfx.;
 // vfx.js keeps one-line delegates; subscriptions dispatch through them.
 
+import { sceneLightPool } from '../../nocturne/bridge.js';
+import { BombDetonationVfx } from '../bombDetonationVfx.js';
+import { CombatContactVfx, sampleCollisionMatter, spawnCollisionSparks } from '../combatContactVfx.js';
+import { collisionEventClass } from '../effectsCause.js';
 import { BreakawayHardware, breaksFitting } from '../breakawayHardware.js';
 import { CRUSH_PRIORITY, crushColorCss, crushHue, crushPlan, isCrushMoment } from '../crushRead.js';
 import { HIT_TONE_ARMOR, HIT_TONE_HULL, HIT_TONE_PLAYER, reflectAxis, seed01, seedSigned } from '../bodyHitRead.js';
@@ -872,3 +876,124 @@ function isProductionPhysicsImpactReceipt(payload) {
     || !Number.isFinite(payload.impulse) || !(payload.impulse > 0)) return false;
   return true;
 }
+
+export function emitLowCollisionContact(vfx, p) {
+    if (!vfx._scene || !p || !p.pos) return false;
+    const video = vfx.state && vfx.state.settings && vfx.state.settings.video;
+    const lowQuality = !!video && (
+      video.particleQuality === 'low'
+      || video.qualityPreset === 'low'
+      || video.qualityPreset === 'integrated'
+      || video.qualityPreset === 'igpu60'
+    );
+    const maxLowContacts = lowQuality ? 6 : 12;
+    if ((vfx._frameLowContactEmits | 0) >= maxLowContacts) return false;
+    vfx._frameLowContactEmits = (vfx._frameLowContactEmits | 0) + 1;
+    // The contact seat can draw and still must not skip the slam class or the scar.
+    const seated = vfx._emitCombatContact('contact', p) === true;
+    const accessibility = resolveVfxAccessibilityProfile(vfx.state && vfx.state.settings);
+    const reduced = accessibility.flashOpacityScale < 1;
+    const base = vfx._collisionContactAxis(p);
+    const nx = Math.cos(base);
+    const nz = Math.sin(base);
+    const tx = -nz;
+    const tz = nx;
+    const serial = vfx._collisionPatternSerial(p);
+    // Severity from real exchanged momentum: dp is impulse·impactScale (mass·wu/s), so a full
+    // speed hull contact (~8-20k) reads meaningfully hotter than a docking graze (~hundreds).
+    // The composed hit and the bespoke spall scale together — a hard bounce throws further.
+    const impactDp = Number(p && p.dp) || Math.abs(Number(p && p.impulse)) || 0;
+    const severity = Math.max(0.06, Math.min(0.95, 0.06 + impactDp / 14000));
+    const mag = 0.7 + severity * 0.9;
+    // The receipt's own causality decides its structural band: a player ram outranks an ambient
+    // NPC/terrain scrape, and a player-facing contact admits per primitive group.
+    const admission = vfx._collisionAdmission(p, severity);
+    const playerContact = isPlayerFacingVfxAdmission(admission);
+    const matter = sampleCollisionMatter(vfx._contactMatter ||= {},
+      collisionVisualEntity(vfx, p.aId, p.aGeneration), collisionVisualEntity(vfx, p.bId, p.bGeneration), p, tx, tz);
+    if (matter.filings && vfx._leanEffects && !vfx._tableVfxCulled(p.pos.x, p.pos.z)) {
+      const local = vfx._toLocalXZ(p.pos.x, p.pos.z, vfx._spawnLocalXZ);
+      spawnCollisionSparks(vfx._leanEffects, local, p, base, reduced, serial, matter.slide, matter.filings);
+    }
+    // Opposed tangent scars and dust tongues keep the contact axis readable without inventing an
+    // outward half-space or escalating a routine solver contact into damage/control/destruction.
+    const gate = vfx._spectacleGate('impact', p.pos.x, p.pos.z);
+    vfx._noteHullScarFromContact(p, tx, tz, severity);
+    if (!seated) {
+    for (const side of [-1, 1]) {
+      vfx._spawnProjectileTrailStreak(
+        p.pos.x + nx * side * 0.06, 0.16, p.pos.z + nz * side * 0.06,
+        reduced ? 0.20 : 0.28, 0.05 * mag, (reduced ? 1.1 : 1.8) * mag,
+        (reduced ? 0.24 : 0.46) * accessibility.flashOpacityScale,
+        '#ead6b8', 0, 0, tx * side, tz * side,
+      );
+      if (gate.drawSprites) {
+        vfx._spawnSprite(SPR_PUFF,
+          p.pos.x + nx * side * 0.12, 0.04, p.pos.z + nz * side * 0.12,
+          reduced ? 0.36 : 0.52, 0.45 * mag, (reduced ? 1.1 : 1.8) * mag,
+          (reduced ? 0.12 : 0.22) * accessibility.flashOpacityScale * gate.peakScale, 0,
+          '#786a5b', nx * side * 1.2 * mag, nz * side * 1.2 * mag, 2.2, base,
+        );
+      }
+    }
+    }
+    // Both bodies met on the same axis. Neither half is an outward normal.
+    _impactOpts.vx = matter.vx; _impactOpts.vy = 0; _impactOpts.vz = matter.vz;
+    _impactOpts.serial = serial;
+    _impactOpts.targetId = matter.targetId;
+    _impactOpts.eventClass = collisionEventClass(severity);
+    _impactOpts.priority = Math.max(0.3 + severity * 0.4, admission.admissionPriority);
+    _impactOpts.hero = false;
+    vfx._impactPartialAdmission = playerContact;
+    const composed = vfx._composeImpact(
+      p.pos.x, matter.height, p.pos.z, nx, 0, nz, false, severity, matter.material, 1.6 * mag, _impactOpts,
+    );
+    vfx._impactPartialAdmission = false;
+    if (!seated && !composed && vfx._leanEffects?.fragments) {
+      const local = vfx._toLocalXZ(p.pos.x, p.pos.z, vfx._spawnLocalXZ);
+      vfx._leanEffects.fragments.spawnCollisionSpall(local.x, matter.height, local.z, nx, 0.4, nz, reduced ? 6 : 12, matter.material);
+    }
+    return true;
+  }
+
+export function emitBombMaterial(vfx, event, p) {
+    if (!vfx._scene || !p?.pos) return false;
+    if (!vfx._bombDetonationVfx) vfx._bombDetonationVfx = new BombDetonationVfx(vfx._scene, {
+      toLocal: vfx._combatBeamLocalizer || ((x, z, out) => vfx._toLocalXZ(x, z, out)),
+    });
+    return vfx._bombDetonationVfx.emit(event, p, vfx.state);
+  }
+
+export function emitCombatContact(vfx, kind, p) {
+    if (!vfx._scene?.add || !p || getLoadSession(vfx.state?.render)?.holds.vfxFrozen === true) return false;
+    const pos = p.receipt?.point || p.position || p.pos || vfx._ent(p.targetId ?? p.aId)?.pos;
+    if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return false;
+    const player = vfx._ent(vfx.state?.playerId);
+    if (player?.pos) {
+      const look = tableLookAtDelta(vfx.state, player.pos, pos, _tableLookAtScratch);
+      if (!shouldDrawTableVfx(look.x, look.z, vfx._tableVfxDrawWu || tableVfxDrawWuFromState(vfx.state))) return false;
+    }
+    if (!vfx._combatContactVfx) vfx._combatContactVfx = new CombatContactVfx(vfx._scene, {
+      toLocal: vfx._weaponPresenterLocalizer,
+    });
+    return vfx._combatContactVfx.emit(kind, p, vfx.state);
+  }
+
+export function emitContactLight(vfx, contact, pos, kind, opts, priority) {
+    const band = vfx._contactLightPriority(kind, opts, priority);
+    const owned = contact?.lightSource;
+    if (owned) {
+      if (sceneLightPool(vfx._scene)?.registry.get(owned.id) !== owned) {
+        contact.lightOwner = contact.lightSource = null;
+        contact.lightPriority = 0;
+      } else if (band <= contact.lightPriority + 1e-6) return true;
+    }
+    const request = { ...opts, priority: band, contact };
+    if (vfx._fanLightOpacity && request.peak != null) request.peak /= vfx._fanLightOpacity;
+    const ok = vfx._eventLight(pos, kind, request);
+    if (ok && contact) {
+      contact.lightOwner = kind;
+      contact.lightPriority = band;
+    }
+    return ok;
+  }

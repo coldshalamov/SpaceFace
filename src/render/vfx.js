@@ -1,11 +1,12 @@
-import { onShipDropIn, onKilled, onDyingHullBegin, onDyingHullRuptured, onDyingHullLost, onChainEntitySpawned, onSurvivorPodEjected, onBossPieceTorn, onThrust, onBoost, onDash, onShipRcsPulse, onShipDeathPop } from './vfx/handlers/shipDeathHandlers.js';
+import { onShipDropIn, onKilled, onDyingHullBegin, onDyingHullRuptured, onDyingHullLost, onChainEntitySpawned, onSurvivorPodEjected, onBossPieceTorn, onThrust, onBoost, onDash, onShipRcsPulse, onShipDeathPop, emitJuiceCue } from './vfx/handlers/shipDeathHandlers.js';
 import { onCallinStrike, onBroodBurst, onBroodKills } from './vfx/handlers/swarmHandlers.js';
 import { onArcadeWebGlContextLost, onProjectileHit, onPresentationCue, onDirectMiningPresentationCue, onDirectTravelPresentationCue, onDestroyed, onArcadeCausalReceipt, onArcadeStructuralPresentationCue, onStationSideEvent, onCeresJobActionReceipt, onMiningStart, onMiningStop, onBladeStruck, onHullTrick, onChainPhysicsImpact, onChainEntityKilled, onChainWreckRecorded, onHazardBoundary, onFreightLaneWarning, onJumpArriveGateEmergence, onCruiseCharging, onCruiseEngaged, onCruiseDropped, onChargeDetonated, onLightBlast, onAsteroidShatter, onWreckResolved, onGhostResolved, onGhostEscaped, onEnvironmentDetonated, onSalvageCutComplete, onSalvageCompleted, onActionVfx, onHaulSlam, onMiningTick, onMiningYield } from './vfx/handlers/worldHandlers.js';
-import { updateDyingHulls, updateHullDustWake, updateEngineWash, updateApexFlare, updateWreckWisps, updateDamageVenting, updateEnergy, updateEnergyPlume, updateProductionRcs, updateEnemyAllocatedThrusters, updateRetroVolume, updateStatusAttachedVfx, updateTumbleBodyLanguageVfx, updateEngineFeelPuffs, updateRibbonTrails } from './vfx/updates/trailUpdates.js';
-import { updateCauseMarks, updatePendingDetonations, updateMasslineReleaseArc, updateMasslineLatchRim, updateVerbMarks, updatePowerPreview, updateMasslineSwingTrace, updateMasslineChainReadout, updateMonofilamentBlade as updateMonofilamentBladePass, updateTetherCable, updatePowerFx, updateFieldGeometry, updateGyreSnare, updateGyrePayloadLight, updateLootMagnet, updateMomentumSinkPresentation, updateEnergyMassline } from './vfx/updates/ropeUpdates.js';
-import { updateTransitSweep, updateStationSideEvents, updateStationOperationVfx, updateStationNightLights, updateBeaconLampLife, updateCeresJobActionVfx, updateLawHeatTelegraph, updateMiningBeam, updateWantedSearchRing, updateCustomsWeirLines, updateRouteRibbon, updateHeldThrow, updateDockingCradle as updateDockingCradlePass, updateStormRead, updateStormZones, updateFreightLane, updateBerthLights, updateHaulRims, updateSalvageLamp, updateGateEmergence, updateSeamMarkers, updateThrownBodyTails, updateShipMarkers, updateProBuildPresentations, updatePlanetSkim, updateEnvironmentMaterialVfx } from './vfx/updates/worldUpdates.js';
-import { PLAYER_FACING_CONTACT_PRIORITY_FLOOR, SPR_COMBUSTION, SPR_FLASH, SPR_PUFF, _arcadeStructuralBurstReq, _impactOpts, _tableLookAtScratch, collisionVisualEntity, resolveMasslineAccessibilityPolicy, EMPTY_TRAIL_SOCKETS, SPR_RING, weaponImpacts, richEngineTrailsEnabled, RIBBON_NPC_OWNER_CAP, thrusterSocketFor, socketViewFor, releaseKillHold, LOOT_MAGNET_MAX_TRAILED, writeTetherVisualEndpoints, hideCue, cueChanged, commitLineStrip, publishCue, scaleTint } from './vfx/handlers/shared.js';
-import { onDamage, onFloorLanding, onPhysicsImpact, onCollision, onArcadeBankShot, onLawHeatChanged, onBombDetonated, onShockwavePass, onBombFieldEnded, onBombDestroyed, onCollisionConsequence, onCollisionDebris, onCollisionTearOff, onMineStruck, onMineTurned, onCrushed, onWeaponVent, onCombatTumbled } from './vfx/handlers/weaponHandlers.js';
+import { updateDyingHulls, updateHullDustWake, updateEngineWash, updateApexFlare, updateWreckWisps, updateDamageVenting, updateEnergy, updateEnergyPlume, updateProductionRcs, updateEnemyAllocatedThrusters, updateRetroVolume, updateStatusAttachedVfx, updateTumbleBodyLanguageVfx, updateEngineFeelPuffs, updateRibbonTrails, initEnergy, emitDyingSputter, emitReverseNozzleTrail, emitEngineTrail, emitSeekerTells, emitProjectileTrails, emitTrails, emitDamageSmoke } from './vfx/updates/trailUpdates.js';
+import { updateCauseMarks, updatePendingDetonations, updateMasslineReleaseArc, updateMasslineLatchRim, updateVerbMarks, updatePowerPreview, updateMasslineSwingTrace, updateMasslineChainReadout, updateMonofilamentBlade as updateMonofilamentBladePass, updateTetherCable, updatePowerFx, updateFieldGeometry, updateGyreSnare, updateGyrePayloadLight, updateLootMagnet, updateMomentumSinkPresentation, updateEnergyMassline, initFieldGeometry, initGyreSnare } from './vfx/updates/ropeUpdates.js';
+import { updateTransitSweep, updateStationSideEvents, updateStationOperationVfx, updateStationNightLights, updateBeaconLampLife, updateCeresJobActionVfx, updateLawHeatTelegraph, updateMiningBeam, updateWantedSearchRing, updateCustomsWeirLines, updateRouteRibbon, updateHeldThrow, updateDockingCradle as updateDockingCradlePass, updateStormRead, updateStormZones, updateFreightLane, updateBerthLights, updateHaulRims, updateSalvageLamp, updateGateEmergence, updateSeamMarkers, updateThrownBodyTails, updateShipMarkers, updateProBuildPresentations, updatePlanetSkim, updateEnvironmentMaterialVfx, initPools, initCombatBeams, initArcadeStructural, initWeaponPresenter, initMiningBeam, initTetherCable, initMasslineReleaseArc, initMasslineSwingTrace, initPowerPreview, initTelekinesisVfx, initTargetReticle, initMasslineChainReadout, initMonofilamentBlade, initDockingCradle, initStormZones, initFreightLane, initBerthSplat, initSalvageLamp, initApexFlare, initSeamMarkers, initPlanetSkim, initRibbonTrails, emitKillFlash, emitGasAftermath, emitCeresJobActionVfx, emitGasAblation } from './vfx/updates/worldUpdates.js';
+import { VFX_SALVO_SECTIONS } from './vfx/salvoSections.js';
+import { PLAYER_FACING_CONTACT_PRIORITY_FLOOR, SPR_COMBUSTION, SPR_FLASH, SPR_PUFF, _arcadeStructuralBurstReq, _impactOpts, _tableLookAtScratch, collisionVisualEntity, resolveMasslineAccessibilityPolicy, EMPTY_TRAIL_SOCKETS, SPR_RING, weaponImpacts, richEngineTrailsEnabled, RIBBON_NPC_OWNER_CAP, thrusterSocketFor, socketViewFor, releaseKillHold, LOOT_MAGNET_MAX_TRAILED, writeTetherVisualEndpoints, hideCue, cueChanged, commitLineStrip, publishCue, scaleTint, PROJECTILE_TRAIL_DIAG_CLASSES } from './vfx/handlers/shared.js';
+import { onDamage, onFloorLanding, onPhysicsImpact, onCollision, onArcadeBankShot, onLawHeatChanged, onBombDetonated, onShockwavePass, onBombFieldEnded, onBombDestroyed, onCollisionConsequence, onCollisionDebris, onCollisionTearOff, onMineStruck, onMineTurned, onCrushed, onWeaponVent, onCombatTumbled, emitLowCollisionContact, emitBombMaterial, emitCombatContact, emitContactLight } from './vfx/handlers/weaponHandlers.js';
 import { onLawHeatScan, onPickup } from './vfx/handlers/powerHandlers.js';
 import { onRopeCatch, onRopeLaunch, onChainContactPayload, onTumbleRecovering, onTumbleRecovered } from './vfx/handlers/ropeHandlers.js';
 import { npcPropulsionVisible } from './npcPropulsionOwnership.js';
@@ -14,9 +15,9 @@ import { getLoadSession } from '../core/loadSession.js';
 import { foundryGroundEventSpec } from './arenaSets/foundryEventLight.js';
 import { CRYO_PLUME } from '../data/cryoLevel.js';
 
-import { mineralSeamGeometry } from './vfx/mineralSeams.js';
-import { getWorldFrame, noteWorldLayer, worldNowFor } from './worldFrame.js';
-import { latchNinePropulsionAwake, createLatchNinePlumeBatch } from './latchNineVisuals.js';
+
+import { getWorldFrame, noteWorldLayer, worldNowFor, notePresentationFrame } from './worldFrame.js';
+import { latchNinePropulsionAwake } from './latchNineVisuals.js';
 // Presentation receives receipts. GPU records own shards, sparks, exhaust streaks, smoke
 // and breakup fragments. The host advances one clock and commits only changed ranges.
 // See _initPools, _subscribe, update, vfx/transientSprites.js and _clearWorldTransientMatter.
@@ -30,22 +31,20 @@ import { createMaterialContactRead, readMaterialContact } from './vfx/materialDi
 import { createLineHardware } from './lineHardware.js';
 
 import { modelTruthPlumeSocketName, modelTruthTrailSocketName } from '../data/modelTruth.js';
-import { isCeresWorkfleetPropulsion, ceresWorkfleetPropulsionAwake, createCeresWorkfleetPlumeBatch } from './ceresWorkfleetVisuals.js';
+import { isCeresWorkfleetPropulsion, ceresWorkfleetPropulsionAwake } from './ceresWorkfleetVisuals.js';
 import { ActionVfx, ACTION_VFX_EVENTS } from './actionVfx.js';
 import { StationOperationVfx } from './vfx/stationOperationVfx.js';
-import { BombDetonationVfx } from './vfx/bombDetonationVfx.js';
+
 import { createDoctrineTellMethods } from './vfx/doctrineTellVfx.js';
 import { createTetherCableEventMethods } from './vfx/tetherCableEventMethods.js';
 import { createNpcJobSignatureMethods } from './vfx/npcJobSignatureMethods.js';
 import { createPresentedSockets, buildPresentedSockets, tumbleVentPose } from './vfx/presentedSockets.js';
 import { StatusMatterVfx } from './vfx/statusMatterVfx.js';
-import { hash32 } from '../core/rng.js';
+
 import { wreckIsHauled } from './haulPresentation.js';
 import { poolCoverBudgetForPreset } from '../core/videoSettingsDefaults.js';
-import {
-  CombatContactVfx, emitCombatShatter, emitHaulBurst, emitHaulGrew, emitHaulLost, emitHaulShed, emitWinchCut, sampleCollisionMatter, spawnCollisionSparks,
-} from './vfx/combatContactVfx.js';
-import { DamagedPortVfxPlanner, captureDamagePoint, projectDamagePoint } from './vfx/damagedPortVfx.js';
+import { emitCombatShatter, emitHaulBurst, emitHaulGrew, emitHaulLost, emitHaulShed, emitWinchCut } from './vfx/combatContactVfx.js';
+import { DamagedPortVfxPlanner, captureDamagePoint } from './vfx/damagedPortVfx.js';
 
 import {
   arrivalReadForSpawn,
@@ -54,26 +53,11 @@ import {
   ARRIVAL_BRAKE_LIFE_S,
   ARRIVAL_STREAK_LIFE_S,
 } from './arrivalRead.js';
-import {
-  SEEKER_TELL_COLOR_OTHER,
-  SEEKER_TELL_COLOR_YOU,
-  SEEKER_TELL_GAIN_OTHER,
-  SEEKER_TELL_GAIN_YOU,
-  SEEKER_TELL_LIFE_S,
-  SEEKER_TELL_MAX_ACTIVE,
-  SEEKER_TELL_MAX_RANGE_WU,
-  SEEKER_TELL_REDUCED_PERIOD_MUL,
-  seekerTellLit,
-  seekerTellPhase,
-  seekerTellSizes,
-  seekerSampleUrgency,
-  seekerTellClampJaws,
-  seekerTellDangerTone,
-} from './seekerTell.js';
-import { resolveSteeringView } from '../systems/racingSteer.js';
-import { createToolConduitGeometry, installToolConduitShader } from './toolConduit.js';
-import { FieldForcePresentation } from './forceLanguage/fieldForcePresentation.js';
-import { GyreSnarePresentation } from './forceLanguage/gyreSnarePresentation.js';
+import { SEEKER_TELL_COLOR_YOU, SEEKER_TELL_GAIN_YOU, SEEKER_TELL_LIFE_S, SEEKER_TELL_REDUCED_PERIOD_MUL, seekerTellClampJaws } from './seekerTell.js';
+
+
+
+
 
 
  // PORT-PRO-FIVE KINETIC CATALYSTS
@@ -82,43 +66,30 @@ import { createEmergentPrimitivePools } from './forceLanguage/emergentPrimitiveP
 import { emergentPicture } from '../data/emergentPrimitives.js';
 import { EmergentPayloadPresentation } from './forceLanguage/emergentPayloadPresentation.js';
 import { fieldSignature } from './forceLanguage/catalog.js';
-import { createForceSurfacePrecompileMesh } from './forceLanguage/sweptSurfaceBatch.js';
-import { createEnergyVolume, createPlumeMaterial, createPlumeVolume } from './energy/energyMaterials.js';
-import {
-  createPrecompileTrailSurfaces,
-  createRibbonTrail,
-  createRibbonTrailBatch,
-} from './engineTrailSurfaces.js';
+
+
+import { createRibbonTrail, createRibbonTrailBatch } from './engineTrailSurfaces.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { indexedShipLikeScan, indexedTypeScan, entityIndexLaneVersion } from '../world/livingWorldViews.js';
 import { resolveFractureProgress, resolveVeinFracturePattern } from './asteroidMotionPresentation.js';
 
-import { notePresentationFrame } from './worldFrame.js';
+
 import { MOMENTUM_SINK_STATUS_ID } from '../data/combatDefs.js';
-import {
-  partIdFromSlotUrls,
-  resolveEngineProfile,
-  resolveEngineProfileId,
-  getEngineProfileBase,
-  resolveMuzzleProfile,
-  resolveImpactPresentationProfile,
-  buildProjectileTrailSpawnPlan,
-  createProjectileTrailSpawnPlanScratch,
-} from './vfxProfiles.js';
+import { partIdFromSlotUrls, resolveEngineProfile, resolveEngineProfileId, getEngineProfileBase, resolveMuzzleProfile, resolveImpactPresentationProfile, createProjectileTrailSpawnPlanScratch } from './vfxProfiles.js';
 import { createRenderFrameMembrane } from './frameCoordinates.js';
 import {
   beginPresentedAnchorFrame, endPresentedAnchorFrame, presentedAnchorRot, presentedAnchorXZ,
 } from './presentedAnchor.js';
-import { presentedAlpha, readPresentedPose } from './presentedFrameRecord.js';
+import { presentedAlpha } from './presentedFrameRecord.js';
 import { representativeActorForId } from './representativeCombatActors.js';
 
 
 
-import { discEmitter, SAUCER_ID, SAUCER_WEAPON_SLOTS } from '../data/saucer.js';
-import { fittedMuzzlePose } from './weapons/clearedSocket.js';
-import { ACTIVE_COMBAT_BEAM_CAPACITY } from '../runtime/combatBeamFrames.js';
-import { weaponReceiptOwner } from '../runtime/requiredWeaponOutcomes.js';
-import { lockCueGain, lockCueRecipe } from '../audio/combatVerbCues.js';
+import { SAUCER_ID } from '../data/saucer.js';
+
+
+
+
 import { readOwnedExceptionalSpeed } from './velocityLanguage.js';
 import {
   shouldDrawTableVfx,
@@ -221,19 +192,15 @@ import {
   scanSweepIntensity,
   suspicionDisplayIntensity,
 } from './lawHeatTelegraphVfx.js';
-import { ContinuousPlumeSystem } from './thruster/systems/continuousPlume.js';
 
-import {
-  FamilyProductionFleet,
-  FLEET_MAX_SHIPS,
-  FLEET_SOCKETS_PER_SHIP,
-} from './thruster/systems/familyFleet.js';
+
+
 import { PlasmaStreamSystem } from './thruster/systems/plasmaStream.js';
 import {
   PLAYER_PLASMA_STREAM_RECIPE,
   PLAYER_RETRO_VOLUME_RECIPE,
 } from './thruster/recipes/plasmaStreamRecipe.js';
-import { PlayerRetroJets, reverseNeedleEmissionAllowed } from './thruster/systems/playerRetroVolume.js';
+
 import {
   OverflowRibbonJets,
   OVERFLOW_ROLE_MAIN,
@@ -242,15 +209,8 @@ import {
   OVERFLOW_ROLE_VENT_PORT,
   OVERFLOW_ROLE_VENT_STARBOARD,
 } from './thruster/systems/overflowRibbonJets.js';
-import {
-  KESTREL_MAIN_PLUME_RECIPE,
-  KESTREL_RCS_RECIPE,
-} from './thruster/recipes/kestrelRecipes.js';
-import {
-  resolveThrusterRecipes,
-  collectThrusterTextureIds,
-  listThrusterRecipePacks,
-} from './thruster/recipes/registry.js';
+
+
 import {
   allocateThrusters,
   buildCommandedWrench,
@@ -261,24 +221,10 @@ import {
   THRUSTER_ROLES,
 } from './thruster/thrusterAllocator.js';
 import { arenaFloorLawFor } from '../data/arenaFloorLaw.js';
-import { PersistentCombatBeamPool, beamViewDistance, createPersistentBeamPrecompileMeshes } from './combat/persistentBeams.js';
+import { beamViewDistance } from './combat/persistentBeams.js';
 import { isComposedMiningCue, isComposedTravelCue } from './vfx/worldCueRecipes.js';
 import { isCachedFlipbookTexture } from './combat/flipbookSprites.js';
-import {
-  createWeaponVfxPresenter,
-  createEnergyBoltPrecompileMesh,
-  WeaponDischargePool,
-  IMPACT_KIND,
-  WeaponRibbonPool,
-  DistortionField,
-  HullScorchPool,
-  recipeUsesSweptMuzzle,
-  resolveWeaponRecipe,
-  WEAPON_SOCKET_NAME,
-  visiblePointLightBudget as weaponVisiblePointLightBudget,
-  WEAPON_LIGHT_POOL_SIZE,
-  worldSizeForPixels,
-} from './weapons/index.js';
+import { recipeUsesSweptMuzzle, resolveWeaponRecipe, visiblePointLightBudget as weaponVisiblePointLightBudget, WEAPON_LIGHT_POOL_SIZE, worldSizeForPixels } from './weapons/index.js';
 import {
   explosionPattern01,
   explosionPatternSigned,
@@ -292,37 +238,28 @@ import {
   writeImpactRecord,
 } from './combat/impactEventRecord.js';
 import { markKindForMaterial } from './weapons/contactMarks.js';
-import { ArcadeStructuralFx } from './combat/arcadeStructuralFx.js';
-import { createGasSystem } from './combat/gas/gasVolumeField.js';
-import { createTransientSpriteMethods, POP_CAP, SPRITE_CAP } from './vfx/transientSprites.js';
-import { createGpuParticlePool } from './vfx/gpuParticlePool.js';
+
+
+import { createTransientSpriteMethods } from './vfx/transientSprites.js';
+
 import { VFX_WAKE_PHASE_AFTER, buildVfxWakeTable, createVfxWakeRegistry } from './vfx/vfxWakeRegistry.js';
 import { BODY_SOCKET_ROLES, createBodySocketReader, socketAuthoredForward, socketRetroIris } from './thruster/bodySockets.js';
 import { GAS_VOLUME_PAYLOAD_READY } from './combat/gas/gasVolumeData.js';
 import { DENSITY_VOLUME_PAYLOAD_READY } from './combat/densityVolumeData.js';
-import { ExplosionRupture, explosionSourceMaterial } from './combat/explosionRupture.js';
-import { TetherWebFx } from './combat/tetherWebFx.js';
-import { RockCuePresentation } from './rockCuePresentation.js';
-import { CombatRewardFlight } from './combat/combatRewardFlight.js';
-import { NpcCableFx } from './combat/npcCableFx.js';
-import {
-  commitInstancedSpriteBuckets,
-  createInstancedSpriteBuckets,
-  flipbookSheetTexture,
-  resetInstancedSpriteBuckets,
-  writeInstancedSprite,
-} from './combat/instancedSpritePool.js';
+import { explosionSourceMaterial } from './combat/explosionRupture.js';
+
+
+
+
+
 import { registerDynamicBufferOwner, replaceDynamicBufferAttribute, unregisterDynamicBufferOwner } from './dynamicBufferRanges.js';
-import { createSideJets } from './vfx/sideJets.js';
+
 import { resolveRcsFirings, resolveActuatorScale, mainDriveDemand } from './rcsJets.js';
 import { PROPULSION_PROFILES } from '../core/flight/propulsionCatalog.js';
-import { resolveForceNeonScale, MASSLINE_CABLE_BLUE, MASSLINE_CABLE_AMBER, resolveMasslineCableProfile, resolveTetherCableView } from './masslinePresentation.js';
-import {
-  createMasslineCenterline,
-  writeMasslineCenterline,
-} from './masslineCableSurface.js';
-import { createMasslineRopeMaterial, createMasslineRopeSurface, writeMasslineRope } from './masslineRope.js';
-import { createMasslineReleaseArcPlan } from './masslineReleaseArc.js';
+import { resolveForceNeonScale, resolveTetherCableView } from './masslinePresentation.js';
+
+
+
 import {
   DEATH_MASS_TIER_THRESHOLDS,
   DEATH_TIER_CLASS_ID,
@@ -343,36 +280,28 @@ export {
   resolveDeathPresentationClass,
   scaleDeathExplosionRadius,
 };
-import { MasslineReleaseMatter } from './vfx/masslineReleaseMatter.js';
-import { GateAperture } from './vfx/gateAperture.js';
-import { MASSLINE_SWING_TRACE_CAPACITY, MASSLINE_SWING_TRACE_REACH_RAD, SWING_HAUL_EVENTS, clearSwingHaul, createMasslineSwingTrace, createMasslineSwingTraceGeometry, createSwingHaul, resetMasslineSwingTrace } from './masslineSwingTrace.js';
-import { createPowerPreview } from './powerPreview.js';
-import { createTelekinesisVfx } from './telekinesisVfx.js';
-import { createPointerRay } from '../core/pointerRay.js';
-import { createTargetReticle, createTargetReticlePrecompile } from './targetReticle.js';
-import { PowerFx, createPowerFxPrecompileGroup } from './vfx/kit/powerFx.js';
+
+
+import { SWING_HAUL_EVENTS, clearSwingHaul, resetMasslineSwingTrace } from './masslineSwingTrace.js';
+
+
+
+
+import { PowerFx } from './vfx/kit/powerFx.js';
 import { hasPowerDeck, showFieldContacts } from './vfx/kit/powerVisualShared.js';
 import { pinEngineDrive } from './vfx/kit/powerPinBomb.js';
-import { ShipMarkers } from './vfx/kit/shipMarkers.js';
+
 import { powerHeld, throwInHand } from '../data/powerPreview.js';
-import { CHAIN_READOUT_WINDOW_S, createMasslineChainReadout, createMasslineChainReadoutGeometry, resetMasslineChainReadout, masslineChainNoteRelease, masslineChainNoteContact, masslineChainNoteAftermath, masslineChainBindMarker } from './masslineChainReadout.js';
-import { createDockingCradle, createDockingCradleGeometry, liveDockingReadout, releaseDockingCradle, resetDockingCradle } from './dockingCradle.js';
-import { createSalvageLampGeometry } from './salvageLamp.js';
-import { wreckMountRoot, wreckOutlet } from './salvageSeams.js';
+import { CHAIN_READOUT_WINDOW_S, resetMasslineChainReadout, masslineChainNoteRelease, masslineChainNoteContact, masslineChainNoteAftermath, masslineChainBindMarker } from './masslineChainReadout.js';
+import { liveDockingReadout, releaseDockingCradle, resetDockingCradle } from './dockingCradle.js';
+
+
 import { resolveStormCrossingBeat } from './hazardStormRead.js';
 import { resolveStormDepartureBeat } from './stormDepartureRead.js';
 
 import { gateEmergenceArm } from './gateEmergenceRead.js';
-import { createStormZoneGeometry } from './stormZoneField.js';
-import {
-  BERTH_FLOOD_MAX_LIVE,
-  berthFloodEnvelope,
-  berthFloodPreset,
-  createBerthSplatGeometry,
-  createBerthSplatTexture,
-  StationBerthLightLayer,
-  writeBerthSplatGeometry,
-} from './stationBerthLights.js';
+
+import { BERTH_FLOOD_MAX_LIVE, berthFloodEnvelope, berthFloodPreset, StationBerthLightLayer, writeBerthSplatGeometry } from './stationBerthLights.js';
 import { HELIOS_STATION_ID } from '../runtime/adventureArrival.js';
 
 import { pitchPresentationEpoch } from './shipPitchPresentation.js';
@@ -395,10 +324,10 @@ import { bindFoundryPropImpacts } from './vfx/foundryPropImpacts.js';
 import { createWeaponImpactVfxMethods, isIonStrike } from './vfx/weaponImpactVfx.js';
 import { CauseMarkLayer } from './vfx/causeMarks.js';
 
-import { collectHullWounds, resolveWoundBeat, resolveWoundMetalHeat, woundWorldPoint } from './vfx/woundSmoke.js';
-import { WOUND_METAL_HEAT_S } from './vfx/woundSmoke.js';
+import { resolveWoundMetalHeat, WOUND_METAL_HEAT_S } from './vfx/woundSmoke.js';
+
 import { BreakawayHardware, breaksFitting } from './vfx/breakawayHardware.js';
-import { DAMAGE_EMIT_CAP, bodyDamageTier, tierEmitRates, seed01, seedSigned, reflectAxis, BODY_TIER_SPARKS, BODY_TIER_FIRE, HIT_TONE_ARMOR, HIT_TONE_HULL, HIT_TONE_PLAYER } from './vfx/bodyHitRead.js';
+import { DAMAGE_EMIT_CAP, bodyDamageTier, reflectAxis, HIT_TONE_ARMOR, HIT_TONE_HULL, HIT_TONE_PLAYER } from './vfx/bodyHitRead.js';
 import { noteRankUpFlash } from './hullHitFlash.js';
 
 
@@ -407,9 +336,9 @@ import {
   presentAnchor, presentBowl, presentBroadside, presentBurn, presentCatch, presentCurve, presentFling, presentMark, presentPlate, presentTrawl,
 } from './vfx/shipTrickVfx.js';
 import { shipTrickOf } from '../data/ships.js';
-import { createMonofilamentBlade, hideMonofilamentBlade, MONOFILAMENT_BLADE_HEAD, MONOFILAMENT_BLADE_TAUT_RATIO } from './vfx/monofilamentBlade.js';
+import { hideMonofilamentBlade, MONOFILAMENT_BLADE_HEAD, MONOFILAMENT_BLADE_TAUT_RATIO } from './vfx/monofilamentBlade.js';
 export { MONOFILAMENT_BLADE_HEAD, MONOFILAMENT_BLADE_TAUT_RATIO } from './vfx/monofilamentBlade.js';
-import { pilotMainCommand, collisionEventClass, hullLocalHit, createSpectacleBook, spectacleFor, createProjectileBodies, stepProjectileBody, stopProjectileBody, releaseCuePicture, releaseCutMark, bindKillStreak, ricochetSecondPath, duplicateBombDropsFlash, causeSilhouetteSegments } from './vfx/effectsCause.js';
+import { pilotMainCommand, hullLocalHit, createSpectacleBook, spectacleFor, createProjectileBodies, stopProjectileBody, releaseCuePicture, releaseCutMark, bindKillStreak, ricochetSecondPath, duplicateBombDropsFlash, causeSilhouetteSegments } from './vfx/effectsCause.js';
 import { godRankShipParams, globalShipMicroMotion } from './shipMicroMotion.js';
 import { projectHullSocket } from './instanceLayer/poseOffsets.js';
 import { isSwarmRankCardId, swarmRankTotal } from '../data/swarmRanks.js';
@@ -489,9 +418,6 @@ function warmPlumeSystems(energy) {
 }
 // Shared no-options token for _eventLight so light calls stay allocation-free.
 const _FLASH_LIGHT_BLANK_OPTS = Object.freeze({});
-const PROJECTILE_TRAIL_DIAG_CLASSES = Object.freeze([
-  'kinetic', 'rail', 'missile', 'plasma', 'pulse', 'emp', 'other',
-]);
 
 // ── RCS truth (ledger RC-3) ──────────────────────────────────────────────────────────────────
 // Signed actuator demand selects the correct nozzles. The pooled production recipe owns their
@@ -556,58 +482,15 @@ export function weaponPresenterDepthTexture(_activeGraph) {
 
 
 // Authored flow masks must retain their linear bytes when sampled by the thruster shader.
-const _thrusterTexVfx = new Map();
-function getThrusterTexture(id) {
-  if (_thrusterTexVfx.has(id)) return _thrusterTexVfx.get(id);
-  if (typeof document === 'undefined' && typeof Image === 'undefined') {
-    const tex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat);
-    tex.name = `sf-thruster-test:${id}`;
-    tex.colorSpace = THREE.NoColorSpace;
-    tex.needsUpdate = true;
-    tex.userData.spacefaceThrusterTexture = true;
-    tex.userData.headlessPlaceholder = true;
-    _thrusterTexVfx.set(id, tex);
-    return tex;
-  }
-  const tex = new THREE.TextureLoader().load(
-    `assets/fx/thruster/${id}.png`,
-    () => { tex.needsUpdate = true; },
-    undefined,
-    () => { tex.userData.spacefaceLoadFailed = true; },
-  );
-  tex.name = `sf-thruster:${id}`;
-  tex.colorSpace = THREE.NoColorSpace;
-  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.anisotropy = 4;
-  tex.userData.spacefaceThrusterTexture = true;
-  _thrusterTexVfx.set(id, tex);
-  return tex;
-}
 
-function kestrelThrusterTextureIds() {
-  // Loads the full live propulsion-family texture set (shared deterministic pack).
-  const ids = new Set(collectThrusterTextureIds());
-  // Ensure accepted Kestrel substrate textures remain present even if registry drifts.
-  for (const recipe of [KESTREL_MAIN_PLUME_RECIPE, KESTREL_RCS_RECIPE]) {
-    for (const layer of recipe.layers) {
-      const id = layer.texture && layer.texture.id;
-      if (id) ids.add(id);
-    }
-  }
-  return ids;
-}
 
-function loadKestrelThrusterTextures() {
-  const textures = Object.create(null);
-  for (const id of kestrelThrusterTextureIds()) textures[id] = getThrusterTexture(id);
-  return textures;
-}
+
+
+
 
 // A01-02 freight lane lights: runway dashes along the Foundry's haul lane.
 
-const FREIGHT_LANE_QUADS = 16;
+
 
 
 // Status residue on hulls beyond the table draw range is re-checked this often (world seconds)
@@ -910,10 +793,7 @@ const VFX_NPC_JOB_SIGNATURE_HZ = 12;
 // Field shapes and semantics: forceLanguage/fieldForcePresentation.js and
 // docs/visual-assets/VFX_FORCE_LANGUAGE_STANDARD_2026-09-16.md. No legacy particle fallback.
 
-function hasFittedSubsystem(subsystems) {
-  for (const id in subsystems) if (subsystems[id]) return true;
-  return false;
-}
+
 
 function emptyTrailBudgetDiag() {
   return {
@@ -928,17 +808,7 @@ function emptyTrailBudgetDiag() {
   };
 }
 
-function resetTrailBudgetDiag(diag) {
-  diag.trailCandidates = 0;
-  diag.trailEmittersFull = 0;
-  diag.trailEmittersNormal = 0;
-  diag.trailEmittersReduced = 0;
-  diag.trailEmittersSkipped = 0;
-  diag.trailParticlesSpawned = 0;
-  diag.trailStreaksSpawned = 0;
-  diag.trailSpritesSpawned = 0;
-  return diag;
-}
+
 
 function emptyProjectileTrailDiag() {
   const diag = {
@@ -954,19 +824,7 @@ function emptyProjectileTrailDiag() {
   return diag;
 }
 
-function resetProjectileTrailDiag(diag) {
-  diag.candidates = 0;
-  diag.particlesSpawned = 0;
-  diag.streaksSpawned = 0;
-  diag.spritesSpawned = 0;
-  for (let i = 0; i < PROJECTILE_TRAIL_DIAG_CLASSES.length; i++) {
-    const totals = diag.byClass[PROJECTILE_TRAIL_DIAG_CLASSES[i]];
-    totals.particles = 0;
-    totals.streaks = 0;
-    totals.sprites = 0;
-  }
-  return diag;
-}
+
 
 /** Hex nibble from charCode (0-9/A-F/a-f). -1 if invalid. Module-scoped — no per-call alloc. */
 function hexNibbleFromCharCode(c) {
@@ -1029,34 +887,7 @@ function emptyVfxSubsystemDiag() {
 // One indexed strip per effect, with one stable position/color binding
 // order. Traces stage changed runs against the last submitted data. Other
 // writers own their live arrays and publish whole active prefixes.
-function createCueStrip(scene, name, scratch, order, { gain = 1.1, opacity = 0, staged = false, map = null } = {}) {
-  const geometry = new THREE.BufferGeometry();
-  const attribute = data => new THREE.BufferAttribute(staged ? new Float32Array(data.length) : data, 3)
-    .setUsage(THREE.DynamicDrawUsage);
-  const position = attribute(scratch.positions);
-  const color = attribute(scratch.colors);
-  geometry.setAttribute('position', position);
-  geometry.setAttribute('color', color);
-  if (map) geometry.setAttribute('uv', new THREE.BufferAttribute(scratch.uvs, 2));
-  geometry.setIndex(new THREE.BufferAttribute(scratch.indices, 1));
-  geometry.setDrawRange(0, 0);
-  const material = new THREE.MeshBasicMaterial({
-    color: new THREE.Color(gain, gain, gain), map, vertexColors: true,
-    transparent: true, opacity, depthWrite: false, depthTest: true,
-    blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false,
-  });
-  if (map) material.addEventListener('dispose', () => map.dispose());
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.name = 'sf-' + name;
-  mesh.frustumCulled = mesh.visible = false;
-  mesh.renderOrder = order;
-  scene.add(mesh);
-  const dynamicBufferOwner = registerDynamicBufferOwner(scene, {
-    id: 'vfx-' + name, mesh,
-    attributes: [{ name: 'position', attribute: position }, { name: 'color', attribute: color }],
-  });
-  return { mesh, scratch, dynamicBufferOwner };
-}
+
 
 // The global XZ membrane is a translation. Sample it once for the whole
 // strip, including rebases. Keep the local Float32 positions in the scratch.
@@ -1079,14 +910,7 @@ function createCueStrip(scene, name, scratch, order, { gain = 1.1, opacity = 0, 
 
 // Every launch brings its own simulation worker and its own pointer record. The ring and the box outlive
 // them, so they read whichever record is current; holding the first one froze the ring in the second run.
-export function liveFlightPointer(state) {
-  if (!state.render?.flightPointer) return undefined;
-  return {
-    get x() { return state.render?.flightPointer?.x; },
-    get y() { return state.render?.flightPointer?.y; },
-    get has() { return state.render?.flightPointer?.has === true; },
-  };
-}
+
 
 export const vfx = {
   name: 'vfx',
@@ -2159,87 +1983,7 @@ export const vfx = {
   // -------------------------------------------------------------------------
   // Pool construction
   // -------------------------------------------------------------------------
-  _initPools() {
-    const state = this.state;
-    const scene = state.render && state.render.scene;
-    if (!scene) { this._scene = null; return; } // render not up yet (e.g. unit test) — degrade to no-op
-    this._scene = scene;
-    // Pools (and the owners updaters gate on) are new: every registered updater re-checks once.
-    this._wakeRegistry?.wakeAll();
-    this._ensureOverflowJets();
-    // Action answers (tether/boost/turn receipts) used to mint this batch lazily on the first
-    // event, so its swept-surface/particle programs were never in the first-flight cook and the
-    // first draw linked 12-15 programs inside bloomScene (241 ms / 485 ms Intel bricks,
-    // freeze-hunt 2026-11-07). Mint it behind the loading shell; `_onActionVfx` keeps the lazy
-    // fallback for non-boot harnesses.
-    if (!this._actionVfx) {
-      this._actionVfx = new ActionVfx(this._scene,
-        this._combatBeamLocalizer || ((x, z, out) => this._toLocalXZ(x, z, out)));
-    }
-
-
-    this._initRibbonTrails();
-    this._initMiningBeam();
-    // The VFX kit draws once, hidden, as soon as the scene exists: its programs link and its
-    // instanced buffers upload behind the menu / armory, never inside the first fight frame.
-    if (this._ensurePowerFx()) this._powerFx.warm();
-    if (this._scene && typeof this._scene.add === 'function' && !this._shipMarkers) { this._shipMarkers = new ShipMarkers(this._scene); this._shipMarkers.warm(); }
-    this._initTetherCable();
-    this._npcCableFx = new NpcCableFx(this._scene, this._combatBeamLocalizer, resolveMasslineAccessibilityPolicy);
-    // No ring rides the Line's bodies (owner, 2026-11-23): the release annulus round the aimed or
-    // held body and the cyan rim on the latched body are not built. The cable shows what is bound,
-    // the release path and the 'RMB · THROW' tag show the throw, the verdict pill grades it.
-    this._initMasslineSwingTrace();
-    this._initPowerPreview();
-    this._initTelekinesisVfx();
-    this._initTargetReticle();
-    this._initMasslineChainReadout();
-    this._initMonofilamentBlade();
-    this._initDockingCradle();
-    this._initFreightLane();
-    this._initStormZones();
-    this._initApexFlare();
-    this._gateAperture = new GateAperture(this._scene);
-    this._initSeamMarkers();
-    this._initCombatBeams();
-    this._initArcadeStructural();
-    this._initFieldGeometry();
-    this._initWeaponPresenter();
-    // ---- bounded transient pool: folded impulse sheets and baked 3D density ----
-    // The admission API keeps its historical sprite names. No camera-facing flash/smoke
-    // textures are generated here; the material owner shares one compact density film.
-    this._glowTex = null;
-    this._ringTex = null;
-    this._trailStreakColor = new THREE.Color();
-
-    // Engine jets/history keep their dedicated owners; discrete event effects use this pool.
-    this._spriteBatches = createInstancedSpriteBuckets(
-      scene, SPRITE_CAP, undefined, undefined, undefined, undefined, this._vfxTextures?.flipbookTextures, POP_CAP,
-    );
-    // Gas / smoke / dust: combustion aftermath, fracture dust, coolant venting and environmental
-    // particulate, each playing its own offline-baked density film. It owns the MATTER only -
-    // every trigger stays with the owner that already has it, and nothing under combat/gas/
-    // subscribes to the bus, so one event cannot become two bursts.
-    this._gas = createGasSystem(scene, {
-      localize: (x, z, out) => this._toLocalXZ(x, z, out),
-    });
-    this._explosionRupture = new ExplosionRupture(scene, {
-      localize: (x, z, out) => this._toLocalXZ(x, z, out),
-    });
-    this._gasAblationAt = new Map();
-    this._initSpriteSlots();
-    this._initLeanEffects(scene);
-    this._syncParticleQuality();
-    this._warmPops();
-
-    // Tier-1 pool-capacity events: initial pool construction is the baseline "active capacity".
-    const tier1Init = state.perfRuntime && state.perfRuntime.tier1;
-    if (tier1Init && tier1Init.isEnabled()) {
-      tier1Init.countVfxPoolGrowth('particle-pool-init', this._leanEffects.families.shard.capacity);
-      tier1Init.countVfxPoolGrowth('sprite-pool-init', SPRITE_CAP);
-      tier1Init.countVfxPoolGrowth('trail-streak-pool-init', this._leanEffects.families.streak.capacity);
-    }
-  },
+  _initPools(...a) { return initPools(this, ...a); },
 
   _syncParticleQuality() {
     const video = this.state.settings?.video;
@@ -2678,19 +2422,7 @@ export const vfx = {
   // Spec2/02 §3 juice-stack trace: emit a presentation cue + audio cue for every
   // significant combat/AI/cruise moment so headless contract checks can count them.
   // Always emits the cue pair (even headless) so audio and downstream systems see the event.
-  _emitJuiceCue(id, p, magnitude = 1) {
-    const pos = this._posFrom(p, p && (p.targetId ?? p.entityId ?? p.sourceId ?? p.id));
-    const reduced = this._isReduced();
-    this.bus.emit('presentation:vfxCue', {
-      id,
-      lane: id.split('.')[0],
-      pos: pos || (p && p.pos) || null,
-      magnitude,
-      flashReduced: reduced,
-    });
-    // entity:killed already has a positioned death voice on the impact timeline.
-    if (id !== 'combat.damage.kill') this.bus.emit('audio:cue', { id });
-  },
+  _emitJuiceCue(...a) { return emitJuiceCue(this, ...a); },
 
   _isReduced() {
     const settings = this.state && this.state.settings;
@@ -3372,108 +3104,9 @@ export const vfx = {
   // -------------------------------------------------------------------------
   // Event handlers (each pushes pooled visuals; no per-event allocation of GPU objects)
   // -------------------------------------------------------------------------
-  _initCombatBeams() {
-    if (!this._scene || this._combatBeams) return;
-    this._combatBeams = new PersistentCombatBeamPool(THREE, {
-      maxBeams: ACTIVE_COMBAT_BEAM_CAPACITY,
-      timeoutS: 0.14,
-      scene: this._scene,
-    });
-    // Follow the displayed apertures between ticks. The firing tick owns the
-    // slope, the point on a moving receiver and the decision to stop the ray.
-    const beamPose = { x: 0, y: 0, z: 0, rot: 0, toX: 0, toY: 0, toZ: 0 };
-    const targetPose = { x: 0, y: 0, z: 0, rot: 0 };
-    this._beamOriginResolver = (entry) => {
-      if (entry.thermalClass) {
-        const owner = this._ent(entry.ownerId);
-        if (!owner || owner.alive === false || (entry.sourceLife != null && owner.occupantGeneration !== entry.sourceLife)) return null;
-        readPresentedPose(owner, this.state, beamPose);
-        const yaw = beamPose.rot;
-        const c = Math.cos(yaw), s = Math.sin(yaw);
-        beamPose.x += c * entry.sourceLocalForward - s * entry.sourceLocalSide;
-        beamPose.z += s * entry.sourceLocalForward + c * entry.sourceLocalSide;
-        beamPose.y = Number.isFinite(entry.sourceLocalY) ? beamPose.y + entry.sourceLocalY : entry.y;
-        beamPose.toX = entry.toX; beamPose.toY = entry.toY; beamPose.toZ = entry.toZ;
-        const rise = entry.toY - entry.y;
-        if (!entry.blocked) {
-          const length = Math.hypot(entry.toX - entry.fromX, entry.toZ - entry.fromZ);
-          beamPose.toX = beamPose.x + c * length; beamPose.toZ = beamPose.z + s * length;
-          beamPose.toY = beamPose.y + rise;
-        } else if (entry.contactId != null && Number.isFinite(entry.contactLocalX)) {
-          const victim = this._ent(entry.contactId);
-          if (victim && victim.alive !== false && (entry.contactLife == null || victim.occupantGeneration === entry.contactLife)) {
-            readPresentedPose(victim, this.state, targetPose);
-            const a = targetPose.rot;
-            beamPose.toX = targetPose.x + Math.cos(a) * entry.contactLocalX - Math.sin(a) * entry.contactLocalZ;
-            beamPose.toZ = targetPose.z + Math.sin(a) * entry.contactLocalX + Math.cos(a) * entry.contactLocalZ;
-            if (Number.isFinite(entry.contactLocalY)) beamPose.toY = targetPose.y + entry.contactLocalY;
-          }
-        }
-        // An interpolated victim seat may move laterally during a fast turn. Clip the
-        // displayed ray by its longitudinal projection; never draw a gimballed twin.
-        if (entry.blocked) {
-          let along = (beamPose.toX - beamPose.x) * c + (beamPose.toZ - beamPose.z) * s;
-          if (entry.spatial) {
-            // Project onto the firing tick's slope, never a later pointer or pitch.
-            const run = Math.hypot(entry.toX - entry.fromX, entry.toZ - entry.fromZ);
-            const length2 = run * run + rise * rise;
-            const scale = length2 > 0
-              ? Math.max(0, (along * run + (beamPose.toY - beamPose.y) * rise) / length2) : 0;
-            along = run * scale;
-            beamPose.toY = beamPose.y + rise * scale;
-          } else along = Math.max(0, along);
-          beamPose.toX = beamPose.x + c * along;
-          beamPose.toZ = beamPose.z + s * along;
-        }
-        return beamPose;
-      }
-      const helpers = this.helpers;
-      if (!helpers || typeof helpers.socketWorldPose !== 'function') return null;
-      if (entry.ownerGeneration != null && this.state.render?.meshes?.get(entry.ownerId)
-          ?.userData?.presentationOccupantGeneration !== entry.ownerGeneration) return null;
-      if (entry.weaponId === SAUCER_WEAPON_SLOTS[0]) {
-        const disc = this._ent(entry.ownerId);
-        if (!disc) return null;
-        readPresentedPose(disc, this.state, beamPose);
-        const y = beamPose.y;
-        discEmitter(beamPose, disc.radius, entry.bearing, entry.slotIdx, beamPose);
-        beamPose.y = y;
-        return beamPose;
-      }
-      const fitted = entry.ownerId === this.state.playerId && Number.isInteger(entry.slotIdx)
-        && fittedMuzzlePose(this.state, helpers, entry.ownerId, entry.slotIdx, entry.muzzleFraction, beamPose);
-      if (entry.muzzleFraction < 1) return fitted || null;
-      return fitted || helpers.socketWorldPose(entry.ownerId, WEAPON_SOCKET_NAME);
-    };
-    this._packetBeamProfile = (beam) => {
-      const owner = weaponReceiptOwner(this.state, beam);
-      if (owner) this._seatCut(beam);
-      return this._muzzleProfile(beam, owner);
-    };
-    this._scene.add(this._combatBeams.group);
-  },
+  _initCombatBeams(...a) { return initCombatBeams(this, ...a); },
 
-  _initArcadeStructural() {
-    if (!this._scene || this._arcadeStructural) return;
-    this._arcadeStructural = new ArcadeStructuralFx(this._scene);
-    // The gas and debris lanes are SUPPORTING layers of the impact recipe, not independent
-    // subscribers. Binding them here is what makes one contact draw one burst instead of three.
-    // Both are bound as RESOLVERS, not as objects: the renderer builds these subsystems in an
-    // order no single lane controls, and binding the value would pin whatever happened to exist at
-    // this moment -- usually null -- for the rest of the session. Both calls inside emitImpact are
-    // guarded, so a layer that never arrives costs nothing.
-    this._arcadeStructural.attachSupportingLayers({
-      gas: () => this._suppressBreakupGas ? null : this._gas || null,
-      debris: () => this._leanEffects?.fragments || null,
-    });
-    this._tetherWebFx = new TetherWebFx(this._scene, this._combatBeamLocalizer);
-    // OVH-08: the Kick-gun rock cue chalk line mounts on the same scene/cursor feed as the
-    // massline presentations — one preallocated line, hidden whenever no cue is honest.
-    this._rockCue = new RockCuePresentation(this._scene);
-    this._rewardFlight = new CombatRewardFlight(this._scene, this._combatBeamLocalizer,
-      p => this.bus.emit('presentation:rewardLanded', p));
-    this._bindArcadeContextLoss();
-  },
+  _initArcadeStructural(...a) { return initArcadeStructural(this, ...a); },
 
   _arcadeContextLossCanvas() {
     const renderer = this.state && this.state.render && this.state.render.renderer;
@@ -3498,18 +3131,7 @@ export const vfx = {
 
   _onArcadeWebGlContextLost(...a) { return onArcadeWebGlContextLost(this, ...a); },
 
-  _initWeaponPresenter() {
-    if (!this._scene || this._weaponPresenter) return;
-    this._weaponPresenter = createWeaponVfxPresenter({
-      projectileBodies: this._projectileBodies,
-      state: this.state,
-      scene: this._scene,
-      helpers: this.helpers,
-      toLocalXZ: this._weaponPresenterLocalizer,
-    });
-    const graph = this.state && this.state.render && this.state.render.renderGraph;
-    if (graph) this._weaponPresenter.attachGraph(graph);
-  },
+  _initWeaponPresenter(...a) { return initWeaponPresenter(this, ...a); },
 
   ...weaponImpacts,
   _commitBoltHit(p) {
@@ -4133,84 +3755,7 @@ export const vfx = {
   // terrain graze, its severity from the body's real momentum into the floor.
   _onFloorLanding(...a) { return onFloorLanding(this, ...a); },
 
-  _emitLowCollisionContact(p) {
-    if (!this._scene || !p || !p.pos) return false;
-    const video = this.state && this.state.settings && this.state.settings.video;
-    const lowQuality = !!video && (
-      video.particleQuality === 'low'
-      || video.qualityPreset === 'low'
-      || video.qualityPreset === 'integrated'
-      || video.qualityPreset === 'igpu60'
-    );
-    const maxLowContacts = lowQuality ? 6 : 12;
-    if ((this._frameLowContactEmits | 0) >= maxLowContacts) return false;
-    this._frameLowContactEmits = (this._frameLowContactEmits | 0) + 1;
-    // The contact seat can draw and still must not skip the slam class or the scar.
-    const seated = this._emitCombatContact('contact', p) === true;
-    const accessibility = resolveVfxAccessibilityProfile(this.state && this.state.settings);
-    const reduced = accessibility.flashOpacityScale < 1;
-    const base = this._collisionContactAxis(p);
-    const nx = Math.cos(base);
-    const nz = Math.sin(base);
-    const tx = -nz;
-    const tz = nx;
-    const serial = this._collisionPatternSerial(p);
-    // Severity from real exchanged momentum: dp is impulse·impactScale (mass·wu/s), so a full
-    // speed hull contact (~8-20k) reads meaningfully hotter than a docking graze (~hundreds).
-    // The composed hit and the bespoke spall scale together — a hard bounce throws further.
-    const impactDp = Number(p && p.dp) || Math.abs(Number(p && p.impulse)) || 0;
-    const severity = Math.max(0.06, Math.min(0.95, 0.06 + impactDp / 14000));
-    const mag = 0.7 + severity * 0.9;
-    // The receipt's own causality decides its structural band: a player ram outranks an ambient
-    // NPC/terrain scrape, and a player-facing contact admits per primitive group.
-    const admission = this._collisionAdmission(p, severity);
-    const playerContact = isPlayerFacingVfxAdmission(admission);
-    const matter = sampleCollisionMatter(this._contactMatter ||= {},
-      collisionVisualEntity(this, p.aId, p.aGeneration), collisionVisualEntity(this, p.bId, p.bGeneration), p, tx, tz);
-    if (matter.filings && this._leanEffects && !this._tableVfxCulled(p.pos.x, p.pos.z)) {
-      const local = this._toLocalXZ(p.pos.x, p.pos.z, this._spawnLocalXZ);
-      spawnCollisionSparks(this._leanEffects, local, p, base, reduced, serial, matter.slide, matter.filings);
-    }
-    // Opposed tangent scars and dust tongues keep the contact axis readable without inventing an
-    // outward half-space or escalating a routine solver contact into damage/control/destruction.
-    const gate = this._spectacleGate('impact', p.pos.x, p.pos.z);
-    this._noteHullScarFromContact(p, tx, tz, severity);
-    if (!seated) {
-    for (const side of [-1, 1]) {
-      this._spawnProjectileTrailStreak(
-        p.pos.x + nx * side * 0.06, 0.16, p.pos.z + nz * side * 0.06,
-        reduced ? 0.20 : 0.28, 0.05 * mag, (reduced ? 1.1 : 1.8) * mag,
-        (reduced ? 0.24 : 0.46) * accessibility.flashOpacityScale,
-        '#ead6b8', 0, 0, tx * side, tz * side,
-      );
-      if (gate.drawSprites) {
-        this._spawnSprite(SPR_PUFF,
-          p.pos.x + nx * side * 0.12, 0.04, p.pos.z + nz * side * 0.12,
-          reduced ? 0.36 : 0.52, 0.45 * mag, (reduced ? 1.1 : 1.8) * mag,
-          (reduced ? 0.12 : 0.22) * accessibility.flashOpacityScale * gate.peakScale, 0,
-          '#786a5b', nx * side * 1.2 * mag, nz * side * 1.2 * mag, 2.2, base,
-        );
-      }
-    }
-    }
-    // Both bodies met on the same axis. Neither half is an outward normal.
-    _impactOpts.vx = matter.vx; _impactOpts.vy = 0; _impactOpts.vz = matter.vz;
-    _impactOpts.serial = serial;
-    _impactOpts.targetId = matter.targetId;
-    _impactOpts.eventClass = collisionEventClass(severity);
-    _impactOpts.priority = Math.max(0.3 + severity * 0.4, admission.admissionPriority);
-    _impactOpts.hero = false;
-    this._impactPartialAdmission = playerContact;
-    const composed = this._composeImpact(
-      p.pos.x, matter.height, p.pos.z, nx, 0, nz, false, severity, matter.material, 1.6 * mag, _impactOpts,
-    );
-    this._impactPartialAdmission = false;
-    if (!seated && !composed && this._leanEffects?.fragments) {
-      const local = this._toLocalXZ(p.pos.x, p.pos.z, this._spawnLocalXZ);
-      this._leanEffects.fragments.spawnCollisionSpall(local.x, matter.height, local.z, nx, 0.4, nz, reduced ? 6 : 12, matter.material);
-    }
-    return true;
-  },
+  _emitLowCollisionContact(...a) { return emitLowCollisionContact(this, ...a); },
 
   // THE contact entry point. Everything at and after a contact is this lane's: the weapons lane
   // emits nothing here, and gas/debris are composed rather than triggered. Returns false when the
@@ -4400,12 +3945,7 @@ export const vfx = {
   },
 
   /** The cut shares the breach and impulse of the staged body. */
-  _emitKillFlash(pos, radius, input) {
-    const r = Math.min(18, Math.max(2, radius * input.power));
-    this._spawnSprite(SPR_FLASH, pos.x, (pos.y ?? input.y ?? 0) + .32, pos.z, 0.1,
-      r * 0.42, r, 0.86, 0, input.ion ? '#74e9ff' : '#fff1cc', input.impulseX, input.impulseZ, 1, input.angle, 1,
-      input.targetVelocity?.y || 0);
-  },
+  _emitKillFlash(...a) { return emitKillFlash(this, ...a); },
 
   /** Drain the due kill beats. Runs on the presented sim clock like the gas phase. */
   _updatePendingDetonations(...a) { return updatePendingDetonations(this, ...a); },
@@ -4438,46 +3978,7 @@ export const vfx = {
   _updateDyingHulls(...a) { return updateDyingHulls(this, ...a); },
 
   /** A damaged nozzle spitting hot streaks off the stern of a hull that has lost thrust authority. */
-  _emitDyingSputter(wreck) {
-    const r = Math.max(2, wreck.radius || 4);
-    const heading = Number.isFinite(wreck.rot) ? wreck.rot : 0;
-    const root = wreckMountRoot(this.state, wreck);
-    if (root === false) return;
-    // A detached view can still carry the previous hull's socket cache.
-    let nozzle = null;
-    if (!wreck.view?.root) nozzle = this._trailSocketWorldPose(wreck);
-    else if (wreck.view.root === root) {
-      const queried = this._queryBodySockets(wreck, BODY_SOCKET_ROLES.PLUME);
-      if (queried?.length) nozzle = this._trailSocketPoseFromObject(queried[0], null);
-      // Empty socket markers may hide themselves. Their parent plate must
-      // still be mounted and visible, including after a stage change.
-      if (!nozzle) for (const socket of this._trailSocketObjects(wreck)) {
-        let node = socket.parent;
-        while (node && node !== root && node.visible) node = node.parent;
-        if (node !== root) continue;
-        nozzle = this._trailSocketPoseFromObject(socket, wreck.view);
-        if (nozzle) break;
-      }
-    }
-    const stern = nozzle || wreckOutlet(this.state, wreck, Math.PI, this._frameMembrane, null, false);
-    if (stern === false) return;
-    const bx = nozzle?.forwardX ?? stern?.dx ?? -Math.cos(heading);
-    const bz = nozzle?.forwardZ ?? stern?.dz ?? -Math.sin(heading);
-    const dy = nozzle?.forwardY ?? stern?.dy ?? 0;
-    const horizontal = Math.hypot(bx, bz);
-    this._c0.set('#ff9a3c'); this._c1.set('#3a1c08');
-    for (let k = 0; k < 3; k++) {
-      const a = Math.atan2(bz, bx) + (k - 1) * 0.55;
-      const sp = 14 + k * 5;
-      const dx = Math.cos(a) * horizontal, dz = Math.sin(a) * horizontal;
-      this._spawnProjectileTrailStreak(
-        stern?.x ?? wreck.pos.x + bx * r * 0.7, stern?.y ?? ((wreck.pos.y || 0) + .4), stern?.z ?? wreck.pos.z + bz * r * 0.7,
-        0.16, 0.10, 0.75, 0.9, '#ffb35c',
-        dx * sp + (wreck.vel ? wreck.vel.x * 0.6 : 0), dz * sp + (wreck.vel ? wreck.vel.z * 0.6 : 0), dx, dz,
-        undefined, dy * sp + (wreck.vel?.y || 0) * .6, dy,
-      );
-    }
-  },
+  _emitDyingSputter(...a) { return emitDyingSputter(this, ...a); },
 
   _resetPendingDetonations() {
     this._looseHardware?.clear();
@@ -4504,35 +4005,7 @@ export const vfx = {
    * the flash, the shock and the debris; this is the matter that lingers and dissipates after it,
    * with the hot cavities cooling from the inside out.
    */
-  _emitGasAftermath(p, radius, capital) {
-    if (!this._gas) return false;
-    const pos = this._posFrom(p, null);
-    if (!pos) return false;
-    const severity = Math.max(0.35, Math.min(1, radius / 46));
-    const bodies = capital ? 3 : (radius >= 16 ? 2 : 1);
-    let emitted = false;
-    for (let i = 0; i < bodies; i++) {
-      // Deterministic spread off the victim id. A presentation seed must not read ambient
-      // randomness, or the same death looks different on a replay of the same seed.
-      const h = (((p && p.id != null ? (p.id | 0) : 0) * 2654435761) + i * 40503) >>> 0;
-      const angle = ((h & 0xffff) / 0xffff) * Math.PI * 2;
-      const spread = radius * 0.34 * (i / Math.max(1, bodies));
-      emitted = this._gas.emitCombustion({
-        x: pos.x + Math.cos(angle) * spread,
-        y: 0.4,
-        z: pos.z + Math.sin(angle) * spread,
-        heading: angle,
-        severity: severity * (1 - i * 0.16),
-        scale: radius * (1.35 - i * 0.18),
-        seed: ((h >>> 16) & 0xffff) / 0xffff,
-        occluderX: pos.x,
-        occluderY: 0,
-        occluderZ: pos.z,
-        occluderRadius: radius * 0.55,
-      }) || emitted;
-    }
-    return emitted;
-  },
+  _emitGasAftermath(...a) { return emitGasAftermath(this, ...a); },
 
   _queueExplosion(p, classId, radiusOverride, causeOverride, mass, kill = false) {
     if (!this._scene || !this._explosions) return false;
@@ -4993,11 +4466,7 @@ export const vfx = {
     return this._sustainEffect(key, local.x, 10, local.z, color, intensity, range, priority, target);
   },
 
-  _emitCeresJobActionVfx() {
-    // The validating controller retains the original pulse/cap rhythm. Its accepted
-    // scalar slot is consumed by StationOperationVfx without another admission path.
-    return 0;
-  },
+  _emitCeresJobActionVfx(...a) { return emitCeresJobActionVfx(this, ...a); },
 
   _clearCeresJobActionVfx() {
     this._stationOperationVfx?.clear('job');
@@ -5110,52 +4579,7 @@ export const vfx = {
     resetNpcJobContactScratch,
   }),
 
-  _initMiningBeam() {
-    if (!this._scene) return;
-    const geo = createToolConduitGeometry();
-
-    const mat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color('#60d0ff'),
-      transparent: true, opacity: 0.7,
-      depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-      forceSinglePass: true,
-    });
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.frustumCulled = false;
-    mesh.renderOrder = 10;
-    mesh.visible = false;
-    this._scene.add(mesh);
-
-    // Core glow — a second, wider, dimmer beam layered underneath for bloom feel.
-    const mat2 = new THREE.MeshBasicMaterial({
-      color: new THREE.Color('#60d0ff'),
-      transparent: true, opacity: 0.25,
-      depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-      forceSinglePass: true,
-    });
-    const glow = new THREE.Mesh(geo, mat2);
-    glow.frustumCulled = false;
-    glow.renderOrder = 9;
-    glow.visible = false;
-    this._scene.add(glow);
-
-    const shaderShared = {
-      time: { value: 0 }, flow: { value: 1 }, power: { value: 0 }, motion: { value: 1 },
-      verb: { value: 0 }, stop: { value: -1 }, seed: { value: 0 }, delivery: { value: -10 },
-      contactRadius: { value: 5 }, targetRadius: { value: 6 }, embed: { value: 0 },
-      start: { value: new THREE.Vector3() }, end: { value: new THREE.Vector3() },
-      coreRadius: { value: 0.8 }, sheathRadius: { value: 2.5 },
-    };
-    installToolConduitShader(mat, shaderShared, 'core');
-    installToolConduitShader(mat2, shaderShared, 'sheath');
-
-    this._miningBeam = {
-      mesh, glow, active: false, t: 0, attack: 0, release: 0, serial: 0, sparkAcc: 0,
-      sourceAnchor: { x: 0, z: 0 }, targetAnchor: { x: 0, z: 0 },
-      socketPoint: new THREE.Vector3(), sourceSocket: null, color: '#60d0ff', shaderShared,
-      pointVelocity: { x: 0, z: 0 },
-    };
-  },
+  _initMiningBeam(...a) { return initMiningBeam(this, ...a); },
 
   _onMiningStart(...a) { return onMiningStart(this, ...a); },
 
@@ -5185,66 +4609,7 @@ export const vfx = {
 
   // The player's Line (masslineRope.js): one buffer, one draw.
   // -------------------------------------------------------------------------
-  _initTetherCable() {
-    if (!this._scene) return;
-    const core = createMasslineRopeSurface();
-    const mesh = new THREE.Mesh(core.geometry, createMasslineRopeMaterial());
-    mesh.name = mesh.material.name;
-    mesh.frustumCulled = false;
-    mesh.renderOrder = 10;
-    mesh.visible = false;
-    this._scene.add(mesh);
-    // Binding 0 = position, 1 = aAlong, the order the surface commits in. Only the live prefix uploads.
-    core.dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
-      id: 'vfx-tether-core',
-      mesh,
-      attributes: [
-        { name: 'position', attribute: core.geometry.attributes.position },
-        { name: 'aAlong', attribute: core.geometry.attributes.aAlong },
-      ],
-    });
-
-    this._tetherCable = {
-      mesh, core,
-      centerline: createMasslineCenterline(),
-      overloadMix: 0,
-      // Resident scratch so the frame path stays allocation-free.
-      profile: resolveMasslineCableProfile({}),
-      profileInput: { load: 0, taut: false, bowMagnitude: 0 },
-      curveFrame: { ax: 0, az: 0, dx: 0, dz: 0, px: 0, pz: 0, segments: 1, slackBow: 0 },
-      ropeFrame: { halfWidth: 0, load: 0, fray: 0, drift: 0, travel: 0 },
-      wasActive: false,
-      lastSourceId: null,
-      lastTargetId: null,
-      lastSourceGeneration: null,
-      lastTargetGeneration: null,
-      lastAttachmentId: null,
-      lastRemote: false,
-      lastEpoch: null,
-      view: {},
-      sourcePose: { misses: 3 },
-      targetPose: { misses: 3 },
-      endpointScratch: {
-        ax: 0, az: 0, bx: 0, bz: 0,
-        dirX: 1, dirZ: 0, chord: 0, targetRadius: 4,
-      },
-      fade: 0,            // 0..1 visibility envelope (release = fade out, latch = snap in)
-      bowSide: 1,
-      bow: 0,             // the arc as it hangs now, world units, signed
-      bowSpeed: 0,
-      nickAge: Infinity,  // seconds since the last nick of light left the hull
-      warningBeat: 0,
-      carried: 0,         // the load the rope has settled under; a jump above it sends a nick
-      strainSmooth: 0,
-      loadSmooth: 0,
-      reelGlow: 0,
-      windowGlow: 0,
-      sparkAcc: 0,        // framerate-independent spark-shed accumulator
-    };
-    this._tetherColorCool = new THREE.Color(MASSLINE_CABLE_BLUE);
-    this._tetherColorHot = new THREE.Color(MASSLINE_CABLE_AMBER);
-    this._tetherColorWhite = new THREE.Color('#e6fdff');
-  },
+  _initTetherCable(...a) { return initTetherCable(this, ...a); },
 
   _ensureWorldSegment(slot, color) {
     if (this[slot]) return this[slot];
@@ -5387,39 +4752,7 @@ export const vfx = {
   // The pure planner consumes only the transient releaseTarget + existing predictor/rating truth;
   // this adapter owns Three.js buffers, frame-local projection, fade, and accessibility.
   _masslineReleaseArc: null,
-  _initMasslineReleaseArc() {
-    if (!this._scene) return;
-    const matter = new MasslineReleaseMatter(this._scene,
-      (x, z, out) => this._toLocalXZ(x, z, out), 'SF_MasslineReceiverLoad');
-    this._masslineReleaseArc = {
-      mesh: matter.mesh,
-      matter,
-      plan: createMasslineReleaseArcPlan(),
-      aimPose: { x: 0, y: 0, z: 0, rot: 0 },
-      input: {
-        active: false,
-        releaseTarget: null,
-        liveTarget: null,
-        predictor: null,
-        classification: null,
-        releaseScore: 0,
-        radiusPadding: 4,
-        y: 1.5,
-        reducedMotion: false,
-        reducedFlash: false,
-      },
-      postTarget: {
-        kind: 'entity', source: 'release-rated', targetId: null, rot: 0,
-        pos: { x: NaN, y: NaN, z: NaN }, radius: 0,
-      },
-      fade: 0,
-      ratingAge: Infinity,
-      ratingLife: 0,
-      ratingTargetId: null,
-      ratingClassification: null,
-      ratingScore: 0,
-    };
-  },
+  _initMasslineReleaseArc(...a) { return initMasslineReleaseArc(this, ...a); },
 
   _resetMasslineReleaseArc() {
     this._resetMasslineReleaseToken();
@@ -5474,17 +4807,7 @@ export const vfx = {
   _masslineSwingTrace: null,
   _monofilamentBlade: null,
 
-  _initMasslineSwingTrace() {
-    if (!this._scene) return;
-    const trace = createMasslineSwingTrace(MASSLINE_SWING_TRACE_CAPACITY);
-    const scratch = createMasslineSwingTraceGeometry();
-    this._masslineSwingTrace = {
-      ...createCueStrip(this._scene, 'massline-swing-trace', scratch, 7, { gain: 1.25, staged: true }),
-      trace, haul: createSwingHaul(), samplePos: { x: 0, y: 0, z: 0, rot: 0 },
-      look: { nowS: 0, lifeS: 1, eye: null, reachRad: MASSLINE_SWING_TRACE_REACH_RAD, fade: 0, y: 1.35, width: 6, brightness: 0.3 },
-    };
-    this._swingTraceQuietIdle = false;
-  },
+  _initMasslineSwingTrace(...a) { return initMasslineSwingTrace(this, ...a); },
 
   // This wake channel now drives only the shield contact on a strained cable.
   _updateMasslineLatchRim(...a) { return updateMasslineLatchRim(this, ...a); },
@@ -5495,44 +4818,15 @@ export const vfx = {
   _powerPreviewPlan: null,
   _powerPreviewLocalize: null,
   _throwSeat: null,
-  _initPowerPreview() {
-    this._throwSeat = { x: 0, z: 0, cos: 1, sin: 0, level: 0, fade: 0, reach: 0, stands: false, reducedFlash: false };
-    if (!this._scene) return;
-    this._powerPreview = createPowerPreview({ THREE, scene: this._scene });
-    this._powerPreviewLocalize = (x, z, out) => this._toLocalXZ(x, z, out);
-  },
+  _initPowerPreview(...a) { return initPowerPreview(this, ...a); },
 
   // Telekinesis (right mouse): lit box panels, corner brackets on caught bodies, the throw vector and
   // each body's predicted path, the slow-time grey-out and the release flash. Read-only; it draws
   // state.player.telekinesis from the main-thread mirror and costs one property read while idle.
-  _initTelekinesisVfx() {
-    if (!this._scene) return;
-    this._telekinesisVfx?.dispose();
-    const raycast = this.helpers && typeof this.helpers.raycastToPlane === 'function'
-      ? (ndc, out) => this.helpers.raycastToPlane(ndc, out) : null;
-    this._verbPointer = { raycast, cursorRay: createPointerRay(raycast), pointerScreen: liveFlightPointer(this.state) };
-    this._telekinesisVfx = createTelekinesisVfx({ THREE, scene: this._scene, ...this._verbPointer });
-    this._telekinesisLocalize = (x, z, out) => this._toLocalXZ(x, z, out);
-    this._telekinesisOpts = { reduced: false };
-  },
+  _initTelekinesisVfx(...a) { return initTelekinesisVfx(this, ...a); },
   // The living pointer: the cursor in flight, and the mark, the hands and the grip it turns into.
   // Read-only; hides the platform cursor only while it is drawing (`state.render.worldPointerLive`).
-  _initTargetReticle() {
-    if (!this._scene) return;
-    this._targetReticle?.dispose();
-    this._targetReticle = createTargetReticle({
-      scene: this._scene, ...this._verbPointer,
-      // Lock-on audio twins (fh2-feel-frame-27): the reticle's sweep / bloom / retract
-      // transitions ride the same audio:cue seam every other render-side cue uses.
-      onLockCue: (phase) => {
-        const recipe = lockCueRecipe(phase);
-        if (!recipe || !this.bus) return;
-        this.bus.emit('audio:cue', { id: recipe, gain: lockCueGain(phase) });
-      },
-    });
-    // Debug handle for the live-page probe.
-    try { globalThis.__sfReticle = this._targetReticle; } catch (_) { /* frozen global */ }
-  },
+  _initTargetReticle(...a) { return initTargetReticle(this, ...a); },
   _targetReticle: null,
   _telekinesisLocalize: null,
   _telekinesisOpts: null,
@@ -5580,21 +4874,7 @@ export const vfx = {
   // -------------------------------------------------------------------------
   _masslineChainReadout: null,
 
-  _initMasslineChainReadout() {
-    if (!this._scene || this._masslineChainReadout) return;
-    const record = createMasslineChainReadout();
-    const scratch = createMasslineChainReadoutGeometry(record.capacity);
-    this._masslineChainReadout = {
-      ...createCueStrip(this._scene, 'massline-chain-readout', scratch, 7, { gain: 1, opacity: 0.85, staged: true }),
-      record,
-      plan: {
-        visible: false, phase: 'idle', fade: 0, markerWu: 0, segWidthWu: 0, y: 0,
-        nodeCount: 0, resolved: false, hasAftermath: false,
-        wreckEntityId: null, aftermathX: NaN, aftermathY: NaN, aftermathZ: NaN,
-      },
-      wreckPos: { x: 0, y: 0, z: 0, rot: 0 },
-    };
-  },
+  _initMasslineChainReadout(...a) { return initMasslineChainReadout(this, ...a); },
 
   _resetMasslineChainReadout() {
     const chain = this._masslineChainReadout;
@@ -5633,12 +4913,7 @@ export const vfx = {
   _onChainEntitySpawned(...a) { return onChainEntitySpawned(this, ...a); },
 
   // The blade shares the cable's pitched mounts and drops immediately on slack or release.
-  _initMonofilamentBlade() {
-    if (!this._scene || this._monofilamentBlade) return;
-    this._monofilamentBlade = createMonofilamentBlade(this._scene);
-    this._monofilamentBlade.writeEndpoints = (source, target, remote, out, alpha) =>
-      writeTetherVisualEndpoints(source, target, remote, out, alpha, this.state, this._monofilamentBlade);
-  },
+  _initMonofilamentBlade(...a) { return initMonofilamentBlade(this, ...a); },
 
   _resetMonofilamentBlade() {
     hideMonofilamentBlade(this._monofilamentBlade);
@@ -5653,14 +4928,7 @@ export const vfx = {
   // -------------------------------------------------------------------------
   _dockingCradle: null,
 
-  _initDockingCradle() {
-    if (!this._scene) return;
-    this._dockingCradle = {
-      ...createCueStrip(this._scene, 'docking-cradle', createDockingCradleGeometry(), 6),
-      cradle: createDockingCradle(),
-    };
-    this._dockingCradleQuietHidden = false;
-  },
+  _initDockingCradle(...a) { return initDockingCradle(this, ...a); },
 
   _releaseDockingCradle() {
     this._wakeVfx('dockingCradle');
@@ -5720,12 +4988,7 @@ export const vfx = {
   // aftermath thins its storm on screen without any event wiring. Reduced motion slows the
   // churn; the skin stays lit — a hazard you cannot see is worse than one that sits still.
   // -------------------------------------------------------------------------
-  _initStormZones() {
-    if (!this._scene) return;
-    this._stormZones = createCueStrip(this._scene, 'storm-zones', createStormZoneGeometry(), 5);
-    // Only the ranges carry visible geometry. Keep the empty buffer owner out of the draw list.
-    this._stormZones.mesh.layers.disableAll();
-  },
+  _initStormZones(...a) { return initStormZones(this, ...a); },
 
   _updateStormZones(...a) { return updateStormZones(this, ...a); },
 
@@ -5737,10 +5000,7 @@ export const vfx = {
   _freightLane: null,
   _freightLaneState: null,
 
-  _initFreightLane() {
-    if (!this._scene) return;
-    this._freightLane = createCueStrip(this._scene, 'freight-lane', createDockingCradleGeometry(FREIGHT_LANE_QUADS), 6);
-  },
+  _initFreightLane(...a) { return initFreightLane(this, ...a); },
 
   _onFreightLaneWarning(...a) { return onFreightLaneWarning(this, ...a); },
 
@@ -5761,12 +5021,7 @@ export const vfx = {
   _berthLastNow: 0,
   _berthLocalScratch: null,
 
-  _initBerthSplat() {
-    if (!this._scene) return;
-    this._berthSplat = createCueStrip(this._scene, 'berth-splat', createBerthSplatGeometry(), 5, {
-      map: createBerthSplatTexture(),
-    });
-  },
+  _initBerthSplat(...a) { return initBerthSplat(this, ...a); },
 
   _hideBerthSplat() {
     hideCue(this._berthSplat);
@@ -5939,11 +5194,7 @@ export const vfx = {
   /** Everything on the pilot's haul, held or thrown, wears the grip edge (haulPresentation.js). */
   _updateHaulRims(...a) { return updateHaulRims(this, ...a); },
 
-  _initSalvageLamp() {
-    if (!this._scene) return;
-    this._salvageLamp = createCueStrip(this._scene, 'salvage-lamps', createSalvageLampGeometry(), 5, { opacity: 0.62 });
-    this._salvageLamp.idle = false;
-  },
+  _initSalvageLamp(...a) { return initSalvageLamp(this, ...a); },
 
   _updateSalvageLamp(...a) { return updateSalvageLamp(this, ...a); },
 
@@ -5986,11 +5237,7 @@ export const vfx = {
   // -------------------------------------------------------------------------
   _apexFlare: null,
 
-  _initApexFlare() {
-    if (!this._scene) return;
-    this._apexFlare = new MasslineReleaseMatter(this._scene,
-      (x, z, out) => this._toLocalXZ(x, z, out), 'SF_MasslineApexRelease');
-  },
+  _initApexFlare(...a) { return initApexFlare(this, ...a); },
 
   _resetApexFlare() {
     this._apexFlare?.clear();
@@ -6019,25 +5266,7 @@ export const vfx = {
   // Always faintly visible in close range (discoverable by flying near), blazing for the scanner
   // highlight window after a C-pulse. One InstancedMesh, zero per-frame allocation.
   // -------------------------------------------------------------------------
-  _initSeamMarkers() {
-    if (!this._scene) return;
-    const { mesh, capacity: CAP } = createSeamMarkerPipelineMesh();
-    const dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
-      id: 'vfx-seam-markers',
-      mesh,
-      attributes: [
-        { name: 'matrix', attribute: mesh.instanceMatrix },
-        { name: 'color', attribute: mesh.instanceColor },
-      ],
-    });
-    this._scene.add(mesh);
-    this._seamMarkers = { mesh, CAP, dynamicBufferOwner, quiet: { version: null } };
-    this._seamDim = new THREE.Color('#bf8444');     // amber — visible but quiet
-    this._seamHot = new THREE.Color('#d7e6ff');     // scanner-lit — aim here
-    this._seamLock = new THREE.Color('#39d0ff');    // active seam confirmation
-    this._miningSeamPulseId = null;
-    this._miningSeamPulseUntil = 0;
-  },
+  _initSeamMarkers(...a) { return initSeamMarkers(this, ...a); },
 
   _updateSeamMarkers(...a) { return updateSeamMarkers(this, ...a); },
 
@@ -6077,13 +5306,7 @@ export const vfx = {
   // a generic glow ball — same B-list rejects as every heavy-impact effect in this file. Real
   // shove directions come from the causal receipt (p.shoves); a payload with no shoves builds
   // its own directional geometry (spokes, convergence) instead of inventing an axis.
-  _emitBombMaterial(event, p) {
-    if (!this._scene || !p?.pos) return false;
-    if (!this._bombDetonationVfx) this._bombDetonationVfx = new BombDetonationVfx(this._scene, {
-      toLocal: this._combatBeamLocalizer || ((x, z, out) => this._toLocalXZ(x, z, out)),
-    });
-    return this._bombDetonationVfx.emit(event, p, this.state);
-  },
+  _emitBombMaterial(...a) { return emitBombMaterial(this, ...a); },
 
   _bombFlashDropped(p) {
     if (!p || typeof p !== 'object') return false;
@@ -6110,20 +5333,7 @@ export const vfx = {
 
   // Shared retained surface pool for received compression, reflected material and subsystem
   // state. Each construction uses the native contact/body; no camera-trauma value becomes WU.
-  _emitCombatContact(kind, p) {
-    if (!this._scene?.add || !p || getLoadSession(this.state?.render)?.holds.vfxFrozen === true) return false;
-    const pos = p.receipt?.point || p.position || p.pos || this._ent(p.targetId ?? p.aId)?.pos;
-    if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return false;
-    const player = this._ent(this.state?.playerId);
-    if (player?.pos) {
-      const look = tableLookAtDelta(this.state, player.pos, pos, _tableLookAtScratch);
-      if (!shouldDrawTableVfx(look.x, look.z, this._tableVfxDrawWu || tableVfxDrawWuFromState(this.state))) return false;
-    }
-    if (!this._combatContactVfx) this._combatContactVfx = new CombatContactVfx(this._scene, {
-      toLocal: this._weaponPresenterLocalizer,
-    });
-    return this._combatContactVfx.emit(kind, p, this.state);
-  },
+  _emitCombatContact(...a) { return emitCombatContact(this, ...a); },
 
   // Structural burst request for a collision consequence. Shared by the contact-matter and
   // fallback rungs so the tumble's arcs/shards read the same unoriented axis, victim extent,
@@ -6423,13 +5633,7 @@ export const vfx = {
 
   _onThrust(...a) { return onThrust(this, ...a); },
 
-  _emitReverseNozzleTrail(e, role, strength) {
-    if (!this._scene || !e || !(strength > 0)) return;
-    if (!reverseNeedleEmissionAllowed(this._usesProductionThruster(e))) return;
-    // Production reverse is the player bow pair. Everyone else gets one swept sheet
-    // per bow, or silence when the pool cannot admit them. No flash, no needle.
-    this._admitOverflowReverseJet(e, role, strength);
-  },
+  _emitReverseNozzleTrail(...a) { return emitReverseNozzleTrail(this, ...a); },
 
   _onBoost(...a) { return onBoost(this, ...a); },
 
@@ -6461,17 +5665,7 @@ export const vfx = {
   // engine trail emitter — called per ship per frame from update(), throttled by accumulator.
   // Production ships keep the fleet / plasma stream. Overflow ships get a short swept ribbon,
   // or nothing. The recorded flight-history wake is a different object and is not touched here.
-  _emitEngineTrail(e, throttle, dt, out = this._trailSpawnScratch) {
-    const result = out || (this._trailSpawnScratch = { particles: 0, streaks: 0 });
-    result.particles = 0;
-    result.streaks = 0;
-    if (!this._scene || !e) return result;
-    if (this._usesProductionThruster(e)) return result;
-    const drive = Math.max(0, Math.min(1.35, Number.isFinite(throttle) ? throttle : 0));
-    if (drive <= 0.03) return result;
-    this._admitOverflowMainJet(e, drive);
-    return result;
-  },
+  _emitEngineTrail(...a) { return emitEngineTrail(this, ...a); },
 
   _ensureOverflowJets() {
     if (this._overflowJets || !this._scene) return this._overflowJets || null;
@@ -6666,13 +5860,7 @@ export const vfx = {
   // clock. Birth, sustained motion and full-body retirement are in FieldForcePresentation.
   // See docs/visual-assets/VFX_LIFECYCLE_STANDARD.md. No particle fallthrough or private rAF.
   // -------------------------------------------------------------------------
-  _initFieldGeometry() {
-    if (!this._scene || this._fieldGeomInitialized) return;
-    this._fieldGeom = new FieldForcePresentation(this._scene, {
-      toLocal: this._combatBeamLocalizer || ((x, z, out) => this._toLocalXZ(x, z, out)),
-    });
-    this._fieldGeomInitialized = true;
-  },
+  _initFieldGeometry(...a) { return initFieldGeometry(this, ...a); },
 
   _onActionVfx(...a) { return onActionVfx(this, ...a); },
 
@@ -6722,12 +5910,7 @@ export const vfx = {
     const g = this.state && this.state.gyreSnare;
     return !!g && (g.phase !== 'off' || g.launchedId != null);
   },
-  _initGyreSnare() {
-    if (!this._scene || this._gyreSnareFx) return;
-    this._gyreSnareFx = new GyreSnarePresentation(this._scene, {
-      toLocal: this._combatBeamLocalizer || ((x, z, out) => this._toLocalXZ(x, z, out)),
-    });
-  },
+  _initGyreSnare(...a) { return initGyreSnare(this, ...a); },
   // PORT-PRO-FIVE expedition presentations. Each adapter owns bounded geometry and
   // reads the sim's public view/mirror; creation is lazy so an idle frame allocates nothing.
   _updateProBuildPresentations(...a) { return updateProBuildPresentations(this, ...a); },
@@ -7151,35 +6334,7 @@ export const vfx = {
    * Reentry ablation. The plasma sheath stays the energy shell it already is; this is the hull
    * matter it strips off, trailing behind the nose.
    */
-  _emitGasAblation(entity, local, rot, heat) {
-    if (!this._gas || !entity) return false;
-    const simTime = this.state && Number.isFinite(worldNowFor(this.state))
-      ? worldNowFor(this.state)
-      : this._t;
-    if (!this._gasAblationAt) this._gasAblationAt = new Map();
-    const last = this._gasAblationAt.get(entity.id);
-    if (last != null && simTime - last < 0.5) return false;
-    this._gasAblationAt.set(entity.id, simTime);
-    if (this._gasAblationAt.size > 12) {
-      for (const [id, at] of this._gasAblationAt) {
-        if (simTime - at > 4) this._gasAblationAt.delete(id);
-      }
-    }
-    const radius = entity.radius || 8;
-    const back = rot + Math.PI;
-    return this._gas.emitAmbient({
-      world: false,
-      x: local.x + Math.cos(back) * radius * 1.6,
-      y: 0.3,
-      z: local.z + Math.sin(back) * radius * 1.6,
-      heading: back,
-      severity: Math.min(1, 0.35 + heat * 0.65),
-      scale: radius * 2.8,
-      lifeScale: 0.3,
-      opacity: 0.85,
-      seed: ((entity.id | 0) % 97) / 97,
-    });
-  },
+  _emitGasAblation(...a) { return emitGasAblation(this, ...a); },
 
   // -------------------------------------------------------------------------
   // Momentum Sink — target motion converging on the combat-owned attacker frame.
@@ -7382,39 +6537,7 @@ export const vfx = {
     return !!(p && p.active);
   },
 
-  _initPlanetSkim() {
-    if (!this._scene || this._planetSkim) return;
-    const pts = [];
-    const N = 14;
-    for (let i = 0; i <= N; i++) {
-      const t = i / N;
-      pts.push(new THREE.Vector2(0.22 + Math.pow(t, 0.72) * 3.1, -4 * t)); // apex x=0 → skirt x=-4
-    }
-    const geo = new THREE.LatheGeometry(pts, 40);
-    geo.rotateZ(-Math.PI / 2); // lathe axis +Y → +X (the plume shader's axis convention)
-    const slots = [];
-    for (let i = 0; i < 5; i++) {
-      const thin = new THREE.Mesh(geo, createPlumeMaterial({
-        name: `sf-planet-sheath-thin-${i}`, colorA: 0x39d0ff, colorB: 0x2a7fb8,
-        intensity: 2.6, opacity: 0.4, core: 0.5, boost: 0.1, swirl: 0.35, fork: 0.3,
-      }));
-      const plasma = createPlumeVolume(geo, {
-        name: `sf-planet-sheath-plasma-${i}`, colorA: 0xffb35c, colorB: 0xff5c5c,
-        // Route-gated tune: 3.4/0.7 tripped the 2% white-out gate at the commit framing by 0.14%;
-        // the amber->red ramp carries the read, the white-hot apex only needs a whisper.
-        coreIntensity: 3.0, haloIntensity: 1.5, coreOpacity: 0.62, haloOpacity: 0.26,
-        boost: 0.82, swirl: 0.5, fork: 0.6,
-      });
-      thin.visible = false;
-      plasma.visible = false;
-      thin.frustumCulled = false;
-      plasma.traverse((o) => { o.frustumCulled = false; });
-      this._scene.add(thin);
-      this._scene.add(plasma);
-      slots.push({ thin, plasma });
-    }
-    this._planetSkim = { geo, slots, t: 0, localScratch: { x: 0, z: 0 } };
-  },
+  _initPlanetSkim(...a) { return initPlanetSkim(this, ...a); },
 
   _sleepPlanetSkim() {
     const ps = this._planetSkim;
@@ -7764,105 +6887,7 @@ export const vfx = {
     return { skipped: false };
   },
 
-  _initEnergy() {
-    if (!this._scene) return;
-    const textures = loadKestrelThrusterTextures();
-    const fleet = new FamilyProductionFleet(THREE, {
-      textures,
-      maxShips: FLEET_MAX_SHIPS,
-      socketsPerShip: FLEET_SOCKETS_PER_SHIP,
-      admitSubjectPipelines: (subject) => {
-        const render = this.state && this.state.render;
-        return render && typeof render.compileObjectPipelines === 'function'
-          ? render.compileObjectPipelines(subject)
-          : null;
-      },
-    });
-    fleet.attachToScene(this._scene);
-    const player = this.state.entities && this.state.entities.get(this.state.playerId);
-    const profileId = this._profileIdForRow(player);
-    const pack = resolveThrusterRecipes(profileId);
-    this._productionEngineProfileId = pack.profileId;
-
-    // Exact source nozzles, including the wreck-typed cutter head, share the production
-    // continuous batch writer with sixteen retained independent channel responses.
-    const ceresPlume = new ContinuousPlumeSystem(THREE, resolveThrusterRecipes('engine_industrial').main, {
-      textures, maxSockets: 16, distortionEnabled: false,
-    });
-    this._scene.add(ceresPlume.group);
-    ceresPlume.bindDynamicBuffers(this._scene);
-    const ceresWorkfleet = createCeresWorkfleetPlumeBatch(ceresPlume, THREE.Vector3);
-    const latchPlume=new ContinuousPlumeSystem(THREE,resolveThrusterRecipes('engine_industrial').main,{textures,maxSockets:8,distortionEnabled:false});this._scene.add(latchPlume.group);latchPlume.bindDynamicBuffers(this._scene);
-    const latchNine=createLatchNinePlumeBatch(latchPlume,THREE.Vector3);
-
-    // Unified plasma stream: player hero thruster (soft particles for root + history wake).
-    // Solid ribbon + continuous card plume remain for NPCs / fallback; player hero uses plasma.
-    const plasmaStream = this._openingPlayerPlasma
-      || new PlasmaStreamSystem(THREE, PLAYER_PLASMA_STREAM_RECIPE);
-    this._openingPlayerPlasma = null;
-    plasmaStream.attach(this._scene);
-
-    // Bow retro jets: the same swept-ribbon + forge family as the main drive, driven continuously
-    // from signed reverse demand. See PLAYER_RETRO_VOLUME_RECIPE for why this is no longer an impulse.
-    const retroVolume = new PlayerRetroJets(THREE, {
-      name: 'sf-retro-jets',
-      recipe: PLAYER_RETRO_VOLUME_RECIPE,
-    });
-    retroVolume.attach(this._scene);
-
-    // Massline ribbon: a thin tube energy volume drawn between the player and a tethered target.
-    // Reuses the energy shader (turbulent core + halo) rather than the dedicated ribbon shader so it
-    // needs no per-vertex aAlong/aSide attributes (the tube geometry already provides them implicitly).
-    const ribbonGeo = new THREE.CylinderGeometry(0.18, 0.18, 1.0, 8, 1, true);
-    ribbonGeo.translate(0, 0.5, 0); // pivot at one end so we can scale along the tether axis
-    ribbonGeo.rotateX(Math.PI / 2);
-    const ribbonCore = createEnergyVolume(ribbonGeo, {
-      name: 'sf-energy-massline',
-      colorA: 0x42f5d4, colorB: 0x2ad4ff,
-      coreIntensity: 5.0, haloIntensity: 2.2, noiseScale: 2.4, flowSpeed: 3.2, pulse: 1.4,
-    });
-
-    ribbonCore.visible = false;
-    this._scene.add(ribbonCore);
-    // Compatibility aliases: plumeSystem/rcsSystem point at the player's active family.
-    const playerPlume = fleet.familyPlume(profileId) || fleet.families[0].plume;
-    const playerRcs = fleet.playerRcsSystem() || fleet.families[0].rcs;
-    this._energy = {
-      fleet,
-      ceresWorkfleet,
-      latchNine,
-      plumeSystem: playerPlume,
-      rcsSystem: playerRcs,
-      plasmaStream,
-      retroVolume, sideJets: createSideJets(THREE, this._scene),
-      thrusterTextures: textures,
-      engineProfileId: pack.profileId,
-      recipePack: pack,
-      ribbon: ribbonCore,
-      ribbonGeo,
-      plumeDrive: 0,
-      boostBlend: 0,
-      rcsCooldown: 0,
-      fleetDiag: null,
-    };
-    if (!this._retroSockets) {
-      // Exactly the bow retro pair. Preallocated and mutated so the render path never allocates.
-      this._retroSockets = [
-        { x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0 },
-        { x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0 },
-      ];
-      this._retroSocketView = [];
-      // Last held bow pose in SHIP-LOCAL space (offset from hull origin + local axis), so a
-      // released brake can spool down attached to the hull — a frozen render-local pose would
-      // stay behind in the world while the ship flies on (B10).
-      this._retroHeldSockets = [
-        { lx: 0, ly: 0, lz: 0, lax: 1, laz: 0, role: 'reverse-left' },
-        { lx: 0, ly: 0, lz: 0, lax: 1, laz: 0, role: 'reverse-right' },
-      ];
-      this._retroHeldCount = 0;
-      this._retroParams = { ...PLAYER_RETRO_VOLUME_RECIPE, drive: 0, boost: 0, turbulence: 0 };
-    }
-  },
+  _initEnergy(...a) { return initEnergy(this, ...a); },
 
   _updateEnergyPlume(...a) { return updateEnergyPlume(this, ...a); },
 
@@ -8618,24 +7643,7 @@ export const vfx = {
   },
 
   // Only a more relevant receipt can re-arm this exact registry generation.
-  _emitContactLight(contact, pos, kind, opts, priority) {
-    const band = this._contactLightPriority(kind, opts, priority);
-    const owned = contact?.lightSource;
-    if (owned) {
-      if (sceneLightPool(this._scene)?.registry.get(owned.id) !== owned) {
-        contact.lightOwner = contact.lightSource = null;
-        contact.lightPriority = 0;
-      } else if (band <= contact.lightPriority + 1e-6) return true;
-    }
-    const request = { ...opts, priority: band, contact };
-    if (this._fanLightOpacity && request.peak != null) request.peak /= this._fanLightOpacity;
-    const ok = this._eventLight(pos, kind, request);
-    if (ok && contact) {
-      contact.lightOwner = kind;
-      contact.lightPriority = band;
-    }
-    return ok;
-  },
+  _emitContactLight(...a) { return emitContactLight(this, ...a); },
 
   // Modern bolt generations distinguish simultaneous projectiles. Legacy receipts
   // carry only attacker, target and tick, shared by hit and settled damage.
@@ -8934,104 +7942,7 @@ export const vfx = {
     }
   },
 
-  _emitSeekerTells(dt) {
-    if (!this._scene) return false;
-    const frame = this._weaponPresenter?.projectileSample;
-    const pursuing = frame?.pursuingPlayer.length || 0;
-    const total = pursuing + (frame?.otherSeekers.length || 0);
-    if (!total) {
-      this._clearSeekerTells();
-      return false;
-    }
-    const state = this.state;
-    const simTime = Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : (this._t || 0);
-    const reduced = !!(state.settings && state.settings.video && state.settings.video.motionReduce);
-    const flashReduced = !!(state.settings?.accessibility?.flashReduce || state.settings?.video?.flashReduce);
-    const player = this.helpers && this.helpers.player ? this.helpers.player() : this._ent(state.playerId);
-    if (player?.alive === false || !Number.isFinite(player?.pos?.x) || !Number.isFinite(player.pos.z)) {
-      this._clearSeekerTells(); return false;
-    }
-    const pose = readPresentedPose(player, state, this._seekerPilotPose ||= { x: 0, y: 0, z: 0, rot: 0 });
-    const next = this._seekerTellNext || (this._seekerTellNext = new Map());
-    const stamp = (this._seekerTellStamp = (this._seekerTellStamp + 1) >>> 0);
-    const range2 = SEEKER_TELL_MAX_RANGE_WU * SEEKER_TELL_MAX_RANGE_WU;
-    const sizes = this._seekerTellSizesScratch || (this._seekerTellSizesScratch = {});
-    let retained = 0, anyLit = false, maxUrgency = 0;
-    // The bolt walk grouped only guided rounds, in their displayed order.
-    // Keep the pilot's pursuers first without visiting ordinary tracers.
-    for (let i = 0; i < total && retained < SEEKER_TELL_MAX_ACTIVE; i++) {
-      const huntsYou = i < pursuing;
-      const sample = huntsYou ? frame.pursuingPlayer[i] : frame.otherSeekers[i - pursuing];
-      const e = sample.guidance;
-      if (!e?.alive || this._ent(sample.id) !== e || (e.occupantGeneration ?? 0) !== sample.life) continue;
-      const ex = sample.x, ez = sample.z;
-      const dx = pose.x - ex, dy = pose.y - (sample.y || 0), dz = pose.z - ez;
-      if (dx * dx + dy * dy + dz * dz > range2) continue;
-      retained++;
-      let entry = next.get(e.id);
-      if (entry && (entry.entity !== e || entry.generation !== e.occupantGeneration || entry.worldEpoch !== sample.worldEpoch)) {
-        this._retireSeekerTell(entry);
-        next.delete(e.id); entry = null;
-      }
-      if (!entry) {
-        entry = { entity: e, generation: e.occupantGeneration, worldEpoch: sample.worldEpoch, phase: seekerTellPhase(e.id),
-          sprite: null, slot: -1, serial: -1, stamp };
-        next.set(e.id, entry);
-      }
-      entry.stamp = stamp;
-      if (entry.huntsYou !== huntsYou || entry.reduced !== reduced || entry.flashReduced !== flashReduced) {
-        this._retireSeekerTell(entry);
-        entry.huntsYou = huntsYou; entry.reduced = reduced; entry.flashReduced = flashReduced;
-      }
-      // Break-roll timing: a round hunting the pilot inside 1.2 s of impact pulses faster
-      // and swells as the clamp closes (seekerTell.js owns the read; urgency 0 otherwise).
-      const urgency = huntsYou ? seekerSampleUrgency(sample, player, pose) : 0;
-      if (urgency > maxUrgency) maxUrgency = urgency;
-      if (!seekerTellLit(e.id, simTime, reduced, flashReduced, entry.phase, urgency)) {
-        this._retireSeekerTell(entry); continue;
-      }
-      const ey = (sample.y || 0) + 0.35;
-      let sprite = entry.sprite;
-      if (!sprite || !sprite.alive || sprite.admissionSerial !== entry.serial) {
-        seekerTellSizes(e.radius, sizes, urgency);
-        sprite = this._spawnSprite(SPR_FLASH, ex, ey, ez,
-          SEEKER_TELL_LIFE_S * (reduced ? SEEKER_TELL_REDUCED_PERIOD_MUL : 1),
-          sizes.size0, sizes.size1, huntsYou ? SEEKER_TELL_GAIN_YOU : SEEKER_TELL_GAIN_OTHER, 0,
-          huntsYou ? SEEKER_TELL_COLOR_YOU : SEEKER_TELL_COLOR_OTHER, 0, 0, 1, 0);
-        if (!sprite) continue;
-        entry.sprite = sprite;
-        entry.serial = sprite.admissionSerial;
-        entry.slot = this._activeSprites[this._liveSpriteCount - 1];
-      }
-      // Attach to the current presented projectile pose.
-      const local = this._toLocalXZ(ex, ez, this._spawnLocalXZ);
-      sprite.x = local.x; sprite.y = ey; sprite.z = local.z;
-      if (flashReduced) sprite.age = 0;
-      anyLit = true;
-    }
-    this._seekerTellCullEach ||= (entry, id) => {
-      if (entry.stamp !== this._seekerTellStamp) { this._retireSeekerTell(entry); this._seekerTellNext.delete(id); }
-    };
-    next.forEach(this._seekerTellCullEach);
-    // Break-roll timing cues from the most urgent pursuer: chase-view clamp jaws either
-    // side of the hull (racing steering view only) and the climbing danger tone on the
-    // audio:cue seam (same seam as the lock-transition cues above). seekerTell.js owns
-    // both reads; this adapter owns cadence and the sprite pool.
-    this._syncSeekerClampJaws(player, resolveSteeringView(state) === 'racing' ? maxUrgency : 0, reduced, pose);
-    if (maxUrgency > 0 && this.bus) {
-      const tone = seekerTellDangerTone(maxUrgency);
-      this._seekerDangerAcc = (this._seekerDangerAcc || 0) + (Number.isFinite(dt) ? dt : 0);
-      if (tone.intervalS > 0 && this._seekerDangerAcc >= tone.intervalS) {
-        this._seekerDangerAcc = 0;
-        // captionOwned: the lock sound's stock caption reads "Lock acquired", which here would
-        // tell a pilot under fire that their own guns locked. The quickening lamp is the twin.
-        this.bus.emit('audio:cue', { id: 'sfx_lock_acquired', gain: tone.gain, rate: tone.rate, captionOwned: true });
-      }
-    } else {
-      this._seekerDangerAcc = 0;
-    }
-    return anyLit;
-  },
+  _emitSeekerTells(...a) { return emitSeekerTells(this, ...a); },
 
   _projectileSmokeCadenceStep(bodyRec, entityId, dt) {
     if (!bodyRec) return false;
@@ -9045,93 +7956,10 @@ export const vfx = {
     return true;
   },
 
-  _emitProjectileTrails(dt) {
-    if (!this._scene) return false;
-    resetProjectileTrailDiag(this._projectileTrailDiag);
-    const frame = this._weaponPresenter?.projectileSample;
-    const diag = this._projectileTrailDiag;
-    diag.candidates = frame?.count ?? 0;
-    const list = frame?.trails;
-    if (!list?.length) return false;
-
-    const video = this.state.settings && this.state.settings.video;
-    const q = (video && video.particleQuality) || 'high';
-    const qualityMul = q === 'low' ? 0.45 : (q === 'med' || q === 'medium' ? 0.72 : 1.0);
-    const motionMul = (video && video.motionReduce) ? 0.5 : 1.0;
-    const burst = (this._burst || 1) * qualityMul * motionMul;
-    const exceptionalSpeed = this._exceptionalSpeed
-      ?? ((video && video.motionReduce) ? 0 : readOwnedExceptionalSpeed(this.state));
-
-    let anySpawned = false;
-    for (let i = 0; i < list.length; i++) {
-      const sample = list[i];
-      const e = sample.entity;
-      const bodyRec = stepProjectileBody(frame.bodies, e, dt);
-      if (!sample.onFrame || bodyRec.reset || bodyRec.stopped) continue;
-      const plan = buildProjectileTrailSpawnPlan(sample.recipe.trail, e, burst, this._projectileTrailPlanScratch, sample);
-      if (plan.skip) continue;
-      if (plan.mode === 'propelled') {
-        // Smoke is time-cadenced (20 Hz), not frame-cadenced: a 30 Hz present must not halve
-        // the wake density. The accumulator rides the projectile body record, so it dies with
-        // the shot and each round keeps a stable phase offset instead of pulsing in lockstep.
-        plan.emitSmoke = this._projectileSmokeCadenceStep(bodyRec, e.id, dt);
-      }
-      const playerExceptional = e.ownerId === this.state.playerId ? exceptionalSpeed : 0;
-      if (this._executeProjectileTrailPlan(plan, diag, playerExceptional)) anySpawned = true;
-    }
-    return anySpawned;
-  },
+  _emitProjectileTrails(...a) { return emitProjectileTrails(this, ...a); },
 
   // per-frame engine-trail emission for every thrusting ship/drone (steady-state, pooled)
-  _emitTrails(dt) {
-    this._trailAcc = (this._trailAcc || 0) + dt;
-    // emit at ~60 Hz cadence (one trail particle per ship per ~16ms)
-    if (this._trailAcc < 0.016) return false;
-    const step = this._trailAcc; this._trailAcc = 0;
-    this._trailFrameIndex++;
-    resetTrailBudgetDiag(this._trailBudgetDiag);
-    const table = this._ensurePresentedSockets();
-    const list = table.trailRows;
-    const ctx = this._trailContext();
-    // Damage-emission budget for this tick: only the DAMAGE_EMIT_CAP damaged hulls nearest the
-    // camera may smoke/spark/burn (see _damageEmitAllows); the rest stay silent this tick.
-    this._refreshDamageEmitRanking(table.damagedHulls, ctx.cameraX, ctx.cameraZ, true);
-    this._trailBudgetDiag.trailCandidates = table.count;
-    this._trailBudgetDiag.trailEmittersSkipped = table.skippedTrails;
-
-    for (let i = 0; i < list.length; i++) {
-      const row = list[i];
-      const e = row.entity;
-      const driveInfo = row.drive;
-      const braking = !!(driveInfo.retroOnly || (driveInfo.reverse > 0.05));
-      if (driveInfo.drive < 0.055 && !braking) {
-        // OVH-06b: a wounded body smokes even at rest (the ladder is hull truth, not throttle).
-        if (e.hullMax && e.hull < e.hullMax && bodyDamageTier(e.hull, e.hullMax) > 0) {
-          this._emitDamageSmoke(e, e.hull / e.hullMax, step);
-        }
-        continue; // idle ships emit no engine trail
-      }
-      const spawned = this._trailSpawnScratch
-        || (this._trailSpawnScratch = { particles: 0, streaks: 0 });
-      spawned.particles = 0;
-      spawned.streaks = 0;
-      if (driveInfo.drive > 0.03) {
-        this._emitEngineTrail(e, driveInfo.drive, step, spawned);
-      }
-      this._recordTrailBudget(row.trailTier, spawned);
-      // Overflow brake is a bow sheet. Production ships already own an honest retro jet.
-      if (braking && !this._usesProductionThruster(e)) {
-        const strength = Math.max(driveInfo.reverse || 0, driveInfo.brake || 0, 0.45);
-        this._emitReverseNozzleTrail(e, 'reverse-left', strength);
-        this._emitReverseNozzleTrail(e, 'reverse-right', strength);
-      }
-      if (e.hullMax && e.hull < e.hullMax && bodyDamageTier(e.hull, e.hullMax) > 0) {
-        this._emitDamageSmoke(e, e.hull / e.hullMax, step);
-      }
-    }
-    this._publishTrailBudgetDiag();
-    return true;
-  },
+  _emitTrails(...a) { return emitTrails(this, ...a); },
 
   // G18-04 engine-feel garnish (EC-G18 §3), player-scoped and presentation-only — it writes no
   // sim state and costs no physics:
@@ -9155,15 +7983,7 @@ export const vfx = {
   // Lanes are checked out per entity id in _ribbonTrails;
   // the map's dispose() calls are slot checkouts, so joins/leaves never allocate.
   _ribbonBatch: null,
-  _initRibbonTrails() {
-    this._ribbonTrails = new Map();
-    // The fleet wake batch is one mesh and one program for every NPC lane. Minted on the first
-    // NPC thrust it linked that program inside the fight (the staged exemplar's copy had been
-    // released with the exemplar). Minted with the scene, it is one of the VFX owner roots the
-    // opening compiles and makes resident behind the veil, and its own material keeps the
-    // program alive for the whole run.
-    this._ensureRibbonBatch(false);
-  },
+  _initRibbonTrails(...a) { return initRibbonTrails(this, ...a); },
 
   _ensureRibbonBatch(compile = false) {
     if (this._ribbonBatch || !this._scene) return this._ribbonBatch;
@@ -9270,403 +8090,11 @@ export const vfx = {
     return this._refreshDamageEmitRanking(table.damagedHulls, camX, camZ).has(e.id);
   },
 
-  _emitDamageSmoke(e, frac, dt) {
-    if (!this._scene) return;
-    // Emission budget: beyond the DAMAGE_EMIT_CAP damaged hulls nearest the camera this hull
-    // emits no smoke, sparks or fire (dying wrecks are exempt — see _damageEmitAllows).
-    if (!this._damageEmitAllows(e)) return;
-    // severity 0..1: 0 at the first damage state (60%, OVH-06b), 1 at death's door (0%)
-    const severe = Math.max(0, Math.min(1, (0.60 - frac) / 0.60));
-    const bodyTier = bodyDamageTier(e.hull, e.hullMax);
-    // emit rate scales with severity; cap so a swarm of wounded ships can't drown the pool.
-    // throttle the smoke to ~every other trail tick to stay cheap, harder when critical.
-    // Per-body cadence: one global accumulator let a single wounded ship starve every other.
-    const smokeAcc = this._smokeAccById || (this._smokeAccById = new Map());
-    if (smokeAcc.size > 256) smokeAcc.clear();
-    const acc = (smokeAcc.get(e.id) || 0) + dt * (0.6 + severe * 1.4);
-    if (acc < 0.032) { smokeAcc.set(e.id, acc); return; }
-    const n = acc >= 0.064 ? 2 : 1;
-    smokeAcc.set(e.id, 0);
-
-    // Plate wounds follow the same pose as the sockets. A failed port controls the tinted vent.
-    const fitted = hasFittedSubsystem(this.state?.combat?.entities?.[String(e.id)]?.subsystems);
-    const causeLayer = this._ensureCauseMarks();
-    const wounds = causeLayer
-      ? collectHullWounds(causeLayer.scars, e.id, this._causeNow(), this._woundScratch || (this._woundScratch = []))
-      : null;
-    const hasWounds = !!(wounds && wounds.length);
-    const pointOut = this._woundPointScratch ||= {};
-    if (hasWounds) this._woundBeatScratch ||= {};
-    const r = e.radius || 4;
-    // Released gas keeps some of the carrier's velocity on all three axes.
-    const vx = (e.vel.x || 0) * 0.15, vy = (e.vel.y || 0) * 0.15, vz = (e.vel.z || 0) * 0.15;
-    const now = this._causeNow();
-
-    for (let k = 0; k < n; k++) {
-      let slot = null;
-      let point;
-      if (hasWounds) {
-        // Round-robin the hottest wounds so one emit cycle samples the damage map instead of
-        // always the same hole. Deterministic off the emit counter — no sim RNG consumed.
-        this._woundCursor = ((this._woundCursor || 0) + 1) % wounds.length;
-        slot = wounds[this._woundCursor].slot;
-        point = woundWorldPoint(slot, e, pointOut);
-        if (!point) slot = null;
-      }
-      if (!slot) {
-        // Once the wound cools, only the port planner may vent a fitted ship.
-        if (fitted) continue;
-        // pick a spot on the hull: alternate rear-ish and mid-side so the smoke looks like it's
-        // venting from multiple breaches, not a single exhaust.
-        const off = (k === 0 ? -0.3 : 0.25) * r + (Math.random() - 0.5) * r * 0.4;
-        const lat = (Math.random() - 0.5) * r * 0.7;
-        point = projectDamagePoint(pointOut, e, off, lat);
-      }
-      const { x: sx, y: sy, z: sz } = point;
-      const beat = slot ? resolveWoundBeat(slot, now, this._woundBeatScratch) : null;
-
-      // grey smoke puff: grows, drifts back, fades. Long life + low drag = a lingering trail.
-      this._c0.set(this._SMOKE_GREY); this._c1.set(this._SMOKE_DARK);
-      const drift = 4 + Math.random() * 6;
-      const da = Math.atan2(-(e.vel.z || drift), -(e.vel.x || 0)) + (Math.random() - 0.5) * 1.2;
-      this._spawnParticle(
-        sx, sz,
-        vx + Math.cos(da) * drift * 0.4, vz + Math.sin(da) * drift * 0.4,
-        0.9 + severe * 0.6,        // life: longer when worse
-        2.2 + severe * 1.5,        // size0: small
-        6.0 + severe * 5.0,        // size1: billows out
-        this._c0, this._c1,
-        0.6,                        // drag: low, so it lingers
-        sy + 0.3 + Math.random() * 0.5,
-        vy + 3.0 + Math.random() * 2.0,
-      );
-
-      // Fresh energy-weapon wound: a short breath of the striking weapon's own tinted vapor,
-      // dimmer and tighter than the grey billow, gone well before the scar's weapon glow —
-      // the vent names the gun, the grey smoke keeps saying "hurt here" after it clears.
-      if (beat && beat.vent01 > 0) {
-        this._c0.setRGB(beat.r, beat.g, beat.b);
-        this._c1.set(this._SMOKE_GREY);
-        this._spawnParticle(
-          sx, sz,
-          vx * 0.5, vz * 0.5,
-          0.45 + beat.vent01 * 0.25, // short breath, tied to the vent window
-          1.2 + beat.heat,           // tighter than the grey puff
-          3.4 + beat.heat * 1.6,
-          this._c0, this._c1,
-          1.2,                       // more drag: the gas stalls at the tear
-          sy + 0.2, vy * 0.5 + 4.2,
-        );
-      }
-
-      // OVH-06b damage ladder. <=60%: the smoke above. <=30%: sparks off the wound seat.
-      // <=10%: flame at the seat. Seeded from the body id and the trail frame, so the same
-      // moment draws the same picture and nothing here touches state.rng or Math.random.
-      if (bodyTier >= BODY_TIER_SPARKS && this._leanEffects) {
-        const local = this._toLocalXZ(sx, sz, this._spawnLocalXZ);
-        const rates = tierEmitRates(bodyTier);
-        const frameKey = this._trailFrameIndex | 0;
-        const flashReduced = this._isReduced();
-        if (seed01(e.id, frameKey, 41 + k) < rates.spark / 24 * (flashReduced ? 0.5 : 1)) {
-          const a = seedSigned(e.id, frameKey, 51 + k) * Math.PI;
-          const sp = 14 + seed01(e.id, frameKey, 61 + k) * 22;
-          this._leanEffects.spawnSpark(local.x, sy + 0.3, local.z, Math.cos(a) * sp + vx, vy + 6,
-            Math.sin(a) * sp + vz, hash32(e.id, frameKey, k, 'wound'), flashReduced ? 0.5 : 0.85);
-        }
-        if (bodyTier >= BODY_TIER_FIRE && seed01(e.id, frameKey, 71 + k) < rates.fire / 24) {
-          const fa = seedSigned(e.id, frameKey, 81 + k) * 0.6;
-          this._leanEffects.spawnEmber(local.x, sy + 0.8, local.z, vx + Math.cos(fa) * 3,
-            vy + 16 + seed01(e.id, frameKey, 91 + k) * 10, vz + Math.sin(fa) * 3,
-            hash32(e.id, frameKey, k, 'fire'));
-        }
-      }
-    }
-  },
+  _emitDamageSmoke(...a) { return emitDamageSmoke(this, ...a); },
 };
 
 // The warm-up salvo is an ordered list of labelled sections so the incremental warm can yield to the main
 // thread between them. Both drivers below loop over this one list; child order is identical either way.
-const VFX_SALVO_SECTIONS = [
-  {
-    label: 'force-power',
-    build(group, ctx) {
-      group.add(createForceSurfacePrecompileMesh());
-      group.add(createPowerFxPrecompileGroup());
-    },
-  },
-  {
-    label: 'trails-streaks',
-    build(group, ctx) {
-      const precompileTrail = createPrecompileTrailSurfaces();
-      precompileTrail.ribbon.position.set(-8, 1, -4);
-      group.add(precompileTrail.ribbon);
-      // Batched fleet-ribbon program (per-vertex tint/shade attributes — a distinct program key
-      // from the solo ribbon). Without a staged exemplar the first live NPC cohort mint links
-      // inside the bloom pass.
-      if (precompileTrail.ribbonBatch) {
-        precompileTrail.ribbonBatch.position.set(16, 1, -4);
-        group.add(precompileTrail.ribbonBatch);
-      }
-    },
-  },
-  {
-    label: 'seam-sprites',
-    build(group, ctx) {
-      // Seam markers are instanced, vertex-coloured, additive, double-sided faults. None of the
-      // generic sprite or trail probes has that exact program key, so an inactive seam pool can leave
-      // its shader unlinked until a nearby asteroid wakes it during a measured flight window.
-      const seamMarkers = createSeamMarkerPipelineMesh({ visibleInstances: 1 });
-      seamMarkers.mesh.name = 'SF_Precompile_SeamMarkers';
-      seamMarkers.mesh.position.set(0, 0.1, -7);
-      group.add(seamMarkers.mesh);
-
-      const spriteBatches = ctx.spriteBatches = createInstancedSpriteBuckets(
-        group, 6, undefined, undefined, undefined, undefined, ctx.vfxTextures?.flipbookTextures,
-      );
-      resetInstancedSpriteBuckets(spriteBatches);
-      // The factory also creates the authored fire, smoke, ring and spark.
-      // Give each a drawable instance; a zero-count bucket keeps its material invisible.
-      const kinds = [false, true, 'smoke', 'combustion'];
-      for (const bucket of Object.values(spriteBatches.flip || {})) kinds.push(bucket.id);
-      const sample = { x: -6, y: 1.5, z: -8, scale: 4, opacity: 0.7, roll: 0, r: 1, g: 0.8, b: 0.55, phase: 0.25 };
-      for (const kind of kinds) {
-        writeInstancedSprite(spriteBatches, kind, sample);
-        sample.x += 1.5;
-      }
-      commitInstancedSpriteBuckets(spriteBatches);
-    },
-  },
-  {
-    label: 'lean-gpu-particles',
-    build(group, ctx) {
-      // Warm the actual GPU programs, with the same vertex layouts as live draws.
-      const smokeSheet = flipbookSheetTexture(ctx.spriteBatches, 'smoke');
-      const leanWarm = createGpuParticlePool(group, {
-        shardCapacity: 4, streakCapacity: 2, puffCapacity: smokeSheet ? 2 : 0, smokeSheet,
-        smokeFlow: ctx.spriteBatches.flip?.smoke.mesh.material.uniforms.uFlow.value,
-        fragments: true, fragmentCapacity: 1,
-      });
-      leanWarm.fragments.stageSamples();
-      leanWarm.spawnEmber(0, 1, -12, 1, 1, 0, 17);
-      leanWarm.spawnSpark(0, 1, -12, 1, 1, 0, 29);
-      leanWarm.spawnShard(-4, 1.2, -12, 6, 0, 2, 1, 2.5, 0.6, 1, 0.8, 0.3, 0.6, 0.2, 0.1,
-        1.4, 0.3, 4, 0.37, 0);
-      leanWarm.spawnStreak(0, 1, -12, 0, 0, 1, 1.2, 4, 0.5, 1, 0.9, 0.6, 0.7, 0);
-      if (leanWarm.hasPuffFamily()) {
-        leanWarm.spawnPuff(4, 1, -12, 0, 0, 1, 3, 6, 0.4, 0, 0.3, 0.3, 0.32, 0.2, 0.61, 1, 0);
-      }
-      leanWarm.advance(0.25);
-      leanWarm.commit();
-      for (const mesh of leanWarm.meshes()) mesh.name = `SF_Precompile_${mesh.name}`;
-    },
-  },
-  {
-    label: 'gas',
-    build(group, ctx) {
-      // A GL program links on first DRAW, and the gas pool is empty until something explodes - so
-      // without a staged draw here the first burst in flight would link a raymarch program mid-frame.
-      // One body per family, because the family index selects different uniform-array branches.
-      // The gas textures are refcounted and shared, so this warm-up costs no extra GPU memory.
-      const gasWarm = createGasSystem(group);
-      gasWarm.emitCombustion({ x: -6, y: 1.2, z: -11, scale: 3, severity: 1, heading: 0.2 });
-      gasWarm.emitFractureDust({ x: -2, y: 1.2, z: -11, scale: 2.4, severity: 0.8, heading: 1.0 });
-      gasWarm.emitVent({
-        x: 2, y: 1.2, z: -11, scale: 2, severity: 0.7, heading: 2.0,
-        occluderX: 1, occluderY: 1.2, occluderZ: -11, occluderRadius: 1.2,
-      });
-      gasWarm.emitAmbient({ x: 6, y: 1.2, z: -11, scale: 5, severity: 1 });
-      gasWarm.update(0, null);
-      gasWarm.update(0.016, null);
-    },
-  },
-  {
-    label: 'rupture',
-    build(group, ctx) {
-      // Admit the same program key during startup, so the first real rupture does not compile it
-      // inside a combat frame. All four material constructions share this single instanced shader —
-      // family is attribute-encoded (aShape.x), so one emit already links the program — but the
-      // combat variant matrix is enumerated anyway: it proves each family's admission path in the
-      // warm and stays correct if a family ever splits into its own material or define.
-      const ruptureWarm = new ExplosionRupture(group, { capacity: 32 });
-      const ruptureFamilyEntries = [
-        { materialId: 'ice' },                                        // ice
-        { sourceType: 'asteroid' },                                   // mineral
-        { sourceType: 'ship', cause: 'ship_collision' },              // armor
-        { sourceType: 'ship', cause: 'generic' },                     // reactor
-      ];
-      for (const probe of ruptureFamilyEntries) {
-        ruptureWarm.emitPhase('rupture', {
-          serial: 7, classId: 'ordinary', x: 0, z: -8, radius: 3, dirX: 1, dirZ: 0,
-          ...probe,
-        });
-      }
-      ruptureWarm.update(0.16);
-    },
-  },
-  {
-    label: 'tether-cables-beams',
-    build(group, ctx) {
-      // The snarl uses a lit instanced mesh, and every Rope shares one shader. Stage a real span of each.
-      const tetherWarm = new TetherWebFx(group, (x, z, out) => { out.x = x; out.z = z; return out; });
-      tetherWarm.mesh.setMatrixAt(0, new THREE.Matrix4());
-      tetherWarm.mesh.count = 1;
-      tetherWarm.mesh.instanceMatrix.needsUpdate = true;
-      tetherWarm.mesh.visible = true;
-      const centerline = createMasslineCenterline(1);
-      writeMasslineCenterline(centerline, { ax: -4, az: -8, dx: 8, dz: 0, px: 0, pz: 1, segments: 1 });
-      const line = createMasslineRopeSurface();
-      writeMasslineRope(line, centerline, { halfWidth: 0.5, load: 0, fray: 0, drift: 0, travel: 0 });
-      const rope = new THREE.Mesh(line.geometry, createMasslineRopeMaterial());
-      rope.frustumCulled = false;
-      group.add(rope);
-      group.add(createPersistentBeamPrecompileMeshes(THREE));
-    },
-  },
-  {
-    label: 'weapon-surfaces',
-    build(group, ctx) {
-      const weaponBolts = createEnergyBoltPrecompileMesh();
-      weaponBolts.name = 'SF_Precompile_WeaponEnergyBolts';
-      weaponBolts.position.set(0, 2, -8);
-      group.add(weaponBolts);
-      const weaponSurfaces = new WeaponDischargePool(group, { capacity: 2 });
-      const warmPose = { x: 2, y: 1.2, z: -8, ax: 1, ay: 0, az: 0, targetId: null, attached: false, slant: 0 };
-      const warmFlash = { life: 1, size0: 2, size1: 2.4, opacity0: 1, r: 0.2, g: 0.8, b: 1 };
-      weaponSurfaces.spawn({ variant: 'pulse-bolt' }, warmPose, 'warmup', warmFlash);
-      warmPose.ax = 0; warmPose.az = 1;
-      weaponSurfaces.spawnImpact(warmPose, IMPACT_KIND.SHIELD, 'pulse-bolt', warmFlash);
-      weaponSurfaces.update(0);
-      const weaponRibbons = new WeaponRibbonPool(group, { capacity: 1, segments: 8 });
-      weaponRibbons.spawn({
-        entityId: 1, x: -2, y: 1.2, z: -8, width: 0.5,
-        colorHead: '#34cfff', colorTail: '#5f80ff', linger: 0.1,
-      });
-      weaponRibbons.pushHead(1, 0, 1.2, -8);
-      weaponRibbons.update(0);
-      const weaponDistortion = new DistortionField({ capacity: 1 });
-      weaponDistortion.spawn({ x: 4, y: 1.2, z: -8, radius: 4, strength: 1, life: 1 });
-      weaponDistortion.update(0);
-      group.add(weaponDistortion.mesh);
-      const weaponScorch = new HullScorchPool(group, { capacity: 1 });
-      weaponScorch.spawn({
-        localX: -4, localY: 0.2, localZ: -8, nx: 0, ny: 1, nz: 0, life: 1,
-      });
-      weaponScorch.update(0);
-    },
-  },
-  {
-    label: 'thruster-plumes',
-    build(group, ctx) {
-      // Warm the exact production thruster shader/material path during startup for every live
-      // engine family (VP-220). Without this staging draw the player ship suppresses its legacy
-      // trail immediately, then compiles plume layers on the first real burn — and a late compile
-      // can leave the pilot with no propulsion feedback. Recipe-driven so startup and live draw
-      // cannot silently drift apart.
-      const thrusterTextures = loadKestrelThrusterTextures();
-      const packs = listThrusterRecipePacks();
-      for (let i = 0; i < packs.length; i++) {
-        const pack = packs[i];
-        const plume = new ContinuousPlumeSystem(THREE, pack.main, {
-          textures: thrusterTextures,
-          maxSockets: 1,
-          distortionEnabled: false,
-        });
-        plume.update(1 / 60, 1, [{ x: -18 + i * 2.5, y: 1, z: -12, ax: 1, ay: 0, az: 0 }], {
-          boost: i === 0 ? 0.65 : 0.2,
-          a11y: { reducedMotion: false, reducedFlash: false, lowQuality: false, qualityTier: 'high' },
-        });
-        plume.group.name = i === 0
-          ? 'SF_Precompile_Hitch_Main_Plume'
-          : `SF_Precompile_Family_${pack.profileId}`;
-        plume.group.userData.precompileStaging = true;
-        plume.group.userData.engineProfileId = pack.profileId;
-        group.add(plume.group);
-      }
-    },
-  },
-  {
-    label: 'emergent-arcade',
-    build(group, ctx) {
-      // Emergent combat structures (energy arcs, pressure rings, deposits, splinters) live in a
-      // lazily-created pool — the first real event used to link 4 bespoke programs plus the
-      // force-particle transport inside a presented combat frame. One packet per family drives
-      // every instanced mesh visible here so the link lands inside the salvo.
-      const emergentWarm = createEmergentPrimitivePools();
-      group.add(emergentWarm.group);
-      emergentWarm.update({
-        simTime: 0.016,
-        emergent: {
-          presentation: [
-            { kind: 'arc', x: -12, z: -14, x2: -9, z2: -14, scale: 1, yaw: 0 },
-            { kind: 'ring', x: -4, z: -14, x2: -4, z2: -14, scale: 3, yaw: 0 },
-            { kind: 'gel', x: 4, z: -14, x2: 4, z2: -14, scale: 8, yaw: 0 },
-            { kind: 'prism', x: 12, z: -14, x2: 12, z2: -14, scale: 2, yaw: 0.6 },
-          ],
-          presentationCount: 4,
-          flashes: [
-            { kind: 'arc', x: -12, z: -14, x2: -9, z2: -14, scale: 1, yaw: 0, ttl: 0.1 },
-            { kind: 'ring', x: -4, z: -14, x2: -4, z2: -14, scale: 3, yaw: 0, ttl: 0.15 },
-          ],
-          fields: [{ x: 4, z: -14, radius: 8, life: 1.5 }],
-          prisms: [{ x: 12, z: -14, radius: 2, yaw: 0.6, life: 2 }],
-        },
-      }, null);
-
-      // Retained payloads use lit instanced RGBA. Stage the same material and instance
-      // attributes so a player's first sticky dart does not introduce a new combat-frame program.
-      const payloadWarm = new EmergentPayloadPresentation(group, {
-        toLocal: (x, z, out) => { out.x = x; out.z = z; return out; },
-      });
-      for (const mesh of payloadWarm.meshes.values()) {
-        mesh.count = 1;
-        mesh.visible = true;
-        mesh.geometry.getAttribute('color').setXYZW(0, 1, 1, 1, 1);
-      }
-
-      // Arcade structural pools (blades, broken arcs, physical shards, plates) are created lazily on
-      // the first structural impact — 2 additive surface programs + 2 lit standard variants used to
-      // link inside the same combat frame the wreck announced. A spawn plus one update flips each
-      // pool's instanced mesh visible here so the link lands in the salvo instead.
-      const arcadeWarm = new ArcadeStructuralFx(group);
-      arcadeWarm.spawnBlade({ life: 0.4, x: -14, z: -14, length0: 3, width0: 1.2, color: 0xffb060 });
-      arcadeWarm.spawnArc({ life: 0.4, x: -10, z: -14, length0: 2, width0: 1, color: 0xffd090 });
-      arcadeWarm.spawnShard({ life: 0.4, x: 14, z: -14, length0: 1.5, width0: 1 });
-      arcadeWarm.spawnPlate({ life: 0.4, x: 18, z: -14, length0: 2.5, width0: 1.6 });
-      arcadeWarm.update(0.016);
-    },
-  },
-  {
-    label: 'fracture-vein',
-    build(group, ctx) {
-      // Fracture-vein strips (asteroidMotionPresentation ensureVeinRig) mount nested under an
-      // already-presented asteroid root the first time a rock cracks past 2% — outside the scene
-      // mount watch — with a program key nothing else pins: mapless MeshBasicMaterial, additive,
-      // double-sided, forceSinglePass, toneMapped:false. One strip with the byte-matched recipe
-      // stages the link at startup instead of inside a mining frame.
-      const veinSpecimenGeo = new THREE.BufferGeometry();
-      veinSpecimenGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
-        -0.5, 0, -14, 0.5, 0, -14, 0, 0.5, -14,
-      ]), 3));
-      const veinSpecimen = new THREE.Mesh(veinSpecimenGeo, new THREE.MeshBasicMaterial({
-        color: 0xff9a3c, transparent: true, opacity: 0.85,
-        blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true,
-        side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false,
-      }));
-      veinSpecimen.name = 'SF_Precompile_FractureVein';
-      group.add(veinSpecimen);
-    },
-  },
-  {
-    // The pointer and the selection circle mount mid-flight on the first Tab; their programs link
-    // here, never inside the frame that draws the lock (the draw guard hides an unlinked drawable).
-    label: 'target-reticle',
-    build(group) {
-      group.add(createTargetReticlePrecompile());
-    },
-  },
-];
-
-export const VFX_SALVO_SECTION_LABELS = Object.freeze(VFX_SALVO_SECTIONS.map((s) => s.label));
 
 function beginVfxPrecompileSalvo({ vfxTextures } = {}) {
   const group = new THREE.Group();
@@ -9700,30 +8128,7 @@ export async function buildVfxPrecompileSalvoSliced(opts, yieldToMain, slice = {
   return group;
 }
 
-export function createSeamMarkerPipelineMesh({ visibleInstances = 0 } = {}) {
-  const capacity = 96;
-  const geometry = mineralSeamGeometry();
-  const material = new THREE.MeshBasicMaterial({
-    color: 0xffffff, vertexColors: true, transparent: true, opacity: 0.9,
-    depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-    forceSinglePass: true,
-  });
-  const mesh = new THREE.InstancedMesh(geometry, material, capacity);
-  mesh.name = 'Mining_FractureSeams';
-  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
-  mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
-  mesh.frustumCulled = false;
-  mesh.renderOrder = 8;
-  mesh.count = Math.max(0, Math.min(capacity, Math.floor(Number(visibleInstances) || 0)));
-  if (mesh.count > 0) {
-    mesh.setMatrixAt(0, new THREE.Matrix4());
-    mesh.instanceColor.setXYZ(0, 1, 0.7, 0.36);
-    mesh.instanceMatrix.needsUpdate = true;
-    mesh.instanceColor.needsUpdate = true;
-  }
-  return { mesh, capacity };
-}
+
 
 // ---------------------------------------------------------------------------
 // pure helpers (module scope)

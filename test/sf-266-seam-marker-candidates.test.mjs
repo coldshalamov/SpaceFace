@@ -5,7 +5,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { seamWorldPoint } from '../src/data/mining.js';
-import { vfx, createSeamMarkerPipelineMesh } from '../src/render/vfx.js';
+import { vfx } from '../src/render/vfx.js';
+import { createSeamMarkerPipelineMesh } from '../src/render/vfx/salvoSections.js';
 
 const DRAW_WU = 300;
 const player = { id: 1, type: 'ship', alive: true, collides: true, pos: { x: 0, z: 0 }, radius: 6 };

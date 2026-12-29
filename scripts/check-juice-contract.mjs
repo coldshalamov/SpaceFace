@@ -121,6 +121,16 @@ const JUICE_EVENTS = [
 ];
 
 const vfxSrc = fs.readFileSync(new URL('../src/render/vfx.js', import.meta.url), 'utf8');
+const shipDeathSrc = fs.readFileSync(new URL('../src/render/vfx/handlers/shipDeathHandlers.js', import.meta.url), 'utf8');
+const handlersSrc = [shipDeathSrc,
+  fs.readFileSync(new URL('../src/render/vfx/handlers/swarmHandlers.js', import.meta.url), 'utf8'),
+  fs.readFileSync(new URL('../src/render/vfx/handlers/weaponHandlers.js', import.meta.url), 'utf8'),
+  fs.readFileSync(new URL('../src/render/vfx/handlers/powerHandlers.js', import.meta.url), 'utf8'),
+  fs.readFileSync(new URL('../src/render/vfx/handlers/ropeHandlers.js', import.meta.url), 'utf8'),
+  fs.readFileSync(new URL('../src/render/vfx/handlers/worldHandlers.js', import.meta.url), 'utf8'),
+  fs.readFileSync(new URL('../src/render/vfx/doctrineTellVfx.js', import.meta.url), 'utf8'),
+  fs.readFileSync(new URL('../src/render/vfx/tetherCableEventMethods.js', import.meta.url), 'utf8'),
+].join('\n');
 const feelSrc = fs.readFileSync(new URL('../src/render/feel.js', import.meta.url), 'utf8');
 const cameraSrc = fs.readFileSync(new URL('../src/render/camera.js', import.meta.url), 'utf8');
 const inputSrc = fs.readFileSync(new URL('../src/systems/input.js', import.meta.url), 'utf8');
@@ -138,17 +148,17 @@ await check('§5.1: VFX subscribes to every §3 event', () => {
 
 await check('§5.1: Every §3 event emits its canonical cue id', () => {
   for (const { sourceToken } of JUICE_EVENTS) {
-    assert(vfxSrc.includes(sourceToken), `vfx missing ${sourceToken}`);
+    assert(vfxSrc.includes(sourceToken) || handlersSrc.includes(sourceToken), `vfx missing ${sourceToken}`);
   }
 });
 
 await check('§5.1: _emitJuiceCue emits presentation:vfxCue + audio:cue once', () => {
-  assert(vfxSrc.includes("this.bus.emit('presentation:vfxCue'"), 'vfx emits presentation:vfxCue');
-  assert(vfxSrc.includes("this.bus.emit('audio:cue'"), 'vfx emits audio:cue');
+  assert(vfxSrc.includes("bus.emit('presentation:vfxCue'") || handlersSrc.includes("bus.emit('presentation:vfxCue'"), 'vfx emits presentation:vfxCue');
+  assert(vfxSrc.includes("bus.emit('audio:cue'") || handlersSrc.includes("bus.emit('audio:cue'"), 'vfx emits audio:cue');
   // Count only this emitter: unrelated one-shot audio cues need no VFX partner.
-  const emitter = methodBody(vfxSrc, '_emitJuiceCue', 'id, p, magnitude = 1');
-  const vfxMatch = emitter.match(/this\.bus\.emit\('presentation:vfxCue'/g);
-  const audioMatch = emitter.match(/this\.bus\.emit\('audio:cue'/g);
+  const emitter = methodBody(shipDeathSrc, 'emitJuiceCue', 'vfx, id, p, magnitude = 1');
+  const vfxMatch = emitter.match(/vfx\.bus\.emit\('presentation:vfxCue'/g);
+  const audioMatch = emitter.match(/vfx\.bus\.emit\('audio:cue'/g);
   assert(vfxMatch && audioMatch && vfxMatch.length === audioMatch.length,
     `vfxCue (${vfxMatch?.length}) and audio:cue (${audioMatch?.length}) counts must match`);
 });

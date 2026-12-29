@@ -6,6 +6,9 @@ import { resolveVfxAccessibilityProfile } from '../../vfxAccessibility.js';
 // Shared scratch and helpers for the vfx event handlers, moved out of vfx.js
 // (STRUCT-SPLIT-VFX-HANDLERS-COMBAT). Verbatim; vfx.js imports back what it uses.
 
+import { KESTREL_MAIN_PLUME_RECIPE, KESTREL_RCS_RECIPE } from '../../thruster/recipes/kestrelRecipes.js';
+import * as THREE from 'three';
+import { collectThrusterTextureIds } from '../../thruster/recipes/registry.js';
 import { assertDynamicBufferOwnerWritable, commitDynamicBufferOwner, markDynamicBufferItems } from '../../dynamicBufferRanges.js';
 import { LEGACY_RCS_SOCKET_KEY } from '../../thruster/bodySockets.js';
 import { readPresentedLinePose } from '../../presentedFrameRecord.js';
@@ -466,3 +469,57 @@ function stageLineAttribute(owner, binding, attribute, source, vertices) {
   if (first >= 0) markDynamicBufferItems(owner, binding, first, vertices - first);
   if (!owner && dirty) attribute.needsUpdate = true;
 }
+
+export function loadKestrelThrusterTextures() {
+  const textures = Object.create(null);
+  for (const id of kestrelThrusterTextureIds()) textures[id] = getThrusterTexture(id);
+  return textures;
+}
+
+function getThrusterTexture(id) {
+  if (_thrusterTexVfx.has(id)) return _thrusterTexVfx.get(id);
+  if (typeof document === 'undefined' && typeof Image === 'undefined') {
+    const tex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat);
+    tex.name = `sf-thruster-test:${id}`;
+    tex.colorSpace = THREE.NoColorSpace;
+    tex.needsUpdate = true;
+    tex.userData.spacefaceThrusterTexture = true;
+    tex.userData.headlessPlaceholder = true;
+    _thrusterTexVfx.set(id, tex);
+    return tex;
+  }
+  const tex = new THREE.TextureLoader().load(
+    `assets/fx/thruster/${id}.png`,
+    () => { tex.needsUpdate = true; },
+    undefined,
+    () => { tex.userData.spacefaceLoadFailed = true; },
+  );
+  tex.name = `sf-thruster:${id}`;
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = 4;
+  tex.userData.spacefaceThrusterTexture = true;
+  _thrusterTexVfx.set(id, tex);
+  return tex;
+}
+
+function kestrelThrusterTextureIds() {
+  // Loads the full live propulsion-family texture set (shared deterministic pack).
+  const ids = new Set(collectThrusterTextureIds());
+  // Ensure accepted Kestrel substrate textures remain present even if registry drifts.
+  for (const recipe of [KESTREL_MAIN_PLUME_RECIPE, KESTREL_RCS_RECIPE]) {
+    for (const layer of recipe.layers) {
+      const id = layer.texture && layer.texture.id;
+      if (id) ids.add(id);
+    }
+  }
+  return ids;
+}
+
+const _thrusterTexVfx = new Map();
+
+export const PROJECTILE_TRAIL_DIAG_CLASSES = Object.freeze([
+  'kinetic', 'rail', 'missile', 'plasma', 'pulse', 'emp', 'other',
+]);

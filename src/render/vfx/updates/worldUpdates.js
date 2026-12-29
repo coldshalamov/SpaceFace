@@ -1,20 +1,60 @@
 // Per-frame world update passes, moved out of vfx.js (STRUCT-SPLIT-VFX-UPDATES).
 // Verbatim; vfx.js keeps one-line delegates so per-frame order is unchanged.
 
+import { lockCueGain, lockCueRecipe } from '../../../audio/combatVerbCues.js';
+import { createPointerRay } from '../../../core/pointerRay.js';
+import { discEmitter, SAUCER_WEAPON_SLOTS } from '../../../data/saucer.js';
+import { ACTIVE_COMBAT_BEAM_CAPACITY } from '../../../runtime/combatBeamFrames.js';
+import { weaponReceiptOwner } from '../../../runtime/requiredWeaponOutcomes.js';
+import { ActionVfx } from '../../actionVfx.js';
+import { ArcadeStructuralFx } from '../../combat/arcadeStructuralFx.js';
+import { CombatRewardFlight } from '../../combat/combatRewardFlight.js';
+import { ExplosionRupture } from '../../combat/explosionRupture.js';
+import { createGasSystem } from '../../combat/gas/gasVolumeField.js';
+import { createInstancedSpriteBuckets } from '../../combat/instancedSpritePool.js';
+import { NpcCableFx } from '../../combat/npcCableFx.js';
+import { PersistentCombatBeamPool } from '../../combat/persistentBeams.js';
+import { TetherWebFx } from '../../combat/tetherWebFx.js';
+import { createDockingCradle, createDockingCradleGeometry, DOCKING_CRADLE_HOT_TINT, liveDockingReadout, updateDockingCradle as updateDockingCradleLib, writeDockingCradleGeometry } from '../../dockingCradle.js';
+import { registerDynamicBufferOwner, assertDynamicBufferOwnerWritable, commitDynamicBufferOwner, markDynamicBufferItems } from '../../dynamicBufferRanges.js';
+import { createPlumeMaterial, createPlumeVolume, updateEnergyMaterial } from '../../energy/energyMaterials.js';
+import { createMasslineCenterline } from '../../masslineCableSurface.js';
+import { createMasslineChainReadout, createMasslineChainReadoutGeometry } from '../../masslineChainReadout.js';
+import { MASSLINE_CABLE_AMBER, MASSLINE_CABLE_BLUE, resolveMasslineCableProfile } from '../../masslinePresentation.js';
+import { createMasslineReleaseArcPlan } from '../../masslineReleaseArc.js';
+import { createMasslineRopeMaterial, createMasslineRopeSurface } from '../../masslineRope.js';
+import { MASSLINE_SWING_TRACE_CAPACITY, MASSLINE_SWING_TRACE_REACH_RAD, createMasslineSwingTrace, createMasslineSwingTraceGeometry, createSwingHaul } from '../../masslineSwingTrace.js';
+import { createPowerPreview } from '../../powerPreview.js';
+import { readPresentedPose } from '../../presentedFrameRecord.js';
+import { RockCuePresentation } from '../../rockCuePresentation.js';
+import { createSalvageLampGeometry, SALVAGE_LAMP_CAP, SALVAGE_LAMP_MAX_RANGE_WU, salvageLampGlow01, salvageLampHalfWidthWu, salvageLampLive, writeSalvageLampQuads } from '../../salvageLamp.js';
+import { createBerthSplatGeometry, createBerthSplatTexture } from '../../stationBerthLights.js';
+import { createStormZoneGeometry, STORM_REDUCED_CHURN_MUL, STORM_RING1_RATE, STORM_RING2_RATE, resolveStormZonePlans, writeStormZoneGeometry } from '../../stormZoneField.js';
+import { createTargetReticle } from '../../targetReticle.js';
+import { createTelekinesisVfx } from '../../telekinesisVfx.js';
+import { createToolConduitGeometry, installToolConduitShader } from '../../toolConduit.js';
+import { fittedMuzzlePose } from '../../weapons/clearedSocket.js';
+import { WEAPON_SOCKET_NAME, createWeaponVfxPresenter } from '../../weapons/index.js';
+import { GateAperture } from '../gateAperture.js';
+import { SPR_FLASH, resolveMasslineAccessibilityPolicy, writeTetherVisualEndpoints, MINING_BEAM_RELEASE_S, SPR_COMBUSTION, SPR_PUFF, VFX_POWER_PREVIEW_HZ, _tableLookAtScratch, _trailDrawnBody, cueChanged, hideCue, publishCue, scaleTint, wantedRingRimHalfWidth } from '../handlers/shared.js';
+import { MasslineReleaseMatter } from '../masslineReleaseMatter.js';
+import { createMonofilamentBlade } from '../monofilamentBlade.js';
+import { createSeamMarkerPipelineMesh } from '../salvoSections.js';
+import { POP_CAP, SPRITE_CAP } from '../transientSprites.js';
 import * as THREE from 'three';
 import { createCatalystPresentationAdapter } from '../../../features/kineticCatalysts/presentation.js';
 import { createStormChasePresentation } from '../../../features/stormChase/presentation.js';
 import { readWantedSearchVolume } from '../../../presentation/wantedSearchVolume.js';
-import { DOCKING_CRADLE_HOT_TINT, liveDockingReadout, updateDockingCradle as updateDockingCradleLib, writeDockingCradleGeometry } from '../../dockingCradle.js';
+
 import { SweptSurfaceBatch } from '../../forceLanguage/sweptSurfaceBatch.js';
 import { gateEmergenceTickPlan } from '../../gateEmergenceRead.js';
 import { wearHaulRims } from '../../haulPresentation.js';
 import { STORM_STATIC_CADENCE_HZ, STORM_STATIC_REDUCED_CADENCE_HZ, stormStaticTickPlan } from '../../hazardStormRead.js';
-import { SALVAGE_LAMP_CAP, SALVAGE_LAMP_MAX_RANGE_WU, salvageLampGlow01, salvageLampHalfWidthWu, salvageLampLive, writeSalvageLampQuads } from '../../salvageLamp.js';
+
 import { salvageSeams } from '../../salvageSeams.js';
-import { STORM_REDUCED_CHURN_MUL, STORM_RING1_RATE, STORM_RING2_RATE, resolveStormZonePlans, writeStormZoneGeometry } from '../../stormZoneField.js';
+
 import { shouldDrawTableVfx, tableLookAtOrigin, tableVfxDrawWuFromState } from '../../tabletopPolicy.js';
-import { MINING_BEAM_RELEASE_S, SPR_COMBUSTION, SPR_PUFF, VFX_POWER_PREVIEW_HZ, _tableLookAtScratch, _trailDrawnBody, cueChanged, hideCue, publishCue, scaleTint, wantedRingRimHalfWidth } from '../handlers/shared.js';
+
 import { occupantGenerationOf } from '../../../core/entity.js';
 import { seamWorldPoint } from '../../../data/mining.js';
 import { planHeldThrow, readHeldThrow, throwInHand } from '../../../data/powerPreview.js';
@@ -25,8 +65,8 @@ import { getPromptDeck } from '../../../ui/promptDeck.js';
 import { entityMembershipVersion, indexedTypeScan } from '../../../world/livingWorldViews.js';
 import { BeaconLampLayer } from '../../beaconLampLife.js';
 
-import { assertDynamicBufferOwnerWritable, commitDynamicBufferOwner, markDynamicBufferItems } from '../../dynamicBufferRanges.js';
-import { updateEnergyMaterial } from '../../energy/energyMaterials.js';
+
+
 import { drawnBody } from '../../frameView.js';
 import { hullHitFlashBook } from '../../hullHitFlash.js';
 import { presentedAnchorRot, presentedAnchorXZ } from '../../presentedAnchor.js';
@@ -1065,3 +1105,630 @@ function cuePart(record, start, count) {
 }
 
 const FREIGHT_LANE_DASHES = 11;
+
+export function initPools(vfx) {
+    const state = vfx.state;
+    const scene = state.render && state.render.scene;
+    if (!scene) { vfx._scene = null; return; } // render not up yet (e.g. unit test) — degrade to no-op
+    vfx._scene = scene;
+    // Pools (and the owners updaters gate on) are new: every registered updater re-checks once.
+    vfx._wakeRegistry?.wakeAll();
+    vfx._ensureOverflowJets();
+    // Action answers (tether/boost/turn receipts) used to mint this batch lazily on the first
+    // event, so its swept-surface/particle programs were never in the first-flight cook and the
+    // first draw linked 12-15 programs inside bloomScene (241 ms / 485 ms Intel bricks,
+    // freeze-hunt 2026-11-07). Mint it behind the loading shell; `_onActionVfx` keeps the lazy
+    // fallback for non-boot harnesses.
+    if (!vfx._actionVfx) {
+      vfx._actionVfx = new ActionVfx(vfx._scene,
+        vfx._combatBeamLocalizer || ((x, z, out) => vfx._toLocalXZ(x, z, out)));
+    }
+
+
+    vfx._initRibbonTrails();
+    vfx._initMiningBeam();
+    // The VFX kit draws once, hidden, as soon as the scene exists: its programs link and its
+    // instanced buffers upload behind the menu / armory, never inside the first fight frame.
+    if (vfx._ensurePowerFx()) vfx._powerFx.warm();
+    if (vfx._scene && typeof vfx._scene.add === 'function' && !vfx._shipMarkers) { vfx._shipMarkers = new ShipMarkers(vfx._scene); vfx._shipMarkers.warm(); }
+    vfx._initTetherCable();
+    vfx._npcCableFx = new NpcCableFx(vfx._scene, vfx._combatBeamLocalizer, resolveMasslineAccessibilityPolicy);
+    // No ring rides the Line's bodies (owner, 2026-11-23): the release annulus round the aimed or
+    // held body and the cyan rim on the latched body are not built. The cable shows what is bound,
+    // the release path and the 'RMB · THROW' tag show the throw, the verdict pill grades it.
+    vfx._initMasslineSwingTrace();
+    vfx._initPowerPreview();
+    vfx._initTelekinesisVfx();
+    vfx._initTargetReticle();
+    vfx._initMasslineChainReadout();
+    vfx._initMonofilamentBlade();
+    vfx._initDockingCradle();
+    vfx._initFreightLane();
+    vfx._initStormZones();
+    vfx._initApexFlare();
+    vfx._gateAperture = new GateAperture(vfx._scene);
+    vfx._initSeamMarkers();
+    vfx._initCombatBeams();
+    vfx._initArcadeStructural();
+    vfx._initFieldGeometry();
+    vfx._initWeaponPresenter();
+    // ---- bounded transient pool: folded impulse sheets and baked 3D density ----
+    // The admission API keeps its historical sprite names. No camera-facing flash/smoke
+    // textures are generated here; the material owner shares one compact density film.
+    vfx._glowTex = null;
+    vfx._ringTex = null;
+    vfx._trailStreakColor = new THREE.Color();
+
+    // Engine jets/history keep their dedicated owners; discrete event effects use this pool.
+    vfx._spriteBatches = createInstancedSpriteBuckets(
+      scene, SPRITE_CAP, undefined, undefined, undefined, undefined, vfx._vfxTextures?.flipbookTextures, POP_CAP,
+    );
+    // Gas / smoke / dust: combustion aftermath, fracture dust, coolant venting and environmental
+    // particulate, each playing its own offline-baked density film. It owns the MATTER only -
+    // every trigger stays with the owner that already has it, and nothing under combat/gas/
+    // subscribes to the bus, so one event cannot become two bursts.
+    vfx._gas = createGasSystem(scene, {
+      localize: (x, z, out) => vfx._toLocalXZ(x, z, out),
+    });
+    vfx._explosionRupture = new ExplosionRupture(scene, {
+      localize: (x, z, out) => vfx._toLocalXZ(x, z, out),
+    });
+    vfx._gasAblationAt = new Map();
+    vfx._initSpriteSlots();
+    vfx._initLeanEffects(scene);
+    vfx._syncParticleQuality();
+    vfx._warmPops();
+
+    // Tier-1 pool-capacity events: initial pool construction is the baseline "active capacity".
+    const tier1Init = state.perfRuntime && state.perfRuntime.tier1;
+    if (tier1Init && tier1Init.isEnabled()) {
+      tier1Init.countVfxPoolGrowth('particle-pool-init', vfx._leanEffects.families.shard.capacity);
+      tier1Init.countVfxPoolGrowth('sprite-pool-init', SPRITE_CAP);
+      tier1Init.countVfxPoolGrowth('trail-streak-pool-init', vfx._leanEffects.families.streak.capacity);
+    }
+  }
+
+export function initCombatBeams(vfx) {
+    if (!vfx._scene || vfx._combatBeams) return;
+    vfx._combatBeams = new PersistentCombatBeamPool(THREE, {
+      maxBeams: ACTIVE_COMBAT_BEAM_CAPACITY,
+      timeoutS: 0.14,
+      scene: vfx._scene,
+    });
+    // Follow the displayed apertures between ticks. The firing tick owns the
+    // slope, the point on a moving receiver and the decision to stop the ray.
+    const beamPose = { x: 0, y: 0, z: 0, rot: 0, toX: 0, toY: 0, toZ: 0 };
+    const targetPose = { x: 0, y: 0, z: 0, rot: 0 };
+    vfx._beamOriginResolver = (entry) => {
+      if (entry.thermalClass) {
+        const owner = vfx._ent(entry.ownerId);
+        if (!owner || owner.alive === false || (entry.sourceLife != null && owner.occupantGeneration !== entry.sourceLife)) return null;
+        readPresentedPose(owner, vfx.state, beamPose);
+        const yaw = beamPose.rot;
+        const c = Math.cos(yaw), s = Math.sin(yaw);
+        beamPose.x += c * entry.sourceLocalForward - s * entry.sourceLocalSide;
+        beamPose.z += s * entry.sourceLocalForward + c * entry.sourceLocalSide;
+        beamPose.y = Number.isFinite(entry.sourceLocalY) ? beamPose.y + entry.sourceLocalY : entry.y;
+        beamPose.toX = entry.toX; beamPose.toY = entry.toY; beamPose.toZ = entry.toZ;
+        const rise = entry.toY - entry.y;
+        if (!entry.blocked) {
+          const length = Math.hypot(entry.toX - entry.fromX, entry.toZ - entry.fromZ);
+          beamPose.toX = beamPose.x + c * length; beamPose.toZ = beamPose.z + s * length;
+          beamPose.toY = beamPose.y + rise;
+        } else if (entry.contactId != null && Number.isFinite(entry.contactLocalX)) {
+          const victim = vfx._ent(entry.contactId);
+          if (victim && victim.alive !== false && (entry.contactLife == null || victim.occupantGeneration === entry.contactLife)) {
+            readPresentedPose(victim, vfx.state, targetPose);
+            const a = targetPose.rot;
+            beamPose.toX = targetPose.x + Math.cos(a) * entry.contactLocalX - Math.sin(a) * entry.contactLocalZ;
+            beamPose.toZ = targetPose.z + Math.sin(a) * entry.contactLocalX + Math.cos(a) * entry.contactLocalZ;
+            if (Number.isFinite(entry.contactLocalY)) beamPose.toY = targetPose.y + entry.contactLocalY;
+          }
+        }
+        // An interpolated victim seat may move laterally during a fast turn. Clip the
+        // displayed ray by its longitudinal projection; never draw a gimballed twin.
+        if (entry.blocked) {
+          let along = (beamPose.toX - beamPose.x) * c + (beamPose.toZ - beamPose.z) * s;
+          if (entry.spatial) {
+            // Project onto the firing tick's slope, never a later pointer or pitch.
+            const run = Math.hypot(entry.toX - entry.fromX, entry.toZ - entry.fromZ);
+            const length2 = run * run + rise * rise;
+            const scale = length2 > 0
+              ? Math.max(0, (along * run + (beamPose.toY - beamPose.y) * rise) / length2) : 0;
+            along = run * scale;
+            beamPose.toY = beamPose.y + rise * scale;
+          } else along = Math.max(0, along);
+          beamPose.toX = beamPose.x + c * along;
+          beamPose.toZ = beamPose.z + s * along;
+        }
+        return beamPose;
+      }
+      const helpers = vfx.helpers;
+      if (!helpers || typeof helpers.socketWorldPose !== 'function') return null;
+      if (entry.ownerGeneration != null && vfx.state.render?.meshes?.get(entry.ownerId)
+          ?.userData?.presentationOccupantGeneration !== entry.ownerGeneration) return null;
+      if (entry.weaponId === SAUCER_WEAPON_SLOTS[0]) {
+        const disc = vfx._ent(entry.ownerId);
+        if (!disc) return null;
+        readPresentedPose(disc, vfx.state, beamPose);
+        const y = beamPose.y;
+        discEmitter(beamPose, disc.radius, entry.bearing, entry.slotIdx, beamPose);
+        beamPose.y = y;
+        return beamPose;
+      }
+      const fitted = entry.ownerId === vfx.state.playerId && Number.isInteger(entry.slotIdx)
+        && fittedMuzzlePose(vfx.state, helpers, entry.ownerId, entry.slotIdx, entry.muzzleFraction, beamPose);
+      if (entry.muzzleFraction < 1) return fitted || null;
+      return fitted || helpers.socketWorldPose(entry.ownerId, WEAPON_SOCKET_NAME);
+    };
+    vfx._packetBeamProfile = (beam) => {
+      const owner = weaponReceiptOwner(vfx.state, beam);
+      if (owner) vfx._seatCut(beam);
+      return vfx._muzzleProfile(beam, owner);
+    };
+    vfx._scene.add(vfx._combatBeams.group);
+  }
+
+export function initArcadeStructural(vfx) {
+    if (!vfx._scene || vfx._arcadeStructural) return;
+    vfx._arcadeStructural = new ArcadeStructuralFx(vfx._scene);
+    // The gas and debris lanes are SUPPORTING layers of the impact recipe, not independent
+    // subscribers. Binding them here is what makes one contact draw one burst instead of three.
+    // Both are bound as RESOLVERS, not as objects: the renderer builds these subsystems in an
+    // order no single lane controls, and binding the value would pin whatever happened to exist at
+    // this moment -- usually null -- for the rest of the session. Both calls inside emitImpact are
+    // guarded, so a layer that never arrives costs nothing.
+    vfx._arcadeStructural.attachSupportingLayers({
+      gas: () => vfx._suppressBreakupGas ? null : vfx._gas || null,
+      debris: () => vfx._leanEffects?.fragments || null,
+    });
+    vfx._tetherWebFx = new TetherWebFx(vfx._scene, vfx._combatBeamLocalizer);
+    // OVH-08: the Kick-gun rock cue chalk line mounts on the same scene/cursor feed as the
+    // massline presentations — one preallocated line, hidden whenever no cue is honest.
+    vfx._rockCue = new RockCuePresentation(vfx._scene);
+    vfx._rewardFlight = new CombatRewardFlight(vfx._scene, vfx._combatBeamLocalizer,
+      p => vfx.bus.emit('presentation:rewardLanded', p));
+    vfx._bindArcadeContextLoss();
+  }
+
+export function initWeaponPresenter(vfx) {
+    if (!vfx._scene || vfx._weaponPresenter) return;
+    vfx._weaponPresenter = createWeaponVfxPresenter({
+      projectileBodies: vfx._projectileBodies,
+      state: vfx.state,
+      scene: vfx._scene,
+      helpers: vfx.helpers,
+      toLocalXZ: vfx._weaponPresenterLocalizer,
+    });
+    const graph = vfx.state && vfx.state.render && vfx.state.render.renderGraph;
+    if (graph) vfx._weaponPresenter.attachGraph(graph);
+  }
+
+export function emitKillFlash(vfx, pos, radius, input) {
+    const r = Math.min(18, Math.max(2, radius * input.power));
+    vfx._spawnSprite(SPR_FLASH, pos.x, (pos.y ?? input.y ?? 0) + .32, pos.z, 0.1,
+      r * 0.42, r, 0.86, 0, input.ion ? '#74e9ff' : '#fff1cc', input.impulseX, input.impulseZ, 1, input.angle, 1,
+      input.targetVelocity?.y || 0);
+  }
+
+export function emitGasAftermath(vfx, p, radius, capital) {
+    if (!vfx._gas) return false;
+    const pos = vfx._posFrom(p, null);
+    if (!pos) return false;
+    const severity = Math.max(0.35, Math.min(1, radius / 46));
+    const bodies = capital ? 3 : (radius >= 16 ? 2 : 1);
+    let emitted = false;
+    for (let i = 0; i < bodies; i++) {
+      // Deterministic spread off the victim id. A presentation seed must not read ambient
+      // randomness, or the same death looks different on a replay of the same seed.
+      const h = (((p && p.id != null ? (p.id | 0) : 0) * 2654435761) + i * 40503) >>> 0;
+      const angle = ((h & 0xffff) / 0xffff) * Math.PI * 2;
+      const spread = radius * 0.34 * (i / Math.max(1, bodies));
+      emitted = vfx._gas.emitCombustion({
+        x: pos.x + Math.cos(angle) * spread,
+        y: 0.4,
+        z: pos.z + Math.sin(angle) * spread,
+        heading: angle,
+        severity: severity * (1 - i * 0.16),
+        scale: radius * (1.35 - i * 0.18),
+        seed: ((h >>> 16) & 0xffff) / 0xffff,
+        occluderX: pos.x,
+        occluderY: 0,
+        occluderZ: pos.z,
+        occluderRadius: radius * 0.55,
+      }) || emitted;
+    }
+    return emitted;
+  }
+
+export function emitCeresJobActionVfx(vfx) {
+    // The validating controller retains the original pulse/cap rhythm. Its accepted
+    // scalar slot is consumed by StationOperationVfx without another admission path.
+    return 0;
+  }
+
+export function initMiningBeam(vfx) {
+    if (!vfx._scene) return;
+    const geo = createToolConduitGeometry();
+
+    const mat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color('#60d0ff'),
+      transparent: true, opacity: 0.7,
+      depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      forceSinglePass: true,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 10;
+    mesh.visible = false;
+    vfx._scene.add(mesh);
+
+    // Core glow — a second, wider, dimmer beam layered underneath for bloom feel.
+    const mat2 = new THREE.MeshBasicMaterial({
+      color: new THREE.Color('#60d0ff'),
+      transparent: true, opacity: 0.25,
+      depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      forceSinglePass: true,
+    });
+    const glow = new THREE.Mesh(geo, mat2);
+    glow.frustumCulled = false;
+    glow.renderOrder = 9;
+    glow.visible = false;
+    vfx._scene.add(glow);
+
+    const shaderShared = {
+      time: { value: 0 }, flow: { value: 1 }, power: { value: 0 }, motion: { value: 1 },
+      verb: { value: 0 }, stop: { value: -1 }, seed: { value: 0 }, delivery: { value: -10 },
+      contactRadius: { value: 5 }, targetRadius: { value: 6 }, embed: { value: 0 },
+      start: { value: new THREE.Vector3() }, end: { value: new THREE.Vector3() },
+      coreRadius: { value: 0.8 }, sheathRadius: { value: 2.5 },
+    };
+    installToolConduitShader(mat, shaderShared, 'core');
+    installToolConduitShader(mat2, shaderShared, 'sheath');
+
+    vfx._miningBeam = {
+      mesh, glow, active: false, t: 0, attack: 0, release: 0, serial: 0, sparkAcc: 0,
+      sourceAnchor: { x: 0, z: 0 }, targetAnchor: { x: 0, z: 0 },
+      socketPoint: new THREE.Vector3(), sourceSocket: null, color: '#60d0ff', shaderShared,
+      pointVelocity: { x: 0, z: 0 },
+    };
+  }
+
+export function initTetherCable(vfx) {
+    if (!vfx._scene) return;
+    const core = createMasslineRopeSurface();
+    const mesh = new THREE.Mesh(core.geometry, createMasslineRopeMaterial());
+    mesh.name = mesh.material.name;
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 10;
+    mesh.visible = false;
+    vfx._scene.add(mesh);
+    // Binding 0 = position, 1 = aAlong, the order the surface commits in. Only the live prefix uploads.
+    core.dynamicBufferOwner = registerDynamicBufferOwner(vfx._scene, {
+      id: 'vfx-tether-core',
+      mesh,
+      attributes: [
+        { name: 'position', attribute: core.geometry.attributes.position },
+        { name: 'aAlong', attribute: core.geometry.attributes.aAlong },
+      ],
+    });
+
+    vfx._tetherCable = {
+      mesh, core,
+      centerline: createMasslineCenterline(),
+      overloadMix: 0,
+      // Resident scratch so the frame path stays allocation-free.
+      profile: resolveMasslineCableProfile({}),
+      profileInput: { load: 0, taut: false, bowMagnitude: 0 },
+      curveFrame: { ax: 0, az: 0, dx: 0, dz: 0, px: 0, pz: 0, segments: 1, slackBow: 0 },
+      ropeFrame: { halfWidth: 0, load: 0, fray: 0, drift: 0, travel: 0 },
+      wasActive: false,
+      lastSourceId: null,
+      lastTargetId: null,
+      lastSourceGeneration: null,
+      lastTargetGeneration: null,
+      lastAttachmentId: null,
+      lastRemote: false,
+      lastEpoch: null,
+      view: {},
+      sourcePose: { misses: 3 },
+      targetPose: { misses: 3 },
+      endpointScratch: {
+        ax: 0, az: 0, bx: 0, bz: 0,
+        dirX: 1, dirZ: 0, chord: 0, targetRadius: 4,
+      },
+      fade: 0,            // 0..1 visibility envelope (release = fade out, latch = snap in)
+      bowSide: 1,
+      bow: 0,             // the arc as it hangs now, world units, signed
+      bowSpeed: 0,
+      nickAge: Infinity,  // seconds since the last nick of light left the hull
+      warningBeat: 0,
+      carried: 0,         // the load the rope has settled under; a jump above it sends a nick
+      strainSmooth: 0,
+      loadSmooth: 0,
+      reelGlow: 0,
+      windowGlow: 0,
+      sparkAcc: 0,        // framerate-independent spark-shed accumulator
+    };
+    vfx._tetherColorCool = new THREE.Color(MASSLINE_CABLE_BLUE);
+    vfx._tetherColorHot = new THREE.Color(MASSLINE_CABLE_AMBER);
+    vfx._tetherColorWhite = new THREE.Color('#e6fdff');
+  }
+
+export function initMasslineReleaseArc(vfx) {
+    if (!vfx._scene) return;
+    const matter = new MasslineReleaseMatter(vfx._scene,
+      (x, z, out) => vfx._toLocalXZ(x, z, out), 'SF_MasslineReceiverLoad');
+    vfx._masslineReleaseArc = {
+      mesh: matter.mesh,
+      matter,
+      plan: createMasslineReleaseArcPlan(),
+      aimPose: { x: 0, y: 0, z: 0, rot: 0 },
+      input: {
+        active: false,
+        releaseTarget: null,
+        liveTarget: null,
+        predictor: null,
+        classification: null,
+        releaseScore: 0,
+        radiusPadding: 4,
+        y: 1.5,
+        reducedMotion: false,
+        reducedFlash: false,
+      },
+      postTarget: {
+        kind: 'entity', source: 'release-rated', targetId: null, rot: 0,
+        pos: { x: NaN, y: NaN, z: NaN }, radius: 0,
+      },
+      fade: 0,
+      ratingAge: Infinity,
+      ratingLife: 0,
+      ratingTargetId: null,
+      ratingClassification: null,
+      ratingScore: 0,
+    };
+  }
+
+export function initMasslineSwingTrace(vfx) {
+    if (!vfx._scene) return;
+    const trace = createMasslineSwingTrace(MASSLINE_SWING_TRACE_CAPACITY);
+    const scratch = createMasslineSwingTraceGeometry();
+    vfx._masslineSwingTrace = {
+      ...createCueStrip(vfx._scene, 'massline-swing-trace', scratch, 7, { gain: 1.25, staged: true }),
+      trace, haul: createSwingHaul(), samplePos: { x: 0, y: 0, z: 0, rot: 0 },
+      look: { nowS: 0, lifeS: 1, eye: null, reachRad: MASSLINE_SWING_TRACE_REACH_RAD, fade: 0, y: 1.35, width: 6, brightness: 0.3 },
+    };
+    vfx._swingTraceQuietIdle = false;
+  }
+
+export function initPowerPreview(vfx) {
+    vfx._throwSeat = { x: 0, z: 0, cos: 1, sin: 0, level: 0, fade: 0, reach: 0, stands: false, reducedFlash: false };
+    if (!vfx._scene) return;
+    vfx._powerPreview = createPowerPreview({ THREE, scene: vfx._scene });
+    vfx._powerPreviewLocalize = (x, z, out) => vfx._toLocalXZ(x, z, out);
+  }
+
+export function initTelekinesisVfx(vfx) {
+    if (!vfx._scene) return;
+    vfx._telekinesisVfx?.dispose();
+    const raycast = vfx.helpers && typeof vfx.helpers.raycastToPlane === 'function'
+      ? (ndc, out) => vfx.helpers.raycastToPlane(ndc, out) : null;
+    vfx._verbPointer = { raycast, cursorRay: createPointerRay(raycast), pointerScreen: liveFlightPointer(vfx.state) };
+    vfx._telekinesisVfx = createTelekinesisVfx({ THREE, scene: vfx._scene, ...vfx._verbPointer });
+    vfx._telekinesisLocalize = (x, z, out) => vfx._toLocalXZ(x, z, out);
+    vfx._telekinesisOpts = { reduced: false };
+  }
+
+export function initTargetReticle(vfx) {
+    if (!vfx._scene) return;
+    vfx._targetReticle?.dispose();
+    vfx._targetReticle = createTargetReticle({
+      scene: vfx._scene, ...vfx._verbPointer,
+      // Lock-on audio twins (fh2-feel-frame-27): the reticle's sweep / bloom / retract
+      // transitions ride the same audio:cue seam every other render-side cue uses.
+      onLockCue: (phase) => {
+        const recipe = lockCueRecipe(phase);
+        if (!recipe || !vfx.bus) return;
+        vfx.bus.emit('audio:cue', { id: recipe, gain: lockCueGain(phase) });
+      },
+    });
+    // Debug handle for the live-page probe.
+    try { globalThis.__sfReticle = vfx._targetReticle; } catch (_) { /* frozen global */ }
+  }
+
+export function initMasslineChainReadout(vfx) {
+    if (!vfx._scene || vfx._masslineChainReadout) return;
+    const record = createMasslineChainReadout();
+    const scratch = createMasslineChainReadoutGeometry(record.capacity);
+    vfx._masslineChainReadout = {
+      ...createCueStrip(vfx._scene, 'massline-chain-readout', scratch, 7, { gain: 1, opacity: 0.85, staged: true }),
+      record,
+      plan: {
+        visible: false, phase: 'idle', fade: 0, markerWu: 0, segWidthWu: 0, y: 0,
+        nodeCount: 0, resolved: false, hasAftermath: false,
+        wreckEntityId: null, aftermathX: NaN, aftermathY: NaN, aftermathZ: NaN,
+      },
+      wreckPos: { x: 0, y: 0, z: 0, rot: 0 },
+    };
+  }
+
+export function initMonofilamentBlade(vfx) {
+    if (!vfx._scene || vfx._monofilamentBlade) return;
+    vfx._monofilamentBlade = createMonofilamentBlade(vfx._scene);
+    vfx._monofilamentBlade.writeEndpoints = (source, target, remote, out, alpha) =>
+      writeTetherVisualEndpoints(source, target, remote, out, alpha, vfx.state, vfx._monofilamentBlade);
+  }
+
+export function initDockingCradle(vfx) {
+    if (!vfx._scene) return;
+    vfx._dockingCradle = {
+      ...createCueStrip(vfx._scene, 'docking-cradle', createDockingCradleGeometry(), 6),
+      cradle: createDockingCradle(),
+    };
+    vfx._dockingCradleQuietHidden = false;
+  }
+
+export function initStormZones(vfx) {
+    if (!vfx._scene) return;
+    vfx._stormZones = createCueStrip(vfx._scene, 'storm-zones', createStormZoneGeometry(), 5);
+    // Only the ranges carry visible geometry. Keep the empty buffer owner out of the draw list.
+    vfx._stormZones.mesh.layers.disableAll();
+  }
+
+export function initFreightLane(vfx) {
+    if (!vfx._scene) return;
+    vfx._freightLane = createCueStrip(vfx._scene, 'freight-lane', createDockingCradleGeometry(FREIGHT_LANE_QUADS), 6);
+  }
+
+export function initBerthSplat(vfx) {
+    if (!vfx._scene) return;
+    vfx._berthSplat = createCueStrip(vfx._scene, 'berth-splat', createBerthSplatGeometry(), 5, {
+      map: createBerthSplatTexture(),
+    });
+  }
+
+export function initSalvageLamp(vfx) {
+    if (!vfx._scene) return;
+    vfx._salvageLamp = createCueStrip(vfx._scene, 'salvage-lamps', createSalvageLampGeometry(), 5, { opacity: 0.62 });
+    vfx._salvageLamp.idle = false;
+  }
+
+export function initApexFlare(vfx) {
+    if (!vfx._scene) return;
+    vfx._apexFlare = new MasslineReleaseMatter(vfx._scene,
+      (x, z, out) => vfx._toLocalXZ(x, z, out), 'SF_MasslineApexRelease');
+  }
+
+export function initSeamMarkers(vfx) {
+    if (!vfx._scene) return;
+    const { mesh, capacity: CAP } = createSeamMarkerPipelineMesh();
+    const dynamicBufferOwner = registerDynamicBufferOwner(vfx._scene, {
+      id: 'vfx-seam-markers',
+      mesh,
+      attributes: [
+        { name: 'matrix', attribute: mesh.instanceMatrix },
+        { name: 'color', attribute: mesh.instanceColor },
+      ],
+    });
+    vfx._scene.add(mesh);
+    vfx._seamMarkers = { mesh, CAP, dynamicBufferOwner, quiet: { version: null } };
+    vfx._seamDim = new THREE.Color('#bf8444');     // amber — visible but quiet
+    vfx._seamHot = new THREE.Color('#d7e6ff');     // scanner-lit — aim here
+    vfx._seamLock = new THREE.Color('#39d0ff');    // active seam confirmation
+    vfx._miningSeamPulseId = null;
+    vfx._miningSeamPulseUntil = 0;
+  }
+
+export function emitGasAblation(vfx, entity, local, rot, heat) {
+    if (!vfx._gas || !entity) return false;
+    const simTime = vfx.state && Number.isFinite(worldNowFor(vfx.state))
+      ? worldNowFor(vfx.state)
+      : vfx._t;
+    if (!vfx._gasAblationAt) vfx._gasAblationAt = new Map();
+    const last = vfx._gasAblationAt.get(entity.id);
+    if (last != null && simTime - last < 0.5) return false;
+    vfx._gasAblationAt.set(entity.id, simTime);
+    if (vfx._gasAblationAt.size > 12) {
+      for (const [id, at] of vfx._gasAblationAt) {
+        if (simTime - at > 4) vfx._gasAblationAt.delete(id);
+      }
+    }
+    const radius = entity.radius || 8;
+    const back = rot + Math.PI;
+    return vfx._gas.emitAmbient({
+      world: false,
+      x: local.x + Math.cos(back) * radius * 1.6,
+      y: 0.3,
+      z: local.z + Math.sin(back) * radius * 1.6,
+      heading: back,
+      severity: Math.min(1, 0.35 + heat * 0.65),
+      scale: radius * 2.8,
+      lifeScale: 0.3,
+      opacity: 0.85,
+      seed: ((entity.id | 0) % 97) / 97,
+    });
+  }
+
+export function initPlanetSkim(vfx) {
+    if (!vfx._scene || vfx._planetSkim) return;
+    const pts = [];
+    const N = 14;
+    for (let i = 0; i <= N; i++) {
+      const t = i / N;
+      pts.push(new THREE.Vector2(0.22 + Math.pow(t, 0.72) * 3.1, -4 * t)); // apex x=0 → skirt x=-4
+    }
+    const geo = new THREE.LatheGeometry(pts, 40);
+    geo.rotateZ(-Math.PI / 2); // lathe axis +Y → +X (the plume shader's axis convention)
+    const slots = [];
+    for (let i = 0; i < 5; i++) {
+      const thin = new THREE.Mesh(geo, createPlumeMaterial({
+        name: `sf-planet-sheath-thin-${i}`, colorA: 0x39d0ff, colorB: 0x2a7fb8,
+        intensity: 2.6, opacity: 0.4, core: 0.5, boost: 0.1, swirl: 0.35, fork: 0.3,
+      }));
+      const plasma = createPlumeVolume(geo, {
+        name: `sf-planet-sheath-plasma-${i}`, colorA: 0xffb35c, colorB: 0xff5c5c,
+        // Route-gated tune: 3.4/0.7 tripped the 2% white-out gate at the commit framing by 0.14%;
+        // the amber->red ramp carries the read, the white-hot apex only needs a whisper.
+        coreIntensity: 3.0, haloIntensity: 1.5, coreOpacity: 0.62, haloOpacity: 0.26,
+        boost: 0.82, swirl: 0.5, fork: 0.6,
+      });
+      thin.visible = false;
+      plasma.visible = false;
+      thin.frustumCulled = false;
+      plasma.traverse((o) => { o.frustumCulled = false; });
+      vfx._scene.add(thin);
+      vfx._scene.add(plasma);
+      slots.push({ thin, plasma });
+    }
+    vfx._planetSkim = { geo, slots, t: 0, localScratch: { x: 0, z: 0 } };
+  }
+
+export function initRibbonTrails(vfx) {
+    vfx._ribbonTrails = new Map();
+    // The fleet wake batch is one mesh and one program for every NPC lane. Minted on the first
+    // NPC thrust it linked that program inside the fight (the staged exemplar's copy had been
+    // released with the exemplar). Minted with the scene, it is one of the VFX owner roots the
+    // opening compiles and makes resident behind the veil, and its own material keeps the
+    // program alive for the whole run.
+    vfx._ensureRibbonBatch(false);
+  }
+
+const FREIGHT_LANE_QUADS = 16;
+
+function createCueStrip(scene, name, scratch, order, { gain = 1.1, opacity = 0, staged = false, map = null } = {}) {
+  const geometry = new THREE.BufferGeometry();
+  const attribute = data => new THREE.BufferAttribute(staged ? new Float32Array(data.length) : data, 3)
+    .setUsage(THREE.DynamicDrawUsage);
+  const position = attribute(scratch.positions);
+  const color = attribute(scratch.colors);
+  geometry.setAttribute('position', position);
+  geometry.setAttribute('color', color);
+  if (map) geometry.setAttribute('uv', new THREE.BufferAttribute(scratch.uvs, 2));
+  geometry.setIndex(new THREE.BufferAttribute(scratch.indices, 1));
+  geometry.setDrawRange(0, 0);
+  const material = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(gain, gain, gain), map, vertexColors: true,
+    transparent: true, opacity, depthWrite: false, depthTest: true,
+    blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false,
+  });
+  if (map) material.addEventListener('dispose', () => map.dispose());
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = 'sf-' + name;
+  mesh.frustumCulled = mesh.visible = false;
+  mesh.renderOrder = order;
+  scene.add(mesh);
+  const dynamicBufferOwner = registerDynamicBufferOwner(scene, {
+    id: 'vfx-' + name, mesh,
+    attributes: [{ name: 'position', attribute: position }, { name: 'color', attribute: color }],
+  });
+  return { mesh, scratch, dynamicBufferOwner };
+}
+
+export function liveFlightPointer(state) {
+  if (!state.render?.flightPointer) return undefined;
+  return {
+    get x() { return state.render?.flightPointer?.x; },
+    get y() { return state.render?.flightPointer?.y; },
+    get has() { return state.render?.flightPointer?.has === true; },
+  };
+}

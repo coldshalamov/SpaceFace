@@ -18,7 +18,7 @@ import {
 import { createBus } from '../src/core/eventBus.js';
 import { createVfxPrecompileSalvo, vfx } from '../src/render/vfx.js';
 
-const vfxSource = readFileSync(new URL('../src/render/vfx.js', import.meta.url), 'utf8');
+const vfxSource = readFileSync(new URL('../src/render/vfx/updates/trailUpdates.js', import.meta.url), 'utf8');
 const captureSource = readFileSync(new URL('../scripts/capture-thruster-acceptance.mjs', import.meta.url), 'utf8');
 
 test('accepted Kestrel recipes construct the real batched runtime systems', () => {
@@ -74,7 +74,7 @@ test('live Kestrel seam suppresses the legacy bead trail and generic boost burst
     'production suppression retains the allocation-free scratch result');
   assert.deepEqual(result, { particles: 0, streaks: 0 });
   assert.equal(fallbackSpawns, 0, 'production Kestrel cannot layer the legacy fallback streak');
-  assert.match(vfxSource, /if \(this\._usesProductionThruster\(e\)\) return;/,
+  assert.match(vfxSource, /if \(vfx\._usesProductionThruster\(e\)\) return result;/,
     'event-driven thrust/boost paths must not layer generic sprites over the production plume');
   // Production owners: fleet constructs ContinuousPlumeSystem + RcsImpulseSystem per family.
   assert.match(vfxSource, /FamilyProductionFleet/);

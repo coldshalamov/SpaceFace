@@ -128,11 +128,10 @@ test('production player reverse spawns zero needle sprites', () => {
   assert.equal(result.live, 2);
   assert.equal(result.construction, RETRO_JET_CONSTRUCTION);
 
-  const vfx = readFileSync(resolve(ROOT, 'src/render/vfx.js'), 'utf8');
   const trailUpdates = readFileSync(resolve(ROOT, 'src/render/vfx/updates/trailUpdates.js'), 'utf8');
-  assert.match(vfx, /reverseNeedleEmissionAllowed\(this\._usesProductionThruster/);
+  assert.match(trailUpdates, /reverseNeedleEmissionAllowed\(vfx\._usesProductionThruster/);
   assert.match(trailUpdates, /applyPlayerRetroVolume\(volume, view, peak, dt, a11y/);
-  assert.match(vfx, /new PlayerRetroJets/);
+  assert.match(trailUpdates, /new PlayerRetroJets/);
   assert.equal(typeof PlayerRetroJets, 'function');
 });
 

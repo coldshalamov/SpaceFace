@@ -21,10 +21,10 @@ try {
   const report = await page.evaluate(async () => {
     const THREE = await import('three');
     const {
-      createSeamMarkerPipelineMesh,
       createVfxPrecompileSalvo,
       visiblePointLightBudget,
     } = await import('/src/render/vfx.js');
+    const { createSeamMarkerPipelineMesh } = await import('/src/render/vfx/salvoSections.js');
     const {
       getPrecompileKeepAliveDiagnostics,
       precompileGlobalPipelines,

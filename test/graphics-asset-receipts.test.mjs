@@ -20,7 +20,7 @@ const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
 // The historical visual asset ledger was retired. Keep the live texture contract pinned to the
 // deterministic manifest and the renderer's recipe-driven path instead of depending on that file.
 const thrusterManifest = JSON.parse(readFileSync(join(REPO_ROOT, 'assets/fx/thruster/manifest.json'), 'utf8'));
-const thrusterVfx = readFileSync(join(REPO_ROOT, 'src/render/vfx.js'), 'utf8');
+const thrusterVfx = readFileSync(join(REPO_ROOT, 'src/render/vfx/handlers/shared.js'), 'utf8');
 assert.equal(thrusterManifest.schema, 'spaceface.thrusterTextureManifest.v1');
 assert.equal(thrusterManifest.generator, 'scripts/generate-thruster-textures.mjs');
 assert.equal(thrusterManifest.deterministic, true);

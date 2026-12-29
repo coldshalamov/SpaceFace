@@ -86,8 +86,10 @@ test('the shard start is the authored cold grey pulled toward the heat by the wo
 
 test('the live owners are wired: the death receipt carries breach heat, the burst writer uses it', () => {
   const vfx = readFileSync(new URL('../src/render/vfx.js', import.meta.url), 'utf8');
+  const trailUpdates = readFileSync(new URL('../src/render/vfx/updates/trailUpdates.js', import.meta.url), 'utf8');
   const burst = readFileSync(new URL('../src/render/combat/causalStructuralBurst.js', import.meta.url), 'utf8');
-  assert.match(vfx, /import \{ collectHullWounds, resolveWoundBeat, resolveWoundMetalHeat, woundWorldPoint \} from '\.\/vfx\/woundSmoke\.js';/);
+  assert.match(vfx, /import \{ resolveWoundMetalHeat, WOUND_METAL_HEAT_S \} from '\.\/vfx\/woundSmoke\.js';/);
+  assert.match(trailUpdates, /import \{ collectHullWounds, resolveWoundBeat, woundWorldPoint \} from '\.\.\/woundSmoke\.js';/);
   assert.match(vfx, /req\.breachHeat = input\.breachHeat \|\| null;/,
     'the delayed burst consumes the heat captured when the hull died');
   assert.match(vfx, /const breachHeat = req\.breachHeat \|\| null;\s*req\.breachHeat = null;/,

@@ -95,15 +95,15 @@ test('P4: empty Pull drains the existing current and light over .2 s without spa
 test('P4: existing post hook samples scene colour and existing cook warms the refraction program',()=>{
   const bloom=readFileSync(new URL('../src/render/post/spaceRenderGraph.js',import.meta.url),'utf8');
   const graph=readFileSync(new URL('../src/render/post/spaceRenderGraph.js',import.meta.url),'utf8');
-  const cook=readFileSync(new URL('../src/render/vfx.js',import.meta.url),'utf8');
   assert.match(bloom,/attachDistortionProducers/);
   assert.match(bloom,/uv = clamp\(uv \+ distortion\.xy \* step\(1e-5, distortion\.z\)/,'signed distortion envelope bends the composite sample');
   assert.match(bloom,/sampleSpaceIllustratedSceneBounded\(tScene, uv,/,'the bent uv samples the scene colour');
   assert.equal(packedHdrTargetOptions(PACKED_HDR_MODE.OFF, false).type,THREE.HalfFloatType,
     'the distortion target is RGBA16F through the shared HDR target options');
   assert.match(graph,/distortionTarget = hdrTarget/);
-  assert.match(cook,/const weaponDistortion = new DistortionField/);
-  assert.match(cook,/group.add\(weaponDistortion.mesh\)/);
+  const salvo=readFileSync(new URL('../src/render/vfx/salvoSections.js',import.meta.url),'utf8');
+  assert.match(salvo,/const weaponDistortion = new DistortionField/);
+  assert.match(salvo,/group.add\(weaponDistortion.mesh\)/);
   const group=createPowerFxPrecompileGroup();
   assert.ok(group.children.some(child=>child.name.includes('Spark')));
   for(const child of group.children){child.geometry?.dispose();child.material?.dispose();}

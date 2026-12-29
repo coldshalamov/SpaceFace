@@ -1521,8 +1521,9 @@ console.log('Check 5 PASSED: autopilot works in assisted, drift, and newtonian m
 
 {
   const vfxSrc = readFileSync(resolve(ROOT, 'src/render/vfx.js'), 'utf8');
-  assert.match(vfxSrc, /reverse-left/);
-  assert.match(vfxSrc, /reverse-right/);
+  const trailSrc = readFileSync(resolve(ROOT, 'src/render/vfx/updates/trailUpdates.js'), 'utf8');
+  assert.match(trailSrc, /reverse-left/);
+  assert.match(trailSrc, /reverse-right/);
   assert.match(vfxSrc, /_emitReverseNozzleTrail/);
   console.log('Check 6 PASSED: VFX has explicit reverse-left/reverse-right nozzle rendering.');
 }

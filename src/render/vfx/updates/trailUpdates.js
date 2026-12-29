@@ -1,35 +1,56 @@
 // Per-frame trail update passes, moved out of vfx.js (STRUCT-SPLIT-VFX-UPDATES).
 // Verbatim; vfx.js keeps one-line delegates so per-frame order is unchanged.
 
+import * as THREE from 'three';
+import { resolveSteeringView } from '../../../systems/racingSteer.js';
+import { createCeresWorkfleetPlumeBatch, ceresWorkfleetPropulsionAwake, isCeresWorkfleetPropulsion } from '../../ceresWorkfleetVisuals.js';
+import { createEnergyVolume } from '../../energy/energyMaterials.js';
+import { createLatchNinePlumeBatch, latchNinePropulsionAwake } from '../../latchNineVisuals.js';
+import { readPresentedPose } from '../../presentedFrameRecord.js';
+import { wreckMountRoot, wreckOutlet } from '../../salvageSeams.js';
+import { SEEKER_TELL_COLOR_OTHER, SEEKER_TELL_COLOR_YOU, SEEKER_TELL_GAIN_OTHER, SEEKER_TELL_GAIN_YOU, SEEKER_TELL_LIFE_S, SEEKER_TELL_MAX_RANGE_WU, SEEKER_TELL_REDUCED_PERIOD_MUL, seekerSampleUrgency, seekerTellDangerTone, seekerTellLit, seekerTellPhase, seekerTellSizes, SEEKER_TELL_MAX_ACTIVE } from '../../seekerTell.js';
+import { PLAYER_PLASMA_STREAM_RECIPE, PLAYER_RETRO_VOLUME_RECIPE } from '../../thruster/recipes/plasmaStreamRecipe.js';
+import { resolveThrusterRecipes } from '../../thruster/recipes/registry.js';
+import { ContinuousPlumeSystem } from '../../thruster/systems/continuousPlume.js';
+import { FLEET_MAX_SHIPS, FLEET_SOCKETS_PER_SHIP, FamilyProductionFleet } from '../../thruster/systems/familyFleet.js';
+import { PlasmaStreamSystem } from '../../thruster/systems/plasmaStream.js';
+import { PlayerRetroJets, reverseNeedleEmissionAllowed, applyPlayerRetroVolume } from '../../thruster/systems/playerRetroVolume.js';
+import { readOwnedExceptionalSpeed } from '../../velocityLanguage.js';
+import { buildProjectileTrailSpawnPlan } from '../../vfxProfiles.js';
+import { BODY_TIER_FIRE, bodyDamageTier, tierEmitRates, BODY_TIER_SPARKS, seed01, seedSigned } from '../bodyHitRead.js';
+import { stepProjectileBody, pilotMainCommand, plumeAchievedPicture } from '../effectsCause.js';
+import { loadKestrelThrusterTextures, BOOST_BURST_NOZZLE_CLEARANCE, DYING_FIRE_AT, DYING_SPARK_AT, DYING_STAGED_CAP, PROJECTILE_TRAIL_DIAG_CLASSES, RIBBON_DISCONTINUITY_MAX_WU, RIBBON_NPC_OWNER_CAP, SHIP_MANEUVER_VFX_HELPERS, SPR_COMBUSTION, SPR_FLASH, SPR_PUFF, _trailDrawnBody, hashVfxId, masslineReleaseFlashReduced, richEngineTrailsEnabled, socketViewFor, thrusterSocketFor } from '../handlers/shared.js';
+import { createSideJets } from '../sideJets.js';
+import { collectHullWounds, resolveWoundBeat, woundWorldPoint } from '../woundSmoke.js';
 import { resolvePropulsionProfile } from '../../../core/flight/propulsionCatalog.js';
 import { indexedTypeScan } from '../../../world/livingWorldViews.js';
-import { ceresWorkfleetPropulsionAwake, isCeresWorkfleetPropulsion } from '../../ceresWorkfleetVisuals.js';
+
 import { explosionPattern01, explosionPatternSigned } from '../../combat/phasedExplosions.js';
 import { ENGINE_WASH_RANGE_WU, engineWashEmitPayload, engineWashSlot, prepareEngineWashEmitter, shouldEmitEngineWash, writeEngineWashHit } from '../../engineWash.js';
 import { drawnBody } from '../../frameView.js';
 import { resolveHullDustWakePlan, sampleHullDisplacement } from '../../hullDustWake.js';
-import { wreckOutlet } from '../../salvageSeams.js';
+
 import { globalShipMicroMotion } from '../../shipMicroMotion.js';
 import { pitchPresentationEpoch, shipPitchCandidates } from '../../shipPitchPresentation.js';
 import { collectStatusAttachedVictims, statusAttachedCadence } from '../../statusAttachedVfx.js';
 import { THRUSTER_DEADBAND, THRUSTER_ROLES, allocateThrusters, buildCommandedWrench, resolveHullThrusterLayout } from '../../thruster/thrusterAllocator.js';
 import { motionReducedFromSettings, resolveVfxAccessibilityProfile } from '../../vfxAccessibility.js';
-import { pilotMainCommand, plumeAchievedPicture } from '../effectsCause.js';
-import { BOOST_BURST_NOZZLE_CLEARANCE, DYING_FIRE_AT, DYING_SPARK_AT, DYING_STAGED_CAP, RIBBON_DISCONTINUITY_MAX_WU, RIBBON_NPC_OWNER_CAP, SHIP_MANEUVER_VFX_HELPERS, SPR_COMBUSTION, SPR_FLASH, SPR_PUFF, _trailDrawnBody, hashVfxId, masslineReleaseFlashReduced, richEngineTrailsEnabled, socketViewFor, thrusterSocketFor } from '../handlers/shared.js';
+
+
 import { collectManeuverEmitters, emitTumbleTrail, ignitionPose } from '../shipManeuverVfx.js';
 import { hash32 } from '../../../core/rng.js';
 import { SAUCER_ID } from '../../../data/saucer.js';
 
 import { HULL_COOLING_S, bindHullRupture } from '../../hullHitFlash.js';
-import { latchNinePropulsionAwake } from '../../latchNineVisuals.js';
+
 import { npcPropulsionVisible } from '../../npcPropulsionOwnership.js';
 import { presentedAnchorRot, presentedAnchorXZ } from '../../presentedAnchor.js';
 import { TABLE_TRAIL_TIER as TRAIL_TIER, tableVfxDrawWuFromState } from '../../tabletopPolicy.js';
 import { BODY_SOCKET_ROLES } from '../../thruster/bodySockets.js';
-import { applyPlayerRetroVolume } from '../../thruster/systems/playerRetroVolume.js';
+
 
 import { worldNowFor } from '../../worldFrame.js';
-import { seed01, seedSigned } from '../bodyHitRead.js';
+
 import { projectDamagePoint } from '../damagedPortVfx.js';
 
 
@@ -1173,3 +1194,494 @@ const TURN_PUFF_YAW_FRACTION = 0.7;
 const WRECK_WISP_MAX_TRACKED = 64;
 
 const _wispFits = { remaining: 0 };
+
+export function emitDyingSputter(vfx, wreck) {
+    const r = Math.max(2, wreck.radius || 4);
+    const heading = Number.isFinite(wreck.rot) ? wreck.rot : 0;
+    const root = wreckMountRoot(vfx.state, wreck);
+    if (root === false) return;
+    // A detached view can still carry the previous hull's socket cache.
+    let nozzle = null;
+    if (!wreck.view?.root) nozzle = vfx._trailSocketWorldPose(wreck);
+    else if (wreck.view.root === root) {
+      const queried = vfx._queryBodySockets(wreck, BODY_SOCKET_ROLES.PLUME);
+      if (queried?.length) nozzle = vfx._trailSocketPoseFromObject(queried[0], null);
+      // Empty socket markers may hide themselves. Their parent plate must
+      // still be mounted and visible, including after a stage change.
+      if (!nozzle) for (const socket of vfx._trailSocketObjects(wreck)) {
+        let node = socket.parent;
+        while (node && node !== root && node.visible) node = node.parent;
+        if (node !== root) continue;
+        nozzle = vfx._trailSocketPoseFromObject(socket, wreck.view);
+        if (nozzle) break;
+      }
+    }
+    const stern = nozzle || wreckOutlet(vfx.state, wreck, Math.PI, vfx._frameMembrane, null, false);
+    if (stern === false) return;
+    const bx = nozzle?.forwardX ?? stern?.dx ?? -Math.cos(heading);
+    const bz = nozzle?.forwardZ ?? stern?.dz ?? -Math.sin(heading);
+    const dy = nozzle?.forwardY ?? stern?.dy ?? 0;
+    const horizontal = Math.hypot(bx, bz);
+    vfx._c0.set('#ff9a3c'); vfx._c1.set('#3a1c08');
+    for (let k = 0; k < 3; k++) {
+      const a = Math.atan2(bz, bx) + (k - 1) * 0.55;
+      const sp = 14 + k * 5;
+      const dx = Math.cos(a) * horizontal, dz = Math.sin(a) * horizontal;
+      vfx._spawnProjectileTrailStreak(
+        stern?.x ?? wreck.pos.x + bx * r * 0.7, stern?.y ?? ((wreck.pos.y || 0) + .4), stern?.z ?? wreck.pos.z + bz * r * 0.7,
+        0.16, 0.10, 0.75, 0.9, '#ffb35c',
+        dx * sp + (wreck.vel ? wreck.vel.x * 0.6 : 0), dz * sp + (wreck.vel ? wreck.vel.z * 0.6 : 0), dx, dz,
+        undefined, dy * sp + (wreck.vel?.y || 0) * .6, dy,
+      );
+    }
+  }
+
+export function emitReverseNozzleTrail(vfx, e, role, strength) {
+    if (!vfx._scene || !e || !(strength > 0)) return;
+    if (!reverseNeedleEmissionAllowed(vfx._usesProductionThruster(e))) return;
+    // Production reverse is the player bow pair. Everyone else gets one swept sheet
+    // per bow, or silence when the pool cannot admit them. No flash, no needle.
+    vfx._admitOverflowReverseJet(e, role, strength);
+  }
+
+export function emitEngineTrail(vfx, e, throttle, dt, out = vfx._trailSpawnScratch) {
+    const result = out || (vfx._trailSpawnScratch = { particles: 0, streaks: 0 });
+    result.particles = 0;
+    result.streaks = 0;
+    if (!vfx._scene || !e) return result;
+    if (vfx._usesProductionThruster(e)) return result;
+    const drive = Math.max(0, Math.min(1.35, Number.isFinite(throttle) ? throttle : 0));
+    if (drive <= 0.03) return result;
+    vfx._admitOverflowMainJet(e, drive);
+    return result;
+  }
+
+export function initEnergy(vfx) {
+    if (!vfx._scene) return;
+    const textures = loadKestrelThrusterTextures();
+    const fleet = new FamilyProductionFleet(THREE, {
+      textures,
+      maxShips: FLEET_MAX_SHIPS,
+      socketsPerShip: FLEET_SOCKETS_PER_SHIP,
+      admitSubjectPipelines: (subject) => {
+        const render = vfx.state && vfx.state.render;
+        return render && typeof render.compileObjectPipelines === 'function'
+          ? render.compileObjectPipelines(subject)
+          : null;
+      },
+    });
+    fleet.attachToScene(vfx._scene);
+    const player = vfx.state.entities && vfx.state.entities.get(vfx.state.playerId);
+    const profileId = vfx._profileIdForRow(player);
+    const pack = resolveThrusterRecipes(profileId);
+    vfx._productionEngineProfileId = pack.profileId;
+
+    // Exact source nozzles, including the wreck-typed cutter head, share the production
+    // continuous batch writer with sixteen retained independent channel responses.
+    const ceresPlume = new ContinuousPlumeSystem(THREE, resolveThrusterRecipes('engine_industrial').main, {
+      textures, maxSockets: 16, distortionEnabled: false,
+    });
+    vfx._scene.add(ceresPlume.group);
+    ceresPlume.bindDynamicBuffers(vfx._scene);
+    const ceresWorkfleet = createCeresWorkfleetPlumeBatch(ceresPlume, THREE.Vector3);
+    const latchPlume=new ContinuousPlumeSystem(THREE,resolveThrusterRecipes('engine_industrial').main,{textures,maxSockets:8,distortionEnabled:false});vfx._scene.add(latchPlume.group);latchPlume.bindDynamicBuffers(vfx._scene);
+    const latchNine=createLatchNinePlumeBatch(latchPlume,THREE.Vector3);
+
+    // Unified plasma stream: player hero thruster (soft particles for root + history wake).
+    // Solid ribbon + continuous card plume remain for NPCs / fallback; player hero uses plasma.
+    const plasmaStream = vfx._openingPlayerPlasma
+      || new PlasmaStreamSystem(THREE, PLAYER_PLASMA_STREAM_RECIPE);
+    vfx._openingPlayerPlasma = null;
+    plasmaStream.attach(vfx._scene);
+
+    // Bow retro jets: the same swept-ribbon + forge family as the main drive, driven continuously
+    // from signed reverse demand. See PLAYER_RETRO_VOLUME_RECIPE for why this is no longer an impulse.
+    const retroVolume = new PlayerRetroJets(THREE, {
+      name: 'sf-retro-jets',
+      recipe: PLAYER_RETRO_VOLUME_RECIPE,
+    });
+    retroVolume.attach(vfx._scene);
+
+    // Massline ribbon: a thin tube energy volume drawn between the player and a tethered target.
+    // Reuses the energy shader (turbulent core + halo) rather than the dedicated ribbon shader so it
+    // needs no per-vertex aAlong/aSide attributes (the tube geometry already provides them implicitly).
+    const ribbonGeo = new THREE.CylinderGeometry(0.18, 0.18, 1.0, 8, 1, true);
+    ribbonGeo.translate(0, 0.5, 0); // pivot at one end so we can scale along the tether axis
+    ribbonGeo.rotateX(Math.PI / 2);
+    const ribbonCore = createEnergyVolume(ribbonGeo, {
+      name: 'sf-energy-massline',
+      colorA: 0x42f5d4, colorB: 0x2ad4ff,
+      coreIntensity: 5.0, haloIntensity: 2.2, noiseScale: 2.4, flowSpeed: 3.2, pulse: 1.4,
+    });
+
+    ribbonCore.visible = false;
+    vfx._scene.add(ribbonCore);
+    // Compatibility aliases: plumeSystem/rcsSystem point at the player's active family.
+    const playerPlume = fleet.familyPlume(profileId) || fleet.families[0].plume;
+    const playerRcs = fleet.playerRcsSystem() || fleet.families[0].rcs;
+    vfx._energy = {
+      fleet,
+      ceresWorkfleet,
+      latchNine,
+      plumeSystem: playerPlume,
+      rcsSystem: playerRcs,
+      plasmaStream,
+      retroVolume, sideJets: createSideJets(THREE, vfx._scene),
+      thrusterTextures: textures,
+      engineProfileId: pack.profileId,
+      recipePack: pack,
+      ribbon: ribbonCore,
+      ribbonGeo,
+      plumeDrive: 0,
+      boostBlend: 0,
+      rcsCooldown: 0,
+      fleetDiag: null,
+    };
+    if (!vfx._retroSockets) {
+      // Exactly the bow retro pair. Preallocated and mutated so the render path never allocates.
+      vfx._retroSockets = [
+        { x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0 },
+        { x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0 },
+      ];
+      vfx._retroSocketView = [];
+      // Last held bow pose in SHIP-LOCAL space (offset from hull origin + local axis), so a
+      // released brake can spool down attached to the hull — a frozen render-local pose would
+      // stay behind in the world while the ship flies on (B10).
+      vfx._retroHeldSockets = [
+        { lx: 0, ly: 0, lz: 0, lax: 1, laz: 0, role: 'reverse-left' },
+        { lx: 0, ly: 0, lz: 0, lax: 1, laz: 0, role: 'reverse-right' },
+      ];
+      vfx._retroHeldCount = 0;
+      vfx._retroParams = { ...PLAYER_RETRO_VOLUME_RECIPE, drive: 0, boost: 0, turbulence: 0 };
+    }
+  }
+
+export function emitSeekerTells(vfx, dt) {
+    if (!vfx._scene) return false;
+    const frame = vfx._weaponPresenter?.projectileSample;
+    const pursuing = frame?.pursuingPlayer.length || 0;
+    const total = pursuing + (frame?.otherSeekers.length || 0);
+    if (!total) {
+      vfx._clearSeekerTells();
+      return false;
+    }
+    const state = vfx.state;
+    const simTime = Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : (vfx._t || 0);
+    const reduced = !!(state.settings && state.settings.video && state.settings.video.motionReduce);
+    const flashReduced = !!(state.settings?.accessibility?.flashReduce || state.settings?.video?.flashReduce);
+    const player = vfx.helpers && vfx.helpers.player ? vfx.helpers.player() : vfx._ent(state.playerId);
+    if (player?.alive === false || !Number.isFinite(player?.pos?.x) || !Number.isFinite(player.pos.z)) {
+      vfx._clearSeekerTells(); return false;
+    }
+    const pose = readPresentedPose(player, state, vfx._seekerPilotPose ||= { x: 0, y: 0, z: 0, rot: 0 });
+    const next = vfx._seekerTellNext || (vfx._seekerTellNext = new Map());
+    const stamp = (vfx._seekerTellStamp = (vfx._seekerTellStamp + 1) >>> 0);
+    const range2 = SEEKER_TELL_MAX_RANGE_WU * SEEKER_TELL_MAX_RANGE_WU;
+    const sizes = vfx._seekerTellSizesScratch || (vfx._seekerTellSizesScratch = {});
+    let retained = 0, anyLit = false, maxUrgency = 0;
+    // The bolt walk grouped only guided rounds, in their displayed order.
+    // Keep the pilot's pursuers first without visiting ordinary tracers.
+    for (let i = 0; i < total && retained < SEEKER_TELL_MAX_ACTIVE; i++) {
+      const huntsYou = i < pursuing;
+      const sample = huntsYou ? frame.pursuingPlayer[i] : frame.otherSeekers[i - pursuing];
+      const e = sample.guidance;
+      if (!e?.alive || vfx._ent(sample.id) !== e || (e.occupantGeneration ?? 0) !== sample.life) continue;
+      const ex = sample.x, ez = sample.z;
+      const dx = pose.x - ex, dy = pose.y - (sample.y || 0), dz = pose.z - ez;
+      if (dx * dx + dy * dy + dz * dz > range2) continue;
+      retained++;
+      let entry = next.get(e.id);
+      if (entry && (entry.entity !== e || entry.generation !== e.occupantGeneration || entry.worldEpoch !== sample.worldEpoch)) {
+        vfx._retireSeekerTell(entry);
+        next.delete(e.id); entry = null;
+      }
+      if (!entry) {
+        entry = { entity: e, generation: e.occupantGeneration, worldEpoch: sample.worldEpoch, phase: seekerTellPhase(e.id),
+          sprite: null, slot: -1, serial: -1, stamp };
+        next.set(e.id, entry);
+      }
+      entry.stamp = stamp;
+      if (entry.huntsYou !== huntsYou || entry.reduced !== reduced || entry.flashReduced !== flashReduced) {
+        vfx._retireSeekerTell(entry);
+        entry.huntsYou = huntsYou; entry.reduced = reduced; entry.flashReduced = flashReduced;
+      }
+      // Break-roll timing: a round hunting the pilot inside 1.2 s of impact pulses faster
+      // and swells as the clamp closes (seekerTell.js owns the read; urgency 0 otherwise).
+      const urgency = huntsYou ? seekerSampleUrgency(sample, player, pose) : 0;
+      if (urgency > maxUrgency) maxUrgency = urgency;
+      if (!seekerTellLit(e.id, simTime, reduced, flashReduced, entry.phase, urgency)) {
+        vfx._retireSeekerTell(entry); continue;
+      }
+      const ey = (sample.y || 0) + 0.35;
+      let sprite = entry.sprite;
+      if (!sprite || !sprite.alive || sprite.admissionSerial !== entry.serial) {
+        seekerTellSizes(e.radius, sizes, urgency);
+        sprite = vfx._spawnSprite(SPR_FLASH, ex, ey, ez,
+          SEEKER_TELL_LIFE_S * (reduced ? SEEKER_TELL_REDUCED_PERIOD_MUL : 1),
+          sizes.size0, sizes.size1, huntsYou ? SEEKER_TELL_GAIN_YOU : SEEKER_TELL_GAIN_OTHER, 0,
+          huntsYou ? SEEKER_TELL_COLOR_YOU : SEEKER_TELL_COLOR_OTHER, 0, 0, 1, 0);
+        if (!sprite) continue;
+        entry.sprite = sprite;
+        entry.serial = sprite.admissionSerial;
+        entry.slot = vfx._activeSprites[vfx._liveSpriteCount - 1];
+      }
+      // Attach to the current presented projectile pose.
+      const local = vfx._toLocalXZ(ex, ez, vfx._spawnLocalXZ);
+      sprite.x = local.x; sprite.y = ey; sprite.z = local.z;
+      if (flashReduced) sprite.age = 0;
+      anyLit = true;
+    }
+    vfx._seekerTellCullEach ||= (entry, id) => {
+      if (entry.stamp !== vfx._seekerTellStamp) { vfx._retireSeekerTell(entry); vfx._seekerTellNext.delete(id); }
+    };
+    next.forEach(vfx._seekerTellCullEach);
+    // Break-roll timing cues from the most urgent pursuer: chase-view clamp jaws either
+    // side of the hull (racing steering view only) and the climbing danger tone on the
+    // audio:cue seam (same seam as the lock-transition cues above). seekerTell.js owns
+    // both reads; this adapter owns cadence and the sprite pool.
+    vfx._syncSeekerClampJaws(player, resolveSteeringView(state) === 'racing' ? maxUrgency : 0, reduced, pose);
+    if (maxUrgency > 0 && vfx.bus) {
+      const tone = seekerTellDangerTone(maxUrgency);
+      vfx._seekerDangerAcc = (vfx._seekerDangerAcc || 0) + (Number.isFinite(dt) ? dt : 0);
+      if (tone.intervalS > 0 && vfx._seekerDangerAcc >= tone.intervalS) {
+        vfx._seekerDangerAcc = 0;
+        // captionOwned: the lock sound's stock caption reads "Lock acquired", which here would
+        // tell a pilot under fire that their own guns locked. The quickening lamp is the twin.
+        vfx.bus.emit('audio:cue', { id: 'sfx_lock_acquired', gain: tone.gain, rate: tone.rate, captionOwned: true });
+      }
+    } else {
+      vfx._seekerDangerAcc = 0;
+    }
+    return anyLit;
+  }
+
+export function emitProjectileTrails(vfx, dt) {
+    if (!vfx._scene) return false;
+    resetProjectileTrailDiag(vfx._projectileTrailDiag);
+    const frame = vfx._weaponPresenter?.projectileSample;
+    const diag = vfx._projectileTrailDiag;
+    diag.candidates = frame?.count ?? 0;
+    const list = frame?.trails;
+    if (!list?.length) return false;
+
+    const video = vfx.state.settings && vfx.state.settings.video;
+    const q = (video && video.particleQuality) || 'high';
+    const qualityMul = q === 'low' ? 0.45 : (q === 'med' || q === 'medium' ? 0.72 : 1.0);
+    const motionMul = (video && video.motionReduce) ? 0.5 : 1.0;
+    const burst = (vfx._burst || 1) * qualityMul * motionMul;
+    const exceptionalSpeed = vfx._exceptionalSpeed
+      ?? ((video && video.motionReduce) ? 0 : readOwnedExceptionalSpeed(vfx.state));
+
+    let anySpawned = false;
+    for (let i = 0; i < list.length; i++) {
+      const sample = list[i];
+      const e = sample.entity;
+      const bodyRec = stepProjectileBody(frame.bodies, e, dt);
+      if (!sample.onFrame || bodyRec.reset || bodyRec.stopped) continue;
+      const plan = buildProjectileTrailSpawnPlan(sample.recipe.trail, e, burst, vfx._projectileTrailPlanScratch, sample);
+      if (plan.skip) continue;
+      if (plan.mode === 'propelled') {
+        // Smoke is time-cadenced (20 Hz), not frame-cadenced: a 30 Hz present must not halve
+        // the wake density. The accumulator rides the projectile body record, so it dies with
+        // the shot and each round keeps a stable phase offset instead of pulsing in lockstep.
+        plan.emitSmoke = vfx._projectileSmokeCadenceStep(bodyRec, e.id, dt);
+      }
+      const playerExceptional = e.ownerId === vfx.state.playerId ? exceptionalSpeed : 0;
+      if (vfx._executeProjectileTrailPlan(plan, diag, playerExceptional)) anySpawned = true;
+    }
+    return anySpawned;
+  }
+
+export function emitTrails(vfx, dt) {
+    vfx._trailAcc = (vfx._trailAcc || 0) + dt;
+    // emit at ~60 Hz cadence (one trail particle per ship per ~16ms)
+    if (vfx._trailAcc < 0.016) return false;
+    const step = vfx._trailAcc; vfx._trailAcc = 0;
+    vfx._trailFrameIndex++;
+    resetTrailBudgetDiag(vfx._trailBudgetDiag);
+    const table = vfx._ensurePresentedSockets();
+    const list = table.trailRows;
+    const ctx = vfx._trailContext();
+    // Damage-emission budget for this tick: only the DAMAGE_EMIT_CAP damaged hulls nearest the
+    // camera may smoke/spark/burn (see _damageEmitAllows); the rest stay silent this tick.
+    vfx._refreshDamageEmitRanking(table.damagedHulls, ctx.cameraX, ctx.cameraZ, true);
+    vfx._trailBudgetDiag.trailCandidates = table.count;
+    vfx._trailBudgetDiag.trailEmittersSkipped = table.skippedTrails;
+
+    for (let i = 0; i < list.length; i++) {
+      const row = list[i];
+      const e = row.entity;
+      const driveInfo = row.drive;
+      const braking = !!(driveInfo.retroOnly || (driveInfo.reverse > 0.05));
+      if (driveInfo.drive < 0.055 && !braking) {
+        // OVH-06b: a wounded body smokes even at rest (the ladder is hull truth, not throttle).
+        if (e.hullMax && e.hull < e.hullMax && bodyDamageTier(e.hull, e.hullMax) > 0) {
+          vfx._emitDamageSmoke(e, e.hull / e.hullMax, step);
+        }
+        continue; // idle ships emit no engine trail
+      }
+      const spawned = vfx._trailSpawnScratch
+        || (vfx._trailSpawnScratch = { particles: 0, streaks: 0 });
+      spawned.particles = 0;
+      spawned.streaks = 0;
+      if (driveInfo.drive > 0.03) {
+        vfx._emitEngineTrail(e, driveInfo.drive, step, spawned);
+      }
+      vfx._recordTrailBudget(row.trailTier, spawned);
+      // Overflow brake is a bow sheet. Production ships already own an honest retro jet.
+      if (braking && !vfx._usesProductionThruster(e)) {
+        const strength = Math.max(driveInfo.reverse || 0, driveInfo.brake || 0, 0.45);
+        vfx._emitReverseNozzleTrail(e, 'reverse-left', strength);
+        vfx._emitReverseNozzleTrail(e, 'reverse-right', strength);
+      }
+      if (e.hullMax && e.hull < e.hullMax && bodyDamageTier(e.hull, e.hullMax) > 0) {
+        vfx._emitDamageSmoke(e, e.hull / e.hullMax, step);
+      }
+    }
+    vfx._publishTrailBudgetDiag();
+    return true;
+  }
+
+export function emitDamageSmoke(vfx, e, frac, dt) {
+    if (!vfx._scene) return;
+    // Emission budget: beyond the DAMAGE_EMIT_CAP damaged hulls nearest the camera this hull
+    // emits no smoke, sparks or fire (dying wrecks are exempt — see _damageEmitAllows).
+    if (!vfx._damageEmitAllows(e)) return;
+    // severity 0..1: 0 at the first damage state (60%, OVH-06b), 1 at death's door (0%)
+    const severe = Math.max(0, Math.min(1, (0.60 - frac) / 0.60));
+    const bodyTier = bodyDamageTier(e.hull, e.hullMax);
+    // emit rate scales with severity; cap so a swarm of wounded ships can't drown the pool.
+    // throttle the smoke to ~every other trail tick to stay cheap, harder when critical.
+    // Per-body cadence: one global accumulator let a single wounded ship starve every other.
+    const smokeAcc = vfx._smokeAccById || (vfx._smokeAccById = new Map());
+    if (smokeAcc.size > 256) smokeAcc.clear();
+    const acc = (smokeAcc.get(e.id) || 0) + dt * (0.6 + severe * 1.4);
+    if (acc < 0.032) { smokeAcc.set(e.id, acc); return; }
+    const n = acc >= 0.064 ? 2 : 1;
+    smokeAcc.set(e.id, 0);
+
+    // Plate wounds follow the same pose as the sockets. A failed port controls the tinted vent.
+    const fitted = hasFittedSubsystem(vfx.state?.combat?.entities?.[String(e.id)]?.subsystems);
+    const causeLayer = vfx._ensureCauseMarks();
+    const wounds = causeLayer
+      ? collectHullWounds(causeLayer.scars, e.id, vfx._causeNow(), vfx._woundScratch || (vfx._woundScratch = []))
+      : null;
+    const hasWounds = !!(wounds && wounds.length);
+    const pointOut = vfx._woundPointScratch ||= {};
+    if (hasWounds) vfx._woundBeatScratch ||= {};
+    const r = e.radius || 4;
+    // Released gas keeps some of the carrier's velocity on all three axes.
+    const vx = (e.vel.x || 0) * 0.15, vy = (e.vel.y || 0) * 0.15, vz = (e.vel.z || 0) * 0.15;
+    const now = vfx._causeNow();
+
+    for (let k = 0; k < n; k++) {
+      let slot = null;
+      let point;
+      if (hasWounds) {
+        // Round-robin the hottest wounds so one emit cycle samples the damage map instead of
+        // always the same hole. Deterministic off the emit counter — no sim RNG consumed.
+        vfx._woundCursor = ((vfx._woundCursor || 0) + 1) % wounds.length;
+        slot = wounds[vfx._woundCursor].slot;
+        point = woundWorldPoint(slot, e, pointOut);
+        if (!point) slot = null;
+      }
+      if (!slot) {
+        // Once the wound cools, only the port planner may vent a fitted ship.
+        if (fitted) continue;
+        // pick a spot on the hull: alternate rear-ish and mid-side so the smoke looks like it's
+        // venting from multiple breaches, not a single exhaust.
+        const off = (k === 0 ? -0.3 : 0.25) * r + (Math.random() - 0.5) * r * 0.4;
+        const lat = (Math.random() - 0.5) * r * 0.7;
+        point = projectDamagePoint(pointOut, e, off, lat);
+      }
+      const { x: sx, y: sy, z: sz } = point;
+      const beat = slot ? resolveWoundBeat(slot, now, vfx._woundBeatScratch) : null;
+
+      // grey smoke puff: grows, drifts back, fades. Long life + low drag = a lingering trail.
+      vfx._c0.set(vfx._SMOKE_GREY); vfx._c1.set(vfx._SMOKE_DARK);
+      const drift = 4 + Math.random() * 6;
+      const da = Math.atan2(-(e.vel.z || drift), -(e.vel.x || 0)) + (Math.random() - 0.5) * 1.2;
+      vfx._spawnParticle(
+        sx, sz,
+        vx + Math.cos(da) * drift * 0.4, vz + Math.sin(da) * drift * 0.4,
+        0.9 + severe * 0.6,        // life: longer when worse
+        2.2 + severe * 1.5,        // size0: small
+        6.0 + severe * 5.0,        // size1: billows out
+        vfx._c0, vfx._c1,
+        0.6,                        // drag: low, so it lingers
+        sy + 0.3 + Math.random() * 0.5,
+        vy + 3.0 + Math.random() * 2.0,
+      );
+
+      // Fresh energy-weapon wound: a short breath of the striking weapon's own tinted vapor,
+      // dimmer and tighter than the grey billow, gone well before the scar's weapon glow —
+      // the vent names the gun, the grey smoke keeps saying "hurt here" after it clears.
+      if (beat && beat.vent01 > 0) {
+        vfx._c0.setRGB(beat.r, beat.g, beat.b);
+        vfx._c1.set(vfx._SMOKE_GREY);
+        vfx._spawnParticle(
+          sx, sz,
+          vx * 0.5, vz * 0.5,
+          0.45 + beat.vent01 * 0.25, // short breath, tied to the vent window
+          1.2 + beat.heat,           // tighter than the grey puff
+          3.4 + beat.heat * 1.6,
+          vfx._c0, vfx._c1,
+          1.2,                       // more drag: the gas stalls at the tear
+          sy + 0.2, vy * 0.5 + 4.2,
+        );
+      }
+
+      // OVH-06b damage ladder. <=60%: the smoke above. <=30%: sparks off the wound seat.
+      // <=10%: flame at the seat. Seeded from the body id and the trail frame, so the same
+      // moment draws the same picture and nothing here touches state.rng or Math.random.
+      if (bodyTier >= BODY_TIER_SPARKS && vfx._leanEffects) {
+        const local = vfx._toLocalXZ(sx, sz, vfx._spawnLocalXZ);
+        const rates = tierEmitRates(bodyTier);
+        const frameKey = vfx._trailFrameIndex | 0;
+        const flashReduced = vfx._isReduced();
+        if (seed01(e.id, frameKey, 41 + k) < rates.spark / 24 * (flashReduced ? 0.5 : 1)) {
+          const a = seedSigned(e.id, frameKey, 51 + k) * Math.PI;
+          const sp = 14 + seed01(e.id, frameKey, 61 + k) * 22;
+          vfx._leanEffects.spawnSpark(local.x, sy + 0.3, local.z, Math.cos(a) * sp + vx, vy + 6,
+            Math.sin(a) * sp + vz, hash32(e.id, frameKey, k, 'wound'), flashReduced ? 0.5 : 0.85);
+        }
+        if (bodyTier >= BODY_TIER_FIRE && seed01(e.id, frameKey, 71 + k) < rates.fire / 24) {
+          const fa = seedSigned(e.id, frameKey, 81 + k) * 0.6;
+          vfx._leanEffects.spawnEmber(local.x, sy + 0.8, local.z, vx + Math.cos(fa) * 3,
+            vy + 16 + seed01(e.id, frameKey, 91 + k) * 10, vz + Math.sin(fa) * 3,
+            hash32(e.id, frameKey, k, 'fire'));
+        }
+      }
+    }
+  }
+
+function hasFittedSubsystem(subsystems) {
+  for (const id in subsystems) if (subsystems[id]) return true;
+  return false;
+}
+
+function resetTrailBudgetDiag(diag) {
+  diag.trailCandidates = 0;
+  diag.trailEmittersFull = 0;
+  diag.trailEmittersNormal = 0;
+  diag.trailEmittersReduced = 0;
+  diag.trailEmittersSkipped = 0;
+  diag.trailParticlesSpawned = 0;
+  diag.trailStreaksSpawned = 0;
+  diag.trailSpritesSpawned = 0;
+  return diag;
+}
+
+function resetProjectileTrailDiag(diag) {
+  diag.candidates = 0;
+  diag.particlesSpawned = 0;
+  diag.streaksSpawned = 0;
+  diag.spritesSpawned = 0;
+  for (let i = 0; i < PROJECTILE_TRAIL_DIAG_CLASSES.length; i++) {
+    const totals = diag.byClass[PROJECTILE_TRAIL_DIAG_CLASSES[i]];
+    totals.particles = 0;
+    totals.streaks = 0;
+    totals.sprites = 0;
+  }
+  return diag;
+}
