@@ -9,6 +9,8 @@ import { createPresentationJournal } from '../../../src/core/presentationJournal
 import { createRunState } from '../../../src/core/runState.js';
 import { getActivePoseFeed, setActivePoseFeed } from '../../../src/core/simPoseTable.js';
 import { createDisplaySample } from '../../../src/render/snapshotFence.js';
+import { createPresentationPublisher } from '../../../src/render/presentationPublisher.js';
+import { createPresentationWorld } from '../../../src/render/presentationWorld.js';
 import { ensureLightHullBytes } from '../../../src/render/lightHulls.js';
 import { createLightSwarm } from '../../../src/render/lightSwarm.js';
 import { battle } from '../../../src/systems/battle.js';
@@ -53,31 +55,41 @@ test('Foundry motion shows native welds and painted moving hulls and rejects a m
   camera.lookAt(0, 0, 0);
   state.render = { lightSwarm: swarm, camera };
   const owner = { _snapshotFence: fence, _foundrySet: { root: { visible: true } } };
-  const world = { activeCount: 1, diagnostics: { allocations: 0 } };
+  const world = createPresentationWorld();
+  const publisher = createPresentationPublisher(world, state, { journal });
+  function present() {
+    const frame = review.publish(journal);
+    publisher.consume(frame, { atomic: true, tableOwnsPose: true });
+    const feed = getActivePoseFeed();
+    if (feed?.active) world.applySharedPoseTable(feed.snapshot, true, feed.tableReader);
+  }
   const { review, preCaptureSteps, holdFrames, strip } = scene;
   for (let i = 0; i < preCaptureSteps + holdFrames; i++) {
     pilot(i);
     step(1);
     if (i === 0) journal.requestRebuild('world-stills');
-    review.publish(journal);
+    present();
     if (i === 0) {
       assert.equal(journal.needsRebuild(), false);
       const first = getActivePoseFeed();
       assert.ok(first?.active);
       journal.requestRebuild('world-stills-final');
-      review.publish(journal);
+      present();
       assert.equal(journal.needsRebuild(), false);
       const final = getActivePoseFeed();
       assert.ok(final?.active);
       assert.notEqual(final, first);
-      review.publish(journal);
+      present();
       assert.equal(getActivePoseFeed(), final);
+      assert.equal(publisher.getDiagnostics().fullRebuilds, 2);
+      assert.equal(publisher.getDiagnostics().fallbackRebuilds, 0);
     }
     fence.publish(world, state.simTime, 1, getActivePoseFeed());
     swarm.update(fence.pair, { x: 0, z: 0 }, true, !!state.settings.video.motionReduce, camera);
     if (i >= preCaptureSteps && (i + 1 - preCaptureSteps) % (holdFrames / strip) === 0) review.picture(owner, true);
   }
   const result = review.report();
+  assert.equal(getActivePoseFeed(), null);
   assert.ok(result.ok, JSON.stringify(result));
   assert.equal(state.entityIndex.payloads.filter(e => e.data?.broodRemain?.kind === 'drone_hull').length, 3);
   assert.equal(result.panels[0].welds, 0);

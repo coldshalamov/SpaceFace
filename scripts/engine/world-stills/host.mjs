@@ -276,7 +276,7 @@ function present(options = {}) {
   const { draw = true, beforeDraw, wallDt = DT } = options;
   const { state } = S.rt;
   if (clock.on) clock.t += wallDt * 1000;
-  S.review?.publish(S.journal);
+  const presentationFrame = S.review?.publish(S.journal);
   let renderer = render;
   // Only named look studies move the chase camera or hold an event for the instant of submission.
   if (!draw || S.stageName || window.__wsFlags?.follow || window.__wsFlags?.maw || window.__wsFlags?.press) {
@@ -296,7 +296,7 @@ function present(options = {}) {
       return render.drawPreparedFrame();
     };
   }
-  presentStillFrame({ state, bus: S.arrival.presentationBus, render: renderer, vfx }, options);
+  presentStillFrame({ state, bus: S.arrival.presentationBus, render: renderer, vfx, presentationFrame }, options);
 }
 
 /** Where the live Swarm Iron Maw and its jaw are (WS_VERBOSE diag): fight, boss row, visual root, mouth, and the driver's

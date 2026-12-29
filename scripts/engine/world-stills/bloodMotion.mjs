@@ -2,7 +2,7 @@
 // a live enemy that never makes it to the submitted frame must fail the sheet.
 import { needsRoomPose } from '../../../src/core/entityQuery.js';
 import { createRenderTable, createRenderTableReader, createRenderTableWriter, fillLightPicture } from '../../../src/core/renderTable.js';
-import { setActivePoseFeed } from '../../../src/core/simPoseTable.js';
+import { getActivePoseFeed, setActivePoseFeed } from '../../../src/core/simPoseTable.js';
 import { archetypeIndexOf } from '../../../src/data/archetypeKeys.js';
 import { LIGHT_MARK_RGB } from '../../../src/render/lightSwarm.js';
 import { fillCommittedLine } from '../../../src/runtime/combatLineFrames.js';
@@ -47,6 +47,7 @@ function reviewBattle(state) {
   const writer = createRenderTableWriter(table, { include: needsRoomPose, archetypeOf: (_, e) => archetypeIndexOf(e),
     groups: { light: fillLightPicture, tether: fillCommittedLine } });
   const reader = createRenderTableReader(table);
+  const previousFeed = getActivePoseFeed();
   const panels = [];
   let lastTick, lastEnd;
   return {
@@ -54,16 +55,23 @@ function reviewBattle(state) {
       // Direct stills bypass the presentation runner. Both prepare and the final
       // motion reset request a fresh journal, even on the same simulation tick.
       if (journal?.getRebuildInProgress()) return;
-      if (journal?.needsRebuild() && !journal.rebuildFrom(collectJournalPresentationEntities(state), state.tick)) {
+      const rebuild = journal?.needsRebuild();
+      if (rebuild && !journal.rebuildFrom(collectJournalPresentationEntities(state), state.tick)) {
         throw new Error('Foundry motion could not rebuild the presentation journal');
       }
       const end = journal?.getWriteSequence();
-      if (lastTick === state.tick && lastEnd === end) return;
+      if (!rebuild && lastTick === state.tick && lastEnd === end) return;
       writer.writeTick(state, state.tick, state.simTime, 0, journal);
       const { snapshot, advanced } = reader.read(performance.now());
       setActivePoseFeed({ active: snapshot.valid, snapshot, advanced, frame: state.tick, tableReader: reader });
       lastTick = state.tick;
       lastEnd = end;
+      // A rebuild drops the old prefix. Give the publisher the new range,
+      // otherwise it sees a gap and requests another rebuild every frame.
+      if (rebuild) return {
+        journal, journalStart: journal.getLastRebuildStart(), journalEnd: end,
+        journalFullRebuild: true, journalRebuildGeneration: journal.getRebuildGeneration(),
+      };
     },
     picture(owner, submitted) {
       const { camera, lightSwarm: swarm } = state.render;
@@ -97,6 +105,7 @@ function reviewBattle(state) {
         drops: (swarm?.stats.droppedBodies || 0) + (swarm?.stats.droppedMarks || 0) + (swarm?.stats.badSkins || 0) });
     },
     report() {
+      if (getActivePoseFeed()?.tableReader === reader) setActivePoseFeed(previousFeed);
       const missing = ['brood', 'welds', 'painted', 'edge', 'rope', 'calm'].filter(key => !panels.some(p => p[key]));
       for (const view of ['overhead', 'racing']) {
         if (!panels.some(p => p.view === view && p.brood && p.painted)) missing.push(view);
