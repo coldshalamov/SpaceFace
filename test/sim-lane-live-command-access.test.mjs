@@ -475,6 +475,36 @@ test('first picture release wakes flight immediately, but never lifts a concurre
   assert.equal(f.posts.some(msg => msg.kind === 'clockAck'), false);
 });
 
+for (const warm of [true, false]) {
+  test(`freeze recorder times ${warm ? 'a veil warm step' : 'resumed flight'} from when work is due`, t => {
+    const f = timedFixture(t);
+    const runner = f.lane.runner;
+    runner.prepareWithoutAdvance();
+    f.reply({ clockDiagnostics: { active: false, scale: 1, steps: 0 } });
+    f.state.render.loadSession = { veil: { holdsSim: true } };
+    runner.setClockActive(false);
+    f.dispatch(1000);
+    f.dispatch(115);
+    if (warm) {
+      assert.equal(runner.stepOnce(), true);
+      assert.equal(f.commands().at(-1).steps, 1);
+    } else {
+      f.state.render.loadSession.veil.holdsSim = false;
+      runner.setClockActive(true);
+    }
+    assert.equal(runner.readWorldRun().expectsProgress, true);
+    f.dispatch(135);
+    assert.equal(f.lane.getDiagnostics().freezeEpisodes.length, 0, 'time behind the veil is not a stalled command');
+    if (!warm) laneDomEvent({ type: 'keydown', code: 'KeyW' });
+    runner.heartbeat();
+    f.dispatch(250);
+    const episode = f.lane.getDiagnostics().freezeEpisodes.at(-1);
+    assert.equal(episode?.gapAtOpenMs, 385, 'silence beyond 350 ms is still reported');
+    assert.equal(episode.snapshot.clockRequested, !warm);
+    if (warm) assert.equal(episode.snapshot.commandInFlightWallMs, 385);
+  });
+}
+
 test('a worker still silent after resume reports the oldest hold and the newer release', t => {
   const f = timedFixture(t);
   const effects = createTimeEffects(f.state);

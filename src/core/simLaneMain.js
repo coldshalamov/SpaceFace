@@ -1430,6 +1430,8 @@ function buildLane({
       const next = !ready ? null : pendingRestore
         ?? (postedRpcs.size ? postedRpcs.values().next().value : queuedOperation);
       const run = laneWorldRun();
+      if (!ready || !run.expectsProgress) progressSinceMs = -1;
+      else if (progressSinceMs < 0) progressSinceMs = nowMs();
       const mode = !ready ? (moduleReady && !initStarted ? 'module-ready' : 'starting') : next ? 'operation'
         : run.expectsProgress ? 'running' : 'held';
       if (mode === phase && next === operation) return;
@@ -2650,16 +2652,10 @@ function buildLane({
   let pendingSteps = 0;
   // Lifecycle control is independent of the worker's fixed-step deadlines.
   let workerClockRequested = host.clockActive;
-  // Freeze episode recorder. The ship only freezes while presentation keeps
-  // animating when applied worker state stops arriving while the clock should
-  // be advancing. Sampling the applied watermark on a wall-clock interval —
-  // independent of the frame loop and the reply handler — names the culprit
-  // at the moment it happens: awaitingAck with no in-flight work = the worker
-  // retaining against the reply/ACK protocol; an aged in-flight command or
-  // directive = the worker busy inside it (save/RPC); neither = the worker
-  // inside a long authoritative tick (physics/heavy step), which the next
-  // reply's workMs then prices. A large applyMs on the closing reply = the
-  // main-side apply itself was the stall.
+  // The supervisor marks when progress first becomes due. A warm step behind
+  // the veil or a resumed clock must not inherit idle time from before dispatch.
+  // Inputs, heartbeats and retries on a running clock never restart this timer.
+  let progressSinceMs = -1;
   const FREEZE_GAP_MS = 350;
   const FREEZE_SAMPLE_MS = 250;
   const FREEZE_EPISODE_LIMIT = 24;
@@ -2896,14 +2892,14 @@ function buildLane({
     if (laneClosed || !ready) return;
     const now = nowMs();
     const advancing = laneWorldRun().expectsProgress;
-    const replyGapMs = lastAppliedAtMs >= 0 ? Math.max(0, now - lastAppliedAtMs) : 0;
+    const replyGapMs = lastAppliedAtMs >= 0 ? Math.max(0, now - Math.max(lastAppliedAtMs, progressSinceMs)) : 0;
     // NO-FREEZE: with the shared pose table the picture's freshness is the table's, not the
     // reply stream's. A lagging reply stream is recorded separately (replyLagEpisodes).
     let gapMs = replyGapMs;
     if (poseFeedFrames > 0) {
       const writes = renderTableReader.peekPublish();
       if (writes !== posePeekWrites || posePeekChangedAtMs < 0) { posePeekWrites = writes; posePeekChangedAtMs = now; }
-      gapMs = Math.max(0, now - posePeekChangedAtMs);
+      gapMs = Math.max(0, now - Math.max(posePeekChangedAtMs, progressSinceMs));
       if (advancing && replyGapMs > FREEZE_GAP_MS) {
         if (!openReplyLag) {
           openReplyLag = { openedAtMs: now, gapAtOpenMs: replyGapMs, snapshot: freezeSnapshot() };
