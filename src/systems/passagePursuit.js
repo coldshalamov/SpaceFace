@@ -48,7 +48,7 @@ function launch(owner, { pilot, site, beacon }) {
   const budget = helpers.spawnBudget;
   if (!budget?.available?.() || !helpers.spawnEntity) return false;
   const key = site.id + '_broadcast';
-  const spec = makeEnemySpawnSpec('corsair_raider', 4, point(site, beacon.x, beacon.z), {
+  const spec = makeEnemySpawnSpec(beacon.archetype, beacon.level, point(site, beacon.x, beacon.z), {
     startedTick: state.tick, zoneId: 'zone_' + site.id, noFireResponseWindowS: 3,
     motive: 'recover_transmitter', engagementTrigger: 'player_broadcast',
   });
@@ -74,7 +74,8 @@ function launch(owner, { pilot, site, beacon }) {
     state.story.flags[key] = true;
     const bearing = playerBearingLetter(pos.x - pilot.pos.x, pos.z - pilot.pos.z);
     owner.emit('ai:telegraph', { entityId: pirate.id, kind: ai.approachTelegraph, pos: { ...pos }, tick: state.tick });
-    owner.emit('toast', { kind: 'warn', text: `Signal answered · Corsair ${bearing} · ${beacon.hint}`, ttl: 4 });
+    owner.emit('toast', { kind: 'warn', channel: 'combat', ttl: 4,
+      text: `Signal answered · ${beacon.name} ${bearing} · ${beacon.hint}` });
     return true;
   }
   return false;
@@ -98,7 +99,8 @@ export function installPassagePursuit(owner, ensureDirectorState, encounterPacin
     const key = resolveActionLabel(owner.state, 'scanPulse');
     if (!key) return;
     warned.set(tow.link, { load: tow.load, seq });
-    owner.emit('toast', { kind: 'warn', ttl: 5, text: `Quiet tow · ${key} again broadcasts this load to a Corsair` });
+    owner.emit('toast', { kind: 'warn', channel: 'combat', ttl: 5,
+      text: `Quiet tow · ${key} again calls a ${tow.beacon.name}` });
   }
   owner.bus.on('tether:latched', e => {
     if (e?.sourceId !== owner.state.playerId) return;
@@ -119,7 +121,8 @@ export function installPassagePursuit(owner, ensureDirectorState, encounterPacin
     if (e.seq <= arm.seq) return;
     arm.seq = e.seq;
     if (!admit(tow)) {
-      owner.emit('toast', { kind: 'info', text: 'No Corsair answered · tow quietly or pulse again later', ttl: 3 });
+      owner.emit('toast', { kind: 'warn', channel: 'combat', ttl: 3,
+        text: `No ${tow.beacon.name} answered · tow quietly or try later` });
     }
   });
 }

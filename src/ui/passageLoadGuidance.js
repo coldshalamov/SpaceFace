@@ -89,8 +89,9 @@ export function passageLoadRead(state, entity) {
     : displayedPlayerLine(state) ? `${line} release current load first` : `${line} latch`;
   const cut = beam ? `Hold ${beam} to dismantle for ${material}` : `${material} · Bind mining beam in Settings`;
   const scale = scaleAdvice(state, live);
-  const pulse = passageBroadcast(state, site.id) && resolveActionLabel(state, 'scanPulse');
-  const reply = pulse ? `Optional · ${pulse} again while towing calls a Corsair` : '';
+  const beacon = passageBroadcast(state, site.id);
+  const pulse = beacon && resolveActionLabel(state, 'scanPulse');
+  const reply = pulse ? `Optional · ${pulse} again while towing calls a ${beacon.name}` : '';
   const note = [scale, rope, reply, cut].filter(Boolean).join(' · ');
   return { name: site.load[4], classLine: passageLoadClass(live), material, note };
 }

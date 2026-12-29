@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { solveAimLeadPoint } from '../src/combat/aimAssist.js';
 import { readRecentImpulseProvenance } from '../src/combat/impulseKernel.js';
+import { createBus } from '../src/core/eventBus.js';
 import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
 import { physics } from '../src/core/physics.js';
 import { createSimulation } from '../src/core/sim.js';
@@ -27,11 +28,35 @@ import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { tumbleStates } from '../src/systems/tumbleStates.js';
 import { weapons } from '../src/systems/weapons.js';
 import { world } from '../src/systems/world.js';
+import { passageLoadRead } from '../src/ui/passageLoadGuidance.js';
+import { createToasts } from '../src/ui/toasts.js';
 import { materializePassage } from '../src/world/flightPassageLayout.js';
+import { installDom, textOf } from './helpers/arenaCommsDocument.mjs';
 
 const ash = PASSAGE_BY_SECTOR.sector_ashfall_reach;
 const nyx = PASSAGE_BY_SECTOR.sector_nyx_march;
 const range = (a, b) => Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z);
+
+// Exercise the fight-mode filter, event transport and real receipt renderer.
+// "warn" alone can disappear as soon as the opponent takes aim.
+function assertFlightText(state, receipts, match) {
+  const packet = receipts.find(e => match.test(e.text));
+  assert.ok(packet, String(match));
+  const { doc, restore } = installDom();
+  const root = doc.createElement('section');
+  root.id = 'toasts';
+  doc.body.appendChild(root);
+  doc.body.dataset.hudAttention = 'fight';
+  const bus = createBus();
+  const display = createToasts({ state, bus });
+  try {
+    const { flat, dropped } = projectBridgeEvent('toast', packet);
+    assert.equal(dropped, false);
+    bus.emit('toast', flat);
+    bus.flush();
+    assert.match(textOf(root), match);
+  } finally { display.destroy(); restore(); }
+}
 
 // Nyx starts with just the pilot and a loose load. At Ashfall the fixture
 // places an inbound sector-level raider. Neither fixture creates a shot,
@@ -74,15 +99,15 @@ async function visit(t, site, { east = false, enemy, foes, still = false } = {})
   });
   assert.equal(await registry.get('physics').prepareBackend(state, {}), true);
   const hits = [], damage = [], cues = [], toasts = [], impacts = [], kills = [];
-  bus.on('projectile:hit', e => hits.push({ by: e.ownerId, to: e.targetId, tick: state.tick }));
+  bus.on('projectile:hit', e => hits.push({ by: e.ownerId, to: e.targetId, tick: state.tick, point: e.receipt?.point }));
   bus.on('combat:damage', e => damage.push({ ...e, tick: state.tick }));
   bus.on('entity:killed', e => kills.push({ id: e.id, by: e.killerId, tick: state.tick }));
   bus.on('physics:impact', e => {
     if (e.preSolveClosingSpeed > 15) impacts.push({ a: e.aId, b: e.bId, tick: state.tick, speed: e.preSolveClosingSpeed });
   });
-  bus.on('toast', e => toasts.push(e.text));
+  bus.on('toast', e => toasts.push({ ...e }));
   bus.on('presentation:vfxCue', e => {
-    if (e.id.startsWith('passage.')) cues.push({ ...e, tick: state.tick, sent: !projectBridgeEvent('presentation:vfxCue', e).dropped });
+    if (e.id?.startsWith('passage.')) cues.push(projectBridgeEvent('presentation:vfxCue', e).flat);
   });
   const send = e => registry.get('input').ingestLaneDomEvent(e);
   const key = (code, down, pointer) => send(down ? flightKeyDownDescriptor(state, { code }, () => pointer)
@@ -131,7 +156,7 @@ test('Blackglass Stays · draw a real broadcast Corsair behind the drum, drain i
   key('KeyX', true);
   const charge = nyx.id + '_trap_2_ready';
   assert.ok(hits.some(e => e.by === pilot.id && e.to === drum.id));
-  assert.ok(toasts.some(s => s.includes('Draw a shielded attacker')));
+  assertFlightText(state, toasts, /Draw a shielded attacker/);
   assert.equal(state.story.flags[charge], undefined, 'a premature shot does not spend the drum');
   sim.runTicks(323);
   assert.ok(range(foe, drum) < nyx.trap.radius);
@@ -143,7 +168,9 @@ test('Blackglass Stays · draw a real broadcast Corsair behind the drum, drain i
   assert.equal(damage[0].origin.id, nyx.id);
   assert.equal(damage[0].attackerId, pilot.id);
   assert.equal(cues[0]?.id, 'passage.blackglass');
-  assert.equal(cues[0].sent, true);
+  assertFlightText(state, toasts, /Quiet tow · C again calls a Corsair/);
+  assertFlightText(state, toasts, /Signal answered · Corsair .* shoot a blue drum/);
+  assertFlightText(state, toasts, /Shields drained/);
   assert.equal(cues[0].targetId, foe.id);
   fire(-1, foe);
   sim.runTicks(61);
@@ -171,7 +198,8 @@ test('Cracked Moon · a well timed pulse vents the slag and the actual next rib 
   assert.equal(cause.actorId, pilot.id);
   assert.equal(cause.appliedTick, shot.tick);
   assert.equal(cues[0]?.id, 'passage.slagVent');
-  assert.equal(cues[0].sent, true);
+  assert.deepEqual(cues[0].position, { x: shot.point.x, z: shot.point.z });
+  assert.ok(cues[0].lights && cues[0].particles > 0);
   assert.ok(!damage.some(e => e.targetId === foe.id), 'the shot and resulting shove do no direct damage');
   sim.runTicks(80);
   const wall = impacts.find(e => [e.a, e.b].includes(foe.id) && [e.a, e.b].includes(bar(0).id));
@@ -205,4 +233,46 @@ test('Cracked Moon · the east vent buys space while the Reaver keeps its shield
   assert.ok(range(pilot, foe) > near + 175);
   assert.equal(foe.shield, shield);
   assert.ok(!damage.some(e => e.targetId === foe.id));
+});
+
+test('Cracked Moon · a warned switchgear broadcast tempts one Wasp across the truss with the cargo still on the line', async t => {
+  const { sim, state, pilot, bar, load, tap, fire, toasts, hits, cues, impacts, kills } = await visit(t, ash, { east: true });
+  const enemies = () => state.entityList.filter(e => e.alive && e.data?.lootTableId === 'wasp_swarmer');
+  const budget = sim.helpers.spawnBudget;
+  const count = budget.current(), startHull = load.hull;
+  tap('KeyC');
+  assert.match(passageLoadRead(state, load).note, /C again while towing calls a Wasp/);
+  tap('KeyF');
+  assertFlightText(state, toasts, /Quiet tow · C again calls a Wasp/);
+  sim.runTicks(480);
+  assert.equal(state.player.tether?.targetId, load.id);
+  assert.equal(enemies().length, 0, 'the initial scan and normal tow stay quiet');
+  assert.equal(budget.current(), count);
+  const warning = [];
+  sim.bus.on('ai:telegraph', e => warning.push(e.entityId));
+  tap('KeyC');
+  assert.equal(enemies().length, 1);
+  const [foe] = enemies();
+  assert.ok(warning.includes(foe.id));
+  assert.equal(budget.current(), count + 1);
+  assert.equal(budget.ownerForEntity(foe.id), ash.id + '_broadcast');
+  assert.equal(state.story.flags[ash.id + '_broadcast'], true);
+  assert.doesNotMatch(passageLoadRead(state, load).note, /Wasp/);
+  assertFlightText(state, toasts, /Signal answered · Wasp .* Shoot slag as it passes the truss/);
+  const truss = bar(1);
+  const distanceToTruss = () => (truss.pos.z - foe.pos.z) * ash.cos - (truss.pos.x - foe.pos.x) * ash.sin;
+  for (let i = 0; i < 300 && distanceToTruss() > 3; i++) sim.step();
+  assert.ok(foe.alive && Math.abs(distanceToTruss()) < 4);
+  fire(7);
+  sim.runTicks(60);
+  const shot = hits.find(e => e.by === pilot.id && e.to === bar(7).id);
+  assert.equal(cues.length, 1);
+  assert.deepEqual(cues[0].position, { x: shot.point.x, z: shot.point.z });
+  assertFlightText(state, toasts, /Attacker launched/);
+  const impact = impacts.find(e => [e.a, e.b].includes(truss.id) && [e.a, e.b].includes(foe.id));
+  assert.ok(impact?.speed > 100 && impact.tick > shot.tick);
+  assert.deepEqual(kills, [{ by: pilot.id, id: foe.id, tick: impact.tick }]);
+  assert.equal(load.hull, startHull);
+  assert.equal(state.player.tether?.targetId, load.id);
+  t.diagnostic('Wasp into truss at ' + impact.speed.toFixed(2) + ', cargo hull ' + load.hull);
 });

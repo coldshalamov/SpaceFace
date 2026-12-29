@@ -120,7 +120,7 @@ function hint(owner, text) {
   const room = state.world.activeSector;
   if (state.simTime < hints.get(room)) return;
   hints.set(room, state.simTime + 8);
-  bus.emit('toast', { kind: 'info', text, ttl: 2.5 });
+  bus.emit('toast', { kind: 'warn', channel: 'combat', text, ttl: 2.5 });
 }
 
 export function hitPassageTrap(owner, hit) {
@@ -156,13 +156,13 @@ export function hitPassageTrap(owner, hit) {
   if (!result) return;
   state.story.flags[ready] = state.simTime + CHARGE_S;
   hints.set(state.world.activeSector, state.simTime + 4);
-  const position = { x: row.pos.x, z: row.pos.z };
+  // The rock can be over 100 units wide. A flash at the centre stays buried.
+  const position = { x: r.point.x, z: r.point.z };
   bus.emit('presentation:vfxCue', {
     id: arc ? 'passage.blackglass' : 'passage.slagVent', lane: 'combat', particles: 24, lights: 1, magnitude: 1,
     position, color: arc ? '#5ceeff' : '#ff9228', sourceId: pilot.id, targetId: targets[0].e.id, flashReduced: false,
   });
   bus.emit('audio:cue', { id: arc ? 'sfx_emergent_crackle' : 'sfx_wpn_concussion', position, gain: 0.65 });
-  const text = arc ? 'Drum arc · ' + Math.ceil(result) + ' shield drained'
-    : 'Slag vent · ' + result + (result === 1 ? ' attacker thrown' : ' attackers thrown');
-  bus.emit('toast', { kind: 'info', text, ttl: 2.5 });
+  const text = arc ? 'Shields drained' : result === 1 ? 'Attacker launched' : 'Attackers launched';
+  bus.emit('toast', { kind: 'stunt', channel: 'stunt', text, ttl: 2.5 });
 }
