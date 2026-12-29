@@ -72,7 +72,10 @@ export function readTitleFlight({ swarm, from, moving, backing, watchKeys, held 
     : chase ? pitch < -0.05 : Math.max(dz, throttle) > 0.05;
   if (!commanded || state.input?.blocked || (state.input?.autoFire && !state.input.manualFlightInput)) {
     // Do not bank coasting or assisted motion while the key is still in transit.
-    if (held) held.start = { simTime, x, z, rot: player.rot, stop: from.stop };
+    if (held) {
+      held.start = { simTime, x, z, rot: player.rot, stop: from.stop };
+      held.stopCheck = null;
+    }
     return false;
   }
   const distance = Math.hypot(x - from.x, z - from.z);
@@ -93,18 +96,26 @@ export function readTitleFlight({ swarm, from, moving, backing, watchKeys, held 
     return forward > 1 && Math.hypot(x - from.stop.x, z - from.stop.z) < atPress - 1;
   }
   if (swarm ? forward > 1 : distance > 1) return true;
-  if (swarm && !chase && distance <= 1 && simTime > from.simTime + 2 && dz > 0.05) {
+  if (swarm && !chase && simTime > from.simTime + 2 && dz > 0.05) {
     // A lean worker reply can advance simTime before the next draw applies
     // its pose. Keep W held until the same pilot's current picture agrees
     // with the stop. A worker-only displacement cannot pass the route.
     const table = window.SF.simLaneDiag?.()?.poseTable;
     if (table?.mode === 'shared' || table?.active) {
       const pose = table.playerPose;
-      if (held) held.stopCheck = { tick: table.tick, simTime: table.simTime, pose };
-      if (!table.active || !(table.simTime > from.simTime + 2) || !pose
+      const prior = held?.stopCheck;
+      if (held) held.stopCheck = null;
+      if (!held || !table.active || !(table.simTime > from.simTime + 2) || !pose
         || pose.occupantGeneration !== (player.occupantGeneration ?? 0)
-        || !(Math.hypot(pose.x - x, pose.z - z) <= 1)) return false;
-    }
+        || !(Math.hypot(pose.x - x, pose.z - z) <= 1)
+        || !(Math.hypot(pose.vx, pose.vz) <= 5)) return false;
+      // Sliding along the gate can end somewhere other than the keydown
+      // point. Require a second settled worker sample there, without
+      // moving the origin used to prove forward travel.
+      held.stopCheck = { tick: table.tick, pose };
+      if (!prior || !(table.tick > prior.tick) || pose.occupantGeneration !== prior.pose.occupantGeneration
+        || Math.hypot(pose.x - prior.pose.x, pose.z - prior.pose.z) > 1) return false;
+    } else if (distance > 1) return false;
     return { backAway: true, simTime, x, z, rot: player.rot };
   }
   return false;

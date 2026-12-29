@@ -412,12 +412,36 @@ test('Swarm cannot reuse a released key or wait out a finished run', () => {
 
 test('the browser keeps the gatehouse stop through real W, S and W edges', () => {
   withSwarmFlight(({ state, pos, keys, frame }) => {
+    let tick = 870;
+    let vx = -65;
     window.SF.simLaneDiag = () => ({ poseTable: {
-      active: true, mode: 'shared', simTime: state.simTime, playerPose: { ...pos, occupantGeneration: 0 },
+      active: true, mode: 'shared', tick, simTime: state.simTime, playerPose: { ...pos, vx, vz: 0, occupantGeneration: 0 },
     } });
     readTitleFlight({ swarm: true, watchKeys: true });
     keys.keydown({ code: 'KeyW' });
     state.simTime += 3;
+    frame();
+    assert.equal(window.__sfTitleKey.result, false, 'still moving on the worker');
+    vx = 0;
+    tick++;
+    frame();
+    assert.equal(window.__sfTitleKey.result, false, 'only one settled reading');
+    frame();
+    assert.equal(window.__sfTitleKey.result, false, 'same worker frame twice');
+    pos.z += 3;
+    tick += 10;
+    frame();
+    assert.equal(window.__sfTitleKey.result, false, 'sliding along the wall');
+    state.input.blocked = true;
+    frame();
+    state.input.blocked = false;
+    state.simTime += 3;
+    pos.z += 3;
+    tick += 180;
+    frame();
+    assert.equal(window.__sfTitleKey.result, false, 'new stop after interrupted thrust');
+    tick += 10;
+    state.simTime += 1 / 6;
     frame();
     assert.equal(window.__sfTitleKey.result.backAway, true);
     keys.keyup({ code: 'KeyW' });
