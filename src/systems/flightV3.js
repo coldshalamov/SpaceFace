@@ -25,6 +25,7 @@ import { entityIndexMarked } from '../core/entityIndexRead.js';
 
 import { queuePhysicsImpulse, writePhysicsControl } from '../core/physicsAuthority.js';
 import { chaseBounds, isChaseFlight, levelChaseFlight, stepChaseFlight } from '../core/flight/chaseFlight.js';
+import { passiveTransferHull, transferClearance } from '../core/flight/courseClearance.js';
 import { cancelPhaseBlink, stepPhaseBlink } from './phaseBlink.js';
 // FB-095: _diag.tickMs is diagnostics-only — it reads the classified instrumentation clock
 // (perfNow in perfRuntime) so this simulation owner never touches wall time itself.
@@ -81,7 +82,7 @@ const AUTOPILOT_MAX_LOOKAHEAD = 760;
 const AUTOPILOT_MIN_LOOKAHEAD = 180;
 const AUTOPILOT_CAPTURE_SPEED_FRACTION = 0.72;
 const AUTOPILOT_CAPTURE_ALIGNMENT = 0.58;
-// How far off the aim line one obstacle may ever bend the flight computer's steering. The dodge
+// Limit on the local and station approach steering bend. The dodge
 // is a sidestep around something in the road, never a new course: an unbounded sum of obstacle
 // terms could rotate the desired heading far enough that the hull flew away from the berth it
 // had been sent to (DEMO-BERTH-1: the station's own traffic bent the run 80 degrees off the
@@ -1946,7 +1947,7 @@ function resolveAutopilotInput(host, entity, rawInput, input, dt, state, profile
   }
 
   syncAutopilotAvoidanceContext(autopilot, target);
-  const guidance = computeAutopilotGuidance(state, entity, target, dist, arrivalRadius, autopilot);
+  const guidance = computeAutopilotGuidance(state, entity, target, dist, arrivalRadius, autopilot, profile);
   const desiredAngle = Math.atan2(guidance.z, guidance.x);
   const turnError = wrapAngle(desiredAngle - finite(entity.rot));
   const turn = clampNumber(turnError / AUTOPILOT_TURN_SOFT_ANGLE, -1, 1);
@@ -2069,6 +2070,8 @@ function resolveAutopilotInput(host, entity, rawInput, input, dt, state, profile
     brake = false;
   } else if (stationRun) {
     servo = { velocity: stationApproachVelocity(target, guidance, guidance.x * targetX + guidance.z * targetZ, dist, brakeAccel), heading: desiredAngle };
+  } else if (guidance.courseSpeed && !terminalBrake) {
+    servo = { velocity: { x: guidance.x * guidance.courseSpeed, z: guidance.z * guidance.courseSpeed }, heading: desiredAngle };
   } else if (shouldBrake) {
     const counter = counterVelocityInput(entity);
     throttle = counter.throttle;
@@ -2314,7 +2317,7 @@ function autopilotObstacleStrength(projection, lateral, maxProjection, contactRe
   return room * room * (0.7 + depth * 0.8);
 }
 
-export function computeAutopilotGuidance(state, player, target, distance, arrivalRadius, autopilot) {
+export function computeAutopilotGuidance(state, player, target, distance, arrivalRadius, autopilot, profile) {
   const px = finite(player.pos && player.pos.x);
   const pz = finite(player.pos && player.pos.z);
   const baseX = distance > 0.0001 ? (target.x - px) / distance : Math.cos(finite(player.rot));
@@ -2367,8 +2370,20 @@ export function computeAutopilotGuidance(state, player, target, distance, arriva
     const ignore = target.dockingProxyId && target.dockingStage === 'corridor-mouth' ? null : target.entity;
     const hullRadius = positive(player.radius, 0);
     const half = maxProjection * 0.5;
+    // Local discoveries can replace the displayed waypoint mid-burn. Only
+    // the executor's armed leg and the actual helm target identify this trip.
+    const executor = state?.nav?.executor;
+    const leg = executor?.engaged === true && executor.armedLegIndex === executor.legIndex
+      ? executor.legs?.[executor.legIndex] : null;
+    // Preserve the existing final settle and progress-stall escape.
+    const transfer = profile && autopilot && !target.entity && maxProjection > 60 && !autopilot.brakeSettled
+      && autopilot._progressTicks < AUTOPILOT_PROGRESS_STALL_TICKS && !(autopilot._steerRoundTicks > 0)
+      && leg?.target && leg.target.x === target.x && leg.target.z === target.z;
     const obstacles = courseObstacles(state, player, px, pz, baseX, baseZ,
-      half, half + (hullRadius + 58 + 70), ignore);
+      half, half + (hullRadius + 58 + 70), ignore, transfer);
+    if (transfer) {
+      return transferClearance(state, player, obstacles, baseX, baseZ, half, profile, autopilot);
+    }
     const clearanceSlack = 58 + Math.min(70, speed * 0.22);
     let weightedLateral = 0, totalStrength = 0;
     let positiveDeflect = 0, negativeDeflect = 0;
@@ -2508,7 +2523,7 @@ const COURSE_CONTACTS = [];
 const COURSE_MIDPOINT = { x: 0, z: 0 };
 const COURSE_DRESSING_BOUNDS = [];
 
-function courseObstacles(state, player, px, pz, dx, dz, half, radius, ignore) {
+function courseObstacles(state, player, px, pz, dx, dz, half, radius, ignore, transfer = false) {
   COURSE_MIDPOINT.x = px + dx * half;
   COURSE_MIDPOINT.z = pz + dz * half;
   const list = queryNearbyPhysicalObstacles(state, COURSE_MIDPOINT, radius, COURSE_CONTACTS);
@@ -2517,6 +2532,7 @@ function courseObstacles(state, player, px, pz, dx, dz, half, radius, ignore) {
     if (e === player || e === ignore) continue;
     const obstacle = physicalObstacleBody(e, COURSE_DRESSING_BOUNDS, count, player);
     if (obstacle) list[count++] = obstacle;
+    else if (transfer && passiveTransferHull(e)) list[count++] = e;
   }
   list.length = count;
   return list;
