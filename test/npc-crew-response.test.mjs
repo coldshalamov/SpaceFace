@@ -157,18 +157,15 @@ test('a crippled worker gets the yard truck: dispatch, steering, weld, repair, r
   // Far-casualty steering: clear the response cooldown, then a worker beyond the arrival
   // ring must be chased — steering intent aimed at it, unbraked, while it is far.
   resetCrewSlot(rt);
-  const bag = sim.state.npcJobs.byId;
-  let far = null;
-  let farD = 0;
-  for (const [jobId, entry] of Object.entries(bag)) {
-    if (entry.job.kind === 'tender' || entry.entityId == null) continue;
-    if (entry.job.corrupt || entry.job.phase === 'complete' || entry.control) continue;
-    const hull = sim.state.entities.get(entry.entityId);
-    if (!hull || hull.alive === false || !hull.pos) continue;
-    const d = dist(hull.pos, tender.hull.pos);
-    if (d > farD && d <= 3400) { farD = d; far = { jobId, entry, hull, d }; }
-  }
-  assert.ok(far && far.d >= 250, 'a clear working casualty beyond the ring must exist');
+  // Keep the same clear worksite. The outer convoy now has three Wasps
+  // over it and rightly triggers the separate hot-site brake test.
+  const far = alongside;
+  const station = sim.state.entityList.filter(e => e.type === 'station')
+    .sort((a, b) => dist(a.pos, far.hull.pos) - dist(b.pos, far.hull.pos))[0];
+  const away = Math.atan2(far.hull.pos.z - station.pos.z, far.hull.pos.x - station.pos.x);
+  tender.hull.pos.x = far.hull.pos.x + 2100 * Math.cos(away);
+  tender.hull.pos.z = far.hull.pos.z + 2100 * Math.sin(away);
+  assert.ok(!rt._hotAt(far.hull.pos) && dist(far.hull.pos, tender.hull.pos) > 2000);
   driveEvent(sim, 'combat:subsystemDisabled', {
     targetId: far.hull.id,
     subsystemId: 'subsystem_drive',
