@@ -1,5 +1,6 @@
 .devshots/
 node_modules/
+/engine/crowd-core/target/
 build/*
 !build/min-spec.json
 # PQ-033.03 SteamPipe templates, Auto-Cloud notes and the generated achievement paste list are source;
