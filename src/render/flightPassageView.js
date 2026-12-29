@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { DEG, PASSAGE_BY_SECTOR, PASSAGE_ENTRY, PASSAGE_EXIT } from '../data/flightPassages.js';
 import { VAULT_BY_SECTOR } from '../data/wreckVaults.js';
+import { SHIP_SILHOUETTES } from '../data/shipSilhouettes.js';
 import { sectorGlobalOrigin } from '../data/sectorCoordinates.js';
 import { readFrameOrigin } from './frameCoordinates.js';
-import { activeAuthoredRace } from '../systems/racingSteer.js';
+import { activeAuthoredRace, resolveSteeringView } from '../systems/racingSteer.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
 
 // A pair of gold studs marks the next bend, two blue rails descend to
@@ -168,9 +169,70 @@ function mountLights(root, site) {
   root.rotation.y = -site.rot;
 }
 
-export function createPassageView(scene, state) {
+// Only paint the pixels hidden by something nearer than the hull. The
+// ordinary ship still shows through the slats in a rail, and the solid never
+// changes position, material, or targetability when the pilot swaps views.
+function hullEcho(path) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 288;
+  canvas.height = 168;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.scale(6, 6);
+  ctx.lineJoin = 'round';
+  const shapes = [...path.matchAll(/ d="([^"]+)"/g)].map(m => new Path2D(m[1]));
+  const silhouette = shapes[0];
+  ctx.lineWidth = 2.1;
+  ctx.strokeStyle = '#09192e';
+  ctx.stroke(silhouette);
+  ctx.fillStyle = '#063b56e0';
+  ctx.fill(silhouette, 'evenodd');
+  ctx.save();
+  ctx.clip(silhouette, 'evenodd');
+  ctx.fillStyle = '#2f97b9';
+  for (let i = 0; i < 28; i += 2.25) ctx.fillRect(0, i, 48, 0.55);
+  ctx.restore();
+  ctx.fillStyle = '#65d8ff';
+  for (const inset of shapes.slice(1)) ctx.fill(inset, 'evenodd');
+  ctx.lineWidth = 0.93;
+  ctx.strokeStyle = '#b4faff';
+  ctx.stroke(silhouette);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, toneMapped: false,
+    depthWrite: false, depthFunc: THREE.GreaterDepth });
+  const echo = new THREE.Mesh(new THREE.PlaneGeometry(48, 28).rotateX(-Math.PI / 2), material);
+  echo.name = 'Underpass hull echo';
+  echo.frustumCulled = false;
+  echo.raycast = () => {};
+  return echo;
+}
+
+export function createPassageView(scene, state, renderer) {
   const origin = {};
-  let root, current;
+  let root, current, echo, hull;
+  const eye = new THREE.Vector3(), center = new THREE.Vector3(), size = new THREE.Vector3();
+  function releaseEcho() {
+    if (!echo) return;
+    echo.removeFromParent();
+    echo.material.map.dispose();
+    echo.material.dispose();
+    echo.geometry.dispose();
+    echo = null;
+  }
+  function underCover(_renderer, _scene, camera) {
+    const pilot = state.entities.get(state.playerId);
+    const ship = renderer._meshes?.get(state.playerId);
+    if (!ship?.visible || !pilot) { echo.matrixWorld.makeScale(0, 0, 0); return; }
+    center.setFromMatrixPosition(ship.matrixWorld);
+    eye.setFromMatrixPosition(camera.matrixWorld);
+    // Bring the projection just ahead of the ship's own depth, shrinking
+    // about the eye to keep its screen footprint fixed at every zoom.
+    const t = Math.min(0.35, pilot.radius / Math.max(1, center.distanceTo(eye)));
+    center.lerp(eye, t);
+    const unit = pilot.radius * 1.84 / 45 * (camera.isPerspectiveCamera ? 1 - t : 1);
+    echo.matrixWorld.makeRotationY(ship.rotation.y).scale(size.setScalar(unit)).setPosition(center);
+  }
   return {
     frame() {
       const site = PASSAGE_BY_SECTOR[state.world?.currentSectorId];
@@ -201,9 +263,26 @@ export function createPassageView(scene, state) {
       readFrameOrigin(state, origin);
       root.position.set(x - origin.x, 0, z - origin.z);
       root.visible = true;
+      if (echo) echo.visible = false;
+      if (!renderer || !(pilot.pos.y < -19) || resolveSteeringView(state) === 'racing') return;
+      const id = pilot.data?.defId;
+      if (hull !== id) {
+        releaseEcho();
+        hull = id;
+        if (SHIP_SILHOUETTES[id] && typeof Path2D === 'function' && typeof document !== 'undefined') {
+          echo = hullEcho(SHIP_SILHOUETTES[id]);
+          if (echo) {
+            root.add(echo);
+            echo.onBeforeRender = underCover;
+          }
+        }
+      }
+      if (echo) echo.visible = true;
     },
     dispose() {
       if (!root) return;
+      releaseEcho();
+      hull = null;
       root.removeFromParent();
       root.geometry.dispose();
       root.material.dispose();

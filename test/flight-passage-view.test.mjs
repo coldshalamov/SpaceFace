@@ -102,3 +102,65 @@ test('the stern eye stays below the beam on a dive without displacing the pilot 
   lowPassageEye(pose, -50, 1, 1);
   assert.equal(pose.eyeY, -46);
 });
+
+test('hidden-hull trace follows the presented pose, preserves apparent size and retires on hull and view changes', t => {
+  const prev = { document: globalThis.document, Path2D: globalThis.Path2D };
+  t.after(() => {
+    for (const [k, v] of Object.entries(prev)) {
+      if (v === undefined) delete globalThis[k];
+      else globalThis[k] = v;
+    }
+  });
+  const ink = { scale() {}, stroke() {}, fill() {}, save() {}, clip() {}, fillRect() {}, restore() {} };
+  globalThis.document = { createElement: () => ({ getContext: () => ink }) };
+  const paths = [];
+  globalThis.Path2D = class { constructor(d) { paths.push(d); } };
+  const scene = new THREE.Scene(), state = createGameState(47), ship = new THREE.Group();
+  const site = FLIGHT_PASSAGES[0], id = state.playerId = 55;
+  state.world.currentSectorId = site.sectorId;
+  state.mode = 'flight';
+  state.camera.zoomView = 'overhead';
+  const pilot = { radius: 14, data: { defId:'ship_kestrel' }, pos: { x:site.center[0], z:site.center[1], y:-50 } };
+  state.entities.set(id, pilot);
+  const camera = new THREE.PerspectiveCamera(54, 1.7, 0.1, 10000);
+  const view = createPassageView(scene, state, { _meshes:new Map([[id, ship]]) });
+  view.frame();
+  const echo = () => scene.getObjectByName('Underpass hull echo');
+  const initial = echo();
+  assert.ok(initial?.visible && paths.length >= 1);
+  assert.equal(initial.material.depthFunc, THREE.GreaterDepth);
+  assert.equal(initial.material.depthWrite, false);
+  const path = paths[0];
+  ship.position.set(100, -48, 140);
+  ship.rotation.y = -1.12;
+  ship.updateMatrixWorld();
+  for (const y of [92, 215, 520]) {
+    camera.position.set(110, y, 182);
+    camera.lookAt(ship.position);
+    camera.updateMatrixWorld();
+    initial.onBeforeRender(null, scene, camera);
+    const local = new THREE.Vector3(22.5, 0, 0);
+    const nose = local.clone().multiplyScalar(pilot.radius * 1.84 / 45).applyMatrix4(ship.matrixWorld).project(camera);
+    const ghost = local.applyMatrix4(initial.matrixWorld).project(camera);
+    assert.ok(Math.hypot(ghost.x - nose.x, ghost.y - nose.y) < 1e-7);
+    assert.ok(ghost.z < nose.z, 'the hull cannot obscure its own echo');
+  }
+  state.camera.zoomView = 'racing';
+  view.frame();
+  assert.ok(!initial.visible);
+  state.camera.zoomView = 'overhead';
+  pilot.pos.y = 0;
+  view.frame();
+  assert.ok(!initial.visible);
+  let retired = 0;
+  initial.material.map.addEventListener('dispose', () => retired++);
+  paths.length = 0;
+  pilot.pos.y = -46;
+  pilot.data.defId = 'ship_ironback';
+  view.frame();
+  assert.equal(retired, 1);
+  assert.notEqual(paths[0], path);
+  assert.ok(echo().visible);
+  view.dispose();
+  assert.equal(scene.children.length, 0);
+});

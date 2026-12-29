@@ -7452,7 +7452,7 @@ export const render = {
     this._racingCourseView?.dispose();
     this._racingCourseView = createRacingCourseView(scene, state);
     this._passageView?.dispose();
-    this._passageView = createPassageView(scene, state);
+    this._passageView = createPassageView(scene, state, this);
     // PERF item 18: the scene graph is refreshed exactly once per frame in _renderPostRoute,
     // before whichever post route draws. RenderGraph's AO path renders this scene twice per
     // frame; with the flag on, every render pass re-walked every Object3D.

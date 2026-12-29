@@ -3240,7 +3240,7 @@
         "src/render/post/spaceRenderGraph.js": 1,
         "src/render/precompile.js": 11,
         "src/render/proceduralPlaces.js": 11,
-        "src/render/flightPassageView.js": 1,
+        "src/render/flightPassageView.js": 2,
         "src/render/racingCourseView.js": 6,
         "src/render/racingDraftView.js": 1,
         "src/render/racingGhostView.js": 1,
@@ -3373,5 +3373,5 @@
       }
     }
   },
-  "changeReason": "Charted passages in 25 sectors share one instanced light mesh and one material. World mounts it alongside reusable salvage and the place boundary admits the camera under the actual beam."
+  "changeReason": "One cached depth-tested hull material keeps the pilot visible when switching overhead under a solid beam. The passage lights still share one instanced draw."
 }
