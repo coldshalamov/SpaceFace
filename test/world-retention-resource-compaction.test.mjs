@@ -13,6 +13,9 @@ import {
   gcExpiredRecentMemory,
   isPermanentWorldRecord,
   normalizeRecord,
+  normalizeRecordsBag,
+  recordsForSector,
+  serializeRecordsBag,
   upsertRecord,
 } from '../src/world/worldRecords.js';
 import {
@@ -527,4 +530,190 @@ test('bindEntityToRecord restores the semantic spawn identity on rematerialized 
   const legacy = { id: 8, type: 'ship', data: {} };
   bindEntityToRecord(legacy, { recordId: 'wr_legacy', kind: RECORD_KIND.NPC });
   assert.equal(legacy.data.identityKey, undefined);
+});
+
+// --- W3: full record budget at capacity boundaries -------------------------
+// Survivor rule under test (src/world/worldRecords.js): enforceSectorBound
+// (line 1215) evicts only isReclaimableRecentWorldRecord rows (line 1261),
+// oldest first by recordAgeRank (line 1188): lastSeenTick ascending, then
+// lastObservedT ascending, then recordId ascending. Permanent rows (mission
+// target, named actor, player-caused terminal loss) never enter the
+// reclaimable set, so pressure can only retire recent rows or overflow.
+
+function w3SpecialRows() {
+  return [
+    worldRecord('w3_mission_target', {
+      kind: RECORD_KIND.MISSION_TARGET, missionId: 'mission-w3', lastSeenTick: 0, lastObservedT: 0,
+    }),
+    worldRecord('w3_named_actor', {
+      named: true, name: 'W3 Named Actor', lastSeenTick: 0, lastObservedT: 0,
+    }),
+    worldRecord('w3_player_loss', {
+      alive: false, outcome: 'destroyed',
+      deactivation: { reason: 'player' }, identityKey: 'w3:player-loss',
+      lastSeenTick: 0, lastObservedT: 0,
+    }),
+    worldRecord('w3_old_reclaimable', { lastSeenTick: 10, lastObservedT: 10 }),
+    worldRecord('w3_recent_traffic', {
+      kind: RECORD_KIND.CONVOY, trafficRole: 'hauler', lastSeenTick: 1000, lastObservedT: 1000,
+    }),
+  ];
+}
+
+function w3Filler(i) {
+  return worldRecord(`w3_filler_${String(i).padStart(2, '0')}`, {
+    lastSeenTick: 2000 + i, lastObservedT: 2000 + i,
+  });
+}
+
+function w3SortedIds(bag) {
+  return recordsForSector(bag, 'sector_test').map((rec) => rec.recordId).sort();
+}
+
+test('W3 capacity boundaries: cap-1 and exact cap keep every row, cap+1 evicts only the oldest reclaimable', () => {
+  const bag = createEmptyRecordsBag();
+  const specials = w3SpecialRows();
+  for (const rec of specials) upsertRecord(bag, rec);
+  for (let i = 0; i < MAX_RECORDS_PER_SECTOR - 1 - specials.length; i++) upsertRecord(bag, w3Filler(i));
+
+  // Capacity - 1: every row present, retention classes latched as documented.
+  assert.equal(Object.keys(bag.byId).length, MAX_RECORDS_PER_SECTOR - 1);
+  for (const rec of specials) assert.ok(bag.byId[rec.recordId], `${rec.recordId} present at cap-1`);
+  assert.equal(isPermanentWorldRecord(bag.byId.w3_mission_target), true);
+  assert.equal(isPermanentWorldRecord(bag.byId.w3_named_actor), true);
+  assert.equal(isPermanentWorldRecord(bag.byId.w3_player_loss), true);
+  assert.equal(bag.byId.w3_old_reclaimable.retentionClass, RETENTION_CLASS.RECENT);
+  assert.equal(bag.byId.w3_recent_traffic.retentionClass, RETENTION_CLASS.RECENT);
+
+  // Exact capacity: still no eviction and no cap transaction reported.
+  upsertRecord(bag, w3Filler(MAX_RECORDS_PER_SECTOR - 1 - specials.length));
+  assert.equal(Object.keys(bag.byId).length, MAX_RECORDS_PER_SECTOR);
+  for (const rec of specials) assert.ok(bag.byId[rec.recordId], `${rec.recordId} present at exact cap`);
+  assert.equal(bag.retentionReport?.sectors?.sector_test, undefined);
+
+  // Capacity + 1: exactly the oldest reclaimable row (w3_old_reclaimable,
+  // lastSeenTick 10) retires; protected rows and fresh traffic survive.
+  const overflowFiller = MAX_RECORDS_PER_SECTOR - 1 - specials.length + 1;
+  upsertRecord(bag, w3Filler(overflowFiller));
+  assert.equal(Object.keys(bag.byId).length, MAX_RECORDS_PER_SECTOR);
+  assert.equal(bag.byId.w3_old_reclaimable, undefined, 'oldest reclaimable row is the one evicted');
+  assert.ok(bag.byId.w3_recent_traffic, 'fresh anonymous traffic survives');
+  assert.ok(bag.byId.w3_mission_target, 'mission target is permanent');
+  assert.ok(bag.byId.w3_named_actor, 'named actor is permanent');
+  assert.ok(bag.byId.w3_player_loss, 'player-caused terminal loss is permanent');
+  assert.ok(bag.byId[`w3_filler_${String(overflowFiller).padStart(2, '0')}`], 'the cap+1 insert itself persists');
+  const report = bag.retentionReport.sectors.sector_test;
+  assert.equal(report.retiredRecent, 1);
+  assert.equal(report.protectedOverflow, 0);
+  assert.ok(bag.retentionReceipts.some((r) => r.event === 'world_records_cap'
+    && r.retiredRecordIds.includes('w3_old_reclaimable')));
+});
+
+test('W3 reverse insertion yields the same survivors; tied ages evict by stable recordId', () => {
+  const buildRows = () => ([
+    ...w3SpecialRows().slice(0, 3),
+    worldRecord('w3_tie_a', { lastSeenTick: 5, lastObservedT: 5 }),
+    worldRecord('w3_tie_b', { lastSeenTick: 5, lastObservedT: 5 }),
+    worldRecord('w3_recent_traffic', {
+      kind: RECORD_KIND.CONVOY, trafficRole: 'hauler', lastSeenTick: 1000, lastObservedT: 1000,
+    }),
+    ...Array.from({ length: MAX_RECORDS_PER_SECTOR + 1 - 6 }, (_, i) => w3Filler(i)),
+  ]);
+  const forward = createEmptyRecordsBag();
+  for (const rec of buildRows()) upsertRecord(forward, rec);
+  const reversed = createEmptyRecordsBag();
+  for (const rec of buildRows().reverse()) upsertRecord(reversed, rec);
+
+  // recordAgeRank: w3_tie_a and w3_tie_b share the oldest reclaimable age
+  // (tick 5, observed 5); the smaller stable recordId retires first either way.
+  assert.deepEqual(w3SortedIds(forward), w3SortedIds(reversed),
+    'insertion order does not change the survivor set at identical timestamps');
+  assert.equal(forward.byId.w3_tie_a, undefined);
+  assert.equal(reversed.byId.w3_tie_a, undefined);
+  assert.ok(forward.byId.w3_tie_b, 'the tied survivor stays');
+  assert.ok(forward.byId.w3_mission_target && forward.byId.w3_named_actor && forward.byId.w3_player_loss);
+  assert.ok(forward.byId.w3_recent_traffic);
+  assert.equal(Object.keys(forward.byId).length, MAX_RECORDS_PER_SECTOR);
+
+  // Round-trip twice via the save serialize path and via normalizeRecordsBag:
+  // the survivor set is unchanged each time and evictions stay evicted.
+  const survivors = w3SortedIds(forward);
+  const onceSerialized = deserializeRecordsBag(serializeRecordsBag(forward));
+  assert.deepEqual(w3SortedIds(onceSerialized), survivors);
+  const twiceSerialized = deserializeRecordsBag(serializeRecordsBag(onceSerialized));
+  assert.deepEqual(w3SortedIds(twiceSerialized), survivors);
+  const twiceNormalized = normalizeRecordsBag(normalizeRecordsBag(forward));
+  assert.deepEqual(w3SortedIds(twiceNormalized), survivors);
+  assert.equal(twiceSerialized.byId.w3_tie_a, undefined, 'an evicted row is not resurrected by round-trips');
+  assert.equal(isPermanentWorldRecord(twiceSerialized.byId.w3_player_loss), true);
+});
+
+function w3GuardRow(i) {
+  const id = `w3_guard_${String(i).padStart(2, '0')}`;
+  if (i % 3 === 0) {
+    return worldRecord(id, {
+      kind: RECORD_KIND.MISSION_TARGET, missionId: `mission-w3-${i}`, lastSeenTick: i, lastObservedT: i,
+    });
+  }
+  if (i % 3 === 1) {
+    return worldRecord(id, { named: true, name: `Guard ${i}`, lastSeenTick: i, lastObservedT: i });
+  }
+  return worldRecord(id, {
+    alive: false, outcome: 'destroyed', deactivation: { reason: 'player' },
+    identityKey: `w3:guard-loss-${i}`, lastSeenTick: i, lastObservedT: i,
+  });
+}
+
+function w3GuardBag(count = MAX_RECORDS_PER_SECTOR) {
+  const bag = createEmptyRecordsBag();
+  for (let i = 0; i < count; i++) upsertRecord(bag, w3GuardRow(i));
+  return bag;
+}
+
+test('W3 all-protected sector refuses a reclaimable insert with no phantom or partial replacement', () => {
+  const bag = w3GuardBag();
+  assert.equal(Object.keys(bag.byId).length, MAX_RECORDS_PER_SECTOR);
+  for (const rec of Object.values(bag.byId)) assert.equal(isPermanentWorldRecord(rec), true);
+  const idsBefore = w3SortedIds(bag);
+  const guardBefore = JSON.parse(JSON.stringify(bag.byId.w3_guard_00));
+
+  // The only reclaimable row is the newcomer itself: enforceSectorBound
+  // retires it, leaving the protected set byte-identical.
+  upsertRecord(bag, worldRecord('w3_refused_reclaimable', { lastSeenTick: 3000, lastObservedT: 3000 }));
+  assert.equal(Object.keys(bag.byId).length, MAX_RECORDS_PER_SECTOR, 'row count unchanged by the refusal');
+  assert.deepEqual(w3SortedIds(bag), idsBefore, 'no phantom row and no eviction of a protected row');
+  assert.equal(bag.byId.w3_refused_reclaimable, undefined);
+  assert.deepEqual(JSON.parse(JSON.stringify(bag.byId.w3_guard_00)), guardBefore,
+    'no partial replacement of an existing row');
+  const report = bag.retentionReport.sectors.sector_test;
+  assert.equal(report.retiredRecent, 1);
+  assert.equal(report.protectedOverflow, 0);
+
+  // Freeing one slot lets the same insert persist.
+  delete bag.byId.w3_guard_00;
+  upsertRecord(bag, worldRecord('w3_refused_reclaimable', { lastSeenTick: 3001, lastObservedT: 3001 }));
+  assert.ok(bag.byId.w3_refused_reclaimable, 'insert succeeds once a slot is free');
+  assert.equal(Object.keys(bag.byId).length, MAX_RECORDS_PER_SECTOR);
+});
+
+test('W3 permanent insert into an all-protected sector overflows fail-closed instead of evicting', () => {
+  const bag = w3GuardBag();
+  upsertRecord(bag, worldRecord('w3_guard_overflow', {
+    named: true, name: 'Overflow Guard', lastSeenTick: 9999, lastObservedT: 9999,
+  }));
+  assert.equal(Object.keys(bag.byId).length, MAX_RECORDS_PER_SECTOR + 1,
+    'protected rows are never evicted to make room; the excess is reported');
+  assert.ok(bag.byId.w3_guard_overflow);
+  assert.ok(bag.byId.w3_guard_00, 'the oldest protected row survives');
+  const report = bag.retentionReport.sectors.sector_test;
+  assert.equal(report.protectedOverflow, 1);
+  assert.equal(report.retiredRecent, 0);
+});
+
+test('W3 a self-evicted newcomer returns null — no phantom record to bind (W2/W3)', () => {
+  const bag = w3GuardBag();
+  const returned = upsertRecord(bag, worldRecord('w3_phantom', { lastSeenTick: 3000, lastObservedT: 3000 }));
+  assert.equal(returned, null, 'a refused insert hands back no record');
+  assert.equal(bag.byId.w3_phantom, undefined, 'and leaves no row behind');
+  assert.equal(Object.keys(bag.byId).length, MAX_RECORDS_PER_SECTOR);
 });

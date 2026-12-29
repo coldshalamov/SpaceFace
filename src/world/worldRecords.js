@@ -747,8 +747,8 @@ export function projectSectorRecords(state, sectorIds, reason) {
         record.vel = { x: 0, z: 0 };
         record.angVel = 0;
       }
-      upsertRecord(records, record, loads);
-      bindings.push({ entity, recordId, refused: false });
+      const stored = upsertRecord(records, record, loads);
+      bindings.push({ entity, recordId, refused: !stored });
     }
   }
   return { records, bindings };
@@ -1182,7 +1182,9 @@ export function upsertRecord(bag, record, loads = null) {
   }
   b.byId[rec.recordId] = rec;
   enforceSectorBound(b, rec.homeSectorId || rec.sectorId, 'upsert', loads);
-  return rec;
+  // The bound may have self-evicted this very row (all-protected sector):
+  // a refused insert must not hand back a phantom record for callers to bind.
+  return b.byId[rec.recordId] === rec ? rec : null;
 }
 
 function recordAgeRank(a, b) {
