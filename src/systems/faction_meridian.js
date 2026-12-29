@@ -470,12 +470,6 @@ export const factionMeridian = {
       if (!tug || tug.alive === false || !td || td.spineBreakTug !== true
           || td.spineBreakMissionId == null || !td.spineId
           || !Number.isInteger(td.spineBreakAttempt)) continue;
-      const vel = tug.vel || { x: 0, z: 0 };
-      const speed = Math.hypot(num(vel.x), num(vel.z));
-      const heading = speed > 0.5
-        ? Math.atan2(num(vel.z), num(vel.x))
-        : num(tug.rot);
-      const ux = Math.cos(heading), uz = Math.sin(heading);
       let previous = tug;
       // The coupler pass already sorted this train. Skip severed and foreign links in place.
       for (const body of members) {
@@ -487,9 +481,13 @@ export const factionMeridian = {
             || d.spineLoose === true || d.spineBreakTugId !== tug.id
             || d.spineBreakTugGeneration !== (tug.occupantGeneration ?? null)
             || state.entities?.get(body.id) !== body) continue;
+        // A coupler articulates around its own preceding body. Rotating every
+        // slot with the lead's new heading made a turn snap an undamaged train.
+        const dx = previous.pos.x - body.pos.x, dz = previous.pos.z - body.pos.z;
+        const gap = Math.hypot(dx, dz);
         const slot = {
-          x: num(previous.pos && previous.pos.x) - ux * LINK_GAP,
-          z: num(previous.pos && previous.pos.z) - uz * LINK_GAP,
+          x: previous.pos.x - (gap ? dx / gap : Math.cos(num(tug.rot))) * LINK_GAP,
+          z: previous.pos.z - (gap ? dz / gap : Math.sin(num(tug.rot))) * LINK_GAP,
         };
         this._steerTo(state, body, slot, MERIDIAN_CONVOY.followSpeed);
         previous = body;

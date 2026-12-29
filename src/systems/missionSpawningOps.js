@@ -11,6 +11,7 @@ import { authoredStarterSite, registerStarterBuoyTow, isGlassFreight, stageGlass
 import { authoredCinderRoute, cinderTargetOwner, cinderAvailableSlots, cinderWaspPosition, stampCinderWasp, observeCinderEscape } from '../missions/cinderRoute.js';
 import { fleeOrderActive, EGRESS_DISTANCE_WU, EGRESS_FADE_S } from '../ai/egressExit.js';
 import { resolveClearSpawnPos } from './spawnClearance.js';
+import { MERIDIAN_CONVOY } from './faction_meridian.js';
 import { syncFurnaceWorksite } from '../missions/furnaceWorksiteRuntime.js';
 import { spawnJettisonedCargoPod } from './lootShards.js';
 import {
@@ -1826,7 +1827,8 @@ export const missionSpawningOps = {
    *  wings run the lane in trail formation and do not gate completion. Deterministic
    *  (pure geometry — no RNG). */
   _steerEscortee(m, state, dt) {
-    if (isSpineBreakOperation(m)) this._refreshSpineBreakProgress(m);
+    const spine = isSpineBreakOperation(m);
+    if (spine) this._refreshSpineBreakProgress(m);
     const lead = state.entities.get(m._escorteeId);
     // NXB-038: a drive-disabled convoy hull is a recoverable loss with a real continuation —
     // a taut tow line repairs a friendly drive — but only if the player is TOLD it went dead.
@@ -1891,6 +1893,18 @@ export const missionSpawningOps = {
       const dist = Math.hypot(dx, dz) || 1e-4;
       const aim = Math.atan2(dz, dx);
       intent.aimAngle = aim;
+      if (spine && e === lead && e.data.spineBreakTug === true) {
+        // This escort tows real freight. Full ship throttle outruns the couplers,
+        // so use the Meridian tug's cruise speed and let Flight brake at the ring.
+        const guidance = intent.rendezvous ??= { velocity: { x: 0, z: 0 }, heading: aim };
+        const speed = dist <= arriveR ? 0 : MERIDIAN_CONVOY.speed;
+        guidance.velocity.x = dx / dist * speed;
+        guidance.velocity.z = dz / dist * speed;
+        guidance.heading = aim;
+        intent.moveZ = 0; intent.moveX = 0; intent.boost = false;
+        return dist <= arriveR;
+      }
+      if (e.data.spineBreakTug) intent.rendezvous = undefined;
       if (dist <= arriveR) {
         // arrived: ease to a hover near the dock
         intent.moveZ = 0; intent.moveX = 0; intent.boost = false;

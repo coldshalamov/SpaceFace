@@ -16,6 +16,7 @@ import { ensureCampaign47aState, recordBeatStep } from '../src/story/campaign47a
 import { spineBreakContainers, spineBreakOutcome } from '../src/missions/spineBreakWorksite.js';
 import { createSimulation } from '../src/core/sim.js';
 import { world } from '../src/systems/world.js';
+import { flightV3 } from '../src/systems/flightV3.js';
 import { physics } from '../src/core/physics.js';
 import { writePhysicsControl } from '../src/core/physicsAuthority.js';
 import { sectorGlobalOrigin } from '../src/data/sectorCoordinates.js';
@@ -226,7 +227,7 @@ test('accepted Spine Break survives the public Save and Continue owner', async (
     key: index => [...values.keys()][index] ?? null,
     get length() { return values.size; },
   };
-  const sim = createSimulation({ seed: 9301, systems: [world, physics, factionMeridian, economyProto, missionsProto, saveProto], updateOrder: [] });
+  const sim = createSimulation({ seed: 9301, systems: [world, flightV3, physics, factionMeridian, economyProto, missionsProto, saveProto], updateOrder: [] });
   try {
     const { state, registry, bus } = sim;
     state.mode = 'flight';
@@ -256,7 +257,12 @@ test('accepted Spine Break survives the public Save and Continue owner', async (
     assert.equal(oldSite.containers.length, 6);
     const native = registry.get('physics'), meridian = registry.get('faction_meridian');
     await native.prepareBackend(state);
-    const step = () => { state.tick++; state.simTime += 1 / 60; native.update(1 / 60, state); meridian.update(1 / 60, state); };
+    const step = (flight) => {
+      state.tick++; state.simTime += 1 / 60;
+      flight?.update(1 / 60, state);
+      native.update(1 / 60, state);
+      meridian.update(1 / 60, state);
+    };
     step();
     // Explicit force fixture: native physics moves the original boxes; Meridian couples them.
     for (let tick = 0; tick < 3600 && spineBreakOutcome(state, mission).recoupled < 3; tick++) {
@@ -296,7 +302,22 @@ test('accepted Spine Break survives the public Save and Continue owner', async (
     assert.equal(continued.params.spineBreakWorksite.retries, 0);
     const grants = [];
     bus.on('economy:grantCredits', p => grants.push(p));
+    // The restored lead can be outside the dock ring. Steering writes intent
+    // for the next flight pass. Let the restored tug fly the remaining approach.
+    const flight = registry.get('flight');
+    const linked = spineBreakContainers(state, continued).filter(box => !box.data.spineLoose);
+    assert.equal(linked.length, 5, 'two head boxes and three recovered boxes');
+    assert.equal(owner._escorteeArrivedOk(continued), false);
+    const flyEscort = () => {
+      step(flight);
+      owner._steerEscortee(continued, state, 1 / 60);
+      assert.ok(linked.every(box => !box.data.spineLoose), 'the tug must not break its own couplers');
+    };
     owner._steerEscortee(continued, state, 1 / 60);
+    for (let tick = 0; tick < 600 && !continued._escorteeArrived; tick++) flyEscort();
+    assert.equal(owner._escorteeArrivedOk(continued), true, 'the lead enters the real station ring');
+    // The convoy has to hold its freight while the pilot docks.
+    for (let tick = 0; tick < 120; tick++) flyEscort();
     assert.equal(owner._escorteeArrivedOk(continued), true, JSON.stringify({ tug: tug.pos,
       station: owner._liveStation(continued.destStationId)?.pos, arrived: continued._escorteeArrived,
       outcome: spineBreakOutcome(state, continued) }));
