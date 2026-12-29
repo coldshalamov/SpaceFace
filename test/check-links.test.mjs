@@ -14,8 +14,21 @@ function repo(t) {
   const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8', stdio: 'pipe' });
   const write = (path, text) => { mkdirSync(dirname(join(cwd, path)), { recursive: true }); writeFileSync(join(cwd, path), text); };
   git('init', '--quiet');
-  return { cwd, write, commit: (msg) => { git('add', '-A'); git('commit', '--quiet', '-m', msg); return git('rev-parse', 'HEAD').trim(); } };
+  return { cwd, write, git, commit: (msg) => { git('add', '-A'); git('commit', '--quiet', '-m', msg); return git('rev-parse', 'HEAD').trim(); } };
 }
+
+test('a file missing from the dirty list cannot leak another builder’s import into a committed graph', async t => {
+  const r = repo(t);
+  r.write('src/main.js', "import { turn } from './flight.js'; turn();");
+  r.write('src/flight.js', 'export function turn() {}');
+  const rev = r.commit('playable');
+  // Reproduce the view when a builder saves between git diff and the linker reading the module.
+  r.git('update-index', '--assume-unchanged', 'src/flight.js');
+  r.write('src/flight.js', "import './unfinished.js'; export function turn() {}");
+  assert.equal(r.git('diff', '--name-only', rev), '');
+  assert.match((await brokenLinks({ cwd: r.cwd, folder: true })).join(' '), /unfinished\.js/);
+  assert.deepEqual(await brokenLinks({ cwd: r.cwd, rev }), []);
+});
 
 test('a landing that calls a helper it left behind is named; the unsaved helper does not hide it', async (t) => {
   const r = repo(t);

@@ -9,38 +9,62 @@ import { spawn, execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { posix, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { BatchReader } from '../lib/gitCatFileBatch.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const ENTRIES = ['src/ui/bootEntry.js', 'src/main.js', 'src/core/wholeSimBrowserWorker.js',
   'src/audio/audioPcmWorker.js', 'src/render/glbPrepassWorker.js', 'src/save/saveWorkerEntry.js'];
 
-/** The commit's files. What the shared folder holds unchanged is read from disk, because this repository's
- *  thousands of packs make git slow; one `git cat-file --batch` reads the rest. */
+// Take the object IDs once. Reading a "clean" path from disk is racy even
+// immediately after git diff, and HEAD can advance while esbuild walks.
 function commitReader(rev, cwd) {
-  const names = new Set(execFileSync('git', ['ls-tree', '-r', '--name-only', '-z', rev, '--', 'src', 'assets', 'styles'],
-    { cwd, maxBuffer: 1 << 28 }).toString('utf8').split('\0').filter(Boolean));
-  const edited = new Set(execFileSync('git', ['diff', '--name-only', '-z', rev, '--', 'src', 'assets', 'styles'],
-    { cwd, maxBuffer: 1 << 28 }).toString('utf8').split('\0'));
-  const git = spawn('git', ['cat-file', '--batch'], { cwd, stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
-  const waiting = [];
-  let held = Buffer.alloc(0);
-  git.stdout.on('data', (chunk) => {
-    held = held.length ? Buffer.concat([held, chunk]) : chunk;
-    for (;;) {
-      const eol = held.indexOf(10);
-      if (eol < 0 || !waiting.length) return;
-      const size = Number(held.toString('latin1', 0, eol).split(' ')[2]);
-      if (held.length < eol + 1 + size + 1) return;
-      waiting.shift()(held.toString('utf8', eol + 1, eol + 1 + size));
-      held = held.subarray(eol + 1 + size + 1);
+  const tree = execFileSync('git', ['--no-lazy-fetch', 'ls-tree', '-r', '-z', rev, '--', 'src', 'assets', 'styles'],
+    { cwd, maxBuffer: 1 << 28, encoding: 'utf8' });
+  const blobs = new Map();
+  for (const line of tree.split('\0')) {
+    const tab = line.indexOf('\t');
+    if (tab > 0 && /\.(?:m?js|json)$/.test(line)) blobs.set(line.slice(tab + 1), line.slice(line.lastIndexOf(' ', tab) + 1, tab));
+  }
+  const git = spawn('git', ['--no-lazy-fetch', 'cat-file', '--batch'], { cwd, stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
+  const paths = [], waiting = [];
+  const reader = new BatchReader(paths);
+  let failure;
+  function fail(error) {
+    failure ??= error;
+    for (const entry of waiting.splice(0)) entry.reject(failure);
+  }
+  const closed = new Promise(resolve => git.once('close', code => {
+    if (code || waiting.length) fail(new Error('git cat-file closed before the import graph was read'));
+    resolve();
+  }));
+  git.on('error', fail);
+  git.stdin.on('error', fail);
+  git.stdout.on('data', chunk => {
+    try {
+      for (const body of reader.push(chunk)) {
+        const item = waiting.shift();
+        if (body === null) item.reject(new Error('Missing local Git blob for ' + item.path));
+        else item.resolve(body.toString('utf8'));
+      }
+    } catch (error) {
+      fail(error);
+      git.stdin.end();
     }
   });
   return {
-    has: (path) => names.has(path),
-    read: (path) => (edited.has(path)
-      ? new Promise((done) => { waiting.push(done); git.stdin.write(`${rev}:${path}\n`); })
-      : readFileSync(join(cwd, path), 'utf8')),
-    close: () => new Promise((done) => { git.once('close', done); git.stdin.end(); }),
+    has: path => blobs.has(path),
+    read: path => new Promise((resolve, reject) => {
+      if (failure) return reject(failure);
+      paths.push(path);
+      waiting.push({ resolve, reject, path });
+      git.stdin.write(blobs.get(path) + '\n');
+    }),
+    async close() {
+      git.stdin.end();
+      await closed;
+      if (failure) throw failure;
+      reader.finish();
+    },
   };
 }
 

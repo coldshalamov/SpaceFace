@@ -5,13 +5,13 @@ export const DEFAULT_MAX_BLOB_BYTES = 16 * 1024 * 1024;
 
 // Git can split any byte across stdout chunks, including a header or a
 // separator. Only the declared byte count delimits a (possibly binary) blob.
-class BatchReader {
+export class BatchReader {
   index = 0;
   header = '';
   body = null;
   written = 0;
 
-  constructor(paths, maxBlobBytes) {
+  constructor(paths, maxBlobBytes = DEFAULT_MAX_BLOB_BYTES) {
     this.paths = paths;
     this.maxBlobBytes = maxBlobBytes;
   }
