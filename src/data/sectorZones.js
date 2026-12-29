@@ -444,6 +444,30 @@ function outsideRun(point, run) {
   return { x: nx + (point.x - nx) / off * run.radius, z: nz + (point.z - nz) / off * run.radius };
 }
 
+// Hyperion's gate covers the near side of the Abandoned Driller. Keep
+// the same distance to the wreck when trying the opposite flank.
+export function oppositeZoneFlank(sectorId, intent) {
+  const center = zonesForSector(sectorId).find(zone => zone.id === intent.zoneId).center;
+  return { x: 2 * center.x - intent.pos.x, z: 2 * center.z - intent.pos.z };
+}
+
+// The general clearance walk can push a skiff into the hauler's path or
+// outside the ambush band. Keep every valid seat. The others peel around
+// the eastern shoulder before trying the far side of the crossing.
+const THROUGHLINE_BEARINGS = [-48, -101, -154, 90, -76, -127, 141, -173, 114, -36, 164];
+export function throughlineAmbushSeat(pos, origin, clear) {
+  const x = origin.x + ZONE_CERES_THROUGHLINE.center.x;
+  const z = origin.z + ZONE_CERES_THROUGHLINE.center.z;
+  const distance = Math.hypot(pos.x - x, pos.z - z);
+  if (distance >= 127 && distance <= 163) return pos;
+  for (const bearing of THROUGHLINE_BEARINGS) {
+    const angle = bearing * Math.PI / 180;
+    const seat = { x: x + 154 * Math.cos(angle), z: z + 154 * Math.sin(angle) };
+    if (clear(seat)) return seat;
+  }
+  return null;
+}
+
 /**
  * Plan zone-anchored hostile/patrol spawns for a sector, distributed across a spawn budget so total
  * ship count (and therefore perf) matches the legacy ring spawner — the ships are RELOCATED onto

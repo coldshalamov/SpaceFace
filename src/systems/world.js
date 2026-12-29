@@ -118,7 +118,7 @@ import { makeEnemySpawnSpec } from './combat.js';
 import {
   findClearSpawnPoint, markFieldRockAtRest, resolveClearSpawnPos, spawnPointIsClear,
 } from './spawnClearance.js';
-import { planZoneSpawns, chartZoneAt, zoneThreat, zonesForSector } from '../data/sectorZones.js'; // named-zone purposeful spawning (WORLD_OVERHAUL_2_1)
+import { planZoneSpawns, chartZoneAt, zoneThreat, zonesForSector, throughlineAmbushSeat, oppositeZoneFlank } from '../data/sectorZones.js';
 import { NINER_BASTION } from '../data/sectorVisualProfiles.js'; // the finite bastion owns its patrol role in its sector
 import {
   CERES_ACTIVITY_POCKETS,
@@ -5334,39 +5334,39 @@ export const world = {
       .filter((intent) => !this._isBastionAmbientRow(sector.id, intent.archetypeId));
     let spawned = 0;
     if (zonePlan.length) {
-      const player = this.state.entities.get(this.state.playerId);
-      const starterSafe = starterSafeRadius(sector);
-      const sectorOrigin = this._sectorOrigin(sector.id);
       for (const intent of zonePlan) {
-        // Zone plans are sector-local; convert once at the spawn boundary.
-        const pos = this._toGlobal(intent.pos, sector.id);
-        if (intent.context === 'zone_hostile') {
-          // Never drop authored danger inside tutorial/port/arrival protection or on the player.
-          if (starterSafe > 0 && dist2(pos, sectorOrigin) < starterSafe * starterSafe) continue;
-          if (!this._ambientSpawnIsSafe(pos, sector, active)) continue;
-          if (player && player.pos && dist2(pos, player.pos) < ZONE_HOSTILE_PLAYER_CLEARANCE * ZONE_HOSTILE_PLAYER_CLEARANCE) continue;
+        let pos = this._toGlobal(intent.pos, sector.id);
+        if (intent.zoneId === 'zone_ceres_derelict' && !this._ambientSpawnIsSafe(pos, sector, active)) {
+          pos = this._toGlobal(oppositeZoneFlank(sector.id, intent), sector.id);
         }
+        if (intent.context === 'zone_hostile' && !this._directHostileSpawnIsSafe(pos, sector, active, ZONE_HOSTILE_PLAYER_CLEARANCE)) continue;
         const spec = makeEnemySpawnSpec(intent.archetypeId, clamp(intent.level, lvLo, lvHi + 2), pos, {
           factionId: intent.factionId,
           startedTick: this.state.tick,
         });
-        spec.data = spec.data || {};
-        spec.data.ai = spec.data.ai || {};
-        spec.data.ai.squadId = intent.squadId;   // one squad per zone → coherent formation on the zone
-        spec.data.ai.doctrine = intent.doctrine;
-        spec.data.ai.formation = intent.formation;
-        spec.data.ai.zoneId = intent.zoneId;
-        spec.data.ai.zoneName = intent.zoneName;
+        spec.data ||= {};
+        Object.assign(spec.data.ai ||= {}, {
+          squadId: intent.squadId, doctrine: intent.doctrine, formation: intent.formation,
+          zoneId: intent.zoneId, zoneName: intent.zoneName,
+        });
         if (Number.isFinite(intent.standingHostileBelow)) {
           spec.data.ai.standingHostileBelow = intent.standingHostileBelow;
         }
         tagAiSpawnContext(spec, sector, sec, intent.context);
         if (!this._resolveNpcSpawnClearance(this.state, spec, rng)) continue;
+        const rosterPos = intent.zoneId === 'zone_ceres_ambush' ? spec.pos : undefined;
+        if (rosterPos) {
+          const seat = throughlineAmbushSeat(spec.pos, this._sectorOrigin(sector.id), alt =>
+            this._directHostileSpawnIsSafe(alt, sector, active, ZONE_HOSTILE_PLAYER_CLEARANCE)
+            && spawnPointIsClear(this.state, { ...alt, radius: spec.radius, vel: spec.vel }));
+          if (!seat) continue;
+          if (seat !== rosterPos) spec.pos = { ...spec.pos, ...seat };
+        }
         const ent = this.helpers.spawnEntity(spec);
         if (!ent) continue;
         if (budget && typeof budget.bindEntity === 'function') budget.bindEntity(ent.id, ambientRequester);
         this._stampHomeSector(ent, sector.id);
-        this._assignDurableRecordId(ent, sector.id, RECORD_KIND.NPC, intent.archetypeId || 'npc', active);
+        this._assignDurableRecordId(ent, sector.id, RECORD_KIND.NPC, intent.archetypeId || 'npc', active, rosterPos);
         this._stampAmbientSlot(ent, {
           typeId: intent.archetypeId, level: clamp(intent.level, lvLo, lvHi + 2),
           factionId: intent.factionId || ent.factionId || null, context: intent.context,
@@ -5474,7 +5474,7 @@ export const world = {
    * Stamp a stable worldRecordId at first spawn so demote/promote never re-keys identity.
    * Does not write the bag yet — capture happens on demote/strip.
    */
-  _assignDurableRecordId(ent, sectorId, kind, keyHint, active) {
+  _assignDurableRecordId(ent, sectorId, kind, keyHint, active, rosterPos = ent?.pos) {
     if (!ent || !ent.data) return null;
     if (ent.data.worldRecordId) {
       registerEntityWorldRecordId(this.state && this.state.entityIndex, ent);
@@ -5482,8 +5482,8 @@ export const world = {
     }
     const seed = (this.state.meta && this.state.meta.seed) || 1;
     const seq = (active && (active._durableSeq = (active._durableSeq || 0) + 1)) || 0;
-    const qx = ent.pos ? Math.round(ent.pos.x / 4) * 4 : 0;
-    const qz = ent.pos ? Math.round(ent.pos.z / 4) * 4 : 0;
+    const qx = rosterPos ? Math.round(rosterPos.x / 4) * 4 : 0;
+    const qz = rosterPos ? Math.round(rosterPos.z / 4) * 4 : 0;
     const key = `${keyHint || ent.type || 'e'}:${seq}:${qx}:${qz}`;
     const recordId = stableRecordId(seed, sectorId, kind || RECORD_KIND.NPC, key);
     ent.data.worldRecordId = recordId;

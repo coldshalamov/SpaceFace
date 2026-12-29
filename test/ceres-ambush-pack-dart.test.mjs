@@ -4,6 +4,7 @@ import test from 'node:test';
 import { createSimulation } from '../src/core/sim.js';
 import { hash32, mulberry32 } from '../src/core/rng.js';
 import { ZONE_CERES_THROUGHLINE } from '../src/data/authoredPlaces.js';
+import { CERES_ACTIVITY_POCKETS } from '../src/data/sectorActivityPockets.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { planZoneSpawns, zonesForSector } from '../src/data/sectorZones.js';
 import { SECTORS, dangerIndex } from '../src/data/sectors.js';
@@ -108,9 +109,25 @@ test('a focused sim entering Ceres on seed 4242 materializes the squad and the t
 
     // The squad clusters in the Throughline interaction band the crossing ambush springs from.
     const throughlineGlobal = sectorLocalToGlobalForSector(ZONE_CERES_THROUGHLINE.center, CERES);
+    const pocket = CERES_ACTIVITY_POCKETS.find(p => p.id === 'ceres_ambush_run');
+    const origin = sectorLocalToGlobalForSector(pocket.activityAnchor.localPos, CERES);
+    const [from, to] = pocket.actorSlots.find(a => a.id === 'ceres_ambush_loaded_hauler').route.marks.map(m => m.offset);
+    const dx = to.x - from.x, dz = to.z - from.z;
     for (const entity of squad) {
       const distance = Math.hypot(entity.pos.x - throughlineGlobal.x, entity.pos.z - throughlineGlobal.z);
       assert.ok(distance >= 127 && distance <= 163, `member sits ${distance.toFixed(1)} WU from the Throughline centre`);
+      // Check the scripted rocks even when they are dormant at entry,
+      // and leave the loaded hauler's central crossing clear.
+      const x = entity.pos.x - origin.x, z = entity.pos.z - origin.z;
+      for (const rock of pocket.collisionAnchorSlots) {
+        assert.ok(Math.hypot(x - rock.offset.x, z - rock.offset.z) > entity.radius + 34);
+      }
+      const t = Math.max(0, Math.min(1, (dx * (x - from.x) + dz * (z - from.z)) / (dx ** 2 + dz ** 2)));
+      assert.ok(Math.hypot(x - from.x - t * dx, z - from.z - t * dz) > entity.radius + 32);
+      for (const other of squad) if (other !== entity) {
+        assert.ok(Math.hypot(entity.pos.x - other.pos.x, entity.pos.z - other.pos.z)
+          > entity.radius + other.radius + 40);
+      }
     }
 
     // The throughline ambush adopts the durable squad whole — no director spawn, all armed.
@@ -125,6 +142,14 @@ test('a focused sim entering Ceres on seed 4242 materializes the squad and the t
       && entity.data?.ai?.zoneId === 'zone_ceres_derelict');
     assert.ok(derelictScavengers.length > 0,
       `the Belt Outpost derelict field materializes its scavengers (${derelictScavengers.length})`);
+    const gate = sectorLocalToGlobalForSector({ x: -1610, z: -840 }, CERES);
+    const wreck = sectorLocalToGlobalForSector({ x: -840, z: -1180 }, CERES);
+    for (const ship of derelictScavengers) {
+      assert.ok(Math.hypot(ship.pos.x - gate.x, ship.pos.z - gate.z) >= 900,
+        'the approach to Hyperion is still protected');
+      assert.ok(Math.hypot(ship.pos.x - wreck.x, ship.pos.z - wreck.z) < 420,
+        'the scavengers work the same derelict');
+    }
 
     for (const entity of squad) {
       assert.equal(entity.data.ai.passive, true, 'adopted members wait armed, not firing');
@@ -140,4 +165,43 @@ test('a focused sim entering Ceres on seed 4242 materializes the squad and the t
   } finally {
     sim.dispose();
   }
+});
+
+test('the physical Throughline pack keeps its durable seats and armed orders through Continue', async () => {
+  const { createAuthoritativeRuntime } = await import('../src/runtime/createAuthoritativeRuntime.js');
+  const { makeShipEntitySpec } = await import('../src/systems/ships.js');
+  const runtime = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: 47 });
+  try {
+    const { state } = runtime;
+    state.mode = 'flight';
+    state.aceMemory ||= {};
+    state.aceMemory.ace_rust_lord_orro = { id: 'ace_rust_lord_orro', fled: true };
+    const player = runtime.spawn(makeShipEntitySpec('ship_hornet', {
+      isPlayer: true, player: state.player, pos: { x: 0, z: 0 }, fittings: [],
+    }));
+    state.playerId = player.id;
+    const host = runtime.getSystem('world');
+    host.enterSector(HELIOS);
+    host.enterSector(CERES);
+    const center = sectorLocalToGlobalForSector(ZONE_CERES_THROUGHLINE.center, CERES);
+    const cohort = () => state.entityList.filter(e => e.alive !== false && e.data?.ai?.zoneId === AMBUSH_ZONE);
+    const read = ship => ({
+      record: ship.data.worldRecordId, seat: ship.data.ambientSlot?.home, silhouette: ship.data.silhouette,
+      x: ship.pos.x, z: ship.pos.z, roe: ship.data.ai.roe,
+    });
+    const before = new Map(cohort().map(ship => [ship.data.worldRecordId, read(ship)]));
+    assert.equal(before.size, 3);
+    for (const row of before.values()) {
+      const r = Math.hypot(row.x - center.x, row.z - center.z);
+      assert.ok(r >= 127 && r <= 163);
+      assert.equal(row.roe, 'hold_fire');
+      assert.deepEqual(row.seat, { x: row.x, z: row.z });
+    }
+    const save = runtime.getSystem('save');
+    const envelope = JSON.parse(JSON.stringify(save.serialize('throughline-formation')));
+    assert.equal(save.loadEnvelope(envelope), true);
+    const after = cohort();
+    assert.equal(after.length, before.size);
+    for (const actor of after) assert.deepEqual(read(actor), before.get(actor.data.worldRecordId));
+  } finally { runtime.dispose(); }
 });
