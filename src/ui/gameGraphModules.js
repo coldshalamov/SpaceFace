@@ -1846,6 +1846,7 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "crackerRunGuidance.js",
   "../data/tare.js",
   "../characters/tareRules.js",
+  "../data/passageBroadcast.js",
   "passageLoadGuidance.js",
   "attentionGlass.js",
   "targetPanel.js",
