@@ -8,6 +8,51 @@ import { buildAuthoredPlaceProp, resolvePlaceFileForEntity } from '../src/render
 import { createPassageView, lowPassageEye, passageApproach } from '../src/render/flightPassageView.js';
 import { passageBarSpec } from '../src/world/flightPassageLayout.js';
 import { createGameState } from '../src/core/gameState.js';
+import { createChaseCamera } from '../src/render/camera.js';
+import { beginWorldFrame, resetWorldFrame } from '../src/render/worldFrame.js';
+
+function entranceFrame(site, zoom = 144, quiet = false) {
+  const at = (x,z) => sectorLocalToGlobalForSector(passagePoint(site, x, z), site.sectorId);
+  const ship = { id:1, type:'ship', alive:true, isPlayer:true, team:0, radius:10, maxSpeed:153,
+    pos:at(0, PASSAGE_ENTRY - 38), vel:{ x:0, z:0 }, rot:site.rot + Math.PI/2, flags:{}, data:{} };
+  const state = {
+    mode:'flight', run:{kind:'adventure'}, playerId:ship.id, player:{},
+    world:{currentSectorId:site.sectorId}, entities:new Map([[ship.id,ship]]),
+    camera:{zoom, tilt:60}, settings:{video:{fov:50, motionReduce:quiet}},
+    render:{}, input:{}, tick:0, simTime:0,
+  };
+  const rig = createChaseCamera(state, { innerWidth:1440, innerHeight:900 });
+  rig.snapToPlayer();
+  beginWorldFrame({ presentedS:0, jumped:true });
+  for (let tick = 1; tick <= 90; tick++) {
+    state.tick = tick;
+    state.simTime = tick / 60;
+    const history = { count:1, ticks:[{ tick, simTime:state.simTime, rate:1 }] };
+    rig.follow(beginWorldFrame({ wallDt:1/60, presentedS:state.simTime, history }), 1, ship.pos);
+  }
+  rig.obj.updateMatrixWorld(true);
+  const project = (x,z) => {
+    const pt = at(x,z);
+    const v = new THREE.Vector3(pt.x, 0, pt.z).project(rig.obj);
+    return Math.max(Math.abs(v.x), Math.abs(v.y));
+  };
+  return { player:project(0,PASSAGE_ENTRY - 38), bend:project(...site.flank[0]),
+    obstruction:project(0,site.spans[0][2]), distance:state.camera.displayedZoom };
+}
+
+test('overhead arrival shows the first bend and the blocked line before the pilot has to choose', t => {
+  t.after(resetWorldFrame);
+  const obscured = [];
+  for (const site of FLIGHT_PASSAGES) {
+    const frame = entranceFrame(site);
+    if (!(frame.player < .64 && frame.bend < .95 && frame.obstruction < .95)) {
+      obscured.push([site.name, ...Object.values(frame).map(n => Math.round(n * 100) / 100)]);
+    }
+  }
+  assert.deepEqual(obscured, [], JSON.stringify(obscured));
+  assert.ok(entranceFrame(FLIGHT_PASSAGES[0], 78).distance < 95);
+  assert.ok(entranceFrame(FLIGHT_PASSAGES[0], 144, true).distance <= 150);
+});
 
 test('every solid resolves to a packaged placement or a measured procedural mesh, including both types of keel', () => {
   const built = new Set();

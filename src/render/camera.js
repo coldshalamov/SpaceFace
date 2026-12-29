@@ -1253,10 +1253,14 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         // off only when nothing is within nearLeaveWU, so a ship on the line never pumps it.
         _framingView.nearZoomFloor = swarmNearFloor(state, p, c.zoom,
           _framing.nearZoomOn ? SWARM_ZOOM.nearLeaveWU : SWARM_ZOOM.nearRangeWU);
+        _framingView.passageX = _framingView.passageZ = 0;
         if (!_framingView.racing && !_deathCam && !_framingView.motionReduced
             && currentBaseZoom === DEFAULT_ZOOM && !_industrialZoomRevision && !_framingView.nearZoomFloor) {
-          const approach = passageApproach(state, p);
-          if (approach > 0) _framingView.nearZoomFloor = DEFAULT_ZOOM + 88 * approach;
+          const approach = passageApproach(state, p, _framingView);
+          // On a tilted table the near edge cuts across an oncoming deck
+          // much sooner than the far edge. Widen more for that bearing.
+          if (approach > 0) _framingView.nearZoomFloor = DEFAULT_ZOOM + 220 * approach
+            + Math.max(_framingView.passageZ * .3, -_framingView.passageZ * 2);
         }
         _framing.nearZoomOn = _framingView.nearZoomFloor > 0;
         _framingView.options = resolveCameraFramingOptions(state, _framingView.options);

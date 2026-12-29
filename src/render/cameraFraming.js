@@ -1910,6 +1910,14 @@ export function stepCameraFraming(
     targetLeadX = dirX * leadFrac * screenW;
     targetLeadZ = dirZ * leadFrac * screenH;
   }
+  if ((view.passageX || view.passageZ) && opts.leadAhead && !motionReduced
+    && !line.active && !groupGatePass && !imminentCount) {
+    // At rest frame the fork. As the pilot accelerates let their chosen
+    // direction take over, through the same spring as ordinary flight.
+    const approach = 1 - clamp01(presentedSpeed / 135);
+    targetLeadX += view.passageX * approach;
+    targetLeadZ += view.passageZ * approach;
+  }
   track(
     framingState.leadSpring,
     targetLeadX,

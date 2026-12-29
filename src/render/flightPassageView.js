@@ -26,7 +26,7 @@ function nearestSquare(site, x, z) {
 
 // Keep the rig's own zoom spring and all manual controls. The entrance gets
 // a longer sightline to the first turn in the default Adventure composition.
-export function passageApproach(state, pilot) {
+export function passageApproach(state, pilot, framing) {
   const id = state.world?.currentSectorId;
   const site = PASSAGE_BY_SECTOR[id];
   if (!site || !pilot?.pos || state.mode !== 'flight' || state.ui?.docked
@@ -37,7 +37,15 @@ export function passageApproach(state, pilot) {
   const d2 = nearestSquare(site, x, z);
   if (d2 >= 650 ** 2 || isRacingCorridorSession(state) || activeAuthoredRace(state)) return 0;
   const t = Math.min(1, (650 - Math.sqrt(d2)) / 360);
-  return t * t * (3 - 2 * t);
+  const mix = t * t * (3 - 2 * t);
+  if (framing) {
+    // Bias the ordinary look-ahead spring down the deck. Both adjoining
+    // rooms use the same axis, so passing between them never flips focus.
+    const run = Math.max(-300, Math.min(300, x * site.sin - z * site.cos));
+    framing.passageX = -site.sin * run * .32 * mix;
+    framing.passageZ = site.cos * run * .32 * mix;
+  }
+  return mix;
 }
 
 // Keep the stern eye below the structure on a committed dive. Pitch and
