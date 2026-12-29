@@ -8,7 +8,7 @@ import { makeShipEntitySpec, fittingsFromDefaultModules } from '../systems/ships
 import { createRacingDriver, racingDriverIntent } from '../ai/racingDriver.js';
 import { queuePhysicsImpulse, writePhysicsControl } from '../core/physicsAuthority.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
-import { isRacingCorridorSession } from '../world/racingCorridor.js';
+import { isRacingCorridorSession, racingPinReservations } from '../world/racingCorridor.js';
 import { segmentDistanceSquared } from '../world/arranger.js';
 import { clampNumber } from '../core/math.js';
 
@@ -83,7 +83,7 @@ function rockSpec(pos, size, sectorId, name, anchor, seed) {
       seams: deriveAsteroidSeams(seed, name, size) } };
 }
 
-function anchorPosition(state, gates, row, aperture, existing) {
+function anchorPosition(state, gates, row, aperture, existing, preferInside) {
   const gate = gates[row.gateIndex], before = gates[row.gateIndex - 1], after = gates[row.gateIndex + 1];
   if (!gate || !before || !after) return null;
   const inLength = Math.hypot(before.x - gate.x, before.z - gate.z) || 1;
@@ -93,14 +93,18 @@ function anchorPosition(state, gates, row, aperture, existing) {
   const solids = [...state.entityList, ...(state.world?.asteroidField?.rocks || []), ...(state.world?.dressing?.rows || []), ...existing]
     .filter(body => body?.alive !== false && body.collides !== false && body.type !== 'ship' && body.pos);
   const collider = asteroidColliderRadius(ROCK.id, anchorRadius);
+  let outside = null;
   for (const distance of [220, 270, 320, 360]) for (const offset of [0, 0.35, -0.35, 0.7, -0.7, Math.PI]) {
     const pos = { x: gate.x + Math.cos(heading + offset) * distance, z: gate.z + Math.sin(heading + offset) * distance };
     if (gates.slice(1).some((b, i) => segmentDistanceSquared(pos, gates[i], b) < (aperture + 32 + collider) ** 2)) continue;
     if (solids.some(body => Math.hypot(pos.x - body.pos.x, pos.z - body.pos.z)
       < collider + Number(body.physicsBody?.radius || body.radius || 0) + 12)) continue;
-    return pos;
+    // A Pin mark can occupy the nearest inside position. Try further along
+    // the same inside arc before inviting a swing in the opposite direction.
+    if (!preferInside || offset !== Math.PI) return pos;
+    outside ||= pos;
   }
-  return null;
+  return outside;
 }
 
 /** Missions calls this after its green-clock setup. Runtime stays out of save params. */
@@ -141,9 +145,10 @@ export function createRacingSetPieces({ state, bus, helpers }) {
           ? level.sectorHazards || [] : [];
       })(),
       hazardCues: [] };
-    const anchors = [];
+    const anchors = racingPinReservations(run.sectorId);
+    const preferInside = anchors.length > 0;
     for (const row of Array.isArray(defs.anchors) ? defs.anchors : []) {
-      const pos = anchorPosition(state, gates, row, Number(p.gateRadiusWU) || 90, anchors);
+      const pos = anchorPosition(state, gates, row, Number(p.gateRadiusWU) || 90, anchors, preferInside);
       if (!pos) continue;
       const entity = spawn(rockSpec(pos, anchorRadius, run.sectorId, row.name, true, state.meta?.seed), row.id, 'anchor');
       if (!entity) continue;

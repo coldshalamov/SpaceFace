@@ -1,5 +1,7 @@
 // Continuous flight instrument. Mission receipts still belong to the shared toast floor.
 import { raceContractById, raceGateGlobals, startLineFor } from '../data/raceLevels.js';
+import { lineTrialPinForGate } from '../data/lineTrials.js';
+import { circuitUpcomingGate } from '../systems/racingGeometry.js';
 import { activeAuthoredRace, activeRaceMission, activeSteerLock, readRaceTape, resolveSteeringView } from '../systems/racingSteer.js';
 import { injectDeckplate } from './deckplate/index.js';
 import { BINDINGS, promptLabel } from './bindings.js';
@@ -292,9 +294,12 @@ export function mountRacingHud({ root, bus, state, screens }) {
       setProperty(view, 'title', lock?'This section temporarily requires the chase camera.':'Toggle chase / overhead camera');
       setProperty(reset, 'hidden', !authored);setProperty(leave, 'hidden', !authored);
       setProperty(restart, 'hidden', !authored || race?.params?.raceMode !== 'time-trial');
-      setProperty(select, 'hidden', true);selection=null;setProperty(courseCue, 'textContent', '');
+      setProperty(select, 'hidden', true);selection=null;
       setProperty(mapHost, 'hidden', !authored);setProperty(readings, 'hidden', !authored);
-      if(!authored){if(missionId!==null){missionId=null;map=null;mapHost.replaceChildren();}return;}
+      if(!authored){
+        if(missionId!==null){missionId=null;map=null;mapHost.replaceChildren();setProperty(courseCue,'textContent','');}
+        return;
+      }
       if(missionId!==race.id){
         missionId=race.id;lastTick=-Infinity;lastTapeFrame=-2;pulse='';lastHolding=false;lastPhase=null;
         map=createRacingMap(raceGateGlobals(race.params),'Circuit, next gate and ship');
@@ -305,20 +310,24 @@ export function mountRacingHud({ root, bus, state, screens }) {
       const pod=st.entities?.get?.(race.params.rescueTargetId);
       const cueRows=race.params.raceSetPieces||[];
       const nextGate=Number(race.params.nextGate)||0;
+      const pin=lineTrialPinForGate(race.params,circuitUpcomingGate(race.params));
       // AL-RACE-2: a sector hazard cue surfaces only around its own upcoming leg —
       // warning/active on its gate window — and never permanently hides anchors.
       const sectorCue=cueRows.find(c=>c.kind==='sectorHazard'
         &&['warning','active','unavailable'].includes(c.phase)
         &&Math.abs(c.gateIndex-nextGate)<=1);
       const cue=sectorCue
-        ||cueRows.find(c=>['warning','active','closing','closed','opening'].includes(c.phase))
-        ||cueRows.find(c=>c.kind==='anchor'&&Math.abs(c.gateIndex-nextGate)<=1);
+        ||cueRows.find(c=>c.kind!=='sectorHazard'&&['warning','active','closing','closed','opening'].includes(c.phase))
+        ||cueRows.find(c=>c.kind==='anchor'&&c.phase!=='clear'&&Math.abs(c.gateIndex-nextGate)<=1);
       const cueName=cue?String(cue.name||cue.id||''):'';
-      if(cue)courseCue.textContent=cue.kind==='sectorHazard'
+      let cueText='';
+      if(pin&&(!cue||cue.kind==='anchor'))cueText='Plant a Pin in the double ring · swing on the Line';
+      else if(cue)cueText=cue.kind==='sectorHazard'
         ?`${cueName.toUpperCase()} · ${cue.label||'SECTOR HAZARD'}${cue.phase==='warning'&&Number.isFinite(cue.countdownS)?` · ${Math.ceil(cue.countdownS)}S`:cue.phase==='unavailable'?' · OFFLINE':''} · ${cue.hint||''}`
         :cue.kind==='anchor'?`${cueName} · optional swing on the Line`
         :cue.kind==='shutter'?`${cueName.toUpperCase()} · ${cue.phase.toUpperCase()} · SERVICE LEFT ${Math.round(cue.serviceWidthWU)} m`
         :`${cueName.toUpperCase()} · ${cue.phase==='warning'?`${Math.ceil(cue.countdownS)}s`: 'CROSSING NOW'} · refuge ring before crossing`;
+      setProperty(courseCue,'textContent',cueText);
       const anchor=cue?.kind==='anchor'?st.entities?.get(cue.entityIds[0]):null;
       selection=pod?.alive!==false&&pod?pod:anchor?.alive!==false&&anchor?anchor:null;
       if(selection&&player?.pos&&Math.hypot(selection.pos.x-player.pos.x,selection.pos.z-player.pos.z)<900){

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { activeAuthoredRace, racingPaceSpeed } from '../systems/racingSteer.js';
 import { circuitGateLitState, circuitPacePoint, circuitUpcomingGate, gateApproach } from '../systems/racingGeometry.js';
 import { raceGateGlobals } from '../data/raceLevels.js';
+import { LINE_TRIAL_PIN_RADIUS_WU, lineTrialPinForGate } from '../data/lineTrials.js';
 import { readFrameOrigin } from './frameCoordinates.js';
 import { createRacingGhostView } from './racingGhostView.js';
 import { createRacingDraftView } from './racingDraftView.js';
@@ -29,6 +30,7 @@ function createActiveRacingCourseView(scene, state) {
   const pace = new THREE.Mesh(paceGeometry, paceMaterial); pace.name='Draft pace beacon';
   const markers=new THREE.InstancedMesh(ringGeometry,ringMaterial,8);
   markers.name='Massline anchors and crossing refuges';markers.count=0;markers.frustumCulled=false;
+  markers.raycast=noRaycast;
   // Pooled rival rope presentation: shared tube, narrow core plus a transparent outer
   // strand. The sim's canonical attachment records are the only truth read here.
   const ropeGeometry=new THREE.CylinderGeometry(1,1,1,6,1,true);
@@ -50,7 +52,7 @@ function createActiveRacingCourseView(scene, state) {
   const ropeA = { x: 0, y: 0, z: 0 }, ropeB = { x: 0, y: 0, z: 0 };
   const up = new THREE.Vector3(0,1,0), forward = new THREE.Vector3(), ropeDir = new THREE.Vector3();
   const base = new THREE.Color(0x90b2c8), cleared = new THREE.Color(0x3c515c), burn = new THREE.Color(0xffe956), litColor = new THREE.Color(0xffe4a8);
-  const anchorColor=new THREE.Color(0x8adccf),refugeColor=new THREE.Color(0xffc577);
+  const anchorColor=new THREE.Color(0x8adccf),refugeColor=new THREE.Color(0xffc577),pinColor=new THREE.Color(0xb9a1ff);
   const markerState=new Float64Array(8*4);markerState.fill(NaN);
   let owner = null, rings = null, line = null, globals = null, sectorX = 0, sectorZ = 0, lastGate = -1, lastLap = -1, lastFinished = false, disposed=false;
   let markerCount=0,markersChanged=false;
@@ -91,13 +93,19 @@ function createActiveRacingCourseView(scene, state) {
       rope.claimed=false;
     }
   }
-  function putMarker(point,radius,anchor){
-    const offset=markerCount*4,x=point.x-sectorX,z=point.z-sectorZ,y=anchor?4:-2;
+  function putMarker(point,radius,kind){
+    const pin=kind==='pin',anchor=kind==='anchor',offset=markerCount*4;
+    const x=pin?point.x:point.x-sectorX,z=pin?point.z:point.z-sectorZ,y=pin?0:anchor?4:-2;
     if(markerState[offset]!==x||markerState[offset+1]!==z||markerState[offset+2]!==radius||markerState[offset+3]!==y){
       markerState[offset]=x;markerState[offset+1]=z;markerState[offset+2]=radius;markerState[offset+3]=y;
-      dummy.position.set(x,y,z);dummy.rotation.set(-Math.PI/2,0,0);dummy.scale.setScalar(radius);
+      // A slight tilt toward the incoming leg keeps the open centre visible
+      // both from the stern and overhead. The actual post is player-placed.
+      const approach=pin&&gateApproach(owner.gates,point.gateIndex,from);
+      if(approach)dummy.rotation.set(-Math.PI/3,Math.atan2(-approach.nx,-approach.nz),0,'YXZ');
+      else dummy.rotation.set(-Math.PI/2,0,0,'XYZ');
+      dummy.position.set(x,y,z);dummy.scale.setScalar(radius);
       dummy.updateMatrix();markers.setMatrixAt(markerCount,dummy.matrix);
-      markers.setColorAt(markerCount,anchor?anchorColor:refugeColor);markersChanged=true;
+      markers.setColorAt(markerCount,pin?pinColor:anchor?anchorColor:refugeColor);markersChanged=true;
     }
     markerCount++;
   }
@@ -108,6 +116,7 @@ function createActiveRacingCourseView(scene, state) {
   }
   function rebuild(params) {
     releaseCourse(); owner=params;
+    markerState.fill(NaN);
     const gates=params.gates;
     globals=raceGateGlobals(params);
     if(!Array.isArray(gates)||gates.length<2||globals.length!==gates.length)return;
@@ -147,17 +156,22 @@ function createActiveRacingCourseView(scene, state) {
       if(!rings||!globals){root.visible=false;return;}
       readFrameOrigin(state,origin);root.position.set(sectorX-origin.x,0,sectorZ-origin.z);
       markerCount=0;markersChanged=false;
+      const upcoming=circuitUpcomingGate(p);
+      const pin=lineTrialPinForGate(p,upcoming);
+      if(pin){
+        putMarker(pin,LINE_TRIAL_PIN_RADIUS_WU,'pin');
+        putMarker(pin,18,'pin');
+      }
       for(const cue of p.raceSetPieces||[]){
         const anchor=cue.kind==='anchor',point=cue.phase==='clear'?null:anchor?cue.pos:cue.waitPos;
         if(!point||markerCount===8)continue;
-        putMarker(point,anchor?38:cue.waitRadiusWU||42,anchor);
+        putMarker(point,anchor?38:cue.waitRadiusWU||42,anchor?'anchor':'refuge');
         if(cue.servicePos&&markerCount<8&&cue.phase!=='clear'){
-          putMarker(cue.servicePos,Math.min(40,(cue.serviceWidthWU||80)/2),true);
+          putMarker(cue.servicePos,Math.min(40,(cue.serviceWidthWU||80)/2),'anchor');
         }
       }
       markers.count=markerCount;
       if(markersChanged){markers.instanceMatrix.needsUpdate=true;if(markers.instanceColor)markers.instanceColor.needsUpdate=true;}
-      const upcoming=circuitUpcomingGate(p);
       const nextKey=upcoming!==null?upcoming:-1,isFinished=upcoming===null;
       if(nextKey!==lastGate||(p.lap|0)!==lastLap||(isFinished&&!lastFinished)){
         lastGate=nextKey;lastLap=p.lap|0;lastFinished=isFinished;

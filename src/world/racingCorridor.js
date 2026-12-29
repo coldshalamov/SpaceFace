@@ -2,7 +2,9 @@
 // are never registered, and no actor is deleted or moved after it enters the world.
 import { RACING_CIRCUITS } from '../data/raceLevels.js';
 import { RACING_CIRCUIT_LAYOUTS } from '../data/racingCircuitLayouts.js';
-import { sectorGlobalOrigin } from '../data/sectorCoordinates.js';
+import { LINE_TRIALS, LINE_TRIAL_PIN_RADIUS_WU } from '../data/lineTrials.js';
+import { MASS_SEED_DEF } from '../data/massSeed.js';
+import { sectorGlobalOrigin, sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
 import { WORLD_ONE_OFFS } from '../data/worldOneOffs.js';
 import {
@@ -333,6 +335,17 @@ export function racingAsteroidSpec(state, spec) {
   return moved.x === spec.pos.x && moved.z === spec.pos.z ? spec : { ...spec, pos: moved };
 }
 
+// A Line Trial uses the ordinary practice layout. Leave the inside of each
+// advertised turn open for a Pin, including the margin that would stake a
+// passing rock instead. The later race anchor placement uses these same pads.
+export function racingPinReservations(sectorId) {
+  const trial = LINE_TRIALS.find(row => row.sectorId === sectorId);
+  return trial ? trial.anchors.map(anchor => ({
+    pos: sectorLocalToGlobalForSector(anchor, sectorId),
+    radius: MASS_SEED_DEF.stake.pickPad + LINE_TRIAL_PIN_RADIUS_WU,
+  })) : [];
+}
+
 // Static bodies spawned outside the membrane — the environmental-machinery layer's
 // anvils, furniture banks, reef mines and aperture plugs (terrainAnchors listens to
 // a bus AFTER the field pass) plus the persistent physical world one-offs — never
@@ -340,7 +353,7 @@ export function racingAsteroidSpec(state, spec) {
 // are plain data; resolving them here at arranger time turns them into reservations
 // BEFORE the first movable seat is computed. Returns [{pos(global), radius}].
 function nativeRacingStatics(sector, plan) {
-  const marks = [];
+  const marks = racingPinReservations(sector.id);
   for (const machine of killMachinesForSector(sector.id) || []) {
     if (machine && machine.anvil && finitePoint(machine.anvil.pos)
       && Number.isFinite(machine.anvil.radius)) {

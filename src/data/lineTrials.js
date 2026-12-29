@@ -16,6 +16,8 @@ import { courseForLevel, practiceContractForLevel, raceLevelById } from './raceL
 import { round2 } from '../core/math.js';
 
 const ANCHOR_OFFSET_WU = 240;
+// Keep the entire centre of the target available for a free Pin cast.
+export const LINE_TRIAL_PIN_RADIUS_WU = 11;
 
 function anchorForGate(gates, gateIndex) {
   const gate = gates[gateIndex];
@@ -101,9 +103,22 @@ function buildTrial(spec) {
 export const LINE_TRIALS = Object.freeze(TRIAL_SPECS.map(buildTrial).filter(Boolean));
 
 const TRIAL_BY_ID = new Map(LINE_TRIALS.map((trial) => [trial.id, trial]));
+const TRIAL_BY_CONTRACT = new Map(LINE_TRIALS.map((trial) => [trial.contractId, trial]));
 
 export function lineTrialById(id) {
   return TRIAL_BY_ID.get(id) || null;
+}
+
+// The board launches these trials as ordinary solo practice. Cup heats,
+// adventure jobs and other contracts can reuse the circuit without the marks.
+// Coordinates stay local to the course, just like its checkpoint apertures.
+export function lineTrialPinForGate(params, gateIndex) {
+  const trial = TRIAL_BY_CONTRACT.get(params?.racingContractId);
+  if (!trial || params.raceMode !== 'time-trial' || params.adventureSpeedId
+    || params.courseSectorId !== trial.sectorId || params.courseId !== trial.courseId
+    || params.levelId !== trial.levelId) return null;
+  for (const anchor of trial.anchors) if (anchor.gateIndex === gateIndex) return anchor;
+  return null;
 }
 
 /**
