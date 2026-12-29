@@ -276,6 +276,7 @@ function present(options = {}) {
   const { draw = true, beforeDraw, wallDt = DT } = options;
   const { state } = S.rt;
   if (clock.on) clock.t += wallDt * 1000;
+  S.review?.publish(S.journal);
   let renderer = render;
   // Only named look studies move the chase camera or hold an event for the instant of submission.
   if (!draw || S.stageName || window.__wsFlags?.follow || window.__wsFlags?.maw || window.__wsFlags?.press) {
@@ -498,7 +499,8 @@ export const api = {
     const preSteps = Math.max(0, out.preCaptureSteps | 0);
     for (let k = 0; k < preSteps; k++) api.stepTo(S.step + 1);
     if (name === 'slowtime') SLOW_TIME_POST_UNIFORMS.uSlowTime.value = SLOW_TIME_GREY;
-    const { events, focus, ...facts } = out;
+    const { events, focus, review, ...facts } = out;
+    S.review = review;
     return { ...facts, focus: focus || null, held: S.stageEvents.length };
   },
 
@@ -801,6 +803,7 @@ export const api = {
         // new packs land, and every pool keyed on it (contact seats, structural bursts, sprite ages)
         // would otherwise stay frozen at age zero in the photograph.
         api.stepTo(S.step + S.stageTicksPerPicture);
+        const prior = r.worldSubmittedFrames;
         present({ wallDt: DT * S.stageTicksPerPicture, draw: drawn, beforeDraw() {
           if (S.stageName === 'slowtime') SLOW_TIME_POST_UNIFORMS.uSlowTime.value = SLOW_TIME_GREY;
           for (const [event, payload] of deferred) {
@@ -809,7 +812,10 @@ export const api = {
           render._shadowMapDirty = true; // the depth map must come from the finished scene, not whatever it last cached while loading
           info.autoReset = false; info.reset();
         } });
-        if (sheet && drawn) sheet.add();
+        if (sheet && drawn) {
+          sheet.add();
+          S.review?.picture(render, r.worldSubmittedFrames > prior);
+        }
       }
       const submittedFrame = (r.worldSubmittedFrames | 0) > before;
       const png = (sheet?.canvas || r.renderer.domElement).toDataURL('image/png');
@@ -819,6 +825,7 @@ export const api = {
       const prog = (info.programs || []).map((p) => p.name || p.cacheKey?.slice(0, 20)).length;
       return {
         submittedFrame, postPath: render._lastWorldRasterPath, png,
+        review: S.review?.report(),
         staged: { name: S.stageName, held: held.length, holdFrames: hold },
         draw: { calls: info.render.calls, triangles: info.render.triangles, points: info.render.points, lines: info.render.lines,
           programs: info.programs ? info.programs.length : prog, geometries: info.memory.geometries, textures: info.memory.textures,

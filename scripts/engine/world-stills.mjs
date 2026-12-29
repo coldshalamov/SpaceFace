@@ -7,6 +7,7 @@
 //   node scripts/engine/world-stills.mjs record [--only=id,id]
 //   node scripts/engine/world-stills.mjs check  [--only=id,id] [--threshold=N]
 //   node scripts/engine/world-stills.mjs show   <id> [--resolution=720|900|1080|native]
+//   node scripts/engine/world-stills.mjs show motion-blood --resolution=720   (opt-in nine-panel Foundry battle)
 //        Defaults to a 1080p plate in .devshots/world-stills/<id>.png. Use 900 for the laptop game view.
 //   node scripts/engine/world-stills.mjs show <id|all> --compare=<flagsA>,<flagsB>   (same tick under two settings: A | B | difference)
 //        e.g. --compare=SF_RENDER_PATH=legacy,SF_RENDER_PATH=instance   (join several with +; bare NAME means NAME=1)
@@ -321,8 +322,10 @@ async function shootGroup(context, server, replay, stills, log, flags = {}) {
     page.on('console', (m) => { if (m.type() === 'error' || process.env.WS_VERBOSE) log(`  [${replay}] ${m.type()}: ${m.text().slice(0, 240)}`); });
     page.on('pageerror', (e) => log(`  [${replay}] pageerror ${String(e).slice(0, 400)}`));
     const gpuErrors = new Set();
-    if (flags.census) {
-      await page.addInitScript(recordProgramSources);
+    const blood = stills[0].stage === 'blood';
+    if (blood) page.on('pageerror', e => gpuErrors.add(String(e).slice(0, 400)));
+    if (flags.census) await page.addInitScript(recordProgramSources);
+    if (flags.census || blood) {
       page.on('console', m => {
         if (/Shader Error|VALIDATE_STATUS: false|INVALID_(OPERATION|ENUM|VALUE)|link failed/i.test(m.text())) gpuErrors.add(m.text().slice(0, 700));
       });
@@ -391,6 +394,17 @@ async function shootGroup(context, server, replay, stills, log, flags = {}) {
       // Save each still as it is drawn (STRUCT-PICTURES-IN-SECONDS): a killed or
       // timed-out run keeps every picture already taken instead of losing the batch.
       writeFileSync(join(WORK, `${still.id}.png`), png);
+      if (still.stage === 'blood') {
+        const review = cap.review;
+        console.log('motion-blood', JSON.stringify(review));
+        writeFileSync(join(WORK, 'motion-blood.json'), JSON.stringify(review ?? null, null, 2));
+        if (!review?.ok || !settle.hall || gpuErrors.size) {
+          const missing = review?.missing || ['no review'];
+          if (!settle.hall) missing.push('Foundry assets');
+          out.push({ still, settle, error: 'Incomplete Foundry battle sheet: ' + [...missing, ...gpuErrors].join(', ') });
+          continue;
+        }
+      }
       out.push({ still, digest, pop, facts, settle, gpuErrors: [...gpuErrors], sources, submittedFrame: cap.submittedFrame, postPath: cap.postPath, draw: cap.draw, fallbacks: cap.fallbacks ?? facts.fallbacks ?? 0, png,
         ms: { boot: t1 - t0, sim: simMs, render: Date.now() - t2 } });
     }
@@ -740,6 +754,10 @@ async function main() {
   if (command === 'gpu') return runGpuBench();
   const ids = typeof argv.only === 'string' ? new Set(argv.only.split(',')) : (command === 'show' && rest[0] && rest[0] !== 'all' && !rest[0].startsWith('--') ? new Set([rest[0]]) : null);
   const wanted = STILLS.filter((st) => !ids || ids.has(st.id));
+  // This is an action check, never an extra replay baseline or a cost on show all.
+  if (command === 'show' && ids?.has('motion-blood')) wanted.push({
+    id: 'motion-blood', replay: 'swarm-r1', hull: {}, tick: 60, stage: 'blood',
+  });
   if (typeof argv.compare === 'string') { const [a, b] = argv.compare.split(','); if (!a || !b) { console.log('usage: --compare=<flagsA>,<flagsB>'); process.exitCode = 2; return; } await compare(a, b, wanted); return; }
   if (command === 'time') {
     // One fixed bench (fh2-perf-frame-bench): Balanced preset, 1920x1080 viewport, display

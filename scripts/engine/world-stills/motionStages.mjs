@@ -6,6 +6,7 @@ import { queryRoomSolid } from '../../../src/core/entityQuery.js';
 import { makeEnemySpawnSpec } from '../../../src/systems/enemySpawnSpec.js';
 import { isRedBarrel } from '../../../src/data/redBarrel.js';
 import { noteSwarmPilotAction } from '../../../src/systems/swarmSafety.js';
+import { bloodMotion } from './bloodMotion.mjs';
 
 const keys = (...codes) => new Set(codes);
 /** The pilot alone in the hall, (x, z) from the start court, nose along `rot`, at rest. */
@@ -140,5 +141,6 @@ const viewSwing = (to) => (c) => {
 };
 
 export const MOTION_STAGES = {
+  blood: (c) => bloodMotion(c, clearDeck(c, 0, 60).pl),
   'column-topple': columnTopple, 'red-barrels': redBarrels, strafe, brake, tow, swing, minigun, missiles, 'to-chase': viewSwing('racing'), 'to-overhead': viewSwing('overhead'),
 };
