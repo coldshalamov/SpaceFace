@@ -27,6 +27,17 @@ export function isSimulationCommand(cmd) {
   return isNode(cmd[0]) && /(?:^|\/)scripts\/(?:bench-sim-fight|sf-sim|check-47a-tactics|engine\/behaviour-lock)\.mjs$/.test(script(cmd[1]));
 }
 
+// Hash comparisons and architecture reads can share a capped Node slot.
+// Keep writers, exports and unrecognized options on their usual path.
+export function isSourceCheck([node, file, ...args]) {
+  if (!isNode(node)) return false;
+  switch (script(file)) {
+    case 'scripts/fresh.mjs': return args.every(arg => arg === '--check' || arg === '--head');
+    case 'scripts/engine/check-arch.mjs': return args.every(arg => arg === '--index' || arg === '--verbose');
+    default: return false;
+  }
+}
+
 // A catalogue write still needs exclusive access to the generated manifest.
 // It does not launch a game. Give this exact Node job the simulation budget
 // so Windows doesn't reserve a full battle's 5.5 GiB before it can start.
@@ -60,7 +71,7 @@ export function isHeadlessCommand(cmd) {
       const split = a.indexOf('--', 2);
       return split > 0 && isHeadlessCommand(a.slice(split + 1));
     }
-    if (isSimulationCommand(a)) return true;
+    if (isSimulationCommand(a) || isSourceCheck(a)) return true;
     // ui-bench shoots one screen over a still in headless Chromium: no game boot, so it takes a slot (12-10: it was
     // queueing behind full boots and stalling the whole fleet).
     if (entry === 'scripts/ui-bench.mjs') return true;

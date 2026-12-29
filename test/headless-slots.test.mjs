@@ -34,6 +34,8 @@ test('a localization write keeps the exclusive lock without waiting for battle m
 
 test('replays, the sim checks, ui-bench stills and the test runner are headless; boots, game browsers and plain scripts are not', () => {
   const yes = [
+    ['node', 'scripts/fresh.mjs', '--check'],
+    ['node', 'scripts/test-kit/own-tree.mjs', '--own=src/a.js', '--', 'node', 'scripts/engine/check-arch.mjs'],
     ['node', 'scripts/engine/behaviour-lock.mjs', 'check', '--jobs=2'],
     ['node', 'scripts/engine/behaviour-lock.mjs', 'record', '--jobs=2', '--dir=.devshots/lock/x'],
     ['node', '--test', 'test/a.test.mjs'],
@@ -49,6 +51,8 @@ test('replays, the sim checks, ui-bench stills and the test runner are headless;
     ['node', 'scripts\\engine\\behaviour-lock.mjs', 'check'],
   ];
   const no = [
+    ['node', 'scripts/fresh.mjs', '--head', '--write'],
+    ['node', 'scripts/engine/check-arch.mjs', '--record'],
     ['node', 'scripts/check-47a-tactics-browser.mjs'],
     ['node', 'scripts/check-game-playable.mjs'],
     ['npm', 'run', 'check:playable'],

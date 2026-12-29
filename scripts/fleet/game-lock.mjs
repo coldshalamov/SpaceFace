@@ -24,7 +24,8 @@ import { createRequire } from 'node:module';
 import { GAME_LOCK_DIR as DIR, GAME_LOCK_PATH as LOCK, GAME_LOCK_OWNER_ENV as OWNER_ENV,
   inheritedOwnerHoldsLock, readClaim, readLock, samePath, stale } from '../lib/gameLockOwnership.mjs';
 import {
-  catalogueCommitLimitMiB, isHeadlessCommand, isPlainNodeSource, isSimulationCommand, sourceProbeLimitMiB, takeHeadlessSlot,
+  catalogueCommitLimitMiB, isHeadlessCommand, isPlainNodeSource, isSimulationCommand, isSourceCheck,
+  sourceProbeLimitMiB, takeHeadlessSlot,
 } from '../lib/headlessSlots.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -311,7 +312,8 @@ const pureSim = plainScript() || isSimulationCommand(inner);
 const oneReplay = pureSim && /behaviour-lock\.mjs$/.test(inner[1]) && inner.includes('--jobs=1');
 // A bench still or a sound render is one headless page: no game boot. Two at a time, capped, beside the game.
 const still = /^(?:.*[\\/])?node(?:\.exe)?$/i.test(inner[0]) && /(?:^|[\\/])scripts[\\/](?:ui-bench|sound-bench)\.mjs$/.test(inner[1] || '');
-const focused = windows && (packageTests || focusedTests || pureSim || still) && !cmd.includes('--snapshot-src');
+const focused = windows && (packageTests || focusedTests || pureSim || still || isSourceCheck(inner))
+  && !cmd.includes('--snapshot-src');
 const headless = windows ? focused : !serverOnlyBench && testCommand;
 // Node otherwise starts one process per CPU *per agent*. A single gameplay
 // fixture can commit over 1 GiB. Leave room for the runner and overlay.
