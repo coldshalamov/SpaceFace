@@ -6,6 +6,9 @@ import marenVell from './maren_vell.js';
 import hale from './hale.js';
 import kiln from './kiln.js';
 import theStatic from './static.js';
+import sulaDree from './sula_dree.js';
+import slate from './slate.js';
+import drift from './drift.js';
 
 export const CAST_DEED_KEYS = Object.freeze(['relics', 'wanted', 'claims', 'hulls', 'deaths', 'pitBosses']);
 
@@ -20,6 +23,9 @@ export const CAST = Object.freeze({
   [hale.key]: hale,
   [kiln.key]: kiln,
   [theStatic.key]: theStatic,
+  [sulaDree.key]: sulaDree,
+  [slate.key]: slate,
+  [drift.key]: drift,
 });
 
 export const CAST_BY_FENCE = Object.freeze(
