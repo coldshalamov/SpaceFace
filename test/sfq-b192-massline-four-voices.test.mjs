@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { RECIPES, SAMPLE_BINDINGS } from '../src/data/audioRecipes.js';
-import { FIRST_HOUR_AUDIO_SIGNATURES } from '../src/audio/audioSystem.js';
+import { FIRST_HOUR_AUDIO_SIGNATURES } from '../src/data/doctrineAudioSignatures.js';
 import {
   MASSLINE_INSTRUMENT_SEED,
   MASSLINE_INSTRUMENT_EVENTS,

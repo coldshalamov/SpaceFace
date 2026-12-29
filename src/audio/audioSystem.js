@@ -97,14 +97,8 @@ import { ceresActivityActorWorldRecordId } from '../data/trafficPresentationRead
 import { isRunSealed } from '../core/runSeal.js';
 import { isSwarmGlass } from '../ui/swarmGlass.js';
 import { openingThrowPayoffWait } from '../onboarding/openingQuiet.js';
-import { AUDIO_CUE_TO_RECIPE, MINE_CAP_REFUSAL_RECIPE, CAPITAL_PREDET_RECIPE } from '../data/audioCueRecipes.js';
-import { DOCTRINE_AUDIO_SIGNATURES, FIRST_HOUR_AUDIO_SIGNATURES } from '../data/doctrineAudioSignatures.js';
-import {
-  OPTIC_CONTACT_RECIPES, OPTIC_REKINDLE_RECIPE, COLLISION_CUE_COOLDOWN_TICKS,
-  COLLISION_CUE_UPGRADE_RATIO,
-} from './collisionCueAudio.js';
+import { FIRST_HOUR_AUDIO_SIGNATURES } from '../data/doctrineAudioSignatures.js';
 import { replayAudioSource } from './replayAudioSource.js';
-export { AUDIO_CUE_TO_RECIPE, MINE_CAP_REFUSAL_RECIPE, CAPITAL_PREDET_RECIPE, DOCTRINE_AUDIO_SIGNATURES, FIRST_HOUR_AUDIO_SIGNATURES, OPTIC_CONTACT_RECIPES, OPTIC_REKINDLE_RECIPE, COLLISION_CUE_COOLDOWN_TICKS, COLLISION_CUE_UPGRADE_RATIO };
 import { combatHandlers } from './handlers/combat.js';
 import { powersHandlers } from './handlers/powers.js';
 import { swarmHandlers } from './handlers/swarm.js';

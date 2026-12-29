@@ -16,12 +16,8 @@ import {
 } from '../src/presentation/combatChoreography.js';
 import { presentationOrchestrator } from '../src/systems/presentationOrchestrator.js';
 import { PRESENTATION_AUDIO_CUE_BY_ID, presentationAdapters } from '../src/systems/presentationAdapters.js';
-import {
-  AUDIO_RECIPE_BY_ID,
-  DOCTRINE_AUDIO_SIGNATURES,
-  resolveAudioCueRecipeId,
-  resolveWeaponAudioSignature,
-} from '../src/audio/audioSystem.js';
+import { AUDIO_RECIPE_BY_ID, resolveAudioCueRecipeId, resolveWeaponAudioSignature } from '../src/audio/audioSystem.js';
+import { DOCTRINE_AUDIO_SIGNATURES } from '../src/data/doctrineAudioSignatures.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const choreography = validateCombatChoreography();

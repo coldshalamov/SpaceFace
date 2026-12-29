@@ -3,7 +3,8 @@ import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { audio, MINE_CAP_REFUSAL_RECIPE } from '../src/audio/audioSystem.js';
+import { audio } from '../src/audio/audioSystem.js';
+import { MINE_CAP_REFUSAL_RECIPE } from '../src/data/audioCueRecipes.js';
 import { mines, MINE_OWNER_CAP } from '../src/systems/mines.js';
 
 const SEED = 4242;

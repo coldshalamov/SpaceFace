@@ -10,7 +10,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { RECIPES } from '../src/data/audioRecipes.js';
-import { AUDIO_CUE_TO_RECIPE, audio } from '../src/audio/audioSystem.js';
+import { audio } from '../src/audio/audioSystem.js';
+import { AUDIO_CUE_TO_RECIPE } from '../src/data/audioCueRecipes.js';
 import { heat, heatLevelFor, THRESHOLD } from '../src/systems/heat.js';
 
 // Level/wanted/wantedCrossed derive from the producer's own math (heat.js) so a drift in the

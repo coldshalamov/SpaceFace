@@ -10,7 +10,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { RECIPES, SAMPLE_BINDINGS } from '../src/data/audioRecipes.js';
-import { audio, AUDIO_CUE_TO_RECIPE } from '../src/audio/audioSystem.js';
+import { audio } from '../src/audio/audioSystem.js';
+import { AUDIO_CUE_TO_RECIPE } from '../src/data/audioCueRecipes.js';
 
 function hostWith(played = []) {
   const host = Object.create(audio);

@@ -7,7 +7,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { RECIPES, SAMPLE_BINDINGS } from '../src/data/audioRecipes.js';
-import { AUDIO_CUE_TO_RECIPE, audio } from '../src/audio/audioSystem.js';
+import { audio } from '../src/audio/audioSystem.js';
+import { AUDIO_CUE_TO_RECIPE } from '../src/data/audioCueRecipes.js';
 import {
   MASSLINE_INSTRUMENT_SEED,
   MASSLINE_INSTRUMENT_EVENTS,

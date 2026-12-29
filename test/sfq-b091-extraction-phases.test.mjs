@@ -3,7 +3,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { ActionVfx } from '../src/render/actionVfx.js';
 import { WORLD_CUE_ACTION_RECIPE, isComposedMiningCue } from '../src/render/vfx/worldCueRecipes.js';
-import { AUDIO_CUE_TO_RECIPE } from '../src/audio/audioSystem.js';
+import { AUDIO_CUE_TO_RECIPE } from '../src/data/audioCueRecipes.js';
 
 function fixture(reduced = false) {
   const player = { id: 1, alive: true, type: 'ship', radius: 6, pos: { x: 0, z: 0 }, rot: 0 };

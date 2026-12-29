@@ -117,8 +117,8 @@ const {
   audio,
   AUDIO_RECIPE_BY_ID,
   COLLISION_CUE,
-  resolveCollisionCue,
 } = await import('../src/audio/audioSystem.js');
+const { resolveCollisionCue } = await import('../src/audio/collisionCueAudio.js');
 const {
   PITCH_SPREAD_CENTS,
   VOICE_CAPS,

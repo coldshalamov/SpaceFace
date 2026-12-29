@@ -13,9 +13,9 @@ import {
   KILL_ADMIT_MS,
   ROOM_KILL_PUNCH_COLLAPSE_MS,
   killVoiceAdmitted,
-  resolveCollisionCue,
   resolveKillMassVoice,
 } from '../src/audio/audioSystem.js';
+import { resolveCollisionCue } from '../src/audio/collisionCueAudio.js';
 
 const SEED = 4242;
 const recipeById = new Map(RECIPES.map((r) => [r.id, r]));

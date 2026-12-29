@@ -9,8 +9,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 
 import { RECIPES, SAMPLE_BINDINGS } from '../src/data/audioRecipes.js';
 import { SAMPLE_MANIFEST, resolveSampleBinding } from '../src/audio/sampleLibrary.js';
+import { AUDIO_CUE_TO_RECIPE } from '../src/data/audioCueRecipes.js';
 import {
-  AUDIO_CUE_TO_RECIPE,
   AUDIO_RECIPE_BY_ID,
   SUSTAINED_BEAM_RECIPE_IDS,
   resolveAudioCueRecipeId,

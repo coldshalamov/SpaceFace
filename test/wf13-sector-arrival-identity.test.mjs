@@ -27,7 +27,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { RECIPES, SAMPLE_BINDINGS, SECTOR_ARRIVAL_CUES } from '../src/data/audioRecipes.js';
-import { resolveAudioCueRecipeId, AUDIO_CUE_TO_RECIPE } from '../src/audio/audioSystem.js';
+import { resolveAudioCueRecipeId } from '../src/audio/audioSystem.js';
+import { AUDIO_CUE_TO_RECIPE } from '../src/data/audioCueRecipes.js';
 import { SAMPLE_MANIFEST, resolveSampleBinding } from '../src/audio/sampleLibrary.js';
 import { SECTOR_BEDS, resolveSectorBed } from '../src/audio/themeMatrix.js';
 import { SECTORS } from '../src/data/sectors.js';

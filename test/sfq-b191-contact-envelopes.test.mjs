@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { RECIPES } from '../src/data/audioRecipes.js';
-import { resolveCollisionCue, COLLISION_CUE } from '../src/audio/audioSystem.js';
+import { COLLISION_CUE } from '../src/audio/audioSystem.js';
+import { resolveCollisionCue } from '../src/audio/collisionCueAudio.js';
 
 const SEED = 4242;
 

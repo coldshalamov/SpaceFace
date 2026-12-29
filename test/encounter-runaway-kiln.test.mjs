@@ -5,7 +5,8 @@ import { createSimulation } from '../src/core/sim.js';
 import { ENCOUNTERS } from '../src/data/encounters/index.generated.js';
 import { zonesForSector } from '../src/data/sectorZones.js';
 import { encounterDirector, planEncounters } from '../src/systems/encounterDirector.js';
-import { AUDIO_RECIPE_BY_ID, CAPITAL_PREDET_RECIPE, resolveAudioCueRecipeId } from '../src/audio/audioSystem.js';
+import { AUDIO_RECIPE_BY_ID, resolveAudioCueRecipeId } from '../src/audio/audioSystem.js';
+import { CAPITAL_PREDET_RECIPE } from '../src/data/audioCueRecipes.js';
 
 const SECTOR = 'sector_vesta_forge';
 const SHAPE = 'the_runaway_kiln';

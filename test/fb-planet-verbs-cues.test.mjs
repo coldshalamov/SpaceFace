@@ -12,12 +12,8 @@ import {
   isComposedPlanetCue,
   resolveWorldCueReceipt,
 } from '../src/render/vfx/worldCueRecipes.js';
-import {
-  audio,
-  PLANET_EVENT_AUDIO,
-  PLANET_PLUNGE_VOICE,
-  MINE_CAP_REFUSAL_RECIPE,
-} from '../src/audio/audioSystem.js';
+import { audio, PLANET_EVENT_AUDIO, PLANET_PLUNGE_VOICE } from '../src/audio/audioSystem.js';
+import { MINE_CAP_REFUSAL_RECIPE } from '../src/data/audioCueRecipes.js';
 import { RECIPES } from '../src/data/audioRecipes.js';
 
 const FIVE = [

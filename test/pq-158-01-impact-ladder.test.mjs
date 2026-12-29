@@ -24,7 +24,8 @@ import {
   resolveSampleBinding,
   createSampleRuntime,
 } from '../src/audio/sampleLibrary.js';
-import { audio, resolveCollisionCue } from '../src/audio/audioSystem.js';
+import { audio } from '../src/audio/audioSystem.js';
+import { resolveCollisionCue } from '../src/audio/collisionCueAudio.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MEASURE_SEED = 15801;

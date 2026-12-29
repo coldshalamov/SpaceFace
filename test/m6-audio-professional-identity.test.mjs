@@ -1,17 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import {
-  AUDIO_RECIPE_BY_ID,
-  DOCTRINE_AUDIO_SIGNATURES,
-  ENGINE_FAMILY_AUDIO,
-  audio,
-  resolveAudioThreatContext,
-  resolveAudioCueRecipeId,
-  resolveEngineAudioIdentity,
-  resolvePlayerDamageAudioSignature,
-  resolveWeaponAudioSignature,
-} from '../src/audio/audioSystem.js';
+import { AUDIO_RECIPE_BY_ID, ENGINE_FAMILY_AUDIO, audio, resolveAudioThreatContext, resolveAudioCueRecipeId, resolveEngineAudioIdentity, resolvePlayerDamageAudioSignature, resolveWeaponAudioSignature } from '../src/audio/audioSystem.js';
+import { DOCTRINE_AUDIO_SIGNATURES } from '../src/data/doctrineAudioSignatures.js';
 import { DRIVE_FAMILIES } from '../src/core/flight/propulsionCatalog.js';
 import { CombatDoctrineId } from '../src/ai/combatDoctrine.js';
 

@@ -26,7 +26,7 @@
 //    kissing a rock and a freighter broadsiding a station. A Massline release has a time-domain snap."
 import { bootRealPath } from '../realPath.mjs';
 import { resolveCollisionFeel, COLLISION_DELTA_V_FLOOR } from '../../../../src/render/feel.js';
-import { resolveCollisionCue } from '../../../../src/audio/audioSystem.js';
+import { resolveCollisionCue } from '../../../../src/audio/collisionCueAudio.js';
 import { resolveMasslineFeelPunch } from '../../../../src/render/masslinePresentation.js';
 
 // Closing speeds in WU/s. NOTE THE MEASURED FACT these produce: bar B9 is written in terms of the

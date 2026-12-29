@@ -3,12 +3,8 @@ import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
 import { TERRAIN_CRUMPLE_LAW } from '../src/combat/impulseKernel.js';
-import {
-  AUDIO_RECIPE_BY_ID,
-  COLLISION_CUE,
-  audio,
-  resolveCollisionCue,
-} from '../src/audio/audioSystem.js';
+import { AUDIO_RECIPE_BY_ID, COLLISION_CUE, audio } from '../src/audio/audioSystem.js';
+import { resolveCollisionCue } from '../src/audio/collisionCueAudio.js';
 import { createChaseCamera } from '../src/render/camera.js';
 import {
   BOOST_LAG_FRACTION,

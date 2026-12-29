@@ -5,12 +5,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import {
-  audio,
-  resolveCollisionCue,
-  AUDIO_RECIPE_BY_ID,
-  COLLISION_CUE,
-} from '../src/audio/audioSystem.js';
+import { audio, AUDIO_RECIPE_BY_ID, COLLISION_CUE } from '../src/audio/audioSystem.js';
+import { resolveCollisionCue } from '../src/audio/collisionCueAudio.js';
 
 // Case A — a scout kissing a rock. dp is the exchanged momentum (physics emits it on every
 // 'collision'); a 16-mass scout nudging an immovable asteroid at docking speed exchanges only a

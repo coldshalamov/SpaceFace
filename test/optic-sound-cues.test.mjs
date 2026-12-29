@@ -17,13 +17,8 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { makeEntity } from '../src/core/entity.js';
-import {
-  audio,
-  AUDIO_RECIPE_BY_ID,
-  OPTIC_CONTACT_RECIPES,
-  OPTIC_REKINDLE_RECIPE,
-  getBusForRecipe,
-} from '../src/audio/audioSystem.js';
+import { audio, AUDIO_RECIPE_BY_ID, getBusForRecipe } from '../src/audio/audioSystem.js';
+import { OPTIC_CONTACT_RECIPES, OPTIC_REKINDLE_RECIPE } from '../src/audio/collisionCueAudio.js';
 import {
   opticBookFor,
   opticFamilyIdOf,

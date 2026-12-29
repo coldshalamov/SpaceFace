@@ -20,8 +20,8 @@ import {
   normalizeImpactMaterial,
   resolveImpactAudioCue,
 } from '../src/presentation/causalVfxGrammar.js';
+import { AUDIO_CUE_TO_RECIPE } from '../src/data/audioCueRecipes.js';
 import {
-  AUDIO_CUE_TO_RECIPE,
   AUDIO_RECIPE_BY_ID,
   audio,
   resolveAudioCueRecipeId,

@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { vfx } from '../src/render/vfx.js';
-import { resolveAudioCueRecipeId, AUDIO_CUE_TO_RECIPE } from '../src/audio/audioSystem.js';
+import { resolveAudioCueRecipeId } from '../src/audio/audioSystem.js';
+import { AUDIO_CUE_TO_RECIPE } from '../src/data/audioCueRecipes.js';
 
 // PQ-134.02 audio half: the causal grammar declares a semantic audio id per cause
 // (causalVfxGrammar.audioCue). An admitted structural cue must route that id onto the audio

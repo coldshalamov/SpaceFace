@@ -5,7 +5,8 @@ import { save } from '../src/save/saveSystem.js';
 import { canSave } from '../src/ui/screens/saveLoad.js';
 import { playerIsDamageTarget } from '../src/combat/damage.js';
 import { findActorEntity } from '../src/systems/scenarioRuntime.js';
-import { audio as audioSystem, CAPITAL_PREDET_RECIPE, capitalPredetonationOffset } from '../src/audio/audioSystem.js';
+import { audio as audioSystem, capitalPredetonationOffset } from '../src/audio/audioSystem.js';
+import { CAPITAL_PREDET_RECIPE } from '../src/data/audioCueRecipes.js';
 import { moralTrapSystem } from '../src/systems/moralTrap.js';
 import { traffic } from '../src/systems/traffic.js';
 

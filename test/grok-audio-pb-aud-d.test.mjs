@@ -3,17 +3,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import {
-  audio,
-  COLLISION_CUE_COOLDOWN_TICKS,
-  originShiftReset,
-  rankVoiceForBudget,
-  resolveCollisionCue,
-  resolveEncounterArc,
-  voiceBudgetDisposable,
-  voiceInheritsOwner,
-  ENCOUNTER_ARC_HOLD_S,
-} from '../src/audio/audioSystem.js';
+import { audio, originShiftReset, rankVoiceForBudget, resolveEncounterArc, voiceBudgetDisposable, voiceInheritsOwner, ENCOUNTER_ARC_HOLD_S } from '../src/audio/audioSystem.js';
+import { COLLISION_CUE_COOLDOWN_TICKS, resolveCollisionCue } from '../src/audio/collisionCueAudio.js';
 import { resolveMasslineInstrument } from '../src/audio/masslineInstrument.js';
 import { resolveBombPhaseVoice } from '../src/audio/bombAudio.js';
 import { weightDuckEnvelope, weightDuckGainForTarget } from '../src/audio/environmentMix.js';
