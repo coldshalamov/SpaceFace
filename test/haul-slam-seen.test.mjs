@@ -6,6 +6,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { createBus } from '../src/core/eventBus.js';
 import { HAUL } from '../src/data/haul.js';
+import { consumeBreakup } from '../src/systems/hullFracture.js';
 import { KILL_HOLD_S } from '../src/render/feel.js';
 import { createInfrastructureMotionTracker } from '../src/render/infrastructureMotion.js';
 import { createShipMicroMotionTracker, globalShipMicroMotion as motion } from '../src/render/shipMicroMotion.js';
@@ -289,25 +290,43 @@ for (const floor of [false, true]) test(`a Wasp shot dead ${floor ? 'over the ha
   if (!floor) assert.ok(film[first].off < 2 * LOOSE, `its first picture is ${film[first].off} from the ship's last`);
 });
 
-for (const [kind, floor] of [['wasp_swarmer', false], ['bruiser_brawler', true], ['tether_control_raider', true]]) {
-  test(`a ${kind} shot down ${floor ? 'over the hall floor' : 'in open space'} and swept up is laid in its place, and let go, with no jump`, async t => {
+for (const [kind, floor, split = false] of [
+  ['wasp_swarmer', false], ['bruiser_brawler', true], ['tether_control_raider', true],
+  ['bruiser_brawler', true, true], ['tether_control_raider', true, true],
+]) {
+  test(`a ${kind}${split ? ' fragment' : ''} shot down ${floor ? 'over the hall floor' : 'in open space'} and swept up is laid in its place, and let go, with no jump`, async t => {
     const films = new Map();
     let id = null;
-    await sweepUp(t, kind, { floor, watch: ({ bus, state }) => {
+    await sweepUp(t, kind, { floor, watch: ({ bus, state }, foe) => {
+      // Overkill now splits even a queued wreck. An already-shed hull still dies whole and spirals.
+      if (floor && !split) consumeBreakup(foe);
+      // Floor fragments have no cosmetic spiral. Start them banked before Rapier takes over,
+      // so laying one flat is a real test even when the shot and the rock travel in the same plane.
+      if (split) bus.on('entity:spawned', ({ entity }) => {
+        if (entity.data?.fractureVisual?.sourceId !== foe.id) return;
+        const { x, y, z, w } = new THREE.Quaternion().setFromEuler(new THREE.Euler(2, -entity.rot, 0, 'YXZ'));
+        entity.quat = { x, y, z, w };
+      });
       const tracker = createShipMicroMotionTracker();
       tracker.bindEvents(bus, one => state.entities.get(one));
       bus.on('haul:grew', p => { id ??= p.memberId; });
       return () => {
         for (const wreck of state.entityList) {
           if (wreck.type !== 'wreck') continue;
-          if (!films.has(wreck.id)) films.set(wreck.id, { draw: filming(tracker), pictures: [] });
+          if (!films.has(wreck.id)) {
+            const source = split ? wreck.data.fractureVisual?.sourceId : wreck.data.aftermath?.victimId;
+            films.set(wreck.id, { draw: filming(tracker), pictures: [], expected: source === foe.id && !!wreck.data.fracturePiece === split });
+          }
           const { draw, pictures } = films.get(wreck.id);
           pictures.push(draw(wreck, state.simTime));
         }
       };
     } });
+    assert.ok(films.get(id)?.expected, `the rock picked up the shot ship's ${split ? 'fragment' : 'whole wreck'}`);
     const { pictures } = films.get(id), on = pictures.findIndex(p => p.aboard), off = pictures.findIndex((p, i) => i > on && !p.aboard);
-    assert.ok(pictures[on - 1].off > 90 && off > on + HAUL.seatEaseTicks && pictures.length > off + 30, 'it was spinning, it rode, and it came off');
+    assert.ok(on > 0 && pictures[on - 1].off > 90, `tilt before pickup at picture ${on}: ${pictures[on - 1]?.off} degrees`);
+    assert.ok(off > on + HAUL.seatEaseTicks, `it rode long enough to settle, pickup ${on}, release ${off}`);
+    assert.ok(pictures.length > off + 30, `only ${pictures.length - off} pictures after release`);
     for (const [i, { turn, off: tilt }] of pictures.entries()) {
       const landing = i >= on && i <= on + HAUL.seatEaseTicks;
       assert.ok(turn < (landing ? LANDING : LOOSE), `picture ${i - on} of the ride turns it ${turn}`);
