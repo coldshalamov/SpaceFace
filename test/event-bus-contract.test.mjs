@@ -685,6 +685,38 @@ test('a sustained priority burst cannot starve the cosmetic lane — bounded int
   assert.deepEqual(spawns, ['s:100', 's:101', 's:102', 's:103', 's:104']);
 });
 
+test('a one-listener frame budget still gives a waiting spawn its turn across frames', () => {
+  const bus = createBus();
+  bus.claimPresentationDrain();
+  const seen = [];
+  bus.on('entity:destroyed', id => seen.push(id), { presentation: true });
+  bus.on('entity:spawned', id => seen.push(id), { presentation: true });
+  bus.emit('entity:spawned', 'spawn');
+  for (let frame = 1; frame <= 9; frame++) {
+    bus.emit('entity:destroyed', frame);
+    assert.equal(bus.drainPresentationTail(1), 1);
+  }
+  assert.deepEqual(seen, [1, 2, 3, 4, 5, 6, 7, 8, 'spawn']);
+  bus.drainPresentationTail(1);
+  assert.equal(seen.at(-1), 9);
+});
+
+test('retiring a world clears its pending presentation turn', () => {
+  const bus = createBus();
+  bus.claimPresentationDrain();
+  const seen = [];
+  bus.on('entity:destroyed', id => seen.push(id), { presentation: true });
+  bus.on('entity:spawned', id => seen.push(id), { presentation: true });
+  bus.emit('entity:spawned', 'retired');
+  for (let i = 0; i < 8; i++) bus.emit('entity:destroyed', i);
+  bus.drainPresentationTail(8);
+  bus.cancelSlicedEmits({ presentation: true });
+  bus.emit('entity:spawned', 'new');
+  bus.emit('entity:destroyed', 'first');
+  bus.drainPresentationTail(2);
+  assert.deepEqual(seen.slice(8), ['first', 'new']);
+});
+
 test('gameplay facts reach ordinary listeners without releasing presentation tails early', () => {
   const bus = createBus();
   bus.claimPresentationDrain();

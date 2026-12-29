@@ -337,6 +337,9 @@ export function createBus() {
   // once-only stamps. Tracked as a count so the trim scan stays O(1) on the common path.
   const PRESENTATION_ONCE_ONLY_EVENTS = new Set(['entity:spawned']);
   const PRESENTATION_PRIORITY_INTERLEAVE = 8;
+  // A short frame can fit a single listener. Count turns across drains
+  // while cosmetic work is waiting so a busy frame never resets its place.
+  let priorityRun = 0;
   let presentationOnceOnlyCount = 0;
   const presentationSlicePool = [];
   // Pooled-payload events (physics:impact, combat:damage refill one record per emit) register
@@ -978,6 +981,7 @@ export function createBus() {
     emitSlice = null;
     pendingSlicedEmits.length = 0;
     if (presentation) {
+      priorityRun = 0;
       while (presentationQueue.length) recyclePresentationSlice(presentationQueue.pop());
       while (presentationPriorityQueue.length) recyclePresentationSlice(presentationPriorityQueue.pop());
     }
@@ -1013,7 +1017,6 @@ export function createBus() {
     // priority invocations the cosmetic head drains once (per-lane FIFO kept, priority
     // stays the major share), bounding cosmetic latency at K invocations while the burst
     // still drains ~8x faster than cosmetics.
-    let priorityRun = 0;
     while (ran < limit) {
       const takePriority = presentationPriorityQueue.length > 0
         && (priorityRun < PRESENTATION_PRIORITY_INTERLEAVE || presentationQueue.length === 0);
@@ -1021,7 +1024,7 @@ export function createBus() {
         : presentationQueue.length ? presentationQueue
         : null;
       if (!queue) break;
-      if (queue === presentationPriorityQueue) priorityRun += 1;
+      if (takePriority && presentationQueue.length) priorityRun += 1;
       else priorityRun = 0;
       const head = queue[0];
       const fn = head.fns[head.index];
@@ -1140,6 +1143,7 @@ export function createBus() {
     committedPresentationSnaps.clear();
     presentationQueue.length = 0;
     presentationPriorityQueue.length = 0;
+    priorityRun = 0;
     presentationOnceOnlyCount = 0;
     presentationSlicePool.length = 0;
     payloadSnapshots.clear();
