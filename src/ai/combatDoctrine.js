@@ -25,7 +25,7 @@ import { SWARM_FIGHT_PAIRS, pairRadius, pairReach } from '../data/aiBehaviours.j
 import { phaseGeometry } from './core/geometry.js';
 
 export { CombatDoctrineId, DOCTRINE_TELEGRAPH_TICKS, doctrineTellTicks, normalizeCombatDoctrineId };
-export { MIN_AI_RESPONSE_WINDOW_S, SWARM_TELL_FLOOR_TICKS } from '../data/aiPhaseTable.js';
+export { MIN_AI_RESPONSE_WINDOW_S } from '../data/aiPhaseTable.js';
 
 /**
  * What each doctrine reads out of a sensor frame, declared here beside the readers. The sensor

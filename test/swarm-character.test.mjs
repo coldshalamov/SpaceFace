@@ -21,7 +21,6 @@ import { applySwarmFeelSpec } from '../src/systems/waveMaterialization.js';
 import {
   CombatDoctrineRuntime,
   DOCTRINE_TELEGRAPH_TICKS,
-  SWARM_TELL_FLOOR_TICKS,
 } from '../src/ai/combatDoctrine.js';
 import { swarmDoctrineStamp } from '../src/data/swarmMode.js';
 import { ENEMY_JOBS, ENEMY_JOB_WORDS, enemyTellJobFor } from '../src/data/enemyJobs.js';
@@ -228,7 +227,7 @@ test('a swarm-stamped hull holds every dangerous cue at the 0.6 s floor', () => 
   assert.equal(s0.phase, 'engine_flare');
   assert.equal(a0.telegraph.durationTicks, DOCTRINE_TELEGRAPH_TICKS,
     'an unmarked hull keeps the adventure cue beat');
-  assert.ok(s0.telegraph.durationTicks >= SWARM_TELL_FLOOR_TICKS,
+  assert.ok(s0.telegraph.durationTicks >= DOCTRINE_TELEGRAPH_TICKS,
     `a cohort hull's cue records the floor (got ${s0.telegraph.durationTicks})`);
   // The phase itself stretches: the cohort hull is still flaring at tick 30 and
   // only commits at the floor, so the tell actually precedes the pass by 0.6 s.
@@ -238,7 +237,7 @@ test('a swarm-stamped hull holds every dangerous cue at the 0.6 s floor', () => 
   assert.equal(s36.phase, 'strike', 'the cohort pass commits exactly at the floor');
   // And the specialist windups stand at the same floor, not under it.
   for (const kind of ['warden', 'jackal', 'anchor']) {
-    assert.ok(SWARM_SPECIALIST_TUNING[kind].windupTicks >= SWARM_TELL_FLOOR_TICKS,
+    assert.ok(SWARM_SPECIALIST_TUNING[kind].windupTicks >= DOCTRINE_TELEGRAPH_TICKS,
       `${kind} specialist windup ${SWARM_SPECIALIST_TUNING[kind].windupTicks} holds the floor`);
   }
 });
@@ -313,7 +312,7 @@ test('the reaver pack call announces, lands, and scatters on the caller\'s death
   const telegraph = events.find((e) => e.event === 'ai:telegraph' && e.payload.entityId === reaver.id);
   assert.ok(telegraph, 'the caller telegraphs the pack call');
   assert.equal(telegraph.payload.kind, 'pack_call');
-  assert.ok(telegraph.payload.durationTicks >= SWARM_TELL_FLOOR_TICKS,
+  assert.ok(telegraph.payload.durationTicks >= DOCTRINE_TELEGRAPH_TICKS,
     'the call tell holds the 0.6 s floor');
   assert.equal(reaver.data.swarmPackCalled, true, 'the call latches once');
   // Tick through the call beat — the pack lands as ordinary stream bodies.

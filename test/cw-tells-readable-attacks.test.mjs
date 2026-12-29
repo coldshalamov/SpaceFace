@@ -21,7 +21,6 @@ import {
   CombatDoctrineId,
   CombatDoctrineRuntime,
   DOCTRINE_TELEGRAPH_TICKS,
-  SWARM_TELL_FLOOR_TICKS,
   doctrineTellTicks,
 } from '../src/ai/combatDoctrine.js';
 import * as counterplayCatalog from '../src/ai/counterplay/catalog.js';
@@ -65,7 +64,6 @@ test('CW-TELLS 3: the tell clock reads the design\'s 0.6 s floor in every owner'
   // The owner's sentence (03_COMBAT §9): every attack telegraphs ≥ 0.6 s. One clock, four
   // owners — the doctrine beat, the Swarm floor, the halo cue and the choreography stage.
   assert.equal(DOCTRINE_TELEGRAPH_TICKS, 36, 'the doctrine beat is 36 fixed ticks (0.6 s)');
-  assert.equal(SWARM_TELL_FLOOR_TICKS, 36, 'the Swarm floor is the same 0.6 s');
   assert.equal(TELEGRAPH_CUE_TICKS, DOCTRINE_TELEGRAPH_TICKS, 'the halo cue reads the doctrine clock');
   assert.equal(COMBAT_TELEGRAPH_FLOOR_TICKS, DOCTRINE_TELEGRAPH_TICKS,
     'the choreography telegraph stage reads the same floor');
@@ -82,9 +80,8 @@ test('CW-TELLS 3: every counterplay doctrine winds up on the one doctrine tell c
   assert.equal('TELEGRAPH_TICKS' in counterplayCatalog, false,
     'counterplay no longer owns a second tell clock');
   assert.equal(doctrineTellTicks(null), DOCTRINE_TELEGRAPH_TICKS);
-  assert.equal(doctrineTellTicks({ swarmTellFloor: true }),
-    Math.max(DOCTRINE_TELEGRAPH_TICKS, SWARM_TELL_FLOOR_TICKS),
-    'the Swarm floor helper is the same clock, not a second constant');
+  assert.equal(doctrineTellTicks({ swarmTellFloor: true }), DOCTRINE_TELEGRAPH_TICKS,
+    'the Swarm tell reads the one doctrine clock, not a second constant');
 
   const contact = (id, role, x, z, extra = {}) => ({
     id, role, kind: 'ship', team: 0, pos: { x, z }, vel: { x: 0, z: 0 }, rot: 0,
@@ -184,7 +181,7 @@ test('CW-TELLS 3: the live counterplay sensor carries the Swarm tell-floor marke
   };
   const input = counterplaySensorInput({ playerId: 1, entities: new Map([[5, entity]]) }, entity, { contacts: [] });
   assert.equal(input.self.swarmTellFloor, true);
-  assert.equal(doctrineTellTicks(input.self), Math.max(DOCTRINE_TELEGRAPH_TICKS, SWARM_TELL_FLOOR_TICKS));
+  assert.equal(doctrineTellTicks(input.self), DOCTRINE_TELEGRAPH_TICKS);
 });
 
 test('CW-TELLS 3: the adventure doctrine machine holds the flare for the full 36-tick beat', () => {

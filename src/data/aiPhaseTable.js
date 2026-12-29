@@ -23,7 +23,6 @@ export const CombatDoctrineId = Object.freeze({
 
 // Both modes promise at least 0.6 seconds of warning at 60 fixed ticks per second.
 export const DOCTRINE_TELEGRAPH_TICKS = 36;
-export const SWARM_TELL_FLOOR_TICKS = DOCTRINE_TELEGRAPH_TICKS;
 export const MIN_AI_RESPONSE_WINDOW_S = 1;
 export function doctrineTellTicks() {
   return DOCTRINE_TELEGRAPH_TICKS;
