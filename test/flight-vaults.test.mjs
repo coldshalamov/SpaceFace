@@ -12,7 +12,7 @@ import { sectorLocalToGlobalForSector, sectorMembershipAtGlobal } from '../src/d
 import { COMMODITY_BY_ID } from '../src/data/commodities.js';
 import { chartZoneAt } from '../src/data/sectorZones.js';
 import { worldLoadRecovery } from '../src/data/worldOneOffs.js';
-import { belowPassage } from '../src/world/flightPassageRun.js';
+import { holdPassageHeight } from '../src/world/flightPassageRun.js';
 import { approachPassage } from '../src/world/flightPassageLayout.js';
 
 // Pilot-sized turning points in open space. The last point is in grappling
@@ -68,8 +68,10 @@ test('six side vaults chart at clear water with their own sealed cargo and no ov
       }
     }
     for (const e of rows) assert.equal(sectorMembershipAtGlobal(e.pos), vault.sectorId);
-    assert.equal(belowPassage(state, { pos:{ ...center, y:-49 } }), true);
-    assert.equal(belowPassage(state, { pos:{ ...at(0, 295), y:-49 } }), false);
+    for (const y of [-49, 117]) {
+      assert.equal(holdPassageHeight(state, { pos:{ ...center, y } }), true);
+      assert.equal(holdPassageHeight(state, { pos:{ ...at(0, 295), y } }), false);
+    }
   }
   assert.deepEqual(conflicts, []);
 });

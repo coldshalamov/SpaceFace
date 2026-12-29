@@ -53,20 +53,20 @@ export function mountedPassageRows(state, center, radius) {
   return a.rows;
 }
 
-// Keep a pilot who releases W or switches views under a beam from being
-// driven up into it. A positive pitch command still belongs to the pilot.
-export function belowPassage(state, ship) {
-  if (!(ship.pos.y < -25)) return false;
+// Keep a pilot who lets go of pitch or changes view from being levelled
+// into the structure, whether coasting under a beam or skimming the top.
+// A deliberate pitch input always wins.
+export function holdPassageHeight(state, ship) {
+  if (!(Math.abs(ship.pos.y) > 25)) return false;
   const a = currentAttempt(state);
   if (!a) return false;
   const { cos, sin, spans } = a.site;
   const dx = ship.pos.x - a.first.pos.x, dz = ship.pos.z - a.first.pos.z;
   const x = dx * cos + dz * sin, z = dz * cos - dx * sin;
   if (a.vault && Math.abs(x - a.vault.offset) < 229 && Math.abs(z) < 233) {
-    // The vault is bounded by full-depth walls. Stay under adjoining decks
-    // until the pilot asks to climb, or emerges through the end of the wreck.
     return true;
   }
+  if (ship.pos.y > 0) return Math.abs(x) < 130 && Math.abs(z) < 192;
   return Math.abs(x) < 130 && z > spans[0][2] - 80 && z < spans[spans.length - 1][2] + 80;
 }
 

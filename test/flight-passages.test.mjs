@@ -299,16 +299,19 @@ test('autopilot, a flyover, skipping a turn, teleport and a dead hull do not cou
   assert.deepEqual(events, []);
 });
 
-test('release and switching overhead beneath a roof hold depth until the trailing edge clears', () => {
+for (const y of [-52, 92]) test('release and switching overhead hold Y ' + y + ' until clear of the deck', () => {
   const f = rig(FLIGHT_PASSAGES[2]), { ship, state, at } = f;
-  Object.assign(ship.pos, at(0, 0), { y: -52 });
+  Object.assign(ship.pos, at(0, 0), { y });
   ship.vel.y = 0;
   for (let i = 0; i < 60; i++) {
     if (i < 30) stepChaseFlight(ship, state, { turn: 0 }, 0, 1 / 60, 1);
     else levelChaseFlight(ship, 1 / 60, state);
     assert.equal(ship.vel.y, 0);
   }
+  stepChaseFlight(ship, state, { turn: 0 }, -Math.sign(y), 1 / 60, 1);
+  assert.ok(ship.vel.y * y < 0, 'manual pitch can always return to the deck');
+  ship.vel.y = 0;
   Object.assign(ship.pos, at(...exit));
   levelChaseFlight(ship, 1 / 60, state);
-  assert.ok(ship.vel.y > 0);
+  assert.ok(ship.vel.y * y < 0);
 });
