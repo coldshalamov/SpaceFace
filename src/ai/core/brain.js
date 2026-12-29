@@ -1927,7 +1927,7 @@ export class AICoreBrain {
     const wingPass = corsairWingPass(e, tick);
     // The screen moves with the same ward its interception policy protects.
     // Once the capital dies it can rally to a survivor or fight alone.
-    let screen = null;
+    let screen = null, screenGap = Infinity;
     if (zealot && !fleeing && !panicked && !searching) {
       screen = rec.screenPost || peel || waiting;
       if (!screen && formation?.wait && formation.first === rec) screen = formation.through;
@@ -1946,6 +1946,7 @@ export class AICoreBrain {
       const seat = screen || wingPass;
       const gx = seat.x - ex, gz = seat.z - ez;
       const distance = Math.hypot(gx, gz);
+      if (screen) screenGap = distance;
       goalX = gx / (distance || 1); goalZ = gz / (distance || 1);
       weight = (screen ? 1.4 : 1.6) * w.goal;
       width = screen ? 0.1 : 0.05;
@@ -2151,6 +2152,11 @@ export class AICoreBrain {
       if (cl > spread) addInterest(interest, cx / cl, cz / cl, w.cohesion * 0.5 * Math.min(1, (cl - spread) / 200));
     }
 
+    // A returning Warden has a finite post, like a gate guard. Looking past
+    // it with cruising clearance can close both shoulders around a packmate.
+    if (screen && !routed && pairs && doctrine?.phase === 'screen_approach'
+        && e.data.swarmSpecialist?.kind === 'warden'
+        && (diveReach ?? pairReach(toPx, toPz, pairs.dive)) > 1) holdGap = screenGap;
     const governorTop = huntingApproach ? huntSpeed : cruise;
     const ttc = this._steerHazards(rec, tick, ex, ez, evx, evz, radius, speed, holdGap, governorTop);
     this._avoidShips(rec, ex, ez, evx, evz, radius, danger);
