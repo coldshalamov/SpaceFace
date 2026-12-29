@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {normalizeRescuedWorkers} from '../src/systems/rescuedWorkerReturn.js';
 import {rescuedWorkerMemoryFor,createContactHailOffer,contactHailAvailability} from '../src/data/contactHail.js';
 import { boot, SECTOR } from './helpers/rescued-worker-flight.mjs';
+import { campaignStore } from './helpers/campaignStore.mjs';
 
 function offer(t,hull){t.state.player.targetId=hull.id;t.state.mode='flight';t.state.ui.docked=false;Object.assign(t.state.entities.get(t.state.playerId).pos,hull.pos);const availability=contactHailAvailability(t.state);assert.equal(availability.enabled,true);return createContactHailOffer(t.state,availability,'rhea-hail',t.state.simTime+10);}
 // H2 helpers: durable identity snapshot (excludes lifecycle stamps, the migrated
@@ -213,4 +214,112 @@ test('H2 delayed rescue replay after acknowledged worker loss cannot revive them
   assert.equal(t.rec().outcome,'lost');assert.equal(t.rec().lostAtS,lossAt);assert.equal(t.hulls().length,0);
   assertControl(t,control,'post-replay reload');
  }finally{t.close();}
+});
+
+// D4 save-boundary sweep: public-envelope cuts at every stage this fixture reaches
+// (adrift = before accepting, pending = after accepting, transit = in transit at
+// due-1, handover = returned body, receipt = acknowledged hail, cleanup = loss).
+// Each cut is compared against uninterrupted play and against a second
+// independent restore into a fresh boot, on explicit durable keys only.
+const D4_MISSING='«missing»';
+const d4Field=(obj,key)=>(key in obj?obj[key]:D4_MISSING);
+function d4WorkerDurable(t){
+ const rec=t.rec();
+ return {
+  outcome:d4Field(rec,'outcome'),rescuedAtS:d4Field(rec,'rescuedAtS'),returnDueAtS:d4Field(rec,'returnDueAtS'),
+  returnedAtS:d4Field(rec,'returnedAtS'),lostAtS:d4Field(rec,'lostAtS'),hailAcknowledgedAtS:d4Field(rec,'hailAcknowledgedAtS'),
+  personKey:d4Field(rec,'personKey'),memoryId:d4Field(rec,'memoryId'),victimId:d4Field(rec,'victimId'),
+  routeIds:rec.workplace?rec.workplace.route.map(w=>w.id):D4_MISSING,
+  people:Object.keys(t.state.player.uniqueWrecks.rescuedWorkers.people).length,
+  hulls:t.hulls().length,simTime:t.state.simTime,credits:d4Field(t.state.player,'credits'),
+ };
+}
+function d4AssertDurableEqual(actual,expected,label){
+ for(const key of Object.keys(expected)){
+  const a=JSON.stringify(actual[key]),e=JSON.stringify(expected[key]);
+  assert.equal(a,e,`D4 ${label}: first disagreement field=${key} expected=${e} actual=${a} (full expected=${JSON.stringify(expected)} actual=${JSON.stringify(actual)})`);
+ }
+}
+function d4WorkerPrefix(t,cut){
+ if(cut==='adrift')return;
+ t.state.simTime=25;t.rescue();const due=t.rec().returnDueAtS;
+ if(cut==='pending')return;
+ t.state.simTime=due-1;t.host._rescuedWorkers.sync();
+ if(cut==='transit')return;
+ t.state.simTime=due;t.host._rescuedWorkers.sync();
+ if(cut==='handover')return;
+ // Production ticks stamp hail capability on the returned hull; step so this
+ // fixture reaches the same acknowledged stage uninterrupted play reaches.
+ for(let i=0;i<120;i++)t.sim.step();
+ t.state.simTime=130;t.bus.emit('contactHail:offer',offer(t,t.hulls()[0]));
+ if(cut==='receipt')return;
+ const dead=t.hulls()[0];t.state.simTime=150;
+ t.bus.emit('entity:killed',{id:dead.id});dead.alive=false;t.state.entities.delete(dead.id);
+}
+function d4WorkerSuffix(t){
+ let rec=t.rec();
+ if(rec.outcome==='adrift'){t.state.simTime=25;t.rescue();rec=t.rec();}
+ if(rec.outcome==='rescued'){t.state.simTime=rec.returnDueAtS;t.host._rescuedWorkers.sync();rec=t.rec();}
+ if(rec.outcome==='returned'&&rec.hailAcknowledgedAtS==null){
+  for(let i=0;i<120;i++)t.sim.step();
+  t.state.simTime=130;
+  const first=offer(t,t.hulls()[0]);
+  assert.match(first.lines.join(' '),/YOU PULLED MY POD/);
+  t.bus.emit('contactHail:offer',first);
+  rec=t.rec();
+ }
+ if(rec.outcome==='returned'){
+  const dead=t.hulls()[0];t.state.simTime=150;
+  t.bus.emit('entity:killed',{id:dead.id});dead.alive=false;t.state.entities.delete(dead.id);
+ }
+ t.state.simTime=650;t.host._rescuedWorkers.sync();
+}
+const D4_WORKER_AT_CUT={
+ adrift:{outcome:'adrift',rescuedAtS:null,returnDueAtS:null,returnedAtS:null,lostAtS:null,hailAcknowledgedAtS:null,hulls:0},
+ pending:{outcome:'rescued',rescuedAtS:25,returnedAtS:null,lostAtS:null,hailAcknowledgedAtS:null,hulls:0},
+ transit:{outcome:'rescued',rescuedAtS:25,returnedAtS:null,hulls:0},
+ handover:{outcome:'returned',returnedAtS:'__due__',lostAtS:null,hailAcknowledgedAtS:null,hulls:1},
+ receipt:{outcome:'returned',hailAcknowledgedAtS:130,hulls:1},
+ cleanup:{outcome:'lost',lostAtS:150,hulls:0},
+};
+for(const cut of Object.keys(D4_WORKER_AT_CUT)){
+ test(`D4 rescued-worker save-boundary sweep: ${cut} cut resumes to the uninterrupted durable result`,async ctx=>{
+  let t=null,t2=null;
+  try{
+   t=boot(ctx);const saver=t.sim.registry.get('save');
+   d4WorkerPrefix(t,cut);
+   const atCut=d4WorkerDurable(t);
+   for(const [k,v] of Object.entries(D4_WORKER_AT_CUT[cut])){
+    const expected=v==='__due__'?atCut.returnDueAtS:v;
+    assert.deepEqual(atCut[k],expected,`${cut} at-cut durable field=${k}`);
+   }
+   if(cut==='transit')assert.equal(atCut.simTime,atCut.returnDueAtS-1,'transit cut sits one tick before due');
+   const env=JSON.parse(JSON.stringify(saver.serialize('quick')));
+   d4WorkerSuffix(t);const control=d4WorkerDurable(t);
+   assert.equal(saver.loadEnvelope(JSON.parse(JSON.stringify(env)),'quick'),true,`${cut}: same-sim envelope restore`);
+   d4WorkerSuffix(t);
+   d4AssertDurableEqual(d4WorkerDurable(t),control,`${cut} resumed`);
+   t2=boot(ctx);
+   assert.equal(t2.sim.registry.get('save').loadEnvelope(JSON.parse(JSON.stringify(env)),'quick'),true,`${cut}: fresh-sim envelope restore`);
+   d4WorkerSuffix(t2);
+   d4AssertDurableEqual(d4WorkerDurable(t2),control,`${cut} second-restore`);
+  }finally{t2?.close();t?.close();}
+ });
+}
+test('D4 rescued worker: handover cut through actual temporary disk resumes to the uninterrupted durable result',async ctx=>{
+ let t=null,t2=null;
+ try{
+  const {store}=await campaignStore(ctx);
+  t=boot(ctx);const saver=t.sim.registry.get('save');saver.helpers.saveFileStore=store;
+  t.state.simTime=25;t.rescue();const due=t.rec().returnDueAtS;
+  t.state.simTime=due;t.host._rescuedWorkers.sync();
+  assert.equal(t.hulls().length,1);
+  assert.equal(await saver.saveAsync('quick'),true,'handover saves to temporary disk');
+  d4WorkerSuffix(t);const control=d4WorkerDurable(t);
+  t.close();t=null;
+  t2=boot(ctx);const saver2=t2.sim.registry.get('save');saver2.helpers.saveFileStore=store;
+  assert.equal(await saver2.load('latest'),true,'handover reloads from temporary disk into a fresh boot');
+  d4WorkerSuffix(t2);
+  d4AssertDurableEqual(d4WorkerDurable(t2),control,'handover disk resumed');
+ }finally{t2?.close();t?.close();}
 });

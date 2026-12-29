@@ -312,3 +312,121 @@ test('A2: a changed quantity under one receipt id conflicts without moving stock
     assert.equal(shelf() - before, 4);
   } finally { t.close(); }
 });
+
+// D4 save-boundary sweep: public-envelope cuts at every stage this fixture reaches
+// (before accepting, after accepting, in transit, at handover, after receipt,
+// after cleanup). Each cut is compared against uninterrupted play and against a
+// second independent restore into a fresh boot, on explicit durable keys only.
+const D4_MISSING = '«missing»';
+const d4Field = (obj, key) => (key in obj ? obj[key] : D4_MISSING);
+function d4TradeDurable(t, mid) {
+  const m = t.state.missions.active.find(x => x.id === mid);
+  return {
+    credits: t.state.player.credits,
+    cargoCells: d4Field(t.state.player.cargo.items, CELL),
+    // Fuel deliberately excluded: this fixture boots no world system, and
+    // fuel's durable owner is the world save section (world serialize /
+    // deserialize round-trip it in production boots). Asserting it here
+    // would grade a section this fixture cannot reach (D4 card rule).
+    simTime: t.state.simTime,
+    missionActive: !!m,
+    sealedRemaining: m ? d4Field(m.params, 'sealedRemaining') : D4_MISSING,
+    sealedDelivered: m ? d4Field(m.params, 'sealedDelivered') : D4_MISSING,
+    sealAccounted: m ? d4Field(m.params, 'sealAccounted') : D4_MISSING,
+    qty: m ? d4Field(m.params, 'qty') : D4_MISSING,
+    receipts: t.state.missions.receipts.filter(r => r.missionId === mid)
+      .map(r => [r.outcome, d4Field(r, 'reason'), r.rewardCr, r.contractCargoRemoved]),
+    completed: t.completed.map(r => r.missionId),
+    decantedCount: t.decanted.length,
+  };
+}
+function d4AssertDurableEqual(actual, expected, label) {
+  for (const key of Object.keys(expected)) {
+    const a = JSON.stringify(actual[key]), e = JSON.stringify(expected[key]);
+    assert.equal(a, e, `D4 ${label}: first disagreement field=${key} expected=${e} actual=${a} (full expected=${JSON.stringify(expected)} actual=${JSON.stringify(actual)})`);
+  }
+}
+const d4AtDest = (t) => {
+  t.state.world.currentSectorId = FIRST_TRADE_CONTRACT_DEST_SECTOR_ID;
+  t.state.ui.dockedStationId = FIRST_TRADE_CONTRACT_DEST_STATION_ID;
+};
+async function d4TradePrefix(t, cut) {
+  t.state.simTime = 10;
+  if (cut === 'beforeAccept') {
+    const offer = buildFirstTradeOffer(4242);
+    t.state.missions.boards.station_helios = { slots: [offer] };
+    return null;
+  }
+  const mid = t.accept().id;
+  if (cut === 'afterAccept') return mid;
+  assert.equal(addCargo(t.state, CELL, 2), 2);
+  if (cut === 'inTransit') { d4AtDest(t); assert.equal(t.m.deliverSealedPortion(mid, 3).removed, 3); }
+  if (cut === 'atHandover') {
+    d4AtDest(t);
+    assert.equal(t.m.deliverSealedPortion(mid, 3).removed, 3);
+    assert.equal(t.m.deliverSealedPortion(mid, 5).removed, 5);
+  }
+  if (cut === 'afterReceipt') t.deliver();
+  if (cut === 'afterCleanup') {
+    t.deliver();
+    await t.reload();
+    const r = t.yard.decantFuelCells();
+    assert.equal(r.cells, 2);
+    assert.equal(r.units, 48);
+  }
+  return mid;
+}
+function d4TradeSuffix(t, cut, midIn) {
+  t.completed.length = 0;
+  t.decanted.length = 0;
+  let mid = midIn;
+  if (mid == null) {
+    const offer = t.state.missions.boards.station_helios.slots[0];
+    assert.equal(t.m.acceptMission(offer.id), true);
+    mid = t.state.missions.active.find(x => x.sourceOfferId === offer.id).id;
+    assert.equal(addCargo(t.state, CELL, 2), 2);
+  }
+  const m = t.state.missions.active.find(x => x.id === mid);
+  if (m) {
+    d4AtDest(t);
+    const rem = d4Field(m.params, 'sealedRemaining');
+    if (typeof rem === 'number' && rem > 0) assert.equal(t.m.deliverSealedPortion(mid, rem).removed, rem);
+    t.deliver();
+  }
+  if (cut === 'afterCleanup') assert.equal(t.yard.decantFuelCells().ok, false, 'cleanup suffix cannot decant twice');
+  return mid;
+}
+const D4_TRADE_AT_CUT = {
+  beforeAccept: { missionActive: false, cargoCells: D4_MISSING, credits: 20000 },
+  afterAccept: { missionActive: true, sealedRemaining: 8, sealedDelivered: 0, cargoCells: 8 },
+  inTransit: { missionActive: true, sealedRemaining: 5, sealedDelivered: 3, cargoCells: 7 },
+  atHandover: { missionActive: true, sealedRemaining: 0, sealedDelivered: 8, cargoCells: 2 },
+  afterReceipt: { missionActive: false, credits: 20760, receipts: [['completed', null, 760, 0]] },
+  afterCleanup: { missionActive: false, credits: 20760, cargoCells: D4_MISSING },
+};
+for (const cut of Object.keys(D4_TRADE_AT_CUT)) {
+  test(`D4 first-trade save-boundary sweep: ${cut} cut resumes to the uninterrupted durable result`, async (tc) => {
+    let t = null, t2 = null;
+    try {
+      t = boot(tc);
+      const saver = t.sim.registry.get('save');
+      const mid0 = await d4TradePrefix(t, cut);
+      const atCut = d4TradeDurable(t, mid0);
+      for (const [k, v] of Object.entries(D4_TRADE_AT_CUT[cut]))
+        assert.deepEqual(atCut[k], v, `${cut} at-cut durable field=${k}`);
+      const env = JSON.parse(JSON.stringify(saver.serialize('quick')));
+      const control = d4TradeDurable(t, d4TradeSuffix(t, cut, mid0));
+      assert.equal(saver.loadEnvelope(JSON.parse(JSON.stringify(env)), 'quick'), true, `${cut}: same-sim envelope restore`);
+      const resumed = d4TradeDurable(t, d4TradeSuffix(t, cut, mid0));
+      d4AssertDurableEqual(resumed, control, `${cut} resumed`);
+      t2 = boot(tc);
+      const saver2 = t2.sim.registry.get('save');
+      assert.equal(saver2.loadEnvelope(JSON.parse(JSON.stringify(env)), 'quick'), true, `${cut}: fresh-sim envelope restore`);
+      const second = d4TradeDurable(t2, d4TradeSuffix(t2, cut, mid0));
+      d4AssertDurableEqual(second, control, `${cut} second-restore`);
+    } finally {
+      t2?.close();
+      t?.close();
+    }
+  });
+}

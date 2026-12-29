@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { openPlayerProfile } from '../src/save/store/playerProfile.js';
-import { campaignStore } from './helpers/campaignStore.mjs';
+import { campaignStore, campaignFlight } from './helpers/campaignStore.mjs';
+import { createSaveFileHost } from '../scripts/lib/saveFileHost.cjs';
+import { createSaveFileStore } from '../src/save/store/saveFileStore.js';
+import { readFile, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { save as saveDefinition } from '../src/save/saveSystem.js';
@@ -368,4 +372,81 @@ test('a late-completing load cannot overwrite a newer accepted run', async () =>
     preparedC, 'a-slot', { acceptSeq: harness.save._restoreSequence });
   assert.equal(fresh, true);
   assert.equal(harness.state.economy.marker, 'world-a', 'a current-generation load still restores');
+});
+
+// D4 blocked/corrupt save integrity on actual temporary disk: a save blocked
+// before its commit step must leave the previous valid slot readable and
+// byte-identical; a corrupt envelope must leave live state and the disk slot
+// untouched. Durable keys are explicit: credits, simTime clock, slot bytes.
+async function listSlotFiles(root, dir = root, out = []) {
+  for (const ent of await readdir(dir, { withFileTypes: true })) {
+    const p = join(dir, ent.name);
+    if (ent.isDirectory()) await listSlotFiles(root, p, out);
+    else out.push(p.slice(root.length + 1));
+  }
+  return out;
+}
+async function quickSlotBytes(t, root) {
+  const rel = (await listSlotFiles(root)).find(x => x.endsWith('quick.sfs'));
+  assert.ok(rel, 'quick slot file exists on temporary disk');
+  return { rel, bytes: await readFile(join(root, rel)) };
+}
+for (const step of ['write', 'verify']) {
+  test(`D4 blocked save at ${step} leaves the previous slot byte-identical and readable`, async t => {
+    const { save: saver, state, root, store } = await campaignFlight(t);
+    assert.equal(await saver.saveAsync('quick'), true);
+    const savedSimTime = state.simTime;
+    assert.equal(state.player.credits, 2000);
+    const { rel, bytes: before } = await quickSlotBytes(t, root);
+    const host = createSaveFileHost(root, { afterStep(at) { if (at === step) throw new Error('injected interruption'); } });
+    saver.helpers.saveFileStore = createSaveFileStore(host.request);
+    state.player.credits = 9001;
+    assert.equal(await saver.saveAsync('quick'), false, `save blocked at ${step} must report failure`);
+    saver.helpers.saveFileStore = store;
+    const after = await readFile(join(root, rel));
+    assert.ok(before.equals(after),
+      `D4 ${step}: previous slot byte-identical after blocked save (before=${before.length}B actual=${after.length}B)`);
+    assert.equal((await listSlotFiles(root)).some(x => x.endsWith('.tmp')), false, 'no temp file left behind');
+    state.player.credits = 0;
+    state.simTime = savedSimTime + 500;
+    assert.equal(await saver.load('latest'), true, 'previous slot still readable');
+    assert.equal(state.player.credits, 2000, 'durable credits field=credits expected=2000');
+    assert.equal(state.simTime, savedSimTime, 'durable clock field=simTime');
+  });
+}
+test('D4 blocked save at backup leaves the previous slot byte-identical in .bak and readable', async t => {
+  const { save: saver, state, root, store } = await campaignFlight(t);
+  assert.equal(await saver.saveAsync('quick'), true);
+  assert.equal(await saver.saveAsync('quick'), true, 'second completed save leaves a .bak');
+  const { bytes: before } = await quickSlotBytes(t, root);
+  const host = createSaveFileHost(root, { afterStep(at) { if (at === 'backup') throw new Error('injected interruption'); } });
+  saver.helpers.saveFileStore = createSaveFileStore(host.request);
+  state.player.credits = 9001;
+  assert.equal(await saver.saveAsync('quick'), false, 'save blocked at backup must report failure');
+  saver.helpers.saveFileStore = store;
+  const bakRel = (await listSlotFiles(root)).find(x => x.endsWith('quick.bak'));
+  assert.ok(bakRel, 'previous slot preserved as .bak');
+  const bakBytes = await readFile(join(root, bakRel));
+  assert.ok(before.equals(bakBytes),
+    `D4 backup: previous slot byte-identical in .bak (before=${before.length}B actual=${bakBytes.length}B)`);
+  state.player.credits = 0;
+  assert.equal(await saver.load('latest'), true, 'previous slot still readable through the backup');
+  assert.equal(state.player.credits, 2000, 'durable credits field=credits expected=2000');
+});
+test('D4 corrupt envelope load leaves live durable state and the disk slot untouched', async t => {
+  const { save: saver, state, root } = await campaignFlight(t);
+  assert.equal(await saver.saveAsync('quick'), true);
+  const { rel, bytes: before } = await quickSlotBytes(t, root);
+  const tampered = JSON.parse(JSON.stringify(saver.serialize('quick')));
+  tampered.data.player.credits += 777; // stale checksum: a corrupt candidate
+  state.player.credits = 424242;
+  state.simTime = 999;
+  assert.equal(saver.loadEnvelope(tampered, 'quick'), false, 'corrupt envelope must be rejected');
+  assert.equal(state.player.credits, 424242, 'live credits untouched field=credits');
+  assert.equal(state.simTime, 999, 'live clock untouched field=simTime');
+  const after = await readFile(join(root, rel));
+  assert.ok(before.equals(after),
+    `D4 corrupt: disk slot byte-identical (before=${before.length}B actual=${after.length}B)`);
+  assert.equal(await saver.load('latest'), true, 'disk slot still readable after the corrupt attempt');
+  assert.equal(state.player.credits, 2000, 'durable credits field=credits expected=2000');
 });
