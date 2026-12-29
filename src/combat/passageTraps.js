@@ -4,7 +4,7 @@ import { isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { projectileAtContact } from '../core/projectileFlight.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { isSurfaceContactReceipt } from '../core/surfaceContact.js';
-import { PASSAGE_BY_SECTOR } from '../data/flightPassages.js';
+import { PASSAGE_BY_SECTOR, passageTrapKey, passageTrapSpent } from '../data/flightPassages.js';
 import { getDressingRow, isSolidDressingRow } from '../world/dressingTable.js';
 import { mountedPassageRows } from '../world/flightPassageRun.js';
 import { publishBlastShove } from './blastShove.js';
@@ -140,9 +140,9 @@ export function hitPassageTrap(owner, hit) {
   if (!pilot?.alive || pilot.flags?.docked || shot?.type !== 'projectile' || shot.id !== hit.projectileId
       || shot.ownerId !== pilot.id || hit.bolt?.sourceLife !== pilot.occupantGeneration) return;
   heard.add(r);
-  const ready = site.id + '_trap_' + index + '_ready';
+  const ready = passageTrapKey(site, index);
   const arc = trap.kind === 'drain';
-  if (state.simTime < state.story.flags[ready]) {
+  if (passageTrapSpent(state, ready)) {
     hint(owner, arc ? 'Drum recharging · try another' : 'Vent cooling · try the other side');
     return;
   }

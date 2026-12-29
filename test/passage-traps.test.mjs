@@ -61,7 +61,7 @@ function assertFlightText(state, receipts, match) {
 // Nyx starts with just the pilot and a loose load. At Ashfall the fixture
 // places an inbound sector-level raider. Neither fixture creates a shot,
 // moves a body after spawn or writes an impact.
-async function visit(t, site, { east = false, enemy, foes, still = false } = {}) {
+async function visit(t, site, { east = false, enemy, foes, still = false, from } = {}) {
   const flight = [input, scanner, ...(still ? [] : [createTacticalAISystem(), aiPorts]), actions, flightV3, physics,
     combat, tetherGameplay, collisionConsequences, tumbleStates, weapons, encounterDirector];
   const sim = createSimulation({ seed: 4242, systems: [...flight, spawnBudget, world, missions], updateOrder: flight });
@@ -77,7 +77,7 @@ async function visit(t, site, { east = false, enemy, foes, still = false } = {})
   const at = (x, z) => sectorLocalToGlobalForSector(passagePoint(site, x, z), site.sectorId);
   const pilot = sim.spawn(makeShipEntitySpec(NEW_GAME.shipId, {
     isPlayer: true, team: 0, player: state.player, factionId: 'faction_free',
-    pos: site === nyx ? at(76, -65) : east ? at(139, 6) : at(-147, -100),
+    pos: from ? at(...from) : site === nyx ? at(76, -65) : east ? at(139, 6) : at(-147, -100),
     rot: site.rot + (site === nyx ? Math.PI : -Math.PI / 2),
     fittings: fittingsFromDefaultModules(NEW_GAME.shipId, NEW_GAME.fittedModules.slice()),
   }));
@@ -275,4 +275,96 @@ test('Cracked Moon · a warned switchgear broadcast tempts one Wasp across the t
   assert.equal(load.hull, startHull);
   assert.equal(state.player.tether?.targetId, load.id);
   t.diagnostic('Wasp into truss at ' + impact.speed.toFixed(2) + ', cargo hull ' + load.hull);
+});
+
+test('Blackglass Stays · only the nearest shield arcs and the three drums charge independently', async t => {
+  const { sim, state, pilot, ships, bar, fire, hits, damage, cues, toasts } = await visit(t, nyx, {
+    still: true, from: [-313, -65],
+    foes: [[-219, -150], [-138, -122], [-161, 52], [-131, 209]],
+  });
+  const [near, spare, middle, far] = ships;
+  const start = near.shield;
+  const recharge = nyx.id + '_trap_2_ready';
+  const pulse = i => {
+    fire(i);
+    sim.runTicks(60);
+    assert.ok(hits.some(e => e.by === pilot.id && e.to === bar(i).id));
+  };
+  // A duplicate delivery on the same tick must not spend a second charge.
+  sim.bus.on('projectile:hit', e => {
+    if (e.ownerId === pilot.id) sim.registry.get('combat').onHit(e);
+  });
+  pulse(2);
+  assert.deepEqual(damage.map(e => e.targetId), [near.id]);
+  assert.ok(near.shield < start && start - near.shield <= 120.01);
+  const next = state.story.flags[recharge];
+  assert.ok(next > state.simTime + 14 && next <= state.simTime + 16);
+  const owner = sim.registry.get('missions');
+  owner.deserialize(JSON.parse(JSON.stringify(owner.serialize())));
+  pulse(3);
+  pulse(4);
+  assert.deepEqual(damage.map(e => e.targetId), [near.id, middle.id, far.id]);
+  assert.equal(cues.length, 3);
+  sim.runTicks(240);
+  pulse(2);
+  assert.equal(cues.length, 3, 'the spent drum stays cold after restoring its story record');
+  assertFlightText(state, toasts, /Drum recharging/);
+  assert.equal(state.story.flags[recharge], next);
+  assert.ok(!damage.some(e => e.targetId === spare.id));
+  sim.runTicks(Math.ceil((next - state.simTime) * 60));
+  pulse(2);
+  assert.equal(cues.length, 4, 'the original drum can discharge again after sixteen seconds');
+  assert.ok(state.story.flags[recharge] > next);
+});
+
+test('Cracked Moon · a vent ignores screened, low, disengaged, surrendered, friendly and boss hulls', async t => {
+  const { sim, state, pilot, bar, ships, fire, hits, cues, toasts } = await visit(t, ash, {
+    still: true,
+    foes: [
+      [-274, -24, e => { e.data.encounterBoss = true; }],
+      [-274, 40, e => { e.data.ai.fsm = 'surrender'; }],
+      [-313, 8, e => { e.data.combat.targetId = null; }],
+      [-173, -52, e => { e.pos.y = -46; }],
+      [-179, 8, e => { e.team = 2; }],
+      [-135, 8], // headed for the player, but a friendly ship screens the pulse
+    ],
+  });
+  fire(4);
+  sim.runTicks(48);
+  assert.ok(hits.some(e => e.by === pilot.id && e.to === bar(4).id));
+  assert.equal(cues.length, 0);
+  assert.ok(ships[3].pos.y < -25);
+  assert.equal(state.story.flags[ash.id + '_trap_4_ready'], undefined);
+  assertFlightText(state, toasts, /Lure an attacker/);
+  for (const foe of ships) assert.equal(readRecentImpulseProvenance(foe, state.tick, 75, true), null);
+  assert.equal(ships.at(-1).data.combat.targetId, pilot.id);
+});
+
+test('Cracked Moon · ordinary rock keeps its cover role, a vent pushes two visible pursuers', async t => {
+  const { sim, state, pilot, bar, ships, fire, hits, cues, toasts } = await visit(t, ash, {
+    still: true, foes: [[-153, -23], [-169, 52]],
+  });
+  fire(3);
+  sim.runTicks(45);
+  assert.ok(hits.some(e => e.by === pilot.id && e.to === bar(3).id));
+  assert.equal(cues.length, 0, 'ordinary stone absorbs the pulse');
+  fire(4);
+  sim.runTicks(19);
+  assert.equal(cues.length, 1);
+  assertFlightText(state, toasts, /Attackers launched/);
+  for (const foe of ships) assert.equal(readRecentImpulseProvenance(foe, state.tick, 75, true)?.tag, 'slag_vent');
+});
+
+test('Cracked Moon · the Reaver can skip across two ribs, only its first driven strike pays', async t => {
+  const { sim, pilot, ships: [foe], bar, fire, damage, impacts } = await visit(t, ash, { enemy: 'reaver_pirate' });
+  sim.runTicks(45);
+  fire(4);
+  sim.runTicks(140);
+  const ribs = impacts.filter(e => [e.a, e.b].includes(foe.id) && e.speed > 90);
+  assert.deepEqual(ribs.map(e => e.a === foe.id ? e.b : e.a), [bar(2).id, bar(0).id]);
+  const paid = damage.filter(e => e.targetId === foe.id);
+  assert.equal(paid.length, 1);
+  assert.equal(paid[0].attackerId, pilot.id);
+  assert.equal(paid[0].tick, ribs[0].tick);
+  assert.ok(paid[0].shieldDamage > 90 && foe.shield > 0);
 });
