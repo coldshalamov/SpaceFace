@@ -123,10 +123,44 @@ export function rebuildWorldFromEntities(owner, Owner, entities, options) {
   return rebuildWorldFromEntitiesSteps(owner, Owner, entities, options, undefined, false).next().value;
 }
 
+// A sector rebuild can shift the ids of every prop. These fixed FX are absent
+// from the actor lists and can spin, but their world centres never move. Match
+// only a unique saved and live centre, and keep the actor remap independent.
+function savedDressingRows(restore, entities, { dressingById, liveEntities }) {
+  const occupied = new Set(entities.map(e => e?.id));
+  const byPosition = new Map();
+  for (const row of dressingById.values()) {
+    if (!row?.dressingResident || row.type !== 'fx' || row.alive === false || row.isPlayer
+      || !Number.isFinite(row.pos?.x) || !Number.isFinite(row.pos?.z)
+      || row.collides !== true || row.physicsBody?.dynamic !== false
+      || occupied.has(row.id) || liveEntities?.has(row.id)) continue;
+    const key = `${row.pos.x},${row.pos.z}`;
+    byPosition.set(key, byPosition.has(key) ? null : row);
+  }
+  const matches = new Map(), claimed = new Map();
+  for (const [id, saved] of restore.rows) {
+    if (saved.entityType !== 'fx' || saved.isPlayer || saved.floor || saved.vx || saved.vz || saved.wy) continue;
+    const row = byPosition.get(`${saved.x},${saved.z}`);
+    if (!row || saved.stableKey !== stableEntityKeyOf(row) || saved.sourceLife !== occupantGenerationOf(row)
+      || (restore.remap?.has(id) && String(restore.remap.get(id)) !== String(row.id))) continue;
+    if (claimed.has(row)) {
+      matches.delete(claimed.get(row));
+      continue;
+    }
+    claimed.set(row, id);
+    matches.set(id, row);
+  }
+  return matches;
+}
+
 export function* rebuildWorldFromEntitiesSteps(owner, Owner, entities = [], options = {}, yieldEvery = 16, paced = true) {
   owner._bodyPlugins.validateRestore(owner, options);
   const destinationBoundary = retainNativeDestination(owner);
   const bodyRestore = retainBodyRecords(options);
+  if (bodyRestore && options.dressingById?.size) {
+    bodyRestore.dressing = savedDressingRows(bodyRestore, entities, options);
+    if (bodyRestore.dressing.size) entities = [...entities, ...bodyRestore.dressing.values()];
+  }
   const originalContracts = new Map();
   for (const entity of entities) if (entity) originalContracts.set(entity, {
     spec: entity.physicsBody, data: entity.data, life: entity.occupantGeneration,
@@ -237,14 +271,18 @@ function restoreBodyRecords(owner, restore, originals, originalContracts, entiti
   }
   // One membership set for the whole row loop; Set identity matches includes identity.
   const entitySet = new Set(entities);
+  const rejoined = restore.dressing?.size ? new Set(restore.dressing.values()) : null;
   for (const [savedId, saved] of rows) {
     const remapped = remap ? remap.get(savedId) : null;
-    let id = remapped;
+    const dressing = restore.dressing?.get(savedId);
+    let id = dressing?.id ?? remapped;
     if (id == null && saved.stableKey) id = stableEntities.get(saved.stableKey)?.id ?? null;
     if (id == null) id = savedId;
     if (id == null) continue;
     const rec = byId.get(String(id));
     const entity = originals.get(rec?.entity), original = originalContracts.get(entity);
+    // A coincident numeric id from a different saved row cannot overwrite this prop.
+    if (dressing ? entity !== dressing : rejoined?.has(entity)) continue;
     if (!entity || entity.alive === false
       || !original || !entitySet.has(entity) || original.life !== entity.occupantGeneration
       || original.spec !== entity.physicsBody || original.data !== entity.data) continue;
@@ -583,10 +621,12 @@ function saveRecordPlain(value) {
 function orderEntitiesForRestore(entities, restore) {
   if (!restore?.rows.size) return entities;
   const rank = new Map(), stableRank = new Map();
+  let position = 0;
   for (const [savedId, row] of restore.rows) {
-    const id = restore.remap ? (restore.remap.get(savedId) ?? savedId) : savedId;
-    const r = rank.size;
-    if (id != null && !rank.has(String(id))) rank.set(String(id), r);
+    const dressing = restore.dressing?.get(savedId);
+    const id = dressing?.id ?? restore.remap?.get(savedId) ?? savedId;
+    const r = position++;
+    if (id != null && (dressing || !rank.has(String(id)))) rank.set(String(id), r);
     if (row && row.stableKey && !stableRank.has(row.stableKey)) stableRank.set(row.stableKey, r);
   }
   if (!rank.size) return entities;
