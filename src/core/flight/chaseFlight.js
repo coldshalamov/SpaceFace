@@ -15,6 +15,14 @@ export function isChaseFlight(state) {
   return !isPlayerSaucer(state.entities?.get?.(state.playerId));
 }
 
+// An overhead switch can leave the pilot flying under a passage for the
+// whole run. Keep real hull hits in 3D until the ship is back on the deck.
+export function usesSpatialGunAim(state) {
+  if (isChaseFlight(state)) return true;
+  return state.run?.kind === 'adventure' && Math.abs(state.entities?.get?.(state.playerId)?.pos?.y) > 0.025
+    && resolveSteeringView(state) === 'overhead' && !isRacingCorridorSession(state);
+}
+
 // Keep the belly clear of the non-colliding freight traffic below Helios.
 // The upper lane has room for a longer climb and a dive back through the Line.
 const OPEN_SKY = Object.freeze({ floorY: -72, ceilingY: 144 });

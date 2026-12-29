@@ -1,5 +1,5 @@
 import { isPlayerSaucer } from '../data/saucer.js';
-import { isChaseFlight } from '../core/flight/chaseFlight.js';
+import { isChaseFlight, usesSpatialGunAim } from '../core/flight/chaseFlight.js';
 import { createInputEdgeBuffer, BUFFERED_FLIGHT_VERBS } from './inputEdgeBuffer.js';
 import { projectSaucerControls } from '../core/flight/saucerControl.js';
 import { createFlightActionLedger } from '../runtime/flightActionLedger.js';
@@ -967,10 +967,18 @@ function mouseAimDuringViewChange(host, state, player, fresh, pressed) {
   return fresh;
 }
 
+// Same contact as the worker's cursor projection. This only reads the submitted
+// pixel. A near miss can still catch the Line, but cannot steer the gun.
+function localGunSurface(host) {
+  if (!host.helpers?.raycastToPlane || !host._tetherPointerOnCanvas || !host._screen?.active
+      || host.state?.mode !== 'flight' || host.state.input?.autoFire || !usesSpatialGunAim(host.state)) return null;
+  return worldPointer(host)?.pointerSurface?.(host._screen.x, host._screen.y);
+}
+
 function projectMouseAim(host) {
   // The worker reads the host projection. A local host still follows a moving camera between presses.
   return host.helpers?.raycastToPlane
-    ? host.helpers.raycastToPlane(host._ndc, host._rayHit || (host._rayHit = { x: 0, z: 0 }))
+    ? localGunSurface(host) || host.helpers.raycastToPlane(host._ndc, host._rayHit || (host._rayHit = { x: 0, z: 0 }))
     : host._laneCursorProjection;
 }
 
@@ -1305,9 +1313,14 @@ export function domMouseDownEvent(host, d = {}) {
         host._kbmActivityPending = true;
         return;
       }
-      if (!host._held?.(host.state, 'fire')
-        && !appendFlightEdge(host, { action: 'fire', pressed: true, source: 'mouse', capturedAt: d.capturedAt,
-          cursorWorld: d.cursorWorld })) return;
+      if (!host._held?.(host.state, 'fire')) {
+        // pointerPick ran during capture. Copy its reusable surface before the
+        // next picture, without changing the original plane used by F.
+        const surface = d.cursorWorld && localGunSurface(host);
+        const cursorWorld = surface ? { x: surface.x, y: surface.y, z: surface.z, active: true } : d.cursorWorld;
+        if (!appendFlightEdge(host, { action: 'fire', pressed: true, source: 'mouse', capturedAt: d.capturedAt,
+          cursorWorld })) return;
+      }
     }
     host._m0 = true;
   }

@@ -44,7 +44,7 @@ import { createSimLaneJournal } from './simLaneJournal.js';
 import { readWorldRunState } from './presentationFreeze.js';
 import { recordWorkerStop } from './blackBox.js';
 import { getWorldFrame } from '../render/worldFrame.js';
-import { isChaseFlight } from './flight/chaseFlight.js';
+import { isChaseFlight, usesSpatialGunAim } from './flight/chaseFlight.js';
 import { presentedFrameId, presentedRaycast } from '../render/frameView.js';
 import {
   setActivePoseFeed,
@@ -2806,7 +2806,7 @@ function buildLane({
     cursorScreen.has = true;
   }
 
-  function capturePointerWorld(sx = cursorScreen.x, sy = cursorScreen.y, over = tetherPointerOnCanvas) {
+  function capturePointerWorld(sx = cursorScreen.x, sy = cursorScreen.y, over = tetherPointerOnCanvas, gun = true) {
     if (state.mode !== 'flight' || state.render?.contextRecovery?.simPaused === true) return null;
     const hit = raycastCursor(sx, sy);
     if (!Number.isFinite(hit?.x) || !Number.isFinite(hit?.z)) return null;
@@ -2817,7 +2817,7 @@ function buildLane({
       const objects = registry?.get?.('ui')?.worldObject;
       const pick = objects?.pointerPick?.(sx, sy);
       if (pick) Object.assign(world, pick);
-      const surface = isChaseFlight(state) && objects?.pointerSurface?.(sx, sy);
+      const surface = (gun ? usesSpatialGunAim(state) : isChaseFlight(state)) && objects?.pointerSurface?.(sx, sy);
       if (surface) {
         world.x = surface.x; world.y = surface.y; world.z = surface.z;
       }
@@ -2828,7 +2828,7 @@ function buildLane({
   function captureTetherPointer() {
     if (!tetherPointerOnCanvas || state.input?.autoFire || state.input?.blocked
         || state.ui?.screenStack?.length || modalInputActive()) return { active: false };
-    return capturePointerWorld() || { active: false };
+    return capturePointerWorld(cursorScreen.x, cursorScreen.y, tetherPointerOnCanvas, false) || { active: false };
   }
 
   function projectionTetherPointer(projected) {
@@ -2845,7 +2845,7 @@ function buildLane({
   function appendCursorProjection(force) {
     const projected = raycastCursor();
     const tetherPointer = projectionTetherPointer(projected ?? null);
-    const contact = tetherPointer.active && isChaseFlight(state)
+    const contact = tetherPointer.active && usesSpatialGunAim(state)
       && registry?.get?.('ui')?.worldObject?.pointerSurface?.(cursorScreen.x, cursorScreen.y);
     const hit = contact || projected;
     const x = Number.isFinite(hit?.x) ? hit.x : null;

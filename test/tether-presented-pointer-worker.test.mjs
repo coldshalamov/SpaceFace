@@ -211,6 +211,34 @@ test('a displayed hull supplies gun elevation without changing the worker rope p
   assert.equal(state.input.aimWorld.y, 0, 'the overhead test ray sees the open flight plane beyond the roof');
 });
 
+test('worker overhead reads the displayed hull while the pilot is still below deck', async t => {
+  const s = await pointerScene(t, (spawn, player) => {
+    player.pos.y = -46;
+    return { target: spawn('asteroid', 120, 0, 13) };
+  });
+  s.main.camera.zoomView = 'overhead';
+  s.draw();
+  s.move(120, 0);
+  s.draw();
+  await s.flush();
+  assert.ok(s.player.pos.y < -25);
+  assert.ok(Math.abs(s.state.input.aimWorld.y - 1) < .001, 'held aim reads the actual surface');
+  assert.equal(s.state.input.tetherPointer.y, undefined);
+  const mouse = type => {
+    const e = { type, target: s.canvas, clientX: 760, clientY: 360, button: 0, buttons: type === 'mousedown' ? 1 : 0 };
+    s.dispatch(s.events, e);
+    s.dispatch(s.canvas, e);
+  };
+  mouse('mousedown');
+  await s.flush();
+  assert.equal(s.state.input.fire, true);
+  assert.ok(Math.abs(s.state.input.aimWorld.y - 1) < .001, 'the press keeps the height seen on the page');
+  mouse('mouseup');
+  await s.flush();
+  await s.press();
+  assert.equal(s.state.player.tether.targetId, s.targets.target.id);
+});
+
 test('Helios cargo stays on the solved line through blur and F lets go over the next HUD pick', async t => {
   const scene = await pointerScene(t, (spawn, pilot, state) => {
     state.world.currentSectorId = 'sector_helios_prime';
