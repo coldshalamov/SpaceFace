@@ -4,6 +4,7 @@ import { stampAssistChain } from '../src/combat/impulseKernel.js';
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { bootSimHost } from '../scripts/test-kit/simHost.mjs';
+import { placeEntity } from '../src/sim/runtime/simScenarioDriver.js';
 import { createBus } from '../src/core/eventBus.js';
 import { CRUCIBLE_ARENA_ID, CRUCIBLE_DEFAULT_STARTER_ID, crucibleSetupFor, requestCrucibleRun } from '../src/ui/crucibleLaunch.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
@@ -262,6 +263,7 @@ test('a pilot kicked by one Brood pass is braced for the next, and open again so
   const p = player(), system = h.registry.get('battle');
   brood.clear();
   await send(12 * 60); // the rounds above have already thrown him about
+  const start = { x: p.pos.x, z: p.pos.z, rot: p.rot };
   const kick = async (isBrood) => {
     const before = { x: p.vel.x, z: p.vel.z };
     system._shove(p, { x: 1, z: 0 }, 46, isBrood);
@@ -272,5 +274,8 @@ test('a pilot kicked by one Brood pass is braced for the next, and open again so
   assert.equal(await kick(true), false, 'the next, a moment later, only hurts');
   assert.equal(await kick(false), true, 'a push that is no Brood attack is not refused');
   await send(12 * 60);
+  // The two pushes can leave the pilot pinned against the Foundry ingots.
+  // Repeat on the same open lane with the same hull and its live brace clock.
+  placeEntity(p, start.x, start.z, start.rot);
   assert.equal(await kick(true), true, 'and he can be thrown again');
 });
