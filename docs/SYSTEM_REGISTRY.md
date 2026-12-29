@@ -72,7 +72,7 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | gyreSnare | [systems/gyreSnare.js](../src/systems/gyreSnare.js) | worker | 54 | table | 27 | 6 |
 | shieldPylons | [systems/shieldPylons.js](../src/systems/shieldPylons.js) | worker | 55 | table | 17 | 6 |
 | heldShield | [systems/heldShield.js](../src/systems/heldShield.js) | worker | 56 | table | 0 | 6 |
-| environmentalMachinery | [systems/environmentalMachinery.js](../src/systems/environmentalMachinery.js) | worker | 49 | table | 17 | 10 |
+| environmentalMachinery | [systems/environmentalMachinery.js](../src/systems/environmentalMachinery.js) | worker | 49 | table | 17 | 12 |
 | planetRuntime | [systems/planetRuntime.js](../src/systems/planetRuntime.js) | worker | 57 | table | 12 | 3 |
 | combat | [systems/combat.js](../src/systems/combat.js) | worker | 77 | table | 20 | 30 |
 | combatOutcome | [systems/combatOutcome.js](../src/systems/combatOutcome.js) | worker | 78 | near / 6 | 6 | 22 |
