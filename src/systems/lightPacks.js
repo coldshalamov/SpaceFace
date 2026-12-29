@@ -91,7 +91,7 @@ export function createLightPacks(battle) {
     const lead = raiders[0];
     const share = P.payGrowth * raiders.length / total;
     packs.set(live.id, {
-      id: live.id, led: true, left: total, claim: total, pending: [], next: 0, wave: 0, nextAt: state().simTime || 0, leaving: false,
+      id: live.id, encounterId: live.id, led: true, left: total, claim: total, pending: [], next: 0, wave: 0, nextAt: state().simTime || 0, leaving: false,
       bearing: Math.atan2(lead.pos.z - pilot.pos.z, lead.pos.x - pilot.pos.x),
       // The law clears the killer of a fighter that was plainly after him (lawSecurity: clearlyHostile and not
       // lawful). A row standing for one costs no standing with its own faction either.
@@ -102,7 +102,6 @@ export function createLightPacks(battle) {
 
   /** One wave beside (ox, oz) round `base`: led packs from the pilot, restored packs beside their own rows. */
   function wave(pack, ox, oz, base) {
-    if (!pack.left || (state().simTime || 0) < pack.nextAt || state().mode !== 'flight') return;
     const mix = mixOf(pack.tag.factionId);
     if (!mix) { pack.claim -= pack.left; pack.left = 0; return; }
     const rng = mulberry32(hash32(state().meta?.seed || 1, encounterId(pack.id), 'lightPack', pack.wave));
@@ -140,7 +139,7 @@ export function createLightPacks(battle) {
     const t = battle._table;
     if (!t) return pilot.pos;
     for (const [slot, rec] of tags) {
-      if (rec.packId !== pack.id) continue;
+      if (rec.packId !== pack.id || t.world.mark.GEN[slot] !== rec.gen) continue;
       const cls = t.world.mark.CLASS[slot];
       if (cls === L.HELD) { const f = battle.bodies?.bodyFacts?.(slot, rec.gen); if (f) return f; }
       else if (cls === L.ENEMY && !t.dead(slot)) return { x: t.x(slot), z: t.z(slot) };
@@ -212,26 +211,28 @@ export function createLightPacks(battle) {
       if (on && s.mode === 'flight' && pilot.alive !== false) {
         for (const id in lives) {
           const live = lives[id];
-          if (packs.has(id) || live?.deck !== 'combat' || P.excluded.includes(live.shapeId) || /_intro$/.test(live.shapeId)) continue;
+          if (live?.deck !== 'combat' || packs.has(id) || packs.has(savedId(id))
+            || P.excluded.includes(live.shapeId) || /_intro$/.test(live.shapeId)) continue;
           const raiders = raidersOf(live);
           if (raiders.length >= P.minRaiders && near(raiders) && fighting(live, raiders)) plan(live, raiders);
         }
       }
       for (const pack of packs.values()) {
-        const live = lives[pack.id];
-        // A restored pack (led false) has no encounter: a missing live record is not a reason to leave.
+        const live = lives[pack.encounterId];
+        // A restored pack can outlive its encounter. If both returned, the
+        // encounter still owns this one claim, including after the last kill.
         // Setting off and a dead pilot treat it like any other pack.
         if (!pack.leaving && (!on || pilot.alive === false || (pack.led && (!live || live.phase === 'done')))) {
           pack.leaving = true;
           pack.claim -= pack.left + pack.pending.length; pack.left = 0; pack.pending.length = 0;
           battle.dropQueued(pack.tag);
         }
-        if (!pack.leaving) {
+        if (!pack.leaving && pack.left && s.mode === 'flight' && (s.simTime || 0) >= pack.nextAt) {
           if (pack.led) { if (live && near(raidersOf(live))) wave(pack, pilot.pos.x, pilot.pos.z, pack.bearing); }
           else { const at = anchorOf(pack, pilot); wave(pack, at.x, at.z, Math.atan2(at.z - pilot.pos.z, at.x - pilot.pos.x)); }
         }
         // Over once its claim reaches nothing; a finished encounter gets no second pack.
-        if (pack.claim === 0 && (pack.leaving ? !live : !pack.led)) packs.delete(pack.id);
+        if (pack.claim === 0 && !live) packs.delete(pack.id);
       }
     },
 
@@ -317,6 +318,7 @@ export function createLightPacks(battle) {
      * Dead-marked rows, leaving packs and other classes (wreck pieces, mines) are not written.
      */
     serialize() {
+      if (!packs.size) return undefined;
       const t = battle._table, kinds = battle.kinds();
       const byPack = new Map();
       const add = (packId, row) => {
@@ -419,7 +421,7 @@ export function createLightPacks(battle) {
         const id = savedId(raw.id);
         if (packs.has(id)) continue;
         const tag = Object.freeze({ packId: id, factionId: raw.factionId, share: raw.share, xp: raw.xp, cleared: raw.cleared });
-        const pack = { id, led: false, left: raw.left, claim: raw.left + raw.rows.length, pending: [],
+        const pack = { id, encounterId: encounterId(id), led: false, left: raw.left, claim: raw.left + raw.rows.length, pending: [],
           next: raw.next, wave: raw.wave, nextAt: now + raw.wait, leaving: false, bearing: 0, tag };
         packs.set(id, pack);
         for (const row of raw.rows) {

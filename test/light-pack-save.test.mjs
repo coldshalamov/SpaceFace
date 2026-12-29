@@ -268,6 +268,26 @@ test('install: id gains saved: once only; placing twice spawns nothing twice', (
   assert.equal(g.packs.serialize().packs[0].id, 'saved:raid1', 'no second prefix on re-save');
 });
 
+test('a restored combat encounter and its restored fighters share one reinforcement budget', () => {
+  const f = fakeBattle();
+  const ids = [2, 3];
+  for (const id of ids) f.state.entities.set(id, { id, alive: true, type: 'ship', team: 2,
+    factionId: 'faction_reach', pos: { x: 250, z: 50 } });
+  f.state.encounterDirector.live.raid1 = { id: 'raid1', deck: 'combat', phase: 'conflict',
+    shapeId: 'cargo_weir_ambush', ids };
+  f.packs.install([PACK()]);
+  const [born] = f.birthAll();
+  f.packs.update();
+  assert.deepEqual(f.packs.serialize().packs.map(p => p.id), ['saved:raid1']);
+  f.packs.died(born.slot, born.gen);
+  f.packs.update();
+  f.packs.update();
+  assert.equal(f.spawned.length, 0, 'a spent encounter cannot restart the wave on the next step');
+  delete f.state.encounterDirector.live.raid1;
+  f.packs.update();
+  assert.equal(f.packs.active, false);
+});
+
 test('unled pack: later waves come in beside its own living rows, then beside the pilot', () => {
   const f = fakeBattle();
   f.packs.install(f.packs.restoreData(SECTION([PACK({ left: 24, wave: 1, wait: 0, rows: [ROW()] })])));
