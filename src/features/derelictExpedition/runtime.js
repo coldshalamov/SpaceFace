@@ -264,6 +264,23 @@ export class DerelictExpeditionSystem {
     return owned(entity, key) && (binding.generation == null || entity.occupantGeneration === binding.generation) ? entity : null;
   }
 
+  // GLASSWAKE can start while the wreck is active. Reserve even the pieces
+  // awaiting their turn in the eight-body spawn queue. Once live the measured
+  // body wins, so towing a fragment out of the way really clears the space.
+  overlapsBody(pos, radius) {
+    const record = this._site()?.record;
+    if (!record?.accepted || !this._inSector() || this._restoring) return false;
+    const pending = !isExpeditionTerminal(record);
+    for (const body of this._layout().bodies) {
+      const saved = record.bodies[body.key];
+      if (!saved || saved.lifecycle === 'lost' || saved.lifecycle === 'delivered') continue;
+      const live = this._entity(body.key);
+      if (!live && (!pending || saved.lifecycle === 'live')) continue;
+      if (distXZOrInfinity(pos, live?.pos || saved.pos) < radius + body.collisionRadius) return true;
+    }
+    return false;
+  }
+
   _capture() {
     const site = this._site();
     if (!site) return;
@@ -294,11 +311,21 @@ export class DerelictExpeditionSystem {
     const now = finite(this.state.simTime);
     if (now < this._rt.nextMaterializeAt) return;
     this._capture();
-    let count = 0, failed = false;
+    const storm = this.registry?.get?.('stormChase');
+    const pilot = this._player();
+    let count = 0, failed = false, occupied = false;
     for (const body of layout.bodies) {
       const snapshot = record.bodies[body.key];
       if (!snapshot || !['unspawned', 'suspended'].includes(snapshot.lifecycle)) continue;
       if (count >= MATERIALIZE_BUDGET) break;
+      // A moving front may already occupy this exact berth. Keep the original
+      // pose and custody, materialize the other pieces and retry when clear.
+      if (storm?.overlapsBody?.(snapshot.pos, body.collisionRadius + 6)
+        || (snapshot.lifecycle === 'unspawned' && entityAlive(pilot)
+          && distXZOrInfinity(snapshot.pos, pilot.pos) < body.collisionRadius + (pilot.radius || 12) + 8)) {
+        occupied = true;
+        continue;
+      }
       const cargo = layout.loot.find((row) => row.bodyKey === body.key);
       // Real clamps need both a native endpoint and the existing attachment owner.
       if (cargo && !site.mechanics.clamps[cargo.id].released
@@ -316,7 +343,7 @@ export class DerelictExpeditionSystem {
         failed = true;
       }
     }
-    if (failed) this._rt.nextMaterializeAt = now + 0.5;
+    if (failed || (occupied && count === 0)) this._rt.nextMaterializeAt = now + 0.5;
   }
 
   _bindClamp(kind) {

@@ -24,6 +24,7 @@ export const STORM_CHASE_SITE = Object.freeze({
 export const STORM_CHASE_ENCOUNTER_ID = 'glasswake_storm_chase';
 const RUNTIMES = new WeakMap();
 const SAMPLE_IDS = Object.freeze(['lee_a', 'lee_b', 'middle_a', 'middle_b', 'deep_a', 'deep_b']);
+const RIM_OFFSETS = [0, 0.14, -0.14, 0.28, -0.28, 0.42, -0.42, 0.56, -0.56];
 const TERMINAL = new Set(['extracted', 'lost']);
 const generation = entity => Number.isSafeInteger(entity?.occupantGeneration) ? entity.occupantGeneration : null;
 const currentSector = state => state?.world?.currentSectorId ?? null;
@@ -153,10 +154,35 @@ export function createStormChaseRuntime(ctx = {}) {
       && typeof fields?.registerExternal === 'function' && typeof fields?.unregisterExternal === 'function'
       && typeof fields?.hasExternal === 'function' && typeof fields?.updateExternal === 'function';
   }
+  function overlapsBody(pos, radius) {
+    const run = recordOf(state);
+    if (!run || run.phase === 'finished') return false;
+    for (const ref of run.bodies) {
+      const body = bodyOf(state, run, ref);
+      if (body?.pos && distXZ(body.pos, pos) < body.radius + radius) return true;
+    }
+    return false;
+  }
+  function wreckOccupies(pos, radius) {
+    return owner('derelictExpedition')?.overlapsBody?.(pos, radius + 6) === true;
+  }
+  // Shift a fresh rim fragment along its own front if the Morrowglass hull
+  // is in its way. Keep the phase, flow, sample route and old saves intact.
+  function rimSlot(eye, bearing, distance, radius) {
+    const player = playerOf(state);
+    for (const offset of RIM_OFFSETS) {
+      const angle = bearing + offset;
+      const pos = { x: eye.x + Math.cos(angle) * distance, z: eye.z + Math.sin(angle) * distance };
+      if (wreckOccupies(pos, radius) || overlapsBody(pos, radius + 6)) continue;
+      if (player?.pos && distXZ(player.pos, pos) < finite(player.radius) + radius + STORM_CHASE_SITE.playerSpawnClearance) continue;
+      return { pos, angle };
+    }
+    return null;
+  }
   function spawn(run, spec, role) {
     const current = () => run.phase !== 'finished' && recordOf(state) === run && !restoring;
     const canAdmit = () => {
-      if (!current() || run.bodies.length >= STORM_CHASE_SITE.maxOwnedBodies) return false;
+      if (!current() || run.bodies.length >= STORM_CHASE_SITE.maxOwnedBodies || wreckOccupies(spec.pos, spec.radius)) return false;
       const player = playerOf(state);
       const clearance = role === 'sample' ? 12 : role === 'receiver' ? 40 : STORM_CHASE_SITE.playerSpawnClearance;
       return !player?.pos || distXZ(player.pos, spec.pos) >= Math.max(0, finite(player.radius)) + spec.radius + clearance;
@@ -214,19 +240,21 @@ export function createStormChaseRuntime(ctx = {}) {
     if (!receiver) return false;
     // Existing authored wreck pieces/cargo capsules/flywheel assembly; no new art body.
     for (let index = 0; index < 8; index++) {
-      const angle = run.plan.phaseOffset + index * Math.PI * 2 / 8;
-      const radius = frame.fronts[index % 2].radius;
-      const p = { x: frame.eye.x + Math.cos(angle) * radius, z: frame.eye.z + Math.sin(angle) * radius };
-      const current = sampleStormAtPoint(frame, p).mediumVelocity;
-      spawn(run, { type: 'wreck', pos: p, vel: { x: current.x, z: current.z },
-        rot: angle, radius: 6 + index % 3, mass: 48 + index * 18, hull: 180, hullMax: 180,
+      const radius = 6 + index % 3;
+      const slot = rimSlot(frame.eye, run.plan.phaseOffset + index * Math.PI * 2 / 8,
+        frame.fronts[index % 2].radius, radius);
+      if (!slot) continue;
+      const current = sampleStormAtPoint(frame, slot.pos).mediumVelocity;
+      spawn(run, { type: 'wreck', pos: slot.pos, vel: { x: current.x, z: current.z },
+        rot: slot.angle, radius, mass: 48 + index * 18, hull: 180, hullMax: 180,
         physicsBody: { shape: 'capsule', mass: 48 + index * 18, material: 'debris' },
         data: { parentType: 'debris', proportions: WRECK_COLLIDER_PROPORTIONS, loot: [], salvagePool: {},
           salvageTimeLeft: 0, scanLabel: 'Glasswake rim wreckage', masslineTetherable: true } }, 'debris');
     }
     for (let index = 0; index < 2; index++) {
-      const angle = run.plan.heading + (index === 0 ? 1.8 : -1.6);
-      spawn(run, { type: 'payload', pos: { x: frame.eye.x + Math.cos(angle) * 208, z: frame.eye.z + Math.sin(angle) * 208 },
+      const slot = rimSlot(frame.eye, run.plan.heading + (index === 0 ? 1.8 : -1.6), 208, 22);
+      if (!slot) continue;
+      spawn(run, { type: 'payload', pos: slot.pos,
         vel: { x: 0, z: 0 }, radius: 22, mass: 1700, hull: 800, hullMax: 800,
         physicsBody: { shape: 'capsule', mass: 1700, fieldResponseMult: 0.2 },
         data: { kind: 'payload', payloadType: 'glasswake_anchor', authoredPayloadAssetId: 'place_breakaway_sp07',
@@ -247,16 +275,18 @@ export function createStormChaseRuntime(ctx = {}) {
       const side = index % 2 ? 1 : -1;
       const p = { x: pocket.x + Math.cos(pocket.angle + Math.PI / 2) * side * 10,
         z: pocket.z + Math.sin(pocket.angle + Math.PI / 2) * side * 10 };
-      // A pilot already riding this pocket is never overlapped by a new collider. Keep the
-      // slot pending until there is clearance, instead of consuming its one spawn admission.
+      // Keep the slot pending while the pilot or a live wreck occupies its
+      // pocket. Waiting for clearance must not spend its one spawn admission.
       const player = playerOf(state);
-      if (player?.pos && distXZ(player.pos, p) < finite(player.radius) + 5 + Math.floor(index / 2) + 12) continue;
+      const radius = 5 + Math.floor(index / 2);
+      if (player?.pos && distXZ(player.pos, p) < finite(player.radius) + radius + 12) continue;
+      if (wreckOccupies(p, radius)) continue;
       // Reserve before a canonical spawn callback can synchronously reenter or trigger a save.
       run.attemptedSamples.push(row.id);
       const nextPocket = sampleStorm(run.plan, frame.simTime + 0.1).pockets[Math.floor(index / 2)];
       const velocity = { x: (nextPocket.x - pocket.x) * 10, z: (nextPocket.z - pocket.z) * 10 };
       const entity = spawn(run, { type: 'payload', pos: p, vel: velocity,
-        radius: 5 + Math.floor(index / 2), mass: 40 + Math.floor(index / 2) * 30, hull: 130, hullMax: 130,
+        radius, mass: 40 + Math.floor(index / 2) * 30, hull: 130, hullMax: 130,
         physicsBody: { shape: 'capsule', mass: 40 + Math.floor(index / 2) * 30 },
         data: { kind: 'payload', payloadType: 'glasswake_sample', authoredPayloadAssetId: 'pod_cargo_container',
           salvagePool: {}, transientSector: true,
@@ -376,6 +406,7 @@ export function createStormChaseRuntime(ctx = {}) {
   }
 
   const api = {
+    overlapsBody,
     get state() { return state; },
     get active() { return recordOf(state); },
     get view() { return currentView; },
@@ -665,6 +696,7 @@ export function createStormChaseSystem() { return {
   deserialize(data, options) { return this.runtime?.deserialize(data, options) || false; },
   newGame() { this.runtime?.newGame(); },
   readView() { return this.runtime?.view || null; },
+  overlapsBody(pos, radius) { return this.runtime?.overlapsBody(pos, radius) === true; },
   destroy() { this.runtime?.dispose(); this.runtime = null; },
 }; }
 

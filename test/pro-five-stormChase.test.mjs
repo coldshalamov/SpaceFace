@@ -15,6 +15,7 @@ import { encounterDirector } from '../src/systems/encounterDirector.js';
 import { save } from '../src/save/saveSystem.js';
 import { sectorLocalToGlobalForSector, sectorGlobalOrigin, sectorMembershipAtGlobal } from '../src/data/sectorCoordinates.js';
 import { buildEncounterCatalog } from '../src/data/encounters/catalog.js';
+import { createDerelictExpeditionSystem } from '../src/features/derelictExpedition/runtime.js';
 import * as encounter from '../src/data/encounters/8104-pro-five-storm-chase.js';
 import {
   STORM_PATTERNS, STORM_LIMITS, createStormPlan, normalizeStormPlan, sampleStorm,
@@ -63,6 +64,84 @@ function fixture(seed = 4242) {
   };
   return { state, bus, helpers, owners, registry, ctx, player, runtime, advance, coreOwner, cargoOwner, economyOwner, fieldsOwner };
 }
+
+function sharedDrift(t, seed) {
+  const f = fixture(seed);
+  const wreck = createDerelictExpeditionSystem();
+  wreck.init(f.ctx);
+  f.owners.set('derelictExpedition', wreck);
+  f.owners.set('stormChase', f.runtime);
+  t.after(() => { wreck.dispose(); f.runtime.dispose(); });
+  const advanceWreck = () => { f.state.tick++; f.state.simTime += 0.6; wreck.update(0.1); };
+  return { ...f, wreck, advanceWreck };
+}
+
+test('GLASSWAKE leaves room for the entire Morrowglass even while its hull is still appearing', t => {
+  // In these ten seeds from 0..31 the seeded fronts used to place rim
+  // wreckage inside the first gallery or the pressure hold.
+  for (const seed of [0, 1, 3, 9, 15, 20, 21, 29, 30, 31]) {
+    const { patternId } = createStormPlan({ seed });
+    const f = sharedDrift(t, seed);
+    assert.equal(f.wreck.start().ok, true);
+    assert.equal(Object.keys(f.wreck.getStatus().entityIds).length, 8);
+    assert.equal(f.runtime.begin({ patternId }).ok, true);
+    const { plan, bodies } = f.runtime.active;
+    const frame = sampleStorm(plan, f.state.simTime);
+    let debris = 0;
+    for (const row of bodies) {
+      const body = f.state.entities.get(row.id);
+      assert.equal(f.wreck.overlapsBody(body.pos, body.radius + 6), false, patternId);
+      if (row.role !== 'debris') continue;
+      const radial = Math.hypot(body.pos.x - frame.eye.x, body.pos.z - frame.eye.z);
+      near(radial, frame.fronts[debris++ % 2].radius, 1e-5);
+    }
+    assert.equal(debris, 8);
+    assert.equal(bodies.filter(row => row.role === 'cover').length, 2);
+  }
+});
+
+test('Morrowglass waits for an earlier storm and the pilot to vacate a berth, then uses its original pose', t => {
+  const f = sharedDrift(t, 1);
+  assert.equal(f.runtime.begin({ patternId: 'cross_shear' }).ok, true);
+  assert.equal(f.wreck.start().ok, true);
+  const key = 'hull_0_3';
+  const waiting = f.wreck.getStatus().record.bodies[key];
+  assert.equal(waiting.lifecycle, 'unspawned');
+  assert.equal(f.runtime.overlapsBody(waiting.pos, 21), true);
+  for (let i = 0; i < 5; i++) f.advanceWreck();
+  assert.equal(f.wreck.getStatus().record.bodies[key].lifecycle, 'unspawned');
+  const old = { x: f.player.pos.x, z: f.player.pos.z };
+  f.player.pos.copy(waiting.pos);
+  f.runtime.finish('withdrawn');
+  f.advanceWreck();
+  assert.equal(f.wreck.getStatus().record.bodies[key].lifecycle, 'unspawned');
+  f.player.pos.copy(old);
+  f.advanceWreck();
+  const placed = f.wreck.getStatus().record.bodies[key];
+  assert.equal(placed.lifecycle, 'live');
+  assert.deepEqual(placed.pos, waiting.pos);
+});
+
+test('a moved Morrowglass counterweight can delay a sample without spending its spawn', t => {
+  const f = sharedDrift(t, 4242);
+  assert.equal(f.wreck.start().ok, true);
+  f.advanceWreck();
+  f.advanceWreck();
+  assert.equal(f.runtime.begin({ patternId: 'lee_arc' }).ok, true);
+  const run = f.runtime.active;
+  const weight = f.state.entities.get(f.wreck.getStatus().entityIds.counterweight);
+  const old = { x: weight.pos.x, z: weight.pos.z };
+  const time = run.plan.startedAt + 11;
+  const pocket = sampleStorm(run.plan, time).pockets[0];
+  weight.pos.copy(pocket);
+  tickAt(f, time);
+  assert.equal(run.attemptedSamples.length, 0);
+  assert.ok(run.ledger.samples.slice(0, 2).every(row => row.status === 'pending'));
+  weight.pos.copy(old);
+  tickAt(f, time + 0.1);
+  assert.deepEqual(run.attemptedSamples, ['lee_a', 'lee_b']);
+  assert.ok(run.ledger.samples.slice(0, 2).every(row => row.status === 'drifting'));
+});
 
 function oneSample(seed = 4242, quantity = 2) {
   const f = fixture(seed);
