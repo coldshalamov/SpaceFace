@@ -56,8 +56,9 @@ async function raid() {
   return { h, s, helpers, player, tally, ships, stay, kill, rows, enemies, slots };
 }
 
-test('a raid brings at least 150 rows, fights 60 seconds, pays its share, clears and reloads clean', async () => {
+test('a raid brings at least 150 rows, fights 60 seconds, pays its share, clears and reloads clean', async (ctx) => {
   const { h, s, helpers, tally, ships, stay, kill, rows, enemies, slots } = await raid();
+  ctx.after(() => h.dispose());
   let peak = 0, shipsAtPeak = 0, roster = 0;
   const most = { shots: 0, outside: 0 };
   await stay(60, () => {
@@ -121,12 +122,12 @@ test('a raid brings at least 150 rows, fights 60 seconds, pays its share, clears
   await h.step(120);
   assert.equal(rows(), 0);
   assert.equal(s.entityList.filter((e) => e.data?.lightRow).length, 0);
-  h.dispose();
 });
 
 // The pilot's own side of the law: a raid that was not plainly after him is judged per kill, at the rows' share.
-test('rows of a fighter that could not be lawfully killed cost their share of standing, once', async () => {
+test('rows of a fighter that could not be lawfully killed cost their share of standing, once', async (ctx) => {
   const h = await bootSimHost({ seed: 7 });
+  ctx.after(() => h.dispose());
   await h.enterFlight({ steps: 5 });
   const factions = h.registry.get('factions'), s = h.state;
   factions._witnessed = () => true;
@@ -152,12 +153,12 @@ test('rows of a fighter that could not be lawfully killed cost their share of st
   assert.ok(full.own < 0 && full.rival > 0);
   assert.ok(Math.abs(moved.own - full.own) <= 1, 'own standing');
   assert.ok(Math.abs(moved.rival - full.rival) <= rivals.size, 'a point either way with each rival');
-  h.dispose();
 });
 
 // A raid can be under way across the sector (a yard raid starts on a timer): no swarm drops on a pilot who is away.
-test('no rows while the encounter is far from the pilot, rows once he is there', async () => {
+test('no rows while the encounter is far from the pilot, rows once he is there', async (ctx) => {
   const { h, s, player, ships, stay, rows } = await raid();
+  ctx.after(() => h.dispose());
   // Let the demand run out into a fight with the switch off, so no pack exists yet.
   s.settings.gameplay.lightSwarm = false;
   await stay(12);
@@ -173,11 +174,11 @@ test('no rows while the encounter is far from the pilot, rows once he is there',
   placeEntity(player, lead.pos.x + 150, lead.pos.z, 0);
   packs.update();
   assert.ok(queued() > 0);
-  h.dispose();
 });
 
-test('an ally shoots the swarm and the swarm shoots back; a finished raid leaves instead of vanishing', async () => {
+test('an ally shoots the swarm and the swarm shoots back; a finished raid leaves instead of vanishing', async (ctx) => {
   const { h, s, helpers, player, tally, ships, stay, rows, slots } = await raid();
+  ctx.after(() => h.dispose());
   await stay(20);
   const lead = ships()[0];
   const spec = makeEnemySpawnSpec('corsair_raider', 1, { x: lead.pos.x + 150, z: lead.pos.z + 120 });
@@ -216,5 +217,4 @@ test('an ally shoots the swarm and the swarm shoots back; a finished raid leaves
   await h.step(120);
   assert.ok(rows() > 0, 'pack rows restored free after the load');
   assert.equal(s.entityList.filter((e) => e.data?.lightRow).length, 0, 'rows come back free, not held bodies');
-  h.dispose();
 });
