@@ -1962,6 +1962,7 @@ export function createGpuResidencyAdmissionTracker(prepare) {
         signal,
         isActive: typeof options.isActive === 'function' ? options.isActive : null,
         passKey: options.gpuPass?.key ?? null,
+        openingDraws: options.openingDraws,
         completion: null,
       };
       entry.completion = preparation.finally(() => {
@@ -1988,13 +1989,16 @@ export function createGpuResidencyAdmissionTracker(prepare) {
     waitForPending,
     // Outstanding upload for a subject, if one is queued or running. Callers that
     // would queue a second walk for the same root join the existing entry instead.
-    pendingFor(subject, ownerKey = undefined, passKey = undefined, signal = undefined) {
+    pendingFor(subject, ownerKey = undefined, passKey = undefined, signal = undefined, openingDraws = undefined) {
       const entries = pendingBySubject.get(subject);
       if (!entries || entries.size === 0) return null;
       const compatible = [...entries].filter((entry) => {
         // An exact admission attaches only rows its own GPU pass noted. Work recorded under
         // another pass key (or none) uploads the same buffers but leaves this pass unproved.
         if (passKey !== undefined && entry.passKey !== passKey) return false;
+        // A selected leaf list cannot stand in for its whole root. A warm
+        // caller also lacks the exact admission's retry on a target change.
+        if (entry.openingDraws !== openingDraws || (passKey === undefined && entry.isActive?.canRetarget)) return false;
         if (ownerKey === undefined) return true;
         // An owner key can span two jobs. A live successor must not borrow
         // an upload whose creator can cancel it independently.

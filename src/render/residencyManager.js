@@ -9043,7 +9043,10 @@ export function captureGpuResidencyPass(renderer, target, pass = 'color') {
     target?.texture?.uuid ?? target?.uuid ?? (target == null ? 'screen' : String(target)),
     target?.samples, target?.texture?.format, target?.texture?.type, target?.texture?.colorSpace,
     renderer.toneMapping, renderer.shadowMap?.type, options.shadows?.()]);
-  const sameConfiguration = () => state.settings?.video?.qualityPreset === preset && getTarget() === sceneTarget;
+  // Either half of an admission can stop as soon as this test fails. Returning
+  // to the same preset cannot restart that work. A fresh pass may reuse its key.
+  let unchanged = true;
+  const sameConfiguration = () => unchanged &&= state.settings?.video?.qualityPreset === preset && getTarget() === sceneTarget;
   const current = () => device.current() && sameConfiguration();
   const contentOf = geometry => geometry.userData?.spacefaceCpuDetach?.contentHash ?? geometry.uuid;
   const hasGeometry = geometry => gpu.hasBuffer(geometry, contentOf(geometry));
@@ -9115,11 +9118,13 @@ export function captureGpuResidencyPass(renderer, target, pass = 'color') {
   }
   return {
     // Rows are keyed by this pass. An upload noted under another key never proves this pass.
-    key: passKey,
+    key: passKey, deviceCurrent: device.current,
     configurationChanged: () => device.current() && !sameConfiguration(),
     current, entry, ready, uploaded, attached, attach, attachSubject, hasGeometry, hasInstances,
-    noteGeometry(geometry) { if (current()) gpu.noteBuffer(geometry, contentOf(geometry)); },
-    noteInstances(draw) { if (current()) gpu.noteBuffer(draw, draw.instanceMatrix); },
+    // Buffer contents belong to the device. Layout receipts below still
+    // require this exact pass, even when the upload was only a warmup.
+    noteGeometry(geometry) { if (device.current()) gpu.noteBuffer(geometry, contentOf(geometry)); },
+    noteInstances(draw) { if (device.current()) gpu.noteBuffer(draw, draw.instanceMatrix); },
     life: (root, actor, stockMounted) => captureFittedLife(state, root, resolveEntity, actor, stockMounted),
     linked: layout => !!layout?.row.linked && gpu.live,
     noteLinked(layout) { if (layout && current()) gpu.noteLinked(layout); },
@@ -9134,8 +9139,12 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
   if (!renderer || typeof renderer.initTexture !== 'function') {
     return { skipped: true, reason: 'initTexture unavailable', textures: 0 };
   }
-  const gpuPass = options.includeGeometry === false ? null
+  const captured = options.includeGeometry === false ? null
     : options.gpuPass ?? captureGpuResidencyPass(renderer);
+  // Only a standalone warmup can finish across a resize. Keep noteUploaded
+  // bound to the original pass so it cannot certify the replacement layout.
+  const gpuPass = captured && !options.gpuPass && options.warmBuffersOnly
+    ? { ...captured, current: captured.deviceCurrent } : captured;
   const adoptCurrent = options.adoptCurrentTextureUploads === true;
   // Three recreates its property store on context restore, even when getContext()
   // returns the same WebGL context object.

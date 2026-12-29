@@ -1,5 +1,7 @@
 import { createOpeningCapture } from '../src/render/openingPlanCapture.js';
-import { assertCompleteAppearanceAdmission } from '../src/render/appearanceAdmissionReceipt.js';
+import { assertCompleteAppearanceAdmission, createAppearanceHolds } from '../src/render/appearanceAdmissionReceipt.js';
+import { bindResidencyDevice } from '../src/render/contextResourceLifecycle.js';
+import { createResidencyPlanTable } from '../src/render/residency/planTable.js';
 import { createSectorStepRunner } from '../src/render/rendererShared.js';
 import { prepareOpeningActors, stageOpeningMeshes } from '../src/render/openingAdmission.js';
 import { departureReach } from '../src/render/runtime/residencyAdmissionQueries.js';
@@ -287,6 +289,43 @@ test('a failed table cannot publish a subject before a successful context restor
   values.preparePipelineSubjectResidency = async () => { calls.push('removed'); target++; fitted = false; };
   await assert.rejects(admit(subject, options), { name: 'AbortError' });
   assert.deepEqual(calls, ['removed']);
+  assert.equal(values.inFlightSubjectAdmissions.size, 0);
+
+  // Actual device/pass and counted holds. Low and medium share a scene target.
+  const video = { qualityPreset: 'low' }, gl = {};
+  values.state.settings = { video };
+  values.renderer.getContext = () => gl;
+  bindResidencyDevice(values.renderer, createResidencyPlanTable(), {
+    state: values.state, getTarget: () => owner._renderGraph.sceneTarget,
+  });
+  values.captureGpuResidencyPass = renderer => ({
+    ...captureGpuResidencyPass(renderer), attachSubject: capture().attachSubject,
+  });
+  values.markSubjectPipelinesPending = createAppearanceHolds(new Set(), () => {});
+  const medium = deferred(), fresh = deferred();
+  calls.length = 0;
+  delete subject.userData.sfAdmittedOnce;
+  values.preparePipelineSubjectResidency = async () => {
+    calls.push(video.qualityPreset);
+    if (calls.length === 1) video.qualityPreset = 'medium';
+    else await (calls.length === 2 ? medium : fresh).promise;
+    return { skipped: false };
+  };
+  const old = admit(subject, options);
+  await nextTurn();
+  assert.deepEqual(calls, ['low', 'medium']);
+  video.qualityPreset = 'low';
+  const join = admit(subject, { ...options, joinOutstanding: true });
+  await nextTurn();
+  assert.deepEqual(calls, ['low', 'medium', 'low'], 'a joiner must not revive the retired first pass');
+  medium.resolve();
+  await assert.rejects(old, { name: 'AbortError' });
+  assert.equal(subject.userData.pipelinesPending, true, 'the fresh pass still owns the hold');
+  assert.equal(subject.userData.sfAdmittedOnce, undefined);
+  fresh.resolve();
+  assert.equal((await join).attached, true);
+  assert.equal(subject.userData.pipelinesPending, false);
+  assert.deepEqual(calls, ['low', 'medium', 'low', 'touch', 'stamp']);
   assert.equal(values.inFlightSubjectAdmissions.size, 0);
 });
 

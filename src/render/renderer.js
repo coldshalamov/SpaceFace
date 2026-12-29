@@ -6069,7 +6069,7 @@ export function preparePipelineSubjectResidency(tracker, subject, admissionOptio
     ?? admissionOptions.isActive
     ?? null;
   const outstanding = tracker && typeof tracker.pendingFor === 'function'
-    ? tracker.pendingFor(subject, ownerKey, gpuPass ? gpuPass.key : undefined, admissionOptions.admissionSignal)
+    ? tracker.pendingFor(subject, ownerKey, gpuPass?.key, admissionOptions.admissionSignal, admissionOptions.openingDraws)
     : null;
   if (outstanding) return outstanding;
   const isActive = typeof admissionOptions.isActive === 'function'
@@ -9292,7 +9292,7 @@ export const render = {
         includeGeometry: true,
         ...(unSliced && state.mode === 'flight' && renderer.initGeometryBuffers
           ? { geometryBatchDrawables: 16, geometryBatchBytes: 1024 * 1024 } : {}),
-        ...(admissionOptions.gpuPass ? { gpuPass: admissionOptions.gpuPass } : {}),
+        ...(admissionOptions.gpuPass ? { gpuPass: admissionOptions.gpuPass } : { warmBuffersOnly: true }),
         // Late-admitted roots carry dormant pools (plume/RCS layers sit at count 0 until
         // thrust). Skipping them leaves the full-capacity instance buffers unuploaded, so the
         // first 0->N activation pays the upload inside a presented frame — the mid-flight brick.
@@ -9543,6 +9543,7 @@ export const render = {
           && Number.isFinite(getLoadSession(state).paint.firstPlayableFrameAt)
           && admissionSubjectIsOnDeadlineGlass(subject, state));
         const active = () => ownsPackage(subject) && (!missingLeaves || missingLeaves.every(draw => life.current(draw)));
+        active.canRetarget = ownsPackage.canRetarget;
         const roots = missingLeaves || openingDraws || [subject];
         const pipelines = await prepareFlightPrograms(renderer, this._renderGraph.sceneTarget, cam.obj, scene, roots, {
           gpuPass, isActive: active, leavesOnly: !!(missingLeaves || openingDraws),
@@ -10005,11 +10006,11 @@ export const render = {
       };
     };
     this._liveGeometryAdmissions = createLiveGeometryAdmissionQueue({
-      // Pin upload and link to one occupant, fit, attachment and target.
+      // The exact admission owns target changes. This queue owns the fit and device.
       captureOwner: (_entity, root) => {
         const pass = captureGpuResidencyPass(renderer);
         const life = pass.life(root);
-        return () => pass.current() && life.current();
+        return () => pass.deviceCurrent() && life.current();
       },
       compile: (root, options = {}) => {
         const urgent = options && options.urgent === true;
@@ -18099,7 +18100,7 @@ export const render = {
           }
           const pass = captureGpuResidencyPass(this.renderer);
           const life = pass?.life(subject, e);
-          const current = () => !pass || (pass.current() && life.current());
+          const current = () => !pass || (pass.deviceCurrent() && life.current());
           let releaseHold;
           if (!linkOnGlass) {
             if (typeof markPending === 'function') {
