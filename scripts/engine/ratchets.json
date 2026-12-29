@@ -1240,7 +1240,7 @@
         "src/systems/lawSecurity.js": 9302,
         "src/systems/mining.js": 4062,
         "src/systems/missionObjectiveOps.js": 3856,
-        "src/systems/missionStoryOps.js": 3799,
+        "src/systems/missionStoryOps.js": 3830,
         "src/systems/missions.js": 6713,
         "src/systems/npcJobsRuntime.js": 7471,
         "src/systems/onboarding.js": 4571,
@@ -3371,5 +3371,5 @@
       }
     }
   },
-  "changeReason": "Abandoned materialize spares winner-adopted bodies; failed preparation rebuilds stripped FULL sectors (W4)."
+  "changeReason": "Settlement cleanup guards recycled-id occupants and shared durable claims (M3)."
 }

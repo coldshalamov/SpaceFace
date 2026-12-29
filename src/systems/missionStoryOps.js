@@ -1276,6 +1276,43 @@ export const missionStoryOps = {
       }
       const otherFollow = other.params && other.params.poiSignalFollowup;
       if (otherFollow && otherFollow.targetRecordId != null) sharedRecordIds.add(otherFollow.targetRecordId);
+      // M3: a durable reference held only in params, or a bag row stamped with
+      // the other contract, is a shared claim even when no live occupant
+      // currently resolves the numeric target id.
+      const otherParams = other.params && typeof other.params === 'object' ? other.params : {};
+      for (const key of ['targetRecordId', 'worldRecordId', 'subjectRecordId']) {
+        if (otherParams[key] != null) sharedRecordIds.add(otherParams[key]);
+      }
+      const otherRecords = this.state.world && this.state.world.records && this.state.world.records.byId;
+      if (otherRecords) {
+        for (const rec of Object.values(otherRecords)) {
+          if (rec && String(rec.missionId || rec.missionTag || '') === String(other.id)) sharedRecordIds.add(rec.recordId);
+        }
+      }
+    }
+    // M3: numeric target ids recycle. When another live contract shares a
+    // departing target id whose current occupant carries no durable record
+    // (the recycled heir), the other contract's subject identity is
+    // unresolvable from the occupant — defer destroying the departing
+    // mission's records until that contract settles too.
+    const departingRecordIds = new Set();
+    {
+      const bagById = this.state.world && this.state.world.records && this.state.world.records.byId;
+      if (bagById) {
+        for (const rec of Object.values(bagById)) {
+          if (rec && String(rec.missionId || rec.missionTag || '') === String(m.id)) departingRecordIds.add(rec.recordId);
+        }
+      }
+      if (follow && follow.targetRecordId != null) departingRecordIds.add(follow.targetRecordId);
+      for (const other of this.state.missions.active) {
+        if (other === m || other.status !== 'active') continue;
+        const overlap = (other.targetEntityIds || []).filter((id) => targetIds.has(id));
+        const ambiguous = overlap.some((id) => {
+          const occupant = this.state.entities && this.state.entities.get(id);
+          return !occupant || occupant.data?.worldRecordId == null;
+        });
+        if (ambiguous) for (const rid of departingRecordIds) sharedRecordIds.add(rid);
+      }
     }
     if (follow && !sharedRecordIds.has(follow.targetRecordId)
         && world && typeof world.markWorldRecordDestroyed === 'function') {
@@ -1344,6 +1381,12 @@ export const missionStoryOps = {
     for (const id of targetIds) {
       if (sharedIds.has(id)) continue; // another live contract still owns this subject
       const e = this.state.entities.get(id);
+      // M3: the numeric id may have recycled to an unrelated heir. Sweep
+      // only a body that still carries this mission's stamp or one of its
+      // departing durable records — never an unstamped occupant.
+      if (e && e.alive && e.id !== this.state.playerId
+          && String(missionIdentityOf(e)) !== String(m.id)
+          && !(e.data && e.data.worldRecordId != null && departingRecordIds.has(e.data.worldRecordId))) continue;
       if (e && e.alive && e.id !== this.state.playerId) {
         if (!registryCustody && this._handoffFleeingTarget(e)) {
           if (e.data.worldRecordId != null) releasedRecordIds.add(e.data.worldRecordId);
