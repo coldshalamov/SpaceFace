@@ -405,3 +405,33 @@ test('a body outside the picture is not drawn, but its warning still is, and it 
   assert.deepEqual([swarm.stats.bodies, swarm.stats.unseen], [1, 1]);
   swarm.dispose();
 });
+
+// One pass is the same picture as two only while no instance shows a second face to a ray: every triangle of every
+// see-through batch stays level and wound upward, whatever it is turned or stretched to.
+test('every see-through batch is level sheets wound upward, so one pass draws them', () => {
+  const swarm = make();
+  const headings = [[1, 0], [0, 1], [-1, 0], [0.6, -0.8]];
+  const rows = (step) => headings.map(([hx, hz], slot) => body({ slot, hx, hz, x: slot * 80 + hx * step * 4, z: hz * step * 4,
+    thrust: 1, burn: 0.7, flags: 2048 | 8192, pattern: 2, phase: 1, warn: 0.5, tx: 40, tz: 25 }));
+  const shots = [0, 1].flatMap((team) => headings.map(([hx, hz]) => shot({ vx: hx * 200, vz: hz * 200, team })));
+  for (let step = 0; step < 8; step++) {
+    swarm.update({ slotA: tickOf(1 + step / 20, rows(step), shots), slotB: tickOf(1.05 + step / 20, rows(step + 1), shots), alpha: 0.5 }, ORIGIN);
+  }
+  const { glow, trails, bolts, marks } = swarm.batches;
+  const corner = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const matrix = new THREE.Matrix4();
+  for (const batch of [glow, trails, ...bolts, ...Object.values(marks)]) {
+    const { mesh } = batch, position = mesh.geometry.getAttribute('position');
+    assert.equal(mesh.material.forceSinglePass, true, mesh.name);
+    if (batch === glow || batch === trails || bolts.includes(batch)) assert.ok(batch.count > 0, `${mesh.name} drawn`);
+    for (let i = 0; i < batch.count; i++) {
+      mesh.getMatrixAt(i, matrix);
+      for (let v = 0; v < position.count; v += 3) {
+        for (const [n, out] of [a, b, c].entries()) out.copy(corner.fromBufferAttribute(position, v + n).applyMatrix4(matrix));
+        assert.ok(Math.abs(a.y - b.y) < 1e-6 && Math.abs(a.y - c.y) < 1e-6, `${mesh.name} level`);
+        assert.ok(b.sub(a).cross(c.sub(a)).y > 0, `${mesh.name} faces up`);
+      }
+    }
+  }
+  swarm.dispose();
+});

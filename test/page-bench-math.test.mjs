@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   FLY_WU_PER_SEC, INVALID_RULES, colSummary, csvHeader, csvLine, gpuWindowDelta,
-  invalidReasons, longestGapMs, measureRefreshMs, onTimeShare, splitFrameMs,
+  invalidReasons, longestGapMs, presentedIntervalsMs, splitFrameMs, summarizeTurns, under16_7,
 } from '../scripts/lib/pageBenchMath.mjs';
 
 test('splitFrameMs puts prepare in sync, draw+post in draw, rest is what is left', () => {
@@ -27,17 +27,51 @@ test('colSummary summarises a column and ignores non-finite rows', () => {
   assert.equal(colSummary([], 'v').mean, null);
 });
 
-test('measureRefreshMs is the median positive delta and needs ten samples', () => {
-  assert.equal(measureRefreshMs(Array(20).fill(16.7)), 16.7);
-  assert.equal(measureRefreshMs([16.7, 16.6, 0, -3, 100]), null);
-  assert.equal(measureRefreshMs([]), null);
+test('under16_7 grades against 16.7 ms itself, never the screen period the run arrived at', () => {
+  // The director's case: a run presenting at 27 fps reported a ~50 ms period and
+  // 99.4% "on time". Against the fixed bar almost every interval fails.
+  const lost = under16_7([...Array(99).fill(37), 50]);
+  assert.equal(lost.share, 0);
+  assert.equal(lost.timeShare, 0);
 });
 
-test('onTimeShare counts intervals within 1.5x the measured period', () => {
-  const intervals = [...Array(9).fill(16.7), 50, 0];
-  assert.equal(onTimeShare(intervals, 16.7), Math.round(9 / 11 * 1000) / 1000);
-  assert.equal(onTimeShare(intervals, null), null);
-  assert.equal(onTimeShare([], 16.7), null);
+test('under16_7 reports the share of intervals and the share of time separately', () => {
+  // 3 of 4 intervals are under the bar, but they hold only 24 of 124 ms.
+  const m = under16_7([8, 8, 8, 100]);
+  assert.equal(m.share, 0.75);
+  assert.equal(m.timeShare, Math.round(24 / 124 * 1000) / 1000);
+  // 16.7 exactly is not under 16.7.
+  const edge = under16_7([16.7, 16.6]);
+  assert.equal(edge.share, 0.5);
+  assert.equal(edge.timeShare, Math.round(16.6 / 33.3 * 1000) / 1000);
+  assert.deepEqual(under16_7([]), { share: null, timeShare: null });
+  assert.deepEqual(under16_7([Number.NaN, -4, 0]), { share: null, timeShare: null });
+});
+
+test('presentedIntervalsMs spans from one presented picture to the next, gaps included', () => {
+  const rows = [
+    { at: 0, framePresented: true }, { at: 16, framePresented: true },
+    { at: 50, framePresented: false }, { at: 116, framePresented: true },
+  ];
+  assert.deepEqual(presentedIntervalsMs(rows), [16, 100]);
+  assert.deepEqual(presentedIntervalsMs([{ frameWallMs: 10 }, { frameWallMs: 26.7 }]), [16.7]);
+  assert.deepEqual(presentedIntervalsMs([]), []);
+});
+
+test('summarizeTurns splits a worker turn into ms per turn and ms per step', () => {
+  const t = summarizeTurns([
+    { stepsMs: 20, steps: 2, workMs: 22 }, { stepsMs: 9, steps: 1, workMs: 9 },
+    { stepsMs: 30, steps: 0, workMs: 30 },
+  ]);
+  assert.equal(t.turns, 3);
+  assert.equal(t.turnMs.n, 3);
+  assert.equal(t.turnMs.mean, Math.round((20 + 9 + 30) / 3 * 1000) / 1000);
+  // Only turns that executed steps divide; the step-less turn is per-turn only.
+  assert.equal(t.stepMs.n, 2);
+  assert.equal(t.stepMs.mean, 9.5);
+  const empty = summarizeTurns([]);
+  assert.equal(empty.turns, 0);
+  assert.equal(empty.stepMs.mean, null);
 });
 
 test('longestGapMs is the worst interval or null', () => {
@@ -59,7 +93,7 @@ test('gpuWindowDelta subtracts the warm-up snapshot sample-weighted', () => {
 // One clean window: every rule asleep.
 const valid = () => ({
   seconds: 60, flownWu: FLY_WU_PER_SEC * 60, burningMax: 12, shotsFired: 400, grabs: 3,
-  playerDied: false, resultsSeen: false, frameCount: 3600,
+  playerDied: false, resultsSeen: false, frameCount: 3600, holdFire: false,
   targetFull: 20, targetLight: 500, liveMeanFull: 20, liveMeanLight: 500,
 });
 
@@ -87,6 +121,13 @@ test('each invalid rule fires alone on its own evidence', () => {
   }
 });
 
+test('a hold-fire window is not invalid for firing nothing', () => {
+  const e = valid();
+  e.holdFire = true;
+  e.shotsFired = 0;
+  assert.deepEqual(invalidReasons(e), []);
+});
+
 test('the fly bar scales with the window, like the headless arm', () => {
   const e = valid();
   e.seconds = 10;
@@ -97,7 +138,7 @@ test('the fly bar scales with the window, like the headless arm', () => {
 });
 
 const fight = (over) => ({
-  stepP95Ms: 9.5, frameP95Ms: 18.2, onTimeShare: 0.94, longestGapMs: 80, gpuTotalAvgMs: 6.1,
+  stepP95Ms: 9.5, frameP95Ms: 18.2, under16_7: 0.9, under16_7_time_share: 0.8, longestGapMs: 80, gpuTotalAvgMs: 6.1,
   drawCallsP50: 900, trianglesP50: 450000, programsP50: 120, status: 'measured',
   liveFullMean: 20, liveLightMean: 498, burningMax: 30, shotsFired: 700, grabs: 2, flownWu: 9000,
   ...over,
@@ -115,4 +156,6 @@ test('csvLine is one line, commit first, column count matches the header', () =>
   assert.ok(line.startsWith('abc123_evil,'));
   assert.ok(line.includes(',invalid,') || line.endsWith(',invalid'));
   assert.ok(csvHeader().startsWith('commit,dateIso,secondsPerFight,targetFull,targetLight,swarm_stepP95Ms'));
+  assert.match(csvHeader(), /swarm_under16_7,swarm_under16_7_time_share/);
+  assert.ok(line.includes(',0.9,0.8,'));
 });

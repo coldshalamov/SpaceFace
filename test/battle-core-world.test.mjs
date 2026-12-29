@@ -39,15 +39,14 @@ test('only the named world is dropped, nothing is made by asking, and the next l
 test('the full blocks are exact, separate, claimed once, and nothing grows the memory', async () => {
   const module = await compilePhysicsAsset(PHYSICS_ASSETS.battle);
   const world = createBattleCore(module), other = createBattleCore(module);
-  const { x, w, j } = world.full;
+  const { x, w } = world.full;
   assert.deepEqual([x.constructor, x.length], [Float64Array, 10 * 16384]);
-  assert.deepEqual([w.constructor, w.length], [Float64Array, 262144]);
-  assert.deepEqual([j.constructor, j.length], [Uint32Array, 524288]);
+  assert.deepEqual([w.constructor, w.length], [Float64Array, 4 * 8192]);
   assert.equal(L.FULL_XF_CAP, ENTITY_TRANSFORM_CAPACITY);
   assert.equal(x.byteLength, TransformTable.byteLength(ENTITY_TRANSFORM_CAPACITY));
-  const spans = Object.values(world).concat(x, w, j).filter((v) => ArrayBuffer.isView(v) && v.buffer === world.memory.buffer
+  const spans = Object.values(world).concat(x, w).filter((v) => ArrayBuffer.isView(v) && v.buffer === world.memory.buffer
     && v !== world.found && v !== world.times).map((v) => [v.byteOffset, v.byteOffset + v.byteLength]).sort((a, b) => a[0] - b[0]);
-  assert.ok(spans.length >= 15);
+  assert.ok(spans.length >= 14);
   for (let i = 1; i < spans.length; i++) assert.ok(spans[i][0] >= spans[i - 1][1] || (spans[i][0] === spans[i - 1][0] && spans[i][1] === spans[i - 1][1]), 'blocks overlap');
   const bytes = world.memory.buffer.byteLength;
 
@@ -61,7 +60,7 @@ test('the full blocks are exact, separate, claimed once, and nothing grows the m
   assert.throws(() => world.full.call.fly(1, 1, 1), /needs 4 numbers/);
   assert.throws(() => world.full.call.fly(8193, 1, 1, 0.01), WebAssembly.RuntimeError);
   assert.deepEqual([world.fly.x.byteOffset, world.fly.vz.byteOffset],
-    [w.byteOffset + 131072 * 8, w.byteOffset + 155648 * 8]);
+    [w.byteOffset, w.byteOffset + 3 * 8192 * 8]);
   world.fly.vx.fill(1);
   world.fly.run(world.fly.capacity, 3, 6, 0.25);
   assert.equal(world.fly.x[8191], 4.5);

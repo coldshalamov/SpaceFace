@@ -2,7 +2,7 @@
 // summaries, GPU-window deltas, the invalid-run rules and the CSV line. No imports
 // from the game, no clocks, no I/O: node --test can hold every rule to account
 // without launching anything (pageBenchMath.test.mjs).
-import { percentile, summary } from './crowdRig.mjs';
+import { FRAME_MS, summary } from './crowdRig.mjs';
 
 // The same bar the headless arm uses: flown wu over steps/60 seconds (crowd-test.mjs:267).
 export const FLY_WU_PER_SEC = 20;
@@ -32,17 +32,48 @@ export function colSummary(rows, key) {
   return summary(rows.map((r) => r?.[key]).filter(Number.isFinite));
 }
 
-/** The screen's own period: the median positive rAF delta, or null when unmeasured. */
-export function measureRefreshMs(deltasMs) {
-  const good = (deltasMs || []).filter((v) => Number.isFinite(v) && v > 0.5);
-  return good.length >= 10 ? percentile(good, 0.5) : null;
+/**
+ * Intervals between two presented pictures, from their own timestamps, so a gap in
+ * which nothing was presented is one long interval, not hidden between callbacks.
+ * Rows arrive in callback order (presentationRunner.js:2102); unpresented rows pass.
+ */
+export function presentedIntervalsMs(rows) {
+  const out = [];
+  let prev = null;
+  for (const r of rows || []) {
+    if (r?.framePresented === false) continue;
+    const at = Number.isFinite(r?.at) ? r.at : r?.frameWallMs;
+    if (!Number.isFinite(at) || (prev != null && at < prev)) continue;
+    if (prev != null && at > prev) out.push(at - prev);
+    prev = at;
+  }
+  return out;
 }
 
-/** Share of presented intervals that landed within 1.5x the measured refresh period. */
-export function onTimeShare(intervalsMs, refreshMs) {
-  if (!refreshMs || !Number.isFinite(refreshMs) || !(refreshMs > 0) || !intervalsMs?.length) return null;
-  const on = intervalsMs.filter((v) => Number.isFinite(v) && v > 0 && v <= refreshMs * 1.5).length;
-  return Math.round((on / intervalsMs.length) * 1000) / 1000;
+/**
+ * The fixed bar, never the screen's own period: the share of presented intervals
+ * under 16.7 ms, and the share of time those intervals hold. A run presenting at
+ * 27 fps scores 0 on both, however steady it is.
+ */
+export function under16_7(intervalsMs) {
+  const good = (intervalsMs || []).filter((v) => Number.isFinite(v) && v > 0);
+  if (!good.length) return { share: null, timeShare: null };
+  const under = good.filter((v) => v < FRAME_MS);
+  const r = (x) => Math.round(x * 1000) / 1000;
+  return { share: r(under.length / good.length),
+    timeShare: r(under.reduce((a, b) => a + b, 0) / good.reduce((a, b) => a + b, 0)) };
+}
+
+/**
+ * One worker turn split honestly: ms per turn is the turn's stepsMs whole, ms per
+ * step divides it by the steps the turn executed (laneSimulationService.js:2757-2763).
+ * A turn that executed nothing has no per-step cost to divide.
+ */
+export function summarizeTurns(turns) {
+  const list = turns || [];
+  const perStep = [];
+  for (const t of list) if (Number.isFinite(t?.stepsMs) && t.steps > 0) perStep.push(t.stepsMs / t.steps);
+  return { turns: list.length, turnMs: colSummary(list, 'stepsMs'), stepMs: summary(perStep) };
 }
 
 /** The longest single gap between presented frames, or null with no intervals. */
@@ -83,7 +114,7 @@ function crowdShort(e) {
 export const INVALID_RULES = [
   { id: 'pilot-did-not-fly', when: (e) => !(e.flownWu >= FLY_WU_PER_SEC * e.seconds), message: (e) => `the pilot hardly flew (${Math.round(fin(e.flownWu))} wu in ${e.seconds}s)` },
   { id: 'nothing-burned', when: (e) => !(e.burningMax > 0), message: () => 'nothing burned in the measured window' },
-  { id: 'no-shot-fired', when: (e) => !(e.shotsFired > 0), message: () => 'no shot was fired in the measured window' },
+  { id: 'no-shot-fired', when: (e) => !e.holdFire && !(e.shotsFired > 0), message: () => 'no shot was fired in the measured window' },
   { id: 'pilot-died', when: (e) => e.playerDied === true, message: () => 'the pilot died in the measured window' },
   { id: 'results-screen', when: (e) => e.resultsSeen === true, message: () => 'a results or leave-flight screen showed in the measured window' },
   { id: 'crowd-not-held', when: (e) => crowdShort(e), message: (e) => `crowd not held (full mean ${e.liveMeanFull} of ${e.targetFull}, light mean ${e.liveMeanLight} of ${e.targetLight})` },
@@ -95,7 +126,7 @@ export function invalidReasons(evidence) {
 }
 
 // ── CSV: one line for the whole run (both fights), commit first ─────────────
-const HEADLINE = ['stepP95Ms', 'frameP95Ms', 'onTimeShare', 'longestGapMs', 'gpuTotalAvgMs',
+const HEADLINE = ['stepP95Ms', 'frameP95Ms', 'under16_7', 'under16_7_time_share', 'longestGapMs', 'gpuTotalAvgMs',
   'drawCallsP50', 'trianglesP50', 'programsP50', 'status'];
 export const CSV_COLUMNS = ['commit', 'dateIso', 'secondsPerFight', 'targetFull', 'targetLight',
   ...HEADLINE.map((k) => `swarm_${k}`), ...HEADLINE.map((k) => `adventure_${k}`),

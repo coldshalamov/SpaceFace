@@ -57,6 +57,7 @@ test('251: the gloomcap bursts at its authored radius and shoves the pack; the k
   const r = newRoom('gloomcap', { at: [[300, 0]] });
   const nb = r.spawn('mite', 340, 0);
   r.step();
+  r.w.mark.PHASE[r.slots[0]] = L.IDLE; // out of its rock: underground nothing reaches it
   r.kill(L.C_BLAST);
   r.step();
   const blasts = r.said(L.E_BLAST);

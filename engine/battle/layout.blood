@@ -483,11 +483,18 @@ pub fn mood_top(n: u64, b: [f32], k: [f32], kr: u64, i: u64) -> f32 {
     } else { 0.0 }
 }
 
+/// Can this row be hit at all: an enemy or mine, not dead, not buried inside its rock. The one answer every
+/// hit path asks, so a buried row is passed over by shots, discs and beams alike. Counting still counts it.
+pub fn open_to_hit(n: u64, u: [u32], i: u64) -> bool {
+    let class = u[CLASS * n + i]
+    (class == ENEMY || class == MINE) && (u[FLAGS * n + i] & FLAG_DEAD) == 0 && u[PHASE * n + i] != BURIED
+}
+
 /// Every wound goes through here, whatever caused it. Returns the hull lost. Death is only marked; reap buries.
 pub fn hurt(mut h: [u32], mut b: [f32], mut u: [u32], mut e: [f32], k: [f32], i: u64, amount: f32, cause: u32, credited: bool) -> f32 {
     let n = h[H_BCAP].to_u64()
     let class = u[CLASS * n + i]
-    if class == 0 || class == HELD || (u[WARD * n + i] & (1 << cause)) != 0 || (u[FLAGS * n + i] & FLAG_DEAD) != 0 || !(amount > 0.0) { 0.0 }
+    if class == 0 || class == HELD || (u[PHASE * n + i] == BURIED && cause != C_CLEAR) || (u[WARD * n + i] & (1 << cause)) != 0 || (u[FLAGS * n + i] & FLAG_DEAD) != 0 || !(amount > 0.0) { 0.0 }
     else if (u[FLAGS * n + i] & FLAG_SHIELDED) != 0 && cause != C_CLEAR { 0.0 }
     else {
         if credited { b[CREDIT * n + i] = b[CREDIT * n + i].max(5.0) }
@@ -531,16 +538,15 @@ pub fn hurt(mut h: [u32], mut b: [f32], mut u: [u32], mut e: [f32], k: [f32], i:
     }
 }
 
-// ---- full: the three shared blocks of the fb_* exports (bt_* never sees them)
+// ---- full: the two shared f64 blocks of the fb_* exports (bt_* never sees them)
 // x f64: ten columns of FULL_XF_CAP (pos, prevPos, vel as x y z, then entity id), written by JavaScript's
-// transform table. w f64 and j u32 are work space, split by pass so no two collide. Offsets are plain numbers
-// because gen-layout.mjs reads literals only.
+// transform table. w f64 is bullet flight only: four columns of FULL_FLY_CAP at offset 0. Offsets are plain
+// numbers because gen-layout.mjs reads literals only.
 pub const FULL_XF_CAP: u64 = 16384   // = ENTITY_TRANSFORM_CAPACITY
 pub const FULL_XF_COLS: u64 = 10
-pub const FULL_W_LEN: u64 = 262144
-pub const FULL_J_LEN: u64 = 524288
-pub const FULL_FLY_CAP: u64 = 8192   // bullet rows; the flight columns open region C of w
-pub const FULL_W_FLY_X: u64 = 131072
-pub const FULL_W_FLY_Z: u64 = 139264
-pub const FULL_W_FLY_VX: u64 = 147456
-pub const FULL_W_FLY_VZ: u64 = 155648
+pub const FULL_W_LEN: u64 = 32768
+pub const FULL_FLY_CAP: u64 = 8192   // bullet rows; the flight columns are all of w
+pub const FULL_W_FLY_X: u64 = 0
+pub const FULL_W_FLY_Z: u64 = 8192
+pub const FULL_W_FLY_VX: u64 = 16384
+pub const FULL_W_FLY_VZ: u64 = 24576

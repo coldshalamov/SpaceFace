@@ -82,7 +82,14 @@ priv fn take_out(mut g: [u32], at: u64, cells: u64, cell: u64, far: u32) {
 
 /// Every step: go on with the map being made, or begin one when he has changed square or some steps have passed. The
 /// crowd uses the last finished one, which knows its own corner, so a big room costs a little each step and never a lump.
+/// Called by bt_grid (before think) and bt_regrid (after reap): the two advances a step, 1500 squares and one
+/// age count each, in the same order the two bt_grid calls did them. Think reads the ready map between them,
+/// so both advances cannot move before think without the crowd seeing a finished map half a step early.
 pub fn route(h: [u32], f: [f32], o: [f32], mut g: [u32]) {
+    advance_map(h, f, o, mut g)
+}
+
+priv fn advance_map(h: [u32], f: [f32], o: [f32], mut g: [u32]) {
     let m = h[H_OCAP].to_u64()
     let at = g_route(h)
     let walls = false

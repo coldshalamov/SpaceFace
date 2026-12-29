@@ -529,6 +529,13 @@ fn pair(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f3
     for i in 0..high {
         let class = u[CLASS * n + i]
         if class != 0 && class != HELD && (u[FLAGS * n + i] & FLAG_DEAD) != 0 {
+            // EXTRA is this sweep's told mark: the freeing sweep below frees only rows marked here.
+            b[EXTRA * n + i] = 0.0
+            let need: u32 = 1
+            if u[PHASE * n + i] == LATCHED { need = 2 }
+            // No room for E_DIED (and the latch-off before it): not buried this step. The row stays
+            // dead-marked — it cannot act or be hit — and a later reap tells it once, then frees it.
+            if h[H_ECAP] - h[H_EN] < need { continue }
             let cause = u[CAUSE * n + i]
             let kind = u[KIND * n + i]
             let r = kind.to_u64() * K_W
@@ -538,6 +545,7 @@ fn pair(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f3
             let paid = b[CREDIT * n + i] > 0.0 && cause != C_CLEAR && (u[FLAGS * n + i] & FLAG_NOPAY) == 0
             tell_all(mut h, mut e, E_DIED, i.to_f32(), u[GEN * n + i].to_f32(), x, y, cause.to_f32(), if paid { 1.0 } else { 0.0 }, kind.to_f32(),
                 0.0, b[VX * n + i], b[VZ * n + i], 0.0)
+            b[EXTRA * n + i] = 1.0
             if cause != C_NONE && cause != C_CLEAR {
                 for piece in 0..k[r + K_PIECES].to_u32() {
                     // Pieces are dressing: a full table gets fewer of them, not a refused spawn.
@@ -557,6 +565,6 @@ fn pair(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f3
         }
     }
     for i in 0..high {
-        if (u[FLAGS * n + i] & FLAG_DEAD) != 0 && u[CLASS * n + i] != HELD { free_row(mut h, mut u, i) }
+        if (u[FLAGS * n + i] & FLAG_DEAD) != 0 && u[CLASS * n + i] != HELD && b[EXTRA * n + i] != 0.0 { free_row(mut h, mut u, i) }
     }
 }

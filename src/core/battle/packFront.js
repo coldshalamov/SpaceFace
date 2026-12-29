@@ -36,7 +36,7 @@ export function createPackFront(io) {
 
   function targetable(t, i) {
     const c = t.world.mark.CLASS[i];
-    return (c === L.ENEMY || c === L.MINE) && !t.dead(i);
+    return (c === L.ENEMY || c === L.MINE) && !t.dead(i) && t.world.mark.PHASE[i] !== L.BURIED;
   }
 
   /** A row read as the plain body every pack consumer already understands (type 'brood'). */
@@ -149,7 +149,7 @@ export function createPackFront(io) {
     visit(pos, radius, fn) {
       const t = active();
       if (!t || !finiteXZ(pos) || !(radius > 0)) return;
-      for (const i of t.disc(pos.x, pos.z, radius)) if (t.world.mark.CLASS[i] === L.ENEMY && !t.dead(i)) fn(t, i);
+      for (const i of t.disc(pos.x, pos.z, radius)) if (t.world.mark.CLASS[i] === L.ENEMY && !t.dead(i) && t.world.mark.PHASE[i] !== L.BURIED) fn(t, i);
     },
 
     /** The nearest live enemy row whose centre is within `radius` and passes `test`, or null. */
@@ -203,6 +203,7 @@ export function createPackFront(io) {
       const { damage = 0, dv = 0, dir = null, cause = 'direct', ownerId } = request;
       const row = parse(id);
       if (!row || !io.credited(ownerId)) return false;
+      if (row.t.world.mark.PHASE[row.i] === L.BURIED) return false;
       if (dv && dir) row.t.push(row.i, dir.x * dv, dir.z * dv, 0, true);
       if (damage > 0) row.t.hit(row.i, damage, causeOf(cause), true);
       return true;
@@ -211,7 +212,8 @@ export function createPackFront(io) {
     /** Lobs in a disc change course: back where they came from, or (home) into the middle. A turned one hurts
      *  nobody. `out` receives where and when each will land. */
     turnLobs(pos, radius, speed, home, out = null) {
-      const t = active();
+      // Shots outlive the last body row, so this asks for the table itself, never for rows.
+      const t = io.table();
       if (!t || !finiteXZ(pos)) return;
       const { shot, h } = t.world, o = t.origin;
       for (let s = 0; s < h[L.H_QN]; s++) {
@@ -232,22 +234,32 @@ export function createPackFront(io) {
       }
     },
 
-    /** The first body a swept round meets. Fills `out`, or returns null. */
+    /** The first body a swept round meets (catch radii counted, bt_first). Fills `out`, or returns null.
+     *  Rows this round already struck are left out by slot; a slot reused by a new life is not. */
     sweep(request, out = {}) {
       const t = active();
       const { from, to, radius = 0, projectile = null } = request;
       if (!t || !finiteXZ(from) || !finiteXZ(to)) return null;
       const struck = projectile ? struckBy.get(projectile) : null;
-      const first = onLine(t, from, to, radius).find(({ i }) => !struck?.has(`${i}:${t.world.mark.GEN[i]}`));
-      if (!first) return null;
+      const skips = [];
+      if (struck) {
+        for (const key of struck) {
+          const at = key.lastIndexOf(':');
+          const i = Number(key.slice(0, at));
+          if (t.world.mark.GEN[i] === Number(key.slice(at + 1))) skips.push(i);
+        }
+      }
+      const slot = t.first(from.x, from.z, to.x, to.z, radius, skips);
+      if (slot < 0) return null;
+      const time = t.world.times[0];
       out.ok = true;
       out.wave = null;
       out.kind = 'light';
-      out.slot = first.i;
-      out.life = t.world.mark.GEN[first.i];
-      out.t = first.t;
-      out.x = from.x + (to.x - from.x) * first.t;
-      out.z = from.z + (to.z - from.z) * first.t;
+      out.slot = slot;
+      out.life = t.world.mark.GEN[slot];
+      out.t = time;
+      out.x = from.x + (to.x - from.x) * time;
+      out.z = from.z + (to.z - from.z) * time;
       return out;
     },
 

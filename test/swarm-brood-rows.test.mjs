@@ -149,8 +149,7 @@ test('a pilot well tells which Brood it caught', async () => {
   await send(6);
   system.registry = registry;
   off?.();
-  // Contacts with a surface are a row's; full ships' carry an id.
-  const rowContacts = told.flatMap((t) => t.contacts).filter((c) => c.surface);
+  const rowContacts = told.flatMap((t) => t.contacts).filter((c) => String(c.targetId).startsWith('light:'));
   assert.ok(rowContacts.length >= 1);
   assert.ok(rowContacts[0].dx > 0, 'pulled toward the well');
 });

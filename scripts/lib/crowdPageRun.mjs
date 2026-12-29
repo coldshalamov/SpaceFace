@@ -11,8 +11,26 @@ import os from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
-  colSummary, gpuWindowDelta, invalidReasons, longestGapMs, measureRefreshMs, onTimeShare, splitFrameMs,
+  colSummary, gpuWindowDelta, invalidReasons, longestGapMs, presentedIntervalsMs, splitFrameMs,
+  summarizeTurns, under16_7,
 } from './pageBenchMath.mjs';
+
+// The same fixed arithmetic lump the headless arm prints (crowd-test.mjs controlMs):
+// beside every fight, so a slow laptop is never read as a slow frame.
+let controlSink = 0;
+function controlMs() {
+  const run = () => {
+    const t = performance.now();
+    let x = 1;
+    for (let i = 0; i < 4e6; i++) x = (Math.imul(x, 1664525) + 1013904223) >>> 0;
+    controlSink ^= x;
+    return performance.now() - t;
+  };
+  run(); run();
+  const runs = [run(), run(), run(), run(), run()].sort((a, b) => a - b);
+  return Math.round(runs[2] * 1000) / 1000;
+}
+const pct = (v) => (v == null || !Number.isFinite(v) ? 'null' : `${(v * 100).toFixed(1)}%`);
 
 // Counts what GL is actually asked to draw, every pass, since renderer.info resets per pass
 // (crowd-draw.mjs:29-70, kept so draws/triangles are the driver's truth, not one pass's).
@@ -72,25 +90,31 @@ async function installInWorker({ target, keepBrood }) {
   // no survival run to quiet, and hold() caps the spawn budget on every tick anyway.
   const isSurvival = host.state.run?.kind === 'survival';
   if (isSurvival) rig.prepare();
-  const crowd = self.__crowd = { rig, host, errors: [], measuring: false, shotsFired: 0, grabs: 0, isSurvival };
+  const crowd = self.__crowd = { rig, host, errors: [], measuring: false, shotsFired: 0, grabs: 0,
+    hits: 0, bounces: 0, deaths: 0, isSurvival };
   host.bus.on('entity:spawned', ({ entity: e } = {}) => {
     if (crowd.measuring && e?.type === 'projectile' && e.ownerId === host.state.playerId) crowd.shotsFired++;
   });
   host.bus.on('tether:latched', () => { if (crowd.measuring) crowd.grabs++; });
+  // What the fight contained, counted on the same bus facts the headless arm counts:
+  // projectile impacts, announced bounces, entity deaths (see ASSUMPTIONS.md).
+  host.bus.on('projectile:hit', () => { if (crowd.measuring) crowd.hits++; });
+  host.bus.on('projectile:bounced', () => { if (crowd.measuring) crowd.bounces++; });
+  host.bus.on('entity:killed', () => { if (crowd.measuring) crowd.deaths++; });
   crowd.timer = setInterval(() => {
     try { rig.hold(); } catch (e) { if (crowd.errors.length < 5) crowd.errors.push(String(e?.stack || e)); }
   }, 16);
   return { built: true, isSurvival };
 }
 const readWorker = () => {
-  const { rig, host, errors, shotsFired, grabs } = self.__crowd;
+  const { rig, host, errors, shotsFired, grabs, hits, bounces, deaths } = self.__crowd;
   const st = host.state, p = st.entities.get(st.playerId);
   return { ...rig.census(), tick: st.tick, simTime: st.simTime, phase: st.run?.phase ?? null, mode: st.mode,
     docked: st.ui?.docked === true,
     playerAlive: !!p && p.alive !== false, playerHull: p?.hull ?? null,
     playerSpeed: p ? Math.hypot(p.vel?.x || 0, p.vel?.z || 0) : 0,
     tetherActive: !!(st.player?.tether?.active || st.player?.remoteMassline?.active),
-    shotsFired, grabs, aim: rig.aimPoint(), errors };
+    shotsFired, grabs, hits, bounces, deaths, aim: rig.aimPoint(), errors };
 };
 
 async function freePort(start) {
@@ -128,16 +152,25 @@ const gpuSnapOf = (page) => page.evaluate(() => {
 }).catch(() => ({ status: 'unavailable', summary: null, capability: null }));
 
 const resolutionOf = (page) => page.evaluate(() => {
-  const r = window.SF?.state?.render?.renderer;
-  const size = r?.getSize?.(), buf = r?.getDrawingBufferSize?.();
+  // getSize/getDrawingBufferSize write into a caller vector (three.module.js:18066-18123):
+  // called bare they throw, which is why the recorded resolution used to read null.
+  const render = window.SF?.state?.render;
+  const r = render?.renderer;
+  const vec = () => ({ x: 0, y: 0, set(x, y) { this.x = x; this.y = y; return this; },
+    floor() { this.x = Math.floor(this.x); this.y = Math.floor(this.y); return this; } });
+  const size = r?.getSize?.(vec()) ?? null;
+  const buf = r?.getDrawingBufferSize?.(vec()) ?? null;
+  const sceneTarget = render?._renderGraph?.sceneTarget ?? r?.getRenderTarget?.() ?? null;
   const c = document.getElementById('gl-canvas');
   return { cssWidth: size?.x ?? innerWidth, cssHeight: size?.y ?? innerHeight,
     bufferWidth: buf?.x ?? c?.width ?? null, bufferHeight: buf?.y ?? c?.height ?? null,
-    devicePixelRatio: devicePixelRatio || 1, viewportWidth: innerWidth, viewportHeight: innerHeight };
+    pixelRatio: r?.getPixelRatio?.() ?? devicePixelRatio ?? 1,
+    devicePixelRatio: devicePixelRatio || 1, viewportWidth: innerWidth, viewportHeight: innerHeight,
+    sceneTargetWidth: sceneTarget?.width ?? null, sceneTargetHeight: sceneTarget?.height ?? null };
 }).catch(() => null);
 
 async function runFight(browser, url, fight, opts) {
-  const { target, seconds, warmSeconds, pageCpu } = opts;
+  const { target, seconds, warmSeconds, pageCpu, holdFire = false } = opts;
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
   const load = { bootSpans: null, timedOutStages: null };
   try {
@@ -178,13 +211,27 @@ async function runFight(browser, url, fight, opts) {
       if (!r || typeof r.observeFrame !== 'function') return { installed: false };
       const was = r.observeFrame;
       window.__pageBenchRows = [];
+      window.__pageBenchTurns = [];
       r.observeFrame = function benchRows(s, at) {
         const o = { at };
         for (const k in s) if (typeof s[k] === 'number' || typeof s[k] === 'boolean') o[k] = s[k];
         window.__pageBenchRows.push(o);
         return was.apply(this, arguments);
       };
-      return { installed: true };
+      // Per-turn truth beside the per-frame rows: stepsMs held stepsExecuted steps
+      // (laneSimulationService.js:2757-2763 via frameTruth.js:376-385), which the
+      // presented rows never carry — their steps count stays 0 on the worker lane.
+      let turnHook = false;
+      if (typeof r.noteWorkerReply === 'function') {
+        const wasTurn = r.noteWorkerReply;
+        r.noteWorkerReply = function benchTurns(s) {
+          if (window.__pageBenchGl?.on) window.__pageBenchTurns?.push({
+            stepsMs: s?.stepsMs ?? null, steps: s?.stepsExecuted ?? s?.steps ?? null, workMs: s?.workMs ?? null });
+          return wasTurn.apply(this, arguments);
+        };
+        turnHook = true;
+      }
+      return { installed: true, turnHook };
     }).catch(() => ({ installed: false }));
 
     // The busy hand: thrust and trigger held, aim on the worker's nearest enemy, turns,
@@ -192,7 +239,7 @@ async function runFight(browser, url, fight, opts) {
     // double-tapped (KeyF, swarmControls.js:39). Playwright sends real trusted keys, so
     // the game's own capture stamps pressed:true on each descriptor (inputCapture.js:275).
     await page.mouse.move(900, 360);
-    await page.mouse.down();
+    if (!holdFire) await page.mouse.down();
     await page.keyboard.down('KeyW');
     let beat = 0;
     const hand = async () => {
@@ -205,7 +252,7 @@ async function runFight(browser, url, fight, opts) {
         if (at) await page.mouse.move(Math.min(1270, Math.max(10, at.x)), Math.min(710, Math.max(10, at.y)));
       }
       // A press swallowed by a closing menu would leave the trigger up for the whole fight.
-      if (beat % 8 === 0) { await page.mouse.up(); await page.mouse.down(); }
+      if (!holdFire && beat % 8 === 0) { await page.mouse.up(); await page.mouse.down(); }
       const turn = beat % 8 < 2 ? 'KeyA' : beat % 8 < 4 ? null : beat % 8 < 6 ? 'KeyD' : null;
       if (turn) await page.keyboard.press(turn, { delay: 100 });
       if (beat % 14 === 13) await page.keyboard.press(`Digit${1 + (Math.floor(beat / 14) % 5)}`);
@@ -230,20 +277,10 @@ async function runFight(browser, url, fight, opts) {
     load.fillMs = Date.now() - fillStart;
     await page.waitForTimeout(warmSeconds * 1000); // pipelines compile, the fight closes in
 
-    const stamps = await page.evaluate(() => new Promise((done) => {
-      const list = [], t0 = performance.now();
-      const tick = (t) => {
-        list.push(t);
-        if (list.length < 90 && t - t0 < 3000) requestAnimationFrame(tick); else done(list);
-      };
-      requestAnimationFrame(tick);
-    })).catch(() => []);
-    const refreshMs = measureRefreshMs(stamps.slice(1).map((t, i) => t - stamps[i]));
-
     const gpuStart = await gpuSnapOf(page);
     const resStart = await resolutionOf(page);
-    await worker.evaluate(() => { const c = self.__crowd; c.shotsFired = 0; c.grabs = 0; c.measuring = true; });
-    await page.evaluate(() => { window.__pageBenchRows.length = 0; window.__pageBenchGl.rows.length = 0; window.__pageBenchGl.on = true; });
+    await worker.evaluate(() => { const c = self.__crowd; c.shotsFired = 0; c.grabs = 0; c.hits = 0; c.bounces = 0; c.deaths = 0; c.measuring = true; });
+    await page.evaluate(() => { window.__pageBenchRows.length = 0; window.__pageBenchTurns.length = 0; window.__pageBenchGl.rows.length = 0; window.__pageBenchGl.on = true; });
     const cdp = pageCpu ? await context.newCDPSession(page) : null;
     if (cdp) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 250 }); await cdp.send('Profiler.start'); }
     const samples = [];
@@ -254,6 +291,7 @@ async function runFight(browser, url, fight, opts) {
     await worker.evaluate(() => { self.__crowd.measuring = false; }).catch(() => {});
     const end = samples.at(-1) || {};
     const rows = await page.evaluate(() => { window.__pageBenchGl.on = false; return window.__pageBenchRows || []; }).catch(() => []);
+    const turns = await page.evaluate(() => window.__pageBenchTurns || []).catch(() => []);
     const glRows = await page.evaluate(() => window.__pageBenchGl?.rows || []).catch(() => []);
     const gpuEnd = await gpuSnapOf(page);
     const resEnd = await resolutionOf(page);
@@ -267,18 +305,20 @@ async function runFight(browser, url, fight, opts) {
       const ext = gl?.getExtension('WEBGL_debug_renderer_info');
       return gl ? String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : null;
     }).catch(() => null);
-    return finishFight({ fight, target, seconds, wallSeconds, samples, rows, glRows, end,
-      gpuStart, gpuEnd, resStart, resEnd, refreshMs, hook, gpuName, load, pageErrors });
+    return finishFight({ fight, target, seconds, wallSeconds, samples, rows, turns, glRows, end,
+      gpuStart, gpuEnd, resStart, resEnd, hook, gpuName, load, pageErrors, holdFire });
   } finally {
     await context.close().catch(() => {});
   }
 }
 
-function finishFight({ fight, target, seconds, wallSeconds, samples, rows, glRows, end,
-  gpuStart, gpuEnd, resStart, resEnd, refreshMs, hook, gpuName, load, pageErrors }) {
+function finishFight({ fight, target, seconds, wallSeconds, samples, rows, turns, glRows, end,
+  gpuStart, gpuEnd, resStart, resEnd, hook, gpuName, load, pageErrors, holdFire }) {
   const presented = rows.filter((r) => r.framePresented !== false);
   const splits = presented.map(splitFrameMs);
-  const intervals = presented.map((r) => r.rawFrameDtMs).filter(Number.isFinite);
+  const intervals = presentedIntervalsMs(rows);
+  const under = under16_7(intervals);
+  const turnSummary = summarizeTurns(turns);
   let flownWu = 0;
   for (let i = 1; i < samples.length; i++) {
     const dt = (samples[i].simTime ?? 0) - (samples[i - 1].simTime ?? 0);
@@ -290,7 +330,7 @@ function finishFight({ fight, target, seconds, wallSeconds, samples, rows, glRow
     shotsFired: end.shotsFired || 0, grabs: end.grabs || 0,
     playerDied: samples.some((s) => !s.playerAlive || (Number.isFinite(s.playerHull) && s.playerHull <= 0)),
     resultsSeen: samples.some(fight.results),
-    frameCount: presented.length,
+    frameCount: presented.length, holdFire: holdFire === true,
     targetFull: target.full, targetLight: target.light,
     liveMeanFull: colSummary(samples, 'full').mean, liveMeanLight: colSummary(samples, 'light').mean,
   };
@@ -299,7 +339,9 @@ function finishFight({ fight, target, seconds, wallSeconds, samples, rows, glRow
   const softwareRenderer = !gpuName || /swiftshader|llvmpipe|basic render|software/i.test(gpuName);
   if (softwareRenderer) problems.push(`software renderer: ${gpuName}`);
   if (samples.some((s) => s.errors?.length)) problems.push(`crowd rig errors: ${samples.find((s) => s.errors?.length).errors[0]}`);
-  const stepMs = colSummary(presented, 'workerStepsMs');
+  const rowStepMs = colSummary(presented, 'workerStepsMs');
+  const stepMs = turnSummary.turns ? turnSummary.stepMs : rowStepMs;
+  const turnMs = turnSummary.turns ? turnSummary.turnMs : rowStepMs;
   const frame = {
     syncMs: colSummary(splits, 'syncMs'), drawMs: colSummary(splits, 'drawMs'),
     effectsMs: colSummary(splits, 'effectsMs'), hudMs: colSummary(splits, 'hudMs'),
@@ -310,9 +352,10 @@ function finishFight({ fight, target, seconds, wallSeconds, samples, rows, glRow
   return {
     status: problems.length ? 'invalid' : 'measured', problems, query: fight.query,
     seconds, wallSeconds, target, hookInstalled: !!hook?.installed,
-    stepMs, workerWorkMs: colSummary(presented, 'workerWorkMs'), frame,
-    frames: presented.length, refreshMs,
-    onTimeShare: onTimeShare(intervals, refreshMs), longestGapMs: longestGapMs(intervals),
+    stepMs, turnMs, turns: turnSummary.turns, turnHookInstalled: hook?.turnHook === true,
+    workerWorkMs: colSummary(presented, 'workerWorkMs'), frame,
+    frames: presented.length,
+    under16_7: under.share, under16_7_time_share: under.timeShare, longestGapMs: longestGapMs(intervals),
     gpu: { status: gpuEnd?.status ?? 'unavailable', capability: gpuEnd?.capability,
       window: gpuWindow, totalAvgMs: gpuWindow?.total?.avgMs ?? null, renderer: gpuName, softwareRenderer },
     drawCalls: colSummary(glRows, 'calls'), triangles: colSummary(glRows, 'tris'),
@@ -321,7 +364,13 @@ function finishFight({ fight, target, seconds, wallSeconds, samples, rows, glRow
     resolution: { start: resStart, end: resEnd },
     load, live: { full: colSummary(samples, 'full'), light: colSummary(samples, 'light'),
       burningFull: colSummary(samples, 'burningFull'), burningLight: colSummary(samples, 'burningLight'),
-      playerShots: colSummary(samples, 'playerShots') },
+      playerShots: colSummary(samples, 'playerShots'), enemyShots: colSummary(samples, 'enemyShots'),
+      wrecks: colSummary(samples, 'wrecks') },
+    fight: { pilotShotsMean: colSummary(samples, 'playerShots').mean,
+      enemyShotsMean: colSummary(samples, 'enemyShots').mean,
+      hits: end.hits || 0, bounces: end.bounces || 0, deaths: end.deaths || 0,
+      wrecksMean: colSummary(samples, 'wrecks').mean },
+    hits: end.hits || 0, bounces: end.bounces || 0, deaths: end.deaths || 0, holdFire: holdFire === true,
     liveFullMean: evidence.liveMeanFull, liveLightMean: evidence.liveMeanLight,
     burningMax: evidence.burningMax, shotsFired: evidence.shotsFired, grabs: evidence.grabs,
     flownWu: evidence.flownWu, playerDied: evidence.playerDied, resultsSeen: evidence.resultsSeen,
@@ -340,7 +389,7 @@ function finishFight({ fight, target, seconds, wallSeconds, samples, rows, glRow
  */
 export async function runPageBench({ root, commit = 'unknown', seconds = 60, warmSeconds = 5,
   full = 20, light = 500, round = 20, arena = 'helios_core', sector = 'helios_core', seed = 73311,
-  headed = false, keepBrood = false, minFreeGb = 6, pageCpu = null } = {}) {
+  headed = false, keepBrood = false, minFreeGb = 6, pageCpu = null, holdFire = false } = {}) {
   const target = { full, light };
   const report = { schema: 'spaceface.pageBench.v1', commit, root, startedAtIso: new Date().toISOString(),
     secondsPerFight: seconds, target, fights: {} };
@@ -372,16 +421,24 @@ export async function runPageBench({ root, commit = 'unknown', seconds = 60, war
       args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-renderer-backgrounding',
         '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows'] });
     for (const [name, fight] of fights) {
+      const control = { before: controlMs(), after: null };
       try {
-        report.fights[name] = await runFight(browser, server.url, fight, { target, seconds, warmSeconds, keepBrood,
+        report.fights[name] = await runFight(browser, server.url, fight, { target, seconds, warmSeconds, keepBrood, holdFire,
           pageCpu: pageCpu && pageCpu.replace(/(\.\w+)?$/, `-${name}$1`) });
       } catch (e) {
         report.fights[name] = { status: 'invalid', problems: [String(e?.message || e).slice(0, 1500)] };
       }
+      control.after = controlMs();
       const f = report.fights[name];
+      f.controlMs = control;
       console.error(`[page-bench] ${name}: ${f.status}`
-        + (f.stepMs ? ` step p95=${f.stepMs.p95}ms frame p95=${f.frameP95Ms}ms onTime=${f.onTimeShare} gpu=${f.gpuTotalAvgMs}ms` : '')
+        + (f.stepMs ? ` step p95=${f.stepMs.p95}ms turn p95=${f.turnMs?.p95}ms frame p95=${f.frameP95Ms}ms`
+          + ` under16.7=${pct(f.under16_7)} time=${pct(f.under16_7_time_share)} gpu=${f.gpuTotalAvgMs}ms` : '')
+        + ` control=${control.before}/${control.after}ms`
         + (f.problems?.length ? ` ${f.problems.join('; ')}` : '') + (f.reason ? ` (${f.reason})` : ''));
+      if (f.fight) console.error(`[page-bench] ${name} fight: pilotShotsMean=${f.fight.pilotShotsMean}`
+        + ` enemyShotsMean=${f.fight.enemyShotsMean} hits=${f.fight.hits} bounces=${f.fight.bounces}`
+        + ` deaths=${f.fight.deaths} wrecksMean=${f.fight.wrecksMean}`);
     }
   } finally {
     await browser?.close().catch(() => {});

@@ -91,11 +91,18 @@ export function createLightBodies(battle) {
   function under(point, picked = null) {
     if (!Number.isFinite(point?.x) || !Number.isFinite(point?.z)) return picked;
     if (picked?.pos && Math.hypot(picked.pos.x - point.x, picked.pos.z - point.z) <= (picked.radius || 0)) return picked;
-    const first = slotsNear(point.x, point.z, POINT_SLACK_WU + L.MAX_R)[0];
-    if (!first) return picked;
-    const record = recordAt(first.i);
-    const off = Math.sqrt(first.d) - record.radius;
-    return off <= (picked ? 0 : POINT_SLACK_WU) ? record : picked;
+    // A row covering the pointer beats a nearer-centred one that only reaches it within the slack, so
+    // covering rows are taken (nearest centre first) before any slack row is considered.
+    const allowance = picked ? 0 : POINT_SLACK_WU;
+    let slack = null;
+    for (const hit of slotsNear(point.x, point.z, POINT_SLACK_WU + L.MAX_R)) {
+      const record = recordAt(hit.i);
+      const off = Math.sqrt(hit.d) - record.radius;
+      if (off > allowance) continue;
+      if (off <= 0) return record;
+      slack ??= record;
+    }
+    return slack || picked;
   }
 
   function record(id) {

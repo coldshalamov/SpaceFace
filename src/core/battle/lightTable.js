@@ -5,7 +5,7 @@ import * as L from './battleLayout.js';
 
 /** Shared blocks every export takes: a pointer and a length for each of the twelve. */
 const SHARED_ARGS = 24;
-const REQUIRED = Object.freeze({ reset: 1, shift: 2, begin: 0, spawn: 8, grid: 0, disc: 3, nearest: 3, line: 5, think: 0, attack: 0,
+const REQUIRED = Object.freeze({ reset: 1, shift: 2, begin: 0, spawn: 8, grid: 0, regrid: 0, disc: 3, nearest: 3, line: 5, first: 6, think: 0, attack: 0,
   zones: 0, collide: 0, free: 1, anger: 4, move: 0, shots: 0, status: 0, reap: 0, hit: 5, push: 5,
   hold: 1, release: 8 });
 /** Seconds a shove stays the pilot's: the same claim hurt() gives a wound (layout.blood). */
@@ -23,7 +23,7 @@ export function createLightTable({ kinds, seed = 1 } = {}) {
     if (fn.length !== SHARED_ARGS + own) throw new Error(`battle: bt_${name} takes ${fn.length - SHARED_ARGS} numbers, expected ${own}`);
   }
   // The contract's order.
-  const passes = ['grid', 'think', 'attack', 'zones', 'collide', 'move', 'shots', 'status', 'reap'];
+  const passes = ['grid', 'think', 'attack', 'zones', 'collide', 'move', 'shots', 'status', 'reap', 'regrid'];
   const n = world.caps.bodies;
   const { body, mark, h, f } = world;
   const origin = { x: 0, z: 0, set: false };
@@ -89,6 +89,12 @@ export function createLightTable({ kinds, seed = 1 } = {}) {
     /** Live enemy and mine rows a circle of radius r touches moving along the line, as of the last grid, first
      *  touched first. Returns how many: the i-th is world.found[i], met at world.times[i] (0..1 of the line). */
     line: (x0, z0, x1, z1, r) => world.call.line(x0 - origin.x, z0 - origin.z, x1 - origin.x, z1 - origin.z, r),
+    /** The single earliest bullet hit along the line (catch radii counted), slot or -1; `skips` slots are
+     *  left out. The time is world.times[0]. The skips are written where disc answers go, so found is spent. */
+    first(x0, z0, x1, z1, r, skips = []) {
+      world.found.set(skips, 0);
+      return world.call.first(x0 - origin.x, z0 - origin.z, x1 - origin.x, z1 - origin.z, r, skips.length) - 1;
+    },
     x: (i) => body.X[i] + origin.x,
     z: (i) => body.Z[i] + origin.z,
     /** Returns the hull lost. Death is only marked; `dead` says so. */
@@ -120,7 +126,6 @@ export function createLightTable({ kinds, seed = 1 } = {}) {
     /** One step's passes, in the contract's order. The caller has written f, o, z and any spawns. */
     run() {
       for (const name of passes) world.call[name]();
-      world.call.grid();
     },
     begin() { world.call.begin(); },
     F: f,

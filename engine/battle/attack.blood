@@ -578,20 +578,25 @@ priv fn a2_out(h: [u32], o: [f32], j: u64, team: u32, fresh: bool, x: f32, y: f3
         if q[Q_STYLE * m + at] == 2.0 {
             // Half a step of slack: a flight of a whole number of steps must not land one late.
             if life - dt <= dt * 0.5 {
-                a2_burst(mut h, f, mut b, mut u, k, q, mut e, g, at, if h[H_ON] > 0 { o[O_R * om] } else { 0.0 })
-                let kr = q[Q_KIND * m + at].to_u32().to_u64() * K_W
-                if k[kr + K_POOL] > 0.0 {
-                    // The same row lies down where it landed.
-                    q[Q_STYLE * m + at] = 3.0
-                    q[Q_X * m + at] = q[Q_TX * m + at]
-                    q[Q_Z * m + at] = q[Q_TZ * m + at]
-                    q[Q_VX * m + at] = 0.0
-                    q[Q_VZ * m + at] = 0.0
-                    q[Q_R * m + at] = k[kr + K_POOLR]
-                    q[Q_DAMAGE * m + at] = k[kr + K_POOLHURT]
-                    q[Q_LIFE * m + at] = k[kr + K_POOL]
-                } else {
+                // A turned lob (Q_DAMAGE 0, see packFront.turnLobs) hurts nobody: no burst, no pool.
+                if !(q[Q_DAMAGE * m + at] > 0.0) {
                     gone = true
+                } else {
+                    a2_burst(mut h, f, mut b, mut u, k, q, mut e, g, at, if h[H_ON] > 0 { o[O_R * om] } else { 0.0 })
+                    let kr = q[Q_KIND * m + at].to_u32().to_u64() * K_W
+                    if k[kr + K_POOL] > 0.0 {
+                        // The same row lies down where it landed.
+                        q[Q_STYLE * m + at] = 3.0
+                        q[Q_X * m + at] = q[Q_TX * m + at]
+                        q[Q_Z * m + at] = q[Q_TZ * m + at]
+                        q[Q_VX * m + at] = 0.0
+                        q[Q_VZ * m + at] = 0.0
+                        q[Q_R * m + at] = k[kr + K_POOLR]
+                        q[Q_DAMAGE * m + at] = k[kr + K_POOLHURT]
+                        q[Q_LIFE * m + at] = k[kr + K_POOL]
+                    } else {
+                        gone = true
+                    }
                 }
             } else {
                 q[Q_X * m + at] += q[Q_VX * m + at] * dt
@@ -626,7 +631,7 @@ priv fn a2_out(h: [u32], o: [f32], j: u64, team: u32, fresh: bool, x: f32, y: f3
                 let hit: u64 = 0
                 let outside = false
                 // The grid is from before this step's movement, hence the slack round the path.
-                let reach = MAX_R + qr + 34.0   // 34: the widest catch radius a body may have
+                let reach = MAX_R + qr + CATCH_R
                 // The path's box, widened by the slack: the cached copies throw most of a cell out without touching b.
                 let lox = fx.min(fx + sx) - qr - 34.0
                 let hix = fx.max(fx + sx) + qr + 34.0

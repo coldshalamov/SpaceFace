@@ -11,6 +11,7 @@
 //   --repeat=3     the same fight again: each step's best time is its own cost, without the laptop's
 //   --cpu=<file>   a CPU profile of the measured steps alone, with each step's start and end (its times are not gate times)
 //   --arena=helios_core   --keep-brood   --max-p95=16.7   --min-free-gb=6   --out=<file>   --root=<worktree>
+//   --hold-fire    the pilot flies the same path and never shoots (an idle-room control arm)
 //   --page         the page bench: the real game in a browser, one measured window per fight through
 //                  the ?swarmRound= and ?sector= doors, powers and the Rope in the hand, crowd held
 //   --page --commit=<sha> [--seconds=60 --full=20 --light=500 --round=20 --csv=<file>] [--headed]
@@ -150,7 +151,8 @@ async function runArm(argv, root, target) {
 
   const key = (type, code) => ({ kind: 'domEvent',
     d: { type, code, pressed: type === 'keydown', key: code.replace(/^Key|^Digit/, '').toLowerCase(), repeat: false } });
-  await h.send(0, key('keydown', 'KeyW'), { kind: 'domEvent', d: { type: 'mousedown', button: 0 } });
+  const holdFire = argv['hold-fire'] === true;
+  await h.send(0, key('keydown', 'KeyW'), ...(holdFire ? [] : [{ kind: 'domEvent', d: { type: 'mousedown', button: 0 } }]));
   let i = 0;
   // The bench's busy hand: thrust held, turns, powers tapped, trigger held at the nearest enemy.
   const hand = () => {
@@ -262,12 +264,18 @@ async function runArm(argv, root, target) {
       top: [...byEvent].sort((a, b) => b[1] - a[1]).slice(0, 12) },
     stepMs: rows.ms.map((ms) => Math.round(ms * 1000) / 1000),
     systemsTotalMs, systems, slowest, killedBy: Object.fromEntries(killedBy),
+    holdFire,
+    fight: { pilotShotsMean: live.playerShots?.mean ?? null, enemyShotsMean: live.enemyShots?.mean ?? null,
+      hits: byEvent.get('projectile:hit') || 0, bounces: byEvent.get('projectile:bounced') || 0,
+      deaths: kills + (target.light ? lightKills : 0), wrecksMean: live.wrecks?.mean ?? null },
     controlMs: { before: controlBefore, after: controlMs() },
   };
   result.machineDrifted = Math.abs(result.controlMs.after / result.controlMs.before - 1) > 0.25;
   result.problems = !real ? armProblems(result)
     : [!(result.live.light.worst > 0) && 'the real round had no light enemies',
       rows.inactive > 0 && `the round was over for ${rows.inactive} steps`].filter(Boolean);
+  // A hold-fire arm's empty trigger is the point of the arm, not a failed fight.
+  if (holdFire) result.problems = result.problems.filter((p) => p !== 'the player never fired');
   // A pilot who sits still makes an easier fight than the one this test claims to hold.
   if (flown < steps / 60 * 20) result.problems.push(`the pilot hardly flew (${Math.round(flown)} wu)`);
   if (result.problems.length) result.status = 'invalid';
@@ -306,7 +314,7 @@ async function main() {
       full: intArg(argv, 'full', 20), light: intArg(argv, 'light', 500), round: intArg(argv, 'round', 20, 1),
       arena: typeof argv.arena === 'string' ? argv.arena : 'helios_core',
       sector: typeof argv.sector === 'string' ? argv.sector : 'helios_core',
-      headed: argv.headed === true, keepBrood: argv['keep-brood'] === true,
+      headed: argv.headed === true, keepBrood: argv['keep-brood'] === true, holdFire: argv['hold-fire'] === true,
       pageCpu: typeof argv['page-cpu'] === 'string' ? resolve(argv['page-cpu']) : null,
       minFreeGb: Number(argv['min-free-gb'] ?? 6) });
     mkdirSync(dirname(out), { recursive: true });
@@ -349,8 +357,12 @@ async function main() {
     console.error(`full=${arm.full} light=${arm.light}: ${result.status}`
       + (s ? ` p50=${s.p50} p95=${s.p95} p99=${s.p99} worst=${s.worst} ms, under16.7=${(result.under16_7 * 100).toFixed(1)}%` : '')
       + (s && result.runs?.length > 1 ? `; own cost p50=${result.ownCost.p50} p95=${result.ownCost.p95}` : '')
+      + (result.controlMs ? ` control=${result.controlMs.before}/${result.controlMs.after}ms` : '')
       + (result.reason ? ` (${result.reason})` : '') + (result.problems?.length ? ` ${result.problems.join('; ')}` : '')
       + (result.machineDrifted ? ' [control loop drifted: repeat this arm]' : ''));
+    if (result.fight) console.error(`fight full=${arm.full} light=${arm.light}: pilotShotsMean=${result.fight.pilotShotsMean}`
+      + ` enemyShotsMean=${result.fight.enemyShotsMean} hits=${result.fight.hits} bounces=${result.fight.bounces}`
+      + ` deaths=${result.fight.deaths} wrecksMean=${result.fight.wrecksMean}`);
   }
   // A run with anything missing is never a pass.
   const failed = report.arms.some((a) => a.status === 'invalid' || a.withinP95 === false);

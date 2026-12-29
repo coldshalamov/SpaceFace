@@ -146,8 +146,8 @@ pub fn free_row(mut h: [u32], mut u: [u32], i: u64) {
     }
 }
 
-/// The world's origin moved: shift every stored position.
-@export("bt_shift") pub fn shift(h: [u32], f: [f32], mut b: [f32], u: [u32], k: [f32], o: [f32], mut q: [f32], z: [f32], e: [f32], mut g: [u32], c: [f32], p: [f32], dx: f32, dz: f32) {
+/// The world's origin moved: shift every stored position, waiting events included (words 3 and 4 are x and z).
+@export("bt_shift") pub fn shift(h: [u32], f: [f32], mut b: [f32], u: [u32], k: [f32], o: [f32], mut q: [f32], z: [f32], mut e: [f32], mut g: [u32], c: [f32], p: [f32], dx: f32, dz: f32) {
     forget_route(h, mut g)
     let n = h[H_BCAP].to_u64()
     for i in 0..h[H_BHIGH].to_u64() {
@@ -166,6 +166,10 @@ pub fn free_row(mut h: [u32], mut u: [u32], i: u64) {
         q[Q_Z * m + i] += dz
         q[Q_TX * m + i] += dx
         q[Q_TZ * m + i] += dz
+    }
+    for i in 0..h[H_EN].to_u64() {
+        e[i * E_W + 3] += dx
+        e[i * E_W + 4] += dz
     }
 }
 

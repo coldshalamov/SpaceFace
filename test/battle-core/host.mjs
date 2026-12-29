@@ -56,7 +56,7 @@ export function crowd(w, n, { seed = 7, rocks = 200, ships = 0, kinds = [1, 1, 1
 }
 
 /** The whole step in the agreed order, one pass at a time so each can be timed. */
-export const STEP = ['begin', 'grid', 'think', 'attack', 'zones', 'collide', 'move', 'shots', 'status', 'reap', 'grid', 'publish'];
+export const STEP = ['begin', 'grid', 'think', 'attack', 'zones', 'collide', 'move', 'shots', 'status', 'reap', 'regrid', 'publish'];
 export function step(w, spent, visit = () => {}) {
   for (const name of STEP) { const t = performance.now(); w.call[name](); if (spent) spent[name] = (spent[name] || 0) + performance.now() - t; }
   return w.drain(visit);

@@ -4,12 +4,28 @@ namespace battle
 // Bodies move before the shots do, so take WHO from the grid and WHERE from b. c is only for quick rejects.
 
 @export("bt_grid") pub fn grid(mut h: [u32], f: [f32], b: [f32], u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], e: [f32], mut g: [u32], mut c: [f32], p: [f32]) {
+    tally(mut h, f, b, u, o, mut g)
+    solids(h, f, o, mut g)
+    route(h, f, o, mut g)
+    fill(h, b, u, o, mut g, mut c)
+}
+
+/// After reap: rebuild the lists of bodies for the questions asked between steps, and advance the walking map
+/// its second time, as the old second bt_grid did. The solids list is not rebuilt: o does not change inside a
+/// step, so the one bt_grid built is still exact. (Both advances before think would let think see a map the
+/// old order finished only after reap.)
+@export("bt_regrid") pub fn regrid(mut h: [u32], f: [f32], b: [f32], u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], e: [f32], mut g: [u32], mut c: [f32], p: [f32]) {
+    tally(mut h, f, b, u, o, mut g)
+    route(h, f, o, mut g)
+    fill(h, b, u, o, mut g, mut c)
+}
+
+/// Count live bodies and small outside bodies into their cells; big outside bodies go to the big list.
+priv fn tally(mut h: [u32], f: [f32], b: [f32], u: [u32], o: [f32], mut g: [u32]) {
     let n = h[H_BCAP].to_u64()
     let m = h[H_OCAP].to_u64()
-    let w = n + m
     let cols = h[H_COLS].to_i32()
     let cells = (cols * cols).to_u64()
-    let items = g_items(h)
     let where_ = g_cells(h)
     let big = g_big(h)
     for i in 0..cells + 2 { g[i] = 0 }
@@ -37,10 +53,18 @@ namespace battle
     }
     h[H_GN] = count
     h[H_BIGN] = nbig
-    solids(h, f, o, mut g)
-    route(h, f, o, mut g)
+}
+
+/// Prefix sums, then fill backwards: cell a starts at g[a + 1] and rows inside a cell keep slot order.
+priv fn fill(h: [u32], b: [f32], u: [u32], o: [f32], mut g: [u32], mut c: [f32]) {
+    let n = h[H_BCAP].to_u64()
+    let m = h[H_OCAP].to_u64()
+    let w = n + m
+    let cols = h[H_COLS].to_i32()
+    let cells = (cols * cols).to_u64()
+    let items = g_items(h)
+    let where_ = g_cells(h)
     for i in 0..cells { g[i + 1] += g[i] }
-    // Filled backwards, so afterwards cell a starts at g[a + 1] and rows inside a cell keep slot order.
     let i = h[H_ON].to_u64()
     while i > 0 {
         i -= 1
@@ -129,7 +153,9 @@ pub fn span(h: [u32], g: [u32], row: i32, c0: i32, c1: i32) -> (u64, u64) {
     (lo.to_u64(), hi.to_u64())
 }
 
-/// Every live light body touching a disc, written as slots into g[g_out..] in slot-independent grid order.
+/// Every live, unburied light body touching a disc, written as slots into g[g_out..] in slot-independent grid order.
+/// Classes stay whole (the Rope's grab doors take pieces from this answer); who may be hurt by a blast is
+/// packFront's filter. Buried rows are passed over, as in open_to_hit.
 /// Returns how many. JavaScript reads them at once; the next query overwrites them.
 @export("bt_disc") pub fn disc(h: [u32], f: [f32], b: [f32], u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], e: [f32], mut g: [u32], c: [f32], p: [f32], x: f32, z0: f32, r: f32) -> u32 {
     let n = h[H_BCAP].to_u64()
@@ -149,7 +175,7 @@ pub fn span(h: [u32], g: [u32], row: i32, c0: i32, c1: i32) -> (u64, u64) {
                 let dx = b[X * n + j] - x
                 let dz = b[Z * n + j] - z0
                 let gap = r + b[RAD * n + j]
-                if dx * dx + dz * dz <= gap * gap && u[CLASS * n + j] != 0 && u[CLASS * n + j] != HELD && (u[FLAGS * n + j] & FLAG_DEAD) == 0 {
+                if dx * dx + dz * dz <= gap * gap && u[CLASS * n + j] != 0 && u[CLASS * n + j] != HELD && (u[FLAGS * n + j] & FLAG_DEAD) == 0 && u[PHASE * n + j] != BURIED {
                     g[out + count.to_u64()] = i
                     count += 1
                 }
@@ -178,7 +204,7 @@ pub fn span(h: [u32], g: [u32], row: i32, c0: i32, c1: i32) -> (u64, u64) {
                 let dx = b[X * n + j] - x
                 let dz = b[Z * n + j] - z0
                 let dd = dx * dx + dz * dz
-                if u[CLASS * n + j] == ENEMY && (u[FLAGS * n + j] & FLAG_DEAD) == 0 && (dd < best || (dd == best && (found < 0 || u[SERIAL * n + j] < u[SERIAL * n + found.to_u64()]))) {
+                if u[CLASS * n + j] == ENEMY && open_to_hit(n, u, j) && (dd < best || (dd == best && (found < 0 || u[SERIAL * n + j] < u[SERIAL * n + found.to_u64()]))) {
                     best = dd
                     found = i.to_i32()
                 }

@@ -114,6 +114,7 @@ test('163 a burrowing sweller does not speak twice: the gloomcap swell stays sil
   const erupted = r.said('swarm:broodTelegraph').filter((p) => p.familyId === 'gloomcap');
   assert.equal(erupted.length, 1, 'the crack-out speaks once');
   assert.equal(erupted[0].line, swarmBroodLateFamily('gloomcap').telegraph.line, 'in its authored words');
+  for (let k = 0; k < 300 && r.rows.phase(t) === L.BURIED; k++) r.step(); // it can be hit once it is up
   r.helpers.pack.wound(`light:${t.slot}:${t.gen}`, 9999, 1, 'direct'); r.step(3);
   assert.ok(r.rows.phase(t) >= 0, 'the fuse is lit and burning');
   assert.equal(r.said('swarm:broodTelegraph').filter((p) => p.familyId === 'gloomcap').length, 1,

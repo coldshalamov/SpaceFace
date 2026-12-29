@@ -25,9 +25,11 @@ export const TAU = Math.PI * 2;
 export function powerBody(state, id, out) {
   if (id == null) return null;
   const actor = representativeActorForId(state, id);
-  const body = actor || state?.entities?.get(id);
+  // A light row is no entity: the picture's row view (lightSwarmHost) owns its drawn pose.
+  const row = !actor && typeof id === 'string' ? state?.render?.rowBody?.(id) : null;
+  const body = actor || row || state?.entities?.get(id);
   if (!body?.pos || body.alive === false) return null;
-  const frame = !actor && frameViewOf(state);
+  const frame = !actor && !row && frameViewOf(state);
   out.pos.rot = undefined;
   const pose = (frame && frame.presented(id, out.pos)) || body.pos;
   out.source = body;

@@ -17,14 +17,17 @@ const r1 = (v) => Math.round(v * 10) / 10;
 // A body still alive never saves as 0: the reader takes that for a damaged pack and drops all of it.
 const savedHull = (v) => Math.max(0.1, r1(v));
 const plain = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
+/** A pack's kind mix: an own array of P.kinds only, never an inherited name like "constructor". */
+const mixOf = (factionId) => Object.hasOwn(P.kinds, factionId) && Array.isArray(P.kinds[factionId]) ? P.kinds[factionId] : null;
 const adventure = (state) => !state.run?.phase || state.run.phase === 'inactive' || state.run.kind !== 'survival';
 
 export function createLightPacks(battle) {
   /** encounterId -> pack. */
   const packs = new Map();
-  /** `slot:gen` of a row born to a pack -> its tag. */
+  /** slot -> its born row's tag record, the tag plus the generation it was born in. */
   const tags = new Map();
 
+  const lowerClaim = (packId) => { const pack = packs.get(packId); if (pack) pack.claim--; }; // a row gone for good
   const state = () => battle.state;
   const player = () => state().entities?.get?.(state().playerId) || null;
 
@@ -34,7 +37,7 @@ export function createLightPacks(battle) {
     for (const id of live.ids || []) {
       const e = state().entities.get(id);
       if (!e || e.alive === false || e.type !== 'ship' || e.team === pilot?.team || e.team === 0) continue;
-      if (e.data?.ai?.passive === true || e.data?.ai?.lawful === true || e.data?.boss || !P.kinds[e.factionId]) continue;
+      if (e.data?.ai?.passive === true || e.data?.ai?.lawful === true || e.data?.boss || !mixOf(e.factionId)) continue;
       out.push(e);
     }
     return out;
@@ -58,12 +61,12 @@ export function createLightPacks(battle) {
   }
 
   function plan(live, raiders) {
-    let alive = 0;
-    for (const pack of packs.values()) alive += pack.left + pack.alive;
+    // Every pack's claim (to come + asked-not-born + alive + held), so the room is right before births.
+    let claimed = 0; for (const pack of packs.values()) claimed += pack.claim;
     const security = clamp(sectorSecurityOf(state()), 0, 1);
     const danger = P.wildest + (P.calmest - P.wildest) * security;
     const size = clamp(Math.round(raiders.length * P.perShip * (P.tier[live.tier] || 1) * danger), P.min, P.max);
-    const total = Math.min(size, P.maxAlive - alive);
+    const total = Math.min(size, P.maxAlive - claimed);
     // Never the last few rows of the room: they would carry the whole pack's pay. Plan again when there is space.
     if (total < P.min) return;
     let xp = 0;
@@ -73,7 +76,7 @@ export function createLightPacks(battle) {
     const lead = raiders[0];
     const share = P.payGrowth * raiders.length / total;
     packs.set(live.id, {
-      id: live.id, led: true, left: total, next: 0, alive: 0, wave: 0, nextAt: state().simTime || 0, leaving: false,
+      id: live.id, led: true, left: total, claim: total, pending: [], next: 0, wave: 0, nextAt: state().simTime || 0, leaving: false,
       bearing: Math.atan2(lead.pos.z - pilot.pos.z, lead.pos.x - pilot.pos.x),
       // The law clears the killer of a fighter that was plainly after him (lawSecurity: clearlyHostile and not
       // lawful). A row standing for one costs no standing with its own faction either.
@@ -82,21 +85,25 @@ export function createLightPacks(battle) {
     });
   }
 
-  function send(pack, pilot, live) {
-    if (!pack.left || (state().simTime || 0) < pack.nextAt || state().mode !== 'flight' || !near(raidersOf(live))) return;
+  /** One wave beside (ox, oz) round `base`: led packs from the pilot, restored packs beside their own rows. */
+  function wave(pack, ox, oz, base) {
+    if (!pack.left || (state().simTime || 0) < pack.nextAt || state().mode !== 'flight') return;
+    const mix = mixOf(pack.tag.factionId);
+    if (!mix) { pack.claim -= pack.left; pack.left = 0; return; }
     const rng = mulberry32(hash32(state().meta?.seed || 1, pack.id, 'lightPack', pack.wave));
-    const mix = P.kinds[pack.tag.factionId];
     const weight = mix.reduce((n, [, w]) => n + w, 0);
     const count = Math.min(P.waveSize, pack.left);
-    // The first packs come from where the raiders are; later ones work round the pilot.
-    const bearing = pack.bearing + (pack.wave % 3 - 1) * P.spreadRad * (pack.wave ? 1 : 0);
+    const bearing = base + (pack.wave % 3 - 1) * P.spreadRad * (pack.wave ? 1 : 0);
     for (let i = 0; i < count; i++) {
       let roll = rng() * weight, enemyId = mix[0][0];
       for (const [id, w] of mix) { roll -= w; if (roll <= 0) { enemyId = id; break; } }
       const angle = bearing + (rng() - 0.5) * P.spreadRad;
       const reach = P.spawnWu + rng() * P.depthWu;
-      battle.pack.spawn({ enemyId, swarm: true, tag: rowTag(pack),
-        x: pilot.pos.x + Math.cos(angle) * reach, z: pilot.pos.z + Math.sin(angle) * reach });
+      const tag = rowTag(pack);
+      // Queued: still to come becomes asked-for-not-born, the claim unmoved. Refused here: lowered once.
+      if (battle.pack.spawn({ enemyId, swarm: true, tag,
+        x: ox + Math.cos(angle) * reach, z: oz + Math.sin(angle) * reach }) === false) pack.claim--;
+      else pack.pending.push(tag);
     }
     pack.left -= count;
     pack.wave++;
@@ -113,50 +120,25 @@ export function createLightPacks(battle) {
       turn: (hash32('lightRow', root) / 2 ** 32 + n * 0.6180339887498949) % 1 });
   }
 
-  /** Where one of the pack's rows stands now: the table, or its held body's own place. */
-  function rowPos(slot, gen) {
-    const t = battle._table;
-    if (!t) return null;
-    const cls = t.world.mark.CLASS[slot];
-    if (cls === L.HELD) { const f = battle.bodies?.bodyFacts?.(slot, gen); return f ? { x: f.x, z: f.z } : null; }
-    return cls === L.ENEMY && !t.dead(slot) ? { x: t.x(slot), z: t.z(slot) } : null;
-  }
-
   /** A restored pack has no encounter to judge nearness by: its waves come in beside its own living rows. */
-  function sendSaved(pack, pilot) {
-    if (!pack.left || (state().simTime || 0) < pack.nextAt || state().mode !== 'flight') return;
-    const mix = P.kinds[pack.tag.factionId];
-    if (!mix) { pack.left = 0; return; }
-    let ax = pilot.pos.x, az = pilot.pos.z;
-    for (const [key, tag] of tags) {
-      if (tag.packId !== pack.id) continue;
-      const [slot, gen] = key.split(':').map(Number);
-      const at = rowPos(slot, gen);
-      if (at) { ax = at.x; az = at.z; break; }
+  function anchorOf(pack, pilot) {
+    const t = battle._table;
+    if (!t) return pilot.pos;
+    for (const [slot, rec] of tags) {
+      if (rec.packId !== pack.id) continue;
+      const cls = t.world.mark.CLASS[slot];
+      if (cls === L.HELD) { const f = battle.bodies?.bodyFacts?.(slot, rec.gen); if (f) return f; }
+      else if (cls === L.ENEMY && !t.dead(slot)) return { x: t.x(slot), z: t.z(slot) };
     }
-    const rng = mulberry32(hash32(state().meta?.seed || 1, pack.id, 'lightPack', pack.wave));
-    const weight = mix.reduce((n, [, w]) => n + w, 0);
-    const count = Math.min(P.waveSize, pack.left);
-    const bearing = Math.atan2(az - pilot.pos.z, ax - pilot.pos.x) + (pack.wave % 3 - 1) * P.spreadRad * (pack.wave ? 1 : 0);
-    for (let i = 0; i < count; i++) {
-      let roll = rng() * weight, enemyId = mix[0][0];
-      for (const [id, w] of mix) { roll -= w; if (roll <= 0) { enemyId = id; break; } }
-      const angle = bearing + (rng() - 0.5) * P.spreadRad;
-      const reach = P.spawnWu + rng() * P.depthWu;
-      battle.pack.spawn({ enemyId, swarm: true, tag: rowTag(pack),
-        x: ax + Math.cos(angle) * reach, z: az + Math.sin(angle) * reach });
-    }
-    pack.left -= count;
-    pack.wave++;
-    pack.nextAt = (state().simTime || 0) + P.waveGapS;
+    return pilot.pos;
   }
 
-  /** Give up: no more waves, no more attacks, straight out until off screen. */
+  /** Give up: no more waves, no more attacks, straight out until off screen. True when the row was freed. */
   function leave(table, slot, pilot) {
     const { body, mark } = table.world;
     const x = table.x(slot) - pilot.pos.x, z = table.z(slot) - pilot.pos.z;
     const d = Math.hypot(x, z);
-    if (d > P.goneWu) { table.free(slot); return; }
+    if (d > P.goneWu) { table.free(slot); return true; }
     mark.FLAGS[slot] |= L.FLAG_NOSTEER;
     body.HX[slot] = d > 0 ? x / d : 1;
     body.HZ[slot] = d > 0 ? z / d : 0;
@@ -197,42 +179,60 @@ export function createLightPacks(battle) {
         // Setting off and a dead pilot treat it like any other pack.
         if (!pack.leaving && (!on || pilot.alive === false || (pack.led && (!live || live.phase === 'done')))) {
           pack.leaving = true;
-          pack.left = 0;
+          pack.claim -= pack.left + pack.pending.length; pack.left = 0; pack.pending.length = 0;
           battle.dropQueued(pack.tag);
         }
-        if (!pack.leaving) { if (pack.led) { if (live) send(pack, pilot, live); } else sendSaved(pack, pilot); }
-        // Over once nothing of it is left; a finished encounter gets no second pack.
-        if (pack.leaving && !live && ![...tags.values()].some((tag) => tag.packId === pack.id)) packs.delete(pack.id);
-        else if (!pack.led && !pack.left && ![...tags.values()].some((tag) => tag.packId === pack.id)
-          && !(battle._queue || []).some((q) => q.tag?.packId === pack.id)) packs.delete(pack.id);
+        if (!pack.leaving) {
+          if (pack.led) { if (live && near(raidersOf(live))) wave(pack, pilot.pos.x, pilot.pos.z, pack.bearing); }
+          else { const at = anchorOf(pack, pilot); wave(pack, at.x, at.z, Math.atan2(at.z - pilot.pos.z, at.x - pilot.pos.x)); }
+        }
+        // Over once its claim reaches nothing; a finished encounter gets no second pack.
+        if (pack.claim === 0 && (pack.leaving ? !live : !pack.led)) packs.delete(pack.id);
       }
     },
 
-    born(slot, gen, tag) { tags.set(`${slot}:${gen}`, tag); },
-    tagAt(slot, gen) { return tags.get(`${slot}:${gen}`) || null; },
+    born(slot, gen, tag) {
+      // A slot reused before steer swept its last life: that row is gone, its pack's claim drops here.
+      const old = tags.get(slot);
+      if (old && old.gen !== gen) lowerClaim(old.packId);
+      tags.set(slot, Object.freeze({ ...tag, gen }));
+      const pack = packs.get(tag.packId);
+      if (pack) { const i = pack.pending.indexOf(tag); if (i >= 0) pack.pending.splice(i, 1); }
+    },
+    tagAt(slot, gen) { const rec = tags.get(slot); return rec && rec.gen === gen ? rec : null; },
     died(slot, gen) {
-      const key = `${slot}:${gen}`, tag = tags.get(key) || null;
-      tags.delete(key);
-      return tag;
+      const rec = tags.get(slot);
+      if (!rec || rec.gen !== gen) return null;
+      tags.delete(slot);
+      lowerClaim(rec.packId);
+      return rec;
     },
 
-    /** After births and the outside list: count, send leavers out, and give some gunners another enemy. */
+    /** After births and the outside list: drop gone rows, send leavers out, give some gunners another enemy. */
     steer(table, outside) {
       if (!this.active) return;
       const pilot = player();
       const { mark, body } = table.world;
       const kinds = battle.kinds().meta;
-      for (const pack of packs.values()) pack.alive = 0;
+      // Births refused by a full table are never told: pending tags neither born nor queued drop here, once.
+      let queued = null;
+      for (const pack of packs.values()) {
+        if (!pack.pending.length) continue;
+        queued ||= new Set((battle._queue || []).filter((q) => q.tag).map((q) => q.tag));
+        for (let i = pack.pending.length - 1; i >= 0; i--)
+          if (!queued.has(pack.pending[i])) { pack.pending.splice(i, 1); pack.claim--; }
+      }
       let foes = null;
-      for (const [key, tag] of tags) {
-        const [slot, gen] = key.split(':').map(Number);
-        if (mark.GEN[slot] !== gen || !mark.CLASS[slot]) { tags.delete(key); continue; }
-        const pack = packs.get(tag.packId);
-        if (pack) pack.alive++;
+      for (const [slot, rec] of tags) {
+        if (mark.GEN[slot] !== rec.gen || !mark.CLASS[slot]) { tags.delete(slot); lowerClaim(rec.packId); continue; }
+        const pack = packs.get(rec.packId);
         // Held by the Rope: its full body is playing it.
         if (mark.CLASS[slot] === L.HELD) continue;
         mark.OWNERID[slot] = 0;
-        if (!pack || pack.leaving) { if (pilot?.pos) leave(table, slot, pilot); continue; }
+        if (!pack || pack.leaving) {
+          if (pilot?.pos && leave(table, slot, pilot)) { tags.delete(slot); lowerClaim(rec.packId); }
+          continue;
+        }
         const pattern = kinds[mark.KIND[slot]].pattern;
         if (mark.SERIAL[slot] % P.preyEvery || (pattern !== 'GUN' && pattern !== 'SNIPE')) continue;
         foes ||= outside.map((e, i) => ({ e, i })).filter(({ e, i }) => i > 0 && defends(e));
@@ -277,18 +277,17 @@ export function createLightPacks(battle) {
       };
       if (t) {
         const { body, mark } = t.world;
-        for (const [key, tag] of tags) {
+        for (const [slot, tag] of tags) {
           const pack = packs.get(tag.packId);
           if (!pack || pack.leaving) continue;
-          const [slot, gen] = key.split(':').map(Number);
-          if (mark.GEN[slot] !== gen || (mark.FLAGS[slot] & L.FLAG_DEAD)) continue;
+          if (mark.GEN[slot] !== tag.gen || (mark.FLAGS[slot] & L.FLAG_DEAD)) continue;
           const cls = mark.CLASS[slot];
           if (cls !== L.ENEMY && cls !== L.HELD) continue;
           const kind = mark.KIND[slot];
           if (kind >= kinds.broodFirst) continue;
           const enemyId = kinds.meta[kind]?.id;
           if (!enemyId) continue;
-          const f = cls === L.HELD ? battle.bodies?.bodyFacts?.(slot, gen)
+          const f = cls === L.HELD ? battle.bodies?.bodyFacts?.(slot, tag.gen)
             : { x: t.x(slot), z: t.z(slot), vx: body.VX[slot], vz: body.VZ[slot], hx: body.HX[slot], hz: body.HZ[slot],
               hull: body.HULL[slot], shield: body.SHIELD[slot], burn: body.BURN[slot] };
           if (!f || !(f.hull > 0)) continue;
@@ -330,7 +329,7 @@ export function createLightPacks(battle) {
         if (!plain(raw)) continue;
         const { id, factionId, share, xp, cleared, left, next, wave, wait, rows } = raw;
         if (typeof id !== 'string' || !id || seen.has(id)) continue;
-        if (typeof factionId !== 'string' || !P.kinds[factionId]) continue;
+        if (typeof factionId !== 'string' || !mixOf(factionId)) continue;
         if (!Number.isFinite(share) || share < 0 || !Number.isFinite(xp) || xp < 0) continue;
         if (typeof cleared !== 'boolean') continue;
         if (!Number.isInteger(left) || left < 0 || !Number.isInteger(next) || next < 0 || !Number.isInteger(wave) || wave < 0) continue;
@@ -346,9 +345,9 @@ export function createLightPacks(battle) {
           if (bad || !(row[7] > 0) || !Number.isInteger(row[11]) || row[11] < 0 || row[11] >= next || numbers.has(row[11])) { bad = true; break; }
           numbers.add(row[11]);
         }
-        if (bad || total + rows.length > P.maxAlive) continue;
+        if (bad || total + rows.length + left > P.maxAlive) continue;
         seen.add(id);
-        total += rows.length;
+        total += rows.length + left;
         out.push({ id, factionId, share, xp, cleared, left, next, wave, wait, rows: rows.map((row) => [...row]) });
       }
       return out.length ? out : null;
@@ -361,12 +360,14 @@ export function createLightPacks(battle) {
         const id = raw.id.startsWith('saved:') ? raw.id : `saved:${raw.id}`;
         if (packs.has(id)) continue;
         const tag = Object.freeze({ packId: id, factionId: raw.factionId, share: raw.share, xp: raw.xp, cleared: raw.cleared });
-        const pack = { id, led: false, left: raw.left, next: raw.next, alive: 0, wave: raw.wave,
-          nextAt: now + raw.wait, leaving: false, bearing: 0, tag };
+        const pack = { id, led: false, left: raw.left, claim: raw.left + raw.rows.length, pending: [],
+          next: raw.next, wave: raw.wave, nextAt: now + raw.wait, leaving: false, bearing: 0, tag };
         packs.set(id, pack);
         for (const row of raw.rows) {
-          battle.pack.spawn({ enemyId: row[0], x: row[1], z: row[2], vx: row[3], vz: row[4], hx: row[5], hz: row[6],
-            hull: row[7], shield: row[8], burn: row[9], credit: row[10], swarm: true, tag: rowTag(pack, row[11]) });
+          const tag = rowTag(pack, row[11]);
+          if (battle.pack.spawn({ enemyId: row[0], x: row[1], z: row[2], vx: row[3], vz: row[4], hx: row[5], hz: row[6],
+            hull: row[7], shield: row[8], burn: row[9], credit: row[10], swarm: true, tag }) === false) pack.claim--;
+          else pack.pending.push(tag);
         }
       }
     },

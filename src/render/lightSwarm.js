@@ -16,10 +16,11 @@ import { swarmCharacterFor } from '../data/swarmCharacter.js';
 import { createLightHulls, createLightHullMaterial } from './lightHulls.js';
 import { BOLT_HUE_WARM, BOLT_HUE_COOL } from './weapons/boltHue.js';
 import { shapeBuilder, buildJawGeometry, buildLaneGeometry, buildBladeGeometry, buildLobGeometry } from './floorWarningShapes.js';
+import { drawnRowXZ, LIGHT_SNAP_DISTANCE } from './lightCrowd.js';
 
 /** Any one hull can be every row the table publishes: an enemy that can hurt must be seen. */
 export const LIGHT_SKIN_CAPACITY = RENDER_LIGHT_CAPACITY;
-export const LIGHT_SNAP_DISTANCE = 40;   // a longer jump in one tick is a teleport or a reused row, not motion
+export { LIGHT_SNAP_DISTANCE };
 export const LIGHT_FLASH_SECONDS = 0.12;
 const BODY_Y = 0.6;                      // the brood's flying height
 const MARK_Y = 0.25;
@@ -205,6 +206,8 @@ function makeBatch(scene, name, geometry, material, capacity, { colored = true, 
 // One instance's cells, gathered here and compared with what the batch holds: only a changed row is sent again,
 // and it stays queued until the driver takes it.
 const cells = new Float32Array(16);
+// Scratch for drawnRowXZ: one reused holder, never an object per row.
+const drawnXY = { x: 0, z: 0 };
 function put(publisher, array, i, size) {
   const at = i * size;
   for (let k = 0; k < size; k++) {
@@ -262,13 +265,13 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
   const dartMaterial = keep(new THREE.MeshStandardMaterial({ color: 0xc2603c, roughness: 0.62, metalness: 0.18, vertexColors: true, side: THREE.DoubleSide }));
   const broodMaterial = keep(dressLightHullMaterial(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, metalness: 0.18,
     vertexColors: true, emissive: new THREE.Color(0.22, 0.05, 0.02), emissiveIntensity: 0.25, side: THREE.DoubleSide }), time));
-  // Chase can dive below the attack plane. Each mark is a single sheet.
-  const markMaterial = keep(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true }));
+  // Every mark, plume, wake and bolt is a flat sheet on the floor, wound upward. An eye ray goes up or down, never both,
+  // so no pixel sees one sheet from above and another from below: one pass draws what two would, wherever Chase dives.
   // Drawn over, never added: in a crowd a hundred plumes and fires overlap, and added light burns to white.
-  const glowMaterial = keep(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+  const sheetMaterial = keep(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true }));
   const lobMaterial = keep(new THREE.MeshStandardMaterial({ color: 0x8affb0, emissive: new THREE.Color(0.15, 0.5, 0.2), emissiveIntensity: 0.9, vertexColors: true, roughness: 0.35 }));
 
-  const mark = (name, geometry, capacity) => batchOf(`sf-light-mark-${name}`, keep(geometry), markMaterial, capacity, { order: 1 });
+  const mark = (name, geometry, capacity) => batchOf(`sf-light-mark-${name}`, keep(geometry), sheetMaterial, capacity, { order: 1 });
   // Fills first, so rims and lines are drawn over them.
   // Capacities are the worst case a full picture can ask for, so no warning is ever left out. B bodies, Q shots.
   const B = RENDER_LIGHT_CAPACITY, Q = RENDER_LIGHT_SHOT_CAPACITY;
@@ -280,10 +283,10 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
     blade: mark('blade', buildBladeGeometry(), 2 * B), // a link and an aim line
   };
   // A plume, a fire, a shield link and a muzzle.
-  const glow = batchOf('sf-light-glow', keep(glowGeometry()), glowMaterial, 4 * B, { order: 4 });
-  const trails = batchOf('sf-light-trails', keep(trailGeometry()), glowMaterial, RENDER_LIGHT_CAPACITY, { order: 4 });
+  const glow = batchOf('sf-light-glow', keep(glowGeometry()), sheetMaterial, 4 * B, { order: 4 });
+  const trails = batchOf('sf-light-trails', keep(trailGeometry()), sheetMaterial, RENDER_LIGHT_CAPACITY, { order: 4 });
   const bolts = [BOLT_HUE_COOL, BOLT_HUE_WARM].map((hue, team) => batchOf(`sf-light-bolts-${team ? 'warm' : 'cool'}`,
-    keep(boltGeometry(hue)), glowMaterial, RENDER_LIGHT_SHOT_CAPACITY, { order: 5 }));
+    keep(boltGeometry(hue)), sheetMaterial, RENDER_LIGHT_SHOT_CAPACITY, { order: 5 }));
   const lobs = batchOf('sf-light-lobs', keep(buildLobGeometry()), lobMaterial, Q, { colored: false, order: 3 });
 
   const casters = { geometry: keep(broodDartGeometry()), batches: [] };
@@ -461,10 +464,10 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
       if (match) {
         const px = ax0 + prior[j + 2], pz = az0 + prior[j + 3];
         const dx = x - px, dz = z - pz;
-        if (dx * dx + dz * dz > LIGHT_SNAP_DISTANCE * LIGHT_SNAP_DISTANCE) { match = false; stats.snapped++; }
+        if (!drawnRowXZ(drawnXY, px, pz, x, z, alpha)) { match = false; stats.snapped++; }
         else {
-          x = px + dx * alpha;
-          z = pz + dz * alpha;
+          x = drawnXY.x;
+          z = drawnXY.z;
           const ahx = prior[j + 4], ahz = prior[j + 5];
           if (tick > 1e-6) {
             turn = (ahx * hz - ahz * hx) / tick;

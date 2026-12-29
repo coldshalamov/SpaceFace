@@ -5,7 +5,7 @@ namespace battle
 
 /// Advance `count` bullets `steps` native steps in Rapier's f32 substep arithmetic, p = f32(p + f32(v * h)),
 /// in place in w. Positions and h are rounded to f32 on the way in, so a batch of zero steps still rounds.
-@export("fb_fly") pub fn fly(x: [f64], mut w: [f64], j: [u32], count: u32, steps: u32, substeps: u32, h: f64) {
+@export("fb_fly") pub fn fly(x: [f64], mut w: [f64], count: u32, steps: u32, substeps: u32, h: f64) {
     // A row past the capacity would land in the next column without a trap.
     assert(count.to_u64() <= FULL_FLY_CAP)
     let dt = h.to_f32()

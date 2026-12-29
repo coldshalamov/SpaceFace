@@ -27,7 +27,7 @@ const REACH_SHARE = 0.85;     // the camera frames this share of a side's bodies
 
 // layout.blood: state = class + 8 * phase + 64 * pattern + flags
 const CLASS_ENEMY = 1, CLASS_PIECE = 2, CLASS_MINE = 3;
-const PHASE_WINDUP = 1, PHASE_STRIKE = 2;
+const PHASE_WINDUP = 1, PHASE_STRIKE = 2, PHASE_BURIED = 5;
 const P_RAM = 1, P_GUN = 2, P_LATCH = 4, P_SNIPE = 5;
 
 export function createLightCrowd() {
@@ -200,6 +200,21 @@ export function readLightCrowd(out, slot, pilot) {
 
 const ID = /^light:(\d+):(\d+)$/;
 
+/** How far one tick may move a row and still read as motion. Longer is a teleport or a reused row: snap. */
+export const LIGHT_SNAP_DISTANCE = 40;
+
+/**
+ * A row's drawn position between its two ticks, written into `out` (no object per call): blended at
+ * `alpha` within the snap distance, else the new tick's place. Returns true when it blended. The one
+ * rule both readers (the hulls in lightSwarm, the records here) draw a row by.
+ */
+export function drawnRowXZ(out, ax, az, bx, bz, alpha) {
+  const dx = bx - ax, dz = bz - az;
+  if (dx * dx + dz * dz > LIGHT_SNAP_DISTANCE * LIGHT_SNAP_DISTANCE) { out.x = bx; out.z = bz; return false; }
+  out.x = ax + dx * alpha; out.z = az + dz * alpha;
+  return true;
+}
+
 /** Rows lie in slot order, so a slot is found by halving. */
 function rowOffset(rows, count, slot) {
   let low = 0, high = count - 1;
@@ -226,6 +241,7 @@ export function createLightRowView(pair) {
     const state = rows[at + 7] | 0;
     const cls = state & 7;
     if (cls !== CLASS_ENEMY && cls !== CLASS_PIECE) return null;
+    if (((state >> 3) & 7) === PHASE_BURIED) return null; // inside its rock: no other code may pick it
     let row = records.get(slot);
     if (!row || row.occupantGeneration !== gen || row.skin !== rows[at + 6] || row.cls !== cls) {
       const facts = cls === CLASS_ENEMY ? lightSkinFacts(rows[at + 6]) : null;
@@ -242,11 +258,11 @@ export function createLightRowView(pair) {
       const ax = slotA.light[before + 2] + slotA.lightOriginX, az = slotA.light[before + 3] + slotA.lightOriginZ;
       const alpha = now.alpha ?? 1;
       if (now.spanS > 0) { row.vel.x = (x - ax) / now.spanS; row.vel.z = (z - az) / now.spanS; }
-      x = ax + (x - ax) * alpha;
-      z = az + (z - az) * alpha;
+      drawnRowXZ(row.pos, ax, az, x, z, alpha);
+    } else {
+      row.pos.x = x;
+      row.pos.z = z;
     }
-    row.pos.x = x;
-    row.pos.z = z;
     row.rot = Math.atan2(rows[at + 5], rows[at + 4]);
     row.radius = rows[at + 15];
     // The picture carries the share of hull left, not the numbers.

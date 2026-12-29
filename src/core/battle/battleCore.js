@@ -7,7 +7,7 @@
 import * as L from './battleLayout.js';
 import { compilePhysicsAsset, PHYSICS_ASSETS } from '../physicsModules.js';
 
-export const BATTLE_CAPS = Object.freeze({ bodies: 4096, outside: 2048, shots: 4096, zones: 128, events: 8192, picture: 4096, kinds: 128, cols: 128 });
+export const BATTLE_CAPS = Object.freeze({ bodies: 4096, outside: 2048, shots: 4096, zones: 512, events: 8192, picture: 4096, kinds: 128, cols: 128 });
 
 export function createBattleCore(module, caps = BATTLE_CAPS) {
   const x = new WebAssembly.Instance(module, {}).exports;
@@ -28,8 +28,7 @@ export function createBattleCore(module, caps = BATTLE_CAPS) {
   // The fb_* blocks, each in its own type. Allocated with the rest, before any view: an allocation may grow memory.
   const full = {};
   const fullShared = [];
-  const blocks = [['x', Float64Array, L.FULL_XF_COLS * L.FULL_XF_CAP], ['w', Float64Array, L.FULL_W_LEN],
-    ['j', Uint32Array, L.FULL_J_LEN]].map(([key, View, n]) => {
+  const blocks = [['x', Float64Array, L.FULL_XF_COLS * L.FULL_XF_CAP], ['w', Float64Array, L.FULL_W_LEN]].map(([key, View, n]) => {
     const ptr = x.blood_alloc(n * View.BYTES_PER_ELEMENT, 16) >>> 0;
     if (!ptr) throw new Error(`battle: no memory for block ${key}`);
     fullShared.push(ptr, n);
@@ -79,8 +78,9 @@ export function createBattleCore(module, caps = BATTLE_CAPS) {
     claimed = true;
     return { capacity: L.FULL_XF_CAP, buffer, byteOffset: full.x.byteOffset };
   };
-  /** Slots found by the last bt_disc call. */
-  world.found = world.g.subarray(caps.cols * caps.cols + 2 + items * 2 + caps.outside);
+  /** Slots found by the last bt_disc call: the answer area is caps.bodies long (layout.blood g_solid). */
+  world.found = world.g.subarray(caps.cols * caps.cols + 2 + items * 2 + caps.outside,
+    caps.cols * caps.cols + 2 + items * 2 + caps.outside + caps.bodies);
   /**
    * Read everything that has happened, in order, once. A listener may hurt more bodies while this runs: those rows
    * join the end of the same list and are read too.

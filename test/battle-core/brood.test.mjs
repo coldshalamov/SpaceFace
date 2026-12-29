@@ -16,6 +16,8 @@ test('what kills each family, one wound at a time', () => {
       if (def.swells && name !== 'blast') continue;
       const r = newRoom(def.id);
       r.step();
+      // Underground nothing reaches it: up first.
+      if (r.phase() === L.BURIED) r.w.mark.PHASE[r.slots[0]] = L.IDLE;
       r.kill(cause);
       r.step();
       const refused = (def.massOnly && name !== 'ram or rock') || (def.blastOnly && name !== 'blast');

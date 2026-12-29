@@ -128,7 +128,7 @@ export const battle = {
     this._hurt = new Map();
     this._hurtAt = 0;
     this._lost = null;
-    this._outsideLost = this._unseen = 0;
+    this._outsideLost = this._unseen = this._areasLost = 0;
     this._unsubs = [];
     /** How a body grabbed out of the table died, for the kill row told at the next reap. */
     this._how = new Map();
@@ -199,7 +199,7 @@ export const battle = {
     this._hurt.clear();
     this._hurtAt = 0;
     this._lost = null;
-    this._outsideLost = this._unseen = 0;
+    this._outsideLost = this._unseen = this._areasLost = 0;
     this._epoch = (this._epoch || 0) + 1;
     releaseRowLock(this.state);
     this.bodies?.reset();
@@ -249,11 +249,11 @@ export const battle = {
   _countLost(table) {
     const h = table.world.h;
     this._outsideLost += this._unseen;
-    const events = h[L.H_EDROP], births = h[L.H_REFUSED], shots = h[L.H_QDROP], outside = this._outsideLost;
-    const total = events + births + shots + outside;
+    const events = h[L.H_EDROP], births = h[L.H_REFUSED], shots = h[L.H_QDROP], outside = this._outsideLost, areas = this._areasLost;
+    const total = events + births + shots + outside + areas;
     if (total > (this._lost?.total || 0)) {
-      if (!this._lost) console.warn(`battle: the table lost things (events ${events}, births ${births}, shots ${shots}, outside ${outside})`);
-      this._lost = { total, events, births, shots, outside };
+      if (!this._lost) console.warn(`battle: the table lost things (events ${events}, births ${births}, shots ${shots}, outside ${outside}, areas ${areas})`);
+      this._lost = { total, events, births, shots, outside, areas };
     }
   },
 
@@ -281,7 +281,7 @@ export const battle = {
   /** What the pilot's wells and repulsors did to the Brood this step, as bt_zones told it while pushing. */
   _fieldReport(table, state, dt) {
     const cast = broodPowerPass.get(state);
-    const { f, mark, body } = table.world;
+    const { f, mark } = table.world;
     const keep = 1 - BROOD_DRAG_PER_S * dt;
     const told = f[L.F_TOLDN];
     const due = [];
@@ -293,7 +293,7 @@ export const battle = {
       const dx = f[at + 2] * dt * keep, dz = f[at + 3] * dt * keep;
       cast?.add(field.id, mark.SERIAL[i], pos.x, pos.z, dx, dz);
       if ((i + state.tick) % 6 === 0) due.push({ i, zone: f[at], fieldId: field.id, kind: field.kind,
-        surface: { pos, radius: body.RAD[i] }, dx, dz });
+        targetId: `light:${i}:${mark.GEN[i]}`, generation: mark.GEN[i], dx, dz });
     }
     // The first two dozen by body, then field: the list is told in zone order.
     if (due.length) {
@@ -494,9 +494,10 @@ export const battle = {
       this._queue.splice(i, 1);
     }
     const t = this._table;
-    if (!t || !t.rows()) return;
+    if (!t) return;
     const { mark, shot, h } = t.world;
-    for (let i = 0; i < h[L.H_BHIGH]; i++) if (mark.CLASS[i] && mark.KIND[i] >= first) t.free(i);
+    // Shots outlive the last body row: the row sweep waits for rows, the shot clearing below does not.
+    if (t.rows()) for (let i = 0; i < h[L.H_BHIGH]; i++) if (mark.CLASS[i] && mark.KIND[i] >= first) t.free(i);
     // Pools, and lobs still in the air: they expire as nothing.
     for (let s = 0; s < h[L.H_QN]; s++) {
       if (shot.Q_STYLE[s] !== 3 && !(shot.Q_STYLE[s] === 2 && shot.Q_KIND[s] >= first)) continue;
@@ -658,7 +659,8 @@ export const battle = {
     let n = 0;
     const reported = this._reported = [];
     const put = (a) => {
-      if (n >= caps.zones || !(a.r > 0)) return;
+      if (!(a.r > 0)) return;
+      if (n >= caps.zones) { this._areasLost++; return; }
       reported[n] = a.report || null;
       const at = n++ * L.Z_W;
       z.fill(0, at, at + L.Z_W);
