@@ -269,6 +269,18 @@ if (args[0] !== 'run' || args[1] !== '--' || !args[2]) {
   process.exit(2);
 }
 const cmd = args.slice(2);
+// An outer lock around "npm test -- test/name.test.mjs" used to reserve a
+// whole game's memory before own-tree could select the single-test job.
+// Keep npm's lifecycle and the same bounded job as a direct focused run.
+function namedPackageTests() {
+  if (!/^npm(?:\.cmd)?$/i.test(cmd[0]) || cmd[1] !== 'test' || cmd[2] !== '--'
+      || cmd.length < 4 || !samePath(process.cwd(), REPO)
+      || !cmd.slice(3).every(file => /^test[\\/][\w./\\-]+\.(?:test|spec)\.mjs$/.test(file))) return false;
+  try {
+    const { scripts } = JSON.parse(readFileSync(join(REPO, 'package.json'), 'utf8'));
+    return scripts.test === 'node scripts/test-kit/own-tree.mjs --focused' && !scripts.pretest && !scripts.posttest;
+  } catch { return false; }
+}
 // Unix keeps the separate lightweight routes. On Windows every command
 // needs kernel accounting, including bench captures and headless tests.
 const serverOnlyBench = !windows && cmd[0] === 'node' && cmd[1] === 'scripts/ui-bench.mjs';
@@ -277,7 +289,8 @@ const serverOnlyBench = !windows && cmd[0] === 'node' && cmd[1] === 'scripts/ui-
 const overlay = /(?:^|[\\/])own-tree\.mjs$/.test(cmd[1] || '') && cmd.includes('--');
 const inner = overlay ? cmd.slice(cmd.indexOf('--') + 1) : cmd;
 const label = (overlay ? 'own-tree: ' + inner.join(' ') : cmd.join(' ')).slice(0, 120);
-const testCommand = isHeadlessCommand(inner);
+const packageTests = windows && namedPackageTests();
+const testCommand = packageTests || isHeadlessCommand(inner);
 const focusedTests = testCommand && inner.includes('--test')
   && inner.some(a => /\.(?:test|spec)\.[cm]?js$/.test(a));
 // Simulation benches and replays are plain Node: no window, no browser, no GPU. They held the one
@@ -297,7 +310,7 @@ const pureSim = plainScript() || /^(?:.*[\\/])?node(?:\.exe)?$/i.test(inner[0])
 const oneReplay = pureSim && /behaviour-lock\.mjs$/.test(inner[1]) && inner.includes('--jobs=1');
 // A bench still or a sound render is one headless page: no game boot. Two at a time, capped, beside the game.
 const still = /^(?:.*[\\/])?node(?:\.exe)?$/i.test(inner[0]) && /(?:^|[\\/])scripts[\\/](?:ui-bench|sound-bench)\.mjs$/.test(inner[1] || '');
-const focused = windows && (focusedTests || pureSim || still) && !cmd.includes('--snapshot-src');
+const focused = windows && (packageTests || focusedTests || pureSim || still) && !cmd.includes('--snapshot-src');
 const headless = windows ? focused : !serverOnlyBench && testCommand;
 // Node otherwise starts one process per CPU *per agent*. A single gameplay
 // fixture can commit over 1 GiB. Leave room for the runner and overlay.
