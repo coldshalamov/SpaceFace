@@ -5124,8 +5124,9 @@ export const save = {
         const carrier = indexedWorldRecordEntity(state, recordId);
         if (carrier && carrier.id !== state.playerId) {
           if (!carrier.flags || typeof carrier.flags !== 'object') carrier.flags = {};
+          // Persistent latches across copies: a later transient duplicate
+          // must not downgrade the first carrier's durable mark (W5).
           if (saved.flags?.persistent === true) carrier.flags.persistent = true;
-          else delete carrier.flags.persistent;
           this._stampSavedRuntimeKeys?.(carrier, saved);
           if (entityIdRemap && saved.id != null) entityIdRemap.set(String(saved.id), carrier.id);
           continue;
