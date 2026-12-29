@@ -15,6 +15,45 @@ export const EXPEDITION_VARIANTS = Object.freeze([
   Object.freeze({ id: 'hooked_stern', name: 'The Hooked Stern', centers: Object.freeze([[0, 0], [200, -44], [402, -72]].map(Object.freeze)) }),
 ]);
 
+// Torn corners are room-relative, loose shards are vent-relative, and the two
+// return racks are wreck-relative. Keep their order, keys and RNG draws stable.
+// A saved expedition materializes every body at its measured pose instead.
+const WRECK_PLANS = {
+  split_keel: {
+    // Sight down the three bays. The first pulse strips two rows of fragments
+    // into that clear line. On the return the racks rake opposite ends of it.
+    corners: [
+      [[-67, -65], [64, -66], [-67, 67], [64, 66]],
+      [[-65, -66], [69, -68], [-65, 66], [69, 66]],
+      [[-65, -64], [80, -78], [-65, 64], [88, 66]],
+    ],
+    jet: [[-17, -97], [17, -97], [-17, -70], [17, -70], [-17, -43], [17, -43]],
+    racks: [[-157, 121], [-121, 133], [-84, 144], [249, 128], [294, 137], [339, 143]],
+  },
+  shear_step: {
+    // Two diagonal lips frame the dogleg. Push through the fragment rail or
+    // approach from the exterior breach on the recorder side of the jet.
+    corners: [
+      [[-68, -72], [64, -102], [-64, 100], [68, 62]],
+      [[-73, -55], [62, -90], [-64, 98], [61, 91]],
+      [[-64, -88], [76, -77], [-70, 61], [87, 101]],
+    ],
+    jet: [[-21, -90], [-21, -68], [-21, -46], [-21, -24], [-21, -2], [-21, 20]],
+    racks: [[-167, 132], [89, 144], [307, 138], [-119, 118], [132, 127], [353, 144]],
+  },
+  hooked_stern: {
+    // The pressure hold curls around a pocket of fragments. The last hull
+    // section has peeled away, leaving a straight core tow to the outer lane.
+    corners: [
+      [[-71, -65], [60, -99], [-63, 86], [73, 66]],
+      [[-63, -78], [68, -84], [-68, 85], [64, 73]],
+      [[-68, -76], [82, -69], [-65, 98], [135, 55]],
+    ],
+    jet: [[-12, -49], [-22, -29], [-22, -10], [-12, 5], [4, 12], [21, 14]],
+    racks: [[-95, 125], [102, 143], [299, 140], [303, 118], [342, 130], [437, 141]],
+  },
+};
+
 const HULL_PIECES = Object.freeze([
   'place_aftermath_wreck_ore_freighter_hopper_authored_down',
   'place_aftermath_deb_ore_freighter_ring_span',
@@ -45,6 +84,19 @@ export function expeditionPointToWorld(point, origin = { x: 0, z: 0 }, rotation 
   return { x: origin.x + point.x * c - point.z * s, z: origin.z + point.x * s + point.z * c };
 }
 
+// The motor opens away from the spine. Earlier wrecks have a saved stern post
+// at (62, 76) in vault space, inside the old motor stop at (40, 70). Shorten
+// only that stroke, preserving both the post's saved pose and 22 wu tow room.
+export function expeditionVaultOpenPosition(layout, bodies) {
+  const gate = layout.bodies.find(body => body.key === layout.obstacles.relay.gateKey);
+  const stern = layout.bodies.find(body => body.key === 'hull_2_3');
+  const stop = z => expeditionPointToWorld({ x: 0, z }, gate.position, layout.rotation);
+  const full = stop(70);
+  const post = bodies?.[stern.key]?.pos || stern.position;
+  return distXZ(post, full) < stern.collisionRadius + gate.collisionRadius
+    ? stop(EXPEDITION_TOW_CLEARANCE + gate.collisionRadius + 0.5) : full;
+}
+
 /** Pure, stable descriptor. It is safe to generate again from a saved identity. */
 export function generateExpeditionLayout({ seed = 4242, siteId = 'blackbox_vesta', origin = { x: 0, z: 0 }, rotation = 0, variant } = {}) {
   if (!Number.isFinite(seed) || !finiteXZ(origin) || !Number.isFinite(rotation)) {
@@ -60,6 +112,7 @@ export function generateExpeditionLayout({ seed = 4242, siteId = 'blackbox_vesta
     : typeof variant === 'number' ? EXPEDITION_VARIANTS[variant]
       : EXPEDITION_VARIANTS.find(row => row.id === variant);
   if (!selected) throw new RangeError('Unknown BLACKBOX RUNS layout variant');
+  const plan = WRECK_PLANS[selected.id];
   const angle = wrapAngleAtan2(rotation);
   const place = p => expeditionPointToWorld(p, origin, angle);
   const vector = p => expeditionPointToWorld(p, { x: 0, z: 0 }, angle);
@@ -77,11 +130,10 @@ export function generateExpeditionLayout({ seed = 4242, siteId = 'blackbox_vesta
       assetId: null, compartmentId: null, ...options, rot: wrapAngleAtan2(angle + (options.rot || 0)) });
   };
   const compartments = centered.map((center, index) => {
-    // The torn port/starboard corners leave real 80wu service breaches between
-    // their disc envelopes. No closing choreography owns those breaches.
+    // The torn port/starboard corners leave permanent service breaches.
     for (let corner = 0; corner < 4; corner++) {
-      const sx = corner % 2 ? 1 : -1, sz = corner < 2 ? -1 : 1;
-      add(`hull_${index}_${corner}`, 'hull', { x: center.x + sx * 62, z: center.z + sz * 76 },
+      const [dx, dz] = plan.corners[index][corner];
+      add(`hull_${index}_${corner}`, 'hull', { x: center.x + dx, z: center.z + dz },
         21 + rng() * 1.5, 4000, 100000,
         { anchored: true, compartmentId: ids[index], placeId: HULL_PIECES[(index + corner) % HULL_PIECES.length],
           rot: (corner % 2) * Math.PI, scanLabel: `${names[index]} / torn hull` });
@@ -108,9 +160,8 @@ export function generateExpeditionLayout({ seed = 4242, siteId = 'blackbox_vesta
     compartmentId: 'vent', assetId: INTERACTIVE_ASSETS.vent_baffle,
     scanLabel: '02 / pressure baffle: tow clear or destroy to vent the hold',
   });
-  const jetDebris = [[-14, -88], [4, -71], [17, -53], [-14, -37], [6, -21], [18, -6]];
   const ventKeys = [];
-  jetDebris.forEach(([dx, dz], index) => {
+  plan.jet.forEach(([dx, dz], index) => {
     const key = `vent_debris_${index}`;
     ventKeys.push(key);
     add(key, 'vent_debris', { x: ventRoom.x + dx, z: ventRoom.z + dz }, 3.2 + rng() * 1.2, 24 + index * 3, 20, {
@@ -156,16 +207,15 @@ export function generateExpeditionLayout({ seed = 4242, siteId = 'blackbox_vesta
   // Finite, pre-existing return debris: instability moves this stock; no timer
   // is permitted to manufacture an unbounded wall of new bodies.
   const returnDebrisKeys = [];
-  for (let index = 0; index < 6; index++) {
+  plan.racks.forEach(([x, z], index) => {
     const key = `return_debris_${index}`;
     returnDebrisKeys.push(key);
-    const laneX = [-120, 104, 300][index % 3];
-    add(key, 'return_debris', { x: laneX + (rng() - 0.5) * 12, z: 110 + Math.floor(index / 3) * 28 },
+    add(key, 'return_debris', { x: x + (rng() - 0.5) * 12, z },
       4 + rng() * 1.8, 34 + index * 5, 30, {
         assetId: index % 2 ? 'places/place_aftermath_frag_plate_curl.glb' : INTERACTIVE_ASSETS.debris,
         modelId: 'reactive_debris', scanLabel: 'Loose return-lane wreckage / outer tow lane stays clear',
       });
-  }
+  });
   const receiverLocal = { x: -470, z: 180 };
   [[-53, 0], [0, -54], [0, 54]].forEach(([dx, dz], index) => {
     add(`receiver_support_${index}`, 'receiver_support', { x: receiverLocal.x + dx, z: receiverLocal.z + dz }, 11, 3000, 100000,

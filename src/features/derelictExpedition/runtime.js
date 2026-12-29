@@ -6,7 +6,7 @@ import {
   stepExpedition, isExpeditionTerminal, pendingExpeditionRewards,
   commitExpeditionReward, normalizeExpeditionRecord, serializeExpeditionRecord,
 } from './model.js';
-import { validateExpeditionLayout } from './layout.js';
+import { expeditionVaultOpenPosition, validateExpeditionLayout } from './layout.js';
 import { BLACKBOX_RUNS_SITE, getExpeditionSiteLayout } from './site.js';
 import { authoredExpeditionBodyData, buildExpeditionPresentation } from './presentation.js';
 import {
@@ -236,7 +236,8 @@ export class DerelictExpeditionSystem {
     if (!record) return null;
     if (!this._rt || this._rt.record !== record) {
       const layout = getExpeditionSiteLayout(record.seed, record);
-      this._rt = { record, layout, ids: {}, attachmentIds: {}, nextMaterializeAt: 0 };
+      const vaultOpenPosition = expeditionVaultOpenPosition(layout, record.bodies);
+      this._rt = { record, layout, vaultOpenPosition, ids: {}, attachmentIds: {}, nextMaterializeAt: 0 };
       // Reinitialization may adopt its own living bodies, but cannot adopt a new
       // occupant of a recycled entity ID or a second copy of a terminal body.
       for (const e of this.state.entityList || []) {
@@ -443,9 +444,7 @@ export class DerelictExpeditionSystem {
     const vault = this._entity('vault_gate');
     if (entityAlive(vault)) {
       const spec = bodySpec('vault_gate');
-      const target = physicallyOpened('relay')
-        ? { x: spec.position.x - Math.sin(layout.rotation) * 70, z: spec.position.z + Math.cos(layout.rotation) * 70 }
-        : spec.position;
+      const target = physicallyOpened('relay') ? this._rt.vaultOpenPosition : spec.position;
       this._impulse(vault, expeditionMachineAcceleration(vault, target, 0.12, 1), dt, 'vault_motor', 12);
     }
     if (hazards.vent.phase === 'warning' && hazards.vent.cycle !== mechanics.lastVentWarningCycle) {

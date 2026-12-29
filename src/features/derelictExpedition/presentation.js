@@ -28,6 +28,12 @@ const OBSTACLE_COPY = Object.freeze({
     target: 'relay' }),
 });
 
+const PRESSURE_HOLD_ROUTES = Object.freeze({
+  split_keel: 'Tow or shoot the baffle. Pin fragments before they sweep across the straight run down the keel.',
+  shear_step: 'Tow or shoot the baffle. For a side approach, enter from the outer lane on the recorder side of the jet.',
+  hooked_stern: 'Tow or shoot the baffle. Shove fragments out of the bend before you hook the recorder.',
+});
+
 /**
  * Concrete live asset seam. Payload overrides use visualOverrides.packagedPropSpec
  * (packagedPropFile, slot, radius); fx hulls use partsLibrary's existing aftermath
@@ -146,7 +152,7 @@ export function buildExpeditionPresentation(record, layout, { settings = {}, bod
       emphasis: objective.target === id || objective.target === entityKey ? 'primary' : 'secondary',
       distance: point(playerPosition) ? distXZ(playerPosition, position) : null });
   };
-  addMarker('entry', point(layout.entry), 'ENTRY / 3 connected holds', 'open_bracket');
+  addMarker('entry', point(layout.entry), `ENTRY / ${layout.name}`, 'open_bracket');
   addMarker('receiver', point(layout.receiver?.position), 'RECEIVER / tow and brake', 'double_bracket');
   for (const room of layout.compartments || []) {
     const copy = OBSTACLE_COPY[room.id];
@@ -172,7 +178,12 @@ export function buildExpeditionPresentation(record, layout, { settings = {}, bod
   }
   const localCopy = nearestRoom && OBSTACLE_COPY[nearestRoom.room.id];
   const obstacleOpen = nearestRoom && record?.obstacles?.[nearestRoom.room.id]?.opened;
-  const hint = localCopy && !obstacleOpen ? localCopy.instruction : objective.detail;
+  let hint = localCopy && !obstacleOpen ? localCopy.instruction : objective.detail;
+  if (!obstacleOpen && nearestRoom?.room.id === 'vent') {
+    hint = PRESSURE_HOLD_ROUTES[layout.variant] || hint;
+  } else if (!obstacleOpen && nearestRoom?.room.id === 'relay' && layout.variant === 'hooked_stern') {
+    hint = 'Pull or shoot the relay. Look past the core for a gap to the outer service lane through the torn stern.';
+  }
   const optional = ['recovered', 'lost'].includes(record?.cargo?.blackbox?.status) || record?.primaryComplete === true;
   return {
     schemaVersion: 1, siteId: layout.id, title: 'BLACKBOX RUNS', siteName: layout.name,
