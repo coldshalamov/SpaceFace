@@ -1,6 +1,7 @@
 // Scanning a prize identifies it. A deliberate second pulse on a warned,
 // live tow answers its transponder. A passing ship or a quiet tow owes nothing.
 import { playerTetherLink } from '../combat/attachments.js';
+import { guardBondedLot } from '../combat/bondedClaim.js';
 import { playerBearingLetter } from '../core/playerCompass.js';
 import { PASSAGE_APPROACH, PASSAGE_BY_SECTOR, passagePoint } from '../data/flightPassages.js';
 import { resolveActionLabel } from '../data/inputBindingLabels.js';
@@ -43,7 +44,7 @@ function receiver(state, attachmentId) {
   return { pilot, load, site, link, beacon };
 }
 
-function launch(owner, { pilot, site, beacon }) {
+function launch(owner, { pilot, load, site, beacon }) {
   const { state, helpers } = owner;
   const budget = helpers.spawnBudget;
   if (!budget?.available?.() || !helpers.spawnEntity) return false;
@@ -71,6 +72,7 @@ function launch(owner, { pilot, site, beacon }) {
     finally { if (!pirate) budget.releaseSome(key, 1); }
     if (!pirate) return false;
     budget.bindEntity(pirate.id, key);
+    if (beacon.post) guardBondedLot(state, pilot, load, pirate, point(site, ...beacon.post));
     state.story.flags[key] = true;
     const bearing = playerBearingLetter(pos.x - pilot.pos.x, pos.z - pilot.pos.z);
     owner.emit('ai:telegraph', { entityId: pirate.id, kind: ai.approachTelegraph, pos: { ...pos }, tick: state.tick });

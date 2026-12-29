@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
+import { serializeCombatState } from '../src/combat/persistence.js';
+import { npcCableAdmits } from '../src/render/combat/npcCableFx.js';
+import { admitReceipt } from '../src/ui/hudAttention.js';
 import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
 import { PASSAGE_BY_SECTOR, passagePoint } from '../src/data/flightPassages.js';
 import { FIRST_TRADE_CONTRACT_SOURCE } from '../src/data/economyContractTemplates.js';
@@ -30,7 +33,7 @@ const kepler = PASSAGE_BY_SECTOR.sector_kepler_scar;
 const nyx = PASSAGE_BY_SECTOR.sector_nyx_march;
 const sker = VAULT_BY_SECTOR.sector_sker_haven;
 
-async function visit(t, site) {
+async function visit(t, site, atAisle = false) {
   const flight = [input, scanner, createTacticalAISystem(), aiPorts, actions, flightV3, physics,
     combat, tetherGameplay, weapons, encounterDirector];
   const sim = createSimulation({ seed: 4242, systems: [...flight, spawnBudget, world, missions],
@@ -45,11 +48,11 @@ async function visit(t, site) {
   const owner = registry.get('world');
   const active = state.world.activeSector = owner._emptySectorBag();
   const [, x, z] = site.load;
-  const near = passagePoint(site, x - 30, z);
+  const near = atAisle ? passagePoint(site, 26, -8) : passagePoint(site, x - 30, z);
   const pilot = sim.spawn(makeShipEntitySpec(NEW_GAME.shipId, {
     isPlayer: true, team: 0, player: state.player, factionId: 'faction_free',
     pos: sectorLocalToGlobalForSector(near, site.sectorId),
-    rot: site.rot + (site === kepler ? 1.5 : site === nyx ? Math.PI : -2),
+    rot: site.rot + (atAisle ? -Math.PI/2 : site === kepler ? 1.5 : site === nyx ? Math.PI : -2),
     fittings: fittingsFromDefaultModules(NEW_GAME.shipId, NEW_GAME.fittedModules.slice()),
   }));
   state.playerId = pilot.id;
@@ -58,6 +61,9 @@ async function visit(t, site) {
   bus.flush();
   const load = state.entityList.find(e => e.data?.oneOffId === site.id + '_load');
   assert.ok(load);
+  // A pilot can also call for trouble after bringing Lot 31 out of its
+  // blind pocket. Stage that location before the first native physics step.
+  if (atAisle) Object.assign(load.pos, sectorLocalToGlobalForSector(passagePoint(site, -12, -8), site.sectorId));
   assert.equal(await registry.get('physics').prepareBackend(state, {}), true);
   const toasts = [], pulses = [], threats = [], shots = [];
   bus.on('toast', e => toasts.push(e.text));
@@ -136,6 +142,57 @@ for (const site of [kepler, nyx, sker]) test(site.name + ' offers a quiet tow or
   sim.bus.flush();
   assert.equal(budget.current(), before, 'the slot returns on retirement');
   t.diagnostic(site.name + ' · ' + salvo.length + ' Corsair shots');
+});
+
+for (const dive of [true, false]) test('Lot 31 · ' + (dive ? 'dive with the prize' : 'leave it on the enemy cable'), async t => {
+  const { sim, state, pilot, load, tap, send, toasts, shots, raiders } = await visit(t, sker, true);
+  const lines = sim.registry.get('combat').kernel.attachments;
+  tap('KeyC');
+  tap('KeyF');
+  sim.runTicks(480);
+  const mine = state.player.tether.attachmentId;
+  assert.equal(lines.get(mine)?.targetId, load.id);
+  tap('KeyC');
+  const [pirate] = raiders();
+  assert.ok(pirate);
+  const reply = () => lines.listForEntity(load.id).find(a => a.ownerId === pirate.id);
+  sim.runTicks(165);
+  assert.equal(reply(), undefined);
+  for (let i = 0; i < 70 && !reply(); i++) sim.step();
+  const theirs = reply();
+  assert.ok(theirs && npcCableAdmits(theirs, pilot.id), toasts.join(' / '));
+  assert.equal(theirs.controlMode, 'bonded_lot');
+  assert.equal(lines.get(mine).state, 'active');
+  assert.ok(toasts.includes('Corsair hooked cargo'));
+  assert.ok(admitReceipt({ state, text:'Corsair hooked cargo', kind:'stunt', channel:'stunt', combat:true }).admit);
+  const distance = theirs.restLength;
+  let taut = 0;
+  for (let i = 0; i < 42; i++) {
+    sim.step();
+    if (theirs.lastTension > 0) taut++;
+  }
+  assert.ok(theirs.restLength < distance && taut > 0, 'the Corsair physically reels against the player');
+  assert.equal(shots.some(e => e.id === pirate.id), false);
+  const saved = serializeCombatState(state);
+  assert.equal(saved.attachments.byId[theirs.id], undefined);
+  assert.equal(theirs.state, 'active');
+  if (dive) {
+    Object.assign(state.settings.gameplay, { steeringView:'racing', steeringViewChosen:true });
+    send(flightKeyDownDescriptor(state, { code:'KeyW' }));
+    for (let i = 0; i < 155 && reply(); i++) sim.step();
+    send(flightKeyUpDescriptor({ code:'KeyW' }));
+    assert.ok(load.pos.y <= -31, load.pos.y);
+    assert.equal(state.player.tether.attachmentId, mine);
+    assert.ok(toasts.includes('Freight slipped free'));
+  } else {
+    tap('KeyF');
+    assert.ok(!state.player.tether.active);
+    assert.equal(reply(), theirs);
+    sim.runTicks(365);
+  }
+  assert.equal(reply(), undefined);
+  assert.ok(!load.data._salvaged);
+  assert.equal(load.data.salvagePool.cmdty_stolen_goods, 4);
 });
 
 test('an unscanned tow needs a warning, and releasing before the next pulse stays quiet', async t => {

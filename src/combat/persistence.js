@@ -743,6 +743,8 @@ function serializeAttachments(combat, refs, state, savedBodies) {
   for (const id of Object.keys(attachments).sort(compareText)) {
     const attachment = attachments[id];
     if (!attachment || attachment.state !== 'active' || attachment.defId === 'attachment_brood_grip') continue;
+    // The impound Corsair and its six-second claim belong to this visit.
+    if (attachment.controlMode === 'bonded_lot') continue;
     const ownerRef = refs.get(entityKey(attachment.ownerId));
     const targetRef = refs.get(entityKey(attachment.targetId)) || savedCargoTargetRef(state, attachment, savedBodies)
       || cinderHeldTargetRef(state, attachment);

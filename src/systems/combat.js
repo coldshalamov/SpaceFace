@@ -12,6 +12,7 @@ import { isSwarmRun } from '../core/runState.js';
 import { haulKeepIds, ownMassOf } from '../combat/haulState.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { hitPassageTrap } from '../combat/passageTraps.js';
+import { stepBondedClaim } from '../combat/bondedClaim.js';
 import { friendlyFireRefuses, scalarHitToDamagePacket } from '../combat/damage.js';
 import { killRewardOrigin } from '../combat/killPayout.js';
 import { createVictimRewardRng, isShardVictimType, missionOwnsReward, runOwnsReward } from '../combat/rewardEligibility.js';
@@ -1531,6 +1532,7 @@ export const combat = {
 
   update(dt, state) {
     ensureCombatRuntime(this);
+    stepBondedClaim(this);
     // Above the quiet return below: a full-shield pilot in a calm fight must still be made safe.
     if (this._rollStart != null) this._openRollWindow(state);
     if (this.kernel && typeof this.kernel.stepPlayerFieldRepair === 'function') {

@@ -50,18 +50,23 @@ const plans = [
   },
   {
     sectorId: 'sector_sker_haven', offset: -535, name: 'The Bonded Rows',
-    reason: 'Stolen goods behind the third screen. Hook the contraband through the cross-aisle or use the low inspection lane to double back.',
+    reason: 'Slip out with Lot 31 through the side door. Broadcast on tow to risk a tug of war. Dive under the inspection rail to shake the Corsair.',
     load: ['scrap', 127, 68, 77, 'Lot 31 · unreleased', 'cmdty_stolen_goods', 4],
     walls: [
-      ['gantry', -183, -203, -183, -16], ['gantry', -183, -8, -183, 183],
+      // The open side of the cross-aisle doubles as a getaway with Lot 31
+      // and the Corsair's way in. Both pilots have to share that one gap.
+      ['gantry', -183, -203, -183, -135], ['gantry', -183, 64, -183, 183],
       ['gantry', 186, -188, 186, -18], ['gantry', 186, -12, 186, 195],
-      ['panel', -69, -216, -69, -48], ['panel', 70, -199, 70, -62],
+      ['panel', -69, -216, -69, -96], ['panel', 70, -199, 70, -62],
       // Flare the loading pocket. A short line has room to take up slack
       // beside Lot 31 before the tug turns back through the cross-aisle.
-      ['wall', -68, 41, -68, 206], ['wall', 48, 38, 69, 209],
+      ['wall', -68, 57, -68, 206], ['wall', 48, 38, 69, 209],
       ['rail', -73, -107, 74, -107, LOW], ['rail', -70, 129, 71, 129, LOW],
       ['cage', -148, 92, -108, 92], ['cage', 104, 145, 148, 145],
       ['arm', 74, -62, 183, -62], ['arm', -180, 183, -75, 183],
+      // A guard can cover the open door at deck height. A loaded ship
+      // banking out of the aisle can also drop under the shutter beside it.
+      ['rail', -183, -135, -183, -62, LOW],
     ],
   },
   {

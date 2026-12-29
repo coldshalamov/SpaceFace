@@ -1,4 +1,5 @@
 import { finite } from '../core/math.js';
+import { bondedGuardPost } from '../combat/bondedClaim.js';
 import { createEnemyMindPort } from '../ai/enemyMind/port.js';
 import { enemyMindAllowsFire, SPECIALIST_DOCTRINES } from '../ai/enemyMind/adapter.js';
 import { nemesisFireAllowed } from '../ai/nemesisTactics.js';
@@ -505,7 +506,7 @@ export function createTacticalAISystem({
   // The gatehouse hold in a closed level (src/systems/foundryGate.js).
   function levelHold(entity, out) {
     const live = ctxRef && ctxRef.state;
-    return live ? foundryGateHold(live, entity, out, ctxRef.bus) : false;
+    return live ? bondedGuardPost(live, entity, out) || foundryGateHold(live, entity, out, ctxRef.bus) : false;
   }
   // A pack ship that works a tool instead of a gun (the Tug's load).
   function workTool(entity, state, tick) { applySpecialistTools(entity, state, null, tick, ctxRef); }
