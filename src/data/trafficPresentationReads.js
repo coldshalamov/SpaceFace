@@ -19,7 +19,12 @@ export function priorityCourierServiceForSector(sectorId) {
 /** A hull with a harbour trade. When it runs into something that is an accident, not an attack; a raider's ram is. */
 export function isWorkingHull(entity) {
   const data = entity?.type === 'ship' ? entity.data : null;
-  return data?.trafficRole != null && data.trafficRole !== 'pirate' && data.predationRole !== 'raider';
+  if (!data || data.trafficRole === 'pirate' || data.predationRole === 'raider') return false;
+  if (data.trafficRole != null) return true;
+  // Encounter crews such as the Fleet tenders work without a traffic roster slot.
+  const ai = data.ai;
+  return entity.team === 2 && !entity.isPlayer && ai?.spawnContext === 'convoy_civilian'
+    && ai.passive === true && ai.roe === 'hold_fire' && ai.retaliationTargetId == null;
 }
 
 export const CERES_TENDER_SLOT_ID = CERES_SLOTS.refineryTender.id;

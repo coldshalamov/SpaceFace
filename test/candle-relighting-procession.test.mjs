@@ -6,6 +6,10 @@ import os from 'node:os';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { ManeuverKind, ObjectiveKind } from '../src/ai/contracts.js';
+import { effectiveActivityForAI } from '../src/ai/doctrine.js';
+import { ManeuverPlanner } from '../src/ai/maneuver.js';
+import { ShipUtilitySelector } from '../src/ai/shipDecision.js';
 import { createSimulation } from '../src/core/sim.js';
 import { ENCOUNTERS } from '../src/data/encounters/index.generated.js';
 import { zonesForSector } from '../src/data/sectorZones.js';
@@ -25,8 +29,8 @@ function memorialGlobal() {
   return { x: origin.x + MEMORIAL_LOCAL.x, z: origin.z + MEMORIAL_LOCAL.z };
 }
 
-function boot(seed = 4242) {
-  const sim = createSimulation({ seed, systems: [encounterDirector] });
+function boot(seed = 4242, extraSystems = []) {
+  const sim = createSimulation({ seed, systems: [encounterDirector, ...extraSystems] });
   const player = sim.spawn({
     type: 'ship', team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
     radius: 8, mass: 100, hull: 100, hullMax: 100,
@@ -183,6 +187,60 @@ test('a tender holds its first reached physical point and reacquires its mark af
   ship.pos.x = mark.x + 50; tickAt(t, rec, 3);
   assert.deepEqual(ship.data.ai.activity.anchor, { x: mark.x, z: mark.z }, 'a displaced ship physically approaches its original mark');
   assert.equal(ship.pos.x, mark.x + 50, 'the owner never teleports the tender');
+});
+
+test('a moving squad cannot drag a tender’s assigned work point through approach or service', () => {
+  const t = boot(), id = force(t, 'steering'), rec = live(t, id);
+  const mark = rec.data.workMarks[1], lamp = t.state.entities.get(mark.id);
+  const leaderVelocity = { x: 13, z: -9 };
+  const directive = { objective: { kind: ObjectiveKind.HOLD },
+    formation: { slot: { x: 0, z: 0 }, velocity: leaderVelocity, bound: 170 } };
+  const selector = new ShipUtilitySelector(), planner = new ManeuverPlanner({ seed: 4242 });
+  function steer(tick, activity = effectiveActivityForAI(lamp.data.ai)) {
+    const self = { id: lamp.id, pos: lamp.pos, vel: lamp.vel, rot: 0, radius: lamp.radius,
+      energyFraction: 1, heatFraction: 0, hullFraction: 1, activity, roe: lamp.data.ai.roe };
+    const frame = { tick, entityId: lamp.id, perception: { self, contacts: [], events: [] }, directive };
+    const behavior = selector.select({ ...frame, actionDefs: [] });
+    return planner.plan({ ...frame, behavior });
+  }
+  const approach = steer(1);
+  assert.equal(approach.kind, ManeuverKind.FORMATION);
+  assert.deepEqual([approach.goal.pointX, approach.goal.pointZ], [mark.x, mark.z]);
+  assert.deepEqual([approach.goal.velX, approach.goal.velZ], [0, 0]);
+
+  lamp.pos.x = mark.x + 20; lamp.pos.z = mark.z;
+  tickAt(t, rec, 2);
+  const hold = steer(2);
+  assert.equal(hold.kind, ManeuverKind.HOLD);
+  assert.deepEqual([hold.goal.pointX, hold.goal.pointZ], [lamp.pos.x, lamp.pos.z]);
+  assert.deepEqual([hold.goal.velX, hold.goal.velZ], [0, 0]);
+  const ordinary = steer(3, { ...lamp.data.ai.activity, anchorVelocity: null });
+  assert.deepEqual([ordinary.goal.velX, ordinary.goal.velZ], [13, -9], 'unspecified velocity still follows the squad');
+});
+
+test('a working convoy scrape causes neither an intercept nor a traffic panic, but gunfire and rams do', async ctx => {
+  const { lawSecurity } = await import('../src/systems/lawSecurity.js');
+  const { traffic } = await import('../src/systems/traffic.js');
+  const t = boot(4242, [lawSecurity, traffic]);
+  ctx.after(() => t.sim.dispose());
+  t.state.world.sectors = { [SECTOR]: { id: SECTOR, factionId: 'faction_scn', security: 0.95 } };
+  t.sim.spawn({ type: 'station', team: 2, factionId: 'faction_scn', radius: 42, pos: { x: 100, z: 0 },
+    data: { stationId: 'station_helios', dockRadius: 72 } });
+  const rec = live(t, force(t, 'scrape'));
+  const [lead, raider, hostile] = rec.ids.map(id => t.state.entities.get(id));
+  const incidents = collect(t, ['law:incidentOpened']);
+  const harbor = t.sim.registry.get('traffic');
+  function damage(attacker, kind) {
+    t.bus.emit('combat:damage', { attackerId: attacker.id, targetId: t.state.playerId,
+      applied: 20, origin: { kind, id: 'ship' } });
+    return [incidents.length, (harbor._violenceRing || []).some(row => row.attackerId === attacker.id)];
+  }
+  assert.deepEqual(damage(lead, 'collision'), [0, false]);
+  assert.deepEqual(damage(lead, 'weapon'), [1, true]);
+  raider.data.predationRole = 'raider';
+  assert.deepEqual(damage(raider, 'collision'), [2, true]);
+  hostile.data.ai.passive = false;
+  assert.deepEqual(damage(hostile, 'collision'), [3, true]);
 });
 
 test('late lamps and motion reset the uninterrupted eight-second service', () => {

@@ -425,6 +425,9 @@ export function movementForActivity(maneuver, activityValue, directive, freeze =
 
   switch (activity.kind) {
     case ActivityKind.HAIL_HOLD:
+      // A named work point can be stationary even while its squad leader moves.
+      // Pair it with its own velocity for both the rejoin prediction and braking.
+      if (activity.anchor && activity.anchorVelocity) base.formationVelocity = activity.anchorVelocity;
       return freeze({ ...base, kind: ManeuverKind.HOLD, targetId: null, breakFormation: false });
     case ActivityKind.LOITER:
       // A loiter that names a concrete body (the witness holder's wreck or pod) is station-
