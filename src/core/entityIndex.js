@@ -1248,6 +1248,8 @@ function isMovableEntity(e) {
     case 'bomb':
       return true;
     default:
+      // A shift can move one gold lamp between gates or after a moving echo.
+      if (e.type === 'beacon' && e.data?.passageShift === true) return true;
       // A wreck stuck to a haul has no body of its own, and is carried every tick.
       if (e._haul) return true;
       // Wrecks and fracture chunks still follow the live physics authority so their

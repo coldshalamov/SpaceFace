@@ -89,6 +89,14 @@ function foldRiderTell(row, fields, life = row.occupantGeneration) {
 // Story props change scanner text as work progresses after their spawn; the scanned flag flips
 // on the same path and gates wreck identity concealment on the read model.
 function foldScanLabel(row, fields) {
+  if (row.type === 'beacon' && row.data?.passageShift) {
+    if (fields.dataShiftPickup !== undefined) row.data.passagePickupId = fields.dataShiftPickup;
+    if (fields.dataShiftLife !== undefined) row.data.passagePickupLife = fields.dataShiftLife;
+    if (fields.dataShiftDeck !== undefined) row.data.passageDeck = fields.dataShiftDeck;
+    if (fields.dataShiftPace !== undefined) row.data.passagePace = fields.dataShiftPace;
+    if (fields.dataShiftHint !== undefined) row.data.vaultHint = fields.dataShiftHint;
+    if (fields.dataFunnelHint !== undefined) row.data.funnelHint = fields.dataFunnelHint;
+  }
   if (fields.dataScanLabel === undefined && fields.dataScanned === undefined && fields.dataBeaconExpireAt === undefined) return;
   if (!row.data || typeof row.data !== 'object') row.data = {};
   if (fields.dataScanLabel !== undefined) row.data.scanLabel = fields.dataScanLabel;
@@ -736,7 +744,7 @@ const VITAL_FOLD_ALL = VITAL_FOLD_CHARACTER | VITAL_FOLD_BOOST | VITAL_FOLD_MACH
   | VITAL_FOLD_MACHINE_VISUAL | VITAL_FOLD_ECOLOGY_VISUAL | VITAL_FOLD_SWARM_SPECIALIST
   | VITAL_FOLD_CERES_WORKFLEET | VITAL_FOLD_PHASE_BLINK | VITAL_FOLD_FRONTIER | VITAL_FOLD_SWITCHYARD;
 const VITAL_FOLD_ONLY = new Set(['ceresCradlePublic', 'ceresWorkfleetPublic', 'orchardPodPublic', 'ruckusVisualPose', 'phaseBlink',
-  'characterControls',
+  'characterControls', 'dataShiftPickup', 'dataShiftLife', 'dataShiftDeck', 'dataShiftPace', 'dataShiftHint', 'dataFunnelHint',
   'frontierLife', 'frontierRaised', 'frontierSnapped', 'frontierDx', 'frontierDz',
   'switchyardLife', 'switchyardDerailed',
   'heliosCuttingActive', 'heliosCuttingLife', 'heliosCuttingJobId', 'heliosCuttingRecordId',
@@ -769,6 +777,7 @@ function classifyVitalKey(key) {
     // Membership above vetted the exact key; the prefix only picks its family.
     if (key.startsWith('frontier')) return 2 | VITAL_FOLD_FRONTIER;
     if (key.startsWith('switchyard')) return 2 | VITAL_FOLD_SWITCHYARD;
+    if (key.startsWith('data')) return 2 | VITAL_FOLD_DATA_SCAN;
     if (key === 'ruckusVisualPose') return 2 | VITAL_FOLD_RUCKUS;
     if (key === 'characterControls') return 2 | VITAL_FOLD_CHARACTER;
     if (key === 'phaseBlink') return 2 | VITAL_FOLD_PHASE_BLINK;
@@ -988,6 +997,8 @@ export function applyAuxUpserts(readModel, upserts) {
     // A journaled dressing entity also has a stable renderer facade. Its ordinary
     // transform journal does not tick table rows; the bounded aux delta owns this pose.
     const facade = u.kind === 'dressing' && readModel.entities.get(u.id);
+    if (facade?.dressingResident && facade.data?.passageArm && facade.sectorId === u.sectorId
+        && facade.pos.x === u.x && facade.pos.z === u.z && Number.isFinite(u.rot)) facade.rot = u.rot;
     const pose = u.warmFreighterPose;
     if (facade?.data?.warmFreighterHostMarkerId && pose
         && [pose.height, pose.bank, pose.pitch, pose.localYaw].every(Number.isFinite)) {

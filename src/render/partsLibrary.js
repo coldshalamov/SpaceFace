@@ -4652,6 +4652,7 @@ export function* buildPlacePropRootSteps(entity, record, scene, ownerBoundary, o
   // per canonical material instead of folding into a multi-material group mesh, so identical
   // props across the scene share cross-owner InstancedMesh draws via poolStaticPropLeaves.
   const isInstancableStaticProp = !isStation
+    && !data?.passageArm
     && !options.overlayRecord
     && placeId !== WRECK_CATHEDRAL_PLACE_ID
     && placeId !== CLAIM_RELAY_PLACE_ID

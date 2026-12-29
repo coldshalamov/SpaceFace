@@ -87,6 +87,7 @@ export function passageBarSpec(site, i) {
   else if (radius !== drawRadius) data.scale = drawRadius / 10;
   if (site.walls) data.vaultId = site.id;
   else data.passageId = site.id;
+  if (site.swingArm === i) data.passageArm = true;
   if (site.bank?.index === i) {
     data.passageBank = site.bank.kind;
     if (site.bank.kind === 'shot') data.surfaceMaterial = 'plate';

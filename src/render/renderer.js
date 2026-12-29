@@ -7125,6 +7125,16 @@ export function applyWarmFreighterDressingPose(mesh, row, frameMembrane) {
   return changed;
 }
 
+// Swinging quarry arms keep their ordinary fixed pivot. Rotation alone
+// comes over the dressing channel, including on otherwise clean pictures.
+export function applyPassageArmYaw(mesh, row) {
+  if (!row?.dressingResident || !row.data?.passageArm || !Number.isFinite(row.rot)
+      || !mesh?.rotation || mesh.rotation.y === -row.rot) return false;
+  mesh.rotation.y = -row.rot;
+  if (mesh.matrixAutoUpdate === false) mesh.updateMatrix();
+  return true;
+}
+
 // The frame membrane rebases already-mounted roots. Only new or explicitly
 // moved table rows need another local pose, even when membership churns.
 function syncTablePoses(owner, table, rows, origin, last) {
@@ -19009,6 +19019,7 @@ export const render = {
     if (attachedRow?.data?.warmFreighterVisualPose) {
       applyWarmFreighterDressingPose(mesh, attachedRow, this._frameMembrane);
     }
+    if (attachedRow?.data?.passageArm) applyPassageArmYaw(mesh, attachedRow);
     if (attachedRow && attachedRow.id === this.state.playerId) {
       spinLaunchedHull(mesh, attachedRow, this.state.player?.launchTotem, _worldSiteA11y.reducedMotion);
     }
@@ -19445,6 +19456,7 @@ export const render = {
             && applyWarmFreighterDressingPose(mesh, entity, this._frameMembrane)) {
           poseApplied = true;
         }
+        if (posed && entity?.data?.passageArm && applyPassageArmYaw(mesh, entity)) poseApplied = true;
         if (userData.asteroidInstanceBody) userData.asteroidInstanceViewCulled = false;
 
         // The band gates only presentation callbacks. A scenery row with no
