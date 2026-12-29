@@ -95,6 +95,28 @@ test('saving a permanently awake pilot skips the native sleep query', async t =>
   } finally { owner.dispose(); }
 });
 
+test('a planar save skips the empty line iterator and reads each recoil source once', async t => {
+  const entities = field(12), owner = await world(entities);
+  try {
+    const system = facade(owner, entities);
+    const iterator = t.mock.method(owner.attachments, Symbol.iterator);
+    let reads = 0;
+    for (const entity of entities) {
+      const body = entity.physicsBody;
+      Object.defineProperty(entity, 'physicsBody', { configurable: true, get() { reads++; return body; } });
+    }
+    const native = owner.exportBodyRecords();
+    const nativeReads = reads;
+    reads = 0;
+    const saved = system.serialize();
+    assert.deepEqual(saved, native, 'a quiet field needs no recoil sidecar');
+    assert.equal(reads - nativeReads, entities.length, 'one recoil check per entity');
+    assert.equal(iterator.mock.callCount(), 0);
+    assert.deepEqual(saved.attachments, {});
+    assert.deepEqual(saved.attachmentOrder, []);
+  } finally { owner.dispose(); }
+});
+
 test('export is pure: it does not touch the live world and repeated exports are identical', async () => {
   const ents = field(40), owner = await world(ents);
   try {

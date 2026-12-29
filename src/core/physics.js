@@ -540,13 +540,11 @@ export const physics = {
     try {
       const payload = owner.exportBodyRecords();
       const anchoredRecoil = collectAnchoredRecoil(this.state);
-      if (payload) {
-        // Recoil rides beside the body records in the same physics row: it is entity-side
-        // state (entity.physicsBody.anchorRecoil) the owner does not hold.
-        if (anchoredRecoil.length) payload.anchoredRecoil = anchoredRecoil;
-        return payload;
-      }
-      return anchoredRecoil.length ? { anchoredRecoil } : null;
+      if (!anchoredRecoil) return payload || null;
+      // Entity-side recoil must also survive a save with no native rows.
+      if (!payload) return { anchoredRecoil };
+      payload.anchoredRecoil = anchoredRecoil;
+      return payload;
     } catch (err) {
       console.error('[physics] SG-02 body record export failed', err);
       return null;
@@ -2051,10 +2049,10 @@ function nativeRestoreReceipt(payload, context) {
 
 function collectAnchoredRecoil(state) {
   const list = state && state.entityList;
-  const out = [];
-  if (!Array.isArray(list)) return out;
+  if (!Array.isArray(list)) return null;
+  let out = null;
   for (const entity of list) {
-    const recoil = entity && entity.physicsBody && entity.physicsBody.anchorRecoil;
+    const recoil = entity?.physicsBody?.anchorRecoil;
     if (!recoil || recoil.settled === true || !isAnchoredPhysicalBody(entity)) continue;
     const x = Number.isFinite(recoil.x) ? recoil.x : 0;
     const z = Number.isFinite(recoil.z) ? recoil.z : 0;
@@ -2064,7 +2062,7 @@ function collectAnchoredRecoil(state) {
     const key = anchoredRecoilKey(entity);
     if (!key) continue;
     const rest = recoil.rest && typeof recoil.rest === 'object' ? recoil.rest : {};
-    out.push({
+    (out ??= []).push({
       key,
       rest: { x: Number.isFinite(rest.x) ? rest.x : 0, z: Number.isFinite(rest.z) ? rest.z : 0 },
       x, z, vx, vz,

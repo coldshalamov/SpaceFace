@@ -19,21 +19,9 @@ import { stampBodySnapshot, boundedYawRate, finite, invalidatePreStepYaw, _vecRe
 // The save envelope's physics section: schema 5 is exportBodyRecords(); load rebuilds Rapier from entities.
 export const SG02_BODY_RECORDS_SCHEMA_VERSION = 5;
 
-/**
- * The save envelope's physics section: one small record per body, read from the entity and body
- * tables the owner already keeps (no Rapier snapshot, no attestation). Entity scalars carry
- * position and velocity; this adds what a rebuilt world cannot re-derive: resting sleep, the
- * 3D state of a floor body, body-response scales, tumble material and the contact-episode and
- * throw-provenance clocks. Load rebuilds Rapier from the entities and applies these records
- * (`rebuildWorldFromEntities[Steps]`), so a save never pays for a solver snapshot (R27).
- */
-export function exportBodyRecords(owner) {
-  if (!owner._bodyPlugins.exportReady(owner)) return null;
-  const bodies = {};
-  const bodyOrder = new Array(owner.records.size);
-  const attachments = {};
-  const attachmentOrder = [];
-  for (const [id, attachment] of owner.attachments) {
+// Keep attachment and 3D pose work off the cold planar capture path.
+function exportAttachments(lines, attachments, attachmentOrder) {
+  for (const [id, attachment] of lines) {
     const key = String(id);
     attachments[key] = {
       attachmentId: key,
@@ -54,6 +42,31 @@ export function exportBodyRecords(owner) {
     };
     attachmentOrder.push(key);
   }
+}
+
+function exportFloorPose(body) {
+  const y = finite(bodyTranslation(body, _vecReadScratch).y);
+  const vy = finite(bodyLinvel(body, _vecReadScratch).y);
+  const q = bodyRotation(body), w = bodyAngvel(body, _vecReadScratch);
+  return { y, vy, q: [finite(q.x), finite(q.y), finite(q.z), finite(q.w)],
+    w: [finite(w.x), finite(w.y), finite(w.z)] };
+}
+
+/**
+ * The save envelope's physics section: one small record per body, read from the entity and body
+ * tables the owner already keeps (no Rapier snapshot, no attestation). Entity scalars carry
+ * position and velocity; this adds what a rebuilt world cannot re-derive: resting sleep, the
+ * 3D state of a floor body, body-response scales, tumble material and the contact-episode and
+ * throw-provenance clocks. Load rebuilds Rapier from the entities and applies these records
+ * (`rebuildWorldFromEntities[Steps]`), so a save never pays for a solver snapshot (R27).
+ */
+export function exportBodyRecords(owner) {
+  if (!owner._bodyPlugins.exportReady(owner)) return null;
+  const bodies = {};
+  const bodyOrder = new Array(owner.records.size);
+  const attachments = {};
+  const attachmentOrder = [];
+  if (owner.attachments.size) exportAttachments(owner.attachments, attachments, attachmentOrder);
   // Keep the map's order and keys without allocating an [id, record] pair per body.
   let count = 0, valid = true;
   owner.records.forEach((rec, id) => {
@@ -86,13 +99,7 @@ export function exportBodyRecords(owner) {
     if (lastTick !== null || debt > 0 || impulseAge !== null) {
       row.contactEpisode = { lastTick, cumulativeDeltaV: debt, ...(impulseAge !== null ? { impulseAgeTicks: impulseAge } : {}) };
     }
-    if (rec.floorBody === true) {
-      const y = finite(bodyTranslation(rec.body, _vecReadScratch).y);
-      const vy = finite(bodyLinvel(rec.body, _vecReadScratch).y);
-      const q = bodyRotation(rec.body), w = bodyAngvel(rec.body, _vecReadScratch);
-      row.floor = { y, vy, q: [finite(q.x), finite(q.y), finite(q.z), finite(q.w)],
-        w: [finite(w.x), finite(w.y), finite(w.z)] };
-    }
+    if (rec.floorBody === true) row.floor = exportFloorPose(rec.body);
     bodies[key] = row;
     bodyOrder[count++] = key;
   });
