@@ -201,7 +201,7 @@ export default defineFlavorPack({
       ps_02: 'Each scar is a separate incident. The Gulf files them as weather.',
       ps_03: 'Salvors read the paint before the metal. The paint tells more.',
     }),
-    scan('eunomia_hush', 'The Hush', 'sector_eunomia_gulf', 'poi_hush', {
+    scan('eunomia_hush', 'The Quiet Moon', 'sector_eunomia_gulf', 'poi_hush', {
       hu_01: 'A world-shaped gap in the band. Signal stops politely at the edge.',
       hu_02: 'The receiver loses carrier and static together. The silence stays level.',
       hu_03: 'Pilots report the quiet as equipment. The equipment disagrees.',
