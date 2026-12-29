@@ -242,6 +242,10 @@ const ID = /^light:(\d+):(\d+)$/;
 /** How far one tick may move a row and still read as motion. Longer is a teleport or a reused row: snap. */
 export const LIGHT_SNAP_DISTANCE = 40;
 
+export function previousLightTick(a, b) {
+  return b && a && a !== b && a.epoch === b.epoch && a.lifecycleGeneration === b.lifecycleGeneration ? a : null;
+}
+
 /**
  * A row's drawn position between its two ticks, written into `out` (no object per call): blended at
  * `alpha` within the snap distance, else the new tick's place. Returns true when it blended. The one
@@ -292,12 +296,17 @@ export function createLightRowView(pair) {
       records.set(slot, row);
     }
     let x = rows[at + 2] + slotB.lightOriginX, z = rows[at + 3] + slotB.lightOriginZ;
-    const before = slotA && slotA !== slotB && slotA.light ? rowOffset(slotA.light, slotA.lightCount | 0, slot) : -1;
+    // The record outlives the pair. A held tick or a snap has no measured
+    // velocity and must not feed stale motion to the target card or streaks.
+    row.vel.x = row.vel.z = 0;
+    const before = previousLightTick(slotA, slotB)?.light ? rowOffset(slotA.light, slotA.lightCount | 0, slot) : -1;
     if (before >= 0 && slotA.light[before + 1] === gen) {
       const ax = slotA.light[before + 2] + slotA.lightOriginX, az = slotA.light[before + 3] + slotA.lightOriginZ;
       const alpha = now.alpha ?? 1;
-      if (now.spanS > 0) { row.vel.x = (x - ax) / now.spanS; row.vel.z = (z - az) / now.spanS; }
-      drawnRowXZ(row.pos, ax, az, x, z, alpha);
+      if (drawnRowXZ(row.pos, ax, az, x, z, alpha) && now.spanS > 1e-6) {
+        row.vel.x = (x - ax) / now.spanS;
+        row.vel.z = (z - az) / now.spanS;
+      }
     } else {
       row.pos.x = x;
       row.pos.z = z;

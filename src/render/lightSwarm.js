@@ -16,7 +16,7 @@ import { swarmCharacterFor } from '../data/swarmCharacter.js';
 import { createLightHulls, createLightHullMaterial } from './lightHulls.js';
 import { BOLT_HUE_WARM, BOLT_HUE_COOL } from './weapons/boltHue.js';
 import { shapeBuilder, buildJawGeometry, buildLaneGeometry, buildBladeGeometry, buildLobGeometry } from './floorWarningShapes.js';
-import { drawnRowXZ, LIGHT_SNAP_DISTANCE, lightCopySeq, lightSwarmMood } from './lightCrowd.js';
+import { drawnRowXZ, LIGHT_SNAP_DISTANCE, lightCopySeq, lightSwarmMood, previousLightTick } from './lightCrowd.js';
 
 /** Any one hull can be every row the table publishes: an enemy that can hurt must be seen. */
 export const LIGHT_SKIN_CAPACITY = RENDER_LIGHT_CAPACITY;
@@ -426,8 +426,7 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
    */
   function update(pair, origin, swarmRun = false, reducedMotion = false, camera = null, crowd = null) {
     if (warming) return false;
-    const b = pair?.slotB, prev = pair?.slotA;
-    const a = b && prev && prev !== b && prev.epoch === b.epoch && prev.lifecycleGeneration === b.lifecycleGeneration ? prev : null;
+    const b = pair?.slotB, a = previousLightTick(pair?.slotA, b);
     const paired = !!a;
     const alpha = paired ? Math.max(0, Math.min(1, pair.alpha)) : 1;
     const ox = origin?.x || 0, oz = origin?.z || 0;

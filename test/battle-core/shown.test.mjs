@@ -110,13 +110,14 @@ test('one drawn-position rule: a jump over the snap distance is drawn at the new
   const drawn = (pair) => {
     swarm.update(pair, { x: 0, z: 0 }, false, true);
     const rec = createLightRowView(() => pair).body('light:0:0');
-    return { hull: swarm.batches.bodies[1].matrices[12], record: rec.pos.x };
+    return { hull: swarm.batches.bodies[1].matrices[12], record: rec.pos.x, vx: rec.vel.x };
   };
   const jumpA = lightTick([lightBody({ slot: 0, x: 0 })], 1);
   const jumpB = lightTick([lightBody({ slot: 0, x: 50 })], 1 + 1 / 60);
   const jump = drawn({ slotA: jumpA, slotB: jumpB, alpha: 0.5, spanS: 1 / 60 });
   assert.equal(jump.hull, 50, 'the hull is drawn at the new tick');
   assert.equal(jump.record, 50, 'the record stands at the new tick, not halfway at 25');
+  assert.equal(jump.vx, 0, 'a snap cannot turn into a 3,000 wu/s closing speed');
   assert.equal(swarm.stats.snapped, 1);
 
   const orgA = lightTick([lightBody({ slot: 0, x: 0 })], 3, { lightOriginX: 1000 });
@@ -130,6 +131,7 @@ test('one drawn-position rule: a jump over the snap distance is drawn at the new
   const step = drawn({ slotA: stepA, slotB: stepB, alpha: 0.5, spanS: 1 / 60 });
   assert.equal(step.hull, 5, 'ordinary motion still blends on the hull');
   assert.equal(step.record, 5, 'and in the record');
+  assert.equal(step.vx, 600, 'ordinary motion keeps its measured speed');
 
   assert.equal(typeof crowd.drawnRowXZ, 'function', 'both readers share one drawn-position function');
   const out = { x: 0, z: 0 };
@@ -137,4 +139,24 @@ test('one drawn-position rule: a jump over the snap distance is drawn at the new
   assert.deepEqual({ x: out.x, z: out.z }, { x: 50, z: 0 });
   assert.equal(crowd.drawnRowXZ(out, 0, 0, 10, 0, 0.5), true, 'a 10 step blends');
   assert.deepEqual({ x: out.x, z: out.z }, { x: 5, z: 0 });
+});
+
+test('a reused light target record forgets velocity without two positions from the same visit', () => {
+  const a = lightTick([lightBody({ x: 5, z: 3 })]);
+  const b = lightTick([lightBody({ x: 9, z: 1 })], 1 + 1 / 60);
+  const pair = { slotA: a, slotB: b, alpha: 0.5, spanS: 1 / 60 };
+  const view = createLightRowView(() => pair);
+  const read = () => view.body('light:0:0');
+  const target = read();
+  assert.deepEqual(target.vel, { x: 240, z: -120 });
+  for (const prior of [b, lightTick([]), { ...a, epoch: 2 }, { ...a, lifecycleGeneration: 2 }]) {
+    pair.slotA = prior;
+    assert.equal(read(), target);
+    assert.deepEqual(target.pos, { x: 9, z: 1 });
+    assert.deepEqual(target.vel, { x: 0, z: 0 });
+    pair.slotA = a;
+    assert.deepEqual(read().vel, { x: 240, z: -120 });
+  }
+  pair.spanS = 0;
+  assert.deepEqual(read().vel, { x: 0, z: 0 });
 });
