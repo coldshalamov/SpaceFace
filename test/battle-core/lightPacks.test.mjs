@@ -12,8 +12,9 @@ import * as L from '../../src/core/battle/battleLayout.js';
 const SECTOR = 'sector_sker_haven';
 const RAID = 'r7_raid';
 
-async function raid() {
+async function raid(ctx) {
   const h = await bootSimHost({ seed: 4242 });
+  ctx.after(() => h.dispose());
   await h.enterFlight({ steps: 30 });
   const s = h.state, helpers = h.runtime.getHelpers();
   s.settings.gameplay.lightSwarm = true;
@@ -57,8 +58,7 @@ async function raid() {
 }
 
 test('a raid brings at least 150 rows, fights 60 seconds, pays its share, clears and reloads clean', async (ctx) => {
-  const { h, s, helpers, tally, ships, stay, kill, rows, enemies, slots } = await raid();
-  ctx.after(() => h.dispose());
+  const { h, s, helpers, tally, ships, stay, kill, rows, enemies, slots } = await raid(ctx);
   let peak = 0, shipsAtPeak = 0, roster = 0;
   const most = { shots: 0, outside: 0 };
   await stay(60, () => {
@@ -157,8 +157,7 @@ test('rows of a fighter that could not be lawfully killed cost their share of st
 
 // A raid can be under way across the sector (a yard raid starts on a timer): no swarm drops on a pilot who is away.
 test('no rows while the encounter is far from the pilot, rows once he is there', async (ctx) => {
-  const { h, s, player, ships, stay, rows } = await raid();
-  ctx.after(() => h.dispose());
+  const { h, s, player, ships, stay, rows } = await raid(ctx);
   // Let the demand run out into a fight with the switch off, so no pack exists yet.
   s.settings.gameplay.lightSwarm = false;
   await stay(12);
@@ -177,8 +176,7 @@ test('no rows while the encounter is far from the pilot, rows once he is there',
 });
 
 test('an ally shoots the swarm and the swarm shoots back; a finished raid leaves instead of vanishing', async (ctx) => {
-  const { h, s, helpers, player, tally, ships, stay, rows, slots } = await raid();
-  ctx.after(() => h.dispose());
+  const { h, s, helpers, player, tally, ships, stay, rows, slots } = await raid(ctx);
   await stay(20);
   const lead = ships()[0];
   const spec = makeEnemySpawnSpec('corsair_raider', 1, { x: lead.pos.x + 150, z: lead.pos.z + 120 });
