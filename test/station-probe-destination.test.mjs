@@ -24,6 +24,7 @@ test('station probes wait for the intended dock, then enter through the active d
     }
   }
   const app = { dataset: {}, querySelector: selector => buttons.get(selector) };
+  let disposed = 0;
   const page = {
     async waitForFunction(fn, arg) {
       const read = runInNewContext(`(${fn})`, {
@@ -37,13 +38,19 @@ test('station probes wait for the intended dock, then enter through the active d
       state.ui.dockedStationId = stationId;
       assert.equal(read(arg), false, 'the wrapper alone is not a station surface');
       app.dataset.operation = arg.destination === 'market' ? 'contracts' : 'concourse';
-      assert.equal(read(arg), true);
-      delete app.dataset.operation;
+      const button = read(arg);
+      assert.equal(read(arg), button);
+      assert.equal(clicks.length, disposed, 'a late or repeated poll never acts on the station');
+      return { asElement: () => button, dispose() { disposed++; delete app.dataset.operation; } };
     },
   };
   await openStationDestination(page, stationId, 'bar', 100);
   await openStationDestination(page, stationId, 'market', 100);
   assert.deepEqual(clicks, ['[data-cc-door="bar"]', '.sx-dock [data-nav="market"]']);
+  assert.equal(disposed, 2);
+  buttons.get('.sx-dock [data-nav="market"]').click = () => { throw new Error('door detached'); };
+  await assert.rejects(openStationDestination(page, stationId, 'market', 100), /door detached/);
+  assert.equal(disposed, 3);
 });
 
 test('Rook offers the posted job, refuses missing collateral and tracks the accepted replacement', async () => {

@@ -1,7 +1,9 @@
 // The hub hides the rail, and first dock can go straight to Jobs. Use the
 // visible control on the active surface, only after the worker names our berth.
 export async function openStationDestination(page, stationId, destination, timeout) {
-  await page.waitForFunction(({ stationId, destination }) => {
+  // Polling can finish on the page after the host has already timed out.
+  // Keep it read-only. Only an acknowledged, visible door may receive a click.
+  const door = await page.waitForFunction(({ stationId, destination }) => {
     const sf = window.SF;
     const ui = sf?.state?.ui;
     if (!ui?.docked || ui.dockedStationId !== stationId || sf.ctx.screenManager.top() !== 'station') return false;
@@ -14,9 +16,13 @@ export async function openStationDestination(page, stationId, destination, timeo
     if (!button || button.disabled || button.closest('[inert], [aria-hidden="true"]')) return false;
     const box = button.getBoundingClientRect();
     if (box.width <= 20 || box.height <= 10 || getComputedStyle(button).visibility !== 'visible') return false;
-    button.click();
-    return true;
+    return button;
   }, { stationId, destination }, { timeout, polling: 250 });
+  try {
+    await door.asElement().click({ timeout });
+  } finally {
+    await door.dispose();
+  }
 }
 
 // Both the blocked and the ready offer must exist on the accepting worker.
