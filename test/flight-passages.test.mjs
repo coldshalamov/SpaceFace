@@ -15,7 +15,7 @@ import { flightV3 } from '../src/systems/flightV3.js';
 import { stepChaseFlight, levelChaseFlight } from '../src/core/flight/chaseFlight.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { resolveCollisionProxyManifest } from '../src/data/collisionProxyManifests.js';
-import { materializePassage } from '../src/world/flightPassageLayout.js';
+import { approachPassage, materializePassage } from '../src/world/flightPassageLayout.js';
 import { observePassage } from '../src/world/flightPassageRun.js';
 import { dropDressingSector } from '../src/world/dressingTable.js';
 
@@ -73,7 +73,7 @@ test('every sector charts the open mouth and mounts one physical, recoverable lo
 const still = { x: 0, y: 0, z: 0 };
 const approach = [0, PASSAGE_ENTRY], exit = [0, PASSAGE_EXIT];
 
-test('full Adventure entry leaves each course clear of unrelated fixed terrain and anchored work', () => {
+test('Adventure spends no remote body IDs on entry and opens each run once on approach, clear of fixed terrain', () => {
   const state = createGameState(73311), bus = createBus(), helpers = {};
   state.mode = 'flight';
   state.meta.seed = 73311;
@@ -89,6 +89,17 @@ test('full Adventure entry leaves each course clear of unrelated fixed terrain a
   for (const site of FLIGHT_PASSAGES) {
     sys.enterSector(site.sectorId);
     const rows = state.world.dressing.rows;
+    const loads = () => state.entityList.filter(e => e.data?.oneOffId === site.id + '_load');
+    assert.equal(loads().length, 0, site.name + ' minted a load at entry');
+    Object.assign(pilot.pos, sectorLocalToGlobalForSector(passagePoint(site, 0, -1700), site.sectorId));
+    const nextId = state.nextEntityId;
+    approachPassage(sys);
+    assert.equal(state.nextEntityId, nextId);
+    assert.ok(!rows.some(e => e.data.passageId === site.id));
+    Object.assign(pilot.pos, sectorLocalToGlobalForSector(site.entry, site.sectorId));
+    approachPassage(sys);
+    approachPassage(sys);
+    assert.equal(loads().length, 1, site.name);
     assert.equal(rows.filter(e => e.data.passageId === site.id).length, site.bars.length);
     const points = [approach, ...site.flank, exit, approach].map(([x, z]) =>
       sectorLocalToGlobalForSector(passagePoint(site, x, z), site.sectorId));

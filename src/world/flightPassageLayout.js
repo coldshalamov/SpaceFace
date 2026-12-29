@@ -9,6 +9,36 @@ import { stampSolidDressing } from './solidDressing.js';
 import { isRacingCorridorSession } from './racingCorridor.js';
 import { openPassage } from './flightPassageRun.js';
 
+// Defer the dressing IDs as well as the loose piece. Even a static beam
+// consumes a world ID and can change which personality a later pilot rolls.
+// FULL sector activation registers a survey only. The actual first approach
+// has room for asset admission before the lamps appear at 1050 WU.
+const surveys = new WeakMap();
+const ADMIT_RANGE = 1150;
+
+export function surveyPassage(owner, sector, active) {
+  const site = forFlight(owner.state, sector.id);
+  if (!site || active.dressing.some(row => row.passageId === site.id)) return;
+  const vault = VAULT_BY_SECTOR[sector.id];
+  const center = s => sectorLocalToGlobalForSector(passagePoint(s, 0, 0), sector.id);
+  surveys.set(active, { sector, main: center(site), side: vault && center(vault) });
+}
+
+function closeTo(pos, center) {
+  return (pos.x - center.x) ** 2 + (pos.z - center.z) ** 2 <= ADMIT_RANGE ** 2;
+}
+
+export function approachPassage(owner) {
+  const { state } = owner, { activeSector: active, currentSectorId } = state.world;
+  const survey = surveys.get(active);
+  if (!survey || survey.sector.id !== currentSectorId || state.mode !== 'flight') return;
+  const pilot = state.entities.get(state.playerId);
+  if (!pilot?.alive || !pilot.pos || pilot.flags?.docked
+    || (!closeTo(pilot.pos, survey.main) && !(survey.side && closeTo(pilot.pos, survey.side)))) return;
+  if (!forFlight(state, currentSectorId)) return;
+  materializePassage(owner, survey.sector, active);
+}
+
 // Race sessions own their corridor and all its obstacles. A live Adventure
 // pursuit can cross a passage with a job still on the board.
 function forFlight(state, id) {
@@ -89,6 +119,7 @@ export function passageLoad(site) {
 export function materializePassage(owner, sector, active) {
   const site = forFlight(owner.state, sector.id);
   if (!site || active.dressing.some(row => row.passageId === site.id)) return;
+  surveys.delete(active);
   const vault = VAULT_BY_SECTOR[sector.id];
   const first = mount(owner, sector, active, site);
   if (vault) mount(owner, sector, active, vault);

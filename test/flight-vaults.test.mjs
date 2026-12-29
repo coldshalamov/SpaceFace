@@ -13,6 +13,7 @@ import { COMMODITY_BY_ID } from '../src/data/commodities.js';
 import { chartZoneAt } from '../src/data/sectorZones.js';
 import { worldLoadRecovery } from '../src/data/worldOneOffs.js';
 import { belowPassage } from '../src/world/flightPassageRun.js';
+import { approachPassage } from '../src/world/flightPassageLayout.js';
 
 // Pilot-sized turning points in open space. The last point is in grappling
 // reach of the physical prize. They never feed guidance or the world builder.
@@ -37,6 +38,9 @@ function visit(vault) {
   const sys = Object.create(world);
   sys.init(ctx);
   sys.enterSector(vault.sectorId);
+  // The vault is in range here but the main run is still 1,214 WU away.
+  Object.assign(pilot.pos, at(0, -1090));
+  approachPassage(sys);
   const rows = state.world.dressing.rows.filter(e => e.data.vaultId === vault.id);
   const [prize] = state.entityList.filter(e => e.data?.oneOffId === vault.id + '_load');
   return { state, at, pilot, rows, prize };

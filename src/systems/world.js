@@ -215,7 +215,7 @@ import {
 import { markAuxRowDirty, markAuxRowRemoved } from '../world/auxRowJournal.js';
 import { stampSolidDressing } from '../world/solidDressing.js';
 import { lanternWardReservations, materializeLanternWardDressing } from '../world/lanternWardDressing.js';
-import { materializePassage, passageReservation } from '../world/flightPassageLayout.js';
+import { approachPassage, passageReservation, surveyPassage } from '../world/flightPassageLayout.js';
 import { observePassage } from '../world/flightPassageRun.js';
 import { isRacingCorridorSession, racingCorridorSceneryShift, racingOneOffSeat } from '../world/racingCorridor.js';
 import { requestDecodeRunwayPromote, resetWorldPresentationTables } from '../world/presentationSources.js';
@@ -4241,7 +4241,7 @@ export const world = {
     const aborted = () => !!(stale && stale());
     if (sector && sector.interiorHost) {
       materializeBolus(this, sector, active);
-      materializePassage(this, sector, active);
+      surveyPassage(this, sector, active);
       yield 'materialize:bolus';
       return;
     }
@@ -4282,7 +4282,7 @@ export const world = {
     // The Unclosed sits in the ossuary's empty slot. Same dressing pass, after the
     // sane machines, so a second _spawnDressing drain cannot double-spawn it.
     materializeFoldAberrant(this, sector, active);
-    materializePassage(this, sector, active);
+    surveyPassage(this, sector, active);
   },
 
   // PQ-143.02 "six texture one-offs": memorable, non-systemic set pieces from
@@ -6123,7 +6123,7 @@ export const world = {
     this._applyDockCollar(dt, state);
     this._applyFuelWeep(dt, state);
     if (observeTick) this._tickZoneLabel(state);
-    if (observeTick) observePassage(state, this.bus);
+    if (observeTick) { approachPassage(this); observePassage(state, this.bus); }
     if (observeTick) this._tickPOIScan(state);
     this._tickWorldOneOffSpin(dt, state);
     this._tickAsteroidFieldInteractions(state);
