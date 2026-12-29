@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 import { sweepCollisionProxyInto } from '../src/core/collisionProxySweep.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
+import { createGameState } from '../src/core/gameState.js';
 import { resolveCollisionProxyManifest } from '../src/data/collisionProxyManifests.js';
 import { WORLD_ONE_OFFS } from '../src/data/worldOneOffs.js';
 import { AUTHORED_DOCK_RUMORS } from '../src/data/frontierRumors.js';
@@ -210,6 +211,38 @@ function bootOneOffHarness() {
     ? system.state.world.dressing.rows : []);
   return { system, spawned, dressingRows, entities };
 }
+
+test('Continue keeps the Settling turning across new ids and leaves the solid Answering Buoy to physics', () => {
+  const sector = SECTOR_BY_ID.get('sector_helios_prime');
+  function spawn(saved, nextEntityId) {
+    const { system, dressingRows } = bootOneOffHarness();
+    const state = system.state = { ...createGameState(47), ...system.state, nextEntityId };
+    state.world.currentSectorId = sector.id;
+    if (saved) system.deserialize(saved);
+    state.world.activeSector = { pois: [], stations: [], gates: [], dressing: [] };
+    system._spawnWorldOneOffs(sector, state.world.activeSector);
+    const find = name => dressingRows().find(row => row.data.name.startsWith(name));
+    return { system, spinner: find('The Settling'), buoy: find('The Answering Buoy'),
+      tick: () => system._tickWorldOneOffSpin(1 / 60, state) };
+  }
+  const original = spawn(null, 101);
+  const start = original.spinner.rot, solidStart = original.buoy.rot;
+  for (let i = 0; i < 450; i++) original.tick();
+  assert.notEqual(original.spinner.rot, start);
+  const saved = JSON.parse(JSON.stringify(original.system.serialize()));
+  const loaded = spawn(saved, 301);
+  assert.notEqual(loaded.spinner.id, original.spinner.id);
+  assert.equal(loaded.spinner.rot, original.spinner.rot);
+  original.tick();
+  loaded.tick();
+  assert.equal(loaded.spinner.rot, original.spinner.rot);
+  assert.deepEqual(Object.keys(saved.oneOffYaw), ['oneoff_the_settling']);
+  const forged = spawn({ ...saved, oneOffYaw: { oneoff_the_settling: 'bad', oneoff_answering_buoy: 7 } }, 401);
+  assert.equal(forged.buoy.rot, solidStart);
+  assert.equal(forged.spinner.rot, start);
+  delete saved.oneOffYaw;
+  assert.equal(spawn(saved, 501).spinner.rot, start, 'old saves have the authored starting angle');
+});
 
 test('the Answering Buoy keeps native and projectile collision aligned through a yaw-only spin', async () => {
   const { system, dressingRows } = bootOneOffHarness();

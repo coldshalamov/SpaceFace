@@ -211,9 +211,9 @@ import {
   dropDressingSector,
   insertDressingRow,
   getDressingRow,
-  markDressingRowYawDirty,
 } from '../world/dressingTable.js';
-import { markAuxRowDirty, markAuxRowRemoved } from '../world/auxRowJournal.js';
+import { markAuxRowRemoved } from '../world/auxRowJournal.js';
+import { saveOneOffYaw, tickOneOffSpin, trackOneOffSpin } from '../world/oneOffSpin.js';
 import { stampSolidDressing } from '../world/solidDressing.js';
 import { lanternWardReservations, materializeLanternWardDressing } from '../world/lanternWardDressing.js';
 import { approachPassage, passageReservation, surveyPassage } from '../world/flightPassageLayout.js';
@@ -922,6 +922,7 @@ export const world = {
       if (this._deferredCriticalRecordIds) this._deferredCriticalRecordIds.clear();
     }));
     this._unsubs.push(bus.on('save:loaded', () => {
+      this._restoredOneOffYaw = null;
       if (this._vestaDecisionNeedsRebind) this._vestaDecisionSignature = null;
       this._vestaDecisionNeedsRebind = false;
       if (this._pallasDecisionNeedsRebind) this._pallasDecisionSignature = null;
@@ -4290,6 +4291,9 @@ export const world = {
   // `spin` the tick loop advances. Anchors: 'station'/'gate' rows of the sector's own anchors,
   // sector-local.
   _spawnWorldOneOffs(sector, active, localLoad = null) {
+    const restored = !localLoad && this._restoredOneOffYaw?.sectorId === sector.id
+      ? this._restoredOneOffYaw.yaw : null;
+    if (restored) this._restoredOneOffYaw = null;
     for (const oneOff of localLoad ? [localLoad] : WORLD_ONE_OFFS) {
       if (oneOff.sectorId !== sector.id) continue;
       const anchorPos = localLoad ? { x: 0, z: 0 } : this._oneOffAnchorPos(sector, oneOff.anchor);
@@ -4383,7 +4387,7 @@ export const world = {
           // it the authored one-offs would be counted as core sector entities.
           worldOneOff: true,
         });
-        if (ent && oneOff.spin) this._trackOneOffSpin(active, ent.id, oneOff.spin);
+        if (ent && oneOff.spin) this._trackOneOffSpin(active, ent.id, oneOff.spin, oneOff.id, restored?.[oneOff.id]);
       }
       for (const part of oneOff.cluster ? oneOff.cluster.props : EMPTY_ONE_OFF_PARTS) {
         this._spawnPlaceProp(active, sector, part.placeId, {
@@ -4878,9 +4882,8 @@ export const world = {
     return ent;
   },
 
-  _trackOneOffSpin(active, entityId, spin) {
-    if (!active.worldOneOffSpins) active.worldOneOffSpins = [];
-    active.worldOneOffSpins.push({ id: entityId, spin });
+  _trackOneOffSpin(active, entityId, spin, oneOffId, yaw) {
+    trackOneOffSpin(this.state, active, entityId, spin, oneOffId, yaw);
   },
 
   _oneOffAnchorPos(sector, anchor) {
@@ -4898,22 +4901,8 @@ export const world = {
     return null;
   },
 
-  // Advance the authored one-off props' spin. O(authored one-offs) per tick; the list lives on
-  // the active-sector record next to `dressing` and is reset with it on deactivation, so a dead
-  // id simply resolves to no entity.
   _tickWorldOneOffSpin(dt, state) {
-    const active = state.world && state.world.activeSector;
-    const spins = active && active.worldOneOffSpins;
-    if (!spins || !spins.length) return;
-    const entities = this.state.entities;
-    for (const row of spins) {
-      const live = entities && entities.get && entities.get(row.id);
-      const ent = live || getDressingRow(this.state, row.id);
-      if (ent) ent.rot += row.spin * dt;
-      // Dormant dressing rows (no live entity) need the journal for the renderer pose
-      // gate; live ids no-op inside the mark. Otherwise the prop freezes at insert yaw.
-      if (!markDressingRowYawDirty(this.state, row.id) && !live) markAuxRowDirty(this.state.world.dressing, row.id);
-    }
+    tickOneOffSpin(this.state, state.world?.activeSector, dt);
   },
 
   _spawnEverydaySpaceKitDressing(sector, active, paletteClass) {
@@ -8909,6 +8898,7 @@ export const world = {
       ? Math.max(0, state.fuel.current - (state.jump._fuelCost || 0))
       : state.fuel.current;
     const roadside = saveRoadside(state.world);
+    const oneOffYaw = !unfiledCommitted && saveOneOffYaw(state, membership);
     const alienEcology = serializeAlienEcologyState(state);
     Object.assign(alienEcology.sectorFlags, projectBolusRows(this));
     return {
@@ -8946,6 +8936,7 @@ export const world = {
         ? { ambientCast: cloneSaveTree(state.world.ambientCast) } : {}),
       // Roadside jobs already done stay done. Absent until the first one, so older saves keep their shape.
       ...(roadside ? { roadside } : {}),
+      ...(oneOffYaw ? { oneOffYaw } : {}),
       // Alien Ecology: revelation tier, site aftermath, taxonomy unlocks (doc 08 §persist).
       alienEcology,
       sectorOwners: this._ownerOverlay(),
@@ -9022,6 +9013,9 @@ export const world = {
     // Absent (pre-ledger saves): every sector adopts its living hostiles as its cast on the next
     // FULL build, or rolls once if it has none (see _ambientRollWanted).
     state.world.ambientCast = normalizeAmbientCast(data.ambientCast);
+    // Older saves start at the authored angle. Only the saved sector's first
+    // materialization may consume these values, keyed by authored id.
+    this._restoredOneOffYaw = data.oneOffYaw ? { sectorId: data.currentSectorId, yaw: data.oneOffYaw } : null;
     restoreRoadside(state.world, data.roadside);
     state.world.embodiment = normalizeEmbodimentCache(data.embodiment);
     deserializeAlienEcologyState(state, data.alienEcology);
@@ -9073,6 +9067,7 @@ export const world = {
 
   newGame({ campaign = true } = {}) {
     const state = this.state;
+    this._restoredOneOffYaw = null;
     this._clearAdoptedSalvorApproachState(state);
     // reset overlay + jump/fuel to defaults; the home sector is entered by main.js post-boot.
     // main.startNewGame replaces state.world with a fresh record after system init, so rebuild the
