@@ -299,7 +299,7 @@
         "test/ear-wreck-memorial.test.mjs": 1,
         "test/economy-player-trust.test.mjs": 1,
         "test/economy-professional-anti-exploit.test.mjs": 2,
-        "test/effects-cause-rows.test.mjs": 8,
+        "test/effects-cause-rows.test.mjs": 9,
         "test/electron-launcher-reliability.test.mjs": 1,
         "test/electron-startup-selfcheck.test.mjs": 2,
         "test/embedded-ktx2-concurrent-sharing.test.mjs": 1,
@@ -1033,8 +1033,11 @@
         "src/render/speedLineStrokeCache.js": 1,
         "src/render/surveyorSurfaceLibrary.js": 1,
         "src/render/timeBeats.js": 6,
-        "src/render/vfx.js": 45,
+        "src/render/vfx.js": 24,
+        "src/render/vfx/handlers/shipDeathHandlers.js": 6,
+        "src/render/vfx/handlers/swarmHandlers.js": 2,
         "src/render/vfx/handlers/weaponHandlers.js": 10,
+        "src/render/vfx/handlers/worldHandlers.js": 13,
         "src/render/vfx/shipManeuverVfx.js": 6,
         "src/render/vfx/weaponImpactVfx.js": 6,
         "src/render/visualCullRadius.js": 3,
@@ -1226,7 +1229,7 @@
         "src/render/residencyManager.js": 9833,
         "src/render/shipMicroMotion.js": 3904,
         "src/render/spaceBackground.js": 4416,
-        "src/render/vfx.js": 14543,
+        "src/render/vfx.js": 13122,
         "src/render/visualFactory.js": 8413,
         "src/save/saveSystem.js": 3988,
         "src/systems/aftermathWrecks.js": 4050,
@@ -3381,5 +3384,5 @@
       }
     }
   },
-  "changeReason": "STRUCT-SPLIT-SAVE-WRITER: save write/autosave methods moved from saveSystem.js to writer.js; bounded-autosave, save-autosave-policy and live-sector-cook tests now also read writer.js, so their testsReadingSource counts rise by one each. No new source-reading tests. STRUCT-SPLIT-SAVE-SECTIONS: serialize/restore section pairs moved to src/save/sections/*.js; the raw new Date() read moved with meta, so rawClockReads goes saveSystem 5->4 plus sections/meta.js 1 (total unchanged). STRUCT-SPLIT-VFX-HANDLERS-COMBAT: weapon/power/rope vfx handlers moved to src/render/vfx/handlers/*.js (shared scratch in handlers/shared.js); effects-cause-rows, no-legacy-explosion-bodies, vfx-impulse-cone and vfx-weakpoint-receipt now also read a handlers file, so their testsReadingSource counts rise by one each; 10 raw Math.random clock reads moved with the weapon handlers (rawClockReads vfx.js 67->45 plus handlers/weaponHandlers.js 10)."
+  "changeReason": "STRUCT-SPLIT-SAVE-WRITER: save write/autosave methods moved from saveSystem.js to writer.js; bounded-autosave, save-autosave-policy and live-sector-cook tests now also read writer.js, so their testsReadingSource counts rise by one each. No new source-reading tests. STRUCT-SPLIT-SAVE-SECTIONS: serialize/restore section pairs moved to src/save/sections/*.js; the raw new Date() read moved with meta, so rawClockReads goes saveSystem 5->4 plus sections/meta.js 1 (total unchanged). STRUCT-SPLIT-VFX-HANDLERS-COMBAT: weapon/power/rope vfx handlers moved to src/render/vfx/handlers/*.js (shared scratch in handlers/shared.js); effects-cause-rows, no-legacy-explosion-bodies, vfx-impulse-cone and vfx-weakpoint-receipt now also read a handlers file, so their testsReadingSource counts rise by one each; 10 raw Math.random clock reads moved with the weapon handlers (rawClockReads vfx.js 67->45 plus handlers/weaponHandlers.js 10). STRUCT-SPLIT-VFX-HANDLERS-WORLD: ship-death/swarm/world vfx handlers moved to src/render/vfx/handlers/{shipDeathHandlers,swarmHandlers,worldHandlers}.js (shared scratch in handlers/shared.js); effects-cause-rows now also reads worldHandlers.js (testsReadingSource 8->9; fix-ghost-escape-pos and no-legacy counts unchanged, read target swapped); 21 raw clock reads moved with the handlers (rawClockReads vfx.js 45->24 plus shipDeathHandlers 6, swarmHandlers 2, worldHandlers 13); largeFiles vfx.js 14543->13122."
 }

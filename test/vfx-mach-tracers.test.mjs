@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { bindNocturneScene } from '../src/render/nocturne/bridge.js';
 import { EVENT_LIGHT_GAIN } from '../src/render/vfxColorLightDirector.js';
 
-import { RICOCHET_COS_LIMIT, resolveRicochet, vfx } from '../src/render/vfx.js';
+import { vfx } from '../src/render/vfx.js';
+import { RICOCHET_COS_LIMIT, resolveRicochet } from '../src/render/vfx/handlers/shared.js';
 import { projectileHitPayload } from '../src/core/physics.js';
 import { surfaceContactFromBodies } from '../src/core/surfaceContact.js';
 import {

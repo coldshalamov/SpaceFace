@@ -67,7 +67,7 @@ test('the phased lifecycle is the only executable explosion implementation', () 
     'remove the unreachable legacy capital ring explosion body');
 
   const start = source.indexOf('  _explode(p, big) {');
-  const end = source.indexOf('  _onStationSideEvent(p) {', start);
+  const end = source.indexOf('  _onStationSideEvent(...a) {', start);
   assert.ok(start >= 0 && end > start, 'explosion routing seam must remain present');
   const body = source.slice(start, end);
   assert.doesNotMatch(body, /_spawnSprite\(SPR_(?:RING|FLASH)/,

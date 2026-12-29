@@ -41,7 +41,7 @@ test('both ends of the wire carry the stamp', () => {
   const scanner = readFileSync(new URL('../src/systems/scanner.js', import.meta.url), 'utf8');
   assert.match(scanner, /scanner:ghostEscaped[\s\S]{0,400}pos: \{ x: px, z: pz \}/,
     'the emitter stamps the last recorded position');
-  const vfx = readFileSync(new URL('../src/render/vfx.js', import.meta.url), 'utf8');
+  const vfx = readFileSync(new URL('../src/render/vfx/handlers/worldHandlers.js', import.meta.url), 'utf8');
   assert.match(vfx, /const pos = ghostEscapePosition\(p, contact\);/,
     'the melt reads the decision, live contact or stamp');
 });

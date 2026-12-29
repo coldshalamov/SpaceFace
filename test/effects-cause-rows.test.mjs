@@ -349,8 +349,9 @@ test('three verbs in one moment keep a shape and a duplicate flash is dropped', 
   const bombBody = weaponHandlers.slice(bombAt, weaponHandlers.indexOf('onBombFieldEnded(', bombAt));
   assert.doesNotMatch(bombBody, /if\s*\(\s*!gate\.drawSprites\s*\)\s*return false/);
   assert.match(bombBody, /_emitBombMaterial\('bombs:detonated'/);
-  const actionAt = vfx.indexOf('_onActionVfx(name, payload) {');
-  const actionBody = vfx.slice(actionAt, vfx.indexOf('_noteCauseSilhouette(name, payload) {', actionAt));
+  const worldHandlers = readFileSync(new URL('../src/render/vfx/handlers/worldHandlers.js', import.meta.url), 'utf8');
+  const actionAt = worldHandlers.indexOf('onActionVfx(vfx, name, payload) {');
+  const actionBody = worldHandlers.slice(actionAt, worldHandlers.indexOf('\nexport function ', actionAt + 1));
   assert.match(actionBody, /_bombFlashDropped\(payload\)/);
   assert.match(actionBody, /return false/);
   const quiet = createSpectacleBook();
