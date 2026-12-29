@@ -1405,7 +1405,7 @@ export function createAuthoredGateEvidence(scene, render, owner, describeQueue) 
     },
     snapshot() {
       const cached = scene?.userData?.authoredUpgradeDiagnostics;
-      const scheduler = describeQueue?.(scene);
+      const scheduler = describeQueue?.(scene, { activeOnly: true });
       const jobs = Array.isArray(cached?.jobs) ? cached.jobs : [];
       // Cached diagnostics describe started/settled jobs, NOT queued/held scheduler state.
       const recentJobs = jobs.slice(-8).map(job => ({

@@ -175,6 +175,7 @@ test('a stalled upload cancels its signal and can immediately retry on the same 
     let oldSignal, freshSignal, retry;
     const first = stationJob(scene, 'station_retry', ({ options }) => {
       oldSignal = options.signal;
+      options.noteUpgradePhase('renderer-compile-chain');
       oldSignal.addEventListener('abort', () => {
         retry = enqueueBoundaryUpgrade(scene, replacement);
       }, { once: true });
@@ -190,6 +191,9 @@ test('a stalled upload cancels its signal and can immediately retry on the same 
     pump.clock.now = AUTHORED_ASYNC_DEADLINE_MS;
     pump.fireTimer(5000);
     assert.equal((await original).status, 'aborted-stalled');
+    const evidence = scene.userData.authoredUpgradeDiagnostics.jobs[0].timeoutEvidence;
+    assert.equal(evidence.trigger, 'stall-watchdog');
+    assert.equal(evidence.preparePhase, 'renderer-compile-chain');
     assert.equal(oldSignal.aborted, true, 'the abandoned upload must see cancellation before its next owner check');
     assert.throws(() => oldSignal.throwIfAborted(), { name: 'AbortError' });
     assert.ok(retry && retry !== original, 'retry must not join the abandoned promise');
@@ -202,6 +206,7 @@ test('a stalled upload cancels its signal and can immediately retry on the same 
     assert.equal(describeAuthoredUpgradeQueue(scene).inFlight, 1);
     freshWork.resolve('recovered');
     assert.equal((await retry).result, 'recovered');
+    assert.equal(scene.userData.authoredUpgradeDiagnostics.jobs[1].timeoutEvidence, undefined);
     const queue = describeAuthoredUpgradeQueue(scene);
     assert.equal(queue.inFlight, 0);
     assert.equal(queue.pending, 0);
@@ -365,7 +370,7 @@ test('queued admission cancellation reaches both the compile upload and the sepa
   }
 });
 
-test('required loading reuses complete residency only for the same root and current owner', async () => {
+test('required loading and attached flight reuse only complete residency for the same root and current owner', async () => {
   const fixture = liveRenderFixture();
   const boundary = new THREE.Group();
   const entity = { id: 'opening-ship', alive: true };
@@ -383,14 +388,25 @@ test('required loading reuses complete residency only for the same root and curr
       ['stale epoch', resident, uploaded],
       ['foreign root', resident, uploaded],
       ['flight', resident, uploaded],
+      ['flight attached', resident, resident],
+      ['flight partial', { ...resident, geometryResidency: { skipped: false, partial: true } }, uploaded],
+      ['flight stale epoch', resident, uploaded],
+      ['flight foreign buffers', resident, uploaded],
+      ['flight mode changed', resident, uploaded],
     ]) {
       const uploads = [];
-      fixture.liveState.mode = kind === 'flight' ? 'flight' : 'loading';
+      const flight = kind.startsWith('flight');
+      fixture.liveState.mode = flight ? 'flight' : 'loading';
       const compiled = { pipelines: { skipped: false }, gpuResidency };
+      if (flight) {
+        compiled.attached = kind !== 'flight';
+        compiled.pipelines.buffers = kind === 'flight foreign buffers' ? { ...resident } : gpuResidency;
+      }
       fixture.render.compileObjectPipelines = async (subject, compileOptions) => {
         assert.equal(subject, root);
-        assert.equal(compileOptions.openingRequired, kind !== 'flight');
-        if (kind === 'stale epoch') boundary.userData.admissionEpoch++;
+        assert.equal(compileOptions.openingRequired, !flight);
+        if (kind.endsWith('stale epoch')) boundary.userData.admissionEpoch++;
+        if (kind === 'flight mode changed') fixture.liveState.mode = 'menu';
         return compiled;
       };
       fixture.render.prepareAuthoredGpuResidency = async (subject) => {
@@ -410,6 +426,60 @@ test('required loading reuses complete residency only for the same root and curr
     }
   } finally {
     fixture.restore();
+  }
+});
+
+test('three attached flight roots can release the lane to a ship without waiting for a second upload', async () => {
+  const pump = fakeDisplayPump();
+  const fixture = liveRenderFixture();
+  const scene = new THREE.Group();
+  const driver = deferred(), extraPass = deferred();
+  const starts = [];
+  let uploads = 0, waits = 0;
+  fixture.liveState.mode = 'flight';
+  fixture.render.compileObjectPipelines = async (root) => {
+    starts.push(root.name);
+    await driver.promise;
+    const buffers = { skipped: false, geometryResidency: { skipped: false } };
+    return { attached: true, pipelines: { skipped: false, buffers }, gpuResidency: buffers };
+  };
+  fixture.render.yieldToNextPresent = async () => { waits++; };
+  fixture.render.prepareAuthoredGpuResidency = () => { uploads++; return extraPass.promise; };
+  try {
+    const enqueue = (type, id) => {
+      const root = new THREE.Group();
+      root.name = id;
+      const job = stationJob(scene, id, ({ options }) => prepareAuthoredVisualPipelines(root, options));
+      job.entity.type = type;
+      job.key = `entity:${type}:${id}`;
+      job.options = residencyOptionsForBoundary(job.entity, job.boundary, fixture.render.renderer);
+      return enqueueBoundaryUpgrade(scene, job);
+    };
+    const all = ['a', 'b', 'c'].map(id => enqueue('fx', id));
+    for (let n = 0; n < 3; n++) { pump.flushFrame(); await flushMicrotasks(24); }
+    all.push(enqueue('ship', 'pilot'));
+    pump.flushFrame(); await flushMicrotasks(24);
+    assert.deepEqual(starts, ['a', 'b', 'c']);
+    assert.equal(describeAuthoredUpgradeQueue(scene).inFlight, 3);
+    const owners = describeAuthoredUpgradeQueue(scene, { activeOnly: true });
+    assert.equal(owners.pending, 1);
+    assert.deepEqual(owners.jobs.map(job => [job.key, job.phase]),
+      ['a', 'b', 'c'].map(id => [`entity:fx:${id}`, 'renderer-compile-chain']));
+    driver.resolve();
+    await flushMicrotasks(48);
+    pump.flushFrame(); await flushMicrotasks(48);
+    assert.equal(uploads, 0, 'the exact-target chain already completed these uploads');
+    assert.equal(waits, 0, 'no extra present is needed for a completed chain');
+    assert.deepEqual(starts, ['a', 'b', 'c', 'pilot']);
+    assert.equal(describeAuthoredUpgradeQueue(scene).inFlight, 0);
+    assert.deepEqual(describeAuthoredUpgradeQueue(scene, { activeOnly: true }).jobs, []);
+    assert.ok((await Promise.all(all)).every(result => !result.error));
+  } finally {
+    driver.resolve(); extraPass.resolve();
+    cancelAuthoredUpgradeQueue(scene);
+    await flushMicrotasks(48);
+    fixture.restore();
+    pump.restore();
   }
 });
 

@@ -3792,6 +3792,7 @@ function authoredCommittedBoundaryStatus(state) {
 }
 
 async function upgradePlaceBoundary(boundary, fallbackRoot, entity, placeFile, renderer, scene, options, setActive) {
+  reportAuthoredPipelinePhase(options?.noteUpgradePhase, 'place-load');
   const partRoot = isReleaseAssetMode(options) ? PART_RELEASE_ROOT : PART_ROOT;
   const loadPart = options && typeof options.loadAuthoredPart === 'function'
     ? options.loadAuthoredPart
@@ -3883,6 +3884,7 @@ async function upgradePlaceBoundary(boundary, fallbackRoot, entity, placeFile, r
   }
 
   let authored = null;
+  reportAuthoredPipelinePhase(options.noteUpgradePhase, 'place-build');
   const placeBuildTrace = { root: null };
   const sourceGeometries = [record, overlayRecord].filter(Boolean)
     .flatMap(source => (source.primitives || []).map(primitive => primitive.geometry));
@@ -4070,6 +4072,7 @@ async function upgradePlaceBoundary(boundary, fallbackRoot, entity, placeFile, r
       await ((installedPreparedDisposer ? installedPreparedDisposer() : disposePreparedPlace()) || disposeOwnedPreparedBoundary(boundary, installedPreparedDisposer));
       return false;
     }
+    reportAuthoredPipelinePhase(options.noteUpgradePhase, 'place-commit');
     return commitAuthoredPlaceBoundary(
       boundary,
       fallbackRoot,
@@ -6805,27 +6808,16 @@ function abortStalledOrInactiveUpgradeJobs(state) {
     promoteReadableAdmission(job);
     const stall = authoredUpgradeStallVerdict(job, now);
     if (stall.stalled) {
-      // The stall verdict closes the job's 'running' diagnostic on schedule â€” an aborted
-      // job's completion settles 'aborted-stalled' while its record keeps the watchdog
-      // verdict, and a still-live job stalls only the record, never healthy in-flight work.
+      // Preserve the stalled owner's phase before settlement clears the timings.
+      // A detached, already committed body must keep its publication and GPU lease.
+      const abort = job.serialSlotReleased !== true
+        || !authoredCommittedBoundaryStatus(job.boundary?.userData?.authoredAssetState);
+      if (abort) stampAdmissionTimeoutEvidence(job, job.upgradeDiagnostic, 'stall-watchdog');
       if (job.upgradeDiagnostic && job.upgradeDiagnostic.status === 'running') {
         job.upgradeDiagnostic.status = 'stalled-slot-released';
       }
       finishUpgradeDiagnostic(state, job, job.upgradeDiagnostic);
-      // A job whose serial slot already released is parked in detached GPU prep â€” aborting it
-      // rescues nothing (the slot is free) and would re-mark its 'authored-prepared' boundary
-      // 'awaiting-authored-admission', duplicating the whole compose+compile+upload it already
-      // paid. That protection only holds while the boundary actually reached a committed state:
-      // a released job wedged earlier ('loading'/'compiling-pipelines') pins its promise past the
-      // readmission gate â€” neither status is a READMISSION status â€” leaving a permanent resolving
-      // marker on glass (observed 278 s parked on readable glass). Abort those the same as an
-      // unreleased job so the relevance poll re-requests the boundary.
-      const releasedButUncommitted = job.serialSlotReleased === true
-        && !(job.boundary && job.boundary.userData
-          && authoredCommittedBoundaryStatus(job.boundary.userData.authoredAssetState));
-      if (job.serialSlotReleased !== true || releasedButUncommitted) {
-        abortStalledUpgradeJob(state, job);
-      }
+      if (abort) abortStalledUpgradeJob(state, job);
     }
   }
 }
@@ -7268,7 +7260,7 @@ export function settleAuthoredShipToProceduralFallback(
 
 const authoredCompileResidencyReceipts = new WeakMap();
 
-function isCompleteOpeningAuthoredResidency(receipt) {
+function isCompleteAuthoredResidency(receipt) {
   if (receipt?.skipped !== false || !receipt.geometryResidency) return false;
   return [receipt, receipt.geometryResidency].every((leg) =>
     (leg.skipped === false || leg.reason === 'no drawable geometry')
@@ -7553,6 +7545,7 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
           const deadline = needsFlightAdmissionNow(liveEntity, boundary, st);
           const required = openingRequired();
           const isFoundryReserve = foundryPreparationEntities.has(liveEntity);
+          const flight = st?.mode === 'flight' && !isFoundryReserve && !required;
           const foundryShipBetweenRounds = isFoundryReserve && liveEntity?.type !== 'asteroid'
             && (st?.mode === 'paused'
               || ['cleanup', 'draft', 'refit', 'wave_intro'].includes(st?.run?.phase));
@@ -7575,16 +7568,19 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
                 if (root?.isObject3D) compilingOwners.set(root, liveEntity);
                 try { result = await compile.call(root, compileOptions); }
                 finally { compilingOwners.delete(root); }
-                // The required loading renderer uploads this same root on the
-                // shared residency tracker before it returns its strict receipt.
+                // Attached flight draws already proved this upload on their exact target.
+                // A second paced upload would hold the slot behind another present.
                 const loading = required && liveState?.mode === 'loading';
-                if (loading && result?.pipelines
-                    && residency && isCompleteOpeningAuthoredResidency(result.gpuResidency)) {
+                const attached = flight && result?.attached === true && result.pipelines?.skipped === false
+                  && result.pipelines.buffers === result.gpuResidency;
+                if ((loading || attached) && result?.pipelines
+                    && residency && isCompleteAuthoredResidency(result.gpuResidency)) {
                   authoredCompileResidencyReceipts.set(result, {
                     root,
                     upload: boundaryOptions.prepareAuthoredGpuResidency,
                     isCurrent: () => isActive() && residency.isActive()
-                      && liveState.mode === 'loading' && openingRequired()
+                      && (loading ? liveState.mode === 'loading' && openingRequired()
+                        : liveState.mode === 'flight' && render.contextRecovery?.pending !== true)
                       && (Number(boundary?.userData?.admissionEpoch) || 0) === admissionEpoch,
                   });
                 }
@@ -8414,6 +8410,9 @@ function admitNextUpgradeJob(state, publicationPass = null, hullsOnly = state.lo
     signal: job.admission.signal,
     isAdmissionBoundaryCurrent: isBoundaryCurrent,
     isResidencyOwnerActive,
+    noteUpgradePhase(phase) {
+      if (job.upgradeDiagnostic?.status === 'running') job.upgradeDiagnostic.phase = phase;
+    },
     noteOpeningPublicationWait(waiting) {
       job.awaitingOpeningPublication = waiting;
       if (waiting) scheduleNextUpgradeFrame(state);
@@ -8508,10 +8507,6 @@ function admitNextUpgradeJob(state, publicationPass = null, hullsOnly = state.lo
     const timedOut = error && error.name === 'TimeoutError';
     const cancelled = job.admission.signal.aborted || error && error.name === 'AbortError';
     job.admission.abort(error);
-    // D48: the admission deadline firing is exactly the recurrence the defect ledger asks
-    // evidence for â€” stamp the in-flight prepare phase, asset/root identity, renderer
-    // generation, elapsed wall time and graphics-context state beside the verdict. Additive
-    // only: a watchdog-sealed diagnostic keeps its seal and still gains the evidence block.
     if (timedOut) stampAdmissionTimeoutEvidence(job, diagnostic);
     // A diagnostic the watchdog already closed (stall verdict, owner-inactive settle) is a
     // sealed record â€” the abandoned run's late rejection must not overwrite it, the same way
@@ -8739,20 +8734,13 @@ function recordAdmissionWork(elapsedMs, hitchOwner = null) {
   }
 }
 
-// D48 evidence contract (DEMO_READINESS Â§6): when the authored admission deadline trips, the
-// diagnostic must retain enough to tell a rejected bounded job from a native main-thread stall â€”
-// the prepare phase in flight, the asset/root identity, the renderer generation, elapsed wall
-// time, and the graphics-context state at the moment the deadline fired. Additive by design so
-// it can also enrich a diagnostic the stall watchdog already sealed.
-function stampAdmissionTimeoutEvidence(job, diagnostic) {
+// D48 captures the first deadline to retire this owner, before any retry can replace it.
+function stampAdmissionTimeoutEvidence(job, diagnostic, trigger = 'admission-deadline') {
   if (!diagnostic || diagnostic.timeoutEvidence) return;
   const boundary = job && job.boundary;
   const boundaryData = boundary && boundary.userData;
   const timings = boundaryData ? boundaryData.__admissionPhaseTimings : null;
-  // Phases stamp `${phase}Ms` on completion, serially (decode â†’ compose â†’ pipeline â†’ commit);
-  // the first key without a stamp is the phase the deadline caught in flight. No timings object
-  // at all means the run never reached the decode gate (queue setup / prefetch window).
-  let preparePhase = 'pre-decode';
+  let preparePhase = job.awaitingOpeningPublication ? 'awaiting-publication' : diagnostic.phase || 'pre-decode';
   if (timings) {
     preparePhase = 'post-commit';
     for (const phase of ADMISSION_PHASE_KEYS) {
@@ -8771,7 +8759,7 @@ function stampAdmissionTimeoutEvidence(job, diagnostic) {
   }
   const startedAtMs = Number.isFinite(diagnostic.startedAtMs) ? diagnostic.startedAtMs : monotonicNow();
   diagnostic.timeoutEvidence = {
-    preparePhase,
+    trigger, preparePhase,
     authoredAssetState: boundaryData ? boundaryData.authoredAssetState || null : null,
     phaseTimingsMs: timings ? { ...timings } : null,
     assetUrls: [...((job && job.assetUrls) || [])],
@@ -8964,7 +8952,7 @@ export function getAuthoredUpgradeQueueStats(scene) {
   };
 }
 
-export function describeAuthoredUpgradeQueue(scene) {
+export function describeAuthoredUpgradeQueue(scene, { activeOnly = false } = {}) {
   const state = scene && upgradeQueuesByScene.get(scene);
   if (!state) return { present: false, pending: 0, inFlight: 0, running: false, held: false, jobs: [] };
   const jobs = [];
@@ -8974,18 +8962,20 @@ export function describeAuthoredUpgradeQueue(scene) {
   // be mid-compile while the first eight entries already read settled â€” an idle verdict sampled
   // from the truncated list released the cook with site/place jobs still linking into flight.
   let compiling = 0;
-  for (const job of [...state.jobs, ...state.byBoundary.values()]) {
+  for (const job of activeOnly ? state.byBoundary.values() : [...state.jobs, ...state.byBoundary.values()]) {
     if (!job || seen.has(job)) continue;
     seen.add(job);
     const status = job.boundary && job.boundary.userData
       ? job.boundary.userData.authoredAssetState
       : null;
     if (job.lifecycle === 'in-flight' || status === 'compiling-pipelines') compiling += 1;
-    if (jobs.length < 8) {
+    if (jobs.length < 8 && (!activeOnly || job.lifecycle === 'in-flight')) {
       jobs.push({
         key: job.key || null,
         lifecycle: job.lifecycle || null,
         status,
+        ...(activeOnly ? { phase: job.awaitingOpeningPublication ? 'awaiting-publication'
+          : job.boundary?.userData?.authoredPreparePhase || job.upgradeDiagnostic?.phase || null } : {}),
       });
     }
   }
@@ -9545,7 +9535,7 @@ function reportAuthoredPipelinePhase(observer, phase) {
 
 const POLICY_WALK_SLICE_MS = 2;
 
-export async function prepareAuthoredVisualPipelines(root, options = {}, phaseObserver = null) {
+export async function prepareAuthoredVisualPipelines(root, options = {}, phaseObserver = options?.noteUpgradePhase) {
   assertAuthoredVisualPreparationActive(options, 'before-gpu-preparation');
   const preparePipelines = options && options.prepareAuthoredPipelines;
   const prepareResidency = options && options.prepareAuthoredGpuResidency;
