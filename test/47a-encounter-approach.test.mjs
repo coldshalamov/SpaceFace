@@ -108,6 +108,35 @@ test('47-A pilot brakes shared momentum but eases a stretched line first', () =>
   assert(!swing.brake && swing.moveX < 0);
 });
 
+test('47-A brakes a closing pilot before contact with the spindle, even between stick samples', () => {
+  // In 52505809767 the pilot hit the spindle three times before the first
+  // warning. Model a head-on closing pass over the same twelve-tick interval.
+  for (const loadRatio of [.1, .6]) {
+    const { route, pilot, load, state, rock, bus } = crossingTow();
+    rock.alive = false;
+    Object.assign(pilot, { radius: 14, pos: { x: 0, z: 0 } });
+    load.pos = { x: 34, z: 0 }; // ten units between surfaces
+    const line = { state: 'active', ownerId: pilot.id, targetId: load.id };
+    ensureCombatState(state).attachments.byId.line = line;
+    const cruise = route.steer(10608, {});
+    assert(cruise.moveX > 0);
+    load.vel.x = -30;
+    assert.equal(route.steer(10609, {}), cruise, 'clear until the next steering sample');
+    load.vel.x = -320;
+    load.pos.z = 25;
+    assert.equal(route.steer(10610, {}), cruise, 'a fast pass outside both radii stays clear');
+    load.pos.z = 0;
+    line.loadRatio = loadRatio;
+    for (const [tick, speed] of [[10611, 420], [10612, 90]]) {
+      load.vel.x = -speed;
+      const relief = route.steer(tick, {});
+      assert(relief.moveX < 0 && !relief.brake, 'match a closing spindle before the winch warns');
+    }
+    bus.emit('tether:broken', { actorId: pilot.id, targetId: load.id, reason: 'threshold' });
+    assert.throws(() => route.steer(10613, {}), /line broke.*lastContactAvoidance=10612/);
+  }
+});
+
 test('an overload warning leads the spindle instead of accelerating a wide swing', () => {
   const { route, pilot, load, state, bus } = crossingTow();
   // The actual endpoints at the first warning during a high-speed swing.

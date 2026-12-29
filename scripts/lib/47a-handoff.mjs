@@ -13,6 +13,20 @@ import { modelTruthPlanarRadius } from '../../src/data/modelTruth.js';
 
 const SPINDLE = 'evidence_spindle_47a';
 const TOW_SPEED = 12;
+const STICK_TICKS = 12;
+
+// A struck spindle can run into its pilot while the rope is slack. Sweep the
+// relative motion up to the next stick sample, including a fast crossing.
+function towContactBeforeSample(ship, load, tick) {
+  if (!ship?.alive || !load?.alive || load.data?.scenarioActorId !== SPINDLE) return false;
+  const x = load.pos.x - ship.pos.x, z = load.pos.z - ship.pos.z;
+  const vx = load.vel.x - ship.vel.x, vz = load.vel.z - ship.vel.z;
+  const closing = -(x * vx + z * vz);
+  if (closing <= 0) return false;
+  const seconds = (STICK_TICKS - tick % STICK_TICKS) * SIM_DT;
+  const t = Math.min(seconds, closing / (vx * vx + vz * vz));
+  return Math.hypot(x + t * vx, z + t * vz) < ship.radius + load.radius;
+}
 
 // A loaded tug cannot dodge on contact. Project the approach of the whole
 // tow so its ends never choose opposite sides of a crossing body.
@@ -133,7 +147,7 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
   // Capture what the line was reacting to, before the endpoints fly apart.
   // Keep four real impacts, never a full physics trace on an endurance run.
   const impacts = [];
-  let warning;
+  let warning, lastContactAvoidance;
   const own = id => id === state.playerId || id === lastLoad?.id;
   const label = e => e?.data?.scenarioActorId ?? e?.data?.defId ?? e?.data?.placeId ?? e?.type;
   bus.on('physics:impact', ({ aId, bId, dp }) => {
@@ -157,7 +171,7 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
     if (event.reason === 'action_cut' && event.actorId === state.playerId) released = true;
     else broken = `47-A line broke (${event.reason}, tension=${event.tension}, actor=${event.actorId}) ${status()}`
       + ` gunnerCone=${metrics.firstGunnerCone ?? 'none'} firstShot=${metrics.firstHostileShotTick}`
-      + ` impacts=[${impacts}] warning=${warning}`;
+      + ` impacts=[${impacts}] lastContactAvoidance=${lastContactAvoidance ?? 'none'} warning=${warning}`;
   });
   let opening;
   return {
@@ -173,11 +187,12 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
       };
       // A restored line is already live. No fresh latch event is required,
       // and the previous pilot sample belongs to the old pair of bodies.
-      const line = !released && playerTetherLink(state);
-      const easing = line?.nearBreakWarned || line?.loadRatio > .5;
-      if (!easing && stick && tick % 12 && lastShip === player() && lastShip?.alive
+      const ship = player(), line = !released && playerTetherLink(state);
+      const matchLoad = line && (line.nearBreakWarned || towContactBeforeSample(ship, state.entities.get(line.targetId), tick));
+      const easing = matchLoad || line?.loadRatio > .5;
+      if (!easing && stick && tick % STICK_TICKS && lastShip === ship && lastShip?.alive
           && (released || (lastLoad?.alive && state.entities.get(lastLoad.id) === lastLoad))) return stick;
-      const ship = player(), load = released ? ship : actor(SPINDLE), goal = targetId && actor(targetId);
+      const load = released ? ship : actor(SPINDLE), goal = targetId && actor(targetId);
       const lost = !ship?.alive ? 'pilot' : !load?.alive ? SPINDLE : targetId && !goal?.alive ? targetId : null;
       if (lost) throw new Error(`47-A lost ${lost} ${status()}`);
       lastShip = ship;
@@ -188,7 +203,8 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
       if (easing) {
         const rx = load.pos.x - ship.pos.x, rz = load.pos.z - ship.pos.z;
         let dx = rx, dz = rz, effort = .25;
-        if (line.nearBreakWarned) {
+        if (matchLoad) {
+          if (!line.nearBreakWarned) lastContactAvoidance = tick;
           // Match both velocity components. A fast crossing can have zero
           // radial speed, yet pull the rope taut on the far side in one tick.
           // Only close the free space between the hulls, at most at tow speed.
