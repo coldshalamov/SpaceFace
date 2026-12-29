@@ -345,3 +345,128 @@ test('gamepad.destroy() drains the bus listeners createGamepad registered', () =
   assert.equal(listenerCount(bus, 'tether:latched'), 0);
   assert.equal(listenerCount(bus, 'combat:collisionConsequence'), 0);
 });
+
+// D1: interleaved campaign isolation on a reused host. A and B share the seed (boot)
+// and overlapping numeric ids (mission 1, entity 7) but carry different durable
+// cargo / credits / reputation / mission / rescued captain. The "next step" is one
+// player-caused wrecking-ball kill of entity 7 plus one credit grant on the live bus.
+function d1Campaign(variant) {
+  const c = boot();
+  c.state.playerId = 1;
+  c.state.player.credits = variant === 'A' ? 1000 : 9000;
+  c.state.player.cargo.items = variant === 'A' ? { ore: 3 } : { gem: 7 };
+  c.state.factions = { faction_scn: { rep: variant === 'A' ? 10 : 99 } };
+  c.state.conflicts = {};
+  c.state.missions.active = [{ id: 1, defId: variant === 'A' ? 'job_a' : 'job_b' }];
+  c.state.traffic.captainRoster = [{ id: `captain:${variant}`, name: `Captain ${variant}`,
+    outcomes: { rescued: 1, robbed: 0, killed: 0 }, receiptIds: [`rescued:${variant}`] }];
+  c.state.entities.set(7, { id: 7, type: 'ship', factionId: 'faction_scn', data: {} });
+  return c;
+}
+
+function d1Kill() {
+  return { id: 7, type: 'ship', factionId: 'faction_scn', killerId: 999,
+    cause: 'terrain_collision', sectorId: 'sector_helios_prime',
+    presentation: { playerCaused: true } };
+}
+
+function d1Durable(state) {
+  const c = state.conflicts?.['faction_reach:faction_scn'];
+  return JSON.parse(JSON.stringify({
+    credits: state.player.credits,
+    cargo: state.player.cargo.items,
+    rep: state.factions?.faction_scn?.rep ?? null,
+    conflict: c ? { tension: c.tension, playerLean: c.playerLean, momentum: c.momentum,
+      lastCausalityKey: c.lastCausalityKey ?? null, front: c.front } : null,
+    missions: state.missions.active,
+    captain: state.traffic.captainRoster,
+  }));
+}
+
+function d1NextStep(c) {
+  c.bus.emit('entity:killed', d1Kill());
+  c.bus.emit('economy:grantCredits', { amount: 100, reason: 'd1' });
+}
+
+test('D1 arm A: interleaved A->B->A on a reused host matches A alone after the next step', () => {
+  // Control: A alone. The deserialize is the Continue restore boundary (clears session caches).
+  const control = d1Campaign('A');
+  let expected;
+  try {
+    factions.init(control.ctx);
+    economy.init(control.ctx);
+    factions.deserialize({ factions: { faction_scn: { rep: 10 } }, conflicts: {} });
+    d1NextStep(control);
+    expected = d1Durable(control.state);
+  } finally { factions.destroy(); economy.destroy(); }
+
+  // Reused host: A -> B (B takes the same next step) -> A, init-only switches.
+  const a = d1Campaign('A');
+  const b = d1Campaign('B');
+  try {
+    factions.init(a.ctx);
+    economy.init(a.ctx);
+    factions.init(b.ctx);
+    economy.init(b.ctx);
+    d1NextStep(b);
+    factions.init(a.ctx);
+    economy.init(a.ctx);
+    d1NextStep(a);
+    const actual = d1Durable(a.state);
+    assert.equal(actual.credits, expected.credits, 'credits: A-alone vs A->B->A');
+    assert.deepEqual(actual.cargo, expected.cargo, 'cargo: A-alone vs A->B->A');
+    assert.equal(actual.rep, expected.rep, 'reputation: A-alone vs A->B->A');
+    assert.deepEqual(actual.missions, expected.missions, 'missions: A-alone vs A->B->A');
+    assert.deepEqual(actual.captain, expected.captain, 'captain: A-alone vs A->B->A');
+    assert.deepEqual(actual.conflict, expected.conflict, 'conflict front: A-alone vs A->B->A');
+  } finally { factions.destroy(); economy.destroy(); }
+});
+
+test('D1 arm B: a stale B notification on the old bus leaves restored A unchanged', () => {
+  const a = d1Campaign('A');
+  const b = d1Campaign('B');
+  try {
+    factions.init(a.ctx);
+    economy.init(a.ctx);
+    factions.init(b.ctx);
+    economy.init(b.ctx);
+    d1NextStep(b);
+    factions.init(a.ctx);
+    economy.init(a.ctx);
+    const before = d1Durable(a.state);
+    b.bus.emit('faction:repDelta', { factionId: 'faction_scn', delta: 50, reason: 'd1-stale' });
+    b.bus.emit('economy:grantCredits', { amount: 777, reason: 'd1-stale' });
+    b.bus.emit('entity:killed', d1Kill());
+    assert.deepEqual(d1Durable(a.state), before, 'stale B-bus notifications must not write into restored A');
+  } finally { factions.destroy(); economy.destroy(); }
+});
+
+test('D1 arm C: a corrupt restore between switches leaves the live campaign intact, then a valid restore works', () => {
+  const a = d1Campaign('A');
+  const b = d1Campaign('B');
+  try {
+    factions.init(a.ctx);
+    economy.init(a.ctx);
+    const savedA = JSON.parse(JSON.stringify(factions.serialize()));
+    const aBefore = d1Durable(a.state);
+    factions.init(b.ctx);
+    economy.init(b.ctx);
+    d1NextStep(b);
+    const bBefore = d1Durable(b.state);
+    const corrupt = JSON.parse(JSON.stringify(savedA));
+    corrupt.factions.faction_scn = 'corrupt';
+    assert.throws(() => factions.deserialize(corrupt), TypeError, 'corrupt faction row is rejected');
+    assert.deepEqual(d1Durable(b.state), bBefore, 'failed restore leaves the live bound campaign unchanged');
+    assert.deepEqual(d1Durable(a.state), aBefore, 'failed restore leaves A unchanged');
+    assert.equal(savedA.factions.faction_scn.rep, 10, 'the A snapshot itself is not mutated by the corrupt copy');
+
+    factions.init(a.ctx);
+    economy.init(a.ctx);
+    factions.deserialize(JSON.parse(JSON.stringify(savedA)));
+    a.bus.emit('entity:killed', d1Kill());
+    assert.equal(d1Durable(a.state).conflict.lastCausalityKey, 'entity:7|faction_scn|terrain_collision',
+      'after a valid restore the next step applies exactly once');
+    a.bus.emit('faction:repDelta', { factionId: 'faction_scn', delta: 2, reason: 'd1c' });
+    assert.equal(a.state.factions.faction_scn.rep, 12, 'restored standing advances exactly once');
+  } finally { factions.destroy(); economy.destroy(); }
+});

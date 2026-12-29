@@ -426,6 +426,7 @@ export const factions = {
     this._lawKillTruth = new Map();
     this._appliedDiscoveryReports = new Set();
     this._appliedKillStanding = new Set();
+    this._appliedCausalityKills = new Set();
     // Live bastion bodies by slot id (transient seam only â€” the pool on the faction record
     // is the durable truth; this map just stops the tick re-minting a body that exists).
     this._bastionLive = new Map();
@@ -1443,6 +1444,7 @@ export const factions = {
     if (!state) return;
     if (this._appliedKillStanding) this._appliedKillStanding.clear();
     if (this._appliedDiscoveryReports) this._appliedDiscoveryReports.clear();
+    if (this._appliedCausalityKills) this._appliedCausalityKills.clear();
     state.factions = {};
     state.conflicts = {};
     for (const id of FACTION_IDS) {
