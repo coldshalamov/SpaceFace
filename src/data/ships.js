@@ -935,7 +935,7 @@ export const SHIPS = [
   },
   // ---------- T4 ----------
   {
-    id: 'ship_warden', name: 'Warden', role: 'gunship', tier: 4, requiresTech: 'tech_capital_weapons',
+    id: 'ship_warden', name: 'Bailiff', role: 'gunship', tier: 4, requiresTech: 'tech_capital_weapons',
     stockGuns: Object.freeze(['wpn_heavy_beam_l', 'wpn_heavy_beam_l', 'wpn_concussion_cannon_m', 'wpn_concussion_cannon_m']), swarmGun: 'wpn_pulse_laser_s',
     hull: 1100, shield: 820, baseShieldRegen: 22, cargo: 550, mass: 150, handling: 0.95,
     outfitSpace: 188, weaponCapacity: 84, engineCapacity: 18, designMass: 282,

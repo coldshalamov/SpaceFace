@@ -135,7 +135,7 @@ const VERBS = Object.freeze({
   tech_strike_craft: 'Fly the Hornet (hull license)',
   tech_fire_control: 'Sweep, snare, or bridle on the Massline; 6x spool; intercept at point-blank',
   tech_warship_license: 'Fly the Bastion (hull license)',
-  tech_capital_weapons: 'Fly the Warden; fire a heavy beam or torpedo',
+  tech_capital_weapons: 'Fly the Bailiff; fire a heavy beam or torpedo',
   tech_capital_hulls: 'Fly the Colossus (hull license)',
   tech_flagship_command: 'Fly the Leviathan; fire the siege lance',
   tech_attack_topology: 'Twin mount, the multi-barrel rig; pierce or fork a shot',

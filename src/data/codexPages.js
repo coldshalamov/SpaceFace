@@ -127,7 +127,7 @@ const HULL_OVERLAYS = Object.freeze({
   ship_bastion: { maker: 'Concord-pattern corvette; the Navy sells surplus hulls to people it then watches.' },
   ship_atlas: { maker: 'Meridian flagship freight. The manifests it carries get their own insurance desks.' },
   ship_ranger: { maker: 'Explorer frame sold to people who file flight plans nobody reads.' },
-  ship_warden: { maker: 'Gunship hull. Concord law says patrol only; the secondhand market says otherwise.' },
+  ship_warden: { maker: 'Gunship hull. Built to collect. Concord law says patrol only; the secondhand market says otherwise.' },
   ship_colossus: { maker: 'Battlecruiser tonnage; the yards that build them answer to flags, not buyers.' },
   ship_leviathan: { maker: 'Flagship-class. A buyer this size gets a file opened, not a receipt.' },
   ship_saucer: {
