@@ -80,6 +80,19 @@ test('the combo name stencil reads upright and left-to-right under the game came
   geometry.dispose();
 });
 
+// A long tow can cross a round boundary. Accept the live pilot hand, then
+// leave the break through the same requests as the player.
+function stepWave(runtime) {
+  const { state, bus } = runtime;
+  const { run } = state;
+  if (run?.phase === 'draft') {
+    if (run.pilot?.offer) bus.emit('run:pilotCardRequested', { index: 0 });
+    else bus.emit('run:breathEndRequested', { wave: run.wave, runToken: run.retireToken });
+  }
+  if (run?.phase === 'wave_intro') bus.emit('run:waveIntroComplete', {});
+  runtime.step(DT);
+}
+
 for (const [kind, name] of [['radiation', 'Sterile Burn'], ['arc', 'Storm Bubble']]) test(`the real Line starts ${name} and credits its damage`, async (t) => {
   const table = getNodeSystemFactoryTable({ tacticalAI: true });
   const runtime = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: 11,
@@ -98,9 +111,7 @@ for (const [kind, name] of [['radiation', 'Sterile Burn'], ['arc', 'Storm Bubble
   bus.emit('run:beginRequested', { kind: 'survival', ruleset: SWARM_RULESET, seed: 11, arenaId: 'lagrange_crucible', startWave: 1 });
   bus.emit('run:loadoutReady', {});
   for (let i = 0; i < 600 && state.run?.phase !== 'active'; i++) {
-    if (state.run?.phase === 'draft') bus.emit('run:draftResolved', {});
-    if (state.run?.phase === 'wave_intro') bus.emit('run:waveIntroComplete', {});
-    runtime.step(DT);
+    stepWave(runtime);
   }
   assert.equal(state.run?.phase, 'active');
   const source = state.entityList.find((e) => e.data?.hazardTotem === kind);
@@ -263,9 +274,7 @@ test('Sterile Burn lifecycle through the real Line: silent empty bubble, downed 
   bus.emit('run:beginRequested', { kind: 'survival', ruleset: SWARM_RULESET, seed: 11, arenaId: 'lagrange_crucible', startWave: 1 });
   bus.emit('run:loadoutReady', {});
   for (let i = 0; i < 600 && state.run?.phase !== 'active'; i++) {
-    if (state.run?.phase === 'draft') bus.emit('run:draftResolved', {});
-    if (state.run?.phase === 'wave_intro') bus.emit('run:waveIntroComplete', {});
-    runtime.step(DT);
+    stepWave(runtime);
   }
   assert.equal(state.run?.phase, 'active');
   const director = runtime.getSystem('survivalArena')._hazards;
@@ -276,13 +285,9 @@ test('Sterile Burn lifecycle through the real Line: silent empty bubble, downed 
   bus.on('hazard:doseTick', (p) => { if (p.combo === 'Sterile Burn') doses.push(p); });
   bus.on('audio:cue', (p) => { if (p.id === 'sfx.shieldHit') voices.push(p); });
   bus.on('combat:damage', (p) => { if (p.origin?.kind === 'hazard_combo') comboDamage.push(p); });
-  let survivor = null; // one wave hostile kept alive far away so the wave never clears into draft
-  const stepRun = () => {
-    if (state.run?.phase === 'draft') bus.emit('run:draftResolved', {});
-    if (state.run?.phase === 'wave_intro') bus.emit('run:waveIntroComplete', {});
-    runtime.step(DT);
-  };
-  const latchTo = (body) => {
+  let survivor = null;
+  const stepRun = () => stepWave(runtime);
+  const latchTo = (body, { fromWall = false } = {}) => {
     state.input.tetherMode = 'cursor';
     state.input.aimIntentActive = true;
     for (let i = 0; i < 1200 && state.player.tether?.targetId !== body.id; i++) {
@@ -294,6 +299,14 @@ test('Sterile Burn lifecycle through the real Line: silent empty bubble, downed 
       }
       const dx = body.pos.x - player.pos.x;
       const dz = body.pos.z - player.pos.z;
+      // From the far wall, line up with the source's lane before turning
+      // east. The direct diagonal runs into the corner of the barrier.
+      if (fromWall && Math.abs(dz) > 130) {
+        steer(state, player, 0, dz);
+        stepRun();
+        continue;
+      }
+      fromWall = false;
       if (Math.hypot(dx, dz) > 130) steer(state, player, dx, dz);
       else { state.input.moveX = 0; state.input.moveZ = 0; }
       state.input.aimWorld = { x: body.pos.x, z: body.pos.z };
@@ -448,7 +461,11 @@ test('Sterile Burn lifecycle through the real Line: silent empty bubble, downed 
   assert.equal((state.shieldBells?.bells || []).length, 1, 'return leaves exactly one bell bubble');
   assert.equal(state.entityList.filter((e) => e && e.alive !== false && e.data?.hazardTotem === 'radiation').length, 1,
     'return leaves exactly one radiation source');
+  // The last tow left the thrusters on. Brake during the quiet return.
+  state.input.moveX = state.input.moveZ = state.input.turnIntent = 0;
+  state.input.brake = state.input.actions.brake = true;
   for (let i = 0; i < 90; i++) runtime.step(DT);
+  state.input.brake = state.input.actions.brake = false;
   assert.equal(director.diagnostics().combos.length, 0, 'and none starts on its own after return');
 
   // Death mid-combo: tow the fresh pair together again, then kill the source through the
@@ -459,7 +476,7 @@ test('Sterile Burn lifecycle through the real Line: silent empty bubble, downed 
   survivor = state.entityList.find((e) => e && e.alive !== false && e.data?.runCohort === 'survival'
     && (e.type === 'ship' || e.type === 'drone')) || survivor;
   if (survivor && survivor.alive !== false) survivor.hull = survivor.hullMax = 5000;
-  latchTo(source);
+  latchTo(source, { fromWall: true });
   ({ source, bell } = towToBell());
   assert.deepEqual(director.diagnostics().combos, ['Sterile Burn']);
   // Totem bodies are indestructible by damage, so death arrives as removal: take the body
