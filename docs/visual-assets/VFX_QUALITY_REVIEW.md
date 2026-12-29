@@ -1,5 +1,7 @@
 # SpaceFace visual effects review
 
+The [second-pass results](VFX_COMBAT_REVIEW.md) cover overlapping powers, weapon-specific wounds, industrial feedback and the paired GPU measurements.
+
 ## What should ship as the visual benchmark
 
 At normal flight scale the best material work already looks professional. A fuel tank opens into turbulent light with a dark, dirty edge. A stone breaks into cold fragments with a briefly hot seam. A capital hull stays recognizable on each side of its breach. The exhaust follows the ship, and the loaded Massline tells the player where the weight is. Protect those differences.
