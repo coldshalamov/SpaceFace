@@ -63,7 +63,8 @@ function drawIntake(fx, w, gain, drain, state) {
     const dx = body ? body.x : 0, dz = body ? body.z : 0;
     const seat = body ? Math.max(throat, body.seat) : 0;
     const bite = Math.min(1, load * 2);
-    const free = outer * shape.reaches[i] * (.86 + seed * .14);
+    // Keep the range cue exact. Only the shorter currents vary in length.
+    const free = shape.reaches[i] === 1 ? outer : outer * shape.reaches[i] * (.86 + seed * .14);
     const reach = free + (Math.min(outer, seat + throat * .33) - free) * bite;
     if (reach < throat * .6) continue;
     const base = phase + i * 1.571 + (seed - .5) * .82;

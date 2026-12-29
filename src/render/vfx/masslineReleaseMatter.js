@@ -217,7 +217,8 @@ export class MasslineReleaseMatter {
       if(this.ending!=='loaded'||speed<1e-4){this.batch.end();return this.mesh.visible;}
     }
     for(let i=0;i<3;i++){
-      const delay=i===2?.086:i*.029,elapsed=Math.max(0,age-delay),side=i===1?-1:1;
+      // The last pair takes the two slots released by the split ends at 90 ms.
+      const delay=i===2?.092:i*.029,elapsed=Math.max(0,age-delay),side=i===1?-1:1;
       const feed=clamp(elapsed/.11),cut=clamp((elapsed-.17-i*.025)/(.47-i*.04))-.10;
       const cool=1-smooth((elapsed-.37-i*.025)/.43),alpha=smooth(elapsed/.045)*cool*(flash?.58:1);
       if(alpha<.005)continue;
