@@ -260,6 +260,34 @@ test('a failed table cannot publish a subject before a successful context restor
   await admit(subject, options);
   assert.equal(subject.userData.sfAdmittedOnce, true);
   assert.deepEqual(calls, ['residency', 'touch', 'stamp']);
+
+  // A resize can replace the color target while the upload yields. Never
+  // stamp the old target, and never adopt a new life just to finish the job.
+  const capture = values.captureGpuResidencyPass;
+  values.admitSubjectPipelines = admit;
+  let target = 0, fitted = true, repeats = 1;
+  values.captureGpuResidencyPass = () => {
+    const initial = target;
+    return { ...capture(), current: () => initial === target,
+      configurationChanged: () => initial !== target, life: () => ({ current: () => fitted }) };
+  };
+  values.preparePipelineSubjectResidency = async () => {
+    calls.push('upload ' + target);
+    if (repeats > 0) { target++; repeats--; }
+    return { skipped: false };
+  };
+  calls.length = 0;
+  await admit(subject, options);
+  assert.deepEqual(calls, ['upload 0', 'upload 1', 'touch', 'stamp']);
+  calls.length = 0;
+  repeats = 2;
+  await assert.rejects(admit(subject, options), { name: 'AbortError' });
+  assert.deepEqual(calls, ['upload 1', 'upload 2'], 'one replacement attempt per request');
+  calls.length = 0;
+  values.preparePipelineSubjectResidency = async () => { calls.push('removed'); target++; fitted = false; };
+  await assert.rejects(admit(subject, options), { name: 'AbortError' });
+  assert.deepEqual(calls, ['removed']);
+  assert.equal(values.inFlightSubjectAdmissions.size, 0);
 });
 
 test('a keep-GPU restart gives required opening roots the strict deadline lane after release', () => {

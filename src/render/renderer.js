@@ -6081,6 +6081,7 @@ export function preparePipelineSubjectResidency(tracker, subject, admissionOptio
     isActive.ownerSnapshot = admissionOptions.isActive.ownerSnapshot;
   }
   if (isActive) isActive.ownerKey = ownerKey;
+  if (isActive) isActive.canRetarget = admissionOptions.isActive.canRetarget;
   return tracker.prepare(subject, {
     isActive,
     ownerKey,
@@ -9171,6 +9172,9 @@ export const render = {
     const flightPrograms = () => precompileFlightTable(renderer, state.render);
     const assertResidencyOwnerActive = (subject, admissionOptions) => {
       if (typeof admissionOptions.isActive === 'function' && admissionOptions.isActive(subject) !== true) {
+        // Cancel this upload before submission. The subject owner will
+        // recompile and draw against the replacement target under its hold.
+        if (admissionOptions.isActive.canRetarget?.()) throw ownerInactiveTouchError();
         // Owner-inactive is the admission design's expected-supersede class: AbortError is how
         // observePipelineAdmission and the appearance failure record tell a cancelled owner
         // apart from a real GPU failure. Guard and rejection itself are unchanged.
@@ -9439,7 +9443,7 @@ export const render = {
         await admissionPaceYield();
       }
     };
-    const admitSubjectPipelines = (subject, admissionOptions = {}) => {
+    const admitSubjectPipelines = (subject, admissionOptions = {}, retargeted = false) => {
       const device = currentResidencyContextGeneration();
       const caller = admissionOptions;
       const gpuPass = captureGpuResidencyPass(renderer);
@@ -9448,6 +9452,9 @@ export const render = {
       const ownsPackage = (...args) => current()
         && (typeof caller.isActive !== 'function' || !!caller.isActive(...args));
       ownsPackage.ownerKey = caller.isActive?.ownerKey ?? caller.isActive ?? device;
+      ownsPackage.canRetarget = () => !retargeted && !caller.admissionSignal?.aborted
+        && gpuPass.configurationChanged?.() && life.current()
+        && (typeof caller.isActive !== 'function' || !!caller.isActive(subject));
       // Forward the actual GPU and attachment gates too. A live caller on its
       // own says nothing about an upload captured for a previous fitted root.
       if (typeof caller.isActive?.ownerSnapshot === 'function') {
@@ -9682,6 +9689,12 @@ export const render = {
             }
             return exactTouchFailure || { ...result, attached: exactTargetReady };
           });
+        })
+        .catch(error => {
+          // A resize or preset change invalidates the GPU pass, even when the
+          // fitted object is unchanged. Reacquire once before releasing its hold.
+          if (!isOwnerInactiveTouchError(error) || !ownsPackage.canRetarget()) throw error;
+          return admitSubjectPipelines(subject, caller, true);
         })
         .finally(() => {
           if (counters) counters.admissionSubject = priorSubject;

@@ -9043,8 +9043,8 @@ export function captureGpuResidencyPass(renderer, target, pass = 'color') {
     target?.texture?.uuid ?? target?.uuid ?? (target == null ? 'screen' : String(target)),
     target?.samples, target?.texture?.format, target?.texture?.type, target?.texture?.colorSpace,
     renderer.toneMapping, renderer.shadowMap?.type, options.shadows?.()]);
-  const current = () => device.current() && state.settings?.video?.qualityPreset === preset
-    && getTarget() === sceneTarget;
+  const sameConfiguration = () => state.settings?.video?.qualityPreset === preset && getTarget() === sceneTarget;
+  const current = () => device.current() && sameConfiguration();
   const contentOf = geometry => geometry.userData?.spacefaceCpuDetach?.contentHash ?? geometry.uuid;
   const hasGeometry = geometry => gpu.hasBuffer(geometry, contentOf(geometry));
   const hasInstances = draw => gpu.hasBuffer(draw, draw.instanceMatrix);
@@ -9116,6 +9116,7 @@ export function captureGpuResidencyPass(renderer, target, pass = 'color') {
   return {
     // Rows are keyed by this pass. An upload noted under another key never proves this pass.
     key: passKey,
+    configurationChanged: () => device.current() && !sameConfiguration(),
     current, entry, ready, uploaded, attached, attach, attachSubject, hasGeometry, hasInstances,
     noteGeometry(geometry) { if (current()) gpu.noteBuffer(geometry, contentOf(geometry)); },
     noteInstances(draw) { if (current()) gpu.noteBuffer(draw, draw.instanceMatrix); },
