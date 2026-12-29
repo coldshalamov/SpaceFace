@@ -335,7 +335,7 @@ export function createLightPacks(battle) {
               hull: body.HULL[slot], shield: body.SHIELD[slot], burn: body.BURN[slot] };
           if (!f || !(f.hull > 0)) continue;
           add(pack.id, [enemyId, r2(f.x), r2(f.z), r2(f.vx), r2(f.vz), r2(f.hx), r2(f.hz),
-            savedHull(f.hull), r1(f.shield), r2(f.burn), r2(body.CREDIT[slot]), tag.n]);
+            savedHull(f.hull), r1(f.shield), r2(f.burn), r2(f.credit ?? body.CREDIT[slot]), tag.n]);
         }
       }
       for (const q of battle._queue || []) {

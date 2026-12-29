@@ -11,10 +11,11 @@ import { battle } from '../../src/systems/battle.js';
 import { save } from '../../src/save/saveSystem.js';
 import { validatePhysicsSavePayload } from '../../src/save/physicsSaveValidation.js';
 
-test('a held raider saves only as a free pack member, never as a second native body at a reusable ID', async t => {
+async function heldRaider(t, credit = 0) {
   await preloadBattleCore();
   const state = createGameState(47);
   state.mode = 'flight';
+  state.settings.gameplay.bigSwarmLaunch = true;
   state.world.currentSectorId = 'sector_sker_haven';
   const spawnEntity = spec => {
     const body = makeEntity({ ...spec, id: state.entityList.length + 1 });
@@ -28,7 +29,11 @@ test('a held raider saves only as a free pack member, never as a second native b
   const pilot = ship(0);
   state.playerId = pilot.id;
   const systems = { battle: Object.create(battle), physics: Object.create(physics), save: Object.create(save) };
-  const ctx = { state, bus: createBus(), helpers: { spawnEntity }, registry: { get: key => systems[key] } };
+  const removeEntity = id => {
+    state.entities.delete(id);
+    state.entityList = state.entityList.filter(e => e.id !== id);
+  };
+  const ctx = { state, bus: createBus(), helpers: { spawnEntity, removeEntity }, registry: { get: key => systems[key] } };
   const { battle: fight, physics: physicsOwner, save: campaign } = systems;
   fight.init(ctx);
   physicsOwner.init(ctx);
@@ -36,7 +41,7 @@ test('a held raider saves only as a free pack member, never as a second native b
   t.after(() => { campaign.destroy(); physicsOwner.destroy(); fight.destroy(); });
   fight.deserialize({ v: 1, packs: [{ id: 'raid', factionId: 'faction_reach', share: 0.5, xp: 1,
     cleared: true, next: 1, left: 0, wave: 1, wait: 0,
-    rows: [['reaver_pirate', 40, 0, 0, 0, 1, 0, 8, 0, 0, 0, 0]] }] });
+    rows: [['reaver_pirate', 40, 0, 0, 0, 1, 0, 8, 0, 0, credit, 0]] }] });
   fight.placePacks();
   const table = fight._ensureTable();
   fight._birth(table, pilot);
@@ -44,6 +49,11 @@ test('a held raider saves only as a free pack member, never as a second native b
   const slot = CLASS.indexOf(ENEMY);
   const held = fight.bodies.take(`light:${slot}:${GEN[slot]}`);
   assert.ok(held?.data.lightRow);
+  return { state, ship, pilot, fight, campaign, physicsOwner, held, table, slot, bus: ctx.bus };
+}
+
+test('a held raider saves only as a free pack member, never as a second native body at a reusable ID', async t => {
+  const { state, ship, pilot, fight, campaign, physicsOwner, held } = await heldRaider(t);
   // The next persistent ship can receive the held body's number on reload.
   const ordinary = ship(80);
   const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false, fixedDt: 1 / 60 });
@@ -75,4 +85,64 @@ test('a held raider saves only as a free pack member, never as a second native b
     { bodies: remaining, lines: ['normal'], contacts: [[...remaining, 17]] });
   assert.equal(Object.hasOwn(native.bodies, held.id), false);
   assert.deepEqual(Object.keys(native.attachments), ['normal']);
+});
+
+test('a held raider keeps only unspent kill credit through a second Continue', async t => {
+  const { state, fight, held, pilot, bus, table } = await heldRaider(t, 0.1);
+  const deaths = [];
+  bus.on('light:killed', p => deaths.push([p.removedCount, p.count]));
+  const step = () => {
+    state.simTime = ++state.tick / 60;
+    fight.update(1 / 60);
+  };
+  for (let i = 0; i < 3; i++) step();
+  assert.equal(fight.serialize().packs[0].rows[0][10], 0.05);
+  for (let i = 0; i < 9; i++) step();
+  assert.equal(fight.bodies.isHeld(held.id), true, 'the body is still settling after release');
+  for (let load = 0; load < 2; load++) {
+    const section = fight.serialize();
+    assert.equal(section.packs[0].rows[0][10], 0);
+    fight.deserialize(structuredClone(section));
+    bus.emit('save:loaded', {});
+    assert.deepEqual(state.entityList.map(e => e.id), [pilot.id]);
+  }
+  fight._birth(table, pilot);
+  const slot = table.world.mark.CLASS.indexOf(ENEMY);
+  assert.ok(slot >= 0, 'the damaged raider is still present');
+  assert.equal(table.claimed(slot), false, 'expired credit cannot pay a later accident');
+  const again = fight.bodies.take(`light:${slot}:${table.world.mark.GEN[slot]}`);
+  assert.equal(again.hull, 8);
+  assert.ok(fight.bodies.died(again, null, { origin: { kind: 'collision' } }));
+  step();
+  step();
+  assert.deepEqual(deaths, [[1, 0]], 'one removal and no reward');
+  assert.equal(fight.serialize(), undefined);
+});
+
+test('a live Rope claim survives as a free row, while a retired hull stays gone', async t => {
+  const { state, fight, held } = await heldRaider(t);
+  state.player.tether = { active: true, targetId: held.id };
+  assert.equal(fight.serialize().packs[0].rows[0][10], 5);
+  state.player.tether.active = false;
+  assert.equal(fight.serialize().packs[0].rows[0][10], 0, 'serializing did not claim the live body');
+  held.alive = false;
+  assert.equal(fight.serialize(), undefined, 'the holder was retired before the next settle pass');
+});
+
+test('only the pilot can refresh Adventure credit during a hold', async t => {
+  const { state, fight, held, ship, bus, table, slot } = await heldRaider(t);
+  const ally = ship(80);
+  bus.emit('combat:damage', { targetId: held.id, attackerId: state.playerId });
+  state.simTime += 3;
+  bus.emit('combat:damage', { targetId: held.id, attackerId: ally.id });
+  assert.equal(fight.serialize().packs[0].rows[0][10], 2);
+  fight.bodies.giveBack(held.id);
+  assert.equal(table.world.body.CREDIT[slot], 2, 'free and saved bodies keep the same remaining time');
+});
+
+test('a delayed accident cannot cash an expired hit while the body is still settling', async t => {
+  const { state, fight, held, table, slot } = await heldRaider(t, 0.1);
+  state.simTime += 0.2;
+  assert.ok(fight.bodies.died(held, null, { origin: { kind: 'collision' } }));
+  assert.equal(table.claimed(slot), false);
 });

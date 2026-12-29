@@ -28,7 +28,7 @@ const ID = /^light:(\d+):(\d+)$/;
 const BURNING_ID = 'status_burning';
 
 export function createLightBodies(battle) {
-  /** body id -> { body, slot, gen, cls, calm } */
+  /** body id -> { body, slot, gen, cls, calm, creditUntil } */
   const held = new Map();
   const records = new Map();
   let recordsTick = -1;
@@ -256,7 +256,8 @@ export function createLightBodies(battle) {
     }
     if (!made) return null;
     budget?.bindEntity(made.id, requester);
-    held.set(made.id, { body: made, slot, gen, cls, calm: 0 });
+    // Blood skips held rows, including their countdowns. A grab must not pause kill credit.
+    held.set(made.id, { body: made, slot, gen, cls, calm: 0, creditUntil: (state().simTime || 0) + body.CREDIT[slot] });
     records.delete(id);
     carryFire(made, slot);
     carryTumble(made, slot);
@@ -298,25 +299,24 @@ export function createLightBodies(battle) {
       source: active || due || null, runtime };
   }
 
+  /** Saving releases the body just like demotion. A live throw or player fire still claims the row. */
+  function releasedCredit(entry, burn) {
+    if (playerOwnsBody(state(), entry.body)
+      || (burn?.seconds > 0 && burn.source?.attackerId === state().playerId)) return CREDIT_S;
+    return Math.max(0, entry.creditUntil - (state().simTime || 0));
+  }
+
   /** What the body still has on it, applied or due next tick, goes back onto the row. */
-  function carryBack(e, i) {
-    const k = kernel(), { body } = table().world;
-    if (!k || e.type !== 'ship') return;
-    const burn = burnSeconds(e);
+  function carryBack(entry) {
+    const { body: e, slot: i } = entry, { body } = table().world;
+    const burn = e.type === 'ship' && kernel() ? burnSeconds(e) : null;
+    body.CREDIT[i] = releasedCredit(entry, burn);
+    if (!burn) return;
     body.BURN[i] = burn.seconds;
-    if (body.BURN[i] > 0) {
-      if (!(body.HEAT[i] > 0)) body.HEAT[i] = table().F[L.F_FIREHEAT];
-      if (burn.source?.attackerId === state().playerId) claim(i);
-    }
+    if (body.BURN[i] > 0 && !(body.HEAT[i] > 0)) body.HEAT[i] = table().F[L.F_FIREHEAT];
     for (const id in burn.runtime?.statuses) {
       if (id !== BURNING_ID && id !== TUMBLE_STATUS_ID) table().mire(i, slowOf(id));
     }
-  }
-
-  /** The pilot's work on this enemy is his for as long as a row would have remembered it. */
-  function claim(i) {
-    const { body } = table().world;
-    body.CREDIT[i] = Math.max(body.CREDIT[i], CREDIT_S);
   }
 
   /** Lines, grips and throws still on it, or still flying faster than its kind can. */
@@ -350,8 +350,7 @@ export function createLightBodies(battle) {
     putBack(entry, Math.min(body.HULLMAX[i], e.hull + (e.armorHp || 0)));
     body.SHIELD[i] = e.shield || 0;
     body.TUMBLE[i] = body.SPIN[i] = body.FLUNG[i] = 0;
-    if (playerOwnsBody(state(), e)) claim(i);
-    carryBack(e, i);
+    carryBack(entry);
     // The lock and the missiles on the body follow it back into the row.
     const row = entry.cls === L.ENEMY ? aim(`light:${i}:${entry.gen}`) : null;
     if (row) moveLock(state(), e.id, row);
@@ -396,7 +395,9 @@ export function createLightBodies(battle) {
     /** Damage on a held body: a hit of the pilot's still counts for him once it is a row again. */
     struck(targetId, attackerId) {
       const entry = held.get(targetId);
-      if (entry && table() && sameRow(entry) && battle._credited(attackerId)) claim(entry.slot);
+      if (entry && table() && sameRow(entry) && battle._credited(attackerId)) {
+        entry.creditUntil = (state().simTime || 0) + CREDIT_S;
+      }
     },
 
     /** A take that came to nothing: back into the row at once. */
@@ -431,7 +432,7 @@ export function createLightBodies(battle) {
       held.delete(e.id);
       const s = state();
       const thrown = playerOwnsBody(s, e);
-      const credited = thrown || table().world.body.CREDIT[entry.slot] > 0 || battle._credited(killerId);
+      const credited = thrown || entry.creditUntil > (s.simTime || 0) || battle._credited(killerId);
       const cause = causeOfKill(lethal);
       if (thrown && cause === L.C_CRASH) battle._how.set(`${entry.slot}:${entry.gen}`, 'thrown');
       bury(entry, cause, credited);
@@ -456,12 +457,12 @@ export function createLightBodies(battle) {
       for (const entry of held.values()) {
         if (entry.slot !== slot || entry.gen !== gen || entry.cls !== L.ENEMY) continue;
         const e = entry.body;
-        if (state().entities.get(e.id) !== e) return null;
-        const rot = e.rot || 0;
+        if (e.alive === false || state().entities.get(e.id) !== e) return null;
+        const rot = e.rot || 0, burn = burnSeconds(e);
         return { x: e.pos.x, z: e.pos.z, vx: e.vel?.x || 0, vz: e.vel?.z || 0,
           hx: Math.cos(rot), hz: Math.sin(rot),
           hull: Math.min(t.world.body.HULLMAX[slot], (e.hull || 0) + (e.armorHp || 0)),
-          shield: e.shield || 0, burn: burnSeconds(e).seconds };
+          shield: e.shield || 0, burn: burn.seconds, credit: releasedCredit(entry, burn) };
       }
       return null;
     },
