@@ -31,6 +31,26 @@ test('every approach drawing follows its actual bends and keel permission, witho
   }
 });
 
+test('a signalling tow shows the optional pursuer until answered, without revealing the cargo', () => {
+  const flags = {}, state = { story:{ flags } };
+  const offered = [];
+  for (const site of [...FLIGHT_PASSAGES, ...WRECK_VAULTS]) {
+    const html = flightBrief(state, zone(site));
+    if (!html.includes('Optional pursuit')) continue;
+    offered.push(site.id);
+    assert.match(html, /Scan \(C\) again on a signalling tow/);
+    if (site.trap) {
+      for (const i of site.trap.bars) {
+        const [, x, z] = site.bars[i];
+        assert.ok(html.includes(`transform="translate(${-x} ${-z})"`));
+      }
+    }
+    flags[site.id + '_broadcast'] = true;
+    assert.doesNotMatch(flightBrief(state, zone(site)), /Optional pursuit/);
+  }
+  assert.deepEqual(offered.sort(), ['passage_ashfall_reach', 'passage_kepler_scar', 'passage_nyx_march', 'vault_sker_haven']);
+});
+
 test('brief respects live steering controls and ignores other targets with similar names', () => {
   const target = zone(FLIGHT_PASSAGES[0]);
   const bindings = { forward:['KeyI'], reverse:['KeyK'], brake:['KeyZ'] };

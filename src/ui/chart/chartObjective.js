@@ -528,7 +528,8 @@ export function resolveRouteRibbon(input = {}) {
     Number.isFinite(exec && exec.legCount) ? exec.legCount : 0);
 
   const hasRoute = legCount > 0;
-  const actions = resolveRibbonActions(hasRoute, status, engaged);
+  const arrived = status === 'arrived';
+  const actions = resolveRibbonActions(hasRoute && !arrived, status, engaged);
   // Accepted-episode ring markers ride the same record the chart already reads every draw;
   // empty unless the caller passes episode state (the shipped table has no rows today).
   const episodeMarkers = episodeRingMarkers(src.episodes);
@@ -575,7 +576,7 @@ export function resolveRouteRibbon(input = {}) {
     const interdict = finite(plan && plan.interdict, 0);
     const band = hazardBandFor(interdict);
 
-    const state = activeLegIndex < 0
+    const state = arrived ? RIBBON_LEG_STATE.DONE : activeLegIndex < 0
       ? RIBBON_LEG_STATE.AHEAD
       : i < activeLegIndex
         ? RIBBON_LEG_STATE.DONE
@@ -645,7 +646,9 @@ export function resolveRouteRibbon(input = {}) {
 
   // ETA — real distance over real speed, or an explicit refusal. Never a fabricated number.
   let eta;
-  if (!activeLeg) {
+  if (arrived) {
+    eta = { available: false, seconds: null, label: '—', reason: 'Route complete' };
+  } else if (!activeLeg) {
     eta = { available: false, seconds: null, label: '—', reason: 'Engage the route to estimate arrival' };
   } else if (!nextWaypoint || nextWaypoint.distanceWU == null) {
     eta = { available: false, seconds: null, label: '—', reason: 'Next waypoint has no resolved position' };
@@ -673,21 +676,25 @@ export function resolveRouteRibbon(input = {}) {
     })
     : null;
 
-  const legsRemaining = activeLegIndex < 0 ? legCount : legCount - activeLegIndex;
+  const legsRemaining = arrived ? 0 : activeLegIndex < 0 ? legCount : legCount - activeLegIndex;
+  const destination = finalLeg?.fromSectorId === finalLeg?.toSectorId && finalLeg?.label
+    ? finalLeg.label : finalLeg?.toName;
 
   return Object.freeze({
     schema: MAP_ROUTE_RIBBON_SCHEMA,
-    visible: true,
+    // Arrival consumes the plan but keeps its executor for the Route tab.
+    // The finished trip no longer needs flight controls beside the new job.
+    visible: !arrived || planLegs.length > 0,
     // An INTERRUPTED executor is technically still "live" (it is neither idle nor arrived, and it
     // keeps its legs so it can resume), but reporting it as "Flying leg 2 of 2" would be a plain
     // lie to the pilot — the ship is not flying it. Interruption owns the headline.
-    reason: interruption
+    reason: arrived ? `Arrived at ${destination} · ${counted(legCount, 'leg', 'legs')} complete` : interruption
       ? `${interruption.label} — leg ${activeLegIndex + 1} of ${legCount}`
       : live
         ? `Flying leg ${activeLegIndex + 1} of ${legCount}`
         : `${counted(legCount, 'leg', 'legs')} plotted — not engaged`,
     status,
-    engaged,
+    engaged: engaged && !arrived,
     live,
     legs: Object.freeze(legs),
     activeLegIndex,
@@ -698,7 +705,7 @@ export function resolveRouteRibbon(input = {}) {
       ? Object.freeze({
         sectorId: finalLeg.toSectorId,
         name: finalLeg.toName,
-        label: `Arrive ${finalLeg.toName}`,
+        label: arrived ? 'Route complete' : `Arrive ${destination}`,
       })
       : null,
     totals: Object.freeze({

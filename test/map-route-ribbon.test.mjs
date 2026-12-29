@@ -250,6 +250,24 @@ test('engage / disengage / resume track real executor status', () => {
   assert.equal(done.actions.disengage.available, false, 'an arrived route is not being flown');
 });
 
+test('the spent itinerary reports arrival at the local entrance and retires the flight controls', () => {
+  const done = executor('arrived', { legIndex:1 });
+  done.engaged = false;
+  done.legs[1].fromSectorId = TETHYS;
+  done.legs[1].label = 'Freight Flyover';
+  const result = resolveRouteRibbon({ route:null, executor:done });
+  assert.equal(result.visible, false);
+  assert.equal(result.reason, 'Arrived at Freight Flyover · 2 legs complete');
+  assert.ok(result.legs.every(leg => leg.state === RIBBON_LEG_STATE.DONE));
+  assert.equal(result.totals.legsRemaining, 0);
+  assert.equal(result.nextWaypoint, null);
+  assert.equal(result.actions.engage.available, false);
+  const replot = resolveRouteRibbon({ route:route(3), executor:done });
+  assert.equal(replot.visible, true);
+  assert.equal(replot.actions.engage.available, true);
+  assert.equal(replot.totals.legsRemaining, 3);
+});
+
 test('with no route at all, nothing is available and engage says why', () => {
   const r = resolveRouteRibbon();
   for (const id of RIBBON_ACTION_IDS) assert.equal(r.actions[id].available, false);

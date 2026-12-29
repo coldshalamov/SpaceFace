@@ -1,5 +1,6 @@
 import { PASSAGE_BY_SECTOR, PASSAGE_ENTRY, PASSAGE_EXIT, PASSAGE_REFILL, PASSAGE_ZONES, passageBest } from '../../data/flightPassages.js';
 import { VAULT_BY_SECTOR, VAULT_ZONES } from '../../data/wreckVaults.js';
+import { passageBroadcast } from '../../data/passageBroadcast.js';
 import { passageJobFor, passageTimeKey } from '../../data/passageJobs.js';
 import { isFlightZone } from '../../data/sectorZones.js';
 import { getPromptDevice, promptLabel, VIEW_CLICK_LABEL } from '../bindings.js';
@@ -24,7 +25,8 @@ function siteFor(id, sid) {
 export function flightSearch(zone, sid, activity) {
   const site = siteFor(zone.id, sid), job = passageJobFor(site);
   return [activity.terms, zone.reason, zone.name?.replaceAll('’', "'"), zone.name?.replaceAll('’', ''),
-    site?.crest && 'crest climb green hoops', site?.bank && 'bank pink ricochet', job?.name, job?.prompt]
+    site?.crest && 'crest climb green hoops', site?.bank && 'bank pink ricochet', job?.name, job?.prompt,
+    site?.trap && ('trap ambush ' + (site.trap.kind === 'drain' ? 'lightning drum' : 'orange vent'))]
     .filter(Boolean).join(' ');
 }
 
@@ -70,6 +72,7 @@ export function chartedFlights(state, sectors, makeTarget) {
       }
       else if (site.crest) details.push('Green hoops');
       else if (site.bank) details.push(site.bank.kind === 'shot' ? 'Bank Shot' : 'Bank a load');
+      if (site.trap) details.push(site.trap.kind === 'drain' ? 'Shield trap' : 'Slag vents');
       if (site.flank) {
         const lines = site.crest ? ['flank', 'dive', 'crest'] : ['flank', 'dive'];
         const flown = lines.filter(route => passageBest(state, site, route)).length;
@@ -97,6 +100,12 @@ function plan(state, site) {
       const rung = mask & (1 << n++);
       strokes.push(`<circle cx="${-x}" cy="${-z}" r="15" fill="${rung ? '#ffe085' : '#152237'}" stroke="#ffe085" stroke-width="6"/>`);
     }
+  }
+  for (const i of site.trap?.bars || []) {
+    const [, x, z] = site.bars[i];
+    const arc = site.trap.kind === 'drain';
+    const mark = arc ? 'M11 -25L-15 2H13L-11 25' : `M${-Math.sign(x) * 14} -16L${Math.sign(x) * 14} 0L${-Math.sign(x) * 14} 16`;
+    strokes.push(`<path transform="translate(${-x} ${-z})" d="${mark}" stroke="${arc ? '#24eaff' : '#ff7436'}" stroke-width="12"/>`);
   }
   if (site.flank) {
     const turns = site.flank.map(([x, z]) => `${-x} ${-z}`).join(' ');
@@ -147,11 +156,12 @@ export function flightBrief(state, target) {
   const remote = target.destinationName && target.sectorId !== state.world?.currentSectorId;
   const scan = device === 'touch' ? '' : verbChipKey(state, 'scanPulse');
   const pulse = scan ? 'Scan (' + esc(scan) + ')' : 'Scan';
+  const reply = passageBroadcast(state, site.id);
   const outside = site.flank ? 'Gold turns · +' + split(state, site, 'flank') : 'Weave around the ends of the walls.';
   const inside = site.flank ? 'Dive on blue · +' + split(state, site, 'dive') : 'Only the blue beams have room below.';
   return `<div class="gm-flight-preview">
     <div class="gm-ins-target-name">${esc(site.name)}</div>
-    ${remote ? `<div class="gm-fb-lead"><b>${esc(target.destinationName)}</b> · Plot Course, then Engage Route to fly all the way to the white entrance lights.</div>` : ''}
+    ${remote ? `<div class="gm-fb-lead"><b>${esc(target.destinationName)}</b> · Plot Course, then Engage Route to fly to the ${site.flank ? 'white' : 'violet'} entrance lights.</div>` : ''}
     <div class="gm-fb-lead">${esc(site.reason)}</div>
     ${job ? `<div class="gm-fb-job"><b>${esc(job.name)}</b> · ${pulse} at the entrance to ${esc(job.prompt)}.${record ? '<br>' + record : ''}</div>` : ''}
     <div class="gm-fb-plan">
@@ -163,6 +173,7 @@ export function flightBrief(state, target) {
     </div>
     ${site.bank ? `<div class="gm-fb-bank-note">${bank[site.bank.kind]}</div>` : ''}
     ${crestBrief(state, site)}
+    ${reply ? `<div class="gm-fb-lead"><b>Optional pursuit</b> · ${pulse} again on a signalling tow to call a ${esc(reply.name)}.</div>` : ''}
     <div class="gm-fb-keys"><b>${esc(view)}</b> switch view<br>${esc(chaseIntro(state, device))}
       ${!site.flank && !job ? `<br>${pulse} for a cargo contact.` : ''}</div>
   </div>`;
