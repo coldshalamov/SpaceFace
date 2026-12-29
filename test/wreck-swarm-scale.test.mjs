@@ -7,6 +7,7 @@ import { SWARM_CHARACTER_SHEET } from '../src/data/swarmCharacter.js';
 import { makeSwarmStockVisualSpec } from '../src/runtime/representativeCombatActors.js';
 import { victimVisualFor } from '../src/systems/aftermathWrecks.js';
 import { releaseOwnerInstances, swarmCharacterDrawSpec } from '../src/render/partsLibrary.js';
+import { disposePresentedSceneMatrices, updatePresentedSceneMatrices } from '../src/render/presentedSceneMatrices.js';
 import { createReadyPackagedBodyCache } from '../src/render/readyPackagedBodies.js';
 import { createShipMicroMotionTracker } from '../src/render/shipMicroMotion.js';
 import { captureReadyWreck, createVisualFactory, deadenPackagedHulkSteps, fitPackagedGroup,
@@ -114,6 +115,9 @@ test('the Bruiser carriage and both cut pieces share the fitted root, including 
     const record = { assetId: file, residency: { key: file } };
     assert.ok(captureReadyWreck(cache, file, entity, packaged, record, cache.generation));
     const root = factory.build(entity);
+    const scene = new THREE.Scene();
+    scene.matrixAutoUpdate = scene.matrixWorldAutoUpdate = false;
+    scene.add(root);
     try {
       root.userData.freeAttitude = !!piece;
       root.rotation.set(.4, .2, .8);
@@ -122,12 +126,17 @@ test('the Bruiser carriage and both cut pieces share the fitted root, including 
       assert.equal(!!rig, !piece);
       for (const [now, scale] of [[10.1, 1.6], [10.7, 1]]) {
         tracker.updateDeathSpiral(entity, root, now, .016);
+        // The renderer commits moving roots after the final pose. Read the matrices
+        // it would draw without letting a Three getter refresh any of them.
+        updatePresentedSceneMatrices(scene);
         const hull = root.userData.hull;
-        near(hull.getWorldScale(new THREE.Vector3()).x * 2, 1.72 * ship.radius * share * scale);
-        if (rig) near(rig.getWorldScale(new THREE.Vector3()).x, .001 * ship.radius * scale);
+        near(new THREE.Vector3().setFromMatrixScale(hull.matrixWorld).x * 2, 1.72 * ship.radius * share * scale);
+        if (rig) near(new THREE.Vector3().setFromMatrixScale(rig.matrixWorld).x, .001 * ship.radius * scale);
         if (piece) assert.ok(root.quaternion.equals(prior));
       }
     } finally {
+      disposePresentedSceneMatrices(scene);
+      scene.remove(root);
       await releaseOwnerInstances(root);
     }
   }
