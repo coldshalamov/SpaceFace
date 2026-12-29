@@ -421,6 +421,37 @@ test('attract idle/input/visibility/disposal lifecycle, reduced motion and playb
   optional.start(); optional.stop(); optional.dispose(); assert.equal(clock.timers.size,0);
 });
 
+test('the Swarm door keeps its pictures only through the active fade and cancels cleanup on return', () => {
+  const clock = fakeClock(), { setTimeout: schedule, clearTimeout: cancel } = globalThis;
+  globalThis.setTimeout = clock.options.schedule;
+  globalThis.clearTimeout = clock.options.cancel;
+  try {
+    withDocument(cabinetDom(), doc => {
+      const screen = Object.create(crucibleScreen);
+      const freed = [];
+      screen._front = { releasePictures: () => freed.push('ship') };
+      screen._arenaPosters = { release: () => freed.push('arena') };
+      screen.onHide();
+      clock.advance(250);
+      assert.deepEqual(freed, []);
+      screen.onShow();
+      clock.advance(500);
+      assert.deepEqual(freed, [], 'returning pilots keep the active photographs');
+      screen.onHide();
+      clock.advance(500);
+      assert.deepEqual(freed, ['ship', 'arena']);
+      screen.onShow();
+      doc.documentElement.classList.add('sf-reduce-motion');
+      screen.onHide();
+      assert.deepEqual(freed, ['ship', 'arena', 'ship', 'arena']);
+      assert.equal(clock.timers.size, 0);
+    });
+  } finally {
+    globalThis.setTimeout = schedule;
+    globalThis.clearTimeout = cancel;
+  }
+});
+
 test('the actual door respects reduced motion even when browser animation APIs are available', () => {
   fixture();
   const clock=fakeClock(), keys=['requestAnimationFrame','cancelAnimationFrame','setTimeout','clearTimeout','HTMLElement'];

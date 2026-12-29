@@ -2863,10 +2863,12 @@ export const crucibleScreen = {
     // Keep the outgoing frame and launch photograph through the fade. The
     // manager caches this screen through flight, so let go of its big images.
     clearTimeout(this._pictureRelease);
-    this._pictureRelease = setTimeout(() => {
+    const releasePictures = () => {
       this._front?.releasePictures();
       this._arenaPosters?.release();
-    }, 500);
+    };
+    if (orreryMotionReduced()) releasePictures();
+    else this._pictureRelease = setTimeout(releasePictures, 500);
     this._wall?.dispose();
     this._wall = null;
     this._cabinetAttract?.stop();
