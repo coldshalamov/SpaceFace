@@ -966,6 +966,33 @@ test('unnumbered flight tables cannot retire or demote numbered gates (F1)', asy
   await Promise.all([numbered, boot]);
 });
 
+test('a same-launch mode switch rejoins the pending flight table once and owns its failure', async () => {
+  const render = { admissionRunGeneration: 7 }, state = { render }, owner = { state };
+  const renderer = tableRenderer(() => [{}]);
+  let links = 0;
+  renderer.compileFlightPrograms = () => {
+    if (++links === 1) throw new Error('link failed during load');
+    return [];
+  };
+  const first = precompileFlightTable(renderer, render);
+  assert.equal(pendingFatalHardAdmissionGates(render, 7), 1);
+  const next = replaceLoadSession(owner, state, { generation: 7, reason: 'mode-loading' });
+  assert.equal(precompileFlightTable(renderer, render), first);
+  assert.equal(precompileFlightTable(renderer, render), first);
+  const pending = pendingFatalHardAdmissionGates(render, 7);
+  await assert.rejects(first, /link failed during load/);
+  assert.equal(links, 1);
+  assert.equal(pending, 1, 'the replacement load must wait on the outstanding link');
+  assert.equal(next.veil.hardGateFailure?.tableRecord, first.__flightTableRecord);
+  const retry = precompileFlightTable(renderer, render);
+  await retry;
+  assert.equal(next.veil.hardGateFailure, null);
+  replaceLoadSession(owner, state, { generation: 7, reason: 'mode-loading', keepGpu: true });
+  assert.equal(precompileFlightTable(renderer, render), retry);
+  assert.equal(pendingFatalHardAdmissionGates(render, 7), 0, 'a warm table adds no new wait');
+  assert.equal(links, 2, 'one failed attempt and one successful retry');
+});
+
 test('late older and unnumbered gates cannot replace a newer fatal failure (F2)', async () => {
   const render = {};
   const veil = getLoadSession(render).veil;

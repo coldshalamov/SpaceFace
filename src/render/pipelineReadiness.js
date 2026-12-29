@@ -2320,20 +2320,24 @@ function loadingLinkOrder(a, b) {
 export function precompileFlightTable(renderer, render) {
   const { info, properties } = renderer;
   const gl = renderer.getContext();
+  const session = getLoadSession(render);
   const existing = currentFlightTable(info, gl);
   if (existing) {
-    // B4: a boot-cached table reused by a NEW launch registers under that
-    // launch's generation — registry ownership follows the launch, and a
-    // failure of this exact table instance is recorded for it.
+    // A loading-mode swap drops numbered gates even within a launch. If
+    // this load asks for a still-pending table, it owns the wait and any
+    // rejection. A warm table needs no new gate on that same launch.
     const existingLaunchGeneration = render?.admissionRunGeneration ?? undefined;
-    if (render && existing.gateGeneration !== existingLaunchGeneration
-        && (typeof existing.gateGeneration !== 'number' || existingLaunchGeneration > existing.gateGeneration)) {
+    const needsGate = existing.gateGeneration === existingLaunchGeneration
+      ? existing.pending && existingLaunchGeneration !== undefined && existing.gateSessionId !== session?.id
+      : typeof existing.gateGeneration !== 'number' || existingLaunchGeneration > existing.gateGeneration;
+    if (session && needsGate) {
       existing.gateGeneration = existingLaunchGeneration;
+      existing.gateSessionId = session.id;
       existing.promise.__flightTableRecord = existing;
       // B4: retire THIS promise's previous registration first — one
       // promise, one live gate; the unnumbered boot gate must not
       // survive beside its numbered re-registration.
-      const existingGates = getLoadSession(render).veil.hardGates;
+      const existingGates = session.veil.hardGates;
       for (const gate of [...existingGates.keys()]) {
         if (gate.name === 'flight-programs' && gate.promise === existing.promise) {
           existingGates.delete(gate);
@@ -2409,7 +2413,7 @@ export function precompileFlightTable(renderer, render) {
       { code: 'GPU_CONTEXT_LOST' });
   });
   const record = {
-    gl, generation, promise: table, pending: true, gateGeneration: undefined, issue,
+    gl, generation, promise: table, pending: true, gateGeneration: undefined, gateSessionId: session.id, issue,
     seq: (flightTableSeq += 1),
   };
   table.__flightTableRecord = record;
@@ -2440,7 +2444,7 @@ export function precompileFlightTable(renderer, render) {
     if (flightTables.get(info) === record) flightTables.delete(info);
   });
   // An unnumbered boot registration cannot supersede a numbered launch.
-  const gates = getLoadSession(render).veil.hardGates;
+  const gates = session.veil.hardGates;
   for (const gate of gates.keys()) {
     if (gate.name !== 'flight-programs') continue;
     if (typeof gate.generation !== 'number'
