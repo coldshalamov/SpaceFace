@@ -5,6 +5,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { SpaceRenderGraph, scaleViewportRect } from '../src/render/post/spaceRenderGraph.js';
+import { rendererSectorPost } from '../src/render/rendererSectorPost.js';
 import { runRenderUpdatePhase } from '../src/core/renderUpdatePhase.js';
 import { presentUiStage, releaseWorksBoard, retireUiStageForContextLoss, worksBufferRect, uiStageBerthSpecFor } from '../src/render/uiStage.js';
 import { SECTOR_VISUAL_PROFILES, resolveBackgroundSky } from '../src/data/sectorVisualProfiles.js';
@@ -222,6 +223,38 @@ test('main graph scopes the world before drawing and bypasses the full-display f
   assert.deepEqual(graph.sceneTarget.viewport.toArray(), [0, 0, 800, 600]);
   assert.deepEqual(snapshot(), before);
   graph.dispose();
+});
+
+test('Works keeps MSAA depth testing but resolves only color, then hands depth back to flight', () => {
+  const { renderer, board, state } = worksHost();
+  state.settings = { video: { qualityPreset: 'high' } };
+  state.render.gpu = { tier: 'discrete', renderer: 'NVIDIA GeForce' };
+  const gl = { FRAMEBUFFER: 0x8d40, FRAMEBUFFER_COMPLETE: 0x8cd5, checkFramebufferStatus: () => gl.FRAMEBUFFER_COMPLETE };
+  renderer.capabilities = { isWebGL2: true, maxSamples: 4 };
+  renderer.getContext = () => gl;
+  renderer.initRenderTarget = () => {};
+  const graph = new SpaceRenderGraph(renderer, { ...rendererSectorPost, state }._worldGraphOptions());
+  graph.setSize(800, 600);
+  const target = graph.sceneTarget;
+  assert.equal(target.samples, 4);
+  const draw = () => graph.renderSceneViewport(board.scene, board.camera,
+    { x: 50, y: 180, width: 600, height: 400 }, { width: 800, height: 600 });
+  const resolves = [];
+  renderer.render = () => {
+    if (renderer.target === target) {
+      assert.equal(target.depthBuffer, true);
+      resolves.push(target.resolveDepthBuffer);
+    }
+  };
+  try {
+    assert.equal(draw(), true);
+    assert.equal(graph.render(new THREE.Scene(), board.camera), true);
+    assert.deepEqual(resolves, [false, true]);
+    assert.ok(graph.aoMaterial.uniforms.tDepth.value === target.depthTexture);
+    renderer.render = () => { throw new Error('board interrupted'); };
+    assert.throws(draw, /board interrupted/);
+    assert.equal(target.resolveDepthBuffer, true);
+  } finally { graph.dispose(); }
 });
 
 test('Works retires the old host before a replacement can submit its board', () => {

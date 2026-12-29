@@ -617,6 +617,7 @@ export class SpaceRenderGraph {
       const viewport = target.viewport.clone();
       const scissor = target.scissor.clone();
       const test = target.scissorTest;
+      const resolveDepth = target.resolveDepthBuffer;
       const u = this.compositeMaterial.uniforms;
       // Flight's display hook resets the canvas to full frame. The stage has
       // already bound the display and owns the final quad's rectangle here.
@@ -635,6 +636,9 @@ export class SpaceRenderGraph {
         target.scissor.copy(target.viewport);
         target.scissorTest = true;
         renderer.setRenderTarget(target);
+        // Three resolves MSAA inside render(). The board depth-tests its geometry,
+        // then only color feeds bloom and the scoped composite. Flight still needs depth.
+        if (target.samples > 0 && !camera?.isArrayCamera && !renderer.xr?.isPresenting) target.resolveDepthBuffer = false;
         if (renderer.render(scene, camera) === false) return false;
         this._discardUnusedDepth(camera, true);
         if (this._bloomActive() && this._renderBloom(null, null, area) === false) return false;
@@ -649,6 +653,7 @@ export class SpaceRenderGraph {
         target.viewport.copy(viewport);
         target.scissor.copy(scissor);
         target.scissorTest = test;
+        target.resolveDepthBuffer = resolveDepth;
         u.uSceneUvRect.value.set(0, 0, 1, 1);
         u.uPresentationScale.value.copy(scale);
         u.uAoStrength.value = ao;
