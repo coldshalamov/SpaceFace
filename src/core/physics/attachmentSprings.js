@@ -187,7 +187,9 @@ export function getAttachmentTelemetry(bodyOwner, input = {}) {
   const frameCoupler = usesFrameCoupler(spring);
   const damping = frameCoupler ? 0
     : dampingForSpring(spring, reducedMass(attachment.owner, attachment.target));
-  const fallbackTension = frameCoupler
+  // An opening velocity takes up slack before it loads a rope. Only estimate
+  // damping on a stretched line. Keep a measured catch even if it ended slack.
+  const fallbackTension = frameCoupler || stretch <= STRETCH_EPSILON
     ? 0
     : Math.min(spring.maxForce, stretch * spring.K + damping * Math.max(0, relativeSpeed));
   // Coupler state is initialized at creation, so zero is a measured zero (capture ramp, matched

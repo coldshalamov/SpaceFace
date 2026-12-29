@@ -2,8 +2,43 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
+import { ATTACHMENT_DEFS } from '../src/data/combatDefs.js';
 
 const DT = 1 / 60;
+
+test('a fast separating Massline carries no load while slack and can still overload on catch', async () => {
+  // 47-A courier geometry. Run a fast separation so damping alone would exceed the rating.
+  const pilot = makeBody('pilot', 0, { mass: 35, vel: { x: -27, z: 0 } });
+  const spindle = makeBody('spindle', 20, { mass: 960, vel: { x: 62, z: 104 } });
+  const def = ATTACHMENT_DEFS.find(d => d.id === 'attachment_massline');
+  const runtime = await createSg02DynamicBodyOwner({ fixedDt: DT });
+  try {
+    runtime.syncFromEntities([pilot, spindle]);
+    const line = runtime.createAttachment({
+      attachmentId: 'courier', defId: def.id, ownerId: pilot.id, targetId: spindle.id,
+      restLength: 48, spring: def.spring, break: def.break,
+    });
+    runtime.step(DT);
+    let sample = runtime.getAttachmentTelemetry(line);
+    assert.ok(sample.distance < sample.restLength);
+    assert.ok(sample.springDamping * sample.relativeSpeed > def.break.maxTension);
+    for (let i = 0; i < 36 && sample.distance < sample.restLength; i++) {
+      assert.equal(sample.tension, 0, 'no damping while the endpoints take up slack');
+      assert.equal(sample.impulse, 0);
+      runtime.step(DT);
+      sample = runtime.getAttachmentTelemetry(line);
+    }
+    // The step that spans the rest length exposes live geometry. The next step applies force.
+    assert.ok(sample.stretch > 0 && sample.tension > 0);
+    runtime.step(DT);
+    sample = runtime.getAttachmentTelemetry(line);
+    assert.ok(sample.springState.lastTension > def.break.maxTension);
+    assert.equal(sample.tension, sample.springState.lastTension);
+    assert.equal(sample.impulse, sample.springState.lastImpulse);
+  } finally {
+    runtime.dispose();
+  }
+});
 
 test('a loaded standard tether constrains separation without capping tangent speed or steering the ship', async () => {
   const pilot = makeBody('pilot', -8, {
