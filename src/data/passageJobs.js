@@ -12,8 +12,8 @@ const jobs = Object.freeze({
   passage_phoebe_echo: Object.freeze({ name: 'Sound Check', prompt: 'ring a drum with cargo' }),
   vault_pallas_drift: Object.freeze({ name: 'Thread the Jaw', prompt: 'tow freight out of the spiral' }),
   vault_io_reach: Object.freeze({ name: 'Quiet Ward', prompt: 'sneak or sound three alarms' }),
-  vault_eunomia_gulf: Object.freeze({ name: 'Return to Sender', prompt: 'shoot the two sorting drums in order' }),
-  vault_orcus_shadow: Object.freeze({ name: 'Afterimage', prompt: 'expose a plate and carry it into shadow' }),
+  vault_eunomia_gulf: Object.freeze({ name: 'Return to Sender', prompt: 'shoot both drums in order' }),
+  vault_orcus_shadow: Object.freeze({ name: 'Afterimage', prompt: 'move from light into shadow' }),
 });
 
 export function passageJobFor(site) {
