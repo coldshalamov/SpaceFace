@@ -4,6 +4,7 @@ import { disposeCharacterVisual } from '../disposeSubtree.js';
 import * as THREE from 'three';
 import { mergeCompatibleGeometries } from '../geometryMerge.js';
 import { VESPER as C } from '../../data/vesper.js';
+import { shutterBlink } from './gesture.js';
 import { wrapAngleAtan2 } from '../../core/math.js';
 const TAU = Math.PI * 2, sat = x => Math.max(0, Math.min(1, x));
 const ease = x => { x = sat(x); return x * x * (3 - 2 * x); };
@@ -169,18 +170,20 @@ export function buildVesperVisual(entity) {
     const aperture = phase => phase === 'shy' ? .14 : phase === 'sleep' ? .25 : phase === 'bloom' ? 1 : .76;
     const from = aperture(p.previousPhase || p.phase), to = aperture(p.phase);
     const open = from + (to - from) * ease((t - (p.phaseAt ?? -100)) / .85);
+    const conducting = sing ? ease(age/.38) * ease((C.bloomSeconds-age)/.72) : 0;
     body.position.y=reduced?0:Math.sin(t*.67)*.34;
     body.rotation.x=reduced?0:Math.sin(t*.37)*.025;
     for(const w of wings) {
-      const flutter=reduced?0:Math.sin(t*(w.rear?.85:.72)+(w.side<0?.35:0))*(sing?.1:.04);
+      const flutter=reduced?0:Math.sin(t*(w.rear?.85:.72)+(w.side<0?.35:0))*(.04+.06*conducting);
       w.joint.rotation.x=w.side*((1-open)*1.13+flutter);
-      w.joint.rotation.y=w.side*(w.rear?-.06:.08)*(sing?1.9:1);
+      w.joint.rotation.y=w.side*(w.rear?-.06:.08)*(1+.9*conducting);
     }
     head.rotation.y=wrapAngleAtan2(-(p.gaze||0)+(e?.rot||0))*.28;
-    const blink=reduced?0:Math.pow(Math.max(0,Math.cos(t*.49)),42)*.7;
+    const blink=reduced || sing ? 0 : shutterBlink(t, 8.9) * .78;
     for(const lens of pupils) lens.scale.y=shy?.06:awake?.28*(1-blink):.08;
     for(let i=0;i<3;i++) {
-      fingers[i].rotation.y=reduced?0:Math.sin(t*(sing?3.3:.6)+i*.7)*(sing?.23:.04);
+      const rest = Math.sin(t*.6+i*.7)*.04;
+      fingers[i].rotation.y=reduced?0:rest+conducting*(Math.sin(age*3.3-i*.7)*.23-rest);
       indicators[i].visible=p.bellAlive?.[i]!==false;
       indicators[i].scale.setScalar(i<(p.progress||0)?1.28: .8);
     }

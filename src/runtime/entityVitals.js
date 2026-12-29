@@ -6,6 +6,7 @@ import { swarmSpecialistKind } from '../data/swarmSpecialists.js';
 import { swarmSpecialistPresentationFrame } from '../data/swarmSpecialistPresentation.js';
 import { isOrchardPod } from '../data/anvilOrchardIdentity.js';
 import { keyBits } from '../core/entityQuery.js';
+import { characterControls } from '../sim/runtime/characterPoseMirror.js';
 import { readOrchardNativePose } from '../core/orchardPoseReader.js';
 import { ANVIL_ORCHARD } from '../data/anvilOrchard.js';
 import { isIntactMawWorksiteBody } from '../missions/mawWorksite.js';
@@ -136,7 +137,9 @@ const MACHINE = 1 << 0, SPECIALIST = 1 << 1, RIDER = 1 << 2, RUCKUS = 1 << 3, SC
   SCANNED = 1 << 5, STORY_PROP = 1 << 6, ECOLOGY = 1 << 7, NEMESIS = 1 << 8, COUNTERMEASURE = 1 << 9,
   AI = 1 << 10, ACTOR_SLOT = 1 << 11, NINTH_MOUTH = 1 << 12, LANTERN_WARD = 1 << 13, MAW = 1 << 14,
   ORCHARD = 1 << 15, JETTISON = 1 << 16, MODULE = 1 << 17, FRAME = 1 << 18, SWITCHYARD_CAR = 1 << 19;
+const CHARACTER = 1 << 20;
 const COLD_KEYS = new Map([
+  ['authoredCharacter', CHARACTER],
   ['machine', MACHINE], ['swarmSpecialist', SPECIALIST], ['lootTableId', SPECIALIST], ['enemyTypeId', SPECIALIST],
   ['swarmAffix', RIDER], ['swarmAffix2', RIDER], ['ruckusPart', RUCKUS], ['scanLabel', SCAN_LABEL],
   ['scanned', SCANNED], ['storyPropKind', STORY_PROP], ['ecology', ECOLOGY], ['nemesis', NEMESIS],
@@ -199,6 +202,10 @@ function writeColdVitals(e, krakenFrame, state, set, previous, diff = false) {
     if (riderTell !== VITAL_SHADOW_MISSING) set('swarmRideTell', riderTell);
     const ruckusPose = has & RUCKUS && data.ruckusPart ? ruckusVisualPoseValue(e, previous?.ruckusVisualPose) : null;
     if (ruckusPose) set('ruckusVisualPose', ruckusPose);
+    if ((has & CHARACTER) && !(has & RUCKUS)) {
+      const controls = characterControls(e, previous?.characterControls);
+      if (controls) set('characterControls', controls);
+    }
     const blinkPose = phaseBlinkPublicValue(e, previous?.phaseBlink);
     if (blinkPose) set('phaseBlink', blinkPose);
     else if (!diff && previous?.phaseBlink != null) set('phaseBlink', null);
@@ -531,6 +538,7 @@ function createVitalCapture() {
     row.maw = maw;
     row.phaseBlink = fields.phaseBlink;
     row.ruckusVisualPose = fields.ruckusVisualPose;
+    if (fields.characterControls) row.characterControls = fields.characterControls;
     row.boostBurn = fields.boostBurn;
     if (fields.phaseBlink) fields.phaseBlink = { ...fields.phaseBlink };
     if (fields.ruckusVisualPose) fields.ruckusVisualPose = { ...fields.ruckusVisualPose };
@@ -605,7 +613,7 @@ function hasPriorityVitals(entity) {
     || data?.ironKraken || data?.nemesis || data?.machine || data?.ecology || data?.cm
     || data?.activityActorSlotId || data?.ninthMouthRole || data?.lanternWardId != null
     || data?.mawWorksite != null || data?.mawSlot != null || data?.orchardKind === 'pod'
-    || data?.authoredAssetId || data?.ceresWorkfleetRole;
+    || data?.authoredAssetId || data?.authoredCharacter || data?.ceresWorkfleetRole;
 }
 
 /** Scheduled replies probe bounded slices of the live roster without a census or dead-ID sweep. */

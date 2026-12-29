@@ -4,6 +4,7 @@ import { disposeCharacterVisual } from '../disposeSubtree.js';
 import * as THREE from 'three';
 import { mergeCompatibleGeometries } from '../geometryMerge.js';
 import { BRACKET as C } from '../../data/bracket.js';
+import { shutterBlink, jointEase } from './gesture.js';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 import { clamp01Number, clampNumber } from '../../core/math.js';
 const TAU = Math.PI * 2;
@@ -148,6 +149,7 @@ function buildKeeper(root, m) {
   const whistle=group(body,'whistle_link',[0,-.2,8.5],true);
   rod(whistle,m.steel,[0,0,0],[0,-1.8,1.8],.13,'lanyard');
   block(whistle,m.amber,1.2,.9,2.2,[0,-2,2.1],'ceramic_whistle'); batch(whistle);
+  let previous, reach, lastTarget;
   return (e,t,a11y)=>{
     const p=e.data?.bracketPose||{}, reduce=!!a11y.reducedMotion, flash=!!a11y.reducedFlash;
     const age=t-(p.gestureAt??-100), tell=p.keeperPhase==='tell', dash=p.keeperPhase==='dash';
@@ -157,14 +159,19 @@ function buildKeeper(root, m) {
     const bow=(p.gesture==='bow'||p.gesture==='concede')&&age>=0&&age<2.4;
     body.rotation.x=bow&&!reduce?Math.sin(Math.min(1,age/2.4)*Math.PI)*.20:0;
     head.rotation.y=clampNumber(p.gaze||0,-.7,.7)*.24;
-    const blink=reduce?0:Math.pow(Math.max(0,Math.cos(t*.57)),60)*.85;
+    const blink=reduce || closed || !p.awake || tell || dash ? 0 : shutterBlink(t, 3.3) * .85;
     iris.scale.z=closed?.14:Math.max(.15,1-blink);
     iris.position.x=clampNumber(Math.sin(p.gaze||0)*1.1,-1.1,1.1);
     m.eye.emissiveIntensity=closed?.18:p.awake?(flash?1.1:1.6):.35;
     const noHands=p.gesture==='no-hands'&&age>=0&&age<7;
+    const target=closed?1.4:noHands?-1.2:active?.10:-.12;
+    const blend=jointEase(previous,t,reduce,14,target!==lastTarget);
+    lastTarget=target;
+    reach=blend===1?target:reach+(target-reach)*blend;
+    previous=t;
     for(let i=0;i<2;i++) {
       const sign=i===0?-1:1;
-      arms[i].rotation.y=sign*(closed?1.4:noHands?-1.2:active?.10:-.12);
+      arms[i].rotation.y=sign*reach;
       arms[i].rotation.z=reduce?0:sign*(tell?.18*(p.tell||0):bow?.16:0);
       if(p.gesture==='shrug'&&age>=0&&age<3&&!reduce) arms[i].rotation.z+=sign*Math.sin(age*Math.PI/3)*.28;
     }

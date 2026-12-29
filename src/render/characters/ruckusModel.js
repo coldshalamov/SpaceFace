@@ -189,6 +189,9 @@ function populateRuckusVisual(root, entity, part) {
   } else {
     sparks = [0, 1, 2].map(i => { const h = hoop(1, .012 + i * .004, energy(i === 1 ? 0x86f9e3 : 0xffbc67, .5)); root.add(h); return h; });
   }
+  // One pose for all three levels. Integrate variable rates: multiplying
+  // session age by today's speed made the drum jump on every throttle change.
+  let previous, drum = 0, gait = 0, wag = 0, energyLevel = 0, stride = 0, opening = .08;
   root.userData.updateAuthoredMotion = (e, _renderTime, a11y = {}, state) => {
     const p = e.data?.ruckusPose || {};
     let t = Number.isFinite(p.simTime) ? p.simTime : 0;
@@ -198,17 +201,45 @@ function populateRuckusVisual(root, entity, part) {
       else if (Number.isFinite(state?.simTime)) t = state.simTime; // one-clock: fallback only before the WorldFrame's first frame
     }
     const reduced = !!a11y.reducedMotion, flash = !!a11y.reducedFlash;
-    const dead = part === 'memorial', sleep = p.phase === 'sleep' || dead, excited = ['chase','carry','present'].includes(p.phase);
-    const pace = clamp01Number((p.speed || 0) / C.maxSpeed), carry = p.phase === 'carry';
-    stance.position.y = dead ? -1 : reduced ? 0 : Math.sin(t * (excited ? 4 : 1.6)) * (excited ? .28 : .12);
-    stance.rotation.z = reduced ? 0 : -pace * .065;
+    const dead = part === 'memorial', sleep = p.phase === 'sleep' || dead, carry = p.phase === 'carry';
+    const excited = p.phase === 'chase' || carry || p.phase === 'present';
+    const pace = sleep ? 0 : clamp01Number((p.speed || 0) / C.maxSpeed);
+    const cut = previous == null || t < previous || t - previous > .5;
+    const dt = cut ? 0 : t - previous;
+    previous = t;
+    const ease = reduced || cut ? 1 : -Math.expm1(-dt * 10);
+    energyLevel += (Number(excited) - energyLevel) * ease;
+    stride += (pace - stride) * ease;
+    const target = dead ? .28 : carry ? -.1 : sleep ? .08 : p.phase === 'chase' ? .31 : .22;
+    opening += (target - opening) * (reduced || cut ? 1 : -Math.expm1(-dt * (carry ? 32 : 15)));
+    if (cut) {
+      drum = 0;
+      gait = t * 4;
+      wag = t * 2.1;
+    } else {
+      if (!sleep) drum += dt * (.35 + stride);
+      gait += dt * (3 + 5.5 * stride);
+      wag += dt * (2.1 + 6.9 * energyLevel);
+    }
+    const heave = Math.sin(t * 1.6) * .12 + energyLevel * Math.sin(gait * 2) * .18;
+    stance.position.y = dead ? -1 : reduced ? 0 : heave;
+    stance.rotation.z = reduced ? 0 : -stride * .065 + energyLevel * Math.sin(gait * 2 - .6) * .022;
+    stance.rotation.x = reduced ? 0 : stride * Math.sin(gait - .3) * .044;
+    const swing = Math.sin(wag) * (.06 + (p.bond || 0) * .035 + .21 * energyLevel);
     for (const rig of rigs) {
       for (const [name, joint] of rig.jointEntries) {
         joint.quaternion.copy(joint.userData.baseQuaternion);
-        if (name === 'JawL' || name === 'JawR') joint.rotateY((name === 'JawL' ? 1 : -1) * (dead ? .28 : carry ? -.10 : sleep ? .08 : .22));
-        if (name === 'Tail') joint.rotateY(dead ? -.5 : reduced ? 0 : Math.sin(t * (excited ? 9 : 2.1)) * (excited ? .3 : .06 + (p.bond || 0) * .035));
-        if (name === 'Drum' && !reduced && !sleep) joint.rotateY(t * (.35 + pace));
-        if (name.startsWith('Paw') && !reduced) joint.rotateZ(Math.sin(t * 4 + (name.includes('-1') ? Math.PI : 0)) * pace * .08);
+        if (name === 'JawL' || name === 'JawR') joint.rotateY((name === 'JawL' ? 1 : -1) * opening);
+        if (name === 'Tail') joint.rotateY(dead ? -.5 : reduced ? 0 : swing);
+        if (name === 'Drum' && !reduced && !dead) joint.rotateY(drum);
+        if (name.startsWith('Paw') && !reduced && !dead) {
+          // Diagonal pairs paddle together. The old substring test mistook
+          // both rear paws (-10) for the -1 side of the animal.
+          const side = Math.sign(joint.position.z);
+          const phase = gait + (joint.position.x * side < 0 ? Math.PI : 0);
+          joint.rotateZ(Math.sin(phase) * stride * .23);
+          joint.rotateX(-side * Math.max(0, Math.cos(phase)) * stride * .16);
+        }
       }
       for (const m of rig.materials) {
         if (m.emissive.getHex() === 0) continue;

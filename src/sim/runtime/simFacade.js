@@ -2,6 +2,7 @@
 import { NINTH_MOUTH_LIGHT_VITAL_KEYS, foldNinthMouthLightVitals } from './ceresNinthMouthMirror.js';
 import { foldSwarmSpecialistPresentation } from '../../data/swarmSpecialistPresentation.js';
 import { samePilotValue } from '../../data/pilotValue.js';
+import { applyCharacterControls } from './characterPoseMirror.js';
 import { bindCeresCradlePublicLayout } from '../../core/ceresWorkfleetLayoutAdmission.js';
 import { bindCeresWorkfleetPublicActuation } from '../../core/ceresWorkfleetActuation.js';
 import { ANVIL_ORCHARD } from '../../data/anvilOrchard.js';
@@ -727,13 +728,15 @@ const VITAL_FOLD_CERES_WORKFLEET = 1 << 23;
 const VITAL_FOLD_PHASE_BLINK = 1 << 24;
 const VITAL_FOLD_FRONTIER = 1 << 25;
 const VITAL_FOLD_SWITCHYARD = 1 << 26;
-const VITAL_FOLD_ALL = VITAL_FOLD_BOOST | VITAL_FOLD_MACHINE | VITAL_FOLD_MINE | VITAL_FOLD_SWARM_RIDER
+const VITAL_FOLD_CHARACTER = 1 << 27;
+const VITAL_FOLD_ALL = VITAL_FOLD_CHARACTER | VITAL_FOLD_BOOST | VITAL_FOLD_MACHINE | VITAL_FOLD_MINE | VITAL_FOLD_SWARM_RIDER
   | VITAL_FOLD_DATA_SCAN | VITAL_FOLD_RUCKUS | VITAL_FOLD_ECOLOGY | VITAL_FOLD_CM | VITAL_FOLD_AI
   | VITAL_FOLD_SEEKER | VITAL_FOLD_PALLAS | VITAL_FOLD_HELIOS | VITAL_FOLD_LANTERN | VITAL_FOLD_NINTH
   | VITAL_FOLD_ORCHARD_POD | VITAL_FOLD_CERES_CRADLE | VITAL_FOLD_VELOCITY
   | VITAL_FOLD_MACHINE_VISUAL | VITAL_FOLD_ECOLOGY_VISUAL | VITAL_FOLD_SWARM_SPECIALIST
   | VITAL_FOLD_CERES_WORKFLEET | VITAL_FOLD_PHASE_BLINK | VITAL_FOLD_FRONTIER | VITAL_FOLD_SWITCHYARD;
 const VITAL_FOLD_ONLY = new Set(['ceresCradlePublic', 'ceresWorkfleetPublic', 'orchardPodPublic', 'ruckusVisualPose', 'phaseBlink',
+  'characterControls',
   'frontierLife', 'frontierRaised', 'frontierSnapped', 'frontierDx', 'frontierDz',
   'switchyardLife', 'switchyardDerailed',
   'heliosCuttingActive', 'heliosCuttingLife', 'heliosCuttingJobId', 'heliosCuttingRecordId',
@@ -767,6 +770,7 @@ function classifyVitalKey(key) {
     if (key.startsWith('frontier')) return 2 | VITAL_FOLD_FRONTIER;
     if (key.startsWith('switchyard')) return 2 | VITAL_FOLD_SWITCHYARD;
     if (key === 'ruckusVisualPose') return 2 | VITAL_FOLD_RUCKUS;
+    if (key === 'characterControls') return 2 | VITAL_FOLD_CHARACTER;
     if (key === 'phaseBlink') return 2 | VITAL_FOLD_PHASE_BLINK;
     if (key === 'orchardPodPublic') return 2 | VITAL_FOLD_ORCHARD_POD;
     if (key === 'ceresCradlePublic') return 2 | VITAL_FOLD_CERES_CRADLE;
@@ -849,6 +853,7 @@ function applyVitalFields(row, fields, state, worldGeneration, notePoseChanged, 
   if (foldMask & VITAL_FOLD_SWARM_RIDER) foldRiderTell(row, fields, life);
   if (foldMask & VITAL_FOLD_DATA_SCAN) foldScanLabel(row, fields);
   if (foldMask & VITAL_FOLD_RUCKUS) foldRuckusVisualPose(row, fields, life);
+  if (foldMask & VITAL_FOLD_CHARACTER) applyCharacterControls(row, fields.characterControls, life);
   if (foldMask & VITAL_FOLD_PHASE_BLINK) foldPhaseBlink(row, fields);
   if (foldMask & VITAL_FOLD_ECOLOGY) foldEcologyVitals(row, fields);
   if (foldMask & VITAL_FOLD_ECOLOGY_VISUAL) foldFaunaVisualVitals(row, fields);

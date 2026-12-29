@@ -141,7 +141,10 @@ export function updateEntityViewMotion(frame, entity, mesh, userData, typeName, 
     }
     // Sleeping decoration still needs exact shoe, pad and collar poses.
     if (detailed && userData.livingMachineAwake !== false && userData.updateAuthoredMotion) {
-      userData.updateAuthoredMotion(entity, authoredNow, a11y, owner.state);
+      // Physical gestures use the same epoch as the worker's event times.
+      // Decorative phase can advance while the player is looking at a menu.
+      const t = entity.characterClock || typeName === 'fauna' ? simNow : authoredNow;
+      userData.updateAuthoredMotion(entity, t, a11y, owner.state);
     } else if (userData.updateCeresPhysicalState) {
       userData.updateCeresPhysicalState(entity, a11y);
     } else if (userData.updateOrchardPhysicalState) {

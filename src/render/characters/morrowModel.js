@@ -5,6 +5,7 @@ import { disposeCharacterVisual } from '../disposeSubtree.js';
 import * as THREE from 'three';
 import { mergeCompatibleGeometries } from '../geometryMerge.js';
 import { MORROW } from '../../data/morrow.js';
+import { shutterBlink, jointEase } from './gesture.js';
 import { clamp01Number } from '../../core/math.js';
 
 const TAU = Math.PI * 2;
@@ -223,6 +224,7 @@ export function buildMorrowVisual(entity = { radius: MORROW.radius, data: {} }) 
   // by the renderer; there is no timer, custom render loop or onBeforeRender matrix mutation.
   root.userData.kind='drone'; root.userData.visualLanguage='morrow-rescue-automaton';
   root.userData.animated=true; root.userData.morrow=true;
+  let lastPose, lidAngle, armAngle, lastAperture, lastReach;
   root.userData.updateAuthoredMotion=(e, time, a11y={}) => {
     const p=e?.data?.morrowPose || {};
     const t=Number.isFinite(p.simTime)?p.simTime:(Number.isFinite(time)?time:0), reduce=!!a11y.reducedMotion, flash=!!a11y.reducedFlash;
@@ -238,12 +240,19 @@ export function buildMorrowVisual(entity = { radius: MORROW.radius, data: {} }) 
     if (shy) aperture=0.10;
     if (active) aperture=0.90+charge*0.12;
     // Blink is a lid gesture, not a light flash. A11y uses the same informative awake/shy shape.
-    const blink=reduce?0:Math.pow(Math.max(0,Math.cos(t*0.61)),48)*0.66;
-    for(let i=0;i<lids.length;i++) lids[i].rotation.y=-i*TAU/6+(aperture-blink)*0.95;
+    const blink=reduce || !awake || shy || active ? 0 : shutterBlink(t, 0) * .78;
+    const reach=.18+(active?.24+charge*.22:0)+(shy?-.4:0);
+    const blend=jointEase(lastPose,t,reduce,16,aperture!==lastAperture || reach!==lastReach);
+    lastAperture=aperture;
+    lastReach=reach;
+    lidAngle = blend === 1 ? aperture : lidAngle + (aperture-lidAngle)*blend;
+    armAngle = blend === 1 ? reach : armAngle + (reach-armAngle)*blend;
+    lastPose=t;
+    for(let i=0;i<lids.length;i++) lids[i].rotation.y=-i*TAU/6+Math.max(.1,lidAngle-blink)*.95;
     const age=t-(p.gestureAt??-100), dance=p.gesture==='dance'&&age>=0&&age<4;
     for(let i=0;i<arms.length;i++) {
       const sign=i===0?-1:1;
-      arms[i].rotation.y=sign*(0.18+(active?0.24+charge*0.22:0)+(shy?-0.4:0));
+      arms[i].rotation.y=sign*armAngle;
       arms[i].rotation.z=reduce?0:(dance?Math.sin(age*5.4+i)*0.22:Math.sin(t*0.74+i)*0.018);
     }
     for(let i=0;i<chimes.length;i++) chimes[i].rotation.y=reduce?0:Math.sin(t*(0.85+i*0.13)+i)*0.10+(dance?Math.sin(age*5+i)*0.15:0);
