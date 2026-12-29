@@ -19,6 +19,8 @@ test('A6 release waits for a clear throw past a scout drone', () => {
   const rock = { id: 3, type: 'asteroid', radius: 9, pos: { x: 399, z: 0 } };
   const drone = { id: 4, type: 'drone', radius: 15, pos: { x: 277, z: 0 }, collides: true };
   const scan = (...entities) => firstHitScan(wasp, entities, 1)?.e;
+  assert.equal(scan({ ...rock, pos: { x: 18, z: 0 } }), undefined, 'one unit to contact is too late to cut');
+  assert.equal(scan({ ...rock, pos: { x: 21, z: 0 } })?.id, rock.id, 'four units leaves a full tick to cut');
   assert.equal(scan(rock, drone), undefined);
   assert.equal(scan(drone, rock), undefined);
   assert.equal(scan({ ...drone, pos: { x: 65, z: 0 } }), undefined, 'a nearby drone is never the aim');

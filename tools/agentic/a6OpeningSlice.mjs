@@ -78,6 +78,9 @@ export function firstHitScan(payload, entities, playerId) {
   }
   if (!first || droneAt < first.c.impactTime) return null;
   const { e, c } = first;
+  // The cut arrives on the next simulation tick. Do not drop the load
+  // for a meeting already in progress by the time the pilot lets go.
+  if (c.impactTime <= DT) return null;
   // Drifting wrecks and powered craft can both change course before arrival.
   if (e.type !== 'asteroid' && e.type !== 'station' && c.impactTime > 0.5) return null;
   // A grazing impact loses too little speed to be a useful throw.
@@ -86,7 +89,7 @@ export function firstHitScan(payload, entities, playerId) {
 
 const WATCHED_EVENTS = [
   'encounter:spawned', 'tether:attached', 'tether:detached', 'tether:broke', 'tether:broken',
-  'tether:released', 'tether:cut', 'tether:releaseRated', 'tether:nearBreak', 'entity:killed',
+  'tether:released', 'tether:cut', 'tether:whipImpact', 'tether:releaseRated', 'tether:nearBreak', 'entity:killed',
   'combat:damage', 'loot:collected', 'cargo:itemAdded', 'cargo:changed', 'dock:range',
   'dock:docked', 'dock:undocked', 'module:purchased', 'module:equipped', 'economy:chargeCredits',
   'economy:saleExecuted', 'law:incidentOpened', 'law:dispatchStarted', 'law:incidentResolved',
@@ -368,6 +371,15 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
   const beat = (name, extra) => { beats.push({ name, t: state.simTime, ...(extra || {}) }); log(`BEAT ${name} @${state.simTime.toFixed(1)}`, extra || ''); };
   let phase = 'wait_raid';
   let lastPhase = phase;
+  // A fragile wreck can be destroyed by the physics contact before the
+  // whip observer can report it. Retain only contacts of this throw.
+  const struckAt = new Map();
+  bus.on('physics:impact', ({ aId, bId }) => {
+    if (phase !== 'post_throw' || payloadId == null) return;
+    if (aId === payloadId) struckAt.set(bId, state.simTime);
+    if (bId === payloadId) struckAt.set(aId, state.simTime);
+  });
+  let swingTurn = 0;
   let payloadId = null, haulerId = null, swingStart = null, throwTries = 0;
   let docked = false, bought = false, collectTargetId = null, resumePhase = null, lastPos = null;
   let lastFrameOrigin = null, lastAct = null, sweepCovered = false, flyMin = null;
@@ -543,7 +555,13 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
         const latched = state.entities.get(tether.targetId);
         const isRaider = latched && latched.data && latched.data.ai && latched.data.ai.encounterRole === 'raider';
         const light = latched && (latched.mass || 1e9) < player.mass;
-        if (isRaider && light) { payloadId = tether.targetId; beat('latch', { payload: payloadId }); phase = 'swing'; phaseStart = t; continue; }
+        if (isRaider && light) {
+          payloadId = tether.targetId;
+          swingStart = releasedAt = null;
+          struckAt.clear();
+          beat('latch', { payload: payloadId });
+          phase = 'swing'; phaseStart = t; continue;
+        }
         masslineCmd({ cut: true }); // wrong body — drop it and keep hunting
       } else {
         const d = steerTo(target, { arrivalRadius: 60 });
@@ -601,46 +619,19 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
         input.aimIntentActive = true;
         state.player.targetId = aim.id;
       }
-      const kin = payload.vel || {};
-      // short line = fast orbit; pump builds the swing
-      const rx = payload.pos.x - player.pos.x, rz = payload.pos.z - player.pos.z;
-      const rl = Math.hypot(rx, rz) || 1;
-      const rvx = (kin.x || 0) - (player.vel.x || 0), rvz = (kin.z || 0) - (player.vel.z || 0);
-      const tangential = rvx * (-rz / rl) + rvz * (rx / rl);
-      const orbitSign = tangential >= 0 ? 1 : -1;
-      // the designed throw: a taut tangential release sends the hull where the swing actually
-      // sent it. firstHitScan names what the release ray meets; nothing steers it there.
+      // Hold forward and a turn, as the pilot does. The Rope controls set length.
+      // Only the ship's drive can build the swing. Pick a side once per catch so
+      // a glancing impact or a slack line cannot repeatedly reverse the helm.
       const pair = readCadencePair(player, payload, tether.restLength || 0);
-      const taut = !!(pair && pair.valid
-        && (tether.phase === 'capture' || tether.phase === 'loaded' || tether.phase === 'overload')
-        && pair.tangency >= 0.85 && Math.abs(pair.tangentialSpeed) >= 25);
-      const vtNow = Math.abs(pair && pair.tangentialSpeed || 0);
-      // While the swing is still weak the arc stays off rock faces — a dud tip-in spends the
-      // catch for nothing. Once the flail is hot the whip IS the weapon: a hull swept through
-      // a rock at line speed is a kill the throw owns, so the pilot holds the arc and lets the
-      // sweep work instead of hauling the payload toward empty space.
-      if (phase === 'swing' && vtNow < 150) {
-        let rock = null, rd = Infinity;
-        for (const e of state.entityList || []) {
-          if (!e || e.alive === false || e.type !== 'asteroid' || !e.pos) continue;
-          const d = dist(e.pos, player.pos);
-          if (d < rd) { rd = d; rock = e; }
-        }
-        if (rock && rd < 520) {
-          const ax = (player.pos.x - rock.pos.x) / (rd || 1), az = (player.pos.z - rock.pos.z) / (rd || 1);
-          steerTo({ pos: { x: player.pos.x + ax * 900, z: player.pos.z + az * 900 } }, { arrivalRadius: 60 });
-        } else {
-          clearAutopilot();
-        }
-      } else {
-        clearAutopilot();
-      }
-      // The throw lives in a band: below ~150 a ship-meeting is a nudge, above ~450 the release
-      // ray rotates whole degrees between the measured tick and the cut tick — a scan already
-      // stale. A hand eases the pump once the tip is live; if the swing overspeeds anyway it
-      // pays line out, and the longer lever slows the tip back into the band.
-      const overspeed = vtNow > 450;
-      masslineCmd({ lineControl: true, lineLength: overspeed ? 1 : -1, orbitDirection: orbitSign, pump: !overspeed });
+      const vt = pair?.valid ? pair.tangentialSpeed : 0;
+      if (swingStart == null) swingTurn = vt < 0 ? -1 : 1;
+      const taut = pair?.valid && pair.tangency >= 0.85 && Math.abs(vt) >= 25
+        && ['capture', 'loaded', 'overload'].includes(tether.phase);
+      clearAutopilot();
+      const overspeed = Math.abs(vt) > 450;
+      input.moveZ = overspeed ? 0 : 1;
+      input.turnIntent = swingTurn;
+      masslineCmd({ lineControl: true, lineLength: overspeed ? 1 : -1 });
       if (swingStart == null) swingStart = t;
       const scan = firstHitScan(payload, state.entityList, playerId);
       if (scan) {
@@ -671,16 +662,22 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
         // a break is a release too — the payload leaves the line with whatever
         // the swing gave it, and the kill window should follow it ballistically.
         const rel = events.slice().reverse().find(e => (e.ev === 'tether:released' || e.ev === 'tether:broken')
-          && e.p && e.p.targetId === payloadId);
+          && e.t >= phaseStart && e.p && e.p.targetId === payloadId);
         if (rel) releasedAt = rel.t;
       }
       const payload = state.entities.get(payloadId);
-      // the throw kills whoever the ray crossed first — the payload on a rock, or the victim.
-      // same attribution guard as the mid-swing scan: terrain (self) and whip (player) kills
-      // count; a stray bullet's kill does not.
-      const kill = events.find(e => e.ev === 'entity:killed' && e.p && releasedAt != null && e.t >= releasedAt - 0.5 && e.t <= releasedAt + 12
-        && (e.p.id === payloadId || e.p.id === expectedVictimId)
-        && (e.p.killerId == null || e.p.killerId === payloadId || e.p.killerId === playerId));
+      // A ricochet can kill a different ship from the release prediction.
+      // Require both the actual pair's impact and the kill's Massline cause.
+      const kill = events.find(({ ev, p, t: at }) => {
+        if (ev !== 'entity:killed' || !p || releasedAt == null || at < releasedAt || at > releasedAt + 12) return false;
+        if (p.id === payloadId) return p.killerId == null || p.killerId === payloadId || p.killerId === playerId;
+        if (p.killerId !== playerId && p.killerId !== payloadId) return false;
+        if (p.provenance?.weaponId !== 'massline') return false;
+        if (Math.abs(struckAt.get(p.id) - at) < DT / 2) return true;
+        return events.some(hit => hit.ev === 'tether:whipImpact' && hit.p?.targetId === payloadId
+          && hit.p.slung && hit.p.sourceId === playerId && hit.p.victimId === p.id && hit.t >= releasedAt
+          && Math.abs(hit.t - at) < DT / 2);
+      });
       if (kill) {
         beat('throw_kill', { victim: kill.p.id, expected: expectedVictimId, killerId: kill.p.killerId, payload: payloadId });
         killPos = kill.p.pos || (payload ? { ...payload.pos } : null);
