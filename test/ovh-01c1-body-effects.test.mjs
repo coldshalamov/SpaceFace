@@ -692,6 +692,25 @@ test('OVH-01c1 bruiser_wall_splat — stamped body dies on a fixed body above da
   assert.notEqual(stamped2.alive, false, 'under the speed floor the body survives');
 });
 
+test('loose debris skips hull consequences but still passes a player kick through a second loose body', () => {
+  const { state, bus } = makeState(['bruiser_newtons_cradle']);
+  const { cc } = makeCollisionCtx(state, bus, []);
+  const striker = makeBody({ type: 'debris', mass: 10, vel: { x: 40, z: 0 } });
+  const rock = makeBody({ type: 'asteroid' });
+  const next = makeBody({ type: 'debris' });
+  for (const body of [striker, rock, next]) state.entities.set(body.id, body);
+  const resolve = cc._resolveContact.bind(cc);
+  let pairs = 0;
+  cc._resolveContact = (...args) => { pairs++; return resolve(...args); };
+  emitImpact(bus, striker, rock, { causalActorId: striker.id });
+  assert.equal(pairs, 0);
+  stampKick(striker, state);
+  emitImpact(bus, striker, next);
+  assert.equal(consumePhysicsCommand(next).impulses[0].x, 400);
+  assert.equal(readKickStamp(next, state).kickHops, 1);
+  assert.equal(readKickStamp(next, state).by, state.playerId);
+});
+
 test('OVH-01c1 bruiser_newtons_cradle — stamped body gives all momentum to the next body', () => {
   const { state, bus } = makeState(['bruiser_newtons_cradle']);
   const kills = [];

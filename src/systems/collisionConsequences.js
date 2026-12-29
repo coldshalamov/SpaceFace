@@ -103,7 +103,7 @@ export function mawCollisionDamageAllowed(state, target, other, receipt) {
   const fight = liveSwarmIronMaw(state);
   if (!fight || !target || target.id !== fight.bossId) return true;
   if (isPlayerOwnedActor(state, receipt?.provenance?.actorId)) return true;
-  return readPlayerAssistChain(other, state, { observeOnly: true }) != null;
+  return readPlayerAssistChain(other, state, OBSERVE_ONLY) != null;
 }
 
 // ── FB-090 owner-local quiet latch ─────────────────────────────────────────────
@@ -122,6 +122,7 @@ const TOW_FLAIL_MASS_PER_POINT = 400;
 const TOW_FLAIL_MAX_MULT = 2.4;
 
 const DAMAGEABLE_MOTION = new Set(['ship', 'drone']);
+const OBSERVE_ONLY = Object.freeze({ observeOnly: true });
 const FORGE = ADVENTURE_ARENA_WORLD_SITES.find((site) => site.law === 'ricochet');
 const FORGE_LOADS = new Set(['asteroid', 'rock', 'boulder', 'chunk', 'debris', 'wreck']);
 // The pilot's Adventure wall damage lands at most once per half second (the arena's pace).
@@ -133,6 +134,11 @@ const WALL_STING_COOLDOWN_TICKS = 30;
 function isStationPartTankBody(entity) {
   return !!entity && entity.type === 'payload'
     && entity.data?.stationPartId === 'fuelTank' && entity.data?.stationPartWreck !== true;
+}
+
+function needsImpactResolution(body, state) {
+  return DAMAGEABLE_MOTION.has(body.type) || body.type === 'wreck' || isStationPartTankBody(body)
+    || body.id === state.playerId || !!readKickStamp(body, state);
 }
 
 // OVH-01c1 review — the heavy-gun mistake. A kick stamp is the kick verb, not "any bullet with
@@ -383,8 +389,11 @@ export const collisionConsequences = {
     // A player-propelled hull carries the cause of the whole contact. Share the freshest causal
     // impulse across both consequence directions so the struck hull does not become an
     // environment-attributed kill merely because the impulse was recorded on the incoming hull.
-    const causalProvenance = this._contactProvenance(a, b, tick, tick < currentTick)
-      || explicitContactProvenance(payload, tick);
+    // This read also repairs held provenance. Even loose scenery needs that and
+    // the bank/line-head hooks, but only a live kick propagates through it.
+    const cause = this._contactProvenance(a, b, tick, tick < currentTick);
+    const resolve = orchardPod || needsImpactResolution(a, state) || needsImpactResolution(b, state);
+    const causalProvenance = cause || (resolve ? explicitContactProvenance(payload, tick) : null);
     if (orchardPod) {
       // Native Orchard observation is intentionally closed during contact publication.
       // Reuse this owner's end-of-step queue and revalidate lives/custody after the tail.
@@ -396,14 +405,14 @@ export const collisionConsequences = {
           backend: payload.backend, aGeneration: payload.aGeneration, bGeneration: payload.bGeneration }) });
       this.bus?.queue?.(RESOLVE_PENDING_CRAFT_CONTACT_EVENT, { key });
     }
-    if (this._potentialWhipContact(state, a, b)) {
+    if (resolve && this._potentialWhipContact(state, a, b)) {
       this._deferCraftContact(a, b, payload, exchangedMomentum, tick, causalProvenance);
       return;
     }
 
     this._tellLoadBank(a, b, payload, tick);
     this._tellLoadBank(b, a, payload, tick);
-    this._resolveContact(a, b, payload, exchangedMomentum, tick, causalProvenance, false);
+    if (resolve) this._resolveContact(a, b, payload, exchangedMomentum, tick, causalProvenance, false);
   },
 
   /** A thrown load rings a fixed wall. At the Forge, the wall also returns loose debris. */
@@ -635,9 +644,9 @@ export const collisionConsequences = {
     // alone may pass the flight on, even when its id sorts after the victim.
     const transfers = payload.preSolveClosingSpeed >= PROJECTILE_HULL_LAW.minClosingSpeed;
     const rootA = transfers && payload.causalActorId !== b.id
-      ? readPlayerAssistChain(a, this.state, { observeOnly: true }) : null;
+      ? readPlayerAssistChain(a, this.state, OBSERVE_ONLY) : null;
     const rootB = transfers && payload.causalActorId !== a.id
-      ? readPlayerAssistChain(b, this.state, { observeOnly: true }) : null;
+      ? readPlayerAssistChain(b, this.state, OBSERVE_ONLY) : null;
     this._resolveTarget(a, b, payload, exchangedMomentum, tick, causalProvenance,
       aStruck ? false : suppressCraftDamage, looseB, chainB, stampA, stampB, aStruck, rootB);
     this._resolveTarget(b, a, payload, exchangedMomentum, tick, causalProvenance,
@@ -907,7 +916,7 @@ export const collisionConsequences = {
     // root, and a terrain/structure surface never carries one.
     if (!receipt.uncaused && (receipt.surface === 'terrain' || receipt.surface === 'structure')
       && (this._thrownByPlayer(target)
-        || readPlayerAssistChain(target, state, { observeOnly: true }) != null
+        || readPlayerAssistChain(target, state, OBSERVE_ONLY) != null
         || (target.data && target.data.energisedBy === state.playerId
           && Number(target.data.energisedUntil) > (Number(state.simTime) || 0)))) {
       const bankCap = resolveGovernedCombatSpeed(target, state, 0)
@@ -2094,7 +2103,7 @@ function isSwarmRun(state) {
 
 function hasPlayerAssistOnBody(state, entity, provenance = null) {
   if (!state || !entity || state.playerId == null) return false;
-  if (readPlayerAssistChain(entity, state, { observeOnly: true }) != null) return true;
+  if (readPlayerAssistChain(entity, state, OBSERVE_ONLY) != null) return true;
   if (provenance && isPlayerOwnedActor(state, provenance.actorId)
     && provenance.tag && provenance.tag !== 'direct_contact' && provenance.tag !== 'environment') {
     return true;
@@ -2125,7 +2134,7 @@ function isPassiveLooseBody(state, entity, now) {
   const d = entity.data;
   if (d && Number(d.energisedUntil) > now) {
     if (!isSwarmRun(state) || d.energisedBy === state.playerId
-      || readPlayerAssistChain(entity, state, { observeOnly: true }) != null) {
+      || readPlayerAssistChain(entity, state, OBSERVE_ONLY) != null) {
       return false;
     }
   }
@@ -2140,7 +2149,7 @@ function isPassiveLooseBody(state, entity, now) {
   // bounce, so an AI ship colliding with a resting rock or 6t brood-remain payload kicks that
   // body to 50-100 WU/s post-solve. Any truly thrown, kicked, fielded, or blasted loose body
   // already carries energisedUntil, player tether custody, or non-contact impulse provenance.
-  if (readPlayerAssistChain(entity, state, { observeOnly: true }) != null) return false;
+  if (readPlayerAssistChain(entity, state, OBSERVE_ONLY) != null) return false;
   const prov = readRecentImpulseProvenance(entity, state.tick);
   if (prov) {
     // Outside Swarm a body the player moved by any means — a nudge included — is caused (R11:
@@ -2170,7 +2179,7 @@ function isPassivePlayerBump(state, target, player, provenance, ramPlate, contac
   if (derived && (derived.towFlail || (Number(derived.ramDamageDealtMult) || 0) > 0)) return false;
   if (pilotHas(state, 'juggernaut_ram_plate') || pilotHas(state, 'juggernaut_snowplough')
     || pilotHas(state, 'juggernaut_iron_hull')) return false;
-  if (readPlayerAssistChain(target, state, { observeOnly: true }) != null) return false;
+  if (readPlayerAssistChain(target, state, OBSERVE_ONLY) != null) return false;
   // Pinball Rush suppresses the boost flag for its whole dash, so the boosting test above
   // cannot see it; the maneuver's own dash phase is the deliberate act.
   const maneuverStatus = state.heroManeuverRuntime?.heroManeuverStatus;
