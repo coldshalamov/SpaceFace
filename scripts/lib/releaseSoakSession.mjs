@@ -8,6 +8,7 @@
 // Owns only objects it creates. Never spawns or kills ambient OS processes.
 
 import { createSimulation, SIM_DT } from '../../src/core/sim.js';
+import { createBus } from '../../src/core/eventBus.js';
 import { worldLedgerHoldsId } from '../../src/core/entity.js';
 import { createTimeEffects } from '../../src/core/timeEffects.js';
 import { snapshotSimState, canonicalStringify } from '../../src/core/simSnapshot.js';
@@ -37,7 +38,7 @@ import {
   sampleHighWater,
   mergeHighWater,
   countListeners,
-  detectDuplicateListeners,
+  watchListenerRegistrations,
   detectMonotonicGrowth,
   sampleMemoryDescriptive,
   buildMemoryTrend,
@@ -190,8 +191,10 @@ export function runReleaseSoakSession(opts = {}) {
 
   let sim = null;
   try {
-    sim = createSimulation({ seed, systems: SOAK_SYSTEMS() });
-    const { state, bus, registry } = sim;
+    const bus = createBus();
+    const duplicateListeners = watchListenerRegistrations(bus);
+    sim = createSimulation({ seed, systems: SOAK_SYSTEMS(), bus });
+    const { state, registry } = sim;
 
     // Own a time-effects service so stale sources can be cleared in death/recovery.
     timeEffects = createTimeEffects(state);
@@ -389,7 +392,7 @@ export function runReleaseSoakSession(opts = {}) {
     }
 
     // Growth / listener / budget checks
-    const dups = detectDuplicateListeners(bus);
+    const dups = duplicateListeners();
     if (dups.length) failures.push(`duplicate listeners: ${JSON.stringify(dups.slice(0, 3))}`);
 
     const listenerGrowth = countListeners(bus) - listenerBaseline;

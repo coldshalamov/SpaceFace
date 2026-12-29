@@ -94,21 +94,46 @@ export function countListeners(bus) {
   return total;
 }
 
-export function detectDuplicateListeners(bus) {
+// Only the soak bus records the subscription site and its caller. A shared
+// guard wraps several independent reactions from one system. Its function
+// name and its own source location alone cannot tell those reactions apart.
+export function watchListenerRegistrations(bus) {
+  const sites = new WeakMap();
+  const on = bus.on;
+  bus.on = function watch(event, fn, options) {
+    const fresh = fn?.name && !bus._listeners.get(event)?.has(fn);
+    const off = on(event, fn, options);
+    if (fresh && bus._listeners.get(event)?.has(fn)) {
+      const trace = {};
+      Error.captureStackTrace(trace, watch);
+      let byEvent = sites.get(fn);
+      if (!byEvent) sites.set(fn, byEvent = new Map());
+      byEvent.set(event, trace.stack.split('\n', 3).slice(1).join('\n'));
+    }
+    return off;
+  };
+  return () => detectDuplicateListeners(bus, sites);
+}
+
+export function detectDuplicateListeners(bus, sites) {
   const map = bus && bus._listeners;
   const dups = [];
   if (!(map instanceof Map)) return dups;
   for (const [event, set] of map.entries()) {
     if (!set || set.size < 2) continue;
-    // Same function registered twice is impossible with Set; detect same-source name collisions
-    // by stringifying handler names when many handlers share one event.
-    const names = [...set].map((fn) => fn && (fn.name || 'anonymous'));
     const counts = new Map();
-    for (const name of names) counts.set(name, (counts.get(name) || 0) + 1);
-    for (const [name, n] of counts) {
-      if (n >= 3 && name !== 'anonymous') {
-        dups.push({ event, handler: name, count: n });
-      }
+    for (const fn of set) {
+      // As before, anonymous callbacks can be intentional slices created in
+      // a loop (economy save:loaded). They still count toward listener growth.
+      const handler = fn?.name;
+      if (!handler || handler === 'anonymous') continue;
+      const site = sites?.get(fn)?.get(event);
+      const key = site ? handler + '\n' + site : handler;
+      const row = counts.get(key) || { event, handler, count: 0 };
+      counts.set(key, row);
+      // A repeated registration site is actionable even for a pair. With
+      // no recorded site retain the old three-named-handler warning.
+      if (++row.count === (site ? 2 : 3)) dups.push(row);
     }
   }
   return dups;

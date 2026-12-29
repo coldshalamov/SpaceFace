@@ -11,9 +11,14 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
+import { createBus } from '../src/core/eventBus.js';
+import { createGameState } from '../src/core/gameState.js';
+import { factions } from '../src/systems/factions.js';
 import { validateContextLoss } from '../scripts/lib/releaseSoakContracts.mjs';
 
 import {
@@ -22,6 +27,7 @@ import {
   HEADLESS_BUDGETS,
   validateReceipt,
   detectMonotonicGrowth,
+  watchListenerRegistrations,
   assertStaticLauncherContracts,
   assertStaticTimeEffectsContracts,
   sha256Hex,
@@ -37,6 +43,26 @@ import {
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const CHECK = path.join(ROOT, 'scripts', 'check-release-soak.mjs');
+
+test('soak distinguishes the faction kill reactions from a second live copy of each reaction', t => {
+  const bus = createBus();
+  const duplicates = watchListenerRegistrations(bus);
+  const ctx = { bus, state: createGameState(47) };
+  const a = Object.create(factions), b = Object.create(factions);
+  t.after(() => { b.destroy(); a.destroy(); });
+  a.init(ctx);
+  a.init(ctx);
+  const kills = bus._listeners.get('entity:killed');
+  assert.equal(kills.size, 3);
+  assert.deepEqual(duplicates(), []);
+  b.init(ctx);
+  const repeated = duplicates().filter(row => row.event === 'entity:killed');
+  assert.deepEqual(repeated.map(row => row.count), [2, 2, 2]);
+  b.destroy();
+  assert.deepEqual(duplicates(), []);
+  a.destroy();
+  assert.equal(bus._listeners.size, 0);
+});
 
 test('context-loss contract rejects rAF and a static image without advancing world pixels', () => {
   const context = { available: true, lostEvent: true, restoredEvent: true, meshResourceReady: true,
@@ -331,8 +357,10 @@ test('runReleaseSoakCampaign quick is deterministic across dual runs', () => {
   assert.equal(campaign.runs[0].deterministic, true);
 });
 
-test('--quick CLI completes with exit 0 and writes a receipt', async () => {
-  const receiptOut = path.join(ROOT, '.devshots', 'spec2', 'release-soak-contract-cli-receipt.json');
+test('--quick CLI completes with exit 0 and writes a receipt', async t => {
+  const folder = await mkdtemp(path.join(tmpdir(), 'sf-release-soak-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const receiptOut = path.join(folder, 'receipt.json');
   const child = spawn(process.execPath, [CHECK, '--quick', '--seed', '47', '--receipt', receiptOut], {
     cwd: ROOT,
     env: { ...process.env, NO_COLOR: '1' },
@@ -347,7 +375,6 @@ test('--quick CLI completes with exit 0 and writes a receipt', async () => {
   assert.match(stdout, /PASS in quick mode/);
   assert.doesNotMatch(stdout + stderr, /browser GPU FPS|claimsBrowserGpuFps.:true/i);
 
-  const { readFile } = await import('node:fs/promises');
   const receipt = JSON.parse(await readFile(receiptOut, 'utf8'));
   assert.equal(receipt.schema, RELEASE_SOAK_RECEIPT_SCHEMA);
   assert.equal(receipt.pass, true, (receipt.failures || []).join('; '));
