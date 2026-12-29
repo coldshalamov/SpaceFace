@@ -1,15 +1,20 @@
 // A gate jump stays in flight and re-arms publication after its short arrival settle.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as THREE from 'three';
 
 import {
   SECTOR_ARRIVAL_PUBLISH_HOLD_SECONDS,
   armSectorArrivalPublishRelease,
+  render,
   releaseDeferredPipelineAdmissionsAfterVeil,
 } from '../src/render/renderer.js';
 import { isLoadingHullUpgradeJob } from '../src/render/partsLibrary.js';
 import { FORCED_FRAME_BUDGET_MS, noteForcedFrameSpend } from '../src/render/decodeTasks.js';
-import { getLoadSession } from '../src/core/loadSession.js';
+import { ensureLoadSession, getLoadSession } from '../src/core/loadSession.js';
+import { openingResourceRosterFor } from '../src/render/openingAdmission.js';
+import { buildScenePlan } from '../src/render/openingScenePlan.js';
+import { createOpeningSubmissionReceipt, stampOpeningSubmissionPackage } from '../src/render/openingSubmissionPlan.js';
 // Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
 globalThis.getLoadSession = getLoadSession;
 
@@ -47,4 +52,72 @@ test('the hulls-only cohort admits the destination station, not only ships', () 
   assert.equal(isLoadingHullUpgradeJob({ entity: { type: 'fx', data: { placeId: 'place_lane_pin' } } }), false);
   assert.equal(isLoadingHullUpgradeJob({ entity: { type: 'asteroid' } }), false);
   assert.equal(isLoadingHullUpgradeJob(null), false);
+});
+
+test('Helios → Ceres → Pallas draws the destination after the old sector releases its program', async () => {
+  const scene = new THREE.Scene();
+  const programs = new Map();
+  const draws = [];
+  const state = { mode: 'flight', world: { currentSectorId: 'helios', enterSerial: 1 }, render: {},
+    playerId: 1, entities: new Map([[1, { id: 1, alive: true, type: 'ship', isPlayer: true }],
+      [2, { id: 2, alive: true, type: 'station' }]]) };
+  const renderer = {
+    info: { get programs() { return [...programs.values()]; }, memory: {}, render: { calls: 0 } },
+    properties: { get: material => ({ currentProgram: programs.get(material) }) },
+  };
+  const owner = Object.assign(Object.create(render), {
+    state, renderer, scene, cam: { obj: new THREE.PerspectiveCamera() }, _dynamicBuffers: { arm: () => null },
+    _renderGraph: { sceneTarget: {}, openingProgramMaterials: () => [] },
+    _meshes: new Map(), _shadowDepthEnabled: () => false, _collectOpeningDerivedPoolRoots: () => [],
+    _renderPostRoute() { draws.push(state.world.currentSectorId); return true; },
+  });
+  const session = ensureLoadSession(owner, state);
+  function attach(id) {
+    const root = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+    stampOpeningSubmissionPackage(root, { producer: 'hull', id });
+    scene.add(root);
+    programs.set(root.material, { cacheKey: id });
+    return root;
+  }
+  owner._meshes.set(1, attach('pilot'));
+  let station = attach('helios');
+  owner._meshes.set(2, station);
+  const capture = () => buildScenePlan(owner, {
+    state, scene, cam: owner.cam, openingRoster: () => openingResourceRosterFor(owner, state, scene),
+    openingSubmissionCamera: () => null, route: 'renderGraph',
+  });
+  const it = capture();
+  let step;
+  do { step = it.next(); } while (!step.done);
+  session.picture.plan = step.value;
+  session.picture.receipt = createOpeningSubmissionReceipt(renderer, step.value);
+  session.picture.firstDrawSubmittedAt = session.paint.firstPlayableFrameAt = 123;
+  await armSectorArrivalPublishRelease(owner);
+  assert.equal(owner.drawPreparedFrame(), true);
+  for (const id of ['ceres', 'pallas']) {
+    state.world.currentSectorId = id;
+    state.world.enterSerial++;
+    scene.remove(station);
+    programs.delete(station.material);
+    station = attach(id);
+    owner._meshes.set(2, station);
+    if (id === 'pallas') programs.delete(station.material);
+    await armSectorArrivalPublishRelease(owner, capture);
+    if (id === 'pallas') {
+      assert.equal(owner.drawPreparedFrame(), false, 'a missing destination binding still blocks');
+      assert.equal(session.currentRequirement().submittedKey(), null);
+      assert.equal(session.picture.preSubmitValidation.missingProgramBindings.length, 1);
+      programs.set(station.material, { cacheKey: id });
+    }
+    assert.equal(owner.drawPreparedFrame(), true, 'only the destination and pilot are owed');
+    assert.equal(session.currentRequirement().submittedKey()?.arrival, id);
+  }
+  assert.deepEqual(draws, ['helios', 'ceres', 'pallas']);
+  const receipt = session.picture.receipt;
+  const serial = state.world.enterSerial;
+  const stale = armSectorArrivalPublishRelease(owner, capture, () => serial === state.world.enterSerial);
+  state.world.enterSerial++;
+  await stale;
+  assert.equal(session.picture.receipt === receipt, true, 'a superseded capture cannot replace a successor');
+  assert.equal(session.currentRequirement().submittedKey()?.arrival, 'pallas');
 });

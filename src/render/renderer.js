@@ -598,7 +598,7 @@ import {
 } from './runtime/openingAdmissionPlanning.js';
 import {
   openingPlanIsCurrent, releaseOpeningPlan,
-  createOpeningSubmissionReceipt,
+  createOpeningSubmissionReceipt, createOpeningSubmissionReceiptSteps,
   openingSubmissionUnboundSubjects,
   validateOpeningSubmissionReceipt,
   createOpeningProducerCensus,
@@ -11813,18 +11813,20 @@ export const render = {
         && generation === state.render.admissionRunGeneration && epoch === state.contextRestoreSeq;
       const pending = materializeArrival(...args);
       const cook = this._liveSectorCookGeneration;
+      const armArrival = () => armSectorArrivalPublishRelease(this,
+        () => buildOpeningSubmissionPlanSteps.call(this), () => current(cook));
       let result;
       try {
         result = await pending;
       } catch (error) {
         // A current minted cook holds publication in its finally even on rejection.
         try {
-          if (cook !== before && current(cook)) armSectorArrivalPublishRelease(this);
+          if (cook !== before && current(cook)) await armArrival();
         } catch (_) { /* preserve the materializer's original error */ }
         throw error;
       }
       if (result?.liveScene && !result.skipped && current(cook)) {
-        armSectorArrivalPublishRelease(this);
+        await armArrival();
       }
       return result;
     };
@@ -21481,7 +21483,7 @@ export const render = {
             { camera: liveSubmissionCamera })
           : {
             ok: false,
-            reason: 'missing-opening-submission-receipt',
+            reason: session.opening.arrivalCaptureMissing ? 'stale-opening-attachment' : 'missing-opening-submission-receipt',
             uncaptured: ['plan'],
           };
         const priorPreSubmitValidation = getLoadSession(this.state).picture.preSubmitValidation;
@@ -21503,7 +21505,10 @@ export const render = {
           if (!opening.staleRecapture && typeof this.state.render.captureOpeningSubmissionPlanSteps === 'function') {
             opening.staleRecaptures = (opening.staleRecaptures || 0) + 1;
             const pictureSession = getLoadSession(this.state);
-            opening.staleRecapture = (async () => {
+            const attempt = requirement?.deferredAttempt();
+            const current = () => getLoadSession(this.state) === pictureSession
+              && getLoadRequirement(pictureSession) === requirement && requirement?.deferredAttempt() === attempt;
+            const recapture = (async () => {
               const steps = this.state.render.captureOpeningSubmissionPlanSteps();
               let step;
               try {
@@ -21511,20 +21516,22 @@ export const render = {
                   step = steps.next();
                   if (step.done) break;
                   await yieldToBrowser();
-                  if (getLoadSession(this.state) !== pictureSession) return;
+                  if (!current()) return;
                 }
               } finally { steps.return?.(); }
               const plan = step.value;
-              if (!plan || plan.complete !== true || pictureSession.picture.plan !== plan) return;
+              if (!current() || !plan?.complete || pictureSession.picture.plan !== plan) return;
               pictureSession.picture.receipt = createOpeningSubmissionReceipt(this.renderer, plan, {
                 scene: this.scene,
                 programMaterials: this._renderGraph?.openingProgramMaterials?.() || [],
                 shadowProgramKeys: getLoadSession(this).picture.shadowAdmission?.programCacheKeys || [],
                 shadowProgramBindingFailures: getLoadSession(this).picture.shadowAdmission?.programBindingFailures || [],
               });
+              opening.arrivalCaptureMissing = false;
             })().catch((error) => {
               stormWarn('opening-stale-recapture-failed', '[render] opening stale-attachment recapture failed', error);
-            }).finally(() => { opening.staleRecapture = null; });
+            }).finally(() => { if (opening.staleRecapture === recapture) opening.staleRecapture = null; });
+            opening.staleRecapture = recapture;
           }
           return false;
         }
@@ -22596,7 +22603,7 @@ export function scheduleFirstPlayablePaintRelease(owner) {
   return true;
 }
 
-export function armSectorArrivalPublishRelease(owner) {
+export async function armSectorArrivalPublishRelease(owner, capturePlan, current = () => true) {
   const state = owner?.state;
   if (!state?.render || owner._contextLost || state.render.contextLost) return owner;
   const session = getLoadSession(owner);
@@ -22604,6 +22611,26 @@ export function armSectorArrivalPublishRelease(owner) {
   if (!state.world) {
     session.holds.firstFlightDeferred = null;
     return owner;
+  }
+  // The session survives a jump, but programs owned by the departed sector can
+  // be disposed. Capture the destination before the sector shell lets flight resume.
+  if (capturePlan && (session.picture.receipt || session.opening.arrivalCaptureMissing)) {
+    const stale = () => !current() || session.aborted || owner._contextLost || state.render.contextLost
+      || (state.mode !== 'flight' && state.mode !== 'paused');
+    const run = createSectorStepRunner(state, stale,
+      createSlicedYield(yieldToBrowser, { sliceMs: OPENING_CENSUS_SLICE_MS }));
+    const plan = await run('arrivalPlan', capturePlan());
+    if (stale()) return owner;
+    const receipt = plan?.complete && await run('arrivalReceipt', createOpeningSubmissionReceiptSteps(
+      owner.renderer, plan, { scene: owner.scene, programMaterials: owner._renderGraph?.openingProgramMaterials?.() || [] },
+    ));
+    if (stale()) return owner;
+    session.picture.plan = plan || null;
+    session.picture.receipt = receipt || null;
+    session.picture.shadowAdmission = null; // These keys belonged to the opening shadow pass.
+    session.opening.arrivalCaptureMissing = !receipt;
+    session.opening.staleRecaptures = 0;
+    session.opening.staleRecapture = null;
   }
   const key = liveArrivalKey(state);
   let requirement = getLoadRequirement(session);
