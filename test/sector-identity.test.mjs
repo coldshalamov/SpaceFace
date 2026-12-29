@@ -16,8 +16,8 @@
 //   2. THE BAR — the real runtime, at seed 4242, must still read as two different places on at least
 //      four of the eight columns, and must do it deterministically.
 //
-// The bar case boots the production runtime twice for thirty simulated seconds each, so it is slow
-// (~2 min). That is why it is a `node --test` case and NOT part of `check:baseline`.
+// Each watch starts a fresh production runtime for each sector. Two independent watches
+// cover both the bar and repeatability; the rule cases need no runtime.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -123,8 +123,13 @@ test('compareSignatures scores every one of the eight columns', () => {
 
 // ── 2. The bar, on the real runtime ───────────────────────────────────────────────────────────────
 
+// Reuse only the completed signatures, never the simulation. Running the
+// repeatability case alone still measures both sectors twice.
+let firstWatch;
+const baseline = () => firstWatch ??= measureSectorIdentity(SEED);
+
 test('Helios and Ceres read as different places across a 30 s watch of each', { timeout: 600_000 }, async () => {
-  const result = await measureSectorIdentity(SEED);
+  const result = await baseline();
 
   // Staging first. Every previous version of this measurement failed HERE, not in the world: the
   // census ring ended up in deep space and printed a clean table of zeros that looked like a finding.
@@ -182,7 +187,7 @@ test('Helios and Ceres read as different places across a 30 s watch of each', { 
 
 test('the same seed reads the same way twice', { timeout: 900_000 }, async () => {
   // Law 7 of build_map §1.3: "Randomness in a bench is how agents lose the ability to test."
-  const first = await measureSectorIdentity(SEED);
+  const first = await baseline();
   const second = await measureSectorIdentity(SEED);
   assert.deepEqual(
     second.comparison,
