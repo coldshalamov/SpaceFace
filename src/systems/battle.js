@@ -66,6 +66,8 @@ export const LIGHT_NUMBERS = Object.freeze({ everyS: 0.25, cellWu: 120, most: 4 
 export const LIGHT_LAW = Object.freeze({
   bowl: BROOD_PLOW_MIN_SPEED,         // a thing out of control, or a hull, moving this fast hits like a ball
   shove: BROOD_LEECHER_BRAKE_ACCEL,   // the most speed per second a crowd can give the pilot or a full ship
+  kick: BROOD_CHARGER_SHOVE_DV,       // the hardest a Brood attack kicks a ship: a charger's whole pass
+  steady: 4,                          // how much of that a kicked ship is open to again each second
   uncausedMax: UNCAUSED_HULL_SHARE,   // Adventure: a bump nobody caused takes at most this share, and never kills
   plough: BROOD_PLOW_MIN_SPEED,       // today's plough law: this speed (the pilot's below) kills a light body outright
   ploughPlayer: BROOD_PLAYER_RAM_SPEED,
@@ -125,6 +127,7 @@ export const battle = {
     /** Validated saved packs waiting for the save:loaded reset to pass; consumed exactly once. */
     this._pendingPacks = null;
     this._outside = [];
+    this._kicked = new WeakMap(); // ship -> the kick it is still open to, and when that was true
     this._hurt = new Map();
     this._hurtAt = 0;
     this._lost = null;
@@ -196,6 +199,7 @@ export const battle = {
     this._pendingPacks = null;
     this._queue.length = 0;
     this._outside.length = 0;
+    this._kicked = new WeakMap();
     this._hurt.clear();
     this._hurtAt = 0;
     this._lost = null;
@@ -607,6 +611,7 @@ export const battle = {
       // Cruising through a crowd only shoves it aside; the ram is a hull boosting or fitted for it, as it is for pay.
       const cruising = e === player && !owned;
       // Nor does an enemy ship under its own power run down the swarm it flies with; one the pilot threw does.
+      // It is not shoved by them either (move.blood reads a ship's 0 here): it must hold still to wind up an attack.
       const ram = cruising || (!owned && enemyShip(e, player.team)) ? 0 : 1;
       // A cruising pilot still pops what is brittle (the Brood), unpaid; no hull is low enough to count.
       put(e, kind, 1 / (Number(e.mass) > 0 ? e.mass : 1), null, true, owned ? 1 : 0, ram,
@@ -743,7 +748,7 @@ export const battle = {
           // A pool's bite carries no row of its own (slot -1).
           if (family) source = slot < 0 ? 'brood_acid_pool' : BROOD_SOURCE[family] || `brood_${family}`;
           this._hurtOutside(target, (scaled ? b * swarmRamTakenScale(state) : b) * toPilot(target), wx, wz, source);
-          this._shove(target, { x: dx, z: dz }, c);
+          this._shove(target, { x: dx, z: dz }, c, !!family);
         }
       } else if (type === L.E_SHOTHIT) {
         const target = list[a];
@@ -923,9 +928,18 @@ export const battle = {
     else this.registry?.get?.('combat')?.ensureKernel?.().routeDamage(request);
   },
 
-  /** `speed` is the change the hit gives the body, so the impulse is that times its mass. */
-  _shove(target, dir, speed) {
+  /**
+   * `speed` is the change the hit gives the body, so the impulse is that times its mass. Nothing rations how many Brood
+   * may attack, so a ship they kicked is braced for a while: theirs land whole or not at all, and hurt either way.
+   */
+  _shove(target, dir, speed, brood = false) {
     if (!target || !(speed > 0)) return;
+    if (brood) {
+      const now = this.state.simTime || 0, last = this._kicked.get(target), { kick, steady } = LIGHT_LAW;
+      const open = last ? Math.min(kick, last.open + Math.max(0, now - last.at) * steady) : kick;
+      if (speed > open) return;
+      this._kicked.set(target, { open: open - speed, at: now });
+    }
     const mass = Number(target.mass) > 0 ? target.mass : 1;
     queuePhysicsImpulse(target, { x: dir.x * speed * mass, z: dir.z * speed * mass }, { tick: this.state.tick });
   },

@@ -257,3 +257,20 @@ test('an enemy ship under its own power is no ram to the Brood it came with', ()
   ally.type = 'asteroid';
   assert.equal(credit(), 1, 'a rock with the same mark is his');
 });
+
+test('a pilot kicked by one Brood pass is braced for the next, and open again some seconds later', async () => {
+  const p = player(), system = h.registry.get('battle');
+  brood.clear();
+  await send(12 * 60); // the rounds above have already thrown him about
+  const kick = async (isBrood) => {
+    const before = { x: p.vel.x, z: p.vel.z };
+    system._shove(p, { x: 1, z: 0 }, 46, isBrood);
+    await send(1);
+    return Math.hypot(p.vel.x - before.x, p.vel.z - before.z) > 20;
+  };
+  assert.equal(await kick(true), true, 'the first pass throws him');
+  assert.equal(await kick(true), false, 'the next, a moment later, only hurts');
+  assert.equal(await kick(false), true, 'a push that is no Brood attack is not refused');
+  await send(12 * 60);
+  assert.equal(await kick(true), true, 'and he can be thrown again');
+});

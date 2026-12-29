@@ -218,8 +218,8 @@ function pressed(thrust, swarm, forced = false) {
 }
 
 // ---- 10. outside bodies: ramming, thrown rocks, gentle contact, fixed rock, shove without moving them
-function meet({ kind = 1, invm = 1 / 400, speed = 0, ram = 1, credit = 0, mite = 0, radius = 12, flung = 0, uncaused = 0 }) {
-  const w = room(world(), { player: [0, 0] }); kindRow(w, 8, { HULL: 1000, MASS: 16, RADIUS: 12, BOUNCE: 0.3, CRASHSPEED: 90, CRASHHURT: 0.12, SPEED: 500 });
+function meet({ kind = 1, invm = 1 / 400, speed = 0, ram = 1, credit = 0, mite = 0, radius = 12, flung = 0, uncaused = 0, bits = 0 }) {
+  const w = room(world(), { player: [0, 0] }); kindRow(w, 8, { HULL: 1000, MASS: 16, RADIUS: 12, BOUNCE: 0.3, CRASHSPEED: 90, CRASHHURT: 0.12, SPEED: 500, BITS: bits });
   Object.entries({ O_KIND: kind, O_INVM: invm, O_VX: speed, O_RAM: ram, O_CREDIT: credit, O_R: radius }).forEach(([n, v]) => { w.out[n][0] = v; });
   const i = spawn(w, radius + 11, 0, mite, 0, 8); w.body.FLUNG[i] = flung; w.f[L.F_UNCAUSED] = uncaused; let shove = null, shoves = 0, crash = null;
   w.call.grid(); w.call.collide(); w.drain((type, s, g, x, z, a, b, c) => { if (type === L.E_SHOVE) { shove = { a, b, c }; shoves++; } if (type === L.E_CRASH) crash = { a, b, c }; });
@@ -229,6 +229,10 @@ function meet({ kind = 1, invm = 1 / 400, speed = 0, ram = 1, credit = 0, mite =
   const one = meet({ speed: 200, ram: 1, credit: 1 }), two = meet({ speed: 200, ram: 2, credit: 1 });
   check('a player ram hurts and O_RAM multiplies it', one.lost > 20 && Math.abs(two.lost - 2 * one.lost) < 0.01 && one.crash?.a === 0, `ram 1 ${f1(one.lost)} ram 2 ${f1(two.lost)}`);
   check('the light body takes the whole correction, the outside one is not moved', one.x >= 23.99 && one.moved === 0 && one.shove?.a === 0 && one.shove.b < 0, `mite x ${f1(one.x)} impulse ${f1(one.shove?.b)}`);
+  const ship = { kind: 2, invm: 1 / 60, mite: -200 }, shoved = meet({ ...ship, ram: 1 }), holding = meet({ ...ship, ram: 0 });
+  check('a ship flying with the swarm is not moved by it and still sends it off', shoved.shoves === 1 && holding.shoves === 0 && holding.vx >= 0 && holding.x >= 23.99, `shoves ${shoved.shoves}/${holding.shoves} vx ${f1(holding.vx)}`);
+  const light = meet({ mite: -200 }), brood = meet({ mite: -200, bits: L.B_BROOD });
+  check('Brood milling round the pilot do not drag him, a light ship does push', light.shoves === 1 && brood.shoves === 0 && brood.vx >= 0, `shoves ${light.shoves}/${brood.shoves}`);
   const drift = meet({ mite: -60 });
   check('drifting gently into a parked player hurts nothing', drift.lost === 0 && drift.tumble === 0 && drift.vx >= 0, `lost ${drift.lost} vx ${f1(drift.vx)}`);
   const self = meet({ mite: -300, credit: 1 }), paidMode = meet({ mite: -300, credit: 1, uncaused: 0.5 });

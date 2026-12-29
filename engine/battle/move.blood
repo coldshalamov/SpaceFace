@@ -186,6 +186,7 @@ fn pair(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f3
         let wo = o[O_INVM * m + w]
         let kind = o[O_KIND * m + w]
         let ram = o[O_RAM * m + w]
+        let holds = kind == 2.0 && ram <= 0.0 // a ship flying with the swarm: it gives way to him, never moves him
         let owned = o[O_CREDIT * m + w] > 0.0
         let plough = o[O_PLOUGH * m + w]
         let ux = o[O_VX * m + w]
@@ -257,8 +258,11 @@ fn pair(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f3
                             let imp = (1.0 + k[kr + K_BOUNCE]) * closing / (wi + wo)
                             b[VX * n + i] += nx * imp * wi
                             b[VZ * n + i] += nz * imp * wi
-                            jx -= nx * imp
-                            jz -= nz * imp
+                            // Brood move a ship only by an attack (a dash, a clamp): milling round the pilot never drags him off.
+                            if !holds && (kind > 2.0 || (k[kr + K_BITS].to_u32() & B_BROOD) == 0) {
+                                jx -= nx * imp
+                                jz -= nz * imp
+                            }
                             let dvx = jx * wo
                             let dvz = jz * wo
                             // A capped ship only really changes by the cap, so the bodies behind must meet it at
