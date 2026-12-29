@@ -76,8 +76,11 @@ export function readTitleFlight({ swarm, from, moving, backing, watchKeys, held 
     return false;
   }
   const distance = Math.hypot(x - from.x, z - from.z);
+  const forward = (x - from.x) * Math.cos(from.rot) + (z - from.z) * Math.sin(from.rot);
   if (backing) {
-    return distance > 32 ? { simTime, x, z, stop: { x: from.x, z: from.z, distance } } : false;
+    // A sideways hit or continued forward travel while S arrives can move
+    // the ship far from the stop without ever putting the wall ahead of it.
+    return forward < -32 ? { simTime, x, z, rot: player.rot, stop: { x: from.x, z: from.z, distance } } : false;
   }
   if (swarm && !from.stop && simTime <= from.simTime + 1) return false;
   // A held W can reach the gatehouse wall while a slow browser presents the
@@ -87,12 +90,11 @@ export function readTitleFlight({ swarm, from, moving, backing, watchKeys, held 
     // S can remain held well past the first clear frame. Require the actual
     // W leg to close on the wall, measured from that leg's own starting pose.
     const atPress = Math.hypot(from.x - from.stop.x, from.z - from.stop.z);
-    return Math.hypot(x - from.stop.x, z - from.stop.z) < atPress - 1;
+    return forward > 1 && Math.hypot(x - from.stop.x, z - from.stop.z) < atPress - 1;
   }
-  const forward = (x - from.x) * Math.cos(from.rot) + (z - from.z) * Math.sin(from.rot);
   if (swarm ? forward > 1 : distance > 1) return true;
   if (swarm && !chase && distance <= 1 && simTime > from.simTime + 2 && dz > 0.05) {
-    return { backAway: true, simTime, x, z };
+    return { backAway: true, simTime, x, z, rot: player.rot };
   }
   return false;
 }

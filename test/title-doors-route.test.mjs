@@ -438,6 +438,69 @@ test('the browser keeps the gatehouse stop through real W, S and W edges', () =>
   });
 });
 
+test('Swarm reverse clearance cannot come from a forward slide or a sideways shove', () => {
+  withSwarmFlight(({ state, pos, keys, frame }) => {
+    // Gatehouse poses from boot 52422514997. At yaw PI, negative X is forward.
+    Object.assign(pos, { x: -1900, z: -2200 });
+    readTitleFlight({ swarm: true, watchKeys: true });
+    keys.keydown({ code: 'KeyS' });
+    state.input.moveZ = -1;
+    state.simTime += 2;
+    Object.assign(pos, { x: -2013.421875, z: -2106.331298828125 });
+    frame();
+    assert.equal(window.__sfTitleKey.result, false, 'the stop is behind this pilot');
+    pos.x = -1900;
+    frame();
+    assert.equal(window.__sfTitleKey.result, false, 'lateral displacement only');
+    pos.x += 40;
+    frame();
+    assert.ok(window.__sfTitleKey.result.stop);
+    keys.keyup({ code: 'KeyS' });
+    keys.keydown({ code: 'KeyW' });
+    state.input.moveZ = 1;
+    state.simTime += 2;
+    pos.z -= 20;
+    frame();
+    assert.equal(window.__sfTitleKey.result, false, 'sideways drift toward the wall is not forward');
+    pos.x -= 5;
+    frame();
+    assert.equal(window.__sfTitleKey.result, true);
+  });
+});
+
+test('a Swarm perk interrupts held motion and its stamped receipt cannot be picked again', t => {
+  const oldStyle = globalThis.getComputedStyle;
+  t.after(() => {
+    if (oldStyle === undefined) delete globalThis.getComputedStyle;
+    else globalThis.getComputedStyle = oldStyle;
+  });
+  globalThis.getComputedStyle = () => ({ visibility: 'visible' });
+  withSwarmFlight(({ state, pos, keys, frame }) => {
+    state.run.wave = 1;
+    readTitleFlight({ swarm: true, watchKeys: true });
+    keys.keydown({ code: 'KeyW' });
+    state.run.phase = 'draft';
+    const hand = { getClientRects: () => [{}], querySelector: () => null };
+    document.querySelector = selector => selector.includes('pilotCards') ? hand : null;
+    frame();
+    assert.deepEqual(window.__sfTitleKey.result, { pick: true });
+    keys.keyup({ code: 'KeyW' });
+    hand.querySelector = () => ({});
+    assert.equal(readTitleFlight({ swarm: true }), false, 'wait for the receipt to leave');
+    state.run.phase = 'active';
+    state.run.wave = 2;
+    pos.x -= 100;
+    state.simTime += 5;
+    keys.keydown({ code: 'KeyW' });
+    frame();
+    assert.equal(window.__sfTitleKey.result, false, 'fresh edge after the perk');
+    state.simTime += 2;
+    pos.x -= 4;
+    frame();
+    assert.equal(window.__sfTitleKey.result, true);
+  });
+});
+
 test('a held W against the gatehouse must back clear and drive toward it again', () => {
   withSwarmFlight(({ state, pos }) => {
     const start = readTitleFlight({ swarm: true });
