@@ -295,6 +295,13 @@ priv fn shove_out(mut h: [u32], f: [f32], o: [f32], mut e: [f32], w: u64, jx: f3
                     let brittle = touching && (k[u[KIND * n + i].to_u64() * K_W + K_BITS].to_u32() & B_BRITTLE) != 0
                     let ploughed = touching && plough > 0.0 && u[CLASS * n + i] == ENEMY && (brittle || b[HULL * n + i] < o[O_PLOUGHHULL * m + w]) && ux * ux + uz * uz >= plough * plough
                         && (ux - b[VX * n + i]) * (ux - b[VX * n + i]) + (uz - b[VZ * n + i]) * (uz - b[VZ * n + i]) >= plough * plough
+                    // In Adventure a loose rock or wreck must drive into the hull. Sliding past
+                    // or pulling apart still resolves the overlap below. Keep throws and Brood contact kills.
+                    if ploughed && f[F_UNCAUSED] > 0.0 && kind == 3.0 && !owned && !brittle
+                        && b[CREDIT * n + i] <= 0.0 && b[FLUNG * n + i] <= 0.0 {
+                        ploughed = ux * nx + uz * nz >= plough
+                            && (vox - b[VX * n + i]) * nx + (voz - b[VZ * n + i]) * nz >= plough
+                    }
                     if ploughed {
                         let lost = hurt(mut h, mut b, mut u, mut e, k, i, b[HULL * n + i] + b[SHIELD * n + i], C_CRASH, owned || b[CREDIT * n + i] > 0.0)
                         // A linker's shield or a ward refused it: the bounce below still applies.

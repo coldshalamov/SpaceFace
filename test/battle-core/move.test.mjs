@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { open, crowd, rng, digest, checker, spawn, alive, nan, L } from './sim.mjs';
+import { open, crowd, rng, digest, checker, spawn, alive, nan, kindRow, L } from './sim.mjs';
 
 const world = () => open();
 const SET = { F_BOWL: 26, F_TUMBLE: 1.2, F_SHOVE: 46, F_SPREAD: 140, F_UNCAUSED: 0 };
@@ -22,10 +22,41 @@ function step(w, visit = () => {}, think = true) {
   w.drain(visit);
 }
 
+test('Adventure loose-body plough requires inward motion against the light hull', () => {
+  const w = world();
+  function brush(vx, vz, { ship = 0, owned = false, flung = false, brittle = false, swarm = false } = {}) {
+    room(w, { player: [-300, 0] });
+    w.f[L.F_UNCAUSED] = swarm ? 0 : 1;
+    kindRow(w, 1, { RADIUS: 12, CRASHSPEED: 30, HULL: 16, BITS: brittle ? L.B_BRITTLE : 0 });
+    // One unit of overlap. The contact normal is +X, so Z only slides across the hull.
+    const i = spawn(w, 71, 0, ship, 0);
+    if (flung) { w.body.FLUNG[i] = 1; w.body.CREDIT[i] = 2; }
+    w.h[L.H_ON] = 2;
+    const rock = { KIND: 3, X: 0, Z: 0, R: 60, VX: vx, VZ: vz, INVM: 1 / 1600, RAM: 1,
+      CREDIT: +owned, PLOUGH: 26, PLOUGHHULL: 20 };
+    for (const [key, val] of Object.entries(rock)) w.out[`O_${key}`][1] = val;
+    w.call.begin(); w.call.grid(); w.call.collide();
+    let crashes = 0;
+    w.drain(type => { if (type === L.E_CRASH) crashes++; });
+    return { hull: w.body.HULL[i], cleared: w.body.X[i] >= 71.99, paid: w.body.CREDIT[i] > 0, crashes };
+  }
+  const safe = { hull: 16, cleared: true, paid: false, crashes: 0 };
+  const kill = { hull: 0, cleared: false, paid: false, crashes: 1 };
+  assert.deepEqual(brush(-39, 0), safe, 'rock moving away');
+  assert.deepEqual(brush(0, 39), safe, 'tangent');
+  assert.deepEqual(brush(39, 0, { ship: 100 }), safe, 'ship pulling away');
+  assert.deepEqual(brush(1, 39), safe, 'grazing despite high total speed');
+  assert.deepEqual(brush(26, 0), kill, 'head-on at the threshold');
+  assert.deepEqual(brush(39, 0), kill, 'hard impact');
+  assert.deepEqual(brush(0, 39, { owned: true }), { ...kill, paid: true }, 'player throw');
+  assert.deepEqual(brush(-39, 0, { ship: -100, flung: true }), { ...kill, paid: true }, 'flung ship');
+  assert.deepEqual(brush(0, 39, { brittle: true }), kill, 'brittle Brood');
+  assert.deepEqual(brush(0, 39, { swarm: true }), kill, 'Swarm contact law');
+});
+
 test('move: collide, move, push, reap', async () => {
 const check = checker();
 const f1 = (v) => Number(v).toFixed(1);
-const kindRow = (w, kind, o) => { for (const [n, v] of Object.entries(o)) w.k[kind * L.K_W + L[`K_${n}`]] = v; };
 
 // ---- 1. the same seed gives the same 3,000 steps with 500 enemies
 async function long(seed) {
