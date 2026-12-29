@@ -51,6 +51,9 @@ function createRetroOpaqueMaterial(shared = false) {
 const RETRO_OPAQUE_MATERIALS = [null, null, null, createRetroOpaqueMaterial(true)];
 
 function paintRetroGeometry(geometry, hex) {
+  // These parts use vertex paint only. Keep the same position/normal/color
+  // layout as the service plates so their instance rows can share a draw.
+  geometry.deleteAttribute('uv');
   const colour = new THREE.Color(hex);
   const count = geometry.getAttribute('position').count;
   const colours = new Float32Array(count * 3);

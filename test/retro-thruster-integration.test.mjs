@@ -8,6 +8,10 @@ import {
   sharedRetroIdleHotMaterial,
 } from '../src/render/thruster/retroMounts.js';
 import { instancePoolIdentity } from '../src/render/materialBatchKey.js';
+import { createSurfaceResolver } from '../src/render/materials/registry.js';
+import { SURFACE_STRIDE, writeSurface } from '../src/render/instanceLayer/instanceAppearance.js';
+import { fitServicePlates } from '../src/render/ships/servicePlates.js';
+import { intactPlateFinish } from '../src/render/ships/hullBreach.js';
 import {
   collectAuthoredInstancePoolRoots,
   releaseOwnerInstances,
@@ -30,6 +34,22 @@ function mountedHull(defId, rot = 0) {
   root.updateWorldMatrix(true, true);
   return { root, hull, assembly };
 }
+
+test('untextured retro metal and service plates share a draw layout but keep their own finishes', () => {
+  const { root, hull } = mountedHull('ship_kestrel');
+  fitServicePlates(root, hull, { isPlayer: true, data: { defId: 'ship_kestrel' }, hull: 100, hullMax: 100 }, []);
+  const shell = hull.getObjectByName('Retro_Opaque_Port');
+  const plate = hull.getObjectByName('ServicePlates_ship_kestrel');
+  const steel = intactPlateFinish(plate.material).source;
+  const resolve = createSurfaceResolver();
+  assert.equal(shell.material.map, null);
+  assert.equal(resolve(shell.material, shell.geometry).key, resolve(steel, plate.geometry).key);
+  const rows = new Float32Array(2 * SURFACE_STRIDE);
+  writeSurface(rows, 0, { leaf: shell, source: shell.material, actor: { root } });
+  writeSurface(rows, 1, { leaf: plate, source: steel, actor: { root } });
+  assert.deepEqual([rows[3], rows[7], rows[SURFACE_STRIDE + 3], rows[SURFACE_STRIDE + 7]],
+    [0.48, 0.34, 0.45, 0.42].map(Math.fround));
+});
 
 test('poolable retro metal is shared without sharing a ship’s heated hardware', () => {
   const record = {
