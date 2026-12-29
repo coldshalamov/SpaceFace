@@ -16,12 +16,26 @@ export function holdfastClampSpot(index, post = HOLDFAST.post) {
   };
 }
 
-/** Drift-spire i's scatter spot: deterministic bearing out past the lip — the
- *  loose stock is authored, not rng, so the rift is the same rift each visit. */
+/** The rift spalls ice on both banks. Every piece fits every seat. */
 export function holdfastSpireSpot(index, post = HOLDFAST.post) {
-  const angle = HOLDFAST.spireBearingStart + (Number(index) || 0) * HOLDFAST.spireBearingStep;
-  const r = HOLDFAST.spireScatterRadius * (0.7 + ((Number(index) || 0) % 3) * 0.15);
-  return { x: post.x + Math.cos(angle) * r, z: post.z + Math.sin(angle) * r };
+  const [step, offset] = HOLDFAST.spireBank[index] ?? HOLDFAST.spireBank[0];
+  const pad = holdfastClampSpot(step, post);
+  return { x: pad.x, z: pad.z + offset };
+}
+
+/** The teeth never aim the ice. On a good cut they bleed its incoming
+ *  speed, leaving it to coast the last metres. Reserve a little chord
+ *  for the half-second census to see it inside the physical seat. */
+export function holdfastCatchSpeed(entity, socketPos) {
+  if (!entity?.alive || !entity.data?.holdfastSpire || entity.data.holdfastAnchored
+      || !finiteXZ(entity.pos) || !finiteXZ(entity.vel) || !finiteXZ(socketPos)) return null;
+  const dx = socketPos.x - entity.pos.x, dz = socketPos.z - entity.pos.z;
+  const d = Math.hypot(dx, dz);
+  const { x, z } = entity.vel, speed = Math.hypot(x, z);
+  if (d > HOLDFAST.catchReach || speed > HOLDFAST.catchSpeed || speed <= 0) return null;
+  if (d <= HOLDFAST.seatRadius) return 0;
+  if (dx * x + dz * z <= 0 || Math.abs(dx * z - dz * x) > (HOLDFAST.seatRadius - 5) * speed) return null;
+  return Math.min(speed, HOLDFAST.seatSpeed * 0.9);
 }
 
 /** Is this a spire the clamps will take: loose rift stock (stamped, alive, not
@@ -90,6 +104,5 @@ export function holdfastDriftHome(entity, post = HOLDFAST.post, leash = 60, spee
 /** Where the paid fragment materializes: just off the lip at a fixed bearing —
  *  the robot sets its payment beside the clamps, never in one. */
 export function holdfastFragmentSpot(post = HOLDFAST.post) {
-  const r = HOLDFAST.clampSpacing * (HOLDFAST.clampCount + 1);
-  return { x: post.x + Math.cos(HOLDFAST.clampBearing + 0.5) * r, z: post.z + Math.sin(HOLDFAST.clampBearing + 0.5) * r };
+  return holdfastClampSpot(HOLDFAST.clampCount, post);
 }

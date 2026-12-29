@@ -16,9 +16,9 @@ export const HOLDFAST = Object.freeze({
   // worklight (station_haumea_rift 420,-780; the lip's poi reads 0,180).
   // Authored in the sector's own coordinates, placed in the world here.
   post: Object.freeze(sectorLocalToGlobalForSector({ x: -140, z: 300 }, 'sector_haumea_rift')),
-  // Four clamp sockets stepping along the fissure bearing out from the post.
+  // Work west, clear of the Glass Harp's three resonators and the Cracker.
   clampCount: 4,
-  clampBearing: 0.9,
+  clampBearing: Math.PI,
   clampSpacing: 140,
   // A spire parked inside a socket seats; a spire still screaming through is
   // mid-throw, not an anchor. A seated spire is anchored to the RIFT at its
@@ -26,29 +26,31 @@ export const HOLDFAST = Object.freeze({
   seatRadius: 46,
   seatSpeed: 25,
   slipBand: 1.6,            // × seatRadius — the wobble a clamp tolerates
+  // Braking teeth will bite an inbound cut. A boost throw can outrun them.
+  catchReach: 112,
+  catchSpeed: 180,
   // The crack: a meter that climbs on sim time. Each seated spire knocks it
   // back; topping it out runs the crack and shakes the lowest seat loose.
   crackRate: 1.6,          // per sim second — the lip gives ~60 s of slack
   crackMax: 100,
   crackSeatDrop: 30,
   crackRunFloor: 55,
-  // Drift spires: the loose ice the rift gives up to be used against it. Six
-  // authored, deterministic bearings; what the clamps seat or violence breaks,
-  // the rift replaces the way the fissure keeps spalling.
+  // Loose ice on alternating banks. The next tow is a half-turn off the
+  // previous release. Two outriders can replace a miss or a shattered spire.
   spireCount: 6,
-  spireScatterRadius: 640,
-  spireBearingStart: 1.7,
-  spireBearingStep: 0.95,
+  // [step on the clamp row, offset across its bank]
+  spireBank: Object.freeze([[0, -198], [1, 224], [2, -238], [3, 196], [4, -266], [2, 375]].map(Object.freeze)),
   // story flags: the crack meter, the held receipt, the pay, the durability.
   crackFlag: 'holdfast_crack',
   heldFlag: 'holdfast_held',
   paidFlag: 'holdfast_paid',
+  waitingFlag: 'holdfast_fragment_waiting',
   goneFlag: 'holdfast_gone',
   sender: 'HOLDFAST / AN-1',
   callsign: 'AN-1',
-  announce: 'AN-1 on the lip. The rift is running and my clamps are empty. Tow me a spire. Any spire. I will do the holding.',
+  announce: 'AN-1 west of the fissure. Four clamps are empty. Tow ice at an amber jaw. Cut on white and I’ll brake it.',
   seatLine: 'SPIRE SEATED. THE CRACK GIVES BACK.',
-  heldLine: 'RIFT HELD. A FRAGMENT FOR THE HAND THAT ANCHORS.',
+  heldLine: 'RIFT HELD. Rope the gold fragment off the last clamp for a Line Class.',
   // Canon payoff line: "Holding. Holding. Holding."
   holdingLine: 'HOLDING. HOLDING. HOLDING.',
   crackRanLine: 'THE CRACK RAN. A SEAT GAVE. HOLDING ANYWAY.',

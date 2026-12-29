@@ -13,15 +13,23 @@
 // the crack meter and held/paid/gone receipts in story flags, the seat ledger
 // stamped on each anchored spire, and the calendar census that advances the
 // crack, seats one spire a pass, and walks the robot home through the impulse
-// membrane. Nothing here reads or writes entity.vel — even the crack-run shake
+// membrane. Nothing here writes entity.vel — even the crack-run shake
 // goes through queuePhysicsImpulse.
 import { HOLDFAST } from '../data/holdfast.js';
 import {
   holdfastClampSpot, holdfastSpireSpot, holdfastSocketFor, holdfastCrackAfter,
-  holdfastSpireOwed, holdfastDriftHome, holdfastFragmentSpot, holdfastSlipped,
+  holdfastSpireOwed, holdfastDriftHome, holdfastFragmentSpot, holdfastSlipped, holdfastCatchSpeed,
 } from '../characters/holdfastRules.js';
+import { occupantGenerationOf } from '../core/entity.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { VERGE_LINE_TRIAL } from '../data/factions/vergelayers.js';
+
+function brakeIce(spire, toSpeed, tick) {
+  const vx = spire.vel?.x, vz = spire.vel?.z, speed = Math.hypot(vx, vz);
+  if (!(speed > toSpeed && spire.mass > 0)) return;
+  const scale = spire.mass * (toSpeed / speed - 1);
+  queuePhysicsImpulse(spire, { x: vx * scale, z: vz * scale }, { tick });
+}
 
 export function holdfastSpec() {
   return {
@@ -48,6 +56,10 @@ export function holdfastSpireSpec(index) {
     data: {
       holdfastSpire: true, holdfastSpireIndex: index,
       runtimeOwner: 'holdfast', parentType: 'story_prop',
+      // Debris has no native socket. The Line needs this on both the
+      // working stock and the weighed fragment it pays out.
+      combatProfileId: 'combat_profile_tether_anchor', masslineTetherable: true,
+      displayName: 'Drift Spire',
       callsign: 'DRIFT SPIRE',
       scanLabel: 'drift ice spire — rift shrapnel the anchor can use',
       scannerSignalKind: 'salvage',
@@ -64,6 +76,8 @@ export function holdfastFragmentSpec(spot, robotId, simTime) {
     homeSectorId: HOLDFAST.sectorId,
     data: {
       holdfastFragment: true, runtimeOwner: 'holdfast', parentType: 'story_prop',
+      combatProfileId: 'combat_profile_tether_anchor', masslineTetherable: true,
+      displayName: 'Measure Fragment',
       callsign: 'MEASURE FRAGMENT',
       scanLabel: 'Measure Engine fragment — held. Rope it: your Rope goes up a Class',
       scannerSignalKind: 'anomaly',
@@ -82,11 +96,12 @@ export function createHoldfast() {
       this.state = ctx.state; this.bus = ctx.bus; this.helpers = ctx.helpers || {};
       this._unsubs = [];
       this._announced = false;
+      this._tow = null;
       this._lastT = null; // crack baseline — re-anchored on every seam, never dt-guessed
       const on = (event, fn) => {
         const off = this.bus?.on(event, fn); if (typeof off === 'function') this._unsubs.push(off);
       };
-      const seam = () => { this._announced = false; this._lastT = null; };
+      const seam = () => { this._announced = false; this._lastT = null; this._tow = null; };
       on('sector:enter', () => {
         seam();
         this._sync();
@@ -94,7 +109,37 @@ export function createHoldfast() {
       on('save:loaded', () => { seam(); this._sync(); });
       on('game:newGame', () => { seam(); this._sync(); });
       on('entity:killed', (p) => this._onKilled(p));
+      on('tether:latched', (p) => {
+        if (!this._adventure() || p?.sourceId !== this.state.playerId) return;
+        const e = this._entity(p.targetId);
+        this._tow = null;
+        if (!e?.alive || occupantGenerationOf(e) !== p.targetGeneration) return;
+        if (e.data?.holdfastSpire) this._tow = p;
+        if (e.data?.holdfastFragment && this._flags()?.[HOLDFAST.waitingFlag]) {
+          delete this._flags()[HOLDFAST.waitingFlag];
+        }
+      });
+      on('tether:cut', (p) => this._catchIce(p));
+      on('tether:released', () => { this._tow = null; });
+      on('tether:broke', () => { this._tow = null; });
       this._sync();
+    },
+    _catchIce(p) {
+      const tow = this._tow;
+      this._tow = null;
+      if (!tow || tow.targetId !== p?.targetId || !this._adventure()) return;
+      const spire = this._entity(tow.targetId);
+      if (!spire?.alive || occupantGenerationOf(spire) !== tow.targetGeneration) return;
+      const { robot, spires } = this._snapshot();
+      if (!robot?.pos) return;
+      const claimed = this._claimedOf(spires);
+      for (let i = 0; i < HOLDFAST.clampCount; ++i) {
+        if (claimed.has(i)) continue;
+        const speed = holdfastCatchSpeed(spire, holdfastClampSpot(i, robot.pos));
+        if (speed == null) continue;
+        brakeIce(spire, speed, this.state.tick);
+        break;
+      }
     },
     destroy() {
       for (const off of this._unsubs || []) off();
@@ -139,14 +184,15 @@ export function createHoldfast() {
     // filter), same predicates. Anchored/claimed derive from this snapshot
     // by re-reading the live stamps, exactly as the old re-scans did.
     _snapshot() {
-      let robot = null;
+      let robot = null, fragment = null;
       const spires = [];
       for (const e of this.state?.entityList || []) {
         if (!e?.alive) continue;
         if (robot === null && e.data?.holdfast === true) robot = e;
         if (e.data?.holdfastSpire === true) spires.push(e);
+        if (e.data?.holdfastFragment === true) fragment = e;
       }
-      return { robot, spires };
+      return { robot, spires, fragment };
     },
     _anchoredOf(spires) {
       return spires.filter((e) => e?.alive && e.data?.holdfastAnchored === true);
@@ -209,10 +255,16 @@ export function createHoldfast() {
         snap = this._snapshot();
       }
       this._housekeep(snap.spires);
+      // A trip or load retires transient debris. Restore only a previously
+      // earned, still uncollected payment. Legacy paid receipts stay spent.
+      const waiting = flags?.[HOLDFAST.paidFlag] === true && flags[HOLDFAST.waitingFlag] === true;
+      if (waiting && !gone && snap.robot?.alive && !snap.fragment) {
+        this.helpers.spawnEntity?.(holdfastFragmentSpec(holdfastFragmentSpot(), snap.robot.id, this.state.simTime));
+      }
       if (!gone && !this._announced) {
         this._announced = true;
         const held = flags?.[HOLDFAST.heldFlag] === true;
-        this._say('holdfast_announce', held ? HOLDFAST.holdingLine : HOLDFAST.announce, 9);
+        this._say('holdfast_announce', waiting ? HOLDFAST.heldLine : held ? HOLDFAST.holdingLine : HOLDFAST.announce, 9);
       }
     },
     /** Kill reports read the victim by id. A dead spire frees nothing but its
@@ -269,6 +321,7 @@ export function createHoldfast() {
         for (const e of spires) {
           const socket = holdfastSocketFor(e, robot.pos, HOLDFAST.clampCount, claimed);
           if (socket < 0) continue;
+          brakeIce(e, 0, s.tick);
           e.data.holdfastAnchored = true;
           e.data.holdfastClamp = socket;
           e.data.holdfastClampAt = holdfastClampSpot(socket, robot.pos);
@@ -312,6 +365,7 @@ export function createHoldfast() {
         flags[HOLDFAST.heldFlag] = true;
         if (flags[HOLDFAST.paidFlag] !== true) {
           flags[HOLDFAST.paidFlag] = true;
+          flags[HOLDFAST.waitingFlag] = true;
           if (this.helpers.spawnEntity) {
             this.helpers.spawnEntity(holdfastFragmentSpec(holdfastFragmentSpot(), robot.id, s.simTime));
           }

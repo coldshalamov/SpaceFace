@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { HOLDFAST } from '../src/data/holdfast.js';
 import {
   holdfastClampSpot, holdfastSpireSpot, holdfastSeatable, holdfastSocketFor,
-  holdfastCrackAfter, holdfastSpireOwed, holdfastDriftHome,
+  holdfastCrackAfter, holdfastSpireOwed, holdfastDriftHome, holdfastCatchSpeed,
 } from '../src/characters/holdfastRules.js';
 import { createHoldfast, holdfastSpec, holdfastSpireSpec, holdfastFragmentSpec } from '../src/systems/holdfast.js';
 import { VERGE_LINE_TRIAL } from '../src/data/factions/vergelayers.js';
@@ -223,4 +223,68 @@ test('destroy + re-init: listeners and every owned hull clean', () => {
     (e) => e.alive && (e.data?.holdfast || e.data?.holdfastSpire || e.data?.holdfastFragment)).length, 0);
   sys.init({ state, bus: createBus(), helpers });
   assert.ok(robot(state));
+});
+
+test('a cut brakes inbound ice only, with no steering, benefit to a break, or duplicate seat', () => {
+  const { state, bus, sys } = fixture();
+  const e = loose(state)[0], pad = holdfastClampSpot(0);
+  e.pos = { x: pad.x - 40, z: pad.z - 80 };
+  e.vel = { x: 55, z: 110 };
+  const head = { sourceId: state.playerId, targetId: e.id, targetGeneration: null };
+  const cut = () => {
+    bus.emit('tether:latched', head);
+    bus.emit('tether:cut', head);
+    return impulses(e);
+  };
+  assert.ok(holdfastCatchSpeed(e, pad) < HOLDFAST.seatSpeed);
+  const kick = cut();
+  assert.equal(kick.length, 1);
+  assert.ok(kick[0].x < 0 && Math.abs(kick[0].x * 2 - kick[0].z) < 0.01);
+  assert.equal(e.data.holdfastAnchored, undefined);
+  bus.emit('tether:latched', head);
+  bus.emit('tether:broke', head);
+  bus.emit('tether:cut', head);
+  assert.equal(impulses(e).length, 0);
+  for (const vel of [{ x: 0, z: -100 }, { x: 60, z: 180 }, { x: -55, z: 110 }]) {
+    e.vel = vel;
+    assert.equal(holdfastCatchSpeed(e, pad), null);
+    assert.equal(cut().length, 0);
+  }
+  e.vel = { x: 55, z: 110 };
+  e.pos.z -= 120;
+  assert.equal(cut().length, 0);
+  e.pos.z += 120;
+  const other = loose(state)[1];
+  other.pos = pad;
+  sys.update(.5, state);
+  assert.equal(other.data.holdfastClamp, 0);
+  assert.equal(cut().length, 0);
+});
+
+test('the earned fragment survives a departure until collected, without re-paying old receipts', () => {
+  const { state, bus, sys } = fixture();
+  const revisit = () => {
+    state.world.currentSectorId = 'sector_eris_margin';
+    bus.emit('sector:enter', {});
+    assert.equal(frags(state).length, 0);
+    state.world.currentSectorId = HOLDFAST.sectorId;
+    bus.emit('sector:enter', {});
+    bus.emit('save:loaded', {});
+  };
+  state.story.flags[HOLDFAST.paidFlag] = true;
+  revisit();
+  assert.equal(frags(state).length, 0, 'a legacy payment is final');
+  delete state.story.flags[HOLDFAST.paidFlag];
+  for (let i = 0; i < 4; i++) { toSocket(state, i); sys.update(.5, state); }
+  const first = frags(state)[0];
+  revisit();
+  assert.equal(frags(state).length, 1);
+  const waiting = frags(state)[0];
+  assert.notEqual(waiting, first);
+  const latch = { sourceId: state.playerId, targetId: waiting.id };
+  bus.emit('tether:latched', { ...latch, targetGeneration: 442 });
+  assert.equal(state.story.flags[HOLDFAST.waitingFlag], true);
+  bus.emit('tether:latched', { ...latch, targetGeneration: null });
+  revisit();
+  assert.equal(frags(state).length, 0);
 });
