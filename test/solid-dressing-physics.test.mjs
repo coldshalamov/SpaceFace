@@ -10,6 +10,7 @@ import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { measuredSkinAllowedFor } from '../src/data/collisionProxyManifests.js';
 import { modelTruthRow } from '../src/data/modelTruth.js';
+import { RESIDENCY_TIER } from '../src/data/sectorCoordinates.js';
 import { WORLD_ONE_OFFS } from '../src/data/worldOneOffs.js';
 import { world } from '../src/systems/world.js';
 import { dropDressingRow, getDressingRow, insertDressingRow, markDressingRowPoseDirty } from '../src/world/dressingTable.js';
@@ -69,6 +70,43 @@ test('target-pinned POI draws re-derive the body radius so the skin scale equals
   const reference = row.gameplay.entityRadius;
   assert.ok(Math.abs(plan.radius - reference * ((target * 2) / extent)) < 1e-6);
   assert.ok(Math.abs(plan.silhouetteWu - row.shell.silhouetteRadius * ((target * 2) / extent)) < 1e-6);
+});
+
+test('only an opted-in solid landmark screens sensors, down to its measured keel', () => {
+  const id = 'place_aftermath_wreck_ore_freighter_stern';
+  const plain = { placeId: id }, cover = { placeId: id }, buoy = { placeId: 'place_nav_buoy' };
+  assert.ok(stampSolidDressing(plain, { placeTargetRadius: 58 }));
+  assert.equal(plain.sensorBlocking, undefined);
+  assert.equal(plain.sensorHalfHeight, undefined);
+  const plan = stampSolidDressing(cover, { placeTargetRadius: 58, sensorBlocking: true });
+  assert.ok(plan && cover.sensorBlocking);
+  const { min, max } = modelTruthRow(id).bounds;
+  assert.equal(cover.sensorHalfHeight, Math.max(-min[1], max[1]) * plan.drawScale);
+  assert.ok(cover.sensorHalfHeight > 20 && cover.sensorHalfHeight < 30, 'a 40 m dive clears the broad stern');
+  assert.equal(stampSolidDressing(buoy, { radius: 12, sensorBlocking: true }), null);
+  assert.equal(buoy.sensorBlocking, undefined);
+  assert.equal(buoy.sensorHalfHeight, undefined);
+});
+
+test('a screened wreck holds the same heading and depth on approach from a neighbouring sector', () => {
+  const t = bootCore(7021);
+  try {
+    const owner = Object.assign(Object.create(world), { state: t.state, helpers: t.helpers });
+    const poi = { id: 'poi_cover', type: 'wreck', name: 'Wreck', pos: { x: 20, z: -60 },
+      landmark: true, sensorBlocking: true, rot: -0.41, placeTargetRadius: 58,
+      landmarkGlb: 'place_aftermath_wreck_ore_freighter_stern' };
+    const sector = { id: 'sector_pallas_drift', pois: [poi] }, active = { pois: [] };
+    owner._spawnPOIs(sector, active, {}, () => .5, RESIDENCY_TIER.REDUCED);
+    const row = getDressingRow(t.state, active.pois[0].id);
+    assert.equal(row.rot, poi.rot);
+    const depth = row.data.sensorHalfHeight;
+    assert.ok(depth > 20 && depth < 30);
+    owner._promotePoiRowsToLive(sector, active);
+    const live = t.state.entities.get(active.pois[0].id);
+    assert.ok(live.collides && live.data.sensorBlocking);
+    assert.equal(live.rot, poi.rot);
+    assert.equal(live.data.sensorHalfHeight, depth);
+  } finally { t.cleanup(); }
 });
 
 test('dressing rows carry solidity only when the spec opts in', () => {

@@ -2300,6 +2300,7 @@ export const world = {
         type: 'fx',
         factionId: (source && source.factionId) || null,
         pos,
+        ...(keepsSolidBody && data.sensorBlocking === true ? { rot: row.rot } : {}),
         radius: row.radius,
         mass: 0,
         collides: keepsSolidBody || !!(source && source.collides),
@@ -4087,6 +4088,7 @@ export const world = {
         ? stampSolidDressing(poiData, {
           radius: visualRadius,
           placeTargetRadius: Number(poiData.placeTargetRadius) || 0,
+          sensorBlocking: poi.sensorBlocking,
         })
         : null;
       const spawnRadius = solidPlan ? solidPlan.radius : visualRadius;

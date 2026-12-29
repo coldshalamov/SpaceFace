@@ -103,5 +103,15 @@ export function stampSolidDressing(data, options = {}) {
   if (!data || typeof data !== 'object') return null;
   const plan = solidDressingPlanFor(data.placeId, options);
   if (plan) data.collisionProxy = plan.collisionProxy;
+  // A wide wreck can screen the plane and still leave open water beneath
+  // its keel. Only a measured, explicitly designated hull grants cover.
+  if (plan && options.sensorBlocking === true) {
+    const bounds = modelTruthRow(data.placeId)?.bounds;
+    const halfY = Math.max(Math.abs(bounds?.min?.[1]), Math.abs(bounds?.max?.[1])) * plan.drawScale;
+    if (Number.isFinite(halfY) && halfY > 0) {
+      data.sensorBlocking = true;
+      data.sensorHalfHeight = halfY;
+    }
+  }
   return plan;
 }
