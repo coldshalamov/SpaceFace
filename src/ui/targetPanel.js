@@ -67,6 +67,7 @@ import { stationServiceLabel } from './station/stationHubModel.js';
 import { faunaPileFact, faunaSpeciesById, faunaTollFact } from '../data/alienFauna.js';
 import { fittedModuleDefs } from '../core/fittedModules.js';
 import { worldSiteManifestById } from '../data/worldSiteManifests.js';
+import { wonderWork } from './wonderGuidance.js';
 import { crackerRunWorkLoadRead, isCrackerRunWorkLoad } from './crackerRunGuidance.js';
 import { discoveredPassageSite, isPassageLoad, passageLoadClass, passageLoadRead } from './passageLoadGuidance.js';
 import { isSwarmGlass } from './swarmGlass.js';
@@ -303,12 +304,11 @@ export function worldSiteTargetInfoLine(target, state, player, distance) {
     const progress = component.workThreshold > 0 && component.workApplied > 0
       ? ` ${Math.min(100, Math.round(component.workApplied / component.workThreshold * 100))}%` : '';
     const range = beamRangeFor(player, state);
-    if (range == null) facts.push('Beam unavailable');
-    else if (distance > range + (target.radius || 0)) facts.push('Out of beam range');
-    else {
-      const key = resolveActionLabel(state, 'siteBeam');
-      facts.push(`${key ? `Hold ${key}` : 'Hold site beam'} · ${word}${progress}`);
-    }
+    const denial = range == null ? 'Beam unavailable'
+      : distance > range + (target.radius || 0) ? 'Out of beam range' : null;
+    const key = resolveActionLabel(state, 'siteBeam');
+    facts.push(wonderWork(state, record, operation, target, word, progress, denial)
+      || denial || `${key ? `Hold ${key}` : 'Hold site beam'} · ${word}${progress}`);
   } else if (component.inactiveReason === 'dependency-incomplete') {
     const candidate = manifest.operations.find(op => op.componentId === component.componentId
       && op.from?.includes(component.status) && !record.completedOperations?.[op.id]);
@@ -316,8 +316,8 @@ export function worldSiteTargetInfoLine(target, state, player, distance) {
     const prerequisite = manifest.operations.find(op => op.id === dependency);
     const name = manifest.components.find(item => item.id === prerequisite?.componentId)?.label;
     facts.push(name ? `Select ${name} first` : 'Previous work required');
-  } else if (component.inactiveReason === 'section-already-cut') facts.push('Section already cut');
-  else if (component.inactiveReason === 'complete') facts.push('Work complete');
+  } else if (component.inactiveReason === 'section-already-cut') facts.push(wonderWork(state, record) || 'Section already cut');
+  else if (component.inactiveReason === 'complete') facts.push(wonderWork(state, record) || 'Work complete');
   else facts.push('Work unavailable');
   facts.push(...payloadFacts);
   return facts.join(' · ');

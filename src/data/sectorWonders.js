@@ -4,6 +4,17 @@ import { deepFreeze as freeze } from '../core/deepFreeze.js';
 
 const STREAM = 'player-industrial-beam';
 
+// Sector-local offsets from the landmark. Come alongside the working face
+// within Mk 1 range of the first task, clear of any loose plate or tow line.
+const approaches = {
+  bridge: [48, -78], lantern: [-90, -88], engine: [82, 80],
+  harp: [109, 106], keel: [-77, -82], steps: [74, 0],
+};
+
+// Model-space rise above the emissive socket. Keep the lens in sight
+// past the Harp's upper arm, the barge roof and the Stepwell sill.
+const lampRise = { harp: 18, keel: 4, steps: 6 };
+
 const definitions = [
   { key: 'nyx_unwritten_bridge', sectorId: 'sector_nyx_march', name: 'The Unwritten Bridge', poiId: 'poi_nyx_wreck',
     placeId: 'place_claim_outpost_fence', scale: 1.7, machineId: 'nyx_crosswind', job: 'Cut and release both bridge spans. The fence wind stops when the second clamp opens.', kind: 'bridge' },
@@ -32,6 +43,7 @@ function placement(def) {
 
 function build(def) {
   const id = `world_site_${def.key}`, p = placement(def);
+  const [approachX, approachZ] = approaches[def.kind];
   const components = [], proxies = [], operations = [], payloads = [], receivers = [];
   function component(key, label, anchorId, initialStatus, kind = 'machine') {
     components.push({ id: key, label, anchorId, initialStatus, kind });
@@ -59,10 +71,10 @@ function build(def) {
     return release;
   }
   function cargo(key, label, anchor, verb, dependency = []) {
-    component(key, label, anchor, 'sealed', 'payload_mount');
+    component(key, `${verb} ${label}`.toUpperCase(), anchor, 'sealed', 'payload_mount');
     const op = operation(`free_${key}`, key, verb, 'sealed', 'open', dependency, { payloadId: key });
     payloads.push({ id: key, worldObjectId: `${id}/payload/${key}`, label, componentId: key,
-      releaseOperationId: op, radius: 10, mass: 280, salvagePool: { cmdty_scrap_metal: 4 }, releaseVelocity: { x: 12, z: 0 } });
+      releaseOperationId: op, radius: 10, mass: 280, salvagePool: { cmdty_scrap_metal: 4 }, releaseVelocity: { x: 0, z: 0 } });
     return op;
   }
   function receiver(key, label, anchor, payload, dependency) {
@@ -86,7 +98,7 @@ function build(def) {
   } else if (def.kind === 'engine') {
     component('valve', 'REPAIR THE BLEED VALVE', 'SOCKET_Module_Defense', 'failed');
     const valve = operation('repair_bleed_valve', 'valve', 'repair', 'failed', 'operational');
-    const core = cargo('hot_core', 'CUT THE RED SUN CORE', 'SOCKET_Module_Refinery', 'cut', [valve]);
+    const core = cargo('hot_core', 'Red Sun core', 'SOCKET_Module_Refinery', 'cut', [valve]);
     final = receiver('cold_socket', 'COLD CORE SOCKET', 'SOCKET_Dock_Approach', 'hot_core', [core]);
   } else if (def.kind === 'harp') {
     let prior = [], offsetX = -90;
@@ -98,18 +110,26 @@ function build(def) {
   } else if (def.kind === 'keel') {
     const free = section('ice_keel', 'Ice-bound keel', 'SOCKET_Container_Fore', 'SOCKET_Container_Mid', 'keel');
     final = receiver('shore_cradle', 'SHORE KEEL CRADLE', 'SOCKET_Barge_Bridge', 'ice_keel', [free]);
+    // The 1,200 t keel swings wide. Give its cradle an extra 8 m of lip.
+    proxies.at(-1).radius = 11;
   } else {
-    const a = cargo('port_step', 'EXTRACT PORT BALLAST STEP', 'SOCKET_Module_Depot', 'extract');
+    const a = cargo('port_step', 'Port ballast step', 'SOCKET_Module_Depot', 'extract');
     const seat = receiver('port_socket', 'OPPOSITE PORT SOCKET', 'SOCKET_Module_Teleporter', 'port_step', [a]);
-    const b = cargo('starboard_step', 'EXTRACT STARBOARD BALLAST STEP', 'SOCKET_Module_Refinery', 'extract', [seat]);
+    const b = cargo('starboard_step', 'Starboard ballast step', 'SOCKET_Module_Refinery', 'extract', [seat]);
     final = receiver('starboard_socket', 'OPPOSITE STARBOARD SOCKET', 'SOCKET_Module_Defense', 'starboard_step', [b]);
+    // The base shares two module anchors. Put the loads on separate ends of
+    // the sill with the corresponding socket across the opposite diagonal.
+    for (const proxy of proxies) {
+      proxy.offset.z = ['port_step', 'starboard_socket'].includes(proxy.componentId) ? -22 : 22;
+    }
   }
   operations.find(op => op.id === final).consequenceIds = ['wonder_secured'];
   const stage = (key, requires) => ({ id: key, placeId: def.placeId, scale: def.scale,
     label: `${def.name} · ${key === 'secured' ? 'SECURED' : def.job}`, requires,
     presentation: { schemaVersion: 1, fixtures: [{ id: 'wonder_status', kind: 'status-light',
       socketId: 'SOCKET_Emissive', componentId: components[0].id,
-      color: key === 'secured' ? 0x6eff9b : 0xffc24a, intensity: 0.8, radius: 2, opacity: 0.8 }],
+      height: lampRise[def.kind] || 0, radius: def.kind === 'keel' ? 2 : 3,
+      color: key === 'secured' ? 0x6eff9b : 0xffc24a, intensity: 0.8, opacity: 0.8 }],
       animations: [{ id: 'wonder_pulse', kind: 'pulse', targetId: 'wonder_status', rate: 0.4, amplitude: 0.08 }] } });
   return freeze({ schemaVersion: 4, id, worldObjectId: id, name: def.name, sectorId: def.sectorId,
     placement: { coordinateSpace: 'global_v1', pos: sectorLocalToGlobalForSector(p.local, def.sectorId), rot: p.rot },
@@ -125,8 +145,9 @@ function build(def) {
     persistence: { collection: 'state.sites.worldById', serializer: 'asteroidSites', recordSchemaVersion: 3 },
     discovery: { naturalProducer: 'asteroidSites', visibleOnDefaultRoute: true, revealRadius: 1200, initialDiscovered: true },
     mapAnnotation: { kind: 'world-site', poiType: 'sector-wonder', label: def.name,
-      searchText: `${def.name} ${def.job}`, coursePos: sectorLocalToGlobalForSector({ x: p.local.x, z: p.local.z - 260 }, def.sectorId),
-      courseLabel: `${def.name} approach`, courseArrivalRadius: 48 },
+      searchText: `${def.name} ${def.job}`, coursePos: sectorLocalToGlobalForSector(
+        { x: p.local.x + approachX, z: p.local.z + approachZ }, def.sectorId),
+      courseLabel: `${def.name} approach`, courseArrivalRadius: 42 },
     producer: { kind: 'authored_static', cadence: 'sector_enter', sectorId: def.sectorId },
     debug: { packet: 'GOLD-WONDERS-450', fixture: def.key, sectorLocalPlacement: p.local, reservationEnvelope: 420 },
   });

@@ -164,6 +164,8 @@ export function installWorldSitePresentation(root, entity, { THREE_NS = THREE } 
 // operation order. One index range, one draw, no invented work locations.
 function wonderBeacon(wonder, radius, T) {
   const operations = wonder.operations;
+  const sections = operations.map(op => wonder.payloads.find(part =>
+    part.structural && part.componentId === op.componentId)?.id);
   const lens = new T.SphereGeometry(radius * .55, 8, 4);
   const points = Array.from(lens.attributes.position.array);
   const indices = Array.from(lens.index.array);
@@ -200,6 +202,13 @@ function wonderBeacon(wonder, radius, T) {
         const op = operations[count];
         if (statuses?.[op.componentId] !== op.to) break;
         count++;
+      }
+      // The next gap in the collar is the next piece of work. A seam
+      // belongs to the section itself. Its clamp is a separate sensor.
+      const binding = mesh.userData.worldSiteFixtureTarget;
+      if (binding) {
+        binding.componentId = operations[count]?.componentId ?? null;
+        binding.sectionId = sections[count] ?? null;
       }
       const length = hub + stride * count;
       if (geometry.drawRange.count !== length) geometry.setDrawRange(0, length);

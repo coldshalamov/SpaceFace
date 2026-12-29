@@ -1165,8 +1165,8 @@ export const mining = {
     const selected = selectedSiteIntent && state.player && state.player.targetId != null
       ? state.entities.get(state.player.targetId)
       : null;
-    if (selected && selected.data && selected.data.worldSiteTargetable === true
-      && this._isValidMineableTarget(selected, ship, range, state)) return selected;
+    if (selected?.data?.worldSiteTargetable === true)
+      return this._isValidMineableTarget(selected, ship, range, state) ? selected : null;
 
     const aim = state.input.aimAngle || 0;
     const ax = Math.cos(aim), az = Math.sin(aim);

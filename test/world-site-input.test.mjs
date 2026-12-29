@@ -89,6 +89,8 @@ test('selected site precedence is explicit and aimed mining still follows the cu
   state.input.actions.siteBeam = true;
   assert.equal(host._acquireTarget(player, 500, state), site,
     'explicit contextual site action selects the site');
+  assert.equal(host._acquireTarget(player, 60, state), null,
+    'an out-of-range site cannot turn the site beam on the nearer rock');
   host._beaming = true;
   // Two-field lock contract: _setLockTargetId mirrors _lockTargetId onto
   // player.miningTargetId; a disagreement reads as the locked body already gone.

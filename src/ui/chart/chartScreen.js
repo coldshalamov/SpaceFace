@@ -6389,7 +6389,7 @@ _stepAnimation(now, dtSec = 0) {
       const contactFaction = factionNameOf(t.factionId);
       const subject = resolveEntitySelection(state, t.stable);
       const workLoad = crackerRunWorkLoadRead(state, subject) || passageLoadRead(state, subject);
-      const chartNote = t.kind === 'poi' ? t.chartNote : workLoad?.note;
+      const chartNote = t.kind === 'poi' ? t.chartNote || (t.mapKind === 'world-site' && t.statusLine) : workLoad?.note;
       html += `
         <div class="gm-ins-section">
           <div class="gm-ins-kind">Contact record</div>

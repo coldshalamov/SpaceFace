@@ -205,11 +205,15 @@ function fixtureTarget(state, rootEntity, leaf) {
     || owner.data?.role !== 'world_site_root' || owner.data?.worldSiteId !== binding.siteId
     || !binding.worldObjectId || owner.data?.worldObjectId !== binding.worldObjectId
     || owner.data?.worldRecordId !== `${binding.worldObjectId}/root`) return null;
-  const recordId = `${binding.worldObjectId}/component/${binding.componentId}`;
+  if (binding.componentId == null) return rootEntity;
+  const section = binding.sectionId != null;
+  const recordId = section ? `${binding.worldObjectId}/payload/${binding.sectionId}`
+    : `${binding.worldObjectId}/component/${binding.componentId}`;
   const component = indexedWorldRecordEntity(state, recordId);
   const data = component?.data;
   if (!component || state.entities?.get(component.id) !== component || component.alive === false
-    || component.farResident === true || data?.role !== 'world_site_component'
+    || component.farResident === true || data?.role !== (section ? 'world_site_payload' : 'world_site_component')
+    || (section && (data.worldSiteStructural !== true || data.worldSitePayloadId !== binding.sectionId))
     || data.worldSiteId !== binding.siteId || data.worldSiteComponentId !== binding.componentId
     || data.worldRecordId !== recordId || data.worldSiteTargetable !== true
     || !presentationAllowsPlayerFacingAction(component, state)) return null;

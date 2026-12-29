@@ -8,6 +8,7 @@ import {
 } from '../data/environmentalMachinery.js';
 import { globalToSectorLocalForSector } from '../data/sectorCoordinates.js';
 import { projectWorldSite } from '../systems/worldSiteKernel.js';
+import { wonderStatus } from './wonderGuidance.js';
 
 export function worldSiteHistoryRows(ledger) {
   const receipts = ledger && Array.isArray(ledger.recentReceipts) ? ledger.recentReceipts.slice(-5) : [];
@@ -96,7 +97,7 @@ export function worldSiteMapMarkers(state, sectorId) {
 }
 
 function siteOperatingStatus(state, record, projection) {
-  if (!projection || projection.id !== CINDER_SLUICE_SITE_ID) return null;
+  if (!projection || projection.id !== CINDER_SLUICE_SITE_ID) return wonderStatus(state, record);
   const phase = cinderSluicePhase(record, Number(state && state.simTime) || 0);
   if (phase.phase === 'quiet') return 'CURRENT QUIET';
   return `${phase.phase.toUpperCase()} ${Math.max(0, Math.ceil(phase.remainingS))}s`;

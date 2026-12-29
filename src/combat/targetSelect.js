@@ -313,6 +313,14 @@ export function selectNext(state, kind, pointer, cycle, coneDeg) {
     if (walked) return walked;
   }
   if (!rows.length) return { id: null, kind: k, cycle: null };
+  // A lit site control may represent a work sensor away from the ground
+  // point under the cursor. Honor the visible ray on a fresh object press.
+  // pressContacts already excludes stale lifetimes and inadmissible bodies.
+  if (k === 'object' && pointer?.pickId != null && pointer.pickGeneration && coneDeg == null) {
+    const picked = rows.findIndex(({ e }) => e.id === pointer.pickId
+      && e.data?.worldSiteTargetable === true && e.data.worldSiteComponentId);
+    if (picked >= 0) return startCycle(rows, k, picked, now);
+  }
   const aim = aimOrShip(pointer, player);
   return startCycle(rows, k, nearestToAim(rows, player, aim, coneDeg), now);
 }
