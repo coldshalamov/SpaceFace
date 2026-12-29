@@ -20,7 +20,7 @@ import { applyWeaponsColdLoadout } from '../systems/survivalMutators.js';
 import { buildSandboxLaunchConfig, requestSandboxGame } from './sandbox/sandboxSetup.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { decodeSwarmCourse } from '../data/swarmQuickStart.js';
-import { dailySeedForDateKey, isUtcDateKey, loadCrucibleMeta, saveCrucibleMeta, normalizeBestLine, roundProgress } from '../systems/survivalRecords.js';
+import { dailySeedForDateKey, isUtcDateKey, loadCrucibleMeta, saveCrucibleMeta, normalizeBestLine, openingChallengeMutators, roundProgress } from '../systems/survivalRecords.js';
 import { BLOCK_RULESET } from '../systems/survivalRun.js';
 import { CRUCIBLE_WEEKLY_ROTATION, POWERED_CONVEYOR_RULESET } from '../data/survivalMutators.js';
 import { swarmArcadeSeedFor, swarmRoomFor } from '../data/swarmLadder.js';
@@ -451,7 +451,7 @@ function retryOpeningForResume({ seed, hullId, arenaId }, { run }) {
     opening.dailyDateKey = facts.dailyDateKey;
   }
   if (Number.isInteger(facts?.ghostHash)) opening.ghostHash = facts.ghostHash;
-  const mutators = crucibleChallengeMutators(run?.arenaMutators);
+  const mutators = crucibleChallengeMutators(openingChallengeMutators(run));
   if (mutators.length) opening.challengeMutators = mutators;
   const weekly = mutators.find(id => CRUCIBLE_WEEKLY_ROTATION.includes(id));
   if (weekly) opening.weeklyMutatorId = weekly;

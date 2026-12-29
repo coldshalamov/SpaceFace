@@ -230,6 +230,22 @@ test('Again after Resume keeps the opening gun, never the saved wave or purchase
   assert.equal(retry.weeklyMutatorId, 'gravity_slalom');
   assert.deepEqual(retry.challengeMutators, ['gravity_slalom']);
   assert.equal(launches.at(-1).challengeMutators, undefined, 'resume applies saved rules only');
+  for (const signature of [
+    { telemetry: { pacts: [{ mutatorId: 'one_hull', wave: 2 }] } },
+    { modifiers: [{ kind: 'pact', mutatorId: 'one_hull', wave: 2 }] },
+  ]) {
+    const signed = { ...record, run: { wave: 2, ...signature,
+      telemetry: { ...signature.telemetry, threats: ['no_rerolls'] },
+      arenaMutators: ['one_hull', 'no_reroll', 'gravity_slalom'] } };
+    assert.ok(requestCrucibleRun(bus, swarmResumeSetup(signed), 'swarm'));
+    const next = buildSwarmAgainRequest().setup;
+    assert.deepEqual(next.challengeMutators, ['gravity_slalom'], 'no mid-run pact or duplicate threat');
+    assert.deepEqual(next.swarmThreats, ['no_rerolls']);
+    assert.deepEqual(signed.run.arenaMutators, ['one_hull', 'no_reroll', 'gravity_slalom']);
+  }
+  const explicit = { ...record, run: { wave: 2, arenaMutators: ['one_hull', 'no_reroll'] } };
+  assert.ok(requestCrucibleRun(bus, swarmResumeSetup(explicit), 'swarm'));
+  assert.deepEqual(buildSwarmAgainRequest().setup.challengeMutators, ['one_hull', 'no_reroll']);
   assert.ok(requestCrucibleRun(bus, { ...play, wave: 11 }, 'swarm'));
   assert.equal(buildSwarmAgainRequest().setup.wave, 11, 'intentional checkpoint start remains repeatable');
 });

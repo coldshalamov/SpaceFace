@@ -1068,9 +1068,10 @@ function pactRecordRows(result, run) {
   return out;
 }
 
-export function compactRunResult(result, run, newly) {
-  const challenge = challengeFromRun(run);
-  const dailyDateKey = resolveDailyDateKey(result, run);
+// The scorecard and Play again both need the opening challenge. The live
+// arena also carries the mechanics of separate wagers and mid-run signatures.
+export function openingChallengeMutators(run, result = null, ids = run?.arenaMutators) {
+  if (!Array.isArray(ids) || !ids.length) return [];
   // SWARM-06: a Threat's mutator-shaped wager (No Re-rolls, Draftless) rides run.arenaMutators
   // for its mechanics, but it is the run's OWN difficulty contract — recorded on
   // compact.threats — never a side-door mutator. Kept out of compact.mutators so an honest
@@ -1084,6 +1085,12 @@ export function compactRunResult(result, run, newly) {
   // cannot relabel the climb it joined. The signature itself files on compact.pacts below,
   // the same double truth compact.threats keeps for a wager.
   const pactMutators = new Set(pactMutatorIds(result, run));
+  return ids.filter(id => !wagerMutators.has(id) && !pactMutators.has(id));
+}
+
+export function compactRunResult(result, run, newly) {
+  const challenge = challengeFromRun(run);
+  const dailyDateKey = resolveDailyDateKey(result, run);
   const compact = {
     schemaVersion: 1,
     outcome: result && result.outcome ? result.outcome : null,
@@ -1091,9 +1098,7 @@ export function compactRunResult(result, run, newly) {
     arenaId: (result && result.arenaId) || (run && run.arenaId) || null,
     ruleset: challenge.ruleset,
     trialId: challenge.trialId,
-    mutators: (wagerMutators.size || pactMutators.size)
-      ? challenge.mutators.filter((id) => !wagerMutators.has(id) && !pactMutators.has(id))
-      : challenge.mutators.slice(),
+    mutators: openingChallengeMutators(run, result, challenge.mutators),
     wave: result && Number.isInteger(result.wave) ? result.wave : 0,
     // SWARM-04: the round the run began at — 1 for a fresh ladder attempt, the checkpoint's
     // first wave for a head start. Without it a 10-round clear from Round 11 would read as
