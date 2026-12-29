@@ -3122,6 +3122,7 @@
         "src/render/residencyManager.js": 1,
         "src/render/rockCuePresentation.js": 1,
         "src/render/sectorPaletteRig.js": 3,
+        "src/render/sednaStreet.js": 1,
         "src/render/shipEffectPools.js": 2,
         "src/render/shipPreview.js": 1,
         "src/render/shipShot.js": 4,
@@ -3249,6 +3250,7 @@
         "src/render/rockCuePresentation.js": 1,
         "src/render/scenarioProps47a.js": 3,
         "src/render/secondRinseVisuals.js": 1,
+        "src/render/sednaStreet.js": 1,
         "src/render/shadowAdmission.js": 1,
         "src/render/shipEffectPools.js": 3,
         "src/render/ships/kestrelHero.js": 3,
@@ -3373,5 +3375,5 @@
       }
     }
   },
-  "changeReason": "One cached depth-tested hull material keeps the pilot visible when switching overhead under a solid beam. The passage lights still share one instanced draw."
+  "changeReason": "Sedna's 18 piers share one instanced street and one unlit material, mounted only near the live Ringworld Arc. The existing world clock drives the windows without extra lights."
 }

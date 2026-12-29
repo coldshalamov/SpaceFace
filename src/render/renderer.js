@@ -107,6 +107,7 @@ import { surveyorSurfaceRendererLifecycle } from './surveyorSurfaceLibrary.js';
 import { createBufferResizeDiagnostic, installBatchedMeshFailureDiagnostic, captureBatchedMeshFailure, installTextureUploadFailureDiagnostic } from './bufferResizeDiagnostic.js';
 import { createRacingCourseView } from './racingCourseView.js';
 import { createPassageView } from './flightPassageView.js';
+import { disposeSednaStreet, presentSednaStreet } from './sednaStreet.js';
 import { pickDecodeRunwayCandidatesSteps } from './decodeRunwayPick.js';
 import { entityVisualCullRadius, resetDrawnCullPassBudget, visualCameraRadius } from './visualCullRadius.js';
 import {
@@ -12904,6 +12905,7 @@ export const render = {
     this._racingCourseView = null;
     this._passageView?.dispose();
     this._passageView = null;
+    disposeSednaStreet(this);
     try { this._contextRestoreReceipt?.cancel?.(); } catch (_) { /* best effort */ }
     this._contextRestoreReceipt = null;
     // Never strand a context-loss pause on a dead renderer: teardown is not recovery, but the
@@ -20922,6 +20924,7 @@ export const render = {
   _readPresentedPicture(clock, presentationFrame) {
     this._racingCourseView?.frame();
     this._passageView?.frame();
+    if (this._sednaStreet || this.state.world?.currentSectorId === 'sector_sedna_dark') presentSednaStreet(this, clock.t);
     this._notePicturePresent(presentationFrame);
     this._presentationFrame = presentationFrame;
     tryPresentedCall(this, 'pose-age', tailPoseAge);
