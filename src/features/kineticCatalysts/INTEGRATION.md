@@ -264,10 +264,13 @@ contract and uses only existing director methods. After accepting it, run the ex
 `node scripts/build-encounter-index.mjs` locally. The resulting generated catalog/registry
 change belongs to Codex, not this candidate.
 
-The entry is optional in **Vesta Forge → Dead Freighter Drift** (`sector_vesta_forge`,
-`zone_vesta_derelict`), at local bench coordinates `(920, -1260)`. It neither relocates the
-player nor ambushes the starter. An explicit choice issues exactly one retained relic;
-an unavailable slot leaves that same identity in ordinary module inventory. A choice
+The optional bench in **Vesta Forge → Dead Freighter Drift** (`sector_vesta_forge`,
+`zone_vesta_derelict`) starts at local coordinates `(770, -1170)`. It rotates the four
+pieces together or tries a nearby berth inside the Drift to clear a visiting ship or tow.
+The magazine has three loads and a heavy target. The echo has a close pair and a wide
+exit. The bridge has two parallel tow lanes for comparing unequal masses.
+An explicit choice issues one retained relic. An unavailable slot leaves that same
+identity in ordinary module inventory. A choice
 receipt locks the selection even after loss, sale, abandonment or parking on another hull.
 
 Four ordinary authored wrecks of mass 6/10/18/60 are spawned only after successful fitting.

@@ -13,7 +13,9 @@ export const TRIAL_CONFIG = Object.freeze({
   receiptId: 'kinetic_catalysts_field_trial_v1',
   sectorId: 'sector_vesta_forge',
   zoneId: 'zone_vesta_derelict',
-  localAnchor: Object.freeze({ x: 920, z: -1260 }),
+  // Northwest of the chart pin, 200 wu from the working salvage wreck. The
+  // previous bench put that 1,800 t wreck across the first magazine orbit.
+  localAnchor: Object.freeze({ x: 770, z: -1170 }),
   offerS: 75,
   trialS: 240,
   leaveRadius: 850,
@@ -27,23 +29,56 @@ const EFFECT_KIND = Object.freeze({
   load_bridge: 'bridge_transfer',
 });
 const DIRECTIONS = Object.freeze({
-  orbital_magazine: 'Pull a loose test piece, let it acquire tangential speed, then Shove. '
-    + 'Up to three pieces orbit. The drag is real; the capacitor pays while you hold them. '
-    + 'Pin drops a held piece into its ordinary anchor; Rig closes intake and brakes the magazine at half drain.',
-  aftershock_core: 'Shove the test pieces and move clear of the broken warning ring. '
-    + 'One weaker echo follows at the original cast point. The ring stays there when you move. '
-    + 'The capacitor and recovery window pay for it. Pin narrows a pending echo; Rig vents a much weaker pulse early.',
-  load_bridge: 'Place Pin, then tow a test piece into the seed ring so it hitches. '
-    + 'Lock a second nearby piece and Pull to form the bridge. '
-    + 'Shove or Bomb one end and watch the other end answer. '
-    + 'The heavy end gains less speed from the same impulse. Rig braces the bridge; no impulse returns around the pair.',
+  orbital_magazine: 'Fly between masses I, II and III. Pull them into orbit, then Shove as they swing toward the 60 t target. '
+    + 'Watch your capacitor. Rig brakes the magazine at half drain.',
+  aftershock_core: 'Shove between the close pair. Escape through the wide end of the V before the echo. '
+    + 'The ring stays at the cast point. Compare the pieces inside and outside it.',
+  load_bridge: 'Use I and IV for the biggest weight difference, or II and III for a short link. '
+    + 'Place Pin between them. Tow one into the ring, lock the other and Pull. Shove one end to move both.',
 });
 const SPECS = Object.freeze([
-  Object.freeze({ role: 'light_a', x: -30, z: -14, mass: 6, radius: 3, label: 'Test mass I · 6 t' }),
-  Object.freeze({ role: 'light_b', x: -6, z: 8, mass: 10, radius: 3.5, label: 'Test mass II · 10 t' }),
-  Object.freeze({ role: 'medium', x: 22, z: -6, mass: 18, radius: 4.5, label: 'Test mass III · 18 t' }),
-  Object.freeze({ role: 'heavy', x: 48, z: 25, mass: 60, radius: 6, label: 'Test mass IV · 60 t' }),
+  Object.freeze({ role: 'light_a', mass: 6, radius: 3, label: 'Test mass I · 6 t' }),
+  Object.freeze({ role: 'light_b', mass: 10, radius: 3.5, label: 'Test mass II · 10 t' }),
+  Object.freeze({ role: 'medium', mass: 18, radius: 4.5, label: 'Test mass III · 18 t' }),
+  Object.freeze({ role: 'heavy', mass: 60, radius: 6, label: 'Test mass IV · 60 t' }),
 ]);
+
+const ARRANGEMENTS = {
+  // IV exceeds the magazine mass limit and sits on both outer release tangents.
+  orbital_magazine: [[-48, 0], [28, 51], [35, -64], [134, -8]],
+  // All four see a centred Shove. Only the close pair starts in echo range.
+  aftershock_core: [[-48, -28], [-118, 72], [118, 72], [48, -28]],
+  // Two tow lanes, both with room to deploy a Pin before moving either end.
+  load_bridge: [[-91, 66], [-50, -58], [50, -58], [91, 66]],
+};
+
+function trialPlacement(d, catalystId) {
+  const home = sectorLocalToGlobalForSector(TRIAL_CONFIG.localAnchor, TRIAL_CONFIG.sectorId);
+  if (!finiteXZ(home)) return null;
+  const pilot = d.player();
+  if (!finiteXZ(pilot?.pos) || pilot.alive === false) return null;
+  const nearby = d.helpers.queryRadius?.(home, 400, []) || [];
+  const others = nearby.filter(body => body?.alive !== false && body?.id !== pilot.id
+    && body?.collides !== false && body?.type !== 'projectile' && finiteXZ(body?.pos));
+  const blocked = (pos, radius, body) =>
+    Math.hypot(pos.x - body.pos.x, pos.z - body.pos.z) < radius + finite(body.radius) + 8;
+  // Keep each pattern intact around a visiting ship or tow. Try nearby
+  // berths inside the Drift before giving up, without moving a single visitor.
+  for (const [dx, dz] of [[0, 0], [0, 120], [-156, 0], [-104, 106], [58, 170]]) {
+    const anchor = { x: home.x + dx, z: home.z + dz };
+    // Leave the three orbit radii, both Pin sites and the mouth of the V open.
+    if (others.some(body => blocked(anchor, 72, body))) continue;
+    for (const [c, s] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+      const points = ARRANGEMENTS[catalystId].map(([x, z]) => ({
+        x: anchor.x + c * x - s * z, z: anchor.z + s * x + c * z,
+      }));
+      if (points.some((p, i) => blocked(p, SPECS[i].radius, pilot)
+        || others.some(body => blocked(p, SPECS[i].radius, body)))) continue;
+      return { anchor, points };
+    }
+  }
+  return null;
+}
 
 function service(d, id) {
   return d && d.registry && typeof d.registry.get === 'function' ? d.registry.get(id) : null;
@@ -111,19 +146,21 @@ function settle(d, live, state, outcome, proof = null) {
 
 function spawnTrialMasses(d, live, state) {
   if (typeof d.helpers?.spawnEntity !== 'function') return false;
-  const anchor = sectorLocalToGlobalForSector(TRIAL_CONFIG.localAnchor, TRIAL_CONFIG.sectorId);
-  if (!finiteXZ(anchor)) return false;
+  const placement = trialPlacement(d, live.vars.catalystId);
+  if (!placement) return false;
+  const { anchor, points } = placement;
   live.vars.anchor = { x: anchor.x, z: anchor.z };
   live.vars.bodyIds = [];
   live.vars.bodyGenerations = {};
   live.ids ||= [];
   live.roles ||= {};
-  for (const spec of SPECS) {
+  for (const [i, spec] of SPECS.entries()) {
+    const { x, z } = points[i];
     const entity = d.helpers.spawnEntity({
       type: 'wreck', alive: true, team: 2,
-      pos: { x: anchor.x + spec.x, y: 0, z: anchor.z + spec.z },
+      pos: { x, y: 0, z },
       vel: { x: 0, y: 0, z: 0 },
-      rot: Math.atan2(spec.z, spec.x),
+      rot: Math.atan2(z - anchor.z, x - anchor.x),
       mass: spec.mass, radius: spec.radius, hull: 200, hullMax: 200,
       collides: true,
       physicsBody: { shape: 'capsule', mass: spec.mass, radius: spec.radius, dynamic: true, ccd: true },
@@ -218,8 +255,8 @@ export const KINETIC_CATALYST_TRIAL_RUNTIME = Object.freeze({
     }
     live.phase = 'trial';
     live.deadlineAt = d.now() + TRIAL_CONFIG.trialS;
-    say(d, live, DIRECTIONS[choiceId] + ' The four marked masses are at the Dead Freighter Drift bench. '
-      + 'Leave whenever you want; the relic remains yours.');
+    say(d, live, 'Four test masses northwest of the Dead Freighter Drift marker. '
+      + DIRECTIONS[choiceId] + ' Leave whenever you like. The relic stays yours.');
   },
 
   tick(d, live, state, now) {

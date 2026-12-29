@@ -19,6 +19,9 @@ import {
   buildCatalystPresentation, createCatalystPresentationAdapter, CATALYST_PRESENTATION_LIMITS,
 } from '../src/features/kineticCatalysts/presentation.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
+import { VESTA_DERELICT_SALVAGE_SOURCE, zonesForSector } from '../src/data/sectorZones.js';
+import { fields } from '../src/systems/fields.js';
+import { FIELD_DEFS } from '../src/data/fields.js';
 import { readRecentImpulseProvenance } from '../src/combat/impulseKernel.js';
 import { normalizeField, sampleFieldAcceleration } from '../src/core/fields/fieldKernel.js';
 import { PINNED_STATUS_ID } from '../src/data/combatDefs.js';
@@ -599,6 +602,143 @@ function trialFixture(seed = 4242) {
     zoneId: TRIAL_CONFIG.zoneId, shape: { primaryLine: 'Optional physical field trial' }, vars: {}, ids: [], roles: {} };
   return { ...h, anchor, director, live, resolutions, says, offers };
 }
+
+const benchDistance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
+function startBench(t, choice, prepare = null) {
+  const h = trialFixture();
+  t.after(() => h.runtime.dispose());
+  prepare?.(h);
+  const trial = KINETIC_CATALYST_TRIAL_RUNTIME;
+  trial.fire(h.director, h.live, h.state);
+  trial.choose(h.director, h.live, h.state, choice);
+  assert.equal(h.live.phase, 'trial');
+  const masses = h.live.vars.bodyIds.map(id => h.state.entities.get(id));
+  const zone = zonesForSector(TRIAL_CONFIG.sectorId).find(zone => zone.id === TRIAL_CONFIG.zoneId);
+  const center = sectorLocalToGlobalForSector(zone.center, TRIAL_CONFIG.sectorId);
+  assert.equal(masses.length, 4);
+  for (const m of masses) {
+    assert.ok(benchDistance(m.pos, center) + m.radius < zone.radius);
+    assert.ok(benchDistance(m.pos, h.player.pos) >= h.player.radius + m.radius + 8);
+    for (const other of masses) {
+      if (other !== m) assert.ok(benchDistance(m.pos, other.pos) > m.radius + other.radius);
+    }
+  }
+  const check = () => trial.tick(h.director, h.live, h.state, h.state.simTime);
+  h.advance();
+  check();
+  assert.equal(h.live.phase, 'trial');
+  assert.equal(catalystTrialEvidence(h.live, h.runtime.getEvidence()), null);
+  return { ...h, masses, check };
+}
+
+test('magazine bench captures three masses, leaves a clear heavy target and requires moving releases', t => {
+  const h = startBench(t, 'orbital_magazine');
+  const [a, b, c, target] = h.masses;
+  const orbit = KINETIC_LIMITS.orbit;
+  const outer = orbit.radius + (orbit.capacity - 1) * orbit.ringSpacing;
+  assert.ok(benchDistance(h.anchor, VESTA_DERELICT_SALVAGE_SOURCE.pos) > outer + 30);
+  assert.ok(benchDistance(h.anchor, target.pos) > outer + c.radius + target.radius);
+  assert.ok(target.mass > orbit.maxBodyMass);
+  // A tangent through each of the two outside starts intersects IV.
+  for (const m of [b, c]) {
+    const dx = m.pos.x - h.anchor.x, dz = m.pos.z - h.anchor.z;
+    const dot = dx * (target.pos.x - m.pos.x) + dz * (target.pos.z - m.pos.z);
+    assert.ok(Math.abs(dot) / Math.hypot(dx, dz) < target.radius);
+  }
+  h.field('well', h.anchor, { radius: FIELD_DEFS.well.radius });
+  assert.equal(h.runtime.getSnapshot().stored, 3);
+  h.advance();
+  h.check();
+  assert.equal(h.live.phase, 'trial', 'capture alone cannot count');
+  for (const m of [a, b, c]) {
+    const impulse = sumImpulses(impulsesOf(m));
+    assert.ok(Math.hypot(impulse.x, impulse.z) > 0);
+    m.vel.x += impulse.x / m.mass;
+    m.vel.z += impulse.z / m.mass;
+  }
+  h.field('repulsor');
+  const proof = catalystTrialEvidence(h.live, h.runtime.getEvidence());
+  assert.ok(proof.energyBefore > 0);
+  assert.deepEqual(proof.bodyIds, [a.id, b.id, c.id]);
+  h.check();
+  assert.deepEqual(h.resolutions, ['calibrated']);
+});
+
+test('an immediate zero-speed magazine release earns no bench credit', t => {
+  const h = startBench(t, 'orbital_magazine');
+  h.field('well');
+  h.field('repulsor');
+  h.check();
+  assert.equal(h.live.phase, 'trial');
+  assert.equal(catalystTrialEvidence(h.live, h.runtime.getEvidence()), null);
+  assert.deepEqual(h.resolutions, []);
+});
+
+test('echo bench exposes only the inner pair to a centred echo and leaves an open escape', t => {
+  const h = startBench(t, 'aftershock_core');
+  const [a, b, c, d] = h.masses;
+  const radius = FIELD_DEFS.repulsor.radius;
+  for (const m of h.masses) {
+    assert.ok(benchDistance(m.pos, h.anchor) < radius);
+    assert.ok(Math.abs(m.pos.x - h.anchor.x) > 24 + m.radius);
+  }
+  h.field('repulsor', h.anchor, { radius });
+  h.check();
+  assert.equal(h.live.phase, 'trial', 'the cast is not an echo hit');
+  h.player.pos.z += 150;
+  h.advance(KINETIC_LIMITS.echo.delay + 0.1);
+  for (const m of [a, d]) assert.ok(impulsesOf(m).length > 0);
+  for (const m of [b, c, h.player]) assert.equal(impulsesOf(m).length, 0);
+  h.check();
+  assert.deepEqual(h.resolutions, ['calibrated']);
+});
+
+test('bridge bench leaves a real Pin delivery in both lanes and requires a transfer after linking', t => {
+  const h = startBench(t, 'load_bridge');
+  const [a, b, c, d] = h.masses;
+  for (const [first, last] of [[a, d], [b, c]]) {
+    assert.equal(first.pos.z, last.pos.z);
+    assert.ok(benchDistance(first.pos, last.pos) < KINETIC_LIMITS.bridge.maxDistance);
+    assert.ok(benchDistance(first.pos, last.pos) > FIELD_DEFS.seed.radius * 2);
+  }
+  const field = Object.create(fields);
+  field.init(h.ctx);
+  const seed = h.spawn({ type: 'massSeed', ownerId: h.player.id,
+    pos: { x: (a.pos.x + d.pos.x) / 2, z: a.pos.z },
+    data: { ownerId: h.player.id, massSeedState: { phase: 'active' } },
+    physicsBody: { mass: 20, radius: 7, dynamic: false, material: 'sensor' } });
+  h.state.massSeed = { phase: 'active', ownerId: h.player.id, seedId: seed.id };
+  h.state.player.tether = { active: true, targetId: a.id };
+  field._syncSeedLockField(h.state, h.state.fields);
+  field._syncHitches(h.state, h.state.fields);
+  assert.equal(h.state.fields.hitches[a.id], undefined);
+  a.pos.x = seed.pos.x - FIELD_DEFS.seed.radius + 2;
+  field._syncHitches(h.state, h.state.fields);
+  assert.equal(h.state.fields.hitches[a.id].sourceId, seed.id);
+  h.state.player.targetId = d.id;
+  h.field('well', d.pos);
+  assert.ok(h.runtime.getSnapshot().bridge);
+  h.check();
+  assert.equal(h.live.phase, 'trial', 'a link alone cannot count');
+  assert.equal(h.runtime.routeImpulse(a, { x: 100, z: 0 }, { chainId: 'bench-shove' }), true);
+  assert.ok(sumImpulses(impulsesOf(d)).x > 0);
+  h.check();
+  assert.deepEqual(h.resolutions, ['calibrated']);
+});
+
+test('a visiting pilot and tow keep their space when the bench opens', t => {
+  let tow;
+  const h = startBench(t, 'orbital_magazine', f => {
+    f.player.pos.x -= 48;
+    tow = f.spawn({ type: 'wreck', radius: 15, mass: 80, pos: { ...f.anchor } });
+    f.state.player.tether = { active: true, targetId: tow.id };
+  });
+  assert.deepEqual(tow.pos, h.anchor);
+  assert.equal(h.state.player.tether.targetId, tow.id);
+  assert.ok(benchDistance(h.live.vars.anchor, tow.pos) > 72 + tow.radius);
+  for (const m of h.masses) assert.ok(benchDistance(m.pos, tow.pos) > tow.radius + m.radius);
+});
 
 test('field trial is geographically deliberate and declining changes no inventory, bodies or capacitor', () => {
   const h = trialFixture();
