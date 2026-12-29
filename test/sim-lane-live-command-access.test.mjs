@@ -428,13 +428,16 @@ test('clock commands send the time-effects snapshot only when it changes, across
   laneDomEvent({ type: 'keyup', code: 'KeyW' });
   effects.set('test:hold', { scale: 0 });
   assert.equal(f.state.timeScale, 0);
+  assert.equal(f.commands().length, 3, 'the hold must stop the clock despite unacknowledged keys');
   effects.clear('test:hold');
   assert.equal(f.state.timeScale, 1);
+  assert.equal(f.commands().length, 4, 'resume must reach the worker before another key, frame or ACK');
   laneDomEvent({ type: 'keydown', code: 'KeyW' });
   laneDomEvent({ type: 'keyup', code: 'KeyW' });
 
   const batches = f.commands();
-  assert.equal(batches.length, 5);
+  assert.equal(batches.length, 6);
+  assert.deepEqual(batches.map(batch => batch.timeScale), [1, 1, 0, 1, 1, 1]);
   assert.deepEqual(batches[0].timeEffectsSnapshot?.requests, {}, 'first snapshot is never suppressed');
   assert.equal(batches[1].timeEffectsSnapshot, undefined, 'unchanged snapshot is not resent');
   assert.deepEqual(batches[2].timeEffectsSnapshot?.requests, { 'test:hold': { scale: 0 } });
@@ -443,6 +446,53 @@ test('clock commands send the time-effects snapshot only when it changes, across
   assert.deepEqual(batches[3].timeEffectsSnapshot?.requests, {}, 'release sends the cleared snapshot');
   assert.equal(batches[3].commands.some(command => command.t === 'timeEffects'), true);
   assert.equal(batches[4].timeEffectsSnapshot, undefined);
+  assert.equal(batches[5].timeEffectsSnapshot, undefined);
+  assert.deepEqual(batches.slice(4).map(batch => batch.commands[0].p.d.type), ['keydown', 'keyup']);
+});
+
+test('first picture release wakes flight immediately, but never lifts a concurrent hold', async t => {
+  const { holdOpeningPresentationUntilPaint } = await import('../src/render/pipelineReadiness.js');
+  const f = fixture(t);
+  const effects = createTimeEffects(f.state);
+  const render = f.state.render;
+  render.worldSubmittedFrames = 0;
+  holdOpeningPresentationUntilPaint(f.state, effects);
+  assert.equal(render.releaseOpeningPresentationHold(), false, 'no submitted frame');
+  render.worldSubmittedFrames++;
+  assert.equal(render.releaseOpeningPresentationHold(), true);
+  assert.deepEqual(f.commands().map(batch => batch.timeScale), [0, 1]);
+
+  holdOpeningPresentationUntilPaint(f.state, effects);
+  effects.set('ui:pause', { scale: 0 });
+  render.worldSubmittedFrames++;
+  assert.equal(render.releaseOpeningPresentationHold(), true);
+  assert.equal(f.state.timeScale, 0);
+  assert.equal(f.commands().length, 3, 'while held, unchanged pacing still waits on the outstanding batch');
+  effects.clear('ui:pause');
+  const batches = f.commands();
+  assert.deepEqual(batches.map(batch => batch.timeScale), [0, 1, 0, 1]);
+  assert.deepEqual(batches.at(-1).timeEffectsSnapshot.requests, {});
+  assert.equal(f.posts.some(msg => msg.kind === 'clockAck'), false);
+});
+
+test('a worker still silent after resume reports the oldest hold and the newer release', t => {
+  const f = timedFixture(t);
+  const effects = createTimeEffects(f.state);
+  f.lane.runner.prepareWithoutAdvance(); // send the initial UI state before the last worker reply
+  f.reply({ clockDiagnostics: { active: false, scale: 0, steps: 0 } });
+  effects.set('runtime:first-picture', { scale: 0 });
+  effects.clear('runtime:first-picture');
+  f.dispatch(513);
+  const episode = f.lane.getDiagnostics().freezeEpisodes.at(-1);
+  assert.ok(episode, 'a genuine gap after the hold lifts still opens a freeze episode');
+  const snapshot = episode.snapshot;
+  assert.deepEqual(snapshot.commandInFlightOps, ['timeEffects']);
+  assert.equal(snapshot.clockRequested, true);
+  assert.equal(snapshot.lastReportedActive, false);
+  assert.equal(snapshot.lastReportedScale, 0);
+  assert.equal(snapshot.commandInFlightScale, 0);
+  assert.equal(snapshot.latestCommandScale, 1);
+  assert.equal(snapshot.queuedCommands, 0);
 });
 
 test('pause, modal, docking, loading, visibility and recovery holds disarm the supervisor until resume', t => {

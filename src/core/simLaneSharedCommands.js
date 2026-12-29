@@ -10,9 +10,9 @@ export function installSimCommandSink(sink) {
 }
 export function uninstallSimCommandSink() { simCommandSink = null; }
 export function laneCommandSink() { return simCommandSink; }
-export function laneTimeEffectsSnapshot(snapshot) {
+export function laneTimeEffectsSnapshot(snapshot, enteringHold = false) {
   if (!simCommandSink) return false;
-  simCommandSink({ kind: 'timeEffects', snapshot });
+  simCommandSink({ kind: 'timeEffects', snapshot, enteringHold });
   return true;
 }
 

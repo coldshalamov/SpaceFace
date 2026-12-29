@@ -1743,8 +1743,6 @@ function buildLane({
     }
     workerClockCommandFlight = null;
     workerClockLatestCommandFlight = null;
-    workerClockCommandInFlight = false;
-    workerClockCommandInFlightSequence = 0;
     supervisor.sync();
     return true;
   }
@@ -1893,7 +1891,7 @@ function buildLane({
       return rpcPromise;
     }
     const queued = pushLaneCommand(envelopeRing, d);
-    flushDirectives();
+    flushDirectives({ enteringHold: d.kind === 'timeEffects' && d.enteringHold });
     return queued;
   }
 
@@ -2692,8 +2690,6 @@ function buildLane({
   let freezeSampler = null;
   let workerClockGeneration = 0;
   let workerClockCommandSequence = 0;
-  let workerClockCommandInFlight = false;
-  let workerClockCommandInFlightSequence = 0;
   let pendingAckEnd = 0;
   journal.onAck((end) => { if (!leanActive) pendingAckEnd = Math.max(pendingAckEnd, end); });
   let workerClockLastAppliedCommandSequence = 0;
@@ -2875,8 +2871,15 @@ function buildLane({
       shedEvents: d && Number.isSafeInteger(d.shedEvents) ? d.shedEvents : null,
       staleAckRecoveries: d && Number.isSafeInteger(d.staleAckRecoveries) ? d.staleAckRecoveries : null,
       workerSteps: d && Number.isSafeInteger(d.steps) ? d.steps : null,
+      clockRequested: workerClockRequested,
+      lastReportedActive: d?.active ?? null,
+      lastReportedScale: d?.scale ?? null,
       timerPending: d ? d.timerPending === true : null,
-      commandInFlight: workerClockCommandInFlight,
+      queuedCommands: envelopeRing.size,
+      latestCommandScale: workerClockLastCommandScale,
+      // The oldest outstanding command can be a stop even after resume has posted.
+      commandInFlightScale: workerClockCommandFlight?.timeScale ?? null,
+      commandInFlight: workerClockCommandFlight !== null,
       commandInFlightWallMs: workerClockCommandFlight
         ? Math.max(0, nowMs() - workerClockCommandFlight.sentMs) : null,
       commandInFlightOps: workerClockCommandFlight && Array.isArray(workerClockCommandFlight.ops)
@@ -2948,7 +2951,7 @@ function buildLane({
   }
 
   
-  function flushDirectives({ projectCursor = false, frame = false } = {}) {
+  function flushDirectives({ projectCursor = false, frame = false, enteringHold = false } = {}) {
     if (laneClosed || !ready) return;
     // LIFE-34B I2: while candidate-frozen nothing posts behind the stop —
     // ring contents and owed steps wait for resumeFromCandidate's flush.
@@ -2960,11 +2963,11 @@ function buildLane({
       frameSamplePending = true;
     }
     if (projectCursor) cursorProjectionPending = true;
-    // Flight edges and focus loss must pass a slow presentation reply.
-    // Outside flight the single in-flight batch keeps menu RPCs ordered.
-    const advancingFlight = workerClockRequested && state.mode === 'flight' && state.timeScale > 0;
+    // Send both edges of a flight hold past a slow reply. Once held, ordinary
+    // updates still queue in order until the worker replies or the last hold lifts.
+    const liveFlight = workerClockRequested && state.mode === 'flight' && (state.timeScale > 0 || enteringHold);
     const releasingFlight = blurReleasePending && state.mode === 'flight';
-    if (workerClockCommandInFlight && !advancingFlight && !releasingFlight) {
+    if (workerClockCommandFlight && !liveFlight && !releasingFlight) {
       if (queuedOperation) supervisor.sync();
       return;
     }
@@ -3044,14 +3047,13 @@ function buildLane({
     }
     postedSteps += Math.max(0, pendingSteps);
     pendingSteps = 0;
-    workerClockCommandInFlight = true;
-    workerClockCommandInFlightSequence = commandSequence;
     workerClockLastCommandScale = msg.timeScale;
     const sentMs = nowMs();
     const commandFlight = {
       kind: 'clockCommand',
       seq: msg.seq,
       commandSequence,
+      timeScale: msg.timeScale,
       sentMs,
       explicitStep: msg.steps > 0,
       ops: Array.isArray(msg.commands)
@@ -3230,7 +3232,7 @@ function buildLane({
       // Veil warm-up is opportunistic. Never bank busy frames as simulation
       // debt to burst through the next reply or spill past the reveal.
       if (state.render?.loadSession?.veil?.holdsSim === true
-          && (!ready || candidateFrozen || workerClockCommandInFlight || pendingSteps > 0)) return false;
+          && (!ready || candidateFrozen || workerClockCommandFlight || pendingSteps > 0)) return false;
       pendingSteps++;
       flushDirectives({ projectCursor: true });
       return true;
@@ -3538,7 +3540,7 @@ function buildLane({
         workerClockRequested,
         journalOverflows,
         workerClockGeneration,
-        workerClockCommandInFlight,
+        workerClockCommandInFlight: workerClockCommandFlight !== null,
         workerClockCommandSequence,
         workerClockLastAppliedCommandSequence,
         workerClockLastCommandScale,
@@ -3763,8 +3765,6 @@ function buildLane({
     if (!retired) try { resetFlightPictureHold(); } catch (_) { /* teardown */ }
     workerClockCommandFlight = null;
     workerClockLatestCommandFlight = null;
-    workerClockCommandInFlight = false;
-    workerClockCommandInFlightSequence = 0;
     channel.shutdown(nextToken(), laneError);
     return true;
   }

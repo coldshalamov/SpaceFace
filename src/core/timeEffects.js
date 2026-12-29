@@ -182,7 +182,7 @@ export function createTimeEffects(state) {
     return next;
   }
 
-  function publishLocal() {
+  function publishLocal(enteringHold = false) {
     const local = {};
     requests.forEach(({ holdUntilMs, ...request }, source) => {
       // Page and worker performance.now() have different origins.
@@ -190,7 +190,16 @@ export function createTimeEffects(state) {
       local[source] = Object.freeze(request);
     });
     snapshot = Object.freeze({ generation, revision: ++revision, requests: Object.freeze(local) });
-    laneTimeEffectsSnapshot(snapshot);
+    laneTimeEffectsSnapshot(snapshot, enteringHold);
+  }
+
+  function applyLocal(changed) {
+    // The lane sink posts synchronously. It must see the same rate as the
+    // revision it sends, especially when the first picture releases flight.
+    const wasAdvancing = effectiveScale > 0;
+    const next = applyMinimum();
+    if (changed) publishLocal(wasAdvancing && next === 0);
+    return next;
   }
 
   function storeRequest(source, request, holdUntilMs) {
@@ -211,10 +220,9 @@ export function createTimeEffects(state) {
     if (holdUntilMs !== undefined) stored.holdUntilMs = holdUntilMs;
     const previous = requests.get(source);
     requests.set(source, stored);
-    if (!previous || previous.scale !== stored.scale || previous.labSpeed !== stored.labSpeed
+    return applyLocal(!previous || previous.scale !== stored.scale || previous.labSpeed !== stored.labSpeed
       || previous.easeMs !== stored.easeMs || previous.releaseEaseMs !== stored.releaseEaseMs
-      || previous.holdUntilMs !== stored.holdUntilMs) publishLocal();
-    return applyMinimum();
+      || previous.holdUntilMs !== stored.holdUntilMs);
   }
 
   function expireAt(requestMap, deadline) {
@@ -265,8 +273,7 @@ export function createTimeEffects(state) {
       // A fresh snapshot from the other realm re-establishes its still-live requests. Old
       // lifecycle replies cannot resurrect an effect after a resume or a new route boundary.
       remoteRequests.clear();
-      publishLocal();
-      applyMinimum();
+      applyLocal(true);
       return true;
     },
     receive(origin, incoming) {
@@ -318,24 +325,22 @@ export function createTimeEffects(state) {
     clear(source, options) {
       assertSource(source);
       const removed = requests.get(source);
-      if (requests.delete(source)) {
+      const changed = requests.delete(source);
+      if (changed) {
         if (options && options.easeMs !== undefined) {
           assertEase(options.easeMs);
           pendingReleaseEaseMs = options.easeMs;
         } else if (removed && removed.releaseEaseMs > 0) pendingReleaseEaseMs = removed.releaseEaseMs;
-        publishLocal();
       }
-      return applyMinimum();
+      return applyLocal(changed);
     },
 
     reset() {
-      if (requests.size > 0) {
-        requests.clear();
-        publishLocal();
-      }
+      const changed = requests.size > 0;
+      requests.clear();
       // The other realm still owns its holds. A sim run reset must not release the loading
       // veil or a modal which presentation has not closed yet.
-      return applyMinimum();
+      return applyLocal(changed);
     },
 
     getEffectiveScale() {
