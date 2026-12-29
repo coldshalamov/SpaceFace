@@ -335,6 +335,10 @@ export const masslineImpacts = {
 
       const contact = lineSweepContact(player, mass, e, dt, filament);
       if (!contact) continue;
+      // Separation can move the victim back into the blade before this pass.
+      // Leave this strike to the actual solved pair, including its kill credit.
+      if (this._solved.some(hit => hit.tick === state.tick && hit.mass === mass && hit.victim === e
+        && hit.massGeneration === mass.occupantGeneration && hit.victimGeneration === e.occupantGeneration)) continue;
       if (filament && contact.crossed) {
         // The Filament owns no stun clock: publish the crossing with its stated length and let
         // tumbleStates apply the limits every other stun obeys (a hull heavier than yours shakes
@@ -582,6 +586,13 @@ function lineSweepContact(owner, target, victim, dt, filament = false) {
   const ry = finiteOr(victim.pos.y, 0) - ay;
   const t = (rx * dx + rz * dz + ry * dy) / (lengthSq + dy * dy);
   if (t <= SWEEP_ENDPOINT_MARGIN || t >= 1 - SWEEP_ENDPOINT_MARGIN) return null;
+  // A short line's fractional margin can end inside either physical hull.
+  // Use actual 3D separation so the exposed flank can still cut.
+  const r = Math.max(0, finiteOr(victim.radius, 0));
+  const near = r + Math.max(0, finiteOr(owner.radius, 0));
+  const far = r + Math.max(0, finiteOr(target.radius, 0));
+  if (rx * rx + ry * ry + rz * rz <= near * near
+    || (rx - dx) ** 2 + (ry - dy) ** 2 + (rz - dz) ** 2 <= far * far) return null;
 
   const nx = -dz / length;
   const nz = dx / length;

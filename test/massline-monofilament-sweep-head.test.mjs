@@ -265,6 +265,28 @@ test('sweep admission is taut, transverse, hostile-only, and swept between fixed
     'a fast hostile crossing from one side of the line to the other must not tunnel between ticks');
 });
 
+test('contact with either endpoint belongs to its hull, even outside the fractional margin', () => {
+  for (const x of [11, 88]) {
+    const h = createSweepHarness({ victim: { radius: 6, pos: { x } } });
+    h.system.update(DT, h.state);
+    assert.equal(h.sweeps.length, 0, 'a hull collision is not also a cut');
+  }
+  const clear = createSweepHarness({ victim: { radius: 6, pos: { x: 86.5, z: 6 } } });
+  clear.system.update(DT, clear.state);
+  assert.equal(clear.sweeps.length, 1, 'a glancing cut that clears the hull still counts');
+});
+
+test('a resolved whip strike keeps credit when separation leaves the victim inside the cutting span', () => {
+  const h = createSweepHarness({ victim: { radius: 6, pos: { x: 84 } } });
+  let strikes = 0;
+  h.bus.on('tether:whipImpact', () => strikes++);
+  h.bus.on('massline:sweepImpact', () => { h.victim.alive = false; });
+  h.system._solved.push({ tick: h.state.tick, mass: h.target, victim: h.victim, closing: 55, speed: 60, slung: false });
+  h.system.update(DT, h.state);
+  assert.equal(strikes, 1);
+  assert.equal(h.sweeps.length, 0);
+});
+
 test('an active Monofilament line queries a bounded corridor instead of scanning the world', () => {
   const h = createSweepHarness({
     ownerVel: { x: 0, z: 60 },
