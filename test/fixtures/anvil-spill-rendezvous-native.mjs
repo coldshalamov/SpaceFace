@@ -43,12 +43,19 @@ try{
  };
 
 
- key('Digit0',true);f.step(12);key('BracketLeft',true);f.step(8);key('BracketLeft',false);
+ // Let the latch settle, then tap the winch for 50 ms. Holding it for
+ // eight ticks launches this light pod past the bay at 31 WU/s (limit 8).
+ f.step(12);
+ key('BracketLeft',true);f.step(3);key('BracketLeft',false);
  let ready=false,preChoice=null;for(let i=0;i<600;i++){
   f.step();const left=receiver.data.itinerary.anvilSpillReturn.rendezvousRemainingS;
   if(i>0&&left===previousBudget&&!cancellationLogged){cancellationLogged=true;console.log(JSON.stringify({firstUnchargedTick:s.tick,nativeDiagnostic:nativeDiagnostic(),state:report()}));capture('first-cancellation');}
   previousBudget=left;if(i%30===0){capture('transport-'+i);console.log(JSON.stringify({sample:report()}));}
-  if(anvilSpillReturnQuote(s,receiver)){ready=true;break;}
+  // Coast six units inside the 24 WU intake before hailing. At the very
+  // lip a quote is already available after only eight units of travel.
+  const facts=anvilSpillReturnFacts(s,receiver);
+  if(facts?.ready && Math.hypot(pod.pos.x-facts.service.x,pod.pos.z-facts.service.z)<=18
+    && anvilSpillReturnQuote(s,receiver)){ready=true;break;}
   if(!pod.alive||!receiver.alive||!player.alive||pod.data.salvorClaimedBy)break;
  }
  if(ready){preChoice={relativeSpeed:Math.hypot(pod.vel.x-receiver.vel.x,pod.vel.z-receiver.vel.z),receiverSpeed:Math.hypot(receiver.vel.x,receiver.vel.z),budget:receiver.data.itinerary.anvilSpillReturn.rendezvousRemainingS};capture('pre-choice');s.player.targetId=receiver.id;sim.bus.emit('contactHail:request',{targetId:receiver.id});if(offer?.actions.some(a=>a.id==='return_gas'))sim.bus.emit('contactHail:choice',{requestId:offer.requestId,targetId:receiver.id,choice:'return_gas'});}
