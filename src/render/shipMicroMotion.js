@@ -2829,6 +2829,9 @@ export function createShipMicroMotionTracker() {
     // coughs and a sputtering gimbal — it reads dying before the kill lands.
     let critList = 0;
     let critCough = 0;
+    // These are angular offsets, not impulses. Feeding them back into the
+    // servo every frame pinned a rebooting bell to its stops at high Hz.
+    let yawOffset = 0, pitchOffset = 0;
     const hullMax = Number.isFinite(entity.hullMax) && entity.hullMax > 0 ? entity.hullMax : 0;
     if (hullMax > 0 && Number.isFinite(entity.hull)) {
       const frac = entity.hull / hullMax;
@@ -2839,7 +2842,7 @@ export function createShipMicroMotionTracker() {
           const c = Math.sin(simTime * 1.7 + rec.idlePhase * 2.3);
           critCough = Math.pow(Math.max(0, c), 14) * 0.02 * sev;
           rec.flinchShudder = Math.max(rec.flinchShudder, critCough * 6);
-          rec.gimbalYaw += Math.sin(simTime * 9.7 + rec.idlePhase) * 0.028 * sev;
+          yawOffset += Math.sin(simTime * 9.7 + rec.idlePhase) * 0.028 * sev;
         }
       }
     }
@@ -2893,8 +2896,7 @@ export function createShipMicroMotionTracker() {
     rec.gimbalYaw += (targetGimbalYaw - rec.gimbalYaw) * gimbalK;
     rec.gimbalPitch += (targetGimbalPitch - rec.gimbalPitch) * gimbalK;
 
-    // Subsystem reboot self-test: a short control-check sweep on the gimbal plus a roll rock,
-    // the way a pilot wiggles the stick after a bus comes back.
+    // On reboot the gimbal sweeps twice and the hull rocks once.
     let rebootRock = 0;
     if (rec.rebootT0 >= 0) {
       const rk = (simTime - rec.rebootT0) / REBOOT_S;
@@ -2902,7 +2904,7 @@ export function createShipMicroMotionTracker() {
         rec.rebootT0 = -1;
       } else {
         const renv = 1 - rk;
-        rec.gimbalYaw += Math.sin(rk * Math.PI * 4) * 0.10 * renv;
+        yawOffset += Math.sin(rk * Math.PI * 4) * (reducedMotion ? .025 : .10) * renv;
         rebootRock = Math.sin(rk * Math.PI * 2) * 0.022 * renv;
       }
     }
@@ -2912,14 +2914,14 @@ export function createShipMicroMotionTracker() {
     if (rec.subTumbleSpoolNow > 0.001) {
       const p = simTime * 33.0 + rec.idlePhase;
       const flail = (reducedMotion ? 0.35 : 1) * rec.subTumbleSpoolNow;
-      rec.gimbalYaw += Math.sin(p) * 0.085 * flail;
-      rec.gimbalPitch += Math.cos(p * 0.87) * 0.055 * flail;
+      yawOffset += Math.sin(p) * 0.085 * flail;
+      pitchOffset += Math.cos(p * 0.87) * 0.055 * flail;
     }
     rec.gimbalYaw = clamp(rec.gimbalYaw, -.29, .29);
     rec.gimbalPitch = clamp(rec.gimbalPitch, -.16, .16);
-    // Plume flare is multiplicative over the drive-state base (which resets scale every
-    // frame): unapply last frame's factor first so mock graphs without a drive driver
-    // cannot compound, then apply this frame's.
+    const bellYaw = clamp(rec.gimbalYaw + yawOffset, -.29, .29);
+    const bellPitch = clamp(rec.gimbalPitch + pitchOffset, -.16, .16);
+    // Remove the previous flare first, even on graphs without a drive driver.
     const boostFlash01 = rec.boostFlashT > 0 ? rec.boostFlashT / BOOST_FLASH_S : 0;
     const flare = 1 + boostFlash01 * 1.1 + (isBoosting ? 0.15 : 0);
     for (let i = 0; i < rec.bellCount; i++) {
@@ -2927,7 +2929,7 @@ export function createShipMicroMotionTracker() {
       const node = b.node;
       if (!node || !node.rotation) continue;
       const ds = b.demandScale == null ? 1 : b.demandScale;
-      const turn = node.rotation, yaw = b.baseY + rec.gimbalYaw * ds, pitch = b.baseZ + rec.gimbalPitch * ds;
+      const turn = node.rotation, yaw = b.baseY + bellYaw * ds, pitch = b.baseZ + bellPitch * ds;
       // A bell that has settled is left alone: each write re-measures the whole hull.
       if (Math.abs(turn.y - yaw) > GIMBAL_STILL || Math.abs(turn.z - pitch) > GIMBAL_STILL) {
         if (turn.isEuler) turn.set(turn.x, yaw, pitch);

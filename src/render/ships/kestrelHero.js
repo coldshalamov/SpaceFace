@@ -3,6 +3,7 @@
 // +X forward, +Y up, +Z starboard, metres. The finished hull is 28 m long, ~14 m wide, ~6 m tall.
 import * as THREE from 'three';
 import { attachDamageStateDriver } from './kestrelDamage.js';
+import { createDriveSpool } from './driveSpool.js';
 import {
   addBox, addCylinderX, addMesh, addSocket, addTorusX, attachShipDecals,
   emissiveMaterial, extrudeXZGeometry, glowMaterial, loftXGeometry,
@@ -360,18 +361,14 @@ export function buildKestrelHero(entity) {
   // Micro-motion is restrained and state-linked. The drive responds to actual speed; no ornamental
   // animation runs merely to announce that the asset has animation.
   fan.frustumCulled = false;
+  const advance = createDriveSpool(fan.rotation.x);
   // The renderer calls this once per presented frame. The argument is the wall clock, which
   // keeps spinning through pause, so the fan reads the sim stamp instead.
   root.userData.updateDriveState = function updateDriveState(liveEntity) {
     const now = presentationSimTime();
     const src = liveEntity || entity;
-    const vx = src && src.vel && Number.isFinite(src.vel.x) ? src.vel.x : 0;
-    const vz = src && src.vel && Number.isFinite(src.vel.z) ? src.vel.z : 0;
-    const speed = Math.hypot(vx, vz);
-    const drive = Math.min(1, speed / 135);
-    // The parked station preview has zero velocity. At rest the drive is machinery, not an idle
-    // spinner: only real thrust may advance the fan or pulse the exhaust surfaces.
-    if (drive > 0.005) fan.rotation.x = now * (1.5 + drive * 8.0);
+    const { drive, angle } = advance(src?.vel, now);
+    if (fan.rotation.x !== angle) fan.rotation.x = angle;
     const pulse = 1 + Math.sin(now * 9.0) * drive * 0.05;
     driveCore.scale.setScalar(pulse * (0.92 + drive * 0.16));
     plume.scale.setScalar(0.82 + drive * 0.46 + Math.sin(now * 7.0) * drive * 0.025);
