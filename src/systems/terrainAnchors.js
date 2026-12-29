@@ -23,6 +23,7 @@ import { bumpCollidesFlipEpoch, indexedTypeScan } from '../world/livingWorldView
 import { swarmPlacementIsClear } from './swarmSafety.js';
 import { markFieldRockAtRest, findClearSpawnPoint } from './spawnClearance.js';
 import { entityIndexReady } from '../core/entityIndexRead.js';
+import { createPressTrials } from './pressTrials.js';
 import {
   PALLAS_REEF_MINES,
   PALLAS_REEF_MINE_BODY,
@@ -221,6 +222,7 @@ export const terrainAnchors = {
     this.state = ctx.state;
     this.bus = ctx.bus;
     this.helpers = ctx.helpers;
+    this._pressTrials = createPressTrials(ctx);
     this._resetRunRandom();
     this._unsubs = [];
     if (this.bus && typeof this.bus.on === 'function') {
@@ -238,11 +240,13 @@ export const terrainAnchors = {
   },
 
   destroy() {
+    this._pressTrials?.reset();
     for (const off of this._unsubs || []) { if (typeof off === 'function') off(); }
     this._unsubs = [];
   },
 
   newGame() {
+    this._pressTrials?.reset();
     this._resetRunRandom();
   },
 
@@ -253,7 +257,7 @@ export const terrainAnchors = {
     this._rng = this.helpers.mulberry32(this.helpers.hash32(seed, 'terrainAnchors'));
   },
 
-  update() {},
+  update() { this._pressTrials?.update(); },
 
   _onTelegraph(payload) {
     const state = this.state;
