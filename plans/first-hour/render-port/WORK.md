@@ -1,5 +1,7 @@
 # SpaceFace · renderer port cards
 
+**Reference cards.** Use [Codex E–G](../CODEX_FLIGHT.md) for the current renderer assignment and decision. Reuse individual checks as needed.
+
 Print one card with `node scripts/engine/render-port/queue.mjs --job=R1`. Commands below use the repository root. [Goal](GOAL.md) · [Checks](CHECKS.md). The hull, pixel and queue tools exist. Other new names below are implementation tasks. Introduce only what the first live caller needs. Time boxes limit investigation before trying the alternative. They do not certify a pass.
 
 ## R0 Freeze one workload and calibrate the device

@@ -1,6 +1,6 @@
 # SpaceFace • Make the throw worth telling someone about
 
-Start at the [build map](../../build_map.md#which-plan-to-use). This page connects player situations to older implementation briefs. Use the [current jobs](fh2-jobs.json), [first-fight decisions](briefs/dir.hit-game.md) and [engineering outcomes](foundation/FOUNDATION.md) to decide what is active.
+Start at [work in progress](../../build_map.md#work-in-progress) for Blood, Adventure and Codex assignments. This page connects player situations to older implementation briefs. Use the [product backlog](fh2-jobs.json), [first-fight decisions](briefs/dir.hit-game.md) and [engineering outcomes](foundation/FOUNDATION.md) for unassigned work.
 
 ## First-hour design
 

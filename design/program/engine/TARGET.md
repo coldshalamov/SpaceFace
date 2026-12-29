@@ -5,7 +5,7 @@ Swarm and Adventure share that path. The expensive cases differ. A pack breaking
 stresses contact and retirement, a busy port stresses queries, and Continue has to restore
 the right ship, cargo and attachments before control returns.
 
-This map describes the running engine. Each **target** points to its owner in the
+Check [current assignments](../../../build_map.md#work-in-progress) and the [Blood handoff](../../../plans/first-hour/BLOOD_FOUNDATION.md) before changing combat, workers or shared rendering. This map describes an earlier shared engine. Follow live callers where they have moved. Each **target** points to its original owner in the
 [work list](../../../plans/first-hour/fh2-jobs.json). See [invariants](INVARIANTS.md)
 for the numbered contracts, [playable flight](../../overhaul/10_ENGINE.md) for the
 player's acceptance criteria and [performance](../../../plans/first-hour/PERFORMANCE-PLAN.md)

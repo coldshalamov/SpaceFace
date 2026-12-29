@@ -7,15 +7,23 @@ Build the moment when the thing trying to kill you becomes your ammunition. In S
 <a id="1-where-to-start"></a>
 ## Which plan to use
 
-**Start here on master.** Finish the tug, the fight, the engine and the first working shift. The director can
-replace any proposed design or work order with a better one that serves the owner's goal. Give a builder a
-complete player experience. The board supplies ideas and starting points. See [Direct the game](AGENTS.md#direct-the-game).
+**Start on local master.** Finish the tug, the fight, the engine and the first working shift. The owner's current assignment comes first. Use [working together](AGENTS.md#working-together) and the [fast loop](docs/AGENT_FAST_LOOP.md#land-a-change) for delivery.
+
+### Work in progress
+
+| Change | Start here |
+|---|---|
+| Combat, steering, crowd simulation, projectile and battle presentation | [Blood handoff](plans/first-hour/BLOOD_FOUNDATION.md). Claude builds on `blood-core`. Run `node plans/first-hour/blood-join.mjs` to compare the committed inputs. After adoption, extend the integrated owner on master. |
+| Persistent Adventure, mission continuity, economy and saves | [Muse's world assignment](plans/first-hour/ADVENTURE_WORLD.md). Share a fixture with the battle owner when a reward, identity or save crosses that boundary. |
+| Flight controls, launch, regressions, renderer and integrating Blood | [Codex flight campaign](plans/first-hour/CODEX_FLIGHT.md). At handoff, [incorporate the tested game](plans/first-hour/BLOOD_FOUNDATION.md#land-blood) before opening more work on shared paths. Keep WebGL working through any WebGPU experiment. |
+
+These assignments take precedence over older implementation briefs. Use the product board below for unassigned work and player decisions. Reuse the same repair and evidence across plans. Do not start a second implementation to satisfy another list.
 
 | When you need… | Use… |
 |---|---|
 | How flight should look and feel | [Flight art direction](design/bible/areas/art-direction.md) and [effects](design/bible/areas/vfx.md). The pilot flies alone in chase. Overhead, the mouse gives the swarm its own aim. Carry that distinction, the weight of the hardware and the colour of each force into new levels. Use [hull silhouettes](design/bible/areas/art-direction.md#the-silhouette-is-a-promise) for the first choice of ship and gun and [derelict lighting](design/overhaul/07_LOOK_AND_LIGHT.md#derelict-lighting-in-flight) for wrecks. The December 26 direction supersedes older blanket bans on rings and cool light. |
 | The owner's intent or a decision that changed | The current request and the latest applicable [ruling](design/overhaul/00_RULINGS.md). [The game in the owner's words](design/overhaul/01_THE_GAME.md) gives the larger idea. [AGENTS.md](AGENTS.md) covers working in this checkout. |
-| What to build next | [Production boards](#production-boards) below and the [one work list](plans/first-hour/fh2-jobs.json). Change the affected row when a decision changes. A paragraph in an old brief never creates work on its own. |
+| What to build next | [Work in progress](#work-in-progress), then [production boards](#production-boards) and the [product backlog](plans/first-hour/fh2-jobs.json). Change the affected row when a decision changes. A paragraph in an old brief never creates work on its own. |
 | How it should play | [The hit-game sheet](plans/first-hour/briefs/dir.hit-game.md) owns the first fight and haul numbers. The [bible](design/bible/README.md) owns individual design decisions. Use [the area index](#the-whole-game-area-by-area) to go straight to the one you need. A starting value is a playtest proposal. |
 | How to build it | [Foundation](plans/first-hour/foundation/FOUNDATION.md) for engineering outcomes, [module map](docs/MODULE_MAP.md) for current owners and [recipes](docs/BUILD_RECIPES.md) for the ordinary path into the game. Check the live producer when a dated status line disagrees with code. |
 | Where the rest of the launch game lives | **[World design · PR #1368](https://github.com/coldshalamov/SpaceFace/pull/1368)** holds the sector plans, room variations, routes, encounters, model lists and visual references. Keep iterating there. Foundation workers can skip the PR. |
@@ -51,12 +59,12 @@ node plans/first-hour/fh2-status.mjs --find=rope
 node scripts/fleet/fnd-packet.mjs SIM-HAUL-LET-GO --dry-run
 ```
 
-The number is this batch's width: it counts only the picks made here, not workers already active, queued or claimed. Unsaved edits, claims and busy neighbours are notes on a pick (`dirty`, `shared`), never reasons to hold a job back; only unfinished prerequisites, scope, board, deferral and width leave a job out. Add `--explain` to see why a job was left out. A named `--only` can also bypass an unfinished prerequisite.
+The number counts this batch's picks. A pick is a suggestion. Check `dirty`, `shared` and `blood-core` notes before assigning a writer. The Blood note compares declared paths with committed source changes on the branch. Check shared event and save contracts even when filenames differ. Give any overlap to one owner and advance independent work. Add `--explain` for exclusions. A named `--only` can bypass an unfinished prerequisite.
 
 - **INFERENCE** is the small-work view of the same list. Use it to apply settled wording, fill specified data or make another bounded edit with an obvious check. The older `ember` view also contains specialist work. A short diff can still change a save, a replay or how the game feels.
 - **Engine, design, UI, art and sound** take changes requiring judgement or integration. Work through the path a player actually uses. Keep the producer, its ordinary callers and the focused check together.
 - Use [fnd-add](scripts/fleet/fnd-add.mjs) and [fnd-edit](scripts/fleet/fnd-edit.mjs) for the work list. Reuse an existing job first. Keep retired work findable. `scope: later`, sales at 97 and individual holds at 100+ stay out of automatic work. 99 can still be engine upkeep.
-- One verifier handles the batch's boot, replay changes and actual feel. Give them the move to try and the failure to watch for. A builder runs the relevant checks and names intentional simulation changes. Skip duplicate reports.
+- Land each checked change locally. Share costly checks across the affected routes. One verifier handles any necessary boot, replay comparison or play judgement. Give them the move to try and the failure to watch for.
 
 ### Director board
 
@@ -142,8 +150,8 @@ it one owner, move the ordinary callers and remove the superseded paths. Migrate
 |---|---|---|
 | Boot and travel | [Prepare the actual destination](plans/first-hour/briefs/fh2-departure-partition.md). One session owns the world generation, resources and first usable frame. [Ready actors](plans/first-hour/briefs/fh2-departure-actors.md) cannot depend on the first frame they block. Publish one immutable result. Replace subsequent scene scans with [changed resources](plans/first-hour/briefs/fh2-departure-ticket.md). | New Adventure, Continue with a custom ship, Retry, or a U-turn through the same gate |
 | Content build | [Bake stable room geometry](plans/first-hour/briefs/fh2-departure-release.md) and deduplicate shader variants by pass at build time. Driver-specific linking still belongs to the live context. Keep machinery, break points, sockets, collision and independent lights addressable. | First encounter with a busy berth, first lit explosion, or a press starting to move |
-| Simulation | The fixed step owns contacts, flight and resource settlement. Keep stable identities for things the pilot can interact with. Replace the rest of the object-per-projectile update path with dense rows and ordered hit records. Give stationary geometry its own persistent index. | A volley crosses a mining operation while a ship is attached to a cable |
-| AI | [Classify once](plans/first-hour/briefs/fh2-rush-split.md). Run a shared query per occupied neighbourhood. Each pilot still interprets its own view. Move individual enemies off the tactical stack only after their attack, tell, interruption and recovery are expressed in the cheaper motor. | A formation splits around a freighter and one member becomes a thrown object |
+| Simulation | The fixed step owns contacts, flight and resource settlement. Keep stable identities for things the pilot can interact with. Follow the [Blood owner](plans/first-hour/BLOOD_FOUNDATION.md) for projectile rows, hits and spatial queries. Retire superseded paths once covered. | A volley crosses a mining operation while a ship is attached to a cable |
+| AI | Compare the [crowd brief](plans/first-hour/briefs/fh2-rush-split.md) with the actual Blood steering and route tables before assigning work. Preserve individual attacks, tells, interruption and recovery. | A formation splits around a freighter and one member becomes a thrown object |
 | Destruction | Share the solved impulse, local contact and identity across hull, severed part, effects, camera and sound. Keep a continuous angular pose. Only consequential pieces enter collision. Cosmetic fragments use instance buffers and expire off the simulation clock. | A glancing shot turns an enemy end over end, the enemy hits a second ship and the surviving engine still has resale value |
 | Rewards and persistence | A single outcome identifies the victim life, responsible pilot and cargo. Resolve once, present many ways. Persist skills on the pilot, installed hardware on its hull and a Swarm draft on its run. [The launch snapshot](plans/first-hour/briefs/fh2-carry-fitted.md) keeps the traits already in flight. | Pull a rig off an old ship and see exactly which trick remains on the new one |
 | Interface | Let bound actions supply prompts, one owner decide input focus and the current objective provide its next physical action. The pause menu, controller, touch and keyboard must work after a failed start, a death, an intermission and a resume. | The first level-up interrupts a fight while the player is still holding fire |

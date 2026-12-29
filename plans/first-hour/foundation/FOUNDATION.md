@@ -4,7 +4,7 @@
 
 ## Start here
 
-[Implementation jobs](../fh2-jobs.json) are the only work list. [Builder instructions](BUILD-RULES.md) explain how to take one job. The director previews the next compatible group with `node scripts/fleet/fnd-next.mjs 3`. A reported crash, lost input, corrupt progress or broken player route takes precedence. Then address motion, visibility and playability together. A completed job records a code change. It cannot close an outcome on its own.
+Check [active assignments](../../../build_map.md#work-in-progress) first. For unassigned product work, [implementation jobs](../fh2-jobs.json) and [builder instructions](BUILD-RULES.md) feed `node scripts/fleet/fnd-next.mjs 3`. A reported crash, lost input, corrupt progress or broken player route takes precedence. Then address motion, visibility and playability together. A completed job records a code change. It cannot close an outcome on its own.
 
 | Design source | Which decision it supplies |
 |---|---|
@@ -90,7 +90,7 @@ Read any brief from the [job list](../fh2-jobs.json) with `node plans/first-hour
 
 ## Running the work on one laptop
 
-Builders take batches of related work, run the tests for what they changed, commit and move on. One verifier boots the game, runs the replay checks and gets the second-model review once per batch, extending that one session to the affected routes. See [how to run a batch](BUILD-RULES.md).
+Builders commit focused, checked repairs as soon as they work. Use the [verification guide](../../../docs/AGENT_FAST_LOOP.md#land-a-change) to choose any shared route, replay or hardware check. One verifier covers the affected boundary. Keep the independent reviews specified by the active assignment. See [how to run a batch](BUILD-RULES.md).
 
 A whole-directory cleanup needs an actual list of surviving files before it can go to a worker. Only a player-facing improvement in the same product justifies moving the Play version.
 

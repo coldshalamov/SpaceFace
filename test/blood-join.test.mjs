@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+
+const script = fileURLToPath(new URL('../plans/first-hour/blood-join.mjs', import.meta.url));
+
+test('Blood adoption preserves joined fixes and both histories without moving master or including dirty work', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'sf-join-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const env = { ...process.env };
+  for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR']) delete env[key];
+  const call = (cmd, ...args) => execFileSync(cmd, args, { cwd, env, encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true }).trim();
+  const git = (...args) => call('git', ...args);
+  const run = (...args) => call(process.execPath, script, ...args);
+  const commit = file => {
+    writeFileSync(join(cwd, file), file);
+    git('add', '--', file);
+    git('commit', '-qm', file, '--', file);
+    return git('rev-parse', 'HEAD');
+  };
+  git('init', '-q', '-b', 'master');
+  git('config', 'user.email', 'fixture@example.invalid');
+  git('config', 'user.name', 'Fixture');
+  git('config', 'commit.gpgSign', 'false');
+  git('config', 'core.hooksPath', join(cwd, 'no-hooks'));
+  const base = commit('base');
+  git('switch', '-qc', 'blood-core');
+  const blood = commit('combat');
+  git('switch', '-qc', 'review/blood-check-8c512c6e90-21a057511a');
+  const early = commit('joint-fix');
+  git('switch', '-q', 'master');
+  const master = commit('world');
+  assert.match(run('status'), /master 1 commits, Blood 0/);
+  assert.throws(() => run('prepare', master, blood, early), /missing master/);
+  assert.throws(() => run('prepare', base, blood, early), /master moved/);
+  git('switch', '-q', 'review/blood-check-8c512c6e90-21a057511a');
+  git('merge', '-q', '--no-edit', 'master');
+  const joined = git('rev-parse', 'HEAD');
+  git('switch', '-q', 'master');
+  writeFileSync(join(cwd, 'base'), 'other builder');
+  git('add', 'base');
+  const index = git('write-tree');
+  const id = run('prepare', master, blood, joined).match(/candidate ([a-f0-9]{40})/)[1];
+  assert.match(run('verify', id), /Identity only/);
+  assert.equal(git('rev-parse', 'HEAD'), master);
+  assert.equal(git('write-tree'), index);
+  assert.equal(git('show', '-s', '--format=%P', id), master + ' ' + blood);
+  assert.equal(git('rev-parse', id + '^{tree}'), git('rev-parse', joined + '^{tree}'));
+  assert.equal(git('rev-list', '--merges', '--count', master + '..' + id), '1');
+  const wrong = git('commit-tree', master + '^{tree}', '-p', master, '-p', blood, '-m', 'Wrong\n\nRehearsal: ' + joined);
+  assert.throws(() => run('verify', wrong), /tree differs/);
+  git('commit', '-qm', 'other builder lands');
+  assert.throws(() => run('verify', id), /Parents changed/);
+  git('merge', '-q', '--no-edit', id);
+  assert.match(run('status'), /contains blood-core/);
+});

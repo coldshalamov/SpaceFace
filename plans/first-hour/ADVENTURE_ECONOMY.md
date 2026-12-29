@@ -1,5 +1,7 @@
 # Muse assignment — Adventure cargo, trade and station services
 
+**Completed assignment.** Use [Adventure World](ADVENTURE_WORLD.md) for current work and [Land Blood](BLOOD_FOUNDATION.md#land-blood) for integration. The original steps below are regression references.
+
 Make earnings, freight and purchases reliable through partial work, failure, dock changes and Continue. This replaces the renderer sprint. Work in the main SpaceFace checkout on local `master`. Keep the [shared queue and handoff rules](BLOOD_FOUNDATION.md#github-checks-and-optional-tuning). Read the latest `.devshots/blood-foundation/{muse,claude}.md` updates. Check current edits before writing.
 
 ## Start here

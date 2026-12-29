@@ -4,7 +4,7 @@ This is the player-facing standard for Swarm and Adventure. The
 [engine map](../program/engine/TARGET.md) describes the implementation,
 [the invariants](../program/engine/INVARIANTS.md) identify the owners and
 [the performance plan](../../plans/first-hour/PERFORMANCE-PLAN.md) holds budgets
-and dated readings. The [work list](../../plans/first-hour/fh2-jobs.json) orders changes.
+and dated readings. Check [active assignments](../../build_map.md#work-in-progress) before taking a new [product job](../../plans/first-hour/fh2-jobs.json).
 
 ## The goal
 

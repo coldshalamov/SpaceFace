@@ -1,5 +1,7 @@
 # CPU, parallel execution and loading
 
+**Reference cards.** Check [current owners](../../../build_map.md#work-in-progress) before reusing a probe. The old sprint and its branch sequence are retired.
+
 Print one job with `node scripts/engine/render-port/queue.mjs --job=A3`. Run `node scripts/engine/render-port/check.mjs A3` with your edited paths after `--`. These groups exercise existing contracts. Add the direct comparison for the code you change. [Commands and decisions](CHECKS.md) · [Renderer](WORK.md)
 
 ## A0 Find what holds up the next picture

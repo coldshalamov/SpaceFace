@@ -1,6 +1,6 @@
 # SpaceFace · make Adventure draw faster
 
-Give this job to one senior engineer with authority to change the renderer. Keep the old optimization branch intact. Pause the 20-job sprint. A0–A6, C0 and R0–R11 are references. Their order, schedules and completion counts do not apply. Do not start another renderer port, raise shader concurrency or tune simulation while this experiment is open.
+**Historical experiment.** Use [Codex flight E–G](../CODEX_FLIGHT.md) for current work and [Blood handoff](../BLOOD_FOUNDATION.md) for ownership. The older sprint, its branch instructions, gates and completion counts are retired. Reuse the measurements and targeted probes below where applicable.
 
 ## First experiment
 

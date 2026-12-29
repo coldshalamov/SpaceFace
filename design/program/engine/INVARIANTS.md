@@ -4,7 +4,7 @@ Use these stable rule numbers to find the code responsible for a player-visible 
 The [engine map](TARGET.md) follows one action through the system.
 The [owner's rulings](../../overhaul/00_RULINGS.md) govern play. Each **target** names a
 foundation row in the [work list](../../../plans/first-hour/fh2-jobs.json).
-A target describes unfinished work. The sections retain their numbers for incoming references.
+Check [current ownership](../../../build_map.md#work-in-progress) and the live producer before treating a target as unfinished. The sections retain their numbers for incoming references.
 
 ## 1. Simulation, time and transport
 

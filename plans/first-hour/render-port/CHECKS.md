@@ -1,6 +1,6 @@
 # SpaceFace performance checks
 
-[Current assignment](GOAL.md) · [CPU reference](CPU.md) · [Renderer reference](WORK.md). Run only the check that decides the next edit.
+[Current assignment](../CODEX_FLIGHT.md) · [Earlier experiment](GOAL.md) · [CPU reference](CPU.md) · [Renderer reference](WORK.md). These are historical probe recipes. Follow the [fast loop](../../../docs/AGENT_FAST_LOOP.md#land-a-change) for current delivery. Run only the check that decides the next edit.
 
 ## Adventure drawing
 

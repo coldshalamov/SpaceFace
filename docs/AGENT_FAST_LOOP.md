@@ -3,12 +3,30 @@
 
 Find the first file to open before running anything. The lookup uses the current checkout, including local edits.
 
+## Land a change
+
+Check [active owners](../build_map.md#work-in-progress) before assigning overlapping work. Show the failure or the cost. Fix its owner, exercise the real path and one counterexample, then commit just those paths. Keep building while the queue tests committed work. Reserve the full player route for questions the smaller check cannot answer.
+
+| Change | Start with | Escalate when |
+|---|---|---|
+| Game rule, event or calculation | A small seeded test through the real producer and consumer | A recorded outcome moves, or two systems disagree. Replay the affected case first. |
+| Save, restart, worker or native boundary | Temporary store and old data, one real worker exchange, joined fixture or pinned rebuild as appropriate | A transition, persistence or boot depends on the change. Combine affected steps into one route. |
+| Input, presentation, loading or recovery | Real handler with a short input trace, UI bench, captured frame or delayed-resource fixture | A player must see, hear, control or recover something. Inspect the relevant route once on the joined batch. |
+| Speed | Work counts and a matched fixture for the costly stage | Use a hardware flight pair for a credible end-to-end claim. GitHub can compare CPU work and correctness. |
+| Plan or tool | Preview the generated instructions, run its isolated tests or validate links | The change also affects a running game path. |
+
+Reuse a matching run before dispatching another. When an input changes, test the affected edge again. A result from a parent helps diagnose a regression. Final acceptance still follows the exact candidate, including the [Blood checks](../plans/first-hour/BLOOD_FOUNDATION.md#land-blood). Split only the failing group. Keep a private note of the tested SHA, command or run ID and first failing observation.
+
+Use `node scripts/ci/integration.mjs --status` on main. Local master goes to `foundation/integration` through the queue. Claude can publish checked Blood checkpoints to `foundation/blood-qa`. Check that the **published** ref contains your change and confirm `gh run view <run> --json headSha,status,conclusion` before using the result. A previous batch or a queued run is still missing evidence for a new fix.
+
+## Commands
+
 | Question | Command |
 |---|---|
 | Run my chosen tests with just my edits | `npm test -- src/core/gameState.js test/activity-quiet-walls.test.mjs` shows failures and totals. Append `--verbose` for full logs and stacks. |
 | Compare Swarm and Adventure flight against a commit | `npm run flight -- HEAD` measures 20 seconds under fire in each opening, with both sources frozen. Check frame gaps and simulation pace beside draws per second. |
-| Run selected Node tests on GitHub while the laptop is busy | After pushing your checked commit, run `gh workflow run all-tests.yml --ref <branch> -f tests="test/entity-column-transforms.test.mjs test/ci-failures-report.test.mjs"`. Add `-f source_only=true` when only src, scripts, test, styles, vendor and the workflows are needed. Push checks still run the full suite. |
-| Compare worker cost on GitHub | After pushing, run `gh workflow run fight.yml --ref master -f before=<commit>`. Each scene gets a runner with both revisions. The summary withholds ratios if the game state or populations differ. |
+| Run selected Node tests on GitHub while the laptop is busy | For missing coverage on a published ref use `gh workflow run all-tests.yml --ref <branch> -f tests="test/entity-column-transforms.test.mjs test/ci-failures-report.test.mjs"`. Add `-f source_only=true` only when the sparse checkout includes every dependency. Tests using plans/, including blood-join, need the ordinary checkout. Push checks still run the full suite. |
+| Compare worker cost on GitHub | Run `gh workflow run fight.yml --ref <branch> -f before=<commit>` with a reachable baseline. Each scene gets a runner with both revisions. The summary withholds ratios if the game state or populations differ. |
 | Try several worker settings or implementations | [Parallel measurements](#parallel-measurements) compare up to 20 pairs per request. Reuse existing tests. |
 | Compare the same worker fight against a commit | `npm run fight -- --source-baseline=HEAD` with local edits, or add `--scene=adventure` |
 | Check a shared scenario fixture | `npm test -- test/helpers/salvageTenderFixture.mjs` |

@@ -1,6 +1,6 @@
 # Engine target
 
-**Status: ideal target, not yet reconciled with the code read.** 22 December 2026.
+**Design reference from 22 December 2026.** Follow [active assignments](../../build_map.md#work-in-progress) for implementation order. Use [Codex E–G](../../plans/first-hour/CODEX_FLIGHT.md) for rendering decisions on the joined game.
 
 Two independent designs and two cross-examinations were merged into this one decision. No game, test or benchmark
 was run for it. Numbers marked *proposed* are design targets nobody has measured. Until the code read reconciles this
@@ -9,14 +9,14 @@ page, [TARGET](../program/engine/TARGET.md) describes the running engine and the
 
 ## 1. The decision
 
-1. **Stay on WebGL2. No WebGPU port and no second renderer.** One gated trial can reopen this (section 3).
+1. **Keep WebGL2 working.** Evaluate a bounded WebGPU alternative against the actual bottleneck (section 3).
 2. **Keep** the 60 Hz simulation worker, Rapier 3D, shared-memory snapshots, the save format, Web Audio and HTML menus.
 3. **Change how the picture is made.** Everything solid is drawn one way, everything hot is a light, and nothing is
    prepared twice.
 4. **Grow the owners we already have.** The instance layer becomes the one table of parts, the load session the one
    loading list, and the Foundry's light map the light map of every place. No new core is written beside them.
-5. **The frame waits for our own code.** Trial 1 ran on 23 December (section 4): with every draw call thrown away the
-   picture was no faster. So the table of parts and the end of scene walks come first.
+5. **Measure the current bottleneck.** Trial 1 on 23 December found no gain from discarding draw calls in its scene.
+   Recheck the limiting stage when the scene, combat engine or hardware changes.
 
 What it is for: a haul with weight, a crowd that parts, and a release the player sees on the picture where it happens.
 
@@ -135,8 +135,7 @@ pictures in trial 4. The [hit-game sheet](../../plans/first-hour/briefs/dir.hit-
 
 ## 3. WebGPU
 
-**Decision: do not port. WebGPU is a good choice for a game started today, but nothing shows it would fix what is slow in
-this one.**
+Keep the current renderer as the default while testing whether WebGPU helps the measured cost of the current game. The observations below predate the combined Blood build.
 
 ### Evidence
 
@@ -172,20 +171,14 @@ from 24.2 to 22.7 ms, and from 55.1 to 45.2 ms at four times the pixels. A
 Complete pipeline state known up front, cheaper state changes, and smoke and grit that a passing haul really pushes aside in
 thousands of pieces. That last one is a picture no player has seen here, and it is the best reason to come back.
 
-### What reopens it
+### What earns a wider trial
 
-Trial 5 passing. A pass means one whole port after the shader cut, with WebGL2 deleted in the same change. Anything less
-closes the question until Swarm is on sale.
+Replay equivalent content through one expensive pass. A repeatable saving after transfers and integration, with matching visuals, opens an opt-in joined slice. Check ordinary flight, crowd load, recovery and WebGL fallback before considering any default change. A benchmark does not authorize deleting WebGL2.
 
-## 4. Trials before this is final
+<a id="4-trials-before-this-is-final"></a>
+## 4. Earlier trial designs
 
-The director runs these. Quiet machine, plugged in, builders stopped, inside game-lock, one at a time.
-States alternate inside one session for four rounds. A result counts only if it has the same sign every round and beats the
-gap between two ordinary blocks. Write watts beside every number. Repeat an unclear trial once, then take its default.
-
-What has to be built first, and no more than this: trial 1, three new states and a timer in `scripts/lib/frameCostDiag.mjs`; trial 2,
-one blank page that compiles a shader list; trial 3, a comparison build with the other delay and a trace; trial 4, one page of about
-800 lines; trial 5, the same page again for WebGPU, only if its gate opens.
+These are optional diagnostics. Choose the one that answers the open question. Reuse the existing instrumentation and reserve a quiet, plugged-in hardware session under game-lock for a performance claim. Follow the [fast loop](../../docs/AGENT_FAST_LOOP.md#land-a-change) for normal development.
 
 ### Trial 1. What does the frame wait for? Run first
 
@@ -266,15 +259,7 @@ picture and a ten-second loop.
 
 ### Trial 5. Is there a prize in WebGPU? Gated
 
-Open it only if trial 1 names the number of calls, or if graphics time still misses 12 ms after the solid shader and final
-image are cut. **First question:** does the packaged window give a real hardware adapter, with the Steam overlay on top? If
-not, the trial ends there.
-
-Then build trial 4's page a second time in plain WebGPU, with no indirect draws, and add a busy setting that copies the live
-flight's draws and material changes. Alternate the two.
-
-**Pass:** at least 3 ms saved at p95 on the stage that limits the frame, in every round at the busy setting, with total processor
-time no higher and no lost device in 20 minutes. **Default: WebGL2.**
+Use [Codex G1–G4](../../plans/first-hour/CODEX_FLIGHT.md) for the experiment and decision. Require the real adapter and actual backend. When testing the packaged Steam experience, verify overlay behavior there. Preserve the WebGL2 fallback.
 
 ## 5. What replaces what
 

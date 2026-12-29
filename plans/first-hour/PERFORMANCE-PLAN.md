@@ -1,12 +1,12 @@
 # SpaceFace performance plan
 
 This page holds the reference targets, the laptop pass line and dated readings.
-The [work list](fh2-jobs.json) sets dependencies. See the [engine map](../../design/program/engine/TARGET.md)
+Use [work in progress](../../build_map.md#work-in-progress) for ownership and [Codex E–G](CODEX_FLIGHT.md) for joined rendering and Blood experiments. The [work list](fh2-jobs.json) sets product dependencies. See the [engine map](../../design/program/engine/TARGET.md)
 for live ownership and [playable flight](../../design/overhaul/10_ENGINE.md) for the actions to observe.
 
 ## Batch scoreboard
 
-One row for each integrated batch, newest first. See the [director's order](../../build_map.md#directors-order--21-december-2026). Fly the Foundry to round 6 and Helios on one build. Write "not measured" where a reading is missing. A packaged build on the target laptop is the only row that answers the pass line. A source row locates faults.
+Record hardware acceptance measurements here, newest first. Fly the Foundry to round 6 and Helios on one candidate for that claim. Write "not measured" where a reading is missing. A packaged build on the target laptop is the only row that answers the pass line. A source row locates faults. The Blood capacity target is separate from the ordinary flight budget.
 
 | Date | Build | Swarm Launch to control | Adventure Launch to control | Frames per second, average and worst | World pace | Again |
 | --- | --- | ---: | ---: | --- | --- | ---: |
@@ -18,7 +18,10 @@ One row for each integrated batch, newest first. See the [director's order](../.
 
 The source rows ran on a machine busy with builders and with different preparation. They show the range and do not show a speedup. The pass line and the loading targets are under [Target](#target).
 
-## Measure flight first
+<a id="measure-flight-first"></a>
+## When to measure flight
+
+Use [small checks first](../../docs/AGENT_FAST_LOOP.md#land-a-change). Reuse a representative trace to locate the expensive stage. Verify changed work counts or an isolated case as you build. Reserve the paired flights for a meaningful candidate, a suspected interaction or a performance claim.
 
 Run `npm run flight -- HEAD` for local edits or substitute the starting commit. One game lock covers
 both builds, with the source order randomized. Each plays the Swarm and Adventure openings under fire
