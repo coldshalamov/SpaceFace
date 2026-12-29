@@ -132,28 +132,36 @@ const ST03_PARTS = [ST03_WHOLE.slice(0, 4), ST03_WHOLE.slice(4, 8), ST03_WHOLE.s
 const ST03_SHORT_PARTS = ST03_PARTS.slice(0, 2);
 const ST03_LONG_PARTS = [...ST03_PARTS, Uint8Array.of(13, 14, 15, 16)];
 
-test('admission touch() re-arms the deadline while progress continues, silence still aborts', async () => {
+test('admission touch() re-arms the deadline while progress continues, silence still aborts', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const admission = createAsyncAdmission({ label: 'test', timeoutMs: 60 });
-  const started = Date.now();
+  // Cross each previous deadline, touching just before the current one.
   for (let beat = 0; beat < 5; beat++) {
-    await delay(40);
-    admission.touch();
+    t.mock.timers.tick(59);
     assert.equal(admission.signal.aborted, false, `admission must survive progress at beat ${beat}`);
+    admission.touch();
   }
-  const survivedMs = Date.now() - started;
-  assert.ok(survivedMs > 200, 'touched admission outlived several original deadlines');
-  admission.finish();
-  admission.touch(); // no-op after finish: must not resurrect a timer that aborts later work
-  await delay(120);
-  assert.equal(admission.signal.aborted, false, 'finished admission stays inert under touch');
+  const stalled = assert.rejects(admission.wait(new Promise(() => {})), {
+    name: 'TimeoutError', code: 'AUTHORED_ADMISSION_TIMEOUT',
+  });
+  t.mock.timers.tick(59);
+  assert.equal(admission.signal.aborted, false, 'the last touch buys a full new deadline');
+  t.mock.timers.tick(1);
+  assert.equal(admission.signal.aborted, true, 'a transfer that stops progressing still times out');
+  await stalled;
+
+  const finished = createAsyncAdmission({ label: 'finished', timeoutMs: 60 });
+  finished.touch();
+  finished.finish();
+  finished.touch();
+  t.mock.timers.tick(120);
+  assert.equal(finished.signal.aborted, false, 'finished admission stays inert under touch');
 
   const silent = createAsyncAdmission({ label: 'silent', timeoutMs: 50 });
-  await new Promise((resolve, reject) => {
-    silent.signal.addEventListener('abort', () => resolve());
-    setTimeout(resolve, 500);
-    silent.wait(Promise.resolve('never seen')).catch(() => {});
-  });
-  assert.equal(silent.signal.aborted, true, 'an untouched admission still hits its wall');
+  t.mock.timers.tick(49);
+  assert.equal(silent.signal.aborted, false);
+  t.mock.timers.tick(1);
+  assert.equal(silent.signal.reason?.name, 'TimeoutError', 'an untouched admission still hits its wall');
 });
 
 test('a flowing slow render.glb download completes although it outlives one stall bound', async () => {
