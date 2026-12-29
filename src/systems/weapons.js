@@ -2262,6 +2262,7 @@ export const weapons = {
     let drumLatAbs = Infinity;
     for (const root of roots) {
       const spawnOpts = {
+        preReserved: true,
         muzzle,
         payloadScale,
         attackRuntime: record,
@@ -2416,7 +2417,7 @@ export const weapons = {
       if (splashDmg != null) data.splashDmg = splashDmg;
     }
 
-    reserveProjectileCapacity(state, 1, e);
+    if (!opts?.preReserved) reserveProjectileCapacity(state, 1, e);
     const shot = {
       type: 'projectile',
       pos: muzzle,
