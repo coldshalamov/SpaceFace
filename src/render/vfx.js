@@ -8313,7 +8313,8 @@ export const vfx = {
     gain ??= accessibility.flashOpacityScale;
     const scratchLocal = this._berthLocalScratch || (this._berthLocalScratch = { x: 0, z: 0 });
     const pl = this._toLocalXZ(pp.x, pp.z, scratchLocal);
-    layer.guideApproach(liveDockingReadout(this.state), pp, pl, dt);
+    layer.guideApproach(liveDockingReadout(this.state), pp, pl, dt,
+      worldNowFor(this.state), accessibility.id.includes('motion'));
     const selected = layer.nearestFixtures(pl.x, pl.z);
     let arrivalAge = Infinity;
     const arrival = this.state.render?.heliosArrival;

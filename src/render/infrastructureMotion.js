@@ -455,6 +455,12 @@ export function createInfrastructureMotionTracker() {
       for (const key of ['portal', 'hubGlow', 'innerRing', 'lensMesh']) poseGatePart(rec, key, null);
     }
     if (rec.stationScanned) writeStationArms(rec, null);
+    if (rec.dishNodes) {
+      for (const { node, baseY } of rec.dishNodes) {
+        node.rotation.y = baseY;
+        if (node.matrixAutoUpdate === false) node.updateMatrix();
+      }
+    }
     setLoadingWork(rec, null);
     rec.loader = null;
     rec.dishNodes = null;
@@ -557,10 +563,12 @@ export function createInfrastructureMotionTracker() {
     if (first && !first.userData?.gapLocked) {
       rate = stationRingRate(rec, entity, simTime);
       first.rotation.z += rate * dt;
+      if (first.matrixAutoUpdate === false) first.updateMatrix();
     }
     if (second) {
       if (!second.userData?.gapLocked) {
         second.rotation.z -= (rate ?? stationRingRate(rec, entity, simTime)) * 0.7 * dt;
+        if (second.matrixAutoUpdate === false) second.updateMatrix();
       }
     } else if (mesh.children) {
       // A replacement authored kit can add or rename a secondary ring.
@@ -568,6 +576,7 @@ export function createInfrastructureMotionTracker() {
         if (child.name && child.name.includes('ring2') && !child.userData?.gapLocked) {
           rate ??= stationRingRate(rec, entity, simTime);
           child.rotation.z -= rate * 0.7 * dt;
+          if (child.matrixAutoUpdate === false) child.updateMatrix();
         }
       }
     }
@@ -613,6 +622,7 @@ export function createInfrastructureMotionTracker() {
       for (let i = 0; i < rec.dishNodes.length; i++) {
         const d = rec.dishNodes[i];
         d.node.rotation.y = d.baseY + sweep;
+        if (d.node.matrixAutoUpdate === false) d.node.updateMatrix();
       }
     }
 

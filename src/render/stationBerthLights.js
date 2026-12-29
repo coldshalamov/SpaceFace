@@ -28,6 +28,7 @@ import { acceptClearanceMesh } from './clearanceQuery.js';
 import { FLOOR_MARK_KIND, FLOOR_MARK_SCORCH_FILL, FLOOR_MARK_SHAPES_PER_KIND } from './floorMarks.js';
 import { presetFor } from './vfxColorLightDirector.js';
 import { mountYardLoader, releaseYardLoader } from './machineVisuals.js';
+import { aimReceiverBank, createReceiverBank, createReceiverKit, removeReceiverBank } from './stationReceivers.js';
 
 /** At most this many berth floods are live at once — nearest to the player first. */
 export const BERTH_FLOOD_MAX_LIVE = 4;
@@ -193,7 +194,9 @@ function packedLensCenters(geometry) {
     const index = point.z < 0 ? (point.x > 0 ? 0 : 1) : (point.x < 0 ? 2 : 3);
     boxes[index].expandByPoint(point);
   }
-  centers = boxes.map(box => box.isEmpty() ? null : box.getCenter(new THREE.Vector3()));
+  centers = boxes.map(box => box.isEmpty() ? null : {
+    point: box.getCenter(new THREE.Vector3()), height: box.max.y - box.min.y,
+  });
   lensCenters.set(geometry, centers);
   return centers;
 }
@@ -392,7 +395,7 @@ export class StationBerthLightLayer {
       for (let i = 0; i < centers.length; i++) {
         const berth = i + 1;
         if (centers[i] && !(slot.byBerth.get(berth)?.score >= score)) {
-          slot.byBerth.set(berth, { berth, node, score, local: centers[i] });
+          slot.byBerth.set(berth, { berth, node, score, local: centers[i].point, lensHeight: centers[i].height });
         }
       }
       return;
@@ -441,6 +444,8 @@ export class StationBerthLightLayer {
   }
 
   _drop(slot) {
+    removeReceiverBank(slot.receivers);
+    slot.receivers = slot.seats = null;
     if (slot.byBerth.size || slot.masts.length) this._dirty = true;
     if (slot.masts.length) releaseYardLoader(slot.root);
     for (const mast of slot.masts) mast.group.removeFromParent();
@@ -483,7 +488,7 @@ export class StationBerthLightLayer {
         const unversioned = !parts || assetState !== 'authored';
         if (changed || slot.nextScan === -Infinity
             || (unversioned && (t >= slot.nextScan || t < slot.nextScan - BERTH_FLOOD_CENSUS_S))) {
-          if (changed && slot.apronMounted) this._drop(slot);
+          if (changed && (slot.apronMounted || slot.receivers)) this._drop(slot);
           slot.assetState = assetState;
           slot.parts = parts;
           if (slot.byBerth.size) this._dirty = true;
@@ -491,6 +496,10 @@ export class StationBerthLightLayer {
           this._visitSlot = slot;
           root.traverse(this._visit);
           this._visitSlot = null;
+          if (!slot.byBerth.size && !slot.masts.length && slot.receivers) {
+            removeReceiverBank(slot.receivers);
+            slot.receivers = slot.seats = null;
+          }
           if (slot.byBerth.size) this._dirty = true;
           slot.nextScan = t + BERTH_FLOOD_CENSUS_S;
         }
@@ -552,14 +561,14 @@ export class StationBerthLightLayer {
   // Open the work light at the assigned mouth, even if the pilot skirts a
   // different pier on the way in. The capture gate owns the final swell.
   // Keep levels on the station so a render rebase cannot restart the fade.
-  guideApproach(dock, pilot, local, dt) {
+  guideApproach(dock, pilot, local, dt, worldTime, reducedMotion) {
     let target = null, nearest = Infinity;
     const signal = dock?.phase === 'capture' || dock?.phase === 'berthed' ? 1
       : dock?.phase === 'corridor' ? .52 : 0;
     if (signal && dock.berth) {
       const x = local.x + (dock.berth.x - pilot.x), z = local.z + (dock.berth.z - pilot.z);
       for (const f of this._fixtures) {
-        if (!f.approach || f.stationId !== dock.stationId) continue;
+        if ((!f.approach && !f.receiverScale) || f.stationId !== dock.stationId) continue;
         const distance = (f.x-x)**2 + (f.z-z)**2;
         if (distance < nearest) { target = f; nearest = distance; }
       }
@@ -571,6 +580,25 @@ export class StationBerthLightLayer {
       const i = f.berth-1, level = levels[i];
       if (f === target) levels[i] = level + Math.max(-step, Math.min(step, signal-level));
       else if (level > 0) levels[i] = Math.max(0, level-step);
+    }
+    if (!Number.isFinite(worldTime)) return;
+    for (const slot of this._lit) {
+      let near = false;
+      if (slot.seats && slot.root.visible !== false) {
+        for (const f of slot.seats) {
+          if (f.receiverScale && (local.x-f.x)**2 + (local.z-f.z)**2 <= BERTH_FLOOD_RANGE_WU**2) {
+            near = true;
+            break;
+          }
+        }
+      }
+      if (near) {
+        slot.receivers ??= createReceiverBank(slot, this.receiverKit ??= createReceiverKit());
+        aimReceiverBank(slot, target, local, worldTime, reducedMotion);
+      } else if (slot.receivers) {
+        slot.receivers.yokes.visible = slot.receivers.dishes.visible = false;
+        slot.receivers.last = null;
+      }
     }
   }
 
@@ -595,6 +623,7 @@ export class StationBerthLightLayer {
   readFixtures(out = []) {
     out.length = 0;
     for (const slot of this._lit) {
+      if (out === this._fixtures) slot.seats = [];
       // The docking lip is a navigation point in open space. Only a mast fitted to
       // a measured deck can add a surface wash. The modelled lights still illuminate
       // passing hulls and the station through the ordinary light pool.
@@ -604,8 +633,13 @@ export class StationBerthLightLayer {
         if (fixture.local) node.localToWorld(this._world.copy(fixture.local));
         else node.getWorldPosition(this._world);
         if (!Number.isFinite(this._world.x) || !Number.isFinite(this._world.z)) continue;
-        out.push({
+        // Read the physical height of the .9-unit Helios lens, including
+        // meshopt decode scale, or seat a smaller race on the yard hood.
+        const lens = fixture.lensHeight ? fixture.lensHeight * node.matrixWorld.getMaxScaleOnAxis() : 0;
+        const seat = {
           key: berthFixtureKey(slot.stationId, fixture.berth),
+          receiverScale: fixture.mount ? .79 : lens / .9,
+          receiverLift: fixture.mount ? 1.04 : lens / 2,
           approach: !fixture.mount && fixture.berth <= 4 ? (slot.approach ??= new Float32Array(4)) : null,
           stationId: slot.stationId,
           berth: fixture.berth,
@@ -617,7 +651,9 @@ export class StationBerthLightLayer {
           x: this._world.x,
           y: this._world.y,
           z: this._world.z,
-        });
+        };
+        out.push(seat);
+        if (out === this._fixtures) slot.seats.push(seat);
       }
     }
     return out;
@@ -631,6 +667,12 @@ export class StationBerthLightLayer {
 
   dispose() {
     this.clear();
+    if (this.receiverKit) {
+      this.receiverKit.yoke.dispose();
+      this.receiverKit.dish.dispose();
+      this.receiverKit.material.dispose();
+      this.receiverKit = null;
+    }
     if (this.mastKit) {
       this.mastKit.box.dispose();
       this.mastKit.steel.dispose();
