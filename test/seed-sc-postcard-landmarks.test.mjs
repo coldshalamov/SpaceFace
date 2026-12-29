@@ -43,7 +43,7 @@ function landmarkFile(placeId) {
   });
 }
 
-async function readPostcard(releaseUrl) {
+async function readPostcard(releaseUrl, inspectVertex) {
   const buf = readFileSync(resolve(ROOT, releaseUrl));
   assert.equal(buf.readUInt32LE(0), 0x46546c67, `${releaseUrl} is a glTF binary`);
   assert.equal(buf.readUInt32LE(4), 2);
@@ -64,7 +64,9 @@ async function readPostcard(releaseUrl) {
       const accessor = primitive.getAttribute('POSITION');
       for (let i = 0; i < accessor.getCount(); i++) {
         accessor.getElement(i, coordinates);
-        positions.push(position.fromArray(coordinates).applyMatrix4(world).toArray());
+        const point = position.fromArray(coordinates).applyMatrix4(world).toArray();
+        positions.push(point);
+        inspectVertex?.(primitive, i, point);
       }
     }
   });
@@ -102,6 +104,27 @@ function largestAngularGap(positions, minRadius) {
   return gap;
 }
 
+async function readHushDisc(url) {
+  // The void and the lit rim share one material. The contrast is baked into COLOR_0.
+  let core = 0, rim = 0;
+  const { json, positions } = await readPostcard(url, (primitive, i, [x, , z]) => {
+    const factor = primitive.getMaterial().getBaseColorFactor();
+    const tint = primitive.getAttribute('COLOR_0')?.getElement(i, []) ?? [1, 1, 1];
+    const peak = Math.max(factor[0] * tint[0], factor[1] * tint[1], factor[2] * tint[2]);
+    const radius = Math.hypot(x, z);
+    if (radius < .85) {
+      assert.ok(peak < .05, `${url} has a bright vertex inside the void`);
+      core++;
+    }
+    if (radius > .9) rim = Math.max(rim, peak);
+  });
+  assert.equal(json.materials.length, 1);
+  assert.equal(json.materials[0].name, 'HushVoidDisc');
+  assert.equal(json.materials[0].alphaMode ?? 'OPAQUE', 'OPAQUE');
+  assert.ok(core > 0 && rim > .1, `${url} needs a dark centre and a distinct rim`);
+  return positions;
+}
+
 test('SEED-SC-18 The Hush is a dark occluding disc at the same world site', async () => {
   const sector = mergedSector('sector_eunomia_gulf');
   const poi = sector.pois.find((row) => row.id === 'poi_hush');
@@ -130,10 +153,8 @@ test('SEED-SC-18 The Hush is a dark occluding disc at the same world site', asyn
 
   const releaseUrl = POSTCARD_LANDMARK_RELEASE_URL_BY_ID.place_hush_gap;
   assert.ok(existsSync(resolve(ROOT, releaseUrl)), releaseUrl);
-  const { json, positions } = await readPostcard(releaseUrl);
-  assert.equal(json.materials.length, 1);
-  assert.equal(json.materials[0].name, 'HushVoidDisc');
-  assert.ok(json.materials[0].pbrMetallicRoughness.baseColorFactor[0] < 0.05);
+  const positions = await readHushDisc(releaseUrl);
+  await readHushDisc(lookupAsset(releaseUrl).releaseGlb);
   const box = extents(positions);
   const spanX = box.maxX - box.minX;
   const spanZ = box.maxZ - box.minZ;

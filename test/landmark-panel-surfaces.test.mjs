@@ -28,12 +28,16 @@ test('Io Reach Wreck uses opaque salvaged alloy and shared relief on both mapped
   assert.equal(nave.albedo.mimeType, 'image/ktx2');
   assert.ok(Number.isInteger(nave.albedo.bufferView));
   assert.equal(nave.normal, transept.normal);
+  assert.equal(nave.normal.name, 'io_reach_structural_relief');
   assert.equal(nave.normal.mimeType, 'image/ktx2');
   assert.ok(Number.isInteger(nave.normal.bufferView));
   assert.notEqual(nave.albedo, nave.normal);
   for (const { material } of [nave, transept]) {
     assert.equal(material.alphaMode ?? 'OPAQUE', 'OPAQUE');
-    assert.equal(material.pbrMetallicRoughness.baseColorFactor[3], 1);
+    // glTF omits the identity factor when the paint comes from the map and vertex colours.
+    const rgba = material.pbrMetallicRoughness.baseColorFactor ?? [1, 1, 1, 1];
+    assert.equal(rgba[3], 1);
+    assert.ok((material.normalTexture.scale ?? 1) > 0, 'shared relief must be visible');
   }
 });
 
