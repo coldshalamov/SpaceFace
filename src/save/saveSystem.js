@@ -5968,7 +5968,7 @@ function plainEntity(e, isPlayer, keepHeight = false) {
   }
   // Flights use the existing optional depth coordinates. Ordinary rows keep the
   // compact XZ vectors. The Foundry floor restores loose bodies natively.
-  if (isPlayer && e._chaseFlight) keepHeight = true;
+  if ((isPlayer && e._chaseFlight) || e.data?.towLift) keepHeight = true;
   if (!out.pos && e.pos) out.pos = { x: e.pos.x, z: e.pos.z };
   if (!out.vel && e.vel) out.vel = { x: e.vel.x, z: e.vel.z };
   const y = keepHeight ? finiteY(e.pos) : 0, vy = keepHeight ? finiteY(e.vel) : 0;

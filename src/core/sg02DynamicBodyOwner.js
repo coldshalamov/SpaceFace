@@ -1200,7 +1200,7 @@ export class Sg02DynamicBodyOwner {
         const carry = entity?.carry;
         const activeCarry = !!carry && (this._simTick == null || this._simTick < carry.expiresTick);
         const type = entity.type, player = entity.isPlayer, data = entity.data;
-        if (player || rec.depthBox != null) this.floorPhysics.preparePilot(rec);
+        if (player || rec.depthBox != null || data?.towLift) this.floorPhysics.prepareAltitude(rec);
         const held = refreshBodySleepPolicy(this, rec, activeCarry, type, player, data);
         // Classify once in the existing roster walk. Preserve the solver order
         // separately from the id-sorted telemetry rotation, updating only changed slots.

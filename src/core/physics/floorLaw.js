@@ -22,6 +22,7 @@ import {
 } from './contactResponse.js';
 
 const PILOT_DEPTH = Symbol('pilotDepth');
+const TOW_DEPTH = Symbol('towDepth');
 const EXIT_SECONDS = 0.5;
 const NO_BOXES = [];
 
@@ -55,10 +56,50 @@ export class FloorLaw {
     this.depthBoxes = boxes?.length ? boxes : this.depthBoxes && NO_BOXES;
   }
 
+  // Let a reeled wreck follow a dive under a spar. The spring still acts on
+  // the planar chord. Only drive vertical velocity, so the solver can stop
+  // the load against the roof on the way back up, including after release.
+  prepareTow(rec) {
+    if (rec.floorBody || (rec.depthBox != null && rec.depthBox !== TOW_DEPTH)) return;
+    let height = 0;
+    if (rec._lines) for (const line of rec._lines) {
+      const pilot = line.owner.entity;
+      if (line.target === rec && line.defId === 'tether_standard' && pilot.isPlayer && pilot._chaseFlight) {
+        height = finite(pilot.pos.y);
+        break;
+      }
+    }
+    const { body } = rec;
+    if (rec.depthBox !== TOW_DEPTH) {
+      if (Math.abs(height) < 0.025 && !rec.elevatedLane && !rec.entity.vel.y) return;
+      rec.depthBox = TOW_DEPTH;
+      rec.elevatedLane = false;
+      body.setEnabledTranslations(true, true, true, true);
+      if (rec.entity.vel.y) {
+        const v = bodyLinvel(body, _vecReadScratch);
+        setBodyLinvelXYZ(body, v.x, finite(rec.entity.vel.y), v.z);
+      }
+    }
+    this.planeRow = this.depthRow;
+    rec._towHeight = height;
+    const d = height - bodyTranslation(body, _vecReadScratch).y;
+    const v = bodyLinvel(body, _vecReadScratch);
+    // Start braking one stopping distance out. Aim softly near the line
+    // so changing view or dropping a heavy load never snaps it to the deck.
+    const target = Math.sign(d) * Math.min(96, Math.sqrt(420 * Math.abs(d)), 6 * Math.abs(d));
+    const step = 280 * this.owner.fixedDt;
+    const vy = Math.fround(v.y + Math.max(-step, Math.min(step, target - v.y)));
+    if (vy !== v.y) {
+      setBodyLinvelXYZ(body, v.x, vy, v.z);
+      wakeSleepingBody(this.owner, rec);
+    }
+  }
+
   // A chase pilot flies the same rigid body through every contact and tow.
   // Only the vertical drive belongs here. XZ and yaw still go through the helm.
-  preparePilot(rec) {
+  prepareAltitude(rec) {
     const { entity, body } = rec;
+    if (entity.data?.towLift && !entity.isPlayer) return this.prepareTow(rec);
     if (!entity.isPlayer || !entity._chaseFlight) {
       if (rec.depthBox !== PILOT_DEPTH) return;
       const box = depthBoxAt(this.depthBoxes, entity.pos.x, entity.pos.z, entity.pos.y);
@@ -95,7 +136,8 @@ export class FloorLaw {
     const boxes = this.depthBoxes;
     let active = false;
     for (const rec of this.owner.dynamicRecords) {
-      if (rec.floorBody || rec.depthBox === PILOT_DEPTH || (rec.entity.isPlayer && rec.entity._chaseFlight)) continue;
+      if (rec.floorBody || rec.depthBox === PILOT_DEPTH || rec.depthBox === TOW_DEPTH
+        || (rec.entity.isPlayer && rec.entity._chaseFlight)) continue;
       const { entity, spec, body } = rec;
       const { x, z } = entity.pos;
       if (rec.depthBox != null) {
@@ -138,6 +180,12 @@ export class FloorLaw {
       const { _chaseFloorY: floor, _chaseCeilingY: ceiling } = rec.entity;
       if (y <= floor) { y = floor; vy = Math.max(0, vy); }
       if (y >= ceiling) { y = ceiling; vy = Math.min(0, vy); }
+    } else if (rec.depthBox === TOW_DEPTH) {
+      if (Math.abs(rec._towHeight) < 0.025 && Math.abs(y) < 0.025 && Math.abs(vy) < 0.25) {
+        rec.body.setEnabledTranslations(true, false, true, true);
+        rec.depthBox = undefined;
+        y = vy = 0;
+      }
     } else if (box && inFootprint(box, x, z)) {
       rec._depthExit = null;
       if (y <= box.floorY) { y = box.floorY; vy = Math.max(0, vy); }

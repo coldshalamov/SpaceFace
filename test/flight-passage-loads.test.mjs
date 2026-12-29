@@ -62,10 +62,8 @@ function rig(site, { flying = false, saved } = {}) {
   return { sim, owner, ship, load, pickups, copies, beam: registry.get('mining'), dispose };
 }
 
-async function throwLoad(site, f) {
-  const { sim, ship, load } = f, { state, registry } = sim;
-  const released = [];
-  sim.bus.on('massline:throw', event => released.push(event));
+async function grabLoad(site, { sim, load }) {
+  const { state, registry } = sim;
   assert.equal(await registry.get('physics').prepareBackend(state, {}), true);
   const send = event => registry.get('input').ingestLaneDomEvent(event);
   const point = { ...load.pos, active: true, screenX: 960, screenY: 320 };
@@ -80,6 +78,14 @@ async function throwLoad(site, f) {
   }
   tapF();
   assert.equal(state.player.tether.targetId, load.id, site.name);
+  return tapF;
+}
+
+async function throwLoad(site, f) {
+  const { sim, ship, load } = f, { state } = sim;
+  const released = [];
+  sim.bus.on('massline:throw', event => released.push(event));
+  const tapF = await grabLoad(site, f);
   const start = { ...load.pos };
   // Propulsion on the pilot alone. The native Line has to accelerate the cargo.
   const pull = -Math.sign(site.load[1]) * ship.mass * 3.4;
@@ -115,6 +121,52 @@ test('F grabs, pulls and throws each passage and vault prize, and a moved prize 
       assert.equal(back.load.mass, site.load[3]);
     } finally { back.dispose(); }
   }
+});
+
+test('a quarry hopper sinks with the pilot, remains under the deck across a revisit and floats back after F', async () => {
+  const site = WRECK_VAULTS[0];
+  const f = rig(site, { flying: true }), { sim, ship, load } = f;
+  let saved, depth;
+  try {
+    Object.assign(ship, { _chaseFlight: true, _chaseFloorY: -72, _chaseCeilingY: 144 });
+    ship.pos.y = -67;
+    const tapF = await grabLoad(site, f);
+    assert.ok(load.pos.y < 0 && load.pos.y > -5, 'no teleport on grab');
+    sim.runTicks(90);
+    depth = load.pos.y;
+    assert.ok(Math.abs(depth + 67) < 1 && Math.abs(ship.pos.y + 67) < 1);
+    saved = f.owner.serialize();
+    tapF();
+    assert.equal(sim.state.player.tether.active, false);
+    assert.ok(load.pos.y < -60, 'no teleport on release');
+    sim.runTicks(145);
+    assert.equal(load.pos.y, 0);
+    assert.equal(load.vel.y, 0);
+  } finally { f.dispose(); }
+  const back = rig(site, { saved, flying: true });
+  try {
+    assert.equal(back.load.pos.y, depth);
+    assert.equal(await back.sim.registry.get('physics').prepareBackend(back.sim.state, {}), true);
+    back.sim.runTicks(160);
+    assert.equal(back.load.pos.y, 0);
+  } finally { back.dispose(); }
+});
+
+test('a loose load beneath the solid quarry rail cannot rise through its roof', async () => {
+  const site = WRECK_VAULTS[0];
+  const f = rig(site, { flying: true }), { sim, load } = f;
+  try {
+    const roof = sectorLocalToGlobalForSector(passagePoint(site, -74, -87), site.sectorId);
+    Object.assign(load.pos, { ...roof, y: -68 });
+    assert.equal(await sim.registry.get('physics').prepareBackend(sim.state, {}), true);
+    let highest = -68;
+    for (let t = 0; t < 150; t++) {
+      sim.step();
+      highest = Math.max(highest, load.pos.y);
+      assert.ok(load.pos.y < -8, 'at tick ' + t + ' reached ' + load.pos.y);
+    }
+    assert.ok(highest > -60, 'it did not attempt to rise');
+  } finally { f.dispose(); }
 });
 
 test('a released Freight Lift tub strikes a crossing pirate and credits the pilot for the damage', async () => {

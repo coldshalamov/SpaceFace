@@ -119,7 +119,7 @@ export function passageLoad(site) {
   const [key, x, z, mass, name] = site.load;
   return {
     id: site.id + '_load', name, sectorId: site.sectorId,
-    placeId: PASSAGE_MODELS[key], physicalBody: { mass }, rot: site.rot, radius: 12,
+    placeId: PASSAGE_MODELS[key], physicalBody: { mass, towLift: true }, rot: site.rot, radius: 12,
     offsetLocal: passagePoint(site, x, z), materialRecovery: site.recovery,
   };
 }

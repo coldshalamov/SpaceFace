@@ -1058,6 +1058,13 @@ export function captureEntityRecord(entity, opts = {}) {
   const capitalPlateSource = captureCapitalPlateSource(entity, recordId);
   // Preserve a damaged versioned recipe as unavailable, never a plausible generic wreck.
   let extra = capitalPlateSource ? { ...priorExtra, capitalPlateSource } : priorExtra;
+  // A loose quarry load can be below solid decking. Old records without a
+  // vertical sample retain the normal at-rest lane.
+  if (d.towLift) {
+    extra = { ...extra };
+    if (entity.pos?.y || entity.vel?.y) extra.towAltitude = { y: entity.pos.y, vy: entity.vel.y };
+    else delete extra.towAltitude;
+  }
   if (salvorSource || priorExtra?.salvorSource) {
     extra = { ...extra };
     if (salvorSource) extra.salvorSource = salvorSource;
@@ -1392,11 +1399,15 @@ export function spawnSpecFromRecord(record) {
   }
 
   if (rec.type === 'wreck' || rec.kind === RECORD_KIND.WRECK || rec.kind === RECORD_KIND.AFTERMATH) {
+    const sample = rec.identityKey?.startsWith('worldOneOff:') && rec.extra?.towAltitude;
+    const lifted = Number.isFinite(sample?.y) && Math.abs(sample.y) <= 256
+      && Number.isFinite(sample.vy) && Math.abs(sample.vy) <= 256;
     return {
       type: 'wreck',
       factionId: rec.factionId,
       team: rec.team,
-      pos: { x: rec.pos.x, z: rec.pos.z },
+      pos: lifted ? { ...rec.pos, y: sample.y } : { x: rec.pos.x, z: rec.pos.z },
+      ...(lifted && { vel: { ...rec.vel, y: sample.vy } }),
       rot: rec.rot || 0,
       radius: 18,
       mass: 50,
@@ -1406,6 +1417,7 @@ export function spawnSpecFromRecord(record) {
       flags: { noInterp: true },
       data: {
         worldRecordId: rec.recordId,
+        ...(lifted && { towLift: true }),
         wreckClass: rec.wreckClass || 'battlefield',
         markerId: rec.markerId || null,
         victimClass: rec.victimClass || null,

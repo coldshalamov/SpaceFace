@@ -317,6 +317,7 @@ export function looseFlightBody(body) {
 
 export function hasLaunchHeight(body) {
   return body.type === 'ship' || body.type === 'drone' || looseFlightBody(body)
+    || (body.type === 'wreck' && body.data?.towLift === true)
     || (body.type === 'payload' && body.data?.payloadType === 'charge_cell');
 }
 
@@ -336,7 +337,7 @@ export function makeEntity(spec = {}, transforms = null) {
   const height = (airborne || hasLaunchHeight(spec)) && Number.isFinite(start?.y) ? start.y : 0;
   // Floor gravity and free-flight sites need the actual velocity on entry.
   // The ordinary lane solver holds the launch height after that first solve.
-  const rise = Number.isFinite(velocity?.y) && (airborne || looseFlightBody(spec)) ? velocity.y : 0;
+  const rise = Number.isFinite(velocity?.y) && (airborne || looseFlightBody(spec) || spec.data?.towLift) ? velocity.y : 0;
   pos.set(start?.x || 0, height, start?.z || 0);
   vel.set(velocity?.x || 0, rise, velocity?.z || 0);
   const e = stableEntityFields(spec, pos, vel, prevPos);

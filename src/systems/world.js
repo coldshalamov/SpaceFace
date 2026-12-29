@@ -4505,6 +4505,7 @@ export const world = {
       placeRadius: oneOff.radius,
       masslineTetherable: true,
     });
+    if (oneOff.physicalBody.towLift) ent.data.towLift = true;
     this._stampHomeSector(ent, sector.id);
     if (oneOff.materialRecovery && !ent.data.authoredSalvagePool) {
       // Recovery is atomic: an intact original has paid no contents. A terminal
