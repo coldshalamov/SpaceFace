@@ -1236,7 +1236,8 @@ function enforceSectorBound(bag, sectorId, source, loads) {
       .map((rec) => rec.recordId).sort();
     for (const recordId of droppedIds) delete bag.byId[recordId];
     retiredTombstones = droppedIds.length;
-    const remainingIds = recordsForSector(bag, sectorId).map((rec) => rec.recordId).sort();
+    const remaining = recordsForSector(bag, sectorId);
+    const remainingIds = remaining.map((rec) => rec.recordId).sort();
     appendRetentionReceipt(bag, {
       receiptId: `wr-tomb:${sectorId}:${(hash32(1, 'wr-tomb', remainingIds.join(','), droppedIds.join(',')) >>> 0).toString(16)}`,
       event: 'world_records_tombstone_cap',
@@ -1256,7 +1257,7 @@ function enforceSectorBound(bag, sectorId, source, loads) {
       retiredTombstones,
       protectedOverflow: 0,
     };
-    list = recordsForSector(bag, sectorId);
+    list = remaining;
     sectorCount = list.length;
     if (sectorCount <= MAX_RECORDS_PER_SECTOR) return;
   }
@@ -1281,8 +1282,9 @@ function enforceSectorBound(bag, sectorId, source, loads) {
     retiredTombstones,
     protectedOverflow,
   };
-  const remainingIds = recordsForSector(bag, sectorId).map((rec) => rec.recordId).sort();
   const droppedIds = ranked.slice(0, dropCount).map((rec) => rec.recordId).sort();
+  const droppedIdSet = new Set(droppedIds);
+  const remainingIds = list.filter((rec) => !droppedIdSet.has(rec.recordId)).map((rec) => rec.recordId).sort();
   appendRetentionReceipt(bag, {
     receiptId: `wr-cap:${sectorId}:${(hash32(1, 'wr-cap', remainingIds.join(','), droppedIds.join(','), protectedOverflow) >>> 0).toString(16)}`,
     event: 'world_records_cap',
