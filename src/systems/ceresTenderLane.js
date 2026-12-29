@@ -12,6 +12,39 @@ const yard = sectorLocalToGlobalForSector(station.pos, 'sector_ceres_belt');
 const BERTH_EXIT = [-160, -12], YARD_TURN = [-160, -270];
 const GALLERY = [800, -884], SEAM_TURN = [1250, -884];
 
+export function flyCeresBend(owner, hull, turn) {
+  const intent = owner._writeIntent(hull, 0, 1, false, turn.heading);
+  if (intent) intent.rendezvous = turn;
+}
+
+// The Long Berth sits beyond the weld bay. A relief hauler coming up
+// from below would otherwise accelerate through the station to reach
+// it. Cross to the west of the service lane, then approach off the
+// wreck's shoulder. A fast head-on latch runs the salvor into the load.
+export function ceresRecoveryBend(entry, hull, wreck, attachRange) {
+  if (entry.control?.holder !== 'pl09RecoveryTug' || wreck.data?.oneOffId !== 'oneoff_abandoned_tug') return null;
+  const x = hull.pos.x - yard.x, z = hull.pos.z - yard.z;
+  if (x > 210 || x < -565 || z < -475 || z > 520) return null;
+  // The original hull is movable. A displaced wreck has its own approach.
+  if (Math.hypot(wreck.pos.x - yard.x + 260, wreck.pos.z - yard.z - 240) > 80) return null;
+  const wx = wreck.pos.x - hull.pos.x, wz = wreck.pos.z - hull.pos.z;
+  const gap = Math.hypot(wx, wz) - attachRange;
+  if (gap <= 0) return null;
+  const bend = (tx, tz) => {
+    const dx = tx - x, dz = tz - z;
+    const scale = Math.min(.8, 64 / Math.max(1, Math.hypot(dx, dz)));
+    return { velocity: { x: dx * scale, z: dz * scale }, heading: Math.atan2(dz, dx) };
+  };
+  // Pass outside the loose payload (-380, +300), round the load, and
+  // start the pull on the same side as its destination.
+  if (x > -230) return z < -60 ? bend(-285, -230) : null;
+  if (z < 160) return bend(-510, 215);
+  if (x < -390 && z < 390) return bend(-490, 472);
+  const dx = wx + 20, dz = wz + 76;
+  const scale = Math.min(58, 11 + gap * .45) / Math.max(1, Math.hypot(dx, dz));
+  return { velocity: { x: dx * scale, z: dz * scale }, heading: Math.atan2(wz, wx) };
+}
+
 export function ceresTenderLeaseId(incident, role) {
   return `ceres-tender-service:${incident.incidentId}:${role}`;
 }

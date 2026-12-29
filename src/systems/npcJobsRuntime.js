@@ -93,7 +93,7 @@ import { isHostileForAI } from '../ai/engagementAuthority.js';
 import { isPlayerWanted } from './heat.js';
 import { hullEnvelopeWu } from '../data/collisionProxyManifests.js';
 import { computeAutopilotGuidance } from './flightV3.js';
-import { ceresTenderCalloutOwnsFlight, ceresTenderJobTarget } from './ceresTenderLane.js';
+import { ceresRecoveryBend, ceresTenderCalloutOwnsFlight, ceresTenderJobTarget, flyCeresBend } from './ceresTenderLane.js';
 import { DRIVE_FAMILIES, resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import {
   CERES_ACTIVITY_POCKETS,
@@ -3584,6 +3584,8 @@ export const npcJobsRuntime = {
       return;
     }
     if (assist.phase === 'approach') {
+      const turn = ceresRecoveryBend(entry, hull, target, TOW_ASSIST_APPROACH_WU);
+      if (turn) return flyCeresBend(this, hull, turn);
       const dx = target.pos.x - hull.pos.x;
       const dz = target.pos.z - hull.pos.z;
       const dist = Math.hypot(dx, dz);
@@ -5385,11 +5387,7 @@ export const npcJobsRuntime = {
       // Leases and FLEE take precedence over Ceres' live escort and work targets.
       if (this._tryDriveCeresEscortFormation(entry, entity)) return;
       const tenderTarget = this._ceresTenderPhysicalTarget(entry, entity);
-      if (tenderTarget?.inbound) {
-        const intent = this._writeIntent(entity, 0, 1, false, tenderTarget.inbound.heading);
-        if (intent) intent.rendezvous = tenderTarget.inbound;
-        return;
-      }
+      if (tenderTarget?.inbound) return flyCeresBend(this, entity, tenderTarget.inbound);
       if (tenderTarget) { this._driveLivingAdventureWorker(entry, entity, tenderTarget); return; }
       if (this._tryDriveCeresRealTarget(entry, entity)) return;
     }

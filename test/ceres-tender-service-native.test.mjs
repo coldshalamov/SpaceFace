@@ -1,6 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { assertTenderNativeContacts, ceresTenderClearanceFixture } from './fixtures/ceres-tender-clearance.mjs';
+import { ceresRecoveryBend } from '../src/systems/ceresTenderLane.js';
+import { SECTOR_ANCHORS } from '../src/data/sectorAnchors.js';
+import { WORLD_ONE_OFFS } from '../src/data/worldOneOffs.js';
+import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
+
+test('only a recovery tug crossing the weld bay for The Long Berth takes the outside bend', () => {
+  const body = WORLD_ONE_OFFS.find(e => e.id === 'oneoff_abandoned_tug');
+  const station = SECTOR_ANCHORS[body.sectorId].stations.find(e => e.id === body.anchor.id);
+  const yard = sectorLocalToGlobalForSector(station.pos, body.sectorId);
+  const at = (x, z) => ({ x: yard.x + x, z: yard.z + z });
+  const wreck = { pos: at(body.offsetLocal.x, body.offsetLocal.z), data: { oneOffId: body.id } };
+  const tug = { pos: at(60, -94) };
+  const lease = { control: { holder: 'pl09RecoveryTug' } };
+  const turn = ceresRecoveryBend(lease, tug, wreck, 140);
+  assert.ok(turn.velocity.x < 0 && turn.velocity.z < 0, 'stay below the berth while crossing to the west');
+  const last = ceresRecoveryBend(lease, { pos: at(-310, 375) }, wreck, 140);
+  assert.ok(last.velocity.x > 0 && Math.hypot(last.velocity.x, last.velocity.z) < 15, 'ease up beside the load');
+  assert.equal(ceresRecoveryBend(lease, { pos: at(-310, 365) }, wreck, 140), null, 'resume the latch');
+  assert.equal(ceresRecoveryBend({ control: { holder: 'towAssist' } }, tug, wreck, 140), null, 'paid tow');
+  assert.equal(ceresRecoveryBend(lease, tug, { ...wreck, data: {} }, 140), null, 'other load');
+  assert.equal(ceresRecoveryBend(lease, tug, { ...wreck, pos: at(0, -250) }, 140), null, 'moved wreck');
+});
 
 test('Ceres call-out clears the refinery and Echo Gallery, repairs a drifting miner and returns to the berth', async () => {
   const f = await ceresTenderClearanceFixture();
