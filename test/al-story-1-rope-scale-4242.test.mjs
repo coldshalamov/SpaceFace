@@ -558,17 +558,18 @@ test('the held notices drain on the scheduled production route, not only the eve
   sim.dispose();
 });
 
-test('a re-emitted event quoting a foreign measured mass files nothing', () => {
+test('a re-emitted event quoting a foreign measured mass files nothing', (ctx) => {
   // Round-5 E2 (Codex): durable dedup masks a replayed-alteration test unless no slip
   // exists yet. Detach the owner's handler so the genuine event is heard but never
   // delivered, replay the altered copies first, then deliver the real one.
   const t = boot();
   const { target } = acceptAndTarget(t, CASES[0]);
   let genuine = null;
-  t.bus.off('tether:massWeighed', t.eco._onMassWeighed);
-  t.bus.on('tether:massWeighed', (p) => { genuine = p; });
+  // Keep the lifecycle guard installed. Intercept the actual write behind it.
+  const held = ctx.mock.method(t.eco, '_recordMassWeigh', (p) => { genuine = p; });
   startWeigh(t, target);
   for (let i = 0; i < 31; i += 1) t.step(1);
+  held.mock.restore();
   assert.ok(genuine && genuine.measuredMassT > 20,
     'the weigh emitted its real event while the owner stood down');
   assert.equal(Object.keys(slips(t)).length, 0, 'withholding delivery records nothing');
@@ -816,10 +817,11 @@ test('production game:newGame event severs dwell and removes earned presentation
 });
 
 
-test('law files no receipt when the durable evidence owner refuses the acknowledgment', () => {
+test('law files no receipt when the durable evidence owner refuses the acknowledgment', (ctx) => {
   const t=boot(); const {target}=acceptAndTarget(t,CASES[0]);startWeigh(t,target);t.step(30);
-  t.bus.off('customs:massSlipFiled',t.eco._onMassSlipFiled);
+  const refused = ctx.mock.method(t.eco, '_recordMassSlipFiling', () => false);
   t.law._fileMassSlipsAt('station_helios');
+  assert.equal(refused.mock.callCount(), 1, 'law submitted the measured slip for filing');
   assert.equal(emitted(t,'law:incidentReceipt').filter(r=>r.cause==='mass_manifest').length,0,
     'a notification is not an accepted filing');
   assert.equal(Object.values(slips(t))[0].filedAtStations.station_helios,undefined);
