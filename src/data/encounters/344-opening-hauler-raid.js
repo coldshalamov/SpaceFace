@@ -422,6 +422,29 @@ function sendFallbackTowardHelios(d, live, state, carrier) {
 }
 
 export const runtime = Object.freeze({
+  // Once the tower counts the load, the Ironback turns for the refinery.
+  // Offer that crossing to the ordinary pump for two beats. A late roll can
+  // otherwise miss the whole return leg and raid an unrelated empty lane.
+  // The original deadline and the carrier stay untouched if admission fails.
+  interceptDue(state, item, now) {
+    if (state.mode !== 'flight' || state.world?.currentSectorId !== 'sector_helios_prime'
+      || item.sectorId !== 'sector_helios_prime' || item.defers > 0 || item.fireReadyHoldSince != null
+      || state.encounterDirector?.lastPlanned?.dayIndex !== trigger.earlyWindowGuaranteeDay
+      || now < trigger.earlyDelayS[0] || now > trigger.earlyDelayS[1]
+      || state.nav?.executor?.engaged || state.nav?.waypoint?.kind === 'zone') return false;
+    const tally = state.traffic?.heliosFreightTallies?.at(-1);
+    if (!tally?.carrierWorldRecordId || tally.disposition !== 'counted' || tally.destinationId !== 'station_helios'
+      || !(now >= tally.simTime && now - tally.simTime <= 2)) return false;
+    const pilot = state.entities.get(state.playerId);
+    const carrier = loadedStarterCarrier(state, null);
+    if (!carrier || !pilot?.pos || pilot.alive === false || carrier.data.worldRecordId !== tally.carrierWorldRecordId
+      || carrier.data.cargoManifest.manifestId !== tally.manifestId || carrier.data.cargoManifest.totalQty !== tally.totalQty
+      || pointDistance(pilot.pos, carrier.pos) > trigger.fireWithinWu) return false;
+    // A fast fly-by should leave the scheduled raid ahead of the pilot.
+    return Math.hypot(pilot.pos.x - carrier.pos.x + (pilot.vel?.x || 0) - (carrier.vel?.x || 0),
+      pilot.pos.z - carrier.pos.z + (pilot.vel?.z || 0) - (carrier.vel?.z || 0)) <= STARTER_CARRIER_ADOPT_RANGE;
+  },
+
   // A load never resumes this raid, so the barge it adopted goes back to its own work. A raid that
   // had already spilled cargo keeps its custody: that open envelope restores it.
   restoreSaved(d, state) {

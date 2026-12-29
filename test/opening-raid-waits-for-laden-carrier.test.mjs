@@ -7,6 +7,7 @@ import {
   encounterDirector, planEncounters, ENCOUNTER_FIRE_READY, FIRE_READY_HOLD_S,
 } from '../src/systems/encounterDirector.js';
 import { zonesForSector } from '../src/data/sectorZones.js';
+import { PASSAGE_ZONES } from '../src/data/flightPassages.js';
 import * as openingRaidModule from '../src/data/encounters/344-opening-hauler-raid.js';
 import { TENSION_POLICY_SCHEMA } from '../src/ai/tensionPolicy.js';
 
@@ -45,6 +46,79 @@ test('the director consumes the opening raid module readiness seam when it is pu
   const published = typeof openingRaidModule.fireReady === 'function'
     || typeof openingRaidModule.openingRaidCarrierReady === 'function';
   assert.equal(ENCOUNTER_FIRE_READY.has(RAID), published);
+});
+
+function tallyCrossing(t) {
+  const h = harness();
+  const { sim, state, item, dir } = h;
+  t.after(() => sim.dispose());
+  const sectorId = state.world.currentSectorId;
+  const pilot = state.entities.get(state.playerId);
+  const tally = {
+    simTime: 90, destinationId: 'station_helios', disposition: 'counted', sectorId,
+    manifestId: 'working-lot', carrierWorldRecordId: 'working-hull', commodityId: 'cmdty_ore_copper', totalQty: 2,
+  };
+  const carrier = sim.spawn({
+    type: 'ship', team: 2, factionId: 'faction_scn', radius: 20, hull: 300, hullMax: 300,
+    pos: { x: 163, z: 180 }, vel: { x: 0, z: 0 },
+    data: {
+      activityActorSlotId: 'helios_starter_ore_carrier', worldRecordId: tally.carrierWorldRecordId,
+      cargoManifest: { manifestId: tally.manifestId, lines: [{ commodityId: tally.commodityId, qty: 2 }], totalQty: 2 },
+    },
+  });
+  state.traffic = { heliosFreightTallies: [tally] };
+  state.simTime = 90;
+  dir.lastPlanned = { sectorId, dayIndex: 0 };
+  item.dueAt = 124;
+  item.zoneCenter = { ...pilot.pos };
+  return { ...h, pilot, tally, carrier };
+}
+
+test('a pilot beside the weigh-point can intercept the same departing hold before the fallback time', t => {
+  const { sim, liveRaid, carrier, tally, dir } = tallyCrossing(t);
+  sim.runTicks(120);
+  const live = liveRaid();
+  assert.equal(live?.data.adoptedCarrier?.entityId, carrier.id);
+  assert.equal(live.causality.manifestId, tally.manifestId);
+  assert.equal(live.causality.commodityId, tally.commodityId);
+  assert.ok(!dir.pending.some(item => item.shapeId === RAID));
+});
+
+test('passing through, heading for a passage or losing a counted hold leaves the appointment intact', t => {
+  const { sim, state, item, carrier, pilot, tally, dir, liveRaid } = tallyCrossing(t);
+  const pump = () => {
+    sim.registry.get('encounterDirector')._pump(dir, state, state.simTime);
+    assert.equal(liveRaid(), null);
+    assert.ok(dir.pending.includes(item));
+    assert.equal(item.dueAt, 124);
+    assert.equal(item.defers, 0);
+    assert.equal(item.fireReadyHoldSince, undefined);
+    assert.equal(carrier.data.ai?.encounterRole, undefined);
+  };
+  const passage = PASSAGE_ZONES.sector_helios_prime[0];
+  state.nav = { waypoint: { kind: 'zone', id: passage.id, pos: passage.center } };
+  pump();
+  state.nav = { waypoint: { kind: 'route', sectorId: 'sector_ceres_belt' }, executor: { engaged: true } };
+  pump();
+  state.nav = {};
+  pilot.vel.z = 195;
+  pump();
+  pilot.vel.z = 0;
+  state.world.currentSectorId = 'sector_ceres_belt';
+  pump();
+  state.world.currentSectorId = 'sector_helios_prime';
+  state.simTime = 94;
+  pump();
+  state.simTime = 90;
+  for (const [key, value] of Object.entries({ carrierWorldRecordId: 'other', manifestId: 'other', totalQty: 5, disposition: 'lost' })) {
+    const original = tally[key];
+    tally[key] = value;
+    pump();
+    tally[key] = original;
+  }
+  withReadiness(() => false, pump);
+  sim.registry.get('encounterDirector')._pump(dir, state, state.simTime);
+  assert.ok(liveRaid());
 });
 
 test(`seed ${SEED}: a due opening raid waits for the laden carrier, then fires on it`, () => {

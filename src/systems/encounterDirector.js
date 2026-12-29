@@ -1347,18 +1347,15 @@ export const encounterDirector = {
 
     let dueIdx = -1;
     let dueBest = Infinity;
-    // DUST P1b: dust items rank strictly below legacy due items — the lane fills only pumps
-    // the legacy schedule leaves empty (audit §5.1). The legacy comparison below is unchanged:
-    // dust items never enter it, so legacy selection is bit-identical with or without the lane.
+    // Dust fills only pumps left empty by the original schedule (audit §5.1).
     let dustIdx = -1;
     let dustBest = Infinity;
     const tutorialActive = isTutorialActive(state);
     for (let i = 0; i < dir.pending.length; i++) {
       const it = dir.pending[i];
-      if (it.dueAt <= now) {
-        // Beats stamped for a departed sector (a stale enter tail can still write
-        // them — the listener guards reject the payload but pending rows written
-        // before the guard shipped persist) must never fire on the live world.
+      if (it.dueAt <= now || (!tutorialActive && SELF_REGISTERED_RUNTIME_BY_ID.get(it.shapeId)?.interceptDue?.(state, it, now)
+        && this._playerNearItemZone(it) && !firstHaulProtectionActive(state))) {
+        // Ignore stale pending rows from a departed sector, including older saves.
         if (it.sectorId && it.sectorId !== this._currentSectorId()) continue;
         if (tutorialActive && !isAuthoredGuaranteeItem(it)) continue;
         const rank = tensionCandidateRank(state, it, ENCOUNTERS[it.shapeId], now);
@@ -1369,7 +1366,9 @@ export const encounterDirector = {
     }
     if (dueIdx < 0) dueIdx = dustIdx;
     if (dueIdx < 0) return;
-    const item = dir.pending[dueIdx];
+    // A refused early crossing must leave the original appointment intact.
+    const queued = dir.pending[dueIdx];
+    const item = queued.dueAt > now ? { ...queued } : queued;
     const shape = ENCOUNTERS[item.shapeId];
     if (!shape || !encounterScriptFor(shape)) { dir.pending.splice(dueIdx, 1); return; }
     if (firstHaulProtectionActive(state) && firstHaulBlocksEncounterShape(shape)) {
