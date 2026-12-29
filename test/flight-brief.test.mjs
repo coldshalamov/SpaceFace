@@ -1,0 +1,58 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { FLIGHT_PASSAGES } from '../src/data/flightPassages.js';
+import { WRECK_VAULTS } from '../src/data/wreckVaults.js';
+import { fitFlightBrief, flightBrief } from '../src/ui/chart/flightBrief.js';
+import { installDom } from './helpers/mini-dom.mjs';
+
+const zone = site => ({ kind:'zone', sectorId:site.sectorId, id:'zone_' + site.id });
+
+test('every approach drawing follows its actual bends and keel permission, without marking undiscovered cargo', () => {
+  const plans = new Set();
+  for (const site of [...FLIGHT_PASSAGES, ...WRECK_VAULTS]) {
+    const html = flightBrief({}, zone(site));
+    const low = site.spans?.length ?? site.walls.filter(w => w[5]).length;
+    assert.equal(html.match(/class="gm-fb-bridge"/g)?.length, low, site.name);
+    assert.equal(html.match(/class="gm-fb-(wall|bridge|bank)"/g).length, site.bars.length);
+    assert.equal(!!site.bank, html.includes('pink plate'));
+    assert.ok(!html.includes(site.load[4]) && !html.includes(site.load[5]));
+    assert.doesNotMatch(html, /undefined|NaN|Infinity/);
+    assert.match(html, /3D Chase/);
+    assert.match(html, /Overhead/);
+    const drawing = html.match(/<svg[\s\S]*?<\/svg>/)[0];
+    if (site.flank) {
+      assert.ok(drawing.includes(site.flank.map(([x,z]) => [-x,-z].join(' ')).join(' ')));
+      assert.match(html, /20%.*35%/s);
+    } else {
+      assert.doesNotMatch(html, /% |gm-fb-outer/);
+    }
+    assert.ok(!plans.has(drawing), site.name);
+    plans.add(drawing);
+  }
+});
+
+test('brief respects live steering controls and ignores other targets with similar names', () => {
+  const target = zone(FLIGHT_PASSAGES[0]);
+  const bindings = { forward:['KeyI'], reverse:['KeyK'], brake:['KeyZ'] };
+  const html = flightBrief({ settings:{ controls:{ bindings } } }, target);
+  assert.match(html, /I dive.*K climb.*Z brake/);
+  assert.equal(flightBrief({}, { ...target, sectorId:'sector_nyx_march' }), '');
+  assert.equal(flightBrief({}, { ...target, kind:'station' }), '');
+  assert.equal(flightBrief({}, { ...target, id:'zone_hangar' }), '');
+});
+
+test('selecting a flight plan keeps the same working symbol key and restores it when browsing ordinary stations', t => {
+  const dom = installDom();
+  t.after(() => dom.restore());
+  const root = dom.document.createElement('div');
+  root.innerHTML = '<div class="gm-right-inspector"><div class="gm-inspector-content"></div><div class="gm-parity-key"></div></div>';
+  const key = root.querySelector('.gm-parity-key');
+  const content = root.querySelector('.gm-inspector-content');
+  content.scrollTop = 340;
+  fitFlightBrief(root, true);
+  assert.ok(key.parentNode === content);
+  assert.equal(content.scrollTop, 0);
+  fitFlightBrief(root, false);
+  assert.ok(key.parentNode === root.querySelector('.gm-right-inspector'));
+  assert.equal(root.querySelectorAll('.gm-parity-key').length, 1);
+});

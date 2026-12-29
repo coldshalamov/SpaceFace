@@ -5,6 +5,7 @@ import { expeditionSignpostsForSector } from '../../data/expeditionSignposts.js'
 import { getSalvageTenderMapMarkers, filterSalvageTenderMapContacts } from '../../features/salvageTender/readModel.js';
 import { crackerRunWorkLoadRead, isCrackerRunWorkLoad } from '../crackerRunGuidance.js';
 import { discoveredPassageSite, isPassageLoad, passageLoadRead } from '../passageLoadGuidance.js';
+import { fitFlightBrief, flightBrief } from './flightBrief.js';
 import { commodityDisplayName } from '../commodityNames.js';
 import { stationServiceGaps } from '../dockArrival.js';
 import { factionBerthStatusLine } from '../dockArrival.js';
@@ -6022,6 +6023,7 @@ _stepAnimation(now, dtSec = 0) {
     // action can otherwise keep the primary scrolled out of the paint (release soak hit
     // this — Set Waypoint laid out above the clip while a focused sibling held the scroll).
     if (t !== this._lastInspectorTarget) {
+      fitFlightBrief(this._root, !!flightSite(t) || t?.kind === 'cargo');
       const actions = this._root.querySelector('.gm-inspector-actions');
       if (actions && actions.scrollTop !== 0) actions.scrollTop = 0;
       this._lastInspectorTarget = t;
@@ -6311,6 +6313,8 @@ _stepAnimation(now, dtSec = 0) {
           <div class="gm-ins-note">${escapeMapHtml(t.objective || 'Fly the area manually and pulse the scanner. No waypoint is set.')}</div>
         </div>
       `;
+    } else if (t.kind === 'zone' && flightSite(t)) {
+      html += flightBrief(state, t);
     } else if (t.kind === 'zone') {
       html += `
         <div class="gm-ins-section">

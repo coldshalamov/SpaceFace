@@ -1,0 +1,63 @@
+import { PASSAGE_BY_SECTOR, PASSAGE_ENTRY, PASSAGE_EXIT } from '../../data/flightPassages.js';
+import { VAULT_BY_SECTOR } from '../../data/wreckVaults.js';
+import { getPromptDevice, promptLabel, VIEW_CLICK_LABEL } from '../bindings.js';
+import { chaseIntro } from '../controlPrompts.js';
+import { escapeMapHtml as esc } from './chartPlaces.js';
+
+// Through the entrance looking forward, +Z is up the paper and +X to port.
+// Read the actual beams and bends. A cargo contact is the scanner's to reveal.
+function plan(site) {
+  const strokes = site.bars.map(([, x, z, length, yaw, low], index) => {
+    const kind = site.bank?.index === index ? 'bank' : (site.flank ? x === 0 : low) ? 'bridge' : 'wall';
+    return `<path class="gm-fb-${kind}" transform="translate(${-x} ${-z}) rotate(${yaw})" d="M${-length/2} 0h${length}"/>`;
+  });
+  if (site.flank) {
+    const turns = site.flank.map(([x, z]) => `${-x} ${-z}`).join(' ');
+    strokes.push(`<path class="gm-fb-outer" d="M0 ${-PASSAGE_ENTRY} L${turns} 0 ${-PASSAGE_EXIT}"/>`,
+      ...site.flank.map(([x, z]) => `<circle cx="${-x}" cy="${-z}" r="8" class="gm-fb-stud"/>`),
+      `<path class="gm-fb-inner" d="M-10 ${-PASSAGE_ENTRY} V${-PASSAGE_EXIT} M10 ${-PASSAGE_ENTRY} V${-PASSAGE_EXIT}"/>`,
+      `<path d="M-28 -216 L0 -252 L28 -216" stroke="currentColor" stroke-width="8"/>`);
+  }
+  return `<svg viewBox="-316 -286 632 610" fill="none" aria-hidden="true" focusable="false">
+    <path d="M-300 0H300M0 -255V260" stroke="currentColor" opacity=".24" stroke-width="3" stroke-dasharray="5 17"/>
+    ${strokes.join('')}
+    <path d="M-31 302 L0 236 L31 302 0 289Z" fill="currentColor"/></svg>`;
+}
+
+const power = { charge:'capacitor', boost:'boost', shield:'shields' };
+const bank = { shot:'Bank a shot off the pink plate.', load:'Bounce freight off the pink plate.' };
+
+export function flightBrief(state, target) {
+  if (target?.kind !== 'zone') return '';
+  const site = [PASSAGE_BY_SECTOR[target.sectorId], VAULT_BY_SECTOR[target.sectorId]]
+    .find(s => s && target.id === 'zone_' + s.id);
+  if (!site) return '';
+  const device = getPromptDevice();
+  const view = device === 'kbm' ? VIEW_CLICK_LABEL + ' or ' + promptLabel('steeringView') : promptLabel('steeringView');
+  const outside = site.flank ? 'Gold turns · +20% ' + power[site.tactic] : 'Weave around the ends of the walls.';
+  const inside = site.flank ? 'Dive on blue · +35% ' + power[site.tactic] : 'Only the blue beams have room below.';
+  return `<div class="gm-flight-preview">
+    <div class="gm-ins-target-name">${esc(site.name)}</div>
+    <div class="gm-fb-lead">${esc(site.reason)}</div>
+    <div class="gm-fb-plan">
+      ${plan(site)}
+      <div>
+        <b class="gm-fb-high">Overhead</b>${outside}
+        <b class="gm-fb-low">3D Chase</b>${inside}
+      </div>
+    </div>
+    ${site.bank ? `<div class="gm-fb-bank-note">${bank[site.bank.kind]}</div>` : ''}
+    <div class="gm-fb-keys"><b>${esc(view)}</b> switch view<br>${esc(chaseIntro(state, device))}</div>
+  </div>`;
+}
+
+// The symbol key normally sits under the action band. On a flight plan put
+// it at the end of the scroll instead, so short windows still show the plan.
+export function fitFlightBrief(root, active) {
+  const content = root.querySelector('.gm-inspector-content');
+  if (!content) return;
+  const key = root.querySelector('.gm-parity-key');
+  const destination = active ? content : root.querySelector('.gm-right-inspector');
+  if (key && destination && key.parentNode !== destination) destination.appendChild(key);
+  if (active) content.scrollTop = 0;
+}

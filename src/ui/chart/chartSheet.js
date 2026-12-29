@@ -743,6 +743,36 @@ ${F} .gm-left-rail > .gm-rail-sec > .gm-rail-sum > .gm-rail-sum-t { display:inli
 ${F} .gm-left-rail > .gm-rail-sec > .gm-rail-sum::before { content:none !important; display:none !important; }
 ${F} .gm-scale-btn[aria-pressed=true] { background:${GOLD} !important; color:#141414 !important; }
 ${F} .gm-apron:not(:has(.gm-deck:not([hidden]))) { height:0 !important; padding:0 !important; }
+/* Give a selected flight plan the trade table's space. An engaged route
+   still owns its ribbon and the pilot's way out of the chart. */
+${F}:has(.gm-right-inspector:not([hidden]) .gm-flight-preview) .gm-deck { display:none !important; }
+${F}:has(.gm-right-inspector:not([hidden]) .gm-flight-preview) .gm-apron:not(:has(.gm-ribbon:not([hidden]))) {
+  height:0 !important; min-height:0 !important; padding:0 !important;
+}
+${F} .gm-inspector-content:has(.gm-parity-key) > * { flex-shrink:0 !important; }
+${F} .gm-flight-preview { color:${INK}; font-size:14px; line-height:1.35; margin:0 5px 12px 0; }
+${F} .gm-fb-lead { margin-top:4px; }
+${F} .gm-fb-plan {
+  display:grid; grid-template-columns:minmax(0,1.13fr) minmax(0,1fr); gap:9px; align-items:center;
+  margin:10px 0; border-block:1px solid ${LINE}; padding:6px 0; font-size:13px; line-height:1.35;
+}
+${F} .gm-fb-plan svg { width:100%; max-width:176px; justify-self:center; }
+${F} .gm-fb-plan b { display:block; ${LABEL} font-size:12px; }
+${F} .gm-fb-high { color:${GOLD_HOT}; }
+${F} .gm-fb-low { color:#75dfff; margin-top:8px; }
+${F} .gm-fb-wall { stroke:#77818c; stroke-width:26; }
+${F} .gm-fb-bank { stroke:#ff89bd; stroke-width:26; }
+${F} .gm-fb-bridge { stroke:#77d5ff; stroke-width:20; }
+${F} .gm-fb-outer { stroke:${GOLD}; stroke-width:8; stroke-dasharray:15 9; }
+${F} .gm-fb-stud { fill:${GOLD_HOT}; }
+${F} .gm-fb-inner { stroke:#75dfff; stroke-width:6; }
+${F} .gm-fb-keys { font-size:13px; line-height:1.45; }
+${F} .gm-fb-bank-note { color:#ff9ec1; margin:0 0 6px; }
+@media (forced-colors:active) {
+  ${F} .gm-fb-plan svg path { stroke:CanvasText; }
+  ${F} .gm-fb-plan svg .gm-fb-bridge { stroke:LinkText; stroke-dasharray:28 6; }
+  ${F} .gm-fb-stud { fill:CanvasText; }
+}
 ${F}[data-layout=wide] .gm-body-container:has(.gm-right-inspector[hidden]) { grid-template-columns:var(--gm-rail-w) 1fr 0 !important; }
 @media(pointer:coarse) {
   ${F} .gm-details-toggle { min-height:44px; margin:0; }
