@@ -3458,7 +3458,9 @@ export const vfx = {
     if (fresh && parent && fresh.get(parent) === this._vfxFrameSeq) {
       socket.updateWorldMatrix(false, false);
     } else {
-      socket.updateWorldMatrix(true, false);
+      // Inside the VFX frame no hull is posed, so a hull already solved for one mount serves the next.
+      if (fresh && this._inVfxFrame) solveStaleChain(socket, fresh, this._vfxFrameSeq);
+      else socket.updateWorldMatrix(true, false);
       if (fresh) {
         for (let node = parent; node; node = node.parent) {
           fresh.set(node, this._vfxFrameSeq);
@@ -14953,6 +14955,13 @@ export function createSeamMarkerPipelineMesh({ visibleInstances = 0 } = {}) {
 // ---------------------------------------------------------------------------
 // pure helpers (module scope)
 // ---------------------------------------------------------------------------
+// updateWorldMatrix(true, false), stopping at the first ancestor already solved this frame.
+function solveStaleChain(node, fresh, frame) {
+  const parent = node.parent;
+  if (parent && fresh.get(parent) !== frame) solveStaleChain(parent, fresh, frame);
+  node.updateWorldMatrix(false, false);
+}
+
 // Load a socket's world pose into ctx._socketWorldPos / _socketWorldQuat. `socket` is an authored
 // Object3D (memoised matrixWorld decompose) or a body-query pose record (bodySockets.js).
 function loadSocketWorldPose(ctx, socket, view) {

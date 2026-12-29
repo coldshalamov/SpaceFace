@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { projectedShipDiameterPx, createShipLodState, shipLodMatrixSnapshot } from '../src/render/lod.js';
-import { shipMayStepDown, resolveLiveWholeShipLodTransition } from '../src/render/wholeShipLodPolicy.js';
+import { projectedShipDiameterPx, createShipLodState, shipLodMatrixSnapshot, shipLodSphereRadius } from '../src/render/lod.js';
+import { shipMayStepDown, resolveLiveWholeShipLodTransition, selectSpawnLodLevel } from '../src/render/wholeShipLodPolicy.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
 import { wholeShipVisualForEntity, wholeShipLodFileForEntity, initialWholeShipLodForBoundary,
   initialWholeShipLodPublicationSafe, authoredPrewarmRequestsForEntities,
@@ -20,6 +20,65 @@ test('ship projection uses diameter and conservatively handles off-axis and near
   assert.equal(projectedShipDiameterPx({ x: 0, y: 0, z: -100 }, 10, null, viewport), Infinity);
   const ortho = cameraAtOrigin(new THREE.OrthographicCamera(-100, 100, 50, -50, 1, 1000));
   assert.equal(projectedShipDiameterPx({ x: 0, y: 0, z: -100 }, 10, ortho, viewport), 160);
+});
+
+// The flight camera: 74 degrees down, 50 degree lens, 1280x720, `zoom` world units from the focus.
+function flightCamera(zoom) {
+  const camera = new THREE.PerspectiveCamera(50, 16 / 9, 1, 20000);
+  const tilt = 74 * Math.PI / 180;
+  camera.position.set(0, zoom * Math.sin(tilt), -zoom * Math.cos(tilt));
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld(true);
+  return camera;
+}
+const frame = { width: 1280, height: 720 };
+// The world point on the flight plane that draws at this normalised screen position.
+function onScreen(camera, ndcX, ndcY) {
+  const ray = new THREE.Vector3(ndcX, ndcY, 0.5).unproject(camera).sub(camera.position);
+  return camera.position.clone().addScaledVector(ray, -camera.position.y / ray.y);
+}
+function shipPx(camera, collisionRadius, ndcX, ndcY) {
+  return projectedShipDiameterPx(onScreen(camera, ndcX, ndcY), shipLodSphereRadius(collisionRadius, 0), camera, frame);
+}
+
+test('projected size covers the drawn sphere without inflating it toward the screen edge', () => {
+  const camera = flightCamera(160);
+  const radius = 28.8;
+  for (const [ndcX, ndcY] of [[0, 0], [0.9, 0], [0, 0.9], [-0.9, -0.9]]) {
+    const at = onScreen(camera, ndcX, ndcY);
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (let i = 0; i <= 90; i++) {
+      for (let j = 0; j < 180; j++) {
+        const lat = Math.PI * (i / 90 - 0.5), lon = Math.PI * j / 90;
+        const p = new THREE.Vector3(Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon))
+          .multiplyScalar(radius).add(at).project(camera);
+        minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+        minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+      }
+    }
+    const outline = Math.max((maxX - minX) * frame.width / 2, (maxY - minY) * frame.height / 2);
+    const px = projectedShipDiameterPx(at, radius, camera, frame);
+    assert.ok(px >= outline - 0.01 && px <= outline * 1.02, `${ndcX},${ndcY}: ${px} for a ${outline}px sphere`);
+  }
+});
+
+test('fight-distance tiers follow the size of the ship, not where it is on screen', () => {
+  const tier = (zoom, radius, ndcX) => selectSpawnLodLevel(shipPx(flightCamera(zoom), radius, ndcX, 0));
+  for (const ndcX of [0, 0.3]) {
+    assert.equal(tier(160, 14, ndcX), 'lod1', `lancer at ${ndcX}`);
+    assert.equal(tier(200, 18, ndcX), 'lod1', `reaver at ${ndcX}`);
+  }
+  assert.equal(tier(160, 12, 0.9), 'lod1', 'wasp at the screen edge');
+  assert.equal(tier(90, 14, 0), 'lod0', 'a close ship keeps full detail');
+  assert.equal(tier(144, 18, 0), 'lod0', 'a big hull at the Adventure chase keeps full detail');
+});
+
+test('a hull crossing the screen at one zoom keeps one tier', () => {
+  const camera = flightCamera(200);
+  const lod = createShipLodState('lod1');
+  for (let step = -90; step <= 90; step++) {
+    assert.equal(lod.resolve(shipPx(camera, 18, step / 100, 0), step + 90), 'lod1', `screen x ${step / 100}`);
+  }
 });
 
 test('ordinary ship policy dwells ~0.5 s, uses hysteresis, and immediately restores protected or near hulls', () => {

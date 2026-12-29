@@ -165,7 +165,8 @@ test('only the floor paint program cuts holes, and it cuts before the lights', t
   const paint = build({ floorLightResponse: 0.35 });
   for (const floorLightResponse of [0.8, 1, 1.9]) {
     const solid = build({ floorLightResponse });
-    assert.doesNotMatch(solid.glsl, /\bdiscard\b|#include <alphatest_fragment>/);
+    // The alpha-test chunk compiles to nothing for a material without an alpha test.
+    assert.doesNotMatch(solid.glsl, /\bdiscard\b/);
     assert.notEqual(solid.key, paint.key);
   }
   const cut = paint.glsl.indexOf('discard;');

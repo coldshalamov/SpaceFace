@@ -114,7 +114,10 @@ function buildFamilyMaps(effectFamilies, surfaceFamilies, collection = []) {
     if (!bucket) inlineBySource.set(key, bucket = []);
     bucket.push(entry);
   }
-  return { surfaceBySource, effectBySource, inlineBySource, samplers };
+  // Surface families with a declared cut program. A table without programs (the bake's) declares nothing.
+  const cutSurfaces = collection.length
+    ? new Set(collection.filter(entry => entry?.surface && entry.alphaTest).map(entry => entry.surface)) : null;
+  return { surfaceBySource, effectBySource, inlineBySource, samplers, cutSurfaces };
 }
 
 const defaultFamilyMaps = buildFamilyMaps(effects, surfaces, collection);
@@ -186,7 +189,6 @@ export function selectFlightProgram(p) {
   p.dithering = true;
   p.useFog = !!p.fog;
   p.premultipliedAlpha = true;
-  p.alphaTest = true;
   if (basic) {
     p.doubleSided = p.flipSided = p.vertexNormals = p.flatShading = false;
     p.shadowMapEnabled = false;
@@ -291,6 +293,9 @@ function programRecipe(p) {
   recipe.toneMapping = NeutralToneMapping;
   recipe.outputColorSpace = SRGBColorSpace;
   recipe.shaderType = p.shaderID;
+  // A program holding a cut gives up early depth, so only a material that asks has one. The hull's painted
+  // marks cut in the body family, and the table has no slot to split it: that family keeps the cut for all.
+  if (p.flightSurface === 'body') recipe.alphaTest = true;
   if (p.shaderID === 'basic' || p.shaderID === 'sprite') {
     recipe.useFog = recipe.fog = recipe.fogExp2 = true;
     recipe.shadowMapEnabled = false;
@@ -412,6 +417,7 @@ function createBindFlightProgram(maps) {
         return entry;
       }
       if (p.batching !== undefined && !!p.batching !== !!entry.batching) continue;
+      if (SURFACES.has(p.shaderID) && !!p.alphaTest !== !!entry.alphaTest) continue;
       if (!p.flightOutput && p.outputColorSpace && entry.outputColorSpace
           && p.outputColorSpace !== entry.outputColorSpace) continue;
       return entry;
@@ -451,7 +457,9 @@ function createBindFlightProgram(maps) {
     if (SURFACES.has(p.shaderID)) {
       const key = plainKey(p, sourceKey);
       const entry = maps.surfaceBySource.get(key);
-      if (entry) return { kind: 'surface', family: entry.surface.name, mode: entry.mode, key };
+      if (entry && !(p.alphaTest && maps.cutSurfaces && !maps.cutSurfaces.has(entry.surface.name))) {
+        return { kind: 'surface', family: entry.surface.name, mode: entry.mode, key };
+      }
       if (findInline(p)) return { kind: 'inline', family: null, mode: 'inline', key: inlineKey };
       return { kind: 'surface', missing: true, key };
     }

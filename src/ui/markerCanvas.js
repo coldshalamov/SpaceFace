@@ -43,6 +43,7 @@ export function createMarkerCanvas(host, { before = null, label = 'Flight world 
   }
 
   function refreshPalette() {
+    stamps.clear();
     const source = ensureProbe() || document.documentElement;
     const style = typeof getComputedStyle === 'function' ? getComputedStyle(source) : null;
     const read = (name, fallback) => {
@@ -135,7 +136,40 @@ export function createMarkerCanvas(host, { before = null, label = 'Flight world 
   // building the font and key strings for every word of every frame.
   let stableSpecs = new WeakMap();
   let stableSpecsFont = '';
+  // Fixed glowing marks, keyed by look and by where the centre falls inside a device pixel, in
+  // quarters: a live shadow blur per shape was the cost, and a blit at whole pixels repeats it.
+  const STAMP_MAX = 512;
+  const stamps = new Map();
+
+  /** Blit `draw(g, a, b, c, d)` (centred on the origin, within `half` CSS px) at (x, y). False: draw it live. */
+  function stamp(context, look, x, y, half, draw, a, b, c, d) {
+    const qx = Math.round(x * dpr * 4) / 4;
+    const qy = Math.round(y * dpr * 4) / 4;
+    const px = Math.floor(qx);
+    const py = Math.floor(qy);
+    const key = `${look}|${qx - px}|${qy - py}`;
+    const reach = Math.ceil(half * dpr);
+    const side = reach * 2 + 1;
+    let sprite = stamps.get(key);
+    if (!sprite) {
+      const g = detachedContext();
+      if (!g || !g.canvas) return false;
+      g.canvas.width = side;
+      g.canvas.height = side;
+      g.setTransform(dpr, 0, 0, dpr, reach + qx - px, reach + qy - py);
+      g.lineJoin = 'round';
+      g.lineCap = 'round';
+      draw(g, a, b, c, d);
+      if (stamps.size >= STAMP_MAX) stamps.clear();
+      sprite = g.canvas;
+      stamps.set(key, sprite);
+    }
+    context.drawImage(sprite, (px - reach) / dpr, (py - reach) / dpr, side / dpr, side / dpr);
+    return true;
+  }
+
   function clearSprites() {
+    stamps.clear();
     sprites.clear();
     spareSprite = null;
     stableSpecs = new WeakMap();
@@ -347,6 +381,7 @@ export function createMarkerCanvas(host, { before = null, label = 'Flight world 
     inkText,
     textWidth,
     snap,
+    stamp,
     get width() { return width; },
     get height() { return height; },
     destroy() {
@@ -508,10 +543,21 @@ const CONTACT_MARK_SHAPES = {
 /** One contact mark in the radar's IFF shapes, centred on (x, y) in CSS px.  */
 export function paintContactMark(ctx, layer, x, y, relation = 'neutral', shape = 'square', variant = '') {
   const color = relation === 'hostile' ? layer.colors.hostile : relation === 'friendly' ? layer.colors.friendly : layer.colors.neutral;
+  // Baking the layers together equals painting them one by one only over an opaque-alpha context.
+  if (layer.stamp && ctx.globalAlpha === 1
+    && layer.stamp(ctx, `mark|${relation}|${shape}|${variant}|${color}|${layer.colors.void}`, x, y, 20,
+      drawContactShape, layer.colors.void, color, relation, `${shape}|${variant}`)) return;
+  ctx.save();
+  ctx.translate(x, y);
+  drawContactShape(ctx, layer.colors.void, color, relation, `${shape}|${variant}`);
+  ctx.restore();
+}
+
+function drawContactShape(ctx, backing, color, relation, form) {
+  const [shape, variant] = form.split('|');
   const s = 22 / 14; // one size step over the old 17 px: the far marks held no read on a bright floor
   const shapes = CONTACT_MARK_SHAPES;
   ctx.save();
-  ctx.translate(x, y);
   ctx.scale(s, s);
   ctx.translate(-7, -7);
   ctx.globalAlpha *= .88;
@@ -520,8 +566,8 @@ export function paintContactMark(ctx, layer, x, y, relation = 'neutral', shape =
     ctx.shadowBlur = relation === 'hostile' ? 2.4 : 2.2;
   }
   tracePoly(ctx, shapes[shape] || shapes.square, 1);
-  ctx.fillStyle = layer.colors.void;
-  ctx.strokeStyle = layer.colors.void;
+  ctx.fillStyle = backing;
+  ctx.strokeStyle = backing;
   ctx.lineWidth = 4.2;
   ctx.globalAlpha *= .9;
   ctx.fill();
@@ -1034,21 +1080,30 @@ export function drawFloorPadDots(ctx, layer, pads) {
     if (!dot) continue;
     const x = Math.round(dot.x);
     const y = Math.round(dot.y);
+    if (layer.stamp && ctx.globalAlpha === 1
+      && layer.stamp(ctx, `pad|${lamp}|${!!dot.denied}`, x, y, 24, drawPadDot, lamp, !!dot.denied)) continue;
     ctx.save();
-    ctx.globalAlpha *= .85;
-    // box-shadow 0 0 0 1px rgb(0 0 0 / .45), 0 2px 8px rgb(0 0 0 / .5)
-    ctx.save();
-    ctx.shadowColor = 'rgb(0 0 0 / .5)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 2;
-    ctx.fillStyle = 'rgb(0 0 0 / .45)';
-    ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
-    ctx.fillStyle = lamp;
-    ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = dot.denied ? 'rgb(255 92 92 / .6)' : 'rgb(0 0 0 / .55)';
-    ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.stroke();
+    ctx.translate(x, y);
+    drawPadDot(ctx, lamp, !!dot.denied);
     ctx.restore();
   }
+}
+
+function drawPadDot(ctx, lamp, denied) {
+  ctx.save();
+  ctx.globalAlpha *= .85;
+  // box-shadow 0 0 0 1px rgb(0 0 0 / .45), 0 2px 8px rgb(0 0 0 / .5)
+  ctx.save();
+  ctx.shadowColor = 'rgb(0 0 0 / .5)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 2;
+  ctx.fillStyle = 'rgb(0 0 0 / .45)';
+  ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = lamp;
+  ctx.beginPath(); ctx.arc(0, 0, 4, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = denied ? 'rgb(255 92 92 / .6)' : 'rgb(0 0 0 / .55)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(0, 0, 3.5, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
 }
 
 /**
