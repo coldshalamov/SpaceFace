@@ -8,8 +8,9 @@ stays exactly under their hand.
 
 The owner's request sets the goal. The approach is yours. The [build map](build_map.md)
 suggests work when the choice is open. Nearby `AGENTS.md` files cover local quirks.
-`git grep` keeps searches small. For callers and tests, try `node scripts/sf.mjs where flight`
-with the relevant system, file or event in place of `flight`.
+For callers and tests, try `node scripts/sf.mjs where flight` with the relevant name.
+Scope historical searches, e.g. `git grep -n swarmTellFloor HEAD -- 'src/*.js'`.
+Unscoped searches and whole-tree archives can each read gigabytes of art.
 
 Simulation has one writer per value and uses `state.rng` and `state.simTime`.
 Changed save formats need migrations. Refactors keep existing replay baselines.
@@ -18,6 +19,7 @@ Changed save formats need migrations. Refactors keep existing replay baselines.
 
 Consider the smallest check that answers that question. For logic, try
 `npm test -- src/path.js test/example.test.mjs` or sample with `npm test -- flight`.
+This already isolates edits and takes a test slot. No extra checkout or lock needed.
 For layout, [UI bench](docs/UI_VISUAL_ITERATION.md) shows a screen at play size.
 Game feel is easier to judge in motion. A short note on what changed and what
 you could verify is usually enough.
