@@ -11,6 +11,7 @@
 // Hull, Fuel and Hold (the hold is a manifest popover); Undock is the launch control, and launching
 // while not ready opens a Departure Check.
 import { pressNewGame } from './lib/titleRoute.mjs';
+import { dockFromPlayableFlight, readMarketHitbox } from './lib/stationTabsRoute.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer as createNetServer } from 'node:net';
@@ -99,32 +100,11 @@ try {
 
   await pressNewGame(page);
   await page.locator('.sf-ng-launch').click({ timeout: 60000 });
-  await page.waitForFunction(() => {
-    const state = window.SF && window.SF.state;
-    const player = state && state.entities && state.entities.get(state.playerId);
-    return !!(state && state.mode === 'flight' && player && player.alive && player.hull > 0);
-  }, null, { timeout: START_TIMEOUT_MS });
+  stage = 'first playable Adventure frame before docking';
+  const dockTarget = await dockFromPlayableFlight(page, START_TIMEOUT_MS);
 
   stage = 'first dock and station stylesheet';
-  const dockTarget = await page.evaluate(() => {
-    const sf = window.SF;
-    const station = sf.state.entityList && sf.state.entityList.find((e) =>
-      e && e.alive !== false && e.type === 'station' && e.data && e.data.stationId && !e.data.isGate);
-    if (!station) throw new Error('No dockable station entity found in first-session sector');
-    sf.bus.emit('dock:docked', { stationId: station.data.stationId });
-    return { stationId: station.data.stationId };
-  });
-
   await waitForVisible(page, '[data-screen="station"] .sx-dock', DOCK_TIMEOUT_MS, 'command dock after dock');
-  // The boot overlay owns the whole viewport until it is dismissed. A pointer navigation that
-  // lands while the intro video is still up hits the video, not the dock (a real first-run race).
-  await page.waitForFunction(() => {
-    const overlay = document.getElementById('boot-overlay');
-    if (!overlay) return true;
-    if (overlay.classList.contains('hidden')) return true;
-    const style = getComputedStyle(overlay);
-    return style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) <= 0.01;
-  }, null, { timeout: 30000 }).catch(() => {});
   // The station sheet is injected on first dock; measuring geometry before it applies would grade
   // the browser's default styles, not the shipped layout.
   await page.waitForFunction(() => {
@@ -213,7 +193,11 @@ try {
   // ---- kinetic field: distance response, equilibrium selection, and reduced-motion parity ----
   stage = 'Market pointer response';
   const marketTile = page.locator('[data-screen="station"] .sx-tile[data-nav="market"]');
-  const marketBox = await marketTile.boundingBox();
+  const pointerDeadline = Date.now() + DOCK_TIMEOUT_MS;
+  const marketBox = await page.waitForFunction(readMarketHitbox, false, { timeout: DOCK_TIMEOUT_MS }).catch(async err => {
+    const hit = await page.evaluate(readMarketHitbox, true);
+    throw new Error('Market never owned its centre: ' + JSON.stringify(hit), { cause: err });
+  });
   assert.ok(marketBox, 'Market tile should expose a pointer target for the magnetic field');
   const pointerTarget = await marketTile.evaluate((tile) => {
     const dock = tile.closest('.sx-dock');
@@ -234,7 +218,7 @@ try {
     const { stationMotionAllowed } = await import('/src/ui/station/stationEffects.js');
     return {
       at: { x, y },
-      hit: hit ? { tag: hit.tagName, className: String(hit.className?.baseVal || hit.className || '').slice(0, 160),
+      hit: hit ? { tag: hit.tagName, id: hit.id, className: String(hit.className?.baseVal || hit.className || '').slice(0, 160),
         nav: hit.closest?.('[data-nav]')?.getAttribute('data-nav') || null } : null,
       pointerTarget: window.__sfDockPointerWitness || null,
       motionAllowed: stationMotionAllowed(state),
@@ -255,7 +239,7 @@ try {
     return !!tile
       && Number(tile.style.getPropertyValue('--dock-scale')) > 1.25
       && parseFloat(tile.style.getPropertyValue('--dock-lift')) <= -2;
-  }, null, { timeout: DOCK_TIMEOUT_MS }).catch(async (err) => {
+  }, null, { timeout: Math.max(1, pointerDeadline - Date.now()) }).catch(async (err) => {
     const dump = await page.evaluate(() => {
       const state = window.SF?.state;
       const dock = document.querySelector('[data-screen="station"] .sx-dock');
