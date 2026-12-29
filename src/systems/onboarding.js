@@ -3127,22 +3127,23 @@ export const onboarding = {
     if (!adopted) this._spawnOpeningCast();
   },
 
-  // PQ-163.03 dock delivery tick (HIDDEN_KEEPALIVE_SERVICES row, presentationFreeze.js). The
-  // dock freeze skips every non-keepalive system, so update()'s flight-side caller cannot run
-  // while berthed — this is the dock-side caller the deferral waits for: registry.step's frozen
-  // branch hands it the once-only gate, and attentionAdmits admits exactly here (a docked
-  // Adventure is not the flight glass). ui.docked keeps it silent under every other freeze.
-  dockSentenceKeepalive(_dt, state) {
+  // PQ-163.03. presentationFreeze keeps this caller alive while boarding pauses update().
+  dockSentenceKeepalive(dt, state) {
     const st = state || this.state;
     if (!st || !st.ui || st.ui.docked !== true) return;
+    // Retry missed receipts without flooding a slow page. New records, berths
+    // and the explicit screenTop signal still receive the offer immediately.
+    const rec = st.onboarding?.storeSentence;
+    if (rec?.shown) return;
+    if (rec && rec === this._dockOfferRecord && st.ui.dockedStationId === this._dockOfferStation) {
+      this._dockOfferRetry -= dt;
+      if (this._dockOfferRetry > 0) return;
+    }
     this._offerStoreSentence();
   },
 
-  // PQ-163.03: the store-page sentence is offered to the admitted dock surface — the berth
-  // comms receipt — and stamped `shown` only when that surface reports it presented
-  // ('firsthour:sentencePresented'). The flight one-voice floor never carries it: the
-  // arbiter is frozen while berthed, so a queued line could only speak after launch, over
-  // the very glass the admission check exists to protect. Never hudAttention.
+  // Only the berth receipt can confirm delivery. The voice arbiter freezes at
+  // dock, so a line queued there would play after launch over the flight HUD.
   _offerStoreSentence() {
     const ob = this.state && this.state.onboarding;
     if (!ob) return;
@@ -3153,9 +3154,10 @@ export const onboarding = {
       kind: 'info',
       text: STORE_FLIGHT_SENTENCE,
     })) return;
-    // Re-offered until presented: the lane hop to the dock surface is asynchronous, and the
-    // presenter dedupes on the offer id, so repeats while the receipt is still hidden are
-    // harmless — an offer the surface cannot draw is not delivery.
+    // The retry clock is local to this presenter exchange, never part of a save.
+    this._dockOfferRecord = ob.storeSentence;
+    this._dockOfferStation = this.state.ui?.dockedStationId;
+    this._dockOfferRetry = 0.25;
     this.bus.emit('firsthour:sentenceOffer', {
       id: 'firsthour:sentence',
       channel: 'tutorial',

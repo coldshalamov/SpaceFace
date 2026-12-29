@@ -66,7 +66,7 @@ function makeState() {
 // HIDDEN_KEEPALIVE_SERVICES onboarding row (dockSentenceKeepalive) is the caller that delivers
 // the deferred store sentence. Driving sys.update by hand would bypass that freeze gate, which
 // is exactly the branch this file exists to prove.
-function boot() {
+function boot({ presenter = true } = {}) {
   const bus = createBus();
   const state = makeState();
   const spawned = [];
@@ -95,7 +95,7 @@ function boot() {
   bus.on('firsthour:complete', (p) => seen.firsthour.push({ event: 'firsthour:complete', ...p }));
   bus.on('firsthour:sentence', (p) => seen.sentence.push({ event: 'firsthour:sentence', ...p }));
   bus.on('toast', (p) => seen.toast.push(p));
-  wireDockSentencePresenter(bus, state, seen);
+  if (presenter) wireDockSentencePresenter(bus, state, seen);
   return { bus, state, sys: sim.registry.get('onboarding'), helpers, spawned, seen, sim };
 }
 
@@ -192,6 +192,32 @@ function completeSwing(h) {
   assert.ok(rescueRockHitDerelict(rock, derelict), 'swing setup is a genuine hit');
   tick(h);
 }
+
+test('a slow dock receives one offer in a frozen burst and can still request it immediately', () => {
+  const h = boot({ presenter: false });
+  const ob = launchDefaultRoute(h);
+  h.state.ui = { docked: true, dockedStationId: 'station_helios' };
+  let offers = 0;
+  h.bus.on('firsthour:sentenceOffer', () => { offers++; });
+  for (let i = 0; i < 14; i++) h.sim.step(1 / 60);
+  assert.equal(offers, 1);
+  assert.equal(ob.storeSentence.shown, false);
+  h.sim.step(0.25);
+  assert.equal(offers, 2, 'a missed delivery is retried');
+  h.state.ui.dockedStationId = 'station_coalition';
+  h.sim.step(1 / 60);
+  assert.equal(offers, 3, 'a different berth is not the old pending delivery');
+  ob.storeSentence = freshStoreSentenceState();
+  h.sim.step(1 / 60);
+  assert.equal(offers, 4, 'restored records never inherit a retry delay');
+  wireDockSentencePresenter(h.bus, h.state, h.seen);
+  h.bus.emit('ui:screenTop', { id: 'station' });
+  assert.equal(offers, 5, 'a live surface never waits for the next retry');
+  assert.equal(h.seen.presented.length, 1);
+  assert.equal(ob.storeSentence.shown, true);
+  h.sim.step(0.25);
+  assert.equal(offers, 5);
+});
 
 test('store sentence is one exact line and does not import hudAttention', () => {
   assert.equal(STORE_SENTENCE, 'Light ships are ammunition. Swing a rock. Keep the speed.');
