@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
-import { makeEntity } from '../src/core/entity.js';
+import { makeEntity, stampOccupantGeneration } from '../src/core/entity.js';
 import { writePhysicsControl } from '../src/core/physicsAuthority.js';
 import { physics } from '../src/core/physics.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
@@ -38,6 +38,77 @@ test('quiet compound contact rechecks its piece and follows a slide to the next 
   hit = 0;
   assert.equal(touching(), false);
 });
+
+for (const restore of ['same pair', 'remapped pair', 'reused id', 'legacy save']) {
+  test(`Continue during sustained contact admits only a new impact (${restore})`, async () => {
+    const state = createGameState(91), bus = createBus(), hits = [];
+    const a = ship(1, -6);
+    let b = ship(2, 6);
+    state.mode = 'flight';
+    state.entityList = [a, b];
+    state.entities = new Map([[a.id, a], [b.id, b]]);
+    for (const e of state.entityList) stampOccupantGeneration(state, e);
+    bus.on('physics:impact', p => hits.push(p.preSolveClosingSpeed));
+    const system = Object.create(physics);
+    system.init({ state, bus, helpers: {} });
+    const owner = system._sg02 = await createSg02DynamicBodyOwner({ publishTelemetry: false });
+    const step = () => {
+      state.tick++;
+      for (const e of [a, b]) writePhysicsControl(e, { source: 'test', mode: 'assisted',
+        force: { x: e === a ? 3000 : -3000, y: 0, z: 0 }, maxSpeed: 100 });
+      owner.step(1 / 60);
+      system._emitSg02ContactImpacts(state);
+    };
+    try {
+      owner.syncFromEntities(state.entityList);
+      for (let i = 0; i < 15; i++) step();
+      assert.equal(hits.length, 1);
+      const saved = JSON.parse(JSON.stringify(system.serialize()));
+      const oldWorld = owner.world;
+      if (restore === 'remapped pair') {
+        const replacement = ship(3, b.pos.x);
+        replacement.vel.x = b.vel.x;
+        stampOccupantGeneration(state, replacement);
+        state.sessionEntityIdRemap = new Map([['1', a.id], ['2', replacement.id]]);
+        state.entities.delete(b.id);
+        state.entities.set(replacement.id, replacement);
+        state.entityList[1] = b = replacement;
+      }
+      if (restore === 'reused id') {
+        stampOccupantGeneration(state, b);
+        assert.equal(system.serialize().impactContacts, undefined, 'old native contact cannot follow a new occupant');
+      }
+      if (restore === 'legacy save') delete saved.impactContacts;
+      system.deserialize(saved);
+      bus.emit('save:loaded', {});
+      assert.ok(owner.world !== oldWorld);
+      assert.equal(state.physicsRuntime.nativeRestore.mode, 'body-records');
+      if (restore === 'same pair') {
+        const nativeTick = owner.tick;
+        state.tick++;
+        system._updateSg02DynamicAuthority(owner.fixedDt / 2, state);
+        assert.equal(owner.tick, nativeTick);
+        assert.equal(owner.accumulator, owner.fixedDt / 2);
+      }
+      step();
+      const receipt = owner._impactMergeRows.get(a.id)?.get(b.id)?.receipt;
+      assert.ok(receipt?.tick === owner.tick && receipt.preSolveClosingSpeed < 8, 'real sustained force after load');
+      const ongoing = restore === 'same pair' || restore === 'remapped pair';
+      assert.equal(hits.length, ongoing ? 1 : 2, 'only the saved contact is suppressed');
+      if (restore !== 'same pair') return;
+      a.pos.x = -8; b.pos.x = 8;
+      owner.resyncEntityPose(a); owner.resyncEntityPose(b);
+      step();
+      assert.equal(owner.hasSolverContact(owner.records.get(a.id), owner.records.get(b.id)), false);
+      assert.equal(system.serialize().impactContacts, undefined, 'separation clears the saved episode');
+      a.pos.x = -6; b.pos.x = 6;
+      a.vel.x = b.vel.x = 0;
+      owner.resyncEntityPose(a); owner.resyncEntityPose(b);
+      for (let i = 0; i < 15; i++) step();
+      assert.equal(hits.length, 2, 'separation re-arms the contact exactly once');
+    } finally { owner.dispose(); }
+  });
+}
 
 test('live contacts and hard re-hits reach collision consequences', async () => {
   const a = ship(1, -20), b = ship(2, 0), chip = ship(3, 80, true), target = ship(4, 100);

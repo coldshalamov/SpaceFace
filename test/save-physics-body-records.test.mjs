@@ -302,6 +302,16 @@ test('hostile or malformed physics sections are refused before anything reads th
     const good = clone(owner.exportBodyRecords());
     assert.equal(validatePhysicsSavePayload(good).ok, true);
     const bad = mutate => { const p = clone(good); mutate(p); return validatePhysicsSavePayload(p).ok; };
+    assert.deepEqual(normalizePhysicsSavePayload(good).impactContacts, []);
+    const pair = ['1', '2', 9.5];
+    const saved = { ...good, impactContacts: [pair.slice()] };
+    const retained = normalizePhysicsSavePayload(saved);
+    saved.impactContacts[0][2] = 20;
+    assert.deepEqual(retained.impactContacts, [pair], 'no late mutation of a parked restore');
+    for (const contacts of [null, {}, [pair, pair], [['1', '1', 1]], [['2', '1', 1]],
+      [['1', 'absent', 0]], [[1, '2', 0]], [['1', '2']], [['1', '2', -1]], [['1', '2', Infinity]]]) {
+      assert.equal(bad(p => { p.impactContacts = contacts; }), false, JSON.stringify(contacts));
+    }
     assert.equal(bad(p => { p.bodies['1'].x = NaN; }), false, 'JSON drops NaN to null, which is not a finite x');
     assert.equal(bad(p => { p.bodies['1'].x = 'one'; }), false);
     assert.equal(bad(p => { p.bodyOrder.pop(); }), false, 'order and bodies must agree');

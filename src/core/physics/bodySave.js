@@ -202,7 +202,7 @@ export function* rebuildWorldFromEntitiesSteps(owner, Owner, entities = [], opti
     if (paced) yield 'native-rebuild-mirrored';
     // Saved poses replace any temporary spawn separation. Keep both the pose and the
     // wake-up from attaching a tow on the scratch entities until publication succeeds.
-    restoreBodyRecords(candidate, bodyRestore, originals, originalContracts, entities);
+    const impactBodies = restoreBodyRecords(candidate, bodyRestore, originals, originalContracts, entities);
     restoreAttachmentRecords(candidate, bodyRestore);
     const mirrors = [];
     function stage(target, key, value) {
@@ -243,6 +243,12 @@ export function* rebuildWorldFromEntitiesSteps(owner, Owner, entities = [], opti
     }
     owner._commitNativeOwner(candidate, mirrors, { destinationBoundary, originalContracts, ...candidate._bodyPlugins.transferOptions(options) });
     committed = true;
+    if (impactBodies && options.restoredImpactContacts) {
+      for (const [aId, bId, speed] of bodyRestore.impactContacts) {
+        const a = impactBodies.get(aId), b = impactBodies.get(bId);
+        if (a && b && a !== b) options.restoredImpactContacts.push([a, b, speed]);
+      }
+    }
   } finally {
     // A generator abandoned mid-drive (iterator.return on a parked drive)
     // runs finally but never catch — the scratch RAPIER world + its
@@ -259,6 +265,7 @@ export function* rebuildWorldFromEntitiesSteps(owner, Owner, entities = [], opti
 function restoreBodyRecords(owner, restore, originals, originalContracts, entities) {
   if (!restore || !restore.current()) return;
   const { rows, remap, tick } = restore;
+  const impactBodies = restore.impactContacts.length ? new Map() : null;
   if (Number.isFinite(restore.accumulator) && restore.accumulator >= 0) owner.accumulator = restore.accumulator;
   const byId = new Map();
   for (const rec of owner.records.values()) byId.set(String(rec.entity.id), rec);
@@ -299,6 +306,13 @@ function restoreBodyRecords(owner, restore, originals, originalContracts, entiti
       && occupantGenerationOf(entity) !== saved.sourceLife) continue;
     if (!remap && rec.spec.dynamic
       && (!Number.isSafeInteger(saved.sourceLife) || saved.sourceLife <= 0)) continue;
+    // Only join episodes through proven identities. A partially populated remap
+    // can leave a recycled numeric slot with no connection to the old occupant.
+    if (impactBodies && (remapped != null || dressing
+      || (saved.stableKey && stableEntities.get(saved.stableKey) === entity)
+      || (saved.sourceLife > 0 && saved.sourceLife === occupantGenerationOf(entity)))) {
+      impactBodies.set(savedId, rec);
+    }
     if (!rec.spec.dynamic) {
       // Fixed scenery keeps its authored pose on a scalar rebuild, but a body whose
       // yaw the live world rotated (doors, gates, fixtures) saved its true pose in
@@ -401,6 +415,7 @@ function restoreBodyRecords(owner, restore, originals, originalContracts, entiti
     rec._playerContactLastTick = episode.lastTick;
     rec._playerContactCumulativeDeltaV = episode.cumulativeDeltaV;
   }
+  return impactBodies;
 }
 
 export function commitNativeOwner(owner, candidate, mirrors = [], options = {}) {
@@ -573,6 +588,8 @@ export function normalizePhysicsSavePayload(payload) {
   }
   return { tick: nat(payload.tick) ? payload.tick : 0,
     accumulator: Number.isFinite(payload.accumulator) && payload.accumulator >= 0 ? payload.accumulator : 0,
+    // Older scalar saves start with no known contact episodes.
+    impactContacts: schema === 5 && payload.impactContacts ? payload.impactContacts.map(row => row.slice()) : [],
     rows, attachments };
 }
 

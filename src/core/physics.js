@@ -1,5 +1,6 @@
 import { clamp01, finite } from './math.js';
 import { entityIndexFresh, idKey } from './entityQuery.js';
+import { recordBelongsToPriorLife } from './physics/bodyRecord.js';
 import { tickPhysicalEffects, clearPhysicalEffects } from '../combat/physicalEffects.js';
 import { hasBlockingPanels, interceptSegment, acceptIntercept, projectileDamageOf, PYLON_CONTACT } from '../combat/pylonShieldQuery.js';
 import { bodyRestore } from './physics/bodyPlugins.js';
@@ -541,6 +542,20 @@ export const physics = {
     if (physicsChaosControlEnabled()) removePhysicsChaosControlBody(owner);
     try {
       const payload = owner.exportBodyRecords();
+      // An uninterrupted contact can go many ticks without a force event.
+      // Keep the episode, but only the immediately preceding speed affects a re-hit.
+      if (payload && this._impactContactWorld === owner.world && this._impactContacts?.size) {
+        const contacts = [];
+        const current = (id, rec) => owner.records.get(id) === rec && rec.entity.id === id
+          && rec.entity.alive !== false && !recordBelongsToPriorLife(rec, rec.entity);
+        for (const pair of this._impactContacts.values()) {
+          if (!current(pair.aId, pair.a) || !current(pair.bId, pair.b)) continue;
+          const a = String(pair.aId), b = String(pair.bId);
+          const speed = pair.tick === this.state.tick ? Math.max(0, pair.closingSpeed) : 0;
+          contacts.push(a < b ? [a, b, speed] : [b, a, speed]);
+        }
+        if (contacts.length) payload.impactContacts = contacts;
+      }
       const anchoredRecoil = collectAnchoredRecoil(this.state);
       if (!anchoredRecoil) return payload || null;
       // Entity-side recoil must also survive a save with no native rows.
@@ -669,6 +684,7 @@ export const physics = {
       frameOrigin: worldFrameOrigin(state), frameOriginSeq: worldFrameOriginSeq(state),
       floorLaw: resolveArenaFloorLaw(state),
       bodyRecords: payload, bodyRecordsTick: restoreTick,
+      restoredImpactContacts: [],
       bodyRecordsCurrent: () => current() && state.tick === restoreTick
         && (context.entityIdRemap || state.sessionEntityIdRemap) === restoreIdRemap,
       entityIdRemap: restoreIdRemap,
@@ -687,6 +703,14 @@ export const physics = {
     } else owner.rebuildWorldFromEntities(entities, inputs);
     if (!current()) return 'superseded';
     owner.reseedWorldPoseBindings?.();
+    this._impactContactWorld = owner.world;
+    this._impactContacts = new Map();
+    for (const [a, b, closingSpeed] of inputs.restoredImpactContacts) {
+      const aId = a.entity.id, bId = b.entity.id;
+      const key = impactPairKeyFor(idKey(aId), idKey(bId));
+      this._impactContacts.set(key, { key, aId, bId, a, b, closingSpeed,
+        tick: restoreTick, colliderA: null, colliderB: null });
+    }
     this._pendingSg02Snapshot = null;
     this._nativeRestorePending = false;
     this._nativeRestoreContext = null;
@@ -1071,7 +1095,8 @@ export const physics = {
     // including quiet ticks without a projectile sweep.
     if (dt > 0) syncStepSpatialQuery(state);
     const impactProfile = phPreOn ? { busNs: 0, fresh: 0, carried: 0, emitted: 0, listeners: null } : null;
-    const sg02ImpactCount = owner.publishCompletedOrchardContacts(tail,()=>this._emitSg02ContactImpacts(state, impactProfile));
+    const sg02ImpactCount = owner.publishCompletedOrchardContacts(tail,
+      () => this._emitSg02ContactImpacts(state, impactProfile, owner.tick !== nativeTickBefore));
     const landings = typeof owner.drainFloorLandings === 'function' ? owner.drainFloorLandings() : null;
     if (landings && this.bus && typeof this.bus.emit === 'function') {
       for (const landing of landings) this.bus.emit('physics:floorLanding', landing);
@@ -1108,7 +1133,7 @@ export const physics = {
     if (tail && tail !== previousTail && sg02ImpactCount != null) return tail;
   },
 
-  _emitSg02ContactImpacts(state, impactProfile = null) {
+  _emitSg02ContactImpacts(state, impactProfile = null, solved = true) {
     if (!this._sg02 || typeof this._sg02.drainContactImpacts !== 'function') return 0;
     const drained = this._sg02.drainContactImpacts();
     const fresh = Array.isArray(drained) ? drained : [];
@@ -1123,7 +1148,8 @@ export const physics = {
     const contacts = this._impactContacts || (this._impactContacts = new Map());
     for (const pair of contacts.values()) {
       const a = owner.records?.get(pair.aId), b = owner.records?.get(pair.bId);
-      if (a !== pair.a || b !== pair.b || !owner.hasSolverContact(a, b, pair)) contacts.delete(pair.key);
+      // A rebuilt world has no narrow-phase data until its first actual substep.
+      if (a !== pair.a || b !== pair.b || (solved && !owner.hasSolverContact(a, b, pair))) contacts.delete(pair.key);
     }
     if (!fresh.length) {
       if (impactProfile) impactProfile.emitted = 0;

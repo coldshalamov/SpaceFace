@@ -53,7 +53,7 @@ export function validatePhysicsSavePayload(payload) {
   const num = v => typeof v === 'number' && Number.isFinite(v);
   const nat = v => Number.isSafeInteger(v) && v >= 0;
   const only = (o, allowed) => Object.keys(o).every(k => allowed.has(k));
-  if (!only(payload, new Set(['schema', 'backend', 'tick', 'accumulator', 'frameOrigin', 'frameOriginSeq', 'bodyOrder', 'bodies', 'attachmentOrder', 'attachments', 'anchoredRecoil', 'coreFlightAttitude']))) return fail('shape');
+  if (!only(payload, new Set(['schema', 'backend', 'tick', 'accumulator', 'frameOrigin', 'frameOriginSeq', 'bodyOrder', 'bodies', 'attachmentOrder', 'attachments', 'anchoredRecoil', 'coreFlightAttitude', 'impactContacts']))) return fail('shape');
   if (payload.backend !== 'rapier-dynamic' || !nat(payload.tick) || !num(payload.accumulator) || payload.accumulator < 0
     || !nat(payload.frameOriginSeq) || !isObject(payload.frameOrigin) || !num(payload.frameOrigin.x) || !num(payload.frameOrigin.z)) return fail('header');
   const order = payload.bodyOrder, bodies = payload.bodies;
@@ -86,6 +86,21 @@ export function validatePhysicsSavePayload(payload) {
       if (!isObject(f) || !only(f, floorKeys) || !num(f.y) || !num(f.vy)
         || !Array.isArray(f.q) || f.q.length !== 4 || !f.q.every(num)
         || !Array.isArray(f.w) || f.w.length !== 3 || !f.w.every(num)) return fail('floor');
+    }
+  }
+  if (payload.impactContacts !== undefined) {
+    const contacts = payload.impactContacts;
+    if (!Array.isArray(contacts) || contacts.length > order.length * (order.length - 1) / 2) return fail('impact_count');
+    const seen = new Set();
+    for (const pair of contacts) {
+      if (!Array.isArray(pair) || pair.length !== 3) return fail('impact_shape');
+      const [a, b, speed] = pair;
+      if (typeof a !== 'string' || typeof b !== 'string' || a >= b
+        || !Object.hasOwn(bodies, a) || !Object.hasOwn(bodies, b)
+        || !num(speed) || speed < 0) return fail('impact_contact');
+      const key = JSON.stringify([a, b]);
+      if (seen.has(key)) return fail('impact_duplicate');
+      seen.add(key);
     }
   }
   const attachmentOrder = payload.attachmentOrder, attachments = payload.attachments;
