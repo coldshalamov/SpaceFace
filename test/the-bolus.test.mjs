@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SECTORS } from '../src/data/sectors.js';
-import { zonesForSector } from '../src/data/sectorZones.js';
+import { chartZonesForSector, zonesForSector } from '../src/data/sectorZones.js';
 import { differingPhysical } from '../src/data/sectorPhysical.js';
 import {
   BOLUS_SECTOR_ID,
@@ -73,12 +73,12 @@ test('cone, iris, sample-once, and suture follow the room rules', () => {
 
 test('physical row, zones, and station are the throat and not a pirate belt', () => {
   assert.deepEqual(differingPhysical(BOLUS_SECTOR_ID), ['patrolResponse']);
-  const zones = zonesForSector(BOLUS_SECTOR_ID);
-  // The Hold adds an approach marker to the four host regions without a hostile presence.
-  assert.deepEqual(zones.map(zone => zone.id).sort(), [
-    'zone_bolus_cough', 'zone_bolus_lumen', 'zone_bolus_nursery', 'zone_bolus_wall', 'zone_passage_the_bolus',
-  ]);
-  assert.ok(zones.every((zone) => zone.presence == null));
+  const hosts = ['zone_bolus_cough', 'zone_bolus_lumen', 'zone_bolus_nursery', 'zone_bolus_wall'];
+  assert.deepEqual(zonesForSector(BOLUS_SECTOR_ID).map(zone => zone.id).sort(), hosts);
+  // The Hold is a fifth chart destination. The four host regions still drive ambient encounters.
+  const chart = chartZonesForSector(BOLUS_SECTOR_ID);
+  assert.deepEqual(chart.map(zone => zone.id).sort(), [...hosts, 'zone_passage_the_bolus']);
+  assert.ok(chart.every(zone => zone.presence == null));
   assert.equal(bolus.stations[0].id, 'station_bolus_rib');
   assert.equal(bolus.stations[0].archetypeGlb, 'place_station_research');
   assert.ok(bolus.stations[0].services.includes('repair'));
