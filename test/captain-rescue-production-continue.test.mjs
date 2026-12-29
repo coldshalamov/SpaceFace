@@ -114,3 +114,271 @@ test('a first-met captain remains the same client through production Continue an
     assert.deepEqual(h.events.filter(event => event.name === 'save:error' || event.name === 'game:startFailed'), []);
   } finally { h.close(); }
 });
+
+// H1 — one captain through pod, carrier, station return and a later offer. The route helper
+// reuses the production fixture above; `mode` picks where the saves land: continuous (none),
+// carrier (save while the pod rides the rescue hull), station (save after the rescue receipt).
+// The pod-save leg is the test above.
+function h1Wire(h) {
+  const seen = { ejected: [], boarded: [], rescued: [], delivered: [], grants: [], reps: [], remembered: [] };
+  h.bus.on('survivorPod:ejected', p => seen.ejected.push(structuredClone(p)));
+  h.bus.on('survivorPod:boarded', p => seen.boarded.push(structuredClone(p)));
+  h.bus.on('survivorPod:rescued', p => seen.rescued.push(structuredClone(p)));
+  h.bus.on('survivorPod:delivered', p => seen.delivered.push(structuredClone(p)));
+  h.bus.on('economy:grantCredits', p => { if (String(p.reason).startsWith('survivor_mayday:')) seen.grants.push(structuredClone(p)); });
+  h.bus.on('faction:repDelta', p => { if (p.reason === 'survivorPod:rescued') seen.reps.push(structuredClone(p)); });
+  h.bus.on('captain:remembered', p => seen.remembered.push(structuredClone(p)));
+  return seen;
+}
+
+function h1Eject(h) {
+  const { runtime, state, bus } = h;
+  const seen = h.__h1seen;
+  const player = state.entities.get(state.playerId);
+  const victim = runtime.spawn(makeShipEntitySpec('ship_mule', {
+    team: 2, factionId: 'faction_mts', pos: { x: player.pos.x + 400, z: player.pos.z },
+  }));
+  Object.assign(victim.data, { trafficRole: 'hauler', trafficLabel: 'Relief hauler', homeSectorId: 'sector_helios_prime' });
+  for (let i = 0; i < 100; i++) {
+    victim.data.worldRecordId = `continue-civilian:${i}`;
+    if (shouldEjectCausalSurvivorPod(state, victim)) break;
+  }
+  const identity = stampCaptainIdentity(state, victim);
+  victim.alive = false;
+  bus.emit('entity:killed', { id: victim.id, type: 'ship', killerId: state.playerId,
+    pos: { ...victim.pos }, vel: { ...victim.vel }, factionId: victim.factionId, data: victim.data });
+  const pod = state.entities.get(seen.ejected.at(-1).entityId);
+  assert.ok(isCausalSurvivorPod(pod));
+  return { victim, identity, pod };
+}
+
+function h1SpawnRescuer(h, pod, worldRecordId = null) {
+  const { runtime, state } = h;
+  const rescuer = runtime.spawn(makeShipEntitySpec('ship_kestrel', {
+    team: 2, factionId: 'faction_mts', pos: { x: pod.pos.x + 24, z: pod.pos.z },
+  }));
+  rescuer.data.trafficRole = 'rescue';
+  rescuer.data.role = 'rescue';
+  rescuer.data.worldRecordId = worldRecordId || `continue-rescue:${rescuer.id}`;
+  state.traffic.freighters.push({ id: rescuer.id, role: 'rescue', targetId: null,
+    waitT: 0, carryingSurvivor: false });
+  rescuer.flags.noInterp = true;
+  return rescuer;
+}
+
+function h1Latch(h, pod) {
+  const { state } = h;
+  const player = state.entities.get(state.playerId);
+  player.pos.x = pod.pos.x; player.pos.z = pod.pos.z;
+  player.vel.x = 0; player.vel.z = 0;
+  player.flags.noInterp = true;
+  state.player.tether = { ...state.player.tether, active: true, targetId: pod.id, attachmentId: null };
+}
+
+function h1Deliver(h, rescuer) {
+  const { state } = h;
+  const traffic = h.registry.get('traffic');
+  const rec = state.traffic.freighters.find(item => item.id === rescuer.id);
+  assert.ok(rec, 'carrier keeps a traffic freighter record');
+  // A carrier that never adopted custody has no station target (H1 fix):
+  // step it in place instead of teleporting to a station it never plotted.
+  const station = rec.targetId ? state.entities.get(rec.targetId) : null;
+  if (station?.type === 'station') {
+    rescuer.pos.x = station.pos.x; rescuer.pos.z = station.pos.z;
+  }
+  return traffic._stepRescue(rescuer, rec, traffic._sectorStations(), state, 0);
+}
+
+async function h1Reload(h, slot) {
+  const { state } = h;
+  const envelope = h.saves.serialize(slot);
+  assert.equal(await h.load(envelope), true);
+  assert.deepEqual(await h.finalization(), { stale: false });
+  await nextHostTurn();
+  state.render.worldSubmittedFrames = (Number(state.render.worldSubmittedFrames) || 0) + 1;
+  state.render.releaseOpeningPresentationHold();
+  h.runtime.step();
+}
+
+function h1Snapshot(h, seen, identity, memoryId) {
+  const { state } = h;
+  const row = (state.traffic.captainRoster || []).find(item => item.id === identity.id);
+  assert.ok(row, 'captain row survives the route');
+  const keep = state.simTime;
+  state.simTime = Math.max(keep, row.orderDueAtS || 0);
+  const offers = h.registry.get('missions').ensureBoard(row.homeStationId).slots
+    .filter(offer => offer.giverId === identity.id)
+    .map(offer => ({ id: offer.id, clientId: offer.clientId, giverId: offer.giverId,
+      factionId: offer.factionId, reward_cr: offer.reward_cr, title: offer.title }));
+  state.simTime = keep;
+  return {
+    captainId: row.id, name: row.name, memoryId, podKey: row.podKey,
+    rosterFactionId: row.factionId, homeStationId: row.homeStationId, alive: row.alive,
+    outcomes: row.outcomes, rescuedReceipt: row.receiptIds.includes(`rescued:${memoryId}`),
+    grants: seen.grants.map(g => ({ amount: g.amount, reason240: String(g.reason).startsWith('survivor_mayday:') })),
+    reps: seen.reps.map(r => ({ factionId: r.factionId, delta: r.delta })),
+    offers,
+  };
+}
+
+async function h1Route(mode) {
+  const h = await productionContinueFixture();
+  try {
+    const seen = (h.__h1seen = h1Wire(h));
+    const { identity, pod } = h1Eject(h);
+    const memoryId = pod.data.survivorPodCausal.memoryId;
+    h1Latch(h, pod);
+    const rescuer = h1SpawnRescuer(h, pod);
+    h.registry.get('survivorPod').update(0, h.state);
+    assert.equal(seen.boarded.length, 1, 'player handoff boards the pod into carrier custody');
+    assert.equal(seen.grants.length, 0, 'boarding alone pays no fee');
+    if (mode === 'carrier') {
+      const carrierRecord = rescuer.data.worldRecordId;
+      await h1Reload(h, 'h1-carrier');
+      const restored = h.state.entityList.find(e => e.data?.worldRecordId === carrierRecord);
+      assert.ok(restored, 'carrier hull is restored by its durable record');
+      const custody = h.state.survivorPod.causal.receipts.find(r => r.id === memoryId);
+      assert.equal(custody?.outcome, 'in_transit');
+      assert.equal(custody?.carrierWorldRecordId, carrierRecord);
+      assert.equal(h1Deliver(h, restored), true);
+    } else {
+      assert.equal(h1Deliver(h, rescuer), true);
+    }
+    assert.equal(seen.rescued.length, 1);
+    if (mode === 'station') await h1Reload(h, 'h1-station');
+    return h1Snapshot(h, seen, identity, memoryId);
+  } finally { h.close(); }
+}
+
+test('H1: continuous, carrier-save and station-save routes keep one captain, employer, fee and offer', { timeout: 60000 }, async () => {
+  const continuous = await h1Route('continuous');
+  const carrierSave = await h1Route('carrier');
+  const stationSave = await h1Route('station');
+  assert.deepEqual(carrierSave, continuous, 'save at carrier custody changes no identity, employer, fee, rep or offer');
+  assert.deepEqual(stationSave, continuous, 'save after station return changes no identity, employer, fee, rep or offer');
+  assert.equal(continuous.captainId, 'captain:continue-civilian:2');
+  assert.equal(continuous.rosterFactionId, 'faction_mts', 'roster employer is the captain faction');
+  assert.deepEqual(continuous.grants, [{ amount: 420, reason240: true }]);
+  assert.deepEqual(continuous.reps, [{ factionId: 'faction_scn', delta: 3 }]);
+  assert.equal(continuous.rescuedReceipt, true);
+  assert.deepEqual(continuous.outcomes, { rescued: 1, robbed: 0, killed: 1 });
+  assert.equal(continuous.offers.length, 1);
+  assert.equal(continuous.offers[0].factionId, 'faction_scn', 'offer employer is the home station faction');
+  assert.equal(continuous.offers[0].reward_cr, 360);
+});
+
+test('H1: a replacement carrier body receives the same durable pod memory, not a new captain', { timeout: 60000 }, async () => {
+  const h = await productionContinueFixture();
+  try {
+    const seen = (h.__h1seen = h1Wire(h));
+    const { state, bus } = h;
+    const { identity, pod } = h1Eject(h);
+    const memoryId = pod.data.survivorPodCausal.memoryId;
+    const podKey = pod.data.captainPodKey;
+    h1Latch(h, pod);
+    const carrier = h1SpawnRescuer(h, pod);
+    const carrierRecord = carrier.data.worldRecordId;
+    h.registry.get('survivorPod').update(0, state);
+    assert.equal(seen.boarded.length, 1);
+    // The carrier body is lost mid-ride. Custody recovers the pod adrift under the same
+    // durable memory id; a replacement body for the same carrier record (new runtime slot
+    // and generation) boards it again. Identity must follow memoryId/podKey throughout.
+    carrier.alive = false;
+    bus.emit('entity:killed', { id: carrier.id, type: 'ship', killerId: state.playerId,
+      pos: { ...carrier.pos }, vel: { ...carrier.vel }, factionId: carrier.factionId, data: carrier.data });
+    h.registry.get('survivorPod').update(0, state);
+    const recovered = state.entityList.filter(e => e.alive !== false && e.data?.survivorPodCausal?.memoryId === memoryId);
+    assert.equal(recovered.length, 1, 'exactly one pod body carries the durable memory after carrier loss');
+    assert.equal(recovered[0].data.captainPodKey, podKey);
+    assert.equal(seen.grants.length, 0);
+    const replacement = h1SpawnRescuer(h, recovered[0], carrierRecord);
+    assert.notEqual(replacement.id, carrier.id, 'replacement hull is a different runtime body');
+    h1Latch(h, recovered[0]);
+    h.registry.get('survivorPod').update(0, state);
+    assert.equal(seen.boarded.length, 2, 'the recovered pod boards the replacement carrier');
+    assert.equal(seen.boarded[1].rescueHullId, replacement.id);
+    assert.equal(seen.boarded[1].custodyId, memoryId);
+    assert.equal(h1Deliver(h, replacement), true);
+    const snap = h1Snapshot(h, seen, identity, memoryId);
+    assert.equal(snap.podKey, podKey);
+    assert.deepEqual(snap.outcomes, { rescued: 1, robbed: 0, killed: 1 });
+    assert.deepEqual(snap.grants, [{ amount: 420, reason240: true }]);
+    assert.deepEqual(snap.reps, [{ factionId: 'faction_scn', delta: 3 }]);
+    assert.equal(snap.offers.length, 1);
+    assert.equal(snap.offers[0].clientId, identity.id);
+  } finally { h.close(); }
+});
+
+test('H1: a forged boarding naming another hull cannot adopt this captain custody', { timeout: 60000 }, async () => {
+  const h = await productionContinueFixture();
+  try {
+    const seen = (h.__h1seen = h1Wire(h));
+    const { state, bus } = h;
+    const { identity, pod } = h1Eject(h);
+    const memoryId = pod.data.survivorPodCausal.memoryId;
+    h1Latch(h, pod);
+    const carrier = h1SpawnRescuer(h, pod);
+    h.registry.get('survivorPod').update(0, state);
+    assert.equal(seen.boarded.length, 1);
+    // Another rescue hull (different durable record) is named in a boarding payload for the
+    // same custody. The survivor owner must refuse its delivery; traffic must not adopt it.
+    const impostor = h1SpawnRescuer(h, pod, 'impostor-carrier:1');
+    bus.emit('survivorPod:boarded', { ...structuredClone(seen.boarded[0]),
+      rescueHullId: impostor.id, rescueHullGeneration: impostor.occupantGeneration });
+    const impostorRec = state.traffic.freighters.find(rec => rec.id === impostor.id);
+    assert.equal(h1Deliver(h, impostor), false, 'impostor step idle-refuses: it adopted nothing to carry');
+    assert.equal(seen.grants.length, 0, 'impostor delivery pays no fee');
+    assert.equal(seen.rescued.length, 0, 'impostor delivery rescues nobody');
+    assert.equal(h1Deliver(h, carrier), true);
+    const snap = h1Snapshot(h, seen, identity, memoryId);
+    assert.deepEqual(snap.outcomes, { rescued: 1, robbed: 0, killed: 1 },
+      'the captain is credited once, to the original durable pod');
+    assert.deepEqual(snap.grants, [{ amount: 420, reason240: true }]);
+    assert.deepEqual(snap.reps, [{ factionId: 'faction_scn', delta: 3 }]);
+    assert.equal(snap.offers.length, 1);
+    // First disagreement (probed): traffic trusts the forged boarded payload and adopts the
+    // impostor as carrier. survivorPod.canDeliver still blocks fee/delivery, but the other
+    // body is left carrying this custody. Contract: it must not be adopted at all.
+    assert.equal(impostorRec.carryingSurvivor, false,
+      `impostor freighter adopted custody ${memoryId}: carryingSurvivor=${impostorRec.carryingSurvivor} rescueCustodyId=${impostorRec.rescueCustodyId}`);
+    assert.equal(impostor.data.carryingSurvivor, undefined,
+      `impostor hull data adopted custody ${memoryId}: carryingSurvivor=${impostor.data.carryingSurvivor}`);
+  } finally { h.close(); }
+});
+
+test('H1: replaying the boarding event after arrival pays nothing twice and adopts nothing', { timeout: 60000 }, async () => {
+  const h = await productionContinueFixture();
+  try {
+    const seen = (h.__h1seen = h1Wire(h));
+    const { state, bus } = h;
+    const { identity, pod } = h1Eject(h);
+    const memoryId = pod.data.survivorPodCausal.memoryId;
+    h1Latch(h, pod);
+    const carrier = h1SpawnRescuer(h, pod);
+    h.registry.get('survivorPod').update(0, state);
+    assert.equal(h1Deliver(h, carrier), true);
+    assert.equal(seen.grants.length, 1);
+    const rec = state.traffic.freighters.find(item => item.id === carrier.id);
+    assert.equal(rec.carryingSurvivor, false, 'ownership clears the carrier at arrival');
+    // Replay the exact boarding payload twice after arrival, then the delivery receipt.
+    bus.emit('survivorPod:boarded', structuredClone(seen.boarded[0]));
+    bus.emit('survivorPod:boarded', structuredClone(seen.boarded[0]));
+    // The carrier step still runs (and idle-refuses: nothing to carry).
+    assert.equal(h1Deliver(h, carrier), false, 'carrier step runs without re-adopting the replayed custody');
+    bus.emit('survivorPod:delivered', structuredClone(seen.delivered[0]));
+    bus.emit('survivorPod:rescued', structuredClone(seen.rescued[0]));
+    h.registry.get('survivorPod').update(0, state);
+    const snap = h1Snapshot(h, seen, identity, memoryId);
+    assert.deepEqual(snap.grants, [{ amount: 420, reason240: true }], 'no second rescue fee');
+    assert.deepEqual(snap.reps, [{ factionId: 'faction_scn', delta: 3 }], 'no second standing award');
+    assert.deepEqual(snap.outcomes, { rescued: 1, robbed: 0, killed: 1 }, 'no second captain outcome');
+    assert.equal(snap.offers.length, 1, 'no second invitation');
+    // First disagreement (probed): traffic re-adopts the delivered custody from the replayed
+    // boarding payload and stays carrying it; canDeliver blocks a second fee, but the hull
+    // is left transporting a passenger already delivered. Contract: adopt nothing.
+    assert.equal(rec.carryingSurvivor, false,
+      `replayed boarding re-adopted delivered custody ${memoryId}: carryingSurvivor=${rec.carryingSurvivor} rescueCustodyId=${rec.rescueCustodyId}`);
+    assert.equal(rec.rescueCustodyId, null,
+      `replayed boarding re-adopted delivered custody ${memoryId}: rescueCustodyId=${rec.rescueCustodyId}`);
+  } finally { h.close(); }
+});

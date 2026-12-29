@@ -31,6 +31,7 @@ import {
 } from '../src/data/conflictZones.js';
 import { planConflictPresence } from '../src/data/factionPresence.js';
 import { FIRST_TRADE_CONTRACT_SOURCE } from '../src/data/economyContractTemplates.js';
+import { normalizeCaptainRoster, stampCaptainIdentity } from '../src/systems/captainMemory.js';
 
 const PAIR = 'faction_reach:faction_scn';
 const FRONT = 'sector_helios_prime';
@@ -301,4 +302,22 @@ test('ace memory normalizes old saves and round-trips the new ledger', () => {
   assert.equal(reloaded.loyalty, 3);
   assert.equal(reloaded.stance, 'hunts');
   assert.equal(reloaded.returnScheduled, false, 'stale schedule flags stay safe');
+});
+
+test('captain identity derives from the world record, never the runtime slot', () => {
+  const state = { meta: { seed: 4242 } };
+  const body = (id, worldRecordId) => ({ id, factionId: 'faction_mts',
+    data: { worldRecordId, trafficRole: 'hauler' } });
+  const a = stampCaptainIdentity(state, body(517, 'rec:cap-1'));
+  const recycled = stampCaptainIdentity(state, body(999, 'rec:cap-1'));
+  const other = stampCaptainIdentity(state, body(517, 'rec:cap-2'));
+  assert.equal(a.id, 'captain:rec:cap-1');
+  assert.equal(recycled.id, a.id, 'same durable record on a recycled slot is the same captain');
+  assert.equal(recycled.name, a.name);
+  assert.notEqual(other.id, a.id, 'same runtime slot, different record is a different captain');
+  const rows = normalizeCaptainRoster([
+    { id: a.id, name: 'First' }, { id: a.id, name: 'Second' }, { id: other.id, name: 'Other' },
+  ]);
+  assert.deepEqual(rows.map(row => [row.id, row.name]), [[a.id, 'First'], [other.id, 'Other']],
+    'roster restore dedupes by durable captain id');
 });

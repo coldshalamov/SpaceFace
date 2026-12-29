@@ -110,6 +110,22 @@ test('active contracts, receipts and progression remain byte-for-byte unchanged 
   assert.equal(JSON.stringify(missions), before); assert.equal(missions.active, activeRef);
 });
 
+test('re-entered roster row keeps offer id and station employer; a new captain id mints a new offer', () => {
+  const rt = setup(); sync(rt);
+  const first = { ...rt.board.slots[0] };
+  // Roster rebuilt after re-entry: same durable captain id, rebuilt display/faction fields.
+  rt.host.state.traffic.captainRoster = [{ id: 'c0', name: 'Renamed', factionId: 'faction_reach',
+    alive: true, outcomes: { rescued: 1 }, homeStationId: info.id, orderDueAtS: 1800 }];
+  assert.equal(sync(rt), false);
+  assert.deepEqual(rt.board.slots, [first]);
+  assert.equal(rt.board.slots[0].factionId, info.factionId, 'employer is the station faction, not a roster field');
+  assert.equal(rt.board.slots[0].clientId, 'c0');
+  // A different durable id (recycled runtime identity) is a different client and offer.
+  rt.host.state.traffic.captainRoster = [captain('c9')]; rt.board.slots = [];
+  assert.equal(sync(rt), true);
+  assert.deepEqual(ids(rt), [offerId('c9')]);
+});
+
 test('JSON-restored cached board reconciles once and remains idempotent', () => {
   let rt = setup(4); sync(rt);
   rt.host.state.traffic.captainRoster[0].alive = false;

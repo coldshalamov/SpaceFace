@@ -1334,6 +1334,17 @@ export const trafficRoleOps = {
       || (rescuer.data?.trafficRole || rescuer.data?.role) !== 'rescue'
       || (p.rescueHullGeneration != null && p.rescueHullGeneration !== rescuer.occupantGeneration)
       || p.entityId == null || typeof p.custodyId !== 'string' || !p.custodyId) return;
+    // H1: the survivor owner is custody truth. When its receipts bag is
+    // present, adopt only a boarding whose custody row is still in_transit
+    // for THIS carrier record/body/generation — replays after arrival and
+    // forged boardings naming another hull must not strand a carrier.
+    const receipts = this.state?.survivorPod?.causal?.receipts;
+    if (Array.isArray(receipts)) {
+      const row = receipts.find((r) => r && r.id === p.custodyId && r.outcome === 'in_transit');
+      if (!row || rescuer.data?.worldRecordId !== row.carrierWorldRecordId
+        || rescuer.id !== row.carrierEntityId
+        || (row.carrierGeneration != null && rescuer.occupantGeneration !== row.carrierGeneration)) return;
+    }
     rec.carryingSurvivor = true;
     rec.rescueCustodyId = p.custodyId;
     rec.rescueTargetId = p.entityId;
