@@ -6,6 +6,7 @@
 // Routes panel that shows the best known runs (profit) with one-click "Set Course". First-loop bar:
 // a new player can read prices, actually trade (credits move), and plot a profitable route.
 import { pressNewGame } from './lib/titleRoute.mjs';
+import { openStationDestination } from './lib/stationProbe.mjs';
 import { inShipStores } from '../src/systems/shipStores.js';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -65,8 +66,10 @@ try {
   await page.waitForFunction(() => {
     const state = window.SF && window.SF.state;
     const player = state && state.entities && state.entities.get(state.playerId);
-    return !!(state && state.mode === 'flight' && player && player.alive && player.hull > 0);
-  }, null, { timeout: START_TIMEOUT_MS });
+    const session = state?.render?.loadSession;
+    return !!(state && state.mode === 'flight' && player && player.alive && player.hull > 0
+      && session?.veil?.holdsSim !== true && Number.isFinite(session?.paint?.firstPlayableFrameAt));
+  }, null, { timeout: START_TIMEOUT_MS, polling: 250 });
 
   dockTrace = await startStationHandoffTrace(browser);
   const dockTarget = await page.evaluate(() => {
@@ -77,21 +80,27 @@ try {
     sf.bus.emit('dock:docked', { stationId: station.data.stationId });
     return { stationId: station.data.stationId };
   });
-  await waitForVisible(page, '[data-screen="station"] .sx-dock', DOCK_TIMEOUT_MS, 'command dock after dock')
+  await openStationDestination(page, dockTarget.stationId, 'market', DOCK_TIMEOUT_MS)
     .catch((error) => reportStationHandoffFailure(page, { boundary: 'market dock visibility', dockTarget }, issues, error)).finally(() => dockTrace.stop());
 
   // Open Market so its live market initialises (onShow emits economy:marketOpened), then seed a
   // known higher-priced buyer elsewhere so the Trade Routes panel has a profitable run to show.
-  await domClick(page, '[data-screen="station"] .sx-dock [data-nav="market"]');
   await waitForVisible(page, '[data-screen="station"] .sx-mkt', MARKET_TIMEOUT_MS, 'Market instrument')
     .catch((error) => reportStationHandoffFailure(page, { boundary: 'market instrument visibility', dockTarget }, issues, error));
-  const seeded = await page.evaluate(() => {
+  await waitForVisible(page, '[data-screen="station"] .sx-mkt-row[data-cmdty]', MARKET_TIMEOUT_MS, 'Market stock');
+  const available = await page.evaluate(() => {
+    const held = window.SF.state.player.cargo.items;
+    return [...document.querySelectorAll('[data-screen="station"] .sx-mkt-row[data-cmdty]')]
+      .filter(row => !row.querySelector('.sx-mkt-row__none') && !held[row.dataset.cmdty])
+      .map(row => row.dataset.cmdty);
+  });
+  const freightId = available.find(id => !inShipStores(id));
+  assert.ok(freightId, 'the first market should offer new freight for the hold');
+  const seeded = await page.evaluate((cmdtyId) => {
     const state = window.SF.state;
     const stationId = state.ui.dockedStationId;
     const here = (state.economy.markets && state.economy.markets[stationId]) || {};
-    const cmdtyId = Object.keys(here).find((id) => here[id] && Number.isFinite(here[id].lastBuy) && here[id].lastBuy > 0)
-      || Object.keys(here)[0];
-    if (!cmdtyId) return null;
+    if (!here[cmdtyId]) return null;
     const buyHere = here[cmdtyId].lastBuy || here[cmdtyId].buy || 50;
     state.economy.marketIntel = state.economy.marketIntel || {};
     state.economy.marketIntel.__probe_trade_dest = {
@@ -105,13 +114,21 @@ try {
       stations: [{ id: '__probe_trade_dest', name: 'Probe Buyer', type: 'trade_hub' }],
     };
     return { stationId, cmdtyId, buyHere };
-  });
+  }, freightId);
   assert.ok(seeded && seeded.cmdtyId, 'probe should find a live commodity to seed route intel');
 
-  // re-render market so routes pick up the seeded intel
-  await domClick(page, '[data-screen="station"] .sx-dock [data-nav="bar"]');
-  await domClick(page, '[data-screen="station"] .sx-dock [data-nav="market"]');
-  await page.waitForTimeout(200);
+  // Return to the hub, then reopen Market to read the seeded intel.
+  await domClick(page, '[data-screen="station"] [data-dock-back]');
+  await waitForVisible(page, '[data-screen="station"] [data-cc-door="market"]', DOCK_TIMEOUT_MS, 'Market door after Back');
+  await openStationDestination(page, dockTarget.stationId, 'market', DOCK_TIMEOUT_MS);
+  const row = `[data-screen="station"] .sx-mkt-row[data-cmdty="${freightId}"]`;
+  await waitForVisible(page, row, MARKET_TIMEOUT_MS, 'Market rows after Back');
+  await domClick(page, row);
+  // Selection, worker quote and price history arrive independently.
+  await page.waitForFunction(selector => document.querySelector(selector)?.classList.contains('is-active')
+    && !!document.querySelector('[data-screen="station"] [data-go][data-mode="buy"]:enabled'),
+    row, { timeout: MARKET_TIMEOUT_MS, polling: 250 });
+  await waitForVisible(page, '[data-screen="station"] .sx-mkt-chart', MARKET_TIMEOUT_MS, 'selected price history');
 
   // ---- readability: list rows with buy and sell prices, a price chart, stats ----
   const readable = await page.evaluate(() => {
@@ -119,7 +136,6 @@ try {
     const rows = [...document.querySelectorAll('[data-screen="station"] .sx-mkt-row[data-cmdty]')];
     return {
       rowCount: rows.length,
-      available: rows.filter(r => !r.querySelector('.sx-mkt-row__none')).map(r => r.dataset.cmdty),
       sampled: rows.slice(0, 5).map((r) => ({
         id: r.getAttribute('data-cmdty'),
         name: text(r.querySelector('.sx-mkt-row__name')),
@@ -148,14 +164,10 @@ try {
   assert.match(readable.credits, /\d/, 'the docked view should show current credits');
 
   // ---- trade: a real BUY moves credits (the loop actually works) ----
-  const freightId = readable.available.find(id => !inShipStores(id));
-  assert.ok(freightId, 'the first market should offer freight for the hold');
   const { credits: c0, held } = await page.evaluate(id => {
     const player = window.SF.state.player;
     return { credits: player.credits, held: player.cargo.items[id] || 0 };
   }, freightId);
-  await domClick(page, `[data-screen="station"] .sx-mkt-row[data-cmdty="${freightId}"]`);
-  await page.waitForTimeout(200);
   // A separate bounded span retains BUY CPU stacks rather than evicting them with dock/setup work.
   buyTrace = await startStationHandoffTrace(browser, 'market-buy', { compact: true });
   buyCpuProfile = await startMarketBuyCpuProfile(page);
@@ -262,6 +274,17 @@ try {
   assert.equal(plotted.kind, 'trade', 'Set Course should plot a trade waypoint');
   assert.equal(plotted.stationId, '__probe_trade_dest', 'Set Course should target the seeded buyer station');
   assert.equal(plotted.commodityId, seeded.cmdtyId, 'Set Course should keep the traded commodity');
+
+  // Close the loop with a real sale. No starter cargo can be mistaken for this purchase.
+  const sell = '[data-screen="station"] [data-go][data-mode="sell"]:enabled';
+  await waitForVisible(page, sell, DOCK_TIMEOUT_MS, 'sell the purchased freight');
+  await domClick(page, sell);
+  await page.waitForFunction(({ id, paid }) => {
+    const player = window.SF.state.player;
+    return player.credits > paid && !player.cargo.items[id];
+  }, { id: freightId, paid: c1 }, { timeout: DOCK_TIMEOUT_MS, polling: 250 });
+  assert.ok(await page.evaluate(() => window.SF.state.player.credits) <= c0,
+    'buying and reselling at the same berth must not mint credits');
 
   assert.deepEqual(issues.errorIssues(), [], 'market first-loop probe should not record page errors');
   console.log('Market first loop OK: readable prices + chart -> BUY moves credits -> Trade Routes profit + Set Course plots a trade waypoint');

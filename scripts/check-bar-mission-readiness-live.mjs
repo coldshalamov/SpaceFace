@@ -5,6 +5,7 @@
 // the screen manager, and verifies Bar offers share the Mission Board readiness
 // language/chips/button state.
 import { pressNewGame } from './lib/titleRoute.mjs';
+import { openStationDestination, postBarBounty } from './lib/stationProbe.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -141,6 +142,7 @@ try {
     await stopLaunchProfile(launchError);
   }
 
+  await postBarBounty(page, false, UI_TIMEOUT_MS);
   await page.evaluate(() => {
     const sf = window.SF;
     sf.state.player.credits = 100;
@@ -151,21 +153,6 @@ try {
       type: 'cargo_delivery',
       title: 'Probe Delivery',
     }].concat(sf.state.missions.active || []);
-    sf.state.missions.boards.station_coalition = {
-      refreshEpoch: 0,
-      slots: [{
-        id: 'bar_probe_bounty',
-        type: 'bounty_hunt',
-        title: 'Probe Bounty',
-        factionId: 'faction_scn',
-        reward_cr: 1200,
-        collateral_cr: 500,
-        riskTier: 1,
-        destSectorId: 'sector_ceres',
-        params: { targetName: 'Probe Target' },
-        time_limit_s: 900,
-      }],
-    };
     // The station-exit gate only rewrites bare undocks into station:exitRequest when the docked
     // flag is set — a fabricated berth must carry it or the click launches straight out with no
     // Departure Check.
@@ -175,9 +162,7 @@ try {
     sf.ctx.screenManager.pushScreen('station');
     sf.ctx.screenManager.syncVisibility && sf.ctx.screenManager.syncVisibility();
   });
-  // `.sx-app` is display:contents since the ORRERY station rewrite — the wrapper has no box, so
-  // a visibility wait must name a real region (the berth hub) rather than the wrapper.
-  await waitForVisible(page, '[data-screen="station"] .sx-app .sxb-berth', HEAVY_TIMEOUT_MS, 'station command app')
+  await openStationDestination(page, 'station_coalition', 'bar', HEAVY_TIMEOUT_MS)
     .catch(async (err) => {
       const dump = await page.evaluate(() => {
         const sf = window.SF;
@@ -199,8 +184,7 @@ try {
       throw new Error(err.message + ' :: screen state ' + JSON.stringify(dump)
         + ' :: page issues ' + JSON.stringify(issues.errorIssues().slice(-5)));
     });
-  assert.equal(await openStationDestination(page, 'bar', '.sx-bar'), true,
-    'current station dock should expose the Bar destination');
+  await waitForVisible(page, '[data-screen="station"] .sx-bar', UI_TIMEOUT_MS, 'People at the Bar');
 
   const undockReport = await page.evaluate(() => {
     const button = document.querySelector('[data-screen="station"] [data-act="undock"]');
@@ -241,13 +225,15 @@ try {
   const departureReport = await page.evaluate(() => {
     const strip = document.querySelector('[data-screen="station"] .sx-pop--dep');
     const chips = [...document.querySelectorAll('[data-screen="station"] .sx-pop--dep .sx-depchip')].map((chip) => ({
-      label: (chip.querySelector('b') && chip.querySelector('b').textContent || '').trim(),
+      label: chip.dataset.departureCheck || chip.querySelector('b')?.textContent.trim(),
+      action: chip.querySelector('b')?.textContent.trim(),
       text: (chip.querySelector('span') && chip.querySelector('span').textContent || '').trim(),
       className: chip.className,
     }));
     return {
       visible: !!strip && getComputedStyle(strip).display !== 'none',
       label: (strip && strip.querySelector('.sx-pop__head') && strip.querySelector('.sx-pop__head').textContent || '').trim(),
+      vitals: document.querySelector('[data-screen="station"] .sx-dh__vitals')?.innerText,
       chips,
     };
   });
@@ -255,9 +241,17 @@ try {
   // Authored header case is "Departure check · <STATE>" — the trust surface is the word pair
   // plus the readiness state, not headline casing.
   assert.match(departureReport.label, /Departure check/i, 'departure popover should be labeled for pre-undock trust');
-  for (const label of ['Track', 'Hold', 'Fuel', 'Hull']) {
+  for (const label of ['Track', 'Hold', 'Fuel']) {
     assert(departureReport.chips.some((chip) => chip.label === label),
       `departure strip missing ${label} chip: ${JSON.stringify(departureReport)}`);
+  }
+  assert.equal(departureReport.chips.find(chip => chip.label === 'Fuel').action, 'Refuel',
+    'empty fuel should expose the refuel action');
+  // A healthy ship only shows hull in the door head. Damage adds a repair action.
+  const hull = /Hull\s*(\d+)%/i.exec(departureReport.vitals);
+  assert.ok(hull, 'the station head should show hull health');
+  if (Number(hull[1]) < 70) {
+    assert.equal(departureReport.chips.find(chip => chip.label === 'Hull')?.action, 'Repair hull');
   }
   assert(departureReport.chips.some((chip) => chip.label === 'Track' && /Probe Delivery/.test(chip.text)),
     'departure popover should show the tracked mission title: ' + JSON.stringify(departureReport));
@@ -320,11 +314,11 @@ try {
     throw new Error('Timed out waiting for Bar offer chips: ' + err.message + ' ' + JSON.stringify(debug));
   });
 
-  // The reply is retyped by the talk typewriter — snapshotting early reads ''. Wait for the
-  // authored tracking line to finish landing before reading the offer report.
-  await page.waitForFunction(() => /Accept \+ Track/i.test(
-    (document.querySelector('.sx-bar-offer')?.closest('.sx-talk')?.querySelector('.sx-talk__reply')?.textContent) || ''
-  ), null, { timeout: UI_TIMEOUT_MS, polling: 250 });
+  // The broker speaks the name and price. The offer button carries the tracking verb.
+  await page.waitForFunction(() => {
+    const reply = document.querySelector('.sx-bar-offer')?.closest('.sx-talk')?.querySelector('.sx-talk__reply')?.textContent;
+    return /Probe Bounty/.test(reply) && /1,200 cr/.test(reply);
+  }, null, { timeout: UI_TIMEOUT_MS, polling: 250 });
 
   const report = await page.evaluate(() => {
     const offer = document.querySelector('.sx-bar-offer');
@@ -355,7 +349,7 @@ try {
 
   assert.equal(report.top, 'station', 'station screen should remain open');
   assert.equal(report.hasConversation, true, 'bar offer should belong to the active contact conversation: ' + JSON.stringify(report));
-  assert.match(report.reply, /Accept \+ Track/i, 'bar reply should use tracking language: ' + JSON.stringify(report));
+  assert.match(report.reply, /Probe Bounty/, 'the broker should name the offer on the card: ' + JSON.stringify(report));
   assert(report.chips.some((chip) => /500 cr collateral/.test(chip)),
     'bar offer should show collateral readiness chip: ' + JSON.stringify(report));
   assert(report.consequenceChips.some((chip) => /Success/.test(chip) && /\+1,200 cr/.test(chip) && /\+7 rep/.test(chip) && /collateral returned/.test(chip)),
@@ -368,27 +362,7 @@ try {
   assert.match(report.buttonText, /^accept \+ track$/i, 'bar button should match board tracking language');
   assert.equal(report.buttonDisabled, true, 'bar button should disable blocked offers');
 
-  await page.evaluate(() => {
-    const sf = window.SF;
-    sf.state.player.credits = 5000;
-    sf.state.missions.boards.station_coalition = {
-      refreshEpoch: 0,
-      slots: [{
-        id: 'bar_probe_ready_bounty',
-        type: 'bounty_hunt',
-        title: 'Ready Bar Bounty',
-        factionId: 'faction_scn',
-        reward_cr: 1500,
-        collateral_cr: 0,
-        riskTier: 0,
-        destSectorId: 'sector_ceres',
-        distance: 800,
-        params: { targetName: 'Ready Probe Target' },
-        time_limit_s: 900,
-      }],
-    };
-    sf.bus.emit('mission:updated', { missionId: null });
-  });
+  await postBarBounty(page, true, UI_TIMEOUT_MS);
   await clickBountyChoice();
   await page.waitForFunction(() => {
     const button = document.querySelector('.sx-bar-offer [data-accept-mission="bar_probe_ready_bounty"]');
@@ -455,11 +429,12 @@ try {
     throw new Error('Timed out waiting for accepted Bar Mission Log handoff: ' + err.message + ' ' + JSON.stringify(debug));
   });
 
-  // Same typewriter hazard as the offer reply: the handoff button mounts synchronously at
-  // accept, but the reply line types in behind it — read only once the tail phrase has landed.
-  await page.waitForFunction(() => /Departure Check is green/i.test(
-    (document.querySelector('.sx-bar-offer')?.closest('.sx-talk')?.querySelector('.sx-talk__reply')?.textContent) || ''
-  ), null, { timeout: UI_TIMEOUT_MS, polling: 250 });
+  // The receipt can precede the worker's active-mission update. Require both.
+  await page.waitForFunction(() => {
+    const { missions, ui } = window.SF.state;
+    return missions.active.some(m => m.id === ui.trackedMissionId && m.sourceOfferId === 'bar_probe_ready_bounty')
+      && !!document.querySelector('.sx-bar-offer.is-accepted .sx-bar-offer__state');
+  }, null, { timeout: UI_TIMEOUT_MS, polling: 250 });
 
   const acceptedReport = await page.evaluate((missionLogLabel) => {
     const normalize = (s) => String(s || '').replace(/\s+/g, ' ').trim();
@@ -467,7 +442,6 @@ try {
     const trackedId = state.ui && state.ui.trackedMissionId;
     const tracked = state.missions.active.find((m) => m && m.id === trackedId);
     const offer = document.querySelector('.sx-bar-offer');
-    const conversation = offer && offer.closest('.sx-talk');
     const button = offer && offer.querySelector('[data-open-mission-log]');
     return {
       top: window.SF.ctx.screenManager.top(),
@@ -475,7 +449,7 @@ try {
       trackedId,
       trackedTitle: tracked && tracked.title,
       trackedType: tracked && tracked.type,
-      reply: normalize(conversation && conversation.querySelector('.sx-talk__reply') && conversation.querySelector('.sx-talk__reply').textContent),
+      receipt: normalize(offer?.querySelector('.sx-bar-offer__state')?.textContent),
       buttonText: normalize(button && button.textContent),
       buttonTitle: button && button.title || '',
       buttonDisabled: button ? button.disabled : null,
@@ -489,10 +463,10 @@ try {
   assert.equal(acceptedReport.trackedTitle, 'Ready Bar Bounty', 'ready Bar offer should become the tracked mission: ' + JSON.stringify(acceptedReport));
   assert.equal(acceptedReport.offerAccepted, true, 'accepted Bar offer should mark the offer wrapper accepted: ' + JSON.stringify(acceptedReport));
   assert.equal(acceptedReport.hasAcceptButton, false, 'accepted Bar offer should replace the accept intent with a handoff intent: ' + JSON.stringify(acceptedReport));
-  assert(acceptedReport.reply.includes(MISSION_LOG_LABEL),
-    'accepted Bar reply should name the bound Mission Log shortcut: ' + JSON.stringify(acceptedReport));
-  assert.match(acceptedReport.reply, /Departure Check is green/i,
-    'accepted Bar reply should route players through Departure Check before undock: ' + JSON.stringify(acceptedReport));
+  assert(acceptedReport.receipt.includes(MISSION_LOG_LABEL),
+    'accepted Bar receipt should name the bound Mission Log shortcut: ' + JSON.stringify(acceptedReport));
+  assert.match(acceptedReport.receipt, /Departure Check is green/i,
+    'accepted Bar receipt should route players through Departure Check before undock: ' + JSON.stringify(acceptedReport));
   assert.match(acceptedReport.buttonText, /OPEN MISSION LOG/i,
     'accepted Bar button should become an Open Mission Log action: ' + JSON.stringify(acceptedReport));
   assert(acceptedReport.buttonText.includes(BINDINGS.missionLog.label),
@@ -527,6 +501,23 @@ try {
     'Mission Log should show the Bar-accepted mission: ' + JSON.stringify(logReport));
   assert(logReport.trackedRow.includes('Ready Bar Bounty') && /tracked/i.test(logReport.trackedRowAria || ''),
     'Mission Log should mark the Bar-accepted mission as the tracked row: ' + JSON.stringify(logReport));
+
+  await page.locator('[data-screen="missionLog"] .sf-mlog-close').evaluate(button => button.click());
+  await waitForVisible(page, '[data-screen="station"] .sx-bar', UI_TIMEOUT_MS, 'Back to People from the log');
+  await page.locator('[data-screen="station"] [data-dock-back]').evaluate(button => button.click());
+  await waitForVisible(page, '[data-screen="station"] [data-cc-door="bar"]', UI_TIMEOUT_MS, 'Back to the hub');
+  const launchTick = await page.evaluate(() => {
+    const station = document.querySelector('[data-screen="station"]');
+    const tick = window.SF.state.tick;
+    station.querySelector('[data-act="undock"]').click();
+    station.querySelector('.sx-pop--dep:not([hidden]) [data-pop-launch]')?.click();
+    return tick;
+  });
+  await page.waitForFunction(({ launchTick, trackedId }) => {
+    const { ctx, state } = window.SF;
+    return state.mode === 'flight' && state.tick > launchTick && !state.ui.docked
+      && !ctx.screenManager.top() && !state.input?.blocked && state.ui.trackedMissionId === trackedId;
+  }, { launchTick, trackedId: acceptedReport.trackedId }, { timeout: UI_TIMEOUT_MS, polling: 250 });
   assert.deepEqual(issues.errorIssues(), [], 'bar live smoke should not record page errors');
 
   lifecycle('assertions-complete');
@@ -585,18 +576,6 @@ async function waitForVisible(page, selector, timeoutMs, label) {
   }, selector, { timeout: timeoutMs, polling: 250 }).catch((err) => {
     throw new Error('Timed out waiting for ' + label + ': ' + err.message);
   });
-}
-
-async function openStationDestination(page, destinationId, screenSelector) {
-  const opened = await page.evaluate((id) => {
-    const tab = document.querySelector(`[data-screen="station"] [data-nav="${id}"]`);
-    if (!tab) return false;
-    tab.click();
-    return true;
-  }, destinationId);
-  if (!opened) return false;
-  await waitForVisible(page, `[data-screen="station"] ${screenSelector}`, UI_TIMEOUT_MS, `station ${destinationId} operation`);
-  return true;
 }
 
 async function clickButton(page, label) {
