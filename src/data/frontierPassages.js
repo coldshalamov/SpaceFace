@@ -154,8 +154,8 @@ export const FRONTIER_PASSAGES = [
   },
   {
     sectorId: 'sector_proteus_well', name: 'The False Floor',
-    crest: [[-143, 84, 27], [15, 127, 23], [157, 53, 23]],
-    crestCue: 'Crest the nearer deck and skim the far one.',
+    crest: [[-174, -30, 26], [0, 55, 24], [146, 118, 27]],
+    crestCue: 'Dip first. Pull up just past the white lights to clear both decks.',
     center: [850, 460], angle: -34, type: 'ambush_lane',
     reason: 'Circle the wreck for a sounding case or dive under both decks to recharge your capacitor.',
     bars: [

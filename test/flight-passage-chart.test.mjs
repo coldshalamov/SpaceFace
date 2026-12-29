@@ -289,7 +289,7 @@ test('N, / and Enter frame a local passage without replacing the tracked job unt
 // These are pilot inputs for a stock Kestrel. The course does not steer them.
 const turnOver = {
   sector_veil_nebula: 239, sector_ashfall_reach: 210, sector_haumea_rift: 172,
-  sector_proteus_well: 217, sector_triton_wake: 142, sector_sedna_dark: 166,
+  sector_proteus_well: 20, sector_triton_wake: 142, sector_sedna_dark: 166,
 };
 for (const site of sites) flyTo(site);
 flyTo(PASSAGE_BY_SECTOR.sector_helios_prime, { x:1400, z:-520, rot:Math.PI / 2 }, 'New Game', true);
@@ -373,12 +373,13 @@ function flyTo(site, origin = { x: 0, z: 0 }, from = 'the sector origin', dive =
         hold('KeyC'); sim.step();
         release('KeyC'); sim.step();
       }
+      const dip = site.crest?.[0][1] < 0;
       if (site.crest) {
-        hold('KeyS');
+        hold(dip ? 'KeyW' : 'KeyS');
         for (let i = 0; i < 300 && progress() < turnOver[sid]; i++) sim.step(SIM_DT);
-        release('KeyS');
+        release(dip ? 'KeyW' : 'KeyS');
       }
-      hold('KeyW');
+      hold(dip ? 'KeyS' : 'KeyW');
       for (let i = 0; i < 600 && !credit.length; i++) {
         sim.step(SIM_DT);
         if (site.walls) {
@@ -386,7 +387,7 @@ function flyTo(site, origin = { x: 0, z: 0 }, from = 'the sector origin', dive =
           if (progress() >= 260 + site.load[2] - speed * speed / 240 - 10) break;
         }
       }
-      release('KeyW');
+      release(dip ? 'KeyS' : 'KeyW');
       if (site.walls) {
         hold('KeyX');
         sim.runTicks(125);
