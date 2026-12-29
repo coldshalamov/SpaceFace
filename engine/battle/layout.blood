@@ -411,8 +411,8 @@ pub const PS_W: u64 = 10        // x, z, vx, vz, team, style, life, radius, blas
 
 // After the query answers: the solids near each coarse square, so a mind looks at a dozen rocks and not all of them.
 // g[g_solid ..] = SOL_COLS*SOL_COLS + 1 starts, then outside indices. A first start of SOL_NONE = the list is too small.
-pub const SOL_CELL: f32 = 256.0     // same corner as the grid; SOL_COLS of these cover its window
-pub const SOL_COLS: u64 = 24
+pub const SOL_CELL: f32 = 384.0     // same corner as the grid; SOL_COLS of these cover its window
+pub const SOL_COLS: u64 = 16
 pub const SOL_LOOK: f32 = 300.0     // furthest a mind looks ahead for a solid
 pub const SOL_CAP: u64 = 65536
 pub const SOL_NONE: u32 = 4294967295
