@@ -74,6 +74,50 @@ test('a full pending turn cannot hide the committed flight behind it or outrun i
   assert.deepEqual(samples(), []);
 });
 
+for (const boundary of ['reset', 'lifecycle']) {
+  test(`a pending ${boundary} cannot show the retired picture while its events are late`, () => {
+    const table = createRenderTable({ capacity: 1 });
+    const reader = createRenderTableReader(table), writer = createRenderTableWriter(table);
+    const state = { entities: new Map() };
+    let closed = 2, life = 1;
+    reader.setPrefixReady((durable, end) => durable <= closed && end <= closed);
+    const write = tick => writer.writeTick(state, tick, tick * SIM_DT, tick * 20, null,
+      { lifecycleGeneration: life });
+    writer.beginTurn();
+    write(1);
+    write(2);
+    writer.sealTurn(2, 2);
+    const old = reader.read(40).snapshot;
+    assert.equal(reader.bracket(2 * SIM_DT).slotB.tick, 2);
+    if (boundary === 'reset') writer.reset();
+    else life++;
+    writer.beginTurn();
+    write(3);
+    assert.ok(reader.read(50).snapshot === old, 'an unfinished write has not replaced the world yet');
+    writer.sealTurn(3, 3);
+    assert.equal(reader.readFrameTicks({}).count, 0);
+    assert.equal(reader.latest().slot?.tick, undefined);
+    assert.equal(reader.bracket(3 * SIM_DT).slotB?.tick, undefined);
+    const waiting = reader.read(60);
+    assert.equal(waiting.snapshot.valid, false);
+    assert.ok(waiting.previous === null);
+    assert.equal(waiting.advanced, false);
+    const released = reader.peekPublish();
+    writer.writeTick({ get entities() { throw new Error('failed extraction'); } }, 4, 4 * SIM_DT, 80);
+    assert.equal(writer.getStats().writeErrors, 1);
+    assert.equal(reader.peekPublish(), released, 'an aborted write cannot displace the released header');
+    assert.equal(reader.latest().slot?.tick, undefined);
+    assert.equal(reader.bracket(4 * SIM_DT).slotB?.tick, undefined);
+    closed = 3;
+    assert.equal(reader.latest().slot.tick, 3);
+    const arrived = reader.read(70);
+    assert.equal(arrived.advanced, true);
+    assert.equal(arrived.snapshot.tick, 3);
+    assert.equal(reader.read(100).advanced, false);
+    assert.equal(arrived.snapshot.advancedAtMs, 70, 'a duplicate draw cannot refresh the picture age');
+  });
+}
+
 test('variable recipes and acquisition data reach the reader beside their rows and shots', () => {
   const ship = { id: 7, pos: { x: 0, z: 0 } };
   const state = { entities: new Map([[7, ship]]) };

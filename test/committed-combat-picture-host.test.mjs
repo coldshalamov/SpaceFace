@@ -116,6 +116,21 @@ test('committed readers retain the first actor and projectile', () => {
   assert.equal(actorOnly.rows[RENDER_ROW.ID], 7);
   assert.ok(view.applyAccepted(actorOnly.combat, coverage.admissionGeneration));
   assert.deepEqual(view.projectiles.entities.map(bolt => bolt.id), [24], 'the table remains the sole bolt owner');
+  const accepted = { ...view.observation };
+  const accept = frame => view.applyAccepted(frame, coverage.admissionGeneration);
+  assert.equal(accept(actorOnly.combat), false, 'duplicate');
+  assert.equal(accept(first.combat), false, 'late');
+  assert.equal(accept({ ...first.combat, sequence: sequence + 1 }), false, 'newer envelope with older coverage');
+  assert.equal(accept({ ...actorOnly.combat, sequence: sequence + 1, admissionGeneration: 0 }), false);
+  assert.deepEqual(view.observation, accepted, 'rejected replies cannot advance picture or outcome credit');
+
+  writer.reset();
+  coverage.epoch++;
+  sequence = 0;
+  assert.ok(accept(publish(1_000_000_000, true).combat), 'sequence restarts in the new world');
+  assert.equal(accept(actorOnly.combat), false, 'a retired world may have a larger sequence');
+  assert.equal(view.observation.epoch, coverage.epoch);
+  assert.equal(view.observation.sequence, 1);
 });
 
 test('a picture receipt preserves the packet selected for the world draw', () => {

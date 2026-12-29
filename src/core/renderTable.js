@@ -776,6 +776,7 @@ export function createRenderTableWriter(descriptor, options = {}) {
       // A half-written slot is never published as valid: its stamp marks it unusable, and the
       // roster memory is dropped so the next tick starts a fresh membership.
       slots[base + S_PUBLISH] = -1;
+      heldTick = true;
       prevCount = -1;
       count = 0;
       stats.writeErrors++;
@@ -910,6 +911,7 @@ export function createRenderTableReader(descriptor, options = {}) {
   let sharedIndexKey = '';
   let lastLatest = null;
   let lastLatestPublish = -1;
+  let releasedEpoch = null, releasedLife = null;
   let prefixReady = null;
   // Floor checks and the journal consumer also call latest(). They must not
   // consume the display's advancement signal or refresh a stale picture.
@@ -1065,8 +1067,12 @@ export function createRenderTableReader(descriptor, options = {}) {
       const e = slots[base + S_EPOCH];
       const l = slots[base + S_LIFECYCLE];
       const t = slots[base + S_SIM_TIME];
-      if (epoch === null) { epoch = e; life = l; }
-      else if (e !== epoch || l !== life || !(t < lastTime)) break;
+      if (epoch === null) {
+        // A released world retires the prior picture even if its event prefix
+        // is late. H_EPOCH alone can already name an unfinished, staged write.
+        releasedEpoch = epoch = e;
+        releasedLife = life = l;
+      } else if (e !== epoch || l !== life || !(t < lastTime)) break;
       // Gate history, interpolation and pose selection together. A delayed
       // publication never consumes the display cursor.
       if (prefixReady) {
@@ -1157,6 +1163,10 @@ export function createRenderTableReader(descriptor, options = {}) {
     return false;
   }
 
+  function canHold(slot) {
+    return slot?.valid && slot.epoch === releasedEpoch && slot.lifecycleGeneration === releasedLife;
+  }
+
   /** latest(out) -> out { slot, epoch, rowsOverflowed, advanced } ; out.slot null until a tick lands. */
   function latest(out = {}, pair = false) {
     stats.reads++;
@@ -1187,6 +1197,10 @@ export function createRenderTableReader(descriptor, options = {}) {
     out.advanced = false;
     out.torn = tore;
     out.slot = pair && pose.snapshot.valid ? pose.snapshot : lastLatest;
+    if (!canHold(out.slot)) {
+      out.slot = null;
+      if (pair) out.previous = null;
+    }
     out.epoch = out.slot?.epoch ?? 0;
     out.rowsOverflowed = Atomics.load(header, H_OVERFLOWED);
     return out;
@@ -1280,7 +1294,7 @@ export function createRenderTableReader(descriptor, options = {}) {
     if (lastBracket && !(lastBracket.slotA.valid && lastBracket.slotA.publish === lastBracket.publishA
       && lastBracket.slotB.valid && lastBracket.slotB.publish === lastBracket.publishB)) lastBracket = null;
     if (tore) stats.tornSkips++;
-    if (lastBracket) {
+    if (lastBracket && canHold(lastBracket.slotB)) {
       out.slotA = lastBracket.slotA; out.slotB = lastBracket.slotB; out.alpha = lastBracket.alpha;
       out.spanS = lastBracket.spanS; out.extraS = lastBracket.extraS; out.epoch = lastBracket.epoch;
       out.torn = tore;
