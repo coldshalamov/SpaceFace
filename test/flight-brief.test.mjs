@@ -95,6 +95,22 @@ test('the next visit shows only earned times for this passage and this route', (
   assert.equal(flightBrief(state, zone(site)).match(/Best/g)?.length, 1);
 });
 
+test('the first finish reveals a return challenge and each light line keeps its own freight record', () => {
+  const site = FLIGHT_PASSAGES[0], flags = {}, state = { story:{ flags } };
+  assert.doesNotMatch(flightBrief(state, zone(site)), /Tow trial/);
+  flags[site.id + '_dive_cs'] = 497;
+  assert.match(flightBrief(state, zone(site)), /Tow trial.*15 t/);
+  flags[site.id + '_dive_tow_t'] = 24;
+  flags[site.id + '_dive_tow_cs'] = 523;
+  flags[site.id + '_flank_tow_t'] = '<svg>';
+  flags[site.id + '_flank_tow_cs'] = 93;
+  const html = flightBrief(state, zone(site));
+  assert.match(html, /3D Chase[\s\S]*Best 4\.97s<br>Tow 24 t · 5\.23s/);
+  assert.doesNotMatch(html, /0\.93s/);
+  const target = chartedFlights(state, [{ id: site.sectorId }], z => ({ id:z.id }))[0];
+  assert.match(target.detail, /1\/2 flown · 24 t tow/);
+});
+
 test('the eleven shift entrances offer work and name the bound scanner control', () => {
   const state = { settings:{ controls:{ bindings:{ scanPulse:['KeyP'] } } } };
   const jobs = [...FLIGHT_PASSAGES, ...WRECK_VAULTS]

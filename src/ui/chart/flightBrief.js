@@ -1,4 +1,4 @@
-import { PASSAGE_BY_SECTOR, PASSAGE_ENTRY, PASSAGE_EXIT, PASSAGE_REFILL, PASSAGE_ZONES, passageBest } from '../../data/flightPassages.js';
+import { PASSAGE_BY_SECTOR, PASSAGE_ENTRY, PASSAGE_EXIT, PASSAGE_REFILL, PASSAGE_ZONES, passageBest, passageFreight } from '../../data/flightPassages.js';
 import { VAULT_BY_SECTOR, VAULT_ZONES } from '../../data/wreckVaults.js';
 import { passageBroadcast } from '../../data/passageBroadcast.js';
 import { passageJobFor, passageTimeKey } from '../../data/passageJobs.js';
@@ -77,6 +77,8 @@ export function chartedFlights(state, sectors, makeTarget) {
         const lines = site.crest ? ['flank', 'dive', 'crest'] : ['flank', 'dive'];
         const flown = lines.filter(route => passageBest(state, site, route)).length;
         if (flown) details.push(flown + '/' + lines.length + ' flown');
+        const tons = Math.max(...lines.map(route => passageFreight(state, site, route)?.tons || 0));
+        if (tons) details.push(tons + ' t tow');
       }
       target.detail = details.join(' · ');
       targets.push(target);
@@ -130,8 +132,10 @@ const bank = { shot:'Bank a shot off the pink plate.', load:'Bounce freight off 
 
 function split(state, site, route) {
   const best = passageBest(state, site, route);
+  const tow = passageFreight(state, site, route);
   const label = Math.round(PASSAGE_REFILL[route] * 100) + '% ' + power[site.tactic];
-  return label + (best ? `<br>Best ${(best / 100).toFixed(2)}s` : '');
+  return label + (best ? `<br>Best ${(best / 100).toFixed(2)}s` : '')
+    + (tow ? `<br>Tow ${tow.tons} t · ${(tow.cs / 100).toFixed(2)}s` : '');
 }
 
 // A top view would stack both Chase lines on top of one another. This side
@@ -158,6 +162,7 @@ export function flightBrief(state, target) {
   const view = device === 'kbm' ? VIEW_CLICK_LABEL + ' or ' + promptLabel('steeringView') : promptLabel('steeringView');
   const job = passageJobFor(site);
   const record = job && jobRecord(state, site);
+  const flown = site.flank && ['flank', 'dive', 'crest'].some(r => passageBest(state, site, r));
   const remote = target.destinationName && target.sectorId !== state.world?.currentSectorId;
   const scan = device === 'touch' ? '' : verbChipKey(state, 'scanPulse');
   const pulse = scan ? 'Scan (' + esc(scan) + ')' : 'Scan';
@@ -183,6 +188,7 @@ export function flightBrief(state, target) {
     ${reply ? `<div class="gm-fb-lead"><b>Optional pursuit</b> · ${pulse} again on a signalling tow to call a ${esc(reply.name)}.</div>` : ''}
     <div class="gm-fb-keys"><b>${esc(view)}</b> switch view<br>${esc(chaseIntro(state, device))}
       ${!site.flank && !job ? `<br>${pulse} for a cargo contact.` : ''}</div>
+    ${flown ? '<div class="gm-fb-lead"><b>Tow trial</b> · Bring 15 t or more back through the same lights as your ship. Stay attached. Heaviest wins, then fastest.</div>' : ''}
   </div>`;
 }
 

@@ -48,6 +48,12 @@ export function passageBest(state, site, route) {
   return Number.isSafeInteger(value) && value > 0 ? value : 0;
 }
 
+export function passageFreight(state, site, route) {
+  const tons = state.story?.flags?.[site.id + '_' + route + '_tow_t'];
+  const cs = passageBest(state, site, route + '_tow');
+  return Number.isSafeInteger(tons) && tons >= 15 && cs ? { tons, cs } : null;
+}
+
 // The shot and the lamp read the same deadline, including on Continue.
 export function passageTrapKey(site, index) {
   return site.id + '_trap_' + index + '_ready';

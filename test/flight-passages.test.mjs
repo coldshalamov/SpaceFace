@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FLIGHT_PASSAGES, passagePoint, passageBest, PASSAGE_ENTRY, PASSAGE_EXIT, PASSAGE_DEPTH } from '../src/data/flightPassages.js';
+import { FLIGHT_PASSAGES, passagePoint, passageBest, passageFreight, PASSAGE_ENTRY, PASSAGE_EXIT, PASSAGE_DEPTH } from '../src/data/flightPassages.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { WRECK_VAULTS } from '../src/data/wreckVaults.js';
 import { chartZoneAt } from '../src/data/sectorZones.js';
@@ -264,6 +264,56 @@ test('either direction pays through the real resource owners, including a swept 
     assert.equal(events.at(-1)?.route, 'flank', site.name);
     assert.equal(amount(), 55);
   }
+});
+
+test('the last body through stops the tow clock, with one refill and no credit for a cut or skipped gate', () => {
+  const site = FLIGHT_PASSAGES[2];
+  function run(fault, prior) {
+    const f = rig(site), events = instrument(f), calls = [];
+    const { ship, load, bus, state, at } = f;
+    const id = 414;
+    const line = { id, state:'active', ownerId:ship.id, ownerGeneration:ship.occupantGeneration,
+      targetId:load.id, targetGeneration:load.occupantGeneration };
+    state.player.tether = { active:true, attachmentId:id, targetId:load.id };
+    state.combat.attachments.byId[id] = line;
+    if (prior) {
+      state.story.flags[site.id + '_dive_tow_t'] = prior.tons;
+      state.story.flags[site.id + '_dive_tow_cs'] = prior.cs;
+    }
+    bus.on('toast', e => calls.push(e));
+    const read = () => passageFreight(state, site, 'dive');
+    for (let z = -260; z <= 240; z += 5) {
+      Object.assign(ship.pos, at(0, z), { y:-55 });
+      Object.assign(load.pos, at(0, z - 50), { y:fault === 'skip' && z === 50 ? 0 : -55 });
+      if (z === 180 && fault === 'cut') state.player.tether.active = false;
+      if (z === 0 && fault === 'replace') state.combat.attachments.byId[id] = { ...line };
+      if (z === -30 && fault === 'wrong life') line.targetGeneration++;
+      if (z === 40 && fault === 'jump') load.pos.x += 400;
+      if (z === 75 && fault === 'dead') load.alive = false;
+      state.simTime += 1 / 30;
+      state.tick += 2;
+      observePassage(state, bus);
+      if (z === 180) {
+        assert.equal(events.length, 1);
+        assert.deepEqual(read(), prior || null, 'pilot alone cannot finish for the trailing load');
+      }
+    }
+    assert.equal(events.length, 1);
+    if (!fault) {
+      const tow = calls.find(e => e.text.startsWith('Tow '));
+      assert.ok(tow);
+      assert.equal(admitReceipt({ ...tow, state, combat:true }).admit, true);
+      assert.ok(read().cs > passageBest(state, site, 'dive'));
+    }
+    return read();
+  }
+  const record = run();
+  assert.equal(record.tons, 41);
+  assert.deepEqual(run(null, { tons:33, cs:111 }), record, 'weight before speed');
+  assert.deepEqual(run(null, { tons:41, cs:record.cs + 10 }), record, 'time breaks ties');
+  const heavier = { tons:55, cs:803 };
+  assert.deepEqual(run(null, heavier), heavier);
+  for (const fault of ['cut', 'skip', 'replace', 'wrong life', 'jump', 'dead']) assert.equal(run(fault), null, fault);
 });
 
 test('the entrance can be studied at rest, then a timed low pass posts a readable callout and a saved record', () => {

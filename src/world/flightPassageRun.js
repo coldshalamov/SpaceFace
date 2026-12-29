@@ -1,4 +1,5 @@
-import { PASSAGE_APPROACH, PASSAGE_ENTRY, PASSAGE_EXIT, PASSAGE_REFILL, passageBest } from '../data/flightPassages.js';
+import { PASSAGE_APPROACH, PASSAGE_ENTRY, PASSAGE_EXIT, PASSAGE_REFILL, passageBest, passageFreight } from '../data/flightPassages.js';
+import { bodyMassT } from '../data/lineProgression.js';
 import { isRacingCorridorSession } from './racingCorridor.js';
 import { getDressingRow, markDressingRowYawDirty } from './dressingTable.js';
 
@@ -178,16 +179,30 @@ function samplePassage(state, bus, a) {
   const p = state.entities.get(state.playerId);
   if (!p?.alive || !p.pos || p.flags?.docked || state.mode !== 'flight'
     || state.jump?.state === 'JUMPING' || state.nav?.autopilot?.active || state.player?.autopilot?.active) {
+    a.tow = null;
     a.dir = 0;
     return;
   }
   const dx = p.pos.x - a.first.pos.x, dz = p.pos.z - a.first.pos.z;
-  if (dx * dx + dz * dz > 380 * 380) { a.dir = 0; return; }
-  const { cos, sin, spans, flank, crest } = a.site;
+  if (dx * dx + dz * dz > 380 * 380) { a.dir = 0; a.tow = null; return; }
+  const { cos, sin } = a.site;
   const x = dx * cos + dz * sin, z = dz * cos - dx * sin, y = p.pos.y || 0;
   const now = state.simTime;
-  if (a.dir && (p !== a.pilot || p.occupantGeneration !== a.life || now - a.start > WINDOW
-    || now < a.time || now - a.time > 0.2 || (x - a.x) ** 2 + (z - a.z) ** 2 > 130 ** 2)) a.dir = 0;
+  if ((a.dir || a.tow) && (p !== a.pilot || p.occupantGeneration !== a.life || now - a.start > WINDOW
+    || now < a.time || now - a.time > 0.2 || (x - a.x) ** 2 + (z - a.z) ** 2 > 130 ** 2)) {
+    a.dir = 0;
+    a.tow = null;
+  }
+  if (!a.dir && a.tow) {
+    trackFreight(state, a);
+    if (a.tow?.crossed) finishFreight(state, bus, a);
+    if (a.tow) {
+      a.time = now;
+      a.x = x;
+      a.z = z;
+      return;
+    }
+  }
   if (!a.dir) {
     const at = z < 0 ? PASSAGE_ENTRY : PASSAGE_EXIT;
     if (x * x + (z - at) ** 2 > MOUTH * MOUTH) return;
@@ -197,37 +212,24 @@ function samplePassage(state, bus, a) {
     a.start = now;
     a.beams = a.turns = a.hoops = 0;
     a.near = null;
+    if (state.player?.tether?.active) trackFreight(state, a);
   } else {
     const forward = a.dir === 1;
     // The approach is a staging area. Changing views or choosing a line
     // here shouldn't run down the clock. Time only the gap between gates.
     const start = forward ? PASSAGE_ENTRY : PASSAGE_EXIT;
     if (!a.beams && !a.turns && !a.hoops && x * x + (z - start) ** 2 <= MOUTH * MOUTH) a.start = now;
-    const span = spans[forward ? a.beams : spans.length - a.beams - 1];
-    if (span && (a.z - span[2]) * a.dir < 0 && (z - span[2]) * a.dir >= 0) {
-      const t = (span[2] - a.z) / (z - a.z);
-      const side = Math.abs(a.x + (x - a.x) * t), depth = -(a.y + (y - a.y) * t);
-      if (side <= 42 && depth >= 34) a.beams++;
-      else if (side < 62 && depth > 20) a.near = 'beam';
-    }
-    const turn = flank[forward ? a.turns : flank.length - a.turns - 1];
-    if (turn && Math.abs(y) <= 20 && segmentNear(a, x, z, turn[0], turn[1], 48)) a.turns++;
-    // The ship centre must pierce each light in its own plane. A near pass
-    // in the flat map or a flight along the ceiling cannot collect the line.
-    const hoop = crest && crest[forward ? a.hoops : crest.length - a.hoops - 1];
-    if (hoop && (a.z - hoop[0]) * a.dir < 0 && (z - hoop[0]) * a.dir >= 0) {
-      const t = (hoop[0] - a.z) / (z - a.z);
-      const side = a.x + (x - a.x) * t, rise = a.y + (y - a.y) * t - hoop[1];
-      if (side * side + rise * rise <= hoop[2] * hoop[2]) a.hoops++;
-      else if (side * side + rise * rise < (hoop[2] + 18) ** 2) a.near = 'hoop';
-    }
-    if (segmentNear(a, x, z, 0, forward ? PASSAGE_EXIT : PASSAGE_ENTRY, MOUTH)) {
-      if (crest && a.hoops === crest.length) finish(state, bus, a, 'crest');
-      else if (a.beams === spans.length) finish(state, bus, a, 'dive');
-      else if (a.turns === flank.length) finish(state, bus, a, 'flank');
-      else {
-        missedGate(bus, a);
-        a.dir = 0;
+    if (a.tow || a.start === now) trackFreight(state, a);
+    const crossing = sampleGates(a, x, y, z);
+    if (crossing === 'miss') {
+      missedGate(bus, a);
+      a.dir = 0;
+      a.tow = null;
+    } else if (crossing) {
+      finish(state, bus, a, crossing);
+      if (a.tow) {
+        a.tow.route = crossing;
+        if (a.tow.crossed) finishFreight(state, bus, a);
       }
     }
   }
@@ -235,4 +237,91 @@ function samplePassage(state, bus, a) {
   a.y = y;
   a.z = z;
   a.time = now;
+}
+
+// Sweep the same lights in the same direction for each body independently.
+function sampleGates(a, x, y, z) {
+  const { spans, flank, crest } = a.site, forward = a.dir === 1;
+  const span = spans[forward ? a.beams : spans.length - a.beams - 1];
+  if (span && (a.z - span[2]) * a.dir < 0 && (z - span[2]) * a.dir >= 0) {
+    const t = (span[2] - a.z) / (z - a.z);
+    const side = Math.abs(a.x + (x - a.x) * t), depth = -(a.y + (y - a.y) * t);
+    if (side <= 42 && depth >= 34) a.beams++;
+    else if (side < 62 && depth > 20) a.near = 'beam';
+  }
+  const turn = flank[forward ? a.turns : flank.length - a.turns - 1];
+  if (turn && Math.abs(y) <= 20 && segmentNear(a, x, z, turn[0], turn[1], 48)) a.turns++;
+  // The ship centre must pierce each light in its own plane. A near pass
+  // in the flat map or a flight along the ceiling cannot collect the line.
+  const hoop = crest && crest[forward ? a.hoops : crest.length - a.hoops - 1];
+  if (hoop && (a.z - hoop[0]) * a.dir < 0 && (z - hoop[0]) * a.dir >= 0) {
+    const t = (hoop[0] - a.z) / (z - a.z);
+    const side = a.x + (x - a.x) * t, rise = a.y + (y - a.y) * t - hoop[1];
+    if (side * side + rise * rise <= hoop[2] * hoop[2]) a.hoops++;
+    else if (side * side + rise * rise < (hoop[2] + 18) ** 2) a.near = 'hoop';
+  }
+  if (!segmentNear(a, x, z, 0, forward ? PASSAGE_EXIT : PASSAGE_ENTRY, MOUTH)) return null;
+  if (crest && a.hoops === crest.length) return 'crest';
+  if (a.beams === spans.length) return 'dive';
+  if (a.turns === flank.length) return 'flank';
+  return 'miss';
+}
+
+// Both bodies start in the same opening on one live rope. A replacement
+// attachment or a reused entity id cannot pick up the previous load's turns.
+function trackFreight(state, a) {
+  const rope = state.player?.tether;
+  const line = rope?.active && state.combat?.attachments?.byId?.[rope.attachmentId];
+  const body = line && state.entities.get(rope.targetId);
+  const f = a.tow;
+  if (!body?.alive || body === a.pilot || !body.physicsBody || body.physicsBody.dynamic === false
+      || !Number.isSafeInteger(body.occupantGeneration) || line.state !== 'active' || line.id !== rope.attachmentId
+      || line.ownerId !== a.pilot.id || line.ownerGeneration !== a.life || line.targetId !== body.id
+      || line.targetGeneration !== body.occupantGeneration
+      || (f && (body !== f.load || body.occupantGeneration !== f.life || line !== f.line))) {
+    a.tow = null;
+    return;
+  }
+  const { cos, sin } = a.site;
+  const dx = body.pos.x - a.first.pos.x, dz = body.pos.z - a.first.pos.z;
+  const x = dx * cos + dz * sin, z = dz * cos - dx * sin, y = body.pos.y || 0;
+  if (!f) {
+    if (body.type !== 'wreck' && body.type !== 'asteroid' && body.type !== 'debris') return;
+    const start = a.dir === 1 ? PASSAGE_ENTRY : PASSAGE_EXIT;
+    const tons = Math.floor(bodyMassT(body));
+    if (tons >= 15 && x * x + (z - start) ** 2 <= MOUTH * MOUTH) {
+      a.tow = { site:a.site, dir:a.dir, load:body, life:body.occupantGeneration, line,
+        tons, x, y, z, beams:0, hoops:0, turns:0 };
+    }
+    return;
+  }
+  if (!((x - f.x) ** 2 + (z - f.z) ** 2 <= 130 ** 2) || !Number.isFinite(y)
+      || Math.floor(bodyMassT(body)) !== f.tons) {
+    a.tow = null;
+    return;
+  }
+  if (!f.crossed) f.crossed = sampleGates(f, x, y, z);
+  f.x = x;
+  f.y = y;
+  f.z = z;
+}
+
+// The last body through stops the freight clock. A heavier load wins,
+// then time breaks a tie. The pilot's ordinary refill is never paid twice.
+function finishFreight(state, bus, a) {
+  const f = a.tow;
+  a.tow = null;
+  if (f.crossed !== f.route) return;
+  const flags = state.story?.flags;
+  const cs = Math.round((state.simTime - a.start) * 100);
+  if (!flags || !(cs > 0)) return;
+  const best = passageFreight(state, a.site, f.route);
+  const improved = !best || f.tons > best.tons || (f.tons === best.tons && cs < best.cs);
+  if (improved) {
+    const key = a.site.id + '_' + f.route + '_tow';
+    flags[key + '_t'] = f.tons;
+    flags[key + '_cs'] = cs;
+  }
+  bus.emit('toast', { kind:'stunt', channel:'stunt', ttl:3,
+    text:'Tow ' + (cs / 100).toFixed(2) + 's' + (improved ? ' best' : '') });
 }

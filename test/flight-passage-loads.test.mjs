@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
 import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
 import { physics } from '../src/core/physics.js';
-import { FLIGHT_PASSAGES, passagePoint } from '../src/data/flightPassages.js';
+import { FLIGHT_PASSAGES, passagePoint, passageFreight } from '../src/data/flightPassages.js';
 import { WRECK_VAULTS } from '../src/data/wreckVaults.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
 import { sectorLocalToGlobalForSector, RESIDENCY_TIER } from '../src/data/sectorCoordinates.js';
@@ -12,6 +12,7 @@ import { actions } from '../src/systems/actions.js';
 import { cargo } from '../src/systems/cargo.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { combat } from '../src/systems/combat.js';
+import { flightV3 } from '../src/systems/flightV3.js';
 import { input } from '../src/systems/input.js';
 import { masslineImpacts } from '../src/systems/masslineImpacts.js';
 import { masslineThrow } from '../src/systems/masslineThrow.js';
@@ -21,12 +22,14 @@ import { makeShipEntitySpec, fittingsFromDefaultModules } from '../src/systems/s
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { world } from '../src/systems/world.js';
 import { materializePassage } from '../src/world/flightPassageLayout.js';
+import { observePassage } from '../src/world/flightPassageRun.js';
+import { toggleSteeringView } from '../src/ui/racingControls.js';
 
 // Stage a fitted starter beside the surveyed load. Only the flight cases run
 // physics. Save checks round-trip the world owner's JSON into a fresh simulation.
-function rig(site, { flying = false, saved, hull = NEW_GAME.shipId } = {}) {
+function rig(site, { flying = false, helm = false, saved, hull = NEW_GAME.shipId } = {}) {
   const flight = flying
-    ? [input, actions, physics, combat, tetherGameplay, masslineThrow, collisionConsequences, masslineImpacts]
+    ? [input, actions, ...(helm ? [flightV3] : []), physics, combat, tetherGameplay, masslineThrow, collisionConsequences, masslineImpacts]
     : [];
   const sim = createSimulation({ seed: 4242, systems: [...flight, world, mining, salvageActions, cargo],
     updateOrder: flight });
@@ -35,6 +38,7 @@ function rig(site, { flying = false, saved, hull = NEW_GAME.shipId } = {}) {
   const owner = registry.get('world');
   state.mode = 'flight';
   state.settings.gameplay.controlScheme = 'pilot';
+  if (helm) Object.assign(state.settings.gameplay, { steeringView:'overhead', steeringViewChosen:true });
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
   state.player.cargo.capVolume = NEW_GAME.cargoCapacity;
   state.world.currentSectorId = sector.id;
@@ -45,6 +49,7 @@ function rig(site, { flying = false, saved, hull = NEW_GAME.shipId } = {}) {
   const ship = sim.spawn(makeShipEntitySpec(hull, {
     isPlayer: true, team: 0, player: state.player, factionId: 'faction_free',
     pos: sectorLocalToGlobalForSector(near, sector.id),
+    ...(helm ? { rot:site.rot + Math.PI / 2 } : {}),
     fittings: fittingsFromDefaultModules(hull, NEW_GAME.fittedModules.slice()),
   }));
   state.playerId = ship.id;
@@ -121,6 +126,62 @@ test('F grabs, pulls and throws each passage and vault prize, and a moved prize 
       assert.equal(back.load.mass, site.load[3]);
     } finally { back.dispose(); }
   }
+});
+
+test('a stock pilot can tow the apron tub out overhead, turn on the brake and dive back with it in Chase', async t => {
+  const site = FLIGHT_PASSAGES[0];
+  const f = rig(site, { flying:true, helm:true });
+  t.after(f.dispose);
+  const { sim, ship, load } = f, { state, bus } = sim;
+  const keys = sim.registry.get('input'), held = new Set();
+  const key = (code, pressed) => {
+    if (held.has(code) === pressed) return;
+    if (pressed) held.add(code);
+    else held.delete(code);
+    keys.ingestLaneDomEvent(pressed ? flightKeyDownDescriptor(state, { code }) : flightKeyUpDescriptor({ code }));
+  };
+  function steer(drive, brake, yaw) {
+    key('KeyW', drive);
+    key('KeyX', brake);
+    key('ArrowRight', yaw > .019);
+    key('ArrowLeft', yaw < -.019);
+  }
+  const step = () => { sim.step(); observePassage(state, bus); };
+  const speed = () => Math.hypot(ship.vel.x, ship.vel.z);
+  const delta = heading => {
+    const a = heading - ship.rot - ship.angVel * .14;
+    return Math.atan2(Math.sin(a), Math.cos(a));
+  };
+  await grabLoad(site, f);
+  key('BracketLeft', true);
+  sim.runTicks(56);
+  key('BracketLeft', false);
+  const end = sectorLocalToGlobalForSector(passagePoint(site, 0, 270), site.sectorId);
+  for (let i = 0; i < 560; i++) {
+    const x = end.x - ship.pos.x, z = end.z - ship.pos.z, distance = Math.hypot(x, z);
+    if (distance <= 13 && speed() < 15) break;
+    const yaw = delta(Math.atan2(z - ship.vel.z * .29, x - ship.vel.x * .29));
+    const cap = Math.min(57, Math.sqrt(96 * Math.max(distance - 4, 2)));
+    const brake = speed() > cap + 4 || (speed() > 8 && Math.abs(yaw) > .92);
+    const drive = !brake && speed() < cap + 1 && Math.abs(yaw) < .16;
+    steer(drive, brake, drive ? 0 : yaw);
+    step();
+  }
+  for (let i = 0; i < 250; i++) {
+    const yaw = delta(site.rot - Math.PI / 2);
+    if (speed() < 2 && Math.abs(yaw) < .022 && Math.abs(ship.angVel) < .13) break;
+    steer(false, true, yaw);
+    step();
+  }
+  steer(false, false, 0);
+  assert.equal(toggleSteeringView(state, bus), true);
+  step();
+  key('KeyW', true);
+  for (let i = 0; i < 434 && !passageFreight(state, site, 'dive'); i++) step();
+  const result = passageFreight(state, site, 'dive');
+  assert.equal(result?.tons, 24);
+  assert.equal(state.player.tether.targetId, load.id);
+  assert.ok(ship.pos.y < -40 && load.pos.y < -40 && ship.hull === ship.hullMax);
 });
 
 test('holding reel in on a freight drum leaves room for the pilot and cargo at full draw', async () => {
