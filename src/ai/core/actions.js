@@ -39,13 +39,19 @@ export function shapeAdventureSenseManeuverRequest(request, state, actor) {
   if (!player) return request;
   const override = adventureSenseSteeringOverride(state, entity, player);
   if (!override) return request;
-  const targetHeading = Math.atan2(override.goalZ - entity.pos.z, override.goalX - entity.pos.x);
-  const forward = Math.max(0, Math.min(1, Number.isFinite(override.speedScale) ? override.speedScale : 1));
-  const forceLocal = { ...request.forceLocal, forward };
-  if (Object.isFrozen(request.forceLocal) || Object.isFrozen(request)) Object.freeze(forceLocal);
-  const next = { ...request, targetHeading, forceLocal };
+  // Losing sight of the player doesn't end a physical freight pursuit. A
+  // return-to-post throttle here drives the fork straight through the pod.
+  const hauling = override.mode === 'return_to_post' && entity.data?.palletJackActorId
+    && request.reason === 'pallet-jack-physical-freight';
+  const next = { ...request };
+  if (!hauling) {
+    next.targetHeading = Math.atan2(override.goalZ - entity.pos.z, override.goalX - entity.pos.x);
+    const forward = Math.max(0, Math.min(1, Number.isFinite(override.speedScale) ? override.speedScale : 1));
+    next.forceLocal = { ...request.forceLocal, forward };
+    if (Object.isFrozen(request.forceLocal) || Object.isFrozen(request)) Object.freeze(next.forceLocal);
+    if (typeof override.mode === 'string' && override.mode) next.senseMode = override.mode;
+  }
   if (override.holdFire === true) next.holdFire = true;
-  if (typeof override.mode === 'string' && override.mode) next.senseMode = override.mode;
   if (request[NORMALIZED_THRUSTER_REQUEST_FLAG] === true) {
     Object.defineProperty(next, NORMALIZED_THRUSTER_REQUEST_FLAG, { value: true });
   }

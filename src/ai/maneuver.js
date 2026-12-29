@@ -375,7 +375,6 @@ export class ManeuverPlanner {
     // remain in charge for unmodified pilots and ordinary hull-doctrine PRESS behavior.
     const mindOwned = behavior && behavior.maneuver && behavior.maneuver.enemyMindOwned === true;
     let choreo = !mindOwned && this.squadFrames ? this.squadFrames.planFor(entityId) : null;
-    let selfPose = choreo && choreo.live ? overlaySelf(self, choreo.live) : self;
     const baseIntent = behavior && behavior.maneuver ? behavior.maneuver : {
       kind: ManeuverKind.HOLD,
       targetId: null,
@@ -385,6 +384,11 @@ export class ManeuverPlanner {
       breakFormation: directive.formation.breakFormation,
       reason: 'no_behavior_intent',
     };
+    // A moving fork slot is sampled on this tick even when distant sensors
+    // refresh at 5 Hz. Match the tug's own pose to that clock. Contacts stay cached.
+    const live = choreo?.live ?? (baseIntent.matchFormationVelocity === true
+      ? this.config.resolveFormationSelf?.(entityId) : null);
+    let selfPose = live ? overlaySelf(self, live) : self;
     let intent = choreo ? applyChoreographyIntent(baseIntent, choreo, selfPose) : baseIntent;
     const contacts = Array.isArray(perception.contacts) ? perception.contacts : [];
     const contactIndex = this._contactIndexFor(perception, intent.targetId);

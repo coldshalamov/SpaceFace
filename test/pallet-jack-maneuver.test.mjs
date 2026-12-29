@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
+import { createTacticalAISystem, shapeAdventureSenseManeuverRequest } from '../src/systems/tacticalAI.js';
+import { ADVENTURE_LEASH_WU, LOST_PLAYER_RETURN_S, SENSE_STATE, evaluateAdventureSense } from '../src/ai/adventureSenses.js';
 import { PALLET_JACK } from '../src/data/palletJack.js';
 
-function fixture({ specialist = true, interval = 2 } = {}) {
+function fixture({ specialist = true, interval = 2, sensed = null } = {}) {
   const actor = { id: 2, type: 'ship', alive: true, team: 1, pos: { x: 0, z: 0 },
     vel: { x: 0, z: 0 }, rot: 0, radius: 20, data: { ai: { passive: false },
       intent: { fire: false }, combat: {}, weapons: [],
@@ -15,7 +16,8 @@ function fixture({ specialist = true, interval = 2 } = {}) {
   const tactical = createTacticalAISystem({ seed: 79,
     config: { runtime: { decisionIntervalTicks: interval, memberBatchSize: 1, memberBatchSpreadTicks: 3 }, trace: { enabled: false } },
     sensors: { frameFor(entityId, tick) { return { tick, self: { id: entityId, team: 1,
-      pos: actor.pos, vel: actor.vel, rot: actor.rot, radius: actor.radius, hullFraction: 1,
+      pos: sensed?.pos ?? actor.pos, vel: sensed?.vel ?? actor.vel, rot: sensed?.rot ?? actor.rot,
+      radius: actor.radius, hullFraction: 1,
       energyFraction: 1, heatFraction: 0, disabled: false, tethered: false,
       capabilities: ['drive'], subsystemFractions: {}, activity: null, roe: 'hold_fire', combatDoctrineId: null }, contacts: [], events: [] }; } },
     roster: { listSquads(tick) { return [{ id: 'pallet-fixture', doctrine: 'patrol', faction: 'fixture', tick,
@@ -54,10 +56,51 @@ test('Pallet waypoints reach the real planner on the hull decision slot; the goa
   } finally { h.tactical.destroy(); }
 });
 
+test('a cached distant sensor frame cannot drive the tug through a matching live fork slot', () => {
+  // Nine ticks at the normal jettison speed are enough to fly past the entire socket.
+  const sensed = { pos: { x: 91, z: 0 }, vel: { x: 60, z: 0 }, rot: 0 };
+  const h = fixture({ sensed });
+  try {
+    h.actor.pos.x = 100;
+    h.actor.vel.x = 60;
+    h.actor.data.palletJack.flightVelocity.x = 60;
+    const request = h.step();
+    assert.equal(request.forceLocal.forward, 0, 'no extra thrust when aligned and coasting with the load');
+    assert.equal(request.goal.selfX, 100);
+    assert.equal(sensed.pos.x, 91, 'the tactical frame stays untouched');
+  } finally { h.tactical.destroy(); }
+});
+
 test('ordinary pilots keep their normal idle squad maneuver', () => {
   const h = fixture({ specialist: false });
   try { assert.equal(h.step().forceLocal.forward, 0); }
   finally { h.tactical.destroy(); }
+});
+
+test('losing the pilot beyond the leash returns patrols to post but leaves freight steering and cold guns intact', () => {
+  const h = fixture();
+  try {
+    const player = { id: 1, pos: { x: 0, z: 0 }, team: 0, alive: true, type: 'ship' };
+    h.state.entities.set(player.id, player);
+    h.state.entityList.push(player);
+    const tug = h.actor;
+    tug.data.palletJackActorId = PALLET_JACK.actorId;
+    tug.data.ai.encounterId = 'pallet-jack:physical-freight';
+    assert.equal(evaluateAdventureSense(h.state, tug, player, { nowS: 0 }).state, SENSE_STATE.ENGAGED);
+    tug.pos.x = ADVENTURE_LEASH_WU + 100;
+    assert.equal(evaluateAdventureSense(h.state, tug, player, { nowS: LOST_PLAYER_RETURN_S + 1 }).state,
+      SENSE_STATE.RETURNING);
+    const request = h.step();
+    assert.ok(request.forceLocal.forward < 0, 'overshoot needs reverse thrust');
+    assert.equal(request.targetHeading, tug.data.palletJack.faceAngle);
+    assert.equal(request.holdFire, true);
+
+    const ordinary = shapeAdventureSenseManeuverRequest({ ...request, reason: 'patrol' }, h.state);
+    assert.equal(ordinary.senseMode, 'return_to_post');
+    assert.equal(ordinary.forceLocal.forward, 0.75);
+    assert.equal(ordinary.targetHeading, Math.PI);
+    assert.equal(ordinary.holdFire, true);
+  } finally { h.tactical.destroy(); }
 });
 
 test('ordinary cargo payloads are sensed as objectives; unrelated payloads, empty cargo, and out-of-range loads are not', async () => {

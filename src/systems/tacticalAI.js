@@ -391,7 +391,11 @@ export function createTacticalAISystem({
     trace: config.trace === undefined ? defaultTraceConfig() : config.trace,
     freezeResults: false,
     // FOUNDRY-HALL-1: production hulls route through a closed level's partition gaps.
-    ...(productionPortDefaults ? { maneuver: { ...(config.maneuver || {}), levelRoute, levelBox, levelApproach, levelBypass } } : {}),
+    maneuver: {
+      resolveFormationSelf: entityId => ctxRef?.state?.entities?.get(entityId),
+      ...config.maneuver,
+      ...(productionPortDefaults ? { levelRoute, levelBox, levelApproach, levelBypass } : {}),
+    },
   };
   // A last-stand order can move the same ship from the pack to squad steering.
   // Both planners need the door before committing a pass. Use only the contact
