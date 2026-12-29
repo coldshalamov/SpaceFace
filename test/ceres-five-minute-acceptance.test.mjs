@@ -4469,12 +4469,12 @@ test('seed-47 authored ambush pack traverses the toolkit camera corridor with pr
     worldRecordId: hostile.worldRecordId,
     silhouette: hostile.silhouette,
   })), [
-    { worldRecordId: 'wr_npc_39732fe8', silhouette: 'detonator_dart' },
-    { worldRecordId: 'wr_npc_7877341d', silhouette: 'drone_swarm' },
-    { worldRecordId: 'wr_npc_fe775da0', silhouette: 'drone_swarm' },
+    { worldRecordId: 'wr_npc_32414b4', silhouette: 'drone_swarm' },
+    { worldRecordId: 'wr_npc_7e3ea83e', silhouette: 'detonator_dart' },
+    { worldRecordId: 'wr_npc_b41fdf37', silhouette: 'pirate_swoop' },
   ], 'the seed-47 production bootstrap must discover the exact authored Throughline pack');
   assert.ok(result.boundHostilesBeforeReposition.some((hostile) => (
-    hostile.worldRecordId === 'wr_npc_fe775da0'
+    hostile.worldRecordId === 'wr_npc_b41fdf37'
   )), 'the authored pack retains the durable Browser singleton member');
   // Authored sector additions change allocation order; only the durable identity crosses boots.
   assert.ok(result.boundHostilesBeforeReposition.every((hostile) => (
@@ -4489,9 +4489,9 @@ test('seed-47 authored ambush pack traverses the toolkit camera corridor with pr
   const authoredHostileRecordIds = result.boundHostilesBeforeReposition
     .map((hostile) => hostile.worldRecordId);
   assert.deepEqual(result.cohortStartPos, {
-    wr_npc_39732fe8: { x: -8994.61614053159, z: 7220.8795277113495 },
-    wr_npc_7877341d: { x: -9029.953886620737, z: 7122.555696876481 },
-    wr_npc_fe775da0: { x: -9018.645807103487, z: 7317.87937291508 },
+    wr_npc_32414b4: { x: -8998.011147434852, z: 7239.310851227514 },
+    wr_npc_7e3ea83e: { x: -9004.192805212884, z: 7244.229601960061 },
+    wr_npc_b41fdf37: { x: -8972.711625243783, z: 7237.062744940635 },
   }, 'the fixture must preserve every authored pack member spawn pose');
   assert.equal(result.playerSetup.source, 'fixture-player-only-before-sg02-init');
   assert.deepEqual(result.playerSetup.hostilesAfter,
@@ -4507,9 +4507,9 @@ test('seed-47 authored ambush pack traverses the toolkit camera corridor with pr
   };
   // The authored pack fights its hauler through the same lane the stage and transit legs run.
   // Contacts with the corridor's authored cast — the exact Throughline anchor, live cohort
-  // members, encounter-owned terrain cover, the pocket's wreck bodies, and the two convoy
-  // traffic actors — are authored-pack truth; a contact with any foreign body (a roaming ship,
-  // a field rock, or the separate activity anchor) still fails the corridor.
+  // members, the pocket's wreck bodies, and the two convoy traffic actors — are authored-pack
+  // truth; a contact with any foreign body (a roaming ship, a field rock, the second anchor)
+  // still fails the corridor.
   const cohortEntityIds = new Set(
     result.boundHostilesBeforeReposition.map((hostile) => hostile.entityId),
   );
@@ -4524,9 +4524,6 @@ test('seed-47 authored ambush pack traverses the toolkit camera corridor with pr
     if (exactAnchorImpact(impact)) return true;
     if (cohortEntityIds.has(otherId)) return true;
     if (otherType === 'wreck') return true;
-    // Terrain cover spawned by this encounter's telegraph is physical authored cast; keep its
-    // collision in the trace rather than deleting the obstacle or weakening Rapier contact.
-    if (playerIsA ? impact.bTerrainAnchor : impact.aTerrainAnchor) return true;
     if (otherWorldRecordId != null && trafficRecordIds.has(otherWorldRecordId)) return true;
     // The lived-world layer (3c941a9a573e, integrated 26f29b748d44/7fcda9f41448) runs a
     // deterministic civilian trade-patrol convoy through this lane on seed 47; the slower
@@ -7571,10 +7568,10 @@ async function runSeed47ToolkitCameraReposition() {
   // route to the exact authored encounter before asking the real pacing owner to fire it.
   dir.pending = [];
   dir.live = {};
-  // Sector entry already materialized the authored cohort. Clear only its one-shot sampler so
-  // the isolated route does not spring the encounter before the public dogleg reaches it; the
-  // production seed/queue owner is called again at the first authored leg below.
-  dir._ceresActivityAmbush = null;
+  assert.equal(directorSystem._seedCeresActivityAmbush('sector_ceres_belt'), true,
+    'production fixture must adopt the exact durable Throughline cohort before reposition');
+  assert.equal(directorSystem._queueCeresActivityAmbush(), true,
+    'production fixture must queue the authored Throughline encounter before reposition');
   dir.pressure.combat = 140;
   dir.lastMeaningfulAt = 0;
   dir.lastMajorAt = -1e9;
@@ -7614,7 +7611,6 @@ async function runSeed47ToolkitCameraReposition() {
       const entity = state.entities.get(entityId);
       return {
         type: entity?.type ?? null,
-        terrainAnchor: entity?.data?.terrainAnchor === true,
         worldRecordId: entity?.data?.worldRecordId ?? null,
         anchorSlotId: entity?.data?.activityCollisionAnchorSlotId ?? null,
         objectSlotId: entity?.data?.activityObjectSlotId ?? null,
@@ -7640,7 +7636,6 @@ async function runSeed47ToolkitCameraReposition() {
       aObjectSlotId: a.objectSlotId,
       aActorSlotId: a.actorSlotId,
       bType: b.type,
-      bTerrainAnchor: b.terrainAnchor,
       bWorldRecordId: b.worldRecordId,
       bAnchorSlotId: b.anchorSlotId,
       bObjectSlotId: b.objectSlotId,
@@ -8153,17 +8148,11 @@ async function runSeed47ToolkitCameraReposition() {
     observeFirstPointableAcquisition = true;
     captureFirstPointableAcquisition();
     const doglegPlan = planCeresThroughlineToolkitReposition();
-    for (const [waypointIndex, waypoint] of doglegPlan.waypoints.slice(0, 2).entries()) {
+    for (const waypoint of doglegPlan.waypoints.slice(0, 2)) {
       const receipt = drive(waypoint);
       receipts.push(receipt);
       if (!receipt.pass) break;
       step(2);
-      if (waypointIndex === 0) {
-        assert.equal(directorSystem._seedCeresActivityAmbush('sector_ceres_belt'), true,
-          'production fixture must adopt the exact durable Throughline cohort before live intercept');
-        assert.equal(directorSystem._queueCeresActivityAmbush(), true,
-          'production fixture must queue the authored Throughline encounter before live intercept');
-      }
     }
     // Keep following the exact live cohort on ordinary control pulses after the collision
     // dogleg; any target selection is latched only at its actual first eligible fixed tick.
@@ -8316,17 +8305,7 @@ async function runSeed47ToolkitCameraReposition() {
       'any escaping survivor must remain an original authored cohort member');
     // Let the authored swarm-dive observation proceed after the live target was selected.
     step(150);
-    const transitPlanBase = planCeresToolkitTransitHandoff();
-    // The current seed-47 terrain stamp puts the direct endpoint through the authored Ninth
-    // Mouth prop. Keep the same Cathedralward handoff and arrival budget, with a 50-WU lateral
-    // stand-off that preserves the route objective without removing or ghosting the prop.
-    const transitPlan = Object.freeze({
-      ...transitPlanBase,
-      targetPos: Object.freeze({
-        x: transitPlanBase.targetPos.x,
-        z: transitPlanBase.targetPos.z - 50,
-      }),
-    });
+    const transitPlan = planCeresToolkitTransitHandoff();
     // Controlled native lifecycle fixture step, not a player-caused kill: this exercises the
     // selected member's retirement while preserving the other live encounter actors.
     combatVictim.alive = false;
