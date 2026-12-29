@@ -142,12 +142,13 @@ test('the log shows the story note where Abandon would be, and Abandon for ordin
 
 // -- O19: settlement is exception-safe ----------------------------------------------------------
 
-function plainOffer(id) {
+function plainOffer(id, durationS) {
   return {
     id, type: 'cargo_delivery', stationId: 'station_helios', factionId: 'faction_mts',
     params: { cmdtyId: GOOD, qty: 1 }, reward_cr: 700, collateral_cr: 0, riskTier: 1,
     destStationId: 'station_beltout', destSectorId: 'sector_ceres_belt', distance: 1200,
     title: 'Plain haul ' + id, source: 'careerContract', preloadedCargo: true,
+    ...(Number.isFinite(durationS) ? { duration_s: durationS } : {}),
   };
 }
 
@@ -270,4 +271,199 @@ test('a settled ghost row left by an older crash is swept on the next tick and d
   }));
   world.missions.deserialize(saved);
   assert.deepEqual(world.state.missions.active.map((m) => m.id), ['m_keep'], 'a saved ghost is not restored');
+});
+
+// -- M2: expiry meets completion on a shared deadline boundary -----------------------------------
+// Semantics under test (src/systems/missions.js): _updateStep iterates `active` in REVERSE and
+// expires when `now >= deadline_s` (line 1466); a docked/paused mode returns before the loop
+// (line 1421); _expireMissionBody posts the restitution mutation successor BEFORE flipping
+// status and emitting `mission:expired` (lines 6469-6495), then _removeActive revalidates by
+// mission id when the hint index no longer matches (lines 6508-6520).
+
+const timedOffer = (id) => plainOffer(id, 100); // deathWorld simTime=100 -> deadline_s=200
+const boardHas = (world, offerId) => Object.values(world.state.missions.boards)
+  .flatMap((board) => board.slots || []).some((offer) => offer.id === offerId);
+const terminalEvents = (world) => world.bus.log
+  .filter((e) => e.name === 'mission:expired' || e.name === 'mission:failed')
+  .map((e) => ({ name: e.name, missionId: e.payload.missionId, reason: e.payload.reason,
+    mutatedToMissionId: e.payload.mutatedToMissionId }));
+const receiptsFor = (world, missionId) => world.state.missions.receipts
+  .filter((r) => r.missionId === missionId);
+
+test('M2-A: two jobs sharing a deadline expire once at the tick; successors refill capacity, replacement refused but kept, later ticks stable', () => {
+  const world = deathWorld();
+  world.state.missions.config.maxActive = 2;
+  const a = accept(world, timedOffer('offer_m2a_a'));
+  const b = accept(world, timedOffer('offer_m2a_b'));
+  assert.equal(a.deadline_s, 200);
+  assert.equal(b.deadline_s, 200);
+  assert.equal(world.state.missions.active.length, 2, 'log at maxActive capacity');
+  const replacement = timedOffer('offer_m2a_r');
+  world.bus.emit('mission:offered', replacement);
+  assert.equal(world.missions.acceptMission(replacement.id), false, 'replacement refused at capacity before the deadline');
+
+  // Just before: nothing settles.
+  world.state.simTime = 199;
+  world.missions.update(1 / 60, world.state);
+  assert.equal(a.status, 'active');
+  assert.equal(b.status, 'active');
+  assert.equal(world.state.missions.receipts.length, 0);
+  assert.equal(count(world.bus, 'mission:expired'), 0);
+  assert.equal(world.missions.acceptMission(replacement.id), false, 'still refused at 199');
+
+  // At the deadline (now >= deadline_s): both expire in the same tick, reverse order (b, then a).
+  world.state.simTime = 200;
+  world.missions.update(1 / 60, world.state);
+  assert.equal(a.status, 'expired');
+  assert.equal(b.status, 'expired');
+  assert.deepEqual(terminalEvents(world).map((e) => e.missionId), [b.id, a.id],
+    'reverse iteration settles the later row first');
+  assert.equal(receiptsFor(world, a.id).length, 1);
+  assert.equal(receiptsFor(world, a.id)[0].outcome, 'expired');
+  assert.equal(receiptsFor(world, b.id).length, 1);
+  assert.equal(receiptsFor(world, b.id)[0].outcome, 'expired');
+  assert.equal(world.state.player.credits, 5000, 'expiry pays no reward and collateral was 0');
+  assert.equal(grants(world.bus, a.id).length, 0);
+  assert.equal(grants(world.bus, b.id).length, 0);
+  assert.equal(world.state.player.cargo.items[GOOD] || 0, 0, 'preloaded contract cargo removed');
+  // Each expiry mutated into a restitution successor (PQ-138.04) which refills the freed slot.
+  const successors = world.state.missions.active.filter((m) => m.mutatedFromMissionId);
+  assert.deepEqual(successors.map((m) => m.mutatedFromMissionId), [b.id, a.id]);
+  assert.deepEqual(terminalEvents(world).map((e) => e.mutatedToMissionId),
+    successors.map((m) => m.id), 'expiry payload names its successor');
+  assert.equal(world.state.missions.active.length, 2, 'successors refill maxActive');
+  assert.ok(world.state.missions.active.every((m) => m.status === 'active'), 'no lingering closed row');
+  assert.equal(world.state.missions.active.some((m) => m.id === a.id || m.id === b.id), false);
+  // Documented refusal AFTER the tick: capacity is full again (successors), offer stays boarded.
+  assert.equal(world.missions.acceptMission(replacement.id), false,
+    'replacement still refused: restitution successors took both slots');
+  assert.ok(world.bus.log.some((e) => e.name === 'toast' && /enough jobs/.test(e.payload.text || '')));
+  assert.ok(boardHas(world, replacement.id), 'the replacement offer is not lost by the refusal');
+
+  // Past the deadline: no double-settle; balances, receipts and active list are stable.
+  const activeIds = world.state.missions.active.map((m) => m.id);
+  world.state.simTime = 500;
+  const from = world.bus.log.length;
+  world.missions.update(1 / 60, world.state);
+  assert.deepEqual(world.bus.log.slice(from)
+    .filter((e) => ['mission:expired', 'mission:failed', 'mission:accepted'].includes(e.name)), [],
+    'later ticks emit no further settlement');
+  assert.equal(world.state.missions.receipts.length, 2);
+  assert.equal(world.state.player.credits, 5000);
+  assert.deepEqual(world.state.missions.active.map((m) => m.id), activeIds);
+
+  // Freeing a slot lets the kept replacement in (it was refused, never dropped).
+  assert.equal(world.missions.abandonMission(successors[0].id), true);
+  assert.equal(world.missions.acceptMission(replacement.id), true, 'kept replacement accepts once a slot frees');
+  assert.ok(world.state.missions.active.some((m) => m.sourceOfferId === replacement.id));
+});
+
+test('M2-B: dock-frozen update neither fires nor loses the deadline expiry; unfreeze settles exactly once', () => {
+  const world = deathWorld();
+  world.state.missions.config.maxActive = 2;
+  const a = accept(world, timedOffer('offer_m2b_a'));
+  const b = accept(world, timedOffer('offer_m2b_b'));
+  assert.equal(a.deadline_s, 200);
+  assert.equal(b.deadline_s, 200);
+
+  // Dock-frozen across the boundary: simTime runs past the deadline but update() is frozen.
+  world.state.mode = 'docked';
+  world.state.simTime = 199;
+  world.missions.update(1 / 60, world.state);
+  world.state.simTime = 250;
+  const frozenFrom = world.bus.log.length;
+  world.missions.update(1 / 60, world.state);
+  assert.equal(a.status, 'active', 'frozen update does not expire early');
+  assert.equal(b.status, 'active');
+  assert.equal(world.state.missions.receipts.length, 0, 'no receipt while frozen');
+  assert.deepEqual(world.bus.log.slice(frozenFrom).filter((e) => e.name.startsWith('mission:')), [],
+    'no mission settlement events while dock-frozen');
+  assert.equal((world.state.player.cargo.items[GOOD] || 0), 2, 'contract cargo intact while frozen');
+
+  // Unfreeze: the owed expiry lands in this tick, exactly once per job.
+  world.state.mode = 'flight';
+  world.missions.update(1 / 60, world.state);
+  assert.equal(a.status, 'expired', 'unfrozen tick settles the lapsed deadline');
+  assert.equal(b.status, 'expired');
+  assert.equal(count(world.bus, 'mission:expired', (p) => p.missionId === a.id), 1);
+  assert.equal(count(world.bus, 'mission:expired', (p) => p.missionId === b.id), 1);
+  assert.equal(receiptsFor(world, a.id).length, 1);
+  assert.equal(receiptsFor(world, b.id).length, 1);
+  assert.equal(world.state.missions.active.length, 2, 'two restitution successors refilled the slots');
+  assert.ok(world.state.missions.active.every((m) => m.status === 'active'), 'no lingering closed row');
+
+  // A further tick does not re-settle.
+  world.missions.update(1 / 60, world.state);
+  assert.equal(count(world.bus, 'mission:expired'), 2, 'still exactly two expiries after another tick');
+  assert.equal(world.state.missions.receipts.length, 2);
+  assert.equal(world.state.player.credits, 5000);
+});
+
+test('M2-C: observer abandoning the sibling during expiry emission settles both exactly once (index shift)', () => {
+  function run(observerOn) {
+    const world = deathWorld();
+    world.state.missions.config.maxActive = 2;
+    const a = accept(world, timedOffer('offer_m2c_a'));
+    const b = accept(world, timedOffer('offer_m2c_b'));
+    const replacement = timedOffer('offer_m2c_r');
+    world.bus.emit('mission:offered', replacement);
+    let abandoned = null;
+    if (observerOn) {
+      world.bus.on('mission:expired', (p) => {
+        // Index-shift attack: b (later row) is settling; abandon its sibling a mid-emission.
+        if (p.missionId === b.id && abandoned === null) abandoned = world.missions.abandonMission(a.id);
+      });
+    }
+    world.state.simTime = 200;
+    world.missions.update(1 / 60, world.state);
+    // Second tick at the same instant: nothing left to settle in either arm.
+    world.missions.update(1 / 60, world.state);
+    return { world, a, b, replacement, abandoned };
+  }
+
+  const control = run(false);
+  const attacked = run(true);
+
+  // Control arm: both expire, both mutate, log refills to capacity.
+  assert.equal(control.a.status, 'expired');
+  assert.equal(control.b.status, 'expired');
+  assert.deepEqual(terminalEvents(control.world).map((e) => [e.name, e.missionId]),
+    [['mission:expired', control.b.id], ['mission:expired', control.a.id]]);
+  assert.deepEqual(control.world.state.missions.active.map((m) => m.mutatedFromMissionId),
+    [control.b.id, control.a.id]);
+  assert.equal(control.world.missions.acceptMission(control.replacement.id), false,
+    'control: replacement refused, successors hold both slots');
+  assert.ok(boardHas(control.world, control.replacement.id), 'control: replacement kept on the board');
+
+  // Attacked arm: the observer's abandon lands nested inside b's emission, exactly once.
+  assert.equal(attacked.abandoned, true, 'observer abandon found and settled the sibling');
+  assert.equal(attacked.b.status, 'expired');
+  assert.equal(attacked.a.status, 'failed', 'sibling settled as abandoned, not skipped or expired twice');
+  assert.deepEqual(terminalEvents(attacked.world).map((e) => [e.name, e.missionId, e.reason]),
+    [['mission:expired', attacked.b.id, 'deadline'], ['mission:failed', attacked.a.id, 'abandoned']],
+    'observed order: b expiry emission, then nested a failure; no second a expiry');
+  assert.equal(count(attacked.world.bus, 'mission:expired', (p) => p.missionId === attacked.a.id), 0);
+  assert.equal(receiptsFor(attacked.world, attacked.a.id).length, 1);
+  assert.equal(receiptsFor(attacked.world, attacked.a.id)[0].outcome, 'failed');
+  assert.equal(receiptsFor(attacked.world, attacked.b.id).length, 1);
+  assert.equal(receiptsFor(attacked.world, attacked.b.id)[0].outcome, 'expired');
+  assert.ok(attacked.world.state.missions.active.every((m) => m.status === 'active'),
+    'no lingering closed row after the shift');
+  assert.equal(attacked.world.state.missions.active.some((m) => m.id === attacked.a.id || m.id === attacked.b.id), false);
+  // b's restitution successor survived the shift; a (abandoned: no mutation descriptor) left a slot.
+  assert.deepEqual(attacked.world.state.missions.active.map((m) => m.mutatedFromMissionId), [attacked.b.id]);
+  assert.equal(attacked.world.missions.acceptMission(attacked.replacement.id), true,
+    'replacement not lost: the slot a vacated takes it');
+  assert.ok(attacked.world.state.missions.active.some((m) => m.sourceOfferId === attacked.replacement.id));
+
+  // Balances compared across arms: wallet identical (no rewards, collateral 0), cargo diverges
+  // only because the control refusal kept the replacement (and its preload) off the ship.
+  assert.equal(control.world.state.player.credits, 5000);
+  assert.equal(attacked.world.state.player.credits, 5000);
+  assert.equal(grants(control.world.bus, control.a.id).length, 0);
+  assert.equal(grants(attacked.world.bus, attacked.a.id).length, 0);
+  assert.equal(count(control.world.bus, 'faction:repDelta'), 2, 'control: two expired penalties');
+  assert.equal(count(attacked.world.bus, 'faction:repDelta'), 2, 'attacked: one expired + one failed penalty');
+  assert.equal(control.world.state.player.cargo.items[GOOD] || 0, 0);
+  assert.equal(attacked.world.state.player.cargo.items[GOOD] || 0, 1, 'attacked: replacement preload aboard');
 });
