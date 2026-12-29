@@ -10,7 +10,7 @@ import { installAdventureXp } from '../../src/world/adventureXp.js';
 import { createRunState } from '../../src/core/runState.js';
 import { survivalRewards } from '../../src/systems/survivalRewards.js';
 
-test('crash receipts use the last contact of the exact life, including a held-body fallback', () => {
+function crashFixture() {
   const state = createGameState(47), bus = createBus(), pilot = { id: 1, type: 'ship' };
   state.entities.set(1, pilot);
   state.playerId = 1;
@@ -22,6 +22,11 @@ test('crash receipts use the last contact of the exact life, including a held-bo
   });
   let receipt;
   bus.on('light:killed', p => { receipt = p; });
+  return { system, bus, receipt: () => receipt };
+}
+
+test('crash receipts use the last contact of the exact life, including a held-body fallback', () => {
+  const { system, receipt } = crashFixture();
   system._drain({ origin: { x: 0, z: 0 }, world: { drain(tell) {
     const crash = (s, g, other) => tell(L.E_CRASH, s, g, 0, 0, other, 70, 8, 0);
     const death = (s, g, paid = 1) => tell(L.E_DIED, s, g, 0, 0, L.C_CRASH, paid, 0, 0);
@@ -33,8 +38,31 @@ test('crash receipts use the last contact of the exact life, including a held-bo
     death(3, 0xffffff); death(3, 0); death(259, 0); death(4, 1); death(5, 1); death(6, 1);
     death(7, 1, 0); // a pilot contact alone does not grant a kill
   } } });
-  assert.deepEqual(receipt.rows.map(r => r.how), ['ram', 'thrown', 'ram', 'thrown', 'thrown', null, null]);
-  assert.equal(receipt.count, 6);
+  assert.deepEqual(receipt().rows.map(r => r.how), ['ram', 'thrown', 'ram', 'thrown', 'thrown', null, null]);
+  assert.equal(receipt().count, 6);
+});
+
+test('a surviving replacement can burst a wreck without changing the old life’s ram credit', () => {
+  const { system, bus, receipt } = crashFixture();
+  system._outside[1] = { id: 2, type: 'payload', data: { broodRemain: { splashRadius: 30 } },
+    pos: { x: 0, z: 0 }, vel: { x: 90, z: 0 } };
+  const spent = [], examined = [];
+  bus.on('swarm:broodRemainsSpent', p => spent.push(p.entityId));
+  system._thrownWreck = function(table, body, speed, once) {
+    examined.push(body.id);
+    battle._thrownWreck.call(this, table, body, speed, once);
+  };
+  system._drain({ origin: { x: 0, z: 0 }, disc: () => [], world: {
+    mark: { GEN: new Uint32Array(4) }, drain(tell) {
+      tell(L.E_CRASH, 3, 0xffffff, 0, 0, 0, 70, 8, 0);
+      tell(L.E_CRASH, 3, 0, 0, 0, 1, 70, 1, 0);
+      tell(L.E_CRASH, 3, 0, 0, 0, 1, 70, 1, 0);
+      tell(L.E_DIED, 3, 0xffffff, 0, 0, L.C_CRASH, 1, 0, 0);
+    },
+  } });
+  assert.deepEqual(receipt().rows.map(r => r.how), ['ram']);
+  assert.deepEqual(spent, [2]);
+  assert.ok(examined.every(id => id === 2), 'ordinary hulls do not enter the wreck pass');
 });
 
 test('light kills keep the sector of the battle step and reach one live faction owner', t => {

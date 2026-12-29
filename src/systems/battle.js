@@ -760,6 +760,7 @@ export const battle = {
     const world = table.world, state = this.state, origin = table.origin, list = this._outside;
     const meta = this.kinds().meta;
     const dead = [];
+    const generations = world.mark?.GEN;
     let met, spent;
     const run = state.run;
     const inRound = run?.phase === 'active' && state.mode === 'flight';
@@ -778,10 +779,11 @@ export const battle = {
       // A listener ended the run while the list was being read: the rest belongs to a table that is gone.
       if (this._epoch !== epoch) return;
       if (type === L.E_CRASH) {
-        // A recorded null means a wall or another row. No record means a grabbed body may own the kill.
         const other = a >= 0 ? list[a] : null;
-        (met ??= new Map()).set(contactKey(slot, gen), other ?? null);
-        if (other) this._thrownWreck(table, other, b, spent ??= new Set());
+        // Reap advances GEN after reporting a death. A still-current life needs no kill lookup,
+        // but its contact can detonate a payload. Keep null for walls, distinct from a missing hit.
+        if (generations?.[slot] !== gen) (met ??= new Map()).set(contactKey(slot, gen), other ?? null);
+        if (other?.type === 'payload') this._thrownWreck(table, other, b, spent ??= new Set());
         return;
       }
       const wx = x + origin.x, wz = z + origin.z;
