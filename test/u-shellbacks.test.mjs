@@ -327,7 +327,7 @@ test('fauna are not saved: a save taken while curled holds no shellback, and a f
     const bodies = grazers.filter(g => fresh.native.records.has(g.id));
     assert.equal(bodies.length, 3, 'each fresh grazer has exactly its own live body');
     // Sector departure still retires those bodies (the old world's ball left no orphan here).
-    const residency = Object.assign(Object.create(worldSystem), { state: fresh.state, helpers: fresh.sim.helpers });
+    const residency = Object.assign(Object.create(worldSystem), { state: fresh.state, bus: fresh.sim.bus, helpers: fresh.sim.helpers });
     residency._despawnEntitiesForSector(fresh.site.sectorId);
     fresh.sync();
     for (const g of grazers) assert.equal(fresh.native.records.has(g.id), false, 'sector departure retires the body');
