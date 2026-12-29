@@ -1412,17 +1412,9 @@ export const physics = {
     // Before the first promotion or listener, a direct read is the volley-start
     // snapshot. Only a hit can change the field under the remaining shots.
     let frozen = false, current = null;
-    let packLive = false;
-    let panelsBlocking = false;
-    const refreshSweepFlags = () => {
-      packLive = !!this.helpers?.pack?.any?.();
-      panelsBlocking = hasBlockingPanels(state);
-    };
-    refreshSweepFlags();
     const freezeRemainder = () => {
       // Listeners can move a target, retire a hull, or launch another bolt.
       if (volley) volley.radius = -1;
-      refreshSweepFlags();
       if (!hasDormant || frozen) return;
       frozen = true;
       prepared ??= this._sweepStateByProj = new Map();
@@ -1517,7 +1509,7 @@ export const physics = {
         // An entity already overlapping at the start wins every Brood tie.
         // Only the pilot and credited allies can strike the pack.
         let broodCandidate = null;
-        if (packLive && (!bestTarget || this._bestSegmentHitScratch.t > 0)
+        if ((swarmRoundIsLive || pack?.any()) && (!bestTarget || this._bestSegmentHitScratch.t > 0)
           && pack
           && (proj.ownerId === state.playerId || swarmArena?.creditsBroodHit?.(proj.ownerId) || pack.takesShot?.(proj.ownerId))) {
           const request = this._broodSweepRequestScratch;
@@ -1529,8 +1521,8 @@ export const physics = {
         // SAME path. The shared geometry read decides (relation-selective: the owner's and allies'
         // rounds pass), the round ends at the intercept and never also hits the target behind it, and
         // the accepted contact is only RECORDED here - the shieldPylons system debits it once.
-        const wall = panelsBlocking ? interceptSegment(state, PYLON_CONTACT.PROJECTILE, ownerId,
-          start.x, start.z, end.x, end.z, radius, null, proj) : null;
+        const wall = interceptSegment(state, PYLON_CONTACT.PROJECTILE, ownerId,
+          start.x, start.z, end.x, end.z, radius, null, proj);
         // A held disc coincides with its body and wins that tie. Other
         // panels lose entity ties. All shields win ties with the Brood.
         if (wall && (!bestTarget || wall.t < this._bestSegmentHitScratch.t
@@ -1546,7 +1538,6 @@ export const physics = {
             projectileId: proj.id, ownerId: proj.ownerId, team: proj.team, pairId: wall.pairId,
             x: wall.x, z: wall.z, nx: wall.nx, nz: wall.nz, tick: state && Number.isInteger(state.tick) ? state.tick : 0,
           });
-          refreshSweepFlags();
           if (slot < 0 || store.generation[slot] === generation) retireContinuingProjectile(proj);
           if (profile) publicationNs += nowNs() - publishStart;
           break;
@@ -1588,7 +1579,7 @@ export const physics = {
           }
         }
         if (!struck && !bestTarget) {
-          if (proj.ownerId !== state.playerId) this._considerProjectileNearMiss(proj, start, end, state, freezeRemainder);
+          this._considerProjectileNearMiss(proj, start, end, state, freezeRemainder);
           if (limit.expired) {
             if (start.y || end.y) proj.pos.y = end.y;
             proj.pos.x = end.x;
@@ -1620,7 +1611,6 @@ export const physics = {
         const continuation = publishProjectileHit(this.bus, weapons, proj, struck || bestTarget,
           hitPos, receipt, start, dispatchProfile, publishStart, struck ? undefined : this._sg02);
         if (!struck) this._diag.sweptProjectileHits++;
-        refreshSweepFlags();
         if (profile) publicationNs += nowNs() - publishStart;
         // A hit callback may tear down the world or recycle the slot. Do not
         // retire a newly bound occupant or spend the old segment on its row.
@@ -1662,32 +1652,6 @@ export const physics = {
         if (start.x === flightEnd.x && start.z === flightEnd.z && start.y === flightEnd.y) break;
       }
     };
-    if (volley) {
-      if (!broadphaseReady) {
-        this._syncProjectileBroadphase(state, posesSynced);
-        broadphaseReady = true;
-      }
-      volley.seeded = false;
-      volley.gatherRadius = 0;
-      volley.lo.x = volley.lo.z = volley.hi.x = volley.hi.z = undefined;
-      let loX = Infinity, loZ = Infinity, hiX = -Infinity, hiZ = -Infinity, maxRadius = 0;
-      const unionSegment = (proj, boundSlot) => {
-        if (!proj.alive || proj.type !== 'projectile' || !proj.collides) return;
-        const slot = projectileSegmentInto(start, flightEnd, proj, dt, store, boundSlot);
-        if (!projectileSweepLimitInto(limit, proj, start, flightEnd)) return;
-        loX = Math.min(loX, start.x, limit.x); hiX = Math.max(hiX, start.x, limit.x);
-        loZ = Math.min(loZ, start.z, limit.z); hiZ = Math.max(hiZ, start.z, limit.z);
-        const bulletRadius = (slot >= 0 ? store.radius[slot] : proj.radius) || 0;
-        if (bulletRadius > maxRadius) maxRadius = bulletRadius;
-      };
-      if (useOrdered) store.visitOrdered(unionSegment);
-      else for (const proj of projectiles) unionSegment(proj);
-      if (loX <= hiX) {
-        volley.lo.x = loX; volley.lo.z = loZ; volley.hi.x = hiX; volley.hi.z = hiZ;
-        volley.seeded = true;
-        volley.gatherRadius = maxRadius + this._projectileHullPadding;
-      }
-    }
     if (useOrdered) store.visitOrderedLive(sweepOne);
     else for (const proj of projectiles) sweepOne(proj);
     visited.length = 0;
