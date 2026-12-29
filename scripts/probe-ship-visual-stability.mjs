@@ -64,6 +64,7 @@ if (import.meta.url === pathToFileURL(resolve(process.argv[1] || '')).href) {
   let server = null;
   let browser = null;
   let probeError = null;
+  let observerModules;
 
   try {
     const requestedBaseUrl = process.env.SF_PROBE_URL || '';
@@ -75,9 +76,11 @@ if (import.meta.url === pathToFileURL(resolve(process.argv[1] || '')).href) {
     const log = message => console.error(`[ship-stability] ${message}`);
     await openVisualFlight(page, server.baseUrl, {
       bootTimeout: SF_BOOT_TIMEOUT_MS, flightTimeout: FLIGHT_START_TIMEOUT_MS, log,
+      onLaunch() { observerModules = prepareShipObserver(page); },
     });
     log(`sampling ${FRAME_COUNT} submitted frames (${WARMUP_FRAMES} warmup)`);
     const stability = await watchVisualStability(page, {
+      observerModules,
       frames: FRAME_COUNT,
       warmupFrames: WARMUP_FRAMES,
       minInspectedFrames: DEFAULT_MIN_INSPECTED_FRAMES,
@@ -109,21 +112,37 @@ if (import.meta.url === pathToFileURL(resolve(process.argv[1] || '')).href) {
   } catch (error) {
     probeError = error;
   } finally {
+    if (observerModules) void observerModules.then(handle => handle.dispose()).catch(() => {});
     await finalizeVisualProbeResources({ browser, server, primaryError: probeError });
   }
+}
+
+function loadObserverModules() {
+  return Promise.all([import('three'), import('../src/render/renderer.js'),
+    import('../src/render/entityMeshVisibility.js'), import('../src/render/frameCoordinates.js')]);
+}
+
+// Start imports while the title page is responsive. Keep a handle to the game's
+// actual modules, never an early scene, entity, or frame. Do not delay Launch.
+export function prepareShipObserver(page) {
+  const pending = page.evaluateHandle(loadObserverModules);
+  // Launch itself can fail before sampling awaits this same promise.
+  void pending.catch(() => {});
+  return pending;
 }
 
 // Playwright serializes a callback rather than its lexical imports. Both functions below are
 // repository-controlled source, never page/user strings. Compile the closure on the Node side.
 export function bindShipMeshIdentityObserver(sample) {
-  return new Function('options', `const createShipMeshIdentityObserver = ${createShipMeshIdentityObserver.toString()}; return (${sample.toString()})(options);`);
+  return new Function('options', `const createShipMeshIdentityObserver = ${createShipMeshIdentityObserver.toString()};
+    const loadObserverModules = ${loadObserverModules.toString()}; return (${sample.toString()})(options);`);
 }
 
 // A blocked page cannot run its own timers or answer a final diagnostic query.
 // Keep the last inspected picture on the host without pausing the render loop.
 export async function watchVisualStability(page, options, pageIssues) {
   const progressPrefix = '[ship-stability:frame] ';
-  let last = { phase: 'starting observer', sampled: 0 };
+  let last = { phase: options.observerModules ? 'awaiting prepared modules' : 'starting observer', sampled: 0 };
   let watchdog, refresh;
   const stalled = new Promise((_, reject) => {
     const stop = () => reject(new Error('Ship stability stopped receiving fresh frames'));
@@ -162,7 +181,10 @@ export async function watchVisualStability(page, options, pageIssues) {
 }
 
 export async function sampleVisualStability(page, options) {
+  // A slow import stays inside the original sample and inactivity deadlines.
+  const observerModules = options.observerModules && await options.observerModules;
   return page.evaluate(bindShipMeshIdentityObserver(async ({
+    observerModules,
     frames,
     warmupFrames,
     minInspectedFrames,
@@ -226,11 +248,10 @@ export async function sampleVisualStability(page, options) {
 
     // Load the same modules as the running game. A second copy of the draw registry
     // would report every occupant as unsubmitted.
-    stage('loading observer modules');
+    stage(observerModules ? 'using prepared modules' : 'loading observer modules');
     const [THREE, { isOnLiveCameraView, entityVisualCullRadius, isEntityAuthoredUpgradeRelevant,
       isEntityRenderRelevant, resolveWorldPresentationEntity }, { bodyDrawn, isAuthoredPendingStatus }, { readFrameOrigin }] =
-      await Promise.all([import('three'), import('../src/render/renderer.js'),
-        import('../src/render/entityMeshVisibility.js'), import('../src/render/frameCoordinates.js')]);
+      observerModules ?? await loadObserverModules();
     stage('waiting for first inspection');
     const frustum = new THREE.Frustum();
     const viewProjection = new THREE.Matrix4();
@@ -1097,7 +1118,7 @@ export async function sampleVisualStability(page, options) {
     function roundFinite(value) {
       return Number.isFinite(value) ? Number(value.toFixed(3)) : value;
     }
-  }), { ...options, stallMs: PRESENTATION_STALL_MS });
+  }), { ...options, observerModules, stallMs: PRESENTATION_STALL_MS });
 }
 
 function readIntArg(name, fallback) {

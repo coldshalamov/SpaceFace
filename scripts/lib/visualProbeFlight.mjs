@@ -33,7 +33,7 @@ export function readVisualFlight() {
   return { frame: render.worldSubmittedFrames, tick: state.tick, playerId: state.playerId };
 }
 
-export async function openVisualFlight(page, baseUrl, { bootTimeout = 90_000, flightTimeout = 180_000, log }) {
+export async function openVisualFlight(page, baseUrl, { bootTimeout = 90_000, flightTimeout = 180_000, log, onLaunch }) {
   installCspSafePlaywrightPolling(page);
   await installFrameKeepalive(page);
   await page.addInitScript(() => sessionStorage.setItem('sf.cinematicSeen', '1'));
@@ -47,6 +47,7 @@ export async function openVisualFlight(page, baseUrl, { bootTimeout = 90_000, fl
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
   log('launch');
+  onLaunch?.();
   await page.locator('.sf-ng-launch').click({ timeout: bootTimeout });
   const flight = await page.waitForFunction(readVisualFlight, null, { timeout: flightTimeout });
   if (flight.failed) throw new Error(flight.failed);

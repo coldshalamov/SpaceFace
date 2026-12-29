@@ -8,7 +8,7 @@ import { createTimeEffects, readLocalTimeEffectsSnapshot, applyRemoteTimeEffects
 import { createLoadSession, createLoadRequirement } from '../src/core/loadSession.js';
 import { FixedStepClock } from '../src/core/clock.js';
 import { captureFlightCanvas, exerciseControls, flightResponse, observeFlightControls, readFlightFrame } from '../scripts/probe-flight-visual.mjs';
-import { sampleVisualStability, watchVisualStability } from '../scripts/probe-ship-visual-stability.mjs';
+import { prepareShipObserver, sampleVisualStability, watchVisualStability } from '../scripts/probe-ship-visual-stability.mjs';
 
 test('visual admission waits for the player, the submitted world and the actual veil release', t => {
   const player = { alive: true, hull: 1, mesh: {} };
@@ -84,7 +84,7 @@ test('the real stock controls require movement, boost expenditure, braking and r
 
 test('stability counts only distinct submissions and rejects a missing final ship', async t => {
   const render = { worldSubmittedFrames: 1 };
-  globalThis.window = { location: new URL('../', import.meta.url), SF: { state: { render, entityList: [] } } };
+  globalThis.window = { location: new URL('../', import.meta.url) };
   let callbacks = 0;
   globalThis.requestAnimationFrame = fn => setImmediate(() => {
     if (++callbacks % 2 === 0) render.worldSubmittedFrames++;
@@ -92,6 +92,11 @@ test('stability counts only distinct submissions and rejects a missing final shi
   });
   t.after(() => { delete globalThis.window; delete globalThis.requestAnimationFrame; });
   const page = new EventEmitter();
+  page.evaluateHandle = fn => fn();
+  const observerModules = prepareShipObserver(page);
+  await observerModules;
+  assert.equal(window.SF, undefined, 'module preparation needs no state and creates no flight');
+  window.SF = { state: { render, entityList: [] } };
   const submissions = [], phases = [];
   page.evaluate = (fn, args) => {
     t.mock.method(console, 'debug', text => {
@@ -103,14 +108,32 @@ test('stability counts only distinct submissions and rejects a missing final shi
     return fn(args);
   };
   const result = await watchVisualStability(page, {
-    frames: 3, warmupFrames: 1, minInspectedFrames: 2, sampleMs: 1000, resolveMs: 90_000,
+    observerModules, frames: 3, warmupFrames: 1, minInspectedFrames: 2, sampleMs: 1000, resolveMs: 90_000,
   });
   assert.deepEqual(submissions, [1, 2, 3]);
-  assert.deepEqual(phases, ['checking graphics context', 'loading observer modules', 'waiting for first inspection']);
+  assert.deepEqual(phases, ['checking graphics context', 'using prepared modules', 'waiting for first inspection']);
   assert.equal(page.listenerCount('console'), 0);
   assert.equal(callbacks, 4);
   assert.equal(result.inspectedFrameCount, 2);
   assert.equal(result.failures[0].reason, 'player-ship-missing-from-final-visual-snapshot');
+});
+
+test('a pending module handle cannot extend the first fresh-frame deadline or hide a rejected import', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const page = new EventEmitter();
+  page.evaluate = () => assert.fail('no inspection without modules');
+  page.evaluateHandle = () => new Promise(() => {});
+  const failed = assert.rejects(watchVisualStability(page, {
+    observerModules: prepareShipObserver(page), sampleMs: 360_000,
+  }), /stopped receiving fresh frames.*awaiting prepared modules/);
+  await Promise.resolve();
+  t.mock.timers.tick(35_000);
+  await failed;
+  page.evaluateHandle = async () => { throw new Error('observer import failed'); };
+  await assert.rejects(watchVisualStability(page, {
+    observerModules: prepareShipObserver(page), sampleMs: 360_000,
+  }), /observer import failed/);
+  assert.equal(page.listenerCount('console'), 0);
 });
 
 test('starting observer imports records the last world frame without extending the stall limit', async t => {
