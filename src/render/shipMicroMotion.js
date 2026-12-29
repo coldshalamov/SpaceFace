@@ -3431,13 +3431,15 @@ export function createShipMicroMotionTracker() {
     stills.set(id, { killedAt, until });
   }
 
-  /** Is the ship itself still in the picture? With no word of its kill, for as long as a kill is held. */
-  function shipStillShown(data, simTime) {
+  /** A confirmed still owns its full hold. Only predict a hold before the wreck's first picture. */
+  function shipStillShown(data, simTime, wreckPresented) {
     const { killedAt } = data;
     const still = stills.get(data.fractureVisual?.sourceId ?? data.aftermath?.victimId);
     // Ids are used again: the word is about this wreck's ship only when both died at the same time.
     if (still && Math.abs(still.killedAt - killedAt) < KILL_HOLD_S) return simTime < still.until;
-    return simTime >= killedAt && simTime - killedAt < KILL_HOLD_S;
+    // The body can arrive while the picture clock is still just before the kill.
+    // Catching up to the kill without a copy must not erase an already drawn wreck.
+    return !wreckPresented && simTime >= killedAt && simTime - killedAt < KILL_HOLD_S;
   }
 
   function showHeldWreck(rec) {
@@ -3460,7 +3462,7 @@ export function createShipMicroMotionTracker() {
     const seated = isSlammed(entity.id, simTime) || wreckIsSeated(entity);
     // Keep the successor out of the intact silhouette until the cut. The root
     // continues to receive physics poses, including on a free-attitude floor.
-    if (!seated && Number.isFinite(entity.data?.killedAt) && shipStillShown(entity.data, simTime)
+    if (!seated && Number.isFinite(entity.data?.killedAt) && shipStillShown(entity.data, simTime, rec.wreckPresented)
         && (visual?.sourceId != null || entity.data.arenaShardOf || hasWholeHulkGeometry(entity))) {
       if (mesh.visible) {
         mesh.visible = false;

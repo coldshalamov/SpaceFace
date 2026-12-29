@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Group, MeshStandardMaterial } from 'three';
+import { BoxGeometry, Group, Mesh, MeshStandardMaterial } from 'three';
 import { createDamageRouter, scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { createCombatCatalog } from '../src/combat/runtime.js';
 import { createBus } from '../src/core/eventBus.js';
+import { applyEntityMeshVisibility } from '../src/render/entityMeshVisibility.js';
+import { KILL_HOLD_S } from '../src/render/feel.js';
 import {
   createShipMicroMotionTracker,
   lineHaulPose,
@@ -687,6 +689,48 @@ test('ship micro-motion: a burst of contact squashes delivers each emission inta
       'no two deliveries share the one mutable emission record');
   } finally {
     tracker.unbindEvents();
+  }
+});
+
+test('a wreck presented before the kill clock catches up stays on screen until the delayed receipt', () => {
+  for (const split of [false, true]) for (const reducedMotion of [false, true]) {
+    const tracker = createShipMicroMotionTracker();
+    const dt = 1 / 60, killedAt = 10;
+    const data = { parentType: 'ship', killedAt, aftermath: { victimId: 7 } };
+    if (split) Object.assign(data, { fracturePiece: 'remainder', fractureVisual: { sourceId: 7, sourceGeneration: 1 } });
+    const wreck = { id: 8, occupantGeneration: 1, type: 'wreck', alive: true, data, pos: { x: 1, z: 2 } };
+    const root = new Group();
+    root.add(new Mesh(new BoxGeometry()));
+    root.userData.authoredAssetState = 'authored';
+    root.userData.freeAttitude = true;
+    root.rotation.set(0.17, 0.8, -0.24);
+    const solved = root.quaternion.clone();
+    const picture = (age, submitted = true) => {
+      applyEntityMeshVisibility(root, submitted);
+      if (submitted) tracker.updateDeathSpiral(wreck, root, killedAt + age, dt, { reducedMotion });
+      assert.ok(root.quaternion.equals(solved), 'the free-body pose remains physical');
+      return root.visible;
+    };
+    assert.equal(picture(-dt), true);
+    assert.equal(picture(0), true, 'no copy has taken over the silhouette');
+    assert.equal(picture(dt, false), false, 'ordinary offscreen culling still applies');
+    assert.equal(picture(2 * dt), true, 're-enter during the nominal hold');
+    tracker.noteKillStill(7, killedAt, killedAt + 3 * dt); // the victim left before the receipt
+    assert.equal(picture(3 * dt), true);
+    assert.equal(picture(KILL_HOLD_S + dt), true);
+
+    // A new occupant has no previous picture. A pending body is not evidence of one.
+    wreck.occupantGeneration++;
+    data.killedAt = killedAt + 1;
+    root.userData.authoredAssetState = 'awaiting-authored-admission';
+    root.children[0].visible = false;
+    picture(1 - dt);
+    root.userData.authoredAssetState = 'authored';
+    root.children[0].visible = true;
+    assert.equal(picture(1), false, 'preserve the first-picture hold');
+    tracker.noteKillStill(7, data.killedAt, data.killedAt + KILL_HOLD_S + dt);
+    assert.equal(picture(1 + KILL_HOLD_S), false, 'a late intact copy owns its full hold');
+    assert.equal(picture(1 + KILL_HOLD_S + 2 * dt), true);
   }
 });
 
