@@ -6,6 +6,12 @@ import { ensureCombatState } from '../src/combat/runtime.js';
 import { surrenderRecovery, SURRENDER_SECURE_REEL_WU } from '../src/systems/surrenderRecovery.js';
 import { ensureMoralMemory, nextMoralDebt, rememberMoralDebt } from '../src/systems/moralMemory.js';
 import { promotedPilotIdentity, promotedPilotIdFor } from '../src/data/pilotCallsigns.js';
+// P5 additions: one recorded restitution traced through settlement (see end of file).
+import { COMMODITIES } from '../src/data/commodities.js';
+import { economy } from '../src/systems/economy.js';
+import { factions } from '../src/systems/factions.js';
+import { heat } from '../src/systems/heat.js';
+import { lawSecurity } from '../src/systems/lawSecurity.js';
 
 function boot({ seed = 4801 } = {}) {
   const voices = [];
@@ -327,4 +333,180 @@ test('debts from other causes are not custody business', () => {
   towIntoCustody(t);
   assert.equal(t.events.custody.length, 1);
   assert.equal(other.status, 'pending');
+});
+
+// ---------------------------------------------------------------------------
+// P5 — Settlement and return to lawful status. One recorded restitution
+// obligation is traced through payment, a replayed paid notification, a
+// reload, and a second obligation. Standing (faction rep) is counted
+// separately from the cash/debt ledger at every step: paying moves credits
+// and the obligation row, and settleRestitutionStanding (factions.js:1361,
+// wired at factions.js:485 on law:obligationPaid) moves rep by exactly the
+// stored cause delta. Seed 29420 harness mirrors sfq-b120-restitution-standing.
+// Verbatim ledger (probed on this seed): rep -140 -> -166 (Ivo kill: -25
+// stored, -1 rival spill) -> -192 (Nia kill: -25, -1 spill); pay Ivo +25 ->
+// -167, credits 5000 -> 4860; pay Nia +25 -> -142, credits 4860 -> 4790;
+// heat 0.27 -> 0.34 and never moves on payment.
+
+const P5_IRON_UNIT = Math.max(1, Math.round(Number(COMMODITIES.find((row) => row.id === 'cmdty_ore_iron')?.basePrice) || 0));
+
+function bootRestitution() {
+  const sim = createSimulation({ seed: 29420, systems: [lawSecurity, factions, economy, heat] });
+  const { state, bus } = sim;
+  state.mode = 'flight';
+  state.world.currentSectorId = 'sector_tethys_junction';
+  if (!state.world.sectors) state.world.sectors = {};
+  state.world.sectors.sector_tethys_junction = { id: 'sector_tethys_junction', factionId: 'faction_scn', security: 0.9, tier: 0 };
+  state.player.heat = 0;
+  state.player.credits = 5000;
+  const player = sim.spawn({ type: 'ship', team: 0, pos: { x: 250, z: 10 }, hull: 200, hullMax: 200, radius: 8 });
+  state.playerId = player.id;
+  sim.spawn({
+    type: 'ship', team: 2, factionId: 'faction_scn', pos: { x: 140, z: 0 }, hull: 80, hullMax: 80, radius: 8,
+    data: { ai: { lawful: true } },
+  });
+  const fac = sim.registry.get('factions');
+  const law = sim.registry.get('lawSecurity');
+  fac.applyRep('faction_free', 1, 'seed_record');
+  const rec = state.factions.faction_free;
+  rec.rep = -140;
+  rec.aggro = true;
+  fac.applyRep('faction_choir', 1, 'seed_record');
+  const paidPayloads = [];
+  bus.on('law:obligationPaid', (payload) => paidPayloads.push(structuredClone(payload)));
+  return { sim, state, bus, player, law, fac, paidPayloads };
+}
+
+function restitutionHauler(run, name, pos, qty) {
+  return run.sim.spawn({
+    type: 'ship', team: 2, factionId: 'faction_free', pos, hull: 40, hullMax: 40, radius: 8,
+    data: { name, shipClass: 'fighter', cargo: { cmdty_ore_iron: qty }, ai: { archetype: 'fleeing_trader' } },
+  });
+}
+
+function restitutionKill(run, victim) {
+  run.bus.emit('entity:killed', {
+    id: victim.id, killerId: run.state.playerId, type: 'ship',
+    pos: { x: victim.pos.x, z: victim.pos.z }, victimClass: 'fighter',
+    factionId: victim.factionId, factionLawful: false, targetHostileToPlayer: false,
+    presentation: { cause: 'kinetic', surface: null, playerCaused: true },
+  });
+}
+
+function restitutionBill(run, person) {
+  const rows = run.law.composedDisposition().filter((row) => row.kind === 'restitution' && row.forPerson === person);
+  assert.equal(rows.length, 1, `one restitution bill for ${person}`);
+  return rows[0];
+}
+
+function causeLoss(run, causeId) {
+  return (run.state.factions.faction_free.causeLosses || []).find((row) => row.causeId === causeId);
+}
+
+test('P5: one recorded obligation settles exactly its cause through payment, replayed notification, reload, and a second obligation', () => {
+  const run = bootRestitution();
+  try {
+    const rec = () => run.state.factions.faction_free;
+
+    // Recorded: two witnessed kills, two open obligations, two stored losses.
+    restitutionKill(run, restitutionHauler(run, 'Ivo Pell', { x: 80, z: 0 }, 10));
+    const ivo = restitutionBill(run, 'Ivo Pell');
+    assert.equal(ivo.amountCr, P5_IRON_UNIT * 10);
+    assert.equal(ivo.amountCr, 140);
+    assert.equal(ivo.status, 'open');
+    assert.equal(ivo.remainingCr, 140);
+    assert.equal(run.law.restitutionFor(ivo.causeId).globalExoneration, false);
+    assert.deepEqual({ ...causeLoss(run, ivo.causeId) }, { causeId: ivo.causeId, applied: -25, settled: false });
+    assert.equal(rec().rep, -166, 'standing ledger: -140 -25 stored -1 rival spill');
+    assert.equal(rec().aggro, true);
+    assert.equal(run.state.player.credits, 5000, 'cash ledger untouched by recording');
+    assert.equal(run.state.player.heat, 0.27);
+
+    restitutionKill(run, restitutionHauler(run, 'Nia Voss', { x: 90, z: 30 }, 5));
+    const nia = restitutionBill(run, 'Nia Voss');
+    assert.equal(nia.amountCr, 70);
+    assert.equal(nia.status, 'open');
+    assert.equal(nia.remainingCr, 70);
+    assert.deepEqual({ ...causeLoss(run, nia.causeId) }, { causeId: nia.causeId, applied: -25, settled: false });
+    assert.equal(rec().rep, -192);
+    assert.equal(run.state.player.credits, 5000);
+    assert.equal(run.state.player.heat, 0.34);
+
+    // A. Payment settles exactly its cause, both ledgers counted separately.
+    const paid = run.law.payComposedObligation({ kind: 'restitution', causeId: ivo.causeId });
+    assert.equal(paid.accepted, true);
+    assert.equal(paid.appliedCr, 140);
+    assert.equal(paid.obligation.status, 'paid');
+    assert.equal(paid.obligation.remainingCr, 0);
+    assert.equal(rec().rep, -167, 'standing restored by exactly the stored +25 delta');
+    assert.equal(run.state.player.credits, 4860, 'cash ledger: 5000 - 140');
+    assert.equal(run.state.player.heat, 0.34, 'payment does not move heat');
+    assert.equal(causeLoss(run, ivo.causeId).settled, true);
+    // D (seam): the closed cause cannot clear the unrelated live one.
+    assert.equal(causeLoss(run, nia.causeId).settled, false, 'Nia cause stays live after Ivo settles');
+    assert.equal(run.law.restitutionFor(nia.causeId).status, 'open');
+    assert.equal(run.law.restitutionFor(nia.causeId).remainingCr, 70);
+    assert.equal(run.paidPayloads.length, 1);
+    const ivoPaidPayload = run.paidPayloads[0];
+    assert.equal(ivoPaidPayload.causeId, ivo.causeId);
+    assert.equal(ivoPaidPayload.status, 'paid');
+    assert.equal(ivoPaidPayload.remainingCr, 0);
+
+    // B. Repeat notification: same paid payload replayed on the bus, then
+    // through the seam directly, then through the payment door again.
+    run.bus.emit('law:obligationPaid', structuredClone(ivoPaidPayload));
+    assert.equal(rec().rep, -167, 'replayed notification restores no standing');
+    assert.equal(run.state.player.credits, 4860, 'replayed notification moves no cash');
+    assert.equal(causeLoss(run, nia.causeId).settled, false);
+    assert.equal(run.fac.settleRestitutionStanding(structuredClone(ivoPaidPayload)), 0);
+    assert.equal(rec().rep, -167);
+    assert.equal(run.state.player.credits, 4860);
+    const again = run.law.payComposedObligation({ kind: 'restitution', causeId: ivo.causeId });
+    assert.equal(again.accepted, false);
+    assert.equal(again.reason, 'already_paid');
+    assert.equal(rec().rep, -167);
+    assert.equal(run.state.player.credits, 4860);
+    assert.equal(run.paidPayloads.length, 2, 'only the bus replay re-emitted; the refused payment emitted nothing');
+
+    // C. Reload after settlement: settled stays settled, pending untouched.
+    const savedFactions = JSON.parse(JSON.stringify(run.fac.serialize()));
+    const savedLaw = JSON.parse(JSON.stringify(run.law.serialize()));
+    run.fac.deserialize(structuredClone(savedFactions));
+    run.law.deserialize(structuredClone(savedLaw));
+    assert.equal(rec().rep, -167, 'reload restores the settled rep verbatim');
+    assert.equal(run.state.player.credits, 4860);
+    assert.equal(run.state.player.heat, 0.34);
+    assert.deepEqual(rec().causeLosses.map((row) => ({ ...row })), [
+      { causeId: ivo.causeId, applied: -25, settled: true },
+      { causeId: nia.causeId, applied: -25, settled: false },
+    ]);
+    assert.equal(run.law.restitutionFor(ivo.causeId).status, 'paid');
+    assert.equal(run.law.restitutionFor(ivo.causeId).remainingCr, 0);
+    assert.equal(run.law.restitutionFor(nia.causeId).status, 'open');
+    assert.equal(run.law.restitutionFor(nia.causeId).remainingCr, 70);
+
+    run.bus.emit('law:obligationPaid', structuredClone(ivoPaidPayload));
+    assert.equal(rec().rep, -167, 'post-reload replay does not re-restore the closed cause');
+    assert.equal(run.state.player.credits, 4860);
+    assert.equal(run.fac.settleRestitutionStanding(structuredClone(ivoPaidPayload)), 0);
+    assert.equal(causeLoss(run, nia.causeId).settled, false, 'pending second obligation untouched by reload + replay');
+
+    // D. Second obligation settles independently; #1 row is not re-marked.
+    const firstRowBefore = { ...causeLoss(run, ivo.causeId) };
+    const paid2 = run.law.payComposedObligation({ kind: 'restitution', causeId: nia.causeId });
+    assert.equal(paid2.accepted, true);
+    assert.equal(paid2.appliedCr, 70);
+    assert.equal(paid2.obligation.status, 'paid');
+    assert.equal(rec().rep, -142, 'second settlement restores exactly its own +25, not +50');
+    assert.equal(run.state.player.credits, 4790, 'cash ledger: 4860 - 70');
+    assert.equal(run.state.player.heat, 0.34, 'heat still untouched by either settlement');
+    assert.equal(rec().aggro, false);
+    assert.deepEqual({ ...causeLoss(run, nia.causeId) }, { causeId: nia.causeId, applied: -25, settled: true });
+    assert.deepEqual({ ...causeLoss(run, ivo.causeId) }, firstRowBefore,
+      'settling obligation #2 does not clear or re-mark the #1 cause row');
+    assert.equal(run.law.restitutionFor(ivo.causeId).status, 'paid');
+    assert.equal(run.law.restitutionFor(ivo.causeId).remainingCr, 0);
+  } finally {
+    run.sim.dispose();
+  }
 });
