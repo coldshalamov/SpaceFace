@@ -26,24 +26,27 @@ export function ensureLightSwarm(owner, warn) {
 // With the big swarm on, hulls are read, built, compiled and uploaded while the loading screen is still up, so
 // the first enemy seen costs nothing. A failure leaves the swarm to compile in flight; it never stops a launch.
 export async function warmLightSwarmBehindShell(owner, isActive, warn) {
-  const state = owner.state;
-  const live = () => !!state && state === owner.state && state.mode === 'loading' && !(isActive && isActive() === false);
+  const state = owner.state, render = state?.render, scene = owner.scene;
+  let swarm;
+  const live = () => !!render && state === owner.state && state.render === render && owner.scene === scene
+    && (!swarm || swarm === owner._lightSwarm) && state.mode === 'loading' && isActive?.() !== false;
   // A Swarm round brings the Brood as rows whether or not the big swarm is on.
   if (!(bigSwarmOn(state?.settings) || state?.run?.kind === 'survival') || !live()) return;
   try {
     const bytes = await ensureLightHullBytes();
     if (!live()) return;
-    const swarm = ensureLightSwarm(owner, warn);
-    swarm?.setHulls(bytes);
-    const compile = (mesh) => state.render.compileObjectPipelines(mesh, {
+    swarm = ensureLightSwarm(owner, warn);
+    if (!swarm) return;
+    swarm.setHulls(bytes);
+    const compile = (mesh) => render.compileObjectPipelines(mesh, {
       explicit: true, openingRequired: true, debugBy: 'light-swarm', isActive: live,
     });
-    await swarm?.warm(compile);
+    if (!await swarm.warm(compile) || !live()) return;
     // A grabbed wreck piece is one plain mesh with its own program.
     const piece = lightPieceMesh({ radius: 1, data: { lightRow: { slot: 0 } } });
     if (piece) await compile(piece);
   } catch (error) {
-    warn('light-swarm-warm-failed', '[render] light swarm warm failed', error);
+    if (live()) warn('light-swarm-warm-failed', '[render] light swarm warm failed', error);
   }
 }
 // The one reading of the rows that the camera, the threat halo, the counts and the minimap share. Taken right
@@ -68,11 +71,15 @@ export function drawLightSwarm(owner, warn) {
   if (!owner._lightSwarm) {
     const slot = pair?.slotB;
     if (!slot || !(slot.lightCount || slot.lightShotCount)) return;
-    ensureLightSwarm(owner, warn);
+    const swarm = ensureLightSwarm(owner, warn);
+    if (!swarm) return;
     // The switch was flipped without a loading screen: a plain dart stands in for the moment the hulls take.
     if (!lightHullBytes()) {
-      ensureLightHullBytes().then((bytes) => owner._lightSwarm?.setHulls(bytes),
-        (error) => warn('light-swarm-hulls-failed', '[render] light swarm hulls failed', error));
+      ensureLightHullBytes().then(bytes => {
+        if (owner._lightSwarm === swarm) swarm.setHulls(bytes);
+      }).catch(error => {
+        if (owner._lightSwarm === swarm) warn('light-swarm-hulls-failed', '[render] light swarm hulls failed', error);
+      });
     }
   }
   owner._lightSwarm.update(pair, owner._frameMembrane?.origin, owner.state.run?.kind === 'survival',

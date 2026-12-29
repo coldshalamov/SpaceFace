@@ -355,6 +355,46 @@ function rendererSide({ compile }) {
   return { owner, warnings, warn };
 }
 
+test('a superseded Swarm warmup cannot empty the next launch or a live enemy batch', async t => {
+  const swarm = make();
+  t.after(() => swarm.dispose());
+  function hold() {
+    let release;
+    const ready = new Promise(resolve => { release = resolve; });
+    const done = swarm.warm(() => ready);
+    return () => { release(); return done; };
+  }
+  const first = hold(), second = hold(), last = hold();
+  await first();
+  assert.ok(swarm.meshes().every(mesh => mesh.count === 1 && mesh.visible));
+  await last();
+  still(swarm, [body()]);
+  const wasp = of(swarm, 'wasp').mesh;
+  assert.equal(wasp.count, 1);
+  await second();
+  assert.equal(wasp.count, 1);
+  assert.equal(wasp.visible, true);
+});
+
+test('a retired loading screen cannot start a wreck upload on a replacement renderer', async t => {
+  let ready;
+  const firstUpload = new Promise(resolve => { ready = resolve; });
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  const { owner, warnings, warn } = rendererSide({ compile() { ready(); return pending; } });
+  owner.state.mode = 'loading';
+  owner.state.run = { kind: 'survival' };
+  const warm = warmLightSwarmBehindShell(owner, undefined, warn);
+  await firstUpload;
+  t.after(() => owner._lightSwarm.dispose());
+  const late = [];
+  owner.state.render = { compileObjectPipelines: mesh => late.push(mesh.name) };
+  release();
+  await warm;
+  assert.deepEqual(late, []);
+  assert.deepEqual(warnings, []);
+});
+
 test('renderer: a mesh refused in flight is a warning, never an unhandled rejection', async () => {
   const unheard = [];
   const hear = (reason) => unheard.push(reason);

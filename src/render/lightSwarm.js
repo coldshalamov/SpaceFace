@@ -312,7 +312,7 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
   const markBatches = [marks.disc, marks.lane, marks.jaws, marks.ring, marks.blade];
   const shared = [...markBatches, glow, trails, ...bolts, lobs];
   for (const batch of shared) prepare?.(batch.mesh);
-  let warming = false;
+  let warming = null;
   let scales = false;
   // What the camera can see this frame, or null when nobody said: then everything is drawn.
   const view = new THREE.Frustum(), clip = new THREE.Matrix4(), bound = new THREE.Sphere();
@@ -395,8 +395,8 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
    * one far-off instance while it is admitted, because the renderer's residency pass refuses empty carriers.
    */
   async function warm(compile) {
-    warming = true;
     const all = meshes();
+    warming = all;
     for (const mesh of all) {
       mesh.instanceMatrix.array.set([1e-6, 0, 0, 0, 0, 1e-6, 0, 0, 0, 0, 1e-6, 0, 0, -1e7, 0, 1], 0);
       mesh.instanceMatrix.updateRanges.length = 0; // the far-off instance goes up with the whole buffer
@@ -406,10 +406,14 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
     }
     // All of them settle before any mesh is emptied: one failure must not pull the rest out from under admission.
     const results = await Promise.allSettled(all.map(async (mesh) => compile(mesh)));
+    // A retry reuses the carriers. Only its own admission may hide them,
+    // even if an older upload finishes after flight has already started.
+    if (warming !== all) return false;
     for (const mesh of all) { mesh.count = 0; mesh.visible = false; }
-    warming = false;
+    warming = null;
     const failed = results.find((result) => result.status === 'rejected');
     if (failed) throw failed.reason;
+    return true;
   }
 
   /**
@@ -796,6 +800,7 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
   }
 
   function dispose() {
+    warming = null;
     if (castersByScene.get(scene) === casters) castersByScene.delete(scene);
     clearBodies();
     for (const batch of shared) remove(batch);

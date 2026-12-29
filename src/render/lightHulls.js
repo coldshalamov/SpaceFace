@@ -81,9 +81,11 @@ export function lightHullBytes() { return bytes; }
 export async function ensureLightHullBytes() {
   if (bytes) return bytes;
   const { default: text } = await import('./lightHullsData.js');
+  // A retry and an in-flight renderer can await the same module together.
+  if (bytes) return bytes;
   const binary = atob(text);
   const out = new Uint8Array(binary.length);
   for (let i = 0; i < out.length; i++) out[i] = binary.charCodeAt(i);
-  bytes ??= out.buffer;
+  bytes = out.buffer;
   return bytes;
 }
