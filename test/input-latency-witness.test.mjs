@@ -6,7 +6,7 @@ import { installInputLatencyWitness, summarizeInputLatency, traceSwarmInput } fr
 import { applySimCommandEnvelope, createSimCommandRing } from '../src/sim/runtime/simCommandChannel.js';
 import { flightKeyDownDescriptor } from '../src/core/inputCapture.js';
 
-test('latency witness requires trusted new input and a brighter accepted same-life nozzle', t => {
+function makeWitness(t, waitForFirstPicture = false) {
   let time = 0;
   t.mock.method(performance, 'now', () => time);
   const events = new Map();
@@ -66,10 +66,79 @@ test('latency witness requires trusted new input and a brighter accepted same-li
     observe.submitted(picture);
   };
 
-  assert.equal(runInNewContext(`(${installInputLatencyWitness})({ rate: 60 })`, {
-    window, document, performance,
+  assert.equal(runInNewContext(`(${installInputLatencyWitness})({ rate: 60, waitForFirstPicture })`, {
+    window, document, performance, waitForFirstPicture,
   }), 'armed');
-  const witness = window.__SF_INPUT_LATENCY_WITNESS__;
+  return { window, document, witness: window.__SF_INPUT_LATENCY_WITNESS__, draw, key, state, player, events };
+}
+
+test('only the boot trace can wait out a stale picture before measuring, with a new neutral pair', t => {
+  const { document, witness, draw, key, state } = makeWitness(t, true);
+  draw(0.4);
+  let stale = true;
+  document.getElementById = id => stale && id === 'sf-world-hold' ? {} : null;
+  assert.equal(witness.ready(), false);
+  draw(0.9);
+  assert.equal(witness.ready(), false);
+  stale = false;
+  draw(0.03);
+  assert.equal(witness.ready(), false);
+  draw(0.04);
+  assert.equal(witness.ready(), true);
+  witness.arm();
+  key('keydown');
+  state.input.moveZ = 1;
+  draw(0.17);
+  assert.equal(witness.take().baselineGlow, 0.04);
+  key('keyup');
+  assert.equal(witness.finish().interruption, null);
+});
+
+test('an armed trace, a focus pause and the cadence probe still stop on holds', t => {
+  const { document, witness, draw } = makeWitness(t, true);
+  draw(0.03);
+  draw(0.04);
+  witness.arm();
+  document.getElementById = id => id === 'sf-world-hold' ? {} : null;
+  assert.equal(witness.result().reason, 'world-picture-held');
+  assert.equal(witness.finish().interruption, 'world-picture-held');
+  const paused = makeWitness(t, true);
+  paused.document.getElementById = id => id === 'sf-focus-pause' ? {} : null;
+  assert.equal(paused.witness.ready(), 'focus-paused');
+  paused.witness.finish();
+  const cadence = makeWitness(t);
+  cadence.document.getElementById = document.getElementById;
+  assert.equal(cadence.witness.ready(), 'world-picture-held');
+  cadence.witness.finish();
+});
+
+test('the boot trace never presses W through a persistent hold or one that returns while arming', async t => {
+  for (const persistent of [true, false]) {
+    const { window, document, draw, events } = makeWitness(t, true);
+    draw(0.03);
+    draw(0.04);
+    let held = persistent;
+    document.getElementById = id => held && id === 'sf-world-hold' ? {} : null;
+    const evaluate = async (fn, arg) => fn === installInputLatencyWitness ? 'armed'
+      : runInNewContext('(' + fn.toString() + ')(arg)', { window, arg });
+    const keys = [];
+    const result = await traceSwarmInput({ evaluate, keyboard: { down: key => keys.push(key), up: key => keys.push(key) },
+      async waitForFunction(fn, key, { timeout }) {
+        assert.equal(timeout, 3000);
+        const ready = await evaluate(fn, key);
+        held = true;
+        if (!ready) throw new Error('deadline');
+        return ready;
+      } });
+    assert.equal(result.status, 'unattempted');
+    assert.equal(result.reason, 'world-picture-held');
+    assert.deepEqual(keys, []);
+    assert.equal(events.size, 0);
+  }
+});
+
+test('latency witness requires trusted new input and a brighter accepted same-life nozzle', t => {
+  const { window, witness, draw, key, state, player, events } = makeWitness(t);
   draw(0.040);
   draw(0.035);
   assert.equal(witness.ready(), true);
@@ -190,8 +259,11 @@ test('the boot trace reports the one edge, including a miss, and always releases
       finish() { keys.push('closed'); return {}; },
     };
     const window = { SF: { state: { render: { frameCap: 60 } } }, __SF_INPUT_LATENCY_WITNESS__: witness };
-    const evaluate = async (fn, arg) => fn === installInputLatencyWitness ? 'armed'
-      : runInNewContext('(' + fn.toString() + ')(arg)', { window, arg });
+    const evaluate = async (fn, arg) => {
+      if (fn !== installInputLatencyWitness) return runInNewContext('(' + fn.toString() + ')(arg)', { window, arg });
+      assert.equal(arg.waitForFirstPicture, true);
+      return 'armed';
+    };
     const result = await traceSwarmInput({ evaluate, waitForFunction: evaluate, keyboard: {
       down: key => keys.push('down ' + key), up: key => keys.push('up ' + key),
     } });

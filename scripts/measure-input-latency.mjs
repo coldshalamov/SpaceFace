@@ -11,7 +11,8 @@ const WITNESS_KEY = '__SF_INPUT_LATENCY_WITNESS__';
 const RESPONSE_TIMEOUT_MS = 400;
 
 // Serialized by Playwright. Keep all page dependencies inside this function.
-export function installInputLatencyWitness({ rate, key = '__SF_INPUT_LATENCY_WITNESS__', responseTimeoutMs = 400 }) {
+export function installInputLatencyWitness({ rate, key = '__SF_INPUT_LATENCY_WITNESS__', responseTimeoutMs = 400,
+  waitForFirstPicture = false }) {
   const drawKey = '__SF_WORLD_DRAW_WITNESS__';
   const game = window.SF;
   const state = game?.state;
@@ -57,6 +58,7 @@ export function installInputLatencyWitness({ rate, key = '__SF_INPUT_LATENCY_WIT
   let snapshot = null;
   let pendingDraw = null;
   let previousPicture = null;
+  let pictureHeld = false;
 
   function ready() {
     return !held && neutralDraws >= 2 && performance.now() - lastDrawAt < 150;
@@ -76,8 +78,17 @@ export function installInputLatencyWitness({ rate, key = '__SF_INPUT_LATENCY_WIT
     if (render.presentedContextGeneration !== context || render.contextRecovery?.pending
         || render.contextRecovery?.simPaused) fail('graphics-context-changed');
     if (render.frameCap !== rate) fail('effective-frame-cap-changed');
-    if (!(state.timeScale > 0) || render.loadSession?.veil?.holdsSim || state.ui?.screenStack?.length
-        || document.getElementById('sf-world-hold') || document.getElementById('sf-focus-pause')) fail('flight-held');
+    if (document.getElementById('sf-focus-pause')) fail('focus-paused');
+    if (render.loadSession?.veil?.holdsSim) fail('load-veil-held');
+    if (state.ui?.screenStack?.length) fail('screen-open');
+    if (!(state.timeScale > 0)) fail('simulation-paused');
+    // The slow boot runner may poll between a stale picture and its replacement.
+    // Never count a covered draw or use a baseline from before the hold.
+    pictureHeld = !!document.getElementById('sf-world-hold');
+    if (pictureHeld) {
+      neutralDraws = 0;
+      if (!waitForFirstPicture) fail('world-picture-held');
+    }
     return interruption;
   }
 
@@ -116,7 +127,7 @@ export function installInputLatencyWitness({ rate, key = '__SF_INPUT_LATENCY_WIT
     try {
       const draw = pendingDraw;
       pendingDraw = null;
-      if (!draw || draw.frame !== render.worldSubmittedFrames || inspect() || !samePicture(snapshot, receipt)) return;
+      if (!draw || draw.frame !== render.worldSubmittedFrames || inspect() || pictureHeld || !samePicture(snapshot, receipt)) return;
       const { frame, at } = draw;
       if (!Number.isSafeInteger(frame) || frame <= lastFrame || receipt.playerId !== player.id
           || receipt.admissionGeneration !== admission) return;
@@ -193,6 +204,7 @@ export function installInputLatencyWitness({ rate, key = '__SF_INPUT_LATENCY_WIT
   function keydown(event) {
     if (!event.isTrusted || event.repeat || event.code !== 'KeyW') return;
     if (current && current.atMs == null) {
+      inspect();
       current.atMs = event.timeStamp;
       current.baseline = ready() ? { frame: lastFrame, glow: neutralGlow,
         epoch: previousPicture.epoch, sequence: previousPicture.sequence } : null;
@@ -219,7 +231,11 @@ export function installInputLatencyWitness({ rate, key = '__SF_INPUT_LATENCY_WIT
 
   window[key] = {
     ready: () => inspect() || ready(),
-    arm() { current = { atMs: null, baseline: null, result: null, repeatedPictures: 0 }; },
+    arm() {
+      waitForFirstPicture = false;
+      if (inspect()) return interruption;
+      current = { atMs: null, baseline: null, result: null, repeatedPictures: 0 };
+    },
     result: () => (inspect() ? { status: 'interrupted', reason: interruption } : current?.result),
     take() {
       let result = current?.result ?? null;
@@ -250,6 +266,7 @@ export function installInputLatencyWitness({ rate, key = '__SF_INPUT_LATENCY_WIT
       return result;
     },
     finish() {
+      waitForFirstPicture = false;
       inspect();
       const releaseBaseline = {
         keyHeld: held, lastTrustedKeyupAtMs, lastAcceptedMoveZ, neutralDraws,
@@ -296,10 +313,12 @@ export function summarizeInputLatency({ rate, requested, samples, intervals = []
   };
 }
 
-export async function measureInputLatency(page, { rate, requested, timeout = value => value }) {
+export async function measureInputLatency(page, { rate, requested, timeout = value => value, waitForFirstPicture = false }) {
   const evaluate = (fn, arg = WITNESS_KEY) => withPlaywrightDeadline(timeout(3000),
     () => new Error('Latency witness did not respond'), () => page.evaluate(fn, arg));
-  const armed = await evaluate(installInputLatencyWitness, { rate, key: WITNESS_KEY, responseTimeoutMs: RESPONSE_TIMEOUT_MS });
+  const armed = await evaluate(installInputLatencyWitness, {
+    rate, key: WITNESS_KEY, responseTimeoutMs: RESPONSE_TIMEOUT_MS, waitForFirstPicture,
+  });
   const samples = [];
   let interruption = armed === 'armed' ? null : armed;
   let evidence = null;
@@ -309,7 +328,8 @@ export async function measureInputLatency(page, { rate, requested, timeout = val
       for (let attempt = 0; attempt < requested; attempt++) {
         const ready = await condition(key => window[key]?.ready(), 3000).catch(() => 'released-baseline-timeout');
         if (ready !== true) { interruption = String(ready); break; }
-        await evaluate(key => window[key].arm());
+        const blocked = await evaluate(key => window[key].arm());
+        if (blocked) { interruption = blocked; break; }
         try {
           await withPlaywrightDeadline(timeout(2000), () => new Error('KeyW down did not finish'), () => page.keyboard.down('KeyW'));
           await condition(key => window[key]?.result(), RESPONSE_TIMEOUT_MS).catch(() => null);
@@ -327,6 +347,7 @@ export async function measureInputLatency(page, { rate, requested, timeout = val
         () => page.evaluate(key => window[key]?.finish(), WITNESS_KEY)).catch(() => null);
     }
   }
+  if (interruption === 'released-baseline-timeout' && evidence?.interruption) interruption = evidence.interruption;
   return summarizeInputLatency({ rate, requested, samples, ...evidence,
     interruption: interruption ?? evidence?.interruption ?? (evidence ? null : 'witness-report-missing') });
 }
@@ -338,7 +359,7 @@ export async function traceSwarmInput(page) {
     const rate = await withPlaywrightDeadline(3000, () => new Error('frame-cap-timeout'),
       () => page.evaluate(() => window.SF?.state?.render?.frameCap));
     if (!Number.isFinite(rate)) return { status: 'unattempted', reason: 'frame-cap-unavailable' };
-    const { samples, interruption } = await measureInputLatency(page, { rate, requested: 1 });
+    const { samples, interruption } = await measureInputLatency(page, { rate, requested: 1, waitForFirstPicture: true });
     const edge = samples[0] ?? { status: 'unattempted', reason: interruption };
     return { rate, ...edge, interruption };
   } catch (error) {
