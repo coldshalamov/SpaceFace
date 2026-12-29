@@ -215,11 +215,38 @@ async function openQuarry(t, hull) {
   advance(105);
   assert.ok(ring().data.vaultHint.includes('Chute open'), status());
   assert.equal(arm.rot, site.rot - Math.PI / 2);
-  return { state, site, ship, load, rep, status, local, key, advance };
+  return { state, site, ship, load, rep, status, local, key, advance, ring, messages };
 }
 
 test('the Ironback can open the quarry at full draw without grinding the hopper against its hull',
   async t => { await openQuarry(t, 'ship_ironback'); });
+
+test('a fast quarry exit gives the pilot time to brake before the hopper crosses the scale', async t => {
+  const { state, site, ship, load, rep, status, local, key, advance, ring, messages } = await openQuarry(t, NEW_GAME.shipId);
+  let cue;
+  for (let i = 0; i < 800 && !rep.length; i++) {
+    const [x, z, speed] = local(ship);
+    const drift = ship.vel.x * site.cos + ship.vel.z * site.sin;
+    const raw = site.rot + Math.atan2(-Math.min(100, Math.max(20, z + 269)), -x - drift * .57)
+      - ship.rot - ship.angVel * .14;
+    const turn = Math.atan2(Math.sin(raw), Math.cos(raw));
+    if (!cue && ring().data.vaultHint.includes('X brake')) {
+      cue = state.tick;
+      assert.ok(local(load)[1] > -188, status());
+      assert.match(resolveFlightGuidance(state).waypoint.reason, /X brake/);
+    }
+    const heard = cue && state.tick >= cue + 20;
+    key('ArrowRight', turn > .054);
+    key('ArrowLeft', turn < -.054);
+    key('KeyW', Math.abs(turn) < .6 && (!heard || speed < 42));
+    key('KeyX', Math.abs(turn) > .6 || (heard && speed > 48));
+    advance(1);
+  }
+  assert.ok(cue && state.tick >= cue + 20, status());
+  assert.equal(rep.length, 1, status() + messages.slice(-4));
+  assert.equal(state.player.tether.targetId, load.id);
+  assert.equal(ship.shield, ship.shieldMax);
+});
 
 test('Lockjaw pit winch swings the live conveyor for a Chase extraction only after the pilot reels in', async t => {
   const { state, site, ship, load, rep, status, local, key, advance } = await openQuarry(t, NEW_GAME.shipId);

@@ -170,7 +170,7 @@ function edgeMarkerFreePoint(desired, min, max, blocked) {
   return best;
 }
 
-export function placeGoalEdgeMarker(marker, text, width, height, panels, labelBox = null) {
+export function placeGoalEdgeMarker(marker, text, width, height, panels, labelBox = null, overlays = []) {
   const w = Math.max(320, Number(width) || 1280);
   const h = Math.max(240, Number(height) || 720);
   const margin = 34;
@@ -211,8 +211,12 @@ export function placeGoalEdgeMarker(marker, text, width, height, panels, labelBo
     const minT = horizontalMotion ? inset + 8 - base.left : 8 - base.top;
     const maxT = horizontalMotion ? w - inset - 8 - base.right : h - 8 - base.bottom;
     const blocked = [];
-    for (let j = 0; j < panels.length; j++) {
-      const panel = panels[j];
+    // An alert can span several lines at the top. Reserve its measured
+    // width as a panel, using the HUD snapshot without another layout read.
+    for (let j = 0; j < panels.length + overlays.length; j++) {
+      const fixed = j < panels.length;
+      const panel = fixed ? panels[j] : overlays[j - panels.length];
+      if (!fixed && panel?.owner !== 'alert') continue;
       if (horizontalMotion) {
         if (panel.bottom > base.top - EDGE_MARKER_PANEL_GAP
           && panel.top < base.bottom + EDGE_MARKER_PANEL_GAP) {

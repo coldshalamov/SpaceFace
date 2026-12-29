@@ -6244,8 +6244,9 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       // The goal strip is laid out against the screen edge minus every fixed HUD panel. Its own
       // row (below) still yields to transient overlays such as a decision card or touch controls.
       const labelBox = geometry.rect(arrowLabel);
-      placeGoalEdgeMarker(marker, text, w, h, boxes.panels || [], labelBox);
-      const transient = (getFlightTextObstacles() || []).filter((obstacle) =>
+      const overlays = getFlightTextObstacles() || [];
+      placeGoalEdgeMarker(marker, text, w, h, boxes.panels || [], labelBox, overlays);
+      const transient = overlays.filter((obstacle) =>
         obstacle && (obstacle.owner === 'touch-control' || obstacle.owner === 'swarm-callout'
           || obstacle.owner === 'decision'));
       avoidSelectedTargetObstacles(marker, text, transient, h, null, null,

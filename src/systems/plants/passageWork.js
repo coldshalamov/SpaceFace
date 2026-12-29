@@ -317,6 +317,21 @@ function inReach(run, body) {
   return distXZ(body.pos, run.job.mouths[0]) < 520 && distXZ(body.pos, run.goal) > RING + 90;
 }
 
+function scaleAdvice(state, run, distance, speed) {
+  const { p, load, goal, job } = run;
+  const along = (load.pos.z - goal.z) * quarry.cos - (load.pos.x - goal.x) * quarry.sin;
+  if (along < -job.radius) return 'Past the scale · turn back into gold';
+  // Leave time to react, then scrub excess approach speed while the load
+  // catches up. Waiting for the cargo to arrive can squander the whole ring.
+  const fast = Math.max(speed, Math.hypot(p.vel.x, p.vel.z));
+  const lead = Math.min(196, job.radius + fast * .72 + (fast * fast - WEIGH_SPEED ** 2) / 210);
+  if (fast > WEIGH_SPEED && distance <= lead) {
+    const brake = resolveActionLabel(state, 'brake', { empty: 'Full stop' });
+    return `${brake} brake · load ≤${WEIGH_SPEED} m/s`;
+  }
+  return distXZ(p.pos, goal) <= job.radius ? 'Keep pulling · freight still outside' : null;
+}
+
 function tow(plant, run) {
   const { state } = plant, { job, p } = run;
   const held = heldLoad(state, p, job.site);
@@ -368,8 +383,7 @@ function tow(plant, run) {
     }
     const atScale = distance <= job.radius;
     if (atScale && speed <= WEIGH_SPEED) return finish(plant, run, 'Weighed');
-    const advice = atScale ? `Brake · load above ${WEIGH_SPEED} m/s`
-      : distXZ(p.pos, run.goal) <= job.radius ? 'Keep pulling · freight still outside' : null;
+    const advice = scaleAdvice(state, run, distance, speed);
     if (run.advice !== advice) {
       run.advice = advice;
       instruct(plant, run);

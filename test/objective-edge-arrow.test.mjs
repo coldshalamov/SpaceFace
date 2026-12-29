@@ -420,6 +420,43 @@ test('a top-edge caption clears the tracker even when the chevron alone would fi
   }
 });
 
+test('the Lockjaw bearing clears the two-line asteroid warning and returns when it clears', () => {
+  const fx = mountArrowFixture({
+    viewport: [1280, 720],
+    worldToScreen: () => ({ x: 536, y: -999, onScreen: false }),
+  });
+  try {
+    const host = fx.doc.createElement('div');
+    host.id = 'alerts';
+    fx.doc.body.appendChild(host);
+    const hazard = fx.doc.createElement('div');
+    hazard.className = 'sf-alert';
+    hazard.textContent = 'DENSE ASTEROID FIELD · HULL ON COLLISION';
+    hazard.getBoundingClientRect = () => ({
+      left: 411, top: 22, right: 865, bottom: 79, width: 454, height: 57,
+    });
+    host.appendChild(hazard);
+    fx.state.nav.waypoint = { kind: 'navigation', label: 'Lockjaw Quarry', pos: { x: 20, z: 980 } };
+    function seat() {
+      fx.bus.emit('hud:receiptGeometryChanged');
+      fx.place();
+      fx.step();
+      const view = edgePresentation(fx.arrow());
+      assert.equal(view.edge, 'top');
+      const x = Number(/translate3d\(([\d.]+)px/.exec(view.transform)[1]);
+      const half = Math.min(440, Math.max(80, view.label.length * 8)) / 2;
+      return x + 8 - half > 865 || x + 8 + half < 411;
+    }
+    const clear = seat();
+    assert.ok(fx.hud.getFlightTextObstacles().some(row => row.owner === 'alert'));
+    assert.ok(clear, 'the whole arrow caption must clear the hazard');
+    hazard.hidden = true;
+    assert.ok(!seat(), 'the edge becomes available as soon as the warning retires');
+  } finally {
+    fx.restore();
+  }
+});
+
 // Feed both bearings through the same north-up view. The HUD uses the
 // committed camera projection when one exists, including for offscreen marks.
 function northUp(point) {
