@@ -13,9 +13,11 @@ import { bootLedger, getLoadSession, watchOpeningHandles } from '../core/loadSes
 import { mountPlace } from './placeBackdrop.js';
 import { reducedMotion } from './orrery/motion.js';
 import {
+  flightCardCalmLine,
   flightCardRows,
   flightCardTouchRows,
 } from './loadingFlightCard.js';
+import { swarmRunsStarted } from './crucibleLaunch.js';
 
 // The words follow the load reason (launchStage below): only Continue reads the restore line; a Swarm
 // run enters the Foundry; every other load, and a load with no reason at all, reads the plain launch line.
@@ -257,7 +259,7 @@ export function installLoadingReadiness(mod) {
   for (const wake of Array.from(readinessWaiters)) { try { wake(); } catch (_) { /* a presenter's own problem */ } }
 }
 
-export function createLoadingPresenter({ document, bus, state, stall = {} } = {}) {
+export function createLoadingPresenter({ document, bus, state, stall = {}, runsStarted } = {}) {
   if (!document || !bus || typeof bus.on !== 'function') return NOOP;
   const overlay = document.getElementById?.('boot-overlay');
   if (!overlay) return NOOP;
@@ -388,7 +390,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
   };
   const add = (parent, ...kids) => { for (const kid of kids) parent.appendChild(kid); return parent; };
   // Adopt the three parse-time keys, or build them for a shell without index.html.
-  let flightCard = null, flightCardList = null, flightCardPainted = null;
+  let flightCard = null, flightCardList = null, flightCardPainted = null, calmLineLatched = undefined;
   // bindings.js belongs to the game graph, so main.js hands over the live device and its glyphs.
   let prompts = null, offPrompts = null;
   function paintFlightCard() {
@@ -404,7 +406,16 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     const touch = document.documentElement?.getAttribute?.('data-sf-mobile') === '1' || host.matchMedia?.('(pointer: coarse)').matches;
     const rows = touch ? flightCardTouchRows()
       : flightCardRows(state || undefined, prompts?.device() === 'gamepad' ? prompts.glyph : null);
-    const painted = rows.map(row => row.keys).join('|');
+    // Latched at first paint: the launch that follows bumps the counter, and the line must not
+    // vanish from the card mid-launch when a later repaint reads the new count. Adventure has no
+    // launch counter of its own, so the line shows in Swarm only (the brief's fallback).
+    if (calmLineLatched === undefined) {
+      try {
+        const line = flightCardCalmLine(typeof runsStarted === 'function' ? runsStarted() : swarmRunsStarted());
+        calmLineLatched = line && scene === 'swarm' ? line : null;
+      } catch { calmLineLatched = null; }
+    }
+    const painted = rows.map(row => row.keys).join('|') + '|' + (calmLineLatched || '');
     if (flightCardPainted === painted) return;
     flightCardPainted = painted;
     flightCard.setAttribute('data-bound', '');
@@ -412,6 +423,10 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     for (const row of rows) {
       flightCardList.appendChild(add(make('li', 'boot-flt__row'),
         make('span', 'boot-flt__verb', row.verb), make('span', 'boot-flt__keys', row.keys)));
+    }
+    if (calmLineLatched) {
+      flightCardList.appendChild(add(make('li', 'boot-flt__row boot-flt__calm'),
+        make('span', 'boot-flt__keys', calmLineLatched)));
     }
   }
   function setScene(kind, line) {
@@ -1125,7 +1140,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     const fresh = wasHidden || replacing;
     const changed = !activeStage || activeStage.id !== stage.id || fresh;
     if (changed) { session++; clearWork(); accumulator = createBootWorkAccumulator(stage); }
-    if (fresh) { resetStall(); countFloor.max = 0; }
+    if (fresh) { resetStall(); countFloor.max = 0; calmLineLatched = undefined; flightCardPainted = null; }
     activeStage = stage;
     // A launch that starts a new veil gives the HUD and the screens back to the shell (bootEntry
     // mirrors this into body.sf-boot-open); the pre-roll raises it again for flight.

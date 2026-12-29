@@ -22,6 +22,13 @@ export function flightCardRows(state = { settings: {} }, padGlyph = null) {
   ];
 }
 
+export const CALM_SWITCH_LINE = 'Bright lights ahead. Settings has a calm switch.';
+
+/** The calm-switch line shows only on a profile that has never launched a run. */
+export function flightCardCalmLine(runsStarted) {
+  return runsStarted === 0 ? CALM_SWITCH_LINE : null;
+}
+
 export function flightCardTouchRows() {
   return [
     { verb: 'Fly', keys: 'Left stick' },
