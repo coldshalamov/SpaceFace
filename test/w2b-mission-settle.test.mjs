@@ -13,6 +13,8 @@ import {
   CONTRACT_47A_B0_TAG,
   missions as missionsProto,
 } from '../src/systems/missions.js';
+import { core } from '../src/core/coreSystem.js';
+import { economy as economyProto } from '../src/systems/economy.js';
 import { abandonSlotHtml } from '../src/ui/screens/missionLog.js';
 import { STORY_SPINE_KEEP_TEXT, isStorySpineContract } from '../src/data/storySpine.js';
 
@@ -466,4 +468,215 @@ test('M2-C: observer abandoning the sibling during expiry emission settles both 
   assert.equal(count(attacked.world.bus, 'faction:repDelta'), 2, 'attacked: one expired + one failed penalty');
   assert.equal(control.world.state.player.cargo.items[GOOD] || 0, 0);
   assert.equal(attacked.world.state.player.cargo.items[GOOD] || 0, 1, 'attacked: replacement preload aboard');
+});
+
+// -- D3: observer fault injection on the real bus -------------------------------------------------
+// Real-bus semantics (src/core/eventBus.js): invokeBusListener (lines 112-118) catches a throwing
+// handler, logs it, and dispatchRange (lines 207-214) continues with the snapshot's next listener —
+// a throw neither propagates nor skips later listeners. Settlement commits before its terminal
+// announcement: _completeMissionBody flips status, pays via economy:grantCredits, records the
+// receipt and removes the row before emitting mission:completed (in a finally, so even a story
+// transition throw cannot swallow it). The attacker is registered BEFORE the economy/factions
+// owners init, so it sits first in the snapshot and the committed owners prove dispatch continued.
+function d3MissionWorld(variant) {
+  const state = createGameState(4242);
+  state.mode = 'flight';
+  state.simTime = 100;
+  state.settings.gameplay.tutorialHints = false;
+  state.player.cargo = { items: {}, usedVolume: 0, usedMass: 0, capVolume: 1000, capMass: 1000 };
+  state.player.credits = 5000;
+  const bus = createBus();
+  const helpers = { hash32, mulberry32, voice: { say: () => true } };
+  const useCore = variant === 'retire-body';
+  if (useCore) { core.init({ state, bus, helpers }); core.preStep(1 / 60, state); }
+  const missions = Object.assign({}, missionsProto);
+  const factions = Object.create(factionsProto);
+  const economy = Object.create(economyProto);
+  const offer2 = plainOffer('offer_d3_second');
+  const obs = { calls: 0, notes: [] };
+  let missionRef = null;
+  let decoy = null;
+  let replacement = null;
+  if (variant === 'control') bus.on('mission:completed', () => { obs.calls++; });
+  if (variant === 'throw-completed') bus.on('mission:completed', () => { obs.calls++; throw new Error('D3 throw completed'); });
+  if (variant === 'throw-grant') bus.on('economy:grantCredits', () => { obs.calls++; throw new Error('D3 throw grant'); });
+  if (variant === 'throw-rep-on-fail') bus.on('faction:repDelta', () => { obs.calls++; throw new Error('D3 throw rep'); });
+  if (variant === 'unsub-self') { let off; off = bus.on('mission:completed', () => { obs.calls++; off(); }); }
+  if (variant === 'reenter-grant') bus.on('economy:grantCredits', (p) => {
+    obs.calls++;
+    if (String(p.reason || '').startsWith('mission:')) {
+      obs.notes.push('grantAccept=' + missions.acceptMission(offer2.id)
+        + ' activeDuring=' + state.missions.active.map((m) => m.id + ':' + m.status).join(','));
+    }
+  });
+  if (variant === 'reenter-completed') bus.on('mission:completed', () => {
+    obs.calls++;
+    obs.notes.push('completedAccept=' + missions.acceptMission(offer2.id)
+      + ' activeDuring=' + state.missions.active.map((m) => m.id + ':' + m.status).join(','));
+    missions._completeMission(missionRef, 0); // re-settle attempt on the committed row
+    obs.notes.push('afterRecomplete=' + state.missions.active.length + ':' + state.missions.receipts.length);
+  });
+  if (variant === 'retire-body') bus.on('mission:completed', () => {
+    obs.calls++;
+    const removed = helpers.removeEntity(decoy.id, { immediate: true, reason: 'd3-observer-retire' });
+    replacement = helpers.spawnEntity({ type: 'payload', pos: { x: 80, z: 0 }, hull: 40, data: { payloadType: 'cargo_pod', amount: 2 } });
+    obs.notes.push('removed=' + removed + ' replId=' + replacement.id + ' decoyId=' + decoy.id);
+  });
+  const slots = { missions, factions, economy };
+  const ctx = { state, bus, helpers, registry: { get: (id) => slots[id] || null } };
+  economy.init(ctx);
+  factions.init(ctx);
+  missions.init(ctx);
+  state.missions.config.maxActive = 1;
+  state.factions.faction_mts = { ...state.factions.faction_mts, rep: 500 };
+  if (useCore) decoy = helpers.spawnEntity({ type: 'payload', pos: { x: 5, z: 5 }, hull: 40, data: { payloadType: 'cargo_pod', amount: 1 } });
+  const offer = plainOffer('offer_d3_main');
+  bus.emit('mission:offered', offer);
+  state.missions.boards[offer.stationId] = state.missions.boards[offer.stationId] || { refreshEpoch: 0, slots: [offer] };
+  bus.emit('mission:offered', offer2);
+  state.missions.boards[offer2.stationId].slots.push(offer2);
+  bus.emit('ui:acceptMission', { missionId: offer.id });
+  const mission = state.missions.active.find((m) => m.sourceOfferId === offer.id);
+  assert.ok(mission, 'accepted ' + offer.id);
+  missionRef = mission;
+  const tail = [];
+  bus.on('mission:completed', (p) => tail.push('completed:' + p.missionId));
+  bus.on('economy:grantCredits', (p) => tail.push('grant:' + p.reason + ':' + p.amount));
+  bus.on('toast', (p) => { if (/enough jobs/.test(p.text || '')) tail.push('toast:enough-jobs'); });
+  bus.on('mission:failed', (p) => tail.push('failed:' + p.missionId + ':' + p.reason));
+  bus.on('faction:repDelta', (p) => tail.push('rep:' + p.delta + ':' + p.reason));
+  const capture = (fn) => {
+    const errs = [];
+    const original = console.error;
+    console.error = (...args) => { errs.push(args.map((x) => x?.message || String(x)).join(' ')); };
+    let thrown = null;
+    try { fn(); } catch (err) { thrown = err.message; } finally { console.error = original; }
+    return { thrown, errs };
+  };
+  const snapshot = () => ({
+    credits: state.player.credits, rep: state.factions.faction_mts.rep, status: mission.status,
+    active: state.missions.active.map((m) => m.id + ':' + m.status),
+    receipts: state.missions.receipts.map((r) => r.missionId + ':' + r.outcome + ':' + r.rewardCr + ':' + r.repDelta),
+    boardedSecond: (state.missions.boards[offer2.stationId]?.slots || []).some((s) => s.id === offer2.id),
+    decoyAlive: decoy?.alive ?? null, replacementAlive: replacement?.alive ?? null,
+    replacementResident: replacement ? state.entities.get(replacement.id) === replacement : null,
+    replacementInIndex: replacement ? state.entityIndex?.payloads?.includes(replacement) : null,
+    decoyInIndex: decoy ? state.entityIndex?.payloads?.includes(decoy) : null,
+    tail: [...tail],
+  });
+  const settle = (mode = 'complete') => {
+    const { thrown, errs } = capture(() => {
+      if (mode === 'fail') missions._failMission(mission, 0, 'abandoned');
+      else missions._completeMission(mission, state.missions.active.indexOf(mission));
+    });
+    const mid = snapshot();
+    const nextAction = state.missions.active.some((m) => m.sourceOfferId === offer2.id)
+      ? 'already-active' : missions.acceptMission(offer2.id);
+    return { thrown, errs, mid, nextAction, obs, finalActive: state.missions.active.map((m) => m.id) };
+  };
+  return { state, bus, missions, mission, offer2, obs, tail, capture, snapshot, settle };
+}
+
+/** The committed facts every non-reentrant arm must match exactly (control-verbatim). */
+function assertD3CommittedCompletion(result) {
+  assert.equal(result.thrown, null, 'nothing propagates out of the settlement');
+  assert.equal(result.mid.credits, 5700, 'wallet: 5000 + 700 reward, paid once');
+  assert.equal(result.mid.rep, 503, 'standing: 500 + 3 completion rep, applied once');
+  assert.equal(result.mid.status, 'completed');
+  assert.deepEqual(result.mid.active, [], 'the settled row left the log');
+  assert.deepEqual(result.mid.receipts, ['m_1:completed:700:4'],
+    'one completed receipt (receipt repDelta is specRep round(3 * 1.4) = 4; factions applies it scaled to the observed +3)');
+  assert.equal(result.nextAction, true, 'the next ordinary acceptance succeeds');
+  assert.deepEqual(result.finalActive, ['m_2']);
+}
+
+test('D3 control: an unrelated observer sees the committed completion exactly once', () => {
+  const world = d3MissionWorld('control');
+  const result = world.settle();
+  assert.equal(result.obs.calls, 1);
+  assert.deepEqual(result.errs, []);
+  assertD3CommittedCompletion(result);
+  assert.deepEqual(result.mid.tail, ['grant:mission:m_1:700', 'completed:m_1']);
+});
+
+test('D3(a): a throwing mission:completed observer (registered before factions) cannot corrupt receipt, wallet or standing', () => {
+  const result = d3MissionWorld('throw-completed').settle();
+  assert.equal(result.obs.calls, 1);
+  assert.match(result.errs.join('\n'), /\[bus\] handler error for "mission:completed": D3 throw completed/,
+    'the bus logs the fault instead of propagating it');
+  assertD3CommittedCompletion(result);
+  assert.deepEqual(result.mid.tail, ['grant:mission:m_1:700', 'completed:m_1'],
+    'later listeners in the same dispatch still ran');
+});
+
+test('D3(a): a throwing economy:grantCredits observer (registered before economy) still lets the wallet be paid once', () => {
+  const result = d3MissionWorld('throw-grant').settle();
+  assert.equal(result.obs.calls, 1);
+  assert.match(result.errs.join('\n'), /\[bus\] handler error for "economy:grantCredits": D3 throw grant/);
+  assertD3CommittedCompletion(result);
+});
+
+test('D3(c): an observer that unsubscribes itself mid-dispatch keeps the first settlement and never fires again', () => {
+  const world = d3MissionWorld('unsub-self');
+  const result = world.settle();
+  assert.equal(result.obs.calls, 1);
+  assertD3CommittedCompletion(result);
+  const second = world.state.missions.active.find((m) => m.sourceOfferId === world.offer2.id);
+  assert.ok(second, 'second contract accepted as the next action');
+  const { thrown } = world.capture(() => world.missions._completeMission(second, 0));
+  assert.equal(thrown, null);
+  assert.equal(world.obs.calls, 1, 'self-unsubscribe persisted across the next settlement');
+  assert.equal(world.state.player.credits, 6400, 'second settlement still pays, once');
+  assert.equal(world.state.factions.faction_mts.rep, 506);
+  assert.equal(world.state.missions.receipts.length, 2);
+  assert.equal(world.tail.filter((t) => t.startsWith('completed:')).length, 2, 'unrelated observers still fire');
+});
+
+test('D3(b): reentrant accept during economy:grantCredits is refused at the capacity preflight, stays boarded, and succeeds on retry', () => {
+  const result = d3MissionWorld('reenter-grant').settle();
+  assert.equal(result.obs.calls, 1);
+  assert.deepEqual(result.obs.notes, ['grantAccept=false activeDuring=m_1:completed'],
+    'mid-settlement the completing row still holds the only slot (maxActive=1), so the preflight refuses before any mutation');
+  assert.equal(result.mid.boardedSecond, true, 'the refused offer was not consumed');
+  assertD3CommittedCompletion(result);
+  assert.deepEqual(result.mid.tail, ['toast:enough-jobs', 'grant:mission:m_1:700', 'completed:m_1']);
+});
+
+test('D3(b): reentrant accept during mission:completed succeeds after commitment, and re-settling the row pays nothing twice', () => {
+  const result = d3MissionWorld('reenter-completed').settle();
+  assert.equal(result.obs.calls, 1);
+  assert.deepEqual(result.obs.notes, ['completedAccept=true activeDuring=m_2:active', 'afterRecomplete=1:1'],
+    'by announcement time the row is already removed, so the slot is free; a second _completeMission no-ops on status');
+  assert.equal(result.thrown, null);
+  assert.equal(result.mid.credits, 5700, 'no double payment from the reentrant re-settle');
+  assert.equal(result.mid.rep, 503);
+  assert.deepEqual(result.mid.receipts, ['m_1:completed:700:4']);
+  assert.deepEqual(result.mid.active, ['m_2:active']);
+  assert.equal(result.nextAction, 'already-active');
+});
+
+test('D3(d): an observer that retires a body during mission:completed leaves the replacement resident and the settlement intact', () => {
+  const result = d3MissionWorld('retire-body').settle();
+  assert.equal(result.obs.calls, 1);
+  assert.deepEqual(result.obs.notes, ['removed=true replId=1 decoyId=1'], 'the observer retired the decoy and the allocator reused its id');
+  assert.equal(result.mid.decoyAlive, false);
+  assert.equal(result.mid.replacementAlive, true);
+  assert.equal(result.mid.replacementResident, true, 'the replacement body is the resident for the reused id');
+  assert.equal(result.mid.replacementInIndex, true);
+  assert.equal(result.mid.decoyInIndex, false);
+  assertD3CommittedCompletion(result);
+});
+
+test('D3(a): a throwing faction:repDelta observer during failure settlement cannot un-receipt or un-penalise it', () => {
+  const result = d3MissionWorld('throw-rep-on-fail').settle('fail');
+  assert.equal(result.obs.calls, 1);
+  assert.match(result.errs.join('\n'), /\[bus\] handler error for "faction:repDelta": D3 throw rep/);
+  assert.equal(result.thrown, null);
+  assert.equal(result.mid.credits, 5000, 'failure pays nothing');
+  assert.equal(result.mid.rep, 497, 'standing: 500 - 3 failure penalty, applied once despite the thrower ahead of factions');
+  assert.equal(result.mid.status, 'failed');
+  assert.deepEqual(result.mid.active, []);
+  assert.deepEqual(result.mid.receipts, ['m_1:failed:0:-3']);
+  assert.deepEqual(result.mid.tail, ['rep:-3:mission_failed:cargo_delivery', 'failed:m_1:abandoned']);
+  assert.equal(result.nextAction, true, 'the freed slot accepts the next contract');
 });

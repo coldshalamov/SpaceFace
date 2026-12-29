@@ -4,6 +4,8 @@ import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
 import { createGameState } from '../src/core/gameState.js';
 import { survivorPod, enforceCausalSurvivorPodCap } from '../src/systems/survivorPod.js';
+import { factions as factionsProto } from '../src/systems/factions.js';
+import { economy as economyProto } from '../src/systems/economy.js';
 import { traffic } from '../src/systems/traffic.js';
 import { stationContacts } from '../src/systems/stationContacts.js';
 import { stationContactCounterValue } from '../src/data/stationContacts.js';
@@ -427,6 +429,209 @@ test('K4-C: deed news expires by simulation time on load, fresh deed news still 
   h.bus.emit('encounter:resolved', { outcome: 'defended', encounterId: 'deed-fresh',
     shape: 'freighter', sectorId: 'sector_tethys_junction' });
   assert.equal(h.state.stationLife.deeds.sector_tethys_junction.encounterId, 'deed-fresh');
+});
+
+// -- D3: observer fault injection on the rescue settlement -------------------------------------
+// Same real-bus law as w2b (eventBus.js invokeBusListener lines 112-118 catches and dispatchRange
+// lines 207-214 continues). _resolveCausal stamps resolved+phase on the entity and pushes the
+// receipt BEFORE any emit (survivorPod.js lines 1652-1692), then emits faction:repDelta,
+// economy:grantCredits and survivorPod:resolved, and only then disposes the body (line 1774) —
+// whose identity guard (line 379) refuses to remove a recycled replacement. The attacker is
+// registered BEFORE the economy/factions owners init, first in its snapshot. Wallet/standing are
+// asserted on the real owners (economy sole credits writer, factions rep), not just counted emits.
+function bootD3(t, variant) {
+  const state = createGameState(47);
+  const bus = createBus();
+  const helpers = {};
+  core.init({ state, bus, helpers });
+  core.preStep(1 / 60, state);
+  state.simTime = 40;
+  state.mode = 'flight';
+  state.world.currentSectorId = 'sector_tethys_junction';
+  const player = helpers.spawnEntity({ type: 'ship', pos: { x: 0, z: 0 }, radius: 10,
+    mass: 100, hull: 100, hullMax: 100, data: {} });
+  state.playerId = player.id;
+  state.player.tether = { active: false, targetId: null };
+  state.player.credits = 5000;
+  const sys = { ...survivorPod };
+  sys.init({ state, bus, helpers });
+  const economy = Object.create(economyProto);
+  const factions = Object.create(factionsProto);
+  const obs = { calls: 0, notes: [] };
+  let watchedPod = null;
+  let replacement = null;
+  if (variant === 'control') bus.on('survivorPod:resolved', () => { obs.calls++; });
+  if (variant === 'throw-grant') bus.on('economy:grantCredits', () => { obs.calls++; throw new Error('D3 rescue throw grant'); });
+  if (variant === 'reenter-on-rep') bus.on('faction:repDelta', (p) => {
+    obs.calls++;
+    if (p.reason === 'survivorPod:rescued') {
+      const had = state.entities.has(watchedPod.id);
+      sys.update(1 / 60, state); // reentrant tick while _resolveCausal is between repDelta and grantCredits
+      obs.notes.push('hadBeforeNested=' + had + ' hasAfterNested=' + state.entities.has(watchedPod.id));
+    }
+  });
+  if (variant === 'unsub-self') { let off; off = bus.on('survivorPod:resolved', () => { obs.calls++; off(); }); }
+  if (variant === 'retire-on-resolved') bus.on('survivorPod:resolved', () => {
+    obs.calls++;
+    const removed = helpers.removeEntity(watchedPod.id, { immediate: true, reason: 'd3-observer-retire' });
+    replacement = helpers.spawnEntity({ type: 'payload', pos: { x: 80, z: 0 }, hull: 40,
+      data: { payloadType: 'cargo_pod', amount: 2, commodityId: 'cmdty_ore_iron' } });
+    obs.notes.push('removed=' + removed + ' replId=' + replacement.id + ' podId=' + watchedPod.id);
+  });
+  const ctx = { state, bus, helpers, registry: { get: (id) => ({ economy, factions }[id] || null) } };
+  economy.init(ctx);
+  factions.init(ctx);
+  t.after(() => { sys.destroy(); core.destroy(); economy.destroy(); factions.destroy(); });
+  function makePod(index = 0) {
+    const entity = helpers.spawnEntity({ type: 'payload', pos: { x: 20 + index * 8, z: 0 },
+      radius: 5, mass: 24, hull: 40, hullMax: 40, flags: { persistent: true },
+      data: { payloadType: 'survivor_pod', transientSector: false } });
+    const rec = { entityId: entity.id, victimId: 800 + index, factionId: 'faction_scn',
+      memoryId: `batch3-pod:${index}`, sectorId: 'sector_tethys_junction', phase: 'adrift',
+      ejectedAt: 40, expireAt: 220, resolved: false };
+    entity.data.survivorPodCausal = { ...rec };
+    state.survivorPod.causal.byEntityId[entity.id] = rec;
+    return entity;
+  }
+  helpers.spawnEntity({ type: 'station', pos: { x: 20, z: 0 }, radius: 40,
+    factionId: 'faction_scn', data: { stationId: 'station_test_medical' } });
+  const tail = [];
+  bus.on('economy:grantCredits', (p) => tail.push('grant:' + p.reason + ':' + p.amount));
+  bus.on('faction:repDelta', (p) => tail.push('rep:' + p.factionId + ':' + p.delta + ':' + p.reason));
+  bus.on('survivorPod:resolved', (p) => tail.push('resolved:' + p.outcome + ':' + p.entityId));
+  const repBefore = state.factions.faction_scn?.rep ?? 0;
+  const capture = (fn) => {
+    const errs = [];
+    const original = console.error;
+    console.error = (...args) => { errs.push(args.map((x) => x?.message || String(x)).join(' ')); };
+    let thrown = null;
+    try { fn(); } catch (err) { thrown = err.message; } finally { console.error = original; }
+    return { thrown, errs };
+  };
+  const rescuePod = (index) => {
+    const pod = makePod(index);
+    watchedPod = pod;
+    state.player.tether = { active: true, targetId: pod.id };
+    const { thrown, errs } = capture(() => sys.update(1 / 60, state));
+    return { pod, thrown, errs };
+  };
+  const snapshot = (pod) => ({
+    credits: state.player.credits,
+    repScn: state.factions.faction_scn?.rep ?? null,
+    receipts: (state.survivorPod.causal.receipts || []).map((r) => r.id + ':' + r.outcome + ':' + r.entityId),
+    byEntityIdKeys: Object.keys(state.survivorPod.causal.byEntityId || {}),
+    podResident: state.entities.get(pod.id) === pod,
+    podAlive: pod.alive,
+    resolvedStamp: pod.data.survivorPodCausal?.resolved,
+    phase: pod.data.survivorPodCausal?.phase,
+    indexHasPod: state.entityIndex?.payloads?.includes(pod) ?? null,
+    replacementAlive: replacement?.alive ?? null,
+    replacementResident: replacement ? state.entities.get(replacement.id) === replacement : null,
+    replacementInIndex: replacement ? state.entityIndex?.payloads?.includes(replacement) : null,
+    tail: [...tail],
+  });
+  return { state, bus, sys, obs, repBefore, rescuePod, snapshot, capture,
+    get replacement() { return replacement; } };
+}
+
+/** Committed rescue facts every arm must match (control-verbatim): +420cr, +3 rep, one receipt. */
+function assertD3RescueCommitted(h, pod, result) {
+  assert.equal(result.thrown, null, 'nothing propagates out of the tick');
+  const snap = h.snapshot(pod);
+  assert.equal(snap.credits, 5420, 'wallet: 5000 + 420 mayday fee, paid once');
+  assert.equal(snap.repScn, h.repBefore + 3, 'standing: +3 rescue rep, applied once');
+  assert.deepEqual(snap.receipts, [`batch3-pod:0:rescued:${pod.id}`], 'one rescued receipt');
+  assert.deepEqual(snap.byEntityIdKeys, [], 'causal tracking entry consumed');
+  assert.equal(snap.resolvedStamp, true);
+  assert.equal(snap.phase, 'rescued');
+  assert.equal(snap.indexHasPod, false, 'entity index no longer lists the pod body');
+  assert.deepEqual(snap.tail, [
+    `rep:faction_scn:3:survivorPod:rescued`,
+    `grant:survivor_mayday:${pod.id}:420`,
+    `resolved:rescued:${pod.id}`,
+  ]);
+  return snap;
+}
+
+test('D3 control: an uninterrupted rescue pays the fee and standing exactly once, and the next pod rescues cleanly', (t) => {
+  const h = bootD3(t, 'control');
+  const first = h.rescuePod(0);
+  assertD3RescueCommitted(h, first.pod, first);
+  const afterFirst = h.snapshot(first.pod);
+  assert.equal(afterFirst.podResident, false, 'pod body retired');
+  assert.equal(afterFirst.podAlive, false);
+  h.sys.update(1 / 60, h.state);
+  assert.equal(h.state.player.credits, 5420, 'a second tick pays nothing again');
+  assert.equal(h.state.survivorPod.causal.receipts.length, 1);
+  const second = h.rescuePod(1);
+  assert.equal(second.thrown, null);
+  assert.equal(h.state.player.credits, 5840, 'next successful action: a second rescue pays again');
+  assert.equal(h.state.factions.faction_scn.rep, h.repBefore + 6);
+  assert.equal(h.state.survivorPod.causal.receipts.length, 2);
+  assert.equal(h.obs.calls, 2, 'the normal unrelated observer saw both resolutions');
+});
+
+test('D3(a): a throwing economy:grantCredits observer (registered before economy) cannot corrupt the rescue receipt, wallet or standing', (t) => {
+  const h = bootD3(t, 'throw-grant');
+  const first = h.rescuePod(0);
+  assert.match(first.errs.join('\n'), /\[bus\] handler error for "economy:grantCredits": D3 rescue throw grant/,
+    'the bus logs the fault instead of propagating it');
+  const snap = assertD3RescueCommitted(h, first.pod, first);
+  assert.equal(snap.podResident, false, 'the body still retires after the resolved emits');
+  h.sys.update(1 / 60, h.state);
+  assert.equal(h.state.player.credits, 5420, 'no retry double-pay on the next tick');
+  assert.equal(h.state.survivorPod.causal.receipts.length, 1);
+  const second = h.rescuePod(1);
+  assert.equal(second.thrown, null);
+  assert.equal(h.state.player.credits, 5840, 'the next rescue still pays (attacker threw again, bus contained it)');
+  assert.equal(h.state.survivorPod.causal.receipts.length, 2);
+  assert.equal(h.obs.calls, 2);
+});
+
+test('D3(b): reentering survivorPod.update during faction:repDelta retires the stamped body early but cannot double-pay or skip the grant', (t) => {
+  const h = bootD3(t, 'reenter-on-rep');
+  const first = h.rescuePod(0);
+  assert.deepEqual(h.obs.notes, ['hadBeforeNested=true hasAfterNested=false'],
+    'the nested tick found the terminal stamp and retired the body before grantCredits was even emitted');
+  const snap = assertD3RescueCommitted(h, first.pod, first);
+  assert.equal(snap.podResident, false);
+  const second = h.rescuePod(1);
+  assert.equal(second.thrown, null);
+  assert.equal(h.state.player.credits, 5840, 'the next rescue pays normally');
+  assert.equal(h.state.survivorPod.causal.receipts.length, 2, 'still exactly one receipt per pod');
+});
+
+test('D3(c): an observer that unsubscribes itself on survivorPod:resolved keeps the first rescue and never fires again', (t) => {
+  const h = bootD3(t, 'unsub-self');
+  const first = h.rescuePod(0);
+  assertD3RescueCommitted(h, first.pod, first);
+  assert.equal(h.obs.calls, 1);
+  const second = h.rescuePod(1);
+  assert.equal(second.thrown, null);
+  assert.equal(h.obs.calls, 1, 'self-unsubscribe persisted across the next rescue');
+  assert.equal(h.state.player.credits, 5840);
+  assert.equal(h.state.factions.faction_scn.rep, h.repBefore + 6);
+  assert.equal(h.state.survivorPod.causal.receipts.length, 2);
+  assert.equal(h.state.entities.has(second.pod.id), false, 'the second pod still retires');
+});
+
+test('D3(d): an observer that retires the pod body on survivorPod:resolved cannot make the late disposal remove its recycled replacement', (t) => {
+  const h = bootD3(t, 'retire-on-resolved');
+  const first = h.rescuePod(0);
+  assert.deepEqual(h.obs.notes, [`removed=true replId=${first.pod.id} podId=${first.pod.id}`],
+    'the observer retired the pod and the allocator reused its numeric id for the replacement');
+  const snap = assertD3RescueCommitted(h, first.pod, first);
+  assert.equal(snap.replacementAlive, true, 'the outer disposeEntity at the end of _resolveCausal left the replacement alone');
+  assert.equal(snap.replacementResident, true);
+  assert.equal(snap.replacementInIndex, true);
+  assert.equal(snap.indexHasPod, false, 'the index lists the replacement identity, not the dead pod');
+  const firstReplacement = h.replacement;
+  const second = h.rescuePod(1);
+  assert.equal(second.thrown, null);
+  assert.equal(h.state.player.credits, 5840, 'the next rescue pays normally');
+  assert.equal(h.state.survivorPod.causal.receipts.length, 2);
+  assert.equal(firstReplacement.alive, true, 'the first replacement survives the following rescue too');
+  assert.equal(h.state.entities.get(firstReplacement.id), firstReplacement);
 });
 
 test('K4-C2: stale rescue news expires by simulation time and cannot be claimed', (t) => {
