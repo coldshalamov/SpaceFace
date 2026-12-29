@@ -105,7 +105,8 @@ function ring(plant, run, pos) {
     type: 'beacon', pos: { ...pos }, vel: { x: 0, z: 0 }, radius: 6, mass: 1e6, hull: 1, hullMax: 1,
     collides: false, physicsBody: false, homeSectorId: run.job.site.sectorId,
     data: { circuitMark: true, ringRadius: RING, visualRadius: RING, masslineTetherable: false, scanLabel: run.job.name,
-      homeSectorId: run.job.site.sectorId, parentType: 'story_prop', passageShift: true },
+      homeSectorId: run.job.site.sectorId, parentType: 'story_prop', passageShift: true,
+      passagePilotId: run.p.id, passagePilotLife: run.life },
   });
 }
 
@@ -169,11 +170,15 @@ function instruct(plant, run) {
     return message(plant, run, `${goal} · ${aim} · pulse ${scanKey(state)} inside gold`);
   }
   const line = ropeKey(state);
+  light.data.passagePickupId = null;
+  light.data.passagePickupLife = null;
   if (!run.load) {
     const rows = entityIndexLane(state, 'wrecks') || state.entities.values();
     for (const body of rows) {
       if (body.data?.scanned && body.data.oneOffId === job.site.id + '_load' && eligible(state, body, job.site)
           && distXZ(body.pos, job.mouths[0]) < 520 && distXZ(body.pos, job.goal) > RING + 90) {
+        light.data.passagePickupId = body.id;
+        light.data.passagePickupLife = body.occupantGeneration;
         return message(plant, run, `${line} latch the ${job.site.load[4]} · ${direction(p.pos, body.pos)}`);
       }
     }

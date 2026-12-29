@@ -1,0 +1,54 @@
+// Temporary display goal, with no effect on E, the Line, autopilot or the
+// player's course. A live pilot pulse lights exactly one beacon in a sector.
+import { queryTypes } from '../core/entityQuery.js';
+import { finiteXZ } from '../core/math.js';
+import { PASSAGE_BY_SECTOR } from '../data/flightPassages.js';
+import { resolveActionLabel } from '../data/inputBindingLabels.js';
+import { passageJobFor } from '../data/passageJobs.js';
+import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
+import { VAULT_BY_SECTOR } from '../data/wreckVaults.js';
+import { activeRaceMission } from '../systems/racingSteer.js';
+import { discoveredPassageSite } from './passageLoadGuidance.js';
+
+const lights = [];
+const jobHere = state => passageJobFor(PASSAGE_BY_SECTOR[state?.world?.currentSectorId]);
+
+// A charted entrance remains plotted while the pilot works. Use the shift
+// title on its own moving marker instead of reusing that old entrance label.
+export function isPassageJobTitle(state, label) {
+  return !!label && jobHere(state)?.name === label;
+}
+
+function sameEntrance(course, site, job) {
+  if (!site || course.kind !== 'zone' || course.label !== site.name || course.targetEntityId != null
+      || course.missionId || course.courseMissionId || passageJobFor(site) !== job) return false;
+  const entry = sectorLocalToGlobalForSector(site.entry, site.sectorId);
+  return Math.hypot(entry.x - course.pos?.x, entry.z - course.pos?.z) < 1;
+}
+
+export function passageJobWaypoint(state, course) {
+  const job = jobHere(state);
+  if (!job || state.mode !== 'flight' || state.nav?.autopilot?.active || state.nav?.autoTravel
+      || state.ui?.docked || state.run?.kind === 'survival' || activeRaceMission(state)) return null;
+  const id = state.world.currentSectorId, site = PASSAGE_BY_SECTOR[id];
+  if (course && !sameEntrance(course, site, job) && !sameEntrance(course, VAULT_BY_SECTOR[id], job)) return null;
+  const pilot = state.entities?.get?.(state.playerId);
+  if (!pilot?.alive || !pilot.occupantGeneration) return null;
+  const light = queryTypes(state, 'beacon', lights, 'list').find(e => e.data?.passageShift
+    && e.data.homeSectorId === id && e.data.passagePilotId === pilot.id
+    && e.data.passagePilotLife === pilot.occupantGeneration && e.data.scanLabel === job.name);
+  lights.length = 0;
+  if (!light || !finiteXZ(light.pos) || state.entities.get(light.id) !== light) return null;
+  let mark = light;
+  const d = light.data;
+  const cargo = d.passagePickupId == null ? null : state.entities.get(d.passagePickupId);
+  if (cargo && cargo.occupantGeneration === d.passagePickupLife && discoveredPassageSite(state, cargo) === site) mark = cargo;
+  const action = mark !== light ? `${resolveActionLabel(state, 'tether')} latch ${site.load[4]}`
+    : id === 'sector_nereid_shoal' ? `${resolveActionLabel(state, 'scanPulse')} pulse inside gold`
+    : id === 'sector_hyperion_cut' ? 'Throw a weight through gold' : 'Hold the tow inside gold';
+  return {
+    kind: 'passage-shift', label: job.name, reason: action, sectorId: id,
+    presentationEntityId: mark.id, presentationEntityGeneration: mark.occupantGeneration,
+    pos: { x: mark.pos.x, z: mark.pos.z },
+  };
+}

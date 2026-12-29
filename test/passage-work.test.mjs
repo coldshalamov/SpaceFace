@@ -24,6 +24,8 @@ import { makeShipEntitySpec, fittingsFromDefaultModules } from '../src/systems/s
 import { isAttachable } from '../src/systems/tetherAcquisition.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { world } from '../src/systems/world.js';
+import { flightDestinationSurface, objectiveMarkerStep, resolveFlightGuidance } from '../src/ui/hud.js';
+import { resolveMinimapObjective } from '../src/ui/chart/chartMinimap.js';
 import { materializePassage } from '../src/world/flightPassageLayout.js';
 
 const SHOAL = 'sector_nereid_shoal', CUT = 'sector_hyperion_cut', EXPANSE = 'sector_charon_expanse';
@@ -122,9 +124,17 @@ test('only the Adventure door registers the three jobs, once even in a combined 
 
 test('Nereid crosses the vault at deck height, then pursues a live echo and returns to the Quay', async t => {
   const { sim, state, ship, site, ring, rep, logs, pulse, pos, vault, go, steer, status } = await room(t, SHOAL);
+  const original = state.nav.waypoint = { kind: 'zone', label: site.name, pos: pos(0, -260) };
   pulse();
   assert.ok(ring(), status());
   assert.equal(isAttachable(ring(), ship.id, state), false, 'the gold light cannot steal a latch');
+  const view = resolveFlightGuidance(state);
+  assert.equal(view.goal.pos.x, ring().pos.x);
+  assert.equal(view.waypoint.presentationEntityId, ring().id);
+  assert.equal(view.waypoint.targetEntityId, undefined);
+  assert.equal(objectiveMarkerStep(state, view.waypoint.label), 'Night Dispatch');
+  assert.equal(resolveMinimapObjective(state, null, view).waypointPos.x, ring().pos.x);
+  assert.match(flightDestinationSurface(state, view.command).line, /C pulse inside gold/);
   const first = { ...ring().pos };
   sim.runTicks(483);
   pulse();
@@ -136,12 +146,15 @@ test('Nereid crosses the vault at deck height, then pursues a live echo and retu
   pulse();
   const echo = { ...ring().pos };
   assert.ok(distXZ(echo, first) > 200, status());
+  assert.equal(resolveFlightGuidance(state).goal.pos.x, echo.x);
   go(pos(59, 261, vault));
   for (let i = 0; i < 620; i++) steer(ring().pos);
   assert.ok(distXZ(echo, ring().pos) > 100, status());
   assert.ok(distXZ(ship.pos, ring().pos) < 84, status());
   pulse();
   assert.equal(ring(), undefined, status());
+  assert.equal(state.nav.waypoint, original);
+  assert.equal(resolveFlightGuidance(state).waypoint, original);
   assert.equal(rep.length, 1);
   assert.equal(logs.length, 1);
   assert.ok(state.factions.faction_free.rep > 0);
@@ -174,10 +187,14 @@ test('Hyperion requires an actual free-flight impact run by the flung bucket', a
   assert.ok(ring(), status());
   const goal = { ...ring().pos };
   sim.runTicks(15);
+  const pickup = resolveFlightGuidance(state);
+  assert.equal(pickup.waypoint.presentationEntityId, load.id, status());
+  assert.match(pickup.waypoint.reason, /K latch Auger bucket/);
   for (const [x, z] of [[117,-98],[162,-28],[162,143],[104,211],[-74,171],[-102,120]]) go(pos(x, z));
   rope();
   assert.equal(state.player.tether?.targetId, load.id, status());
   go(pos(-114, 200), 15, 55);
+  assert.equal(resolveFlightGuidance(state).waypoint.presentationEntityId, ring().id);
   go(pos(-328, 219), 15, 65);
   assert.ok(messages.some(m => m.includes('K latch the Auger bucket')), status());
   assert.ok(messages.some(m => m.includes('K release toward gold')), status());

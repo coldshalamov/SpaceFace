@@ -16,6 +16,7 @@
 
 import { clamp01 } from '../core/math.js';
 import { drawnBodyForId } from './line/model.js';
+import { isPassageJobTitle, passageJobWaypoint } from './passageJobGuidance.js';
 import { LINE_ENVELOPE } from '../core/constraints/masslineController.js';
 import { lineBodyMassT, lineRelationWord } from './lineRelation.js';
 import { canMarkSwarmBody } from '../presentation/shipMarker.js';
@@ -791,6 +792,7 @@ export function resolveFlightObjectiveCommand(
     return { owner: 'tracked-mission', mission: tracked, waypoint: navWaypoint || null };
   }
 
+  waypoint = passageJobWaypoint(state, waypoint) || waypoint;
   if (waypoint) return { owner: 'navigation', mission: null, waypoint };
 
   const candidate = active.find((mission) => mission && mission.status === 'active');
@@ -842,6 +844,7 @@ function objectiveMarkerMission(state) {
  * caller. Pure read; returns a plain string.
  */
 export function objectiveMarkerStep(state, label) {
+  if (isPassageJobTitle(state, label)) return label;
   const waypoint = state && state.nav && state.nav.waypoint ? state.nav.waypoint : null;
   const mission = objectiveMarkerMission(state);
   const episode = !!(mission && (mission.episodeId != null
