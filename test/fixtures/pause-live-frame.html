@@ -4,9 +4,11 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>SpaceFace — pause live-frame fixture</title>
-  <!-- UI input reaches the authored voice module through the production import graph. -->
+  <!-- Mirror the game imports used by UI input, picking and authored voice. -->
   <script type="importmap">
     {"imports":{
+      "three":"/vendor/three.module.js",
+      "three/addons/":"/vendor/addons/",
       "@elemaudio/core":"/node_modules/@elemaudio/core/dist/index.js",
       "shallowequal":"/vendor/elemaudio-deps/shallowequal.mjs",
       "invariant":"/vendor/elemaudio-deps/invariant.mjs",
