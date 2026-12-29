@@ -19,6 +19,8 @@ const DEFAULT_MIN_INSPECTED_FRAMES = endurance ? 300 : 75;
 const DEFAULT_RESOLVE_FRAME_CAP = 1800;
 const DEFAULT_RESOLVE_MS = endurance ? 360_000 : 90_000;
 const DEFAULT_PENDING_GRACE_FRAMES = 120;
+const PRESENTATION_STALL_MS = 30_000;
+const PROTOCOL_GRACE_MS = 5000;
 // Software WebGL on a shared runner can take over two seconds per frame.
 // Keep the full sample and fail a stopped renderer well before the overall limit.
 const normalSampleMs = process.env.GITHUB_ACTIONS === 'true' ? 360_000 : 180_000;
@@ -75,22 +77,20 @@ if (import.meta.url === pathToFileURL(resolve(process.argv[1] || '')).href) {
       bootTimeout: SF_BOOT_TIMEOUT_MS, flightTimeout: FLIGHT_START_TIMEOUT_MS, log,
     });
     log(`sampling ${FRAME_COUNT} submitted frames (${WARMUP_FRAMES} warmup)`);
-    const stability = await withPlaywrightDeadline(SAMPLE_MS + RESOLVE_MS + 5000,
-      () => new Error('Ship stability sampling exceeded its presentation and resolution budgets'),
-      () => sampleVisualStability(page, {
-        frames: FRAME_COUNT,
-        warmupFrames: WARMUP_FRAMES,
-        minInspectedFrames: DEFAULT_MIN_INSPECTED_FRAMES,
-        pendingGraceFrames: PENDING_GRACE_FRAMES,
-        resolveFrameCap: RESOLVE_FRAME_CAP,
-        resolveMs: RESOLVE_MS,
-        sampleMs: SAMPLE_MS,
-        playerLodSettleFrames: PLAYER_LOD_SETTLE_FRAMES,
-        playerReadableScreenRadiusPx: PLAYER_READABLE_SCREEN_RADIUS_PX,
-        playerMinVisibleAuthoredSurfaces: PLAYER_MIN_VISIBLE_AUTHORED_SURFACES,
-        playerWholeShipMinVisibleAuthoredSurfaces: PLAYER_WHOLE_SHIP_MIN_VISIBLE_AUTHORED_SURFACES,
-        authoredBodyProof: AUTHORED_BODY_PROOF,
-      }));
+    const stability = await watchVisualStability(page, {
+      frames: FRAME_COUNT,
+      warmupFrames: WARMUP_FRAMES,
+      minInspectedFrames: DEFAULT_MIN_INSPECTED_FRAMES,
+      pendingGraceFrames: PENDING_GRACE_FRAMES,
+      resolveFrameCap: RESOLVE_FRAME_CAP,
+      resolveMs: RESOLVE_MS,
+      sampleMs: SAMPLE_MS,
+      playerLodSettleFrames: PLAYER_LOD_SETTLE_FRAMES,
+      playerReadableScreenRadiusPx: PLAYER_READABLE_SCREEN_RADIUS_PX,
+      playerMinVisibleAuthoredSurfaces: PLAYER_MIN_VISIBLE_AUTHORED_SURFACES,
+      playerWholeShipMinVisibleAuthoredSurfaces: PLAYER_WHOLE_SHIP_MIN_VISIBLE_AUTHORED_SURFACES,
+      authoredBodyProof: AUTHORED_BODY_PROOF,
+    }, pageIssues);
     const errorIssues = pageIssues.errorIssues();
     const ok = stability.failures.length === 0 && errorIssues.length === 0;
     console.log(JSON.stringify({
@@ -119,6 +119,42 @@ export function bindShipMeshIdentityObserver(sample) {
   return new Function('options', `const createShipMeshIdentityObserver = ${createShipMeshIdentityObserver.toString()}; return (${sample.toString()})(options);`);
 }
 
+// A blocked page cannot run its own timers or answer a final diagnostic query.
+// Keep the last inspected picture on the host without pausing the render loop.
+export async function watchVisualStability(page, options, pageIssues) {
+  const progressPrefix = '[ship-stability:frame] ';
+  let last = { phase: 'starting observer', submitted: 0 };
+  let watchdog, refresh;
+  const stalled = new Promise((_, reject) => {
+    const stop = () => reject(new Error('Ship stability stopped receiving fresh frames'));
+    refresh = () => {
+      clearTimeout(watchdog);
+      watchdog = setTimeout(stop, PRESENTATION_STALL_MS + PROTOCOL_GRACE_MS);
+    };
+    refresh();
+  });
+  function progress(message) {
+    if (message.type() !== 'debug' || !message.text().startsWith(progressPrefix)) return;
+    let update;
+    try { update = JSON.parse(message.text().slice(progressPrefix.length)); } catch { return; }
+    if (!Number.isSafeInteger(update?.submitted) || update.submitted <= last.submitted) return;
+    last = update;
+    refresh();
+  }
+  try {
+    page.on('console', progress);
+    return await withPlaywrightDeadline(options.sampleMs + (options.resolveMs ?? 0) + PROTOCOL_GRACE_MS,
+      () => new Error('Ship stability sampling exceeded its presentation and resolution budgets'),
+      () => Promise.race([stalled, sampleVisualStability(page, { ...options, progressPrefix })]));
+  } catch (error) {
+    const pageErrors = summarizeIssues(pageIssues?.errorIssues());
+    throw new Error(`${error.message}. Last progress: ${JSON.stringify({ ...last, pageErrors })}`, { cause: error });
+  } finally {
+    clearTimeout(watchdog);
+    page.off('console', progress);
+  }
+}
+
 export async function sampleVisualStability(page, options) {
   return page.evaluate(bindShipMeshIdentityObserver(async ({
     frames,
@@ -128,6 +164,8 @@ export async function sampleVisualStability(page, options) {
     resolveFrameCap,
     resolveMs,
     sampleMs,
+    stallMs,
+    progressPrefix,
     playerLodSettleFrames,
     playerReadableScreenRadiusPx,
     playerMinVisibleAuthoredSurfaces,
@@ -194,21 +232,31 @@ export async function sampleVisualStability(page, options) {
       maxShipCount = Math.max(maxShipCount, ships.length);
       finalShips = ships;
       if (frame >= warmupFrames) inspectFrame(frame, ships);
+      if (progressPrefix) {
+        const pending = unresolvedTrack(frame + 1)?.lastShip;
+        const failure = failures[0];
+        console.debug(progressPrefix + JSON.stringify({
+          phase: frame + 1 < frames ? 'sampling' : pending ? 'resolving' : 'finishing',
+          sampled: frame + 1, submitted: lastSubmission, tick: window.SF?.state?.tick,
+          pending: pending && { id: pending.id, state: pending.authoredState, preparation: pending.authoredPreparePhase },
+          firstFailure: failure && { frame: failure.frame, id: failure.ship?.id, reason: failure.reason },
+        }));
+      }
     };
 
     // Only extend the sample for a hull still missing from the current picture.
-    const hasUnresolvedRelevantTrack = frame => {
+    const unresolvedTrack = frame => {
       for (const track of tracks.values()) {
-        if (!track.sawTerminal && track.lastFrame === frame - 1) return true;
+        if (!track.sawTerminal && track.lastFrame === frame - 1) return track;
       }
-      return false;
     };
 
     // Wait on the renderer's real submit counter. A parked tab or a stopped game
     // must never earn repeated "stable" samples of one picture. Timers only check the deadline.
     let lastSubmission = 0;
     const nextPresentation = async deadline => {
-      while (wallNow() < deadline) {
+      const stallAt = wallNow() + stallMs;
+      while (wallNow() < Math.min(deadline, stallAt)) {
         const submitted = window.SF?.state?.render?.worldSubmittedFrames;
         if (Number.isSafeInteger(submitted) && submitted > lastSubmission) {
           lastSubmission = submitted;
@@ -219,13 +267,16 @@ export async function sampleVisualStability(page, options) {
           const timer = setTimeout(() => { cancelAnimationFrame(id); resolve(); }, 250);
         });
       }
+      if (stallAt <= deadline) {
+        throw new Error(`No fresh presentation after ${frame} frames, last submission ${lastSubmission}, tick ${window.SF?.state?.tick}`);
+      }
       return false;
     };
     let frame = 0;
     const sampleStart = wallNow();
     const sampleDeadline = sampleStart + sampleMs;
     while (frame < frames) {
-      if (!await nextPresentation(Math.min(sampleDeadline, wallNow() + 30_000))) {
+      if (!await nextPresentation(sampleDeadline)) {
         throw new Error(`Only ${frame}/${frames} fresh frames in ${Math.round(wallNow() - sampleStart)}ms, last submission ${lastSubmission}, tick ${window.SF?.state?.tick}`);
       }
       sampleFrame(frame++);
@@ -234,7 +285,7 @@ export async function sampleVisualStability(page, options) {
     // still owes the same never-resolved verdict at the budget below.
     const frameCap = Math.max(frames, Number(resolveFrameCap) || 0);
     const resolveDeadlineMs = wallNow() + Math.max(0, Number(resolveMs) || 0);
-    while (frame < frameCap && hasUnresolvedRelevantTrack(frame)
+    while (frame < frameCap && unresolvedTrack(frame)
         && await nextPresentation(resolveDeadlineMs)) sampleFrame(frame++);
     inspectedFrameCount = Math.max(0, frame - warmupFrames);
     // The grace is measured against the window actually inspected: a ship must resolve within the
@@ -1032,7 +1083,7 @@ export async function sampleVisualStability(page, options) {
     function roundFinite(value) {
       return Number.isFinite(value) ? Number(value.toFixed(3)) : value;
     }
-  }), options);
+  }), { ...options, stallMs: PRESENTATION_STALL_MS });
 }
 
 function readIntArg(name, fallback) {

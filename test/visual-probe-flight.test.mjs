@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import test from 'node:test';
 import * as THREE from 'three';
 import { noteBodyDrawn } from '../src/render/entityMeshVisibility.js';
@@ -7,7 +8,7 @@ import { createTimeEffects, readLocalTimeEffectsSnapshot, applyRemoteTimeEffects
 import { createLoadSession, createLoadRequirement } from '../src/core/loadSession.js';
 import { FixedStepClock } from '../src/core/clock.js';
 import { captureFlightCanvas, exerciseControls, flightResponse, observeFlightControls, readFlightFrame } from '../scripts/probe-flight-visual.mjs';
-import { sampleVisualStability } from '../scripts/probe-ship-visual-stability.mjs';
+import { sampleVisualStability, watchVisualStability } from '../scripts/probe-ship-visual-stability.mjs';
 
 test('visual admission waits for the player, the submitted world and the actual veil release', t => {
   const player = { alive: true, hull: 1, mesh: {} };
@@ -90,12 +91,67 @@ test('stability counts only distinct submissions and rejects a missing final shi
     fn();
   });
   t.after(() => { delete globalThis.window; delete globalThis.requestAnimationFrame; });
-  const result = await sampleVisualStability({ evaluate: (fn, args) => fn(args) }, {
-    frames: 3, warmupFrames: 1, minInspectedFrames: 2, sampleMs: 1000,
+  const page = new EventEmitter();
+  const submissions = [];
+  page.evaluate = (fn, args) => {
+    t.mock.method(console, 'debug', text => {
+      submissions.push(JSON.parse(text.slice(args.progressPrefix.length)).submitted);
+      page.emit('console', { type: () => 'debug', text: () => text });
+    });
+    return fn(args);
+  };
+  const result = await watchVisualStability(page, {
+    frames: 3, warmupFrames: 1, minInspectedFrames: 2, sampleMs: 1000, resolveMs: 90_000,
   });
+  assert.deepEqual(submissions, [1, 2, 3]);
+  assert.equal(page.listenerCount('console'), 0);
   assert.equal(callbacks, 4);
   assert.equal(result.inspectedFrameCount, 2);
   assert.equal(result.failures[0].reason, 'player-ship-missing-from-final-visual-snapshot');
+});
+
+test('the host reports a stalled page with the last fresh frame, failure and browser error', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const page = new EventEmitter();
+  let report;
+  page.evaluate = (_, { progressPrefix }) => {
+    report = row => page.emit('console', {
+      type: () => 'debug', text: () => progressPrefix + JSON.stringify(row),
+    });
+    return new Promise(() => {}); // stalled renderer, even its page timers cannot run
+  };
+  const result = watchVisualStability(page, { sampleMs: 360_000, resolveMs: 90_000 }, {
+    errorIssues: () => [{ type: 'error', text: 'WebGL context lost' }],
+  });
+  const failed = assert.rejects(result, error => {
+    assert.match(error.message, /stopped receiving fresh frames/);
+    assert.match(error.message, /"sampled":90.*"submitted":105.*"tick":1000/);
+    assert.match(error.message, /visible-ship-root-hidden/);
+    assert.match(error.message, /WebGL context lost/);
+    return true;
+  });
+  await Promise.resolve();
+  t.mock.timers.tick(34_000);
+  report({ phase: 'resolving', sampled: 90, submitted: 105, tick: 1000, firstFailure: { reason: 'visible-ship-root-hidden' } });
+  t.mock.timers.tick(34_000);
+  await new Promise(setImmediate);
+  assert.equal(page.listenerCount('console'), 1, 'a fresh picture extended the inactivity timer');
+  report({ submitted: 105, tick: 1001 }); // old picture, even though the simulation kept moving
+  t.mock.timers.tick(1000);
+  await failed;
+  assert.equal(page.listenerCount('console'), 0);
+});
+
+test('a blocked observer still has the original combined sample, drain and protocol deadline', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const page = new EventEmitter();
+  page.evaluate = () => new Promise(() => {});
+  const failed = assert.rejects(watchVisualStability(page, { sampleMs: 1000, resolveMs: 2000 }),
+    /exceeded its presentation and resolution budgets.*starting observer/);
+  await Promise.resolve();
+  t.mock.timers.tick(8000);
+  await failed;
+  assert.equal(page.listenerCount('console'), 0);
 });
 
 // Exercise the serialized browser callback against real Three objects and the production
@@ -138,21 +194,37 @@ function stabilityScene(t) {
     return entity;
   }
   const player = ship(1, 0);
-  function sample(update) {
+  function sample(update, resolveMs = 500) {
     globalThis.requestAnimationFrame = fn => setImmediate(() => {
-      update?.(render.worldSubmittedFrames);
-      render.worldSubmittedFrames++;
+      if (update?.(render.worldSubmittedFrames) !== false) render.worldSubmittedFrames++;
       fn();
     });
     return sampleVisualStability({ evaluate: (fn, args) => fn(args) }, {
       frames: 3, warmupFrames: 0, minInspectedFrames: 3, sampleMs: 1000,
-      resolveMs: 500, resolveFrameCap: 5, pendingGraceFrames: 1,
+      resolveMs, resolveFrameCap: 5, pendingGraceFrames: 1,
       playerLodSettleFrames: 0, playerReadableScreenRadiusPx: 80,
       authoredBodyProof: { minSurfaceCount: 1, minRadiusRatio: 0.2, minDiagonalRatio: 0.5 },
     });
   }
   return { player, ship, sample, world, render, state };
 }
+
+test('an expired sample with too few distinct pictures always fails', async t => {
+  const { sample } = stabilityScene(t);
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  await assert.rejects(sample(() => { now += 1001; return false; }), /Only 1\/3 fresh frames/);
+});
+
+test('a late arrival within grace cannot hide a stopped renderer while resolving', async t => {
+  const { sample, ship } = stabilityScene(t);
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  await assert.rejects(sample(frame => {
+    if (frame === 2) ship(532, 10).mesh.userData.authoredAssetState = 'compiling-pipelines';
+    if (frame === 3) { now += 30_001; return false; }
+  }, 90_000), /No fresh presentation after 3 frames/);
+});
 
 test('the camera catches an overlapping hidden hull, excludes the departed one and never updates the scene', async t => {
   const { player, ship, sample, world } = stabilityScene(t);
