@@ -92,9 +92,17 @@ function swinging({ player, push }, core) {
 
 /** Cross into round two swinging `core`, and hold its speed up against each of the two stops a round makes. */
 function crossSwinging(t, h, core) {
-  const { state, heard } = h, speeds = new Map(), swing = swinging(h, core);
+  const { state, heard } = h, motion = new Map(), swing = swinging(h, core);
+  const { stops, restore } = watchSettles(h, [core]);
+  const impacts = new Map();
+  const off = h.bus.on('physics:impact', p => {
+    if ((p.aId === core.id || p.bId === core.id) && p.impulse > (impacts.get(state.tick)?.impulse ?? 0)) {
+      impacts.set(state.tick, { impulse: p.impulse, x: p.normal.x, z: p.normal.z });
+    }
+  });
+  const sample = () => motion.set(state.tick, { x: core.vel.x, z: core.vel.z });
   h.nextRound(() => {
-    speeds.set(state.tick, speed(core));
+    sample();
     // The pilot goes on swinging it through the break, and leaves it alone as each stop comes.
     const planned = heard['run:wavePlanned'][0]?.tick;
     if (state.run.phase !== 'cleanup' && !(state.tick > planned + 2 && state.tick < planned + SURVIVAL_WAVE_INTRO_TICKS - 3)) return;
@@ -104,12 +112,28 @@ function crossSwinging(t, h, core) {
     swing();
   });
   h.step();
-  speeds.set(state.tick, speed(core));
+  sample();
+  off();
+  restore();
   for (const name of ['run:wavePlanned', 'run:waveStarted']) {
-    const { tick } = heard[name][0], [before, after] = [tick - 1, tick + 1].map(at => speeds.get(at));
+    const { tick } = heard[name][0], stop = stops.get(tick);
+    assert.ok(stop?.before.has(core), `${name} settles the room with the original core`);
+    assert.deepEqual(stop.after.get(core), stop.before.get(core), `${name} preserved both velocity components`);
+    const prior = motion.get(tick - 1), next = motion.get(tick + 1);
+    const before = Math.hypot(prior.x, prior.z), after = Math.hypot(next.x, next.z);
     t.diagnostic(`${name}: ${before.toFixed(1)} WU/s the tick before, ${after.toFixed(1)} the tick after`);
     assert.ok(before > 20, `${name} meets it moving (${before})`);
-    assert.ok(Math.abs(after - before) < 0.05 * before, `${name}: ${before} to ${after}`);
+    assert.ok(Math.abs(Math.hypot(...stop.after.get(core)) - before) < 0.05 * before);
+    // A real wall contact on the next step can take away normal speed.
+    // The rock must still carry its motion along the wall through the card.
+    const hit = impacts.get(tick + 1);
+    if (hit) {
+      const along = v => (v.x * hit.z - v.z * hit.x) / Math.hypot(hit.x, hit.z);
+      assert.ok(Math.abs(along(prior)) > 20 && Math.abs(along(next) - along(prior)) < 0.05 * Math.abs(along(prior)),
+        `${name} tangential speed: ${along(prior)} to ${along(next)}`);
+    } else {
+      assert.ok(Math.abs(after - before) < 0.05 * before, `${name}: ${before} to ${after}`);
+    }
   }
 }
 
