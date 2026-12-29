@@ -1,17 +1,10 @@
 #!/usr/bin/env node
 // M3 career cohorts hard gate (repair) — nine independent career×horizon runs.
 //
-// Run: node scripts/check-m3-career-cohorts.mjs
+// Run: node scripts/check-m3-career-cohorts.mjs [--write-fixture]
 // Exit 0 only when cohort assertions pass.
 
-import {
-  closeSync,
-  mkdirSync,
-  openSync,
-  statSync,
-  unlinkSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
@@ -28,48 +21,17 @@ const FIXTURE_DIR = join(ROOT, 'test', 'fixtures', 'm3-career-cohorts');
 const CAMPAIGN_DIR = join(ROOT, '.campaign', 'm3-career-cohorts');
 const REPORT_PATH = join(FIXTURE_DIR, 'cohort-report.v2.json');
 const CAMPAIGN_PATH = join(CAMPAIGN_DIR, 'cohort-report.v2.json');
-const REPORT_LOCK_PATH = join(CAMPAIGN_DIR, 'cohort-report.v2.__lock');
-const REPORT_LOCK_STALE_MS = 30_000;
-const REPORT_LOCK_WAIT_MS = 10_000;
-const lockWait = new Int32Array(new SharedArrayBuffer(4));
+const updateFixture = process.argv.includes('--write-fixture');
 
-function publishReports(text) {
-  const deadline = performance.now() + REPORT_LOCK_WAIT_MS;
-  let lockFd = null;
-
-  while (lockFd === null) {
-    try {
-      lockFd = openSync(REPORT_LOCK_PATH, 'wx');
-    } catch (err) {
-      if (err?.code !== 'EEXIST') throw err;
-      try {
-        if (Date.now() - statSync(REPORT_LOCK_PATH).mtimeMs > REPORT_LOCK_STALE_MS) {
-          unlinkSync(REPORT_LOCK_PATH);
-          continue;
-        }
-      } catch (statErr) {
-        if (statErr?.code !== 'ENOENT') throw statErr;
-        continue;
-      }
-      if (performance.now() >= deadline) {
-        throw new Error(`timed out publishing cohort reports: ${REPORT_LOCK_PATH}`);
-      }
-      Atomics.wait(lockWait, 0, 0, 25);
-    }
-  }
-
+// A failed check must not leave a partial report or change the checked-in example.
+function publish(path, text) {
+  mkdirSync(dirname(path), { recursive: true });
+  const tmp = path + '.' + process.pid + '.tmp';
   try {
-    // Both destinations receive the same deterministic bytes. The runtime remains
-    // console-only, so concurrent gates cannot churn or disagree on report content.
-    writeFileSync(REPORT_PATH, text);
-    writeFileSync(CAMPAIGN_PATH, text);
+    writeFileSync(tmp, text);
+    renameSync(tmp, path);
   } finally {
-    closeSync(lockFd);
-    try {
-      unlinkSync(REPORT_LOCK_PATH);
-    } catch (err) {
-      if (err?.code !== 'ENOENT') throw err;
-    }
+    rmSync(tmp, { force: true });
   }
 }
 
@@ -91,11 +53,11 @@ summary.elapsedMs = elapsedMs;
 summary.gate = 'check-m3-career-cohorts';
 summary.generatedNote = 'Nine independent sims (career×horizon) plus 3 seeds/career at 30m and a prospector-only save data round-trip with simplified continuation; finalizeLoadedGame is not exercised. Rates are per-horizon earnedValue/min. Strategies use live economy, mission, travel, shipyard, tech, and save authorities; production prices and gate bands are unchanged.';
 
-mkdirSync(FIXTURE_DIR, { recursive: true });
-mkdirSync(CAMPAIGN_DIR, { recursive: true });
 const fixtureSummary = { ...summary };
 delete fixtureSummary.elapsedMs;
-publishReports(`${JSON.stringify(fixtureSummary, null, 2)}\n`);
+const json = `${JSON.stringify(fixtureSummary, null, 2)}\n`;
+publish(CAMPAIGN_PATH, json);
+if (updateFixture && summary.ok) publish(REPORT_PATH, json);
 
 const pad = (s, w) => String(s).padEnd(w);
 const padL = (s, w) => String(s).padStart(w);
@@ -172,7 +134,7 @@ if (summary.multiSeed) {
   }
 }
 console.log(`  authority: live=${summary.authorityMatrix.live.length} adapters=${summary.authorityMatrix.adapter_warning.length}`);
-console.log(`  report: ${REPORT_PATH}`);
+if (updateFixture && summary.ok) console.log(`  report: ${REPORT_PATH}`);
 console.log(`  campaign: ${CAMPAIGN_PATH}`);
 console.log(`  runtime ${elapsedMs} ms`);
 console.log(`  balanceTuning: ${summary.authorityMatrix.balanceTuning}`);

@@ -26,12 +26,14 @@ let gateRun = null;
 
 function runGateOnce() {
   if (gateRun) return gateRun;
+  const before = readFileSync(REPORT);
   const stdout = execFileSync(process.execPath, ['scripts/check-m3-career-cohorts.mjs'], {
     cwd: ROOT,
     encoding: 'utf8',
     maxBuffer: 16 * 1024 * 1024,
   });
-  gateRun = { stdout, json: JSON.parse(readFileSync(REPORT, 'utf8')) };
+  assert.deepEqual(readFileSync(REPORT), before, 'normal checks must leave the tracked fixture alone');
+  gateRun = { stdout, json: JSON.parse(readFileSync(CAMPAIGN, 'utf8')) };
   return gateRun;
 }
 
@@ -180,7 +182,7 @@ test('authority matrix documents live missions+save; no balance retune claim', (
   }));
 });
 
-test('gate script writes campaign + fixture reports and exits 0', () => {
+test('gate script publishes the campaign report without updating the fixture', () => {
   const { stdout, json } = runGateOnce();
   assert.match(stdout, /\[check-m3-career-cohorts\] PASS/);
   assert.equal(existsSync(REPORT), true);
