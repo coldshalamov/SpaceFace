@@ -370,6 +370,7 @@ test('the marks sit on the authored marks: the chain strings the border the char
   assert.ok(ioGate, 'the Io gate is authored geography');
   const ioDelta = bearingDelta(lane.activityAnchor.localPos, ioMark, ioGate.pos);
   assert.ok(ioDelta < 0.05, `lane leg aims at the Io gate bearing (${(ioDelta * 180 / Math.PI).toFixed(2)} deg off)`);
+  assert.ok(Math.abs(distanceFromPocketAnchor(ioMark.offset) - 110) < 0.01, 'retain the convoy turning radius');
 
   // The log cutter's yard leg aims at the customs station the cut plate sells to.
   const logSalvor = activityActorSlotById('tethys_log_salvor');

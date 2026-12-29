@@ -64,6 +64,10 @@ test('native Tethys physical clearance observation', async () => {
     }
   }
   assert.equal(nativeClearances.length,12);
+  assert.deepEqual(observed.map(row=>row.phase), ['handoff','handoff','handoff','jettison','jettison','jettison']);
+  const [a,b]=observed[0].actors;
+  assert.ok(Math.hypot(a.vel.x-b.vel.x,a.vel.z-b.vel.z)<=8,'both hulls settled for the swap');
+  assert.ok(Math.abs(Math.hypot(a.pos.x-b.pos.x,a.pos.z-b.pos.z)-112)<12,'the two ships met on their own sides of the cache');
   console.log('TETHYS_NATIVE_SHAPES '+JSON.stringify(nativeClearances));
   console.log('TETHYS_NATIVE_CLEARANCE '+JSON.stringify(observed));
   for(const row of observed) for(const clearance of row.actorClearances) assert.ok(clearance.clearance>=4);

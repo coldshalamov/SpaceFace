@@ -1503,12 +1503,21 @@ const tethysQueueActors = Object.freeze([
     ], { lawful: true }),
 ]);
 
+// The line points to the current gate even if its approach moves. Keep the
+// short outbound turn in the same camera band and retain the saved mark id.
+function tethysIoLeg() {
+  const gate = requireRecord(tethysAnchors.gates.find(g => g.to === 'sector_io_reach'), 'Tethys Io gate');
+  const dx = gate.pos.x - tethysLaneZone.center.x, dz = gate.pos.z - tethysLaneZone.center.z;
+  const scale = 110 / Math.hypot(dx, dz);
+  return mark('tethys_lane_io_leg', dx * scale, dz * scale, 'activity:tethys-lane-io-leg');
+}
+
 const tethysLaneActors = Object.freeze([
   // The lane's own sentence: convoys run this line. Inbound leg resolves to the real hub berth;
   // the outbound leg sits on the Io gate's true bearing — the artery, end to end.
   tethysActor('tethys_lane_convoy', tethysLaneId, 'hauler', 'hauler', point(-26, 18),
     'tethys_lane_run', 24, [
-      mark('tethys_lane_io_leg', 80.47, 74.98, 'activity:tethys-lane-io-leg'),
+      tethysIoLeg(),
       mark('tethys_lane_hub_leg', 47.61, -96.94, 'dest:station_tethys'),
     ], { receiptType: 'freight:arrival' }),
   // The patrol walking the lane while the convoy runs it: a beat across the artery's quadrants,
@@ -1570,10 +1579,13 @@ const tethysGarrisonActors = Object.freeze([
       mark('tethys_garrison_watch_a', 95.2, -39.4, 'activity:tethys-garrison-watch-a'),
       mark('tethys_garrison_watch_b', 95.2, 39.4, 'activity:tethys-garrison-watch-b'),
     ], { lawful: true }),
-  tethysActor('tethys_garrison_overwatch', tethysGarrisonId, 'patrol', 'patrol', point(-36, 12),
-    'tethys_garrison_overwatch_arc', 26, [
-      mark('tethys_garrison_overwatch_out', 103, 0, 'activity:tethys-garrison-overwatch-out'),
-      mark('tethys_garrison_overwatch_back', -63.4, 81.2, 'activity:tethys-garrison-overwatch-back'),
+  // The first sweep crosses the inbound count before Kess. A free keg
+  // can roll clear under a patrol hull. A missing patrol, a player tow or
+  // a blocked arc still leaves the courier to judge the real corridor.
+  tethysActor('tethys_garrison_overwatch', tethysGarrisonId, 'patrol', 'patrol', point(-81, 35),
+    'tethys_garrison_overwatch_arc', 18, [
+      mark('tethys_garrison_overwatch_out', 22, -122, 'activity:tethys-garrison-overwatch-out'),
+      mark('tethys_garrison_overwatch_back', -106, 65, 'activity:tethys-garrison-overwatch-back'),
     ], { lawful: true }),
 ]);
 

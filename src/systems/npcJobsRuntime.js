@@ -5132,6 +5132,7 @@ export const npcJobsRuntime = {
       ? (job.routeIndex + 1) % job.route.length : job.routeIndex;
     const waypoint = slot === 'tethys_quiet_keeper' ? job.route[quietIndex] : this._ceresRealTargetWaypoint(job);
     if (!waypoint?.pos) return null;
+    if (quietPair && waypoint.id === 'tethys:quiet-meet:hold') return { pos: waypoint.pos, reach: 12, quietMeeting: true };
     const cutStop = slot === 'helios_starter_cutter' && this._heliosCutWaypoint(job);
     if (cutStop && cutStop.waypoint === waypoint) {
       const rock = this._starterRockForMinerJob(entry, cutStop);
@@ -5182,8 +5183,9 @@ export const npcJobsRuntime = {
     const profile = resolvePropulsionProfile(entity, this.state);
     const cutter = !!entry.worldRecordId && entry.worldRecordId === this._heliosStarterMinerRecordId;
     const planningSpeed = heliosCutterReturnPace(cutter, entry.job, distance, Math.min(isTallyPassageJob(entry.job) || target.cinderglassPhysical ? target.navigationSpeed || 40 : 40, entry.job.speed || 35));
-    if (isTallyPassageJob(entry.job) || target.cinderglassPhysical === true) {
-      // A count mark needs lateral-drift cancellation, not a heading-only orbit.
+    if (isTallyPassageJob(entry.job) || target.cinderglassPhysical === true || target.quietMeeting) {
+      // Side slip can orbit a mark indefinitely. The Quiet pair must also
+      // settle below the handoff speed before cargo can leave the runner.
       const stopRadius = target.stopRadius ?? target.reach * 0.5;
       const closing = Math.min(planningSpeed, Math.max(0, distance - stopRadius) * 0.6);
       const vx = dx / Math.max(1, distance) * closing - (vel?.x || 0);

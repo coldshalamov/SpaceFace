@@ -264,8 +264,22 @@ test('full roster naturally clears original keg without player intervention or a
  h.state.input={...h.state.input,moveX:0,moveZ:0,turnIntent:0,brake:true,boost:false,fire:false};
  assert.equal(h.state.traffic.freighters.filter(r=>r.authoredActivityCast).length,12);
  let arrivals=0;h.sim.bus.on('freight:arrival',p=>{if(p.freighterKey===id)arrivals++;});
- let everHeld=false;
- for(let i=0;i<60*160&&k.data.itinerary.legSeq===0;i++){h.step();everHeld ||= Number.isFinite(k.data.itinerary.tallyPassage?.firstHeldAt);}
+ const watch=h.state.entityList.find(e=>e.data?.activityActorSlotId==='tethys_garrison_overwatch');
+ const native=h.physics._sg02;
+ let everHeld=false,swept=false;
+ for(let i=0;i<60*160&&k.data.itinerary.legSeq===0;i++){
+  h.step();
+  everHeld ||= Number.isFinite(k.data.itinerary.tallyPassage?.firstHeldAt);
+  if(!swept && Math.hypot(watch.pos.x-keg.pos.x,watch.pos.z-keg.pos.z)<50){
+   for(const collider of native.records.get(watch.id).colliders){
+    native.world.contactPairsWith(collider,other=>{
+     if(native._colliderOwners.get(other.handle)?.rec.entity!==keg || other.isSensor())return;
+     native.world.contactPair(collider,other,manifold=>{swept ||= manifold.numContacts()>0;});
+    });
+   }
+  }
+ }
+ assert.ok(swept,'the working patrol physically moved the original keg');
  assert.equal(k.data.itinerary.legSeq,1);
  assert.equal(arrivals,1);
  assert.equal(k.data.itinerary.previousTallyPassage.reason,'clear');
