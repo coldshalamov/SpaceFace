@@ -8,7 +8,26 @@ import { matrix, modes, scenes, score, tune, shortlist } from './model.mjs';
 import assert from 'node:assert/strict';
 
 const read = path => JSON.parse(readFileSync(path,'utf8'));
-export function driver(text) {
+
+// Loaded only inside the disposable profile worker. Sample the measured
+// steps, excluding startup and warmup. Retain self samples, not stack dumps.
+export function cpuSites(nodes) {
+  const sites=new Map();
+  let total=0;
+  for (const {callFrame:f,hitCount:n} of nodes) {
+    if (!n || f.functionName==='(idle)') continue;
+    total+=n;
+    const source=f.url.match(/\/(src|vendor|engine|scripts)\/(.+)$/);
+    if (!source && f.functionName!=='(garbage collector)' && !f.url.startsWith('wasm:')) continue;
+    const file=source ? source[1]+'/'+source[2]+':'+(f.lineNumber+1) : f.url.startsWith('wasm:')?'wasm':'v8';
+    const key=file+' '+(f.functionName || '(anonymous)');
+    sites.set(key,(sites.get(key)||0)+n);
+  }
+  return [...sites].sort((a,b)=>b[1]-a[1]).slice(0,12)
+    .map(([site,hits])=>({site,hits,percent:Math.round(1000*hits/total)/10}));
+}
+
+export function driver(text,{sample=false}={}) {
   const inject = (anchor, replacement) => {
     assert(text.split(anchor).length === 2,'Unsupported bench version at ' + anchor.slice(0,48));
     text=text.replace(anchor,()=>replacement);
@@ -28,6 +47,18 @@ export function driver(text) {
         cpuTimes.push`);
   inject('out.ticks = times.length;', `out.audit = { travel: Math.round(travel*1000)/1000, shots, alive: !!player()?.alive };
     out.ticks = times.length;`);
+  if (sample) {
+    inject('const total = WARM + STEPS;', `const total = WARM + STEPS;
+    const {Session}=await import('node:inspector/promises');
+    const cpuSession=new Session();
+    cpuSession.connect();
+    await cpuSession.post('Profiler.enable');`);
+    inject('if (i === WARM) {', "if (i === WARM) {\n        await cpuSession.post('Profiler.start');");
+    inject('out.ticks = times.length;', `out.ticks = times.length;
+    const cpuResult=await cpuSession.post('Profiler.stop');
+    cpuSession.disconnect();
+    out.cpuSites=(${cpuSites})(cpuResult.profile.nodes);`);
+  }
   return text;
 }
 
@@ -35,8 +66,8 @@ export function driver(text) {
 // may add a benchmark mode (e.g. light enemies) that the base never had.
 // Profiles depend on matching instrumentation and light fixtures on both rigs.
 export function pairedDriver(base,candidate,{light,tail}={}) {
-  const code=driver(base);
-  const same=code===driver(candidate);
+  const code=driver(base,{sample:tail});
+  const same=code===driver(candidate,{sample:tail});
   if (light) assert(code.includes('lightHeld'), 'No Blood support in the base driver');
   if (light || tail) assert(same, 'Profiles and light fixtures need matching benchmark versions');
   return {code,same};
@@ -100,7 +131,9 @@ export function collect(req, load) {
       assert.deepEqual(p.row,row);
       if(p.error) throw Error(p.error);
       if(req.tests?.length) assert.deepEqual(p.passed,req.tests,'Missing focused test results');
-      return score(row,p.samples);
+      const report=score(row,p.samples);
+      if (row.mode==='profile') report.cpuSites=p.samples.find(s=>s.side==='candidate').run.cpuSites;
+      return report;
     } catch(e) {
       return {...row,verdict:'incomplete',error:String(e.message).split('\n')[0].slice(0,200)};
     }
@@ -124,6 +157,8 @@ export function markdown(req,rows) {
   for(const r of rows) {
     if(r.error) lines.push('- '+r.key+' · '+r.error.replace(/[^a-zA-Z0-9 _.,:()/-]/g,' '));
     if(r.profile?.length) lines.push('- '+r.key+' · subsystem p95 (change) · '+r.profile.map(p=>p.id+' '+p.p95+' ('+p.delta+')').join(', '));
+    if(r.cpuSites?.length) lines.push('- '+r.key+' · candidate self samples · '+r.cpuSites.slice(0,6)
+      .map(p=>p.percent+'% '+p.site.replace(/[^a-zA-Z0-9 _.,:()/-]/g,' ')).join(', '));
     if(req.mode==='confirm' && r.p95) lines.push('- '+r.key+' · pair changes '+r.p95.join('%, ')+'%');
   }
   return lines.join('\n')+'\n';
