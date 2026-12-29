@@ -432,7 +432,7 @@ const REGION_KEPLER = freezeRegion({
         factionId: 'faction_reach',
         size: 'M',
         services: ['black_market', 'repair', 'refuel', 'missions'],
-        chartNote: 'The Bazaar under the capsized Void-Reach: stolen cargo in, surplus out, favors priced.',
+        chartNote: 'The Bazaar under the capsized Void-Reach trades stolen cargo for surplus. Fly north from the berth, then west to the Flight Deck’s gold wires.',
         repGated: true,
       },
     ],
@@ -453,7 +453,7 @@ const REGION_KEPLER = freezeRegion({
         flavorTargetRef: 'landmark_c8_flight_deck',
         discoveryPlate: {
           title: 'The Flight Deck',
-          body: 'The carrier Void-Reach died upside-down. Reach stalls now crowd its upturned belly while launch rails hang over the market like teeth.',
+          body: 'The carrier Void-Reach died upside down. Reach stalls crowd its belly, launch rails hanging like teeth. Brake on gold north of the hull. Face east and thrust to launch.',
         },
       },
       { id: 'poi_kepler_stash', type: 'cache', name: 'Raider Stash', hidden: true },

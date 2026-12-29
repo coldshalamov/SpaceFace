@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { holdfastClampSpot } from '../src/characters/holdfastRules.js';
 import { HOLDFAST } from '../src/data/holdfast.js';
+import { KEPLER_DECK as deck, keplerWireZ } from '../src/data/keplerDeck.js';
 import { TRITON_WAKE } from '../src/data/tritonWake.js';
 import { SHEPHERD12 } from '../src/data/shepherd12.js';
 import { shepherd12Spec, shepherd12MemberSpec, shepherd12FragmentSpec } from '../src/systems/shepherd12.js';
@@ -29,8 +30,8 @@ function view(site) {
   };
   const r = { state, scene };
   let now = 0;
-  function frame() {
-    presentFrontierLandmark(r, now += .25);
+  function frame(at = (now += .25)) {
+    presentFrontierLandmark(r, at);
     if (!r._frontierLandmark) return null;
     const { mesh } = r._frontierLandmark;
     assert.ok(mesh.count <= mesh.instanceMatrix.count);
@@ -191,4 +192,67 @@ test('the Tide projects a live patrol shelter, brake approach and earned fragmen
   assert.equal(countInk(frame(), 0xffb142), 0);
   d.alive = false;
   assert.equal(frame().count, 0);
+});
+
+test('Kepler · cable payout, low brackets and return arrows track worker state in a single draw', () => {
+  const { state, pilot, scene, frame } = view(deck);
+  pilot.occupantGeneration = 7;
+  pilot.pos.z += deck.offset;
+  assert.equal(frame(), null, 'no floating wires without the resident carrier');
+  const port = { x: deck.start.x - 560, z: deck.start.z };
+  const bag = {
+    pois: [{ id: 77, poiId: deck.poiId, pos: { ...deck.start } }],
+    stations: [{ stationId: 'station_kepler_scar', pos: port }],
+  };
+  const server = { ...state, world: { ...state.world, activeSector: bag }, tick: 1, simTime: 1 };
+  const differ = createDomainDiffer(), domains = new Map();
+  function publish() {
+    for (let i = 0; i < 15; ++i) {
+      for (const u of differ.diff(server, server.tick++).updates) {
+        applyDomainPathUpdate(domains, structuredClone(u));
+      }
+    }
+    state.world.activeSector = domains.get('world.activeSector');
+    return frame(server.simTime);
+  }
+  const mesh = publish(), n = mesh.count;
+  assert.equal(scene.children.length, 1);
+  assert.ok(n > 80 && n < 200);
+  assert.ok(countInk(mesh, 0xfffef1) > 10, 'in the middle catch window');
+  assert.ok(countInk(mesh, 0xffb142) > 20);
+  assert.equal(countInk(mesh, 0x66ffac), 0);
+  const matrix = mesh.instanceMatrix.array;
+  const gap = () => keplerWireZ(0, server.simTime) - deck.halfWidth / 2;
+  assert.ok(Math.abs(matrix[14] - gap()) < .01);
+  pilot.pos.y = -62;
+  state.settings.video.motionReduce = true;
+  server.simTime = 3;
+  publish();
+  assert.equal(matrix[13], -67);
+  assert.ok(Math.abs(matrix[14] - gap()) < .01, 'real winches still move with reduced motion');
+  assert.ok(countInk(mesh, 0x79faff) > 24);
+  bag.keplerWire = { phase: 'catch', index: 0, id: 1, generation: 7 };
+  pilot.pos.x += deck.wires[0] - 19;
+  const held = countInk(publish(), 0x66ffac);
+  assert.ok(held > 10);
+  assert.equal(matrix[12], deck.wires[0] - 9.5, 'cable pays out to the live ship');
+  pilot.occupantGeneration++;
+  assert.equal(countInk(frame(), 0x66ffac), 0);
+  pilot.occupantGeneration--;
+  bag.keplerWire.phase = 'ready';
+  assert.ok(countInk(publish(), 0x66ffac) > held);
+  bag.keplerWire.phase = 'launch';
+  assert.equal(countInk(publish(), 0x66ffac), 20);
+  assert.equal(matrix[12], deck.wires[0], 'the wire falls back on launch');
+  delete bag.keplerWire;
+  assert.equal(countInk(publish(), 0x66ffac), 0);
+  pilot.pos = { x: port.x, z: port.z + 70 };
+  assert.equal(frame().count, n + 18, 'route around outbound traffic');
+  state.nav = { autopilot: { active: true } };
+  assert.equal(frame().count, n);
+  state.missions.active.push({ status: 'active', type: 'race', params: {} });
+  assert.equal(frame().visible, false);
+  state.world.currentSectorId = 'sector_helios';
+  assert.equal(frame(), null);
+  assert.equal(scene.children.length, 0);
 });

@@ -1,5 +1,7 @@
 import { entityIndexReady } from '../core/entityIndexRead.js';
 import { TRITON_WAKE } from '../data/tritonWake.js';
+import { KEPLER_DECK } from '../data/keplerDeck.js';
+import { leaveKeplerDeck, updateKeplerDeck } from './keplerDeck.js';
 import { offerWakeFoil, releaseWakeFoil, retireWake, updateTritonWake } from './tritonWake.js';
 import { queryLane, queryTypes } from '../core/entityQuery.js';
 import { syncEntitySectorMembership } from '../core/entityIndex.js';
@@ -293,6 +295,7 @@ export const environmentalMachinery = {
     this._mouthIds = new Map();
     this._fissureVisit = null;
     this._wakeRig = null;
+    this._deck = this._deckAdvice = null;
     this._reefPhaseOut = {};
     this._reefFieldPatch = { strength: 0 };
     this._reefFieldRegistered = false;
@@ -518,6 +521,8 @@ export const environmentalMachinery = {
     updateStageKillers(state, this.bus, _dt, this._weatherHelpers);
     this._industryDt = Number.isFinite(_dt) ? _dt : 0;
     const sectorId = state?.mode === 'flight' ? state.world?.currentSectorId : null;
+    if (sectorId === KEPLER_DECK.sectorId) updateKeplerDeck(this, state, _dt);
+    else if (this._deck) leaveKeplerDeck(this);
     if (sectorId === TRITON_WAKE.sectorId) updateTritonWake(this, state, _dt);
     else if (this._wakeRig && state?.world?.currentSectorId !== TRITON_WAKE.sectorId) retireWake(this);
     const inOrchard = sectorId === ANVIL_ORCHARD.sectorId;
@@ -3286,6 +3291,8 @@ export const environmentalMachinery = {
   },
 
   _clear(why) {
+    if (this._deck && why !== 'inactive_route') leaveKeplerDeck(this);
+    if (why !== 'inactive_route') this._deckAdvice = null;
     if (why === 'save_loaded') this._wakeRig = null;
     else if (this._wakeRig && why !== 'inactive_route') retireWake(this);
     this._announcedSectorLaw = null;

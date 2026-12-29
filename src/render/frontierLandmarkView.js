@@ -1,12 +1,14 @@
-// AN-1, the Tide and the survey foil share one close-range light kit.
+// Frontier machinery shares one close-range light kit.
 // The shapes take their positions and cues from the simulation rules.
 import * as THREE from 'three';
 import { holdfastCatchSpeed, holdfastClampSpot } from '../characters/holdfastRules.js';
 import { shepherd12Bearing, shepherd12Cast, shepherd12Shelter, shepherd12Shy } from '../characters/shepherd12Rules.js';
 import { HOLDFAST } from '../data/holdfast.js';
 import { SHEPHERD12 as tide } from '../data/shepherd12.js';
+import { KEPLER_DECK as deck, keplerDeckPresent, keplerWireAt, keplerWireZ } from '../data/keplerDeck.js';
 import { TRITON_WAKE as wake, wakeSlope, wakeWidth, wakeZ } from '../data/tritonWake.js';
 import { activeRaceMission } from '../systems/racingSteer.js';
+import { isRacingCorridorSession } from '../world/racingCorridor.js';
 import { readFrameOrigin } from './frameCoordinates.js';
 
 const ICE = 0x79faff, BLUE = 0x3592d4, TEAL = 0x277fa0, GOLD = 0xffb142;
@@ -53,7 +55,8 @@ function makeLights(scene, site) {
   const mesh = new THREE.InstancedMesh(casting(), new THREE.MeshBasicMaterial({
     vertexColors: true, toneMapped: false,
   }), CAPACITY);
-  mesh.name = site === HOLDFAST ? 'AN-1 · four ice jaws' : site === tide ? 'The Tide · three shelters' : 'Triton · the inner curl';
+  mesh.name = site === HOLDFAST ? 'AN-1 · four ice jaws' : site === tide ? 'The Tide · three shelters'
+    : site === deck ? 'Void-Reach · recovery strip' : 'Triton · the inner curl';
   mesh.frustumCulled = false; // Dynamic bounds. Proximity checked before mounting.
   mesh.count = 0;
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -299,10 +302,72 @@ function wave(view, state, now, reduced) {
   }
 }
 
+// The lamps are projections of the winch mouths, not collision hulls.
+// Their spill on the low shelf stays beneath the pilot through a dive.
+function recoveryStrip(view, state, p, t, reduce) {
+  const { box } = view;
+  const y = Math.min(0, p.pos.y || 0) - 5;
+  const phase = reduce ? 0 : (t * 4) % 6;
+  const near = keplerWireAt(p.pos.x - deck.start.x, p.pos.z - deck.start.z, t);
+  const bag = state.world.activeSector, latch = bag.keplerWire;
+  const line = latch && latch.id === p.id && latch.generation === (p.occupantGeneration ?? null) ? latch : null;
+  const flying = line?.phase === 'launch', launch = flying || line?.phase === 'ready';
+  const deep = (p.pos.y || 0) < deck.low;
+  for (let i = 0; i < deck.wires.length; i++) {
+    const x = deck.start.x + deck.wires[i], z = deck.start.z + keplerWireZ(i, t);
+    const held = !flying && line?.index === i;
+    const ink = held ? JADE : near === i && !line ? WHITE : GOLD;
+    for (let side = -1; side <= 1; side += 2) {
+      const lip = z + side * deck.halfWidth;
+      // Split the cable at the real contact point to show the payout.
+      const dx = held ? p.pos.x - x : 0, dz = held ? p.pos.z - lip : z - lip;
+      box(ink, x + dx / 2, y, lip + dz / 2, Math.hypot(dx, dz), .88, held ? 2.3 : 1.25, Math.atan2(dz, dx));
+      box(ink, x, y + 1, lip, 8, 4, 3);
+      box(EDGE, x, y - .4, lip + side * 4, 13, 2.7, 5);
+      box(STEEL, x, y + .5, lip + side * 8, 18, 5.2, 4);
+      for (let j = -1; j <= 1; j += 2) {
+        box(ink, x + j * 6, y + 3.4, lip + side * 8, 3, 1.5, 5);
+        // A bracket at either edge shows the window in which X bites.
+        box(ink, x + j * (deck.reach - 6), y, lip, 12, 1.6, 2);
+        box(ink, x + j * deck.reach, y, lip - side * 6, 2, 1.6, 12);
+        box(deep ? ICE : BLUE, x + j * 23, y - 2, lip + side * 9, 10, 1, 2);
+      }
+      for (let j = 1; j <= 3; j++) {
+        box(deep ? ICE : BLUE, x, y - j * 5.3, lip + side * 8, 3.4, 2.7, 3.4);
+      }
+    }
+  }
+  const z = deck.start.z + deck.offset;
+  // The same track carries launches east and returning pilots west.
+  const returning = !line && p.pos.x < deck.start.x - 160 && (p.vel?.x || 0) > -48;
+  for (let i = 0; i < 6; i++) {
+    const x = deck.start.x - 186 - i * 26;
+    const shade = launch ? (phase >= i && phase < i + 1 ? WHITE : JADE) : returning ? GOLD : ICE;
+    for (let side = -1; side <= 1; side += 2) {
+      box(shade, x, y, z + side * 7, 18, 1.7, 2.8, side * (returning ? -.85 : .85));
+      box(shade, x, y, z + side * 42, 16, 1.6, 1.75);
+    }
+  }
+  // A freight platform can stand right across the straight line out of
+  // the berth. Mark the outside turn only for a pilot starting that leg.
+  const port = bag.stations?.find(st => st.stationId === 'station_kepler_scar')?.pos;
+  if (!returning || !port || state.nav?.autopilot?.active
+      || Math.hypot(port.x - p.pos.x, port.z - p.pos.z) > 295) return;
+  for (let side = -1; side <= 1; side += 2) {
+    for (let i = 0; i < 3; ++i) {
+      box(GOLD, port.x + side * 6, y, z - 24 - i * 24, 17, 1.4, 2.2, -side * .85);
+    }
+    for (let i = 0; i < 6; ++i) {
+      box(GOLD, port.x + 12 + i * 29, y, z + side * 6, 17, 1.4, 2.2, -side * .85);
+    }
+  }
+}
+
 export function presentFrontierLandmark(renderer, now) {
   const { state, scene } = renderer;
   const sector = state.world?.currentSectorId;
-  const site = sector === HOLDFAST.sectorId ? HOLDFAST : sector === wake.sectorId ? wake : sector === tide.sectorId ? tide : null;
+  const site = sector === HOLDFAST.sectorId ? HOLDFAST : sector === wake.sectorId ? wake
+    : sector === tide.sectorId ? tide : sector === deck.sectorId ? deck : null;
   let view = renderer._frontierLandmark;
   if (view && view.site !== site) { disposeFrontierLandmark(renderer); view = null; }
   const p = state.entities?.get(state.playerId);
@@ -310,6 +375,7 @@ export function presentFrontierLandmark(renderer, now) {
   if (!scene || !site || !p?.alive || state.mode !== 'flight' || state.ui?.docked
       || (state.run?.kind !== 'adventure' && state.run?.kind !== 'campaign')
       || Math.hypot(p.pos.x - anchor.x + (site === HOLDFAST ? 320 : site === wake ? -580 : 0), p.pos.z - anchor.z) > 1180
+      || (site === deck && (!keplerDeckPresent(state.world.activeSector) || isRacingCorridorSession(state)))
       || activeRaceMission(state)) {
     if (view) view.mesh.visible = false;
     return;
@@ -319,7 +385,7 @@ export function presentFrontierLandmark(renderer, now) {
   readFrameOrigin(state, origin);
   mesh.position.set(anchor.x - origin.x, 0, anchor.z - origin.z);
   mesh.visible = true;
-  if (now >= view.next || now < view.next - .2) {
+  if (site !== deck && (now >= view.next || now < view.next - .2)) {
     view.loads.length = 0;
     view.robot = view.foil = null;
     for (const e of state.entityList || []) {
@@ -334,8 +400,12 @@ export function presentFrontierLandmark(renderer, now) {
   mesh.count = 0;
   if (site === HOLDFAST) jaws(view, state, p);
   else if (site === tide) shepherd(view, state, p);
-  else wave(view, state, now, state.settings?.video?.motionReduce || state.settings?.video?.flashReduce
-    || state.settings?.accessibility?.flashReduce);
+  else {
+    const reduce = state.settings?.video?.motionReduce || state.settings?.video?.flashReduce
+      || state.settings?.accessibility?.flashReduce;
+    if (site === deck) recoveryStrip(view, state, p, now, reduce);
+    else wave(view, state, now, reduce);
+  }
   mesh.instanceMatrix.needsUpdate = true;
   if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
 }
