@@ -6,6 +6,8 @@ import { createGameState } from '../src/core/gameState.js';
 import { survivorPod, enforceCausalSurvivorPodCap } from '../src/systems/survivorPod.js';
 import { traffic } from '../src/systems/traffic.js';
 import { stationContacts } from '../src/systems/stationContacts.js';
+import { stationContactCounterValue } from '../src/data/stationContacts.js';
+import { SECTORS } from '../src/data/sectors.js';
 import { stationContactLoadBoundary, stationLifeSaveProjection } from '../src/systems/stationContactLoadBoundary.js';
 import { save } from '../src/save/saveSystem.js';
 import { buildDockArrival } from '../src/ui/dockArrival.js';
@@ -232,12 +234,15 @@ test('native player save and load boundary retain fresh station aftermath news a
 
 test('station news save projection is bounded and refuses mismatched, stale and unsafe records', () => {
   const source = { traffic: ['do not persist'], rescueNotices: {}, deeds: {} };
-  for (let index = 0; index < 30; index += 1) {
-    const sectorId = `sector_${index}`;
+  // Real sector ids: the projection now refuses unknown sectors (K4-A3).
+  const realSectors = SECTORS.map((s) => s.id);
+  for (let index = 0; index < realSectors.length; index += 1) {
+    const sectorId = realSectors[index];
     source.rescueNotices[sectorId] = { recordId: `rescued-${index}`, sectorId, simTime: index };
     source.deeds[sectorId] = { sectorId, outcome: 'defended', text: 'A hauler was defended.', simTime: index };
   }
   source.rescueNotices.bad = { recordId: 'wrong-pocket', sectorId: 'elsewhere', simTime: 1 };
+  assert.equal(Object.hasOwn(stationLifeSaveProjection({ rescueNotices: { sector_nope: { recordId: 'x', sectorId: 'sector_nope', simTime: 1 } }, deeds: {} }, 100).rescueNotices, 'sector_nope'), false, 'unknown-sector notice refused at the boundary');
   source.deeds.old = { sectorId: 'old', outcome: 'defended', text: 'Old.', simTime: 0 };
   const projected = stationLifeSaveProjection(source, 100);
   assert.equal(Object.keys(projected.rescueNotices).length, 16);
@@ -246,4 +251,196 @@ test('station news save projection is bounded and refuses mismatched, stale and 
   assert.equal(Object.hasOwn(projected, 'traffic'), false);
   assert.equal(stationLifeSaveProjection(source, 2000).deeds.old, undefined);
   assert.equal(Object.hasOwn(save._serializePlayer.call({ state: { player: {}, simTime: 0 } }), 'stationLife'), false);
+});
+
+// K4 — station contacts remember the right pilot. Durable counters/acknowledged facts ride the
+// player blob; pending rescue gossip (rescueNotices, sector-keyed) and deed news (deeds,
+// sector-keyed, TTL-bound) ride the bounded stationLife projection. Temporary traffic does not
+// persist. Harness mirrors the native-boundary tests above: contacts + load boundary on one
+// bus, save via _serializePlayer, load via save:restoring -> _restorePlayer -> save:loaded.
+function contactWorld(t, simTime = 100) {
+  const bus = createBus();
+  const state = { simTime, player: {} };
+  const contacts = { ...stationContacts };
+  const boundary = { ...stationContactLoadBoundary };
+  contacts.init({ state, bus });
+  boundary.init({ state, bus });
+  t.after(() => { boundary.destroy(); contacts.destroy(); });
+  const load = (blob, at) => {
+    if (at != null) state.simTime = at;
+    bus.emit('save:restoring', {});
+    save._restorePlayer.call({ state }, JSON.parse(JSON.stringify(blob)));
+    bus.emit('save:loaded', {});
+  };
+  const talk = (contactId, stationId) => bus.emit('ui:talkContact',
+    { contactId, stationId, role: 'barkeep', choiceId: 'rumor' });
+  return { bus, state, load, talk };
+}
+
+test('K4-A: loading an earlier independent slot drops later claim facts, counters and news (no news from B in A)', (t) => {
+  const h = contactWorld(t, 100);
+  // Slot A (earlier): genuine Tethys-sector pending news, saved before any Helios activity.
+  h.bus.emit('recovery:completed', { outcome: 'rescue', recoveryId: 'rec-A-tethys',
+    sectorId: 'sector_tethys_junction' });
+  h.bus.emit('encounter:resolved', { outcome: 'defended', encounterId: 'deed-A',
+    shape: 'freighter', sectorId: 'sector_tethys_junction' });
+  const blobA = save._serializePlayer.call({ state: h.state });
+  assert.equal(blobA.stationLife.rescueNotices.sector_tethys_junction.recordId, 'rec-A-tethys');
+  assert.equal(blobA.stationContactCounters['mara.debt'], 0);
+  // Slot B timeline (later): a Helios-sector rescue is claimed and acknowledged, and the
+  // pod-delivery counter moves. None of this may leak into the earlier slot.
+  h.state.simTime = 200;
+  h.bus.emit('recovery:completed', { outcome: 'rescue', recoveryId: 'rec-B-helios',
+    sectorId: 'sector_helios_prime' });
+  h.bus.emit('survivorPod:delivered', { rescueHullId: 9, podEntityId: 91,
+    stationId: 'station_helios', simTime: 200 });
+  h.talk('contact_b', 'station_helios');
+  h.talk('contact_b', 'station_helios');
+  assert.equal(stationContactCounterValue(h.state, 'mara.debt'), 1);
+  assert.equal(h.state.player.stationContacts.contact_b.rescueMemory.recordId, 'rec-B-helios');
+  assert.equal(h.state.player.stationContacts.contact_b.rescueMemory.acknowledged, true);
+  // Load the EARLIER independent slot A over the live B state (Continue idiom).
+  h.load(blobA, 200);
+  assert.equal(stationContactCounterValue(h.state, 'mara.debt'), 0,
+    'later counter facts must not leak into the earlier slot');
+  assert.equal(h.state.player.stationContacts.contact_b, undefined,
+    'later claimed contact record must not leak into the earlier slot');
+  assert.deepEqual(h.state.stationLife.rescueNotices, {
+    sector_tethys_junction: { recordId: 'rec-A-tethys', sectorId: 'sector_tethys_junction', simTime: 100 },
+  }, 'only slot A\'s genuine local pending news survives the load');
+  assert.equal(h.state.stationLife.deeds.sector_tethys_junction.encounterId, 'deed-A');
+  assert.deepEqual(h.state.stationLife.traffic, [], 'temporary traffic never crosses slots');
+  assert.equal(Object.hasOwn(h.state.player, 'stationLife'), false, 'transport ends at native owner');
+  // A barkeep at the A station still claims A's news...
+  h.talk('contact_a', 'station_tethys');
+  assert.deepEqual(h.state.player.stationContacts.contact_a.rescueMemory, {
+    schemaVersion: 1, recordId: 'rec-A-tethys', sectorId: 'sector_tethys_junction',
+    simTime: 100, acknowledged: false,
+  });
+  // ...while a barkeep at the B station hears no news from B in slot A.
+  h.talk('contact_b2', 'station_helios');
+  assert.equal(h.state.player.stationContacts.contact_b2.rescueMemory, undefined,
+    'no news from B appears in A');
+  assert.equal(stationContactCounterValue(h.state, 'mara.debt'), 0);
+});
+
+test('K4-A2: load boundary refuses mismatched and future-dated pending news, keeps genuine local news', (t) => {
+  const h = contactWorld(t, 100);
+  const blob = { stationContacts: {}, stationContactCounters: {},
+    stationLife: { schemaVersion: 1,
+      rescueNotices: {
+        // key says Tethys, payload says Helios: mismatched pocket, refused.
+        sector_tethys_junction: { recordId: 'mismatch-key', sectorId: 'sector_helios_prime', simTime: 50 },
+        sector_helios_prime: { recordId: 'genuine-helios', sectorId: 'sector_helios_prime', simTime: 50 },
+        // dated after the loading run's clock: refused.
+        sector_ceres_belt: { recordId: 'future-notice', sectorId: 'sector_ceres_belt', simTime: 9999 },
+      },
+      deeds: {
+        sector_tethys_junction: { sectorId: 'sector_helios_prime', outcome: 'defended',
+          text: 'mismatch deed', simTime: 50 },
+        sector_helios_prime: { sectorId: 'sector_helios_prime', outcome: 'defended',
+          text: 'genuine deed', simTime: 50 },
+      } } };
+  h.load(blob, 100);
+  assert.deepEqual(Object.keys(h.state.stationLife.rescueNotices), ['sector_helios_prime'],
+    'mismatched-key and future-dated rescue notices are refused at the load boundary');
+  assert.equal(h.state.stationLife.deeds.sector_tethys_junction, undefined,
+    'mismatched-key deed is refused at the load boundary');
+  assert.equal(h.state.stationLife.deeds.sector_helios_prime.text, 'genuine deed');
+  // Station-id validation at claim time: an unknown station maps to no sector, claims nothing,
+  // and leaves the genuine notice pending for a real local barkeep.
+  h.talk('contact_nowhere', 'station_nope');
+  assert.equal(h.state.player.stationContacts.contact_nowhere.rescueMemory, undefined);
+  assert.equal(h.state.stationLife.rescueNotices.sector_helios_prime.recordId, 'genuine-helios');
+  h.talk('contact_helios', 'station_helios');
+  assert.deepEqual(h.state.player.stationContacts.contact_helios.rescueMemory, {
+    schemaVersion: 1, recordId: 'genuine-helios', sectorId: 'sector_helios_prime',
+    simTime: 50, acknowledged: false,
+  }, 'genuine local news kept through the boundary still claims');
+});
+
+test('K4-A3: load boundary refuses pending news for a sector with no station', (t) => {
+  const h = contactWorld(t, 100);
+  const blob = { stationContacts: {}, stationContactCounters: {},
+    stationLife: { schemaVersion: 1,
+      rescueNotices: {
+        sector_helios_prime: { recordId: 'genuine-helios', sectorId: 'sector_helios_prime', simTime: 50 },
+        sector_nope: { recordId: 'unknown-sector', sectorId: 'sector_nope', simTime: 50 },
+      },
+      deeds: {} } };
+  h.load(blob, 100);
+  assert.equal(h.state.stationLife.rescueNotices.sector_helios_prime.recordId, 'genuine-helios',
+    'genuine local news kept');
+  assert.equal(h.state.stationLife.rescueNotices.sector_nope, undefined,
+    'pending news whose sector has no station is not genuine local news and must be refused');
+});
+
+test('K4-B: pending rescue news survives recovery and claims exactly once', (t) => {
+  const h = contactWorld(t, 100);
+  h.bus.emit('recovery:completed', { outcome: 'rescue', recoveryId: 'rec-A-tethys',
+    sectorId: 'sector_tethys_junction' });
+  const blob = save._serializePlayer.call({ state: h.state });
+  h.load(blob, 100);
+  assert.equal(h.state.stationLife.rescueNotices.sector_tethys_junction.recordId, 'rec-A-tethys',
+    'pending item survives save -> reload on the same station');
+  // First local barkeep claims it onto their own record (unacknowledged on this visit).
+  h.talk('contact_one', 'station_tethys');
+  assert.deepEqual(h.state.player.stationContacts.contact_one.rescueMemory, {
+    schemaVersion: 1, recordId: 'rec-A-tethys', sectorId: 'sector_tethys_junction',
+    simTime: 100, acknowledged: false,
+  });
+  assert.deepEqual(h.state.stationLife.rescueNotices, {}, 'claimed notice leaves the pending bag');
+  const countersAfterClaim = structuredClone(h.state.player.stationContactCounters);
+  // Second claim by another barkeep in the same sector is refused: no memory lands on their
+  // record, and the first claimant's acknowledgement state and every counter stay unchanged.
+  h.talk('contact_two', 'station_tethys');
+  assert.equal(h.state.player.stationContacts.contact_two.rescueMemory, undefined,
+    'second claim of the same notice is refused');
+  assert.equal(h.state.player.stationContacts.contact_one.rescueMemory.acknowledged, false,
+    'another barkeep\'s talk must not acknowledge the first claimant');
+  assert.deepEqual(h.state.player.stationContactCounters, countersAfterClaim,
+    'refused claim changes no counter');
+  // The claimant's own next meeting acknowledges (news travels on this visit, remembered on
+  // the next); a third meeting changes neither the fact nor the counters.
+  h.talk('contact_one', 'station_tethys');
+  assert.equal(h.state.player.stationContacts.contact_one.rescueMemory.acknowledged, true);
+  h.talk('contact_one', 'station_tethys');
+  assert.deepEqual(h.state.player.stationContacts.contact_one.rescueMemory, {
+    schemaVersion: 1, recordId: 'rec-A-tethys', sectorId: 'sector_tethys_junction',
+    simTime: 100, acknowledged: true,
+  });
+  assert.deepEqual(h.state.player.stationContactCounters, countersAfterClaim);
+});
+
+test('K4-C: deed news expires by simulation time on load, fresh deed news still lands', (t) => {
+  const h = contactWorld(t, 100);
+  h.bus.emit('encounter:resolved', { outcome: 'defended', encounterId: 'deed-old',
+    shape: 'freighter', sectorId: 'sector_tethys_junction' });
+  const blob = save._serializePlayer.call({ state: h.state });
+  // Boundary exactness: DEED_NEWS_TTL_S is 1800 — kept at exactly +1800, expired at +1801.
+  h.load(blob, 100 + 1800);
+  assert.equal(h.state.stationLife.deeds.sector_tethys_junction.encounterId, 'deed-old');
+  h.load(blob, 100 + 1801);
+  assert.equal((h.state.stationLife.deeds || {}).sector_tethys_junction, undefined,
+    'stale deed news expires by simulation time at the load boundary');
+  // Fresh news at the new clock still lands and displays.
+  h.bus.emit('encounter:resolved', { outcome: 'defended', encounterId: 'deed-fresh',
+    shape: 'freighter', sectorId: 'sector_tethys_junction' });
+  assert.equal(h.state.stationLife.deeds.sector_tethys_junction.encounterId, 'deed-fresh');
+});
+
+test('K4-C2: stale rescue news expires by simulation time and cannot be claimed', (t) => {
+  const h = contactWorld(t, 100);
+  h.bus.emit('recovery:completed', { outcome: 'rescue', recoveryId: 'rec-old',
+    sectorId: 'sector_tethys_junction' });
+  const blob = save._serializePlayer.call({ state: h.state });
+  const countersBefore = structuredClone(h.state.player.stationContactCounters);
+  h.load(blob, 100 + 1801);
+  assert.equal(h.state.stationLife.rescueNotices.sector_tethys_junction, undefined,
+    'stale pending rescue news must expire by simulation time at the load boundary');
+  h.talk('contact_late', 'station_tethys');
+  assert.equal(h.state.player.stationContacts.contact_late.rescueMemory, undefined,
+    'expired rescue news cannot be claimed');
+  assert.deepEqual(h.state.player.stationContactCounters, countersBefore,
+    'expired claim changes no counter');
 });

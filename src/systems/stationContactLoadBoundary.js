@@ -7,6 +7,7 @@ import {
   normalizeStationContactRecord,
   normalizeRescueMemory,
 } from '../data/stationContacts.js';
+import { SECTOR_BY_ID } from '../data/sectors.js';
 
 const STATION_LIFE_NEWS_VERSION = 1;
 const MAX_RESCUE_NOTICES = 16;
@@ -27,6 +28,8 @@ export function stationLifeSaveProjection(raw, simTime = 0) {
     if (Object.keys(rescueNotices).length >= MAX_RESCUE_NOTICES) break;
     const notice = normalizeRescueMemory(rawNotice);
     if (!notice || notice.sectorId !== sectorId || notice.simTime > now
+      || !SECTOR_BY_ID.has(sectorId)
+      || now - notice.simTime > DEED_NEWS_TTL_S
       || ['__proto__', 'constructor', 'prototype'].includes(sectorId)) continue;
     rescueNotices[sectorId] = {
       recordId: notice.recordId, sectorId: notice.sectorId, simTime: notice.simTime,
@@ -39,6 +42,7 @@ export function stationLifeSaveProjection(raw, simTime = 0) {
       || typeof deed.outcome !== 'string' || !deed.outcome
       || !Number.isFinite(deed.simTime) || deed.simTime < 0 || deed.simTime > now
       || now - deed.simTime > DEED_NEWS_TTL_S
+      || !SECTOR_BY_ID.has(sectorId)
       || ['__proto__', 'constructor', 'prototype'].includes(sectorId)) continue;
     const id = sectorId.slice(0, 96);
     if (id !== sectorId) continue;

@@ -765,8 +765,10 @@ export const stationContacts = {
 
   _normalizeRescueNotices() {
     const life = ensureLifeState(this.state);
+    const now = Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
     for (const [sectorId, notice] of Object.entries(life.rescueNotices)) {
-      if (!notice || typeof notice !== 'object' || !notice.recordId || !notice.sectorId) {
+      if (!notice || typeof notice !== 'object' || !notice.recordId || !notice.sectorId
+        || now - (Number(notice.simTime) || 0) > DEED_NEWS_TTL_S) {
         delete life.rescueNotices[sectorId];
       }
     }
