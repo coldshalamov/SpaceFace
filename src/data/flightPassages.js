@@ -24,6 +24,12 @@ export const PASSAGE_MODELS = Object.freeze({
   ore: 'place_ore_bulk_container',
   scrap: 'place_debris_chunk',
   tank: 'place_slurry_tank',
+  wall: 'place_rockint_baffle_wall',
+  rib: 'place_rockint_support_rib',
+  arm: 'place_transfer_arm',
+  conduit: 'place_rockint_conduit_run',
+  panel: 'place_radiator_bank',
+  gantry: 'place_hab_gantry',
 });
 
 export const PASSAGE_ENTRY = -260;

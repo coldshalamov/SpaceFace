@@ -36,7 +36,8 @@ export const FRONTIER_PASSAGES = [
   },
   {
     sectorId: 'sector_kepler_scar', name: 'Inverted Catapult',
-    center: [560, 980], angle: 117, type: 'outlaw_zone',
+    bank: { index: 3, kind: 'shot' },
+    center: [560, 980], angle: -30, type: 'outlaw_zone',
     reason: 'Skim the outer rail for a munitions rack or dive under all three catapults for boost.',
     bars: [
       ['rail', 0, 0, 188, 0],
@@ -52,7 +53,7 @@ export const FRONTIER_PASSAGES = [
   },
   {
     sectorId: 'sector_orcus_shadow', name: 'The Missing Tooth',
-    center: [-2020, 40], angle: -61, type: 'anomaly_deep',
+    center: [-2020, 40], angle: 89, type: 'anomaly_deep',
     reason: 'Hook round the broken plinth for a lens or dive under the lintel to recharge your capacitor.',
     bars: [
       ['hulk', 0, 0, 158, 0],
@@ -68,13 +69,14 @@ export const FRONTIER_PASSAGES = [
   },
   {
     sectorId: 'sector_rhea_cinder', name: 'Slag Catch',
+    bank: { index: 3, kind: 'load' },
     center: [-820, -1740], angle: -132, type: 'ambush_lane',
     reason: 'Draw raiders past the loose quench tank or dive under the chute to restore shields.',
     bars: [
       ['barge', 0, 0, 146, 0],
       ['slag', -106, -149, 56, 0],
       ['spar', -156, -58, 93, 122],
-      ['slag', -191, 45, 57, 0],
+      ['truss', -191, 45, 98, 99],
       ['barge', -124, 139, 127, 32],
       ['baffle', 210, -48, 98, 62],
       ['drum', 85, 127, 41, 0],
@@ -84,7 +86,7 @@ export const FRONTIER_PASSAGES = [
   },
   {
     sectorId: 'sector_haumea_rift', name: 'The Blue Crevasse',
-    center: [1260, -1020], angle: 38, type: 'mining_belt',
+    center: [1260, -1020], angle: -129, type: 'mining_belt',
     reason: 'Follow the ice to a probe pack or dive under both drill collars to recharge your capacitor.',
     bars: [
       ['spar', 0, 0, 198, 0],
@@ -182,7 +184,7 @@ export const FRONTIER_PASSAGES = [
   },
   {
     sectorId: 'sector_eunomia_gulf', name: 'The Leaning Yard',
-    center: [-1400, -100], angle: -40, type: 'derelict_field',
+    center: [-1400, -100], angle: 94, type: 'derelict_field',
     reason: 'Round the liners for a loose hull plate or dive under the keel to recharge your capacitor.',
     bars: [
       ['hulk', 0, 0, 195, 0],
@@ -214,7 +216,7 @@ export const FRONTIER_PASSAGES = [
   },
   {
     sectorId: 'sector_dione_lane', name: 'The Second Scale',
-    center: [160, -980], angle: -16, type: 'trade_lane',
+    center: [160, -980], angle: -171, type: 'trade_lane',
     reason: 'Tow the ninety-ton test cage to TARE or dive under the balance beam to restore shields.',
     bars: [
       ['barge', 0, 0, 169, 0],

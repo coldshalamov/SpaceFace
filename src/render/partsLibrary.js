@@ -2738,11 +2738,15 @@ export function wrapShipWithAuthoredParts(entity, fallbackRoot, options = {}) {
 }
 
 export function buildAuthoredPlaceProp(entity, options = {}) {
+  function allowLowEye(root) {
+    const keel = entity?.data?.passageKeel;
+    if (root && keel > 0) root.userData.cameraPassage = (_x, y) => y < root.position.y - keel - 2;
+    return root;
+  }
   const placeFile = placeFileForEntity(entity);
   if (!placeFile) {
     const data = entity && entity.data || {};
-    // Procedural-only place families have no registered GLB by design; the fallback
-    // builder owns their geometry, so return it directly instead of an empty admit.
+    // Procedural families have no registered GLB. They use the same keel clearance as packed models.
     const pid = String(data.placeId || '');
     if (pid.startsWith('alien_growth_') || pid.startsWith('machine_')
       || pid.startsWith('place_hab_') || pid.startsWith('place_rockint_')
@@ -2750,14 +2754,14 @@ export function buildAuthoredPlaceProp(entity, options = {}) {
       || resolveSectorWreckLandmark(entity)) {
       const visual = buildFallbackPlaceProp(entity);
       if (visual) installVisualBounds(visual, true);
-      return visual;
+      return allowLowEye(visual);
     }
     return null;
   }
   const fallbackRoot = options.fallbackRoot && options.fallbackRoot.isObject3D
     ? options.fallbackRoot
     : buildFallbackPlaceProp(entity, placeFile);
-  return wrapPlacePropWithAuthoredPart(entity, fallbackRoot, placeFile, options);
+  return allowLowEye(wrapPlacePropWithAuthoredPart(entity, fallbackRoot, placeFile, options));
 }
 
 /**
@@ -3586,10 +3590,6 @@ function wrapPlacePropWithAuthoredPart(entity, fallbackRoot, placeFile, options 
   if (geologySkin) delete boundary.userData.asteroidInstanceBody;
   boundary.userData.kind = 'place';
   boundary.userData.placeId = entity.data && entity.data.placeId || placeFile.replace(/^places\//, '').replace(/\.glb$/, '');
-  // Only this span can admit a low stern eye. A high camera and the
-  // other hulls on the same ray still go through the normal roof walk.
-  const keel = entity.data?.passageKeel;
-  if (keel > 0) boundary.userData.cameraPassage = (_x, y) => y < boundary.position.y - keel - 2;
   // POI places carry declared authored draw size in data.placeTargetRadius â€” the compose draws
   // the envelope at ~2x it (resolvePlaceDrawScale's poi targetScale), so it is a tight upper
   // bound for the pending-bounds stamp, never overestimating like a census radius would.

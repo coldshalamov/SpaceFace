@@ -20,6 +20,7 @@
 // no owner call.
 
 import { PASSAGE_BY_SECTOR, PASSAGE_MODELS } from './flightPassages.js';
+import { VAULT_BY_SECTOR } from './wreckVaults.js';
 
 // The whole loaded tub is dismantled in one admitted batch: 20t of ore,
 // with its remaining 4t consumed as container/processing loss. No empty tub.
@@ -876,7 +877,8 @@ export function crackerRunLoadRecovery(entity) {
 export function worldLoadRecovery(entity) {
   const d = entity?.data;
   if (entity?.type !== 'wreck' || !d?.worldOneOff) return null;
-  const site = PASSAGE_BY_SECTOR[d.homeSectorId];
+  const site = d.oneOffId?.startsWith?.('vault_')
+    ? VAULT_BY_SECTOR[d.homeSectorId] : PASSAGE_BY_SECTOR[d.homeSectorId];
   if (site && d.worldOneOff === true && d.oneOffId === site.id + '_load'
       && d.identityKey === 'worldOneOff:' + d.oneOffId && d.placeId === PASSAGE_MODELS[site.load[0]]) {
     return site.recovery;

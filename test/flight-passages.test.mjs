@@ -35,7 +35,7 @@ function rig(site) {
   }));
   state.playerId = ship.id;
   materializePassage(sys, sector, active);
-  const rows = state.world.dressing.rows;
+  const rows = state.world.dressing.rows.filter(e => e.data.passageId === site.id);
   const load = state.entityList.find(e => e.data?.oneOffId === site.id + '_load');
   return { state, ctx, ship, active, rows, load, at, sys, sector, bus };
 }
@@ -63,8 +63,10 @@ test('every sector charts the open mouth and mounts one physical, recoverable lo
     assert.equal(load.mass, site.load[3]);
     assert.ok(load.data.masslineTetherable && load.data.worldRecordId && load.mass < 100);
     assert.equal(load.data.salvagePool[site.load[5]], site.load[6]);
-    assert.equal(state.entityList.filter(e => e.type === 'wreck').length, 1);
-    assert.equal(dropDressingSector(state, sector.id), site.bars.length);
+    assert.equal(state.entityList.filter(e => e.data?.oneOffId === site.id + '_load').length, 1);
+    const totalRows = state.world.dressing.rows.length;
+    assert.equal(dropDressingSector(state, sector.id), totalRows);
+    assert.equal(state.world.dressing.rows.length, 0);
   }
 });
 
@@ -196,8 +198,11 @@ test('either direction pays through the real resource owners, including a swept 
   }
 });
 
-test('a flyover, skipping a turn, teleport and a dead hull do not count', () => {
+test('autopilot, a flyover, skipping a turn, teleport and a dead hull do not count', () => {
   const f = rig(FLIGHT_PASSAGES[2]), events = instrument(f);
+  f.state.nav.autopilot.active = true;
+  traverse(f, [approach, exit], PASSAGE_DEPTH);
+  f.state.nav.autopilot.active = false;
   traverse(f, [approach, exit], 70);
   traverse(f, [exit, [-290, 5], approach], 0);
   traverse(f, [approach, exit], PASSAGE_DEPTH, 30000);

@@ -2,6 +2,7 @@ import {
   DEG, PASSAGE_BY_SECTOR, PASSAGE_MODELS, PASSAGE_APPROACH, passagePoint,
 } from '../data/flightPassages.js';
 import { modelTruthRow } from '../data/modelTruth.js';
+import { VAULT_BY_SECTOR } from '../data/wreckVaults.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { insertDressingRow } from './dressingTable.js';
 import { stampSolidDressing } from './solidDressing.js';
@@ -17,8 +18,14 @@ function forFlight(state, id) {
 
 export function passageReservation(state, id, list) {
   const site = forFlight(state, id);
-  if (site) list.push({
+  if (!site) return;
+  list.push({
     pos: sectorLocalToGlobalForSector(passagePoint(site, 0, 0), id),
+    radius: PASSAGE_APPROACH,
+  });
+  const vault = VAULT_BY_SECTOR[id];
+  if (vault) list.push({
+    pos: sectorLocalToGlobalForSector(passagePoint(vault, 0, 0), id),
     radius: PASSAGE_APPROACH,
   });
 }
@@ -27,22 +34,36 @@ export function passageReservation(state, id, list) {
 // to keep 2D contacts lateral. For a flying underpass that would seal the gap.
 // Use the actual span and beam, with rounded ends so glancing hits slide off.
 export function passageBarSpec(site, i) {
-  const [key, x, z, length, yaw] = site.bars[i];
+  const [key, x, z, length, yaw, underpass = x === 0] = site.bars[i];
   const placeId = PASSAGE_MODELS[key];
   const model = modelTruthRow(placeId);
   const scale = length / model.bounds.size[0];
-  const radius = model.gameplay.entityRadius * scale;
+  const drawRadius = model.gameplay.entityRadius * scale;
+  // Rail kits size their art from a smaller reference than their actual
+  // half-width. Projectile broadphase must still visit both physical tips.
+  const radius = underpass ? Math.max(drawRadius, length / 2) : drawRadius;
   const pos = sectorLocalToGlobalForSector(passagePoint(site, x, z), site.sectorId);
   const data = {
-    name: site.name, placeId, placeRadius: radius, visualRadius: radius, placeScale: 1,
+    name: site.name, placeId, placeRadius: drawRadius, visualRadius: drawRadius, placeScale: 1,
     sectorId: site.sectorId, homeSectorId: site.sectorId, worldDressing: true,
-    passageId: site.id, worldRecordId: site.id + '/structure/' + i,
+    worldOneOff: true, worldRecordId: site.id + '/structure/' + i,
   };
+  // Procedural places take scale in tens of WU. The kit's two gantry legs
+  // span 15.5 at its reference size and the solid slab (without lugs) 33.6.
+  if (key === 'gantry') data.scale = drawRadius / 10 * 17 / 15.5;
+  else if (key === 'baffle') data.scale = drawRadius / 10 * 32.4 / 33.6;
+  else if (radius !== drawRadius) data.scale = drawRadius / 10;
+  if (site.walls) data.vaultId = site.id;
+  else data.passageId = site.id;
+  if (site.bank?.index === i) {
+    data.passageBank = site.bank.kind;
+    if (site.bank.kind === 'shot') data.surfaceMaterial = 'plate';
+  }
   const physicsBody = { dynamic: false, material: 'prop', radius, revision: 0 };
-  if (x === 0) {
+  if (underpass || data.passageBank) {
     const half = Math.min(26, model.bounds.size[2] * scale / 2);
     const arm = (length / 2 - half) / radius;
-    data.passageKeel = Math.max(half, -model.bounds.min[1] * scale);
+    if (underpass) data.passageKeel = Math.max(half, -model.bounds.min[1] * scale);
     physicsBody.collisionProxyManifest = {
       schemaVersion: 1, id: data.worldRecordId, referenceRadius: 'radius',
       primitives: [{ id: 'span', kind: 'capsule', ax: -arm, az: 0, bx: arm, bz: 0, r: half / radius }],
@@ -68,11 +89,20 @@ export function passageLoad(site) {
 export function materializePassage(owner, sector, active) {
   const site = forFlight(owner.state, sector.id);
   if (!site || active.dressing.some(row => row.passageId === site.id)) return;
+  const vault = VAULT_BY_SECTOR[sector.id];
+  const first = mount(owner, sector, active, site);
+  if (vault) mount(owner, sector, active, vault);
+  openPassage(active, site, first, vault);
+}
+
+function mount(owner, sector, active, site) {
+  let first;
   for (let i = 0; i < site.bars.length; i++) {
     const spec = passageBarSpec(site, i);
     const row = insertDressingRow(owner.state, spec);
-    if (i === 0) openPassage(active, site, row);
+    if (i === 0) first = row;
     active.dressing.push({ id: row.id, placeId: spec.data.placeId, pos: { ...row.pos }, passageId: site.id });
   }
   owner._spawnWorldOneOffs(sector, active, passageLoad(site));
+  return first;
 }

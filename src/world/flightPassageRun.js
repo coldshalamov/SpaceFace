@@ -9,8 +9,8 @@ const WINDOW = 16;
 const RECHARGE = 12;
 const RESOURCE = { charge: 'capacitor', boost: 'boost', shield: 'shield' };
 
-export function openPassage(active, site, first) {
-  attempts.set(active, { site, first, lastAward: -Infinity, dir: 0 });
+export function openPassage(active, site, first, vault) {
+  attempts.set(active, { site, first, vault, lastAward: -Infinity, dir: 0 });
 }
 
 function currentAttempt(state) {
@@ -28,6 +28,11 @@ export function belowPassage(state, ship) {
   const { cos, sin, spans } = a.site;
   const dx = ship.pos.x - a.first.pos.x, dz = ship.pos.z - a.first.pos.z;
   const x = dx * cos + dz * sin, z = dz * cos - dx * sin;
+  if (a.vault && Math.abs(x - a.vault.offset) < 229 && Math.abs(z) < 233) {
+    // The vault is bounded by full-depth walls. Stay under adjoining decks
+    // until the pilot asks to climb, or emerges through the end of the wreck.
+    return true;
+  }
   return Math.abs(x) < 130 && z > spans[0][2] - 80 && z < spans[spans.length - 1][2] + 80;
 }
 
@@ -66,7 +71,7 @@ export function observePassage(state, bus) {
   if (!a) return;
   const p = state.entities.get(state.playerId);
   if (!p?.alive || !p.pos || p.flags?.docked || state.mode !== 'flight'
-    || state.jump?.state === 'JUMPING' || state.player?.autopilot?.active) {
+    || state.jump?.state === 'JUMPING' || state.nav?.autopilot?.active || state.player?.autopilot?.active) {
     a.dir = 0;
     return;
   }
