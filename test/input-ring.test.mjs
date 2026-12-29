@@ -255,6 +255,22 @@ test('a pad tap between two draws survives a pending worker reply', t => {
   assert.deepEqual(samples.map(d => d.frame.pads[0].buttons[7].value), [0, 1, 0]);
 });
 
+async function workerFlight(t) {
+  const sim = createSimHost();
+  t.after(() => sim.shutdown());
+  const init = await sim.init({ profile: 'production', seed: 4242, bridgeAll: true, scenarioContract });
+  const { state, runtime } = sim.host;
+  state.mode = 'flight';
+  state.playerId = runtime.spawn({
+    type: 'ship', isPlayer: true, team: 0, pos: { x: 0, z: 0 }, radius: 4, mass: 12, hull: 100, hullMax: 100,
+  }).id;
+  let tick = 0;
+  const step = (steps, commands = []) => sim.tick({
+    tick: ++tick, steps, ackJournalEnd: init.initRebuild?.end ?? 0, commands, generation: 0,
+  });
+  return { state, sim, step };
+}
+
 test('down and up survive back pressure and a pose', async t => {
   const f = liveTransportLane(t);
   f.state.timeScale = 0;
@@ -280,18 +296,7 @@ test('down and up survive back pressure and a pose', async t => {
   }
   for (let i = 1; i < wire.length; i++) assert.ok(wire[i].seq > wire[i - 1].seq);
 
-  const sim = createSimHost();
-  t.after(() => { try { sim.shutdown(); } catch (_) { /* teardown */ } });
-  const init = await sim.init({ profile: 'production', seed: 4242, bridgeAll: true, scenarioContract });
-  const { state, runtime } = sim.host;
-  state.mode = 'flight';
-  state.playerId = runtime.spawn({
-    type: 'ship', isPlayer: true, team: 0, pos: { x: 0, z: 0 }, radius: 4, mass: 12, hull: 100, hullMax: 100,
-  }).id;
-  let tick = 0;
-  const step = (steps, commands, generation = 0) => sim.tick({
-    tick: ++tick, steps, ackJournalEnd: init.initRebuild?.end ?? 0, commands, generation,
-  });
+  const { sim, state, step } = await workerFlight(t);
   await step(1, [wire[0]]);
   assert.equal(state.input.fire, true, 'the down edge reached the simulation');
   await step(1, [wire[1]]);
@@ -301,6 +306,44 @@ test('down and up survive back pressure and a pose', async t => {
   const frames = sim.host.inputHistory.toFrames().slice(-3);
   assert.deepEqual(frames.map(frame => frame.input.fire), [true, true, false]);
   assert.ok(frames.every(frame => frame.tick > 0));
+});
+
+test('a lost UI keyup cannot swallow a new flight release while a worker reply is pending', async t => {
+  const f = liveTransportLane(t);
+  f.state.timeScale = 0;
+  const key = (code, pressed, extra) => laneDomEvent({
+    type: pressed ? 'keydown' : 'keyup', code, pressed, ...extra,
+  });
+  const keys = ['KeyJ', 'KeyF', 'KeyZ'];
+  for (const code of keys) key(code, true, { blocked: true });
+  const first = f.commands()[0];
+  for (const code of keys) key(code, true, { repeat: true });
+  // Both real presses arrive before the worker acknowledges the UI input.
+  for (let i = 0; i < 2; i++) {
+    for (const code of keys) {
+      key(code, true);
+      if (i === 0 || code !== 'KeyJ') key(code, false);
+    }
+  }
+  key('KeyJ', true, { repeat: true });
+  assert.equal(f.commands().length, 1);
+  f.worker.publish({
+    commandSequence: first.commandSequence, stateTick: 0, simTime: 0, lifecycleGeneration: 0,
+    clockDiagnostics: { appliedCommandSequence: first.commandSequence, steps: 0 },
+  }, { deliver: f.receive });
+  const { state, step } = await workerFlight(t);
+  state.settings.controls.bindings = { fire: ['KeyJ'], shove: ['KeyZ'] };
+  await step(0, f.commands().flatMap(message => message.commands));
+  const samples = [];
+  for (let i = 0; i < 5; i++) {
+    await step(1);
+    const { fire, actions } = state.input;
+    samples.push([fire, actions.massline.latch, actions.shove.pressed]);
+  }
+  assert.deepEqual(samples, [
+    [true, true, true], [false, false, true], [true, true, false],
+    [true, false, false], [true, false, false],
+  ]);
 });
 
 test('a run boundary discards queued flight edges and stamps the new run', t => {

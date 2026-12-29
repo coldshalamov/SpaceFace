@@ -605,12 +605,15 @@ export function applyFlightKeyEvent(host, event = {}) {
     keys[code] = false;
     return false;
   }
-  if (!pressed && swallowed[code]) {
+  if (swallowed[code]) {
+    // A fresh flight press owns its release even if the old UI keyup was lost.
+    // Discrete repeats already returned above, so they cannot clear this guard.
     delete swallowed[code];
-    keys[code] = false;
-    return false;
+    if (!pressed) {
+      keys[code] = false;
+      return false;
+    }
   }
-  if (repeatRearmsHeldKey) delete swallowed[code];
   const wasDown = !!keys[code];
   applyFlightKeyTransition(keys, transitionFlightKeyState(host.state, keys, {
     code, pressed, blocked: false,
