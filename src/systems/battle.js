@@ -458,12 +458,7 @@ export const battle = {
       },
       count: () => this._broodCount(),
       /** Bury and tell what has died since the last step, while its round is still the live one. */
-      settle: () => {
-        const t = this._table;
-        if (!t || t.idle()) return;
-        t.world.call.reap();
-        this._drain(t);
-      },
+      settle: () => this._settleDeaths(),
     };
   },
 
@@ -763,8 +758,31 @@ export const battle = {
     h[L.H_ZN] = n;
   },
 
-  /** Read the step's news once, in order, and tell the owner of each. Kills are told together at the end. */
+  _settleDeaths() {
+    const table = this._table;
+    if (!table || table.idle()) return;
+    // Damage listeners can kill another held ship during a receipt. Never
+    // start a second reader at the beginning of the same native event list.
+    if (this._draining) { this._reapPending = true; return; }
+    table.world.call.reap();
+    this._drain(table);
+  },
+
   _drain(table) {
+    const epoch = this._epoch;
+    this._draining = true;
+    try {
+      for (;;) {
+        this._reapPending = false;
+        this._readEvents(table);
+        if (!this._reapPending || epoch !== this._epoch) break;
+        table.world.call.reap();
+      }
+    } finally { this._draining = false; }
+  },
+
+  /** Read the step's news once, in order, and tell the owner of each. Kills are told together at the end. */
+  _readEvents(table) {
     const world = table.world, state = this.state, origin = table.origin, list = this._outside;
     const meta = this.kinds().meta;
     const dead = [];

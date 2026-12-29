@@ -11,7 +11,7 @@ import { battle } from '../../src/systems/battle.js';
 import { save } from '../../src/save/saveSystem.js';
 import { validatePhysicsSavePayload } from '../../src/save/physicsSaveValidation.js';
 
-async function heldRaider(t, credit = 0) {
+async function heldRaider(t, credit = 0, count = 1) {
   await preloadBattleCore();
   const state = createGameState(47);
   state.mode = 'flight';
@@ -40,8 +40,8 @@ async function heldRaider(t, credit = 0) {
   campaign.init(ctx);
   t.after(() => { campaign.destroy(); physicsOwner.destroy(); fight.destroy(); });
   fight.deserialize({ v: 1, packs: [{ id: 'raid', factionId: 'faction_reach', share: 0.5, xp: 1,
-    cleared: true, next: 1, left: 0, wave: 1, wait: 0,
-    rows: [['reaver_pirate', 40, 0, 0, 0, 1, 0, 8, 0, 0, credit, 0]] }] });
+    cleared: true, next: count, left: 0, wave: 1, wait: 0,
+    rows: Array.from({ length: count }, (_, n) => ['reaver_pirate', 40 + 40 * n, 0, 0, 0, 1, 0, 8, 0, 0, credit, n]) }] });
   fight.placePacks();
   const table = fight._ensureTable();
   fight._birth(table, pilot);
@@ -85,6 +85,24 @@ test('a held raider saves only as a free pack member, never as a second native b
     { bodies: remaining, lines: ['normal'], contacts: [[...remaining, 17]] });
   assert.equal(Object.hasOwn(native.bodies, held.id), false);
   assert.deepEqual(Object.keys(native.attachments), ['normal']);
+});
+
+test('a held raider killed after the battle step pays before a same-tick save, exactly once', async t => {
+  const { fight, held, pilot, bus, table } = await heldRaider(t, 0, 2);
+  const { CLASS, GEN } = table.world.mark;
+  const slot = CLASS.indexOf(ENEMY);
+  const second = fight.bodies.take(`light:${slot}:${GEN[slot]}`);
+  assert.ok(second?.data.lightRow);
+  const receipts = [];
+  bus.on('light:killed', p => {
+    receipts.push([p.removedCount, p.count, p.rows[0].share]);
+    if (receipts.length === 1) fight.bodies.died(second, pilot.id);
+  });
+  assert.ok(fight.bodies.died(held, pilot.id));
+  assert.equal(fight.serialize(), undefined);
+  assert.deepEqual(receipts, [[1, 1, 0.5], [1, 1, 0.5]], 'both kills paid before either row leaves the save');
+  fight.update(1 / 60);
+  assert.equal(receipts.length, 2);
 });
 
 test('a held raider keeps only unspent kill credit through a second Continue', async t => {

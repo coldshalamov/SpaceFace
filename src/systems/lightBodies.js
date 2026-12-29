@@ -435,10 +435,14 @@ export function createLightBodies(battle) {
       const credited = thrown || entry.creditUntil > (s.simTime || 0) || battle._credited(killerId);
       const cause = causeOfKill(lethal);
       if (thrown && cause === L.C_CRASH) battle._how.set(`${entry.slot}:${entry.gen}`, 'thrown');
+      const raider = battle.packs?.tagAt(entry.slot, entry.gen);
       bury(entry, cause, credited);
       battle.helpers.removeEntity?.(e.id, { reason: 'light_dead' });
       e.alive = false;
       noteActivityEntityDied(s, e);
+      // A dead pack row is absent from an end-of-step save. Finish its
+      // normal Blood kill receipt now, before the next save can omit it.
+      if (raider) battle._settleDeaths();
       return true;
     },
 
