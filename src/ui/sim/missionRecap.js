@@ -217,6 +217,7 @@ export function objectiveText(m) {
     case 'demolition':
       return `${p.variant === 'guarded_tower' ? 'Knock down the picketed tower' : 'Knock down the marked tower'}${inSector(m)}`;
     case 'rescue_under_fire':
+      if (p.rescueOrder) return p.rescueOrder;
       return tgt > 1
         ? `Pull ${prog}/${tgt} life pods out of ${contractSectorName(m, 'the field')}`
         : `Pull the life pods out of ${contractSectorName(m, 'the field')}`;

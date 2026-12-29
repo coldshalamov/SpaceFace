@@ -1697,6 +1697,10 @@ export const missionBoardOps = {
       // The board dossier reads summary: it carries the authored brief where the pilot accepts the job.
       offer.summary = workSite.brief;
       if (workSite.mass) offer.params.massU = workSite.mass;
+      if (workSite.rescue) {
+        offer.params.rescueFrameId = workSite.rescue.poiId;
+        offer.params.rescueOrder = workSite.line;
+      }
     }
     if (withPart) offer.brief = offer.summary = `${offer.brief} ${withPart}`;
     offer.destStationId = info.id;

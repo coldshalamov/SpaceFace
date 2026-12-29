@@ -244,7 +244,7 @@ export function authoredRescuePosition(state, px, pz, actor, index, fallback) {
   return actor.hostile && !outsideMissionPortSafety(state, pos) ? fallback : pos;
 }
 
-export function rescuePodSpec(m, actor, index, pos, rot) {
+export function rescuePodSpec(m, actor, index, pos, rot, berth) {
   const b2Rescue = isCampaign47aB2Rescue(m);
   const mass = Number(actor.mass) || 10;
   const hull = Number(actor.hull) || 36;
@@ -266,7 +266,11 @@ export function rescuePodSpec(m, actor, index, pos, rot) {
         packagedPropSlot: 'place',
         missionActorId: b2RescueActorIdentity(m, actor, index),
       } : { proportions: WRECK_COLLIDER_PROPORTIONS }),
-      scanLabel: actor.scanLabel || 'LIFE POD',
+      ...(berth ? {
+        name: `${berth.name} · life pod`, packagedPropFile: 'places/place_47a_rescue_capsule.glb',
+        packagedPropSlot: 'place', packagedPropRadius: 7,
+      } : {}),
+      scanLabel: berth ? `${berth.name.toUpperCase()} · LIFE POD` : actor.scanLabel || 'LIFE POD',
       tetherable: true,
     },
   };
@@ -1103,7 +1107,7 @@ export function missionNavReason(m, station, sector) {
     case 'tow_recovery': return m.source === 'blackLineRecovery' ? 'Recover the 47-A sample and tow it to Ceres Refinery'
       : `Tow the ${p.massU} t slag core to ${stationName}, or sling it into the yard`;
     case 'demolition': return `Knock down the marked tower in ${sectorName}`;
-    case 'rescue_under_fire': return `Pull the life pods out of ${sectorName}`;
+    case 'rescue_under_fire': return p.rescueOrder || `Pull the life pods out of ${sectorName}`;
     case AUTHORED_SET_PIECE_TYPE: return m.title || `Finish the physical job in ${sectorName}`;
     default: return stationName || sectorName;
   }

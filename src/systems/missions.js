@@ -3428,7 +3428,7 @@ export const missions = {
               ? (m.source === 'blackLineRecovery' ? missionNavReason(m) : 'Tow the slag core, or sling it into the yard')
               : m.type === 'demolition'
                 ? 'Knock the tower down — swing mass, or cut it'
-                : 'Pull a pod out, or open a corridor and reel';
+                : m.params?.rescueOrder || 'Pull a pod out, or open a corridor and reel';
         // This phase points at the live physical body, not the receiving station. Keeping
         // stationId here makes the HUD resolve the station before this target's position.
         return { ...base, stationId: null,

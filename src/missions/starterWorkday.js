@@ -95,8 +95,16 @@ export const STARTER_WORK_SITES = Object.freeze({
       brief: 'Kessler needs dock plates. Cut 2 iron at Helios. Scoop your own chips. If the rock runs dry, hail the seam cutter and pick Mark first iron.' },
     { type: 'demolition', label: 'Toll tower', line: 'Throw a rock through the toll tower', pos: { x: -1500, z: -300 }, radius: 350,
       brief: 'Two raiders guard the toll tower off Helios. Knock it down. A solid hit with a rock or a raider pays 40% extra.' },
-    { type: 'rescue_under_fire', label: 'Outer yard — life pods', line: 'Rope a life pod clear of the raiders', pos: { x: -1760, z: -1260 }, radius: 300,
-      brief: 'Yard crew bailed out by the hulk. Two raiders on them. Rope a pod home to Helios.' },
+    { type: 'rescue_under_fire', label: 'Outer Yard — life pods', line: 'Tow either pod to Helios or clear the raiders and reel one in', pos: { x: -1760, z: -1260 }, radius: 300,
+      brief: 'Wren is out in the open. Tern is behind the Outer Yard hulk. Tow either pod to Helios or drop both raiders and reel one in.',
+      rescue: {
+        poiId: 'poi_helios_yard',
+        // Local to the live frame, broadside to the raiders. The dockside
+        // pod has a straight exit. The far one has cover to turn behind.
+        pods: [{ x: 154, z: 18, name: 'Wren' }, { x: -3, z: -130, name: 'Tern' }],
+        escorts: [{ x: -77, z: 205 }, { x: 89, z: 268 }],
+      },
+    },
   ]),
   starter_pelican: Object.freeze([
     // All three introductory contracts are available to a fresh Class I Line (20 t ceiling).
@@ -313,6 +321,17 @@ export function isOriginalStarterBuoyTow(state, entity) {
 // Navigation and dock settlement use the same current physical custody. A saved
 // target ID is a direction, not evidence that a line still holds either occupant.
 export function playerHoldsStarterBuoy(state, buoy) {
+  return playerHoldsLoad(state, buoy);
+}
+
+// Paying out more Rope and a stale reel from a prior occupant cannot bring
+// a crew aboard. The attachment owner emits the accepted length change.
+export function reeledYardPod(state, pod, event) {
+  return event.actorId === state.playerId && event.after < event.before
+    && event.attachmentId === state.player?.tether?.attachmentId && playerHoldsLoad(state, pod);
+}
+
+function playerHoldsLoad(state, buoy) {
   const tether = state.player?.tether;
   const attachment = tether?.attachmentId != null
     ? state.combat?.attachments?.byId?.[String(tether.attachmentId)] : null;

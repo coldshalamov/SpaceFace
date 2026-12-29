@@ -6,7 +6,7 @@ import { isWeighingOperation, isWeighingCasualty } from '../missions/weighingWor
 import { isMawWorksite, acceptMawImpact, loseMawBody, hasMawReceiving, mawAtReceiver, prepareMawReceipt } from '../missions/mawWorksite.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { landmarkRecoveryRef } from '../data/landmarkMissions.js';
-import { authoredStarterSite, starterBuoySpec, starterMiningReceiptMatches, isOriginalStarterBuoyTow, playerHoldsStarterBuoy, rememberClaimBuoyGrip, playerReleasedClaimBuoy } from '../missions/starterWorkday.js';
+import { authoredStarterSite, starterBuoySpec, starterMiningReceiptMatches, isOriginalStarterBuoyTow, playerHoldsStarterBuoy, rememberClaimBuoyGrip, playerReleasedClaimBuoy, reeledYardPod } from '../missions/starterWorkday.js';
 import { authoredCinderRoute, observeCinderKill, cinderExtrasSatisfied, acceptCinderRookReceipt, driveCinderRoute } from '../missions/cinderRoute.js';
 import { recordFurnaceAftermathFact, prepareFurnaceSettlement } from '../missions/furnaceWorksiteRuntime.js';
 import { resolveClearSpawnPos } from './spawnClearance.js';
@@ -2062,6 +2062,12 @@ export const missionObjectiveOps = {
     if (starterSite) ({ x: px, z: pz } = sectorLocalToGlobalForSector(starterSite.pos, m.destSectorId));
     const b2RescueDefinition = isCampaign47aB2Rescue(m) ? authoredDefinitionOf(m) : null;
     const b2Rescue = !!b2RescueDefinition;
+    const frame = starterSite?.rescue && m.source === 'starterJob' && m.params.variant === 'open_pull'
+      && m.params.rescueFrameId === starterSite.rescue.poiId ? starterSite.rescue : null;
+    if (frame) {
+      const hulk = this._livePoiEntity(m.destSectorId, frame.poiId);
+      if (hulk?.pos) ({ x: px, z: pz } = hulk.pos);
+    }
     const rescueEncounter = b2Rescue ? authoredEncounterOf(b2RescueDefinition) : null;
     const rescuePodActor = rescueEncounter && rescueEncounter.actors
       ? rescueEncounter.actors.find((actor) => actor.role === PHYSICAL_ROLE.POD) : null;
@@ -2074,23 +2080,23 @@ export const missionObjectiveOps = {
     const wantTower = m.type === 'demolition' ? 1 : 0;
     const configuredPodCount = Math.max(1, Number(m.params && m.params.podCount) || 2);
     // B2 actor outcomes are a per-cast durable ledger; the counters remain as compact HUD/save
-    // compatibility fields. Other rescue contracts retain their existing replenishment rule.
-    const b2PodsLost = b2Rescue ? Math.max(
+    // compatibility fields. The two named yard pods and their guards use
+    // those counts so a return to the frame cannot reverse a casualty.
+    const podsLost = b2Rescue ? Math.max(
       Math.max(0, Math.floor(Number(m.params && m.params.podsLost) || 0)),
       Object.values(rescueActorOutcomes).filter((outcome) => outcome === 'lost').length,
-    ) : 0;
+    ) : frame ? Math.max(0, Math.floor(Number(m.params.podsLost) || 0)) : 0;
     const wantPods = m.type === 'rescue_under_fire'
-      ? (b2Rescue ? Math.max(0, configuredPodCount - b2PodsLost) : configuredPodCount) : 0;
+      ? Math.max(0, configuredPodCount - podsLost) : 0;
     // escortCount is a variant field on any type; rescue defaults to 2, every other type to none.
     const configuredEscortCount = m.type === 'rescue_under_fire'
       ? Math.max(0, (m.params && m.params.escortCount != null ? m.params.escortCount : 2))
       : Math.max(0, (m.params && m.params.escortCount) || 0);
-    const b2EscortsDown = b2Rescue ? Math.max(
+    const escortsDown = b2Rescue ? Math.max(
       Math.max(0, Math.floor(Number(m.params && m.params.escortsDown) || 0)),
       Object.values(rescueActorOutcomes).filter((outcome) => outcome === 'cleared').length,
-    ) : 0;
-    const wantEscorts = b2Rescue
-      ? Math.max(0, configuredEscortCount - b2EscortsDown) : configuredEscortCount;
+    ) : frame ? Math.max(0, Math.floor(Number(m.params.escortsDown) || 0)) : 0;
+    const wantEscorts = Math.max(0, configuredEscortCount - escortsDown);
     const need = Math.max(0, wantCore - have.core)
       + Math.max(0, wantTower - have.tower)
       + Math.max(0, wantPods - have.pods)
@@ -2099,6 +2105,7 @@ export const missionObjectiveOps = {
     const occupied = new Set((m.targetEntityIds || []).map((id) => (
       missionTargetSlotOf(this.state.entities.get(id), m.id)
     )).filter((slot) => slot != null));
+    if (frame) for (const slot of completedMissionTargetSlots(m)) occupied.add(slot);
     const nextSlot = () => {
       let slot = 0;
       while (occupied.has(slot)) slot += 1;
@@ -2263,8 +2270,10 @@ export const missionObjectiveOps = {
           : 180 + rng() * 70;
         const podActor = rescuePodActor || {};
         const defaultPos = { x: px + Math.cos(ang) * r, z: pz + Math.sin(ang) * r };
-        const pos = authoredRescuePosition(this.state, px, pz, b2Rescue && podActor, i, defaultPos);
-        spawnAt(durableSlot, rescuePodSpec(m, podActor, i, pos, rng() * Math.PI * 2));
+        const berth = frame?.pods[durableSlot];
+        const pos = berth ? { x: px + berth.x, z: pz + berth.z }
+          : authoredRescuePosition(this.state, px, pz, b2Rescue && podActor, i, defaultPos);
+        spawnAt(durableSlot, rescuePodSpec(m, podActor, i, pos, rng() * Math.PI * 2, berth));
       }
     }
     // FB-067: picket/escort bodies spawn for ANY type whose variant rows them in. A demolition
@@ -2295,7 +2304,10 @@ export const missionObjectiveOps = {
             ? { x: px + Math.cos(ang) * (300 + rng() * 100), z: pz + Math.sin(ang) * (300 + rng() * 100) }
             : (missionHostileSpawnPos(this.state, anchor, rng) || { x: px + 400, z: pz + 200 });
         const escortActor = rescueEscortActor || {};
-        const pos = authoredRescuePosition(this.state, px, pz, b2Rescue && escortActor, i, defaultPos);
+        const flank = frame?.escorts[durableSlot - configuredPodCount];
+        const holding = flank && { x: px + flank.x, z: pz + flank.z };
+        const pos = holding && outsideMissionPortSafety(this.state, holding)
+          ? holding : authoredRescuePosition(this.state, px, pz, b2Rescue && escortActor, i, defaultPos);
         const spec = makeEnemySpawnSpec(escortActor.archetype || 'wasp_swarmer', Math.round((lvLo + lvHi) / 2), pos, {
           startedTick: this.state?.tick,
         });
@@ -3340,7 +3352,8 @@ export const missionObjectiveOps = {
       }
       // A foreign latch never stamps a rope leg: _playerLatchedTo falls back to this stamp when
       // the player tether is null, so stamping it would let a foreign latch deliver via dock.
-      const ropeForeignLatch = (m.params.towHome || this._ropeDeliverStage(m)) && !this._ropeLatchFromPlayer(p);
+      const ropeForeignLatch = (m.params.towHome || m.params.rescueFrameId || this._ropeDeliverStage(m))
+        && !this._ropeLatchFromPlayer(p);
       if (m.source === 'firstBoard' && isFirstBoardBuoy(m)) {
         delete m.params.claimBuoyReleased;
         if (!ropeForeignLatch) rememberClaimBuoyGrip(this.state, target);
@@ -3443,7 +3456,7 @@ export const missionObjectiveOps = {
       // where the latch happened.
       if (this._ropeDeliverStage(m)) {
         if (this._skillTow && this._skillTow.targetId === p.targetId) this._skillTow = null;
-      } else if (!(m.source === 'firstBoard' && isFirstBoardBuoy(m))) {
+      } else if (!m.params.rescueFrameId && !(m.source === 'firstBoard' && isFirstBoardBuoy(m))) {
         continue;
       }
       this._refreshTrackedMissionNav(m);
@@ -3627,6 +3640,7 @@ export const missionObjectiveOps = {
       if (!m.targetEntityIds || !m.targetEntityIds.includes(p.targetId)) continue;
       const pod = this.state.entities.get(p.targetId);
       if (!pod || physicalRoleOf(pod) !== PHYSICAL_ROLE.POD) continue;
+      if (m.params?.rescueFrameId && !reeledYardPod(this.state, pod, p)) continue;
       if (!this._rescueEscortsClear(m)) continue;
       this._completePhysical(m, i, 'corridor_pull');
     }
@@ -3719,6 +3733,7 @@ export const missionObjectiveOps = {
           ? this._recordB2RescueActorOutcome(m, victim, 'cleared') : true;
         if (firstB2Clear) {
           m.params.escortsDown = Math.max(0, Math.floor(Number(m.params.escortsDown) || 0)) + 1;
+          if (m.params.rescueFrameId) this._retireRescueSlot(m, victim);
         }
         m.targetEntityIds = m.targetEntityIds.filter((id) => id !== p.id);
         this._refreshTrackedMissionNav(m);
@@ -3792,6 +3807,7 @@ export const missionObjectiveOps = {
           ? this._recordB2RescueActorOutcome(m, victim, 'lost') : true;
         if (firstB2Loss) {
           m.params.podsLost = Math.max(0, Math.floor(Number(m.params.podsLost) || 0)) + 1;
+          if (m.params.rescueFrameId) this._retireRescueSlot(m, victim);
         }
         m.targetEntityIds = m.targetEntityIds.filter((id) => id !== p.id);
         this._stampPhysicalLossSite(m, p);

@@ -50,7 +50,8 @@ const CORE_SECTOR_ANCHORS = {
         // 26.5 WU player hull, not a same-sized prop.
         placeTargetRadius: 100,
       },
-      { id: 'poi_helios_yard', pos: { x: -1760, z: -1260 }, landmarkGlb: 'place_dead_hulk' },
+      // The decommission frame screens the far pod from the rescue patrol.
+      { id: 'poi_helios_yard', pos: { x: -1760, z: -1260 }, landmarkGlb: 'place_dead_hulk', visualRadius: 68, collides: true, sensorBlocking: true },
       // Lane furniture, placed along the spawn -> tutorial beacon -> starter seam corridor. These
       // are small (1.5-9 m) so their visualRadius is set explicitly rather than inherited from the
       // landmark default, which is sized for station-class bodies.

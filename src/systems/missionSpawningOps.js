@@ -342,6 +342,7 @@ export const missionSpawningOps = {
         continue;
       }
       if (claimBuoy && usedSlots.has(slot)) continue;
+      if (m.params?.rescueFrameId && (usedSlots.has(slot) || completedMissionTargetSlots(m).has(slot))) continue;
       if (slot == null || usedSlots.has(slot)) slot = lowestVacantSlot(usedSlots);
       usedSlots.add(slot);
       // Re-stamp durable mission identity if rematerialize omitted a field. Never compact a
@@ -822,6 +823,14 @@ export const missionSpawningOps = {
     delete ent.data.ai;
     follow.entityId = ent.id;
     return true;
+  },
+
+  _retireRescueSlot(m, actor) {
+    const slot = missionTargetSlotOf(actor, m.id);
+    if (slot == null) return;
+    const spent = completedMissionTargetSlots(m);
+    spent.add(slot);
+    m.completedTargetSlots = [...spent].sort((a, b) => a - b);
   },
 
   /**
