@@ -3,6 +3,31 @@ import test from 'node:test';
 import { SIM_DT } from '../src/core/clock.js';
 import { createRenderTable, createRenderTableReader, createRenderTableWriter } from '../src/core/renderTable.js';
 
+test('an expired selection cannot evict a newer private copy occupying the same ring slot', () => {
+  const table = createRenderTable({ capacity: 1, shared: false });
+  const reader = createRenderTableReader(table);
+  const writer = createRenderTableWriter(table);
+  const state = { entities: new Map() };
+  function write(tick) {
+    writer.writeTick(state, tick, tick * SIM_DT, tick * 20);
+    return reader.latest().slot;
+  }
+  const select = ({ tick, publish, simTime }) => ({ a: tick, b: tick, timeA: simTime, timeB: simTime,
+    publishA: publish, publishB: publish, alpha: 1 });
+  const entry = write(1), first = select(entry), original = entry.copySeq;
+  for (let tick = 2; tick <= table.slotCount; tick++) write(tick);
+  const next = write(1 + table.slotCount);
+  assert.equal(next, entry, 'unheld cache entries are reused in place');
+  const latest = select(next), current = entry.copySeq;
+  write(2 + table.slotCount); // leave the wrapped copy unheld
+  const copies = reader.getStats().copies;
+  assert.equal(reader.bracket(null, {}, first), null);
+  assert.equal(reader.bracket(null, {}, latest).slotB, entry);
+  assert.equal(reader.getStats().copies, copies, 'a miss does not force the valid sample through a second copy');
+  assert.ok(current > original && original > 0);
+  assert.equal(entry.copySeq, current, 'a hit keeps the identity of the bytes');
+});
+
 test('a late reader brackets the newest four ticks through bursts, wrap and reset', () => {
   const table = createRenderTable({ capacity: 2 });
   const reader = createRenderTableReader(table);

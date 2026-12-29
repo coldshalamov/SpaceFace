@@ -994,6 +994,7 @@ function copyLight(dest, source, length) {
 function createSlotCopy() {
   return {
     valid: false,
+    copySeq: 0,
     publish: -1,
     epoch: 0,
     membership: -1,
@@ -1099,9 +1100,11 @@ export function createRenderTableReader(descriptor, options = {}) {
   function copySlot(publish) {
     const s = publish % slotCount;
     if (cache[s].valid && cache[s].publish === publish) return COPY_CACHED;
-    const entry = writableCopy(s);
     const base = s * stride;
-    if (slots[base + S_PUBLISH] !== publish) { entry.publish = -1; return COPY_MISSING; }
+    // A lapped selection may name a slot with a newer, validated cache entry.
+    // Leave that copy in place until there really are bytes to replace it.
+    if (slots[base + S_PUBLISH] !== publish) return COPY_MISSING;
+    const entry = writableCopy(s);
     readSlot(entry, base, s, publish);
     if (afterCopy) afterCopy(s);
     return COPY_FRESH;
@@ -1183,7 +1186,9 @@ export function createRenderTableReader(descriptor, options = {}) {
     entry.publish = publish;
     entry.index = null;
     entry.indexOwn = false;
-    stats.copies++;
+    // Within this reader (entry, copySeq) identifies the private bytes through
+    // slot reuse and spare recycling. Consumers still require valid === true.
+    entry.copySeq = ++stats.copies;
   }
 
   /**
