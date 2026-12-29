@@ -7,11 +7,9 @@
 // reelDelta + the mining beam's fireGroup) and navigates by what a real player sees — world
 // entities and the fork instrument model.
 //
-// The honest shape of the play, measured from the real run: the tug sprints the launcher→catcher
-// corridor at ~145 WU/s, drops the assembly ~1200 WU downlane, and the freed body keeps ~80 WU/s —
-// faster than a governed hawser, so nobody catches it from behind, and the authored heading offset
-// means it can never deliver itself. You intercept it the way the event is authored to be
-// intercepted: watch the tug's lane, get ahead of it, take the body on the crossing, and let the
+// The tug carries the assembly 1200 WU downlane. The freed body keeps its momentum and
+// the authored heading offset keeps it clear of the catcher. The recovery is an
+// intercept: watch the tug's lane, get ahead of it, take the body on the crossing, and let the
 // massline couple its momentum to yours. Then you feed it — still moving — to whichever buyer you
 // chose: through the fork mouth on the centerline, or into the Quiet head by contact.
 //
@@ -164,7 +162,7 @@ async function scene({ seed = 19509 } = {}) {
   const player = sim.spawn(makeShipEntitySpec('ship_hawser', {
     team: 0, isPlayer: true,
     // A tug crew flying recovery fits the coupler head — the hawser's deep utility bay is
-    // authored for exactly this job ("the tow you can trust") — plus the ordinary turret gun
+    // authored for exactly this job ("the tow you can trust") — plus the fixed pulse gun
     // any crew carries into a raider corridor.
     fittings: fittingsFromDefaultModules('ship_hawser', ['mod_frame_coupler_m', 'wpn_pulse_laser_m']),
     pos: { x: mouth.x - mouth.nx * 500, z: mouth.z - mouth.nz * 500 },
@@ -294,7 +292,6 @@ test('(a) a player recovers the assembly and feeds it through the Concord fork, 
   const p = t.player;
   const latx = -mouth.nz, latz = mouth.nx; // +lateral in world space
   const gate = { x: mouth.x - mouth.nx * 430, z: mouth.z - mouth.nz * 430 };
-  const approachFix = { x: mouth.x - mouth.nx * 900, z: mouth.z - mouth.nz * 900 };
   const veerOut = { x: mouth.x - mouth.nx * 200 + latx * 500, z: mouth.z - mouth.nz * 200 + latz * 500 };
   // A settled run leaves `missions.active` the same tick it commits — the committed handoff is
   // the custody receipt the player actually earned, observed on the public bus. The reward is
@@ -306,11 +303,21 @@ test('(a) a player recovers the assembly and feeds it through the Concord fork, 
   const pLocal = (pos) => (pos.x - mouth.x) * mouth.nx + (pos.z - mouth.z) * mouth.nz;
   const lLocal = (pos) => -(pos.x - mouth.x) * mouth.nz + (pos.z - mouth.z) * mouth.nx;
 
-  // Stage on the tug's lane where it passes nearest the fork's approach fix — far enough out
-  // front that the intercept happens on the corridor — and take the freed body on the crossing.
+  // Stage alongside the carrier's launch course at the fork approach. Chasing its
+  // changing heading put us directly in the cage's path while still clamped.
+  // Keep half a latch's reach to the side so the tug can pass under fire.
+  const carrier = t.carrier();
+  assert.ok(carrier, 'the carrier is visible at launch');
+  const crossing = laneNearPoint(carrier.pos, carrier.vel, gate);
+  const reach = 360;
+  const clearance = p.radius + t.load().radius;
+  const offset = Math.min(1, (reach / 2) / (dist(crossing, gate) || 1));
+  const hold = {
+    x: crossing.x + (gate.x - crossing.x) * offset,
+    z: crossing.z + (gate.z - crossing.z) * offset,
+  };
   t.until(() => t.state.heistFacilities.carrierReleased === true, () => {
-    const c = t.carrier();
-    if (c) steerTo(t.state, laneNearPoint(c.pos, c.vel, approachFix), { arrive: 160 });
+    steerTo(t.state, hold, { arrive: clearance });
   }, 12000, 'the carrier release');
   let latchTick = 0;
   t.until(() => t.latchActive(), () => {
@@ -320,7 +327,7 @@ test('(a) a player recovers the assembly and feeds it through the Concord fork, 
     const dl = dist(p.pos, l.pos);
     if (dl < 800) aimAt(t.state, l.pos); // acquisition reads the aim point
     latchTick++;
-    if (dl < 360 && latchTick % 8 === 0) t.input.actions.tetherFire = true;
+    if (dl < reach && latchTick % 8 === 0) t.input.actions.tetherFire = true;
   }, 20000, 'a live latch on the freed assembly');
 
   // A cut_line specialist in the pressure element severs the bridle mid-recovery — a real
@@ -336,14 +343,12 @@ test('(a) a player recovers the assembly and feeds it through the Concord fork, 
     const dl = dist(p.pos, l.pos);
     if (dl < 800) aimAt(t.state, l.pos);
     relatchTick++;
-    if (dl < 360 && relatchTick % 8 === 0) t.input.actions.tetherFire = true;
+    if (dl < reach && relatchTick % 8 === 0) t.input.actions.tetherFire = true;
     return true;
   };
 
-  // HANDS OFF through the swing: the line couples the pair and the flight assist bleeds it —
-  // thrusting or reeling during the swing only pumps it. Drive the moment the pair is coherent.
-  // If the body's own drift ever lines the mouth up on its own, that's the free delivery —
-  // cut and let it go.
+  // A specialist can cut and reset the coupler before it settles the swing.
+  // Match the load's drift without winding the line, then feed the fork.
   t.until(() => {
     const l = t.load();
     if (!l || fed) return true;
@@ -358,8 +363,15 @@ test('(a) a player recovers the assembly and feeds it through the Concord fork, 
     const dep = pLocal(l.pos), lat0 = lLocal(l.pos);
     if (fw > 4 && dep < -5) {
       const pred = lat0 + sw * (-dep / fw);
-      if (Math.abs(pred) < 8 && speedOf(l) < 95) { t.cutTether(); fed = 'sling'; }
+      if (Math.abs(pred) < 8 && speedOf(l) < 95) { t.cutTether(); fed = 'sling'; return; }
     }
+    // Ease a fast runner down toward tow speed. Correct both axes, as on
+    // the wreck intercept, so a sideways swing doesn't feed the next one.
+    const pace = Math.min(1, 35 / (speedOf(l) || 1));
+    const vx = l.vel.x * pace - p.vel.x, vz = l.vel.z * pace - p.vel.z;
+    const cf = Math.cos(p.rot), sf = Math.sin(p.rot);
+    t.input.moveZ = Math.max(-0.5, Math.min(1, (vx * cf + vz * sf) / 25));
+    t.input.moveX = Math.max(-1, Math.min(1, (-vx * sf + vz * cf) / 25));
   }, 12000, 'the pair to settle coherent on the line');
   assert.ok(t.load(), 'the assembly is on the line');
 
@@ -472,7 +484,7 @@ test('(b) the same recovery dragged into the Quiet fence pays the illicit terms,
   const grants = [];
   t.bus.on('economy:grantCredits', (r) => grants.push(r));
   const p = t.player;
-  // Same drop, same latch — the recovery is identical up to the destination choice.
+  // The fence pays flat terms, so take the direct intercept.
   const approachFix = { x: t.mouth.x - t.mouth.nx * 900, z: t.mouth.z - t.mouth.nz * 900 };
   t.until(() => t.state.heistFacilities.carrierReleased === true, () => {
     const c = t.carrier();
