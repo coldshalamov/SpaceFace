@@ -393,6 +393,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {}, runsS
   let flightCard = null, flightCardList = null, flightCardPainted = null, calmLineLatched = undefined;
   // bindings.js belongs to the game graph, so main.js hands over the live device and its glyphs.
   let prompts = null, offPrompts = null;
+  const scoredScene = () => scene === 'swarm' && sceneLine === CRUCIBLE_RULESET_DISPLAY_NAMES.scored;
   function paintFlightCard() {
     if (!document?.createElement || typeof overlay.appendChild !== 'function') return;
     if (!flightCard) {
@@ -406,13 +407,12 @@ export function createLoadingPresenter({ document, bus, state, stall = {}, runsS
     const touch = document.documentElement?.getAttribute?.('data-sf-mobile') === '1' || host.matchMedia?.('(pointer: coarse)').matches;
     const rows = touch ? flightCardTouchRows()
       : flightCardRows(state || undefined, prompts?.device() === 'gamepad' ? prompts.glyph : null);
-    // Latched at first paint: the launch that follows bumps the counter, and the line must not
-    // vanish from the card mid-launch when a later repaint reads the new count. Adventure has no
-    // launch counter of its own, so the line shows in Swarm only (the brief's fallback).
+    // The run counter advances during launch. Read it once, only for Swarm.
     if (calmLineLatched === undefined) {
       try {
-        const line = flightCardCalmLine(typeof runsStarted === 'function' ? runsStarted() : swarmRunsStarted());
-        calmLineLatched = line && scene === 'swarm' ? line : null;
+        calmLineLatched = scene === 'swarm' && !scoredScene()
+          ? flightCardCalmLine(typeof runsStarted === 'function' ? runsStarted() : swarmRunsStarted())
+          : null;
       } catch { calmLineLatched = null; }
     }
     const painted = rows.map(row => row.keys).join('|') + '|' + (calmLineLatched || '');
@@ -426,7 +426,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {}, runsS
     }
     if (calmLineLatched) {
       flightCardList.appendChild(add(make('li', 'boot-flt__row boot-flt__calm'),
-        make('span', 'boot-flt__keys', calmLineLatched)));
+        make('span', 'boot-flt__note', calmLineLatched)));
     }
   }
   function setScene(kind, line) {
@@ -436,8 +436,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {}, runsS
   function paintScene() {
     const nodes = ensureSceneNodes();
     if (!nodes) return;
-    const scored = scene === 'swarm' && sceneLine === CRUCIBLE_RULESET_DISPLAY_NAMES.scored;
-    const words = scene === 'swarm' && !scored ? LOADING_SCENE_LINE.swarm : sceneLine || LOADING_SCENE_LINE[scene];
+    const words = scene === 'swarm' && !scoredScene() ? LOADING_SCENE_LINE.swarm : sceneLine || LOADING_SCENE_LINE[scene];
     // The route, arena and checkpoint remain available without another printed line.
     const place = scene === 'swarm' ? sceneLine : destinationText;
     if (place && place !== words) nodes.line.setAttribute('aria-label', place + '. ' + words);

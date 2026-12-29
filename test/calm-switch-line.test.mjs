@@ -99,6 +99,14 @@ test('the next launch in the same session reads no calm line', () => {
   } finally { presenter.destroy(); }
 });
 
+test('the scored Gauntlet shares the Swarm scene but not its first-run counter', () => {
+  const { bus, presenter, overlay } = paintedCard(() => 0);
+  try {
+    bus.emit('game:new', { ...SWARM_LAUNCH, crucibleSetup: { survivalRuleset: 'scored' } });
+    assert.equal(cardRows(overlay).length, 3);
+  } finally { presenter.destroy(); }
+});
+
 test('an Adventure first launch reads no calm line (no Adventure counter)', () => {
   const { bus, presenter, overlay } = paintedCard(() => 0);
   try {

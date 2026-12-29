@@ -73,6 +73,8 @@ html:not(.sf-reduce-motion):not(.sf-reduce-flash) #boot-overlay
 .boot-flt__row { display:contents; }
 .boot-flt__verb { font:400 1em/1 var(--dp-face-stencil, "SpaceFace Stencil", "Archivo"), sans-serif; text-transform:uppercase; }
 .boot-flt__keys { color:#ffca59; font:700 1em/1.15 var(--dp-face-read, "Instrument Sans"), sans-serif; }
+.boot-flt__note { grid-column:1 / -1; contain:inline-size; text-wrap:balance;
+  font:500 max(14px, .68em)/1.25 var(--dp-face-read, "Instrument Sans"), sans-serif; }
 .boot-flt__touch { display:none; }
 @media (pointer:coarse) {
   .boot-flt:not([data-bound]) .boot-flt__keys:not(.boot-flt__touch) { display:none; }
