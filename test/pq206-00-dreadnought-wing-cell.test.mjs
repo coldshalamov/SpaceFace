@@ -146,7 +146,7 @@ async function runDreadnoughtWingCell(seed) {
     duel, seed, stopReason, resolveTick, seconds: +(resolveTick / 60).toFixed(2),
     playerId,
     playerDeaths, dmgToPlayer, dmgToCapitalsByAttacker, capitalKills, allyDeaths,
-    finalVitals, allyState,
+    finalVitals, allyState, events,
   };
 }
 
@@ -186,10 +186,32 @@ test('PQ-206.00 boot: run the audited dreadnought 2v2 cell on the fixed seeds', 
   }
 });
 
+// Keep the assertion text stable for the queue. The test reporter prints this
+// extra field on failure, without another simulation or a log of every hit.
+function wingTrace(r) {
+  const death = (rows) => rows.length ? Math.round(rows[0].tick * 60) : '-';
+  const damage = (amount) => Number.isFinite(amount) ? +amount.toFixed(3) : '-';
+  const hits = new Map();
+  for (const { tick, ev, payload: p } of r.events) {
+    if (ev !== 'combat:damage' || !p || !r.finalVitals.some((v) => v.id === p.targetId)) continue;
+    const source = `${p.attackerId ?? '-'}>${p.targetId} ${p.origin?.weaponId ?? p.weaponId ?? p.origin?.kind ?? '-'}`;
+    if (!hits.has(source)) hits.set(source,
+      `${tick} ${source} ${[p.hullDamage, p.armorDamage, p.shieldDamage].map(damage).join('/')} ${p.subsystemId ?? '-'}`);
+  }
+  return `death ticks pilot=${death(r.playerDeaths)} ally=${death(r.allyDeaths)}, first capital hits (tick shooter>target weapon H/A/S subsystem) ${[...hits.values()].join(', ') || '-'}`;
+}
+
 for (const seed of SEEDS) {
-  test(`PQ-206.00 seed ${seed}: the ~12 s wing cell resolves by PILOT DEATH, not capital death`, async () => {
+  const check = (title, assertions) => test(title, () => {
     const r = RESULTS.get(seed);
     assert.ok(r, 'boot result present');
+    try { assertions(r); } catch (error) {
+      error.wingTrace = wingTrace(r);
+      throw error;
+    }
+  });
+
+  check(`PQ-206.00 seed ${seed}: the ~12 s wing cell resolves by PILOT DEATH, not capital death`, (r) => {
     assert.equal(r.stopReason, 'player_dead',
       `cell must resolve by pilot death (got ${r.stopReason} at ${r.seconds}s)`);
     assert.equal(r.duel.ticks, r.resolveTick, 'the bench reports the completed step');
@@ -204,9 +226,7 @@ for (const seed of SEEDS) {
       `the killing weapon is an authored dreadnought weapon (got ${death.weaponId})`);
   });
 
-  test(`PQ-206.00 seed ${seed}: every point of pilot damage is capital turret fire (weapon origin)`, () => {
-    const r = RESULTS.get(seed);
-    assert.ok(r, 'boot result present');
+  check(`PQ-206.00 seed ${seed}: every point of pilot damage is capital turret fire (weapon origin)`, (r) => {
     assert.ok(r.dmgToPlayer.length > 0, 'the pilot was actually shot at');
     for (const hit of r.dmgToPlayer) {
       assert.ok(hit.attackerId != null && r.finalVitals.some((v) => v.id === hit.attackerId),
@@ -219,9 +239,7 @@ for (const seed of SEEDS) {
     }
   });
 
-  test(`PQ-206.00 seed ${seed}: both capitals end the cell alive at FULL hull and armor; only the pilot ever scratched them`, () => {
-    const r = RESULTS.get(seed);
-    assert.ok(r, 'boot result present');
+  check(`PQ-206.00 seed ${seed}: both capitals end the cell alive at FULL hull and armor; only the pilot ever scratched them`, (r) => {
     assert.equal(r.finalVitals.length, 2);
     for (const v of r.finalVitals) {
       assert.ok(v.alive, `capital ${v.id} survives the cell`);
@@ -241,9 +259,7 @@ for (const seed of SEEDS) {
     assert.ok(r.dmgToCapitalsByAttacker.size >= 1, 'the pilot did land some hits (shields dented)');
   });
 
-  test(`PQ-206.00 seed ${seed}: no wingmate DPS exists — the ally dies first having dealt zero, so the bench's printed ttk was the pilot death`, () => {
-    const r = RESULTS.get(seed);
-    assert.ok(r, 'boot result present');
+  check(`PQ-206.00 seed ${seed}: no wingmate DPS exists — the ally dies first having dealt zero, so the bench's printed ttk was the pilot death`, (r) => {
     assert.equal(r.allyState.length, 1);
     // The ally's kill event (entity:killed) is the truthful death record; the entity slot may be
     // restaged afterwards (aftermath wreck), so the end-state read is informational only.
