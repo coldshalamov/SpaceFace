@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { workerIntentLane } from './helpers/workerIntentLane.mjs';
 import { installDom } from './helpers/hud-fake-dom.mjs';
 import { createBus } from '../src/core/eventBus.js';
+import { createGameState } from '../src/core/gameState.js';
 import { FLIGHT_PASSAGES, PASSAGE_BY_SECTOR } from '../src/data/flightPassages.js';
 import { passageJobFor } from '../src/data/passageJobs.js';
 import { WRECK_VAULTS } from '../src/data/wreckVaults.js';
@@ -14,7 +15,7 @@ import { applyPassageArmYaw } from '../src/render/renderer.js';
 import { installVisualOverrides } from '../src/render/visualOverrides.js';
 import { racingChaseTarget } from '../src/systems/racingSteer.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
-import { createHud, resolveFlightGuidance, resolveFlightObjectiveCommand } from '../src/ui/hud.js';
+import { createHud, flightDestinationSurface, resolveFlightGuidance, resolveFlightObjectiveCommand } from '../src/ui/hud.js';
 import { resolveMinimapObjective } from '../src/ui/chart/chartMinimap.js';
 import { materializePassage } from '../src/world/flightPassageLayout.js';
 import { observePassage } from '../src/world/flightPassageRun.js';
@@ -28,6 +29,37 @@ test('ten entrances offer nine shifts, with both Nereid thresholds starting the 
   assert.equal(passageJobFor(PASSAGE_BY_SECTOR.sector_nereid_shoal),
     passageJobFor(WRECK_VAULTS.find(s => s.sectorId === 'sector_nereid_shoal')));
   for (const site of offered) assert.ok(passageJobFor(site).prompt.length < 30);
+});
+
+test('a pilot who asked for a shift entrance gets the scan key only after handoff and only in range', () => {
+  const state = createGameState(143);
+  state.mode = 'flight';
+  state.run = { kind:'adventure' };
+  state.settings.controls = { bindings:{ scanPulse:['KeyK'] } };
+  const p = { id:99, type:'ship', occupantGeneration:2, alive:true, vel:{ x:0, z:0 } };
+  state.entities.set(p.id, p);
+  state.playerId = p.id;
+  const read = () => resolveFlightObjectiveCommand(state);
+  for (const site of [...FLIGHT_PASSAGES, ...WRECK_VAULTS].filter(passageJobFor)) {
+    const id = state.world.currentSectorId = site.sectorId;
+    const pos = sectorLocalToGlobalForSector(site.entry, id);
+    const course = state.nav.waypoint = { kind:'zone', label:site.name, pos };
+    p.pos = { ...pos, x:pos.x + 106 };
+    assert.equal(read()?.waypoint, course);
+    p.pos.x = pos.x + 104;
+    const start = 'K start ' + passageJobFor(site).name;
+    assert.ok(flightDestinationSurface(state, read()).line.includes(start), start);
+    assert.equal(state.nav.waypoint, course);
+    assert.equal(course.reason, undefined);
+    state.nav.autopilot = { active:true };
+    assert.ok(!read()?.waypoint?.reason?.includes(start));
+    state.nav.autopilot.active = false;
+    state.player.tether = { active:true };
+    assert.equal(read()?.waypoint, course);
+    state.player.tether.active = false;
+    state.nav.waypoint = { ...course, label:'My route' };
+    assert.equal(read()?.waypoint, state.nav.waypoint);
+  }
 });
 
 // Mount the actual tracker and SVG arrow on the HUD test document. Project

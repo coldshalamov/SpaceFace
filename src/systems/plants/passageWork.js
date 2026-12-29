@@ -13,7 +13,7 @@ import { playerBearingLetter } from '../../core/playerCompass.js';
 import { PASSAGE_BY_SECTOR, passagePoint } from '../../data/flightPassages.js';
 import { resolveActionLabel } from '../../data/inputBindingLabels.js';
 import { bodyMassT } from '../../data/lineProgression.js';
-import { passageJobFor, passageTimeKey } from '../../data/passageJobs.js';
+import { passageJobFor, passageTimeKey, SHIFT_START_RADIUS as HERE } from '../../data/passageJobs.js';
 import { livePhoebeChimeFloor } from '../../data/phoebePracticeConnection.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { VAULT_BY_SECTOR } from '../../data/wreckVaults.js';
@@ -23,7 +23,7 @@ import { mountedPassageRows, swingQuarryArm } from '../../world/flightPassageRun
 import { stableRecordId } from '../../world/worldRecords.js';
 import { darkroom, exchange, exposePlate, orrery, postOffice, postOfficeHit, vaultSignalHint } from '../vaultSignals.js';
 
-const HERE = 105, RING = 84;
+const RING = 84;
 const mouth = site => sectorLocalToGlobalForSector(site.entry, site.sectorId);
 const point = (site, x, z) => sectorLocalToGlobalForSector(passagePoint(site, x, z), site.sectorId);
 const quay = PASSAGE_BY_SECTOR.sector_nereid_shoal;
@@ -156,7 +156,7 @@ function message(plant, run, text, kind = 'info') {
   plant.bus.emit('toast', { kind, text: `${run.job.name} · ${text}`, ttl: 5 });
 }
 
-function finish(plant, run, practice) {
+function finish(plant, run, word) {
   const { state, bus } = plant, { job } = run;
   const time = Math.max(1, Math.round((state.simTime - run.start) * 1000));
   const key = passageTimeKey(job.site, run.pace), best = kept(plant, key);
@@ -166,9 +166,12 @@ function finish(plant, run, practice) {
     bus.emit('faction:repDelta', { factionId: job.factionId, delta: 2, reason: job.site.id + '_shift' });
     bus.emit('comms:log', { from: job.name, text: job.log, t: state.simTime });
   }
-  const result = !best ? (practice ? 'first run' : 'report filed') : time < best ? 'new best' : `best ${(best / 1000).toFixed(1)}s`;
-  const outcome = practice || (job.site === auger ? 'weight caught' : job.site === garden ? 'beds primed' : 'echo resolved');
-  message(plant, run, `${outcome} · ${(time / 1000).toFixed(1)}s · ${result}`, 'good');
+  // A completed manoeuvre can fall inside the opening throw lesson or a
+  // firefight. Give it the same short finish as the flight through the beams.
+  const result = word || (job.site === auger ? 'Caught' : job.site === garden ? 'Primed' : 'Resolved');
+  const record = (!best || time < best) && job.site !== cradle ? ' best' : '';
+  bus.emit('toast', { kind:'stunt', channel:'stunt', ttl:3.4,
+    text:`${result} ${(time / 1000).toFixed(2)}s${record}` });
 }
 
 function onScan(plant, pulse) {
@@ -354,7 +357,7 @@ function tow(plant, run) {
       message(plant, run, 'Chute open · turn back between the blue lamps');
     }
     const atScale = distance <= job.radius;
-    if (atScale && speed <= WEIGH_SPEED) return finish(plant, run, 'freight weighed');
+    if (atScale && speed <= WEIGH_SPEED) return finish(plant, run, 'Weighed');
     const advice = atScale ? `Brake · load above ${WEIGH_SPEED} m/s`
       : distXZ(p.pos, run.goal) <= job.radius ? 'Keep pulling · freight still outside' : null;
     if (run.advice !== advice) {
@@ -399,7 +402,7 @@ function cut(plant, e) {
       || !live(state, run.load, run.gen) || !eligible(state, run.load, elbow)
       || distXZ(run.load.pos, run.goal) > RING) return;
   const load = Math.abs(e.impulse);
-  if (softCut(load)) return finish(plant, run, `clean release · load ${Math.ceil(load)}/${PRACTICE_CUT_IMPULSE}`);
+  if (softCut(load)) return finish(plant, run, 'Released');
   run.load = null;
   message(plant, run, `Hard yank · ${ropeKey(state)} latch again and coast with the load`);
 }
@@ -426,8 +429,8 @@ function strike(plant, hit) {
   const count = DRUMS.filter((_, i) => mask & (1 << i)).length;
   plant.bus.emit('audio:cue', { id: 'sfx_discovery_plate_note', position: { ...row.pos }, gain: 0.5, rate: 0.8 + n * 0.1 });
   const tuner = livePhoebeChimeFloor(state);
-  const lead = tuner ? ` · CB-9 ${direction(p.pos, tuner.pos)}` : '';
-  finish(plant, run, `drum ${n + 1} · ${count}/5 rung${lead}`);
+  finish(plant, run, `Drums ${count}/5`);
+  if (tuner) message(plant, run, `CB-9 · ${direction(p.pos, tuner.pos)}`);
 }
 
 // The middle deck is barely 100 m from the outer two. The alarm circles
@@ -456,7 +459,7 @@ function checkDeck(plant, run, light, last) {
     return message(plant, run, 'Mixed speeds · cross all three below 150 m/s or all at 150+');
   }
   light.data.passagePace = run.pace = pace;
-  if (run.deck === DECKS.length) return finish(plant, run, hit ? 'all three alarms' : 'all three asleep');
+  if (run.deck === DECKS.length) return finish(plant, run, hit ? 'Loud' : 'Quiet');
   Object.assign(light.pos, DECKS[run.deck]);
   light.data.passageDeck = ++run.deck;
   // A tuned ship at full burn can cross two gates in one plant sample.
@@ -469,7 +472,7 @@ function stamp(plant, e) {
   const light = actor(state, run.light);
   const reply = postOfficeHit(state, run, e, light);
   if (!reply) return;
-  if (reply === 'sent') return finish(plant, run, 'letter delivered');
+  if (reply === 'sent') return finish(plant, run, 'Delivered');
   if (reply === 'outside') return message(plant, run, 'Fly inside the sorting floor before the second shot');
   instruct(plant, run);
 }
@@ -532,7 +535,7 @@ export const passageWork = {
       run.last = deckSample(p);
     }
     else if (job.site === orrery) {
-      if (exposePlate(state, run, light)) return finish(this, run, 'plate developed');
+      if (exposePlate(state, run, light)) return finish(this, run, 'Developed');
       if (light.data.vaultHint !== vaultSignalHint(run)) run.remind = state.simTime;
     }
     else if (job.site !== quay && job.site !== exchange) tow(this, run);

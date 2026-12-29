@@ -29,6 +29,7 @@ import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { world } from '../src/systems/world.js';
 import { weapons } from '../src/systems/weapons.js';
 import { flightDestinationSurface, objectiveMarkerStep, resolveFlightGuidance } from '../src/ui/hud.js';
+import { admitReceipt } from '../src/ui/hudAttention.js';
 import { resolveMinimapObjective } from '../src/ui/chart/chartMinimap.js';
 import { materializePassage } from '../src/world/flightPassageLayout.js';
 import { observePassage } from '../src/world/flightPassageRun.js';
@@ -78,8 +79,13 @@ async function room(t, id, bindings = {}, spare = false, chase = false, start = 
       data: { persistenceOwner: 'aftermathWrecks' } });
   }
   const ring = () => state.entityList.find(e => e.alive && e.data?.passageShift);
-  const messages = [], rep = [], logs = [], flings = [];
-  bus.on('toast', e => messages.push(e.text));
+  const messages = [], rep = [], logs = [], flings = [], finishes = [];
+  bus.on('toast', e => {
+    messages.push(e.text);
+    if (e.kind === 'stunt' && /\d+\.\d+s/.test(e.text)) {
+      finishes.push({ ...e, combat:admitReceipt({ ...e, state, combat:true }).admit });
+    }
+  });
   bus.on('faction:repDelta', e => rep.push(e));
   bus.on('comms:log', e => logs.push(e));
   bus.on('massline:throw', e => flings.push(e));
@@ -121,7 +127,7 @@ async function room(t, id, bindings = {}, spare = false, chase = false, start = 
   sim.runTicks(15);
   assert.equal(ring(), undefined);
   assert.ok(messages.at(-1)?.includes('pulse ' + (bindings.scanPulse?.[0]?.slice(3) || 'C') + ' here'));
-  return { sim, state, ship, site, load, ring, messages, rep, logs, flings, pulse, rope, pos, vault, go, steer, status, send, local };
+  return { sim, state, ship, site, load, ring, messages, finishes, rep, logs, flings, pulse, rope, pos, vault, go, steer, status, send, local };
 }
 
 test('only the Adventure door registers the jobs, once even in a combined simulation', async () => {
@@ -132,7 +138,7 @@ test('only the Adventure door registers the jobs, once even in a combined simula
 });
 
 test('Thread the Jaw weighs the hopper at the exit, leaves it on the Line and gives back the course', async t => {
-  const { sim, state, site, load, ring, rep, pulse, rope, pos, go, status, send, messages, local } =
+  const { sim, state, site, load, ring, rep, pulse, rope, pos, go, status, send, messages, local, finishes } =
     await room(t, PALLAS, { tether: ['KeyJ'], reelIn: ['KeyK'] });
   const original = state.nav.waypoint = { kind: 'zone', label: site.name, pos: pos(0, -260) };
   pulse();
@@ -159,6 +165,8 @@ test('Thread the Jaw weighs the hopper at the exit, leaves it on the Line and gi
   assert.equal(rep.length, 1);
   assert.equal(rep[0].factionId, 'faction_mts');
   assert.ok(state.story.flags.vault_pallas_drift_shift_best_ms > 0);
+  const seconds = (state.story.flags.vault_pallas_drift_shift_best_ms / 1000).toFixed(2);
+  assert.ok(finishes.some(r => r.text === 'Weighed ' + seconds + 's best' && r.combat));
   assert.ok(local(load)[1] < -185);
   assert.ok(!messages.some(m => /Conveyor turning|Chute open/.test(m)), 'surface tow leaves the conveyor alone');
   assert.ok(load.alive && load.data.salvagePool.cmdty_gem_emerald === 1);
@@ -496,7 +504,7 @@ test('Eris brings the real freight pod past the baffle and practices a deliberat
 });
 
 async function hitDrum(t, thrown) {
-  const { sim, state, site, load, ring, rep, logs, pulse, rope, pos, go, steer, status, local } = await room(t, PHOEBE);
+  const { sim, state, site, load, ring, rep, logs, pulse, rope, pos, go, steer, status, local, finishes } = await room(t, PHOEBE);
   const tones = [], hits = [];
   sim.bus.on('audio:cue', e => { if (e.id === 'sfx_discovery_plate_note') tones.push(e); });
   sim.bus.on('physics:impact', e => {
@@ -522,6 +530,7 @@ async function hitDrum(t, thrown) {
   assert.equal(tones.length, 1);
   assert.equal(!!state.player.tether.active, !thrown);
   assert.ok(state.story.flags.passage_phoebe_echo_shift_best_ms > 0);
+  assert.ok(finishes.some(r => /^Drums 1\/5 /.test(r.text) && r.combat));
   const mask = state.story.flags.passage_phoebe_echo_drums;
   assert.ok(mask > 0 && (mask & (mask - 1)) === 0);
   for (const k of [BELLHOP.progressFlag, BELLHOP.sungFlag, BELLHOP.paidFlag]) assert.equal(state.story.flags[k], undefined);

@@ -4,7 +4,7 @@ import { queryTypes } from '../core/entityQuery.js';
 import { finiteXZ } from '../core/math.js';
 import { PASSAGE_BY_SECTOR } from '../data/flightPassages.js';
 import { resolveActionLabel } from '../data/inputBindingLabels.js';
-import { FUNNEL_RETURN, passageJobFor } from '../data/passageJobs.js';
+import { FUNNEL_RETURN, passageJobFor, SHIFT_START_RADIUS } from '../data/passageJobs.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { VAULT_BY_SECTOR } from '../data/wreckVaults.js';
 import { activeRaceMission } from '../systems/racingSteer.js';
@@ -47,6 +47,14 @@ export function passageJobWaypoint(state, course) {
     && e.data.homeSectorId === id && e.data.passagePilotId === pilot.id
     && e.data.passagePilotLife === pilot.occupantGeneration && e.data.scanLabel === job.name);
   lights.length = 0;
+  // Someone who plotted this exact entrance can see how to start the
+  // shift after handoff, even if tutorial quieting held the offer toast.
+  if (!light && course && !state.player?.tether?.active && !pilot.flags?.docked
+      && state.jump?.state !== 'JUMPING'
+      && Math.hypot(pilot.pos.x - course.pos.x, pilot.pos.z - course.pos.z) <= SHIFT_START_RADIUS) {
+    const pulse = resolveActionLabel(state, 'scanPulse', { empty: 'Scan' });
+    return { ...course, reason: `${pulse} start ${job.name}` };
+  }
   if (!light || !finiteXZ(light.pos) || state.entities.get(light.id) !== light) return null;
   let mark = light;
   const d = light.data;
