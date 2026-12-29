@@ -81,6 +81,11 @@ const MODES = {
 
 async function fly(page, mode) {
   const swarm = mode === 'swarm';
+  await page.evaluate(() => {
+    window.SF.bus.on('save:error', ({ slot, reason, trigger, localSaved }) => {
+      window.__sfLastSaveError = { slot, reason, trigger, localSaved };
+    });
+  });
   async function wait(from, moving = false, deadline = Date.now() + (from ? SLOW : 2 * SLOW)) {
     let backing = false;
     for (;;) {
@@ -90,7 +95,7 @@ async function fly(page, mode) {
       if (moving) await page.keyboard.down(key);
       let result;
       try {
-        const proof = swarm && moving
+        const proof = moving
           ? page.waitForFunction((code) => {
             const held = window.__sfTitleKey;
             return held?.code === code && !held.released && held.result;
@@ -103,17 +108,23 @@ async function fly(page, mode) {
         const flight = await page.evaluate(() => {
           const s = window.SF?.state;
           const pilot = s?.entities?.get(s.playerId);
-          const table = window.SF?.simLaneDiag?.()?.poseTable;
-          return { tick: s?.tick, time: s?.simTime, wave: s?.run?.wave, phase: s?.run?.phase,
+          const lane = window.SF?.simLaneDiag?.();
+          const table = lane?.poseTable;
+          return { saveError: window.__sfLastSaveError, suspended: window.SF?.loop?.isSuspended?.(),
+            lane: lane?.lane, frozen: lane?.candidateFrozen, combatTick: lane?.combatDrawPackets?.tick,
+            expansion: lane?.lean?.renderTableExpansion, mismatches: table?.generationMismatchLiveFrames,
+            tick: s?.tick, time: s?.simTime, wave: s?.run?.wave, phase: s?.run?.phase,
+            poseMode: table?.mode, poseActive: table?.active, poseFrames: table?.frames,
             poseTick: table?.tick, poseTime: table?.simTime, workerPose: table?.playerPose,
             poseAgeMs: table?.ageMs, pilotLife: pilot?.occupantGeneration,
             screensHidden: document.getElementById('screens')?.getAttribute('aria-hidden'),
             ships: [...(s?.entities?.values() ?? [])].filter(e => e !== pilot && e.alive && e.type === 'ship').length,
             hull: pilot?.hull, x: pilot?.pos?.x, z: pilot?.pos?.z, moveZ: s?.input?.moveZ,
+            blocked: s?.input?.blocked, autoFire: s?.input?.autoFire, manual: s?.input?.manualFlightInput,
             throttle: s?.input?.throttle, pitch: s?.input?.pitchIntent, held: window.__sfTitleKey };
         }).catch(() => null);
         const stage = backing ? 'reversing clear' : moving ? 'W movement' : from ? 'simulation advance' : 'uncovered flight';
-        console.error(`  waiting for ${stage}: ${JSON.stringify({ from, flight })}`);
+        console.error(`  ${mode} waiting for ${stage}: ${JSON.stringify({ from, flight })}`);
         throw error;
       } finally {
         if (moving) await page.keyboard.up(key);
@@ -282,7 +293,8 @@ try {
       await installFrameKeepalive(page);
       await page.addInitScript(() => { try { sessionStorage.setItem('sf.cinematicSeen', '1'); } catch (_) {} });
       await page.addInitScript(watchWebGl);
-      if (mode === 'swarm') await page.addInitScript(readTitleFlight, { swarm: true, watchKeys: true });
+      // Observe the actual key edge on both sides of Continue's full page reload.
+      await page.addInitScript(readTitleFlight, { swarm: mode === 'swarm', watchKeys: true });
       await page.goto(server.baseUrl, { waitUntil: 'domcontentloaded', timeout: SLOW });
       await page.waitForFunction(() => !!(window.SF?.state && window.SF?.ctx), null, { timeout: SLOW });
       // A door that reloads hands in its shader verdicts first: the page forgets them.

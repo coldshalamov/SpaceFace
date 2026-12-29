@@ -360,6 +360,29 @@ function withSwarmFlight(check) {
   }
 }
 
+test('Adventure observes W at the key edge and keeps the commanded frame across slow driver polls', () => {
+  withSwarmFlight(({ state, pos, keys, frame }) => {
+    state.run = { phase: 'inactive', wave: 0 };
+    state.input = { moveZ: 0 };
+    readTitleFlight({ swarm: false, watchKeys: true });
+    pos.z += 80;
+    keys.keydown({ code: 'KeyW' });
+    pos.z += 20;
+    frame();
+    state.input.moveZ = 1;
+    frame();
+    assert.equal(window.__sfTitleKey.result, false, 'neither earlier drift nor a key alone proves travel');
+    pos.z += 3;
+    frame();
+    state.input.blocked = true;
+    frame();
+    assert.equal(window.__sfTitleKey.result, true, 'the driver may arrive after the command clears');
+    keys.keyup({ code: 'KeyW' });
+    keys.keydown({ code: 'KeyW' });
+    assert.equal(window.__sfTitleKey.result, false, 'another press cannot reuse that evidence');
+  });
+});
+
 test('Swarm retains actual W travel between driver polls in overhead and chase', () => {
   for (const chase of [false, true]) withSwarmFlight(({ state, pos, keys, frame }) => {
     readTitleFlight({ swarm: true, watchKeys: true });
