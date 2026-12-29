@@ -40,11 +40,16 @@ function clearTowCourse(state, tow, radius, course, handoff, ship, load) {
     offsetX = nx * correction;
     offsetZ = nz * correction;
   }
+  // At rest the current velocity predicts no crossing with a stationary
+  // asteroid. Check the departure path before committing both hulls to it.
+  const departing = tow.vx * tow.vx + tow.vz * tow.vz < 1;
   for (const body of state.entityList) {
     const traffic = body.type === 'ship' && body.id !== state.playerId;
-    if ((!traffic && body.type !== 'asteroid') || !body.alive || body.collides === false) continue;
+    if ((!traffic && body.type !== 'asteroid') || !body.alive || body.collides === false || body.physicsBody === false) continue;
     // Ships turn under thrust. Only react to their immediate passes.
-    consider(body, tow.vx - body.vel.x, tow.vz - body.vel.z, traffic ? 2 : 8, body.radius);
+    const leave = departing && !traffic && body.vel.x * body.vel.x + body.vel.z * body.vel.z < 1;
+    consider(body, (leave ? course.x : tow.vx) - body.vel.x, (leave ? course.z : tow.vz) - body.vel.z,
+      traffic ? 2 : 8, body.physicsBody?.radius ?? body.radius);
   }
   // Berth structures live outside entityList. Test the planned five-second
   // approach against their measured silhouettes even when starting at rest.
@@ -262,14 +267,16 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
       const together = !released && metrics.hostileCombatFire && ship.vel.x * load.vel.x + ship.vel.z * load.vel.z > 0;
       const overspeed = together && Math.hypot(tow.vx, tow.vz) > Math.max(speed, TOW_SPEED) * 1.5;
       const approach = speed / (distance || 1);
-      const course = { x: dx * approach, z: dz * approach };
-      if (!overspeed && !released && metrics.hostileCombatFire) {
+      const cruiseX = dx * approach, cruiseZ = dz * approach;
+      const course = { x: cruiseX, z: cruiseZ };
+      if (!released && metrics.hostileCombatFire) {
         const radius = Math.hypot(tow.x - ship.pos.x, tow.z - ship.pos.z) + Math.max(ship.radius, load.radius);
         clearTowCourse(state, tow, radius, course, handoff, ship, load);
       }
       // Even 1 WU/s of drift carries the pair 90 WU between the last two
       // beats. Hold the pad brake at berth unless traffic calls for a dodge.
-      if (overspeed || (berth && together && !gap && !course.x && !course.z)) {
+      const avoiding = course.x !== cruiseX || course.z !== cruiseZ;
+      if (!avoiding && (overspeed || (berth && together && !gap))) {
         stick = { ...input, moveX: 0, moveZ: 0, brake: true };
         return stick;
       }

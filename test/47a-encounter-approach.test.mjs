@@ -223,6 +223,24 @@ function approachingTug() {
   return { route, pilot, load, state, rock, tug };
 }
 
+test('47-A routes both ends past a stationary rock before accelerating or braking into it', () => {
+  for (const speed of [0, 56]) {
+    const { route, pilot, load, rock, tug } = approachingTug();
+    pilot.pos = { x: 55, z: 0 };
+    load.pos = { x: 25, z: 0 };
+    pilot.vel.x = load.vel.x = speed;
+    tug.pos.z = 0;
+    Object.assign(rock, { alive: true, radius: 22, pos: { x: 108, z: 2 }, vel: { x: 0, z: 0 } });
+    const steer = route.steer(18000, {});
+    assert(steer.moveZ < 0, 'clear the near side at ' + speed);
+    assert(speed ? steer.moveX < 0 : steer.moveX > 0, 'keep controlling forward speed');
+    rock.alive = false;
+    const clear = route.steer(18012, {});
+    assert.equal(clear.moveZ, 0);
+    if (speed) assert.equal(clear.brake, true);
+  }
+});
+
 test('the warned specialist slides around the rock between the pilot and a departing spindle', () => {
   // Integration 1966a5d887, reload tick 18813. The warning reported these rounded
   // poses, not the asteroid sizes. Check both ends of the common-rock size range.
