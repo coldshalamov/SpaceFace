@@ -353,12 +353,33 @@ function recordScenarioEvidenceEvent(runtime, type, payload) {
   // A busy sector can produce hundreds of ambient dashes per minute.
   // They are not scenario actions and must not crowd out a pilot's reel.
   if (!event || (type === 'combat:actionStarted' && !involvesCast(event))) return;
-  const evidence = ensureScenarioEvidence(scenario);
-  evidence.events.push(event);
-  if (evidence.events.length > SCENARIO_EVIDENCE_EVENT_CAP) {
-    const ambient = evidence.events.findIndex(entry => !involvesCast(entry));
-    evidence.events.splice(Math.max(0, ambient), 1);
+  // Creation and restore normalize the ledger once. Ordinary events append in place.
+  const events = scenario.evidence.events;
+  events.push(event);
+  if (events.length > SCENARIO_EVIDENCE_EVENT_CAP) events.splice(discardableEvent(events, runtime._contract), 1);
+}
+
+function discardableEvent(events, contract) {
+  const ambient = events.findIndex(entry => !involvesCast(entry));
+  if (ambient >= 0) return ambient;
+  // The cast can fill the log with gunfire too. Keep the newest witnesses
+  // for each threshold, including the extra event that proves a maximum
+  // was exceeded. A later reel must never erase a cut or a broken line.
+  const keep = new Set();
+  for (const branch of contract?.branches || []) {
+    for (const condition of branch.resolutionPredicate?.all || []) {
+      if (condition.kind !== 'actionStarted' && condition.kind !== 'eventCount') continue;
+      const type = condition.kind === 'actionStarted' ? 'combat:actionStarted' : condition.eventType;
+      let needed = condition.maxCount == null ? (condition.minCount ?? 1) : condition.maxCount + 1;
+      for (let i = events.length - 1; i >= 0 && needed > 0; --i) {
+        const event = events[i];
+        if ((type && event.type !== type) || !eventMatchesCondition(event, condition)) continue;
+        keep.add(event);
+        needed--;
+      }
+    }
   }
+  return Math.max(0, events.findIndex(event => !keep.has(event)));
 }
 
 // Ambient jobs also use combat actions and tethers. A freight tow expiring
@@ -830,15 +851,6 @@ function normalizeScenarioState(data) {
   }
   NORMALIZED_SCENARIO_STATES.add(out);
   return out;
-}
-
-function ensureScenarioEvidence(scenario) {
-  if (!scenario.evidence || typeof scenario.evidence !== 'object' || Array.isArray(scenario.evidence)) {
-    scenario.evidence = { schemaVersion: SCENARIO_RUNTIME_SCHEMA_VERSION, events: [] };
-  } else {
-    scenario.evidence = normalizeScenarioEvidence(scenario.evidence);
-  }
-  return scenario.evidence;
 }
 
 function normalizeScenarioEvidence(data) {

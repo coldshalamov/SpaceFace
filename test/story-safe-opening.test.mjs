@@ -152,4 +152,41 @@ for (const broken of [false, true]) {
   else assert.equal(state.scenario.resolution.source, 'live-state');
 }
 
+// A long fight can fill the history with actions by the cast itself. Keep
+// the opening manoeuvre and any invalidation, even if the line is live again.
+for (const outcome of ['deliver', 'surrender', 'cut', 'broken', 'no-sling']) {
+  const { state, bus, player, spindle, scavenger } = harness();
+  const surrender = outcome === 'surrender';
+  const beacon = entity(5, 'beacon', { x: 780, z: 320 }, { scenarioActorId: 'kessler_handoff_beacon' });
+  const tug = entity(6, 'ship', { x: 2140, z: -640 }, { scenarioActorId: 'official_recovery_tug' });
+  for (const target of [beacon, tug]) {
+    state.entities.set(target.id, target);
+    state.entityList.push(target);
+  }
+  spindle.pos = surrender ? { ...tug.pos } : { x: 813, z: 324 };
+  scenarioRuntime.update();
+  state.combat.attachments = { byId: { a1: {
+    id: 'a1', ownerId: player.id, targetId: spindle.id, state: 'active',
+  } } };
+  const action = actionId => bus.emit('combat:actionStarted', { actorId: player.id, actionId,
+    target: { kind: 'attachment', attachmentId: 'a1' } });
+  action('action_reel');
+  if (outcome === 'cut') action('action_cut');
+  if (outcome === 'broken') bus.emit('tether:broken', { actorId: player.id, targetId: spindle.id });
+  if (!surrender && outcome !== 'no-sling') action('action_sling');
+  for (let i = 0; i < 520; i++) {
+    bus.emit('combat:actionStarted', { actorId: scavenger.id, actionId: 'action_burst',
+      target: { kind: 'entity', entityId: player.id } });
+  }
+  const saved = scenarioRuntime.serialize();
+  assert.equal(saved.evidence.events.length, 512);
+  const expected = surrender ? 'surrender_evidence' : outcome === 'deliver' ? 'deliver_to_contact' : undefined;
+  state.simTime = 601.8;
+  for (const route of ['straight', 'restore']) {
+    if (route === 'restore') scenarioRuntime.deserialize(saved);
+    scenarioRuntime.update();
+    assert.equal(state.scenario.resolution?.branchId, expected, `${route} ${outcome}`);
+  }
+}
+
 console.log('story-safe-opening: deterministic action/radius/response gate passed');
