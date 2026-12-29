@@ -577,17 +577,13 @@ function markAnimated(node, ownedNodes) {
 }
 
 function nodeHasVisibleMesh(node) {
-  let found = false;
-  const visit = (n) => {
-    if (found || n.visible === false) return;
-    if (n.isMesh === true) {
-      found = true;
-      return;
-    }
-    for (const c of n.children || []) visit(c);
-  };
-  visit(node);
-  return found;
+  if (node.visible === false) return false;
+  if (node.isMesh === true) return true;
+  const children = node.children;
+  if (children) for (let i = 0; i < children.length; i++) {
+    if (nodeHasVisibleMesh(children[i])) return true;
+  }
+  return false;
 }
 
 function collectNodesByNameMap(root) {
@@ -1235,7 +1231,7 @@ export function instantiateMotion({ checked, targets, pads, clips: authoredClips
      * parks the ambient attach loop entirely and damps event-clip deltas to REDUCED_AMP,
      * matching the rest of the motion systems' reduced-motion convention.
      */
-    update(timeS, a11y) {
+    update(timeS, a11y, mix = null) {
       if (disposed) return;
       const reduced = !!(a11y && (a11y.reducedMotion === true || a11y.motionReduce === true));
       const dampen = reduced ? REDUCED_AMP : 1;
@@ -1299,6 +1295,7 @@ export function instantiateMotion({ checked, targets, pads, clips: authoredClips
           const slot = groups.get(channel.group);
           if (!slot) continue;
           const delta = slot.delta;
+          if (mix) delta.ambient = name === ambientClip;
           if (delta.stamp !== mergeStamp) {
             delta.stamp = mergeStamp;
             delta.hasT = false;
@@ -1318,6 +1315,16 @@ export function instantiateMotion({ checked, targets, pads, clips: authoredClips
         }
       }
       for (const { binding, nodes, delta } of groups.values()) {
+        // Optional procedural trim rides the same rest-relative pose, before
+        // the sole transform write and the visibility check for each LOD.
+        if (mix && !reduced) {
+          if (delta.stamp !== mergeStamp) {
+            delta.stamp = mergeStamp;
+            delta.hasR = delta.hasT = false;
+            delta.ambient = true;
+          }
+          mix(binding, delta);
+        }
         const active = delta.stamp === mergeStamp && (delta.hasT || delta.hasR);
         const restT = binding.restPose.translation;
         const restQ = binding.restPose.rotation;

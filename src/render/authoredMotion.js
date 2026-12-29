@@ -1,6 +1,7 @@
 import { freezeMotionDocument, verifiedMotionReceipt } from './motionBank.js';
 export { loadMotionBank } from './motionBank.js';
 import { createStormshiftCollectorMotionDriver } from './stormshiftCollectorMotion.js';
+import { createFlightTrim } from './ships/flightTrim.js';
 import { installDistantGate } from './distantGate.js';
 import { isOrchardFrame } from '../data/anvilOrchardIdentity.js';
 import { createOrchardVisualDriver } from './anvilOrchardVisuals.js';
@@ -343,6 +344,8 @@ export function* attachAuthoredMotionDriverSteps(root, entity, controllers) {
   yield;
   root.userData.activateAuthoredMotionRegistration = activate;
   root.userData.authoredMotionControllers = live;
+  // Fit any missing flight hardware before measuring the swept bounds.
+  const flightTrim = live.map(createFlightTrim);
   // Max authored travel each bound pivot can impart, per binding — the cull envelope folds
   // this in lazily (world-space subtree radius at first query, post-fit) so an animated arm
   // can't draw beyond the committed bounds it was measured at rest.
@@ -377,6 +380,7 @@ export function* attachAuthoredMotionDriverSteps(root, entity, controllers) {
       if (retired) return false;
       unregister();
       attachFired = false;
+      for (const trim of flightTrim) trim?.reset();
       return live.every(controller => controller.resetForNewLife() === true);
     };
   }
@@ -387,7 +391,9 @@ export function* attachAuthoredMotionDriverSteps(root, entity, controllers) {
     }
     if (registered && state) flushPendingDoctrineByState.get(state)?.(liveEntity, live);
     updateStormshiftCollector?.(liveEntity, simNow);
-    for (const controller of live) controller.update(simNow, a11y);
+    for (let i = 0; i < live.length; i++) {
+      live[i].update(simNow, a11y, flightTrim[i]?.sample(liveEntity, simNow, a11y));
+    }
     updateGate?.();
     updatePhysical?.(liveEntity, a11y);
     tallyDriver?.update(liveEntity, simNow, a11y, state);

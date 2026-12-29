@@ -3310,14 +3310,11 @@ export function createShipMicroMotionTracker() {
     const weapons = (mesh.userData && mesh.userData.weapons)
       || (hull.userData && hull.userData.weapons);
     if (weapons && Array.isArray(weapons)) {
-      // Determine target entity for dynamic turret traverse
-      let targetEntity = null;
-      if (options.entities && typeof options.entities.get === 'function') {
-        const targetId = (options.playerId === entity.id)
-          ? options.playerTargetId
-          : (entity.data && (entity.data.targetId || (entity.data.ai && entity.data.ai.targetId)));
-        if (targetId) targetEntity = options.entities.get(targetId);
-      }
+      // The pilot is actor zero. Retaliation publishes its target in combat.
+      const targetId = options.playerId === entity.id ? options.playerTargetId
+        : entity.data?.combat?.targetId ?? entity.data?.combat?.lockTarget
+          ?? entity.data?.targetId ?? entity.data?.ai?.targetId;
+      const targetEntity = targetId == null ? null : options.entities?.get?.(targetId);
 
       let aim = null;
       const glow = finGlowForHeat(rankParams
@@ -3339,7 +3336,7 @@ export function createShipMicroMotionTracker() {
           let desiredYaw = 0, desiredPitch = 0;
           let inArc = false;
 
-          if (targetEntity && targetEntity.pos && entity.pos) {
+          if (targetEntity?.pos && targetEntity.alive !== false && entity.pos) {
             // Sample once per ship. The hull pose has already committed its roll, pitch and stretch.
             if (!aim) {
               const frame = options.frameRecord;
@@ -3370,9 +3367,22 @@ export function createShipMicroMotionTracker() {
           const diff = wrapAngle(desiredYaw - data.turretYaw);
           const lift = desiredPitch - data.turretPitch;
           const travel = Math.hypot(diff, lift);
-          const maxStep = (inArc ? 3.4 : 1.6) * dt;
-          data.turretYaw = travel <= maxStep ? desiredYaw : data.turretYaw + diff * maxStep / travel;
-          data.turretPitch = travel <= maxStep ? desiredPitch : data.turretPitch + lift * maxStep / travel;
+          // Ramp the traverse motor up and brake before the stop. One speed
+          // budget for both axes keeps an elevating shot on the same arc.
+          if (dt > 0) {
+            const cap = inArc ? 3.4 : 1.6;
+            const speed = Math.min(cap, (data.turretSpeed || 0) + 46 * dt);
+            const step = Math.min(speed * dt, travel * (1 - Math.exp(-34 * dt)));
+            if (travel <= Math.min(.0005, speed * dt)) {
+              data.turretSpeed = 0;
+              data.turretYaw = desiredYaw;
+              data.turretPitch = desiredPitch;
+            } else {
+              data.turretSpeed = step / dt;
+              data.turretYaw += diff * step / travel;
+              data.turretPitch += lift * step / travel;
+            }
+          }
           // Local +X elevates about Z, then traverses about Y. The bank belongs to the hull.
           const rotation = turretHead.rotation;
           if (rotation.isEuler) rotation.set(0, data.turretYaw, data.turretPitch, 'XYZ');
