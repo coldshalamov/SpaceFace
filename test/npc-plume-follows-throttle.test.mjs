@@ -48,7 +48,7 @@ function liveFacade(cmdThrottle, vel) {
   };
   const slot = reader.latest({}).slot;
   const applied = applyRenderTableRow(facade, slot.rows, 0);
-  return { facade, applied, burn(active) {
+  return { ship, facade, applied, burn(active) {
     ship.flags.boosting = active;
     state.tick++;
     state.simTime += DT;
@@ -98,6 +98,21 @@ test('an NPC under throttle at low speed gets a full plume drive off the worker 
   const drive = driveSystem(facade)._engineDriveFor(facade);
   assert.equal(drive.throttle, 1);
   assert.ok(drive.drive >= 0.95, `full burn at low speed lights the plume fully (drive=${drive.drive})`);
+});
+
+test('applied NPC braking survives the worker hop with the same local axes as direct flight', () => {
+  const { facade, ship, burn } = liveFacade(0, { x: 0, z: 60 });
+  ship.rot = Math.PI / 2;
+  ship._flightFrame = { acceleration: { x: -8, z: -30 }, angularAcceleration: 1.25 };
+  assert.ok(burn(false));
+  const system = driveSystem(facade);
+  const direct = system._actuatorsFor(ship);
+  assert.equal(facade._nozzleControl?.reverse, direct.reverse);
+  assert.equal(facade._nozzleControl.lateral, 8);
+  assert.equal(facade._nozzleControl.yaw, direct.yaw);
+  const drive = system._engineDriveFor(facade);
+  assert.ok(drive.reverse > 0.05);
+  assert.equal(drive.drive, 0, 'braking lights the retro jets without the main bell');
 });
 
 test('a coasting NPC at high speed gets a low plume drive', () => {

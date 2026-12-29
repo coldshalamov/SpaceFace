@@ -612,6 +612,8 @@ export function createRenderTableWriter(descriptor, options = {}) {
     prevCount = -1;
   }
 
+  const projected = { main: 0, reverse: 0, lateral: 0, yaw: 0 };
+
   function fillRow(rows, o, state, e, generation, archetype) {
     // A roster mixes many different entity shapes. Read each optional dial
     // once for both the numeric column and its presence bit.
@@ -633,9 +635,10 @@ export function createRenderTableWriter(descriptor, options = {}) {
     if (collides) flags |= RENDER_FLAG.COLLIDES;
     if (isPlayer) flags |= RENDER_FLAG.PLAYER;
     if (bodyFlags?.noInterp) flags |= RENDER_FLAG.NO_INTERPOLATION;
-    if (typeof e.activity?.pinnedExact === 'boolean') {
+    const pinned = e.activity?.pinnedExact;
+    if (typeof pinned === 'boolean') {
       flags |= RENDER_FLAG.CLASSIFIED;
-      if (e.activity.pinnedExact) flags |= RENDER_FLAG.PINNED_EXACT;
+      if (pinned) flags |= RENDER_FLAG.PINNED_EXACT;
     }
     rows[o] = e.id;
     rows[o + RENDER_ROW.GENERATION] = generation;
@@ -654,44 +657,53 @@ export function createRenderTableWriter(descriptor, options = {}) {
     } else {
       rows[o + RENDER_ROW.QX] = 0; rows[o + RENDER_ROW.QY] = 0; rows[o + RENDER_ROW.QZ] = 0; rows[o + RENDER_ROW.QW] = 0;
     }
-    rows[o + RENDER_ROW.ROT] = finite(e.rot);
+    const rot = finite(e.rot);
+    rows[o + RENDER_ROW.ROT] = rot;
     rows[o + RENDER_ROW.BANK] = finite(e.bank);
     rows[o + RENDER_ROW.PITCH] = finite(e.pitch);
     rows[o + RENDER_ROW.SCALE] = Number.isFinite(scale) && scale > 0 ? scale : 1;
     rows[o + RENDER_ROW.VX] = vel ? finite(vel.x) : 0;
     rows[o + RENDER_ROW.VZ] = vel ? finite(vel.z) : 0;
     rows[o + RENDER_ROW.ANG] = finite(e.angVel);
-    rows[o + RENDER_ROW.HULL] = hullMax > 0 ? clamp01(finite(hull) / hullMax) : 1;
-    rows[o + RENDER_ROW.SHIELD] = shieldMax > 0 ? clamp01(finite(shield) / shieldMax) : 0;
-    // Drive state from the reads the renderer already makes (vfx _engineDriveFor / _actuatorsFor):
-    // kernel throttle telemetry, the boosting flag, and the applied reverse actuator.
-    // Kernel-flown craft carry no throttle on their frame; their slewed command rides
-    // data.propulsionRuntime.cmdThrottle (the same source the remote-engine audio reads),
-    // so it publishes here or a facade row would read a burning ship as coasting.
-    const frame = e._flightFrame;
-    const cmd = Number.isFinite(frame?.throttle) ? frame.throttle
-      : Number.isFinite(frame?.commandedThrottle) ? frame.commandedThrottle
-      : e.data?.propulsionRuntime?.cmdThrottle;
-    // Pilot forward command rides the same publication slot as pose so the
-    // worker-fed plume never waits for a domain reply carrying input.moveZ.
-    const playerForward = e.id === state.playerId && Number.isFinite(state.input?.moveZ)
-      && state.input.moveZ > 0 ? Math.min(1.15, state.input.moveZ) : 0;
-    let throttle = finite(cmd);
-    if (playerForward > 0) throttle = Math.max(throttle, playerForward);
+    const hp = finite(hull), sp = finite(shield);
+    rows[o + RENDER_ROW.HULL] = hullMax > 0 ? clamp01(hp / hullMax) : 1;
+    rows[o + RENDER_ROW.SHIELD] = shieldMax > 0 ? clamp01(sp / shieldMax) : 0;
+    // One source owns both the exact reverse column and the packed nozzle axes.
+    // A stale native sample must never fall through to an earlier helm command.
+    let throttle = 0, reverse = 0, command = 0;
+    const flying = (flags & (RENDER_FLAG.ALIVE | RENDER_FLAG.DOCKED)) === RENDER_FLAG.ALIVE;
+    if (flying) {
+      const pilot = e.id === state.playerId;
+      const frame = e._flightFrame;
+      const consumed = e._nozzleControl;
+      throttle = Number.isFinite(frame?.throttle) ? frame.throttle
+        : Number.isFinite(frame?.commandedThrottle) ? frame.commandedThrottle
+        : finite(e.data?.propulsionRuntime?.cmdThrottle);
+      if (pilot) {
+        const input = state.input;
+        if (input && !input.brake && !input.blocked) throttle = Math.max(throttle, finite(input.moveZ));
+      }
+      let nozzle;
+      if (consumed) {
+        if (consumed.life === occupantGeneration && (consumed.tick == null || consumed.tick === state.tick)) nozzle = consumed;
+      } else {
+        if (pilot) nozzle = state.flightRuntime?.telemetry?.actuators;
+        if (!nozzle && frame) nozzle = frameActuators(frame, rot, projected);
+      }
+      if (nozzle) {
+        reverse = Math.max(0, finite(nozzle.reverse));
+        command = packNozzleCommand(nozzle, nozzle.driveId ?? frame?.driveId);
+      }
+    }
     rows[o + RENDER_ROW.THROTTLE] = throttle < 0 ? 0 : (throttle > 1.15 ? 1.15 : throttle);
-    rows[o + RENDER_ROW.BOOST] = bodyFlags?.boosting ? 1 : 0;
-    const consumed = e._nozzleControl;
-    const stale = consumed && (consumed.life !== e.occupantGeneration
-      || (consumed.tick != null && consumed.tick !== state.tick));
-    const nozzle = stale || bodyFlags?.docked || e.alive === false ? null
-      : consumed || (e.id === state.playerId ? state.flightRuntime?.telemetry?.actuators : frame?.actuators);
-    rows[o + RENDER_ROW.REVERSE] = consumed ? finite(nozzle?.reverse) : reverseActuator(state, e, frame);
+    rows[o + RENDER_ROW.BOOST] = flying && bodyFlags?.boosting ? 1 : 0;
+    rows[o + RENDER_ROW.REVERSE] = reverse;
     rows[o + RENDER_ROW.TEAM] = finite(team);
     rows[o + RENDER_ROW.ARCHETYPE] = archetype;
     rows[o + RENDER_ROW.VY] = finite(vel?.y);
-    rows[o + RENDER_ROW.HULL_VALUE] = finite(hull);
+    rows[o + RENDER_ROW.HULL_VALUE] = hp;
     rows[o + RENDER_ROW.HULL_MAX] = finite(hullMax);
-    rows[o + RENDER_ROW.SHIELD_VALUE] = finite(shield);
+    rows[o + RENDER_ROW.SHIELD_VALUE] = sp;
     rows[o + RENDER_ROW.SHIELD_MAX] = finite(shieldMax);
     rows[o + RENDER_ROW.RADIUS] = finite(radius);
     rows[o + RENDER_ROW.VISUAL_KEY] = 0;
@@ -730,7 +742,7 @@ export function createRenderTableWriter(descriptor, options = {}) {
       | (isPlayer !== undefined ? PRESENT.PLAYER : 0)
       | (physicsSleeping !== undefined ? PRESENT.SLEEPING : 0)
       | (remote !== undefined ? PRESENT.REMOTE : 0);
-    rows[o + RENDER_ROW.VITALS] = presence + (nozzle ? packNozzleCommand(nozzle, frame?.driveId) * NOZZLE_UNIT : 0);
+    rows[o + RENDER_ROW.VITALS] = presence + command * NOZZLE_UNIT;
   }
 
   // Never crowd the pilot out of the one sealed slot in a densely populated save.
@@ -950,23 +962,19 @@ function tableWasWritten(header, slots, slotCount, stride) {
   return false;
 }
 
-function reverseActuator(state, e, frame) {
-  // Mirror of vfx _actuatorsFor: the player's runtime telemetry, then the body's own frame, then the
-  // applied acceleration's backward component.
-  if (state.playerId == null || e.id === state.playerId) {
-    const runtime = state.flightRuntime;
-    const telemetry = runtime && runtime.telemetry;
-    const act = telemetry && telemetry.actuators;
-    if (act) return Number.isFinite(act.reverse) && act.reverse > 0 ? act.reverse : 0;
-  }
-  if (!frame) return 0;
+// Legacy flight frames can report only applied acceleration. The facade has
+// no flight frame, so project it once here, in the same axes as direct flight.
+function frameActuators(frame, rot, out) {
   const act = frame.actuators;
-  if (act && Number.isFinite(act.reverse)) return act.reverse > 0 ? act.reverse : 0;
   const acc = frame.acceleration;
-  if (!acc) return 0;
-  const rot = finite(e.rot);
-  const forward = finite(acc.x) * Math.cos(rot) + finite(acc.z) * Math.sin(rot);
-  return forward < 0 ? -forward : 0;
+  if (Number.isFinite(act?.reverse) || !acc) return act;
+  const c = Math.cos(rot), s = Math.sin(rot), x = finite(acc.x), z = finite(acc.z);
+  const forward = x * c + z * s;
+  out.main = Math.max(0, forward);
+  out.reverse = Math.max(0, -forward);
+  out.lateral = z * c - x * s;
+  out.yaw = finite(frame.angularAcceleration);
+  return out;
 }
 
 // ---- reader -----------------------------------------------------------------------------------

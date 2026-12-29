@@ -613,6 +613,37 @@ test('player pilot forward command publishes in the throttle row', () => {
   assert.equal(rowField(slot, reader.rowOf(slot, 1, 10), RENDER_ROW.THROTTLE), 0, 'missing input is safe');
 });
 
+test('a berth clears every drive column even before the first native command', () => {
+  const table = createRenderTable({ capacity: 2, shared: false });
+  const writer = createRenderTableWriter(table), reader = createRenderTableReader(table);
+  const pilot = ship(1, 0, 0, { isPlayer: true, flags: { docked: true, boosting: true },
+    _flightFrame: { commandedThrottle: 0.7 } });
+  const state = makeState([pilot]);
+  state.input = { moveZ: 1 };
+  state.flightRuntime = { telemetry: { actuators: { reverse: 22 } } };
+  const drive = () => {
+    advance(state, writer, 1, 0);
+    const { throttle, boost, reverse } = reader.readVitals(reader.latest().slot, 1, 10);
+    return [throttle, boost, reverse];
+  };
+  assert.deepEqual(drive(), [0, 0, 0]);
+  pilot.flags.docked = false;
+  assert.deepEqual(drive(), [1, 1, 22]);
+  pilot.flags.boosting = false;
+  pilot._flightFrame.commandedThrottle = 0;
+  state.input.brake = true;
+  assert.deepEqual(drive(), [0, 0, 22], 'the held stick cannot override the helm brake');
+  state.input = { moveZ: 1, blocked: true };
+  assert.deepEqual(drive(), [0, 0, 22], 'blocked input cannot fire a plume');
+  pilot._nozzleControl = { life: 10, tick: state.tick + 1, reverse: 0 };
+  assert.deepEqual(drive(), [0, 0, 0], 'a consumed zero wins over fallback telemetry');
+  pilot._nozzleControl.reverse = 37;
+  assert.deepEqual(drive(), [0, 0, 0], 'a stale command does not revive old thrust');
+  pilot._nozzleControl.tick = state.tick + 1;
+  pilot._nozzleControl.life = 9;
+  assert.deepEqual(drive(), [0, 0, 0], 'the prior occupant cannot light the current hull');
+});
+
 test('cross-thread: a validated read never mixes ticks (worker writer hammering the ring)', async () => {
   const table = createRenderTable({ capacity: 64, shared: true });
   assert.equal(table.shared, true, 'node exposes SharedArrayBuffer');
