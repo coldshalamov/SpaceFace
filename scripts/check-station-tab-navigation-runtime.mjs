@@ -11,7 +11,7 @@
 // Hull, Fuel and Hold (the hold is a manifest popover); Undock is the launch control, and launching
 // while not ready opens a Departure Check.
 import { pressNewGame } from './lib/titleRoute.mjs';
-import { dockFromPlayableFlight, readMarketHitbox } from './lib/stationTabsRoute.mjs';
+import { dockFromPlayableFlight, readMarketHitbox, stationTabsProfile } from './lib/stationTabsRoute.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer as createNetServer } from 'node:net';
@@ -49,12 +49,7 @@ let immediateMarketField = null;
 let stage = 'Adventure launch';
 
 try {
-  // Full is the shipped default, even on a reduced-motion desktop. The OS switch only
-  // affects a player who chose System in Settings. Isolate that choice to this profile.
-  await seedSettings(PLAYER_STORE_DIR, {
-    version: 1, updatedAt: new Date().toISOString(),
-    settings: { accessibility: { motionPreference: 'system', firstLightOffered: true, firstLightChoice: 'kept' } },
-  });
+  await seedSettings(PLAYER_STORE_DIR, stationTabsProfile());
   server = await startFreshServer();
   browser = await chromium.launch({ headless: true });
   const page = await browser.newPage({ viewport: { width: 1460, height: 900 }, deviceScaleFactor: 1 });
@@ -322,6 +317,8 @@ try {
     'selection should be carried by a stable physical seat, not frozen hover magnification');
 
   stage = 'System reduced-motion response';
+  assert.ok(await page.evaluate(() => document.documentElement.classList.contains('sf-motion-system')),
+    'the station profile must still have System motion after docking');
   const movesBeforeReduce = await page.evaluate(() => window.__sfDockPointerWitness.dockMoves);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.waitForFunction(() => document.documentElement.classList.contains('sf-reduce-motion'),

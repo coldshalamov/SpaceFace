@@ -1,7 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { installCspSafePlaywrightPolling } from '../scripts/lib/playwrightCspPolling.mjs';
-import { dockFromPlayableFlight, readMarketHitbox } from '../scripts/lib/stationTabsRoute.mjs';
+import { dockFromPlayableFlight, readMarketHitbox, stationTabsProfile } from '../scripts/lib/stationTabsRoute.mjs';
+
+import { bootstrapProfileSettingsBeforeRegistry } from '../src/core/graphicsProfileBootstrap.js';
+
+test('the station motion check boots with an explicit System preference', () => {
+  function boot(profile) {
+    const state = { settings: {} };
+    bootstrapProfileSettingsBeforeRegistry(state, { getItem: () => JSON.stringify(profile) });
+    return state.settings.accessibility.motionPreference;
+  }
+  const profile = stationTabsProfile();
+  assert.equal(boot(profile), 'system');
+  delete profile.settings.accessibility.motionDefaultVersion;
+  assert.equal(boot(profile), 'full', 'the legacy seed would silently disable the OS switch');
+});
 
 test('first dock waits for playable flight and propagates a rejected launch without docking', async t => {
   const session = { paint: { firstPlayableFrameAt: 0 }, veil: { holdsSim: true } };

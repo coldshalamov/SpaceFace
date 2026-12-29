@@ -1,4 +1,14 @@
+import { GAME_MOTION_DEFAULT_VERSION } from '../../src/core/graphicsProfileBootstrap.js';
 import { readVisualFlight } from './visualProbeFlight.mjs';
+
+// Unversioned System was the legacy default. Boot migrates it to Full.
+// A player choosing System today writes the current preference version.
+export function stationTabsProfile() {
+  return { version: 1, updatedAt: new Date().toISOString(), settings: { accessibility: {
+    motionPreference: 'system', motionDefaultVersion: GAME_MOTION_DEFAULT_VERSION,
+    firstLightOffered: true, firstLightChoice: 'kept',
+  } } };
+}
 
 // Flight mode starts under the loading screen. A player can dock only after
 // that screen has handed the first submitted picture and input back to flight.
