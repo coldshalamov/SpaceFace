@@ -5,7 +5,22 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { isHeadlessCommand, takeHeadlessSlot } from '../scripts/lib/headlessSlots.mjs';
+import { catalogueCommitLimitMiB, isHeadlessCommand, takeHeadlessSlot } from '../scripts/lib/headlessSlots.mjs';
+
+test('a localization write keeps the exclusive lock without waiting for battle memory', () => {
+  for (const cmd of [
+    ['npm', 'run', 'generate', '--', '--only=localization'],
+    ['npm.cmd', 'run', 'generate', '--', '--only=localization'],
+    [process.execPath, 'scripts/fresh.mjs', '--write', '--only=localization'],
+  ]) {
+    assert.equal(catalogueCommitLimitMiB(cmd), 3072);
+    assert.equal(isHeadlessCommand(cmd), false);
+    assert.equal(catalogueCommitLimitMiB(cmd.slice(0, -1)), 0);
+    assert.equal(catalogueCommitLimitMiB([...cmd, '--head']), 0);
+    assert.equal(catalogueCommitLimitMiB(cmd.with(-1, '--only=localization,archetypes')), 0);
+  }
+  assert.equal(catalogueCommitLimitMiB(['node', 'game.mjs', '--write', '--only=localization']), 0);
+});
 
 test('replays, the sim checks, ui-bench stills and the test runner are headless; boots, game browsers and plain scripts are not', () => {
   const yes = [

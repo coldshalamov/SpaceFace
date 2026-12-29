@@ -21,6 +21,17 @@ const script = (value) => String(value || '').replaceAll('\\', '/').replace(/^\.
 const isNode = (value) => /(^|[\\/])node(\.exe)?$/i.test(String(value || ''));
 const isNpm = (value) => /^npm(\.cmd)?$/i.test(String(value || ''));
 
+// A catalogue write still needs exclusive access to the generated manifest.
+// It does not launch a game. Give this exact Node job the simulation budget
+// so Windows doesn't reserve a full battle's 5.5 GiB before it can start.
+export function catalogueCommitLimitMiB(cmd) {
+  const npm = isNpm(cmd[0]) && cmd.length === 5 && cmd[1] === 'run'
+    && cmd[2] === 'generate' && cmd[3] === '--';
+  const node = isNode(cmd[0]) && cmd.length === 4 && script(cmd[1]) === 'scripts/fresh.mjs'
+    && cmd[2] === '--write';
+  return (node || npm) && cmd.at(-1) === '--only=localization' ? 3072 : 0;
+}
+
 export function isHeadlessCommand(cmd) {
   const a = Array.isArray(cmd) ? cmd.map(String) : [];
   if (!a.length) return false;

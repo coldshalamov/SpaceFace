@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { GAME_LOCK_DIR as DIR, GAME_LOCK_PATH as LOCK, GAME_LOCK_OWNER_ENV as OWNER_ENV,
   inheritedOwnerHoldsLock, readClaim, readLock, samePath, stale } from '../lib/gameLockOwnership.mjs';
-import { isHeadlessCommand, takeHeadlessSlot } from '../lib/headlessSlots.mjs';
+import { catalogueCommitLimitMiB, isHeadlessCommand, takeHeadlessSlot } from '../lib/headlessSlots.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const QUEUE = join(DIR, 'game-queue');
@@ -269,7 +269,6 @@ if (args[0] !== 'run' || args[1] !== '--' || !args[2]) {
   process.exit(2);
 }
 const cmd = args.slice(2);
-const label = cmd.join(' ').slice(0, 120);
 // Unix keeps the separate lightweight routes. On Windows every command
 // needs kernel accounting, including bench captures and headless tests.
 const serverOnlyBench = !windows && cmd[0] === 'node' && cmd[1] === 'scripts/ui-bench.mjs';
@@ -277,6 +276,7 @@ const serverOnlyBench = !windows && cmd[0] === 'node' && cmd[1] === 'scripts/ui-
 // keeping replays, cooks, browsers and arbitrary scripts in the heavy lane.
 const overlay = /(?:^|[\\/])own-tree\.mjs$/.test(cmd[1] || '') && cmd.includes('--');
 const inner = overlay ? cmd.slice(cmd.indexOf('--') + 1) : cmd;
+const label = (overlay ? 'own-tree: ' + inner.join(' ') : cmd.join(' ')).slice(0, 120);
 const testCommand = isHeadlessCommand(inner);
 const focusedTests = testCommand && inner.includes('--test')
   && inner.some(a => /\.(?:test|spec)\.[cm]?js$/.test(a));
@@ -414,7 +414,8 @@ if (windows && held) {
     ? [quoteWindowsArg(shell), '/d /s /c', '"' + executionCmd.map(q).join(' ') + '"'].join(' ')
     : [executable, ...executionCmd.slice(1)].map(quoteWindowsArg).join(' ');
   childEnv[WINDOWS_ENV] = JSON.stringify({ path: focused ? null : LOCK, owner: held, stopPath, jobPath, commandLine,
-    commitLimitMiB: focused ? Math.min(4096, commitLimitMiB || (oneReplay ? 1536 : pureSim ? 3072 : 2048)) : commitLimitMiB,
+    commitLimitMiB: focused ? Math.min(4096, commitLimitMiB || (oneReplay ? 1536 : pureSim ? 3072 : 2048))
+      : commitLimitMiB || catalogueCommitLimitMiB(inner),
     // How long a run waits for enough memory before it takes what there is.
     roomWaitMs: Math.max(0, Number(process.env.SF_LOCK_ROOM_WAIT_S ?? 600) || 0) * 1000 });
   child = spawn(WINDOWS_HOST, WINDOWS_ARGS, childOptions);
