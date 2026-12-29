@@ -78,9 +78,31 @@ test('a far corner of a diagonal approach cannot pick the escape turn', () => {
   assert.deepEqual(launch(true), launch(false));
 });
 
-const missed = [];
+test('a contact attacker and its escort pass on opposite sides only while entering the same fight', () => {
+  function approach(z, { x = 200, team, prey, alone } = {}) {
+    const w = room(open(), { at: [0, 0] });
+    const rear = enemy(w, 4, x, 0), front = enemy(w, 1, x - (alone ? 60 : 33), z);
+    if (team) w.mark.TEAM[front] = team;
+    if (prey) {
+      const j = w.h[L.H_ON]++;
+      w.out.O_X[j] = 600; w.out.O_R[j] = 12; w.out.O_KIND[j] = 2;
+      w.mark.OWNERID[front] = j + 1;
+    }
+    w.call.begin(); w.call.grid(); w.call.think();
+    return [w.body.AZ[rear], w.body.AZ[front]];
+  }
+  for (const z of [-7, 7]) {
+    const [rear, front] = approach(z);
+    assert.ok(rear * z < 0 && front * z > 0, 'each opens its side of the gap');
+  }
+  // Outside elbow distance and initially at rest, nothing else turns the rear row.
+  for (const opts of [{ team: 2 }, { prey: true }, { x: 95 }]) {
+    assert.equal(approach(7, opts)[0], approach(7, { ...opts, alone: true })[0]);
+  }
+});
+
 test('think: crowd shape, rocks, runner, repeat', async () => {
-const check = checker(), floor = checker();   // floor: a kept A1 floor the joined core misses (LOG.md)
+const check = checker();
 const pc = (v) => `${(v * 100).toFixed(1)}%`;
 const still = { x: 0, z: 0, vx: 0, vz: 0 };
 const runner = (t) => ({ x: 160 * t, z: 0, vx: 160, vz: 0 });
@@ -94,7 +116,7 @@ const field = (rocks) => {
 };
 let { w } = field(0);
 const openNear = onRing(w);
-floor('open: 90% within ring +/- 150 after 10 s', openNear >= 0.9, pc(openNear));
+check('open: 90% within ring +/- 150 after 10 s', openNear >= 0.9, pc(openNear));
 check('open: no 60 degree slice over a third', slice(w) <= 1 / 3, pc(slice(w)));
 let g = gaps(w);
 check('open: mean nearest gap at least 0.95 of the two radii', g.mean >= 0.95, g.mean.toFixed(3));
@@ -213,11 +235,5 @@ const a = await long(7), b = await long(7), c = await long(8);
 check('3,000 steps repeat to the same digest', a.d === b.d, `${a.d} ${b.d}`);
 check('two seeds differ', a.d !== c.d, `${a.d} ${c.d}`);
 check('no NaN, no lost events/spawns/shots, every missing body told dead', a.bad === 0 && c.bad === 0 && a.lost.every((v) => v === 0) && a.live + a.died === 500, `bad ${a.bad}, lost ${a.lost}, live ${a.live} + died ${a.died}`);
-// The open-field 90% target remains visible even while it misses. Keep its earlier hard floor.
-check('guard: open field within ring not below 82%', openNear >= 0.82, pc(openNear));
 assert.deepEqual(check.bad, []);
-  missed.push(...floor.bad);
 });
-
-// The one-sided arrival, runner and wall now have hard checks above.
-test('think: A1 floors the joined core misses', { todo: 'see LOG.md' }, () => { assert.deepEqual(missed, []); });

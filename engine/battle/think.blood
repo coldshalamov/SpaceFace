@@ -293,6 +293,10 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
         let off_x: f32 = 0.0
         let off_z: f32 = 0.0
         let room = k[kr + K_GAP]
+        // A ship with shorter reach than its orbit must pass the orbit to attack.
+        let rank = k[kr + K_RING].min(k[kr + K_RANGE])
+        let entering = !detour && d > rank && f[F_HUNT] > 0.0
+        let team = u[TEAM * n + i]
         // Elbow room only reaches one cell, so only the cells that near are walked for bodies.
         let nc0 = cell_of(x - CELL, f[F_GX], cols)
         let nc1 = cell_of(x + CELL, f[F_GX], cols)
@@ -307,7 +311,23 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
                 if item >= IS_OUT { continue }
                 let j = item.to_u64()
                 if j == i || c[C_CLASS * w + s] == 4.0 || (u[FLAGS * n + j] & FLAG_DEAD) != 0 { continue }
-                let want = ((r + c[C_R * w + s]) * room).min(CELL)
+                let reach = r + c[C_R * w + s]
+                let want = (reach * room).min(CELL)
+                // Inverted ranks on approach slide around each other. Once inside
+                // the outer rank let the usual contact and attack rules take over.
+                let other = u[KIND * n + j].to_u64() * K_W
+                if entering && c[C_CLASS * w + s] == ENEMY.to_f32() && other != kr {
+                    let mate = k[other + K_RING].min(k[other + K_RANGE])
+                    let delta = mate - rank
+                    if d > mate && delta.abs() > reach && (ex * ux + ez * uz) * delta > 0.0
+                            && u[OWNERID * n + j] == prey && u[TEAM * n + j] == team {
+                        // Opposite tangents. Pick the shorter pass, with one shared turn on an exact tie.
+                        let spin = if (ez * ux - ex * uz) * delta < 0.0 { -1.0 } else { 1.0 }
+                        let pass = spin * (1.0 - dd / (CELL * CELL)) * base * (2.0 / CELL)
+                        wx += ez * pass
+                        wz -= ex * pass
+                    }
+                }
                 let approach = if ex * hx + ez * hz > 0.0 { (vx - b[VX * n + j]) * ex + (vz - b[VZ * n + j]) * ez } else { 0.0 }
                 // Neither parting nor passing. At CELL or less the 0.001 below
                 // covers the rounding of the squared bound at the exact edge.
@@ -316,8 +336,8 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
                 if dist < want {
                     let push = (want - dist) / want * (1.0 + 2.0 * (want - dist) / want)
                     // The crowd parts for a body coming through to touch.
-                    let other = k[u[KIND * n + j].to_u64() * K_W + K_PATTERN].to_u32()
-                    if !closer && (other == P_LATCH || other == P_DETONATE) { push *= 3.0 }
+                    let role = k[other + K_PATTERN].to_u32()
+                    if !closer && (role == P_LATCH || role == P_DETONATE) { push *= 3.0 }
                     if dist < 0.01 {
                         // Exactly on top of each other: part by their own seeds.
                         sepx += (seed - b[SEED * n + j]) * 4.0
