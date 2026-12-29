@@ -12,13 +12,23 @@ import { WEAPONS } from '../src/data/weapons.js';
 import { COMBAT_LAB_STARTER_PACKAGES } from '../src/data/combatLabSetups.js';
 import { scaleCombatant } from '../src/systems/combat.js';
 import {
-  driveDuelPilot, duelLevelFor, recordDuelEvents, simulateCrucibleDuel,
+  driveDuelPilot, duelLevelFor, duelTtkSeconds, recordDuelEvents, simulateCrucibleDuel,
 } from '../scripts/lib/bench/crucibleBench.mjs';
 
 const SEEDS = [4242, 8008];
 const ARCHETYPE_ID = 'dreadnought_boss';
 const LOADOUT_ID = 'energy_baseline';
 const TICK_CAP = 3600;
+
+test('PQ-206.00 only a death that resolves the duel counts toward time to kill', () => {
+  const ally = { side: 'ally' }, player = { side: 'player' }, enemy = { side: 'enemy' };
+  assert.equal(duelTtkSeconds({ stopReason: 'tick_cap', deaths: [ally] }, TICK_CAP), null);
+  assert.equal(duelTtkSeconds({ stopReason: 'tick_cap', deaths: [ally, enemy] }, TICK_CAP), null);
+  assert.equal(duelTtkSeconds({ stopReason: 'wing_dead', deaths: [ally] }, 720), null);
+  assert.equal(duelTtkSeconds({ stopReason: 'player_dead', deaths: [enemy] }, 720), null);
+  assert.equal(duelTtkSeconds({ stopReason: 'player_dead', deaths: [ally, player] }, 721), 12.02);
+  assert.equal(duelTtkSeconds({ stopReason: 'wing_dead', deaths: [enemy] }, 900), 15);
+});
 
 test('PQ-206.00 duel pilot uses live keys and the fitted gun speed for lead', () => {
   const player = { id: 1, rot: 0, pos: { x: 0, z: 0 }, data: { weapons: [{ defId: 'wpn_pulse_laser_s' }] } };

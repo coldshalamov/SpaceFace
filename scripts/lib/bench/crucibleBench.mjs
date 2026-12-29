@@ -2761,6 +2761,13 @@ const DUEL_DEFAULT_TICK_CAP = 3600; // 60 s of sim — long enough for a real fi
 const DUEL_ALLY_ARCHETYPE = 'corsair_raider';
 const DUEL_ENEMY_BY_ID = new Map(ENEMY_TYPES.map((row) => [row.id, row]));
 
+// Losing an ally or part of an enemy wing does not end a fight. A timed-out
+// duel still reports fightSeconds, but contributes no kill time to the median.
+export function duelTtkSeconds({ stopReason, deaths }, ticks) {
+  const side = stopReason === 'player_dead' ? 'player' : stopReason === 'wing_dead' ? 'enemy' : null;
+  return side && deaths.some(d => d.side === side) ? round2(ticks / 60) : null;
+}
+
 // The kernel reuses damage receipts inside a tick. Record who hit whom at emit
 // time, before the next shot can replace the attacker's ID or weapon.
 export function recordDuelEvents(bus, tick) {
@@ -3006,7 +3013,7 @@ export async function simulateCrucibleDuel({
         stopReason: duel.stopReason,
         ticks,
         fightSeconds: round2(ticks / 60),
-        ttkSeconds: duel.deaths.length ? round2(ticks / 60) : null,
+        ttkSeconds: duelTtkSeconds(duel, ticks),
         timeToFirstPlayerDamageS: duel.firstPlayerDamageTick != null ? round2(duel.firstPlayerDamageTick / 60) : null,
         timeToFirstEnemyFireS: duel.firstEnemyFireTick != null ? round2(duel.firstEnemyFireTick / 60) : null,
         meanEngagementDistanceWU: duel.distSamples ? round2(duel.distSum / duel.distSamples) : null,
