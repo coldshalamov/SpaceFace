@@ -10,7 +10,7 @@ import { WRECK_VAULTS } from '../src/data/wreckVaults.js';
 import { passagePoint, PASSAGE_DEPTH } from '../src/data/flightPassages.js';
 import { sectorLocalToGlobalForSector, sectorMembershipAtGlobal } from '../src/data/sectorCoordinates.js';
 import { COMMODITY_BY_ID } from '../src/data/commodities.js';
-import { zoneAt } from '../src/data/sectorZones.js';
+import { chartZoneAt } from '../src/data/sectorZones.js';
 import { worldLoadRecovery } from '../src/data/worldOneOffs.js';
 import { belowPassage } from '../src/world/flightPassageRun.js';
 
@@ -48,7 +48,7 @@ test('six side vaults chart at clear water with their own sealed cargo and no ov
   for (const vault of WRECK_VAULTS) {
     const { state, at, rows, prize } = visit(vault);
     assert.equal(rows.length, vault.walls.length);
-    assert.equal(zoneAt(vault.sectorId, vault.entry.x, vault.entry.z)?.id, 'zone_' + vault.id);
+    assert.equal(chartZoneAt(vault.sectorId, vault.entry.x, vault.entry.z)?.id, 'zone_' + vault.id);
     assert.equal(worldLoadRecovery(prize), vault.recovery);
     assert.ok(COMMODITY_BY_ID.has(vault.recovery.commodityId));
     assert.ok(prize.data.masslineTetherable && prize.data.salvagePool[vault.load[5]] === vault.load[6]);

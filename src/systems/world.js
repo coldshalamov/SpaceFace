@@ -118,7 +118,7 @@ import { makeEnemySpawnSpec } from './combat.js';
 import {
   findClearSpawnPoint, markFieldRockAtRest, resolveClearSpawnPos, spawnPointIsClear,
 } from './spawnClearance.js';
-import { planZoneSpawns, zoneAt, zoneThreat, zonesForSector } from '../data/sectorZones.js'; // named-zone purposeful spawning (WORLD_OVERHAUL_2_1)
+import { planZoneSpawns, chartZoneAt, zoneThreat, zonesForSector } from '../data/sectorZones.js'; // named-zone purposeful spawning (WORLD_OVERHAUL_2_1)
 import { NINER_BASTION } from '../data/sectorVisualProfiles.js'; // the finite bastion owns its patrol role in its sector
 import {
   CERES_ACTIVITY_POCKETS,
@@ -7149,9 +7149,9 @@ export const world = {
     const player = state.entities.get(state.playerId);
     if (!player || !player.pos) return;
     const sectorId = state.world.currentSectorId;
-    // Named zones are authored sector-local; convert the player global focus into local for the lookup.
     const origin = this._sectorOrigin(sectorId);
-    const zone = zoneAt(sectorId, player.pos.x - origin.x, player.pos.z - origin.z);
+    const flight = !(state.run?.kind === 'survival' && state.run.phase !== 'inactive') && !isRacingCorridorSession(state);
+    const zone = chartZoneAt(sectorId, player.pos.x - origin.x, player.pos.z - origin.z, flight);
     const prevId = state.world.currentZoneId || null;
     const nextId = zone ? zone.id : null;
     if (nextId === prevId) return;

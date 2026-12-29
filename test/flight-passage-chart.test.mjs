@@ -6,6 +6,7 @@ import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
 import { FLIGHT_PASSAGES, PASSAGE_BY_SECTOR } from '../src/data/flightPassages.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
+import { chartZoneAt, chartZonesForSector, isFlightZone, zoneAt, zonesForSector } from '../src/data/sectorZones.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { WRECK_VAULTS } from '../src/data/wreckVaults.js';
 import { flightV3 } from '../src/systems/flightV3.js';
@@ -45,6 +46,25 @@ function systemPick(state, site) {
   assert.ok(zone, site.name + ' appears on the system map');
   return systemZoneTarget(zone, site.sectorId, state.entities.get(state.playerId)?.pos);
 }
+
+test('navigation markers leave the ambient district list and underlying danger intact', () => {
+  for (const sector of SECTORS) {
+    const ambient = zonesForSector(sector.id);
+    const charted = chartZonesForSector(sector.id);
+    const local = sites.filter(site => site.sectorId === sector.id);
+    assert.deepEqual(charted.filter(zone => isFlightZone(zone.id)).map(zone => zone.id), local.map(zoneId));
+    assert.deepEqual(charted.filter(zone => !isFlightZone(zone.id)), ambient);
+    assert.equal(chartZonesForSector(sector.id, false), ambient);
+    for (const site of local) {
+      const { x, z } = site.entry;
+      const district = zoneAt(sector.id, x, z);
+      assert.equal(isFlightZone(district?.id), false);
+      assert.equal(chartZoneAt(sector.id, x, z, false), district);
+      assert.equal(chartZoneAt(sector.id, x, z)?.id, zoneId(site));
+    }
+  }
+  assert.equal(isFlightZone('zone_passage_player_authored'), false);
+});
 
 test('local passages and vaults can be found by name or activity with overlays off, apart from the station directory', () => {
   for (const site of sites) {
@@ -255,6 +275,7 @@ function flyTo(site, origin = { x: 0, z: 0 }, from = 'the sector origin') {
     assert.ok(remaining < 72, 'coasted outside the entrance to ' + remaining + ' WU');
     assert.ok(Math.hypot(player.vel.x, player.vel.z) < 12, 'ship settled after handback');
     assert.ok(entered.some(row => row.zoneId === zoneId(site) && row.reason === site.reason));
+    assert.equal(state.world.currentZone?.name, site.name);
     assert.deepEqual(hits, []);
     assert.equal(credit.length, 0);
   });

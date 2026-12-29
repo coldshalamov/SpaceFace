@@ -307,6 +307,14 @@ const AUTHORED_SECTOR_ZONES = appendAuthoredZones({
   ...BOLUS_ZONES,
 });
 
+// Flight entrances are landmarks, not new encounter or traffic districts.
+// Reserve their identifiers before reading optional player-authored places.
+const FLIGHT_ZONES = appendAuthoredZones(PASSAGE_ZONES, VAULT_ZONES);
+const FLIGHT_ZONE_IDS = new Set(Object.values(FLIGHT_ZONES).flat().map(zone => zone.id));
+export function isFlightZone(id) {
+  return FLIGHT_ZONE_IDS.has(id);
+}
+
 // ─────────────────────────────── user content (PQ-172.00) ───────────────────────────────
 // User-dropped JSON place records are ordinary authored zones in the ordinary zone schema — the
 // same seam authoredPlaces.js documents, sourced from the mounted user content directory. A place
@@ -356,7 +364,7 @@ function userPlaceProblem(rec, knownSectorIds, knownZoneIds) {
 
 function mergeUserPlaces(base) {
   const knownSectorIds = new Set(Object.keys(base));
-  const knownZoneIds = new Set();
+  const knownZoneIds = new Set(FLIGHT_ZONE_IDS);
   for (const zones of Object.values(base)) for (const zone of zones) knownZoneIds.add(zone.id);
   const additions = {};
   for (const cand of userContentCandidates('places')) {
@@ -378,12 +386,19 @@ function mergeUserPlaces(base) {
   return appendAuthoredZones(base, additions);
 }
 
-const FLIGHT_ZONES = appendAuthoredZones(PASSAGE_ZONES, VAULT_ZONES);
-export const SECTOR_ZONES = mergeUserPlaces(appendAuthoredZones(AUTHORED_SECTOR_ZONES, FLIGHT_ZONES));
+// The order and number of ambient zones drive seeded rolls, pressure and
+// save reconstruction. Keep chart additions out of that simulation input.
+export const SECTOR_ZONES = mergeUserPlaces(AUTHORED_SECTOR_ZONES);
+const CHART_ZONES = appendAuthoredZones(SECTOR_ZONES, FLIGHT_ZONES);
 
-/** All zones for a sector (empty array if the sector has no authored zones → legacy behaviour). */
+/** Ambient simulation districts, including user-authored places. */
 export function zonesForSector(sectorId) {
   return SECTOR_ZONES[sectorId] || [];
+}
+
+/** Named landmarks visible to the pilot on the map and at the helm. */
+export function chartZonesForSector(sectorId, includeFlight = true) {
+  return (includeFlight ? CHART_ZONES : SECTOR_ZONES)[sectorId] || [];
 }
 
 /** Metadata (label/color/threat) for a zone type, or a neutral default. */
@@ -393,8 +408,16 @@ export function zoneTypeMeta(type) {
 
 /** The zone whose disc contains (x,z), preferring the smallest (most specific) match. Null if none. */
 export function zoneAt(sectorId, x, z) {
+  return containingZone(zonesForSector(sectorId), x, z);
+}
+
+export function chartZoneAt(sectorId, x, z, includeFlight = true) {
+  return containingZone(chartZonesForSector(sectorId, includeFlight), x, z);
+}
+
+function containingZone(zones, x, z) {
   let best = null, bestR = Infinity;
-  for (const zone of zonesForSector(sectorId)) {
+  for (const zone of zones) {
     const c = zone.center; if (!c) continue;
     const dx = x - c.x, dz = z - c.z;
     const r = zone.radius || 0;

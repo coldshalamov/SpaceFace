@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FLIGHT_PASSAGES, passagePoint, PASSAGE_ENTRY, PASSAGE_EXIT, PASSAGE_DEPTH } from '../src/data/flightPassages.js';
 import { SECTORS } from '../src/data/sectors.js';
-import { zoneAt } from '../src/data/sectorZones.js';
+import { chartZoneAt } from '../src/data/sectorZones.js';
 import { sectorLocalToGlobalForSector, sectorMembershipAtGlobal } from '../src/data/sectorCoordinates.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
 import { createBus } from '../src/core/eventBus.js';
@@ -45,7 +45,7 @@ test('every sector charts the open mouth and mounts one physical, recoverable lo
   assert.equal(new Set(FLIGHT_PASSAGES.map(s => s.name)).size, SECTORS.length);
   for (const site of FLIGHT_PASSAGES) {
     const { rows, at, sys, sector, active, state, load } = rig(site);
-    assert.equal(zoneAt(site.sectorId, site.entry.x, site.entry.z)?.id, 'zone_' + site.id);
+    assert.equal(chartZoneAt(site.sectorId, site.entry.x, site.entry.z)?.id, 'zone_' + site.id);
     assert.equal(site.spans[0][1], 0);
     assert.deepEqual(site.bars[0].slice(1, 3), [0, 0]);
     assert.ok(site.flank.length >= 2);

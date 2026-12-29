@@ -39,7 +39,7 @@ import { BODY_SPECIALIZATION_BY_ID } from '../../data/claimableBodies.js';
 import {
   globalToSectorLocalForSector, sectorLocalToGlobalForSector, sectorGlobalOrigin, sectorMembershipAtGlobal, SECTOR_ORIGIN_LATTICE_WU,
 } from '../../data/sectorCoordinates.js';
-import { zonesForSector, zoneTypeMeta, zoneThreat, zoneAt } from '../../data/sectorZones.js';
+import { zonesForSector, zoneTypeMeta, zoneThreat, zoneAt, chartZonesForSector, chartZoneAt, isFlightZone } from '../../data/sectorZones.js';
 import { isRacingCorridorSession } from '../../world/racingCorridor.js';
 import { PLANET_SITE, anvilOrchardFramePosition } from '../../data/planets.js';
 import { auditEdgeKey, gateAuditCatalogEntry, gateTransitClosed, tideBand } from '../../data/worldPressure.js';
@@ -1989,10 +1989,11 @@ function planetaryApproach(center, playerPos) {
 const PASSAGE_CHART = { label: 'Flight passage', terms: 'passages overhead dive' };
 const VAULT_CHART = { label: 'Wreck vault', terms: 'vaults maze' };
 function flightSite(zone) {
-  if (typeof zone?.id !== 'string') return null;
-  if (zone.id.startsWith('zone_passage_')) return PASSAGE_CHART;
-  if (zone.id.startsWith('zone_vault_')) return VAULT_CHART;
-  return null;
+  if (!isFlightZone(zone?.id)) return null;
+  return zone.id.startsWith('zone_passage_') ? PASSAGE_CHART : VAULT_CHART;
+}
+function showsFlightSites(state) {
+  return !(state?.run?.kind === 'survival' && state.run.phase !== 'inactive') && !isRacingCorridorSession(state);
 }
 
 export function systemZoneTarget(zone, sectorId, playerPos = null) {
@@ -2069,9 +2070,7 @@ function worldEventChartTargets(state, sectorId) {
 
 function systemZones(state, sid) {
   // Zones (labeled, tinted, threat-ranked regions).
-  const zones = zonesForSector(sid);
-  const arena = (state?.run?.kind === 'survival' && state.run.phase !== 'inactive') || isRacingCorridorSession(state);
-  return (arena ? zones.filter(z => !flightSite(z)) : zones).map((z) => {
+  return chartZonesForSector(sid, showsFlightSites(state)).map((z) => {
     const meta = zoneTypeMeta(z.type);
     const c = z.center || { x: 0, z: 0 };
     return {
@@ -6675,9 +6674,9 @@ _stepAnimation(now, dtSec = 0) {
       ? { x: player.pos.x, z: player.pos.z }
       : { x: 0, z: 0 };
     const localPos = (sectorId && globalToSectorLocalForSector(globalPos, sectorId)) || globalPos;
-    const zone = sectorId ? zoneAt(sectorId, localPos.x, localPos.z) : null;
+    const zone = sectorId ? chartZoneAt(sectorId, localPos.x, localPos.z, showsFlightSites(state)) : null;
     const zoneMeta = zone ? zoneTypeMeta(zone.type) : null;
-    const zoneThreatLvl = zone ? zoneThreat(zone.type) : 0;
+    const zoneThreatLvl = zoneThreat(zone);
     const zoneLine = zone
       ? `${zone.name} · ${String(zoneMeta ? zoneMeta.label : zone.type).toLowerCase()}${zoneThreatLvl ? ` · ${zoneThreatLvl >= 3 ? 'dangerous' : zoneThreatLvl >= 2 ? 'some danger' : 'low danger'}` : ''}`
       : 'Open sector space';
