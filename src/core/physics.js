@@ -1662,6 +1662,32 @@ export const physics = {
         if (start.x === flightEnd.x && start.z === flightEnd.z && start.y === flightEnd.y) break;
       }
     };
+    if (volley) {
+      if (!broadphaseReady) {
+        this._syncProjectileBroadphase(state, posesSynced);
+        broadphaseReady = true;
+      }
+      volley.seeded = false;
+      volley.gatherRadius = 0;
+      volley.lo.x = volley.lo.z = volley.hi.x = volley.hi.z = undefined;
+      let loX = Infinity, loZ = Infinity, hiX = -Infinity, hiZ = -Infinity, maxRadius = 0;
+      const unionSegment = (proj, boundSlot) => {
+        if (!proj.alive || proj.type !== 'projectile' || !proj.collides) return;
+        const slot = projectileSegmentInto(start, flightEnd, proj, dt, store, boundSlot);
+        if (!projectileSweepLimitInto(limit, proj, start, flightEnd)) return;
+        loX = Math.min(loX, start.x, limit.x); hiX = Math.max(hiX, start.x, limit.x);
+        loZ = Math.min(loZ, start.z, limit.z); hiZ = Math.max(hiZ, start.z, limit.z);
+        const bulletRadius = (slot >= 0 ? store.radius[slot] : proj.radius) || 0;
+        if (bulletRadius > maxRadius) maxRadius = bulletRadius;
+      };
+      if (useOrdered) store.visitOrdered(unionSegment);
+      else for (const proj of projectiles) unionSegment(proj);
+      if (loX <= hiX) {
+        volley.lo.x = loX; volley.lo.z = loZ; volley.hi.x = hiX; volley.hi.z = hiZ;
+        volley.seeded = true;
+        volley.gatherRadius = maxRadius + this._projectileHullPadding;
+      }
+    }
     if (useOrdered) store.visitOrderedLive(sweepOne);
     else for (const proj of projectiles) sweepOne(proj);
     visited.length = 0;

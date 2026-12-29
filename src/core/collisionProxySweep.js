@@ -1,5 +1,5 @@
 import { physicsBodyNativeReady } from './physicsAuthority.js';
-import { queryStepCandidates, queryStepVolley, STEP_MASK } from './spatialQuery.js';
+import { queryStepCandidates, orderStepBodies, STEP_MASK } from './spatialQuery.js';
 // Projectile-disc narrow phase over the same resolved world primitives as Rapier/LOS.
 // This is a query only: the projectile owner retains filtering, ordering and damage receipts.
 import { boxEntry, sweepConvexHullInto } from './convexHullQuery.js';
@@ -8,9 +8,38 @@ import { clampNumber } from './math.js';
 
 // Bound the whole flight segment, including the measured hull overhang. The
 // projectile owner still selects the earliest exact contact and resolves ties.
+// Fraction of a physical bin, matching the volley box margin in spatialQuery.
+const SWEEP_BOX_EXTRA = 20;
 export function queryProxySweepCandidates(state, start, end, radius, hullPadding, out, group = null) {
-  if (group) return queryStepVolley(state, start, end, radius + hullPadding, out, group);
-  return queryStepCandidates(state, start, radius + hullPadding, out, STEP_MASK.COLLIDERS, end);
+  if (!group) return queryStepCandidates(state, start, radius + hullPadding, out, STEP_MASK.COLLIDERS, end);
+  const r = radius + hullPadding;
+  if (!(r >= 0)) { group.radius = -1; out.length = 0; return out; }
+  const left = Math.min(start.x, end.x), right = Math.max(start.x, end.x);
+  const top = Math.min(start.z, end.z), bottom = Math.max(start.z, end.z);
+  const within = group.radius >= r && left >= group.lo.x && right <= group.hi.x && top >= group.lo.z && bottom <= group.hi.z;
+  if (!within) {
+    // Grow-only box: the sweep seeds the union of every segment, so one
+    // gather serves the whole step. A banked round regathers a superset.
+    const extra = group.seeded ? 0 : SWEEP_BOX_EXTRA;
+    group.lo.x = group.lo.x === undefined ? left - extra : Math.min(group.lo.x, left - extra);
+    group.lo.z = group.lo.z === undefined ? top - extra : Math.min(group.lo.z, top - extra);
+    group.hi.x = group.hi.x === undefined ? right + extra : Math.max(group.hi.x, right + extra);
+    group.hi.z = group.hi.z === undefined ? bottom + extra : Math.max(group.hi.z, bottom + extra);
+    group.radius = Math.max(group.gatherRadius || 0, r);
+    queryStepCandidates(state, group.lo, group.radius, group.rows, STEP_MASK.COLLIDERS, group.hi);
+  }
+  let count = 0;
+  for (let i = 0; i < group.rows.length; i++) {
+    const body = group.rows[i], pos = body.pos;
+    const reach = r + (body.radius || 0);
+    const x = pos.x;
+    if (x < left - reach || x > right + reach) continue;
+    const z = pos.z;
+    if (z < top - reach || z > bottom + reach) continue;
+    out[count++] = body;
+  }
+  out.length = count;
+  return orderStepBodies(state, out);
 }
 
 function circleEntry(sx, sz, dx, dz, cx, cz, r) {
