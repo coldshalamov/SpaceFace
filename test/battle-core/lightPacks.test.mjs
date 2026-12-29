@@ -67,6 +67,8 @@ test('a raid brings at least 150 rows, fights 60 seconds, pays its share, clears
     if (enemies() > peak) { peak = enemies(); shipsAtPeak = ships().length; }
   });
   console.log('peak enemy rows', peak, 'with ships', shipsAtPeak, 'of', roster, 'left at 60 s', enemies(), JSON.stringify(tally.causes));
+  // The swarm steers round the rocks: a steering change once flew 364 of 370 into them inside this minute.
+  assert.ok((tally.causes.terrain || 0) < peak * 0.15, `${tally.causes.terrain} of ${peak} flew into rock`);
   // Table room, sampled once a second.
   console.log('refused', helpers.lightTable().world.h[L.H_REFUSED], 'most shots', most.shots, 'most outside', most.outside);
   assert.equal(helpers.lightTable().world.h[L.H_REFUSED], 0);
