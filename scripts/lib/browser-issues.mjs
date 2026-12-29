@@ -203,12 +203,14 @@ export function isProbeInducedWarning(issue) {
 
 export function summarizeIssues(issues) {
   const MAX_ISSUES = 8;
-  const MAX_TEXT = 420;
   return (issues || []).slice(0, MAX_ISSUES).map((issue) => {
     const text = String(issue && issue.text || '');
+    // These bounded snapshots put the nested owner and pending work last.
+    const limit = text.startsWith('[render] authored GPU residency owner became inactive ')
+      || text.startsWith('[simLane] freeze episode opened ') ? 1024 : 420;
     return {
       type: issue && issue.type || 'unknown',
-      text: text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}... [truncated ${text.length - MAX_TEXT} chars]` : text,
+      text: text.length > limit ? `${text.slice(0, limit)}... [truncated ${text.length - limit} chars]` : text,
     };
   });
 }

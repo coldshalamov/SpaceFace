@@ -6,9 +6,23 @@ import {
   collectPageIssues,
   isExpectedNavigationTextureAbort,
   isNavigationCancelledRequest,
+  summarizeIssues,
 } from '../scripts/lib/browser-issues.mjs';
 
 class FakePage extends EventEmitter {}
+
+test('flight warning summaries keep nested state while bounding the number and size of messages', () => {
+  const gpu = '[render] authored GPU residency owner became inactive ';
+  const sim = '[simLane] freeze episode opened ';
+  const details = JSON.stringify({ context: 'x'.repeat(550), admissionAborted: true });
+  const summaries = summarizeIssues([gpu + details, sim + details, details, ...Array(9).fill(gpu + 'x'.repeat(3000))]
+    .map(text => ({ type: 'warning', text })));
+  assert.equal(summaries.length, 8);
+  assert.equal(summaries[0].text, gpu + details);
+  assert.equal(summaries[1].text, sim + details);
+  assert.match(summaries[2].text, /^.{420}\.\.\. \[truncated /);
+  assert.match(summaries[3].text, /^.{1024}\.\.\. \[truncated /);
+});
 
 const failedRequest = (url, errorText, method = 'GET') => ({
   url: () => url,
