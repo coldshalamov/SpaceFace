@@ -1,9 +1,19 @@
 import { PASSAGE_BY_SECTOR, PASSAGE_ENTRY, PASSAGE_EXIT, PASSAGE_REFILL, passageBest } from '../../data/flightPassages.js';
 import { VAULT_BY_SECTOR } from '../../data/wreckVaults.js';
 import { passageJobFor } from '../../data/passageJobs.js';
+import { isFlightZone } from '../../data/sectorZones.js';
 import { getPromptDevice, promptLabel, VIEW_CLICK_LABEL } from '../bindings.js';
 import { chaseIntro, verbChipKey } from '../controlPrompts.js';
 import { escapeMapHtml as esc } from './chartPlaces.js';
+
+// A passage or vault keeps its sector's encounter type. Index its activity
+// separately so a pilot needn't guess its name or wait for a hazard report.
+const PASSAGE_CHART = { label: 'Flight passage', terms: 'passages overhead dive' };
+const VAULT_CHART = { label: 'Wreck vault', terms: 'vaults maze' };
+export function flightSite(zone) {
+  if (!isFlightZone(zone?.id)) return null;
+  return zone.id.startsWith('zone_passage_') ? PASSAGE_CHART : VAULT_CHART;
+}
 
 // Through the entrance looking forward, +Z is up the paper and +X to port.
 // Read the actual beams and bends. A cargo contact is the scanner's to reveal.
@@ -42,12 +52,14 @@ export function flightBrief(state, target) {
   const device = getPromptDevice();
   const view = device === 'kbm' ? VIEW_CLICK_LABEL + ' or ' + promptLabel('steeringView') : promptLabel('steeringView');
   const job = passageJobFor(site);
+  const remote = target.destinationName && target.sectorId !== state.world?.currentSectorId;
   const scan = device === 'touch' ? '' : verbChipKey(state, 'scanPulse');
   const pulse = scan ? 'Scan (' + esc(scan) + ')' : 'Scan';
   const outside = site.flank ? 'Gold turns · +' + split(state, site, 'flank') : 'Weave around the ends of the walls.';
   const inside = site.flank ? 'Dive on blue · +' + split(state, site, 'dive') : 'Only the blue beams have room below.';
   return `<div class="gm-flight-preview">
     <div class="gm-ins-target-name">${esc(site.name)}</div>
+    ${remote ? `<div class="gm-fb-lead"><b>${esc(target.destinationName)}</b> · Plot a course to the sector. On arrival, select this site again to fly to its entrance.</div>` : ''}
     <div class="gm-fb-lead">${esc(site.reason)}</div>
     ${job ? `<div class="gm-fb-job"><b>${esc(job.name)}</b> · ${pulse} at the entrance to ${esc(job.prompt)}.</div>` : ''}
     <div class="gm-fb-plan">

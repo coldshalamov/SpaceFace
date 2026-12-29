@@ -16,6 +16,7 @@ import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { world } from '../src/systems/world.js';
 import { installDom, dispatch } from './helpers/mini-dom.mjs';
 import { rankPlaces } from '../src/ui/chart/chartPlaces.js';
+import { flightBrief } from '../src/ui/chart/flightBrief.js';
 import { createUiInput } from '../src/ui/input.js';
 import { materializePassage } from '../src/world/flightPassageLayout.js';
 import { observePassage } from '../src/world/flightPassageRun.js';
@@ -84,8 +85,8 @@ test('local passages and vaults can be found by name or activity with overlays o
     assert.equal(action.coursePayload.arrivalRadius, 56);
     for (const level of ['local', 'system', 'galaxy']) {
       const targets = getSearchTargets(state, level, site.sectorId, null, null, false);
-      const local = targets.filter(target => target.id?.startsWith?.(stem));
-      assert.deepEqual(local, [pick], 'only the current sector site of that kind is listed');
+      const local = targets.filter(target => target.sectorId === site.sectorId && target.id?.startsWith?.(stem));
+      assert.deepEqual(local, [pick], 'exactly one local site of that kind is listed');
       for (const query of [site.name, site.name.replaceAll('’', "'"), ...terms]) {
         assert.ok(mapSearchMatches(local[0], query), site.name + ' missing for ' + query);
       }
@@ -95,6 +96,38 @@ test('local passages and vaults can be found by name or activity with overlays o
     state.run = { kind: 'survival', phase: 'active' };
     assert.equal(getSearchTargets(state, 'system', site.sectorId).some(hit => hit.id === zoneId(site)), false);
   }
+});
+
+test('from Helios, known flight sites plot a sector only, then offer their real entrance on arrival', () => {
+  const state = createGameState(49);
+  const home = PASSAGE_BY_SECTOR.sector_helios_prime;
+  flight(state, home);
+  const matches = q => rankPlaces(getSearchTargets(state, 'galaxy', home.sectorId), q, '', home.sectorId,
+    null, t => mapSearchTargetPriority(state, t));
+  assert.equal(matches('dive')[0].id, zoneId(home), 'local flight comes first');
+  assert.equal(matches('maze Orcus').length, 0);
+  assert.equal(matches('Shadow Orrery').length, 0, 'the fog still hides a remote maze');
+  const [quarry] = matches('maze Pallas');
+  assert.equal(quarry.name, 'Lockjaw Quarry');
+  assert.match(flightBrief(state, quarry), /Pallas Drift.*Plot a course/);
+  assert.doesNotMatch(flightBrief(state, quarry), /Lapidary hopper/);
+  for (const site of sites.filter(s => s.sectorId !== home.sectorId)) {
+    state.world.discovery[site.sectorId] = { discovered:true, visitedCount:1 };
+    const found = matches(site.name).filter(t => t.id === zoneId(site));
+    assert.equal(found.length, 1, site.name);
+    const [remote] = found;
+    const action = resolveGalaxyMapPrimaryAction(state, remote);
+    assert.equal(action.kind, 'route');
+    assert.deepEqual(action.coursePayload, { type:'sector', sectorId:site.sectorId, path:null, label:site.name });
+    const arrived = createGameState(49);
+    flight(arrived, site);
+    assert.doesNotMatch(flightBrief(arrived, remote), /Plot a course/);
+    const local = resolveGalaxyMapPrimaryAction(arrived, remote);
+    assert.equal(local.label, 'Fly to entrance');
+    assert.deepEqual(local.coursePayload.pos, toGlobal(site, site.entry));
+  }
+  state.run = { kind:'survival', phase:'active' };
+  assert.deepEqual(matches('Lockjaw Quarry'), []);
 });
 
 test('temporary circuit sessions never advertise absent passages or vaults', t => {

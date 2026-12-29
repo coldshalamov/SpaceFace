@@ -5,7 +5,7 @@ import { expeditionSignpostsForSector } from '../../data/expeditionSignposts.js'
 import { getSalvageTenderMapMarkers, filterSalvageTenderMapContacts } from '../../features/salvageTender/readModel.js';
 import { crackerRunWorkLoadRead, isCrackerRunWorkLoad } from '../crackerRunGuidance.js';
 import { discoveredPassageSite, isPassageLoad, passageLoadRead } from '../passageLoadGuidance.js';
-import { fitFlightBrief, flightBrief } from './flightBrief.js';
+import { fitFlightBrief, flightBrief, flightSite } from './flightBrief.js';
 import { commodityDisplayName } from '../commodityNames.js';
 import { stationServiceGaps } from '../dockArrival.js';
 import { factionBerthStatusLine } from '../dockArrival.js';
@@ -260,6 +260,7 @@ export function mapTargetPriority(target) {
   if (target.objective === true || target.kind === 'waypoint' || target.markerKind === 'mission-objective') return 100;
   if (target.missionId) return 90;
   if (target.kind === 'bearing' || target.kind === 'rumor') return 60;
+  if (target.kind === 'zone' && target.destinationName) return 5;
   return 10;
 }
 
@@ -1986,14 +1987,6 @@ function planetaryApproach(center, playerPos) {
   return { x: center.x + dx / distance * radius, z: center.z + dz / distance * radius };
 }
 
-// A passage or vault keeps its sector's encounter type. Index its activity
-// separately so a pilot needn't guess its name or wait for a hazard report.
-const PASSAGE_CHART = { label: 'Flight passage', terms: 'passages overhead dive' };
-const VAULT_CHART = { label: 'Wreck vault', terms: 'vaults maze' };
-function flightSite(zone) {
-  if (!isFlightZone(zone?.id)) return null;
-  return zone.id.startsWith('zone_passage_') ? PASSAGE_CHART : VAULT_CHART;
-}
 function showsFlightSites(state) {
   return !(state?.run?.kind === 'survival' && state.run.phase !== 'inactive') && !isRacingCorridorSession(state);
 }
@@ -4103,6 +4096,14 @@ function gatherPlaces(state, level, curSecId, claimsSystem, isHostile, events, g
   // only behind the charted-sector boundary; current-system points above retain their live
   // position and order, and their station ids suppress the matching catalog fallback.
   for (const sector of charted) {
+    if (!directory && sector.id !== sid && showsFlightSites(state)) {
+      for (const z of chartZonesForSector(sector.id)) {
+        if (!isFlightZone(z.id)) continue;
+        const target = systemZoneTarget({ ...z, ...z.center, typeLabel: sector.name }, sector.id);
+        target.destinationName = sector.name;
+        targets.push(target);
+      }
+    }
     const stations = Array.isArray(sector.stations) ? sector.stations : SECTOR_BY_ID.get(sector.id)?.stations || [];
     for (const station of stations) {
       const stationId = String(station?.id || '');
