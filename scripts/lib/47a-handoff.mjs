@@ -30,7 +30,7 @@ function towContactBeforeSample(ship, load, tick) {
 
 // A loaded tug cannot dodge on contact. Project the approach of the whole
 // tow so its ends never choose opposite sides of a crossing body.
-function clearTowCourse(state, tow, radius, course, handoff, ship, load) {
+function clearTowCourse(state, tow, radius, course, ship, load) {
   let soonest = 8; // seconds of lead for the 960-ton spindle
   let offsetX = 0, offsetZ = 0;
   function consider(body, ux, uz, horizon, bodyRadius) {
@@ -67,7 +67,7 @@ function clearTowCourse(state, tow, radius, course, handoff, ship, load) {
   }
   // Berth structures live outside entityList. Test the planned five-second
   // approach against their measured silhouettes even when starting at rest.
-  if (handoff) for (const row of state.world?.dressing?.rows ?? []) {
+  for (const row of state.world?.dressing?.rows ?? []) {
     if (!isSolidDressingRow(row)) continue;
     const bodyRadius = modelTruthPlanarRadius(row);
     // The tow midpoint may have passed a post while the spindle is pinned
@@ -231,21 +231,28 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
           // A rock can be behind the tow midpoint but still between pilot and spindle.
           // Cap the closing velocity at its face, keeping the tangential correction.
           let excess = 0, cutX = 0, cutZ = 0;
-          for (const rock of entityIndexLane(state, 'asteroids') ?? state.entityList) {
-            if (rock.type !== 'asteroid' || !rock.alive || rock.collides === false || rock.physicsBody === false) continue;
-            const x = rock.pos.x - ship.pos.x, z = rock.pos.z - ship.pos.z;
+          function clipAgainst(body, radius) {
+            const x = body.pos.x - ship.pos.x, z = body.pos.z - ship.pos.z;
             const along = x * rx + z * rz;
-            if (along <= 0 || along >= span * span) continue;
-            const reach = ship.radius + (rock.physicsBody?.radius ?? rock.radius);
-            if (Math.abs(x * rz - z * rx) >= reach * span) continue;
+            if (along <= 0 || along >= span * span) return;
+            const reach = ship.radius + radius;
+            if (Math.abs(x * rz - z * rx) >= reach * span) return;
             const distance = Math.hypot(x, z);
-            const inward = ((ship.vel.x + dx - rock.vel.x) * x + (ship.vel.z + dz - rock.vel.z) * z) / distance;
+            const inward = ((ship.vel.x + dx - (body.vel?.x ?? 0)) * x + (ship.vel.z + dz - (body.vel?.z ?? 0)) * z) / distance;
             const over = inward - Math.max(0, distance - reach) / seconds;
             if (over > excess) {
               excess = over;
               cutX = x * over / distance;
               cutZ = z * over / distance;
             }
+          }
+          for (const rock of entityIndexLane(state, 'asteroids') ?? state.entityList) {
+            if (rock.type !== 'asteroid' || !rock.alive || rock.collides === false || rock.physicsBody === false) continue;
+            clipAgainst(rock, rock.physicsBody?.radius ?? rock.radius);
+          }
+          // Racks are solid even during the scavenger beat, before handoff.
+          for (const row of state.world?.dressing?.rows ?? []) {
+            if (isSolidDressingRow(row)) clipAgainst(row, modelTruthPlanarRadius(row));
           }
           dx -= cutX;
           dz -= cutZ;
@@ -287,7 +294,7 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
       const course = { x: cruiseX, z: cruiseZ };
       if (!released && metrics.hostileCombatFire) {
         const radius = Math.hypot(tow.x - ship.pos.x, tow.z - ship.pos.z) + Math.max(ship.radius, load.radius);
-        clearTowCourse(state, tow, radius, course, handoff, ship, load);
+        clearTowCourse(state, tow, radius, course, ship, load);
       }
       // Even 1 WU/s of drift carries the pair 90 WU between the last two
       // beats. Hold the pad brake at berth unless traffic calls for a dodge.
@@ -296,7 +303,20 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
         stick = { ...input, moveX: 0, moveZ: 0, brake: true };
         return stick;
       }
-      const vx = course.x - tow.vx, vz = course.z - tow.vz;
+      let vx = course.x - tow.vx, vz = course.z - tow.vz;
+      // After a shove the pilot can end up behind the spindle. Slide around
+      // its nearer shoulder instead of continually pushing into the load.
+      if (!released && handoff && gap && !avoiding) {
+        const x = ship.pos.x - load.pos.x, z = ship.pos.z - load.pos.z;
+        const span = Math.hypot(x, z);
+        if (dx * x + dz * z < 0 && span <= ship.radius + load.radius + speed * STICK_TICKS * SIM_DT) {
+          // The destination picks the side. Momentum affects only how hard to turn.
+          const slip = (x * tow.vz - z * tow.vx) / span;
+          const tangent = ((x * dz - z * dx < 0 ? -speed : speed) - slip) / span;
+          vx = -z * tangent;
+          vz = x * tangent;
+        }
+      }
       const error = Math.hypot(vx, vz);
       const scale = error < 2 ? 0 : Math.min(.28, .15 + error / 170) / error;
       stick = { ...input, moveX: vx * scale, moveZ: vz * scale };

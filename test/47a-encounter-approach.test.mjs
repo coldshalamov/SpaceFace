@@ -301,6 +301,71 @@ test('the warned specialist slides around the rock between the pilot and a depar
   }
 });
 
+test('a returning 47-A pilot at the back of a stalled spindle goes around it to pull', () => {
+  // Endurance 52512367664 at tick 36118. The receiver is behind the load.
+  // Driving through the 960-ton spindle pins the 35-ton pilot to its back.
+  for (const side of [1, -1]) {
+    const { route, pilot, load, tug } = approachingTug();
+    pilot.pos = { x: 1331, z: side * 416 };
+    load.pos = { x: 1312, z: side * 418 };
+    tug.pos.z *= side;
+    pilot.vel = { x: 1, z: side };
+    load.vel = { x: 1, z: side };
+    const slip = route.steer(36118, {});
+    assert(slip.moveZ * side < -.1, 'round the load on the receiver side');
+    assert(slip.moveX * 19 - slip.moveZ * side * 2 >= -1e-9, 'do not thrust into the load');
+    pilot.pos.x = 1288;
+    assert(route.steer(36120, {}).moveX < -.1, 'resume delivery when ahead of the load');
+  }
+});
+
+test('the 47-A pilot can still slow a close spindle when already leading it', () => {
+  const { route, pilot, load } = approachingTug();
+  load.pos = { x: 951, z: 95 };
+  pilot.pos = { x: 928, z: 95 };
+  pilot.vel.x = load.vel.x = -16;
+  const slow = route.steer(36120, {});
+  assert(slow.moveX > .1 && slow.moveZ === 0, 'brake along the course');
+  load.pos = { x: 1312, z: 95 };
+  pilot.pos = { x: 1331, z: 95.2 };
+  pilot.vel = { x: 0, z: 8 };
+  load.vel = { x: 0, z: 0 };
+  assert(route.steer(36132, {}).moveZ > .1, 'sideways drift cannot flip the chosen shoulder');
+});
+
+test('the outbound courier avoids the rack before the tug arrives or the line warns', () => {
+  const { route, pilot, load, state, rock } = crossingTow();
+  rock.alive = false;
+  pilot.pos = { x: 434, z: -333 };
+  load.pos = { x: 400, z: -333 };
+  const rack = { id: 243, type: 'fx', alive: true, collides: true, pos: { x: 470, z: -333 },
+    radius: 20, data: { placeId: 'place_container_rack' }, physicsBody: { dynamic: false } };
+  state.world = { dressing: { rows: [rack] } };
+  const avoid = route.steer(10140, {});
+  rack.collides = false;
+  assert.notDeepEqual(avoid, route.steer(10152, {}));
+});
+
+test('a warned courier respects solid berth equipment before the tug arrives', () => {
+  const { route, pilot, load, state, rock } = crossingTow();
+  rock.alive = false;
+  pilot.pos = { x: 434, z: -333 };
+  pilot.vel = { x: 5, z: 46 };
+  load.pos = { x: 494, z: -349 };
+  load.vel = { x: 106, z: 35 };
+  // Use the recorded endpoints and velocities with a rack across the recovery path.
+  const rack = { id: 243, type: 'fx', alive: true, collides: true, pos: { x: 451, z: -333 },
+    radius: 20, data: { placeId: 'place_container_rack' }, physicsBody: { dynamic: false } };
+  state.world = { dressing: { rows: [rack] } };
+  ensureCombatState(state).attachments.byId.line = {
+    state: 'active', ownerId: pilot.id, targetId: load.id, loadRatio: .8, nearBreakWarned: true,
+  };
+  const avoid = route.steer(9857, {});
+  assert(avoid.moveX < 0 && avoid.moveZ < 0, 'brake toward the rack and damp sideways slip');
+  rack.collides = false;
+  assert(route.steer(9858, {}).moveX > .1, 'ignore non-solid decoration');
+});
+
 test('47-A specialist holds the spindle at a physical berth instead of coasting away', () => {
   const { route, pilot, load, rock } = approachingTug();
   // Endurance 52447651981, tick 30623. The load made it to the tug,
