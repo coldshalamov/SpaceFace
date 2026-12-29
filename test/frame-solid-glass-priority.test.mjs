@@ -712,6 +712,69 @@ test('residencyOptionsForBoundary marks an on-glass boundary urgent on compile a
   }
 });
 
+test('a resolving Drifter crossing the camera edge keeps its R0 deadline through detached preparation', async t => {
+  const previousWindow = globalThis.window;
+  t.after(() => {
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+  });
+  const camera = new THREE.PerspectiveCamera(90, 1, 1, 1000);
+  camera.position.z = 100;
+  const boundary = new THREE.Group();
+  boundary.position.x = -132;
+  Object.assign(boundary.userData, {
+    presentationEntityId: 532, presentationOccupantGeneration: 119,
+    authoredResolvingMarker: true, authoredAssetState: 'compiling-pipelines',
+  });
+  const ship = { id: 532, occupantGeneration: 119, type: 'ship', alive: true,
+    activity: { presentationTier: R0 }, data: { defId: 'ship_drifter' }, radius: 10, mesh: boundary };
+  const incoming = new THREE.Group();
+  const calls = [];
+  let finishCompile;
+  const state = {
+    mode: 'flight', entities: new Map([[ship.id, ship]]),
+    render: {
+      camera,
+      compileObjectPipelines(root, { urgent }) {
+        assert.equal(root, incoming);
+        calls.push(['compile', urgent]);
+        return new Promise(resolve => { finishCompile = resolve; });
+      },
+      prepareAuthoredGpuResidency(root, { unSliced }) {
+        assert.equal(root, incoming);
+        calls.push(['upload', unSliced]);
+      },
+    },
+  };
+  globalThis.window = { SF: { state } };
+  const options = partsLibrary.residencyOptionsForBoundary(ship, boundary, {});
+  const upload = () => options.prepareAuthoredGpuResidency(incoming, { isResidencyOwnerActive: () => true });
+  assert.equal(partsLibrary.entityIsOnscreen(ship, state), false);
+  ship.activity.presentationTier = R3;
+  await upload();
+  ship.activity.presentationTier = R0;
+  boundary.userData.authoredResolvingMarker = false;
+  await upload();
+  boundary.userData.authoredResolvingMarker = true;
+  boundary.userData.authoredAssetState = 'authored'; // the marker flag can survive a graft
+  await upload();
+  boundary.userData.authoredAssetState = 'compiling-pipelines';
+  state.mode = 'loading';
+  await upload();
+  state.mode = 'flight';
+  assert.deepEqual(calls.splice(0), Array(4).fill(['upload', false]));
+
+  await upload();
+  const pending = options.prepareAuthoredPipelines(incoming);
+  // The lane is chosen once before the detached hull can inherit a visible ancestor.
+  boundary.position.x = -102.4;
+  assert.equal(partsLibrary.entityIsOnscreen(ship, state), true);
+  finishCompile({ skipped: false });
+  await pending;
+  await upload();
+  assert.deepEqual(calls, [['upload', true], ['compile', true], ['upload', true]]);
+});
+
 test('authored GPU gate reports its sub-phase timings without changing admission results', async () => {
   // The D38 residual is the job's own GPU gate (pipeline phase 100% of one measured ship job,
   // 2026-09-25/26 probes). The per-stage instrument must name where that gate's time goes —

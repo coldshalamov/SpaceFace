@@ -183,6 +183,45 @@ test('the camera catches an overlapping hidden hull, excludes the departed one a
   assert.equal(body.geometry.boundingSphere, null);
 });
 
+test('an entering Drifter that fails preparation reports the terminal blank and only its own timeout', async t => {
+  const { ship, sample, render, world } = stabilityScene(t);
+  const drifter = ship(532, -132, 119);
+  drifter.data.defId = 'ship_drifter';
+  world.radii[532] = 10;
+  const root = drifter.mesh;
+  root.clear();
+  Object.assign(root.userData, {
+    authoredAssetState: 'compiling-pipelines', authoredResolvingMarker: true,
+    authoredPreparePhase: 'preparing-pipelines:root=renderer-compile-chain;pendingPools=0',
+  });
+  const result = await sample(frame => {
+    if (frame === 1) {
+      root.position.x = -102.4;
+      root.updateMatrixWorld();
+    } else if (frame === 2) {
+      root.userData.authoredAssetState = 'unavailable';
+      root.userData.authoredFailureReason = 'admission-deadline';
+      render.scene.userData.authoredUpgradeDiagnostics = { jobs: [
+        { timeoutEvidence: { root: { uuid: root.uuid }, elapsedMs: 240005, preparePhase: 'pipeline',
+          graphicsContext: { glContextLost: false, renderContextLost: false } } },
+        { timeoutEvidence: { root: { uuid: 'other-root' }, elapsedMs: 1000 } },
+      ] };
+    }
+  });
+  assert.equal(result.offscreenPending[0].frames, 1);
+  assert.deepEqual(result.failures.map(f => f.reason), [
+    'ship-not-authored-during-flight', 'ship-missing-authored-body-surface',
+    'visible-ship-has-no-renderable-meshes', 'ship-authored-body-radius-too-small',
+    'ship-authored-body-bounds-too-small',
+  ]);
+  const failure = result.failures[0];
+  assert.equal(failure.frame, 2);
+  assert.equal(failure.ship.authoredFailureReason, 'admission-deadline');
+  assert.deepEqual(failure.ship.admissionTimeout, {
+    elapsedMs: 240005, preparePhase: 'pipeline', glContextLost: false, renderContextLost: false,
+  });
+});
+
 test('offscreen admission is reported without holding the sample, visible placeholders and missing mounts must resolve', async t => {
   const { ship, sample, render } = stabilityScene(t);
   const pending = ship(276, 125, 36);

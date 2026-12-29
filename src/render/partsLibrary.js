@@ -7404,6 +7404,19 @@ function packageResidencyFields({ residencyOwner, residencyRole, residencyOwnerR
   return { residencyOwner, residencyRole, residencyOwnerRole, sectorId, isResidencyOwnerActive };
 }
 
+function needsFlightAdmissionNow(entity, boundary, state) {
+  // D38: recheck the live owner at compile and upload. Opening controls its own order.
+  if (state?.mode !== 'flight') return false;
+  // A resolving marker can be mounted just outside the frustum while the ship
+  // is already R0. Its detached hull cannot switch queues when the camera crosses
+  // the edge. Give it the same deadline as an R0 ship with no mesh yet.
+  if (entity?.type === 'ship' && entity.alive !== false && entity.mesh === boundary
+      && entity.activity?.presentationTier === PRESENTATION_TIER.R0_GLASS
+      && boundary?.userData?.authoredResolvingMarker === true
+      && boundary.userData.authoredAssetState === 'compiling-pipelines') return true;
+  return isAutopilotStructure(entity, state) || entityIsOnscreen(entity, state);
+}
+
 export function residencyOptionsForBoundary(entity, boundary, renderer, scene = null) {
   const runtime = authoredRuntimeFor(scene) || authoredRuntimeFor(renderer) || authoredRuntimeFor(boundary);
   const getAuthoredRuntimeState = () => readAuthoredRuntime(runtime);
@@ -7531,20 +7544,11 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
     sectorId,
     isResidencyOwnerActive: ownerActive,
     prepareAuthoredPipelines: compile
-      // A boundary whose owner sits on the readable glass when its compile is
-      // finally admitted is deadline work â€” it rides the urgent lane ahead of
-      // queued runway/prefetch compiles instead of joining the ambient FIFO
-      // behind them (D38). Evaluated at call time so a body that crossed the
-      // glass while its job waited still promotes; loading-mode admissions keep
-      // the ambient lane because the opening submission plan owns that order.
       ? async (root, admissionOptions = {}) => {
           const isActive = authoredAdmissionGuard(compile, admissionOptions.isResidencyOwnerActive);
           const st = getAuthoredRuntimeState();
           const liveEntity = boundaryLiveEntity(boundary, entity);
-          // This root is still detached from its entity while it compiles. Carry
-          // the selected course through to uploads instead of losing it here.
-          const deadline = st?.mode === 'flight'
-            && (isAutopilotStructure(liveEntity, st) || entityIsOnscreen(liveEntity, st));
+          const deadline = needsFlightAdmissionNow(liveEntity, boundary, st);
           const required = openingRequired();
           const isFoundryReserve = foundryPreparationEntities.has(liveEntity);
           const foundryShipBetweenRounds = isFoundryReserve && liveEntity?.type !== 'asteroid'
@@ -7628,12 +7632,8 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
     prepareAuthoredGpuResidency: residency
       ? async (root, admissionOptions = {}) => {
           const st = getAuthoredRuntimeState();
-          // Same lane rule for the texture/geometry upload pass: unSliced puts
-          // the uploads on the urgent residency chain instead of behind ambient
-          // uploads already queued there.
           const liveEntity = boundaryLiveEntity(boundary, entity);
-          const deadline = st?.mode === 'flight'
-            && (isAutopilotStructure(liveEntity, st) || entityIsOnscreen(liveEntity, st));
+          const deadline = needsFlightAdmissionNow(liveEntity, boundary, st);
           const required = openingRequired();
           const isActive = authoredAdmissionGuard(residency, admissionOptions.isResidencyOwnerActive);
           const foundryFlightReserve = hasFoundryReserveOwner();

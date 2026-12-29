@@ -703,6 +703,19 @@ export async function sampleVisualStability(page, options) {
         authoredResolvingMarker: data.authoredResolvingMarker === true,
         presentationTier: entity.activity?.presentationTier || null,
       };
+      if (authoredState === 'unavailable' && data.authoredFailureReason) {
+        row.authoredFailureReason = data.authoredFailureReason;
+        // A recycled occupant can share the ship id. Only quote the failing root's receipt.
+        const jobs = scene?.userData?.authoredUpgradeDiagnostics?.jobs;
+        const timeout = data.authoredFailureReason === 'admission-deadline' && root?.uuid
+          && jobs?.findLast(job => job.timeoutEvidence?.root?.uuid === root.uuid)?.timeoutEvidence;
+        if (timeout) row.admissionTimeout = {
+          elapsedMs: timeout.elapsedMs,
+          preparePhase: timeout.preparePhase,
+          glContextLost: timeout.graphicsContext?.glContextLost,
+          renderContextLost: timeout.graphicsContext?.renderContextLost,
+        };
+      }
       if (!root || !inView || concealed) return {
         ...row, meshCount: 0, visibleRenderableCount: 0, visibleStandInCount: 0,
         visibleAuthoredSurfaceCount: 0, visibleAuthoredBodySurfaceCount: 0, screenRadiusPx: 0,
@@ -961,6 +974,10 @@ export async function sampleVisualStability(page, options) {
         pipelinesPendingBy: ship.pipelinesPendingBy || null,
         pipelinesPendingHolds: Number.isFinite(ship.pipelinesPendingHolds) ? ship.pipelinesPendingHolds : null,
         authoredPreparePhase: ship.authoredPreparePhase || null,
+        ...(ship.authoredFailureReason ? {
+          authoredFailureReason: ship.authoredFailureReason,
+          admissionTimeout: ship.admissionTimeout,
+        } : {}),
         geometryPending: ship.geometryPending === true,
         authoredUpgradePromiseActive: ship.authoredUpgradePromiseActive === true,
         authoredResolvingMarker: ship.authoredResolvingMarker === true,
