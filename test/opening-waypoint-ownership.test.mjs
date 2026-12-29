@@ -230,6 +230,18 @@ test('automatic tether entry yields to an armed player course, which can explici
   assert.equal(h.state.nav.waypoint.onboarding, undefined,
     'the preserved waypoint remains the player course, not a tutorial objective');
 
+  // Entering an Adventure flight site takes a route, then a local fix.
+  // This refresh also runs between the chart closing and the first jump.
+  h.state.nav.executor = { engaged:true };
+  const leg = { kind:'route', label:'Dark lane · Ceres Belt', pos:{x:-2740,z:758} };
+  h.state.nav.waypoint = leg;
+  h.onboarding._setObjectiveWaypoint(true);
+  assert.equal(h.state.nav.waypoint, leg);
+  h.state.nav.executor.engaged = false;
+  h.bus.emit('ui:setCourse', { kind:'zone', label:'Freight Lift Apron', pos:{x:112,z:240} });
+  h.onboarding._setObjectiveWaypoint(true);
+  assert.equal(h.state.nav.waypoint.label, 'Freight Lift Apron');
+
   // Reuse the canonical public course owner: explicitly selecting the tutorial actor still works.
   h.bus.emit('ui:setCourse', {
     kind: 'nav', label: 'Derelict', pos: derelict.pos, targetEntityId: derelict.id,

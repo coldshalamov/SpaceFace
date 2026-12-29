@@ -57,6 +57,7 @@
 import { finite, finiteXZ } from '../core/math.js';
 import { buildAtlasIndex, gateNodeId } from '../core/atlasIndex.js';
 import { gateAuditFor, gateTransitClosed } from '../data/worldPressure.js';
+import { flightRouteZone } from '../data/sectorZones.js';
 import { estimateBrakingSolution } from '../core/flight/flightTelemetry.js';
 import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 
@@ -711,8 +712,15 @@ export const routeFollower = {
       }
     }
     if (routeWaypoint) {
-      nav.waypoint = null;
-      this._emit('nav:waypoint', null);
+      // A named entrance remains the pilot's local mark, exactly as if
+      // they had chosen Fly to entrance after the jump. Never retain an
+      // abandoned leg or a transient gate as a local fix.
+      const last = nav.route?.legs?.at(-1);
+      const site = reason === 'arrived' && executor?.status === ROUTE_EXECUTOR_STATUS.ARRIVED
+        && last?.to === this.state.world?.currentSectorId && sameXZ(last?.target, routeWaypoint.pos)
+        && flightRouteZone(last);
+      nav.waypoint = site ? { kind:'zone', label:site.name, reason:site.name, pos:routeWaypoint.pos } : null;
+      this._emit('nav:waypoint', nav.waypoint);
     }
     if (autopilot && (wasActive || routeTarget)) {
       this._emittingAutopilot = true;

@@ -488,10 +488,10 @@ export function buildOnboardingObjectiveWaypoint(beat, target) {
 function hasPlayerSelectedNavWaypoint(state) {
   const waypoint = state && state.nav && state.nav.waypoint;
   if (!waypoint || waypoint.onboarding === true) return false;
-  // Both `nav` and `local` are canonical course kinds written by ui:setCourse. The local
-  // waypoint is the durable player intent after flightV3 stops the autopilot and clears its
-  // transient target bind. Tutorial objectives have their own onboarding:true ownership mark.
-  return waypoint.kind === 'nav' || waypoint.kind === 'local';
+  // A plotted route alone leaves the lesson in charge. Once the pilot
+  // engages, keep its live leg and any explicitly chosen local fix.
+  return waypoint.kind === 'nav' || waypoint.kind === 'local' || waypoint.kind === 'zone'
+    || (waypoint.kind === 'route' && state.nav.executor?.engaged === true);
 }
 
 function practiceRock(owner, body) {

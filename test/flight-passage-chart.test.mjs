@@ -213,6 +213,7 @@ test('Engage, manual interruption and Continue keep the selected quarry distinct
   assert.equal(nav().executor.status, 'arrived');
   assert.equal(nav().route, null);
   assert.equal(nav().autopilot.active, false);
+  assert.deepEqual(nav().waypoint, { kind:'zone', label:site.name, reason:site.name, pos:toGlobal(site,site.entry) });
 });
 
 test('temporary circuit sessions never advertise absent passages or vaults', t => {
