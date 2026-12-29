@@ -886,6 +886,28 @@ test('PL-346: use the rope, mend the fray; cut a length and the iris is in no mo
   h.plant.destroy();
 });
 
+test('PL-346: only unclaimed metal left at a damaged knot goes into a repair', t => {
+  const h = boot(pl346FixedRope, { sectorId: FIXED_ROPE_TUNING.sectorId, stationId: 'station_bolus_rib' });
+  t.after(() => h.plant.destroy());
+  drive(h, 2);
+  const fray = h.helpers.spawned.find(row => row.data?.plantsPl346Fray);
+  const sealed = addPod(h.state, { pos: fray.pos });
+  sealed.data.contractSeals = [{ id: 'unpaid' }];
+  const tow = addPod(h.state, { pos: fray.pos });
+  h.state.player.tether = { active: true, targetId: tow.id };
+  drive(h, 2);
+  assert.equal(countOf(h.bus, PL_346_MENDED_EVENT), 0);
+  const metal = addPod(h.state, { pos: fray.pos });
+  drive(h, 2);
+  assert.equal(countOf(h.bus, PL_346_MENDED_EVENT), 1);
+  assert.ok(h.helpers.removed.includes(metal.id));
+  const extra = addPod(h.state, { pos: fray.pos });
+  drive(h, 2);
+  assert.equal(countOf(h.bus, PL_346_MENDED_EVENT), 1);
+  // The extra pod can reuse the spent metal's id.
+  for (const body of [sealed, tow, extra]) assert.equal(h.state.entities.get(body.id), body);
+});
+
 test('PL-346: game:new clears the hold-beat — a stale clock cannot silence the rope', () => {
   const h = boot(pl346FixedRope, { sectorId: FIXED_ROPE_TUNING.sectorId, stationId: 'station_bolus_rib' });
   drive(h, 2);

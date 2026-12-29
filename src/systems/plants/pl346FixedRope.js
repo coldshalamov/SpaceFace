@@ -3,10 +3,8 @@
 // it's fraying; or cut a length for yourself — your next transit finds the line gone and the
 // iris in no mood | DRAFT 2026-11-13"
 //
-// SEAM NOTE (honest): the Bolus is sector_the_bolus (src/data/theBolus.js — BOLUS_SECTOR_ID,
-// BOLUS_MOUTH_POS, BOLUS_COUGH_POS, BOLUS_IRIS_Z are the real layout constants; the iris opens
-// on BOLUS_IRIS_PERIOD). The rope exists only in the row, so it is a line of KNOT_COUNT
-// story-prop knots strung along the mouth-to-cough path through the iris. Using it is physical:
+// The Bolus layout sets a line of story-prop knots from the mouth through the iris
+// to the Cough. Using it is physical:
 // inside a knot's ring the rope takes your weight (a gentle pull toward the next knot). Fraying
 // is deterministic: one knot a mercy day hangs frayed (lamp dark). Mending is physical: your own
 // jettisoned pod of metal resting in the mend ring — "mended with whatever they had" — consumes
@@ -27,9 +25,10 @@ import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { queryLane } from '../../core/entityQuery.js';
 import { queuePlayerImpulse } from './playerImpulse.js';
-import { BOLUS_SECTOR_ID, BOLUS_MOUTH_POS, BOLUS_COUGH_POS } from '../../data/theBolus.js';
+import { BOLUS_SECTOR_ID, BOLUS_ROPE_KNOTS } from '../../data/theBolus.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { plantOwnsBody } from '../plantEntityViews.js';
+import { looseBolusCargo } from './bolusCargo.js';
 
 export const PL_346_ROPE_EVENT = 'plants:pl346:rope';
 export const PL_346_MENDED_EVENT = 'plants:pl346:mended';
@@ -44,7 +43,7 @@ export const FIXED_ROPE_TUNING = Object.freeze({
   plId: 'pl346',
   sectorId: BOLUS_SECTOR_ID,   // 'sector_the_bolus' — the layout authority's own constant
   MERCY_DAY_S: 240,            // the tuning day, same constant as sibling mercy modules
-  knotCount: 6,
+  knotCount: BOLUS_ROPE_KNOTS.length,
   ropeRadiusWu: 55,
   ropePullWu: 12,
   frayRadiusWu: 55,
@@ -59,16 +58,7 @@ const { finite } = encounter;
 
 /** Pure: the rope path mouth-to-cough, through the iris. */
 export function knotPositions(tuning = FIXED_ROPE_TUNING) {
-  const out = [];
-  const mx = finite(BOLUS_MOUTH_POS?.x);
-  const mz = finite(BOLUS_MOUTH_POS?.z);
-  const cx = finite(BOLUS_COUGH_POS?.x);
-  const cz = finite(BOLUS_COUGH_POS?.z);
-  for (let i = 0; i < tuning.knotCount; i++) {
-    const f = (i + 0.5) / tuning.knotCount;
-    out.push(sectorLocalToGlobalForSector({ x: mx + (cx - mx) * f, z: mz + (cz - mz) * f }, tuning.sectorId));
-  }
-  return out;
+  return BOLUS_ROPE_KNOTS.map(point => sectorLocalToGlobalForSector(point, tuning.sectorId));
 }
 
 /** Pure: which knot is fraying on `day` (maintained by generations of passers-by). */
@@ -130,8 +120,8 @@ export const pl346FixedRope = {
   _ensureKnots(s, now, day) {
     const spawn = this.helpers?.spawnEntity;
     if (typeof spawn !== 'function') return;
-    const positions = knotPositions(FIXED_ROPE_TUNING);
     if (this._knotIds.length !== FIXED_ROPE_TUNING.knotCount) {
+      const positions = knotPositions(FIXED_ROPE_TUNING);
       const fray = frayedKnotFor(day, FIXED_ROPE_TUNING.knotCount);
       for (let i = 0; i < FIXED_ROPE_TUNING.knotCount; i++) {
         const isFrayed = i === fray;
@@ -203,11 +193,15 @@ export const pl346FixedRope = {
         const knot = s.entities?.get?.(id);
         if (!knot || knot.alive === false || !knot.data || !knot.pos) continue;
         if (knot.data.plantsPl346Knot !== frayIdx || knot.data.plantsPl346Strung === false) continue;
+        // A mend is also how a cutter makes amends. Otherwise leave a
+        // second pod on a repaired knot alone.
+        if (!knot.data.plantsPl346Fray && !isInNoMood(this._cutUntil, hullKey, now)) continue;
         const pods = queryLane(s, 'payloads', this._podScratch || (this._podScratch = []), 'map');
         let chosen = null;
         for (let i = 0; i < pods.length; i++) {
           const e = pods[i];
-          if (!plantOwnsBody(s, e) || !e.data?.playerJettisonOrigin || e.data.plantsPl346Spent) continue;
+          if (!plantOwnsBody(s, e) || !e.data?.playerJettisonOrigin || e.data.plantsPl346Spent
+            || !looseBolusCargo(s, e)) continue;
           const metal = e.data?.commodityId === 'cmdty_alloys' || e.data?.commodityId === 'cmdty_scrap_metal'
             || e.data?.commodityId === 'cmdty_refined_metals';
           if (!metal) continue;
@@ -274,7 +268,9 @@ export const pl346FixedRope = {
 
       // Use it: the rope takes your weight toward the next knot — not for the no-mood hulls.
       if (strung && !frayed && d <= t.ropeRadiusWu && !inNoMood && i < this._knotIds.length - 1) {
-        const next = knotPositions(t)[i + 1];
+        const nextKnot = s.entities.get(this._knotIds[i + 1]);
+        if (!nextKnot?.pos || nextKnot.alive === false || nextKnot.data?.plantsPl346Knot !== i + 1) continue;
+        const next = nextKnot.pos;
         const nx = next.x - player.pos.x;
         const nz = next.z - player.pos.z;
         const nd = Math.hypot(nx, nz) || 1;

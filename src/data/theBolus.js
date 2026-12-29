@@ -27,11 +27,22 @@ export const BOLUS_IRIS_WINDOW = 6;
 export const BOLUS_ACID_X0 = 200;
 export const BOLUS_ACID_X1 = 700;
 export const BOLUS_WALL_X = -700;
+export const BOLUS_WALL_START_Z = -2000;
+export const BOLUS_WALL_END_Z = 1400;
 
 export const BOLUS_CHARON_GATE_POS = Object.freeze({ x: -40, z: 2970 });
 export const BOLUS_ASHFALL_GATE_POS = Object.freeze({ x: -4034, z: -2017 });
 export const BOLUS_MOUTH_POS = Object.freeze({ x: 0, z: -2624 });
 export const BOLUS_COUGH_POS = Object.freeze({ x: 2347, z: 1173 });
+
+// The middle pair brings the pilot past the hauler, then through the open
+// iris. The crossing beyond it skirts the Hold, with room to stop and mend
+// at either end of the acid strip without sitting in the acid.
+export const BOLUS_ROPE_KNOTS = Object.freeze([
+  { x: 0, z: -1980 }, { x: -32, z: -1030 },
+  { x: 125, z: -456 }, { x: -86, z: 532 },
+  { x: 845, z: 1374 }, { x: 1730, z: 1320 },
+].map(Object.freeze));
 
 export const BOLUS_LATCHES = Object.freeze({
   nerve: Object.freeze({ seconds: 3, flag: 'bolus:sampled', cargo: 'cmdty_live_specimen', qty: 1, exposure: 0.08, toast: 'The cord gives. Concord will call it a specimen.' }),
@@ -168,13 +179,20 @@ export function planBolusLayout(seed) {
   const rng = mulberry32(hash32(seed == null ? 1 : seed, BOLUS_SECTOR_ID, 'bolus-layout'));
   const bezoarMass = [0, 1, 2, 3].map(() => 80 + Math.floor(rng() * 161));
   const drumRot = [0, 1, 2, 3].map(() => rng() * Math.PI * 2);
-  const fingerOff = [0, 1, 2, 3, 4, 5, 6, 7].map(() => ({ x: (rng() - 0.5) * 90, z: (rng() - 0.5) * 90 }));
+  // Two shoals leave a central run for the pilot. Preserve both seed draws
+  // per fish so the timing of the other moving inhabitants stays the same.
+  const fingerOff = Array.from({ length: 8 }, (_, i) => {
+    const row = Math.floor(i / 2) - 1.5;
+    const side = i % 2 ? 1 : -1;
+    return { x: side * (58 + Math.abs(row) * 6) + (rng() - 0.5) * 7,
+      z: row * 37 + (rng() - 0.5) * 7 };
+  });
   const floaterPhase = [0, 1, 2, 3, 4, 5].map(() => rng() * Math.PI * 2);
   const lousePhase = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(() => rng() * Math.PI * 2);
   const out = [];
 
   for (let i = 0; i < 14; i++) {
-    const z = -2000 + i * (3400 / 13);
+    const z = BOLUS_WALL_START_Z + i * ((BOLUS_WALL_END_Z - BOLUS_WALL_START_Z) / 13);
     out.push(body('knob', 'bolus_knob', BOLUS_WALL_X, Math.round(z), { key: `bolus_knob_${i}`, radius: 22 }));
   }
   out.push(body('tendon', 'bolus_tendon', BOLUS_WALL_X, -40, { key: 'bolus_tendon', radius: 24 }));
@@ -215,7 +233,8 @@ export function planBolusLayout(seed) {
       key: `bolus_fingerling_${i}`, dynamic: true, mass: 40, radius: 8,
     }));
   }
-  const lice = [[-200, -1500], [80, -1100], [520, -900], [-100, -600], [300, -300], [120, 200], [640, 500], [-40, 900], [400, 1200], [180, -1800]];
+  // One louse starts in reach of the Crook. Leave the Uvula crossing open.
+  const lice = [[-200, -1500], [80, -1100], [520, -900], [-100, -600], [300, -300], [120, 200], [640, 500], [-104, 713], [400, 1200], [344, -1730]];
   for (let i = 0; i < lice.length; i++) {
     out.push(body('louse', 'bolus_louse', lice[i][0], lice[i][1], {
       key: `bolus_louse_${i}`, dynamic: true, mass: 30, radius: 8, phase: lousePhase[i], rot: lousePhase[i],
@@ -227,7 +246,7 @@ export function planBolusLayout(seed) {
       key: `bolus_mite_${i}`, dynamic: true, mass: 20, radius: 6,
     }));
   }
-  const floaters = [[-120, -1400], [40, -800], [-60, -200], [80, 400], [-140, 800], [20, 1300]];
+  const floaters = [[-120, -1400], [136, -834], [-60, -200], [80, 400], [-140, 800], [20, 1300]];
   for (let i = 0; i < floaters.length; i++) {
     out.push(body('floater', 'bolus_floater', floaters[i][0], floaters[i][1], {
       key: `bolus_floater_${i}`, dynamic: true, mass: 60, radius: 18, phase: floaterPhase[i],
@@ -238,21 +257,24 @@ export function planBolusLayout(seed) {
   out.push(body('blister', 'bolus_blister', -840, -1280, { key: 'bolus_blister' }));
   out.push(body('cyst', 'bolus_cyst', -860, -240, { key: 'bolus_cyst', dynamic: true, mass: 100, radius: 14 }));
   out.push(body('polyp', 'bolus_polyp', -300, 160, { key: 'bolus_polyp' }));
-  out.push(body('concretion', 'bolus_concretion', 1680, 820, { key: 'bolus_concretion', dynamic: true, mass: 120, radius: 12 }));
+  out.push(body('concretion', 'bolus_concretion', 1800, 722, { key: 'bolus_concretion', dynamic: true, mass: 120, radius: 12 }));
   out.push(body('papilla', 'bolus_papilla', 40, 520, { key: 'bolus_papilla' }));
   out.push(body('hush', 'bolus_hush', -560, 400, { key: 'bolus_hush', mass: 2600 }));
   out.push(body('spur', 'bolus_spur', 640, 80, { key: 'bolus_spur' }));
   out.push(body('frenum', 'bolus_frenum', -240, -2300, { key: 'bolus_frenum' }));
   out.push(body('comb', 'bolus_comb', 980, 640, { key: 'bolus_comb' }));
-  out.push(body('uvula', 'bolus_uvula', -40, 880, { key: 'bolus_uvula' }));
+  // The Line can stay attached all the way to the gap below the nerve.
+  out.push(body('uvula', 'bolus_uvula', -370, 896, { key: 'bolus_uvula' }));
   out.push(body('crook', 'bolus_crook', 480, -1680, { key: 'bolus_crook' }));
   out.push(body('pleat', 'bolus_pleat', -240, 1280, { key: 'bolus_pleat', mass: 2800 }));
   out.push(body('lantern', 'bolus_lantern', -180, -2460, { key: 'bolus_lantern_mouth_0', radius: 14 }));
-  out.push(body('lantern', 'bolus_lantern', 0, -2500, { key: 'bolus_lantern_mouth_1', radius: 16 }));
+  out.push(body('lantern', 'bolus_lantern', -96, -2510, { key: 'bolus_lantern_mouth_1', radius: 16 }));
   out.push(body('lantern', 'bolus_lantern', 160, -2420, { key: 'bolus_lantern_mouth_2', radius: 14 }));
-  out.push(body('lip', 'bolus_lip', 2100, 1000, { key: 'bolus_lip', radius: 26, mass: 2600 }));
+  // A loaded swing off the far edge of the trench protects a pilot from
+  // acid, then releases toward either the Hold or the last two rope knots.
+  out.push(body('lip', 'bolus_lip', 748, 1120, { key: 'bolus_lip', radius: 26, mass: 2600 }));
   out.push(body('scale', 'bolus_scale', -140, -540, { key: 'bolus_scale', radius: 18 }));
-  out.push(body('pearl', 'bolus_pearl', -700, 1400, { key: 'bolus_pearl', radius: 16 }));
+  out.push(body('pearl', 'bolus_pearl', -554, 1268, { key: 'bolus_pearl', radius: 16 }));
   const motes = [[260, -200], [480, 80], [360, 420], [620, -480]];
   for (let i = 0; i < motes.length; i++) {
     out.push(body('mote', 'bolus_mote', motes[i][0], motes[i][1], {
@@ -364,7 +386,7 @@ export const BOLUS_ZONES = Object.freeze({
       name: 'Cartilage Road',
       type: 'anomaly_deep',
       factionId: 'faction_free',
-      reason: 'The wall still has a lane. Cilia do the coasting if you let them.',
+      reason: 'Ride the cilia. Turn between the last two wall knobs with a clean hull to open the Gall Pearl.',
       center: Object.freeze({ x: -700, z: -300 }),
       radius: 980,
     }),
@@ -373,7 +395,7 @@ export const BOLUS_ZONES = Object.freeze({
       name: 'The Lumen',
       type: 'radiation_field',
       factionId: 'faction_free',
-      reason: 'The trench digests metal. The chart calls it radiation. It is not.',
+      reason: 'Swing from the Cough Lip to cross the acid. Stitch three valves to halve its bite.',
       center: Object.freeze({ x: 450, z: 0 }),
       radius: 1100,
     }),
@@ -382,7 +404,7 @@ export const BOLUS_ZONES = Object.freeze({
       name: 'The Cough',
       type: 'derelict_field',
       factionId: 'faction_free',
-      reason: 'The far lip opens on Ashfall. What the gut would not keep is piled here.',
+      reason: 'Find crystal behind the Last Manifest or tow the Loose Rib to the Ashfall gate.',
       center: Object.freeze({ x: 1800, z: 900 }),
       radius: 700,
     }),
@@ -393,7 +415,7 @@ export const BOLUS_ZONES = Object.freeze({
       name: 'The Nursery',
       type: 'anomaly_deep',
       factionId: 'faction_free',
-      reason: 'The small ones school where the wall is warmest. The Rib marks it off-limits on the first watch of every shift.',
+      reason: 'Coast between the schools. Hold one fingerling on the Line to draw them in, or boost to scatter them.',
       center: Object.freeze({ x: -560, z: -400 }),
       radius: 300,
     }),

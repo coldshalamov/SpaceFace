@@ -1,3 +1,4 @@
+import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 // Outpost/waystation plants (design/program/INFERENCE_PLANTS.md section G) —
 // PL-116 117 118 119 120 138 139 140 141 142 143 165 166 167 168 169 170.
 //
@@ -657,11 +658,13 @@ test('PL-138 letting go early quiets the Well for a day; holding gets you hailed
 
 // ---- PL-139 the shelf ------------------------------------------------------------------------
 
+const shelfPoint = (x, z) => sectorLocalToGlobalForSector({ x, z }, SHELF_TUNING.sectorId);
+
 test('PL-139 the shelf: left on the inhale, kept flush on the exhale, road if too long', () => {
   const state = makeState({ simTime: 10, world: { currentSectorId: SHELF_TUNING.sectorId } });
-  makePlayer(state, { x: -700, z: 300 });
-  const item = fixtureEntity(state, 'pl1', 'payload', { x: -700, z: 100 }, { commodityId: 'cmdty_ore_iron' });
-  const far = fixtureEntity(state, 'far1', 'payload', { x: -1000, z: 100 }, {});
+  makePlayer(state, shelfPoint(-700, 300));
+  const item = fixtureEntity(state, 'pl1', 'payload', shelfPoint(-700, 100), { commodityId: 'cmdty_ore_iron' });
+  const far = fixtureEntity(state, 'far1', 'payload', shelfPoint(-1000, 100), {});
   const { rec, bus, helpers } = makeHarness(state);
   theShelfPlant.init({ state, bus, helpers });
 
@@ -682,7 +685,7 @@ test('PL-139 the shelf: left on the inhale, kept flush on the exhale, road if to
   assert.equal(eventsOf(rec, PLANTS_SHELF_EVENT, 'takenBack').length, 1);
   assert.equal(item.data.swarmFloorPad, undefined, 'pad cleared when taken');
 
-  const itemSnap = fixtureEntity(state, 'plSnap', 'payload', { x: -700, z: 140 }, { commodityId: 'cmdty_ore_iron' });
+  const itemSnap = fixtureEntity(state, 'plSnap', 'payload', shelfPoint(-700, 140), { commodityId: 'cmdty_ore_iron' });
   state.simTime = 30; // next inhale (30 % 20 === 10 -> inhale)
   sweep(theShelfPlant, state, 1, 1);
   sweep(theShelfPlant, state, 12, 1); // exhale edge (43 % 20 === 3 -> exhale)
@@ -693,14 +696,47 @@ test('PL-139 the shelf: left on the inhale, kept flush on the exhale, road if to
 
   // leave it too long: part of the road
   const state2 = makeState({ simTime: 10, world: { currentSectorId: SHELF_TUNING.sectorId } });
-  makePlayer(state2, { x: -700, z: 300 });
-  const item2 = fixtureEntity(state2, 'pl2', 'payload', { x: -700, z: 120 }, {});
+  makePlayer(state2, shelfPoint(-700, 300));
+  const item2 = fixtureEntity(state2, 'pl2', 'payload', shelfPoint(-700, 120), {});
   const h2 = makeHarness(state2);
   theShelfPlant.init({ state: state2, bus: h2.bus, helpers: h2.helpers });
   sweep(theShelfPlant, state2, 1, 1);
   sweep(theShelfPlant, state2, 53, 1);           // through three exhales
   assert.equal(eventsOf(h2.rec, PLANTS_SHELF_EVENT, 'road').length, 1, 'becomes the road');
   assert.ok(h2.rec.removes.includes('pl2'), 'the body is gone into the wall');
+  theShelfPlant.destroy();
+});
+
+test('PL-139 the shelf respects the global wall, mission custody, drifting cargo and active tows', () => {
+  const state = makeState({ simTime: 10, world: { currentSectorId: SHELF_TUNING.sectorId } });
+  makePlayer(state, shelfPoint(-700, 300));
+  const position = shelfPoint(-740, 122);
+  const item = id => fixtureEntity(state, id, 'payload', position);
+  const free = item('free'), moved = item('moved'), line = item('line'), sealed = item('sealed');
+  const linked = item('linked'), job = item('job'), medical = item('medical');
+  const far = item('beyond'), old = item('local');
+  old.pos = { x: -700, z: 100 };
+  far.pos = shelfPoint(-700, 1800);
+  job.data.missionTag = 'recovery';
+  medical.data.worldRecordId = 'passage_the_bolus_load';
+  linked.data.contractSeals = [{ id: 'cargo' }];
+  const h = makeHarness(state);
+  theShelfPlant.init({ state, bus: h.bus, helpers: h.helpers });
+  sweep(theShelfPlant, state, 1);
+  assert.deepEqual(eventsOf(h.rec, PLANTS_SHELF_EVENT, 'leftOnInhale')
+    .map(e => e.payload.entityId).sort(), ['free', 'line', 'moved', 'sealed']);
+  moved.pos = shelfPoint(-1050, 122);
+  state.player.tether = { active: true, targetId: line.id };
+  sealed.data.missionId = 'new-claim';
+  sweep(theShelfPlant, state, 12);
+  assert.equal(free.pos.x, shelfPoint(-700, 0).x);
+  assert.equal(free.data.swarmFloorPad.label, 'THE SHELF — KEPT');
+  assert.equal(moved.pos.x, shelfPoint(-1050, 0).x);
+  for (const pod of [line, sealed, linked, job, medical]) assert.deepEqual(pod.pos, position);
+  state.combat = { attachments: { byId: { tow: { state: 'active', targetId: free.id } } } };
+  sweep(theShelfPlant, state, 65);
+  assert.deepEqual(h.rec.removes, []);
+  assert.equal(free.data.swarmFloorPad, undefined);
   theShelfPlant.destroy();
 });
 

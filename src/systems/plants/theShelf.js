@@ -15,19 +15,23 @@
 //   the world's own dressing table contract (session-scope), never a src/data edit.
 
 import { sectorScene, sceneDue } from '../plantLane.js';
-import { BOLUS_SECTOR_ID, BOLUS_WALL_X, bolusIrisOpen } from '../../data/theBolus.js';
+import { BOLUS_SECTOR_ID, BOLUS_WALL_X, BOLUS_WALL_START_Z, BOLUS_WALL_END_Z, bolusIrisOpen } from '../../data/theBolus.js';
+import { sectorGlobalOrigin } from '../../data/sectorCoordinates.js';
 import { insertDressingRow } from '../../world/dressingTable.js';
 import { queryTypes } from '../../core/entityQuery.js';
 import { plantOwnsBody } from '../plantEntityViews.js';
+import { looseBolusCargo } from './bolusCargo.js';
 
 export const PLANTS_SHELF_EVENT = 'plants:theShelf';
+const origin = sectorGlobalOrigin(BOLUS_SECTOR_ID);
 
 export const SHELF_TUNING = Object.freeze({
   plId: 'pl139',
   sectorId: BOLUS_SECTOR_ID,
-  wallX: BOLUS_WALL_X,
+  wallX: origin.x + BOLUS_WALL_X,
+  firstZ: origin.z + BOLUS_WALL_START_Z,
+  lastZ: origin.z + BOLUS_WALL_END_Z,
   shelfWidthWu: 120,      // against the wall: this close to the wall line
-  scanRadiusWu: 900,      // how far the shelf watches from the wall
   roadCycles: 3,          // kept through this many exhales = part of the road
   memoryCap: 8,           // items on the shelf ledger
 });
@@ -36,6 +40,16 @@ export const SHELF_TUNING = Object.freeze({
 export function againstTheWall(pos, wallX = SHELF_TUNING.wallX, widthWu = SHELF_TUNING.shelfWidthWu) {
   if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return false;
   return Math.abs(pos.x - wallX) <= widthWu;
+}
+
+function onShelf(state, body) {
+  return againstTheWall(body?.pos)
+    && body.pos.z >= SHELF_TUNING.firstZ && body.pos.z <= SHELF_TUNING.lastZ
+    && plantOwnsBody(state, body) && looseBolusCargo(state, body);
+}
+
+function clearShelfLabel(body) {
+  if (body?.data?.swarmFloorPad?.label === 'THE SHELF — KEPT') delete body.data.swarmFloorPad;
 }
 
 /** Pure: shelf verdict for a ledgered item this exhale edge. */
@@ -75,13 +89,7 @@ export const theShelfPlant = sectorScene(SHELF_TUNING, {
     for (let i = 0; i < items.length; i++) {
       if (this._ledger.size >= SHELF_TUNING.memoryCap) break;
       const e = items[i];
-      if (!e || e.alive === false || !e.pos || !plantOwnsBody(s, e)) continue;
-      if (!againstTheWall(e.pos, SHELF_TUNING.wallX, SHELF_TUNING.shelfWidthWu)) continue;
-      if (Math.abs(e.pos.x - SHELF_TUNING.wallX) > SHELF_TUNING.scanRadiusWu) continue;
-      if (e.id === s.playerId) continue;
-      if (e.data && e.data.plants && e.data.plants[SHELF_TUNING.plId]) continue;   // never shelf my own props
-      if (this._ledger.has(e.id)) continue;
-      if (e.type !== 'payload' && e.type !== 'pickup') continue;
+      if (!e || this._ledger.has(e.id) || !onShelf(s, e)) continue;
       this._ledger.set(e.id, { body: e, life: e.occupantGeneration, leftAt: now, keptAt: null, cycles: 0 });
       this.bus.emit(PLANTS_SHELF_EVENT, { kind: 'leftOnInhale', entityId: e.id, t: now });
     }
@@ -93,8 +101,12 @@ export const theShelfPlant = sectorScene(SHELF_TUNING, {
     let keptCount = 0;
     for (const [id, rec] of this._ledger) {
       const e = s.entities && s.entities.get(id);
-      if (!e || rec.body !== e || rec.life !== e.occupantGeneration || !plantOwnsBody(s, e)
-        || (e.type !== 'payload' && e.type !== 'pickup')) { this._ledger.delete(id); continue; }
+      if (!e || rec.body !== e || rec.life !== e.occupantGeneration) { this._ledger.delete(id); continue; }
+      if (!onShelf(s, e)) {
+        clearShelfLabel(e);
+        this._ledger.delete(id);
+        continue;
+      }
       if (rec.keptAt == null) {
         // On the exhale it sits flush in the wall, kept.
         e.pos.x = SHELF_TUNING.wallX;
@@ -151,9 +163,7 @@ export const theShelfPlant = sectorScene(SHELF_TUNING, {
     const e = s.entities && s.entities.get(id);
     // Ids are recycled: after a load this one may name a body that was never left here.
     if (e && (rec.body !== e || rec.life !== e.occupantGeneration)) return;
-    if (e && e.data && e.data.swarmFloorPad && e.data.swarmFloorPad.label === 'THE SHELF — KEPT') {
-      delete e.data.swarmFloorPad;
-    }
+    clearShelfLabel(e);
     // Another hull scooping a shelved item ends its stay, but it is not the pilot taking it back.
     if (onExhale && (p.collectorId == null || p.collectorId === s.playerId)) {
       this.bus.emit('audio:cue', { id: 'confirm', position: null, gain: 0.6, rate: 1.0 });
