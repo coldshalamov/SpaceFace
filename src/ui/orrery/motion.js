@@ -38,6 +38,11 @@ export function createSpring({ value = 0, preset = 'settle', onUpdate, precision
   const emit = () => { if (typeof onUpdate === 'function') onUpdate(x); };
 
   function step(_, uiDt) {
+    // A player may turn motion off mid-swing, without setting a new target.
+    if (reducedMotion()) {
+      x = target; v = 0; off = null; emit();
+      return false;
+    }
     const dt = Math.min(0.05, uiDt);
     const steps = Math.max(1, Math.ceil(dt / (1 / 240)));
     const h = dt / steps;
@@ -48,7 +53,7 @@ export function createSpring({ value = 0, preset = 'settle', onUpdate, precision
     }
     const scale = Math.max(1, Math.abs(target));
     if (Math.abs(v) < precision * scale * 4 && Math.abs(x - target) < precision * scale) {
-      x = target; v = 0; emit(); off = null;
+      x = target; v = 0; off = null; emit();
       return false;
     }
     emit();
@@ -71,7 +76,11 @@ export function createSpring({ value = 0, preset = 'settle', onUpdate, precision
       }
       if (!off) off = onFrame(step);
     },
-    kick(velocity) { v += velocity; if (!off) off = onFrame(step); },
+    kick(velocity) {
+      if (!Number.isFinite(velocity) || velocity === 0 || reducedMotion()) return;
+      v += velocity;
+      if (!off) off = onFrame(step);
+    },
     stop() { if (off) { off(); off = null; } },
   };
 }

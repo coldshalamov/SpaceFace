@@ -62,14 +62,17 @@ const SURFACE_FRAGMENT = /* glsl */`
   varying float vSpriteOpacity;
   void main() {
     vec3 n = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
-    float grazing = pow(1.0-abs(dot(n, normalize(cameraPosition-vWorld))), 2.0);
+    float rim = 1.0-abs(dot(n, normalize(cameraPosition-vWorld)));
+    float grazing = rim*rim;
     float crossSection = vUv.y*2.0-1.0;
     float crease=crossSection-0.28*sin(vUv.x*7.0+(vSection+vPhase.y)*6.28-vPhase.x*5.0);
     float creaseWidth=max(0.12,fwidth(crease)*1.1);
-    float ridge = exp(-pow(crease/creaseWidth,2.0))*min(1.0,0.12/creaseWidth);
+    float creaseD = crease/creaseWidth;
+    float ridge = exp(-creaseD*creaseD)*min(1.0,0.12/creaseWidth);
     float lipDistance=abs(crossSection)-0.78;
     float lipWidth=max(0.09,fwidth(lipDistance)*1.1);
-    float lip = exp(-pow(lipDistance/lipWidth,2.0))*min(1.0,0.09/lipWidth);
+    float lipD = lipDistance/lipWidth;
+    float lip = exp(-lipD*lipD)*min(1.0,0.09/lipWidth);
     float body = 0.10 + 0.87*ridge + 0.48*lip;
     float wave=vUv.x*11.0-vPhase.x*10.0+(vSection+vPhase.y)*6.28;
     float transport = 0.60 + 0.40*sin(wave)*(1.0-smoothstep(.7,3.14,fwidth(wave)));

@@ -267,6 +267,12 @@ const COMPOSITE_FRAG = /* glsl */`
       // The offset field has only level zero. A pixel outside its padded
       // footprint would sample a zero displacement from the clear color.
       vec3 distortion = textureLod(tDistortion, uv, 0.0).rgb;
+      // Pull and Shove can cross the viewport. Clamping a displaced UV
+      // repeats the outer texel across the whole front. Ease only the
+      // outward component as it runs out of source pixels, leaving the
+      // tangential flow and the interior displacement intact.
+      vec2 room = mix(uv, 1.0 - uv, step(vec2(0.0), distortion.xy));
+      distortion.xy *= smoothstep(vec2(0.0), 1.6 * abs(distortion.xy) + 1e-6, room);
       uv = clamp(uv + distortion.xy * step(1e-5, distortion.z), vec2(0.0), vec2(1.0));
     }
     slowTimeMaskUv = uv;

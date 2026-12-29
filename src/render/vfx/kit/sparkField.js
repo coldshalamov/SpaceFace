@@ -139,9 +139,11 @@ void main(){
   }else if(vShape<1.5){
     // Glow: tight hot core with a short falloff (never a broad halo).
     isGlow=true;
-    float r=length(uv);
-    m=exp(-r*r*9.5)*(1.0-smoothstep(0.65,1.0,r));
-    core=exp(-r*r*44.0);
+    float r2=dot(uv,uv);
+    // exp(-9.5*r²) is already below the coverage cutoff beyond this radius.
+    if(r2>0.582)discard;
+    m=exp(-r2*9.5)*(1.0-smoothstep(0.65,1.0,sqrt(r2)));
+    core=exp(-r2*44.0);
   }else if(vShape<2.5){
     // Grain: a small hard-edged mote.
     float r=length(uv);
@@ -153,7 +155,7 @@ void main(){
     float r=length(uv);
     float n=noise(uv*2.6+vSeed*17.0+vLife*0.9)*0.6+noise(uv*5.3-vSeed*9.0)*0.4;
     float ageFade=pow(max(0.0,1.0-vLife),1.35);
-    m=smoothstep(0.95,0.22,r+(n-0.5)*0.50)*ageFade;
+    m=(1.0 - smoothstep(0.22, 0.95, r+(n-0.5)*0.50))*ageFade;
   }else{
     // Chip: an angular fragment (diamond) with a bright edge.
     float d=abs(uv.x)*0.8+abs(uv.y);

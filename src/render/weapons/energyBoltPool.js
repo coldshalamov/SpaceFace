@@ -292,7 +292,8 @@ const FRAGMENT_SHADER = /* glsl */`
   }
   float boltStrand(float distance, float width) {
     float resolved=max(width,fwidth(distance));
-    return exp(-pow(distance/resolved,2.0))*width/resolved;
+    float d = distance/resolved;
+    return exp(-d*d)*width/resolved;
   }
 
   float linearDepth(float depth01) {
@@ -319,12 +320,11 @@ const FRAGMENT_SHADER = /* glsl */`
       // The same material transport library feeds different physical cross-sections:
       // collimated charge, forked current, pressure shoulders, and shearing hot exhaust.
       float rate=induction?3.1:pressure?1.2:siege?2.0:2.4;
-      // Authored transport: three filtered travelling folds carry structure through the
+      // Authored transport: two filtered travelling folds carry structure through the
       // cross-section. No hash noise, no scrolling comb, no still image under a moving tint.
-      vec3 carried=vec3(
+      vec2 carried=vec2(
         0.5+0.5*boltWave(t*5.8-boltClock*rate+vPatch*6.28318),
-        0.5+0.5*boltWave(v*1.25+boltClock*rate*0.70+vVariation.x*6.28318),
-        0.5+0.5*boltWave(t*2.3+v*1.8-boltClock*rate*1.30+vPatch*3.1));
+        0.5+0.5*boltWave(v*1.25+boltClock*rate*0.70+vVariation.x*6.28318));
       float curl=v+(carried.x-.5)*(induction?.16:.38);
       float convection=carried.x;
       float secondary=carried.y;
@@ -338,7 +338,10 @@ const FRAGMENT_SHADER = /* glsl */`
       float edge=1.0-smoothstep(.88,1.0,abs(v));
       if(thermal){
         float core = boltStrand(curl,.26) * smoothstep(.18,.78,t);
-        hot += 1.45*core; alpha = max(alpha,.92*core);
+        // A hot, compact leading bead separates the tip from the cooler tail.
+        float bead = core * smoothstep(.55,.83,t);
+        hot += 1.35*core + .74*bead;
+        alpha = max(alpha,.84*core + .16*bead);
         channel *= .25;
       }else if(induction){
         // The branch is substantial, but charge travels in discrete attached fronts.

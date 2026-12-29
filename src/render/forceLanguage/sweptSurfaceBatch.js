@@ -255,9 +255,11 @@ void main(){
     vec2 worldXZ=iPivot.xy+relative;
     for(int contact=0;contact<3;contact++){
       vec4 body=uBodies[contactBase+contact];
+      if(body.w==0.0)continue;
       vec2 delta=worldXZ-body.xy;
       float distanceToBody=length(delta);
       float range=max(1.0,iShape.y*2.2);
+      if(distanceToBody>=body.z+range)continue;
       float influence=(1.0-smoothstep(body.z,body.z+range,distanceToBody))*body.w*mature;
       vec2 away=distanceToBody>.001?delta/distanceToBody:vec2(cos(iBehavior.z*6.2831853),sin(iBehavior.z*6.2831853));
       float shear=clamp(dot(uBodyVelocity[contactBase+contact],vec2(-away.y,away.x))*.015,-1.0,1.0);
@@ -339,7 +341,8 @@ float filteredWave(float phase){
 float strand(float distance,float width){
   float footprint=max(fwidth(distance),0.001);
   float resolved=max(width,footprint);
-  return exp(-pow(distance/resolved,2.0))*min(1.0,width/footprint);
+  float d = distance/resolved;
+  return exp(-d*d)*min(1.0,width/footprint);
 }
 // The energy body is emission plus absorption through a rolled section. Transport is
 // layered in body-sized folds; fine ridges decorate it instead of being the whole object.
@@ -422,7 +425,6 @@ void main(){
   float rim=strand(v-0.68+wandering*.4,0.065);
   // Broad pigment folds survive play scale. A high-frequency sine comb used to make
   // every force resemble corrugated ribbon irrespective of its physical construction.
-  float warp=0.32*sin(t*9.0-vCycle.z*2.1+vFlow.y*8.0);
   vec3 sourceFilm=sfLivingFilm(vec2(t*4.7,v*1.2),vCycle.z*vFlow.x*1.8,vFlow.y);
   float groove=sourceFilm.x;
   float packet=sourceFilm.y*sourceFilm.z;
@@ -441,6 +443,12 @@ void main(){
   }
   if(vFlow.z>2.5 && vFlow.z<3.5){
     body=0.12+0.18*smoothstep(0.4,0.5,groove);hot*=0.82+0.18*filteredWave(t*87.0+v*13.0);
+  }
+  // Only a discharge gets the short white ignition seam. Keep the
+  // deployed field's measured perimeter as quiet as before.
+  if(!boundary){
+    float ignition=strand(v,.105)*(1.0-smoothstep(.0,.46,t));
+    hot+=ignition*.82*uFlash;
   }
   float heat=vMaterial.z;
   hot*=heat;

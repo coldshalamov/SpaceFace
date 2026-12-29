@@ -8,6 +8,7 @@ import {
 import { lineRatchetRead, lineRatchetValueText, LINE_RATCHET } from '../src/ui/orrery/lineRatchet.js';
 import { lineProgression } from '../src/systems/lineProgression.js';
 import { createBus } from '../src/core/eventBus.js';
+import { chaseBounds } from '../src/core/flight/chaseFlight.js';
 import { staticVerbSentence } from '../src/data/arsenalWords.js';
 import { LEAD_SLOTS, RAIL_SLOTS } from '../src/ui/powerRail.js';
 import { setPromptDeck } from '../src/ui/promptDeck.js';
@@ -56,7 +57,10 @@ test('every rail slot lands in exactly one group, keyed by its rail index', () =
 test('chase uses the visor for deck clearance and one key reminder, keeping clear in overhead', () => {
   const { document: doc, restore } = installDom();
   const { state, player } = fakeState({ mode: 'flight', camera: { zoomView: 'racing' } });
-  player.pos = { x: 0, y: 44, z: 0 };
+  player.pos = { x: 0, y: 0, z: 0 };
+  // The visor scales each side independently. Open sky is asymmetric.
+  const { floorY, ceilingY } = chaseBounds(state, player);
+  player.pos.y = ceilingY * .95;
   player.vel = { x: 0, y: 30, z: 40 };
   const root = doc.createElement('div');
   let mounted;
@@ -74,10 +78,14 @@ test('chase uses the visor for deck clearance and one key reminder, keeping clea
     assert.equal(meter.hidden, true);
     assert.equal(hint.hidden, true);
     state.camera.zoomView = 'racing';
-    player.pos.y = -44;
+    player.pos.y = floorY * .95;
     mounted.update(state, player, false);
     assert.equal(meter.getAttribute('data-limit'), 'floor');
     assert.equal(hint.hidden, true, 'the live hint does not repeat on every switch');
+    player.pos.y = 0;
+    mounted.update(state, player, false);
+    assert.equal(meter.hidden, false);
+    assert.equal(meter.getAttribute('data-limit'), null, 'returning to mid-flight clears the warning');
   } finally { mounted?.dispose(); restore(); }
 });
 

@@ -11,6 +11,7 @@
 // from hazardArcVfx.js through hazardKindVisuals.js. No clock of its own beyond the frame's.
 
 import * as THREE from 'three';
+import { publishDynamicPrefix } from '../dynamicBufferRanges.js';
 import { SHIELD_BELL } from '../../data/hazardTotems.js';
 import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from '../sharedMaterialRoles.js';
 import { installIllustratedSurface, canonicalizeObjectSurfaceProgramKeys } from '../illustratedSurface.js';
@@ -29,6 +30,8 @@ let unsubs = [];
 let clock = 0;
 const pose = new THREE.Object3D();
 const tint = new THREE.Color();
+const sheetForward = new THREE.Vector3(0, 0, 1);
+const sheetNormal = new THREE.Vector3();
 
 function softDiscTexture() {
   const n = 32;
@@ -251,7 +254,7 @@ function bind(bus) {
         const nx = Math.cos(angle), nz = Math.sin(angle);
         fx.ages[i] = clock;
         pose.position.set(nx * fx.reach, SHEET_Y, nz * fx.reach);
-        pose.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(nx, 0.35, nz).normalize());
+        pose.quaternion.setFromUnitVectors(sheetForward, sheetNormal.set(nx, 0.35, nz).normalize());
         pose.scale.setScalar(fx.reach); pose.updateMatrix();
         fx.sheets.setMatrixAt(i, pose.matrix);
       }
@@ -269,7 +272,7 @@ function bind(bus) {
       // On the surface at the contact, at hull height; its face is turned back along the shot and
       // tipped toward the camera so a top-down pilot reads it as a patch of the bubble, not an edge.
       pose.position.set(p.nx * fx.reach, SHEET_Y, p.nz * fx.reach);
-      pose.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(p.nx, 0.35, p.nz).normalize());
+      pose.quaternion.setFromUnitVectors(sheetForward, sheetNormal.set(p.nx, 0.35, p.nz).normalize());
       pose.scale.setScalar(fx.reach);
       pose.updateMatrix();
       fx.sheets.setMatrixAt(i, pose.matrix);
@@ -312,7 +315,7 @@ function writeSlots(fx, now, reduced) {
     fx.sheets.setColorAt(i, tint);
   }
   fx.sheets.count = fx.pending = count;
-  if (count) fx.sheets.instanceColor.needsUpdate = true;
+  if (count) publishDynamicPrefix(fx.sheets.instanceColor, count);
   else fx.next = 0;
 }
 
@@ -322,7 +325,7 @@ export function updateShieldBellVisuals(host, simNow, dt, a11y) {
   bind(host.bus);
   const now = Number.isFinite(simNow) ? simNow : clock + (Number(dt) || 0);
   clock = now;
-  const reduced = !!(a11y && (a11y.reducedFlash || a11y.reducedMotion || a11y.motionReduce));
+  const reduced = !!(a11y && (a11y.flashReduce || a11y.reducedFlash || a11y.reducedMotion || a11y.motionReduce));
   for (const [id, rec] of roots) {
     if (!rec.root.parent || !inScene(rec.root, host.scene)) {
       if (!rec.detachedAt) rec.detachedAt = now;
@@ -335,7 +338,7 @@ export function updateShieldBellVisuals(host, simNow, dt, a11y) {
     // The group cancels the body's turn, so a sheet stays where the shot died in the room.
     fx.group.quaternion.copy(rec.root.quaternion).invert();
     // The core: lit and breathing while the pool stands, a dead ember while it is overloaded.
-    const glow = fx.up * (1.5 + (reduced ? 0.1 : 0.5) * Math.sin(now * 3.1 + id));
+    const glow = fx.up * (1.5 + (reduced ? 0 : 0.5 * Math.sin(now * 3.1 + id)));
     rec.coreMat.emissiveIntensity = 0.25 + glow;
     writeSlots(fx, now, reduced);
   }

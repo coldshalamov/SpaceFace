@@ -85,13 +85,18 @@ function unit(seed, i) {
   return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
 }
 
+// Contact and cast listeners can share these immutable flag pairs.
+const POWER_REDUCTION = Object.freeze([
+  Object.freeze({ motion: false, flash: false }), Object.freeze({ motion: true, flash: false }),
+  Object.freeze({ motion: false, flash: true }), Object.freeze({ motion: true, flash: true }),
+]);
+
 function reducedFlags(state) {
   const v = state && state.settings && state.settings.video;
   const a = state && state.settings && state.settings.accessibility;
-  return {
-    motion: !!(v && v.motionReduce) || !!(a && (a.reducedMotion || a.motionReduce)),
-    flash: !!(v && v.flashReduce) || !!(a && (a.flashReduce || a.reducedFlash)),
-  };
+  const motion = v?.motionReduce || a?.reducedMotion || a?.motionReduce || a?.motionPreference === 'reduce';
+  const flash = v?.flashReduce || a?.flashReduce || a?.reducedFlash;
+  return POWER_REDUCTION[(motion ? 1 : 0) | (flash ? 2 : 0)];
 }
 
 const LAMP_WHITE = Object.freeze([3.1, 3.3, 3.6]);
@@ -1253,7 +1258,7 @@ export class PowerFx {
     this._energisedTrails(state);
     this._expirePowerLights();
     const a = this.sparks.update(this.time, { reducedFlash: this.reduced.flash, budgetActive });
-    const b = this.shells.update(this.time, { reducedFlash: this.reduced.flash });
+    const b = this.shells.update(this.time, { reducedFlash: this.reduced.flash, reducedMotion: this.reduced.motion });
     const c = this.sheets.update(this.time, { reducedMotion: this.reduced.motion, reducedFlash: this.reduced.flash, budgetActive });
     return a || b || c;
   }

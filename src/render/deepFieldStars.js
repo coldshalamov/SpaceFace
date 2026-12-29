@@ -214,8 +214,9 @@ const PAINT_FRAGMENT = /* glsl */`
       + 0.06 * sin(p.y * 57.0 + p.x * 19.0);
     float edge = 1.0 - smoothstep(0.60, 1.0, r);
     float nucleus = exp(-r * 17.0);
+    float diskD = (p.y - 0.12 * sin(p.x * 4.0)) * 8.0;
     float disk = spiral ? (0.14 + stroke * 0.40) * exp(-r * 2.8)
-      : exp(-pow((p.y - 0.12 * sin(p.x * 4.0)) * 8.0, 2.0)) * 0.36;
+      : exp(-diskD * diskD) * 0.36;
     // A broken ink-coloured lane crosses the light. Its asymmetry makes the disc a place,
     // not a radial glow. Broad value shoulders read as gouache at the shipping camera.
     float dust = smoothstep(0.02, 0.08, abs(p.y + 0.025 + 0.025 * sin(p.x * 13.0)));

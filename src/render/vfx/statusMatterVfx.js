@@ -11,8 +11,7 @@ import {
   STATUS_ATTACHED_VENT_ID, matterKindForStatusId,
 } from '../statusAttachedVfx.js';
 import { readPresentedPose } from '../presentedFrameRecord.js';
-import { SweptSurfaceBatch } from '../forceLanguage/sweptSurfaceBatch.js';
-import { ActionPrimitiveComposer } from './actionPrimitives.js';
+import { createActionSurfaceBatch, ActionPrimitiveComposer } from './actionPrimitives.js';
 import { ForceParticleFlow } from './forceParticleFlow.js';
 import { ASTEROID_FIELD_CELL, queryGridDisc } from '../../world/fieldGridDisc.js';
 import { worldNowFor } from '../worldFrame.js';
@@ -204,7 +203,7 @@ export function collectHeatedMaterialBodies(state, out, rocks) {
 
 export class StatusMatterVfx {
   constructor(scene,{toLocal=null}={}){
-    this.batch=new SweptSurfaceBatch(scene,{capacity:(STATUS_CAP+SINK_CAP)*8,name:'SF_StatusMatter',fieldVolume:true});
+    this.batch=createActionSurfaceBatch(scene,{capacity:(STATUS_CAP+SINK_CAP)*8,name:'SF_StatusMatter'});
     this.mesh=this.batch.mesh;this.roots=[this.mesh];
     this.scene=scene;this.detailMaterials=detailMaterials();this.detailLive=0;
     this._activeDetail=null;
@@ -450,6 +449,10 @@ export class StatusMatterVfx {
       // the sustained inferno, not merely a hidden number in the status bag.
       const burnLoad = clamp((s.stacks - 1) / 2);
       const burnScale = 0.86 + burnLoad * 0.46;
+      // All three vents share the same apparent wind. The otherwise
+      // unused reach channel (-1) selects the burning fold or wet patch.
+      const vx=finite(s.entity.vel?.x),vz=finite(s.entity.vel?.z);
+      const wind=!cold&&vx*vx+vz*vz>9?Math.atan2(-vz,-vx):s.angle+Math.PI;
       // Three fixed damage seats feed unequal rolling tongues. A tongue sheds its
       // downstream edge and renews locally; neither the hull mark nor the assembly spins.
       for(let i=0;i<3;i++){
@@ -460,11 +463,9 @@ export class StatusMatterVfx {
         p.piece(3,x,z,s.angle,-scale*.34,scale*(.32+spread),scale*(.24+spread*.42),scale*.075,0,0,0,i*2.3,
           alpha*.84,arrival,cut,heat*.42);
         if(cold)continue;
-        const body=s.entity,vx=finite(body.vel?.x),vz=finite(body.vel?.z),speed=Math.hypot(vx,vz);
-        const wind=speed>3?Math.atan2(-vz,-vx):s.angle+Math.PI;
         const fold=Math.sin(clock*(2.8+i*.57)+seed+i*1.9);
         p.piece(1,x,z,wind+(i-1)*.26,-scale*.08,scale*(1.25+i*.23)*burnScale,
-          scale*(.28+i*.035)*burnScale,scale*(.48+i*.07)*burnScale,scale*.21*fold,0,0,i*2.3,
+          scale*(.28+i*.035)*burnScale,scale*(.48+i*.07)*burnScale,scale*.21*fold,0,-1,i*2.3,
           alpha*(.74+i*.07),arrival,-.1,1.15+burnLoad*.44+fold*.14);
       }
     }else if(s.kind==='goo'){
@@ -477,8 +478,8 @@ export class StatusMatterVfx {
         const spread=(s.stacks-1)*(.075+i*.045);
         const width=scale*(.48+spread)*(1+ripple*.065);
         p.piece(3,this.pose.x,this.pose.z,s.angle+(i===1?Math.PI:0),-s.hx*.29,s.hx*(.23+spread),
-          width,scale*(.20+i*.05)*(1+Math.sin(clock*.7+i)*.09),0,side*scale*.10*drain,0,i*2.3,
-          alpha*.97,arrival,drain*(1.2+i*.05)-.1,cold?.03:.24);
+          width,scale*(.20+i*.05)*(1+Math.sin(clock*.7+i)*.09),0,side*scale*.10*drain,-1,i*2.3,
+          alpha*.97,arrival,drain*(1.2+i*.05)-.1,cold?.03:.44);
         if(i<2)p.piece(2,this.pose.x,this.pose.z,s.angle+side*.75,-scale*.15,scale*(.42+spread),
           scale*.105,scale*.07,scale*.19,side*width*.71,0,i*2.6,
           alpha*.50,arrival,drain*1.4-.1,cold?.03:.18);

@@ -3130,8 +3130,9 @@ const GATE_LENS_FRAGMENT = `
     float band = smoothstep(0.55, 1.0, rings);
     float counter = smoothstep(0.7, 1.0, sin(r * 17.0 + uTime * 1.3 - warp));
     // A photon ring near r=0.7 anchors the read; the throat stays dark and the rim feathers out.
-    float photon = exp(-pow((r - 0.72) * 6.0, 2.0));
-    float rimFade = smoothstep(1.0, 0.86, r);
+    float photonD = (r - 0.72) * 6.0;
+    float photon = exp(-photonD * photonD);
+    float rimFade = (1.0 - smoothstep(0.86, 1.0, r));
     float coreDark = smoothstep(0.10, 0.42, r);
     float a = (band * 0.5 + counter * 0.3 + photon * 0.45) * rimFade * coreDark;
     vec3 col = mix(uColorB, uColorA, band) + uColorA * photon * 0.6;
@@ -3209,7 +3210,7 @@ const GATE_PORTAL_FRAGMENT = `
 
     // Fine counter-drifting filaments, strongest mid-disc where the folds read.
     float fil = smoothstep(0.55, 1.0, sin(angF * 9.0 - 12.6 * log(r + 0.14) + radial * 6.2 - wob * 1.9));
-    float midWeight = smoothstep(0.05, 0.28, r) * smoothstep(1.0, 0.60, r);
+    float midWeight = smoothstep(0.05, 0.28, r) * (1.0 - smoothstep(0.60, 1.0, r));
 
     // Dark channels cut the glow into arms so the face never reads as a filled card.
     float channels = smoothstep(0.40, 0.88, sin(angC * 5.0 + 2.4 * log(r + 0.14) + wob));
@@ -3217,8 +3218,9 @@ const GATE_PORTAL_FRAGMENT = `
 
     // Hot throat keeps the established bright-centre silhouette; slow breath, no strobe.
     float core = exp(-r * r * 6.0) * (0.86 + 0.14 * sin(uTime * 1.3));
-    float rim = exp(-pow((r - 0.94) * 9.5, 2.0));
-    float rimFade = smoothstep(1.0, 0.80, r);
+    float rimD = (r - 0.94) * 9.5;
+    float rim = exp(-rimD * rimD);
+    float rimFade = (1.0 - smoothstep(0.80, 1.0, r));
 
     float structure = (folds * 0.62 + fil * 0.38) * midWeight * channelDark;
     vec3 col = mix(uColorDeep, uColorArm, clamp(structure * 1.4, 0.0, 1.0));

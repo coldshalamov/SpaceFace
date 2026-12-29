@@ -30,7 +30,6 @@ const CSS = `
 .sf-fx-beam__path.is-flowing { animation: sf-fx-march 900ms linear infinite; }
 .sf-fx-beam__head { fill: var(--sf-fx-beam, var(--accent)); }
 @keyframes sf-fx-march { to { stroke-dashoffset: -12; } }
- html.sf-reduce-motion .sf-fx-beam__path.is-flowing { animation: none; } 
 html.sf-reduce-motion .sf-fx-beam__path.is-flowing { animation: none; }
 `;
 
@@ -50,7 +49,7 @@ export function createRouteBeam(mountEl, opts = {}) {
   svg.appendChild(head);
   mountEl.appendChild(svg);
 
-  let points = [];
+  let drawnPath = '', drawnKind = '', marching = false;
   let flowing = false;
   let active = true;
 
@@ -63,9 +62,13 @@ export function createRouteBeam(mountEl, opts = {}) {
 
   // Arrowhead at the last segment for direction (the static-route + reduced-motion direction cue).
   function drawHead(pts) {
-    if (pts.length < 2) { head.setAttribute('opacity', '0'); return; }
-    const a = pts[pts.length - 2];
+    // A snapped route can end with two coincident nodes. Use the last
+    // real segment for the arrow, including when all motion is off.
+    let i = pts.length - 2;
     const b = pts[pts.length - 1];
+    while (i >= 0 && pts[i].x === b.x && pts[i].y === b.y) i--;
+    if (i < 0) { head.setAttribute('opacity', '0'); return; }
+    const a = pts[i];
     const ang = Math.atan2(b.y - a.y, b.x - a.x);
     const s = 7;
     const p1 = b.x.toFixed(1) + ',' + b.y.toFixed(1);
@@ -77,6 +80,8 @@ export function createRouteBeam(mountEl, opts = {}) {
 
   function applyFlow() {
     const on = flowing && active;
+    if (on === marching) return;
+    marching = on;
     if (on) path.classList.add('is-flowing');
     else path.classList.remove('is-flowing');
   }
@@ -86,11 +91,18 @@ export function createRouteBeam(mountEl, opts = {}) {
    * @param {object} [o]  { active:boolean (is a real flow moving?), kind:string, direction:'to'|'from' }
    */
   function setPath(pts, o = {}) {
-    points = Array.isArray(pts) ? pts.slice() : [];
+    const points = Array.isArray(pts) ? pts : [];
     const draw = o.direction === 'from' ? points.slice().reverse() : points;
-    path.setAttribute('d', toPath(draw));
-    drawHead(draw);
-    if (o.kind) svg.style.setProperty('--sf-fx-beam', `var(${tokenForKind(o.kind)})`);
+    const nextPath = toPath(draw);
+    if (nextPath !== drawnPath) {
+      drawnPath = nextPath;
+      path.setAttribute('d', nextPath);
+      drawHead(draw);
+    }
+    if (o.kind && o.kind !== drawnKind) {
+      drawnKind = o.kind;
+      svg.style.setProperty('--sf-fx-beam', `var(${tokenForKind(o.kind)})`);
+    }
     if (typeof o.active === 'boolean') flowing = o.active;
     applyFlow();
   }

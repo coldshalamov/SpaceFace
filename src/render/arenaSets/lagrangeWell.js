@@ -149,8 +149,8 @@ void main() {
     float bank = smoothstep(0.44, 0.80, far.g * 0.75 + near.g * 0.25);
     float streak = near.r * near.r * (0.22 + 1.5 * bank) + far.r * 0.30 * bank;
     // Quiet where the round opens, thickest in the band a throw can ride, dark again before the star.
-    float reach = smoothstep(1480.0, 620.0, r);
-    float lane = smoothstep(860.0, 700.0, r) * smoothstep(250.0, 400.0, r);
+    float reach = (1.0 - smoothstep(620.0, 1480.0, r));
+    float lane = (1.0 - smoothstep(700.0, 860.0, r)) * smoothstep(250.0, 400.0, r);
     float deep = smoothstep(34.0, 230.0, r);
     float light = (streak * (0.17 + 0.36 * lane) + bank * 0.03) * reach * mix(0.16, 1.0, deep);
     col = mix(vec3(0.045, 0.105, 0.24), vec3(0.50, 0.68, 1.0), clamp(light * 1.5, 0.0, 1.0)) * light;

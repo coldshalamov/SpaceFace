@@ -2,9 +2,8 @@
 // Source/contact ownership lives here; reusable physical constructions live in actionPrimitives.
 import * as THREE from 'three';
 import { ReceiptBounds } from './vfx/receiptBounds.js';
-import { SweptSurfaceBatch } from './forceLanguage/sweptSurfaceBatch.js';
 import { ForceParticleFlow } from './vfx/forceParticleFlow.js';
-import { ActionPrimitiveComposer, actionPrimitiveForVerb } from './vfx/actionPrimitives.js';
+import { createActionSurfaceBatch, ActionPrimitiveComposer, actionPrimitiveForVerb } from './vfx/actionPrimitives.js';
 import { ADDITIONAL_ACTION_VFX_RECIPES, resolveAdditionalActionVfxReceipt, committedAttackLaneReceipt } from './vfx/actionEventRecipes.js';
 import { presentedAnchorXZ } from './presentedAnchor.js';
 import { presentedAlpha, readPresentedLinePose } from './presentedFrameRecord.js';
@@ -143,7 +142,7 @@ function actionPose(body,state,alpha,out){
 
 export class ActionVfx {
   constructor(scene,toLocal=null){
-    this.batch=new SweptSurfaceBatch(scene,{capacity:256,name:'SF_ActionAnswers',fieldVolume:true});
+    this.batch=createActionSurfaceBatch(scene,{capacity:256,name:'SF_ActionAnswers'});
     this.mesh=this.batch.mesh;this.toLocal=toLocal;
     this.particles=new ForceParticleFlow(this.mesh,{capacity:192});
     this.particleOptions={reducedMotion:false,reducedFlash:false,deferUpload:true};

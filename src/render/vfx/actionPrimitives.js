@@ -1,5 +1,14 @@
 import { SweptSurfaceBatch, SURFACE_FLOATS } from '../forceLanguage/sweptSurfaceBatch.js';
 
+// Short-lived answers share the same twelve-sided section as deployed fields.
+// Spend the first and last half-step on the tight folds at the two sockets.
+const ACTION_PATH = Float32Array.from({length:33}, (_, i) =>
+  i === 1 ? 1/64 : i === 31 ? 63/64 : i/32);
+
+export function createActionSurfaceBatch(scene, options) {
+  return new SweptSurfaceBatch(scene, {...options, fieldVolume:true, pathSamples:ACTION_PATH});
+}
+
 export const ACTION_PRIMITIVES = Object.freeze({
   compression: 1, connection: 2, deposition: 3, pressure: 4, induction: 5, capture: 6,
 });
@@ -93,8 +102,6 @@ vec3 actionPoint(float t,float v){
     p.z+=sign(cos(curl))*pow(abs(cos(curl)),.65)*width;
     p.y=sign(sin(curl))*pow(abs(sin(curl)),.65)*lift;
     p.y+=sin(t*8.0-age*3.0+phase)*lift*.20*belly;
-    // The two EMP forks share the received span. Local welds carry zero pitch delta.
-    p.xy+=mat2(iMotion.z,iMotion.w,-iMotion.w,iMotion.z)*p.xy;
   }else if(kind<6.5){
     // Closed angular clamp members have a load-bearing back and bright teeth.
     p.z+=bow*(.5-.5*cos(t*PI));
@@ -119,8 +126,11 @@ vec3 actionPoint(float t,float v){
 void main(){
   float t=position.x,v=position.y;
   vec3 p=actionPoint(t,v);
-  vec3 along=actionPoint(min(1.0,t+.001),v)-actionPoint(max(0.0,t-.001),v);
-  vec3 across=actionPoint(t,min(1.0,v+.002))-actionPoint(t,max(-1.0,v-.002));
+  // Reuse the centre sample. At the far edges step inward and reverse
+  // the difference so the normal keeps its orientation at both seams.
+  float dt=t>.999?-.001:.001, dv=v>.998?-.002:.002;
+  vec3 along=(actionPoint(t+dt,v)-p)*sign(dt);
+  vec3 across=(actionPoint(t,v+dv)-p)*sign(dv);
   vNormal=normalize(mat3(modelMatrix)*(cross(across,along)+vec3(0.0,.000001,0.0)));
   vWorld=(modelMatrix*vec4(p,1.0)).xyz;
   gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0);
@@ -140,7 +150,8 @@ float wave(float phase){return mix(.5,.5+.5*sin(phase),1.0-smoothstep(.8,3.14159
 float band(float distance,float width){
   float pixel=max(.001,fwidth(distance));
   float filtered=sqrt(width*width+pixel*pixel*.65);
-  return exp(-pow(distance/filtered,2.0))*width/filtered;
+  float d=distance/filtered;
+  return exp(-d*d)*width/filtered;
 }
 void main(){
   float t=vUv.x,v=vUv.y,kind=vAction.x,time=vAction.y,phase=vAction.z;
@@ -157,19 +168,46 @@ void main(){
   // stands next to, not for a wedge that reaches 2000 WU past the bow.
   float coverageCap=0.44;
   float emissionGain=1.0;
-  if(kind>1.5&&kind<2.5){
+  if(kind<1.5 && vConductor<-.5){
+    // A burning hull feeds the underside of the fold. Keep a connected
+    // amber root, split the tip into advected tongues and let soot show.
+    float tongues=flow*.63+islands*.37;
+    float supply=1.0-smoothstep(.18,.94,t+.50*(.5-tongues));
+    float throat=band(v-.18*sin(t*6.0+phase),.26);
+    edge*=1.0-smoothstep(.54,1.04,abs(v)+t*(.46-.35*tongues));
+    hot=supply*(.22+throat*.74+crest*(.36+.92*flow));
+    body=.09+.29*supply;
+    dark=(1.0-supply)*.76;
+  }else if(kind>1.5&&kind<2.5){
     bool shoulder=abs(vConductor)>.5;
     edge=shoulder?1.0-smoothstep(.82,1.0,abs(v)):1.0;
     body=shoulder?.05+.13*flow:.14+.18*flow;
-    hot*=shoulder?.94:1.08;
+    // Leave two thin conductors visible between packets. A concentrated
+    // travelling parcel gives the eye a direction even at low bloom.
+    float packet=wave(t*10.0-time*6.0+phase);
+    packet*=packet; packet*=packet;
+    float wire=band(v-.14*sin(t*7.0-time*2.0+phase),shoulder?.13:.20);
+    hot=wire*(.65+.95*packet)+crest*(.15+.48*packet);
     dark=band(v-.15*sin(t*13.0-time*2.6+phase),.32);
   }else if(kind>2.5&&kind<3.5){
     float front=sin(t*8.0+v*3.0+phase)+.45*sin(v*7.0-t*4.0-time*1.2);
-    hot=band(front-.35,.17)*(.32+.88*flow);
-    body=.22+.32*smoothstep(-.6,.6,front);dark=.25+.55*wave(t*10.0+v*5.0+phase);
+    // A weld has a continuous cooling bed and one advancing white seam.
+    float seam=v-.16*sin(t*9.0+phase);
+    hot=band(seam,.12)*(.62+.88*flow)+band(front-.35,.13)*(.20+.50*flow);
+    body=.18+.22*smoothstep(-.6,.6,front);dark=.23+.44*wave(t*10.0+v*5.0+phase);
+    if(vConductor<-.5){
+      // Cold adhesive catches a thin wet rim, with no travelling weld.
+      float meniscus=band(abs(v)-.70,.10);
+      body=.34+.18*islands;
+      hot=.24+.75*meniscus;
+      dark=.16+.21*islands;
+    }
   }else if(kind>3.5&&kind<4.5){
-    hot=band(v+.62,.25)*(.55+1.55*flow)+band(v-.46,.20)*.30;
-    body*=.64;dark=band(v-.04,.30);
+    // +v is the outside of the pressure wall. Put the fast narrow
+    // crest there and let the broken return current fall behind it.
+    float lip=v-.66-.055*sin(t*12.0+phase);
+    hot=band(lip,.125)*(.86+.64*flow)+band(v+.36,.23)*.45*islands;
+    body*=.56;dark=band(v-.23,.24);
   }else if(kind>4.5&&kind<5.5){
     edge=1.0;
     float knot=pow(wave(t*19.0-time*7.0+phase),5.0);
@@ -202,17 +240,18 @@ void main(){
   float cutoff=smoothstep(vLocal.y-.06,vLocal.y+.06,t);
   float tip=max(.015,fwidth(t));
   float ends=smoothstep(0.0,tip,t)*(1.0-smoothstep(1.0-tip,1.0,t));
-  float light=.40+.60*abs(dot(normalize(vNormal),normalize(vec3(-.4,.8,.3))));
-  float grazing=1.0-abs(dot(normalize(vNormal),normalize(cameraPosition-vWorld)));
+  float coverage=min(coverageCap,body+hot*.13)*(1.0-dark*.28);
+  float alpha=edge*ends*arrival*cutoff*vTint.a*coverage;
+  if(alpha<.003)discard;
+  vec3 normal=normalize(vNormal);
+  float light=.40+.60*abs(dot(normal,normalize(vec3(-.4,.8,.3))));
+  float grazing=1.0-abs(dot(normal,normalize(cameraPosition-vWorld)));
   vec3 pigment=vTint.rgb*(.12+.15*flow)*(1.0-dark*.75)*light;
   // Optical coverage stays translucent; transported crests carry punchy HDR without whiting out ships.
   float core=pow(max(0.0,hot-.52),2.0);
   vec3 emission=vTint.rgb*hot*vAction.w*uFlash*(2.1+.40*grazing)*emissionGain
     +mix(vec3(1.0),vTint.rgb,.30)*core*1.0*vAction.w*uFlash*emissionGain;
   emission=min(emission,vec3(2.2));
-  float coverage=min(coverageCap,body+hot*.13)*(1.0-dark*.28);
-  float alpha=edge*ends*arrival*cutoff*vTint.a*coverage;
-  if(alpha<.003)discard;
   gl_FragColor=vec4(pigment+emission,alpha);
   #include <colorspace_fragment>
 }`;
@@ -504,10 +543,16 @@ export class ActionPrimitiveComposer {
       const scan=reduced?.44:(Math.sin(flowTime*3.1+seed)*.5+.5);
       this._piece(5,s.x,s.z,axis,-r*.5+scan*r*.35,r*.1+scan*r*.35,w*.43,w*.32,w*.42,
         (scan-.5)*w*.9,0,seed,alpha*(spent?.32:1),feed,cutoff,grind?1.6:1.05);
+      // Grind throws two unequal filings along the cut. Yield draws
+      // the same two pieces back into the seam. Only a strike or blast
+      // should send a pressure front out into the flight lane.
       if(grind||harvest)for(let i=0;i<2;i++){
         const travel=reduced?.35:1-Math.exp(-motion*(3.2+i*.7));
-        this._piece(4,s.x,s.z,a+(i-.5)*.68,-.42,.42,w*.63,w*.8,0,0,r*(.45+travel*(1.5+i*.32)),
-          i*2.7,alpha*.82,feed,cutoff,1.2);
+        const end=r*(.23+(grind?travel:1-travel)*(i?.93:1.30));
+        const size=grind?w*.14:w*.29;
+        this._piece(3,s.x,s.z,axis+i*Math.PI+(i?.29:-.17),
+          end-r*(grind?.47:.28),end,size,size*.72,0,0,0,
+          i*2.7,alpha*.92,feed,cutoff,grind?1.55:1.10);
       }
       this._matter(s,age,reduced,grind?'heat':harvest?'repulsor':spent?'current':'repair',a,r*(harvest?2.4:1.25));
     }else if(family==='pressure'){
@@ -573,7 +618,7 @@ export class ActionPrimitiveComposer {
 
 /** Retain exactly the runtime action program during the existing renderer cook. */
 export function createActionPrimitivePrecompileMesh(){
-  const batch=new SweptSurfaceBatch(null,{capacity:1,name:'SF_Precompile_ActionMatter',fieldVolume:true});
+  const batch=createActionSurfaceBatch(null,{capacity:1,name:'SF_Precompile_ActionMatter'});
   const composer=new ActionPrimitiveComposer(batch,null);
   const slot={x:0,y:0,z:0,sx:0,sz:0,born:0,last:0,angle:0,radius:5,seed:.3,particlePulse:-1,
     recipe:{verb:'vent',primitive:'compression',life:1,continuous:false,color:{r:.8,g:.4,b:.1}}};

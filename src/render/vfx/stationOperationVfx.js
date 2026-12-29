@@ -2,9 +2,8 @@
 // and operation lifetimes remain with the native owners; this only composes their matter.
 import * as THREE from 'three';
 import { ReceiptBounds } from './receiptBounds.js';
-import { SweptSurfaceBatch } from '../forceLanguage/sweptSurfaceBatch.js';
 import { ForceParticleFlow } from './forceParticleFlow.js';
-import { ActionPrimitiveComposer } from './actionPrimitives.js';
+import { createActionSurfaceBatch, ActionPrimitiveComposer } from './actionPrimitives.js';
 import { resolveStationSideEventVfxProfile, writeStationSideEventVfxFrame, createStationSideEventVfxFrameScratch } from '../stationSideEventVfx.js';
 import { CERES_JOB_ACTION_VFX_PROFILES } from '../ceresJobActionVfx.js';
 import { readFrameOrigin } from '../frameCoordinates.js';
@@ -33,7 +32,7 @@ function slot(){return {alive:false,type:'',key:null,native:null,profile:null,bo
 
 export class StationOperationVfx {
   constructor(scene,toLocal=null){
-    this.batch=new SweptSurfaceBatch(scene,{capacity:160,name:'SF_StationOperations',fieldVolume:true});
+    this.batch=createActionSurfaceBatch(scene,{capacity:160,name:'SF_StationOperations'});
     this.mesh=this.batch.mesh;this.particles=new ForceParticleFlow(this.mesh,{capacity:128});
     this.composer=new ActionPrimitiveComposer(this.batch,this.particles,toLocal);
     this.slots=Array.from({length:STATIONS+JOBS},slot);this.time=0;this.live=0;this.disposed=false;

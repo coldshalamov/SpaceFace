@@ -8,6 +8,7 @@
 // a rank-3 Flame hull, combat/statuses.js) leaves a chain of white-hot toothed slag rings on the
 // deck that cool to orange and go out. One additive program draws all of it, so one prewarm covers it.
 import * as THREE from 'three';
+import { publishDynamicPrefix } from '../dynamicBufferRanges.js';
 import { bindHazardOwner, sameHazardOwner } from './hazardVisualOwner.js';
 import { INDUCTION_CRUCIBLE } from '../../data/hazardTotems.js';
 import { FOUNDRY_FLOOR_TOP_Y } from '../../data/foundryHall.js';
@@ -434,9 +435,11 @@ function updateWake(wake, tick, reduced, scene, ox, oz, marks) {
   mesh.count = live;
   mesh.visible = live > 0;
   if (live > 0) {
-    mesh.instanceColor.needsUpdate = true;
+    // Only live points receive a colour. Any returning point gets both
+    // attributes rewritten before it becomes part of the visible prefix.
+    publishDynamicPrefix(mesh.instanceColor, live);
     if (layoutChanged || membershipChanged) {
-      mesh.instanceMatrix.needsUpdate = true;
+      publishDynamicPrefix(mesh.instanceMatrix, live);
       mesh.computeBoundingSphere();
     }
   }

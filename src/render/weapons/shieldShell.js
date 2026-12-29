@@ -333,7 +333,9 @@ export const SHIELD_SHELL_GLSL = /* glsl */`
     float front = sqrt(2.0 * (0.035 + age * 0.62));
     float delta = mix(radius, 1.04 * facet.x, 0.78) - front;
     float corner = smoothstep(0.22 * front, 0.53 * front, abs(facet.y));
-    float ridge = sfShieldBand(delta, 0.017 + 0.006 * overload);
+    // Give only the moving crest enough coverage to survive the flight
+    // camera. The interior panes, tear and secondary cracks stay thin.
+    float ridge = sfShieldBand(delta, 0.025 + 0.006 * overload);
     float ring = ridge * (0.94 + 0.42 * corner + 0.24 * overload);
     if (bands > 0.5) {
       // Short, bifurcating cracks stay fixed in the glass. Only their tips follow the passing

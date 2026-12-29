@@ -296,7 +296,8 @@ export class ForceParticleFlow {
       diffuseColor.b *= 1.0 + 0.30 * (1.0 - parcelHead);
       // A compact bright head followed by a torn, cooler folded body. Colour does not erase
       // the silhouette: kinetic darts, current junctions and cohesive matter have different reads.
-      float crease = exp(-pow((vForceUv.y - .38) / .19, 2.0));
+      float creaseD = (vForceUv.y - .38) / .19;
+      float crease = exp(-creaseD * creaseD);
       float tail = smoothstep(0.0, .48, vForceUv.x);
       float heat = vFlowShape.y;
       float material = vFlowShape.w;

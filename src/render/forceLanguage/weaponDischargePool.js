@@ -77,6 +77,10 @@ const IMPACT_BEATS = Object.freeze({
   reactive: Object.freeze({ style: 0, color: THERMAL, blades: 2, spread: 0.82, reach: 0.74, bladeWidth: 0.52, ring: 0.56, ringWidth: 0.42, ribs: 0 }),
 });
 const DEFAULT_BEAT = IMPACT_BEATS.kinetic;
+// Muzzle petals and contact fans are short arcs or straight strips. Keep
+// the original first/last samples at their tips and the full section across.
+const DISCHARGE_PATH = Float32Array.from({length:25}, (_, i) =>
+  i === 1 ? 1/48 : i === 23 ? 47/48 : i/24);
 
 /** Deterministic per-instance salt so extents never end on one shared plane (B18). */
 function salt(seed, k) {
@@ -94,7 +98,7 @@ function impactBeat(variant) {
  *  scorch and light pools remain their own owners. */
 export class WeaponDischargePool {
   constructor(scene,{capacity=DISCHARGE_CAPACITY}={}){
-    this.batch=new SweptSurfaceBatch(scene,{capacity:capacity*9,name:'SF_WeaponDischargeSurfaces'});
+    this.batch=new SweptSurfaceBatch(scene,{capacity:capacity*9,name:'SF_WeaponDischargeSurfaces',pathSamples:DISCHARGE_PATH});
     this.mesh=this.batch.mesh;this.time=0;this.sequence=0;this.disposed=false;this.dropped=0;
     // Quiet settled flight: update always walked CAP slots + begin/end commit(0).
     // Trust activeCount (spawn ++ / retire -- / dispose clear); picture unchanged when 0.
@@ -499,10 +503,23 @@ export class WeaponDischargePool {
     }
     for(let k=0;k<beat.blades;k++){
       const fan=beat.blades===1?0:(k/(beat.blades-1)-.5)*2;
-      const reach=(.42+.58*salt(s.seed,k))*beat.reach;
+      const grain=salt(s.seed,k);
       const lift=(salt(s.seed,k+5)-.5)*w*.3;
-      this._strip(s,lean+fan*beat.spread,0,.10+w*.06,length*reach,
-        w*beat.bladeWidth*(.7+.6*salt(s.seed,k+9)),1,0,lift);
+      const width=w*beat.bladeWidth*(.7+.6*salt(s.seed,k+9));
+      if (!shield && beat===IMPACT_BEATS.coherent) {
+        // The split aperture leaves a long incision and a short parallel
+        // return. Keep daylight between them at the normal flight zoom.
+        const reach=(k===0?.54:.25)+.10*grain;
+        this._strip(s,lean+fan*.045,0,.10+w*.06,length*reach*beat.reach,
+          width,1,fan*w*.18,lift);
+      } else {
+        // A kinetic graze shears bigger chips off one side. Vary both
+        // the exit angle and the length so the fan never stamps a trident.
+        const spall=!shield && beat===IMPACT_BEATS.kinetic;
+        const reach=spall ? (.30+.53*grain+(k===1?.22:0)) : .42+.58*grain;
+        const angle=lean+fan*beat.spread+(spall?(grain-.5)*.29:0);
+        this._strip(s,angle,0,.10+w*.06,length*reach*beat.reach,width,1,0,lift);
+      }
     }
     // Partial pressure ring, age-driven outward front — not a full circle, not a bubble.
     const ringWidth=shield?Math.max(beat.ringWidth,.22):beat.ringWidth;

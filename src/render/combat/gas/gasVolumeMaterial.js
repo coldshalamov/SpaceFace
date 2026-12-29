@@ -259,7 +259,7 @@ const FRAGMENT = /* glsl */`
   // Square-root companding in the bake keeps tenuous edges alive in four bits; undo it here.
   vec2 gasDensity(vec3 p, float cell) {
     vec3 uvw = (0.5 + clamp(p, 0.0, 1.0) * (GRID - 1.0) + gasCellOrigin(cell) * GRID) / FILM_DIMS;
-    vec2 d = texture(uDensityFilm, uvw).rg;
+    vec2 d = textureLod(uDensityFilm, uvw, 0.0).rg;
     return d * d;
   }
 
@@ -267,7 +267,7 @@ const FRAGMENT = /* glsl */`
   vec3 gasMotion(vec3 p, float cell) {
     vec3 uvw = (0.5 + clamp(p, 0.0, 1.0) * (MOTION_GRID - 1.0)
       + gasCellOrigin(cell) * MOTION_GRID) / MOTION_DIMS;
-    return (texture(uMotionField, uvw).rgb * 2.0 - 1.0) * uMotionMax;
+    return (textureLod(uMotionField, uvw, 0.0).rgb * 2.0 - 1.0) * uMotionMax;
   }
 
   void main() {
@@ -290,6 +290,11 @@ const FRAGMENT = /* glsl */`
     float cellToFilm = 1.0 / GRID;
     vec3 detailOffset = vec3(vSeed * 3.7, vSeed * 1.9, vSeed * 2.3);
 
+    // Family and frame interval are constant along the ray. These textures
+    // have one level, so reads inside divergent steps use explicit LOD zero.
+    bool burning = family == 0;
+    vec3 key = uKeyDirection * 0.055;
+    vec2 transport = vec2(vBlend, 1.0 - vBlend) * cellToFilm;
     vec3 sum = vec3(0.0);
     float transmittance = 1.0;
     float first = -1.0;
@@ -304,29 +309,30 @@ const FRAGMENT = /* glsl */`
       vec3 detailFlow = gasMotion(tiled, vCells.x);
       p += detailFlow * shape.z;
 
+      // Test the warped location, just as the soft edge below does.
+      // A sample entirely inside its source cannot attenuate the ray.
+      float surface = 1.0;
+      if (vOccluder.w > 0.0) {
+        float gap = length(p - vOccluder.xyz) - vOccluder.w;
+        if (gap <= 0.0) continue;
+        surface = smoothstep(0.0, uOccluderSoftness, gap);
+      }
+
       // Motion-vector frame interpolation: walk each frame toward the other along its own baked
       // transport before blending. A straight cross-dissolve of two volumes boils; this does not.
       vec3 m0 = gasMotion(p, vCells.x);
       vec3 m1 = gasMotion(p, vCells.y);
-      vec2 fieldA = gasDensity(p - m0 * (vBlend * cellToFilm), vCells.x);
-      vec2 fieldB = gasDensity(p + m1 * ((1.0 - vBlend) * cellToFilm), vCells.y);
+      vec2 fieldA = gasDensity(p - m0 * transport.x, vCells.x);
+      vec2 fieldB = gasDensity(p + m1 * transport.y, vCells.y);
       vec2 field = mix(fieldA, fieldB, vBlend);
 
       float density = field.r;
       float aux = field.g;
-      float combustion = 1.0 - step(0.5, vFamily);
       // The film already contains cold openings between its fuel lobes. Preserve their optical
       // depth instead of filling them with the same milky extinction as a dense burning shoulder.
       // This is a material response to solved density, not an extra procedural noise texture.
-      density *= mix(1.0, mix(0.38, 1.35, smoothstep(0.035, 0.26, field.r)), combustion);
-
-      // Depth-aware soft intersection with the surface this gas came off. The analytic sphere is
-      // the hull or rock face the emitter handed us; the gas dilutes into it instead of ending on
-      // a hard line, and samples inside it contribute nothing.
-      if (vOccluder.w > 0.0) {
-        float gap = length(p - vOccluder.xyz) - vOccluder.w;
-        density *= smoothstep(0.0, uOccluderSoftness, gap);
-      }
+      if (burning) density *= mix(0.38, 1.35, smoothstep(0.035, 0.26, field.r));
+      density *= surface;
       // Fly-through: fade the first metres in front of the eye so entering a body is a dissolve
       // rather than a near-plane cut.
       density *= smoothstep(0.0, uNearFadeWu, along * vWorldPerFilm);
@@ -337,7 +343,6 @@ const FRAGMENT = /* glsl */`
 
         // Two taps along one fixed key. Bounded single scattering reveals the baked lobes and
         // cavities as rounded masses; it is not a flat opacity mask.
-        vec3 key = uKeyDirection * 0.055;
         float nearBlocker = gasDensity(p + key, vCells.x).r;
         float farBlocker = gasDensity(p + key * 2.4, vCells.x).r;
         float blocker = nearBlocker + farBlocker;
@@ -351,23 +356,28 @@ const FRAGMENT = /* glsl */`
         vec3 grained = tinted * (1.0 - look.w * aux);
         vec3 scatter = grained * (0.10 + 1.02 * painted) * vTint;
         scatter *= 1.0 + look.z * (1.0 - smoothstep(0.0, 0.30, density));
-        // Flame lives at the hot fuel/air interface. Cool dense interiors remain soot; letting
-        // every warm voxel self-light with pow(temperature, .8) erased the film's cavities.
-        float temperature = smoothstep(0.10, 0.76, aux);
-        float litEdge = smoothstep(0.01, 0.18, field.r - nearBlocker);
-        // Rolled fuel folds react where neighbouring parcels shear past one another. Use the
-        // solved motion magnitude to break a hot spherical shoulder into moving tongues: no
-        // hash grain, extra texture or camera-aligned mask is introduced.
-        float foldSpeed = length(detailFlow);
-        float reactionFold = smoothstep(0.13, 0.19, foldSpeed)
-          * (1.0 - smoothstep(0.20, 0.26, foldSpeed));
-        float flame = temperature * temperature * litEdge * litEdge
-          * reactionFold * reactionFold * (0.12 + 0.88 * light);
-        float thermal = mix(pow(aux, 0.8) * (0.30 + 0.70 * light), flame, combustion);
-        vec3 emitted = uEmissive[family] * vTint * shape.y * thermal;
-        // A sparse incandescent edge, never a white fill across the whole smoke body.
-        emitted += combustion * vTint * vec3(1.0, 0.74, 0.34)
-          * shape.y * pow(temperature, 4.0) * litEdge * reactionFold * reactionFold * 0.45;
+        vec3 emitted = vec3(0.0);
+        if (burning) {
+          // Flame lives at the hot fuel/air interface. Cool dense interiors remain soot; letting
+          // every warm voxel self-light with pow(temperature, .8) erased the film's cavities.
+          float temperature = smoothstep(0.10, 0.76, aux);
+          float litEdge = smoothstep(0.01, 0.18, field.r - nearBlocker);
+          // Rolled fuel folds react where neighbouring parcels shear past one another. Use the
+          // solved motion magnitude to break a hot spherical shoulder into moving tongues: no
+          // hash grain, extra texture or camera-aligned mask is introduced.
+          float foldSpeed = length(detailFlow);
+          float reactionFold = smoothstep(0.13, 0.19, foldSpeed)
+            * (1.0 - smoothstep(0.20, 0.26, foldSpeed));
+          float edgeHeat = temperature * reactionFold;
+          float flame = edgeHeat * litEdge;
+          float white = edgeHeat * temperature;
+          emitted = vTint * shape.y * (
+            uEmissive[family] * flame * flame * (0.12 + 0.88 * light)
+            + vec3(1.0, 0.74, 0.34) * white * white * litEdge * 0.45);
+        } else if (shape.y > 0.0) {
+          // Dust has no emission. Mist and ambient gas need no flame solver.
+          emitted = uEmissive[family] * vTint * shape.y * pow(aux, 0.8) * (0.30 + 0.70 * light);
+        }
 
         sum += transmittance * absorb * (scatter + emitted);
         transmittance *= 1.0 - absorb;

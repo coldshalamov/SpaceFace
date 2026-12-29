@@ -326,7 +326,7 @@ export class PlasmaStreamSystem {
     this._ember = 0;
     // What the ribbon plume actually reads (the slug-adjusted shape); `_ribbonShape` stays the
     // envelope shape the recorded contrail, forge and jet/history handoff consume.
-    this._plumeShape = { live: false, drive: 0, boost: 0, dash: 0, jetLength: 0, throatRadius: 0,
+    this._plumeShape = { live: false, steady: false, drive: 0, boost: 0, dash: 0, jetLength: 0, throatRadius: 0,
       spread: 0, radiance: 0, opacity: 0, centerData: null, centerCount: 0, shock: null, clump: 0 };
     this._ribbonShape = {};
     this._driveInputs = { alive: true };
@@ -750,6 +750,7 @@ export class PlasmaStreamSystem {
     const jetLen = slug.length;
     const pShape = this._plumeShape;
     pShape.live = slug.live;
+    pShape.steady = !!(a11y?.reducedFlash || a11y?.reducedMotion);
     pShape.drive = rShape.drive;
     pShape.boost = rShape.boost;
     pShape.dash = rShape.dash;

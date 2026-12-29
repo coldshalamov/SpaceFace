@@ -787,9 +787,9 @@ export class PlasmaRibbonPlume {
     u.uJetLength.value = env.jetLength != null ? env.jetLength : this.jetLength * drive;
 
     // Combustion roughness. Two incommensurate frequencies so it never reads as a periodic pulse.
-    u.uFlicker.value = 1
-      + 0.055 * Math.sin(this._time * 37.1)
-      + 0.035 * Math.sin(this._time * 61.7 + 1.3);
+    const flutter = env.steady ? 0
+      : 0.055 * Math.sin(this._time * 37.1) + 0.035 * Math.sin(this._time * 61.7 + 1.3);
+    u.uFlicker.value = 1 + flutter;
 
     if (env.throatRadius != null) u.uThroatRadius.value = env.throatRadius;
     if (env.spread != null) u.uSpread.value = env.spread;

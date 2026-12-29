@@ -72,7 +72,8 @@ const RIBBON_FRAG = /* glsl */`
   }
   float ribbonStrand(float distance, float width) {
     float resolved=max(width,fwidth(distance));
-    return exp(-pow(distance/resolved,2.0))*width/resolved;
+    float d = distance/resolved;
+    return exp(-d*d)*width/resolved;
   }
 
   void main() {

@@ -62,7 +62,7 @@ const beamMaterial = mode => glowMaterial('SF_Launch_Beam', `
     float up = 1. - vUv.y;
     vec3 col;
     if (uMode < .5) {
-      float rim = smoothstep(.62, .3, face) * smoothstep(0., .22, face);
+      float rim = (1.0 - smoothstep(.3, .62, face)) * smoothstep(0., .22, face);
       col = vec3(1.) * smoothstep(.35, .8, face) * 1.7 + rainbow(vUv.y * 1.1 - uClock * .16 + vN.x * .2) * rim * 1.3;
       col *= .35 + .65 * pow(up, .8);
       col *= smoothstep(0., .35, up);
@@ -70,7 +70,7 @@ const beamMaterial = mode => glowMaterial('SF_Launch_Beam', `
       vec2 g = vec2(vUv.x * 26., vUv.y * 15. - uClock * .9);
       vec2 cell = floor(g), f = fract(g) - .5;
       float h = hash(cell);
-      float dot_ = smoothstep(.17, .04, length(f + vec2(hash(cell + 7.) - .5, hash(cell + 3.) - .5) * .6)) * step(.62, h);
+      float dot_ = (1.0 - smoothstep(.04, .17, length(f + vec2(hash(cell + 7.) - .5, hash(cell + 3.) - .5) * .6))) * step(.62, h);
       col = mix(vec3(1.), rainbow(h * 7. + uClock * .1), .75) * dot_ * smoothstep(0., .5, up) * 1.6;
     }
     gl_FragColor = vec4(col * uGain, 1.);
@@ -93,16 +93,16 @@ const plateMaterial = () => glowMaterial('SF_Launch_Plate', `
     vec3 col = vec3(.16, .17, .2) * groove;
     // Teeth let into the floor. They light one after another as he winds up.
     float n = 36., tooth = fract(turn * n), id = floor(turn * n) / n;
-    float gear = smoothstep(.12, .2, tooth) * smoothstep(.88, .8, tooth) * smoothstep(42., 42.8, r) * smoothstep(50., 49.2, r);
+    float gear = smoothstep(.12, .2, tooth) * (1.0 - smoothstep(.8, .88, tooth)) * smoothstep(42., 42.8, r) * (1.0 - smoothstep(49.2, 50., r));
     float on = step(id, uCharge) * step(.001, uCharge);
     col += gear * mix(vec3(.05, .055, .065) + .10 * uGain, mix(vec3(1.), rainbow(id + uClock * .12), .45) * 1.7, on);
     burn = max(burn, gear * .8);
     // Its own light on the floor, white with the colours at the edge.
-    col += uGain * (vec3(1.) * exp(-r * .075) * .55 + rainbow(r * .03 - uClock * .16) * smoothstep(12., 3., abs(r - 30.)) * .1);
+    col += uGain * (vec3(1.) * exp(-r * .075) * .55 + rainbow(r * .03 - uClock * .16) * (1.0 - smoothstep(3., 12., abs(r - 30.))) * .1);
     // Him going round: a comet, then one ring.
     float behind = fract((uAngle - a) * uWay / 6.2832);
     float comet = pow(1. - behind, 3.) * 1.9;
-    float band = smoothstep(4.5, .5, abs(r - 56.)) + .35 * smoothstep(16., 0., abs(r - 54.));
+    float band = (1.0 - smoothstep(.5, 4.5, abs(r - 56.))) + .35 * (1.0 - smoothstep(0., 16., abs(r - 54.)));
     vec3 tint = mix(vec3(1.), rainbow(turn + uClock * .2), .35 + .3 * smoothstep(1., 4., abs(r - 56.)));
     col *= smoothstep(${PLATE.toFixed(1)}, ${(PLATE - 4).toFixed(1)}, r);
     col += smoothstep(${PLATE.toFixed(1)}, ${(PLATE - 7).toFixed(1)}, r) * uSpin * band * tint * mix(comet, 1.15, uSmooth) * (1. - .35 * uCalm);
@@ -122,18 +122,18 @@ const ribbonMaterial = mode => glowMaterial('SF_Launch_Ribbon', `
     vec3 col;
     if (uMode < .5) {
       float pulse = pow(.5 + .5 * sin(u * .16 - uClock * 21.), 5.);
-      col = vec3(1.) * smoothstep(.45, 0., v) * (.5 + 1.5 * pulse) + edge * smoothstep(1., .3, v) * (.18 + .5 * pulse);
+      col = vec3(1.) * (1.0 - smoothstep(0., .45, v)) * (.5 + 1.5 * pulse) + edge * (1.0 - smoothstep(.3, 1., v)) * (.18 + .5 * pulse);
     } else if (uMode < 1.5) {
       // Chevrons made of grains, marching the way he will go.
       float s = u + v * 18. - uClock * 95., c = fract(s / 26.);
-      float mark = smoothstep(0., .08, c) * smoothstep(.42, .3, c) * smoothstep(1., .94, v) * smoothstep(.06, .14, v);
+      float mark = smoothstep(0., .08, c) * (1.0 - smoothstep(.3, .42, c)) * (1.0 - smoothstep(.94, 1., v)) * smoothstep(.06, .14, v);
       vec2 g = vec2(u * .28, vRib.y * 5.), cell = floor(g);
-      float grain = .1 + 1.2 * smoothstep(.62, .22, length(fract(g) - .5)) * (.45 + .55 * step(.35, hash(cell)));
+      float grain = .1 + 1.2 * (1.0 - smoothstep(.22, .62, length(fract(g) - .5))) * (.45 + .55 * step(.35, hash(cell)));
       col = mix(vec3(1.), edge, smoothstep(.4, 1., v)) * mark * grain * 1.5;
       col *= smoothstep(0., 40., u) * k;
     } else {
       float w = v / max(.05, k);
-      col = (vec3(1.) * smoothstep(.5, 0., w) * 1.7 + edge * smoothstep(1., .35, w) * 1.1) * k * k;
+      col = (vec3(1.) * (1.0 - smoothstep(0., .5, w)) * 1.7 + edge * (1.0 - smoothstep(.35, 1., w)) * 1.1) * k * k;
       col *= .75 + .25 * noise(vec2(u * .06, vRib.y * 5.));
     }
     gl_FragColor = vec4(col * uGain, 1.);
@@ -156,14 +156,14 @@ const auraMaterial = mode => glowMaterial('SF_Launch_Aura', `
         float path = .34 + .11 * i / 5. + .32 * (noise(vec2(along * 4. + i * 9., t + i * 4.)) - .5) + .16 * (abs(fract(along * 3.1 + noise(vec2(along * 3., t)) + i * .3) - .5) - .25);
         float reach = smoothstep(.35 + .75 * uCharge, 0., abs(along));
         float d = abs(r - path * (1. + .5 * uCharge));
-        col += (vec3(1.) * smoothstep(.022, .0, d) * 1.7 + rainbow(i * .2 + along * .3 + uClock * .2) * smoothstep(.11, 0., d) * .4) * reach;
+        col += (vec3(1.) * (1.0 - smoothstep(.0, .022, d)) * 1.7 + rainbow(i * .2 + along * .3 + uClock * .2) * (1.0 - smoothstep(0., .11, d)) * .4) * reach;
       }
       col += vec3(.75, .85, 1.) * exp(-r * r * 9.) * .22 * uCharge;
-      col *= smoothstep(1., .7, r);
+      col *= (1.0 - smoothstep(.7, 1., r));
     } else {
       float n = 24., tooth = fract((a + uClock * .8) / 6.2832 * n);
-      float gear = smoothstep(.15, .25, tooth) * smoothstep(.85, .75, tooth) * smoothstep(.80, .82, r) * smoothstep(.95, .93, r);
-      col = mix(vec3(1.), rainbow(a / 6.2832 + uClock * .15), .6) * (gear + smoothstep(.03, 0., abs(r - .76)) + .04 * smoothstep(.76, .2, r)) * 1.1;
+      float gear = smoothstep(.15, .25, tooth) * (1.0 - smoothstep(.75, .85, tooth)) * smoothstep(.80, .82, r) * (1.0 - smoothstep(.93, .95, r));
+      col = mix(vec3(1.), rainbow(a / 6.2832 + uClock * .15), .6) * (gear + (1.0 - smoothstep(0., .03, abs(r - .76))) + .04 * (1.0 - smoothstep(.2, .76, r))) * 1.1;
     }
     gl_FragColor = vec4(col * uGain, 1.);
     #include <colorspace_fragment>

@@ -103,8 +103,9 @@ void main() {
   // fragment's — the glass physically fattens around the meal as it runs aft.
   // uCalm is already inside amp, so the vertex side inherits the motion gate.
   float gkv = (uTime - uGulp.y) / 0.22 + uInner.y * 0.04;
+  float swellD = (uv.y - (1.0 - gkv)) * 7.0;
   float swell = (gkv >= 0.0 && gkv <= 1.0)
-    ? uGulp.x * (1.0 - gkv) * exp(-pow((uv.y - (1.0 - gkv)) * 7.0, 2.0)) : 0.0;
+    ? uGulp.x * (1.0 - gkv) * exp(-swellD * swellD) : 0.0;
   float amp = (0.014 + 0.05 * uv.y) * (1.0 + uPulse * 1.6) * (1.0 + uMass * 0.3) * uCalm * (1.0 + swell * 2.0) * (1.0 + uNet * 0.35);
   // Each open channel flexes at its own cadence. There is no filled cone under these
   // sheets: the negative space between them is where the player reads incoming bodies.
@@ -167,15 +168,16 @@ void main() {
   // — fold the product down to an even sheen under reduced motion.
   float bands = mix(0.25, band * band2, uCalm);
   float rim = smoothstep(0.80, 1.0, vUv.y);
-  float apex = smoothstep(0.20, 0.0, vUv.y);
+  float apex = (1.0 - smoothstep(0.0, 0.20, vUv.y));
   // Each meal visibly travels the cone's surface: a brightness band enters at
   // the rim (uv.y=1) and sweeps to the apex over ~0.22 s, amplitude graded by
   // the meal — a uniform floor bump brightened the whole glass at once and read
   // as ambient shimmer instead of a swallow. An event cue, not ambient motion —
   // deliberately NOT folded by uCalm (like the warn wash).
   float gk = (uTime - uGulp.y) / 0.22 + uInner.y * 0.04;
+  float gulpD = (vUv.y - (1.0 - gk)) * 7.0;
   float gulp = (gk >= 0.0 && gk <= 1.0)
-    ? uGulp.x * (1.0 - gk) * exp(-pow((vUv.y - (1.0 - gk)) * 7.0, 2.0)) : 0.0;
+    ? uGulp.x * (1.0 - gk) * exp(-gulpD * gulpD) : 0.0;
   // The apex anchors the lash's origin a hair harder — against a bright nebula
   // the additive cone can wash the nose end out, and nothing else marks where
   // the beam emits from.
@@ -306,8 +308,8 @@ uniform float uFlashCalm; // flash-accessibility scale — the burst respects re
 varying vec2 vUv;
 void main() {
   float r = length(vUv);
-  float edge = smoothstep(0.10, 0.0, abs(r - uT));
-  float inner = smoothstep(1.0, 0.0, r) * 0.25 * (1.0 - uT);
+  float edge = (1.0 - smoothstep(0.0, 0.10, abs(r - uT)));
+  float inner = (1.0 - smoothstep(0.0, 1.0, r)) * 0.25 * (1.0 - uT);
   float a = (edge * 0.85 + inner) * (1.0 - uT) * (1.0 - uT);
   gl_FragColor = vec4(uCol, a * uFlashCalm);
 }

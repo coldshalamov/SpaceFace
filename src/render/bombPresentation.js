@@ -75,7 +75,8 @@ varying vec4 vBombSurface;
 float bombBand(float distanceToLine, float width) {
   float footprint = max(fwidth(distanceToLine), 0.0001);
   float filteredWidth = sqrt(width * width + footprint * footprint * 0.65);
-  return exp(-pow(distanceToLine / filteredWidth, 2.0)) * width / filteredWidth;
+  float d = distanceToLine / filteredWidth;
+  return exp(-d*d) * width / filteredWidth;
 }
 float bombWave(float phase, float power, float meanValue) {
   float resolved = 1.0 - smoothstep(0.65, 3.14159, fwidth(phase));

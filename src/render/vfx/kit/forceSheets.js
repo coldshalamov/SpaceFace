@@ -207,7 +207,7 @@ void main() {
     float bladeLen = mix(fC.x, fC.y, t);
     float armor = smoothstep(0.35, 0.85, fE.w);
     // Machined chisel/spear profile when armored (flat parallel flanks + crisp pointed tip), diamond glint otherwise.
-    float taper = mix(sin(u * PI), smoothstep(0.0, 0.14, u) * smoothstep(1.0, 0.72, u), armor);
+    float taper = mix(sin(u * PI), smoothstep(0.0, 0.14, u) * (1.0 - smoothstep(0.72, 1.0, u)), armor);
     float bladeHalfW = fC.z * 0.5 * taper;
     vec2 fwd = vec2(cos(heading), sin(heading));
     vec2 side = vec2(-fwd.y, fwd.x);
@@ -358,7 +358,7 @@ void main() {
   if (kind < 0.5) {
     // BOW_WALL: razor-crisp leading compression lip + dark pressure trough + turbulent swept wake.
     protectPlayer = true;
-    float endSoft = smoothstep(0.0, 0.20, u) * smoothstep(1.0, 0.80, u);
+    float endSoft = smoothstep(0.0, 0.20, u) * (1.0 - smoothstep(0.80, 1.0, u));
     float n1 = fbm2(vec2(u * 8.5 + seed * 11.3, v * 2.6 + clock * speed * 3.0));
     float n2 = noise2(vec2(u * 22.0 - seed * 5.7, v * 5.6 + clock * speed * 5.2));
     float edgeWarp = (n1 - 0.5) * 0.24;
@@ -373,7 +373,7 @@ void main() {
     float wakeGrad = smoothstep(-0.98, 0.72, v + edgeWarp * 0.8) * (1.0 - smoothstep(0.86, 1.0, v));
     float wisps = pow(clamp(n1 * 0.68 + n2 * 0.32, 1e-4, 1.0), 1.45);
     float breakup = smoothstep(0.05 + lifeT * 0.42, 0.90, n1 * 0.70 + n2 * 0.30 + 0.40);
-    float edgeCut = smoothstep(0.0, 0.22, u + (n1 - 0.5) * 0.16) * smoothstep(1.0, 0.78, u + (n1 - 0.5) * 0.16);
+    float edgeCut = smoothstep(0.0, 0.22, u + (n1 - 0.5) * 0.16) * (1.0 - smoothstep(0.78, 1.0, u + (n1 - 0.5) * 0.16));
     float crestLift = 0.80 + 0.38 * heightR;
     if (strain < 0.0) crestLift *= 0.52 + 0.68 * sin(3.14159265*u);
     hot = (lip * (1.18 + 0.65 * n2) + subLip + wakeGrad * wisps * 0.34) * crestLift * edgeCut * (0.45 + 0.55 * breakup);
@@ -381,14 +381,18 @@ void main() {
     hdrCap = 3.6;
   } else if (kind < 1.5) {
     // FLANK_CURTAIN: single silky, tapered turbulent energy/gravity stream (NO 3-rail toothpaste!).
-    float ends = smoothstep(0.0, 0.18, u) * smoothstep(1.0, 0.84, u);
+    float ends = smoothstep(0.0, 0.18, u) * (1.0 - smoothstep(0.84, 1.0, u));
     float advect = u * 9.0 - clock * speed * 4.0 + seed * 13.7;
     float n1 = fbm2(vec2(advect, v * 2.4 + seed * 5.1));
     float n2 = noise2(vec2(advect * 2.6, v * 5.5 - seed * 3.3));
     float warp = (n1 - 0.5) * 0.42;
     // Delicate warped core filament + wispy feathered outer shear veil.
-    float filament = gauss(v - warp * 0.52, 0.17);
-    float fineThread = gauss(v + warp * 0.38 - 0.12, 0.08) * 0.55 * n2;
+    // Preserve integrated light when a strand is narrower than a pixel.
+    float pixel = min(1.0, fwidth(v));
+    float bodyWidth = sqrt(0.0289 + 0.34 * pixel * pixel);
+    float threadWidth = sqrt(0.0064 + 0.34 * pixel * pixel);
+    float filament = gauss(v - warp * 0.52, bodyWidth) * (0.17 / bodyWidth);
+    float fineThread = gauss(v + warp * 0.38 - 0.12, threadWidth) * (0.044 / threadWidth) * n2;
     float veil = exp(-v * v * 3.2) * (1.0 - smoothstep(0.75, 1.0, abs(v))) * (0.18 + 0.52 * n1);
     float flowPulse = 0.45 + 0.55 * pow(clamp(0.5 + 0.5 * sin(advect * 2.1 + n1 * 3.6), 1e-4, 1.0), 2.0);
     // Stream intensifies naturally toward destination (u -> 1) or tapers cleanly.
@@ -434,7 +438,7 @@ void main() {
     float jacket = (1.0 - smoothstep(0.80, 0.98, av)) * ends;
     float rimLine = gauss(av - 0.72, 0.08) * mAmt * 0.28;
     float sheath = exp(-v * v * 4.5) * (1.0 - smoothstep(0.84, 1.0, av));
-    float flicker = 0.90 + 0.16 * noise2(vec2(u * 14.0 - clock * 14.0, seed * 9.0));
+    float flicker = uFlash < 1.0 ? 0.98 : 0.90 + 0.16 * noise2(vec2(u * 14.0 - clock * 14.0, seed * 9.0));
     hot = (core * mix(1.32 + strain * 0.62, 1.15 + strain * 0.32, mAmt) + rimLine + sheath * 0.22 * (1.0 - mAmt)) * braidPulse * flicker * ends;
     darkBody = jacket * (1.0 - core * 0.30) * mAmt * 0.96;
     pigmentCol = vec3(0.025, 0.045, 0.075);
@@ -448,11 +452,11 @@ void main() {
     float diamond = 1.0 - smoothstep(0.76, 1.0, dAlong * 0.56 + dAcross * 0.78);
     float bodyMask = mix(diamond, 1.0 - smoothstep(0.84, 1.0, dAcross), armor);
     // Armored mode: dark machined steel plate with crisp inlaid cyan spine & hairline rim (NO bloom blob!).
-    float crispSpine = (1.0 - smoothstep(0.16, 0.38, dAcross)) * smoothstep(0.96, 0.14, dAlong);
-    float glintSpine = exp(-v * v * 24.0) * smoothstep(1.0, 0.14, dAlong);
+    float crispSpine = (1.0 - smoothstep(0.16, 0.38, dAcross)) * (1.0 - smoothstep(0.14, 0.96, dAlong));
+    float glintSpine = exp(-v * v * 24.0) * (1.0 - smoothstep(0.14, 1.0, dAlong));
     float razorSpine = mix(glintSpine, crispSpine, armor);
-    float edgeRail = gauss(dAcross - 0.72, 0.09) * smoothstep(0.92, 0.18, dAlong) * armor;
-    float bevel = smoothstep(1.0, 0.12, dAcross) * smoothstep(1.0, 0.08, dAlong);
+    float edgeRail = gauss(dAcross - 0.72, 0.09) * (1.0 - smoothstep(0.18, 0.92, dAlong)) * armor;
+    float bevel = (1.0 - smoothstep(0.12, 1.0, dAcross)) * (1.0 - smoothstep(0.08, 1.0, dAlong));
     hot = (razorSpine * mix(1.38, 1.12, armor) + edgeRail * 0.48 + bevel * 0.24 * (1.0 - armor)) * bodyMask;
     darkBody = bodyMask * (1.0 - razorSpine * 0.28) * matter * 0.96;
     pigmentCol = vec3(0.03, 0.055, 0.09);
@@ -465,22 +469,22 @@ void main() {
     float r = length(vec2(p.x * 0.94, p.y * 1.06));
     float n1 = fbm2(vec2(u * 6.0 + seed * 11.1, v * 4.5 + seed * 7.3 - clock * 0.45 * uMotion));
     float n2 = noise2(vec2(u * 16.0 - seed * 4.2, v * 14.0 + seed * 9.7));
-    float n3 = noise2(vec2(u * 28.0 + seed * 8.1, v * 24.0 - seed * 3.7));
-    float shape = smoothstep(0.95, 0.26, r + (n1 - 0.5) * 0.48);
+    float shape = (1.0 - smoothstep(0.26, 0.95, r + (n1 - 0.5) * 0.48));
     float erode = smoothstep(lifeT * 0.86 - 0.12, lifeT * 0.86 + 0.30, n1 * 0.72 + (1.0 - r) * 0.45);
     if (strain < 0.5) {
       // Dark charred carbon blast mark + razor-thin cooling fracture veins (NEVER a yellow blotch!).
+      float n3 = noise2(vec2(u * 28.0 + seed * 8.1, v * 24.0 - seed * 3.7));
       float ridgeA = 1.0 - abs(n2 * 2.0 - 1.0);
       float ridgeB = 1.0 - abs(n3 * 2.0 - 1.0);
       float cracks = (pow(clamp(ridgeA, 1e-4, 1.0), 8.0) + pow(clamp(ridgeB, 1e-4, 1.0), 10.0) * 0.7);
       float emberCool = pow(max(1e-4, 1.0 - lifeT * 1.75), 1.8);
-      float coreZone = smoothstep(0.68, 0.08, r);
+      float coreZone = (1.0 - smoothstep(0.08, 0.68, r));
       darkBody = shape * erode * matter * 0.84;
       hot = cracks * coreZone * emberCool * speed * 0.95;
       hdrCap = 2.0;
     } else {
       // Subtle translucent thermal vapor/heat shimmer — never an opaque white cone!
-      float wisp = shape * erode * (0.28 + 0.72 * n2) * smoothstep(0.95, 0.15, abs(v));
+      float wisp = shape * erode * (0.28 + 0.72 * n2) * (1.0 - smoothstep(0.15, 0.95, abs(v)));
       hot = wisp * 0.34;
       darkBody = wisp * matter * 0.38;
       hdrCap = 1.6;
@@ -490,11 +494,12 @@ void main() {
     protectPlayer = true;
     vec2 p = vec2(u * 2.0 - 1.0, v);
     float r = length(p);
+    // Calculate the filter width before dropping lanes in the edge quad.
+    float aa = max(fwidth(r), 0.006);
     if (r > 1.0) discard;
-    float ang = atan(p.y, p.x);
     if (speed < 0.5) {
       // Occluding iris, two broken escapement tracks and a hot inner lip.
-      float aa = max(fwidth(r), 0.006);
+      float ang = atan(p.y, p.x);
       float turn = ang + clock * 0.42;
       float blade = sin(7.0*turn + 10.0*r + seed*9.0);
       float rim = 0.373 + 0.027*blade;
@@ -555,10 +560,11 @@ void main() {
       float n3 = noise2(vec2(u * 16.0 - adv * 2.0 + seed * 3.1, v * 14.0 + seed * 13.7));
       float turb = n1 * 0.50 + n2 * 0.36 + n3 * 0.14;
       float warpR = r + (turb - 0.5) * 0.52;
-      float bodyMask = smoothstep(0.98, 0.22, warpR)
+      float bodyMask = (1.0 - smoothstep(0.22, 0.98, warpR))
         * smoothstep(lifeT * 0.88 - 0.22, lifeT * 0.88 + 0.32, turb * 0.78 + (1.0 - r) * 0.46);
+      if (bodyMask <= 0.0) discard;
       float heatCurve = pow(max(0.0, 1.0 - lifeT * 1.04), 1.12);
-      float coreZone = smoothstep(0.92, 0.08, warpR);
+      float coreZone = (1.0 - smoothstep(0.08, 0.92, warpR));
       float flameCells = pow(clamp(turb * 1.32, 1e-4, 1.0), 1.55);
       float hotSeams = pow(clamp(1.0 - abs(n2 * 2.0 - 1.0), 1e-4, 1.0), 2.6) * coreZone;
       hot = (coreZone * (0.42 + flameCells * 1.45) + hotSeams * 0.95) * bodyMask * heatCurve * (0.72 + 0.42 * bSpd);
@@ -576,7 +582,6 @@ void main() {
       float w1 = fbm2(baseUv);
       float w2 = fbm2(baseUv * 1.9 + vec2(w1 * 1.65 - adv * 0.6, w1 * 1.35 + seed * 4.1));
       float wisps = fbm2(vec2(u * 5.2 - adv * 1.1 + w2 * 1.1, v * 4.4 - w1 * 1.2 + seed * 8.3));
-      float grit = pow(clamp(noise2(vec2(u * 26.0 - adv * 2.6 + seed * 17.0, v * 20.0 + seed * 11.0)), 1e-4, 1.0), 4.5);
       // Soft ragged cloud envelope: feathered tail, turbulent rolling front, eroded irregular sides.
       float cloudNoise = w1 * 0.45 + w2 * 0.35 + wisps * 0.20;
       float alongMask = smoothstep(0.0, 0.34, u + (w1 - 0.5) * 0.36)
@@ -584,6 +589,8 @@ void main() {
       float acrossMask = 1.0 - smoothstep(0.24, 0.94, abs(v) + (cloudNoise - 0.5) * 0.58);
       float dissolve = smoothstep(lifeT * 0.84 - 0.20, lifeT * 0.84 + 0.38, cloudNoise * 0.82 + 0.20);
       float billow = alongMask * acrossMask * dissolve * smoothstep(0.18, 0.84, cloudNoise);
+      if (billow <= 0.0) discard;
+      float grit = pow(clamp(noise2(vec2(u * 26.0 - adv * 2.6 + seed * 17.0, v * 20.0 + seed * 11.0)), 1e-4, 1.0), 4.5);
       // Warm directional light catch on leading turbulent curls + airborne grit glints.
       float frontCurl = smoothstep(0.32, 0.78, u) * (1.0 - smoothstep(0.80, 0.98, u));
       float curlRim = frontCurl * pow(clamp(w2 * 0.65 + wisps * 0.35, 1e-4, 1.0), 1.9) * 0.72;

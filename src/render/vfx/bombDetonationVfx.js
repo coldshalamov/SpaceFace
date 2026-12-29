@@ -2,10 +2,9 @@
 // this owner only carries the short material release, received contacts and cooling residue.
 import * as THREE from 'three';
 import { BOMB_DEFS } from '../../data/bombs.js';
-import { SweptSurfaceBatch } from '../forceLanguage/sweptSurfaceBatch.js';
 import { powerBody } from './kit/powerVisualShared.js';
 import { ForceParticleFlow } from './forceParticleFlow.js';
-import { ActionPrimitiveComposer, createActionPrimitivePrecompileMesh } from './actionPrimitives.js';
+import { createActionSurfaceBatch, ActionPrimitiveComposer, createActionPrimitivePrecompileMesh } from './actionPrimitives.js';
 import { worldNowFor } from '../worldFrame.js';
 import { finite, finiteXZ } from '../../core/math.js';
 import { motionReducedFromSettings } from '../vfxAccessibility.js';
@@ -40,8 +39,8 @@ export const BOMB_TRANSIENT_EVENTS=Object.freeze(['bombs:detonated','bombs:field
 export class BombDetonationVfx {
   constructor(scene,{toLocal=null,capacity=24}={}){
     this.capacity=clamp(Math.floor(finite(capacity,24)),1,48);
-    this.batch=new SweptSurfaceBatch(scene,{capacity:this.capacity*PIECES_PER_EVENT,
-      name:'SF_BombReleaseMatter',fieldVolume:true});
+    this.batch=createActionSurfaceBatch(scene,{capacity:this.capacity*PIECES_PER_EVENT,
+      name:'SF_BombReleaseMatter'});
     this.mesh=this.batch.mesh;this.particles=new ForceParticleFlow(this.mesh,{capacity:256});
     this.composer=new ActionPrimitiveComposer(this.batch,this.particles,toLocal);
     this.toLocal=toLocal;this.local={x:0,z:0};this.pose={pos:{}};

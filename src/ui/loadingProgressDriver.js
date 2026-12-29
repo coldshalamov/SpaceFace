@@ -22,11 +22,16 @@ export function createLoadingProgressDriver(host = globalThis) {
   const animated = supportsUiFrames(host);
   model.setReduced(!animated);
   let unsubscribe = null, logicalNow = 0;
-  const paint = () => { for (const fn of listeners) fn(model.snapshot().shown, model.format()); };
+  function paint(shown = model.snapshot().shown) {
+    if (!listeners.size) return;
+    const label = model.format();
+    for (const fn of listeners) fn(shown, label);
+  }
   function tick(time) {
     logicalNow = time;
-    model.tick(time);
-    paint();
+    // The tick already returns the new width. Keep the frame path free
+    // of per-listener snapshot objects while both boot views are mounted.
+    paint(model.tick(time));
   }
   const api = {
     mounted: false, ready: Promise.resolve(false),

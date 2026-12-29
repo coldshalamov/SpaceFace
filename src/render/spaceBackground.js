@@ -670,7 +670,7 @@ const NEBULA_FRAG = /* glsl */`
       float fil = 1.0 - abs(2.0 * fbm(p2 * 1.4 + ac, 5, 5.0, uSeed + 12.0) - 1.0);
       float strands = pow(smoothstep(0.55, 0.92, fil), 1.35);
       // Asymmetric tear: one side denser.
-      float bias = smoothstep(-0.02, 0.12, ar.x) * (0.55 + 0.45 * smoothstep(0.2, 0.0, ar.y));
+      float bias = smoothstep(-0.02, 0.12, ar.x) * (0.55 + 0.45 * (1.0 - smoothstep(0.0, 0.2, ar.y)));
       region = locus * strands * (0.35 + 0.65 * bias);
       region *= mix(0.4, 1.0, regionNoise);
     } else if (uStructure < 2.5) {
@@ -782,7 +782,7 @@ const RIBBON_FRAG = /* glsl */`
     float edgeNoise = (broad - 0.5) * 0.14 + (fine - 0.5) * 0.045;
     float feather = 1.0 - smoothstep(0.48 + edgeNoise, 1.0, across);
     feather = pow(max(0.0, feather), 1.45);
-    float taper = smoothstep(0.0, 0.075, t) * smoothstep(1.0, 0.83, t);
+    float taper = smoothstep(0.0, 0.075, t) * (1.0 - smoothstep(0.83, 1.0, t));
     float asymmetry = mix(0.82, 1.08, smoothstep(-1.0, 1.0, vAcross));
 
     float dens;

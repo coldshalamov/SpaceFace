@@ -381,7 +381,8 @@ ${PLUME_FOLD_FIELD_GLSL}
     // That makes core / flow / containment / dissipation readable as material zones rather than
     // four same-shaped cards with different colors.
     float sideAbs = abs(shapedSide);
-    float sheathRim = exp(-pow((sideAbs - 0.44) * 2.75, 2.0)) * 0.64 + sideFall * 0.42;
+    float sheathRimD = (sideAbs - 0.44) * 2.75;
+    float sheathRim = exp(-sheathRimD * sheathRimD) * 0.64 + sideFall * 0.42;
     float vaporWisp = sideFall * (0.78 + 0.22 * sin(vAlong * 7.5 + shapedSide * 2.4 + nAxial * 3.0));
     float sheathWrap = mix(sideFall, sheathRim, mix(0.22, 0.46, breakupDrive));
     float crossShape = mix(sideFall, sheathWrap, sheathRole * mix(0.72, 0.38, uImpulseJet));
@@ -435,11 +436,14 @@ ${PLUME_FOLD_FIELD_GLSL}
     // Three unequal, nozzle-connected axial tongues replace the circular distal puff. Their
     // staggered falloffs create 2-4 readable shear notches after minification while the rootBridge
     // keeps the exhaust one attached silhouette. A nonzero analytic floor prevents bead gaps.
-    float tongueCenter = exp(-pow(shapedSide * 2.05, 2.0))
+    float tongueCenterD = shapedSide * 2.05;
+    float tongueCenter = exp(-tongueCenterD * tongueCenterD)
       * (1.0 - smoothstep(0.74 + dynBoost * 0.08, 0.98, vAlong));
-    float tongueUpper = exp(-pow((shapedSide - 0.46) * 4.2, 2.0))
+    float tongueUpperD = (shapedSide - 0.46) * 4.2;
+    float tongueUpper = exp(-tongueUpperD * tongueUpperD)
       * (1.0 - smoothstep(0.52 + breakupDrive * 0.08, 0.78 + dynBoost * 0.08, vAlong));
-    float tongueLower = exp(-pow((shapedSide + 0.42) * 3.8, 2.0))
+    float tongueLowerD = (shapedSide + 0.42) * 3.8;
+    float tongueLower = exp(-tongueLowerD * tongueLowerD)
       * (1.0 - smoothstep(0.6 + breakupDrive * 0.06, 0.86 + dynBoost * 0.1, vAlong));
     float tongueMask = max(tongueCenter, max(tongueUpper * 0.9, tongueLower * 0.84));
     float rootBridge = (1.0 - smoothstep(0.12, 0.38, vAlong)) * sideFall;

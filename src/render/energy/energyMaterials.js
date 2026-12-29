@@ -106,7 +106,7 @@ const ENERGY_FRAGMENT = /* glsl */`
     // Core is brighter toward the center; fresnel + turbulence make the shell look
     // volumetric rather than like a flat alpha texture.
     float radial = length(vLocal.yz);
-    float coreMask = smoothstep(1.0, 0.0, radial * (1.0 + turbulence * 0.35));
+    float coreMask = (1.0 - smoothstep(0.0, 1.0, radial * (1.0 + turbulence * 0.35)));
     float edge = smoothstep(0.18, 0.95, fresnel + turbulence * uEdgeNoise);
     float pulse = 1.0 + (fine-.5) * .16 * uPulse;
     float density = clamp(mix(edge, coreMask, uCore) + (fine - 0.5) * 0.18, 0.0, 1.0);
@@ -301,7 +301,7 @@ const PLUME_FRAGMENT = /* glsl */`
     float edge = a - (flame - 0.4) * uFork;
     float body = 1.0 - smoothstep(reach * 0.35, reach, edge);
     // Break up the machined "perfect circle" mouth with a noise notch right at the base.
-    float baseBreak = 1.0 - (0.5 * fine) * smoothstep(0.35, 0.0, a);
+    float baseBreak = 1.0 - (0.5 * fine) * (1.0 - smoothstep(0.0, 0.35, a));
     body *= baseBreak;
 
     // Volume on the hollow shell: fresnel lifts the silhouette so the tube reads as a gaseous volume.

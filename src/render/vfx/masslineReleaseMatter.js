@@ -4,8 +4,7 @@ import * as THREE from 'three';
 import { MASSLINE_CABLE_SEGMENT_CAPACITY } from '../masslinePresentation.js';
 import { readPresentedPose } from '../presentedFrameRecord.js';
 import { resetMasslineChainReadout } from '../masslineChainReadout.js';
-import { SweptSurfaceBatch } from '../forceLanguage/sweptSurfaceBatch.js';
-import { ActionPrimitiveComposer } from './actionPrimitives.js';
+import { createActionSurfaceBatch, ActionPrimitiveComposer } from './actionPrimitives.js';
 import { finite, finiteXZ } from '../../core/math.js';
 
 const clamp=(v,lo=0,hi=1)=>Math.max(lo,Math.min(hi,v));
@@ -14,7 +13,7 @@ const seedFor=id=>{let h=2166136261;for(const c of String(id??'point'))h=Math.im
 
 export class MasslineReleaseMatter {
   constructor(scene,toLocal=null,name='SF_MasslineReleaseMatter'){
-    this.batch=new SweptSurfaceBatch(scene,{capacity:12,name,fieldVolume:true});
+    this.batch=createActionSurfaceBatch(scene,{capacity:12,name});
     this.mesh=this.batch.mesh;this.composer=new ActionPrimitiveComposer(this.batch,null,toLocal);
     this.slot={x:0,y:1,z:0,born:0,seed:0,recipe:{life:1,color:new THREE.Color()}};
     this.active=false;this.age=0;this.life=.88;this.body=null;this.targetId=null;

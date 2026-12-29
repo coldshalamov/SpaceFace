@@ -54,6 +54,7 @@ void main(){
 const FRAGMENT = /* glsl */`
 uniform float uTime;
 uniform float uFlash;
+uniform float uDrift;
 varying float vAcross;
 varying float vAngle;
 varying float vLife;
@@ -68,14 +69,15 @@ void main(){
   if(vMode>1.5){
     // Boundary: a crisp hairline with a soft inner skirt and a slow travelling tick.
     float line=exp(-vAcross*vAcross*18.0);
-    float tick=0.75+0.25*noise1(vAngle*vRadius*0.06+uTime*0.7+vSeed*31.0);
+    float tick=0.75+0.25*noise1(vAngle*vRadius*0.06+uDrift*0.7+vSeed*31.0);
     a=line*tick*vLife;
   }else{
     // Front: hot leading lip (+1 side), dim skirt behind, broken along the circumference.
     // A 'wall' front (seed integer part >= 5) is a broad, blinding band that holds full strength for
     // its first ~40 % of life and is gone by half-life; ordinary fronts are a hot lip and a skirt.
     bool wall=floor(vSeed)>4.5;
-    float lip=wall?exp(-pow((vAcross-0.15)*1.5,2.0)):exp(-pow((vAcross-0.4)*1.8,2.0));
+    float offset=wall?(vAcross-0.15)*1.5:(vAcross-0.4)*1.8;
+    float lip=exp(-offset*offset);
     float skirt=0.22*smoothstep(-1.0,0.4,vAcross)*(1.0-smoothstep(0.4,1.0,vAcross));
     float cells=vRadius*0.09+3.0;
     // seed: fractional part = noise phase, integer part = extra fade exponent (a front that is
@@ -114,7 +116,7 @@ export function createShellMaterial() {
     name: 'SF_Kit_ShockShell',
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
-    uniforms: { uTime: { value: 0 }, uFlash: { value: 1 } },
+    uniforms: { uTime: { value: 0 }, uDrift: { value: 0 }, uFlash: { value: 1 } },
     transparent: true,
     depthWrite: false,
     depthTest: true,
@@ -226,11 +228,8 @@ export class ShockShell {
     this.end[i] = Infinity;
     s.mode = SHELL_MODE.HOLD;
     s.life = 1e6;
-    const o = i * 4;
-    const [A, B, C, D] = this.arrays;
-    if (A[o] !== Math.fround(s.x) || A[o + 2] !== Math.fround(s.z) || B[o + 1] !== Math.fround(s.to)
-      || C[o + 3] !== Math.fround(s.alpha) || A[o + 3] !== Math.fround(s.birth)
-      || D[o + 1] !== Math.fround(s.arcStart) || D[o + 2] !== Math.fround(s.arcSpan)) this._write(i, s);
+    // _write compares every float, including hue, elevation and thickness.
+    this._write(i, s);
     return i;
   }
 
@@ -255,9 +254,20 @@ export class ShockShell {
 
   heldKeys() { return this.held.keys(); }
 
-  update(time, { reducedFlash = false } = {}) {
+  clear() {
+    this.held.clear();
+    this.time = 0;
+    this.end.fill(-1);
+    this.highWater = this.geometry.instanceCount = 0;
+    this.mesh.visible = false;
+    this._pending.fill(false);
+    this._handedHw.fill(0);
+  }
+
+  update(time, { reducedFlash = false, reducedMotion = false } = {}) {
     this.time = time;
     this.material.uniforms.uTime.value = time;
+    this.material.uniforms.uDrift.value = reducedMotion ? 0 : time;
     this.material.uniforms.uFlash.value = reducedFlash ? 0.55 : 1;
     // Only attributes whose values may have moved since their last handed-off range
     // re-upload; each keeps the baseline full-prefix range (0, highWater*4).
@@ -268,11 +278,13 @@ export class ShockShell {
       this._pending[k] = false;
       this._handedHw[k] = this.highWater;
     }
-    let live = this.held.size > 0;
-    if (!live) for (let i = 0; i < this.highWater; i++) if (this.end[i] > time) { live = true; break; }
-    this.geometry.instanceCount = live ? this.highWater : 0;
-    this.mesh.visible = live;
-    return live;
+    // Hold keys keep their original slot. Trim only the dead tail, retaining
+    // future births and allowing an earlier clock to expose old rows again.
+    let count = this.highWater;
+    while (count && this.end[count - 1] <= time) count--;
+    this.geometry.instanceCount = count;
+    this.mesh.visible = count > 0;
+    return count > 0;
   }
 
   reproject(dx, dz) {
