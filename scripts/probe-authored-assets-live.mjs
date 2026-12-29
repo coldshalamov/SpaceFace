@@ -1017,8 +1017,16 @@ export async function establishAuthoredShipCoverageView(cdp, options = {}) {
     cameraConvergenceUnmeasured: true,
     coverage: 'expanded-public-wheel-ship-coverage', defaultViewIsThreeShipAcceptance: false,
     expectedRequestedZoom: null, acknowledgedWheelInputs: 0,
+    timingsMs: {},
     input: { type: 'mouseWheel', notches: 5, deltaY: 120, x: WIDTH / 2, y: HEIGHT / 2 },
   };
+  let step = 'defaultReady', stepStart = now();
+  function advance(next) {
+    const end = now();
+    evidence.timingsMs[step] = Math.round(end - stepStart);
+    step = next;
+    stepStart = end;
+  }
   try {
     while (true) {
       assert.ok(now() < deadlineMs, 'default startup readiness exhausted the original admission deadline');
@@ -1039,20 +1047,33 @@ export async function establishAuthoredShipCoverageView(cdp, options = {}) {
     // The flight wheel steps by a ratio, so the five notches compound from the observed view.
     evidence.expectedRequestedZoom = evidence.defaultView.view.requestedZoom * 1.15 ** evidence.input.notches;
     const capture = options.captureDefaultView || (() => captureScreenshot(cdp, DEFAULT_SHOT));
+    advance('defaultScreenshot');
     await capture();
+    if (options.prepareExpandedView) {
+      advance('prepareReader');
+      await options.prepareExpandedView(evidence.expectedRequestedZoom);
+    }
     for (let i = 0; i < evidence.input.notches; i++) {
+      assert.ok(now() < deadlineMs, 'coverage setup exhausted the original admission deadline');
+      advance(`wheel${i + 1}`);
       await cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel',
         x: evidence.input.x, y: evidence.input.y, deltaX: 0, deltaY: evidence.input.deltaY });
       evidence.acknowledgedWheelInputs++;
     }
+    advance('firstExpandedRead');
     evidence.requestedCoverageView = options.observeExpandedView
       ? await options.observeExpandedView(evidence.expectedRequestedZoom)
       : await collectAuthoredGateSnapshot(cdp);
+    advance(null);
     const actualZoom = evidence.requestedCoverageView.view.requestedZoom;
     assert.ok(Math.abs(actualZoom - evidence.expectedRequestedZoom) < 1e-6,
       `public wheel input must actually establish the declared coverage zoom (expected ${evidence.expectedRequestedZoom}, got ${actualZoom})`);
     return evidence;
   } catch (error) {
+    if (step) {
+      evidence.failedStep = step;
+      advance(null);
+    }
     error.authoredShipCoverageView = evidence;
     throw error;
   }
@@ -1081,6 +1102,7 @@ export async function waitForAuthoredShips(cdp, options = {}) {
   let deadline = null, report = null, lastGateReply = null;
   let reportStartedAtMs = null, lastReportCompletedAtMs = null, retryStartedAtMs = null;
   let operation = 'admission', retryAttempts = 0;
+  let readerId = null;
   try {
   cdp.setStage('authored ship admission', admissionTimeoutMs);
   let coverageElapsedMs = 0;
@@ -1089,9 +1111,18 @@ export async function waitForAuthoredShips(cdp, options = {}) {
     operation = 'coverage-view-setup';
     coverage = await options.prepareCoverageView({
       now, sleep: pause, deadlineMs: startedAtMs + admissionTimeoutMs,
-      async observeExpandedView(zoom) {
+      async prepareExpandedView(zoom) {
         expandedZoom = zoom;
-        firstObservation = await collectAuthoredReport(cdp, zoom);
+        const { result, exceptionDetails } = await cdp.send('Runtime.evaluate', {
+          expression: authoredReportReader(zoom), awaitPromise: true,
+        });
+        if (exceptionDetails) throw new Error(describeException(exceptionDetails));
+        assert.ok(result?.objectId && result.type === 'function', 'live ship reader was not prepared');
+        readerId = result.objectId;
+      },
+      async observeExpandedView(zoom) {
+        assert.ok(readerId && zoom === expandedZoom, 'wheel observation needs its prepared reader');
+        firstObservation = await readPreparedShips(cdp, readerId);
         return firstObservation.snapshot;
       },
     });
@@ -1120,7 +1151,7 @@ export async function waitForAuthoredShips(cdp, options = {}) {
       // Consume it once, before advancing the scene or starting the catalog.
       const observation = firstObservation || (expandedZoom == null
         ? { snapshot: await collectAuthoredGateSnapshot(cdp) }
-        : await collectAuthoredReport(cdp, expandedZoom));
+        : await readPreparedShips(cdp, readerId));
       firstObservation = null;
       const { snapshot } = observation;
       report = observation.report || null;
@@ -1210,6 +1241,9 @@ export async function waitForAuthoredShips(cdp, options = {}) {
       ...(report?.loaderDiagnostics ? { catalog: compactAuthoredCatalog(report.loaderDiagnostics) } : {}),
     };
     throw error;
+  } finally {
+    // A stalled page must not make cleanup extend the original deadline.
+    if (readerId) void cdp.send('Runtime.releaseObject', { objectId: readerId }).catch(() => {});
   }
 }
 
@@ -1478,6 +1512,23 @@ function authoredGateExpression() {
 }
 
 export async function collectAuthoredReport(cdp, expandedZoom = null) {
+  return evalJson(cdp, `${authoredReportReader(expandedZoom)}.then(read => read())`);
+}
+
+async function readPreparedShips(cdp, objectId) {
+  const { result, exceptionDetails } = await cdp.send('Runtime.callFunctionOn', {
+    objectId, returnByValue: true,
+    functionDeclaration: `function () {
+      const start = performance.now(), observation = this();
+      observation.snapshot.readMs = Math.round(performance.now() - start);
+      return JSON.stringify(observation);
+    }`,
+  });
+  if (exceptionDetails) throw new Error(describeException(exceptionDetails));
+  return JSON.parse(result.value);
+}
+
+function authoredReportReader(expandedZoom) {
   // Resolve all modules before observing the world. The gate and detailed report
   // then read one live picture synchronously, with no await or render in between.
   const gate = expandedZoom == null ? 'const snapshot = null;' : `
@@ -1485,7 +1536,7 @@ export async function collectAuthoredReport(cdp, expandedZoom = null) {
     if (!(${shipGateReady.toString()})(snapshot, ${MIN_AUTHORED_SHIPS}, ${JSON.stringify(expandedZoom)})) {
       return { snapshot, report: null };
     }`;
-  return evalJson(cdp, `(async () => {
+  return `(async () => {
     const requiredPlayerModularSlots = ${JSON.stringify(REQUIRED_PLAYER_MODULAR_SLOTS)};
     const requiredPlayerWholeShipSlots = ${JSON.stringify(REQUIRED_PLAYER_WHOLE_SHIP_SLOTS)};
     const authoredBodyProof = ${JSON.stringify(AUTHORED_BODY_PROOF)};
@@ -1497,6 +1548,9 @@ export async function collectAuthoredReport(cdp, expandedZoom = null) {
     const { isRigidOpaqueBatchableSurface, rigidOpaqueMaterialProgramKey } = policy;
     const { instancePoolIdentity } = batch;
     const { visitAuthoredInstancePoolOwnerSlots } = parts;
+    // Only modules and static probe policy survive between calls. Always read
+    // the live world after input, even if the worker replaced the whole state.
+    return function readShips() {
     const state = window.SF?.state || null;
     const scene = state && state.render && state.render.scene || null;
     const ships = (${presentedShips.toString()})(state, renderer);
@@ -2008,7 +2062,8 @@ export async function collectAuthoredReport(cdp, expandedZoom = null) {
       return String(url || '').includes('/wholeships/');
     }
 
-  })()`);
+    }
+  })()`;
 }
 
 export async function collectAdmittedAuthoredReport(cdp, admissionPassed, options = {}) {

@@ -697,6 +697,7 @@ function coverageInputFixture({ blocked = false, unsafe = false, loadModule } = 
     entityList: [{ id: 1, type: 'ship', alive: true, mesh: f.root }],
     render: { scene: f.scene, camera: f.camera } };
   const events = [];
+  let reader;
   const cdp = { async send(method, parameters) {
     events.push(method);
     if (method === 'Input.dispatchMouseEvent') {
@@ -704,12 +705,25 @@ function coverageInputFixture({ blocked = false, unsafe = false, loadModule } = 
       if (!blocked) state.camera.zoom += state.camera.zoom * (1.15 - 1);
       return {};
     }
+    if (method === 'Runtime.callFunctionOn') {
+      assert.equal(parameters.objectId, 'reader');
+      const call = new Function(`return (${parameters.functionDeclaration})`)();
+      return { result: { value: call.call(reader) } };
+    }
+    if (method === 'Runtime.releaseObject') {
+      assert.equal(parameters.objectId, 'reader');
+      reader = null;
+      return {};
+    }
     assert.equal(method, 'Runtime.evaluate');
     const evaluate = new Function('window', 'loadProbeModule',
       `return ${parameters.expression.replaceAll('import(', 'loadProbeModule(')}`);
-    return { result: { value: await evaluate({ SF: { state } }, loadModule || (async name => {
+    const value = await evaluate({ SF: { state } }, loadModule || (async name => {
       assert.equal(name, 'three'); return THREE;
-    })) } };
+    }));
+    if (typeof value !== 'function') return { result: { value } };
+    reader = value;
+    return { result: { type: 'function', objectId: 'reader' } };
   } };
   return { state, events, cdp, captureDefaultView: async () => events.push('default-screenshot') };
 }
@@ -813,8 +827,8 @@ test('coverage actor retains untouched default safety and screenshot before five
 
 // Run the actual serialized observers against a live Three scene. Only one
 // expanded camera reply gets three ships. The next CDP call sees just one.
-function transientShipCoverage({ eligible = 1, late = false, stale = false, catalogFails = false } = {}) {
-  const { state, cdp, captureDefaultView } = coverageInputFixture({ loadModule: loadProbeModule });
+function transientShipCoverage({ eligible = 1, late = false, stale = false, catalogFails = false, failRead = false } = {}) {
+  const { state, cdp, events, captureDefaultView } = coverageInputFixture({ loadModule: loadProbeModule });
   const hull = 'assets/ships/release/parts/wholeships/drifter.glb';
   const root = state.entityList[0].mesh;
   Object.assign(root.userData, { authoredAssetMode: 'release', authoredSlots: { hull: [hull] } });
@@ -832,6 +846,7 @@ function transientShipCoverage({ eligible = 1, late = false, stale = false, cata
   cdp.setStage = cdp.setStageLabel = name => { stage = name; };
   cdp.send = async (method, params) => {
     if (method === 'Input.dispatchMouseEvent') wheels++;
+    if (method === 'Runtime.releaseObject') return send(method, params);
     if (stage.startsWith('authored asset ')) {
       catalog.push(stage);
       const value = stage === 'authored asset catalog'
@@ -839,8 +854,10 @@ function transientShipCoverage({ eligible = 1, late = false, stale = false, cata
         : { loaded: true, assetId: 'drifter' };
       return { result: { value: JSON.stringify(value) } };
     }
-    const expanded = wheels === 5 && method === 'Runtime.evaluate' && params.returnByValue;
+    const expanded = method === 'Runtime.callFunctionOn';
     if (expanded) {
+      assert.equal(wheels, 5);
+      if (failRead) { now += 45; throw new Error('CDP stalled'); }
       state.tick = ++sample === eligible ? 2197 : 3907;
       for (const ship of state.entityList.slice(1)) ship.mesh.visible = sample === eligible;
     }
@@ -864,7 +881,7 @@ function transientShipCoverage({ eligible = 1, late = false, stale = false, cata
       return coverage;
     },
   });
-  return { run, state, catalog, coverage: () => coverage };
+  return { run, state, events, catalog, coverage: () => coverage };
 }
 
 test('full authored proof belongs to the first eligible wheel view, even if it lasts one reply', async () => {
@@ -873,6 +890,11 @@ test('full authored proof belongs to the first eligible wheel view, even if it l
     const report = await f.run();
     assert.equal(f.coverage().defaultView.presentedShipCount, 3);
     assert.equal(f.coverage().requestedCoverageView.presentedShipCount, eligible === 1 ? 3 : 1);
+    assert.deepEqual(f.events.slice(0, 9), ['Runtime.evaluate', 'default-screenshot', 'Runtime.evaluate',
+      ...Array(5).fill('Input.dispatchMouseEvent'), 'Runtime.callFunctionOn']);
+    assert.equal(f.events.filter(x => x === 'Runtime.callFunctionOn').length, eligible);
+    assert.equal(f.events.at(-1), 'Runtime.releaseObject');
+    assert.ok(f.coverage().requestedCoverageView.readMs >= 0);
     assert.equal(f.state.tick, 3907);
     assert.equal(report.tick, 2197);
     assert.equal(report.presentedShipCount, 3);
@@ -882,6 +904,23 @@ test('full authored proof belongs to the first eligible wheel view, even if it l
     assert.equal(report.loaderDiagnostics.wholeShipLoadedCount, 1);
     assert.equal(f.catalog.length, 2, 'both the catalog and its asset were checked');
   }
+});
+
+test('a stalled post-wheel read keeps step timings and cannot claim the default picture', async () => {
+  const f = transientShipCoverage({ failRead: true });
+  await assert.rejects(f.run(), error => {
+    assert.equal(error.message, 'CDP stalled');
+    const view = error.authoredShipCoverageView;
+    assert.equal(view.failedStep, 'firstExpandedRead');
+    assert.equal(view.timingsMs.prepareReader, 0);
+    assert.equal(view.timingsMs.firstExpandedRead, 45);
+    assert.equal(view.acknowledgedWheelInputs, 5);
+    assert.equal(view.requestedCoverageView, null);
+    assert.equal(error.authoredShipDiagnostics.lastGateReply, null);
+    return true;
+  });
+  assert.deepEqual(f.catalog, []);
+  assert.equal(f.events.at(-1), 'Runtime.releaseObject');
 });
 
 test('default-only, stale and late evidence cannot pass, and an eligible report cannot bypass the catalog', async () => {
