@@ -26,6 +26,22 @@ test('what kills each family, one wound at a time', () => {
   }
 });
 
+test('a drifting husk crushes by impact, never just by being fast while moving away', () => {
+  function meet(vx, vz, targetVx, thrown = false) {
+    const r = newRoom('sawblade'), i = r.slots[0], { body, mark, call } = r.w;
+    body.VX[i] = targetVx;
+    const piece = r.spawn('remain:husk_shards', 195, 0);
+    call.push(piece, vx, vz, thrown ? 1 : 0, thrown ? 5 : 0);
+    call.grid(); call.collide();
+    return [!!(mark.FLAGS[i] & L.FLAG_DEAD), body.CREDIT[i] > 0];
+  }
+  assert.deepEqual(meet(-32, 0, -60), [false, false], 'blade overtaking the husk');
+  assert.deepEqual(meet(0, 39, 0), [false, false], 'sliding past');
+  assert.deepEqual(meet(39, 0, 100), [false, false], 'target escaping');
+  assert.deepEqual(meet(39, 0, 0), [true, false], 'incoming husk');
+  assert.deepEqual(meet(39, 0, 0, true), [true, true], 'a player throw still pays');
+});
+
 test('a blade cuts, a thrown remain splashes or sticks, acid finds his own ships', () => {
   // The saw flies through two mites.
   const saw = newRoom('sawblade', { at: [[200, 0]] });

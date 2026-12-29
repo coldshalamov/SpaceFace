@@ -24,6 +24,22 @@ test('a crowd behind a long wall comes round its far end', async () => {
   assert.ok(d.every((v) => v < 300), `left behind: ${d.filter((v) => v >= 300).map(Math.round)}`);
 });
 
+test('turning the same wall end for end preserves the steering at its corner', async () => {
+  async function corner(cos) {
+    const w = await build([0, 0]);
+    wall(w, 300, -500, 8, 900);
+    w.out.O_COS[1] = cos;
+    const i = spawn(w, 345, 415);
+    // Finish the incremental route map without moving the ship away from its corner.
+    for (let n = 0; n < 20; n++) { w.call.begin(); w.call.grid(); }
+    w.call.think();
+    return [w.body.AX[i], w.body.AZ[i]];
+  }
+  const turn = await corner(1);
+  assert.deepEqual(await corner(-1), turn);
+  assert.ok(turn[0] < 0 && turn[1] > 0, 'go around the free end');
+});
+
 test('a narrow passage beam lying between two rows of cells still sends ships around its end', async () => {
   const at = [0, 0], w = await build(at);
   wall(w, 6 * L.CELL, -500, 900, 0, Math.PI / 2);

@@ -39,7 +39,7 @@ fn apart(i: u32, j: u32) -> (f32, f32) {
 }
 
 /// What `i` does to `j` by arriving fast: a saw cuts it; a thrown remain sticks to it, splashes, or bowls it over.
-fn cut(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32], i: u64, j: u64) {
+fn cut(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32], i: u64, j: u64, nx: f32, nz: f32) {
     let n = h[H_BCAP].to_u64()
     let ki = u[KIND * n + i].to_u64() * K_W
     let bits = k[ki + K_BITS].to_u32()
@@ -53,6 +53,11 @@ fn cut(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32
     let rz = vz - b[VZ * n + j]
     if rx * rx + rz * rz < fast || (remain && vx * vx + vz * vz < fast) { return }
     let credited = b[CREDIT * n + i] > 0.0 || b[CREDIT * n + j] > 0.0
+    // Don't plough a pursuer with an unclaimed husk already moving away.
+    // Deliberate throws, chain credit and the saw's own cut keep their contact rule.
+    if remain && !credited && b[FLUNG * n + i] <= 0.0 && b[FLUNG * n + j] <= 0.0 {
+        if vx * nx + vz * nz < f[F_BOWL] || rx * nx + rz * nz < f[F_BOWL] { return }
+    }
     let glue = k[ki + K_GLUE]
     if remain && glue > 0.0 {
         b[MIRE * n + j] = b[MIRE * n + j].max(glue)
@@ -94,8 +99,8 @@ fn pair(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f3
             let bi = k[ki + K_BITS].to_u32()
             let bj = k[kj + K_BITS].to_u32()
             if (bi | bj) != 0 && f[F_BOWL] > 0.0 {
-                cut(mut h, f, mut b, mut u, k, mut e, i, j)
-                cut(mut h, f, mut b, mut u, k, mut e, j, i)
+                cut(mut h, f, mut b, mut u, k, mut e, i, j, nx, nz)
+                cut(mut h, f, mut b, mut u, k, mut e, j, i, -nx, -nz)
                 if !(solid(b, u, n, i) && solid(b, u, n, j)) { return }
             }
             // The whole overlap, shared by mass. Half was measured too: 500 on one point were still 9 units deep after 3 s.

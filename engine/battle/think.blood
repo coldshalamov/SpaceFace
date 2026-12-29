@@ -449,7 +449,9 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
                 if near_box {
                     near_tx = -o[O_SIN * m + at]
                     near_tz = o[O_COS * m + at]
-                    let along = (wx - ovx) * near_tx + (wz - ovz) * near_tz
+                    // around() decides along the contact tangent (-ez, ex). The box's own
+                    // Z axis points the wrong way on the opposite face and at some corners.
+                    let along = ex * (wz - ovz) - ez * (wx - ovx)
                     if along > 0.001 { near_side = 1.0 } else if along < -0.001 { near_side = -1.0 }
                 }
             }
