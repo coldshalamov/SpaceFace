@@ -247,8 +247,32 @@ function mountHold(vault, root) {
       vertex(...a, tint, k0);
       vertex(...b, tint, k0);
       vertex(...d, tint, k1);
+      indices.push(i, i+1, i+2);
+      if (!e) return;
       vertex(...e, tint, k1);
-      indices.push(i, i+1, i+2, i, i+2, i+3);
+      indices.push(i, i+2, i+3);
+    }
+    // Chipped ice grows in wedges. Each ridge has a bright side and a
+    // shaded side, and runs to a different point below the flight floor.
+    function glacier(u, span, face) {
+      const n = Math.ceil(span / 7);
+      const w = 2*span / n;
+      for (let k = 0; k < n; k++) {
+        const a = -span + k*w, b = a+w;
+        const t = ((order*19 + k*7) % 17) / 17;
+        const cut = .3 + .45*t;
+        const point = a + cut*w, end = -83 - t*16, ledge = -35 - t*27;
+        const A = face(a,end,u-.9), B = face(b,end,u-.9);
+        const C = face(b,ledge,u+.25), D = face(a,ledge,u+.25);
+        const E = face(point,ledge-7,u+1.6), F = face(a,-9,u), G = face(b,-9,u);
+        const H = face(b-cut*w,-9,u+1.2);
+        quad(A,B,C,E,enamel,.16,.84);
+        quad(A,E,D,null,glint,.1,.68);
+        quad(D,E,H,F,glint,.55,1.1);
+        quad(E,C,G,H,enamel,.24,.77);
+        quad(face(point-.32,ledge-7,u+1.63),face(point+.32,ledge-7,u+1.63),
+          face(b-cut*w,-11,u+1.29),null,strip,.54,.22);
+      }
     }
     // Capped at the underside of the machinery. No extra obstacle or
     // luminous ribbon across the open keel of a blue span.
@@ -257,37 +281,61 @@ function mountHold(vault, root) {
       const lip = side * hz;
       const end = side * hx;
       quad([end,bottom,lip], [end,bottom,-lip], [end,0,-lip], [end,0,lip], enamel, .16, .64);
+      if (cold) {
+        quad([-end,bottom,lip], [end,bottom,lip], [end,0,lip], [-end,0,lip], enamel, .09, .44);
+        glacier(hz, hx, (l,y,d) => [l*side,y,d*side]);
+        glacier(hx, hz, (l,y,d) => [d*side,y,-l*side]);
+        continue;
+      }
+      // Recessed end caps help distinguish the end of a wall from an
+      // open passage when the pilot approaches parallel to the room.
+      const edge = end + side*.25;
+      for (const y of [-67, -23]) {
+        quad([edge,y,lip*.84], [edge,y,-lip*.84], [edge,y+4,-lip*.84], [edge,y+4,lip*.84], glint,.1,.67);
+      }
+      quad([edge,-56,lip*.22], [edge,-56,-lip*.22], [edge,-42,-lip*.22], [edge,-42,lip*.22], strip,.22,.67);
       // Keep the two faces wound outwards. Canted seams and narrow bevels
       // catch light when the pilot looks along the passage at a shallow angle.
       function panel(a, b, y0, y1, v0, v1, tint, lo, hi = lo, rake = 0) {
         quad([a*side,y0,v0*side], [b*side,y0,v0*side],
           [(b+rake)*side,y1,v1*side], [(a+rake)*side,y1,v1*side], tint, lo, hi);
       }
-      const n = Math.max(1, Math.round(hx / (cold ? 8 : 18)));
+      const n = Math.max(1, Math.round(hx / 20));
       const pitch = 2 * hx / n;
       panel(-hx,hx,bottom,0,hz-.6,hz-.6,steel,.08,.28);
       for (let i = 0; i < n; i++) {
         const a = -hx + pitch*i, b = a + pitch;
         const odd = (i + order) % 2;
-        if (cold) {
-          const ridge = a + pitch * (odd ? .64 : .32);
-          panel(a,ridge,bottom,-9,hz-.5,hz,glint,.18,.84);
-          panel(ridge,b-.3,bottom,-9,hz-.5,hz,enamel,.05,.68);
-          panel(ridge-1,ridge,bottom+8,-21,hz,hz+.4,strip,.24,.05,odd ? 2 : -2);
-          continue;
-        }
-        panel(a+1,b-.8,-77,-10,hz-.2,hz-.2,odd ? enamel : steel,.46,.16);
+        panel(a+1,b-.8,-77,-10,hz-.2,hz-.2,odd ? enamel : steel,.62,.21);
         panel(a+2,b-2,-74,-64,hz,hz,steel,.12,.51);
         panel(a+1,a+3,-75,-10,hz+.3,hz+.3,steel,.35,.85);
-        panel(b-4,b-2,-65,-18,hz+.2,hz+.2,steel,.84,.28,7-pitch);
+        panel(a+3,a+3.55,-75,-10,hz+.3,hz-.2,glint,.28,.61);
+        const lean = odd ? 1 : -1, base = odd ? a+4 : b-7;
+        panel(base,base+3,-65,-18,hz+.2,hz+.2,steel,.33,.11,(pitch-11)*lean);
+        panel(base,base+.72,-65,-18,hz+.3,hz+.3,glint,1.18,.49,(pitch-11)*lean);
         panel(a+1,b-1,-12,-8,hz,hz+1,enamel,.8,.36);
         panel(a+1,b-1,-78,-75,hz-.3,hz+.8,glint,.16,.88);
         panel(a+4,b-4,-74,-72,hz+.45,hz+.45,strip,.46,1.4);
-        if (key === 'panel' || key === 'gantry') {
-          for (let k = 0; k < 4; k++) {
-            const u = a + 5 + k * 3;
-            panel(u,u+1,-30,-17,hz+.6,hz+.6,enamel,.25,1.2);
+        if (!odd) {
+          const u = a + pitch*.34;
+          panel(u-5,u+6,-58,-40,hz+.4,hz+.45,steel,.06,.28);
+          if (vault.id === 'vault_io_reach') {
+            panel(u-1,u+1,-55,-43,hz+.6,hz+.6,strip,.57,.91);
+            panel(u-4,u+4,-50,-48,hz+.7,hz+.7,strip,.72);
+          } else {
+            for (let k = 0; k < 3; k++) {
+              const h = -55 + k*4;
+              panel(u-3,u+4,h,h+1.3,hz+.75,hz+.5,k === 2 ? glint : enamel,.28,1.21);
+            }
           }
+        } else if (vault.id === 'vault_pallas_drift' || vault.id === 'vault_eunomia_gulf') {
+          for (let k = 0; k < 3; k++) {
+            const u = a+5+k*4;
+            panel(u,u+2,-30,-20,hz+.35,hz+.35,strip,.26,.56,4);
+          }
+        } else if (key === 'panel' || key === 'gantry') {
+          panel(a+6,a+11,-32,-18,hz+.6,hz+.6,enamel,.25,1.2);
+          panel(a+12,a+13,-32,-18,hz+.6,hz+.6,glint,.44,.72);
         }
       }
       panel(-hx,hx,-6,-1,hz+.1,hz-.5,steel,.6,.17);
