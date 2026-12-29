@@ -128,6 +128,9 @@ try {
   await page.waitForFunction(selector => document.querySelector(selector)?.classList.contains('is-active')
     && !!document.querySelector('[data-screen="station"] [data-go][data-mode="buy"]:enabled'),
     row, { timeout: MARKET_TIMEOUT_MS, polling: 250 });
+  const history = '[data-screen="station"] .sx-market-history > summary';
+  await waitForVisible(page, history, MARKET_TIMEOUT_MS, 'Price history disclosure');
+  await domClick(page, history);
   await waitForVisible(page, '[data-screen="station"] .sx-mkt-chart', MARKET_TIMEOUT_MS, 'selected price history');
 
   // ---- readability: list rows with buy and sell prices, a price chart, stats ----
@@ -162,6 +165,7 @@ try {
     assert.ok(readable.stats.some((s) => new RegExp(stat, 'i').test(s)), 'Market stats should include ' + stat + ': ' + JSON.stringify(readable.stats));
   }
   assert.match(readable.credits, /\d/, 'the docked view should show current credits');
+  await domClick(page, history);
 
   // ---- trade: a real BUY moves credits (the loop actually works) ----
   const { credits: c0, held } = await page.evaluate(id => {
