@@ -143,3 +143,148 @@ test('a local detour, another body, and a reused id cannot inherit moving missio
     assert.equal(state.nav.waypoint, detour, changed);
   }
 });
+
+// ── M4 — route ownership after a reset ─────────────────────────────────────────────────────────
+// Scenario: pilot plots own course while A is tracked; A moves sector; A fails; B is selected;
+// the old route command for A is retried. Assertions read guidance state (state.nav.waypoint /
+// route / autopilot, state.ui.trackedMissionId), never rendered markers.
+
+const PILOT_FIX = { x: -15187.322021484375, z: 7062.294677734375 };
+function missionB(overrides = {}) {
+  return { id: 'mission-b', type: 'cargo_delivery', status: 'active', title: 'B provisions',
+    stationId: 'station_helios', destStationId: 'station_ceres', destSectorId: 'sector_ceres_belt',
+    params: { cmdtyId: 'food', qty: 2 }, targetEntityIds: [], ...overrides };
+}
+function failMission(state, owner, mission) {
+  owner._failMission(mission, state.missions.active.indexOf(mission), 'failed');
+}
+
+test('M4-A: a pilot-plotted local course survives A moving sector, A failing, and passive selection of B', () => {
+  const { state, bus, owner, mission } = fixture();
+  const b = missionB();
+  state.missions.active = [mission, b];
+  assert.equal(owner.trackMission(mission.id), true);
+  bus.emit('ui:setCourse', { pos: PILOT_FIX, label: 'Pilot fix', autopilot: true });
+  assert.equal(state.nav.waypoint.kind, 'local');
+  // A moves to another sector while the pilot course stands.
+  mission.destSectorId = 'sector_ceres_belt';
+  mission.destStationId = 'station_ceres';
+  owner._refreshNavigation({ silent: true });
+  assert.deepEqual(state.nav.waypoint.pos, PILOT_FIX, 'passive refresh must not clobber the pilot course');
+  failMission(state, owner, mission);
+  assert.equal(state.ui.trackedMissionId, b.id, 'failure passively selects the next active mission');
+  assert.equal(state.nav.waypoint.kind, 'local', 'the pilot course is not the departed mission\'s to clear');
+  assert.deepEqual(state.nav.waypoint.pos, PILOT_FIX);
+  assert.deepEqual(state.nav.autopilot.target, PILOT_FIX);
+  // Explicit Track of B replaces the detour with B destination — never A stale coordinates.
+  assert.equal(owner.trackMission(b.id), true);
+  assert.equal(state.nav.waypoint.missionId, b.id);
+  assert.equal(state.nav.waypoint.sectorId, 'sector_ceres_belt');
+});
+
+test('M4-A: a pilot-plotted sector route survives A failing while B is passively selected', () => {
+  const { state, bus, owner, mission } = fixture();
+  const b = missionB();
+  state.missions.active = [mission, b];
+  assert.equal(owner.trackMission(mission.id), true);
+  bus.emit('ui:setCourse', { type: 'sector', sectorId: 'sector_vesta_forge' });
+  const pilotRoute = state.nav.route;
+  assert.equal(pilotRoute.legs.at(-1).to, 'sector_vesta_forge');
+  failMission(state, owner, mission);
+  assert.equal(state.ui.trackedMissionId, b.id);
+  assert.equal(state.nav.route, pilotRoute, 'a route the pilot plotted is not cleared with the departed mission');
+  assert.notEqual(state.nav.waypoint?.missionId, mission.id, 'A marker must not stand after A fails');
+});
+
+test('M4-B: failing tracked A clears its chart-plotted destination course exactly', () => {
+  const { state, bus, owner, mission } = fixture();
+  const aPos = { x: 1000, z: 2000 };
+  state.nav.waypoint = null;
+  bus.emit('ui:setCourse', { type: 'waypoint', waypointKind: 'mission', missionId: mission.id,
+    pos: aPos, label: 'A fix' });
+  assert.deepEqual(state.nav.waypoint.pos, aPos, 'fixture: the chart command plotted A course');
+  failMission(state, owner, mission);
+  assert.equal(state.ui.trackedMissionId, null);
+  assert.notDeepEqual(state.nav.waypoint?.pos, aPos,
+    'A destination coordinates must not survive as guidance after A fails');
+  assert.notDeepEqual(state.nav.autopilot?.target, aPos);
+  assert.equal(state.nav.autopilot.active, false, 'no burn may stay armed at the departed destination');
+});
+
+test('M4-B: failing tracked A leaves B sector resolved before coordinates on passive retrack', () => {
+  const { state, owner, mission } = fixture();
+  const b = missionB();
+  state.missions.active = [mission, b];
+  assert.equal(owner.trackMission(mission.id), true);
+  assert.equal(state.nav.route.legs.at(-1).to, 'sector_tethys_junction', 'fixture: route plotted for A');
+  failMission(state, owner, mission);
+  assert.equal(state.ui.trackedMissionId, b.id);
+  assert.equal(state.nav.waypoint.missionId, b.id);
+  assert.equal(state.nav.waypoint.sectorId, 'sector_ceres_belt', 'B sector resolves first');
+  assert.equal(state.nav.route.legs.at(-1).to, 'sector_ceres_belt',
+    'the route must serve B sector, not the departed A sector');
+});
+
+test('M4-B: a stale local course stamped for another sector cannot block the tracked mission marker', () => {
+  const { state, owner, mission } = fixture();
+  assert.equal(owner.trackMission(mission.id), true);
+  state.nav.waypoint = { kind: 'local', label: 'Old sector fix', sectorId: 'sector_ceres_belt',
+    pos: { x: 5, z: 6 } };
+  owner._refreshNavigation({ silent: true });
+  assert.equal(state.nav.waypoint.kind, 'mission',
+    'a local fix stamped for Ceres cannot stand in for guidance in Helios');
+  assert.equal(state.nav.waypoint.missionId, mission.id);
+  assert.equal(state.nav.waypoint.sectorId, 'sector_tethys_junction');
+});
+
+test('M4-B: _missionWaypoint never labels another sector target coordinates with the destination sector', () => {
+  const { state, owner } = fixture();
+  const stalePos = { x: 999, z: 888 };
+  const target = { id: 92, type: 'ship', alive: true, pos: { ...stalePos },
+    homeSectorId: 'sector_tethys_junction', data: {} };
+  state.entities.set(92, target);
+  const b = missionB({ type: 'bounty_hunt', title: 'B hunt', params: {}, targetEntityIds: [92] });
+  const waypoint = owner._missionWaypoint(b);
+  assert.equal(waypoint.sectorId, 'sector_ceres_belt');
+  assert.equal(waypoint.pos, undefined,
+    'coordinates stamped for Tethys must not be presented as Ceres coordinates');
+  // Control: a target stamped for the destination sector keeps its fix.
+  target.homeSectorId = 'sector_ceres_belt';
+  assert.deepEqual(owner._missionWaypoint(b).pos, stalePos);
+});
+
+test('M4-B: failing tracked A with no pilot course clears A marker and tracking', () => {
+  const { state, owner, mission } = fixture();
+  assert.equal(owner.trackMission(mission.id), true);
+  assert.equal(state.nav.waypoint.missionId, mission.id);
+  failMission(state, owner, mission);
+  assert.equal(state.ui.trackedMissionId, null);
+  assert.notEqual(state.nav.waypoint?.missionId, mission.id);
+  assert.notEqual(state.nav.waypoint?.sectorId, 'sector_tethys_junction');
+});
+
+test('M4-C: a stale sector route command for departed A cannot steal the route from reselected B', () => {
+  const { state, bus, owner, mission } = fixture();
+  const b = missionB({ destStationId: 'station_tethys', destSectorId: 'sector_tethys_junction' });
+  state.missions.active = [b];
+  assert.equal(owner.trackMission(b.id), true);
+  assert.equal(state.nav.route.legs.at(-1).to, 'sector_tethys_junction', 'fixture: B route plotted');
+  bus.emit('ui:setCourse', { sectorId: 'sector_vesta_forge', missionId: mission.id, waypointKind: 'mission' });
+  assert.equal(state.ui.trackedMissionId, b.id, 'a departed mission command must not steal tracking');
+  assert.equal(state.nav.waypoint.missionId, b.id);
+  assert.equal(state.nav.route.legs.at(-1).to, 'sector_tethys_junction',
+    'the old command for A must not repoint the plotted route at A sector');
+});
+
+test('M4-C: a stale plotted-position command for departed A cannot resurrect A course over B', () => {
+  const { state, bus, owner, mission } = fixture();
+  const b = missionB({ destStationId: 'station_tethys', destSectorId: 'sector_tethys_junction' });
+  const aPos = { x: 777, z: 888 };
+  state.missions.active = [b];
+  assert.equal(owner.trackMission(b.id), true);
+  bus.emit('ui:setCourse', { type: 'waypoint', waypointKind: 'mission', missionId: mission.id,
+    pos: aPos, label: 'A stale fix' });
+  assert.equal(state.ui.trackedMissionId, b.id);
+  assert.equal(state.nav.waypoint.missionId, b.id, 'A course must not resurrect over B marker');
+  assert.notDeepEqual(state.nav.autopilot?.target, aPos);
+});

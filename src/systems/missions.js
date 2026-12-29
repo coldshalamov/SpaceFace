@@ -2787,7 +2787,11 @@ export const missions = {
     const m = mission || (this.state.missions.active || []).find((x) => x.id === trackedId && x.status === 'active');
     if (!m || m.id !== trackedId || m.status !== 'active') return;
     const current = this.state.nav && this.state.nav.waypoint;
-    if (!options.forceRoute && current && !current.onboarding
+    // M4: a plotted course stamped for another sector is stale here — it
+    // must not block the tracked mission's marker (mirrors the load seam).
+    const currentSectorId = this.state.world && this.state.world.currentSectorId;
+    const plottedHere = current && (!current.sectorId || !currentSectorId || current.sectorId === currentSectorId);
+    if (!options.forceRoute && plottedHere && !current.onboarding
       && (isPlottedLocalCourse(current) || current.kind === 'trade')) {
       if (m.storyTag === CONTRACT_47A_B0_TAG && !m.params?.sampleRecovered) this._resolveContract47aSampleSource(m);
       return;
@@ -2976,13 +2980,14 @@ export const missions = {
     const currentSectorId = state.world && state.world.currentSectorId;
     if (!currentSectorId || currentSectorId === waypoint.sectorId) return;
     const route = state.nav && state.nav.route;
-    // A tracked objective may update its marker without taking over a player-plotted detour.
-    // Only an explicit Track request replaces an existing course; routine progress does not.
-    if (!forceRoute && route && Array.isArray(route.legs) && route.legs.length) return;
     const legs = route && Array.isArray(route.legs) ? route.legs : [];
     const first = legs[0];
     const last = legs[legs.length - 1];
     if (first && last && first.from === currentSectorId && last.to === waypoint.sectorId) return;
+    // A tracked objective may update its marker without taking over a
+    // player-plotted detour (route stamped with no mission). A stale route
+    // plotted FOR another mission falls through and is replotted (M4).
+    if (!forceRoute && legs.length && route.missionId == null) return;
     const key = `${currentSectorId}->${waypoint.sectorId}`;
     const now = state?.simTime || 0;
     if (!forceRoute && this._lastWaypointRouteKey === key && now - (this._lastWaypointRouteAt || 0) < 3) return;
@@ -2998,9 +3003,20 @@ export const missions = {
   _clearMissionNav(missionId) {
     const state = this.state;
     if (state.ui && state.ui.trackedMissionId === missionId) state.ui.trackedMissionId = null;
-    if (state.nav && state.nav.waypoint && state.nav.waypoint.missionId === missionId) {
-      state.nav.waypoint = null;
+    const nav = state.nav || {};
+    // M4: a downgraded mission-plotted course carries courseMissionId
+    // provenance (its missionId reads undefined by detour law) — retiring
+    // the mission retires exactly that course, autopilot burn included.
+    if (nav.waypoint && (nav.waypoint.missionId === missionId || nav.waypoint.courseMissionId === missionId)) {
+      nav.waypoint = null;
       this.bus.emit('nav:waypoint', null);
+    }
+    const autopilot = nav.autopilot;
+    if (autopilot && (autopilot.missionId === missionId || autopilot.courseMissionId === missionId)) {
+      autopilot.active = false;
+      autopilot.target = null;
+      autopilot.status = 'idle';
+      this.bus.emit('nav:autopilot', autopilot);
     }
   },
 
@@ -3369,7 +3385,10 @@ export const missions = {
     if (m.type === 'bounty_hunt' || m.type === 'patrol_clear') {
       const target = this._firstLiveMissionTarget(m);
       const markName = m.params && m.params.markName;
-      if (target) {
+      // M4: never present another sector's target coordinates under the
+      // destination sector — resolve sector before coordinates.
+      const targetHome = target ? (target.data?.homeSectorId || target.homeSectorId || null) : null;
+      if (target && (targetHome == null || targetHome === base.sectorId)) {
         const ram = starterRamSentence(m.params);
         return {
           ...base,

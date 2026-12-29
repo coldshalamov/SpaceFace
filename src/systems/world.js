@@ -7710,6 +7710,15 @@ export const world = {
         && label === scale.label && waypoint.label === scale.label
         && pos.x === scale.pos.x && pos.z === scale.pos.z
         && pos.x === waypoint.pos?.x && pos.z === waypoint.pos?.z;
+      // M4: a stale course command naming a departed (or not-tracked while
+      // another mission is tracked) mission must not overwrite guidance.
+      if (missionId != null) {
+        const trackedMissionId = this.state.ui?.trackedMissionId;
+        const missionActive = !!(this.state.missions?.active || []).some(
+          (mission) => mission && mission.id === missionId && mission.status === 'active');
+        if (!missionActive) return null;
+        if (trackedMissionId != null && trackedMissionId !== missionId) return null;
+      }
       this.state.nav.route = null;
       this.state.nav.autoTravel = false;
       this.state.nav.waypoint = sameScaleFix ? waypoint
@@ -7718,6 +7727,11 @@ export const world = {
         label,
         reason: payload.reason || label,
         pos,
+        // M4: provenance for a downgraded mission course rides in
+        // courseMissionId (not missionId — a local detour must not read as
+        // mission-owned guidance) so _clearMissionNav can retire exactly
+        // the course this mission plotted when it settles.
+        ...(missionId != null ? { courseMissionId: missionId } : {}),
         ...(payload.recoverySource ? { missionId,
           recoverySource: { ...payload.recoverySource } } : {}),
         ...(targets47aSampleBody ? { missionId: sampleMission.id, stationId: null,
@@ -7768,6 +7782,7 @@ export const world = {
         ...(payload.recoverySource ? { missionId: payload.missionId,
           recoverySource: { ...payload.recoverySource } } : {}),
         ...(targets47aSampleBody ? { missionId: sampleMission.id, contract47aSample: true } : {}),
+        ...(missionId != null ? { courseMissionId: missionId } : {}),
       };
       if (stableTarget) this.state.nav.autopilot.stable = stableTarget;
       // Flying to a job that already owns the marker: the course is the ship's, the mark stays the job's.
@@ -7778,7 +7793,18 @@ export const world = {
     }
 
     const sectorId = payload.sectorId;
+    // M4: a stale sector-route command for a departed or untracked mission
+    // must not steal the route from the currently tracked course.
+    if (payload.missionId != null) {
+      const trackedMissionId = this.state.ui?.trackedMissionId;
+      const missionActive = !!(this.state.missions?.active || []).some(
+        (mission) => mission && mission.id === payload.missionId && mission.status === 'active');
+      if (!missionActive || (trackedMissionId != null && trackedMissionId !== payload.missionId)) {
+        return this.state.nav.route || null;
+      }
+    }
     const route = this.computeRoute(sectorId, 'fuel');
+    if (route && payload.missionId != null) route.missionId = payload.missionId;
     this.state.nav.route = route;
     this.state.nav.autoTravel = true;
     if (this.state.nav.autopilot) {

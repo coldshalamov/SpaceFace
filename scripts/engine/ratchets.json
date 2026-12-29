@@ -1241,14 +1241,14 @@
         "src/systems/mining.js": 4062,
         "src/systems/missionObjectiveOps.js": 3856,
         "src/systems/missionStoryOps.js": 3830,
-        "src/systems/missions.js": 6713,
+        "src/systems/missions.js": 6732,
         "src/systems/npcJobsRuntime.js": 7471,
         "src/systems/onboarding.js": 4571,
         "src/systems/swarmBrood.js": 4741,
         "src/systems/tetherGameplay.js": 4300,
         "src/systems/traffic.js": 5114,
         "src/systems/weapons.js": 4619,
-        "src/systems/world.js": 9382,
+        "src/systems/world.js": 9408,
         "src/ui/asteroid/asteroidRenderer3d.js": 8856,
         "src/ui/asteroid/asteroidScreen.js": 3728,
         "src/ui/chart/chartMarks.js": 4313,
@@ -3371,5 +3371,5 @@
       }
     }
   },
-  "changeReason": "Settlement cleanup guards recycled-id occupants and shared durable claims (M3)."
+  "changeReason": "Route ownership after mission resets: sector-gated plotted guards, mission-route replotting, course provenance clearing, stale setCourse refusal (M4)."
 }

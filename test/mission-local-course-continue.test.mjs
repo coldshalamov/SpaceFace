@@ -159,3 +159,25 @@ test('an invalid restored course explains its safe fallback once without replayi
   assert.equal(resolveAutopilotTarget(h.state, h.state.nav.autopilot), null);
   h.bus.emit('save:loaded'); assert.equal(warnings().length, 1);
 });
+
+test('M4-C: after reload with B selected, replaying A old plotted-position command cannot resurrect A course', () => {
+  const h = harness();
+  const aPos = { x: 777, z: 888 };
+  const b = { id: 'mission-b', status: 'active', type: 'cargo_delivery', title: 'B provisions',
+    params: { cmdtyId: 'food', qty: 2 }, destSectorId: SECTOR, destStationId: 'station_ceres',
+    objectiveProgress: 0, objectiveTarget: 2, targetEntityIds: [] };
+  h.state.missions.active = [b];
+  h.state.ui.trackedMissionId = b.id;
+  h.state.nav.waypoint = { kind: 'mission', missionId: b.id, missionType: 'cargo_delivery',
+    label: 'Ceres Refinery', missionTitle: b.title, stationId: 'station_ceres', sectorId: SECTOR };
+  const nav = h.saver._serializeNav();
+  h.state.nav.waypoint = null;
+  h.restore(nav);
+  assert.equal(h.state.ui.trackedMissionId, b.id, 'fixture: reload kept B selected');
+  assert.equal(h.state.nav.waypoint.missionId, b.id, 'fixture: reload restored B marker');
+  h.course._onSetCourse({ type: 'waypoint', waypointKind: 'mission', missionId: 'mission-a',
+    pos: aPos, label: 'A stale fix' });
+  assert.equal(h.state.ui.trackedMissionId, b.id, 'a departed mission command must not steal tracking');
+  assert.equal(h.state.nav.waypoint.missionId, b.id, 'A course must not resurrect over the B marker');
+  assert.notDeepEqual(resolveAutopilotTarget(h.state, h.state.nav.autopilot), aPos);
+});
