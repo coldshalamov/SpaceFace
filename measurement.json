@@ -1,17 +1,14 @@
 {
-  "base": "1779924da7cf28e7de919f6009f2c56ca8d64f70",
+  "base": "164a28ccf1a6c862b10f243b623989b2667054fb",
   "candidates": [
-    "1779924da7cf28e7de919f6009f2c56ca8d64f70",
-    "b4c33c60d8a6411bcaaf8df3539c0d75a17ea370",
-    "1f0c26f31e484e656a8f9129bcc1a423261dde7e",
-    "5a048e7eec5ecfd91ce85bd90841733574bf464c",
-    "29d532ef07735a954c5ef2b6333ba29c5075ff3a",
-    "c718cfa91e71a1bdab50a38087e1db21715b49bb",
-    "fcd47c15b5cb0df4b65ac046637ee8814c2fa51f"
+    "72497c06a331c80d5fa82b027bf900b898b96410"
   ],
   "cases": [
-    "blood300",
-    "wave12-ships20"
+    "adventure",
+    "wave6",
+    "wave12",
+    "wave12-ships20",
+    "wave20-ships20"
   ],
   "mode": "confirm",
   "tests": []
