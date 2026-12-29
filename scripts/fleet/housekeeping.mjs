@@ -1,8 +1,8 @@
-// No recursive inventory, git status, or modification of existing worktrees.
+// Inventory is shallow and read-only. Only an explicit retire touches another checkout.
 import { execFileSync, spawn } from 'node:child_process';
-import { lstat, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -35,6 +35,25 @@ export async function inventory(repo, now = Date.now()) {
   const copies = await entries(join(repo, '.dev', 'pr-expansion', 'work'));
   if (copies.length) warnings.push(`${copies.length} PR scratch entries inside the checkout.`);
   return { worktrees, warnings };
+}
+
+// Git for Windows can recurse into a node_modules junction during worktree
+// removal and empty the shared installation. Unlink just the junction first.
+export async function retire(repo, path) {
+  const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8', windowsHide: true });
+  const tree = await realpath(path);
+  const linked = git('worktree', 'list', '--porcelain', '-z').split('\0\0').slice(1);
+  const entry = linked.find(row => row.startsWith('worktree ') && !relative(tree, row.split('\0')[0].slice(9)));
+  if (!entry || /\0(?:locked|prunable)\b/.test(entry) || !relative(tree, await realpath(repo))) {
+    throw Error('Expected another unlocked linked checkout of this repository');
+  }
+  if (git('-C', tree, 'status', '--porcelain', '--untracked-files=normal')) throw Error('Checkout has unsaved changes');
+  const deps = join(tree, 'node_modules');
+  const link = await lstat(deps).catch(err => {
+    if (err.code !== 'ENOENT') throw err;
+  });
+  if (link?.isSymbolicLink()) await unlink(deps);
+  git('worktree', 'remove', '--', tree);
 }
 
 // Called after the game lock releases. One small timestamp read on later runs.
@@ -73,5 +92,6 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     console.log('Linked checkouts:', worktrees.join(', ') || 'none');
     for (const warning of warnings) console.log(warning);
   } else if (op === 'run' && cmd) process.exitCode = await scratch(cmd, args);
-  else throw Error('Usage: node scripts/fleet/housekeeping.mjs [run command args...]');
+  else if (op === 'retire' && cmd && !args.length) await retire(root, cmd);
+  else throw Error('Usage: node scripts/fleet/housekeeping.mjs [run command args... | retire path]');
 }

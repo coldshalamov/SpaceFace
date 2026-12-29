@@ -1,11 +1,35 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { dailyNotice, inventory, scratch } from '../scripts/fleet/housekeeping.mjs';
+import { dailyNotice, inventory, retire, scratch } from '../scripts/fleet/housekeeping.mjs';
 import { sweepTemp } from '../scripts/fleet/temp-sweep.mjs';
 import { execFileSync } from 'node:child_process';
+
+test('retiring a checkout keeps the shared dependencies and refuses unsaved work', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'sf-retire-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const repo = join(dir, 'main'), tree = join(dir, 'linked tree'), deps = join(repo, 'node_modules');
+  const git = (...args) => execFileSync('git', ['-C', repo, ...args], { windowsHide: true });
+  await mkdir(deps, { recursive: true });
+  await writeFile(join(repo, '.gitignore'), 'node_modules/\n');
+  await writeFile(join(deps, 'marker'), 'shared');
+  git('init', '-q');
+  git('add', '.gitignore');
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.org', 'commit', '-qm', 'fixture');
+  git('worktree', 'add', '-q', '--detach', tree, 'HEAD');
+  await symlink(deps, join(tree, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
+  await assert.rejects(retire(repo, repo), /another unlocked/);
+  const note = join(tree, 'unsaved');
+  await writeFile(note, 'keep');
+  await assert.rejects(retire(repo, tree), /unsaved/);
+  assert.equal(await readFile(join(tree, 'node_modules', 'marker'), 'utf8'), 'shared');
+  await rm(note);
+  await retire(repo, tree);
+  await assert.rejects(readFile(join(tree, '.git')), { code: 'ENOENT' });
+  assert.equal(await readFile(join(deps, 'marker'), 'utf8'), 'shared');
+});
 
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'housekeeping-test-'));

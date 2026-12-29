@@ -48,5 +48,7 @@ Keep bulk comparisons on GitHub. For disposable local output use
 `node scripts/fleet/housekeeping.mjs run node probe.mjs`. Write to
 `process.env.SF_SCRATCH` and copy keepers out before exit. Keep extracted
 trees outside the checkout. When your job ends, preserve unique work and
-retire your own clean temporary checkout with `git worktree remove <path>`.
+retire your own clean temporary checkout with
+`node scripts/fleet/housekeeping.mjs retire <path>`. On Windows, plain
+`git worktree remove` can follow a junction and empty the main `node_modules`.
 `node scripts/fleet/housekeeping.mjs` reports buildup without a tree scan.
