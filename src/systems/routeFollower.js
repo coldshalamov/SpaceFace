@@ -115,16 +115,19 @@ function playerEntity(state) {
  */
 function resolveLegTarget(atlas, fromSectorId, toSectorId, isFinal) {
   const gate = atlas.getNode(gateNodeId(fromSectorId, toSectorId));
+  const sector = atlas.getNode(toSectorId);
   if (gate && gate.hasPosition) {
+    // The atlas's generic gate name contains the record ID. On the helm use
+    // the destination the pilot saw in the chart. Keep any named gate intact.
+    const named = gate.name && gate.name !== `Gate to ${toSectorId}`;
     return {
       targetNodeId: gate.id,
       targetKind: 'gate',
       target: { x: gate.globalPos.x, z: gate.globalPos.z },
       arrivalRadius: isFinal ? DESTINATION_ARRIVAL_RADIUS : GATE_ARRIVAL_RADIUS,
-      label: gate.name || `Gate to ${toSectorId}`,
+      label: named ? gate.name : sector?.name ? `Gate to ${sector.name}` : 'Jump gate',
     };
   }
-  const sector = atlas.getNode(toSectorId);
   if (sector && sector.hasPosition) {
     return {
       targetNodeId: sector.id,
@@ -181,7 +184,7 @@ function decomposeRoute(route, atlas) {
       const length = Math.hypot(dx, dz) || 1;
       resolved.target = { x: resolved.target.x - dz / length * 700, z: resolved.target.z + dx / length * 700 };
       resolved.targetKind = 'dark-lane';
-      resolved.label = `Dark lane · ${resolved.label}`;
+      resolved.label = `Dark lane · ${atlas.getNode(leg.to)?.name || resolved.label}`;
     }
     legs.push({
       index: legs.length,

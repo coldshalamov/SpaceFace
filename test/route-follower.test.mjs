@@ -176,6 +176,21 @@ test('engaging without a plotted route is denied, not crashed', () => {
 
 // ── decomposition ─────────────────────────────────────────────────────────────────────────────────
 
+test('the Ceres to Pallas leg names the destination on the helm, including a dark departure', () => {
+  for (const via of ['gate', 'drive']) {
+    const route = routeFromChain(['sector_ceres_belt', 'sector_pallas_drift']);
+    route.legs[0].travelVia = via;
+    const h = makeHarness({ route, autoTravel: true });
+    h.state.world.currentSectorId = route.legs[0].from;
+    h.bus.emit('nav:engageRoute', {});
+    h.sys.update(1 / 60, h.state);
+    const label = via === 'drive' ? 'Dark lane · Pallas Drift' : 'Gate to Pallas Drift';
+    assert.equal(h.state.nav.waypoint.label, label);
+    assert.equal(h.state.nav.autopilot.label, label);
+    assert.equal(h.state.nav.waypoint.targetSectorId, 'sector_pallas_drift');
+  }
+});
+
 test('engaging decomposes a multi-sector route into legs in the right order', () => {
   assert.ok(CHAIN && CHAIN.length >= 3, 'need at least a two-hop chain');
   const route = routeFromChain(CHAIN);
