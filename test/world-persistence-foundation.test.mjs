@@ -27,11 +27,14 @@ import {
   INTENT_KIND,
   advanceResourceBody,
   advanceWorldRecord,
+  advanceWorldRecordInto,
   ballisticDrift,
   itineraryProgress,
   resolveScheduledWorldEvent,
 } from '../src/world/worldCatchup.js';
 import { SIM_TIER } from '../src/world/activityClassification.js';
+import { ninthMouthBodySpec } from '../src/world/ceresNinthMouthBodies.js';
+import { ensurePhysicsBodySpec } from '../src/core/physicsAuthority.js';
 
 test('unknown extra survives two normalizes and serialize round-trip', () => {
   const first = normalizeRecord({
@@ -387,4 +390,200 @@ test('ballistic drift is linear', () => {
   const d = ballisticDrift({ x: 1, z: 2 }, { x: 3, z: -1 }, 0.1, 0.2, 2);
   assert.equal(d.pos.x, 7);
   assert.equal(d.pos.z, 0);
+});
+
+// T1 — cheap, deterministic time away (worldCatchup copy vs in-place forms).
+const t1Ballistic = () => normalizeRecord({
+  recordId: 'wr_t1_bal',
+  kind: RECORD_KIND.NPC,
+  sectorId: 'sec_helios',
+  pos: { x: 1, z: 2 },
+  vel: { x: 3, z: -1 },
+  rot: 0.1,
+  angVel: 0.2,
+  shield: 10,
+  shieldMax: 20,
+  hull: 50,
+  hullMax: 100,
+  regeneration: { shieldRate: 0.5, hullRate: 0 },
+});
+const t1ZeroVel = () => normalizeRecord({
+  recordId: 'wr_t1_zero',
+  kind: RECORD_KIND.NPC,
+  sectorId: 'sec_helios',
+  pos: { x: 5, z: -7 },
+  vel: { x: 0, z: 0 },
+  rot: 0.3,
+  angVel: 0,
+});
+const t1Destroyed = () => normalizeRecord({
+  recordId: 'wr_t1_dead',
+  kind: RECORD_KIND.NPC,
+  sectorId: 'sec_helios',
+  pos: { x: 0, z: 0 },
+  vel: { x: 9, z: 0 },
+  rot: 0.5,
+  angVel: 1,
+  alive: false,
+  outcome: 'destroyed',
+  lastExactT: 7,
+});
+// A held itinerary is one worldCatchup.heldByItinerary honors: record.itinerary
+// plus a custody predicate (worldCatchup.js:126-129). The fixed ninth-mouth
+// receiver is the same fixture ceres-ninth-mouth-world-records uses.
+const t1Held = () => {
+  const e = ninthMouthBodySpec('receiver');
+  e.id = 'live:receiver';
+  e.alive = true;
+  ensurePhysicsBodySpec(e);
+  e.vel = { x: 20, z: 0 };
+  e.pos.x += 3;
+  e.rot = 0.7;
+  return captureEntityRecord(e);
+};
+const t1Kinds = [
+  ['ballistic', t1Ballistic],
+  ['zero velocity', t1ZeroVel],
+  ['destroyed', t1Destroyed],
+  ['held itinerary', t1Held],
+];
+const T1_DTS = [0, 1, 60, 3600];
+
+test('T1 copy and in-place catch-up agree at 0/1/60/3600s and copy leaves input untouched', () => {
+  const ballisticPos = {
+    0: { x: 1, z: 2 },
+    1: { x: 4, z: 1 },
+    60: { x: 181, z: -58 },
+    3600: { x: 10801, z: -3598 },
+  };
+  for (const [name, make] of t1Kinds) {
+    for (const dt of T1_DTS) {
+      const src = make();
+      const before = structuredClone(src);
+      const copy = advanceWorldRecord(src, 0, dt);
+      // structuredClone drops normalizeRecord's stamp symbol (worldRecords.js:86),
+      // so compare clones on both sides.
+      assert.deepEqual(structuredClone(src), before, `${name} dt=${dt}: copy form mutated its input`);
+      const intoSrc = structuredClone(before);
+      const into = advanceWorldRecordInto(intoSrc, 0, dt);
+      assert.equal(into, intoSrc, `${name} dt=${dt}: in-place form must return its own record`);
+      assert.deepEqual(structuredClone(into), structuredClone(copy), `${name} dt=${dt}: in-place result differs from copy result`);
+      assert.ok(Math.abs(copy.rot) <= Math.PI, `${name} dt=${dt}: rot stays in signed half-turn`);
+      if (name === 'ballistic') assert.deepEqual(copy.pos, ballisticPos[dt]);
+      if (name === 'zero velocity') assert.deepEqual(copy.pos, { x: 5, z: -7 });
+      // Destroyed records return before any clock moves (worldCatchup.js:145).
+      if (name === 'destroyed') assert.deepEqual(structuredClone(copy), before, `destroyed dt=${dt} must be fully frozen`);
+      if (name === 'held itinerary') {
+        assert.deepEqual(copy.pos, before.pos);
+        assert.deepEqual(copy.vel, before.vel);
+        assert.equal(copy.rot, before.rot);
+        // Held records freeze pose but stamp the clocks (worldCatchup.js:150-154).
+        if (dt > 0) {
+          assert.equal(copy.lastExactT, dt);
+          assert.equal(copy.lastObservedT, dt);
+        }
+      }
+    }
+  }
+});
+
+test('T1 one 120s ballistic advance equals two adjacent 60s advances', () => {
+  const one = advanceWorldRecord(t1Ballistic(), 0, 120);
+  const step1 = advanceWorldRecord(t1Ballistic(), 0, 60);
+  const two = advanceWorldRecord(step1, 60, 120);
+  // Closed-form drift px + vx*t (worldCatchup.js:57, 167-174) is exact for this fixture.
+  assert.deepEqual(one.pos, { x: 361, z: -118 });
+  assert.deepEqual(two.pos, one.pos);
+  assert.deepEqual(two.vel, one.vel);
+  assert.equal(two.shield, one.shield);
+  assert.equal(two.hull, one.hull);
+  assert.equal(two.lastExactT, 120);
+  assert.equal(two.lastObservedT, one.lastObservedT);
+  assert.equal(two.abstractTier, one.abstractTier);
+  // Rot is re-wrapped at every step (worldCatchup.js:212), so splitting only
+  // reassociates float additions: -1.0327412287183435 vs -1.0327412287183453.
+  // Same 1e-12 rot tolerance as world-catchup-bounded-angle.
+  assert.ok(Math.abs(one.rot - two.rot) < 1e-12, `rot split drift ${one.rot} vs ${two.rot}`);
+  const into1 = advanceWorldRecordInto(t1Ballistic(), 0, 60);
+  const into2 = advanceWorldRecordInto(into1, 60, 120);
+  assert.equal(into2, into1);
+  assert.deepEqual(into2.pos, one.pos);
+  assert.ok(Math.abs(into2.rot - one.rot) < 1e-12, `in-place rot split drift ${into2.rot} vs ${one.rot}`);
+});
+
+test('T1 backwards and zero time are a no-op in both forms, never a reverse drift', () => {
+  // Rule in code: `!(dt > 0)` returns before any motion (worldCatchup.js:145).
+  for (const [name, make] of t1Kinds) {
+    for (const [fromT, toT] of [[100, 40], [60, 60], [0, -5]]) {
+      const src = make();
+      const before = structuredClone(src);
+      const copy = advanceWorldRecord(src, fromT, toT);
+      assert.deepEqual(structuredClone(src), before, `${name} ${fromT}->${toT}: copy form mutated its input`);
+      assert.deepEqual(structuredClone(copy), before, `${name} ${fromT}->${toT}: backwards copy moved`);
+      const intoSrc = structuredClone(before);
+      const into = advanceWorldRecordInto(intoSrc, fromT, toT);
+      assert.deepEqual(intoSrc, before, `${name} ${fromT}->${toT}: backwards in-place moved`);
+      assert.deepEqual(structuredClone(into), structuredClone(copy), `${name} ${fromT}->${toT}: forms disagree backwards`);
+    }
+  }
+  const bal = advanceWorldRecord(t1Ballistic(), 100, 40);
+  assert.deepEqual(bal.pos, { x: 1, z: 2 });
+  assert.equal(bal.lastExactT, 0);
+});
+
+test('T1 unresolved player combat freezes motion, vitals and outcome; no offscreen outcome invented', () => {
+  const make = () => normalizeRecord({
+    recordId: 'wr_t1_fight',
+    kind: RECORD_KIND.NPC,
+    sectorId: 'sec_helios',
+    pos: { x: 1, z: 2 },
+    vel: { x: 3, z: -1 },
+    rot: 0.1,
+    angVel: 0.2,
+    shield: 10,
+    shieldMax: 20,
+    hull: 50,
+    hullMax: 100,
+    regeneration: { shieldRate: 0.5, hullRate: 0 },
+    abstractTier: SIM_TIER.S2_ABSTRACT,
+    lastExactT: 3,
+    lastObservedT: 3,
+  });
+  for (const dt of T1_DTS) {
+    const src = make();
+    const before = structuredClone(src);
+    const copy = advanceWorldRecord(src, 10, 10 + dt, { unresolvedPlayerCombat: true });
+    assert.deepEqual(structuredClone(src), before, `dt=${dt}: copy form mutated its input`);
+    assert.deepEqual(copy.pos, { x: 1, z: 2 }, `dt=${dt}: unresolved combat drifted`);
+    assert.equal(copy.shield, 10, `dt=${dt}: unresolved combat regenerated shield`);
+    assert.equal(copy.hull, 50, `dt=${dt}: unresolved combat changed hull`);
+    assert.equal(copy.outcome, 'active', `dt=${dt}: catch-up invented an outcome`);
+    assert.equal(copy.alive, true, `dt=${dt}: catch-up changed alive`);
+    assert.equal(copy.lastExactT, 3, `dt=${dt}: unresolved combat moved lastExactT`);
+    assert.equal(copy.lastObservedT, 3, `dt=${dt}: unresolved combat moved lastObservedT`);
+    // dt>0 forces S0_EXACT (worldCatchup.js:146-149); dt=0 returns at line 145 first.
+    assert.equal(copy.abstractTier, dt === 0 ? SIM_TIER.S2_ABSTRACT : SIM_TIER.S0_EXACT);
+    const into = advanceWorldRecordInto(structuredClone(before), 10, 10 + dt, { unresolvedPlayerCombat: true });
+    assert.deepEqual(structuredClone(into), structuredClone(copy), `dt=${dt}: in-place differs from copy under unresolved combat`);
+  }
+  // Control: the same record with combat resolved does drift, regen and stamp.
+  const resolved = advanceWorldRecord(make(), 10, 70);
+  assert.deepEqual(resolved.pos, { x: 181, z: -58 });
+  assert.equal(resolved.shield, 20);
+  assert.equal(resolved.lastExactT, 70);
+  assert.equal(resolved.abstractTier, SIM_TIER.S2_ABSTRACT);
+});
+
+test('T1 copy form detaches pos/vel on frozen early returns too (documented allocating API)', () => {
+  const source = { recordId: 't1-alias', alive: false, outcome: 'destroyed',
+    pos: { x: 1, z: 2 }, vel: { x: 3, z: 4 }, rot: 0.5, angVel: 0 };
+  const copy = advanceWorldRecord(source, 0, 60);
+  assert.notEqual(copy.pos, source.pos, 'frozen copy must not alias source pos');
+  assert.notEqual(copy.vel, source.vel, 'frozen copy must not alias source vel');
+  copy.pos.x = 999;
+  copy.vel.x = 999;
+  assert.deepEqual(source.pos, { x: 1, z: 2 }, 'mutating the copy leaves the source untouched');
+  assert.deepEqual(source.vel, { x: 3, z: 4 });
+  const zeroDt = advanceWorldRecord(source, 60, 60);
+  assert.notEqual(zeroDt.pos, source.pos, 'dt=0 copy detaches too');
 });

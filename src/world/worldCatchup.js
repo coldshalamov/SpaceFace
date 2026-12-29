@@ -141,6 +141,13 @@ export function advanceWorldRecordInto(record, fromT, toT, context = {}, project
 function advanceRecord(record, fromT, toT, context, copy, projectedRoute) {
   if (!record || typeof record !== 'object') return null;
   const result = copy ? { ...record } : record;
+  // The allocating API detaches vectors on EVERY return path (including the
+  // frozen early returns below) — a caller mutating the copy's pos/vel must
+  // never alias the source record's vectors.
+  if (copy) {
+    if (record.pos && typeof record.pos === 'object') result.pos = { ...record.pos };
+    if (record.vel && typeof record.vel === 'object') result.vel = { ...record.vel };
+  }
   const b = finite(toT), dt = b - finite(fromT);
   if (!(dt > 0) || record.alive === false || record.outcome === 'destroyed' || record.outcome === 'defeated') return result;
   if (context.unresolvedPlayerCombat === true) {
