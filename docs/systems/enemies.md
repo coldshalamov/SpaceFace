@@ -62,7 +62,7 @@ Listens: `sector:enter`, `sector:exit`, `day:tick` (encounter director). Emits: 
 
 - Level scaling: `scaleCombatant` multiplies hull, armor, shield and damage by `1 + 0.12 * (level - 1)`.
 - Spawn budget: `DEFAULT_MAX` 24, `HARD_MAX` 40 live ships.
-- Tell floor: `DOCTRINE_TELEGRAPH_TICKS` and `SWARM_TELL_FLOOR_TICKS` are 36 ticks (0.6 s). A capital score beat must have at least 90 locked tell ticks and at most 60 active ticks (`bossCrossRules`); a score has exactly three acts and at most two wing members.
+- `DOCTRINE_TELEGRAPH_TICKS` gives Swarm and Adventure enemies 36 ticks (0.6 s) to signal an attack. Capital score beats require at least 90 locked tell ticks and allow at most 60 active ticks (`bossCrossRules`). A score has three acts and up to two wing members.
 - Adventure senses: `DEFAULT_ADVENTURE_PERCEPTION_WU` 900, `SUSPICIOUS_RING_MULT` 1.35, `SUSPICIOUS_ALERT_S` 2.5, `EARSHOT_CALL_WU` 450, `ADVENTURE_LEASH_WU` 1800, `RETURN_WOUNDED_FRAC` 0.50, `LOST_PLAYER_RETURN_S` 8.
 - Boss plates: `BOSS_PLATE_ARMORED_MULT` 0.55, `BOSS_PLATE_EXPOSED_MULT` 1.65, `BOSS_PLATE_TEAR_HEAD_BONUS` 1.5 (for `BOSS_PLATE_TEAR_HEADS`: breaker, barb, harpoon). A plate tears at `mass * 0.45` clamped to 140..420. `CAPITAL_PLATE_FULL_PULL` is 3000 (a starter hull's full-burn line force).
 - Adventure capital fights engage and suspend by `engageRadius` / `suspendRadius` (`capitalBossInRange`); Swarm ones are always in range.
