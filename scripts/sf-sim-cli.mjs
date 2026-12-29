@@ -522,6 +522,14 @@ async function run47a({
   const snapshot = snapshotSimState(state);
   const sha256 = hashSnapshot(snapshot);
   const scenarioContractSummary = summarizeScenarioContract(state);
+  if (towTarget && !scenarioContractSummary.resolvedBranchId && scenarioContractSummary.activeBeatId === 'resolution_branch') {
+    const branch = scenarioContract.document.branches.find(b => b.resolutionPredicate?.all.some(
+      c => c.kind === 'actorDistance' && c.targetActorId === towTarget));
+    if (branch) {
+      const { scenarioBranchBlockers } = await import('../src/systems/scenarioRuntime.js');
+      metrics.towBlockers = scenarioBranchBlockers(state, branch);
+    }
+  }
   let trace = null;
   let combatTrace = null;
   if (includeTrace) {

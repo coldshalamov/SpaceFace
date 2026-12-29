@@ -512,6 +512,29 @@ function evaluatePredicate(state, scenario, predicate) {
   };
 }
 
+// Called only by explicit diagnostics after a missed handoff. Evaluate the
+// same live rules as the resolver, including witnesses outside the trace tail.
+export function scenarioBranchBlockers(state, branch) {
+  const scenario = state.scenario;
+  if (!isBranchUnlocked(scenario, branch)) return [{ kind: 'locked', beat: branch.unlockedByBeat }];
+  const failures = [];
+  for (const condition of branch.resolutionPredicate.all) {
+    const { ok, evidence } = evaluatePredicateCondition(state, scenario, condition);
+    if (ok) continue;
+    if (condition.kind === 'eventCount' && evidence.count > 0) {
+      const witness = scenarioEvidenceEvents(scenario).find(event => matchesCountedEvent(event, condition));
+      evidence.witness = { ...witness };
+    }
+    failures.push(evidence);
+  }
+  return failures;
+}
+
+function matchesCountedEvent(event, condition) {
+  return involvesCast(event) && (!condition.eventType || event.type === condition.eventType)
+    && eventMatchesCondition(event, condition);
+}
+
 function evaluatePredicateCondition(state, scenario, condition) {
   if (condition.kind === 'beatEntered') {
     const entered = Array.isArray(scenario.enteredBeatIds) && scenario.enteredBeatIds.includes(condition.beatId);
@@ -561,9 +584,7 @@ function evaluatePredicateCondition(state, scenario, condition) {
     };
   }
   if (condition.kind === 'eventCount') {
-    const events = scenarioEvidenceEvents(scenario).filter((event) =>
-      involvesCast(event) && (!condition.eventType || event.type === condition.eventType)
-        && eventMatchesCondition(event, condition));
+    const events = scenarioEvidenceEvents(scenario).filter(event => matchesCountedEvent(event, condition));
     return countConditionResult(events.length, condition, condition.maxCount == null ? 1 : 0, {
       kind: condition.kind,
       eventType: condition.eventType || null,

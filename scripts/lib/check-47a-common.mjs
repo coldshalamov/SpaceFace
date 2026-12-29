@@ -306,7 +306,8 @@ export function run47aTactic(tactic, branch, reloadAt = null, ticks = TACTIC_END
     if (ticks < TACTIC_END_TICK) return result; // explicitly bounded encounter probe
     assert.equal(result.scenarioContract.activeBeatId, 'resolution_branch', `${label} should reach the resolution beat`);
     assert.equal(result.scenarioContract.resolvedBranchId, branch.id,
-      `${label} should resolve ${branch.id} (${result.metrics.tow ?? 'no final approach'})`);
+      `${label} should resolve ${branch.id} (${result.metrics.tow ?? 'no final approach'})`
+      + ` blockers=${JSON.stringify(result.metrics.towBlockers ?? [])}`);
     assert.equal(result.metrics.scenarioBranchResolved, 1, `${label} should resolve once`);
     assert.equal(result.metrics.scenarioFactChanged, branch.worldFactEffects.length);
     const { resolution, factValues } = result.scenarioContract;

@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
-import { scenarioRuntime } from '../src/systems/scenarioRuntime.js';
+import { scenarioBranchBlockers, scenarioRuntime } from '../src/systems/scenarioRuntime.js';
 
 const contract = JSON.parse(await readFile(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
 
@@ -186,6 +186,16 @@ for (const outcome of ['deliver', 'surrender', 'cut', 'broken', 'no-sling']) {
     if (route === 'restore') scenarioRuntime.deserialize(saved);
     scenarioRuntime.update();
     assert.equal(state.scenario.resolution?.branchId, expected, `${route} ${outcome}`);
+    const branch = contract.branches.find(b => b.id === (expected ?? 'deliver_to_contact'));
+    const blockers = scenarioBranchBlockers(state, branch);
+    assert.equal(blockers.length, expected ? 0 : 1, `${route} ${outcome} blockers`);
+    if (outcome === 'no-sling') assert.equal(blockers[0].actionId, 'action_sling');
+    if (outcome === 'broken' || outcome === 'cut') {
+      const witness = blockers[0].witness;
+      assert.equal(witness.type, outcome === 'broken' ? 'tether:broken' : 'combat:actionStarted');
+      assert.equal(witness.actorId, 'player_kestrel');
+      assert.equal(witness.targetActorId, 'evidence_spindle_47a');
+    }
   }
 }
 
