@@ -417,7 +417,8 @@ export function normalizeSwarmResume(raw) {
     seed,
     arenaId: storedArenaId ? swarmRoomFor(storedArenaId) : null,
     ruleset: storedRuleset ? swarmRulesetFor(storedRuleset) : null,
-    practice: run.practice === true,
+    // Live runs carry this on run. The saved slot has already lifted it to the envelope.
+    practice: src.practice === true || run.practice === true,
     ship: { defId, loadout },
     run: {
       wave: retired ? Math.min(resumeInt(run.wave), Math.max(0, wave - 1)) : resumeInt(run.wave),

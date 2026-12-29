@@ -38,6 +38,19 @@ function record(wave = 4) {
   };
 }
 
+test('a practice slot stays practice through both write and read normalization', () => {
+  const storage = spyStorage();
+  const drill = record();
+  drill.run.practice = true;
+  assert.ok(writeSwarmResume(drill, storage));
+  const restored = swarmResumeFor(null, storage);
+  assert.equal(restored.practice, true);
+  assert.ok(writeSwarmResume(restored, storage));
+  assert.equal(swarmResumeFor(null, storage).practice, true);
+  assert.ok(writeSwarmResume(record(), storage));
+  assert.equal(swarmResumeFor(null, storage).practice, false, 'normal run replacing the drill');
+});
+
 test('a round break writes only the small resume key, under 16 KB, and round-trips', () => {
   const storage = spyStorage();
   useCrucibleMetaStorage(storage);
