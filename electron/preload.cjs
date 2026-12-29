@@ -4,6 +4,36 @@
 // send/invoke surface.
 const { contextBridge, ipcRenderer } = require('electron');
 
+if (typeof process !== 'undefined' && process.platform === 'win32' && process.isMainFrame) {
+  const listeners = new Set();
+  let lease = 0;
+  const receive = (_event, id, contacts) => {
+    if (id !== lease) return;
+    if (contacts !== null && (!Array.isArray(contacts) || (contacts.length !== 2 && contacts.length !== 0))) return;
+    if (contacts?.some(p => !Number.isSafeInteger(p?.id) || !Number.isFinite(p.x) || !Number.isFinite(p.y))) return;
+    const points = contacts?.map(({ id, x, y }) => ({ id, x, y })) ?? null;
+    for (const listener of listeners) {
+      try { listener(points); } catch { /* one subscriber cannot block another */ }
+    }
+  };
+  contextBridge.exposeInMainWorld('spacefaceTrackpad', Object.freeze({
+    subscribe(callback) {
+      if (typeof callback !== 'function') return () => {};
+      const listener = points => callback(points);
+      listeners.add(listener);
+      if (listeners.size === 1) {
+        ipcRenderer.on('spaceface:trackpad-frame', receive);
+        ipcRenderer.send('spaceface:trackpad-capture', ++lease, true);
+      }
+      return () => {
+        if (!listeners.delete(listener) || listeners.size) return;
+        ipcRenderer.removeListener('spaceface:trackpad-frame', receive);
+        ipcRenderer.send('spaceface:trackpad-capture', lease, false);
+      };
+    },
+  }));
+}
+
 // Diagnostic-only domain mirror selection. It is accepted only for the explicit
 // isolated-evidence shell used by profiling; ordinary launches always clear the
 // key, including when a stale diagnostic environment variable is inherited.

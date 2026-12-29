@@ -1904,8 +1904,13 @@ function buildLane({
     const type = sample.type;
     // Candidate staging (LIFE-34): no outgoing controls reach the frozen
     // world. A blur still lands so focus loss can never wedge held input.
-    if (candidateFrozen && type !== 'blur') return null;
-    if (state.render?.contextRecovery?.simPaused === true && type !== 'blur') return null;
+    if (candidateFrozen || state.render?.contextRecovery?.simPaused === true) {
+      // A failed candidate may return to this exact helm. Retain a lift
+      // during staging, never a new gesture or a queued roll.
+      const lifted = type === 'chaseStick' && sample.turn === 0 && sample.pitch === 0 && sample.roll === 0;
+      if (type !== 'blur' && !lifted) return null;
+      if (lifted) sample = { ...sample, cancel: true, edge: true };
+    }
     if (type === 'blur' || type === 'tetherPointerLeave') {
       tetherPointerOnCanvas = false;
       lastEdgeWorld = null;

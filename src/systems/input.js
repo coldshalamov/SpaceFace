@@ -1484,6 +1484,20 @@ export const input = {
       case 'blur':
         this.releaseHeldControls(d.reason || 'window-blur');
         break;
+      case 'chaseStick': {
+        const mode = this.state.settings?.gameplay?.chaseTrackpad;
+        if (d.cancel || (mode !== 'precision' && mode !== 'scroll')
+            || !isChaseFlight(this.state) || shouldNeutralizeFlightInput(this.state, modalInputActive())) {
+          this._chaseStick = null;
+          break;
+        }
+        const stick = this._chaseStick ??= {};
+        stick.turn = Number.isFinite(d.turn) ? Math.max(-1, Math.min(1, d.turn)) : 0;
+        stick.pitch = Number.isFinite(d.pitch) ? Math.max(-1, Math.min(1, d.pitch)) : 0;
+        // A lift can arrive in the same worker batch as the twist.
+        if (mode === 'precision' && (d.roll === 1 || d.roll === -1)) stick.roll = d.roll;
+        break;
+      }
       case 'drillTick': {
         // The drill screen's per-frame held-state — its clock is the screen's
         // rAF, so frames ride the descriptor batch and apply in wire order.
@@ -1892,6 +1906,7 @@ export const input = {
   },
 
   releaseHeldControls(_reason = 'lifecycle') {
+    this._chaseStick = null;
     this._reelNotchS = 0;
     const keys = this._keys;
     this._edgeBuffer?.clear();
@@ -2462,6 +2477,7 @@ export const input = {
     const masslineGrammar = this._masslineGrammar || (this._masslineGrammar = createMasslineInputGrammar());
     const flightInputNeutralized = shouldNeutralizeFlightInput(state, modalInputActive());
     if (flightInputNeutralized) {
+      this._chaseStick = null;
       this._viewAim = null;
       // Keep ordinary pad holds fenced for the whole non-flight interval. This covers direct
       // mode/modal transitions as well as the presentation runner's blur release, and leaves the
@@ -2574,6 +2590,9 @@ export const input = {
     // --- direction: yaw the nose + throttle forward/reverse along the nose (rebindable) ---
     const scheme = activeScheme(state);
     const chase = isChaseFlight(state);
+    if (this._chaseStick && (!chase || state.player?.alive === false
+        || !['precision', 'scroll'].includes(state.settings?.gameplay?.chaseTrackpad))) this._chaseStick = null;
+    const stick = this._chaseStick;
     const pilot = chase || scheme === 'pilot';
     const up = this._held(state, 'forward');
     const down = this._held(state, 'reverse');
@@ -2773,7 +2792,7 @@ export const input = {
       tpTurn = 0; tpMoveZ = 0; tpMoveX = 0;
     }
 
-    inp.turnIntent = kbdTurn || gpTurn || tpTurn;
+    inp.turnIntent = kbdTurn || gpTurn || tpTurn || stick?.turn || 0;
     inp.turnIntentFromAim = false;
     // Independent's turn follows a screen direction. It isn't a request
     // to wind the line. Read the winning axes so keyboard takeover clears it.
@@ -2791,7 +2810,7 @@ export const input = {
     // drive direction, not the drive scheme's brake gesture.
     if (chase) {
       // Keep stick-down out of reverse, the S brake and the travel-burn cancel path.
-      inp.pitchIntent = -(kbdMoveZ || gpMoveZ || tpMoveZ) || 0;
+      inp.pitchIntent = -(kbdMoveZ || gpMoveZ || tpMoveZ) || stick?.pitch || 0;
       inp.moveZ = 0;
     } else {
       delete inp.pitchIntent;
@@ -2837,7 +2856,7 @@ export const input = {
     // components while turning and used to silently press the player's brake.
     if (chase || inp.autoFire || Object.prototype.hasOwnProperty.call(inp, 'manualFlightInput')) {
       inp.manualFlightInput = !!(inp.brake || kbdTurn || kbdMoveX || kbdMoveZ
-        || gpTurn || gpMoveZ || gpMoveX || tpTurn || tpMoveX || tpMoveZ);
+        || gpTurn || gpMoveZ || gpMoveX || tpTurn || tpMoveX || tpMoveZ || stick?.turn || stick?.pitch || stick?.roll);
     }
     // The keyboard Line and mining have separate bindings. The pad and wheel keep their
     // selected-site routing, and touch can aim ordinary mining.
@@ -3012,8 +3031,10 @@ export const input = {
       return sampled || (held && !was);
     };
     this._sampleRoll(state, inp, p, edge('breakRoll'), {
-      padPress: this._padEdge(gp, 'breakRoll'), stickX: gpBreakStickX, left: !!gpBreakLeft, right: !!gpBreakRight,
+      padPress: this._padEdge(gp, 'breakRoll'), stickX: gpBreakStickX,
+      left: !!gpBreakLeft || stick?.roll === -1, right: !!gpBreakRight || stick?.roll === 1,
     });
+    if (stick) stick.roll = 0;
     this._sampleRope(dt, state, gp, masslineGrammar);
     const reelInHeld = applyHoldToggle(holdLatches, holdEdges, 'reelIn',
       this._held(state, 'reelIn') || this._padHeld(gp, 'reelIn'), toggleLive('reelIn')) || wheelOn('reelIn');

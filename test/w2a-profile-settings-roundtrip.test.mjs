@@ -85,7 +85,7 @@ test('every control the UI exposes is classified: carried by the profile or deli
     'a Settings control that is not in src/save/profileSettings.js is forgotten on the next launch');
   // The keys that used to be forgotten are exposed AND carried now.
   const ids = new Set(exposed.map((e) => `${e.section}.${e.key}`));
-  for (const key of ['steeringView', 'racingDistance', 'racingHeight', 'racingLookAhead', 'racingGhost']) {
+  for (const key of ['steeringView', 'chaseTrackpad', 'racingDistance', 'racingHeight', 'racingLookAhead', 'racingGhost']) {
     assert.ok(ids.has(`gameplay.${key}`), `${key} is exposed in the UI`);
     assert.ok(PROFILE_GAMEPLAY_KEYS.includes(key), `${key} is carried by the profile`);
   }
@@ -129,6 +129,7 @@ const CHANGES = {
     hitPips: false,
     steeringView: 'racing',
     steeringViewChosen: true,
+    chaseTrackpad: 'precision',
     racingDistance: 90,
     racingRigCustom: true,
     racingHeight: 40,

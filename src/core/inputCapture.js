@@ -406,6 +406,13 @@ export function createCarriedConfirmFence(codes = CARRIED_CONFIRM_CODES) {
 // events. Temporary owners can sit above it until their disposer is called.
 const captures = new WeakMap();
 
+// Use the same ordered input transport as keys and pointer edges. A UI from
+// the previous world may dispose after its successor binds to the window.
+export function sendChaseStick(state, sample, target = globalThis.window) {
+  const flight = captures.get(target)?.flight;
+  if (flight?.state === state && sample?.type === 'chaseStick') flight.emit(sample);
+}
+
 function consume(event) {
   event.preventDefault?.();
   event.stopPropagation?.();
@@ -842,7 +849,7 @@ export function bindFlightInput({ state, bus, emit, sampleAim, cursorAim, captur
   });
   const off = bus?.on?.('ui:screenTop', capture.syncFocus);
   const flight = {
-    state, onResize,
+    state, onResize, emit,
     keyDown(e) {
       if (e.repeat && acceptRepeat && !acceptRepeat()) return;
       emit(flightKeyDownDescriptor(state, e, sampleAim));

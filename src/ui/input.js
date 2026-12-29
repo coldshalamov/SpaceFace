@@ -26,7 +26,10 @@ import {
   setGamepadGlyphSet,
   getGamepadCaptureHandler,
 } from './bindings.js';
-import { pageGamepads, publishGamepad, registerScreenHandler, selectedWorldSiteTarget } from '../core/inputCapture.js';
+import { pageGamepads, publishGamepad, registerScreenHandler, selectedWorldSiteTarget, sendChaseStick } from '../core/inputCapture.js';
+import { isChaseFlight } from '../core/flight/chaseFlight.js';
+import { createChaseTrackpad } from './chaseTrackpad.js';
+import { wallNowMs } from '../core/wallNow.js';
 import { readKeyboardLayout, resolveActionLabel } from '../data/inputBindingLabels.js';
 import { captureCommsReplayPad, resolveGamepadBindings } from '../systems/gamepad.js';
 import { MAP_FOCUS, openGalaxyMap, isMapScreenId } from './mapAuthority.js';
@@ -273,6 +276,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
   }
   const gp = ctx.gamepad;
   const pads = pageGamepads(ctx);
+  let trackpad;
   let disposed = false;
   let dockInRange = false;
   let dockStationId = null;
@@ -420,7 +424,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
   // A failed load can leave the current flight in place. Cancel a pending
   // confirmation immediately, but keep the current berth until the swap.
   for (const event of ['game:load', 'game:over', 'player:death']) {
-    unsubscribers.push(bus.on(event, cancelBiohazardDock));
+    unsubscribers.push(bus.on(event, () => { trackpad?.stop(); cancelBiohazardDock(); }));
   }
 
   function setDockRange({ stationId, inRange }) {
@@ -434,7 +438,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
   unsubscribers.push(bus.on('dock:range', setDockRange));
   const clearDockRange = () => setDockRange({ inRange: false });
   for (const event of ['save:loaded', 'game:new', 'game:exitToMenu', 'sector:exit']) {
-    unsubscribers.push(bus.on(event, clearDockRange));
+    unsubscribers.push(bus.on(event, () => { trackpad?.stop(); clearDockRange(); }));
   }
 
   // Emit the dock intent; uiRoot's dock:docked handler owns setting ui.docked + pushing the
@@ -1390,7 +1394,6 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
   }
 
   // mouse-wheel / trackpad zoom passthrough (only in flight, not over a modal).
-  // Note: ingestTrackpadWheel and onTrackpadPointer are retired so trackpads operate as standard pointers.
   // The wheel over a scrollable flight overlay (comms backlog, cargo list) scrolls that pane —
   // it must not also drive the camera zoom beneath it.
   function wheelTargetScrolls(target) {
@@ -1410,6 +1413,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     if (isPinch && typeof ev.preventDefault === 'function') ev.preventDefault();
     if (isUiInteractionFenced(state) || screenManager.isOpen() || (state.ui && state.ui.docked) || state.mode !== 'flight') return;
     if (!isPinch && wheelTargetScrolls(ev.target)) return;
+    if (trackpad && isChaseFlight(state) && trackpad.wheel(ev, wallNowMs())) return true;
 
     // Chrome turns Shift+wheel sideways, and Shift is Boost: read it as the same roll.
     const dy = Number(ev.deltaY) || (ev.shiftKey ? Number(ev.deltaX) : 0) || 0;
@@ -1523,6 +1527,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     onResize: onFlightHudResize,
     onFocus() { if (!nativeFocus) pads.focus(); },
     onBlur() {
+      trackpad?.stop();
       leashButtons = 0;
       resetPointerLeash(leash);
       if (!nativeFocus) onPadBlur();
@@ -2091,6 +2096,14 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     // A browser can deliver blur and never the matching focus. A focused document
     // is the proof, unless the desktop shell is the one reporting focus.
     if (pads.blurred && !nativeFocus && globalThis.document?.hasFocus?.() === true) pads.focus();
+    const gesture = state.settings?.gameplay?.chaseTrackpad;
+    if ((gesture === 'precision' || gesture === 'scroll') && !owner && !pads.blurred
+        && state.mode === 'flight' && !state.paused && !state.input?.blocked && !state.ui?.docked
+        && !isUiInteractionFenced(state) && state.player?.alive !== false && isChaseFlight(state)) {
+      trackpad ??= createChaseTrackpad(sample => sendChaseStick(state, sample), globalThis.window?.spacefaceTrackpad,
+        () => bus.emit('toast', { kind: 'info', text: 'Using two-finger scroll. Twist is unavailable on this device.' }));
+      trackpad.tick(gesture, wallNowMs());
+    } else if (trackpad) trackpad.stop();
     const snapshot = pads.poll();
     // The dev trace shortcut and URL opt into the same display as F3.
     if (state.frameTruth && state.frameTruth.overlayVisible !== !!hitchReadout) {
@@ -2162,12 +2175,14 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     doDock, undock, tick,
     onShellFocus(focused) {
       nativeFocus = true;
+      if (!focused) trackpad?.stop();
       if (focused) pads.focus();
       else onPadBlur();
     },
     dispose() {
       if (disposed) return;
       disposed = true;
+      trackpad?.stop();
       showHitches(false);
       cancelBiohazardDock();
       pads.handoff();

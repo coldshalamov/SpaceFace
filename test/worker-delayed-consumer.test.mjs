@@ -1257,6 +1257,9 @@ test('LIFE-34: freeze holds A at its completed tick, suppresses controls, resume
   const frozenSteps = f.clock.stepCount;
   const frozenEntities = f.state.entities;
   const pointerFrame = f.state.render?.flightPointer;
+  laneDomEvent({ type: 'chaseStick', turn: 0.5, pitch: 0, roll: 0 });
+  laneDomEvent({ type: 'chaseStick', turn: 0, pitch: 0, roll: 1 });
+  laneDomEvent({ type: 'chaseStick', turn: 0, pitch: 0, roll: 0 });
   laneDomEvent({ type: 'keydown', code: 'KeyF', pressed: true, timeStamp: 500 });
   runner.prepareWithoutAdvance();
   await f.settle();
@@ -1281,6 +1284,9 @@ test('LIFE-34: freeze holds A at its completed tick, suppresses controls, resume
   const resumed = f.appliedCommands.map(({ command }) => command.p?.d)
     .filter(d => d?.code === 'KeyF' && d?.timeStamp === 600);
   assert.equal(resumed.length, 1, 'the next command after resume applies exactly once');
+  const gestures = f.appliedCommands.map(({ command }) => command.p?.d).filter(d => d?.type === 'chaseStick');
+  assert.deepEqual(gestures.map(d => [d.turn, d.pitch, d.roll, d.cancel]), [[0, 0, 0, true]],
+    'the old pilot can release during staging without accepting steering or a roll');
 });
 
 test('LIFE-34B I1: clock requests during freeze never step behind it and resume restores the latest request', async t => {

@@ -13,6 +13,7 @@ import { flightV3 } from '../src/systems/flightV3.js';
 import { input } from '../src/systems/input.js';
 import { enhanceMobileTouch } from '../src/systems/mobile/bridge.js';
 import { createInputTapeDriver } from '../src/testing/lab/inputTape.js';
+import { createChaseTrackpad } from '../src/ui/chaseTrackpad.js';
 
 const dt = 1 / 60;
 
@@ -98,6 +99,120 @@ test('undocking clears the pilot tracer veto on the same accepted row as coastin
   assert.equal(applyRenderTableRow(pilot, undocked, 0), false);
   assert.equal(flags.docked, true, 'an older occupant cannot unpark its replacement');
   assert.equal(pilot.vel.x, 0);
+});
+
+test('trackpad steers the production Chase ship without claiming aim, holds at rest and lifts cleanly', () => {
+  const { state, host, fly, ship } = rig();
+  state.settings.gameplay.chaseTrackpad = 'precision';
+  let read, stops = 0;
+  const pad = createChaseTrackpad(d => host.ingestLaneDomEvent(d), {
+    subscribe(fn) { read = fn; return () => stops++; },
+  });
+  host._screen.active = true;
+  host._aimSource = 'pointer';
+  pad.tick('precision', 0);
+  const pair = (x, y) => [{ id: 2, x, y }, { id: 5, x: x + 26, y }];
+  read(pair(20, 40));
+  read(pair(20.5, 40.25));
+  pad.tick('precision', 10);
+  assert.equal(fly().force.x, 0);
+  read(pair(32, 28).reverse());
+  pad.tick('precision', 20);
+  assert.ok(fly().force.x > 0);
+  assert.ok(ship.bank > 0 && ship.pitch < 0);
+  assert.equal(host._aimSource, 'pointer');
+  assert.equal(state.input.fire, false);
+  assert.equal(state.input.manualFlightInput, true);
+  const turn = state.input.turnIntent;
+  assert.ok(Math.abs(turn - Math.SQRT1_2) < 1e-6);
+  fly();
+  assert.equal(state.input.turnIntent, turn, 'stationary fingers keep the chosen control position');
+  read([]);
+  fly();
+  assert.equal(state.input.turnIntent, 0);
+  assert.equal(state.input.pitchIntent, 0);
+  const stale = read;
+  pad.stop();
+  pad.tick('precision', 40);
+  stale(pair(5, 5)); stale(pair(20, 20));
+  pad.tick('precision', 50);
+  fly();
+  assert.equal(state.input.turnIntent, 0);
+  assert.equal(stops, 1);
+  pad.stop();
+});
+
+test('a twist rolls once in the chosen direction, including twist and lift in a single batch', () => {
+  for (const sign of [-1, 1]) {
+    const { state, host, fly } = rig();
+    state.settings.gameplay.chaseTrackpad = 'precision';
+    let read;
+    const pad = createChaseTrackpad(d => host.ingestLaneDomEvent(d), { subscribe(fn) { read = fn; } });
+    pad.tick('precision', 0);
+    const pair = (x,y) => [{ id: 1, x: -x, y: -y }, { id: 2, x, y }];
+    read(pair(20, 0));
+    read(pair(10, 0));
+    fly();
+    assert.ok(!state.input.breakRight && !state.input.breakLeft, 'pinch does not roll');
+    read(pair(10, sign * 10).reverse());
+    read(pair(2, sign * 16));
+    read([]);
+    fly();
+    assert.equal(state.input[sign > 0 ? 'breakRight' : 'breakLeft'], true);
+    assert.equal(state.input[sign < 0 ? 'breakRight' : 'breakLeft'], undefined);
+    assert.equal(state.input.turnIntent, 0);
+    fly();
+    assert.ok(!state.input.breakRight && !state.input.breakLeft);
+    read(pair(20, 0)); read(pair(8, sign * 10));
+    host.ingestLaneDomEvent({ type: 'blur' });
+    fly();
+    assert.ok(!state.input.breakRight && !state.input.breakLeft, 'blur clears queued twist');
+  }
+});
+
+test('opt-in scroll steering centres on silence and cannot take a mouse notch, pinch or overhead helm', () => {
+  const { state, host, fly } = rig();
+  const pad = createChaseTrackpad(d => host.ingestLaneDomEvent(d));
+  const swipe = { deltaMode: 0, deltaX: -20, deltaY: 7 };
+  assert.equal(pad.wheel(swipe, 0), false);
+  state.settings.gameplay.chaseTrackpad = 'scroll';
+  pad.tick('scroll', 10);
+  for (const patch of [{ deltaMode: 1 }, { deltaY: 100 }, { ctrlKey: true }, { shiftKey: true }]) {
+    assert.equal(pad.wheel({ ...swipe, ...patch }, 10), false);
+  }
+  assert.equal(pad.wheel(swipe, 20), true);
+  assert.equal(pad.wheel({ ...swipe, deltaX: -95 }, 21), true, 'a fast swipe must not reel the Rope');
+  pad.tick('scroll', 21);
+  fly();
+  assert.ok(state.input.turnIntent > 0 && state.input.pitchIntent < 0);
+  pad.tick('scroll', 120);
+  fly();
+  assert.equal(state.input.turnIntent, 0);
+  pad.wheel(swipe, 130);
+  pad.tick('scroll', 131);
+  state.settings.gameplay.steeringView = 'overhead';
+  state.settings.gameplay.steeringViewChosen = true;
+  fly();
+  assert.equal(state.input.turnIntent, 0);
+  assert.equal(state.input.pitchIntent, undefined);
+  state.settings.gameplay.steeringView = 'racing';
+  fly();
+  assert.equal(state.input.turnIntent, 0, 'no old steering after switching back');
+});
+
+test('a missing Precision API reports the fallback once and still permits two-finger steering', () => {
+  const messages = [];
+  let warned = 0;
+  const pad = createChaseTrackpad(d => messages.push(d), { subscribe(cb) { cb(null); } }, () => warned++);
+  for (let i = 0; i < 2; i++) {
+    pad.tick('precision', 1);
+    assert.equal(pad.wheel({ deltaMode: 0, deltaX: -20, deltaY: 0 }, 5), true);
+    pad.tick('precision', 10);
+    assert.ok(messages.at(-1).turn > 0);
+    pad.stop();
+    assert.equal(messages.at(-1).cancel, true);
+  }
+  assert.equal(warned, 1);
 });
 
 test('manual chase converts W/S to dive/climb and A/D to bank plus physical steering', () => {

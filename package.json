@@ -732,6 +732,7 @@
       "assets/brand/exports/spaceface-launcher-256.png",
       "assets/brand/exports/spaceface.ico",
       "electron/main.cjs",
+      "electron/chaseTrackpad.cjs",
       "electron/cacheSwitches.cjs",
       "electron/preload.cjs",
       "electron/autoUpdate.cjs",
@@ -795,5 +796,8 @@
     "three": "0.186.1",
     "three-mesh-bvh": "^0.9.15",
     "three.quarks": "^0.17.1"
+  },
+  "optionalDependencies": {
+    "koffi": "3.6.0"
   }
 }

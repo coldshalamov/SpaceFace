@@ -1959,6 +1959,9 @@ async function createWindow() {
     requestQuitPreparation();
   });
   installWindowSecurity(win, gameUrl);
+  if (process.platform === 'win32' && typeof win.hookWindowMessage === 'function') {
+    require('./chaseTrackpad.cjs').installChaseTrackpad(win, ipcMain, gameUrl);
+  }
   // BrowserWindow.loadURL() can reject with ERR_ABORTED when the already-committed canonical page
   // reloads itself before Electron settles the original promise. That is no longer a startup
   // failure. Observe the main-frame commit directly rather than inferring it from promise timing.

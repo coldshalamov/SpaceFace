@@ -627,7 +627,7 @@ const RESET_SKIP = Object.freeze({
 // fallback explicitly is what returns a stored profile to it (a profile merge cannot delete a key).
 const RESET_FALLBACKS = Object.freeze({
   gameplay: Object.freeze({
-    steeringView: 'auto', racingRigCustom: false, racingDistance: RACING_RIG_DEFAULT.distance,
+    steeringView: 'auto', chaseTrackpad: 'off', racingRigCustom: false, racingDistance: RACING_RIG_DEFAULT.distance,
     racingHeight: RACING_RIG_DEFAULT.height, racingLookAhead: RACING_RIG_DEFAULT.lookAhead,
     velocityVectoring: true, damageNumbers: true, powerFire: 'press',
   }),
@@ -1284,6 +1284,14 @@ export const settingsScreen = {
       ], (v) => { this._set(ctx, 'gameplay', 'steeringViewChosen', true); this._set(ctx, 'gameplay', 'steeringView', v); });
       const viewButton = gamepadButtonLabels('steeringView', resolveGamepadBindings(s)).join(' / ');
       build.note(`Switch views with Backslash${viewButton ? ' or ' + viewButton : ''}. In 3D chase, bank or pitch to start cruising. Release to level out. Brake to stop. Auto uses third person in races and timed runs, which keep throttle and steering. Mission camera locks release automatically.`);
+      rowSelect('Chase trackpad', () => g.chaseTrackpad || 'off', [
+        ['off', 'Off'],
+        ...(globalThis.window?.spacefaceTrackpad ? [['precision', 'Two fingers + twist']] : []),
+        ['scroll', 'Two-finger scroll'],
+      ], (v) => this._set(ctx, 'gameplay', 'chaseTrackpad', v));
+      build.note('Aim with one finger and click to fire. Slide two fingers to bank or pitch. Lift to level out.'
+        + (globalThis.window?.spacefaceTrackpad ? ' On a Windows Precision touchpad, twist to roll.' : '')
+        + ' Scroll mode steers instead of zooming or reeling. Pinch still zooms.');
       const adjustRig = (key, value, persist) => {
         // Start a new adjustment from the displayed values, including on a legacy profile.
         const rig = racingRigOf(s);

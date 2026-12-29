@@ -13,6 +13,7 @@ function sampleKey(env) {
   switch (d.type) {
     case 'mousemove':
     case 'pointermove': return 'motion';
+    case 'chaseStick':
     case 'cursorProjection': return d.type;
     case 'gamepadFrame': return d.edge === false ? d.type : null;
     case 'touchFrame':
