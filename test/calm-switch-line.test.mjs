@@ -45,7 +45,8 @@ function paintedCard(runsStarted) {
     getElementById: (id) => (id === 'boot-overlay' ? overlay : null),
   });
   const bus = createBus();
-  const presenter = createLoadingPresenter({ bus, document: doc, state: { mode: 'loading', settings: {} }, runsStarted });
+  const presenter = createLoadingPresenter({ bus, document: doc, state: { mode: 'loading', settings: {} } });
+  presenter.setPromptSource({ device: () => 'keyboard', onChange: () => {}, runsStarted });
   return { bus, presenter, overlay };
 }
 

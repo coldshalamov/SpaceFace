@@ -94,6 +94,7 @@ import { loadModelTruthCensusRelease } from './data/modelTruth.js';
 import { fetchBootText } from './runtime/bootFetch.js';
 import { ensureLocaleReady, setGameLocale, startupLocale } from './localization/sourceText.js';
 import { runtimeAssetUrl } from './core/runtimeAssetUrl.js';
+import { swarmRunsStarted } from './ui/crucibleLaunch.js';
 
 // Debug surfaces (the mutable window.SF handle + boot logs) are exposed outside production bundles.
 // Launcher URLs stay identical for browser/Electron; release/debug behavior must not fork gameplay.
@@ -332,7 +333,10 @@ async function bootBody(handoff = null) {
     const disposeClips = bindFlightClipCapture(state, bus);
 
     const loadingPresenter = handoff ? handoff.loadingPresenter : createLoadingPresenter({ document, bus, state });
-    loadingPresenter.setPromptSource({ device: getPromptDevice, glyph: gamepadGlyphForAction, onChange: onPromptControlsChanged });
+    loadingPresenter.setPromptSource({
+      device: getPromptDevice, glyph: gamepadGlyphForAction, onChange: onPromptControlsChanged,
+      runsStarted: swarmRunsStarted,
+    });
     const startupReportControl = handoff ? handoff.startupReportControl : mountStartupReportControl({ document, state, bus });
     // SFQ-B228: the same instance showBootError uses — one pane owner over #boot-overlay.
     let failurePresenter = bootRecoveryPresenter();

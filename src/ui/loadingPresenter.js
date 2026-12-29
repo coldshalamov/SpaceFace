@@ -17,7 +17,6 @@ import {
   flightCardRows,
   flightCardTouchRows,
 } from './loadingFlightCard.js';
-import { swarmRunsStarted } from './crucibleLaunch.js';
 
 // The words follow the load reason (launchStage below): only Continue reads the restore line; a Swarm
 // run enters the Foundry; every other load, and a load with no reason at all, reads the plain launch line.
@@ -259,7 +258,7 @@ export function installLoadingReadiness(mod) {
   for (const wake of Array.from(readinessWaiters)) { try { wake(); } catch (_) { /* a presenter's own problem */ } }
 }
 
-export function createLoadingPresenter({ document, bus, state, stall = {}, runsStarted } = {}) {
+export function createLoadingPresenter({ document, bus, state, stall = {} } = {}) {
   if (!document || !bus || typeof bus.on !== 'function') return NOOP;
   const overlay = document.getElementById?.('boot-overlay');
   if (!overlay) return NOOP;
@@ -407,11 +406,12 @@ export function createLoadingPresenter({ document, bus, state, stall = {}, runsS
     const touch = document.documentElement?.getAttribute?.('data-sf-mobile') === '1' || host.matchMedia?.('(pointer: coarse)').matches;
     const rows = touch ? flightCardTouchRows()
       : flightCardRows(state || undefined, prompts?.device() === 'gamepad' ? prompts.glyph : null);
-    // The run counter advances during launch. Read it once, only for Swarm.
+    // The title paints before the game and its profile reader are available.
+    // Sample once when Swarm starts, before the launch advances the counter.
     if (calmLineLatched === undefined) {
       try {
         calmLineLatched = scene === 'swarm' && !scoredScene()
-          ? flightCardCalmLine(typeof runsStarted === 'function' ? runsStarted() : swarmRunsStarted())
+          ? flightCardCalmLine(prompts?.runsStarted?.())
           : null;
       } catch { calmLineLatched = null; }
     }
