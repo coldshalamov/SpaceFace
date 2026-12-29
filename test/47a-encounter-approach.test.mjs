@@ -144,6 +144,43 @@ test('a warned pilot cancels sideways slip throughout the warning, including a b
   }
 });
 
+test('a warned specialist damps a clear crossing without thrusting out against the line', () => {
+  // The two observed specialist warnings after asteroid 7 struck the spindle.
+  for (const [tick, x, z, vx, vz, lx, lz, lvx, lvz] of [
+    [10732, 255, -454, -120, -50, 224, -477, 29, -98],
+    [10733, 258, -456, -127, -47, 224, -479, 29, -105],
+  ]) {
+    const { route, pilot, load, state, rock } = crossingTow();
+    rock.alive = false;
+    Object.assign(pilot, { radius: 14, pos: { x, z }, vel: { x: vx, z: vz } });
+    Object.assign(load, { pos: { x: lx, z: lz }, vel: { x: lvx, z: lvz } });
+    ensureCombatState(state).attachments.byId.line = {
+      state: 'active', ownerId: pilot.id, targetId: load.id, nearBreakWarned: true,
+    };
+    const { moveX, moveZ, brake } = route.steer(tick, {});
+    assert(!brake && Math.hypot(moveX, moveZ) > .5);
+    assert(Math.abs((lx - x) * moveX + (lz - z) * moveZ) < 1e-9, 'keep thrust across the line');
+    assert((lvx - vx) * moveX + (lvz - vz) * moveZ > 0, 'oppose sideways slip');
+  }
+});
+
+test('warning recovery still brakes for the load and respects an intervening rock', () => {
+  const { route, pilot, load, state, rock } = crossingTow();
+  Object.assign(pilot, { radius: 14, pos: { x: 0, z: 0 } });
+  Object.assign(load, { pos: { x: 40, z: 0 }, vel: { x: -70, z: 0 } });
+  ensureCombatState(state).attachments.byId.line = {
+    state: 'active', ownerId: pilot.id, targetId: load.id, nearBreakWarned: true,
+  };
+  assert(route.steer(10733, {}).moveX < -.5, 'brake a head-on approach');
+  load.vel.z = 115;
+  const clear = route.steer(10734, {});
+  assert(Math.abs(clear.moveX) < 1e-9 && clear.moveZ > .5);
+  Object.assign(rock, { pos: { x: 12, z: 16 }, radius: 6, vel: { x: 0, z: 0 } });
+  const blocked = route.steer(10735, {});
+  assert(12 * blocked.moveX + 16 * blocked.moveZ <= 1e-9, 'never thrust into the rock');
+  assert(blocked.moveZ > 0, 'still oppose the crossing');
+});
+
 test('restoring a tow discards the old course and reads the restored winch without a new latch', () => {
   const { route, pilot, load, state, rock } = crossingTow();
   rock.alive = false;

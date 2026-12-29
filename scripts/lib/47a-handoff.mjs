@@ -188,11 +188,25 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
           // radial speed, yet pull the rope taut on the far side in one tick.
           // Only close the free space between the hulls, at most at tow speed.
           const span = Math.hypot(rx, rz);
-          const gap = Math.max(0, span - ship.radius - load.radius);
+          const touch = ship.radius + load.radius;
+          const gap = Math.max(0, span - touch);
           const seconds = LINE_ENVELOPE.warningTicks * SIM_DT;
           const close = Math.min(TOW_SPEED, gap / seconds) / (span || 1);
-          dx = load.vel.x - ship.vel.x + rx * close;
-          dz = load.vel.z - ship.vel.z + rz * close;
+          const vx = load.vel.x - ship.vel.x, vz = load.vel.z - ship.vel.z;
+          dx = vx + rx * close;
+          dz = vz + rz * close;
+          // If the closing hulls will pass clear during the warning, spend thrust
+          // damping sideways slip. Keep the outward brake for a collision course.
+          const alongLine = rx * dx + rz * dz;
+          if (alongLine < 0) {
+            const speed2 = vx * vx + vz * vz;
+            const cross = rx * vz - rz * vx;
+            if (-(rx * vx + rz * vz) <= seconds * speed2 && cross * cross > touch * touch * speed2) {
+              const radial = alongLine / (span * span);
+              dx -= rx * radial;
+              dz -= rz * radial;
+            }
+          }
           // A rock can be behind the tow midpoint but still between pilot and spindle.
           // Cap the closing velocity at its face, keeping the tangential correction.
           let excess = 0, cutX = 0, cutZ = 0;
