@@ -64,7 +64,13 @@ priv fn fill(h: [u32], b: [f32], u: [u32], o: [f32], mut g: [u32], mut c: [f32])
     let cells = (cols * cols).to_u64()
     let items = g_items(h)
     let where_ = g_cells(h)
-    for i in 0..cells { g[i + 1] += g[i] }
+    // The previous end is already in hand. Don't reload it from the
+    // neighbouring cell on both passes through the grid each step.
+    let end: u32 = 0
+    for i in 0..cells {
+        end += g[i + 1]
+        g[i + 1] = end
+    }
     let i = h[H_ON].to_u64()
     while i > 0 {
         i -= 1
