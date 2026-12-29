@@ -444,6 +444,11 @@ function createBindFlightProgram(maps) {
       vertexShader: p.vertexShader, fragmentShader: p.fragmentShader,
     });
   }
+  function surfaceEntry(p, key) {
+    const entry = maps.surfaceBySource.get(key);
+    if (entry && p.alphaTest && maps.cutSurfaces && !maps.cutSurfaces.has(entry.surface.name)) return null;
+    return entry;
+  }
   function lookup(p, sourceKey) {
     if (!sourceKey) return null;
     const inlineKey = inlineSourceKey(p);
@@ -456,8 +461,8 @@ function createBindFlightProgram(maps) {
     }
     if (SURFACES.has(p.shaderID)) {
       const key = plainKey(p, sourceKey);
-      const entry = maps.surfaceBySource.get(key);
-      if (entry && !(p.alphaTest && maps.cutSurfaces && !maps.cutSurfaces.has(entry.surface.name))) {
+      const entry = surfaceEntry(p, key);
+      if (entry) {
         return { kind: 'surface', family: entry.surface.name, mode: entry.mode, key };
       }
       if (findInline(p)) return { kind: 'inline', family: null, mode: 'inline', key: inlineKey };
@@ -490,7 +495,7 @@ function createBindFlightProgram(maps) {
   let pendingSurfaceMiss = null;
   if (p.shaderID && !existing && sourceKey) {
     const key = plainKey(p, sourceKey);
-    const entry = SURFACES.has(p.shaderID) ? maps.surfaceBySource.get(key) : null;
+    const entry = SURFACES.has(p.shaderID) ? surfaceEntry(p, key) : null;
     const inline = !entry && !!findInline(p);
     if (inline) delete p.flightProgramMiss;
     if (!entry && !inline && !p.flightProgramMiss && !p.flightSurface) {

@@ -47,10 +47,15 @@ test('a cut material is a miss in a family that declares no cut program', () => 
   const family = surfaces.find(s => s.name === 'illustrated');
   const [vertexShader, fragmentShader] = ['cut vertex', 'cut fragment'];
   const keyed = { ...family, keys: [spacefaceProgramSourceKey(vertexShader, fragmentShader, false)] };
-  const look = (alphaTest, declaredCut) => createFlightProgramFactory({
-    effects: [], surfaces: [keyed], collection: [{ surface: 'illustrated', alphaTest: declaredCut }],
-  }).lookup({ shaderID: 'physical', vertexShader, fragmentShader, alphaTest }, spacefaceProgramSourceKey);
-  assert.ok(!look(false, false).missing);
-  assert.ok(!look(true, true).missing);
-  assert.equal(look(true, false).missing, true);
+  for (const [alphaTest, declaredCut] of [[false, false], [true, true], [true, false]]) {
+    const table = createFlightProgramFactory({
+      effects: [], surfaces: [keyed], collection: [{ surface: 'illustrated', alphaTest: declaredCut }],
+    });
+    const material = { shaderID: 'physical', vertexShader, fragmentShader, alphaTest, uniforms: {} };
+    const lookup = table.lookup(material, spacefaceProgramSourceKey);
+    assert.equal(!!lookup.missing, alphaTest && !declaredCut);
+    table.bind(material, null, spacefaceProgramSourceKey);
+    assert.equal(material.flightSurface, lookup.family);
+    assert.equal(material.flightProgramMiss?.kind, lookup.missing ? 'surface' : undefined);
+  }
 });
