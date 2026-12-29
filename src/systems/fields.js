@@ -409,7 +409,6 @@ export const fields = {
     this._affected = this._fieldStepAccelerator.affectedView;
     this._fieldForcePass = 0;
     this._massStateFields = new Map();
-    this._massStateStrengths = new Map();
     // PB-ORD-B pin watch: bodies already inside a pin-capable field this force pass.
     this._pinWatch = [];
     this._pinWatchSeen = new Set();
@@ -2227,36 +2226,28 @@ export const fields = {
     return queryPhysicalBodies(state, field.center, envelope, this.helpers, out, opts);
   },
 
-  _considerMassState(field, entity) {
+  _considerMassState(field, entity, slot) {
     if (!field || field.tag != null || field.ownerId == null) return;
     if (field.kind !== FIELD_KINDS.WELL && field.kind !== FIELD_KINDS.REPULSOR) return;
     if (!MASS_STATE_TYPES.has(entity.type) || String(entity.id) === String(field.ownerId)) return;
     // PQ-147.03 — a primed light is ammunition. Pinning it would park the detonator in the clump.
     if (field.kind === FIELD_KINDS.WELL && this._isPrimedLight(entity, this.state)) return;
-    fieldRawAcceleration(field, entity.pos.x, entity.pos.z, this._massStateAccel);
-    const strength = this._massStateAccel.ax * this._massStateAccel.ax
-      + this._massStateAccel.az * this._massStateAccel.az;
-    if (!(strength > 0)) return;
-    const previousField = this._massStateFields.get(entity);
-    if (previousField) {
-      const prevPol = massStatePolarity(previousField.kind);
-      const nextPol = massStatePolarity(field.kind);
-      if (prevPol && nextPol && prevPol !== nextPol) {
-        // Opposite polarity: the newer field is the counterplay verb. Strength does not
-        // veto it — a Well sitting on a body must not swallow a later Repulsor.
-        const prevCreated = finite(previousField.createdAt);
-        const nextCreated = finite(field.createdAt);
-        const newer = nextCreated > prevCreated
-          || (nextCreated === prevCreated && String(field.id) > String(previousField.id));
-        if (!newer) return;
-        this._massStateStrengths.set(entity, strength);
-        this._massStateFields.set(entity, field);
-        return;
-      }
+    const previous = slot.massField;
+    const opposite = previous && massStatePolarity(previous.kind) === -massStatePolarity(field.kind);
+    if (opposite) {
+      // An older opposing field cannot win the status, whatever its strength.
+      // Both fields still contribute to the independent force sum.
+      const prevCreated = finite(previous.createdAt);
+      const nextCreated = finite(field.createdAt);
+      if (nextCreated < prevCreated || (nextCreated === prevCreated && String(field.id) <= String(previous.id))) return;
     }
-    const previous = this._massStateStrengths.get(entity);
-    if (previous != null && previous >= strength) return;
-    this._massStateStrengths.set(entity, strength);
+    const raw = fieldRawAcceleration(field, entity.pos.x, entity.pos.z, this._massStateAccel);
+    const strength = raw.ax * raw.ax + raw.az * raw.az;
+    if (!(strength > 0) || (!opposite && slot.massStrength >= strength)) return;
+    // The force pass already owns a slot for this lifetime. Keep only the
+    // ordered winners map for the published pin read.
+    slot.massStrength = strength;
+    slot.massField = field;
     this._massStateFields.set(entity, field);
   },
 
@@ -2338,7 +2329,6 @@ export const fields = {
         this._pinWatch.length = 0;
         this._pinWatchSeen.clear();
         this._massStateFields.clear();
-        this._massStateStrengths.clear();
         if (this._inertTouched) this._inertTouched.clear();
         this._flushInertOccupancy();
       }
@@ -2349,7 +2339,6 @@ export const fields = {
     this._pinWatch.length = 0;
     this._pinWatchSeen.clear();
     this._massStateFields.clear();
-    this._massStateStrengths.clear();
 
     // Data-oriented hot path: one shared membership gather, cached body admission rows,
     // and a flat force pass. The accelerator owns only discovery/sampling; the gameplay

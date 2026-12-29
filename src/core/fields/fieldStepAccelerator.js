@@ -148,6 +148,7 @@ function createEntitySlot() {
     },
     affectedPass: 0,
     affectedIndex: -1,
+    massField: null, massStrength: 0,
     firstMeta: null, energiser: null, passiveEnv: false, envHasDamping: false, envHasCone: false, envDriven: false,
     sortDistSq: 0,
     feedback: { ax: 0, az: 0, tick: -1, pass: 0, generation: null, fields: null },
@@ -314,6 +315,8 @@ export function createFieldStepAccelerator() {
       slot.affectedPass = 0;
       slot.affectedIndex = -1;
       slot.feedback.fields = null;
+      slot.massField = null;
+      slot.massStrength = 0;
     }
 
     // Match physicalEffects.eligible(entity, true) exact logic and normalization side-effects.
@@ -388,6 +391,8 @@ export function createFieldStepAccelerator() {
       affectedSlots[i].feedback.fields = null;
       affectedSlots[i].energiser = null;
       affectedSlots[i].firstMeta = null;
+      affectedSlots[i].massField = null;
+      affectedSlots[i].massStrength = 0;
       affectedSlots[i] = null;
       affectedFields[i] = null;
     }
@@ -455,7 +460,7 @@ export function createFieldStepAccelerator() {
       slot.envDriven ||= fm.isDriven;
     }
     if (!slot.energiser && (slot.isShipOrDrone ? fm.energisesShip : fm.energisesOther)) slot.energiser = fm.field;
-    if (fm.isPin) sys._considerMassState(field, entity);
+    if (fm.isPin) sys._considerMassState(field, entity, slot);
     return true;
   }
 
@@ -766,7 +771,6 @@ export function createFieldStepAccelerator() {
     const tickInt = tick | 0;
     const energisedUntil = now + 3;
 
-    const hasMassStates = sys._massStateFields.size > 0;
     const hitches = rt.hitches;
     let hasAnyHitch = false;
     if (hitches) {
@@ -812,10 +816,7 @@ export function createFieldStepAccelerator() {
       const first = slot.firstMeta;
       const mfLen = mf.length;
 
-      if (hasMassStates) {
-        const massStateField = sys._massStateFields.get(e);
-        if (massStateField) sys._refreshMassState(state, e, massStateField);
-      }
+      if (slot.massField) sys._refreshMassState(state, e, slot.massField);
 
       // Ambient drift never moves a loose floor body. Preserve membership
       // and mass pins above. A punch front can still emit its own contact.

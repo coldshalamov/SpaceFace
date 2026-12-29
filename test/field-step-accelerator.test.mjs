@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 
 import { createSimulation } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
+import { stampOccupantGeneration } from '../src/core/entity.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { sampleFieldAcceleration } from '../src/core/fields/fieldKernel.js';
 import { fieldBodyProfile } from '../src/core/fields/fieldReadModel.js';
@@ -71,6 +72,39 @@ test('wired overlapping wells use grid membership and deliver one impulse per bo
     (fieldsSys.readAcceptedFieldOwnerIds(body) || []).sort(),
     ['owner-a', 'owner-b'],
   );
+});
+
+test('overlapping pins keep the winning status separate from summed force and forget the prior occupant', t => {
+  const sim = createSimulation({ seed: 42, systems: [fieldOwner] });
+  t.after(() => sim.dispose());
+  const { state } = sim, owner = sim.registry.get('fields');
+  state.mode = 'flight';
+  state.simTime = 10;
+  const body = sim.spawn({ type: 'wreck', pos: { x: 20, z: 0 }, vel: { x: 0, z: 0 }, radius: 3,
+    physicsBody: { schemaVersion: 1, dynamic: true, mass: 40, radius: 3, inertiaY: 90, revision: 0 } });
+  const add = (id, kind, strength, createdAt, x = 0) => owner._kernel.register({
+    id, kind, center: { x, z: 0 }, radius: 100, ownerId: 101, strength, createdAt, durationS: Infinity,
+  });
+  add('a', 'well', 20, 1);
+  add('b', 'well', 30, 1);
+  add('c', 'repulsor', 10, 2); // Newer polarity wins even though weaker.
+  add('d', 'well', 500, 1);   // Older, still contributes to the force.
+  add('e', 'well', 700, 3, 20); // At the center, so no acceleration or pin.
+  sim.step();
+  const pin = () => state.fields.familyRead.pin.rows.find(row => row.id === body.id && row.phase === 'held');
+  assert.equal(pin().fieldId, 'c');
+  assert.equal(state.combat.entities[body.id].pendingStatuses[0].actionId, 'field:c');
+  const expected = sampleFieldAcceleration(body.pos, null, owner.kernelList(), state.simTime, fieldBodyProfile(body, state));
+  const impulses = consumePhysicsCommand(body).impulses;
+  assert.equal(impulses.length, 1);
+  assert.equal(impulses[0].x, expected.ax * 40 * (1 / 60));
+  for (const id of ['c', 'd', 'e']) owner._kernel.unregister(id);
+  sim.step();
+  assert.equal(pin().fieldId, 'b', 'stronger field of the same polarity');
+  stampOccupantGeneration(state, body);
+  owner._kernel.unregister('b');
+  sim.step();
+  assert.equal(pin().fieldId, 'a', 'no stronger pin survives slot reuse');
 });
 
 test('classified fields catch loose debris through the step grid and leave dormant terrain asleep', t => {
