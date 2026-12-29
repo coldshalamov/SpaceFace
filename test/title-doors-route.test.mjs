@@ -412,6 +412,9 @@ test('Swarm cannot reuse a released key or wait out a finished run', () => {
 
 test('the browser keeps the gatehouse stop through real W, S and W edges', () => {
   withSwarmFlight(({ state, pos, keys, frame }) => {
+    window.SF.simLaneDiag = () => ({ poseTable: {
+      active: true, mode: 'shared', simTime: state.simTime, playerPose: { ...pos, occupantGeneration: 0 },
+    } });
     readTitleFlight({ swarm: true, watchKeys: true });
     keys.keydown({ code: 'KeyW' });
     state.simTime += 3;
@@ -433,6 +436,34 @@ test('the browser keeps the gatehouse stop through real W, S and W edges', () =>
     frame();
     assert.equal(window.__sfTitleKey.result, false, 'still coasting away from the stop');
     pos.x -= 20;
+    frame();
+    assert.equal(window.__sfTitleKey.result, true);
+  });
+});
+
+test('the worker clock cannot turn a stale Swarm spawn picture into a wall', () => {
+  withSwarmFlight(({ state, pos, keys, frame }) => {
+    // Boot 52447651919 ordered reverse at the untouched launch position.
+    Object.assign(pos, { x: -1900, z: -2200 });
+    state.simTime = 3.75;
+    const player = state.entities.get(1);
+    player.occupantGeneration = 7;
+    const poseTable = { active: true, tick: 225, simTime: state.simTime,
+      playerPose: { ...pos, occupantGeneration: 7 } };
+    window.SF.simLaneDiag = () => ({ poseTable });
+    readTitleFlight({ swarm: true, watchKeys: true });
+    keys.keydown({ code: 'KeyW' });
+    state.simTime = 6.266;
+    frame();
+    assert.equal(window.__sfTitleKey.result, false, 'no new worker pose');
+    Object.assign(poseTable, { tick: 376, simTime: state.simTime });
+    poseTable.playerPose.occupantGeneration = 6;
+    frame();
+    assert.equal(window.__sfTitleKey.result, false, 'wrong life');
+    poseTable.playerPose = { x: -2202.41, z: -2126.31, occupantGeneration: 7 };
+    frame();
+    assert.equal(window.__sfTitleKey.result, false, 'neither reverse nor pass until the pose reaches the page');
+    Object.assign(pos, { x: -2202.41, z: -2126.31 });
     frame();
     assert.equal(window.__sfTitleKey.result, true);
   });

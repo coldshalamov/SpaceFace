@@ -94,6 +94,17 @@ export function readTitleFlight({ swarm, from, moving, backing, watchKeys, held 
   }
   if (swarm ? forward > 1 : distance > 1) return true;
   if (swarm && !chase && distance <= 1 && simTime > from.simTime + 2 && dz > 0.05) {
+    // A lean worker reply can advance simTime before the next draw applies
+    // its pose. Keep W held until the same pilot's current picture agrees
+    // with the stop. A worker-only displacement cannot pass the route.
+    const table = window.SF.simLaneDiag?.()?.poseTable;
+    if (table?.mode === 'shared' || table?.active) {
+      const pose = table.playerPose;
+      if (held) held.stopCheck = { tick: table.tick, simTime: table.simTime, pose };
+      if (!table.active || !(table.simTime > from.simTime + 2) || !pose
+        || pose.occupantGeneration !== (player.occupantGeneration ?? 0)
+        || !(Math.hypot(pose.x - x, pose.z - z) <= 1)) return false;
+    }
     return { backAway: true, simTime, x, z, rot: player.rot };
   }
   return false;

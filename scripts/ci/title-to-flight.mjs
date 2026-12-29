@@ -102,7 +102,10 @@ async function fly(page, mode) {
         const flight = await page.evaluate(() => {
           const s = window.SF?.state;
           const pilot = s?.entities?.get(s.playerId);
+          const table = window.SF?.simLaneDiag?.()?.poseTable;
           return { tick: s?.tick, time: s?.simTime, wave: s?.run?.wave, phase: s?.run?.phase,
+            poseTick: table?.tick, poseTime: table?.simTime, workerPose: table?.playerPose,
+            poseAgeMs: table?.ageMs, pilotLife: pilot?.occupantGeneration,
             screensHidden: document.getElementById('screens')?.getAttribute('aria-hidden'),
             ships: [...(s?.entities?.values() ?? [])].filter(e => e !== pilot && e.alive && e.type === 'ship').length,
             hull: pilot?.hull, x: pilot?.pos?.x, z: pilot?.pos?.z, moveZ: s?.input?.moveZ,
