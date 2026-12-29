@@ -49,7 +49,9 @@ test('the early Reaver carries its jaws and furnace through all three pooled Rig
       assert.ok(material.emissive.r > 5 * material.emissive.g);
     }
   }
-  assert.ok(added[2] > 0 && added[2] < 350 && added[1] < 600 && added[0] < 1650, added.join('/'));
+  // The fight-distance tier keeps every fitted mark; only the far tier is cut down.
+  assert.equal(added[1], added[0], added.join('/'));
+  assert.ok(added[2] > 0 && added[2] < 350 && added[0] < 1650, added.join('/'));
 });
 
 test('the Quiet, Corsair and Hook conversions retain their own paint and profiles', () => {

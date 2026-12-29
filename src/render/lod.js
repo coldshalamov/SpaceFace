@@ -34,8 +34,8 @@ export const LOD_DWELL_S = 1.5;
 // prop bands above: whole-ship families swap a live GLB, so the numbers are sized against the
 // measured top-down distribution — ordinary fighters project ~390-600 px at the default camera
 // and ~180-220 px at the manual zoom-out limit (the legacy 96/32 bands sat below every hull and
-// demotion could never engage). Demote boundaries sit just above the zoomed-out fighter band so
-// a crowd surveyed from afar drops a tier while the default camera never crosses one. LOD1 keeps
+// demotion could never engage). Those readings came from the cull envelope; fed the hull (below),
+// small ships cross the first band at the default camera and big ones only from further out. LOD1 keeps
 // silhouette and materials, so under ~240 px (~27% of a 900 px-high viewport) the sibling swap is
 // sub-perceptible; under ~110 px the bare hull is the same speck either way — a size ships only
 // reach while riding speed zoom. Promote boundaries must clear the measured px jitter: a surveyed
@@ -81,8 +81,9 @@ export function shipLodMatrixSnapshot(matrix, previous) {
   return new Float64Array(values);
 }
 
-// Conservative diameter of the drawn sphere in CSS pixels. The near side of the sphere is
-// deliberately used for the bound, including off-axis perspective enlargement.
+// Extent of the drawn sphere on screen in CSS pixels: its exact outline, the larger of the two axes,
+// so it is never under the sphere. A looser bound let screen position pick the tier: it read 1.8x
+// for a ship at the side of a 16:9 view, so the same hull held full detail there.
 export function projectedShipDiameterPx(pos, radius, camera, viewport) {
   const height = Number(viewport?.height);
   const r = Number(radius);
@@ -99,9 +100,10 @@ export function projectedShipDiameterPx(pos, radius, camera, viewport) {
   if (camera.isOrthographicCamera) return r * height * Math.max(Math.abs(p[5]), Math.abs(p[0]) * (Number(viewport.width) || height) / height);
   if (!camera.isPerspectiveCamera) return Infinity;
   const aspect = (Number(viewport.width) || height) / height;
-  const vertical = Math.abs(p[5]) * (depth + Math.abs(y));
-  const horizontal = Math.abs(p[0]) * aspect * (depth + Math.abs(x));
-  return r * height * Math.max(vertical, horizontal) / (depth * (depth - r));
+  const clear = depth * depth - r * r;
+  const vertical = Math.abs(p[5]) * Math.sqrt(clear + y * y);
+  const horizontal = Math.abs(p[0]) * aspect * Math.sqrt(clear + x * x);
+  return r * height * Math.max(vertical, horizontal) / clear;
 }
 
 // The sphere the ship tier selector projects. The bands above are written in on-screen pixels of
@@ -112,7 +114,7 @@ export function projectedShipDiameterPx(pos, radius, camera, viewport) {
 // as 159 px and held its 21-draw, 9,900-triangle body; bastions 208-241 px across were reported as
 // 505-571 px. The reading was 2.4 to 3 times the hull, so no band engaged where its own reasoning
 // said it should. The selector is now fed the hull: its radius times this overhang. With 1.6 the
-// reading is still on the generous side (after: wasps about 50 px long read 106-127 px; the drawn
+// reading is still on the generous side (wasps about 50 px long read about 100 px; the drawn
 // box a bastion fills is about 1.6 times its collision diameter).
 export const SHIP_LOD_HULL_OVERHANG = 1.6;
 export function shipLodSphereRadius(entityRadius, fallbackRadius) {

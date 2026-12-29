@@ -248,7 +248,9 @@ function furnace(sheet) {
 }
 
 export function fitRaiderPlates(mesh, row, level, lamp) {
-  const sheet = new Sheet(level, lamp);
+  // The middle tier flies at fight distance, where the flecks, scratches and bevelled cuts still
+  // cover pixels: it wears the full set. Only the far tier drops them.
+  const sheet = new Sheet(level === 2 ? 2 : 0, lamp);
   if (lamp) furnace(sheet);
   else {
     for (const s of [-1, 1]) { wing(sheet, s); cutters(sheet, s); }
