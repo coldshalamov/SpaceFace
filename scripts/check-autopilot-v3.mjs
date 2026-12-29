@@ -876,7 +876,8 @@ async function runProductionRecoveredCeresCorridorScenario() {
       const obstacles = state.entityList.flatMap((entity) => {
         if (!entity || entity.id === player.id || entity.alive === false || entity.collides === false) return [];
         const data = entity.data || {};
-        if (data.heistNinthDoor !== true && data.terrainAnchor !== true) return [];
+        if (data.heistNinthDoor !== true && data.terrainAnchor !== true
+            && data.activityCollisionAnchorSlotId !== 'ceres_ambush_collision_anchor') return [];
         const radius = entity.physicsBody?.radius ?? entity.radius;
         if (!Number.isFinite(entity.pos?.x) || !Number.isFinite(entity.pos?.z)
             || !Number.isFinite(radius)) return [];
