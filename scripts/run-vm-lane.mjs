@@ -138,7 +138,7 @@ execFileSync(process.execPath, ['scripts/check-committed-boot-dependencies.mjs',
 });
 for (const sha of [baseline, candidate]) {
   if (!sha) continue;
-  try { git(['cat-file', '-e', `${sha}^{commit}`]); }
+  try { git(['--no-lazy-fetch', 'cat-file', '-e', `${sha}^{commit}`]); }
   catch { throw new Error(`Fetch the pinned source before running: git fetch --depth=1 origin ${sha}`); }
 }
 if (lane === '2') {

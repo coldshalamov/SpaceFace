@@ -50,7 +50,11 @@ function fail(message) {
 
 function git(args) {
   try {
-    return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8' }).trim();
+    // This report asks what the checkout can prove. A missing reference
+    // must become "stale" without implicitly downloading its history.
+    return execFileSync('git', args, {
+      cwd: ROOT, encoding: 'utf8', env: { ...process.env, GIT_NO_LAZY_FETCH: '1' },
+    }).trim();
   } catch {
     return null;
   }
