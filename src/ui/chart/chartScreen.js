@@ -4,6 +4,7 @@ import { getCinderglassJobMapMarkers } from '../../features/cinderglassJob/integ
 import { expeditionSignpostsForSector } from '../../data/expeditionSignposts.js';
 import { getSalvageTenderMapMarkers, filterSalvageTenderMapContacts } from '../../features/salvageTender/readModel.js';
 import { crackerRunWorkLoadRead, isCrackerRunWorkLoad } from '../crackerRunGuidance.js';
+import { discoveredPassageSite, isPassageLoad, passageLoadRead } from '../passageLoadGuidance.js';
 import { commodityDisplayName } from '../commodityNames.js';
 import { stationServiceGaps } from '../dockArrival.js';
 import { factionBerthStatusLine } from '../dockArrival.js';
@@ -1201,7 +1202,7 @@ function visitLocalChartContacts(state, fn) {
   if (entityIndexReady(state)) {
     visitIndexedLists([index.shipLike, index.stations, index.asteroids, index.payloads], fn);
     visitIndexedLists([index.wrecks], (entity) => {
-      if (isCrackerRunWorkLoad(state, entity)) fn(entity);
+      if (isCrackerRunWorkLoad(state, entity) || isPassageLoad(entity)) fn(entity);
     });
     return;
   }
@@ -2407,8 +2408,9 @@ function liveLocalContacts(state, isHostile, player, sectorId, sensorRead) {
   visitLocalChartContacts(state, (e) => {
     if (!e || e.alive === false || !e.pos) return;
     if (player && e.id === player.id) return;
-    let kind = e.type;
-    const workLoad = crackerRunWorkLoadRead(state, e);
+    const kind = e.type;
+    const cargo = passageLoadRead(state, e);
+    const workLoad = cargo || crackerRunWorkLoadRead(state, e);
     const explicitWorldSite = e.data && e.data.worldSiteTargetable === true;
     if (kind !== 'ship' && kind !== 'drone' && kind !== 'station' && kind !== 'asteroid'
       && !(kind === 'payload' && explicitWorldSite) && !workLoad) return;
@@ -2417,9 +2419,9 @@ function liveLocalContacts(state, isHostile, player, sectorId, sensorRead) {
       if (!sensors.sees(e)) return;
       hostile = hostileFn ? !!hostileFn(e, playerTeam, state) : !!(e.data && e.data.hostile);
     }
-    const mapKind = e.type === 'station' && e.data && e.data.isGate
-      ? 'gate'
-      : (kind === 'drone' ? 'ship' : kind);
+    const mapKind = cargo ? 'cargo'
+      : kind === 'station' && e.data?.isGate ? 'gate'
+      : kind === 'drone' ? 'ship' : kind;
     const homeSectorId = entityHomeSector(e);
     contacts.push({
       id: e.id,
@@ -2441,7 +2443,7 @@ function liveLocalContacts(state, isHostile, player, sectorId, sensorRead) {
       factionId: e.factionId || null,
       entityId: e.id,
       stable: captureEntitySelection(e),
-      ...(workLoad ? { chartNote: workLoad.note, objectClass: workLoad.classLine } : {}),
+      ...(workLoad ? { chartNote: workLoad.note, objectClass: workLoad.classLine, material: cargo?.material } : {}),
       stationId: (e.type === 'station' && e.data && e.data.stationId) || null,
       named: !!(e.data && (e.data.namedLaneContactId || e.data.callsign || e.data.name)),
       worldSiteTargetable: explicitWorldSite,
@@ -2576,9 +2578,8 @@ export function chartPingCourseTargets(state, sectorId) {
 export function resolveCourseTarget(target) {
   if (!target) return null;
 
-  // A rumor ring is a selectable/readable uncertainty region, not a coordinate the map may turn
-  // into navigation. Keep this guard before every positional and sector fallback below.
-  if (target.courseDisabled === true || target.kind === 'rumor') return null;
+  // All pickers retain kind. Never fly into a rumor ring or through cover to a loose load.
+  if (target.courseDisabled === true || target.kind === 'rumor' || target.kind === 'cargo') return null;
 
   // Sector graph node -> route. A galaxy node has no world (x,z) position — only a graph position
   // and a sector id — so it is always resolved as an inter-sector route, never a local waypoint.
@@ -2628,22 +2629,16 @@ export function resolveCourseTarget(target) {
 }
 
 /**
- * Re-resolve a held map marker's captured stable identity against the live entity set
- * (src/ui/sim/stableSelection.js — SF-244). A marker stamped at build time answers:
- *
- *   - the identity is still live -> the same marker (or a rebound copy when a durable identity
- *     moved to a fresh instance: the selection follows the station, not the dead id);
- *   - nothing holds that identity any more -> NULL. A destroyed transient whose entity id was
- *     recycled must close the selection rather than paint the ring, inspector and course commit
- *     onto the body that inherited the id.
- *
- * Markers without a stamp keep their historical bare-id behaviour and pass through unchanged.
+ * Follow a durable body onto a new instance and a scanned load to its current position.
+ * Lose the selection if the captured identity has gone, including recycled transient IDs.
+ * Unstamped markers keep their historical bare-id behaviour (sim/stableSelection.js — SF-244).
  */
 export function reconcileMapSelection(state, target) {
   if (!target || !target.stable) return target || null;
   const entity = resolveEntitySelection(state, target.stable);
-  if (!entity) return null;
-  if (entity.id === target.stable.entityId) return target;
+  if (!entity || (target.kind === 'cargo' && !discoveredPassageSite(state, entity))) return null;
+  const moved = target.kind === 'cargo' && (target.x !== entity.pos.x || target.z !== entity.pos.z);
+  if (!moved && entity.id === target.stable.entityId) return target;
   const next = {
     ...target,
     stable: refreshEntitySelection(state, target.stable) || target.stable,
@@ -2654,6 +2649,7 @@ export function reconcileMapSelection(state, target) {
   if (target.id === target.stable.entityId) next.id = entity.id;
   if (target.targetEntityId === target.stable.entityId) next.targetEntityId = entity.id;
   if (entity.pos) { next.x = entity.pos.x; next.z = entity.pos.z; }
+  if (target.kind === 'cargo') { next.vx = entity.vel?.x; next.vz = entity.vel?.z; }
   // resolveCourseTarget prefers a carried coursePos over x/z — a stale fix would outrank the
   // rebound position, so the rebind clears it rather than committing to where the body WAS.
   if (next.coursePos) delete next.coursePos;
@@ -2940,6 +2936,7 @@ export function resolveGalaxyMapPlotAction(state, target) {
   });
 
   if (!target) return unavailable('Select a sector on the chart to plot a course to it');
+  if (target.kind === 'cargo') return unavailable('Fly to the marked entrance and approach the load manually');
   if (target.courseDisabled === true || target.kind === 'rumor') {
     return unavailable('This is an approximate search area — fly the ring manually and pulse the scanner');
   }
@@ -4166,7 +4163,7 @@ function gatherPlaces(state, level, curSecId, claimsSystem, isHostile, events, g
         hostile: c.hostile,
         chartNote: c.chartNote,
         objectClass: c.objectClass,
-        detail: `Contact · ${c.kind.toUpperCase()}`,
+        detail: c.material ? `Cargo · ${c.objectClass} · ${c.material}` : `Contact · ${c.kind.toUpperCase()}`,
       });
     }
   }
@@ -6386,7 +6383,8 @@ _stepAnimation(now, dtSec = 0) {
         ? Math.round(Math.hypot(t.x - player.pos.x, t.z - player.pos.z)) : null;
       const contactSpeed = Number.isFinite(t.vx) ? Math.round(Math.hypot(t.vx, t.vz)) : 0;
       const contactFaction = factionNameOf(t.factionId);
-      const workLoad = crackerRunWorkLoadRead(state, resolveEntitySelection(state, t.stable));
+      const subject = resolveEntitySelection(state, t.stable);
+      const workLoad = crackerRunWorkLoadRead(state, subject) || passageLoadRead(state, subject);
       const chartNote = t.kind === 'poi' ? t.chartNote : workLoad?.note;
       html += `
         <div class="gm-ins-section">
@@ -7147,7 +7145,7 @@ _stepAnimation(now, dtSec = 0) {
       { id: 'bookmark', label: 'Bookmark', available: true, reason: 'Save this view to the left rail' },
       { id: 'note', label: noteKey && this._notes.get(noteKey) ? 'Edit note' : 'Note', available: !!noteKey, reason: noteKey ? 'Write a private line on this mark — saved with this save' : 'This mark cannot carry a note' },
     ];
-    if (t.kind !== 'rumor' && t.courseDisabled !== true) {
+    if (t.kind !== 'rumor' && t.kind !== 'cargo' && t.courseDisabled !== true) {
       const plot = resolveGalaxyMapPlotAction(state, t);
       acts.unshift({ id: 'plot', label: 'Plot course', available: plot.available, reason: plot.reason });
     }

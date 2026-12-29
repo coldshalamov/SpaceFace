@@ -68,6 +68,7 @@ import { faunaPileFact, faunaSpeciesById, faunaTollFact } from '../data/alienFau
 import { fittedModuleDefs } from '../core/fittedModules.js';
 import { worldSiteManifestById } from '../data/worldSiteManifests.js';
 import { crackerRunWorkLoadRead, isCrackerRunWorkLoad } from './crackerRunGuidance.js';
+import { discoveredPassageSite, isPassageLoad, passageLoadClass, passageLoadRead } from './passageLoadGuidance.js';
 import { isSwarmGlass } from './swarmGlass.js';
 import { isAdventureFlight } from './attentionGlass.js';
 import { shipStatSheet } from './ship/shipStats.js';
@@ -192,6 +193,7 @@ function getGimmickLabel(gimmick) {
 
 export function targetDisplayName(e, { concealWreck = false, state = null } = {}) {
   if (!e) return '—';
+  if (isPassageLoad(e)) return (!concealWreck && discoveredPassageSite(state, e)?.load[4]) || 'Derelict';
   const workLoad = crackerRunWorkLoadRead(state, e);
   if (workLoad) return workLoad.name;
   if (isOrchardFrame(e)) return readableIdentity(e.data?.name, e) || 'Orchard frame';
@@ -226,6 +228,7 @@ export function targetDisplayName(e, { concealWreck = false, state = null } = {}
 }
 
 export function targetInteractionClass(e, state = null) {
+  if (isPassageLoad(e)) return discoveredPassageSite(state, e) ? passageLoadClass(e) : '';
   if (isCrackerRunWorkLoad(state, e)) return 'Movable yard load';
   if (isOrchardFrame(e)) return 'Harvest facility';
   if (isOrchardPod(e)) return 'Orchard pod';
@@ -824,6 +827,13 @@ export function objectInfoLine(t, state, p, dist) {
   // sealed · Select CARGO BRACE first"). The target panel keeps the name and health it reads
   // live; the site's authored operation row belongs to Adventure (SWARM-LEAK-01).
   if (isWorldSiteWorkTarget(t) && isSwarmGlass(state)) return '';
+  if (isPassageLoad(t)) {
+    const cargo = passageLoadRead(state, t);
+    if (cargo) return cargo.note;
+    if (t.data.scanned || !state) return '';
+    const scan = resolveActionLabel(state, 'scanPulse');
+    return scan ? `${scan} · Scan to identify` : 'Bind scanner pulse in Settings';
+  }
   const workLoad = crackerRunWorkLoadRead(state, t);
   if (workLoad) return `${workLoad.classLine} · ${workLoad.note}`;
   if (isWorldSiteWorkTarget(t)) return worldSiteTargetInfoLine(t, state, p, dist);
@@ -1427,7 +1437,7 @@ export function createTargetPanel(ctx) {
         const show = objectLine ? 'block' : 'none';
         // Work-site actions are the immediate decision, not optional scan detail. The compact
         // card's stylesheet hides object facts with !important, so promote only this row here.
-        if ((isWorldSiteWorkTarget(t) || isOrchardFrame(t)) && elObject.style.setProperty) {
+        if ((isWorldSiteWorkTarget(t) || isOrchardFrame(t) || isPassageLoad(t)) && elObject.style.setProperty) {
           elObject.style.setProperty('display', show, 'important');
           elObject.style.fontSize = '14px';
           elObject.style.color = 'var(--hud-paper)';
