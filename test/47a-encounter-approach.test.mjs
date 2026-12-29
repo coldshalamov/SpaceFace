@@ -361,6 +361,27 @@ test('a fast spindle can coast into a rack beyond the slow tow command', () => {
   assert(avoid.moveZ < cruise.moveZ, 'steer off the rack before a warning');
 });
 
+test('a shoved tow spends thrust crossing clear before trying to shed all its speed', () => {
+  // 6ec8f14fb2, courier at tick 9756. The spindle is coasting past the
+  // upper side of the rack. Its pilot is swinging across the projected line.
+  const { pilot, load, rock, state } = crossingTow();
+  rock.alive = false;
+  pilot.pos = { x: 0, z: 0 };
+  const route = create47aEncounter({ state, bus: createBus() }, null, { hostileCombatFire: 6 }, { snapshot: () => [] });
+  Object.assign(pilot, { radius: 14, pos: { x: 259.45, z: -422.13 }, vel: { x: 96.37, z: 75.37 } });
+  Object.assign(load, { pos: { x: 313.21, z: -407.72 }, vel: { x: 108.47, z: 34.98 } });
+  const rack = { type: 'fx', alive: true, collides: true, pos: { x: 450, z: -340 },
+    radius: 18, data: { placeId: 'place_container_rack' }, physicsBody: { dynamic: false } };
+  state.world = { dressing: { rows: [rack] } };
+  const steer = route.steer(9756, {});
+  const across = steer.moveX * load.vel.z - steer.moveZ * load.vel.x;
+  const braking = -(steer.moveX * load.vel.x + steer.moveZ * load.vel.z);
+  assert(across > braking && braking > 0, 'prioritize clearance while still slowing the pair');
+  assert(Math.hypot(steer.moveX, steer.moveZ) <= 1 && !steer.brake);
+  rack.collides = false;
+  assert.equal(route.steer(9768, {}).brake, true, 'resume normal overspeed braking on a clear path');
+});
+
 test('a warned courier respects solid berth equipment before the tug arrives', () => {
   const { route, pilot, load, state, rock } = crossingTow();
   rock.alive = false;

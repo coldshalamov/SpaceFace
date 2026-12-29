@@ -33,7 +33,8 @@ function towContactBeforeSample(ship, load, tick) {
 function clearTowCourse(state, tow, radius, course, ship, load) {
   let soonest = 8; // seconds of lead for the 960-ton spindle
   let offsetX = 0, offsetZ = 0;
-  function consider(body, ux, uz, horizon, bodyRadius) {
+  let urgent = false;
+  function consider(body, ux, uz, horizon, bodyRadius, fixedCrossing = false) {
     const rx = tow.x - body.pos.x, rz = tow.z - body.pos.z;
     const speed2 = ux * ux + uz * uz;
     if (speed2 < 1) return;
@@ -49,6 +50,19 @@ function clearTowCourse(state, tow, radius, course, ship, load) {
     const sign = cross < 0 ? -1 : 1;
     const nx = -uz * sign / speed, nz = ux * sign / speed;
     const missing = (clearance - Math.abs(cross) / speed) / t;
+    // A shoved spindle can run several times faster than cruise. When
+    // clearing fixed equipment needs more than cruise speed, spend thrust
+    // first on the crossing and the pilot's swing toward the obstruction.
+    // Trying to cancel all forward momentum leaves almost no lateral stick.
+    urgent = fixedCrossing && speed > TOW_SPEED && missing > TOW_SPEED;
+    if (urgent) {
+      const swing = (ship.vel.x - tow.vx) * nx + (ship.vel.z - tow.vz) * nz;
+      const across = Math.min(speed, missing) - Math.min(0, swing);
+      const brake = TOW_SPEED / speed;
+      offsetX = tow.vx - course.x + nx * across - ux * brake;
+      offsetZ = tow.vz - course.z + nz * across - uz * brake;
+      return;
+    }
     const planned = (course.x - tow.vx) * nx + (course.z - tow.vz) * nz;
     const correction = Math.max(0, Math.min(TOW_SPEED, missing) - planned);
     offsetX = nx * correction;
@@ -82,16 +96,17 @@ function clearTowCourse(state, tow, radius, course, ship, load) {
         const lateral = (side < 0 ? -1 : 1) * TOW_SPEED * 2 / span;
         course.x = sz * lateral;
         course.z = -sx * lateral;
-        return;
+        return false;
       }
     }
     // After a shove, the spindle can coast through a rack well before the
     // commanded course reaches it. Check both paths against the same horizon.
-    if (!departing) consider(row, tow.vx, tow.vz, 5, bodyRadius);
+    if (!departing) consider(row, tow.vx, tow.vz, 5, bodyRadius, true);
     consider(row, course.x, course.z, 5, bodyRadius);
   }
   course.x += offsetX;
   course.z += offsetZ;
+  return urgent;
 }
 
 function describe(body, previous) {
@@ -295,9 +310,10 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
       const approach = speed / (distance || 1);
       const cruiseX = dx * approach, cruiseZ = dz * approach;
       const course = { x: cruiseX, z: cruiseZ };
+      let urgent = false;
       if (!released && metrics.hostileCombatFire) {
         const radius = Math.hypot(tow.x - ship.pos.x, tow.z - ship.pos.z) + Math.max(ship.radius, load.radius);
-        clearTowCourse(state, tow, radius, course, ship, load);
+        urgent = clearTowCourse(state, tow, radius, course, ship, load);
       }
       // Even 1 WU/s of drift carries the pair 90 WU between the last two
       // beats. Hold the pad brake at berth unless traffic calls for a dodge.
@@ -321,7 +337,7 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
         }
       }
       const error = Math.hypot(vx, vz);
-      const scale = error < 2 ? 0 : Math.min(.28, .15 + error / 170) / error;
+      const scale = error < 2 ? 0 : Math.min(urgent ? 1 : .28, .15 + error / 170) / error;
       stick = { ...input, moveX: vx * scale, moveZ: vz * scale };
       return stick;
     },
