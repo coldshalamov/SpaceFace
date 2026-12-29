@@ -229,6 +229,16 @@ test('presentation reads cached aggregate bounds without populating geometry or 
   assert.equal(instanced.boundingSphere, null);
 });
 
+async function loadProbeModule(name) {
+  switch (name) {
+    case 'three': return THREE;
+    case './src/render/partsLibrary.js': return import('../src/render/partsLibrary.js');
+    case './src/render/materialBatchKey.js': return { instancePoolIdentity };
+    case './src/render/rigidOpaqueBatchPolicy.js': return { isRigidOpaqueBatchableSurface, rigidOpaqueMaterialProgramKey };
+    default: throw new Error(`Unexpected authored probe dependency: ${name}`);
+  }
+}
+
 test('the actual page collector excludes off-camera pending roots and rejects an empty authored body draw', async () => {
   const f = presentationFixture();
   const hullUrl = 'assets/ships/release/parts/wholeships/wasp_production_v1.glb';
@@ -249,10 +259,7 @@ test('the actual page collector excludes off-camera pending roots and rejects an
     entities: new Map(entities.map(entity => [entity.id, entity])), render: { scene: f.scene, camera: f.camera } } } };
   const cdp = { async send(_method, { expression }) {
     const evaluate = new Function('window', 'loadProbeModule', `return ${expression.replaceAll('import(', 'loadProbeModule(')}`);
-    const value = await evaluate(window, async name => name === 'three'
-      ? THREE : name.includes('partsLibrary') ? import('../src/render/partsLibrary.js')
-        : name.includes('materialBatchKey') ? { instancePoolIdentity }
-        : { isRigidOpaqueBatchableSurface, rigidOpaqueMaterialProgramKey });
+    const value = await evaluate(window, loadProbeModule);
     return { result: { value } };
   } };
   f.reader();
@@ -712,9 +719,7 @@ test('coverage actor retains untouched default safety and screenshot before five
 // Run the actual serialized observers against a live Three scene. Only one
 // expanded camera reply gets three ships. The next CDP call sees just one.
 function transientShipCoverage({ eligible = 1, late = false, stale = false, catalogFails = false } = {}) {
-  const { state, cdp, captureDefaultView } = coverageInputFixture({
-    loadModule: name => name === 'three' ? THREE : import('../' + name),
-  });
+  const { state, cdp, captureDefaultView } = coverageInputFixture({ loadModule: loadProbeModule });
   const hull = 'assets/ships/release/parts/wholeships/drifter.glb';
   const root = state.entityList[0].mesh;
   Object.assign(root.userData, { authoredAssetMode: 'release', authoredSlots: { hull: [hull] } });
