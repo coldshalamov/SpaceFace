@@ -1029,8 +1029,6 @@ export const collisionConsequences = {
     // hot-debris stamp/vel, none of which the pilot-kill flush below rewrites (that routes
     // damage at the target and queues impulses; hot stamps are written at spawn).
     const scaledImpact = scaledImpactForHotDebris(receipt, other, state);
-    const shatterDamageEarly = mawCollisionDamageAllowed(state, target, other, receipt)
-      ? lineProtectedImpactDamage(state, target, other, receipt, scaledImpact) : 0;
     let shatterPlan = null, ring = null;
     // SIM-SHATTER-LEAVES-A-HULL: a frozen ship the pilot's haul breaks by its strength
     // rule (pilot.haul, from _haulBreak in a Swarm run) dies by the ordinary haul break
@@ -1038,9 +1036,12 @@ export const collisionConsequences = {
     // or reserved; the ice burst still presents (combat:shattered count 0 below) and the
     // kill still reads shattered, so no warm explosion stacks over it.
     let haulFrozenBreak = false;
-    if (shatterDamageEarly > 0 && this.helpers && typeof this.helpers.spawnEntityBatch === 'function'
-      && hasActiveCryoLock(state, target, tick)) {
-      const plan = shatterFrozen(target, shatterDamageEarly, ownBodyOf(state, target));
+    // Only an actual freeze needs a second, pre-kill damage calculation.
+    // The pilot kill can change ownership, so the routed hit still reads live law below.
+    if (scaledImpact > 0 && typeof this.helpers?.spawnEntityBatch === 'function'
+      && hasActiveCryoLock(state, target, tick) && mawCollisionDamageAllowed(state, target, other, receipt)) {
+      const protectedDamage = lineProtectedImpactDamage(state, target, other, receipt, scaledImpact);
+      const plan = protectedDamage > 0 && shatterFrozen(target, protectedDamage, ownBodyOf(state, target));
       if (plan && pilot.haul) {
         haulFrozenBreak = true;
       } else if (plan) {
@@ -1075,9 +1076,8 @@ export const collisionConsequences = {
         { provenance: { actorId: pilot.kill.attackerId } },
         pilotKillResult);
     }
-    const shardDamage = shatterContactDamageOf(other);
-    let damage = mawCollisionDamageAllowed(state, target, other, receipt)
-      ? (shardDamage != null ? shardDamage : scaledImpact) : 0;
+    let damage = shatterContactDamageOf(other) ?? scaledImpact;
+    if (damage > 0 && !mawCollisionDamageAllowed(state, target, other, receipt)) damage = 0;
     // A shattered hull dies by the shatter even when the impact alone would have left it a
     // few hull points: lift the routed packet to cover hull plus shield so the one authored
     // blow — not a second contact — is the kill.
