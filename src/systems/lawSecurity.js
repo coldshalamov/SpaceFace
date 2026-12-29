@@ -3284,7 +3284,10 @@ export const lawSecurity = {
         ? { entityId: saved.id, stableId: victimStableIdOf(saved, {}), name: savedName } : null;
       this._emit('law:killedAdjudicated', {
         outcome,
-        ...(savedHull ? { savedHull, pirate: true, sectorId: currentSectorId(state) } : {}),
+        // P3: the incident's originating sector rides every verdict — a
+        // later player position must not re-attribute an earlier incident.
+        sectorId: currentSectorId(state) || null,
+        ...(savedHull ? { savedHull, pirate: true } : {}),
         victimEntityId: payload.id,
         victimStableId,
         victimClass,
@@ -3392,6 +3395,7 @@ export const lawSecurity = {
       const storedIds = Array.isArray(existing.witnessStableIds) ? existing.witnessStableIds : [];
       this._emit('law:killedAdjudicated', {
         outcome: discovered ? 'discovered' : 'charged',
+        sectorId: existing.sectorId || currentSectorId(state) || null,
         victimEntityId: payload.id,
         victimStableId: existing.victimStableId || victimStableId,
         victimClass: existing.victimClass || victimClass,

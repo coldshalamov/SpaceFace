@@ -1057,6 +1057,8 @@ export const combat = {
     const recoveryOwns = authoredRewardEligible && targetHostileToPlayer && isShardVictimType(t.type);
     bus.emit('entity:killed', {
       id: t.id, killerId, type: t.type, pos: combatEventPosition(t.pos),
+      // P3: originating sector for downstream attribution (additive field).
+      sectorId: t.homeSectorId || (state.world && state.world.currentSectorId) || null,
       provenance: lethal?.origin ? { ...lethal.origin, actorId: killerId } : null,
       // Keep the death footprint when the worker retires the hull before presentation draws it. A ship that
       // carried a haul dies as big as it was, not as all that hung on it.

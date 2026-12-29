@@ -545,10 +545,13 @@ export const factions = {
           }
         }
         // Pirate/law kills feed inter-faction tension around contested space.
-        this._feedTensionForKill(victim);
+        // P3: attribution follows the incident's originating sector (law
+        // truth, then the kill payload), never the player's later position.
+        const originSectorId = (truth && truth.sectorId) || p.sectorId || p.homeSectorId || null;
+        this._feedTensionForKill(victim, originSectorId);
         // PQ-170.00: the same kill ON a contested front is a physical tilt of the war â€” blockade
         // lanes, siege kills and wrecking-ball throws bank momentum toward the flip.
-        this._feedFrontForKill(victim, p);
+        this._feedFrontForKill(victim, p, null, originSectorId);
         if (standingKey != null) {
           standing.add(standingKey);
           while (standing.size > KILL_STANDING_CAP) standing.delete(standing.values().next().value);
@@ -565,8 +568,25 @@ export const factions = {
       if (p.killerId === state.playerId) return; // handled by the rep listener above
       const causality = compactKillCausality(p, state.playerId);
       if (!causality.playerCaused) return;
-      this._feedTensionForKill(p.factionId);
-      this._feedFrontForKill(p.factionId, p, causality);
+      // P3: this path has no charged-cause receipt — dedupe the exact
+      // incident by victim identity + cause, durably via the conflict
+      // record stamp (survives restore) and in-session.
+      const originSectorId = p.sectorId || p.homeSectorId || null;
+      const killKey = `${p.victimStableId || p.stableId || (p.id != null ? `entity:${p.id}` : 'unknown')}|${p.factionId}|${causality.cause || ''}`;
+      const seen = this._appliedCausalityKills || (this._appliedCausalityKills = new Set());
+      if (seen.has(killKey)) return;
+      const pair = (KILL_FRONTS_BY_FACTION[p.factionId] || [])
+        .find((front) => front.sectorId === originSectorId);
+      const conflict = pair && this.state && this.state.conflicts ? this.state.conflicts[pair.key] : null;
+      if (conflict && conflict.lastCausalityKey === killKey) { seen.add(killKey); return; }
+      seen.add(killKey);
+      while (seen.size > KILL_STANDING_CAP) seen.delete(seen.values().next().value);
+      this._feedTensionForKill(p.factionId, originSectorId);
+      this._feedFrontForKill(p.factionId, p, causality, originSectorId);
+      if (pair) {
+        const c = this._ensureConflict(pair.key);
+        c.lastCausalityKey = killKey;
+      }
     });
 
     // Niner Bastion: a tagged picket's death is a permanent subtraction from the finite
@@ -1034,10 +1054,10 @@ export const factions = {
 
   /** Bump tension on the pair owning the contested sector nearest the kill, leaning the player
    *  away from the side they shot at. */
-  _feedTensionForKill(victim) {
+  _feedTensionForKill(victim, originSectorId = null) {
     const fronts = KILL_FRONTS_BY_FACTION[victim];
     if (!fronts) return;
-    const sectorId = (this.state || _state)?.world?.currentSectorId;
+    const sectorId = originSectorId || (this.state || _state)?.world?.currentSectorId;
     const origin = SECTOR_BY_ID.get(sectorId)?.position;
     let nearest = fronts[0];
     let bestDistanceSq = Infinity;
@@ -1066,9 +1086,12 @@ export const factions = {
   // kills read as a lane blockade, bastion/heavy hulls read as siege, and a kill the player
   // caused with thrown mass or a slam counts as the wrecking-ball verb. The bounded `front`
   // ledger rides the saved conflict record so a map or log can show who actually did the work.
-  _feedFrontForKill(victim, payload, causality) {
+  _feedFrontForKill(victim, payload, causality, originSectorId = null) {
     const state = this.state || _state;
-    const sectorId = state && state.world && state.world.currentSectorId;
+    const sectorId = originSectorId
+      || (payload && (payload.sectorId || payload.homeSectorId))
+      || (causality && causality.sectorId)
+      || (state && state.world && state.world.currentSectorId);
     if (!sectorId) return;
     const victimEntity = this._entityById(payload && payload.id);
     for (const { key, sectorId: frontSector, lean } of KILL_FRONTS_BY_FACTION[victim] || []) {
@@ -1462,6 +1485,7 @@ export const factions = {
     // through those durable ledgers, not through these transient stores.
     if (this._appliedKillStanding) this._appliedKillStanding.clear();
     if (this._appliedDiscoveryReports) this._appliedDiscoveryReports.clear();
+    if (this._appliedCausalityKills) this._appliedCausalityKills.clear();
     if (this._lawKillTruth) this._lawKillTruth.clear();
     // Migration (inf-war-ledger-page): lastFlip.playerLeanMag is a flip-time stamp a save written
     // before it simply lacks â€” that stays absent, and a corrupted value heals to absent, so a
