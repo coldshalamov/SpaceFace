@@ -9,6 +9,7 @@ import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js'
 import { SWARM_ARCADE_SEEDS } from '../src/data/swarmLadder.js';
 import { spaceDebrisPocketAt } from '../src/data/swarmSpaceLevels.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
+import { lagrangeSheltered, lagrangeShoveAt, lagrangeStarFlee, LAGRANGE_STAR } from '../src/systems/lagrangeCrucible.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
@@ -116,6 +117,72 @@ const HULLS = {
   Hitch: (pos, rot) => makeShipEntitySpec('ship_kestrel', { isPlayer: true, pos, rot }),
   Wasp: (pos, rot) => ({ ...makeEnemySpawnSpec('wasp_swarmer', 1, pos), rot }),
 };
+
+test('both jaw mouths take the star blast and both shoulders lead to shelter behind real steel', async t => {
+  const { state, helpers, room, pilot, level } = openLagrange(t);
+  const core = level.vortex;
+  const steel = state.entityList.filter(e => e.data?.spaceSetpieceId);
+  const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false });
+  t.after(() => owner.dispose());
+  const scout = helpers.spawnEntity(HULLS.Wasp(level.start, 0));
+  owner.syncFromEntities([...steel, pilot, scout]);
+  const still = { x: 0, y: 0, z: 0 };
+  function blockers(a, b, actor = pilot) {
+    const step = { x: b.x - a.x, y: 0, z: b.z - a.z };
+    const hits = new Set();
+    for (const h of owner.records.get(actor.id).colliders) {
+      const pos = h.translation();
+      pos.x += a.x - actor.pos.x;
+      pos.z += a.z - actor.pos.z;
+      for (const e of steel) {
+        if (owner.records.get(e.id).colliders.some(c =>
+          c.castShape(still, h.shape, pos, h.rotation(), step, 0, 1, true))) hits.add(e.data.roomToyId);
+      }
+    }
+    return [...hits];
+  }
+  state.run.telemetry.star = { mass: LAGRANGE_STAR.full, swellAt: state.simTime };
+  const samples = [];
+  for (const sign of [-1, 1]) {
+    const at = (x, z) => ({ x: core.x + x, z: core.z + sign * z });
+    const mouth = at(0, 700), shelter = at(0, 1010);
+    assert.deepEqual(blockers(mouth, shelter), [sign < 0 ? 'jaw-north-hull' : 'jaw-south-hull']);
+    for (const side of [-1, 1]) {
+      const path = [mouth, at(0, 515), at(side * 255, 515), at(side * 255, 1010), shelter];
+      for (let i = 1; i < path.length; i++) assert.deepEqual(blockers(path[i - 1], path[i]), [],
+        `clear way around the tip, jaw ${sign}, side ${side}, segment ${i}`);
+      // An enemy that reads the swell gets there too. It must steer out of
+      // the mouth before rounding the tip, then stop short of the rim.
+      let from = at(side * 12, 700);
+      for (let i = 0; i < 4 && !lagrangeSheltered(core, from, level.solids); i++) {
+        const to = {};
+        assert.ok(lagrangeStarFlee(state, level, from.x, from.z, to));
+        assert.deepEqual(blockers(from, to, scout), []);
+        from = to;
+      }
+      assert.ok(lagrangeSheltered(core, from, level.solids), 'the Wasp can reach cover');
+    }
+    for (const [pos, covered] of [[mouth, false], [shelter, true]]) {
+      assert.equal(lagrangeSheltered(core, pos, level.solids), covered);
+      samples.push({ body: helpers.spawnEntity(HULLS.Wasp(pos, 0)), covered });
+    }
+  }
+  // Feed the last piece to a brim-full star and let its front pass both pairs.
+  state.run.telemetry.star = { mass: LAGRANGE_STAR.brim, swellAt: null };
+  const star = room._lagrangeStar();
+  star.hullTaken(state, { pos: core, mass: 10 }, true);
+  state.simTime += LAGRANGE_STAR.swellS;
+  star.tick(state, level, LAGRANGE_STAR.reach / LAGRANGE_STAR.frontSpeed);
+  const pushes = samples.map(({ body }) => {
+    const impulse = consumePhysicsCommand(body).impulses[0];
+    const distance = Math.hypot(body.pos.x - core.x, body.pos.z - core.z);
+    return Math.hypot(impulse.x, impulse.z) / lagrangeShoveAt(distance);
+  });
+  for (const [i, sample] of samples.entries()) {
+    const ratio = pushes[i] / pushes[0];
+    assert.ok(Math.abs(ratio - (sample.covered ? 0.15 : 1)) < 1e-5);
+  }
+});
 
 async function rimFlight(t) {
   const fixture = openLagrange(t);

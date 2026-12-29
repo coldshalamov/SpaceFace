@@ -6,6 +6,9 @@
 // Swarm calls planLagrangeSpaceInstall; arrival bearings never move its landmarks.
 
 import { runStar } from '../core/runState.js';
+import { boxEntry } from '../core/convexHullQuery.js';
+import { sweepCollisionProxyInto } from '../core/collisionProxySweep.js';
+import { foundryPlateShape } from '../data/foundryPlate.js';
 import { LAGRANGE_CORE, LAGRANGE_PLANET } from '../data/lagrangeLevel.js';
 
 export const LAGRANGE_ARENA_ID = 'lagrange_crucible';
@@ -65,20 +68,22 @@ export function lagrangeShoveAt(d) {
   return Math.max(0, 1 - d / LAGRANGE_STAR.reach) ** 0.8;
 }
 
+function blocksPassage(solid, from, to, radius = 0) {
+  const { pos: at, levelBox: box, collisionProxyManifest: proxy } = solid;
+  if (!box || boxEntry(from.x - at.x, from.z - at.z, to.x - from.x, to.z - from.z,
+    box.hx + radius, box.hz + radius) >= 1) return false;
+  if (!proxy) return true;
+  // A pilot inside a jaw can still see the star. Trace through the same
+  // curved steel and plate orientation survivalArena gives the native body.
+  const rot = solid.kind === 'plate' ? foundryPlateShape(solid).rot : solid.rot;
+  const hit = {};
+  return sweepCollisionProxyInto(hit, { pos: at, rot, radius: solid.radius }, proxy, from, to, radius)
+    && hit.t < 1;
+}
+
 /** Is one of the room's fixed hulls (`solids`) between the star and here? Pure. */
 export function lagrangeSheltered(core, pos, solids) {
-  const dx = pos.x - core.x, dz = pos.z - core.z;
-  for (const { pos: at, levelBox: box } of solids) {
-    if (!box) continue;
-    // Slab test of the straight line from the star.
-    let low = 0, high = 1;
-    for (const [from, d, half] of [[core.x - at.x, dx, box.hx], [core.z - at.z, dz, box.hz]]) {
-      if (Math.abs(d) < 1e-9) { if (Math.abs(from) > half) high = -1; continue; }
-      const a = (-half - from) / d, b = (half - from) / d;
-      low = Math.max(low, Math.min(a, b)); high = Math.min(high, Math.max(a, b));
-    }
-    if (high >= low && low < 1) return true;
-  }
+  for (const solid of solids) if (blocksPassage(solid, core, pos)) return true;
   return false;
 }
 
@@ -91,6 +96,24 @@ export function lagrangeStarAimed(state, core) {
   return a > 1 && ax * cx + az * cz > 0 && Math.abs(ax * cz - az * cx) / a < 110;
 }
 
+// A ship in the open mouth first has to back out. Aim for the furthest
+// reachable corner on its own side. A wide turn here runs into the rim.
+function roundJaw(solid, core, x, z, out) {
+  const { pos, levelBox: box } = solid;
+  const side = Math.sign(pos.z - core.z);
+  const across = x - pos.x, along = side * (z - pos.z);
+  if (Math.abs(across) > box.hx + 90 || along < -box.hz - 200 || along > box.hz + 120) return false;
+  const from = { x, z };
+  out.x = pos.x;
+  out.z = pos.z + side * (box.hz + 52);
+  if (!blocksPassage(solid, from, out, 22)) return true;
+  out.x = pos.x + (across < 0 ? -1 : 1) * (box.hx + 45);
+  if (!blocksPassage(solid, from, out, 22)) return true;
+  out.z = pos.z - side * (box.hz + 52);
+  if (blocksPassage(solid, from, out, 22)) out.x = x;
+  return true;
+}
+
 /**
  * Where a ship that can read the room goes while the star swells: behind the nearest hull that will hide it,
  * or straight out. False when there is nothing to run from here. Pure.
@@ -101,8 +124,10 @@ export function lagrangeStarFlee(state, level, x, z, out) {
   if (!(d < LAGRANGE_STAR.reach) || !(d > 1)) return false;
   let near = 260;
   out.x = x + dx / d * 400; out.z = z + dz / d * 400;
-  for (const { pos, levelBox: box } of level.solids) {
+  for (const solid of level.solids) {
+    const { pos, levelBox: box } = solid;
     if (!box) continue;
+    if (solid.spaceStructure === 'containment-jaw' && roundJaw(solid, core, x, z, out)) return true;
     const sx = pos.x - core.x, sz = pos.z - core.z, s = Math.hypot(sx, sz) || 1;
     const behind = Math.max(box.hx, box.hz) + 40;
     const hx = pos.x + sx / s * behind, hz = pos.z + sz / s * behind, way = Math.hypot(hx - x, hz - z);
