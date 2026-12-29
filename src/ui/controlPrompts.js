@@ -81,7 +81,7 @@ function buildKbmPromptsRaw(state, helm) {
     flight: `${helm || `${forward} thrust  •  ${brake} or ${reverse} brake  •  ${yaw} steer  •  Mouse aim`}  •  Hold ${fire} to fire  •  ${tether} Rope: tap to latch, tap again to let go  •  ${shove} shove  •  ${seed} pin  •  ${mine} select · hold to use  •  ${beam} site beam  •  ${roll} roll  •  ${boost} boost  •  ${counter} countermeasure  •  Tab cycle targets  •  ${maps}`,
     mining: `${mine} select · hold to mine  •  ${beam} site beam  •  Release to cool  •  Fly through cargo drift  •  ${tether} rope, then ${BINDINGS.drill.label} enter asteroid  •  Tab next signal`,
     combat: `Hold ${fire} to fire  •  ${tether} Rope: tap to latch, tap again to let go  •  ${shove} shove  •  Mouse aim at target  •  Tab cycle targets  •  ${counter} countermeasure  •  ${bomb} bomb, again to detonate  •  ${bombCycle} cycle bombs  •  ${autoFire} auto-target  •  ${roll} roll to dodge`,
-    station: `${BINDINGS.dock.label} dock  •  Hub: move between tabs  •  press to act  •  ${BINDINGS.dock.label} undocks`,
+    station: `${BINDINGS.dock.label} dock  •  Hub: arrows change tabs  •  Enter/Space act  •  ${BINDINGS.dock.label} undocks`,
     gate: `${BINDINGS.starmap.label} open Star Map  •  Select destination  •  Jump to travel between systems`,
     tutorialFlight: `Follow the GOAL arrow to the bad reading; red means brake. ${forwardSecond ? `${forwardFirst} / ${forwardSecond}` : forwardFirst} thrusts, ${yaw} steer, and the mouse aims.`,
     tutorialMine: `The Hitch is armed: ${fire} fires the Pulse Laser S. Hold ${mine} on the marked rock to mine the mass reading, then collect the drift.`,

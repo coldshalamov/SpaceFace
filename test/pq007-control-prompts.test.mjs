@@ -15,7 +15,7 @@ const CLASSIC_KBM = Object.freeze({
   flight: 'W/Up thrust  •  X or S/Down brake  •  A D steer  •  Mouse aim  •  Hold LMB to fire  •  F Rope: tap to latch, tap again to let go  •  2 shove  •  3 pin  •  G select · hold to use  •  Space roll  •  Shift boost  •  Tab cycle targets  •  M local map  •  N star map  •  J log  •  K codex  •  I cargo  •  L comms',
   mining: 'G select · hold to mine  •  Release to cool  •  Fly through cargo drift  •  F rope, then B enter asteroid  •  Tab next signal',
   combat: 'Hold LMB to fire  •  F Rope: tap to latch, tap again to let go  •  2 shove  •  Mouse aim at target  •  Tab cycle targets  •  4 bomb, again to detonate  •  Space roll to dodge',
-  station: 'E dock  •  Hub: move between tabs  •  press to act  •  E undocks',
+  station: 'E dock  •  Hub: arrows change tabs  •  Enter/Space act  •  E undocks',
   gate: 'N open Star Map  •  Select destination  •  Jump to travel between systems',
   tutorialFlight: 'Follow the GOAL arrow to the bad reading; red means brake. W / Up thrusts, A D steer, and the mouse aims.',
   tutorialMine: 'The Hitch is armed: LMB fires the Pulse Laser S. Hold G on the marked rock to mine the mass reading, then collect the drift.',

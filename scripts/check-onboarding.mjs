@@ -13,7 +13,9 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { controlPrompt, setPromptScheme } from '../src/ui/controlPrompts.js';
+import { BINDINGS, gamepadGlyphForAction, setPromptDevice } from '../src/ui/bindings.js';
+import { controlPrompt, currentPromptModality, setPromptScheme } from '../src/ui/controlPrompts.js';
+import { onboarding } from '../src/systems/onboarding.js';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const src = readFileSync(join(ROOT, 'src/systems/onboarding.js'), 'utf8');
@@ -70,8 +72,27 @@ assert.doesNotMatch(src, /_closeIntro/, 'the intro teardown (_closeIntro) must b
 assert.doesNotMatch(src, /beginBtn/, 'the Begin button (intro modal) must be removed');
 assert.doesNotMatch(src, /Pulse Laser S and a mining beam/, 'the intro legend copy must be removed (taught one verb at a time now)');
 assert.match(src, /const BEATS = \[/, 'the 10-beat pacing table must replace the old STEPS chain');
-assert.match(src, /_sayTutorial\(text,\s*\{\s*visual\s*=\s*true\s*\}\s*=\s*\{\}\)/,
-  'a single tutorial-voice chokepoint must exist (one-voice audit)');
+// Exercise the actual voice boundary. A tracked lesson still speaks once, but
+// must not compete with its own waypoint or emit a second toast.
+{
+  const events = [], lines = [];
+  const lesson = Object.assign(Object.create(onboarding), {
+    state: { simTime: 8, onboarding: {}, nav: {} },
+    bus: { emit: (name, payload) => events.push([name, payload.text]) },
+    helpers: { voice: { say: line => lines.push(line) } },
+  });
+  const valid = () => lesson.state.simTime < 10;
+  lesson._sayTutorial('Turn', { valid });
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].channel, 'tutorial');
+  assert.equal(lines[0].text, 'Turn');
+  assert.equal(lines[0].valid, valid, 'a queued hint must retain its expiry check');
+  lesson._sayTutorial('Fly', { visual: false });
+  lesson.state.nav.waypoint = { onboarding: true, reason: 'Dock' };
+  lesson._sayTutorial('Dock');
+  assert.equal(lines.length, 1, 'audio-only and tracked lessons must not add a second visual');
+  assert.deepEqual(events, ['Turn', 'Fly', 'Dock'].map(text => ['tutorial:say', text]));
+}
 assert.match(src, /_tryAdvanceBeat/, 'the silence-gated beat-advance engine must exist');
 assert.doesNotMatch(src, /const STEPS = \[/, 'the old 5-step STEPS chain must be removed (replaced by BEATS)');
 
@@ -79,31 +100,22 @@ assert.doesNotMatch(src, /const STEPS = \[/, 'the old 5-step STEPS chain must be
 // New-player copy must use the live binding label so the first dock objective, first-station hint,
 // control bar, alert prompt, help screen, and key handler do not contradict each other.
 assert.match(src, /firstUseLine/, 'onboarding first-use copy is one verb from hudAttention, not a windshield key sheet');
-assert.match(promptSrc, /export const CONTROL_PROMPTS/, 'controlPrompts.js must export the shared prompt catalog');
-assert.match(promptSrc, /export function controlPrompt/, 'controlPrompts.js must export the prompt resolver');
-assert.match(promptSrc, /export function currentPromptModality/, 'controlPrompts.js must export the modality resolver');
-const dockBindingMentions = promptSrc.match(/BINDINGS\.dock\.label/g) || [];
-assert.ok(dockBindingMentions.length >= 4,
-  'controlPrompts.js should source dock tutorial/control copy from BINDINGS.dock.label');
-const localMapBindingMentions = promptSrc.match(/BINDINGS\.localmap\.label/g) || [];
-const starMapBindingMentions = promptSrc.match(/BINDINGS\.starmap\.label/g) || [];
-const codexBindingMentions = promptSrc.match(/BINDINGS\.codex\.label/g) || [];
-assert.ok(localMapBindingMentions.length >= 2,
-  'controlPrompts.js should source local-map tutorial/control copy from BINDINGS.localmap.label');
-assert.ok(starMapBindingMentions.length >= 3,
-  'controlPrompts.js should source star-map tutorial/control copy from BINDINGS.starmap.label');
-assert.ok(codexBindingMentions.length >= 1,
-  'controlPrompts.js should source codex control copy from BINDINGS.codex.label');
-assert.match(promptSrc, /station: `\$\{BINDINGS\.dock\.label\} dock[\s\S]*Hub: arrow keys change tabs[\s\S]*Enter\/Space act/,
-  'keyboard station control bar must teach hub tab navigation and activation');
-assert.match(promptSrc, /firstStation: `Review Departure Check before \$\{BINDINGS\.dock\.label\} or Escape undocks\.`/,
-  'keyboard first-station hint must be one terse, binding-truthful departure verb');
-// The controller and touch bars are asserted through the RESOLVED prompt, not by grepping the
-// source. The live strings are built from `padGlyph(...)` / touch labels, so a source regex could
-// only ever match the literal text they replaced - it asserted the old hand-written copy and went
-// red the moment the prompts became binding-truthful, even though what the player reads never
-// changed. Resolving the prompt also makes these rows fail-closed: if a glyph stops resolving to a
-// button, the bar changes and the row says so.
+for (const device of ['gamepad', 'touch', 'kbm']) {
+  setPromptDevice(device);
+  assert.equal(currentPromptModality(), device);
+  assert.equal(controlPrompt('station'), controlPrompt('station', device));
+}
+const dock = BINDINGS.dock.label;
+assert.equal(controlPrompt('station'), dock + ' dock  •  Hub: arrows change tabs  •  Enter/Space act  •  ' + dock + ' undocks');
+assert.equal(controlPrompt('firstStation'), 'Review Departure Check before ' + dock + ' or Escape undocks.');
+assert.ok(controlPrompt('tutorialDock').includes('Press ' + dock + ' at the dock prompt.'));
+setPromptScheme('classic');
+const flight = controlPrompt('flight');
+for (const [key, name] of [['localmap','local map'], ['starmap','star map'], ['codex','codex']]) {
+  assert.ok(flight.includes(BINDINGS[key].label + ' ' + name), 'missing keyboard guidance for ' + name);
+}
+assert.ok(controlPrompt('gate').includes(BINDINGS.starmap.label + ' open Star Map'));
+assert.ok(controlPrompt('firstGate').includes('Star Map (' + BINDINGS.starmap.label + ')'));
 const padStation = controlPrompt('station', 'gamepad');
 assert.match(padStation, /dock when prompted/,
   'gamepad station control bar must teach docking');
@@ -151,10 +163,11 @@ assert.doesNotMatch(controlPrompt('mining', 'kbm'), /RMB select .* hold to mine/
   'RMB is the Line (R17); the mining prompt must not advertise it');
 // The pad map moved (LT is the Line, mining sits on the D-pad, dock on a face button): pin that
 // the prompts name a live glyph for each verb, not which glyph it is.
-assert.match(controlPrompt('flight', 'gamepad'), /\S+ mine\b/,
-  'controlPrompts must advertise gamepad mining with its live glyph');
-assert.match(controlPrompt('station', 'gamepad'), /\b\S+ dock\b/,
-  'controlPrompts must advertise gamepad docking with its live glyph');
+for (const [screen, action] of [['flight', 'mine'], ['station', 'dock']]) {
+  const glyph = gamepadGlyphForAction(action);
+  assert.ok(glyph && controlPrompt(screen, 'gamepad').includes(glyph + ' ' + action),
+    'gamepad prompt must show the live glyph for ' + action);
+}
 assert.match(controlPrompt('mining', 'touch'), /right side to aim at a rock/,
   'controlPrompts must include touch mining copy');
 assert.match(readme, /\|\s*Dock\s*\|\s*\*\*E\*\*/, 'README controls must document E as the primary dock key');
