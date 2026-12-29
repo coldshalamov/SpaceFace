@@ -42,12 +42,13 @@ export const GARDEN = Object.freeze({
   podAmount: 30,
   podUnitMass: 0.4,        // 12 mass each: light enough for a Well, a tow or a hull shove
   podRadius: 6,
-  // Pods in the near half of the field, mines staggered around and beyond them (along, across) —
-  // gaps a careful pilot threads; a Well ring at the near edge reaches the pods before most mines.
+  // The mouth admits a straight rescue tow. Beyond the pods the two
+  // staggered mines hide a dogleg. Turn at the rear picket and the last
+  // mine lines up with its layer, within a short throw on the live fuse.
   pods: Object.freeze([[60, -30], [75, 30], [110, -10], [125, 45]]),
-  mines: Object.freeze([[40, -140], [40, 140], [165, -60], [165, 70], [235, 0], [250, -120]]),
-  layerAlongWu: 260,
-  layerAcrossWu: 280,
+  mines: Object.freeze([[40, -140], [40, 140], [185, -68], [176, 92], [312, 0], [244, 182]]),
+  layerAlongWu: 244,
+  layerAcrossWu: 294,
   mineTriggerWu: 45,
   hurtFrac: 0.15,
   wellReachWu: 420,        // a Well emitter this close to the field counts as the player's tool
@@ -81,7 +82,12 @@ export const runtime = Object.freeze({
     const center = (live.plan && live.plan.zoneCenter) || live.anchor;
     if (!center || !Number.isFinite(center.x)) return d.abort(live, 'no_zone_anchor');
     const rng = d.stream(live, 'garden_layout');
-    const a = rng() * Math.PI * 2;
+    // Meet the ship on one shoulder of the disabled freighter. A pilot
+    // flying straight at the spill should see cargo before the rear mines.
+    const turn = rng() * 2 - 1;
+    const pilot = d.player?.()?.pos;
+    const approach = pilot ? Math.atan2(center.z - pilot.z, center.x - pilot.x) : 0;
+    const a = approach + (turn < 0 ? -1 : 1) * (Math.PI / 8 + Math.abs(turn) * Math.PI / 18);
     const u = { x: Math.cos(a), z: Math.sin(a) };          // freighter → field
     const p = { x: -u.z, z: u.x };
     const edge = { x: center.x, z: center.z };

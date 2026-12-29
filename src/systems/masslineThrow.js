@@ -66,6 +66,10 @@ function isFlingableBody(state, target) {
       || data.role || data.scenarioRole || '').toLowerCase();
     return THROW_ARM_COMBAT_ARCHETYPES.has(archetype);
   }
+  // An armed mine cut at speed earns the same release cue as a cargo pod.
+  // The mines owner keeps the original fuse, target selection and damage.
+  if (target.type === 'mine') return target.data?.masslineTetherable === true
+    && target.data.armed === true && !target.data.triggered && target.hull > 0;
   return target.type === 'payload' || isThrowableRock(target);
 }
 

@@ -13,6 +13,7 @@
 import { deepFreeze, defineEncounter } from './catalog.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
 import { isAlive } from '../../core/entityIndexRead.js';
+import { Masks } from '../../core/entity.js';
 import { distXZ } from '../../core/math.js';
 
 export const encounterOrder = 1105;
@@ -36,7 +37,7 @@ const WINDOW_S = 420;
 const WAYPOINT_SPACING_WU = 200;
 const MASON_BACK_WU = 260;          // the Mason stands back from the lane it works across
 const RAIDER_STANDOFF_WU = 320;
-const COVER_SIDE_WU = 260;
+const RAIDER_FLANK_WU = 136;
 const CRADLE_OFFSET_WU = 34;
 const SECTION_RADIUS = 22;
 const SECTION_MASS = 900;
@@ -52,7 +53,7 @@ const DRIVE_MAX_ACCEL = 1.2;        // a slow, readable relocation …
 const DRIVE_MAX_SPEED = 6;          // … that still changes firing lanes in a fight
 const MAX_STEP_S = 1.5;
 const CLEAR_WU = 60;
-const LAYOUT_TRIES = 30;
+const LAYOUT_TRIES = 25;             // the marked yard, then six bearings on each of four rings
 const LAYOUT_STEP_WU = 150;
 const WITNESSED_PAY = 380;
 const OBLIGATION_PAY = 300;
@@ -61,28 +62,36 @@ const MACHINE_FACTION = 'faction_archive';
 function blockersNear(state, center, radius) {
   const out = [];
   for (const e of state.entityList || []) {
-    if (!e || e.alive === false || !e.pos || e.id === state.playerId) continue;
-    if (!(Number(e.radius) > 0) || e.type === 'projectile' || e.type === 'fx' || e.type === 'pickup' || e.type === 'ship') continue;
-    if (distXZ(e.pos, center) <= radius) out.push(e);
+    if (!e || e.alive === false || !e.pos || e.collides === false) continue;
+    if (!(Number(e.radius) > 0) || e.type === 'projectile' || e.type === 'fx' || e.type === 'pickup') continue;
+    if (distXZ(e.pos, center) <= radius + e.radius) out.push(e);
   }
   return out;
 }
 
 function findLayout(state, center, rng) {
-  const blockers = blockersNear(state, center, 900);
+  const blockers = blockersNear(state, center, 4 * LAYOUT_STEP_WU + WAYPOINT_SPACING_WU + MASON_BACK_WU + CLEAR_WU + CRADLE_OFFSET_WU);
+  const pilot = state.entities?.get(state.playerId)?.pos;
   const dir0 = rng() * Math.PI * 2;
   let best = null;
   for (let i = 0; i < LAYOUT_TRIES; i++) {
-    const ring = Math.floor(i / 6);
+    const ring = Math.ceil(i / 6);
+    const bearing = dir0 + i * Math.PI / 3;
     const mid = i === 0 ? { x: center.x, z: center.z } : {
-      x: center.x + Math.cos(dir0 + i * 1.047) * ring * LAYOUT_STEP_WU,
-      z: center.z + Math.sin(dir0 + i * 1.047) * ring * LAYOUT_STEP_WU,
+      x: center.x + Math.cos(bearing) * ring * LAYOUT_STEP_WU,
+      z: center.z + Math.sin(bearing) * ring * LAYOUT_STEP_WU,
     };
-    const ang = dir0 + i * 0.83;
+    const approach = pilot ? distXZ(pilot, mid) : RAIDER_STANDOFF_WU;
+    if (approach < 140) continue; // the pilot is already crossing this yard
+    const ang = pilot ? Math.atan2(pilot.z - mid.z, pilot.x - mid.x) : dir0;
     // `fwd` points from the raiders' side toward the pilot's; the workpiece crosses along `side`.
     const fwd = { x: Math.cos(ang), z: Math.sin(ang) };
     const side = { x: -fwd.z, z: fwd.x };
     const at = (f, s) => ({ x: mid.x + fwd.x * f + side.x * s, z: mid.z + fwd.z * f + side.z * s });
+    // The gantry catches the right gun's opening shot. To screen the other
+    // gun, follow the incoming rib or pull it towards the centre of the yard.
+    const gantry = Math.min(130, approach * 0.4);
+    const shadow = (approach - gantry) / (approach + RAIDER_STANDOFF_WU);
     const layout = {
       fwd,
       side,
@@ -90,12 +99,18 @@ function findLayout(state, center, rng) {
       waypoints: [at(0, -WAYPOINT_SPACING_WU), at(0, 0), at(0, WAYPOINT_SPACING_WU)],
       mason: at(0, -WAYPOINT_SPACING_WU - MASON_BACK_WU),
       cradle: at(CRADLE_OFFSET_WU, -WAYPOINT_SPACING_WU - MASON_BACK_WU),
-      raiders: [at(-RAIDER_STANDOFF_WU, -60), at(-RAIDER_STANDOFF_WU, 60)],
-      cover: at(RAIDER_STANDOFF_WU * 0.4, COVER_SIDE_WU + WAYPOINT_SPACING_WU * 0.6),
+      raiders: [at(-RAIDER_STANDOFF_WU, -RAIDER_FLANK_WU), at(-RAIDER_STANDOFF_WU, RAIDER_FLANK_WU)],
+      cover: at(gantry, RAIDER_FLANK_WU * shadow),
     };
     let blocked = 0;
-    for (const p of [...layout.waypoints, layout.mason, layout.cover]) {
-      for (const r of blockers) if (distXZ(r.pos, p) < (r.radius || 0) + CLEAR_WU) blocked++;
+    const seats = [layout.mason, layout.cradle, layout.cover, ...layout.raiders];
+    for (const r of blockers) {
+      // Check the whole lift path, including the space between waypoints.
+      const dx = r.pos.x - mid.x, dz = r.pos.z - mid.z;
+      const offEnd = Math.max(0, Math.abs(dx * side.x + dz * side.z) - WAYPOINT_SPACING_WU);
+      const clearance = r.radius + CLEAR_WU;
+      if (Math.hypot(dx * fwd.x + dz * fwd.z, offEnd) < clearance) blocked++;
+      for (const p of seats) if (distXZ(r.pos, p) < clearance) blocked++;
     }
     if (blocked === 0) return layout;
     if (!best || blocked < best.blocked) best = { layout, blocked };
@@ -147,6 +162,12 @@ export const runtime = Object.freeze({
     if (!mason || !section || !cell || !cover) return d.abort(live, 'no_bodies');
     section.physicsBody = { shape: 'ball', mass: SECTION_MASS, dynamic: true };
     section.data.masslineTetherable = true;
+    // The standard wreck and payload masks only catch hulls here. Give
+    // these two pieces real ballistic cover and steel that can take a burst.
+    section.collisionMask |= Masks.PROJECTILE;
+    section.hull = section.hullMax = 240;
+    cover.collisionMask |= Masks.PROJECTILE;
+    cover.hull = cover.hullMax = 160;
     cell.physicsBody = { shape: 'ball', mass: CELL_MASS, dynamic: true };
     cell.data.masslineTetherable = true;
     mason.data.masslineTetherable = false;

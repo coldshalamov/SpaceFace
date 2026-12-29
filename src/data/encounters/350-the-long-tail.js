@@ -34,10 +34,12 @@ export const trigger = deepFreeze({
 
 // Tail geometry: pods drift along the courier's flee line at a fraction of its speed, so the
 // trail stretches behind it and lies across the raiders' pursuit corridor.
-const TRAIL_SEEDED_PODS = 5;       // already shed when the player arrives — the visible tail
+// Two volleys of spilled cells, then one loose cell just ahead of the lead
+// attacker. The break between volleys is wide enough to cross at speed.
+// All five drift together so the gap remains open as the courier pulls away.
+const TRAIL_SEEDS = [[46, -35], [80, -40], [166, 40], [202, 33], [236, -12]];
 const TRAIL_SHED_MAX = 9;          // live shed budget while the courier runs
 const TRAIL_SHED_PERIOD_S = 3.6;
-const TRAIL_SPACING_WU = 26;       // seeded pod spacing astern of the courier
 const TRAIL_POD_VEL_FRac = 0.45;   // shed pods keep this fraction of the courier's velocity
 const COURIER_FLEE_SPEED = 56;     // WU/s initial flee velocity stamped on the courier
 const ESCAPE_RANGE_WU = 1500;      // courier this far from the player is judged escaped
@@ -51,6 +53,26 @@ function fleeDirection(haulerPos, raiderPos, rng) {
   // Degenerate overlap: pick a fixed-seed lane direction so the tail still lays straight.
   const a = rng() * Math.PI * 2;
   return { x: Math.cos(a), z: Math.sin(a) };
+}
+
+// When the pilot arrives down the pursuit line, open the nearer shoulder
+// towards them. Keep the tender in sight and leave the crossing clear
+// instead of materialising a gun or a live fuel cell inside their hull.
+function clearApproach(tender, pilot, dir) {
+  if (!pilot) return dir;
+  const dx = tender.x - pilot.x, dz = tender.z - pilot.z;
+  const range = Math.hypot(dx, dz);
+  const shoulder = 160;
+  if (range < 100) {
+    tender.x = pilot.x - dir.z * shoulder;
+    tender.z = pilot.z + dir.x * shoulder;
+    return dir;
+  }
+  const across = dx * dir.z - dz * dir.x;
+  if (dx * dir.x + dz * dir.z <= 0 || Math.abs(across) >= shoulder) return dir;
+  const turn = Math.asin(Math.min(1, shoulder / range));
+  const angle = Math.atan2(dz, dx) + (across < 0 ? -turn : turn);
+  return { x: Math.cos(angle), z: Math.sin(angle) };
 }
 
 function raiderCentroid(ships) {
@@ -117,13 +139,15 @@ function shedOnePod(d, live, state, courier, rng) {
   if (!pos) return;
   const vel = courier.vel || { x: 0, z: 0 };
   const speed = Math.hypot(vel.x, vel.z);
-  const lat = (rng() - 0.5) * 22; // small lateral scatter so the tail reads as debris, not beads
+  // A new drop must clear the tender's own hull before the player can grab it.
+  const back = Math.max(32, 2 * (courier.radius || 0) + 6);
+  const lat = (live.data.tail.remaining % 2 ? 18 : -18) + (rng() - 0.5) * 12;
   const ux = speed > 1e-3 ? vel.x / speed : 0;
   const uz = speed > 1e-3 ? vel.z / speed : 0;
   return shedFromHold(d, live, courier, {
     pos: {
-      x: pos.x - ux * 9 - uz * lat,
-      z: pos.z - uz * 9 + ux * lat,
+      x: pos.x - ux * back - uz * lat,
+      z: pos.z - uz * back + ux * lat,
     },
     vel: { x: vel.x * TRAIL_POD_VEL_FRac, z: vel.z * TRAIL_POD_VEL_FRac },
     commodityId: 'cmdty_fuel_cells',
@@ -146,12 +170,15 @@ export const runtime = Object.freeze({
     // keeps its anchor, the raiders fan out astern of it along its flee vector, so the pursuit
     // corridor and the pod trail land on the same line.
     const rng = d.stream(live, 'tail_layout');
-    const dir = fleeDirection(haulerSpec.pos, centroid, rng);
+    const bearing = fleeDirection(haulerSpec.pos, centroid, rng);
+    const dir = clearApproach(haulerSpec.pos, d.player?.()?.pos, bearing);
     let ri = 0;
     for (const sh of ships) {
       if (!sh || !sh.pos || sh.role !== 'raider') continue;
-      const back = 150 + ri * 52;
-      const lat = (rng() - 0.5) * 90;
+      // Split the trailing guns across the chase. Only the leader opens
+      // within the rear cell's 80 WU blast, and well outside contact.
+      const back = 294 + ri * 39;
+      const lat = (ri % 2 ? 1 : -1) * (40 + ri * 14) + (rng() - 0.5) * 12;
       sh.pos.x = haulerSpec.pos.x - dir.x * back - dir.z * lat;
       sh.pos.z = haulerSpec.pos.z - dir.z * back + dir.x * lat;
       ri++;
@@ -195,9 +222,8 @@ export const runtime = Object.freeze({
     // The seeded tail: pods already shed astern, drifting down the flee line slower than the
     // courier — the moving mine the raiders are about to thread.
     const podRng = d.stream(live, 'tail_pods');
-    for (let i = 0; i < TRAIL_SEEDED_PODS; i++) {
-      const back = 26 + i * TRAIL_SPACING_WU;
-      const lat = (podRng() - 0.5) * 30;
+    for (const [back, shoulder] of TRAIL_SEEDS) {
+      const lat = shoulder + (podRng() - 0.5) * 12;
       shedFromHold(d, live, courier, {
         pos: {
           x: courier.pos.x - dir.x * back - dir.z * lat,
