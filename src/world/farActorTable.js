@@ -782,6 +782,14 @@ function farRowIsDurable(rec, state, keepPlain = false) {
   if (data.worldSiteId != null || data.worldSiteComponentId != null) return true;
   const jobId = rec.jobId ?? data.jobId;
   const recordId = rec.worldRecordId ?? data.worldRecordId;
+  // T3: a live mission claim is a durable anchor even when the row carries
+  // neither job nor record id (legacy restored rows) — verify against the
+  // active mission list when that bag is present.
+  const missionId = data.missionId ?? data.missionTag ?? rec.missionId ?? rec.missionTag;
+  if (missionId != null) {
+    const active = state?.missions?.active;
+    if (!Array.isArray(active) || active.some((m) => m && m.id === missionId && m.status === 'active')) return true;
+  }
   if (jobId == null && recordId == null) return keepPlain;
   // An absent owner bag cannot disprove an anchor.
   if (jobId != null) {
@@ -848,7 +856,7 @@ export function dropFarActorSector(state, sectorId) {
   let dropped = 0;
   for (let i = table.rows.length - 1; i >= 0; i--) {
     const rec = table.rows[i];
-    const home = rec && (rec.homeSectorId || (rec.data && rec.data.homeSectorId));
+    const home = rec && (rec.homeSectorId || (rec.data && (rec.data.homeSectorId || rec.data.sectorId)));
     if (home !== sectorId) continue;
     removeFarRecord(table, rec, i);
     dropped++;
