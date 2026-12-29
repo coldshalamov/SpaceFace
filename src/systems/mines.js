@@ -33,6 +33,29 @@ import { SWARM_RULESET } from '../data/swarmMode.js';
 import { isSwarmSpecialistRun } from '../data/swarmSpecialists.js';
 import { swarmMineMagnetRange } from './runModifierReads.js';
 import { finiteOr } from '../core/math.js';
+import { heightSweep } from '../core/physics/projectileSweep.js';
+import { resolveCollisionProxyManifest } from '../data/collisionProxyManifests.js';
+import { getDressingRow, isSolidDressingRow } from '../world/dressingTable.js';
+import { mountedPassageRows } from '../world/flightPassageRun.js';
+
+// A mine senses a hull through an opening, including below a suspended deck.
+// Only check the current passage's small mounted set after a range hit.
+const signalHit = {};
+function screenedSignal(state, rows, from, to, range) {
+  for (const ref of rows) {
+    const row = getDressingRow(state, ref.id);
+    if (!isSolidDressingRow(row) || row.physicsBody?.dynamic !== false
+      || (row.data?.passageId || row.data?.vaultId) !== ref.passageId) continue;
+    const dx = row.pos.x - from.x, dz = row.pos.z - from.z;
+    const span = range + row.radius;
+    if (dx * dx + dz * dz > span * span) continue;
+    // Cast back from the hull so a mine resting on the face can sense
+    // the open side. The opposite side meets the wall before the mine.
+    if (heightSweep(signalHit, row, resolveCollisionProxyManifest(row), to, from, 0, row.radius, false)
+      && signalHit.t < 1 - 1e-4) return true;
+  }
+  return false;
+}
 
 // A01-05 Magnet Hull: the lure's creep speed toward the pilot (WU/s). Slow enough
 // to read as a drift, fast enough for the take to matter inside a lap.
@@ -410,6 +433,7 @@ export const mines = {
     const vx = finiteOr(mine.vel?.x, 0), vz = finiteOr(mine.vel?.z, 0);
     const travel = Math.hypot(vx, vz) * dt;
     const range = Math.max(finiteOr(data.triggerRadius, MINE_TRIGGER_RADIUS), expired ? MINE_HANDLING_BLAST_WU : 0);
+    const rows = mountedPassageRows(state, mine.pos, range + travel);
     const mask = entityIndexMarked(state.entityIndex) ? STEP_MASK.COLLIDERS : STEP_MASK.ENTITIES;
     const nearby = queryStepCandidates(state, mine.pos, Math.max(range, mine.radius) + travel,
       this._triggerScratch, mask | STEP_MASK.FOOTPRINT, null, dt);
@@ -426,10 +450,14 @@ export const mines = {
       // Physical contact while handled and proximity to the pilot always count.
       const senseHull = hull && (data.playerThrown || expired || body.id === state.playerId);
       const radius = senseHull ? Math.max(physical, range) : physical;
-      const t = discEntryFraction(x + dx, z + dz, dx, dz, radius);
-      const d2 = x * x + z * z;
+      const dy = rows ? (body.pos.y || 0) - (mine.pos.y || 0) : 0;
+      if (Math.abs(dy) > radius) continue;
+      const flat = dy ? Math.sqrt(radius * radius - dy * dy) : radius;
+      const t = discEntryFraction(x + dx, z + dz, dx, dz, flat);
+      const d2 = x * x + z * z + dy * dy;
       if (!Number.isFinite(t) || t > first || (t === first &&
         (d2 > nearest || (d2 === nearest && best && compareStableIds(body.id, best.id) >= 0)))) continue;
+      if (rows && screenedSignal(state, rows, mine.pos, body.pos, Math.sqrt(d2))) continue;
       best = body;
       first = t;
       nearest = d2;
@@ -454,6 +482,7 @@ export const mines = {
 
   _findTriggerVictim(state, mine, data) {
     const r = Number.isFinite(data.triggerRadius) ? Math.max(0, data.triggerRadius) : MINE_TRIGGER_RADIUS;
+    const rows = mountedPassageRows(state, mine.pos, r);
     const mx = mine.pos.x;
     const mz = mine.pos.z;
     const ownerId = data.ownerId;
@@ -511,8 +540,10 @@ export const mines = {
       const dz = e.pos.z - mz;
       // Math.hypot scales before squaring, so finite 1e308-class coordinates retain
       // an ordered at/beyond comparison instead of collapsing both sides to Infinity.
-      const distance = Math.hypot(dx, dz);
+      const dy = rows ? (e.pos.y || 0) - (mine.pos.y || 0) : 0;
+      const distance = dy ? Math.hypot(dx, dy, dz) : Math.hypot(dx, dz);
       if (distance > r) continue;
+      if (rows && screenedSignal(state, rows, mine.pos, e.pos, distance)) continue;
       // SWARM-TRUTH-1: Swarm arena mines (ownerId 'survival-arena') are lethal to enemy ships
       // ONLY when the player put the body there (thrown, rammed, roped, fielded, shot within
       // the assist-chain window), or threw/pushed/struck the mine itself. Read after the range

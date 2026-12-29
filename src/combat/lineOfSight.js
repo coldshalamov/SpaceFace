@@ -285,15 +285,14 @@ function witnessOccluderPlan(state) {
 }
 
 // The shot can start off-axis and end ahead of the target. Check each socket
-// against loose rock only. Floor bodies have their own physical sweep.
+// against loose rocks and suspended decks. Floor bodies own their sweep.
 const coverHit = {};
-function volleyHitsRock(rec, volley) {
-  const rock = rec.occ;
-  if (!physicsBodyNativeReady(rock)) return false;
+function volleyHitsBody(body, bound, volley) {
+  if (!physicsBodyNativeReady(body)) return false;
   for (const shot of volley) {
-    const reach = Math.max(rec.reach, rock.radius || 0) + shot.radius;
-    if (pointSegmentDistance(rock.pos, shot.from, shot.to) > reach) continue;
-    if (heightSweep(coverHit, rock, resolveCollisionProxyManifest(rock), shot.from, shot.to,
+    const reach = Math.max(bound, body.radius || 0) + shot.radius;
+    if (pointSegmentDistance(body.pos, shot.from, shot.to) > reach) continue;
+    if (heightSweep(coverHit, body, resolveCollisionProxyManifest(body), shot.from, shot.to,
       shot.radius, reach, false)) return true;
   }
   return false;
@@ -307,7 +306,7 @@ function witnessRowBlocks(rec, observer, ignored, observerPos, destination, mx, 
   const bound = halfLen + rec.reach;
   if (dxm * dxm + dzm * dzm > bound * bound) return false;
   if (volley && entity.type === 'asteroid' && !isFloorLawBody(entity) && !entity.data?.sensorBlocking
-    && !entity.data?.opticStructureId && isDynamicPhysicsBodyEntity(entity)) return volleyHitsRock(rec, volley);
+    && !entity.data?.opticStructureId && isDynamicPhysicsBodyEntity(entity)) return volleyHitsBody(entity, rec.reach, volley);
   if (pointSegmentDistance(entity.pos, observerPos, destination) > rec.reach) return false;
   return segmentHitsProxy(entity, observerPos, destination);
 }
@@ -326,6 +325,12 @@ function clearSegment(state, observer, destination, ignored, volley) {
   const ax = observer.pos.x, az = observer.pos.z, bx = destination.x, bz = destination.z;
   const mx = (ax + bx) * 0.5, mz = (az + bz) * 0.5;
   const halfLen = Math.hypot(bx - ax, bz - az) * 0.5;
+  // A banked socket and the predicted intercept can be outside the centre ray.
+  let dynamicHalf = halfLen;
+  if (volley) for (const { from, to, radius } of volley) {
+    dynamicHalf = Math.max(dynamicHalf, Math.hypot(from.x - mx, from.z - mz) + radius,
+      Math.hypot(to.x - mx, to.z - mz) + radius);
+  }
   // Dressing is a separate native static layer, not an entity-index lane.
   // Re-read its current cohort once per sim tick (and on any dressing journal move) so removal, restore and sector changes
   // cannot leave an old blocker in the memoized combat-entity plan.
@@ -335,18 +340,19 @@ function clearSegment(state, observer, destination, ignored, volley) {
     if (row.id === observer.id || ignored.includes(row.id) || !finiteXZ(row.pos)) continue;
     const reach = dressing.reach[di];
     if (!(reach > 0)) continue;
-    const dx = row.pos.x - mx, dz = row.pos.z - mz, bound = halfLen + reach;
-    if (dx * dx + dz * dz > bound * bound || pointSegmentDistance(row.pos, observer.pos, destination) > reach) continue;
+    // Suspended spans have a measured keel. Check the actual bolt chord:
+    // a low target beyond the deck can still be screened by its front lip.
+    const suspended = volley && row.data?.passageKeel > 0;
+    const dx = row.pos.x - mx, dz = row.pos.z - mz, bound = (suspended ? dynamicHalf : halfLen) + reach;
+    if (dx * dx + dz * dz > bound * bound) continue;
+    if (suspended) {
+      if (volleyHitsBody(row, reach, volley)) return false;
+      continue;
+    }
+    if (pointSegmentDistance(row.pos, observer.pos, destination) > reach) continue;
     if (segmentHitsProxy(row, observer.pos, destination)) return false;
   }
   const plan = witnessOccluderPlan(state);
-  // Only dynamic rocks need the envelope of the actual airborne volley.
-  // Keep the original witness span for the static grid and dressing.
-  let dynamicHalf = halfLen;
-  if (volley) for (const { from, to, radius } of volley) {
-    dynamicHalf = Math.max(dynamicHalf, Math.hypot(from.x - mx, from.z - mz) + radius,
-      Math.hypot(to.x - mx, to.z - mz) + radius);
-  }
   for (const rec of plan.dynamic) {
     if (witnessRowBlocks(rec, observer, ignored, observer.pos, destination, mx, mz, dynamicHalf, volley)) return false;
   }
