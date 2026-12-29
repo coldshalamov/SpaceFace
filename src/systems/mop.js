@@ -11,14 +11,14 @@
 // mission-pinned, durable and claimed hulls are somebody's property, not evidence.
 import { MOP } from '../data/mop.js';
 import {
-  mopEligible, mopSweepTarget, mopSteerDeltaV, mopCanConsume, mopNoticed,
+  MOP_POST, mopLocalWreck, mopSweepTarget, mopSteerDeltaV, mopCanConsume, mopNoticed,
 } from '../characters/mopRules.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 
 export function mopSpec() {
   return {
     type: 'drone',
-    pos: { ...MOP.post }, vel: { x: 0, z: 0 },
+    pos: { ...MOP_POST }, vel: { x: 0, z: 0 },
     radius: 9, mass: 22, hull: 200, hullMax: 200,
     homeSectorId: MOP.sectorId,
     data: {
@@ -37,6 +37,7 @@ export function createMop() {
     init(ctx) {
       this.destroy();
       this.state = ctx.state; this.bus = ctx.bus; this.helpers = ctx.helpers || {};
+      this.registry = ctx.registry;
       this._unsubs = [];
       const on = (event, fn) => {
         const off = this.bus?.on(event, fn); if (typeof off === 'function') this._unsubs.push(off);
@@ -76,19 +77,6 @@ export function createMop() {
       if (!this._adventure()) { this._removeOwned(); return; }
       if (!this._drone() && this.helpers.spawnEntity) this.helpers.spawnEntity(mopSpec());
     },
-    /** Hulls mid-hand are somebody's property, not evidence: the client's live massline
-     *  latch and salvage-beam lock ride on state.player, where the pure entity law
-     *  cannot see — the sweep refuses them so the drone never takes a hull off the
-     *  client's line or out from under the client's beam. */
-    _engagedIds(s) {
-      const player = (s && s.player) || s?.entities?.get?.(s.playerId);
-      if (!player) return null;
-      let ids = null;
-      const tether = player.tether;
-      if (tether && tether.active && tether.targetId != null) (ids || (ids = new Set())).add(tether.targetId);
-      if (player.miningTargetId != null) (ids || (ids = new Set())).add(player.miningTargetId);
-      return ids;
-    },
     /** The calendar patrol: steer at the nearest unmarked hull through the impulse
      *  membrane — the drone is a live Rapier body and owns its own linvel, so a direct
      *  vel write would die in the readback before it ever moved (same membrane the
@@ -101,18 +89,22 @@ export function createMop() {
       if (!s || !this._adventure()) return;
       const drone = this._drone();
       if (!drone || !drone.pos) return;
-      const engaged = this._engagedIds(s);
-      const eligible = engaged ? (e) => mopEligible(e) && !engaged.has(e.id) : mopEligible;
+      const ship = s.entities?.get?.(s.playerId);
+      const wrecks = this.registry?.get?.('aftermathWrecks');
+      const eligible = e => mopLocalWreck(e, s.player || ship)
+        && (!e.data?.markerId || wrecks?.looseWreckMass?.(e) > 0);
       const target = mopSweepTarget(drone.pos, s.entityList, eligible);
       let dv = null;
       if (!target) {
-        dv = mopSteerDeltaV(drone, MOP.post, MOP.sweepSpeed, MOP.leashRadius);
+        dv = mopSteerDeltaV(drone, MOP_POST, MOP.sweepSpeed, MOP.leashRadius);
       } else if (mopCanConsume(drone.pos, target.pos)) {
-        this.helpers?.removeEntity?.(target.id);
+        const pos = target.pos;
+        if (!this.helpers?.removeEntity) return;
+        if (target.data?.markerId && !wrecks?.consumeByMop?.(target, drone)) return;
+        if (this.helpers.removeEntity(target.id) === false) return;
         const flags = this._flags();
         if (flags) flags[MOP.tidyFlag] = (Number(flags[MOP.tidyFlag]) || 0) + 1;
-        const player = s.player || s.entities?.get?.(s.playerId);
-        if (mopNoticed(target.pos, player?.pos)) {
+        if (mopNoticed(pos, ship?.pos || s.player?.pos)) {
           this.bus?.emit('comms:popup', {
             id: `mop_tidy_${target.id}`, sender: MOP.sender, category: 'story',
             text: MOP.tidyLine, ttl: 6, persist: false,

@@ -6,6 +6,9 @@
 import { MOP } from '../data/mop.js';
 import { rookBoothEligible } from './rookRules.js';
 import { finiteXZ } from '../core/math.js';
+import { sectorLocalToGlobalForSector, sectorMembershipAtGlobal } from '../data/sectorCoordinates.js';
+
+export const MOP_POST = Object.freeze(sectorLocalToGlobalForSector(MOP.post, MOP.sectorId));
 
 /** Evidence law: the drone only tidies unmarked wrecks — the same definition of
  *  unprotected freight the booth buys (ordinary aftermath hulls, never authored,
@@ -20,9 +23,19 @@ export function mopEligible(entity) {
   if (!rookBoothEligible(entity)) return false;
   const d = entity.data || {};
   const f = entity.flags || {};
+  if (f.protected || d.protected || d.claimId || d.claimedBy || d.custodyOwner || d.playerOwned) return false;
   if (f.tethered === true || d.tethered === true || d.npcMasslineLatch === true) return false;
   if (d.npcTowedByJobId != null) return false;
   return true;
+}
+
+// Neighbours retain live bodies even when Nyx is the only FULL sector. The
+// orbiting clean-up drone has no authority over a wreck in another district.
+export function mopLocalWreck(e, player) {
+  if (!mopEligible(e) || !finiteXZ(e.pos)) return false;
+  const tether = player?.tether;
+  if ((tether?.active && tether.targetId === e.id) || player?.miningTargetId === e.id) return false;
+  return sectorMembershipAtGlobal(e.pos) === MOP.sectorId;
 }
 
 /** The sweep target: the nearest eligible wreck, so the drone works a real patrol

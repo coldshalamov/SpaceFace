@@ -30,6 +30,8 @@ import { wreckClassById, WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses
 import { SECTORS, SECTOR_BY_ID } from '../data/sectors.js';
 import { UNDERSTORY_GARDENS } from '../data/factions/understory.js';
 import { gardenGrowthRadius } from '../data/understoryReceiver.js';
+import { MOP } from '../data/mop.js';
+import { mopCanConsume, mopLocalWreck } from '../characters/mopRules.js';
 import { CINDER_TAG, CINDER_WASPS, cinderRetentionIds, cinderVictimMission } from '../missions/cinderRoute.js';
 import { capturePatrolPaperwork, normalizePatrolPaperwork, normalizePatrolObservations, patrolPaperworkText, patrolPaperworkComparison } from '../missions/patrolPaperwork.js';
 import {
@@ -2636,15 +2638,11 @@ export const aftermathWrecks = {
         || this._siteWreckLife.entity.occupantGeneration !== this._siteWreckLife.generation) return false;
       if (['destroyed', 'exhausted'].includes(marker.siteOutcome)) return false;
       marker.siteOutcome = 'destroyed';marker.wreckHull = 0;marker.salvagePool = {};
-      this._spawned?.delete(marker.markerId);this._retireMarkerShard(marker.markerId);
-      this.bus?.emit('aftermathWreck:retired', { markerId: marker.markerId, entityId, sectorId: marker.sectorId, reason });
-      return true;
-    }
-    // A malformed/restored bag may contain the same durable id twice. Retiring one
-    // row would leave the other able to recreate a second life for the same wreck.
-    for (const sectorId of Object.keys(own.bySector)) {
-      const list = own.bySector[sectorId];
-      if (Array.isArray(list)) own.bySector[sectorId] = list.filter((row) => row?.markerId !== marker.markerId);
+    } else {
+      // Remove malformed duplicate rows too. Named sites retain their outcome above.
+      for (const [sectorId, list] of Object.entries(own.bySector)) {
+        if (Array.isArray(list)) own.bySector[sectorId] = list.filter(row => row?.markerId !== marker.markerId);
+      }
     }
     this._spawned?.delete(marker.markerId);
     this._retireMarkerShard(marker.markerId);
@@ -2654,8 +2652,9 @@ export const aftermathWrecks = {
     return true;
   },
 
-  /** Read only: exact canonical loose mass available for an Understory intake. */
-  gardenFeedMass(entity) {
+  gardenFeedMass(entity) { return this.looseWreckMass(entity); },
+  looseWreckMass(entity) { return this._looseWreckMarker(entity) ? entity.mass : null; },
+  _looseWreckMarker(entity) {
     const data = entity && entity.data, flags = entity && entity.flags || {};
     const markerId = data && data.markerId;
     if (!entity || entity.id === this.state?.playerId || !markerId
@@ -2692,8 +2691,7 @@ export const aftermathWrecks = {
     if (!marker || marker.pinWreck === true) return null;
     // The one unresolved Cinder route still owns its marked tow choices. Its ordinary
     // completion releases any unsold survivors; eating them early must not strand Rook.
-    if (cinderRetentionIds(this.state, marker).has(markerId)) return null;
-    return entity.mass;
+    return cinderRetentionIds(this.state, marker).has(markerId) ? null : marker;
   },
 
   /** Read only: is this bound wreck's marker still retained by a live contract — the
@@ -2708,12 +2706,17 @@ export const aftermathWrecks = {
     return !!marker && cinderRetentionIds(this.state, marker).has(markerId);
   },
 
-  /**
-   * Terminal handoff while the exact physical hull is still live. Not salvage or a kill:
-   * the caller removes only after true. Neither absence nor entity:destroyed is proof.
-   */
+  // Retire the bound marker before removal. Neither owner earns player salvage.
+  consumeByMop(entity, drone) {
+    if (this.state?.world?.currentSectorId !== MOP.sectorId || !drone?.alive || !drone.data?.mop
+      || entityFor(this.state, drone.id) !== drone || !mopLocalWreck(entity, this.state.player)
+      || !mopCanConsume(drone.pos, entity.pos)) return false;
+    const marker = this._looseWreckMarker(entity);
+    return !!marker && this._retireDestroyedMarker(marker, entity.id, 'mop');
+  },
   consumeByGarden(entity, garden) {
-    if (!(this.gardenFeedMass(entity) > 0)) return false;
+    const marker = this._looseWreckMarker(entity);
+    if (!marker) return false;
     if (!garden || entityFor(this.state, garden.id) !== garden || garden.alive === false
       || garden.type !== 'garden' || garden.factionId !== 'faction_understory'
       || garden.data?.understoryGarden !== true || !garden.data.gardenId
@@ -2724,9 +2727,6 @@ export const aftermathWrecks = {
       + Math.max(0, Number(entity.radius) || 0);
     const distance = Math.hypot(entity.pos?.x - garden.pos?.x, entity.pos?.z - garden.pos?.z);
     if (!Number.isFinite(reach) || reach <= 0 || !Number.isFinite(distance) || distance > reach) return false;
-    const markerId = entity.data.markerId, sectorId = entity.data.provenance.sectorId;
-    const marker = this.state.aftermathWrecks.bySector[sectorId]
-      .find(row => row?.markerId === markerId && row.sectorId === sectorId);
     return this._retireDestroyedMarker(marker, entity.id, 'understory_garden');
   },
 

@@ -8,12 +8,17 @@ import {
 import { createMop, mopSpec } from '../src/systems/mop.js';
 import { createBus } from '../src/core/eventBus.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
+import { sectorLocalToGlobalForSector, sectorMembershipAtGlobal } from '../src/data/sectorCoordinates.js';
+import { aftermathWrecks } from '../src/systems/aftermathWrecks.js';
+
+const inNyx = p => sectorLocalToGlobalForSector(p, MOP.sectorId);
 
 function fixture({ sector = 'sector_nyx_march', runKind = 'adventure', wrecks = [] } = {}) {
   const bus = createBus();
   const popups = [];
   bus.on('comms:popup', (p) => popups.push(p));
-  const player = { id: 7, alive: true, isPlayer: true, pos: { x: -800, z: 500 }, vel: { x: 0, z: 0 } };
+  const player = { id: 7, alive: true, isPlayer: true, pos: inNyx({ x: -800, z: 500 }), vel: { x: 0, z: 0 } };
+  for (const hull of wrecks) hull.pos = inNyx(hull.pos);
   const state = {
     run: { kind: runKind },
     world: { currentSectorId: sector },
@@ -46,6 +51,8 @@ test('spec: marked drone, salvage signal, home sector — silent by canon', () =
   assert.equal(s.data.mop, true);
   assert.equal(s.data.authoredCharacter, 'mop');
   assert.equal(s.data.homeSectorId, 'sector_nyx_march');
+  assert.equal(sectorMembershipAtGlobal(s.pos), MOP.sectorId);
+  assert.deepEqual(s.pos, inNyx(MOP.post));
   const { popups, state } = fixture();
   assert.equal(drone(state) !== undefined, true);
   assert.equal(popups.length, 0); // a Quiet drone does not announce
@@ -87,7 +94,7 @@ test('protected hulls are never evidence — authored/mission/durable refused', 
   ];
   const { state, sys } = fixture({ wrecks: protected_ });
   const d = drone(state);
-  d.pos = { x: 0, z: 0 }; // off post so the drift-home pass is visible
+  d.pos = inNyx({ x: 0, z: 0 }); // off post so the drift-home pass is visible
   sys.update();
   // no eligible target → drifts home instead of eating somebody's property
   for (const w of protected_) assert.equal(w.alive, true);
@@ -142,21 +149,22 @@ test('the one remark: tidying near the client gets a line; far away is silent', 
   // far tidy is silent
   const far = fixture({ wrecks: [wreck(70, { x: 3000, z: 3000 })] });
   const d2 = drone(far.state);
-  d2.pos = { x: 3000, z: 3000 };
+  d2.pos = inNyx({ x: 3000, z: 3000 });
   far.sys.update();
+  assert.equal(far.state.story.flags.mop_tidied, 1);
   assert.equal(far.popups.length, 0);
 });
 
 test('clean sector: drone drifts home and parks inside the leash', () => {
   const { state, sys } = fixture();
   const d = drone(state);
-  d.pos = { x: 0, z: 0 }; // pushed off post
+  d.pos = inNyx({ x: 0, z: 0 }); // pushed off post
   sys.update();
   const home = impulses(d);
   assert.equal(home.length, 1, 'the walk home is a queued impulse');
   assert.ok(home[0].x < 0 && home[0].z > 0); // back toward the post at (-820, 480)
   // On the post with carry left: it brakes to rest.
-  d.pos = { ...MOP.post };
+  d.pos = inNyx(MOP.post);
   d.vel = { x: 4, z: 0 };
   sys.update();
   const stop = impulses(d);
@@ -166,6 +174,99 @@ test('clean sector: drone drifts home and parks inside the leash', () => {
   d.vel = { x: 0, z: 0 };
   sys.update();
   assert.equal(impulses(d).length, 0);
+});
+
+test('only a local, free wreck can divert CL-5 from its post beside Nyx Fence', () => {
+  const post = MOP.post;
+  const pieces = [
+    wreck(110, post, { worldOneOff:true, oneOffId:'passage_nyx_march_load' }),
+    wreck(111, post, { claimedBy:77 }),
+    wreck(112, post, { custodyOwner:'salvor' }),
+    wreck(113, post, { markerId:'unbound' }),
+    wreck(114, post),
+  ];
+  const { state, sys } = fixture({ wrecks:pieces });
+  pieces.at(-1).pos = { ...post }; // same local numbers, physically in Helios
+  sys.update();
+  assert.ok(pieces.every(p => p.alive));
+  assert.equal(impulses(drone(state)).length, 0);
+});
+
+test('CL-5 retires the exact aftermath record once without issuing player salvage', () => {
+  const markerId = 'nyx_42', sectorId = MOP.sectorId;
+  const body = wreck(116, MOP.post, { markerId, provenance:{ markerId, sectorId } });
+  body.hull = 15;
+  const { state, sys, bus, popups } = fixture({ wrecks:[body] });
+  const retired = [], credits = [];
+  bus.on('aftermathWreck:retired', e => retired.push(e));
+  bus.on('salvage:completed', e => credits.push(e));
+  state.player = { tether:{ active:true, targetId:body.id } };
+  const marker = { markerId, sectorId };
+  state.aftermathWrecks = { bySector:{ [sectorId]:[marker] } };
+  const owner = Object.assign(Object.create(aftermathWrecks), {
+    state, bus, _spawned:new Map([[markerId, body.id]]), _boundWreckMarkers:new WeakMap([[body, markerId]]),
+  });
+  sys.registry = new Map([['aftermathWrecks', owner]]);
+  const cleaner = drone(state);
+  assert.equal(owner.consumeByMop(body, cleaner), false);
+  state.player.tether.active = false;
+  assert.equal(owner.consumeByMop(body, { ...cleaner }), false);
+  assert.equal(owner.consumeByMop({ ...body }, cleaner), false);
+  marker.pinWreck = true;
+  sys.update();
+  assert.ok(body.alive);
+  marker.pinWreck = false;
+  sys.update();
+  sys.update();
+  assert.equal(body.alive, false);
+  assert.equal(retired.length, 1);
+  assert.equal(retired[0].reason, 'mop');
+  assert.equal(credits.length, 0);
+  assert.equal(popups.length, 1, 'pilot is the live hull, not the profile');
+  assert.deepEqual(state.aftermathWrecks.bySector[sectorId], []);
+});
+
+test('live Nyx patrol travels, tidies once within earshot and flies back to its post', async () => {
+  const { createSimulation } = await import('../src/core/sim.js');
+  const { physics } = await import('../src/core/physics.js');
+  const { world } = await import('../src/systems/world.js');
+  const { makeShipEntitySpec } = await import('../src/systems/ships.js');
+  const sim = createSimulation({ seed:4242, systems:[world, physics, createMop()], updateOrder:[physics, world] });
+  const { state, bus, registry } = sim;
+  try {
+    state.mode = 'flight';
+    state.settings.gameplay.physicsBackend = 'rapier-dynamic';
+    const near = (x, z) => inNyx({ x:MOP.post.x+x, z:MOP.post.z+z });
+    const pilot = sim.spawn(makeShipEntitySpec('ship_kestrel', {
+      isPlayer:true, player:state.player, pos:near(-55, -220),
+    }));
+    state.playerId = pilot.id;
+    registry.get('world').enterSector(MOP.sectorId);
+    Object.assign(pilot.pos, near(-55, -220));
+    bus.flush();
+    const cleaner = drone(state);
+    const start = inNyx(MOP.post);
+    const distance = p => Math.hypot(cleaner.pos.x-p.x, cleaner.pos.z-p.z);
+    assert.ok(distance(start) < 1);
+    const position = near(0, -225);
+    const piece = sim.spawn({ type:'wreck', pos:{ ...position }, radius:11, vel:{ x:0, z:0 },
+      mass:25, hull:100, hullMax:100, data:{ persistenceOwner:'aftermathWrecks' } });
+    const lines = [];
+    bus.on('comms:popup', e => { if (e.sender === MOP.sender) lines.push(e.text); });
+    assert.ok(await registry.get('physics').prepareBackend(state, {}));
+    for (let tick = 0; tick < 420; tick++) {
+      if (!(tick % 30)) registry.get('mop').update(0.5, state);
+      if (tick === 90) assert.ok(piece.alive && distance(position) < 150 && distance(start) > 75);
+      if (tick === 180) assert.ok(!piece.alive && distance(position) <= MOP.consumeRadius);
+      sim.step();
+    }
+    assert.ok(distance(start) < MOP.leashRadius);
+    assert.equal(state.story.flags[MOP.tidyFlag], 1);
+    assert.deepEqual(lines, [MOP.tidyLine]);
+  } finally {
+    registry.get('physics')._disableSg02DynamicAuthority();
+    sim.dispose();
+  }
 });
 
 test('pure rules: eligibility, sweep target, steering, consume, notice', () => {
