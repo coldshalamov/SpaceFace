@@ -60,7 +60,8 @@ const CENSUS_BUDGET = Object.freeze({
     mine: { max: 1, from: '1 closed-refinery salvage-field mine' },
   },
   UNTAGGED: {
-    ship: { max: 15, from: 'the player, ambient hauler traffic through the pocket, 2 DMC fleeing-trader encounter ships (the wreck-field scavenger moved to FULL in D207 - it is sector-tagged at spawn now)' },
+    ship: { max: 15, from: 'the player, Ceres sling hauler, two encounter traders and 11 plant hulls (moving tug, two convoy ships and their outrider, Rescue Pool, beacon stranger, rookie, Barge Nine, Juno, tanker and lunch vendor)' },
+    millWatch: { max: 1, from: 'Long Change keeps one resident Pelican at the Mill between shifts. The event owner retains it instead of creating anonymous far-actor copies (99e60705c7).' },
     asteroid: { max: 5, from: 'transient encounter leftovers only (the kill-machine anvils and terrain anchors moved to FULL in D207 - they are sector-tagged at spawn now)' },
     payload: { max: 12, from: '1 scavenger-squatter payload (the salvage-sort cores moved to FULL in D207 - they are sector-tagged at spawn now) plus untagged neighbour-station fuel-tank payloads (Helios Station / Drift Market)' },
     prop: { max: 4, from: 'Household Fridge encounter props (pl11TheFridge, fd583cc9e5) and transient encounter dressing' },
@@ -125,7 +126,12 @@ function censusMatrix(list, residentSectors) {
   const reducedBySector = {};
   for (const e of list) {
     const group = residencyOf(e, residentSectors);
-    const type = e.type || 'unknown';
+    // Only the resident gets its own row. A shift relief, unmarked copy or
+    // unrelated Pelican still counts against the ordinary ship budget.
+    const millWatch = group === 'UNTAGGED' && e.type === 'ship' && !e.isPlayer
+      && e.data?.worldEvent === 'resident:ceres_long_change' && e.data.transientSector === true
+      && e.data.defId === 'ship_pelican';
+    const type = millWatch ? 'millWatch' : e.type || 'unknown';
     matrix[group][type] = (matrix[group][type] || 0) + 1;
     if (group === 'REDUCED') {
       const d = e.data || {};
