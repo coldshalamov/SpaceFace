@@ -63,7 +63,7 @@ test('retired hangar ranks stay as service marks and the bounty is unchanged', (
 });
 
 test('the unfinished Tethys heist offer survives on its board', () => {
-  const { prepared } = loadFixture();
+  const { envelope, prepared } = loadFixture();
   const payload = normalizeMissionSavePayload(prepared.data.missions);
   const board = payload.boards && payload.boards[PQ019C_HEIST_STATION_ID];
   assert.ok(Array.isArray(board), 'the Tethys board exists after load');
@@ -71,8 +71,17 @@ test('the unfinished Tethys heist offer survives on its board', () => {
   assert.ok(offer, 'the heist offer is still posted');
   assert.equal(offer.type, PQ019C_HEIST_TYPE);
   assert.equal(offer.heistTag, PQ019C_HEIST_TAG);
-  assert.deepEqual(offer, buildHeistOffer({ epoch: 0 }),
-    'the offer is byte-identical to the authored contract the builder still posts');
+  const saved = envelope.data.missions.boards[PQ019C_HEIST_STATION_ID].find(row => row?.id === offer.id);
+  assert.deepEqual(offer, saved, 'all terms and instructions survive exactly as posted in v31');
+
+  // New postings describe the yard shortcut and the Concord buoys. Match
+  // the original copy only in those two places when comparing contract terms.
+  const current = buildHeistOffer({ epoch: 0 });
+  assert.deepEqual(offer, {
+    ...current,
+    description: saved.description,
+    params: { ...current.params, methods: [saved.params.methods[0], ...current.params.methods.slice(1)] },
+  }, 'the original heist still has the same terms as a new posting');
 });
 
 test('removed settings keys are ignored or dropped, never thrown on or resurrected', () => {
