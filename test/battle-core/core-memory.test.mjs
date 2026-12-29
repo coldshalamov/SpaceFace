@@ -29,7 +29,6 @@ function room120(w) {
   w.drain(() => {});
   return w;
 }
-const routeStart = (w) => w.g.length - (L.ROUTE_HEAD + L.ROUTE_COLS * w.caps.cols * w.caps.cols);
 const words = (view) => new Uint32Array(view.buffer, view.byteOffset, view.length);
 
 test('bt_regrid exists and grid+regrid lands where two old grids landed', (t) => {
@@ -59,27 +58,48 @@ test('regrid refreshes the body lists after a move', () => {
   assert.ok(Array.from(w.found.subarray(0, found)).includes(slot), 'moved body not found after regrid');
 });
 
-test('600 steps byte-identical to BASE-A3C: route words, every row word for word, events', async (t) => {
-  if (!baseModule) return t.skip('BASE-A3C wasm not present in local Git history');
-  const ours = room120(load(WASM));
-  const base = room120(createBattleCore(baseModule));
+function compareGrids(base, ours, rebuild) {
   const spots = [[0, 0], [900, -700], [-1200, 800], [1500, 1200], [-600, -1400], [400, 300]];
-  const stepOld = (w) => { for (const n of ['begin', 'grid', 'think', 'attack', 'zones', 'collide', 'move', 'shots', 'status', 'reap', 'grid', 'publish']) w.call[n](); const ev = []; w.drain((...r) => ev.push(r)); return ev; };
-  const stepNew = (w) => { for (const n of ['begin', 'grid', 'think', 'attack', 'zones', 'collide', 'move', 'shots', 'status', 'reap', 'regrid', 'publish']) w.call[n](); const ev = []; w.drain((...r) => ev.push(r)); return ev; };
+  const step = (w, grid) => {
+    w.call.begin(); grid('grid');
+    for (const n of ['think', 'attack', 'zones', 'collide', 'move', 'shots', 'status', 'reap']) w.call[n]();
+    grid('regrid'); w.call.publish();
+    const ev = []; w.drain((...r) => ev.push(r)); return ev;
+  };
+  const full = () => base.call.grid();
   const diff = (a, b, what, at) => {
+    assert.equal(a.length, b.length, what);
+    if (Buffer.compare(new Uint8Array(a.buffer, a.byteOffset, a.byteLength), new Uint8Array(b.buffer, b.byteOffset, b.byteLength)) === 0) return;
     for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) assert.fail(`${what} differs at step ${at} word ${i}: ${a[i]} != ${b[i]}`);
   };
   for (let s = 0; s < 600; s++) {
     if (s % 61 === 0) { const [x, z] = spots[(s / 61 | 0) % spots.length]; player(ours, x, z); player(base, x, z); }
-    const evNew = stepNew(ours), evOld = stepOld(base);
+    const evNew = step(ours, rebuild), evOld = step(base, full);
     assert.deepEqual(evNew, evOld, `events differ at step ${s}`);
-    diff(Array.from(ours.h), Array.from(base.h), 'header', s);
+    diff(ours.h, base.h, 'header', s);
     diff(words(ours.b), words(base.b), 'body columns', s);
     diff(ours.u, base.u, 'mark columns', s);
     diff(words(ours.q), words(base.q), 'shot columns', s);
-    const rs = routeStart(ours);
-    diff(ours.g.subarray(rs), base.g.subarray(routeStart(base)), 'route head+maps', s);
+    diff(ours.g, base.g, 'grid including route head+maps', s);
+    diff(words(ours.c), words(base.c), 'grid columns', s);
   }
+}
+
+test('600 current steps: regrid matches a second full grid, every row and event', () => {
+  const ours = room120(load(WASM));
+  compareGrids(room120(load(WASM)), ours, name => ours.call[name]());
+});
+
+test('600 BASE-A3C steps: current grid and regrid preserve historical routes, rows and events', (t) => {
+  if (!baseModule) return t.skip('BASE-A3C wasm not present in local Git history');
+  // Keep both campaigns on the historical steering and combat rules. Substitute only
+  // the current two grid passes on one side, across their separate WASM memories.
+  const ours = room120(createBattleCore(baseModule)), index = load(WASM);
+  compareGrids(room120(createBattleCore(baseModule)), ours, name => {
+    for (const key of ['h', 'f', 'b', 'u', 'o', 'g', 'c']) index[key].set(ours[key]);
+    index.call[name]();
+    for (const key of ['h', 'g', 'c']) ours[key].set(index[key]);
+  });
 });
 
 test('world.found ends at caps.bodies and filling it leaves the solids block untouched', () => {
