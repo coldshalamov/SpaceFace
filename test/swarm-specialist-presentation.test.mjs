@@ -38,6 +38,44 @@ test('specialist tell resources follow the authored boundary teardown', () => {
   assert.equal(materialDisposed, 1);
 });
 
+test('Warden link reads the ship transform once for both ends, including detached or missing sockets', () => {
+  const parent = new THREE.Group(), root = new THREE.Group(), mount = new THREE.Group();
+  parent.add(root); root.add(mount);
+  parent.scale.set(1.4, .8, 2);
+  root.position.set(7, 3, -8); root.rotation.y = .4;
+  const emitter = new THREE.Object3D();
+  emitter.name = 'SOCKET_LINK_EMITTER'; emitter.position.set(2, 3, 4); mount.add(emitter);
+  root.userData.swarmVisualContentRoot = mount;
+  const view = { kind: 'warden', phase: 'active', targetX: 66, targetZ: -25 };
+  const actor = { pos: { x: 55, z: -31 }, data: { swarmSpecialist: view } };
+  attachSwarmSpecialistVisual(root, actor);
+  const update = root.updateWorldMatrix;
+  let reads = 0;
+  root.updateWorldMatrix = function (...args) { reads++; return update.apply(this, args); };
+  for (const mode of ['mounted', 'moving', 'detached', 'missing']) {
+    parent.position.x += 13; parent.rotation.z += .2; mount.rotation.y -= .3;
+    if (mode === 'detached') root.remove(mount);
+    if (mode === 'missing') root.userData.swarmVisualContentRoot = null;
+    reads = 0;
+    root.userData.swarmSpecialistVisual.update(actor, 1);
+    assert.equal(reads, 1, mode);
+    const link = root.getObjectByName('SF_SWARM_WARDEN_LINK');
+    assert.ok(link.visible, mode);
+    const end = (start) => {
+      const sum = new THREE.Vector3(), vertex = new THREE.Vector3();
+      for (let i = start; i < start + 6; i++) sum.add(vertex.fromBufferAttribute(link.geometry.attributes.position, i));
+      return sum.divideScalar(6);
+    };
+    const source = mode === 'missing' ? new THREE.Vector3(0, .7, 0)
+      : root.worldToLocal(emitter.getWorldPosition(new THREE.Vector3()));
+    const target = root.getWorldPosition(new THREE.Vector3());
+    target.x += view.targetX - actor.pos.x; target.y += .7; target.z += view.targetZ - actor.pos.z;
+    assert.ok(end(0).distanceTo(source) < 1e-5, mode);
+    assert.ok(end(48).distanceTo(root.worldToLocal(target)) < 1e-5, mode);
+  }
+  disposeDetachedObject(root);
+});
+
 test('Anchor field keeps four corner guides readable through floor cover', () => {
   const actor = { pos: { x: 0, z: 0 }, data: { lootTableId: 'field_anchor_controller',
     swarmSpecialist: { kind: 'anchor', phase: 'active', anchorActive: true, anchorRadius: 220 } } };

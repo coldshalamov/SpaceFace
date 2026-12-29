@@ -12,7 +12,7 @@ const KINDS = Object.freeze({ warden_escort: 'warden', mine_layer_jackal: 'jacka
 const UP = new THREE.Vector3(0, 1, 0);
 const ORIGIN = new THREE.Vector3(), POINT = new THREE.Vector3(), DELTA = new THREE.Vector3();
 const U = new THREE.Vector3(), V = new THREE.Vector3(), TURN = new THREE.Quaternion();
-const WAKE_INVERSE = new THREE.Matrix4();
+const ROOT_INVERSE = new THREE.Matrix4();
 // The ship's end of the row is long, and each stretch from one mine to the next is short.
 const MINES = 3, CORNER_TICKS = 4, LANE_TICKS = [8, 3, 3];
 // A place's corner ticks take this much of the row, so no lane tick crosses them.
@@ -25,18 +25,26 @@ function phaseWeight(view, tick) {
   const p = smooth((tick - start) / (end - start));
   return view.phase === 'windup' ? p : view.phase === 'recovery' ? 1 - p : 1;
 }
+// getWorldPosition refreshes the entire socket ancestry. A detached authored
+// subtree or absent socket still needs a separate read of the ship boundary.
+function readTellSpace(root, emitter, source) {
+  if (emitter) emitter.getWorldPosition(source);
+  let ancestor = emitter;
+  while (ancestor && ancestor !== root) ancestor = ancestor.parent;
+  if (!ancestor) root.updateWorldMatrix(true, false);
+  ROOT_INVERSE.copy(root.matrixWorld).invert();
+  ORIGIN.setFromMatrixPosition(root.matrixWorld);
+}
 const wardPose = { pos: {} }, guardPose = { pos: {} };
-function localWardPoint(root, live, view, state, out) {
+function localWardPoint(live, view, state, out) {
   const ward = view.targetId != null && view.targetGeneration != null
     ? drawnBody(state, view.targetId, wardPose, view.targetGeneration) : null;
   if (ward && (ward.alive === false || ward.occupantGeneration !== view.targetGeneration)) return false;
   const guard = ward && drawnBody(state, live.id, guardPose, live.occupantGeneration);
   const from = guard?.pos ?? live.pos;
-  root.getWorldPosition(ORIGIN);
   out.set(ORIGIN.x + (ward?.pos.x ?? view.targetX) - (from?.x ?? 0),
     (ward?.pos.y ?? ORIGIN.y) + .7,
-    ORIGIN.z + (ward?.pos.z ?? view.targetZ) - (from?.z ?? 0));
-  root.worldToLocal(out);
+    ORIGIN.z + (ward?.pos.z ?? view.targetZ) - (from?.z ?? 0)).applyMatrix4(ROOT_INVERSE);
   return true;
 }
 function buildLink(root) {
@@ -56,10 +64,10 @@ function writeLink(link, root, live, view, strength, emitter, state) {
   if (strength <= .01 || !Number.isFinite(view.targetX) || !Number.isFinite(view.targetZ)) {
     link.mesh.visible = false; return;
   }
-  root.updateWorldMatrix(true, false);
-  if (emitter) { emitter.getWorldPosition(link.source); root.worldToLocal(link.source); }
+  readTellSpace(root, emitter, link.source);
+  if (emitter) link.source.applyMatrix4(ROOT_INVERSE);
   else link.source.set(0, .7, 0);
-  if (!localWardPoint(root, live, view, state, link.target)) { link.mesh.visible = false; return; }
+  if (!localWardPoint(live, view, state, link.target)) { link.mesh.visible = false; return; }
   DELTA.copy(link.target).sub(link.source);
   if (DELTA.lengthSq() < 1) { link.mesh.visible = false; return; }
   DELTA.normalize(); U.crossVectors(DELTA, UP);
@@ -98,7 +106,7 @@ function writeBar(positions, quad, x, y, z, ux, uz, half) {
   const thin = .55;
   for (let i = 0; i < 4; i++) {
     const a = i < 2 ? half : -half, b = i % 2 ? thin : -thin;
-    POINT.set(x + ux * a - uz * b, y, z + uz * a + ux * b).applyMatrix4(WAKE_INVERSE);
+    POINT.set(x + ux * a - uz * b, y, z + uz * a + ux * b).applyMatrix4(ROOT_INVERSE);
     positions.setXYZ(quad * 4 + i, POINT.x, POINT.y, POINT.z);
   }
 }
@@ -111,11 +119,8 @@ function writeWake(wake, root, live, view, strength, emitter, tick) {
   wake.mesh.visible = false;
   const points = view.salvoPoints;
   if (strength <= .01 || !Array.isArray(points)) return;
-  root.updateWorldMatrix(true, false);
-  WAKE_INVERSE.copy(root.matrixWorld).invert();
-  ORIGIN.setFromMatrixPosition(root.matrixWorld);
-  if (emitter) emitter.getWorldPosition(wake.source);
-  else wake.source.copy(ORIGIN);
+  readTellSpace(root, emitter, wake.source);
+  if (!emitter) wake.source.copy(ORIGIN);
   const positions = wake.mesh.geometry.attributes.position, y = ORIGIN.y + .3;
   const baseX = ORIGIN.x - (Number(live?.pos?.x) || 0), baseZ = ORIGIN.z - (Number(live?.pos?.z) || 0);
   const next = view.salvoCursor || 0, beat = SWARM_SPECIALIST_TUNING.jackal.salvoSpacingTicks;
