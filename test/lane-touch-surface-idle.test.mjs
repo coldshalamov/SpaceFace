@@ -44,7 +44,7 @@ test('idle touch deck: one inert frame, then no per-frame stringify; enabling an
   state.ui.screenStack = [];
   state.settings.controls.touch = { enabled: false };
   const sent = [];
-  const removeSink = installSimCommandSink(({ d }) => { if (d && d.type === 'touchFrame') sent.push(d.frame); });
+  const removeSink = installSimCommandSink(({ d }) => { if (d && d.type === 'touchFrame') sent.push(d); });
   const realStringify = JSON.stringify;
   let stringifies = 0;
   JSON.stringify = function spy(value, ...rest) {
@@ -63,7 +63,8 @@ test('idle touch deck: one inert frame, then no per-frame stringify; enabling an
     state.settings.controls.touch = { enabled: true };
     dom.win.dispatch('resize');
     surface.tick();
-    assert.equal(sent.length >= 1 && sent[sent.length - 1].active === true, true, 'enabling ships an active frame');
+    assert.equal(sent.at(-1)?.frame.active, true, 'enabling ships an active frame');
+    assert.equal(sent.at(-1).edge, false, 'the deck explicitly permits folding idle sticks');
     assert.ok(stringifies >= 2, 'the full path ran again once the deck was on');
 
     state.settings.controls.touch = { enabled: false };
@@ -71,7 +72,7 @@ test('idle touch deck: one inert frame, then no per-frame stringify; enabling an
     const before = sent.length;
     surface.tick();
     assert.equal(sent.length, before + 1, 'the deactivation frame ships once');
-    assert.equal(sent[sent.length - 1].active, false);
+    assert.equal(sent.at(-1).frame.active, false);
     const after = stringifies;
     for (let i = 0; i < 10; i += 1) surface.tick();
     assert.equal(stringifies, after, 'idle again: no more frames built');

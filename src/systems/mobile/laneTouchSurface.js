@@ -98,9 +98,9 @@ export function createLaneTouchSurface({ state, bus, helpers }) {
         // A frame whose touch verbs changed (or that cancels one) is a press: the worker
         // answers it at once, while a held stick or finger rides the read-model interval.
         const verbs = ship.actions ? Object.keys(ship.actions).join(',') : '';
-        const edge = ship.fireReleased || verbs !== lastVerbs || (ship.cancelledRoles && ship.cancelledRoles.length > 0);
+        const edge = !!(ship.fireReleased || verbs !== lastVerbs || ship.cancelledRoles?.length);
         lastVerbs = verbs;
-        laneDomEvent(edge ? { type: 'touchFrame', frame: ship, edge: true } : { type: 'touchFrame', frame: ship });
+        laneDomEvent({ type: 'touchFrame', frame: ship, edge });
       }
       wasActive = ship.active === true;
     }

@@ -17,7 +17,7 @@ function sampleKey(env) {
     case 'cursorProjection': return d.type;
     case 'gamepadFrame': return d.edge === false ? d.type : null;
     case 'touchFrame':
-      return d.frame?.active && !d.frame.fireReleased && !d.frame.cancelledRoles?.length ? d.type : null;
+      return d.edge === false && d.frame?.active && !d.frame.fireReleased && !d.frame.cancelledRoles?.length ? d.type : null;
     default: return null;
   }
 }
@@ -67,6 +67,11 @@ export function createInputRing(currentRun) {
     const prior = samples.get(key);
     if (prior) {
       if (key === 'motion') env.p.d = foldPointerSample(prior.p.d, env.p.d);
+      // The deck clears its activity bit after sending. A still sample can
+      // replace the axes, but cannot take back the gesture before a sim step.
+      if (key === 'touchFrame' && prior.run === env.run && prior.p.d.frame.activityPending && !env.p.d.frame.activityPending) {
+        env.p.d = { ...env.p.d, frame: { ...env.p.d.frame, activityPending: true } };
+      }
       // Reinsertion preserves the order of surviving sequence numbers.
       samples.delete(key);
       folded++;
