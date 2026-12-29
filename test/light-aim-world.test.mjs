@@ -75,6 +75,12 @@ function clearLane() {
   const loose = state.entityList.filter((e) => ['prop', 'asteroid', 'debris', 'wreck'].includes(e.type)
     && Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) < 500);
   for (const e of loose) removeEntity(e.id);
+  // The setup strike also made physical shards outside entityList. One can
+  // kill the target before the rack locks, just like a full-size wreck.
+  const t = table();
+  for (let i = 0; i < t.world.h[L.H_BHIGH]; i++) {
+    if (t.world.mark.CLASS[i] === L.PIECE && Math.hypot(t.x(i) - p.pos.x, t.z(i) - p.pos.z) < 500) t.free(i);
+  }
 }
 
 const missile = () => WEAPONS.find((w) => w.tracking === 'homing' && !w.swarmSeekers);
