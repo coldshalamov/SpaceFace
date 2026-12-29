@@ -519,7 +519,14 @@ export const factions = {
         : (p.victimStableId ? String(p.victimStableId)
           : (p.id != null ? `entity:${p.id}` : null));
       const standing = this._appliedKillStanding || (this._appliedKillStanding = new Set());
-      if (standingKey != null && standing.has(standingKey)) {
+      // P2: the durable cause receipt is the cross-restore exactly-once
+      // proof — session caches clear at deserialize, so a replayed kill
+      // whose charged cause already landed durably must not re-apply
+      // (charged delta, rival bonus, tension, or front feed).
+      const killCauseId = truth && typeof truth.reportId === 'string' ? truth.reportId : null;
+      if (killCauseId != null && this._causeLossRecorded(victim, killCauseId)) {
+        if (standingKey != null) standing.add(standingKey);
+      } else if (standingKey != null && standing.has(standingKey)) {
         // This body already moved standing once. A replay or a later clear adds nothing.
       } else {
         if (charged) {
@@ -584,6 +591,13 @@ export const factions = {
       if (!factionId || !FACTION_BY_ID.get(factionId)) return;
       const reportId = typeof p.reportId === 'string' ? p.reportId : null;
       if (!reportId || this._appliedDiscoveryReports.has(reportId)) return;
+      // P2: durable receipt gate — after a restore clears the session
+      // ledger, a replayed discovery whose cause already landed must not
+      // credit standing a second time.
+      if (this._causeLossRecorded(factionId, reportId)) {
+        this._appliedDiscoveryReports.add(reportId);
+        return;
+      }
       const ledger = this._appliedDiscoveryReports;
       ledger.add(reportId);
       while (ledger.size > DISCOVERY_REP_LEDGER_CAP) {
@@ -1315,6 +1329,17 @@ export const factions = {
     }
   },
 
+  /** Durable exactly-once check shared by the gated standing handlers (P2):
+   *  true when this faction's persisted causeLosses already carry the cause. */
+  _causeLossRecorded(factionId, causeId) {
+    if (!FACTION_BY_ID.get(factionId) || typeof causeId !== 'string' || !causeId.trim()) return false;
+    const state = this.state || _state;
+    const rec = state && state.factions ? state.factions[factionId] : null;
+    if (!rec || !Array.isArray(rec.causeLosses)) return false;
+    const id = causeId.trim().slice(0, 96);
+    return rec.causeLosses.some((row) => row && row.causeId === id);
+  },
+
   /** Remember the soft standing a charged kill or a discovered wreck actually took.
    *  Rival approval and a sealed-run zero are not bills. One row per cause. */
   _rememberCauseLoss(factionId, causeId, applied) {
@@ -1410,7 +1435,26 @@ export const factions = {
   deserialize(data) {
     const state = this.state || _state;
     if (!data) return;
-    state.factions = data.factions || {};
+    // P2: validate BEFORE the restore boundary (assign + cache clear). A
+    // corrupt slot fails loudly with the live run untouched; a ledger-less
+    // payload is not a boundary at all. Loaded worlds always carry both
+    // bags (serialize above), so absence means corruption, not migration.
+    if (typeof data !== 'object' || Array.isArray(data)) {
+      throw new TypeError('factions.deserialize: payload is not an object');
+    }
+    if (data.factions == null) return;
+    if (typeof data.factions !== 'object' || Array.isArray(data.factions)) {
+      throw new TypeError('factions.deserialize: factions bag is not an object');
+    }
+    if (data.conflicts != null && (typeof data.conflicts !== 'object' || Array.isArray(data.conflicts))) {
+      throw new TypeError('factions.deserialize: conflicts bag is not an object');
+    }
+    for (const row of Object.values(data.factions)) {
+      if (row != null && (typeof row !== 'object' || Array.isArray(row))) {
+        throw new TypeError('factions.deserialize: faction row is not an object');
+      }
+    }
+    state.factions = data.factions;
     state.conflicts = data.conflicts || {};
     // The durable rep and law ledgers just restored are the truth; dedupe keys minted against
     // the outgoing run must not gate deltas in the loaded world (recycled entity ids, durable

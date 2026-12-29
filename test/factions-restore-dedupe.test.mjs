@@ -256,3 +256,272 @@ test('deserialize drops the outgoing run\'s cached law verdicts', () => {
     'no direct-hit charge from a verdict the loaded world never produced');
   run.sim.dispose();
 });
+
+// P2 — standing must belong to this campaign. Session caches reset at a
+// successful deserialize boundary; durable credited receipts (causeLosses
+// rows restored with the slot) are the same-slot truth. Alternating slots
+// A -> B -> A must not let a cleared session cache re-credit a discovery
+// the loaded slot already earned, and a failed restoration must leave the
+// live run (state + caches) untouched.
+
+function discovery(run, reportId, factionId = 'faction_free') {
+  run.bus.emit('law:reportIncidentReceipt', {
+    accepted: true, discovery: true, evidenceClass: 'discovered',
+    kind: 'unlawful_kill', factionId, victimClass: 'fighter', reportId,
+  });
+}
+
+function causeRows(run, id = 'faction_free') {
+  const rows = run.state.factions?.[id]?.causeLosses;
+  return Array.isArray(rows) ? rows.map((row) => ({ ...row })) : rows;
+}
+
+function earnedSlots() {
+  const run = boot([factions]);
+  seedStanding(run, 'faction_free', 0);
+  const slotB = cloneBag(run.factions.serialize()); // rep 0, no receipts yet
+  discovery(run, 'disc:p2-a'); // slot A's durable cause, credited in A
+  const slotA = cloneBag(run.factions.serialize());
+  const repA = rep(run, 'faction_free');
+  run.sim.dispose();
+  return { slotA, slotB, repA };
+}
+
+test('P2-A: A->B->A alternation - slot A discovery replayed after return credits once', () => {
+  const { slotA, slotB, repA } = earnedSlots();
+  assert.equal(repA, -25, 'fixture: slot A earned -25 from disc:p2-a');
+  const run = boot([factions]);
+
+  run.factions.deserialize(cloneBag(slotA));
+  assert.equal(rep(run, 'faction_free'), -25);
+  assert.deepEqual(causeRows(run),
+    [{ causeId: 'disc:p2-a', applied: -25, settled: false }]);
+  run.factions.deserialize(cloneBag(slotB));
+  assert.equal(rep(run, 'faction_free'), 0);
+  assert.deepEqual(causeRows(run), []);
+  assert.equal(run.factions._appliedDiscoveryReports.size, 0,
+    'session cache resets at the successful restore boundary');
+
+  // The same discovery in B's world is a first credit there: once.
+  discovery(run, 'disc:p2-a');
+  assert.equal(rep(run, 'faction_free'), -25, 'first credit in slot B world');
+  assert.equal(causeRows(run).length, 1);
+
+  // Back to A: earned delta and durable receipt restored...
+  run.factions.deserialize(cloneBag(slotA));
+  assert.equal(rep(run, 'faction_free'), -25, 'slot A earned delta restored');
+  assert.deepEqual(causeRows(run),
+    [{ causeId: 'disc:p2-a', applied: -25, settled: false }]);
+
+  // ...so repeating A's discovery after the alternation must not credit
+  // again: the persistent receipt, not the cleared session cache, gates it.
+  discovery(run, 'disc:p2-a');
+  assert.equal(rep(run, 'faction_free'), -25,
+    'replayed discovery after A->B->A credits once in total');
+
+  // A legitimately new discovery credits once more.
+  discovery(run, 'disc:p2-new');
+  assert.equal(rep(run, 'faction_free'), -50);
+  assert.deepEqual(causeRows(run), [
+    { causeId: 'disc:p2-a', applied: -25, settled: false },
+    { causeId: 'disc:p2-new', applied: -25, settled: false },
+  ]);
+  run.sim.dispose();
+});
+
+test('P2-A control: each slot loaded alone - B discovery credits once, A durable receipt holds', () => {
+  const { slotA, slotB } = earnedSlots();
+
+  const aloneB = boot([factions]);
+  aloneB.factions.deserialize(cloneBag(slotB));
+  discovery(aloneB, 'disc:p2-b');
+  assert.equal(rep(aloneB, 'faction_free'), -25, 'slot B alone: first credit lands');
+  discovery(aloneB, 'disc:p2-b');
+  assert.equal(rep(aloneB, 'faction_free'), -25, 'slot B alone: replay refused');
+  assert.deepEqual(causeRows(aloneB),
+    [{ causeId: 'disc:p2-b', applied: -25, settled: false }]);
+  aloneB.sim.dispose();
+
+  const aloneA = boot([factions]);
+  aloneA.factions.deserialize(cloneBag(slotA));
+  assert.equal(rep(aloneA, 'faction_free'), -25, 'slot A alone: earned delta restored');
+  discovery(aloneA, 'disc:p2-a');
+  assert.equal(rep(aloneA, 'faction_free'), -25,
+    'slot A alone: durable receipt refuses the replay');
+  discovery(aloneA, 'disc:p2-new');
+  assert.equal(rep(aloneA, 'faction_free'), -50,
+    'slot A alone: new discovery credits once (alternation total must match)');
+  aloneA.sim.dispose();
+});
+
+test('P2-A numeric-id kill: same entity id and durable cause after A->B->A credits once', () => {
+  const run = boot([factions]);
+  seedStanding(run, 'faction_free', 0);
+  const slotB = cloneBag(run.factions.serialize());
+  const kill4242 = (stableId) => {
+    run.state.tick = 11;
+    run.bus.emit('law:killedAdjudicated', {
+      victimEntityId: 4242, victimStableId: stableId, outcome: 'charged',
+      witnessed: true, witnessCount: 1, evidenceClass: 'direct',
+      kind: 'unlawful_kill', reportId: `kill:${stableId}`,
+      victimClass: 'fighter', factionId: 'faction_free', tick: 11,
+    });
+    run.bus.emit('entity:killed', {
+      id: 4242, killerId: run.state.playerId, type: 'ship',
+      pos: { x: 0, z: 0 }, victimClass: 'fighter', factionId: 'faction_free',
+      witnessed: true,
+      presentation: { cause: 'kinetic', surface: null, playerCaused: true },
+    });
+  };
+
+  kill4242('wr_p2a');
+  const repAfterA = rep(run, 'faction_free');
+  assert.ok(repAfterA < 0, 'fixture: the kill in slot A took standing');
+  assert.deepEqual(causeRows(run),
+    [{ causeId: 'kill:wr_p2a', applied: -25, settled: false }]);
+  assert.ok(run.factions._appliedKillStanding.has('wr_p2a'),
+    'precondition: session kill cache holds the stable id');
+  const slotA = cloneBag(run.factions.serialize());
+
+  run.factions.deserialize(cloneBag(slotB));
+  assert.equal(run.factions._appliedKillStanding.size, 0,
+    'kill cache resets at the restore boundary');
+  run.factions.deserialize(cloneBag(slotA));
+  assert.equal(rep(run, 'faction_free'), repAfterA);
+
+  // Same numeric entity id, same stable id and durable cause: replay.
+  kill4242('wr_p2a');
+  assert.equal(rep(run, 'faction_free'), repAfterA,
+    'replayed kill after A->B->A credits once in total');
+  assert.equal(causeRows(run).length, 1);
+
+  // Same numeric entity id recycled for a new ship (new stable id/cause):
+  // a legitimate new kill, credited once more.
+  kill4242('wr_p2b');
+  assert.ok(rep(run, 'faction_free') < repAfterA, "the new ship's kill moves standing");
+  assert.deepEqual(causeRows(run), [
+    { causeId: 'kill:wr_p2a', applied: -25, settled: false },
+    { causeId: 'kill:wr_p2b', applied: -25, settled: false },
+  ]);
+  run.sim.dispose();
+});
+
+function liveCreditedRun() {
+  const run = boot([factions]);
+  seedStanding(run, 'faction_free', 0);
+  const slotB = cloneBag(run.factions.serialize());
+  discovery(run, 'disc:p2-a');
+  assert.equal(rep(run, 'faction_free'), -25, 'fixture: discovery credited live');
+  const slotA = cloneBag(run.factions.serialize());
+  return { run, slotA, slotB };
+}
+
+function assertAfterFailedRestore(run, slotA, slotB) {
+  assert.equal(rep(run, 'faction_free'), -25, 'failed restoration preserves live rep');
+  assert.deepEqual(causeRows(run),
+    [{ causeId: 'disc:p2-a', applied: -25, settled: false }],
+    'failed restoration preserves durable receipts');
+  assert.ok(run.factions._appliedDiscoveryReports.has('disc:p2-a'),
+    'failed restoration preserves the session cache');
+  discovery(run, 'disc:p2-a');
+  assert.equal(rep(run, 'faction_free'), -25, 'no reload needed: replay still refused');
+
+  // Re-loading A after the failure still dedupes its discovery...
+  run.factions.deserialize(cloneBag(slotA));
+  assert.equal(rep(run, 'faction_free'), -25);
+  discovery(run, 'disc:p2-a');
+  assert.equal(rep(run, 'faction_free'), -25,
+    're-loaded slot A still dedupes its discovery');
+
+  // ...and B applies cleanly.
+  run.factions.deserialize(cloneBag(slotB));
+  assert.equal(rep(run, 'faction_free'), 0);
+  discovery(run, 'disc:p2-b');
+  assert.equal(rep(run, 'faction_free'), -25, 'slot B applies cleanly after the failure');
+  assert.deepEqual(causeRows(run),
+    [{ causeId: 'disc:p2-b', applied: -25, settled: false }]);
+  run.sim.dispose();
+}
+
+function repNow(run) { return run.state.factions?.faction_free?.rep; }
+
+test('P2-B failed restoration (throwing corrupt payload): live run preserved, then A dedupes and B applies cleanly', () => {
+  const { run, slotA, slotB } = liveCreditedRun();
+
+  // A null payload is not a restore boundary: nothing moves.
+  run.factions.deserialize(null);
+  assert.equal(rep(run, 'faction_free'), -25);
+  assert.ok(run.factions._appliedDiscoveryReports.has('disc:p2-a'),
+    'null payload preserves the session cache');
+
+  // Corrupt slot between A and B: restoration fails. A failed restoration
+  // is not a boundary - live rep, receipts and caches survive untouched.
+  let thrown = null;
+  try { run.factions.deserialize({ factions: 4242, conflicts: 4242 }); }
+  catch (err) { thrown = err; }
+  assert.ok(thrown instanceof TypeError, 'corrupt payload fails restoration');
+  assert.equal(repNow(run), -25, 'failed restoration preserves live rep');
+  assert.deepEqual(causeRows(run),
+    [{ causeId: 'disc:p2-a', applied: -25, settled: false }],
+    'failed restoration preserves durable receipts');
+  assert.ok(run.factions._appliedDiscoveryReports.has('disc:p2-a'),
+    'failed restoration preserves the session cache');
+  assertAfterFailedRestore(run, slotA, slotB);
+});
+
+test('P2-B failed restoration (truthy empty payload): live run preserved, then A dedupes and B applies cleanly', () => {
+  const { run, slotA, slotB } = liveCreditedRun();
+  // Corrupt slot carrying no ledgers: must not cross the restore boundary
+  // (no wipe to defaults, no cache reset) on the live run.
+  run.factions.deserialize({});
+  assert.equal(rep(run, 'faction_free'), -25,
+    'corrupt payload does not wipe live rep to defaults');
+  assertAfterFailedRestore(run, slotA, slotB);
+});
+
+test('P2-C: slot A earned delta and persistent receipts survive a B interlude; B cause applies once', () => {
+  const { slotA, slotB } = earnedSlots();
+  const run = boot([factions]);
+  run.factions.deserialize(cloneBag(slotA));
+  assert.equal(rep(run, 'faction_free'), -25);
+  const deedsA = (run.state.factions.faction_free.history || [])
+    .filter((row) => row.reason === 'kill_discovered');
+  assert.deepEqual(deedsA.map(({ value, reason }) => ({ value, reason })),
+    [{ value: -25, reason: 'kill_discovered' }],
+    'slot A deed receipt restored');
+
+  // B interlude: B's own discovery applies once in B's world.
+  run.factions.deserialize(cloneBag(slotB));
+  discovery(run, 'disc:p2-b');
+  assert.equal(rep(run, 'faction_free'), -25);
+  discovery(run, 'disc:p2-b');
+  assert.equal(rep(run, 'faction_free'), -25, 'B discovery replay refused in B');
+
+  // Return to A: A's earned delta remains (B's world discarded) and A's
+  // persistent receipts survive intact.
+  run.factions.deserialize(cloneBag(slotA));
+  assert.equal(rep(run, 'faction_free'), -25,
+    'A earned delta remains after the B interlude');
+  assert.deepEqual(causeRows(run),
+    [{ causeId: 'disc:p2-a', applied: -25, settled: false }],
+    'A persistent receipt survives the interlude');
+  const deedsBack = (run.state.factions.faction_free.history || [])
+    .filter((row) => row.reason === 'kill_discovered');
+  assert.equal(deedsBack.length, 1, 'A deed receipt survives the interlude');
+
+  // B's cause is new to A: applies once, then its replay is refused.
+  discovery(run, 'disc:p2-b');
+  assert.equal(rep(run, 'faction_free'), -50);
+  discovery(run, 'disc:p2-b');
+  assert.equal(rep(run, 'faction_free'), -50);
+  assert.deepEqual(causeRows(run), [
+    { causeId: 'disc:p2-a', applied: -25, settled: false },
+    { causeId: 'disc:p2-b', applied: -25, settled: false },
+  ]);
+
+  // A's own discovery replay must not move the earned delta off -50:
+  // the original earned change stays earned, exactly.
+  discovery(run, 'disc:p2-a');
+  assert.equal(rep(run, 'faction_free'), -50);
+  run.sim.dispose();
+});
