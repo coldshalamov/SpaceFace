@@ -346,6 +346,21 @@ test('the outbound courier avoids the rack before the tug arrives or the line wa
   assert.notDeepEqual(avoid, route.steer(10152, {}));
 });
 
+test('a fast spindle can coast into a rack beyond the slow tow command', () => {
+  const { route, pilot, load, state, rock } = crossingTow();
+  rock.alive = false;
+  pilot.pos = { x: 434, z: -333 };
+  load.pos = { x: 400, z: -333 };
+  pilot.vel.x = load.vel.x = 100;
+  const rack = { alive: true, collides: true, pos: { x: 548, z: -322 },
+    radius: 20, data: { placeId: 'place_container_rack' }, physicsBody: { dynamic: false } };
+  state.world = { dressing: { rows: [rack] } };
+  const avoid = route.steer(9840, {});
+  rack.collides = false;
+  const cruise = route.steer(9852, {});
+  assert(avoid.moveZ < cruise.moveZ, 'steer off the rack before a warning');
+});
+
 test('a warned courier respects solid berth equipment before the tug arrives', () => {
   const { route, pilot, load, state, rock } = crossingTow();
   rock.alive = false;

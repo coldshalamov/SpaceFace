@@ -85,6 +85,9 @@ function clearTowCourse(state, tow, radius, course, ship, load) {
         return;
       }
     }
+    // After a shove, the spindle can coast through a rack well before the
+    // commanded course reaches it. Check both paths against the same horizon.
+    if (!departing) consider(row, tow.vx, tow.vz, 5, bodyRadius);
     consider(row, course.x, course.z, 5, bodyRadius);
   }
   course.x += offsetX;
