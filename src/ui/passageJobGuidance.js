@@ -4,7 +4,7 @@ import { queryTypes } from '../core/entityQuery.js';
 import { finiteXZ } from '../core/math.js';
 import { PASSAGE_BY_SECTOR } from '../data/flightPassages.js';
 import { resolveActionLabel } from '../data/inputBindingLabels.js';
-import { passageJobFor } from '../data/passageJobs.js';
+import { FUNNEL_RETURN, passageJobFor } from '../data/passageJobs.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { VAULT_BY_SECTOR } from '../data/wreckVaults.js';
 import { activeRaceMission } from '../systems/racingSteer.js';
@@ -13,6 +13,7 @@ import { discoveredPassageSite } from './passageLoadGuidance.js';
 const lights = [];
 function jobHere(state) {
   const id = state?.world?.currentSectorId;
+  if (id === FUNNEL_RETURN.sectorId) return FUNNEL_RETURN;
   return passageJobFor(PASSAGE_BY_SECTOR[id]) || passageJobFor(VAULT_BY_SECTOR[id]);
 }
 
@@ -54,6 +55,7 @@ export function passageJobWaypoint(state, course) {
   const action = mark !== light ? `${resolveActionLabel(state, 'tether')} latch ${site.load[4]}`
     : id === 'sector_nereid_shoal' ? `${resolveActionLabel(state, 'scanPulse')} pulse inside gold`
     : id === 'sector_io_reach' ? wardHint(d)
+    : id === FUNNEL_RETURN.sectorId ? d.funnelHint
     : id === 'sector_eris_margin' ? `${resolveActionLabel(state, 'tether')} cut slack inside gold`
     : id === 'sector_phoebe_echo' ? 'Strike any drum with the load'
     : id === 'sector_hyperion_cut' ? 'Throw a weight through gold' : 'Hold the tow inside gold';

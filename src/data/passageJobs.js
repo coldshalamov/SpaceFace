@@ -1,6 +1,8 @@
 // The chart can advertise the shift without disclosing a load or a receiver.
 // Only a scanner pulse on location starts it and lights its actual destination.
 const night = Object.freeze({ name: 'Night Dispatch', prompt: 'chase a moving echo' });
+// This offer is made at the operating machine, separate from the Funnel wreck.
+export const FUNNEL_RETURN = Object.freeze({ name: 'Bearer Sling', sectorId: 'sector_proteus_well' });
 const jobs = Object.freeze({
   passage_nereid_shoal: night,
   vault_nereid_shoal: night,

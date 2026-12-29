@@ -309,4 +309,5 @@ export const plantOrder = [
   ['yourWake', 'yourWakePlant'],
   ['worldEventsPlant', 'worldEventsPlant'],
   ['passageWork', 'passageWork'],
+  ['funnelReturn', 'funnelReturn'],
 ];
