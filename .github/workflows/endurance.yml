@@ -21,11 +21,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { group: campaign, shard: 1/5 }
-          - { group: campaign, shard: 2/5 }
-          - { group: campaign, shard: 3/5 }
-          - { group: campaign, shard: 4/5 }
-          - { group: campaign, shard: 5/5 }
+          - { group: campaign, shard: 1/6 }
+          - { group: campaign, shard: 2/6 }
+          - { group: campaign, shard: 3/6 }
+          - { group: campaign, shard: 4/6 }
+          - { group: campaign, shard: 5/6 }
+          - { group: campaign, shard: 6/6 }
           - { group: visual, shard: 1/2 }
           - { group: visual, shard: 2/2 }
           - { group: residency, shard: 1/1 }

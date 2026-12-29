@@ -4,7 +4,7 @@
 // plateaued (PQ-033.02-REPORT.md; D28 fixed entities + npcJobs, the residual stayed). This
 // focused harness reproduces the D28 probe route headlessly — seed 4711, boot the production
 // manifest exactly like scripts/run-actual-game-playthrough.mjs, then per cycle (52 cycles):
-// dock at st_helios_prime, seed cargo, 6 real economy.execute sells (chronicler mints trade
+// dock at station_helios, seed cargo, 6 real economy.execute sells (chronicler mints trade
 // stories), 8 combat:damage tension observations, 30 s of real sim steps, undock, measure the
 // serialized payload, then run the REAL public save.saveAsync('quick') / save.load('quick')
 // round-trip through an isolated SFS campaign.
@@ -132,7 +132,7 @@ import {
 
 const SEED = 4711; // the D28 probe's seed
 const SECTOR = 'sector_helios_prime';
-const STATION = 'st_helios_prime';
+const STATION = 'station_helios';
 const CYCLES = 52;
 const CYCLE_SECONDS = 30;
 const TAIL_FROM = 42; // tail window: cycles 42..52, every authored ramp past plateau
@@ -292,9 +292,16 @@ function parityArmTrendSlope(points) {
   return Math.min(armMinimums[0], armMinimums[1]);
 }
 
-test('dock/trade save-load soak: serialized payload is flat in the tail window', async t => {
+// The ordinary suite exercises the full first cycle. The campaign shard keeps the
+// same store and simulation alive through all 93,600 ticks and 52 round trips.
+const endurance = process.argv.includes('--endurance');
+test(endurance ? 'dock/trade save-load soak: serialized payload is flat in the tail window'
+  : 'dock/trade: a Helios sale survives a public campaign save and reload', async t => {
   const sim = await bootSoakSim();
+  t.after(() => sim.dispose());
   const { state, bus, registry } = sim;
+  assert.ok(state.entityList.some(e => e.data?.stationId === STATION),
+    'trade at a real station in the sector, never a fallback market');
   const econ = registry.get('economy');
   const saveSys = registry.get('save');
   saveSys.helpers.saveFileStore = (await campaignStore(t)).store;
@@ -305,7 +312,8 @@ test('dock/trade save-load soak: serialized payload is flat in the tail window',
   const jobCounts = [];
   const sellLog = [];
 
-  for (let c = 1; c <= CYCLES; c++) {
+  const cycles = endurance ? CYCLES : 1;
+  for (let c = 1; c <= cycles; c++) {
     bus.emit('dock:docked', { stationId: STATION, sectorId: SECTOR });
 
     // Seed cargo (fixture setup, cargo system stays the runtime writer) then 6 real sells —
@@ -347,8 +355,10 @@ test('dock/trade save-load soak: serialized payload is flat in the tail window',
     jobCounts.push(Object.keys(state.npcJobs.byId).length);
 
     // Real public save/load round-trip through SFS.
+    const credits = state.player.credits;
     assert.equal(await saveSys.saveAsync('quick'), true, `cycle ${c}: save.saveAsync('quick') must succeed`);
     assert.equal(await saveSys.load('quick'), true, `cycle ${c}: save.load('quick') must succeed`);
+    assert.equal(state.player.credits, credits, `cycle ${c}: the sale balance survives reload`);
 
     console.log(`[save-growth] cycle ${String(c).padStart(2)} `
       + `bytes=${json.length} (${(json.length / 1024).toFixed(2)} KB) `
@@ -360,7 +370,7 @@ test('dock/trade save-load soak: serialized payload is flat in the tail window',
 
   // Sanity: the soak actually traded (a harness that never sells measures nothing).
   const totalSells = sellLog.reduce((a, b) => a + b, 0);
-  assert.ok(totalSells >= CYCLES, `soak must complete real sells (got ${totalSells}/${CYCLES * 6})`);
+  assert.ok(totalSells >= cycles, `soak must complete real sells (got ${totalSells}/${cycles * 6})`);
 
   // ── structural invariants (unbounded channels, independent of the byte band) ─────────────
   for (let i = 0; i < censuses.length; i++) {
@@ -372,6 +382,8 @@ test('dock/trade save-load soak: serialized payload is flat in the tail window',
       `cycle ${i + 1}: ${c.orphansStale} far rows have anchored nothing for more than `
       + `${FAR_ROW_ORPHAN_GRACE_S} s — the unbounded orphan channel (PQ-033.02 mechanism 2)`);
   }
+  if (!endurance) return;
+
   // D28 guards: after cycle 5 the counts must stay bounded — the leak this caught grew
   // monotonically to 87 (~+1.46/cycle). Job churn oscillates (a new hauler takes a job as an old
   // one completes) and a live mining shift anchors batches of transient ore pickups as
@@ -418,6 +430,7 @@ test('dock/trade save-load soak: serialized payload is flat in the tail window',
   assert.ok(slope <= FLAT_SLOPE_B_PER_CYCLE,
     `tail corroborated parity-arm slope ${slope.toFixed(0)} B/cycle > ${FLAT_SLOPE_B_PER_CYCLE} B/cycle: `
     + `unbounded save growth (measured ${(slope / 1024).toFixed(3)} KB/cycle)`);
+  console.log(`[save-growth] verified ${bytes.length} dock/trade cycles`);
 });
 
 // ── companion: assign() pins the hull's world record before the 180 s recent-memory window ──

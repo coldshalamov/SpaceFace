@@ -13,7 +13,7 @@ const LONG_TIMEOUT_MS = 420000;
 const CAMPAIGN_CHECKS = new Set(['check-sim-long-compare', 'check-47a-tactics', 'check-47a-live-branch']);
 const VISUAL_CHECKS = new Set(['probe-flight-visual', 'probe-ship-visual-stability']);
 const COMMAND_TIMEOUT_OVERRIDES_MS = {
-  // Each campaign command simulates up to two full 36,120-tick routes.
+  // Long campaign flights, including the 52-cycle dock/trade soak below.
   ...Object.fromEntries([...CAMPAIGN_CHECKS].map(id => [id, 40 * 60_000])),
   'probe-flight-visual': 1050000,
   // D224: the probe's serial-route budgets grew (resolve 360 s + flight-ready 180 s + nav/boot
@@ -438,6 +438,9 @@ export async function campaignFlights(commands) {
     ...TACTICS_47A.map(({ id, predicateId }) => cmd('check-47a-' + id,
       'node scripts/check-47a-tactics.mjs --case ' + id + (predicateId ? ' --reload' : ''),
       predicateId ? live.timeoutMs : tactics.timeoutMs)),
+    cmd('check-save-growth-dock-trade',
+      'node --import ./scripts/test-kit/register.mjs test/save-growth-dock-trade-flat.test.mjs --endurance',
+      live.timeoutMs),
   ];
 }
 
@@ -562,7 +565,7 @@ export function createCommandResult({
     signal,
     timedOut,
     durationMs: normalizedDurationMs,
-    reason: classification.category === 'visual_failure' ? classification.evidence
+    reason: ['visual_failure', 'incomplete_soak'].includes(classification.category) ? classification.evidence
       : summarizeReason({ code, signal, timedOut, stdout, stderr, structured: parsedStructured }),
     classification,
     artifactPath,
@@ -723,6 +726,10 @@ function classifyBaseFailure({ id, command, code, signal, timedOut, stdout, stde
     );
   }
   if (code === 0) {
+    // The same file also runs a single transaction cycle in the quick suite.
+    if (id === 'check-save-growth-dock-trade' && !stdout?.includes('[save-growth] verified 52 dock/trade cycles')) {
+      return diagnostic('incomplete_soak', 'high', 'Missing the 52-cycle dock/trade save-growth verdict');
+    }
     return diagnostic('passed', 'high', 'command exited with code 0');
   }
   if (VISUAL_CHECKS.has(id)) {

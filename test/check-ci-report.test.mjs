@@ -589,11 +589,27 @@ test('visual verdicts identify failed controls and unresolved hulls ahead of std
   assert.equal(result('probe-flight-visual', { results }, { timedOut: true }).reason, 'timed out');
 });
 
-test('campaign runners fly each pilot once, plus both reload branches and the world comparison', async () => {
+test('the dock/trade campaign requires all 52 cycles and a passing exit', () => {
+  const def = { id: 'check-save-growth-dock-trade' };
+  const result = (stdout, code = 0) => ciReport.createCommandResult({ def, code, stdout });
+  const complete = '[save-growth] verified 52 dock/trade cycles';
+  const short = result('[save-growth] cycle  1 sells=6');
+  assert.equal(short.ok, false);
+  assert.match(short.reason, /52-cycle/);
+  assert.equal(result('[save-growth] verified 51 dock/trade cycles').ok, false);
+  assert.equal(result(complete, 1).ok, false);
+  assert.equal(result(complete).ok, true);
+});
+
+test('campaign runners cover every pilot, both reloads, the world comparison and one dock/trade soak', async () => {
   const group = ciReport.selectGroup(realMatrix(), 'campaign', packageScripts);
   const runs = await ciReport.campaignFlights(group);
-  const lanes = Array.from({ length: 5 }, (_, i) => ciReport.selectShard(runs, { index: i + 1, total: 5 }));
-  assert.deepEqual(lanes.map(lane => lane.length), [1, 1, 1, 1, 1]);
+  const workflow = readFileSync(new URL('../.github/workflows/endurance.yml', import.meta.url), 'utf8');
+  const lanes = Array.from(workflow.matchAll(/group: campaign, shard: (\d+\/\d+)/g),
+    ([, shard]) => ciReport.selectShard(runs, ciReport.parseShardArg(shard)));
+  assert.deepEqual(lanes.map(lane => lane.length), [1, 1, 1, 1, 1, 1]);
+  assert.deepEqual(lanes.flat(), runs, 'no campaign is dropped or scheduled twice');
+  assert.equal(runs.filter(r => r.command.endsWith('test/save-growth-dock-trade-flat.test.mjs --endurance')).length, 1);
   assert.ok(runs.includes(group.find(c => c.id === 'check-sim-long-compare')));
   const pilots = runs.filter(c => c.command.includes(' --case '));
   assert.deepEqual(pilots.map(c => c.command.split(' --case ')[1]).sort(), [
