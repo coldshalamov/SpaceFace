@@ -1,10 +1,98 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { assessJobs, compare, failures, inspect, nextAction, selectRuns, statusText, verifyCensus, verifyReviewedMerges } from '../scripts/ci/integration.mjs';
+import { assessJobs, compare, failures, inspect, nextAction, screenHistory, selectRuns, statusText, verifyCensus, verifyReviewedMerges, workflowRevisions } from '../scripts/ci/integration.mjs';
 import { createHash } from 'node:crypto';
+
+// Named tips make the exact ancestry explicit. Import all commits in one process.
+function historyFixture(t, commits) {
+  const dir = mkdtempSync(join(tmpdir(), 'sf-screen-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
+  const options = { cwd: dir, env, encoding: 'utf8', windowsHide: true };
+  const git = (...args) => execFileSync('git', args, options).trim();
+  git('init', '-q', '--bare', '--template=');
+  const input = [['base', [], 'start.txt', 'base'], ...commits].flatMap(([id, parents, path, text]) => [
+    'commit refs/heads/' + id, 'committer Queue Test <queue@example.invalid> 1700000000 +0000',
+    'data ' + id.length, id,
+    ...parents.map((name, i) => (i ? 'merge ' : 'from ') + 'refs/heads/' + name),
+    ...(path ? ['M 100644 inline ' + path, 'data ' + Buffer.byteLength(text), text] : []),
+    '',
+  ]).join('\n');
+  execFileSync('git', ['-c', 'core.hooksPath=' + join(dir, 'no-hooks'), 'fast-import', '--quiet'], { ...options, input });
+  return {
+    git,
+    screen: tip => screenHistory('base..' + tip, dir, git),
+    workflows: tip => workflowRevisions('base..' + tip, git('rev-list', '--merges', 'base..' + tip), git),
+  };
+}
+
+const fakeCredential = 'gh' + 'p_' + '0'.repeat(25);
+
+test('history screening checks all cold commits, no warm commits and only the new tail', t => {
+  const { screen } = historyFixture(t, [
+    ['one', ['base'], 'a.txt', 'one'],
+    ['two', ['one'], 'a.txt', 'two'],
+    ['three', ['two'], 'b.txt', 'three'],
+  ]);
+  assert.equal(screen('two'), 2);
+  assert.equal(screen('two'), 0);
+  assert.equal(screen('three'), 1);
+  assert.equal(screen('three'), 0);
+});
+
+test('a warm history still blocks a new private path', t => {
+  const { screen } = historyFixture(t, [
+    ['clean', ['base'], 'safe.txt', 'clean'],
+    ['private', ['clean'], 'nested/.env.local', 'placeholder'],
+  ]);
+  assert.equal(screen('clean'), 1);
+  assert.throws(() => screen('private'), /Review private paths/);
+});
+
+test('a credential removed before the tip blocks the whole batch without caching its clean prefix', t => {
+  const { screen } = historyFixture(t, [
+    ['prefix', ['base'], 'safe.txt', 'one'],
+    ['introduced', ['prefix'], 'sample.txt', fakeCredential],
+    ['removed', ['introduced'], 'sample.txt', 'clean'],
+    ['tip', ['removed'], 'safe.txt', 'two'],
+  ]);
+  assert.throws(() => screen('tip'), /Review possible credentials/);
+  assert.equal(screen('prefix'), 1, 'even the clean first commit must be screened again');
+  assert.throws(() => screen('tip'), /Review possible credentials/);
+});
+
+test('a merge-only credential is caught even when both parents are already screened', t => {
+  const { screen } = historyFixture(t, [
+    ['topic', ['base'], 'topic.txt', 'topic'],
+    ['main', ['base'], 'main.txt', 'main'],
+    ['joined', ['main', 'topic'], 'resolution.txt', fakeCredential],
+  ]);
+  assert.equal(screen('topic'), 1);
+  assert.equal(screen('main'), 1);
+  assert.throws(() => screen('joined'), /Review possible credentials/);
+});
+
+test('discarding a side workflow still requires review of that commit, not the unchanged join', t => {
+  const { git, workflows } = historyFixture(t, [
+    ['topic', ['base'], '.github/workflows/check.yml', 'name: topic'],
+    ['main', ['base'], 'main.txt', 'main'],
+    ['joined', ['main', 'topic']],
+  ]);
+  assert.equal(workflows('joined'), git('rev-parse', 'topic'));
+});
+
+test('a workflow introduced only by the merge requires review of the merge itself', t => {
+  const { git, workflows } = historyFixture(t, [
+    ['topic', ['base'], 'topic.txt', 'topic'],
+    ['main', ['base'], 'main.txt', 'main'],
+    ['joined', ['main', 'topic'], '.github/workflows/check.yml', 'name: joined'],
+  ]);
+  assert.equal(workflows('joined'), git('rev-parse', 'joined'));
+});
 
 test('only reviewed merge objects can reach the integration branch, including nested merges', () => {
   const a = '1'.repeat(40), b = '2'.repeat(40);

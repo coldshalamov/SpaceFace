@@ -2,7 +2,7 @@
 // The installed copy runs outside the worktree. A checkout edit cannot change a running gate.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
@@ -13,7 +13,7 @@ const core = ['architecture', 'boot', 'gameplay parity'];
 const broad = ['check', 'all-tests', 'endurance'];
 const run = (cmd, args) => execFileSync(cmd, args, {
   encoding: 'utf8', timeout: 180000, maxBuffer: 8 << 20, windowsHide: true,
-  env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GH_PROMPT_DISABLED: '1' },
+  env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GH_PROMPT_DISABLED: '1', GIT_NO_REPLACE_OBJECTS: '1' },
   stdio: ['ignore', 'pipe', 'pipe'],
 }).trim();
 const git = (...args) => run('git', args);
@@ -244,24 +244,56 @@ export function verifyReviewedMerges(merges, reviewed = '') {
   }
 }
 
+export function workflowRevisions(range, merges, invoke = git) {
+  // A merge can discard a side branch's workflow edits. Still review those
+  // commits, but don't count joins that kept the first parent's workflows.
+  const joins = new Set(merges.split('\n'));
+  return invoke('rev-list', '--full-history', range, '--', '.github/workflows').split('\n')
+    .filter(id => id && (!joins.has(id) || invoke('diff', '--name-only', id + '^1', id, '--', '.github/workflows')))
+    .join('\n');
+}
+
 function permittedRange(from, to, folder) {
   git('merge-base', '--is-ancestor', from, to);
   const range = from + '..' + to;
-  verifyCensus(file => execFileSync('git', ['show', to + ':' + file], { maxBuffer: 16 << 20, windowsHide: true }));
+  verifyCensus(file => execFileSync('git', ['--no-replace-objects', 'show', to + ':' + file], { maxBuffer: 16 << 20, windowsHide: true }));
   const reviewed = join(folder, 'reviewed-merges.txt');
-  verifyReviewedMerges(git('rev-list', '--merges', range), existsSync(reviewed) ? readFileSync(reviewed, 'utf8') : '');
-  // Also inspect files introduced only by conflict resolution.
-  const names = git('log', '--diff-merges=first-parent', '--no-renames', '--format=', '--name-only', range);
-  assert(!names.split('\n').some(n => /(^|\/)(?:\.env(?:\.|$)|\.gitmodules$|\.devshots\/|id_rsa$|credentials\.json$)|\.(?:pfx|pem|key)$/i.test(n)),
-    'Review private paths manually');
-  const approved = join(folder, 'reviewed-workflows.txt');
-  if (names.includes('.github/workflows/')) {
-    const revisions = git('rev-list', range, '--', '.github/workflows');
+  const merges = git('rev-list', '--merges', range);
+  verifyReviewedMerges(merges, existsSync(reviewed) ? readFileSync(reviewed, 'utf8') : '');
+  // Workflow and merge approvals always cover the complete range, even on a cache hit.
+  const revisions = workflowRevisions(range, merges);
+  if (revisions) {
+    const approved = join(folder, 'reviewed-workflows.txt');
     assert(existsSync(approved) && revisions === readFileSync(approved, 'utf8').trim().replaceAll('\r', ''),
       'Review workflow changes before staging');
   }
-  assert(!git('log', '--diff-merges=first-parent', '-1', '--format=%H', '-G', 'BEGIN (RSA |OPENSSH |EC )?PRIVATE KEY|gh[pousr]_[a-zA-Z0-9_]{25}|github_pat_[a-zA-Z0-9_]{20}|AKIA[A-Z0-9]{16}|(^|[^a-zA-Z0-9_-])sk-[a-zA-Z0-9_-]{30}',
-    range, '--', '.'), 'Review possible credentials manually');
+  screenHistory(range, folder);
+}
+
+const privatePath = /(^|\/)(?:\.env(?:\.|$)|\.gitmodules$|\.devshots\/|id_rsa$|credentials\.json$)|\.(?:pfx|pem|key)$/i;
+const credentials = 'BEGIN (RSA |OPENSSH |EC )?PRIVATE KEY|gh[pousr]_[a-zA-Z0-9_]{25}|github_pat_[a-zA-Z0-9_]{20}|AKIA[A-Z0-9]{16}|(^|[^a-zA-Z0-9_-])sk-[a-zA-Z0-9_-]{30}';
+
+// Each commit fixes its own tree and first parent. Only cache successful
+// content checks, never the permission to publish a range. Batches also
+// bound command length on Windows and preserve progress after a timeout.
+export function screenHistory(range, folder, invoke = git) {
+  const options = ['--no-walk=unsorted', '--diff-merges=first-parent', '--no-renames'];
+  const policy = createHash('sha256').update(JSON.stringify([String(privatePath), credentials, options, screenHistory.toString()])).digest('hex');
+  const file = join(folder, 'screened-' + policy + '.txt');
+  const clean = new Set(existsSync(file) ? readFileSync(file, 'utf8').split(/\r?\n/) : []);
+  const log = (...args) => invoke('--no-replace-objects', ...args);
+  const ids = log('rev-list', '--reverse', '--topo-order', range).split('\n').filter(Boolean);
+  assert(ids.every(id => /^[a-f0-9]{40,64}$/.test(id)), 'Invalid commit list');
+  const pending = ids.filter(id => !clean.has(id));
+  for (let i = 0; i < pending.length; i += 64) {
+    const batch = pending.slice(i, i + 64);
+    const names = log('log', ...options, '--format=', '--name-only', '-z', ...batch, '--');
+    assert(!names.split('\0').some(name => privatePath.test(name)), 'Review private paths manually');
+    assert(!log('log', ...options, '--format=%H', '-G', credentials, ...batch, '--'),
+      'Review possible credentials manually');
+    appendFileSync(file, batch.join('\n') + '\n');
+  }
+  return pending.length;
 }
 
 function main(args) {
