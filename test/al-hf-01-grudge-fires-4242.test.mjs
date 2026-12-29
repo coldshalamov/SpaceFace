@@ -1,6 +1,6 @@
 // AL-HF-01 — a grudge victim must fire inside its armed response window, not a doctrine cycle
 // later. Measured through the real sg06-tactical stack (aiPorts + tacticalAI + lawSecurity +
-// weapons + combat), seed 4242.
+// actions + weapons + combat), seed 4242.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -8,6 +8,7 @@ import { createSimulation } from '../src/core/sim.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
 import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
 import { lawSecurity } from '../src/systems/lawSecurity.js';
+import { actions } from '../src/systems/actions.js';
 import { weapons } from '../src/systems/weapons.js';
 import { combat, makeEnemySpawnSpec } from '../src/systems/combat.js';
 import { mines } from '../src/systems/mines.js';
@@ -18,7 +19,9 @@ const FIRE_DEADLINE_TICKS = 120;
 
 function makeSim() {
   const tactical = createTacticalAISystem({ config: { enemyMind: { enabled: false } } });
-  const sim = createSimulation({ seed: SEED, systems: [aiPorts, tactical, lawSecurity, weapons, combat, mines] });
+  // Keep production order. The actions phase admits new combatants before
+  // the weapon mount can honour a fire request, even on a quiet tick.
+  const sim = createSimulation({ seed: SEED, systems: [lawSecurity, tactical, actions, aiPorts, weapons, mines, combat] });
   sim.state.mode = 'flight';
   sim.state.world.currentSectorId = 'sector_helios_gate';
   const player = sim.spawn({
@@ -92,10 +95,11 @@ test('a lawful hull in the same geometry forms 0 grudge pairs and fires nothing'
   sim.dispose();
 });
 
-// (5): a non-grudge hostile fighting the player keeps its pre-change first-fire timing.
-test('a non-grudge hostile keeps its old first-fire tick', () => {
+// (5): the live trigger checks authorization every tick, including between AI decisions.
+test('a non-grudge hostile fires on the first authorized tick', () => {
   const { sim, fires } = makeSim();
-  const hunter = sim.spawn(makeEnemySpawnSpec('reaver_pirate', 4, { x: 0, z: 350 }, { startedTick: 0 }));
+  const startedTick = sim.state.tick;
+  const hunter = sim.spawn(makeEnemySpawnSpec('reaver_pirate', 4, { x: 0, z: 350 }, { startedTick }));
   hunter.rot = Math.PI / 2; // LW-03: face the committed corridor lane; no flight system here rotates it.
   hunter.data.ai.squadId = 'pack_a';
   Object.assign(hunter.data.ai, {
@@ -103,11 +107,12 @@ test('a non-grudge hostile keeps its old first-fire tick', () => {
     engagementTrigger: 'authorized_hostile_spawn', zoneId: 'sector_helios_gate',
     approachTelegraph: 'engine_flare', noFireResponseWindowS: 1, roe: 'weapons_free',
   });
-  settle(sim, 900);
-  const firstFire = fires.find((f) => f.ownerId === hunter.id);
-  assert.ok(firstFire, 'the player-fighting hostile never fired');
-  assert.equal(firstFire.tick, NON_GRUDGE_FIRST_FIRE_TICK,
-    `non-grudge timing changed: ${firstFire.tick}`);
+  settle(sim, RESPONSE_WINDOW_TICKS - 1);
+  assert.equal(fires.some(f => f.ownerId === hunter.id), false, 'the full warning must elapse before firing');
+  sim.step();
+  const firstFire = fires.find(f => f.ownerId === hunter.id);
+  assert.equal(firstFire?.tick, startedTick + RESPONSE_WINDOW_TICKS,
+    'an armed hunter already lined up in its strike must fire without waiting for another pass');
   sim.dispose();
 });
 
@@ -131,13 +136,3 @@ test('two fresh sims on the same seed produce identical first-fire ticks', () =>
   }
   assert.equal(ticks[0], ticks[1]);
 });
-
-// Measured first-fire tick for this fixture. 61 since 2026-11-23 (the per-hull refresh window): the
-// 20 Hz stack used to refresh this hull's picture only when its id bucket matched the think phase,
-// so it fired at 65 on a stale contact; it now sees the world every think and fires the tick after
-// its 1 s response window.
-// Re-pinned to 63 on 2026-12-04: the 20 Hz think lands on 3-tick boundaries, so the first think
-// after the 60-tick window moved from 61 to 63 with the Dec 1-3 tactical/steering changes (e.g.
-// 4b08a5d1f04 reverse steering, 98909de5129 shared observers). Still within one think of the window
-// end (+3 ticks max); the guard against the old stale-contact 65 is the grudge tests above.
-const NON_GRUDGE_FIRST_FIRE_TICK = 63;
