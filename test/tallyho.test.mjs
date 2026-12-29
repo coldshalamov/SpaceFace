@@ -12,7 +12,7 @@ function fixture({ sector = 'sector_rhea_cinder', runKind = 'adventure' } = {}) 
   const bus = createBus();
   const popups = [];
   bus.on('comms:popup', (p) => popups.push(p));
-  const player = { id: 7, alive: true, isPlayer: true, pos: { x: 350, z: -600 }, vel: { x: 0, z: 0 } };
+  const player = { id: 7, alive: true, isPlayer: true, pos: { ...TALLYHO.post }, vel: { x: 0, z: 0 } };
   const state = {
     run: { kind: runKind },
     world: { currentSectorId: sector },
@@ -31,7 +31,9 @@ function fixture({ sector = 'sector_rhea_cinder', runKind = 'adventure' } = {}) 
   sys.init({ state, bus, helpers });
   return { state, bus, helpers, popups, sys };
 }
-const kill = (id, pos, extra = {}) => ({ id, killerId: 7, type: 'ship', pos: pos || { x: 400, z: -620 }, ...extra });
+const kill = (id, pos, extra = {}) => ({
+  id, killerId: 7, type: 'ship', pos: pos || { x: TALLYHO.post.x + 50, z: TALLYHO.post.z - 20 }, ...extra,
+});
 const rates = (popups) => popups.filter((p) => String(p.id).startsWith('tallyho_rate_'));
 
 test('spec + spawn: marked board in sector only, announce once', () => {
@@ -112,7 +114,7 @@ test('double ratings advance the rail by their scored value and keep threshold r
 test('player killing the board or a spectator does not rate', () => {
   const { bus, popups, state } = fixture();
   const board = state.entityList.find((e) => e.data?.tallyho);
-  bus.emit('entity:killed', kill(board.id, { x: 400, z: -620 }));
+  bus.emit('entity:killed', kill(board.id));
   assert.equal(rates(popups).length, 0);
 });
 
@@ -127,7 +129,7 @@ test('a spectator corpse killed inside the ring still does not rate', () => {
   const spec = state.entityList.find((e) => e.data?.tallyhoSpectator);
   assert.ok(spec, 'a spectator parked after three rated kills');
   spec.alive = false; // the corpse is still listed when the kill event fires
-  bus.emit('entity:killed', kill(spec.id, { x: 360, z: -590 })); // pos inside the ring
+  bus.emit('entity:killed', kill(spec.id, { x: TALLYHO.post.x + 10, z: TALLYHO.post.z + 10 }));
   assert.equal(rates(popups).length, 3, 'the rail death itself never rates');
 });
 
@@ -155,8 +157,9 @@ test('a replacement spectator takes an empty seat, never an occupied one', () =>
 });
 
 test('pure rules: sight, rateable gate, streak, lines, score, seat', () => {
-  assert.equal(tallyhoInSight({ x: 350, z: -600 }), true);
-  assert.equal(tallyhoInSight({ x: 350 + 901, z: -600 }), false);
+  assert.equal(tallyhoInSight(TALLYHO.post), true);
+  assert.equal(tallyhoInSight({ x: TALLYHO.post.x + 901, z: TALLYHO.post.z }), false);
+  assert.equal(tallyhoInSight({ x: 350, z: -600 }), false, 'local offset alone is a point in Helios');
   assert.equal(tallyhoRateableKill(kill(5), 7, new Set()), true);
   assert.equal(tallyhoRateableKill(kill(5, undefined, { killerId: 8 }), 7, new Set()), false);
   assert.equal(tallyhoRateableKill(kill(9), 7, new Set([9])), false);

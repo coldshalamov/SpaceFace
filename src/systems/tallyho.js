@@ -53,6 +53,7 @@ import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { isPlainObject } from '../core/jsonTree.js';
 import { numberOr } from '../core/math.js';
 import { fallbackKillPose } from '../combat/combatEventPosition.js';
+import { activeSectorBag } from '../world/activeSectorBag.js';
 
 const intOr = (v, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n | 0 : d; };
 const str = (v, d = '') => (typeof v === 'string' && v ? v : d);
@@ -202,8 +203,14 @@ function tallyhoQuarryCandidate(state, e) {
   const d = e.data || {};
   if (d.tallyho === true || d.tallyhoSpectator === true || d.tallyhoRival === true) return false;
   if (d.tallyhoNoHunt === true || d.parentType === 'story_prop') return false;
+  // The ring crosses a real gate. A contract or a surrender may take
+  // possession after the call. CN-2 can score a pilot's work there but a
+  // licensed gun must never bolt or kill another owner's cast for them.
+  if (e.flags?.missionPinned || d.missionId || d.missionTag || d.storyTarget || d.encounter
+      || d.namedCaptainId || d.authoredCharacter || d.boss || d.bossId
+      || d.surrenderRecovery || d.nonlethalCustody) return false;
   const ai = d.ai;
-  if (ai && ai.passive === true) return false;
+  if (ai?.passive || ai?.lawful || ai?.surrendered || e.team === 0 || e.team === 2) return false;
   if (e.team === 1) return true;
   if (ai && (ai.pirate === true || ai.hostile === true)) return true;
   return false;
@@ -430,7 +437,32 @@ export function createTallyho() {
     _spectators() {
       return (this.state?.entityList || []).filter((e) => e?.alive && e.data?.tallyhoSpectator === true);
     },
+    // Only open, publicly called hulls cross the worker boundary. Their
+    // live poses stay on the ordinary motion channel. The account, bets
+    // and sighting log never ride the sector marker or a body snapshot.
+    _publishRail() {
+      const state = this.state, bag = activeSectorBag(state.world, TALLYHO.sectorId);
+      if (this._railBag && this._railBag !== bag) delete this._railBag.tallyhoRail;
+      this._railBag = bag;
+      if (!bag) return;
+      const post = this._board();
+      if (!post) { delete bag.tallyhoRail; return; }
+      const calls = [], ledger = state.tallyho;
+      for (const h of ledger?.hunts || []) {
+        if (h.state !== 'open' || !this._quarryEnt(state, h)) continue;
+        const row = ledger.rivals.find(r => r.state === 'open' && r.huntId === h.id);
+        const rival = row && this._rivalEnt(state, row);
+        calls.push({
+          id: h.quarryId, generation: h.quarryGen, fleeAt: h.fleeAt, expiresAt: h.expiresAt,
+          rival: rival?.id ?? null, rivalGeneration: rival?.occupantGeneration ?? null,
+        });
+        if (calls.length === TALLYHO_HUNT.maxOpenHunts) break;
+      }
+      bag.tallyhoRail = { id: post.id, generation: post.occupantGeneration ?? null, calls };
+    },
     _removeOwned() {
+      if (this._railBag) delete this._railBag.tallyhoRail;
+      this._railBag = null;
       for (const e of this.state?.entityList || []) {
         if (e?.alive && (e.data?.tallyho === true || e.data?.tallyhoSpectator === true
             || e.data?.tallyhoRival === true)) {
@@ -451,6 +483,7 @@ export function createTallyho() {
         });
       }
       this._pump(); // arrival is a beat too — the board reads the room it entered
+      this._publishRail();
     },
     /** The board rates a kill on the spot — the crowd hears it live. Spectators arrive
      *  on the same pass: the rail fills while the score runs. The same kill wire also
@@ -572,7 +605,7 @@ export function createTallyho() {
     _quarryEnt(state, h) {
       if (h.sectorId != null && h.sectorId !== state?.world?.currentSectorId) return null;
       const e = state?.entities?.get ? state.entities.get(h.quarryId) : null;
-      if (!e || e.alive === false || !e.pos) return null;
+      if (!tallyhoQuarryCandidate(state, e) || !e.pos) return null;
       if (!Number.isFinite(e.pos.x) || !Number.isFinite(e.pos.z)) return null;
       if (e.data?.tallyhoHuntId !== h.id) return null;
       if (h.quarryGen != null && e.occupantGeneration !== h.quarryGen) return null;
@@ -715,6 +748,7 @@ export function createTallyho() {
       t.hunts.push(hunt);
       t.huntsRun += 1;
       capRows(t.hunts, MAX_HUNT_ROWS);
+      this._publishRail();
       this.bus?.emit('tallyho:huntPosted', {
         huntId: hunt.id, quarryId: hunt.quarryId, mark, bountyCr,
         expiresAt: hunt.expiresAt, wary, tick: state.tick,
@@ -723,7 +757,8 @@ export function createTallyho() {
         ? WARY_HUNT_LINE
         : this._pick(HUNT_LINES, `hunt:${hunt.id}:${t.seq}`);
       this._boardSay(state, `tallyho_call_${hunt.id}`,
-        line.replace('{mark}', mark).replace('{secs}', String(Math.round(windowS))));
+        line.replace('{mark}', mark).replace('{secs}', String(Math.round(windowS)))
+          + ' White brackets · ' + bountyCr + ' cr inside blue.');
       return hunt;
     },
 
@@ -731,6 +766,7 @@ export function createTallyho() {
     _closeHunt(state, t, hunt, outcome, ctx = {}) {
       if (!hunt || hunt.state !== 'open') return false;
       hunt.state = outcome; // LATCH FIRST — kill-wire re-entry must not re-resolve.
+      this._publishRail();
       hunt.settledAt = numberOr(state.simTime);
       const sight = this._sighting(state, t, hunt.mark);
       const quarry = state.entities?.get ? state.entities.get(hunt.quarryId) : null;
@@ -914,11 +950,12 @@ export function createTallyho() {
       t.rivals.push(row);
       t.rivalsFielded += 1;
       capRows(t.rivals, MAX_RIVAL_ROWS);
+      this._publishRail();
       this.bus?.emit('tallyho:rivalPosted', {
         rivalId: rowId, entityId: e.id, huntId: hunt.id, mark: hunt.mark, tick: state.tick,
       });
       this._boardSay(state, `tallyho_gun_${rowId}`,
-        `THE RAIL SENDS A GUN — ${hunt.mark} IS MARKET.`);
+        `THE RAIL SENDS A GUN — ${hunt.mark} IS MARKET. Violet bars mean a licensed rival.`);
       return row;
     },
 

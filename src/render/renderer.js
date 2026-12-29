@@ -20958,6 +20958,7 @@ export const render = {
     if (this._frontierLandmark || this.state.world?.currentSectorId === 'sector_haumea_rift'
       || this.state.world?.currentSectorId === 'sector_orcus_shadow'
       || this.state.world?.currentSectorId === 'sector_kepler_scar'
+      || this.state.world?.currentSectorId === 'sector_rhea_cinder'
       || this.state.world?.currentSectorId === 'sector_triton_wake') presentFrontierLandmark(this, clock.t);
     this._notePicturePresent(presentationFrame);
     this._presentationFrame = presentationFrame;

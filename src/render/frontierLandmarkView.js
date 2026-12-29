@@ -6,6 +6,7 @@ import { shepherd12Bearing, shepherd12Cast, shepherd12Shelter, shepherd12Shy } f
 import { HOLDFAST } from '../data/holdfast.js';
 import { SHEPHERD12 as tide } from '../data/shepherd12.js';
 import { KEPLER_DECK as deck, keplerDeckPresent, keplerWireAt, keplerWireZ } from '../data/keplerDeck.js';
+import { TALLYHO as rail } from '../data/tallyho.js';
 import { TRITON_WAKE as wake, wakeSlope, wakeWidth, wakeZ } from '../data/tritonWake.js';
 import { activeRaceMission } from '../systems/racingSteer.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
@@ -56,6 +57,7 @@ function makeLights(scene, site) {
     vertexColors: true, toneMapped: false,
   }), CAPACITY);
   mesh.name = site === HOLDFAST ? 'AN-1 · four ice jaws' : site === tide ? 'The Tide · three shelters'
+    : site === rail ? 'CN-2 · the Pitborn rail'
     : site === deck ? 'Void-Reach · recovery strip' : 'Triton · the inner curl';
   mesh.frustumCulled = false; // Dynamic bounds. Proximity checked before mounting.
   mesh.count = 0;
@@ -363,19 +365,91 @@ function recoveryStrip(view, state, p, t, reduce) {
   }
 }
 
+function liveHull(state, id, generation) {
+  if (id == null) return null;
+  const e = state.entities.get(id);
+  return e?.alive && e.pos && (e.occupantGeneration ?? null) === generation ? e : null;
+}
+
+// Blue dashes give the exact payout boundary. Short amber towers mark
+// the actual hazard, off-centre inside it. From Sker a pilot can hold the
+// cool crescent or risk a hot shortcut across a fleeing ship's path.
+function pitbornRail({ box }, state, p, now, signal) {
+  const bag = state.world.activeSector;
+  const hot = bag.hazards?.find(h => h.type === 'radiation' && h.intensity > 0);
+  const gate = bag.gates?.find(g => g.to === 'sector_sker_haven')?.pos;
+  const y = Math.min(0, p.pos.y || 0) - 7;
+  for (let i = 0; i < 72; i++) {
+    const a = i * Math.PI / 36, u = Math.cos(a), v = Math.sin(a);
+    const x = rail.post.x + rail.crowdRadius * u, z = rail.post.z + rail.crowdRadius * v;
+    if ((!gate || Math.hypot(x - gate.x, z - gate.z) > 78) && Math.hypot(x - p.pos.x, z - p.pos.z) < 660) {
+      box(ICE, x, y, z, 52, 1.7, 2.4, a + RAD);
+      box(BLUE, x + u * 4, y - 1.2, z + v * 4, 59, 3.1, 4.2, a + RAD);
+      if (i % 3 === 0) {
+        box(EDGE, x, y + 4, z, 8, 11, 6, a);
+        box(ICE, x, y + 10, z, 9, 2, 7, a);
+      }
+    }
+    if (!hot) continue;
+    const hx = hot.center.x + hot.radius * u, hz = hot.center.z + hot.radius * v;
+    if (Math.hypot(hx - p.pos.x, hz - p.pos.z) > 520) continue;
+    box(STEEL, hx, y - 2, hz, 13, 4, 9, a);
+    box(0xff8129, hx, y + 6, hz, 6, 13, 4, a);
+    box(GOLD, hx, y + 14, hz, 9, 2.5, 6, a);
+  }
+  let nearest = null, range = Infinity;
+  for (const call of signal.calls) {
+    const e = liveHull(state, call.id, call.generation);
+    if (!e || now >= call.expiresAt) continue;
+    const { x, z } = e.pos, dy = (e.pos.y || 0) - 3, r = Math.max(13, (e.radius || 10) + 6);
+    const d = Math.hypot(x - p.pos.x, z - p.pos.z);
+    if (d < range) { nearest = e; range = d; }
+    // The moving brackets ride the real hull. A second blue pair
+    // underneath drops away when the call is only worth half.
+    for (let i = 0; i < 4; ++i) {
+      const a = (i + .5) * RAD;
+      box(WHITE, x + Math.cos(a) * r, dy, z + Math.sin(a) * r, r * .78, 1.5, 2.4, a + RAD);
+    }
+    if (Math.hypot(x - rail.post.x, z - rail.post.z) <= rail.crowdRadius) {
+      for (const side of [-1, 1]) box(ICE, x + side * r, dy - 2, z, 2, 2, r * .62);
+    }
+    if (now >= call.fleeAt) box(GOLD, x, dy, z + r, r * .63, 2, 2);
+    const gun = liveHull(state, call.rival, call.rivalGeneration);
+    if (gun) {
+      for (const side of [-1, 1]) box(0xd093ff, gun.pos.x + side * 19, (gun.pos.y || 0) - 3,
+        gun.pos.z, 3.5, 3, 17);
+    }
+  }
+  // In a dive the call can slip above or behind the camera. Two bars
+  // below the nose indicate the side of the shortest turn. Leave aim free.
+  if (!nearest || !(y < -31) || range < 75 || !Number.isFinite(p.rot)) return;
+  const dx = nearest.pos.x - p.pos.x, dz = nearest.pos.z - p.pos.z;
+  const u = Math.cos(p.rot), v = Math.sin(p.rot);
+  const turn = Math.atan2(dz * u - dx * v, dx * u + dz * v);
+  const off = Math.max(-24, Math.min(24, turn * 37));
+  const aim = p.rot + turn;
+  for (const side of [-1, 1]) {
+    const angle = aim + side * .68;
+    box(WHITE, p.pos.x + 64 * u - off * v - Math.cos(angle) * 6, y,
+      p.pos.z + 64 * v + off * u - Math.sin(angle) * 6, 12, 1.5, 2.4, angle);
+  }
+}
+
 export function presentFrontierLandmark(renderer, now) {
   const { state, scene } = renderer;
   const sector = state.world?.currentSectorId;
   const site = sector === HOLDFAST.sectorId ? HOLDFAST : sector === wake.sectorId ? wake
-    : sector === tide.sectorId ? tide : sector === deck.sectorId ? deck : null;
+    : sector === tide.sectorId ? tide : sector === deck.sectorId ? deck : sector === rail.sectorId ? rail : null;
   let view = renderer._frontierLandmark;
   if (view && view.site !== site) { disposeFrontierLandmark(renderer); view = null; }
   const p = state.entities?.get(state.playerId);
   const anchor = site?.post || site?.start || site?.flockCenter;
+  const signal = site === rail && state.world.activeSector?.tallyhoRail;
   if (!scene || !site || !p?.alive || state.mode !== 'flight' || state.ui?.docked
       || (state.run?.kind !== 'adventure' && state.run?.kind !== 'campaign')
-      || Math.hypot(p.pos.x - anchor.x + (site === HOLDFAST ? 320 : site === wake ? -580 : 0), p.pos.z - anchor.z) > 1180
+      || Math.hypot(p.pos.x - anchor.x + (site === HOLDFAST ? 320 : site === wake ? -580 : 0), p.pos.z - anchor.z) > (site === rail ? 1560 : 1180)
       || (site === deck && (!keplerDeckPresent(state.world.activeSector) || isRacingCorridorSession(state)))
+      || (site === rail && (!signal || !liveHull(state, signal.id, signal.generation) || isRacingCorridorSession(state)))
       || activeRaceMission(state)) {
     if (view) view.mesh.visible = false;
     return;
@@ -385,7 +459,7 @@ export function presentFrontierLandmark(renderer, now) {
   readFrameOrigin(state, origin);
   mesh.position.set(anchor.x - origin.x, 0, anchor.z - origin.z);
   mesh.visible = true;
-  if (site !== deck && (now >= view.next || now < view.next - .2)) {
+  if (site !== deck && site !== rail && (now >= view.next || now < view.next - .2)) {
     view.loads.length = 0;
     view.robot = view.foil = null;
     for (const e of state.entityList || []) {
@@ -400,6 +474,7 @@ export function presentFrontierLandmark(renderer, now) {
   mesh.count = 0;
   if (site === HOLDFAST) jaws(view, state, p);
   else if (site === tide) shepherd(view, state, p);
+  else if (site === rail) pitbornRail(view, state, p, now, signal);
   else {
     const reduce = state.settings?.video?.motionReduce || state.settings?.video?.flashReduce
       || state.settings?.accessibility?.flashReduce;

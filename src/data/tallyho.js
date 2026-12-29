@@ -4,10 +4,14 @@
 // crowd of Pitborn spectators drifts in to park at the rail while the numbers run. The
 // play: fight where it can watch, and the sector fills with an audience that only exists
 // because the scoreboard called you good.
+import { sectorLocalToGlobalForSector } from './sectorCoordinates.js';
+
+const sectorId = 'sector_rhea_cinder';
 export const TALLYHO = Object.freeze({
-  sectorId: 'sector_rhea_cinder',
-  // Posted over the Cinder Claim fight ground, just off the radiation ring.
-  post: Object.freeze({ x: 350, z: -600 }),
+  sectorId,
+  // The board sits over Slag Glow. Its 900 m ring reaches past the radiation
+  // to the Sker gate. Hulls, kill reports and the viewer all use global XZ.
+  post: Object.freeze(sectorLocalToGlobalForSector({ x: 350, z: -600 }, sectorId)),
   // It rates what it can see — kills inside the crowd ring.
   crowdRadius: 900,
   // Rolling streak window: kills inside it count together.
@@ -21,7 +25,7 @@ export const TALLYHO = Object.freeze({
   announceFlag: 'tallyho_announced',
   sender: 'TALLYHO / CN-2',
   callsign: 'CN-2',
-  announce: 'CN-2 is ON THE BOARD. Kill something where I can see it. Bring friends. I will bring the crowd.',
+  announce: 'CN-2 is ON THE BOARD. Lead pirates around Slag Catch’s west end toward the Sker gate. Full purse inside blue. Amber marks radiation.',
   // Streak-indexed rating lines — canon: "THAT ONE COUNTS DOUBLE!"
   rateSingle: 'ONE.',
   rateDouble: 'THAT ONE COUNTS DOUBLE!',

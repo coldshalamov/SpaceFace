@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { createBus } from '../src/core/eventBus.js';
 import { holdfastClampSpot } from '../src/characters/holdfastRules.js';
 import { HOLDFAST } from '../src/data/holdfast.js';
 import { KEPLER_DECK as deck, keplerWireZ } from '../src/data/keplerDeck.js';
 import { TRITON_WAKE } from '../src/data/tritonWake.js';
+import { TALLYHO as rail } from '../src/data/tallyho.js';
+import { createTallyho } from '../src/systems/tallyho.js';
 import { SHEPHERD12 } from '../src/data/shepherd12.js';
 import { shepherd12Spec, shepherd12MemberSpec, shepherd12FragmentSpec } from '../src/systems/shepherd12.js';
 import { shepherd12FragmentSpot, shepherd12Cast } from '../src/characters/shepherd12Rules.js';
@@ -252,6 +255,64 @@ test('Kepler · cable payout, low brackets and return arrows track worker state 
   assert.equal(frame().count, n);
   state.missions.active.push({ status: 'active', type: 'race', params: {} });
   assert.equal(frame().visible, false);
+  state.world.currentSectorId = 'sector_helios';
+  assert.equal(frame(), null);
+  assert.equal(scene.children.length, 0);
+});
+
+test('Rhea · the worker sends only live calls, with distinct marks for the hot lane, pursuit and rival', () => {
+  const { state, scene, add, pilot, frame } = view(rail);
+  const at = (x, z) => ({ x: rail.post.x + x, z: rail.post.z + z });
+  pilot.pos = at(-647, -471);
+  pilot.rot = 1.27;
+  const bag = { id: rail.sectorId, gates: [{ to: 'sector_sker_haven', pos: at(-700, -500) }],
+    hazards: [{ type: 'radiation', center: at(70, -80), radius: 720, intensity: .55 }] };
+  const owner = createTallyho(), bus = createBus(), differ = createDomainDiffer(), domains = new Map();
+  const server = { ...state, world: { ...state.world, activeSector: bag }, tick: 1, simTime: 1 };
+  const q = add({ type: 'ship', team: 1, pos: at(-530, -606), vel: { x: 0, z: 0 },
+    occupantGeneration: 6, data: { name: 'Raider', ai: { pirate: true } } });
+  function publish() {
+    for (let i = 0; i < 15; ++i) {
+      for (const u of differ.diff(server, server.tick++).updates) {
+        applyDomainPathUpdate(domains, structuredClone(u));
+      }
+    }
+    state.world.activeSector = domains.get('world.activeSector');
+    return frame(server.simTime);
+  }
+  assert.equal(frame(), null);
+  owner.init({ state: server, helpers: { spawnEntity: add }, bus });
+  const mesh = publish(), n = mesh.count;
+  assert.equal(scene.children.length, 1);
+  assert.ok(n > 45 && n < 260);
+  const call = state.world.activeSector.tallyhoRail.calls[0];
+  assert.equal(call.id, q.id);
+  assert.equal(call.mark, undefined);
+  assert.equal(call.bet, undefined);
+  assert.ok(countInk(mesh, 0x79faff) > 8);
+  assert.ok(countInk(mesh, 0xff8129) > 8);
+  assert.equal(countInk(mesh, 0xfffef1), 4);
+  pilot.pos.y = -58;
+  assert.equal(countInk(frame(1), 0xfffef1), 6, 'a low pilot can follow the call over the nose');
+  assert.equal(mesh.instanceMatrix.array[(mesh.count - 1) * 16 + 13], -65);
+  const blue = countInk(mesh, 0x79faff);
+  q.pos = at(-930, -220);
+  assert.equal(countInk(frame(1), 0x79faff), blue - 2, 'outside blue the quarry is worth half');
+  q.occupantGeneration++;
+  assert.equal(countInk(frame(1), 0xfffef1), 0, 'no old call on a fresh hull');
+  q.occupantGeneration--;
+  q.pos = at(-530, -606);
+  server.simTime += 22;
+  owner.update(.5, server);
+  assert.equal(countInk(publish(), 0xd093ff), 2);
+  q.alive = false;
+  bus.emit('entity:killed', { id: q.id, killerId: pilot.id, pos: { ...q.pos }, type: 'ship' });
+  assert.equal(countInk(publish(), 0xfffef1), 0);
+  assert.equal(countInk(mesh, 0xd093ff), 0);
+  bag.hazards[0].intensity = 0;
+  assert.equal(countInk(publish(), 0xff8129), 0);
+  owner.destroy();
+  assert.equal(publish().visible, false);
   state.world.currentSectorId = 'sector_helios';
   assert.equal(frame(), null);
   assert.equal(scene.children.length, 0);
