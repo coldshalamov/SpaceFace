@@ -116,15 +116,18 @@ function sweepLine(state, player, load, rule, work, tick, helpers, credit) {
 
 // ---- brace ----------------------------------------------------------------------------------------
 
-function handsOff(state) {
+function handsOff(state, player) {
   const input = state.input;
+  // In Chase, W pitches down and launch thrust lives on the cruise servo.
+  // Its idle-looking planar axes must not plant an anchor during a dive.
+  const cruising = player._chaseFlight && player._chaseThrottle > 0;
   return !!input && !input.boost && !input.autopilot && input.travelDrive?.state !== 'engaged'
-    && (input.brake || (Math.abs(num(input.moveX)) < 0.08 && Math.abs(num(input.moveZ)) < 0.08));
+    && (input.brake || (!cruising && Math.abs(num(input.moveX)) < 0.08 && Math.abs(num(input.moveZ)) < 0.08));
 }
 
 function dropAnchor(state, player, load, rule, work, tick, dt) {
   const { vel } = player, speed = Math.hypot(vel.x, vel.z);
-  work.idleS = handsOff(state) ? work.idleS + dt : 0;
+  work.idleS = handsOff(state, player) ? work.idleS + dt : 0;
   if (!(work.idleS >= rule.waitS)) {
     work.planted = false;
     return null;

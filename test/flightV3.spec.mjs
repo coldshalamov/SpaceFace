@@ -242,6 +242,21 @@ function simulate({ profile, b, input, ticks, runtime }) {
   assert.ok(release.telemetry.firedDeltaV > profile.baseImpulseDv, 'one-second charge should exceed base pulse');
 }
 
+// 6b. An automatic flip cannot spend a long charge on a ship already stopped by the anchor.
+{
+  const profile = PROPULSION_PROFILES.drive_pulse_plate_m;
+  for (const speed of [0, 0.4, 12, 140]) {
+    const runtime = Object.assign(createPropulsionRuntime(profile), { chargeS: 0.9, autoFlipBurn: true });
+    const b = body({ rot: Math.PI, vel: { x: speed, z: 0 } });
+    const r = stepPropulsion({ dt: DT, body: b, input: { brake: true }, profile, runtime });
+    assert.equal(r.runtime.autoFlipBurn, false);
+    assert.equal(r.runtime.chargeS, 0);
+    assert.ok(r.telemetry.firedDeltaV <= speed, 'automatic brake cannot reverse through zero');
+    if (speed < 0.5) assert.equal(r.impulse, null);
+    else assert.ok(r.impulse?.x < 0, 'a real counter-burn still arrests the approach');
+  }
+}
+
 // 7. Braking computer returns physically useful markers.
 {
   const stop = estimateBrakingSolution(body({ vel: { x: 120, z: 40 } }), PROPULSION_PROFILES.drive_reaction_s);

@@ -130,6 +130,22 @@ test('the Ironback lets off the throttle and becomes an anchor: it stops dead an
   assert.ok(ironback.top > other.top * 1.8 && ironback.top < 380, 'the load goes round about twice as fast');
 });
 
+test('the Ironback can dive, cruise through a passage and plant on an explicit Chase brake', async (t) => {
+  const barge = await boot(t, 'ship_ironback', [], { x: 125, z: 0 });
+  Object.assign(barge.state.settings.gameplay, { steeringView: 'racing', steeringViewChosen: true });
+  barge.key('KeyW', true);
+  barge.run(1.4);
+  assert.ok(barge.pilot.pos.y < -35 && barge.pilot.pos.x > 90, 'diving preserves launch momentum');
+  barge.key('KeyW', false);
+  barge.run(2);
+  assert.ok(speed(barge.pilot) > 45, 'cruise stays lit after the pitch command');
+  barge.key('KeyX', true);
+  barge.run(1.2, frame => {
+    if (frame >= 30) assert.ok(speed(barge.pilot) < 12, 'the planted barge must stay put');
+  });
+  assert.equal(barge.tricks.filter(t => t.trick === 'brace').length, 1);
+});
+
 test('a ship that rams the planted Ironback breaks on it', async (t) => {
   const ram = async (hull) => {
     const f = await boot(t, hull, [['reaver_pirate', 260, 0, 0, { x: -240, z: 0 }]]);

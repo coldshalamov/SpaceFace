@@ -872,6 +872,13 @@ function stepPulsePlate(body, input, profile, runtime, environment, dt) {
 
   const speed = body.speed;
   if (input.brake && speed > 0.5) autoFlipBurn = true;
+  // The anchor or a collision can stop the ship before it finishes turning.
+  // At rest there is no counter-heading. A stored automatic pulse would
+  // launch the pilot sideways while the brake was still down.
+  if (autoFlipBurn && speed <= 0.5) {
+    autoFlipBurn = false;
+    if (!input.boost && !input.boostReleased) chargeS = 0;
+  }
   if (!input.brake && input.turn !== 0) autoFlipBurn = false;
 
   const desiredHeading = autoFlipBurn && speed > 0.5
@@ -934,6 +941,9 @@ function stepPulsePlate(body, input, profile, runtime, environment, dt) {
       positive(profile.maxImpulseDv, 200),
       Math.pow(fraction, curve)
     ) * channelScale('forward');
+    // Brake only the remaining closing speed. A manual boost keeps its
+    // full impulse, including intentionally reversing through zero.
+    if (autoRelease && !manualRelease) firedDv = Math.min(firedDv, speed * Math.cos(alignmentError));
     // SIM-34: a maneuver-owned hull never queues this impulse. firedDv above still
     // prices pulse heat into demand and publishes telemetry/cooldown below; only the
     // discarded vector itself is not built.
