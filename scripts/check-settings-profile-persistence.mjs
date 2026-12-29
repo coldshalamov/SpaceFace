@@ -1,14 +1,22 @@
 // Guards profile-level settings persistence: accessibility/control/video/audio preferences must
 // survive boot, New Game resets, and old save loads without turning run difficulty into a global.
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { save } from '../src/save/saveSystem.js';
 
-const PROFILE_KEY = 'sf.settings.profile.v1';
+import { openPlayerProfile } from '../src/save/store/playerProfile.js';
+import { probeStore, readSettings } from './lib/probeSaves.mjs';
 
-globalThis.localStorage = makeStorage();
+const root = mkdtempSync(join(tmpdir(), 'spaceface-profile-'));
+process.once('exit', () => rmSync(root, { recursive: true, force: true, maxRetries: 3 }));
+const store = probeStore(root);
+const profile = openPlayerProfile(store, 'check');
+await profile.ready;
 
 function initSave(state) {
   const bus = createBus();
@@ -32,10 +40,13 @@ first.settings.controls.touch = { enabled: false };
 first.settings.controls.bindings = { boost: ['ShiftRight'] };
 first.settings.gameplay.autosaveIntervalS = 300;
 first.settings.gameplay.tutorialHints = false;
+first.settings.gameplay.chaseTrackpad = 'precision';
 first.settings.gameplay.difficulty = 'ironman';
 firstRuntime.bus.emit('settings:changed', { section: 'accessibility', key: 'highContrast', value: true });
 
-const stored = JSON.parse(localStorage.getItem(PROFILE_KEY));
+assert.deepEqual(await profile.flush(), { ok: true });
+const stored = await readSettings(store);
+assert.equal(stored.settings.gameplay.chaseTrackpad, 'precision');
 assert.equal(stored.settings.accessibility.highContrast, true, 'profile store should persist accessibility choices');
 assert.equal(stored.settings.video.motionReduce, true, 'profile store should persist reduce-motion');
 assert.equal(stored.settings.controls.gamepad.deadzone, 0.31, 'profile store should persist controller preferences');
@@ -46,8 +57,11 @@ assert.equal(stored.settings.gameplay.physicsBackend, undefined, 'profile store 
 assert.equal(stored.settings.audio.mono, true, 'profile store should persist mono audio');
 assert.equal(stored.settings.audio.nightMode, true, 'profile store should persist night mode');
 
+// Re-open from the actual record, without reusing the first writer's in-memory view.
+await openPlayerProfile(probeStore(root), 'check').ready;
 const booted = createGameState(22);
 initSave(booted);
+assert.equal(booted.settings.gameplay.chaseTrackpad, 'precision');
 assert.equal(booted.settings.uiScale, 1.45, 'boot should load profile UI scale');
 assert.equal(booted.settings.gameplay.damageNumbers, false, 'boot should load profile damage-number preference');
 assert.equal(booted.settings.audio.master, 0.23, 'boot should load profile audio');
@@ -68,6 +82,7 @@ booted.settings.audio.master = 0.9;
 booted.settings.controls.gamepad.deadzone = 0.05;
 booted.settings.gameplay.autosaveIntervalS = 60;
 booted.settings.gameplay.tutorialHints = true;
+booted.settings.gameplay.chaseTrackpad = 'off';
 booted.settings.gameplay.difficulty = 'veteran';
 save._restoreSettings({
   accessibility: { highContrast: false, flashReduce: false },
@@ -92,13 +107,14 @@ assert.equal(booted.settings.controls.masslineBindingProfile, 'space-v1',
   'the current profile must retain Space-primary Massline behavior across an old save load');
 assert.equal(booted.settings.gameplay.autosaveIntervalS, 300, 'profile autosave should override old save preference');
 assert.equal(booted.settings.gameplay.tutorialHints, false, 'profile tutorial preference should override old save preference');
+assert.equal(booted.settings.gameplay.chaseTrackpad, 'precision', 'an old slot cannot disable the trackpad profile');
 assert.equal(booted.settings.gameplay.difficulty, 'veteran', 'save-slot difficulty should remain run-scoped');
 assert.equal(booted.settings.gameplay.physicsBackend, 'rapier-dynamic', 'restored settings must canonicalize physics backend');
 
 // With no profile override, slot settings survive the real serializer, JSON storage, and
 // settings restore owner. These additive v18 fields need no migration: missing legacy fields
 // retain the current defaults. Test false as well as true so truthy merges cannot pass.
-localStorage.clear();
+await openPlayerProfile(probeStore(join(root, 'empty')), 'check').ready;
 const defaults = createGameState(33).settings;
 const preferences = (settings) => ({
   glassPreset: settings.glassPreset,
@@ -140,22 +156,3 @@ assert.deepEqual(preferences(legacy.settings), preferences(defaults), 'legacy sl
 assert.equal(legacy.settings.audio.master, 0.41, 'legacy slot audio still restores');
 
 console.log('Settings profile persistence OK - profile precedence, slot round trips, and legacy additive defaults.');
-
-function makeStorage() {
-  const map = new Map();
-  return {
-    getItem(key) {
-      key = String(key);
-      return map.has(key) ? map.get(key) : null;
-    },
-    setItem(key, value) {
-      map.set(String(key), String(value));
-    },
-    removeItem(key) {
-      map.delete(String(key));
-    },
-    clear() {
-      map.clear();
-    },
-  };
-}
