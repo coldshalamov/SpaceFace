@@ -2,7 +2,7 @@ import { stageLoadSession } from '../src/core/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
-import { installInputLatencyWitness, summarizeInputLatency } from '../scripts/measure-input-latency.mjs';
+import { installInputLatencyWitness, summarizeInputLatency, traceSwarmInput } from '../scripts/measure-input-latency.mjs';
 import { applySimCommandEnvelope, createSimCommandRing } from '../src/sim/runtime/simCommandChannel.js';
 import { flightKeyDownDescriptor } from '../src/core/inputCapture.js';
 
@@ -178,6 +178,30 @@ test('latency witness requires trusted new input and a brighter accepted same-li
   assert.equal(finished.releaseBaseline.neutralDraws, 0);
   assert.equal(window.__SF_WORLD_DRAW_WITNESS__, undefined);
   assert.equal(events.size, 0);
+});
+
+test('the boot trace reports the one edge, including a miss, and always releases W', async () => {
+  for (const status of ['submitted', 'timeout', 'interrupted']) {
+    const keys = [];
+    const witness = {
+      ready: () => true, arm() { keys.push('armed'); },
+      result: () => status === 'timeout' ? null : { status },
+      take: () => ({ status, ...(status === 'submitted' ? { latencyMs: 23 } : { reason: 'test-stop' }) }),
+      finish() { keys.push('closed'); return {}; },
+    };
+    const window = { SF: { state: { render: { frameCap: 60 } } }, __SF_INPUT_LATENCY_WITNESS__: witness };
+    const evaluate = async (fn, arg) => fn === installInputLatencyWitness ? 'armed'
+      : runInNewContext('(' + fn.toString() + ')(arg)', { window, arg });
+    const result = await traceSwarmInput({ evaluate, waitForFunction: evaluate, keyboard: {
+      down: key => keys.push('down ' + key), up: key => keys.push('up ' + key),
+    } });
+    assert.deepEqual(keys, ['armed', 'down KeyW', 'up KeyW', 'closed']);
+    assert.equal(result.status, status);
+    assert.equal(result.latencyMs, status === 'submitted' ? 23 : undefined);
+    assert.equal(result.p95Ms, undefined);
+  }
+  const missing = await traceSwarmInput({ evaluate: async () => undefined });
+  assert.equal(missing.status, 'unattempted');
 });
 
 test('latency report censors timeouts and flags a starved requested frame cap', () => {

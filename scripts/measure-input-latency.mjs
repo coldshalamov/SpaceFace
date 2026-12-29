@@ -331,6 +331,21 @@ export async function measureInputLatency(page, { rate, requested, timeout = val
     interruption: interruption ?? evidence?.interruption ?? (evidence ? null : 'witness-report-missing') });
 }
 
+// Reuse an open Swarm after the title proof has released W. One trusted edge
+// locates a stall, but cannot qualify cadence or establish a percentile.
+export async function traceSwarmInput(page) {
+  try {
+    const rate = await withPlaywrightDeadline(3000, () => new Error('frame-cap-timeout'),
+      () => page.evaluate(() => window.SF?.state?.render?.frameCap));
+    if (!Number.isFinite(rate)) return { status: 'unattempted', reason: 'frame-cap-unavailable' };
+    const { samples, interruption } = await measureInputLatency(page, { rate, requested: 1 });
+    const edge = samples[0] ?? { status: 'unattempted', reason: interruption };
+    return { rate, ...edge, interruption };
+  } catch (error) {
+    return { status: 'unavailable', reason: String(error?.message ?? error).slice(0, 160) };
+  }
+}
+
 async function main(argv) {
   const { values } = parseArgs({ args: argv, options: {
     help: { type: 'boolean' }, rate: { type: 'string' }, samples: { type: 'string' },

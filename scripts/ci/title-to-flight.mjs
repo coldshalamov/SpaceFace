@@ -12,6 +12,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 import { loadPlaywright } from '../lib/load-playwright.mjs';
+import { traceSwarmInput } from '../measure-input-latency.mjs';
 import { readTitleFlight, takeFirstSwarmPerk } from '../lib/titleRoute.mjs';
 import { consumePageConditionValue, installCspSafePlaywrightPolling, installFrameKeepalive } from '../lib/playwrightCspPolling.mjs';
 // The server that answers the save route as the launchers do. A bare static server does not: the title
@@ -288,9 +289,16 @@ try {
       const readShaders = async () => shaderErrors.push(...(await page.evaluate(() => window.__sfWebGl.read())).failures);
       await MODES[mode](page, { readShaders });
       await fly(page, mode);
+      // Never wait for a neutral baseline before the player's first input.
+      // Trace one subsequent edge on the same boot, outside the launch clock.
+      const seconds = Math.round((Date.now() - startedAt) / 1000);
+      if (mode === 'swarm' && process.env.GITHUB_WORKFLOW === 'boot') {
+        cost.input = await traceSwarmInput(page);
+        console.log('Swarm input (software graphics): ' + JSON.stringify(cost.input));
+      }
       const gl = await page.evaluate(() => window.__sfWebGl.read());
       shaderErrors.push(...gl.failures);
-      Object.assign(cost, { seconds: Math.round((Date.now() - startedAt) / 1000), requests, programs: gl.programs, textures: gl.textures });
+      Object.assign(cost, { seconds, requests, programs: gl.programs, textures: gl.textures });
       assert.equal(pageErrors.length, 0, 'the page reported errors');
       // A check that saw nothing would pass for ever.
       assert.ok(gl.linked > 0, 'the shader check saw no shader programs');
