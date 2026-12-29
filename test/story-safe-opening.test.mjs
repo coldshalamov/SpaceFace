@@ -159,7 +159,8 @@ for (const outcome of ['deliver', 'surrender', 'cut', 'broken', 'no-sling']) {
   const surrender = outcome === 'surrender';
   const beacon = entity(5, 'beacon', { x: 780, z: 320 }, { scenarioActorId: 'kessler_handoff_beacon' });
   const tug = entity(6, 'ship', { x: 2140, z: -640 }, { scenarioActorId: 'official_recovery_tug' });
-  for (const target of [beacon, tug]) {
+  const wreck = entity(7, 'wreck', { x: 300, z: 900 }, { scenarioActorId: 'carrier_wreck_bourse' });
+  for (const target of [beacon, tug, wreck]) {
     state.entities.set(target.id, target);
     state.entityList.push(target);
   }
@@ -174,12 +175,20 @@ for (const outcome of ['deliver', 'surrender', 'cut', 'broken', 'no-sling']) {
   if (outcome === 'cut') action('action_cut');
   if (outcome === 'broken') bus.emit('tether:broken', { actorId: player.id, targetId: spindle.id });
   if (!surrender && outcome !== 'no-sling') action('action_sling');
+  // An NPC's line to the carrier is a real cast event. It must neither invalidate
+  // delivery nor displace proof of an earlier spindle break in a full history.
+  const breakWreckLine = attachmentId => bus.emit('tether:broken', {
+    actorId: 77, ownerId: 77, targetId: wreck.id, attachmentId, reason: 'entity_destroyed',
+  });
+  breakWreckLine('att_000053');
   for (let i = 0; i < 520; i++) {
     bus.emit('combat:actionStarted', { actorId: scavenger.id, actionId: 'action_burst',
       target: { kind: 'entity', entityId: player.id } });
   }
+  breakWreckLine('att_000054');
   const saved = scenarioRuntime.serialize();
   assert.equal(saved.evidence.events.length, 512);
+  assert.equal(saved.evidence.events.at(-1).targetActorId, 'carrier_wreck_bourse');
   const expected = surrender ? 'surrender_evidence' : outcome === 'deliver' ? 'deliver_to_contact' : undefined;
   state.simTime = 601.8;
   for (const route of ['straight', 'restore']) {
@@ -189,6 +198,14 @@ for (const outcome of ['deliver', 'surrender', 'cut', 'broken', 'no-sling']) {
     const branch = contract.branches.find(b => b.id === (expected ?? 'deliver_to_contact'));
     const blockers = scenarioBranchBlockers(state, branch);
     assert.equal(blockers.length, expected ? 0 : 1, `${route} ${outcome} blockers`);
+    if (expected) {
+      const terms = state.scenario.resolution.predicateEvidence.conditions;
+      assert.equal(terms.find(term => term.eventType === 'tether:broken').targetActorId, 'evidence_spindle_47a');
+      const allLines = { ...branch, resolutionPredicate: { id: 'predicate.test.all_lines',
+        all: [{ kind: 'eventCount', eventType: 'tether:broken', maxCount: 0 }] } };
+      const [other] = scenarioBranchBlockers(state, allLines);
+      assert.equal(other.witness.targetActorId, 'carrier_wreck_bourse', 'an unrestricted rule still counts every cast line');
+    }
     if (outcome === 'no-sling') assert.equal(blockers[0].actionId, 'action_sling');
     if (outcome === 'broken' || outcome === 'cut') {
       const witness = blockers[0].witness;

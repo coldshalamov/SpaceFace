@@ -359,6 +359,19 @@ function recordScenarioEvidenceEvent(runtime, type, payload) {
   if (events.length > SCENARIO_EVIDENCE_EVENT_CAP) events.splice(discardableEvent(events, runtime._contract), 1);
 }
 
+// The two v1 handoffs require an intact evidence line. Their no-break terms
+// also count an NPC salvaging the Bourse wreck unless we name the spindle.
+// Preserve the saved contract hash and progress when resolving those terms.
+function liveCondition(predicate, term) {
+  if (term.kind === 'eventCount' && term.eventType === 'tether:broken' && term.maxCount === 0
+      && !term.targetActorId && !term.ownerActorId && !term.actorId
+      && (predicate.id === 'predicate.47a.surrender_evidence.live_state'
+        || predicate.id === 'predicate.47a.deliver_to_contact.live_state')) {
+    return { ...term, targetActorId: 'evidence_spindle_47a' };
+  }
+  return term;
+}
+
 function discardableEvent(events, contract) {
   const ambient = events.findIndex(entry => !involvesCast(entry));
   if (ambient >= 0) return ambient;
@@ -367,7 +380,8 @@ function discardableEvent(events, contract) {
   // was exceeded. A later reel must never erase a cut or a broken line.
   const keep = new Set();
   for (const branch of contract?.branches || []) {
-    for (const condition of branch.resolutionPredicate?.all || []) {
+    for (const term of branch.resolutionPredicate?.all || []) {
+      const condition = liveCondition(branch.resolutionPredicate, term);
       if (condition.kind !== 'actionStarted' && condition.kind !== 'eventCount') continue;
       const type = condition.kind === 'actionStarted' ? 'combat:actionStarted' : condition.eventType;
       let needed = condition.maxCount == null ? (condition.minCount ?? 1) : condition.maxCount + 1;
@@ -499,7 +513,7 @@ function evaluateBranchPredicates(runtime, contract, scenario) {
 function evaluatePredicate(state, scenario, predicate) {
   const evidence = [];
   for (const condition of predicate.all || []) {
-    const result = evaluatePredicateCondition(state, scenario, condition || {});
+    const result = evaluatePredicateCondition(state, scenario, liveCondition(predicate, condition || {}));
     if (!result.ok) return { ok: false, evidence };
     evidence.push(result.evidence);
   }
@@ -518,7 +532,8 @@ export function scenarioBranchBlockers(state, branch) {
   const scenario = state.scenario;
   if (!isBranchUnlocked(scenario, branch)) return [{ kind: 'locked', beat: branch.unlockedByBeat }];
   const failures = [];
-  for (const condition of branch.resolutionPredicate.all) {
+  for (const term of branch.resolutionPredicate.all) {
+    const condition = liveCondition(branch.resolutionPredicate, term);
     const { ok, evidence } = evaluatePredicateCondition(state, scenario, condition);
     if (ok) continue;
     if (condition.kind === 'eventCount' && evidence.count > 0) {
