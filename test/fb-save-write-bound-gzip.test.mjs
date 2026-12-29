@@ -78,17 +78,13 @@ function evalWorkerSource(overrides = {}) {
     'CompressionStream' in overrides ? overrides.CompressionStream : globalThis.CompressionStream,
     'DecompressionStream' in overrides ? overrides.DecompressionStream : globalThis.DecompressionStream,
   );
-  return {
-    responses,
-    post(request) { self.__listener({ data: request }); },
-    async waitFor(predicate = (value) => value !== undefined, limit = 5000) {
-      for (let turn = 0; turn < limit; turn++) {
-        const found = responses.find(predicate);
-        if (found) return found;
-        await new Promise((resolve) => setImmediate(resolve));
-      }
-      return responses.find(predicate);
-    },
+  return async request => {
+    // The real port handler completes after compression and postMessage.
+    await self.__listener({ data: request });
+    assert.equal(responses.length, 1, `one reply for ${request.type}`);
+    const response = responses.pop();
+    assert.equal(response.id, request.id);
+    return response;
   };
 }
 
@@ -142,8 +138,7 @@ test('over-limit envelopes are refused with the named bound reason, never a trun
 
 test('bundled worker source encodes gzipped and refuses over-limit with the same reasons', async () => {
   const worker = evalWorkerSource();
-  worker.post({ id: 1, type: 'encode', payload: { descriptor: descriptor(), data: largeDataFixture() } });
-  const encoded = await worker.waitFor((message) => message && message.id === 1);
+  const encoded = await worker({ id: 1, type: 'encode', payload: { descriptor: descriptor(), data: largeDataFixture() } });
   assert.equal(encoded.type, 'encoded');
   assert.equal(encoded.ok, true);
   assert.equal(isGzippedSaveText(encoded.json), true, 'bundled worker should emit the gz wrapper');
@@ -151,12 +146,11 @@ test('bundled worker source encodes gzipped and refuses over-limit with the same
   assert.equal(decoded.ok, true);
   assert.deepEqual(JSON.parse(decoded.text).data.entities.player, { id: 1, type: 'ship', data: { defId: 'ship_kestrel' } });
 
-  worker.post({
+  const refused = await worker({
     id: 2,
     type: 'encode',
     payload: { descriptor: descriptor(), data: { ...largeDataFixture(), blob: 'x'.repeat(SAVE_WRITE_MAX_BYTES + 64) } },
   });
-  const refused = await worker.waitFor((message) => message && message.id === 2);
   assert.equal(refused.type, 'encoded');
   assert.equal(refused.ok, false);
   assert.equal(refused.reason, 'save_size_limit');
@@ -164,8 +158,7 @@ test('bundled worker source encodes gzipped and refuses over-limit with the same
 
 test('bundled worker falls back to valid plain JSON when compression APIs are missing', async () => {
   const worker = evalWorkerSource({ CompressionStream: undefined, DecompressionStream: undefined });
-  worker.post({ id: 3, type: 'encode', payload: { descriptor: descriptor(), data: largeDataFixture() } });
-  const encoded = await worker.waitFor((message) => message && message.id === 3);
+  const encoded = await worker({ id: 3, type: 'encode', payload: { descriptor: descriptor(), data: largeDataFixture() } });
   assert.equal(encoded.type, 'encoded');
   assert.equal(encoded.ok, true);
   assert.equal(encoded.gz, false);
@@ -189,11 +182,9 @@ test('compressed and legacy plain generations both validate and restore through 
   }
 
   const worker = evalWorkerSource();
-  worker.post({ id: 4, type: 'validate', payload: { raw: compressed, currentVersion: CURRENT_VERSION } });
-  const validated = await worker.waitFor((message) => message && message.id === 4);
+  const validated = await worker({ id: 4, type: 'validate', payload: { raw: compressed, currentVersion: CURRENT_VERSION } });
   assert.equal(validated.result.ok, true);
-  worker.post({ id: 5, type: 'restore_prepare', payload: { raw: compressed, currentVersion: CURRENT_VERSION } });
-  const prepared = await worker.waitFor((message) => message && message.id === 5);
+  const prepared = await worker({ id: 5, type: 'restore_prepare', payload: { raw: compressed, currentVersion: CURRENT_VERSION } });
   assert.equal(prepared.type, 'restored_prepare');
   assert.equal(prepared.result.ok, true);
 });

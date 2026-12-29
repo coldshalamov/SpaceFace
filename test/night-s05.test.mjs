@@ -56,15 +56,6 @@ function canonicalJson(slot, data, options, priorCard, savedAt = SAVED_AT) {
 
 async function tick() { await new Promise(resolve => setImmediate(resolve)); }
 
-async function until(fn, tries = 200) {
-  for (let i = 0; i < tries; i++) {
-    const value = fn();
-    if (value) return value;
-    await tick();
-  }
-  return fn();
-}
-
 async function storedPayload(handle, slot) {
   const entry = await handle.read(slot);
   assert.ok(entry, slot);
@@ -532,7 +523,7 @@ function entryApi(fakeSelf) {
   return Function('self', SAVE_ENTRY_SOURCE + '\nreturn saveWorkerTestApi;')(fakeSelf);
 }
 
-async function driveFile(api, fakeSelf, entryListener, { scope, payload, replyResult }) {
+async function driveFile(api, fakeSelf, { scope, payload, replyResult }) {
   const posts = [];
   const notices = [];
   let handler = null;
@@ -550,17 +541,19 @@ async function driveFile(api, fakeSelf, entryListener, { scope, payload, replyRe
     },
     close() { closed = true; },
   };
-  const before = fakeSelf.posts.length;
+  let relays = 0;
+  fakeSelf.postMessage = message => {
+    if (message.kind !== 'file') return;
+    relays++;
+    const data = { kind: 'fileResult', serial: message.serial, id: message.id, result: replyResult() };
+    queueMicrotask(() => fakeSelf.listener({ data }));
+  };
   const closePort = api.serveSavePort(port, 7, scope, notice => notices.push(notice));
-  handler({ data: { id: 1, type: 'file', payload } });
-  const relay = await until(() => fakeSelf.posts.slice(before)
-    .find(post => post.message.kind === 'file'));
-  assert.ok(relay, 'the worker relayed the file request to the page');
-  entryListener({ data: { kind: 'fileResult', serial: relay.message.serial,
-    id: relay.message.id, result: replyResult() } });
-  const post = await until(() => posts[0]);
-  assert.ok(post, 'the worker posted exactly one response for the request');
-  return { post, notices, closePort, isClosed: () => closed };
+  await handler({ data: { id: 1, type: 'file', payload } });
+  assert.equal(relays, 1, 'the worker relayed the file request to the page once');
+  assert.equal(posts.length, 1, 'the worker posted exactly one response for the request');
+  assert.equal(posts[0].message.id, 1);
+  return { post: posts[0], notices, closePort, isClosed: () => closed };
 }
 
 test('worker restart discards assembled sessions; a fresh assembly encodes cleanly', async () => {
@@ -624,10 +617,8 @@ test('transfer ownership: raw bytes move to the page, sender detached, receiver 
   const knownSfs = new Uint8Array(entry.bytes);
 
   const fakeSelf = {
-    posts: [],
     listener: null,
     addEventListener(name, callback) { if (name === 'message') this.listener = callback; },
-    postMessage(message, transfer = []) { this.posts.push({ message, transfer }); },
   };
   const api = entryApi(fakeSelf);
   assert.equal(typeof api.serveSavePort, 'function');
@@ -635,7 +626,7 @@ test('transfer ownership: raw bytes move to the page, sender detached, receiver 
 
   // Campaigns raw route: the result IS the byte buffer. It must be listed
   // for transfer (ownership move), not structured-cloned a second time.
-  const raw = await driveFile(api, fakeSelf, fakeSelf.listener, {
+  const raw = await driveFile(api, fakeSelf, {
     scope: { kind: 'campaigns', campaignId: CAMPAIGN },
     payload: { op: 'raw', campaignId: CAMPAIGN, slot: 'auto' },
     replyResult: () => ({ bytes: new Uint8Array(knownSfs), recovery: false }),
@@ -651,7 +642,7 @@ test('transfer ownership: raw bytes move to the page, sender detached, receiver 
 
   // A second raw request still delivers pristine bytes: no retained detached
   // buffer is reused, and the first receiver-side snapshot is unaffected.
-  const again = await driveFile(api, fakeSelf, fakeSelf.listener, {
+  const again = await driveFile(api, fakeSelf, {
     scope: { kind: 'campaigns', campaignId: CAMPAIGN },
     payload: { op: 'raw', campaignId: CAMPAIGN, slot: 'auto' },
     replyResult: () => ({ bytes: new Uint8Array(knownSfs), recovery: false }),
@@ -661,7 +652,7 @@ test('transfer ownership: raw bytes move to the page, sender detached, receiver 
 
   // Single-campaign read route: the decoded payload buffer transfers (the
   // pre-existing ownership move), byte-for-byte the stored envelope JSON.
-  const read = await driveFile(api, fakeSelf, fakeSelf.listener, {
+  const read = await driveFile(api, fakeSelf, {
     scope: { kind: 'campaign', campaignId: CAMPAIGN },
     payload: { op: 'read', slot: 'auto' },
     replyResult: () => ({ bytes: new Uint8Array(knownSfs), recovery: false }),
