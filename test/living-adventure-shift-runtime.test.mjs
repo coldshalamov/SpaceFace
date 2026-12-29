@@ -61,7 +61,20 @@ test('production seed 8008: the first cut drops ore, the barge lands it and the 
       assert.ok(cruisingS > 30, `the loaded barge holds its designed 22 a second; did for ${cruisingS}s`);
       assert.ok(delivered.length >= 1,
         `the real flight route must deliver; got ${delivered.length}: ${JSON.stringify(workers)}`);
-      assert.ok(completedShifts() >= 2, 'the cutter must physically finish repeated work and return cycles');
+      const cycles = completedShifts();
+      let reason = 'the cutter must physically finish repeated work and return cycles';
+      if (cycles < 2) {
+        // CI keeps three short lines. Distinguish a missing job from a hull stuck short of its berth.
+        const cutter = shiftCutter(), entry = state.npcJobs.byId[cutter?.data.jobId];
+        const owner = runtime.getSystem('npcJobsRuntime')._heliosStarterMinerRecordId;
+        const rock = state.entities.get(cutter?.data.minerShiftRockId);
+        const xy = p => p ? `${Math.round(p.x)},${Math.round(p.z)}` : '-';
+        reason += `\n${cutter?.data.activityActorSlotId ?? 'missing'} #${cutter?.id ?? '-'} owner=#${state.npcJobs.byId['job:' + owner]?.entityId ?? '-'}`
+          + ` cycles=${cycles} phase=${entry?.job?.phase ?? '-'} threat=${entry?.threatId ?? '-'}`;
+        reason += `\npos=${xy(cutter?.pos)} vel=${xy(cutter?.vel)} home=${xy(entry?.job?.route?.[0]?.pos)}`
+          + ` face=${xy(rock?.pos ?? entry?.job?.route?.[1]?.pos)} rock=#${cutter?.data.minerShiftRockId ?? '-'}`;
+      }
+      assert.ok(cycles >= 2, reason);
       assert.equal(new Set(delivered.map((p) => p.manifestId)).size, delivered.length);
       for (const arrival of delivered) {
         const pickup = collected.get(arrival.manifestId);
