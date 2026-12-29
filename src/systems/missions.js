@@ -361,6 +361,7 @@ export {
 import { CIVILIAN_MANIFEST_PAYLOAD_TYPE } from './lootShards.js';
 import { syncEntityCollisionIndexMembership, syncEntitySectorMembership, syncEntityTypeLaneMembership } from '../core/entityIndex.js';
 import { getDressingRow } from '../world/dressingTable.js';
+import { activeSectorBag } from '../world/activeSectorBag.js';
 // Cargo single-writer helper (same pattern economy.js uses) — delivery missions consume the
 // required cargo through this so usedVolume/usedMass caches stay correct (§0.6).
 import { addCargo, releasableContractUnits, removeCargo, sellableCargoQuantity, slotFitFor } from './cargo.js';
@@ -3655,10 +3656,9 @@ export const missions = {
   },
 
   _livePoiEntity(sectorId, poiId) {
-    const active = this.state.world && this.state.world.activeSector;
-    if (!active || active.id !== sectorId || !Array.isArray(active.pois)) return null;
-    const row = active.pois.find((poi) => poi && poi.poiId === poiId && poi.id != null);
-    if (!row || row.id == null) return null;
+    const pois = activeSectorBag(this.state.world, sectorId)?.pois;
+    const row = Array.isArray(pois) && pois.find(poi => poi?.poiId === poiId && poi.id != null);
+    if (!row) return null;
     const live = this.state.entities && typeof this.state.entities.get === 'function'
       ? this.state.entities.get(row.id)
       : null;
