@@ -509,7 +509,8 @@ test('fh2-x-billet-one-blow: a roped billet drops to ship height in a quarter se
     bus.on('physics:floorLanding', (p) => { if (p.entityId === billet.id) landings.push({ ...p }); });
     bus.on('foundry:craneDrop', (p) => drops.push({ ...p }));
     // On the clamp the billet hangs at the crane's clearance, wholly over the ships' plane.
-    const deckY = FOUNDRY_FLOOR_LAW.floorTopY + 0.8 * billet.radius; // its centre lying on the deck
+    const { hy } = floorBodyHalfExtents(billet, billet.physicsBody);
+    const deckY = FOUNDRY_FLOOR_LAW.floorTopY + hy; // its centre lying flat on the deck
     assert.ok(Math.abs(billet.pos.y - deckY - FOUNDRY_CRANE.clearance) < 0.1, `clamp height ${billet.pos.y}`);
     await latchBillet();
     let snatched = null;
@@ -522,9 +523,14 @@ test('fh2-x-billet-one-blow: a roped billet drops to ship height in a quarter se
     // ships' plane cuts through it (a hull meets it); then it rides just clear of the deck.
     await step(15, aimAt(billet));
     assert.ok(billet.pos.y - deckY < FOUNDRY_CRANE.clearance * 0.2, `a quarter second after the snatch it hangs ${billet.pos.y - deckY} over the deck`);
-    assert.ok(billet.pos.y - 0.8 * billet.radius < FOUNDRY_FLOOR_LAW.hoverY, 'down in the ships\' plane');
+    assert.ok(billet.pos.y - hy < FOUNDRY_FLOOR_LAW.hoverY, 'down in the ships\' plane');
     await step(30, aimAt(billet));
-    assert.ok(billet.pos.y - deckY > 0 && billet.pos.y - deckY < 3, `on the line it rides just clear of the deck: ${billet.pos.y - deckY}`);
+    // The swinging billet can tip. Measure its closest steel against the actual
+    // floor slab, since its centre minus the flat half-height misses a low edge.
+    const native = host.registry.get('physics')._sg02;
+    const steel = native.records.get(billet.id).collider;
+    const clearance = steel.contactCollider(native._floorStatic.collider, 3)?.distance;
+    assert.ok(clearance > 0 && clearance < 3, `on the line it rides just clear of the deck: ${clearance ?? 'outside 3 WU'}`);
     assert.deepEqual(landings, [], 'it settles onto the line\'s height, never slams the deck');
     // Tow it at speed: the pilot flies away and the line drags the billet after the ship.
     const away = () => ({ keys: new Set(['KeyW']), fire: false, aim: { x: player.pos.x - 400, z: player.pos.z } });

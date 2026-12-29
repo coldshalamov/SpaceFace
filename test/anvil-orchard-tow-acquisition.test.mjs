@@ -40,6 +40,8 @@ import { MODULES } from '../src/data/modules.js';
 import { ATTACHMENT_DEFS } from '../src/data/combatDefs.js';
 import { readPhysicsTelemetry, requestPhysicsTelemetry } from '../src/core/physicsAuthority.js';
 import { resolvePropulsionProfile } from '../src/core/flight/propulsionCatalog.js';
+import { ORBIT_ON_LINE_ACCEL_MULT } from '../src/core/flight/orbitAssist.js';
+import { applyFeelEnvelope, hullIdFromEntity } from '../src/data/flightFeelEnvelopes.js';
 
 const worldRecords = { name: 'world', init(ctx) { this.state = ctx.state; },
   upsertWorldRecord: world.upsertWorldRecord };
@@ -120,7 +122,8 @@ test('raw latch, steering and payout reach maximum capital tow from the authored
     state.playerId = tug.id;
     // Telemetry is published on demand (physicsAuthority): declare this probe reads the drive.
     requestPhysicsTelemetry(tug);
-    const propulsionProfile = resolvePropulsionProfile(tug, state);
+    // Match the helm's fitted capital envelope, including its lower lateral limit.
+    const propulsionProfile = applyFeelEnvelope(resolvePropulsionProfile(tug, state), hullIdFromEntity(tug), tug.flightClass);
     assert.ok(propulsionProfile.mainAccel > 0, 'the fitted Leviathan publishes a usable drive ceiling');
 
     const physicsFacade = sim.registry.get('physics');
@@ -179,7 +182,7 @@ test('raw latch, steering and payout reach maximum capital tow from the authored
     assert.ok(line,JSON.stringify({denials,acquisition:state.masslineAcquisition,tether:state.tether}));
     const initialLength=line.restLength;
     assert.ok(initialLength>50 && initialLength<200);
-    let minPodRadius=Infinity, minHullRadius=Infinity, maxHeat=0, maxDrive=0;
+    let minPodRadius=Infinity, minHullRadius=Infinity, maxHeat=0, maxDrive=0, maxReaction=0;
     for(let i=0;i<5000 && line.restLength < spoolLength-0.01;i++) {
       const center=state.planet.center;
       const podRadius=Math.hypot(pod.pos.x-center.x,pod.pos.z-center.z);
@@ -193,16 +196,23 @@ test('raw latch, steering and payout reach maximum capital tow from the authored
       sim.step();
       minPodRadius=Math.min(minPodRadius,Math.hypot(pod.pos.x-center.x,pod.pos.z-center.z)-pod.radius);
       minHullRadius=Math.min(minHullRadius,Math.hypot(tug.pos.x-center.x,tug.pos.z-center.z)-tug.radius);
-      const drive=readPhysicsTelemetry(tug);
-      assert.equal(drive.tick,state.tick);
-      maxDrive=Math.max(maxDrive,Math.hypot(drive.force.x,drive.force.z)/drive.mass);
-      // Drive limits are per-axis (propulsionCatalog main/reverse/strafe caps, clamped
-      // independently in propulsionKernel reactionLimits): check the fitted forward and
-      // lateral components in the hull frame the control was written in, not magnitude.
-      const fwd=(drive.force.x*Math.cos(rotBefore)+drive.force.z*Math.sin(rotBefore))/drive.mass;
-      const lat=(-drive.force.x*Math.sin(rotBefore)+drive.force.z*Math.cos(rotBefore))/drive.mass;
-      assert.ok(fwd<=propulsionProfile.mainAccel+1e-4&&fwd>=-propulsionProfile.reverseAccel-1e-4,
-        `forward drive ${fwd} outside fitted caps ±(${propulsionProfile.reverseAccel}..${propulsionProfile.mainAccel}) at tick ${state.tick}`);
+      const body=readPhysicsTelemetry(tug);
+      assert.equal(body.tick,state.tick);
+      // Native telemetry includes the tow spring's impulse divided by dt. The
+      // continuous command is the part the fitted engines actually produced.
+      const {controlForce}=native.records.get(tug.id);
+      maxDrive=Math.max(maxDrive,Math.hypot(controlForce.x,controlForce.z)/body.mass);
+      maxReaction=Math.max(maxReaction,Math.hypot(body.force.x-controlForce.x,body.force.z-controlForce.z)/body.mass);
+      // The torch pushes along the hull in a haul. On a swing it pushes along
+      // the tangent with an alignment-limited bonus, keeping the same strafe cap.
+      const orbit=tug._flightFrame.orbitAssist;
+      const axis=orbit.active ? orbit.tangent : rotBefore;
+      const forwardCap=propulsionProfile.mainAccel * (orbit.active
+        ? ORBIT_ON_LINE_ACCEL_MULT * Math.max(0,Math.cos(orbit.headingError)) : 1);
+      const fwd=(controlForce.x*Math.cos(axis)+controlForce.z*Math.sin(axis))/body.mass;
+      const lat=(-controlForce.x*Math.sin(axis)+controlForce.z*Math.cos(axis))/body.mass;
+      assert.ok(fwd<=forwardCap+1e-4&&fwd>=-propulsionProfile.reverseAccel-1e-4,
+        `forward drive ${fwd} outside fitted caps (-${propulsionProfile.reverseAccel}..${forwardCap}) at tick ${state.tick}`);
       assert.ok(Math.abs(lat)<=propulsionProfile.strafeAccel+1e-4,
         `lateral drive ${lat} exceeds strafeAccel ${propulsionProfile.strafeAccel} at tick ${state.tick}`);
       assert.ok(native.getAttachmentTelemetry({attachmentId:line.id,tick:state.tick}));
@@ -211,11 +221,12 @@ test('raw latch, steering and payout reach maximum capital tow from the authored
       assert.equal(pod.alive,true);
       assert.equal(line.state,'active');
     }
-    console.log('ACQUIRED_MAX_TOW',JSON.stringify({tick:state.tick,initialLength,rest:line.restLength,minPodRadius,minHullRadius,maxHeat,maxDrive}));
+    console.log('ACQUIRED_MAX_TOW',JSON.stringify({tick:state.tick,initialLength,rest:line.restLength,minPodRadius,minHullRadius,maxHeat,maxDrive,maxReaction}));
     assert.ok(line.restLength>=spoolLength-0.01);
     assert.ok(minPodRadius>PLANET_SITE.bands.skim);
     assert.ok(minHullRadius>PLANET_SITE.bands.skim);
     assert.ok(maxDrive>0);
+    assert.ok(maxReaction>0, 'the live tow spring exerted a separate reaction on the tug');
     assert.equal(maxHeat,0);
     assert.equal(state.sites.anvilOrchard.sourceRemaining,44);
     assert.equal(state.sites.anvilOrchard.lots.find(l=>l.id===lotId)?.outcome,'retained');
