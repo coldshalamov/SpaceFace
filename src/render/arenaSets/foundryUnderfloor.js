@@ -37,13 +37,15 @@ function planFloor(hall) {
   const channels = [];
   const bays = [];
   const solids = footprints(hall);
-  const covered = (x0, x1, z0, z1) => solids.reduce((sum, [x, z, hx, hz]) =>
+  const covered = (pieces, x0, x1, z0, z1) => pieces.reduce((sum, [x, z, hx, hz]) =>
     sum + Math.max(0, Math.min(x1, x + hx) - Math.max(x0, x - hx)) * Math.max(0, Math.min(z1, z + hz) - Math.max(z0, z - hz)), 0);
   // Cut a room across its long way until every bay fits a view. Long cuts carry the big works, short ones the services.
-  function cut(x0, x1, z0, z1, at = null) {
+  function cut(x0, x1, z0, z1, at = null, pieces = solids) {
     const w = x1 - x0;
     const h = z1 - z0;
     if (w <= BAY_MAX_X && h <= BAY_MAX_Z) { bays.push({ x0, x1, z0, z1 }); return; }
+    // A machine outside this bay cannot cover a cut in either child.
+    const local = pieces.filter(([x, z, hx, hz]) => x + hx > x0 && x - hx < x1 && z + hz > z0 && z - hz < z1);
     const alongX = h / BAY_MAX_Z >= w / BAY_MAX_X;
     const length = alongX ? w : h;
     const pick = unit(x0, z0, x1, z1);
@@ -57,15 +59,17 @@ function planFloor(hall) {
       for (let i = 0; i < 9; i++) {
         const t = 0.32 + 0.045 * ((i * 4 + Math.floor(pick * 9)) % 9);
         const line = Math.round(((alongX ? z0 : x0) + (alongX ? h : w) * t) / 5) * 5;
-        const over = alongX ? covered(x0, x1, line - half - 4, line + half + 4) : covered(line - half - 4, line + half + 4, z0, z1);
+        const over = alongX ? covered(local, x0, x1, line - half - 4, line + half + 4)
+          : covered(local, line - half - 4, line + half + 4, z0, z1);
         if (over < least) { least = over; best = line; }
+        if (least === 0) break;
       }
     }
     if (half) channels.push({ kind, x: alongX ? (x0 + x1) / 2 : best, z: alongX ? best : (z0 + z1) / 2,
       halfX: alongX ? w / 2 : half, halfZ: alongX ? half : h / 2, alongX, phase: pick });
     const gap = half || 1.5;
-    if (alongX) { cut(x0, x1, z0, best - gap); cut(x0, x1, best + gap, z1); }
-    else { cut(x0, best - gap, z0, z1); cut(best + gap, x1, z0, z1); }
+    if (alongX) { cut(x0, x1, z0, best - gap, null, local); cut(x0, x1, best + gap, z1, null, local); }
+    else { cut(x0, best - gap, z0, z1, null, local); cut(best + gap, x1, z0, z1, null, local); }
   }
   const freight = [FOUNDRY_FREIGHT_LANE_Z - FREIGHT_HALF, FOUNDRY_FREIGHT_LANE_Z + FREIGHT_HALF];
   for (const [x0, x1] of [[-HX, -FOUNDRY_PARTITION_X], [-FOUNDRY_PARTITION_X, FOUNDRY_PARTITION_X], [FOUNDRY_PARTITION_X, HX]]) {
@@ -160,18 +164,48 @@ export function foundryFloorLamps(hall, lit = [], plan = foundryFloorPlan()) {
       glow.push({ x: lx, z: lz, radius, strength: heat * (0.45 + 0.75 * unit(Math.round(lx), Math.round(lz), 'glow')) });
     }
   }
-  const pools = [...glow.filter(lamp => lamp.strength > 0.3), ...lit];
+  // The candidate positions form a fixed grid. Stamp coverage onto that grid
+  // as each lamp is admitted instead of retesting every pool at every spot.
+  const step = 55, x0 = -HX + 90, z0 = -HZ + 90;
+  const width = Math.floor(-2 * x0 / step) + 1, height = Math.floor(-2 * z0 / step) + 1;
+  const covered = new Uint8Array(width * height);
+  function cover(x, z, hx, hz, round) {
+    const right = Math.min(width - 1, Math.floor((x + hx - x0) / step));
+    const bottom = Math.min(height - 1, Math.floor((z + hz - z0) / step));
+    const top = Math.max(0, Math.ceil((z - hz - z0) / step));
+    for (let i = Math.max(0, Math.ceil((x - hx - x0) / step)); i <= right; i++) {
+      const dx = x - (x0 + i * step);
+      for (let j = top; j <= bottom; j++) {
+        const index = i * height + j;
+        if (covered[index]) continue;
+        const dz = z - (z0 + j * step);
+        if (round ? Math.hypot(dx, dz) < hx : Math.abs(dx) < hx && Math.abs(dz) < hz) covered[index] = 1;
+      }
+    }
+  }
+  function light(lamp) {
+    const reach = DARK_REACH + 0.35 * lamp.radius;
+    cover(lamp.x, lamp.z, reach, reach, true);
+  }
+  for (const [x, z, hx, hz] of solids) cover(x, z, hx + 24, hz + 24, false);
+  for (const lamp of glow) if (lamp.strength > 0.3) light(lamp);
+  for (const lamp of lit) light(lamp);
   const floods = [];
   const spots = [];
-  for (let x = -HX + 90; x <= HX - 90; x += 55) for (let z = -HZ + 90; z <= HZ - 90; z += 55) spots.push([unit(x, z, 'spot'), x, z]);
+  for (let i = 0; i < width; i++) for (let j = 0; j < height; j++) {
+    const index = i * height + j;
+    if (covered[index]) continue;
+    const x = x0 + i * step, z = z0 + j * step;
+    spots.push([unit(x, z, 'spot'), x, z, index]);
+  }
   spots.sort((a, b) => a[0] - b[0]);
-  for (const [pick, x, z] of spots) {
-    if (buried(x, z, 24) || pools.some(lamp => Math.hypot(lamp.x - x, lamp.z - z) < DARK_REACH + 0.35 * lamp.radius)) continue;
+  for (const [, x, z, index] of spots) {
+    if (covered[index]) continue;
     const radius = Math.round(118 + 47 * unit(x, z, 'size'));
     if (onStart(x, z, radius)) continue;
     const flood = { x, z, radius, strength: 0.8 + 0.2 * unit(z, x, 'burn') };
     floods.push(flood);
-    pools.push(flood);
+    light(flood);
   }
   return { glow, floods };
 }
