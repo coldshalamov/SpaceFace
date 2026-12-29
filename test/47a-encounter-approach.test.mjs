@@ -4,6 +4,8 @@ import { create47aEncounter } from '../scripts/lib/47a-handoff.mjs';
 import { planNpcFieldDeploy } from '../src/ai/npcFieldDeploy.js';
 import { createBus } from '../src/core/eventBus.js';
 import { FIELD_DEFS } from '../src/data/fields.js';
+import { createAttachmentService } from '../src/combat/attachments.js';
+import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
 
 // Pilot and spindle positions just before the gunner enters the long and
 // reeled tow runs. The old station-relative approach plowed both loads.
@@ -175,4 +177,55 @@ test('the tow rounds the solid Berth Rib and settles inside the open marker', ()
   assert(route.steer(30636, {}).moveZ < 0, 'approach the middle of the empty zone');
   beacon.collides = true;
   assert.equal(route.steer(30648, {}).moveZ, 0, 'hold back from a physical receiver');
+});
+
+test('a stopped courier clears the mast between the hull and the spindle on either flank', () => {
+  // Endurance 52431838585, tick 30623. The midpoint has passed the mast,
+  // but the load is still against it, 242 units from the handoff.
+  for (const side of [-1, 1]) {
+    const { route, pilot, load, state } = approachingBeacon();
+    const mast = { id: 238, type: 'fx', alive: true, collides: true, pos: { x: 730, z: 540 },
+      radius: 24, data: { placeId: 'place_extraction_mast' }, physicsBody: { dynamic: false } };
+    state.world = { dressing: { rows: [mast] } };
+    pilot.pos = { x: 730 + side * 3, z: 497 };
+    load.pos = { x: 730 + side * 8, z: 555 };
+    const clear = route.steer(30623, {});
+    assert(side * clear.moveX > Math.abs(clear.moveZ), 'pull sideways off the mast first');
+    assert(!clear.brake);
+    pilot.pos.x = load.pos.x = 730 + side * 80;
+    const resume = route.steer(30636, {});
+    assert(resume.moveZ < 0, 'return to the marker once both ends are clear');
+  }
+});
+
+test('a separating tow responds within the warning and a real threshold break still fails', () => {
+  const { route, pilot, load, state, bus } = crossingTow();
+  // Endurance 52431838585. The 36-tick warning starts before the first rock hits.
+  Object.assign(pilot, { pos: { x: 435, z: -341 }, vel: { x: -9, z: -5 } });
+  Object.assign(load, { pos: { x: 458, z: -325 }, vel: { x: 19, z: -2 } });
+  const line = { id: 'line', defId: 'tether_standard', state: 'active', ownerId: pilot.id,
+    targetId: load.id, loadRatio: .8, nearBreakWarned: true };
+  ensureCombatState(state).attachments.byId.line = line;
+  const cuts = [];
+  const helpers = { combatPhysics: { cutAttachment: ({ attachmentId }) => cuts.push(attachmentId) } };
+  const attachments = createAttachmentService({ state, bus, helpers, catalog: createCombatCatalog() });
+  state.tick = 13753;
+  bus.emit('tether:nearBreak', line);
+  const input = route.steer(state.tick, {});
+  assert(!input.brake && input.moveX > .6 && input.moveZ > 0, 'match the departing load before impact');
+  pilot.vel.x = 37;
+  const closing = route.steer(13754, {});
+  assert(Math.hypot(closing.moveX, closing.moveZ) < .3, 'ease off once closing');
+  state.tick = 13789;
+  assert.equal(attachments.breakAttachment(line, 'threshold', pilot.id, { tension: 26310.75 }).ok, true);
+  assert.deepEqual(cuts, ['line']);
+  assert.equal(line.state, 'broken');
+  assert.throws(() => route.steer(state.tick, {}), /line broke \(threshold.*tick=13789.*warning=tick=13753/);
+});
+
+test('a lost load fails even between steering samples', () => {
+  const { route, load } = approachingBeacon();
+  route.steer(30624, {});
+  load.alive = false;
+  assert.throws(() => route.steer(30625, {}), /lost evidence_spindle_47a/);
 });

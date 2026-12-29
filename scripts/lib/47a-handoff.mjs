@@ -15,7 +15,7 @@ const TOW_SPEED = 12;
 
 // A loaded tug cannot dodge on contact. Project the approach of the whole
 // tow so its ends never choose opposite sides of a crossing body.
-function clearTowCourse(state, tow, radius, course, handoff) {
+function clearTowCourse(state, tow, radius, course, handoff, ship, load) {
   let soonest = 8; // seconds of lead for the 960-ton spindle
   let offsetX = 0, offsetZ = 0;
   function consider(body, ux, uz, horizon, bodyRadius) {
@@ -48,7 +48,24 @@ function clearTowCourse(state, tow, radius, course, handoff) {
   // Berth structures live outside entityList. Test the planned five-second
   // approach against their measured silhouettes even when starting at rest.
   if (handoff) for (const row of state.world?.dressing?.rows ?? []) {
-    if (isSolidDressingRow(row)) consider(row, course.x, course.z, 5, modelTruthPlanarRadius(row));
+    if (!isSolidDressingRow(row)) continue;
+    const bodyRadius = modelTruthPlanarRadius(row);
+    // The tow midpoint may have passed a post while the spindle is pinned
+    // behind it. Pull the line sideways on its near flank until both ends clear.
+    const sx = ship.pos.x - load.pos.x, sz = ship.pos.z - load.pos.z;
+    const bx = row.pos.x - load.pos.x, bz = row.pos.z - load.pos.z;
+    const along = bx * sx + bz * sz, span2 = sx * sx + sz * sz;
+    if (along > 0 && along < span2 && bx * course.x + bz * course.z > 0) {
+      const span = Math.sqrt(span2);
+      const side = (sx * bz - sz * bx) / span;
+      if (Math.abs(side) < bodyRadius + load.radius) {
+        const lateral = (side < 0 ? -1 : 1) * TOW_SPEED * 2 / span;
+        course.x = sz * lateral;
+        course.z = -sx * lateral;
+        return;
+      }
+    }
+    consider(row, course.x, course.z, 5, bodyRadius);
   }
   course.x += offsetX;
   course.z += offsetZ;
@@ -152,8 +169,8 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
       // and the previous pilot sample belongs to the old pair of bodies.
       const line = !released && playerTetherLink(state);
       const easing = line?.loadRatio > .5;
-      if (!easing && stick && tick % 12 && lastShip === player()
-          && (released || state.entities.get(lastLoad.id) === lastLoad)) return stick;
+      if (!easing && stick && tick % 12 && lastShip === player() && lastShip?.alive
+          && (released || (lastLoad?.alive && state.entities.get(lastLoad.id) === lastLoad))) return stick;
       const ship = player(), load = released ? ship : actor(SPINDLE), goal = targetId && actor(targetId);
       const lost = !ship?.alive ? 'pilot' : !load?.alive ? SPINDLE : targetId && !goal?.alive ? targetId : null;
       if (lost) throw new Error(`47-A lost ${lost} ${status()}`);
@@ -166,9 +183,14 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
         // In a fast swing the load can cross the entire bow during one
         // warning. Aim for the relative position at the end of that span.
         const lead = line.nearBreakWarned ? LINE_ENVELOPE.warningTicks * SIM_DT : 0;
-        const dx = load.pos.x - ship.pos.x + (load.vel.x - ship.vel.x) * lead;
-        const dz = load.pos.z - ship.pos.z + (load.vel.z - ship.vel.z) * lead;
-        const scale = .25 / (Math.hypot(dx, dz) || 1);
+        const rx = load.pos.x - ship.pos.x, rz = load.pos.z - ship.pos.z;
+        const vx = load.vel.x - ship.vel.x, vz = load.vel.z - ship.vel.z;
+        const dx = rx + vx * lead, dz = rz + vz * lead;
+        // A quarter stick cannot catch a load pulling away at twice cruise
+        // speed within one warning. Back off as soon as the gap starts closing.
+        const separating = (rx * vx + rz * vz) / (Math.hypot(rx, rz) || 1);
+        const catchUp = lead ? Math.min(.5, Math.max(0, separating) / (4 * TOW_SPEED)) : 0;
+        const scale = (.25 + catchUp) / (Math.hypot(dx, dz) || 1);
         stick = null;
         return { ...input, moveX: dx * scale, moveZ: dz * scale };
       }
@@ -202,7 +224,7 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
       const course = { x: dx * approach, z: dz * approach };
       if (!released && metrics.hostileCombatFire) {
         const radius = Math.hypot(tow.x - ship.pos.x, tow.z - ship.pos.z) + Math.max(ship.radius, load.radius);
-        clearTowCourse(state, tow, radius, course, handoff);
+        clearTowCourse(state, tow, radius, course, handoff, ship, load);
       }
       const vx = course.x - tow.vx, vz = course.z - tow.vz;
       const error = Math.hypot(vx, vz);
