@@ -99,6 +99,9 @@ test('factions: a single standing award stays single across re-init, destroy and
     assert.equal(rep() - afterFirst, 2, 'each +2 award lands exactly once');
     factions.destroy();
     assert.equal(listenerCount(bus, 'faction:repDelta'), 1, 'only the foreign subscriber remains');
+    // A new award route (e.g. Blood's light:killed) must follow the same lifetime.
+    const remaining = [...bus._listeners].filter(([, handlers]) => handlers.size).map(([name]) => name);
+    assert.deepEqual(remaining, ['faction:repDelta'], 'every other faction subscription drained');
     const settled = rep();
     bus.emit('faction:repDelta', { factionId: 'faction_scn', delta: 2, reason: 'l1-probe' });
     assert.equal(rep(), settled, 'no standing moves after destroy');
