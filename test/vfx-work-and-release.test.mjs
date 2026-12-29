@@ -138,7 +138,13 @@ test('the drill follows the last local bite and never follows the next occupant 
   fx._onMiningYield({ ...drop, acceptedAmount: 0 });
   fx._onMiningYield({ ...drop, minerId: 9, acceptedAmount: 3 });
   assert.ok(delivery.value < 0);
+  // A different miner emitted chips between the bite and the delivery.
+  fx._miningMotion = { vx: -600, vz: 900 };
+  let ejecta;
+  fx._leanEffects = { fragments: { spawnMiningEjecta(...args) { ejecta = args.at(-1); } } };
   fx._onMiningYield({ ...drop, acceptedAmount: 1 });
+  assert.deepEqual(ejecta, { vx: 3, vz: -8 }, 'delivery chips inherit the same point velocity as the flash');
+  fx._leanEffects = null;
   assert.equal(delivery.value, .08);
   assert.equal(surfaces.at(-1)[1], 37);
   body.pos.y = 0;

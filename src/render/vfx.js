@@ -9835,9 +9835,12 @@ export const vfx = {
     if (this._leanEffects?.fragments) {
       const local = this._toLocalXZ(pos.x, pos.z, this._spawnLocalXZ);
       const direction = rock ? Math.atan2(pos.z - rock.pos.z, pos.x - rock.pos.x) : 0;
+      // A drone tick may have reused the scratch vector since this cut.
+      const motion = rock && (this._miningMotion ??= {});
+      if (motion) { motion.vx = vx; motion.vz = vz; }
       this._leanEffects.fragments.spawnMiningEjecta(local.x, y, local.z,
         rock ? Math.cos(direction) : 0, rock ? .34 : 1, rock ? Math.sin(direction) : 0,
-        Math.min(12, 4 + qty), p.commodityId, rock && this._miningMotion);
+        Math.min(12, 4 + qty), p.commodityId, motion);
     }
   },
 
