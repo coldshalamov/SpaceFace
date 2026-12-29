@@ -170,8 +170,8 @@ ${WIDE} {
 @media (width < 1000px), (height <= 760px) {
   ${CHOICE} .sf-play__pitch { margin:4px 0 6px !important; }
   ${F} [data-pick="arena"] .sf-play-pick__line {
-    display:block !important; grid-area:3 / 1 / 4 / -1 !important; padding:0 0 4px !important;
-    color:rgb(243 234 214 / .85) !important; font:400 clamp(13px, 1.5cqw, 15px)/1.25 var(--dp-face-read, sans-serif) !important;
+    display:block !important; grid-area:3 / 1 / 4 / -1 !important; padding:0 0 2px !important;
+    color:rgb(243 234 214 / .85) !important; font:400 clamp(14px, 1.5cqw, 15px)/1.25 var(--dp-face-read, sans-serif) !important;
   }
 }
 @media (orientation:landscape) and (height <= 435px) {
