@@ -20,7 +20,7 @@ export const FRONTIER_PASSAGES = [
   },
   {
     sectorId: 'sector_hyperion_cut', name: 'Broken Auger',
-    center: [-220, -1320], angle: -73, type: 'mining_belt',
+    center: [-220, -1320], angle: 171, type: 'mining_belt',
     reason: 'Swing round the drill for titanium or dive under its teeth to restore shields.',
     bars: [
       ['truss', 0, 0, 198, 0],
@@ -168,7 +168,7 @@ export const FRONTIER_PASSAGES = [
   },
   {
     sectorId: 'sector_triton_wake', name: 'Needle Wake',
-    center: [800, 1240], angle: -152, type: 'trade_lane',
+    center: [800, 1240], angle: -33, type: 'trade_lane',
     reason: 'Bank past the ice teeth for a helium flask or dive under the narrow fin for boost.',
     bars: [
       ['spar', 0, 0, 142, 0],
