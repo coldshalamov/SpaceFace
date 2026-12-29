@@ -48,7 +48,7 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | physics | [core/physics.js](../src/core/physics.js) | worker | 73 | table | 16 | 5 |
 | latchNine | [systems/latchNine.js](../src/systems/latchNine.js) | worker | 75 | table | 0 | 7 |
 | aiPorts | [systems/aiPorts.js](../src/systems/aiPorts.js) | worker | 34 | table | 2 | 0 |
-| reactiveMatter | [systems/reactiveMatter.js](../src/systems/reactiveMatter.js) | worker | 74 | table | 1 | 3 |
+| reactiveMatter | [systems/reactiveMatter.js](../src/systems/reactiveMatter.js) | worker | 74 | table | 1 | 4 |
 | tumbleStates | [systems/tumbleStates.js](../src/systems/tumbleStates.js) | worker | 35 | table | 11 | 9 |
 | collisionConsequences | [systems/collisionConsequences.js](../src/systems/collisionConsequences.js) | worker | 36 | table | 10 | 13 |
 | stuntGrammar | [systems/stuntGrammar.js](../src/systems/stuntGrammar.js) | worker | 37 | table | 8 | 21 |
@@ -193,7 +193,7 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | lamplighter | [systems/lamplighter.js](../src/systems/lamplighter.js) | worker | 146 | calendar / 30 | 5 | 4 |
 | shepherd12 | [systems/shepherd12.js](../src/systems/shepherd12.js) | worker | 147 | calendar / 30 | 1 | 4 |
 | quill | [systems/quill.js](../src/systems/quill.js) | worker | 148 | calendar / 30 | 21 | 4 |
-| holdfast | [systems/holdfast.js](../src/systems/holdfast.js) | worker | 149 | calendar / 30 | 1 | 4 |
+| holdfast | [systems/holdfast.js](../src/systems/holdfast.js) | worker | 149 | calendar / 30 | 1 | 8 |
 | bellhop | [systems/bellhop.js](../src/systems/bellhop.js) | worker | 150 | calendar / 30 | 3 | 5 |
 | practiceYard | [systems/practiceYard.js](../src/systems/practiceYard.js) | worker | 151 | table | 3 | 8 |
 | pointerBond | [systems/pointerBond.js](../src/systems/pointerBond.js) | worker | 152 | table | 1 | 6 |
