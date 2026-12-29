@@ -320,3 +320,117 @@ test('T4 measurement pin: promotion sweep visits every shelved row every tick', 
   }
   assert.equal(farActorCensus(state).farActors, 40, 'rows persist; no budget pass fires');
 });
+
+// J4 — quiet-state workload and wake-up on the far lane. One timeline across the
+// three suites: idle → insert at tick 31 → clear at 45 → restore at 59. Visits
+// use the suite convention above (candidates carried after the tick + shelved
+// this tick); the promotion sweep's pos.x reads are counted separately so the
+// idle cost of a shelved row stays measured, not hidden.
+test('J4 journey: idle→insert@31→clear@45→restore@59 — candidate visits stay authored and wake-ups land on their tick', () => {
+  const { state, helpers, bus, player } = boot();
+  const emits = [];
+  bus.on('world:farActorShelved', (p) => emits.push({ tick: state.tick, type: 'shelved', id: p.id }));
+  bus.on('world:farActorRestored', (p) => emits.push({ tick: state.tick, type: 'restored', id: p.id }));
+
+  // Idle ticks 1..30: no candidates, no shelving, no notifications.
+  for (let t = 1; t <= 30; t++) {
+    const r = step(state, helpers, bus);
+    assert.equal(r.shelved + r.restored, 0, `idle tick ${t}`);
+    assert.equal(farActorCandidateCount(state) + r.shelved, 0, `idle tick ${t}: zero candidate visits`);
+    assert.equal(emits.length, 0, `idle tick ${t}: zero far notifications`);
+  }
+  assert.equal(farActorCensus(state).farActors, 0);
+
+  // Insert at tick 31: a far dormant ship shelves on that very tick (one visit).
+  const ship = spawnFarShip(helpers, 12000);
+  const at31 = step(state, helpers, bus);
+  assert.equal(state.tick, 31);
+  assert.equal(at31.shelved, 1, 'inserted far ship shelves at tick 31 — no dormant-latch delay');
+  assert.equal(farActorCandidateCount(state) + at31.shelved, 1, 'exactly one candidate visit at tick 31');
+  assert.deepEqual(emits, [{ tick: 31, type: 'shelved', id: ship.id }]);
+  assert.deepEqual(queryFarActors(state, { x: 12000, z: 0 }, 200).map((rec) => rec.id), [ship.id],
+    'the shelved row answers queries while dormant — discovery is not suppressed');
+
+  // Count the promotion sweep while the row sits shelved and far away.
+  const row = getFarActor(state, ship.id);
+  let sweepVal = row.pos.x;
+  let sweepReads = 0;
+  Object.defineProperty(row.pos, 'x', {
+    configurable: true,
+    get() { sweepReads++; return sweepVal; },
+    set(v) { sweepVal = v; },
+  });
+
+  // Shelved-idle ticks 32..44: zero candidate visits; the sweep still walks the
+  // one shelved row (5 pos.x reads — measured cost, see the T4 pin above).
+  for (let t = 32; t <= 44; t++) {
+    sweepReads = 0;
+    const r = step(state, helpers, bus);
+    assert.equal(r.shelved + r.restored, 0, `shelved-idle tick ${t}`);
+    assert.equal(farActorCandidateCount(state) + r.shelved, 0, `shelved-idle tick ${t}: zero candidate visits`);
+    assert.equal(sweepReads, 5, `shelved-idle tick ${t}: sweep reads for the one shelved row`);
+    assert.equal(emits.length, 1, `shelved-idle tick ${t}: no further notifications`);
+  }
+  Object.defineProperty(row.pos, 'x', { value: sweepVal, writable: true, configurable: true });
+
+  // Clear at tick 45: approaching promotes the row — the shelf clears that tick.
+  player.pos.x = 12000;
+  player.pos.z = 0;
+  const at45 = step(state, helpers, bus);
+  assert.equal(state.tick, 45);
+  assert.equal(at45.restored, 1, 'approach at tick 45 promotes the shelved row');
+  assert.equal(getFarActor(state, ship.id), null, 'the shelf is cleared at tick 45');
+  assert.equal(state.entities.has(ship.id), true, 'the actor is live again, not lost');
+  assert.deepEqual(emits[1], { tick: 45, type: 'restored', id: ship.id });
+
+  // Idle again ticks 46..58.
+  for (let t = 46; t <= 58; t++) {
+    const r = step(state, helpers, bus);
+    assert.equal(r.shelved + r.restored, 0, `post-clear tick ${t}`);
+    assert.equal(farActorCandidateCount(state) + r.shelved, 0, `post-clear tick ${t}: zero candidate visits`);
+    assert.equal(emits.length, 2, `post-clear tick ${t}: notifications stay at the two authored transitions`);
+  }
+
+  // Restore at tick 59: a far row restored across the save boundary (the
+  // insertFarActor reconstruction restoreFarActorTable performs) with the pilot
+  // already on it promotes on tick 59 itself — quiet work adds no wake delay.
+  const ghost = spawnFarShip(helpers, 5000);
+  const rec = insertFarActor(state, ghost, state.simTime || 0, helpers);
+  helpers.removeEntity(ghost.id, { immediate: true, reason: 'virtualize' });
+  assert.ok(getFarActor(state, rec.id), 'restored row is shelved before the tick');
+  player.pos.x = 5000;
+  player.pos.z = 0;
+  const at59 = step(state, helpers, bus);
+  assert.equal(state.tick, 59);
+  assert.equal(at59.restored, 1, 'restored row promotes at tick 59');
+  assert.equal(at59.shelved, 0);
+  assert.equal(getFarActor(state, rec.id), null);
+  assert.equal(state.entities.has(ghost.id), true);
+  assert.deepEqual(emits[2], { tick: 59, type: 'restored', id: ghost.id });
+  assert.equal(emits.length, 3, 'three authored transitions across the whole journey');
+});
+
+test('J4 batch sizes: classification batches of 1/3/7 ticks shelve the same actors at the batch boundary', () => {
+  // The far lane promises causal identity, not identical tick numbers: skipping
+  // classification epochs reseeds candidates, so every batching shelves the same
+  // nine ships within two far ticks (shelving cap 6 + carry-forward 3).
+  for (const batch of [1, 3, 7]) {
+    const { state, helpers, bus } = boot();
+    const ids = [];
+    for (let i = 0; i < 9; i++) ids.push(spawnFarShip(helpers, 12000 + i * 100).id);
+    let farTicks = 0;
+    while (farActorCensus(state).farActors < 9 && farTicks < 6) {
+      for (let i = 0; i < batch; i++) {
+        state.tick = (state.tick | 0) + 1;
+        state.simTime = (state.simTime || 0) + 1 / 60;
+        ensureActivityClassified(state);
+      }
+      farTicks++;
+      tickFarActors(state, helpers, bus);
+    }
+    assert.equal(farActorCensus(state).farActors, 9, `batch ${batch}: every ship shelved`);
+    assert.ok(farTicks <= 2, `batch ${batch}: shelved within ${farTicks} far tick(s), cap carry-forward only`);
+    for (const id of ids) assert.ok(getFarActor(state, id), `batch ${batch}: ship ${id} shelved`);
+    assert.equal(farActorCandidateCount(state), 0, `batch ${batch}: no candidate leaks after shelving`);
+  }
+});

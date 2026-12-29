@@ -280,3 +280,156 @@ test('a bus without the façade (the pre-change test pattern) still runs the ste
   system.update(1 / 60, state);
   assert.equal(ran, true, 'the collar steps aside for a plain bus');
 });
+
+// J4 — quiet-state workload on the mission lane, with the REAL _updateStep under
+// the coalescing collar (only the passenger-beat leaf drive and target top-up are
+// stubbed, as in the M5 test above). One timeline with the other suites: idle →
+// insert at tick 31 → clear/expire at 45 → restore/publish at 59. "Real updates"
+// are the mission:updated deliveries a listener actually receives per tick.
+function bootJourney() {
+  const state = createGameState(471);
+  state.mode = 'flight';
+  state.simTime = 0;
+  state.tick = 0;
+  state.player.credits = 1000;
+  state.missions = { config: { refreshSec: 600, maxActive: 8 }, nextId: 3,
+    active: [
+      { id: 'm_timed', status: 'active', type: 'cargo_delivery', title: 'Timed', params: {}, targetEntityIds: [], deadline_s: 45 / 60 },
+      { id: 'm_1', status: 'active', type: 'cargo_delivery', title: 'First', params: {}, targetEntityIds: [] },
+    ],
+    boards: {}, receipts: [], completedLog: [] };
+  const bus = createBus();
+  const events = [];
+  for (const type of ['mission:updated', 'mission:expired', 'toast']) {
+    bus.on(type, (payload) => events.push({ tick: state.tick, type, payload }));
+  }
+  const system = Object.create(missionsBase);
+  system.init({ state, bus, helpers: {}, registry: null });
+  system._ensureMissionTargets = () => {};
+  return { state, bus, system, events };
+}
+
+test('J4 journey: idle steps stay silent, insert@31 coalesces, timed job expires@45 while quiet, publish@59 delivers immediately', () => {
+  const { state, system, events } = bootJourney();
+  const at = (tick) => events.filter((e) => e.tick === tick);
+  const describe = (list) => list.map((e) => `${e.type}:${e.payload && e.payload.missionId}`);
+
+  // Activity is inserted through the drive leaf the real step calls every tick:
+  // tick 31 publishes m_1 three times plus a board-level publish and a toast;
+  // tick 45 publishes m_1 twice more (after the mission loop, where the deadline
+  // is adjudicated). Everything else about the step is production code.
+  system._drivePassengerBeats = () => {
+    if (state.tick === 31) {
+      system.bus.emit('mission:updated', { missionId: 'm_1', objectiveProgress: 1 });
+      system.bus.emit('mission:updated', { missionId: null, stationId: 'station_helios' });
+      system.bus.emit('mission:updated', { missionId: 'm_1', twist: 'spooked' });
+      system.bus.emit('toast', { text: 'Objective updated', kind: 'success', ttl: 3 });
+      system.bus.emit('mission:updated', { missionId: 'm_1', objectiveProgress: 2 });
+    } else if (state.tick === 45) {
+      system.bus.emit('mission:updated', { missionId: 'm_1', objectiveProgress: 3 });
+      system.bus.emit('mission:updated', { missionId: 'm_1', objectiveProgress: 3 });
+    }
+  };
+
+  const stepTo = (tick) => { state.tick = tick; state.simTime = tick / 60; system.update(1 / 60, state); };
+
+  // Idle ticks 1..30: the real step delivers nothing at all.
+  for (let t = 1; t <= 30; t++) {
+    stepTo(t);
+    assert.deepEqual(at(t), [], `idle tick ${t}: zero real updates`);
+  }
+
+  // Tick 31: three raw m_1 publishes land as one merged flush; the board-level
+  // publish and the toast stay inline ahead of it (authored events unsuppressed).
+  stepTo(31);
+  assert.deepEqual(describe(at(31)),
+    ['mission:updated:null', 'toast:undefined', 'mission:updated:m_1'],
+    'tick 31: board + toast inline, one coalesced m_1 flush');
+  const flushed31 = at(31).at(-1).payload;
+  assert.equal(flushed31.objectiveProgress, 2, 'tick 31: last write wins');
+  assert.equal(flushed31.twist, 'spooked', 'tick 31: earlier fields merge');
+
+  // Ticks 32..44: quiet again — coalescing holds nothing back and invents nothing.
+  for (let t = 32; t <= 44; t++) {
+    stepTo(t);
+    assert.deepEqual(at(t), [], `quiet tick ${t}: zero real updates`);
+  }
+  assert.ok(state.missions.active.some((m) => m.id === 'm_timed'), 'timed job still active before its deadline');
+
+  // Tick 45: the timed job expires on schedule while the step is otherwise quiet.
+  // The terminal fact and its toast deliver inline; both missions' coalesced
+  // updates flush after, in first-publication order (m_timed, then m_1).
+  stepTo(45);
+  assert.deepEqual(describe(at(45)),
+    ['mission:expired:m_timed', 'toast:undefined', 'mission:updated:m_timed', 'mission:updated:m_1'],
+    'tick 45: expiry inline ahead of the flush, one update per mission');
+  assert.equal(state.missions.active.some((m) => m.id === 'm_timed'), false, 'tick 45: timed job settled out of active');
+  const receipt = state.missions.receipts.find((r) => r.missionId === 'm_timed');
+  assert.equal(receipt && receipt.outcome, 'expired', 'tick 45: one expired receipt');
+  assert.equal(receipt && receipt.at_s, 45 / 60, 'tick 45: receipt stamped at the deadline simTime');
+
+  // Ticks 46..58: quiet after the clear.
+  for (let t = 46; t <= 58; t++) {
+    stepTo(t);
+    assert.deepEqual(at(t), [], `post-clear tick ${t}: zero real updates`);
+  }
+
+  // Restore at tick 59: an outside-step publish (accept/refresh shape) delivers
+  // immediately, and the tick-59 step inherits nothing pending from tick 45.
+  system.bus.emit('mission:updated', { missionId: 'm_1', objectiveProgress: 9 });
+  const outside = events.filter((e) => e.payload && e.payload.missionId === 'm_1' && e.payload.objectiveProgress === 9);
+  assert.equal(outside.length, 1, 'tick 59: outside-step publish delivered once, immediately');
+  stepTo(59);
+  assert.deepEqual(at(59), [], 'tick 59: the step itself stays quiet and redelivers nothing');
+  assert.equal(events.filter((e) => e.type === 'mission:updated' && e.payload && e.payload.missionId === 'm_1').length, 3,
+    'm_1 real updates across the journey: tick 31 flush + tick 45 flush + tick 59 outside-step');
+});
+
+test('J4 batch sizes: 1/5/15-tick steps expire the timed job at the same simTime with one coalesced update per step', () => {
+  // The deadline is adjudicated on simTime, so batching steps cannot move it;
+  // coalescing promises one delivered update per mission per STEP at any batch.
+  const outcomes = [];
+  for (const batch of [1, 5, 15]) {
+    const { state, system, events } = bootJourney();
+    let inserted = false;
+    system._drivePassengerBeats = () => {
+      if (!inserted && state.tick >= 31) {
+        inserted = true;
+        system.bus.emit('mission:updated', { missionId: 'm_1', objectiveProgress: 1 });
+        system.bus.emit('mission:updated', { missionId: 'm_1', twist: 'spooked' });
+        system.bus.emit('mission:updated', { missionId: 'm_1', objectiveProgress: 2 });
+      }
+    };
+    let insertDelivered = 0;
+    for (let t = batch; t <= 60; t += batch) {
+      state.tick = t;
+      state.simTime = t / 60;
+      const before = events.filter((e) => e.type === 'mission:updated' && e.payload && e.payload.missionId === 'm_1').length;
+      const wasInserted = inserted;
+      system.update(batch / 60, state);
+      const after = events.filter((e) => e.type === 'mission:updated' && e.payload && e.payload.missionId === 'm_1').length;
+      if (!inserted) assert.equal(after - before, 0, `batch ${batch} tick ${t}: quiet before insert`);
+      else if (!wasInserted) insertDelivered = after - before;
+    }
+    const expired = events.filter((e) => e.type === 'mission:expired');
+    const m1Updates = events.filter((e) => e.type === 'mission:updated' && e.payload && e.payload.missionId === 'm_1');
+    const timedUpdates = events.filter((e) => e.type === 'mission:updated' && e.payload && e.payload.missionId === 'm_timed');
+    const receipt = state.missions.receipts.find((r) => r.missionId === 'm_timed');
+    outcomes.push({
+      expiredCount: expired.length,
+      expiryTick: expired.length ? expired[0].tick : null,
+      receiptAtS: receipt ? receipt.at_s : null,
+      insertDeliveredInOneStep: insertDelivered,
+      m1UpdatesTotal: m1Updates.length,
+      timedUpdatesTotal: timedUpdates.length,
+      activeIds: state.missions.active.map((m) => m.id),
+    });
+    assert.equal(m1Updates.at(-1) && m1Updates[0].payload.objectiveProgress, 2, `batch ${batch}: merged payload`);
+    assert.equal(m1Updates[0].payload.twist, 'spooked', `batch ${batch}: merged twist`);
+  }
+  assert.deepEqual(outcomes[1], outcomes[0], 'batch 5 causal outcomes equal batch 1');
+  assert.deepEqual(outcomes[2], outcomes[0], 'batch 15 causal outcomes equal batch 1');
+  assert.equal(outcomes[0].expiredCount, 1, 'one expiry at every batch size');
+  assert.equal(outcomes[0].expiryTick, 45, 'expiry lands on the tick-45 step at every batch size');
+  assert.equal(outcomes[0].receiptAtS, 45 / 60, 'receipt simTime identical across batches');
+});
