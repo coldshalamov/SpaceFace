@@ -573,10 +573,26 @@ test('PL-214: arrive empty-handed and you get the speech, then the cooldown; str
 
 // ---------- PL-215 Somebody's stall ----------
 
-test('PL-215: one item a night — buy it back on the real credits seam; short stays short', () => {
-  const { state, bus, helpers } = harness({ sectorId: 'sector_kepler_scar', credits: 500 });
+function openNightStall(credits) {
+  const h = harness({ sectorId: 'sector_kepler_scar', credits });
+  const { state, bus } = h;
   addStation(state, { id: 'station_kepler_scar', sectorId: 'sector_kepler_scar' });
-  pl215SomebodysStall.init({ state, bus, helpers });
+  const scanner = { _pulseSeq: 0 };
+  pl215SomebodysStall.init({ ...h, registry: { get: name => name === 'scanner' ? scanner : null } });
+  return { ...h, buy() {
+    const targetId = pl215SomebodysStall._crateId;
+    state.player.tether = { targetId, attachmentId: 22, active: true };
+    bus.emit('tether:latched', { sourceId: state.playerId, targetId, attachmentId: 22 });
+    advance(state, pl215SomebodysStall, 1);
+    bus.emit('scan:pulse', { source: 'player-scanner', scannerId: state.playerId, seq: ++scanner._pulseSeq,
+      simTime: state.simTime, pos: state.entities.get(state.playerId).pos });
+    advance(state, pl215SomebodysStall, .5);
+  } };
+}
+
+test('PL-215: one item a night — buy it back on the real credits seam; short stays short', () => {
+  const { state, bus, buy } = openNightStall(500);
+  bus.on('economy:chargeCredits', p => { p.result = p.expectedCredits === state.player.credits && p.commit(); });
 
   advance(state, pl215SomebodysStall, 2);
   assert.ok(pl215SomebodysStall._postId, 'stall post spawns');
@@ -596,22 +612,27 @@ test('PL-215: one item a night — buy it back on the real credits seam; short s
   // Buy it back for its owner.
   state.entities.get(state.playerId).pos = { x: crate.pos.x, z: crate.pos.z };
   advance(state, pl215SomebodysStall, 1.5);
+  assert.equal(eventsOf(bus, 'economy:chargeCredits').length, 0, 'approach is not agreement');
+  buy();
   assert.equal(eventsOf(bus, PL_215_BOUGHT_BACK_EVENT).length, 1);
   assert.ok(bus.log.some((e) => e.type === 'economy:chargeCredits' && e.payload.amount === item.priceCr));
   assert.ok(popups(bus).some((p) => p.sender === STALL_SENDER && p.text.includes(item.owner)));
   assert.equal(pl215SomebodysStall._crateId, null, 'sold once');
+  advance(state, pl215SomebodysStall, 20);
+  assert.equal(eventsOf(bus, PL_215_STOCKED_EVENT).length, 1, 'empty for the rest of the night');
+  advance(state, pl215SomebodysStall, 240);
+  assert.equal(eventsOf(bus, PL_215_STOCKED_EVENT).length, 2, 'fresh stock the next night');
+  assert.equal(eventsOf(bus, 'economy:chargeCredits').length, 1);
   pl215SomebodysStall.destroy();
 });
 
 test('PL-215: short credits deny the buy; an unbought night is lost again', () => {
-  const { state, bus, helpers } = harness({ sectorId: 'sector_kepler_scar', credits: 0 });
-  addStation(state, { id: 'station_kepler_scar', sectorId: 'sector_kepler_scar' });
-  pl215SomebodysStall.init({ state, bus, helpers });
+  const { state, bus, buy } = openNightStall(0);
   advance(state, pl215SomebodysStall, 2);
   const crateId = pl215SomebodysStall._crateId;
   state.entities.get(state.playerId).pos = { x: state.entities.get(crateId).pos.x, z: state.entities.get(crateId).pos.z };
 
-  advance(state, pl215SomebodysStall, 1.5);
+  buy();
   assert.equal(eventsOf(bus, PL_215_SHORT_EVENT).length, 1);
   assert.ok(cues(bus, 'ui_deny').length >= 1);
   assert.equal(eventsOf(bus, PL_215_BOUGHT_BACK_EVENT).length, 0);
@@ -619,8 +640,7 @@ test('PL-215: short credits deny the buy; an unbought night is lost again', () =
 
   // Night rolls over unbought: wonder how it keeps getting lost.
   state.entities.get(state.playerId).pos = { x: 3000, z: 0 };   // away from the stall
-  state.simTime += 241;
-  pl215SomebodysStall.update(0.5);
+  advance(state, pl215SomebodysStall, 241);
   assert.equal(eventsOf(bus, PL_215_LOST_AGAIN_EVENT).length, 1);
   assert.ok(popups(bus).some((p) => p.text === LOST_AGAIN_LINE));
   assert.ok(pl215SomebodysStall._crateId, 'tonight\'s item is stocked');

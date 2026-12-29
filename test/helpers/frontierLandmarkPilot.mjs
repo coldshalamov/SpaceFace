@@ -32,13 +32,13 @@ export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 // Enter the actual sector, then stage one starting pose. Only input
 // descriptors move the ship from here. Never reposition a spire.
-export async function fly(t, sectorId, view, start, rot, seed = 4242) {
+export async function fly(t, sectorId, view, start, rot, seed = 4242, listeners = []) {
   const play = [input, autoTargetAssist, actions, flightV3, environmentalMachinery, fields,
     physics, combat, tetherGameplay, masslineThrow, collisionConsequences, masslineImpacts,
     scanner, lineProgression, asteroidSites, world];
   const resident = sectorId === SHEPHERD12.sectorId ? shepherd12 : holdfast;
   const phase = calendarCohortTickMod(resident.name);
-  const sim = createSimulation({ seed, systems: [...play, terrainAnchors, resident], updateOrder: play });
+  const sim = createSimulation({ seed, systems: [...play, terrainAnchors, resident, ...listeners], updateOrder: play });
   const { state, bus, registry } = sim;
   t.after(() => { registry.get('physics')._disableSg02DynamicAuthority(); sim.dispose(); });
   state.mode = 'flight';
