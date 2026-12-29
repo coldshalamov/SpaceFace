@@ -136,23 +136,26 @@ test('w-522: the Slow Gray falls once per Book and never recovers', () => {
   const state = makeState();
   const bus = makeBus();
   const sys = makeSystem(state, bus);
-  const seen = [state.worldPressure.slowGray.index];
+  const gray = state.worldPressure.slowGray;
+  const events = () => bus.emitted.filter((e) => e.event === 'worldPressure:slowGray');
+  // Daily catch-up visits Book 0 even when the first update jumps to Book 1.
+  // Observe the seed before crossing that boundary.
+  assert.equal(gray.index, SLOW_GRAY.startIndex);
+  state.simTime = CAL_DAY_S;
+  sys.update(1 / 60, state);
+  assert.equal(gray.lastBookIndex, 0);
+  assert.equal(gray.index, SLOW_GRAY.startIndex, 'the first book seeds, it does not fall');
+  assert.equal(events().length, 0, 'no headline for the book you were born into');
   for (let book = 1; book <= 4; book++) {
+    const previous = gray.index;
     state.simTime = book * WORLD_BOOK_SECONDS + 1;
     sys.update(1 / 60, state);
-    seen.push(state.worldPressure.slowGray.index);
+    assert.ok(gray.index < previous, `index falls book ${book}: ${previous} -> ${gray.index}`);
+    assert.equal(gray.index, Math.max(SLOW_GRAY.floorIndex, SLOW_GRAY.startIndex - book * SLOW_GRAY.dropPerBook));
+    const ticker = events();
+    assert.equal(ticker.length, book, 'one ticker line per book, no bounce');
+    assert.deepEqual(ticker.at(-1).payload, { book, index: gray.index, at: book * WORLD_BOOK_SECONDS });
   }
-  // The first observed Book seeds the ledger (no headline for the book you were
-  // born into); every book after that only ever falls.
-  assert.equal(seen[1], seen[0], 'the first book seeds, it does not fall');
-  for (let i = 2; i < seen.length; i++) {
-    assert.ok(seen[i] < seen[i - 1], `index falls book ${i}: ${seen[i - 1]} -> ${seen[i]}`);
-  }
-  assert.equal(seen[seen.length - 1],
-    Math.max(SLOW_GRAY.floorIndex, SLOW_GRAY.startIndex - 3 * SLOW_GRAY.dropPerBook));
-  // It never recovers: a book with gardens, clears and quiet still only falls.
-  const events = bus.emitted.filter((e) => e.event === 'worldPressure:slowGray');
-  assert.equal(events.length, 3, 'one ticker line per book, no bounce');
 });
 
 test('w-523: chart marks read persisted facts and hide what is not charted', () => {
