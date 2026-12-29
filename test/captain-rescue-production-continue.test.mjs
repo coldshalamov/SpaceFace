@@ -382,3 +382,182 @@ test('H1: replaying the boarding event after arrival pays nothing twice and adop
       `replayed boarding re-adopted delivered custody ${memoryId}: rescueCustodyId=${rec.rescueCustodyId}`);
   } finally { h.close(); }
 });
+
+// J1 — pilot rescues someone who remembers. Meet → rescue → change sector → return →
+// collect once → talk again, compared across four save arms against uninterrupted play:
+// continuous, saved before boarding (pod adrift), saved during transit (pod aboard the
+// carrier) and saved after arrival (rescue receipt committed). Every arm replays the
+// delayed stale boarded/rescued/delivered notices after arrival before its snapshot.
+const J1_CARRIER_RECORD = 'j1-rescue-carrier:1';
+const J1_FOREIGN_SECTOR = 'sector_helios_prime';
+
+function j1PodByMemory(h, memoryId) {
+  const pod = h.state.entityList.find(e => e.alive !== false && e.data?.survivorPodCausal?.memoryId === memoryId);
+  assert.ok(pod, 'exactly the durable pod body is present');
+  return pod;
+}
+
+function j1CarrierBodies(h) {
+  return h.state.entityList.filter(e => e.alive !== false && e.data?.worldRecordId === J1_CARRIER_RECORD);
+}
+
+function j1Snapshot(h, seen, identity, memoryId, carryingBodies) {
+  const base = h1Snapshot(h, seen, identity, memoryId);
+  const custody = h.state.survivorPod.causal.receipts.find(item => item.id === memoryId);
+  return {
+    person: { captainId: base.captainId, name: base.name, podKey: base.podKey, memoryId: base.memoryId },
+    employer: base.rosterFactionId,
+    workplace: base.homeStationId,
+    alive: base.alive,
+    // The carrier's durable identity is its world record on the custody receipt. Exactly
+    // one live body carries the person while in transit (asserted in-route per arm); after
+    // delivery the idle rescue hull is ambient traffic and may despawn across Continue.
+    carrier: {
+      worldRecordId: J1_CARRIER_RECORD,
+      liveBodiesWhileCarrying: carryingBodies,
+      custodyOutcome: custody?.outcome ?? null,
+      custodyCarrierWorldRecordId: custody?.carrierWorldRecordId ?? null,
+    },
+    acknowledged: {
+      outcomes: base.outcomes,
+      rescuedReceipt: base.rescuedReceipt,
+      rememberedOutcomes: seen.remembered.filter(r => r.captainId === base.captainId).map(r => r.outcome),
+    },
+    reward: { grants: base.grants, reps: base.reps },
+    offers: base.offers,
+  };
+}
+
+async function j1Route(mode) {
+  const h = await productionContinueFixture();
+  try {
+    const seen = (h.__h1seen = h1Wire(h));
+    const { identity, pod } = h1Eject(h);
+    const memoryId = pod.data.survivorPodCausal.memoryId;
+    assert.equal(seen.grants.length, 0, 'meeting and ejection alone pay nothing');
+    let podNow = pod;
+    if (mode === 'before-boarding') {
+      await h1Reload(h, 'j1-before-boarding');
+      podNow = j1PodByMemory(h, memoryId);
+      assert.equal(seen.grants.length, 0, 'save before boarding collects nothing');
+    }
+    h1Latch(h, podNow);
+    let carrier = h1SpawnRescuer(h, podNow, J1_CARRIER_RECORD);
+    h.registry.get('survivorPod').update(0, h.state);
+    assert.equal(seen.boarded.length, 1, 'player handoff boards the pod into carrier custody');
+    assert.equal(seen.grants.length, 0, 'boarding alone pays no fee');
+    let carryingBodies = j1CarrierBodies(h).length;
+    assert.equal(carryingBodies, 1, 'exactly one live carrier body while carrying');
+    // Change sector while the rescued person rides the carrier, then return. Custody is
+    // durable state, not sector-local presence: nothing collects in the foreign sector.
+    const homeSectorId = h.state.world.currentSectorId;
+    h.state.world.currentSectorId = J1_FOREIGN_SECTOR;
+    const custodyForeign = h.state.survivorPod.causal.receipts.find(item => item.id === memoryId);
+    assert.equal(custodyForeign?.outcome, 'in_transit', 'custody survives the sector change');
+    assert.equal(custodyForeign?.carrierWorldRecordId, J1_CARRIER_RECORD);
+    assert.equal(seen.grants.length, 0, 'a foreign sector collects nothing');
+    h.state.world.currentSectorId = homeSectorId;
+    if (mode === 'transit') {
+      await h1Reload(h, 'j1-transit');
+      const restored = j1CarrierBodies(h);
+      assert.equal(restored.length, 1, 'exactly one live carrier body after the transit restore');
+      carryingBodies = restored.length;
+      carrier = restored[0];
+      const custody = h.state.survivorPod.causal.receipts.find(item => item.id === memoryId);
+      assert.equal(custody?.outcome, 'in_transit', 'transit save keeps the person aboard');
+      assert.equal(custody?.carrierWorldRecordId, J1_CARRIER_RECORD);
+      assert.equal(seen.grants.length, 0, 'transit save collects nothing early');
+    }
+    assert.equal(h1Deliver(h, carrier), true, 'carrier completes the rescue at the station');
+    assert.equal(seen.rescued.length, 1, 'one rescue receipt at arrival');
+    assert.equal(seen.grants.length, 1, 'collect once at arrival');
+    if (mode === 'arrival') await h1Reload(h, 'j1-arrival');
+    // Delayed stale notices: the old boarded/rescued/delivered payloads arrive again
+    // after arrival. They must not double-collect or double-reward.
+    busReplayStale(h, seen);
+    assert.equal(seen.grants.length, 1, 'stale notices collect no second fee');
+    assert.equal(seen.reps.length, 1, 'stale notices award no second standing');
+    return j1Snapshot(h, seen, identity, memoryId, carryingBodies);
+  } finally { h.close(); }
+}
+
+function busReplayStale(h, seen) {
+  h.bus.emit('survivorPod:boarded', structuredClone(seen.boarded[0]));
+  h.bus.emit('survivorPod:rescued', structuredClone(seen.rescued[0]));
+  if (seen.delivered[0]) h.bus.emit('survivorPod:delivered', structuredClone(seen.delivered[0]));
+  h.registry.get('survivorPod').update(0, h.state);
+}
+
+test('J1: uninterrupted, before-boarding, transit and arrival saves keep one person, carrier, workplace, acknowledgement and reward', { timeout: 180000 }, async () => {
+  const continuous = await j1Route('continuous');
+  const beforeBoarding = await j1Route('before-boarding');
+  const transit = await j1Route('transit');
+  const arrival = await j1Route('arrival');
+  assert.deepEqual(beforeBoarding, continuous,
+    `save before boarding changes nothing durable: ${JSON.stringify({ beforeBoarding, continuous })}`);
+  assert.deepEqual(transit, continuous,
+    `save during transit changes nothing durable: ${JSON.stringify({ transit, continuous })}`);
+  assert.deepEqual(arrival, continuous,
+    `save after arrival changes nothing durable: ${JSON.stringify({ arrival, continuous })}`);
+  assert.equal(continuous.person.captainId, 'captain:continue-civilian:2');
+  assert.ok(continuous.person.memoryId, 'the rescued person carries a durable memory id');
+  assert.equal(continuous.carrier.liveBodiesWhileCarrying, 1, 'exactly one live carrier body while carrying');
+  assert.equal(continuous.carrier.custodyOutcome, 'rescued');
+  assert.deepEqual(continuous.acknowledged.outcomes, { rescued: 1, robbed: 0, killed: 1 },
+    'one acknowledged rescue consequence');
+  assert.equal(continuous.acknowledged.rescuedReceipt, true);
+  assert.deepEqual(continuous.acknowledged.rememberedOutcomes.filter(outcome => outcome === 'rescued'), ['rescued'],
+    'the rescue is remembered exactly once');
+  assert.deepEqual(continuous.reward.grants, [{ amount: 420, reason240: true }], 'one rescue reward');
+  assert.deepEqual(continuous.reward.reps, [{ factionId: 'faction_scn', delta: 3 }]);
+  assert.equal(continuous.offers.length, 1, 'talking again yields the one remembered offer');
+  assert.equal(continuous.offers[0].clientId, continuous.person.captainId);
+});
+
+test('J1: delayed stale rescue notices after arrival collect no second fee, standing, outcome or offer', { timeout: 120000 }, async () => {
+  const h = await productionContinueFixture();
+  try {
+    const seen = (h.__h1seen = h1Wire(h));
+    const { identity, pod } = h1Eject(h);
+    const memoryId = pod.data.survivorPodCausal.memoryId;
+    h1Latch(h, pod);
+    const carrier = h1SpawnRescuer(h, pod, J1_CARRIER_RECORD);
+    h.registry.get('survivorPod').update(0, h.state);
+    assert.equal(h1Deliver(h, carrier), true);
+    assert.equal(seen.grants.length, 1);
+    const before = j1Snapshot(h, seen, identity, memoryId, j1CarrierBodies(h).length);
+    // The delayed notices land late, twice, after the reward is already collected.
+    busReplayStale(h, seen);
+    busReplayStale(h, seen);
+    assert.equal(seen.grants.length, 1, 'no second fee from stale notices');
+    assert.equal(seen.reps.length, 1, 'no second standing from stale notices');
+    assert.deepEqual(j1Snapshot(h, seen, identity, memoryId, j1CarrierBodies(h).length), before,
+      'stale notices change no durable person, carrier, workplace, acknowledgement, reward or offer');
+  } finally { h.close(); }
+});
+
+test('J1: a fresh same-seed campaign re-authors the person with no rescue memory from the other save', { timeout: 120000 }, async () => {
+  const control = await j1Route('continuous');
+  const h = await productionContinueFixture();
+  try {
+    const seen = (h.__h1seen = h1Wire(h));
+    // Authored per-campaign starting data is intact in the fresh campaign.
+    assert.equal(h.state.world.currentSectorId, 'sector_tethys_junction');
+    assert.equal(h.envelope.data.chronicler.schemaVersion, 1);
+    assert.ok(h.envelope.data.sites.anvilOrchard, 'authored starting sites survive in a fresh campaign');
+    const { identity, pod } = h1Eject(h);
+    const memoryId = pod.data.survivorPodCausal.memoryId;
+    // The same deterministic person may exist again under the same seed...
+    assert.equal(identity.id, control.person.captainId, 'same-seed campaign re-authors the same person identity');
+    // ...but nothing in this campaign remembers the other save's rescue.
+    const row = h.state.traffic.captainRoster.find(item => item.id === identity.id);
+    assert.ok(row, 'fresh campaign establishes its own roster row at ejection');
+    assert.equal(row.outcomes.rescued, 0, 'no rescued outcome leaks from the other save');
+    assert.equal(row.receiptIds.some(receipt => receipt === `rescued:${memoryId}`), false,
+      'no rescue receipt from the other save');
+    assert.equal(seen.remembered.filter(r => r.captainId === identity.id && r.outcome === 'rescued').length, 0,
+      'no remembered rescue in the fresh campaign');
+    assert.equal(seen.grants.length, 0, 'no fee is collected in the fresh campaign yet');
+    assert.equal(row.homeStationId, control.workplace, 'authored workplace is re-derived identically');
+  } finally { h.close(); }
+});
