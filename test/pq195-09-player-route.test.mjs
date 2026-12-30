@@ -112,6 +112,10 @@ function steerTo(state, targetPos, { arrive = 40 } = {}) {
   return d;
 }
 
+// Thrust with a turn held on a tight rope starts a swing, so a tow points first and pushes second.
+// Under this error the turn asked for is a trim, below swingCommand's turnMin.
+const TOW_THRUST_ERR = 0.1;
+
 // Thrust at a target with a speed cap — the tow drive: steer AT a point so the pair converges on
 // the approach line. NEVER brake while towing: a brake input whips the trailing mass into a
 // slingshot — overspeed just coasts, thrust resumes under the cap.
@@ -414,7 +418,7 @@ test('(a) a player recovers the assembly and feeds it through the Concord fork, 
       if (dv > 5) {
         err = wrapAngle(Math.atan2(vwz, vwx) - (p.rot || 0));
         t.input.turnIntent = Math.max(-1, Math.min(1, err / 0.6));
-        if (Math.abs(err) < 0.4) t.input.moveZ = 1;
+        if (Math.abs(err) < TOW_THRUST_ERR) t.input.moveZ = 1;
       } else {
         err = aimAt(t.state, aimPt);
         t.input.turnIntent = Math.max(-1, Math.min(1, err / 0.6));
@@ -806,7 +810,7 @@ test('(b) the same recovery dragged into the Quiet fence pays the illicit terms,
     if (dvv > 5) {
       err = wrapAngle(Math.atan2(vwz, vwx) - (p.rot || 0));
       t.input.turnIntent = Math.max(-1, Math.min(1, err / 0.6));
-      if (Math.abs(err) < 0.4) t.input.moveZ = 1;
+      if (Math.abs(err) < TOW_THRUST_ERR) t.input.moveZ = 1;
     } else {
       err = aimAt(t.state, aimPt);
       t.input.turnIntent = Math.max(-1, Math.min(1, err / 0.6));

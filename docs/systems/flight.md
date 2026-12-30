@@ -62,7 +62,9 @@ the worker init payload), not a page global.
   `assist.*`), `resolvePropulsionProfile`, `applyPlayerYawAuthority`, `applyTranslationResponsiveness`.
 - `src/core/flight/driveAuthority.js`: `composePlayerDriveAuthority`, a damaged drive is weak, never a stun.
 - `src/core/flight/orbitAssist.js`: `stepAnchorRelativeOrbitAssist`,
-  `orbitSwingThrottleScale`. Owns yaw only while the player asks for an orbit on a taut Rope.
+  `orbitSwingThrottleScale`. Owns yaw only during a swing.
+- `src/core/flight/swingCommand.js`: `stepSwingCommand` starts and stops a swing (`SWING_COMMAND`), `swingOf`
+  reads the angle swept. Slack Rope is ordinary flight.
 - `src/core/flight/flightTelemetry.js`: `computeFlightTelemetry`, `computeSweptHullAdvisory`.
 - `src/core/flight/saucerControl.js`: the saucer's velocity command.
 
@@ -213,4 +215,4 @@ orbit assist is a visible, switchable setting, `orbitAssistStrength`, as the ass
 - How one hull handles: its row in `PLAYER_FEEL_ENVELOPES`, its drive row in `PROPULSION_PROFILES`.
 - Speed caps, stop distance, braking: `PROPULSION_PROFILES.*.assist`, `stepPropulsion`.
 - Boost and dash behavior and cost: `flightV3` boost methods, boost block from `src/data/ships.js`.
-- Orbit and swing around a Rope anchor: `src/core/flight/orbitAssist.js`.
+- Orbit and swing around a Rope anchor: `src/core/flight/orbitAssist.js`; when one starts and ends: `src/core/flight/swingCommand.js`.

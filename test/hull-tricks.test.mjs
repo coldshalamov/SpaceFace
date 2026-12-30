@@ -75,7 +75,7 @@ async function boot(t, hull, bodies = [], vel = { x: 0, z: 0 }, { swarm = false 
 }
 
 test('the Hawser tows what outweighs it and its taut line drags the pack along', async (t) => {
-  const fly = async (hull) => {
+  const fly = async (hull, swing = false) => {
     const pack = [];
     for (let i = 0; i < 6; i++) pack.push(['wasp_swarmer', 90 + (i % 3) * 22, 45 + Math.floor(i / 3) * 40]);
     const f = await boot(t, hull, [['crate', 0, 150, 200], ...pack]);
@@ -83,15 +83,20 @@ test('the Hawser tows what outweighs it and its taut line drags the pack along',
     f.run(0.05); f.rope(load);
     assert.equal(f.state.player.tether.targetId, load.id, 'the load is on the line');
     const from = wasps.map((w) => ({ x: w.pos.x, z: w.pos.z })), loadFrom = load.pos.x;
-    f.key('KeyW', true); f.run(4.5);
+    f.key('KeyW', true); f.run(1);
+    // W alone only tows. A held turn swings round the load and sweeps the line through the pack.
+    if (swing) f.key('KeyD', true);
+    f.run(0.3); f.key('KeyD', false); f.run(3.2);
     return { towed: load.pos.x - loadFrom, dragged: wasps.filter((w, i) => Math.hypot(w.pos.x - from[i].x, w.pos.z - from[i].z) > 90).length,
       speed: speed(f.pilot), swept: f.tricks.filter((p) => p.trick === 'trawl').length };
   };
   const hawser = await fly('ship_hawser'), other = await fly('ship_ironback');
-  t.diagnostic(JSON.stringify({ hawser, other }));
+  const hawserSwing = await fly('ship_hawser', true), otherSwing = await fly('ship_ironback', true);
+  t.diagnostic(JSON.stringify({ hawser, other, hawserSwing, otherSwing }));
   assert.ok(hawser.towed > other.towed * 3, 'three times the pull on the same load');
   assert.ok(hawser.dragged >= 3 && other.dragged <= 1, 'the pack comes along, and only for the Hawser');
-  assert.ok(hawser.swept >= 3 && other.swept === 0);
+  assert.ok(hawser.swept >= 1 && other.swept === 0);
+  assert.ok(hawserSwing.swept >= 3 && otherSwing.swept === 0, 'a swing sweeps more of them, and only for the Hawser');
 });
 
 test('a shot and a scrap of loot in the way of the Hawser\'s line are not a catch', async (t) => {

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { createBus } from '../src/core/eventBus.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { consumePhysicsCommand, writePhysicsControl } from '../src/core/physicsAuthority.js';
+import { SWING_COMMAND } from '../src/core/flight/swingCommand.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { installPlayerTruthReader } from '../src/testing/playerTruth/reader.js';
 import { checkTumble, THRESHOLDS } from '../scripts/player-truth/checks.mjs';
@@ -28,9 +29,12 @@ function harness() {
     entities: new Map([[player.id, player], [anchor.id, anchor]]), entityList: [player, anchor] };
   const bus = createBus(); const system = Object.create(flightV3);
   system.init({ state, bus });
-  return { player, anchor, state, bus, system, step() {
-    state.tick++; state.simTime += DT; system.update(DT, state);
-  } };
+  const step = () => { state.tick++; state.simTime += DT; system.update(DT, state); };
+  // A turn held the way it is going starts the swing; W alone keeps it.
+  state.input.turnIntent = -1;
+  for (let i = 0; i < SWING_COMMAND.holdSteps; i++) { step(); consumePhysicsCommand(player); }
+  state.input.turnIntent = 0;
+  return { player, anchor, state, bus, system, step };
 }
 
 function transport() {
@@ -79,7 +83,7 @@ test('actual orbit-assist command reaches native physics, hot worker transport a
     owner.syncFromEntities(h.state.entityList);
     h.step();
     const receipt = h.state.flightRuntime.angularIntent;
-    assert.equal(h.player._flightFrame.orbitAssist.active, true, 'W alone drives the assist');
+    assert.equal(h.player._flightFrame.orbitAssist.active, true, 'W alone keeps the swing');
     assert.equal(receipt.source, 'player-flight-v3'); assert.equal(receipt.kind, 'orbit-assist');
     assert.equal(receipt.playerId, h.player.id); assert.equal(receipt.occupantGeneration, h.player.occupantGeneration);
     assert.equal(receipt.tick, h.state.tick); assert.equal(receipt.sim, h.state.simTime);
