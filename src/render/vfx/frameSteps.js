@@ -115,7 +115,7 @@ function updateCombatBeams(vfx, { sub, camera, viewportHeight, profile }) {
   beams.applyCombatFrame(vfx.state.render?.combatBeams, vfx._t, vfx._packetBeamProfile);
   // upsert/_release keep activeCount truthful, so the next live beam wakes an empty pool.
   if (!(beams.activeCount > 0)) return;
-  const player = vfx.helpers.player && vfx.helpers.player();
+  const player = vfx._ent(vfx.state.playerId);
   const source = player?.pos ? vfx._toLocalXZ(player.pos.x, player.pos.z, vfx._spawnLocalXZ) : null;
   const camDist = beamViewDistance(camera, source, vfx.state.camera?.liveZoom || 144);
   sub.combatBeams = beams.update(
@@ -193,7 +193,7 @@ export const LIVE_STEPS = [
   { id: 'damageVenting', run: (vfx, { dt }) => vfx._updateDamageVenting(dt) },
   {
     id: 'lineHardware',
-    run: (vfx) => vfx._playerLineHardware().update(vfx.helpers?.player?.() || vfx._ent(vfx.state.playerId)),
+    run: (vfx) => vfx._playerLineHardware().update(vfx._ent(vfx.state.playerId)),
   },
   // Only awake updaters run, in registration order, each behind this same gate. Trails, ribbons,
   // projectile trails, seeker tells and energy are entries woken by the presented tables above.
