@@ -2128,7 +2128,7 @@ test('FX-RESULTS-PLATE-SKIN: only Industry squares selected rows; Shipworks and 
   const factions = plateRules(doc.getElementById('sf-orrery-station-factions').textContent);
   const flat = plateRules(doc.getElementById('sf-orrery-station-flat').textContent);
   const selected = flat.filter(([, selector, body]) =>
-    /\.k-row:is\([^)]*\.is-active[^)]*\)$/.test(selector.trim()) && body.includes('border-radius:'));
+    /\.k-row:is\([^)]*\.is-active[^)]*\)(?::not\(:where\(\.sx-fac \*\)\))?$/.test(selector.trim()) && body.includes('border-radius:'));
   assert.equal(selected.length, 2, 'shared selected corners and one Industry override');
   const [, sharedScope, sharedBody] = selected[0];
   assert.match(sharedScope, /#screens > :is\(\.sx-berth\.orr-station, \.sf-ship\) \.k-row:is\([^)]*\[aria-selected="true"\]/,
@@ -2137,8 +2137,8 @@ test('FX-RESULTS-PLATE-SKIN: only Industry squares selected rows; Shipworks and 
   const [, rowScope, cornersBody] = selected[1];
   assert.match(rowScope, /#screens > \.sx-berth\.orr-station \.sx-ind \.k-row:is\(/, 'only Industry overrides selected corners');
   assert.match(cornersBody, /border-radius:\s*0 !important;/, 'selected blueprint stays square');
-  assert.ok(factions.some(([, selector, body]) => selector.trim().endsWith('.sx-fac .sx-fac__rows .sx-fac-row')
-    && /border-radius:\s*2px !important;/.test(body)), 'Factions row keeps its own corners');
+  assert.ok(factions.some(([, selector, body]) => /\.sx-fac :where\(\.k-row:is\([^)]*\.is-active/.test(selector)
+    && /border-radius:\s*2px;/.test(body)), 'Factions rows keep their own corners');
 });
 
 test('FX-RESULTS-PLATE-SKIN: results + industry sheets are square riveted plate, stencil headings', (t) => {

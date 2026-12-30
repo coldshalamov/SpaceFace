@@ -255,32 +255,6 @@ ${WIDE} {
   ${S} .sx-bar-offer { ${PLATE} padding:14px 20px !important; }
   ${S} .sx-bar-offer li { font-size:16px !important; }
 
-  /* ── FACTIONS: the powers' marks hang in the reception hall ── */
-  ${S} .sx-fac { background:none !important; border:0 !important; column-gap:clamp(14px, 1.4vw, 28px) !important; grid-template-columns:clamp(264px, 19.5vw, 360px) minmax(0, 1fr) !important; }
-  ${S} .sx-fac__rail { ${PLATE} padding:16px 20px !important; }
-  ${S} .sx-fac__rail > .k-caps { padding:0 0 10px !important; margin:0 !important; color:#f7b83d !important; }
-  ${S} .sx-fac__rows { gap:0 !important; }
-  ${S} .sx-fac-row { min-height:clamp(34px, 4.5vh, 48px) !important; padding:4px 12px !important; background:none !important; border:0 !important; border-top:1px solid rgb(243 234 214 / .13) !important; border-radius:0 !important; box-shadow:none !important; font-size:16px !important; font-weight:700 !important; color:#f3ead6 !important; }
-  ${S} .sx-fac-row > * { font-size:16px !important; color:inherit !important; }
-  ${S} .sx-fac-row .sx-fac-row__tier { font:400 17px/1 var(--dp-face-stencil) !important; }
-  ${S} .sx-fac-row:hover { background:rgb(243 234 214 / .09) !important; }
-  ${S} .sx-fac-row:is(.is-active, .is-selected) { background:#f7b83d !important; }
-  ${S} .sx-fac-row:is(.is-active, .is-selected), ${S} .sx-fac-row:is(.is-active, .is-selected) * { color:#110f0a !important; }
-  ${S} .sx-fac__stage { background:none !important; border:0 !important; padding:0 !important; column-gap:clamp(14px, 1.4vw, 28px) !important; grid-template-columns:minmax(0, 1fr) clamp(480px, 34vw, 700px) !important; overflow:hidden !important; }
-  ${S} .orr-fac-orbit { background:radial-gradient(closest-side, rgb(5 7 10 / .92) 62%, rgb(5 7 10 / .66) 82%, transparent) !important; border:0 !important; border-radius:0 !important; box-shadow:none !important; align-self:stretch !important; position:relative !important; height:100% !important; max-height:none !important; min-height:0 !important; }
-  ${S} .orr-fac-orbit .orr-crest__name { font:700 14px/1.05 var(--dp-face-read, "Instrument Sans"), sans-serif !important; letter-spacing:0 !important; }
-  ${S} .orr-fac-orbit .orr-crest__rep { font:400 15px/1.05 var(--dp-face-stencil) !important; color:#f7b83d !important; }
-  ${S} .orr-fac-orbit .orr-crest { transition:scale 160ms cubic-bezier(.2, 1.4, .4, 1) !important; }
-  ${S} .orr-fac-orbit .orr-crest:is(:hover, :focus-visible) { scale:1.16 !important; }
-  ${S} .sx-fac-reading { ${PLATE} height:100% !important; max-height:none !important; box-sizing:border-box !important; margin:0 !important; padding:clamp(18px, 3vh, 32px) clamp(20px, 2.2vw, 40px) !important; overflow:hidden auto !important; }
-  ${S} .sx-fac-overview > .k-caps { color:#f7b83d !important; }
-  ${S} .sx-fac-ident__name, ${S} .sx-fac-ident__name .sf-entity-link { font:400 clamp(30px, 3vw, 54px)/.96 var(--dp-face-stencil) !important; text-transform:uppercase !important; letter-spacing:0 !important; color:#f6f1e4 !important; padding:0 !important; }
-  ${S} .sx-fac-ident__name { margin:6px 0 10px !important; }
-  ${S} .sx-fac-ident__flag { font-size:16px !important; color:rgb(243 234 214 / .84) !important; }
-  ${S} .sx-fac-heroes .k-hero__n { font:400 clamp(44px, 4.6vw, 80px)/.9 var(--dp-face-stencil) !important; color:#f7b83d !important; }
-  ${S} .sx-fac-heroes .k-hero__w { font-size:16px !important; color:rgb(243 234 214 / .84) !important; }
-  ${S} .sx-fac__detail :is(p, li, span, summary):not(.k-caps, svg *) { font-size:15px !important; }
-  ${S} .sx-fac-crest { opacity:.11 !important; }
 
   /* ── INDUSTRY: the works order at the furnace ── */
   ${S} .sx-ind { background:none !important; border:0 !important; column-gap:clamp(14px, 1.4vw, 28px) !important; grid-template-columns:clamp(300px, 24vw, 400px) minmax(0, 1fr) !important; }

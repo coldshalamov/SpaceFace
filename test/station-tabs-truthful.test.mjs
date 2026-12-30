@@ -14,6 +14,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { createCommandDock } from '../src/ui/station/dock.js';
+import { injectOrreryStationFactions } from '../src/ui/orrery/station-factionsLayouts.js';
+import { factionsFrameHtml } from '../src/ui/views/stationFrames.js';
+import { installDom as installMiniDom } from './helpers/mini-dom.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -331,10 +334,15 @@ test('the dock scroller pads its scroll edges so no tab parks flush against the 
 });
 
 test('the faction index and stage keep their own scroll affordances — long lists stay reachable', () => {
-  const css = readFileSync(path.join(ROOT, 'styles', 'station.css'), 'utf8');
+  const { document: doc } = installMiniDom();
+  injectOrreryStationFactions(doc);
+  const css = doc.getElementById('sf-orrery-station-factions').textContent;
   for (const sel of ['.sx-fac__rows', '.sx-fac__stage']) {
-    const rule = ruleBlock(css, `${sel} {`);
-    assert.match(rule, /overflow:\s*hidden\s+auto/, `${sel} scrolls vertically without horizontal clip`);
-    assert.match(rule, /min-height:\s*0/, `${sel} can shrink inside its bounded host`);
+    assert.match(ruleBlock(css, `:where(${sel}) {`), /overflow:\s*hidden\s+auto/, `${sel} scrolls vertically without horizontal clip`);
   }
+  assert.match(ruleBlock(css, ':where(.sx-fac__rows) {'), /min-height:\s*0/, 'the index can shrink inside its bounded host');
+  // the stage is one of the shared frame's scrollers, and the frame lets every one of them shrink
+  assert.match(factionsFrameHtml(), /class="[^"]*\bdp-frame__scroll\b[^"]*\bsx-fac__stage\b/);
+  const frame = readFileSync(path.join(ROOT, 'styles', 'deckplate.generated.css'), 'utf8');
+  assert.match(ruleBlock(frame, '.dp-frame__scroll {'), /min-height:\s*0/, 'the stage can shrink inside its bounded host');
 });

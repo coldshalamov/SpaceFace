@@ -188,13 +188,12 @@
 :is(#screens .sx-observatory, .sx-observatory) .so-chart-probe rect { fill: #25292e; stroke: #848f9e; stroke-width: .6; }
 :is(#screens .sx-observatory, .sx-observatory) .so-chart-probe text { fill: #f3eee3; font: 12px var(--so-face); text-anchor: middle; }
 /* Other stations retain their real controllers. Lists scroll separately from dossiers. */
-:is(#screens .sx-observatory, .sx-observatory) :is(.sx-ct__dossier,.sx-talk,.sx-fab,.sx-fac__stage) { padding-right: 24px; }
+:is(#screens .sx-observatory, .sx-observatory) :is(.sx-ct__dossier, .sx-talk, .sx-fab) { padding-right: 24px; }
 :is(#screens .sx-observatory, .sx-observatory) .sx-ct-row { width: 100%; text-align: left; justify-content: flex-start; padding: 14px 12px; min-height: 62px; border-radius: 4px; border: 1px solid transparent; border-bottom-color: var(--so-line-soft); background: transparent; }
 :is(#screens .sx-observatory, .sx-observatory) .sx-ct-row.is-selected { border-color: #4a535f; background: #2d323a55; }
 :is(#screens .sx-observatory, .sx-observatory) :is(.sx-fab-head__name,.sx-talk__name) { font-size: clamp(26px,3vw,40px); max-width: none; }
 :is(#screens .sx-observatory, .sx-observatory) :is(.sx-ct__dossier,.sx-talk,.sx-fab) { margin: 0; padding: 0; border: 0; border-image: none; background: none; }
 :is(#screens .sx-observatory, .sx-observatory) .sx-ct__dossier { padding: 26px; }
-:is(#screens .sx-observatory, .sx-observatory) .sx-fac-heroes { gap: 24px; margin-top: 22px; }:is(#screens .sx-observatory, .sx-observatory) .sx-fac__detail { gap: 24px; margin-top: 24px; }
 :is(#screens .sx-observatory, .sx-observatory) .sx-talk__avatar { width: 144px; height: 144px; }
 :is(#screens .sx-observatory, .sx-observatory) .sx-bar__rows { gap: 8px; }:is(#screens .sx-observatory, .sx-observatory) .sx-bar-row { width: 100%; justify-content: flex-start; text-align: left; border-radius: 2px; }
 :is(#screens .sx-observatory, .sx-observatory) .sx-bar__leads { margin-top: 24px; }:is(#screens .sx-observatory, .sx-observatory) .sx-talk> * + * { margin-top: 18px; }
@@ -324,7 +323,7 @@
   :is(#screens .sx-observatory, .sx-observatory) .sx-mkt-title { font-size: 27px; }:is(#screens .sx-observatory, .sx-observatory) .sx-mkt__hero .k-hero__n { font-size: 44px; }:is(#screens .sx-observatory, .sx-observatory) .sx-mkt__hero { min-width: 70px; }:is(#screens .sx-observatory, .sx-observatory) .sx-mkt__hero .k-hero__w { max-width: 90px; font-size: 12px; }:is(#screens .sx-observatory, .sx-observatory) .sx-mkt__quote { column-gap: 10px; }:is(#screens .sx-observatory, .sx-observatory) .sx-mkt-stats { grid-template-columns: repeat(2,minmax(0,1fr)); row-gap: 8px; }:is(#screens .sx-observatory, .sx-observatory) .sx-mkt-stats .sx-stat:nth-child(3) { padding-left: 0; border-left: 0; }
   :is(#screens .sx-observatory, .sx-observatory) .sx-trade { grid-template-columns: 1fr; padding: 13px; }:is(#screens .sx-observatory, .sx-observatory) .sx-trade__words { grid-column: 1; grid-row: auto; }:is(#screens .sx-observatory, .sx-observatory) .sx-trade__rows { grid-template-columns: 1fr; }:is(#screens .sx-observatory, .sx-observatory) .sx-mkt-chart { height: 130px; }
   :is(#screens .sx-observatory, .sx-observatory) .sx-screen__body>.k-panel:not(.sx-mkt) { grid-template-columns: minmax(0,1fr); grid-template-areas: 'hang' 'stage'; }:is(#screens .sx-observatory, .sx-observatory) .sx-screen__body>.k-panel>.k-hang { max-height: 300px; border-right: 0; border-bottom: 1px solid var(--so-line); }
-  :is(#screens .sx-observatory, .sx-observatory) .sx-fac__detail { grid-template-columns: 1fr; }:is(#screens .sx-observatory, .sx-observatory) .sx-talk__avatar { width: 90px; height: 90px; }
+:is(#screens .sx-observatory, .sx-observatory) .sx-talk__avatar { width: 90px; height: 90px; }
   :is(#screens .sx-observatory, .sx-observatory) .sx-screen__body>.sx-sw { display: flex; flex-direction: column; }:is(#screens .sx-observatory, .sx-observatory) .sx-sw>.sx-sw__main { flex: 0 0 auto; min-height: 420px; }:is(#screens .sx-observatory, .sx-observatory) .sx-sw>.sx-sw__side { max-height: none; flex: 0 0 auto; }:is(#screens .sx-observatory, .sx-observatory) .sx-sw__dragcue { display: none; }
   :is(#screens .sx-observatory, .sx-observatory) .sxb-launch { min-width: 130px; gap: 8px; padding-inline: 10px; }:is(#screens .sx-observatory, .sx-observatory) .sxb-launch__copy { gap: 6px; }:is(#screens .sx-observatory, .sx-observatory) .sxb-launch__state { padding-left: 6px; }:is(#screens .sx-observatory, .sx-observatory) .sxb-launch>.so-icon { width: 15px; flex-basis: 15px; }
   :is(#screens .sx-observatory, .sx-observatory) .sxb-ops { gap: 5px; }:is(#screens .sx-observatory, .sx-observatory) .sxb-launch-seat { border: 0; padding-left: 0; }:is(#screens .sx-observatory, .sx-observatory) .sxb-help { padding-inline: 7px; }:is(#screens .sx-observatory, .sx-observatory) .sxb-help span { display: none; }:is(#screens .sx-observatory, .sx-observatory) .sx-comms { gap: 5px; }:is(#screens .sx-observatory, .sx-observatory) .sx-comms__toggle { padding-inline: 7px; }
@@ -396,15 +395,6 @@
 /* Secondary facilities get explicit geometry too; inherited auto grid tracks are not layout. */
 :is(#screens .sx-observatory, .sx-observatory) .sf-state__head { font: 500 24px/1.2 var(--so-display); text-transform: none; letter-spacing: -.02em; color: var(--so-ink); margin: 8px 0 10px; }
 :is(#screens .sx-observatory, .sx-observatory) .sf-state__fills { font-size: 13px; line-height: 1.6; }
-:is(#screens .sx-observatory, .sx-observatory) .sx-fac-overview { padding-right: 0; }
-:is(#screens .sx-observatory, .sx-observatory) .sx-fac-crest { pointer-events: none; }
-:is(#screens .sx-observatory, .sx-observatory) .sx-fac-crest svg { max-width: 100%; }
-:is(#screens .sx-observatory, .sx-observatory) .sx-fac-ident { padding-right: 135px; }
-:is(#screens .sx-observatory, .sx-observatory) .sx-fac-ident__name { max-width: 22ch; }
-:is(#screens .sx-observatory, .sx-observatory) .sx-fac__rows { display: flex; flex-direction: column; gap: 0; }
-:is(#screens .sx-observatory, .sx-observatory) .sx-fac__rows>li { display: block; }
-:is(#screens .sx-observatory, .sx-observatory) .sx-fac-row { display: flex; justify-content: space-between; padding-inline: 12px; }
-:is(#screens .sx-observatory, .sx-observatory) .sx-fac-heroes .k-hero__n { font-size: 38px; }
 :is(#screens .sx-observatory, .sx-observatory) .sx-talk__choices { display: flex; flex-direction: column; align-items: flex-start; gap: 9px; padding: 0; }
 :is(#screens .sx-observatory, .sx-observatory) .sx-bar__rows { display: flex; flex-direction: column; align-items: stretch; }
 :is(#screens .sx-observatory, .sx-observatory) .sx-talk__avatar:has(>canvas) { background: url('../src/ui/station/art/contact-sigil.svg') center/contain no-repeat; }
@@ -422,8 +412,6 @@
 @media(max-width:760px) {
   :is(#screens .sx-observatory, .sx-observatory) .sx-screen__body>.sx-ledger { display: block; overflow: auto; }
   :is(#screens .sx-observatory, .sx-observatory) .sx-ledger>.st-ledger { overflow: visible; height: auto; }
-  :is(#screens .sx-observatory, .sx-observatory) .sx-fac-ident { padding-right: 0; }
-  :is(#screens .sx-observatory, .sx-observatory) .sx-fac-crest { position: relative; width: 70px; margin-bottom: 18px; }
 }
 /* A graphics failure message clears the existing hull nameplate rather than sharing its seat. */
 :is(#screens .sx-observatory, .sx-observatory) .is-preview-unavailable .sx-sw__acquiring { margin-top: 88px; padding-block: 12px; }
@@ -460,19 +448,7 @@
    instruments got: an instrument with nothing to say leaves the deck. */
 :is(#screens .sx-observatory, .sx-observatory) .sx-mkt-chart:empty { display: none; }
 
-/* A contract rung is a sentence; it wraps inside its row rather than running into the number or
-   losing its tail to an ellipsis. The row grows to fit. */
-:is(#screens .sx-observatory, .sx-observatory) .sx-ladder__step:has(.sx-ladder__name--wrap) { align-items: start; min-height: 0; padding-block: 6px; }
-:is(#screens .sx-observatory, .sx-observatory) .sx-ladder__name--wrap {
-  min-width: 0; white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.35;
-}
 
-/* The crest rides each power's row in the rail, and the dossier's crest is the produced hex shield
-   at the size it was drawn for rather than a 24px line glyph tucked behind the title
-   (design/frontend/ONE_PHOTOGRAPH.md section 5 P7). */
-:is(#screens .sx-observatory, .sx-observatory) .sx-fac-row { column-gap: 10px; }
-:is(#screens .sx-observatory, .sx-observatory) .sx-fac-row__crest { display: flex; align-items: center; flex: 0 0 auto; }
-:is(#screens .sx-observatory, .sx-observatory) .sx-fac-row.is-active .dp-mark { color: var(--dp-ink); --dp-lamp-current: 1; }
 
 /* The berth's veil sits above the bay and below everything the frame holds. Its falloff is keyed
    to the standing column, not centred: the work is on the left, the picture is on the right. */
@@ -484,38 +460,6 @@
 }
 :is(#screens .sx-observatory, .sx-observatory) > :not(.sxb-veil):not(.k-world):not(.sf-drawerlayer):not(.sf-find) { position: relative; z-index: 1; }
 
-/* ── The crest wall's dossier head ────────────────────────────────────────────────────────────
-   The crest was absolutely positioned at 45 % behind the faction's name: the highest-detail art
-   in the game used as wallpaper, with the heading running over it. A crest is a CAST OBJECT
-   (ONE_PHOTOGRAPH.md §5 P7). It gets its own column, full presence, and the identity sits beside
-   it the way heraldry has always been laid out. */
-:is(#screens .sx-observatory, .sx-observatory) .sx-fac-overview {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  column-gap: clamp(18px, 2.2vw, 34px);
-  row-gap: clamp(10px, 1.2vw, 18px);
-  align-items: start;
-}
-:is(#screens .sx-observatory, .sx-observatory) .sx-fac-overview > * + * { margin-top: 0; }
-:is(#screens .sx-observatory, .sx-observatory) .sx-fac-crest {
-  position: relative; inset: auto; width: auto; opacity: 1;
-  grid-column: 1; grid-row: 1 / span 3; align-self: start;
-  /* Optical: a shield's top edge sits a touch below a cap-height eyebrow, not level with it. */
-  margin-top: 2px;
-}
-:is(#screens .sx-observatory, .sx-observatory) .sx-fac-crest .dp-mark {
-  --dp-mark-size: clamp(104px, 10.5vw, 172px);
-}
-:is(#screens .sx-observatory, .sx-observatory) .sx-fac-overview > .k-caps,
-:is(#screens .sx-observatory, .sx-observatory) .sx-fac-overview > .sx-fac-ident__name,
-:is(#screens .sx-observatory, .sx-observatory) .sx-fac-overview > .sx-fac-ident__flag {
-  grid-column: 2; align-self: end;
-}
-:is(#screens .sx-observatory, .sx-observatory) .sx-fac-overview > .sx-fac-ident__name { align-self: center; }
-:is(#screens .sx-observatory, .sx-observatory) .sx-fac-overview
-  > :not(.sx-fac-crest):not(.k-caps):not(.sx-fac-ident__name):not(.sx-fac-ident__flag) {
-  grid-column: 1 / -1;
-}
 
 /* ── Onboarding as a lamp ─────────────────────────────────────────────────────────────────────
    One line of phosphor with a lamp bead, and the dock tile that holds the step lit from within.

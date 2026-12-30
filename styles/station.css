@@ -189,35 +189,6 @@ button.sx-ct-row { width: 100%; background: none; border-left: 0; border-right: 
 .sx-dossier__foot { margin-top: calc(32px * var(--k-s)); align-items: baseline; }
 .sx-dossier__foot .k-word-sub { display: inline-block; margin: 0 0 0 calc(16px * var(--k-s)); }
 
-/* ───────────── factions (§1.6) ───────────── */
-
-.sx-fac__rail { display: flex; flex-direction: column; min-height: 0; }
-.sx-fac__rail > * + * { margin-top: calc(12px * var(--k-s)); }
-.sx-fac__rows { min-height: 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--k-hair) transparent; }
-.sx-fac__rows > li { display: contents; }
-.sx-fac__rows > li:last-child > .k-row { border-bottom: 1px solid var(--k-hair); }
-button.sx-fac-row { width: 100%; background: none; border-left: 0; border-right: 0; border-bottom: 0; font: inherit; text-align: left; padding-top: calc(10px * var(--k-s)); padding-bottom: calc(10px * var(--k-s)); }
-.sx-fac-row__body { display: flex; flex-direction: column; gap: calc(8px * var(--k-s)); min-width: 0; }
-.sx-fac-row__bar { width: calc(160px * var(--k-s)); }
-.sx-fac-row__zero { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--k-hair); }
-
-/* The stage: the crest top-right under the corner column, the words down the left. */
-.sx-fac__stage { min-height: 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--k-hair) transparent; }
-.sx-fac-overview { position: relative; padding-right: calc(420px * var(--k-s)); }
-.sx-fac-overview > * + * { margin-top: calc(16px * var(--k-s)); }
-.sx-fac-crest { position: absolute; right: calc(420px * var(--k-s)); top: 0; color: var(--k-bone-62); }
-.sx-fac-crest .k-crest { display: block; height: auto; }
-.sx-fac-ident__name { margin: calc(8px * var(--k-s)) 0 0; max-width: 14ch; }
-.sx-fac-heroes { display: flex; flex-wrap: wrap; gap: calc(24px * var(--k-s)) calc(64px * var(--k-s)); margin-top: calc(32px * var(--k-s)); }
-.sx-fac-heroes .k-hero__n { font-size: var(--dp-fs-title); }
-.sx-fac-heroes .k-hero__w { max-width: 28ch; }
-.sx-fac__detail { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(32px * var(--k-s)) var(--k-gap); margin-top: calc(40px * var(--k-s)); }
-.sx-fac__detail .k-caps + .k-rows { margin-top: calc(12px * var(--k-s)); }
-.sx-fac__detail .k-caps + .k-sentence { margin-top: calc(12px * var(--k-s)); }
-.sx-fac-network__rows > li { display: contents; }
-button.sx-fac-node { width: 100%; background: none; border-left: 0; border-right: 0; border-bottom: 0; font: inherit; text-align: left; --k-row-cols: minmax(0, 1fr) auto auto; }
-.sx-fac-network__rows > li:last-child > .k-row { border-bottom: 1px solid var(--k-hair); }
-
 /* ───────────── industry (§1.7) ───────────── */
 
 .sx-ind__list { min-height: 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--k-hair) transparent; }
@@ -946,7 +917,7 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-berth__lamp {
 #screens .sx-berth #sx-panel > .k-panel > .k-stage {
   background: none;
 }
-#screens .sx-berth :is(.sx-mkt__quote,.sx-ct__dossier,.sx-fab,.sx-fac-overview,.sx-ledger .st-ledger-detail,.sx-ledger__read) { padding-right: 0; }
+#screens .sx-berth :is(.sx-mkt__quote, .sx-ct__dossier, .sx-fab, .sx-ledger .st-ledger-detail, .sx-ledger__read) { padding-right: 0; }
 
 /* Destination keys along the bottom edge — not a Facilities website rail. */
 #screens .sx-berth .sxb-ops {
@@ -1378,10 +1349,19 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-event {
 /* Same contract as the kit rule (kit.css §1.3): a scrolling region never hard-clips a text
    line at its edge. The mask fades the trailing ~20px into a continuation cue; the matching
    bottom padding keeps the fade on empty space once scrolled to the end. */
-.sx-comms__history, .sx-ledger .st-ledger-list, .sx-ct__board, .sx-ct__dossier,
-.sx-fac__rows, .sx-fac__stage, .sx-ind__list, .sx-ind__stage,
-.sx-bar__hang, .sx-bar__stage, .sx-sw__gauges, .sx-sw__stats,
-.sx-sw__list, .sx-chooser__list, .sx-sw__side {
+.sx-comms__history,
+.sx-ledger .st-ledger-list,
+.sx-ct__board,
+.sx-ct__dossier,
+.sx-ind__list,
+.sx-ind__stage,
+.sx-bar__hang,
+.sx-bar__stage,
+.sx-sw__gauges,
+.sx-sw__stats,
+.sx-sw__list,
+.sx-chooser__list,
+.sx-sw__side {
   padding-bottom: calc(20px * var(--k-s));
   mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent);
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent);
@@ -1584,10 +1564,6 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-event {
 #screens .sx-berth .k-hero__w,
 #screens .sx-berth .k-hero__w.fh-legend { color: #c2cfdb; }
 
-/* A rung's state word ("unlocked", "locked") is a quiet reading, not a hidden one: over the bay's
-   lit right half it measured 4.34:1 at the muted tier (scripts/ui-contrast.mjs), so it takes the
-   station's measured quiet ink instead. */
-#screens .sx-berth .sx-ladder__name .k-row__sub { color: #c9c6be; }
 
 /* == THE MARKET, AS AN INSTRUMENT ================================================================
    2026-09-22 (design/frontend/ONE_PHOTOGRAPH.md sections 4.5, 4.6 and 9.3). The quote used to open

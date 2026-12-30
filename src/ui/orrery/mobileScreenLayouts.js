@@ -276,9 +276,9 @@ export const MOBILE_SCREEN_CSS = `
     display:flex !important; flex-direction:column !important; overflow:hidden !important; padding:0 !important; }
   ${B} .dp-frame__body--station > .sx-screen__body { flex:1 1 0 !important; min-height:0 !important; height:auto !important; max-height:none !important;
     overflow-x:hidden !important; overflow-y:auto !important; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; padding:0 !important; }
-  ${B} :is(.sx-ind, .sx-ct, .sx-fac, .sx-bar, .sx-ledger, .sx-dossier) { display:flex !important;
+  ${B} :is(.sx-ind, .sx-ct, .sx-bar, .sx-ledger, .sx-dossier) { display:flex !important;
     flex-direction:column; gap:14px !important; min-width:0 !important; height:auto !important; overflow:visible !important; }
-  ${B} :is(.sx-ind, .sx-ct, .sx-fac, .sx-bar, .sx-ledger, .sx-dossier) > * { min-width:0 !important;
+  ${B} :is(.sx-ind, .sx-ct, .sx-bar, .sx-ledger, .sx-dossier) > * { min-width:0 !important;
     max-width:100% !important; height:auto !important; max-height:none !important; flex:none; }
   ${B} .sx-fab-head { display:flex !important; flex-direction:column; gap:8px !important; }
   ${B} .sx-fab-head > * { position:relative !important; inset:auto !important; grid-area:auto !important; text-align:left !important; }
@@ -325,14 +325,7 @@ export const MOBILE_SCREEN_CSS = `
     letter-spacing:.06em !important; line-height:1.2 !important; white-space:normal !important;
     overflow-wrap:anywhere !important; color:rgb(236 230 216 / .82) !important;
   }
-  ${B} :is(.sx-fac__stage, .sx-bar__stage, .sx-ct__stage) { grid-template-columns:minmax(0,1fr) !important; }
-  /* a sideways phone keeps the faction orbit beside its reading (the reading is placed in column 2), and the
-     orbit's column is wide enough for its flank names: left the implicit leftover 277px, the ring's minimum
-     radius pushed FULFILLMENT and VERGE-LAYERS 60px off the glass (bench 844x390); the standing ladder beside
-     it draws its compact scale */
-  @media (orientation:landscape) and (min-width:700px) {
-    ${B} .sx-fac__stage { grid-template-columns:minmax(0, 460px) minmax(0, 1fr) !important; column-gap:12px !important; }
-  }
+  ${B} :is(.sx-bar__stage, .sx-ct__stage) { grid-template-columns:minmax(0,1fr) !important; }
   /* Contract dossier: a phone-sized title and reward, and ACCEPT docks on a full-width opaque band so the
      dossier scrolls under it instead of through it. Over 800px tall only:
      shorter phones already keep ACCEPT in flow with the compact title. */

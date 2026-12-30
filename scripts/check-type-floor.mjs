@@ -101,6 +101,7 @@ const UNDER_14 = Object.freeze([
   'src/ui/orrery/shipLayouts.js',
   'src/ui/orrery/shipworksLayouts.js',
   'src/ui/orrery/slotJig.js',
+  'src/ui/orrery/station-factionsLayouts.js', // its sizes were stationTabsLayouts.js's until the tab got one sheet
   'src/ui/orrery/station-shipworksLayouts.js',
   'src/ui/orrery/stationFlatLayouts.js',
   'src/ui/orrery/stationLayouts.js',

@@ -408,65 +408,8 @@ ${T} .sx-ct-commit .k-word-sub, ${T} .sx-dossier__foot .k-word-sub { font-size: 
 }
 
 
-/* ================================ FACTIONS ================================================== */
-/* the powers on the ladder: a name and its standing; the crests live on the orbit */
-${T} .sx-fac__rail { position:relative; }
-${T} .sx-fac__rail > .k-caps { ${LABEL} font-size: 12px !important; letter-spacing:.14em !important; color:rgb(${BONE} / .72) !important; padding-left:26px !important; }
-${rail('.sx-fac__rows', '.sx-fac__rows .sx-fac-row', '.is-active, [aria-selected="true"]')}
-${T} .sx-fac__rows .sx-fac-row { display:grid !important; grid-template-columns:minmax(0, 1fr) 56px; align-items:baseline; column-gap:10px;
-  padding:7px 0 7px 26px !important; min-height:0 !important; height:auto !important; width:100% !important; text-align:left; }
-${T} .sx-fac-row__body { display:contents !important; }
-${T} .sx-fac-row__crest, ${T} .sx-fac-row__bar { display:none !important; }
-${T} .sx-fac-row__name { font-family:var(--dp-face-body, "Instrument Sans") !important; font-size:13px !important; font-weight:560; letter-spacing:.02em !important;
-  text-transform:none !important; color:rgb(${BONE} / .86) !important; }
-${T} .sx-fac-row__name > .k-62 { ${LABEL} font-size: 12px !important; letter-spacing:.14em !important; color:rgb(${BONE} / .55) !important; display:block; margin-bottom:2px; }
-${T} .sx-fac-row:is(.is-active, [aria-selected="true"]) .sx-fac-row__name { color:rgb(250 247 238) !important; }
-${T} .sx-fac-row__tier { text-align:right; justify-self:end; font-variant-numeric:tabular-nums; font-size:13px !important; color:rgb(248 244 234) !important; }
-${T} .sx-fac-row__tier.k-bad { color:var(--dp-danger, #ff5038) !important; }
-/* the stage: the orbit at the left, the reading beside it */
-${T} .sx-fac__stage { display:grid !important; grid-template-columns:minmax(300px, 40%) minmax(0, 1fr); column-gap:clamp(24px, 3vw, 56px); align-items:start; align-content:start; }
-${T} .orr-fac-orbit { position:sticky; top:0; width:100%; height:clamp(320px, 54vh, 560px); }
-${T} .sx-fac-reading { min-width:0; position:relative; isolation:isolate; }
-${T} .sx-fac-reading::before { content:""; position:absolute; z-index:-1; inset:-30px -60px; pointer-events:none; background:radial-gradient(closest-side, rgb(7 8 10 / .82), rgb(7 8 10 / .62) 60%, rgb(7 8 10 / 0)); }
-${T} .sx-fac-overview > .k-caps, ${T} .sx-fac__detail .k-caps { ${LABEL} font-size: 12px !important; letter-spacing:.14em !important; color:rgb(${BONE} / .6) !important; }
-${T} .sx-fac-ident__name { max-width:none !important; margin-top:6px !important; }
-${T} .sx-fac-ident__name .sf-entity-link { text-decoration:none !important; background-image:none !important; border-bottom:0 !important; color:inherit !important; }
-${T} .sx-fac-ident__name .sf-entity-link:is(:hover, :focus-visible) { text-decoration:underline 1px rgb(${BONE} / .45) !important; text-underline-offset:6px; outline:none !important; }
-${T} .sx-fac-ident__flag { font-size:13px !important; color:rgb(${BONE} / .72) !important; }
-${T} .sx-fac-heroes .k-hero { ${PLAIN} padding:0 !important; min-height:0 !important; }
-${T} .sx-fac-heroes .k-hero__n { font-family:var(--dp-face-numeral, "Archivo") !important; font-stretch:100% !important; font-variation-settings:"wdth" 100, "wght" 300 !important; font-weight:300 !important;
-  font-size:clamp(28px, 3.6vh, 40px) !important; line-height:1 !important; letter-spacing:-.01em !important; color:rgb(248 244 234) !important; text-shadow:none !important; }
-${T} .sx-fac-heroes .k-hero__n.k-bad { color:var(--dp-danger, #ff5038) !important; }
-${T} .sx-fac-heroes .k-hero__n.k-good { color:rgb(248 244 234) !important; }
-${T} .sx-fac-heroes .k-hero__w { ${LABEL} font-size: 12px !important; letter-spacing:.12em !important; color:rgb(${BONE} / .62) !important; max-width:30ch !important; line-height:1.45; margin-top:5px; }
-${T} .sx-fac__detail { display:grid !important; grid-template-columns:1fr !important; gap:14px !important; margin-top:16px !important; }
-${T} .sx-fac-ladder:not(.sx-fac-contracts) .sx-ladder { display:none !important; }
+/* the standing scale (Factions and Missions) */
 ${T} .orr-standing { margin-top:10px; max-width:600px; }
-${T} .sx-fac-contracts .sx-ladder, ${T} .sx-fac-network__rows { ${PLAIN} }
-${T} .sx-fac-contracts .sx-ladder__step { ${PLAIN} display:grid !important; grid-template-columns:56px minmax(0, 1fr); column-gap:14px; align-items:baseline; padding:5px 0 !important; min-height:0 !important; }
-${T} .sx-fac-contracts .sx-ladder__min { order:-1; ${LABEL} font-size: 12px !important; letter-spacing:.08em !important; text-align:left !important; color:rgb(${BONE} / .55) !important; font-variant-numeric:tabular-nums; }
-${T} .sx-fac-contracts .sx-ladder__step.is-reached .sx-ladder__min { color:rgb(248 244 234) !important; }
-${T} .sx-fac-contracts .sx-ladder__name { font-size:12.5px !important; color:rgb(${BONE} / .8) !important; }
-${T} .sx-fac-contracts .sx-ladder__step.is-reached .sx-ladder__name { color:rgb(248 244 234) !important; }
-${T} .sx-fac-contracts .k-row__sub { ${LABEL} font-size: 12px !important; letter-spacing:.14em !important; color:rgb(${BONE} / .5) !important; }
-${T} .sx-fac-intent .k-sentence { font-size:13px !important; color:rgb(${BONE} / .8) !important; }
-${T} .sx-fac-network__rows > li { display:block !important; }
-${T} .sx-fac-node { ${PLAIN} display:grid !important; grid-template-columns:minmax(0, 1fr) 56px 80px; column-gap:12px; align-items:baseline; padding:5px 0 !important; min-height:0 !important;
-  width:100% !important; text-align:left; font-size:12.5px !important; color:rgb(${BONE} / .86) !important; }
-${T} .sx-fac-node::after { display:none !important; }
-${T} .sx-fac-node .k-row__name { font-size:12.5px !important; color:rgb(248 244 234) !important; }
-${T} .sx-fac-node__kind { ${LABEL} font-size: 12px !important; letter-spacing:.14em !important; }
-${T} .sx-fac-node__kind.k-good { color:rgb(248 244 234) !important; }
-${T} .sx-fac-node__kind.k-bad { color:rgb(${BONE} / .6) !important; }
-${T} .sx-fac-node .k-row__num { text-align:right; font-variant-numeric:tabular-nums; color:rgb(${BONE} / .8) !important; }
-${T} .sx-fac-node .k-row__num .k-row__sub { color:rgb(${BONE} / .55) !important; }
-${T} .sx-fac-node:is(:hover, :focus-visible) { outline:none !important; }
-${T} .sx-fac-node:is(:hover, :focus-visible) .k-row__name { color:var(--dp-hand, #f2b950) !important; }
-${T} .sx-fac-network__empty { font-size:12.5px !important; color:rgb(${BONE} / .6) !important; }
-@media (min-width:651px) and (max-height:800px), (max-height:600px) {
-  ${T} .sx-fac-heroes .k-hero__w { font-size: 12px !important; margin-top:3px; }
-  ${T} .sx-fac__rows .sx-fac-row { padding-top:5px !important; padding-bottom:5px !important; }
-}
 
 /* ================================ INDUSTRY ================================================== */
 ${T} .sx-ind__list { position:relative; }
@@ -641,37 +584,6 @@ ${T} .sx-ledger__read-line { font-size:15px !important; line-height:1.5; color:r
 ${T} .sx-ledger__read-hand { font-size:13px !important; color:rgb(${BONE} / .72) !important; max-width:52ch; }
 ${T} .sx-ledger .st-ledger-detail { ${PLAIN} padding:0 !important; }
 
-
-/* ================================ ROUND 2: FACTIONS ========================================= */
-/* the figures stand under the rim names now; the ladder is the index and its chosen row carries
-   the same amber Hand bead as every other tab (one selection grammar, fresh-eyes 2026-11-15) */
-${T} .sx-fac-row__name > .k-62 { display:block; margin-bottom:1px; }
-/* the standing figure: its tier as the label above the number; the two readings smaller; captions one line */
-${T} .sx-fac-heroes { align-items:flex-start !important; gap:16px 44px !important; }
-${T} .sx-fac-heroes .k-hero__n .sx-fac-tier { ${LABEL} display:block; font-size: 12px !important; letter-spacing:.14em !important; color:rgb(${BONE} / .62) !important; margin-bottom:6px; }
-${T} .sx-fac-heroes .k-hero__n.k-bad .sx-fac-tier { color:var(--dp-danger, #ff5038) !important; }
-${T} .sx-fac-heroes .k-hero__w { font-family:var(--dp-face-body, "Instrument Sans") !important; font-stretch:100%; font-variation-settings:normal !important; font-weight:400 !important;
-  font-size:12.5px !important; letter-spacing:0 !important; text-transform:none !important; max-width:30ch !important; color:rgb(${BONE} / .66) !important; }
-${T} .sx-fac-heroes .k-hero__w::first-letter { text-transform:uppercase; }
-/* the contract ledger says where you stand: a light rule above the first rung not yet reached */
-${T} .sx-fac-contracts .sx-ladder__step.is-next { position:relative; margin-top:9px !important; }
-${T} .sx-fac-contracts .sx-ladder__step.is-next::before { content:"" !important; display:block !important; position:absolute !important; left:0 !important; right:0 !important; top:-5px !important;
-  width:auto !important; height:1px !important; margin:0 !important; background:linear-gradient(90deg, rgb(248 244 234 / .7), rgb(248 244 234 / 0)) !important; clip-path:none !important; }
-${T} .sx-fac-contracts .sx-ladder__step.is-next::after { content:"you are here" !important; display:block !important; position:absolute !important; left:0; top:-13px; width:auto !important; height:auto !important;
-  ${LABEL} font-size: 12px !important; letter-spacing:.06em !important; color:rgb(${BONE} / .55) !important; background:none !important; }
-/* a short screen: the index folds into the ring (every crest is a button); the ring takes the width */
-@media (min-width:651px) and (max-height:800px), (max-height:600px) {
-  ${T} .sx-fac { grid-template-columns:minmax(0, 1fr) !important; }
-  ${T} .sx-fac__rail { display:none !important; }
-  ${T} .sx-fac__stage { grid-template-columns:minmax(420px, 48%) minmax(0, 1fr) !important; column-gap:28px !important; }
-  ${T} .orr-fac-orbit { height:clamp(330px, 56vh, 420px) !important; }
-  ${T} .sx-fac-heroes { flex-wrap:nowrap !important; gap:10px 26px !important; }
-  ${T} .sx-fac-heroes .k-hero__w { font-size: 12px !important; max-width:20ch !important; }
-  ${T} .sx-fac-ident__name { font-size:24px !important; }
-  ${T} .sx-fac-ident__flag { font-size:12px !important; }
-  ${T} .sx-fac-contracts .sx-ladder__step { padding:2px 0 !important; }
-  ${T} .sx-fac-contracts .sx-ladder__name { font-size: 12px !important; }
-}
 
 /* ================================ ROUND 2: INDUSTRY ========================================= */
 /* the reading is four bands: the words, the chain taking every free pixel, the needs and the key, and at the
@@ -873,29 +785,6 @@ ${T} .sx-dossier__terms > li.sx-term--none .sx-term__v { color:rgb(${BONE} / .48
   ${T} .orr-ct-scales { height:70px; margin:10px 0 2px !important; }
 }
 
-/* ================================ ROUND 3: FACTIONS ========================================= */
-/* the contract rungs hang off the standing scale; their ladder stays for the reader, folded from sight */
-${T} .sx-fac-contracts .sx-ladder, ${T} .sx-fac-contracts > .k-caps { display:none !important; }
-${T} .sx-fac-rung-next { font-size:12.5px !important; line-height:1.45; color:rgb(${BONE} / .8) !important; margin-top:4px !important; max-width:62ch; }
-/* relations fold into a word; no rule under the last one */
-${word('.sx-fac-network__toggle')}
-${T} .sx-fac-network__toggle[aria-expanded="true"] { color:var(--dp-hand, #f2b950) !important; }
-/* the chosen power's crest stands beside its name */
-${T} .sx-fac-crest img { display:block; width:100%; height:100%; object-fit:contain; filter:drop-shadow(0 0 18px rgb(0 0 0 / .7)); }
-${T} .sx-fac-row__nil { color:rgb(${BONE} / .35) !important; }
-/* the powers rail on a wide screen: the figure flush after the name, no void between them */
-@media (min-width:1500px) {
-  ${T} .sx-fac { grid-template-columns:300px minmax(0, 1fr) !important; column-gap:32px !important; }
-  ${T} .sx-fac__rows .sx-fac-row { grid-template-columns:max-content 52px !important; justify-content:start !important; column-gap:14px !important; }
-}
-@media (min-width:651px) and (max-height:800px), (max-height:600px) {
-  ${T} .sx-fac-heroes { margin-top:8px !important; gap:8px 24px !important; }
-  ${T} .sx-fac__detail > * + * { margin-top:8px !important; }
-  ${T} .sx-fac-rung-next { font-size:12px !important; }
-  /* a short screen: the descriptor and the two section words yield; the instruments say it */
-  ${T} .sx-fac-ident__flag, ${T} .sx-fac-ladder > .k-caps, ${T} .sx-fac-intent > .k-caps { display:none !important; }
-}
-
 /* ================================ ROUND 3: INDUSTRY ========================================= */
 /* At the 651px edge the split-work column leaves the chain at 319px, below its authored
    minimum. Bound this tab's gutter by the shared rhythm so the stage retains drawable width. */
@@ -984,13 +873,12 @@ ${T} .sx-fab-head__cat { margin-top:0 !important; }
 
 /* the Ladder's light cursor on every scrolling rail */
 ${SCROLL_EXTENT_CSS}
-${T} :is(.sx-ct__board, .sx-ind__list, .sx-fac__rows)[data-overflow="0"] { -webkit-mask-image:none !important; mask-image:none !important; }
-/* the contracts board and the factions rail fold at EVERY height: at tall viewports the window had
-   no fold, so the last posted row was hard-cut mid-glyph (bench 1440x900: the contracts board, then
-   the factions rail's "The Archive") and read as broken text, not "more below". The dissolve holds
+${T} :is(.sx-ct__board, .sx-ind__list)[data-overflow="0"] { -webkit-mask-image:none !important; mask-image:none !important; }
+/* the contracts board folds at EVERY height: at tall viewports the window had
+   no fold, so the last posted row was hard-cut mid-glyph (bench 1440x900) and read as broken text, not "more below". The dissolve holds
    a deep full-black band before letting go — fresh-eyes 2026-11-15 still read the thin 20px fade
    as a rendering cut — and the scrollExtent foot cue says "MORE" outright. */
-${T} :is(.sx-ct__board, .sx-fac__rows)[data-overflow="1"] { -webkit-mask-image:linear-gradient(180deg, #000 calc(100% - 32px), rgb(0 0 0 / .45) calc(100% - 13px), transparent); mask-image:linear-gradient(180deg, #000 calc(100% - 32px), rgb(0 0 0 / .45) calc(100% - 13px), transparent); }
+${T} .sx-ct__board[data-overflow="1"] { -webkit-mask-image:linear-gradient(180deg, #000 calc(100% - 32px), rgb(0 0 0 / .45) calc(100% - 13px), transparent); mask-image:linear-gradient(180deg, #000 calc(100% - 32px), rgb(0 0 0 / .45) calc(100% - 13px), transparent); }
 
 /* ================================ ROUND 5: MISSIONS ========================================= */
 /* the ladder's ticks read at 1x: row ticks 8px at 40%, the rail's minor ticks 5px at 30%; a block gap you can see */
@@ -1037,39 +925,9 @@ ${T} .sx-dossier > .orr-ct-route::before { content:""; position:absolute; inset:
   ${T} .orr-ct-scales::after { top:52px; }
 }
 
-/* ================================ ROUND 4: FACTIONS ========================================= */
-/* the hero cluster on one baseline; the rail's figures on one axis, nothing for zero */
-${T} .sx-fac-heroes { align-items:last baseline !important; }
-${T} .sx-fac__rows .sx-fac-row { grid-template-columns:minmax(0, 1fr) 52px !important; justify-content:stretch !important; }
-${T} .sx-fac-rung-next { max-width:64ch; }
-@media (min-width:651px) and (max-height:800px), (max-height:600px) {
-  /* the orbit is the selector at 720: the rim names yield to the crests, and speak only for the chosen or hovered one */
-  ${T} .orr-fac-orbit .orr-crest:is(.is-chosen, :hover, :focus-visible) .orr-crest__words { display:flex !important; }
-  ${T} .sx-fac-rung-next__more, ${T} .sx-fac-intent { display:none !important; }
-}
-/* A laptop window (≥1100 × 660–800): the reading ended under the Relations word and left the lower half of
-   the plate empty, while the Next move line (what to do for this power) was hidden "for room". It has the
-   room: the next move and its caption come back under the scale. */
-@media (min-width:1100px) and (min-height:660px) and (max-height:800px) {
-  ${T} .sx-fac-intent { display:block !important; }
-  ${T} .sx-fac-intent > .k-caps { display:block !important; }
-}
-
 /* ================================ ROUND 5: FACTIONS ========================================= */
-/* one figure, at the size of a reading: the standing; its tier above it; nothing captions it */
-${T} .sx-fac-heroes { display:block !important; }
-${T} .sx-fac-heroes .k-hero:first-child .k-hero__n { font-size:clamp(72px, 10vh, 112px) !important; line-height:.92 !important; }
-${T} .sx-fac-heroes .k-hero__w { display:none !important; }
 /* the scale is as wide as the reading (measured live); no cap */
 ${T} .orr-standing { max-width:none !important; }
-@media (min-width:651px) and (max-height:800px), (max-height:600px) {
-  ${T} .sx-fac-heroes .k-hero:first-child .k-hero__n { font-size:64px !important; }
-  /* the figures stay under the crests at 720 (the names yield); the arc reads against its zero tick */
-  ${T} .orr-fac-orbit .orr-crest:is(.is-chosen, :hover, :focus-visible) .orr-crest__name { display:block !important; }
-  ${T} .sx-fac__detail { gap:6px !important; margin-top:6px !important; }
-  ${T} .sx-fac-rung-next { margin-top:2px !important; }
-  ${T} .sx-fac-overview > * + * { margin-top:4px !important; }
-}
 
 /* ================================ ROUND 4: BAR ============================================== */
 /* the world dims and softens under the portrait, so the face is the brightest thing on the right and the hull a shape behind the shoulder */
@@ -1143,12 +1001,6 @@ ${T} .sx-ledger .st-ledger-nav[hidden], ${T} .sx-ledger .st-ledger-nav:not(:has(
 /* ================================ ROUND 10b ================================================= */
 /* the Industry key: an absolutely placed grid child takes its grid area as its containing block; the seat is the plate */
 ${T} .sx-fab-foot { grid-area:auto !important; }
-/* the Factions overview was a two-column grid (crest | words): one column, one left edge */
-${T} .sx-fac-overview { display:block !important; }
-${T} .sx-fac-crest img { mix-blend-mode:screen; }
-@media (min-width:1500px) {
-  /* the scale and the rungs take the reading's full width under the crest */
-}
 /* the Missions title is flat ink at every width */
 ${T} .sx-dossier__title, ${T} .sx-dossier__title .sf-entity-link { color:rgb(248 244 234) !important; background:none !important; -webkit-text-fill-color:currentColor !important; text-shadow:0 0 18px rgb(0 0 0 / .6) !important; }
 /* the Bar's reply plates share one width; the leads column keeps its titles at 1280 */
@@ -1251,12 +1103,6 @@ ${T} .sx-dossier > .sx-dossier__foot { position:sticky !important; bottom:0; z-i
   ${D} .sx-dossier > .sx-dossier__foot { background:none !important; -webkit-mask-image:none !important; mask-image:none !important;
     padding:6px 0 0 10px !important; margin:0 0 14px !important; }
   ${D} .sx-dossier > .sx-dossier__foot .sx-ct-commit.orr-lampkey { padding-left:14px !important; padding-right:18px !important; }
-}
-/* ui-polish-493: on a phone the ring's 54vh host (456px at 390×844) is width-bound (a 342px host draws the minimum radius),
-   so ~115px of it was empty band above and below the ring. A 340px host keeps the ring and crests at full size, moves
-   the chosen crest up to the stage's first screen, and brings the faction's name and standing 116px closer. */
-@media (max-width:650px) and (min-height:601px) {
-  ${T} .orr-fac-orbit { height:340px; }
 }
 /* the jump reading hangs under the ring's foot with its own room */
 ${T} .sx-dossier > .orr-ct-route .orr-route__caption { bottom:-14px !important; }
@@ -1467,18 +1313,8 @@ ${T} .sx-lead:is(:hover, :focus-within) .sx-lead__go { opacity:1 !important; poi
 ${T} .sx-lead:is(:hover, :focus-within) .sx-lead__s { visibility:visible !important; }
 @media (min-width:651px) and (max-height:800px), (max-height:600px) { ${T} .sx-lead__t { font-size:12px !important; } }
 
-/* ================================ ROUND 6: FACTIONS ========================================= */
-/* the hero crest is a watermark the numeral and brackets stand against: large, bone, quiet, no gold */
-${T} .sx-fac-crest { display:block !important; position:absolute; right:0 !important; left:auto !important; top:-16px; width:300px; height:300px; pointer-events:none; z-index:0; opacity:.34;
-  filter:grayscale(1) brightness(1.1); mix-blend-mode:screen; }
-${T} .sx-fac-crest img, ${T} .sx-fac-crest svg, ${T} .sx-fac-crest * { filter:grayscale(1) !important; }
-${T} .sx-fac-overview { padding-right:0 !important; }
-${T} .sx-fac-overview > :not(.sx-fac-crest) { position:relative; z-index:1; }
-/* rim words at the label floor; a dim zero is a zero */
-${T} .sx-fac__rows .sx-fac-row__tier.is-zero { color:rgb(${BONE} / .32) !important; }
-
 /* every ladder row keeps the arm's room whatever its own sheet said */
-${T} :is(.sx-bar__rows .sx-bar-row, .sx-lead__rows .sx-lead, .sx-ct__rows .sx-ct-row, .sx-fac__rows .sx-fac-row, .st-ledger-list .st-ledger-entry, .sx-ind__list .sx-ind-row) { padding-left:44px !important; }
+${T} :is(.sx-bar__rows .sx-bar-row, .sx-lead__rows .sx-lead, .sx-ct__rows .sx-ct-row, .st-ledger-list .st-ledger-entry, .sx-ind__list .sx-ind-row) { padding-left:44px !important; }
 ${T} .sx-ct__active { padding-left:44px !important; }
 
 /* ================================ ROUND 7: MISSIONS ========================================= */
@@ -1654,10 +1490,6 @@ ${T} .orr-ledger-purse { width:280px; height:236px; margin-right:-6px; }
   ${T} .sx-ledger__right > .sx-ledger__read { padding-top:8px !important; }
 }
 
-/* ================================ ROUND 7: FACTIONS ========================================= */
-/* the watermark stands behind the numeral, not off in the corner */
-${T} .sx-fac-crest { left:-64px !important; right:auto !important; top:12px !important; width:340px !important; height:340px !important; opacity:.2 !important; }
-
 /* ================================ ROUND 9: MISSIONS ========================================= */
 /* the price is a fact on the title's line, twelve px after it, in the numeral face at 62%; the chosen row lifts it */
 ${T} .sx-ct__rows .sx-ct-row { display:block !important; }
@@ -1735,9 +1567,6 @@ ${T} .sx-ind__list > .orr-extent::before { opacity:.4 !important; }
 ${T} .sx-ledger .sx-ledger__read.fh-plate, ${T} .sx-ledger__right > .sx-ledger__read { padding-left:12px !important; }
 ${T} .sx-ledger .st-ledger-entry:not([aria-selected="true"]) .st-ledger-cycle { color:rgb(${BONE} / .62) !important; }
 
-/* the watermark IS the authority's crest: the old "no second authority mark" rule hid it; it paints currentColor */
-${T} .sx-fac-overview > .sx-fac-crest, ${T} .sx-fac-overview > .sx-fac-crest.is-authority { display:block !important; color:rgb(236 230 216); }
-${T} .sx-fac-overview > .sx-fac-crest .dp-mark, ${T} .sx-fac-overview > .sx-fac-crest svg { display:block; width:100%; height:100%; color:rgb(236 230 216); }
 
 
 /* ================================ ROUND 8: INDUSTRY ========================================= */
@@ -1777,20 +1606,6 @@ ${T} .sx-bar__leads:focus-within .sx-bar__leadkeys { color:rgb(${BONE} / .6) !im
 @media (min-width:1500px) { ${T} .sx-bar__rows .sx-bar-row, ${T} .sx-lead__rows .sx-lead { max-width:528px !important; } }
 /* B5: a short screen gives LEADS its air */
 @media (min-width:651px) and (max-height:800px), (max-height:600px) { ${T} .sx-bar__leads > .k-caps { margin-top:30px !important; } }
-
-/* ================================ ROUND 8: FACTIONS ========================================= */
-/* the watermark stays inside its column and fades out above the scale row */
-${T} .sx-fac-crest { left:0 !important; top:6px !important; width:320px !important; height:320px !important;
-  -webkit-mask-image:linear-gradient(180deg, #000 0, #000 58%, transparent 80%) !important; mask-image:linear-gradient(180deg, #000 0, #000 58%, transparent 80%) !important; }
-/* the legend: who the chosen power stands with and against, one line, rivals red */
-${T} .sx-fac-legend { margin:0 0 6px !important; font-size: 12px !important; letter-spacing:.14em !important; color:rgb(${BONE} / .72) !important; }
-${T} .sx-fac-legend__k { color:rgb(248 244 234); }
-${T} .sx-fac-legend .is-hostile { color:rgb(255 80 56 / .85) !important; }
-/* a short screen carries the rim names outside the ring at 8px */
-@media (min-width:651px) and (max-height:800px), (max-height:600px) {
-  ${T} .orr-fac-orbit .orr-crest .orr-crest__name { display:block !important; font-size: 12px !important; letter-spacing:.08em !important; }
-  ${T} .orr-fac-orbit .orr-crest__words { display:flex !important; }
-}
 
 /* ================================ ROUND 9: LEDGER =========================================== */
 
@@ -1843,8 +1658,8 @@ ${T} .sx-ind-process__items { background:repeating-linear-gradient(180deg, rgb($
 
 /* ================================ ROUND 10: BAR ============================================= */
 /* every chosen-row arm on every rail: the kit's individual translate/scale never apply */
-${T} :is(.sx-bar__rows .sx-bar-row, .sx-lead__rows .sx-lead, .sx-ct__rows .sx-ct-row, .sx-fac__rows .sx-fac-row, .st-ledger-list .st-ledger-entry, .sx-ind__list .sx-ind-row)::after,
-${T} :is(.sx-bar__rows .sx-bar-row, .sx-lead__rows .sx-lead, .sx-ct__rows .sx-ct-row, .sx-fac__rows .sx-fac-row, .st-ledger-list .st-ledger-entry, .sx-ind__list .sx-ind-row)::before { translate:none !important; scale:none !important; }
+${T} :is(.sx-bar__rows .sx-bar-row, .sx-lead__rows .sx-lead, .sx-ct__rows .sx-ct-row, .st-ledger-list .st-ledger-entry, .sx-ind__list .sx-ind-row)::after,
+${T} :is(.sx-bar__rows .sx-bar-row, .sx-lead__rows .sx-lead, .sx-ct__rows .sx-ct-row, .st-ledger-list .st-ledger-entry, .sx-ind__list .sx-ind-row)::before { translate:none !important; scale:none !important; }
 /* the spine is its own layer with its own fade: the column's content is never masked (labels and keys stay whole) */
 ${T} .sx-bar__hang { background:none !important; -webkit-mask-image:none !important; mask-image:none !important; }
 ${T} .sx-bar__hang::after { content:""; position:absolute; left:7px; top:0; bottom:0; width:1.5px; background:rgb(${BONE} / .36); pointer-events:none; z-index:0;
@@ -1862,28 +1677,11 @@ ${T} .sx-bar__leads:has(.sx-lead__rows:focus-within) .sx-bar__leadkeys { color:r
 ${T} .sx-ind__list[data-snapped="1"] { -webkit-mask-image:none !important; mask-image:none !important; }
 
 /* ================================ ROUND 10: FACTIONS ======================================== */
-/* the next rung's clause lives under its rung on the scale; the separate row retires there */
-${T} .sx-fac-rung-next.is-on-scale { display:none !important; }
-/* ...unless the scale was too narrow to hang its rung words and drew them as ticks */
-${T} .sx-fac__detail:has(.orr-standing.is-rung-ticks) .sx-fac-rung-next.is-on-scale { display:block !important; }
-/* a tall screen under 1700 wide: the rail gives the ring room, so its west names (FULFILLMENT,
-   UNDERSTORY) stand inside the stage instead of under its edge, and the rim names track as a short screen's */
-@media (min-width:1101px) and (max-width:1700px) and (min-height:801px) {
-  ${T} .sx-fac { grid-template-columns:290px minmax(0, 1fr) !important; column-gap:24px !important; }
-  ${T} .sx-fac__stage { grid-template-columns:minmax(440px, 50%) minmax(0, 1fr) !important; column-gap:32px !important; }
-  ${T} .orr-fac-orbit .orr-crest .orr-crest__name { letter-spacing:.08em !important; }
-}
-/* ...and under 1400 the rail cannot spare that room: the index folds into the ring, as on a short screen */
-@media (min-width:1101px) and (max-width:1400px) and (min-height:801px) {
-  ${T} .sx-fac { grid-template-columns:minmax(0, 1fr) !important; }
-  ${T} .sx-fac__rail { display:none !important; }
-  ${T} .sx-fac__stage { grid-template-columns:minmax(420px, 48%) minmax(0, 1fr) !important; }
-}
 /* a short screen's tier words keep their gaps */
 @media (min-width:651px) and (max-height:800px), (max-height:600px) { ${T} .orr-standing text.orr-standing__name, ${T} svg.orr-svg.is-compact text.orr-standing__name { letter-spacing:.04em !important; } }
 
 /* rolling headline numerals keep the thin face's own proportion */
-${T} :is(.sx-ledger__read-num, .sx-fac-num).orr-counter .orr-counter__digit { width:.56em; }
+${T} .sx-ledger__read-num.orr-counter .orr-counter__digit { width:.56em; }
 
 /* ================================ ROUND 12: MISSIONS ======================================== */
 /* the seam is drawn with the rail's own stroke: a 1.5px spine, its faint band, its 4px ticks on the ladder's pitch */
@@ -2017,7 +1815,7 @@ ${T} .sx-ledger__read::after { left:-2px !important; width:8px !important; backg
 /* the reply spine repaints over each reply's veil, so it reads as one band from the first reply to the last */
 ${T} .sx-talk__choices .sx-choice { background:${SPINE(30)}, ${BAND(30)}, linear-gradient(90deg, rgb(6 8 11 / .58), rgb(6 8 11 / .42) 55%, rgb(6 8 11 / 0)) !important; }
 ${T} .sx-talk__choices .sx-choice:is(:hover, :focus-visible) { background:${SPINE(30, .62)}, ${BAND(30, '0 0 / 100% 100%', .38)}, linear-gradient(90deg, rgb(12 15 20 / .78), rgb(12 15 20 / .55) 55%, rgb(12 15 20 / 0)) !important; }
-${T} :is(.sx-fac__rows, .st-ledger-list):is(:hover, :focus-within) { background:${SPINE(7, .62)}, ${BAND(7, '0 0 / 100% 100%', .38)},
+${T} .st-ledger-list:is(:hover, :focus-within) { background:${SPINE(7, .62)}, ${BAND(7, '0 0 / 100% 100%', .38)},
     repeating-linear-gradient(180deg, rgb(${BONE} / .44) 0 1.5px, transparent 1.5px 8px) 4px 0 / 6px 100% no-repeat !important; }
 ${T} .sx-ct__hang:is(:hover, :focus-within) > * { background:${SPINE(7, .62)}, ${BAND(7, '0 0 / 100% 100%', .38)},
     linear-gradient(180deg, rgb(${BONE} / .44) 0 1.5px, transparent 1.5px) 4px var(--ct-tick-y, 0px) / 6px 8px repeat-y !important; }
@@ -2042,8 +1840,6 @@ ${T} .sx-bar__hang:is(:hover, :focus-within)::after { background:${SPINE(3, .62)
   /* Industry: the ladder's head reads in two lines (the process, then why it is shut) */
   ${D} .sx-ind-process__head .sx-ind-process__block { display:block !important; margin:2px 0 0 !important; }
   ${D} .sx-ind-process__head .sx-ind-process__block::before { content:none !important; }
-  /* Factions: the ring's west names (FULFILLMENT) stand past the orbit's box; the stage gives them room */
-  ${D} .sx-fac__stage { padding-left:22px !important; }
   /* Bar: the name is one line; the words stop short of the voice arc and its reply dial */
   ${D} .sx-talk__name { font-size:24px !important; line-height:1.05 !important; white-space:nowrap !important; }
   ${D} .sx-talk__id { max-width:calc(100% - 330px) !important; }
@@ -2113,35 +1909,8 @@ ${T} .sx-bar__hang:is(:hover, :focus-within)::after { background:${SPINE(3, .62)
   ${D} .orr-ind-chain .orr-chain__label.is-left:not(:has(> .orr-chain__reason)) .orr-chain__verb { line-height:14px !important; margin:0 !important; white-space:normal !important; overflow-wrap:anywhere !important; }
   ${D} .orr-ind-chain .orr-chain__label.is-left:not(:has(> .orr-chain__reason)) .orr-chain__verb > * { font-size:12px !important; line-height:14px !important; padding:0 !important; min-height:0 !important; white-space:normal !important; overflow-wrap:anywhere !important; }
   ${D} .sx-fab-build.orr-lampkey { min-height:34px !important; font-size:13px !important; }
-  /* Factions: a ring of fourteen crests would be ~27px a crest here, so the powers stand on the
-     ladder like every other tab's index, and the reading keeps the standing scale */
-  ${D} .sx-fac { grid-template-columns:260px minmax(0, 1fr) !important; column-gap:28px !important; }
-  /* the rail keeps the authored column flex (station.css): as block the rows' list could not
-     shrink, the rail's own scroll took over, and the extent cursor and fold fade bound to the
-     list never showed — fourteen powers read as four with the rest clipped under the fold. */
-  ${D} .sx-fac__rail { display:flex !important; flex-direction:column !important; }
-  ${D} .sx-fac__stage { grid-template-columns:minmax(0, 1fr) !important; }
-  ${D} .orr-fac-orbit { display:none !important; }
-  ${D} .sx-fac__rows .sx-fac-row { padding-top:3px !important; padding-bottom:3px !important; }
-  /* a power's name is read whole, like a contract rung: at 260px the lane wraps the name onto a
-     second line rather than cutting "Meridian Trade Syndicate" mid-word */
-  ${D} .sx-fac__rows .sx-fac-row__name { white-space:normal !important; }
-  /* the reading's head is one band: who holds the station on the left, your standing and their crest
-     on the right; the standing scale runs the full width under it */
-  ${D} .sx-fac-overview { display:grid !important; grid-template-columns:minmax(0, 1fr) auto; column-gap:16px; align-items:end; padding-right:0 !important; }
-  ${D} .sx-fac-overview > * + * { margin-top:0 !important; }
-  ${D} .sx-fac-overview > .k-caps { grid-column:1; grid-row:1; margin:0 !important; }
-  ${D} .sx-fac-ident__name { grid-column:1; grid-row:2; font-size:20px !important; margin-top:2px !important; }
-  ${D} .sx-fac-heroes { grid-column:2; grid-row:1 / 3; margin:0 !important; }
-  ${D} .sx-fac-heroes .k-hero:first-child .k-hero__n { font-size:30px !important; text-align:right; }
-  ${D} .sx-fac-heroes .k-hero__n .sx-fac-tier { margin-bottom:0 !important; }
-  /* the scale's svg keeps a rung band under its values that sleeps at this size; the next rung reads in it */
-  ${D} .sx-fac-rung-next { margin-top:-16px !important; }
   /* the authority's watermark stands behind your standing, as it does on a wide screen */
-  ${D} .sx-fac-overview > :is(.sx-fac-crest, .sx-fac-crest.is-authority) { position:absolute !important; left:auto !important; right:-4px !important; top:0 !important; width:72px !important; height:72px !important; }
-  ${D} .sx-fac__detail { grid-column:1 / -1; grid-row:3; margin-top:2px !important; }
   ${D} .orr-standing { margin-top:-4px !important; max-width:none !important; }
-  ${D} .sx-fac__detail { row-gap:2px !important; }
   /* Bar: the replies stay on glass under her line */
   ${D} .sx-bar__stage .sx-talk > * + * { margin-top:6px !important; }
   ${D} .sx-talk__id > * + * { margin-top:4px !important; }
@@ -2193,14 +1962,6 @@ ${T} .sx-bar__hang:is(:hover, :focus-within)::after { background:${SPINE(3, .62)
    band clears the next input, including Pelican's longer names. 900w+ already clears. */
 @media (min-width:651px) and (max-width:899px) and (max-height:640px) {
   ${D} .orr-ind-chain { --orr-chain-pitch-cap: 112px; height:max(196px, calc(var(--orr-chain-input-count, 2) * 116px + 20px)) !important; min-height:max(196px, calc(var(--orr-chain-input-count, 2) * 116px + 20px)) !important; }
-}
-/* Factions at 700×460-class (≤800 wide, ≤640 tall): the one-band head let the standing column sit
-   beside the authority kicker, and at this width the two printed on each other (D223). The kicker
-   takes the whole first row; the standing keeps the right corner of the name's row, under the
-   watermark crest. */
-@media (max-width:800px) and (max-height:640px) {
-  ${D} .sx-fac-overview > .k-caps { grid-column:1 / -1 !important; }
-  ${D} .sx-fac-heroes { grid-row:2 !important; }
 }
 /* Ledger at 960×540-class (651–1100 wide, ≤640 tall): the ~192px body held the tape (176px) and put the
    reading and the purse under it, so BOUGHT / SOLD / NET and the entry's reading were clipped away. The
@@ -2650,17 +2411,6 @@ ${T} .sx-ct .sx-ct-commit.orr-lampkey:not(:disabled):is(:hover, :focus-visible):
   background:linear-gradient(180deg, rgb(224 181 94 / .48) 0%, rgb(224 181 94 / .22) 100%) !important;
 }
 
-/* 2. Factions (.sx-fac): Guard 2-column grid placement against <i class="orr-extent"> child */
-${T} .sx-fac__stage > .orr-extent:not(.orr-extent--foot) {
-  display:none !important;
-  position:absolute !important;
-}
-${T} .sx-fac__stage > .orr-fac-orbit { grid-column:1; grid-row:1; }
-${T} .sx-fac__stage > .sx-fac-reading { grid-column:2; grid-row:1; }
-@media (max-width:650px) {
-  ${T} .sx-fac__stage > .orr-fac-orbit,
-  ${T} .sx-fac__stage > .sx-fac-reading { grid-column:1 !important; grid-row:auto !important; }
-}
 
 /* 3. Ledger (.sx-ledger): Recessed Visor Glass Bays, Balance Oscilloscope Housing, Purse Dial Card, Emergency Assist Card */
 ${T} .sx-ledger .sx-ledger__read,

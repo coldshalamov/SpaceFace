@@ -46,6 +46,8 @@ const CTRL = ':is(button, .k-word, .k-row, kbd, input, select, .orr-extent--foot
 // a key that is switched on: a tab, a filter, a segment
 const ON = ':is(.is-on, .is-active, [aria-selected="true"], [aria-pressed="true"], [aria-current="true"])';
 const SELECTED_ROW = '.k-row:is(.is-active, .is-selected, [aria-selected="true"], [aria-current="true"])';
+// a tab that is dressed by its own one sheet draws its rows, labels and panels there (station-factionsLayouts.js)
+const OWN = ':where(.sx-fac *)';
 // the one filled key of a pane (Undock is the shell's own verb and stays a dark key with a gold label)
 const PRIMARY = ':is(.fh-key--primary, .k-word--primary, .orr-lampkey, .sx-btn-primary, .sx-cc-svc__primary, .sx-trade__go--buy):not(.sxb-launch)';
 // a key drawn as a box
@@ -53,7 +55,7 @@ const BOXED = ':is(.fh-key, .sx-dock__back, .sx-tile, .sxb-launch, .sx-sw-verb, 
 // the plates the tabs draw inside the shell (cards, reading panels, side columns, the verbs strip)
 // Industry owns the riveted .sx-fab and its desktop stencils. Keep other labels at their usual weight.
 const CAPS = '.k-caps:not(:where(html:not([data-sf-mobile="1"]) .sx-ind :is(.sx-ind-process__head, .sx-fab-head__cat, .sx-fab-col-k)))';
-const PLATE = ':is(.sx-sw__rail, .sx-sw__nameplate, .sx-sw__stats, .sx-sw__side, .sx-sw-verbs, .orr-sw-node, .sx-fac-reading, .orr-fac-orbit,'
+const PLATE = ':is(.sx-sw__rail, .sx-sw__nameplate, .sx-sw__stats, .sx-sw__side, .sx-sw-verbs, .orr-sw-node,'
   + ' .sx-talk__id, .st-panel, .orr-ledger-tape, .orr-ledger-purse, .dust-em, .st-ledger-empty, .st-ledger-board-head, .sx-mkt__specimen, .sx-trade,'
   + ' .orr-ct-route, .sx-dossier, .sx-cc__service, .sx-cc__purse, .sx-cc__hero, .sx-cc-door)';
 
@@ -123,13 +125,13 @@ ${S} .sx-mkt-filter:focus-visible { outline-offset:-2px !important; }
 ${S} :is(button, .k-word)${PRIMARY}:focus-visible { outline-color:#fff !important; }
 
 /* a list row: chosen is the 1px gold edge on a top-lit tint with crisp bevel */
-${S} ${SELECTED_ROW} {
+${S} ${SELECTED_ROW} { outline:1px solid ${GOLD} !important; outline-offset:-1px !important; }
+${S} ${SELECTED_ROW}:not(${OWN}) {
   background:var(--dp-fin-sheen), ${GOLD_TINT} !important; border-radius:2px !important; border-bottom-color:transparent !important;
-  outline:1px solid ${GOLD} !important; outline-offset:-1px !important;
   box-shadow:inset 0 1px 0 rgb(255 236 196 / .18) !important; }
 ${ST} .sx-ind ${SELECTED_ROW} { border-radius:0 !important; }
-${S} .k-row:not(.k-row--static):not(.is-active):not(.is-selected):is(:hover, :focus-visible) { background:rgb(255 255 255 / .05) !important; }
-${S} .k-row { background-image:none !important; transition:background-color ${D_ROW} ${E_KEY}; }
+${S} .k-row:not(.k-row--static):not(.is-active):not(.is-selected):not(${OWN}):is(:hover, :focus-visible) { background:rgb(255 255 255 / .05) !important; }
+${S} .k-row:not(${OWN}) { background-image:none !important; transition:background-color ${D_ROW} ${E_KEY}; }
 /* a switched-on key inside a chosen row stays a dark key with a gold word (gold on gold is a doubled edge) */
 ${S} .k-row:is(.is-active, .is-selected) :is(button, .k-word)${ON} {
   background:var(--dp-fin-key-face), ${KEY} !important; border-color:${LINE} !important; color:${GOLD_TEXT} !important;
@@ -152,8 +154,8 @@ ${S}:not([data-operation="concourse"]) .dp-frame__body > .sx-screen__body {
   box-shadow:var(--dp-fin-well) !important; }
 ${S}:not([data-operation="concourse"]) .dp-frame__body > .sx-screen__body > .k-panel { background:transparent !important; border:0 !important; border-radius:0 !important; }
 /* Industry owns the rack plate only at its desktop breakpoint. */
-${S} :is(.dp-work__index, .dp-work__stage).dp-frame__scroll:not(:where(${RACK})) { ${SCROLL_FACE} }
-${S} .dp-work__index.dp-frame__scroll:not(:where(${RACK})) { ${INDEX_EDGE} }
+${S} :is(.dp-work__index, .dp-work__stage).dp-frame__scroll:not(${OWN}):not(:where(${RACK})) { ${SCROLL_FACE} }
+${S} .dp-work__index.dp-frame__scroll:not(${OWN}):not(:where(${RACK})) { ${INDEX_EDGE} }
 @media not all and (min-width:901px) and (min-height:641px) {
   ${S} ${RACK} { ${SCROLL_FACE} ${INDEX_EDGE} }
 }
@@ -185,7 +187,7 @@ ${S} :is(button, .k-word, .fh-legend, ${CAPS}, .k-62, dt, th, .sx-cc__eyebrow, .
   text-transform:none !important; letter-spacing:0 !important; }
 /* a label is one muted tone; the old ice cyan was a third accent. The trade ticket's price cells ink their
    own label (the lit one goes warm with its edge), so they stand outside this rule */
-${S} :is(.fh-legend, ${CAPS}, .k-62, dt, th, .sfs__name, .sfs__role, .sfs__class, .sx-cc__eyebrow):not(.k-word):not(button):not(.sx-tile__label):not(.sx-dh__station):not(.sx-dh__credits-k):not(h1, h2, h3, h4, h5, h6, [class*="__name"], [class*="-name"], strong, b):not(.sx-trade__prices dt) {
+${S} :is(.fh-legend, ${CAPS}, .k-62, dt, th, .sfs__name, .sfs__role, .sfs__class, .sx-cc__eyebrow):not(.k-word):not(button):not(.sx-tile__label):not(.sx-dh__station):not(.sx-dh__credits-k):not(h1, h2, h3, h4, h5, h6, [class*="__name"], [class*="-name"], strong, b):not(.sx-trade__prices dt):not(${OWN}) {
   color:${MUTE} !important; }
 ${S} .sx-trade__prices dt { color:${MUTE} !important; }
 ${S} .sx-trade__prices dd { color:${INK} !important; }
@@ -203,7 +205,7 @@ ${S} ${PLATE} { background:var(--dp-fin-sheen), ${PANEL} !important; box-shadow:
 ${S} ${PLATE}::before, ${S} ${PLATE}::after { background-image:none !important; box-shadow:none !important; }
 /* the ledger's column is the index itself: no second plate inside it */
 ${S} .st-panel { background:transparent !important; border:0 !important; box-shadow:none !important; }
-${S} .sx-fac-reading, ${S} .sx-talk__id, ${S} .orr-fac-orbit { border-radius:2px !important; }
+${S} .sx-talk__id { border-radius:2px !important; }
 
 /* a thumb: recessed dark well with crisp edge */
 ${S} .sf-thumb { background:#0c0d10 !important; background-image:none !important; border:1px solid ${LINE} !important; border-radius:2px !important;
@@ -241,10 +243,6 @@ ${S} .orr-mkt-tape__it { letter-spacing:.03em !important; }
 /* ==== industry ================================================================================ */
 /* the "needs a refinery" notice sat 22px above the chain, across the head's last line: it stands inside the chain */
 ${S} .orr-ind-chain > .orr-chain__label:has(.orr-chain__wayout) { top:8px !important; }
-
-/* ==== factions ================================================================================ */
-/* the crest is a watermark, not a backing: at a fifth it fought the name and the tagline over it */
-${S} .sx-fac-crest { opacity:.05 !important; }
 
 /* ==== concourse =============================================================================== */
 ${S} .sx-cc__hero { border-radius:2px !important; }
