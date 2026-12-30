@@ -366,7 +366,7 @@ export const wingMorale = {
       channel: 'bark',
       kind: 'combat',
       id: `wingMorale:${squadId}:broken`,
-      text: 'SQUAD BROKEN',
+      text: "Their squad's broken. They're running.",
       factionId: factionOf(speaker),
       ttl: 4,
     });
@@ -379,7 +379,7 @@ export const wingMorale = {
       channel: 'bark',
       kind: 'combat',
       id: `wingMorale:${wardId}:enraged`,
-      text: 'ENEMY ENRAGED',
+      text: "They're furious now, coming at you.",
       factionId: factionOf(ward),
       ttl: 4,
     });
@@ -392,7 +392,7 @@ export const wingMorale = {
       channel: 'bark',
       kind: 'combat',
       id: `wingMorale:${squadId}:reinforcementBlocked`,
-      text: 'REINFORCEMENTS BLOCKED',
+      text: "Their backup can't get through.",
       factionId: factionOf(speaker),
       ttl: 4,
     });

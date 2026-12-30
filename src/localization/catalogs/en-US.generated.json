@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "f0fbd5dd707e5017e73ee02f3f65a47126daa79bc5395217805c01c6c3ab803e",
+  "inventoryDigest": "5abc66a1f7bf0a1b6e8e7f6672f65073fce4f68a1f3f30f012f11a902f803525",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.attr.aria.label.fd0cfe721c8b": "Loading",
@@ -14233,9 +14233,9 @@
     "loc.src.systems.wingmen.field.text.84003b3fb172": "Nobody is cutting {lostName}'s seam now.",
     "loc.src.systems.wingmen.field.text.e8716920ed7b": "Wingman down — {name}",
     "loc.src.systems.wingmorale.field.name.f8264d9f7339": "wingMorale",
-    "loc.src.systems.wingmorale.field.text.11bf6a95e757": "SQUAD BROKEN",
-    "loc.src.systems.wingmorale.field.text.68a768b5cd2a": "REINFORCEMENTS BLOCKED",
-    "loc.src.systems.wingmorale.field.text.95c01cc160ca": "ENEMY ENRAGED",
+    "loc.src.systems.wingmorale.field.text.30cbc6d662d4": "Their squad's broken. They're running.",
+    "loc.src.systems.wingmorale.field.text.44cb0e6315ab": "They're furious now, coming at you.",
+    "loc.src.systems.wingmorale.field.text.724b6a81b712": "Their backup can't get through.",
     "loc.src.systems.workingbattlefieldruntime.field.brief.a14538a6be3a": "Time the crusher into the tower, or cut its plate and use guns. Then contain it or leave.",
     "loc.src.systems.workingbattlefieldruntime.field.label.24f420e6ca25": "Crusher control tower",
     "loc.src.systems.workingbattlefieldruntime.field.label.77b0ddde4256": "Tower picket",

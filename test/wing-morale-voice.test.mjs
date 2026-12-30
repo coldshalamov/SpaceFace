@@ -7,7 +7,7 @@ import { createRunState } from '../src/core/runState.js';
 import { core } from '../src/core/coreSystem.js';
 import { wingMorale } from '../src/systems/wingMorale.js';
 
-// Wing morale owns two silent tactical beats beside the authored SQUAD BROKEN call: the ward
+// Wing morale owns two silent tactical beats beside the authored squad-broken call: the ward
 // that goes berserk when its escort dies, and the squad whose reinforcement call dies with
 // its comms subsystem. In Adventure all three speak once, on the bark channel, in the
 // speaker's faction voice. A sealed run (Swarm's Pit) and a morale-immune hull stay silent
@@ -62,7 +62,7 @@ test('wing morale: killing an escort voices the ward going enraged', () => {
   h.bus.emit('entity:killed', { id: escort.id, entityId: escort.id, killerId: h.player.id });
   const enraged = h.said.filter((line) => line.id === `wingMorale:${ward.id}:enraged`);
   assert.equal(enraged.length, 1, 'the enrage names itself once');
-  assert.equal(enraged[0].text, 'ENEMY ENRAGED');
+  assert.equal(enraged[0].text, "They're furious now, coming at you.");
   assert.equal(enraged[0].channel, 'bark');
   assert.equal(enraged[0].kind, 'combat');
   assert.equal(enraged[0].factionId, 'faction_reach');
@@ -70,12 +70,12 @@ test('wing morale: killing an escort voices the ward going enraged', () => {
   assert.equal(h.events.filter((e) => e.kind === 'enraged').length, 1);
 });
 
-test('wing morale: killing the squad leader voices SQUAD BROKEN once', () => {
+test('wing morale: killing the squad leader voices the broken-squad line once', () => {
   const h = boot(4242);
   const leader = spawnShip(h, { ai: { squadId: 'sq_br', preferredRole: 'leader' } });
   spawnShip(h, { ai: { squadId: 'sq_br', preferredRole: 'wing' } });
   h.bus.emit('entity:killed', { id: leader.id, entityId: leader.id, killerId: h.player.id });
-  const broken = h.said.filter((line) => line.text === 'SQUAD BROKEN');
+  const broken = h.said.filter((line) => line.text === "Their squad's broken. They're running.");
   assert.equal(broken.length, 1, 'the break speaks once');
   assert.equal(broken[0].channel, 'bark');
   assert.equal(broken[0].id, 'wingMorale:sq_br:broken');
@@ -91,7 +91,7 @@ test('wing morale: a dead comms subsystem voices the blocked reinforcement call'
   });
   const blocked = h.said.filter((line) => line.id === 'wingMorale:sq_com:reinforcementBlocked');
   assert.equal(blocked.length, 1);
-  assert.equal(blocked[0].text, 'REINFORCEMENTS BLOCKED');
+  assert.equal(blocked[0].text, "Their backup can't get through.");
   assert.equal(blocked[0].factionId, 'faction_reach');
   assert.equal(h.events.filter((e) => e.kind === 'blocked').length, 1);
 });

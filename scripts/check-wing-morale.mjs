@@ -157,7 +157,7 @@ function testLeaderKillScattersSurvivorsAndSpeaksOnce() {
     assert.equal(survivor.data.intent.boost, true, 'survivor boosts away');
   }
   assert.equal(t.log.voices.length, 1, 'one voice cue routed through voiceArbiter helper');
-  assert.equal(t.log.voices[0].text, 'SQUAD BROKEN', 'voice cue is the specified squad-broken line');
+  assert.equal(t.log.voices[0].text, "Their squad's broken. They're running.", 'voice cue is the specified squad-broken line');
 
   t.sim.runTicks(400);
   assert.equal(left.data.ai.forceFlee, undefined, 'scatter clears forceFlee after morale window');
@@ -189,6 +189,7 @@ function testPhysicalLeaderKillExtendsMoraleShock() {
     cause: 'terrain_collision',
     playerCaused: true,
     surface: 'terrain',
+    throwKind: null,
   }, 'formation break retains compact physical causality');
   assert.equal(broken.shockMultiplier, 1.6, 'terrain execution applies maximum bounded morale shock');
   assert.ok(Math.abs(broken.duration - 9.6) < 1e-12,
