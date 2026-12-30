@@ -17918,19 +17918,25 @@ export const render = {
         this._drainBuildSeen = ++built;
         continue;
       }
-      let m = null;
-      let buildError = null;
-      try {
-        m = this.vf.build(e);
-        // The factory catches its own throws and hands back a hidden root that names the error.
-        buildError = m?.userData?.visualBuildFailureMessage || null;
-      } catch (err) {
-        buildError = String((err && err.message) || err || 'build failed');
-      }
-      if (buildError) e._meshBuildLastError = buildError;
+      let m, buildError;
+      // Nothing asks again behind the loading shell, and an opening body with no root refuses the
+      // launch, so a build that hands back the error root spends its tries here. Flight spaces them.
+      do {
+        m = null;
+        buildError = null;
+        try {
+          m = this.vf.build(e);
+          // The factory catches its own throws and hands back a hidden root that names the error.
+          buildError = m?.userData?.visualBuildFailureMessage || null;
+        } catch (err) {
+          buildError = String((err && err.message) || err || 'build failed');
+        }
+        if (buildError) e._meshBuildLastError = buildError;
+        if (m && !buildError) break;
+        e._meshBuildFailures = (e._meshBuildFailures | 0) + 1;
+      } while (loadingDrain && m && e._meshBuildFailures < 3);
       if (!m || buildError) {
-        const failures = (e._meshBuildFailures | 0) + 1;
-        e._meshBuildFailures = failures;
+        const failures = e._meshBuildFailures;
         // A failed replacement keeps the body already mounted and tries again later.
         if (failures < 3 || replacement) {
           const retryDelayS = 0.25 * failures;
