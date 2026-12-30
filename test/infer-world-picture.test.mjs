@@ -128,7 +128,7 @@ function heliosStations(sim) {
   sim.spawn({
     type: 'station', team: 2, pos: { x: 900, z: 120 }, vel: { x: 0, z: 0 },
     radius: 34, hull: 1000, hullMax: 1000,
-    data: { stationId: 'station_helios_yard', name: 'Helios Yard' },
+    data: { stationId: 'station_coalition', name: 'Coalition HQ' },
   });
 }
 
