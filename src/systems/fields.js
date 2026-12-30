@@ -1810,7 +1810,7 @@ export const fields = {
         tag: 'npc',
         filters: industrial ? { excludeId: entity.id, types: CIVILIAN_CLEARING_TYPES,
           includeId: plan.massId, includeGeneration: plan.massGeneration } : { excludeId: entity.id },
-        ...(industrial ? { maxAffected: 1 } : {}),
+        ...(industrial ? { maxAffected: 1, driven: true } : {}), // a working tool governs its own speed
       });
       const deployRole = npcConeRoleLabel(entity);
       rt.npcFields[entity.id] = {
