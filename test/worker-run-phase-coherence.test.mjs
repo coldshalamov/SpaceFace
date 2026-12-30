@@ -47,18 +47,19 @@ test('native arena phase identity reaches the first reply with its contemporaneo
   } finally { lane.shutdown(); }
 });
 
-test('run identity stays coherent across null/reset while score retains its existing slow cadence', () => {
+test('run identity and score stay coherent across null/reset while the run history stays paced', () => {
   const differ = createDomainDiffer(); const domains = new Map(); const mutable = new WeakSet();
-  const run = { kind: 'survival', ruleset: 'swarm', phase: 'wave_intro', wave: 2, score: 0 };
+  const run = { kind: 'survival', ruleset: 'swarm', phase: 'wave_intro', wave: 2, score: 0, history: [] };
   const state = { run };
   const diff = tick => { const reply = differ.diff(state, tick); for (const update of reply.updates) applyDomainPathUpdate(domains, update, mutable); return reply; };
   diff(0);
-  state.run = { ...run, phase: 'active', score: 10 };
+  state.run = { ...run, phase: 'active', score: 10, history: [1] };
   diff(1);
   assert.equal(domains.get('run').phase, 'active');
-  assert.equal(domains.get('run').score, 0, 'the unrelated run payload remains paced');
+  assert.equal(domains.get('run').score, 10, 'the Swarm panel paints the score straight from the run');
+  assert.deepEqual(domains.get('run').history, [], 'the unrelated run payload remains paced');
   for (let tick = 2; tick <= 32; tick++) { diff(tick); assert.equal(domains.get('run').phase, 'active'); }
-  assert.equal(domains.get('run').score, 10);
+  assert.deepEqual(domains.get('run').history, [1]);
   state.run = null; diff(33);
   assert.equal(domains.get('run'), null);
   state.run = { kind: null, ruleset: null, phase: 'inactive', wave: 0, score: 0 }; diff(34);
