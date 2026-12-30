@@ -192,7 +192,7 @@ function syncProfileForComplexPath(slot, entity, state, mass, fieldResponseMult,
   p.ownerId = fieldBodyOwnerId(entity);
   p.materialCategory = hasBoundaryField ? readMaterialCategory(entity) : null;
   let coated = false;
-  if (hasBoundaryField && state.combat && state.combat.statuses && runtime && runtime.statuses) {
+  if (hasBoundaryField && runtime && runtime.statuses) {
     const goo = runtime.statuses.status_goo;
     if (goo && goo.stacks > 0 && (goo.expiresTick == null || goo.expiresTick > tick)) coated = true;
   }
