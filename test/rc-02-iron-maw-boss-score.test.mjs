@@ -338,7 +338,7 @@ test('the Iron Maw bow avoids the locked broadside and recovery opens a mass win
     const normal = shot();
     assert.ok(normal.totalApplied > 0, 'ordinary fire can damage the boss immediately');
     for (let i = 0; i < 1200 && !tell; i++) step();
-    assert.match(tell?.counter, /Leave the port wedge/);
+    assert.match(tell?.counter, /Leave the starboard wedge/);
     const wedge = tell.shapes[0];
     const atBearing = heading => ({ x: wedge.x + Math.cos(heading) * 120, z: wedge.z + Math.sin(heading) * 120 });
     assert.ok(circleIntersectsBossShape(atBearing(wedge.heading), player.radius, wedge));

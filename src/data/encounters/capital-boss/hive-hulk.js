@@ -16,10 +16,10 @@ export const HIVE_HULK = freezeDeep({
   actors: [hullActor({ label: 'HIVE-HULK', archetype: 'hive_hulk', hull: 1100,
     mass: 720, radius: 44, speed: 52, doctrine: 'capital_broadside' }), ballast('HIVE DEBRIS', 190, 14)],
   plates: [
-    { id: 'coupling_node_a', label: 'port coupling node', anchor: { x: 0.45, z: 0.35 }, radius: 8, mass: 95,
+    { id: 'coupling_node_a', label: 'starboard coupling node', anchor: { x: 0.45, z: 0.35 }, radius: 8, mass: 95,
       holdTension: 0.75, covers: 'subsystem_tether_spool', shedOnAct: 0,
       partId: 'place_aftermath_aft_engine_section' },
-    { id: 'coupling_node_b', label: 'starboard coupling node', anchor: { x: 0.45, z: -0.35 }, radius: 8, mass: 95,
+    { id: 'coupling_node_b', label: 'port coupling node', anchor: { x: 0.45, z: -0.35 }, radius: 8, mass: 95,
       holdTension: 0.75, covers: 'subsystem_tether_spool', shedOnAct: 0,
       partId: 'place_aftermath_aft_engine_section' },
     { id: 'armour_belt', label: 'armour belt', anchor: { x: -0.05, z: 0.6 }, radius: 11, mass: 130,

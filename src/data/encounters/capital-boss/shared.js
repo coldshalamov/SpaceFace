@@ -6,6 +6,9 @@ export const SCORE_VERSION = 1;
 export const SUBSYSTEM_ROLES = Object.freeze({
   thrusters: 'subsystem_drive', turrets: 'subsystem_weapon', bays: 'subsystem_tether_spool',
 });
+// A hull flies +X with +Z to starboard, so its port side is a negative heading.
+export const PORT = -Math.PI / 2;
+export const STARBOARD = Math.PI / 2;
 export const sector = (heading, halfAngle, inner, outer, aim = 'hull') => ({
   kind: 'sector', aim, heading, halfAngle, inner, outer,
 });

@@ -15,10 +15,10 @@ export const FURNACE_MAW = freezeDeep({
   actors: [hullActor({ label: 'FURNACE MAW', archetype: 'furnace_maw', hull: 680,
     mass: 560, radius: 34, speed: 62, doctrine: 'capital_broadside' }), ballast('SLAG WRECKAGE', 170)],
   plates: [
-    { id: 'port_radiator', label: 'port radiator', anchor: { x: 0.1, z: 0.55 }, radius: 10, mass: 90,
+    { id: 'port_radiator', label: 'starboard radiator', anchor: { x: 0.1, z: 0.55 }, radius: 10, mass: 90,
       holdTension: 0.75, covers: 'subsystem_weapon', shedOnAct: 0,
       partId: 'place_aftermath_aft_radiator_panel' },
-    { id: 'starboard_radiator', label: 'starboard radiator', anchor: { x: 0.1, z: -0.55 }, radius: 10, mass: 90,
+    { id: 'starboard_radiator', label: 'port radiator', anchor: { x: 0.1, z: -0.55 }, radius: 10, mass: 90,
       holdTension: 0.8, covers: 'subsystem_drive', shedOnAct: 1,
       partId: 'place_aftermath_aft_radiator_panel' },
   ],

@@ -15,10 +15,10 @@ export const ADJUDICATOR_44C = freezeDeep({
   actors: [hullActor({ label: 'ADJUDICATOR 44-C', archetype: 'adjudicator_44c', hull: 640,
     mass: 420, radius: 30, speed: 74, doctrine: 'capital_broadside' }), ballast('SEIZED WRECKAGE', 150)],
   plates: [
-    { id: 'seal_emitter_port', label: 'port seal emitter', anchor: { x: -0.1, z: 0.55 }, radius: 9, mass: 80,
+    { id: 'seal_emitter_port', label: 'starboard seal emitter', anchor: { x: -0.1, z: 0.55 }, radius: 9, mass: 80,
       holdTension: 0.75, covers: 'subsystem_weapon', shedOnAct: 1,
       partId: 'place_aftermath_wreck_corvette_turret' },
-    { id: 'seal_emitter_starboard', label: 'starboard seal emitter', anchor: { x: -0.1, z: -0.55 }, radius: 9, mass: 80,
+    { id: 'seal_emitter_starboard', label: 'port seal emitter', anchor: { x: -0.1, z: -0.55 }, radius: 9, mass: 80,
       holdTension: 0.75, covers: 'subsystem_tether_spool', shedOnAct: 0,
       partId: 'place_aftermath_wreck_corvette_turret' },
     { id: 'seizure_clamp', label: 'seizure clamp', anchor: { x: 0.55, z: 0 }, radius: 9, mass: 95,

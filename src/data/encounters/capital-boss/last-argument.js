@@ -1,4 +1,4 @@
-import { freezeDeep, hullActor, sector, lane, packet, beat, score } from './shared.js';
+import { freezeDeep, hullActor, sector, lane, packet, beat, score, PORT, STARBOARD } from './shared.js';
 import { LAST_ARGUMENT as C } from '../../lastArgument.js';
 
 // No full-ring attack, forced camera, artificial invulnerability or compulsory arena wall.
@@ -7,7 +7,7 @@ const broadside = (side, harder = false) => beat({
   requires: ['weapon', `last_argument_${side}`], trackTicks: 0,
   tellTicks: harder ? 144 : 180, activeTicks: 30, recoverTicks: 180,
   motion: { forward: 0.26, brake: false },
-  shapes: [sector(side === 'port' ? -Math.PI/2 : Math.PI/2, 0.67, 105, 710)],
+  shapes: [sector(side === 'port' ? PORT : STARBOARD, 0.67, 105, 710)],
   packet: packet({ kinetic: harder ? 42 : 34 }),
   counter: 'Cross the short edge of the marked sector or shelter behind a solid rock. Destroy this flank housing to silence it.',
 });

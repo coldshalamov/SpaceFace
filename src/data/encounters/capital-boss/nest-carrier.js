@@ -15,10 +15,10 @@ export const NEST_CARRIER = freezeDeep({
   actors: [hullActor({ label: 'NEST CARRIER', archetype: 'nest_carrier', hull: 460,
     mass: 520, radius: 30, speed: 58, doctrine: 'capital_broadside' }), ballast('NEST WRECKAGE', 140)],
   plates: [
-    { id: 'belly_door_port', label: 'port belly door', anchor: { x: 0.1, z: 0.55 }, radius: 9, mass: 80,
+    { id: 'belly_door_port', label: 'starboard belly door', anchor: { x: 0.1, z: 0.55 }, radius: 9, mass: 80,
       holdTension: 0.7, covers: 'subsystem_tether_spool', shedOnAct: 0,
       partId: 'place_aftermath_aft_cargo_module' },
-    { id: 'belly_door_starboard', label: 'starboard belly door', anchor: { x: 0.1, z: -0.55 }, radius: 9, mass: 80,
+    { id: 'belly_door_starboard', label: 'port belly door', anchor: { x: 0.1, z: -0.55 }, radius: 9, mass: 80,
       holdTension: 0.75, covers: 'subsystem_tether_spool', shedOnAct: 0,
       partId: 'place_aftermath_aft_cargo_module' },
   ],

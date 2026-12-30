@@ -1,5 +1,5 @@
 import { freezeDeep, hullActor, ballast, sector, lane, packet, beat, score,
-  wingMember, THROW_WINDOW, SUBSYSTEM_ROLES } from './shared.js';
+  wingMember, THROW_WINDOW, SUBSYSTEM_ROLES, PORT, STARBOARD } from './shared.js';
 
 // CX-113 Iron Maw — the jaw's own exposure window. The two batteries' recovery is the jaw-open
 // clock (5.0 s); the verb window is wider than the jaw so a throw released as the plates begin
@@ -98,7 +98,7 @@ export const IRON_MAW = freezeDeep({
         wingMember('reaver_pirate', 'interceptor_flyby', 'press')] }],
     acts: [
       { id: 'the_bearing', title: 'I · THE BEARING', callout: 'CROSS ITS BOW', enter: { hullAtMost: 1.01 },
-        bark: 'IRON MAW: Port battery. Paint the lane.',
+        bark: 'IRON MAW: Starboard battery. Paint the lane.',
         doctrine: 'capital_broadside', opening: ['sounding_shot'],
         pattern: ['port_battery', 'starboard_battery', 'stern_check'],
         physicalStory: 'Broadside arcs leave the bow and stern open. The first sounding shot teaches the lock at low cost.' },
@@ -115,17 +115,19 @@ export const IRON_MAW = freezeDeep({
         opening: [], pattern: ['last_port', 'last_starboard', 'keelbreaker'],
         physicalStory: 'Port and starboard fire on separate tells. Each committed shot creates a real unmoored throw window.' },
     ],
+    // The beat ids were named from the wrong side and saves hold them: `port_battery` and
+    // `last_port` fire to starboard, their opposites to port. The words shown are right.
     beats: [
       beat({ id: 'sounding_shot', title: 'SOUNDING SHOT', cue: 'maw.rangefinder',
         trackTicks: 0, tellTicks: 150, recoverTicks: 180,
-        shapes: [sector(Math.PI/2, 0.40, 42, 255)], packet: packet({ kinetic: 6 }),
+        shapes: [sector(STARBOARD, 0.40, 42, 255)], packet: packet({ kinetic: 6 }),
         counter: 'Cross the bow. This weak shot teaches the same lock used by the heavy battery.' }),
-      beat({ id: 'port_battery', title: 'PORT BATTERY', cue: 'maw.port',
-        shapes: [sector(Math.PI/2, 0.62, 42, 285)], packet: packet({ kinetic: 20 }),
+      beat({ id: 'port_battery', title: 'STARBOARD BATTERY', cue: 'maw.port',
+        shapes: [sector(STARBOARD, 0.62, 42, 285)], packet: packet({ kinetic: 20 }),
         recoverTicks: 300, expose: IRON_MAW_THROW_WINDOW,
-        counter: 'Leave the port wedge. The drive and power core remain targetable.' }),
-      beat({ id: 'starboard_battery', title: 'STARBOARD BATTERY', cue: 'maw.starboard',
-        shapes: [sector(-Math.PI/2, 0.62, 42, 285)], packet: packet({ kinetic: 20 }),
+        counter: 'Leave the starboard wedge. The drive and power core remain targetable.' }),
+      beat({ id: 'starboard_battery', title: 'PORT BATTERY', cue: 'maw.starboard',
+        shapes: [sector(PORT, 0.62, 42, 285)], packet: packet({ kinetic: 20 }),
         recoverTicks: 300, expose: IRON_MAW_THROW_WINDOW,
         counter: 'Cross the short edge. Do not try to outrun the battery down its length.' }),
       beat({ id: 'stern_check', title: 'STERN CHECK', cue: 'maw.stern',
@@ -139,16 +141,16 @@ export const IRON_MAW = freezeDeep({
         expose: THROW_WINDOW, counter: 'Slip sideways after lock, or disable the drive to cancel the committed strike.' }),
       beat({ id: 'crossing_fire', title: 'CROSSING FIRE', cue: 'maw.crossing',
         tellTicks: 150, recoverTicks: 162,
-        shapes: [sector(Math.PI/2, 0.46, 48, 300), sector(-Math.PI/2, 0.46, 48, 300)],
+        shapes: [sector(STARBOARD, 0.46, 48, 300), sector(PORT, 0.46, 48, 300)],
         packet: packet({ kinetic: 22 }), expose: THROW_WINDOW,
         counter: 'Both broadsides, but never a full ring. The bow and stern are honest openings.' }),
-      beat({ id: 'last_port', title: 'LAST PORT', cue: 'maw.last_port',
+      beat({ id: 'last_port', title: 'LAST STARBOARD', cue: 'maw.last_port',
         trackTicks: 0, tellTicks: 108, activeTicks: 30, recoverTicks: 300,
-        shapes: [sector(Math.PI/2, 0.73, 42, 285)], packet: packet({ kinetic: 24 }),
+        shapes: [sector(STARBOARD, 0.73, 42, 285)], packet: packet({ kinetic: 24 }),
         expose: IRON_MAW_THROW_WINDOW, counter: 'Commit to the bow gap. A disabled battery stays disabled.' }),
-      beat({ id: 'last_starboard', title: 'LAST STARBOARD', cue: 'maw.last_starboard',
+      beat({ id: 'last_starboard', title: 'LAST PORT', cue: 'maw.last_starboard',
         trackTicks: 0, tellTicks: 108, activeTicks: 30, recoverTicks: 300,
-        shapes: [sector(-Math.PI/2, 0.73, 42, 285)], packet: packet({ kinetic: 24 }),
+        shapes: [sector(PORT, 0.73, 42, 285)], packet: packet({ kinetic: 24 }),
         expose: IRON_MAW_THROW_WINDOW, counter: 'The answering broadside has its own tell. Swing ballast through the following coast.' }),
     ],
   }),
