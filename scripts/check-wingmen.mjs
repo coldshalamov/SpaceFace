@@ -127,6 +127,10 @@ function boot(seed = 1, fleetRows = null) {
   const player = entity(1, 0, 0, 0);
   const wingA = entity(11, 0, 100, 0, { archetype: 'brawler' });
   const wingB = entity(12, 0, -100, 0, { archetype: 'brawler' });
+  // Entity numbers are reused, so an order only reaches a hull that still names its fleet row.
+  for (const [wing, rowId] of [[wingA, 'fleet_a'], [wingB, 'fleet_b']]) {
+    Object.assign(wing.data, { isWingman: true, wingmanOf: rowId });
+  }
   const hostile = entity(91, 1, 600, 0, { archetype: 'pirate', spawnContext: 'encounter' });
   const friendly = entity(92, 0, 300, 0, { archetype: 'brawler' });
   const fleet = fleetRows || [

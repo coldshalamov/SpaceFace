@@ -40,12 +40,17 @@ function checkRefuelQuoteAllowsPartialTopOff() {
   assert.match(quote.detail, /partial 33\/60u/i, 'refuel detail should show partial amount vs full missing fuel');
 }
 
-function checkRefuelQuoteBlocksZeroCreditTopOff() {
+function checkRefuelQuoteOffersABrokePilotEmergencyFuelOnTheNote() {
   const state = baseState({ player: { ...baseState().player, credits: 0 } });
   const quote = serviceQuote('refuel', state, playerShip());
 
-  assert.equal(quote.disabled, true, 'zero-credit refuel should remain blocked');
-  assert.match(quote.disabledReason, /need 6 cr\/u/i, 'zero-credit refuel should explain the per-unit threshold');
+  // A broke pilot is never stranded: the pump gives the smallest useful fill and files it as debt.
+  assert.equal(quote.disabled, false, 'a pilot with no credits can still leave the berth');
+  assert.equal(quote.buttonLabel, 'Refuel on the Note', 'the button should say the fuel is borrowed');
+  assert.equal(quote.amount, 8, 'only the emergency fill is offered, not a full tank');
+  assert.equal(quote.cost, 0, 'nothing is charged now');
+  assert.equal(quote.debtCr, 48, 'the debt should be the normal price of the emergency fill');
+  assert.match(quote.detail, /48 cr debt/, 'the debt should be visible before the pilot agrees');
 }
 
 function checkPartialRepairQuoteSpendsOnlyCurrentCredits() {
@@ -58,7 +63,7 @@ function checkPartialRepairQuoteSpendsOnlyCurrentCredits() {
   assert.match(quote.detail, /partial/i, 'repair detail should say the result is partial');
 }
 
-function checkAmmoQuoteRespectsWalletAndCargo() {
+function checkAmmoQuoteRespectsWallet() {
   const state = baseState({
     player: {
       ...baseState().player,
@@ -69,9 +74,9 @@ function checkAmmoQuoteRespectsWalletAndCargo() {
   const quote = serviceQuote('ammo', state, playerShip());
 
   assert(quote.amount > 0, 'ammo should be purchasable when some wallet and cargo room remain');
-  assert(quote.amount < AMMO_BATCH, 'ammo purchase should be clipped by hold/wallet instead of overquoting 100 units');
+  assert(quote.amount < AMMO_BATCH, 'ammo purchase should be clipped by the wallet instead of overquoting 100 units');
   assert.equal(quote.cost, quote.amount * 12, 'ammo cost should match the actual amount that will be requested');
-  assert.match(quote.detail, new RegExp(String(quote.amount) + '/' + AMMO_BATCH), 'ammo detail should show actual vs batch size');
+  assert.match(quote.detail, new RegExp('Magazine 0 → ' + quote.amount), 'ammo detail should show what the magazine will hold');
 }
 
 function checkInsuranceQuoteShowsDeductibleGate() {
@@ -161,9 +166,9 @@ function checkReadinessAllClear() {
 }
 
 checkRefuelQuoteAllowsPartialTopOff();
-checkRefuelQuoteBlocksZeroCreditTopOff();
+checkRefuelQuoteOffersABrokePilotEmergencyFuelOnTheNote();
 checkPartialRepairQuoteSpendsOnlyCurrentCredits();
-checkAmmoQuoteRespectsWalletAndCargo();
+checkAmmoQuoteRespectsWallet();
 checkInsuranceQuoteShowsDeductibleGate();
 checkInsuranceCancelIsConfirmed();
 checkReadinessRecommendsPartialRefuel();
