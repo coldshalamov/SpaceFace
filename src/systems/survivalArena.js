@@ -137,6 +137,7 @@ import {
 import { readCryoWeatherCue } from './cryoWeatherRead.js';
 import { LAGRANGE_ARENA_ID, planLagrangeInstall, planLagrangeSpaceInstall } from './lagrangeCrucible.js';
 import { createLagrangeStar } from './lagrangeStar.js';
+import { createFoundryLevel } from './foundryLevel.js';
 import { createSwarmEventDirector, swarmEventFrame, bearingPoint } from './swarmEvents.js';
 import { createSwarmLegendaryDirector } from './swarmLegendaries.js';
 import { createSwarmCardTricks } from './swarmCardTricks.js';
@@ -1150,6 +1151,7 @@ export const survivalArena = {
     }
     this._plateTheft = createPlateTheft(ctx);
     this._plateTheftPlan = null;
+    this.foundryLevel = createFoundryLevel(this);
     if (!this.bus || typeof this.bus.on !== 'function') return;
     this._unsubs.push(this.bus.on('run:wavePlanned', (p) => this._onWavePlanned(p)));
     this._unsubs.push(this.bus.on('swarm:floorPadBought', (sale) => {
@@ -1161,7 +1163,10 @@ export const survivalArena = {
     this._unsubs.push(this.bus.on('tether:whipImpact', (p) => this._onBilletStrike(p)));
     this._unsubs.push(this.bus.on('physics:impact', (p) => this._onNativeRoomImpact(p)));
     this._unsubs.push(this.bus.on('physics:contactsCompleted', (p) => this._settleNativeRoomImpact(p)));
-    this._unsubs.push(this.bus.on('run:waveCleared', () => this._teardown('wave_cleared')));
+    this._unsubs.push(this.bus.on('run:waveCleared', (p) => {
+      this._teardown('wave_cleared');
+      this.foundryLevel.endRound(p?.wave ?? this.state.run?.wave);
+    }));
     this._unsubs.push(this.bus.on('run:openingLessonReleased', () => {
       const deferred = this._deferredFields;
       this._deferredFields = null;
@@ -1436,8 +1441,12 @@ export const survivalArena = {
   },
 
   _buildShell(record) {
-    const { hall, level } = record;
-    for (const toy of (hall || level).solids || []) {
+    this._standSolids(record, (record.hall || record.level).solids || []);
+  },
+
+  _standSolids(record, pieces) {
+    const { hall } = record;
+    for (const toy of pieces) {
       const id = hall ? roomSolidId(0, toy.id) : `space-level-${toy.id}`;
       const entity = this._spawnRoomSolid(toy, id, { clearPilot: false, hall });
       if (entity?.id == null) continue;
@@ -1518,6 +1527,7 @@ export const survivalArena = {
     const spaceLevel = ensureSwarmSpaceLevel(state);
     if (spaceLevel && this._space && this._space.level !== spaceLevel) this._releaseSpaceLevel('space_replaced');
     const hall = spaceLevel ? null : ensureFoundryHall(state);
+    if (hall) this.foundryLevel?.startStage(wave);
     // The hall persists, but each round owns the press's warmup/warning/surge clock.
     if (hall && this._hall) this._hall.machineStartedAt = null;
     const roomAnchor = spaceLevel ? spaceLevel.at : hall ? hall.at : playerAnchor(state);
@@ -2907,6 +2917,8 @@ export const survivalArena = {
     this._emit('survivalArena:hallBuilt', {
       arenaId: hall.arenaId,
       at: { x: hall.at.x, z: hall.at.z }, solids: record.ids.length,
+      // The staged level's walls as the hall opens. Every change after this is a foundry:wall.
+      ...(hall.walls && { walls: hall.walls }),
       doors: hall.doors.map((door) => ({ id: door.id, gate: door.gate, pos: { x: door.pos.x, z: door.pos.z } })),
     });
   },
