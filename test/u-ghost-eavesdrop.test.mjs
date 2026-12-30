@@ -13,7 +13,10 @@ import {
 } from '../src/systems/bandRadio.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
-import { terrainCrumpleDamage } from '../src/combat/impulseKernel.js';
+import { resolveCollisionLaw } from '../src/combat/impulseKernel.js';
+
+// The hostile terrain crumple is a branch of the one collision law now.
+const terrainCrumpleDamage = (speed, mass) => resolveCollisionLaw({ closingSpeed: speed, mass }).damage;
 import {
   evaluateAdventureSense, adventureSenseFor, adventureSenseSteeringOverride,
   spoofedOrderFor, resetAdventureSenses, SENSE_STATE, SUSPICIOUS_ALERT_S,

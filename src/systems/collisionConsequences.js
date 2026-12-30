@@ -36,7 +36,7 @@ import {
   readRecentImpulseProvenanceHistory,
   recordImpulseProvenance,
   resolveCollisionConsequence,
-  resolveWallImpact,
+  resolveCollisionLaw,
   wallBankDeltaV,
   collisionSurface,
   signedHitSide,
@@ -727,7 +727,7 @@ export const collisionConsequences = {
         ? target.hullMax : Math.max(0, finite(target.hull));
       const capSpeed = resolveGovernedCombatSpeed(target, state, 0)
         || (Number.isFinite(target.maxSpeed) && target.maxSpeed > 0 ? target.maxSpeed : 0);
-      const hit = resolveWallImpact({ targetClass: 'pilot-adventure', speed, hullMax, capSpeed });
+      const hit = resolveCollisionLaw({ victimClass: 'pilot-adventure', closingSpeed: speed, hullMax, capSpeed });
       if (!(hit.damage > 0) && !(hit.bounceSpeed > 0)) return;
       // Away from the surface: physics:impact normals run aId->bId, so the pilot's
       // away bearing is +normal as body b and -normal as body a (the signed-throw
@@ -890,8 +890,8 @@ export const collisionConsequences = {
           && Number(target.data.energisedUntil) > (Number(state.simTime) || 0)))) {
       const bankCap = resolveGovernedCombatSpeed(target, state, 0)
         || (Number.isFinite(target.maxSpeed) && target.maxSpeed > 0 ? target.maxSpeed : 0);
-      const bankHit = resolveWallImpact({
-        targetClass: 'hostile', speed: payload.preSolveClosingSpeed,
+      const bankHit = resolveCollisionLaw({
+        victimClass: 'hostile', closingSpeed: payload.preSolveClosingSpeed,
         mass: positiveMass(target), capSpeed: bankCap,
       });
       if (bankHit.bounceSpeed > 0) {

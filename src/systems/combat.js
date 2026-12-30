@@ -323,7 +323,7 @@ function collisionCause(surface) {
  * authored WEAPON packets ever reached a cause, so a hull a mine, a drift bomb, a sympathetic
  * cookoff or the crusher's jaws took stamped 'generic' and read — popup word and style family
  * alike — as a gun kill. The crusher's own damage owner calls its verdict a terrain-crumple
- * reading (survivalArena._crushBody routes terrainCrumpleDamage), so its end is terrain.
+ * reading (survivalArena._crushBody routes the collision law's crumple), so its end is terrain.
  * A player-attributed explosive end therefore pays the documented PQ-174.02 physics rate,
  * which is the first time that rate is reachable by the ends its law names.
  */

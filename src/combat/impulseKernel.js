@@ -658,7 +658,7 @@ export const CRAFT_RAM_LAW = Object.freeze({
  * the speed the two hulls met at. 0 for anything unreadable, so a receipt without a measured
  * closing speed or a massless partner keeps the bounded read.
  */
-export function craftRamDeltaV(closingSpeed, victimMass, strikerMass) {
+function ramShareDeltaV(closingSpeed, victimMass, strikerMass) {
   if (!Number.isFinite(closingSpeed) || !(closingSpeed > 0)) return 0;
   if (!(victimMass > 0) || !(strikerMass > 0)) return 0;
   return (1 + CRAFT_RAM_LAW.restitution) * closingSpeed * strikerMass / (strikerMass + victimMass);
@@ -678,16 +678,9 @@ const SURFACE_DAMAGE_MULTIPLIER = Object.freeze({
   other: 0,
 });
 
-/**
- * The crumple law's own reading for one authored terrain-class contact: what a body of `mass`
- * meeting terrain at `speed` loses. The kernel's contact path is the only other writer of this
- * formula — an authored room hazard that shoves a hull into a fixed surface (the crusher's
- * anvil) routes the SAME reading instead of deriving a second damage rule. Terrain multiplier,
- * no craft contact, no per-body impact scale.
- */
-export function terrainCrumpleDamage(speed, mass) {
-  return resolveWallImpact({ targetClass: 'hostile', speed, mass }).damage;
-}
+// One-authored-terrain-class readings (the crusher's anvil, passage traps) route
+// through resolveCollisionLaw below — the single collision law — instead of deriving
+// a second damage rule.
 
 /**
  * SWARM-SURVIVE-1 — the pilot's own wall.
@@ -698,7 +691,7 @@ export function terrainCrumpleDamage(speed, mass) {
  * Hornet's hull per hit — so two glances at the wall ended the run before the first lesson.
  *
  * This law is the pilot's side of the same wall, and only the pilot's side: hostiles still take
- * terrainCrumpleDamage. It starts well above ordinary cruise (the Hornet cruises near 145–155
+ * the hostile crumple. It starts well above ordinary cruise (the Hornet cruises near 145–155
  * WU/s; the rim warning used to fire at 30) so flying into scenery is a nudge, and it tops out
  * at a share of the PILOT'S OWN hull, so no hull can be one-shot by a wall. The share rises by
  * stake: Easy is the teaching room, Standard/Hard keep real teeth. A boost contact is a sting
@@ -725,97 +718,139 @@ export const PLAYER_TERRAIN_CRUMPLE_LAW = Object.freeze({
   bounceShare: 0.60,
 });
 
-/**
- * What a pilot loses meeting room furniture at `speed`: a hull-share reading from the player
- * wall law. Pure. `stake` is the Swarm stake id (src/data/swarmStakes.js); a non-Swarm caller
- * may pass null and gets the baseline share. Returns 0 under the threshold and never more than
- * the stake's share of `hullMax`.
- */
-export function playerTerrainCrumpleDamage(speed, hullMax, stake = null) {
-  return resolveWallImpact({ targetClass: 'pilot', speed, hullMax, stake }).damage;
-}
+// Pilot wall readings are the 'pilot'/'pilot-adventure' classes of
+// resolveCollisionLaw below (same thresholds, stake shares and bank).
 
 /**
- * The outward speed a real pilot wall hit gives back: `bounceShare` of the closing
- * speed, capped at `capSpeed` when the caller names the hall's combat speed.
- */
-export function playerTerrainBounceSpeed(speed, capSpeed = 0) {
-  return resolveWallImpact({ targetClass: 'pilot', speed, capSpeed }).bounceSpeed;
-}
-
-/**
- * WALL-BANK — the one wall law. One idea (a body meets a wall/rock at `speed`) read by
- * class, instead of the near-copies this replaces (terrainCrumpleDamage,
- * playerTerrainCrumpleDamage, and the crumple branch inside
- * resolveCollisionConsequence). The craft-on-craft energy/ram branch inside
- * resolveCollisionConsequence is a different contact (hull on hull) and stays there:
+ * ONE COLLISION LAW (STRUCT-ONE-COLLISION-LAW) — the single function every contact
+ * damage reading routes through: closing speed, the two masses and the surface kind
+ * in; damage, cap, the honest share Δv and the bank bounce out. The pilot's
+ * exemptions and the WALL-BANK rule are parameters here, not separate laws, and
+ * where the old laws disagreed the player law wins:
  *
- *   - 'hostile'         a hull meeting terrain — the mass-scaled crumple above
- *                       TERRAIN_CRUMPLE_LAW.threshold, surface multiplier applied.
- *   - 'pilot'           the pilot in Swarm — a hull-share reading above
- *                       PLAYER_TERRAIN_CRUMPLE_LAW.threshold (150), stake-scaled,
- *                       capped at the stake's share of the pilot's own hull.
- *   - 'pilot-adventure' the pilot outside Swarm — the same pilot reading, but the
- *                       damage threshold moves to the old fullSpeed (240): ordinary
- *                       Adventure flying into scenery banks free, a committed slam bites.
+ *   - terrain-like contacts (terrain/structure surfaces, a mass-150+ craft read as
+ *     terrain, or a line-struck hull) at a measured closing speed read the crumple
+ *     formulas: hostiles take the mass-scaled crumple above
+ *     TERRAIN_CRUMPLE_LAW.threshold; the pilot classes ('pilot' in Swarm,
+ *     'pilot-adventure' outside it, threshold 240) take the stake-scaled hull-share
+ *     reading capped at their share of their own hull.
+ *   - every other contact reads the energy proxy on the effective Δv — the solver's
+ *     exchanged Δv, raised to the victim's mass-ratio share of the closing speed
+ *     when that share clears the crumple floor and beats the solver's bounded read
+ *     (the old craft ram law, folded in).
  *
- * Every class banks the same way (the Foundry's 'banks' law): above 150 closing the body
- * comes off at `bounceShare` of that speed, capped at `capSpeed` (the caller passes the
- * body's governed combat speed; absent/0 = uncapped). At 150 or less there is no bank.
- * `bounceSpeed` is the outward speed to END at, not a push to add: see wallBankDeltaV.
- * Returns a frozen { targetClass, threshold, damage, cap, bounceSpeed }. Pure.
+ * Every class banks the same way (the Foundry's 'banks' law): above 150 closing the
+ * body comes off at `bounceShare` of that speed, capped at `capSpeed` (the caller
+ * passes the body's governed combat speed; absent/0 = uncapped). At 150 or less
+ * there is no bank. `bounceSpeed` is the outward speed to END at, not a push to
+ * add: see wallBankDeltaV.
+ * Returns a frozen { damage, cap, threshold, shareDeltaV, effectiveDeltaV,
+ * bounceSpeed, branch }. Pure; unreadable inputs read zero damage on their branch.
  */
-export function resolveWallImpact(input = {}) {
-  const targetClass = input && input.targetClass ? String(input.targetClass) : 'hostile';
-  const speed = input ? input.speed : undefined;
+export function resolveCollisionLaw(input = {}) {
+  const closingSpeed = input ? input.closingSpeed : undefined;
+  const speedOk = Number.isFinite(closingSpeed);
   const capSpeed = input && Number.isFinite(input.capSpeed) && input.capSpeed > 0
     ? input.capSpeed : Infinity;
-  const bankSpeed = Number.isFinite(speed) && speed > PLAYER_TERRAIN_CRUMPLE_LAW.threshold
-    ? Math.min(speed * PLAYER_TERRAIN_CRUMPLE_LAW.bounceShare, capSpeed) : 0;
+  const bankSpeed = speedOk && closingSpeed > PLAYER_TERRAIN_CRUMPLE_LAW.threshold
+    ? Math.min(closingSpeed * PLAYER_TERRAIN_CRUMPLE_LAW.bounceShare, capSpeed) : 0;
+  const surface = input && input.surface ? String(input.surface) : 'terrain';
+  const surfaceMultiplier = input && Number.isFinite(input.surfaceMultiplier)
+    ? Math.max(0, input.surfaceMultiplier) : (SURFACE_DAMAGE_MULTIPLIER[surface] || 0);
+  const mass = input ? input.mass : undefined;
+  const otherMass = input && Number.isFinite(input.otherMass) ? input.otherMass : Infinity;
+  const victimClass = input && input.victimClass ? String(input.victimClass) : 'hostile';
+  const terrainLike = surface === 'terrain' || surface === 'structure'
+    || (surface === 'craft' && otherMass >= HEAVY_AS_TERRAIN_MASS)
+    || (input && input.lineStruck === true);
 
-  if (targetClass === 'pilot' || targetClass === 'pilot-adventure') {
+  if ((victimClass === 'pilot' || victimClass === 'pilot-adventure') && terrainLike) {
     const law = PLAYER_TERRAIN_CRUMPLE_LAW;
-    const threshold = targetClass === 'pilot-adventure' ? law.fullSpeed : law.threshold;
+    const threshold = victimClass === 'pilot-adventure' ? law.fullSpeed : law.threshold;
     const hullMax = input.hullMax;
     // Adventure moves only the damage floor to 240: the bank still starts at 150, so a
     // fast rock hit under 240 throws the ship back, free.
-    const empty = { targetClass, threshold, damage: 0, cap: 0, bounceSpeed: bankSpeed };
-    if (!Number.isFinite(speed) || !Number.isFinite(hullMax) || !(hullMax > 0)) return Object.freeze(empty);
-    const over = speed - threshold;
+    const empty = {
+      damage: 0, cap: 0, threshold, shareDeltaV: 0,
+      effectiveDeltaV: speedOk ? closingSpeed : 0, bounceSpeed: bankSpeed, branch: 'pilot',
+    };
+    if (!speedOk || !Number.isFinite(hullMax) || !(hullMax > 0)) return Object.freeze(empty);
+    const over = closingSpeed - threshold;
     if (!(over > 0)) return Object.freeze(empty);
     const span = Math.max(1, law.fullSpeed - law.threshold);
     const t = clampNumber(over / span, 0, 1);
     const stake = input.stake;
-    const share = targetClass === 'pilot' && stake && Object.hasOwn(law.hullShare, stake)
+    const share = victimClass === 'pilot' && stake && Object.hasOwn(law.hullShare, stake)
       ? law.hullShare[stake]
       : law.defaultHullShare;
     const fraction = share * t;
     return Object.freeze({
-      targetClass,
-      threshold,
       damage: fraction >= law.minHullShare ? hullMax * fraction : 0,
       cap: hullMax * share,
-      bounceSpeed: bankSpeed,
+      threshold, shareDeltaV: 0, effectiveDeltaV: closingSpeed, bounceSpeed: bankSpeed, branch: 'pilot',
     });
   }
 
-  const threshold = TERRAIN_CRUMPLE_LAW.threshold;
-  const mass = input ? input.mass : undefined;
-  if (!Number.isFinite(speed) || !Number.isFinite(mass) || !(mass > 0)) {
-    return Object.freeze({ targetClass: 'hostile', threshold, damage: 0, cap: 0, bounceSpeed: bankSpeed });
+  if (terrainLike && speedOk) {
+    const threshold = TERRAIN_CRUMPLE_LAW.threshold;
+    if (!Number.isFinite(mass) || !(mass > 0)) {
+      return Object.freeze({
+        damage: 0, cap: 0, threshold, shareDeltaV: 0,
+        effectiveDeltaV: closingSpeed, bounceSpeed: bankSpeed, branch: 'crumple',
+      });
+    }
+    const crumple = Math.max(0, closingSpeed - threshold);
+    const massScale = TERRAIN_CRUMPLE_LAW.refMass / mass;
+    const uncapped = 0.5 * crumple * crumple * massScale * surfaceMultiplier;
+    const cap = TERRAIN_CRUMPLE_LAW.maxDamage * clampNumber(massScale, TERRAIN_CRUMPLE_LAW.massFloor, 1);
+    return Object.freeze({
+      damage: crumple > 0 ? Math.min(uncapped, cap) : 0,
+      cap, threshold, shareDeltaV: 0, effectiveDeltaV: closingSpeed, bounceSpeed: bankSpeed, branch: 'crumple',
+    });
   }
-  const crumple = Math.max(0, speed - threshold);
-  const massScale = TERRAIN_CRUMPLE_LAW.refMass / mass;
-  const surfaceMultiplier = input && Number.isFinite(input.surfaceMultiplier)
-    ? Math.max(0, input.surfaceMultiplier) : SURFACE_DAMAGE_MULTIPLIER.terrain;
-  const uncapped = 0.5 * crumple * crumple * massScale * surfaceMultiplier;
-  const cap = TERRAIN_CRUMPLE_LAW.maxDamage * clampNumber(massScale, TERRAIN_CRUMPLE_LAW.massFloor, 1);
+
+  const solverDeltaV = nonNegative(input && input.solverDeltaV);
+  let effectiveDeltaV = solverDeltaV;
+  let shareDeltaV = 0;
+  if ((surface === 'craft' || surface === 'debris') && surfaceMultiplier > 0) {
+    const share = ramShareDeltaV(closingSpeed, mass, otherMass);
+    if (share > effectiveDeltaV && share >= CRAFT_RAM_LAW.minShare) {
+      effectiveDeltaV = share;
+      shareDeltaV = share;
+    }
+  }
+  const massValid = Number.isFinite(mass) && mass > 0;
+  const massRelativeCap = massValid
+    ? COLLISION_CONSEQUENCE_LIMITS.maxDamage * clampNumber(
+      COLLISION_CONSEQUENCE_LIMITS.damageMassRef / mass,
+      COLLISION_CONSEQUENCE_LIMITS.maxDamageMassFloor,
+      COLLISION_CONSEQUENCE_LIMITS.maxDamageMassBoost)
+    : 0;
+  const overDamageSpeed = Math.max(0, effectiveDeltaV - COLLISION_CONSEQUENCE_LIMITS.damageDeltaV);
+  const damage = massValid
+    ? clampNumber(
+      0.5 * mass * overDamageSpeed * overDamageSpeed
+        * COLLISION_CONSEQUENCE_LIMITS.energyDamageScale * surfaceMultiplier,
+      0, massRelativeCap)
+    : 0;
+  // shareDeltaV names the share only when it actually raised the damage over the
+  // solver-only read — the old ram receipt's rule, kept so a cap-saturated contact
+  // does not claim a ram raise it never felt.
+  const solverOver = Math.max(0, solverDeltaV - COLLISION_CONSEQUENCE_LIMITS.damageDeltaV);
+  const solverOnlyDamage = massValid
+    ? clampNumber(
+      0.5 * mass * solverOver * solverOver
+        * COLLISION_CONSEQUENCE_LIMITS.energyDamageScale * surfaceMultiplier,
+      0, massRelativeCap)
+    : 0;
   return Object.freeze({
-    targetClass: 'hostile',
-    threshold,
-    damage: crumple > 0 ? Math.min(uncapped, cap) : 0,
-    cap,
+    damage,
+    cap: massRelativeCap,
+    threshold: COLLISION_CONSEQUENCE_LIMITS.damageDeltaV,
+    shareDeltaV: shareDeltaV > 0 && damage > solverOnlyDamage ? shareDeltaV : 0,
+    effectiveDeltaV,
     bounceSpeed: bankSpeed,
+    branch: 'energy',
   });
 }
 
@@ -1131,72 +1166,24 @@ export function resolveCollisionConsequence(input = {}) {
       : SURFACE_DAMAGE_MULTIPLIER.craft * positive(input.craftDamageMultiplier, 1)
         * (projectileKnock ? PROJECTILE_HULL_LAW.craftDamage : 1))
     : (SURFACE_DAMAGE_MULTIPLIER[surface] || 0)) * impactDamageScale;
-  // Mass-relative ceiling: thin light hulls can crumple under a committed slam; mass-anchored
-  // hulls keep the universal medium-class cap (or lower). The player never consumes this path —
-  // collisionConsequences skips state.playerId before routing impactDamage.
-  const massRelativeCap = COLLISION_CONSEQUENCE_LIMITS.maxDamage * clampNumber(
-    COLLISION_CONSEQUENCE_LIMITS.damageMassRef / mass,
-    COLLISION_CONSEQUENCE_LIMITS.maxDamageMassFloor,
-    COLLISION_CONSEQUENCE_LIMITS.maxDamageMassBoost,
-  );
-  const worldSurface = surface === 'terrain' || surface === 'structure';
-  // PQ-140.01: a mass-150+ craft is terrain for whatever hits it (see HEAVY_AS_TERRAIN_MASS).
-  const heavyAsTerrain = surface === 'craft'
-    && positive(other.physicsBody && other.physicsBody.mass, positive(other.mass, 0)) >= HEAVY_AS_TERRAIN_MASS;
-  const useCrumple = (worldSurface || heavyAsTerrain || lineStruck) && Number.isFinite(input.preSolveClosingSpeed);
-  let impactDamage;
-  let damageCap = massRelativeCap;
-  let ramDeltaV = 0;
-  if (useCrumple) {
-    // WALL-BANK: the world-surface crumple is the one wall law ('hostile' class);
-    // identical numbers to the inline formula this replaces.
-    const hit = resolveWallImpact({
-      targetClass: 'hostile', speed: input.preSolveClosingSpeed, mass,
-      surfaceMultiplier: surfaceDamageMultiplier,
-    });
-    damageCap = hit.cap;
-    impactDamage = hit.damage;
-  } else {
-    const overDamageSpeed = Math.max(0, deltaV - COLLISION_CONSEQUENCE_LIMITS.damageDeltaV);
-    const energyProxy = 0.5 * mass * overDamageSpeed * overDamageSpeed;
-    impactDamage = clampNumber(
-      energyProxy * COLLISION_CONSEQUENCE_LIMITS.energyDamageScale * surfaceDamageMultiplier,
-      0,
-      massRelativeCap,
-    );
-    // CH-02 (CRAFT_RAM_LAW): the damage reads the victim's mass-ratio share of the pre-solve
-    // closing speed whenever the solver bound truncated it. Control, the receipt's `deltaV`
-    // and every reader of them keep the solver's number.
-    // The debris surface reads the same law: a wreck, a freight pod or a fracture shard is dead
-    // craft matter, and the owner's game is throwing exactly that matter into hulls ("wreckage
-    // you can throw", 03 §6.1 — a chain kill is a wreck carrying the player's cause into the
-    // next hull). Restricting the share to live craft left the debris class reading the solver's
-    // rate-limited exchange alone, so a wreck meeting a hull at 70+ WU/s crumpled itself (the
-    // hull side is craft) while the hull took literally nothing — the thrown-ammunition verb
-    // pq-154 pins was unobservable on the native path. Mass ratio and the minShare floor keep
-    // gentle freight contact soft: a light pod's share of a bump never clears the crumple floor,
-    // and the uncaused/energised net still caps everything else.
-    if ((surface === 'craft' || surface === 'debris') && surfaceDamageMultiplier > 0) {
-      const share = craftRamDeltaV(
-        input.preSolveClosingSpeed,
-        mass,
-        positive(other.physicsBody && other.physicsBody.mass, positive(other.mass, 0)),
-      );
-      if (share > deltaV && share >= CRAFT_RAM_LAW.minShare) {
-        const overRamSpeed = Math.max(0, share - COLLISION_CONSEQUENCE_LIMITS.damageDeltaV);
-        const ramDamage = clampNumber(
-          0.5 * mass * overRamSpeed * overRamSpeed
-            * COLLISION_CONSEQUENCE_LIMITS.energyDamageScale * surfaceDamageMultiplier,
-          0,
-          massRelativeCap,
-        );
-        if (ramDamage > impactDamage) {
-          impactDamage = ramDamage;
-          ramDeltaV = share;
-        }
-      }
-    }
-  }
+  // ONE COLLISION LAW (STRUCT-ONE-COLLISION-LAW): crumple, energy and the CH-02 ram
+  // share are branches of resolveCollisionLaw, not three formulas here. PQ-140.01's
+  // mass-150+ craft reads as terrain inside the law; the debris surface reads the ram
+  // share there too (a wreck carrying the player's cause is thrown ammunition, 03 §6.1).
+  // Control, the receipt's `deltaV` and every reader of them keep the solver's number.
+  const law = resolveCollisionLaw({
+    closingSpeed: input.preSolveClosingSpeed,
+    solverDeltaV: deltaV,
+    mass,
+    otherMass: positive(other.physicsBody && other.physicsBody.mass, positive(other.mass, 0)),
+    surface,
+    victimClass: 'hostile',
+    surfaceMultiplier: surfaceDamageMultiplier,
+    lineStruck,
+  });
+  let impactDamage = law.damage;
+  const damageCap = law.cap;
+  const ramDeltaV = law.shareDeltaV;
   if (uncaused && impactDamage > 0 && input.uncausedIsFree === true) {
     // Swarm: a bump the player did not cause is free.
     impactDamage = 0;

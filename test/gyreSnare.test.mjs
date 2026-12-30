@@ -24,7 +24,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { gyreSnare } from '../src/systems/gyreSnare.js';
 import { physics } from '../src/core/physics.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
-import { readRecentImpulseProvenance, clearImpulseProvenance, resolveCollisionConsequence, resolveWallImpact, playerTerrainBounceSpeed, wallBankDeltaV } from '../src/combat/impulseKernel.js';
+import { readRecentImpulseProvenance, clearImpulseProvenance, resolveCollisionConsequence, resolveCollisionLaw, wallBankDeltaV } from '../src/combat/impulseKernel.js';
 import { collisionConsequences, stampPlayerThrow } from '../src/systems/collisionConsequences.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { tumbleStates } from '../src/systems/tumbleStates.js';
@@ -4836,23 +4836,24 @@ test('pub.ballAngVel carries the thrown body\'s signed spin — live lane, promo
 // ── WALL-BANK: one wall law by class ───────────────────────────────────────────
 test('WALL-BANK pure law: pilot banks at 60% capped, damage stays above 150, Adventure bites only above 240', () => {
   // The packet's case: 193 into a hall wall. Old law kept ~19; the bank returns 60%.
-  assert.ok(Math.abs(playerTerrainBounceSpeed(193) - 193 * 0.6) < 1e-9, '193 closing banks at 115.8 uncapped');
-  assert.equal(playerTerrainBounceSpeed(150), 0, 'at the threshold there is no bank yet');
-  assert.equal(playerTerrainBounceSpeed(193, 100), 100, 'the hall combat-speed cap holds the rebound');
-  const pilot = resolveWallImpact({ targetClass: 'pilot', speed: 193, hullMax: 200, stake: 'contender' });
+  const bankAt = (speed, capSpeed) => resolveCollisionLaw({ closingSpeed: speed, capSpeed }).bounceSpeed;
+  assert.ok(Math.abs(bankAt(193) - 193 * 0.6) < 1e-9, '193 closing banks at 115.8 uncapped');
+  assert.equal(bankAt(150), 0, 'at the threshold there is no bank yet');
+  assert.equal(bankAt(193, 100), 100, 'the hall combat-speed cap holds the rebound');
+  const pilot = resolveCollisionLaw({ victimClass: 'pilot', closingSpeed: 193, hullMax: 200, stake: 'contender' });
   assert.ok(Math.abs(pilot.damage - 200 * 0.30 * (43 / 90)) < 1e-9, 'pilot crumple above 150 is unchanged');
-  const adv240 = resolveWallImpact({ targetClass: 'pilot-adventure', speed: 240, hullMax: 200 });
+  const adv240 = resolveCollisionLaw({ victimClass: 'pilot-adventure', closingSpeed: 240, hullMax: 200 });
   assert.equal(adv240.damage, 0, 'Adventure damage starts only above 240');
   assert.ok(Math.abs(adv240.bounceSpeed - 144) < 1e-9, 'but the Adventure bank starts at 150, like Swarm');
-  const adv150 = resolveWallImpact({ targetClass: 'pilot-adventure', speed: 150, hullMax: 200 });
+  const adv150 = resolveCollisionLaw({ victimClass: 'pilot-adventure', closingSpeed: 150, hullMax: 200 });
   assert.equal(adv150.bounceSpeed, 0, 'at the 150 floor there is no bank yet');
-  const adv330 = resolveWallImpact({ targetClass: 'pilot-adventure', speed: 330, hullMax: 200 });
+  const adv330 = resolveCollisionLaw({ victimClass: 'pilot-adventure', closingSpeed: 330, hullMax: 200 });
   assert.ok(Math.abs(adv330.damage - 60) < 1e-9, 'a full 330 Adventure slam reads the baseline hull share');
   assert.ok(Math.abs(adv330.bounceSpeed - 198) < 1e-9, 'and banks at 60% of closing');
-  const hostile = resolveWallImpact({ targetClass: 'hostile', speed: 200, mass: 16, capSpeed: 90 });
+  const hostile = resolveCollisionLaw({ victimClass: 'hostile', closingSpeed: 200, mass: 16, capSpeed: 90 });
   assert.equal(hostile.bounceSpeed, 90, 'a thrown hostile banks by the same rule, capped at its combat speed');
   assert.ok(hostile.damage > 0, 'the hostile crumple still bites');
-  const soft = resolveWallImpact({ targetClass: 'hostile', speed: 150, mass: 16 });
+  const soft = resolveCollisionLaw({ victimClass: 'hostile', closingSpeed: 150, mass: 16 });
   assert.equal(soft.bounceSpeed, 0, 'at 150 or less a thrown hostile does not bank either');
   assert.ok(soft.damage > 0, 'though the wall still hurts it');
   // The bank names the speed to END at. The push is only what physics has not already given.

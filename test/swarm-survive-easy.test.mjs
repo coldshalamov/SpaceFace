@@ -25,10 +25,15 @@ import {
 } from '../src/systems/survivalRun.js';
 import {
   PLAYER_TERRAIN_CRUMPLE_LAW,
-  playerTerrainBounceSpeed,
-  playerTerrainCrumpleDamage,
-  terrainCrumpleDamage,
+  resolveCollisionLaw,
 } from '../src/combat/impulseKernel.js';
+
+// Every wall reading is a branch of the one collision law now (STRUCT-ONE-COLLISION-LAW).
+const terrainCrumpleDamage = (speed, mass) => resolveCollisionLaw({ closingSpeed: speed, mass }).damage;
+const playerTerrainCrumpleDamage = (speed, hullMax, stake = null) =>
+  resolveCollisionLaw({ victimClass: 'pilot', closingSpeed: speed, hullMax, stake }).damage;
+const playerTerrainBounceSpeed = (speed, capSpeed = 0) =>
+  resolveCollisionLaw({ victimClass: 'pilot', closingSpeed: speed, capSpeed }).bounceSpeed;
 import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
 import { createImpactHit } from '../src/combat/damage.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';

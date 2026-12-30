@@ -4,7 +4,7 @@
 // so a hull a mine, a drift bomb, a sympathetic cookoff or the crusher's jaws took stamped
 // 'generic' and read — popup word and style family alike — as a gun kill (SHREDDED/PUNCHED),
 // while the room-grammar law (row 481) says MINED is "an explosive end (mine, charge,
-// cookoff)". The crusher's own damage owner routes terrainCrumpleDamage, so its end is
+// cookoff)". The crusher's own damage owner routes the collision law's crumple, so its end is
 // terrain and a shover's crush pays the documented PQ-174.02 physics rate.
 //
 // Headless: buildKillPresentationReceipt is pure over (state, target, killerId, lethal);

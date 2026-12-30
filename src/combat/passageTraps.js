@@ -11,7 +11,7 @@ import { mountedPassageRows } from '../world/flightPassageRun.js';
 import { canFightInPassage } from '../world/passageActivity.js';
 import { publishBlastShove } from './blastShove.js';
 import { AWARENESS, classifyContact, isSurrenderedContact, RELATION } from './contactClassifier.js';
-import { readRecentImpulseProvenance, terrainCrumpleDamage } from './impulseKernel.js';
+import { readRecentImpulseProvenance, resolveCollisionLaw } from './impulseKernel.js';
 import { LIFECYCLE } from './lifecycle.js';
 import { pitchedVolleyLineOfSight } from './lineOfSight.js';
 import { deliverPhysicalImpulseDetailed } from './physicalEffects.js';
@@ -108,7 +108,7 @@ export function takeSlagImpact(owner, body, hit) {
   if (!impact || !((impact.normal.x * launch.nx + impact.normal.z * launch.nz) * (first ? 1 : -1) > 0)) return;
   pending.delete(body);
   const mass = body.physicsBody.mass;
-  const damage = terrainCrumpleDamage(impact.preSolveClosingSpeed, mass);
+  const damage = resolveCollisionLaw({ closingSpeed: impact.preSolveClosingSpeed, mass }).damage;
   if (damage > 0) return { rib, receipt: {
     tick: impact.tick, surface: 'structure', pos: impact.pos, normal: impact.normal, provenance: cause,
     exchangedMomentum: impact.impulse, deltaV: impact.impulse / mass, impactDamage: damage,

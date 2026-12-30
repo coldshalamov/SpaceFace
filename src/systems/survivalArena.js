@@ -77,7 +77,7 @@ import { haulKeepIds, pilotJustThrew } from '../combat/haulState.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { HAUL_BALL_TAG, HAUL_THROW_TAG } from '../combat/killCausality.js';
 import { burnsUp, burnUp } from '../combat/burnUp.js';
-import { recordImpulseProvenance, resolveWallImpact, wallBankDeltaV, readRecentImpulseProvenance, readPlayerAssistChain, IMPULSE_PROVENANCE_MAX_AGE_TICKS, PLAYER_TERRAIN_CRUMPLE_LAW } from '../combat/impulseKernel.js';
+import { recordImpulseProvenance, resolveCollisionLaw, wallBankDeltaV, readRecentImpulseProvenance, readPlayerAssistChain, IMPULSE_PROVENANCE_MAX_AGE_TICKS, PLAYER_TERRAIN_CRUMPLE_LAW } from '../combat/impulseKernel.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { holdHaulKnock } from '../combat/haulState.js';
@@ -2574,7 +2574,7 @@ export const survivalArena = {
 
   /**
    * The crusher's bite. `crush` is stepCrusher's verdict: surge phase, inside the anvil's
-   * reach, closing at crumple speed. The damage is resolveWallImpact('hostile') — the SAME reading
+   * reach, closing at crumple speed. The damage is resolveCollisionLaw's hostile crumple — the SAME reading
    * the collision law gives a hull meeting terrain at that speed — routed through the combat
    * kernel with the last shover's impulse provenance as the attacker, so a hull the pilot
    * threw into the jaws is the pilot's kill, and one the room itself closed is nobody's
@@ -2617,7 +2617,7 @@ export const survivalArena = {
     const bodySpec = resolvePhysicsBodySpec(entity);
     const mass = bodySpec && Number.isFinite(bodySpec.mass) ? bodySpec.mass
       : (Number.isFinite(entity.mass) ? entity.mass : 1);
-    const crumpleHit = swallow ? null : resolveWallImpact({ targetClass: 'hostile', speed: crush.speed, mass });
+    const crumpleHit = swallow ? null : resolveCollisionLaw({ closingSpeed: crush.speed, mass });
     let damage = swallow ? 1 : crumpleHit.damage;
     if (!(damage > 0)) return;
     if (swallow && (entity.id === state.playerId || entity.data.boss != null)) return;
@@ -3053,8 +3053,8 @@ export const survivalArena = {
     const stake = run && run.telemetry ? run.telemetry.swarmStake : null;
     const combatSpeed = resolveGovernedCombatSpeed(player, state, 0)
       || (Number.isFinite(player.maxSpeed) && player.maxSpeed > 0 ? player.maxSpeed : 0);
-    const hit = resolveWallImpact({
-      targetClass: 'pilot', speed: closing, hullMax: hullCeiling, stake, capSpeed: combatSpeed,
+    const hit = resolveCollisionLaw({
+      victimClass: 'pilot', closingSpeed: closing, hullMax: hullCeiling, stake, capSpeed: combatSpeed,
     });
     const damage = plateTakesIt(state) ? 0 : hit.damage;
     const bounce = hit.bounceSpeed;

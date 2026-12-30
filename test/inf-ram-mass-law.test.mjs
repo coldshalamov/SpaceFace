@@ -11,9 +11,13 @@ import test from 'node:test';
 import {
   CRAFT_RAM_LAW,
   HEAVY_AS_TERRAIN_MASS,
-  craftRamDeltaV,
   resolveCollisionConsequence,
+  resolveCollisionLaw,
 } from '../src/combat/impulseKernel.js';
+
+// The ram share is a branch of the one collision law now (STRUCT-ONE-COLLISION-LAW).
+const craftRamDeltaV = (closingSpeed, victimMass, strikerMass) =>
+  resolveCollisionLaw({ closingSpeed, mass: victimMass, otherMass: strikerMass, surface: 'craft' }).shareDeltaV;
 
 // Mirrored, not imported: src/core/sg02DynamicBodyOwner.js MAX_CONTACT_DV (the physics backend
 // stays out of a kernel-only test, the same guard pq-140-01-heavy-terrain uses).

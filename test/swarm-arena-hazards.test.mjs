@@ -8,7 +8,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { terrainCrumpleDamage, TERRAIN_CRUMPLE_LAW } from '../src/combat/impulseKernel.js';
+import { resolveCollisionLaw, TERRAIN_CRUMPLE_LAW } from '../src/combat/impulseKernel.js';
+
+// The hostile terrain crumple is a branch of the one collision law now.
+const terrainCrumpleDamage = (speed, mass) => resolveCollisionLaw({ closingSpeed: speed, mass }).damage;
 import { stepPoweredConveyor } from '../src/data/foundryArenaPlan.js';
 import { CINDER_SLUICE_CYCLES } from '../src/data/environmentalMachinery.js';
 import { planLagrangeInstall } from '../src/systems/lagrangeCrucible.js';

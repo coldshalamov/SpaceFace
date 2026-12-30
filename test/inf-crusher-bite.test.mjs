@@ -15,7 +15,10 @@ import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
 import { crusherPhase, stepCrusher } from '../src/data/arenaModuleLibrary.js';
 import { planFoundryHall } from '../src/data/foundryHall.js';
 import { planFoundryToys } from '../src/data/foundryArenaPlan.js';
-import { terrainCrumpleDamage, TERRAIN_CRUMPLE_LAW, recordImpulseProvenance } from '../src/combat/impulseKernel.js';
+import { resolveCollisionLaw, TERRAIN_CRUMPLE_LAW, recordImpulseProvenance } from '../src/combat/impulseKernel.js';
+
+// The hostile terrain crumple is a branch of the one collision law now.
+const terrainCrumpleDamage = (speed, mass) => resolveCollisionLaw({ closingSpeed: speed, mass }).damage;
 
 const TOY = { id: 'crusher_a1', kind: 'crusher', pos: { x: 0, z: 0 }, anvil: { x: 0, z: -40 },
   radius: 72, strength: 1, dir: { x: 0, z: -1 } };
