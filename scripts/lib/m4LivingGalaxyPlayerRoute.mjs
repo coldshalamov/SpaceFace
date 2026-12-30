@@ -119,7 +119,7 @@ const REQUIRED_PUBLIC_SEAMS = Object.freeze([
   [/\[data-action=["']newGame["']\]/, 'must use public New Game'],
   [/getByRole\(\s*['"]button['"]\s*,\s*\{\s*name:\s*['"]Launch['"]/, 'must use public Launch'],
   [/keyboard\.press\(\s*['"]Key[MN]['"]\s*\)/, 'must open map via public N/M'],
-  [/(?=[\s\S]*getByRole\(\s*['"]button['"]\s*,\s*\{\s*name:\s*['"]Set Waypoint['"])(?=[\s\S]*getByRole\(\s*['"]button['"]\s*,\s*\{\s*name:\s*\/Set Course & Jump)/, 'must arm navigation via public map controls'],
+  [/(?=[\s\S]*waypointControl\(\s*page\s*\))(?=[\s\S]*getByRole\(\s*['"]button['"]\s*,\s*\{\s*name:\s*\/Set Course & Jump)/, 'must arm navigation via public map controls'],
   [/(?=[\s\S]*keyboard\.press\(\s*['"]F5['"]\s*\))(?=[\s\S]*getByRole\(\s*['"]button['"]\s*,\s*\{\s*name:\s*['"]Continue['"])/, 'must exercise save/Continue durability'],
   [/injectedState:\s*false|injectedState\s*=\s*false/, 'must claim uninjected primary route'],
   [/primaryAcceptance/, 'must declare primaryAcceptance'],
