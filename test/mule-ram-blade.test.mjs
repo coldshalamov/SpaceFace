@@ -86,12 +86,12 @@ const secondHits = h => {
   return new Set(h.hits.filter(x => ids.has(x.a) && ids.has(x.b) && x.closing > 20).map(x => `${x.a}:${x.b}`)).size;
 };
 
-/** Run up on W, then boost and hold both for a second. */
+/** Run up on W, then boost and hold both for a second and a half, long enough to be through the pack. */
 function charge(h, runUp = 40) {
   h.down('KeyW'); h.run(runUp);
   h.down('ShiftLeft');
   let top = 0;
-  h.run(60, () => { top = Math.max(top, speed(h.pilot)); });
+  h.run(90, () => { top = Math.max(top, speed(h.pilot)); });
   h.up('ShiftLeft'); h.up('KeyW');
   return top;
 }

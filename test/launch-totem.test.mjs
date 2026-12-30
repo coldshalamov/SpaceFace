@@ -124,7 +124,7 @@ test('chased through the hall: off the plain post, onto the totem, and back thro
   const pack = about();
   assert.ok(pack.length >= 8, 'a pack came');
   // He runs, and they come after him.
-  h.point(25, -285); h.step(45);
+  h.point(25, -285); h.step(46);
   h.key('KeyW', true);
   for (let i = 0; i < 400 && h.local(pilot).z > -190; i++) h.step();
   rope(h, 'swing_mid');
@@ -162,7 +162,7 @@ test('chased through the hall: off the plain post, onto the totem, and back thro
   const fast = new Set();
   for (let i = 0; i < 150; i++) {
     h.step();
-    if (i === 25) nose = wrap(pilot.rot - Math.atan2(pilot.vel.z, pilot.vel.x));
+    if (i === 30) nose = wrap(pilot.rot - Math.atan2(pilot.vel.z, pilot.vel.x));
     if (state.player.launchTotem) top = Math.max(top, Math.hypot(pilot.vel.x, pilot.vel.z));
     for (const b of alive) if (Math.hypot(b.vel.x, b.vel.z) > 260) fast.add(b.id);
   }

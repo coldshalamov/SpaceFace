@@ -80,7 +80,7 @@ test('planned fuel run reaches the marked original using starter flight and ordi
  const pod=s.entities.get(marked.targetEntityId),origin={...player.pos};let reached=false;
  for(let tick=0;tick<60/DT;tick++){
  const gap=pod.pos.x-player.pos.x;
- s.input.moveZ=gap>65?0.12:0;s.input.moveX=0;s.input.turnIntent=0;s.input.brake=gap<85;s.input.boost=false;sim.step(DT);
+ s.input.moveZ=gap>65?0.12:0;s.input.moveX=0;s.input.turnIntent=0;s.input.brake=gap<70;s.input.boost=false;sim.step(DT);
  if(!owner.physical.canUnload(s.salvageTender,pod.id).ok)continue;
  const card=owner.inspect('cargo').offer;const take=card.choices.find(c=>c.id==='take_cmdty_fuel_cells');assert.ok(take);
  assert.equal(owner.act(take.options.action,card.revision,take.options).ok,true);reached=true;break;

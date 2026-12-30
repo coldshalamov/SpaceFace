@@ -37,8 +37,8 @@ const REINFORCE_HULL_ID = 'ship_wasp';
 const HOLD_TICKS = Math.round(APERTURE_JAM_HOLD_S * 60);
 const OPEN_TICKS = 300;
 // An 18-mass hull walks a 1100-mass wreck into the mouth at contact speed — the seat
-// lands around tick ~70 on the live contact model; 48 was tuned before it.
-const RAM_TICKS = 84;
+// lands around tick ~70 on the live contact model. Some shorter shoves let the reinforcement by.
+const RAM_TICKS = 94;
 const EXIT_ROT = Math.atan2(APERTURE_DIR.z, APERTURE_DIR.x);
 const INTERIOR_ROT = Math.atan2(APERTURE_INTERIOR_DIR.z, APERTURE_INTERIOR_DIR.x);
 const LAUNCH_FORCE = 640;

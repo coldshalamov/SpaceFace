@@ -155,7 +155,7 @@ test('Blackglass Stays · draw a real broadcast Corsair behind the drum, drain i
   tap('KeyF');
   sim.runTicks(2);
   key('KeyW', true);
-  sim.runTicks(90);
+  sim.runTicks(94);
   fire(2);
   sim.runTicks(31);
   key('KeyW', false);

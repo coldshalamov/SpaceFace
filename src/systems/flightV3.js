@@ -135,6 +135,7 @@ const AUTOPILOT_BERTH_ARRIVAL_FRACTION = 0.85;
 // the tug coasting out of the 20 wu prompt before the pilot could press E (FRAME-QA-4: "Autopilot
 // arrived", then 79 m short with the ring wall against the hull). The dock gate stays live.
 const AUTOPILOT_BERTH_SETTLE_SPEED = 1.2;
+const AUTOPILOT_DRIFT_TRIM_SPEED = 200; // sideways WU/s that asks for full strafe against it
 
 // MASSLINE flight-lane handoff. A sling tag does not grant speed: it only tells the assisted
 // governor that the current overspeed came from an external physics verb, so the governor may
@@ -2093,7 +2094,9 @@ function resolveAutopilotInput(host, entity, rawInput, input, dt, state, profile
     const rightZ = Math.cos(rot);
     const facingDot = Math.cos(turnError);
     throttle = facingDot > -0.25 ? clampNumber(0.35 + facingDot * 0.78, -1, 1) : 0;
-    strafe = clampNumber((guidance.x * rightX + guidance.z * rightZ) * 0.72, -1, 1);
+    // Trim the sideways drift too: a turn started at speed otherwise slides wide of the course it asks for.
+    const drift = finite(vel.z) * guidance.x - finite(vel.x) * guidance.z;
+    strafe = clampNumber((guidance.x * rightX + guidance.z * rightZ) * 0.72 - drift / AUTOPILOT_DRIFT_TRIM_SPEED, -1, 1);
     // A settled hull creeps on a governed speed *under* its re-engage floor so the brake
     // never duty-cycles: the kernel caps assisted speed at commandFraction * combatSpeed,
     // so the command vector is scaled to ~0.8 * brakeFloor / combatSpeed. A flat damp
@@ -2121,7 +2124,8 @@ function resolveAutopilotInput(host, entity, rawInput, input, dt, state, profile
     const boostSpeedCeiling = positive(profile.boostMaxSpeed, 0)
       || positive(profile.combatSpeed, 0) * positive(profile.boostSpeedMult, 1.55)
       || positive(profile.maxSpeed, 150);
-    boost = cruiseClear &&
+    // A spent tank only re-arms once Shift is up, so the computer lets go and waits for it.
+    boost = cruiseClear && entity.boost?._boostArmed !== false &&
       dist > Math.max(arrivalRadius * 5, stoppingDistance * 1.25 + 220) &&
       speed < Math.min(desiredSpeed, boostSpeedCeiling);
   }
