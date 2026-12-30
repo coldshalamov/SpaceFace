@@ -18,7 +18,7 @@ import { prepareAuthoredVisualPipelines, resumeAuthoredUpgradeQueueForLoadingHul
   isInitialAuthoredCompositionEntity, bindAuthoredPartsRuntime } from '../src/render/partsLibrary.js';
 import { openingLoadPolicy } from '../src/render/openingLoadPolicy.js';
 import {
-  applyFirstPlayablePaintRelease, releaseDeferredPipelineAdmissionsAfterVeil, freezeOpeningGraphPublication,
+  applyFirstPlayablePaintRelease, freezeOpeningGraphPublication,
   releaseOpeningGraphPublication, releaseOpeningMeshDefer, reattachResidentGpuMeshes, runWebGlContextRestoreRebuild,
   installOpeningCast, preparePipelineSubjectResidency, render as renderSystem,
 } from '../src/render/renderer.js';
@@ -32,7 +32,7 @@ import {
   waitForOpeningFirstPictureWithSingleOwnerRetry, OPENING_GPU_ABORT_REASONS, openingGpuAbortReason,
   holdOpeningPresentationUntilPaint, openingLoadingModeResetAction,
   admitRequiredOpeningShipMeshes,
-  openingFirstPictureIsReady, beginOpeningCookLedger, recordOpeningCookStep,
+  armOpeningPublication, openingFirstPictureIsReady, beginOpeningCookLedger, recordOpeningCookStep,
 } from '../src/render/pipelineReadiness.js';
 import { createFlightCook } from '../src/render/flightCook.js';
 import { ensureLoadSession, getLoadSession } from '../src/core/loadSession.js';
@@ -1931,7 +1931,8 @@ test('accepted submission replaces the veil deadline without releasing the paint
   session.holds.deferMeshStreaming = true;
   const key = requirement.snapshot().key;
   assert.equal(requirement.noteSubmittedFrame({ ...key, generation: 2 }), false);
-  assert.equal(releaseDeferredPipelineAdmissionsAfterVeil(owner), false);
+  armOpeningPublication(state, session, requirement);
+  assert.equal(session.holds.firstFlightDeferred, true);
   assert.deepEqual(calls, []);
   assert.equal(cook.speculative.pendingFor(session), 1);
   state.render.worldSubmittedFrames = 1;

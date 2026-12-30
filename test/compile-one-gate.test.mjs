@@ -7,7 +7,6 @@ import {
   pendingHardAdmissionGates,
   waitForOpeningFirstPicture,
 } from '../src/render/pipelineReadiness.js';
-import { releaseDeferredPipelineAdmissionsAfterVeil } from '../src/render/renderer.js';
 import { createFlightCook } from '../src/render/flightCook.js';
 
 test('explicit opening publishers keep the veil up until all are ready without a second compile', async () => {
@@ -63,21 +62,4 @@ test('explicit opening publishers keep the veil up until all are ready without a
   assert.equal(pendingHardAdmissionGates(renderState, 1), 0);
   assert.equal(bootLedger.spans().find(({ name }) => name === 'postOpeningPipelines').kind, 'compile');
   assert.equal(bootLedger.open().includes('postOpeningPipelines'), false);
-});
-
-test('the first frame after the veil resumes pipeline publication once at sim time zero', () => {
-  const calls = [];
-  const owner = {
-    state: {
-      mode: 'flight', simTime: 0,
-      render: { resumeDeferredPipelineAdmissions: (options) => calls.push(options) },
-    },
-  };
-  const session = getLoadSession(owner);
-  session.veil.holdsSim = true;
-  assert.equal(releaseDeferredPipelineAdmissionsAfterVeil(owner), false);
-  session.veil.holdsSim = false;
-  assert.equal(releaseDeferredPipelineAdmissionsAfterVeil(owner), true);
-  assert.equal(releaseDeferredPipelineAdmissionsAfterVeil(owner), false);
-  assert.deepEqual(calls, [{ force: true }]);
 });

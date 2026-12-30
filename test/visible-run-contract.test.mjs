@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { COMBAT_LAB_ARENAS } from '../src/data/combatLabSetups.js';
+import { ENEMY_BY_ID } from '../src/data/enemies.js';
+import { swarmCastIdsFor } from '../src/data/swarmCourseCast.js';
+import { SWARM_WAVE_MAX, bossPackagesFor, swarmBossFor, swarmEligibleEnemyIds } from '../src/data/swarmMode.js';
+import { SWARM_DROP_DEFS } from '../src/data/swarmDrops.js';
+import { contentManifestFor, manifestFamily } from '../src/render/contentManifest.js';
 
 const rendererModule = await import('../src/render/renderer.js');
 const {
-  buildRunContentManifest,
   entityInsideNearSolidDeadlineBand,
   updateStreamingCensus,
 } = rendererModule;
@@ -25,28 +30,33 @@ function fakeState() {
   };
 }
 
-test('the run manifest names wave stock, stowaways, drops, wrecks, projectiles, arena solids and the player', () => {
-  const state = fakeState();
-  state.entities.set(2, {
-    id: 2, type: 'asteroid', alive: true, pos: { x: 20, z: 0 }, radius: 4, data: { defId: 'rock_test' },
-  });
-  state.entityList = [...state.entities.values()];
-  const rows = [{
-    key: 11, capacity: 6, warmCount: 5, stowawayCount: 2,
-    exemplar: {
-      id: 'wave:wasp', type: 'ship', pos: { x: 0, z: 0 }, radius: 6,
-      data: { defId: 'ship_wasp', lootTableId: 'wasp_swarmer', weapons: [{ defId: 'wasp_sting' }] },
-    },
-  }, {
-    key: 21, capacity: 3, warmCount: 3,
-    exemplar: { id: 'wave:rock', type: 'asteroid', pos: { x: 0, z: 0 }, radius: 4, data: { defId: 'rock_a' } },
-  }];
-  const manifest = buildRunContentManifest(state, { swarm: { wave: 1 } }, rows);
-  for (const family of ['wave-body', 'stowaway', 'arena-geology', 'drops-pickups', 'wreck', 'projectile', 'player', 'arena-solid']) {
-    assert.ok(manifest.entries.some((entry) => entry.family === family), `${family} is named before the veil`);
+test('the manifest a run loads names every hull, wreck, shot and drop its own room can field', () => {
+  for (const { id: arenaId } of COMBAT_LAB_ARENAS) {
+    // The same request the loading shell makes: this room, this pilot.
+    const manifest = contentManifestFor({ mode: 'swarm', arenaId, playerShipId: 'ship_mule' });
+    const named = (family) => new Set(manifestFamily(manifest, family).map((entry) => entry.id));
+    const hulls = named('enemy-hull');
+    const wrecks = named('enemy-wreck');
+    const shots = named('weapon-projectile');
+    const fielded = new Set();
+    for (let wave = 1; wave <= SWARM_WAVE_MAX; wave += 1) {
+      for (const id of swarmEligibleEnemyIds(wave)) fielded.add(id);
+      for (const id of swarmCastIdsFor(wave)) fielded.add(id);
+      const boss = swarmBossFor(wave, arenaId);
+      if (boss) for (const pkg of bossPackagesFor(boss)) fielded.add(pkg.enemyId);
+    }
+    assert.ok(fielded.size > 20, 'the room fields a real cast');
+    for (const id of fielded) {
+      assert.ok(hulls.has(id), `${arenaId}: hull ${id}`);
+      assert.ok(wrecks.has(id), `${arenaId}: wreck of ${id}`);
+      for (const weapon of ENEMY_BY_ID.get(id)?.weapons || []) {
+        if (weapon?.id) assert.ok(shots.has(weapon.id), `${arenaId}: ${id} fires ${weapon.id}`);
+      }
+    }
+    assert.deepEqual([...named('pickup')].sort(), SWARM_DROP_DEFS.map((drop) => drop.id).sort(), `${arenaId}: drops`);
+    assert.deepEqual([...named('arena-set')], [arenaId], 'only the chosen room is loaded');
+    assert.deepEqual([...named('player-hull')], ['ship_mule']);
   }
-  assert.equal(manifest.counts.stowaway, 1);
-  assert.equal(manifest.preparation, undefined, 'preparation is attached only after the stock pass settles');
 });
 
 test('solid census entries identify the exact gate and remain capped', () => {

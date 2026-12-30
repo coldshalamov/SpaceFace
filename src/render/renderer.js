@@ -173,10 +173,9 @@ import { wreckIsHauled } from './haulPresentation.js';
 import {
   releaseCanvasPrefetch, asteroidLeafResources, asteroidPoolWarmResources,
   buildAsteroidLeafWarmGroup, combatSpawnableExemplarSpecs, createVisualFactory,
-  hulkExemplarSpecsForShips, instantiatePackagedPrimitives, setEnvMapForShips, setFactoryEventBus,
+  instantiatePackagedPrimitives, setEnvMapForShips, setFactoryEventBus,
   setFactoryPresentationNow, staticMergeGeometryCacheStats, updateHulkEmber,
   upgradeBareRockMaterials, wreckPackagedFile,
-  wreckVisualExemplarSpecs,
 } from './visualFactory.js';
 import { createOpeningStandInWarmSubject, installVisualOverrides, materializeBoundaryResolvingMarker, releaseAdmissionStandInFallback, resolvingMarkerFallbackCount, setBoundaryStandInResolver, setStandInUploadRenderer, upgradeAdmissionStandIn } from './visualOverrides.js';
 import {
@@ -414,7 +413,7 @@ import { releaseFoundryBodyTint } from './arenaSets/foundrySet.js';
 import { joinStandInBatch, leaveStandInBatch, syncStandInBatches } from './standInBatch.js';
 import { arenaStageRunForEntry } from './arenaSets/arenaStageSet.js';
 import { tickLampBus } from './lampBus.js';
-import { WEAPONS, WEAPON_BY_ID } from '../data/weapons.js';
+import { WEAPON_BY_ID } from '../data/weapons.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import {
   MANIFEST_BODY_FAMILY_FEEDER,
@@ -1515,86 +1514,6 @@ function runManifestProjectileSpec(weapon, id) {
       damageType: weapon.damageType || 'energy',
       kind: weapon.tracking === 'homing' || /missile|torpedo/i.test(weapon.id) ? 'missile' : 'bullet',
     },
-  };
-}
-
-/**
- * C3-in-miniature for the survival loading shell: the content a run can put on screen,
- * named before the veil lifts. The reserve rows own exact live-body preparation; the
- * bounded cook owns the generic exemplar bodies named here. Keeping the roster explicit
- * lets the gate test coverage instead of trusting several independent warm paths.
- */
-export function buildRunContentManifest(state, wavePlan, rows) {
-  const entries = [];
-  const seen = new Set();
-  const add = (family, spec, preparation, extra = null) => {
-    if (!spec) return null;
-    const def = (spec.data && (spec.data.defId || spec.data.typeId || spec.data.weaponId || spec.data.kind)) || null;
-    const key = `${family}:${spec.id ?? `${spec.type}:${def}`}`;
-    if (seen.has(key)) return null;
-    seen.add(key);
-    const entry = {
-      key, family, id: spec.id ?? null, type: spec.type || null, def,
-      preparation,
-      ...(extra || {}),
-    };
-    entries.push(entry);
-    return entry;
-  };
-  for (const row of rows || []) {
-    const family = row?.exemplar?.type === 'asteroid' ? 'arena-geology' : 'wave-body';
-    add(family, row.exemplar, 'flight-stock-exact-instance', {
-      stockKey: row.key, capacity: row.capacity, warmCount: row.warmCount,
-      stowawayCount: row.stowawayCount || 0,
-    });
-    if ((row.stowawayCount || 0) > 0) {
-      add('stowaway', { ...row.exemplar, id: `${row.key}:stowaway` }, 'flight-stock-exact-instance', {
-        stockKey: row.key, seats: row.stowawayCount,
-      });
-    }
-  }
-  const shipSpecs = (rows || []).map((row) => row && row.exemplar)
-    .filter((spec) => spec && spec.type === 'ship');
-  for (const spec of combatSpawnableExemplarSpecs('run-manifest:spawnable:')) {
-    const family = spec.type === 'pickup' ? 'drops-pickups'
-      : spec.type === 'freighter' || spec.type === 'payload' ? 'freight'
-        : 'arena-prop';
-    add(family, spec, 'bounded-cook-exemplar');
-  }
-  for (const spec of wreckVisualExemplarSpecs('run-manifest:wreck:')) add('wreck', spec, 'bounded-cook-exemplar');
-  for (const spec of hulkExemplarSpecsForShips(shipSpecs, 'run-manifest:hulk:')) add('wreck', spec, 'bounded-cook-exemplar');
-  const weaponIds = new Set();
-  const collectWeapons = (spec) => {
-    for (const weapon of spec?.data?.weapons || []) {
-      const id = weapon && (weapon.defId || weapon.id);
-      if (typeof id === 'string' && id) weaponIds.add(id);
-    }
-  };
-  for (const spec of shipSpecs) collectWeapons(spec);
-  const player = state?.entities?.get?.(state.playerId) || null;
-  collectWeapons(player);
-  // The armory can refit the player between rounds, so the run manifest covers the
-  // bounded weapon catalog rather than only the loadout that happened to be mounted.
-  for (const weapon of WEAPONS) if (weapon && weapon.id) weaponIds.add(weapon.id);
-  for (const weaponId of weaponIds) {
-    const weapon = WEAPON_BY_ID.get(weaponId);
-    if (weapon) add('projectile', runManifestProjectileSpec(weapon, `run-manifest:projectile:${weapon.id}`), 'bounded-cook-exemplar');
-  }
-  if (player) add('player', player, 'opening-exact-instance');
-  for (const entity of state?.entities?.values?.() || []) {
-    if (!entity || entity.alive === false || entity.id === state.playerId) continue;
-    if (!solidPresentationFamily(entity)) continue;
-    add('arena-solid', entity, 'opening-exact-instance');
-  }
-  const counts = {};
-  for (const entry of entries) counts[entry.family] = (counts[entry.family] || 0) + 1;
-  return {
-    schema: 'spaceface.runContentManifest.v1',
-    wave: wavePlan?.swarm?.wave ?? state?.run?.wave ?? null,
-    arenaId: state?.run?.arenaId ?? null,
-    seed: state?.run?.seed ?? null,
-    entries,
-    counts,
   };
 }
 
@@ -22614,32 +22533,8 @@ export const render = {
 
 Object.assign(render, rendererFoundrySet, rendererShadows);
 
-/** Retained for the separate mesh residency hold and existing importers. */
+/** Mesh residency hold after a sector arrival. */
 export const SECTOR_ARRIVAL_PUBLISH_HOLD_SECONDS = 1.5;
-
-/** Compatibility entry for explicit publication callers. Live draws own submission. */
-export function releaseDeferredPipelineAdmissionsAfterVeil(owner) {
-  const state = owner?.state;
-  if (state?.mode !== 'flight' || owner._contextLost || state.render?.contextLost) return false;
-  const session = getLoadSession(owner);
-  if (session.aborted || session.holds.firstFlightDeferred === false) return false;
-  const requirement = getLoadRequirement(session);
-  if (requirement) {
-    armOpeningPublication(state, session, requirement);
-    return !session.holds.firstFlightDeferred;
-  }
-  // Standalone render hosts without a world have no launch requirement.
-  if (state.world || session.veil.holdsSim || !state.render?.resumeDeferredPipelineAdmissions) return false;
-  // A worldless host explicitly services the queue. Its first service
-  // after a jump arms the next frame, without consulting a clock.
-  if (session.holds.firstFlightDeferred === null) {
-    session.holds.firstFlightDeferred = true;
-    return false;
-  }
-  session.holds.firstFlightDeferred = false;
-  void state.render.resumeDeferredPipelineAdmissions({ force: true });
-  return true;
-}
 
 /**
  * The paint latch that releases the mesh-streaming defer armed by mode:changed -> 'flight'.
@@ -22724,10 +22619,7 @@ export async function armSectorArrivalPublishRelease(owner, capturePlan, current
   if (!state?.render || owner._contextLost || state.render.contextLost) return owner;
   const session = getLoadSession(owner);
   if (session.aborted || (state.mode !== 'flight' && state.mode !== 'paused')) return owner;
-  if (!state.world) {
-    session.holds.firstFlightDeferred = null;
-    return owner;
-  }
+  if (!state.world) return owner;
   // The session survives a jump, but programs owned by the departed sector can
   // be disposed. Capture the destination before the sector shell lets flight resume.
   const live = Number.isFinite(session.paint.firstPlayableFrameAt);
