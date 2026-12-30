@@ -177,6 +177,34 @@ test('a twist rolls once in the chosen direction, including twist and lift in a 
   }
 });
 
+test('Chase hands both axes to the pilot together and slides on a held roll', () => {
+  const { state, host, fly } = rig();
+  const pad = createChaseTrackpad(d => host.ingestLaneDomEvent(d));
+  state.settings.gameplay.chaseTrackpad = 'scroll';
+  const swipe = { deltaMode: 0, deltaX: -20, deltaY: -10 };
+  pad.tick('scroll', 0);
+  pad.wheel(swipe, 10);
+  pad.tick('scroll', 11);
+  fly('KeyW');
+  assert.equal(state.input.turnIntent, 0);
+  fly('KeyA');
+  assert.equal(state.input.pitchIntent, 0);
+  fly('ShiftLeft');
+  const turn = state.input.turnIntent;
+  assert.ok(turn > 0 && state.input.pitchIntent > 0);
+  fly('Space');
+  state.simTime += 0.2;
+  fly('Space', 'KeyA');
+  assert.equal(state.input.moveX, -1);
+  assert.equal(state.input.turnIntent, 0);
+  assert.equal(state.input.pitchIntent, 0);
+  fly('Space');
+  assert.equal(state.input.moveX, turn);
+  assert.equal(state.input.turnIntent, 0);
+  fly();
+  assert.equal(state.input.turnIntent, turn);
+});
+
 test('opt-in scroll steering centres on silence and cannot take a mouse notch, pinch or overhead helm', () => {
   const { state, host, fly } = rig();
   const pad = createChaseTrackpad(d => host.ingestLaneDomEvent(d));
@@ -188,11 +216,13 @@ test('opt-in scroll steering centres on silence and cannot take a mouse notch, p
     assert.equal(pad.wheel({ ...swipe, ...patch }, 10), false);
   }
   assert.equal(pad.wheel(swipe, 20), true);
+  assert.equal(pad.wheel({ ...swipe, shiftKey: true }, 21), true, 'boost during a swipe keeps steering');
   assert.equal(pad.wheel({ ...swipe, deltaX: -95 }, 21), true, 'a fast swipe must not reel the Rope');
   pad.tick('scroll', 21);
   fly();
   assert.ok(state.input.turnIntent > 0 && state.input.pitchIntent < 0);
   pad.tick('scroll', 120);
+  assert.equal(pad.wheel({ ...swipe, shiftKey: true }, 120), false, 'a new Shift-wheel stays available');
   fly();
   assert.equal(state.input.turnIntent, 0);
   pad.wheel(swipe, 130);

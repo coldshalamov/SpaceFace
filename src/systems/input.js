@@ -2809,12 +2809,16 @@ export const input = {
       tpTurn = 0; tpMoveZ = 0; tpMoveX = 0;
     }
 
-    inp.turnIntent = kbdTurn || gpTurn || tpTurn || stick?.turn || 0;
+    // The trackpad is one helm. A held direction takes both axes until
+    // release, while boost, fire and a deliberate twist remain independent.
+    const trackpad = stick && !(saucerKeys || kbdTurn || kbdMoveX || kbdMoveZ
+      || gpTurn || gpMoveX || gpMoveZ || tpTurn || tpMoveX || tpMoveZ) ? stick : null;
+    inp.turnIntent = kbdTurn || gpTurn || tpTurn || (!sliding && trackpad?.turn) || 0;
     inp.turnIntentFromAim = false;
     // Independent's turn follows a screen direction. It isn't a request
     // to wind the line. Read the winning axes so keyboard takeover clears it.
     acts.directionalStick = screenDrive && !linkedAim && !!(gpMoveX || gpMoveZ);
-    inp.moveX = kbdMoveX || gpMoveX || tpMoveX;
+    inp.moveX = kbdMoveX || gpMoveX || tpMoveX || (sliding && trackpad?.turn) || 0;
     // The roll's double flick: the owning device's raw sideways travel (move stick or touch thumb),
     // never the blended turnIntent, so autopilots, assists and aim-steering cannot roll the ship.
     // The keyboard never feeds it: Space is the whole gesture there. Present only while live, so
@@ -2827,7 +2831,7 @@ export const input = {
     // drive direction, not the drive scheme's brake gesture.
     if (chase) {
       // Keep stick-down out of reverse, the S brake and the travel-burn cancel path.
-      inp.pitchIntent = -(kbdMoveZ || gpMoveZ || tpMoveZ) || stick?.pitch || 0;
+      inp.pitchIntent = -(kbdMoveZ || gpMoveZ || tpMoveZ) || trackpad?.pitch || 0;
       inp.moveZ = 0;
     } else {
       delete inp.pitchIntent;

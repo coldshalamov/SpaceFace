@@ -94,10 +94,12 @@ export function createChaseTrackpad(send, bridge = globalThis.window?.spacefaceT
     },
     wheel(e, now) {
       if (origin) return true; // Ignore the OS's copy of a native gesture.
-      if ((mode !== 'scroll' && !fallback) || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.deltaMode !== 0) return false;
+      if ((mode !== 'scroll' && !fallback) || e.ctrlKey || e.metaKey || e.altKey || e.deltaMode !== 0) return false;
       const { deltaX: x, deltaY: y } = e;
       if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
-      if (now - scrollAt > 90 && Math.max(Math.abs(x), Math.abs(y)) >= 90) return false;
+      // Shift boosts a swipe already in progress. A fresh Shift-wheel
+      // gesture still belongs to the ordinary wheel bindings.
+      if (now - scrollAt > 90 && (e.shiftKey || Math.max(Math.abs(x), Math.abs(y)) >= 90)) return false;
       // Scroll events expose motion but no contact IDs or lift. Ignore the
       // momentum tail and let the stick centre when the stream ends.
       if (Math.hypot(x, y) >= 2) {
