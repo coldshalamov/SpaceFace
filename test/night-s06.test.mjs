@@ -1,14 +1,13 @@
 // NIGHT-2 S06 — retire aborted request listeners in every port-loss case
-// (worker crash, port close, cancel during reply, barrier reply after loss,
+// (worker crash, port close, giving up during reply, barrier reply after loss,
 // reused numeric id) without replaying posted mutations, keeping a later
 // explicit request usable. Drives the real createSaveClient /
 // createCampaignSaveClient / createPageSaveHost seams against counting
 // fake ports and a fake writer (shaped on save-worker-reconnect.test.mjs).
 //
 // Fail-on-before pins: handler/listener retirement counts, a throwing
-// waiter stranding the rest of a client close, a throwing cancel post
-// escaping retirement, posted-id reuse silently returning a request, and
-// the sender waiter hung when the writer crashes inside the detach window
+// waiter stranding the rest of a client close, posted-id reuse silently
+// returning a request, and the sender waiter hung when the writer crashes inside the detach window
 // (its onFailure was disarmed by link close before the detach landed).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -91,8 +90,7 @@ test('reply settles once with the exact payload and retires every request listen
   port.deliver(payload);
   assert.equal(seen.length, 1, 'duplicate reply is dropped by pending absence');
   request.close();
-  assert.equal(port.posted.filter(message => message.type === 'cancel').length, 0,
-    'closing after the reply posts no cancel');
+  assert.equal(port.posted.length, 1, 'closing after the reply posts nothing');
 
   client.close();
   assert.deepEqual(reasons, ['save_client_closed']);
@@ -120,11 +118,10 @@ test('client close rejects every waiter once even when one handler throws or re-
 
   client.close();
   assert.deepEqual(order, [['a'], ['b', 'save_client_closed'], ['c', 'save_client_closed'], ['closed', 'save_client_closed']],
-    'pending is cleared before callbacks: the re-entered cancel is a no-op, the snapshot still rejects b once, and the throw cannot strand c or onClose');
+    'pending is cleared before callbacks: the re-entered close is a no-op, the snapshot still rejects b once, and the throw cannot strand c or onClose');
   assert.equal(b.onmessage, null);
   assert.equal(b.onerror, null, 'every snapshot handler is retired before invocation');
-  assert.equal(port.posted.filter(message => message.type === 'cancel').length, 0,
-    'no cancel is posted to the already-closed port during retirement');
+  assert.equal(port.posted.length, 3, 'nothing is posted to the already-closed port during retirement');
 
   port.fire('close');
   port.deliver({ id: 3, type: 'file_result', result: 'late' });
@@ -133,27 +130,25 @@ test('client close rejects every waiter once even when one handler throws or re-
     'late close and reply after retirement change nothing');
 });
 
-test('cancel during reply settles the waiter once in either order and never throws past retirement', async () => {
+test('giving up a wait settles the waiter once, before or after its reply', async () => {
   const port = new FakePort();
   const client = createSaveClient(port);
 
-  // Cancel first: the late reply is dropped, the waiter is not notified.
+  // Given up first: the late reply is dropped, the waiter is not notified.
   const cancelled = client.openRequest(1);
   const cancelledCalls = [];
   cancelled.onmessage = () => cancelledCalls.push('message');
   cancelled.onerror = () => cancelledCalls.push('error');
   cancelled.postMessage({ type: 'file', id: 1, payload: {} });
   cancelled.close();
-  assert.deepEqual(port.posted.at(-1), { id: 1, type: 'cancel' });
   assert.equal(cancelled.onmessage, null);
   assert.equal(cancelled.onerror, null);
   cancelled.close();
-  assert.equal(port.posted.filter(message => message.type === 'cancel').length, 1,
-    'double cancel posts exactly one cancel');
+  assert.equal(port.posted.length, 1, 'giving up the wait tells the writer nothing');
   port.deliver({ id: 1, type: 'file_result', result: 'late' });
-  assert.deepEqual(cancelledCalls, [], 'late reply after cancel is dropped silently');
+  assert.deepEqual(cancelledCalls, [], 'late reply after giving up is dropped silently');
 
-  // Reply first: the later cancel is a no-op and posts nothing.
+  // Reply first: giving up afterwards is a no-op and posts nothing.
   const answered = client.openRequest(2);
   const answeredCalls = [];
   answered.onmessage = ({ data }) => answeredCalls.push(data.result);
@@ -162,19 +157,8 @@ test('cancel during reply settles the waiter once in either order and never thro
   port.deliver({ id: 2, type: 'file_result', result: 'ok' });
   answered.close();
   assert.deepEqual(answeredCalls, ['ok']);
-  assert.equal(port.posted.filter(message => message.type === 'cancel').length, 1);
-
-  // A cancel whose post is refused still retires the request.
-  const refused = client.openRequest(3);
-  const refusedCalls = [];
-  refused.onmessage = () => refusedCalls.push('message');
-  refused.postMessage({ type: 'file', id: 3, payload: {} });
-  port.throwNextPost = true;
-  assert.doesNotThrow(() => refused.close(), 'cancel post failure must not escape retirement');
-  assert.equal(refused.onmessage, null);
-  port.deliver({ id: 3, type: 'file_result', result: 'late' });
-  assert.deepEqual(refusedCalls, []);
-  assert.ok(client.openRequest(4), 'the client stays usable after a refused cancel post');
+  assert.equal(port.posted.length, 2);
+  assert.ok(client.openRequest(3), 'the client stays usable');
 });
 
 test('a posted id cannot be reused on the same port; a never-posted id still can', async () => {
@@ -191,8 +175,7 @@ test('a posted id cannot be reused on the same port; a never-posted id still can
   port.throwNextPost = true;
   assert.throws(() => refused.postMessage({ type: 'file', id: 2, payload: {} }), /port post refused/);
   refused.close();
-  assert.equal(port.posted.filter(message => message.type === 'cancel' && message.id === 2).length, 0,
-    'a request that never left posts no cancel');
+  assert.equal(port.posted.length, 1, 'a request that never left posts nothing');
   const reused = client.openRequest(2);
   assert.ok(reused, 'the never-posted id is reusable, as before');
   assert.throws(() => client.openRequest(2), /Duplicate save request/,
