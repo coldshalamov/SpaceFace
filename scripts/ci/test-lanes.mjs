@@ -32,10 +32,10 @@ export const allTests = () => globSync('test/**/*.test.mjs').map((file) => file.
 export function shardFiles(shard, shards, files) {
   const quick = shards - SLOW_SHARDS;
   if (!Number.isInteger(shard) || !(quick > 0) || shard < 1 || shard > shards) throw new Error('--shard=<number>/<count> is required');
-  const missing = SLOW_TESTS.filter((file) => !files.includes(file));
-  if (missing.length) throw new Error(`Take these off SLOW_TESTS, they are gone: ${missing.join(', ')}`);
+  // A slow test that was renamed still runs, in the quick lane. ci-failures-report.test.mjs names the
+  // stale line; stopping here would cost every shard its results.
   return shard > quick
-    ? SLOW_TESTS.filter((_, i) => i % SLOW_SHARDS === shard - quick - 1)
+    ? SLOW_TESTS.filter((file) => files.includes(file)).filter((_, i) => i % SLOW_SHARDS === shard - quick - 1)
     : files.filter((file) => !SLOW_TESTS.includes(file)).filter((_, i) => i % quick === shard - 1);
 }
 

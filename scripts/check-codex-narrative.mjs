@@ -139,6 +139,13 @@ assert.ok(GRAFFITI.GANG_DIDNT_MAKE_IT, 'GRAFFITI.GANG_DIDNT_MAKE_IT must exist (
     assert.match(root.textContent, /Nothing in the codex by that name\./, 'an empty search says so');
     root.querySelectorAll('button').find((key) => /Clear the search/.test(key.textContent)).click();
     assert.ok(rowIds().length > 0, 'and one key brings the list back');
+
+    // The same search finds the line once it has been heard.
+    ctx.state.story.seenComms = { ...ctx.state.story.seenComms, [COMMS.traps[0].id]: true };
+    screen.onShow(ctx);
+    root.querySelectorAll('button').find((key) => /^Comms/.test(key.textContent)).click();
+    type(COMMS.traps[0].text);
+    assert.deepEqual(rowIds().filter(Boolean), [`comm:traps:${COMMS.traps[0].id}`], 'a trap line the pilot has heard is found');
   } finally {
     dom.restore();
   }

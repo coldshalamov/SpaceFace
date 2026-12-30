@@ -164,7 +164,10 @@ test('the shards together run every test file once, with the long ones in the sl
   assert.deepEqual(shards.flat().sort(), [...files].sort());
   assert.ok(shards.every((list) => list.length), 'an empty shard would run whatever node finds');
   assert.deepEqual(shards.slice(-SLOW_SHARDS).flat().sort(), [...SLOW_TESTS].sort());
-  assert.throws(() => shardFiles(1, 14, files.slice(1)), /they are gone: test/);
+  const renamed = [...files.slice(1), 'test/renamed.test.mjs'];
+  assert.deepEqual(Array.from({ length: 14 }, (_, i) => shardFiles(i + 1, 14, renamed)).flat().sort(), [...renamed].sort(),
+    'a renamed slow test costs no other test its run');
   assert.throws(() => shardFiles(15, 14, files), /--shard/);
-  assert.doesNotThrow(() => shardFiles(1, 14, allTests()), 'every slow test still exists');
+  const all = allTests();
+  assert.deepEqual(SLOW_TESTS.filter((file) => !all.includes(file)), [], 'take these off SLOW_TESTS, they are gone');
 });
