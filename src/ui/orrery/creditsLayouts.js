@@ -1,9 +1,6 @@
 // ORRERY composition owned by the Credits screen (design/frontend/ORRERY.md §6 Meta —
-// "Credits: Scroll Reveal over the Drift Field"). Credits keeps its own orrery here because the
-// emblem's geometry is section-count-driven: the shared settingsLayouts.credits orrery pinned a
-// five-section step (72°), and credits now carries six sections — bodies 01 and 06 landed on the
-// same angle and printed over each other (ui-bench credits, 2026-10-24). This one derives the step
-// from the section list, so any section count spreads its bodies evenly on the orbit.
+// "Credits: Scroll Reveal over the Drift Field"). The emblem's orrery derives its step from the
+// section list, so any section count spreads its bodies evenly on the orbit.
 //
 // The screen's own sheet (styles/credits.css) and the shared sheet injected by
 // settingsLayouts.js style the classes used here; keep those class names stable.
