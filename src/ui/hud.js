@@ -30,7 +30,7 @@ import { createTargetPanel, projectHudContact, targetDisplayName, authoredSiteRo
 import { createFloatingText } from './floatingText.js';
 import { AVOID_SELECTORS, afterLayout, createAvoidRects, flightWarningByState, invalidateAvoidRects, setHudGeometry } from './hudAvoidRects.js';
 import { createHudGeometry } from './hudGeometry.js';
-import { avoidSelectedTargetObstacles, GOAL_EDGE_LABEL_MAX_WIDTH, placeGoalEdgeMarker, resolveObjectiveEdgePlacement, TARGET_EDGE_LABEL_MAX_WIDTH } from './hudEdgeMarkerPlacement.js';
+import { avoidSelectedTargetObstacles, GOAL_EDGE_LABEL_MAX_WIDTH, placeGoalEdgeMarker, resolveObjectiveEdgePlacement, TARGET_EDGE_LABEL_MAX_WIDTH, TARGET_EDGE_OWNER } from './hudEdgeMarkerPlacement.js';
 export { avoidSelectedTargetObstacles };
 import {
   setAttr,
@@ -83,7 +83,7 @@ import { VENUE_SECTOR_ID as COUNTERWEIGHT_SECTOR_ID } from '../features/counterw
 import { isRunSealed } from '../core/runSeal.js';
 import { SEMANTIC_PALETTE, getMotionReduced, getFlashReduced } from './accessibility.js';
 import { enemyMindTell } from '../presentation/enemyMindTells.js';
-import { resolvePlottedSeamWorkpoint, resolveObjectiveGatePresentation, resolveCrossSectorGateFix } from './navigationWaypoint.js';
+import { resolvePlottedSeamWorkpoint, resolveObjectiveGatePresentation, resolveCrossSectorGateFix, waypointMarksBody } from './navigationWaypoint.js';
 import { createVisorDockCue } from './orrery/visorDockCue.js';
 import { flightGuidanceKey, projectFlightGuidance, refreshFlightPose, stationDisplayName } from './berthOffer.js';
 import { createFlightHelm, noteUndockForBerthOffer } from './flightHelm.js';
@@ -2867,7 +2867,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     arrowLabel.appendChild(goalName);
     arrowLabel.appendChild(goalReadings);
   }
-  const targetMarkerRecord = { bounds: {} };
+  const targetMarkerRecord = { bounds: { owner: TARGET_EDGE_OWNER } };
   const targetEdgeClassify = {};
   // These edge markers are presenters, not detached model objects. They must enter the HUD tree
   // when the HUD mounts; otherwise perfect edge geometry is written into nodes nobody can see.
@@ -6197,8 +6197,8 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     }
     const basePlacement = resolveFlightEdgePlacement(w, h, proj, 34, objectiveEdgeBase)
       || resolveObjectiveEdgePlacement(w, h, pilot, wp, 34, objectiveEdgeBase);
-    if (!basePlacement) {
-      setDisplay(arrow, false);
+    if (!basePlacement || (targetEdge.style.display !== 'none' && waypointMarksBody(state, waypoint, frameContact.selection))) {
+      setDisplay(arrow, false); // the target's own label already points at this body
       return;
     }
     objectiveEdgeRecord.x = basePlacement.x;
@@ -6244,11 +6244,11 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       // The goal strip is laid out against the screen edge minus every fixed HUD panel. Its own
       // row (below) still yields to transient overlays such as a decision card or touch controls.
       const labelBox = geometry.rect(arrowLabel);
-      const overlays = getFlightTextObstacles() || [];
+      const overlays = targetEdge.style.display === 'none' ? getFlightTextObstacles() : [...getFlightTextObstacles(), targetMarkerRecord.bounds];
       placeGoalEdgeMarker(marker, text, w, h, boxes.panels || [], labelBox, overlays);
       const transient = overlays.filter((obstacle) =>
         obstacle && (obstacle.owner === 'touch-control' || obstacle.owner === 'swarm-callout'
-          || obstacle.owner === 'decision'));
+          || obstacle.owner === 'decision' || obstacle.owner === TARGET_EDGE_OWNER));
       avoidSelectedTargetObstacles(marker, text, transient, h, null, null,
         Math.min(GOAL_EDGE_LABEL_MAX_WIDTH, w - 80), labelBox);
       return;

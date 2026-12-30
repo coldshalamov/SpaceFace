@@ -45,6 +45,9 @@ export function resolveObjectiveEdgePlacement(width, height, player, target, mar
 export const GOAL_EDGE_LABEL_MAX_WIDTH = 440;
 export const TARGET_EDGE_LABEL_MAX_WIDTH = 360; // .sf-objarrow--edge .sf-objarrow__label in hud.css
 
+// The HUD's own box for the selected target's edge label, so the goal label can step clear of it.
+export const TARGET_EDGE_OWNER = 'target-edge';
+
 // The chevron anchor can clear a panel while its caption still crosses it. Reserve the whole
 // selected bearing against cached instrument, minimap and touch boxes, keeping the camera angle.
 export function avoidSelectedTargetObstacles(marker, text, obstacles, height, radar = null, instruments = null,
@@ -70,7 +73,7 @@ export function avoidSelectedTargetObstacles(marker, text, obstacles, height, ra
     for (let i = -1; i <= cards.length + 1; i++) {
       const rect = i === -1 ? helm : i === 0 ? radar : i === 1 ? instruments : cards[i - 2];
       if (!rect || (i >= 2 && rect.owner !== 'touch-control' && rect.owner !== 'swarm-callout'
-        && rect.owner !== 'decision' && rect.owner !== 'utility')) continue;
+        && rect.owner !== 'decision' && rect.owner !== 'utility' && rect.owner !== TARGET_EDGE_OWNER)) continue;
       if (left < rect.right && right > rect.left && y - above < rect.bottom && y + below > rect.top) {
         blocked = rect; break;
       }
@@ -83,11 +86,14 @@ export function avoidSelectedTargetObstacles(marker, text, obstacles, height, ra
   }
   marker.y = y;
   // Warnings are placed later in this frame. Share the whole footprint without a layout read.
-  if (marker.bounds) {
-    marker.bounds.x = left;
-    marker.bounds.y = y - above;
-    marker.bounds.width = right - left;
-    marker.bounds.height = above + below;
+  const bounds = marker.bounds;
+  if (bounds) {
+    bounds.x = bounds.left = left;
+    bounds.y = bounds.top = y - above;
+    bounds.width = right - left;
+    bounds.height = above + below;
+    bounds.right = right;
+    bounds.bottom = y + below;
   }
   return marker;
 }
@@ -211,12 +217,12 @@ export function placeGoalEdgeMarker(marker, text, width, height, panels, labelBo
     const minT = horizontalMotion ? inset + 8 - base.left : 8 - base.top;
     const maxT = horizontalMotion ? w - inset - 8 - base.right : h - 8 - base.bottom;
     const blocked = [];
-    // An alert can span several lines at the top. Reserve its measured
-    // width as a panel, using the HUD snapshot without another layout read.
+    // An alert can span several lines at the top, and the selected target's label can hold this
+    // same edge. Reserve both like panels, using boxes the HUD already has.
     for (let j = 0; j < panels.length + overlays.length; j++) {
       const fixed = j < panels.length;
       const panel = fixed ? panels[j] : overlays[j - panels.length];
-      if (!fixed && panel?.owner !== 'alert') continue;
+      if (!fixed && panel?.owner !== 'alert' && panel?.owner !== TARGET_EDGE_OWNER) continue;
       if (horizontalMotion) {
         if (panel.bottom > base.top - EDGE_MARKER_PANEL_GAP
           && panel.top < base.bottom + EDGE_MARKER_PANEL_GAP) {

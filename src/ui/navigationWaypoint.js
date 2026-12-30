@@ -245,6 +245,11 @@ export function resolveWaypointPresentationPosition(state, waypoint) {
   return fallback && Number.isFinite(fallback.x) && Number.isFinite(fallback.z) ? fallback : null;
 }
 
+/** True when the waypoint rides this live body, so its goal label would name what a target label already names. */
+export function waypointMarksBody(state, waypoint, body) {
+  return !!(body && body.pos) && resolveWaypointPresentationPosition(state, waypoint) === body.pos;
+}
+
 /**
  * The live entity a freshly authored course aimed at, or null. The course owner (`world._onSetCourse`)
  * binds this as the waypoint's `presentationEntityId` so every surface that resolves through

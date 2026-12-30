@@ -457,6 +457,67 @@ test('the Lockjaw bearing clears the two-line asteroid warning and returns when 
   }
 });
 
+function labelBox(fx, el) {
+  const match = /translate3d\((-?[\d.]+)px,(-?[\d.]+)px/.exec(el.style.transform);
+  const x = Number(match[1]), y = Number(match[2]), width = Math.max(80, el.querySelector('.sf-objarrow__label').textContent.length * 8);
+  if (el.dataset.edge === 'left') return { left: x - 5, right: x + 20 + width, top: y - 5, bottom: y + 21 };
+  if (el.dataset.edge === 'right') return { left: x - 4 - width, right: x + 21, top: y - 5, bottom: y + 21 };
+  const top = el.dataset.edge === 'top';
+  return { left: x + 8 - width / 2, right: x + 8 + width / 2, top: top ? y - 5 : y - 30, bottom: top ? y + 46 : y + 21 };
+}
+
+function selectOffscreenRock(fx, pos) {
+  const rock = { id: 'rock', type: 'asteroid', name: 'Silicate Asteroid', alive: true, radius: 12, pos, vel: { x: 0, z: 0 }, data: {} };
+  fx.state.entities.set(rock.id, rock);
+  fx.state.entityList.push(rock);
+  fx.state.player.targetId = rock.id;
+  fx.state.player.targetKind = 'object';
+  return rock;
+}
+
+test('a goal and a selected target on the same bearing keep two readable labels', () => {
+  for (const [name, at] of [['top right', { x: 1262, y: -300 }], ['right', { x: 2400, y: 300 }],
+    ['left', { x: -900, y: 380 }], ['top', { x: 800, y: -900 }], ['bottom', { x: 700, y: 1900 }]]) {
+    const fx = mountArrowFixture({ viewport: [1280, 720],
+      worldToScreen: (point, out = {}) => Object.assign(out, point?.x || point?.z
+        ? { ...at, onScreen: false } : { x: 640, y: 360, onScreen: true }) });
+    try {
+      selectOffscreenRock(fx, { x: 380, z: 5 });
+      fx.state.nav.waypoint = { kind: 'navigation', label: 'Loose rock', pos: { x: 384, z: 9 } };
+      for (let i = 0; i < 4; i += 1) fx.step();
+      const target = fx.doc.querySelector('.sf-target-edge');
+      const goal = fx.arrow();
+      assert.equal(target.style.display === 'none', false, `${name}: the target keeps its label`);
+      assert.equal(goal.style.display === 'none', false, `${name}: the goal keeps its label`);
+      const a = labelBox(fx, target), b = labelBox(fx, goal);
+      assert.ok(a.left >= b.right || a.right <= b.left || a.top >= b.bottom || a.bottom <= b.top,
+        `${name}: the labels overlap ${JSON.stringify([a, b])}`);
+    } finally {
+      fx.restore();
+    }
+  }
+});
+
+test('a goal bound to the selected body shares its one label and returns when the target drops', () => {
+  const fx = mountArrowFixture({ viewport: [1280, 720],
+    worldToScreen: (point, out = {}) => Object.assign(out, point?.x || point?.z
+      ? { x: 2400, y: 40, onScreen: false } : { x: 640, y: 360, onScreen: true }) });
+  try {
+    const rock = selectOffscreenRock(fx, { x: 380, z: 5 });
+    fx.state.nav.waypoint = { kind: 'navigation', label: 'Loose rock', pos: { x: 380, z: 5 },
+      targetEntityId: rock.id, presentationEntityId: rock.id };
+    for (let i = 0; i < 4; i += 1) fx.step();
+    assert.notEqual(fx.doc.querySelector('.sf-target-edge').style.display, 'none');
+    assert.equal(fx.arrow().style.display, 'none', 'one body wears one label');
+    fx.state.player.targetId = null;
+    for (let i = 0; i < 4; i += 1) fx.step();
+    assert.equal(fx.doc.querySelector('.sf-target-edge').style.display, 'none');
+    assert.notEqual(fx.arrow().style.display, 'none', 'the goal label comes back');
+  } finally {
+    fx.restore();
+  }
+});
+
 // Feed both bearings through the same north-up view. The HUD uses the
 // committed camera projection when one exists, including for offscreen marks.
 function northUp(point) {
