@@ -403,7 +403,7 @@ export class ManeuverPlanner {
     const contactSource = contactIndex;
     // Two unequal hulls holding one slot behind a narrow gap queue by hull clearance.
     // A wide gap or a solo hull keeps the shared slot. collisionRadius is never written.
-    if (!choreo && intent.breakFormation !== true
+    if (!choreo && intent.breakFormation !== true && intent.ownSlot !== true
       && (intent.kind === ManeuverKind.HOLD || intent.kind === ManeuverKind.FORMATION)) {
       const queued = queuedGapSlot(
         selfPose,

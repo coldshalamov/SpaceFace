@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { ContactKind, ManeuverKind } from '../src/ai/contracts.js';
+import { ActivityKind, ContactKind, ManeuverKind } from '../src/ai/contracts.js';
+import { movementForActivity } from '../src/ai/doctrine.js';
 import { gapWaitingPositions, ManeuverPlanner } from '../src/ai/maneuver.js';
 
 const SEED = 4242;
@@ -121,6 +122,24 @@ test('unequal hulls queue behind a narrow gap by clearance and do not share the 
   const wideReq = hold(1, left, [right, ...wide], { x: anchor.x, z: anchor.z });
   assert.ok(Math.abs(wideReq.forceLocal.forward) < 0.05 && Math.abs(wideReq.forceLocal.right) < 0.05,
     'a gap wide enough for both hulls abreast keeps the shared anchor');
+});
+
+test('a hull with a work mark of its own goes to it past a narrow gap', () => {
+  const rocks = [rock(90, 0, 20), rock(91, 50, 20)];
+  const mark = { x: 25, z: -30 };
+  const self = hull(1, 25, -200, 8);
+  const other = hull(2, 25, -260, 28);
+  const goalOf = (maneuver) => new ManeuverPlanner({ seed: SEED }).plan({
+    entityId: 1, tick: 1, perception: { tick: 1, self, contacts: [other, ...rocks] },
+    behavior: { maneuver }, directive: { squadId: 'wait', formation: { slot: mark, bound: 400, breakFormation: false } },
+  }).goal;
+  const shared = { kind: ManeuverKind.HOLD, formationSlot: mark, formationVelocity: { x: 0, z: 0 },
+    formationBound: 400, breakFormation: false, reason: 'gap_wait' };
+  const queued = goalOf(shared);
+  assert.ok(Math.hypot(queued.pointX - mark.x, queued.pointZ - mark.z) > 1, 'a shared slot still queues');
+  const own = goalOf(movementForActivity(shared, { kind: ActivityKind.HAIL_HOLD, reason: 'work',
+    anchor: mark, anchorVelocity: { x: 0, z: 0 } }, null));
+  assert.deepEqual([own.pointX, own.pointZ], [mark.x, mark.z]);
 });
 
 test('moving payloads and wrecks do not define a persistent gap queue', () => {
