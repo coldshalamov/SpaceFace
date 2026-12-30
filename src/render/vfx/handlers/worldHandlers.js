@@ -102,8 +102,7 @@ export function onPresentationCue(vfx, p) {
       vfx._onArcadeStructuralPresentationCue(p);
       return;
     }
-    // Cruise owns its directional travel grammar directly below. Keep the legacy cue receipt for
-    // audio/contracts, but do not fan it back into the generic presentation particle family.
+    // The travel.cruise.* surface recipes draw cruise. This receipt is for audio and contracts.
     if (typeof p.id === 'string' && p.id.startsWith('cruise.')) return;
     // These phases have an explicit retained surface owner. Do not stack the old generic
     // particle ring/flash on top; deny/interact and unknown field cues keep their normal route.
@@ -732,43 +731,6 @@ export function onJumpArriveGateEmergence(vfx, p) {
         peakMul: arm.wormhole ? 1.1 : 0.9,
       });
     }
-  }
-
-export function onCruiseCharging(vfx, p) {
-    vfx._emitJuiceCue('cruise.charging', p, 1);
-    if (!vfx._scene) return;
-    const player = vfx.helpers && vfx.helpers.player ? vfx.helpers.player() : vfx._ent(vfx.state.playerId);
-    if (!player || !player.pos) return;
-    const dx = Math.cos(player.rot || 0), dz = Math.sin(player.rot || 0);
-    if (!vfx._isReduced()) vfx._spawnTravelVectorWake(player.pos, dx, dz, 8, '#d7e6ff', '#39d0ff', 22, 0.48);
-    vfx._spawnSprite(SPR_COMBUSTION, player.pos.x - dx * 4, 0, player.pos.z - dz * 4,
-      0.52, 10, 4, vfx._isReduced() ? 0.24 : 0.45, 0, '#39d0ff', dx * 3, dz * 3, 0.36, Math.atan2(dz, dx));
-  }
-
-export function onCruiseEngaged(vfx, p) {
-    vfx._emitJuiceCue('cruise.engaged', p, 2);
-    if (!vfx._scene) return;
-    const player = vfx.helpers && vfx.helpers.player ? vfx.helpers.player() : vfx._ent(vfx.state.playerId);
-    if (!player || !player.pos) return;
-    const dx = Math.cos(player.rot || 0), dz = Math.sin(player.rot || 0);
-    if (!vfx._isReduced()) vfx._spawnTravelVectorWake(player.pos, dx, dz, 20, '#d7e6ff', '#39d0ff', 62, 0.72);
-    vfx._spawnSprite(SPR_COMBUSTION, player.pos.x + dx * 5, 0, player.pos.z + dz * 5,
-      0.62, 4, 18, vfx._isReduced() ? 0.28 : 0.56, 0, '#39d0ff', dx * 12, dz * 12, 0.32, Math.atan2(dz, dx));
-  }
-
-export function onCruiseDropped(vfx, p) {
-    vfx._emitJuiceCue('cruise.dropped', p, 1);
-    if (!vfx._scene) return;
-    const player = vfx.helpers && vfx.helpers.player ? vfx.helpers.player() : vfx._ent(vfx.state.playerId);
-    if (!player || !player.pos) return;
-    const dx = Math.cos(player.rot || 0), dz = Math.sin(player.rot || 0);
-    const quiet = p && p.reason === 'manual';
-    const primary = quiet ? '#39d0ff' : '#ff5c5c';
-    if (!quiet && !vfx._isReduced()) {
-      vfx._spawnTravelVectorWake(player.pos, -dx, -dz, 10, '#ffb35c', '#ff5c5c', 30, 0.48);
-    }
-    vfx._spawnSprite(SPR_COMBUSTION, player.pos.x, player.pos.y || 0, player.pos.z,
-      quiet ? 0.35 : 0.55, quiet ? 8 : 16, quiet ? 11 : 4, vfx._isReduced() ? 0.24 : (quiet ? 0.34 : 0.56), 0, primary, 0, 0, 0.42, Math.atan2(dz, dx));
   }
 
 export function onChargeDetonated(vfx, p) {

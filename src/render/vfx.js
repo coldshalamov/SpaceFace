@@ -1,6 +1,6 @@
 import { onShipDropIn, onKilled, onDyingHullBegin, onDyingHullRuptured, onDyingHullLost, onSurvivorPodEjected, onBossPieceTorn, onThrust, onBoost, onDash, onShipRcsPulse, onShipDeathPop, emitJuiceCue } from './vfx/handlers/shipDeathHandlers.js';
 import { onCallinStrike, onBroodBurst, onBroodKills } from './vfx/handlers/swarmHandlers.js';
-import { onArcadeWebGlContextLost, onProjectileHit, onPresentationCue, onDirectMiningPresentationCue, onDirectTravelPresentationCue, onDestroyed, onArcadeCausalReceipt, onArcadeStructuralPresentationCue, onStationSideEvent, onCeresJobActionReceipt, onMiningStart, onMiningStop, onBladeStruck, onHullTrick, onHazardBoundary, onFreightLaneWarning, onJumpArriveGateEmergence, onCruiseCharging, onCruiseEngaged, onCruiseDropped, onChargeDetonated, onLightBlast, onAsteroidShatter, onWreckResolved, onGhostResolved, onGhostEscaped, onEnvironmentDetonated, onSalvageCutComplete, onSalvageCompleted, onActionVfx, onHaulSlam, onMiningTick, onMiningYield } from './vfx/handlers/worldHandlers.js';
+import { onArcadeWebGlContextLost, onProjectileHit, onPresentationCue, onDirectMiningPresentationCue, onDirectTravelPresentationCue, onDestroyed, onArcadeCausalReceipt, onArcadeStructuralPresentationCue, onStationSideEvent, onCeresJobActionReceipt, onMiningStart, onMiningStop, onBladeStruck, onHullTrick, onHazardBoundary, onFreightLaneWarning, onJumpArriveGateEmergence, onChargeDetonated, onLightBlast, onAsteroidShatter, onWreckResolved, onGhostResolved, onGhostEscaped, onEnvironmentDetonated, onSalvageCutComplete, onSalvageCompleted, onActionVfx, onHaulSlam, onMiningTick, onMiningYield } from './vfx/handlers/worldHandlers.js';
 import { updateDyingHulls, updateHullDustWake, updateApexFlare, updateWreckWisps, updateDamageVenting, updateEnergy, updateEnergyPlume, updateProductionRcs, updateEnemyAllocatedThrusters, updateRetroVolume, updateStatusAttachedVfx, updateTumbleBodyLanguageVfx, updateEngineFeelPuffs, updateRibbonTrails, initEnergy, emitDyingSputter, emitReverseNozzleTrail, emitEngineTrail, emitSeekerTells, emitProjectileTrails, emitTrails, emitDamageSmoke } from './vfx/updates/trailUpdates.js';
 import { updateCauseMarks, updatePendingDetonations, updateVerbMarks, updatePowerPreview, updateMonofilamentBlade as updateMonofilamentBladePass, updatePowerFx, updateFieldGeometry, updateGyreSnare, updateGyrePayloadLight, updateLootMagnet, updateMomentumSinkPresentation, updateEnergyMassline, initFieldGeometry, initGyreSnare } from './vfx/updates/ropeUpdates.js';
 import { updateTransitSweep, updateStationSideEvents, updateStationOperationVfx, updateCeresJobActionVfx, updateLawHeatTelegraph, updateMiningBeam, updateWantedSearchRing, updateRouteRibbon, updateHeldThrow, updateStormRead, updateStormZones, updateFreightLane, updateBerthLights, updateHaulRims, updateGateEmergence, updateSeamMarkers, updateThrownBodyTails, updateShipMarkers, updateProBuildPresentations, updatePlanetSkim, updateEnvironmentMaterialVfx, initPools, initCombatBeams, initArcadeStructural, initWeaponPresenter, initMiningBeam, initPowerPreview, initTelekinesisVfx, initTargetReticle, initMonofilamentBlade, initStormZones, initFreightLane, initApexFlare, initSeamMarkers, initPlanetSkim, initRibbonTrails, emitKillFlash, emitCeresJobActionVfx, emitGasAblation } from './vfx/updates/worldUpdates.js';
@@ -2279,9 +2279,10 @@ export const vfx = {
     add('ship:boostStart', (p) => this._onBoost(p, true));
     add('ship:boostStop', (p) => this._onBoost(p, false));
     add('ship:dash', (p) => this._onDash(p));                      // Phase 3 dash impulse — violet afterburner burst
-    add('cruise:charging', (p) => this._onCruiseCharging(p));
-    add('cruise:engaged', (p) => this._onCruiseEngaged(p));
-    add('cruise:dropped', (p) => this._onCruiseDropped(p));
+    // Sound and feel only. The travel.cruise.* cues draw cruise on the hull (vfx/worldCueRecipes.js).
+    add('cruise:charging', (p) => this._emitJuiceCue('cruise.charging', p, 1));
+    add('cruise:engaged', (p) => this._emitJuiceCue('cruise.engaged', p, 2));
+    add('cruise:dropped', (p) => this._emitJuiceCue('cruise.dropped', p, 1));
     add('charge:detonated', (p) => this._onChargeDetonated(p));
     add('light:blast', (p) => this._onLightBlast(p));
     add('swarm:smartBomb', (p) => this._onCallinStrike('bomb', p));
@@ -4880,14 +4881,6 @@ export const vfx = {
   }),
 
   ...createWorldCueMethods(),
-
-  // Cruise state juice (spec2/02 §1 + §3), sharing the same directional travel grammar as jumps.
-  // Locked palette only; no radial starburst or generic flash.
-  _onCruiseCharging(...a) { return onCruiseCharging(this, ...a); },
-
-  _onCruiseEngaged(...a) { return onCruiseEngaged(this, ...a); },
-
-  _onCruiseDropped(...a) { return onCruiseDropped(this, ...a); },
 
   _onChargeDetonated(...a) { return onChargeDetonated(this, ...a); },
 
