@@ -3,11 +3,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  FOUNDRY_BUILT_THROUGH_STAGE, FOUNDRY_SAFE_ROOMS, FOUNDRY_STAGES, FOUNDRY_WALLS,
+  FOUNDRY_BUILT_THROUGH_STAGE, FOUNDRY_SAFE_ROOMS, FOUNDRY_STAGE_PLACES, FOUNDRY_STAGES, FOUNDRY_WALLS,
   foundryLevelOf, foundryStageAt, foundryStagesOfRound, foundryWallStates, foundryWallsOf,
 } from '../src/data/foundryStages.js';
 import { FOUNDRY_FREIGHT_LANE_Z, FOUNDRY_HALL_HALF_X, FOUNDRY_PARTITION_GAPS, FOUNDRY_PARTITION_X,
-  FOUNDRY_PORTAL_HALF_WIDTH } from '../src/data/foundryHall.js';
+  FOUNDRY_PORTAL_HALF_WIDTH, foundryHallDefinition } from '../src/data/foundryHall.js';
+import { FOUNDRY_HAZARD_SPOTS } from '../src/data/hazardTotems.js';
 import { ENEMY_BY_ID } from '../src/data/enemies.js';
 import { SWARM_BOSS_ROTATION } from '../src/data/swarmMode.js';
 import { swarmBroodFamily } from '../src/data/swarmBrood.js';
@@ -162,6 +163,14 @@ test('the table stands on the real hall and the real roster', () => {
   assert.deepEqual(at(1), gaps);
   const tunnel = FOUNDRY_WALLS.find((wall) => wall.id === 'west_tunnel');
   assert.deepEqual([tunnel.x, tunnel.z, tunnel.half], [-FOUNDRY_HALL_HALF_X, FOUNDRY_FREIGHT_LANE_Z, FOUNDRY_PORTAL_HALF_WIDTH]);
+  const hall = foundryHallDefinition();
+  const stands = (rows, spot) => rows.some((row) => row.x === spot.x && row.z === spot.z);
+  const { presses, press_pair: pair, columns, arc_coil: coil, yard } = FOUNDRY_STAGE_PLACES;
+  for (const spot of [...presses, ...pair]) assert.ok(stands(hall.presses.map((row) => row.local), spot), `press ${spot.x} ${spot.z}`);
+  for (const spot of columns) assert.ok(stands(hall.solids.map((row) => row.local), spot), `column ${spot.x} ${spot.z}`);
+  assert.ok(stands(FOUNDRY_HAZARD_SPOTS.filter((row) => row.kind === 'arc'), coil));
+  const fuel = FOUNDRY_WALLS.find((wall) => wall.id === 'fuel_wall');
+  assert.deepEqual([fuel.z - fuel.half, fuel.z + fuel.half], [yard.z0, yard.z1], 'the fuel wall closes the whole yard');
   const walls = new Map(FOUNDRY_WALLS.map((wall) => [wall.id, wall]));
   const bosses = new Set(SWARM_BOSS_ROTATION.map((boss) => boss.id));
   for (const stage of FOUNDRY_STAGES) {

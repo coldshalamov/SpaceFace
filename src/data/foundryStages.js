@@ -48,6 +48,25 @@ export const FOUNDRY_SAFE_ROOMS = deepFreeze({
   signal_house: { x0: 2272, x1: 2576, z0: 184, z1: 456, shutter: null, shops: ['repair', 'forge', 'tap', 'crate'] },
 });
 
+/**
+ * Where a stage's `room` things stand, hall-local. Presses, columns and the coil are already in the hall.
+ * The yard is new: low walls above and below, the fuel wall facing the Court, door 1 behind. The one ingot
+ * stack inside it at (-720, 600) has to move.
+ */
+export const FOUNDRY_STAGE_PLACES = deepFreeze({
+  presses: [{ x: 600, z: 40 }, { x: 600, z: -160 }],
+  yard: { x0: -1126, x1: -664, z0: 444, z1: 976 },
+  columns: [{ x: -1525, z: -330 }, { x: -1825, z: 235 }],
+  press_pair: [{ x: -1675, z: 340 }, { x: -1675, z: 540 }],
+  arc_coil: { x: 1525, z: -60 },
+});
+
+/**
+ * Stage 4's crane. Loads go through small ships and kill them; a hull of `spentBy` tonnes or more, or a boss,
+ * spends one. The next leaves the moment one is spent or lost, and after the first they drop at `nearDropZ`.
+ */
+export const FOUNDRY_HOT_CRANE = deepFreeze({ spentBy: 58, nearDropZ: 500, restS: 0 });
+
 const C = (enemyId, count) => ({ enemyId, count });
 /** The plan gives the number and not yet the ships. `from` is what it does say. */
 const undecided = (count, from = null) => ({ enemyId: null, count, from });
@@ -67,7 +86,7 @@ const ROWS = [
   { id: 'ten_wasps', name: 'Ten Wasps', round: 1, area: 'court', seconds: 25, dies: 0.03,
     idea: 'Swing the crate, or ring the gate lamp and take all ten at once for the clear bonus.',
     killer: 'Sitting still in the pack.',
-    cast: [C('wasp_swarmer', 10)], room: ['spill_crate', 'start_press'],
+    cast: [C('wasp_swarmer', 10)], room: ['spill_crate', 'start_press', 'gate_lamp'],
     ending: { kind: 'cast_dead' } },
   { id: 'second_helpings', name: 'Second Helpings', round: 2, area: 'court', seconds: 35, dies: 0.1,
     idea: 'Collect three, then let go: only a haul let go breaks the Reaver.',
@@ -77,13 +96,13 @@ const ROWS = [
   { id: 'hot_potato', name: 'Hot Potato', round: 3, area: 'court', seconds: 40, dies: 0.2,
     idea: 'A lit Dart is a bomb with a handle. Send one into the fuel store.',
     killer: 'Darts lighting off round your own haul.',
-    cast: [C('detonator_dart', 19), C('reaver_pirate', 1)], room: ['fuel_store'],
+    cast: [C('detonator_dart', 19), C('reaver_pirate', 1)], room: ['yard'],
     ending: { kind: 'wall_down', wall: 'fuel_wall' },
     late: { everyS: 10, cast: [C('detonator_dart', 2)] } },
   { id: 'mind_the_gap', name: 'Mind the Gap', round: 4, area: 'court', seconds: 55, dies: 0.2,
     idea: 'Carry something worth not wasting: a white-hot load to the freight door.',
     killer: 'The Bruiser, while you are slow and loaded.',
-    cast: [C('wasp_swarmer', 21), C('load_tug', 2), C('bruiser_brawler', 1)], room: ['hot_crane'],
+    cast: [C('wasp_swarmer', 21), C('load_tug', 2), C('bruiser_brawler', 1)], room: ['yard', 'hot_crane'],
     ending: { kind: 'fly_through', wall: 'west_freight', toward: -1 },
     // Each of these is also a strap-breaker: the danger brings the key.
     late: { everyS: 20, cast: [C('bruiser_brawler', 1)] },
