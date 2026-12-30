@@ -898,6 +898,32 @@ test('a zero-step detail turn rejects a pending roster before any table write an
   } finally { await worker.shutdown(); }
 });
 
+test('a table being enlarged is waited for, but a writer that fails behind it still ends the lane', { timeout: 120000 }, async () => {
+  const active = createRenderTable({ capacity: 8, shared: true });
+  const ring = createSimEventRingBuffer({ capacity: 1 << 22, shared: true });
+  const worker = await startWorker('candidate-dead', { tap: true, internals: true });
+  try {
+    await worker.init({ renderTable: active, eventRing: ring, combatDrawTransport: true });
+    const host = worker.module.currentWorkerHost();
+    await worker.turn(BOOT, 0);
+    await worker.turn(FLIGHT, 0);
+    for (let i = 0; i < 17; i++) await worker.turn([], 4);
+    assert.equal(host.authorityFault, null, 'over a second without room, while the larger table is on its way');
+    const request = worker.posts.find((message) => message.kind === 'renderTableExpansionRequest');
+    worker.send({ kind: 'renderTableExpansionReady', generation: request.generation,
+      incarnation: request.incarnation, attemptId: request.attemptId,
+      descriptor: createRenderTable({ capacity: Math.max(request.needed.rows + 8, 256), shared: true }) });
+    await worker.turn([], 1);
+    worker.module.__test.candidateOwner().writer.writeTick = (...args) => {
+      args[7].error = new Error('beam rows unreadable');
+      return 0;
+    };
+    await assert.rejects(async () => { for (let i = 0; i < 17; i++) await worker.turn([], 4); },
+      /beam rows unreadable/);
+    assert.match(host.authorityFault.message, /No picture reached the page for 60 steps/);
+  } finally { await worker.shutdown().catch(() => {}); }
+});
+
 test('a pending rebuild leaves the active and expansion candidate tables untouched, then recovery publishes once to the candidate', { timeout: 120000 }, async () => {
   const active = createRenderTable({ capacity: 8, shared: true });
   const ring = createSimEventRingBuffer({ capacity: 1 << 22, shared: true });

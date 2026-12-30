@@ -47,7 +47,7 @@ test('a Swarm 12 fight stays under its garbage ceiling per step',
       boot: { kind: 'swarm', opts: swarmTwelve(), beforeCommands: [] },
       scenarioContract: JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8')),
       initExtra: { combatDrawTransport: true },
-      hostOptions: { onFlightCommit() {} },
+      hostOptions: { onFlightCommit() { return true; } },
     });
     const { state } = h;
     // The player's page asks for full detail on an input edge and every sixth step.

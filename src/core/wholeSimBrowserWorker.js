@@ -68,6 +68,7 @@ let renderTableLifecycle = -1;
 // receipt leaves the active writer (and its frame) untouched.
 let renderTableWriterOptions = null;
 let renderTableCandidate = null; // { generation, writer, need, acked }
+let combatTableFull = false; // the last combat picture did not fit its table
 let expansionPending = null; // { generation, need }
 let expansionGeneration = 0;
 let expansionFailedNeed = null;
@@ -600,6 +601,8 @@ function publishCombatDraw(state, commits, stagedAdmission = null, journal = sim
     outcomeSequence: requiredOutcomes.sequenceForCoverage(coverage),
   };
   publishRenderRoster(state, journal, restore, combat);
+  // The writer answers false for a picture that did not fit, and nothing at all when it failed.
+  combatTableFull = combat.published === false;
   if (!combat.published) {
     lean.tableWriteFailures++;
     if (combat.error) throw combat.error; // the lane's crash record names the writer that failed
@@ -679,7 +682,7 @@ function createWorkerSimulation() {
     onStep: onSimStep,
     onOperationSlice: laneProgress.complete,
     onFlightCommit: (state, commits) => publishCombatDraw(state, commits),
-    pictureTableGrowing: () => expansionPending !== null || renderTableCandidate !== null,
+    pictureTableGrowing: () => combatTableFull && (expansionPending !== null || renderTableCandidate !== null),
     onWorldPrepared: ensureCombatDrawWorld,
     onRestorePicture: publishRestorePicture,
     onFlightSpawn: (state, entity) => appendCombatActorRows?.recordBirth(state, entity),
