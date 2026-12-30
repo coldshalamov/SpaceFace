@@ -160,6 +160,16 @@ test('Thicker Hull survives a refit, another ship, Plating and Glass Cannon in e
     elites(h);
     assert.equal(h.player.hullMax, bare, 'and comes off cleanly');
     between(h.player.hull / h.player.hullMax, 0.45, 0.55, 'a refit does not mend the ship');
+
+    // Another ship gets its own third, not the first ship's.
+    const first = h.player.data.derived.hullMax;
+    assert.ok(ships.buyShip({ defId: 'ship_bastion', setActive: true, grant: true }));
+    h.player = h.state.entities.get(h.state.playerId);
+    assert.equal(h.player.data.defId, 'ship_bastion');
+    elites(h);
+    elites(h);
+    assert.ok(h.player.data.derived.hullMax > first);
+    assert.equal(h.player.hullMax, expected(h));
   });
   const ordered = (acts) => withShip(steps, (h) => {
     for (const act of acts) { act(h); elites(h); elites(h); }
@@ -240,6 +250,28 @@ test('Extra Card: one more hand at the first break, and never again on a resumed
   const h = prepare(launchResume(slot));
   assert.equal(h.state.run.pilot.banked, 0);
   assert.equal(h.state.run.telemetry.upgrades.card, 1);
+  h.runtime.dispose();
+});
+
+test('Extra Card is handed back when the run turns into a Circuit', () => {
+  own({ card: 1 });
+  const h = prepare(launch());
+  const session = h.runtime.getSystem('runSession');
+  // An ordinary launch flies straight into round 1. The Circuit is offered at the armory before it.
+  h.bus.emit('game:exitToMenu', { source: 'test' });
+  h.bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed: SEED, arenaId: 'helios_core', upgrades: { card: 1 } });
+  session.transition({ expectedPhase: 'loadout', nextPhase: 'draft' });
+  assert.equal(h.state.run.pilot.offer, null, 'nothing is dealt before round 1');
+  assert.equal(h.state.run.pilot.banked, 1);
+  let answer = null;
+  h.bus.on('run:circuitChoiceApplied', (p) => { answer = p; });
+  h.bus.emit('run:circuitChoiceRequested', { offerId: 'circuit_start_w0_r1' });
+  assert.equal(answer?.accepted, true, answer?.reason);
+  assert.equal(h.state.run.pilot.banked, 0);
+  h.state.run.wave = 1;
+  h.state.run.pilot.banked = 1; // the round's own pick
+  for (const [expectedPhase, nextPhase] of [['draft', 'wave_intro'], ['wave_intro', 'active']]) session.transition({ expectedPhase, nextPhase });
+  assert.equal(firstBreak(h), 1);
   h.runtime.dispose();
 });
 

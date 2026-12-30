@@ -8,7 +8,10 @@ import { SWARM_UPGRADES } from '../src/data/swarmUpgrades.js';
 import { installRunHulls } from '../src/systems/survivalRun.js';
 import {
   buyCrucibleUpgrade, emptyCrucibleProfile, loadCrucibleMeta, mergeCrucibleProfiles, parseCrucibleMeta, saveCrucibleMeta,
+  settleCrucibleRun,
 } from '../src/systems/survivalRecords.js';
+import { installPlayerProfile, openPlayerProfile } from '../src/save/store/playerProfile.js';
+import { campaignStore } from './helpers/campaignStore.mjs';
 
 function memoryStorage() {
   const map = new Map();
@@ -116,7 +119,8 @@ test('two copies of one pilot join without losing or doubling anything', () => {
 });
 
 test('a first death buys something, and never the whole shop', () => {
-  // Scrap earned through rounds 2, 3 and 4 at a x1.5 chain, from the real round plans (seed 73311).
+  // The design's expected Scrap through rounds 2, 3 and 4 at a x1.5 chain. When deeper rounds pay
+  // more, replace these with what the rounds really pay.
   const steps = (earned) => {
     let profile = { ...emptyCrucibleProfile(), scrap: { earned, paid: {}, settled: [] } };
     for (let count = 0; ; count += 1) {
@@ -129,3 +133,37 @@ test('a first death buys something, and never the whole shop', () => {
   assert.ok(two >= 1 && two <= 2, `round 2 buys ${two}`);
   assert.ok(three >= 1 && four <= 5 && three <= four, `rounds 3 and 4 buy ${three} and ${four}`);
 });
+
+for (const stale of [true, false]) {
+  test(`a step bought on the page survives the finished run of a simulation that ${stale ? 'had not heard' : 'heard'} of it`, async (t) => {
+    const { store } = await campaignStore(t);
+    const page = openPlayerProfile(store, 'test', { crucible: mergeCrucibleProfiles });
+    await page.ready;
+    const start = emptyCrucibleProfile();
+    start.scrap.earned = 1000;
+    assert.ok(saveCrucibleMeta(start, page));
+    const attempt = page.connectAttempt();
+    t.after(() => { attempt.cancel(); attempt.port.close(); });
+    const simulation = installPlayerProfile({ port: attempt.port, rows: attempt.rows });
+    assert.equal(attempt.commit(), true);
+
+    assert.equal(buyCrucibleUpgrade('hull', page).ok, true);
+    if (!stale) await simulation.flush(); // the page's message has arrived
+    const settled = settleCrucibleRun({
+      result: { outcome: 'defeat', ruleset: 'swarm', wave: 3, wavesCleared: 2, credits: 0, runId: 'after-buying' },
+      run: { ruleset: 'swarm', kind: 'survival', telemetry: { scrapEarned: 700, upgrades: { hull: 1 } } },
+      storage: simulation,
+    });
+    assert.equal(settled.result.scrapKept, 700);
+    if (!stale) assert.equal(settled.result.scrapTotal, 1300, 'the plate shows what is left to spend');
+    await simulation.flush();
+    assert.ok((await page.flush()).ok);
+
+    const reopened = openPlayerProfile(store, 'test', { crucible: mergeCrucibleProfiles });
+    await reopened.ready;
+    const profile = loadCrucibleMeta(reopened);
+    assert.deepEqual(profile.scrap.paid, { hull: [400] }, 'the step is still owned');
+    assert.equal(profile.scrap.earned, 1700, 'the run paid once');
+    assert.equal(scrapBalance(profile), 1300);
+  });
+}
