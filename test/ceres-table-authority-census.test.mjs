@@ -52,6 +52,7 @@ const CENSUS_BUDGET = Object.freeze({
     station: { max: 6, from: 'Ceres Refinery, Belt Outpost, and the 4 sector gates (Helios Prime, Tethys Junction, Pallas Drift, Hyperion Cut)' },
     asteroid: { max: 12, from: 'the geology/activity set on fields f_ceres_1, f_ceres_2, f_ceres_3 (the other ~320 rocks live in asteroidField), 3 kill-machine anvil rocks + 3 encounter terrain-anchor rocks (D207: now sector-tagged at spawn instead of untagged; a third anchor rock landed with the later encounter passes)' },
     fx: { max: 32, from: '16 authored POI markers (Abandoned Driller, Refinery Flare Rack, Inbound Weigh Pin, Throughline Weigh Beacon, 3 Kettle Line, Rookery Prospect, Claim Forty-Tag, Re-stake on Forty, Ash Pin on the Pallas Leg, Cathedral Vigil, Lapsed Claim Cache, Short-Ration Pod, Shaft 7 Stake, Three-Lamp Corner), 5 place-dressing pieces (Throughline Distress Beacon, Disabled Refinery Client, Throughline Bait Wreck, Cathedral Grave Shard, Refinery Cargo Staging Pod), 3 world-site roots (Cinder Sluice, Second Measure, Wreck Cathedral), 4 spectrum landmarks (reflector, relay, gallery rock, beacon), 1 reactive-matter crane, 3 Freight Spine ring markers' },
+    millVault: { max: 1, from: 'The First Vault cache at the Mill mouth (poi_ceres_mill_vault, 559394b6832)' },
     wreck: { max: 14, from: 'The Long Berth one-off, Second Measure shipbreak (3 mesh-less targetable clamp components + 5 invisible solid collision-envelope colliders + 3 released payload wrecks = 11), Ceres Refinery Tender, 1 debris wreck' },
     fauna: { max: 26, from: 'closed_refinery fauna cast plus the Cinder Nursery alien-ecology fauna (DEBRIS DRIFT / HULL SCARRING drifters, 0625b7b2ab)' },
     payload: { max: 39, from: '4 reactive-matter payloads (iron, spar, spring, fuel), 1 yard tug lot, 1 Tally-3 claim crate, 3 salvage-sort/squatter cores (D207: now sector-tagged at spawn instead of untagged), 5 Hinge Works drift bodies (solvent tanks A+B, Morrow / disabled hauler, Iona + Merrit tank crews), the RATCHET Physical Rig Workshop body, 1 transient encounter survivor payload, Breakwater Spur site bodies (13, 7b7256122e), Ninth Mouth payloads (3 worklights, fallen rock, receiver radio, 2 shoulders, 53194ad2f4) and rig-workshop winch bodies' },
@@ -131,7 +132,9 @@ function censusMatrix(list, residentSectors) {
     const millWatch = group === 'UNTAGGED' && e.type === 'ship' && !e.isPlayer
       && e.data?.worldEvent === 'resident:ceres_long_change' && e.data.transientSector === true
       && e.data.defId === 'ship_pelican';
-    const type = millWatch ? 'millWatch' : e.type || 'unknown';
+    const millVault = group === 'FULL' && e.type === 'fx'
+      && e.data?.poi === true && e.data.poiId === 'poi_ceres_mill_vault';
+    const type = millWatch ? 'millWatch' : millVault ? 'millVault' : e.type || 'unknown';
     matrix[group][type] = (matrix[group][type] || 0) + 1;
     if (group === 'REDUCED') {
       const d = e.data || {};

@@ -4108,7 +4108,7 @@ export const world = {
       }
       const keepLive = fullPresence
         ? poiMustStayLiveActor(poi, activityObjectSlotId)
-        : (!!activityObjectSlotId || poi.collides === true);
+        : !!activityObjectSlotId;
       // Local +X is the face the mesh draws. The renderer yaws by -rot, so an
       // authored rot is the XZ bearing of that face (atan2(dz, dx)).
       const poiRot = Number(poi.rot);

@@ -890,6 +890,7 @@ function isPatrolNetTarget(candidate, patrol, playerId) {
   if (playerId != null && candidate.id === playerId) return false;
   const data = candidate.data || {};
   const ai = data.ai || {};
+  if (ai.ceresActivityAmbushPhase && ai.ceresActivityAmbushPhase !== 'conflict') return false;
   const role = data.trafficRole || data.role;
   if (role === 'pirate' || role === 'smuggler' || role === 'scavenger' || role === 'raider') {
     return true;
