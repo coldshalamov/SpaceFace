@@ -29,6 +29,7 @@ import { adventureRigQuote } from '../combat/adventureAttackReaders.js';
 import { composeEncounter } from './encounterComposer.js';
 import { makeEnemySpawnSpec } from './enemySpawnSpec.js';
 import { occupantGenerationOf } from '../core/entity.js';
+import { trySpawn } from '../core/warnDedup.js';
 
 const SITE_BY_ID = new Map(ADVENTURE_ARENA_WORLD_SITES.map((site) => [site.siteId, site]));
 const FAR_RIM_FRACTION = 0.8;
@@ -177,8 +178,7 @@ function spawnCast(state, bus, helpers, row, site) {
   for (let i = 0; i < hulls.length; i++) {
     const hull = hulls[i];
     const pos = rimSpot(site.center, player.pos, row.ring.radiusWu, i, hulls.length);
-    let entity = null;
-    try {
+    const entity = trySpawn('episode cast', () => {
       const spec = makeEnemySpawnSpec(hull.enemyId, undefined, pos, {
         startedTick: Number.isInteger(state.tick) ? state.tick : 0,
       });
@@ -195,10 +195,8 @@ function spawnCast(state, bus, helpers, row, site) {
       const tlen = Math.hypot(tx, tz) || 1;
       spec.vel = { x: (tx / tlen) * APPROACH_SPEED_WU_S, z: (tz / tlen) * APPROACH_SPEED_WU_S };
       spec.rot = Math.atan2(tz, tx);
-      entity = spawnEntity(spec);
-    } catch (_) {
-      entity = null;
-    }
+      return spawnEntity(spec);
+    });
     if (!entity || entity.id == null) {
       if (budgeted && typeof budget.releaseSome === 'function') budget.releaseSome(requester, 1);
       continue;

@@ -76,6 +76,7 @@ import { hasExplicitPickupAcceptance, finiteWholePickupAmount } from '../core/pi
 import { counted } from '../core/numberFormat.js';
 import { queryTagged, registerEntityTag } from '../core/entityQuery.js';
 import { distSqXZ } from '../core/math.js';
+import { trySpawn } from '../core/warnDedup.js';
 
 
 const SPINE = (MTS.custom && MTS.custom.cargoSpine) || {};
@@ -432,10 +433,7 @@ export const factionMeridian = {
 
   _spawn(state, spec) {
     const h = this.helpers;
-    if (h && typeof h.spawnEntity === 'function') {
-      try { return h.spawnEntity(spec); } catch (_) { return null; }
-    }
-    return null;
+    return typeof h?.spawnEntity === 'function' ? trySpawn('meridian', () => h.spawnEntity(spec)) : null;
   },
 
   _despawn(state, e, reason) {

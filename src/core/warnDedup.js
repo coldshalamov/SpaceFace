@@ -58,6 +58,16 @@ export function dedupError(site, ...args) {
   dedup(site, 'error', args);
 }
 
+/** Spawn a body. One that throws is reported under `label` and answers null, like one refused. */
+export function trySpawn(label, spawn) {
+  try {
+    return spawn() ?? null;
+  } catch (err) {
+    dedupError('spawn/' + label, `[spawn] ${label} failed:`, err);
+    return null;
+  }
+}
+
 // Lane-fault rollup — shared home so non-renderer modules (partsLibrary
 // teardown twins, systems) stamp the same `state.render.laneFaults` ledger the
 // hitches parking logic and audit probes read, without importing renderer.js.

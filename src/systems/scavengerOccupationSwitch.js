@@ -44,6 +44,7 @@ import { hash32 } from '../core/rng.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { syncEntitySectorMembership } from '../core/entityIndex.js';
 import { wreckFieldEcology } from './aftermathWrecks.js';
+import { trySpawn } from '../core/warnDedup.js';
 
 export const OCCUPATION_SWITCH_SCHEMA = 'spaceface.occupationSwitch.v1';
 
@@ -312,8 +313,7 @@ export function createScavengerOccupationSwitch(owner) {
     const worldRecordId = scavengerWorldRecordId(state.meta?.seed || 1, record.fieldId);
     // Deliberately NO wreckEcologyRole / scavengerWork / scavenger doctrine on this hull — the
     // old occupation's consequences must not ride along on the new one (no double-dipping).
-    let entity = null;
-    try {
+    const entity = trySpawn('scavenger hauler', () => {
       const spec = makeShipEntitySpec('ship_mule', {
         team: 2, factionId: 'faction_reach', pos,
         ai: { archetype: 'passive', passive: true, spawnContext: 'civilian_worker' },
@@ -331,10 +331,8 @@ export function createScavengerOccupationSwitch(owner) {
         cargo: { items: carries ? clonePlain(record.hold) : {} },
         scanLabel: scanLabelFor(record, simNowOf(state)),
       });
-      entity = helpers.spawnEntity(spec);
-    } catch {
-      entity = null;
-    }
+      return helpers.spawnEntity(spec);
+    });
     if (entity) actors.set(record.personKey, entity);
     return entity;
   };

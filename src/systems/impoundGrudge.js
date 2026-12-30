@@ -38,6 +38,7 @@
 
 import { hash32 } from '../core/rng.js';
 import { ActivityKind, normalizeActivity, RulesOfEngagement } from '../ai/doctrine.js';
+import { trySpawn } from '../core/warnDedup.js';
 
 export const IMPOUND_GRUDGE_SCHEMA = 2;
 
@@ -1022,8 +1023,7 @@ function spawnSurfacing(state, ctx, shadow, player, now) {
   shadow.killedLiveId = null;
   const pos = spawnPosFor(shadow, mode, player);
   const spec = buildNemesisSpec(state, ctx, shadow, mode, pos, player);
-  let entity = null;
-  try { entity = helpers.spawnEntity(spec); } catch (err) { entity = null; }
+  const entity = trySpawn('impound grudge', () => helpers.spawnEntity(spec));
   if (!entity || entity.id == null) {
     if (budget && typeof budget.releaseSome === 'function') budget.releaseSome(requesterId, granted);
     shadow.mode = null;
@@ -1049,8 +1049,7 @@ function spawnSurfacing(state, ctx, shadow, player, now) {
       + unit(hash32(shadow.lossId, 'impound-escort-ring', shadow.visits | 0, i)) * (ESCORT_RING_MAX_WU - ESCORT_RING_MIN_WU);
     const epos = { x: pos.x + Math.cos(bearing) * ring, z: pos.z + Math.sin(bearing) * ring };
     const espec = buildEscortSpec(state, ctx, shadow, pickEscortArchetype(shadow, i), epos, player);
-    let escort = null;
-    try { escort = helpers.spawnEntity(espec); } catch (err) { escort = null; }
+    const escort = trySpawn('impound grudge escort', () => helpers.spawnEntity(espec));
     if (escort && escort.id != null) {
       // Tracked first, bound second — a bind fault cannot orphan the body.
       shadow.liveEscortIds.push(escort.id);

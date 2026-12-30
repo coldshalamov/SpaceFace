@@ -48,6 +48,7 @@ export { readPlayerOrchardFeed };
 import { queryLane } from '../core/entityQuery.js';
 import { indexedWorldRecordEntity } from '../world/livingWorldViews.js';
 import { anvilWorkerRecordId } from './anvilWork.js';
+import { trySpawn } from '../core/warnDedup.js';
 
 const MAX_TRACKED_SHIPS = 8;   // bounded per-tick work: player + the nearest 7 ships in the bands
 const MAX_AFTERMATH = 4;       // bounded presentation memory of recent plunge terminations
@@ -424,30 +425,28 @@ export const planetRuntime = {
     // authored landmark identity also opts it out of debris heat/impact.
     const angle = Math.PI / 9;
     const pos = anvilOrchardFramePosition(rt.center);
-    try {
-      frame = spawnEntity({
-        type: 'wreck', team: 0, pos, vel: { x: 0, z: 0 }, rot: angle,
-        radius: ORCHARD_GEOMETRY.radius, mass: 1000000,
-        collides: true, hull: 1e9, hullMax: 1e9,
-        flags: { persistent: true }, homeSectorId: ANVIL_ORCHARD.sectorId,
-        physicsBody: orchardFrameBodySpec(),
-        data: {
-          orchardId: ANVIL_ORCHARD.id, orchardKind: 'frame',
-          worldRecordId: ORCHARD_GEOMETRY.worldRecordId,
-          identityKey: ORCHARD_GEOMETRY.worldRecordId,
-          placeId: 'place_anvil_storm_orchard',
-          authoredAssetId: ORCHARD_GEOMETRY.assetId,
-          authoredPayloadAssetId: ORCHARD_GEOMETRY.assetId,
-          masslineTetherable: false,
-          orchardCollars: createOrchardMotorState(
-            row.sockets.map((socket) => socket.progress), row.sockets.map((socket) => socket.cycle)),
-          homeSectorId: ANVIL_ORCHARD.sectorId, sectorId: ANVIL_ORCHARD.sectorId,
-          isLandmark: true, landmark: true, landmarkId: ANVIL_ORCHARD.id,
-          worldSiteTargetable: true, durable: true,
-          name: 'Anvil Storm Orchard',
-        },
-      });
-    } catch (_) { return null; }
+    frame = trySpawn('orchard frame', () => spawnEntity({
+      type: 'wreck', team: 0, pos, vel: { x: 0, z: 0 }, rot: angle,
+      radius: ORCHARD_GEOMETRY.radius, mass: 1000000,
+      collides: true, hull: 1e9, hullMax: 1e9,
+      flags: { persistent: true }, homeSectorId: ANVIL_ORCHARD.sectorId,
+      physicsBody: orchardFrameBodySpec(),
+      data: {
+        orchardId: ANVIL_ORCHARD.id, orchardKind: 'frame',
+        worldRecordId: ORCHARD_GEOMETRY.worldRecordId,
+        identityKey: ORCHARD_GEOMETRY.worldRecordId,
+        placeId: 'place_anvil_storm_orchard',
+        authoredAssetId: ORCHARD_GEOMETRY.assetId,
+        authoredPayloadAssetId: ORCHARD_GEOMETRY.assetId,
+        masslineTetherable: false,
+        orchardCollars: createOrchardMotorState(
+          row.sockets.map((socket) => socket.progress), row.sockets.map((socket) => socket.cycle)),
+        homeSectorId: ANVIL_ORCHARD.sectorId, sectorId: ANVIL_ORCHARD.sectorId,
+        isLandmark: true, landmark: true, landmarkId: ANVIL_ORCHARD.id,
+        worldSiteTargetable: true, durable: true,
+        name: 'Anvil Storm Orchard',
+      },
+    }));
     if (!orchardLandmark(frame)) return null;
 
     // Register the already-spawned authored body through the existing world-record owner.

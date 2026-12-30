@@ -34,6 +34,7 @@ import { isHostileToPlayer } from './scanner.js';
 import { makeShipEntitySpec } from './ships.js';
 import { findClearSpawnPoint } from './spawnClearance.js';
 import { indexedShipLikeScan } from '../world/livingWorldViews.js';
+import { trySpawn } from '../core/warnDedup.js';
 
 const DAY_SECONDS = 600;
 const REPEAT_COOLDOWN_S = 120;   // min gap between scenes on the SAME gate (anti toll-farm / respam)
@@ -174,7 +175,7 @@ export const gateControlDirector = {
     let spawned = 0;
     if (typeof spawnEntity === 'function') {
       for (let i = 0; i < grant; i++) {
-        try {
+        const ent = trySpawn('gate wing', () => {
           const ang = stream() * Math.PI * 2;
           const r = 60 + stream() * 60;
           const base = gatePos || playerPos(state) || { x: 0, z: 0 };
@@ -192,18 +193,17 @@ export const gateControlDirector = {
             vel: spec.vel || null,
             rng: stream,
           });
-          if (!seat) continue;
+          if (!seat) return null;
           spec.pos.x = seat.x;
           spec.pos.z = seat.z;
-          const ent = spawnEntity(spec);
-          if (ent && ent.id != null) {
-            ent.data = ent.data || {};
-            ent.data.despawnAt = live.expiresAt;        // safety net; resolution brings it forward
-            ent.data.gateWingId = wingId;
-            live.entityIds.push(ent.id);
-            spawned++;
-          }
-        } catch (_) { /* spec build failed → count as shortfall below */ }
+          return spawnEntity(spec);
+        });
+        if (ent?.id == null) continue;              // counted as a shortfall below
+        ent.data = ent.data || {};
+        ent.data.despawnAt = live.expiresAt;        // safety net; resolution brings it forward
+        ent.data.gateWingId = wingId;
+        live.entityIds.push(ent.id);
+        spawned++;
       }
     }
     if (budget && typeof budget.releaseSome === 'function' && spawned < grant) {

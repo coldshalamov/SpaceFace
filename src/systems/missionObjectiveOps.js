@@ -54,6 +54,7 @@ import {
   rackBowlGunsFired, rackBowlHold, rackBowlOf, rackBowlPins, rackBowlRockOnRack, rackBowlTally,
   rackBowlWake, stagedShipActor,
 } from '../missions/rackBowl.js';
+import { trySpawn } from '../core/warnDedup.js';
 
 // Hoisted out of _onEntityDestroyed: a destroyed receipt used to allocate this Set on every
 // corpse in a burst. One frozen module-level row is identical — the membership test is all
@@ -3011,11 +3012,7 @@ export const missionObjectiveOps = {
     const origin = player && player.pos ? { x: player.pos.x, z: player.pos.z } : { x: 0, z: 0 };
     const spec = setPieceFollowOnBody(pieceId, m, origin);
     if (!spec) return null;
-    try {
-      return spawn(spec);
-    } catch (_) {
-      return null;
-    }
+    return trySpawn('set piece follow-on', () => spawn(spec));
   },
 
   _authoredRoleClear(m, role, ignoreId = null) {

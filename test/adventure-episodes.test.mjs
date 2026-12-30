@@ -16,6 +16,7 @@ import {
 import { composeEncounter } from '../src/systems/encounterComposer.js';
 import { makeBudgetApi } from '../src/systems/spawnBudget.js';
 import { createBus } from '../src/core/eventBus.js';
+import { localFaults } from '../src/core/faultLog.js';
 import { createGameState } from '../src/core/gameState.js';
 import { economy } from '../src/systems/economy.js';
 import { missions, normalizeFirstHourMissionRows } from '../src/systems/missions.js';
@@ -342,6 +343,27 @@ test('sector change sweeps the cast: despawned, budget released, entry dropped, 
   assert.equal(bus.find('episode:spawned').length, 2, 'the abandoned fight re-arms on return');
   assert.equal(castOf(state, 'episode_yard_raid').length, 6);
   assert.equal(bus.find('episode:cleared').length, 0);
+});
+
+test('one hull that fails to spawn hands back its place, and the fault is on record', (t) => {
+  t.mock.method(console, 'error', () => {});
+  const site = yardSite();
+  const state = makeState({ sectorId: site.sectorId });
+  const helpers = makeHelpers(state);
+  const spawnEntity = helpers.spawnEntity;
+  let calls = 0;
+  helpers.spawnEntity = (spec) => {
+    calls += 1;
+    if (calls === 2) throw new Error('no such hull');
+    return spawnEntity(spec);
+  };
+  const player = state.entities.get(1);
+  Object.assign(player.pos, { x: site.center.x, z: site.center.z });
+  updateAdventureArenaSites(state, makeBus(), 1 / 60, helpers);
+  assert.equal(castOf(state, 'episode_yard_raid').length, 5, 'the rest of the cast still comes');
+  assert.equal(helpers.spawnBudget.current(), 5);
+  const fault = localFaults()?.find((row) => row.site === 'spawn/episode cast');
+  assert.deepEqual([fault?.count, fault?.message], [1, 'no such hull']);
 });
 
 test('without a remover the sector sweep keeps the entry and releases nothing', () => {

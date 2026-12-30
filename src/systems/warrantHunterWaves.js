@@ -56,6 +56,7 @@ import { makeEnemySpawnSpec } from './combat.js';
 import { applyStyleLoadoutToSpec } from './aceMemory.js';
 import { isRunSealed } from '../core/runSeal.js';
 import { openingHostileQuiet } from '../onboarding/openingQuiet.js';
+import { trySpawn } from '../core/warnDedup.js';
 
 const TIER_RANK = Object.freeze({
   [WANTED_TIER.NONE]: 0,
@@ -324,8 +325,7 @@ export function createWarrantHunterWaves(host) {
       spec.pos.x = seat.x;
       spec.pos.z = seat.z;
       if (i === 0) wave.bossPos = { x: seat.x, z: seat.z };
-      let entity = null;
-      try { entity = helpers.spawnEntity(spec); } catch (err) { entity = null; }
+      const entity = trySpawn('warrant hunter', () => helpers.spawnEntity(spec));
       if (!entity || entity.id == null) continue;
       if (budget && typeof budget.bindEntity === 'function') budget.bindEntity(entity.id, `law:${waveId}`);
       spawned.push({ entity, role: ships[i].role });

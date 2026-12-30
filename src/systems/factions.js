@@ -20,6 +20,7 @@ import { NINER_BASTION } from '../data/sectorVisualProfiles.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { makeEnemySpawnSpec } from './enemySpawnSpec.js';
 import { claimLightKills, wholeShare } from '../combat/rewardEligibility.js';
+import { trySpawn } from '../core/warnDedup.js';
 
 // â”€â”€ Tiers (Â§0.9 / spec): 9 named bands across -1000..+1000, evaluated highâ†’low. â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const TIERS = [
@@ -877,8 +878,7 @@ export const factions = {
       // Activity records arrive frozen from the factory; replace, don't mutate.
       spec.data.ai.activity = { ...spec.data.ai.activity, anchor: this._bastionBerthWorld(slotIndex, 'berth') };
     }
-    let entity = null;
-    try { entity = helpers.spawnEntity(spec); } catch (_) { entity = null; }
+    const entity = trySpawn('bastion picket', () => helpers.spawnEntity(spec));
     if (!entity) {
       if (budget && typeof budget.release === 'function') budget.release(key);
       return null;

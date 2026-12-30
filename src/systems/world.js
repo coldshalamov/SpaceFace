@@ -31,7 +31,7 @@ import { activeSectorBag } from '../world/activeSectorBag.js';
 //   routed through the combat kernel (shield then hull); isolated ticks fall back to the same
 //   vitals order and may kill.
 import { playerBearingLetter } from '../core/playerCompass.js';
-import { dedupWarn } from '../core/warnDedup.js';
+import { dedupError, dedupWarn } from '../core/warnDedup.js';
 import { createDockIntent } from '../core/dockIntent.js';
 import { SECTORS, SECTOR_BY_ID, SECTOR_PALETTE_CLASSES, dangerIndex, surveyDataPrice } from '../data/sectors.js';
 import { clearSurveyFix, bearingCharted } from './surveyFix.js';
@@ -6536,6 +6536,7 @@ export const world = {
       }
     } catch (err) {
       sawThrow = true;
+      dedupError('spawn/field regrowth', '[spawn] field regrowth failed:', err);
     }
     if (!grown) {
       if (lease && !sawThrow) {
