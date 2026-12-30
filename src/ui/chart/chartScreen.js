@@ -6777,7 +6777,7 @@ _stepAnimation(now, dtSec = 0) {
         const reliability = Number.isFinite(Number(lane.reliability)) ? Number(lane.reliability) : 1;
         const relColor = reliability >= 0.8 ? INK.good : reliability >= 0.5 ? INK.warn : INK.ink2;
         const riskPct = Math.round(clamp01(lane.risk) * 100);
-        const sourceGlyph = lane.source === 'MEMORY' ? '●' : lane.source === 'HERE' ? '⌂' : '◌';
+        const sourceGlyph = lane.source === 'HERE' ? '⌂' : lane.estimated ? '◌' : '●';
         const lanePath = lane.source === 'HERE'
           ? `→ ${lane.destinationName}`
           : `${lane.originName} → ${lane.destinationName}`;
@@ -7528,7 +7528,7 @@ _stepAnimation(now, dtSec = 0) {
     const key = `${nowBucket}|${this._deckOpen}|${this._deckSortMode}|${currentSectorId(state)}|${purse}|${holdKey}|${Object.keys(intel).length}:${Math.round(seenStamp)}`;
     if (this._lastDeckKey === key) return;
     this._lastDeckKey = key;
-    this._deckRoutes = buildCargoDeckTradeLanesModel(state, 14, {
+    this._deckRoutes = buildCargoDeckTradeLanesModel(state, 6, {
       includeHeldCargo: true,
       sortBy: this._deckSortMode,
     });
@@ -7537,7 +7537,7 @@ _stepAnimation(now, dtSec = 0) {
     if (this._deckEl) this._deckEl.hidden = !open;
     this._tradeToggle?.setAttribute('aria-expanded', String(open));
     // Six rows, no more: the foot is a glance, not a ledger.
-    this._deckTableEl.innerHTML = open ? tradeTableHtml(this._deckRoutes.slice(0, 6)) : '';
+    this._deckTableEl.innerHTML = open ? tradeTableHtml(this._deckRoutes) : '';
   },
 
   _activateDeckRoute(index) {
@@ -7549,7 +7549,9 @@ _stepAnimation(now, dtSec = 0) {
     const target = tradeLaneTarget(state, route.destinationId);
     if (!target) return false;
     const plot = resolveGalaxyMapPlotAction(state, target);
-    if (!plot.available || !emitGalaxyMapPrimaryAction(bus, plot)) return false;
+    // A station in this sector has no course to plot: head for it, as the Economy tab's rows do.
+    if (!plot.available) return this._activateTradeLane(route.destinationId);
+    if (!emitGalaxyMapPrimaryAction(bus, plot)) return false;
     this._selectedTarget = target;
     const player = playerEntity(state);
     if (player && player.pos && Number.isFinite(target.x) && Number.isFinite(target.z)) {
@@ -8387,24 +8389,25 @@ _stepAnimation(now, dtSec = 0) {
   // A trade-lane row resolves its destination station through the same course intents as any
   // other map mark — the strategy deck never opens a parallel mutation path.
   _activateTradeLane(stationId) {
-    if (!this._ctx || !this._ctx.bus || !stationId) return;
+    if (!this._ctx || !this._ctx.bus || !stationId) return false;
     const target = tradeLaneTarget(this._ctx.state, stationId);
-    if (!target) return;
+    if (!target) return false;
     // A berth in another sector is a destination, not a local fix: arming it as a waypoint made
     // ui:setCourse wipe nav.route. Plot it like the trade table does and keep the chart open.
     const plot = resolveGalaxyMapPlotAction(this._ctx.state, target);
     if (plot.available) {
-      if (!emitGalaxyMapPrimaryAction(this._ctx.bus, plot)) return;
+      if (!emitGalaxyMapPrimaryAction(this._ctx.bus, plot)) return false;
       this._selectedTarget = target;
       this._updateEngageControl();
       this._updateRailSections(this._ctx.state);
       this.refresh();
-      return;
+      return true;
     }
     const action = resolveGalaxyMapPrimaryAction(this._ctx.state, target);
-    if (!action) return;
-    if (!emitGalaxyMapPrimaryAction(this._ctx.bus, action)) return;
+    if (!action) return false;
+    if (!emitGalaxyMapPrimaryAction(this._ctx.bus, action)) return false;
     popCurrentScreen(this._ctx);
+    return true;
   },
 
   _selectSearchTarget(target) {

@@ -65,3 +65,38 @@ test('an open table with nothing to trade says so', () => {
   view._updateCargoDeck(broke);
   assert.match(view._deckTableEl.innerHTML, /No route pays from here/);
 });
+
+test('a row for a station in this sector heads there, and a row for another sector plots a course', () => {
+  const press = (destinationId) => {
+    const state = pilot([]);
+    const events = [];
+    const view = chart(true);
+    let refreshed = false;
+    Object.assign(view, {
+      _ctx: { state, bus: { emit: (type, payload) => events.push({ type, payload }) } },
+      _deckRoutes: [{ destinationId }],
+      _setCameraFraming() {},
+      refresh() { refreshed = true; },
+    });
+    assert.equal(view._activateDeckRoute(0), true);
+    const course = events.find((e) => e.type === 'ui:setCourse');
+    assert.ok(course, JSON.stringify(events));
+    return { course: course.payload, stayedOpen: refreshed };
+  };
+  const helios = SECTORS.find((s) => s.id === 'sector_helios_prime');
+  const neighbour = helios.stations.find((s) => s.id !== 'station_helios');
+  const near = press(neighbour.id);
+  assert.deepEqual([near.course.pos.x, near.course.pos.z], [neighbour.pos.x, neighbour.pos.z]);
+  assert.equal(near.stayedOpen, false);
+
+  const far = press('station_depot3');
+  assert.equal(far.course.type, 'sector');
+  assert.equal(far.stayedOpen, true);
+});
+
+test('a good missing from a visited market is not offered there', async () => {
+  const { buildTradeLanesModel } = await import('../src/ui/navigation/cargoDeck.js');
+  const routes = buildTradeLanesModel(pilot(['station_helios']), 1e6);
+  assert.ok(routes.length);
+  assert.ok(routes.every((r) => r.commodityId === 'cmdty_ore_iron'));
+});

@@ -163,17 +163,8 @@ function modelAndMemoryBeacons(state, nowS) {
       byStation.set(station.id, buildModelBeacon(state, station.id, nowS));
     }
   }
-  for (const memory of marketIntelBeacons(state, nowS)) {
-    const prev = byStation.get(memory.stationId) || {
-      stationId: memory.stationId,
-      quotes: {},
-    };
-    Object.assign(prev.quotes, memory.quotes);
-    prev.capturedAtS = memory.capturedAtS;
-    prev.reliability = memory.reliability;
-    prev.source = 'memory';
-    byStation.set(memory.stationId, prev);
-  }
+  // A visit records everything the station trades, so it replaces the guess outright.
+  for (const memory of marketIntelBeacons(state, nowS)) byStation.set(memory.stationId, memory);
   return Array.from(byStation.values());
 }
 
