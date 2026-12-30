@@ -43,6 +43,11 @@ function start(root, dialog) {
   return {
     pending: () => handlers.get('spaceface:crash-note-status')().pending,
     act: async (action) => ({ ...await handlers.get('spaceface:crash-note')({}, { action }) }),
+    stop: (stop, frame) => {
+      const mainFrame = {};
+      ipcMain.emit('spaceface:simulation-stop', { sender: { mainFrame }, senderFrame: frame || mainFrame }, stop);
+    },
+    latest: () => JSON.parse(fs.readFileSync(path.join(app.getPath('crashDumps'), 'reports', 'latest.json'), 'utf8')),
     write: (event) => sandbox.module.exports.writeCrashReport({
       reportDir: app.getPath('crashDumps'), identity: { version: '1.0', build: 'abcd' }, event,
     }),
@@ -98,4 +103,20 @@ test('save, cancel and dismiss operate on real reports across starts', async (t)
   const renderer = fs.readFileSync(filePath, 'utf8');
   assert.match(renderer, /Kind: renderer gone/);
   assert.doesNotMatch(renderer, /[\\/]|Made Up Pilot|undefined|Message|Where/);
+});
+
+test('a simulation the page recovered from still leaves a report that names the fault', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sim-stop-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const h = start(root, {});
+  const stop = { reason: 'lane-failure', message: 'hull is undefined', stack: 'at stepHull (hull.js:88:4) | at run (x.js:1:1)',
+    mode: 'flight', sector: 'ceres', tick: 4200, seed: 987654 };
+  h.stop(stop, {});
+  assert.equal(h.pending(), false, 'only the game page may write one');
+  h.stop(stop);
+  assert.equal(h.pending(), true);
+  const report = h.latest();
+  assert.deepEqual(report.event, { processType: 'sim-worker', reason: 'lane-failure', message: 'hull is undefined',
+    stack: 'at stepHull (hull.js:88:4)\nat run (x.js:1:1)', mode: 'flight', sector: 'ceres', tick: 4200 });
+  assert.match(renderCrashNote(report), /Kind: sim-worker lane-failure[\s\S]*Message: hull is undefined\nWhere:\nat stepHull/);
 });

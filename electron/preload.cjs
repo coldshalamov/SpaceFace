@@ -1,6 +1,6 @@
 // Narrow bridge for the context-isolated game renderer.
 // The renderer may subscribe to allowlisted shell state and invoke the few named request channels
-// exposed below (quit, save-clip, crash-note-status, crash-note, build-info, achievement-unlock, steam-status); there is no generic
+// exposed below (quit, save-clip, crash-note-status, crash-note, simulation-stop, build-info, achievement-unlock, steam-status); there is no generic
 // send/invoke surface.
 const { contextBridge, ipcRenderer } = require('electron');
 
@@ -156,6 +156,10 @@ try {
     },
     crashNoteStatus() { return ipcRenderer.invoke('spaceface:crash-note-status'); },
     crashNote(action) { return ipcRenderer.invoke('spaceface:crash-note', { action }); },
+    // The page recovers from a stopped simulation by reloading; only the shell can keep the report.
+    reportSimulationStop({ message, stack, reason, mode, sector, tick }) {
+      ipcRenderer.send('spaceface:simulation-stop', { message, stack, reason, mode, sector, tick });
+    },
     saveFile({ op, kind, campaignId, slot, bytes, expectedGeneration }) {
       return ipcRenderer.invoke(SHELL_SAVE_FILE_CHANNEL, { op, kind, campaignId, slot, bytes, expectedGeneration });
     },

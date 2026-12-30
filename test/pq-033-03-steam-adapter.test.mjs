@@ -359,6 +359,7 @@ test('preload exposes unlockAchievement and steamStatus on the allowlisted bridg
     'onPrepareQuit',
     'perfMetrics',
     'quit',
+    'reportSimulationStop',
     'saveClip',
     'saveFile',
     'saveHitchReport',

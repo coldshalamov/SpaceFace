@@ -242,6 +242,26 @@ ipcMain.handle('spaceface:crash-note', async (event, request) => {
   } catch { return failed; }
 });
 
+ipcMain.on('spaceface:simulation-stop', (event, stop) => {
+  const dir = crashReportsDir();
+  if (!dir || !stop || !event?.senderFrame || event.senderFrame !== event.sender?.mainFrame) return;
+  const text = (value, max) => (typeof value === 'string' ? value.slice(0, max) : '');
+  writeCrashReport({
+    reportDir: path.dirname(dir),
+    identity: releaseIdentity,
+    event: {
+      processType: 'sim-worker',
+      reason: text(stop.reason, 40),
+      message: text(stop.message, 1000),
+      // One frame a line, as every other report has it.
+      stack: text(stop.stack, 8000).split(' | ').join('\n'),
+      mode: text(stop.mode, 40),
+      sector: text(stop.sector, 80),
+      tick: Number.isSafeInteger(stop.tick) ? stop.tick : null,
+    },
+  });
+});
+
 // Explicit evidence probes use a temporary Chromium profile. Electron's single-instance lock is
 // scoped by userData, so applying this before requestSingleInstanceLock gives the probe its own
 // lock namespace and keeps player saves/preferences untouched. Normal launches never call setPath.

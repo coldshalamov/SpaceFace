@@ -1017,6 +1017,7 @@ test('power suspend and screen lock publish system suspension through one listen
 test('main accepts only the documented quit send channel and invoke IPC set', async () => {
   const h = await loadMain();
   assert.equal(h.ipcMain.listenerCount('spaceface:quit'), 1);
+  assert.equal(h.ipcMain.listenerCount('spaceface:simulation-stop'), 1);
   assert.equal(h.ipcMain.listenerCount('spaceface:shell-lifecycle'), 0);
   assert.deepEqual([...h.ipcHandlers.keys()].sort(), [
     'spaceface:achievement-unlock',
@@ -1101,7 +1102,7 @@ test('preload exposes one monotonic one-way subscription and replays the latest 
   assert.deepEqual(Object.keys(lifecycle), ['subscribe', 'quit']);
   assert.deepEqual(
     Object.keys(h.exposed.get('spacefaceShell')),
-    ['quit', 'onPrepareQuit', 'crashNoteStatus', 'crashNote', 'saveFile', 'saveClip', 'buildInfo', 'unlockAchievement', 'steamStatus', 'workshopStatus', 'workshopPublish', 'workshopSync', 'perfMetrics', 'saveHitchReport', 'listHitchReports', 'getWindowMode', 'setWindowMode'],
+    ['quit', 'onPrepareQuit', 'crashNoteStatus', 'crashNote', 'reportSimulationStop', 'saveFile', 'saveClip', 'buildInfo', 'unlockAchievement', 'steamStatus', 'workshopStatus', 'workshopPublish', 'workshopSync', 'perfMetrics', 'saveHitchReport', 'listHitchReports', 'getWindowMode', 'setWindowMode'],
   );
   assert.equal(typeof h.exposed.get('spacefaceQuit'), 'function');
 
