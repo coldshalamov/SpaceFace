@@ -176,7 +176,7 @@ test('a hull hit loses the bet and costs nothing; an explicit pass leaves no bet
   assert.equal(lost.state.run.credits - beforeLost, 120, 'the round still pays its own sweep');
   assert.equal(lost.state.run.telemetry.kilnWager.status, 'lost');
   assert.equal(lost.state.run.telemetry.kilnWager.paid, 0);
-  assert.ok(said.includes("That's coming out of your deposit."), 'Kiln names the loss, at no cost');
+  assert.ok(said.includes("Lost the bet. I enjoyed that."), 'Kiln names the loss, at no cost');
 
   const passed = play(t);
   passed.breath(); // after round 1: no bet yet

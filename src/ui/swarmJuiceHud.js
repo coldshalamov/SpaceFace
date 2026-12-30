@@ -40,6 +40,7 @@ import { worldNowFor } from '../render/worldFrame.js';
 import { injectOrrery } from './orrery/tokens.js';
 import { championNameplateCss, liveChampionNameplate } from './hudBrackets.js';
 import { createFreightTalk } from './freightTalk.js';
+import { firstRoundUpgradeLine } from './swarmUpgradeBoard.js';
 
 export { kilnSilentFor };
 
@@ -1013,8 +1014,10 @@ export const swarmJuiceHud = {
     if (!p || !Number.isInteger(p.wave) || p.wave < 1) return;
     const now = this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
     const run = this.state?.run;
-    this._title = { kind: 'round', ...swarmEpisodeTitle(p.wave, run?.arenaId, run?.seed, this.state?.settings, run), line: '',
-      hold: p.zone ? SWARM_ZONE_TITLE_S : SWARM_TITLE_S, at: now, shownAt: null };
+    const upgradeLine = firstRoundUpgradeLine(run, p.wave);
+    this._title = { kind: 'round', ...swarmEpisodeTitle(p.wave, run?.arenaId, run?.seed, this.state?.settings, run),
+      line: upgradeLine,
+      hold: p.zone || upgradeLine ? SWARM_ZONE_TITLE_S : SWARM_TITLE_S, at: now, shownAt: null };
     // Retire a tally the player already saw. One still waiting behind BOSS DOWN gets its turn.
     if (this._clear?.shownAt != null) {
       this._clear = null;

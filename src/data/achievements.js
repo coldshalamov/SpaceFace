@@ -200,7 +200,7 @@ export const ACHIEVEMENTS = Object.freeze([
     id: 'walked_out',
     category: 'crucible',
     name: 'Walked Out',
-    description: 'Leave the Pit through the door, with your deposit so far.',
+    description: 'Leave the Pit through the door, with your Scrap.',
     icon: 'icon-undock',
     rule: { source: 'counter', key: 'crucibleExtractions', target: 1 },
   }),

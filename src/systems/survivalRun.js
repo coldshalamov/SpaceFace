@@ -1092,7 +1092,7 @@ export const survivalRun = {
     bet.status = won ? 'won' : 'lost';
     bet.paid = won ? round.earned : 0;
     if (bet.paid) this._emit('run:awardRequested', { credits: bet.paid, wave: run.wave, reason: 'kiln_wager' });
-    this._emit('swarm:announce', { kind: 'kiln', text: won ? 'Kiln paid. Extra Scrap for this run.' : "That's coming out of your deposit." });
+    this._emit('swarm:announce', { kind: 'kiln', text: won ? 'Kiln paid. Extra Scrap for this run.' : "Lost the bet. I enjoyed that." });
   },
 
   _onDraftResolved() {
